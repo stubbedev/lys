@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/colorspace"
+	"github.com/stubbedev/lys/wm/internal/render"
 )
 
 func TestAnHDRCursorPixelMatchesTheFramesEncodeWithinACodeValue(t *testing.T) {
@@ -17,7 +18,7 @@ func TestAnHDRCursorPixelMatchesTheFramesEncodeWithinACodeValue(t *testing.T) {
 	for _, px := range [][4]byte{{0, 0, 0, 255}, {255, 255, 255, 255}, {30, 120, 220, 255}, {255, 0, 0, 255}, {12, 200, 64, 255}} {
 		src := []byte{px[2], px[1], px[0], px[3]}
 		dst := make([]byte, 4)
-		encodeCursor(direct, dst, src, 4, 4, image.Pt(1, 1))
+		encodeCursor(direct, render.Pixels{Data: dst, Stride: 4}, render.Pixels{Data: src, Stride: 4}, image.Pt(1, 1))
 		lin := toWorking.Apply([4]float32{float32(px[0]) / 255, float32(px[1]) / 255, float32(px[2]) / 255, 1})
 		want := encode.Apply(lin)
 		for i, got := range [3]byte{dst[2], dst[1], dst[0]} {

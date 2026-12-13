@@ -377,10 +377,10 @@ func (c *Compositor) surfacePixels() (*cursorPixels, bool) {
 func (c *Compositor) loadCursor(hw *hwCursor, o *output.Output, box image.Rectangle, hotspot image.Point) error {
 	plan := c.cursorPlan(o)
 	if tp, ok := c.themePixels(o); ok {
-		return hw.load(plan, tp.pix, tp.size.X*4, tp.size, hotspot)
+		return hw.load(plan, render.Pixels{Data: tp.pix, Stride: tp.size.X * 4}, tp.size, hotspot)
 	}
 	if cp, ok := c.surfacePixels(); ok {
-		return hw.load(plan, cp.pix, cp.size.X*4, cp.size, hotspot)
+		return hw.load(plan, render.Pixels{Data: cp.pix, Stride: cp.size.X * 4}, cp.size, hotspot)
 	}
 	if r, ok := c.asyncReader(); ok {
 		return c.readCursor(r, hw, o, box, hotspot)
@@ -448,7 +448,7 @@ func (r *cursorRead) waited(err error) error {
 	if current && err == nil {
 		pix, stride, mapErr := r.pending.Map()
 		if err = mapErr; err == nil {
-			err = hw.load(c.cursorPlan(r.o), pix, stride, r.target.Size(), r.hotspot)
+			err = hw.load(c.cursorPlan(r.o), render.Pixels{Data: pix, Stride: stride}, r.target.Size(), r.hotspot)
 		}
 	}
 	if current && hw.target == nil {

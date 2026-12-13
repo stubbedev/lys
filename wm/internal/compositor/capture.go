@@ -77,7 +77,7 @@ func (t shmCapture) read(c *Compositor, k *capture) (err error) {
 		return err
 	}
 	return t.b.Write(func(data []byte, dstStride int) error {
-		c.copiedBytes.Add(copyRegion(data, dstStride, t.scratch.pix, stride, update, func() bool { return false }))
+		c.copiedBytes.Add(copyRegion(render.Pixels{Data: data, Stride: dstStride}, render.Pixels{Data: t.scratch.pix, Stride: stride}, update, func() bool { return false }))
 		return nil
 	})
 }
@@ -155,7 +155,7 @@ func (u damageUpdate) refreshed(image.Point) render.Region {
 	return u.sinceCapture
 }
 
-func copyRegion(dst []byte, dstStride int, src []byte, stride int, update render.Region, cancelled func() bool) uint64 {
+func copyRegion(dst, src render.Pixels, update render.Region, cancelled func() bool) uint64 {
 	var n uint64
 	for _, r := range update {
 		from, to := r.Min.X*4, r.Max.X*4
@@ -163,7 +163,7 @@ func copyRegion(dst []byte, dstStride int, src []byte, stride int, update render
 			if cancelled() {
 				return n
 			}
-			n += uint64(copy(dst[y*dstStride+from:y*dstStride+to], src[y*stride+from:])) //nolint:gosec // a copy's length is not negative
+			n += uint64(copy(dst.Data[y*dst.Stride+from:y*dst.Stride+to], src.Data[y*src.Stride+from:])) //nolint:gosec // a copy's length is not negative
 		}
 	}
 	return n

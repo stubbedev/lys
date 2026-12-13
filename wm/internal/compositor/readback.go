@@ -88,9 +88,9 @@ func (r *asyncRead) cancel() {
 	r.cancelled.Store(true)
 }
 
-func (r *asyncRead) copyRows(dst frameWriter, pix []byte, stride int, update render.Region) error {
+func (r *asyncRead) copyRows(dst frameWriter, px render.Pixels, update render.Region) error {
 	err := dst.Write(func(data []byte, dstStride int) error {
-		r.c.copiedBytes.Add(copyRegion(data, dstStride, pix, stride, update, r.cancelled.Load))
+		r.c.copiedBytes.Add(copyRegion(render.Pixels{Data: data, Stride: dstStride}, px, update, r.cancelled.Load))
 		return nil
 	})
 	return errors.Join(err, dst.Close())
@@ -134,7 +134,7 @@ func (r *asyncRead) waited(err error) error {
 	}
 	update, dst := r.k.update.copied(r.k.size), r.dst
 	r.dst = nil
-	r.c.offLoop(func() error { return r.copyRows(dst, pix, stride, update) }, r.end)
+	r.c.offLoop(func() error { return r.copyRows(dst, render.Pixels{Data: pix, Stride: stride}, update) }, r.end)
 	return nil
 }
 

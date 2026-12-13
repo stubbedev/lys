@@ -383,7 +383,7 @@ func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 	}
 	return b.ReadPixels(func(px render.Pixels) error {
 		if seat.IsCursorSurface(s) {
-			c.keepCursorPixels(s, b.Format(), b.Size(), px.Data, px.Stride)
+			c.keepCursorPixels(s, b.Format(), b.Size(), px)
 		}
 		if reusable {
 			t.size = b.Size()
@@ -427,7 +427,7 @@ func updateRects(tex render.Texture, rects []image.Rectangle, px render.Pixels) 
 	return nil
 }
 
-func (c *Compositor) keepCursorPixels(s *surface.Surface, format render.Format, size image.Point, data []byte, stride int) {
+func (c *Compositor) keepCursorPixels(s *surface.Surface, format render.Format, size image.Point, px render.Pixels) {
 	cp := c.cursorPixels[s]
 	if cp == nil || cp.size != size {
 		cp = &cursorPixels{pix: make([]byte, size.X*size.Y*4), size: size}
@@ -436,7 +436,7 @@ func (c *Compositor) keepCursorPixels(s *surface.Surface, format render.Format, 
 	for _, r := range c.uploadRects {
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			dst := cp.pix[(y*size.X+r.Min.X)*4 : (y*size.X+r.Max.X)*4]
-			copy(dst, data[y*stride+r.Min.X*4:])
+			copy(dst, px.Data[y*px.Stride+r.Min.X*4:])
 			format.DecodeRow(dst)
 		}
 	}

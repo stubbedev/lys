@@ -32,7 +32,9 @@ func TestCancelReturnsWhileACopyIsStuckOnClientMemory(t *testing.T) {
 	r := &asyncRead{c: &Compositor{}}
 	pix := []byte{1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4}
 	copied := make(chan error, 1)
-	go func() { copied <- r.copyRows(w, pix, 4, render.Region{image.Rect(0, 0, 1, 4)}) }()
+	go func() {
+		copied <- r.copyRows(w, render.Pixels{Data: pix, Stride: 4}, render.Region{image.Rect(0, 0, 1, 4)})
+	}()
 	<-w.entered
 	cancelled := make(chan struct{})
 	go func() {
@@ -60,7 +62,7 @@ func TestACaptureCopiesOnlyTheRegionItUpdates(t *testing.T) {
 		src[i] = byte(i + 1)
 	}
 	dst := make([]byte, 4*4*4)
-	n := copyRegion(dst, 16, src, 16, render.Region{image.Rect(1, 1, 3, 2), image.Rect(0, 3, 1, 4)}, func() bool { return false })
+	n := copyRegion(render.Pixels{Data: dst, Stride: 16}, render.Pixels{Data: src, Stride: 16}, render.Region{image.Rect(1, 1, 3, 2), image.Rect(0, 3, 1, 4)}, func() bool { return false })
 	if n != 12 {
 		t.Fatalf("copied %d bytes, want 12", n)
 	}
@@ -92,7 +94,7 @@ func TestACaptureCopiesWhatItsUpdateNames(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dst := make([]byte, len(src))
-			if n := copyRegion(dst, 4*size.X, src, 4*size.X, tc.update.copied(size), func() bool { return false }); n != tc.want {
+			if n := copyRegion(render.Pixels{Data: dst, Stride: 4 * size.X}, render.Pixels{Data: src, Stride: 4 * size.X}, tc.update.copied(size), func() bool { return false }); n != tc.want {
 				t.Fatalf("copied %d bytes, want %d", n, tc.want)
 			}
 		})
