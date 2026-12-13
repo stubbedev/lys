@@ -206,6 +206,12 @@ const sections = [
     sidebar: [],
   },
   {
+    dir: 'mail',
+    name: 'lys-mail',
+    blurb: 'Mail accounts, sync and store',
+    sidebar: [],
+  },
+  {
     dir: 'lib',
     name: 'lys-lib',
     blurb: 'Building blocks',

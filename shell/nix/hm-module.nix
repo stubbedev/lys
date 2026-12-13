@@ -31,8 +31,8 @@ let
 
   pkgIfPresent = name: lib.optional (builtins.hasAttr name pkgs) (builtins.getAttr name pkgs);
 
-  # Modules referenced anywhere in the bar layout. Used to install the soft
-  # dependencies a module shells out to only when that module is actually used.
+  # Modules referenced anywhere in the bar layout. Used to turn on what a
+  # module needs only when that module is actually used.
   layoutZones = cfg.settings.bar.layout or [ ];
   layoutModules = lib.concatMap (
     zone: (zone.left or [ ]) ++ (zone.center or [ ]) ++ (zone.right or [ ])
@@ -48,15 +48,13 @@ let
   bitwardenSettings = cfg.settings.modules.bitwarden or { };
 
   # Soft dependencies lys-shell integrates with, selected from the config. Theme
-  # providers are spawned for wallpaper-driven color extraction; notmuch backs
-  # the mail module.
+  # providers are spawned for wallpaper-driven color extraction.
   # Missing packages are skipped.
   themeProvider = cfg.settings.styling.theme-provider or "lys-shell";
   softDeps =
     lib.optionals (themeProvider == "matugen") (pkgIfPresent "matugen")
     ++ lib.optionals (themeProvider == "wallust") (pkgIfPresent "wallust")
-    ++ lib.optionals (themeProvider == "pywal") (pkgIfPresent "pywal")
-    ++ lib.optionals usesMail (pkgIfPresent "notmuch");
+    ++ lib.optionals (themeProvider == "pywal") (pkgIfPresent "pywal");
 in
 {
   imports = import ./removed-options.nix lib "homeModules" ": import it beside homeModules.lys-shell";
@@ -76,7 +74,7 @@ in
       default = false;
       description = ''
         Install the user-space soft dependencies lys-shell's config implies
-        (theme-provider tools like matugen/wallust/pywal, plus notmuch when the `mail` module is in the layout).
+        (theme-provider tools like matugen/wallust/pywal).
         System-level dependencies (NetworkManager, bluez,
         lys-power, pipewire/wireplumber) are not installed by home-manager — enable those
         at the NixOS level.
@@ -167,6 +165,9 @@ in
   config = lib.mkIf cfg.enable (
     lib.optionalAttrs (options.programs ? lys-wm) {
       programs.lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
+    }
+    // lib.optionalAttrs (options.services ? lys-mail) {
+      services.lys-mail.enable = lib.mkIf usesMail (lib.mkDefault true);
     }
     // {
       assertions = lib.mapAttrsToList (key: moved: {

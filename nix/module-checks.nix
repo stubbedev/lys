@@ -109,12 +109,14 @@
       files = config.programs.lys-files.enable;
       power = config.services.lys-power.enable;
       secrets = config.services.lys-secrets.enable;
+      mail = config.services.lys-mail.enable;
       splash = config.boot.lys-splash.enable;
     };
     homeParts = config: {
       wm = config.programs.lys-wm.enable;
       shell = config.programs.lys-shell.enable;
       polkit = config.services.lys-polkit.enable;
+      mail = config.services.lys-mail.enable;
       files = config.programs.lys-files.enable && config.programs.lys-files.defaultApplication;
       viewer = config.programs.lys-viewer.enable && config.programs.lys-viewer.defaultApplication;
     };

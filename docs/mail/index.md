@@ -3,9 +3,9 @@
 lys-mail is the lys desktop's mail service: one process on the session bus
 that owns every mail account, its connections to the server, its sync and its
 local store. The shell's mail module, new-mail notifications, Settings and the
-mail client talk to it as `dev.stubbe.lys.Mail1` instead of reading a maildir
-through notmuch. It is pure Go, links no mail library in C and runs no other
-program but its own body parser.
+mail client talk to it as `dev.stubbe.lys.Mail1`, through the client and
+wire types of the `mail/mailapi` package. It is pure Go, links no mail library
+in C and runs no other program but its own body parser.
 
 ## Accounts
 
@@ -50,12 +50,13 @@ attributes:
 | `account` | the account's `id` |
 | `protocol` | `imap` or `smtp` |
 
-Until Settings stores them, store one with libsecret's `secret-tool`:
-
-```sh
-secret-tool store --label='lys-mail work' \
-  xdg:schema dev.stubbe.lys.Mail.Password account work protocol imap
-```
+Settings stores them when an account is added or its password changed, under
+Mail: the account goes into the accounts file and its password, for `imap` and
+`smtp` alike, into the Secret Service. Settings refuses an accounts file that is
+a link, as home-manager's `services.lys-mail.accounts` makes it. lys-mail reads
+the accounts file once, as it starts, so Settings restarts `lys-mail.service`
+after changing the file, and calls `Sync` on an account whose password alone
+changed.
 
 A missing password or one the server refuses stops that account's sync, names
 the account, and waits for `Sync` (below) instead of retrying.

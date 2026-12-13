@@ -70,6 +70,7 @@ with the others under one version.
 | [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm`, `lys-wmctl` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
 | [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
+| [lys-mail](/mail/) | Mail service: accounts, IMAP sync and local store | `lys-mail` |
 | [lys-polkit](/polkit/) | Polkit authentication agent | `lys-polkit` |
 | [lys-power](/power/) | Battery charging and power profile policy | `lys-power` |
 | [lys-secrets](/secrets/) | Secret Service and Bitwarden vault | `lys-secrets` |
