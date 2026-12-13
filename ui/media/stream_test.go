@@ -164,7 +164,7 @@ func (h *harness) want(frame int, pos time.Duration) {
 
 func TestStreamPlaysPausesSeeksAndEnds(t *testing.T) {
 	src := seekableFake{&fakeSource{frames: 10, failAt: -1}}
-	play(t, src, noAudio, func(h *harness) {
+	play(t, Frames(src), noAudio, func(h *harness) {
 		s := h.s
 		h.want(0, 0)
 		if s.Playing() || s.ticker != nil {
@@ -213,7 +213,7 @@ func TestStreamPlaysPausesSeeksAndEnds(t *testing.T) {
 }
 
 func TestStreamLoops(t *testing.T) {
-	play(t, seekableFake{&fakeSource{frames: 5, failAt: -1}}, noAudio, func(h *harness) {
+	play(t, Frames(seekableFake{&fakeSource{frames: 5, failAt: -1}}), noAudio, func(h *harness) {
 		h.s.SetLoop(true)
 		h.s.Play()
 		h.step(0)
@@ -227,7 +227,7 @@ func TestStreamLoops(t *testing.T) {
 }
 
 func TestStreamWithoutSeekingEndsForGood(t *testing.T) {
-	play(t, &fakeSource{frames: 3, failAt: -1}, noAudio, func(h *harness) {
+	play(t, Frames(&fakeSource{frames: 3, failAt: -1}), noAudio, func(h *harness) {
 		s := h.s
 		if s.Seekable() || !errors.Is(s.Seek(0), ErrNotSeekable) {
 			t.Error("an unseekable source seeks")
@@ -248,7 +248,7 @@ func TestStreamWithoutSeekingEndsForGood(t *testing.T) {
 }
 
 func TestStreamStopsOnADecodeError(t *testing.T) {
-	play(t, seekableFake{&fakeSource{frames: 10, failAt: 3}}, noAudio, func(h *harness) {
+	play(t, Frames(seekableFake{&fakeSource{frames: 10, failAt: 3}}), noAudio, func(h *harness) {
 		h.s.Play()
 		h.step(0)
 		h.settle()
@@ -266,7 +266,7 @@ func TestStreamFollowsTheAudioClock(t *testing.T) {
 	var opened []time.Duration
 	o := &outs{}
 	src := audibleFake{seekableFake{&fakeSource{frames: 25, failAt: -1}}, &opened}
-	play(t, src, o.open, func(h *harness) {
+	play(t, Frames(src), o.open, func(h *harness) {
 		s := h.s
 		if !s.HasAudio() {
 			t.Fatal("an audible source is silent")
@@ -331,20 +331,61 @@ func TestStreamFollowsTheAudioClock(t *testing.T) {
 
 func TestWithoutAudioHidesTheTrack(t *testing.T) {
 	var opened []time.Duration
-	src := WithoutAudio(audibleFake{seekableFake{&fakeSource{frames: 3, failAt: -1}}, &opened})
-	if _, ok := src.(Audible); ok {
+	src := WithoutAudio(Frames(audibleFake{seekableFake{&fakeSource{frames: 3, failAt: -1}}, &opened}))
+	if _, ok := decoding(src).(Audible); ok {
 		t.Error("WithoutAudio kept the track")
 	}
-	if _, ok := src.(Seeker); !ok {
+	if _, ok := decoding(src).(Seeker); !ok {
 		t.Error("WithoutAudio lost seeking")
 	}
-	if _, ok := WithoutAudio(&fakeSource{}).(Seeker); ok {
+	if _, ok := decoding(WithoutAudio(Frames(&fakeSource{}))).(Seeker); ok {
 		t.Error("WithoutAudio made an unseekable source seek")
 	}
 }
 
+// A source of frames hands Match the frames it was made of, a source of
+// textures the textures, each with its capabilities, and never calls
+// the other kind's function.
+func TestMatchHandsOverTheSourceOfItsKind(t *testing.T) {
+	frames := seekableFake{&fakeSource{frames: 1}}
+	textures := &fakeTextures{}
+	match := func(src Source) (gotFrames FrameSource, gotTextures TextureSource, calls int) {
+		src.Match(func(f FrameSource) { gotFrames, calls = f, calls+1 }, func(tx TextureSource) { gotTextures, calls = tx, calls+1 })
+		return gotFrames, gotTextures, calls
+	}
+	if f, tx, calls := match(Frames(frames)); calls != 1 || tx != nil || f != FrameSource(frames) {
+		t.Errorf("a source of frames matched %v and %v in %d calls", f, tx, calls)
+	}
+	if _, ok := decoding(Frames(frames)).(Seeker); !ok {
+		t.Error("a seekable source of frames hands over no Seeker")
+	}
+	if _, ok := decoding(Frames(&fakeSource{})).(Seeker); ok {
+		t.Error("an unseekable source of frames hands over a Seeker")
+	}
+	if f, tx, calls := match(Textures(textures)); calls != 1 || f != nil || tx != TextureSource(textures) {
+		t.Errorf("a source of textures matched %v and %v in %d calls", f, tx, calls)
+	}
+}
+
+// WithoutAudio hides the sound of a source of textures and keeps it one
+// of textures.
+func TestWithoutAudioHidesATextureSourcesTrack(t *testing.T) {
+	var opened []time.Duration
+	audible := Textures(audibleTextures{&fakeTextures{}, &opened})
+	if _, ok := decoding(audible).(Audible); !ok {
+		t.Fatal("the audible source of textures hands over no Audible")
+	}
+	muted := WithoutAudio(audible)
+	if _, ok := decoding(muted).(TextureSource); !ok {
+		t.Errorf("WithoutAudio made a source of textures a %T", decoding(muted))
+	}
+	if _, ok := decoding(muted).(Audible); ok {
+		t.Error("WithoutAudio kept the track of a source of textures")
+	}
+}
+
 func TestClosedStreamRefusesWork(t *testing.T) {
-	play(t, seekableFake{&fakeSource{frames: 3, failAt: -1}}, noAudio, func(h *harness) {
+	play(t, Frames(seekableFake{&fakeSource{frames: 3, failAt: -1}}), noAudio, func(h *harness) {
 		cancel := h.s.Subscribe(func() { t.Error("a cancelled subscriber heard a change") })
 		cancel()
 		h.s.Close()
@@ -362,7 +403,7 @@ func TestClosedStreamRefusesWork(t *testing.T) {
 // Close, after which it hands out no frame (#413).
 func TestStreamFramesAreFreedOnClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := newStream(anim.NewClock(time.Now), &fakeSource{frames: 3, failAt: -1}, "test", noAudio)
+		s := newStream(anim.NewClock(time.Now), Frames(&fakeSource{frames: 3, failAt: -1}), "test", noAudio)
 		s.Play()
 		time.Sleep(0)
 		synctest.Wait()
@@ -410,7 +451,7 @@ func (f *stuckSource) Close() error {
 func TestCloseWaitsOnNoDecoder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := &stuckSource{release: make(chan struct{}), entered: make(chan struct{})}
-		s := newStream(anim.NewClock(time.Now), src, "test", noAudio)
+		s := newStream(anim.NewClock(time.Now), Frames(src), "test", noAudio)
 		<-src.entered
 		s.Close()
 		synctest.Wait()
@@ -437,7 +478,7 @@ func TestAudioWaitsOnNothingOnTheLoop(t *testing.T) {
 			return o.open(pcm, format, name)
 		}
 		src := audibleFake{seekableFake{&fakeSource{frames: 5, failAt: -1}}, &opened}
-		s := newStream(anim.NewClock(time.Now), src, "test", slow)
+		s := newStream(anim.NewClock(time.Now), Frames(src), "test", slow)
 		s.SetVolume(0.25)
 		s.Play()
 		s.SetMuted(true)
@@ -469,7 +510,7 @@ func TestAudioOpenFailureReachesTheLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var opened []time.Duration
 		src := audibleFake{seekableFake{&fakeSource{frames: 5, failAt: -1}}, &opened}
-		s := newStream(anim.NewClock(time.Now), src, "test", func(io.Reader, AudioFormat, string) (audioOut, error) { return nil, errors.New("no server") })
+		s := newStream(anim.NewClock(time.Now), Frames(src), "test", func(io.Reader, AudioFormat, string) (audioOut, error) { return nil, errors.New("no server") })
 		s.Play()
 		synctest.Wait()
 		s.advance(time.Now())
@@ -486,7 +527,7 @@ func TestAudioOpenFailureReachesTheLoop(t *testing.T) {
 func TestAStreamWakesAtItsFrameRateNotTheDisplays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clock := anim.NewClock(time.Now)
-		s := newStream(clock, seekableFake{&fakeSource{frames: 100, failAt: -1}}, "test", noAudio)
+		s := newStream(clock, Frames(seekableFake{&fakeSource{frames: 100, failAt: -1}}), "test", noAudio)
 		const vblank = time.Second / 120
 		wakes, drew := 0, false
 		display := func(frames int) {

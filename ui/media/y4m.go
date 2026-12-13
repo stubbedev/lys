@@ -154,7 +154,7 @@ type y4mStream struct {
 // io.ReadSeeker the source seeks and knows its duration; that needs
 // every frame header to be a bare FRAME line. Close closes r when it
 // is an io.Closer.
-func NewY4M(r io.Reader) (FrameSource, error) {
+func NewY4M(r io.Reader) (Source, error) {
 	rs, seekable := r.(io.ReadSeeker)
 	var start int64
 	if seekable {
@@ -168,7 +168,7 @@ func NewY4M(r io.Reader) (FrameSource, error) {
 		return nil, err
 	}
 	if !seekable {
-		return s, nil
+		return Frames(s), nil
 	}
 	s.bare = true
 	data := start + headerLen
@@ -181,7 +181,7 @@ func NewY4M(r io.Reader) (FrameSource, error) {
 	}
 	s.br.Reset(rs)
 	stride := int64(len("FRAME\n") + s.h.frameBytes())
-	return &y4mFile{y4mStream: s, rs: rs, data: data, stride: stride, frames: (end - data) / stride}, nil
+	return Frames(&y4mFile{y4mStream: s, rs: rs, data: data, stride: stride, frames: (end - data) / stride}), nil
 }
 
 func openY4MStream(r io.Reader) (*y4mStream, int64, error) {

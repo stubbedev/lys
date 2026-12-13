@@ -54,10 +54,10 @@ func TestAMotionJPEGFilePlaysOnTheCPU(t *testing.T) {
 	v := demuxtest.Video{Codec: "jpeg", Width: 40, Height: 24, Frames: frames, Duration: 1, Timescale: 25}
 	for name, data := range map[string][]byte{"clip.mov": demuxtest.MOV(v), "clip.mkv": demuxtest.MotionJPEGMKV(v)} {
 		src := openSoundAt(t, writeSound(t, name, data, nil))
-		if _, ok := src.(TextureSource); ok {
+		if _, ok := decoding(src).(TextureSource); ok {
 			t.Fatalf("%s decodes on the GPU", name)
 		}
-		fs := src.(FrameSource)
+		fs := decoding(src).(FrameSource)
 		dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
 		for i := range frames {
 			pts, err := fs.ReadFrame(dst)
@@ -65,7 +65,7 @@ func TestAMotionJPEGFilePlaysOnTheCPU(t *testing.T) {
 				t.Errorf("%s: frame %d at %v: %v, as image/jpeg decodes it %v", name, i, pts, err, slices.Equal(dst.Pix, want[i].Pix))
 			}
 		}
-		if err := src.(Seeker).Seek(85 * time.Millisecond); err != nil {
+		if err := decoding(src).(Seeker).Seek(85 * time.Millisecond); err != nil {
 			t.Fatal(err)
 		}
 		if pts, err := fs.ReadFrame(dst); err != nil || pts != 80*time.Millisecond {
@@ -80,7 +80,7 @@ func TestAMotionJPEGAFrameOfFieldsIsWoven(t *testing.T) {
 	top, wantTop := jpegFrame(t, 40, 12, 1)
 	bottom, wantBottom := jpegFrame(t, 40, 12, 3)
 	v := demuxtest.Video{Codec: "mjpa", Width: 40, Height: 24, Frames: [][]byte{slices.Concat(top, bottom)}, Duration: 1, Timescale: 25}
-	fs := openSoundAt(t, writeSound(t, "fields.mov", demuxtest.MOV(v), nil)).(FrameSource)
+	fs := decoding(openSoundAt(t, writeSound(t, "fields.mov", demuxtest.MOV(v), nil))).(FrameSource)
 	dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
 	if _, err := fs.ReadFrame(dst); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestAMotionJPEGAFrameOfFieldsIsWoven(t *testing.T) {
 func TestBrokenMotionJPEGFails(t *testing.T) {
 	good, _ := jpegFrame(t, 40, 24, 0)
 	v := demuxtest.Video{Codec: "jpeg", Width: 40, Height: 24, Frames: [][]byte{good, good[:len(good)/2]}, Duration: 1, Timescale: 25}
-	fs := openSoundAt(t, writeSound(t, "cut.mov", demuxtest.MOV(v), nil)).(FrameSource)
+	fs := decoding(openSoundAt(t, writeSound(t, "cut.mov", demuxtest.MOV(v), nil))).(FrameSource)
 	dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
 	if _, err := fs.ReadFrame(dst); err != nil {
 		t.Fatal(err)
@@ -131,11 +131,11 @@ func TestAMotionJPEGAVIPlaysWithItsSound(t *testing.T) {
 	sound := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: tone}
 	data := demuxtest.AVI(demuxtest.Video{Codec: "MJPG", Width: 40, Height: 24, Frames: frames, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{Sound: sound, Records: true})
 	src := openSoundAt(t, writeSound(t, "clip.avi", data, nil))
-	fs, ok := src.(FrameSource)
+	fs, ok := decoding(src).(FrameSource)
 	if !ok {
 		t.Fatal("the AVI's frames do not decode in Go")
 	}
-	a, ok := src.(Audible)
+	a, ok := decoding(src).(Audible)
 	if !ok {
 		t.Fatal("the AVI is silent")
 	}
@@ -185,7 +185,7 @@ func TestAMotionJPEGAVIPlaysItsMP3Sound(t *testing.T) {
 	frame, _ := jpegFrame(t, 40, 24, 2)
 	v := demuxtest.Video{Codec: "MJPG", Width: 40, Height: 24, Frames: [][]byte{frame, frame, frame, frame, frame}, Duration: 1, Timescale: 5}
 	src := openSoundAt(t, writeSound(t, "clip.avi", demuxtest.AVI(v, demuxtest.AVIOptions{MP3: &demuxtest.MP3Sound{Data: stream, Rate: track.SampleRate, Channels: track.Channels}}), nil))
-	a, ok := src.(Audible)
+	a, ok := decoding(src).(Audible)
 	if !ok {
 		t.Fatalf("the AVI is silent: %v", src.Info().SoundError)
 	}

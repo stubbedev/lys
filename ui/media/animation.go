@@ -21,7 +21,7 @@ type animationSource struct {
 // NewAnimation plays a decoded GIF or APNG (render.DecodeImage) as a
 // seekable source; the image's own loop count is left to the Stream's
 // SetLoop.
-func NewAnimation(a *render.Animation) (FrameSource, error) {
+func NewAnimation(a *render.Animation) (Source, error) {
 	if len(a.Frames) == 0 {
 		return nil, errors.New("media: animation has no frames")
 	}
@@ -34,7 +34,7 @@ func NewAnimation(a *render.Animation) (FrameSource, error) {
 		s.starts[i] = s.total
 		s.total += f.Delay
 	}
-	return s, nil
+	return Frames(s), nil
 }
 
 func (s *animationSource) Info() Info {

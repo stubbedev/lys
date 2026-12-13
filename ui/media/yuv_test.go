@@ -61,7 +61,7 @@ func TestY4MDecodesYUVPlanesAsTheyAre(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ys := src.(YUVSource)
+		ys := decoding(src).(YUVSource)
 		if got, ok := ys.YUV(); !ok || got != c.want {
 			t.Errorf("%s: YUV() = %+v, %v, want %+v", c.header, got, ok, c.want)
 		}
@@ -84,7 +84,7 @@ func TestY4MDecodesTheSamePixelsThroughEitherPath(t *testing.T) {
 	want, _ := readOne(t, rgbaSrc)
 	yuvSrc, _ := NewY4M(bytes.NewReader(raw))
 	f := newYUVFrame(6, 4)
-	if _, err := yuvSrc.(YUVSource).ReadFrameYUV(f); err != nil {
+	if _, err := decoding(yuvSrc).(YUVSource).ReadFrameYUV(f); err != nil {
 		t.Fatal(err)
 	}
 	got := image.NewRGBA(want.Rect)
@@ -100,28 +100,28 @@ func TestY4MWithoutA420LayoutDecodesNoYUV(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := src.(YUVSource).YUV(); ok {
+		if _, ok := decoding(src).(YUVSource).YUV(); ok {
 			t.Errorf("C%s: a 4:2:0 YUV source", cs)
 		}
-		if _, err := src.(YUVSource).ReadFrameYUV(newYUVFrame(4, 2)); !errors.Is(err, errNoYUV) {
+		if _, err := decoding(src).(YUVSource).ReadFrameYUV(newYUVFrame(4, 2)); !errors.Is(err, errNoYUV) {
 			t.Errorf("C%s: ReadFrameYUV = %v, want errNoYUV", cs, err)
 		}
 	}
 	src, _ := NewY4M(bytes.NewReader(y4m420("YUV4MPEG2 W6 H4 F25:1", 6, 4, 1)))
-	if _, err := src.(YUVSource).ReadFrameYUV(newYUVFrame(4, 4)); err == nil {
+	if _, err := decoding(src).(YUVSource).ReadFrameYUV(newYUVFrame(4, 4)); err == nil {
 		t.Error("a 6x4 frame was read into a 4x4 buffer")
 	}
 }
 
 func TestWithoutAudioKeepsTheYUVFrames(t *testing.T) {
 	src, _ := NewY4M(bytes.NewReader(y4m420("YUV4MPEG2 W6 H4 F25:1 XCOLORRANGE=FULL", 6, 4, 1)))
-	if yuvOf(WithoutAudio(src)) == nil {
+	if yuvOf(framesOf(t, WithoutAudio(src))) == nil {
 		t.Error("WithoutAudio hid the YUV frames")
 	}
-	if yuvOf(WithoutAudio(&fakeSource{})) != nil {
+	if yuvOf(framesOf(t, WithoutAudio(Frames(&fakeSource{})))) != nil {
 		t.Error("WithoutAudio made an RGBA source decode YUV")
 	}
-	if _, err := WithoutAudio(&fakeSource{}).(YUVSource).ReadFrameYUV(newYUVFrame(2, 2)); !errors.Is(err, errNoYUV) {
+	if _, err := decoding(WithoutAudio(Frames(&fakeSource{}))).(YUVSource).ReadFrameYUV(newYUVFrame(2, 2)); !errors.Is(err, errNoYUV) {
 		t.Errorf("ReadFrameYUV through an RGBA source: %v", err)
 	}
 }
@@ -186,7 +186,7 @@ func TestStreamSkippingRGBAConvertsNothing(t *testing.T) {
 			t.Error("the decoder kept skipping RGBA after SkipRGBA(false)")
 		}
 	})
-	if _, ok := newStream(anim.NewClock(time.Now), &fakeSource{frames: 1}, "rgba", noAudio).YUV(); ok {
+	if _, ok := newStream(anim.NewClock(time.Now), Frames(&fakeSource{frames: 1}), "rgba", noAudio).YUV(); ok {
 		t.Error("an RGBA source's stream reports YUV frames")
 	}
 }

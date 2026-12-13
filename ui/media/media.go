@@ -23,7 +23,6 @@ package media
 
 import (
 	"errors"
-	"fmt"
 	"image"
 	"io"
 	"time"
@@ -62,31 +61,62 @@ type Info struct {
 	SoundError error
 }
 
-// Source is a video a Stream plays: a FrameSource, decoded on the CPU,
-// or a TextureSource, decoded on the GPU. Close may be called from any
-// goroutine at any time and must unblock a read in progress.
-type Source interface {
+// infoCloser is what every source of video has: its Info, and a Close
+// that may be called from any goroutine at any time and must unblock a
+// read in progress.
+type infoCloser interface {
 	Info() Info
 	Close() error
 }
 
-// FrameSource is a Source decoding its frames on the CPU, in
+// Source is a video a Stream plays: exactly one of a FrameSource,
+// decoded on the CPU, made a Source by Frames, or a TextureSource,
+// decoded on the GPU, made one by Textures. Match hands it to the
+// function for its kind; the capabilities it has besides (Seeker,
+// Audible, StillSource, YUVSource) are those of the source Match hands
+// over.
+type Source interface {
+	infoCloser
+	Match(frames func(FrameSource), textures func(TextureSource))
+	sealed()
+}
+
+// Frames is src as a Source.
+func Frames(src FrameSource) Source { return framesSource{src} }
+
+// Textures is src as a Source.
+func Textures(src TextureSource) Source { return texturesSource{src} }
+
+type framesSource struct{ FrameSource }
+
+type texturesSource struct{ TextureSource }
+
+func (s framesSource) Match(frames func(FrameSource), _ func(TextureSource)) { frames(s.FrameSource) }
+
+func (s texturesSource) Match(_ func(FrameSource), textures func(TextureSource)) {
+	textures(s.TextureSource)
+}
+
+func (framesSource) sealed()   {}
+func (texturesSource) sealed() {}
+
+// FrameSource is a source decoding its frames on the CPU, in
 // presentation order. ReadFrame and Seek are called from one goroutine.
 type FrameSource interface {
-	Source
+	infoCloser
 	// ReadFrame decodes the next frame into dst, which is Info's size,
 	// and returns its presentation time. It returns io.EOF after the
 	// last frame.
 	ReadFrame(dst *image.RGBA) (time.Duration, error)
 }
 
-// TextureSource is a Source whose video the GPU decodes: it hands out
+// TextureSource is a source whose video the GPU decodes: it hands out
 // the video track's packets in decode order, and the Stream decodes
 // them on the device of the Video showing it (Stream.UseDevice).
 // ReadPacket and Seek are called from one goroutine, NewVideoDecoder
 // from the device's.
 type TextureSource interface {
-	Source
+	infoCloser
 	Seeker
 	// NewVideoDecoder opens a decoder of the video track on dev, an
 	// error naming the codec and the file where dev decodes none. A
@@ -119,22 +149,22 @@ type VideoDecoder interface {
 	Close()
 }
 
-// StillSource is a Source whose frames are rasters it keeps unchanged for
-// its whole life, a decoded animation's: the stream shows them as they
-// are, under their own identity, so each is copied nowhere and a GPU
-// uploads it once however often it plays. ReadStill takes the place of
-// ReadFrame.
+// StillSource is a FrameSource whose frames are rasters it keeps
+// unchanged for its whole life, a decoded animation's: the stream shows
+// them as they are, under their own identity, so each is copied nowhere
+// and a GPU uploads it once however often it plays. ReadStill takes the
+// place of ReadFrame.
 type StillSource interface {
 	ReadStill() (render.StillImage, time.Duration, error)
 }
 
-// Seeker is a Source that can reposition: after Seek(t) the next frame
+// Seeker is a source that can reposition: after Seek(t) the next frame
 // read is the one showing at t.
 type Seeker interface {
 	Seek(t time.Duration) error
 }
 
-// Audible is a Source with a sound track.
+// Audible is a source with a sound track.
 type Audible interface {
 	// AudioFormat is the layout of the PCM OpenAudio returns.
 	AudioFormat() AudioFormat
@@ -160,18 +190,15 @@ type mutedTextures struct{ TextureSource }
 // WithoutAudio returns src with its sound track hidden, for playback
 // with no audio output at all (a muted Stream still opens one).
 func WithoutAudio(src Source) Source {
-	switch s := src.(type) {
-	case TextureSource:
-		return mutedTextures{s}
-	case FrameSource:
-		if seeker, ok := s.(Seeker); ok {
-			return seekableMutedFrames{mutedFrames{s}, seeker}
+	var muted Source
+	src.Match(func(f FrameSource) {
+		if seeker, ok := f.(Seeker); ok {
+			muted = Frames(seekableMutedFrames{mutedFrames{f}, seeker})
+			return
 		}
-		return mutedFrames{s}
-	}
-	panic(undecodable(src))
-}
-
-func undecodable(src Source) string {
-	return fmt.Sprintf("media: a %T is neither a FrameSource nor a TextureSource", src)
+		muted = Frames(mutedFrames{f})
+	}, func(t TextureSource) {
+		muted = Textures(mutedTextures{t})
+	})
+	return muted
 }

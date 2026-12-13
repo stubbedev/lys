@@ -178,7 +178,7 @@ func TestAFileKeyframeReadsBackFromTheGPU(t *testing.T) {
 			}
 			defer func() { _ = src.Close() }()
 			half := func(p image.Point) image.Point { return p.Div(2) }
-			img, size, err := KeyframeImage(context.Background(), dev, src.(TextureSource), 0, half)
+			img, size, err := KeyframeImage(context.Background(), dev, decoding(src).(TextureSource), 0, half)
 			if !slices.Contains(dev.DecodeCodecs(), c.codec) {
 				if !errors.Is(err, gpu.ErrNoVideoDecoder) {
 					t.Fatalf("%s, which decodes no %s: %v, want gpu.ErrNoVideoDecoder", dev.Name(), c.codec, err)

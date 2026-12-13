@@ -92,17 +92,16 @@ func NewStream(owner anim.Owner, src Source, name string) *Stream {
 
 func newStream(owner anim.Owner, src Source, name string, openOut openAudioFunc) *Stream {
 	s := &Stream{owner: owner, name: name, src: src, info: src.Info(), openOut: openOut, curGen: -1, eofGen: -1, volume: 1, audioWork: worker.New(audioQueueDepth)}
-	s.seeker, _ = src.(Seeker)
-	s.audible, _ = src.(Audible)
 	s.due.Bind(owner, s.advanceNow)
-	switch v := src.(type) {
-	case TextureSource:
-		s.tex = newTextureVideo(v)
-	case FrameSource:
-		s.dec = startDecoder(v, s.seeker, s.info)
-	default:
-		panic(undecodable(src))
-	}
+	src.Match(func(f FrameSource) {
+		s.seeker, _ = f.(Seeker)
+		s.audible, _ = f.(Audible)
+		s.dec = startDecoder(f, s.seeker, s.info)
+	}, func(t TextureSource) {
+		s.seeker = t
+		s.audible, _ = t.(Audible)
+		s.tex = newTextureVideo(t)
+	})
 	s.sync()
 	return s
 }

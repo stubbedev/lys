@@ -71,7 +71,7 @@ func TestUncompressedSoundFilesPlay(t *testing.T) {
 			s.Coding = c.coding
 			data, err := c.build(s)
 			src := openSoundAt(t, writeSound(t, c.name, data, err))
-			a, ok := src.(Audible)
+			a, ok := decoding(src).(Audible)
 			if !ok {
 				t.Fatal("the sound file is silent")
 			}
@@ -82,7 +82,7 @@ func TestUncompressedSoundFilesPlay(t *testing.T) {
 			if info.Duration != fixtureDuration || info.Width != placeholderSide || info.Tags != tags {
 				t.Errorf("info %+v, want the second under the placeholder, tagged %+v", info, tags)
 			}
-			if _, ok := src.(StillSource); !ok {
+			if _, ok := decoding(src).(StillSource); !ok {
 				t.Error("the picture is not a still")
 			}
 			checkSoundTime(t, a, 2*time.Second/demuxtest.ToneRate)
@@ -97,7 +97,7 @@ func TestUncompressedStereoPlaysLeftThenRight(t *testing.T) {
 		samples[i] = 0.25 * float64(1-2*(i%2))
 	}
 	data, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 2, Samples: samples})
-	a := openSoundAt(t, writeSound(t, "stereo.wav", data, err)).(Audible)
+	a := decoding(openSoundAt(t, writeSound(t, "stereo.wav", data, err))).(Audible)
 	if f := a.AudioFormat(); len(f.Layout) != 2 || f.Layout[0] != native.ChannelFrontLeft || f.Layout[1] != native.ChannelFrontRight {
 		t.Errorf("layout %v, want the front pair", f.Layout)
 	}
@@ -130,7 +130,7 @@ func TestAWAVFilePlaysToTheSpeakersItsChannelMaskNames(t *testing.T) {
 	} {
 		samples := make([]float64, c.channels*800)
 		data, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: c.channels, Samples: samples, Speakers: c.mask})
-		a := openSoundAt(t, writeSound(t, "surround.wav", data, err)).(Audible)
+		a := decoding(openSoundAt(t, writeSound(t, "surround.wav", data, err))).(Audible)
 		if got := a.AudioFormat().Layout; !slices.Equal(got, c.want) {
 			t.Errorf("%d channels placed by %#x play to %v, want %v", c.channels, c.mask, got, c.want)
 		}
@@ -164,7 +164,7 @@ func TestSteadyUncompressedSoundAllocatesNothing(t *testing.T) {
 		t.Skip("allocation budgets do not hold in this build")
 	}
 	data, err := demuxtest.AIFF(demuxtest.Sound{Coding: lpcm.S24BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()})
-	a := openSoundAt(t, writeSound(t, "tone.aiff", data, err)).(Audible)
+	a := decoding(openSoundAt(t, writeSound(t, "tone.aiff", data, err))).(Audible)
 	pcm, err := a.OpenAudio(0)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestAFLACFilePlaysToTheSpeakersItsChannelMaskNames(t *testing.T) {
 		"masked.flac": {masked, native.ChannelMap{native.ChannelFrontCenter}},
 		"tone.flac":   {tone, native.ChannelMap{native.ChannelMono}},
 	} {
-		a := openSoundAt(t, writeSound(t, name, c.data, nil)).(Audible)
+		a := decoding(openSoundAt(t, writeSound(t, name, c.data, nil))).(Audible)
 		if got := a.AudioFormat().Layout; !slices.Equal(got, c.want) {
 			t.Errorf("%s plays to %v, want %v", name, got, c.want)
 		}
@@ -220,7 +220,7 @@ func TestOpeningTheSoundOfAClosedFileGivesNoReader(t *testing.T) {
 	if err := src.Close(); err != nil {
 		t.Fatal(err)
 	}
-	pcm, err := src.(Audible).OpenAudio(0)
+	pcm, err := decoding(src).(Audible).OpenAudio(0)
 	if !errors.Is(err, errClosed) || pcm != nil {
 		t.Errorf("the sound of a closed file: reader %#v, %v; want none and errClosed", pcm, err)
 	}

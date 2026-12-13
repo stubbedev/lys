@@ -111,7 +111,11 @@ func newFile(path string, f *demux.File) (Source, error) {
 		if duration == 0 {
 			duration = tracks[ai].Duration
 		}
-		return newSoundFile(path, snd, duration, f.Cover(), f.Tags())
+		sf, err := newSoundFile(path, snd, duration, f.Cover(), f.Tags())
+		if err != nil {
+			return nil, err
+		}
+		return Frames(sf), nil
 	}
 	if err := f.Select(vi); err != nil {
 		return nil, fmt.Errorf("media: %w", err)
@@ -142,15 +146,15 @@ func newFile(path string, f *demux.File) (Source, error) {
 		case err != nil:
 			return nil, err
 		case snd == nil:
-			return src, nil
+			return Frames(src), nil
 		}
-		return &audibleCPU{cpuFile: src, sound: snd}, nil
+		return Frames(&audibleCPU{cpuFile: src, sound: snd}), nil
 	}
 	src := &file{path: path, demux: f, video: video, unsupported: f.Unsupported(vi), info: info}
 	if snd == nil {
-		return src, nil
+		return Textures(src), nil
 	}
-	return &audibleFile{file: src, sound: snd}, nil
+	return Textures(&audibleFile{file: src, sound: snd}), nil
 }
 
 // file is a media file's video, its packets read by the Stream's packet

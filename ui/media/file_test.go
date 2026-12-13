@@ -118,10 +118,10 @@ func TestOpenFileFindsTheTracks(t *testing.T) {
 			if i := src.Info(); i.Width != 192 || i.Height != 144 || i.SoundAlone || !within(i.Duration, fixtureDuration, 50*time.Millisecond) {
 				t.Errorf("info %+v", i)
 			}
-			if _, ok := src.(TextureSource); !ok {
+			if _, ok := decoding(src).(TextureSource); !ok {
 				t.Error("the file's video does not decode on the GPU")
 			}
-			a, ok := src.(Audible)
+			a, ok := decoding(src).(Audible)
 			if !ok {
 				t.Fatal("a file with sound is not Audible")
 			}
@@ -138,7 +138,7 @@ func TestOpenFileFindsTheTracks(t *testing.T) {
 // PCM's first sample on the target.
 func TestOpenFileSoundKeepsTime(t *testing.T) {
 	for _, c := range fixtures {
-		t.Run(c.name, func(t *testing.T) { checkSoundTime(t, openFixture(t, c.name).(Audible), c.onsetSlack) })
+		t.Run(c.name, func(t *testing.T) { checkSoundTime(t, decoding(openFixture(t, c.name)).(Audible), c.onsetSlack) })
 	}
 }
 
@@ -165,7 +165,7 @@ func checkSoundTime(t *testing.T, a Audible, slack time.Duration) {
 }
 
 func TestOpeningTheSoundAgainClosesTheReaderBefore(t *testing.T) {
-	a := openFixture(t, "h265-opus.mkv").(Audible)
+	a := decoding(openFixture(t, "h265-opus.mkv")).(Audible)
 	first, err := a.OpenAudio(0)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestSteadySoundAllocatesNothing(t *testing.T) {
 	}
 	for _, c := range fixtures {
 		t.Run(c.name, func(t *testing.T) {
-			a := openFixture(t, c.name).(Audible)
+			a := decoding(openFixture(t, c.name)).(Audible)
 			pcm, err := a.OpenAudio(0)
 			if err != nil {
 				t.Fatal(err)
@@ -230,10 +230,10 @@ func TestOpenFileSaysWhatItCannotPlay(t *testing.T) {
 
 func TestWithoutAudioKeepsTheFileOnTheGPU(t *testing.T) {
 	src := WithoutAudio(openFixture(t, "h265-opus.mkv"))
-	if _, ok := src.(Audible); ok {
+	if _, ok := decoding(src).(Audible); ok {
 		t.Error("WithoutAudio kept the sound")
 	}
-	if _, ok := src.(TextureSource); !ok {
+	if _, ok := decoding(src).(TextureSource); !ok {
 		t.Error("WithoutAudio lost the GPU decoding")
 	}
 }
@@ -252,11 +252,11 @@ func TestOpenFileOpensAYUV4MPEG2File(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frames, ok := src.(FrameSource)
+	frames, ok := decoding(src).(FrameSource)
 	if !ok {
 		t.Fatalf("the clip opens as %T, want a FrameSource", src)
 	}
-	if _, ok := src.(Seeker); !ok {
+	if _, ok := decoding(src).(Seeker); !ok {
 		t.Fatalf("the clip opens as %T, want it seekable", src)
 	}
 	if info := frames.Info(); info.Width != 2 || info.Height != 2 || info.Duration != 300*time.Millisecond {

@@ -65,7 +65,7 @@ func hooksOf(t *testing.T, a *Application) widgetHooks {
 	painted.Arrange(box)
 	got.videoHost = painted.OffloadErr() == nil
 
-	textures := media.NewStream(a, UndecodedTextures{}, "hooks")
+	textures := media.NewStream(a, media.Textures(UndecodedTextures{}), "hooks")
 	t.Cleanup(textures.Close)
 	widget.NewVideo(testFace(t), 13, textures).Arrange(box)
 	got.textureHost = textures.Err() == nil

@@ -36,7 +36,7 @@ var soundFixtures = []struct {
 
 func TestASoundFileKeepsTime(t *testing.T) {
 	for _, c := range soundFixtures {
-		t.Run(c.name, func(t *testing.T) { checkSoundTime(t, openFixture(t, c.name).(Audible), c.onsetSlack) })
+		t.Run(c.name, func(t *testing.T) { checkSoundTime(t, decoding(openFixture(t, c.name)).(Audible), c.onsetSlack) })
 	}
 }
 
@@ -47,14 +47,14 @@ func TestASoundFileShowsItsCover(t *testing.T) {
 	for _, c := range soundFixtures {
 		t.Run(c.name, func(t *testing.T) {
 			src := openFixture(t, c.name)
-			if _, ok := src.(TextureSource); ok {
+			if _, ok := decoding(src).(TextureSource); ok {
 				t.Fatal("a file without video decodes on the GPU")
 			}
-			stills, ok := src.(StillSource)
+			stills, ok := decoding(src).(StillSource)
 			if !ok {
 				t.Fatal("the picture is not a still")
 			}
-			a, ok := src.(Audible)
+			a, ok := decoding(src).(Audible)
 			if !ok {
 				t.Fatal("a sound file is silent")
 			}
@@ -82,7 +82,7 @@ func TestASoundFileShowsItsCover(t *testing.T) {
 				if _, _, err := stills.ReadStill(); !errors.Is(err, io.EOF) {
 					t.Fatalf("a second picture: %v", err)
 				}
-				if err := src.(Seeker).Seek(600 * time.Millisecond); err != nil {
+				if err := decoding(src).(Seeker).Seek(600 * time.Millisecond); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -168,10 +168,10 @@ func TestASoundFilePlaysToItsEndOnTheAudioClock(t *testing.T) {
 
 func TestOpenFilePlaysVideoWithFLACSound(t *testing.T) {
 	src := openFixture(t, "h264-flac.mkv")
-	if _, ok := src.(TextureSource); !ok {
+	if _, ok := decoding(src).(TextureSource); !ok {
 		t.Fatal("the video does not decode on the GPU")
 	}
-	a, ok := src.(Audible)
+	a, ok := decoding(src).(Audible)
 	if !ok {
 		t.Fatal("the FLAC sound is not heard")
 	}
@@ -189,7 +189,7 @@ func TestOpenFilePlaysVideoWithFLACSound(t *testing.T) {
 // delay, so the sound runs late by the 576 samples LAME delays it and
 // the 529 the synthesis does.
 func TestMP3InMatroskaPlaysUntrimmed(t *testing.T) {
-	a := openFixture(t, "tone-mp3.mka").(Audible)
+	a := decoding(openFixture(t, "tone-mp3.mka")).(Audible)
 	if f := a.AudioFormat(); f.Rate != 8000 || len(f.Layout) != 1 {
 		t.Fatalf("audio format %+v, want 8 kHz mono", f)
 	}

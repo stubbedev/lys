@@ -31,11 +31,11 @@ func y4mBytes(header string, w, h int, xs, ys uint, mono bool, frames ...yuv) []
 
 type onlyReader struct{ io.Reader }
 
-func readOne(t *testing.T, src FrameSource) (*image.RGBA, time.Duration) {
+func readOne(t *testing.T, src Source) (*image.RGBA, time.Duration) {
 	t.Helper()
 	i := src.Info()
 	dst := image.NewRGBA(image.Rect(0, 0, i.Width, i.Height))
-	pts, err := src.ReadFrame(dst)
+	pts, err := framesOf(t, src).ReadFrame(dst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestY4MChromaLayouts(t *testing.T) {
 			if pts != 40*time.Millisecond {
 				t.Errorf("second frame at %v, want 40ms", pts)
 			}
-			if _, err := src.ReadFrame(first); !errors.Is(err, io.EOF) {
+			if _, err := framesOf(t, src).ReadFrame(first); !errors.Is(err, io.EOF) {
 				t.Errorf("past the end: %v, want io.EOF", err)
 			}
 		})
@@ -131,7 +131,7 @@ func TestY4MFilesSeekAndKnowTheirDuration(t *testing.T) {
 	if d := src.Info().Duration; d != time.Second {
 		t.Errorf("duration %v, want 1s", d)
 	}
-	seeker, ok := src.(Seeker)
+	seeker, ok := decoding(src).(Seeker)
 	if !ok {
 		t.Fatal("a ReadSeeker source does not seek")
 	}
@@ -155,7 +155,7 @@ func TestY4MPipesDoNotSeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := src.(Seeker); ok || src.Info().Duration != 0 {
+	if _, ok := decoding(src).(Seeker); ok || src.Info().Duration != 0 {
 		t.Error("a plain reader claims to seek or to know its length")
 	}
 	if _, pts := readOne(t, src); pts != 0 {
@@ -189,7 +189,7 @@ func TestY4MErrorsSayWhatIsWrong(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = src.ReadFrame(image.NewRGBA(image.Rect(0, 0, 2, 2)))
+		_, err = framesOf(t, src).ReadFrame(image.NewRGBA(image.Rect(0, 0, 2, 2)))
 		return err
 	}
 	head := "YUV4MPEG2 W2 H2 F25:1\n"
@@ -207,7 +207,7 @@ func TestY4MErrorsSayWhatIsWrong(t *testing.T) {
 		}
 	}
 	src, _ := NewY4M(strings.NewReader(head))
-	if _, err := src.ReadFrame(image.NewRGBA(image.Rect(0, 0, 3, 2))); err == nil || !strings.Contains(err.Error(), "buffer") {
+	if _, err := framesOf(t, src).ReadFrame(image.NewRGBA(image.Rect(0, 0, 3, 2))); err == nil || !strings.Contains(err.Error(), "buffer") {
 		t.Errorf("a wrong-size buffer: %v", err)
 	}
 }
@@ -216,7 +216,9 @@ func ExampleNewY4M() {
 	raw := "YUV4MPEG2 W2 H2 F25:1 XCOLORRANGE=FULL\nFRAME\n" + strings.Repeat("\xff", 4) + "\x80\x80"
 	src, _ := NewY4M(strings.NewReader(raw))
 	dst := image.NewRGBA(image.Rect(0, 0, 2, 2))
-	pts, _ := src.ReadFrame(dst)
-	fmt.Printf("%v %v %v\n", src.Info().Duration, pts, dst.Pix[:4])
+	src.Match(func(frames FrameSource) {
+		pts, _ := frames.ReadFrame(dst)
+		fmt.Printf("%v %v %v\n", src.Info().Duration, pts, dst.Pix[:4])
+	}, func(TextureSource) {})
 	// Output: 40ms 0s [255 255 255 255]
 }

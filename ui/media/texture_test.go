@@ -132,8 +132,8 @@ type fakeDecodes struct {
 
 func (d *fakeDecodes) decoded(*gpu.VideoFrame) (bool, error) { return !d.pending, d.lost }
 
-func playTextures(t *testing.T, src Source, open openAudioFunc, body func(h *harness, decodes *fakeDecodes)) {
-	play(t, src, open, func(h *harness) {
+func playTextures(t *testing.T, src TextureSource, open openAudioFunc, body func(h *harness, decodes *fakeDecodes)) {
+	play(t, Textures(src), open, func(h *harness) {
 		decodes := &fakeDecodes{}
 		h.s.tex.decoded = decodes.decoded
 		body(h, decodes)

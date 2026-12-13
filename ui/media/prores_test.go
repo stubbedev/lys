@@ -81,17 +81,17 @@ func TestAProResFilePlaysOnTheCPU(t *testing.T) {
 			codec = "ap4h"
 		}
 		src := openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(demuxtest.Video{Codec: codec, Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}), nil))
-		if _, ok := src.(TextureSource); ok {
+		if _, ok := decoding(src).(TextureSource); ok {
 			t.Fatal("ProRes decodes on the GPU")
 		}
-		fs, ok := src.(FrameSource)
+		fs, ok := decoding(src).(FrameSource)
 		if !ok {
 			t.Fatal("ProRes is not a FrameSource")
 		}
-		if _, ok := src.(Seeker); !ok {
+		if _, ok := decoding(src).(Seeker); !ok {
 			t.Fatal("ProRes does not seek")
 		}
-		if _, ok := src.(Audible); ok {
+		if _, ok := decoding(src).(Audible); ok {
 			t.Error("a silent clip is audible")
 		}
 		if info := src.Info(); info.Width != 48 || info.Height != 32 || info.Duration != 120*time.Millisecond || info.SoundAlone {
@@ -127,7 +127,7 @@ func TestAProResFilePlaysOnTheCPU(t *testing.T) {
 		if _, err := fs.ReadFrame(dst); !errors.Is(err, io.EOF) {
 			t.Errorf("past the last frame: %v, want io.EOF", err)
 		}
-		if err := src.(Seeker).Seek(45 * time.Millisecond); err != nil {
+		if err := decoding(src).(Seeker).Seek(45 * time.Millisecond); err != nil {
 			t.Fatal(err)
 		}
 		if pts, err := fs.ReadFrame(dst); err != nil || pts != 40*time.Millisecond {
@@ -147,11 +147,11 @@ func TestAProResFileWithSoundIsAudible(t *testing.T) {
 	}
 	sound := demuxtest.Packets{Cookie: alactest.Cookie(s), Rate: 8000, Channels: 1, FramesPerPacket: 1024, Frames: 960, Packets: [][]byte{packet}}
 	src := openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(demuxtest.Video{Codec: "apcn", Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}, sound), nil))
-	a, ok := src.(Audible)
+	a, ok := decoding(src).(Audible)
 	if !ok {
 		t.Fatal("the clip is silent")
 	}
-	if _, ok := src.(FrameSource); !ok {
+	if _, ok := decoding(src).(FrameSource); !ok {
 		t.Fatal("the clip's frames do not decode on the CPU")
 	}
 	if pcm := readPCM(t, a, 0); len(pcm) != 960 || !slices.Equal(a.AudioFormat().Layout[:1], aacLayouts[1]) {
@@ -171,7 +171,7 @@ func TestADamagedProResFrameFails(t *testing.T) {
 		"resized.mov": demuxtest.MOV(demuxtest.Video{Codec: "apch", Width: 64, Height: 32, Frames: frames, Duration: 1, Timescale: 25}),
 	} {
 		path := writeSound(t, name, data, nil)
-		fs := openSoundAt(t, path).(FrameSource)
+		fs := decoding(openSoundAt(t, path)).(FrameSource)
 		dst := image.NewRGBA(image.Rect(0, 0, fs.Info().Width, 32))
 		var err error
 		for range 3 {
@@ -190,8 +190,8 @@ func TestADamagedProResFrameFails(t *testing.T) {
 func TestAProResMatroskaFilePlays(t *testing.T) {
 	frames, _ := proresClip(t, false)
 	v := demuxtest.Video{Codec: "apch", Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
-	mov := openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(v), nil)).(FrameSource)
-	mkv := openSoundAt(t, writeSound(t, "clip.mkv", demuxtest.ProResMKV(v, false), nil)).(FrameSource)
+	mov := decoding(openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(v), nil))).(FrameSource)
+	mkv := decoding(openSoundAt(t, writeSound(t, "clip.mkv", demuxtest.ProResMKV(v, false), nil))).(FrameSource)
 	a, b := image.NewRGBA(image.Rect(0, 0, 48, 32)), image.NewRGBA(image.Rect(0, 0, 48, 32))
 	for i := range frames {
 		pa, errA := mov.ReadFrame(a)
@@ -246,14 +246,14 @@ func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
 		}},
 	} {
 		src := openSoundAt(t, writeSound(t, "clip", c.data, nil))
-		if _, ok := src.(Audible); ok {
+		if _, ok := decoding(src).(Audible); ok {
 			t.Errorf("%s: the clip is audible", name)
 		}
 		if info := src.Info(); !c.why(info.SoundError) {
 			t.Errorf("%s: the sound's error is %v", name, info.SoundError)
 		}
 		dst := image.NewRGBA(image.Rect(0, 0, 48, 32))
-		if _, err := src.(FrameSource).ReadFrame(dst); err != nil {
+		if _, err := decoding(src).(FrameSource).ReadFrame(dst); err != nil {
 			t.Errorf("%s: the first frame: %v", name, err)
 		}
 	}

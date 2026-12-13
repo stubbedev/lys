@@ -58,7 +58,7 @@ func TestALoopingAnimationShowsItsOwnFramesAndCopiesNone(t *testing.T) {
 }
 
 func TestABufferedSourceStillVersionsItsPooledFrames(t *testing.T) {
-	play(t, seekableFake{&fakeSource{frames: 5, failAt: -1}}, noAudio, func(h *harness) {
+	play(t, Frames(seekableFake{&fakeSource{frames: 5, failAt: -1}}), noAudio, func(h *harness) {
 		h.s.Play()
 		h.step(0)
 		first := h.s.Frame()

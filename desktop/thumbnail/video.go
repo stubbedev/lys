@@ -37,26 +37,35 @@ func (c *core) videoFrame(ctx context.Context, path string, box int) (made, erro
 		return made{}, err
 	}
 	defer func() { _ = src.Close() }()
+	var m made
+	src.Match(func(frames media.FrameSource) {
+		m, err = c.cpuFrame(ctx, path, frames)
+	}, func(textures media.TextureSource) {
+		m, err = c.gpuFrame(ctx, path, textures, box)
+	})
+	return m, err
+}
+
+// frameAt is where in a video of info its frame is taken, an error
+// naming path for a video of no size.
+func frameAt(path string, info media.Info) (time.Duration, error) {
+	if info.Width <= 0 || info.Height <= 0 {
+		return 0, fmt.Errorf("thumbnail: the video %s is %dx%d", path, info.Width, info.Height)
+	}
+	return info.Duration / frameShare, nil
+}
+
+// cpuFrame is the frame of src a tenth into it, decoded whole; a source
+// of stills (a file of sound alone) has no video frame.
+func (c *core) cpuFrame(ctx context.Context, path string, src media.FrameSource) (made, error) {
 	if _, still := src.(media.StillSource); still {
 		return made{}, ErrNoVideo
 	}
 	info := src.Info()
-	if info.Width <= 0 || info.Height <= 0 {
-		return made{}, fmt.Errorf("thumbnail: the video %s is %dx%d", path, info.Width, info.Height)
+	at, err := frameAt(path, info)
+	if err != nil {
+		return made{}, err
 	}
-	at := info.Duration / frameShare
-	switch s := src.(type) {
-	case media.TextureSource:
-		return c.gpuFrame(ctx, path, s, at, box)
-	case media.FrameSource:
-		return c.cpuFrame(ctx, path, s, at)
-	}
-	return made{}, fmt.Errorf("thumbnail: %s is a %T, decoded neither on the CPU nor on the GPU", path, src)
-}
-
-// cpuFrame is the frame of src at at, decoded whole.
-func (c *core) cpuFrame(ctx context.Context, path string, src media.FrameSource, at time.Duration) (made, error) {
-	info := src.Info()
 	if seeker, ok := src.(media.Seeker); ok && info.Duration > 0 {
 		if err := seeker.Seek(at); err != nil {
 			return made{}, fmt.Errorf("thumbnail: seeking into %s: %w", path, err)
@@ -74,11 +83,15 @@ func (c *core) cpuFrame(ctx context.Context, path string, src media.FrameSource,
 	return made{img: dst, size: dst.Rect.Size()}, nil
 }
 
-// gpuFrame is the keyframe of src at or before at, read back from the
-// GPU fitted into a box side square.
-func (c *core) gpuFrame(ctx context.Context, path string, src media.TextureSource, at time.Duration, box int) (made, error) {
+// gpuFrame is the keyframe of src at or before a tenth into it, read
+// back from the GPU fitted into a box side square.
+func (c *core) gpuFrame(ctx context.Context, path string, src media.TextureSource, box int) (made, error) {
 	fit := func(p image.Point) image.Point { return FitSize(image.Rectangle{Max: p}, box, box) }
 	info := src.Info()
+	at, err := frameAt(path, info)
+	if err != nil {
+		return made{}, err
+	}
 	release, err := c.budget.Acquire(ctx, readbackBytes(fit(image.Pt(info.Width, info.Height))))
 	if err != nil {
 		return made{}, err

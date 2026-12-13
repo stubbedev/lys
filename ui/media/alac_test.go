@@ -48,7 +48,7 @@ func TestALACFilesPlay(t *testing.T) {
 	for name, data := range map[string][]byte{"tone.m4a": demuxtest.ALACM4A(p), "tone.caf": demuxtest.ALACCAF(p)} {
 		t.Run(name, func(t *testing.T) {
 			src := openSoundAt(t, writeSound(t, name, data, nil))
-			a, ok := src.(Audible)
+			a, ok := decoding(src).(Audible)
 			if !ok {
 				t.Fatal("the sound file is silent")
 			}
@@ -72,7 +72,7 @@ func TestADamagedALACPacketFailsAsItPlays(t *testing.T) {
 	p, _ := alacTone(t)
 	p.Packets[0] = slices.Clone(p.Packets[0])
 	p.Packets[0][1] = 0xff
-	a := openSoundAt(t, writeSound(t, "damaged.caf", demuxtest.ALACCAF(p), nil)).(Audible)
+	a := decoding(openSoundAt(t, writeSound(t, "damaged.caf", demuxtest.ALACCAF(p), nil))).(Audible)
 	pcm, err := a.OpenAudio(0)
 	if err != nil {
 		t.Fatal(err)

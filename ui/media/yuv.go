@@ -69,7 +69,7 @@ func (f *YUVFrame) check(width, height int) error {
 
 func (f *YUVFrame) toRGBA(dst *image.RGBA) { yuvToRGBA(dst, f.Pix, f.layout()) }
 
-// YUVSource is a Source that decodes YUV: ReadFrameYUV takes the place
+// YUVSource is a FrameSource that decodes YUV: ReadFrameYUV takes the place
 // of ReadFrame for a viewer that shows the planes as they are, on a
 // YUV dmabuf, with no conversion to RGBA.
 type YUVSource interface {
@@ -99,7 +99,7 @@ func (m mutedFrames) ReadFrameYUV(dst *YUVFrame) (time.Duration, error) {
 }
 
 // yuvOf is src as a YUVSource, nil when it decodes no YUV.
-func yuvOf(src Source) YUVSource {
+func yuvOf(src FrameSource) YUVSource {
 	y, ok := src.(YUVSource)
 	if !ok {
 		return nil
