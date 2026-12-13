@@ -284,9 +284,6 @@ func buildEvent(props []property, alarms [][]property, local *time.Location) (Ev
 	if ev.End.Before(ev.Start) {
 		return Event{}, errors.New("DTEND before DTSTART")
 	}
-	if ev.rule != nil && ev.rule.byDay != nil && ev.rule.freq == yearly {
-		return Event{}, errors.New("RRULE: BYDAY with FREQ=YEARLY is not supported")
-	}
 	for _, a := range alarms {
 		alarm, err := parseAlarm(a, local)
 		if err != nil {
