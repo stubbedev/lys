@@ -4,7 +4,6 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -13,8 +12,8 @@ import (
 	"github.com/stubbedev/lys/shell/service/sounds"
 )
 
-func startSounds(svc *notifications.Service, audio *pulse.Service, cfg config.NotificationConfig) (*sounds.Announcer, func()) {
-	gtk, err := gtksettings.Load(xdg.OS)
+func startSounds(env xdg.Env, svc *notifications.Service, audio *pulse.Service, cfg config.NotificationConfig) (*sounds.Announcer, func()) {
+	gtk, err := gtksettings.Load(env)
 	if err != nil {
 		log.Printf("sounds: %v; the %s sound theme applies where settings.ini could not be read", err, sounds.FallbackTheme)
 	}
@@ -22,7 +21,7 @@ func startSounds(svc *notifications.Service, audio *pulse.Service, cfg config.No
 		out, ok := audio.DefaultOutput()
 		return ok && out.Muted
 	}
-	a := sounds.NewAnnouncer(svc, audio, sounds.NewTheme(gtk.SoundThemeName, mime.DataDirs()), muted, cfg.SoundPolicy())
+	a := sounds.NewAnnouncer(svc, audio, sounds.NewTheme(gtk.SoundThemeName, env.DataSearchPath()), muted, cfg.SoundPolicy())
 	events, stop := svc.Subscribe()
 	done := make(chan struct{})
 	go func() {

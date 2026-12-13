@@ -493,7 +493,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 				log.Print(err)
 			}
 		})
-		announcer, stopSounds := startSounds(svc, audio, s.cfg.Notification)
+		announcer, stopSounds := startSounds(xdg.OS, svc, audio, s.cfg.Notification)
 		s.sounds = announcer
 		s.down.add(stopSounds)
 	}

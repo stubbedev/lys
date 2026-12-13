@@ -78,11 +78,12 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
-	db := mime.Load(xdg.OS.DataSearchPath())
-	apps := opener.NewIndex(xdg.OS, db)
+	env := xdg.OS
+	db := mime.Load(env.DataSearchPath())
+	apps := opener.NewIndex(env, db)
 	defer apps.Close()
 	k := &kit{
-		env:  xdg.OS,
+		env:  env,
 		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
@@ -106,7 +107,7 @@ func Run(page, setting string) error {
 		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },
 		cameras:           watchCameras(apps),
 		sound:             connectSound,
-		alertSound:        themeAlertSound,
+		alertSound:        themeAlertSound(env),
 		microphoneChoices: microphoneChoices,
 		cameraChoices:     devicechoice.Cameras,
 		disks:             sysinfo.Linux().Disks,

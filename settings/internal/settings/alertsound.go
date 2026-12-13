@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/sounds"
@@ -27,12 +26,14 @@ func soundNameRow(r *rowSpec) {
 	}
 }
 
-func themeAlertSound(name string) (string, error) {
-	gtk, err := gtksettings.Load(xdg.OS)
-	if err != nil {
-		return "", fmt.Errorf("read the sound theme setting: %w", err)
+func themeAlertSound(env xdg.Env) func(name string) (string, error) {
+	return func(name string) (string, error) {
+		gtk, err := gtksettings.Load(env)
+		if err != nil {
+			return "", fmt.Errorf("read the sound theme setting: %w", err)
+		}
+		return sounds.NewTheme(gtk.SoundThemeName, env.DataSearchPath()).Lookup(name)
 	}
-	return sounds.NewTheme(gtk.SoundThemeName, mime.DataDirs()).Lookup(name)
 }
 
 type alertSound struct {

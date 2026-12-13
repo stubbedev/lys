@@ -53,16 +53,12 @@ var (
 	system     *Database
 )
 
-// System loads the database from the XDG data directories, DataDirs,
-// once. A missing database guesses Unknown for everything.
+// System loads the database from the XDG data directories, once. A
+// missing database guesses Unknown for everything.
 func System() *Database {
-	systemOnce.Do(func() { system = Load(DataDirs()) })
+	systemOnce.Do(func() { system = Load(xdg.OS.DataSearchPath()) })
 	return system
 }
-
-// DataDirs is the XDG data directory search order of the process
-// environment, [xdg.Env.DataSearchPath].
-func DataDirs() []string { return xdg.OS.DataSearchPath() }
 
 // Load reads mime/globs2, generic-icons, aliases and subclasses from
 // each data dir, an earlier directory's entry for the same pattern
