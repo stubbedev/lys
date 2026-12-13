@@ -66,24 +66,8 @@ func (t Transform) Size(size image.Point) image.Point {
 }
 
 func (t Transform) Point(p, size image.Point) image.Point {
-	w, h := size.X, size.Y
-	switch t {
-	case Rotate90:
-		return image.Pt(p.Y, w-p.X)
-	case Rotate180:
-		return image.Pt(w-p.X, h-p.Y)
-	case Rotate270:
-		return image.Pt(h-p.Y, p.X)
-	case Flipped:
-		return image.Pt(w-p.X, p.Y)
-	case Flipped90:
-		return image.Pt(p.Y, p.X)
-	case Flipped180:
-		return image.Pt(p.X, h-p.Y)
-	case Flipped270:
-		return image.Pt(h-p.Y, w-p.X)
-	}
-	return p
+	x, y := t.fpoint(float64(p.X), float64(p.Y), size)
+	return image.Pt(int(x), int(y))
 }
 
 func (t Transform) Rect(r image.Rectangle, size image.Point) image.Rectangle {
