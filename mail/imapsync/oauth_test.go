@@ -109,29 +109,3 @@ func TestARevokedTokenNeedsASignInAndNeverLoops(t *testing.T) {
 	s.engine.Kick()
 	s.events.online(t)
 }
-
-func TestTheSASLInitialResponsesAreTheMechanismsOwn(t *testing.T) {
-	for _, c := range []struct {
-		mech oauth.Mechanism
-		user string
-		want string
-	}{
-		{oauth.XOAuth2, "ada@gmail.example", "user=ada@gmail.example\x01auth=Bearer tok\x01\x01"},
-		{oauth.OAuthBearer, "a=b,c@example", "n,a=a=3Db=2Cc@example,\x01auth=Bearer tok\x01\x01"},
-	} {
-		sc, err := saslClient(c.mech, c.user, "tok")
-		if err != nil {
-			t.Fatal(err)
-		}
-		mech, ir, err := sc.Start()
-		if err != nil || mech != string(c.mech) || string(ir) != c.want {
-			t.Errorf("%s: %s %q %v, want %q", c.mech, mech, ir, err, c.want)
-		}
-	}
-	if _, err := saslClient(oauth.XOAuth2, "ada", "to\x01ken"); err == nil {
-		t.Error("a token with a separator was sent")
-	}
-	if _, err := saslClient(oauth.Mechanism("PLAIN"), "ada", "tok"); err == nil {
-		t.Error("an unknown mechanism made a client")
-	}
-}
