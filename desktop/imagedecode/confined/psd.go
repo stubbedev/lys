@@ -74,9 +74,87 @@ func (s *span) section(size int) ([]byte, error) {
 
 // psdHeader is a Photoshop document's header.
 type psdHeader struct {
-	big                   bool
-	channels, depth, mode int
-	width, height         int
+	big             bool
+	channels, depth int
+	mode            psdMode
+	width, height   int
+}
+
+// psdPlanes are a merged picture's planes as its pixels are read from
+// them: each sample depth bits, rows width samples long, an indexed
+// picture's palette beside them.
+type psdPlanes struct {
+	planes       [][]byte
+	depth, width int
+	palette      []byte
+}
+
+// at is channel c's sample of pixel i, as a byte.
+func (p psdPlanes) at(c, i int) uint8 { return sample(p.planes[c], i, p.depth) }
+
+// psdMode is what a colour mode makes of a merged picture: how many of
+// its channels hold colour, whether a palette comes with it, a pixel
+// from its planes in sRGB, and, where an embedded profile applies to
+// the mode, the shown picture converted through it.
+type psdMode struct {
+	id       int
+	colours  int
+	paletted bool
+	pixel    func(p psdPlanes, i int) color.NRGBA
+	profiled func(shown *image.NRGBA, p psdPlanes, profile []byte) image.Image
+}
+
+// psdModeOf is the colour mode a header's mode field names.
+func psdModeOf(id int) (psdMode, bool) {
+	grey := func(p psdPlanes, i int) color.NRGBA {
+		v := p.at(0, i)
+		return color.NRGBA{v, v, v, 255}
+	}
+	byProfile := func(shown *image.NRGBA, _ psdPlanes, profile []byte) image.Image {
+		return convertByProfile(shown, profile)
+	}
+	switch id {
+	case psdBitmap:
+		return psdMode{id: id, colours: 1, pixel: func(p psdPlanes, i int) color.NRGBA {
+			x, y := i%p.width, i/p.width
+			bit := p.planes[0][y*((p.width+7)/8)+x/8] >> (7 - x%8) & 1
+			v := 255 * (1 - bit)
+			return color.NRGBA{v, v, v, 255}
+		}}, true
+	case psdGrayscale:
+		return psdMode{id: id, colours: 1, pixel: grey, profiled: byProfile}, true
+	case psdDuotone, psdMultichannel:
+		return psdMode{id: id, colours: 1, pixel: grey}, true
+	case psdIndexed:
+		return psdMode{id: id, colours: 1, paletted: true, pixel: func(p psdPlanes, i int) color.NRGBA {
+			k := int(p.at(0, i))
+			return color.NRGBA{p.palette[k], p.palette[256+k], p.palette[512+k], 255}
+		}, profiled: byProfile}, true
+	case psdRGB:
+		return psdMode{id: id, colours: 3, pixel: func(p psdPlanes, i int) color.NRGBA {
+			return color.NRGBA{p.at(0, i), p.at(1, i), p.at(2, i), 255}
+		}, profiled: byProfile}, true
+	case psdCMYK:
+		return psdMode{id: id, colours: 4, pixel: func(p psdPlanes, i int) color.NRGBA {
+			k := uint32(p.at(3, i))
+			ink := func(c int) uint8 { return uint8(uint32(p.at(c, i)) * k / 255) } //nolint:gosec // a product of two bytes over 255
+			return color.NRGBA{ink(0), ink(1), ink(2), 255}
+		}, profiled: func(shown *image.NRGBA, p psdPlanes, profile []byte) image.Image {
+			cmyk := image.NewCMYK(shown.Rect)
+			for i := range len(cmyk.Pix) / 4 {
+				for c := range 4 {
+					cmyk.Pix[4*i+c] = 255 - p.at(c, i)
+				}
+			}
+			return convertCMYK(cmyk, profile, shown)
+		}}, true
+	case psdLab:
+		return psdMode{id: id, colours: 3, pixel: func(p psdPlanes, i int) color.NRGBA {
+			r, g, b := labToSRGB(p.at(0, i), p.at(1, i), p.at(2, i))
+			return color.NRGBA{r, g, b, 255}
+		}}, true
+	}
+	return psdMode{}, false
 }
 
 // decodePSD decodes a Photoshop document's (PSD) or large document's
@@ -126,23 +204,18 @@ func decodePSD(data []byte, maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	shown, err := composite(h, planes, colours, used > colours, modeData)
-	if err != nil || profile == nil {
-		return shown, err
-	}
-	switch h.mode {
-	case psdCMYK:
-		cmyk := image.NewCMYK(shown.Rect)
-		for i := range h.width * h.height {
-			for c := range 4 {
-				cmyk.Pix[4*i+c] = 255 - sample(planes[c], i, h.depth)
-			}
+	src := psdPlanes{planes: planes, depth: h.depth, width: h.width}
+	if h.mode.paletted {
+		if len(modeData) < 768 {
+			return nil, fmt.Errorf("%w: an indexed picture of a %d byte palette", ErrDamaged, len(modeData))
 		}
-		return convertCMYK(cmyk, profile, shown), nil
-	case psdRGB, psdGrayscale, psdIndexed:
-		return convertByProfile(shown, profile), nil
+		src.palette = modeData
 	}
-	return shown, nil
+	shown := composite(h, src, colours, used > colours)
+	if profile == nil || h.mode.profiled == nil {
+		return shown, nil
+	}
+	return h.mode.profiled(shown, src, profile), nil
 }
 
 // psdICCProfile is the image resource that holds a document's ICC
@@ -199,8 +272,14 @@ func readPSDHeader(s *span) (psdHeader, error) {
 	version := be.Uint16(head[4:])
 	h := psdHeader{
 		big: version == 2, channels: int(be.Uint16(head[12:])), height: int(be.Uint32(head[14:])),
-		width: int(be.Uint32(head[18:])), depth: int(be.Uint16(head[22:])), mode: int(be.Uint16(head[24:])),
+		width: int(be.Uint32(head[18:])), depth: int(be.Uint16(head[22:])),
 	}
+	modeID := int(be.Uint16(head[24:]))
+	mode, ok := psdModeOf(modeID)
+	if !ok {
+		return psdHeader{}, fmt.Errorf("%w: colour mode %d", ErrDamaged, modeID)
+	}
+	h.mode = mode
 	maxSide := 30000
 	if h.big {
 		maxSide = 300000
@@ -214,8 +293,8 @@ func readPSDHeader(s *span) (psdHeader, error) {
 		return psdHeader{}, fmt.Errorf("%w: %dx%d, past the format's %d", ErrDamaged, h.width, h.height, maxSide)
 	case h.depth != 1 && h.depth != 8 && h.depth != 16 && h.depth != 32:
 		return psdHeader{}, fmt.Errorf("%w: %d bits a channel", ErrDamaged, h.depth)
-	case h.depth == 1 && h.mode != psdBitmap, h.mode == psdBitmap && h.depth != 1:
-		return psdHeader{}, fmt.Errorf("%w: %d bits a channel in mode %d", ErrDamaged, h.depth, h.mode)
+	case h.depth == 1 && h.mode.id != psdBitmap, h.mode.id == psdBitmap && h.depth != 1:
+		return psdHeader{}, fmt.Errorf("%w: %d bits a channel in mode %d", ErrDamaged, h.depth, h.mode.id)
 	}
 	return h, nil
 }
@@ -223,21 +302,10 @@ func readPSDHeader(s *span) (psdHeader, error) {
 // colourChannels is how many of the merged picture's channels its
 // colour mode takes.
 func (h psdHeader) colourChannels() (int, error) {
-	var n int
-	switch h.mode {
-	case psdBitmap, psdGrayscale, psdIndexed, psdDuotone, psdMultichannel:
-		n = 1
-	case psdRGB, psdLab:
-		n = 3
-	case psdCMYK:
-		n = 4
-	default:
-		return 0, fmt.Errorf("%w: colour mode %d", ErrDamaged, h.mode)
+	if n := h.mode.colours; h.channels < n {
+		return 0, fmt.Errorf("%w: %d channels for colour mode %d", ErrDamaged, h.channels, h.mode.id)
 	}
-	if h.channels < n {
-		return 0, fmt.Errorf("%w: %d channels for colour mode %d", ErrDamaged, h.channels, h.mode)
-	}
-	return n, nil
+	return h.mode.colours, nil
 }
 
 // mergedAlpha reports a document whose layer section says its merged
@@ -427,49 +495,18 @@ func linearToSRGB(v float64) uint8 {
 	return uint8(math.Round(float64(v * 255)))
 }
 
-// composite is the merged picture its planes hold, in sRGB with its
-// transparency (alpha) where it has one.
-func composite(h psdHeader, planes [][]byte, colours int, alpha bool, modeData []byte) (*image.NRGBA, error) {
+// composite is the merged picture src holds, in sRGB with its
+// transparency (alpha), the plane past its colours, where it has one.
+func composite(h psdHeader, src psdPlanes, colours int, alpha bool) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, h.width, h.height))
-	var palette []byte
-	if h.mode == psdIndexed {
-		if len(modeData) < 768 {
-			return nil, fmt.Errorf("%w: an indexed picture of a %d byte palette", ErrDamaged, len(modeData))
-		}
-		palette = modeData
-	}
-	n := h.width * h.height
-	at := func(c, i int) uint8 { return sample(planes[c], i, h.depth) }
-	for i := range n {
-		var px color.NRGBA
-		switch h.mode {
-		case psdBitmap:
-			x, y := i%h.width, i/h.width
-			bit := planes[0][y*((h.width+7)/8)+x/8] >> (7 - x%8) & 1
-			v := 255 * (1 - bit)
-			px = color.NRGBA{v, v, v, 255}
-		case psdGrayscale, psdDuotone, psdMultichannel:
-			v := at(0, i)
-			px = color.NRGBA{v, v, v, 255}
-		case psdIndexed:
-			k := int(at(0, i))
-			px = color.NRGBA{palette[k], palette[256+k], palette[512+k], 255}
-		case psdRGB:
-			px = color.NRGBA{at(0, i), at(1, i), at(2, i), 255}
-		case psdCMYK:
-			k := uint32(at(3, i))
-			ink := func(c int) uint8 { return uint8(uint32(at(c, i)) * k / 255) } //nolint:gosec // a product of two bytes over 255
-			px = color.NRGBA{ink(0), ink(1), ink(2), 255}
-		case psdLab:
-			r, g, b := labToSRGB(at(0, i), at(1, i), at(2, i))
-			px = color.NRGBA{r, g, b, 255}
-		}
+	for i := range h.width * h.height {
+		px := h.mode.pixel(src, i)
 		if alpha {
-			px.A = coverage(planes[colours], i, h.depth)
+			px.A = coverage(src.planes[colours], i, h.depth)
 		}
 		img.SetNRGBA(i%h.width, i/h.width, px)
 	}
-	return img, nil
+	return img
 }
 
 // labToSRGB is a Lab colour as a document stores it (L 0..255 for
