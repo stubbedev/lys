@@ -80,9 +80,7 @@ func Check(t TB, dir, name string, img *image.NRGBA, tol Tolerance) {
 		write(t, path, img)
 		return
 	}
-	compare(t, "golden", path, img, tol, false,
-		"; a snapshot must land with the code it pins - run UPDATE_GOLDEN=1 go test ./... to generate it",
-		"\nregenerate with UPDATE_GOLDEN=1 go test ./... only after confirming the new output is correct")
+	goldenImage.compare(t, path, img, tol)
 }
 
 // Reference compares img against the image at path that another
@@ -93,17 +91,37 @@ func Check(t TB, dir, name string, img *image.NRGBA, tol Tolerance) {
 // renderers.
 func Reference(t TB, path string, img *image.NRGBA, tol Tolerance) {
 	t.Helper()
-	compare(t, "reference", path, img, tol, true, "", "")
+	referenceImage.compare(t, path, img, tol)
 }
 
-// compare is Check's and Reference's comparison; kind names the
-// expected image in failures, premultiplied compares premultiplied
-// pixels, and the hints follow the missing and mismatched reports.
-func compare(t TB, kind, path string, img *image.NRGBA, tol Tolerance, premultiplied bool, missingHint, mismatchHint string) {
+// expected is a kind of image a shot is held to: its name in failures,
+// the pixels compared, and the hints after a missing and a mismatched
+// report.
+type expected struct {
+	kind                      string
+	pixels                    func(*image.NRGBA) []byte
+	missingHint, mismatchHint string
+}
+
+// goldenImage is a snapshot of the code's own output, compared straight.
+var goldenImage = expected{
+	kind:         "golden",
+	pixels:       func(img *image.NRGBA) []byte { return img.Pix },
+	missingHint:  "; a snapshot must land with the code it pins - run UPDATE_GOLDEN=1 go test ./... to generate it",
+	mismatchHint: "\nregenerate with UPDATE_GOLDEN=1 go test ./... only after confirming the new output is correct",
+}
+
+// referenceImage is another renderer's output, compared premultiplied.
+var referenceImage = expected{kind: "reference", pixels: premultiply}
+
+// compare is Check's and Reference's comparison of img against the
+// image of kind e at path.
+func (e expected) compare(t TB, path string, img *image.NRGBA, tol Tolerance) {
+	kind := e.kind
 	t.Helper()
 	raw, err := os.ReadFile(path) //nolint:gosec // the path is the caller's testdata file
 	if errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("%s %s missing%s", kind, path, missingHint)
+		t.Fatalf("%s %s missing%s", kind, path, e.missingHint)
 	}
 	if err != nil {
 		t.Fatalf("read %s %s: %v", kind, path, err)
@@ -117,10 +135,7 @@ func compare(t TB, kind, path string, img *image.NRGBA, tol Tolerance, premultip
 		t.Fatalf("%s %s is %dx%d, shot is %dx%d; the layout under it changed - regenerate and review",
 			kind, path, want.Rect.Dx(), want.Rect.Dy(), img.Rect.Dx(), img.Rect.Dy())
 	}
-	wantPix, gotPix := want.Pix, img.Pix
-	if premultiplied {
-		wantPix, gotPix = premultiply(want), premultiply(img)
-	}
+	wantPix, gotPix := e.pixels(want), e.pixels(img)
 	if bytes.Equal(wantPix, gotPix) {
 		return
 	}
@@ -129,7 +144,7 @@ func compare(t TB, kind, path string, img *image.NRGBA, tol Tolerance, premultip
 		return
 	}
 	t.Fatalf("%s %s mismatched: %d of %d pixels differ (tolerance %d/channel, %d allowed)%s%s",
-		kind, path, mismatch, len(want.Pix)/4, tol.ChannelDiff, tol.MaxMismatch, strings.Join(samples, ""), mismatchHint)
+		kind, path, mismatch, len(want.Pix)/4, tol.ChannelDiff, tol.MaxMismatch, strings.Join(samples, ""), e.mismatchHint)
 }
 
 // write encodes img to path, the UPDATE_GOLDEN=1 half of Check.
