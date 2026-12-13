@@ -232,6 +232,8 @@ gates *targets:
     dir=$(mktemp -d)
     trap 'jobs -pr | xargs -r kill 2>/dev/null; wait; rm -rf "$dir"' EXIT
     declare -A running=() started=() envs=()
+    took() { printf 'gates: %s in %ss\n' "$1" "$((SECONDS - $2))"; }
+    step=$SECONDS
     for c in "${components[@]}"; do
         if ! just --fmt --check --justfile "${c}/justfile" > "${dir}/fmt.log" 2>&1; then
             echo "gates: ${c}/justfile is not formatted; just --fmt --justfile ${c}/justfile fixes it:" >&2
@@ -239,18 +241,26 @@ gates *targets:
             exit 1
         fi
     done
+    took "justfile format check" "$step"
     for c in "${components[@]}"; do
         envs[$c]="${dir}/env-${#envs[@]}"
         nix print-dev-env ".#${c}" > "${envs[$c]}" 2> "${envs[$c]}.log" &
         running[$!]=$c
+        started[$!]=$SECONDS
     done
-    for pid in "${!running[@]}"; do
-        if ! wait "$pid"; then
-            echo "gates: the ${running[$pid]} dev shell did not evaluate:" >&2
-            cat "${envs[${running[$pid]}]}.log" >&2
+    while (( ${#running[@]} )); do
+        status=0
+        wait -n -p pid "${!running[@]}" || status=$?
+        c=${running[$pid]}
+        unset "running[$pid]"
+        if (( status != 0 )); then
+            echo "gates: the ${c} dev shell did not evaluate:" >&2
+            cat "${envs[$c]}.log" >&2
             exit 1
         fi
+        took "${c} dev shell" "${started[$pid]}"
     done
+    step=$SECONDS
     # shellcheck source=/dev/null
     if ! (
         set +euo pipefail
@@ -262,6 +272,8 @@ gates *targets:
         cat "${dir}/gopackages.log" >&2
         exit 1
     fi
+    took "go-packages check" "$step"
+    step=$SECONDS
     # shellcheck source=/dev/null
     if ! (
         set +euo pipefail
@@ -274,6 +286,7 @@ gates *targets:
         cat "${dir}/plan.log" >&2
         exit 1
     fi
+    took "plan" "$step"
     testbuild() {
         build=()
         case "$1" in
@@ -301,6 +314,7 @@ gates *targets:
         read -r target recipe <<< "$task"
         c=${target%%/*}
         read -ra sharded <<< "${rest[$task]}"
+        step=$SECONDS
         # shellcheck source=/dev/null
         if ! (
             set +euo pipefail
@@ -315,6 +329,7 @@ gates *targets:
             cat "${dir}/list.log" >&2
             exit 1
         fi
+        took "${target} ${recipe} package list" "$step"
         pkgs[$task]=$(comm -23 "${dir}/all" "${dir}/sharded" | paste -sd' ')
         if [[ -n "${pkgs[$task]}" ]]; then continue; fi
         if [[ ! -v selects[$task] ]]; then
@@ -331,12 +346,14 @@ gates *targets:
     if (( compile )) && (( ${#tasks[@]} > 1 )); then
         trees=()
         for c in "${components[@]}"; do trees+=("./${c}/..."); done
+        step=$SECONDS
         # shellcheck source=/dev/null
         if ! (set +euo pipefail; source "${envs[${components[0]}]}" && set -e && go build "${trees[@]}") > "${dir}/build.log" 2>&1; then
             echo "gates: ${components[*]} do not compile:" >&2
             cat "${dir}/build.log" >&2
             exit 1
         fi
+        took "build ${components[*]}" "$step"
     fi
     declare -A variants=() shared=()
     for task in "${tasks[@]}"; do
@@ -350,6 +367,7 @@ gates *targets:
         if (( shared["$c $recipe"] < 2 )); then continue; fi
         read -ra packages <<< "${variants["$c $recipe"]}"
         mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+        step=$SECONDS
         # shellcheck source=/dev/null
         if ! (
             set +euo pipefail
@@ -363,6 +381,7 @@ gates *targets:
             cat "${dir}/prebuild.log" >&2
             exit 1
         fi
+        took "${c} ${recipe} prebuild" "$step"
     done < <(printf '%s\n' "${!variants[@]}" | sort)
     memory=$(awk '/^MemAvailable:/ { print int($2 / 3145728) }' /proc/meminfo)
     slots=$(( memory < $(nproc) ? memory : $(nproc) ))
