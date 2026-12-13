@@ -5,10 +5,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -192,7 +194,7 @@ func (g *fakeGateway) requests() []seenRequest {
 
 // trustFakeCA makes the sign-in's client trust testdata/ca.crt for the
 // rest of the test.
-func trustFakeCA(t *testing.T) {
+func fakeCA(t *testing.T) *x509.CertPool {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/ca.crt")
 	if err != nil {
@@ -202,16 +204,13 @@ func trustFakeCA(t *testing.T) {
 	if !pool.AppendCertsFromPEM(raw) {
 		t.Fatal("testdata/ca.crt holds no certificate")
 	}
-	previous := clientRoots
-	clientRoots = pool
-	t.Cleanup(func() { clientRoots = previous })
+	return pool
 }
 
 // startGateway runs a fake in mode on a loopback port for the rest of
 // the test, trusting its CA.
 func startGateway(t *testing.T, mode fakeMode) *fakeGateway {
 	t.Helper()
-	trustFakeCA(t)
 	cert, err := tls.LoadX509KeyPair("testdata/gateway.crt", "testdata/gateway.key")
 	if err != nil {
 		t.Fatal(err)
@@ -482,27 +481,36 @@ func (f *fakePrompter) requests() []secrets.Request {
 	return append([]secrets.Request(nil), f.shown...)
 }
 
-// stateHome points the credential cache at a fresh directory for the
-// rest of the test.
-func stateHome(t *testing.T) string {
+// testSigner is a Signer with its credential cache in a fresh directory,
+// trusting the fake gateway's CA, listening for Cisco's browser
+// callback on a free loopback port, and with no browser: a test that
+// needs one plays it (playBrowser, deliverWhenOpened).
+func testSigner(t *testing.T) *Signer {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", dir)
-	handedMu.Lock()
-	before := handedOut
-	handedOut = map[string]handout{}
-	handedMu.Unlock()
-	t.Cleanup(func() {
-		handedMu.Lock()
-		handedOut = before
-		handedMu.Unlock()
-	})
-	return dir
+	return &Signer{
+		roots:   fakeCA(t),
+		browser: func(string) error { return authError("no browser in this test") },
+		ssoAddr: freeLoopbackAddr(t),
+		cache:   cache{dir: filepath.Join(t.TempDir(), "vpn")},
+	}
 }
 
-// testAttempt is an attempt against gateway for profile p.
-func testAttempt(p Profile, prompter secrets.Prompter) *attempt {
-	return &attempt{ctx: context.Background(), profile: p, client: newClient(), prompter: prompter}
+func freeLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
+// attempt is an attempt by s for profile p.
+func (s *Signer) testAttempt(p Profile, prompter secrets.Prompter) *attempt {
+	return &attempt{ctx: context.Background(), profile: p, client: newClient(s.roots), prompter: prompter, signer: s}
 }
 
 func profileFor(uuid, protocol, gateway string) Profile {

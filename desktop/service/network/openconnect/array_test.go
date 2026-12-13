@@ -42,9 +42,9 @@ func TestTheLoginBodyUsesArraysOwnFieldNames(t *testing.T) {
 
 func TestAnArraySignInComesBackWithTheSessionCookieAndThePin(t *testing.T) {
 	g := startGateway(t, modeArray)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword}}
-	signed, err := testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
+	signed, err := signer.testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +58,12 @@ func TestAnArraySignInComesBackWithTheSessionCookieAndThePin(t *testing.T) {
 
 func TestAnArrayProfileWithAStoredPasswordAsksForNothing(t *testing.T) {
 	g := startGateway(t, modeArray)
-	stateHome(t)
-	RememberPassword("mock-array", fakePassword)
+	signer := testSigner(t)
+	signer.cache.storePassword("mock-array", fakePassword)
 	p := profileFor("mock-array", "array", g.addr)
 	p.Username = fakeUser
 	prompter := &fakePrompter{}
-	signed, err := testAttempt(p, prompter).array()
+	signed, err := signer.testAttempt(p, prompter).array()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,9 +78,9 @@ func TestAnArrayProfileWithAStoredPasswordAsksForNothing(t *testing.T) {
 
 func TestAWrongArrayPasswordIsARefusalAndNotAnUnsupportedProtocol(t *testing.T) {
 	g := startGateway(t, modeArray)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": "wrong"}}
-	_, err := testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
+	_, err := signer.testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
 	if !secrets.DiscreditsPassword(err) {
 		t.Errorf("err = %v", err)
 	}
@@ -88,9 +88,9 @@ func TestAWrongArrayPasswordIsARefusalAndNotAnUnsupportedProtocol(t *testing.T) 
 
 func TestAGlobalProtectGatewayIsNotMistakenForAnArrayOne(t *testing.T) {
 	g := startGateway(t, modeForm)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword}}
-	_, err := testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
+	_, err := signer.testAttempt(profileFor("mock-array", "array", g.addr), prompter).array()
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok || !strings.Contains(err.Error(), "404 Not Found") {
 		t.Errorf("err = %v", err)
 	}

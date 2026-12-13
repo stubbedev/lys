@@ -392,9 +392,9 @@ func TestCredentialsNeedingEscapingSurviveTheRoundTrip(t *testing.T) {
 
 // gpFakeSignIn signs in the way globalProtect does: a password post,
 // then the answer to the challenge it comes back with.
-func gpFakeSignIn(t *testing.T, gateway string) session {
+func gpFakeSignIn(t *testing.T, signer *Signer, gateway string) session {
 	t.Helper()
-	c := newClient()
+	c := newClient(signer.roots)
 	_, challenge, err := gpLogin(context.Background(), c, gateway, fakeUser, fakePassword, "laptop", "")
 	if err != nil || challenge == nil {
 		t.Fatalf("the fake always challenges once: %+v, %v", challenge, err)
@@ -407,8 +407,9 @@ func gpFakeSignIn(t *testing.T, gateway string) session {
 }
 
 func TestPreloginCarriesTheGatewaysOwnWording(t *testing.T) {
+	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	prelogin, err := gpPreloginRequest(context.Background(), newClient(), g.addr)
+	prelogin, err := gpPreloginRequest(context.Background(), newClient(signer.roots), g.addr)
 	if err != nil || prelogin.usernameLabel != "Company ID" || prelogin.passwordLabel != "Passphrase" ||
 		prelogin.message != "Sign in to the mock gateway" {
 		t.Errorf("prelogin = %+v, %v", prelogin, err)
@@ -420,8 +421,9 @@ func TestPreloginCarriesTheGatewaysOwnWording(t *testing.T) {
 }
 
 func TestASignInProducesACookieAndTheCertificatePin(t *testing.T) {
+	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	s := gpFakeSignIn(t, g.addr)
+	s := gpFakeSignIn(t, signer, g.addr)
 	if !strings.HasPrefix(s.cookie, "authcookie=AUTHCOOKIEVALUE&") || !strings.Contains(s.cookie, "&user=alice&") ||
 		!strings.HasSuffix(s.cookie, "&computer=laptop") {
 		t.Errorf("cookie = %q", s.cookie)
@@ -438,51 +440,57 @@ func TestASignInProducesACookieAndTheCertificatePin(t *testing.T) {
 }
 
 func TestTheGatewayAcceptsTheCookieItMinted(t *testing.T) {
+	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	s := gpFakeSignIn(t, g.addr)
-	if v, err := gpCookieVerdict(context.Background(), newClient(), s.host, s.cookie); err != nil || v != verdictAccepts {
+	s := gpFakeSignIn(t, signer, g.addr)
+	if v, err := gpCookieVerdict(context.Background(), newClient(signer.roots), s.host, s.cookie); err != nil || v != verdictAccepts {
 		t.Errorf("verdict = %v, %v", v, err)
 	}
 }
 
 func TestTheGatewayRefusesACookieItDidNotMint(t *testing.T) {
+	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	v, err := gpCookieVerdict(context.Background(), newClient(), g.addr, "authcookie=EXPIRED&portal=127.0.0.1&user=alice&domain=example")
+	v, err := gpCookieVerdict(context.Background(), newClient(signer.roots), g.addr, "authcookie=EXPIRED&portal=127.0.0.1&user=alice&domain=example")
 	if err != nil || v != verdictRefuses {
 		t.Errorf("verdict = %v, %v", v, err)
 	}
 }
 
 func TestAnUnreachableGatewayGivesNoVerdict(t *testing.T) {
-	if _, err := gpCookieVerdict(context.Background(), newClient(), "127.0.0.1:1", "authcookie=x"); err == nil {
+	signer := testSigner(t)
+	if _, err := gpCookieVerdict(context.Background(), newClient(signer.roots), "127.0.0.1:1", "authcookie=x"); err == nil {
 		t.Error("a gateway nobody reached gave a verdict")
 	}
 }
 
 func TestAWrongPasswordIsARefusalInTheGatewaysWords(t *testing.T) {
+	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	_, _, err := gpLogin(context.Background(), newClient(), g.addr, fakeUser, "wrong", "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(signer.roots), g.addr, fakeUser, "wrong", "laptop", "")
 	if !secrets.DiscreditsPassword(err) || !strings.Contains(err.Error(), "Invalid username or password") {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestASAMLPortalIsReportedRatherThanSignedInto(t *testing.T) {
+	signer := testSigner(t)
 	// prelogin only reports what the gateway wants; whether to refuse it
 	// is the caller's decision, because a profile may opt into the
 	// browser sign-in.
 	g := startGateway(t, modeSAML)
-	prelogin, err := gpPreloginRequest(context.Background(), newClient(), g.addr)
+	prelogin, err := gpPreloginRequest(context.Background(), newClient(signer.roots), g.addr)
 	if err != nil || prelogin.saml == nil || prelogin.saml.method != samlRedirect || prelogin.saml.payload != "https://idp.example.com/" {
 		t.Errorf("prelogin = %+v, %v", prelogin, err)
 	}
 }
 
 func TestAPortalOnlyHostIsNoGateway(t *testing.T) {
+	signer := testSigner(t)
 	// The SAML fake 404s a login post, which is what a portal-only host
 	// says to a gateway login.
 	g := startGateway(t, modeSAML)
-	_, _, err := gpLogin(context.Background(), newClient(), g.addr, fakeUser, fakePassword, "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(signer.roots), g.addr, fakeUser, fakePassword, "laptop", "")
 	if err == nil || !strings.Contains(err.Error(), "no GlobalProtect gateway") {
 		t.Errorf("err = %v", err)
 	}
@@ -492,8 +500,7 @@ func TestAnUntrustedCertificateIsNotSignedInto(t *testing.T) {
 	// The fake's CA trusted for the server, then forgotten for the client:
 	// a gateway nobody verified must not mint a cookie.
 	g := startGateway(t, modeForm)
-	clientRoots = nil
-	_, _, err := gpLogin(context.Background(), newClient(), g.addr, fakeUser, fakePassword, "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(nil), g.addr, fakeUser, fakePassword, "laptop", "")
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok || !strings.Contains(err.Error(), "cannot reach the gateway") {
 		t.Errorf("err = %v", err)
 	}

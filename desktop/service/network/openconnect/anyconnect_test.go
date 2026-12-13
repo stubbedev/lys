@@ -231,18 +231,20 @@ func ssoForm(login string) acForm {
 }
 
 func TestAGatewayAskingForABrowserWhenTheProfileDidNotIsUnsupported(t *testing.T) {
+	signer := testSigner(t)
 	// Reaches NM as "someone else should try": with no key there is
 	// nothing to decrypt with.
 	var keys *ssoKeys
-	_, err := testAttempt(Profile{}, &fakePrompter{}).acBrowserToken(ssoForm("https://idp.example.com/saml"), &keys)
+	_, err := signer.testAttempt(Profile{}, &fakePrompter{}).acBrowserToken(ssoForm("https://idp.example.com/saml"), &keys)
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok {
 		t.Errorf("err = %#v", err)
 	}
 }
 
 func TestABrowserSignInWithNowhereToGoIsRefusedBeforeABrowserOpens(t *testing.T) {
+	signer := testSigner(t)
 	keys := mustKeys(t)
-	_, err := testAttempt(Profile{}, &fakePrompter{}).acBrowserToken(ssoForm(""), &keys)
+	_, err := signer.testAttempt(Profile{}, &fakePrompter{}).acBrowserToken(ssoForm(""), &keys)
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok {
 		t.Errorf("err = %#v", err)
 	}
@@ -259,11 +261,11 @@ func TestABrowserSignInWithNowhereToGoIsRefusedBeforeABrowserOpens(t *testing.T)
 
 func TestAFullAnyConnectSignInAnswersTheFormTheChallengeAndComesBackWithACookie(t *testing.T) {
 	g := startGateway(t, modeAnyConnect)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{
 		"username": fakeUser, "password": fakePassword, "secondary_password": fakeChallengeAnswer,
 	}}
-	signed, err := testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), prompter).anyconnect()
+	signed, err := signer.testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), prompter).anyconnect()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,12 +293,12 @@ func TestAFullAnyConnectSignInAnswersTheFormTheChallengeAndComesBackWithACookie(
 
 func TestAKnownUsernameAndCachedPasswordAreNotAskedFor(t *testing.T) {
 	g := startGateway(t, modeAnyConnect)
-	stateHome(t)
-	RememberPassword("mock-anyconnect", fakePassword)
+	signer := testSigner(t)
+	signer.cache.storePassword("mock-anyconnect", fakePassword)
 	p := profileFor("mock-anyconnect", "anyconnect", g.addr)
 	p.Username = fakeUser
 	prompter := &fakePrompter{answers: map[string]string{"secondary_password": fakeChallengeAnswer}}
-	signed, err := testAttempt(p, prompter).anyconnect()
+	signed, err := signer.testAttempt(p, prompter).anyconnect()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,9 +313,9 @@ func TestAKnownUsernameAndCachedPasswordAreNotAskedFor(t *testing.T) {
 
 func TestAWrongAnyConnectPasswordIsTheGatewaysOwnRefusal(t *testing.T) {
 	g := startGateway(t, modeAnyConnect)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": "wrong"}}
-	_, err := testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), prompter).anyconnect()
+	_, err := signer.testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), prompter).anyconnect()
 	// A refusal must not read as "lys-shell does not speak this protocol", or
 	// NM would quietly hand a wrong password to the next agent.
 	if !secrets.DiscreditsPassword(err) || !strings.Contains(err.Error(), "Login failed.") {
@@ -323,8 +325,8 @@ func TestAWrongAnyConnectPasswordIsTheGatewaysOwnRefusal(t *testing.T) {
 
 func TestADismissedAnyConnectPromptIsASignInThatDidNotFinish(t *testing.T) {
 	g := startGateway(t, modeAnyConnect)
-	stateHome(t)
-	_, err := testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), &fakePrompter{dismiss: true}).anyconnect()
+	signer := testSigner(t)
+	_, err := signer.testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), &fakePrompter{dismiss: true}).anyconnect()
 	if secrets.DiscreditsPassword(err) || err == nil || err.Error() != "sign-in dismissed" {
 		t.Errorf("err = %v", err)
 	}
@@ -335,8 +337,8 @@ func TestAGlobalProtectGatewayIsNotMistakenForAnAnyConnectOne(t *testing.T) {
 	// not a config-auth, which has to reach NM as "someone else should
 	// try" rather than as a failed sign-in.
 	g := startGateway(t, modeForm)
-	stateHome(t)
-	_, err := testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), &fakePrompter{}).anyconnect()
+	signer := testSigner(t)
+	_, err := signer.testAttempt(profileFor("mock-anyconnect", "anyconnect", g.addr), &fakePrompter{}).anyconnect()
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok {
 		t.Errorf("err = %v", err)
 	}
@@ -344,13 +346,13 @@ func TestAGlobalProtectGatewayIsNotMistakenForAnAnyConnectOne(t *testing.T) {
 
 func TestAnSSOProfileAdvertisesItsKeyOnEveryRequest(t *testing.T) {
 	g := startGateway(t, modeAnyConnect)
-	stateHome(t)
+	signer := testSigner(t)
 	p := profileFor("mock-anyconnect", "anyconnect", g.addr)
 	p.SSO = true
 	prompter := &fakePrompter{answers: map[string]string{
 		"username": fakeUser, "password": fakePassword, "secondary_password": fakeChallengeAnswer,
 	}}
-	if _, err := testAttempt(p, prompter).anyconnect(); err != nil {
+	if _, err := signer.testAttempt(p, prompter).anyconnect(); err != nil {
 		t.Fatal(err)
 	}
 	reqs := g.requests()

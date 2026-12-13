@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/network"
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -298,9 +299,13 @@ type shellStart struct {
 	customUpd    *customUpdates
 	wall         *wallpapershell.Shell
 	polls        *pollHub
-	starting     startup
-	down         teardown
-	err          error
+	// vpnSignIn runs the native VPN sign-ins: the network service's
+	// agent signs in through it, and the shell's IPC hands it the browser
+	// callbacks.
+	vpnSignIn *openconnect.Signer
+	starting  startup
+	down      teardown
+	err       error
 }
 
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall) *shellStart {
@@ -310,6 +315,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx:        ModuleContext{Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen()},
+		vpnSignIn:  openconnect.New(xdg.OS, opener.Shared().Wait),
 	}
 	s.current.Store(cfg)
 	s.down.add(s.ctx.gen.retire)
@@ -399,7 +405,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		}, func() { _ = bt.Close() }, nil
 	}
 	s.lateStarts[networkmanager.BusName] = func(ctx context.Context) (func(*ModuleContext), func(), error) {
-		svc, stop, err := startNetworkService(ctx, s.system, networkVault)
+		svc, stop, err := startNetworkService(ctx, s.system, networkVault, s.vpnSignIn)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -926,6 +932,7 @@ func (s *shellStart) mount() {
 	})
 	s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{
+			VPNSSOCallback: s.vpnSignIn.DeliverSSOCallback,
 			Lock: func() bool {
 				locker.Lock()
 				return true

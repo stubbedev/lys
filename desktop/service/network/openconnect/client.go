@@ -37,25 +37,20 @@ const (
 	formContentType = "application/x-www-form-urlencoded"
 )
 
-// clientRoots is the trust store the sign-in verifies gateways against;
-// nil is the system's. Tests point it at the fake gateway's CA, so the
-// production client verifies the fake for real rather than being told to
-// skip the check.
-var clientRoots *x509.CertPool
-
 // client is the HTTPS client the sign-in runs on.
 // No overall timeout: the per-request ones differ by an order of
 // magnitude and a client-wide one would cap them all at the shortest.
 // No cookie jar, and HTTP/1.1 only; redirects are followed.
 type client struct{ transport http.RoundTripper }
 
-func newClient() *client {
+// newClient verifies gateways against roots, nil for the system's.
+func newClient(roots *x509.CertPool) *client {
 	dialer := &net.Dialer{Timeout: connectTimeout}
 	return &client{transport: &http.Transport{
 		Proxy:               http.ProxyFromEnvironment,
 		DialContext:         dialer.DialContext,
 		TLSHandshakeTimeout: connectTimeout,
-		TLSClientConfig:     &tls.Config{RootCAs: clientRoots, MinVersion: tls.VersionTLS12},
+		TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 	}}
 }
 

@@ -281,7 +281,7 @@ func acGroup(form string) string {
 // previous sign-in — and returns the answers in the form's order (some
 // gateways read the elements positionally).
 func (a *attempt) acAnswers(form acForm, keys **ssoKeys) ([]pair, error) {
-	storedPassword, hasPassword := cachedPassword(a.profile.UUID)
+	storedPassword, hasPassword := a.signer.cache.password(a.profile.UUID)
 
 	// An <input type="sso"> is answered by the browser, not by the user,
 	// so it is resolved before anything is prompted for — otherwise the
@@ -348,7 +348,7 @@ func (a *attempt) acBrowserToken(form acForm, keys **ssoKeys) (string, error) {
 	taken := *keys
 	*keys = nil
 
-	blob, err := awaitSSOToken(a.ctx, form.ssoLogin, ssoTimeout)
+	blob, err := a.signer.awaitSSOToken(a.ctx, form.ssoLogin, ssoTimeout)
 	if err != nil {
 		return "", err
 	}

@@ -9,6 +9,8 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
+
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 )
 
 // Service is the network service beyond the bar's status read:
@@ -29,10 +31,15 @@ type Service struct {
 // Start brings the service up on conn (the system bus) until ctx ends.
 // The secret agent is served before anything can activate: a VPN that
 // needs a password has nowhere to ask otherwise. openconnect VPNs sign
-// in natively (NativeSignIn); other secrets come from vault when it has
+// in natively through signIn; other secrets come from vault when it has
 // them (nil for no vault), else from the user.
-func Start(ctx context.Context, conn *dbus.Conn, vault Vault) (*Service, error) {
-	return start(ctx, conn, startDeps{owner: ownerName(ctx, userdb.SocketPath), signIn: NativeSignIn, vault: vault, timing: defaultResumeTiming})
+func Start(ctx context.Context, conn *dbus.Conn, vault Vault, signIn *openconnect.Signer) (*Service, error) {
+	return start(ctx, conn, startDeps{
+		owner:  ownerName(ctx, userdb.SocketPath),
+		signIn: nativeSignIn{signIn},
+		vault:  vault,
+		timing: defaultResumeTiming,
+	})
 }
 
 // startDeps is what start runs the service with: owner is whose the VPN

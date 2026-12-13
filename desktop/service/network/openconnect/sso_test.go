@@ -251,15 +251,14 @@ func TestAPercentEscapedBlobIsDecodedBeforeItIsParsed(t *testing.T) {
 // playBrowser swaps the browser for one that calls the loopback port the
 // way an IdP redirect would, after a stray probe, and records the URL it
 // was opened at.
-func playBrowser(t *testing.T, requests ...string) *string {
+func playBrowser(t *testing.T, signer *Signer, requests ...string) *string {
 	t.Helper()
 	opened := new(string)
-	previous := openBrowser
-	openBrowser = func(url string) error {
+	signer.browser = func(url string) error {
 		*opened = url
 		go func() {
 			for _, line := range requests {
-				conn, err := net.Dial("tcp", ssoCallbackAddr)
+				conn, err := net.Dial("tcp", signer.ssoAddr)
 				if err != nil {
 					return
 				}
@@ -270,28 +269,13 @@ func playBrowser(t *testing.T, requests ...string) *string {
 		}()
 		return nil
 	}
-	t.Cleanup(func() { openBrowser = previous })
 	return opened
 }
 
-// freeCallbackAddr points the SSO listener at a free loopback port.
-func freeCallbackAddr(t *testing.T) {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
-	previous := ssoCallbackAddr
-	ssoCallbackAddr = addr
-	t.Cleanup(func() { ssoCallbackAddr = previous })
-}
-
 func TestTheBrowserCallbackIsTakenOffTheLoopbackPortPastStrayProbes(t *testing.T) {
-	freeCallbackAddr(t)
-	opened := playBrowser(t, "GET /favicon.ico HTTP/1.1", "GET /api/sso/QkxPQg%3D%3D?return=https%3A%2F%2Fvpn%2Fdone HTTP/1.1")
-	blob, err := awaitSSOToken(context.Background(), "https://idp.example.com/sso", 5*time.Second)
+	signer := testSigner(t)
+	opened := playBrowser(t, signer, "GET /favicon.ico HTTP/1.1", "GET /api/sso/QkxPQg%3D%3D?return=https%3A%2F%2Fvpn%2Fdone HTTP/1.1")
+	blob, err := signer.awaitSSOToken(context.Background(), "https://idp.example.com/sso", 5*time.Second)
 	if err != nil || blob != "QkxPQg==" {
 		t.Fatalf("blob = %q, %v", blob, err)
 	}
@@ -327,21 +311,19 @@ func TestTheCallbackSendsTheBrowserOnToTheGatewaysPage(t *testing.T) {
 }
 
 func TestABrowserThatNeverComesBackTimesOut(t *testing.T) {
-	freeCallbackAddr(t)
-	playBrowser(t)
-	_, err := awaitSSOToken(context.Background(), "https://idp.example.com/sso", 100*time.Millisecond)
+	signer := testSigner(t)
+	playBrowser(t, signer)
+	_, err := signer.awaitSSOToken(context.Background(), "https://idp.example.com/sso", 100*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "not completed in time") {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestABrowserThatCannotBeOpenedFailsBeforeAnyWait(t *testing.T) {
-	freeCallbackAddr(t)
-	previous := openBrowser
-	openBrowser = func(string) error { return authError("cannot open a browser to sign in with") }
-	t.Cleanup(func() { openBrowser = previous })
+	signer := testSigner(t)
+	signer.browser = func(string) error { return authError("cannot open a browser to sign in with") }
 	start := time.Now()
-	if _, err := awaitSSOToken(context.Background(), "https://idp.example.com/sso", time.Minute); err == nil {
+	if _, err := signer.awaitSSOToken(context.Background(), "https://idp.example.com/sso", time.Minute); err == nil {
 		t.Error("no browser, and yet a sign-in")
 	}
 	if time.Since(start) > 5*time.Second {

@@ -568,7 +568,7 @@ func (a *attempt) gpSignIn(username, password string) (session, error) {
 // credentials have been posted at it.
 func (a *attempt) gpCredentials() (username, password string, typed bool, err error) {
 	storedUser := a.profile.Username
-	storedPassword, hasPassword := cachedPassword(a.profile.UUID)
+	storedPassword, hasPassword := a.signer.cache.password(a.profile.UUID)
 
 	// Nothing to ask, so nothing to ask the gateway about either.
 	if storedUser != "" && hasPassword {
@@ -623,7 +623,7 @@ func (a *attempt) gpSAML(request samlRequest, storedUser string) (username, cook
 		return "", "", false, authError(`this gateway requires SAML sign-in; turn on "Browser sign-in (SAML)" ` +
 			"for this profile to sign in through your browser")
 	}
-	callback, err := gpSSOSignIn(a.ctx, request, ssoTimeout)
+	callback, err := a.signer.gpSSOSignIn(a.ctx, request, ssoTimeout)
 	if err != nil {
 		return "", "", false, err
 	}

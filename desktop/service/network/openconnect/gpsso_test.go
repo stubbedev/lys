@@ -190,8 +190,9 @@ func TestAPostRequestBecomesAPrivateFileTheBrowserCanOpen(t *testing.T) {
 }
 
 func TestACallbackWithNothingWaitingIsDropped(t *testing.T) {
+	signer := testSigner(t)
 	// A re-opened tab or a second click, long after the sign-in finished.
-	if DeliverSSOCallback("globalprotectcallback:stale") {
+	if signer.DeliverSSOCallback("globalprotectcallback:stale") {
 		t.Error("a stale callback was taken")
 	}
 }
@@ -199,27 +200,26 @@ func TestACallbackWithNothingWaitingIsDropped(t *testing.T) {
 // deliverWhenOpened swaps the browser for one that, once opened, hands
 // uri back through DeliverSSOCallback the way `lys-shell vpn sso-callback`
 // does through the shell.
-func deliverWhenOpened(t *testing.T, uri string) *string {
+func deliverWhenOpened(t *testing.T, signer *Signer, uri string) *string {
 	t.Helper()
 	opened := new(string)
-	previous := openBrowser
-	openBrowser = func(url string) error {
+	signer.browser = func(url string) error {
 		*opened = url
 		go func() {
-			for !DeliverSSOCallback(uri) {
+			for !signer.DeliverSSOCallback(uri) {
 				time.Sleep(time.Millisecond)
 			}
 		}()
 		return nil
 	}
-	t.Cleanup(func() { openBrowser = previous })
 	return opened
 }
 
 func TestADeliveredCallbackCompletesTheWaitingSignIn(t *testing.T) {
-	opened := deliverWhenOpened(t, "globalprotectcallback:"+encode64(
+	signer := testSigner(t)
+	opened := deliverWhenOpened(t, signer, "globalprotectcallback:"+encode64(
 		"<saml-username>alice</saml-username><prelogin-cookie>PRE</prelogin-cookie>"))
-	callback, err := gpSSOSignIn(context.Background(), samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, 5*time.Second)
+	callback, err := signer.gpSSOSignIn(context.Background(), samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, 5*time.Second)
 	if err != nil || callback.username != "alice" || callback.cookie() != "PRE" {
 		t.Errorf("callback = %+v, %v", callback, err)
 	}
@@ -227,44 +227,40 @@ func TestADeliveredCallbackCompletesTheWaitingSignIn(t *testing.T) {
 		t.Errorf("opened %q", *opened)
 	}
 	// Nothing is waiting any more.
-	if DeliverSSOCallback("globalprotectcallback:late") {
+	if signer.DeliverSSOCallback("globalprotectcallback:late") {
 		t.Error("a second callback was taken")
 	}
 }
 
 func TestASignInNobodyAnswersTimesOut(t *testing.T) {
-	previous := openBrowser
-	openBrowser = func(string) error { return nil }
-	t.Cleanup(func() { openBrowser = previous })
-	_, err := gpSSOSignIn(context.Background(), samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, 50*time.Millisecond)
+	signer := testSigner(t)
+	signer.browser = func(string) error { return nil }
+	_, err := signer.gpSSOSignIn(context.Background(), samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, 50*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "not completed in time") {
 		t.Errorf("err = %v", err)
 	}
-	if DeliverSSOCallback("globalprotectcallback:late") {
+	if signer.DeliverSSOCallback("globalprotectcallback:late") {
 		t.Error("a timed-out sign-in still takes callbacks")
 	}
 }
 
 func TestANewSignInReplacesTheOneBeforeIt(t *testing.T) {
-	previous := openBrowser
-	openBrowser = func(string) error { return nil }
-	t.Cleanup(func() { openBrowser = previous })
+	signer := testSigner(t)
+	signer.browser = func(string) error { return nil }
 
 	request := samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}
 	first := make(chan error, 1)
 	go func() {
-		_, err := gpSSOSignIn(context.Background(), request, 5*time.Second)
+		_, err := signer.gpSSOSignIn(context.Background(), request, 5*time.Second)
 		first <- err
 	}()
 	waittest.Until(t, func() bool {
-		pendingMu.Lock()
-		defer pendingMu.Unlock()
-		return pending != nil
+		return signer.waiting.busy()
 	}, "the first sign-in to wait for its callback")
 
 	second := make(chan gpCallback, 1)
 	go func() {
-		callback, _ := gpSSOSignIn(context.Background(), request, 5*time.Second)
+		callback, _ := signer.gpSSOSignIn(context.Background(), request, 5*time.Second)
 		second <- callback
 	}()
 	if err := <-first; err == nil || !strings.Contains(err.Error(), "replaced by another") {
@@ -272,7 +268,7 @@ func TestANewSignInReplacesTheOneBeforeIt(t *testing.T) {
 	}
 	// The newer sign-in still takes the answer.
 	waittest.Until(t, func() bool {
-		return DeliverSSOCallback("globalprotectcallback:<prelogin-cookie>NEW</prelogin-cookie>")
+		return signer.DeliverSSOCallback("globalprotectcallback:<prelogin-cookie>NEW</prelogin-cookie>")
 	}, "the newer sign-in to take the answer")
 	if got := <-second; got.cookie() != "NEW" {
 		t.Errorf("second = %+v", got)
@@ -280,12 +276,11 @@ func TestANewSignInReplacesTheOneBeforeIt(t *testing.T) {
 }
 
 func TestAWithdrawnSignInStopsWaiting(t *testing.T) {
-	previous := openBrowser
-	openBrowser = func(string) error { return nil }
-	t.Cleanup(func() { openBrowser = previous })
+	signer := testSigner(t)
+	signer.browser = func(string) error { return nil }
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := gpSSOSignIn(ctx, samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, time.Minute); err == nil {
+	if _, err := signer.gpSSOSignIn(ctx, samlRequest{method: samlRedirect, payload: "https://idp.example.com/"}, time.Minute); err == nil {
 		t.Error("a withdrawn sign-in completed")
 	}
 }

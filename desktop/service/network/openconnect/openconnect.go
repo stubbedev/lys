@@ -23,6 +23,7 @@ package openconnect
 
 import (
 	"context"
+	"crypto/x509"
 	"log"
 	"os"
 	"slices"
@@ -31,7 +32,9 @@ import (
 	"time"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 )
 
@@ -187,10 +190,38 @@ func IsSupported(p Profile) bool {
 	return SignsInNatively(p.Protocol) && p.Gateway != "" && !p.PluginSignIn
 }
 
+// Signer runs a process's native sign-ins: it keeps their credential
+// cache, what NM was last handed per profile, and the GlobalProtect
+// browser sign-in waiting for its callback, and it reaches gateways and
+// the browser through what it was made with.
+type Signer struct {
+	// roots verifies gateways, nil for the system's trust store.
+	roots *x509.CertPool
+	// browser opens a sign-in page in the user's browser.
+	browser func(url string) error
+	// ssoAddr is the loopback address Cisco's browser flow comes back on.
+	ssoAddr string
+	cache   cache
+	handed  handouts
+	waiting gpWaiting
+}
+
+// New is the Signer of a session: its credential cache under env's
+// state directory, gateways verified against the system's trust store,
+// and browser sign-ins opened with the default browser resolve names
+// when one is needed.
+func New(env xdg.Env, resolve func() opener.Resolver) *Signer {
+	return &Signer{
+		browser: func(url string) error { return openInBrowser(resolve(), url) },
+		ssoAddr: ssoCallbackAddr,
+		cache:   stateCache(env),
+	}
+}
+
 // DeliverSSOCallback hands a browser callback (a globalprotectcallback:
 // URI) to a waiting GlobalProtect SAML sign-in, reporting whether one
 // was waiting.
-func DeliverSSOCallback(uri string) bool { return deliverGPCallback(uri) }
+func (s *Signer) DeliverSSOCallback(uri string) bool { return s.waiting.deliver(uri) }
 
 // handout is the cookie last handed to NM for a profile, and when.
 type handout struct {
@@ -198,14 +229,36 @@ type handout struct {
 	at     time.Time
 }
 
-// handedOut records what NM was last given per profile. NM does not set
+// handouts records what NM was last given per profile. NM does not set
 // REQUEST_NEW on every retry — on a rejected secret set it often does
 // not set it at all — so without this the same stale cookie is handed
 // back on every attempt and the activation loops instead of failing.
-var (
-	handedMu  sync.Mutex
-	handedOut = map[string]handout{}
-)
+type handouts struct {
+	mu   sync.Mutex
+	last map[string]handout
+}
+
+func (h *handouts) record(uuid string, given handout) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.last == nil {
+		h.last = map[string]handout{}
+	}
+	h.last[uuid] = given
+}
+
+func (h *handouts) lastOf(uuid string) (handout, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	given, ok := h.last[uuid]
+	return given, ok
+}
+
+func (h *handouts) forget(uuid string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.last, uuid)
+}
 
 // Authenticate signs into the profile's gateway and returns the secrets
 // the openconnect plugin asked for.
@@ -226,17 +279,17 @@ var (
 // (*secrets.AuthenticationFailedError), a sign-in that did not finish
 // (*secrets.SignInIncompleteError), or a gateway this cannot follow
 // (*secrets.ProtocolUnsupportedError).
-func Authenticate(ctx context.Context, p Profile, requestNew, unattended bool, prompter secrets.Prompter) (map[string]string, error) {
-	c := newClient()
-	if s, ok := reusableSession(ctx, p, requestNew, c); ok {
-		return handOut(p.UUID, s), nil
+func (s *Signer) Authenticate(ctx context.Context, p Profile, requestNew, unattended bool, prompter secrets.Prompter) (map[string]string, error) {
+	c := newClient(s.roots)
+	if cached, ok := s.reusableSession(ctx, p, requestNew, c); ok {
+		return s.handOut(p.UUID, cached), nil
 	}
 	if unattended {
 		log.Printf("vpn: %s: no live VPN session to restore; waiting for a connect", p.Name)
 		return nil, incomplete("the VPN session has ended; connect again to sign in")
 	}
 
-	a := &attempt{ctx: ctx, profile: p, client: c, prompter: prompter}
+	a := &attempt{ctx: ctx, profile: p, client: c, prompter: prompter, signer: s}
 	var signed signIn
 	var err error
 	switch {
@@ -259,17 +312,17 @@ func Authenticate(ctx context.Context, p Profile, requestNew, unattended bool, p
 		// attempt fail the same way. A sign-in that merely did not finish
 		// keeps it.
 		if secrets.DiscreditsPassword(err) {
-			forgetPassword(p.UUID)
+			s.cache.forgetPassword(p.UUID)
 		}
 		return nil, err
 	}
 
-	storeSession(p.UUID, signed.session)
+	s.cache.storeSession(p.UUID, signed.session)
 	if signed.rememberPassword != "" {
-		storePassword(p.UUID, signed.rememberPassword)
+		s.cache.storePassword(p.UUID, signed.rememberPassword)
 	}
 	log.Printf("vpn: %s: VPN sign-in complete", p.Name)
-	return handOut(p.UUID, signed.session), nil
+	return s.handOut(p.UUID, signed.session), nil
 }
 
 // Forget drops everything cached for a profile: the session, the
@@ -277,22 +330,18 @@ func Authenticate(ctx context.Context, p Profile, requestNew, unattended bool, p
 // profile is deleted: a session cookie and a password outliving their
 // profile is a leak, and a profile recreated under the same name gets a
 // new UUID, so nothing would ever collect them.
-func Forget(uuid string) {
-	forgetSession(uuid)
-	forgetPassword(uuid)
-	handedMu.Lock()
-	delete(handedOut, uuid)
-	handedMu.Unlock()
+func (s *Signer) Forget(uuid string) {
+	s.cache.forgetSession(uuid)
+	s.cache.forgetPassword(uuid)
+	s.handed.forget(uuid)
 }
 
 // handOut records which cookie NM is being given, so the next request
 // for the same profile can tell a rejected cookie from a fresh
 // reconnect.
-func handOut(uuid string, s session) map[string]string {
-	handedMu.Lock()
-	handedOut[uuid] = handout{cookie: s.cookie, at: time.Now()}
-	handedMu.Unlock()
-	return secretsOf(s)
+func (s *Signer) handOut(uuid string, given session) map[string]string {
+	s.handed.record(uuid, handout{cookie: given.cookie, at: time.Now()})
+	return secretsOf(given)
 }
 
 // secretsOf is the secrets the openconnect plugin consumes — all three.
@@ -306,17 +355,17 @@ func secretsOf(s session) map[string]string {
 
 // reusableSession is the cached session to reuse, or false when there
 // is none — nothing is cached, or the cached one has stopped working.
-func reusableSession(ctx context.Context, p Profile, requestNew bool, c *client) (session, bool) {
+func (s *Signer) reusableSession(ctx context.Context, p Profile, requestNew bool, c *client) (session, bool) {
 	if requestNew {
-		forgetSession(p.UUID)
+		s.cache.forgetSession(p.UUID)
 		return session{}, false
 	}
-	s, ok := cachedSession(p.UUID)
+	cached, ok := s.cache.session(p.UUID)
 	if !ok {
 		return session{}, false
 	}
-	if nmRefused(p, s) {
-		forgetSession(p.UUID)
+	if s.nmRefused(p, cached) {
+		s.cache.forgetSession(p.UUID)
 		return session{}, false
 	}
 	// GlobalProtect answers the plugin's own getconfig request with
@@ -325,25 +374,22 @@ func reusableSession(ctx context.Context, p Profile, requestNew bool, c *client)
 	// that expired overnight fails the first activation silently, NM
 	// tears it down without re-asking for secrets, and the user has to
 	// click a second time to reach the sign-in they always needed.
-	if p.Protocol == "gp" && gatewayRefused(ctx, p, s, c) {
-		forgetSession(p.UUID)
+	if p.Protocol == "gp" && gatewayRefused(ctx, p, cached, c) {
+		s.cache.forgetSession(p.UUID)
 		return session{}, false
 	}
 	log.Printf("vpn: %s: reusing cached VPN session; no sign-in needed", p.Name)
-	return s, true
+	return cached, true
 }
 
 // nmRefused reports whether NM itself has just told us the cached
 // cookie does not work.
-func nmRefused(p Profile, s session) bool {
-	handedMu.Lock()
-	handed, ok := handedOut[p.UUID]
-	handedMu.Unlock()
+func (s *Signer) nmRefused(p Profile, cached session) bool {
 	var last *handout
-	if ok {
+	if handed, ok := s.handed.lastOf(p.UUID); ok {
 		last = &handed
 	}
-	spent := isSpent(last, s.cookie, time.Now())
+	spent := isSpent(last, cached.cookie, time.Now())
 	if spent {
 		log.Printf("vpn: %s: the cached VPN cookie was just refused; signing in again", p.Name)
 	}
@@ -384,6 +430,7 @@ type attempt struct {
 	profile  Profile
 	client   *client
 	prompter secrets.Prompter
+	signer   *Signer
 }
 
 // prompt asks the user for fields; a dismissed (or withdrawn) prompt is
@@ -407,7 +454,7 @@ func (a *attempt) prompt(message string, fields ...secrets.Field) (map[string]st
 // nothing is asked when the username is known and a password is cached.
 // remember is the password when the user typed a non-empty one.
 func (a *attempt) usernamePassword(username string) (user, password, remember string, err error) {
-	if stored, ok := cachedPassword(a.profile.UUID); ok && username != "" {
+	if stored, ok := a.signer.cache.password(a.profile.UUID); ok && username != "" {
 		return username, stored, "", nil
 	}
 	var fields []secrets.Field

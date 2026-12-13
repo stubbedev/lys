@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestAStoredSessionRoundTrips(t *testing.T) {
@@ -35,39 +37,49 @@ func TestASessionCachedBeforeCertificatePinningIsNotReused(t *testing.T) {
 }
 
 func TestAUUIDThatCouldEscapeTheDirectoryIsRefused(t *testing.T) {
-	stateHome(t)
+	c := testSigner(t).cache
 	for _, uuid := range []string{"../../etc/passwd", "a/b", `a\b`, ""} {
-		if path, ok := cachePath(uuid, "cookie"); ok {
-			t.Errorf("cachePath(%q) = %q", uuid, path)
+		if path, ok := c.path(uuid, "cookie"); ok {
+			t.Errorf("path(%q) = %q", uuid, path)
 		}
 	}
 }
 
 func TestARealUUIDLandsInsideTheStateDirectory(t *testing.T) {
-	base := stateHome(t)
-	path, ok := cachePath("6a1c-uuid", "cookie")
-	if !ok || path != filepath.Join(base, "lys-shell/vpn/6a1c-uuid.cookie") {
+	c := stateCache(envOf(map[string]string{"XDG_STATE_HOME": "/state"}))
+	path, ok := c.path("6a1c-uuid", "cookie")
+	if !ok || path != "/state/lys-shell/vpn/6a1c-uuid.cookie" {
 		t.Errorf("path = %q, %v", path, ok)
 	}
 }
 
 func TestTheStateDirectoryFallsBackToHomeForARelativeXDGStateHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	for _, xdg := range []string{"", "relative/state"} {
-		t.Setenv("XDG_STATE_HOME", xdg)
-		if dir, ok := cacheDirectory(); !ok || dir != filepath.Join(home, ".local/state/lys-shell/vpn") {
-			t.Errorf("XDG_STATE_HOME=%q: dir = %q, %v", xdg, dir, ok)
+	for _, state := range []string{"", "relative/state"} {
+		c := stateCache(envOf(map[string]string{"HOME": "/home/ada", "XDG_STATE_HOME": state}))
+		if c.dir != "/home/ada/.local/state/lys-shell/vpn" {
+			t.Errorf("XDG_STATE_HOME=%q: dir = %q", state, c.dir)
 		}
 	}
 }
 
-func TestCredentialsAreWrittenPrivateAndInTheirFormat(t *testing.T) {
-	base := stateHome(t)
-	storeSession("fmt", session{cookie: "authcookie=abc", host: "vpn.example.com", gwcert: "pin-sha256:AAAA"})
-	storePassword("fmt", "hunter2")
+func TestWithNoStateDirectoryNothingIsCached(t *testing.T) {
+	c := stateCache(envOf(map[string]string{}))
+	c.storePassword("nowhere", "hunter2")
+	if path, ok := c.path("nowhere", "password"); ok {
+		t.Errorf("path = %q with no state directory", path)
+	}
+	if got, ok := c.password("nowhere"); ok {
+		t.Errorf("password = %q with no state directory", got)
+	}
+}
 
-	dir := filepath.Join(base, "lys-shell/vpn")
+func TestCredentialsAreWrittenPrivateAndInTheirFormat(t *testing.T) {
+	signer := testSigner(t)
+	base := signer.cache.dir
+	signer.cache.storeSession("fmt", session{cookie: "authcookie=abc", host: "vpn.example.com", gwcert: "pin-sha256:AAAA"})
+	signer.cache.storePassword("fmt", "hunter2")
+
+	dir := base
 	info, err := os.Stat(dir)
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("directory mode = %v, %v", info, err)
@@ -90,7 +102,7 @@ func TestCredentialsAreWrittenPrivateAndInTheirFormat(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "fmt.password"), []byte("hunter2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := cachedPassword("fmt"); got != "hunter2" {
+	if got, _ := signer.cache.password("fmt"); got != "hunter2" {
 		t.Errorf("password = %q", got)
 	}
 }
@@ -98,50 +110,51 @@ func TestCredentialsAreWrittenPrivateAndInTheirFormat(t *testing.T) {
 func TestForgettingAProfileRemovesBothFilesFromDisk(t *testing.T) {
 	// Deleting a VPN used to leave its session cookie and its password
 	// behind, under a UUID nothing would ever look up again.
-	stateHome(t)
+	signer := testSigner(t)
 	const uuid = "cache-round-trip"
 	stored := session{cookie: "authcookie=abc", host: "vpn.example.com", gwcert: "pin-sha256:AAAA"}
-	storeSession(uuid, stored)
-	storePassword(uuid, "hunter2")
-	if got, ok := cachedSession(uuid); !ok || got != stored {
+	signer.cache.storeSession(uuid, stored)
+	signer.cache.storePassword(uuid, "hunter2")
+	if got, ok := signer.cache.session(uuid); !ok || got != stored {
 		t.Fatalf("session = %+v, %v", got, ok)
 	}
-	if got, ok := cachedPassword(uuid); !ok || got != "hunter2" {
+	if got, ok := signer.cache.password(uuid); !ok || got != "hunter2" {
 		t.Fatalf("password = %q, %v", got, ok)
 	}
 
-	handOut(uuid, stored)
-	Forget(uuid)
-	if _, ok := cachedSession(uuid); ok {
+	signer.handOut(uuid, stored)
+	signer.Forget(uuid)
+	if _, ok := signer.cache.session(uuid); ok {
 		t.Error("the session survived")
 	}
-	if _, ok := cachedPassword(uuid); ok {
+	if _, ok := signer.cache.password(uuid); ok {
 		t.Error("the password survived")
 	}
 	for _, ext := range []string{"cookie", "password"} {
-		path, _ := cachePath(uuid, ext)
+		path, _ := signer.cache.path(uuid, ext)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("the %s file survived: %v", ext, err)
 		}
 	}
-	handedMu.Lock()
-	_, handed := handedOut[uuid]
-	handedMu.Unlock()
-	if handed {
+	if _, handed := signer.handed.lastOf(uuid); handed {
 		t.Error("the handed-out record survived")
 	}
 }
 
 func TestTheTestHelpersGoThroughTheSameCache(t *testing.T) {
-	stateHome(t)
-	if _, ok := RememberedPassword("helper"); ok {
+	signer := testSigner(t)
+	if _, ok := signer.RememberedPassword("helper"); ok {
 		t.Fatal("a password before one was remembered")
 	}
-	RememberPassword("helper", "hunter2")
-	if got, ok := cachedPassword("helper"); !ok || got != "hunter2" {
+	signer.RememberPassword("helper", "hunter2")
+	if got, ok := signer.cache.password("helper"); !ok || got != "hunter2" {
 		t.Errorf("cached = %q, %v", got, ok)
 	}
-	if got, ok := RememberedPassword("helper"); !ok || got != "hunter2" {
+	if got, ok := signer.RememberedPassword("helper"); !ok || got != "hunter2" {
 		t.Errorf("remembered = %q, %v", got, ok)
 	}
+}
+
+func envOf(vars map[string]string) xdg.Env {
+	return func(name string) string { return vars[name] }
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect/openconnecttest"
 )
@@ -14,18 +15,23 @@ import (
 // signed in before, pointed at a gateway that takes the connection and
 // never answers.
 
-func serveNative(t *testing.T, budget time.Duration) *agentFixture {
+func serveNative(t *testing.T, budget time.Duration) (*agentFixture, *openconnect.Signer) {
 	t.Helper()
-	// The sign-in caches passwords under $XDG_STATE_HOME/lys-shell/vpn.
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	state := t.TempDir()
+	signer := openconnect.New(func(name string) string {
+		if name == "XDG_STATE_HOME" {
+			return state
+		}
+		return ""
+	}, func() opener.Resolver { t.Error("a browser was opened"); return opener.Resolver{} })
 	f := startFakeNM(t)
 	conn := f.client()
 	agent := NewAgent()
-	stopAgent, err := serveAgent(t.Context(), conn, &agentObject{agent: agent, signIn: NativeSignIn, budget: budget})
+	stopAgent, err := serveAgent(t.Context(), conn, &agentObject{agent: agent, signIn: nativeSignIn{signer}, budget: budget})
 	must(t, err)
 	t.Cleanup(func() { must(t, stopAgent()) })
 	f.registered(t)
-	return &agentFixture{nm: f, agent: agent, name: conn.Names()[0]}
+	return &agentFixture{nm: f, agent: agent, name: conn.Names()[0]}, signer
 }
 
 func signedInBefore(uuid, gateway string) ConnectionDict {
@@ -37,8 +43,8 @@ func signedInBefore(uuid, gateway string) ConnectionDict {
 }
 
 func TestANativeSignInNetworkManagerWithdrawsStopsAndKeepsThePassword(t *testing.T) {
-	fx := serveNative(t, RequestBudget)
-	openconnect.RememberPassword("withdrawn", "hunter2")
+	fx, signer := serveNative(t, RequestBudget)
+	signer.RememberPassword("withdrawn", "hunter2")
 	gateway := openconnecttest.NewSilentGateway(t)
 	pending := fx.ask(signedInBefore("withdrawn", gateway.Addr), 1, "vpn")
 	gateway.Reached(t)
@@ -49,14 +55,14 @@ func TestANativeSignInNetworkManagerWithdrawsStopsAndKeepsThePassword(t *testing
 	if _, ok := fx.agent.Failure(); ok {
 		t.Error("a withdrawn sign-in reported a failure nobody was waiting for")
 	}
-	if pw, _ := openconnect.RememberedPassword("withdrawn"); pw != "hunter2" {
+	if pw, _ := signer.RememberedPassword("withdrawn"); pw != "hunter2" {
 		t.Errorf("a withdrawn sign-in cost the password: %q", pw)
 	}
 }
 
 func TestANativeSignInThatRunsOutOfTimeSaysWhyAndKeepsThePassword(t *testing.T) {
-	fx := serveNative(t, 300*time.Millisecond)
-	openconnect.RememberPassword("out-of-time", "hunter2")
+	fx, signer := serveNative(t, 300*time.Millisecond)
+	signer.RememberPassword("out-of-time", "hunter2")
 	gateway := openconnecttest.NewSilentGateway(t)
 	_, err := fx.nm.getSecrets(t.Context(), fx.name, signedInBefore("out-of-time", gateway.Addr), settingPath(1), "vpn", nil, flagAllowInteraction)
 	if errName(err) != errUserCanceled {
@@ -66,14 +72,14 @@ func TestANativeSignInThatRunsOutOfTimeSaysWhyAndKeepsThePassword(t *testing.T) 
 	if !ok || failure.UUID != "out-of-time" || !strings.Contains(failure.Reason, "did not finish") {
 		t.Errorf("failure = %+v %v", failure, ok)
 	}
-	if pw, _ := openconnect.RememberedPassword("out-of-time"); pw != "hunter2" {
+	if pw, _ := signer.RememberedPassword("out-of-time"); pw != "hunter2" {
 		t.Errorf("running out of time cost the password: %q", pw)
 	}
 }
 
 func TestWithdrawingANativeSignInLeavesTheWifiPromptAlone(t *testing.T) {
-	fx := serveNative(t, RequestBudget)
-	openconnect.RememberPassword("withdraw-one", "hunter2")
+	fx, signer := serveNative(t, RequestBudget)
+	signer.RememberPassword("withdraw-one", "hunter2")
 	gateway := openconnecttest.NewSilentGateway(t)
 	vpn := fx.ask(signedInBefore("withdraw-one", gateway.Addr), 1, "vpn")
 	gateway.Reached(t)

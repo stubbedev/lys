@@ -226,24 +226,24 @@ type gpWaiter struct {
 	replaced chan struct{}
 }
 
-// One sign-in at a time: the URI scheme carries no correlation id, so a
-// second concurrent sign-in would have no way to tell whose answer
-// arrived. Starting one cancels the one before it, which is what a user
-// retrying a stuck sign-in expects.
-var (
-	pendingMu sync.Mutex
-	pending   *gpWaiter
-)
+// gpWaiting is the one sign-in waiting for a callback: the URI scheme
+// carries no correlation id, so a second concurrent sign-in would have
+// no way to tell whose answer arrived. Starting one cancels the one
+// before it, which is what a user retrying a stuck sign-in expects.
+type gpWaiting struct {
+	mu     sync.Mutex
+	waiter *gpWaiter
+}
 
-// deliverGPCallback hands a globalprotectcallback: URI to whatever
-// sign-in is waiting for it, reporting whether anything was. A callback
-// with no sign-in in progress is stale (a re-opened tab, a second click)
-// and is dropped rather than kept for the next one.
-func deliverGPCallback(uri string) bool {
-	pendingMu.Lock()
-	waiter := pending
-	pending = nil
-	pendingMu.Unlock()
+// deliver hands a globalprotectcallback: URI to whatever sign-in is
+// waiting for it, reporting whether anything was. A callback with no
+// sign-in in progress is stale (a re-opened tab, a second click) and is
+// dropped rather than kept for the next one.
+func (g *gpWaiting) deliver(uri string) bool {
+	g.mu.Lock()
+	waiter := g.waiter
+	g.waiter = nil
+	g.mu.Unlock()
 	if waiter == nil {
 		return false
 	}
@@ -251,9 +251,34 @@ func deliverGPCallback(uri string) bool {
 	return true
 }
 
+// wait registers a new waiter, replacing the one before it; done takes
+// it off again unless a newer one already has.
+func (g *gpWaiting) wait() (waiter *gpWaiter, done func()) {
+	waiter = &gpWaiter{answer: make(chan string, 1), replaced: make(chan struct{})}
+	g.mu.Lock()
+	if g.waiter != nil {
+		close(g.waiter.replaced)
+	}
+	g.waiter = waiter
+	g.mu.Unlock()
+	return waiter, func() {
+		g.mu.Lock()
+		if g.waiter == waiter {
+			g.waiter = nil
+		}
+		g.mu.Unlock()
+	}
+}
+
+func (g *gpWaiting) busy() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.waiter != nil
+}
+
 // gpSSOSignIn opens the browser at the identity provider and waits for
 // the answer, up to timeout.
-func gpSSOSignIn(ctx context.Context, request samlRequest, timeout time.Duration) (gpCallback, error) {
+func (s *Signer) gpSSOSignIn(ctx context.Context, request samlRequest, timeout time.Duration) (gpCallback, error) {
 	url, err := browserURL(request)
 	if err != nil {
 		return gpCallback{}, err
@@ -262,22 +287,10 @@ func gpSSOSignIn(ctx context.Context, request samlRequest, timeout time.Duration
 	// Registered before the browser opens: the identity provider can
 	// answer faster than this goroutine is scheduled again, and a
 	// callback with nothing waiting is dropped.
-	waiter := &gpWaiter{answer: make(chan string, 1), replaced: make(chan struct{})}
-	pendingMu.Lock()
-	if pending != nil {
-		close(pending.replaced)
-	}
-	pending = waiter
-	pendingMu.Unlock()
-	defer func() {
-		pendingMu.Lock()
-		if pending == waiter {
-			pending = nil
-		}
-		pendingMu.Unlock()
-	}()
+	waiter, done := s.waiting.wait()
+	defer done()
 
-	if err := openBrowser(url); err != nil {
+	if err := s.browser(url); err != nil {
 		return gpCallback{}, err
 	}
 

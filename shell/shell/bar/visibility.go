@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/app"
 
@@ -151,7 +150,6 @@ func serveShellIPC(conn *dbus.Conn, application *app.Application, state *shellip
 	} else {
 		log.Printf("shell ipc: application id: %v", err)
 	}
-	hooks.VPNSSOCallback = network.NativeSignIn.DeliverSSOCallback
 	if release, err := shellipc.Serve(conn, state, hooks); err == nil {
 		releases = append(releases, release)
 	} else {

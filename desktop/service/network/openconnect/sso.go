@@ -15,7 +15,6 @@ import (
 	"errors"
 	"log"
 	"net"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -52,9 +51,8 @@ import (
 // where it would otherwise have served a form.
 
 // ssoCallbackAddr is the loopback address Cisco's browser flow comes
-// back on. Not configurable: the IdP redirects to it by absolute URL. A
-// variable only so tests can listen elsewhere.
-var ssoCallbackAddr = net.JoinHostPort("::1", strconv.Itoa(29786))
+// back on. Not configurable: the IdP redirects to it by absolute URL.
+const ssoCallbackAddr = "[::1]:29786"
 
 const (
 	// ssoCallbackPath is the path the browser calls back on.
@@ -311,16 +309,16 @@ const (
 // awaitSSOToken opens url in the browser and waits for the IdP to come
 // back on the loopback port, answering stray requests 404 and the
 // callback with the redirect (or a success page).
-func awaitSSOToken(ctx context.Context, url string, timeout time.Duration) (string, error) {
+func (s *Signer) awaitSSOToken(ctx context.Context, url string, timeout time.Duration) (string, error) {
 	// Bound before opening the browser: the IdP redirect can be quick,
 	// and a connection refused there loses the sign-in.
-	listener, err := net.Listen("tcp", ssoCallbackAddr)
+	listener, err := net.Listen("tcp", s.ssoAddr)
 	if err != nil {
 		return "", authError("cannot listen on port 29786 for the browser sign-in: " + err.Error())
 	}
 	defer func() { _ = listener.Close() }()
 
-	if err := openBrowser(url); err != nil {
+	if err := s.browser(url); err != nil {
 		return "", err
 	}
 
@@ -375,10 +373,6 @@ func ssoWaitEnded(ctx context.Context) error {
 	}
 	return incomplete("the browser sign-in was withdrawn")
 }
-
-// openBrowser hands a URL to the desktop's browser. A variable so tests
-// can play the browser.
-var openBrowser = func(url string) error { return openInBrowser(opener.Shared().Wait(), url) }
 
 // openInBrowser opens the URL with the user's default browser of r, its
 // scheme's handler, rather than a configured one: the sign-in has to

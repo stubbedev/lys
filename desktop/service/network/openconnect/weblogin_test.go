@@ -239,9 +239,9 @@ func TestThereIsABoundOnHowLongAGatewayMayKeepAsking(t *testing.T) {
 func TestAJuniperSignInWorksThroughTheLoginTheInterstitialAndTheRedirect(t *testing.T) {
 	for _, protocol := range []string{"nc", "pulse"} {
 		g := startGateway(t, modeJuniper)
-		stateHome(t)
+		signer := testSigner(t)
 		prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword}}
-		signed, err := testAttempt(profileFor("mock-"+protocol, protocol, g.addr), prompter).webLogin()
+		signed, err := signer.testAttempt(profileFor("mock-"+protocol, protocol, g.addr), prompter).webLogin()
 		if err != nil {
 			t.Fatalf("%s: %v", protocol, err)
 		}
@@ -260,12 +260,12 @@ func TestAJuniperSignInWorksThroughTheLoginTheInterstitialAndTheRedirect(t *test
 
 func TestAnF5SignInPostsThePolicyFormAndIgnoresTheClearedCookie(t *testing.T) {
 	g := startGateway(t, modeF5)
-	stateHome(t)
-	RememberPassword("mock-f5", fakePassword)
+	signer := testSigner(t)
+	signer.cache.storePassword("mock-f5", fakePassword)
 	p := profileFor("mock-f5", "f5", g.addr)
 	p.Username = fakeUser
 	prompter := &fakePrompter{}
-	signed, err := testAttempt(p, prompter).webLogin()
+	signed, err := signer.testAttempt(p, prompter).webLogin()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,9 +279,9 @@ func TestAnF5SignInPostsThePolicyFormAndIgnoresTheClearedCookie(t *testing.T) {
 
 func TestAWebLoginAskedForTheCredentialsTwiceIsARefusal(t *testing.T) {
 	g := startGateway(t, modeJuniper)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": "wrong"}}
-	_, err := testAttempt(profileFor("mock-nc", "nc", g.addr), prompter).webLogin()
+	_, err := signer.testAttempt(profileFor("mock-nc", "nc", g.addr), prompter).webLogin()
 	if !secrets.DiscreditsPassword(err) || err.Error() != "the gateway rejected the credentials" {
 		t.Errorf("err = %v", err)
 	}
@@ -291,8 +291,8 @@ func TestAWebLoginThatEndsWithoutASessionIsAFailureNotASuccess(t *testing.T) {
 	// The GlobalProtect fake answers the login page with a 404 page and no
 	// form: nothing to fill, and no cookie.
 	g := startGateway(t, modeForm)
-	stateHome(t)
-	_, err := testAttempt(profileFor("mock-f5", "f5", g.addr), &fakePrompter{}).webLogin()
+	signer := testSigner(t)
+	_, err := signer.testAttempt(profileFor("mock-f5", "f5", g.addr), &fakePrompter{}).webLogin()
 	if !secrets.DiscreditsPassword(err) || !strings.Contains(err.Error(), "without a session cookie") {
 		t.Errorf("err = %v", err)
 	}

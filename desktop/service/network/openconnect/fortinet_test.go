@@ -139,9 +139,9 @@ func TestAResponseBodySplitsOnCommasNotAmpersands(t *testing.T) {
 
 func TestAFullFortinetSignInAnswersTheFormTheChallengeAndComesBackWithACookie(t *testing.T) {
 	g := startGateway(t, modeFortinet)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword, "code": fakeChallengeAnswer}}
-	signed, err := testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
+	signed, err := signer.testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,9 +164,9 @@ func TestAFullFortinetSignInAnswersTheFormTheChallengeAndComesBackWithACookie(t 
 
 func TestAWrongFortinetCodeIsARefusal(t *testing.T) {
 	g := startGateway(t, modeFortinet)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword, "code": "000000"}}
-	_, err := testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
+	_, err := signer.testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
 	if err == nil || !strings.Contains(err.Error(), "Wrong code") {
 		t.Errorf("err = %v", err)
 	}
@@ -174,9 +174,9 @@ func TestAWrongFortinetCodeIsARefusal(t *testing.T) {
 
 func TestAWrongFortinetPasswordIsTheGatewaysOwnRefusal(t *testing.T) {
 	g := startGateway(t, modeFortinet)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": "wrong"}}
-	_, err := testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
+	_, err := signer.testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
 	if !secrets.DiscreditsPassword(err) || !strings.Contains(err.Error(), "Permission denied") {
 		t.Errorf("err = %v", err)
 	}
@@ -186,9 +186,9 @@ func TestAGlobalProtectGatewayIsNotMistakenForAFortiGate(t *testing.T) {
 	// The GlobalProtect fake has no /remote/logincheck, so this has to
 	// reach NM as "someone else should try".
 	g := startGateway(t, modeForm)
-	stateHome(t)
+	signer := testSigner(t)
 	prompter := &fakePrompter{answers: map[string]string{"username": fakeUser, "password": fakePassword}}
-	_, err := testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
+	_, err := signer.testAttempt(profileFor("mock-fortinet", "fortinet", g.addr), prompter).fortinet()
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok {
 		t.Errorf("err = %v", err)
 	}
