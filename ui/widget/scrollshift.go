@@ -14,15 +14,15 @@ const scrollOverscan = 64
 // rather than repaint the view (two at 1.5, four at 1.25, one at a whole
 // scale or while the scale is unknown).
 func DeviceGrid(w Widget) int {
-	num, denom := DeviceScaleOf(w)
-	if num <= 0 {
+	scale := DeviceScaleOf(w)
+	if scale.Num <= 0 {
 		return 1
 	}
-	a, b := num, denom
+	a, b := scale.Num, scale.Denom
 	for b != 0 {
 		a, b = b, a%b
 	}
-	return denom / a
+	return scale.Denom / a
 }
 
 // onGrid is v at the nearest multiple of g, at most limit, the

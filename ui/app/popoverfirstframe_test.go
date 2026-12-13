@@ -122,7 +122,7 @@ func anchoredIconContent(t *testing.T, around func(card widget.Widget) widget.Wi
 	anchor := widget.NewBox(widget.Column, 0, 0)
 	bar.Append(anchor, false)
 	widget.SetStyleRoot(bar)
-	widget.SetDeviceScale(bar, 120, 120)
+	widget.SetDeviceScale(bar, render.DeviceScale{Num: 120, Denom: 120})
 	widget.SizeWithin(bar, widget.Size{W: 100, H: 20})
 	bar.Arrange(render.Rect{W: 100, H: 20})
 	card := widget.NewBox(widget.Column, 0, 0)
@@ -152,7 +152,7 @@ func newIconPopoverRig(t *testing.T, around func(card widget.Widget) widget.Widg
 	}
 	cfg := PopoverConfig{Content: content}
 	popoverGutter(&surfx.Profile{}, cfg, widget.SizeWithinAsChild(content, widget.Size{W: 100, H: 100}))
-	widget.SetDeviceScale(content, 120, 120)
+	widget.SetDeviceScale(content, render.DeviceScale{Num: 120, Denom: 120})
 	widget.WaitAssetLoads()
 	if r.held.len() == 0 {
 		t.Fatal("the popover's content asked for no icon before its first frame")

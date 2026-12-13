@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -33,7 +34,7 @@ type iconLoader struct {
 
 func newIconLoader(ctx context.Context, spawn, invoke func(func()), ready func(iconRequest)) *iconLoader {
 	return &iconLoader{ctx: ctx, spawn: spawn, invoke: invoke, ready: ready, decode: func(r iconRequest) {
-		_ = widget.PreloadThemeIcon(r.name, r.size, r.num, r.denom)
+		_ = widget.PreloadThemeIcon(r.name, r.size, render.DeviceScale{Num: r.num, Denom: r.denom})
 	}}
 }
 

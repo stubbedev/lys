@@ -96,7 +96,7 @@ func (f *FileIcons) showAtScale(w *widget.Icon, icon FileIcon, show func()) {
 	}
 	f.loads.request(fileIconKey{path: icon.Path, size: icon.Size, scale: scale}, func() {
 		f.post(func() {
-			if now := deviceScaleOf(w); now.Num != 0 && now != scale && !widget.ThemeIconPreloaded(icon.Path, icon.Size, now.Num, now.Denom) {
+			if now := deviceScaleOf(w); now.Num != 0 && now != scale && !widget.ThemeIconPreloaded(icon.Path, icon.Size, now) {
 				f.showAtScale(w, icon, show)
 				return
 			}
@@ -106,8 +106,7 @@ func (f *FileIcons) showAtScale(w *widget.Icon, icon FileIcon, show func()) {
 }
 
 func deviceScaleOf(w *widget.Icon) render.DeviceScale {
-	num, denom := widget.DeviceScaleOf(w)
-	return render.DeviceScale{Num: num, Denom: denom}
+	return widget.DeviceScaleOf(w)
 }
 
 func (l *fileIconLoads) request(key fileIconKey, done func()) {
@@ -122,7 +121,7 @@ func (l *fileIconLoads) request(key fileIconKey, done func()) {
 
 func (l *fileIconLoads) load(key fileIconKey) {
 	l.slots <- struct{}{}
-	err := widget.PreloadThemeIcon(key.path, key.size, key.scale.Num, key.scale.Denom)
+	err := widget.PreloadThemeIcon(key.path, key.size, key.scale)
 	<-l.slots
 	l.mu.Lock()
 	waiters := l.waiters[key]

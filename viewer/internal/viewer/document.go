@@ -404,11 +404,11 @@ func (d *document) rendered(gen uint64, t dochelper.Tile, img *image.RGBA, err e
 }
 
 func (d *document) deviceScale() float64 {
-	num, denom := widget.DeviceScaleOf(d.area)
-	if num == 0 {
+	scale := widget.DeviceScaleOf(d.area)
+	if scale.Num == 0 {
 		return 1
 	}
-	return float64(num) / float64(denom)
+	return float64(scale.Num) / float64(scale.Denom)
 }
 
 func (d *document) devicePx(px int) int { return int(math.Round(float64(px) * d.deviceScale())) }

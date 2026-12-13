@@ -142,7 +142,7 @@ type hostWindow struct {
 	scaleKnown     bool
 	notedRoot      widget.Widget
 	notedFrac      uint32
-	scaleListeners []*func(num, denom int)
+	scaleListeners []*func(render.DeviceScale)
 	// dnd is the application's drag-and-drop controller; its Bind
 	// lifetime matches the window's.
 	dnd                *dragdrop.Controller

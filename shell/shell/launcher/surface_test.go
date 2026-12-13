@@ -1240,6 +1240,6 @@ func TestASessionOpensWhileItsHistoryHolds(t *testing.T) {
 	h.until("the actor asking for the history, off the loop", func() bool { return len(asked) == 1 })
 }
 
-func (w *fakeWindow) Scale() (num, denom int) { return 120, 120 }
+func (w *fakeWindow) Scale() render.DeviceScale { return render.DeviceScale{Num: 120, Denom: 120} }
 
-func (w *fakeWindow) OnScaleChanged(func(num, denom int)) (cancel func()) { return func() {} }
+func (w *fakeWindow) OnScaleChanged(func(render.DeviceScale)) (cancel func()) { return func() {} }

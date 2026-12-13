@@ -173,11 +173,11 @@ func TestPreloadPatternPaintsFirstTimeWithoutAsking(t *testing.T) {
 	newFakeInvoker(t)
 	iconTree(t)
 	for _, name := range []string{"flag", "flag-extra-name"} {
-		if ThemeIconPreloaded(name, 16, 1, 1) {
+		if ThemeIconPreloaded(name, 16, render.DeviceScale{Num: 1, Denom: 1}) {
 			t.Fatalf("%s: nothing has loaded it", name)
 		}
-		PreloadThemeIcon(name, 16, 1, 1)
-		if !ThemeIconPreloaded(name, 16, 1, 1) {
+		PreloadThemeIcon(name, 16, render.DeviceScale{Num: 1, Denom: 1})
+		if !ThemeIconPreloaded(name, 16, render.DeviceScale{Num: 1, Denom: 1}) {
 			t.Fatalf("%s: preload did not take", name)
 		}
 		w := NewThemeIconFallback(name, 16)

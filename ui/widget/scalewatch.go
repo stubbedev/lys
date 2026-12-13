@@ -4,19 +4,19 @@ import "github.com/stubbedev/lys/lib/render"
 
 // ScaleWatch is an invisible widget that tells the application the
 // device scale its tree presents at, as an Icon learns it to decode
-// ahead of its paint: OnScale runs on the loop with num device pixels
-// per denom logical ones each time SetDeviceScale gives the tree a new
-// one, and when the watch is arranged into a tree whose scale is known.
+// ahead of its paint: OnScale runs on the loop with the scale each time
+// SetDeviceScale gives the tree a new one, and when the watch is
+// arranged into a tree whose scale is known.
 type ScaleWatch struct {
 	node
 	seen    uint32
-	onScale func(num, denom int)
+	onScale func(render.DeviceScale)
 }
 
 var _ scalePreparer = (*ScaleWatch)(nil)
 
 // NewScaleWatch returns a watch calling onScale on every new scale.
-func NewScaleWatch(onScale func(num, denom int)) *ScaleWatch {
+func NewScaleWatch(onScale func(render.DeviceScale)) *ScaleWatch {
 	return &ScaleWatch{onScale: onScale}
 }
 
@@ -44,5 +44,5 @@ func (s *ScaleWatch) prepare(frac uint32) {
 		return
 	}
 	s.seen = frac
-	s.onScale(int(frac), iconScaleDenom)
+	s.onScale(render.DeviceScale{Num: int(frac), Denom: iconScaleDenom})
 }

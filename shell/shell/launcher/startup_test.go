@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // firstOpenBudget is what a first-frame gate of #492 allows: file-system
@@ -52,7 +53,7 @@ func TestFirstOpenReadsWithinBudget(t *testing.T) {
 		h, d := frameApps240(t, treetest.DrawRaster, size)
 		return func() {
 			p, _ := h.openPanel()
-			p.v.list.setScale(size.Num, 120)
+			p.v.list.setScale(render.DeviceScale{Num: size.Num, Denom: 120})
 			settleFrames(t, h, p, d)
 			h.typed(p, "e")
 			h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })
@@ -80,7 +81,7 @@ func TestASecondOpenReadsNoDesktopEntry(t *testing.T) {
 		h.s = New(deps)
 		openAndType := func() {
 			p, _ := h.openPanel()
-			p.v.list.setScale(size.Num, 120)
+			p.v.list.setScale(render.DeviceScale{Num: size.Num, Denom: 120})
 			settleFrames(t, h, p, d)
 			h.typed(p, "e")
 			h.until("the applications", func() bool { return len(p.frame.Rows) >= 8 })

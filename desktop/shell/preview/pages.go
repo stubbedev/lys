@@ -464,11 +464,11 @@ func (p *pages) tile(page int) dochelper.Tile {
 }
 
 func (p *pages) deviceScale() float64 {
-	num, denom := widget.DeviceScaleOf(p.scroll)
-	if num == 0 {
+	scale := widget.DeviceScaleOf(p.scroll)
+	if scale.Num == 0 {
 		return 1
 	}
-	return float64(num) / float64(denom)
+	return float64(scale.Num) / float64(scale.Denom)
 }
 
 // drawnPage is a page the helper drew: of the document shown as gen, at

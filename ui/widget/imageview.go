@@ -335,11 +335,11 @@ func (v *ImageView) shownSize() (float64, float64) {
 }
 
 func (v *ImageView) oneToOne() float64 {
-	num, denom := DeviceScaleOf(v)
-	if num == 0 {
+	scale := DeviceScaleOf(v)
+	if scale.Num == 0 {
 		return 1
 	}
-	return float64(denom) / float64(num)
+	return float64(scale.Denom) / float64(scale.Num)
 }
 
 func (v *ImageView) fitZoom() float64 {

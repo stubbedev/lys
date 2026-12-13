@@ -28,7 +28,7 @@ func installTestIcons(t *testing.T) {
 }
 
 func firstFrameAt(root widget.Widget, scale int) {
-	widget.SetDeviceScale(root, scale, 1)
+	widget.SetDeviceScale(root, render.DeviceScale{Num: scale, Denom: 1})
 	logical := image.Pt(640, 400)
 	device := logical.Mul(scale)
 	widget.SizeWithin(root, widget.Size{W: logical.X, H: logical.Y})

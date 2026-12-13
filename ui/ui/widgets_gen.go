@@ -7358,7 +7358,7 @@ type ScaleWatchBuilder struct {
 }
 
 // ScaleWatch builds a widget.ScaleWatch with widget.NewScaleWatch.
-func ScaleWatch(onScale func(num int, denom int)) *ScaleWatchBuilder {
+func ScaleWatch(onScale func(render.DeviceScale)) *ScaleWatchBuilder {
 	b := &ScaleWatchBuilder{}
 	b.init(b, func(s *Scope) *widget.ScaleWatch { return widget.NewScaleWatch(onScale) })
 	return b

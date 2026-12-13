@@ -233,11 +233,11 @@ func (t textLine) overflow() render.Rect {
 // line, whose pixels outside the changed glyphs stay as they were.
 func (l *Label) textChange(was textLine) (render.Rect, bool) {
 	now, ok := l.plainLine()
-	num, denom := DeviceScaleOf(l)
-	if !ok || now.bounds != was.bounds || num == 0 {
+	scale := DeviceScaleOf(l)
+	if !ok || now.bounds != was.bounds || scale.Num == 0 {
 		return render.Rect{}, false
 	}
-	return render.TextChange(was.sh, was.x, was.baseline, now.sh, now.x, now.baseline, render.DeviceScale{Num: num, Denom: denom})
+	return render.TextChange(was.sh, was.x, was.baseline, now.sh, now.x, now.baseline, scale)
 }
 
 // plainLine is the line Paint draws when the text alone decides its

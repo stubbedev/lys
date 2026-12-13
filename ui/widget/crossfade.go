@@ -46,14 +46,13 @@ type frameShot struct {
 // taken in, the device scale, and the kept-layer generation, which a
 // frame that failed bumps.
 type shotStamp struct {
-	list       *render.List
-	num, denom int
-	kept       uint64
+	list  *render.List
+	scale render.DeviceScale
+	kept  uint64
 }
 
 func shotStampOf(cv *render.Canvas) shotStamp {
-	sc := cv.DeviceScale()
-	return shotStamp{list: cv.Recording(), num: sc.Num, denom: sc.Denom, kept: keptLayerGen.Load()}
+	return shotStamp{list: cv.Recording(), scale: cv.DeviceScale(), kept: keptLayerGen.Load()}
 }
 
 // NewCrossfade wraps child, keeping and fading nothing until asked.

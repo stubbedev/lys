@@ -243,7 +243,7 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 	d.size(w, h, num)
 	d.buffers, d.exposed = 0, nil
 	t.Cleanup(widget.Host(d.root, d.clock))
-	widget.SetDeviceScale(d.content, num, 120)
+	widget.SetDeviceScale(d.content, render.DeviceScale{Num: num, Denom: 120})
 }
 
 // Resize makes the window w x h logical pixels, as a compositor's
@@ -258,7 +258,7 @@ func (d *Frames) Resize(w, h int) { d.size(w, h, d.num) }
 func (d *Frames) SetScale(num int) {
 	d.size(d.w, d.h, num)
 	d.whole, d.lastFrame = true, nil
-	widget.SetDeviceScale(d.content, num, 120)
+	widget.SetDeviceScale(d.content, render.DeviceScale{Num: num, Denom: 120})
 }
 
 // size readies the window's buffers for w x h at num/120 as a window's
@@ -393,7 +393,9 @@ func (d *Frames) Shown(t testing.TB, r render.Rect) *image.RGBA {
 }
 
 // DeviceRect is r, in the window's logical pixels, on the device grid.
-func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, render.DeviceScale{Num: d.num, Denom: 120}) }
+func (d *Frames) DeviceRect(r render.Rect) render.Rect {
+	return render.MapRect(r, render.DeviceScale{Num: d.num, Denom: 120})
+}
 
 func (d *Frames) tick() {
 	now := time.Unix(0, frameClock.ns.Add(int64(time.Second/120)))

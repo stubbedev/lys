@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -31,7 +32,7 @@ func buttonIcons() []string { return append(lockview.PowerIcons(), accessibility
 func preloadButtonIcons(num, denom int) error {
 	var errs []error
 	for _, name := range buttonIcons() {
-		if err := widget.PreloadThemeIcon(name, lockview.PowerIconPx, num, denom); err != nil {
+		if err := widget.PreloadThemeIcon(name, lockview.PowerIconPx, render.DeviceScale{Num: num, Denom: denom}); err != nil {
 			errs = append(errs, fmt.Errorf("greeter: preload the %s icon at %dpx for scale %d/%d: %w", name, lockview.PowerIconPx, num, denom, err))
 		}
 	}

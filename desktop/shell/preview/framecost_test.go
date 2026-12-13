@@ -226,14 +226,14 @@ func TestAScrolledDocumentShowsEachPageOnePixelForOne(t *testing.T) {
 	s := f.scrolling(t, "touchpad 7.3 px", 400, 1, touchpadStep)
 	f.settle(t)
 	p := f.v.pages
-	num, denom := widget.DeviceScaleOf(p.scroll)
+	scale := widget.DeviceScaleOf(p.scroll)
 	checked := 0
 	for i, slot := range p.slots {
 		if !p.drawn[i] {
 			continue
 		}
 		checked++
-		box, got := render.MapRect(slot.Bounds(), render.DeviceScale{Num: num, Denom: denom}), p.tile(i).Rect.Size()
+		box, got := render.MapRect(slot.Bounds(), scale), p.tile(i).Rect.Size()
 		if got.X != box.W || got.Y > box.H {
 			t.Errorf("page %d draws at %v, want its slot's %dx%d device px, as wide and no taller", i+1, got, box.W, box.H)
 		}
@@ -590,8 +590,8 @@ func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
 		t.Fatalf("a font shows as %v of %d pages, drawn %v, want its one page drawn", f.v.Renderer(), f.v.Pages(), f.v.PageDrawn(0))
 	}
 	p := f.v.pages
-	num, denom := widget.DeviceScaleOf(p.scroll)
-	if box, got := render.MapRect(p.slots[0].Bounds(), render.DeviceScale{Num: num, Denom: denom}), p.tile(0).Rect.Size(); got.X != box.W || got.Y > box.H {
+	scale := widget.DeviceScaleOf(p.scroll)
+	if box, got := render.MapRect(p.slots[0].Bounds(), scale), p.tile(0).Rect.Size(); got.X != box.W || got.Y > box.H {
 		t.Errorf("the specimen draws at %v, want its slot's %dx%d device px", got, box.W, box.H)
 	}
 }

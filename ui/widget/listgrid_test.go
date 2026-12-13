@@ -44,7 +44,7 @@ func TestAListStepBringingInNewRowsMovesItsPixels(t *testing.T) {
 
 func TestListOffsetsKeepToTheDeviceGrid(t *testing.T) {
 	l := NewList[*Box](boxRows{face: entryFace(t)}, 24)
-	SetDeviceScale(l, 180, 120)
+	SetDeviceScale(l, render.DeviceScale{Num: 180, Denom: 120})
 	r := render.Rect{W: 400, H: 300}
 	SizeWithin(l, Size{W: r.W, H: r.H})
 	l.Arrange(r)
@@ -63,7 +63,7 @@ func TestListOffsetsKeepToTheDeviceGrid(t *testing.T) {
 	if want := l.scrollMax(); l.offY != want || l.offY%2 != 0 {
 		t.Errorf("scrolled to the end at %d, want the scrolled extent's end %d on the device grid", l.offY, want)
 	}
-	SetDeviceScale(l, 120, 120)
+	SetDeviceScale(l, render.DeviceScale{Num: 120, Denom: 120})
 	l.setOffset(37)
 	if l.offY != 37 {
 		t.Errorf("SetOffset(37) at scale 1 landed on %d", l.offY)

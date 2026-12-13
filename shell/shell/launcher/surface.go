@@ -47,10 +47,10 @@ type Window interface {
 	// SetOpacity fades the surface in the compositor, with the blur behind
 	// it; an error is a compositor without the protocol.
 	SetOpacity(alpha float64) error
-	// Scale is the device scale the surface presents at, num device pixels
-	// per denom logical ones; OnScaleChanged hears each change.
-	Scale() (num, denom int)
-	OnScaleChanged(fn func(num, denom int)) (cancel func())
+	// Scale is the device scale the surface presents at; OnScaleChanged
+	// hears each change.
+	Scale() render.DeviceScale
+	OnScaleChanged(fn func(render.DeviceScale)) (cancel func())
 }
 
 // Deps are what the shell hands the surface.

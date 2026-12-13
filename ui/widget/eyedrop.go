@@ -26,12 +26,11 @@ type ScreenPick struct {
 }
 
 // screenPlacement is where the last Paint drew the capture: its source
-// rect src into the device rect dst, on a canvas of num device pixels per
-// denom logical ones.
+// rect src into the device rect dst, on a canvas at scale.
 type screenPlacement struct {
-	src        image.Rectangle
-	dst        render.Rect
-	num, denom int
+	src   image.Rectangle
+	dst   render.Rect
+	scale render.DeviceScale
 }
 
 // NewScreenPick returns a pick view over img, handed over read-only.
@@ -67,8 +66,7 @@ func (s *ScreenPick) Paint(cv *render.Canvas) {
 	src := placedSrc.Add(b.Min)
 	dw, dh := dst.W, dst.H
 	fit := render.Rect{X: box.X + dst.X, Y: box.Y + dst.Y, W: dw, H: dh}
-	sc := cv.DeviceScale()
-	s.placed = screenPlacement{src: src, dst: fit, num: sc.Num, denom: sc.Denom}
+	s.placed = screenPlacement{src: src, dst: fit, scale: cv.DeviceScale()}
 	if sub, ok := s.img.(interface {
 		SubImage(r image.Rectangle) image.Image
 	}); ok && src.Dx() == dw && src.Dy() == dh {
@@ -98,8 +96,8 @@ func (s *ScreenPick) ClickAt(p Point) {
 	if pl.dst.Empty() {
 		return
 	}
-	x := pl.src.Min.X + pickAxis(p.X, pl.dst.X, pl.dst.W, pl.src.Dx(), pl.num, pl.denom)
-	y := pl.src.Min.Y + pickAxis(p.Y, pl.dst.Y, pl.dst.H, pl.src.Dy(), pl.num, pl.denom)
+	x := pl.src.Min.X + pickAxis(p.X, pl.dst.X, pl.dst.W, pl.src.Dx(), pl.scale)
+	y := pl.src.Min.Y + pickAxis(p.Y, pl.dst.Y, pl.dst.H, pl.src.Dy(), pl.scale)
 	r, g, bl, a := s.img.At(x, y).RGBA()
 	col := render.RGBA(uint8(r>>8&0xff), uint8(g>>8&0xff), uint8(bl>>8&0xff), uint8(a>>8&0xff))
 	if s.OnPick != nil {
@@ -107,13 +105,13 @@ func (s *ScreenPick) ClickAt(p Point) {
 	}
 }
 
-// pickAxis maps the centre of logical pixel at, on a canvas of num device
-// pixels per denom logical ones, into the source span of n pixels drawn
-// across the device span of size from origin, clamped to the span.
-func pickAxis(at, origin, size, n, num, denom int) int {
-	halves := (2*at+1)*num - 2*denom*origin
+// pickAxis maps the centre of logical pixel at, on a canvas at scale,
+// into the source span of n pixels drawn across the device span of size
+// from origin, clamped to the span.
+func pickAxis(at, origin, size, n int, scale render.DeviceScale) int {
+	halves := (2*at+1)*scale.Num - 2*scale.Denom*origin
 	if halves < 0 {
 		return 0
 	}
-	return min(halves*n/(2*denom*size), n-1)
+	return min(halves*n/(2*scale.Denom*size), n-1)
 }

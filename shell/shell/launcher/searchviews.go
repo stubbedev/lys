@@ -656,7 +656,7 @@ func (l *searchList) bindAsync(a *launcherview.AsyncIcon, name string) {
 		a.Blank()
 		return
 	}
-	if l.num != 0 && widget.ThemeIconPreloaded(name, a.Size(), l.num, l.denom) {
+	if l.num != 0 && widget.ThemeIconPreloaded(name, a.Size(), render.DeviceScale{Num: l.num, Denom: l.denom}) {
 		a.Show(name)
 		return
 	}
@@ -685,7 +685,8 @@ func (l *searchList) iconReady(req iconRequest) {
 }
 
 // setScale follows the window: another device scale is another raster.
-func (l *searchList) setScale(num, denom int) {
+func (l *searchList) setScale(scale render.DeviceScale) {
+	num, denom := scale.Num, scale.Denom
 	if num == l.num && denom == l.denom {
 		return
 	}

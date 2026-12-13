@@ -296,7 +296,7 @@ func TestRealIconsCostOnTheLoop(t *testing.T) {
 		widget.RefreshIcons()
 		start := time.Now()
 		for _, name := range names {
-			widget.PreloadThemeIcon(name, size, 1, 1)
+			widget.PreloadThemeIcon(name, size, render.DeviceScale{Num: 1, Denom: 1})
 		}
 		preloadOffLoop = append(preloadOffLoop, time.Since(start))
 		paintAfter = append(paintAfter, paintAll())

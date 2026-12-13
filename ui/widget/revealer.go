@@ -492,11 +492,11 @@ func (r *Revealer) frame() revealFrame {
 		}
 		return revealFrame{extent: r.collapsedExtent(measureChild(r, r.child, axis, across).Nat)}
 	case r.slides():
-		num, denom := DeviceScaleOf(r)
-		if num <= 0 {
-			num = denom
+		scale := DeviceScaleOf(r)
+		if scale.Num <= 0 {
+			scale.Num = scale.Denom
 		}
-		m, _, _ := r.transform(render.MapRect(r.bounds, render.DeviceScale{Num: num, Denom: denom}))
+		m, _, _ := r.transform(render.MapRect(r.bounds, scale))
 		return revealFrame{slide: m}
 	}
 	return revealFrame{progress: r.progress}

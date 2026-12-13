@@ -46,7 +46,7 @@ func movedFrames(t *testing.T, root Widget, w, h, num int, changes ...func()) []
 		}
 	}
 	layout := func() {
-		SetDeviceScale(root, num, 120)
+		SetDeviceScale(root, render.DeviceScale{Num: num, Denom: 120})
 		for range 2 {
 			SizeWithin(root, Size{W: w, H: h})
 			root.Arrange(render.Rect{W: w, H: h})

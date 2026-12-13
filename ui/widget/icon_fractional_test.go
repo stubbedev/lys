@@ -102,7 +102,7 @@ func TestThemeIconNeverDecodesOnTheLoopAtFractionalScales(t *testing.T) {
 func TestThemeIconShowsTheNearestScaleWhileItsOwnDecodes(t *testing.T) {
 	f := newFakeInvoker(t)
 	iconTree(t)
-	PreloadThemeIcon("flag", 16, 1, 1)
+	PreloadThemeIcon("flag", 16, render.DeviceScale{Num: 1, Denom: 1})
 	w := NewThemeIcon("flag", 16)
 	data, dev := paintIcon(w, 16, 3, 2)
 	if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
@@ -112,12 +112,12 @@ func TestThemeIconShowsTheNearestScaleWhileItsOwnDecodes(t *testing.T) {
 		t.Fatal("the 1.5x raster decoded on the paint instead of off the loop")
 	}
 	settleAssets(t, f)
-	if !ThemeIconPreloaded("flag", 16, 3, 2) || TreeAssetsOwed(w) != 0 {
+	if !ThemeIconPreloaded("flag", 16, render.DeviceScale{Num: 3, Denom: 2}) || TreeAssetsOwed(w) != 0 {
 		t.Fatal("the 1.5x raster never decoded")
 	}
 	paintIcon(w, 16, 3, 2)
-	if w.resolvedFrac != fracOf(3, 2) {
-		t.Errorf("resolved at %d, want the exact %d", w.resolvedFrac, fracOf(3, 2))
+	if w.resolvedFrac != fracOf(render.DeviceScale{Num: 3, Denom: 2}) {
+		t.Errorf("resolved at %d, want the exact %d", w.resolvedFrac, fracOf(render.DeviceScale{Num: 3, Denom: 2}))
 	}
 }
 
@@ -126,8 +126,8 @@ func TestPreloadPatternPaintsFirstTimeAtFractionalScales(t *testing.T) {
 	iconTree(t)
 	for _, sc := range fractionalScales {
 		for _, name := range []string{"flag", "flag-extra-name"} {
-			PreloadThemeIcon(name, 16, sc.num, sc.denom)
-			if !ThemeIconPreloaded(name, 16, sc.num, sc.denom) {
+			PreloadThemeIcon(name, 16, render.DeviceScale{Num: sc.num, Denom: sc.denom})
+			if !ThemeIconPreloaded(name, 16, render.DeviceScale{Num: sc.num, Denom: sc.denom}) {
 				t.Fatalf("%s at %s: preload did not take", name, sc.name)
 			}
 			w := NewThemeIconFallback(name, 16)
@@ -135,7 +135,7 @@ func TestPreloadPatternPaintsFirstTimeAtFractionalScales(t *testing.T) {
 			if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 				t.Errorf("%s at %s: first paint center = %v, want green", name, sc.name, got)
 			}
-			if w.resolvedFrac != fracOf(sc.num, sc.denom) {
+			if w.resolvedFrac != fracOf(render.DeviceScale{Num: sc.num, Denom: sc.denom}) {
 				t.Errorf("%s at %s: resolved at %d, want the exact scale", name, sc.name, w.resolvedFrac)
 			}
 			assets.mu.Lock()

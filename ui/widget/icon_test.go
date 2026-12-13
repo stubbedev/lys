@@ -532,19 +532,19 @@ func TestPreloadedIconPaintsWithoutTheDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	const size = 24
-	if ThemeIconPreloaded(path, size, 1, 1) {
+	if ThemeIconPreloaded(path, size, render.DeviceScale{Num: 1, Denom: 1}) {
 		t.Fatal("nothing has loaded it yet")
 	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		PreloadThemeIcon(path, size, 1, 1)
+		PreloadThemeIcon(path, size, render.DeviceScale{Num: 1, Denom: 1})
 	}()
 	<-done
-	if !ThemeIconPreloaded(path, size, 1, 1) {
+	if !ThemeIconPreloaded(path, size, render.DeviceScale{Num: 1, Denom: 1}) {
 		t.Fatal("preload did not take")
 	}
-	if ThemeIconPreloaded(path, size, 2, 1) {
+	if ThemeIconPreloaded(path, size, render.DeviceScale{Num: 2, Denom: 1}) {
 		t.Error("another device scale is another raster")
 	}
 	if err := os.Remove(path); err != nil {
@@ -561,8 +561,8 @@ func TestPreloadedIconPaintsWithoutTheDisk(t *testing.T) {
 
 func TestPreloadOfAMissingIconAnswersAndPaintsNothing(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "gone.svg")
-	PreloadThemeIcon(missing, 24, 1, 1)
-	if !ThemeIconPreloaded(missing, 24, 1, 1) {
+	PreloadThemeIcon(missing, 24, render.DeviceScale{Num: 1, Denom: 1})
+	if !ThemeIconPreloaded(missing, 24, render.DeviceScale{Num: 1, Denom: 1}) {
 		t.Error("a failure is an answer too, or the caller would ask forever")
 	}
 	icon := NewThemeIconFallback(missing, 24)
@@ -623,16 +623,16 @@ func TestPreloadReportsWhyAnIconWillPaintNothing(t *testing.T) {
 		"a pipe":      fifo,
 		"undecodable": garbage,
 	} {
-		first := PreloadThemeIcon(path, 24, 1, 1)
+		first := PreloadThemeIcon(path, 24, render.DeviceScale{Num: 1, Denom: 1})
 		if first == nil {
 			t.Errorf("%s: the preload reported success", name)
 			continue
 		}
-		if again := PreloadThemeIcon(path, 24, 1, 1); !errors.Is(again, first) {
+		if again := PreloadThemeIcon(path, 24, render.DeviceScale{Num: 1, Denom: 1}); !errors.Is(again, first) {
 			t.Errorf("%s: a second preload reported %v, want the remembered %v", name, again, first)
 		}
 	}
-	if err := PreloadThemeIcon(fifo, 24, 1, 1); !errors.Is(err, assetfile.ErrNotRegular) {
+	if err := PreloadThemeIcon(fifo, 24, render.DeviceScale{Num: 1, Denom: 1}); !errors.Is(err, assetfile.ErrNotRegular) {
 		t.Errorf("a pipe preloaded as %v, want ErrNotRegular", err)
 	}
 }
@@ -643,7 +643,7 @@ func TestPreloadOfADecodableIconReportsNoError(t *testing.T) {
 	if err := os.WriteFile(path, []byte(svg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := PreloadThemeIcon(path, 24, 1, 1); err != nil {
+	if err := PreloadThemeIcon(path, 24, render.DeviceScale{Num: 1, Denom: 1}); err != nil {
 		t.Errorf("a decodable icon preloaded as %v", err)
 	}
 }

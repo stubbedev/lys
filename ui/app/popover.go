@@ -855,7 +855,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	// next pass, and nothing paints from a second goroutine.
 	widget.SetSurfaceHost(cfg.Content, surfaceHost{a: a, host: host, parent: p, router: router})
 	p.frac = a.fracFor(host)
-	widget.SetDeviceScale(cfg.Content, int(p.frac), scale.Denom)
+	widget.SetDeviceScale(cfg.Content, render.DeviceScale{Num: int(p.frac), Denom: scale.Denom})
 	op = &openPopover{
 		host:       host,
 		pop:        pop,

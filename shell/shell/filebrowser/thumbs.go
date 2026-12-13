@@ -279,11 +279,11 @@ func (c *Browser) startThumb(ts *thumbSet, j *thumbJob) {
 // made at it, a thumbnail draws pixel for pixel, never resampled on
 // the loop. While the tree's scale is not known yet it is twice px.
 func (c *Browser) thumbPx(px int) int {
-	num, denom := widget.DeviceScaleOf(c.activeView())
-	if num == 0 {
+	scale := widget.DeviceScaleOf(c.activeView())
+	if scale.Num == 0 {
 		return 2 * px
 	}
-	return (px*num + denom - 1) / denom
+	return (px*scale.Num + scale.Denom - 1) / scale.Denom
 }
 
 // landThumb fills j's slots with the thumbnail done, records a file

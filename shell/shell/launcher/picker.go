@@ -130,7 +130,7 @@ func (s *Surface) openPicker(sess *launcheripc.Session) {
 		return
 	}
 	p.win = win
-	p.stopScale = win.OnScaleChanged(func(int, int) { p.grid.Refresh() })
+	p.stopScale = win.OnScaleChanged(func(render.DeviceScale) { p.grid.Refresh() })
 	if err := win.SetFocus(p.chrome.Entry); err != nil {
 		log.Printf("launcher: cannot focus the entry: %v", err)
 		p.dismiss()

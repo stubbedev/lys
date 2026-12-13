@@ -527,8 +527,7 @@ func (i *Icon) expire() {
 // resolveFor re-resolves the source when the last raster no longer
 // matches this canvas.
 func (i *Icon) resolveFor(cv *render.Canvas) {
-	sc := cv.DeviceScale()
-	frac := fracOf(sc.Num, sc.Denom)
+	frac := fracOf(cv.DeviceScale())
 	tint := i.tint
 	if tint == 0 {
 		// The stylesheet's color recolors symbolic glyphs, GTK's rule;
@@ -701,26 +700,25 @@ func (fx assetEffects) decodeIconSource(kind iconKind, path string, svg []byte, 
 	return icons.Raster{Icon: ic, Symbolic: icons.IsSymbolic(name, data), Err: err}
 }
 
-// fracOf converts a canvas device scale (num device pixels per denom
-// logical pixels) to the 120-based convention of internal/scale: 120 is
-// 1x, 240 is 2x. The app pipeline always feeds canvases a denominator
-// of 120, so the conversion is exact there.
-func fracOf(num, denom int) uint32 {
-	if num <= 0 || denom <= 0 {
+// fracOf converts a canvas device scale to the 120-based convention of
+// internal/scale: 120 is 1x, 240 is 2x. The app pipeline always feeds
+// canvases a denominator of 120, so the conversion is exact there.
+func fracOf(scale render.DeviceScale) uint32 {
+	if scale.Num <= 0 || scale.Denom <= 0 {
 		return 0
 	}
-	return intconv.Clamp[uint32]((num*120 + denom/2) / denom)
+	return intconv.Clamp[uint32]((scale.Num*120 + scale.Denom/2) / scale.Denom)
 }
 
 // PreloadThemeIcon decodes the icon NewThemeIconFallback(name, size)
-// will paint at the device scale num/denom, so its first paint reads and
+// will paint at scale, so its first paint reads and
 // rasterizes nothing. It reads the disk, so it belongs off the UI loop,
 // and it is safe from any goroutine. name may also be an absolute path.
 // The error is why the icon will paint nothing (missing, not a regular
 // file, undecodable), and a later preload of it returns the same.
-func PreloadThemeIcon(name string, size, num, denom int) error {
+func PreloadThemeIcon(name string, size int, scale render.DeviceScale) error {
 	cache := icons.Default()
-	frac := fracOf(num, denom)
+	frac := fracOf(scale)
 	fallback := cache.FallbackName(name)
 	if fallback == name {
 		return cache.Preload(name, size, frac)
@@ -733,8 +731,8 @@ func PreloadThemeIcon(name string, size, num, denom int) error {
 // ThemeIconPreloaded reports whether PreloadThemeIcon's work is done for
 // this icon, which a paint also does. It never blocks, so the UI loop may
 // ask: while the cache is busy the answer is no.
-func ThemeIconPreloaded(name string, size, num, denom int) bool {
-	return icons.Default().Cached(name, size, fracOf(num, denom))
+func ThemeIconPreloaded(name string, size int, scale render.DeviceScale) bool {
+	return icons.Default().Cached(name, size, fracOf(scale))
 }
 
 func (i *Icon) elementName() (Widget, string) { return i, "image" }
