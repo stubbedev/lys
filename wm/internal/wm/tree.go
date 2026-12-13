@@ -174,22 +174,10 @@ func (t Tree) clone() Tree {
 }
 
 func (t Tree) Windows() []WindowID {
-	var out []WindowID
-	var walk func(n Node)
-	walk = func(n Node) {
-		switch n := n.(type) {
-		case Window:
-			out = append(out, n.ID)
-		case *Group:
-			for _, c := range n.Children {
-				walk(c.Node)
-			}
-		}
+	if t.root == nil {
+		return nil
 	}
-	if t.root != nil {
-		walk(t.root)
-	}
-	return out
+	return appendWindows(nil, t.root)
 }
 
 func (t Tree) Contains(id WindowID) bool {
