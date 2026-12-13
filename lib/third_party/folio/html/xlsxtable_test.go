@@ -147,3 +147,32 @@ func TestTheBuiltInTableStylesRead(t *testing.T) {
 		t.Error("TableStyleMedium99 reads as a style")
 	}
 }
+
+// A workbook with no theme part takes Office's default theme, as Excel
+// does: a built-in table style and a font in a theme colour get Office's
+// colours.
+func TestAWorkbookWithoutAThemeTakesOffices(t *testing.T) {
+	const table = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
+	files := map[string]string{
+		"xl/styles.xml": `<styleSheet ` + xlsxMain + `><fonts><font/><font><color theme="9"/></font></fonts><fills><fill/></fills><borders><border/></borders>` +
+			`<cellXfs><xf/><xf fontId="1"/></cellXfs></styleSheet>`,
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="t1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>`,
+		"xl/tables/table1.xml":                `<table ` + table + ` id="1" name="T" ref="A1:B2"><tableStyleInfo name="TableStyleMedium2" showRowStripes="1"/></table>`,
+	}
+	sheet := `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Head</t></is></c></row><row r="2"><c r="B2"><v>1</v></c><c r="D2" s="1"><v>2</v></c></row></sheetData>` +
+		`<tableParts count="1"><tablePart r:id="t1"/></tableParts>`
+	d, err := Load(workbookWith(t, files, "", [2]string{"Plain", sheet}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("sheet1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cells := cellStyles(string(b))
+	for ref, want := range map[string]string{"A1": "background-color:#4472c4", "B2": "background-color:#dae3f3", "D2": "color:#70ad47"} {
+		if !strings.Contains(cells[ref], want) {
+			t.Errorf("%s is %q, want %s in it", ref, cells[ref], want)
+		}
+	}
+}

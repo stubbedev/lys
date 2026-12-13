@@ -1,6 +1,7 @@
 package html
 
 import (
+	"maps"
 	"math"
 	"strconv"
 )
@@ -307,18 +308,38 @@ func colorTransforms(hex string, n *xnode) (string, float64) {
 	return hex, alpha
 }
 
-// officeAccents are Office's default accent colours, the theme's when a
-// part names none of its own.
-var officeAccents = [...]string{"#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"}
+// officeColors are the colours of Office's default theme, which a part
+// without a theme of its own, or a theme without the colour, takes.
+var officeColors = map[string]string{
+	"dk1": "#000000", "lt1": "#ffffff", "dk2": "#44546a", "lt2": "#e7e6e6",
+	"accent1": "#4472c4", "accent2": "#ed7d31", "accent3": "#a5a5a5", "accent4": "#ffc000", "accent5": "#5b9bd5", "accent6": "#70ad47",
+	"hlink": "#0563c1", "folHlink": "#954f72",
+}
+
+// defaultTheme is Office's default theme: its colours and its fonts, as
+// Excel takes it for a workbook with no theme part.
+func defaultTheme() ooxmlTheme {
+	return ooxmlTheme{colors: maps.Clone(officeColors), major: "Calibri Light", minor: "Calibri"}
+}
+
+// readThemeOrOffice reads the theme part at part, Office's default theme
+// for none, or one the package does not hold.
+func (o *ooxml) readThemeOrOffice(part string) ooxmlTheme {
+	if part == "" || !o.has(part) {
+		return defaultTheme()
+	}
+	return o.readTheme(part)
+}
 
 // accent is the colour of the i'th series or point a chart colours by
 // the theme's accents: accent1 to accent6, then each darker, then each
 // lighter, as Office cycles them.
 func (t ooxmlTheme) accent(i int) string {
 	i = max(i, 0)
-	hex := t.colors["accent"+strconv.Itoa(i%6+1)]
+	name := "accent" + strconv.Itoa(i%6+1)
+	hex := t.colors[name]
 	if hex == "" {
-		hex = officeAccents[i%6]
+		hex = officeColors[name]
 	}
 	r, g, b, ok := rgbOf(hex)
 	if !ok {

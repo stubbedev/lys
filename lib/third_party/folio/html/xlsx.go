@@ -72,7 +72,7 @@ func openXLSX(o *ooxml) (*Document, error) {
 	if pr := root.child("workbookPr"); pr != nil && attrOn(pr.at("date1904")) {
 		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
-	c.theme = o.readTheme(o.themePart("xl/workbook.xml"))
+	c.theme = o.readThemeOrOffice(o.themePart("xl/workbook.xml"))
 	c.readStyles()
 	c.readShared()
 
