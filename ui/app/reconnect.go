@@ -101,6 +101,7 @@ func (a *Application) reconnectAfter(err error) bool {
 		return false
 	}
 	a.adoptSession(sess)
+	a.reprobe()
 	if gerr := a.reagreeRenderer(); gerr != nil {
 		debug.Log("wire", "app: reconnect failed: %v", gerr)
 		a.dropCarriedToasts()

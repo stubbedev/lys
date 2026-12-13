@@ -115,7 +115,9 @@ type Application struct {
 	// holds a spare buffer (armTrim).
 	stopTrim func()
 
-	windows  []*hostWindow
+	windows []*hostWindow
+	// probes follow the usable areas WatchUsable watches.
+	probes   []*usableProbe
 	dialogs  []*Dialog
 	popovers popoverRegistry
 	// openPopovers are the popovers the loop drives, oldest first.
