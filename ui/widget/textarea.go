@@ -1578,7 +1578,7 @@ func (t *TextArea) InsertRune(r rune) {
 	if !t.editable() {
 		return
 	}
-	t.hist.recordTyping(t.insert([]rune{r}), r)
+	t.hist.recordTyping(t.insert([]rune{r}), r, typedAt(t))
 	t.notifyChanged()
 }
 

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/text"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // undoLimit caps the undo stack; pushing past it drops the oldest
@@ -67,20 +69,20 @@ type undoChange[E undoEdit[E]] struct {
 	last   rune      // the run's last rune, for the word-boundary break
 }
 
-// undoStack is the bounded, coalescing edit history of one widget. now
-// is the coalescing clock, injectable for tests; nil means time.Now.
+// undoStack is the bounded, coalescing edit history of one widget.
 type undoStack[E undoEdit[E]] struct {
 	done   []undoChange[E]
 	undone []undoChange[E]
-	now    func() time.Time
 }
 
-// clock reads the coalescing clock.
-func (u *undoStack[E]) clock() time.Time {
-	if u.now == nil {
-		return time.Now()
+// typedAt is when a rune typed into w lands on the clock of the host
+// showing w; zero while no host shows it, and a run typed without a
+// clock never times out.
+func typedAt(w anim.Owner) time.Time {
+	if c := w.AnimationClock(); c != nil {
+		return c.Now()
 	}
-	return u.now()
+	return time.Time{}
 }
 
 // record adds a one-shot edit (delete, paste, replace). A no-op edit
@@ -99,14 +101,13 @@ func (u *undoStack[E]) record(e E) {
 // cluster, one unit, #57) — within the idle gap, and the edit picks up
 // where the run left the widget. Otherwise the rune opens a fresh run.
 // Either way the redo history forks off.
-func (u *undoStack[E]) recordTyping(e E, r rune) {
+func (u *undoStack[E]) recordTyping(e E, r rune, now time.Time) {
 	if e.noop() {
 		return
 	}
-	now := u.clock()
 	if n := len(u.done); n > 0 {
 		top := &u.done[n-1]
-		if top.typing && (text.IsWordRune(top.last) == text.IsWordRune(r) || text.ContinuesCluster(top.last, r)) && now.Sub(top.at) <= undoIdleGap {
+		if top.typing && (text.IsWordRune(top.last) == text.IsWordRune(r) || text.ContinuesCluster(top.last, r)) && (now.IsZero() || now.Sub(top.at) <= undoIdleGap) {
 			if run, ok := top.edit.then(e); ok {
 				top.edit, top.last, top.at = run, r, now
 				u.undone = nil

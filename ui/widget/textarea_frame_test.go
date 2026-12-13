@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // longDocument is n lines of 50 to 90 characters.
@@ -168,7 +170,7 @@ func TestTextAreaTypingAllocatesPerKeystroke(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	f := newAreaFrames(t, 2000, verticalOnly)
 	c := newTestClock()
-	f.ta.hist.now = c.Now
+	t.Cleanup(Host(f.scroll, anim.NewClock(c.Now)))
 	f.ta.SetCursor(1000, 20)
 	f.ta.InsertRune('a')
 	const budget = 1
@@ -227,7 +229,7 @@ func TestRichLabelPaintDrawsTheClippedLines(t *testing.T) {
 func TestTextAreaUndoReplaysTypingAndLineBreaks(t *testing.T) {
 	f := newAreaFrames(t, 30, verticalOnly)
 	c := newTestClock()
-	f.ta.hist.now = c.Now
+	t.Cleanup(Host(f.scroll, anim.NewClock(c.Now)))
 	f.ta.SetCursor(2, 5)
 	type state struct {
 		text      string

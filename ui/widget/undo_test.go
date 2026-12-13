@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // testClock hands the undo stack a controllable clock so coalescing's
@@ -23,7 +25,7 @@ func TestEntryUndo(t *testing.T) {
 	newUndoEntry := func(t *testing.T, c *testClock) *Entry {
 		t.Helper()
 		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
-		e.hist.now = c.Now
+		t.Cleanup(Host(e, anim.NewClock(c.Now)))
 		return e
 	}
 
@@ -244,7 +246,7 @@ func TestTextAreaUndo(t *testing.T) {
 	newUndoArea := func(t *testing.T, c *testClock, s string) *TextArea {
 		t.Helper()
 		ta := NewTextArea(entryFace(t), 14, render.RGB(255, 255, 255))
-		ta.hist.now = c.Now
+		t.Cleanup(Host(ta, anim.NewClock(c.Now)))
 		ta.SetText(s)
 		return ta
 	}

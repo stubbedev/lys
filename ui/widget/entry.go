@@ -1552,7 +1552,7 @@ func (e *Entry) InsertRune(r rune) {
 	}
 	before := e.snapshot()
 	e.splice(string(r))
-	e.hist.recordTyping(e.since(before), r)
+	e.hist.recordTyping(e.since(before), r, typedAt(e))
 }
 
 // ConsumeEscape implements EscapeConsumer: Esc closes the open
