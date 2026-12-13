@@ -666,11 +666,11 @@ func (i *Icon) request(box iconBox) {
 		loadAsset(iconThemeKey{box, fallbacks}, l, func() { preloadThemeBox(box, fallbacks) }, answered)
 		return
 	}
-	kind, path, svg := i.kind, i.path, i.svg
+	kind, path, svg, fx := i.kind, i.path, i.svg, effectsOf(l)
 	var raster icons.Raster
 	loaded := false
 	loadAsset(iconSelfKey{i, box}, l, func() {
-		raster, loaded = decodeIconSource(kind, path, svg, box), true
+		raster, loaded = fx.decodeIconSource(kind, path, svg, box), true
 	}, func() {
 		if loaded {
 			i.decoded = iconDecoded{box: box, raster: raster}
@@ -688,18 +688,16 @@ func preloadThemeBox(box iconBox, fallbacks bool) {
 	_ = cache.Preload(name, box.size, box.frac)
 }
 
-var decodeIcon = icons.DecodeIcon
-
-func decodeIconSource(kind iconKind, path string, svg []byte, box iconBox) icons.Raster {
+func (fx assetEffects) decodeIconSource(kind iconKind, path string, svg []byte, box iconBox) icons.Raster {
 	data, name := svg, "icon.svg"
 	if kind == iconFile {
 		var err error
 		name = filepath.Base(path)
-		if data, err = readAssetFile(path, icons.FileLimit); err != nil {
+		if data, err = fx.read(path, icons.FileLimit); err != nil {
 			return icons.Raster{Err: err}
 		}
 	}
-	ic, err := decodeIcon(data, name, box.size, box.frac, box.weight)
+	ic, err := fx.decode(data, name, box.size, box.frac, box.weight)
 	return icons.Raster{Icon: ic, Symbolic: icons.IsSymbolic(name, data), Err: err}
 }
 

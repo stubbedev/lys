@@ -46,9 +46,8 @@ func TestStylesheetImageNeverReadsOnTheLoop(t *testing.T) {
 		{"pseudo background", `.i::before { content: ""; background-image: url("%s"); }`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFakeInvoker(t)
 			path := filepath.Join(t.TempDir(), "held.png")
-			feed := holdRead(t, path)
+			f, feed := holdRead(t, path)
 			addCSS(t, bytesReplaceOne(tc.css, path), 900)
 			w := &boxLayersLeaf{}
 			w.AddClass("i")

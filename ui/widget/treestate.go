@@ -11,6 +11,7 @@ import (
 type treeState struct {
 	shift       shiftState
 	shiftBroken bool
+	unculled    bool
 	culled      int
 	// unculling counts the culled subtrees being arranged: their
 	// widgets' bounds are those of a cull that left them off the view,
@@ -116,6 +117,11 @@ func (t *treeState) releaseWork() {
 		styleWorks.Put(t.work)
 		t.work = nil
 	}
+}
+
+func (n *node) culls() bool {
+	t := n.knownTree()
+	return t == nil || !t.unculled
 }
 
 func (n *node) knownTree() *treeState {

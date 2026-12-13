@@ -258,12 +258,10 @@ func (p *ParsedStylesheet) rules() *style.Sheet {
 	return p.sheet
 }
 
-var parseCSS = style.ParseCollecting
-
 // ParseStylesheet parses css on any goroutine. Its parse warnings are
 // held until LoadParsed reports them on the loop.
 func ParseStylesheet(css string) *ParsedStylesheet {
-	sheet, warns := parseCSS(css)
+	sheet, warns := effectsOf(currentLoop()).parse(css)
 	return &ParsedStylesheet{sheet: sheet, warns: warns}
 }
 

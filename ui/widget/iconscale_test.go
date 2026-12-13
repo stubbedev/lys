@@ -54,8 +54,7 @@ func (sc scaledIcons) assertExact(t *testing.T, num, denom int) {
 func TestATreesFirstPaintAtItsScaleIsExactAndDecodesNothingOnTheLoop(t *testing.T) {
 	for _, sc := range fractionalScales {
 		t.Run(sc.name, func(t *testing.T) {
-			f := newFakeInvoker(t)
-			onLoop, _ := countDecodesOnLoop(t)
+			f, onLoop, _ := countDecodesOnLoop(t)
 			tree := newScaledIcons(t)
 			SetDeviceScale(tree.root, sc.num, sc.denom)
 			settleAssets(t, f)
@@ -72,8 +71,7 @@ func TestATreesFirstPaintAtItsScaleIsExactAndDecodesNothingOnTheLoop(t *testing.
 }
 
 func TestAnIconArrangedIntoAScaledTreePreparesBeforeItsPaint(t *testing.T) {
-	f := newFakeInvoker(t)
-	onLoop, _ := countDecodesOnLoop(t)
+	f, onLoop, _ := countDecodesOnLoop(t)
 	root := NewBox(Row, 0, 0)
 	SetDeviceScale(root, 5, 4)
 	late := NewSVGIcon([]byte(testGreenSVG), 16)
@@ -91,8 +89,7 @@ func TestAnIconArrangedIntoAScaledTreePreparesBeforeItsPaint(t *testing.T) {
 }
 
 func TestAScaleChangeDecodesBeforeTheNextPaintAndKeepsTheOldRasterMeanwhile(t *testing.T) {
-	f := newFakeInvoker(t)
-	onLoop, _ := countDecodesOnLoop(t)
+	f, onLoop, _ := countDecodesOnLoop(t)
 	tree := newScaledIcons(t)
 	SetDeviceScale(tree.root, 5, 4)
 	settleAssets(t, f)
@@ -131,8 +128,7 @@ func TestATreeWithoutAScaleAsksForNothing(t *testing.T) {
 // scale, and decode for it as the container is first shown and
 // arranged, ahead of their paint.
 func TestAHiddenContainersIconsDecodeWhenFirstShown(t *testing.T) {
-	f := newFakeInvoker(t)
-	onLoop, _ := countDecodesOnLoop(t)
+	f, onLoop, _ := countDecodesOnLoop(t)
 	tree := newScaledIcons(t)
 	tree.root.SetVisible(false)
 	SetDeviceScale(tree.root, 5, 4)

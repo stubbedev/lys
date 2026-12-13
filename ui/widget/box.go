@@ -1003,7 +1003,7 @@ func (b *Box) HitTest(p Point) Widget {
 // first: of the span's run holding p along the axis when the span can
 // say which kids those are, else of every child.
 func (b *Box) hitKids(p Point) Widget {
-	if b.span.culls() {
+	if b.spanCulls() {
 		at := p.X
 		if b.span.axis != Row {
 			at = p.Y

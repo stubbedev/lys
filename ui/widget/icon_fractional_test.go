@@ -15,12 +15,13 @@ var fractionalScales = []struct {
 	num, denom int
 }{{"1.25", 5, 4}, {"1.5", 3, 2}}
 
-func countDecodesOnLoop(t *testing.T) (onLoop, offLoop *atomic.Int32) {
+func countDecodesOnLoop(t *testing.T) (f *fakeInvoker, onLoop, offLoop *atomic.Int32) {
 	t.Helper()
 	loop := goroutineID()
 	onLoop, offLoop = new(atomic.Int32), new(atomic.Int32)
-	decode := decodeIcon
-	decodeIcon = func(data []byte, name string, size int, frac uint32, weight render.StrokeWeight) (*render.Icon, error) {
+	fx := realEffects()
+	decode := fx.decode
+	fx.decode = func(data []byte, name string, size int, frac uint32, weight render.StrokeWeight) (*render.Icon, error) {
 		if goroutineID() == loop {
 			onLoop.Add(1)
 		} else {
@@ -28,8 +29,7 @@ func countDecodesOnLoop(t *testing.T) (onLoop, offLoop *atomic.Int32) {
 		}
 		return decode(data, name, size, frac, weight)
 	}
-	t.Cleanup(func() { decodeIcon = decode })
-	return onLoop, offLoop
+	return newFakeInvokerWith(t, fx), onLoop, offLoop
 }
 
 func TestOwnSourceIconsNeverDecodeOnTheLoopAtFractionalScales(t *testing.T) {
@@ -43,8 +43,7 @@ func TestOwnSourceIconsNeverDecodeOnTheLoopAtFractionalScales(t *testing.T) {
 			"svg":  func() *Icon { return NewSVGIcon([]byte(testGreenSVG), 16) },
 		} {
 			t.Run(sc.name+"/"+kind, func(t *testing.T) {
-				f := newFakeInvoker(t)
-				onLoop, offLoop := countDecodesOnLoop(t)
+				f, onLoop, offLoop := countDecodesOnLoop(t)
 				w := make()
 				paintIcon(w, 16, sc.num, sc.denom)
 				settleAssets(t, f)

@@ -311,7 +311,7 @@ func (b *Box) shiftTo(t *treeState, r render.Rect) {
 // axis; false when the move does not cull or the span cannot say, and
 // every child is visited.
 func (b *Box) shiftRun(t *treeState) (kids []int, ok bool) {
-	if !t.shift.culling || !b.span.culls() {
+	if !t.shift.culling || !b.spanCulls() {
 		return nil, false
 	}
 	lo, hi := rectSpan(t.shift.cull, b.span.axis)

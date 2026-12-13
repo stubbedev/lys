@@ -81,10 +81,12 @@ func cssImagesChanged() {
 		return
 	}
 	var reloads []cssImageReload
-	loadAsset(cssImageWatchKey{}, currentLoop(), func() {
+	l := currentLoop()
+	fx := effectsOf(l)
+	loadAsset(cssImageWatchKey{}, l, func() {
 		for _, f := range files {
 			if f.changed() {
-				reloads = append(reloads, reloadCSSImage(f))
+				reloads = append(reloads, fx.reloadCSSImage(f))
 			}
 		}
 	}, func() {
@@ -98,12 +100,12 @@ func cssImagesChanged() {
 	})
 }
 
-func reloadCSSImage(was styleFile) cssImageReload {
+func (fx assetEffects) reloadCSSImage(was styleFile) cssImageReload {
 	file, err := statStyleFile(was.path)
 	if err != nil {
 		return cssImageReload{was: was, err: err}
 	}
-	icon, err := decodeCSSImage(was.path)
+	icon, err := fx.decodeCSSImage(was.path)
 	return cssImageReload{was: was, img: cssImage{icon: icon, file: file, published: true}, err: err}
 }
 
@@ -156,12 +158,12 @@ func (c *cssImageCache) settled(path string) (*render.Icon, bool) {
 	return img.icon, ok && img.published
 }
 
-func (c *cssImageCache) decode(path string) error {
+func (c *cssImageCache) decode(fx assetEffects, path string) error {
 	var err error
 	c.imgs.Fetch(path, func() (cssImage, int) {
 		file, _ := statStyleFile(path)
 		var icon *render.Icon
-		icon, err = decodeCSSImage(path)
+		icon, err = fx.decodeCSSImage(path)
 		return cssImage{icon: icon, file: file}, cssImageCost(path, icon)
 	})
 	return err
@@ -208,8 +210,9 @@ func requestCSSImage(path string, n *node) {
 
 func loadCSSImage(path string, n *node, l *eventLoop, owed func()) {
 	var failed error
+	fx := effectsOf(l)
 	loadAsset(cssImageKey(path), l, func() {
-		failed = cssImages.decode(path)
+		failed = cssImages.decode(fx, path)
 	}, func() {
 		if !cssImages.publish(path) {
 			loadCSSImage(path, n, l, owed)
@@ -229,8 +232,8 @@ func loadCSSImage(path string, n *node, l *eventLoop, owed func()) {
 
 // decodeCSSImage reads and decodes a url() file at its natural size,
 // capped; it reads only its argument, so it may run off the loop.
-func decodeCSSImage(path string) (*render.Icon, error) {
-	data, err := readAssetFile(path, cssImageLimit)
+func (fx assetEffects) decodeCSSImage(path string) (*render.Icon, error) {
+	data, err := fx.read(path, cssImageLimit)
 	if err != nil {
 		return nil, err
 	}

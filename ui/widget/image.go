@@ -483,14 +483,15 @@ func (im *Image) ensureSettled(box render.Rect, fit render.ImageScale) {
 	}
 	src, gen := im.src, im.gen
 	l := currentLoop()
+	fx := effectsOf(l)
 	if l == nil {
-		im.applyLoad(gen, loadImage(src, box, fit))
+		im.applyLoad(gen, fx.loadImage(src, box, fit))
 		return
 	}
 	im.loading = true
 	settle := owe(&im.node)
 	go func() {
-		res := loadImage(src, box, fit)
+		res := fx.loadImage(src, box, fit)
 		l.invoke(func() {
 			settle()
 			im.applyLoad(gen, res)
@@ -563,8 +564,8 @@ func sourceShrink(natural image.Point, box render.Rect, fit render.ImageScale) i
 // the sourceShrink of a box-sized draw under fit; it reads only its
 // snapshot and the shared cache, never widget state. Each shrink of a
 // source is its own cache entry.
-func loadImage(src imageSource, box render.Rect, fit render.ImageScale) loadResult {
-	data, err := fetchSource(src)
+func (fx assetEffects) loadImage(src imageSource, box render.Rect, fit render.ImageScale) loadResult {
+	data, err := fx.fetchSource(src)
 	if err != nil {
 		return loadResult{err: err}
 	}
@@ -599,10 +600,10 @@ func shrunk(img image.Image, shrink int) image.Image {
 	return render.NewStillImage(render.Resample(img, b, (b.Dx()+d-1)/d, (b.Dy()+d-1)/d))
 }
 
-func fetchSource(src imageSource) ([]byte, error) {
+func (fx assetEffects) fetchSource(src imageSource) ([]byte, error) {
 	switch src.kind {
 	case imageFile:
-		return readAssetFile(src.path, imageFetchLimit)
+		return fx.read(src.path, imageFetchLimit)
 	case imageURL:
 		return fetchURL(src.url)
 	default:

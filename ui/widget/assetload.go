@@ -6,7 +6,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/assetfile"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 const maxAssetQueue = 1024
@@ -33,7 +36,22 @@ const maxAssetWorkers = 8
 
 var assets = newAssetQueue()
 
-var readAssetFile = assetfile.Read
+type assetEffects struct {
+	read   func(path string, limit int64) ([]byte, error)
+	parse  func(css string) (*style.Sheet, []string)
+	decode func(data []byte, name string, size int, frac uint32, weight render.StrokeWeight) (*render.Icon, error)
+}
+
+func realEffects() assetEffects {
+	return assetEffects{read: assetfile.Read, parse: style.ParseCollecting, decode: icons.DecodeIcon}
+}
+
+func effectsOf(l *eventLoop) assetEffects {
+	if l == nil {
+		return realEffects()
+	}
+	return l.fx
+}
 
 type assetQueue struct {
 	mu      sync.Mutex

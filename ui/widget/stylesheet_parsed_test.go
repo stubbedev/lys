@@ -14,14 +14,15 @@ func countParsesOnLoop(t *testing.T) *int {
 	t.Helper()
 	loop := goroutineID()
 	onLoop := new(int)
-	parse := parseCSS
-	parseCSS = func(css string) (*style.Sheet, []string) {
+	fx := realEffects()
+	parse := fx.parse
+	fx.parse = func(css string) (*style.Sheet, []string) {
 		if goroutineID() == loop {
 			*onLoop++
 		}
 		return parse(css)
 	}
-	t.Cleanup(func() { parseCSS = parse })
+	bindTestLoop(t, func(func()) { t.Error("the parse-counting loop was asked to run an answer") }, fx)
 	return onLoop
 }
 

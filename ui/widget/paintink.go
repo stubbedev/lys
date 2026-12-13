@@ -236,8 +236,6 @@ func (l *Label) textFits(v *style.Values) bool {
 	return true
 }
 
-var cullInk = true
-
 // paintsAs reports whether self paints exactly as owner, a widget it
 // embeds: no type on the way down from self to owner's declares a Paint
 // of its own, so self.Paint is owner's, and so is its ink. An app's
@@ -438,7 +436,7 @@ func (n *node) bubbleInk() {
 }
 
 func inkOutsideClip(cv *render.Canvas, n *node) bool {
-	if !cullInk || !n.inkClosed {
+	if !n.inkClosed || !n.culls() {
 		return false
 	}
 	clip := cv.Clip()

@@ -54,25 +54,26 @@ func fifoPath(t *testing.T, path string) {
 	}
 }
 
-func holdRead(t *testing.T, path string) (feed func(data string)) {
+func holdRead(t *testing.T, path string) (f *fakeInvoker, feed func(data string)) {
 	t.Helper()
-	read := readAssetFile
+	fx := realEffects()
+	read := fx.read
 	held := make(chan string)
 	fed := false
-	readAssetFile = func(name string, limit int64) ([]byte, error) {
+	fx.read = func(name string, limit int64) ([]byte, error) {
 		if name != path {
 			return read(name, limit)
 		}
 		return []byte(<-held), nil
 	}
+	f = newFakeInvokerWith(t, fx)
 	t.Cleanup(func() {
 		if !fed {
 			close(held)
 		}
 		WaitAssetLoads()
-		readAssetFile = read
 	})
-	return func(data string) {
+	return f, func(data string) {
 		fed = true
 		onTime(t, "the off-loop read never started, so feeding it", func() { held <- data })
 	}
@@ -141,9 +142,8 @@ func TestThemeIconPaintNeverWaitsForTheIndex(t *testing.T) {
 }
 
 func TestFileIconPaintNeverReads(t *testing.T) {
-	f := newFakeInvoker(t)
 	path := filepath.Join(t.TempDir(), "held.svg")
-	feed := holdRead(t, path)
+	f, feed := holdRead(t, path)
 	w := NewFileIcon(path, 16)
 	onTime(t, "a paint", func() { paintIcon(w, 16, 1, 1) })
 	onTime(t, "a second paint", func() { paintIcon(w, 16, 1, 1) })

@@ -76,7 +76,7 @@ func TestAPipeIsRefusedWhereverAStylesheetNamesOne(t *testing.T) {
 	pipe := filepath.Join(dir, "pipe")
 	fifoPath(t, pipe)
 	onTime(t, "a css image", func() {
-		if _, err := decodeCSSImage(pipe); !errors.Is(err, assetfile.ErrNotRegular) {
+		if _, err := realEffects().decodeCSSImage(pipe); !errors.Is(err, assetfile.ErrNotRegular) {
 			t.Errorf("css image: %v", err)
 		}
 	})
@@ -86,7 +86,7 @@ func TestAPipeIsRefusedWhereverAStylesheetNamesOne(t *testing.T) {
 		}
 	})
 	onTime(t, "an image file", func() {
-		if _, err := fetchSource(imageSource{kind: imageFile, path: pipe}); !errors.Is(err, assetfile.ErrNotRegular) {
+		if _, err := realEffects().fetchSource(imageSource{kind: imageFile, path: pipe}); !errors.Is(err, assetfile.ErrNotRegular) {
 			t.Errorf("image file: %v", err)
 		}
 	})

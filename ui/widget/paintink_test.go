@@ -3,7 +3,9 @@ package widget
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -53,6 +55,11 @@ func TestPaintVisitsOnlyWhatTheClipTouches(t *testing.T) {
 	paintWithin(col, 200, 20000, render.Rect{W: 200, H: 20})
 	if paints > 2 {
 		t.Errorf("a clip over one of 1000 leaves made %d Paint calls, want the leaf and its neighbour within the focus ring's reach", paints)
+	}
+	paints = 0
+	paintUnculled(col, func() []byte { return paintWithin(col, 200, 20000, render.Rect{W: 200, H: 20}) })
+	if paints != 1000 {
+		t.Errorf("an unculled paint made %d Paint calls, want every one of the 1000 leaves", paints)
 	}
 }
 
@@ -202,7 +209,7 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	squeezedRich.Append(tight, false)
 	root.Append(squeezedRich, false)
 	const w, h = 320, 1200
-	t.Cleanup(Host(root, new(anim.Clock)))
+	t.Cleanup(Host(root, anim.NewClock(time.Now)))
 	SizeWithin(root, Size{W: w, H: h})
 	root.Arrange(render.Rect{W: w, H: h})
 	CollectDamage(root)
@@ -223,14 +230,33 @@ func assertCullMatchesFullPaint(t *testing.T, root Widget, w, h int) {
 		}
 	}
 	for _, r := range regions {
-		cullInk = false
-		full := paintWithin(root, w, h, r)
-		cullInk = true
+		full := paintUnculled(root, func() []byte { return paintWithin(root, w, h, r) })
 		culled := paintWithin(root, w, h, r)
 		if !bytes.Equal(full, culled) {
 			t.Fatalf("%s", cullDiff(full, culled, w, h, r))
 		}
 	}
+}
+
+func paintUnculled(root Widget, paint func() []byte) []byte {
+	var trees []*treeState
+	walkWidgets(root, func(w Widget) bool {
+		if n := nodeOf(w); n != nil {
+			if t := n.scratch(); !slices.Contains(trees, t) {
+				trees = append(trees, t)
+			}
+		}
+		return true
+	})
+	for _, t := range trees {
+		t.unculled = true
+	}
+	defer func() {
+		for _, t := range trees {
+			t.unculled = false
+		}
+	}()
+	return paint()
 }
 
 func cullDiff(full, culled []byte, w, h int, r render.Rect) string {
@@ -334,7 +360,7 @@ func TestAWrappedLabelIsBoundedWhileItsRowsFit(t *testing.T) {
 func farColumn(t *testing.T, w Widget) *Box {
 	t.Helper()
 	col := NewBox(Column, 0, 0).Append(NewSpacer(10, 500), false).Append(w, false)
-	t.Cleanup(Host(col, new(anim.Clock)))
+	t.Cleanup(Host(col, anim.NewClock(time.Now)))
 	SizeWithin(col, Size{W: 300, H: 600})
 	col.Arrange(render.Rect{W: 300, H: 600})
 	CollectDamage(col)

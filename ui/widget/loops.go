@@ -71,6 +71,7 @@ func (r *perLoop[T]) all() []*T {
 
 type eventLoop struct {
 	invoke    func(func())
+	fx        assetEffects
 	faceOwed  atomic.Bool
 	styleOwed atomic.Bool
 	// faceMissed are the widgets whose shaping missed a fallback face
@@ -120,7 +121,10 @@ func SetInvoker(fn func(func())) (remove func()) {
 		}
 		return func() {}
 	}
-	l := &eventLoop{invoke: fn}
+	return bindLoop(&eventLoop{invoke: fn, fx: realEffects()})
+}
+
+func bindLoop(l *eventLoop) (remove func()) {
 	id := eventLoops.bind(l)
 	return sync.OnceFunc(func() {
 		eventLoops.unbind(id, l)

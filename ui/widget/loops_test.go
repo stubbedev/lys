@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -73,6 +74,11 @@ func (l *testLoop) pump(t *testing.T) int {
 	return len(fns)
 }
 
+func bindTestLoop(t *testing.T, invoke func(func()), fx assetEffects) {
+	t.Helper()
+	t.Cleanup(bindLoop(&eventLoop{invoke: invoke, fx: fx}))
+}
+
 func adoptLoop(l *eventLoop) (drop func()) {
 	id := eventLoops.bind(l)
 	return func() { eventLoops.unbind(id, l) }
@@ -122,7 +128,7 @@ func TestAnInvokerServesOnlyTheGoroutineThatInstalledIt(t *testing.T) {
 
 type twoLoopTree struct {
 	loop  *testLoop
-	clock anim.Clock
+	clock *anim.Clock
 	root  *Box
 }
 
@@ -149,13 +155,13 @@ func TestTwoLoopsAskingForOneIconAndImageEachHearTheirOwnAnswer(t *testing.T) {
 	t.Cleanup(func() { SetOffLoopHook(nil) })
 	release := holdAssetWorkers(t)
 
-	trees := [2]*twoLoopTree{{loop: newTestLoop(t)}, {loop: newTestLoop(t)}}
+	trees := [2]*twoLoopTree{{loop: newTestLoop(t), clock: anim.NewClock(time.Now)}, {loop: newTestLoop(t), clock: anim.NewClock(time.Now)}}
 	for _, tr := range trees {
 		tr.loop.do(t, func() {
 			tr.root = NewBox(Row, 0, 0)
 			tr.root.AddClass("shared")
 			tr.root.Append(NewThemeIcon(iconPath, 16), false)
-			unhost := Host(tr.root, &tr.clock)
+			unhost := Host(tr.root, tr.clock)
 			t.Cleanup(func() { tr.loop.do(t, unhost) })
 			SizeWithin(tr.root, Size{W: 30, H: 30})
 			tr.root.Arrange(render.Rect{W: 30, H: 30})

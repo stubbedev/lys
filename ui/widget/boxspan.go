@@ -100,9 +100,9 @@ func noteKidInk(p Widget, kid *node) {
 	}
 }
 
-// culls reports whether the span can say which kids meet a run along
+// spanCulls reports whether the span can say which kids meet a run along
 // its axis; without it every child is visited.
-func (s *boxSpan) culls() bool { return s.ordered && !s.open && cullInk }
+func (b *Box) spanCulls() bool { return b.span.ordered && !b.span.open && b.culls() }
 
 // spanRun is the run of the span's kids whose slots, where b's lag puts
 // them, grown by the reach and mapped by cv when it is not nil (into its
@@ -126,7 +126,7 @@ func (b *Box) spanRun(cv *render.Canvas, lo, hi int) []int {
 // meet cv's clip along the axis; false when the span cannot say, and
 // every child is visited.
 func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
-	if !s.culls() {
+	if !b.spanCulls() {
 		return nil, false
 	}
 	clip := cv.Clip()
@@ -139,7 +139,7 @@ func (s *boxSpan) within(cv *render.Canvas, b *Box) (kids []int, ok bool) {
 // clip lets through; every child when the span cannot say or an arrange
 // since the last full walk may have left any child owing its old place.
 func (b *Box) appendDamageKids(buf []Widget, clip render.Rect) []Widget {
-	if !b.span.culls() || !b.span.drained {
+	if !b.spanCulls() || !b.span.drained {
 		b.span.drained = b.span.ordered
 		return b.AppendChildren(buf)
 	}

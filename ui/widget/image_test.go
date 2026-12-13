@@ -118,6 +118,13 @@ func newFakeInvoker(t *testing.T) *fakeInvoker {
 	return f
 }
 
+func newFakeInvokerWith(t *testing.T, fx assetEffects) *fakeInvoker {
+	t.Helper()
+	f := &fakeInvoker{got: make(chan struct{}, 64)}
+	bindTestLoop(t, f.invoke, fx)
+	return f
+}
+
 func (f *fakeInvoker) invoke(fn func()) {
 	f.mu.Lock()
 	f.fns = append(f.fns, fn)
