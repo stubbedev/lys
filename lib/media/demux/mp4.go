@@ -738,10 +738,7 @@ func (t *mp4Track) indexSampleTable(fileSize int64) error {
 	if err != nil {
 		return err
 	}
-	n := len(sizes.list)
-	if !sizes.constant() {
-		n = sizes.count
-	}
+	n := sizes.count
 	if n == 0 {
 		return nil
 	}
@@ -769,8 +766,6 @@ type stsz struct {
 	count int
 	list  []uint32
 }
-
-func (s stsz) constant() bool { return s.list == nil }
 
 func (s stsz) size(i int) uint32 {
 	if s.list == nil {

@@ -142,3 +142,31 @@ func FuzzOpenALAC(f *testing.F) {
 		_, _ = file.ReadPacket()
 	})
 }
+
+// An M4A file of packets all of a size, its stsz box giving that one
+// size, reads every packet.
+func TestAnMP4TrackOfOneSampleSizeReadsEverySample(t *testing.T) {
+	s := alactest.Stream{FrameLength: 1024, BitDepth: 16, Channels: 1, SampleRate: 8000}
+	p := demuxtest.Packets{Cookie: alactest.Cookie(s), Rate: s.SampleRate, Channels: 1, FramesPerPacket: s.FrameLength, Frames: 3 * 1024}
+	for i := range 3 {
+		samples := make([]int32, 1024)
+		for j := range samples {
+			samples[j] = int32((i + 1) * j % 300)
+		}
+		packet, err := alactest.Encode(s, alactest.Coding{Verbatim: true}, samples)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Packets = append(p.Packets, packet)
+	}
+	f := open(t, demuxtest.ALACM4A(p), "fixed")
+	got := packets(t, f)
+	if len(got) != 3 {
+		t.Fatalf("%d packets, want 3", len(got))
+	}
+	for i, g := range got {
+		if !bytes.Equal(g.Data, p.Packets[i]) {
+			t.Errorf("packet %d differs", i)
+		}
+	}
+}

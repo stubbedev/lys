@@ -92,11 +92,7 @@ func alacMoov(p Packets, offset int) []byte {
 		binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](n-1)), intconv.Must[uint32](p.FramesPerPacket)),
 		binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 1), intconv.Must[uint32](last)))
 	stsc := fullBox("stsc", []byte{0, 0, 0, 1, 0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](n)), []byte{0, 0, 0, 1})
-	sizes := binary.BigEndian.AppendUint32(make([]byte, 4), intconv.Must[uint32](n))
-	for _, packet := range p.Packets {
-		sizes = binary.BigEndian.AppendUint32(sizes, intconv.Must[uint32](len(packet)))
-	}
-	stsz := fullBox("stsz", sizes)
+	stsz := fullBox("stsz", sampleSizes(p.Packets))
 	stco := fullBox("stco", []byte{0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](offset)))
 	stbl := box("stbl", bytes.Join([][]byte{stsd, stts, stsc, stsz, stco}, nil))
 	mdia := box("mdia", bytes.Join([][]byte{mdhd, hdlr, box("minf", stbl)}, nil))
@@ -106,6 +102,21 @@ func alacMoov(p Packets, offset int) []byte {
 		moov = append(moov, box("udta", meta)...)
 	}
 	return box("moov", moov)
+}
+
+// sampleSizes is an stsz box's payload past its version and flags: the
+// one size of packets all of a size, as muxers write it, else each
+// packet's.
+func sampleSizes(packets [][]byte) []byte {
+	n := intconv.Must[uint32](len(packets))
+	if len(packets) > 0 && !slices.ContainsFunc(packets, func(p []byte) bool { return len(p) != len(packets[0]) }) {
+		return binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](len(packets[0]))), n)
+	}
+	sizes := binary.BigEndian.AppendUint32(make([]byte, 4), n)
+	for _, packet := range packets {
+		sizes = binary.BigEndian.AppendUint32(sizes, intconv.Must[uint32](len(packet)))
+	}
+	return sizes
 }
 
 // alacItems is an item list naming tags in UTF-8, nil for no tags.
