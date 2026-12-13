@@ -36,31 +36,44 @@ const (
 	browsing
 )
 
-// progress is the message a running operation shows.
-func (k kind) progress() string {
-	return [...]string{
-		copying: "files-progress-copy", moving: "files-progress-move", deleting: "files-progress-delete",
-		trashing: "files-progress-trash", emptying: "files-progress-empty",
-		undoing: "files-progress-undo", extracting: "files-progress-extract", compressing: "files-progress-compress",
-		browsing: "files-progress-browse",
-	}[k]
+type messages struct {
+	progress string
+	failed   func(err error) string
+	archive  bool
+}
+
+func always(id string) func(error) string { return func(error) string { return id } }
+
+var kinds = [...]messages{
+	copying:     {progress: "files-progress-copy", failed: always("files-copy-failed")},
+	moving:      {progress: "files-progress-move", failed: always("files-move-failed")},
+	deleting:    {progress: "files-progress-delete", failed: always("files-delete-failed")},
+	trashing:    {progress: "files-progress-trash", failed: always("files-trash-failed")},
+	emptying:    {progress: "files-progress-empty", failed: always("files-empty-failed")},
+	undoing:     {progress: "files-progress-undo", failed: always("files-undo-failed")},
+	extracting:  {progress: "files-progress-extract", failed: extractFailure, archive: true},
+	compressing: {progress: "files-progress-compress", failed: always("files-compress-failed"), archive: true},
+	browsing:    {progress: "files-progress-browse", failed: extractFailure, archive: true},
+}
+
+// progress says how far an operation is at p: the files done of the
+// total, or the archive name it extracts or makes.
+func (k kind) progress(name string, p fileops.Progress) string {
+	tr, m := locale.T(), kinds[k]
+	if m.archive {
+		return tr.Get(m.progress, i18n.Str("name", name))
+	}
+	return tr.Get(m.progress, i18n.Str("done", tr.Integer(p.Files)), i18n.Str("of", tr.Integer(p.TotalFiles)))
 }
 
 // failed is the message an operation that stopped on err shows, naming
 // the archive name an extraction or a compression makes or reads.
 func (k kind) failed(name string, err error) string {
-	tr := locale.T()
-	switch k {
-	case extracting, browsing:
-		return tr.Get(extractFailure(err), i18n.Str("name", name))
-	case compressing:
-		return tr.Get("files-compress-failed", i18n.Str("name", name))
+	tr, m := locale.T(), kinds[k]
+	if m.archive {
+		return tr.Get(m.failed(err), i18n.Str("name", name))
 	}
-	return tr.Get([...]string{
-		copying: "files-copy-failed", moving: "files-move-failed", deleting: "files-delete-failed",
-		trashing: "files-trash-failed", emptying: "files-empty-failed",
-		undoing: "files-undo-failed",
-	}[k])
+	return tr.Get(m.failed(err))
 }
 
 // task is an operation running in the background: a fileops.Job, or
@@ -134,7 +147,7 @@ func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done
 	f := js.f
 	jb := &job{js: js, kind: k, name: name, handled: handled, stop: make(chan struct{})}
 	jb.row = filebrowser.Section(widget.Row, "files-job")
-	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.progressText(fileops.Progress{}), 0)
+	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.kind.progress(jb.name, fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
 	jb.bar = widget.NewProgressBar(0)
 	cancel := widget.NewButton(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("files-cancel"), 0), 0, 0)
@@ -207,18 +220,8 @@ func (jb *job) show() {
 	p := jb.latest
 	jb.queued = false
 	jb.mu.Unlock()
-	jb.label.SetText(jb.progressText(p))
+	jb.label.SetText(jb.kind.progress(jb.name, p))
 	jb.bar.SetValue(fraction(p))
-}
-
-// progressText says how far the job is: the files done of the total,
-// or the archive it extracts or makes.
-func (jb *job) progressText(p fileops.Progress) string {
-	tr := locale.T()
-	if jb.kind == extracting || jb.kind == compressing || jb.kind == browsing {
-		return tr.Get(jb.kind.progress(), i18n.Str("name", jb.name))
-	}
-	return tr.Get(jb.kind.progress(), i18n.Str("done", tr.Integer(p.Files)), i18n.Str("of", tr.Integer(p.TotalFiles)))
 }
 
 // fraction is how far p is: by bytes when it moves any, else by files.
