@@ -152,7 +152,8 @@ func newWindowHarness(t *testing.T) (*gpuSource, *fakeSession, *fakeDevice) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var _ pipewire.DmabufSource = src
+	var _ pipewire.DmabufSource[*streamBuffer] = src
+	var _ pipewire.DmabufPreparer[*streamBuffer] = src
 	var _ pipewire.Resizable = src
 	return src, sess, dev
 }
@@ -190,7 +191,7 @@ func TestWindowSourceSendsABufferOnceItsCopyLanded(t *testing.T) {
 	if _, ok := src.FillDmabuf(a); ok {
 		t.Error("a frame went out twice")
 	}
-	if _, ok := src.FillDmabuf(otherDmabuf{}); ok {
+	if _, ok := src.FillDmabuf(&streamBuffer{}); ok {
 		t.Error("a buffer the source did not allocate went out")
 	}
 	sess.land(t, src, nil)
@@ -494,7 +495,7 @@ func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 		return ok
 	}, "the refreshed frame to go out")
 	want := image.Rect(4, 6, 12, 8)
-	uploaded := a.(*streamBuffer).alloc.(*fakeAllocation).uploaded
+	uploaded := a.alloc.(*fakeAllocation).uploaded
 	if len(uploaded) != 1 || uploaded[0].rect != want {
 		t.Fatalf("uploaded %+v, want the shared capture's %v", uploaded, want)
 	}
@@ -516,7 +517,7 @@ func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 // refreshedWindow is a GPU stream of a still window gone over to the refresh:
 // its own session took no frame within refresh, so its buffer was filled from
 // the window's shared capture, and that frame went out once.
-func refreshedWindow(t *testing.T, refresh time.Duration) (*gpuSource, *fakeSession, *fakeDevice, *fakeFill, pipewire.Dmabuf, *atomic.Int64) {
+func refreshedWindow(t *testing.T, refresh time.Duration) (*gpuSource, *fakeSession, *fakeDevice, *fakeFill, *streamBuffer, *atomic.Int64) {
 	t.Helper()
 	dev, sess := &fakeDevice{}, newFakeSession()
 	fill := shmFill()
@@ -566,7 +567,7 @@ func sourceOf(src *gpuSource) frameSource {
 // next copy waits for the next change.
 func TestAStillWindowReturnsToZeroCopyWhenItChanges(t *testing.T) {
 	src, sess, dev, fill, buf, _ := refreshedWindow(t, 10*time.Millisecond)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
 	_, opened := sess.opens()
 
@@ -605,7 +606,7 @@ func TestAStillWindowReturnsToZeroCopyWhenItChanges(t *testing.T) {
 // shared capture anew, uploads or allocates a buffer.
 func TestAStillWindowStaysOnTheRefreshWhileItIsStill(t *testing.T) {
 	src, sess, dev, fill, buf, woken := refreshedWindow(t, 5*time.Millisecond)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	tries, _ := sess.opens()
 	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
 	for i := range 3 {
@@ -649,7 +650,7 @@ func TestAStillWindowOthersReadStaysOnTheSharedCapture(t *testing.T) {
 	src.refresh = time.Hour
 	src.mu.Unlock()
 	fill.share(1)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	tries, _ := sess.opens()
 	uploads := len(alloc.uploaded)
 	upload := []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}

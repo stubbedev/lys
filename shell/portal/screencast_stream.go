@@ -44,10 +44,11 @@ type pipewireStream struct {
 }
 
 // streamSource is what a producer streams from: the source of its
-// frames, a channel that closes once it can no longer produce, and what
-// releases it.
+// frames and, when it has them, its GPU buffers, a channel that closes once
+// it can no longer produce, and what releases it.
 type streamSource struct {
 	source  pipewire.Source
+	dmabufs pipewire.DmabufBinding
 	ended   <-chan struct{}
 	release func()
 }
@@ -160,7 +161,7 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 		_ = shm.Close()
 		return nil, err
 	}
-	return st.startProducer(g, streamSource{source: gpu.src, ended: firstOf(shm.Done(), gpu.src.watch.ended), release: func() {
+	return st.startProducer(g, streamSource{source: gpu.src, dmabufs: pipewire.Dmabufs[*streamBuffer](gpu.src), ended: firstOf(shm.Done(), gpu.src.watch.ended), release: func() {
 		gpu.close()
 		_ = shm.Close()
 	}}, cur.pointer)
@@ -214,6 +215,7 @@ func (st screenStreams) startProducer(g producerGeometry, src streamSource, poin
 		Application: shellName, Name: screencastNode,
 		Width: uwidth, Height: uheight, Stride: stride,
 		Format: videoFormat(g.format), FPS: g.fps, Transform: g.transform, Source: src.source,
+		Dmabufs: src.dmabufs,
 	}
 	running := src
 	if pointer != nil {

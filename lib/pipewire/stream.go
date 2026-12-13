@@ -40,24 +40,24 @@ type Resizable interface {
 	Size() (width, height, stride uint32)
 }
 
-// DmabufSource is a Source that also fills GPU buffers: the producer
-// offers its modifier's format first and, when the consumer takes it,
-// binds one buffer from AllocDmabuf to each PipeWire buffer for the
-// stream's life and fills it in place (zero copy). A consumer that
-// takes the plain format gets producer-allocated shared memory, filled
-// through Fill.
-type DmabufSource interface {
-	Source
+// DmabufSource fills GPU buffers of its own type B: the producer offers its
+// modifier's format first and, when the consumer takes it, binds one buffer
+// from AllocDmabuf to each PipeWire buffer for the stream's life and fills it
+// in place (zero copy), handing FillDmabuf the B AllocDmabuf made. A consumer
+// that takes the plain format gets producer-allocated shared memory, filled
+// through the Config's Source. A producer streams through one once Dmabufs
+// binds it into its Config.
+type DmabufSource[B Dmabuf] interface {
 	Modifier() fourcc.Modifier
 	// DmabufVideoFormat is the GPU buffers' format, which need not be
 	// the shared-memory one (a GPU compositor hands out 24-bit shm and
 	// 32-bit dmabufs).
 	DmabufVideoFormat() VideoFormat
-	AllocDmabuf() (Dmabuf, error)
-	FillDmabuf(Dmabuf) (damage []Rect, ok bool)
+	AllocDmabuf() (B, error)
+	FillDmabuf(B) (damage []Rect, ok bool)
 }
 
-// FrameNotifier is a DmabufSource whose GPU frames land on their own time. On
+// FrameNotifier is a Source whose GPU frames land on their own time. On
 // those buffers the producer does not poll it: it calls NotifyFrames once,
 // before any fill, and the source calls wake, from any goroutine and without
 // blocking, whenever FillDmabuf may now produce a frame or a copy it started
@@ -70,9 +70,69 @@ type FrameNotifier interface {
 // (FillDmabuf false while one runs). PrepareDmabuf starts filling the
 // buffer the next cycle's FillDmabuf gets, so a frame goes out each cycle
 // and not every other one. It must not block.
-type DmabufPreparer interface {
-	PrepareDmabuf(Dmabuf)
+type DmabufPreparer[B Dmabuf] interface {
+	PrepareDmabuf(B)
 }
+
+// DmabufBinding is the GPU side a producer streams through, a DmabufSource
+// bound by Dmabufs.
+type DmabufBinding interface {
+	modifier() fourcc.Modifier
+	videoFormat() VideoFormat
+	alloc() (boundDmabuf, error)
+	prepares() bool
+}
+
+// Dmabufs binds src for a producer's Config; a src that is also a
+// DmabufPreparer is asked to prepare each next buffer.
+func Dmabufs[B Dmabuf](src DmabufSource[B]) DmabufBinding {
+	prep, _ := src.(DmabufPreparer[B])
+	return dmabufBinding[B]{src: src, prep: prep}
+}
+
+// dmabufBinding is a DmabufSource and, when it prepares buffers, itself as
+// a DmabufPreparer.
+type dmabufBinding[B Dmabuf] struct {
+	src  DmabufSource[B]
+	prep DmabufPreparer[B]
+}
+
+func (d dmabufBinding[B]) modifier() fourcc.Modifier { return d.src.Modifier() }
+
+func (d dmabufBinding[B]) videoFormat() VideoFormat { return d.src.DmabufVideoFormat() }
+
+func (d dmabufBinding[B]) prepares() bool { return d.prep != nil }
+
+func (d dmabufBinding[B]) alloc() (boundDmabuf, error) {
+	buf, err := d.src.AllocDmabuf()
+	if err != nil {
+		return nil, err
+	}
+	return &dmabufSlot[B]{buf: buf, binding: d}, nil
+}
+
+// boundDmabuf is one GPU buffer bound to a PipeWire buffer, filled and
+// prepared by the source that allocated it.
+type boundDmabuf interface {
+	Dmabuf
+	fill() (damage []Rect, ok bool)
+	prepare()
+}
+
+// dmabufSlot is a buffer its binding's source allocated.
+type dmabufSlot[B Dmabuf] struct {
+	buf     B
+	binding dmabufBinding[B]
+}
+
+func (s *dmabufSlot[B]) Fd() int        { return s.buf.Fd() }
+func (s *dmabufSlot[B]) Offset() uint32 { return s.buf.Offset() }
+func (s *dmabufSlot[B]) Stride() uint32 { return s.buf.Stride() }
+func (s *dmabufSlot[B]) Release()       { s.buf.Release() }
+
+func (s *dmabufSlot[B]) fill() ([]Rect, bool) { return s.binding.src.FillDmabuf(s.buf) }
+
+func (s *dmabufSlot[B]) prepare() { s.binding.prep.PrepareDmabuf(s.buf) }
 
 // Restarter is a Source that must know when the consumer's buffers are
 // dropped: the buffers that replace them hold nothing, so the next fill
@@ -107,6 +167,9 @@ type Config struct {
 	// output's wl_output transform; 0 for a window).
 	Transform uint32
 	Source    Source
+	// Dmabufs, when set, is the GPU buffers the stream offers first (see
+	// DmabufSource).
+	Dmabufs DmabufBinding
 	// Cursor, when set, is the pointer the buffers carry as a cursor meta
 	// (see Cursor); the frames then hold no pointer of their own.
 	Cursor Cursor
@@ -128,7 +191,7 @@ type Producer struct {
 	cfg Config
 	// dmabuf is the source's GPU side when it has one; useDmabuf is set
 	// once the consumer negotiated the modifier format.
-	dmabuf    DmabufSource
+	dmabuf    DmabufBinding
 	useDmabuf bool
 	// resizable is the source's size when it can change; renegotiating
 	// holds frames back from a size change until the consumer took the
@@ -188,7 +251,7 @@ func Start(env xdg.Env, now func() time.Time, cfg Config) (*Producer, error) {
 		p.cursor = &cursorSender{source: cfg.Cursor}
 		cfg.Cursor.NotifyCursor(p.scheduleChanged)
 	}
-	p.dmabuf, _ = cfg.Source.(DmabufSource)
+	p.dmabuf = cfg.Dmabufs
 	p.resizable, _ = cfg.Source.(Resizable)
 	k, err := connectCore(env, connectTimeout, cfg.Application, p.stopped)
 	if err != nil {
@@ -290,8 +353,8 @@ func (p *Producer) Close() {
 func (p *Producer) portParams() []portParam {
 	var enum [][]byte
 	if p.dmabuf != nil {
-		mod := p.dmabuf.Modifier()
-		enum = append(enum, formatPod(p.cfg.Width, p.cfg.Height, p.cfg.FPS, p.dmabuf.DmabufVideoFormat(), &mod))
+		mod := p.dmabuf.modifier()
+		enum = append(enum, formatPod(p.cfg.Width, p.cfg.Height, p.cfg.FPS, p.dmabuf.videoFormat(), &mod))
 	}
 	enum = append(enum, formatPod(p.cfg.Width, p.cfg.Height, p.cfg.FPS, p.cfg.Format, nil))
 	params := []portParam{
@@ -350,10 +413,10 @@ func (p *Producer) setFormat(f []byte) error {
 		if p.dmabuf == nil {
 			return errors.New("a dmabuf format, and the source has no GPU buffers")
 		}
-		if mtyp != typeLong || len(mv) < 8 || fourcc.Modifier(binary.LittleEndian.Uint64(mv)) != p.dmabuf.Modifier() {
-			return fmt.Errorf("modifier is not the offered %s", p.dmabuf.Modifier())
+		if mtyp != typeLong || len(mv) < 8 || fourcc.Modifier(binary.LittleEndian.Uint64(mv)) != p.dmabuf.modifier() {
+			return fmt.Errorf("modifier is not the offered %s", p.dmabuf.modifier())
 		}
-		want = p.dmabuf.DmabufVideoFormat()
+		want = p.dmabuf.videoFormat()
 	}
 	if video != want {
 		return fmt.Errorf("video format %d is not the offered %d", video, want)
@@ -375,7 +438,7 @@ func (p *Producer) setFormat(f []byte) error {
 // took the modifier format, else a memfd.
 func (p *Producer) allocData(b *buffer) error {
 	if p.useDmabuf {
-		d, err := p.dmabuf.AllocDmabuf()
+		d, err := p.dmabuf.alloc()
 		if err != nil {
 			return err
 		}
@@ -586,13 +649,14 @@ func (p *Producer) early(now time.Time) time.Duration {
 // prepare has a source that fills apart from the graph start on the next
 // frame while this one is on its way.
 func (p *Producer) prepare(n *node) {
-	prep, ok := p.cfg.Source.(DmabufPreparer)
-	if !ok || !p.useDmabuf || p.pending != nil {
+	if !p.useDmabuf || !p.dmabuf.prepares() || p.pending != nil {
 		return
 	}
 	if next := n.dequeue(); next != nil {
 		p.pending = next
-		prep.PrepareDmabuf(next.dmabuf)
+		if next.dmabuf != nil {
+			next.dmabuf.prepare()
+		}
 	}
 }
 
@@ -650,7 +714,7 @@ func (p *Producer) fill(b *buffer, now time.Time) bool {
 	var damage []Rect
 	var ok bool
 	if b.dmabuf != nil {
-		damage, ok = p.dmabuf.FillDmabuf(b.dmabuf)
+		damage, ok = b.dmabuf.fill()
 		b.chunk.offset, b.chunk.stride, b.chunk.flags = b.dmabuf.Offset(), chunk, 0
 		b.chunk.size = 0
 		if ok {

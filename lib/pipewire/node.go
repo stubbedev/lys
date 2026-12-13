@@ -129,7 +129,7 @@ type buffer struct {
 	dataFlags uint32
 	fd        int
 	maxsize   uint32
-	dmabuf    Dmabuf
+	dmabuf    boundDmabuf
 }
 
 // mix is one link of the port: the io area it exchanges buffer ids

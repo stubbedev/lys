@@ -583,7 +583,7 @@ func (s *gpuSource) Size() (width, height, stride uint32) {
 // AllocDmabuf opens the session if this is the first GPU buffer, and
 // allocates and imports one buffer of the session's current size at the
 // probed modifier.
-func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
+func (s *gpuSource) AllocDmabuf() (*streamBuffer, error) {
 	s.mu.Lock()
 	if !s.gpu {
 		if s.from == fromOwnCapture {
@@ -610,11 +610,10 @@ func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
 	return &streamBuffer{gpuBuffer: b, src: s, width: width, height: height}, nil
 }
 
-// FillDmabuf sends d once a copy into it landed, and otherwise starts
+// FillDmabuf sends b once a copy into it landed, and otherwise starts
 // one into it when none runs.
-func (s *gpuSource) FillDmabuf(d pipewire.Dmabuf) ([]pipewire.Rect, bool) {
-	b, ok := d.(*streamBuffer)
-	if !ok || b.src != s {
+func (s *gpuSource) FillDmabuf(b *streamBuffer) ([]pipewire.Rect, bool) {
+	if b.src != s {
 		return nil, false
 	}
 	s.mu.Lock()
@@ -629,9 +628,8 @@ func (s *gpuSource) FillDmabuf(d pipewire.Dmabuf) ([]pipewire.Rect, bool) {
 
 // PrepareDmabuf starts the next copy as the last frame goes out, so a
 // changing target has a frame ready every cycle.
-func (s *gpuSource) PrepareDmabuf(d pipewire.Dmabuf) {
-	b, ok := d.(*streamBuffer)
-	if !ok || b.src != s {
+func (s *gpuSource) PrepareDmabuf(b *streamBuffer) {
+	if b.src != s {
 		return
 	}
 	s.mu.Lock()

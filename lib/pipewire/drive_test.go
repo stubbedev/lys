@@ -213,7 +213,7 @@ func TestANotifyingSourceIsNotPolled(t *testing.T) {
 	r.driving(t)
 	r.follower(t, 9, rigNode, activationFinished, 0)
 	p := r.n.h.(*Producer)
-	p.notifies, p.useDmabuf = true, true
+	p.notifies, p.useDmabuf, p.dmabuf = true, true, Dmabufs[*memDmabuf](&gpuSource{})
 	wait, err := p.driveLocked(r.n)
 	if err != nil || wait != 0 {
 		t.Fatalf("no frame yet: wait %v, %v", wait, err)
@@ -244,7 +244,7 @@ func notifyingRig(t *testing.T, src Source) (*cycleRig, *Producer) {
 	r.driving(t)
 	r.follower(t, 9, rigNode, activationFinished, 0)
 	p := r.n.h.(*Producer)
-	p.notifies, p.useDmabuf = true, true
+	p.notifies, p.useDmabuf, p.dmabuf = true, true, Dmabufs[*memDmabuf](&gpuSource{})
 	p.interval = time.Millisecond
 	for i := range r.n.buffers {
 		r.n.buffers[i].busy.count.Store(1)

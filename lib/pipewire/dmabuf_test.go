@@ -66,26 +66,27 @@ func (g *gpuSource) Modifier() fourcc.Modifier { return fourcc.Linear }
 
 func (g *gpuSource) DmabufVideoFormat() VideoFormat { return VideoBGRx }
 
-func (g *gpuSource) AllocDmabuf() (Dmabuf, error) {
+func (g *gpuSource) AllocDmabuf() (*memDmabuf, error) {
 	fd, _, err := memfd(testNode, 256*32)
 	if err != nil {
 		return nil, err
 	}
 	g.allocs.Add(1)
-	return memDmabuf{fd: fd, released: &g.released}, nil
+	return &memDmabuf{fd: fd, released: &g.released}, nil
 }
 
-func (g *gpuSource) FillDmabuf(Dmabuf) ([]Rect, bool) {
+func (g *gpuSource) FillDmabuf(*memDmabuf) ([]Rect, bool) {
 	g.fills.Add(1)
 	return nil, true
 }
 
-// streamTo runs src into a consumer offering modifier (nil: the plain
-// format) and returns the first non-empty buffer it received.
-func streamTo(t *testing.T, src Source, modifier *fourcc.Modifier) (consumed, *Producer) {
+// streamTo runs src, with its GPU buffers bound by dmabufs, into a consumer
+// offering modifier (nil: the plain format) and returns the first non-empty
+// buffer it received.
+func streamTo(t *testing.T, src Source, dmabufs DmabufBinding, modifier *fourcc.Modifier) (consumed, *Producer) {
 	t.Helper()
 	daemon := pwtest.Start(t)
-	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src})
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src, Dmabufs: dmabufs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func streamTo(t *testing.T, src Source, modifier *fourcc.Modifier) (consumed, *P
 func TestADmabufSourceStreamsGPUBuffersToADmabufConsumer(t *testing.T) {
 	src := &gpuSource{solid: solid{0x11}}
 	mod := fourcc.Linear
-	f, p := streamTo(t, src, &mod)
+	f, p := streamTo(t, src, Dmabufs[*memDmabuf](src), &mod)
 	if f.dataType != dataDmaBuf || f.fd < 0 || f.size != 256*32 {
 		t.Errorf("frame = %+v, want a %d-byte DmaBuf with its fd", f, 256*32)
 	}
@@ -129,7 +130,7 @@ func TestADmabufSourceStreamsGPUBuffersToADmabufConsumer(t *testing.T) {
 
 func TestADmabufSourceFallsBackToSharedMemory(t *testing.T) {
 	src := &gpuSource{solid: solid{0x22}}
-	f, _ := streamTo(t, src, nil)
+	f, _ := streamTo(t, src, Dmabufs[*memDmabuf](src), nil)
 	if f.dataType != dataMemFd || f.first != 0x22 || f.size != 256*32 {
 		t.Errorf("frame = %+v, want producer-allocated memfd filled by Fill", f)
 	}
@@ -144,13 +145,13 @@ func TestADmabufSourceFallsBackToSharedMemory(t *testing.T) {
 type lateSource struct {
 	gpuSource
 	handovers int
-	filling   Dmabuf
+	filling   *memDmabuf
 	prepared  bool
 	switched  chan struct{}
 	sent      atomic.Int32
 }
 
-func (l *lateSource) FillDmabuf(d Dmabuf) ([]Rect, bool) {
+func (l *lateSource) FillDmabuf(d *memDmabuf) ([]Rect, bool) {
 	if l.filling == nil {
 		l.filling = d
 	}
@@ -171,7 +172,7 @@ func (l *lateSource) FillDmabuf(d Dmabuf) ([]Rect, bool) {
 }
 
 // PrepareDmabuf starts on the next buffer: its handovers count from here.
-func (l *lateSource) PrepareDmabuf(d Dmabuf) {
+func (l *lateSource) PrepareDmabuf(d *memDmabuf) {
 	l.filling, l.prepared = d, true
 }
 
@@ -181,7 +182,7 @@ func (l *lateSource) PrepareDmabuf(d Dmabuf) {
 func TestAnUnfinishedFillKeepsItsBuffer(t *testing.T) {
 	src := &lateSource{switched: make(chan struct{}, 1)}
 	mod := fourcc.Linear
-	_, p := streamTo(t, src, &mod)
+	_, p := streamTo(t, src, Dmabufs[*memDmabuf](src), &mod)
 	waittest.Until(t, func() bool {
 		select {
 		case <-src.switched:

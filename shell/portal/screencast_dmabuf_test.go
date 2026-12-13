@@ -267,13 +267,6 @@ func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 	}
 }
 
-type otherDmabuf struct{}
-
-func (otherDmabuf) Fd() int        { return -1 }
-func (otherDmabuf) Offset() uint32 { return 0 }
-func (otherDmabuf) Stride() uint32 { return 0 }
-func (otherDmabuf) Release()       {}
-
 // A GPU compositor's shm and dmabuf formats differ: the stream offers
 // each its own.
 func TestProbeTakesADmabufFormatOtherThanTheShmOne(t *testing.T) {
@@ -499,7 +492,7 @@ func TestAJoiningStreamOffersTheSharedCapturesDmabufFormats(t *testing.T) {
 		t.Fatalf("a joined stream allocated no buffer: %v", err)
 	}
 	t.Cleanup(b.Release)
-	if d := b.(*streamBuffer).alloc.(*fakeAllocation).b; d.Format != fourcc.ABGR8888 || d.Width != 64 || d.Height != 32 {
+	if d := b.alloc.(*fakeAllocation).b; d.Format != fourcc.ABGR8888 || d.Width != 64 || d.Height != 32 {
 		t.Errorf("the joined stream's buffer is a %dx%d %s one, want a dmabuf of the shared capture's layout", d.Width, d.Height, d.Format)
 	}
 	if sess.opened != 0 {
@@ -552,7 +545,7 @@ func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a target another stream captures took no buffer: %v", err)
 	}
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	if sess.opened != 0 {
 		t.Errorf("the claimed stream opened a capture of its own %d times", sess.opened)
 	}
@@ -644,7 +637,7 @@ func TestARevokedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	if fill.fills != 1 {
 		t.Fatalf("the shared capture filled %d buffers after the revoke, want 1", fill.fills)
 	}
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	if len(alloc.uploaded) != 1 {
 		t.Fatalf("uploaded %d rects after the revoke, want the shared frame's", len(alloc.uploaded))
 	}
@@ -674,7 +667,7 @@ func claimedSource(t *testing.T, fill *fakeFill, now func() time.Time) (*gpuSour
 
 // cycle is one producer cycle on buf: the buffer goes out if a frame is ready
 // in it, else a copy into it starts, which the cycle waits to be filed.
-func cycle(t *testing.T, src *gpuSource, buf pipewire.Dmabuf) bool {
+func cycle(t *testing.T, src *gpuSource, buf *streamBuffer) bool {
 	t.Helper()
 	if _, ok := src.FillDmabuf(buf); ok {
 		return true
@@ -701,7 +694,7 @@ func TestAStillSharedTargetSendsNothingUntilItChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(buf.Release)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	sent := func(cycles int) int {
 		n := 0
 		for range cycles {
@@ -752,7 +745,7 @@ func TestAChangeGoesOutInOneBuffer(t *testing.T) {
 	fill := shmFill()
 	src, _ := claimedSource(t, fill, time.Now)
 	src.refresh = time.Hour
-	var bufs []pipewire.Dmabuf
+	var bufs []*streamBuffer
 	for range 3 {
 		b, err := src.AllocDmabuf()
 		if err != nil {
@@ -793,7 +786,7 @@ func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
 	if cycle(t, src, buf) || !cycle(t, src, buf) {
 		t.Fatal("the first frame did not go out with the second cycle")
 	}
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	uploads := len(alloc.uploaded)
 	for i := range 3 {
 		wakes := woken.Load()
@@ -816,7 +809,7 @@ func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
 // stream read when it took its buffers, so its own capture was refused: it
 // fills its one buffer by upload, its first frame went out, and its clock is a
 // test's. Its own session opens from here on unless refused.
-func sharedSource(t *testing.T, fill *fakeFill) (*gpuSource, *fakeSession, *fakeDevice, *fakeClock, pipewire.Dmabuf) {
+func sharedSource(t *testing.T, fill *fakeFill) (*gpuSource, *fakeSession, *fakeDevice, *fakeClock, *streamBuffer) {
 	t.Helper()
 	clock := &fakeClock{now: time.Unix(1_000_000, 0).UTC()}
 	src, _ := claimedSource(t, fill, clock.time)
@@ -839,7 +832,7 @@ func sharedSource(t *testing.T, fill *fakeFill) (*gpuSource, *fakeSession, *fake
 
 // sharedChange has the target change, runs the copy that takes it, and
 // returns the frame that went out.
-func sharedChange(t *testing.T, src *gpuSource, fill *fakeFill, buf pipewire.Dmabuf) []pipewire.Rect {
+func sharedChange(t *testing.T, src *gpuSource, fill *fakeFill, buf *streamBuffer) []pipewire.Rect {
 	t.Helper()
 	fill.change()
 	if cycle(t, src, buf) {
@@ -861,7 +854,7 @@ func TestASharedStreamReturnsToZeroCopyOnceTheOtherReaderLeaves(t *testing.T) {
 	fill := shmFill()
 	fill.share(1)
 	src, sess, dev, clock, buf := sharedSource(t, fill)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	tries, opened := sess.opens()
 	fill.share(0)
 
@@ -912,7 +905,7 @@ func TestASharedStreamStaysOnTheSharedCaptureWhileTheOtherReaderStays(t *testing
 	fill := shmFill()
 	fill.share(1)
 	src, sess, dev, clock, buf := sharedSource(t, fill)
-	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	alloc := buf.alloc.(*fakeAllocation)
 	tries, _ := sess.opens()
 	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
 	upload := []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}
