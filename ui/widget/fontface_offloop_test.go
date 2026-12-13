@@ -2,12 +2,12 @@ package widget
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
@@ -51,9 +51,7 @@ func TestFontFaceNeverOpensOnTheLoop(t *testing.T) {
 	f := newFakeInvoker(t)
 	path := filepath.Join(t.TempDir(), "held.ttf")
 	fifoPath(t, path)
-	var warns []string
-	style.SetParseWarn(func(msg string) { warns = append(warns, msg) })
-	t.Cleanup(func() { style.SetParseWarn(nil) })
+	logs := captureLog(t, slog.LevelWarn)
 	onTime(t, "installing a stylesheet", func() {
 		s := AddStylesheet(fontFaceCSS("Held Face", path), 900)
 		t.Cleanup(s.Remove)
@@ -61,12 +59,12 @@ func TestFontFaceNeverOpensOnTheLoop(t *testing.T) {
 	if fontFaceOf("Held Face", 400) != nil {
 		t.Fatal("the family resolved before its file was read")
 	}
-	if len(warns) != 0 {
-		t.Fatalf("reported before the answer: %v", warns)
+	if len(logs.messages()) != 0 {
+		t.Fatalf("reported before the answer: %v", logs.messages())
 	}
 	settleAssets(t, f)
-	if len(warns) != 1 || !strings.Contains(warns[0], path) {
-		t.Errorf("warnings = %v, want one naming the file", warns)
+	if len(logs.messages()) != 1 || !strings.Contains(logs.messages()[0], path) {
+		t.Errorf("warnings = %v, want one naming the file", logs.messages())
 	}
 }
 

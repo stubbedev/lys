@@ -29,19 +29,9 @@ import (
 // SheetLimit is the most a stylesheet file or an @import may hold.
 const SheetLimit = 16 << 20
 
-// parseWarn is the parse-warning sink: warnings route to the injected
-// library logger at Warn level. Tests swap it to capture.
-var parseWarn = func(msg string) { logutil.L().Warn(msg) }
-
-// SetParseWarn installs f as the parse-warning sink; nil restores the
-// library logger. One sink per process, like the widget package's
-// theme warning sink.
-func SetParseWarn(f func(msg string)) {
-	if f == nil {
-		f = func(msg string) { logutil.L().Warn(msg) }
-	}
-	parseWarn = f
-}
+// parseWarn reports one stylesheet problem to the library logger at
+// Warn level.
+func parseWarn(msg string) { logutil.L().Warn(msg) }
 
 // warnf reports one stylesheet problem at Warn and lets the parser
 // carry on with the surrounding rules.

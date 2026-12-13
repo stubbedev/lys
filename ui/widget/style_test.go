@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -683,9 +684,7 @@ func TestStylesheetFileHotReload(t *testing.T) {
 
 	// A removed sheet stops its reload: no reload, and no error for a
 	// file that vanished after the removal.
-	var warns []string
-	style.SetParseWarn(func(msg string) { warns = append(warns, msg) })
-	t.Cleanup(func() { style.SetParseWarn(nil) })
+	logs := captureLog(t, slog.LevelWarn)
 	if err := os.Remove(filepath.Join(dir, "app.css")); err != nil {
 		t.Fatal(err)
 	}
@@ -694,8 +693,8 @@ func TestStylesheetFileHotReload(t *testing.T) {
 	if got := b.style(b).Radius.TopLeft; got != 3 {
 		t.Fatalf("removed sheet reloaded: radius %d", got)
 	}
-	if len(warns) != 0 {
-		t.Fatalf("removed sheet still reported: %v", warns)
+	if len(logs.messages()) != 0 {
+		t.Fatalf("removed sheet still reported: %v", logs.messages())
 	}
 
 	// A deleted watched file keeps its last good rules and reports the
@@ -708,11 +707,11 @@ func TestStylesheetFileHotReload(t *testing.T) {
 	if got := b.style(b).Radius.TopLeft; got != 3 {
 		t.Fatalf("deleted file changed the sheet: radius %d", got)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "theme.css") {
-		t.Fatalf("vanish warnings = %v, want one naming the path", warns)
+	if len(logs.messages()) != 1 || !strings.Contains(logs.messages()[0], "theme.css") {
+		t.Fatalf("vanish warnings = %v, want one naming the path", logs.messages())
 	}
 	theme.Remove()
-	warns = warns[:0]
+	logs.reset()
 	load("later.css", `button { border-radius: 7; }`, StylePriorityUser)
 	CollectDamage(b)
 	if got := b.style(b).Radius.TopLeft; got != 7 {
@@ -726,8 +725,8 @@ func TestStylesheetFileHotReload(t *testing.T) {
 	if got := b.style(b).Radius.TopLeft; got != 7 {
 		t.Fatalf("unparseable reload changed the sheet: radius %d", got)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "later.css") {
-		t.Fatalf("parse warnings = %v, want one naming the path", warns)
+	if len(logs.messages()) != 1 || !strings.Contains(logs.messages()[0], "later.css") {
+		t.Fatalf("parse warnings = %v, want one naming the path", logs.messages())
 	}
 }
 

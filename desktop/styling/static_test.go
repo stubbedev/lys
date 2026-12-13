@@ -1,13 +1,16 @@
 package styling
 
 import (
+	"context"
 	"io/fs"
+	"log/slog"
 	"path"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -113,10 +116,7 @@ func TestStaticCSSIsTheBundle(t *testing.T) {
 // stylesheet starts using before the engine grows it, or a rule regression —
 // so this fails naming it instead of silently rendering wrong.
 func TestStaticCSSParsesClean(t *testing.T) {
-	var warns []string
-	widget.SetParseWarn(func(msg string) { warns = append(warns, msg) })
-	defer widget.SetParseWarn(nil)
-	widget.NewStylesheet(StaticCSS, 200)
+	warns := captureWarnings(t, func() { widget.NewStylesheet(StaticCSS, 200) })
 	if len(warns) == 0 {
 		return
 	}
@@ -147,3 +147,27 @@ func TestTreemanIconCarriesNoStylesheetAnimation(t *testing.T) {
 		t.Error("no rule tints a failed treeman icon with --status-error")
 	}
 }
+
+// captureWarnings runs fn with a recorder as the library logger and
+// returns the Warn and above messages it logged.
+func captureWarnings(t *testing.T, fn func()) []string {
+	t.Helper()
+	r := &warnRecorder{}
+	logutil.Set(slog.New(r))
+	defer logutil.Set(nil)
+	fn()
+	return r.warns
+}
+
+// warnRecorder is a log handler keeping the Warn and above messages.
+type warnRecorder struct{ warns []string }
+
+func (r *warnRecorder) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
+
+func (r *warnRecorder) Handle(_ context.Context, rec slog.Record) error {
+	r.warns = append(r.warns, rec.Message)
+	return nil
+}
+
+func (r *warnRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+func (r *warnRecorder) WithGroup(string) slog.Handler      { return r }

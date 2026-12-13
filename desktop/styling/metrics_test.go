@@ -59,10 +59,10 @@ func TestRoundingRadiusPxIsTheRadiusToken(t *testing.T) {
 
 func paintProbe(t *testing.T, bundle, value string) [4]byte {
 	t.Helper()
-	var warns []string
-	widget.SetParseWarn(func(msg string) { warns = append(warns, msg) })
-	sheet := widget.NewStylesheet(bundle+"\n.probe { background-color: "+value+"; }", 200)
-	widget.SetParseWarn(nil)
+	var sheet *widget.Stylesheet
+	warns := captureWarnings(t, func() {
+		sheet = widget.NewStylesheet(bundle+"\n.probe { background-color: "+value+"; }", 200)
+	})
 	if len(warns) > 0 {
 		t.Fatalf("the bundle trips the CSS engine: %v", warns)
 	}

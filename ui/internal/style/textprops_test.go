@@ -9,13 +9,10 @@ import "testing"
 
 // parseWarns parses a stylesheet whose declarations are expected to
 // warn: the invalid-value cases, which skip their declaration by
-// design. The sink is swapped so the expected warnings never reach
-// the test log.
+// design. The library logger discards the warnings unless a test
+// installs one.
 func parseWarns(t *testing.T, css string) *Sheet {
 	t.Helper()
-	prev := parseWarn
-	parseWarn = func(string) {}
-	t.Cleanup(func() { parseWarn = prev })
 	return Parse(css)
 }
 

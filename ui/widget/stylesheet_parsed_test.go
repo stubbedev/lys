@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -102,16 +103,14 @@ func TestLoadParsedParsesNothingOnTheLoopAndRestylesAsLoadDoes(t *testing.T) {
 }
 
 func TestParseStylesheetReportsItsWarningsWhenInstalled(t *testing.T) {
-	var warns []string
-	style.SetParseWarn(func(msg string) { warns = append(warns, msg) })
-	t.Cleanup(func() { style.SetParseWarn(nil) })
+	logs := captureLog(t, slog.LevelWarn)
 	parsed := ParseStylesheet(`.a { color: ; } .b { color: #fff; }`)
-	if len(warns) != 0 {
-		t.Fatalf("the parse reported %v before the install", warns)
+	if len(logs.messages()) != 0 {
+		t.Fatalf("the parse reported %v before the install", logs.messages())
 	}
 	s := NewStylesheet("", StylePriorityApplication)
 	s.LoadParsed(parsed)
-	if len(warns) == 0 || !strings.HasPrefix(warns[0], "css: ") {
-		t.Errorf("warnings = %v, want the parse's, as Load reports them", warns)
+	if len(logs.messages()) == 0 || !strings.HasPrefix(logs.messages()[0], "css: ") {
+		t.Errorf("warnings = %v, want the parse's, as Load reports them", logs.messages())
 	}
 }

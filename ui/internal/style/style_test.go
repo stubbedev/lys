@@ -1,25 +1,40 @@
 package style
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
-// capture swaps the warning sink for one test and returns the messages.
+// capture records the warnings the library logger hears for one test.
 func capture(tb testing.TB) *[]string {
 	tb.Helper()
-	var warns []string
-	prev := parseWarn
-	parseWarn = func(msg string) { warns = append(warns, msg) }
-	tb.Cleanup(func() { parseWarn = prev })
-	return &warns
+	r := &warnRecorder{}
+	logutil.Set(slog.New(r))
+	tb.Cleanup(func() { logutil.Set(nil) })
+	return &r.warns
 }
+
+// warnRecorder is a log handler keeping the Warn and above messages.
+type warnRecorder struct{ warns []string }
+
+func (r *warnRecorder) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
+
+func (r *warnRecorder) Handle(_ context.Context, rec slog.Record) error {
+	r.warns = append(r.warns, rec.Message)
+	return nil
+}
+
+func (r *warnRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+func (r *warnRecorder) WithGroup(string) slog.Handler      { return r }
 
 // node is a synthetic widget tree for matcher tests.
 type node struct {

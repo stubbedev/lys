@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,12 +16,11 @@ import (
 // TestThemeSheetParsesClean pins the generated layer: every named
 // color and class rule parses without a warning, for each preset.
 func TestThemeSheetParsesClean(t *testing.T) {
+	logs := captureLog(t, slog.LevelWarn)
 	for _, th := range []*Theme{DarkTheme(), LightTheme(), HighContrastTheme()} {
-		var warns []string
-		style.SetParseWarn(func(msg string) { warns = append(warns, msg) })
+		logs.reset()
 		style.Parse(themeCSS(th))
-		style.SetParseWarn(nil)
-		if len(warns) != 0 {
+		if warns := logs.messages(); len(warns) != 0 {
 			t.Errorf("theme sheet warned: %v", warns)
 		}
 	}
