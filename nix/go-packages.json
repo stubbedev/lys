@@ -17333,7 +17333,8 @@
       "ui/anim"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "ui/internal/uifont": {
