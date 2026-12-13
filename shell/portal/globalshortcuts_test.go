@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -29,21 +30,22 @@ func (f *fakeShortcuts) register(key, id, appID, description, trigger string) (f
 	}, nil
 }
 
-// shortcutsRig keeps the shortcuts store in a temporary file, the
-// clock at 1234 ms, and a consenting shell.
+// shortcutsRig keeps the shortcuts store in a temporary file, its
+// signals stamped 1234 ms after it was built, and a consenting shell.
 func shortcutsRig(t *testing.T, startErr error) (*rig, *fakeShortcuts, *fakeDialogs) {
 	t.Helper()
 	f := &fakeShortcuts{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
+		clock := &fakeClock{now: time.Unix(1_000_000, 0)}
 		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			if startErr != nil {
 				return nil, startErr
 			}
 			f.onEvent.Store(events.pressed)
 			return configBinding{dev: f}, nil
-		})
-		b.shortcuts.now = func() uint64 { return 1234 }
+		}, clock.time)
+		clock.advance(1234 * time.Millisecond)
 	})
 	return r, f, serveDialogs(t, r, true)
 }

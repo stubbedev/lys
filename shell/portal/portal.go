@@ -116,7 +116,7 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 	b.remote = newRemoteDesktop(sr, b.screenCast, compositorSeat(d.Getenv))
 	b.shares = newShares(conn, b.sessions)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))
-	b.shortcuts = newGlobalShortcuts(sr, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
+	b.shortcuts = newGlobalShortcuts(sr, permissions.ShortcutsPath(), waylandShortcutsStarter(loop), d.Now)
 	loop.onEnd(b.clipboard.loopEnded)
 	loop.onEnd(b.shortcuts.loopEnded)
 	b.input = offeredInputCapture(sr, loop)

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -84,11 +85,12 @@ func hotkeysRig(t *testing.T) (*rig, *fakeHotkeys, *fakeDialogs, string) {
 	f := &fakeHotkeys{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
+		clock := &fakeClock{now: time.Unix(1_000_000, 0)}
 		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.events.Store(events)
 			return hotkeyBinding{dev: f}, nil
-		})
-		b.shortcuts.now = func() uint64 { return 1234 }
+		}, clock.time)
+		clock.advance(1234 * time.Millisecond)
 	})
 	return r, f, serveDialogs(t, r, true), store
 }
@@ -401,7 +403,7 @@ func TestConfigBindsStoreNoTrigger(t *testing.T) {
 		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.onEvent.Store(events.pressed)
 			return configBinding{dev: f}, nil
-		})
+		}, time.Now)
 	})
 	serveDialogs(t, r, true)
 	r.shortcutSession(t, sessA)

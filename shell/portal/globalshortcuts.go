@@ -128,12 +128,14 @@ type globalShortcuts struct {
 	idle    *sync.Cond
 }
 
-func newGlobalShortcuts(sr sessionRequests, storePath string, start func(shortcutEvents) (shortcutBinding, error)) *globalShortcuts {
-	started := time.Now()
+// newGlobalShortcuts serves the interface, its signals stamped in
+// milliseconds since it was built by clock.
+func newGlobalShortcuts(sr sessionRequests, storePath string, start func(shortcutEvents) (shortcutBinding, error), clock func() time.Time) *globalShortcuts {
+	started := clock()
 	life, end := context.WithCancel(context.Background())
 	g := &globalShortcuts{
 		sessionRequests: sr, start: start, storePath: storePath,
-		now:  func() uint64 { return intconv.Clamp[uint64](time.Since(started).Milliseconds()) },
+		now:  func() uint64 { return intconv.Clamp[uint64](clock().Sub(started).Milliseconds()) },
 		regs: map[string]*registration{},
 		life: life, end: end,
 	}
