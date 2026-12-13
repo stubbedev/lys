@@ -9397,6 +9397,7 @@
       "net/http",
       "os",
       "slices",
+      "strings",
       "sync",
       "sync/atomic",
       "time"
@@ -9416,7 +9417,6 @@
       "github.com/emersion/go-imap/v2/imapclient",
       "io",
       "path/filepath",
-      "strings",
       "testing"
     ]
   },
