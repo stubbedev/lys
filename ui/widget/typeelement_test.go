@@ -60,3 +60,26 @@ func TestEachTypeNamesItsOwnElementAndNoEmbedderInheritsIt(t *testing.T) {
 		}
 	}
 }
+
+type namedComposite struct{ composite }
+
+func (c *namedComposite) elementName() (Widget, string) { return c, "namedcomposite" }
+
+func newNamedComposite() *namedComposite {
+	c := &namedComposite{}
+	c.initComposite(c, NewSpacer(0, 0))
+	return c
+}
+
+type namedCompositeHost struct{ *namedComposite }
+
+func TestACompositeReportsItsTypeElementBeforeLayout(t *testing.T) {
+	if got := newNamedComposite().Element(); got != "namedcomposite" {
+		t.Errorf("a fresh composite reports element %q, want namedcomposite", got)
+	}
+	h := &namedCompositeHost{namedComposite: newNamedComposite()}
+	h.setSelf(h)
+	if got := h.Element(); got != "" {
+		t.Errorf("a composite hosted by an embedder reports element %q, want none", got)
+	}
+}

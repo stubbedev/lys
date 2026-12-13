@@ -269,7 +269,7 @@ const (
 func NewViewSwitcher(face render.Font, sizePx float64, stack *Stack, titles, icons map[string]string) *ViewSwitcher {
 	face = requireFace("widget.NewViewSwitcher", face)
 	v := &ViewSwitcher{ToggleGroup: NewToggleGroup(), stack: stack, face: face, sizePx: sizePx, titles: titles, icons: icons}
-	v.self = v
+	v.setSelf(v)
 	v.SetElement("viewswitcher")
 	v.SetHExpand(true)
 	v.OnChanged = func(i int) { v.stack.Show(v.names[i]) }
@@ -326,7 +326,7 @@ type StackSwitcher struct {
 // NewStackSwitcher returns a tab strip driving stack.
 func NewStackSwitcher(face render.Font, sizePx float64, stack *Stack, titles map[string]string) *StackSwitcher {
 	s := &StackSwitcher{ViewSwitcher: NewViewSwitcher(face, sizePx, stack, titles, nil)}
-	s.self = s
+	s.setSelf(s)
 	s.SetPolicy(SwitcherText)
 	return s
 }

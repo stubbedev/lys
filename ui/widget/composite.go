@@ -58,7 +58,12 @@ func surfaceNone(*Theme) Color { return 0 }
 // initComposite wires the core: self is the embedding widget, root the
 // tree it is built from.
 func (c *composite) initComposite(self, root Widget) {
-	c.self, c.root = self, root
+	c.setSelf(self)
+	c.root = root
+}
+
+func (c *composite) setSelf(self Widget) {
+	c.self, c.node.self = self, self
 }
 
 // SetEnabled turns the composite and its whole delegated tree on or
