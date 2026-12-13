@@ -552,31 +552,26 @@ func validateShards(name string, c Component, shardedGates []string) []error {
 }
 
 func (c Component) selectedPackages() []string {
-	var pkgs []string
-	for _, shard := range c.Shards {
-		for _, e := range shard {
-			if (len(e.Tests) > 0 || e.Rest) && !slices.Contains(pkgs, e.Package) {
-				pkgs = append(pkgs, e.Package)
-			}
-		}
-	}
-	slices.Sort(pkgs)
-	return pkgs
+	return c.shardPackages(func(e ShardEntry) bool { return len(e.Tests) > 0 || e.Rest })
 }
 
 // restPackages are the packages a shard runs the rest of, as sorted
 // package directories.
 func (c Component) restPackages() []string {
+	return c.shardPackages(func(e ShardEntry) bool { return e.Rest })
+}
+
+func (c Component) shardPackages(keep func(ShardEntry) bool) []string {
 	var pkgs []string
 	for _, shard := range c.Shards {
 		for _, e := range shard {
-			if e.Rest && !slices.Contains(pkgs, e.Package) {
+			if keep(e) {
 				pkgs = append(pkgs, e.Package)
 			}
 		}
 	}
 	slices.Sort(pkgs)
-	return pkgs
+	return slices.Compact(pkgs)
 }
 
 // namedTests are the tests the shards other than shard name of pkg, in
