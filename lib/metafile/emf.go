@@ -291,14 +291,17 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 			p.objects[i] = nil
 		}
 	case emrRectangle:
-		p.rect(i32(0), i32(1), i32(2), i32(3), 0, 0)
+		p.rect(box{i32(0), i32(1), i32(2), i32(3)}, 0, 0)
 	case emrRoundRect:
-		p.rect(i32(0), i32(1), i32(2), i32(3), i32(4), i32(5))
+		p.rect(box{i32(0), i32(1), i32(2), i32(3)}, i32(4), i32(5))
 	case emrEllipse:
-		p.ellipse(i32(0), i32(1), i32(2), i32(3))
-	case emrArc, emrChord, emrPie:
-		k := map[uint32]byte{emrArc: 'a', emrChord: 'c', emrPie: 'p'}[kind]
-		p.arc(i32(0), i32(1), i32(2), i32(3), point{i32(4), i32(5)}, point{i32(6), i32(7)}, k)
+		p.ellipse(box{i32(0), i32(1), i32(2), i32(3)})
+	case emrArc:
+		p.arc(box{i32(0), i32(1), i32(2), i32(3)}, point{i32(4), i32(5)}, point{i32(6), i32(7)}, arcOpen)
+	case emrChord:
+		p.arc(box{i32(0), i32(1), i32(2), i32(3)}, point{i32(4), i32(5)}, point{i32(6), i32(7)}, arcChord)
+	case emrPie:
+		p.arc(box{i32(0), i32(1), i32(2), i32(3)}, point{i32(4), i32(5)}, point{i32(6), i32(7)}, arcPie)
 	case emrPolygon, emrPolyline, emrPolygon16, emrPolyline16:
 		wide := kind == emrPolygon || kind == emrPolyline
 		ps := emfPoints(r[min(20, len(r)):], int(u32(4)), wide)
@@ -400,8 +403,10 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 			}
 			p.textOut(x, y, string(utf16.Decode(units)))
 		}
-	case emrIntersectClipRect, emrExcludeClipRect:
-		p.clipRect(i32(0), i32(1), i32(2), i32(3), kind == emrExcludeClipRect)
+	case emrIntersectClipRect:
+		p.clipRect(box{i32(0), i32(1), i32(2), i32(3)}, rgnAnd)
+	case emrExcludeClipRect:
+		p.clipRect(box{i32(0), i32(1), i32(2), i32(3)}, rgnDiff)
 	case emrSelectClipPath:
 		if p.path.Len() > 0 {
 			p.clipTo(p.path.String(), int(i32(0)))
@@ -428,7 +433,7 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 		p.dc.clockwise = i32(0) == 2
 	case emrArcTo:
 		start := point{i32(4), i32(5)}
-		p.arcTo(i32(0), i32(1), i32(2), i32(3), start, point{i32(6), i32(7)})
+		p.arcTo(box{i32(0), i32(1), i32(2), i32(3)}, start, point{i32(6), i32(7)})
 	case emrAngleArc:
 		cx, cy, radius := i32(0), i32(1), float64(u32(2))
 		a0, sweep := float64(math.Float32frombits(u32(3))), float64(math.Float32frombits(u32(4)))
@@ -436,7 +441,7 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 		end := point{cx + float64(radius*gomath.Cos(float64(float64((a0+sweep)*math.Pi)/180))), cy - float64(radius*gomath.Sin(float64(float64((a0+sweep)*math.Pi)/180)))}
 		was := p.dc.clockwise
 		p.dc.clockwise = sweep < 0
-		p.arcTo(cx-radius, cy-radius, cx+radius, cy+radius, start, end)
+		p.arcTo(box{cx - radius, cy - radius, cx + radius, cy + radius}, start, end)
 		p.dc.clockwise = was
 	case emrPolyDraw, emrPolyDraw16:
 		n := int(u32(4))
@@ -505,8 +510,8 @@ func xform(r []byte) matrix {
 
 // arcTo draws a line from the current position to the start of an arc
 // and the arc, and leaves the current position at its end.
-func (p *player) arcTo(l, t, r, b float64, start, end point) {
-	if pts := p.arcPoints(l, t, r, b, start, end, false); len(pts) > 0 {
+func (p *player) arcTo(bx box, start, end point) {
+	if pts := p.arcPoints(bx, start, end, arcOpen); len(pts) > 0 {
 		p.lineTo(pts)
 	}
 }

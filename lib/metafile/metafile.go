@@ -335,9 +335,27 @@ func (p *player) poly(subpaths [][]point, closed bool) {
 	p.emit(`<path d="` + d + `" ` + p.paint(closed, true) + "/>")
 }
 
-// rect draws a rectangle of logical corners, its corners rounded by rx
-// and ry logical units.
-func (p *player) rect(l, t, r, b, rx, ry float64) {
+// box is a logical rectangle by its left, top, right and bottom edges.
+type box struct{ l, t, r, b float64 }
+
+// arcKind is what an arc of an ellipse draws.
+type arcKind uint8
+
+const (
+	// arcOpen is the arc alone.
+	arcOpen arcKind = iota
+	// arcPie is the arc closed to the ellipse's centre.
+	arcPie
+	// arcChord is the arc closed across.
+	arcChord
+	// arcEllipse is the whole ellipse.
+	arcEllipse
+)
+
+// rect draws the rectangle bx, its corners rounded by rx and ry logical
+// units.
+func (p *player) rect(bx box, rx, ry float64) {
+	l, t, r, b := bx.l, bx.t, bx.r, bx.b
 	if p.inPath {
 		p.poly([][]point{{{l, t}, {r, t}, {r, b}, {l, b}}}, true)
 		return
@@ -357,32 +375,35 @@ func (p *player) rect(l, t, r, b, rx, ry float64) {
 	p.emit(`<rect x="` + num(x) + `" y="` + num(y) + `" width="` + num(w) + `" height="` + num(h) + `"` + round + " " + p.paint(true, true) + "/>")
 }
 
-// ellipse draws the ellipse in a logical rectangle.
-func (p *player) ellipse(l, t, r, b float64) {
-	start := point{r, float64((t + b) / 2)}
-	p.arc(l, t, r, b, start, start, 'e')
+// ellipse draws the ellipse in the rectangle bx.
+func (p *player) ellipse(bx box) {
+	start := point{bx.r, float64((bx.t + bx.b) / 2)}
+	p.arc(bx, start, start, arcEllipse)
 }
 
-// arc draws an arc of the ellipse in a logical rectangle from the radial
-// at start to the radial at end, in the device context's direction: as
-// an open arc (a), a pie closed to the centre (p), a chord closed across
-// (c), or a whole ellipse (e).
-func (p *player) arc(l, t, r, b float64, start, end point, kind byte) {
-	ps := p.arcPoints(l, t, r, b, start, end, kind == 'e')
+// arc draws an arc of the ellipse in the rectangle bx from the radial at
+// start to the radial at end, in the device context's direction, as kind
+// says.
+func (p *player) arc(bx box, start, end point, kind arcKind) {
+	ps := p.arcPoints(bx, start, end, kind)
 	if len(ps) == 0 {
 		return
 	}
-	if kind == 'p' {
-		ps = append([]point{{float64((l + r) / 2), float64((t + b) / 2)}}, ps...)
+	//exhaustive:enforce
+	switch kind {
+	case arcPie:
+		ps = append([]point{{float64((bx.l + bx.r) / 2), float64((bx.t + bx.b) / 2)}}, ps...)
+	case arcOpen, arcChord, arcEllipse:
 	}
-	p.poly([][]point{ps}, kind != 'a')
+	p.poly([][]point{ps}, kind != arcOpen)
 }
 
-// arcPoints flattens an arc of the ellipse in a logical rectangle from
-// the radial at start to the radial at end, counterclockwise as GDI
-// draws by default or clockwise where the device context says, the whole
-// ellipse for whole; nil for an empty rectangle.
-func (p *player) arcPoints(l, t, r, b float64, start, end point, whole bool) []point {
+// arcPoints flattens an arc of the ellipse in the rectangle bx from the
+// radial at start to the radial at end, counterclockwise as GDI draws by
+// default or clockwise where the device context says, the whole ellipse
+// for arcEllipse; nil for an empty rectangle.
+func (p *player) arcPoints(bx box, start, end point, kind arcKind) []point {
+	l, t, r, b := bx.l, bx.t, bx.r, bx.b
 	cx, cy := float64((l+r)/2), float64((t+b)/2)
 	rx, ry := float64(math.Abs(r-l)/2), float64(math.Abs(b-t)/2)
 	if rx == 0 || ry == 0 {
@@ -397,7 +418,7 @@ func (p *player) arcPoints(l, t, r, b float64, start, end point, whole bool) []p
 	for sweep <= 0 {
 		sweep += 2 * math.Pi
 	}
-	if whole {
+	if kind == arcEllipse {
 		sweep = 2 * math.Pi
 	}
 	dir := -1.0
@@ -652,14 +673,10 @@ func (p *player) clipTo(d string, mode int) {
 	}
 }
 
-// clipRect intersects the clip with, or excludes from it, a logical
-// rectangle.
-func (p *player) clipRect(l, t, r, b float64, exclude bool) {
-	corners := []point{p.pt(l, t), p.pt(r, t), p.pt(r, b), p.pt(l, b)}
-	mode := rgnAnd
-	if exclude {
-		mode = rgnDiff
-	}
+// clipRect combines the clip with the rectangle bx by mode, rgnAnd or
+// rgnDiff.
+func (p *player) clipRect(bx box, mode int) {
+	corners := []point{p.pt(bx.l, bx.t), p.pt(bx.r, bx.t), p.pt(bx.r, bx.b), p.pt(bx.l, bx.b)}
 	p.clipTo(pathData([][]point{corners}, true), mode)
 }
 

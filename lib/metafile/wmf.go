@@ -162,8 +162,10 @@ func (p *player) wmfRecord(fn uint16, r []byte) {
 		if len(r) >= 4 {
 			p.put(-1, &object{kind: objBrush, brush: p.bitmapBrush(r[4:])})
 		}
-	case wmfIntersectClipRect, wmfExcludeClipRect:
-		p.clipRect(arg(3), arg(2), arg(1), arg(0), fn == wmfExcludeClipRect)
+	case wmfIntersectClipRect:
+		p.clipRect(box{arg(3), arg(2), arg(1), arg(0)}, rgnAnd)
+	case wmfExcludeClipRect:
+		p.clipRect(box{arg(3), arg(2), arg(1), arg(0)}, rgnDiff)
 	case wmfCreateFont:
 		if len(r) >= 18 {
 			f := font{height: s16(r), escapement: s16(r[4:]), weight: int(le16(r[8:])), italic: r[10] != 0, under: r[11] != 0, strike: r[12] != 0}
@@ -183,14 +185,17 @@ func (p *player) wmfRecord(fn uint16, r []byte) {
 			p.objects[i] = nil
 		}
 	case wmfRectangle:
-		p.rect(arg(3), arg(2), arg(1), arg(0), 0, 0)
+		p.rect(box{arg(3), arg(2), arg(1), arg(0)}, 0, 0)
 	case wmfRoundRect:
-		p.rect(arg(5), arg(4), arg(3), arg(2), arg(1), arg(0))
+		p.rect(box{arg(5), arg(4), arg(3), arg(2)}, arg(1), arg(0))
 	case wmfEllipse:
-		p.ellipse(arg(3), arg(2), arg(1), arg(0))
-	case wmfArc, wmfPie, wmfChord:
-		kind := map[uint16]byte{wmfArc: 'a', wmfPie: 'p', wmfChord: 'c'}[fn]
-		p.arc(arg(7), arg(6), arg(5), arg(4), point{arg(3), arg(2)}, point{arg(1), arg(0)}, kind)
+		p.ellipse(box{arg(3), arg(2), arg(1), arg(0)})
+	case wmfArc:
+		p.arc(box{arg(7), arg(6), arg(5), arg(4)}, point{arg(3), arg(2)}, point{arg(1), arg(0)}, arcOpen)
+	case wmfPie:
+		p.arc(box{arg(7), arg(6), arg(5), arg(4)}, point{arg(3), arg(2)}, point{arg(1), arg(0)}, arcPie)
+	case wmfChord:
+		p.arc(box{arg(7), arg(6), arg(5), arg(4)}, point{arg(3), arg(2)}, point{arg(1), arg(0)}, arcChord)
 	case wmfPolygon, wmfPolyline:
 		n := min(int(arg(0)), (len(r)/2-1)/2)
 		var ps []point
