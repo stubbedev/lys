@@ -117,7 +117,7 @@ func TestAPositionOffTheGlobeIsRefusedAndShown(t *testing.T) {
 	k := testKit(t, "")
 	p := newLocationPicker(k, k.store.slot("modules.weather.location"), pinnedOnly, listedPlaces(nil, nil))
 	before := k.store.value("modules.weather.location")
-	if err := p.coordinate(false).set(181.0); err == nil {
+	if err := p.coordinate(longitudeAxis).set(181.0); err == nil {
 		t.Fatal("a longitude of 181 was accepted")
 	}
 	if got := k.store.value("modules.weather.location"); !reflect.DeepEqual(got, before) {
@@ -175,10 +175,10 @@ func TestWithoutACityListTheCoordinatesStillPinTheLocation(t *testing.T) {
 		t.Error("an empty city list can be opened")
 	}
 	p.automatic.SetOn(false)
-	if err := p.coordinate(true).set(55.68); err != nil {
+	if err := p.coordinate(latitudeAxis).set(55.68); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.coordinate(false).set(12.57); err != nil {
+	if err := p.coordinate(longitudeAxis).set(12.57); err != nil {
 		t.Fatal(err)
 	}
 	place, pinned, _ := p.current()

@@ -67,9 +67,9 @@ func newLocationPicker(k *kit, s slot, choice locationChoice, places func() ([]z
 	p.city, p.cityText = k.contentButton(rolePicker, "ld-globe-symbolic", "", p.openCities)
 	p.city.SetAccessibleName(t.Get("settings-location-city"))
 	p.city.SetEnabled(false)
-	p.latitude = newNumber(k, p.coordinate(true), spinRange{lo: -90, hi: 90, step: locationStep, digits: locationDigits})
+	p.latitude = newNumber(k, p.coordinate(latitudeAxis), latitudeAxis.span)
 	p.latitude.SetAccessibleName(t.Get("settings-location-latitude"))
-	p.longitude = newNumber(k, p.coordinate(false), spinRange{lo: -180, hi: 180, step: locationStep, digits: locationDigits})
+	p.longitude = newNumber(k, p.coordinate(longitudeAxis), longitudeAxis.span)
 	p.longitude.SetAccessibleName(t.Get("settings-location-longitude"))
 	coords := newReflow(widget.Current().Spacing)
 	for _, part := range []struct {
@@ -217,20 +217,35 @@ func (p *locationPicker) fail(err error) {
 	p.problem.Error(locale.T().Get("settings-location-not-saved"), err, nil)
 }
 
-func (p *locationPicker) coordinate(latitude bool) slot {
-	pick := func(at geo.Coordinates) float64 {
-		if latitude {
-			return at.Latitude()
-		}
-		return at.Longitude()
+// coordinateAxis is one of a place's coordinates: its spin's span, its
+// degrees in a place, and a place's coordinates with it moved.
+type coordinateAxis struct {
+	span spinRange
+	of   func(geo.Coordinates) float64
+	with func(at geo.Coordinates, degrees float64) (lat, lon float64)
+}
+
+var (
+	latitudeAxis = coordinateAxis{
+		span: spinRange{lo: -90, hi: 90, step: locationStep, digits: locationDigits},
+		of:   geo.Coordinates.Latitude,
+		with: func(at geo.Coordinates, degrees float64) (float64, float64) { return degrees, at.Longitude() },
 	}
+	longitudeAxis = coordinateAxis{
+		span: spinRange{lo: -180, hi: 180, step: locationStep, digits: locationDigits},
+		of:   geo.Coordinates.Longitude,
+		with: func(at geo.Coordinates, degrees float64) (float64, float64) { return at.Latitude(), degrees },
+	}
+)
+
+func (p *locationPicker) coordinate(axis coordinateAxis) slot {
 	return slot{
 		get: func() any {
 			place, pinned, err := p.current()
 			if err != nil || !pinned {
 				return 0.0
 			}
-			return pick(place.Coordinates())
+			return axis.of(place.Coordinates())
 		},
 		set: func(v any) error {
 			degrees, _ := numeric(v)
@@ -238,13 +253,7 @@ func (p *locationPicker) coordinate(latitude bool) slot {
 			if err != nil {
 				return err
 			}
-			lat, lon := place.Coordinates().Latitude(), place.Coordinates().Longitude()
-			if latitude {
-				lat = degrees
-			} else {
-				lon = degrees
-			}
-			at, err := geo.NewCoordinates(lat, lon)
+			at, err := geo.NewCoordinates(axis.with(place.Coordinates(), degrees))
 			if err != nil {
 				p.fail(err)
 				return err
