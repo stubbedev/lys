@@ -554,7 +554,11 @@ func openFrameTrace(path string, kind backendKind, renderer rendererKind, b back
 	}
 	h := frametrace.Header{Backend: kind.String(), Renderer: renderer.String(), Device: named.DeviceName(), Software: render.SoftwareDevice(named.DeviceName()), Vsync: kind == drmBackend, Allocs: allocs}
 	sync, _ := r.(frametrace.Sync)
-	return frametrace.Create(path, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, report)
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path comes from the command line
+	if err != nil {
+		return nil, fmt.Errorf("frame trace: create %s: %w", path, err)
+	}
+	return frametrace.Create(out, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, report)
 }
 
 func run(args []string) (err error) {

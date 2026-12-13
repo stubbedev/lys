@@ -58,7 +58,11 @@ func newCostScene(t *testing.T, start gpuStarter) *costScene {
 		cfg.Rules = []wm.Rule{{Match: wm.Match{Title: regexp.MustCompile("^" + costFloatTitle + "$")}, Mode: wm.RuleFloat, Size: wm.Px(costFloat.Dx(), costFloat.Dy())}}
 		withBinds(t, bindSpec{chord: "SUPER + mouse:272", action: "movewindow"}, bindSpec{chord: "SUPER + mouse:273", action: "resizewindow"})(cfg)
 		cfg.Hooks.OpenFrameTrace = func(path string, _ func() time.Duration) (*frametrace.Recorder, error) {
-			return frametrace.Create(path, frametrace.Header{Backend: "headless", Allocs: true}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
+			out, err := os.Create(path)
+			if err != nil {
+				return nil, err
+			}
+			return frametrace.Create(out, frametrace.Header{Backend: "headless", Allocs: true}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
 		}
 	}, benchMode)
 	s.c = testclient.Connect(t, s.h.Socket())

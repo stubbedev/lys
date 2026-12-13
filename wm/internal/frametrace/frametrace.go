@@ -141,7 +141,7 @@ type Recorder struct {
 	full    chan []Frame
 	free    chan []Frame
 	done    chan error
-	file    *os.File
+	out     io.WriteCloser
 	ioStat  *os.File
 	ioTid   int
 	ioBuf   [ioStatSize]byte
@@ -155,20 +155,16 @@ type Recorder struct {
 	ownWaits uint64
 }
 
-func Create(path string, h Header, sync Sync, clock Clock, report func(error)) (*Recorder, error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path comes from the command line
-	if err != nil {
-		return nil, fmt.Errorf("frametrace: create the trace: %w", err)
-	}
+func Create(out io.WriteCloser, h Header, sync Sync, clock Clock, report func(error)) (*Recorder, error) {
 	line, err := json.Marshal(h)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("frametrace: encode the header of %s: %w", path, err), f.Close())
+		return nil, errors.Join(fmt.Errorf("frametrace: encode the header: %w", err), out.Close())
 	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		return nil, errors.Join(fmt.Errorf("frametrace: write the header of %s: %w", path, err), f.Close())
+	if _, err := out.Write(append(line, '\n')); err != nil {
+		return nil, errors.Join(fmt.Errorf("frametrace: write the header: %w", err), out.Close())
 	}
 	r := &Recorder{
-		clock: clock, sync: sync, report: report, file: f, tracks: map[string]*track{}, stats: newRuntimeStats(),
+		clock: clock, sync: sync, report: report, out: out, tracks: map[string]*track{}, stats: newRuntimeStats(),
 		allocs: h.Allocs, readMem: runtime.ReadMemStats,
 		chunk: make([]Frame, 0, chunkFrames), full: make(chan []Frame, writerChunks), free: make(chan []Frame, writerChunks), done: make(chan error, 1),
 	}
@@ -177,7 +173,7 @@ func Create(path string, h Header, sync Sync, clock Clock, report func(error)) (
 }
 
 func (r *Recorder) write() {
-	w := bufio.NewWriter(r.file)
+	w := bufio.NewWriter(r.out)
 	enc := json.NewEncoder(w)
 	var failed error
 	for chunk := range r.full {
@@ -197,7 +193,7 @@ func (r *Recorder) write() {
 	if failed != nil {
 		failed = fmt.Errorf("frametrace: write the trace: %w", failed)
 	}
-	r.done <- errors.Join(failed, r.file.Close())
+	r.done <- errors.Join(failed, r.out.Close())
 }
 
 func (r *Recorder) usage(output string) (allocs, fileIO uint64) {

@@ -87,7 +87,11 @@ func newTraceRig(t *testing.T, h Header, sync func(r *rig) Sync) *rig {
 	if sync != nil {
 		s = sync(g)
 	}
-	r, err := Create(g.path, h, s, Clock{
+	out, err := os.Create(g.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Create(out, h, s, Clock{
 		Now: func() time.Duration { return g.now },
 		Signal: func(fd int) (time.Duration, bool, error) {
 			g.last = fd

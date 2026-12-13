@@ -1,6 +1,7 @@
 package frametrace
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -21,7 +22,11 @@ func BenchmarkRecorderFrame(b *testing.B) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	now := time.Second
-	r, err := Create(filepath.Join(b.TempDir(), "trace"), Header{}, benchSync{}, Clock{
+	out, err := os.Create(filepath.Join(b.TempDir(), "trace"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	r, err := Create(out, Header{}, benchSync{}, Clock{
 		Now:    func() time.Duration { return now },
 		Signal: func(int) (time.Duration, bool, error) { return now, true, nil },
 	}, func(err error) { b.Error(err) })

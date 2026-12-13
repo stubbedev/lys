@@ -77,7 +77,11 @@ func TestThePlanesOverlayLeavesAScannedOutWindowScannedOut(t *testing.T) {
 
 func tracing(cfg *compositor.Config) {
 	cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
-		return frametrace.Create(path, frametrace.Header{Backend: "headless", Renderer: "soft"}, nil, frametrace.Clock{Now: now}, cfg.Report)
+		out, err := os.Create(path)
+		if err != nil {
+			return nil, err
+		}
+		return frametrace.Create(out, frametrace.Header{Backend: "headless", Renderer: "soft"}, nil, frametrace.Clock{Now: now}, cfg.Report)
 	}
 }
 
