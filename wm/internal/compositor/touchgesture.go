@@ -98,10 +98,14 @@ func (c *Compositor) touchGestureAdd(id int32, area image.Rectangle, p point, w 
 		tg.origin = tg.centroid
 		return
 	}
-	c.recognizeTouches(first, p)
+	if first {
+		c.recognizeTouches(&p)
+		return
+	}
+	c.recognizeTouches(nil)
 }
 
-func (c *Compositor) recognizeTouches(fresh bool, first point) {
+func (c *Compositor) recognizeTouches(lone *point) {
 	tg := &c.touchGesture
 	tg.centroid = c.touchCentroid()
 	tg.origin = tg.centroid
@@ -109,7 +113,7 @@ func (c *Compositor) recognizeTouches(fresh bool, first point) {
 	if !tg.inhibited {
 		for _, b := range c.gestures.Touch {
 			edge := b.Edge != binds.NoEdge
-			if (edge && tg.n == 1 && fresh && atEdge(tg.area, first, b.Edge, c.gestures.EdgeWidth)) || (!edge && int(b.Fingers) == tg.n) {
+			if (edge && tg.n == 1 && lone != nil && atEdge(tg.area, *lone, b.Edge, c.gestures.EdgeWidth)) || (!edge && int(b.Fingers) == tg.n) {
 				tg.binds = append(tg.binds, b)
 			}
 		}
@@ -176,7 +180,7 @@ func (c *Compositor) touchGestureUp(id int32, at time.Duration) (bool, error) {
 		tg.centroid = c.touchCentroid()
 		tg.origin = tg.centroid
 	default:
-		c.recognizeTouches(false, point{})
+		c.recognizeTouches(nil)
 	}
 	return claimed, nil
 }
