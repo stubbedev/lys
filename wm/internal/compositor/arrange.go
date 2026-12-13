@@ -17,39 +17,51 @@ func centred(lo, span, size int) int {
 	return lo + int(math.Round(float64(float64(span)/2)-float64(float64(size)/2)))
 }
 
-func alignAxis(lo, span, size int, anchorLo, anchorHi bool) int {
-	switch {
-	case anchorLo == anchorHi:
-		return centred(lo, span, size)
-	case anchorLo:
-		return lo
-	}
-	return lo + span - size
+type layerAxis struct {
+	lo, span, size     int
+	marginLo, marginHi int
+	anchorLo, anchorHi bool
 }
 
-func placeAxis(lo, span, size, marginLo, marginHi int, anchorLo, anchorHi bool) (int, int) {
-	start := lo
-	if size != 0 {
-		start = alignAxis(lo, span, size, anchorLo, anchorHi)
+func layerAxes(bounds image.Rectangle, size image.Point, anchor shell.Edges) (x, y layerAxis) {
+	x = layerAxis{lo: bounds.Min.X, span: bounds.Dx(), size: size.X, anchorLo: anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorLeft), anchorHi: anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorRight)}
+	y = layerAxis{lo: bounds.Min.Y, span: bounds.Dy(), size: size.Y, anchorLo: anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorTop), anchorHi: anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorBottom)}
+	return x, y
+}
+
+func (a layerAxis) align() int {
+	switch {
+	case a.anchorLo == a.anchorHi:
+		return centred(a.lo, a.span, a.size)
+	case a.anchorLo:
+		return a.lo
+	}
+	return a.lo + a.span - a.size
+}
+
+func (a layerAxis) place() (int, int) {
+	start := a.lo
+	if a.size != 0 {
+		start = a.align()
 	}
 	switch {
-	case size == 0:
-		return start + marginLo, span - marginLo - marginHi
-	case anchorLo && anchorHi:
-	case anchorLo:
-		start += marginLo
-	case anchorHi:
-		start -= marginHi
+	case a.size == 0:
+		return start + a.marginLo, a.span - a.marginLo - a.marginHi
+	case a.anchorLo && a.anchorHi:
+	case a.anchorLo:
+		start += a.marginLo
+	case a.anchorHi:
+		start -= a.marginHi
 	}
-	return start, size
+	return start, a.size
 }
 
 func within(slot image.Rectangle, size image.Point, anchor shell.Edges) image.Rectangle {
 	if size.X <= 0 || size.Y <= 0 || size == slot.Size() {
 		return slot
 	}
-	x := alignAxis(slot.Min.X, slot.Dx(), size.X, anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorLeft), anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorRight))
-	y := alignAxis(slot.Min.Y, slot.Dy(), size.Y, anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorTop), anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorBottom))
+	ax, ay := layerAxes(slot, size, anchor)
+	x, y := ax.align(), ay.align()
 	return image.Rectangle{Min: image.Pt(x, y), Max: image.Pt(x+size.X, y+size.Y)}
 }
 
@@ -115,10 +127,11 @@ func arrangeLayers(full image.Rectangle, states []shell.LayerState) ([]arranged,
 				if s.ExclusiveZone == -1 {
 					bounds = full
 				}
-				x, w := placeAxis(bounds.Min.X, bounds.Dx(), s.Size.X, s.Margin.Left, s.Margin.Right,
-					s.Anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorLeft), s.Anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorRight))
-				y, h := placeAxis(bounds.Min.Y, bounds.Dy(), s.Size.Y, s.Margin.Top, s.Margin.Bottom,
-					s.Anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorTop), s.Anchor.Has(swlr.ZwlrLayerSurfaceV1AnchorBottom))
+				ax, ay := layerAxes(bounds, s.Size, s.Anchor)
+				ax.marginLo, ax.marginHi = s.Margin.Left, s.Margin.Right
+				ay.marginLo, ay.marginHi = s.Margin.Top, s.Margin.Bottom
+				x, w := ax.place()
+				y, h := ay.place()
 				if w <= 0 || h <= 0 {
 					continue
 				}
