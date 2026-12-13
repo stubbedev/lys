@@ -100,18 +100,18 @@ type xlsxStyle struct {
 
 // background is the CSS of a w by h pixel cell's background: its fill,
 // or the fill its conditional formats give it, or, for a cell with
-// diagonals, a note or a data bar, a picture of its own of its fill
+// diagonals, marks or a data bar, a picture of its own of its fill
 // under them.
-func (c *xlsx) background(st xlsxStyle, cf xlsxCF, note bool, w, h int) string {
+func (c *xlsx) background(st xlsxStyle, cf xlsxCF, mark xlsxMark, w, h int) string {
 	fill := st.fill
 	if cf.fill != "" {
 		fill = xlsxFill{css: "background-color:" + cf.fill, paint: cf.fill}
 	}
-	if st.diag == nil && !note && cf.barColor == "" || w <= 0 || h <= 0 {
+	if st.diag == nil && mark.none() && cf.barColor == "" || w <= 0 || h <= 0 {
 		return fill.css
 	}
 	name := "cell" + strconv.Itoa(len(c.pages)) + ".svg"
-	c.pages[name] = []byte(cellPicture(fill, st.diag, note, cf, w, h))
+	c.pages[name] = []byte(cellPicture(fill, st.diag, mark, cf, w, h))
 	return "background-image:url(" + name + ");background-size:100% 100%;background-repeat:no-repeat"
 }
 
@@ -429,9 +429,9 @@ func (c *xlsx) border(b *xnode) xlsxBorder {
 }
 
 // cellPicture is a w by h pixel cell's background as an SVG drawing:
-// its fill, a data bar's, its diagonals over them, and a note's marker
-// in its top right corner, each if it has one.
-func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, cf xlsxCF, w, h int) string {
+// its fill, a data bar's, its sparkline, its diagonals over them, and
+// a note's marker in its top right corner, each if it has one.
+func cellPicture(f xlsxFill, d *xlsxDiagonal, mark xlsxMark, cf xlsxCF, w, h int) string {
 	var b strings.Builder
 	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
@@ -446,6 +446,9 @@ func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, cf xlsxCF, w, h int) st
 		b.WriteString(`<defs><linearGradient id="bar"><stop offset="0" stop-color="` + cf.barColor + `"/><stop offset="1" stop-color="` +
 			blend(cf.barColor, "#ffffff", 0.15) + `"/></linearGradient></defs>`)
 		b.WriteString(`<rect x="1" y="2" width="` + bw + `" height="` + strconv.Itoa(h-4) + `" fill="url(#bar)" stroke="` + cf.barColor + `" stroke-width="0.5"/>`)
+	}
+	if mark.spark != nil {
+		mark.spark.draw(&b, w, h)
 	}
 	if d != nil {
 		stroke := `" stroke="` + d.color + `" stroke-width="` + strconv.Itoa(d.width) + `"`
@@ -462,7 +465,7 @@ func cellPicture(f xlsxFill, d *xlsxDiagonal, note bool, cf xlsxCF, w, h int) st
 			b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
 		}
 	}
-	if note {
+	if mark.note {
 		m := min(xlsxNoteMarker, w, h)
 		b.WriteString(`<path d="M` + strconv.Itoa(w-m) + ` 0H` + sw + `V` + strconv.Itoa(m) + `Z" fill="` + xlsxNoteColor + `"/>`)
 	}

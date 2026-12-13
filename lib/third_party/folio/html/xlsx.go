@@ -44,10 +44,15 @@ type xlsx struct {
 	epoch time.Time
 	pages map[string][]byte
 	sheet []byte
-	// paths are the sheets' pages by their names, lower case, and names
-	// the references the workbook's names stand for.
+	// paths are the sheets' pages by their names, lower case, parts
+	// their parts, hidden sheets' among them, and names the references
+	// the workbook's names stand for.
 	paths map[string]string
+	parts map[string]string
 	names map[string]string
+	// values are what the cells of sheets other than the one being laid
+	// out hold, by their parts, read once one is asked for.
+	values map[string]map[[2]int]xlsxValue
 	// people are the authors of threaded comments by their ids, read
 	// once one is asked for.
 	people map[string]string
@@ -59,7 +64,8 @@ func openXLSX(o *ooxml) (*Document, error) {
 		return nil, err
 	}
 	c := &xlsx{o: o, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC),
-		pages: map[string][]byte{}, paths: map[string]string{}, names: map[string]string{}}
+		pages: map[string][]byte{}, paths: map[string]string{}, parts: map[string]string{}, names: map[string]string{},
+		values: map[string]map[[2]int]xlsxValue{}}
 	if pr := root.child("workbookPr"); pr != nil && attrOn(pr.at("date1904")) {
 		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
@@ -289,22 +295,22 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	}
 	rows, lastCol := rowsOf(root)
 	notes := c.sheetNotes(part)
-	noted := make(map[[2]int]bool, len(notes))
+	vals := c.sheetValues(rows)
+	marks := c.sheetMarks(root, notes, vals)
 	lastRow := 0
 	if len(rows) > 0 {
 		lastRow = rows[len(rows)-1].at
 	}
-	noteRow := lastRow
-	for _, n := range notes {
-		noted[[2]int{n.x, n.y}] = true
-		lastCol = max(lastCol, min(n.x, xlsxMaxCols-1))
-		noteRow = max(noteRow, min(n.y, lastRow+xlsxMaxGap))
+	markRow := lastRow
+	for at := range marks {
+		lastCol = max(lastCol, min(at[0], xlsxMaxCols-1))
+		markRow = max(markRow, min(at[1], lastRow+xlsxMaxGap))
 	}
 	l := layoutOf(root, lastCol+1)
-	cfs := c.conditionalFormats(root, c.sheetValues(rows))
+	cfs := c.conditionalFormats(root, vals)
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
-	blanks := xlsxBlanks{c: c, l: l, merged: merged, noted: noted, cfs: cfs}
+	blanks := xlsxBlanks{c: c, l: l, merged: merged, marks: marks, cfs: cfs}
 	hiddenRows, rowPx := map[int]bool{}, map[int]int{}
 	for _, r := range rows {
 		switch {
@@ -385,14 +391,14 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 			if href == "" {
 				href = c.formulaLink(cell, path)
 			}
-			c.cell(&b, cell, span, href, noted[[2]int{x, row.at}], cfs[[2]int{x, row.at}], w, h)
+			c.cell(&b, cell, span, href, marks[[2]int{x, row.at}], cfs[[2]int{x, row.at}], w, h)
 		}
 		for ; col <= lastCol; col++ {
 			blanks.cell(&b, col, row.at, height)
 		}
 		b.WriteString("</tr>")
 	}
-	for at := prev + 1; at <= noteRow && !c.o.full(b.Len()); at++ {
+	for at := prev + 1; at <= markRow && !c.o.full(b.Len()); at++ {
 		blanks.row(&b, at)
 	}
 	b.WriteString("</table>")
@@ -417,12 +423,12 @@ func visibleSpan(first, n int, hidden func(int) bool) int {
 }
 
 // xlsxBlanks writes the cells a sheet's part leaves out: a row it holds
-// nothing in, or a cell of a row it does; a note on one still marks it.
+// nothing in, or a cell of a row it does; a mark on one still shows.
 type xlsxBlanks struct {
 	c      *xlsx
 	l      xlsxSheetLayout
 	merged map[[2]int]bool
-	noted  map[[2]int]bool
+	marks  map[[2]int]xlsxMark
 	cfs    map[[2]int]xlsxCF
 }
 
@@ -441,12 +447,12 @@ func (k xlsxBlanks) cell(b *strings.Builder, col, at, h int) {
 	if col >= len(k.l.colHidden) || k.l.colHidden[col] || k.merged[[2]int{col, at}] {
 		return
 	}
-	note, cf := k.noted[[2]int{col, at}], k.cfs[[2]int{col, at}]
-	if !note && cf == (xlsxCF{}) {
+	mark, cf := k.marks[[2]int{col, at}], k.cfs[[2]int{col, at}]
+	if mark.none() && cf == (xlsxCF{}) {
 		b.WriteString("<td></td>")
 		return
 	}
-	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, cf, note, k.l.colPx[col], h)) + `"></td>`)
+	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, cf, mark, k.l.colPx[col], h)) + `"></td>`)
 }
 
 // xlsxMerges is which cells a merged range covers and how far the first goes.
@@ -454,15 +460,11 @@ func xlsxMerges(root *xnode) (map[[2]int]bool, map[[2]int]xlsxSpan) {
 	covered := map[[2]int]bool{}
 	spans := map[[2]int]xlsxSpan{}
 	for _, r := range root.child("mergeCells").all("mergeCell") {
-		from, to, ok := strings.Cut(r.at("ref"), ":")
-		if !ok {
+		a, ok := areaOf(r.at("ref"))
+		if !ok || a.x1-a.x0 >= xlsxMaxCols || a.y1 > xlsxMaxRows {
 			continue
 		}
-		x0, y0 := cellRef(strings.ReplaceAll(from, "$", ""))
-		x1, y1 := cellRef(strings.ReplaceAll(to, "$", ""))
-		if x0 < 0 || x1 < x0 || y1 < y0 || x1-x0 >= xlsxMaxCols || y1 > xlsxMaxRows {
-			continue
-		}
+		x0, y0, x1, y1 := a.x0, a.y0, a.x1, a.y1
 		if int64(len(covered))+int64(x1-x0+1)*int64(y1-y0+1) > xlsxMaxMerged {
 			break
 		}
@@ -478,6 +480,25 @@ func xlsxMerges(root *xnode) (map[[2]int]bool, map[[2]int]xlsxSpan) {
 	return covered, spans
 }
 
+// xlsxArea is a range of cells: its first and last columns, from zero,
+// and rows, from one.
+type xlsxArea struct{ x0, y0, x1, y1 int }
+
+// areaOf is the range a reference writes (A1:C3, $B$2, or a cell, its
+// one cell), false for one it cannot read or that runs backwards.
+func areaOf(ref string) (xlsxArea, bool) {
+	from, to, _ := strings.Cut(ref, ":")
+	if to == "" {
+		to = from
+	}
+	x0, y0 := cellRef(strings.ReplaceAll(from, "$", ""))
+	x1, y1 := cellRef(strings.ReplaceAll(to, "$", ""))
+	if x0 < 0 || x1 < x0 || y1 < y0 {
+		return xlsxArea{}, false
+	}
+	return xlsxArea{x0, y0, x1, y1}, true
+}
+
 // xlsxKind is what kind of value a cell holds, which General aligns by.
 type xlsxKind uint8
 
@@ -491,9 +512,9 @@ const (
 var xlsxGeneral = parseNumFormat("General", nil)
 
 // cell writes a cell spanning span, w by h pixels, its text a link to
-// href unless that is "", marked when a note is on it, dressed as its
-// conditional formats cf say.
-func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, note bool, cf xlsxCF, w, h int) {
+// href unless that is "", with its marks, dressed as its conditional
+// formats cf say.
+func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, mark xlsxMark, cf xlsxCF, w, h int) {
 	style := xlsxStyle{format: xlsxGeneral}
 	if i, err := strconv.Atoi(cell.at("s")); err == nil && i >= 0 && i < len(c.styles) {
 		style = c.styles[i]
@@ -506,7 +527,7 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		b.WriteString(` rowspan="` + strconv.Itoa(span.rows) + `"`)
 	}
 	markup, color, kind := c.value(cell, style.format)
-	css := []string{style.css, c.background(style, cf, note, w, h)}
+	css := []string{style.css, c.background(style, cf, mark, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:

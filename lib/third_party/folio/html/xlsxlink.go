@@ -16,16 +16,14 @@ type xlsxSheetRef struct {
 }
 
 // readSheets lists the workbook's sheets, at most xlsxMaxSheet, and
-// learns their pages by name and the names the workbook defines; a
-// hidden sheet, which Excel does not show, is left out.
+// learns their parts and pages by name and the names the workbook
+// defines; a hidden sheet, which Excel does not show, is left out of
+// the list and has no page.
 func (c *xlsx) readSheets(root *xnode) []xlsxSheetRef {
 	var refs []xlsxSheetRef
 	for i, s := range root.child("sheets").all("sheet") {
 		if i >= xlsxMaxSheet {
 			break
-		}
-		if st := s.at("state"); st == "hidden" || st == "veryHidden" {
-			continue
 		}
 		part := c.o.target("xl/workbook.xml", s.rel("id"))
 		if part == "" || !c.o.has(part) {
@@ -34,6 +32,10 @@ func (c *xlsx) readSheets(root *xnode) []xlsxSheetRef {
 		name := s.at("name")
 		if name == "" {
 			name = "Sheet " + strconv.Itoa(i+1)
+		}
+		c.parts[strings.ToLower(name)] = part
+		if st := s.at("state"); st == "hidden" || st == "veryHidden" {
+			continue
 		}
 		ref := xlsxSheetRef{name: name, part: part, path: "sheet" + strconv.Itoa(i+1) + ".xhtml"}
 		refs = append(refs, ref)
@@ -65,17 +67,12 @@ func (c *xlsx) sheetLinks(part, path string, root *xnode) map[[2]int]string {
 		if href == "" {
 			continue
 		}
-		from, to, _ := strings.Cut(h.at("ref"), ":")
-		if to == "" {
-			to = from
-		}
-		x0, y0 := cellRef(strings.ReplaceAll(from, "$", ""))
-		x1, y1 := cellRef(strings.ReplaceAll(to, "$", ""))
-		if x0 < 0 || x1 < x0 || y1 < y0 {
+		a, ok := areaOf(h.at("ref"))
+		if !ok {
 			continue
 		}
-		for y := y0; y <= y1; y++ {
-			for x := x0; x <= x1; x++ {
+		for y := a.y0; y <= a.y1; y++ {
+			for x := a.x0; x <= a.x1; x++ {
 				if len(links) >= xlsxMaxLinked {
 					return links
 				}

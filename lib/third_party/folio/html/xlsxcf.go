@@ -116,18 +116,13 @@ func (c *xlsx) conditionalFormats(root *xnode, vals map[[2]int]xlsxValue) map[[2
 	for _, cf := range root.all("conditionalFormatting") {
 		var cells [][2]int
 		for _, ref := range strings.Fields(cf.at("sqref")) {
-			from, to, _ := strings.Cut(ref, ":")
-			if to == "" {
-				to = from
-			}
-			x0, y0 := cellRef(strings.ReplaceAll(from, "$", ""))
-			x1, y1 := cellRef(strings.ReplaceAll(to, "$", ""))
-			if x0 < 0 || x1 < x0 || y1 < y0 {
+			a, ok := areaOf(ref)
+			if !ok {
 				continue
 			}
-			for y := y0; y <= y1 && budget > 0; y++ {
-				for x := x0; x <= x1 && budget > 0; x++ {
-					if _, ok := vals[[2]int{x, y}]; ok || x1-x0 < 64 && y1-y0 < 1024 {
+			for y := a.y0; y <= a.y1 && budget > 0; y++ {
+				for x := a.x0; x <= a.x1 && budget > 0; x++ {
+					if _, ok := vals[[2]int{x, y}]; ok || a.x1-a.x0 < 64 && a.y1-a.y0 < 1024 {
 						cells = append(cells, [2]int{x, y})
 						budget--
 					}
