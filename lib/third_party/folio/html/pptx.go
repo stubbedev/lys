@@ -371,6 +371,9 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 		c.picture(b, pic, f)
 	}
 	if body := sp.child("txBody"); body != nil {
+		if tf := c.onSlide(xfrmFrame(sp.child("txXfrm"))); tf.ok {
+			f = tf
+		}
 		c.textBox(b, part, sp, k.with(body), f)
 	}
 }
@@ -504,9 +507,16 @@ func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
 		px(f.x), px(f.y), px(f.w), px(f.h), img)
 }
 
-// graphic writes the table a graphic frame may hold.
+// graphic writes the chart, the diagram or the table a graphic frame
+// may hold.
 func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 	f := c.frame(sp)
+	if tree := c.o.diagramDrawing(part, findChild(sp, "relIds", 0)); tree != nil && f.ok {
+		c.groups = append(c.groups, pptxGroup{offX: f.x, offY: f.y, sx: 1, sy: 1})
+		c.shapes(b, tree, part, 1)
+		c.groups = c.groups[:len(c.groups)-1]
+		return
+	}
 	if ch := findChart(sp, 0); ch != nil && f.ok {
 		svg, ok := c.o.chartPart(part, ch, c.themeOf(part), int(f.w), int(f.h))
 		if !ok {
@@ -602,8 +612,11 @@ func (c *pptx) parentOf(part string) string {
 }
 
 // frameOf is the rectangle a shape declares, zero when it declares none.
-func frameOf(sp *xnode) pptxFrame {
-	x := findChild(sp, "xfrm", 0)
+func frameOf(sp *xnode) pptxFrame { return xfrmFrame(findChild(sp, "xfrm", 0)) }
+
+// xfrmFrame is the rectangle a transform (xfrm, or a diagram shape's
+// txXfrm) declares, zero for none.
+func xfrmFrame(x *xnode) pptxFrame {
 	if x == nil {
 		return pptxFrame{}
 	}
@@ -650,8 +663,11 @@ func (g pptxGroup) place(f pptxFrame) pptxFrame {
 
 // frame is a shape's frame on the slide: its own, through the groups it
 // lies in, innermost first.
-func (c *pptx) frame(sp *xnode) pptxFrame {
-	f := frameOf(sp)
+func (c *pptx) frame(sp *xnode) pptxFrame { return c.onSlide(frameOf(sp)) }
+
+// onSlide is a frame in the space of the groups the shape being written
+// lies in, on the slide.
+func (c *pptx) onSlide(f pptxFrame) pptxFrame {
 	for i := len(c.groups) - 1; i >= 0; i-- {
 		f = c.groups[i].place(f)
 	}
