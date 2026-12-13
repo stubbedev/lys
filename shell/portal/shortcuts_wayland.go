@@ -35,13 +35,13 @@ func waylandShortcutsStarter(loop *waylandLoop) func(shortcutEvents) (shortcutBi
 	}
 }
 
-func (w waylandShortcuts) register(key, id, appID, description, trigger string) (func(), error) {
+func (w waylandShortcuts) register(key string, s deviceShortcut) (func(), error) {
 	type registered struct {
 		shortcut *app.GlobalShortcut
 		err      error
 	}
 	r, err := answerOnLoop(w.loop, func(a *app.Application, reply func(registered)) {
-		a.RegisterGlobalShortcut(id, appID, description, trigger, func(pressed bool, _ uint64) {
+		a.RegisterGlobalShortcut(s.id, s.appID, s.description, s.trigger, func(pressed bool, _ uint64) {
 			go w.events.pressed(key, pressed)
 		}, func(s *app.GlobalShortcut, err error) { reply(registered{s, err}) })
 	})
@@ -51,8 +51,8 @@ func (w waylandShortcuts) register(key, id, appID, description, trigger string) 
 	if r.err != nil {
 		return nil, r.err
 	}
-	s := r.shortcut
-	return func() { _ = w.loop.do(func(*app.Application) error { s.Destroy(); return nil }) }, nil
+	bound := r.shortcut
+	return func() { _ = w.loop.do(func(*app.Application) error { bound.Destroy(); return nil }) }, nil
 }
 
 // waylandHotkeys binds on the compositor's xx_hotkey_v1 through the

@@ -23,8 +23,8 @@ type fakeShortcuts struct {
 	unregistered dbustest.Var[[]string]
 }
 
-func (f *fakeShortcuts) register(key, id, appID, description, trigger string) (func(), error) {
-	f.registered.Update(func(r []string) []string { return append(r, appID+"/"+id+"|"+description+"|"+trigger) })
+func (f *fakeShortcuts) register(key string, s deviceShortcut) (func(), error) {
+	f.registered.Update(func(r []string) []string { return append(r, s.appID+"/"+s.id+"|"+s.description+"|"+s.trigger) })
 	return func() {
 		f.unregistered.Update(func(u []string) []string { return append(u, key) })
 	}, nil

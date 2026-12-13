@@ -62,10 +62,15 @@ type bindRequest struct {
 // configDevice registers shortcuts whose keys the compositor's config
 // binds (waylandShortcuts, hyprland-global-shortcuts-v1).
 type configDevice interface {
-	// register binds id for appID under key, the route its events carry,
-	// with the app's preferred trigger as a hint; the returned func
-	// unregisters it.
-	register(key, id, appID, description, trigger string) (unregister func(), err error)
+	// register binds s under key, the route its events carry; the
+	// returned func unregisters it.
+	register(key string, s deviceShortcut) (unregister func(), err error)
+}
+
+// deviceShortcut is a shortcut as a device binds it: the app's id for it,
+// the app, what it does, and the app's preferred trigger as a hint.
+type deviceShortcut struct {
+	id, appID, description, trigger string
 }
 
 // shortcutEvents is what the device reports by route: each press and
@@ -272,7 +277,10 @@ func (g *globalShortcuts) register(dev configDevice, session dbus.ObjectPath, ow
 		if ok {
 			continue
 		}
-		unregister, err := dev.register(key, s.ID, owner.name, stringOr(s.Props, "description", ""), stringOr(s.Props, "preferred_trigger", ""))
+		unregister, err := dev.register(key, deviceShortcut{
+			id: s.ID, appID: owner.name,
+			description: stringOr(s.Props, "description", ""), trigger: stringOr(s.Props, "preferred_trigger", ""),
+		})
 		if err != nil {
 			return fmt.Errorf("register %s: %w", s.ID, err)
 		}
