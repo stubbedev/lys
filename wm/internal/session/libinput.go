@@ -929,27 +929,33 @@ func (r *inputReader) addTaken(path string, t takenDevice) error {
 	return err
 }
 
+type retake struct {
+	path    string
+	dev     uintptr
+	request uint64
+}
+
 func (r *inputReader) lost(d *InputDevice) {
 	if r.suspended || r.closing || r.paths[d.node] != d.h {
 		return
 	}
-	path, dev := d.node, d.h
 	r.requests++
-	request := r.requests
-	r.adding[path] = request
+	k := retake{path: d.node, dev: d.h, request: r.requests}
+	r.adding[k.path] = k.request
 	r.work.Run(func() {
-		t := r.takeDevice(path)
+		t := r.takeDevice(k.path)
 		if t.err == nil && t.Inactive {
 			r.giveBack(t)
 			t = takenDevice{err: errPaused}
 		}
-		gone := t.err != nil && nodeGone(path)
-		r.handBack("the input device libinput dropped "+path, func() { r.retaken(path, dev, request, t, gone) }, t)
+		gone := t.err != nil && nodeGone(k.path)
+		r.handBack("the input device libinput dropped "+k.path, func() { r.retaken(k, t, gone) }, t)
 	})
 }
 
-func (r *inputReader) retaken(path string, dev uintptr, request uint64, t takenDevice, gone bool) {
-	if r.adding[path] != request || r.closing {
+func (r *inputReader) retaken(k retake, t takenDevice, gone bool) {
+	path, dev := k.path, k.dev
+	if r.adding[path] != k.request || r.closing {
 		r.letGo(t)
 		return
 	}
