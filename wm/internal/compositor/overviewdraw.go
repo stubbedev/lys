@@ -142,7 +142,7 @@ func (c *Compositor) drawOverviewWindow(pass *frame, o *output.Output, w *window
 	}
 	painted := len(pass.ops)
 	shown = c.paintWindow(pass, o, w, windowPaint{at: at, alpha: alpha, border: wholeBorder{}}, shown)
-	if w.layer == wm.LayerFullscreen && c.decor.Rounding > 0 {
+	if undecorated(w.layer) && c.decor.Rounding > 0 {
 		pass.roundBare(painted, deviceRect(o, at), deviceLength(o, c.decor.Rounding)*fadeStep(p))
 	}
 	from := len(pass.ops)

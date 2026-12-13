@@ -381,7 +381,7 @@ func (c *Compositor) dimAroundColor() render.Color {
 }
 
 func (c *Compositor) outerRadius(o *output.Output, w *window) float32 {
-	if w.layer == wm.LayerFullscreen || c.rounding(w) <= 0 {
+	if undecorated(w.layer) || c.rounding(w) <= 0 {
 		return 0
 	}
 	return deviceLength(o, c.rounding(w)+c.borderWidth(w))
@@ -412,7 +412,7 @@ func (c *Compositor) outline(o *output.Output, w *window) image.Rectangle {
 }
 
 func (c *Compositor) drawShadow(pass *frame, o *output.Output, w *window) {
-	if !c.shadowed(w) || w.layer == wm.LayerFullscreen {
+	if !c.shadowed(w) || undecorated(w.layer) {
 		return
 	}
 	c.paintShadow(pass, o, c.outline(o, w), c.outerRadius(o, w), c.shownShadow(w).Premultiply())
@@ -442,8 +442,12 @@ func (c *Compositor) paintShadow(pass *frame, o *output.Output, tile image.Recta
 	}
 }
 
+func undecorated(layer wm.PlacementLayer) bool {
+	return layer == wm.LayerFullscreen
+}
+
 func (c *Compositor) rounded(w *window) bool {
-	return c.rounding(w) > 0 && w.layer != wm.LayerFullscreen
+	return c.rounding(w) > 0 && !undecorated(w.layer)
 }
 
 func (c *Compositor) windowMask(o *output.Output, w *window) render.Mask {
@@ -495,7 +499,7 @@ func (c *Compositor) drawBorder(pass *frame, o *output.Output, w *window) {
 }
 
 func (c *Compositor) drawBorderIn(pass *frame, o *output.Output, w *window, outer, inner image.Rectangle) {
-	if c.borderWidth(w) <= 0 || w.layer == wm.LayerFullscreen {
+	if c.borderWidth(w) <= 0 || undecorated(w.layer) {
 		return
 	}
 	c.refreshBorder(w, c.frameTime)

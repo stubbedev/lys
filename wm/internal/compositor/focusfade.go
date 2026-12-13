@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/render"
-	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 type focusLook struct {
@@ -123,5 +122,5 @@ func (c *Compositor) borderTurn(w *window) float64 {
 }
 
 func (c *Compositor) borderMoving(w *window, now time.Duration) bool {
-	return !w.borderAngle.Done(now) || (c.loopingBorders() && w.border.Gradient() && w.layer != wm.LayerFullscreen)
+	return !w.borderAngle.Done(now) || (c.loopingBorders() && w.border.Gradient() && !undecorated(w.layer))
 }

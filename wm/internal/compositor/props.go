@@ -16,7 +16,7 @@ type frameInsets struct {
 }
 
 func (c *Compositor) insets(t toplevel, d *wm.Decision, look wm.WorkspaceLook, layer wm.PlacementLayer) frameInsets {
-	if layer == wm.LayerFullscreen {
+	if undecorated(layer) {
 		return frameInsets{}
 	}
 	return frameInsets{border: c.frameBorder(d, look), bar: c.titlebarHeight(t, layer)}
