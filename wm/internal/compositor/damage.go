@@ -714,14 +714,18 @@ const (
 )
 
 func resync(prev, cur []drawOp, pg, cg []opGroup) (skipPrev, skipCur int) {
+	return resyncBy(len(pg), len(cg), func(a, b int) bool { return sameGroup(prev, cur, pg[a], cg[b]) })
+}
+
+func resyncBy(np, nc int, same func(a, b int) bool) (skipPrev, skipCur int) {
 	for d := 1; d <= resyncWindow; d++ {
-		for a := max(0, d-len(cg)+1); a <= d && a < len(pg); a++ {
-			if sameGroup(prev, cur, pg[a], cg[d-a]) {
+		for a := max(0, d-nc+1); a <= d && a < np; a++ {
+			if same(a, d-a) {
 				return a, d - a
 			}
 		}
 	}
-	return min(resyncStep, len(pg)), min(resyncStep, len(cg))
+	return min(resyncStep, np), min(resyncStep, nc)
 }
 
 func (sc *scene) addGroups(ops []drawOp, groups []opGroup) {

@@ -138,14 +138,7 @@ func (cp *carryPlan) pair(prev, cur []drawOp, start, prevEnd, curEnd int, d imag
 }
 
 func resyncPair(prev, cur []drawOp, d image.Point) (skipPrev, skipCur int) {
-	for n := 1; n <= resyncWindow; n++ {
-		for a := max(0, n-len(cur)+1); a <= n && a < len(prev); a++ {
-			if pairs(&prev[a], &cur[n-a], d) {
-				return a, n - a
-			}
-		}
-	}
-	return min(resyncStep, len(prev)), min(resyncStep, len(cur))
+	return resyncBy(len(prev), len(cur), func(a, b int) bool { return pairs(&prev[a], &cur[b], d) })
 }
 
 func (cp *carryPlan) addUnsafe(ops []drawOp, partner []int, others []drawOp, shift, toward image.Point) {
