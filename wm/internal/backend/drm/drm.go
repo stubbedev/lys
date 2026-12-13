@@ -624,8 +624,7 @@ func (b *Backend) unrouteDisconnected(p connectorProbe, released []*Output) erro
 				return err
 			}
 			if !pl.taken && on == cr.id {
-				pl.set(r, "FB_ID", 0)
-				pl.set(r, "CRTC_ID", 0)
+				pl.detach(r)
 			}
 		}
 	}
@@ -1283,26 +1282,25 @@ func (o *Output) setMode(m kdrm.Mode, d backend.BitDepth, hdr backend.HDRMetadat
 	if err != nil {
 		return errors.Join(err, o.dropSignal(next))
 	}
-	size := image.Pt(int(m.HDisplay), int(m.VDisplay))
+	ms := modeset{mode: m, depth: d, blob: blob, signal: next}
 	refusals := make([]error, 0, len(layouts))
 	for _, l := range layouts {
-		buffers, restate, err := o.tryLayout(m, d, blob, size, l, next)
+		st, err := o.tryLayout(ms, l)
 		if own, how, ok := o.b.fallBack(l, err); ok {
 			o.b.report(fmt.Errorf("drm: %s in %+v scans out no linear buffer of the primary GPU, so its frames take %s: %w", o.Name(), modeOf(m), how, err))
-			l = own
-			buffers, restate, err = o.tryLayout(m, d, blob, size, l, next)
+			st, err = o.tryLayout(ms, own)
 		}
 		if err != nil {
-			l, buffers, restate, err = o.fallDown(m, d, blob, size, l, next, err)
+			st, err = o.fallDown(ms, st, err)
 		}
 		if err != nil {
 			refusals = append(refusals, err)
 			continue
 		}
 		if len(refusals) > 0 {
-			o.b.report(fmt.Errorf("drm: %s draws %v frames because earlier formats were refused: %w", o.Name(), l.format, errors.Join(refusals...)))
+			o.b.report(fmt.Errorf("drm: %s draws %v frames because earlier formats were refused: %w", o.Name(), st.layout.format, errors.Join(refusals...)))
 		}
-		return o.adoptMode(m, d, l, blob, buffers, next, restate)
+		return o.adoptMode(ms, st)
 	}
 	refusals = append(refusals, o.b.dev.DestroyBlob(blob), o.dropSignal(next))
 	if hdr.Active {
@@ -1314,26 +1312,43 @@ func (o *Output) setMode(m kdrm.Mode, d backend.BitDepth, hdr backend.HDRMetadat
 	return fmt.Errorf("drm: %s takes none of the 10-bit formats its primary plane offers: %w: %w", o.Name(), backend.ErrDepthUnsupported, errors.Join(refusals...))
 }
 
-func (o *Output) tryLayout(m kdrm.Mode, d backend.BitDepth, blob uint32, size image.Point, l layout, next signal) ([]*scanout, bool, error) {
-	buffers, err := o.allocateBuffers(size, l)
+type modeset struct {
+	mode   kdrm.Mode
+	depth  backend.BitDepth
+	blob   uint32
+	signal signal
+}
+
+func (ms modeset) size() image.Point {
+	return image.Pt(int(ms.mode.HDisplay), int(ms.mode.VDisplay))
+}
+
+type staged struct {
+	layout  layout
+	buffers []*scanout
+	restate bool
+}
+
+func (o *Output) tryLayout(ms modeset, l layout) (staged, error) {
+	buffers, err := o.allocateBuffers(ms.size(), l)
 	if err != nil {
-		return nil, false, fmt.Errorf("%v buffers: %w", l.format, err)
+		return staged{layout: l}, fmt.Errorf("%v buffers: %w", l.format, err)
 	}
 	if o.b.paused {
-		return buffers, false, nil
+		return staged{layout: l, buffers: buffers}, nil
 	}
-	lit, err := o.litIn(m, d)
+	lit, err := o.litIn(ms.mode, ms.depth)
 	if err != nil {
-		return nil, false, errors.Join(err, o.free(buffers))
+		return staged{layout: l}, errors.Join(err, o.free(buffers))
 	}
 	if lit {
-		return buffers, false, nil
+		return staged{layout: l, buffers: buffers}, nil
 	}
-	restate, err := o.testMode(m, d, blob, buffers[0], next)
+	restate, err := o.testMode(ms, buffers[0])
 	if err != nil {
-		return nil, false, errors.Join(&modifierRefusal{format: l.format, modifier: buffers[0].modifier, err: err}, o.free(buffers))
+		return staged{layout: l}, errors.Join(&modifierRefusal{format: l.format, modifier: buffers[0].modifier, err: err}, o.free(buffers))
 	}
-	return buffers, restate, nil
+	return staged{layout: l, buffers: buffers, restate: restate}, nil
 }
 
 type modifierRefusal struct {
@@ -1350,24 +1365,24 @@ func (e *modifierRefusal) Unwrap() error {
 	return e.err
 }
 
-func (o *Output) fallDown(m kdrm.Mode, d backend.BitDepth, blob uint32, size image.Point, l layout, next signal, err error) (layout, []*scanout, bool, error) {
+func (o *Output) fallDown(ms modeset, failed staged, err error) (staged, error) {
+	l := failed.layout
 	var refusals []error
 	for {
 		var r *modifierRefusal
 		if !refused(err) || !errors.As(err, &r) {
-			return l, nil, false, errors.Join(append(refusals, err)...)
+			return staged{layout: l}, errors.Join(append(refusals, err)...)
 		}
 		rest := withoutModifier(l.modifiers, r.modifier)
 		if len(rest) == 0 || len(rest) == len(l.modifiers) {
-			return l, nil, false, errors.Join(append(refusals, err)...)
+			return staged{layout: l}, errors.Join(append(refusals, err)...)
 		}
 		refusals = append(refusals, err)
 		l.modifiers = rest
-		var buffers []*scanout
-		var restate bool
-		if buffers, restate, err = o.tryLayout(m, d, blob, size, l, next); err == nil {
-			o.b.report(fmt.Errorf("drm: %s scans out %v frames in modifier %v, since the kernel refused the ones the driver preferred: %w", o.Name(), l.format, buffers[0].modifier, errors.Join(refusals...)))
-			return l, buffers, restate, nil
+		var st staged
+		if st, err = o.tryLayout(ms, l); err == nil {
+			o.b.report(fmt.Errorf("drm: %s scans out %v frames in modifier %v, since the kernel refused the ones the driver preferred: %w", o.Name(), l.format, st.buffers[0].modifier, errors.Join(refusals...)))
+			return st, nil
 		}
 	}
 }
@@ -1415,12 +1430,12 @@ func (o *Output) free(buffers []*scanout) error {
 	return errors.Join(errs...)
 }
 
-func (o *Output) testMode(m kdrm.Mode, d backend.BitDepth, blob uint32, s *scanout, next signal) (bool, error) {
+func (o *Output) testMode(ms modeset, s *scanout) (bool, error) {
 	mode, depth, modeBlob, kms, sig, restate := o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate
 	defer func() {
 		o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate = mode, depth, modeBlob, kms, sig, restate
 	}()
-	o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate = m, d, blob, kmsModeset, next, false
+	o.mode, o.depth, o.modeBlob, o.kms, o.signal, o.restate = ms.mode, ms.depth, ms.blob, kmsModeset, ms.signal, false
 	if o.bpcRetry {
 		o.bpcRefused, o.bpcRetry = false, false
 	}
@@ -1542,14 +1557,14 @@ func stepDown(modes []kdrm.Mode, refusedMode kdrm.Mode) []kdrm.Mode {
 	return next
 }
 
-func (o *Output) adoptMode(m kdrm.Mode, d backend.BitDepth, l layout, blob uint32, buffers []*scanout, next signal, restate bool) error {
+func (o *Output) adoptMode(ms modeset, st staged) error {
 	clear(o.tested)
 	err := errors.Join(o.freeBuffers(), o.releaseSignal())
-	o.signal = next
+	o.signal = ms.signal
 	if o.modeBlob != 0 {
 		err = errors.Join(err, o.b.dev.DestroyBlob(o.modeBlob))
 	}
-	o.buffers, o.layout, o.mode, o.depth, o.modeBlob, o.enabled, o.kms, o.restate = buffers, l, m, d, blob, true, kmsModeset, restate
+	o.buffers, o.layout, o.mode, o.depth, o.modeBlob, o.enabled, o.kms, o.restate = st.buffers, st.layout, ms.mode, ms.depth, ms.blob, true, kmsModeset, st.restate
 	return err
 }
 
@@ -1657,10 +1672,7 @@ func (o *Output) powerOff() error {
 			o.clock.Cancel()
 			return nil
 		}
-		if errors.Is(err, unix.EBUSY) {
-			err = o.b.dev.Commit(r, kdrm.AtomicAllowModeset, 0)
-		}
-		if err != nil {
+		if err := o.b.modesetBlockingIfBusy(r, err); err != nil {
 			return fmt.Errorf("drm: power off %s: %w", o.Name(), err)
 		}
 	}
@@ -1785,25 +1797,25 @@ func (b *Backend) lightStarved() error {
 }
 
 func (o *Output) commitDisable(r *kdrm.Request) error {
-	err := o.b.dev.Commit(r, kdrm.AtomicAllowModeset|kdrm.AtomicNonblock, 0)
-	if !errors.Is(err, unix.EBUSY) {
-		return err
+	return o.b.modesetBlockingIfBusy(r, o.b.dev.Commit(r, kdrm.AtomicAllowModeset|kdrm.AtomicNonblock, 0))
+}
+
+func (b *Backend) modesetBlockingIfBusy(r *kdrm.Request, nonblocking error) error {
+	if !errors.Is(nonblocking, unix.EBUSY) {
+		return nonblocking
 	}
-	return o.b.dev.Commit(r, kdrm.AtomicAllowModeset, 0)
+	return b.dev.Commit(r, kdrm.AtomicAllowModeset, 0)
 }
 
 func (o *Output) detach() {
 	for i, ov := range o.overlays {
 		if o.overlayShown[i] != nil {
-			ov.set(&o.b.req, "FB_ID", 0)
-			ov.set(&o.b.req, "CRTC_ID", 0)
+			ov.detach(&o.b.req)
 		}
 	}
-	o.primary.set(&o.b.req, "FB_ID", 0)
-	o.primary.set(&o.b.req, "CRTC_ID", 0)
+	o.primary.detach(&o.b.req)
 	if c := o.cursor; c != nil {
-		c.plane.set(&o.b.req, "FB_ID", 0)
-		c.plane.set(&o.b.req, "CRTC_ID", 0)
+		c.plane.detach(&o.b.req)
 		c.queued, c.front, c.dirty = nil, nil, true
 	}
 }
@@ -2423,6 +2435,11 @@ func (o *Output) frame(s *scanout, fence backend.Fence) {
 	o.addVRR(r)
 }
 
+func (p *plane) detach(r *kdrm.Request) {
+	p.set(r, "FB_ID", 0)
+	p.set(r, "CRTC_ID", 0)
+}
+
 func (p *plane) setPosition(r *kdrm.Request, at image.Point) {
 	p.set(r, "CRTC_X", uint64(int64(at.X))) //nolint:gosec // signed plane positions travel as two's complement
 	p.set(r, "CRTC_Y", uint64(int64(at.Y))) //nolint:gosec // signed plane positions travel as two's complement
@@ -2866,8 +2883,7 @@ func (b *Backend) Reclaim() error {
 	r.Reset()
 	for _, p := range b.planes {
 		if !p.taken {
-			p.set(r, "FB_ID", 0)
-			p.set(r, "CRTC_ID", 0)
+			p.detach(r)
 		}
 	}
 	if err := b.dev.Commit(r, kdrm.AtomicAllowModeset, 0); err != nil {

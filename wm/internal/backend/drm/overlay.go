@@ -304,8 +304,7 @@ func (o *Output) addOverlay() {
 		case next != nil:
 			o.placeOverlay(p, next.test)
 		default:
-			p.set(r, "FB_ID", 0)
-			p.set(r, "CRTC_ID", 0)
+			p.detach(r)
 		}
 	}
 }

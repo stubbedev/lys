@@ -199,8 +199,7 @@ func (c *cursor) add() {
 	whole := o.kms != kmsFlip
 	if !want.shown {
 		if whole || was.shown {
-			p.set(r, "FB_ID", 0)
-			p.set(r, "CRTC_ID", 0)
+			p.detach(r)
 		}
 		return
 	}

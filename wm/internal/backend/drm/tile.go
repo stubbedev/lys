@@ -313,8 +313,7 @@ func (o *Output) detachTiles(r *kdrm.Request) {
 		if !t.bound() {
 			continue
 		}
-		t.primary.set(r, "FB_ID", 0)
-		t.primary.set(r, "CRTC_ID", 0)
+		t.primary.detach(r)
 		t.crtc.set(r, "ACTIVE", 0)
 	}
 }
