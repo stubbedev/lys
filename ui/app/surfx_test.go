@@ -62,12 +62,16 @@ type closableHost struct {
 
 func (f *closableHost) Closed() bool { return f.closed }
 
+func (f *closableHost) Close() {
+	f.closes++
+	f.closed = true
+}
+
 // exitHarness couples a wire-free hostWindow with the animation state
 // newHostWindow installs for animated kinds, over a closable host.
 type exitHarness struct {
-	ph        *paintHarness
-	host      *closableHost
-	destroyed int
+	ph   *paintHarness
+	host *closableHost
 }
 
 func newExitHarness(t *testing.T, c *animClock, kind surfx.Kind) *exitHarness {
@@ -89,10 +93,6 @@ func newExitHarness(t *testing.T, c *animClock, kind surfx.Kind) *exitHarness {
 	ph.wnd.morph = widget.NewMorph(root)
 	ph.wnd.router.Root = ph.wnd.morph
 	ph.wnd.fx = surfx.NewCoordinator(ph.wnd.anim, kind, ph.wnd, func() bool { return true })
-	ph.wnd.destroy = func() {
-		h.destroyed++
-		host.closed = true
-	}
 	return h
 }
 
@@ -120,7 +120,7 @@ func TestLayerOverlayExitKeepsLoopParkedBetweenFrames(t *testing.T) {
 	if got := hw.morph.Reveal(); got != 1 {
 		t.Fatalf("rest alpha = %v, want 1", got)
 	}
-	if h.destroyed != 0 {
+	if h.host.closes != 0 {
 		t.Fatal("a completed enter destroyed the surface")
 	}
 
@@ -145,15 +145,15 @@ func TestLayerOverlayExitKeepsLoopParkedBetweenFrames(t *testing.T) {
 		if frames > 1000 {
 			t.Fatal("exit tween never landed")
 		}
-		if h.destroyed > 1 {
-			t.Fatalf("destroyed %d times mid-exit", h.destroyed)
+		if h.host.closes > 1 {
+			t.Fatalf("destroyed %d times mid-exit", h.host.closes)
 		}
 	}
 	if frames == 0 {
 		t.Error("exit tween held no wake deadlines; the exit would never paint")
 	}
-	if h.destroyed != 1 {
-		t.Errorf("destroyed %d times, want exactly 1 after the last frame", h.destroyed)
+	if h.host.closes != 1 {
+		t.Errorf("destroyed %d times, want exactly 1 after the last frame", h.host.closes)
 	}
 	if !h.host.closed {
 		t.Error("raw close did not flip the host's closed flag")
@@ -201,8 +201,8 @@ func TestDismissedWindowSealsInputAndIgnoresDoubleClose(t *testing.T) {
 	}
 	for c.step() {
 	}
-	if h.destroyed != 1 {
-		t.Errorf("destroyed %d times, want exactly 1", h.destroyed)
+	if h.host.closes != 1 {
+		t.Errorf("destroyed %d times, want exactly 1", h.host.closes)
 	}
 	if _, ok := c.clock.Next(anim.PaceTimer); ok {
 		t.Error("schedule not drained")
@@ -255,7 +255,7 @@ func TestExitTweenPaintsFadingFrames(t *testing.T) {
 	if last := alphas[len(alphas)-1]; last != 0 {
 		t.Errorf("final alpha = %v, want 0", last)
 	}
-	if h.destroyed != 1 {
-		t.Errorf("destroyed %d times, want 1 after the last frame", h.destroyed)
+	if h.host.closes != 1 {
+		t.Errorf("destroyed %d times, want 1 after the last frame", h.host.closes)
 	}
 }

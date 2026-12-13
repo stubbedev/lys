@@ -103,11 +103,15 @@ func TestSetFocusOnClosedSurface(t *testing.T) {
 	}
 }
 
-// TestLockHostCloser: the raw teardown of a lock host destroys its
-// lock surface, like the layer and toplevel hosts' closers.
-func TestLockHostCloser(t *testing.T) {
-	if hostCloser(&lockHost{}) == nil {
-		t.Error("lock hosts need a closer for the window teardown path")
+// TestDestroyClosesTheHost: the landing of a window's exit is its
+// host's own raw teardown, once, and leaves the surface to the reaping
+// pass.
+func TestDestroyClosesTheHost(t *testing.T) {
+	host := &fakeHost{}
+	w := &hostWindow{host: host}
+	w.Destroy()
+	if host.closes != 1 || host.destroyed != 0 {
+		t.Errorf("closes = %d, destroyed = %d; want the host closed once and its surface kept", host.closes, host.destroyed)
 	}
 }
 

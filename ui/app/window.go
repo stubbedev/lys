@@ -85,15 +85,14 @@ type hostWindow struct {
 	// Exit/enter animation state. fx is nil for kinds that do not
 	// animate (plain toplevels open and close instantly). morph wraps
 	// the app's tree while fx exists, growing it from the window's
-	// center; destroy is the raw wire teardown
-	// the coordinator's exit lands into. exiting flips at Dismiss, so
+	// center; the host's Close is the raw wire teardown the
+	// coordinator's exit lands into. exiting flips at Dismiss, so
 	// input goes dead before the first fade frame and the loop keeps
 	// the window mapped and drawing until the tween finishes.
 	fx           *surfx.Coordinator
 	morph        *widget.Morph
 	enterStarted bool
 	exiting      bool
-	destroy      func()
 	// kick carries MarkFrame's repaint request from a tween callback
 	// (possibly on another goroutine) into the loop pass.
 	kick atomic.Bool
@@ -265,7 +264,7 @@ func opaqueFor(background render.Color, opaque bool) bool {
 	return opaque || background.A() == 255
 }
 
-func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, dnd *dragdrop.Controller, primary *primarySelection, clock *anim.Clock, animKind surfx.Kind, destroy func()) (*hostWindow, error) {
+func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, dnd *dragdrop.Controller, primary *primarySelection, clock *anim.Clock, animKind surfx.Kind) (*hostWindow, error) {
 	if initialScale < 1 {
 		initialScale = 1
 	}
@@ -279,7 +278,6 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		anim:      clock,
 		tip:       &tooltipCtl{since: time.Now()},
 		dirty:     true,
-		destroy:   destroy,
 	}
 	// Wire the scale state before anything can commit: with the
 	// fractional protocols the compositor's preferred_scale events (the
@@ -631,11 +629,7 @@ func (w *hostWindow) SealInput() {
 // Destroy implements surfx.Driver: the real teardown, reached only
 // when the exit tween has landed (or teardown interrupted it). The
 // next loop pass sees host.Closed and reaps the window.
-func (w *hostWindow) Destroy() {
-	if w.destroy != nil {
-		w.destroy()
-	}
-}
+func (w *hostWindow) Destroy() { w.host.Close() }
 
 // create builds one buffer of ext. The session arena owns the
 // release-event wiring.

@@ -54,11 +54,13 @@ type Host interface {
 	HostSurface() *wl.Surface
 }
 
-// surfaceOwner is a Host whose surface the loop owns: as it drops the
-// window, DestroySurface takes what is left of the surface off the wire,
-// its role and then the wl_surface, and HostSurface is nil afterwards.
+// surfaceOwner is a Host whose surface the loop owns: Close is the raw
+// wire teardown an exit lands into, and as the loop drops the window,
+// DestroySurface takes what is left of the surface off the wire, its
+// role and then the wl_surface, and HostSurface is nil afterwards.
 type surfaceOwner interface {
 	Host
+	Close()
 	DestroySurface()
 }
 

@@ -805,6 +805,7 @@ type layerHost struct {
 func (h *layerHost) EnsureUsable() error      { return h.ls.EnsureUsable() }
 func (h *layerHost) Closed() bool             { return h.ls.Closed() }
 func (h *layerHost) HostSurface() *wl.Surface { return h.ls.HostSurface() }
+func (h *layerHost) Close()                   { h.ls.Close() }
 func (h *layerHost) DestroySurface()          { h.ls.DestroySurface() }
 
 // Size returns the configured size, substituting the output mode for
@@ -830,7 +831,7 @@ func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget
 	hooks.onClosed = onClosed
 	ov := windowRoot(root)
 	ov.SetOn(a.inspectOn)
-	w, err := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind, hostCloser(host))
+	w, err := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind)
 	if err != nil {
 		return nil, err
 	}
@@ -867,21 +868,6 @@ func WindowRoot(root widget.Widget) widget.Widget { return windowRoot(root) }
 func windowRoot(root widget.Widget) *inspect.Overlay {
 	widget.SetStyleRoot(root)
 	return inspect.NewOverlay(root)
-}
-
-// hostCloser returns the raw wire teardown for a host: the layer
-// surface's or the xdg toplevel's destroy, without the app-level
-// Window handle's animated-close logic (which would recurse).
-func hostCloser(host Host) func() {
-	switch h := host.(type) {
-	case *layerHost:
-		return h.ls.Close
-	case *window.Window:
-		return h.Close
-	case *lockHost:
-		return h.s.Close
-	}
-	return nil
 }
 
 // outputWire maps an application-level output to its wl_output; nil
