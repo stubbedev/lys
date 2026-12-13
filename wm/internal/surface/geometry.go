@@ -9,7 +9,6 @@ import (
 )
 
 var (
-	errInvalidSize = errors.New("buffer is not a multiple of its scale")
 	errBadSize     = errors.New("viewport source is not integral and has no destination")
 	errOutOfBuffer = errors.New("viewport source extends outside the buffer")
 )
@@ -79,16 +78,22 @@ func (g geometry) size() image.Point {
 	return g.unscaled()
 }
 
-func (g geometry) validate(anyScale bool) error {
+func (g geometry) fitsScale() bool {
+	if g.buffer == nil {
+		return true
+	}
+	_, viewported := g.source.get()
+	_, scaled := g.dest.get()
+	size := g.transform.Size(g.buffer.Size())
+	return viewported || scaled || (size.X%int(g.scale) == 0 && size.Y%int(g.scale) == 0)
+}
+
+func (g geometry) validate() error {
 	if g.buffer == nil {
 		return nil
 	}
 	source, viewported := g.source.get()
 	_, scaled := g.dest.get()
-	size := g.transform.Size(g.buffer.Size())
-	if !anyScale && !viewported && !scaled && (size.X%int(g.scale) != 0 || size.Y%int(g.scale) != 0) {
-		return errInvalidSize
-	}
 	if !viewported {
 		return nil
 	}

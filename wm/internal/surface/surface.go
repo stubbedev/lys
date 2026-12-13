@@ -635,10 +635,11 @@ func (s *Surface) unapplied() []*state {
 
 func (s *Surface) checkSize() error {
 	g := s.geometry(s.unapplied()...)
-	err := g.validate(s.roleName == "" || s.roleName == CursorRole)
-	switch {
-	case errors.Is(err, errInvalidSize):
+	if s.roleName != "" && s.roleName != CursorRole && !g.fitsScale() {
 		return s.protocolError(sw.WlSurfaceErrorInvalidSize, "buffer %v is not a multiple of scale %d", g.buffer.Size(), g.scale)
+	}
+	err := g.validate()
+	switch {
 	case errors.Is(err, errBadSize):
 		return s.viewport.badSize(g.src())
 	case errors.Is(err, errOutOfBuffer):
