@@ -534,13 +534,13 @@ func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 	head.AddClass("treeman-detail-head")
 	head.AddAction(v.badge(wt.State, treemanLookOf(bucket).variant))
 	group.Append(head)
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-repo"), repo.Repo, false))
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), i18n.T(treemanLookOf(bucket).label), false))
+	group.Append(v.field(i18n.T("dropdown-treeman-detail-repo"), repo.Repo))
+	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), i18n.T(treemanLookOf(bucket).label)))
 	if wt.Slug != "" {
-		group.Append(v.field(i18n.T("dropdown-treeman-detail-slug"), wt.Slug, false))
+		group.Append(v.field(i18n.T("dropdown-treeman-detail-slug"), wt.Slug))
 	}
 	if wt.Path != "" {
-		group.Append(v.field(i18n.T("dropdown-treeman-detail-path"), wt.Path, true))
+		group.Append(v.wrappingField(i18n.T("dropdown-treeman-detail-path"), wt.Path))
 	}
 	v.details.Append(card, false)
 	if wt.Path != "" {
@@ -553,12 +553,20 @@ func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 }
 
 // field is one key/value row: the value over its key, as an Item's
-// title over its description; the path wraps instead of truncating.
-func (v *treemanView) field(key, value string, wrap bool) *widget.Item {
+// title over its description, truncated.
+func (v *treemanView) field(key, value string) *widget.Item {
 	it := widget.NewItem(v.font, value, key)
 	it.SetSmall(true)
-	it.SetEllipsize(!wrap)
+	it.SetEllipsize(true)
 	it.AddClass("treeman-detail-field")
+	return it
+}
+
+// wrappingField is a field whose value wraps instead of truncating: a
+// path.
+func (v *treemanView) wrappingField(key, value string) *widget.Item {
+	it := v.field(key, value)
+	it.SetEllipsize(false)
 	return it
 }
 
