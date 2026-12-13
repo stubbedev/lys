@@ -364,7 +364,7 @@ func (c *Compositor) recordWindow(f *frame, w *window, kind wm.CaptureKind) {
 		f.FillRect(deviceRect(w.output, w.rect), opaque)
 		return
 	}
-	c.drawTree(f, w.output, w.top.Surface(), c.windowOrigin(w), nil)
+	c.drawTree(f, w.output, plainTree(w.top.Surface(), c.windowOrigin(w)), nil)
 	c.drawPopups(f, w.output, c.popups(w), nil, popupBlur{})
 }
 

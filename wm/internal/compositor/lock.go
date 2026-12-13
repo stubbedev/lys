@@ -96,7 +96,7 @@ func (c *Compositor) drawLocked(pass *frame, o *output.Output, shown []*surface.
 		pass.FillRect(image.Rectangle{Max: o.PixelSize()}, c.lockColour())
 	}
 	if s != nil {
-		shown = c.drawTree(pass, o, s.Surface(), flat(o.Position()), shown)
+		shown = c.drawTree(pass, o, plainTree(s.Surface(), flat(o.Position())), shown)
 	}
 	if alpha < 1 {
 		pass.fade(from, float32(alpha))

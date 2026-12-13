@@ -281,13 +281,14 @@ func (p *pendingBlur) stale(below []drawOp, to colorOut) bool {
 	return cache.stale || cache.area != p.area || cache.spec != p.spec || cache.to != to || !slices.Equal(cache.below, below) || len(cache.chain) == 0
 }
 
-func (c *Compositor) drawBlurRegion(pass *frame, o *output.Output, s *surface.Surface, org origin, m render.Mask, look *wm.Look) {
+func (c *Compositor) drawBlurRegion(pass *frame, o *output.Output, t tree) {
+	s := t.root
 	if c.effects.BlurRegion(s).Empty() {
 		return
 	}
 	sc := c.sceneOf(o)
-	sc.blurs.shape = c.appendBlurRegion(sc.blurs.shape[:0], o, s, org)
-	c.drawBlur(pass, o, glassDraw{surface: s, shape: sc.blurs.shape, extent: org.texels(o, s), mask: m, alpha: c.alphaOf(s), look: look})
+	sc.blurs.shape = c.appendBlurRegion(sc.blurs.shape[:0], o, s, t.at)
+	c.drawBlur(pass, o, glassDraw{surface: s, shape: sc.blurs.shape, extent: t.at.texels(o, s), mask: t.mask, alpha: c.alphaOf(s), look: t.look})
 }
 
 func (c *Compositor) appendBlurRegion(rects []image.Rectangle, o *output.Output, s *surface.Surface, org origin) []image.Rectangle {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/inputmethod"
 	"github.com/stubbedev/lys/wm/internal/output"
-	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
 )
 
@@ -114,7 +113,7 @@ func (c *Compositor) drawInputPopups(pass *frame, o *output.Output, shown []*sur
 		errs = append(errs, p.tell())
 		if p.at.Overlaps(o.Logical()) {
 			rims := len(pass.rims)
-			shown = c.drawBlurredTree(pass, o, p.popup.Surface, flat(p.at.Min), shown, render.Mask{}, 1, &c.decor.Blur.Look)
+			shown = c.drawTree(pass, o, plainTree(p.popup.Surface, flat(p.at.Min)).blurringRegions(&c.decor.Blur.Look), shown)
 			errs = append(errs, c.drawRims(pass, o, rims))
 		}
 	}

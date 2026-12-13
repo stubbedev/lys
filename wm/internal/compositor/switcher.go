@@ -247,7 +247,7 @@ func (c *Compositor) refreshSwitcherThumb(o *output.Output, sw *switcher, t *swi
 	}
 	f := &sw.scratch
 	f.ops = f.ops[:0]
-	t.surfaces = c.drawClippedTree(f, o, t.w.top.Surface(), c.windowOrigin(t.w), t.surfaces[:0], c.windowMask(o, t.w), 1)
+	t.surfaces = c.drawTree(f, o, plainTree(t.w.top.Surface(), c.windowOrigin(t.w)).clipped(c.windowMask(o, t.w), 1), t.surfaces[:0])
 	f.remap(0, deviceRect(o, t.w.rect), image.Rectangle{Max: size})
 	sw.region[0] = image.Rectangle{Max: size}
 	pass, err := c.renderer.Begin(t.target, sw.region[:])

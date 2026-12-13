@@ -287,7 +287,7 @@ func (c *Compositor) drawLayer(pass *frame, o *output.Output, e *layer, shown []
 			}
 		}
 	}
-	shown = c.drawBlurredTree(pass, o, e.surface.Surface(), flat(e.bounds().Min), shown, mask, opacity, look)
+	shown = c.drawTree(pass, o, plainTree(e.surface.Surface(), flat(e.bounds().Min)).clipped(mask, opacity).blurringRegions(look), shown)
 	if err := c.drawRims(pass, o, rims); err != nil {
 		c.report(fmt.Errorf("compositor: the rim of the %q layer surface: %w", e.surface.Namespace(), err))
 	}

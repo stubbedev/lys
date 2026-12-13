@@ -496,9 +496,9 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, p win
 	}
 	tree := len(pass.ops)
 	if c.honoursBlurRegions(w) {
-		shown = c.drawBlurredTree(pass, o, top, c.windowOrigin(w), shown, mask, c.shownOpacity(w), look)
+		shown = c.drawTree(pass, o, plainTree(top, c.windowOrigin(w)).clipped(mask, c.shownOpacity(w)).blurringRegions(look), shown)
 	} else {
-		shown = c.drawClippedTree(pass, o, top, c.windowOrigin(w), shown, mask, c.shownOpacity(w))
+		shown = c.drawTree(pass, o, plainTree(top, c.windowOrigin(w)).clipped(mask, c.shownOpacity(w)), shown)
 	}
 	c.stretchStale(pass, o, tree, w)
 	if c.dimsInactive(w) {
@@ -575,9 +575,9 @@ func (c *Compositor) drawPopups(pass *frame, o *output.Output, popups []placedPo
 			c.drawBlur(pass, o, glassDraw{surface: s, shape: c.sceneOf(o).blurs.one(under), extent: under, mask: c.popupMask(o, under), alpha: c.alphaOf(s), look: blur.look})
 		}
 		if blur.regions {
-			shown = c.drawBlurredTree(pass, o, s, flat(p.origin), shown, render.Mask{}, 1, blur.look)
+			shown = c.drawTree(pass, o, plainTree(s, flat(p.origin)).blurringRegions(blur.look), shown)
 		} else {
-			shown = c.drawTree(pass, o, s, flat(p.origin), shown)
+			shown = c.drawTree(pass, o, plainTree(s, flat(p.origin)), shown)
 		}
 		if err := c.drawRims(pass, o, rims); err != nil {
 			c.report(fmt.Errorf("compositor: the rim of a popup: %w", err))
@@ -593,42 +593,48 @@ func (c *Compositor) popupMask(o *output.Output, under image.Rectangle) render.M
 	return render.Mask{Keep: render.RoundRect{Rect: under, Radius: deviceLength(o, c.decor.Rounding)}}
 }
 
-func (c *Compositor) drawTree(pass *frame, o *output.Output, s *surface.Surface, org origin, shown []*surface.Surface) []*surface.Surface {
-	return c.drawClippedTree(pass, o, s, org, shown, render.Mask{}, 1)
+type tree struct {
+	root  *surface.Surface
+	at    origin
+	mask  render.Mask
+	alpha float32
+	look  *wm.Look
 }
 
-func (c *Compositor) drawClippedTree(pass *frame, o *output.Output, s *surface.Surface, org origin, shown []*surface.Surface, m render.Mask, alpha float32) []*surface.Surface {
-	return c.drawSurfaces(pass, o, s, org, shown, treeStyle{mask: m, alpha: alpha})
+func plainTree(root *surface.Surface, at origin) tree {
+	return tree{root: root, at: at, alpha: 1}
 }
 
-func (c *Compositor) drawBlurredTree(pass *frame, o *output.Output, s *surface.Surface, org origin, shown []*surface.Surface, m render.Mask, alpha float32, look *wm.Look) []*surface.Surface {
-	return c.drawSurfaces(pass, o, s, org, shown, treeStyle{mask: m, alpha: alpha, regions: true, look: look})
+func (t tree) clipped(m render.Mask, alpha float32) tree {
+	t.mask, t.alpha = m, alpha
+	return t
 }
 
-type treeStyle struct {
-	mask    render.Mask
-	alpha   float32
-	regions bool
-	look    *wm.Look
+func (t tree) blurringRegions(look *wm.Look) tree {
+	t.look = look
+	return t
 }
 
-func (c *Compositor) drawSurfaces(pass *frame, o *output.Output, s *surface.Surface, org origin, shown []*surface.Surface, st treeStyle) []*surface.Surface {
+func (c *Compositor) drawTree(pass *frame, o *output.Output, t tree, shown []*surface.Surface) []*surface.Surface {
+	s, org := t.root, t.at
 	for member := range s.Stack() {
 		if member != s {
 			if sub := member.Subsurface(); sub != nil {
-				shown = c.drawSurfaces(pass, o, member, org.child(sub.Position()), shown, st)
+				child := t
+				child.root, child.at = member, org.child(sub.Position())
+				shown = c.drawTree(pass, o, child, shown)
 			}
 			continue
 		}
-		t, ok := c.textures[s]
+		tex, ok := c.textures[s]
 		if !ok {
 			continue
 		}
-		if st.regions {
-			c.drawBlurRegion(pass, o, s, org, st.mask, st.look)
+		if t.look != nil {
+			c.drawBlurRegion(pass, o, t)
 		}
-		dst, alpha := org.texels(o, s), c.alphaOf(s)*st.alpha
-		t.draw(c, pass, surfaceDraw{s: s, dst: dst, alpha: alpha, mask: st.mask})
+		dst, alpha := org.texels(o, s), c.alphaOf(s)*t.alpha
+		tex.draw(c, pass, surfaceDraw{s: s, dst: dst, alpha: alpha, mask: t.mask})
 		pass.keepVisible(s, c.hyprSurfaces.VisibleRegion(s))
 		shown = append(shown, s)
 	}

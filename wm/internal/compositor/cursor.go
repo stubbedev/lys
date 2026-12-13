@@ -193,7 +193,7 @@ func (c *Compositor) drawCursor(pass *frame, o *output.Output, shown []*surface.
 	switch cur := c.seat.Cursor().(type) {
 	case seat.SurfaceCursor:
 		at := c.cursor.pixel().Sub(cur.Hotspot)
-		return c.drawTree(pass, o, cur.Surface, flat(at), shown), nil
+		return c.drawTree(pass, o, plainTree(cur.Surface, flat(at)), shown), nil
 	case seat.HiddenCursor:
 		return shown, nil
 	}

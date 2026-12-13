@@ -76,7 +76,7 @@ func (c *Compositor) layerSnapshot(l *layer) (*snapshot, error) {
 		return nil, nil
 	}
 	var f frame
-	c.drawTree(&f, l.output, l.surface.Surface(), flat(l.bounds().Min), nil)
+	c.drawTree(&f, l.output, plainTree(l.surface.Surface(), flat(l.bounds().Min)), nil)
 	if len(f.ops) == 0 {
 		return nil, nil
 	}

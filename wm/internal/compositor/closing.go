@@ -197,7 +197,7 @@ func (c *Compositor) snapshot(w *window, border snapshotBorder) (*snapshot, erro
 		return nil, nil
 	}
 	var f frame
-	c.drawClippedTree(&f, o, w.top.Surface(), c.windowOrigin(w), nil, c.windowMask(o, w), c.opacity(w))
+	c.drawTree(&f, o, plainTree(w.top.Surface(), c.windowOrigin(w)).clipped(c.windowMask(o, w), c.opacity(w)), nil)
 	c.stretchStale(&f, o, 0, w)
 	if !slices.ContainsFunc(f.ops, func(op drawOp) bool { return op.surface != nil }) {
 		return nil, nil

@@ -311,7 +311,7 @@ func (c *Compositor) xConfigured(s wm.State, win *window, w *xwayland.Window, as
 func (c *Compositor) drawUnmanaged(pass *frame, o *output.Output, shown []*surface.Surface) []*surface.Surface {
 	for _, w := range c.unmanaged {
 		if c.fromX(w.Rect()).Overlaps(o.Logical()) {
-			shown = c.drawTree(pass, o, w.Surface(), c.unmanagedOrigin(w), shown)
+			shown = c.drawTree(pass, o, plainTree(w.Surface(), c.unmanagedOrigin(w)), shown)
 		}
 	}
 	return shown

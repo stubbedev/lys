@@ -157,7 +157,7 @@ func (c *Compositor) drawDragIcon(pass *frame, o *output.Output, shown []*surfac
 	if !ok || !at.extent(icon.TreeBounds()).Overlaps(o.Logical()) {
 		return shown
 	}
-	return c.drawTree(pass, o, icon, at, shown)
+	return c.drawTree(pass, o, plainTree(icon, at), shown)
 }
 
 func (c *Compositor) dragIcon() (*surface.Surface, origin, bool) {

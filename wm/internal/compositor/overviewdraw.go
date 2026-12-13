@@ -321,7 +321,7 @@ func (c *Compositor) thumbFilter(o *output.Output, v *overviewView, size image.P
 }
 
 func (c *Compositor) drawThumbMember(f *frame, o *output.Output, m thumbMember, shown []*surface.Surface) []*surface.Surface {
-	return c.drawClippedTree(f, o, m.w.top.Surface(), c.windowOrigin(m.w), shown, c.windowMask(o, m.w), c.opacity(m.w))
+	return c.drawTree(f, o, plainTree(m.w.top.Surface(), c.windowOrigin(m.w)).clipped(c.windowMask(o, m.w), c.opacity(m.w)), shown)
 }
 
 func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overviewThumb) error {
@@ -334,7 +334,7 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 	f.ops = f.ops[:0]
 	bounds := deviceRect(o, o.Logical())
 	for e := range c.layersAt(o, belowWindows) {
-		c.drawTree(f, o, e.surface.Surface(), flat(e.bounds().Min), nil)
+		c.drawTree(f, o, plainTree(e.surface.Surface(), flat(e.bounds().Min)), nil)
 	}
 	shown := t.surfaces[:0]
 	for _, m := range t.members {
@@ -343,7 +343,7 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 		}
 	}
 	for e := range c.layersAt(o, aboveWindows) {
-		c.drawTree(f, o, e.surface.Surface(), flat(e.bounds().Min), nil)
+		c.drawTree(f, o, plainTree(e.surface.Surface(), flat(e.bounds().Min)), nil)
 	}
 	for _, m := range t.members {
 		if m.fullscreen {
