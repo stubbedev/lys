@@ -26,28 +26,27 @@ const (
 	maxOutgoing  = 8
 )
 
+var textTargets = [...]struct{ atom, mime string }{
+	{atom: "UTF8_STRING", mime: "text/plain;charset=utf-8"},
+	{atom: "TEXT", mime: "text/plain"},
+}
+
 func mimeOf(atom string) (string, bool) {
-	switch {
-	case atom == "UTF8_STRING":
-		return "text/plain;charset=utf-8", true
-	case atom == "TEXT":
-		return "text/plain", true
-	case strings.Contains(atom, "/"):
-		return atom, true
+	for _, t := range textTargets {
+		if t.atom == atom {
+			return t.mime, true
+		}
 	}
-	return "", false
+	return atom, strings.Contains(atom, "/")
 }
 
 func atomOf(mime string) (string, bool) {
-	switch {
-	case mime == "text/plain;charset=utf-8":
-		return "UTF8_STRING", true
-	case mime == "text/plain":
-		return "TEXT", true
-	case strings.Contains(mime, "/"):
-		return mime, true
+	for _, t := range textTargets {
+		if t.mime == mime {
+			return t.atom, true
+		}
 	}
-	return "", false
+	return mime, strings.Contains(mime, "/")
 }
 
 type selection struct {
