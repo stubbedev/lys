@@ -398,3 +398,5 @@ func (e *Expander) CursorName() string {
 }
 
 func (e *Expander) hoverState() style.State { return stateIf(e.hovered, style.Hover) }
+
+func (e *Expander) elementName() string { return "expander" }

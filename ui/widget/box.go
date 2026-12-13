@@ -1029,3 +1029,5 @@ func (b *Box) hitKid(i int, p Point) Widget {
 	}
 	return nil
 }
+
+func (b *Box) elementName() string { return "box" }

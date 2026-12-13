@@ -1620,3 +1620,9 @@ func (*Scroll) CursorName() string { return "" }
 func (s *Scroll) hoverState() style.State {
 	return stateIf(s.hovered, style.Hover) | stateIf(s.dragV || s.dragH, style.Active)
 }
+
+func (o *Overlay) elementName() string { return "overlay" }
+
+func (s *Scroll) elementName() string { return "scrolledwindow" }
+
+func (s *Stack) elementName() string { return "stack" }

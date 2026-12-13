@@ -699,3 +699,5 @@ func drawScaled(cv *render.Canvas, img image.Image, src image.Rectangle, dst ren
 	cv.DrawImageMapped(img, render.Rect{X: b.Min.X, Y: b.Min.Y, W: b.Dx(), H: b.Dy()}, m)
 	cv.PopClip(prev)
 }
+
+func (i *Image) elementName() string { return "image" }

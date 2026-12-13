@@ -568,3 +568,5 @@ func (l *SliderLook) TroughThickness() int {
 func (s *Slider) hoverState() style.State {
 	return stateIf(s.hovered, style.Hover) | stateIf(s.Pressed, style.Active)
 }
+
+func (s *Slider) elementName() string { return "scale" }

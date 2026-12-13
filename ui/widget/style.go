@@ -1523,7 +1523,7 @@ func PaintBoxLayers(cv *render.Canvas, w Widget) {
 }
 
 // SetElement overrides the element name the widget matches in
-// stylesheets. The default is the widget's own type name lowercased;
+// stylesheets. The default is its type's element name (elementNamer);
 // the app-level surfaces (dialog, popover, tooltip, toast) name
 // themselves with this in their constructors.
 func (n *node) SetElement(name string) {
@@ -1536,7 +1536,7 @@ func (n *node) SetElement(name string) {
 }
 
 // Element returns the element name the widget matches: the override
-// set with SetElement, else the lowercased Go type name.
+// set with SetElement, else its type's element name.
 func (n *node) Element() string {
 	if n.element != "" || n.self == nil {
 		return n.element
@@ -3382,86 +3382,20 @@ func fontPx(v *style.Values, def float64) float64 {
 	return def
 }
 
-// typeElementName returns the widget type's element name: GTK's CSS
-// node name where lys-ui has the GTK widget (an Icon is GtkImage's
-// image, a Scroll GtkScrolledWindow's scrolledwindow, a TextArea
-// GtkTextView's textview, a Slider GtkScale's scale, a List GtkListView's
-// listview, a RichLabel a label), so a GTK stylesheet applies as
-// written; else the lowercased Go type name. The list is pinned by
-// TestCSSElementNames; a type missing from the switch matches no
-// element selector — the same graceful no-op as an unknown name in a
-// stylesheet.
+// elementNamer is a widget type with an element name of its own:
+// GTK's CSS node name where GTK has the widget (a ToggleButton is a
+// button, a List a listview, a RichLabel a label), so a GTK stylesheet
+// applies as written. A widget embedding one, a ToggleButton over a
+// Button say, shares its node and its name. A type without one matches
+// no element selector, the same graceful no-op as an unknown name in a
+// stylesheet; SetElement names a node over its type's name.
+type elementNamer interface {
+	elementName() string
+}
+
 func typeElementName(w Widget) string {
-	switch w.(type) {
-	case *Box:
-		return "box"
-	case *Button, *ToggleButton, *ColorButton, *BarButton:
-		return "button"
-	case *Calendar:
-		return "calendar"
-	case *CheckButton:
-		return "checkbutton"
-	case *ColorChooser:
-		return "colorchooser"
-	case *Dropdown:
-		return "dropdown"
-	case *DropdownOf[any]:
-		return "dropdown"
-	case *Elevation:
-		return "elevation"
-	case *Entry:
-		return "entry"
-	case *Expander:
-		return "expander"
-	case *Fader:
-		return "fader"
-	case *Grid:
-		return "grid"
-	case *Icon:
-		return "image"
-	case *Image:
-		return "image"
-	case *Label:
-		return "label"
-	case *LevelBar:
-		return "levelbar"
-	case *List:
-		return "listview"
-	case *GridView:
-		return "gridview"
-	case *Inscription:
-		return "inscription"
-	case *listRow:
-		return "row"
-	case *Menu:
-		return "menu"
-	case *Notebook:
-		return "notebook"
-	case *Overlay:
-		return "overlay"
-	case *Paned:
-		return "paned"
-	case *ProgressBar:
-		return "progressbar"
-	case *RichLabel:
-		return "label"
-	case *Scroll:
-		return "scrolledwindow"
-	case *Separator:
-		return "separator"
-	case *Slider:
-		return "scale"
-	case *Spinner:
-		return "spinner"
-	case *Stack:
-		return "stack"
-	case *Switch:
-		return "switch"
-	case *TextArea:
-		return "textview"
-	case *Toast:
-		return "toast"
-	default:
-		return ""
+	if e, ok := w.(elementNamer); ok {
+		return e.elementName()
 	}
+	return ""
 }

@@ -73,3 +73,5 @@ func (g *GridView) MaxColumns() int { return g.maxCols }
 
 // Columns returns the column count of the last layout.
 func (g *GridView) Columns() int { return g.columns() }
+
+func (g *GridView) elementName() string { return "gridview" }

@@ -726,3 +726,5 @@ func PreloadThemeIcon(name string, size, num, denom int) error {
 func ThemeIconPreloaded(name string, size, num, denom int) bool {
 	return icons.Default().Cached(name, size, fracOf(num, denom))
 }
+
+func (i *Icon) elementName() string { return "image" }

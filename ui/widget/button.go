@@ -228,3 +228,5 @@ func (b *Button) AppendChildren(buf []Widget) []Widget {
 // appendStyleKids is the content the button's style passes down to
 // (styleKids); a method so an embedding type keeps it.
 func (b *Button) appendStyleKids(buf []Widget) []Widget { return append(buf, b.child) }
+
+func (b *Button) elementName() string { return "button" }

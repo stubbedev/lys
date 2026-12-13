@@ -484,3 +484,5 @@ func (c *ColorChooser) KeyAction(a KeyAction, mods Mods) {
 		c.colorChanged(false)
 	}
 }
+
+func (c *ColorChooser) elementName() string { return "colorchooser" }

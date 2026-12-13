@@ -144,3 +144,5 @@ func (p *ProgressBar) Role() Role { return RoleProgressBar }
 
 // HitTest returns the bar when p is inside its bounds.
 func (p *ProgressBar) HitTest(pt Point) Widget { return p.hitMeter(p, pt) }
+
+func (p *ProgressBar) elementName() string { return "progressbar" }

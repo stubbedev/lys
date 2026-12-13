@@ -87,3 +87,5 @@ func (f *Fader) SetEnabled(enabled bool) {
 	f.node.SetEnabled(enabled)
 	invalidateTree(f)
 }
+
+func (f *Fader) elementName() string { return "fader" }

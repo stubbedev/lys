@@ -1301,3 +1301,5 @@ func (l *RichLabel) HitTest(p Point) Widget {
 func (l *RichLabel) hoverState() style.State { return stateIf(l.hoverValid, style.Hover) }
 
 func (l *RichLabel) hasTextContent() bool { return l.text != "" }
+
+func (l *RichLabel) elementName() string { return "label" }

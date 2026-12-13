@@ -815,3 +815,5 @@ func (n *Notebook) KeyAction(a KeyAction, mods Mods) {
 }
 
 func (p *notebookTabPart) hoverState() style.State { return stateIf(p.hovered, style.Hover) }
+
+func (n *Notebook) elementName() string { return "notebook" }

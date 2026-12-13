@@ -203,3 +203,5 @@ func (e *Elevation) SetEnabled(enabled bool) {
 	e.node.SetEnabled(enabled)
 	invalidateTree(e)
 }
+
+func (e *Elevation) elementName() string { return "elevation" }

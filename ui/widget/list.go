@@ -1378,3 +1378,7 @@ func (l *List) movePixels(dy float64) bool {
 
 // CursorName asks for no shape of its own: only part of it is clickable.
 func (*List) CursorName() string { return "" }
+
+func (l *List) elementName() string { return "listview" }
+
+func (r *listRow) elementName() string { return "row" }

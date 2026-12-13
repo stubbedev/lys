@@ -535,3 +535,7 @@ func (s *Switch) hoverState() style.State { return stateIf(s.On(), style.Checked
 func (c *CheckButton) hoverState() style.State {
 	return stateIf(c.Checked(), style.Checked) | stateIf(c.Inconsistent(), style.Indeterminate)
 }
+
+func (c *CheckButton) elementName() string { return "checkbutton" }
+
+func (s *Switch) elementName() string { return "switch" }

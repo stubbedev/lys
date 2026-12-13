@@ -433,3 +433,5 @@ func (p *Paned) CursorName() string {
 func (p *Paned) hoverState() style.State {
 	return stateIf(p.hovered, style.Hover) | stateIf(p.pressed, style.Active)
 }
+
+func (p *Paned) elementName() string { return "paned" }

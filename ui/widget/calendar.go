@@ -763,3 +763,5 @@ func (c *Calendar) CursorName() string {
 	}
 	return cursorPointer
 }
+
+func (c *Calendar) elementName() string { return "calendar" }

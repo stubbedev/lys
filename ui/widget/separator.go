@@ -59,3 +59,5 @@ func (s *Separator) Paint(cv *render.Canvas) {
 
 // HitTest returns the separator when p is inside its bounds.
 func (s *Separator) HitTest(p Point) Widget { return s.HitLeaf(s, p) }
+
+func (s *Separator) elementName() string { return "separator" }

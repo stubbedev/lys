@@ -132,3 +132,5 @@ func (in *Inscription) HitTest(p Point) Widget { return in.HitLeaf(in, p) }
 
 // Role reads as a label.
 func (in *Inscription) Role() Role { return RoleLabel }
+
+func (i *Inscription) elementName() string { return "inscription" }

@@ -735,3 +735,5 @@ func (d *Dropdown) appendStyleKids(buf []Widget) []Widget {
 }
 
 func (d *Dropdown) hoverState() style.State { return stateIf(d.hovered, style.Hover) }
+
+func (d *Dropdown) elementName() string { return "dropdown" }
