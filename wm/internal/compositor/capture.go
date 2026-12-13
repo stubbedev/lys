@@ -316,12 +316,17 @@ func (c *Compositor) runCapture(k *capture) error {
 	return errors.Join(err, k.target.fill(c, k, func(err error) error { return k.done(at, err) }))
 }
 
-func (c *Compositor) outputDraw(o *output.Output, region image.Rectangle, cursor bool, kind wm.CaptureKind) func(render.Pass) error {
+type captureLook struct {
+	cursor bool
+	kind   wm.CaptureKind
+}
+
+func (c *Compositor) outputDraw(o *output.Output, region image.Rectangle, look captureLook) func(render.Pass) error {
 	return func(p render.Pass) error {
 		last := c.sceneOf(o).prev
 		to := c.captureOut(o)
-		(&frame{ops: c.blockedOut(last.ops[:last.cursorFrom], kind)}).replayFrom(p, region.Min, to)
-		if !cursor {
+		(&frame{ops: c.blockedOut(last.ops[:last.cursorFrom], look.kind)}).replayFrom(p, region.Min, to)
+		if !look.cursor {
 			return nil
 		}
 		var ops frame
@@ -337,14 +342,14 @@ func (c *Compositor) windowRegion(w *window) image.Rectangle {
 	return deviceRect(w.output, w.rect)
 }
 
-func (c *Compositor) windowDraw(w *window, cursor bool, kind wm.CaptureKind) func(render.Pass) error {
+func (c *Compositor) windowDraw(w *window, look captureLook) func(render.Pass) error {
 	return func(p render.Pass) error {
 		if w.output == nil {
 			return nil
 		}
 		var f frame
-		c.recordWindow(&f, w, kind)
-		if cursor {
+		c.recordWindow(&f, w, look.kind)
+		if look.cursor {
 			if _, err := c.drawCursor(&f, w.output, nil); err != nil {
 				return err
 			}

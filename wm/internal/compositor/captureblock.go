@@ -95,7 +95,7 @@ func (captureHints) OneshotSession(obj *slch.LysCaptureHintManagerV1, res *seic.
 	case s.captured || s.frame != nil && s.frame.state != frameIdle:
 		return obj.ProtocolError(slch.LysCaptureHintManagerV1ErrorAlreadyCaptured, "session@%d already captured a frame", res.Base().ID())
 	}
-	s.kind = wm.Screenshot
+	s.look.kind = wm.Screenshot
 	return nil
 }
 
@@ -107,6 +107,6 @@ func (captureHints) OneshotScreencopy(obj *slch.LysCaptureHintManagerV1, res *sw
 	case f.state != frameIdle:
 		return obj.ProtocolError(slch.LysCaptureHintManagerV1ErrorAlreadyCaptured, "frame@%d was already copied", res.Base().ID())
 	}
-	f.kind = wm.Screenshot
+	f.look.kind = wm.Screenshot
 	return nil
 }

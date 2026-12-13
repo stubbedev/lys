@@ -30,7 +30,7 @@ const (
 
 type captureSource interface {
 	area(c *Compositor) (*output.Output, image.Rectangle, bool)
-	paint(c *Compositor, o *output.Output, area image.Rectangle, cursor bool, kind wm.CaptureKind) (render.Color, func(render.Pass) error)
+	paint(c *Compositor, o *output.Output, area image.Rectangle, look captureLook) (render.Color, func(render.Pass) error)
 	capturedWindow() *window
 	capturedOutput() *output.Output
 	followsCast() bool
@@ -191,7 +191,7 @@ func (m imageCaptures) CreateSession(obj *seic.ExtImageCopyCaptureManagerV1, res
 	if err != nil {
 		return nil, err
 	}
-	return m.c.openCaptureSession(&captureSession{c: m.c, cl: m.cl, res: res, offer: m.offer, source: src, cursor: options&seic.ExtImageCopyCaptureManagerV1OptionsPaintCursors != 0})
+	return m.c.openCaptureSession(&captureSession{c: m.c, cl: m.cl, res: res, offer: m.offer, source: src, look: captureLook{cursor: options&seic.ExtImageCopyCaptureManagerV1OptionsPaintCursors != 0}})
 }
 
 func (c *Compositor) openCaptureSession(s *captureSession) (*captureSession, error) {
@@ -291,7 +291,7 @@ type captureSession struct {
 	res       *seic.ExtImageCopyCaptureSessionV1
 	offer     *dmabufOffer
 	source    captureSource
-	cursor    bool
+	look      captureLook
 	size      image.Point
 	frame     *captureFrame
 	scratch   captureScratch
@@ -301,7 +301,6 @@ type captureSession struct {
 	captured  bool
 	committed bool
 	stopped   bool
-	kind      wm.CaptureKind
 	blocked   []image.Rectangle
 }
 
@@ -312,8 +311,8 @@ func (src outputSource) area(c *Compositor) (*output.Output, image.Rectangle, bo
 	return src.output, c.captureRegion(src.output, image.Rectangle{}), true
 }
 
-func (src outputSource) paint(c *Compositor, o *output.Output, area image.Rectangle, cursor bool, kind wm.CaptureKind) (render.Color, func(render.Pass) error) {
-	return opaque, c.outputDraw(o, area, cursor, kind)
+func (src outputSource) paint(c *Compositor, o *output.Output, area image.Rectangle, look captureLook) (render.Color, func(render.Pass) error) {
+	return opaque, c.outputDraw(o, area, look)
 }
 
 func (src windowSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
@@ -327,8 +326,8 @@ func (src windowSource) area(c *Compositor) (*output.Output, image.Rectangle, bo
 	return w.output, c.windowRegion(w), true
 }
 
-func (src windowSource) paint(c *Compositor, _ *output.Output, _ image.Rectangle, cursor bool, kind wm.CaptureKind) (render.Color, func(render.Pass) error) {
-	return opaque, c.windowDraw(src.window, cursor, kind)
+func (src windowSource) paint(c *Compositor, _ *output.Output, _ image.Rectangle, look captureLook) (render.Color, func(render.Pass) error) {
+	return opaque, c.windowDraw(src.window, look)
 }
 
 func (src cursorSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
@@ -339,7 +338,7 @@ func (src cursorSource) area(c *Compositor) (*output.Output, image.Rectangle, bo
 	return o, src.session.box, true
 }
 
-func (cursorSource) paint(c *Compositor, o *output.Output, _ image.Rectangle, _ bool, _ wm.CaptureKind) (render.Color, func(render.Pass) error) {
+func (cursorSource) paint(c *Compositor, o *output.Output, _ image.Rectangle, _ captureLook) (render.Color, func(render.Pass) error) {
 	return render.Color(0), c.pointerDraw(o)
 }
 
@@ -347,7 +346,7 @@ func (goneSource) area(*Compositor) (*output.Output, image.Rectangle, bool) {
 	return nil, image.Rectangle{}, false
 }
 
-func (goneSource) paint(*Compositor, *output.Output, image.Rectangle, bool, wm.CaptureKind) (render.Color, func(render.Pass) error) {
+func (goneSource) paint(*Compositor, *output.Output, image.Rectangle, captureLook) (render.Color, func(render.Pass) error) {
 	return render.Color(0), func(render.Pass) error { return nil }
 }
 
@@ -390,14 +389,14 @@ func (s *captureSession) sync() error {
 
 func (s *captureSession) noteDamage(o *output.Output, frame *region.Set, cursorOnly bool) {
 	src := s.c.resolved(s.source).capturedOutput()
-	if s.stopped || src == nil || src != o || (cursorOnly && (!s.cursor || s.showsCursor(o))) {
+	if s.stopped || src == nil || src != o || (cursorOnly && (!s.look.cursor || s.showsCursor(o))) {
 		return
 	}
 	_, area, ok := s.target()
 	if !ok {
 		return
 	}
-	if s.kind == wm.Screenshot {
+	if s.look.kind == wm.Screenshot {
 		addDamage(&s.damage, frame, area)
 		return
 	}
@@ -430,14 +429,14 @@ func (c *Compositor) noteCommit(sf *surface.Surface, reshaped bool) error {
 	errs = append(errs, c.noteWindowCopies(sf, reshaped))
 	for _, s := range c.captureSessions {
 		w := c.resolved(s.source).capturedWindow()
-		if w == nil || s.stopped || !c.inWindow(w, sf) || s.kind == wm.Screencast && c.decision(w).BlockOutFrom.Blocks(s.kind) {
+		if w == nil || s.stopped || !c.inWindow(w, sf) || s.look.kind == wm.Screencast && c.decision(w).BlockOutFrom.Blocks(s.look.kind) {
 			continue
 		}
 		o, area, ok := s.target()
 		if !ok || area.Empty() {
 			continue
 		}
-		c.windowCommitDamage(w, sf, s.kind, reshaped, s.damage.Add)
+		c.windowCommitDamage(w, sf, s.look.kind, reshaped, s.damage.Add)
 		s.committed = true
 		errs = append(errs, c.wakeCaptures(o))
 	}
@@ -447,7 +446,7 @@ func (c *Compositor) noteCommit(sf *surface.Surface, reshaped bool) error {
 func (c *Compositor) noteCursor(o *output.Output, repaint bool) error {
 	var errs []error
 	for _, s := range c.captureSessions {
-		if !s.cursor || s.stopped {
+		if !s.look.cursor || s.stopped {
 			continue
 		}
 		to, area, ok := s.target()
@@ -581,7 +580,7 @@ func (f *captureFrame) run() error {
 	if o == nil {
 		return nil
 	}
-	clear, draw := s.source.paint(s.c, o, area, s.cursor, s.kind)
+	clear, draw := s.source.paint(s.c, o, area, s.look)
 	k := &capture{output: o, size: size, clear: clear, draw: draw, target: target, update: wholeUpdate{}}
 	f.start(k)
 	k.waits = func(*region.Set) bool {
@@ -600,7 +599,7 @@ func (f *captureFrame) run() error {
 		}
 		s.captured, s.committed = true, false
 		s.damage.Reset()
-		if !s.cursor {
+		if !s.look.cursor {
 			return nil
 		}
 		box, err := s.c.cursorBounds(o)

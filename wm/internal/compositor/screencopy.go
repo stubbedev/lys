@@ -76,7 +76,7 @@ func (m screencopyManager) frame(mgr *swsc.ZwlrScreencopyManagerV1, res *swsc.Zw
 		source = outputRegionSource{output: o, region: m.c.captureRegion(o, logical)}
 		since = m.c.screencopyDamageOf(mgr, o)
 	}
-	f := &copyFrame{c: m.c, events: wlrFrame{res}, source: source, cursor: cursor, since: since}
+	f := &copyFrame{c: m.c, events: wlrFrame{res}, source: source, look: captureLook{cursor: cursor}, since: since}
 	return screencopyCopy{f}, f.offer(m.dmabufs && res.Base().Version() >= 3)
 }
 
@@ -114,8 +114,8 @@ func (src outputRegionSource) area(c *Compositor) (*output.Output, image.Rectang
 	return src.output, src.region, c.outputLive(src.output)
 }
 
-func (src outputRegionSource) paint(c *Compositor, o *output.Output, area image.Rectangle, cursor bool, kind wm.CaptureKind) (render.Color, func(render.Pass) error) {
-	return opaque, c.outputDraw(o, area, cursor, kind)
+func (src outputRegionSource) paint(c *Compositor, o *output.Output, area image.Rectangle, look captureLook) (render.Color, func(render.Pass) error) {
+	return opaque, c.outputDraw(o, area, look)
 }
 
 type toplevelExports struct {
@@ -144,7 +144,7 @@ func (m toplevelExports) frame(res *shte.HyprlandToplevelExportFrameV1, cursor b
 	if w != nil && m.c.live(w) {
 		source = windowSource{w}
 	}
-	f := &copyFrame{c: m.c, events: hyprlandFrame{res}, source: source, cursor: cursor}
+	f := &copyFrame{c: m.c, events: hyprlandFrame{res}, source: source, look: captureLook{cursor: cursor}}
 	server.Track(res, &m.c.windowCopies, f)
 	return toplevelCopy{f}, f.offer(m.dmabufs)
 }
@@ -200,12 +200,11 @@ type copyFrame struct {
 	events    copyEvents
 	source    captureSource
 	size      image.Point
-	cursor    bool
+	look      captureLook
 	dmabufs   bool
 	damage    region.Set
 	committed bool
 	since     *screencopyDamage
-	kind      wm.CaptureKind
 	scratch   captureScratch
 	frameLife
 }
@@ -277,7 +276,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 	if err != nil {
 		return f.events.invalidBuffer(err)
 	}
-	clear, draw := f.source.paint(f.c, o, area, f.cursor, f.kind)
+	clear, draw := f.source.paint(f.c, o, area, f.look)
 	k := &capture{output: o, size: f.size, clear: clear, draw: draw, target: target, update: wholeUpdate{}}
 	f.start(k)
 	window := f.source.capturedWindow()
@@ -340,7 +339,7 @@ func (c *Compositor) noteWindowCopies(s *surface.Surface, reshaped bool) error {
 		if w == nil || f.state != frameCapturing || w.output == nil || !c.inWindow(w, s) {
 			continue
 		}
-		c.windowCommitDamage(w, s, f.kind, reshaped, f.damage.Add)
+		c.windowCommitDamage(w, s, f.look.kind, reshaped, f.damage.Add)
 		f.committed = true
 		if o := f.pending.output; c.sceneOf(o).replayable() {
 			errs = append(errs, c.wakeCaptures(o))
