@@ -156,8 +156,8 @@ func (u *shotUI) edit(shot shotthumb.Shot) {
 		Font:    u.font,
 		Px:      shotSizesOf(u.current().Styling).textPx,
 		Palette: markupPalette(u.current().Styling),
-		Save:    u.writer(true),
-		SaveAs:  u.writer(false),
+		Save:    u.copyWriter(),
+		SaveAs:  u.saveWriter(),
 		Closed:  func() { u.release(shot) },
 	}, shot.Image, shot.Path)
 	if err != nil {
@@ -180,23 +180,30 @@ func (u *shotUI) failedTo(key string) func(error) {
 	}
 }
 
-// writer encodes and writes an edited image off the loop and, when
-// copies, puts it on the clipboard back on the loop. A failed copy is
-// toasted: the image is saved all the same.
-func (u *shotUI) writer(copies bool) markup.Writer {
+// saveWriter encodes and writes an edited image off the loop.
+func (u *shotUI) saveWriter() markup.Writer {
 	return func(img *image.RGBA, path string, done func(error)) {
 		go func() {
 			err := screenshot.WritePNG(img, path)
-			var content transfer.Content
-			var encodeErr error
-			if err == nil && copies {
-				content, encodeErr = transfer.Image(img)
+			u.app.Invoke(func() { done(err) })
+		}()
+	}
+}
+
+// copyWriter is saveWriter that also puts the saved image on the
+// clipboard back on the loop. A failed copy is toasted: the image is
+// saved all the same.
+func (u *shotUI) copyWriter() markup.Writer {
+	return func(img *image.RGBA, path string, done func(error)) {
+		go func() {
+			if err := screenshot.WritePNG(img, path); err != nil {
+				u.app.Invoke(func() { done(err) })
+				return
 			}
+			content, encodeErr := transfer.Image(img)
 			u.app.Invoke(func() {
-				if err == nil && copies {
-					u.copyEdited(content, encodeErr)
-				}
-				done(err)
+				u.copyEdited(content, encodeErr)
+				done(nil)
 			})
 		}()
 	}
