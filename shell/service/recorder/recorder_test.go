@@ -326,25 +326,63 @@ func TestFormatElapsed(t *testing.T) {
 }
 
 func TestOutputPath(t *testing.T) {
-	t.Setenv("XDG_VIDEOS_DIR", "")
-	t.Setenv("HOME", "/home/u")
 	now := time.Date(2026, 10, 1, 9, 8, 7, 0, time.Local)
-	if got := recorder.OutputPath("", config.RecorderFormatMkv, now); got != "/home/u/Videos/lys-shell-20261001-090807.mkv" {
-		t.Errorf("default = %q", got)
+	if got, err := recorder.OutputPath("/custom", config.RecorderFormatMp4, now); err != nil || got != "/custom/lys-shell-20261001-090807.mp4" {
+		t.Errorf("configured = %q, %v", got, err)
 	}
-	if got := recorder.OutputPath("/custom", config.RecorderFormatMp4, now); got != "/custom/lys-shell-20261001-090807.mp4" {
-		t.Errorf("configured = %q", got)
+	if got, err := recorder.OutputPath("", config.RecorderFormatMkv, now); !errors.Is(err, recorder.ErrNoOutputDirectory) || got != "" {
+		t.Errorf("no directory = %q, %v; want ErrNoOutputDirectory", got, err)
 	}
-	t.Setenv("XDG_VIDEOS_DIR", "/vids")
-	if got := recorder.VideosDir(); got != "/vids" {
-		t.Errorf("env = %q", got)
+}
+
+func TestTheVideosDirectoryIsXDGsThenHomesAndNoneIsAnError(t *testing.T) {
+	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
+	for _, c := range []struct {
+		vars map[string]string
+		want string
+	}{
+		{map[string]string{"XDG_VIDEOS_DIR": "/vids", "HOME": "/home/u"}, "/vids"},
+		{map[string]string{"HOME": "/home/u"}, "/home/u/Videos"},
+	} {
+		if got, err := recorder.VideosDir(env(c.vars)); err != nil || got != c.want {
+			t.Errorf("%v: %q, %v; want %q", c.vars, got, err, c.want)
+		}
+	}
+	if got, err := recorder.VideosDir(env(nil)); !errors.Is(err, recorder.ErrNoOutputDirectory) || got != "" {
+		t.Errorf("an empty environment = %q, %v; want ErrNoOutputDirectory, not the working directory", got, err)
+	}
+	cfg := config.Defaults().Recorder
+	if got := recorder.WithVideosDir(cfg, "/vids").OutputDirectory; got != "/vids" {
+		t.Errorf("an unset output directory resolves to %q", got)
+	}
+	cfg.OutputDirectory = "/mine"
+	if got := recorder.WithVideosDir(cfg, "/vids").OutputDirectory; got != "/mine" {
+		t.Errorf("a configured output directory became %q", got)
+	}
+}
+
+func TestARecordingWithNoOutputDirectoryFailsToStart(t *testing.T) {
+	logged := logtest.Tee(t)
+	engine := &recordertest.Engine{}
+	s, log := newState(t, engine, func(c *config.RecorderConfig) { c.OutputDirectory = "" })
+	s.Start()
+	waittest.Until(t, func() bool { _, n := log.snapshot(); return len(n) == 1 }, "the failure notice")
+	if snap := s.Snapshot(); snap.Status != recorder.StatusIdle || snap.Active || snap.Error != i18n.T("recorder-toast-failed") {
+		t.Errorf("snapshot = %+v, want idle with the failure", snap)
+	}
+	if len(engine.Sessions()) != 0 {
+		t.Error("a recording with nowhere to go opened a capture session")
+	}
+	if !strings.Contains(logged.String(), recorder.ErrNoOutputDirectory.Error()) {
+		t.Errorf("log %q, want the missing directory", logged.String())
 	}
 }
 
 func TestBuildOptionsWithoutWebcam(t *testing.T) {
 	cfg := config.Defaults().Recorder
 	cfg.WebcamEnabled = false
-	if opts := recorder.BuildOptions(cfg, time.Now()); opts.Webcam != nil {
+	cfg.OutputDirectory = "/v"
+	if opts, err := recorder.BuildOptions(cfg, time.Now()); err != nil || opts.Webcam != nil {
 		t.Error("webcam disabled still overlays")
 	}
 }

@@ -203,11 +203,11 @@ func TestReplayFailuresAreReported(t *testing.T) {
 
 func TestReplayPath(t *testing.T) {
 	now := time.Date(2026, 11, 7, 9, 5, 3, 120_000_000, time.Local)
-	got := recorder.ReplayPath("/v", config.RecorderFormatMkv, now)
-	if got != "/v/lys-shell-replay-20261107-090503.120.mkv" {
-		t.Errorf("ReplayPath = %s", got)
+	got, err := recorder.ReplayPath("/v", config.RecorderFormatMkv, now)
+	if err != nil || got != "/v/lys-shell-replay-20261107-090503.120.mkv" {
+		t.Errorf("ReplayPath = %s, %v", got, err)
 	}
-	if other := recorder.ReplayPath("/v", config.RecorderFormatMkv, now.Add(time.Millisecond)); other == got {
+	if other, _ := recorder.ReplayPath("/v", config.RecorderFormatMkv, now.Add(time.Millisecond)); other == got {
 		t.Error("two saves a millisecond apart share a name")
 	}
 }

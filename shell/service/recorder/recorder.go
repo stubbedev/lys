@@ -257,7 +257,11 @@ func (s *State) Start() {
 // then the recording.
 func (s *State) runStart(ctx context.Context, gen uint64) {
 	cfg := s.config()
-	opts := BuildOptions(cfg, s.now())
+	opts, err := BuildOptions(cfg, s.now())
+	if err != nil {
+		s.failStart(err)
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(opts.OutputPath), outputDirPerms); err != nil {
 		s.failStart(err)
 		return
@@ -487,11 +491,16 @@ func (s *State) showError(summary string) {
 	}
 }
 
-// BuildOptions is the recording's options from the
-// config, the output named for now.
-func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
+// BuildOptions is the recording's options from the config, the output
+// named for now; a config without an output directory is
+// ErrNoOutputDirectory.
+func BuildOptions(cfg config.RecorderConfig, now time.Time) (Options, error) {
+	path, err := OutputPath(cfg.OutputDirectory, cfg.OutputFormat, now)
+	if err != nil {
+		return Options{}, err
+	}
 	opts := Options{
-		OutputPath:       OutputPath(cfg.OutputDirectory, cfg.OutputFormat, now),
+		OutputPath:       path,
 		Format:           cfg.OutputFormat,
 		Framerate:        cfg.Framerate,
 		Cursor:           cfg.Cursor.Mode(),
@@ -507,40 +516,52 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
 			Size:   uint32(cfg.WebcamSize),
 		}
 	}
-	return opts
+	return opts, nil
 }
 
-// OutputPath is lys-shell-<local timestamp>.<format> in
-// the configured directory, else the videos directory; a format's name
-// is its extension.
-func OutputPath(configuredDir string, format config.RecorderFormat, now time.Time) string {
-	return outputFile(configuredDir, identity.Name+"-"+now.Format("20060102-150405"), format)
+// OutputPath is lys-shell-<local timestamp>.<format> in dir; a
+// format's name is its extension.
+func OutputPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
+	return outputFile(dir, identity.Name+"-"+now.Format("20060102-150405"), format)
 }
 
 // ReplayPath is where a replay saved at now goes: lys-shell-replay-<local
 // timestamp to the millisecond>.<format>, beside the recordings, so two
 // saves in one second never replace each other.
-func ReplayPath(configuredDir string, format config.RecorderFormat, now time.Time) string {
-	return outputFile(configuredDir, identity.Name+"-replay-"+now.Format("20060102-150405.000"), format)
+func ReplayPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
+	return outputFile(dir, identity.Name+"-replay-"+now.Format("20060102-150405.000"), format)
 }
 
-func outputFile(configuredDir, stem string, format config.RecorderFormat) string {
-	dir := configuredDir
+// ErrNoOutputDirectory is a recording with nowhere to go: no
+// output-directory configured and no videos directory found.
+var ErrNoOutputDirectory = errors.New("recorder: no output directory: set modules.recorder.output-directory, XDG_VIDEOS_DIR or HOME")
+
+func outputFile(dir, stem string, format config.RecorderFormat) (string, error) {
 	if dir == "" {
-		dir = VideosDir()
+		return "", ErrNoOutputDirectory
 	}
-	return filepath.Join(dir, stem+"."+string(format))
+	return filepath.Join(dir, stem+"."+string(format)), nil
 }
 
-// VideosDir is videos_dir: $XDG_VIDEOS_DIR, else $HOME/Videos.
-func VideosDir() string {
-	if dir := os.Getenv("XDG_VIDEOS_DIR"); dir != "" {
-		return dir
+// VideosDir is videos_dir as getenv reads it: $XDG_VIDEOS_DIR, else
+// $HOME/Videos, else ErrNoOutputDirectory.
+func VideosDir(getenv func(string) string) (string, error) {
+	if dir := getenv("XDG_VIDEOS_DIR"); dir != "" {
+		return dir, nil
 	}
-	if home := os.Getenv("HOME"); home != "" {
-		return filepath.Join(home, "Videos")
+	if home := getenv("HOME"); home != "" {
+		return filepath.Join(home, "Videos"), nil
 	}
-	return "."
+	return "", ErrNoOutputDirectory
+}
+
+// WithVideosDir is cfg with an empty output-directory standing for
+// videos, the videos directory.
+func WithVideosDir(cfg config.RecorderConfig, videos string) config.RecorderConfig {
+	if cfg.OutputDirectory == "" {
+		cfg.OutputDirectory = videos
+	}
+	return cfg
 }
 
 // FormatElapsed renders H:MM:SS above the hour, M:SS within.

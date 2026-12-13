@@ -519,8 +519,12 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			log.Print("recorder: no state directory: neither XDG_STATE_HOME nor HOME is an absolute path; a picked source is not remembered")
 		}
 		focus := screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland}
+		videos, err := recorder.VideosDir(s.ctx.Getenv)
+		if err != nil {
+			log.Printf("%v; a recording without one fails", err)
+		}
 		recState := recorder.NewState(recorder.NewGPUEngine(sharepicker.NewClient(conn), audio, logicalOutputSize(s.application, s.sess.Outputs), focus.FocusedOutput, stateDir),
-			func() config.RecorderConfig { return s.current.Load().Recorder },
+			func() config.RecorderConfig { return recorder.WithVideosDir(s.current.Load().Recorder, videos) },
 			recorder.Hooks{Toast: func(label, icon string, ms uint32) {
 				if o := s.osdRef.Load(); o != nil {
 					o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon, DurationMS: &ms})

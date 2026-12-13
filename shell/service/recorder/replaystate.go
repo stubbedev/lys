@@ -75,7 +75,11 @@ func (s *State) StartReplay() {
 
 func (s *State) runReplay(gen uint64) {
 	cfg := s.config()
-	opts := BuildOptions(cfg, s.now())
+	opts, err := BuildOptions(cfg, s.now())
+	if err != nil {
+		s.replayFailed(gen, err)
+		return
+	}
 	session, err := s.engine.OpenOutput(cfg.Replay.Output, opts.Cursor)
 	if err != nil {
 		s.replayFailed(gen, err)
@@ -179,7 +183,11 @@ func (s *State) SaveReplay() (string, error) {
 	s.notify()
 	defer s.replaySaved(saving)
 	cfg := s.config()
-	path := ReplayPath(cfg.OutputDirectory, cfg.OutputFormat, s.now())
+	path, err := ReplayPath(cfg.OutputDirectory, cfg.OutputFormat, s.now())
+	if err != nil {
+		s.showError(i18n.T("recorder-toast-replay-failed"))
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), outputDirPerms); err != nil {
 		return "", fmt.Errorf("recorder: the output directory: %w", err)
 	}
