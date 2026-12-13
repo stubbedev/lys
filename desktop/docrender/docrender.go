@@ -42,8 +42,9 @@ func AddFontDirs(dirs []string) {
 
 // Document is an open document.
 type Document struct {
-	d    doc.Document
-	path string
+	d      doc.Document
+	path   string
+	format format
 }
 
 // Open opens the document at path, whatever its format, what it
@@ -56,7 +57,7 @@ func Open(path string, o html.Options) (_ *Document, err error) {
 	if err != nil {
 		return nil, classify("opening "+path, err)
 	}
-	return &Document{d: d, path: path}, nil
+	return &Document{d: d, path: path, format: formatOf(d)}, nil
 }
 
 // Pages is how many pages the document has; a book is laid out at its

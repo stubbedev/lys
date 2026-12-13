@@ -42,17 +42,38 @@ func (d *Document) Info() (_ dochelper.Info, err error) {
 			return dochelper.Info{}, err
 		}
 	}
-	switch u := d.d.Underlying().(type) {
-	case *pdf.Document:
-		if labels := u.PageLabels(); len(labels) == n {
-			info.Labels = labels
-		}
-	case *html.Document:
-		info.Layout = layoutOf(u.Kind())
+	if labels := d.format.labels(); len(labels) == n {
+		info.Labels = labels
 	}
+	info.Layout = d.format.layout
 	info.Outline = outline(d.d.Outline(), n)
 	return info, nil
 }
+
+// format is what a document's own format adds to what folio's document
+// says of every format: its page labels, how its pages make it up, and
+// the device its pages draw on.
+type format struct {
+	labels func() []string
+	layout dochelper.Layout
+	device func(*raster.Pixmap) *gfx.DrawDevice
+}
+
+// formatOf is the format of d, read from the document folio opened.
+func formatOf(d doc.Document) format {
+	switch u := d.Underlying().(type) {
+	case *pdf.Document:
+		return format{
+			labels: u.PageLabels, layout: dochelper.Paged,
+			device: func(px *raster.Pixmap) *gfx.DrawDevice { return pdf.NewDrawDevice(u, px) },
+		}
+	case *html.Document:
+		return format{labels: noLabels, layout: layoutOf(u.Kind()), device: gfx.NewDrawDevice}
+	}
+	return format{labels: noLabels, layout: dochelper.Paged, device: gfx.NewDrawDevice}
+}
+
+func noLabels() []string { return nil }
 
 // layoutOf is how the pages of a book of kind make it up: a
 // workbook's are its sheets, a presentation's its slides.
@@ -103,13 +124,7 @@ func (d *Document) RenderTile(t dochelper.Tile) (_ *image.RGBA, err error) {
 	}
 	px.X, px.Y = t.Rect.Min.X, t.Rect.Min.Y
 	px.ClearWhite()
-	var dev *gfx.DrawDevice
-	if pd, ok := d.d.Underlying().(*pdf.Document); ok {
-		dev = pdf.NewDrawDevice(pd, px)
-	} else {
-		dev = gfx.NewDrawDevice(px)
-	}
-	runErr := p.Run(dev, m.Matrix(boundsDPI*t.Scale))
+	runErr := p.Run(d.format.device(px), m.Matrix(boundsDPI*t.Scale))
 	img := gfx.ToRGBA(px)
 	if runErr != nil {
 		return img, classify(what, runErr)
