@@ -498,7 +498,7 @@ func (c *Compositor) drawBorderIn(pass *frame, o *output.Output, w *window, oute
 	if c.borderWidth(w) <= 0 || w.layer == wm.LayerFullscreen {
 		return
 	}
-	c.refreshBorder(w, c.frameTime, false)
+	c.refreshBorder(w, c.frameTime)
 	ring := render.Mask{Keep: render.RoundRect{Rect: outer}, Cut: render.RoundRect{Rect: inner}}
 	if c.rounded(w) {
 		ring.Keep.Radius, ring.Cut.Radius = c.outerRadius(o, w), deviceLength(o, c.rounding(w))

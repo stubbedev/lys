@@ -36,30 +36,39 @@ func (c *Compositor) shadowTarget(w *window) [4]uint8 {
 	return colorWords(c.decor.Shadow.Inactive)
 }
 
-func retarget[V comparable](t *anim.Tween[V], to V, now time.Duration, curve anim.Curve, jump bool) bool {
-	if t.Target() == to && (!jump || t.At(now) == to) {
+func easeTo[V comparable](t *anim.Tween[V], to V, now time.Duration, curve anim.Curve) bool {
+	if t.Target() == to {
 		return false
 	}
-	if jump {
-		t.Jump(to)
-	} else {
-		t.Set(to, now, curve)
-	}
+	t.Set(to, now, curve)
 	return true
 }
 
 func (c *Compositor) refreshLooks(now time.Duration, changed []reshapedTree) []reshapedTree {
 	for _, w := range c.windows {
-		jump := !w.looked
-		w.looked = true
-		opacity := retarget(&w.look.opacity, float64(c.opacity(w)), now, c.animations.Curve(anim.FadeSwitch), jump)
-		dim := retarget(&w.look.dim, c.dimTarget(w), now, c.animations.Curve(anim.FadeDim), jump)
-		shadow := retarget(&w.look.shadow, c.shadowTarget(w), now, c.animations.Curve(anim.FadeShadow), jump)
-		if c.refreshBorder(w, now, jump) || opacity || dim || shadow {
+		if !w.looked {
+			c.firstLook(w, now)
+			changed = c.windowTrees(w, now, changed)
+			continue
+		}
+		opacity := easeTo(&w.look.opacity, float64(c.opacity(w)), now, c.animations.Curve(anim.FadeSwitch))
+		dim := easeTo(&w.look.dim, c.dimTarget(w), now, c.animations.Curve(anim.FadeDim))
+		shadow := easeTo(&w.look.shadow, c.shadowTarget(w), now, c.animations.Curve(anim.FadeShadow))
+		if c.refreshBorder(w, now) || opacity || dim || shadow {
 			changed = c.windowTrees(w, now, changed)
 		}
 	}
 	return changed
+}
+
+func (c *Compositor) firstLook(w *window, now time.Duration) {
+	w.looked = true
+	w.look.opacity.Jump(float64(c.opacity(w)))
+	w.look.dim.Jump(c.dimTarget(w))
+	w.look.shadow.Jump(c.shadowTarget(w))
+	_, w.border = c.borderColours(w)
+	w.borderAngle = anim.NewTween(1.0, anim.Lerp)
+	c.refreshBorder(w, now)
 }
 
 func (w *window) looking(now time.Duration) bool {
@@ -87,14 +96,10 @@ func (c *Compositor) borderTarget(w *window) render.Border {
 	return inactive
 }
 
-func (c *Compositor) refreshBorder(w *window, now time.Duration, first bool) bool {
-	if first {
-		_, w.border = c.borderColours(w)
-		w.borderAngle = anim.NewTween(1.0, anim.Lerp)
-	}
+func (c *Compositor) refreshBorder(w *window, now time.Duration) bool {
 	to := c.borderTarget(w)
 	if to == w.border {
-		return first
+		return false
 	}
 	w.border = to
 	if to.Gradient() {
