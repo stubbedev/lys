@@ -23,8 +23,7 @@ type sessionEvent struct {
 type greeterRun struct {
 	vt       int
 	release  uint64
-	left     scanouts
-	read     func() (scanouts, error)
+	screen   screenWatch
 	started  time.Time
 	held     io.Closer
 	done     chan greetResult
@@ -281,7 +280,7 @@ func (d *seat) startGreeter(vt int) {
 		log.Printf("dm: %v", err)
 	}
 	ctx, cancel := context.WithCancel(d.ctx)
-	g := &greeterRun{vt: vt, read: d.c.cards.scanouts(), started: d.c.clock.now(), done: make(chan greetResult, 1), upgrades: make(chan *pendingUpgrade), cancel: cancel, unseen: time.After(greeterShowWait)}
+	g := &greeterRun{vt: vt, screen: screenWatch{read: d.c.cards.scanouts()}, started: d.c.clock.now(), done: make(chan greetResult, 1), upgrades: make(chan *pendingUpgrade), cancel: cancel, unseen: time.After(greeterShowWait)}
 	d.greeter = g
 	go func() {
 		res, err := d.o.greet(ctx, greeterSeat{vt: vt, upgrades: g.upgrades, drain: d.u.drain, existing: func(user string) bool { return d.sessionOf(user) != nil }}, func() { d.handOff(g) })
@@ -294,15 +293,15 @@ func (d *seat) handOff(g *greeterRun) {
 }
 
 func (d *seat) recordLeft(g *greeterRun) {
-	left, err := g.read()
+	left, err := g.screen.read()
 	if err != nil {
 		log.Printf("dm: %v; the framebuffer console is bound again %s after the greeter, whatever the screen shows", err, takeoverWait)
 	}
-	g.left = left
+	g.screen.left = left
 }
 
 func (d *seat) awaitTakeover(g *greeterRun) {
-	go d.c.fbcon.awaitTakeover(g.release, g.left, g.read, d.c.clock, d.ctx.Done())
+	go d.c.fbcon.awaitTakeover(g.release, g.screen, d.c.clock, d.ctx.Done())
 }
 
 func (d *seat) greeterShown(ctx context.Context) error {
@@ -672,14 +671,15 @@ func (d *seat) quitSplashOnceReplaced() {
 	if err := d.c.cards.holdAll(); err != nil {
 		log.Printf("dm: %v", err)
 	}
-	read := d.c.cards.scanouts()
-	left, err := read()
+	screen := screenWatch{read: d.c.cards.scanouts()}
+	left, err := screen.read()
 	if err != nil {
 		d.splash.after(unreadableScreen(err))
 		return
 	}
+	screen.left = left
 	go func() {
-		if why, decided := awaitReplaced("the splash's frame", left, read, d.c.clock, d.ctx.Done()); decided {
+		if why, decided := screen.awaitReplaced("the splash's frame", d.c.clock, d.ctx.Done()); decided {
 			d.splash.after(why)
 		}
 	}()

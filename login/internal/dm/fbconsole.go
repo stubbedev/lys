@@ -73,20 +73,25 @@ func (f *framebufferConsole) bindAgain(why string) {
 	log.Printf("dm: bound the framebuffer console %v again: %s", entries, why)
 }
 
-func (f *framebufferConsole) awaitTakeover(release uint64, left scanouts, read func() (scanouts, error), clock clock, done <-chan struct{}) {
-	if why, decided := awaitReplaced("the greeter's last frame", left, read, clock, done); decided {
+func (f *framebufferConsole) awaitTakeover(release uint64, screen screenWatch, clock clock, done <-chan struct{}) {
+	if why, decided := screen.awaitReplaced("the greeter's last frame", clock, done); decided {
 		f.restoreAfter(release, why)
 	}
 }
 
-func awaitReplaced(frame string, left scanouts, read func() (scanouts, error), clock clock, done <-chan struct{}) (why string, decided bool) {
+type screenWatch struct {
+	left scanouts
+	read func() (scanouts, error)
+}
+
+func (w screenWatch) awaitReplaced(frame string, clock clock, done <-chan struct{}) (why string, decided bool) {
 	deadline := clock.after(takeoverWait)
 	for {
-		now, err := read()
+		now, err := w.read()
 		switch {
 		case err != nil:
 			return unreadableScreen(err), true
-		case left.replacedIn(now):
+		case w.left.replacedIn(now):
 			return "a compositor replaced " + frame, true
 		}
 		select {

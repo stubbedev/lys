@@ -87,7 +87,7 @@ func TestTheConsoleWaitsForACompositorToReplaceTheGreetersFrame(t *testing.T) {
 	c := steppedClock{deadline: make(chan time.Time), polls: make(chan time.Time)}
 	done := make(chan struct{})
 	go func() {
-		f.awaitTakeover(1, left, read, c.clock(), make(chan struct{}))
+		f.awaitTakeover(1, screenWatch{left: left, read: read}, c.clock(), make(chan struct{}))
 		close(done)
 	}()
 	shown <- scanouts{"/dev/dri/card0": {31: 40}}
@@ -110,7 +110,7 @@ func TestTheConsoleIsBoundAgainWhenNoCompositorTakesTheScreen(t *testing.T) {
 	left := scanouts{"/dev/dri/card0": {31: 40}}
 	c := steppedClock{deadline: make(chan time.Time, 1), polls: make(chan time.Time)}
 	c.deadline <- time.Time{}
-	f.awaitTakeover(1, left, func() (scanouts, error) { return left, nil }, c.clock(), make(chan struct{}))
+	f.awaitTakeover(1, screenWatch{left: left, read: func() (scanouts, error) { return left, nil }}, c.clock(), make(chan struct{}))
 	if got, want := calls.got(), []string{"unbind", "bind vtcon1"}; !slices.Equal(got, want) {
 		t.Fatalf("calls %v after the wait, want %v", got, want)
 	}
@@ -120,7 +120,7 @@ func TestTheConsoleIsBoundAgainWhenTheScreenCannotBeRead(t *testing.T) {
 	f, calls := recordedConsole(nil)
 	f.handOff()
 	c := steppedClock{deadline: make(chan time.Time), polls: make(chan time.Time)}
-	f.awaitTakeover(1, scanouts{}, func() (scanouts, error) { return nil, errors.New("card0 is gone") }, c.clock(), make(chan struct{}))
+	f.awaitTakeover(1, screenWatch{left: scanouts{}, read: func() (scanouts, error) { return nil, errors.New("card0 is gone") }}, c.clock(), make(chan struct{}))
 	if got, want := calls.got(), []string{"unbind", "bind vtcon1"}; !slices.Equal(got, want) {
 		t.Fatalf("calls %v, want %v", got, want)
 	}
@@ -133,7 +133,7 @@ func TestAStoppedWaitLeavesTheBindToTheStop(t *testing.T) {
 	stopped := make(chan struct{})
 	close(stopped)
 	c := steppedClock{deadline: make(chan time.Time), polls: make(chan time.Time)}
-	f.awaitTakeover(1, left, func() (scanouts, error) { return left, nil }, c.clock(), stopped)
+	f.awaitTakeover(1, screenWatch{left: left, read: func() (scanouts, error) { return left, nil }}, c.clock(), stopped)
 	if got := calls.got(); !slices.Equal(got, []string{"unbind"}) {
 		t.Fatalf("calls %v, want the bind left to the daemon's stop", got)
 	}
@@ -146,7 +146,7 @@ func TestALaterHandOffOutlivesAnEarlierWait(t *testing.T) {
 	f.handOff()
 	left := scanouts{"/dev/dri/card0": {31: 40}}
 	c := steppedClock{deadline: make(chan time.Time), polls: make(chan time.Time)}
-	f.awaitTakeover(first, left, func() (scanouts, error) { return scanouts{"/dev/dri/card0": {31: 41}}, nil }, c.clock(), make(chan struct{}))
+	f.awaitTakeover(first, screenWatch{left: left, read: func() (scanouts, error) { return scanouts{"/dev/dri/card0": {31: 41}}, nil }}, c.clock(), make(chan struct{}))
 	if got, want := calls.got(), []string{"unbind", "bind vtcon1", "unbind"}; !slices.Equal(got, want) {
 		t.Fatalf("calls %v, want the first login's wait to leave the second's unbind alone", got)
 	}
@@ -165,15 +165,15 @@ func TestTheGreetersLastFrameIsReadOnceItHasExited(t *testing.T) {
 	d.c.fbcon = f
 	card := "/dev/dri/card0"
 	shown := scanouts{card: {31: 40}}
-	g := &greeterRun{vt: d.o.VT, cancel: func() {}, read: func() (scanouts, error) { return shown, nil }}
+	g := &greeterRun{vt: d.o.VT, cancel: func() {}, screen: screenWatch{read: func() (scanouts, error) { return shown, nil }}}
 	d.greeter = g
 	d.handOff(g)
 	shown = scanouts{card: {31: 41}}
 	d.greeted(greetResult{g: greeted{login: &pendingLogin{existing: "stubbe"}}})
-	if want := (scanouts{card: {31: 41}}); !maps.EqualFunc(g.left, want, maps.Equal) {
-		t.Fatalf("the greeter left %v, want %v: the frame it flipped on its way out", g.left, want)
+	if want := (scanouts{card: {31: 41}}); !maps.EqualFunc(g.screen.left, want, maps.Equal) {
+		t.Fatalf("the greeter left %v, want %v: the frame it flipped on its way out", g.screen.left, want)
 	}
-	if g.left.replacedIn(shown) {
+	if g.screen.left.replacedIn(shown) {
 		t.Error("the greeter's own last flip counted as a compositor replacing its frame")
 	}
 	if got := calls.got(); !slices.Equal(got, []string{"unbind"}) {
