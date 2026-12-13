@@ -321,12 +321,31 @@ func (c *Compositor) render(o *output.Output) error {
 		return err
 	}
 	c.frames.Submit(o.Backend().Name())
-	if shown, err := c.present(o, sc, repaint); err != nil || !shown {
+	if shown, err := c.presentFrame(o, sc, repaint); !shown {
 		return err
 	}
-	sc.presented()
 	sc.carrySource = !hdr
+	return c.framePresented(o)
+}
+
+func (c *Compositor) presentFrame(o *output.Output, sc *scene, region render.Region) (bool, error) {
+	if shown, err := c.present(o, sc, region); err != nil || !shown {
+		return false, err
+	}
+	sc.presented()
+	return true, nil
+}
+
+func (c *Compositor) framePresented(o *output.Output) error {
 	return errors.Join(c.lockBlanked(o), c.runCaptures(o))
+}
+
+func (c *Compositor) unfill(o *output.Output) error {
+	out, ok := o.Backend().(backend.Scanner)
+	if !ok {
+		return nil
+	}
+	return c.fill(o, nil, out)
 }
 
 var windowLayers = []wm.PlacementLayer{wm.LayerTiled, wm.LayerFloating, wm.LayerMaximized}

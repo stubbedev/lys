@@ -136,10 +136,8 @@ func (c *Compositor) sceneImage(o *output.Output, sc *scene, bounds image.Rectan
 }
 
 func (c *Compositor) renderShaded(o *output.Output, sc *scene, s *screenShader, bounds image.Rectangle) error {
-	if out, ok := o.Backend().(backend.Scanner); ok {
-		if err := c.fill(o, nil, out); err != nil {
-			return err
-		}
+	if err := c.unfill(o); err != nil {
+		return err
 	}
 	if err := c.sceneImage(o, sc, bounds); err != nil {
 		return err
@@ -174,9 +172,8 @@ func (c *Compositor) renderShaded(o *output.Output, sc *scene, s *screenShader, 
 		return c.schedule(o)
 	}
 	c.frames.Submit(o.Backend().Name())
-	if shown, err := c.present(o, sc, whole); err != nil || !shown {
+	if shown, err := c.presentFrame(o, sc, whole); !shown {
 		return err
 	}
-	sc.presented()
-	return errors.Join(c.lockBlanked(o), c.runCaptures(o))
+	return c.framePresented(o)
 }

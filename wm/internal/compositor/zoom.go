@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 
 	"github.com/stubbedev/lys/wm/internal/anim"
-	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/seat"
@@ -236,10 +235,8 @@ func crispCursorPx(base int, factor float64) int {
 }
 
 func (c *Compositor) renderZoomed(o *output.Output, sc *scene, bounds image.Rectangle) error {
-	if out, ok := o.Backend().(backend.Scanner); ok {
-		if err := c.fill(o, nil, out); err != nil {
-			return err
-		}
+	if err := c.unfill(o); err != nil {
+		return err
 	}
 	if err := c.zoomScene(o, sc, bounds); err != nil {
 		return err
@@ -259,11 +256,10 @@ func (c *Compositor) renderZoomed(o *output.Output, sc *scene, bounds image.Rect
 		o.Backend().AbortFrame()
 		return errors.Join(drawErr, err)
 	}
-	if shown, err := c.present(o, sc, whole); err != nil || !shown {
+	if shown, err := c.presentFrame(o, sc, whole); !shown {
 		return err
 	}
-	sc.presented()
-	return errors.Join(c.lockBlanked(o), c.runCaptures(o))
+	return c.framePresented(o)
 }
 
 func (c *Compositor) zoomedImage(o *output.Output, sc *scene, bounds image.Rectangle) error {
