@@ -140,6 +140,7 @@ type charges struct {
 	conn      *dbus.Conn
 	authorize busauth.Authorizer
 	log       *slog.Logger
+	now       func() time.Time
 	wakes     chan struct{}
 
 	mu      sync.Mutex
@@ -147,8 +148,8 @@ type charges struct {
 	release func()
 }
 
-func newCharges(cfg config.Config, conn *dbus.Conn, authorize busauth.Authorizer, log *slog.Logger) *charges {
-	return &charges{cfg: cfg, conn: conn, authorize: authorize, log: log, wakes: make(chan struct{}, 1)}
+func newCharges(cfg config.Config, conn *dbus.Conn, authorize busauth.Authorizer, host Host) *charges {
+	return &charges{cfg: cfg, conn: conn, authorize: authorize, log: host.Log, now: host.Now, wakes: make(chan struct{}, 1)}
 }
 
 // publish serves the state, claiming the name with the first.
@@ -197,7 +198,7 @@ func (c *charges) ChargeFull(ctx context.Context, caller charge.Caller) error {
 	if err := c.allowed(ctx, caller); err != nil {
 		return err
 	}
-	return RequestFull(c.cfg.Paths, time.Now())
+	return RequestFull(c.cfg.Paths, c.now())
 }
 
 func (c *charges) SetDeparture(ctx context.Context, caller charge.Caller, at time.Time) error {

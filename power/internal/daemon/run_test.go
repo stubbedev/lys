@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -23,7 +24,7 @@ func runFixtureOn(t *testing.T, f *fixture, bus *dbustest.Bus, ready func() erro
 	ended, finished := make(chan error, 1), make(chan struct{})
 	go func() {
 		defer close(finished)
-		ended <- daemon.Run(ctx, f.cfg, f.log, ready)
+		ended <- daemon.Run(ctx, f.cfg, daemon.Host{Log: f.log, Now: time.Now, Ready: ready})
 	}()
 	t.Cleanup(func() {
 		cancel()

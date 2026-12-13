@@ -45,13 +45,18 @@ type state struct {
 	held    *os.File
 }
 
-// Run reports every sleep until ctx ends.
-func Run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Files, log *slog.Logger) error {
-	return run(ctx, conn, probe, files, log, time.Now)
+// Config is what Run measures with and where it keeps what it measured.
+type Config struct {
+	Probe sleepcheck.Prober
+	Files Files
+	Log   *slog.Logger
+	// Now is the wall clock.
+	Now func() time.Time
 }
 
-func run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Files, log *slog.Logger, now func() time.Time) error {
-	reports, err := sleepcheck.Load(files.Reports)
+// Run reports every sleep until ctx ends.
+func Run(ctx context.Context, conn *dbus.Conn, cfg Config) error {
+	reports, err := sleepcheck.Load(cfg.Files.Reports)
 	if err != nil {
 		return err
 	}
@@ -61,7 +66,7 @@ func run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Fi
 	}
 	defer release()
 	sleeps := make(chan bool, 4)
-	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(logind.BusName), func(err error) { log.Warn("reading a logind signal", "err", err) },
+	watch, err := dbusx.WatchSignals(ctx, conn, dbusx.FromOwner(logind.BusName), func(err error) { cfg.Log.Warn("reading a logind signal", "err", err) },
 		dbusx.On(logind.PrepareForSleep, logind.ManagerPath, func(s logind.Sleep, _ dbus.Sequence) error {
 			select {
 			case sleeps <- s.Start:
@@ -75,7 +80,7 @@ func run(ctx context.Context, conn *dbus.Conn, probe sleepcheck.Prober, files Fi
 		}
 		return fmt.Errorf("watching logind for sleep: %w", err)
 	}
-	s := &state{manager: logind.NewManager(conn), probe: probe, files: files, server: server, log: log, now: now, reports: reports}
+	s := &state{manager: logind.NewManager(conn), probe: cfg.Probe, files: cfg.Files, server: server, log: cfg.Log, now: cfg.Now, reports: reports}
 	if err := s.hold(ctx); err != nil {
 		if ctx.Err() != nil {
 			err = nil

@@ -75,7 +75,7 @@ func start(t *testing.T, probe sleepcheck.Prober) *daemon {
 	d.cancel = cancel
 	conn := fake.Bus.Conn(t)
 	go func() {
-		d.done <- run(ctx, conn, probe, d.files, slog.New(slog.NewTextHandler(io.Discard, nil)), d.clock.now)
+		d.done <- Run(ctx, conn, Config{Probe: probe, Files: d.files, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: d.clock.now})
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -136,7 +136,7 @@ func TestTheKeptSleepsAreServedFromTheStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, fake.Bus.Conn(t), &script{}, Files{Reports: path, Hibernating: filepath.Join(t.TempDir(), "hibernating")}, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now)
+		done <- Run(ctx, fake.Bus.Conn(t), Config{Probe: &script{}, Files: Files{Reports: path, Hibernating: filepath.Join(t.TempDir(), "hibernating")}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now})
 	}()
 	client := sleep.NewClient(fake.Bus.Conn(t))
 	waittest.Until(t, func() bool {

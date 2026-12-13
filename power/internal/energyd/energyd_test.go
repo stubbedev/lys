@@ -71,7 +71,7 @@ func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- energyd.Run(ctx, bus.Conn(t), sampler, sources, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		done <- energyd.Run(ctx, bus.Conn(t), sources, energyd.Config{Sampler: sampler, Now: time.Now, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	}()
 	t.Cleanup(func() {
 		cancel()

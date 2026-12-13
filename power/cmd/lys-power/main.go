@@ -128,7 +128,7 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
-		return daemon.Run(ctx, cfg, log, func() error { return sdnotify.Notify(getenv(sdnotify.Env), "READY=1") })
+		return daemon.Run(ctx, cfg, daemon.Host{Log: log, Now: time.Now, Ready: func() error { return sdnotify.Notify(getenv(sdnotify.Env), "READY=1") }})
 	case "brightness":
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()

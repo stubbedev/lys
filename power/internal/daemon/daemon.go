@@ -84,6 +84,16 @@ func (r Result) LogValue() slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
+// Host is what Run needs of the process it runs in.
+type Host struct {
+	Log *slog.Logger
+	// Now is the wall clock.
+	Now func() time.Time
+	// Ready runs once, after the first evaluation applied and every
+	// service is on the bus; its error ends Run.
+	Ready func() error
+}
+
 // acState is the power source as last recorded, for edge detection.
 type acState byte
 
@@ -220,9 +230,9 @@ func keepProfile(log *slog.Logger, pc ProfileSetter) ([]string, error) {
 // ProfileRecheck while there is a power profile to keep, or SIGHUP.
 // On battery it pauses the units chosen for it and on AC resumes them,
 // retrying every Tick while any of that fails. Without udev's events it
-// falls back to checking the power source every Tick. ready runs once, after the first evaluation applied and every
-// service is on the bus; its error ends Run.
-func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() error) error {
+// falls back to checking the power source every Tick.
+func Run(ctx context.Context, cfg config.Config, host Host) error {
+	log := host.Log
 	if cfg.StateDir == config.DefaultStateDir {
 		adoptLegacyHistory(cfg.HistoryPath(), config.LegacyStateDirs[:], log)
 	}
@@ -269,7 +279,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		energyCtx, stopEnergy := context.WithCancel(ctx)
 		go func() {
 			defer close(energyDone)
-			if err := energyd.Run(energyCtx, conn, cfg.Meter(conn), sources, log); err != nil {
+			if err := energyd.Run(energyCtx, conn, sources, energyd.Config{Sampler: cfg.Meter(conn), Log: log, Now: host.Now}); err != nil {
 				log.Error("energy attribution stopped", "err", err)
 			}
 		}()
@@ -285,7 +295,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 			if err := probe.LogS0ixFailures(); err != nil {
 				log.Warn("sleep reports name no S0ix blockers the kernel logs", "err", err)
 			}
-			if err := sleepd.Run(sleepCtx, conn, probe, sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, log); err != nil {
+			if err := sleepd.Run(sleepCtx, conn, sleepd.Config{Probe: probe, Files: sleepd.Files{Reports: cfg.SleepsPath(), Hibernating: cfg.HibernatingPath()}, Log: log, Now: host.Now}); err != nil {
 				log.Error("sleep reports stopped", "err", err)
 			}
 		}()
@@ -320,7 +330,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		} else {
 			defer releaseNap()
 		}
-		chargeChanges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), log)
+		chargeChanges = newCharges(cfg, conn, busauth.Polkit(conn, ChargeAction), host)
 		defer chargeChanges.close()
 		limits = chargeChanges.wakes
 	}
@@ -362,7 +372,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 	devices := deviceFollower{cfg: cfg, conn: conn, log: log, wake: NewUSBWake(cfg)}
 	announced := false
 	for {
-		now := time.Now()
+		now := host.Now()
 		result, err := Eval(cfg, log, now, pc)
 		next := result.Recheck
 		switch {
@@ -392,7 +402,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 			return err
 		}
 		if !announced {
-			if err := ready(); err != nil {
+			if err := host.Ready(); err != nil {
 				return fmt.Errorf("report ready: %w", err)
 			}
 			announced = true

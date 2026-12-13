@@ -42,7 +42,15 @@ type state struct {
 	intervals []energy.Interval
 }
 
-func Run(ctx context.Context, conn *dbus.Conn, sampler Sampler, sources <-chan supply.Source, log *slog.Logger) error {
+// Config is what Run samples with: the sampler, the wall clock, and the
+// log of failed samples.
+type Config struct {
+	Sampler Sampler
+	Now     func() time.Time
+	Log     *slog.Logger
+}
+
+func Run(ctx context.Context, conn *dbus.Conn, sources <-chan supply.Source, cfg Config) error {
 	watches := make(chan struct{}, 1)
 	server, release, err := energy.Serve(conn, func() {
 		select {
@@ -54,7 +62,7 @@ func Run(ctx context.Context, conn *dbus.Conn, sampler Sampler, sources <-chan s
 		return err
 	}
 	defer release()
-	s := &state{sampler: sampler, server: server, log: log, now: time.Now}
+	s := &state{sampler: cfg.Sampler, server: server, log: cfg.Log, now: cfg.Now}
 	return s.run(ctx, watches, sources)
 }
 
