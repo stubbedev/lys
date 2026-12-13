@@ -33,10 +33,11 @@ type appNapDeps struct {
 	inhibit         *idleinhibit.State
 	config          func() *config.Config
 	reloads         <-chan struct{}
+	compositor      compositor.Kind
 }
 
 func startAppNap(d appNapDeps) func() {
-	if detectCompositor() != compositor.LysWM {
+	if d.compositor != compositor.LysWM {
 		return func() {}
 	}
 	if d.session == nil || d.system == nil || d.audio == nil {

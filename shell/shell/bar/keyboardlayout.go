@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
@@ -75,81 +74,92 @@ type layoutSource struct {
 // keyboardLayoutSource is the compositor's source in detection order
 // (Hyprland, niri, mango, sway).
 func keyboardLayoutSource(ctx ModuleContext) (layoutSource, error) {
-	switch {
-	case ctx.Hyprland != nil:
+	if ctx.Hyprland != nil {
 		return hyprlandLayoutSource(ctx.Hyprland), nil
-	case detectCompositor() == compositor.LysWM:
-		w, err := lyswm.WatchState(lyswm.LayoutState)
-		if err != nil {
-			return layoutSource{}, err
-		}
-		return layoutSource{
-			read: func() (string, error) {
-				layout := w.Value()
-				if layout.Name == "" {
-					return "", fmt.Errorf("lys-wm's layout %d has no name", layout.Index)
-				}
-				return layout.Name, nil
-			},
-			subscribe: func(context.Context) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
-			close:     w.Close,
-			next:      func(context.Context) error { return lyswm.Dispatch("nextlayout") },
-		}, nil
-	case detectCompositor() == compositor.Niri:
-		conn, err := niri.Connect()
-		if err != nil {
-			return layoutSource{}, err
-		}
-		return layoutSource{
-			read: func() (string, error) {
-				layouts, err := conn.KeyboardLayouts()
-				if err != nil {
-					return "", err
-				}
-				name, _ := layouts.Current()
-				return name, nil
-			},
-			subscribe: func(context.Context) (<-chan struct{}, func(), error) { return niri.Subscribe() },
-			close:     func() { _ = conn.Close() },
-			next: func(ctx context.Context) error {
-				return conn.Action(ctx, "SwitchLayout", map[string]any{"layout": "Next"})
-			},
-		}, nil
-	case detectCompositor() == compositor.Mango:
-		w, err := mango.Watch()
-		if err != nil {
-			return layoutSource{}, err
-		}
-		return layoutSource{
-			read: func() (string, error) {
-				monitors, _ := w.State()
-				return mango.KeyboardLayout(monitors), nil
-			},
-			subscribe: func(context.Context) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
-			close:     w.Close,
-			next:      func(context.Context) error { return mango.Dispatch("switch_keyboard_layout") },
-		}, nil
-	case detectCompositor() == compositor.Sway:
-		conn, err := sway.Connect()
-		if err != nil {
-			return layoutSource{}, err
-		}
-		return layoutSource{
-			read: func() (string, error) {
-				inputs, err := conn.Inputs()
-				if err != nil {
-					return "", err
-				}
-				return sway.KeyboardLayout(inputs), nil
-			},
-			subscribe: func(context.Context) (<-chan struct{}, func(), error) { return sway.SubscribeTo("input") },
-			close:     func() { _ = conn.Close() },
-			next: func(ctx context.Context) error {
-				return conn.RunCommand(ctx, "input type:keyboard xkb_switch_layout next")
-			},
-		}, nil
 	}
-	return layoutSource{}, errors.New("keyboard-input: unsupported compositor")
+	open := compositorBackends[ctx.Compositor].keyboardLayout
+	if open == nil {
+		return layoutSource{}, errors.New("keyboard-input: unsupported compositor")
+	}
+	return open()
+}
+
+func lysWMLayoutSource() (layoutSource, error) {
+	w, err := lyswm.WatchState(lyswm.LayoutState)
+	if err != nil {
+		return layoutSource{}, err
+	}
+	return layoutSource{
+		read: func() (string, error) {
+			layout := w.Value()
+			if layout.Name == "" {
+				return "", fmt.Errorf("lys-wm's layout %d has no name", layout.Index)
+			}
+			return layout.Name, nil
+		},
+		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
+		close:     w.Close,
+		next:      func(context.Context) error { return lyswm.Dispatch("nextlayout") },
+	}, nil
+}
+
+func niriLayoutSource() (layoutSource, error) {
+	conn, err := niri.Connect()
+	if err != nil {
+		return layoutSource{}, err
+	}
+	return layoutSource{
+		read: func() (string, error) {
+			layouts, err := conn.KeyboardLayouts()
+			if err != nil {
+				return "", err
+			}
+			name, _ := layouts.Current()
+			return name, nil
+		},
+		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return niri.Subscribe() },
+		close:     func() { _ = conn.Close() },
+		next: func(ctx context.Context) error {
+			return conn.Action(ctx, "SwitchLayout", map[string]any{"layout": "Next"})
+		},
+	}, nil
+}
+
+func mangoLayoutSource() (layoutSource, error) {
+	w, err := mango.Watch()
+	if err != nil {
+		return layoutSource{}, err
+	}
+	return layoutSource{
+		read: func() (string, error) {
+			monitors, _ := w.State()
+			return mango.KeyboardLayout(monitors), nil
+		},
+		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
+		close:     w.Close,
+		next:      func(context.Context) error { return mango.Dispatch("switch_keyboard_layout") },
+	}, nil
+}
+
+func swayLayoutSource() (layoutSource, error) {
+	conn, err := sway.Connect()
+	if err != nil {
+		return layoutSource{}, err
+	}
+	return layoutSource{
+		read: func() (string, error) {
+			inputs, err := conn.Inputs()
+			if err != nil {
+				return "", err
+			}
+			return sway.KeyboardLayout(inputs), nil
+		},
+		subscribe: func(context.Context) (<-chan struct{}, func(), error) { return sway.SubscribeTo("input") },
+		close:     func() { _ = conn.Close() },
+		next: func(ctx context.Context) error {
+			return conn.RunCommand(ctx, "input type:keyboard xkb_switch_layout next")
+		},
+	}, nil
 }
 
 // Layout reads the active layout, as the OSD's osd.Layouts.

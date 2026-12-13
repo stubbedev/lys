@@ -45,7 +45,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	ctx := live()
 	deps := launcher.Deps{
 		Home:          ui.home,
-		Windows:       modes.WindowsOn(detectCompositor()),
+		Windows:       modes.WindowsOn(ctx.Compositor),
 		Now:           ui.clock.Now,
 		Getenv:        ctx.Getenv,
 		Emoji:         modes.EmojiTable(ctx.Getenv),

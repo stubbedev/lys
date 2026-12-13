@@ -2,40 +2,40 @@ package bar
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 )
 
-// detectCompositor is the session's compositor as its environment
-// advertises it.
-func detectCompositor() compositor.Kind { return compositor.Detect(os.Getenv) }
+// compositorBackend is what the bar reads a compositor through: its
+// workspace module and, for a compositor the bar reaches over an IPC
+// client of its own, the keyboard layout and the focused window.
+// Hyprland's layout and window come over the shell's Hyprland connection
+// instead.
+type compositorBackend struct {
+	workspaces     Factory
+	keyboardLayout func() (layoutSource, error)
+	windowTitle    func() (focusSource, error)
+}
 
-func compositorHasClient() bool {
-	switch detectCompositor() {
-	case compositor.LysWM, compositor.Niri, compositor.Mango, compositor.Sway:
-		return true
-	case compositor.Hyprland, compositor.Unknown:
-		return false
-	}
-	return false
+// compositorBackends is every compositor the bar has modules for.
+var compositorBackends = map[compositor.Kind]compositorBackend{
+	compositor.LysWM: {
+		workspaces:     newLysWMWorkspaces,
+		keyboardLayout: lysWMLayoutSource,
+		windowTitle:    func() (focusSource, error) { return lysWMFocusSource(), nil },
+	},
+	compositor.Hyprland: {workspaces: newHyprlandWorkspaces},
+	compositor.Niri:     {workspaces: newNiriWorkspaces, keyboardLayout: niriLayoutSource, windowTitle: niriFocusSource},
+	compositor.Mango:    {workspaces: newMangoWorkspaces, keyboardLayout: mangoLayoutSource, windowTitle: mangoFocusSource},
+	compositor.Sway:     {workspaces: newSwayWorkspaces, keyboardLayout: swayLayoutSource, windowTitle: swayFocusSource},
 }
 
 // newWorkspaces is the running compositor's workspace module, so that a
 // layout works on any of them.
 func newWorkspaces(ctx ModuleContext) (Module, error) {
-	switch c := detectCompositor(); c {
-	case compositor.LysWM:
-		return newLysWMWorkspaces(ctx)
-	case compositor.Hyprland:
-		return newHyprlandWorkspaces(ctx)
-	case compositor.Niri:
-		return newNiriWorkspaces(ctx)
-	case compositor.Mango:
-		return newMangoWorkspaces(ctx)
-	case compositor.Sway:
-		return newSwayWorkspaces(ctx)
-	default:
-		return nil, fmt.Errorf("workspaces: no workspace module for the compositor, which is %s", c)
+	backend, ok := compositorBackends[ctx.Compositor]
+	if !ok {
+		return nil, fmt.Errorf("workspaces: no workspace module for the compositor, which is %s", ctx.Compositor)
 	}
+	return backend.workspaces(ctx)
 }

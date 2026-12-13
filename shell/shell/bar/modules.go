@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/region"
@@ -52,11 +53,14 @@ import (
 // builds its tree without scheduling updates. Hyprland is nil when the
 // compositor is not Hyprland; Hyprland-only modules error in that case.
 type ModuleContext struct {
-	Config     *config.Config
-	App        *app.Application
-	Font       render.Font
-	Style      *barStyle
-	Hyprland   *hyprland.Connection
+	Config   *config.Config
+	App      *app.Application
+	Font     render.Font
+	Style    *barStyle
+	Hyprland *hyprland.Connection
+	// Compositor is the session's compositor as its environment
+	// advertises it.
+	Compositor compositor.Kind
 	Battery    powersupply.Source
 	Brightness brightness.Source
 	Pulse      pulse.Source

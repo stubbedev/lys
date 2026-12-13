@@ -6,7 +6,6 @@ import (
 	"log"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -80,87 +79,94 @@ type focusSource struct {
 }
 
 func focusAvailable(ctx ModuleContext) bool {
-	return ctx.Hyprland != nil || compositorHasClient()
+	return ctx.Hyprland != nil || compositorBackends[ctx.Compositor].windowTitle != nil
 }
 
 // windowTitleSource is the compositor's source in detection order
 // (Hyprland, niri, mango, sway).
 func windowTitleSource(ctx ModuleContext) (focusSource, error) {
-	switch {
-	case ctx.Hyprland != nil:
+	if ctx.Hyprland != nil {
 		return hyprlandFocusSource(ctx.Hyprland), nil
-	case detectCompositor() == compositor.LysWM:
-		return lysWMFocusSource(), nil
-	case detectCompositor() == compositor.Niri:
-		conn, err := niri.Connect()
-		if err != nil {
-			return focusSource{}, err
-		}
-		return focusSource{
-			read: func() (focusedWindow, bool, error) {
-				windows, err := conn.Windows()
-				if err != nil {
-					return focusedWindow{}, false, err
-				}
-				for _, w := range windows {
-					if !w.IsFocused {
-						continue
-					}
-					var f focusedWindow
-					if w.Title != nil {
-						f.title = *w.Title
-					}
-					if w.AppID != nil {
-						f.appID = *w.AppID
-					}
-					return f, true, nil
-				}
-				return focusedWindow{}, false, nil
-			},
-			subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return niri.Subscribe() },
-			close:     func() { _ = conn.Close() },
-		}, nil
-	case detectCompositor() == compositor.Mango:
-		w, err := mango.Watch()
-		if err != nil {
-			return focusSource{}, err
-		}
-		return focusSource{
-			read: func() (focusedWindow, bool, error) {
-				_, clients := w.State()
-				for _, c := range clients {
-					if c.IsFocused {
-						return focusedWindow{title: c.Title, appID: c.AppID}, true, nil
-					}
-				}
-				return focusedWindow{}, false, nil
-			},
-			subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
-			close:     w.Close,
-		}, nil
-	case detectCompositor() == compositor.Sway:
-		conn, err := sway.Connect()
-		if err != nil {
-			return focusSource{}, err
-		}
-		return focusSource{
-			read: func() (focusedWindow, bool, error) {
-				windows, err := conn.Windows()
-				if err != nil {
-					return focusedWindow{}, false, err
-				}
-				for _, w := range windows {
-					if w.Focused {
-						return focusedWindow{title: w.Title, appID: w.AppID}, true, nil
-					}
-				}
-				return focusedWindow{}, false, nil
-			},
-			subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return sway.SubscribeTo("window") },
-			close:     func() { _ = conn.Close() },
-		}, nil
 	}
-	return focusSource{}, errors.New("window-title: unsupported compositor")
+	open := compositorBackends[ctx.Compositor].windowTitle
+	if open == nil {
+		return focusSource{}, errors.New("window-title: unsupported compositor")
+	}
+	return open()
+}
+
+func niriFocusSource() (focusSource, error) {
+	conn, err := niri.Connect()
+	if err != nil {
+		return focusSource{}, err
+	}
+	return focusSource{
+		read: func() (focusedWindow, bool, error) {
+			windows, err := conn.Windows()
+			if err != nil {
+				return focusedWindow{}, false, err
+			}
+			for _, w := range windows {
+				if !w.IsFocused {
+					continue
+				}
+				var f focusedWindow
+				if w.Title != nil {
+					f.title = *w.Title
+				}
+				if w.AppID != nil {
+					f.appID = *w.AppID
+				}
+				return f, true, nil
+			}
+			return focusedWindow{}, false, nil
+		},
+		subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return niri.Subscribe() },
+		close:     func() { _ = conn.Close() },
+	}, nil
+}
+
+func mangoFocusSource() (focusSource, error) {
+	w, err := mango.Watch()
+	if err != nil {
+		return focusSource{}, err
+	}
+	return focusSource{
+		read: func() (focusedWindow, bool, error) {
+			_, clients := w.State()
+			for _, c := range clients {
+				if c.IsFocused {
+					return focusedWindow{title: c.Title, appID: c.AppID}, true, nil
+				}
+			}
+			return focusedWindow{}, false, nil
+		},
+		subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return w.Ticks(), nil, nil },
+		close:     w.Close,
+	}, nil
+}
+
+func swayFocusSource() (focusSource, error) {
+	conn, err := sway.Connect()
+	if err != nil {
+		return focusSource{}, err
+	}
+	return focusSource{
+		read: func() (focusedWindow, bool, error) {
+			windows, err := conn.Windows()
+			if err != nil {
+				return focusedWindow{}, false, err
+			}
+			for _, w := range windows {
+				if w.Focused {
+					return focusedWindow{title: w.Title, appID: w.AppID}, true, nil
+				}
+			}
+			return focusedWindow{}, false, nil
+		},
+		subscribe: func(ModuleContext) (<-chan struct{}, func(), error) { return sway.SubscribeTo("window") },
+		close:     func() { _ = conn.Close() },
+	}, nil
 }
 
 // hyprlandFocusSource reads the active window and re-reads on the

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 
@@ -39,15 +40,13 @@ func TestLockChangesReportsEachChangedKeyWithItsNewState(t *testing.T) {
 }
 
 func TestLockKeySourceIsLysWMsOnLysWM(t *testing.T) {
-	newFakeLysWM(t)
-	if got := reflect.ValueOf(lockKeySource()).Pointer(); got != reflect.ValueOf(lysWMLockKeys).Pointer() {
+	if got := reflect.ValueOf(lockKeySource(compositor.LysWM)).Pointer(); got != reflect.ValueOf(lysWMLockKeys).Pointer() {
 		t.Error("on lys-wm the lock keys do not come from lys-wm")
 	}
 }
 
 func TestLockKeySourceIsEvdevElsewhere(t *testing.T) {
-	advertise(t, "SWAYSOCK")
-	if got := reflect.ValueOf(lockKeySource()).Pointer(); got != reflect.ValueOf(evdevLockKeys).Pointer() {
+	if got := reflect.ValueOf(lockKeySource(compositor.Sway)).Pointer(); got != reflect.ValueOf(evdevLockKeys).Pointer() {
 		t.Error("off lys-wm the lock keys do not come from evdev")
 	}
 }

@@ -9,8 +9,8 @@ import (
 	"github.com/stubbedev/lys/shell/shell/osd"
 )
 
-func lockKeySource() osd.LockKeys {
-	if detectCompositor() == compositor.LysWM {
+func lockKeySource(kind compositor.Kind) osd.LockKeys {
+	if kind == compositor.LysWM {
 		return lysWMLockKeys
 	}
 	return evdevLockKeys

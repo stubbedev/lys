@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -266,7 +268,7 @@ func press(root widget.Widget, b *widget.Box, button uint32) {
 // each window captures through the compositor.
 func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
 	lyswmtest.Headless(t)
-	backend := modes.WindowsOn(detectCompositor())
+	backend := modes.WindowsOn(compositor.Detect(os.Getenv))
 	if backend == nil {
 		t.Fatal("lys-wm is not detected")
 	}

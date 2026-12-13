@@ -18,38 +18,45 @@ func advertise(t *testing.T, set ...string) {
 	}
 }
 
-// A Hyprland session that also exports SWAYSOCK is Hyprland: the
-// workspaces module is Hyprland's, never sway's.
+// A Hyprland session is Hyprland's, never sway's, whatever else it
+// exports: the workspaces module is Hyprland's.
 func TestWorkspacesUnderHyprlandIsNotSways(t *testing.T) {
 	fakeI3(t, "[]", `{"id":1,"type":"root","nodes":[],"floating_nodes":[]}`)
 	ctx := newTestContext(t, config.Defaults())
+	ctx.Compositor = compositor.Sway
 	if _, err := createOnHeadlessLoop("workspaces", ctx); err != nil {
 		t.Fatalf("workspaces under sway: %v", err)
 	}
-	t.Setenv(compositor.HyprlandSocketEnv, "/run/test-hyprland")
+	ctx.Compositor = compositor.Hyprland
 	_, err := createOnHeadlessLoop("workspaces", ctx)
 	if err == nil || !strings.Contains(err.Error(), "Hyprland") {
 		t.Errorf("workspaces under Hyprland without its connection: %v, want Hyprland's error", err)
 	}
 }
 
-func TestDetectCompositorReadsTheSessionEnvironment(t *testing.T) {
-	advertise(t, compositor.NiriSocketEnv, compositor.SwaySocketEnv)
-	if got := detectCompositor(); got != compositor.Niri {
-		t.Errorf("detected %v, want niri", got)
-	}
-}
-
 func TestNewWorkspacesFollowsTheCompositor(t *testing.T) {
-	for _, env := range []string{compositor.LysWMSocketEnv, compositor.HyprlandSocketEnv, compositor.NiriSocketEnv, compositor.MangoSocketEnv, compositor.SwaySocketEnv} {
-		t.Setenv(env, "")
-	}
 	_, err := newWorkspaces(ModuleContext{})
 	if err == nil || !strings.Contains(err.Error(), "unknown") {
 		t.Errorf("no compositor: %v, want an error naming it", err)
 	}
 	t.Setenv(compositor.SwaySocketEnv, "/nonexistent/sway.sock")
-	if _, err = newWorkspaces(newTestContext(t, config.Defaults())); err != nil {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Compositor = compositor.Sway
+	if _, err = newWorkspaces(ctx); err != nil {
 		t.Errorf("under sway the workspaces module was refused: %v", err)
+	}
+}
+
+func TestEveryBackendWithAWindowReadsTheLayoutToo(t *testing.T) {
+	for kind, backend := range compositorBackends {
+		if backend.workspaces == nil {
+			t.Errorf("%v has no workspace module", kind)
+		}
+		if (backend.windowTitle == nil) != (backend.keyboardLayout == nil) {
+			t.Errorf("%v reads one of the focused window and the keyboard layout without the other", kind)
+		}
+	}
+	if _, ok := compositorBackends[compositor.Unknown]; ok {
+		t.Error("an unknown compositor has a backend")
 	}
 }

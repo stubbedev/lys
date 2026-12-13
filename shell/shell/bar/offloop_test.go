@@ -299,6 +299,7 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 
 func TestHeadlessLoopRunsWhileLysWMIsBlocked(t *testing.T) {
 	ctx, a := loopContext(t)
+	ctx.Compositor = compositor.LysWM
 	for _, tc := range []struct{ module, request, event string }{
 		{"workspaces", "workspaces", `{"event":"workspace","output":"DP-1","workspace":3}`},
 		{"window-title", "activewindow", `{"event":"focus","window":5}`},
@@ -350,6 +351,7 @@ func lysWMTitleBar(t *testing.T, edit func(*config.Config)) *lyswmtest.WM {
 	ctx.Config = config.Defaults()
 	edit(ctx.Config)
 	ctx.Connector = "DP-1"
+	ctx.Compositor = compositor.LysWM
 	f := newFakeLysWM(t)
 	f.Result("workspaces", lysWMTwoOutputs)
 	f.Result("windows", lysWMWindows)
@@ -455,6 +457,7 @@ func TestHeadlessHyprlandLoopRunsWhileAReadIsBlocked(t *testing.T) {
 	ctx, a := loopContext(t)
 	f, conn := startFakeHypr(t, hyprReplies())
 	ctx.Hyprland = conn
+	ctx.Compositor = compositor.Hyprland
 	ctx.Connector = "DP-1"
 	built := apptest.On(a, func() moduleResult { return createResult("workspaces", ctx) })
 	if built.err != nil {
@@ -506,6 +509,7 @@ func (c closedCounter) close() { *c.closed++ }
 func TestHeadlessRetiringAGenerationStopsTheWorkspacesBlink(t *testing.T) {
 	ctx, a := loopContext(t)
 	ctx.Connector = "DP-1"
+	ctx.Compositor = compositor.LysWM
 	ctx.gen = newMountGen()
 	f := newFakeLysWM(t)
 	f.Result("workspaces", lysWMTwoOutputs)

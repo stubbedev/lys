@@ -341,7 +341,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
+			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
 			Spawner: spawner, RunShell: spawner.Quiet, btShown: shown,
 		},
@@ -388,7 +388,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		mediaErr error
 		notifs   *notifications.Service
 	)
-	if detectCompositor() == compositor.Hyprland {
+	if s.ctx.Compositor == compositor.Hyprland {
 		starts.Go(func() {
 			conn, err := hyprland.Connect()
 			if err != nil {
@@ -557,7 +557,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.down.add(startPausedUnits(&s.ctx, s.system, s.session))
 	s.down.add(startCharge(&s.ctx, s.system))
 	s.down.add(startSleepReports(s.system, s.session))
-	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads}))
+	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads, compositor: s.ctx.Compositor}))
 	sniHost, err := startTrayHost(s.session, sniStore)
 	if err == nil {
 		s.down.add(func() { _ = sniHost.Close() })
@@ -704,7 +704,7 @@ func (s *shellStart) mount() {
 		})
 	}
 	outputs := &wmOutputs{}
-	if detectCompositor() == compositor.LysWM {
+	if s.ctx.Compositor == compositor.LysWM {
 		s.down.addAsync(func() func() { return outputs.follow(s.tellWallpaperOLED) })
 	}
 	primaryFirst := outputs.first(sess.Outputs)
@@ -745,7 +745,7 @@ func (s *shellStart) mount() {
 		tasks := newTaskHub(appToplevels{application}, application.Invoke)
 		s.down.add(tasks.close)
 		baseCtx.Tasks = tasks
-		if detectCompositor() == compositor.LysWM {
+		if s.ctx.Compositor == compositor.LysWM {
 			s.down.addAsync(func() func() {
 				geometry, err := lyswm.WatchWindows()
 				if err != nil {
@@ -973,7 +973,7 @@ func (s *shellStart) mount() {
 		if s.media != nil {
 			tracks = s.media
 		}
-		osdSrv.Watch(osdCtx, baseCtx.Pulse, baseCtx.Brightness, layouts, tracks, lockKeySource())
+		osdSrv.Watch(osdCtx, baseCtx.Pulse, baseCtx.Brightness, layouts, tracks, lockKeySource(baseCtx.Compositor))
 	})
 	s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{
