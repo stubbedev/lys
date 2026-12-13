@@ -340,6 +340,19 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 		lastCol = max(lastCol, min(at[0], xlsxMaxCols-1))
 		markRow = max(markRow, min(at[1], lastRow+xlsxMaxGap))
 	}
+	anchors := c.anchors(part)
+	if len(anchors) > 0 {
+		g := xlsxGridOf(layoutOf(root, xlsxMaxCols), rows)
+		right, bottom := g.extent(anchors)
+		for x := g.x(lastCol + 1); x < right && lastCol+1 < xlsxMaxCols; {
+			lastCol++
+			x += g.colWidth(lastCol)
+		}
+		for y := g.y(markRow); y < bottom && markRow < lastRow+xlsxMaxGap; {
+			markRow++
+			y += g.rowPx(markRow)
+		}
+	}
 	l := layoutOf(root, lastCol+1)
 	cfs := c.conditionalFormats(root, vals)
 	dressed := tableDress(tables)
@@ -441,7 +454,7 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 		blanks.row(&b, at)
 	}
 	b.WriteString("</table>")
-	c.writeDrawings(&b, part, path, xlsxGridOf(l, rows))
+	c.writeDrawings(&b, path, anchors, xlsxGridOf(l, rows))
 	b.WriteString("</div>")
 	writeNotes(&b, notes)
 	b.WriteString("</body></html>")

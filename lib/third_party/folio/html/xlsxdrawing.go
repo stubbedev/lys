@@ -112,27 +112,53 @@ func (g xlsxGrid) anchorBox(a *xnode) (xlsxBox, bool) {
 	return b, b.w > 0 && b.h > 0 && b.w < 1<<15 && b.h < 1<<15
 }
 
-// writeDrawings places the drawings of the sheet at part over its
-// table: its pictures, each a link where it carries one.
-func (c *xlsx) writeDrawings(b *strings.Builder, part, path string, g xlsxGrid) {
-	placed := 0
+// xlsxAnchor is an anchor of a sheet's drawing: the drawing part d it
+// is in, and the anchor, its markup compatibility choice made.
+type xlsxAnchor struct {
+	d string
+	a *xnode
+}
+
+// anchors are the anchors of the drawings of the sheet at part, at most
+// xlsxMaxDrawings of them.
+func (c *xlsx) anchors(part string) []xlsxAnchor {
+	var out []xlsxAnchor
 	for _, d := range c.o.targetsOfType(part, "/drawing") {
 		root, err := c.o.part(d)
 		if err != nil {
 			continue
 		}
 		for _, a := range root.kids {
-			if placed >= xlsxMaxDrawings || c.o.full(b.Len()) {
-				return
+			if len(out) >= xlsxMaxDrawings {
+				return out
 			}
-			a = chosen(a)
-			box, ok := g.anchorBox(a)
-			if !ok {
-				continue
-			}
-			if c.writeDrawing(b, d, path, a, box) {
-				placed++
-			}
+			out = append(out, xlsxAnchor{d: d, a: chosen(a)})
+		}
+	}
+	return out
+}
+
+// extent is how far right and down of the sheet's top left corner the
+// anchors reach, in pixels, on the grid g.
+func (g xlsxGrid) extent(anchors []xlsxAnchor) (right, bottom int) {
+	for _, a := range anchors {
+		if box, ok := g.anchorBox(a.a); ok {
+			right, bottom = max(right, box.x+box.w), max(bottom, box.y+box.h)
+		}
+	}
+	return right, bottom
+}
+
+// writeDrawings places the drawings of the sheet at path, its anchors,
+// over its table: its pictures, each a link where it carries one, its
+// charts, shapes and diagrams.
+func (c *xlsx) writeDrawings(b *strings.Builder, path string, anchors []xlsxAnchor, g xlsxGrid) {
+	for _, a := range anchors {
+		if c.o.full(b.Len()) {
+			return
+		}
+		if box, ok := g.anchorBox(a.a); ok {
+			c.writeDrawing(b, a.d, path, a.a, box)
 		}
 	}
 }

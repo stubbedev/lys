@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -112,5 +113,39 @@ func TestASheetsPicturesLieWhereTheyAreAnchored(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(uris, " "), "https://example.net/") || !strings.Contains(strings.Join(uris, " "), "sheet1.xhtml#r1") {
 		t.Errorf("the page links %q, want both pictures' links", uris)
+	}
+}
+
+// A sheet's grid reaches as far as its drawings: past its last row and
+// column to the cells its anchors cover, though no further than a
+// sheet's page lays out rows its part holds nothing in.
+func TestASheetsGridCoversItsDrawings(t *testing.T) {
+	d, err := Load(pictureWorkbook(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("sheet1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	widths := regexp.MustCompile(`<tr class="widths">(.*?)</tr>`).FindStringSubmatch(page)
+	if rows := strings.Count(page, `<tr id="r`); rows != 4 || widths == nil || strings.Count(widths[1], "<td") != 5 {
+		t.Errorf("the grid has %d rows and columns %v, want 4 rows and 5 columns under the pictures", rows, widths)
+	}
+	const xdr = `xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	files := map[string]string{
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+		"xl/drawings/drawing1.xml": `<xdr:wsDr ` + xdr + `><xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>500000</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+			`<xdr:ext cx="95250" cy="95250"/><xdr:sp><xdr:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
+	}
+	if d, err = Load(workbookWith(t, files, "", [2]string{"Far", rowsOfValues([]float64{1}) + `<drawing r:id="rIdD"/>`})); err != nil {
+		t.Fatal(err)
+	}
+	if b, err = d.Read("sheet1.xhtml"); err != nil {
+		t.Fatal(err)
+	}
+	if rows := strings.Count(string(b), `<tr id="r`); rows != 1+xlsxMaxGap {
+		t.Errorf("a drawing 500000 rows down lays out %d rows, want %d", rows, 1+xlsxMaxGap)
 	}
 }
