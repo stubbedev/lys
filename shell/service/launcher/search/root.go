@@ -69,9 +69,9 @@ type Deps struct {
 // directory.
 const frecencyFileName = "launcher-frecency.json"
 
-// FrecencyPath is where uses are remembered.
-func FrecencyPath() (string, bool) {
-	dir, ok := xdg.OS.StateDir(identity.Name)
+// FrecencyPath is where uses are remembered, under env's state directory.
+func FrecencyPath(env xdg.Env) (string, bool) {
+	dir, ok := env.StateDir(identity.Name)
 	if !ok {
 		return "", false
 	}

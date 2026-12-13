@@ -99,7 +99,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		OpenFileIndex: fileindex.Open,
 		ShowItem:      engine.ShowItem,
 		OpenFrecency: func() (*search.Frecency, error) {
-			path, ok := search.FrecencyPath()
+			path, ok := search.FrecencyPath(xdg.Env(ctx.Getenv))
 			if !ok {
 				return nil, errors.New("launcher: no state directory: uses will not be remembered")
 			}
