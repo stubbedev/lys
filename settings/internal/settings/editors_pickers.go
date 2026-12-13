@@ -391,25 +391,31 @@ type fileEditor struct {
 	browse *widget.Button
 }
 
-func newFileEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, false) }
+type pathKind struct {
+	placeholder string
+	browse      func(k *kit, pick func(path string)) *widget.Button
+}
 
-func newFolderEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, true) }
+var (
+	filePaths   = pathKind{placeholder: "settings-file-path-placeholder", browse: (*kit).browseButton}
+	folderPaths = pathKind{placeholder: "settings-folder-path-placeholder", browse: (*kit).folderButton}
+)
 
-func newPathEditor(k *kit, s slot, folder bool) *fileEditor {
+func newFileEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, filePaths) }
+
+func newFolderEditor(k *kit, s slot) *fileEditor { return newPathEditor(k, s, folderPaths) }
+
+func newPathEditor(k *kit, s slot, kind pathKind) *fileEditor {
 	c := &fileEditor{Box: gapBox(widget.Row), entry: newText(k, s, false)}
 	c.entry.SetWidthChars(pathEntryChars, pathEntryChars)
 	c.entry.SetEllipsize(widget.EllipsizeMiddle)
-	placeholder, browse := "settings-file-path-placeholder", k.browseButton
-	if folder {
-		placeholder, browse = "settings-folder-path-placeholder", k.folderButton
-	}
-	c.entry.SetPlaceholder(locale.T().Get(placeholder))
+	c.entry.SetPlaceholder(locale.T().Get(kind.placeholder))
 	edited := c.entry.OnChanged
 	c.entry.OnChanged = func(path string) {
 		edited(path)
 		c.entry.SetTooltip(path)
 	}
-	c.browse = browse(func(file string) {
+	c.browse = kind.browse(k, func(file string) {
 		if s.set(file) == nil {
 			c.entry.badge.SetVisible(false)
 		}
