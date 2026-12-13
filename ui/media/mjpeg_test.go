@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/mjpeg"
 )
 
@@ -111,5 +112,41 @@ func TestBrokenMotionJPEGFails(t *testing.T) {
 			_ = src.Close()
 		}
 		t.Errorf("a 9000x9000 track: %v, want ErrUnsupported", err)
+	}
+}
+
+// An AVI file of Motion JPEG and uncompressed sound plays both: its
+// frames decoded in Go, its sound as coded.
+func TestAMotionJPEGAVIPlaysWithItsSound(t *testing.T) {
+	var frames [][]byte
+	var want []*image.RGBA
+	for i := range 4 {
+		f, w := jpegFrame(t, 40, 24, i)
+		frames, want = append(frames, f), append(want, w)
+	}
+	tone := demuxtest.Tone()[:3200]
+	sound := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: tone}
+	data := demuxtest.AVI(demuxtest.Video{Codec: "MJPG", Width: 40, Height: 24, Frames: frames, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{Sound: sound, Records: true})
+	src := openSoundAt(t, writeSound(t, "clip.avi", data, nil))
+	fs, ok := src.(FrameSource)
+	if !ok {
+		t.Fatal("the AVI's frames do not decode in Go")
+	}
+	a, ok := src.(Audible)
+	if !ok {
+		t.Fatal("the AVI is silent")
+	}
+	if info := src.Info(); info.Width != 40 || info.Height != 24 || info.Duration != 400*time.Millisecond {
+		t.Errorf("info %+v", info)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
+	for i := range frames {
+		pts, err := fs.ReadFrame(dst)
+		if err != nil || pts != time.Duration(i)*100*time.Millisecond || !slices.Equal(dst.Pix, want[i].Pix) {
+			t.Errorf("frame %d at %v: %v", i, pts, err)
+		}
+	}
+	if pcm := readPCM(t, a, 0); len(pcm) != len(tone) {
+		t.Errorf("%d samples of sound, want %d", len(pcm), len(tone))
 	}
 }

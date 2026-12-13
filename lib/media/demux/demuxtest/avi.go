@@ -1,0 +1,102 @@
+package demuxtest
+
+import (
+	"bytes"
+	"encoding/binary"
+
+	"github.com/stubbedev/lys/lib/intconv"
+)
+
+// AVIOptions are how an AVI file is laid out: Sound, when set, is a
+// second stream of uncompressed sound, its samples split among the
+// frames; Records groups each frame with its sound in a rec list; and
+// Extended puts the frames past the second in an OpenDML RIFF AVIX
+// chunk of their own.
+type AVIOptions struct {
+	Sound    *Sound
+	Records  bool
+	Extended bool
+}
+
+// AVI is an AVI file of v, its video stream's compression v's Codec, a
+// FourCC, its frames chunks of stream 00 of a movi list, and of o's
+// sound if any.
+func AVI(v Video, o AVIOptions) []byte {
+	le := binary.LittleEndian
+	streams := uint32(1)
+	if o.Sound != nil {
+		streams = 2
+	}
+	avih := le.AppendUint32(nil, intconv.Must[uint32](uint64(v.Duration)*1_000_000/uint64(v.Timescale)))
+	avih = append(avih, make([]byte, 12)...)
+	avih = le.AppendUint32(avih, intconv.Must[uint32](len(v.Frames)))
+	avih = le.AppendUint32(avih, 0)
+	avih = le.AppendUint32(avih, streams)
+	avih = le.AppendUint32(avih, 0)
+	avih = le.AppendUint32(avih, intconv.Must[uint32](v.Width))
+	avih = le.AppendUint32(avih, intconv.Must[uint32](v.Height))
+	avih = append(avih, make([]byte, 16)...)
+	strh := func(kind, handler string, scale, rate, length, sampleSize uint32) []byte {
+		h := append([]byte(kind), handler...)
+		h = append(h, make([]byte, 12)...)
+		h = le.AppendUint32(h, scale)
+		h = le.AppendUint32(h, rate)
+		h = le.AppendUint32(h, 0)
+		h = le.AppendUint32(h, length)
+		h = append(h, make([]byte, 8)...)
+		h = le.AppendUint32(h, sampleSize)
+		return append(h, make([]byte, 8)...)
+	}
+	bih := le.AppendUint32(nil, 40)
+	bih = le.AppendUint32(bih, intconv.Must[uint32](v.Width))
+	bih = le.AppendUint32(bih, intconv.Must[uint32](v.Height))
+	bih = le.AppendUint16(bih, 1)
+	bih = le.AppendUint16(bih, 24)
+	bih = append(bih, v.Codec...)
+	bih = append(bih, make([]byte, 20)...)
+	hdrl := append([]byte("hdrl"), chunk(le, "avih", avih)...)
+	hdrl = append(hdrl, chunk(le, "LIST", bytes.Join([][]byte{[]byte("strl"), chunk(le, "strh", strh("vids", v.Codec, v.Duration, v.Timescale, intconv.Must[uint32](len(v.Frames)), 0)), chunk(le, "strf", bih)}, nil))...)
+	var sound [][]byte
+	if s := o.Sound; s != nil {
+		size := s.Coding.Size()
+		align := size * s.Channels
+		fmtChunk := le.AppendUint16(nil, 1)
+		fmtChunk = le.AppendUint16(fmtChunk, intconv.Must[uint16](s.Channels))
+		fmtChunk = le.AppendUint32(fmtChunk, intconv.Must[uint32](s.Rate))
+		fmtChunk = le.AppendUint32(fmtChunk, intconv.Must[uint32](s.Rate*align))
+		fmtChunk = le.AppendUint16(fmtChunk, intconv.Must[uint16](align))
+		fmtChunk = le.AppendUint16(fmtChunk, intconv.Must[uint16](8*size))
+		fmtChunk = le.AppendUint16(fmtChunk, 0)
+		frames := len(s.Samples) / s.Channels
+		hdrl = append(hdrl, chunk(le, "LIST", bytes.Join([][]byte{[]byte("strl"), chunk(le, "strh", strh("auds", "\x00\x00\x00\x00", 1, intconv.Must[uint32](s.Rate), intconv.Must[uint32](frames), intconv.Must[uint32](align))), chunk(le, "strf", fmtChunk)}, nil))...)
+		coded := Encode(s.Coding, s.Samples)
+		for i := range v.Frames {
+			lo, hi := frames*i/len(v.Frames)*align, frames*(i+1)/len(v.Frames)*align
+			sound = append(sound, coded[lo:hi])
+		}
+	}
+	movi := func(from, to int) []byte {
+		list := []byte("movi")
+		for i := from; i < to; i++ {
+			pair := chunk(le, "00dc", v.Frames[i])
+			if sound != nil {
+				pair = append(pair, chunk(le, "01wb", sound[i])...)
+			}
+			if o.Records {
+				pair = chunk(le, "LIST", append([]byte("rec "), pair...))
+			}
+			list = append(list, pair...)
+		}
+		return chunk(le, "LIST", list)
+	}
+	split := len(v.Frames)
+	if o.Extended {
+		split = min(2, split)
+	}
+	riff := bytes.Join([][]byte{[]byte("AVI "), chunk(le, "LIST", hdrl), chunk(le, "JUNK", make([]byte, 13)), movi(0, split)}, nil)
+	out := chunk(le, "RIFF", riff)
+	if split < len(v.Frames) {
+		out = append(out, chunk(le, "RIFF", append([]byte("AVIX"), movi(split, len(v.Frames))...))...)
+	}
+	return out
+}

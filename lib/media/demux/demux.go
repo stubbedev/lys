@@ -1,7 +1,8 @@
 // Package demux reads the tracks and packets of MP4 (ISO BMFF),
 // Matroska/WebM and Ogg files, native FLAC streams, MPEG audio (MP3)
 // files, the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
-// uncompressed sound and the CAF files of Apple Lossless, in pure Go.
+// uncompressed sound, the CAF files of Apple Lossless and AVI files
+// (OpenDML's included), in pure Go.
 //
 // Open sniffs the container, enumerates its tracks (codec, frame size
 // or sample rate and channels, the codec's configuration record) and
@@ -52,6 +53,7 @@ const (
 	WAV
 	AIFF
 	CAF
+	AVI
 )
 
 func (f Format) String() string {
@@ -74,6 +76,8 @@ func (f Format) String() string {
 		return "AIFF"
 	case CAF:
 		return "CAF"
+	case AVI:
+		return "AVI"
 	}
 	return fmt.Sprintf("Format(%d)", uint8(f))
 }
@@ -244,7 +248,7 @@ func (e *UnsupportedCodecError) Error() string {
 var ErrMalformed = errors.New("malformed file")
 
 // ErrUnknownFormat is a file in none of the formats Open reads.
-var ErrUnknownFormat = errors.New("not an MP4, Matroska, Ogg, FLAC, MP3, WAV, AIFF or CAF file")
+var ErrUnknownFormat = errors.New("not an MP4, Matroska, Ogg, FLAC, MP3, WAV, AIFF, CAF or AVI file")
 
 // container is what a format implements: its tracks, packets in file
 // order, positioning before a keyframe, and what it says of its sound.
@@ -327,6 +331,12 @@ func Open(r io.ReaderAt, size int64, name string) (*File, error) {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}
 		f.c, f.format = c, NativeFLAC
+	case string(head[:4]) == riffMagic && string(head[8:12]) == aviForm:
+		c, err := openAVI(src)
+		if err != nil {
+			return nil, fmt.Errorf("demux: %s: %w", name, err)
+		}
+		f.c, f.format = c, AVI
 	case isWAV(head[:]):
 		c, err := openWAV(src, string(head[:4]) != riffMagic)
 		if err != nil {

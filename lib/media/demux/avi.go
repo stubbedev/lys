@@ -1,0 +1,319 @@
+package demux
+
+import (
+	"encoding/binary"
+	"fmt"
+	"io"
+	"sort"
+	"time"
+)
+
+const (
+	aviForm        = "AVI "
+	aviExtension   = "AVIX"
+	aviListHeader  = 4
+	aviStrhSize    = 48
+	aviBitmapSize  = 20
+	aviMaxStreams  = 100
+	aviMaxPackets  = 1 << 22
+	aviVideoStream = "vids"
+	aviAudioStream = "auds"
+	// aviStreamDigits is the two ASCII digits a movi chunk's ID opens
+	// with, naming its stream.
+	aviStreamDigits = 2
+)
+
+// aviCodec is the codec an AVI video stream's FourCC names, false for
+// one no decoder reads.
+func aviCodec(fourcc string) (Codec, bool) {
+	switch fourcc {
+	case "MJPG", "mjpg", "AVRn", "AVDJ", "dmb1":
+		return MJPEG, true
+	}
+	return Unknown, false
+}
+
+// aviStream is one stream of an AVI file: its track, its clock (the
+// strh's rate and scale), and what times its chunks: the sample size
+// of an audio stream's bytes, and the chunks or samples before the one
+// read next.
+type aviStream struct {
+	track      Track
+	scale      uint32
+	rate       uint32
+	sampleSize int64
+	before     int64
+	packets    []int
+}
+
+// aviPacket is one chunk of a stream's data: where it lies, whose it
+// is, and when it presents and for how long.
+type aviPacket struct {
+	off    int64
+	size   int64
+	stream int
+	pts    time.Duration
+	dur    time.Duration
+}
+
+// aviFile is an AVI file, OpenDML's extensions included: its streams
+// from the hdrl list, and every chunk of their data in file order,
+// indexed when it opens by one walk of the movi lists' chunk headers,
+// every chunk a keyframe as the intra-only codecs read from AVI have.
+type aviFile struct {
+	src     *source
+	streams []*aviStream
+	info    []Track
+	packets []aviPacket
+	pos     int
+	dur     time.Duration
+	meta    metadata
+}
+
+// openAVI reads a RIFF AVI file and the RIFF AVIX files OpenDML appends
+// past 1 GiB.
+func openAVI(src *source) (*aviFile, error) {
+	f := &aviFile{src: src}
+	err := eachChunk(src, 0, binary.LittleEndian, headerSize, func(c riffChunk) (bool, error) {
+		if c.id != riffMagic || c.size < aviListHeader {
+			return false, nil
+		}
+		form, err := src.view(c.data, aviListHeader)
+		if err != nil {
+			return false, err
+		}
+		switch string(form) {
+		case aviForm:
+			return false, f.readRIFF(c, true)
+		case aviExtension:
+			return false, f.readRIFF(c, false)
+		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if f.streams == nil {
+		return nil, fmt.Errorf("an AVI file without its hdrl list: %w", ErrMalformed)
+	}
+	f.info = make([]Track, len(f.streams))
+	for i, s := range f.streams {
+		s.track.Index = i
+		s.track.Duration = s.time(s.before)
+		f.info[i] = s.track
+		f.dur = max(f.dur, s.track.Duration)
+	}
+	return f, nil
+}
+
+// readRIFF reads the lists of one RIFF chunk: the hdrl of the first,
+// the movi of each.
+func (f *aviFile) readRIFF(riff riffChunk, first bool) error {
+	return aviChunks(f.src, riff.data+aviListHeader, riff.data+riff.size, func(c riffChunk, list string) error {
+		switch {
+		case c.id == "LIST" && list == "hdrl" && first && f.streams == nil:
+			return f.readHeader(c)
+		case c.id == "LIST" && list == "movi":
+			if f.streams == nil {
+				return fmt.Errorf("a movi list at offset %d before the hdrl: %w", c.data, ErrMalformed)
+			}
+			return f.readMovi(c)
+		}
+		return nil
+	})
+}
+
+// aviChunks calls fn with each chunk from off to end, and the list type
+// of those that are lists; a chunk running past end is malformed.
+func aviChunks(src *source, off, end int64, fn func(c riffChunk, list string) error) error {
+	for off+chunkHeaderSize <= end {
+		h, err := src.view(off, chunkHeaderSize)
+		if err != nil {
+			return err
+		}
+		c := riffChunk{id: string(h[:4]), data: off + chunkHeaderSize, size: int64(binary.LittleEndian.Uint32(h[4:]))}
+		if c.size > end-c.data {
+			return fmt.Errorf("chunk %q of %d bytes at offset %d past its list's end at %d: %w", c.id, c.size, off, end, ErrMalformed)
+		}
+		list := ""
+		if c.id == "LIST" {
+			if c.size < aviListHeader {
+				return fmt.Errorf("a LIST of %d bytes at offset %d: %w", c.size, off, ErrMalformed)
+			}
+			t, err := src.view(c.data, aviListHeader)
+			if err != nil {
+				return err
+			}
+			list = string(t)
+		}
+		if err := fn(c, list); err != nil {
+			return err
+		}
+		off = c.next()
+	}
+	return nil
+}
+
+// readHeader reads the hdrl list: a stream of each strl list in it.
+func (f *aviFile) readHeader(hdrl riffChunk) error {
+	f.streams = []*aviStream{}
+	return aviChunks(f.src, hdrl.data+aviListHeader, hdrl.data+hdrl.size, func(c riffChunk, list string) error {
+		if c.id != "LIST" || list != "strl" {
+			return nil
+		}
+		if len(f.streams) == aviMaxStreams {
+			return fmt.Errorf("more than %d streams: %w", aviMaxStreams, ErrMalformed)
+		}
+		s, err := f.readStream(c)
+		if err != nil {
+			return fmt.Errorf("stream %d: %w", len(f.streams), err)
+		}
+		f.streams = append(f.streams, s)
+		return nil
+	})
+}
+
+// readStream reads one strl list: its strh header and its strf format.
+func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
+	var strh, strf []byte
+	err := aviChunks(f.src, strl.data+aviListHeader, strl.data+strl.size, func(c riffChunk, _ string) error {
+		var err error
+		switch c.id {
+		case "strh":
+			strh, err = f.src.load(c.data, c.size, "strh chunk")
+		case "strf":
+			strf, err = f.src.load(c.data, c.size, "strf chunk")
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(strh) < aviStrhSize {
+		return nil, fmt.Errorf("a strh of %d bytes: %w", len(strh), ErrMalformed)
+	}
+	s := &aviStream{
+		scale:      binary.LittleEndian.Uint32(strh[20:]),
+		rate:       binary.LittleEndian.Uint32(strh[24:]),
+		sampleSize: int64(binary.LittleEndian.Uint32(strh[44:])),
+	}
+	if s.scale == 0 || s.rate == 0 {
+		return nil, fmt.Errorf("a clock of %d/%d: %w", s.scale, s.rate, ErrMalformed)
+	}
+	switch kind, handler := string(strh[:4]), string(strh[4:8]); kind {
+	case aviVideoStream:
+		if len(strf) < aviBitmapSize {
+			return nil, fmt.Errorf("a video format of %d bytes: %w", len(strf), ErrMalformed)
+		}
+		fourcc := string(strf[16:20])
+		height := int64(int32(binary.LittleEndian.Uint32(strf[8:]))) //nolint:gosec // a signed height
+		s.track = Track{Kind: Video, Width: int(binary.LittleEndian.Uint32(strf[4:]) & 0x7fffffff), Height: int(min(max(height, -height), 1<<31-1))}
+		codec, ok := aviCodec(fourcc)
+		if !ok {
+			codec, ok = aviCodec(handler)
+		}
+		s.track.Codec, s.track.CodecName = codec, fourcc
+		if !ok {
+			s.track.CodecName = fmt.Sprintf("AVI %q", fourcc)
+		}
+	case aviAudioStream:
+		w, err := parseWaveFormat(strf)
+		if err != nil {
+			return nil, err
+		}
+		s.track = Track{Kind: Audio, Codec: Unknown, CodecName: fmt.Sprintf("WAVE format 0x%04x", w.tag), SampleRate: w.rate, Channels: w.channels, Speakers: w.speakers}
+		if sample := w.sample(); sample.Valid() {
+			if err := checkPCMLayout(w.rate, w.channels); err != nil {
+				return nil, err
+			}
+			s.track.Codec, s.track.Sample = PCM, sample
+			s.sampleSize, s.scale, s.rate = int64(w.blockAlign), 1, uint32(w.rate) //nolint:gosec // checkPCMLayout bounds the rate
+		}
+	default:
+		s.track = Track{Kind: Other, CodecName: fmt.Sprintf("AVI %q stream", kind)}
+	}
+	return s, nil
+}
+
+// readMovi indexes a movi list's chunks, and those of its rec lists.
+func (f *aviFile) readMovi(movi riffChunk) error {
+	return aviChunks(f.src, movi.data+aviListHeader, movi.data+movi.size, func(c riffChunk, list string) error {
+		if c.id == "LIST" {
+			if list != "rec " {
+				return nil
+			}
+			return f.readMovi(c)
+		}
+		n, ok := streamNumber(c.id)
+		if !ok || n >= len(f.streams) {
+			return nil
+		}
+		if len(f.packets) == aviMaxPackets {
+			return fmt.Errorf("more than %d chunks: %w", aviMaxPackets, ErrMalformed)
+		}
+		s := f.streams[n]
+		units := int64(1)
+		if s.sampleSize > 0 {
+			units = c.size / s.sampleSize
+		}
+		start := s.before
+		s.before += units
+		if c.size == 0 {
+			return nil
+		}
+		s.packets = append(s.packets, len(f.packets))
+		f.packets = append(f.packets, aviPacket{off: c.data, size: c.size, stream: n, pts: s.time(start), dur: s.time(s.before) - s.time(start)})
+		return nil
+	})
+}
+
+// streamNumber is the stream a movi chunk's ID names in its two digits.
+func streamNumber(id string) (int, bool) {
+	n := 0
+	for _, c := range id[:aviStreamDigits] {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n, true
+}
+
+// time is units of the stream's clock as a duration.
+func (s *aviStream) time(units int64) time.Duration {
+	return ticksToTime(units*int64(s.scale), uint64(s.rate))
+}
+
+func (f *aviFile) tracks() []Track { return f.info }
+
+func (f *aviFile) duration() time.Duration { return f.dur }
+
+func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
+	for ; f.pos < len(f.packets); f.pos++ {
+		p := f.packets[f.pos]
+		if !selected[p.stream] {
+			continue
+		}
+		data, err := f.src.appendAt(buf, p.off, p.size)
+		if err != nil {
+			return Packet{}, err
+		}
+		f.pos++
+		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: true, Data: data}, nil
+	}
+	return Packet{}, io.EOF
+}
+
+// seek starts at the track's chunk presented at t, its first for a t
+// before it; the other streams resume at their chunks after it.
+func (f *aviFile) seek(track int, t time.Duration, _ []bool) (time.Duration, error) {
+	s := f.streams[track]
+	if len(s.packets) == 0 {
+		return 0, fmt.Errorf("no chunks of stream %d: %w", track, io.EOF)
+	}
+	i := max(sort.Search(len(s.packets), func(i int) bool { return f.packets[s.packets[i]].pts > t })-1, 0)
+	f.pos = s.packets[i]
+	return f.packets[f.pos].pts, nil
+}
+
+func (f *aviFile) metadata() *metadata { return &f.meta }
