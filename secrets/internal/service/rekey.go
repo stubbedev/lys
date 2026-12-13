@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 
 	"github.com/stubbedev/lys/secrets/control"
@@ -30,7 +29,7 @@ type rekeyOffer struct {
 func (s *Service) offerRekey(password []byte) {
 	next, err := lockedmem.Copy(password)
 	if err != nil {
-		log.Printf("secrets: keep the new login password for the re-key dialog: %v", err)
+		s.cfg.Logf("secrets: keep the new login password for the re-key dialog: %v", err)
 		return
 	}
 	o := &s.rekey
@@ -97,7 +96,7 @@ func (s *Service) askRekey(ctx context.Context) {
 	for {
 		old, ok, err := s.cfg.Prompter.PreviousLoginPassword(ctx, retry)
 		if err != nil || !ok {
-			logPromptErr("re-key the login collection", err)
+			s.logPromptErr("re-key the login collection", err)
 			return
 		}
 		next := s.rekey.take()
@@ -110,14 +109,14 @@ func (s *Service) askRekey(ctx context.Context) {
 		switch {
 		case err == nil:
 			next.Destroy()
-			log.Printf("secrets: the login collection moved to the new login password")
+			s.cfg.Logf("secrets: the login collection moved to the new login password")
 			return
 		case errors.Is(err, control.ErrWrongPassword):
 			s.rekey.giveBack(next)
 			retry = true
 		default:
 			next.Destroy()
-			log.Printf("secrets: re-key the login collection: %v", err)
+			s.cfg.Logf("secrets: re-key the login collection: %v", err)
 			return
 		}
 	}

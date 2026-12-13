@@ -178,7 +178,7 @@ func run(o options) error {
 	var agent atomic.Pointer[sshagent.Agent]
 	svc, err := service.Start(conn, service.Config{
 		Dir: filepath.Join(data, "lys-secrets"), KDF: keyring.DefaultKDF, Stretch: keyring.Argon2id, Prompter: dialogs,
-		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self),
+		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:     vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockAfter: o.collectionLockAfter, ConfirmForeignReads: o.confirmForeignReads,
 		Locked: func(id string) {
@@ -245,7 +245,7 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, dial
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: %w", err)
 	}
-	a := sshagent.New(filepath.Join(home, ".ssh"), dialogs, loginPassphrases{svc})
+	a := sshagent.New(filepath.Join(home, ".ssh"), dialogs, loginPassphrases{svc}, log.Printf)
 	current.Store(a)
 	go a.Serve(ctx, ln)
 	unexport := exportEnv(conn, "SSH_AUTH_SOCK", path)

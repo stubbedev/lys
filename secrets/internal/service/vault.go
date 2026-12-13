@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"log"
 	"maps"
 	"slices"
 
@@ -182,7 +181,7 @@ func (s *Service) syncVaultLocked() {
 		switch {
 		case !had:
 			if err := s.exportVaultItemLocked(p); err != nil {
-				log.Printf("secrets: %v", err)
+				s.cfg.Logf("secrets: %v", err)
 				delete(vc.logins, p)
 				continue
 			}
@@ -268,7 +267,7 @@ func (s *Service) promptVaultUnlock(ctx context.Context) bool {
 		}
 		password, ok, err := s.cfg.Prompter.MasterPassword(ctx, retry)
 		if err != nil || !ok {
-			logPromptErr("unlock the vault", err)
+			s.logPromptErr("unlock the vault", err)
 			return false
 		}
 		err = s.vault.v.Unlock(ctx, string(password))
@@ -280,7 +279,7 @@ func (s *Service) promptVaultUnlock(ctx context.Context) bool {
 		case errors.Is(err, vault.ErrWrongPassword):
 			retry = true
 		default:
-			log.Printf("secrets: unlock the vault: %v", err)
+			s.cfg.Logf("secrets: unlock the vault: %v", err)
 			return false
 		}
 	}

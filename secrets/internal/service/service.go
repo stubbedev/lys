@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strconv"
@@ -106,6 +105,8 @@ type Config struct {
 	// Locked, when set, runs each time a collection locks, with its id, under
 	// the service's lock: it must not call back into the Service.
 	Locked func(id string)
+	// Logf logs what the service cannot report to a caller.
+	Logf func(format string, args ...any)
 }
 
 // Service is a running Secret Service.
@@ -202,13 +203,15 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 		return nil, errors.New("start the secret service: no process directory to name callers from")
 	case cfg.Self == "":
 		return nil, errors.New("start the secret service: no program of its own to own its login secrets")
+	case cfg.Logf == nil:
+		return nil, errors.New("start the secret service: no log")
 	}
 	s := &Service{
 		conn: conn, cfg: cfg, disk: disk{dir: cfg.Dir, write: atomicfile.WriteFileDurable},
 		colls: map[string]*collection{}, reserved: map[string]struct{}{}, aliasOff: map[string]func(){},
 		sessions: map[dbus.ObjectPath]*session{}, prompts: map[dbus.ObjectPath]func(){},
-		peers: newPeers(conn, cfg.Proc), grants: map[string]map[itemRef]struct{}{},
-		signals: newSignalQueue(),
+		peers: newPeers(conn, cfg.Proc, cfg.Logf), grants: map[string]map[itemRef]struct{}{},
+		signals: newSignalQueue(cfg.Logf),
 	}
 	var err error
 	if s.aliases, err = s.disk.loadAliases(); err != nil {
@@ -328,7 +331,7 @@ func (s *Service) Close() {
 	defer s.signals.drain(time.After(signalDrainWait))
 	defer func() {
 		if err := s.stopWatchingLeavers(); err != nil {
-			log.Printf("secrets: %v", err)
+			s.cfg.Logf("secrets: %v", err)
 		}
 	}()
 	defer s.mu.Unlock()
@@ -428,14 +431,14 @@ func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.
 	var rewrite []byte
 	if opening.Legacy() {
 		if rewrite, err = c.kr.Marshal(); err != nil {
-			log.Printf("secrets: rewrite collection %s in the current format: %v", c.id, err)
+			s.cfg.Logf("secrets: rewrite collection %s in the current format: %v", c.id, err)
 		}
 	}
 	s.usedLocked(c)
 	s.mu.Unlock()
 	if rewrite != nil {
 		if err := s.saveCollection(c.id, rewrite); err != nil {
-			log.Printf("secrets: rewrite collection %s in the current format: %v", c.id, err)
+			s.cfg.Logf("secrets: rewrite collection %s in the current format: %v", c.id, err)
 		}
 	}
 	s.mu.Lock()
@@ -851,7 +854,7 @@ func (s *Service) lockCollectionLocked(c *collection) {
 		return
 	}
 	if err := c.kr.Lock(); err != nil {
-		log.Printf("secrets: lock collection %s: its key is destroyed, but it opens again only after a restart: %v", c.id, err)
+		s.cfg.Logf("secrets: lock collection %s: its key is destroyed, but it opens again only after a restart: %v", c.id, err)
 	}
 	s.dropGrantsLocked(c.id)
 	if s.cfg.Locked != nil {

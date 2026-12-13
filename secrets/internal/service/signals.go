@@ -1,7 +1,6 @@
 package service
 
 import (
-	"log"
 	"sync"
 	"time"
 
@@ -27,10 +26,11 @@ type signalQueue struct {
 
 	wake chan struct{}
 	done chan struct{}
+	logf func(format string, args ...any)
 }
 
-func newSignalQueue() *signalQueue {
-	q := &signalQueue{wake: make(chan struct{}, 1), done: make(chan struct{})}
+func newSignalQueue(logf func(format string, args ...any)) *signalQueue {
+	q := &signalQueue{wake: make(chan struct{}, 1), done: make(chan struct{}), logf: logf}
 	go q.run()
 	return q
 }
@@ -58,11 +58,11 @@ func (q *signalQueue) run() {
 		q.pending, q.dropped = nil, 0
 		q.mu.Unlock()
 		if dropped > 0 {
-			log.Printf("secrets: the bus stopped taking signals, so %d were dropped", dropped)
+			q.logf("secrets: the bus stopped taking signals, so %d were dropped", dropped)
 		}
 		for _, emit := range pending {
 			if err := emit(); err != nil {
-				log.Printf("secrets: %v", err)
+				q.logf("secrets: %v", err)
 			}
 		}
 		if len(pending) > 0 {
@@ -87,7 +87,7 @@ func (q *signalQueue) drain(timeout <-chan time.Time) {
 	select {
 	case <-q.done:
 	case <-timeout:
-		log.Printf("secrets: the bus stopped taking signals, so the service closes without them")
+		q.logf("secrets: the bus stopped taking signals, so the service closes without them")
 	}
 }
 

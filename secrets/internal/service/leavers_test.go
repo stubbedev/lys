@@ -41,7 +41,7 @@ func TestTheLeaverWatchLeavesNoMatchRule(t *testing.T) {
 	bus := dbustest.Session(t)
 	conn := bus.Conn(t)
 	before := dbustest.MatchRules(t, conn)
-	svc, err := Start(conn, Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf})
+	svc, err := Start(conn, Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestTheLeaverWatchLeavesNoMatchRule(t *testing.T) {
 	if _, err := other.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Start(conn, Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf}); err == nil {
+	if _, err := Start(conn, Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf}); err == nil {
 		t.Fatal("Start beside another provider succeeded")
 	}
 	if got := dbustest.MatchRules(t, conn); !slices.Equal(got, before) {

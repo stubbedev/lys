@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -63,15 +62,17 @@ type itemRef struct {
 // connection: a unique name is never reused on a bus.
 type peers struct {
 	proc        string
+	logf        func(format string, args ...any)
 	credentials func(ctx context.Context, sender string) (map[string]dbus.Variant, error)
 
 	mu    sync.Mutex
 	known map[string]peer
 }
 
-func newPeers(conn *dbus.Conn, proc string) *peers {
+func newPeers(conn *dbus.Conn, proc string, logf func(format string, args ...any)) *peers {
 	return &peers{
 		proc:  proc,
+		logf:  logf,
 		known: map[string]peer{},
 		credentials: func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
 			var creds map[string]dbus.Variant
@@ -92,7 +93,7 @@ func (c *peers) identify(sender string) peer {
 	}
 	cl, err := c.lookUp(sender)
 	if err != nil {
-		log.Printf("secrets: identify the program behind %s: %v", sender, err)
+		c.logf("secrets: identify the program behind %s: %v", sender, err)
 	}
 	c.mu.Lock()
 	c.known[sender] = cl
@@ -257,10 +258,10 @@ func (r confirmedReader) claim(s *Service, refs []itemRef) {
 	cl := r.peer
 	for _, ref := range refs {
 		if err := s.addOwner(ref, cl.program); err != nil {
-			log.Printf("secrets: make %s the owner of item %s/%d: %v", cl.program, ref.collection, ref.id, err)
+			s.cfg.Logf("secrets: make %s the owner of item %s/%d: %v", cl.program, ref.collection, ref.id, err)
 			continue
 		}
-		log.Printf("secrets: item %s/%d had no owner, so %s, its first reader, owns it now", ref.collection, ref.id, cl.program)
+		s.cfg.Logf("secrets: item %s/%d had no owner, so %s, its first reader, owns it now", ref.collection, ref.id, cl.program)
 	}
 }
 
@@ -294,13 +295,13 @@ func (r confirmedReader) confirmRead(ctx context.Context, s *Service, ref itemRe
 	s.mu.Unlock()
 	answer, err := s.cfg.Prompter.ConfirmRead(ctx, req)
 	if err != nil {
-		logPromptErr("confirm a read of "+string(itemPath(ref.collection, ref.id)), err)
+		s.logPromptErr("confirm a read of "+string(itemPath(ref.collection, ref.id)), err)
 		return false
 	}
 	switch {
 	case answer == AllowedAlways && cl.program != "":
 		if err := s.addOwner(ref, cl.program); err != nil {
-			log.Printf("secrets: always allow %s to read item %s/%d: %v", cl.program, ref.collection, ref.id, err)
+			s.cfg.Logf("secrets: always allow %s to read item %s/%d: %v", cl.program, ref.collection, ref.id, err)
 			return false
 		}
 		return true

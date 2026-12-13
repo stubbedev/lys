@@ -218,7 +218,7 @@ func TestSshAddListsAKeyOfDotSSHAndSshLogsInWithIt(t *testing.T) {
 	sshAdd, sshBin := requireTool(t, "ssh-add"), requireTool(t, "ssh")
 	home := t.TempDir()
 	public, _ := writeKey(t, filepath.Join(home, ".ssh"), "")
-	a := New(filepath.Join(home, ".ssh"), &fakePrompter{}, noPassphrases{})
+	a := New(filepath.Join(home, ".ssh"), &fakePrompter{}, noPassphrases{}, t.Logf)
 	sock := serve(t, a)
 	env := []string{"SSH_AUTH_SOCK=" + sock, "HOME=" + home}
 	out, err := runTool(t, env, sshAdd, "-l")
@@ -274,7 +274,7 @@ func TestAnEncryptedKeyAsksOnceAndIsRememberedInTheLoginCollection(t *testing.T)
 	var current atomic.Pointer[Agent]
 	svc := loginService(t, bus, dir, &current)
 	prompter := &fakePrompter{passphrase: "open sesame", remember: true}
-	a := New(filepath.Join(home, ".ssh"), prompter, servicePassphrases{svc})
+	a := New(filepath.Join(home, ".ssh"), prompter, servicePassphrases{svc}, t.Logf)
 	current.Store(a)
 	for range 2 {
 		sig, err := a.Sign(public, []byte("data"))
@@ -299,7 +299,7 @@ func TestAnEncryptedKeyAsksOnceAndIsRememberedInTheLoginCollection(t *testing.T)
 	svc = loginService(t, bus, dir, &current)
 	counting := &countingPassphrases{Passphrases: servicePassphrases{svc}}
 	prompter = &fakePrompter{}
-	a = New(filepath.Join(home, ".ssh"), prompter, counting)
+	a = New(filepath.Join(home, ".ssh"), prompter, counting, t.Logf)
 	current.Store(a)
 	if _, err := a.Sign(public, []byte("data")); err != nil {
 		t.Fatalf("after a restart and a login unlock: %v", err)
@@ -331,7 +331,7 @@ func TestAWrongPassphraseAsksAgainAndALockedLoginStillAsks(t *testing.T) {
 	public, _ := writeKey(t, filepath.Join(home, ".ssh"), "right")
 	prompts := []string{"wrong", "right"}
 	prompter := &scriptedPrompter{answers: prompts}
-	a := New(filepath.Join(home, ".ssh"), prompter, noPassphrases{})
+	a := New(filepath.Join(home, ".ssh"), prompter, noPassphrases{}, t.Logf)
 	defer a.Close()
 	if _, err := a.Sign(public, []byte("x")); err != nil {
 		t.Fatal(err)
@@ -412,7 +412,7 @@ func mustSignEd25519(t *testing.T, key, message []byte) []byte {
 
 func TestAddedKeysConfirmExpireAndLock(t *testing.T) {
 	prompter := &fakePrompter{}
-	a := New(t.TempDir(), prompter, noPassphrases{})
+	a := New(t.TempDir(), prompter, noPassphrases{}, t.Logf)
 	conn, err := net.Dial("unix", serve(t, a))
 	if err != nil {
 		t.Fatal(err)

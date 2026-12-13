@@ -18,10 +18,11 @@ func TestStartRefusesAConfigMissingADependency(t *testing.T) {
 		"Now":     func(c *Config) { c.Now = nil },
 		"Proc":    func(c *Config) { c.Proc = "" },
 		"Self":    func(c *Config) { c.Self = "" },
+		"Logf":    func(c *Config) { c.Logf = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg := Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf}
+			cfg := Config{Dir: t.TempDir(), KDF: testKDF, Stretch: keyring.Argon2id, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf}
 			drop(&cfg)
 			if svc, err := Start(nil, cfg); err == nil || !strings.HasPrefix(err.Error(), "start the secret service: ") {
 				t.Errorf("Start without %s = %v, %v; want it refused", name, svc, err)

@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -70,6 +69,7 @@ type Agent struct {
 	dir         string
 	prompter    Prompter
 	passphrases Passphrases
+	logf        func(format string, args ...any)
 
 	mu    sync.Mutex
 	added []*addedKey
@@ -93,15 +93,15 @@ type addedKey struct {
 
 // New is an agent for the keys in dir (~/.ssh), asking prompter and
 // remembering passphrases in passphrases.
-func New(dir string, prompter Prompter, passphrases Passphrases) *Agent {
-	return &Agent{dir: dir, prompter: prompter, passphrases: passphrases, held: map[string]*privateKey{}, unlocking: map[string]*sync.Mutex{}}
+func New(dir string, prompter Prompter, passphrases Passphrases, logf func(format string, args ...any)) *Agent {
+	return &Agent{dir: dir, prompter: prompter, passphrases: passphrases, logf: logf, held: map[string]*privateKey{}, unlocking: map[string]*sync.Mutex{}}
 }
 
 // Serve answers agent requests on ln until ctx ends.
 func (a *Agent) Serve(ctx context.Context, ln *usersock.Listener) {
 	ln.Serve(ctx, "ssh-agent", func(conn *net.UnixConn) {
 		if err := agent.ServeAgent(a, conn); !errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
-			log.Printf("ssh-agent: %v", err)
+			a.logf("ssh-agent: %v", err)
 		}
 	})
 }
@@ -156,7 +156,7 @@ func (a *Agent) fileKeys() ([]fileKey, error) {
 		}
 		public, comment, _, _, err := ssh.ParseAuthorizedKey(data)
 		if err != nil {
-			log.Printf("ssh-agent: %s.pub is not a public key: %v", path, err)
+			a.logf("ssh-agent: %s.pub is not a public key: %v", path, err)
 			continue
 		}
 		out = append(out, fileKey{path: path, public: public, comment: comment})
@@ -236,7 +236,7 @@ func (a *Agent) confirmUse(k Key) bool {
 	defer cancel()
 	ok, err := a.prompter.ConfirmUse(ctx, k)
 	if err != nil {
-		log.Printf("ssh-agent: confirm the use of %s: %v", k.Fingerprint, err)
+		a.logf("ssh-agent: confirm the use of %s: %v", k.Fingerprint, err)
 	}
 	return ok
 }
@@ -310,14 +310,14 @@ func (a *Agent) decrypt(f fileKey) (*privateKey, error) {
 	remembered, found, err := a.passphrases.Lookup(attrs)
 	switch {
 	case err != nil:
-		log.Printf("ssh-agent: look up the remembered passphrase of %s: %v", f.path, err)
+		a.logf("ssh-agent: look up the remembered passphrase of %s: %v", f.path, err)
 	case found:
 		raw, err := ssh.ParseRawPrivateKeyWithPassphrase(pem, remembered)
 		clear(remembered)
 		if err == nil {
 			return lockKey(raw)
 		}
-		log.Printf("ssh-agent: the remembered passphrase of %s does not open it: %v", f.path, err)
+		a.logf("ssh-agent: the remembered passphrase of %s does not open it: %v", f.path, err)
 	}
 	return a.ask(pem, info, attrs)
 }
@@ -348,7 +348,7 @@ func (a *Agent) ask(pem []byte, info Key, attrs map[string]string) (*privateKey,
 		}
 		if remember {
 			if err := a.passphrases.Remember("SSH key "+cmp.Or(info.Comment, info.Path), attrs, passphrase); err != nil {
-				log.Printf("ssh-agent: remember the passphrase of %s: %v", info.Path, err)
+				a.logf("ssh-agent: remember the passphrase of %s: %v", info.Path, err)
 			}
 		}
 		clear(passphrase)

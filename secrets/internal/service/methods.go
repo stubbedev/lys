@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"log"
 	"maps"
 	"slices"
 	"sync"
@@ -80,23 +79,23 @@ func (m serviceMethods) CreateCollection(props map[string]dbus.Variant, alias st
 	prompt, derr := s.newPrompt(func(ctx context.Context) (bool, dbus.Variant) {
 		password, ok, err := s.cfg.Prompter.NewPassword(ctx, label)
 		if err != nil || !ok {
-			logPromptErr("create collection", err)
+			m.s.logPromptErr("create collection", err)
 			return true, dbus.MakeVariant(secretbus.NoObject)
 		}
 		defer clear(password)
 		kr, err := keyring.New(label, password, s.cfg.KDF, s.cfg.Stretch, s.now())
 		if err != nil {
-			log.Printf("secrets: create collection %q: %v", label, err)
+			m.s.cfg.Logf("secrets: create collection %q: %v", label, err)
 			return true, dbus.MakeVariant(secretbus.NoObject)
 		}
 		id, err := s.addCollection(func(taken func(string) bool) string { return idFor(label, taken) }, kr)
 		if err != nil {
-			log.Printf("secrets: create collection %q: %v", label, err)
+			m.s.cfg.Logf("secrets: create collection %q: %v", label, err)
 			return true, dbus.MakeVariant(secretbus.NoObject)
 		}
 		if alias != "" {
 			if err := s.setAlias(alias, id); err != nil {
-				log.Printf("secrets: alias %s: %v", alias, err)
+				m.s.cfg.Logf("secrets: alias %s: %v", alias, err)
 			}
 		}
 		return false, dbus.MakeVariant(collectionPath(id))
@@ -214,7 +213,7 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 		}
 		password, ok, err := s.cfg.Prompter.Password(ctx, id, retry)
 		if err != nil || !ok {
-			logPromptErr("unlock "+id, err)
+			s.logPromptErr("unlock "+id, err)
 			return false
 		}
 		err = s.unlock(c, password)
@@ -225,7 +224,7 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 		case errors.Is(err, keyring.ErrWrongPassword):
 			retry = true
 		default:
-			log.Printf("secrets: unlock %s: %v", id, err)
+			s.cfg.Logf("secrets: unlock %s: %v", id, err)
 			return false
 		}
 	}
@@ -276,17 +275,17 @@ func (m serviceMethods) ChangeLock(collection dbus.ObjectPath) (dbus.ObjectPath,
 		}
 		password, ok, err := s.cfg.Prompter.NewPassword(ctx, c.id)
 		if err != nil || !ok {
-			logPromptErr("change the password of "+c.id, err)
+			m.s.logPromptErr("change the password of "+c.id, err)
 			return true, dbus.MakeVariant("")
 		}
 		defer clear(password)
 		rekey, err := keyring.NewRekey(password, s.cfg.KDF, s.cfg.Stretch)
 		if err != nil {
-			log.Printf("secrets: change the password of %s: %v", c.id, err)
+			m.s.cfg.Logf("secrets: change the password of %s: %v", c.id, err)
 			return true, dbus.MakeVariant("")
 		}
 		if err := s.changeKey(c, rekey); err != nil {
-			log.Printf("secrets: change the password of %s: %v", c.id, err)
+			m.s.cfg.Logf("secrets: change the password of %s: %v", c.id, err)
 			return true, dbus.MakeVariant("")
 		}
 		return false, dbus.MakeVariant("")
@@ -442,7 +441,7 @@ func (m collectionMethods) Delete() (dbus.ObjectPath, *dbus.Error) {
 			}
 		})
 		if err != nil {
-			log.Printf("secrets: drop aliases %v: %v", aliases, err)
+			m.s.cfg.Logf("secrets: drop aliases %v: %v", aliases, err)
 		}
 	}
 	s.mu.Lock()
@@ -524,7 +523,7 @@ func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.
 		}
 		path, derr := create()
 		if derr != nil {
-			log.Printf("secrets: create an item in %s: %v", c.id, derr)
+			m.s.cfg.Logf("secrets: create an item in %s: %v", c.id, derr)
 			return true, dbus.MakeVariant(secretbus.NoObject)
 		}
 		return false, dbus.MakeVariant(path)
@@ -750,9 +749,9 @@ func (p *prompt) complete(dismissed bool, result dbus.Variant) {
 	p.off()
 }
 
-func logPromptErr(what string, err error) {
+func (s *Service) logPromptErr(what string, err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("secrets: %s: the prompt failed: %v", what, err)
+		s.cfg.Logf("secrets: %s: the prompt failed: %v", what, err)
 	}
 }
 

@@ -76,7 +76,7 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: stretch, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: stretch, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestABlockedBusHoldsNoRead(t *testing.T) {
 	entered, release := make(chan struct{}, 1), make(chan struct{})
 	var mu sync.Mutex
 	var sent []string
-	queue := newSignalQueue()
+	queue := newSignalQueue(t.Logf)
 	f.svc.mu.Lock()
 	f.svc.signals = queue
 	f.svc.mu.Unlock()
@@ -480,7 +480,7 @@ func TestABlockedBusHoldsNoRead(t *testing.T) {
 
 func TestSignalsPastTheBoundAreDroppedAndTheQueueIsBounded(t *testing.T) {
 	entered, release := make(chan struct{}, 1), make(chan struct{})
-	queue := newSignalQueue()
+	queue := newSignalQueue(t.Logf)
 	queue.post(func() error {
 		entered <- struct{}{}
 		<-release
@@ -503,7 +503,7 @@ func TestSignalsPastTheBoundAreDroppedAndTheQueueIsBounded(t *testing.T) {
 func TestAClosingServiceDoesNotWaitOnABlockedBus(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	queue := newSignalQueue()
+	queue := newSignalQueue(t.Logf)
 	queue.post(func() error {
 		<-release
 		return nil
