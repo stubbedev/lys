@@ -20,6 +20,9 @@ type Source interface {
 	// imageSource creates a capture source on c, and the release of
 	// the claim the session opened on it holds until it is destroyed.
 	imageSource(c *Client) (*wlr.ImageCaptureSourceV1, func(), error)
+	// claimKey is the key its shared capture on the compositor at
+	// socket opens under: the same source named as a Stream names it.
+	claimKey(socket string) claimKey
 }
 
 // ErrSessionStopped reports that the compositor ended a capture

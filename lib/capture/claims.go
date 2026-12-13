@@ -73,18 +73,16 @@ func (s streamSource) claimKey() claimKey {
 	return claimKey(s)
 }
 
-// claimKeyOf is the key of src, the one its shared capture opens under: the
-// same source named as a Stream names it.
-func claimKeyOf(socket string, src Source) (claimKey, error) {
-	switch s := src.(type) {
-	case Output:
-		return claimKey{socket: socket, kind: streamOutput, name: s.Name}, nil
-	case Toplevel:
-		return claimKey{socket: socket, kind: streamToplevel, name: s.Identifier}, nil
-	case Dynamic:
-		return claimKey{socket: socket, kind: streamDynamic}, nil
-	}
-	return claimKey{}, fmt.Errorf("capture: no capture claim for a %T source", src)
+func (o Output) claimKey(socket string) claimKey {
+	return claimKey{socket: socket, kind: streamOutput, name: o.Name}
+}
+
+func (t Toplevel) claimKey(socket string) claimKey {
+	return claimKey{socket: socket, kind: streamToplevel, name: t.Identifier}
+}
+
+func (Dynamic) claimKey(socket string) claimKey {
+	return claimKey{socket: socket, kind: streamDynamic}
 }
 
 // claims are the source claims open in the process.

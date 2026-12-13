@@ -61,10 +61,7 @@ type DmabufSession struct {
 // next changes. A session on the window from another Client or process
 // cannot be detected here and has that wait.
 func (c *Client) OpenDmabufSession(src Source, cursor bool) (*DmabufSession, error) {
-	key, err := claimKeyOf(c.socket, src)
-	if err != nil {
-		return nil, err
-	}
+	key := src.claimKey(c.socket)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dmabuf == nil {

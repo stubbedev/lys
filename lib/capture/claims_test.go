@@ -219,19 +219,11 @@ func TestClaimKeyOfEverySource(t *testing.T) {
 		{Toplevel{Identifier: "abc"}, claimKey{socket: socket, kind: streamToplevel, name: "abc"}},
 		{Dynamic{}, claimKey{socket: socket, kind: streamDynamic}},
 	} {
-		got, err := claimKeyOf(socket, tc.src)
-		if err != nil || got != tc.want {
-			t.Errorf("claimKeyOf(%T) = %v, %v; want %v", tc.src, got, err, tc.want)
+		if got := tc.src.claimKey(socket); got != tc.want {
+			t.Errorf("claimKey of %T = %v; want %v", tc.src, got, tc.want)
 		}
 	}
-	if _, err := claimKeyOf(socket, unclaimableSource{}); err == nil {
-		t.Fatal("a source no capture claims got a key")
-	}
 }
-
-// unclaimableSource is a Source of the interface's own, which no capture
-// opens.
-type unclaimableSource struct{ Source }
 
 func TestARevokedSessionSaysWhy(t *testing.T) {
 	revoked := &DmabufSession{key: testKey("window")}
