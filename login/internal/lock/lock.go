@@ -341,22 +341,20 @@ func (s *Screen) onFingerprint(r fprint.Result) {
 		return
 	}
 	s.Activity()
-	switch r {
-	case fprint.Match:
+	if r.Matched() {
 		log.Printf("lock: fingerprint matched")
 		s.release()
-	case fprint.NoMatch:
+		return
+	}
+	if r == fprint.NoMatch {
 		s.countFailure()
 		log.Printf("lock: fingerprint did not match (attempts %d)", s.attempts)
 		if s.exhausted() {
 			s.lockOut()
 			return
 		}
-		s.setMessage(loginscreen.FingerprintMessage(r))
-	case fprint.Retry:
-		s.setMessage(loginscreen.FingerprintMessage(r))
-	case fprint.Listening, fprint.Stopped:
 	}
+	s.setMessage(loginscreen.FingerprintMessage(r))
 }
 
 func (s *Screen) countFailure() {

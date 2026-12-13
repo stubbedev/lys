@@ -39,6 +39,8 @@ func (r Result) MarshalText() ([]byte, error) {
 	return []byte(resultNames[r]), nil
 }
 
+func (r Result) Matched() bool { return r == Match }
+
 func (r *Result) UnmarshalText(text []byte) error {
 	for candidate := Match; candidate <= Stopped; candidate++ {
 		if resultNames[candidate] == string(text) {

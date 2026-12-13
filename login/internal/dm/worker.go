@@ -498,7 +498,7 @@ func fingerprintScanner(ch *channel) auth.Scanner {
 				if ctx.Err() != nil {
 					return
 				}
-				if r == fprint.Match {
+				if r.Matched() {
 					log.Printf("dm: the fingerprint of %s matched", user)
 					match()
 					return

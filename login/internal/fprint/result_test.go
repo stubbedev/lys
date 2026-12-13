@@ -32,3 +32,14 @@ func TestAnUnknownNameIsNoResult(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAMatchIsMatched(t *testing.T) {
+	if !Match.Matched() {
+		t.Error("a match is not matched")
+	}
+	for _, r := range []Result{NoMatch, Retry, Listening, Stopped} {
+		if r.Matched() {
+			t.Errorf("result %d is matched", r)
+		}
+	}
+}

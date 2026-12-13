@@ -161,7 +161,7 @@ func checkFingerprintStatus(r fprint.Result) error {
 	if _, err := r.MarshalText(); err != nil {
 		return fmt.Errorf("greetd: a fingerprint status: %w", err)
 	}
-	if r == fprint.Match {
+	if r.Matched() {
 		return errors.New("greetd: a fingerprint match is a success, not a status")
 	}
 	return nil
