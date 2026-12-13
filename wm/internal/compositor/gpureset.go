@@ -3,14 +3,11 @@ package compositor
 import (
 	"errors"
 	"fmt"
-	"image"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
-	"github.com/stubbedev/lys/wm/internal/render"
-	"github.com/stubbedev/lys/wm/internal/shm"
 )
 
 func (c *Compositor) checkGPU() error {
@@ -70,18 +67,7 @@ func dropSnapshot(s **snapshot) error {
 func (c *Compositor) reupload() error {
 	var errs []error
 	for s, t := range c.textures {
-		u, ok := t.(uploaded)
-		if !ok {
-			continue
-		}
-		b, ok := s.Buffer().(*shm.Buffer)
-		if !ok || b.Format() != u.format || b.Size() != u.size {
-			errs = append(errs, c.dropTexture(s))
-			continue
-		}
-		c.reuploads++
-		c.uploadRects = append(c.uploadRects[:0], image.Rectangle{Max: u.size})
-		errs = append(errs, b.ReadPixels(func(px render.Pixels) error { return c.updateTexture(u, s, px) }))
+		errs = append(errs, t.reupload(c, s))
 	}
 	return errors.Join(errs...)
 }

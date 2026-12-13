@@ -101,12 +101,12 @@ func (c *Compositor) assignOverlays(o *output.Output, sc *scene, bounds image.Re
 	}
 	for _, i := range candidates {
 		op := &sc.cur.ops[i]
-		t, isImported := c.textures[op.surface].(imported)
-		if !isImported || !colorspace.Passthrough(op.space, c.scanoutTarget(o)) {
+		b, direct := c.scanoutBufferOf(op.surface)
+		if !direct || !colorspace.Passthrough(op.space, c.scanoutTarget(o)) {
 			continue
 		}
-		layers[n] = backend.Overlay{Key: t.buffer, Buffer: c.overlayBuffer(t.buffer, op.surface), At: backend.Placement{Src: op.src.Rect, Dst: op.dst}, Release: c.imported[t.buffer].left}
-		ops[n], buffers[n] = op, t.buffer
+		layers[n] = backend.Overlay{Key: b, Buffer: c.overlayBuffer(b, op.surface), At: backend.Placement{Src: op.src.Rect, Dst: op.dst}, Release: c.imported[b].left}
+		ops[n], buffers[n] = op, b
 		n++
 	}
 	err := c.offerOverlays(o, out, sc.cur.ops, candidates)

@@ -18,15 +18,12 @@ func (c *Compositor) layerCut(o *output.Output, e *layer) (render.Texture, rende
 	if !ok {
 		return nil, render.AlphaCut{}, false
 	}
-	if f, fill := t.(filled); fill {
-		return nil, render.AlphaCut{}, float32(f.color.A())/0xff > *threshold
-	}
-	return t.texture(), render.AlphaCut{
+	return t.alphaCut(render.AlphaCut{
 		Src:       s.BufferSource(),
 		Dst:       flat(e.bounds().Min).texels(o, s),
 		Transform: lgpu.Transform(s.Transform().Invert()),
 		Threshold: *threshold,
-	}, true
+	})
 }
 
 func (c *Compositor) layerStyle(l *layer, e anim.Event) (anim.Style, bool) {

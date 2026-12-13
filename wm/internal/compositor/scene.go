@@ -562,11 +562,7 @@ func (c *Compositor) drawSurfaces(pass *frame, o *output.Output, s *surface.Surf
 			c.drawBlurRegion(pass, o, s, org, st.mask, st.look)
 		}
 		dst, alpha := org.texels(o, s), c.alphaOf(s)*st.alpha
-		if f, fill := t.(filled); fill {
-			pass.fillSurface(s, dst, scaleColor(f.color, alpha), st.mask)
-		} else {
-			pass.drawSurface(s, c.surfaceSpace(s), t.texture(), s.BufferSource(), dst, s.Transform().Invert(), alpha, c.opaque(s), st.mask)
-		}
+		t.draw(c, pass, surfaceDraw{s: s, dst: dst, alpha: alpha, mask: st.mask})
 		pass.keepVisible(s, c.hyprSurfaces.VisibleRegion(s))
 		shown = append(shown, s)
 	}

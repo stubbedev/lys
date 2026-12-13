@@ -21,9 +21,25 @@ import (
 )
 
 type texture interface {
-	texture() render.Texture
 	opaque() bool
 	release(c *Compositor, s *surface.Surface) error
+	draw(c *Compositor, pass *frame, d surfaceDraw)
+	alphaCut(cut render.AlphaCut) (render.Texture, render.AlphaCut, bool)
+	scanoutBuffer() (*dmabuf.Buffer, bool)
+	reupload(c *Compositor, s *surface.Surface) error
+	readable() (render.Texture, bool)
+}
+
+type surfaceDraw struct {
+	s     *surface.Surface
+	dst   image.Rectangle
+	alpha float32
+	mask  render.Mask
+}
+
+func drawSampled(c *Compositor, pass *frame, tex render.Texture, d surfaceDraw) {
+	s := d.s
+	pass.drawSurface(s, c.surfaceSpace(s), tex, s.BufferSource(), d.dst, s.Transform().Invert(), d.alpha, c.opaque(s), d.mask)
 }
 
 type uploaded struct {
@@ -43,11 +59,39 @@ type imported struct {
 	buffer *dmabuf.Buffer
 }
 
-func (t uploaded) texture() render.Texture { return t.tex }
+func (t uploaded) draw(c *Compositor, pass *frame, d surfaceDraw) { drawSampled(c, pass, t.tex, d) }
+
+func (t uploaded) alphaCut(cut render.AlphaCut) (render.Texture, render.AlphaCut, bool) {
+	return t.tex, cut, true
+}
+
+func (uploaded) scanoutBuffer() (*dmabuf.Buffer, bool) { return nil, false }
+
+func (t uploaded) readable() (render.Texture, bool) { return t.tex, true }
+
+func (t uploaded) reupload(c *Compositor, s *surface.Surface) error {
+	b, ok := s.Buffer().(*shm.Buffer)
+	if !ok || b.Format() != t.format || b.Size() != t.size {
+		return c.dropTexture(s)
+	}
+	c.reuploads++
+	c.uploadRects = append(c.uploadRects[:0], image.Rectangle{Max: t.size})
+	return b.ReadPixels(func(px render.Pixels) error { return c.updateTexture(t, s, px) })
+}
 
 func (t uploaded) opaque() bool { return t.format.Opaque() }
 
-func (t imported) texture() render.Texture { return t.tex }
+func (t imported) draw(c *Compositor, pass *frame, d surfaceDraw) { drawSampled(c, pass, t.tex, d) }
+
+func (t imported) alphaCut(cut render.AlphaCut) (render.Texture, render.AlphaCut, bool) {
+	return t.tex, cut, true
+}
+
+func (t imported) scanoutBuffer() (*dmabuf.Buffer, bool) { return t.buffer, true }
+
+func (t imported) readable() (render.Texture, bool) { return t.tex, true }
+
+func (imported) reupload(*Compositor, *surface.Surface) error { return nil }
 
 func (t imported) opaque() bool { return !t.buffer.DMABUF().Format.HasAlpha() }
 
@@ -55,7 +99,19 @@ type filled struct {
 	color render.Color
 }
 
-func (filled) texture() render.Texture { return nil }
+func (t filled) draw(_ *Compositor, pass *frame, d surfaceDraw) {
+	pass.fillSurface(d.s, d.dst, scaleColor(t.color, d.alpha), d.mask)
+}
+
+func (t filled) alphaCut(cut render.AlphaCut) (render.Texture, render.AlphaCut, bool) {
+	return nil, render.AlphaCut{}, float32(t.color.A())/0xff > cut.Threshold
+}
+
+func (filled) scanoutBuffer() (*dmabuf.Buffer, bool) { return nil, false }
+
+func (filled) readable() (render.Texture, bool) { return nil, false }
+
+func (filled) reupload(*Compositor, *surface.Surface) error { return nil }
 
 func (t filled) opaque() bool { return t.color.A() == 0xff }
 
@@ -256,7 +312,7 @@ func (c *Compositor) attach(s *surface.Surface) error {
 		}
 		cached, ok := c.imported[b]
 		if ok && cached.yuv == d.YUV {
-			if t, shown := c.textures[s].(imported); shown && t.buffer == b {
+			if shown, ok := c.scanoutBufferOf(s); ok && shown == b {
 				return nil
 			}
 		}
@@ -282,10 +338,8 @@ func (c *Compositor) attach(s *surface.Surface) error {
 		return nil
 	case *singlepixel.Buffer:
 		p := b.Pixel()
-		if _, ok := c.textures[s].(filled); !ok {
-			if err := c.dropTexture(s); err != nil {
-				return err
-			}
+		if err := c.dropTexture(s); err != nil {
+			return err
 		}
 		c.textures[s] = filled{gtext.ColorFromBytes(p)}
 		return b.Release()
@@ -400,7 +454,7 @@ func (c *Compositor) BufferDestroyed(b *dmabuf.Buffer) error {
 	errs := []error{c.scanoutBufferGone(b)}
 	shown := false
 	for s, t := range c.textures {
-		if t, ok := t.(imported); ok && t.buffer == b {
+		if on, ok := t.scanoutBuffer(); ok && on == b {
 			delete(c.textures, s)
 			shown = true
 		}
@@ -417,6 +471,14 @@ func (c *Compositor) BufferDestroyed(b *dmabuf.Buffer) error {
 		errs = append(errs, c.scheduleAll())
 	}
 	return errors.Join(errs...)
+}
+
+func (c *Compositor) scanoutBufferOf(s *surface.Surface) (*dmabuf.Buffer, bool) {
+	t, ok := c.textures[s]
+	if !ok {
+		return nil, false
+	}
+	return t.scanoutBuffer()
 }
 
 func (c *Compositor) opaque(s *surface.Surface) bool {
@@ -470,7 +532,7 @@ func (c *Compositor) destroyTexture(t render.Texture) error {
 			errs = append(errs, c.schedule(o))
 		}
 	}
-	return errors.Join(append(errs, t.Destroy())...)
+	return errors.Join(errs...)
 }
 
 func (c *Compositor) alphaOf(s *surface.Surface) float32 {
@@ -479,10 +541,13 @@ func (c *Compositor) alphaOf(s *surface.Surface) float32 {
 
 func (c *Compositor) ShownPixels(s *surface.Surface) (pix []byte, stride int, err error) {
 	t, ok := c.textures[s]
-	if !ok || t.texture() == nil {
+	var tex render.Texture
+	if ok {
+		tex, ok = t.readable()
+	}
+	if !ok {
 		return nil, 0, fmt.Errorf("compositor: wl_surface@%d shows no texture to read", s.Resource().Base().ID())
 	}
-	tex := t.texture()
 	size := tex.Size()
 	target, err := c.renderer.NewTarget(size)
 	if err != nil {

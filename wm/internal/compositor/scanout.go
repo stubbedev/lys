@@ -65,11 +65,10 @@ func (c *Compositor) scanout(o *output.Output, sc *scene, op drawOp, alone bool)
 	if err := c.fill(o, op.surface, out); err != nil || !alone || sc.cur.cursorFrom != len(sc.cur.ops) {
 		return false, err
 	}
-	t, ok := c.textures[op.surface].(imported)
+	b, ok := c.scanoutBufferOf(op.surface)
 	if !ok {
 		return false, nil
 	}
-	b := t.buffer
 	d := b.DMABUF()
 	d.Format = d.Format.Opaque()
 	if !op.covers() || !slices.Contains(scanoutFormats, d.Format) {
