@@ -117,10 +117,8 @@ func TestCaptureWaitsForItsTarget(t *testing.T) {
 }
 
 func TestCaptureReopensAfterAKill(t *testing.T) {
-	captureRetry = 20 * time.Millisecond
-	t.Cleanup(func() { captureRetry = time.Second })
 	srv := fixture(t)
-	s := connect(t, srv)
+	s := connectFast(t, srv)
 	c, _ := startCapture(t, s, CaptureDefaultMonitor(), cavaSpec(1))
 	first := onlyRecord(t, srv)
 	first.Kill()
@@ -132,10 +130,8 @@ func TestCaptureReopensAfterAKill(t *testing.T) {
 }
 
 func TestCaptureRetriesAMissingSource(t *testing.T) {
-	captureRetry = 20 * time.Millisecond
-	t.Cleanup(func() { captureRetry = time.Second })
 	srv := fixture(t)
-	s := connect(t, srv)
+	s := connectFast(t, srv)
 	late, _ := CaptureNamed("late")
 	c, _ := startCapture(t, s, late, cavaSpec(1))
 	time.Sleep(quietWindow)
@@ -189,11 +185,8 @@ func TestCaptureEndsWithTheService(t *testing.T) {
 }
 
 func TestCaptureResumesOnTheNextConnection(t *testing.T) {
-	captureRetry = 20 * time.Millisecond
-	t.Cleanup(func() { captureRetry = time.Second })
-	fastReconnect(t)
 	srv := fixture(t)
-	s := connect(t, srv)
+	s := connectFast(t, srv)
 	c, data := startCapture(t, s, CaptureDefaultMonitor(), cavaSpec(1))
 	first := onlyRecord(t, srv)
 	srv.Close()

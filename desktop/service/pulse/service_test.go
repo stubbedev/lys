@@ -54,7 +54,17 @@ func fixture(t *testing.T) *pulsetest.Server {
 
 func connect(t *testing.T, srv *pulsetest.Server) *Service {
 	t.Helper()
-	s, err := Connect(context.Background(), srv.Addr())
+	return connectWith(t, srv, serverPacing())
+}
+
+func connectFast(t *testing.T, srv *pulsetest.Server) *Service {
+	t.Helper()
+	return connectWith(t, srv, fastPacing())
+}
+
+func connectWith(t *testing.T, srv *pulsetest.Server, p pacing) *Service {
+	t.Helper()
+	s, err := connectPaced(context.Background(), srv.Addr(), p)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

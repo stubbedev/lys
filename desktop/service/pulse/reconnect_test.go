@@ -10,11 +10,8 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-func fastReconnect(t *testing.T) {
-	t.Helper()
-	min, max := reconnectMin, reconnectMax
-	reconnectMin, reconnectMax = 5*time.Millisecond, 20*time.Millisecond
-	t.Cleanup(func() { reconnectMin, reconnectMax = min, max })
+func fastPacing() pacing {
+	return pacing{reconnectMin: 5 * time.Millisecond, reconnectMax: 20 * time.Millisecond, captureRetry: 20 * time.Millisecond}
 }
 
 func hasDefaultSink(s *Service) bool {
@@ -23,9 +20,8 @@ func hasDefaultSink(s *Service) bool {
 }
 
 func TestLostConnectionEmptiesThenRefills(t *testing.T) {
-	fastReconnect(t)
 	srv := fixture(t)
-	s := connect(t, srv)
+	s := connectFast(t, srv)
 	ticks, stop, err := s.Subscribe(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -70,10 +66,9 @@ func TestLostConnectionEmptiesThenRefills(t *testing.T) {
 }
 
 func TestStartWaitsForTheServer(t *testing.T) {
-	fastReconnect(t)
 	srv := fixture(t)
 	srv.Close()
-	s := Start(srv.Addr())
+	s := startPaced(srv.Addr(), fastPacing())
 	t.Cleanup(func() { _ = s.Close() })
 	time.Sleep(quietWindow)
 	if len(s.OutputDevices()) != 0 || hasDefaultSink(s) {
@@ -84,10 +79,9 @@ func TestStartWaitsForTheServer(t *testing.T) {
 }
 
 func TestCloseStopsReconnecting(t *testing.T) {
-	fastReconnect(t)
 	srv := fixture(t)
 	srv.Close()
-	s := Start(srv.Addr())
+	s := startPaced(srv.Addr(), fastPacing())
 	done := make(chan struct{})
 	go func() {
 		_ = s.Close()

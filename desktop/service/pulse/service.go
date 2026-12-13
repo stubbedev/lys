@@ -29,10 +29,16 @@ const subscriptionMask = native.MaskSink | native.MaskSource | native.MaskSinkIn
 
 const dialTimeout = 5 * time.Second
 
-var (
-	reconnectMin = 250 * time.Millisecond
-	reconnectMax = 5 * time.Second
-)
+// pacing spaces out a service's retries: reconnects back off from
+// reconnectMin to reconnectMax, and a capture whose source is missing or
+// whose stream the server killed is reopened every captureRetry.
+type pacing struct {
+	reconnectMin, reconnectMax, captureRetry time.Duration
+}
+
+func serverPacing() pacing {
+	return pacing{reconnectMin: 250 * time.Millisecond, reconnectMax: 5 * time.Second, captureRetry: time.Second}
+}
 
 // ErrNoDefaultDevice reports that the server names no default device
 // of the requested kind, or names one not discovered yet.
@@ -55,6 +61,7 @@ var ErrClosed = errors.New("pulse: service closed")
 // until Close, refilling it. It is safe for concurrent use.
 type Service struct {
 	server  string
+	pacing  pacing
 	life    context.Context
 	close   context.CancelFunc
 	stopped chan struct{}
@@ -91,10 +98,11 @@ type snapshot struct {
 	info    native.ServerInfo
 }
 
-func newService(server string) *Service {
+func newService(server string, p pacing) *Service {
 	life, cancel := context.WithCancel(context.Background())
 	return &Service{
 		server:  server,
+		pacing:  p,
 		life:    life,
 		close:   cancel,
 		stopped: make(chan struct{}),
@@ -111,7 +119,11 @@ func newService(server string) *Service {
 // every device, stream, and default before returning, so the first
 // snapshot is complete; a later loss reconnects as Start does.
 func Connect(ctx context.Context, server string) (*Service, error) {
-	s := newService(server)
+	return connectPaced(ctx, server, serverPacing())
+}
+
+func connectPaced(ctx context.Context, server string, p pacing) (*Service, error) {
+	s := newService(server, p)
 	sess, err := s.open(ctx)
 	if err != nil {
 		s.close()
@@ -124,8 +136,10 @@ func Connect(ctx context.Context, server string) (*Service, error) {
 // Start returns at once and connects in the background, retrying until
 // the server is up and again whenever the connection is lost; the
 // state is empty while there is none.
-func Start(server string) *Service {
-	s := newService(server)
+func Start(server string) *Service { return startPaced(server, serverPacing()) }
+
+func startPaced(server string, p pacing) *Service {
+	s := newService(server, p)
 	go s.supervise(nil)
 	return s
 }
@@ -245,7 +259,7 @@ func (s *Service) supervise(sess *session) {
 }
 
 func (s *Service) reconnect() *session {
-	delay := reconnectMin
+	delay := s.pacing.reconnectMin
 	failing := false
 	for {
 		ctx, cancel := context.WithTimeout(s.life, dialTimeout)
@@ -269,7 +283,7 @@ func (s *Service) reconnect() *session {
 			return nil
 		case <-time.After(delay):
 		}
-		delay = min(2*delay, reconnectMax)
+		delay = min(2*delay, s.pacing.reconnectMax)
 	}
 }
 

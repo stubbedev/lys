@@ -14,10 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/pulse/native"
 )
 
-// captureRetry spaces out attempts to reopen a capture whose source
-// is missing or whose stream the server killed.
-var captureRetry = time.Second
-
 type captureKind int
 
 const (
@@ -224,7 +220,7 @@ func (c *Capture) run(ticks <-chan struct{}, unsubscribe func()) {
 				if want != failed {
 					log.Printf("pulse: capture %s from %q: %v", c.target, want, err)
 				}
-				failed, retry = want, time.After(captureRetry)
+				failed, retry = want, time.After(c.s.pacing.captureRetry)
 			} else {
 				stream, current, failed, retry = st, want, "", nil
 				setSource(want)
@@ -242,7 +238,7 @@ func (c *Capture) run(ticks <-chan struct{}, unsubscribe func()) {
 				return
 			}
 		case <-ended:
-			failed, retry = current, time.After(captureRetry)
+			failed, retry = current, time.After(c.s.pacing.captureRetry)
 			stream, current = nil, ""
 			setSource("")
 		case <-retry:
