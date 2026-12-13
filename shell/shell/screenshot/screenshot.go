@@ -349,13 +349,13 @@ func (h *Host) announce(n Notice) {
 		h.Notify(n)
 		return
 	}
-	source := i18n.T("notification-source-screenshot")
+	notice := desktopnotify.Notice{AppName: i18n.T("notification-source-screenshot"), Summary: n.Summary, Body: n.Body, Icon: n.Icon}
 	if len(n.Actions) == 0 && n.Default == "" {
-		desktopnotify.Notify(source, n.Summary, n.Body, n.Icon)
+		desktopnotify.Notify(notice)
 		return
 	}
 	go func() {
-		a, err := ask(source, n)
+		a, err := ask(notice, n)
 		if err != nil {
 			log.Printf("screenshot: notification: %v", err)
 			return
@@ -366,8 +366,8 @@ func (h *Host) announce(n Notice) {
 	}()
 }
 
-func ask(source string, n Notice) (Action, error) {
-	key, ok, err := desktopnotify.AskOnce(source, n.Summary, n.Body, n.Icon, noticeButtons(n), actionWait)
+func ask(notice desktopnotify.Notice, n Notice) (Action, error) {
+	key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{Notice: notice, Actions: noticeButtons(n), Timeout: actionWait})
 	if err != nil || !ok {
 		return "", err
 	}

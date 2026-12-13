@@ -21,10 +21,14 @@ const (
 // open, off the caller's goroutine.
 func announceRecording(open func(target string), summary, path, icon string) {
 	go func() {
-		key, ok, err := desktopnotify.AskOnce(i18n.T("notification-source-recorder"), summary, path, icon, []desktopnotify.Action{
-			{Key: notifications.DefaultActionID, Label: i18n.T("recorder-action-open")},
-			{Key: recordingOpenFolder, Label: i18n.T("recorder-action-open-folder")},
-		}, recordingNoticeWait)
+		key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{
+			Notice: desktopnotify.Notice{AppName: i18n.T("notification-source-recorder"), Summary: summary, Body: path, Icon: icon},
+			Actions: []desktopnotify.Action{
+				{Key: notifications.DefaultActionID, Label: i18n.T("recorder-action-open")},
+				{Key: recordingOpenFolder, Label: i18n.T("recorder-action-open-folder")},
+			},
+			Timeout: recordingNoticeWait,
+		})
 		if err != nil {
 			log.Printf("recorder: notification: %v", err)
 			return

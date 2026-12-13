@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -69,7 +68,8 @@ type notifier struct {
 	asks   chan asked
 }
 
-func (n *notifier) Ask(_ context.Context, _, summary, body, _ string, actions []desktopnotify.Action, _ time.Duration) (string, bool, error) {
+func (n *notifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+	summary, body, actions := q.Summary, q.Body, q.Actions
 	keys := make([]string, len(actions))
 	for i, a := range actions {
 		keys[i] = a.Key

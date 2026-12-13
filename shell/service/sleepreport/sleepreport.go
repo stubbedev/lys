@@ -15,6 +15,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/sleep"
 
+	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/powerprop"
 )
 
@@ -131,7 +132,7 @@ func drained(r sleep.Report, milliwatts uint64) string {
 
 // Notifier posts a notification; desktopnotify's Sender is one.
 type Notifier interface {
-	Send(ctx context.Context, appName, summary, body, appIcon string) (uint32, error)
+	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
 }
 
 // callTimeout bounds posting one notification.
@@ -185,7 +186,7 @@ func (a *announcer) tell(ctx context.Context, n Notifier, r sleep.Report) {
 	summary, body := Message(r)
 	call, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	if _, err := n.Send(call, appName, summary, body, icon); err != nil {
+	if _, err := n.Send(call, desktopnotify.Notice{AppName: appName, Summary: summary, Body: body, Icon: icon}); err != nil {
 		log.Printf("sleep report: tell of the sleep from %s: %v", r.Slept, err)
 	}
 }

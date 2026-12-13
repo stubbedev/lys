@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"log"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -24,7 +23,7 @@ const netPromptAnswer = "answer"
 // netPromptNotifier posts the notification a request raises when no
 // bar can show it (desktopnotify.Sender).
 type netPromptNotifier interface {
-	AskWhile(ctx context.Context, appName, summary, body, appIcon string, actions []desktopnotify.Action, timeout time.Duration) (string, bool, error)
+	AskWhile(ctx context.Context, q desktopnotify.Question) (string, bool, error)
 }
 
 // netPrompts brings NetworkManager's secret requests to the user, who
@@ -191,8 +190,13 @@ func (p *netPrompts) notice(req secrets.Request) {
 	actions := []desktopnotify.Action{{Key: netPromptAnswer, Label: i18n.T("dropdown-network-notify-answer")}}
 	go func() {
 		defer withdraw()
-		pressed, ok, err := p.notifier.AskWhile(asking, i18n.T("notification-source-network"), i18n.T("dropdown-network-secret-title"),
-			i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), "ld-lock-symbolic", actions, 0)
+		pressed, ok, err := p.notifier.AskWhile(asking, desktopnotify.Question{
+			Notice: desktopnotify.Notice{
+				AppName: i18n.T("notification-source-network"), Summary: i18n.T("dropdown-network-secret-title"),
+				Body: i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: "ld-lock-symbolic",
+			},
+			Actions: actions,
+		})
 		if err != nil {
 			log.Printf("bar: network prompt: notification for %q: %v", req.Name, err)
 			return

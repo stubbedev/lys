@@ -7,7 +7,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -33,7 +32,8 @@ type promptNotice struct {
 	actions       []desktopnotify.Action
 }
 
-func (f *fakePromptNotifier) AskWhile(ctx context.Context, _, summary, body, _ string, actions []desktopnotify.Action, _ time.Duration) (string, bool, error) {
+func (f *fakePromptNotifier) AskWhile(ctx context.Context, q desktopnotify.Question) (string, bool, error) {
+	summary, body, actions := q.Summary, q.Body, q.Actions
 	f.mu.Lock()
 	f.asked = append(f.asked, promptNotice{summary: summary, body: body, actions: actions})
 	f.mu.Unlock()

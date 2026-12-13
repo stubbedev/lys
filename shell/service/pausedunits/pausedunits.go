@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -145,7 +144,7 @@ func Remaining(st pause.State, units []pause.Unit, scope pause.Scope) ([]string,
 // Notifier posts a notification with buttons and waits for the answer;
 // desktopnotify's Sender is one.
 type Notifier interface {
-	Ask(ctx context.Context, appName, summary, body, appIcon string, actions []desktopnotify.Action, timeout time.Duration) (key string, ok bool, err error)
+	Ask(ctx context.Context, q desktopnotify.Question) (key string, ok bool, err error)
 }
 
 // Announce tells of each unit newly paused until ctx ends, and acts on
@@ -178,7 +177,10 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		{Key: ActionResume, Label: i18n.T("battery-paused-resume")},
 		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
 	}
-	key, pressed, err := n.Ask(ctx, appName, i18n.T("battery-paused"), i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), icon, actions, 0)
+	key, pressed, err := n.Ask(ctx, desktopnotify.Question{
+		Notice:  desktopnotify.Notice{AppName: appName, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon},
+		Actions: actions,
+	})
 	if err != nil {
 		log.Printf("paused units: tell of %v: %v", names, err)
 		return

@@ -591,12 +591,14 @@ type fakeNotifier struct {
 	answered    bool
 }
 
-func (f *fakeNotifier) Send(_ context.Context, _, summary, body, _ string) (uint32, error) {
+func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+	summary, body := n.Summary, n.Body
 	f.sent = append(f.sent, summary+": "+body)
 	return 1, nil
 }
 
-func (f *fakeNotifier) Ask(_ context.Context, _, _, body, _ string, actions []desktopnotify.Action, timeout time.Duration) (string, bool, error) {
+func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+	body, actions, timeout := q.Body, q.Actions, q.Timeout
 	f.asked = append(f.asked, body)
 	if len(actions) != 2 || actions[0].Key != "deny" || actions[1].Key != "allow" || timeout != 60*time.Second {
 		return "", false, errors.New("unexpected actions")

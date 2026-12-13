@@ -35,7 +35,10 @@ func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk ti
 		log.Print(err)
 	}
 	store.RunReminders(func(r calendar.Reminder) {
-		desktopnotify.Notify(i18n.T("dropdown-calendar-title"), r.Summary, reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), "ld-calendar-symbolic")
+		desktopnotify.Notify(desktopnotify.Notice{
+			AppName: i18n.T("dropdown-calendar-title"), Summary: r.Summary,
+			Body: reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), Icon: "ld-calendar-symbolic",
+		})
 	})
 	changes, stop := clk.Changes()
 	done := make(chan struct{})

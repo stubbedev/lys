@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/sleep"
 
+	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/sleepreport"
 )
 
@@ -30,7 +31,8 @@ type sent struct{ summary, body string }
 
 type notifier struct{ sent chan sent }
 
-func (n *notifier) Send(_ context.Context, _, summary, body, _ string) (uint32, error) {
+func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) (uint32, error) {
+	summary, body := m.Summary, m.Body
 	n.sent <- sent{summary, body}
 	return 1, nil
 }

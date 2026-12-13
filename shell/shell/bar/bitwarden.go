@@ -177,7 +177,7 @@ func newBitwardenHost(life context.Context, application *app.Application, curren
 	h := &bitwardenHost{
 		life: life, config: func() config.BitwardenConfig { return current().Bitwarden }, random: rand.Reader,
 		notify: func(summary, body string) {
-			desktopnotify.Notify(i18n.T("dropdown-bitwarden-title"), summary, body, "ld-shield-check-symbolic")
+			desktopnotify.Notify(desktopnotify.Notice{AppName: i18n.T("dropdown-bitwarden-title"), Summary: summary, Body: body, Icon: "ld-shield-check-symbolic"})
 		},
 	}
 	h.copy = func(content transfer.Content, ttl time.Duration) error {

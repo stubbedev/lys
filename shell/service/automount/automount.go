@@ -26,8 +26,8 @@ import (
 // Notifier posts a notification, and one with buttons whose answer it
 // waits for; desktopnotify's Sender is one.
 type Notifier interface {
-	Send(ctx context.Context, appName, summary, body, appIcon string) (uint32, error)
-	Ask(ctx context.Context, appName, summary, body, appIcon string, actions []desktopnotify.Action, timeout time.Duration) (key string, ok bool, err error)
+	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Ask(ctx context.Context, q desktopnotify.Question) (key string, ok bool, err error)
 }
 
 // Deps is what the mounter runs on. Enabled is read at every drive
@@ -138,10 +138,14 @@ func (m *mounter) mountOne(v udisks.Volume) (string, error) {
 // announce posts the notification for v mounted at at and does what
 // its answer asks.
 func (m *mounter) announce(v udisks.Volume, at string) {
-	key, ok, err := m.Notifier.Ask(m.life, i18n.T("volume-notification-source"), i18n.T("volume-mounted", volumeArg(v)), at, Icon, []desktopnotify.Action{
-		{Key: notifications.DefaultActionID, Label: i18n.T("volume-action-open")},
-		{Key: ActionEject, Label: i18n.T("volume-action-eject")},
-	}, noticeExpiry)
+	key, ok, err := m.Notifier.Ask(m.life, desktopnotify.Question{
+		Notice: m.notice(i18n.T("volume-mounted", volumeArg(v)), at),
+		Actions: []desktopnotify.Action{
+			{Key: notifications.DefaultActionID, Label: i18n.T("volume-action-open")},
+			{Key: ActionEject, Label: i18n.T("volume-action-eject")},
+		},
+		Timeout: noticeExpiry,
+	})
 	if err != nil {
 		log.Printf("automount: notify %s mounted at %s: %v", v.Object, at, err)
 		return
@@ -189,9 +193,14 @@ func (m *mounter) fail(summary string, err error) {
 func (m *mounter) notify(summary, body string) {
 	call, cancel := context.WithTimeout(m.life, callTimeout)
 	defer cancel()
-	if _, err := m.Notifier.Send(call, i18n.T("volume-notification-source"), summary, body, Icon); err != nil {
+	if _, err := m.Notifier.Send(call, m.notice(summary, body)); err != nil {
 		log.Printf("automount: notify %q: %v", summary, err)
 	}
+}
+
+// notice is a volume notification saying summary and body.
+func (m *mounter) notice(summary, body string) desktopnotify.Notice {
+	return desktopnotify.Notice{AppName: i18n.T("volume-notification-source"), Summary: summary, Body: body, Icon: Icon}
 }
 
 func volumeArg(v udisks.Volume) i18n.Arg { return i18n.Str("volume", v.Label) }

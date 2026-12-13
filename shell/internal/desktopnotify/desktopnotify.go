@@ -21,10 +21,30 @@ type Sender struct {
 // NewSender wraps an existing connection; the caller owns it.
 func NewSender(conn *dbus.Conn) *Sender { return &Sender{conn: conn} }
 
-// Send posts one notification with the daemon's default timeout and
-// returns its id. appIcon is a themed icon name or an absolute path.
-func (s *Sender) Send(ctx context.Context, appName, summary, body, appIcon string) (uint32, error) {
-	return s.send(ctx, appName, summary, body, appIcon, iconHints(appIcon))
+// Notice is what one notification says: the application it comes
+// from, its summary and body, and its icon, a themed icon name or an
+// absolute path.
+type Notice struct {
+	AppName string
+	Summary string
+	Body    string
+	Icon    string
+}
+
+// message is n as the daemon receives it, its icon also in the
+// image-path hint, as libnotify does: lys-shell's own popup reads that
+// hint in its default icon mode.
+func (n Notice) message() fdnotify.Message {
+	hints := map[string]dbus.Variant{}
+	if n.Icon != "" {
+		hints["image-path"] = dbus.MakeVariant(n.Icon)
+	}
+	return fdnotify.Message{AppName: n.AppName, AppIcon: n.Icon, Summary: n.Summary, Body: n.Body, Hints: hints}
+}
+
+// Send posts n with the daemon's default timeout and returns its id.
+func (s *Sender) Send(ctx context.Context, n Notice) (uint32, error) {
+	return s.send(ctx, n.message())
 }
 
 // urgencyCritical is the freedesktop urgency hint's critical level, which
@@ -32,14 +52,14 @@ func (s *Sender) Send(ctx context.Context, appName, summary, body, appIcon strin
 const urgencyCritical byte = 2
 
 // SendCritical is Send at critical urgency.
-func (s *Sender) SendCritical(ctx context.Context, appName, summary, body, appIcon string) (uint32, error) {
-	hints := iconHints(appIcon)
-	hints["urgency"] = dbus.MakeVariant(urgencyCritical)
-	return s.send(ctx, appName, summary, body, appIcon, hints)
+func (s *Sender) SendCritical(ctx context.Context, n Notice) (uint32, error) {
+	m := n.message()
+	m.Hints["urgency"] = dbus.MakeVariant(urgencyCritical)
+	return s.send(ctx, m)
 }
 
-func (s *Sender) send(ctx context.Context, appName, summary, body, appIcon string, hints map[string]dbus.Variant) (uint32, error) {
-	p, err := fdnotify.Notify(ctx, s.conn, fdnotify.Message{AppName: appName, AppIcon: appIcon, Summary: summary, Body: body, Hints: hints})
+func (s *Sender) send(ctx context.Context, m fdnotify.Message) (uint32, error) {
+	p, err := fdnotify.Notify(ctx, s.conn, m)
 	if err != nil {
 		return 0, fmt.Errorf("desktopnotify: %w", err)
 	}
@@ -49,20 +69,10 @@ func (s *Sender) send(ctx context.Context, appName, summary, body, appIcon strin
 // sendTimeout bounds Notify's fire-and-forget delivery.
 const sendTimeout = 5 * time.Second
 
-// iconHints carries appIcon in the image-path hint too, as libnotify
-// does: lys-shell's own popup reads that hint in its default icon mode.
-func iconHints(appIcon string) map[string]dbus.Variant {
-	hints := map[string]dbus.Variant{}
-	if appIcon != "" {
-		hints["image-path"] = dbus.MakeVariant(appIcon)
-	}
-	return hints
-}
-
 // Notify is Send on a fresh session-bus connection, on its own
 // goroutine: errors are logged, never returned, since a missing
 // notification must not fail the caller's real work.
-func Notify(appName, summary, body, appIcon string) {
+func Notify(n Notice) {
 	go func() {
 		conn, err := dbus.ConnectSessionBus()
 		if err != nil {
@@ -72,7 +82,7 @@ func Notify(appName, summary, body, appIcon string) {
 		defer func() { _ = conn.Close() }()
 		ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 		defer cancel()
-		if _, err := NewSender(conn).Send(ctx, appName, summary, body, appIcon); err != nil {
+		if _, err := NewSender(conn).Send(ctx, n); err != nil {
 			log.Printf("notify: %v", err)
 		}
 	}()

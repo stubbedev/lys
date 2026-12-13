@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
@@ -29,7 +28,8 @@ type fakeNotifier struct {
 	answer string
 }
 
-func (f *fakeNotifier) Ask(_ context.Context, _, summary, body, icon string, actions []desktopnotify.Action, _ time.Duration) (string, bool, error) {
+func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+	summary, body, icon, actions := q.Summary, q.Body, q.Icon, q.Actions
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, sent{summary, body, icon})
@@ -48,7 +48,8 @@ func (f *fakeNotifier) asks() []sent {
 	return slices.Clone(f.asked)
 }
 
-func (f *fakeNotifier) SendCritical(_ context.Context, _, summary, body, icon string) (uint32, error) {
+func (f *fakeNotifier) SendCritical(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+	summary, body, icon := n.Summary, n.Body, n.Icon
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, sent{summary, body, icon})

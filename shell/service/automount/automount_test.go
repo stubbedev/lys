@@ -49,12 +49,14 @@ func newNotifier() *notifier {
 	return &notifier{asked: make(chan question, 16), answers: make(chan string, 16), sent: make(chan notice, 16)}
 }
 
-func (n *notifier) Send(_ context.Context, _, summary, body, _ string) (uint32, error) {
+func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) (uint32, error) {
+	summary, body := m.Summary, m.Body
 	n.sent <- notice{summary, body}
 	return 1, nil
 }
 
-func (n *notifier) Ask(ctx context.Context, _, summary, body, _ string, actions []desktopnotify.Action, _ time.Duration) (string, bool, error) {
+func (n *notifier) Ask(ctx context.Context, q desktopnotify.Question) (string, bool, error) {
+	summary, body, actions := q.Summary, q.Body, q.Actions
 	n.asked <- question{summary, body, actions}
 	select {
 	case key := <-n.answers:

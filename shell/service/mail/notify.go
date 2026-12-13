@@ -29,9 +29,14 @@ func offers() []offered {
 	}
 }
 
+// notice is n as lys-shell's mail notification.
+func (n Note) notice() desktopnotify.Notice {
+	return desktopnotify.Notice{AppName: i18n.T("notification-source-mail"), Summary: n.Summary, Body: n.Body, Icon: n.Icon}
+}
+
 // Tell posts n without actions.
 func (d DesktopNotifier) Tell(ctx context.Context, n Note) error {
-	_, err := d.Sender.Send(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon)
+	_, err := d.Sender.Send(ctx, n.notice())
 	return err
 }
 
@@ -43,7 +48,7 @@ func (d DesktopNotifier) Ask(ctx context.Context, n Note) (Reply, error) {
 	for i, o := range offer {
 		actions[i] = desktopnotify.Action{Key: o.key, Label: o.label}
 	}
-	press, pressed, err := d.Sender.AskActivated(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon, actions, 0)
+	press, pressed, err := d.Sender.AskActivated(ctx, desktopnotify.Question{Notice: n.notice(), Actions: actions})
 	if err != nil || !pressed {
 		return Reply{}, err
 	}

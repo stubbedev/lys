@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
 // Status is the lifecycle gate, updated
@@ -109,7 +110,7 @@ type Engine interface {
 // which opens it. Nil hooks are skipped.
 type Hooks struct {
 	Toast  func(label, icon string, durationMS uint32)
-	Notify func(appName, summary, body, icon string)
+	Notify func(desktopnotify.Notice)
 	Saved  func(summary, path, icon string)
 }
 
@@ -487,7 +488,7 @@ func (s *State) toast(label, icon string, ms uint32) {
 func (s *State) showError(summary string) {
 	s.toast(summary, errorIcon, stopToastMS)
 	if s.hooks.Notify != nil {
-		s.hooks.Notify(i18n.T("notification-source-recorder"), summary, "", errorIcon)
+		s.hooks.Notify(desktopnotify.Notice{AppName: i18n.T("notification-source-recorder"), Summary: summary, Icon: errorIcon})
 	}
 }
 

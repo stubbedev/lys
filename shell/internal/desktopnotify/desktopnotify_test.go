@@ -38,7 +38,7 @@ func TestSendDeliversToTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	id, err := NewSender(bus.Conn(t)).Send(context.Background(), "lys-shell", "Alice", "Lunch?", "ld-mail-symbolic")
+	id, err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "lys-shell", Summary: "Alice", Body: "Lunch?", Icon: "ld-mail-symbolic"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestSendDeliversToTheDaemon(t *testing.T) {
 
 func TestSendWithoutADaemonErrors(t *testing.T) {
 	bus := dbustest.Start(t)
-	if _, err := NewSender(bus.Conn(t)).Send(context.Background(), "lys-shell", "s", "b", ""); err == nil {
+	if _, err := NewSender(bus.Conn(t)).Send(context.Background(), Notice{AppName: "lys-shell", Summary: "s", Body: "b", Icon: ""}); err == nil {
 		t.Error("no daemon on the bus: want an error")
 	}
 }
@@ -74,7 +74,7 @@ func TestSendCarriesTheIconAsImagePathOnlyWhenSet(t *testing.T) {
 	}
 	sender := NewSender(bus.Conn(t))
 	for _, icon := range []string{"/tmp/shot.png", ""} {
-		if _, err := sender.Send(context.Background(), "lys-shell", "s", "b", icon); err != nil {
+		if _, err := sender.Send(context.Background(), Notice{AppName: "lys-shell", Summary: "s", Body: "b", Icon: icon}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,10 +99,10 @@ func TestSendCriticalCarriesTheCriticalUrgencyAndSendDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	sender := NewSender(bus.Conn(t))
-	if _, err := sender.SendCritical(context.Background(), "lys-shell", "Battery low", "9% remaining", "ld-battery-low-symbolic"); err != nil {
+	if _, err := sender.SendCritical(context.Background(), Notice{AppName: "lys-shell", Summary: "Battery low", Body: "9% remaining", Icon: "ld-battery-low-symbolic"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sender.Send(context.Background(), "lys-shell", "s", "b", ""); err != nil {
+	if _, err := sender.Send(context.Background(), Notice{AppName: "lys-shell", Summary: "s", Body: "b", Icon: ""}); err != nil {
 		t.Fatal(err)
 	}
 	daemon.mu.Lock()

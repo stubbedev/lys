@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 
+	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 )
@@ -36,10 +37,10 @@ func (h *hookLog) hooks() recorder.Hooks {
 			h.toasts = append(h.toasts, label)
 			h.mu.Unlock()
 		},
-		Notify: func(app, summary, body, _ string) {
+		Notify: func(n desktopnotify.Notice) {
 			h.mu.Lock()
-			h.apps = append(h.apps, app)
-			h.notices = append(h.notices, summary+": "+body)
+			h.apps = append(h.apps, n.AppName)
+			h.notices = append(h.notices, n.Summary+": "+n.Body)
 			h.mu.Unlock()
 		},
 		Saved: func(summary, path, _ string) {

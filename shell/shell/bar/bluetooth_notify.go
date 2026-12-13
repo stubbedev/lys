@@ -54,8 +54,8 @@ func (s *btShown) visible(src bluetooth.Source) bool {
 // btNotifySender is the desktop-notification seam (desktopnotify on the
 // session bus in the shell, a fake in tests).
 type btNotifySender interface {
-	Send(ctx context.Context, appName, summary, body, appIcon string) (uint32, error)
-	Ask(ctx context.Context, appName, summary, body, appIcon string, actions []desktopnotify.Action, timeout time.Duration) (string, bool, error)
+	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Ask(ctx context.Context, q desktopnotify.Question) (string, bool, error)
 }
 
 // btPairingNotifier watches one source's pairing requests.
@@ -141,21 +141,27 @@ func btNotifyResponder(src bluetooth.Source, req bluetooth.PairingRequest) func(
 // that answer the agent directly, and an allow is trusted.
 func (n *btPairingNotifier) notify(req bluetooth.PairingRequest, display deviceDisplay) {
 	ctx := context.Background()
-	title := btText("dropdown-bluetooth-notify-title")
-	body := btNotifyBody(req, display)
+	notice := desktopnotify.Notice{
+		AppName: btText("notification-source-bluetooth"), Summary: btText("dropdown-bluetooth-notify-title"),
+		Body: btNotifyBody(req, display), Icon: "ld-bluetooth-symbolic",
+	}
 	respond := btNotifyResponder(n.src, req)
 	if respond == nil {
-		if _, err := n.sender.Send(ctx, btText("notification-source-bluetooth"), title, body, "ld-bluetooth-symbolic"); err != nil {
+		if _, err := n.sender.Send(ctx, notice); err != nil {
 			log.Printf("bluetooth: pairing notification: %v", err)
 		}
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, btAgentTimeout+5*time.Second)
 	defer cancel()
-	key, ok, err := n.sender.Ask(ctx, btText("notification-source-bluetooth"), title, body, "ld-bluetooth-symbolic", []desktopnotify.Action{
-		{Key: "deny", Label: btText("dropdown-bluetooth-deny")},
-		{Key: "allow", Label: btText("dropdown-bluetooth-allow")},
-	}, btAgentTimeout)
+	key, ok, err := n.sender.Ask(ctx, desktopnotify.Question{
+		Notice: notice,
+		Actions: []desktopnotify.Action{
+			{Key: "deny", Label: btText("dropdown-bluetooth-deny")},
+			{Key: "allow", Label: btText("dropdown-bluetooth-allow")},
+		},
+		Timeout: btAgentTimeout,
+	})
 	if err != nil {
 		log.Printf("bluetooth: pairing notification: %v", err)
 		return

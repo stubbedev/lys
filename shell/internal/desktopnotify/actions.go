@@ -33,9 +33,18 @@ type outcome struct {
 	said    dbus.Sequence
 }
 
-// question is a notification Ask posted, whose daemon has answered
+// Question is a notice with buttons: what it says, the buttons it
+// offers, and how long it stays up: 0 leaves that to the daemon and a
+// negative one never expires.
+type Question struct {
+	Notice
+	Actions []Action
+	Timeout time.Duration
+}
+
+// asked is a notification Ask posted, whose daemon has answered
 // Notify: what the daemon says after that reply is about it.
-type question struct {
+type asked struct {
 	id           uint32
 	posted       dbus.Sequence
 	outcomes     <-chan outcome
@@ -52,69 +61,66 @@ type question struct {
 
 // Ask posts a notification with buttons and waits for the user: the
 // key of the button pressed, or ok=false when the notification closed
-// or expired without one, or ctx ended first. timeout is how long the
-// notification stays up: 0 leaves it to the daemon and a negative one
-// never expires. The icon also goes in the image-path hint, as
-// libnotify does, which lys-shell's own popup reads. Only what the
+// or expired without one, or ctx ended first. Only what the
 // daemon says after it answered Notify is about this notification: an
 // id it used before may be the one it hands out again.
-func (s *Sender) Ask(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (key string, ok bool, err error) {
-	p, ok, err := s.AskActivated(ctx, appName, summary, body, appIcon, actions, timeout)
+func (s *Sender) Ask(ctx context.Context, q Question) (key string, ok bool, err error) {
+	p, ok, err := s.AskActivated(ctx, q)
 	return p.Key, ok, err
 }
 
 // AskActivated is Ask that also reports the activation token the
 // daemon minted from the press, so what the button opens can raise its
 // window.
-func (s *Sender) AskActivated(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (Press, bool, error) {
-	q, err := s.ask(ctx, appName, summary, body, appIcon, actions, timeout)
+func (s *Sender) AskActivated(ctx context.Context, q Question) (Press, bool, error) {
+	a, err := s.ask(ctx, q)
 	if err != nil {
 		return Press{}, false, err
 	}
-	key, ok, err := q.answer(ctx)
+	key, ok, err := a.answer(ctx)
 	if !ok {
 		return Press{}, ok, err
 	}
-	return Press{Key: key, Token: q.token}, ok, err
+	return Press{Key: key, Token: a.token}, ok, err
 }
 
 // AskWhile is Ask for a question that stands only while ctx does: when
 // ctx ends before the user answered, the notification is withdrawn, so
 // no button outlives what it would have answered.
-func (s *Sender) AskWhile(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (key string, ok bool, err error) {
-	q, err := s.ask(ctx, appName, summary, body, appIcon, actions, timeout)
+func (s *Sender) AskWhile(ctx context.Context, q Question) (key string, ok bool, err error) {
+	a, err := s.ask(ctx, q)
 	if err != nil {
 		return "", false, err
 	}
-	key, ok, err = q.answer(ctx)
-	if err != nil || q.settled || ctx.Err() == nil {
+	key, ok, err = a.answer(ctx)
+	if err != nil || a.settled || ctx.Err() == nil {
 		return key, ok, err
 	}
 	withdrawing, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
-	if err := fdnotify.Close(withdrawing, s.conn, q.id); err != nil {
-		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", summary, err)
+	if err := fdnotify.Close(withdrawing, s.conn, a.id); err != nil {
+		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", q.Summary, err)
 	}
 	return "", false, nil
 }
 
 // AskOnce is Ask on a session bus connection of its own, for a caller
-// that keeps none: it waits up to timeout for the user, plus the time
-// the daemon takes to answer.
-func AskOnce(appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (key string, ok bool, err error) {
+// that keeps none: it waits up to q's timeout for the user, plus the
+// time the daemon takes to answer.
+func AskOnce(q Question) (key string, ok bool, err error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return "", false, fmt.Errorf("desktopnotify: session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), timeout+sendTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), q.Timeout+sendTimeout)
 	defer cancel()
-	return NewSender(conn).Ask(ctx, appName, summary, body, appIcon, actions, timeout)
+	return NewSender(conn).Ask(ctx, q)
 }
 
 // ask posts the notification and returns once the daemon answered
 // Notify; answer, which must follow, waits for the user.
-func (s *Sender) ask(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (*question, error) {
+func (s *Sender) ask(ctx context.Context, q Question) (*asked, error) {
 	watching, stopWatching := context.WithCancel(ctx)
 	outcomes, unreadable := make(chan outcome, 16), make(chan error, 1)
 	tell := func(o outcome) {
@@ -147,23 +153,21 @@ func (s *Sender) ask(ctx context.Context, appName, summary, body, appIcon string
 		stopWatching()
 		return nil, fmt.Errorf("desktopnotify: %w", err)
 	}
-	q := &question{outcomes: outcomes, unreadable: unreadable, watch: watch, stopWatching: stopWatching}
-
-	p, err := fdnotify.Notify(ctx, s.conn, fdnotify.Message{
-		AppName: appName, AppIcon: appIcon, Summary: summary, Body: body,
-		Actions: actions, Hints: iconHints(appIcon), Timeout: timeout,
-	})
+	a := &asked{outcomes: outcomes, unreadable: unreadable, watch: watch, stopWatching: stopWatching}
+	m := q.message()
+	m.Actions, m.Timeout = q.Actions, q.Timeout
+	p, err := fdnotify.Notify(ctx, s.conn, m)
 	if err != nil {
-		q.stop()
+		a.stop()
 		return nil, fmt.Errorf("desktopnotify: %w", err)
 	}
-	q.id, q.posted = p.ID, p.Sequence
-	return q, nil
+	a.id, a.posted = p.ID, p.Sequence
+	return a, nil
 }
 
 // answer waits for the press or the close the daemon announces after
 // its Notify reply, then stops watching.
-func (q *question) answer(ctx context.Context) (key string, ok bool, err error) {
+func (q *asked) answer(ctx context.Context) (key string, ok bool, err error) {
 	defer q.stop()
 	for {
 		select {
@@ -187,7 +191,7 @@ func (q *question) answer(ctx context.Context) (key string, ok bool, err error) 
 	}
 }
 
-func (q *question) stop() {
+func (q *asked) stop() {
 	q.stopWatching()
 	_ = q.watch.Stop()
 }
