@@ -325,6 +325,28 @@ func TestATitleTakesRoomForEachOfItsLines(t *testing.T) {
 	}
 }
 
+// A surface's bands follow its z axis, of its altitudes: from its
+// minimum to its maximum in steps of its major interval; its y axis
+// titles its rows, its z axis its altitudes.
+func TestAnODFSurfacesBandsFollowItsZAxis(t *testing.T) {
+	s := surfaceSpec()
+	s.styles += chartStyle("zax", `chart:minimum="0" chart:maximum="12" chart:interval-major="3"`, "")
+	s.axes += `<chart:axis chart:dimension="z" chart:name="primary-z" chart:style-name="zax">` + odfTitle("Height") + `</chart:axis>`
+	c, err := readSpec(t, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := surfaceTicks(c.plots[0], c.axis); !ok || !slices.Equal(got, []float64{0, 3, 6, 9, 12}) {
+		t.Errorf("the surface bands at %v, want 0 to 12 in threes", got)
+	}
+	if c.serTitle != "Depth" || c.axis.title != "Height" {
+		t.Errorf("the surface's y and z axes read titles %q and %q, want Depth and Height", c.serTitle, c.axis.title)
+	}
+	if drawing := c.svg(360, 240); !strings.Contains(drawing, ">9-12</text>") {
+		t.Error("the legend holds no band from 9 to 12")
+	}
+}
+
 // odfTitle is an axis's or a chart's title of text.
 func odfTitle(text string) string {
 	return `<chart:title><text:p>` + text + `</text:p></chart:title>`

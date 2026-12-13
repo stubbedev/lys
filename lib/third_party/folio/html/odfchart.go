@@ -162,10 +162,10 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 		case a.at("dimension") == "y" && a.at("name") == "secondary-y":
 			axis := r.axis(a)
 			c.secondary, secondary = &axis, "secondary-y"
-		case a.at("dimension") == "y":
-			c.axis = r.axis(a)
-		case a.at("dimension") == "z":
+		case a.at("dimension") == "y" && class == "surface", a.at("dimension") == "z" && class != "surface":
 			c.serTitle = odfText(a.child("title"))
+		case a.at("dimension") == "y", a.at("dimension") == "z":
+			c.axis = r.axis(a)
 		}
 	}
 	c.axis.catDeleted = catDeleted
@@ -201,9 +201,6 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 		}
 		p.series = append(p.series, sr)
 		index++
-	}
-	if class == "surface" {
-		c.serTitle = c.axis.title
 	}
 	for i := range c.plots {
 		if c.plots[i].kind == "stock" {
@@ -254,7 +251,8 @@ func (c *odfStyles) prop(family, name, attr string) string {
 	return c.styleOf(family, name, func(s *odfStyle) string { return propOf(s, attr) })
 }
 
-// axis reads a value axis: its fixed bounds, its gridlines, whether it
+// axis reads a value axis (a surface's z axis, of its altitudes, among
+// them): its fixed bounds and major interval, its gridlines, whether it
 // is logarithmic, whether its labels show, and its title.
 func (r *odfChart) axis(a *xnode) chartAxis {
 	style := a.at("style-name")
@@ -269,6 +267,9 @@ func (r *odfChart) axis(a *xnode) chartAxis {
 	}
 	if f, ok := chartNumber(r.prop("chart", style, "maximum")); ok {
 		out.max = &f
+	}
+	if f, ok := chartNumber(r.prop("chart", style, "interval-major")); ok && f > 0 {
+		out.major = f
 	}
 	if r.prop("chart", style, "logarithmic") == "true" {
 		out.logBase = 10

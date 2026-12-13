@@ -114,6 +114,9 @@ type chartAxis struct {
 	onEdges bool
 	// logBase is the base of a logarithmic axis, 0 for a linear one.
 	logBase float64
+	// major is the step between its major units it sets, which a
+	// surface's bands follow, 0 for none.
+	major float64
 }
 
 // readChart reads the chart part root, colouring by theme.
@@ -252,6 +255,9 @@ func readAxis(v *xnode) chartAxis {
 	}
 	if b, ok := chartNumber(v.child("scaling").child("logBase").at("val")); ok && b >= 2 && b <= 1000 {
 		a.logBase = b
+	}
+	if m, ok := chartNumber(v.child("majorUnit").at("val")); ok && m > 0 {
+		a.major = m
 	}
 	return a
 }
@@ -499,7 +505,7 @@ func (d *chartDraw) entries() []legendEntry {
 	var out []legendEntry
 	for _, p := range d.c.plots {
 		if p.kind == "surface" || p.kind == "surface3D" {
-			ticks, ok := surfaceTicks(p)
+			ticks, ok := surfaceTicks(p, d.c.axis)
 			for k := 0; ok && k+1 < len(ticks); k++ {
 				out = append(out, legendEntry{d.number(ticks[k], "") + "-" + d.number(ticks[k+1], ""), d.bandColor(p, k)})
 			}
@@ -980,6 +986,10 @@ func plotRange(p chartPlot) (lo, hi float64) {
 	return lo, hi
 }
 
+// chartMaxTicks bounds the ticks of a value axis, and the bands of a
+// surface.
+const chartMaxTicks = 50
+
 // niceTicks are the value axis's ticks from below lo to above hi in
 // steps of 1, 2 or 5 times a power of ten, about five of them.
 func niceTicks(lo, hi float64) []float64 {
@@ -998,7 +1008,7 @@ func niceTicks(lo, hi float64) []float64 {
 	}
 	start := float64(math.Floor(lo/step) * step)
 	var out []float64
-	for v := start; v <= hi+float64(step*1e-9) && len(out) < 50; v += step {
+	for v := start; v <= hi+float64(step*1e-9) && len(out) < chartMaxTicks; v += step {
 		out = append(out, float64(math.Round(v/step)*step))
 	}
 	if out[len(out)-1] < hi {
@@ -1752,7 +1762,7 @@ func splitPoints(n *xnode, vals []float64) map[int]bool {
 // a cell for each category and series, coloured by the band of the
 // value axis its value falls in (bandColor).
 func (d *chartDraw) surface(p chartPlot) {
-	ticks, ok := surfaceTicks(p)
+	ticks, ok := surfaceTicks(p, d.c.axis)
 	if !ok {
 		return
 	}
@@ -1790,9 +1800,13 @@ func (d *chartDraw) bandColor(p chartPlot, k int) string {
 	return d.pointColor(p.series[0], k, true)
 }
 
-// surfaceTicks are the bands of a surface plot's values; false for a
-// plot with no values.
-func surfaceTicks(p chartPlot) ([]float64, bool) {
+// surfaceTicks are the bands of a surface plot's values, as its value
+// axis a sets them: from its minimum (else the values' least, down to a
+// whole major unit) to its maximum (else their most) in steps of its
+// major unit, where that makes at most chartMaxTicks bands; else round
+// ones (niceTicks). Values outside them fall in the first or last band.
+// False for a plot with no values.
+func surfaceTicks(p chartPlot, a chartAxis) ([]float64, bool) {
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, s := range p.series {
 		for _, v := range s.vals {
@@ -1804,5 +1818,21 @@ func surfaceTicks(p chartPlot) ([]float64, bool) {
 	if math.IsInf(lo, 0) {
 		return nil, false
 	}
-	return niceTicks(lo, hi), true
+	if a.min != nil {
+		lo = *a.min
+	}
+	if a.max != nil {
+		hi = *a.max
+	}
+	if a.major > 0 && a.min == nil {
+		lo = float64(math.Floor(lo/a.major) * a.major)
+	}
+	if a.major <= 0 || !(hi > lo) || (hi-lo)/a.major > chartMaxTicks {
+		return niceTicks(lo, hi), true
+	}
+	out := []float64{lo}
+	for k := 1; out[len(out)-1] < hi; k++ {
+		out = append(out, lo+float64(float64(k)*a.major))
+	}
+	return out, true
 }

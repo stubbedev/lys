@@ -404,6 +404,36 @@ func TestAFarReachStaysWithinTheChartsPoints(t *testing.T) {
 	}
 }
 
+// A surface's bands run from its value axis's minimum to its maximum
+// in steps of its major unit where it sets them, from a whole major
+// unit below its least value where it fixes no minimum, and in round
+// steps where it sets no unit or one too fine to band by.
+func TestASurfacesBandsFollowItsValueAxis(t *testing.T) {
+	part := func(axis string) string {
+		return chartPart("", `<c:surfaceChart>`+series(0, "1", quarters, []float64{1, 3, 5, 3}, "")+series(1, "2", quarters, []float64{2, 6, 9, 5}, "")+
+			`</c:surfaceChart><c:catAx/><c:valAx>`+axis+`</c:valAx><c:serAx/>`, "r")
+	}
+	for _, c := range []struct {
+		axis string
+		want []float64
+	}{
+		{`<c:scaling><c:min val="0"/><c:max val="12"/></c:scaling><c:majorUnit val="3"/>`, []float64{0, 3, 6, 9, 12}},
+		{`<c:majorUnit val="2.5"/>`, []float64{0, 2.5, 5, 7.5, 10}},
+		{``, []float64{0, 2, 4, 6, 8, 10}},
+		{`<c:majorUnit val="0.001"/>`, []float64{0, 2, 4, 6, 8, 10}},
+		{`<c:majorUnit val="NaN"/>`, []float64{0, 2, 4, 6, 8, 10}},
+	} {
+		root, err := parseXML([]byte(part(c.axis)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ch := readChart(root, ooxmlTheme{})
+		if got, ok := surfaceTicks(ch.plots[0], ch.axis); !ok || !slices.Equal(got, c.want) {
+			t.Errorf("a surface of axis %s bands at %v, want %v", c.axis, got, c.want)
+		}
+	}
+}
+
 // Error bars that would reach past chartMaxValue say nothing of their
 // point.
 func TestErrorBarsPastDrawingSayNothing(t *testing.T) {
