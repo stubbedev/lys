@@ -201,17 +201,27 @@ type Watcher struct {
 // Watch opens the event stream. It ticks on the given kinds, or on
 // every event when none is given; Ticks closes when the stream ends.
 func Watch(kinds ...wmipc.EventKind) (*Watcher, error) {
-	return watch(kinds, nil, nil, nil, nil)
+	return watch(kinds, watchHooks{})
 }
 
 // WatchTitles is Watch on the given kinds and the title events, but for those
 // of the windows hidden reports; before runs ahead of every tick, while the
 // event that caused it has not been read back yet.
 func WatchTitles(hidden func(window uint64) bool, before func(), kinds ...wmipc.EventKind) (*Watcher, error) {
-	return watch(append(slices.Clone(kinds), wmipc.EventTitle), nil, nil, hidden, before)
+	return watch(append(slices.Clone(kinds), wmipc.EventTitle), watchHooks{hidesTitle: hidden, beforeTick: before})
 }
 
-func watch(kinds []wmipc.EventKind, seed func() error, onEvent func(event), hidesTitle func(uint64) bool, beforeTick func()) (*Watcher, error) {
+// watchHooks are what a watch runs beside its ticks, each optional: seed
+// once the stream is open, onEvent on every event, hidesTitle to drop a
+// window's title events, beforeTick before each tick.
+type watchHooks struct {
+	seed       func() error
+	onEvent    func(event)
+	hidesTitle func(window uint64) bool
+	beforeTick func()
+}
+
+func watch(kinds []wmipc.EventKind, h watchHooks) (*Watcher, error) {
 	req := request{Request: "watch"}
 	conn, reader, err := open(req)
 	if err != nil {
@@ -225,13 +235,13 @@ func watch(kinds []wmipc.EventKind, seed func() error, onEvent func(event), hide
 		_ = conn.Close()
 		return nil, fmt.Errorf("lys-wm: watch: %w", err)
 	}
-	if seed != nil {
-		if err := seed(); err != nil {
+	if h.seed != nil {
+		if err := h.seed(); err != nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("lys-wm: watch: %w", err)
 		}
 	}
-	w := &Watcher{conn: conn, kinds: kinds, onEvent: onEvent, hidesTitle: hidesTitle, beforeTick: beforeTick, ticks: make(chan struct{}, 1)}
+	w := &Watcher{conn: conn, kinds: kinds, onEvent: h.onEvent, hidesTitle: h.hidesTitle, beforeTick: h.beforeTick, ticks: make(chan struct{}, 1)}
 	go w.pump(reader)
 	return w, nil
 }
@@ -343,7 +353,7 @@ func WatchState[T any](s State[T]) (*StateWatcher[T], error) {
 			sw.mu.Unlock()
 		}
 	}
-	w, err := watch([]wmipc.EventKind{s.kind}, seed, onEvent, nil, nil)
+	w, err := watch([]wmipc.EventKind{s.kind}, watchHooks{seed: seed, onEvent: onEvent})
 	if err != nil {
 		return nil, err
 	}

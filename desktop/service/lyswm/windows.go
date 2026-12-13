@@ -37,7 +37,7 @@ func WatchWindows() (*WindowsWatcher, error) {
 		ww.windows = windows
 		return nil
 	}
-	w, err := watch(windowEvents, seed, ww.apply, nil, nil)
+	w, err := watch(windowEvents, watchHooks{seed: seed, onEvent: ww.apply})
 	if err != nil {
 		return nil, err
 	}

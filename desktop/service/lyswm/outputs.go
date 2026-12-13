@@ -36,7 +36,7 @@ func WatchOutputs() (*OutputsWatcher, error) {
 		}
 		return nil
 	}
-	w, err := watch([]wmipc.EventKind{wmipc.EventOutput}, seed, ow.apply, nil, nil)
+	w, err := watch([]wmipc.EventKind{wmipc.EventOutput}, watchHooks{seed: seed, onEvent: ow.apply})
 	if err != nil {
 		return nil, err
 	}
