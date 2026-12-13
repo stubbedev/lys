@@ -42,7 +42,7 @@ func TestNoWMRowFallsBackToPlainText(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.wm = w
-	if got := plainTextRows(t, k, w, allWMRows()); len(got) > 0 {
+	if got := plainTextRows(t, k, w, allWMRows(), freeFormRows()); len(got) > 0 {
 		t.Fatalf("lys-wm rows on the plain text editor: %v", got)
 	}
 }

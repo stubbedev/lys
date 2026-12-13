@@ -68,24 +68,26 @@ func TestEveryListerHasATestFixture(t *testing.T) {
 	}
 }
 
-var freeFormRows = []string{
-	"modules.bitwarden.network-folder",
-	"modules.bitwarden.portal-folder",
-	swallowExceptPath,
+// freeFormRows are the rows whose free-form text a plain text editor
+// rightly edits.
+func freeFormRows() []string {
+	return []string{
+		"modules.bitwarden.network-folder",
+		"modules.bitwarden.portal-folder",
+		swallowExceptPath,
+	}
 }
 
-func isFreeForm(path string) bool {
-	return slices.Contains(freeFormRows, path)
-}
-
-func plainTextRows(t *testing.T, k *kit, be backend, rows []rowSpec) []string {
+// plainTextRows are the rows on the plain text editor that are not
+// among freeForm.
+func plainTextRows(t *testing.T, k *kit, be backend, rows []rowSpec, freeForm []string) []string {
 	t.Helper()
 	var out []string
 	for _, r := range rows {
 		if r.editor != nil {
 			continue
 		}
-		if tx, ok := fieldControl(k, be, r).(*text); ok && tx.Echo() == widget.EchoNormal && !isFreeForm(r.path) {
+		if tx, ok := fieldControl(k, be, r).(*text); ok && tx.Echo() == widget.EchoNormal && !slices.Contains(freeForm, r.path) {
 			out = append(out, r.path)
 		}
 	}
@@ -113,17 +115,15 @@ func shellRows() []rowSpec {
 
 func TestNoShellRowFallsBackToPlainTextUnlessItIsFreeForm(t *testing.T) {
 	k := testKit(t, "")
-	if got := plainTextRows(t, k, k.store, shellRows()); len(got) > 0 {
+	if got := plainTextRows(t, k, k.store, shellRows(), freeFormRows()); len(got) > 0 {
 		t.Fatalf("rows on the plain text editor that are not on the free-form list: %v", got)
 	}
 	k2 := testKit(t, "")
 	rows := append(shellRows(), field("modules.screenshot.label"))
-	if got := plainTextRows(t, k2, k2.store, rows); !slices.Equal(got, []string{"modules.screenshot.label"}) {
+	if got := plainTextRows(t, k2, k2.store, rows, freeFormRows()); !slices.Equal(got, []string{"modules.screenshot.label"}) {
 		t.Fatalf("a text row off the list was not flagged: %v", got)
 	}
-	freeFormRows = append(slices.Clone(freeFormRows), "modules.screenshot.label")
-	defer func() { freeFormRows = freeFormRows[:len(freeFormRows)-1] }()
-	if got := plainTextRows(t, k2, k2.store, rows); len(got) != 0 {
+	if got := plainTextRows(t, k2, k2.store, rows, append(freeFormRows(), "modules.screenshot.label")); len(got) != 0 {
 		t.Fatalf("a free-form row was flagged: %v", got)
 	}
 }
