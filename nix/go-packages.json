@@ -297,6 +297,7 @@
       "lib/render",
       "lib/vaultserver",
       "lib/xdg",
+      "mail/mailapi",
       "power/profile"
     ],
     "external": [
@@ -8987,8 +8988,10 @@
   },
   "mail/account": {
     "imports": [
+      "lib/atomicfile",
       "lib/intconv",
-      "lib/xdg"
+      "lib/xdg",
+      "mail/mailapi"
     ],
     "external": [
       "bytes",
@@ -8997,6 +9000,7 @@
       "fmt",
       "go.yaml.in/yaml/v3",
       "io",
+      "io/fs",
       "net",
       "net/mail",
       "os",
@@ -9060,6 +9064,7 @@
       "mail/account",
       "mail/body",
       "mail/imapsync",
+      "mail/mailapi",
       "mail/mailbus",
       "mail/store",
       "secrets/client"
@@ -9133,6 +9138,7 @@
       "mail/account",
       "mail/body",
       "mail/envelope",
+      "mail/mailapi",
       "mail/store"
     ],
     "external": [
@@ -9163,6 +9169,16 @@
       "testing"
     ]
   },
+  "mail/mailapi": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ]
+  },
   "mail/mailbus": {
     "imports": [
       "lib/dbusx",
@@ -9170,6 +9186,7 @@
       "mail/account",
       "mail/body",
       "mail/imapsync",
+      "mail/mailapi",
       "mail/store"
     ],
     "external": [
@@ -11195,6 +11212,8 @@
       "login/dmsocket",
       "login/fprintd",
       "login/greeterconfig",
+      "mail/account",
+      "mail/mailapi",
       "power/charge",
       "power/pause",
       "secrets/client",
@@ -11213,7 +11232,6 @@
       "shell/service/brightness",
       "shell/service/chargestate",
       "shell/service/launcher",
-      "shell/service/mail",
       "shell/service/nightlight",
       "shell/service/notifications",
       "shell/service/privacy",
@@ -13198,36 +13216,40 @@
     "imports": [
       "desktop/config",
       "desktop/feed",
-      "desktop/fswatch",
       "desktop/i18n",
       "desktop/icons",
       "desktop/jinja",
       "desktop/spawn",
+      "lib/dbusx",
+      "lib/intconv",
+      "lib/logutil",
+      "lib/third_party/godbus",
+      "mail/mailapi",
       "shell/internal/desktopnotify"
     ],
     "external": [
+      "cmp",
       "context",
-      "encoding/json",
       "errors",
       "fmt",
       "log",
       "os",
-      "os/exec",
       "path/filepath",
+      "slices",
       "strconv",
-      "strings",
       "sync",
       "time"
     ],
     "testImports": [
       "desktop/i18n/locales/shell",
-      "lib/fdtest",
+      "lib/dbustest",
+      "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
       "maps",
       "reflect",
-      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -14112,6 +14134,7 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
+      "mail/mailapi",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
       "shell/internal/keytest",
