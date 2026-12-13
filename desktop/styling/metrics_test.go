@@ -73,7 +73,7 @@ func paintProbe(t *testing.T, bundle, value string) [4]byte {
 	widget.SizeWithin(box, widget.Size{W: 10, H: 10})
 	box.Arrange(render.Rect{W: 10, H: 10})
 	data := make([]byte, render.Stride(10)*10)
-	box.Paint(render.NewScaled(data, render.Stride(10), 10, 10, 1, 1))
+	box.Paint(render.NewScaled(data, render.Stride(10), 10, 10, render.DeviceScale{Num: 1, Denom: 1}))
 	i := 5*render.Stride(10) + 5*4
 	return [4]byte{data[i+2], data[i+1], data[i], data[i+3]}
 }

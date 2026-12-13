@@ -236,7 +236,7 @@ func (l *Label) textChange(was textLine) (render.Rect, bool) {
 	if !ok || now.bounds != was.bounds || num == 0 {
 		return render.Rect{}, false
 	}
-	return render.TextChange(was.sh, was.x, was.baseline, now.sh, now.x, now.baseline, num, denom)
+	return render.TextChange(was.sh, was.x, was.baseline, now.sh, now.x, now.baseline, render.DeviceScale{Num: num, Denom: denom})
 }
 
 // plainLine is the line Paint draws when the text alone decides its

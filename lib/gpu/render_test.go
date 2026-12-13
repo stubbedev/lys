@@ -37,12 +37,12 @@ func TestRenderIntoDmabuf(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	rec := render.NewRecorder(32, 16, 1, 1)
+	rec := render.NewRecorder(32, 16, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGBA(10, 20, 30, 255))
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
-	rec.ResetRecorder(32, 16, 1, 1)
+	rec.ResetRecorder(32, 16, render.DeviceScale{Num: 1, Denom: 1})
 	rec.FillRect(render.Rect{X: 16, W: 16, H: 16}, render.RGBA(200, 0, 0, 255))
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
@@ -72,11 +72,11 @@ func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint fun
 func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, num, denom)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: num, Denom: denom})
 	buf := make([]byte, render.Stride(w)*h)
-	direct := render.NewScaled(buf, render.Stride(w), w, h, num, denom)
+	direct := render.NewScaled(buf, render.Stride(w), w, h, render.DeviceScale{Num: num, Denom: denom})
 	for frame := range frames {
-		rec.ResetRecorder(w, h, num, denom)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: num, Denom: denom})
 		paint(rec, frame)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatalf("frame %d: %v", frame, err)
@@ -282,9 +282,9 @@ func TestRenderStillImageKeepsItsTexture(t *testing.T) {
 		img.Pix[i] = 0xff
 	}
 	tg := newTarget(t, d, 32, 32)
-	rec := render.NewRecorder(32, 32, 1, 1)
+	rec := render.NewRecorder(32, 32, render.DeviceScale{Num: 1, Denom: 1})
 	for range 4 {
-		rec.ResetRecorder(32, 32, 1, 1)
+		rec.ResetRecorder(32, 32, render.DeviceScale{Num: 1, Denom: 1})
 		rec.DrawImageDevice(render.StillImage{RGBA: img}.SubImage(image.Rect(1, 1, 7, 7)), 4, 4)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -571,7 +571,7 @@ func TestLayerOutlivesItsDevice(t *testing.T) {
 	}
 	first := openDevice(t)
 	tg := newTarget(t, first, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	kept := paint(rec, nil)
 	if err := first.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
@@ -713,7 +713,7 @@ func TestRenderCarriesRectsBetweenTargets(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(tg.Close)
-				rec := render.NewRecorder(32, 16, 1, 1)
+				rec := render.NewRecorder(32, 16, render.DeviceScale{Num: 1, Denom: 1})
 				rec.Clear(rec.Rect(), col)
 				if err := d.Render(rec.Recording(), tg); err != nil {
 					t.Fatal(err)
@@ -721,7 +721,7 @@ func TestRenderCarriesRectsBetweenTargets(t *testing.T) {
 				return tg
 			}
 			src, dst := fill(render.RGBA(200, 0, 0, 255)), fill(render.RGBA(0, 0, 200, 255))
-			empty := render.NewRecorder(32, 16, 1, 1)
+			empty := render.NewRecorder(32, 16, render.DeviceScale{Num: 1, Denom: 1})
 			before := d.submitted
 			carry := Carry{From: src, Rects: []image.Rectangle{image.Rect(0, 0, 8, 16), image.Rect(24, 4, 40, 8)}}
 			if err := d.Render(empty.Recording(), dst, carry); err != nil {
@@ -761,7 +761,7 @@ func TestRenderCarriesFromATargetOfAnotherSize(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(tg.Close)
-		rec := render.NewRecorder(w, h, 1, 1)
+		rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), col)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -769,7 +769,7 @@ func TestRenderCarriesFromATargetOfAnotherSize(t *testing.T) {
 		return tg
 	}
 	small, big := fill(16, 8, render.RGBA(200, 0, 0, 255)), fill(32, 16, render.RGBA(0, 0, 200, 255))
-	empty := render.NewRecorder(32, 16, 1, 1)
+	empty := render.NewRecorder(32, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(empty.Recording(), big, Carry{From: small, Rects: []image.Rectangle{image.Rect(0, 0, 32, 16)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -799,14 +799,14 @@ func scrollScene(rec *render.Canvas, w, scroll int) {
 func TestAShiftedCarryScrollsLikeAFullRepaint(t *testing.T) {
 	d := openDevice(t)
 	const w, h, step = 96, 64, 9
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(rec.Recording().End)
 	strip := render.Rect{Y: h - step, W: w, H: step}
 	for name, previous := range map[string]func(self *Target) *Target{
 		"the target itself": func(self *Target) *Target { return self },
 		"the previous buffer": func(*Target) *Target {
 			other := newTarget(t, d, w, h)
-			rec.ResetRecorder(w, h, 1, 1)
+			rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			scrollScene(rec, w, 0)
 			if err := d.Render(rec.Recording(), other); err != nil {
 				t.Fatal(err)
@@ -816,13 +816,13 @@ func TestAShiftedCarryScrollsLikeAFullRepaint(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tg := newTarget(t, d, w, h)
-			rec.ResetRecorder(w, h, 1, 1)
+			rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			scrollScene(rec, w, 0)
 			if err := d.Render(rec.Recording(), tg); err != nil {
 				t.Fatal(err)
 			}
 			from := previous(tg)
-			rec.ResetRecorder(w, h, 1, 1)
+			rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			prev := rec.PushClipDevice(strip)
 			scrollScene(rec, w, step)
 			rec.PopClip(prev)
@@ -842,7 +842,7 @@ func TestAShiftedCarryScrollsLikeAFullRepaint(t *testing.T) {
 				t.Fatal(err)
 			}
 			whole := newTarget(t, d, w, h)
-			rec.ResetRecorder(w, h, 1, 1)
+			rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			scrollScene(rec, w, step)
 			if err := d.Render(rec.Recording(), whole); err != nil {
 				t.Fatal(err)
@@ -863,7 +863,7 @@ func TestCarriesApplyInOrderAndDisjointOnesCostNoBarrier(t *testing.T) {
 	const w, h = 32, 16
 	fill := func(col render.Color) *Target {
 		tg := newTarget(t, d, w, h)
-		rec := render.NewRecorder(w, h, 1, 1)
+		rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		defer rec.Recording().End()
 		rec.Clear(rec.Rect(), col)
 		if err := d.Render(rec.Recording(), tg); err != nil {
@@ -872,7 +872,7 @@ func TestCarriesApplyInOrderAndDisjointOnesCostNoBarrier(t *testing.T) {
 		return tg
 	}
 	red, green, dst := fill(render.RGB(200, 0, 0)), fill(render.RGB(0, 200, 0)), fill(render.RGB(0, 0, 200))
-	empty := render.NewRecorder(w, h, 1, 1)
+	empty := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(empty.Recording().End)
 	run := func(carries ...Carry) *image.RGBA {
 		t.Helper()
@@ -946,24 +946,24 @@ func TestALayerOfAClosedDeviceIsNotReused(t *testing.T) {
 	region := render.Rect{X: 2, Y: 2, W: 20, H: 16}
 	d := openDevice(t)
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	kept := rec.Layer(nil, region)
 	kept.Canvas().FillRect(region, render.RGBA(220, 40, 50, 255))
 	rec.Composite(kept, region, render.Identity, 1)
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	if !rec.ReuseLayer(kept, region) {
 		t.Fatal("a layer the device holds was not reused")
 	}
-	rec.ResetRecorder(w*2, h, 1, 1)
+	rec.ResetRecorder(w*2, h, render.DeviceScale{Num: 1, Denom: 1})
 	if rec.ReuseLayer(kept, region) {
 		t.Error("a layer held for another target size was reused")
 	}
 	tg.Close()
 	d.Close()
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	if rec.ReuseLayer(kept, region) {
 		t.Error("a layer of a closed device was reused")
 	}
@@ -1071,12 +1071,12 @@ func TestARecordingEndingInAFullOpaqueClearCostsTheClearAlone(t *testing.T) {
 	d := openDevice(t)
 	const size, rects = 64, 64
 	tg := newTarget(t, d, size, size)
-	rec := render.NewRecorder(size, size, 1, 1)
+	rec := render.NewRecorder(size, size, render.DeviceScale{Num: 1, Denom: 1})
 	all := render.Rect{W: size, H: size}
 	green := render.RGBA(0, 255, 0, 255)
 	drawn := func(units int, cleared bool) int {
 		t.Helper()
-		rec.ResetRecorder(size, size, 1, 1)
+		rec.ResetRecorder(size, size, render.DeviceScale{Num: 1, Denom: 1})
 		for i := range units {
 			rec.RoundedRect(all, 8, render.RGBA(uint8(i), 0, 0, 255))
 		}
@@ -1140,14 +1140,14 @@ func TestALayerKeptFromALargerFrameCompositesWhole(t *testing.T) {
 	whole := render.Rect{W: bigW, H: bigH}
 	shift := render.Translate(-(bigW-w)/2, -(bigH-h)/2)
 
-	rec := render.NewRecorder(bigW, bigH, 1, 1)
+	rec := render.NewRecorder(bigW, bigH, render.DeviceScale{Num: 1, Denom: 1})
 	scene(rec)
 	kept := rec.Snapshot(nil, whole)
 	if err := d.Render(rec.Recording(), newTarget(t, d, bigW, bigH)); err != nil {
 		t.Fatal(err)
 	}
 	small := newTarget(t, d, w, h)
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
 	rec.Composite(kept, whole, shift, 1)
 	if err := d.Render(rec.Recording(), small); err != nil {
@@ -1260,7 +1260,7 @@ func TestRenderRetainedCanvas(t *testing.T) {
 	d := openDevice(t)
 	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
 		w, h := 160*sc[0]/sc[1], 100*sc[0]/sc[1]
-		src := render.NewRetainedCanvas(90*sc[0]/sc[1], 60*sc[0]/sc[1], sc[0], sc[1])
+		src := render.NewRetainedCanvas(90*sc[0]/sc[1], 60*sc[0]/sc[1], render.DeviceScale{Num: sc[0], Denom: sc[1]})
 		src.Draw(render.Rect{W: 90, H: 60}, func(cv *render.Canvas) {
 			cv.RoundedRect(render.Rect{X: 4, Y: 4, W: 80, H: 50}, 8, render.RGBA(30, 90, 200, 200))
 		})
@@ -1339,7 +1339,7 @@ func TestALongDiagonalLineDrawsAlongItselfAsTheCPUDoes(t *testing.T) {
 		cv.Line(100, 10, 101, 195, 1, red)
 	})
 	area := 0
-	for q := range lineQuads(render.LineOf(2, 3, 195, 190, 2, 3, 2), render.Rect{W: w, H: h}) {
+	for q := range lineQuads(render.LineOf(2, 3, 195, 190, 2, render.DeviceScale{Num: 3, Denom: 2}), render.Rect{W: w, H: h}) {
 		area += q.W * q.H
 	}
 	if area == 0 || area > w*h/10 {

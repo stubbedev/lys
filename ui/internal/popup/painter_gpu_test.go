@@ -41,7 +41,7 @@ func (g *gpuFrames) Frame(b *buffer.Buffer, num int, _ []gpu.Carry, paint func(c
 		g.failed = true
 		return buffer.FrameLost, nil
 	}
-	rec := render.NewRecorder(b.Width, b.Height, num, scale.Denom)
+	rec := render.NewRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
 	paint(rec)
 	return buffer.FrameDrawn, g.dev.Render(rec.Recording(), b.Target)
 }

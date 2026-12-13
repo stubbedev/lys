@@ -41,7 +41,7 @@ func paintFrame(f *panelFrame, data []byte) {
 	out := render.Rect{W: renderW, H: renderH}
 	f.root.Arrange(out)
 	f.root.Arrange(out)
-	f.root.Paint(render.NewScaled(data, render.Stride(renderW), renderW, renderH, 1, 1))
+	f.root.Paint(render.NewScaled(data, render.Stride(renderW), renderW, renderH, render.DeviceScale{Num: 1, Denom: 1}))
 }
 
 // savePanel writes the frame over a test backdrop when
@@ -337,7 +337,7 @@ func TestWholeKeystrokeAllocations(t *testing.T) {
 	frame := search.Frame{Query: "alpha", Rows: first}
 	other := search.Frame{Query: "alph", Rows: first}
 	out := render.Rect{W: renderW, H: renderH}
-	cv := render.NewScaled(data, render.Stride(renderW), renderW, renderH, 1, 1)
+	cv := render.NewScaled(data, render.Stride(renderW), renderW, renderH, render.DeviceScale{Num: 1, Denom: 1})
 	eng := p.eng
 	p.eng = nil
 	defer func() { p.eng = eng }()

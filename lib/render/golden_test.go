@@ -71,7 +71,7 @@ func TestGoldenTextScale2(t *testing.T) {
 	w, h := 110, 48
 	stride := Stride(w * 2)
 	buf := make([]byte, stride*h*2)
-	cv := NewScaled(buf, stride, w*2, h*2, 2, 1)
+	cv := NewScaled(buf, stride, w*2, h*2, DeviceScale{Num: 2, Denom: 1})
 	cv.Clear(cv.Rect(), RGB(0x1E, 0x1E, 0x2E))
 	cv.RoundedRect(Rect{X: 8, Y: 8, W: 60, H: 24}, 8, RGB(0x89, 0xB4, 0xFA))
 	cv.Line(76, 30, 102, 12, 2, RGB(0xA6, 0xAD, 0xC3))

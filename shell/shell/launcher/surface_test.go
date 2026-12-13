@@ -1127,7 +1127,7 @@ func TestASessionIsTheSamePanelAsTheSearchPanel(t *testing.T) {
 	v.motion.snapSize(v.target(out))
 	v.root.Arrange(out)
 	v.root.Arrange(out)
-	v.root.Paint(render.NewScaled(data, render.Stride(renderW), renderW, renderH, 1, 1))
+	v.root.Paint(render.NewScaled(data, render.Stride(renderW), renderW, renderH, render.DeviceScale{Num: 1, Denom: 1}))
 	got := v.box.Bounds()
 	if got.X != wantBox.X || got.Y != wantBox.Y || got.W != wantBox.W {
 		t.Errorf("panel at %v, want the search panel's place and width %v", got, wantBox)

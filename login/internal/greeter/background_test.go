@@ -58,7 +58,7 @@ func paintInto(w widget.Widget, size image.Point, data []byte) {
 	widget.SizeWithin(w, widget.Size{W: size.X, H: size.Y})
 	w.Arrange(render.Rect{W: size.X, H: size.Y})
 	clear(data)
-	w.Paint(render.NewScaled(data, render.Stride(size.X), size.X, size.Y, 1, 1))
+	w.Paint(render.NewScaled(data, render.Stride(size.X), size.X, size.Y, render.DeviceScale{Num: 1, Denom: 1}))
 }
 
 // Showing a JPEG-sized background, from building the greeter through
@@ -184,7 +184,7 @@ func TestGreeterFreesTheBackgroundWhenItEnds(t *testing.T) {
 // was up has ended: a frame still being played keeps them.
 func TestGreeterFreesTheBackgroundAfterTheFence(t *testing.T) {
 	r := imageRig(t, jpegPhoto(600, 400), image.Pt(192, 108))
-	drawing := render.NewRecorder(1, 1, 1, 1).Recording()
+	drawing := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}).Recording()
 	r.s.end()
 	if live := r.s.mem.Stats().Live; live != 1 {
 		t.Fatalf("%d allocations while a List from before the end is open, want the background kept", live)

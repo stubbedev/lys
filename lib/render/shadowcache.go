@@ -53,21 +53,21 @@ type CoverageMask interface {
 }
 
 // RectShadow is how Shadow paints a shadow of blur around the logical
-// rect r with cornerRadius at device scale num/denom, as BoxShadowMask
+// rect r with cornerRadius at scale, as BoxShadowMask
 // describes: the cached mask of a core box coreW x coreH and the box's
 // device rect; false when there is none to paint. The mask depends on the
 // box only through the rounded corners it clamps, so a resize rebuilds
 // nothing.
-func RectShadow(r Rect, cornerRadius, blur, num, denom int) (m *ShadowMask, box Rect, coreW, coreH int, ok bool) {
+func RectShadow(r Rect, cornerRadius, blur int, scale DeviceScale) (m *ShadowMask, box Rect, coreW, coreH int, ok bool) {
 	if blur < 1 {
 		return nil, Rect{}, 0, 0, false
 	}
-	box = MapRect(r, num, denom)
+	box = MapRect(r, scale)
 	if box.Empty() {
 		return nil, Rect{}, 0, 0, false
 	}
-	devBlur := shadowInset(blur, num, denom) - 1
-	devRadius := max(0, min(divCeil(cornerRadius*num, denom), min(box.W, box.H)/2))
+	devBlur := shadowInset(blur, scale) - 1
+	devRadius := max(0, min(divCeil(cornerRadius*scale.Num, scale.Denom), min(box.W, box.H)/2))
 	coreW, coreH = rectShadowCore(box.W, devRadius), rectShadowCore(box.H, devRadius)
 	key := shadowKey{w: coreW, h: coreH, radius: devRadius, blur: devBlur}
 	m = shadows.Fetch(key, func() (*ShadowMask, int) { return costed(buildRectShadow(key)) })
@@ -91,8 +91,8 @@ var shadows = lru.New[shadowKey, *ShadowMask](rasterCacheBudget)
 
 // shadowInset is how far a Shadow's raster reaches past its device
 // box: the device blur, clamped, and a pixel.
-func shadowInset(blur, num, denom int) int {
-	return max(1, min(divCeil(blur*num, denom), maxShadowBlur)) + 1
+func shadowInset(blur int, scale DeviceScale) int {
+	return max(1, min(divCeil(blur*scale.Num, scale.Denom), maxShadowBlur)) + 1
 }
 
 // buildRectShadow computes the coverage field once: the signed distance

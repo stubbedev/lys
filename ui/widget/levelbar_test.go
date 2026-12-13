@@ -27,7 +27,7 @@ func TestLevelBarPaintsFromTheCascade(t *testing.T) {
 	arrangeTree(t, root, 200, 100)
 
 	data := make([]byte, render.Stride(200)*100)
-	cv := render.NewScaled(data, render.Stride(200), 200, 100, 1, 1)
+	cv := render.NewScaled(data, render.Stride(200), 200, 100, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), 0)
 	PaintChild(cv, root)
 	// The block is half the 200px trough, pure green, starting at x=0.
@@ -56,7 +56,7 @@ func TestLevelBarPaintsFromTheCascade(t *testing.T) {
 	bar.SetValue(1)
 	arrangeTree(t, root, 200, 100)
 	data = make([]byte, render.Stride(200)*100)
-	cv = render.NewScaled(data, render.Stride(200), 200, 100, 1, 1)
+	cv = render.NewScaled(data, render.Stride(200), 200, 100, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), 0)
 	PaintChild(cv, root)
 	red := count(func(c render.Color) bool { return c.R() == 255 && c.G() == 0 })
@@ -111,7 +111,7 @@ func TestPaintBoxLayers(t *testing.T) {
 
 	paint := func() render.Color {
 		data := make([]byte, render.Stride(100)*100)
-		cv := render.NewScaled(data, render.Stride(100), 100, 100, 1, 1)
+		cv := render.NewScaled(data, render.Stride(100), 100, 100, render.DeviceScale{Num: 1, Denom: 1})
 		cv.Clear(cv.Rect(), 0)
 		PaintChild(cv, root)
 		return render.ColorFromBytes(data[(5*100+5)*4:])

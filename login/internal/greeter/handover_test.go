@@ -56,7 +56,7 @@ func covered(t *testing.T, r *rig, out splashframe.Output) *image.NRGBA {
 	t.Helper()
 	size := image.Pt(out.Size.X/out.Scale, out.Size.Y/out.Scale)
 	data := make([]byte, render.Stride(out.Size.X)*out.Size.Y)
-	cv := render.NewScaled(data, render.Stride(out.Size.X), out.Size.X, out.Size.Y, out.Scale, 1)
+	cv := render.NewScaled(data, render.Stride(out.Size.X), out.Size.X, out.Size.Y, render.DeviceScale{Num: out.Scale, Denom: 1})
 	cover := r.s.cover(r.s.font, r.s.sheet)
 	widget.SizeWithin(cover, widget.Size{W: size.X, H: size.Y})
 	cover.Arrange(render.Rect{W: size.X, H: size.Y})

@@ -99,8 +99,8 @@ type glassFace struct {
 }
 
 type faceKey struct {
-	dev        render.Rect
-	num, denom int
+	dev   render.Rect
+	scale render.DeviceScale
 }
 
 // newGlassClock fills label with glass over bg, drawn under the
@@ -121,12 +121,11 @@ func (g *glassClock) draw(cv *render.Canvas, r render.Rect) {
 	if dev.Empty() {
 		return
 	}
-	num, denom := cv.DeviceScale()
 	fk := frostKey{dev: dev, box: cv.MapRect(g.under.Bounds())}
 	if g.frost == nil || g.frost.key != fk {
 		g.frost = newFrostField(g.bg.Image.RGBA, fk)
 	}
-	key := faceKey{dev: dev, num: num, denom: denom}
+	key := faceKey{dev: dev, scale: cv.DeviceScale()}
 	glyphs := g.paintGlyphs(key, r)
 	if g.shown == nil || g.shown.key != key || g.shown.frost != g.frost || !bytes.Equal(g.shown.glyphs, glyphs) {
 		g.compose(key, glyphs)
@@ -146,7 +145,7 @@ func (g *glassClock) paintGlyphs(key faceKey, r render.Rect) []byte {
 	}
 	pix := g.spare[:n]
 	clear(pix)
-	g.label.PaintGlyphs(render.NewScaled(pix, render.Stride(dev.W), dev.W, dev.H, key.num, key.denom), render.RGB(255, 255, 255), -r.X, -r.Y)
+	g.label.PaintGlyphs(render.NewScaled(pix, render.Stride(dev.W), dev.W, dev.H, key.scale), render.RGB(255, 255, 255), -r.X, -r.Y)
 	return pix
 }
 

@@ -232,7 +232,7 @@ func TestAStretchedRectShadowPaintsLikeTheWholeBoxsField(t *testing.T) {
 		got.Shadow(tc.box, tc.radius, tc.blur, RGBA(10, 20, 30, 200))
 		want := New(make([]byte, Stride(w)*h), Stride(w), w, h)
 		devRadius := max(0, min(tc.radius, min(tc.box.W, tc.box.H)/2))
-		ras := buildRectShadow(shadowKey{w: tc.box.W, h: tc.box.H, radius: devRadius, blur: shadowInset(tc.blur, 1, 1) - 1})
+		ras := buildRectShadow(shadowKey{w: tc.box.W, h: tc.box.H, radius: devRadius, blur: shadowInset(tc.blur, DeviceScale{Num: 1, Denom: 1}) - 1})
 		for y := range ras.h {
 			for x := range ras.w {
 				px, py := tc.box.X+ras.x0+x, tc.box.Y+ras.y0+y
@@ -248,14 +248,14 @@ func TestAStretchedRectShadowPaintsLikeTheWholeBoxsField(t *testing.T) {
 }
 
 func TestARectShadowsMaskDoesNotGrowWithItsBox(t *testing.T) {
-	base, _, _, _, ok := RectShadow(Rect{W: 100, H: 100}, 8, 24, 1, 1)
+	base, _, _, _, ok := RectShadow(Rect{W: 100, H: 100}, 8, 24, DeviceScale{Num: 1, Denom: 1})
 	if !ok {
 		t.Fatal("no shadow")
 	}
 	bw, bh := base.Size()
 	shadows.TakeCounts()
 	for i := 1; i <= 100; i++ {
-		m, _, _, _, _ := RectShadow(Rect{W: 100 + i*7, H: 100 + i*3}, 8, 24, 1, 1)
+		m, _, _, _, _ := RectShadow(Rect{W: 100 + i*7, H: 100 + i*3}, 8, 24, DeviceScale{Num: 1, Denom: 1})
 		if m != base {
 			w, h := m.Size()
 			t.Fatalf("a %dx%d box has its own %dx%d mask, want the %dx%d one", 100+i*7, 100+i*3, w, h, bw, bh)

@@ -128,7 +128,7 @@ func TestDrawSurfaceRescaleAsksForRedraw(t *testing.T) {
 	// Doubling the device scale reallocates from transparent; OnResize
 	// is the app's one full redraw, at the new scale's logical size.
 	data2 := make([]byte, render.Stride(120)*80)
-	cv2 := render.NewScaled(data2, render.Stride(120), 120, 80, 2, 1)
+	cv2 := render.NewScaled(data2, render.Stride(120), 120, 80, render.DeviceScale{Num: 2, Denom: 1})
 	// The rescale repaints the whole frame, like a fresh buffer after a
 	// scale change; the logical rect is the frame's stale region.
 	paintFrame(cv2, s, 60, 40, bg, render.Rect{W: 60, H: 40})

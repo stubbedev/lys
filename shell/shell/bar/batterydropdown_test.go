@@ -255,7 +255,7 @@ func TestBatteryHealthDotIsAClassedBoxTheCSSPaints(t *testing.T) {
 			b := dot.Bounds()
 			w, h := b.X+b.W+2, b.Y+b.H+2
 			data := make([]byte, render.Stride(w)*h)
-			cv := render.NewScaled(data, render.Stride(w), w, h, 1, 1)
+			cv := render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1})
 			cv.Clear(cv.Rect(), 0)
 			dot.Paint(cv)
 			return data

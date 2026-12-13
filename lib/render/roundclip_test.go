@@ -75,13 +75,13 @@ func TestARoundedClipScalesACallByTheBoxsCoverage(t *testing.T) {
 	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
 		w, h := 64*sc[0]/sc[1], 48*sc[0]/sc[1]
 		for name, call := range roundedCalls(t) {
-			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc[0], sc[1])
+			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			r, radii := roundedScene(got)
 			prev := got.PushClipRounded(r, radii)
 			call(got)
 			got.PopClipRounded(prev)
 
-			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc[0], sc[1])
+			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			roundedScene(want)
 			region := want.MapRect(r)
 			l := want.ScratchLayer(region)
@@ -110,11 +110,11 @@ func TestARecordedRoundedClipPlaysAsTheRasterDrawsIt(t *testing.T) {
 		cv.PopClipRounded(prev)
 		cv.FillRect(Rect{X: 40, Y: 30, W: 20, H: 10}, RGBA(255, 255, 255, 255))
 	}
-	direct := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, 3, 2)
+	direct := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: 3, Denom: 2})
 	paint(direct)
-	rec := NewRecorder(w, h, 3, 2)
+	rec := NewRecorder(w, h, DeviceScale{Num: 3, Denom: 2})
 	paint(rec)
-	played := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, 3, 2)
+	played := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: 3, Denom: 2})
 	rec.Recording().Raster(played)
 	if !bytes.Equal(direct.data, played.data) {
 		t.Error("the recorded rounded clip plays back other pixels than the raster canvas drew")
@@ -124,7 +124,7 @@ func TestARecordedRoundedClipPlaysAsTheRasterDrawsIt(t *testing.T) {
 // Popping a rounded clip draws unclipped again, and a rect clip pushed
 // inside one narrows it without lifting the rounding.
 func TestARoundedClipPopsAndNarrows(t *testing.T) {
-	cv := NewScaled(make([]byte, Stride(20)*20), Stride(20), 20, 20, 1, 1)
+	cv := NewScaled(make([]byte, Stride(20)*20), Stride(20), 20, 20, DeviceScale{Num: 1, Denom: 1})
 	prev := cv.PushClipRounded(Rect{W: 20, H: 20}, UniformCorners(8))
 	inner := cv.PushClip(Rect{W: 10, H: 10})
 	cv.FillRect(Rect{W: 20, H: 20}, RGBA(255, 0, 0, 255))
@@ -154,9 +154,9 @@ func TestWhatARoundedClipCannotKeepToPanics(t *testing.T) {
 		},
 	} {
 		for _, rec := range []bool{false, true} {
-			cv := NewScaled(make([]byte, Stride(16)*16), Stride(16), 16, 16, 1, 1)
+			cv := NewScaled(make([]byte, Stride(16)*16), Stride(16), 16, 16, DeviceScale{Num: 1, Denom: 1})
 			if rec {
-				cv = NewRecorder(16, 16, 1, 1)
+				cv = NewRecorder(16, 16, DeviceScale{Num: 1, Denom: 1})
 			}
 			cv.PushClipRounded(Rect{W: 16, H: 16}, UniformCorners(4))
 			func() {

@@ -966,8 +966,8 @@ func (b *Box) paintTransformed(cv *render.Canvas, v *style.Values) {
 	// The layer and the composite work in device pixels: the region
 	// maps out, and the transforms - logical, about a logical origin -
 	// conjugate by the device scale.
-	num, denom := cv.DeviceScale()
-	f := float64(num) / float64(denom)
+	sc := cv.DeviceScale()
+	f := float64(sc.Num) / float64(sc.Denom)
 	toDev, toLogical := render.Scale(f, f), render.Scale(1/f, 1/f)
 	dev := cv.MapRect(region)
 	l := cv.ScratchLayer(dev)

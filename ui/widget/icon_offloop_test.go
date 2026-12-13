@@ -308,7 +308,7 @@ func TestRetintReadsNothingAndAllocatesLittle(t *testing.T) {
 
 func paintTreeAt(w Widget, size, num, denom int) {
 	dev := (size*num + denom - 1) / denom
-	cv := render.NewScaled(make([]byte, render.Stride(dev)*dev), render.Stride(dev), dev, dev, num, denom)
+	cv := render.NewScaled(make([]byte, render.Stride(dev)*dev), render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
 	SizeWithin(w, Size{W: size, H: size})
 	w.Arrange(render.Rect{W: size, H: size})
 	w.Paint(cv)

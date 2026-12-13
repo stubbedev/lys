@@ -489,7 +489,7 @@ func TestAKeycapHasItsOwnFace(t *testing.T) {
 		t.Errorf("the keycap's ink %#x is the overlay's accent", uint32(widget.CascadeColor(key)))
 	}
 	data := make([]byte, render.Stride(800)*400)
-	widget.PaintChild(render.NewScaled(data, render.Stride(800), 800, 400, 1, 1), root)
+	widget.PaintChild(render.NewScaled(data, render.Stride(800), 800, 400, render.DeviceScale{Num: 1, Denom: 1}), root)
 	at := func(x, y int) render.Color { return render.ColorFromBytes(data[y*render.Stride(800)+x*4:]) }
 	kb, lb := key.(*widget.Box).Bounds(), a.selecting.Bounds()
 	if face, around := at(kb.X+2, kb.Y+kb.H/2), at(lb.X+4, lb.Y+lb.H/2); face == around {

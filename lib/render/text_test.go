@@ -284,7 +284,7 @@ func TestDrawGlyphPositions(t *testing.T) {
 	ink := func(s string, scale int) Rect {
 		w := 240 * scale
 		data := make([]byte, Stride(w)*w)
-		cv := NewScaled(data, Stride(w), w, w, scale, 1)
+		cv := NewScaled(data, Stride(w), w, w, DeviceScale{Num: scale, Denom: 1})
 		face.Shape(s, 40).Draw(cv, 10, 60, RGB(255, 255, 255))
 		b, _ := inkBounds(data, Stride(w), w, w)
 		return b
@@ -423,8 +423,8 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 			const w, h = 200, 60
 			got := make([]byte, Stride(w)*h)
 			want := make([]byte, Stride(w)*h)
-			s.Draw(NewScaled(got, Stride(w), w, h, sc[0], sc[1]), at[0], at[1], col)
-			ref := NewScaled(want, Stride(w), w, h, sc[0], sc[1])
+			s.Draw(NewScaled(got, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}), at[0], at[1], col)
+			ref := NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			dev := float64(sc[0]) / float64(sc[1])
 			for _, p := range s.pens(float64(at[0])*dev, ref.deviceBaseline(at[1]), dev) {
 				ref.DrawGlyph(p, col)
@@ -444,7 +444,7 @@ func TestTextSitsOnAWholeDevicePixelBaselineAtEveryScale(t *testing.T) {
 		for _, baseline := range []int{16, 17, 18, 19} {
 			const w, h = 60, 60
 			data := make([]byte, Stride(w)*h)
-			cv := NewScaled(data, Stride(w), w, h, sc[0], sc[1])
+			cv := NewScaled(data, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			s.Draw(cv, 2, baseline, col)
 			base := int(cv.deviceBaseline(baseline))
 			stem := func(y int) uint8 {
@@ -468,7 +468,7 @@ func TestShapedTextDrawAtAlternatingPhasesAllocatesNothing(t *testing.T) {
 	tf := testTypeface(t)
 	s := tf.shapeUncached("the quick brown fox", 14, text.DirectionAuto, Spacing{})
 	const w, h = 200, 40
-	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, 5, 4)
+	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: 5, Denom: 4})
 	x := 0
 	draw := func() {
 		s.Draw(cv, x, 20+x, RGB(255, 255, 255))

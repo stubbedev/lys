@@ -245,7 +245,7 @@ func TestBoxTransform(t *testing.T) {
 	root.Arrange(render.Rect{W: sz.W, H: sz.H})
 
 	data := make([]byte, render.Stride(200)*100)
-	cv := render.NewScaled(data, render.Stride(200), 200, 100, 1, 1)
+	cv := render.NewScaled(data, render.Stride(200), 200, 100, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), 0)
 	PaintChild(cv, root)
 	span := func() (minX, maxX int) {
@@ -271,7 +271,7 @@ func TestBoxTransform(t *testing.T) {
 	_ = sw.style(sw)
 	c.drive()
 	data = make([]byte, render.Stride(200)*100)
-	cv = render.NewScaled(data, render.Stride(200), 200, 100, 1, 1)
+	cv = render.NewScaled(data, render.Stride(200), 200, 100, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), 0)
 	PaintChild(cv, root)
 	a, b = span()
@@ -316,7 +316,7 @@ func TestLayeredBoxOutsideTheClipSkipsItsLayer(t *testing.T) {
 		settle(t, b, 50, 50)
 		b.Arrange(render.Rect{W: 50, H: 50})
 		data := make([]byte, render.Stride(200)*200)
-		cv := render.NewScaled(data, render.Stride(200), 200, 200, 1, 1)
+		cv := render.NewScaled(data, render.Stride(200), 200, 200, render.DeviceScale{Num: 1, Denom: 1})
 
 		prev := cv.PushClipDevice(render.Rect{X: 100, Y: 100, W: 20, H: 20})
 		PaintChild(cv, b)

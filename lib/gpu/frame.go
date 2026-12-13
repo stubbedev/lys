@@ -74,10 +74,10 @@ type upload struct {
 // on the CPU over the layer's pixels read back. It is a render.Player;
 // the first error stops it, and Render reports it.
 type frame struct {
-	d          *Device
-	target     *Target
-	num, denom int
-	prims      []prim
+	d      *Device
+	target *Target
+	scale  render.DeviceScale
+	prims  []prim
 	// words are the primitives' variable-length data: gradient stops.
 	words       []uint32
 	steps       []step
@@ -175,9 +175,8 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	if err := t.s.ready(); err != nil {
 		return err
 	}
-	num, denom := l.Scale()
 	f := &d.frame
-	f.d, f.target, f.num, f.denom, f.err, f.fencing = d, t, num, denom, nil, fence
+	f.d, f.target, f.scale, f.err, f.fencing = d, t, l.Scale(), nil, fence
 	f.clear()
 	f.mapSegment()
 	f.carries = append(f.carries[:0], carry...)
@@ -471,7 +470,7 @@ func (f *frame) sprite(s render.State, call string, paint func(cv *render.Canvas
 	if !ok {
 		return
 	}
-	sc, err := f.d.scratchCanvas(0, f.target.s.w, f.target.s.h, f.num, f.denom)
+	sc, err := f.d.scratchCanvas(0, f.target.s.w, f.target.s.h, f.scale)
 	if err != nil {
 		f.fail(err)
 		return
@@ -551,7 +550,7 @@ func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*rend
 	}
 	f.cpuCanvases = f.cpuCanvases[:0]
 	for i := range surfaces {
-		sc, err := f.d.scratchCanvas(i, f.target.s.w, f.target.s.h, f.num, f.denom)
+		sc, err := f.d.scratchCanvas(i, f.target.s.w, f.target.s.h, f.scale)
 		if err != nil {
 			f.fail(err)
 			return
@@ -962,9 +961,9 @@ func (f *frame) DrawLayerAt(s render.State, src *render.Layer, x, y int) {
 }
 
 func (f *frame) RoundedRect(s render.State, r render.Rect, radius int, col render.Color) {
-	full := render.MapRect(r, f.num, f.denom)
+	full := render.MapRect(r, f.scale)
 	p := shaded(kindRounded, s, 0)
-	p.quad, p.box, p.radii[0], p.cols[0] = quadOf(s.Bounds), quadOf(full), render.RoundedRadius(full, radius, f.num, f.denom), uint32(col)
+	p.quad, p.box, p.radii[0], p.cols[0] = quadOf(s.Bounds), quadOf(full), render.RoundedRadius(full, radius, f.scale), uint32(col)
 	f.drawOn(s, nil, pipeOver, p)
 }
 
@@ -972,7 +971,7 @@ func (f *frame) Line(s render.State, x0, y0, x1, y1, width int, col render.Color
 	if width < 1 {
 		return
 	}
-	g := render.LineOf(x0, y0, x1, y1, width, f.num, f.denom)
+	g := render.LineOf(x0, y0, x1, y1, width, f.scale)
 	p := shaded(kindLine, s, 0)
 	p.cols[0] = uint32(col)
 	p.box, p.radii = [4]float32{g.AX, g.AY, g.DX, g.DY}, [4]float32{g.InvLen2, g.Half}
@@ -1005,7 +1004,7 @@ func (f *frame) Shadow(s render.State, r render.Rect, cornerRadius, blur int, co
 	if f.err != nil || col.A() == 0 {
 		return
 	}
-	m, box, kw, kh, ok := render.RectShadow(r, cornerRadius, blur, f.num, f.denom)
+	m, box, kw, kh, ok := render.RectShadow(r, cornerRadius, blur, f.scale)
 	if !ok {
 		return
 	}
@@ -1031,7 +1030,7 @@ func (f *frame) stretched(s render.State, m *render.ShadowMask, box render.Rect,
 
 func (f *frame) DrawImage(s render.State, img image.Image, x, y int) {
 	b := img.Bounds()
-	f.scaledImage(s, img, render.MapRect(render.Rect{X: x, Y: y, W: b.Dx(), H: b.Dy()}, f.num, f.denom), func(cv *render.Canvas) { cv.DrawImage(img, x, y) })
+	f.scaledImage(s, img, render.MapRect(render.Rect{X: x, Y: y, W: b.Dx(), H: b.Dy()}, f.scale), func(cv *render.Canvas) { cv.DrawImage(img, x, y) })
 }
 
 // texRef is the texture an image's pixels are on and where they start
@@ -1104,7 +1103,7 @@ func (f *frame) DrawImageCover(s render.State, img image.Image, r render.Rect, r
 	if tex.s == nil {
 		return
 	}
-	g := render.CoverOf(img.Bounds(), r, radii, f.num, f.denom)
+	g := render.CoverOf(img.Bounds(), r, radii, f.scale)
 	p := shaded(kindCover, s, 0)
 	p.quad, p.box = quadOf(s.Bounds), quadOf(g.Full)
 	p.radii, p.inner = [4]float32{g.Rad, g.OffX, g.OffY, g.InvScale}, [4]float32{float32(g.W), float32(g.H)}
@@ -1126,7 +1125,7 @@ func (f *frame) DrawImageDevice(s render.State, img image.Image, x, y int) {
 }
 
 func (f *frame) DrawImageRect(s render.State, img image.Image, r render.Rect) {
-	f.scaledImage(s, img, render.MapRect(r, f.num, f.denom), func(cv *render.Canvas) { cv.DrawImageRect(img, r) })
+	f.scaledImage(s, img, render.MapRect(r, f.scale), func(cv *render.Canvas) { cv.DrawImageRect(img, r) })
 }
 
 func (f *frame) DrawImageMapped(s render.State, img image.Image, src render.Rect, m render.Affine) {
@@ -1149,7 +1148,7 @@ func (f *frame) DrawImageMapped(s render.State, img image.Image, src render.Rect
 }
 
 func (f *frame) DrawIcon(s render.State, ic *render.Icon, x, y int, m render.Affine) {
-	mp, invertible := render.MappedOf(ic.Xform(x, y, m, f.num, f.denom))
+	mp, invertible := render.MappedOf(ic.Xform(x, y, m, f.scale))
 	img := ic.Still()
 	var tex texRef
 	ok := invertible
@@ -1173,7 +1172,7 @@ func (f *frame) Arc(s render.State, cx, cy, radius, width, start, sweep float64,
 	if width <= 0 || radius <= 0 || sweep <= 0 || col == 0 {
 		return
 	}
-	g := render.ArcOf(cx, cy, radius, width, start, sweep, f.num, f.denom)
+	g := render.ArcOf(cx, cy, radius, width, start, sweep, f.scale)
 	full := float32(0)
 	if g.Full {
 		full = 1
@@ -1188,7 +1187,7 @@ func (f *frame) BoxShadow(s render.State, r render.Rect, radii render.Corners, s
 	if f.err != nil || sh.Color.A() == 0 {
 		return
 	}
-	m, box, kw, kh := render.BoxShadowMask(r, radii, sh, f.num, f.denom)
+	m, box, kw, kh := render.BoxShadowMask(r, radii, sh, f.scale)
 	if !f.stretched(s, m, box, kw, kh, sh.Color) {
 		f.sprite(s, "BoxShadow", func(cv *render.Canvas) { cv.BoxShadow(r, radii, sh) })
 	}
@@ -1198,8 +1197,8 @@ func (f *frame) PaintGrain(s render.State, r render.Rect, radii render.Corners, 
 	if opacity <= 0 {
 		return
 	}
-	box, rc := render.DeviceBox(r, radii, f.num, f.denom)
-	o := render.MapRect(render.Rect{X: ox, Y: oy}, f.num, f.denom)
+	box, rc := render.DeviceBox(r, radii, f.scale)
+	o := render.MapRect(render.Rect{X: ox, Y: oy}, f.scale)
 	p := shaded(kindGrain, s, 0)
 	p.quad, p.box, p.radii = quadOf(s.Bounds), box, rc
 	p.cols = [4]uint32{render.GrainStrength(opacity), intconv.Uint32Bits(intconv.Must[int32](o.X)), intconv.Uint32Bits(intconv.Must[int32](o.Y))}
@@ -1210,7 +1209,7 @@ func (f *frame) RoundedBorderSides(s render.State, r render.Rect, radii render.C
 	if widths.Zero() {
 		return
 	}
-	outer, oradii, inner, iradii, w := render.BorderRing(r, radii, widths, f.num, f.denom)
+	outer, oradii, inner, iradii, w := render.BorderRing(r, radii, widths, f.scale)
 	p := shaded(kindBorder, s, 0)
 	p.quad, p.box, p.radii, p.inner, p.iradii, p.widths = quadOf(s.Bounds), outer, oradii, inner, iradii, render.SideReciprocals(w)
 	p.cols = [4]uint32{uint32(cols[0]), uint32(cols[1]), uint32(cols[2]), uint32(cols[3])}
@@ -1221,7 +1220,7 @@ func (f *frame) RoundedRectCorners(s render.State, r render.Rect, radii render.C
 	if col == 0 {
 		return
 	}
-	box, rc := render.DeviceBox(r, radii, f.num, f.denom)
+	box, rc := render.DeviceBox(r, radii, f.scale)
 	p := shaded(kindRRect, s, 0)
 	p.quad, p.box, p.radii, p.cols[0] = quadOf(s.Bounds), box, rc, uint32(col)
 	f.drawOn(s, nil, pipeOver, p)
@@ -1231,11 +1230,11 @@ func (f *frame) PaintGradient(s render.State, r render.Rect, radii render.Corner
 	if len(g.Stops) == 0 {
 		return
 	}
-	m, ok := g.DeviceMap(r, radii, f.num, f.denom)
+	m, ok := g.DeviceMap(r, radii, f.scale)
 	if !ok {
 		return
 	}
-	box, rc := render.DeviceBox(r, radii, f.num, f.denom)
+	box, rc := render.DeviceBox(r, radii, f.scale)
 	p := shaded(kindGradient, s, 0)
 	p.quad, p.box, p.radii = quadOf(s.Bounds), box, rc
 	f.gradientStops(&p, m, g)
@@ -1286,11 +1285,11 @@ func (f *frame) PaintGradientTiles(s render.State, g render.Gradient, t render.T
 	if len(g.Stops) == 0 {
 		return
 	}
-	m, ok := g.TileMap(t, f.num, f.denom)
+	m, ok := g.TileMap(t, f.scale)
 	if !ok {
 		return
 	}
-	tg, ok := render.TileGeometryOf(t, clip, radii, f.num, f.denom)
+	tg, ok := render.TileGeometryOf(t, clip, radii, f.scale)
 	if !ok {
 		return
 	}
@@ -1303,7 +1302,7 @@ func (f *frame) PaintGradientTiles(s render.State, g render.Gradient, t render.T
 // the tiles; any other image draws as a sprite.
 func (f *frame) PaintImageTiles(s render.State, img image.Image, t render.Tile, clip render.Rect, radii render.Corners) {
 	ib := img.Bounds()
-	tg, ok := render.TileGeometryOf(t, clip, radii, f.num, f.denom)
+	tg, ok := render.TileGeometryOf(t, clip, radii, f.scale)
 	if ib.Empty() || !ok {
 		return
 	}
@@ -1325,11 +1324,11 @@ func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {
 	if f.err != nil || col == 0 {
 		return
 	}
-	if r, radii, ok := path.RoundedRect(f.num, f.denom); ok {
+	if r, radii, ok := path.RoundedRect(f.scale); ok {
 		f.RoundedRectCorners(s, r, radii, col)
 		return
 	}
-	if m, at, ok := render.PathCoverageMask(path, f.num, f.denom); ok {
+	if m, at, ok := render.PathCoverageMask(path, f.scale); ok {
 		if pos, placed := f.maskSlot(m); placed {
 			p := shaded(kindMask, s, 0)
 			p.quad, p.inner, p.cols[0] = quadOf(s.Bounds.Intersect(at)), [4]float32{float32(at.X - pos.X), float32(at.Y - pos.Y)}, uint32(col)
@@ -1337,7 +1336,7 @@ func (f *frame) FillPath(s render.State, path *render.Path, col render.Color) {
 			return
 		}
 	}
-	mask, box := f.pathScratch.PathMask(path, s.Bounds, f.num, f.denom)
+	mask, box := f.pathScratch.PathMask(path, s.Bounds, f.scale)
 	if mask == nil {
 		return
 	}
@@ -1615,21 +1614,21 @@ func (f *frame) ApplyPathMask(l *render.Layer, path *render.Path, region render.
 		return
 	}
 	var p prim
-	if rr, radii, ok := path.RoundedRect(f.num, f.denom); ok {
-		p.box, p.radii = render.DeviceBox(rr, radii, f.num, f.denom)
+	if rr, radii, ok := path.RoundedRect(f.scale); ok {
+		p.box, p.radii = render.DeviceBox(rr, radii, f.scale)
 		ls := f.backing(l)
 		ls.mask = heldMask{held: true, region: r, p: p}
 		f.held = append(f.held, ls)
 		return
 	}
-	if m, at, ok := render.PathCoverageMask(path, f.num, f.denom); ok {
+	if m, at, ok := render.PathCoverageMask(path, f.scale); ok {
 		if pos, placed := f.maskSlot(m); placed {
 			p.box, p.radii = quadOf(at), [4]float32{float32(pos.X), float32(pos.Y)}
 			f.inPlace(s, r, f.d.masks.page, kindPathMask, p)
 			return
 		}
 	}
-	mask, box := f.pathScratch.PathMask(path, r, f.num, f.denom)
+	mask, box := f.pathScratch.PathMask(path, r, f.scale)
 	var page *surface
 	if mask != nil {
 		at, ok := f.maskUpload(mask, box)
@@ -1644,7 +1643,7 @@ func (f *frame) ApplyPathMask(l *render.Layer, path *render.Path, region render.
 func (f *frame) ApplyFilters(l *render.Layer, region render.Rect, fl *render.Filters, shape render.FilterShape) {
 	s := f.layer(l)
 	region = region.Intersect(f.bounds()).Intersect(f.reach(l))
-	f.filterSteps = fl.Steps(f.filterSteps[:0], shape, f.num, f.denom)
+	f.filterSteps = fl.Steps(f.filterSteps[:0], shape, f.scale)
 	if f.gpuSteps(f.filterSteps, region) {
 		for i := range f.filterSteps {
 			st := &f.filterSteps[i]

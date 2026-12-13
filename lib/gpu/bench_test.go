@@ -45,9 +45,9 @@ func BenchmarkFrameGPU(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer tg.Close()
-	rec := render.NewRecorder(benchW, benchH, 1, 1)
+	rec := render.NewRecorder(benchW, benchH, render.DeviceScale{Num: 1, Denom: 1})
 	for b.Loop() {
-		rec.ResetRecorder(benchW, benchH, 1, 1)
+		rec.ResetRecorder(benchW, benchH, render.DeviceScale{Num: 1, Denom: 1})
 		paint(rec)
 		renderBench(b, d, rec, tg)
 	}
@@ -83,7 +83,7 @@ func BenchmarkFrameCPU(b *testing.B) {
 func BenchmarkResizeGPU(b *testing.B) {
 	d := openDevice(b)
 	paint := benchScene(b)
-	rec := render.NewRecorder(benchW, benchH, 1, 1)
+	rec := render.NewRecorder(benchW, benchH, render.DeviceScale{Num: 1, Denom: 1})
 	i := 0
 	for b.Loop() {
 		w, h := 1200+i%40*20, 900+i%40*5
@@ -92,7 +92,7 @@ func BenchmarkResizeGPU(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		paint(rec)
 		renderBench(b, d, rec, tg)
 		tg.Close()
@@ -253,10 +253,10 @@ func BenchmarkCrossFadeGPU(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer tg.Close()
-	rec := render.NewRecorder(fadeW, fadeH, 1, 1)
+	rec := render.NewRecorder(fadeW, fadeH, render.DeviceScale{Num: 1, Denom: 1})
 	step := 0
 	for b.Loop() {
-		rec.ResetRecorder(fadeW, fadeH, 1, 1)
+		rec.ResetRecorder(fadeW, fadeH, render.DeviceScale{Num: 1, Denom: 1})
 		fade(rec, float64(step%16+1)/17)
 		step++
 		renderBench(b, d, rec, tg)

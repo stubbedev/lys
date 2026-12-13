@@ -15,9 +15,9 @@ type RetainedCanvas struct {
 }
 
 // NewRetainedCanvas is a transparent canvas of w x h device pixels at
-// the device scale num/denom.
-func NewRetainedCanvas(w, h, num, denom int) *RetainedCanvas {
-	r := &RetainedCanvas{cv: NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)}
+// the scale.
+func NewRetainedCanvas(w, h int, scale DeviceScale) *RetainedCanvas {
+	r := &RetainedCanvas{cv: NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)}
 	r.changed(r.cv.Rect())
 	return r
 }
@@ -26,7 +26,7 @@ func NewRetainedCanvas(w, h, num, denom int) *RetainedCanvas {
 func (r *RetainedCanvas) Rect() Rect { return r.cv.Rect() }
 
 // DeviceScale is the device scale its pixels are laid down at.
-func (r *RetainedCanvas) DeviceScale() (num, denom int) { return r.cv.DeviceScale() }
+func (r *RetainedCanvas) DeviceScale() DeviceScale { return r.cv.DeviceScale() }
 
 // Draw runs fn over the canvas with drawing clipped to the logical rect
 // clip, the change it records.
@@ -50,8 +50,8 @@ func (r *RetainedCanvas) Resize(w, h int) {
 	if area := old.Rect(); area.W == w && area.H == h {
 		return
 	}
-	num, denom := old.DeviceScale()
-	r.cv = NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)
+	scale := old.DeviceScale()
+	r.cv = NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)
 	cw, ch := min(old.w, w)*4, min(old.h, h)
 	for y := range ch {
 		copy(r.cv.data[y*r.cv.stride:y*r.cv.stride+cw], old.data[y*old.stride:y*old.stride+cw])

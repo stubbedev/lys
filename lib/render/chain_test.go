@@ -217,8 +217,8 @@ func TestChain(t *testing.T) {
 			}
 			return maxY - minY + 1
 		}
-		one := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, 120, 120)
-		two := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, 240, 120)
+		one := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, DeviceScale{Num: 120, Denom: 120})
+		two := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, DeviceScale{Num: 240, Denom: 120})
 		if h1, h2 := inkHeight(one), inkHeight(two); h2 < h1*18/10 {
 			t.Errorf("chain glyph ink height at 2x = %d px vs %d px at 1x, want roughly double", h2, h1)
 		}

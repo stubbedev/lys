@@ -675,7 +675,7 @@ func TestRenderExplicitNeverWaitsWhereImplicitFencesDoNotExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	rec.Clear(rec.Rect(), render.RGB(0, 255, 0))
 	if err := d.Finish(); err != nil {

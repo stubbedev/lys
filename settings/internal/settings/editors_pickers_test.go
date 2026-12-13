@@ -135,7 +135,7 @@ func paintPicker(root *widget.Box) func(x, y int) [4]byte {
 	b := root.Bounds()
 	w, h := b.X+b.W+1, b.Y+b.H+1
 	data := make([]byte, render.Stride(w)*h)
-	cv := render.NewScaled(data, render.Stride(w), w, h, 1, 1)
+	cv := render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1})
 	root.Paint(cv)
 	return func(x, y int) [4]byte {
 		i := y*render.Stride(w) + 4*x
@@ -792,7 +792,7 @@ func paintedEntry(e *widget.Entry) []byte {
 	b := e.Bounds()
 	w, h := b.X+b.W, b.Y+b.H
 	data := make([]byte, render.Stride(w)*h)
-	e.Paint(render.NewScaled(data, render.Stride(w), w, h, 1, 1))
+	e.Paint(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1}))
 	return data
 }
 

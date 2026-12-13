@@ -126,7 +126,7 @@ func TestTransitionOf(t *testing.T) {
 
 func paintView(v *view, w, h int) ([]byte, int) {
 	data := make([]byte, render.Stride(w)*h)
-	cv := render.NewScaled(data, render.Stride(w), w, h, 1, 1)
+	cv := render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	widget.SizeWithin(v, widget.Size{W: w, H: h})
 	v.Arrange(render.Rect{W: w, H: h})
@@ -360,7 +360,7 @@ func TestViewClipsToItsBoundsAtScale(t *testing.T) {
 	v.step(0.2)    // eased to about half: the outgoing image 2px right
 	const dev = 16 // logical 8x8 at 2x; the view holds the top-left 4x4
 	data := make([]byte, render.Stride(dev)*dev)
-	cv := render.NewScaled(data, render.Stride(dev), dev, dev, 2, 1)
+	cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: 2, Denom: 1})
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	widget.SizeWithin(v, widget.Size{W: 4, H: 4})
 	v.Arrange(render.Rect{W: 4, H: 4})

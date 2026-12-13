@@ -90,7 +90,7 @@ func TestImportTargetDrawsIntoAUdmabuf(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rgba.Close()
-	if err := d.Render(render.NewRecorder(w, h, 1, 1).Recording(), rgba); err == nil {
+	if err := d.Render(render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1}).Recording(), rgba); err == nil {
 		t.Error("a render.List rendered into an XBGR8888 target")
 	}
 	runPass(t, d, rgba, []image.Rectangle{image.Rect(0, 0, 1, 1)}, func(p *Pass) { p.Clear(render.Color(0xffff0000)) })

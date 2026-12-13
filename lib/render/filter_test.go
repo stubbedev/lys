@@ -248,7 +248,7 @@ func TestFilterHeavyBlurMatchesFullResolution(t *testing.T) {
 func TestFilterBlurScalesWithTheDevice(t *testing.T) {
 	reach := func(num int) int {
 		w := 64 * num
-		cv := NewScaled(make([]byte, Stride(w)*w), Stride(w), w, w, num, 1)
+		cv := NewScaled(make([]byte, Stride(w)*w), Stride(w), w, w, DeviceScale{Num: num, Denom: 1})
 		l := cv.Layer(nil, cv.Rect())
 		sq := 24 * num
 		for y := sq; y < 2*sq; y++ {

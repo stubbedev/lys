@@ -59,13 +59,13 @@ func TestAnEffectLayerPaintsOnlyWhatTheDamageReads(t *testing.T) {
 	for name, fl := range filters {
 		for _, path := range []*Path{nil, &rrect} {
 			full := New(make([]byte, Stride(w)*h), Stride(w), w, h)
-			rec := NewRecorder(w, h, 1, 1)
+			rec := NewRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 			effectScene(rec, region, fl(), path)
 			rec.Recording().Raster(full)
 			rec.Recording().End()
 
 			damaged := New(make([]byte, Stride(w)*h), Stride(w), w, h)
-			rec = NewRecorder(w, h, 1, 1)
+			rec = NewRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 			prev := rec.PushClipDevice(damage)
 			effectScene(rec, region, fl(), path)
 			rec.PopClip(prev)
@@ -87,7 +87,7 @@ func TestAnEffectLayerPaintsOnlyWhatTheDamageReads(t *testing.T) {
 func TestDrawsInAScratchLayerOutsideWhatIsReadAreNotPlayed(t *testing.T) {
 	const w, h = 400, 300
 	region := Rect{X: 10, Y: 10, W: 360, H: 270}
-	rec := NewRecorder(w, h, 1, 1)
+	rec := NewRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	prev := rec.PushClipDevice(Rect{X: 137, Y: 91, W: 9, H: 7})
 	effectScene(rec, region, nil, nil)

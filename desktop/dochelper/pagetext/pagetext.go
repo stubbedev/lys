@@ -257,8 +257,8 @@ func (m Marks) Draw(cv *render.Canvas, p Page, accent render.Color, at func(x, y
 	if len(m.Matches) == 0 && m.Selection.Empty() {
 		return
 	}
-	num, denom := cv.DeviceScale()
-	s := float64(num) / float64(denom)
+	sc := cv.DeviceScale()
+	s := float64(sc.Num) / float64(sc.Denom)
 	m.Each(p, accent, func(b dochelper.Box, col render.Color) {
 		x0, y0 := at(b.X0, b.Y0)
 		x1, y1 := at(b.X1, b.Y1)

@@ -79,7 +79,7 @@ func shapePens(face *render.Typeface, s string) ([]pen, float64, bool) {
 	if sh.NotDefCount() > 0 {
 		return nil, 0, false
 	}
-	cv := render.NewRecorder(recordW, recordH, 1, 1)
+	cv := render.NewRecorder(recordW, recordH, render.DeviceScale{Num: 1, Denom: 1})
 	list := cv.Recording()
 	defer list.End()
 	sh.Draw(cv, 0, penBase, render.RGB(255, 255, 255))

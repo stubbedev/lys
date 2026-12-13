@@ -271,7 +271,7 @@ func TestDrawImageDeviceIsOneToOne(t *testing.T) {
 	img.SetRGBA(1, 0, color.RGBA{R: 0x40, G: 0x40, B: 0x40, A: 0xff})
 
 	data := make([]byte, Stride(4)*4)
-	cv := NewScaled(data, Stride(4), 4, 4, 2, 1)
+	cv := NewScaled(data, Stride(4), 4, 4, DeviceScale{Num: 2, Denom: 1})
 	cv.Clear(cv.Rect(), RGB(0, 0, 0))
 	cv.DrawImageDevice(img, 1, 0)
 

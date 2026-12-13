@@ -127,7 +127,7 @@ func TestFramesResizeKeepsPixelsAndScalePaintsTheWindowWhole(t *testing.T) {
 	d, _, root := framesTree(t)
 	whole := func() []byte {
 		ref := make([]byte, len(d.buf))
-		cv := render.NewScaled(ref, render.Stride(d.dw), d.dw, d.dh, d.num, 120)
+		cv := render.NewScaled(ref, render.Stride(d.dw), d.dw, d.dh, render.DeviceScale{Num: d.num, Denom: 120})
 		cv.ClearDevice(cv.Rect(), d.bg)
 		root.Paint(cv)
 		return ref

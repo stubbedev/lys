@@ -596,7 +596,7 @@ func TestNotificationLongBodyStaysInItsItem(t *testing.T) {
 		}
 		const W, H = 425, 400
 		data := make([]byte, render.Stride(W)*H)
-		label.Paint(render.NewScaled(data, render.Stride(W), W, H, 1, 1))
+		label.Paint(render.NewScaled(data, render.Stride(W), W, H, render.DeviceScale{Num: 1, Denom: 1}))
 		inked, outside := 0, 0
 		for y := range H {
 			for x := range W {

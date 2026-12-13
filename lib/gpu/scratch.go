@@ -24,13 +24,13 @@ type scratchCanvas struct {
 
 // newScratchCanvas allocates a w x h scratch canvas in pixels with room
 // for a capW x capH one.
-func newScratchCanvas(pixels memory.Allocator, w, h, capW, capH, num, denom int) (*scratchCanvas, error) {
+func newScratchCanvas(pixels memory.Allocator, w, h, capW, capH int, scale render.DeviceScale) (*scratchCanvas, error) {
 	mem, err := memory.MakeSlice[byte](pixels, render.Stride(capW)*capH)
 	if err != nil {
 		return nil, fmt.Errorf("gpu: a %dx%d scratch canvas: %w", capW, capH, err)
 	}
 	buf := mem.Elems()[:render.Stride(w)*h]
-	return &scratchCanvas{mem: mem, buf: buf, cv: render.NewScaled(buf, render.Stride(w), w, h, num, denom)}, nil
+	return &scratchCanvas{mem: mem, buf: buf, cv: render.NewScaled(buf, render.Stride(w), w, h, scale)}, nil
 }
 
 // take copies r's rows into dst, tight, and clears them.
@@ -214,10 +214,10 @@ func (d *Device) fitFilters(w, h int) error {
 	return nil
 }
 
-// scratchCanvas is scratch canvas i for a w x h canvas at num/denom.
+// scratchCanvas is scratch canvas i for a w x h canvas at scale.
 // Its buffer is kept by capacity: transparent between calls, a bigger
 // one serves any size, so a resize allocates only when it grows.
-func (d *Device) scratchCanvas(i, w, h, num, denom int) (*scratchCanvas, error) {
+func (d *Device) scratchCanvas(i, w, h int, scale render.DeviceScale) (*scratchCanvas, error) {
 	for len(d.scratches) <= i {
 		d.scratches = append(d.scratches, nil)
 	}
@@ -230,7 +230,7 @@ func (d *Device) scratchCanvas(i, w, h, num, denom int) (*scratchCanvas, error) 
 				return nil, fmt.Errorf("gpu: free a scratch canvas: %w", err)
 			}
 		}
-		grown, err := newScratchCanvas(&d.pixels, w, h, max(w, d.scratchW), max(h, d.scratchH), num, denom)
+		grown, err := newScratchCanvas(&d.pixels, w, h, max(w, d.scratchW), max(h, d.scratchH), scale)
 		if err != nil {
 			d.scratches[i] = nil
 			return nil, err
@@ -239,10 +239,10 @@ func (d *Device) scratchCanvas(i, w, h, num, denom int) (*scratchCanvas, error) 
 		d.scratches[i] = sc
 	case len(sc.buf) != need || sc.cv.Rect().W != w || sc.cv.Rect().H != h:
 		sc.buf = sc.buf[:need]
-		sc.cv.Reset(sc.buf, render.Stride(w), w, h, num, denom)
+		sc.cv.Reset(sc.buf, render.Stride(w), w, h, scale)
 	}
-	if n, dn := sc.cv.DeviceScale(); n != num || dn != denom {
-		sc.cv.Reset(sc.buf, render.Stride(w), w, h, num, denom)
+	if sc.cv.DeviceScale() != scale {
+		sc.cv.Reset(sc.buf, render.Stride(w), w, h, scale)
 	}
 	return sc, nil
 }

@@ -801,7 +801,7 @@ func TestLockFreesTheBackground(t *testing.T) {
 func TestLockFreesTheBackgroundAfterTheFence(t *testing.T) {
 	h := imageHarness(t)
 	h.lock(t)
-	drawing := render.NewRecorder(1, 1, 1, 1).Recording()
+	drawing := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}).Recording()
 	h.s.ForceUnlock()
 	h.finishExit()
 	if live := h.s.mem.Stats().Live; live != 1 {

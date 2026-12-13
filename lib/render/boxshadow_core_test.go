@@ -32,8 +32,8 @@ func TestBoxShadowStretchesItsCore(t *testing.T) {
 			got.BoxShadow(box, radii, tc.s)
 
 			want := New(make([]byte, Stride(w)*h), Stride(w), w, h)
-			kw, kh, rc := shadowCore(box, radii, tc.s, 1, 1)
-			ras := buildBoxShadow(box.W, box.H, rc, tc.s, 1, 1)
+			kw, kh, rc := shadowCore(box, radii, tc.s, DeviceScale{Num: 1, Denom: 1})
+			ras := buildBoxShadow(box.W, box.H, rc, tc.s, DeviceScale{Num: 1, Denom: 1})
 			for y := range ras.h {
 				for x := range ras.w {
 					px, py := box.X+ras.x0+x, box.Y+ras.y0+y
@@ -56,13 +56,13 @@ func TestABoxShadowCacheHoldsMoreThanThirtyTwoLiveMasks(t *testing.T) {
 	box := Rect{W: 60, H: 40}
 	shadow := func(blur int) BoxShadow { return BoxShadow{Y: 2, Blur: blur, Color: RGBA(0, 0, 0, 90)} }
 	for blur := range 40 {
-		BoxShadowMask(box, UniformCorners(6), shadow(blur), 1, 1)
+		BoxShadowMask(box, UniformCorners(6), shadow(blur), DeviceScale{Num: 1, Denom: 1})
 	}
 	boxShadows.TakeCounts()
 	t.Cleanup(func() { boxShadows.TakeCounts() })
 	for range 3 {
 		for blur := range 40 {
-			BoxShadowMask(box, UniformCorners(6), shadow(blur), 1, 1)
+			BoxShadowMask(box, UniformCorners(6), shadow(blur), DeviceScale{Num: 1, Denom: 1})
 		}
 	}
 	if hits, misses := boxShadows.TakeCounts(); misses != 0 || hits != 120 {
@@ -74,9 +74,9 @@ func TestAPillWhoseWidthAnimatesBuildsOneMask(t *testing.T) {
 	boxShadows.TakeCounts()
 	t.Cleanup(func() { boxShadows.TakeCounts() })
 	s := BoxShadow{Y: 3, Blur: 10, Color: RGBA(0, 0, 0, 90)}
-	first, _, _, _ := BoxShadowMask(Rect{W: 300, H: 40}, UniformCorners(999), s, 3, 2)
+	first, _, _, _ := BoxShadowMask(Rect{W: 300, H: 40}, UniformCorners(999), s, DeviceScale{Num: 3, Denom: 2})
 	for frame := 1; frame < 60; frame++ {
-		if m, _, _, _ := BoxShadowMask(Rect{W: 300 + frame*3, H: 40}, UniformCorners(999), s, 3, 2); m != first {
+		if m, _, _, _ := BoxShadowMask(Rect{W: 300 + frame*3, H: 40}, UniformCorners(999), s, DeviceScale{Num: 3, Denom: 2}); m != first {
 			t.Fatalf("frame %d built its own mask", frame)
 		}
 	}
@@ -88,15 +88,15 @@ func TestAPillWhoseWidthAnimatesBuildsOneMask(t *testing.T) {
 func TestABoxShadowsMaskChangesWithItsRadiusOrBlur(t *testing.T) {
 	box := Rect{W: 300, H: 40}
 	s := BoxShadow{Y: 3, Blur: 10, Color: RGBA(0, 0, 0, 90)}
-	base, _, _, _ := BoxShadowMask(box, UniformCorners(12), s, 1, 1)
+	base, _, _, _ := BoxShadowMask(box, UniformCorners(12), s, DeviceScale{Num: 1, Denom: 1})
 	boxShadows.TakeCounts()
 	t.Cleanup(func() { boxShadows.TakeCounts() })
 	blurred := s
 	blurred.Blur++
-	if m, _, _, _ := BoxShadowMask(box, UniformCorners(13), s, 1, 1); m == base {
+	if m, _, _, _ := BoxShadowMask(box, UniformCorners(13), s, DeviceScale{Num: 1, Denom: 1}); m == base {
 		t.Error("a changed radius reused the old mask")
 	}
-	if m, _, _, _ := BoxShadowMask(box, UniformCorners(12), blurred, 1, 1); m == base {
+	if m, _, _, _ := BoxShadowMask(box, UniformCorners(12), blurred, DeviceScale{Num: 1, Denom: 1}); m == base {
 		t.Error("a changed blur reused the old mask")
 	}
 	if _, misses := boxShadows.TakeCounts(); misses != 2 {

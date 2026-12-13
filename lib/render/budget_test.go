@@ -93,7 +93,7 @@ func TestAllocBudgetIconDraw(t *testing.T) {
 		t.Fatal(err)
 	}
 	cv, _ := newTestCanvas(16, 16)
-	for name, ic := range map[string]*Icon{"logical": icon, "native": icon.AtScale(1, 1)} {
+	for name, ic := range map[string]*Icon{"logical": icon, "native": icon.AtScale(DeviceScale{Num: 1, Denom: 1})} {
 		if allocs := testing.AllocsPerRun(100, func() { ic.Draw(cv, 2, 2) }); allocs > 0 {
 			t.Errorf("drawing a %s icon allocates %v allocs/op", name, allocs)
 		}

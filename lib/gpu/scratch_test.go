@@ -13,7 +13,7 @@ import (
 func TestStagingShrinksAfterALargeUpload(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	big := image.NewRGBA(image.Rect(0, 0, 600, 600))
 	for i := 0; i < len(big.Pix); i += 4 {
 		big.Pix[i], big.Pix[i+3] = 255, 255
@@ -55,7 +55,7 @@ func TestTrimFreesTheScratchCanvases(t *testing.T) {
 	if err := d.ensureScratch(64, 64); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.scratchCanvas(0, 64, 64, 1, 1); err != nil {
+	if _, err := d.scratchCanvas(0, 64, 64, render.DeviceScale{Num: 1, Denom: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if st := d.pixels.Stats(); st.Live != 1 || st.Bytes < 64*64*4 {
@@ -67,14 +67,14 @@ func TestTrimFreesTheScratchCanvases(t *testing.T) {
 	if st := d.pixels.Stats(); st.Live != 0 || d.scratches != nil {
 		t.Errorf("after Trim %d scratch canvases live, %d kept", st.Live, len(d.scratches))
 	}
-	if _, err := d.scratchCanvas(0, 64, 64, 1, 1); err != nil {
+	if _, err := d.scratchCanvas(0, 64, 64, render.DeviceScale{Num: 1, Denom: 1}); err != nil {
 		t.Errorf("a scratch canvas after Trim: %v", err)
 	}
 }
 
 func TestAResizeMakesALogarithmicNumberOfSurfaces(t *testing.T) {
 	d := openDevice(t)
-	rec := render.NewRecorder(1, 1, 1, 1)
+	rec := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1})
 	var fl render.Filters
 	fl.Append(render.FilterOp{Kind: render.FilterBlur, Amount: 2})
 	step := func(w, h int) {
@@ -85,7 +85,7 @@ func TestAResizeMakesALogarithmicNumberOfSurfaces(t *testing.T) {
 		}
 		defer tg.Close()
 		box := render.Rect{W: w, H: h}
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		l := rec.ScratchLayer(box)
 		l.Canvas().RoundedRect(box, 4, render.RGBA(16, 32, 48, 255))
 		render.ApplyFilters(l, box, &fl, render.FilterShape{})
@@ -115,14 +115,14 @@ func TestAResizeMakesALogarithmicNumberOfSurfaces(t *testing.T) {
 
 func TestThePoolOfScratchLayersIsBoundedAndTrimFreesIt(t *testing.T) {
 	d := openDevice(t)
-	rec := render.NewRecorder(1, 1, 1, 1)
+	rec := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1})
 	for i := range 300 {
 		w, h := 16+i, 16
 		tg, err := d.NewOffscreen(w, h)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		var open []*render.Layer
 		for range render.MaxPooledLayers + 2 {
 			open = append(open, rec.ScratchLayer(render.Rect{W: w, H: h}))

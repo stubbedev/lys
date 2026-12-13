@@ -83,7 +83,7 @@ func writePNG(t *testing.T, data []byte) string {
 func paintImage(im *Image, w, h, num, denom int) ([]byte, int) {
 	dev := (max(w, h)*num + denom - 1) / denom
 	data := make([]byte, render.Stride(dev)*dev)
-	cv := render.NewScaled(data, render.Stride(dev), dev, dev, num, denom)
+	cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	SizeWithin(im, Size{W: w, H: h})
 	im.Arrange(render.Rect{X: 0, Y: 0, W: w, H: h})
@@ -615,7 +615,7 @@ func drawnImages(w Widget, width, height int) []image.Image {
 // captureImages paints w into a recording and returns the captor that
 // played it.
 func captureImages(w Widget, width, height int) *imageCaptor {
-	rec := render.NewRecorder(width, height, 1, 1)
+	rec := render.NewRecorder(width, height, render.DeviceScale{Num: 1, Denom: 1})
 	w.Paint(rec)
 	c := &imageCaptor{}
 	rec.Recording().Play(c)

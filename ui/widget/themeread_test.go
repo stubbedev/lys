@@ -25,7 +25,7 @@ func TestAThemeChangeRepaintsOnlyTheWidgetsThatPaintFromIt(t *testing.T) {
 	root.Append(plain, false)
 	root.Append(reader, false)
 	arrangeTree(t, root, 200, 100)
-	cv := render.NewRecorder(200, 100, 1, 1)
+	cv := render.NewRecorder(200, 100, render.DeviceScale{Num: 1, Denom: 1})
 	PaintRoot(cv, root)
 	CollectDamage(root)
 

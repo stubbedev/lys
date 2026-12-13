@@ -34,7 +34,7 @@ func firstFrameAt(root widget.Widget, scale int) {
 	widget.SizeWithin(root, widget.Size{W: logical.X, H: logical.Y})
 	root.Arrange(render.Rect{W: logical.X, H: logical.Y})
 	data := make([]byte, render.Stride(device.X)*device.Y)
-	root.Paint(render.NewScaled(data, render.Stride(device.X), device.X, device.Y, scale, 1))
+	root.Paint(render.NewScaled(data, render.Stride(device.X), device.X, device.Y, render.DeviceScale{Num: scale, Denom: 1}))
 	widget.WaitAssetLoads()
 }
 

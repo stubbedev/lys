@@ -15,7 +15,7 @@ func TestASegmentsBuffersHoldTheHeaviestFrameAtOnce(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
 	heavy := func() *render.List {
-		rec := render.NewRecorder(64, 64, 1, 1)
+		rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 		for i := range 3000 {
 			rec.FillRect(render.Rect{X: i % 60, Y: i % 60, W: 3, H: 3}, render.RGBA(uint8(i), 40, 90, 200))
 		}

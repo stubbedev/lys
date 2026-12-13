@@ -255,7 +255,7 @@ func TestDrawDamageMapsToDevicePixels(t *testing.T) {
 
 	progress.SetValue(0.5)
 	_, damage := fh.frame()
-	want := render.MapRect(progress.Bounds(), 150, 120)
+	want := render.MapRect(progress.Bounds(), render.DeviceScale{Num: 150, Denom: 120})
 	if got := render.UnionAll(damage); got != want {
 		t.Errorf("damage union %+v, want the 1.25x mapping %+v of %+v", got, want, progress.Bounds())
 	}

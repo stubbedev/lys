@@ -19,8 +19,8 @@ func (l *Layer) want(r Rect) {
 
 // reach is how far a pixel the filters write depends on pixels away from
 // it, and the grid a blur's downsampling tiles a region on.
-func (f *Filters) reach(num, denom int) (px, align int) {
-	scale := float64(num) / float64(denom)
+func (f *Filters) reach(scale DeviceScale) (px, align int) {
+	f64 := scale.float64()
 	align = 1
 	for i := range f.N {
 		op := &f.Ops[i]
@@ -28,17 +28,17 @@ func (f *Filters) reach(num, denom int) (px, align int) {
 		switch op.Kind {
 		case FilterBrightness, FilterContrast, FilterGrayscale, FilterHueRotate, FilterInvert, FilterOpacity, FilterSaturate, FilterSepia:
 		case FilterBlur:
-			if pl, ok := BlurPlanOf(op.Amount * scale); ok {
+			if pl, ok := BlurPlanOf(op.Amount * f64); ok {
 				px += pl.D * (pl.Boxes[0] + pl.Boxes[1] + pl.Boxes[2] + 3)
 				if align%pl.D != 0 {
 					align *= pl.D
 				}
 			}
 		case FilterDropShadow:
-			pl := ShadowPlanOf(op.Shadow, scale)
+			pl := ShadowPlanOf(op.Shadow, f64)
 			px += max(abs(pl.DX), abs(pl.DY)) + pl.Boxes[0] + pl.Boxes[1] + pl.Boxes[2] + 1
 		case FilterRefract:
-			px += int(math.Ceil(op.Amount*scale)) + 1
+			px += int(math.Ceil(op.Amount*f64)) + 1
 		}
 	}
 	return px, align
@@ -109,7 +109,7 @@ func (l *List) cull() {
 			o.skip = a.r.Empty()
 		case opFilters:
 			region := a.r.Intersect(a.layer.cv.Rect())
-			reach, align := a.filt.reach(a.layer.cv.num, a.layer.cv.denom)
+			reach, align := a.filt.reach(a.layer.cv.scale)
 			a.r = filterRegion(a.layer.wanted(), region, reach, align)
 			o.skip = a.r.Empty()
 			a.layer.want(a.r)

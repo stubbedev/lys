@@ -146,7 +146,7 @@ func keycapLook(t *testing.T, w widget.Widget) (fill, ink [4]byte) {
 	b := l.Bounds()
 	cw, ch := b.X+b.W+1, b.Y+b.H+1
 	data := make([]byte, render.Stride(cw)*ch)
-	l.Paint(render.NewScaled(data, render.Stride(cw), cw, ch, 1, 1))
+	l.Paint(render.NewScaled(data, render.Stride(cw), cw, ch, render.DeviceScale{Num: 1, Denom: 1}))
 	counts := map[[4]byte]int{}
 	var pixels [][4]byte
 	for y := b.Y; y < b.Y+b.H; y++ {

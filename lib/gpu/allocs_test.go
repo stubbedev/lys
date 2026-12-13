@@ -17,7 +17,7 @@ func TestAFramesAllocations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(rec.Recording().End)
 	box := render.Rect{X: 10, Y: 10, W: 500, H: 400}
 	var fl render.Filters
@@ -73,7 +73,7 @@ func TestAFramesAllocations(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			frame := func() {
-				rec.ResetRecorder(w, h, 1, 1)
+				rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 				c.paint(rec)
 				if err := d.Render(rec.Recording(), tg); err != nil {
 					t.Fatal(err)

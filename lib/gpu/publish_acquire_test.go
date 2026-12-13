@@ -216,11 +216,11 @@ func dmabufUses(t *testing.T, a, b *Device) []dmabufUse {
 	}
 	t.Cleanup(dst.Close)
 	clearTarget(t, b, dst, color.RGBA{0, 0, 255, 255})
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	uses := []dmabufUse{
 		{"a pass into a target", tg.Dmabuf().Planes[0].FD, dmabuf.Write, false, func() error { clearTarget(t, b, tg, color.RGBA{0, 255, 0, 255}); return nil }},
 		{"a render into a target", tg.Dmabuf().Planes[0].FD, dmabuf.Write, true, func() error {
-			rec.ResetRecorder(w, h, 1, 1)
+			rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			rec.Clear(render.Rect{W: w, H: h}, render.RGBA(0, 255, 0, 255))
 			return b.Render(rec.Recording(), tg)
 		}},

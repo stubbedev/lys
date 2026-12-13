@@ -31,8 +31,8 @@ type List struct {
 	// free holds the released recorded scratch layers, reused by the
 	// next ScratchLayer.
 	free []*Layer
-	// num/denom is the recording canvas's device scale.
-	num, denom int
+	// scale is the recording canvas's device scale.
+	scale DeviceScale
 	// pending is the List's place among the open recordings Retire
 	// waits for; ended marks a List End ended.
 	pending *recording
@@ -234,48 +234,47 @@ type opArgs struct {
 }
 
 // NewRecorder returns a canvas that records into a fresh List instead
-// of painting: a width x height device canvas at scale num/denom, as
+// of painting: a width x height device canvas at scale, as
 // NewScaled's. Its layers record into the same List.
-func NewRecorder(width, height, num, denom int) *Canvas {
-	return recordings.newRecorder(width, height, num, denom)
+func NewRecorder(width, height int, scale DeviceScale) *Canvas {
+	return recordings.newRecorder(width, height, scale)
 }
 
 // newRecorder is NewRecorder with its List open in f.
-func (f *fence) newRecorder(width, height, num, denom int) *Canvas {
+func (f *fence) newRecorder(width, height int, scale DeviceScale) *Canvas {
 	l := &List{}
 	l.pending = f.newRecording(l)
 	c := &Canvas{rec: l}
-	c.resetRecording(width, height, num, denom)
+	c.resetRecording(width, height, scale)
 	return c
 }
 
 // ResetRecorder readies a recording canvas for the next frame, as
 // Reset does a raster one: its List ends, then empties and opens again
 // (Retire), and the canvas takes the given size and scale.
-func (c *Canvas) ResetRecorder(width, height, num, denom int) *Canvas {
+func (c *Canvas) ResetRecorder(width, height int, scale DeviceScale) *Canvas {
 	if c.rec == nil {
 		panic("render: ResetRecorder of a raster canvas")
 	}
-	c.resetRecording(width, height, num, denom)
+	c.resetRecording(width, height, scale)
 	c.rec.pending.restart()
 	return c
 }
 
 // resetRecording empties c's List and gives c the size and scale.
-func (c *Canvas) resetRecording(width, height, num, denom int) {
+func (c *Canvas) resetRecording(width, height int, scale DeviceScale) {
 	c.rec.ended, c.rec.scratchLayers, c.rec.culled = false, false, false
 	c.rec.ops, c.rec.stops = c.rec.ops[:0], c.rec.stops[:0]
 	clear(c.rec.args)
 	clear(c.rec.glyphs)
 	clear(c.rec.states)
 	c.rec.args, c.rec.glyphs, c.rec.states = c.rec.args[:0], c.rec.glyphs[:0], c.rec.states[:0]
-	c.rec.num, c.rec.denom = num, denom
-	c.resetFrame(width, height, num, denom)
+	c.rec.scale = scale
+	c.resetFrame(width, height, scale)
 }
 
-// Scale is the recording's device scale: num device pixels per denom
-// logical pixels.
-func (l *List) Scale() (num, denom int) { return l.num, l.denom }
+// Scale is the recording's device scale.
+func (l *List) Scale() DeviceScale { return l.scale }
 
 // ApplyState gives c the clip, opacity and brightness of s: a player
 // rasterizing one recorded call onto a canvas of its own.
@@ -397,7 +396,7 @@ func newRecordedLayer() *Layer {
 func (c *Canvas) recordInto(l *Layer, region Rect, kind opKind) *Layer {
 	l.ready = layerGeom{}
 	l.cv.rec = c.rec
-	l.cv.resetFrame(c.w, c.h, c.num, c.denom)
+	l.cv.resetFrame(c.w, c.h, c.scale)
 	l.cv.clip = l.cv.Rect().Intersect(region)
 	c.record(opArgs{kind: kind, layer: l, r: region})
 	return l

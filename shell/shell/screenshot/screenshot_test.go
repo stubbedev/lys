@@ -718,7 +718,7 @@ func TestHostReleasesTheFrozenFrames(t *testing.T) {
 // overlay was up has ended: a frame still being played keeps them.
 func TestHostFreesTheFramesAfterTheFence(t *testing.T) {
 	h, _, _ := testHost(t, &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", X: 10, Y: 10, Width: 20, Height: 10}, ok: true})
-	drawing := render.NewRecorder(1, 1, 1, 1).Recording()
+	drawing := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}).Recording()
 	if _, err := h.Capture(portaldialogs.Caller{}, config.ScreenshotRegion, ""); err != nil {
 		t.Fatal(err)
 	}

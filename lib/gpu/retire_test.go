@@ -17,10 +17,10 @@ import (
 func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
-	rec := render.NewRecorder(64, 64, 1, 1)
+	rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	frame := func() {
 		t.Helper()
-		rec.ResetRecorder(tg.Size().X, tg.Size().Y, 1, 1)
+		rec.ResetRecorder(tg.Size().X, tg.Size().Y, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -52,7 +52,7 @@ func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 		}},
 		{"layer GC", func(t *testing.T) {
 			keep := func() {
-				rec.ResetRecorder(64, 64, 1, 1)
+				rec.ResetRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 				l := rec.Layer(nil, rec.Rect())
 				rec.DrawLayer(l, rec.Rect(), render.BlendNormal)
 				if err := d.Render(rec.Recording(), tg); err != nil {
@@ -71,7 +71,7 @@ func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rec.ResetRecorder(32, 32, 1, 1)
+			rec.ResetRecorder(32, 32, render.DeviceScale{Num: 1, Denom: 1})
 			rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
 			if err := d.Render(rec.Recording(), other); err != nil {
 				t.Fatal(err)
@@ -125,7 +125,7 @@ func TestFreeingResourcesNeverWaitsForTheGPU(t *testing.T) {
 			defer bigger.Close()
 			var fl render.Filters
 			fl.Append(render.FilterOp{Kind: render.FilterBlur, Amount: 2})
-			rec.ResetRecorder(256, 256, 1, 1)
+			rec.ResetRecorder(256, 256, render.DeviceScale{Num: 1, Denom: 1})
 			l := rec.ScratchLayer(rec.Rect())
 			render.ApplyFilters(l, rec.Rect(), &fl, render.FilterShape{})
 			rec.DrawLayer(l, rec.Rect(), render.BlendNormal)
@@ -286,10 +286,10 @@ func TestAGrownFrameReadbackKeepsTheOneATimedOutFrameStillCopiesInto(t *testing.
 	d := openDevice(t)
 	const w, h = 160, 140
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	white := render.RGBA(0xff, 0xff, 0xff, 0xff)
 	draw := func(area render.Rect) error {
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), render.RGBA(0x40, 0x40, 0x40, 0xff))
 		a := rec.ScratchLayer(area)
 		a.Canvas().Clear(area, white)

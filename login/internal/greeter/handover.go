@@ -54,7 +54,7 @@ func (s *screen) handOverPictures() []splashframe.GreeterOutput {
 func (s *screen) framePicture(out splashframe.Output) image.Image {
 	size := image.Pt(out.Size.X/out.Scale, out.Size.Y/out.Scale)
 	data := make([]byte, render.Stride(out.Size.X)*out.Size.Y)
-	cv := render.NewScaled(data, render.Stride(out.Size.X), out.Size.X, out.Size.Y, out.Scale, 1)
+	cv := render.NewScaled(data, render.Stride(out.Size.X), out.Size.X, out.Size.Y, render.DeviceScale{Num: out.Scale, Denom: 1})
 	cover := s.cover(s.font, s.sheet)
 	widget.SizeWithin(cover, widget.Size{W: size.X, H: size.Y})
 	widget.ArrangeOwn(cover, render.Rect{W: size.X, H: size.Y})

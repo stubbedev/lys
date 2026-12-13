@@ -24,7 +24,7 @@ func TestMapRectRoundsOutward(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := MapRect(tc.r, tc.num, tc.denom); got != tc.want {
+			if got := MapRect(tc.r, DeviceScale{Num: tc.num, Denom: tc.denom}); got != tc.want {
 				t.Errorf("MapRect(%+v, %d/%d) = %+v, want %+v", tc.r, tc.num, tc.denom, got, tc.want)
 			}
 		})
@@ -35,7 +35,7 @@ func TestMapRectRoundsOutward(t *testing.T) {
 // mapped device rect at 2x, including partial device pixels.
 func TestFillRectDeviceScale(t *testing.T) {
 	col := RGB(1, 2, 3)
-	cv := NewScaled(make([]byte, Stride(120)*80), Stride(120), 120, 80, 240, 120)
+	cv := NewScaled(make([]byte, Stride(120)*80), Stride(120), 120, 80, DeviceScale{Num: 240, Denom: 120})
 	cv.FillRect(Rect{X: 10, Y: 10, W: 25, H: 20}, col)
 
 	// Inside the mapped rect (20..69, 20..59): every pixel filled.
@@ -56,7 +56,7 @@ func TestFillRectDeviceScale(t *testing.T) {
 // logical rect 10,10 25x20 maps to device 12,12 32x25.
 func TestFillRectFractionalScale(t *testing.T) {
 	col := RGB(4, 5, 6)
-	cv := NewScaled(make([]byte, Stride(60)*50), Stride(60), 60, 50, 150, 120)
+	cv := NewScaled(make([]byte, Stride(60)*50), Stride(60), 60, 50, DeviceScale{Num: 150, Denom: 120})
 	cv.FillRect(Rect{X: 10, Y: 10, W: 25, H: 20}, col)
 
 	for _, p := range [][2]int{{12, 12}, {43, 36}} {
@@ -102,8 +102,8 @@ func TestTextRasterizesAtDeviceScale(t *testing.T) {
 		return maxY - minY + 1
 	}
 
-	one := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, 120, 120)
-	two := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, 240, 120)
+	one := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, DeviceScale{Num: 120, Denom: 120})
+	two := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, DeviceScale{Num: 240, Denom: 120})
 	h1, h2 := inkHeight(one), inkHeight(two)
 	if h2 < h1*18/10 {
 		t.Errorf("glyph ink height at 2x = %d px vs %d px at 1x, want roughly double (rasterization ignored the device scale)", h2, h1)
@@ -118,7 +118,7 @@ func TestTextLogicalBaselineAtDeviceScale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cv := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, 240, 120)
+	cv := NewScaled(make([]byte, Stride(200)*200), Stride(200), 200, 200, DeviceScale{Num: 240, Denom: 120})
 	tf.Draw(cv, tf.Shape("H", 20), 5, 40, RGB(255, 255, 255))
 	minY := -1
 	for y := range cv.h {
@@ -142,7 +142,7 @@ func TestTextLogicalBaselineAtDeviceScale(t *testing.T) {
 
 func TestClearDeviceVsClear(t *testing.T) {
 	col := RGB(9, 9, 9)
-	cv := NewScaled(make([]byte, Stride(50)*50), Stride(50), 50, 50, 150, 120)
+	cv := NewScaled(make([]byte, Stride(50)*50), Stride(50), 50, 50, DeviceScale{Num: 150, Denom: 120})
 	// Clear takes logical coordinates; at 1.25 the logical rect
 	// 8,8 8x8 covers device 10..20 (10,10 to 19,19).
 	cv.Clear(Rect{X: 8, Y: 8, W: 8, H: 8}, col)
@@ -169,7 +169,7 @@ func TestClearDeviceVsClear(t *testing.T) {
 
 func TestBorderAndRoundedRectAtDeviceScale(t *testing.T) {
 	col := RGB(1, 1, 1)
-	cv := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, 240, 120)
+	cv := NewScaled(make([]byte, Stride(100)*100), Stride(100), 100, 100, DeviceScale{Num: 240, Denom: 120})
 
 	// A 1px logical border maps to 2 device px at 2x: the rect edge
 	// bands are filled, the interior is not. The mapped rect is
@@ -188,7 +188,7 @@ func TestBorderAndRoundedRectAtDeviceScale(t *testing.T) {
 	// Rounded fills stay inside the mapped rect at fractional factors.
 	// The logical rect 10,10 20x20 maps to device 12,12 26x26 at 1.25;
 	// edge midlines fill, the cut corners and the outside do not.
-	cv2 := NewScaled(make([]byte, Stride(60)*60), Stride(60), 60, 60, 150, 120)
+	cv2 := NewScaled(make([]byte, Stride(60)*60), Stride(60), 60, 60, DeviceScale{Num: 150, Denom: 120})
 	cv2.RoundedRect(Rect{X: 10, Y: 10, W: 20, H: 20}, 5, col)
 	for _, p := range [][2]int{{12, 24}, {24, 12}, {24, 24}, {37, 24}, {24, 37}} {
 		if cv2.get(p[0], p[1]) != col {
@@ -208,5 +208,5 @@ func TestNewScaledRejectsInvalidScale(t *testing.T) {
 			t.Fatal("NewScaled accepted a zero denominator")
 		}
 	}()
-	NewScaled(make([]byte, 16), 16, 1, 1, 120, 0)
+	NewScaled(make([]byte, 16), 16, 1, 1, DeviceScale{Num: 120, Denom: 0})
 }

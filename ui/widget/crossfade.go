@@ -52,8 +52,8 @@ type shotStamp struct {
 }
 
 func shotStampOf(cv *render.Canvas) shotStamp {
-	num, denom := cv.DeviceScale()
-	return shotStamp{list: cv.Recording(), num: num, denom: denom, kept: keptLayerGen.Load()}
+	sc := cv.DeviceScale()
+	return shotStamp{list: cv.Recording(), num: sc.Num, denom: sc.Denom, kept: keptLayerGen.Load()}
 }
 
 // NewCrossfade wraps child, keeping and fading nothing until asked.

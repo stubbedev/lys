@@ -187,7 +187,7 @@ func paintBackground(cv *render.Canvas, v *style.Values, border render.Rect, rad
 // canvasViewport is the canvas's extent in logical pixels: the window a
 // fixed background positions against.
 func canvasViewport(cv *render.Canvas) render.Rect {
-	num, den := cv.DeviceScale()
+	sc := cv.DeviceScale()
 	r := cv.Rect()
-	return render.Rect{W: r.W * den / num, H: r.H * den / num}
+	return render.Rect{W: r.W * sc.Denom / sc.Num, H: r.H * sc.Denom / sc.Num}
 }

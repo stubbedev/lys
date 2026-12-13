@@ -129,7 +129,7 @@ func TestAFrameDrawsEachRunOfOneKindAsItsKind(t *testing.T) {
 	d := openDevice(t)
 	const w, h = 64, 48
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	whole := rec.Rect()
 	rec.Clear(whole, render.RGBA(16, 18, 24, 255))
 	var pages [2]*render.Layer
@@ -153,7 +153,7 @@ func TestAFrameDrawsEachRunOfOneKindAsItsKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &d.frame
-	f.d, f.target, f.num, f.denom, f.err = d, tg, 1, 1, nil
+	f.d, f.target, f.scale, f.err = d, tg, render.DeviceScale{Num: 1, Denom: 1}, nil
 	f.clear()
 	f.stats.reset()
 	rec.Recording().Play(f)

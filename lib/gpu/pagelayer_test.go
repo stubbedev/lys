@@ -59,7 +59,7 @@ func TestALayersSurfaceHoldsItsRegion(t *testing.T) {
 func TestAFreedLayersSurfaceGoesByTheNextFrame(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 100, 80)
-	rec := render.NewRecorder(100, 80, 1, 1)
+	rec := render.NewRecorder(100, 80, render.DeviceScale{Num: 1, Denom: 1})
 	l := rec.Layer(nil, render.Rect{X: 10, Y: 10, W: 40, H: 30})
 	rec.DrawLayer(l, render.Rect{X: 10, Y: 10, W: 40, H: 30}, render.BlendNormal)
 	if err := d.Render(rec.Recording(), tg); err != nil {
@@ -70,7 +70,7 @@ func TestAFreedLayersSurfaceGoesByTheNextFrame(t *testing.T) {
 		t.Fatal("the kept layer holds no surface")
 	}
 	l.Free()
-	rec.ResetRecorder(100, 80, 1, 1)
+	rec.ResetRecorder(100, 80, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGB(0, 0, 0))
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
@@ -100,11 +100,11 @@ func TestASwitchsLayerTakesTheSurfaceTheLastOneLeft(t *testing.T) {
 	const w, h = 160, 120
 	tg := newTarget(t, d, w, h)
 	page := render.Rect{X: 20, W: w - 20, H: h}
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	var shown *render.Layer
 	frame := func(region render.Rect, scratch bool) int {
 		t.Helper()
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		if scratch {
 			s := rec.ScratchLayer(rec.Rect())
 			s.Canvas().FillRect(render.Rect{X: 4, Y: 4, W: 30, H: 20}, render.RGBA(200, 60, 40, 255))
@@ -152,7 +152,7 @@ func TestKeptLayersLeaveTheScratchSurfacesAlone(t *testing.T) {
 	d := openDevice(t)
 	const w, h = 160, 120
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	render1 := func() int {
 		t.Helper()
 		if err := d.AwaitRoom(); err != nil {
@@ -165,7 +165,7 @@ func TestKeptLayersLeaveTheScratchSurfacesAlone(t *testing.T) {
 	}
 	scratch := func() int {
 		t.Helper()
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		s := rec.ScratchLayer(rec.Rect())
 		s.Canvas().FillRect(render.Rect{X: 4, Y: 4, W: 30, H: 20}, render.RGBA(200, 60, 40, 255))
 		rec.DrawLayer(s, rec.Rect(), render.BlendNormal)
@@ -173,7 +173,7 @@ func TestKeptLayersLeaveTheScratchSurfacesAlone(t *testing.T) {
 		return render1()
 	}
 	scratch()
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	page := render.Rect{X: 20, W: w - 20, H: h}
 	var kept [2]*render.Layer
 	for i := range kept {

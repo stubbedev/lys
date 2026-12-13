@@ -66,7 +66,7 @@ func TestRenderRoundedClipMatchesTheCPU(t *testing.T) {
 func TestARoundedClipDrawsInTheTargetsPass(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 96, 72)
-	rec := render.NewRecorder(96, 72, 3, 2)
+	rec := render.NewRecorder(96, 72, render.DeviceScale{Num: 3, Denom: 2})
 	rec.Clear(rec.Rect(), render.RGBA(16, 18, 24, 255))
 	prev := rec.PushClipRounded(render.Rect{X: 3, Y: 2, W: 56, H: 42}, render.UniformCorners(9))
 	rec.FillRect(render.Rect{W: 64, H: 48}, render.RGBA(90, 90, 90, 255))

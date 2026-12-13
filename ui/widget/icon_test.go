@@ -89,7 +89,7 @@ Type=Fixed
 func paintIcon(w *Icon, box, num, denom int) ([]byte, int) {
 	dev := (box*num + denom - 1) / denom
 	data := make([]byte, render.Stride(dev)*dev)
-	cv := render.NewScaled(data, render.Stride(dev), dev, dev, num, denom)
+	cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	SizeWithin(w, Size{W: box, H: box})
 	w.Arrange(render.Rect{X: 0, Y: 0, W: box, H: box})

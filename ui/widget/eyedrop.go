@@ -67,8 +67,8 @@ func (s *ScreenPick) Paint(cv *render.Canvas) {
 	src := placedSrc.Add(b.Min)
 	dw, dh := dst.W, dst.H
 	fit := render.Rect{X: box.X + dst.X, Y: box.Y + dst.Y, W: dw, H: dh}
-	num, denom := cv.DeviceScale()
-	s.placed = screenPlacement{src: src, dst: fit, num: num, denom: denom}
+	sc := cv.DeviceScale()
+	s.placed = screenPlacement{src: src, dst: fit, num: sc.Num, denom: sc.Denom}
 	if sub, ok := s.img.(interface {
 		SubImage(r image.Rectangle) image.Image
 	}); ok && src.Dx() == dw && src.Dy() == dh {

@@ -104,15 +104,11 @@ type frect struct{ x0, y0, x1, y1 float32 }
 // fcorners are device-pixel radii, clockwise from top-left.
 type fcorners [4]float32
 
-// devScale is the device scale num/denom as the float32 every
-// device-space length multiplies by.
-func devScale(num, denom int) float32 { return float32(num) / float32(denom) }
-
 // devBox maps a logical rect and radii to device space, scaling the
 // radii down uniformly when adjacent ones overlap (the CSS rule).
 func (c *Canvas) devBox(r Rect, radii Corners) (frect, fcorners) {
 	d := c.MapRect(r)
-	f := devScale(c.num, c.denom)
+	f := c.scale.float32()
 	b := frect{float32(d.X), float32(d.Y), float32(d.X + d.W), float32(d.Y + d.H)}
 	return b, clampRadii(b, deviceRadii(radii, f))
 }
@@ -128,11 +124,11 @@ func deviceRadii(radii Corners, f float32) fcorners {
 }
 
 // DeviceBox is the rounded box r with radii as the shape painters
-// rasterize it at device scale num/denom: its device rect as x0, y0,
+// rasterize it at scale: its device rect as x0, y0,
 // x1, y1 and its radii clockwise from top-left, scaled down together
 // where adjacent ones overlap.
-func DeviceBox(r Rect, radii Corners, num, denom int) (box, rc [4]float32) {
-	c := Canvas{num: num, denom: denom}
+func DeviceBox(r Rect, radii Corners, scale DeviceScale) (box, rc [4]float32) {
+	c := Canvas{scale: scale}
 	b, r32 := c.devBox(r, radii)
 	return b.array(), r32
 }
@@ -446,7 +442,7 @@ type ring struct {
 // borderRing is the ring RoundedBorderSides strokes.
 func (c *Canvas) borderRing(r Rect, radii Corners, widths Insets) ring {
 	b, rc := c.devBox(r, radii)
-	f := devScale(c.num, c.denom)
+	f := c.scale.float32()
 	w := [4]float32{
 		float32(widths.Top) * f, float32(widths.Right) * f,
 		float32(widths.Bottom) * f, float32(widths.Left) * f,
@@ -463,11 +459,11 @@ func (c *Canvas) borderRing(r Rect, radii Corners, widths Insets) ring {
 	}
 }
 
-// BorderRing is RoundedBorderSides' ring at device scale num/denom:
+// BorderRing is RoundedBorderSides' ring at scale:
 // the outer box (x0, y0, x1, y1) and radii, the inner box and radii,
 // and the side widths, top, right, bottom, left.
-func BorderRing(r Rect, radii Corners, widths Insets, num, denom int) (outer, oradii, inner, iradii, w [4]float32) {
-	c := Canvas{num: num, denom: denom}
+func BorderRing(r Rect, radii Corners, widths Insets, scale DeviceScale) (outer, oradii, inner, iradii, w [4]float32) {
+	c := Canvas{scale: scale}
 	g := c.borderRing(r, radii, widths)
 	return g.outer.array(), g.radii, g.inner.array(), g.iradii, g.widths
 }
@@ -544,19 +540,19 @@ func SideReciprocals(w [4]float32) [4]float32 {
 // mask's span, worked out without building the mask.
 func (c *Canvas) boxShadowSpan(r Rect, radii Corners, s BoxShadow) Rect {
 	dev := c.MapRect(r)
-	kw, kh, rc := shadowCore(dev, radii, s, c.num, c.denom)
-	g := shadowGeometryOf(kw, kh, rc, s, c.num, c.denom)
+	kw, kh, rc := shadowCore(dev, radii, s, c.scale)
+	g := shadowGeometryOf(kw, kh, rc, s, c.scale)
 	return Rect{X: dev.X + g.x0, Y: dev.Y + g.y0, W: g.w + dev.W - kw, H: g.h + dev.H - kh}
 }
 
 func (c *Canvas) boxShadowRaster(r Rect, radii Corners, s BoxShadow) (Rect, *ShadowMask, int, int, Rect) {
 	dev := c.MapRect(r)
-	kw, kh, rc := shadowCore(dev, radii, s, c.num, c.denom)
+	kw, kh, rc := shadowCore(dev, radii, s, c.scale)
 	ras := boxShadows.Fetch(boxShadowKey{
 		w: kw, h: kh, rc: rc,
 		x: s.X, y: s.Y, blur: s.Blur, spread: s.Spread, inset: s.Inset,
-		num: c.num, denom: c.denom,
-	}, func() (*ShadowMask, int) { return costed(buildBoxShadow(kw, kh, rc, s, c.num, c.denom)) })
+		scale: c.scale,
+	}, func() (*ShadowMask, int) { return costed(buildBoxShadow(kw, kh, rc, s, c.scale)) })
 	full := Rect{X: dev.X + ras.x0, Y: dev.Y + ras.y0, W: ras.w + dev.W - kw, H: ras.h + dev.H - kh}
 	return dev, ras, kw, kh, full
 }
@@ -626,8 +622,8 @@ func (c *Canvas) blendStretched(dev Rect, ras *ShadowMask, kw, kh int, full Rect
 // blur), a core just long enough to hold both corners and one straight
 // middle row or column; and the device radii, overlapping ones scaled
 // to dev (CSS).
-func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int, rc fcorners) {
-	f := devScale(num, denom)
+func shadowCore(dev Rect, radii Corners, s BoxShadow, scale DeviceScale) (w, h int, rc fcorners) {
+	f := scale.float32()
 	rc = clampRadii(frect{0, 0, float32(dev.W), float32(dev.H)}, deviceRadii(radii, f))
 	reach := max(rc[0], rc[1], rc[2], rc[3]) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + blurReach(s.Blur, f)
 	core := 2*(int(math.Ceil(float64(reach)))+2) + 1
@@ -642,7 +638,7 @@ type boxShadowKey struct {
 	rc                 fcorners
 	x, y, blur, spread int
 	inset              bool
-	num, denom         int
+	scale              DeviceScale
 }
 
 // ShadowMask is a box-shadow's coverage field over its core box's
@@ -656,16 +652,16 @@ type ShadowMask struct {
 // Origin is the mask's top-left from its core box's.
 func (r *ShadowMask) Origin() (x0, y0 int) { return r.x0, r.y0 }
 
-// BoxShadowMask is how BoxShadow paints s for the box r at device scale
-// num/denom: the cached mask of a core box coreW x coreH, the box's
-// device rect, and the core's size. A shadow pixel (x, y) takes the
+// BoxShadowMask is how BoxShadow paints s for the box r at scale: the
+// cached mask of a core box coreW x coreH, the box's device rect, and
+// the core's size. A shadow pixel (x, y) takes the
 // mask's coverage at (stretch(x-box.X, box.W, coreW), stretch(y-box.Y,
 // box.H, coreH)) less Origin, where stretch maps the box's columns onto
 // the core's, repeating its middle one across a longer box: b below
 // core/2 stays b, b from core/2+full-core on drops full-core, and the
 // rest is core/2.
-func BoxShadowMask(r Rect, radii Corners, s BoxShadow, num, denom int) (m *ShadowMask, box Rect, coreW, coreH int) {
-	c := Canvas{num: num, denom: denom}
+func BoxShadowMask(r Rect, radii Corners, s BoxShadow, scale DeviceScale) (m *ShadowMask, box Rect, coreW, coreH int) {
+	c := Canvas{scale: scale}
 	box, m, coreW, coreH, _ = c.boxShadowRaster(r, radii, s)
 	return m, box, coreW, coreH
 }
@@ -679,8 +675,8 @@ var boxShadows = lru.New[boxShadowKey, *ShadowMask](rasterCacheBudget)
 // spread-shrunk hole, blurred at the hole's edge. The blur is Gaussian
 // with sigma half the blur radius, evaluated per pixel from the
 // silhouette's signed distance.
-func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, num, denom int) *ShadowMask {
-	g := shadowGeometryOf(w, h, rc, s, num, denom)
+func buildBoxShadow(w, h int, rc fcorners, s BoxShadow, scale DeviceScale) *ShadowMask {
+	g := shadowGeometryOf(w, h, rc, s, scale)
 	ras := &ShadowMask{x0: g.x0, y0: g.y0}
 	ras.w, ras.h = g.w, g.h
 	ras.cov = make([]uint8, max(0, ras.w*ras.h))
@@ -753,8 +749,8 @@ type shadowGeometry struct {
 // BoxShadow.Extent says the shadow ends.
 func blurReach(blur int, f float32) float32 { return float32(float32(blur) * f) }
 
-func shadowGeometryOf(w, h int, rc fcorners, s BoxShadow, num, denom int) shadowGeometry {
-	f := devScale(num, denom)
+func shadowGeometryOf(w, h int, rc fcorners, s BoxShadow, scale DeviceScale) shadowGeometry {
+	f := scale.float32()
 	g := shadowGeometry{box: frect{0, 0, float32(w), float32(h)}, rc: rc}
 	g.ox, g.oy = float32(float32(s.X)*f), float32(float32(s.Y)*f)
 	g.spread = float32(s.Spread) * f
@@ -765,10 +761,10 @@ func shadowGeometryOf(w, h int, rc fcorners, s BoxShadow, num, denom int) shadow
 		span = frect{sb.x0 - g.reach, sb.y0 - g.reach, sb.x1 + g.reach, sb.y1 + g.reach}
 	}
 	ext := s.reach()
-	x0 := max(int(math.Floor(float64(span.x0))), -divFloor(ext.Left*num, denom))
-	y0 := max(int(math.Floor(float64(span.y0))), -divFloor(ext.Top*num, denom))
-	x1 := max(x0, min(int(math.Ceil(float64(span.x1))), w+divFloor(ext.Right*num, denom)))
-	y1 := max(y0, min(int(math.Ceil(float64(span.y1))), h+divFloor(ext.Bottom*num, denom)))
+	x0 := max(int(math.Floor(float64(span.x0))), -divFloor(ext.Left*scale.Num, scale.Denom))
+	y0 := max(int(math.Floor(float64(span.y0))), -divFloor(ext.Top*scale.Num, scale.Denom))
+	x1 := max(x0, min(int(math.Ceil(float64(span.x1))), w+divFloor(ext.Right*scale.Num, scale.Denom)))
+	y1 := max(y0, min(int(math.Ceil(float64(span.y1))), h+divFloor(ext.Bottom*scale.Num, scale.Denom)))
 	g.x0, g.y0, g.w, g.h = x0, y0, x1-x0, y1-y0
 	return g
 }

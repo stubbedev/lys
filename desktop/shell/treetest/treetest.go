@@ -166,7 +166,7 @@ func Ink(w widget.Widget) int {
 	sz := widget.SizeWithin(w, widget.Size{W: 256, H: 256})
 	widget.ArrangeOwn(w, render.Rect{W: max(sz.W, 1), H: max(sz.H, 1)})
 	data := make([]byte, render.Stride(256)*256)
-	cv := render.NewScaled(data, render.Stride(256), 256, 256, 1, 1)
+	cv := render.NewScaled(data, render.Stride(256), 256, 256, render.DeviceScale{Num: 1, Denom: 1})
 	widget.PaintRoot(cv, w)
 	n := 0
 	for i := 3; i < len(data); i += 4 {

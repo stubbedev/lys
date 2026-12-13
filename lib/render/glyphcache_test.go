@@ -111,7 +111,7 @@ func TestGlyphAtlasReuse(t *testing.T) {
 	t.Run("device scale changes the key", func(t *testing.T) {
 		glyphs.DropAll()
 		data := make([]byte, Stride(320)*40)
-		cv2x := NewScaled(data, Stride(320), 320, 40, 2, 1)
+		cv2x := NewScaled(data, Stride(320), 320, 40, DeviceScale{Num: 2, Denom: 1})
 		tf.Draw(cv2x, tf.Shape("s", 16), 4, 30, RGB(255, 255, 255))
 		n := glyphs.Len()
 		cv1x, _ := newTestCanvas(320, 40)
@@ -146,7 +146,7 @@ func TestGlyphDrawPlacesInkAroundBaseline(t *testing.T) {
 		lw, lh := 200, 120 // logical canvas
 		dw, lhDev := lw*dev.num/dev.denom, lh*dev.num/dev.denom
 		data := make([]byte, Stride(dw)*lhDev)
-		cv := NewScaled(data, Stride(dw), dw, lhDev, dev.num, dev.denom)
+		cv := NewScaled(data, Stride(dw), dw, lhDev, DeviceScale{Num: dev.num, Denom: dev.denom})
 		tf.Draw(cv, tf.Shape("gx", 20), 10, lh-40, RGB(255, 255, 255))
 		bounds, count := inkBounds(data, Stride(dw), dw, lhDev)
 		if count == 0 {
@@ -246,7 +246,7 @@ func TestPlayingARecordedGlyphLooksNothingUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	shaped := face.Shape("resolved once", 14)
-	rec := NewRecorder(200, 40, 1, 1)
+	rec := NewRecorder(200, 40, DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
 	glyphLookups()
@@ -268,7 +268,7 @@ func TestRecordingAWarmLineLooksNothingUp(t *testing.T) {
 	}
 	shaped := face.Shape("resolved once, recorded twice", 14)
 	record := func() *List {
-		rec := NewRecorder(300, 40, 3, 2)
+		rec := NewRecorder(300, 40, DeviceScale{Num: 3, Denom: 2})
 		shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
 		return rec.Recording()
 	}
@@ -290,11 +290,11 @@ func TestRecordingALineAtANewScaleLooksItsGlyphsUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	shaped := face.Shape("rescaled", 14)
-	rec := NewRecorder(300, 40, 1, 1)
+	rec := NewRecorder(300, 40, DeviceScale{Num: 1, Denom: 1})
 	shaped.Draw(rec, 4, 20, RGB(0, 0, 0))
 	rec.Recording().End()
 	glyphLookups()
-	rescaled := NewRecorder(300, 40, 2, 1)
+	rescaled := NewRecorder(300, 40, DeviceScale{Num: 2, Denom: 1})
 	defer rescaled.Recording().End()
 	shaped.Draw(rescaled, 4, 20, RGB(0, 0, 0))
 	if n := glyphLookups(); n == 0 {
@@ -314,7 +314,7 @@ func TestARecordedLinePaintsWhatTheRasterPathPaints(t *testing.T) {
 	cv := New(direct, Stride(w), w, h)
 	shaped.Draw(cv, 4, 20, col)
 	shaped.Draw(cv, 4, 20, col)
-	rec := NewRecorder(w, h, 1, 1)
+	rec := NewRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	shaped.Draw(rec, 4, 20, col)
 	shaped.Draw(rec, 4, 20, col)

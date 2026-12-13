@@ -29,7 +29,7 @@ func TestFillPath(t *testing.T) {
 	}
 
 	data2 := make([]byte, Stride(40)*40)
-	scaled := NewScaled(data2, Stride(40), 40, 40, 2, 1)
+	scaled := NewScaled(data2, Stride(40), 40, 40, DeviceScale{Num: 2, Denom: 1})
 	scaled.FillPath(tri(), red)
 	if got := pxAt(data2, Stride(40), 30, 3); got != red {
 		t.Errorf("2x canvas at device (30,3) = %#08x, want red (logical 15,1.5)", uint32(got))

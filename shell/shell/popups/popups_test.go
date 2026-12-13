@@ -229,7 +229,7 @@ func (s *surface) pixel(x, y int) [4]byte {
 // render.Stride(surfaceW) bytes.
 func (s *surface) paint() []byte {
 	data := make([]byte, render.Stride(surfaceW)*surfaceH)
-	s.host.Paint(render.NewScaled(data, render.Stride(surfaceW), surfaceW, surfaceH, 1, 1))
+	s.host.Paint(render.NewScaled(data, render.Stride(surfaceW), surfaceW, surfaceH, render.DeviceScale{Num: 1, Denom: 1}))
 	return data
 }
 

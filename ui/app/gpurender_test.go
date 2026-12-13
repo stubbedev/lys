@@ -77,7 +77,7 @@ func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
 		lost := errors.New("device lost")
 		w.renderer = &gpuRenderer{
 			dmabufs: buffer.NewDmabufs(time.Now),
-			name:    dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), required: required,
+			name:    dev.Name(), rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), required: required,
 			render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, lost },
 		}
 		fakes := w.newBuffer
@@ -366,7 +366,7 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 	var wakes []time.Duration
 	r := &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), required: true,
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), required: true,
 		wake: func(d time.Duration) { wakes = append(wakes, d) },
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			carried = append(carried[:0], carry...)
@@ -446,7 +446,7 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 }
 
 func deviceRenderer(dev *gpu.Device) *gpuRenderer {
-	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {}}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
 	return r
 }

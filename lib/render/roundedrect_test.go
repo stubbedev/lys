@@ -27,7 +27,7 @@ func roundedShapes() []roundedShape {
 
 func (s roundedShape) canvas() *Canvas {
 	const w, h = 1100, 900
-	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, s.num, s.denom)
+	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: s.num, Denom: s.denom})
 	cv.Clear(cv.Rect(), RGB(240, 230, 220))
 	if !s.clip.Empty() {
 		cv.clip = cv.clip.Intersect(s.clip)
@@ -47,7 +47,7 @@ func TestRoundedRectEvaluatesItsDistanceOnlyAlongItsEdges(t *testing.T) {
 			want := s.canvas()
 			full := want.MapRect(s.r)
 			box := want.clip.Intersect(full)
-			rad := RoundedRadius(full, s.radii.TopLeft, s.num, s.denom)
+			rad := RoundedRadius(full, s.radii.TopLeft, DeviceScale{Num: s.num, Denom: s.denom})
 			for y := box.Y; y < box.Y+box.H; y++ {
 				for x := box.X; x < box.X+box.W; x++ {
 					blendCovF(want, x, y, s.col, EdgeCoverage(RoundRectDistance(float32(x)+0.5, float32(y)+0.5, full.box(), rad)))

@@ -102,17 +102,17 @@ func (c *Canvas) FillPath(p *Path, col Color) {
 	if p == nil || p.Empty() || col == 0 || c.clip.Empty() {
 		return
 	}
-	if r, radii, ok := p.RoundedRect(c.num, c.denom); ok {
+	if r, radii, ok := p.RoundedRect(c.scale); ok {
 		c.RoundedRectCorners(r, radii, col)
 		return
 	}
-	if m, at, ok := PathCoverageMask(p, c.num, c.denom); ok {
+	if m, at, ok := PathCoverageMask(p, c.scale); ok {
 		c.blendCoverage(m, at, col)
 		return
 	}
 	sc := takePathScratch()
 	defer pathScratches.Put(sc)
-	mask, box := sc.PathMask(p, c.clip, c.num, c.denom)
+	mask, box := sc.PathMask(p, c.clip, c.scale)
 	for y := range box.H {
 		c.blendMask(box.X, box.Y+y, mask.Pix[y*mask.Stride:y*mask.Stride+box.W], col)
 	}

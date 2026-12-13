@@ -364,7 +364,7 @@ func TestThePipelineCachePersistsAcrossDevices(t *testing.T) {
 func TestTargetsPreparedOnAWorkerReachFramesWithoutStoppingThem(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 32, 32)
-	rec := render.NewRecorder(32, 32, 1, 1)
+	rec := render.NewRecorder(32, 32, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(rec.Recording().End)
 	rec.Clear(rec.Rect(), render.RGB(1, 2, 3))
 	if err := d.Render(rec.Recording(), tg); err != nil {

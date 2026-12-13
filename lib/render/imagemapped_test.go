@@ -86,7 +86,7 @@ func TestDrawImageMappedRecordsWhatItDraws(t *testing.T) {
 	whole, sub, _ := noisyImages()
 	m := Translate(2.5, -1).Mul(Scale(1.4, 0.9))
 	for name, img := range map[string]image.Image{"whole": whole, "sub": sub} {
-		rec := NewRecorder(compositeW, compositeH, 120, 120)
+		rec := NewRecorder(compositeW, compositeH, DeviceScale{Num: 120, Denom: 120})
 		rec.DrawImageMapped(img, Rect{X: 0, Y: 0, W: 64, H: 64}, m)
 		l := rec.Recording()
 		got := New(make([]byte, Stride(compositeW)*compositeH), Stride(compositeW), compositeW, compositeH)

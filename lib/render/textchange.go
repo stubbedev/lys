@@ -8,17 +8,17 @@ const maxTextChangeGlyphs = 64
 
 // TextChange is the logical rect whose pixels differ between drawing a
 // with its pen at logical (ax, aBase) and drawing b at (bx, bBase), on
-// a canvas of device scale num/denom, as Draw draws them: the ink of
+// a canvas of scale, as Draw draws them: the ink of
 // every glyph one of the two draws that the other does not draw with
 // the same face and size at the same device pen, rounded out with a
 // device pixel for antialiasing. A glyph both draw at the same pen
 // lands the same pixels, so a clock's minute repaints its last digit
 // alone. ok is false when it cannot vouch for the rect: a glyph's
 // extents are unknown, or a line holds more than maxTextChangeGlyphs.
-func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num, denom int) (Rect, bool) {
+func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, scale DeviceScale) (Rect, bool) {
 	var pa, pb [maxTextChangeGlyphs]GlyphPen
-	na, oka := devicePens(a, ax, aBase, num, denom, &pa)
-	nb, okb := devicePens(b, bx, bBase, num, denom, &pb)
+	na, oka := devicePens(a, ax, aBase, scale, &pa)
+	nb, okb := devicePens(b, bx, bBase, scale, &pb)
 	if !oka || !okb {
 		return Rect{}, false
 	}
@@ -52,7 +52,7 @@ func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num,
 	if minX > maxX {
 		return Rect{}, true
 	}
-	dev := float64(num) / float64(denom)
+	dev := scale.float64()
 	l, t := int(math.Floor((minX-1)/dev)), int(math.Floor((minY-1)/dev))
 	r, btm := int(math.Ceil((maxX+1)/dev)), int(math.Ceil((maxY+1)/dev))
 	return Rect{X: l, Y: t, W: r - l, H: btm - t}, true
@@ -61,12 +61,12 @@ func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num,
 // devicePens fills pens with s's glyphs at their device pens, as Draw
 // places them with its pen at logical (x, baseline); false past
 // maxTextChangeGlyphs.
-func devicePens(s *ShapedText, x, baseline, num, denom int, pens *[maxTextChangeGlyphs]GlyphPen) (int, bool) {
+func devicePens(s *ShapedText, x, baseline int, scale DeviceScale, pens *[maxTextChangeGlyphs]GlyphPen) (int, bool) {
 	if s.glyphCount() > maxTextChangeGlyphs {
 		return 0, false
 	}
-	dev := float64(num) / float64(denom)
-	base := float64(divFloor(2*baseline*num+denom, 2*denom))
+	dev := scale.float64()
+	base := float64(divFloor(2*baseline*scale.Num+scale.Denom, 2*scale.Denom))
 	n := 0
 	for _, p := range s.pens(float64(float64(x)*dev), base, dev) {
 		pens[n] = p

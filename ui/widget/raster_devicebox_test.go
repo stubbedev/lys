@@ -24,7 +24,7 @@ func patternRGBA(w, h int) *image.RGBA {
 func paintBoxAt(w Widget, paint func(cv *render.Canvas), x, y int) []byte {
 	stride := render.Stride(gridCanvas)
 	data := make([]byte, stride*gridCanvas)
-	cv := render.NewScaled(data, stride, gridCanvas, gridCanvas, gridNum, gridDenom)
+	cv := render.NewScaled(data, stride, gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom})
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	SizeWithin(w, Size{W: gridSide, H: gridSide})
 	w.Arrange(render.Rect{X: x, Y: y, W: gridSide, H: gridSide})

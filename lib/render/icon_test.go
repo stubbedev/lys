@@ -589,7 +589,7 @@ func solidIcon(px int) *Icon {
 	for i := range img.Pix {
 		img.Pix[i] = 0xff
 	}
-	return stillIcon(img, 0, 0)
+	return stillIcon(img, DeviceScale{})
 }
 
 // An icon rasterized at a device scale covers its logical size on a
@@ -605,17 +605,17 @@ func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 		m          Affine
 		want       Rect
 	}{
-		{"native 1.5x", solidIcon(30).AtScale(180, 120), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1.5x turned", solidIcon(30).AtScale(180, 120), 180, 120, Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"2x raster on 1.5x", solidIcon(40).AtScale(240, 120), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1.5x", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1.5x turned", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), 180, 120, Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"2x raster on 1.5x", solidIcon(40).AtScale(DeviceScale{Num: 240, Denom: 120}), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
 		{"logical 20 on 1.5x", solidIcon(20), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1x", solidIcon(20).AtScale(120, 120), 120, 120, Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
+		{"native 1x", solidIcon(20).AtScale(DeviceScale{Num: 120, Denom: 120}), 120, 120, Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
 	} {
 		for _, recorded := range []bool{false, true} {
 			data := make([]byte, Stride(w)*h)
-			cv := NewScaled(data, Stride(w), w, h, tc.num, tc.denom)
+			cv := NewScaled(data, Stride(w), w, h, DeviceScale{Num: tc.num, Denom: tc.denom})
 			if recorded {
-				rec := NewRecorder(w, h, tc.num, tc.denom)
+				rec := NewRecorder(w, h, DeviceScale{Num: tc.num, Denom: tc.denom})
 				tc.ic.DrawXformed(rec, 10, 10, tc.m)
 				rec.Recording().Raster(cv)
 			} else {
@@ -626,10 +626,10 @@ func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 			}
 		}
 	}
-	if lw, lh := solidIcon(17).AtScale(150, 120).LogicalSize(); lw != 13 || lh != 13 {
+	if lw, lh := solidIcon(17).AtScale(DeviceScale{Num: 150, Denom: 120}).LogicalSize(); lw != 13 || lh != 13 {
 		t.Errorf("a 17px raster at 1.25x covers %dx%d logical, want the 13 it was made for", lw, lh)
 	}
-	if got := solidIcon(30).AtScale(180, 120).Tint(0xff102030); !got.native(3, 2) {
+	if got := solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}).Tint(0xff102030); !got.native(DeviceScale{Num: 3, Denom: 2}) {
 		t.Error("Tint dropped the raster scale")
 	}
 }

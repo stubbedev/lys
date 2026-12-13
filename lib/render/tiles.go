@@ -27,14 +27,14 @@ type TileGeometry struct {
 }
 
 // TileGeometryOf lays t out over clip's rounded outline (radii in
-// logical pixels) at device scale num/denom; false for an empty tile.
-func TileGeometryOf(t Tile, clip Rect, radii Corners, num, denom int) (TileGeometry, bool) {
+// logical pixels) at scale; false for an empty tile.
+func TileGeometryOf(t Tile, clip Rect, radii Corners, scale DeviceScale) (TileGeometry, bool) {
 	if t.W <= 0 || t.H <= 0 {
 		return TileGeometry{}, false
 	}
-	c := Canvas{num: num, denom: denom}
+	c := Canvas{scale: scale}
 	b, rc := c.devBox(clip, radii)
-	s := devScale(num, denom)
+	s := scale.float32()
 	w, h := float32(float32(t.W)*s), float32(float32(t.H)*s)
 	px, py := w+float32(float32(t.GapX)*s), h+float32(float32(t.GapY)*s)
 	return TileGeometry{
@@ -84,7 +84,7 @@ func (c *Canvas) PaintImageTiles(img image.Image, t Tile, clip Rect, radii Corne
 	if ib.Empty() {
 		return
 	}
-	g, ok := TileGeometryOf(t, clip, radii, c.num, c.denom)
+	g, ok := TileGeometryOf(t, clip, radii, c.scale)
 	if !ok {
 		return
 	}
@@ -112,11 +112,11 @@ func (c *Canvas) PaintGradientTiles(g Gradient, t Tile, clip Rect, radii Corners
 	if len(g.Stops) == 0 {
 		return
 	}
-	m, ok := g.TileMap(t, c.num, c.denom)
+	m, ok := g.TileMap(t, c.scale)
 	if !ok {
 		return
 	}
-	tg, ok := TileGeometryOf(t, clip, radii, c.num, c.denom)
+	tg, ok := TileGeometryOf(t, clip, radii, c.scale)
 	if !ok {
 		return
 	}
@@ -124,11 +124,11 @@ func (c *Canvas) PaintGradientTiles(g Gradient, t Tile, clip Rect, radii Corners
 	c.paintTiles(tg, func(u, v float32) Color { return s.sample(m.At(u, v)) })
 }
 
-// TileMap is g's mapping over one tile of t at device scale num/denom:
+// TileMap is g's mapping over one tile of t at scale:
 // a box at the origin, sampled at a pixel's offset into its tile;
 // false when it is degenerate.
-func (g Gradient) TileMap(t Tile, num, denom int) (GradientMap, bool) {
-	s := devScale(num, denom)
+func (g Gradient) TileMap(t Tile, scale DeviceScale) (GradientMap, bool) {
+	s := scale.float32()
 	return g.mapping(frect{0, 0, float32(t.W) * s, float32(t.H) * s}, s)
 }
 

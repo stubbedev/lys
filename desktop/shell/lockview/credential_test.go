@@ -183,7 +183,7 @@ func TestThePeekIconsNeedNoDiskAfterThePromptIsBuilt(t *testing.T) {
 		num, denom := scale[0], scale[1]
 		p := newPrompt(Options{Font: treetest.Font(t)}, func(string) {})
 		pix := make([]byte, 4*64*64)
-		cv := render.NewScaled(pix, 4*64, 64, 64, num, denom)
+		cv := render.NewScaled(pix, 4*64, 64, 64, render.DeviceScale{Num: num, Denom: denom})
 		widget.SetDeviceScale(p.Reveal, num, denom)
 		waittest.Until(t, func() bool {
 			if widget.ThemeIconPreloaded(peekReveal, p.iconPx, num, denom) && widget.ThemeIconPreloaded(peekConceal, p.iconPx, num, denom) {

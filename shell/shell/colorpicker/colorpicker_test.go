@@ -224,7 +224,7 @@ func TestSurfacePaintsTheFrame(t *testing.T) {
 	l := &surface{p: &Picker{}, frame: loupe.NewFrame(render.NewStillImage(frame)), logical: image.Pt(60, 40)}
 	l.Arrange(render.Rect{W: 60, H: 40})
 	data := make([]byte, render.Stride(120)*80)
-	cv := render.NewScaled(data, render.Stride(120), 120, 80, 2, 1)
+	cv := render.NewScaled(data, render.Stride(120), 120, 80, render.DeviceScale{Num: 2, Denom: 1})
 	if n := testing.AllocsPerRun(100, func() { l.Paint(cv) }); n != 0 {
 		t.Errorf("a paint allocates %v times, want never", n)
 	}

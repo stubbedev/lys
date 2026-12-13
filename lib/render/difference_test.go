@@ -87,7 +87,7 @@ func TestDifferencesCoverEveryDifferingPixelOnce(t *testing.T) {
 }
 
 func TestDifferencesOfRecordedLayersAreUnknown(t *testing.T) {
-	rec := NewRecorder(64, 64, 120, 120)
+	rec := NewRecorder(64, 64, DeviceScale{Num: 120, Denom: 120})
 	a, b := rec.Layer(nil, rec.Rect()), rec.Layer(nil, rec.Rect())
 	if got, ok := a.Differences(b, rec.Rect(), nil); ok || got != nil {
 		t.Errorf("recorded layers compared: %v, %v", got, ok)
@@ -97,7 +97,7 @@ func TestDifferencesOfRecordedLayersAreUnknown(t *testing.T) {
 func TestUnmapRectCoversTheDevicePixels(t *testing.T) {
 	r := rand.New(rand.NewPCG(9, 1))
 	for _, num := range []int{120, 150, 180, 240} {
-		c := NewScaled(make([]byte, Stride(8)*8), Stride(8), 8, 8, num, 120)
+		c := NewScaled(make([]byte, Stride(8)*8), Stride(8), 8, 8, DeviceScale{Num: num, Denom: 120})
 		for range 200 {
 			dev := Rect{X: r.IntN(500) - 50, Y: r.IntN(500) - 50, W: 1 + r.IntN(300), H: 1 + r.IntN(300)}
 			logical := c.UnmapRect(dev)

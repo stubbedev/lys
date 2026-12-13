@@ -35,7 +35,7 @@ func TestLabelTextDecoration(t *testing.T) {
 		host := NewBox(Column, 0, 0)
 		host.Append(l, false)
 		data := make([]byte, render.Stride(80)*30)
-		cv := render.NewScaled(data, render.Stride(80), 80, 30, 1, 1)
+		cv := render.NewScaled(data, render.Stride(80), 80, 30, render.DeviceScale{Num: 1, Denom: 1})
 		cv.Clear(cv.Rect(), 0)
 		SizeWithin(host, Size{W: 80, H: 30})
 		host.Arrange(render.Rect{W: 80, H: 30})
@@ -83,7 +83,7 @@ func TestCheckButtonThemedMark(t *testing.T) {
 	}
 	c.SetChecked(true)
 	data := make([]byte, render.Stride(40)*40)
-	cv := render.NewScaled(data, render.Stride(40), 40, 40, 1, 1)
+	cv := render.NewScaled(data, render.Stride(40), 40, 40, render.DeviceScale{Num: 1, Denom: 1})
 	c.Paint(cv)
 	if c.mark == nil || c.markName != "face-symbolic" {
 		t.Fatal("a checked check did not build its themed mark")

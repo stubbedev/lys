@@ -38,7 +38,7 @@ func TestDamagedEffectPixelsMatchTheFullFrameAndCostOnlyTheirArea(t *testing.T) 
 	render.EllipsePath(&curve, 200, 150, 170, 120)
 	for _, amount := range []float64{0, 3, 26} {
 		for _, path := range []*render.Path{nil, &rrect, &curve} {
-			rec := render.NewRecorder(w, h, 1, 1)
+			rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			effectFrame(rec, region, amount, path)
 			if err := d.Render(rec.Recording(), tg); err != nil {
 				t.Fatal(err)
@@ -49,7 +49,7 @@ func TestDamagedEffectPixelsMatchTheFullFrameAndCostOnlyTheirArea(t *testing.T) 
 			}
 			rec.Recording().End()
 
-			rec = render.NewRecorder(w, h, 1, 1)
+			rec = render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			prev := rec.PushClipDevice(damage)
 			effectFrame(rec, region, amount, path)
 			rec.PopClip(prev)
@@ -78,7 +78,7 @@ func TestDamagedEffectPixelsMatchTheFullFrameAndCostOnlyTheirArea(t *testing.T) 
 func TestDrawsSamplingNothingJoinTheStepAround(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
-	rec := render.NewRecorder(64, 64, 1, 1)
+	rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	img := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 8, 8)))
 	for i := range 8 {
 		rec.FillRectDevice(render.Rect{X: i, Y: i, W: 4, H: 4}, render.RGB(1, 2, 3))
@@ -94,7 +94,7 @@ func TestDrawsSamplingNothingJoinTheStepAround(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &d.frame
-	f.d, f.target, f.num, f.denom, f.err = d, tg, 1, 1, nil
+	f.d, f.target, f.scale, f.err = d, tg, render.DeviceScale{Num: 1, Denom: 1}, nil
 	f.clear()
 	f.stats.reset()
 	rec.Recording().Play(f)
@@ -107,7 +107,7 @@ func TestDrawsSamplingNothingJoinTheStepAround(t *testing.T) {
 func TestARenderPassCoversTheDamageAlone(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
-	rec := render.NewRecorder(64, 64, 1, 1)
+	rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	prev := rec.PushClipDevice(render.Rect{X: 8, Y: 9, W: 4, H: 5})
 	rec.Clear(rec.Rect(), render.RGB(1, 2, 3))
 	rec.PopClip(prev)

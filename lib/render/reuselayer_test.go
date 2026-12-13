@@ -18,7 +18,7 @@ func reusedScene(cv *Canvas, kept **Layer) bool {
 	cv.Composite(*kept, region, Rotate(9).About(24, 20), 0.8)
 	area := cv.MapRect(Rect{X: 2, Y: 30, W: 56, H: 28})
 	s := cv.ScratchLayer(area)
-	s.Canvas().Composite(*kept, region, Translate(0, 26*float64(cv.num)/float64(cv.denom)), 1)
+	s.Canvas().Composite(*kept, region, Translate(0, 26*float64(cv.scale.Num)/float64(cv.scale.Denom)), 1)
 	cv.DrawLayer(s, cv.MapRect(Rect{X: 2, Y: 40, W: 56, H: 10}), BlendNormal)
 	s.Release()
 	return reused
@@ -27,11 +27,11 @@ func reusedScene(cv *Canvas, kept **Layer) bool {
 func TestALayerReusedInTheNextListCompositesAsFirstRecorded(t *testing.T) {
 	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
 		w, h := 60*sc[0]/sc[1], 60*sc[0]/sc[1]
-		rec := NewRecorder(w, h, sc[0], sc[1])
+		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 		var kept, direct *Layer
 		var frames [2][]byte
 		for frame := range frames {
-			rec.ResetRecorder(w, h, sc[0], sc[1])
+			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			reused := reusedScene(rec, &kept)
 			if reused != (frame == 1) {
 				t.Fatalf("scale %d/%d frame %d: ReuseLayer = %v", sc[0], sc[1], frame, reused)
@@ -45,9 +45,9 @@ func TestALayerReusedInTheNextListCompositesAsFirstRecorded(t *testing.T) {
 				}
 			}
 			frames[frame] = make([]byte, Stride(w)*h)
-			rec.Recording().Raster(NewScaled(frames[frame], Stride(w), w, h, sc[0], sc[1]))
+			rec.Recording().Raster(NewScaled(frames[frame], Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
 			want := make([]byte, Stride(w)*h)
-			if reusedScene(NewScaled(want, Stride(w), w, h, sc[0], sc[1]), &direct) != (frame == 1) {
+			if reusedScene(NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}), &direct) != (frame == 1) {
 				t.Fatalf("scale %d/%d frame %d: the raster ReuseLayer disagrees", sc[0], sc[1], frame)
 			}
 			if !bytes.Equal(want, frames[frame]) {
@@ -81,7 +81,7 @@ func TestReuseLayerOnARasterCanvasNeedsTheSameLiveLayer(t *testing.T) {
 	if layerCanvas(9, 8, 0).ReuseLayer(l, region) {
 		t.Error("a layer of another size was reused")
 	}
-	if NewScaled(make([]byte, Stride(8)*8), Stride(8), 8, 8, 2, 1).ReuseLayer(l, region) {
+	if NewScaled(make([]byte, Stride(8)*8), Stride(8), 8, 8, DeviceScale{Num: 2, Denom: 1}).ReuseLayer(l, region) {
 		t.Error("a layer of another scale was reused")
 	}
 	if c.ReuseLayer(l, Rect{W: 8, H: 8}) {
@@ -101,7 +101,7 @@ func TestReuseLayerOnARasterCanvasNeedsTheSameLiveLayer(t *testing.T) {
 func TestReuseLayerOnARecordingNeedsAPlayedBacking(t *testing.T) {
 	const w, h = 16, 16
 	region := Rect{X: 2, Y: 2, W: 8, H: 8}
-	rec := NewRecorder(w, h, 1, 1)
+	rec := NewRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	play := func() {
 		rec.Recording().Raster(New(make([]byte, Stride(w)*h), Stride(w), w, h))
 	}
@@ -110,24 +110,24 @@ func TestReuseLayerOnARecordingNeedsAPlayedBacking(t *testing.T) {
 		t.Error("a layer no List has played was reused")
 	}
 	play()
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	if !rec.ReuseLayer(l, region) {
 		t.Fatal("a played layer was not reused")
 	}
 	if n := rec.Recording().Len(); n != 0 {
 		t.Errorf("reuse recorded %d calls", n)
 	}
-	rec.ResetRecorder(w, h, 2, 1)
+	rec.ResetRecorder(w, h, DeviceScale{Num: 2, Denom: 1})
 	if rec.ReuseLayer(l, region) {
 		t.Error("a layer played at another scale was reused")
 	}
-	rec.ResetRecorder(w+1, h, 1, 1)
+	rec.ResetRecorder(w+1, h, DeviceScale{Num: 1, Denom: 1})
 	if rec.ReuseLayer(l, region) {
 		t.Error("a layer played at another size was reused")
 	}
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	l = rec.Layer(l, region)
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	if rec.ReuseLayer(l, region) {
 		t.Error("a layer recorded again but not played was reused")
 	}
@@ -138,7 +138,7 @@ func TestReuseLayerOnARecordingNeedsAPlayedBacking(t *testing.T) {
 	if backing.buf != nil || l.Backing() != nil {
 		t.Error("Free kept the recorded layer's raster backing")
 	}
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, DeviceScale{Num: 1, Denom: 1})
 	if rec.ReuseLayer(l, region) {
 		t.Error("a freed layer was reused")
 	}

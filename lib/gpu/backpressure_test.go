@@ -13,7 +13,7 @@ import (
 func TestRenderRefusesAFrameWithoutWaitingWhenTheGPUIsBehind(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestRenderRefusesAFrameWithoutWaitingWhenTheGPUIsBehind(t *testing.T) {
 func TestARunOfSmallSegmentsAloneDropsALargeStagingBuffer(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	big := func() {
 		t.Helper()
 		img := image.NewRGBA(image.Rect(0, 0, 600, 600))
@@ -81,7 +81,7 @@ func TestARunOfSmallSegmentsAloneDropsALargeStagingBuffer(t *testing.T) {
 func TestAFrameAsksTheFencesOnce(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestAWaitOnACPUDeviceOutlastsRoundsWhileTheDeviceWorks(t *testing.T) {
 	}
 	const w, h, layers = 1024, 1024, 16
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	for i := range layers {
 		rec.FillRect(rec.Rect(), render.RGBA(uint8(i), 0x40, 0x80, 0x10))
 	}
@@ -195,7 +195,7 @@ func TestTheProcessCPUTimeAdvancesWithTheWorkTheProcessDoes(t *testing.T) {
 func TestAwaitRoomWaitsUntilRenderTakesAFrame(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}

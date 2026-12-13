@@ -10,7 +10,7 @@ import (
 func recordedOps(root Widget) int {
 	SizeWithin(root, Size{W: 40, H: 40})
 	root.Arrange(render.Rect{W: 40, H: 40})
-	rec := render.NewRecorder(40, 40, 1, 1)
+	rec := render.NewRecorder(40, 40, render.DeviceScale{Num: 1, Denom: 1})
 	PaintChild(rec, root)
 	return rec.Recording().Len()
 }

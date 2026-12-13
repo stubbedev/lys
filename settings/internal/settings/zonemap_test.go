@@ -279,7 +279,7 @@ func TestTheMapDrawsItsLandBandAndPinsInEitherTheme(t *testing.T) {
 			}
 			direct := make([]byte, stride*h)
 			draw(render.New(direct, stride, w, h))
-			rec := render.NewRecorder(w, h, 1, 1)
+			rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			draw(rec)
 			replayed := make([]byte, stride*h)
 			rec.Recording().Raster(render.New(replayed, stride, w, h))

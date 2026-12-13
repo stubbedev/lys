@@ -22,28 +22,28 @@ import (
 type Icon struct {
 	img   StillImage
 	drawn image.Image
-	// num and denom are the device scale the raster was made at, num
-	// device pixels per denom logical ones; zero for logical pixels.
-	num, denom int
-	states     *StatefulIcon
+	// scale is the device scale the raster was made at; zero for
+	// logical pixels.
+	scale  DeviceScale
+	states *StatefulIcon
 }
 
-func stillIcon(rgba *image.RGBA, num, denom int) *Icon {
+func stillIcon(rgba *image.RGBA, scale DeviceScale) *Icon {
 	img := NewStillImage(rgba)
-	return &Icon{img: img, drawn: img, num: num, denom: denom}
+	return &Icon{img: img, drawn: img, scale: scale}
 }
 
-// AtScale returns the icon marked as rasterized at num device pixels
-// per denom logical pixels (an icon drawn crisp on a 1.5x output is
+// AtScale returns the icon marked as rasterized at the device scale
+// scale (an icon drawn crisp on a 1.5x output is
 // rasterized at 1.5 times its logical size). It shares the raster. A
 // draw on a canvas of that scale blits the pixels one to one; at any
 // other scale they resample into the logical box. It panics on a
 // non-positive scale, which is a programming error.
-func (i *Icon) AtScale(num, denom int) *Icon {
-	if num <= 0 || denom <= 0 {
-		panic(fmt.Sprintf("render: invalid icon scale %d/%d", num, denom))
+func (i *Icon) AtScale(scale DeviceScale) *Icon {
+	if !scale.valid() {
+		panic(fmt.Sprintf("render: invalid icon scale %d/%d", scale.Num, scale.Denom))
 	}
-	return &Icon{img: i.img, drawn: i.drawn, num: num, denom: denom, states: i.states}
+	return &Icon{img: i.img, drawn: i.drawn, scale: scale, states: i.states}
 }
 
 // Stateful is the icon's states and motion when it was loaded from a
@@ -56,16 +56,16 @@ func (i *Icon) Stateful() *StatefulIcon { return i.states }
 // that size.
 func (i *Icon) LogicalSize() (int, int) {
 	w, h := i.Size()
-	if i.num == 0 {
+	if i.scale.Num == 0 {
 		return w, h
 	}
-	return w * i.denom / i.num, h * i.denom / i.num
+	return w * i.scale.Denom / i.scale.Num, h * i.scale.Denom / i.scale.Num
 }
 
-// native reports whether the raster was made at the device scale
-// num/denom, so it blits one to one.
-func (i *Icon) native(num, denom int) bool {
-	return i.num != 0 && i.num*denom == num*i.denom
+// native reports whether the raster was made at scale, so it blits one
+// to one.
+func (i *Icon) native(scale DeviceScale) bool {
+	return i.scale.Num != 0 && i.scale.Num*scale.Denom == scale.Num*i.scale.Denom
 }
 
 // LoadSVG rasterizes SVG icon data at w x h pixels. The icon's viewBox is
@@ -78,7 +78,7 @@ func LoadSVG(data []byte, w, h int) (*Icon, error) {
 		return nil, err
 	}
 	doc.draw(img, m)
-	return stillIcon(img, 0, 0), nil
+	return stillIcon(img, DeviceScale{}), nil
 }
 
 // LoadSymbolicSVG rasterizes a symbolic icon from its stroke source, the
@@ -96,7 +96,7 @@ func LoadSymbolicSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 		return nil, err
 	}
 	doc.draw(img, snapStrokes(doc, m, w, h, weight))
-	return stillIcon(img, 0, 0), nil
+	return stillIcon(img, DeviceScale{}), nil
 }
 
 func fitSVG(data []byte, w, h int) (*svgDoc, *image.RGBA, rasterx.Matrix2D, error) {
@@ -188,7 +188,7 @@ func IconFromImage(src image.Image, w, h int) (*Icon, error) {
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	xdraw.CatmullRom.Scale(img, img.Bounds(), src, src.Bounds(), xdraw.Over, nil)
-	return stillIcon(img, 0, 0), nil
+	return stillIcon(img, DeviceScale{}), nil
 }
 
 // IconFromARGB32 decodes a width x height raster of 32-bit ARGB pixels
@@ -233,7 +233,7 @@ func (i *Icon) Tint(tint Color) *Icon {
 	b := i.img.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	TintInto(out, i.img.RGBA, tint)
-	tinted := stillIcon(out, i.num, i.denom)
+	tinted := stillIcon(out, i.scale)
 	tinted.states = i.states
 	return tinted
 }
@@ -274,10 +274,10 @@ func (i *Icon) At(x, y int) color.Color { return i.img.At(x, y) }
 // into the logical box.
 func (i *Icon) Draw(cv *Canvas, x, y int) {
 	switch {
-	case i.num == 0:
+	case i.scale.Num == 0:
 		cv.DrawImage(i.drawn, x, y)
-	case i.native(cv.num, cv.denom):
-		cv.DrawImageDevice(i.drawn, divFloor(x*cv.num, cv.denom), divFloor(y*cv.num, cv.denom))
+	case i.native(cv.scale):
+		cv.DrawImageDevice(i.drawn, divFloor(x*cv.scale.Num, cv.scale.Denom), divFloor(y*cv.scale.Num, cv.scale.Denom))
 	default:
 		w, h := i.LogicalSize()
 		cv.DrawImageRect(i.drawn, Rect{X: x, Y: y, W: w, H: h})
@@ -295,7 +295,7 @@ func (i *Icon) DrawRotated(cv *Canvas, x, y int, deg float64) {
 // m: the icon's corners mapped forward about its center, padded a
 // device pixel, since bilinear sampling reaches one past the exact
 // footprint at the edges and corners.
-func (i *Icon) xformSpan(x, y int, m Affine, num, denom int) Rect {
+func (i *Icon) xformSpan(x, y int, m Affine, scale DeviceScale) Rect {
 	w, h := i.LogicalSize()
 	cx := float64(x) + float64(float64(w)/2)
 	cy := float64(y) + float64(float64(h)/2)
@@ -308,7 +308,7 @@ func (i *Icon) xformSpan(x, y int, m Affine, num, denom int) Rect {
 		y1 = math.Max(y1, py)
 	}
 	x0, y0, x1, y1 = x0-1, y0-1, x1+1, y1+1
-	fx := func(l float64) int { return divFloor(int(l*float64(num)), denom) }
+	fx := func(l float64) int { return divFloor(int(l*float64(scale.Num)), scale.Denom) }
 	l, t := fx(cx+x0), fx(cy+y0)
 	return Rect{X: l, Y: t, W: fx(cx+x1) + 2 - l, H: fx(cy+y1) + 2 - t}
 }
@@ -332,25 +332,25 @@ func (i *Icon) DrawXformed(cv *Canvas, x, y int, m Affine) {
 		cv.rounded(func() { i.DrawXformed(cv, x, y, m) })
 		return
 	}
-	num, denom := cv.DeviceScale()
-	mp, ok := MappedOf(i.Xform(x, y, m, num, denom))
+	scale := cv.DeviceScale()
+	mp, ok := MappedOf(i.Xform(x, y, m, scale))
 	if !ok {
 		return
 	}
 	b := i.img.Bounds()
-	span := i.xformSpan(x, y, m, num, denom).Intersect(cv.clip).Intersect(cv.Rect())
+	span := i.xformSpan(x, y, m, scale).Intersect(cv.clip).Intersect(cv.Rect())
 	cv.blendMapped(span, Rect{W: b.Dx(), H: b.Dy()}, &mp, texels{at: i.texel})
 }
 
 // Xform is the map DrawXformed draws the icon at (x, y) through m with:
 // icon pixels scaled to its logical size, about the icon's center,
 // through m (logical pixels), placed at the unturned draw's center and
-// scaled to device pixels at num/denom.
-func (i *Icon) Xform(x, y int, m Affine, num, denom int) M3 {
+// scaled to device pixels at scale.
+func (i *Icon) Xform(x, y int, m Affine, scale DeviceScale) M3 {
 	pw, ph := i.Size()
 	lw, lh := i.LogicalSize()
 	w, h := float64(lw), float64(lh)
-	f := float64(num) / float64(denom)
+	f := scale.float64()
 	toDevice := Scale(f, f).Mul(Translate(float64(x)+float64(w/2), float64(y)+float64(h/2)))
 	toLogical := Scale(w/float64(pw), h/float64(ph))
 	return Affine3(toDevice.Mul(m).Mul(Translate(-w/2, -h/2)).Mul(toLogical))

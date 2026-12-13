@@ -22,7 +22,7 @@ func glassOver(t *testing.T, under func(cv *render.Canvas)) (glass, plain []byte
 		SizeWithin(root, Size{W: 120, H: 80})
 		root.Arrange(render.Rect{W: 120, H: 80})
 		buf := make([]byte, render.Stride(120)*80)
-		cv := render.NewScaled(buf, render.Stride(120), 120, 80, 3, 2)
+		cv := render.NewScaled(buf, render.Stride(120), 120, 80, render.DeviceScale{Num: 3, Denom: 2})
 		under(cv)
 		root.Paint(cv)
 		return buf
@@ -61,7 +61,7 @@ func glassOps(t *testing.T, under func(cv *render.Canvas)) int {
 	root := NewBox(Column, 20, 20).Append(card, false)
 	SizeWithin(root, Size{W: 120, H: 80})
 	root.Arrange(render.Rect{W: 120, H: 80})
-	rec := render.NewRecorder(180, 120, 3, 2)
+	rec := render.NewRecorder(180, 120, render.DeviceScale{Num: 3, Denom: 2})
 	rec.ClearDevice(rec.Rect(), 0)
 	under(rec)
 	root.Paint(rec)

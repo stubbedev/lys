@@ -186,7 +186,7 @@ func (j PrintJob) writePDF(out io.Writer, setup PageSetup) error {
 	size := pdf.Size{W: pdf.Millimetres(wmm), H: pdf.Millimetres(hmm)}
 	for i := range n {
 		clear(data)
-		j.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, layout.DPI, cssDPI), i, layout)
+		j.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: layout.DPI, Denom: cssDPI}), i, layout)
 		canvasToRGBA(page.Pix, data)
 		if err := doc.AddPage(size, page); err != nil {
 			return fmt.Errorf("app: print %q page %d: %w", j.Title, i+1, err)

@@ -1253,7 +1253,7 @@ func (w *hostWindow) draw() bool {
 		incomplete = outcome == buffer.FrameIncomplete
 		w.paintedPixels = repaint.Area(regions)
 	} else {
-		cv := w.canvas.Reset(b.Data, b.Stride, b.Width, b.Height, w.devNum(), scale.Denom)
+		cv := w.canvas.Reset(b.Data, b.Stride, b.Width, b.Height, render.DeviceScale{Num: w.devNum(), Denom: scale.Denom})
 		w.paintRegions(cv, regions)
 		w.paintedPixels = cv.Touched()
 	}

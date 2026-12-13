@@ -121,7 +121,7 @@ func (r *Region) PlanBlits(b, front *buffer.Buffer, num int) {
 			r.pending = append(r.pending, m.View)
 			continue
 		}
-		r.blits = append(r.blits, blit{m.View, render.MapRect(m.View, num, scale.Denom), m.DX * num / scale.Denom, m.DY * num / scale.Denom})
+		r.blits = append(r.blits, blit{m.View, render.MapRect(m.View, render.DeviceScale{Num: num, Denom: scale.Denom}), m.DX * num / scale.Denom, m.DY * num / scale.Denom})
 	}
 	r.moves = r.moves[:0]
 }
@@ -244,7 +244,7 @@ func (r *Region) Plan(b *buffer.Buffer, num int, carried render.Rect) (rects []r
 	r.changed.Clear()
 	r.regions.Clear()
 	for _, d := range r.pending {
-		if d = render.MapRect(d, num, scale.Denom).Intersect(bounds); !d.Empty() {
+		if d = render.MapRect(d, render.DeviceScale{Num: num, Denom: scale.Denom}).Intersect(bounds); !d.Empty() {
 			rects = append(rects, d)
 			r.changed.Add(d)
 			r.regions.Add(d)
@@ -283,7 +283,7 @@ func (r *Region) Refuse() {
 // anyway, so copying them forward first is work thrown away.
 func (r *Region) DropCovered(b *buffer.Buffer, num int) {
 	for i := range r.pending {
-		owed := render.MapRect(r.pending[i], num, scale.Denom)
+		owed := render.MapRect(r.pending[i], render.DeviceScale{Num: num, Denom: scale.Denom})
 		for at := 0; at < len(b.Stale.Rects()); {
 			if stale := b.Stale.Rects()[at]; owed.Intersect(stale) == stale {
 				b.Stale.Remove(at)

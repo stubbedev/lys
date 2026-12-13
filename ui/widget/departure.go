@@ -114,8 +114,8 @@ func (b *Box) paintDepartures(cv *render.Canvas) {
 		}
 		d.layer = cv.Layer(d.layer, dev)
 		paintOwn(d.layer.Canvas(), d.w)
-		num, denom := cv.DeviceScale()
-		f := float64(num) / float64(denom)
+		sc := cv.DeviceScale()
+		f := float64(sc.Num) / float64(sc.Denom)
 		prev := cv.PushClip(shown)
 		cv.Composite(d.layer, dev, render.Translate(float64(d.from.X-t.X)*f, float64(d.from.Y-t.Y)*f), d.left)
 		cv.PopClip(prev)

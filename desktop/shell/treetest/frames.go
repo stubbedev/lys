@@ -291,10 +291,10 @@ func (d *Frames) size(w, h, num int) {
 		d.exposed = append(d.exposed, render.Rect{Y: oh, W: dw, H: dh - oh})
 	}
 	if d.cv == nil {
-		d.cv = render.NewScaled(d.buf, ns, dw, dh, num, 120)
+		d.cv = render.NewScaled(d.buf, ns, dw, dh, render.DeviceScale{Num: num, Denom: 120})
 	}
 	if d.mode != DrawRaster && d.rec == nil {
-		d.rec = render.NewRecorder(dw, dh, num, 120)
+		d.rec = render.NewRecorder(dw, dh, render.DeviceScale{Num: num, Denom: 120})
 	}
 	if d.mode != DrawGPU {
 		return
@@ -345,7 +345,7 @@ func (d *Frames) CheckWhole(t testing.TB) {
 	}
 	stride := render.Stride(d.dw)
 	want := make([]byte, stride*d.dh)
-	cv := render.NewScaled(want, stride, d.dw, d.dh, d.num, 120)
+	cv := render.NewScaled(want, stride, d.dw, d.dh, render.DeviceScale{Num: d.num, Denom: 120})
 	cv.ClearDevice(cv.Rect(), d.bg)
 	cv.BeginOverlays()
 	widget.PaintRoot(cv, d.root)
@@ -393,7 +393,7 @@ func (d *Frames) Shown(t testing.TB, r render.Rect) *image.RGBA {
 }
 
 // DeviceRect is r, in the window's logical pixels, on the device grid.
-func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, d.num, 120) }
+func (d *Frames) DeviceRect(r render.Rect) render.Rect { return render.MapRect(r, render.DeviceScale{Num: d.num, Denom: 120}) }
 
 func (d *Frames) tick() {
 	now := time.Unix(0, frameClock.ns.Add(int64(time.Second/120)))
@@ -497,7 +497,7 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 	st.Buffers, d.buffers = d.buffers, 0
 	for _, m := range moves {
 		st.Moves++
-		view := render.MapRect(m.View, d.num, 120)
+		view := render.MapRect(m.View, render.DeviceScale{Num: d.num, Denom: 120})
 		if m.DX*d.num%120 != 0 || m.DY*d.num%120 != 0 || d.mode == DrawGPU && !carries {
 			regions = append(regions, view)
 			continue
@@ -512,7 +512,7 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 		moveRect(d.buf, render.Stride(d.dw), view, dx, dy)
 	}
 	for _, x := range rects {
-		regions = append(regions, render.MapRect(x, d.num, 120).Intersect(full))
+		regions = append(regions, render.MapRect(x, render.DeviceScale{Num: d.num, Denom: 120}).Intersect(full))
 	}
 	sc.regions, sc.carry, sc.carried = regions, carry, carried
 	regions = sc.disjoint(regions)
@@ -532,9 +532,9 @@ func (d *Frames) frame(t testing.TB, st *FrameStat) {
 // acquiring and committing a buffer.
 func (d *Frames) draw(t testing.TB, st *FrameStat, regions []render.Rect, carry []gpu.Carry, collected time.Time) {
 	t.Helper()
-	cv := d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120)
+	cv := d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, render.DeviceScale{Num: d.num, Denom: 120})
 	if d.mode != DrawRaster {
-		cv = d.rec.ResetRecorder(d.dw, d.dh, d.num, 120)
+		cv = d.rec.ResetRecorder(d.dw, d.dh, render.DeviceScale{Num: d.num, Denom: 120})
 	}
 	for _, region := range regions {
 		prev := cv.PushClipDevice(region)
@@ -566,7 +566,7 @@ func (d *Frames) draw(t testing.TB, st *FrameStat, regions []render.Rect, carry 
 func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.FrameStats, time.Duration) {
 	t.Helper()
 	if d.mode == DrawRecorded {
-		l.Raster(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, d.num, 120))
+		l.Raster(d.cv.Reset(d.buf, render.Stride(d.dw), d.dw, d.dh, render.DeviceScale{Num: d.num, Denom: 120}))
 		return gpu.FrameStats{}, 0
 	}
 	var submit time.Duration

@@ -138,7 +138,10 @@ type Layer struct {
 	ready   layerGeom
 }
 
-type layerGeom struct{ w, h, num, denom int }
+type layerGeom struct {
+	w, h  int
+	scale DeviceScale
+}
 
 // Backing is what a player keeps for a recorded layer: a raster layer
 // for Paint, a GPU image for a GPU player.
@@ -179,10 +182,10 @@ func (c *Canvas) Layer(old *Layer, region Rect) *Layer {
 	}
 	l.buf = l.mem.s.Elems()[:n]
 	if l.cv == nil {
-		l.cv = NewScaled(l.buf, stride, c.w, c.h, c.num, c.denom)
+		l.cv = NewScaled(l.buf, stride, c.w, c.h, c.scale)
 	}
 	l.cv.data, l.cv.stride = l.buf, stride
-	l.cv.resetFrame(c.w, c.h, c.num, c.denom)
+	l.cv.resetFrame(c.w, c.h, c.scale)
 	l.cv.area = region
 	l.cv.clip = region
 	l.cv.ClearDevice(region, 0)
@@ -206,7 +209,7 @@ func (c *Canvas) ReuseLayer(l *Layer, region Rect) bool {
 			return false
 		}
 		l.cv.rec = c.rec
-		l.cv.resetFrame(c.w, c.h, c.num, c.denom)
+		l.cv.resetFrame(c.w, c.h, c.scale)
 		l.cv.clip = l.cv.Rect().Intersect(region)
 		return true
 	}
@@ -222,7 +225,7 @@ func (c *Canvas) ReuseLayer(l *Layer, region Rect) bool {
 // covers reports whether r holds all of o.
 func covers(r, o Rect) bool { return o.Empty() || r.Intersect(o) == o }
 
-func (c *Canvas) geom() layerGeom { return layerGeom{c.w, c.h, c.num, c.denom} }
+func (c *Canvas) geom() layerGeom { return layerGeom{c.w, c.h, c.scale} }
 
 func (l *Layer) holds(g layerGeom, region Rect) bool {
 	return l.ready == g && l.backing != nil && l.backing.Holds(g.w, g.h, region)

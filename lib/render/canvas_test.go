@@ -368,7 +368,7 @@ func TestDrawPNGRoundTrip(t *testing.T) {
 
 func TestMapBoxKeepsALogicalSizeOneDeviceSizeWhereverItLies(t *testing.T) {
 	for _, s := range [][2]int{{120, 120}, {150, 120}, {180, 120}, {210, 120}, {240, 120}} {
-		cv := NewScaled(nil, 0, 0, 0, s[0], s[1])
+		cv := NewScaled(nil, 0, 0, 0, DeviceScale{Num: s[0], Denom: s[1]})
 		for _, size := range []int{1, 7, 33, 48} {
 			want := (size*s[0] + s[1] - 1) / s[1]
 			for x := -5; x <= 13; x++ {
@@ -386,7 +386,7 @@ func TestMapBoxKeepsALogicalSizeOneDeviceSizeWhereverItLies(t *testing.T) {
 }
 
 func TestMapBoxIsNarrowerThanMapRectOnlyOffTheDeviceGrid(t *testing.T) {
-	cv := NewScaled(nil, 0, 0, 0, 3, 2)
+	cv := NewScaled(nil, 0, 0, 0, DeviceScale{Num: 3, Denom: 2})
 	if box, cover := cv.MapBox(Rect{X: 2, Y: 2, W: 48, H: 48}), cv.MapRect(Rect{X: 2, Y: 2, W: 48, H: 48}); box != cover {
 		t.Errorf("an origin on the device grid boxes to %v, want MapRect's %v", box, cover)
 	}
@@ -409,7 +409,7 @@ func TestALinesRowSpanHoldsEveryPixelItCovers(t *testing.T) {
 	}
 	for _, sc := range [][2]int{{1, 1}, {3, 2}, {5, 4}, {2, 1}} {
 		for _, l := range lines {
-			g := LineOf(l[0], l[1], l[2], l[3], l[4], sc[0], sc[1])
+			g := LineOf(l[0], l[1], l[2], l[3], l[4], DeviceScale{Num: sc[0], Denom: sc[1]})
 			for y := -20; y < 200; y++ {
 				from, to := g.RowSpan(y)
 				for x := -20; x < 200; x++ {
@@ -424,7 +424,7 @@ func TestALinesRowSpanHoldsEveryPixelItCovers(t *testing.T) {
 
 func TestALongDiagonalLinesSpansGrowWithItsLengthTimesItsWidth(t *testing.T) {
 	const n, width = 1000, 2
-	g := LineOf(0, 0, n, n, width, 1, 1)
+	g := LineOf(0, 0, n, n, width, DeviceScale{Num: 1, Denom: 1})
 	visited := 0
 	for y := -width; y < n+2*width; y++ {
 		from, to := g.RowSpan(y)
@@ -433,7 +433,7 @@ func TestALongDiagonalLinesSpansGrowWithItsLengthTimesItsWidth(t *testing.T) {
 	if limit := 10 * n * width; visited > limit {
 		t.Errorf("a %d px diagonal %d px wide spans %d pixels, want at most %d, nowhere near its %d px box", n, width, visited, limit, n*n)
 	}
-	h := LineOf(0, 5, n, 5, width, 1, 1)
+	h := LineOf(0, 5, n, 5, width, DeviceScale{Num: 1, Denom: 1})
 	if from, to := h.RowSpan(5); from > 0 || to < n {
 		t.Errorf("a horizontal line's row spans [%d, %d), want all of [0, %d)", from, to, n)
 	}

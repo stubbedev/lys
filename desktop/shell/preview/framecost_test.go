@@ -233,7 +233,7 @@ func TestAScrolledDocumentShowsEachPageOnePixelForOne(t *testing.T) {
 			continue
 		}
 		checked++
-		box, got := render.MapRect(slot.Bounds(), num, denom), p.tile(i).Rect.Size()
+		box, got := render.MapRect(slot.Bounds(), render.DeviceScale{Num: num, Denom: denom}), p.tile(i).Rect.Size()
 		if got.X != box.W || got.Y > box.H {
 			t.Errorf("page %d draws at %v, want its slot's %dx%d device px, as wide and no taller", i+1, got, box.W, box.H)
 		}
@@ -591,7 +591,7 @@ func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
 	}
 	p := f.v.pages
 	num, denom := widget.DeviceScaleOf(p.scroll)
-	if box, got := render.MapRect(p.slots[0].Bounds(), num, denom), p.tile(0).Rect.Size(); got.X != box.W || got.Y > box.H {
+	if box, got := render.MapRect(p.slots[0].Bounds(), render.DeviceScale{Num: num, Denom: denom}), p.tile(0).Rect.Size(); got.X != box.W || got.Y > box.H {
 		t.Errorf("the specimen draws at %v, want its slot's %dx%d device px", got, box.W, box.H)
 	}
 }

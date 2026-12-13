@@ -44,7 +44,7 @@ func TestLayersCollectedBeforeTheirDeviceClosesLeaveItBe(t *testing.T) {
 	g := gateBehindClose(t)
 	d := openDevice(t)
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	held := make([]*render.Layer, 0, layers)
 	g.ran.Add(layers)
 	for i := range layers {
@@ -58,7 +58,7 @@ func TestLayersCollectedBeforeTheirDeviceClosesLeaveItBe(t *testing.T) {
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGB(0, 0, 0))
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)

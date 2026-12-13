@@ -539,7 +539,7 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 		}
 	}
 	if b.Target == nil {
-		draw(render.NewScaled(b.Data, b.Stride, b.Width, b.Height, int(pc.frac120), scale.Denom))
+		draw(render.NewScaled(b.Data, b.Stride, b.Width, b.Height, render.DeviceScale{Num: int(pc.frac120), Denom: scale.Denom}))
 		return buffer.FrameDrawn, nil
 	}
 	outcome, err := pc.gpu.Frame(b, int(pc.frac120), carry, draw)

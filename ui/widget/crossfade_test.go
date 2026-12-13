@@ -37,7 +37,7 @@ func newFadeScene(t *testing.T, c *animClock) *fadeScene {
 }
 
 func (s *fadeScene) paint() {
-	cv := render.NewScaled(s.data, render.Stride(160), 80*s.num, 60*s.num, s.num, 1)
+	cv := render.NewScaled(s.data, render.Stride(160), 80*s.num, 60*s.num, render.DeviceScale{Num: s.num, Denom: 1})
 	cv.Clear(cv.Rect(), revealBG)
 	s.f.Paint(cv)
 }

@@ -215,7 +215,7 @@ func (r *Renderer) Draw(f kms.Frame, scale int, prev *State, cur State) (kms.Dam
 	if scale < 1 {
 		return kms.Damage{}, fmt.Errorf("theme: scale %d is not positive", scale)
 	}
-	tg := target{r.cv.Reset(f.Pix, f.Stride, f.Size.X, f.Size.Y, 1, 1), r.layout(f.Size, scale)}
+	tg := target{r.cv.Reset(f.Pix, f.Stride, f.Size.X, f.Size.Y, render.DeviceScale{Num: 1, Denom: 1}), r.layout(f.Size, scale)}
 	full := image.Rectangle{Max: f.Size}
 	if prev == nil || prev.Hidden != cur.Hidden {
 		r.clear(tg.cv, full)

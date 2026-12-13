@@ -92,7 +92,7 @@ func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 	player := NewIconPlayer(s, 0)
 	player.SetSettled(true)
 	player.Draw(s, img, 0, RGBA(255, 255, 255, 255))
-	ic := stillIcon(img, 0, 0)
+	ic := stillIcon(img, DeviceScale{})
 	ic.states = s
 	return ic, nil
 }

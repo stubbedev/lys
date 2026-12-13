@@ -753,7 +753,7 @@ func TestTransformOnScaledOutput(t *testing.T) {
 		root.Arrange(render.Rect{W: 60, H: 30})
 		w, h := 60*num, 30*num
 		data := make([]byte, render.Stride(w)*h)
-		root.Paint(render.NewScaled(data, render.Stride(w), w, h, num, 1))
+		root.Paint(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: num, Denom: 1}))
 		first := -1
 		for x := range w {
 			if render.ColorFromBytes(data[(5*num)*render.Stride(w)+x*4:]).A() > 128 {

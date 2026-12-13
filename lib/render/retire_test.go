@@ -16,10 +16,10 @@ import (
 // opened after it.
 func TestRetireWaitsForTheListsOpenBeforeIt(t *testing.T) {
 	var f fence
-	a, b := f.newRecorder(4, 4, 1, 1), f.newRecorder(4, 4, 1, 1)
+	a, b := f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1}), f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	var ran []string
 	f.retire(func() { ran = append(ran, "first") })
-	later := f.newRecorder(4, 4, 1, 1)
+	later := f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	f.retire(func() { ran = append(ran, "second") })
 	if len(ran) != 0 {
 		t.Fatalf("ran %v with the Lists open", ran)
@@ -28,7 +28,7 @@ func TestRetireWaitsForTheListsOpenBeforeIt(t *testing.T) {
 	if len(ran) != 0 {
 		t.Fatalf("ran %v with a List open before them", ran)
 	}
-	b.ResetRecorder(4, 4, 1, 1)
+	b.ResetRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	if want := []string{"first"}; !slices.Equal(ran, want) {
 		t.Fatalf("ran %v once the first's Lists ended, want %v", ran, want)
 	}
@@ -47,7 +47,7 @@ func TestRetireWaitsForTheListsOpenBeforeIt(t *testing.T) {
 // ended List panics: the rasters it held may be freed.
 func TestEndedListRefusesUse(t *testing.T) {
 	var f fence
-	rec := f.newRecorder(4, 4, 1, 1)
+	rec := f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	img := NewStillImage(image.NewRGBA(image.Rect(0, 0, 1, 1)))
 	rec.DrawImageDevice(img, 0, 0)
 	l := rec.Recording()
@@ -66,7 +66,7 @@ func TestEndedListRefusesUse(t *testing.T) {
 			use()
 		}()
 	}
-	rec.ResetRecorder(4, 4, 1, 1)
+	rec.ResetRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	rec.DrawImageDevice(img, 0, 0)
 	if rec.Recording().Len() != 1 {
 		t.Error("a reset List did not record again")
@@ -76,7 +76,7 @@ func TestEndedListRefusesUse(t *testing.T) {
 // A List dropped without End stops holding frees back once collected.
 func TestRetireRunsAfterADroppedList(t *testing.T) {
 	var f fence
-	f.newRecorder(4, 4, 1, 1)
+	f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	var freed atomic.Bool
 	f.retire(func() { freed.Store(true) })
 	waittest.Until(t, func() bool {
@@ -93,7 +93,7 @@ func TestRetireAcrossGoroutines(t *testing.T) {
 	var early, runs atomic.Int64
 	for range 8 {
 		wg.Go(func() {
-			rec := f.newRecorder(4, 4, 1, 1)
+			rec := f.newRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 			for range 200 {
 				var ended atomic.Bool
 				f.retire(func() {
@@ -103,7 +103,7 @@ func TestRetireAcrossGoroutines(t *testing.T) {
 					runs.Add(1)
 				})
 				ended.Store(true)
-				rec.ResetRecorder(4, 4, 1, 1)
+				rec.ResetRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 			}
 			rec.Recording().End()
 		})

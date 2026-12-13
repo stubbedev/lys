@@ -29,7 +29,7 @@ func newGPUHarness(root widget.Widget, w, hgt int) *gpuHarness {
 	wnd := g.wnd
 	wnd.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			g.carried = append(g.carried[:0], carry...)
 			return gpuFrame{}, nil
@@ -125,7 +125,7 @@ func newDragRigOf(t *testing.T, root widget.Widget, w, hgt int) *dragRig {
 	wnd.host, wnd.sc = r.host, r.sc
 	wnd.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, nil },
 	}
 	wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {

@@ -694,11 +694,11 @@ func (s *ShapedText) Draw(cv *Canvas, x, baselineY int, col Color) {
 	if clip.Empty() {
 		return
 	}
-	dev := float64(cv.num) / float64(cv.denom)
+	dev := cv.scale.float64()
 	dotX, base := float64(float64(x)*dev), cv.deviceBaseline(baselineY)
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
-	plan := s.planAt(cv.num, cv.denom)
+	plan := s.planAt(cv.scale)
 	for k, p := range s.pens(dotX, base, dev) {
 		fx, fy := penBucket(p.X), penBucket(p.Y)
 		rg := &plan[k]
@@ -710,7 +710,7 @@ func (s *ShapedText) Draw(cv *Canvas, x, baselineY int, col Color) {
 }
 
 func (c *Canvas) deviceBaseline(baselineY int) float64 {
-	return float64(divFloor(2*baselineY*c.num+c.denom, 2*c.denom))
+	return float64(divFloor(2*baselineY*c.scale.Num+c.scale.Denom, 2*c.scale.Denom))
 }
 
 // GlyphPen is one glyph of a face placed for drawing: its scale in device
@@ -750,19 +750,19 @@ func (s *ShapedText) glyphCount() int {
 }
 
 type glyphPlan struct {
-	num, denom int
-	glyphs     []resolvedGlyph
+	scale  DeviceScale
+	glyphs []resolvedGlyph
 }
 
-func (s *ShapedText) planAt(num, denom int) []resolvedGlyph {
+func (s *ShapedText) planAt(scale DeviceScale) []resolvedGlyph {
 	gp := &s.plan
 	switch {
 	case gp.glyphs == nil:
 		gp.glyphs = make([]resolvedGlyph, s.glyphCount())
-	case gp.num != num || gp.denom != denom:
+	case gp.scale != scale:
 		clear(gp.glyphs)
 	}
-	gp.num, gp.denom = num, denom
+	gp.scale = scale
 	return gp.glyphs
 }
 

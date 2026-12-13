@@ -863,7 +863,7 @@ func (quietScanLogger) Printf(string, ...any) {}
 func rowCanvas(scale int) (*Canvas, []byte) {
 	data := make([]byte, Stride(blendW)*blendH)
 	if scale == 2 {
-		return NewScaled(data, Stride(blendW), blendW, blendH, 2, 1), data
+		return NewScaled(data, Stride(blendW), blendW, blendH, DeviceScale{Num: 2, Denom: 1}), data
 	}
 	return New(data, Stride(blendW), blendW, blendH), data
 }

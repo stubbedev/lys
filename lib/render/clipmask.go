@@ -54,16 +54,16 @@ func RoundedRectPath(p *Path, r Rect, radii Corners) {
 }
 
 // RoundedRect is the rounded rect p is when RoundedRectPath alone made
-// it and it lands on whole device pixels at num/denom with radii that need
+// it and it lands on whole device pixels at scale with radii that need
 // no clamping, the cases where a distance field paints the outline's shape:
 // a renderer then fills or masks it without rasterizing.
-func (p *Path) RoundedRect(num, denom int) (Rect, Corners, bool) {
+func (p *Path) RoundedRect(scale DeviceScale) (Rect, Corners, bool) {
 	if !p.rounded {
 		return Rect{}, Corners{}, false
 	}
 	r, c := p.rect, p.radii
 	for _, v := range [4]int{r.X, r.Y, r.W, r.H} {
-		if v*num%denom != 0 {
+		if v*scale.Num%scale.Denom != 0 {
 			return Rect{}, Corners{}, false
 		}
 	}
@@ -172,17 +172,17 @@ func walkPath(p *Path, move func(float64, float64), line func(float64, float64),
 	}
 }
 
-// PathMask is the path's coverage at device scale num/denom over box,
+// PathMask is the path's coverage at scale over box,
 // the part of region its bounds reach (nil when they miss it), valid until
 // the next call; the rest of region is uncovered. It is for a path too large
 // for PathCoverageMask.
-func (sc *PathScratch) PathMask(p *Path, region Rect, num, denom int) (*image.Alpha, Rect) {
-	scale := devScale(num, denom)
-	box := p.bounds(scale).Intersect(region)
+func (sc *PathScratch) PathMask(p *Path, region Rect, scale DeviceScale) (*image.Alpha, Rect) {
+	f := scale.float32()
+	box := p.bounds(f).Intersect(region)
 	if box.Empty() {
 		return nil, box
 	}
-	return sc.coverage(p, box, scale), box
+	return sc.coverage(p, box, f), box
 }
 
 // maxCachedPathMask bounds the coverage kept per path: past it a path
@@ -236,20 +236,20 @@ func (p *Path) contentHash(scale float32, origin Rect) uint64 {
 	return h.Sum64()
 }
 
-// PathCoverageMask is p's whole coverage at device scale num/denom, cached
+// PathCoverageMask is p's whole coverage at scale, cached
 // by content whatever whole pixels it sits at, and the device rect it
 // covers; false for a path past maxCachedPathMask or with no area. FillPath
 // blends its color by it and ApplyPathMask multiplies a layer's region by it.
-func PathCoverageMask(p *Path, num, denom int) (CoverageMask, Rect, bool) {
-	scale := devScale(num, denom)
-	at := p.bounds(scale)
+func PathCoverageMask(p *Path, scale DeviceScale) (CoverageMask, Rect, bool) {
+	f := scale.float32()
+	at := p.bounds(f)
 	if at.Empty() || at.W*at.H > maxCachedPathMask {
 		return nil, Rect{}, false
 	}
-	m := pathMasks.Fetch(pathMaskKey{hash: p.contentHash(scale, at), w: at.W, h: at.H}, func() (*pathMask, int) {
+	m := pathMasks.Fetch(pathMaskKey{hash: p.contentHash(f, at), w: at.W, h: at.H}, func() (*pathMask, int) {
 		sc := takePathScratch()
 		defer pathScratches.Put(sc)
-		cov := sc.coverage(p, at, scale)
+		cov := sc.coverage(p, at, f)
 		m := &pathMask{}
 		m.w, m.h = at.W, at.H
 		m.cov = append([]uint8(nil), cov.Pix...)
@@ -270,20 +270,20 @@ func (l *Layer) ApplyPathMask(p *Path, region Rect) {
 	if region.Empty() {
 		return
 	}
-	if r, radii, ok := p.RoundedRect(l.cv.num, l.cv.denom); ok {
+	if r, radii, ok := p.RoundedRect(l.cv.scale); ok {
 		l.applyRoundedMask(r, radii, region)
 		return
 	}
 	var pix []uint8
 	var stride int
 	var box Rect
-	if m, at, ok := PathCoverageMask(p, l.cv.num, l.cv.denom); ok {
+	if m, at, ok := PathCoverageMask(p, l.cv.scale); ok {
 		pix, stride, box = m.Pix(), at.W, at
 	} else {
 		sc := takePathScratch()
 		defer pathScratches.Put(sc)
 		var mask *image.Alpha
-		if mask, box = sc.PathMask(p, region, l.cv.num, l.cv.denom); mask != nil {
+		if mask, box = sc.PathMask(p, region, l.cv.scale); mask != nil {
 			pix, stride = mask.Pix, mask.Stride
 		}
 	}
@@ -299,7 +299,7 @@ func (l *Layer) ApplyPathMask(p *Path, region Rect) {
 }
 
 func (l *Layer) applyRoundedMask(r Rect, radii Corners, region Rect) {
-	b, rc := DeviceBox(r, radii, l.cv.num, l.cv.denom)
+	b, rc := DeviceBox(r, radii, l.cv.scale)
 	solid := solidSpan(b, rc, region)
 	for y := region.Y; y < region.Y+region.H; y++ {
 		py := float32(y) + 0.5

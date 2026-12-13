@@ -7,7 +7,7 @@ import "testing"
 func recordedFrame(t *testing.T, src *RetainedCanvas) RetainedFrame {
 	t.Helper()
 	r := src.Rect()
-	rec := NewRecorder(r.W, r.H, 1, 1)
+	rec := NewRecorder(r.W, r.H, DeviceScale{Num: 1, Denom: 1})
 	rec.DrawRetained(src, 0, 0)
 	l := rec.Recording()
 	defer l.End()
@@ -21,7 +21,7 @@ func recordedFrame(t *testing.T, src *RetainedCanvas) RetainedFrame {
 // one before it: the first frame all of it, an unchanged frame nothing,
 // and after draws the union of their clips.
 func TestARetainedCanvasRecordsWhatChangedSinceTheLastFrame(t *testing.T) {
-	src := NewRetainedCanvas(40, 30, 1, 1)
+	src := NewRetainedCanvas(40, 30, DeviceScale{Num: 1, Denom: 1})
 	first := recordedFrame(t, src)
 	if first.Dirty != src.Rect() || first.ID == 0 {
 		t.Fatalf("the first frame of a new canvas is dirty in %v with identity %d, want all of %v and an identity", first.Dirty, first.ID, src.Rect())
@@ -47,10 +47,10 @@ func TestARetainedCanvasRecordsWhatChangedSinceTheLastFrame(t *testing.T) {
 
 // Draw clips to a logical rect at the canvas's scale.
 func TestARetainedCanvasDrawClipsAtItsScale(t *testing.T) {
-	src := NewRetainedCanvas(60, 45, 3, 2)
+	src := NewRetainedCanvas(60, 45, DeviceScale{Num: 3, Denom: 2})
 	recordedFrame(t, src)
 	src.Draw(Rect{X: 2, Y: 2, W: 4, H: 4}, func(cv *Canvas) { cv.FillRect(Rect{W: 40, H: 30}, RGB(1, 2, 3)) })
-	if got, want := recordedFrame(t, src).Dirty, MapRect(Rect{X: 2, Y: 2, W: 4, H: 4}, 3, 2); got != want {
+	if got, want := recordedFrame(t, src).Dirty, MapRect(Rect{X: 2, Y: 2, W: 4, H: 4}, DeviceScale{Num: 3, Denom: 2}); got != want {
 		t.Errorf("a draw at 3/2 is dirty in %v, want %v", got, want)
 	}
 }
@@ -58,7 +58,7 @@ func TestARetainedCanvasDrawClipsAtItsScale(t *testing.T) {
 // Resizing keeps the pixels both sizes share, clears the rest and
 // dirties the whole new canvas.
 func TestResizingARetainedCanvasKeepsTheOverlap(t *testing.T) {
-	src := NewRetainedCanvas(10, 10, 1, 1)
+	src := NewRetainedCanvas(10, 10, DeviceScale{Num: 1, Denom: 1})
 	red := RGB(200, 30, 30)
 	src.Draw(src.Rect(), func(cv *Canvas) { cv.FillRect(cv.Rect(), red) })
 	recordedFrame(t, src)
@@ -83,7 +83,7 @@ func TestARecordingRefusesABareRasterCanvas(t *testing.T) {
 			t.Error("recording DrawCanvasDevice of a raster canvas did not panic")
 		}
 	}()
-	rec := NewRecorder(10, 10, 1, 1)
+	rec := NewRecorder(10, 10, DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	rec.DrawCanvasDevice(New(make([]byte, Stride(4)*4), Stride(4), 4, 4), 0, 0)
 }

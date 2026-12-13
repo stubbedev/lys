@@ -40,8 +40,8 @@ func TestBorderRunsMatchPerPixel(t *testing.T) {
 		radii := Corners{rng.IntN(16), rng.IntN(16), rng.IntN(16), rng.IntN(16)}
 		widths := Insets{rng.IntN(5), rng.IntN(5), rng.IntN(5), rng.IntN(5)}
 		cols := [4]Color{RGBA(200, 0, 0, 255), RGBA(0, 160, 0, 200), RGBA(0, 0, 220, 128), RGBA(90, 90, 0, 255)}
-		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)
-		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)
+		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
+		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
 		got.RoundedBorderSides(r, radii, widths, cols)
 		if !widths.Zero() {
 			borderPerPixel(want, r, radii, widths, cols)
@@ -57,7 +57,7 @@ func TestBorderRunsMatchPerPixel(t *testing.T) {
 func roundedPerPixel(c *Canvas, r Rect, radius int, col Color) {
 	full := c.MapRect(r)
 	box := c.clip.Intersect(full)
-	rad := RoundedRadius(full, radius, c.num, c.denom)
+	rad := RoundedRadius(full, radius, c.scale)
 	for y := box.Y; y < box.Y+box.H; y++ {
 		for x := box.X; x < box.X+box.W; x++ {
 			cov := 0.5 - RoundRectDistance(float32(x)+0.5, float32(y)+0.5, full.box(), rad)
@@ -80,8 +80,8 @@ func TestRoundedRectRunsMatchPerPixel(t *testing.T) {
 		radius := rng.IntN(40)
 		col := []Color{RGBA(200, 0, 0, 255), RGBA(0, 160, 0, 200), RGBA(0, 0, 0, 0), RGBA(9, 9, 220, 3)}[i%4]
 		clip := Rect{X: rng.IntN(40), Y: rng.IntN(40), W: 20 + rng.IntN(120), H: 20 + rng.IntN(80)}
-		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)
-		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, num, denom)
+		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
+		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
 		got.PushClipDevice(clip)
 		want.PushClipDevice(clip)
 		got.RoundedRect(r, radius, col)

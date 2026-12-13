@@ -281,7 +281,7 @@ func TestAPictureIsTheBackgroundAndTheLogoAlone(t *testing.T) {
 	b := &BGRT{Image: checker(), Offset: image.Pt(272, 100)}
 	bg := render.RGB(0x10, 0x20, 0x30)
 	data := make([]byte, size.X*size.Y*4)
-	cv := render.NewScaled(data, size.X*4, size.X, size.Y, 1, 1)
+	cv := render.NewScaled(data, size.X*4, size.X, size.Y, render.DeviceScale{Num: 1, Denom: 1})
 	Picture{Background: bg, Mark: b.Mark(size)}.Draw(cv)
 	at := b.Rect(size)
 	for y := range size.Y {

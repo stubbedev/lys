@@ -694,7 +694,7 @@ func wholePaint(h *paintHarness) []byte {
 		num = scale.Denom
 	}
 	buf := make([]byte, front.Stride*front.Height)
-	cv := render.NewScaled(buf, front.Stride, front.Width, front.Height, num, scale.Denom)
+	cv := render.NewScaled(buf, front.Stride, front.Width, front.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
 	h.wnd.paintTree(cv, render.Rect{W: front.Width, H: front.Height})
 	return buf
 }
@@ -822,7 +822,7 @@ func TestScrollStepAtAFractionalScaleMatchesAWholePaint(t *testing.T) {
 	front := h.wnd.pool.Front()
 	w, ht := front.Width, front.Height
 	buf := make([]byte, front.Stride*ht)
-	cv := render.NewScaled(buf, front.Stride, w, ht, 180, scale.Denom)
+	cv := render.NewScaled(buf, front.Stride, w, ht, render.DeviceScale{Num: 180, Denom: scale.Denom})
 	h.wnd.paintTree(cv, render.Rect{W: w, H: ht})
 	for at := range buf {
 		if buf[at] != front.Data[at] {
@@ -897,7 +897,7 @@ func TestAGPUScrollStepCarriesItsPixels(t *testing.T) {
 	busy := false
 	w.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			if busy {
 				return gpuFrame{}, gpu.ErrBusy
@@ -1263,7 +1263,7 @@ func TestAGPUWindowHoldingInputKeepsASpareThroughIdle(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, sp, made, advance := spinnerHarness(t)
-			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {}}
 			h.wnd.input.request = func() {}
 			c.holds(h)
 			h.frame()
@@ -1306,7 +1306,7 @@ func TestAGPUWindowPreparesASpareWhenThePointerEnters(t *testing.T) {
 	for _, gpuDrawn := range []bool{true, false} {
 		h, _, _, advance := spinnerHarness(t)
 		if gpuDrawn {
-			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {}}
 		}
 		h.wnd.input.request = func() {}
 		h.frame()

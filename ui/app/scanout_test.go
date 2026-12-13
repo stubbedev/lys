@@ -94,7 +94,7 @@ func newScanoutHarness(t *testing.T, c *feedbackClient) *scanoutHarness {
 	w := h.wnd
 	w.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1),
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}),
 		plan: rendererPlan{node: feedbackDevice, hasNode: true}, modifiers: []fourcc.Modifier{fourcc.Linear, feedbackTiled},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, nil },
 	}

@@ -38,8 +38,8 @@ func searchShot(t *testing.T, size treetest.ReportSize, scroll int, queries ...s
 	dw, dh := size.W*size.Num/120, size.H*size.Num/120
 	stride := render.Stride(dw)
 	data := make([]byte, stride*dh)
-	w.root.Paint(render.NewScaled(data, stride, dw, dh, size.Num, 120))
-	page := render.MapRect(w.results.Bounds(), size.Num, 120).Intersect(render.Rect{W: dw, H: dh})
+	w.root.Paint(render.NewScaled(data, stride, dw, dh, render.DeviceScale{Num: size.Num, Denom: 120}))
+	page := render.MapRect(w.results.Bounds(), render.DeviceScale{Num: size.Num, Denom: 120}).Intersect(render.Rect{W: dw, H: dh})
 	return render.NRGBA(data[page.Y*stride+page.X*4:], stride, page.W, page.H)
 }
 

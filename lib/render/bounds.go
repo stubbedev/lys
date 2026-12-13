@@ -23,20 +23,20 @@ func (c *Canvas) bounds(o *opArgs) Rect {
 	case opLine:
 		return c.lineSpan(o.i[0], o.i[1], o.i[2], o.i[3], o.i[4])
 	case opShadow:
-		in := shadowInset(o.i[1], c.num, c.denom)
+		in := shadowInset(o.i[1], c.scale)
 		return Insets{in, in, in, in}.Grow(c.MapRect(o.r))
 	case opImage:
 		return c.MapRect(imageAt(o.img, o.i[0], o.i[1]))
 	case opImageDevice:
 		return imageAt(o.img, o.i[0], o.i[1])
 	case opIcon:
-		return o.icon.xformSpan(o.i[0], o.i[1], o.aff, c.num, c.denom)
+		return o.icon.xformSpan(o.i[0], o.i[1], o.aff, c.scale)
 	case opArc:
 		return c.arcSpan(o.f[0], o.f[1], o.f[2], o.f[3])
 	case opBoxShadow:
 		return c.boxShadowSpan(o.r, o.radii, o.sh)
 	case opPath:
-		return o.path.bounds(devScale(c.num, c.denom))
+		return o.path.bounds(c.scale.float32())
 	case opComposite, opImageMapped:
 		return o.aff.MapBounds(o.r)
 	case opProjective:

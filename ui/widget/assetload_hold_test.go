@@ -27,7 +27,7 @@ func retireNow(before func()) *retiredFree {
 }
 
 func paintEnded(w Widget, width, height int) {
-	rec := render.NewRecorder(width, height, 1, 1)
+	rec := render.NewRecorder(width, height, render.DeviceScale{Num: 1, Denom: 1})
 	w.Paint(rec)
 	rec.Recording().End()
 }

@@ -2461,7 +2461,7 @@ func TestColorEditorShowsItsColor(t *testing.T) {
 		t.Fatalf("the swatch is %v, want a visible size", b)
 	}
 	data := make([]byte, render.Stride(sz.W)*sz.H)
-	slot.Paint(render.NewScaled(data, render.Stride(sz.W), sz.W, sz.H, 1, 1))
+	slot.Paint(render.NewScaled(data, render.Stride(sz.W), sz.W, sz.H, render.DeviceScale{Num: 1, Denom: 1}))
 	i := (b.Y+b.H/2)*render.Stride(sz.W) + (b.X+b.W/2)*4
 	if got := render.RGB(data[i+2], data[i+1], data[i]); got != render.RGB(0x33, 0x66, 0x99) {
 		t.Errorf("the swatch paints %#08x, want #336699", uint32(got))

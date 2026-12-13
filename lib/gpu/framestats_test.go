@@ -31,7 +31,7 @@ func TestASteadyFrameUploadsAndAllocatesNothing(t *testing.T) {
 	var kept *render.Layer
 	var first, steady FrameStats
 	for i := range 4 {
-		rec := render.NewRecorder(160, 120, 1, 1)
+		rec := render.NewRecorder(160, 120, render.DeviceScale{Num: 1, Denom: 1})
 		kept = steadyFrame(rec, img, kept)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -59,7 +59,7 @@ func TestASteadyFrameUploadsAndAllocatesNothing(t *testing.T) {
 func TestALayerDrawnMidFrameRunsBeforeTheTargetsPass(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 160, 120)
-	rec := render.NewRecorder(160, 120, 1, 1)
+	rec := render.NewRecorder(160, 120, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGB(240, 240, 240))
 	rec.FillRectDevice(render.Rect{X: 4, Y: 4, W: 40, H: 20}, render.RGB(200, 20, 20))
 	region := render.Rect{X: 50, Y: 40, W: 60, H: 40}
@@ -128,7 +128,7 @@ func TestOpacityGroupsInALayerTakeAConstantNumberOfPasses(t *testing.T) {
 	const w, h = 320, 120
 	tg := newTarget(t, d, w, h)
 	for _, n := range []int{1, 10} {
-		rec := render.NewRecorder(w, h, 1, 1)
+		rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		groupsFrame(rec, n)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -180,7 +180,7 @@ func TestARoundedMaskDrawsWithItsLayerInOnePass(t *testing.T) {
 	const w, h = 200, 140
 	tg := newTarget(t, d, w, h)
 	for _, keep := range []bool{false, true} {
-		rec := render.NewRecorder(w, h, 1, 1)
+		rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		maskedFrame(rec, keep)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -238,7 +238,7 @@ func TestScratchLayersApartShareOneSurfaceAndPass(t *testing.T) {
 	tg := newTarget(t, d, w, h)
 	for _, nested := range []bool{false, true} {
 		for range 2 {
-			rec := render.NewRecorder(w, h, 1, 1)
+			rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 			twoGroupsFrame(rec, nested)
 			if err := d.Render(rec.Recording(), tg); err != nil {
 				t.Fatal(err)
@@ -289,7 +289,7 @@ func icons(t *testing.T, n, w int) []*render.Icon {
 // renderIcons renders a frame of ics in a grid onto tg and is its stats.
 func renderIcons(t *testing.T, d *Device, tg *Target, ics []*render.Icon) FrameStats {
 	t.Helper()
-	rec := render.NewRecorder(tg.s.w, tg.s.h, 1, 1)
+	rec := render.NewRecorder(tg.s.w, tg.s.h, render.DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	for i, ic := range ics {
 		ic.Draw(rec, (i%8)*80, (i/8)*80)
@@ -349,7 +349,7 @@ func TestAStillPastTheAtlasCapGetsItsOwnTexture(t *testing.T) {
 func TestARetainedCanvasUploadsOnlyItsDamage(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 200, 120)
-	src := render.NewRetainedCanvas(120, 80, 1, 1)
+	src := render.NewRetainedCanvas(120, 80, render.DeviceScale{Num: 1, Denom: 1})
 	src.Draw(src.Rect(), func(cv *render.Canvas) { cv.FillRect(cv.Rect(), render.RGB(30, 90, 200)) })
 	dirty := render.Rect{X: 10, Y: 12, W: 14, H: 9}
 	var stats []FrameStats
@@ -357,7 +357,7 @@ func TestARetainedCanvasUploadsOnlyItsDamage(t *testing.T) {
 		if frame == 2 {
 			src.Draw(dirty, func(cv *render.Canvas) { cv.FillRect(cv.Rect(), render.RGB(240, 200, 20)) })
 		}
-		rec := render.NewRecorder(200, 120, 1, 1)
+		rec := render.NewRecorder(200, 120, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), render.RGB(16, 16, 16))
 		rec.DrawRetained(src, 30, 20)
 		if err := d.Render(rec.Recording(), tg); err != nil {
@@ -382,7 +382,7 @@ func TestColorGlyphsDrawFromTheirTextures(t *testing.T) {
 	smiley := face.Shape("\U0001F601", 32)
 	var first, again FrameStats
 	for frame := range 2 {
-		rec := render.NewRecorder(400, 200, 3, 2)
+		rec := render.NewRecorder(400, 200, render.DeviceScale{Num: 3, Denom: 2})
 		for i := range 20 {
 			smiley.Draw(rec, (i%5)*48, 30+(i/5)*40, render.RGB(20, 20, 20))
 		}
@@ -411,7 +411,7 @@ func TestBlackAndWhiteStrikesDrawFromTheMaskAtlas(t *testing.T) {
 	line := fixtureFont(t, "bitmap/mono-strike.otb").Shape("WoWoW", 18)
 	var first, again FrameStats
 	for frame := range 2 {
-		rec := render.NewRecorder(400, 200, 3, 2)
+		rec := render.NewRecorder(400, 200, render.DeviceScale{Num: 3, Denom: 2})
 		for i := range 20 {
 			line.Draw(rec, (i%4)*60, 30+(i/4)*30, render.RGB(20, 20, 20))
 		}
@@ -447,7 +447,7 @@ func TestATextColorChangeUploadsOnlyForegroundGlyphs(t *testing.T) {
 	} {
 		shaped := fixtureFont(t, "color/"+tc.font).Shape(tc.text, 32)
 		for _, col := range []render.Color{render.RGB(240, 240, 240), render.RGB(200, 30, 30)} {
-			rec := render.NewRecorder(200, 80, 1, 1)
+			rec := render.NewRecorder(200, 80, render.DeviceScale{Num: 1, Denom: 1})
 			shaped.Draw(rec, 10, 50, col)
 			if err := d.Render(rec.Recording(), tg); err != nil {
 				t.Fatal(err)

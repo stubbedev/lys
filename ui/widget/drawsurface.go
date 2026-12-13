@@ -52,8 +52,7 @@ func (d *DrawSurface) Draw(r render.Rect, fn func(cv *render.Canvas)) {
 	if fn == nil || d.bounds.Empty() {
 		return
 	}
-	num, denom := d.scale()
-	d.ensure(num, denom)
+	d.ensure(d.scale())
 	d.px.Draw(r, fn)
 	d.InvalidateRect(render.Rect{
 		X: d.bounds.X + r.X, Y: d.bounds.Y + r.Y, W: r.W, H: r.H,
@@ -62,9 +61,9 @@ func (d *DrawSurface) Draw(r render.Rect, fn func(cv *render.Canvas)) {
 
 // scale is the device scale the backing pixels are laid down at: the
 // one the last paint saw, or 1x before the first paint.
-func (d *DrawSurface) scale() (num, denom int) {
+func (d *DrawSurface) scale() render.DeviceScale {
 	if d.px == nil {
-		return 1, 1
+		return render.DeviceScale{Num: 1, Denom: 1}
 	}
 	return d.px.DeviceScale()
 }
@@ -73,15 +72,15 @@ func (d *DrawSurface) scale() (num, denom int) {
 // device scale. A size change at the same scale keeps the overlapping
 // pixels and clears the rest; any other change reallocates from
 // transparent and hands the canvas to OnResize.
-func (d *DrawSurface) ensure(num, denom int) {
-	dev := render.MapRect(render.Rect{W: d.bounds.W, H: d.bounds.H}, num, denom)
+func (d *DrawSurface) ensure(scale render.DeviceScale) {
+	dev := render.MapRect(render.Rect{W: d.bounds.W, H: d.bounds.H}, scale)
 	if d.px != nil {
-		if on, od := d.px.DeviceScale(); on == num && od == denom {
+		if d.px.DeviceScale() == scale {
 			d.px.Resize(dev.W, dev.H)
 			return
 		}
 	}
-	d.px = render.NewRetainedCanvas(dev.W, dev.H, num, denom)
+	d.px = render.NewRetainedCanvas(dev.W, dev.H, scale)
 	if d.OnResize != nil {
 		d.px.DrawDevice(d.px.Rect(), d.OnResize)
 	}

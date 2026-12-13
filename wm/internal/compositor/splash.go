@@ -66,7 +66,7 @@ func (c *Compositor) splashTexture(picture image.Image) (render.Texture, error) 
 	b := picture.Bounds()
 	size := b.Size()
 	pix := make([]byte, size.X*size.Y*4)
-	cv := gtext.NewScaled(pix, size.X*4, size.X, size.Y, 1, 1)
+	cv := gtext.NewScaled(pix, size.X*4, size.X, size.Y, gtext.DeviceScale{Num: 1, Denom: 1})
 	cv.DrawImageDevice(picture, -b.Min.X, -b.Min.Y)
 	tex, err := c.renderer.NewTexture(render.XRGB8888, size, size.X*4, pix)
 	if err != nil {

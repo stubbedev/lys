@@ -62,7 +62,7 @@ func (c *Canvas) PushClipRounded(r Rect, radii Corners) ClipState {
 		panic("render: a rounded clip pushed inside another")
 	}
 	prev := ClipState{rect: c.clip, round: c.round}
-	box, rc := DeviceBox(r, radii, c.num, c.denom)
+	box, rc := DeviceBox(r, radii, c.scale)
 	c.round = RoundedClip{Box: box, Radii: rc}
 	c.clip = c.clip.Intersect(c.MapRect(r))
 	return prev

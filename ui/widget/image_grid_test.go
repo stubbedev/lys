@@ -29,11 +29,11 @@ func paintImageAt(t *testing.T, im *Image, x, y int) []byte {
 	}
 	SizeWithin(im, Size{W: gridSide, H: gridSide})
 	im.Arrange(render.Rect{X: x, Y: y, W: gridSide, H: gridSide})
-	draw(render.NewScaled(direct, stride, gridCanvas, gridCanvas, gridNum, gridDenom))
-	rec := render.NewRecorder(gridCanvas, gridCanvas, gridNum, gridDenom)
+	draw(render.NewScaled(direct, stride, gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom}))
+	rec := render.NewRecorder(gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom})
 	draw(rec)
 	replayed := make([]byte, stride*gridCanvas)
-	rec.Recording().Raster(render.NewScaled(replayed, stride, gridCanvas, gridCanvas, gridNum, gridDenom))
+	rec.Recording().Raster(render.NewScaled(replayed, stride, gridCanvas, gridCanvas, render.DeviceScale{Num: gridNum, Denom: gridDenom}))
 	if !bytes.Equal(direct, replayed) {
 		t.Fatalf("image at %d,%d: the recorded paint, replayed, differs from painting directly", x, y)
 	}

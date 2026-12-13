@@ -38,7 +38,7 @@ func renderImage(t *testing.T, d *Device, tg *Target, rec *render.Canvas) (color
 // drawImage records a frame that clears to black and draws img at
 // (4, 4).
 func drawImage(rec *render.Canvas, img image.Image) {
-	rec.ResetRecorder(16, 16, 1, 1)
+	rec.ResetRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
 	rec.DrawImageDevice(img, 4, 4)
 }
@@ -54,7 +54,7 @@ var (
 func TestRenderImageInReusedMemoryDrawsItsPixels(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	buf := make([]byte, 8*8*4)
 	for _, tc := range []struct {
 		name string
@@ -79,7 +79,7 @@ func TestRenderImageInReusedMemoryDrawsItsPixels(t *testing.T) {
 func TestRenderUnchangedImagesUploadOnce(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	still := render.NewStillImage(rasterIn(make([]byte, 8*8*4), red))
 	for frame := range 4 {
 		drawImage(rec, still.SubImage(image.Rect(1, 1, 7, 7)))
@@ -102,7 +102,7 @@ func TestRenderUnchangedImagesUploadOnce(t *testing.T) {
 func TestForgetAndRetireWaitForThePendingList(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	buf := make([]byte, 8*8*4)
 	old := render.NewStillImage(rasterIn(buf, red))
 	drawImage(rec, old)
@@ -163,11 +163,11 @@ func TestAVisibleImageOutsideTheDamageKeepsItsTexture(t *testing.T) {
 	d := openDevice(t)
 	const w, h = 200, 100
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, 1, 1)
+	rec := render.NewRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	img := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 64, 64)))
 	draw := func(clip render.Rect) int {
 		t.Helper()
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		prev := rec.PushClipDevice(clip)
 		rec.DrawImage(img, 0, 0)
 		rec.FillRectDevice(clip, render.RGBA(16, 32, 48, 255))
@@ -197,7 +197,7 @@ func TestAVisibleImageOutsideTheDamageKeepsItsTexture(t *testing.T) {
 func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
 	rec.DrawImageDevice(render.NewStillImage(image.NewRGBA(image.Rect(0, 0, atlasStillMax+1, 8))), 0, 0)
 	rec.DrawImageDevice(render.NewStillImage(rasterIn(make([]byte, 8*8*4), red)), 4, 4)
@@ -214,7 +214,7 @@ func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 	if n := len(d.images.byImage); n != 0 || d.stills.page != nil || len(d.stills.slots) != 0 {
 		t.Errorf("%d textures, atlas page kept %v with %d slots after a Trim with no draw since the last", n, d.stills.page != nil, len(d.stills.slots))
 	}
-	rec.ResetRecorder(16, 16, 1, 1)
+	rec.ResetRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	drawImage(rec, render.NewStillImage(rasterIn(make([]byte, 8*8*4), blue)))
 	if px, n := renderImage(t, d, tg, rec); px != blue || n != 1 {
 		t.Errorf("a still after the atlas went drew %v with %d uploads, want %v with 1", px, n, blue)
@@ -223,7 +223,7 @@ func TestTrimFreesTheImagesNotDrawnSinceTheLastTrim(t *testing.T) {
 
 func TestAResizingShadowNeverEmptiesTheAtlas(t *testing.T) {
 	d := openDevice(t)
-	rec := render.NewRecorder(1, 1, 1, 1)
+	rec := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1})
 	uploads := 0
 	for i := range 100 {
 		w, h := 200+i*8, 150+i*6
@@ -231,7 +231,7 @@ func TestAResizingShadowNeverEmptiesTheAtlas(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rec.ResetRecorder(w, h, 1, 1)
+		rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Shadow(render.Rect{X: 32, Y: 32, W: w - 64, H: h - 64}, 8, 24, render.RGBA(0, 0, 0, 128))
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -253,12 +253,12 @@ func TestAResizingShadowNeverEmptiesTheAtlas(t *testing.T) {
 func TestAnImageUploadIsACopyOfWhatChanged(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
-	rec := render.NewRecorder(64, 64, 1, 1)
+	rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
 	id := render.NewImageID()
 	draw := func(v render.VersionedImage) int {
 		t.Helper()
-		rec.ResetRecorder(64, 64, 1, 1)
+		rec.ResetRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 		rec.DrawImageDevice(v, 0, 0)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -288,7 +288,7 @@ func TestAnImageUploadIsACopyOfWhatChanged(t *testing.T) {
 func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	big := image.NewRGBA(image.Rect(0, 0, 1600, 1400))
 	for i := 0; i < len(big.Pix); i += 4 {
 		big.Pix[i], big.Pix[i+3] = 255, 255
@@ -324,14 +324,14 @@ func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 func TestAForgottenStillOnItsWayIsDropped(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 16, 16)
-	rec := render.NewRecorder(16, 16, 1, 1)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	still := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 1600, 1400)))
 	drawImage(rec, still)
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
 	d.Forget(still.ID)
-	rec.ResetRecorder(16, 16, 1, 1)
+	rec.ResetRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestAForgottenStillOnItsWayIsDropped(t *testing.T) {
 func TestAMaskStagesOneByteAPixel(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 64, 64)
-	rec := render.NewRecorder(64, 64, 1, 1)
+	rec := render.NewRecorder(64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(rec.Recording().End)
 	rec.Shadow(render.Rect{X: 20, Y: 20, W: 20, H: 20}, 4, 6, render.RGBA(0, 0, 0, 200))
 	rec.Shadow(render.Rect{X: 21, Y: 20, W: 3, H: 20}, 1, 2, render.RGBA(0, 0, 0, 200))
@@ -356,7 +356,7 @@ func TestAMaskStagesOneByteAPixel(t *testing.T) {
 	}
 	want := 0
 	for _, r := range []render.Rect{{X: 20, Y: 20, W: 20, H: 20}, {X: 21, Y: 20, W: 3, H: 20}} {
-		m, _, _, _, _ := render.RectShadow(r, map[int]int{20: 4, 3: 1}[r.W], map[int]int{20: 6, 3: 2}[r.W], 1, 1)
+		m, _, _, _, _ := render.RectShadow(r, map[int]int{20: 4, 3: 1}[r.W], map[int]int{20: 6, 3: 2}[r.W], render.DeviceScale{Num: 1, Denom: 1})
 		w, h := m.Size()
 		want += w * h
 	}
@@ -395,7 +395,7 @@ func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &d.frame
-	f.d, f.target, f.num, f.denom, f.err = d, tg, 1, 1, nil
+	f.d, f.target, f.scale, f.err = d, tg, render.DeviceScale{Num: 1, Denom: 1}, nil
 	f.clear()
 	f.mapSegment()
 	f.stats.reset()
@@ -447,10 +447,10 @@ func TestSteadyTextNeverResetsTheAtlas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := render.NewRecorder(320, 200, 1, 1)
+	rec := render.NewRecorder(320, 200, render.DeviceScale{Num: 1, Denom: 1})
 	t.Cleanup(rec.Recording().End)
 	for frame := range 30 {
-		rec.ResetRecorder(320, 200, 1, 1)
+		rec.ResetRecorder(320, 200, render.DeviceScale{Num: 1, Denom: 1})
 		for i := range 8 {
 			face.Shape("steady text, frame after frame", float64(10+i)).Draw(rec, 4, 20+22*i, render.RGB(0, 0, 0))
 		}
@@ -472,12 +472,12 @@ func TestSteadyTextNeverResetsTheAtlas(t *testing.T) {
 func TestAScaledVersionedImageUploadsItsFrameAndRasterizesNothing(t *testing.T) {
 	d := openDevice(t)
 	tg := newTarget(t, d, 96, 48)
-	rec := render.NewRecorder(96, 48, 1, 1)
+	rec := render.NewRecorder(96, 48, render.DeviceScale{Num: 1, Denom: 1})
 	img := image.NewRGBA(image.Rect(0, 0, 32, 16))
 	id := render.NewImageID()
 	for version := uint64(1); version <= 3; version++ {
 		img.SetRGBA(int(version), 0, color.RGBA{R: 200, A: 255})
-		rec.ResetRecorder(96, 48, 1, 1)
+		rec.ResetRecorder(96, 48, render.DeviceScale{Num: 1, Denom: 1})
 		rec.DrawImageMapped(render.VersionedImage{RGBA: img, ID: id, Version: version}, render.Rect{W: 32, H: 16}, render.Scale(3, 3))
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatal(err)
@@ -486,7 +486,7 @@ func TestAScaledVersionedImageUploadsItsFrameAndRasterizesNothing(t *testing.T) 
 			t.Errorf("version %d: staged %d bytes and rasterized %d sprite pixels, want the frame's %d and none", version, st.ImageBytes, st.SpritePixels, 32*16*4)
 		}
 	}
-	rec.ResetRecorder(96, 48, 1, 1)
+	rec.ResetRecorder(96, 48, render.DeviceScale{Num: 1, Denom: 1})
 	rec.DrawImageMapped(render.VersionedImage{RGBA: img, ID: id, Version: 3}, render.Rect{W: 32, H: 16}, render.Scale(3, 3))
 	if err := d.Render(rec.Recording(), tg); err != nil {
 		t.Fatal(err)

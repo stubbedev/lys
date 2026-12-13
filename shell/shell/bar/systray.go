@@ -298,7 +298,7 @@ func (g *trayPixmap) rasterize(scale deviceScale) error {
 	if err != nil {
 		return fmt.Errorf("systray: pixmap %dx%d at %d px: %w", g.pixmap.Width, g.pixmap.Height, box, err)
 	}
-	ic = ic.AtScale(scale.num, scale.denom)
+	ic = ic.AtScale(render.DeviceScale{Num: scale.num, Denom: scale.denom})
 	if g.tint != 0 {
 		ic = ic.Tint(g.tint)
 	}
@@ -331,8 +331,8 @@ func (g *trayPixmap) SetTint(tint render.Color) {
 // draw re-rasterizes for a new device scale, then reports it, before
 // drawing centered in the area.
 func (g *trayPixmap) draw(cv *render.Canvas, area render.Rect) {
-	num, denom := cv.DeviceScale()
-	if s := (deviceScale{num, denom}); s != g.scale {
+	ds := cv.DeviceScale()
+	if s := (deviceScale{ds.Num, ds.Denom}); s != g.scale {
 		if err := g.rasterize(s); err != nil {
 			panic(err)
 		}

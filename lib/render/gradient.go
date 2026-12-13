@@ -112,7 +112,7 @@ func (c *Canvas) PaintGradient(r Rect, radii Corners, g Gradient) {
 		return
 	}
 	b, rc := c.devBox(r, radii)
-	m, ok := g.mapping(b, devScale(c.num, c.denom))
+	m, ok := g.mapping(b, c.scale.float32())
 	if !ok {
 		return
 	}
@@ -184,12 +184,12 @@ func Reciprocal[F float32 | float64](v F) F { return F(1 / float64(v)) }
 // inv360 is 1/360, the conic turn's reciprocal.
 const inv360 float32 = 0x1.6c16c2p-09
 
-// DeviceMap is g's mapping over the box r at device scale num/denom,
+// DeviceMap is g's mapping over the box r at scale,
 // as PaintGradient maps it; false when it is degenerate.
-func (g Gradient) DeviceMap(r Rect, radii Corners, num, denom int) (GradientMap, bool) {
-	c := Canvas{num: num, denom: denom}
+func (g Gradient) DeviceMap(r Rect, radii Corners, scale DeviceScale) (GradientMap, bool) {
+	c := Canvas{scale: scale}
 	b, _ := c.devBox(r, radii)
-	return g.mapping(b, devScale(num, denom))
+	return g.mapping(b, scale.float32())
 }
 
 // mapping resolves g's geometry over the device box b (scale is device

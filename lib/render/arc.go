@@ -25,7 +25,7 @@ func (c *Canvas) Arc(cx, cy, radius, width, start, sweep float64, col Color) {
 		return
 	}
 	box := c.clip.Intersect(c.arcSpan(cx, cy, radius, width))
-	g := ArcOf(cx, cy, radius, width, start, sweep, c.num, c.denom)
+	g := ArcOf(cx, cy, radius, width, start, sweep, c.scale)
 	for y := box.Y; y < box.Y+box.H; y++ {
 		left, right := g.rowSpans(y, box)
 		for _, span := range [2][2]int{left, right} {
@@ -45,9 +45,9 @@ type ArcGeometry struct {
 	Full                                          bool
 }
 
-// ArcOf is the stroke Arc paints at device scale num/denom.
-func ArcOf(cx, cy, radius, width, start, sweep float64, num, denom int) ArcGeometry {
-	dev := devScale(num, denom)
+// ArcOf is the stroke Arc paints at scale.
+func ArcOf(cx, cy, radius, width, start, sweep float64, scale DeviceScale) ArcGeometry {
+	dev := scale.float32()
 	dcx, dcy, r := float32(float32(cx)*dev), float32(float32(cy)*dev), float32(radius)*dev
 	s, w := float32(start), float32(sweep)
 	end := func(a float32) (float32, float32) {
@@ -86,7 +86,7 @@ func (g ArcGeometry) Coverage(x, y int) float32 {
 // arcSpan is the device rect Arc visits: the stroked circle's box and
 // a pixel.
 func (c *Canvas) arcSpan(cx, cy, radius, width float64) Rect {
-	dev := devScale(c.num, c.denom)
+	dev := c.scale.float32()
 	dcx, dcy := float32(float32(cx)*dev), float32(float32(cy)*dev)
 	outer := float32(float32(radius)*dev) + float32(float32(width)*dev/2) + 1
 	return Rect{

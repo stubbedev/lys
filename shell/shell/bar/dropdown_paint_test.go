@@ -55,7 +55,7 @@ func paintLabel(l *widget.Label) []byte {
 	sz := widget.SizeWithin(l, widget.Size{W: 200, H: 40})
 	l.Arrange(render.Rect{W: sz.W + 8, H: 24})
 	data := make([]byte, render.Stride(200)*40)
-	cv := render.NewScaled(data, render.Stride(200), 200, 40, 1, 1)
+	cv := render.NewScaled(data, render.Stride(200), 200, 40, render.DeviceScale{Num: 1, Denom: 1})
 	cv.Clear(cv.Rect(), 0)
 	l.Paint(cv)
 	return data
@@ -100,7 +100,7 @@ func TestBatteryGaugePaintsFromTheLevelbarRules(t *testing.T) {
 	paint := func() []byte {
 		return onLoopOf(ctx, func() []byte {
 			data := make([]byte, render.Stride(200)*40)
-			cv := render.NewScaled(data, render.Stride(200), 200, 40, 1, 1)
+			cv := render.NewScaled(data, render.Stride(200), 200, 40, render.DeviceScale{Num: 1, Denom: 1})
 			cv.Clear(cv.Rect(), 0)
 			v.gauge.Paint(cv)
 			return data
@@ -144,7 +144,7 @@ func TestStatRingPaintsTheThresholdColor(t *testing.T) {
 		sz := widget.SizeWithin(r.ring, widget.Size{W: 100, H: 100})
 		r.ring.Arrange(render.Rect{W: sz.W, H: sz.H})
 		data := make([]byte, render.Stride(100)*100)
-		cv := render.NewScaled(data, render.Stride(100), 100, 100, 1, 1)
+		cv := render.NewScaled(data, render.Stride(100), 100, 100, render.DeviceScale{Num: 1, Denom: 1})
 		cv.Clear(cv.Rect(), 0)
 		r.ring.Paint(cv)
 		return data
@@ -283,7 +283,7 @@ func TestDropdownCardFallsBackToOpaqueWithoutBlur(t *testing.T) {
 	alpha := func() uint8 {
 		t.Helper()
 		pix := make([]byte, render.Stride(100)*60)
-		cv := render.NewScaled(pix, render.Stride(100), 100, 60, 1, 1)
+		cv := render.NewScaled(pix, render.Stride(100), 100, 60, render.DeviceScale{Num: 1, Denom: 1})
 		card.Paint(cv)
 		return pix[30*render.Stride(100)+50*4+3]
 	}

@@ -128,7 +128,7 @@ func TestShellSheetKeepsTheButtonVariantFills(t *testing.T) {
 	widget.SizeWithin(root, widget.Size{W: w, H: h})
 	root.Arrange(render.Rect{W: w, H: h})
 	data := make([]byte, render.Stride(w)*h)
-	root.Paint(render.NewScaled(data, render.Stride(w), w, h, 1, 1))
+	root.Paint(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1}))
 	center := func(b *widget.Button) (widget.Color, byte) {
 		r := b.Bounds()
 		i := (r.Y+r.H/2)*render.Stride(w) + (r.X+r.W/2)*4

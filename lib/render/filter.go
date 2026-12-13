@@ -244,7 +244,7 @@ func ApplyFilters(l *Layer, region Rect, f *Filters, shape FilterShape) {
 		return
 	}
 	var steps [MaxFilters]FilterStep
-	for _, st := range f.Steps(steps[:0], shape, l.cv.num, l.cv.denom) {
+	for _, st := range f.Steps(steps[:0], shape, l.cv.scale) {
 		st.apply(l, region)
 	}
 }
@@ -315,25 +315,25 @@ func stepOf(m colorMatrix) MatrixStep {
 }
 
 // Steps is f's functions as filter steps over shape, in order, at
-// device scale num/denom (the ops' lengths are CSS pixels); a function
+// scale (the ops' lengths are CSS pixels); a function
 // that changes nothing (a refract with no bezel) has none. Each color
 // function is a step of its own: the spec clamps every function's
 // output, and composing the matrices would let a saturating function
 // pass its overshoot to the next.
-func (f *Filters) Steps(steps []FilterStep, shape FilterShape, num, denom int) []FilterStep {
-	scale := float64(num) / float64(denom)
+func (f *Filters) Steps(steps []FilterStep, shape FilterShape, scale DeviceScale) []FilterStep {
+	f64 := scale.float64()
 	for i := range f.N {
 		op := &f.Ops[i]
 		//exhaustive:enforce
 		switch op.Kind {
 		case FilterRefract:
-			if p, ok := RefractPlanOf(shape, op.Bezel*scale, op.Amount*scale, num, denom); ok {
+			if p, ok := RefractPlanOf(shape, op.Bezel*f64, op.Amount*f64, scale); ok {
 				steps = append(steps, FilterStep{Kind: StepRefract, Refract: p})
 			}
 		case FilterDropShadow:
-			steps = append(steps, FilterStep{Kind: StepShadow, Shadow: ShadowPlanOf(op.Shadow, scale)})
+			steps = append(steps, FilterStep{Kind: StepShadow, Shadow: ShadowPlanOf(op.Shadow, f64)})
 		case FilterBlur:
-			if pl, ok := BlurPlanOf(op.Amount * scale); ok {
+			if pl, ok := BlurPlanOf(op.Amount * f64); ok {
 				steps = append(steps, FilterStep{Kind: StepBlur, Blur: pl})
 			}
 		case FilterBrightness, FilterContrast, FilterGrayscale, FilterHueRotate, FilterInvert, FilterOpacity, FilterSaturate, FilterSepia:
@@ -618,13 +618,13 @@ type RefractPlan struct {
 }
 
 // RefractPlanOf is the plan for a bezel and displacement in device
-// pixels over shape at device scale num/denom; false when nothing
+// pixels over shape at scale; false when nothing
 // bends.
-func RefractPlanOf(shape FilterShape, bezel, disp float64, num, denom int) (RefractPlan, bool) {
+func RefractPlanOf(shape FilterShape, bezel, disp float64, scale DeviceScale) (RefractPlan, bool) {
 	if bezel <= 0 || disp <= 0 || shape.Box.Empty() {
 		return RefractPlan{}, false
 	}
-	c := Canvas{num: num, denom: denom}
+	c := Canvas{scale: scale}
 	b, rc := c.devBox(shape.Box, shape.Radii)
 	return RefractPlan{Box: b.array(), Radii: rc, InvBezel: Reciprocal(float32(bezel)), Disp: float32(disp)}, true
 }

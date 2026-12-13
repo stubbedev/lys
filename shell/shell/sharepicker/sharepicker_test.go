@@ -550,7 +550,7 @@ func TestFocusedChoiceIsHighlighted(t *testing.T) {
 	paint := func() []byte {
 		data := make([]byte, render.Stride(w)*h)
 		root.Arrange(render.Rect{W: w, H: h})
-		root.Paint(render.NewScaled(data, render.Stride(w), w, h, 1, 1))
+		root.Paint(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1}))
 		var out []byte
 		for y := card.Y; y < card.Y+card.H; y++ {
 			out = append(out, data[y*render.Stride(w)+card.X*4:y*render.Stride(w)+(card.X+card.W)*4]...)

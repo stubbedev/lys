@@ -87,12 +87,12 @@ func TestBarIconTakesItsLogicalSizeOnFractionalScales(t *testing.T) {
 	} {
 		w, h := lw*tc.num/tc.denom, lh*tc.num/tc.denom
 		data := make([]byte, render.Stride(w)*h)
-		icon.Paint(render.NewScaled(data, render.Stride(w), w, h, tc.num, tc.denom))
+		icon.Paint(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: tc.num, Denom: tc.denom}))
 		ink := inkBounds(data, w, h)
 		if ink.W != tc.want || ink.H != tc.want {
 			t.Errorf("scale %d/%d: icon inks %dx%d device px, want %dx%d", tc.num, tc.denom, ink.W, ink.H, tc.want, tc.want)
 		}
-		if box := render.MapRect(icon.Bounds(), tc.num, tc.denom); ink.Union(box) != box {
+		if box := render.MapRect(icon.Bounds(), render.DeviceScale{Num: tc.num, Denom: tc.denom}); ink.Union(box) != box {
 			t.Errorf("scale %d/%d: icon inks %+v, past its device box %+v", tc.num, tc.denom, ink, box)
 		}
 	}

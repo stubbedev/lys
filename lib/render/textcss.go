@@ -362,7 +362,7 @@ func (s *ShapedText) DrawJustified(cv *Canvas, x, baselineY int, col Color, gap 
 	if clip.Empty() {
 		return
 	}
-	dev := float64(cv.num) / float64(cv.denom)
+	dev := cv.scale.float64()
 	dotX := float64(float64(x) * dev)
 	base := cv.deviceBaseline(baselineY)
 	gap = float64(gap * dev)

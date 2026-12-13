@@ -19,7 +19,7 @@ func TestAnIncompleteGPUFrameGoesOutAndStaysOwed(t *testing.T) {
 	incomplete := false
 	w.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) {
 			return gpuFrame{incomplete: incomplete}, nil
 		},
@@ -82,9 +82,9 @@ func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.
 	incomplete := false
 	w.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(l *render.List, _ *gpu.Target, _ []gpu.Carry, _ bool) (gpuFrame, error) {
-			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, scale.Denom, scale.Denom))
+			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, render.DeviceScale{Num: scale.Denom, Denom: scale.Denom}))
 			return gpuFrame{incomplete: incomplete}, nil
 		},
 	}

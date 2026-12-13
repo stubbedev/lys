@@ -68,7 +68,7 @@ func DecodeIcon(data []byte, fileName string, size int, frac120 uint32, weight r
 	if err != nil {
 		return nil, err
 	}
-	return ic.AtScale(int(frac120), fracDenom), nil
+	return ic.AtScale(render.DeviceScale{Num: int(frac120), Denom: fracDenom}), nil
 }
 
 // hasJPEGMagic reports whether data starts with the JPEG SOI marker.

@@ -144,7 +144,7 @@ func newIconPopoverRig(t *testing.T, around func(card widget.Widget) widget.Widg
 	frames := []bool{}
 	r.painter.record = func() {
 		data := make([]byte, render.Stride(16)*16)
-		cv := render.NewScaled(data, render.Stride(16), 16, 16, 120, 120)
+		cv := render.NewScaled(data, render.Stride(16), 16, 16, render.DeviceScale{Num: 120, Denom: 120})
 		widget.SizeWithin(r.op.keyRoot, widget.Size{W: 16, H: 16})
 		r.op.keyRoot.Arrange(render.Rect{W: 16, H: 16})
 		r.op.keyRoot.Paint(cv)

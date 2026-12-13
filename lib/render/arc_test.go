@@ -76,11 +76,11 @@ func TestArcPaintsWhatItsWholeBoxWould(t *testing.T) {
 			{20.25, 17.75, 9.5, 0.5, 2, 3},
 			{24, 20, 15, 4, 6, 0.01},
 		} {
-			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc[0], sc[1])
+			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			got.Arc(a[0], a[1], a[2], a[3], a[4], a[5], white)
-			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc[0], sc[1])
+			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			box := want.clip.Intersect(want.arcSpan(a[0], a[1], a[2], a[3]))
-			g := ArcOf(a[0], a[1], a[2], a[3], a[4], a[5], sc[0], sc[1])
+			g := ArcOf(a[0], a[1], a[2], a[3], a[4], a[5], DeviceScale{Num: sc[0], Denom: sc[1]})
 			for y := box.Y; y < box.Y+box.H; y++ {
 				for x := box.X; x < box.X+box.W; x++ {
 					blendCovF(want, x, y, white, g.Coverage(x, y))

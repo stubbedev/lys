@@ -260,7 +260,7 @@ func paintTrayFrame(m *systrayModule, scale deviceScale) trayFrame {
 	m.root.Arrange(render.Rect{W: w, H: h})
 	dw, dh := scale.box(w), scale.box(h)
 	data := make([]byte, render.Stride(dw)*dh)
-	m.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, scale.num, scale.denom))
+	m.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: scale.num, Denom: scale.denom}))
 	return trayFrame{data: data, w: dw, scale: scale}
 }
 

@@ -842,8 +842,8 @@ func (v *ImageView) Paint(cv *render.Canvas) {
 	if clip.Empty() {
 		return
 	}
-	num, denom := cv.DeviceScale()
-	scale := float64(num) / float64(denom)
+	sc := cv.DeviceScale()
+	scale := float64(sc.Num) / float64(sc.Denom)
 	s := v.current()
 	zd := s.zoom * scale
 	shrink := v.shrinkFor(zd)

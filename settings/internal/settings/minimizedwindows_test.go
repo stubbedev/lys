@@ -12,7 +12,7 @@ import (
 func paintedPicture(t *testing.T, p picture, w, h int) []byte {
 	t.Helper()
 	data := make([]byte, render.Stride(w)*h)
-	p.draw(render.NewScaled(data, render.Stride(w), w, h, 1, 1), render.Rect{W: w, H: h}, testBackdrop(t))
+	p.draw(render.NewScaled(data, render.Stride(w), w, h, render.DeviceScale{Num: 1, Denom: 1}), render.Rect{W: w, H: h}, testBackdrop(t))
 	return data
 }
 

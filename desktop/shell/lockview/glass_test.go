@@ -101,7 +101,7 @@ func shot(root widget.Widget, num, denom int) *image.RGBA {
 	root.Arrange(render.Rect{W: shotW, H: shotH})
 	w, h := shotW*num/denom, shotH*num/denom
 	pix := make([]byte, render.Stride(w)*h)
-	root.Paint(render.NewScaled(pix, render.Stride(w), w, h, num, denom))
+	root.Paint(render.NewScaled(pix, render.Stride(w), w, h, render.DeviceScale{Num: num, Denom: denom}))
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := 0; i < len(pix); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]

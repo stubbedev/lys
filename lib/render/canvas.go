@@ -33,8 +33,8 @@ type Canvas struct {
 	// buffer a call's pixels in one of its corners draw into.
 	round  RoundedClip
 	corner []byte
-	// num/denom is the device scale: device pixels per logical pixel.
-	num, denom int
+	// scale is the device scale: device pixels per logical pixel.
+	scale DeviceScale
 	// touched counts the pixels drawn so far. Paint-count tests read
 	// it through Touched to pin how much of a frame damage-restricted
 	// repainting actually wrote.
@@ -103,16 +103,25 @@ func Stride(widthPx int) int { return widthPx * 4 }
 // width ARGB8888 pixels each, at device scale 1 (one device pixel per
 // logical pixel).
 func New(data []byte, stride, width, height int) *Canvas {
-	return NewScaled(data, stride, width, height, 1, 1)
+	return NewScaled(data, stride, width, height, DeviceScale{Num: 1, Denom: 1})
 }
 
-// NewScaled returns a canvas over data at the given device scale: num
-// device pixels per denom logical pixels (240/120 doubles). width and
+// DeviceScale is a device scale: Num device pixels per Denom logical pixels
+// (240/120 doubles). Both are positive in a valid scale.
+type DeviceScale struct{ Num, Denom int }
+
+func (s DeviceScale) valid() bool { return s.Num > 0 && s.Denom > 0 }
+
+func (s DeviceScale) float32() float32 { return float32(s.Num) / float32(s.Denom) }
+
+func (s DeviceScale) float64() float64 { return float64(s.Num) / float64(s.Denom) }
+
+// NewScaled returns a canvas over data at the given device scale. width and
 // height are the buffer's device size. It panics on a non-positive
 // scale, which is a programming error, not a runtime condition.
-func NewScaled(data []byte, stride, width, height, num, denom int) *Canvas {
+func NewScaled(data []byte, stride, width, height int, scale DeviceScale) *Canvas {
 	c := &Canvas{data: data, stride: stride}
-	c.resetFrame(width, height, num, denom)
+	c.resetFrame(width, height, scale)
 	return c
 }
 
@@ -121,25 +130,25 @@ func NewScaled(data []byte, stride, width, height, num, denom int) *Canvas {
 // NewScaled allocation per painted frame. The scale must be positive,
 // as NewScaled's. Frame state (overlays, focus, counters) starts
 // clean, as after a completed frame.
-func (c *Canvas) Reset(data []byte, stride, width, height, num, denom int) *Canvas {
+func (c *Canvas) Reset(data []byte, stride, width, height int, scale DeviceScale) *Canvas {
 	if c.rec != nil {
 		panic("render: Reset of a recording canvas")
 	}
 	c.data, c.stride = data, stride
-	c.resetFrame(width, height, num, denom)
+	c.resetFrame(width, height, scale)
 	return c
 }
 
 // resetFrame gives c the device size and scale, the full clip and the
 // clean frame state (opacity, overlays, focus, counters) of a new
 // frame.
-func (c *Canvas) resetFrame(width, height, num, denom int) {
-	if num <= 0 || denom <= 0 {
-		panic(fmt.Sprintf("render: invalid device scale %d/%d", num, denom))
+func (c *Canvas) resetFrame(width, height int, scale DeviceScale) {
+	if !scale.valid() {
+		panic(fmt.Sprintf("render: invalid device scale %d/%d", scale.Num, scale.Denom))
 	}
 	c.w, c.h = width, height
 	c.area = Rect{W: width, H: height}
-	c.num, c.denom = num, denom
+	c.scale = scale
 	c.alpha, c.alphaScale = 1, 255
 	c.bright = 0
 	c.touched, c.sdEvals, c.texelBlends = 0, 0, 0
@@ -150,9 +159,8 @@ func (c *Canvas) resetFrame(width, height, num, denom int) {
 	c.round = RoundedClip{}
 }
 
-// DeviceScale returns the canvas's device scale as a rational: num
-// device pixels per denom logical pixels.
-func (c *Canvas) DeviceScale() (num, denom int) { return c.num, c.denom }
+// DeviceScale returns the canvas's device scale.
+func (c *Canvas) DeviceScale() DeviceScale { return c.scale }
 
 // divFloor divides a by b rounding toward negative infinity; divCeil
 // rounds toward positive infinity. b must be positive.
@@ -166,35 +174,37 @@ func divFloor(a, b int) int {
 
 func divCeil(a, b int) int { return -divFloor(-a, b) }
 
-// MapRect maps the logical rect r into device pixels at scale num/denom,
+// MapRect maps the logical rect r into device pixels at scale,
 // rounding the origin down and the far edge up so the device rect fully
 // covers everything r spans. Package-level so the frame pipeline can map
 // damage without a canvas instance.
-func MapRect(r Rect, num, denom int) Rect {
-	x0 := divFloor(r.X*num, denom)
-	y0 := divFloor(r.Y*num, denom)
-	x1 := divCeil((r.X+r.W)*num, denom)
-	y1 := divCeil((r.Y+r.H)*num, denom)
+func MapRect(r Rect, scale DeviceScale) Rect {
+	x0 := divFloor(r.X*scale.Num, scale.Denom)
+	y0 := divFloor(r.Y*scale.Num, scale.Denom)
+	x1 := divCeil((r.X+r.W)*scale.Num, scale.Denom)
+	y1 := divCeil((r.Y+r.H)*scale.Num, scale.Denom)
 	return Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 // MapRect maps the logical rect r into device pixels on this canvas.
-func (c *Canvas) MapRect(r Rect) Rect { return MapRect(r, c.num, c.denom) }
+func (c *Canvas) MapRect(r Rect) Rect { return MapRect(r, c.scale) }
 
 // UnmapRect maps the device rect r into logical pixels on this canvas,
 // rounding outward, so the logical rect covers every device pixel of r:
 // MapRect of it holds r.
-func (c *Canvas) UnmapRect(r Rect) Rect { return MapRect(r, c.denom, c.num) }
+func (c *Canvas) UnmapRect(r Rect) Rect {
+	return MapRect(r, DeviceScale{Num: c.scale.Denom, Denom: c.scale.Num})
+}
 
 // MapBox maps the logical rect r to a device box of its logical size
 // alone, ceil(W*s) by ceil(H*s), from its origin floored once, so a
 // raster made at that size draws 1:1 wherever r lies.
 func (c *Canvas) MapBox(r Rect) Rect {
 	return Rect{
-		X: divFloor(r.X*c.num, c.denom),
-		Y: divFloor(r.Y*c.num, c.denom),
-		W: divCeil(r.W*c.num, c.denom),
-		H: divCeil(r.H*c.num, c.denom),
+		X: divFloor(r.X*c.scale.Num, c.scale.Denom),
+		Y: divFloor(r.Y*c.scale.Num, c.scale.Denom),
+		W: divCeil(r.W*c.scale.Num, c.scale.Denom),
+		H: divCeil(r.H*c.scale.Num, c.scale.Denom),
 	}
 }
 
@@ -413,7 +423,7 @@ func (c *Canvas) FillRect(r Rect, col Color) { c.FillRectDevice(c.MapRect(r), co
 // The stroke grows inward from the rect edges.
 func (c *Canvas) BorderRect(r Rect, width int, col Color) {
 	r = c.MapRect(r)
-	t := max(1, divCeil(width*c.num, c.denom))
+	t := max(1, divCeil(width*c.scale.Num, c.scale.Denom))
 	c.FillRectDevice(Rect{X: r.X, Y: r.Y, W: r.W, H: t}, col)
 	c.FillRectDevice(Rect{X: r.X, Y: r.Y + r.H - t, W: r.W, H: t}, col)
 	c.FillRectDevice(Rect{X: r.X, Y: r.Y, W: t, H: r.H}, col)
@@ -505,7 +515,7 @@ func (c *Canvas) RoundedRect(r Rect, radius int, col Color) {
 	if box.Empty() {
 		return
 	}
-	b, rad := full.box(), RoundedRadius(full, radius, c.num, c.denom)
+	b, rad := full.box(), RoundedRadius(full, radius, c.scale)
 	for y := box.Y; y < box.Y+box.H; y++ {
 		py := float32(y) + 0.5
 		c.coverageRow(y, box.X, box.X+box.W, col, func(x int) float32 { return RoundRectDistance(float32(x)+0.5, py, b, rad) })
@@ -513,9 +523,9 @@ func (c *Canvas) RoundedRect(r Rect, radius int, col Color) {
 }
 
 // RoundedRadius is RoundedRect's corner radius over its device rect
-// full at num/denom: radius scaled, at most half the shorter side.
-func RoundedRadius(full Rect, radius, num, denom int) float32 {
-	return float32(math.Min(float64(radius)*float64(num)/float64(denom), math.Min(float64(full.W), float64(full.H))/2))
+// full at scale: radius scaled, at most half the shorter side.
+func RoundedRadius(full Rect, radius int, scale DeviceScale) float32 {
+	return float32(math.Min(float64(radius)*float64(scale.Num)/float64(scale.Denom), math.Min(float64(full.W), float64(full.H))/2))
 }
 
 // lineSpan is the device rect Line visits: the segment's box grown
@@ -549,7 +559,7 @@ func (c *Canvas) Line(x0, y0, x1, y1, width int, col Color) {
 		return
 	}
 
-	ln := LineOf(x0, y0, x1, y1, width, c.num, c.denom)
+	ln := LineOf(x0, y0, x1, y1, width, c.scale)
 	for y := bx.Y; y < bx.Y+bx.H; y++ {
 		from, to := ln.RowSpan(y)
 		for x := max(from, bx.X); x < min(to, bx.X+bx.W); x++ {
@@ -573,9 +583,9 @@ type LineGeometry struct {
 	AX, AY, DX, DY, InvLen2, Half float32
 }
 
-// LineOf is the segment Line strokes at device scale num/denom.
-func LineOf(x0, y0, x1, y1, width, num, denom int) LineGeometry {
-	dev := float64(num) / float64(denom)
+// LineOf is the segment Line strokes at scale.
+func LineOf(x0, y0, x1, y1, width int, scale DeviceScale) LineGeometry {
+	dev := scale.float64()
 	ax, ay := float32((float64(x0)+0.5)*dev), float32((float64(y0)+0.5)*dev)
 	dx, dy := float32((float64(x1)+0.5)*dev)-ax, float32((float64(y1)+0.5)*dev)-ay
 	g := LineGeometry{AX: ax, AY: ay, DX: dx, DY: dy, Half: float32(float64(width) * dev / 2)}
@@ -658,7 +668,7 @@ func (c *Canvas) Shadow(r Rect, cornerRadius, blur int, col Color) {
 	if col.A() == 0 || c.clip.Empty() {
 		return
 	}
-	m, box, kw, kh, ok := RectShadow(r, cornerRadius, blur, c.num, c.denom)
+	m, box, kw, kh, ok := RectShadow(r, cornerRadius, blur, c.scale)
 	if !ok {
 		return
 	}
@@ -730,7 +740,7 @@ func (c *Canvas) DrawImageCover(img image.Image, r Rect, radii Corners) {
 	if b.Empty() || r.Empty() {
 		return
 	}
-	g := CoverOf(b, r, radii, c.num, c.denom)
+	g := CoverOf(b, r, radii, c.scale)
 	dst := c.clip.Intersect(g.Full)
 	if dst.Empty() {
 		return
@@ -760,17 +770,17 @@ type CoverGeometry struct {
 }
 
 // CoverOf is the cover of image bounds b over the logical rect r with
-// radii at device scale num/denom.
-func CoverOf(b image.Rectangle, r Rect, radii Corners, num, denom int) CoverGeometry {
-	full := MapRect(r, num, denom)
+// radii at scale.
+func CoverOf(b image.Rectangle, r Rect, radii Corners, scale DeviceScale) CoverGeometry {
+	full := MapRect(r, scale)
 	sw, sh := float64(b.Dx()), float64(b.Dy())
-	scale := math.Max(float64(full.W)/sw, float64(full.H)/sh)
+	fit := math.Max(float64(full.W)/sw, float64(full.H)/sh)
 	return CoverGeometry{
 		Full: full, W: b.Dx(), H: b.Dy(),
-		Rad:      RoundedRadius(full, radii.TopLeft, num, denom),
-		OffX:     float32((float64(sw*scale) - float64(full.W)) / 2),
-		OffY:     float32((float64(sh*scale) - float64(full.H)) / 2),
-		InvScale: Reciprocal(float32(scale)),
+		Rad:      RoundedRadius(full, radii.TopLeft, scale),
+		OffX:     float32((float64(sw*fit) - float64(full.W)) / 2),
+		OffY:     float32((float64(sh*fit) - float64(full.H)) / 2),
+		InvScale: Reciprocal(float32(fit)),
 	}
 }
 

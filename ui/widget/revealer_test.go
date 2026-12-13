@@ -661,9 +661,9 @@ func TestRevealerLayerIsReusedOnlyByItsOwnList(t *testing.T) {
 	r, leaf := revealerAt(t, c, RevealZoom)
 	r.SetRevealed(true)
 	advance(c, 30*time.Millisecond)
-	a, b := render.NewRecorder(80, 60, 1, 1), render.NewRecorder(80, 60, 1, 1)
+	a, b := render.NewRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1}), render.NewRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
 	frame := func(rec *render.Canvas) shot {
-		rec.ResetRecorder(80, 60, 1, 1)
+		rec.ResetRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), revealBG)
 		r.Paint(rec)
 		data := make([]byte, render.Stride(80)*60)
@@ -812,13 +812,13 @@ func TestRevealerLandingInAListCompositesBeforeItsLayerIsFreed(t *testing.T) {
 	c := pinAnimClock(t)
 	r, leaf := revealerAt(t, c, RevealZoom)
 	r.SetRevealed(true)
-	rec := render.NewRecorder(80, 60, 1, 1)
+	rec := render.NewRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
 	var got shot
 	for c.step() {
 		if _, any := CollectDamage(r); !any {
 			continue
 		}
-		rec.ResetRecorder(80, 60, 1, 1)
+		rec.ResetRecorder(80, 60, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), revealBG)
 		r.Paint(rec)
 		got = make([]byte, render.Stride(80)*60)

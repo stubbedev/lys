@@ -346,7 +346,7 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 		dev.Close()
 		return nil, err
 	}
-	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, 1, 1), plan: plan, dmabufs: buffer.NewDmabufs(plan.now)}
+	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), plan: plan, dmabufs: buffer.NewDmabufs(plan.now)}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
 	if err := r.prepareDraw(); err != nil {
 		dev.Close()
@@ -506,7 +506,7 @@ const gpuBusyRetry = 4 * time.Millisecond
 // the error.
 func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint func(cv *render.Canvas)) (buffer.FrameOutcome, error) {
 	r.drawn, r.trimmed = true, false
-	cv := r.rec.ResetRecorder(b.Width, b.Height, num, scale.Denom)
+	cv := r.rec.ResetRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
 	paint(cv)
 	drawn, err := r.render(cv.Recording(), b.Target, carry, b.Timeline != nil)
 	if err == nil && b.Timeline != nil {

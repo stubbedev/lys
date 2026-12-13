@@ -153,7 +153,7 @@ func TestRichLabelPaintsTheCascadeColor(t *testing.T) {
 			root.Arrange(render.Rect{W: 200, H: 40})
 		}
 		data := make([]byte, render.Stride(200)*40)
-		cv := render.NewScaled(data, render.Stride(200), 200, 40, 1, 1)
+		cv := render.NewScaled(data, render.Stride(200), 200, 40, render.DeviceScale{Num: 1, Denom: 1})
 		cv.Clear(cv.Rect(), 0)
 		l.Paint(cv)
 		for i := 0; i+3 < len(data); i += 4 {

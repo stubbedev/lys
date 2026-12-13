@@ -33,7 +33,7 @@ func TestClipsFollowTheDeviceScale(t *testing.T) {
 			w.Arrange(render.Rect{W: 40, H: 40})
 			dev := 40 * scale.num / scale.denom
 			data := make([]byte, render.Stride(dev)*dev)
-			cv := render.NewScaled(data, render.Stride(dev), dev, dev, scale.num, scale.denom)
+			cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: scale.num, Denom: scale.denom})
 			cv.ClearDevice(cv.Rect(), revealBG)
 			w.Paint(cv)
 			// The far device corner belongs to the logical 40x40.

@@ -38,7 +38,7 @@ func newListScene(t *testing.T) *listScene {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raster := NewRetainedCanvas(8, 8, 1, 1)
+	raster := NewRetainedCanvas(8, 8, DeviceScale{Num: 1, Denom: 1})
 	raster.Draw(raster.Rect(), func(cv *Canvas) { cv.RoundedRect(cv.Rect(), 3, RGBA(200, 30, 60, 200)) })
 	return &listScene{face: face, icon: icon, img: img, raster: raster}
 }
@@ -134,18 +134,18 @@ func TestListPaintMatchesDirect(t *testing.T) {
 		const lw, lh = 130, 132
 		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
 		direct, recorded := newListScene(t), newListScene(t)
-		rec := NewRecorder(w, h, sc[0], sc[1])
+		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 		seen := map[opKind]bool{}
 		for frame := 1; frame <= 2; frame++ {
 			want := make([]byte, Stride(w)*h)
-			direct.paint(NewScaled(want, Stride(w), w, h, sc[0], sc[1]))
-			rec.ResetRecorder(w, h, sc[0], sc[1])
+			direct.paint(NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
+			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			recorded.paint(rec)
 			for _, o := range rec.Recording().ops {
 				seen[o.kind] = true
 			}
 			got := make([]byte, Stride(w)*h)
-			rec.Recording().Raster(NewScaled(got, Stride(w), w, h, sc[0], sc[1]))
+			rec.Recording().Raster(NewScaled(got, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
 			if !bytes.Equal(want, got) {
 				t.Fatalf("scale %d/%d frame %d: replay differs from direct painting at %d pixels", sc[0], sc[1], frame, diffBytes(want, got))
 			}
@@ -165,10 +165,10 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 		const lw, lh = 130, 132
 		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
 		scene := newListScene(t)
-		rec := NewRecorder(w, h, sc[0], sc[1])
-		dst := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc[0], sc[1])
+		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+		dst := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 		for range 2 {
-			rec.ResetRecorder(w, h, sc[0], sc[1])
+			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			scene.paint(rec)
 			l := rec.Recording()
 			for i := range l.ops {
@@ -199,7 +199,7 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 // TestRecordedScratchLayersReuse pins that a released recorded scratch
 // layer serves the next ScratchLayer instead of a new one.
 func TestRecordedScratchLayersReuse(t *testing.T) {
-	rec := NewRecorder(10, 10, 1, 1)
+	rec := NewRecorder(10, 10, DeviceScale{Num: 1, Denom: 1})
 	a := rec.ScratchLayer(rec.Rect())
 	a.Release()
 	if b := rec.ScratchLayer(rec.Rect()); b != a {
@@ -226,7 +226,7 @@ func TestKeepGradientKeepsEveryField(t *testing.T) {
 			t.Fatalf("Gradient field %s has kind %s the test does not fill", v.Type().Field(i).Name, f.Kind())
 		}
 	}
-	rec := NewRecorder(4, 4, 1, 1)
+	rec := NewRecorder(4, 4, DeviceScale{Num: 1, Denom: 1})
 	if got := rec.keepGradient(&g); !reflect.DeepEqual(got, g) {
 		t.Fatalf("keepGradient(%+v) = %+v", g, got)
 	}
@@ -254,7 +254,7 @@ func TestClippedPaintMatchesFull(t *testing.T) {
 		const lw, lh = 130, 132
 		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
 		full := make([]byte, Stride(w)*h)
-		newListScene(t).paint(NewScaled(full, Stride(w), w, h, sc[0], sc[1]))
+		newListScene(t).paint(NewScaled(full, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
 		for _, clip := range []Rect{
 			{X: 0, Y: 0, W: w / 2, H: h / 3},
 			{X: w / 3, Y: h / 4, W: w / 3, H: h / 2},
@@ -263,7 +263,7 @@ func TestClippedPaintMatchesFull(t *testing.T) {
 			{X: w - 40, Y: h - 30, W: 40, H: 30},
 		} {
 			part := bytes.Clone(full)
-			cv := NewScaled(part, Stride(w), w, h, sc[0], sc[1])
+			cv := NewScaled(part, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
 			prev := cv.PushClipDevice(clip)
 			newListScene(t).paint(cv)
 			cv.PopClip(prev)
@@ -287,7 +287,7 @@ func TestARecordedCallIsSmallAndAGlyphCostsLittle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := NewRecorder(400, 40, 1, 1)
+	rec := NewRecorder(400, 40, DeviceScale{Num: 1, Denom: 1})
 	defer rec.Recording().End()
 	face.Shape("bytes per recorded glyph", 14).Draw(rec, 4, 20, RGB(0, 0, 0))
 	l := rec.Recording()

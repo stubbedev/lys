@@ -38,7 +38,7 @@ func (sc scaledIcons) paint(num, denom int) []byte {
 	data := make([]byte, render.Stride(dw)*dh)
 	SizeWithin(sc.root, Size{W: w, H: h})
 	sc.root.Arrange(render.Rect{W: w, H: h})
-	sc.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, num, denom))
+	sc.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: num, Denom: denom}))
 	return data
 }
 

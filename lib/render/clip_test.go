@@ -6,7 +6,7 @@ import "testing"
 // PushClipDevice takes device pixels as given.
 func TestPushClipMapsLogicalRects(t *testing.T) {
 	data := make([]byte, Stride(20)*20)
-	cv := NewScaled(data, Stride(20), 20, 20, 2, 1)
+	cv := NewScaled(data, Stride(20), 20, 20, DeviceScale{Num: 2, Denom: 1})
 	prev := cv.PushClip(Rect{W: 5, H: 5})
 	cv.FillRect(Rect{W: 10, H: 10}, RGB(255, 255, 255))
 	cv.PopClip(prev)

@@ -496,7 +496,7 @@ func (r *Revealer) frame() revealFrame {
 		if num <= 0 {
 			num = denom
 		}
-		m, _, _ := r.transform(render.MapRect(r.bounds, num, denom))
+		m, _, _ := r.transform(render.MapRect(r.bounds, render.DeviceScale{Num: num, Denom: denom}))
 		return revealFrame{slide: m}
 	}
 	return revealFrame{progress: r.progress}
@@ -683,8 +683,7 @@ func (r *Revealer) paintSlid(cv *render.Canvas, layer *render.Layer) {
 
 // logical maps a device rect back to logical pixels, rounded outward.
 func (r *Revealer) logical(cv *render.Canvas, d render.Rect) render.Rect {
-	num, denom := cv.DeviceScale()
-	return render.MapRect(d, denom, num)
+	return cv.UnmapRect(d)
 }
 
 // ink is the logical rect the current progress draws into, for damage:

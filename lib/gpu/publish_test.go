@@ -19,7 +19,7 @@ import (
 // heavyList is a frame that keeps a real GPU busy with units rounded
 // rectangles in col over a clear in col.
 func heavyList(rec *render.Canvas, w, h, units int, col render.Color) *render.List {
-	rec.ResetRecorder(w, h, 1, 1)
+	rec.ResetRecorder(w, h, render.DeviceScale{Num: 1, Denom: 1})
 	all := render.Rect{W: w, H: h}
 	rec.Clear(all, col)
 	for range units {
@@ -91,7 +91,7 @@ func TestARenderedDmabufCarriesItsFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dst.Close()
-	rec := render.NewRecorder(size, size, 1, 1)
+	rec := render.NewRecorder(size, size, render.DeviceScale{Num: 1, Denom: 1})
 	for frame := range 8 {
 		want := color.RGBA{0, 255, 0, 255}
 		col := render.RGBA(0, 255, 0, 255)
@@ -134,7 +134,7 @@ func TestFramesInFlightKeepTheirOwnMemory(t *testing.T) {
 	d := openDevice(t)
 	const size, frames = 64, 12
 	targets := make([]*Target, frames)
-	rec := render.NewRecorder(size, size, 1, 1)
+	rec := render.NewRecorder(size, size, render.DeviceScale{Num: 1, Denom: 1})
 	for i := range targets {
 		tg, err := d.NewOffscreen(size, size)
 		if err != nil {
@@ -143,7 +143,7 @@ func TestFramesInFlightKeepTheirOwnMemory(t *testing.T) {
 		defer tg.Close()
 		targets[i] = tg
 		v := uint8(20 * (i + 1))
-		rec.ResetRecorder(size, size, 1, 1)
+		rec.ResetRecorder(size, size, render.DeviceScale{Num: 1, Denom: 1})
 		rec.Clear(rec.Rect(), render.RGBA(v, 0, 0, 255))
 		sprite := image.NewRGBA(image.Rect(0, 0, 8, 8))
 		for p := 0; p < len(sprite.Pix); p += 4 {
@@ -195,7 +195,7 @@ func TestAFrameWithoutAFenceIsFinishedWhenRenderReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tg.Close()
-	rec := render.NewRecorder(busySize, busySize, 1, 1)
+	rec := render.NewRecorder(busySize, busySize, render.DeviceScale{Num: 1, Denom: 1})
 	if err := d.Render(heavyList(rec, busySize, busySize, busyDraws, render.RGBA(0, 255, 0, 255)), tg); err != nil {
 		t.Fatal(err)
 	}

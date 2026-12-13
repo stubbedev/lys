@@ -95,7 +95,7 @@ func TestAScaledVideoFrameDrawsTheFrameThroughAMap(t *testing.T) {
 		SizeWithin(v, Size{W: tc.w, H: tc.h})
 		v.view.Arrange(render.Rect{W: tc.w, H: tc.h})
 		c := &imageCaptor{}
-		rec := render.NewRecorder(tc.w, tc.h, 1, 1)
+		rec := render.NewRecorder(tc.w, tc.h, render.DeviceScale{Num: 1, Denom: 1})
 		v.view.Paint(rec)
 		rec.Recording().Play(c)
 		if len(c.mapped) != tc.mapped || len(c.imgs) != tc.flat {

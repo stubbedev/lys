@@ -517,7 +517,7 @@ func TestRasterOutlivesTheListsThatDrawIt(t *testing.T) {
 	h := newHarness(t, config.AnimationNone, "DP-1")
 	h.plug("DP-1", 64, 36)
 	h.settle()
-	drawing := render.NewRecorder(1, 1, 1, 1).Recording()
+	drawing := render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}).Recording()
 	h.show("b.png")
 	if len(h.forgotten) != 1 {
 		t.Fatalf("forgot %v, want a", h.forgotten)

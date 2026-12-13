@@ -9,7 +9,7 @@ import (
 
 func refPaintGradient(c *Canvas, r Rect, radii Corners, g Gradient) {
 	b, rc := c.devBox(r, radii)
-	m, ok := g.mapping(b, devScale(c.num, c.denom))
+	m, ok := g.mapping(b, c.scale.float32())
 	if !ok {
 		return
 	}
@@ -29,7 +29,7 @@ func refPaintGradient(c *Canvas, r Rect, radii Corners, g Gradient) {
 }
 
 func refRoundedMask(l *Layer, r Rect, radii Corners, region Rect) {
-	b, rc := DeviceBox(r, radii, l.cv.num, l.cv.denom)
+	b, rc := DeviceBox(r, radii, l.cv.scale)
 	for y := region.Y; y < region.Y+region.H; y++ {
 		py := float32(y) + 0.5
 		for x := region.X; x < region.X+region.W; x++ {
@@ -69,7 +69,7 @@ func boxCases() []boxCase {
 
 func (bc boxCase) canvas() *Canvas {
 	const w, h = 100, 80
-	c := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, bc.num, bc.denom)
+	c := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: bc.num, Denom: bc.denom})
 	c.ClearDevice(c.Rect(), RGB(20, 30, 40))
 	c.clip = bc.clip
 	return c
@@ -113,7 +113,7 @@ func TestRoundedMaskMatchesThePerPixelCoverage(t *testing.T) {
 
 func TestSolidSpanStaysInsideTheFullCoverage(t *testing.T) {
 	for i, bc := range boxCases() {
-		b, rc := DeviceBox(bc.r, bc.radii, bc.num, bc.denom)
+		b, rc := DeviceBox(bc.r, bc.radii, DeviceScale{Num: bc.num, Denom: bc.denom})
 		sp := bc.canvas().Rect()
 		solid := solidSpan(b, rc, sp)
 		for y := solid.Y; y < solid.Y+solid.H; y++ {
