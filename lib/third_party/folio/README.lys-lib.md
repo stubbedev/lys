@@ -144,6 +144,26 @@ Thresholds take min, max, numbers, percents and percentiles
 are not evaluated. A row's cells are laid out in the order of their
 columns, whatever order the part writes them in.
 
+### Pivot tables, form controls and slicers
+
+`html/xlsxtable.go`, `html/pivotstyles.xml`: a pivot table's cached
+values take its pivot table style, the built-in ones from ECMA-376's
+presets: its header rows, row headers, grand totals and stripes (its
+column stripes from its first data column), its subtotal rows and
+columns, row and column subheadings and blank rows by the level of
+the field they belong to (`rowItems`, `colItems`), and its page
+fields' labels and values above it. `html/xlsxcontrol.go`: a sheet's
+form controls (check boxes, option buttons, buttons, drop-downs,
+lists, group boxes, labels, spin buttons, scroll bars, edit boxes)
+draw in their state, from their `ctrlProp` parts or their legacy
+drawing alone, labelled in the fonts their legacy drawing gives each
+run. `html/xlsxslicer.go`: a pivot table's slicer draws from its
+cache: its caption and its items, in the cache's order and named by
+the pivot cache's field, the selected ones filled and those with no
+data greyed, in its built-in style's colours (a workbook's own slicer
+style draws in the first light one). A table's slicer, whose items
+its cache does not keep, draws Excel's fallback.
+
 ### A sheet's pictures lie where they are anchored
 
 `html/xlsxdrawing.go`, `html/xlsx.go`: upstream ignored a sheet's
