@@ -54,19 +54,10 @@ func testKit(t *testing.T, configYAML string) *kit {
 	lyswmtest.OnPath(t)
 	s := testStore(t, configYAML)
 	face := treetest.Font(t)
-	// The device lists never reach the session's audio daemon or the
-	// machine's cameras.
-	mics, cams := microphoneChoices, cameraChoices
-	microphoneChoices = func() []devicechoice.DeviceChoice { return devicechoice.MicrophoneChoices(nil) }
-	cameraChoices = func() []devicechoice.DeviceChoice { return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}} }
-	t.Cleanup(func() { microphoneChoices, cameraChoices = mics, cams })
 	lists := systemLists
 	systemLists = fixedLists()
 	t.Cleanup(func() { systemLists = lists })
-	disks := mountedDisks
-	mountedDisks = func() []sysinfo.Disk { return slices.Clone(rootAndData) }
-	t.Cleanup(func() { mountedDisks = disks })
-	return &kit{face: face, mono: face, store: s, parts: bothParts, invoke: func(fn func()) { fn() }, wmRun: wmconfig.Exec, systemBus: func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") }, network: func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") }, power: func() (powerControl, error) { return nil, errors.New("no UPower in the tests") }, pausing: func() (pauseControl, error) { return nil, errors.New("no lys-power in the tests") }, bluetooth: func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") }, notify: func(string, string) error { return errors.New("no notification daemon in the tests") }, shellCommand: func(...string) error { return errors.New("no lys-shell in the tests") }, checkPAM: func(context.Context, string) error { return errors.New("no lys-login in the tests") }, readAccounts: func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") }, currentAccount: fakeCurrentAccount(t), changeAccount: func(context.Context, accounts.Request) error { return errors.New("no lys-users in the tests") }, openURI: func(string) error { return errors.New("no default apps in the tests") }, i2c: func() i2cAccess { return i2cAccess{} }, hibernation: func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") }, mailCount: func(string) (uint32, error) { return 0, errors.New("no notmuch in the tests") }, copySecret: func(string) error { return errors.New("no clipboard in the tests") }, copyText: func(string) error { return errors.New("no clipboard in the tests") }, barFont: barview.Font, familyFont: func(string) (render.Font, error) { return face, nil }, fontFile: func(string) (string, error) { return "", errors.New("no font store in the tests") }, fileFamily: func(string) (string, error) { return "", errors.New("no font files in the tests") }, forgetImage: func(render.ImageID) {}, clock: fakeclock.New(), dnd: func() (dndControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightlight: func() (nightlightControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightLocation: func() (geo.Coordinates, error) { return geo.Coordinates{}, tzdb.ErrNoCoordinates }, brightness: func() (brightnessControl, error) { return nil, errors.New("no lys-shell in the tests") }, vault: func() (vaultControl, error) { return nil, errors.New("no lys-secrets in the tests") }, cameras: func() (cameraSource, func(), error) { return nil, nil, errors.New("no cameras in the tests") }, sound: func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server in the tests") }, alertSound: func(string) (string, error) { return "", errors.New("no sound theme in the tests") }, screenShares: func() (shareSource, func(), error) { return nil, nil, errors.New("no portal in the tests") }, region: func() (region.Prefs, error) { return region.Prefs{WeekStart: time.Monday}, nil }, toast: func(text string, life time.Duration) (*widget.Toast, error) {
+	return &kit{face: face, mono: face, store: s, parts: bothParts, invoke: func(fn func()) { fn() }, wmRun: wmconfig.Exec, systemBus: func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") }, network: func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") }, power: func() (powerControl, error) { return nil, errors.New("no UPower in the tests") }, pausing: func() (pauseControl, error) { return nil, errors.New("no lys-power in the tests") }, bluetooth: func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") }, notify: func(string, string) error { return errors.New("no notification daemon in the tests") }, shellCommand: func(...string) error { return errors.New("no lys-shell in the tests") }, checkPAM: func(context.Context, string) error { return errors.New("no lys-login in the tests") }, readAccounts: func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") }, currentAccount: fakeCurrentAccount(t), changeAccount: func(context.Context, accounts.Request) error { return errors.New("no lys-users in the tests") }, openURI: func(string) error { return errors.New("no default apps in the tests") }, i2c: func() i2cAccess { return i2cAccess{} }, hibernation: func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") }, mailCount: func(string) (uint32, error) { return 0, errors.New("no notmuch in the tests") }, copySecret: func(string) error { return errors.New("no clipboard in the tests") }, copyText: func(string) error { return errors.New("no clipboard in the tests") }, barFont: barview.Font, familyFont: func(string) (render.Font, error) { return face, nil }, fontFile: func(string) (string, error) { return "", errors.New("no font store in the tests") }, fileFamily: func(string) (string, error) { return "", errors.New("no font files in the tests") }, forgetImage: func(render.ImageID) {}, clock: fakeclock.New(), dnd: func() (dndControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightlight: func() (nightlightControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightLocation: func() (geo.Coordinates, error) { return geo.Coordinates{}, tzdb.ErrNoCoordinates }, brightness: func() (brightnessControl, error) { return nil, errors.New("no lys-shell in the tests") }, vault: func() (vaultControl, error) { return nil, errors.New("no lys-secrets in the tests") }, cameras: func() (cameraSource, func(), error) { return nil, nil, errors.New("no cameras in the tests") }, sound: func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server in the tests") }, alertSound: func(string) (string, error) { return "", errors.New("no sound theme in the tests") }, microphoneChoices: func() []devicechoice.DeviceChoice { return devicechoice.MicrophoneChoices(nil) }, cameraChoices: func() []devicechoice.DeviceChoice { return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}} }, disks: func() []sysinfo.Disk { return slices.Clone(rootAndData) }, trayItems: func() trayListing { return trayListing{err: errors.New("no tray watcher in the tests")} }, iconNames: installedIconNames, themes: loadThemes, screenShares: func() (shareSource, func(), error) { return nil, nil, errors.New("no portal in the tests") }, region: func() (region.Prefs, error) { return region.Prefs{WeekStart: time.Monday}, nil }, toast: func(text string, life time.Duration) (*widget.Toast, error) {
 		return widget.NewToast(face, text, life), nil
 	}}
 }
@@ -1000,9 +991,7 @@ func TestIconEditorPicks(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakePickers{}
 	k.pickers = f
-	prev := iconNames
-	iconNames = func() []string { return []string{"ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic"} }
-	t.Cleanup(func() { iconNames = prev })
+	k.iconNames = func() []string { return []string{"ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic"} }
 	path := "modules.clock.icon-name"
 	c := newIconEditor(k, pathSlot(k.store, path))
 	if cur, _ := k.store.value(path).(string); c.btn.TooltipText() != cur || c.icon.Name() != cur {
@@ -1147,9 +1136,7 @@ func TestEnumAndIconListItems(t *testing.T) {
 	}
 	f := &fakePickers{}
 	k.pickers = f
-	prev := iconNames
-	iconNames = func() []string { return []string{"ld-a-symbolic"} }
-	t.Cleanup(func() { iconNames = prev })
+	k.iconNames = func() []string { return []string{"ld-a-symbolic"} }
 	icons := fieldControl(k, k.store, field("modules.battery.level-icons", iconList)).(*listEditor)
 	first := icons.items[0].(iconItem)
 	first.btn.ClickAt(widget.Point{})
@@ -1420,14 +1407,12 @@ func TestThemePresetsAreCardsInTheirOwnColorsAndOneAppliesItsPalette(t *testing.
 
 func TestAThemeWithABrokenColorIsLeftOutOfThePresets(t *testing.T) {
 	k := testKit(t, "")
-	before := availableThemes
-	availableThemes = func(store) []config.ThemeEntry {
+	k.themes = func(string) []config.ThemeEntry {
 		good := config.BuiltinThemes()[0]
 		bad := good
 		bad.Name, bad.Palette.Primary = "broken", "teal"
 		return []config.ThemeEntry{good, bad}
 	}
-	t.Cleanup(func() { availableThemes = before })
 	logged := logtest.Capture(t)
 	c := themeCards(k)
 	if len(c.cards) != 1 || !strings.Contains(logged.String(), "broken") {
@@ -1615,7 +1600,7 @@ func TestModulePagesFollowTheModuleOrder(t *testing.T) {
 
 func TestDeviceSelect(t *testing.T) {
 	k := testKit(t, "modules:\n  recorder:\n    webcam-device: /dev/video9\n")
-	cameraChoices = func() []devicechoice.DeviceChoice {
+	k.cameraChoices = func() []devicechoice.DeviceChoice {
 		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}
 	}
 	selection := func(c *choiceControl) string { return c.pick.Items()[c.pick.Selected()] }
@@ -1641,7 +1626,7 @@ func TestDeviceSelect(t *testing.T) {
 	k.background = func(fn func()) { deliver = fn }
 	k.invoke = func(fn func()) { onLoop = fn }
 	_ = k.store.set("modules.recorder.microphone-device", "usb")
-	microphoneChoices = func() []devicechoice.DeviceChoice {
+	k.microphoneChoices = func() []devicechoice.DeviceChoice {
 		return devicechoice.MicrophoneChoices([]devicechoice.Source{{Name: "mic", Description: "Microphone"}, {Name: "usb", Description: "USB"}})
 	}
 	mic := fieldControl(k, k.store, field("modules.recorder.microphone-device", microphoneDevice)).(*levelledDevice).pick.(*choiceControl)

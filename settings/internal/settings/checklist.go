@@ -25,7 +25,7 @@ type checkListing struct {
 type checklistSpec struct {
 	readingKey, reloadKey, missingKey, emptyKey string
 	icon                                        string
-	read                                        func() checkListing
+	read                                        func(k *kit) checkListing
 	keepOne                                     bool
 	label                                       func(value string) string
 }
@@ -52,7 +52,7 @@ type checklist struct {
 
 func (c *checklist) load() {
 	c.startReading()
-	async(c.k, c.spec.read, c.show)
+	async(c.k, func() checkListing { return c.spec.read(c.k) }, c.show)
 }
 
 func (c *checklist) title(value string) string {

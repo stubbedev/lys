@@ -39,7 +39,6 @@ func writeWAV(t *testing.T, frames int) string {
 	return path
 }
 
-
 const soundDefaultPath = "modules.notifications.sound-default"
 
 func alertList(t *testing.T, k *kit, names ...string) *alertSoundList {

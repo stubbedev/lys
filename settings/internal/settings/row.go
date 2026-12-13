@@ -11,12 +11,14 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -90,13 +92,19 @@ type kit struct {
 	nightLocation func() (geo.Coordinates, error)
 	// region is the session's region, which the fields following it
 	// resolve against.
-	region       func() (region.Prefs, error)
-	brightness   func() (brightnessControl, error)
-	vault        func() (vaultControl, error)
-	cameras      func() (cameraSource, func(), error)
-	sound        func(ctx context.Context) (*pulse.Service, error)
-	alertSound   func(name string) (path string, err error)
-	screenShares func() (shareSource, func(), error)
+	region            func() (region.Prefs, error)
+	brightness        func() (brightnessControl, error)
+	vault             func() (vaultControl, error)
+	cameras           func() (cameraSource, func(), error)
+	sound             func(ctx context.Context) (*pulse.Service, error)
+	alertSound        func(name string) (path string, err error)
+	microphoneChoices func() []devicechoice.DeviceChoice
+	cameraChoices     func() []devicechoice.DeviceChoice
+	disks             func() []sysinfo.Disk
+	trayItems         func() trayListing
+	iconNames         func() []string
+	themes            func(configDir string) []config.ThemeEntry
+	screenShares      func() (shareSource, func(), error)
 	// i2c says which I2C buses there are and which this user may open.
 	i2c func() i2cAccess
 	// hibernation names what keeps the system from hibernating.

@@ -17,10 +17,10 @@ import (
 // palette's order.
 var paletteKeys = []string{"bg", "surface", "elevated", "fg", "fg-muted", "primary", "red", "yellow", "green", "blue"}
 
-// availableThemes lists the selectable themes (styling.available):
-// the built-ins and the config's themes/ files (a seam for tests).
-var availableThemes = func(s store) []config.ThemeEntry {
-	themes, skipped := config.LoadThemes(filepath.Join(s.svc.Dir(), "themes"))
+// loadThemes lists the selectable themes (styling.available): the
+// built-ins and the themes/ files of the config directory dir.
+func loadThemes(dir string) []config.ThemeEntry {
+	themes, skipped := config.LoadThemes(filepath.Join(dir, "themes"))
 	for _, err := range skipped {
 		log.Printf("settings: theme: %v", err)
 	}
@@ -88,7 +88,7 @@ func miniDesktop(colors []render.Color) func(cv *render.Canvas, r render.Rect) {
 // its colors: choosing one names it the palette's base theme and writes
 // its colors.
 func themeCards(k *kit) *choiceCards {
-	themes := availableThemes(k.store)
+	themes := k.themes(k.store.svc.Dir())
 	names := make([]string, 0, len(themes))
 	titles := make([]string, 0, len(themes))
 	pictures := make(map[string]picture, len(themes))

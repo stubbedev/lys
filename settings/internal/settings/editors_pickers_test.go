@@ -21,10 +21,9 @@ import (
 // the keys: typed text lands in the entry, not in the list or grid it
 // filters.
 func TestPickersFocusTheirSearchEntry(t *testing.T) {
-	pickerIcons(t, "ld-battery-symbolic", "tb-cpu-symbolic")
 	open := map[string]func(t *testing.T) (*fakePickers, *widget.Entry, widget.Widget){
 		"icon": func(t *testing.T) (*fakePickers, *widget.Entry, widget.Widget) {
-			_, c, f := openIconPicker(t, "")
+			_, c, f := openIconPicker(t, "", "ld-battery-symbolic", "tb-cpu-symbolic")
 			return f, c.picker.search, c.picker.grid
 		},
 	}
@@ -57,14 +56,6 @@ func TestPickersFocusTheirSearchEntry(t *testing.T) {
 	}
 }
 
-// pickerIcons stands in for the installed icons for the test.
-func pickerIcons(t *testing.T, names ...string) {
-	t.Helper()
-	prev := iconNames
-	iconNames = func() []string { return names }
-	t.Cleanup(func() { iconNames = prev })
-}
-
 // manyIcons are n distinct icon names, in name order.
 func manyIcons(n int) []string {
 	names := make([]string, 0, n)
@@ -94,9 +85,10 @@ const iconPickerPath = "modules.clock.icon-name"
 // openIconPicker lays a styled icon editor holding current out at its
 // natural size, clicks its trigger and lays the picker it opened out at
 // its own natural size, as the popover does.
-func openIconPicker(t *testing.T, current string) (*kit, *iconEditor, *fakePickers) {
+func openIconPicker(t *testing.T, current string, icons ...string) (*kit, *iconEditor, *fakePickers) {
 	t.Helper()
 	k := testKit(t, "")
+	k.iconNames = func() []string { return icons }
 	if current != "" {
 		if err := k.store.set(iconPickerPath, current); err != nil {
 			t.Fatal(err)
@@ -233,8 +225,7 @@ func clickIcon(t *testing.T, p *iconPicker, name string) {
 // with that row, the cell gap apart across and down.
 func TestIconPickerLaysOutUnderItsTrigger(t *testing.T) {
 	icons := []string{"a-symbolic", "b-symbolic", "c-symbolic", "d-symbolic", "e-symbolic", "f-symbolic", "g-symbolic", "h-symbolic", "i-symbolic", "j-symbolic"}
-	pickerIcons(t, icons...)
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", icons...)
 	p, th := c.picker, widget.Current()
 	box, trigger := p.contents.Bounds(), c.btn.Bounds()
 	if trigger.W >= iconPickerWidth()/2 {
@@ -299,8 +290,7 @@ func TestIconPickerLaysOutUnderItsTrigger(t *testing.T) {
 // away.
 func TestIconPickerScrollsAFullGrid(t *testing.T) {
 	icons := manyIcons(iconPickerColumns * (iconPickerRows + 3))
-	pickerIcons(t, icons...)
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", icons...)
 	p := c.picker
 	if got := p.contents.Bounds().W; got != iconPickerWidth() {
 		t.Errorf("a full picker is %dpx wide, want %dpx", got, iconPickerWidth())
@@ -338,9 +328,8 @@ func TestIconPickerScrollsAFullGrid(t *testing.T) {
 // lines further down; scrolling builds the lines it brings into view.
 func TestIconPickerBuildsOnlyTheCellsInView(t *testing.T) {
 	icons := manyIcons(iconPickerColumns * 40)
-	pickerIcons(t, icons...)
 	built := builtCells(t)
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", icons...)
 	p := c.picker
 	most := iconPickerColumns * (iconPickerRows + 1)
 	if len(*built) > most {
@@ -384,8 +373,7 @@ func TestIconPickerBuildsOnlyTheCellsInView(t *testing.T) {
 // Between the icons shows the popover's own background: the grid
 // paints no band of its own.
 func TestIconPickerGridPaintsNoBackground(t *testing.T) {
-	pickerIcons(t, "a-symbolic", "b-symbolic", "c-symbolic")
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", "a-symbolic", "b-symbolic", "c-symbolic")
 	p := c.picker
 	px := relayOut(p)
 	cells := cellsInView(p)
@@ -407,8 +395,7 @@ func TestIconPickerGridPaintsNoBackground(t *testing.T) {
 // one is selected and no other, and none when it does not show.
 // Filtering writes nothing.
 func TestIconPickerFiltersAndMarksTheCurrent(t *testing.T) {
-	pickerIcons(t, "ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic")
-	k, c, f := openIconPicker(t, "ld-bell-symbolic")
+	k, c, f := openIconPicker(t, "ld-bell-symbolic", "ld-battery-symbolic", "ld-bell-symbolic", "tb-cpu-symbolic")
 	p := c.picker
 	cells := cellsInView(p)
 	if len(cells) != 3 || !slices.Equal(selectedCells(cells), []string{"ld-bell-symbolic"}) {
@@ -446,9 +433,8 @@ func TestIconPickerFiltersAndMarksTheCurrent(t *testing.T) {
 // between the icons or past the last one picks nothing.
 func TestIconPickerClickPicksTheIcon(t *testing.T) {
 	icons := manyIcons(iconPickerColumns*2 + 3)
-	pickerIcons(t, icons...)
 
-	k, c, f := openIconPicker(t, icons[0])
+	k, c, f := openIconPicker(t, icons[0], icons...)
 	cells := cellsInView(c.picker)
 	a := cells[1].rect
 	past := cells[len(cells)-1].rect
@@ -468,7 +454,7 @@ func TestIconPickerClickPicksTheIcon(t *testing.T) {
 		t.Errorf("the click wrote %v, shows %q (closed %d), want %s", k.store.value(iconPickerPath), c.btn.TooltipText(), f.closed, want)
 	}
 
-	k, c, f = openIconPicker(t, icons[0])
+	k, c, f = openIconPicker(t, icons[0], icons...)
 	c.picker.search.Insert(icons[len(icons)-1])
 	clickIcon(t, c.picker, icons[len(icons)-1])
 	if want := icons[len(icons)-1]; k.store.value(iconPickerPath) != want || f.closed != 1 {
@@ -480,8 +466,7 @@ func TestIconPickerClickPicksTheIcon(t *testing.T) {
 // icons it hovers neither.
 func TestIconPickerHoversOnlyTheCellUnderThePointer(t *testing.T) {
 	icons := manyIcons(iconPickerColumns * 2)
-	pickerIcons(t, icons...)
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", icons...)
 	p := c.picker
 	cells := cellsInView(p)
 	a := cells[1].rect
@@ -525,7 +510,7 @@ func TestIconNamesListTheIconSearchPath(t *testing.T) {
 	}
 	widget.SetIconSearchPaths([]string{user, packaged})
 	t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
-	if got, want := iconNames(), []string{"ld-activity-symbolic", "si-gmail-symbolic"}; !slices.Equal(got, want) {
+	if got, want := installedIconNames(), []string{"ld-activity-symbolic", "si-gmail-symbolic"}; !slices.Equal(got, want) {
 		t.Errorf("the picker offers %v, want %v", got, want)
 	}
 }
@@ -534,7 +519,6 @@ func TestIconNamesListTheIconSearchPath(t *testing.T) {
 // first lines, or none, leaves it at its top.
 func TestIconPickerOpensAtTheCurrentIcon(t *testing.T) {
 	icons := manyIcons(iconPickerColumns * (iconPickerRows + 4))
-	pickerIcons(t, icons...)
 	for _, tc := range []struct {
 		current string
 		atTop   bool
@@ -546,7 +530,7 @@ func TestIconPickerOpensAtTheCurrentIcon(t *testing.T) {
 		{"not-offered-symbolic", true},
 	} {
 		t.Run(tc.current, func(t *testing.T) {
-			_, c, _ := openIconPicker(t, tc.current)
+			_, c, _ := openIconPicker(t, tc.current, icons...)
 			p := c.picker
 			relayOut(p)
 			view := p.grid.Bounds()

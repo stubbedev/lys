@@ -31,9 +31,8 @@ type trayListing struct {
 	err   error
 }
 
-// runningTrayItems reads the items registered with the tray's watcher
-// (a seam for tests).
-var runningTrayItems = func() trayListing {
+// runningTrayItems reads the items registered with the tray's watcher.
+func runningTrayItems() trayListing {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return trayListing{err: fmt.Errorf("connect to the session bus: %w", err)}
@@ -72,7 +71,7 @@ type trayItemsList struct {
 
 func (c *trayItemsList) load() {
 	c.startReading()
-	async(c.k, runningTrayItems, c.show)
+	async(c.k, c.k.trayItems, c.show)
 }
 
 func (c *trayItemsList) show(l trayListing) {

@@ -171,7 +171,7 @@ func TestALysWMChangeReadsTheFilesOffTheLoop(t *testing.T) {
 func TestTheCameraListIsProbedOffTheLoop(t *testing.T) {
 	k := testKit(t, "")
 	probes := 0
-	cameraChoices = func() []devicechoice.DeviceChoice {
+	k.cameraChoices = func() []devicechoice.DeviceChoice {
 		probes++
 		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}
 	}

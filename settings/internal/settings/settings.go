@@ -9,11 +9,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
+	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -71,40 +73,46 @@ func Run(page, setting string) error {
 	k := &kit{
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
-		background:     func(fn func()) { go fn() },
-		wmRun:          wmconfig.Exec,
-		systemBus:      dialSystemBus,
-		network:        func() (netControl, error) { return openNetwork(dialSystemBus) },
-		statuses:       tileStatuses,
-		power:          func() (powerControl, error) { return openPower(dialSystemBus) },
-		pausing:        func() (pauseControl, error) { return openPausing(dialSystemBus, dialSessionBus) },
-		bluetooth:      func() (btControl, error) { return openBluetooth(dialSystemBus) },
-		dnd:            func() (dndControl, error) { return openDND(dialSessionBus) },
-		nightlight:     func() (nightlightControl, error) { return openNightlight(dialSessionBus) },
-		nightLocation:  timeZonePlace,
-		region:         sessionRegion,
-		brightness:     func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
-		vault:          func() (vaultControl, error) { return openVault(dialSessionBus) },
-		cameras:        watchCameras,
-		sound:          connectSound,
-		alertSound:     themeAlertSound,
-		screenShares:   func() (shareSource, func(), error) { return followShares(dialSessionBus) },
-		notify:         sendNotification,
-		shellCommand:   runShellCommand,
-		checkPAM:       checkPAMService,
-		readAccounts:   accounts.ReadDatabase,
-		changeAccount:  changeAccountOver(dialSystemBus),
-		currentAccount: useraccount.Current,
-		openURI:        openWithDefaultApp,
-		i2c:            systemHost.i2cAccess,
-		hibernation:    func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
-		mailCount:      countMail,
-		barFont:        barview.Font,
-		familyFont:     loadFamily,
-		fontFile:       app.FontFile,
-		fileFamily:     readFontFamily,
-		forgetImage:    application.ForgetImage,
-		clock:          wallClock{},
+		background:        func(fn func()) { go fn() },
+		wmRun:             wmconfig.Exec,
+		systemBus:         dialSystemBus,
+		network:           func() (netControl, error) { return openNetwork(dialSystemBus) },
+		statuses:          tileStatuses,
+		power:             func() (powerControl, error) { return openPower(dialSystemBus) },
+		pausing:           func() (pauseControl, error) { return openPausing(dialSystemBus, dialSessionBus) },
+		bluetooth:         func() (btControl, error) { return openBluetooth(dialSystemBus) },
+		dnd:               func() (dndControl, error) { return openDND(dialSessionBus) },
+		nightlight:        func() (nightlightControl, error) { return openNightlight(dialSessionBus) },
+		nightLocation:     timeZonePlace,
+		region:            sessionRegion,
+		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
+		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },
+		cameras:           watchCameras,
+		sound:             connectSound,
+		alertSound:        themeAlertSound,
+		microphoneChoices: microphoneChoices,
+		cameraChoices:     devicechoice.Cameras,
+		disks:             sysinfo.Disks,
+		trayItems:         runningTrayItems,
+		iconNames:         installedIconNames,
+		themes:            loadThemes,
+		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },
+		notify:            sendNotification,
+		shellCommand:      runShellCommand,
+		checkPAM:          checkPAMService,
+		readAccounts:      accounts.ReadDatabase,
+		changeAccount:     changeAccountOver(dialSystemBus),
+		currentAccount:    useraccount.Current,
+		openURI:           openWithDefaultApp,
+		i2c:               systemHost.i2cAccess,
+		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
+		mailCount:         countMail,
+		barFont:           barview.Font,
+		familyFont:        loadFamily,
+		fontFile:          app.FontFile,
+		fileFamily:        readFontFamily,
+		forgetImage:       application.ForgetImage,
+		clock:             wallClock{},
 	}
 	w, win, stop, err := openSettingsWindow(application, started.Outputs, k, theme)
 	if err != nil {

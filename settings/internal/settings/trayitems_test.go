@@ -14,10 +14,8 @@ import (
 
 func trayItemsWith(t *testing.T, yaml string, l trayListing) (*kit, *trayItemsList) {
 	t.Helper()
-	was := runningTrayItems
-	runningTrayItems = func() trayListing { return l }
-	t.Cleanup(func() { runningTrayItems = was })
 	k := testKit(t, yaml)
+	k.trayItems = func() trayListing { return l }
 	c, ok := fieldControl(k, k.store, pageRow(t, "systray", trayBlacklistPath)).(*trayItemsList)
 	if !ok {
 		t.Fatal("the systray page does not open on the running items")

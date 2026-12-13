@@ -490,11 +490,10 @@ func iconGridExtent(n int) int { return n*iconCellPx() + (n-1)*iconCellGap() }
 // the theme's padding.
 func iconPickerWidth() int { return iconGridExtent(iconPickerColumns) + 2*widget.Current().Padding }
 
-// iconNames lists the icons the picker offers: every one the icon
-// theme's search path resolves from lys-shell's directory (a seam for
-// tests). A root that cannot be read is logged; the
-// others' icons are still offered.
-var iconNames = func() []string {
+// installedIconNames lists the icons the picker offers: every one the
+// icon theme's search path resolves from lys-shell's directory. A root
+// that cannot be read is logged; the others' icons are still offered.
+func installedIconNames() []string {
 	names, err := apptheme.IconNames()
 	if err != nil {
 		log.Printf("settings: icons: %v", err)
@@ -544,7 +543,7 @@ func (c *iconEditor) open() {
 		_ = c.slot.set(name)
 		c.refresh()
 	}, func(pick func(string)) (*widget.Box, widget.Widget) {
-		c.picker = newIconPicker(c.k, iconNames(), c.slot.text(), iconPickerWidth(), pick)
+		c.picker = newIconPicker(c.k, c.k.iconNames(), c.slot.text(), iconPickerWidth(), pick)
 		return c.picker.root, c.picker.search
 	})
 }

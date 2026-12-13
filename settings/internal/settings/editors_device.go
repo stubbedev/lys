@@ -27,16 +27,13 @@ func newDeviceChoice(k *kit, s slot, devices []devicechoice.DeviceChoice) *choic
 	return newChoiceControl(k, s, closedChoice{options: deviceOptions(devices), live: true})
 }
 
-// cameraChoices lists the cameras (a seam for tests).
-var cameraChoices = devicechoice.Cameras
-
 // microphoneQueryTimeout bounds the audio daemon's source listing.
 const microphoneQueryTimeout = 5 * time.Second
 
 // microphoneChoices asks the audio daemon for its sources
 // (dev.stubbe.lys.Audio1 ListSources), monitors dropped by their name; with
-// no daemon the list is the default alone (a seam for tests).
-var microphoneChoices = func() []devicechoice.DeviceChoice {
+// no daemon the list is the default alone.
+func microphoneChoices() []devicechoice.DeviceChoice {
 	sources, _ := audioDaemonSources()
 	return devicechoice.MicrophoneChoices(sources)
 }
@@ -65,7 +62,7 @@ func audioDaemonSources() ([]devicechoice.Source, bool) {
 // cameras once their probe off the loop lands.
 var webcamDevice = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 	c := newDeviceChoice(k, s, devicechoice.NoCameras())
-	async(k, cameraChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
+	async(k, k.cameraChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
 	return c
 })
 
@@ -75,7 +72,7 @@ var webcamDevice = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 var microphoneDevice = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 	return newLevelledDevice(k, s, microphoneTarget, func(s slot) control {
 		c := newDeviceChoice(k, s, devicechoice.MicrophoneChoices(nil))
-		async(k, microphoneChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
+		async(k, k.microphoneChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
 		return c
 	})
 })

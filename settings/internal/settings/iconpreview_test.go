@@ -113,7 +113,7 @@ func (h *hostedPreview) initial(t *testing.T) (at int, states []string) {
 // an unknown name do not.
 func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 	bundledIcons(t)
-	_, c, _ := openIconPicker(t, "")
+	_, c, _ := openIconPicker(t, "", installedIconNames()...)
 	for _, name := range animatedIcons {
 		if !slices.Contains(c.picker.all, name) {
 			t.Errorf("the picker does not offer %s", name)
@@ -276,8 +276,7 @@ func TestAPlainIconPreviewNeverSteps(t *testing.T) {
 // The trigger and a grid cell preview the icon they show.
 func TestTheIconPickerPreviewsItsIcons(t *testing.T) {
 	bundledIcons(t)
-	pickerIcons(t, config.WifiAnimatedIcon)
-	_, c, _ := openIconPicker(t, config.WifiAnimatedIcon)
+	_, c, _ := openIconPicker(t, config.WifiAnimatedIcon, config.WifiAnimatedIcon)
 	if c.icon.Name() != config.WifiAnimatedIcon {
 		t.Errorf("the trigger previews %q", c.icon.Name())
 	}
@@ -297,8 +296,10 @@ func TestTheIconPickerPreviewsItsIcons(t *testing.T) {
 func batteryIconList(t *testing.T, levels []any) (*kit, *listEditor) {
 	t.Helper()
 	bundledIcons(t)
-	pickerIcons(t, config.BatteryAnimatedIcon, "ld-battery-full-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic")
 	k := testKit(t, "")
+	k.iconNames = func() []string {
+		return []string{config.BatteryAnimatedIcon, "ld-battery-full-symbolic", "ld-battery-low-symbolic", "ld-battery-medium-symbolic"}
+	}
 	k.pickers = &fakePickers{}
 	if err := k.store.set(batteryLevels, levels); err != nil {
 		t.Fatal(err)
