@@ -220,12 +220,12 @@ func (c *Compositor) render(o *output.Output) error {
 		}
 	}
 	if locked {
-		shown = c.drawLock(pass, o, bounds, shown, lockAlpha)
+		shown = c.drawLock(pass, o, shown, lockAlpha)
 	} else {
 		if err := c.drawConfigNotice(pass, o); err != nil {
 			return err
 		}
-		c.drawLockSnapshot(pass, o, bounds, lockAlpha)
+		c.drawLockSnapshot(pass, o, lockAlpha)
 	}
 	if held, err := c.holdsInherited(o, len(shown) > 0, c.inheritCovered(pass, o, bounds)); held || err != nil {
 		return err

@@ -77,18 +77,18 @@ func (c *Compositor) dropGrain() error {
 	return err
 }
 
-func (c *Compositor) drawGrain(pass *frame, o *output.Output, r image.Rectangle, origin image.Point, m render.Mask, alpha, strength float32) error {
+func (c *Compositor) drawGrain(pass *frame, o *output.Output, g glassDraw, r image.Rectangle) error {
 	tile, err := c.grainFor(o.PixelSize())
 	if err != nil {
 		return err
 	}
-	at := r.Min.Sub(origin)
+	at := r.Min.Sub(g.extent.Min)
 	at.X = max(at.X, 0) % max(tile.size.X-r.Dx()+1, 1)
 	at.Y = max(at.Y, 0) % max(tile.size.Y-r.Dy()+1, 1)
-	a := float32(gtext.GrainStrength(float64(strength))) / 255
+	a := float32(gtext.GrainStrength(float64(g.look.Grain))) / 255
 	pass.ops = append(pass.ops, drawOp{
 		tex: tile.tex, src: render.FRect{X: float64(at.X), Y: float64(at.Y), W: float64(r.Dx()), H: float64(r.Dy())}.Source(), dst: r,
-		alpha: float32(alpha * a), mask: m,
+		alpha: float32(g.alpha * a), mask: g.mask,
 	})
 	return nil
 }
@@ -119,12 +119,12 @@ type rim struct {
 	from, to [2]float32
 }
 
-func (f *frame) addRim(g glassDraw, m render.Mask, under image.Rectangle, o *output.Output) {
+func (f *frame) addRim(g glassDraw, under image.Rectangle, o *output.Output) {
 	s := g.look.Specular
 	if s.Strength <= 0 || s.Width <= 0 {
 		return
 	}
-	box := m.Keep
+	box := g.mask.Keep
 	if box.Rect.Empty() {
 		box = render.RoundRect{Rect: under}
 	}

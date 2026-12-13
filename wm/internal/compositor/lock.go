@@ -86,13 +86,14 @@ func (c *Compositor) lockColour() render.Color {
 	return AbandonedColour
 }
 
-func (c *Compositor) drawLocked(pass *frame, o *output.Output, s *shell.LockSurface, colour render.Color, bounds image.Rectangle, shown []*surface.Surface, alpha float64) []*surface.Surface {
+func (c *Compositor) drawLocked(pass *frame, o *output.Output, shown []*surface.Surface, alpha float64) []*surface.Surface {
 	if alpha <= 0 {
 		return shown
 	}
 	from := len(pass.ops)
+	s := c.lockSurfaceOn(o)
 	if s == nil || alpha >= 1 {
-		pass.FillRect(bounds, colour)
+		pass.FillRect(image.Rectangle{Max: o.PixelSize()}, c.lockColour())
 	}
 	if s != nil {
 		shown = c.drawTree(pass, o, s.Surface(), flat(o.Position()), shown)
@@ -235,12 +236,12 @@ func (c *Compositor) startLockFade() error {
 	return nil
 }
 
-func (c *Compositor) drawLock(pass *frame, o *output.Output, bounds image.Rectangle, shown []*surface.Surface, alpha float64) []*surface.Surface {
+func (c *Compositor) drawLock(pass *frame, o *output.Output, shown []*surface.Surface, alpha float64) []*surface.Surface {
 	if c.lockWait != nil {
-		c.drawLockSnapshot(pass, o, bounds, alpha)
+		c.drawLockSnapshot(pass, o, alpha)
 		return shown
 	}
-	return c.drawLocked(pass, o, c.lockSurfaceOn(o), c.lockColour(), bounds, shown, alpha)
+	return c.drawLocked(pass, o, shown, alpha)
 }
 
 func (c *Compositor) LockReleasing() error {
@@ -256,7 +257,7 @@ func (c *Compositor) LockReleasing() error {
 		}
 		bounds := image.Rectangle{Max: o.PixelSize()}
 		var f frame
-		c.drawLocked(&f, o, c.lockSurfaceOn(o), c.lockColour(), bounds, nil, 1)
+		c.drawLocked(&f, o, nil, 1)
 		s, err := c.renderOffscreen(o, &f, bounds)
 		if err != nil {
 			return fmt.Errorf("compositor: snapshot the lock on %s: %w", o.Backend().Name(), err)
@@ -276,12 +277,12 @@ func (c *Compositor) lockFading(now time.Duration) bool {
 	return c.lockBegins || !c.lockFade.Done(now)
 }
 
-func (c *Compositor) drawLockSnapshot(pass *frame, o *output.Output, bounds image.Rectangle, alpha float64) {
+func (c *Compositor) drawLockSnapshot(pass *frame, o *output.Output, alpha float64) {
 	s := c.lockSnapshots[o]
 	if s == nil || alpha <= 0 {
 		return
 	}
-	pass.DrawTexture(s.texture(), s.src(), bounds, render.Normal, float32(alpha))
+	pass.DrawTexture(s.texture(), s.src(), image.Rectangle{Max: o.PixelSize()}, render.Normal, float32(alpha))
 }
 
 func (c *Compositor) settleLockFade(now time.Duration) error {

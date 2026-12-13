@@ -39,7 +39,7 @@ type surfaceDraw struct {
 
 func drawSampled(c *Compositor, pass *frame, tex render.Texture, d surfaceDraw) {
 	s := d.s
-	pass.drawSurface(s, c.surfaceSpace(s), tex, s.BufferSource(), d.dst, s.Transform().Invert(), d.alpha, c.opaque(s), d.mask)
+	pass.ops = append(pass.ops, drawOp{tex: tex, src: s.BufferSource().Source(), dst: d.dst, transform: s.Transform().Invert(), alpha: d.alpha, surface: s, size: s.Size(), opaque: c.opaque(s) && d.alpha == 1, mask: d.mask, space: c.surfaceSpace(s)})
 }
 
 type uploaded struct {

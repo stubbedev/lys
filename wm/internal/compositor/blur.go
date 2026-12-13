@@ -393,9 +393,8 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 		area, ops = bounds, pass.ops[:pass.background]
 	}
 	pending := pass.pend(b, spec, area, ops, shared)
-	m := g.mask
-	if glass.Refracts() && m.Keep.Rect.Empty() {
-		m.Keep.Rect = under
+	if glass.Refracts() && g.mask.Keep.Rect.Empty() {
+		g.mask.Keep.Rect = under
 	}
 	tint := scaleColor(look.Tint, g.alpha)
 	backdrop := render.FRect{W: float64(area.Dx()), H: float64(area.Dy())}
@@ -407,18 +406,18 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 		src := r.Sub(area.Min)
 		pass.ops = append(pass.ops, drawOp{
 			src: render.Source{Rect: render.FRect{X: float64(src.Min.X), Y: float64(src.Min.Y), W: float64(src.Dx()), H: float64(src.Dy())}, Content: backdrop}, dst: r,
-			alpha: g.alpha, mask: m, glass: handle, pending: pending, opaque: g.mica && g.alpha == 1,
+			alpha: g.alpha, mask: g.mask, glass: handle, pending: pending, opaque: g.mica && g.alpha == 1,
 		})
 		if tint.A() > 0 {
-			pass.fillMasked(r, tint, m)
+			pass.fillMasked(r, tint, g.mask)
 		}
 		if look.Grain > 0 {
-			if err := c.drawGrain(pass, o, r, g.extent.Min, m, g.alpha, look.Grain); err != nil {
+			if err := c.drawGrain(pass, o, g, r); err != nil {
 				c.report(fmt.Errorf("compositor: grain over a blur: %w", err))
 			}
 		}
 	}
-	pass.addRim(g, m, under, o)
+	pass.addRim(g, under, o)
 }
 
 func (c *Compositor) resolveBlurs(o *output.Output, f *frame, from int, w *holeWatch) {
