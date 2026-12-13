@@ -92,7 +92,7 @@ func (p *pass) put(x, y int, c [4]float32) {
 		return
 	}
 	row := p.buf.Pix[y*p.buf.Stride:]
-	over(row[x*4:x*4+4], unit(c[2]), unit(c[1]), unit(c[0]), unit(c[3]))
+	over(row[x*4:x*4+4], unitBGRA(c), 0xff)
 }
 
 func (p *pass) set(x, y int, c [4]float32) {
@@ -102,7 +102,11 @@ func (p *pass) set(x, y int, c [4]float32) {
 		return
 	}
 	row := p.buf.Pix[y*p.buf.Stride:]
-	write(row[x*4:x*4+4], unit(c[2]), unit(c[1]), unit(c[0]), unit(c[3]))
+	write(row[x*4:x*4+4], unitBGRA(c))
+}
+
+func unitBGRA(c [4]float32) bgra {
+	return bgra{unit(c[2]), unit(c[1]), unit(c[0]), unit(c[3])}
 }
 
 func unit(v float32) byte {
@@ -176,7 +180,8 @@ func (t *texture) sample(sx, sy int) [4]float32 {
 	return [4]float32{float32(px[2]) / 255, float32(px[1]) / 255, float32(px[0]) / 255, float32(px[3]) / 255}
 }
 
-func (p *pass) drawFloat(tex *texture, dst image.Rectangle, alpha float32, m render.Mask, swap bool) {
+func (p *pass) drawFloat(tex *texture, dst image.Rectangle, alpha float32, m render.Mask, transform render.Transform) {
+	swap := transform.SwapsAxes()
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -245,7 +250,8 @@ func (t *texture) bilinear(u, v float32) [4]float32 {
 	return out
 }
 
-func (p *pass) kawaseFloat(tex *texture, dst image.Rectangle, offset float32, up bool) {
+func (p *pass) kawaseFloat(tex *texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
+	up := step == render.KawaseUp
 	hx, hy := 0.5/float32(tex.size.X)*offset, 0.5/float32(tex.size.Y)*offset
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)

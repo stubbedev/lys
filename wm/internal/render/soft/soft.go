@@ -406,20 +406,37 @@ func (p *pass) End() error {
 	return p.err
 }
 
-func write(dst []byte, b, g, r, a byte) {
-	dst[0], dst[1], dst[2], dst[3] = b, g, r, a
+type bgra [4]byte
+
+func colorBGRA(c render.Color) bgra {
+	return bgra{c.B(), c.G(), c.R(), c.A()}
 }
 
-func over(dst []byte, b, g, r, a byte) {
-	if a == 0xff {
-		write(dst, b, g, r, a)
+func (px bgra) scaled(k byte) bgra {
+	return bgra{unorm.Mul(px[0], k), unorm.Mul(px[1], k), unorm.Mul(px[2], k), unorm.Mul(px[3], k)}
+}
+
+func write(dst []byte, px bgra) {
+	dst[0], dst[1], dst[2], dst[3] = px[0], px[1], px[2], px[3]
+}
+
+func over(dst []byte, px bgra, coverage byte) {
+	switch coverage {
+	case 0:
+		return
+	case 0xff:
+	default:
+		px = px.scaled(coverage)
+	}
+	if px[3] == 0xff {
+		write(dst, px)
 		return
 	}
-	inv := 0xff - a
-	dst[0] = b + unorm.Mul(dst[0], inv)
-	dst[1] = g + unorm.Mul(dst[1], inv)
-	dst[2] = r + unorm.Mul(dst[2], inv)
-	dst[3] = a + unorm.Mul(dst[3], inv)
+	inv := 0xff - px[3]
+	dst[0] = px[0] + unorm.Mul(dst[0], inv)
+	dst[1] = px[1] + unorm.Mul(dst[1], inv)
+	dst[2] = px[2] + unorm.Mul(dst[2], inv)
+	dst[3] = px[3] + unorm.Mul(dst[3], inv)
 }
 
 func (p *pass) Clear(c render.Color) {
@@ -432,11 +449,12 @@ func (p *pass) Clear(c render.Color) {
 		p.clearFloat(c)
 		return
 	}
+	px := colorBGRA(c)
 	for _, d := range p.damage.Rects() {
 		for y := d.Min.Y; y < d.Max.Y; y++ {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := d.Min.X; x < d.Max.X; x++ {
-				row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = c.B(), c.G(), c.R(), c.A()
+				write(row[x*4:x*4+4], px)
 			}
 		}
 	}
@@ -503,6 +521,7 @@ func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 		return
 	}
 	masked := p.masked(m)
+	px := colorBGRA(c)
 	for _, d := range p.damage.Rects() {
 		clip := r.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -513,13 +532,7 @@ func (p *pass) FillRect(r image.Rectangle, c render.Color, m render.Mask) {
 				if masked && (x < from || x >= to) {
 					k = lrender.CoverageByte(p.coverage(m, x, y))
 				}
-				switch k {
-				case 0:
-				case 0xff:
-					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
-				default:
-					over(row[x*4:x*4+4], unorm.Mul(c.B(), k), unorm.Mul(c.G(), k), unorm.Mul(c.R(), k), unorm.Mul(c.A(), k))
-				}
+				over(row[x*4:x*4+4], px, k)
 			}
 		}
 	}
@@ -538,18 +551,13 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 		p.fillFloat(r, c, func(x, y int) float32 { return lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5) })
 		return
 	}
+	px := colorBGRA(c)
 	for _, d := range p.damage.Rects() {
 		clip := r.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := clip.Min.X; x < clip.Max.X; x++ {
-				switch k := lrender.CoverageByte(lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5)); k {
-				case 0:
-				case 0xff:
-					over(row[x*4:x*4+4], c.B(), c.G(), c.R(), c.A())
-				default:
-					over(row[x*4:x*4+4], unorm.Mul(c.B(), k), unorm.Mul(c.G(), k), unorm.Mul(c.R(), k), unorm.Mul(c.A(), k))
-				}
+				over(row[x*4:x*4+4], px, lrender.CoverageByte(lgpu.GooCoverage(g, float32(x)+0.5, float32(y)+0.5)))
 			}
 		}
 	}
@@ -585,11 +593,11 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, ste
 	case dst.Empty():
 		return
 	}
-	up := step == render.KawaseUp
 	if p.work != nil || tex.float != nil {
-		p.kawaseFloat(tex, dst, offset, up)
+		p.kawaseFloat(tex, dst, offset, step)
 		return
 	}
+	up := step == render.KawaseUp
 	if !up && offset == 1 && tex.size == dst.Size().Mul(2) {
 		p.halve(tex, dst)
 		return
@@ -605,7 +613,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, ste
 				v := (float32(y-dst.Min.Y) + 0.5) / float32(dst.Dy())
 				c := lgpu.KawaseAt(sample, up, u, v, hx, hy)
 				b := func(f float32) byte { return byte(min(max(math.Round(float64(f)), 0), 255)) }
-				write(row[x*4:x*4+4], b(c[0]), b(c[1]), b(c[2]), b(c[3]))
+				write(row[x*4:x*4+4], bgra{b(c[0]), b(c[1]), b(c[2]), b(c[3])})
 			}
 		}
 	}
@@ -621,7 +629,7 @@ func (p *pass) halve(tex *texture, dst image.Rectangle) {
 			for x := clip.Min.X; x < clip.Max.X; x++ {
 				at := (x - dst.Min.X) * 8
 				u, v := top[at:at+8:at+8], bottom[at:at+8:at+8]
-				write(row[x*4:x*4+4], mean4(u[0], u[4], v[0], v[4]), mean4(u[1], u[5], v[1], v[5]), mean4(u[2], u[6], v[2], v[6]), mean4(u[3], u[7], v[3], v[7]))
+				write(row[x*4:x*4+4], bgra{mean4(u[0], u[4], v[0], v[4]), mean4(u[1], u[5], v[1], v[5]), mean4(u[2], u[6], v[2], v[6]), mean4(u[3], u[7], v[3], v[7])})
 			}
 		}
 	}
@@ -749,13 +757,7 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 			row := p.buf.Pix[y*p.buf.Stride:]
 			for x := clip.Min.X; x < clip.Max.X; x++ {
 				c := lgpu.GradientAt(g.From, g.To, stops, float32(x)+0.5, float32(y)+0.5)
-				switch k := lrender.CoverageByte(g.Alpha * coverage(m, x, y)); k {
-				case 0:
-				case 0xff:
-					over(row[x*4:x*4+4], c.B, c.G, c.R, c.A)
-				default:
-					over(row[x*4:x*4+4], unorm.Mul(c.B, k), unorm.Mul(c.G, k), unorm.Mul(c.R, k), unorm.Mul(c.A, k))
-				}
+				over(row[x*4:x*4+4], bgra{c.B, c.G, c.R, c.A}, lrender.CoverageByte(g.Alpha*coverage(m, x, y)))
 			}
 		}
 	}
@@ -781,11 +783,11 @@ func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectan
 	horizontal, vertical := transform.Axes()
 	p.cols = sampleMap(p.cols[:0], dst.Dx(), horizontal, src)
 	p.rows = sampleMap(p.rows[:0], dst.Dy(), vertical, src)
-	swap := transform.SwapsAxes()
 	if p.floatPath(tex) {
-		p.drawFloat(tex, dst, alpha, m, swap)
+		p.drawFloat(tex, dst, alpha, m, transform)
 		return
 	}
+	swap := transform.SwapsAxes()
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)
 		for y := clip.Min.Y; y < clip.Max.Y; y++ {
@@ -802,18 +804,12 @@ func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectan
 				if swap {
 					sx, sy = row, col
 				}
-				px := tex.pix[sy*tex.stride+sx*4:]
+				px := bgra(tex.pix[sy*tex.stride+sx*4:])
 				a := full
 				if masked && (x < from || x >= to) {
 					a = lrender.CoverageByte(alpha * p.coverage(m, x, y))
 				}
-				switch a {
-				case 0:
-				case 0xff:
-					over(out[x*4:x*4+4], px[0], px[1], px[2], px[3])
-				default:
-					over(out[x*4:x*4+4], unorm.Mul(px[0], a), unorm.Mul(px[1], a), unorm.Mul(px[2], a), unorm.Mul(px[3], a))
-				}
+				over(out[x*4:x*4+4], px, a)
 			}
 		}
 	}
@@ -828,7 +824,7 @@ func drawRow(out, src []byte, cols []int, from, to, origin int) {
 			d[0], d[1], d[2], d[3] = px[0], px[1], px[2], 0xff
 			continue
 		}
-		over(d, px[0], px[1], px[2], px[3])
+		over(d, bgra(px), 0xff)
 	}
 }
 
@@ -884,12 +880,7 @@ func (p *pass) DrawGlass(t render.Texture, src render.Source, dst image.Rectangl
 					s := lgpu.Bilinear(tex.pix, tex.stride, tex.size.X, tex.size.Y, sx/w, sy/h)
 					c = g.Adjust([4]float32{s[2], s[1], s[0], s[3]})
 				}
-				px := row[x*4 : x*4+4]
-				if a == 0xff {
-					over(px, b(c[2]), b(c[1]), b(c[0]), b(c[3]))
-					continue
-				}
-				over(px, unorm.Mul(b(c[2]), a), unorm.Mul(b(c[1]), a), unorm.Mul(b(c[0]), a), unorm.Mul(b(c[3]), a))
+				over(row[x*4:x*4+4], bgra{b(c[2]), b(c[1]), b(c[0]), b(c[3])}, a)
 			}
 		}
 	}
