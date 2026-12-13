@@ -350,9 +350,6 @@ func (r *settingRow) setControl(ctl widget.Widget, fit widget.ItemControlFit) {
 	if u, ok := ctl.(interface{ unknownToTitle(func(widget.Widget)) }); ok {
 		u.unknownToTitle(r.AddTitleSuffix)
 	}
-	if fit == widget.ItemControlNatural {
-		atControlEdge(ctl)
-	}
 	r.SetControl(ctl, fit)
 	if d, ok := ctl.(interface{ detail() widget.Widget }); ok {
 		r.AddDetail(d.detail())
@@ -412,15 +409,6 @@ func controlFit(ctl widget.Widget) widget.ItemControlFit {
 		}
 	}
 	return widget.ItemControlNatural
-}
-
-// atControlEdge tells ctl a line holds it at its end, on the control
-// edge, for a control that keeps the room there of a part it hides (a
-// colour's picker, its custom colour's button).
-func atControlEdge(ctl widget.Widget) {
-	if c, ok := ctl.(interface{ atControlEdge() }); ok {
-		c.atControlEdge()
-	}
 }
 
 // rowProblem is why a row did not do what it was asked: summary says
@@ -749,20 +737,24 @@ const itemTitle = "title"
 
 // row is a field: label (from label) then ctl, which takes the spare
 // width with fill and otherwise sits at the row's end, in the field
-// column when controlFit holds it there; more follow ctl. A row too
+// column when controlFit holds it there; the actions ctl has of its own
+// stand ahead of it, as on a row's line, and more follow it. A row too
 // narrow for them side by side stacks them, the label over the
 // control.
 func (g formGrid) row(label widget.Widget, ctl widget.Widget, fill bool, more ...widget.Widget) *reflow {
 	row := newReflow(widget.Current().Spacing)
 	row.add(alignedOf(label), !fill, widget.AlignCenter)
+	if a, ok := ctl.(interface{ rowActions() []widget.Widget }); ok {
+		for _, w := range a.rowActions() {
+			row.add(alignedOf(w), false, widget.AlignCenter)
+		}
+	}
 	g.k.spinOf(ctl)
 	if !fill {
 		fit := controlFit(ctl)
 		_, single := ctl.(interface{ Role() widget.Role })
 		if fit == widget.ItemControlColumn {
 			ctl = g.controls.Add(ctl)
-		} else {
-			atControlEdge(ctl)
 		}
 		if single || fit == widget.ItemControlColumn {
 			ctl = g.heights.Add(ctl)

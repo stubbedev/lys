@@ -32,13 +32,13 @@ type colorNames func() (keywords, named []swatchName)
 // swatchPicker is a colour of a config that names its own colours: a
 // dropdown of the config's keywords, the custom colour and its named
 // colours under their groups' headers, each led by a swatch of its colour
-// and Custom… by the stored custom colour's; the colour button that edits
-// a custom colour follows it on its right, shown while one is stored.
-// Held at a line's end (atControlEdge) it keeps the button's room, a
-// square of the dropdown's height, while the button is hidden, as a
-// row's reset keeps its slot, so the dropdown starts at one x whatever
-// is chosen and the button ends on the control edge. A stored name the
-// config does not list is listed with the keywords as it is.
+// and Custom… by the stored custom colour's, and the colour button that
+// edits a custom colour, shown while one is stored. A row or a form takes
+// the button as the line's own action, ahead of the dropdown, so the
+// dropdown ends on the control edge and never moves as the button comes
+// and goes; held where no line takes it (a strip, a table cell) the
+// button follows the dropdown on its right. A stored name the config
+// does not list is listed with the keywords as it is.
 type swatchPicker struct {
 	*widget.Box
 	k      *kit
@@ -54,8 +54,8 @@ type swatchPicker struct {
 	// unsettable lists colorUnset for a colour the config leaves unset
 	// without a default.
 	unsettable bool
-	// edge marks a picker held at its line's end (atControlEdge).
-	edge bool
+	// handed marks the button taken by the picker's line (rowActions).
+	handed bool
 }
 
 // Values that are not names: the custom colour's row, the unset colour's
@@ -78,29 +78,23 @@ func newSwatchPicker(k *kit, s slot, names colorNames, unsettable bool) *swatchP
 	return c
 }
 
-// atControlEdge is a line holding the picker at its end.
-func (c *swatchPicker) atControlEdge() {
-	c.edge = true
-	c.InvalidateLayout()
+// rowActions hands the line holding the picker its colour button, out of
+// the picker's own box: the line sets it ahead of the dropdown.
+func (c *swatchPicker) rowActions() []widget.Widget {
+	c.Remove(c.swatch)
+	c.handed = true
+	return []widget.Widget{c.swatch}
 }
 
 // valueWidth is the width the picker reads its colour in: the dropdown
-// as wide as the chosen name, and the colour button while it shows.
+// as wide as the chosen name, and the colour button while it shows
+// beside it.
 func (c *swatchPicker) valueWidth() int {
 	w := c.drop.SelectionWidth()
-	if c.swatch.Visible() {
+	if !c.handed && c.swatch.Visible() {
 		w += c.Spacing() + widget.MeasureAsChild(c.swatch, widget.Row, widget.Unknown).Nat
 	}
 	return w
-}
-
-func (c *swatchPicker) Measure(axis widget.Axis, forSize int) widget.Sizes {
-	s := c.Box.Measure(axis, forSize)
-	if axis != widget.Row || !c.edge || c.swatch.Visible() {
-		return s
-	}
-	room := c.Spacing() + c.drop.Measure(widget.Column, widget.Unknown).Nat
-	return widget.Sizes{Min: s.Min + room, Nat: s.Nat + room}
 }
 
 // newColorValueEditor is ColorValueControl: the swatch picker over

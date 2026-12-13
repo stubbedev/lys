@@ -242,7 +242,8 @@ func TestNightLightSwitchJoinsTheTemperatureCard(t *testing.T) {
 
 // On Warning Levels every card's color dropdowns start and end at one
 // x, its spins one width ending where the dropdowns end, beside labels
-// sharing one column.
+// sharing one column; a custom colour's button stands ahead of its
+// dropdown, the control last on its line.
 func TestWarningLevelCardsShareOneControlColumn(t *testing.T) {
 	p := laidOutPage(t, geometryYAML, thresholdsPageID, sweepW).page
 	cards := 0
@@ -251,10 +252,11 @@ func TestWarningLevelCardsShareOneControlColumn(t *testing.T) {
 		labels := map[int]bool{}
 		for i, row := range treetest.WithClass(body, "threshold-row") {
 			kids := row.(*reflow).Children()
-			if spin, ok := spinIn(kids[1]); ok {
+			ctl := kids[len(kids)-1]
+			if spin, ok := spinIn(ctl); ok {
 				spins[fmt.Sprintf("spin %d", i)] = spin
 			} else {
-				edges[fmt.Sprintf("field %d", i)] = kids[1].(widget.Boundser).Bounds()
+				edges[fmt.Sprintf("field %d", i)] = ctl.(widget.Boundser).Bounds()
 			}
 			labels[kids[0].(widget.Boundser).Bounds().X] = true
 		}

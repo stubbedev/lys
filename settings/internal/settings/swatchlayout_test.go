@@ -34,31 +34,50 @@ func TestEveryColourDropdownStartsAtOneXWithItsSwatchInside(t *testing.T) {
 }
 
 // A colour row's dropdown moved 44px to the left while its custom
-// colour's button showed, the picker ending on the control edge at its
-// own width. A colour row's picker keeps the button's room while the
-// button is hidden, as a row's reset keeps its slot: its dropdown
-// starts at one x whatever is chosen, and the button ends on the
-// control edge.
-func TestAColourRowsDropdownStaysPutWhenItsSwatchShows(t *testing.T) {
-	k := testKit(t, "modules:\n  clock:\n    icon-color: \"#123456\"\n    label-color: red\n")
+// colour's button showed, then, holding the button's room, ended 44px
+// short of the control edge in every row. A row and a form take the
+// button as the line's own action, ahead of the dropdown: the dropdown
+// ends on the control edge, as every field does, and never moves as the
+// button comes and goes.
+func TestAColourLinesDropdownEndsOnTheControlEdge(t *testing.T) {
+	k := testKit(t, "modules:\n  clock:\n    icon-color: \"#123456\"\n    label-color: red\n    border-color: \"#654321\"\n")
 	custom := fieldControl(k, k.store, field("modules.clock.icon-color")).(*swatchPicker)
 	named := fieldControl(k, k.store, field("modules.clock.label-color")).(*swatchPicker)
+	entry := k.entry()
 	group := widget.NewItemGroup(
 		k.keyRow(belowLineKey).withControl(custom),
 		k.keyRow(belowLineKey).withControl(named),
+		k.keyRow(belowLineKey).withControl(entry),
 	)
-	root := themed(k, group)
-	if !shown(custom.swatch) || shown(named.swatch) {
-		t.Fatalf("the custom colour's button shows %v, the named one's %v", shown(custom.swatch), shown(named.swatch))
+	grid := k.formGrid()
+	formed := fieldControl(k, k.store, field("modules.clock.border-color")).(*swatchPicker)
+	formEntry := k.entry()
+	form := gapBox(widget.Column)
+	form.Append(grid.row(grid.label("Border"), formed, false), false)
+	form.Append(grid.row(grid.label("Name"), formEntry, false), false)
+	box := gapBox(widget.Column)
+	box.Append(group, false)
+	box.Append(form, false)
+	root := themed(k, box)
+	end := func(b render.Rect) int { return b.X + b.W }
+	edge, formEdge := end(entry.Bounds()), end(formEntry.Bounds())
+	for _, p := range []*swatchPicker{custom, named} {
+		if got := end(p.drop.Bounds()); got != edge {
+			t.Errorf("a row's colour dropdown ends at x=%d, the control edge at %d", got, edge)
+		}
+	}
+	if got := end(formed.drop.Bounds()); got != formEdge {
+		t.Errorf("a form's colour dropdown ends at x=%d, its fields at %d", got, formEdge)
+	}
+	for _, p := range []*swatchPicker{custom, formed} {
+		if !shown(p.swatch) {
+			t.Fatal("a custom colour shows no colour button")
+		}
+		if s := p.swatch.Bounds(); end(s) > p.drop.Bounds().X {
+			t.Errorf("the colour button at %v does not stand ahead of the dropdown at %v", s, p.drop.Bounds())
+		}
 	}
 	before := custom.drop.Bounds()
-	if n := named.drop.Bounds().X; before.X != n {
-		t.Errorf("the custom colour's dropdown starts at x=%d, the named one's at %d", before.X, n)
-	}
-	edge := named.Bounds().X + named.Bounds().W
-	if s := custom.swatch.Bounds(); s.X+s.W != edge {
-		t.Errorf("the custom colour's button ends at x=%d, the control edge at %d", s.X+s.W, edge)
-	}
 	if err := custom.slot.set("red"); err != nil {
 		t.Fatal(err)
 	}
