@@ -67,16 +67,12 @@ func manyIcons(n int) []string {
 
 // builtCells records, in order, the icon of every grid cell the picker
 // builds while the test runs.
-func builtCells(t *testing.T) *[]string {
-	t.Helper()
-	prev := iconCell
-	var built []string
-	iconCell = func(name string) widget.Widget {
-		built = append(built, name)
-		return prev(name)
-	}
-	t.Cleanup(func() { iconCell = prev })
-	return &built
+func builtCells() (cell func(string) widget.Widget, built *[]string) {
+	built = &[]string{}
+	return func(name string) widget.Widget {
+		*built = append(*built, name)
+		return iconCell(name)
+	}, built
 }
 
 // iconPickerPath is the field the icon picker tests edit.
@@ -86,6 +82,12 @@ const iconPickerPath = "modules.clock.icon-name"
 // natural size, clicks its trigger and lays the picker it opened out at
 // its own natural size, as the popover does.
 func openIconPicker(t *testing.T, current string, icons ...string) (*kit, *iconEditor, *fakePickers) {
+	t.Helper()
+	return openIconPickerOver(t, current, iconCell, icons...)
+}
+
+// openIconPickerOver is openIconPicker building its grid's cells with cell.
+func openIconPickerOver(t *testing.T, current string, cell func(string) widget.Widget, icons ...string) (*kit, *iconEditor, *fakePickers) {
 	t.Helper()
 	k := testKit(t, "")
 	k.iconNames = func() []string { return icons }
@@ -98,6 +100,7 @@ func openIconPicker(t *testing.T, current string, icons ...string) (*kit, *iconE
 	k.pickers = f
 	theme := apptheme.New(k.store.svc.Config())
 	c := newIconEditor(k, pathSlot(k.store, iconPickerPath))
+	c.cell = cell
 	theme.Attach(c.Box)
 	sz := widget.SizeWithinAsChild(c.Box, widget.Size{W: 1400, H: 200})
 	widget.ArrangeAsChild(c.Box, render.Rect{X: 300, Y: 40, W: sz.W, H: sz.H})
@@ -328,8 +331,8 @@ func TestIconPickerScrollsAFullGrid(t *testing.T) {
 // lines further down; scrolling builds the lines it brings into view.
 func TestIconPickerBuildsOnlyTheCellsInView(t *testing.T) {
 	icons := manyIcons(iconPickerColumns * 40)
-	built := builtCells(t)
-	_, c, _ := openIconPicker(t, "", icons...)
+	cell, built := builtCells()
+	_, c, _ := openIconPickerOver(t, "", cell, icons...)
 	p := c.picker
 	most := iconPickerColumns * (iconPickerRows + 1)
 	if len(*built) > most {

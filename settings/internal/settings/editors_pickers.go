@@ -510,10 +510,11 @@ type iconEditor struct {
 	btn    *widget.Button
 	icon   *iconPreview
 	picker *iconPicker
+	cell   func(name string) widget.Widget
 }
 
 func newIconEditor(k *kit, s slot) *iconEditor {
-	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s}
+	c := &iconEditor{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, cell: iconCell}
 	c.SetElement("menubutton")
 	c.AddClass("icon-picker-trigger")
 	c.icon = newIconPreview("ld-image-symbolic", 16)
@@ -543,7 +544,7 @@ func (c *iconEditor) open() {
 		_ = c.slot.set(name)
 		c.refresh()
 	}, func(pick func(string)) (*widget.Box, widget.Widget) {
-		c.picker = newIconPicker(c.k, c.k.iconNames(), c.slot.text(), iconPickerWidth(), pick)
+		c.picker = c.newPicker(pick)
 		return c.picker.root, c.picker.search
 	})
 }
@@ -562,13 +563,16 @@ type iconPicker struct {
 	shown    []string
 	current  string
 	pick     func(string)
+	cell     func(name string) widget.Widget
 }
 
-// newIconPicker builds the picker over names, its contents width wide
-// (its trigger's width, the popover's border falling just outside it
-// as a dropdown's does), with current selected.
-func newIconPicker(k *kit, names []string, current string, width int, pick func(string)) *iconPicker {
-	p := &iconPicker{all: names, current: current, pick: pick}
+// newPicker builds the picker over the installed icons, its contents
+// the picker's width wide (its trigger's width, the popover's border
+// falling just outside it as a dropdown's does), with the editor's icon
+// selected.
+func (c *iconEditor) newPicker(pick func(string)) *iconPicker {
+	k, width := c.k, iconPickerWidth()
+	p := &iconPicker{all: k.iconNames(), current: c.slot.text(), pick: pick, cell: c.cell}
 	root, contents := pickerFrame("icon-picker-popover")
 	contents.SetSizeRequest(width, 0)
 	contents.SetMaximumSize(width, 0)
@@ -620,11 +624,11 @@ type iconCells struct{ p *iconPicker }
 
 func (m iconCells) Len() int { return len(m.p.shown) }
 
-func (m iconCells) Row(i int) widget.Widget { return iconCell(m.p.shown[i]) }
+func (m iconCells) Row(i int) widget.Widget { return m.p.cell(m.p.shown[i]) }
 
 // iconCell is a grid cell: the icon's preview, centred inside the
-// cell's padding, with its name as the tooltip (a seam for tests).
-var iconCell = func(name string) widget.Widget {
+// cell's padding, with its name as the tooltip.
+func iconCell(name string) widget.Widget {
 	cell := widget.NewBox(widget.Row, 0, iconCellPadding())
 	cell.SetTooltip(name)
 	cell.AppendAligned(newIconPreview(name, iconPreviewPx), true, widget.AlignCenter)
