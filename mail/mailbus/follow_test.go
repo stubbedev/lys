@@ -3,6 +3,7 @@ package mailbus_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,17 @@ type followed struct {
 	lists   chan []mailapi.Account
 }
 
+var sentAt = time.Date(2026, 3, 2, 12, 30, 0, 0, time.UTC)
+
+type drawn struct{}
+
+func (drawn) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 0x2a
+	}
+	return len(p), nil
+}
+
 func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *followed {
 	t.Helper()
 	f := &followed{
@@ -83,16 +95,17 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 		t.Fatal(err)
 	}
 	logger := log.New(f.logs, "", 0)
+	fx := oauth.Effects{Keyring: f.keyring, HTTP: hc, Now: time.Now, Random: rand.Reader}
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	f.svc = mailbus.NewService(conn, mailbus.Config{Store: f.store, Parser: parser, Log: logger, SignIn: mailbus.SignInWith(f.keyring, hc, time.Now), SenderFor: mailbus.SendersWith(f.keyring, hc, time.Now, func(account.Server) submit.Dialer { return f.smtp.Dial }), EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	f.svc = mailbus.NewService(conn, mailbus.Config{Store: f.store, Parser: parser, Log: logger, Now: func() time.Time { return sentAt }, Random: drawn{}, SignIn: mailbus.SignInWith(fx), SenderFor: mailbus.SendersWith(fx, func(account.Server) submit.Dialer { return f.smtp.Dial }), EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		srv, ok := f.servers[a.IMAP.Port]
 		if !ok {
 			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
 		}
 		e, err := imapsync.New(ctx, imapsync.Config{
 			Account: a, Dial: srv.Dial, Store: f.store, Excerpts: parser, Events: events,
-			Credentials: mailbus.Credentials(a, f.keyring, hc, time.Now),
+			Credentials: mailbus.Credentials(a, fx),
 			Backoff:     imapsync.Backoff{Initial: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3},
 			IdleRefresh: time.Hour,
 			Log:         logger,

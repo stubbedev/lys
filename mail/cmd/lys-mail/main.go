@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -112,16 +113,16 @@ func run(o options) error {
 	defer func() { _ = conn.Close() }()
 	keyring := client.NewKeychain(conn)
 
-	httpClient := &http.Client{Timeout: oauth.RequestTimeout}
+	fx := oauth.Effects{Keyring: keyring, HTTP: &http.Client{Timeout: oauth.RequestTimeout}, Now: time.Now, Random: rand.Reader}
 	fetcher := remote.New(remote.Public)
 	defer fetcher.Close()
 	svc := mailbus.NewService(conn, mailbus.Config{
-		Store: st, Parser: parser, Remote: fetcher, Log: logger,
+		Store: st, Parser: parser, Remote: fetcher, Log: logger, Now: time.Now, Random: rand.Reader,
 		EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 			e, err := imapsync.New(ctx, imapsync.Config{
 				Account:     a,
 				Dial:        imapsync.ServerDialer(a.IMAP),
-				Credentials: mailbus.Credentials(a, keyring, httpClient, time.Now),
+				Credentials: mailbus.Credentials(a, fx),
 				Store:       st,
 				Excerpts:    parser,
 				Events:      events,
@@ -134,8 +135,8 @@ func run(o options) error {
 			}
 			return e, nil
 		},
-		SignIn:    mailbus.SignInWith(keyring, httpClient, time.Now),
-		SenderFor: mailbus.SendersWith(keyring, httpClient, time.Now, submit.ServerDialer),
+		SignIn:    mailbus.SignInWith(fx),
+		SenderFor: mailbus.SendersWith(fx, submit.ServerDialer),
 	})
 	defer svc.Close()
 	release, err := mailbus.Serve(conn, svc)

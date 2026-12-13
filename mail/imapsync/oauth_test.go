@@ -30,10 +30,10 @@ func newSignedIn(t *testing.T, mech oauth.Mechanism, lifetime time.Duration) *si
 	auth.SetLifetime(lifetime)
 	s.token = auth.Issue(time.Now())
 	auth.SetLifetime(time.Hour)
-	if err := oauth.Save(context.Background(), s.keyring, "work", s.p, s.token); err != nil {
+	if err := oauth.Save(context.Background(), s.keyring, oauth.Grant{Provider: s.p, Account: "work"}, s.token); err != nil {
 		t.Fatal(err)
 	}
-	creds := OAuth{Mechanism: mech, Tokens: oauth.NewTokens(s.p, auth.Client(), "work", s.keyring, auth.HTTP(), time.Now)}
+	creds := OAuth{Mechanism: mech, Tokens: oauth.NewTokens(oauth.Grant{Provider: s.p, Client: auth.Client(), Account: "work"}, oauth.Effects{Keyring: s.keyring, HTTP: auth.HTTP(), Now: time.Now})}
 	s.fixture = newFixture(t, srv, testAccount(), creds, fastBackoff)
 	return s
 }
@@ -104,7 +104,7 @@ func TestARevokedTokenNeedsASignInAndNeverLoops(t *testing.T) {
 		t.Fatalf("a sync without a token: %d refreshes over %d dials, want no refresh on the one new connection", refreshes, s.srv.DialCount())
 	}
 
-	if err := oauth.Save(context.Background(), s.keyring, "work", s.p, s.auth.Issue(time.Now())); err != nil {
+	if err := oauth.Save(context.Background(), s.keyring, oauth.Grant{Provider: s.p, Account: "work"}, s.auth.Issue(time.Now())); err != nil {
 		t.Fatal(err)
 	}
 	s.engine.Kick()

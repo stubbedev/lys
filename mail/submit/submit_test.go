@@ -93,12 +93,13 @@ func signedIn(t *testing.T, mech oauth.Mechanism) (*smtptest.Server, *oauthtest.
 	auth := oauthtest.Start(t)
 	srv := smtptest.Start(t, 0)
 	srv.AcceptTokens(func(_, token string) bool { return auth.Valid(token) })
-	keyring, p := oauthtest.NewKeyring(), auth.Provider(mech)
+	keyring := oauthtest.NewKeyring()
+	g := oauth.Grant{Provider: auth.Provider(mech), Client: auth.Client(), Account: "work"}
 	tok := auth.Issue(time.Now())
-	if err := oauth.Save(context.Background(), keyring, "work", p, tok); err != nil {
+	if err := oauth.Save(context.Background(), keyring, g, tok); err != nil {
 		t.Fatal(err)
 	}
-	return srv, auth, OAuth{Mechanism: mech, Tokens: oauth.NewTokens(p, auth.Client(), "work", keyring, auth.HTTP(), time.Now)}, tok
+	return srv, auth, OAuth{Mechanism: mech, Tokens: oauth.NewTokens(g, oauth.Effects{Keyring: keyring, HTTP: auth.HTTP(), Now: time.Now})}, tok
 }
 
 func TestASignInAccountSendsWithItsToken(t *testing.T) {

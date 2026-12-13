@@ -2,7 +2,6 @@ package mailbus
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"io"
 	"net/mail"
@@ -81,23 +80,6 @@ func trimmed(refs []string) []string {
 		return refs
 	}
 	return append(refs[:1:1], refs[len(refs)-compose.MaxReferences+1:]...)
-}
-
-type located struct {
-	loc   store.Location
-	entry entry
-}
-
-func (m methods) one(ctx context.Context, id int64) (located, *dbus.Error) {
-	locs, derr := m.locate(ctx, []int64{id})
-	if derr != nil {
-		return located{}, derr
-	}
-	e, ok := m.s.byStoreID(locs[0].Account)
-	if !ok {
-		return located{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
-	}
-	return located{loc: locs[0], entry: e}, nil
 }
 
 func (m methods) draftOf(ctx context.Context, id int64) (located, *dbus.Error) {
@@ -252,14 +234,14 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files received, mod
 	if derr != nil {
 		return built{}, derr
 	}
-	id, err := compose.NewMessageID(identity.Address, rand.Reader)
+	id, err := compose.NewMessageID(identity.Address, m.s.random)
 	if err != nil {
 		return built{}, failed(err)
 	}
 	msg := compose.Message{
 		From: mail.Address{Name: identity.Name, Address: identity.Address},
 		To:   addressesOf(d.To), Cc: addressesOf(d.Cc), Bcc: addressesOf(d.Bcc),
-		Subject: d.Subject, Text: d.Text, Date: time.Now(), MessageID: id,
+		Subject: d.Subject, Text: d.Text, Date: m.s.now(), MessageID: id,
 		InReplyTo: th.inReplyTo, References: th.references, Attachments: slices.Concat(attached, local),
 	}
 	raw, err := compose.Build(msg, mode)
@@ -367,7 +349,7 @@ func (m methods) Draft(id int64) (mailapi.Draft, []mailapi.Attachment, *dbus.Err
 	if derr != nil {
 		return mailapi.Draft{}, nil, derr
 	}
-	f, derr := m.raw(ctx, id)
+	f, derr := l.fetch(ctx)
 	if derr != nil {
 		return mailapi.Draft{}, nil, derr
 	}

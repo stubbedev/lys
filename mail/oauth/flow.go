@@ -2,12 +2,13 @@ package oauth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base32"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,20 +29,35 @@ func challenge(verifier string) string {
 }
 
 type pending struct {
-	provider Provider
-	client   Client
-	http     *http.Client
+	grant    Grant
+	fx       Effects
 	listener net.Listener
 	redirect string
 	state    string
 	verifier string
 	url      string
-	now      func() time.Time
 }
 
-func begin(p Provider, c Client, loginHint string, hc *http.Client, now func() time.Time) (*pending, error) {
+func text(r io.Reader, words int) (string, error) {
+	b := make([]byte, 16*words)
+	if _, err := io.ReadFull(r, b); err != nil {
+		return "", err
+	}
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil
+}
+
+func begin(g Grant, loginHint string, fx Effects) (*pending, error) {
+	p, c := g.Provider, g.Client
 	if c.ID == "" {
 		return nil, fmt.Errorf("sign in with %s: no client id", p.Name)
+	}
+	state, err := text(fx.Random, 1)
+	if err != nil {
+		return nil, fmt.Errorf("sign in with %s: draw its state: %w", p.Name, err)
+	}
+	verifier, err := text(fx.Random, 2)
+	if err != nil {
+		return nil, fmt.Errorf("sign in with %s: draw its verifier: %w", p.Name, err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -53,10 +69,8 @@ func begin(p Provider, c Client, loginHint string, hc *http.Client, now func() t
 		return nil, fmt.Errorf("sign in with %s: the redirect listener is on %v, not TCP", p.Name, ln.Addr())
 	}
 	f := &pending{
-		provider: p, client: c, http: hc, listener: ln, now: now,
+		grant: g, fx: fx, listener: ln, state: state, verifier: verifier,
 		redirect: "http://" + net.JoinHostPort(p.RedirectHost, strconv.Itoa(addr.Port)) + "/",
-		state:    rand.Text(),
-		verifier: rand.Text() + rand.Text(),
 	}
 	q := url.Values{
 		"response_type":         {"code"},
@@ -106,9 +120,9 @@ func (p *pending) serveHTTP(results chan<- callback) http.Handler {
 		var cb callback
 		switch {
 		case q.Get("error") != "":
-			cb.err = fmt.Errorf("sign in with %s: the provider refused: %s %s", p.provider.Name, q.Get("error"), q.Get("error_description"))
+			cb.err = fmt.Errorf("sign in with %s: the provider refused: %s %s", p.grant.Provider.Name, q.Get("error"), q.Get("error_description"))
 		case q.Get("code") == "":
-			cb.err = fmt.Errorf("sign in with %s: the redirect carries no code", p.provider.Name)
+			cb.err = fmt.Errorf("sign in with %s: the redirect carries no code", p.grant.Provider.Name)
 		default:
 			cb.code = q.Get("code")
 		}
@@ -134,35 +148,36 @@ func (p *pending) Wait(ctx context.Context) (tok Token, err error) {
 		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 		defer cancel()
 		if serr := errors.Join(srv.Shutdown(stop), <-served); serr != nil && !errors.Is(serr, http.ErrServerClosed) {
-			err = errors.Join(err, fmt.Errorf("sign in with %s: serve the redirect: %w", p.provider.Name, serr))
+			err = errors.Join(err, fmt.Errorf("sign in with %s: serve the redirect: %w", p.grant.Provider.Name, serr))
 		}
 	}()
 	var cb callback
 	select {
 	case <-ctx.Done():
-		return Token{}, fmt.Errorf("sign in with %s: no redirect came back: %w", p.provider.Name, ctx.Err())
+		return Token{}, fmt.Errorf("sign in with %s: no redirect came back: %w", p.grant.Provider.Name, ctx.Err())
 	case cb = <-results:
 	}
 	if cb.err != nil {
 		return Token{}, cb.err
 	}
-	tok, err = request(ctx, p.http, p.provider, p.client, url.Values{
+	tok, err = p.grant.request(ctx, p.fx.HTTP, url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {cb.code},
 		"redirect_uri":  {p.redirect},
 		"code_verifier": {p.verifier},
-	}, p.now())
+	}, p.fx.Now())
 	if err != nil {
-		return Token{}, fmt.Errorf("sign in with %s: exchange the code: %w", p.provider.Name, err)
+		return Token{}, fmt.Errorf("sign in with %s: exchange the code: %w", p.grant.Provider.Name, err)
 	}
 	if tok.Refresh == "" {
-		return Token{}, fmt.Errorf("sign in with %s: the provider gave no refresh token", p.provider.Name)
+		return Token{}, fmt.Errorf("sign in with %s: the provider gave no refresh token", p.grant.Provider.Name)
 	}
 	return tok, nil
 }
 
-func SignIn(ctx context.Context, p Provider, c Client, account, loginHint string, k Keyring, hc *http.Client, now func() time.Time) (string, <-chan error, error) {
-	f, err := begin(p, c, loginHint, hc, now)
+func SignIn(ctx context.Context, g Grant, loginHint string, fx Effects) (string, <-chan error, error) {
+	account := g.Account
+	f, err := begin(g, loginHint, fx)
 	if err != nil {
 		return "", nil, fmt.Errorf("account %s: %w", account, err)
 	}
@@ -170,7 +185,7 @@ func SignIn(ctx context.Context, p Provider, c Client, account, loginHint string
 	go func() {
 		tok, err := f.Wait(ctx)
 		if err == nil {
-			err = Save(ctx, k, account, p, tok)
+			err = Save(ctx, fx.Keyring, g, tok)
 		}
 		if err != nil {
 			err = fmt.Errorf("account %s: %w", account, err)

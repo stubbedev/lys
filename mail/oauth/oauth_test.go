@@ -2,11 +2,13 @@ package oauth_test
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -18,6 +20,14 @@ import (
 var now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 func clock() time.Time { return now }
+
+func effects(k oauth.Keyring, hc *http.Client) oauth.Effects {
+	return oauth.Effects{Keyring: k, HTTP: hc, Now: clock, Random: rand.Reader}
+}
+
+func gmail(p oauth.Provider, c oauth.Client) oauth.Grant {
+	return oauth.Grant{Provider: p, Client: c, Account: "gmail"}
+}
 
 type signIn struct {
 	auth *oauthtest.Server
@@ -33,7 +43,7 @@ func startSignIn(t *testing.T) *signIn {
 	s := &signIn{auth: auth, p: auth.Provider(oauth.XOAuth2), k: oauthtest.NewKeyring()}
 	ctx, cancel := context.WithTimeout(context.Background(), oauth.SignInTimeout)
 	t.Cleanup(cancel)
-	raw, done, err := oauth.SignIn(ctx, s.p, auth.Client(), "gmail", "ada@gmail.example", s.k, auth.HTTP(), clock)
+	raw, done, err := oauth.SignIn(ctx, gmail(s.p, auth.Client()), "ada@gmail.example", effects(s.k, auth.HTTP()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +137,38 @@ func TestARefusedConsentFailsTheSignIn(t *testing.T) {
 
 func TestSignInWithoutAClientIDIsRefused(t *testing.T) {
 	auth := oauthtest.Start(t)
-	if _, _, err := oauth.SignIn(context.Background(), auth.Provider(oauth.XOAuth2), oauth.Client{}, "gmail", "", oauthtest.NewKeyring(), auth.HTTP(), clock); err == nil || !strings.Contains(err.Error(), "no client id") {
+	if _, _, err := oauth.SignIn(context.Background(), gmail(auth.Provider(oauth.XOAuth2), oauth.Client{}), "", effects(oauthtest.NewKeyring(), auth.HTTP())); err == nil || !strings.Contains(err.Error(), "no client id") {
 		t.Fatalf("a sign-in without a client id: %v", err)
+	}
+}
+
+type drawn byte
+
+func (d drawn) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(d)
+	}
+	return len(p), nil
+}
+
+func TestTheStateAndVerifierAreDrawnFromTheRandomnessGivenAndAFailedDrawStartsNothing(t *testing.T) {
+	auth := oauthtest.Start(t)
+	fx := effects(oauthtest.NewKeyring(), auth.HTTP())
+	fx.Random = drawn(0)
+	raw, _, err := oauth.SignIn(t.Context(), gmail(auth.Provider(oauth.XOAuth2), auth.Client()), "", fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := u.Query(); q.Get("state") != strings.Repeat("A", 26) || q.Get("code_challenge") != "PhriERLsj60F42duGUDaUtVncRYhQqrE1zdD599wtoY" {
+		t.Fatalf("drawing zeros gave state %q and challenge %q", q.Get("state"), q.Get("code_challenge"))
+	}
+	fx.Random = iotest.ErrReader(errors.New("no entropy"))
+	if _, _, err := oauth.SignIn(t.Context(), gmail(auth.Provider(oauth.XOAuth2), auth.Client()), "", fx); err == nil || !strings.Contains(err.Error(), "no entropy") {
+		t.Fatalf("a sign-in without randomness: %v", err)
 	}
 }
 
@@ -139,10 +179,10 @@ func tokens(t *testing.T, lifetime time.Duration) (*oauthtest.Server, oauth.Prov
 	auth.SetLifetime(lifetime)
 	stored := auth.Issue(now)
 	auth.SetLifetime(time.Hour)
-	if err := oauth.Save(context.Background(), k, "gmail", p, stored); err != nil {
+	if err := oauth.Save(context.Background(), k, gmail(p, auth.Client()), stored); err != nil {
 		t.Fatal(err)
 	}
-	return auth, p, k, oauth.NewTokens(p, auth.Client(), "gmail", k, auth.HTTP(), clock), stored
+	return auth, p, k, oauth.NewTokens(gmail(p, auth.Client()), effects(k, auth.HTTP())), stored
 }
 
 func TestAnAccessTokenIsRefreshedBeforeItExpires(t *testing.T) {
@@ -190,11 +230,11 @@ func TestARevokedRefreshTokenNeedsSignInOnceAndNeverAgainAsksTheProvider(t *test
 func TestAFailingTokenEndpointIsNotASignIn(t *testing.T) {
 	_, p, _, _, _ := tokens(t, time.Minute)
 	k := oauthtest.NewKeyring()
-	if err := oauth.Save(context.Background(), k, "gmail", p, oauth.Token{Access: "a", Refresh: "r", Expiry: now}); err != nil {
+	if err := oauth.Save(context.Background(), k, gmail(p, oauth.Client{ID: oauthtest.ClientID}), oauth.Token{Access: "a", Refresh: "r", Expiry: now}); err != nil {
 		t.Fatal(err)
 	}
 	p.TokenURL = "http://127.0.0.1:1/token"
-	src := oauth.NewTokens(p, oauth.Client{ID: oauthtest.ClientID}, "gmail", k, &http.Client{Timeout: time.Second}, clock)
+	src := oauth.NewTokens(gmail(p, oauth.Client{ID: oauthtest.ClientID}), effects(k, &http.Client{Timeout: time.Second}))
 	if _, err := src.Access(context.Background()); err == nil || errors.Is(err, oauth.ErrSignIn) {
 		t.Fatalf("an unreachable token endpoint: %v, want an error that is not a sign-in", err)
 	}
@@ -205,7 +245,7 @@ func TestAFailingTokenEndpointIsNotASignIn(t *testing.T) {
 
 func TestNoStoredTokenNeedsSignIn(t *testing.T) {
 	auth := oauthtest.Start(t)
-	src := oauth.NewTokens(auth.Provider(oauth.XOAuth2), auth.Client(), "gmail", oauthtest.NewKeyring(), auth.HTTP(), clock)
+	src := oauth.NewTokens(gmail(auth.Provider(oauth.XOAuth2), auth.Client()), effects(oauthtest.NewKeyring(), auth.HTTP()))
 	if _, err := src.Access(context.Background()); !errors.Is(err, oauth.ErrSignIn) {
 		t.Fatalf("no token: %v", err)
 	}

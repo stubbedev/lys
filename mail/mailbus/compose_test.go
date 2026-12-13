@@ -128,7 +128,7 @@ func TestAReplyIsSentSavedToSentAndMarksItsMessageAnswered(t *testing.T) {
 		t.Fatalf("delivered %+v", sent)
 	}
 	raw := string(sent[0].Data)
-	for _, want := range []string{`From: "Countess" <countess@example.org>`, "In-Reply-To: <parent@navy.example>", "References: <root@navy.example> <parent@navy.example>", "filename=plan.txt", "It runs."} {
+	for _, want := range []string{`From: "Countess" <countess@example.org>`, "Date: Mon, 02 Mar 2026 12:30:00 +0000", "Message-ID: <" + strings.Repeat("2a", 16) + "@example.org>", "In-Reply-To: <parent@navy.example>", "References: <root@navy.example> <parent@navy.example>", "filename=plan.txt", "It runs."} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("the message sent lacks %q:\n%s", want, raw)
 		}

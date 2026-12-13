@@ -31,6 +31,19 @@ type Token struct {
 	Expiry  time.Time `json:"expiry"`
 }
 
+type Effects struct {
+	Keyring Keyring
+	HTTP    *http.Client
+	Now     func() time.Time
+	Random  io.Reader
+}
+
+type Grant struct {
+	Provider Provider
+	Client   Client
+	Account  string
+}
+
 type Keyring interface {
 	Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error)
 	Store(ctx context.Context, label string, attrs map[string]string, value []byte) error
@@ -41,7 +54,8 @@ func Attributes(account string, p Provider) map[string]string {
 	return map[string]string{"xdg:schema": Schema, "account": account, "provider": p.Name}
 }
 
-func Load(ctx context.Context, k Keyring, account string, p Provider) (Token, error) {
+func Load(ctx context.Context, k Keyring, g Grant) (Token, error) {
+	account, p := g.Account, g.Provider
 	value, found, err := k.Lookup(ctx, Attributes(account, p))
 	if err != nil {
 		return Token{}, fmt.Errorf("account %s: read the %s token: %w", account, p.Name, err)
@@ -57,7 +71,8 @@ func Load(ctx context.Context, k Keyring, account string, p Provider) (Token, er
 	return t, nil
 }
 
-func Save(ctx context.Context, k Keyring, account string, p Provider, t Token) error {
+func Save(ctx context.Context, k Keyring, g Grant, t Token) error {
+	account, p := g.Account, g.Provider
 	value, err := json.Marshal(t) //nolint:gosec // the token goes to the Secret Service, the one place it is kept
 	if err != nil {
 		return fmt.Errorf("account %s: encode the %s token: %w", account, p.Name, err)
@@ -78,7 +93,8 @@ type tokenResponse struct {
 	Description  string `json:"error_description"`
 }
 
-func request(ctx context.Context, hc *http.Client, p Provider, c Client, form url.Values, now time.Time) (Token, error) {
+func (g Grant) request(ctx context.Context, hc *http.Client, form url.Values, now time.Time) (Token, error) {
+	p, c := g.Provider, g.Client
 	form.Set("client_id", c.ID)
 	if c.Secret != "" {
 		form.Set("client_secret", c.Secret)
@@ -117,27 +133,23 @@ func request(ctx context.Context, hc *http.Client, p Provider, c Client, form ur
 }
 
 type Tokens struct {
-	provider Provider
-	client   Client
-	account  string
-	keyring  Keyring
-	http     *http.Client
-	now      func() time.Time
-	mu       sync.Mutex
+	grant Grant
+	fx    Effects
+	mu    sync.Mutex
 }
 
-func NewTokens(p Provider, c Client, account string, k Keyring, hc *http.Client, now func() time.Time) *Tokens {
-	return &Tokens{provider: p, client: c, account: account, keyring: k, http: hc, now: now}
+func NewTokens(g Grant, fx Effects) *Tokens {
+	return &Tokens{grant: g, fx: fx}
 }
 
 func (t *Tokens) Access(ctx context.Context) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	tok, err := Load(ctx, t.keyring, t.account, t.provider)
+	tok, err := Load(ctx, t.fx.Keyring, t.grant)
 	if err != nil {
 		return "", err
 	}
-	if t.now().Add(Margin).Before(tok.Expiry) {
+	if t.fx.Now().Add(Margin).Before(tok.Expiry) {
 		return tok.Access, nil
 	}
 	return t.refresh(ctx, tok)
@@ -146,7 +158,7 @@ func (t *Tokens) Access(ctx context.Context) (string, error) {
 func (t *Tokens) Refresh(ctx context.Context) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	tok, err := Load(ctx, t.keyring, t.account, t.provider)
+	tok, err := Load(ctx, t.fx.Keyring, t.grant)
 	if err != nil {
 		return "", err
 	}
@@ -155,27 +167,27 @@ func (t *Tokens) Refresh(ctx context.Context) (string, error) {
 
 func (t *Tokens) refresh(ctx context.Context, tok Token) (string, error) {
 	if tok.Refresh == "" {
-		return "", t.forget(ctx, fmt.Errorf("account %s: the %s token expired and there is no refresh token: %w", t.account, t.provider.Name, ErrSignIn))
+		return "", t.forget(ctx, fmt.Errorf("account %s: the %s token expired and there is no refresh token: %w", t.grant.Account, t.grant.Provider.Name, ErrSignIn))
 	}
-	next, err := request(ctx, t.http, t.provider, t.client, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok.Refresh}}, t.now())
+	next, err := t.grant.request(ctx, t.fx.HTTP, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok.Refresh}}, t.fx.Now())
 	if errors.Is(err, ErrSignIn) {
-		return "", t.forget(ctx, fmt.Errorf("account %s: refresh the %s token: %w", t.account, t.provider.Name, err))
+		return "", t.forget(ctx, fmt.Errorf("account %s: refresh the %s token: %w", t.grant.Account, t.grant.Provider.Name, err))
 	}
 	if err != nil {
-		return "", fmt.Errorf("account %s: refresh the %s token: %w", t.account, t.provider.Name, err)
+		return "", fmt.Errorf("account %s: refresh the %s token: %w", t.grant.Account, t.grant.Provider.Name, err)
 	}
 	if next.Refresh == "" {
 		next.Refresh = tok.Refresh
 	}
-	if err := Save(ctx, t.keyring, t.account, t.provider, next); err != nil {
+	if err := Save(ctx, t.fx.Keyring, t.grant, next); err != nil {
 		return "", err
 	}
 	return next.Access, nil
 }
 
 func (t *Tokens) forget(ctx context.Context, cause error) error {
-	if err := t.keyring.Delete(ctx, Attributes(t.account, t.provider)); err != nil {
-		return errors.Join(cause, fmt.Errorf("account %s: forget the %s token: %w", t.account, t.provider.Name, err))
+	if err := t.fx.Keyring.Delete(ctx, Attributes(t.grant.Account, t.grant.Provider)); err != nil {
+		return errors.Join(cause, fmt.Errorf("account %s: forget the %s token: %w", t.grant.Account, t.grant.Provider.Name, err))
 	}
 	return cause
 }

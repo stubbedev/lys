@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"slices"
 	"sync"
@@ -68,6 +69,8 @@ type Config struct {
 	EngineFor EngineFor
 	SignIn    SignIn
 	SenderFor SenderFor
+	Now       func() time.Time
+	Random    io.Reader
 }
 
 type Service struct {
@@ -79,6 +82,8 @@ type Service struct {
 	engineFor EngineFor
 	signIn    SignIn
 	senderFor SenderFor
+	now       func() time.Time
+	random    io.Reader
 	applying  sync.Mutex
 	accounts  atomic.Pointer[[]entry]
 	life      context.Context
@@ -92,7 +97,7 @@ type EngineFor func(ctx context.Context, a account.Account, events imapsync.Even
 type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
 
 func NewService(conn *dbus.Conn, cfg Config) *Service {
-	s := &Service{conn: conn, store: cfg.Store, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor}
+	s := &Service{conn: conn, store: cfg.Store, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.accounts.Store(&[]entry{})
 	return s
@@ -288,6 +293,14 @@ func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
 	return entry{}, false
 }
 
+func (s *Service) owner(id store.AccountID, what string) (entry, *dbus.Error) {
+	e, ok := s.byStoreID(id)
+	if !ok {
+		return entry{}, failed(fmt.Errorf("%s: %w: its account is not configured", what, store.ErrNotFound))
+	}
+	return e, nil
+}
+
 func failed(err error) *dbus.Error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -368,9 +381,9 @@ func (m methods) Envelope(id int64) (mailapi.Envelope, *dbus.Error) {
 	if err != nil {
 		return mailapi.Envelope{}, failed(err)
 	}
-	e, ok := m.s.byStoreID(msg.Account)
-	if !ok {
-		return mailapi.Envelope{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+	e, derr := m.s.owner(msg.Account, fmt.Sprintf("message %d", id))
+	if derr != nil {
+		return mailapi.Envelope{}, derr
 	}
 	return mailapi.Envelope{
 		ID: int64(msg.ID), Account: string(e.account.ID), Folder: msg.FolderName, Thread: int64(msg.Thread),
@@ -402,20 +415,37 @@ type fetched struct {
 
 func (f fetched) failed(err error) *dbus.Error { return failed(fmt.Errorf("%s: %w", f.what, err)) }
 
-func (m methods) raw(ctx context.Context, id int64) (fetched, *dbus.Error) {
+type located struct {
+	loc   store.Location
+	entry entry
+}
+
+func (m methods) one(ctx context.Context, id int64) (located, *dbus.Error) {
 	locs, derr := m.locate(ctx, []int64{id})
 	if derr != nil {
-		return fetched{}, derr
+		return located{}, derr
 	}
-	e, ok := m.s.byStoreID(locs[0].Account)
-	if !ok {
-		return fetched{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+	e, derr := m.s.owner(locs[0].Account, fmt.Sprintf("message %d", id))
+	if derr != nil {
+		return located{}, derr
 	}
-	raw, err := e.engine.Raw(ctx, locs[0])
+	return located{loc: locs[0], entry: e}, nil
+}
+
+func (l located) fetch(ctx context.Context) (fetched, *dbus.Error) {
+	raw, err := l.entry.engine.Raw(ctx, l.loc)
 	if err != nil {
 		return fetched{}, failed(err)
 	}
-	return fetched{raw: raw, what: fmt.Sprintf("account %s: folder %q: message %d", e.account.ID, locs[0].Name, id)}, nil
+	return fetched{raw: raw, what: fmt.Sprintf("account %s: folder %q: message %d", l.entry.account.ID, l.loc.Name, l.loc.ID)}, nil
+}
+
+func (m methods) raw(ctx context.Context, id int64) (fetched, *dbus.Error) {
+	l, derr := m.one(ctx, id)
+	if derr != nil {
+		return fetched{}, derr
+	}
+	return l.fetch(ctx)
 }
 
 func (m methods) Body(id int64) (mailapi.Body, *dbus.Error) {
@@ -446,9 +476,9 @@ func (m methods) each(ids []int64, act func(ctx context.Context, e Engine, locs 
 		}
 	}
 	for _, a := range accounts {
-		e, ok := m.s.byStoreID(a)
-		if !ok {
-			return failed(fmt.Errorf("messages of account %d: %w: the account is not configured", a, store.ErrNotFound))
+		e, derr := m.s.owner(a, fmt.Sprintf("messages of account %d", a))
+		if derr != nil {
+			return derr
 		}
 		mine := slices.DeleteFunc(slices.Clone(locs), func(l store.Location) bool { return l.Account != a })
 		if err := act(ctx, e.engine, mine); err != nil {
