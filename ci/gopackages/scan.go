@@ -20,8 +20,26 @@ type fileFacts struct {
 	embeds  []string
 }
 
+type deps struct {
+	imports, external, embeds []string
+}
+
+func (d *deps) add(imports, external, embeds []string) {
+	d.imports = append(d.imports, imports...)
+	d.external = append(d.external, external...)
+	d.embeds = append(d.embeds, embeds...)
+}
+
+func (d deps) sorted() deps {
+	return deps{sortedSet(d.imports), sortedSet(d.external), sortedSet(d.embeds)}
+}
+
+type packageFiles struct {
+	build, test deps
+}
+
 func scan(fsys fs.FS, module string, tracked []string) (gograph.Graph, error) {
-	packages := map[string]*gograph.Package{}
+	packages := map[string]*packageFiles{}
 	var errs []error
 	for _, file := range tracked {
 		dir, name := path.Split(file)
@@ -40,35 +58,31 @@ func scan(fsys fs.FS, module string, tracked []string) (gograph.Graph, error) {
 		}
 		p := packages[dir]
 		if p == nil {
-			p = &gograph.Package{}
+			p = &packageFiles{}
 			packages[dir] = p
 		}
-		imports, external := splitImports(module, dir, facts.imports)
+		into := &p.build
 		if strings.HasSuffix(name, "_test.go") {
-			p.TestImports = append(p.TestImports, imports...)
-			p.TestExternal = append(p.TestExternal, external...)
-			p.TestEmbeds = append(p.TestEmbeds, embeds...)
-		} else {
-			p.Imports = append(p.Imports, imports...)
-			p.External = append(p.External, external...)
-			p.Embeds = append(p.Embeds, embeds...)
+			into = &p.test
 		}
+		imports, external := splitImports(module, dir, facts.imports)
+		into.add(imports, external, embeds)
 	}
 	result := make(gograph.Graph, len(packages))
 	for dir, p := range packages {
-		for _, imported := range slices.Concat(p.Imports, p.TestImports) {
+		for _, imported := range slices.Concat(p.build.imports, p.test.imports) {
 			if _, ok := packages[imported]; !ok {
 				errs = append(errs, fmt.Errorf("%s imports %s/%s, which holds no Go files", dir, module, imported))
 			}
 		}
-		imports, external, embeds := sortedSet(p.Imports), sortedSet(p.External), sortedSet(p.Embeds)
+		build, test := p.build.sorted(), p.test.sorted()
 		result[dir] = gograph.Package{
-			Imports:      imports,
-			External:     external,
-			Embeds:       embeds,
-			TestImports:  without(sortedSet(p.TestImports), imports),
-			TestExternal: without(sortedSet(p.TestExternal), external),
-			TestEmbeds:   without(sortedSet(p.TestEmbeds), embeds),
+			Imports:      build.imports,
+			External:     build.external,
+			Embeds:       build.embeds,
+			TestImports:  without(test.imports, build.imports),
+			TestExternal: without(test.external, build.external),
+			TestEmbeds:   without(test.embeds, build.embeds),
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
