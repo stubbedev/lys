@@ -201,12 +201,12 @@ func suspendOnPowerChanges(t *testing.T) (*logindtest.Logind, *events, func(msgs
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = unix.Close(fds[1]) })
-	m, err := watch(l, fds[0], DefaultSeat, "/sys", []Subsystem{PowerSupply}, trustSelf, func(UdevEvent) error {
+	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{PowerSupply}}, sysRoot: "/sys", trusted: trustSelf, handle: func(UdevEvent) error {
 		if err := lg.Sleep(logind.Suspend); err != nil {
 			return ev.add(err.Error())
 		}
 		return ev.add("power")
-	})
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}

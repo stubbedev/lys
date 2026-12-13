@@ -174,7 +174,7 @@ func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, re
 	if err != nil {
 		return nil, err
 	}
-	if n.monitor, err = session.Watch(l, session.SystemRoots(), n.logind.Seat(), append([]session.Subsystem{session.DRM, session.Input}, lidSubsystems...), n.udev); err != nil {
+	if n.monitor, err = session.Watch(l, session.SystemRoots(), session.UdevFilter{Seat: n.logind.Seat(), Subsystems: append([]session.Subsystem{session.DRM, session.Input}, lidSubsystems...)}, n.udev); err != nil {
 		return nil, err
 	}
 	return n, nil

@@ -194,12 +194,16 @@ func parseUdevMessage(msg []byte, sysRoot string) (UdevEvent, error) {
 	return UdevEvent{Action: Action(props["ACTION"]), UdevDevice: d}, nil
 }
 
+type UdevFilter struct {
+	Seat       string
+	Subsystems []Subsystem
+}
+
 type Monitor struct {
 	fd       int
 	src      *loop.Source
-	seat     string
+	filter   UdevFilter
 	sysRoot  string
-	subs     []Subsystem
 	trusted  func(from unix.Sockaddr, creds *unix.Ucred) bool
 	handle   func(UdevEvent) error
 	buf, oob []byte
@@ -210,23 +214,23 @@ func fromUdevd(from unix.Sockaddr, creds *unix.Ucred) bool {
 	return ok && nl.Groups == udevmonitor.Group && nl.Pid != 0 && creds != nil && creds.Uid == 0
 }
 
-func Watch(l *loop.Loop, roots Roots, seat string, subsystems []Subsystem, handle func(UdevEvent) error) (*Monitor, error) {
-	names := make([]string, len(subsystems))
-	for i, s := range subsystems {
+func Watch(l *loop.Loop, roots Roots, filter UdevFilter, handle func(UdevEvent) error) (*Monitor, error) {
+	names := make([]string, len(filter.Subsystems))
+	for i, s := range filter.Subsystems {
 		names[i] = string(s)
 	}
 	fd, err := udevmonitor.Open(names)
 	if err != nil {
 		return nil, fmt.Errorf("session: %w", err)
 	}
-	return watch(l, fd, seat, roots.Sys, subsystems, fromUdevd, handle)
+	return watch(l, fd, &Monitor{filter: filter, sysRoot: roots.Sys, trusted: fromUdevd, handle: handle})
 }
 
-func watch(l *loop.Loop, fd int, seat, sysRoot string, subs []Subsystem, trusted func(unix.Sockaddr, *unix.Ucred) bool, handle func(UdevEvent) error) (*Monitor, error) {
+func watch(l *loop.Loop, fd int, m *Monitor) (*Monitor, error) {
 	if err := unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_PASSCRED, 1); err != nil {
 		return nil, errors.Join(fmt.Errorf("session: SO_PASSCRED: %w", err), unix.Close(fd))
 	}
-	m := &Monitor{fd: fd, seat: seat, sysRoot: sysRoot, subs: subs, trusted: trusted, handle: handle, buf: make([]byte, udevmonitor.MaxMessage), oob: make([]byte, unix.CmsgSpace(unix.SizeofUcred))}
+	m.fd, m.buf, m.oob = fd, make([]byte, udevmonitor.MaxMessage), make([]byte, unix.CmsgSpace(unix.SizeofUcred))
 	var err error
 	if m.src, err = l.AddFD(fd, loop.Readable, m.read); err != nil {
 		return nil, errors.Join(err, unix.Close(fd))
@@ -273,7 +277,7 @@ func (m *Monitor) read(loop.Events) error {
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(m.subs, ev.Subsystem) || ev.Subsystem != PowerSupply && ev.Seat() != m.seat {
+		if !slices.Contains(m.filter.Subsystems, ev.Subsystem) || ev.Subsystem != PowerSupply && ev.Seat() != m.filter.Seat {
 			continue
 		}
 		if err := m.handle(ev); err != nil {

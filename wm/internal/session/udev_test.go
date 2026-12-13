@@ -131,13 +131,13 @@ func TestMonitorDeliversTrustedSeatEvents(t *testing.T) {
 	}
 	defer l.Close()
 	var got []UdevEvent
-	m, err := watch(l, fds[0], DefaultSeat, "/sys", []Subsystem{DRM, Input}, trustSelf, func(ev UdevEvent) error {
+	m, err := watch(l, fds[0], &Monitor{filter: UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM, Input}}, sysRoot: "/sys", trusted: trustSelf, handle: func(ev UdevEvent) error {
 		got = append(got, ev)
 		if len(got) == 2 {
 			l.Stop()
 		}
 		return nil
-	})
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestWatchBindsTheUdevGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	m, err := Watch(l, SystemRoots(), DefaultSeat, []Subsystem{DRM}, func(UdevEvent) error { return nil })
+	m, err := Watch(l, SystemRoots(), UdevFilter{Seat: DefaultSeat, Subsystems: []Subsystem{DRM}}, func(UdevEvent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
