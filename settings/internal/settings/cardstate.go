@@ -173,25 +173,27 @@ func (s *inlineState) setMedia(w widget.Widget) {
 }
 
 // Clear hides the state: the card shows its content.
-func (s *stateParts) Clear() { s.show(stateNone, "", "", nil, nil) }
+func (s *stateParts) Clear() { s.show(stateView{}) }
 
 // Empty says the list holds nothing, icon ("" for none) beside text.
-func (s *stateParts) Empty(icon, text string) { s.show(stateEmpty, icon, text, nil, nil) }
+func (s *stateParts) Empty(icon, text string) {
+	s.show(stateView{kind: stateEmpty, icon: icon, summary: text})
+}
 
 // Offer says the content is not there yet, icon beside text, with the
 // action labelled label, which starts it, run once per click.
 func (s *stateParts) Offer(icon, text, label string, run func()) {
-	s.show(stateEmpty, icon, text, nil, &stateAction{label: label, run: run})
+	s.show(stateView{kind: stateEmpty, icon: icon, summary: text, act: &stateAction{label: label, run: run}})
 }
 
 // Loading says the content is being read, a spinner beside text.
-func (s *stateParts) Loading(text string) { s.show(stateLoading, "", text, nil, nil) }
+func (s *stateParts) Loading(text string) { s.show(stateView{kind: stateLoading, summary: text}) }
 
 // Unavailable says a service cannot be reached: icon beside summary, a
 // one-line localized sentence, and detail, the error why, behind the
 // disclosure.
 func (s *stateParts) Unavailable(icon, summary string, detail error) {
-	s.show(stateUnavailable, icon, summary, detail, nil)
+	s.show(stateView{kind: stateUnavailable, icon: icon, summary: summary, detail: detail})
 }
 
 // Error says something failed: summary, and detail behind the
@@ -202,7 +204,7 @@ func (s *stateParts) Error(summary string, detail error, retry func()) {
 	if retry != nil {
 		act = &stateAction{label: locale.T().Get("settings-card-retry"), run: retry}
 	}
-	s.show(stateError, cardStateErrorIcon, summary, detail, act)
+	s.show(stateView{kind: stateError, icon: cardStateErrorIcon, summary: summary, detail: detail, act: act})
 }
 
 // Result says how an action ended: nothing when err is nil, else the
@@ -237,29 +239,39 @@ func errText(err error) string {
 	return err.Error()
 }
 
-func (s *stateParts) show(kind cardStateKind, icon, summary string, detail error, act *stateAction) {
-	s.kind = kind
-	s.face.showState(kind.shown())
-	s.face.setSummary(kind, summary)
-	s.spinner.SetSpinning(kind.loading())
+// stateView is one state as it shows: its kind, its glyph ("" for
+// none), its summary, the error behind it, and the action it offers.
+type stateView struct {
+	kind    cardStateKind
+	icon    string
+	summary string
+	detail  error
+	act     *stateAction
+}
+
+func (s *stateParts) show(v stateView) {
+	s.kind = v.kind
+	s.face.showState(v.kind.shown())
+	s.face.setSummary(v.kind, v.summary)
+	s.spinner.SetSpinning(v.kind.loading())
 	switch {
-	case kind.loading():
+	case v.kind.loading():
 		s.face.setMedia(s.spinner)
-	case icon != "":
-		s.glyph.SetThemeName(icon)
+	case v.icon != "":
+		s.glyph.SetThemeName(v.icon)
 		s.face.setMedia(s.glyph)
 	default:
 		s.face.setMedia(nil)
 	}
-	s.detail.SetText(errText(detail))
-	s.reveal.button.SetVisible(detail != nil)
+	s.detail.SetText(errText(v.detail))
+	s.reveal.button.SetVisible(v.detail != nil)
 	s.reveal.setOpen(false)
 	s.onAction = nil
-	if act != nil {
-		s.onAction = act.run
-		s.actionText.SetText(act.label)
+	if v.act != nil {
+		s.onAction = v.act.run
+		s.actionText.SetText(v.act.label)
 	}
-	s.action.SetVisible(act != nil)
+	s.action.SetVisible(v.act != nil)
 }
 
 // lone is the state in an item group of its own, for a card whose other
