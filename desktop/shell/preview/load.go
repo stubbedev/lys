@@ -362,7 +362,8 @@ func loadPages(ctx context.Context, src Sources, req Request, info Info, r Rende
 }
 
 // stat is what the file is: its type by name and contents, a folder's
-// inode/directory.
+// inode/directory, and a collection of fonts the MIME database types
+// otherwise (dochelper.FontCollection) a font collection.
 func stat(db *mime.Database, path string) (Info, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -371,6 +372,9 @@ func stat(db *mime.Database, path string) (Info, error) {
 	info := Info{Dir: st.IsDir(), Size: st.Size(), Modified: st.ModTime()}
 	if info.Type, err = db.TypeOfFile(path); err != nil {
 		return info, err
+	}
+	if st.Mode().IsRegular() && dochelper.FontCollection(path) {
+		info.Type = dochelper.FontCollectionType
 	}
 	info.Description = db.Comment(info.Type)
 	return info, nil

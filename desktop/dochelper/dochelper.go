@@ -503,25 +503,101 @@ func PictureFile(path, mimeType string) bool {
 	return string(head) == untypedPictures[i].magic
 }
 
+// collectionMagic begins a TrueType or OpenType collection.
+const collectionMagic = "ttcf"
+
 // fontMagics are what a font file begins with: a TrueType font, an
 // OpenType font, Apple's TrueType and PostScript fonts, a collection, a
 // WOFF and a WOFF2 font.
-var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", "ttcf", "wOFF", "wOF2"}
+var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", collectionMagic, "wOFF", "wOF2"}
+
+// What a PostScript Type 1 font's clear text begins with.
+const (
+	adobeFontMagic = "%!PS-AdobeFont-1."
+	fontType1Magic = "%!FontType1-1."
+)
+
+// type1Magics are what a PostScript Type 1 font's clear text begins
+// with.
+var type1Magics = [...]string{adobeFontMagic, fontType1Magic}
+
+// pfbClearText begins a PFB, the segments a Type 1 font is stored in
+// as a binary file: the mark and type of its clear text segment, then
+// that segment's length in four bytes.
+const pfbClearText = "\x80\x01"
+
+// pfbHead is how many bytes a PFB's first segment header takes.
+const pfbHead = 6
+
+// Type1Font reports whether data begins as a PostScript Type 1 font
+// program does: a PFA's clear text, or a PFB's first segment holding
+// it.
+func Type1Font(data []byte) bool {
+	if bytes.HasPrefix(data, []byte(pfbClearText)) && len(data) >= pfbHead {
+		data = data[pfbHead:]
+	}
+	return slices.ContainsFunc(type1Magics[:], func(m string) bool { return bytes.HasPrefix(data, []byte(m)) })
+}
+
+// The suitcase a Mac keeps fonts in as a data file (.dfont): its name,
+// and the first four bytes of its resource fork, its resource data
+// beginning after the fork's 256-byte header. ICO pictures begin with
+// those bytes too, so a suitcase is known by both.
+const (
+	dfontExt   = ".dfont"
+	dfontMagic = "\x00\x00\x01\x00"
+)
+
+// fontHead is how much of a file tells whether it is a font: a PFB's
+// first segment header and the longest of type1Magics.
+const fontHead = pfbHead + max(len(adobeFontMagic), len(fontType1Magic))
+
+// FontCollectionType is the MIME type of a font file holding several
+// fonts. The MIME database gives it to a file named .ttc alone: it types
+// a collection named .otc as an OpenDocument chart template, and a
+// suitcase by its first bytes as an ICO picture.
+const FontCollectionType = "font/collection"
 
 // FontFile reports whether the file at path begins as a font file does,
-// which the helper serves as its specimen rather than as a document.
-// One that cannot be read is none.
+// which the helper serves as its specimen rather than as a document: a
+// TrueType, OpenType, WOFF or WOFF2 font or a collection by its first
+// four bytes, a PostScript Type 1 font by its clear text (Type1Font),
+// or a suitcase by its name and first bytes. One that cannot be read is
+// none.
 func FontFile(path string) bool {
+	head := fontHeadOf(path)
+	return len(head) >= 4 && slices.Contains(fontMagics[:], string(head[:4])) || Type1Font(head) || suitcase(path, head)
+}
+
+// FontCollection reports whether the file at path holds a collection of
+// fonts, whatever the MIME database types it as: a TrueType or OpenType
+// collection by its first bytes, or a suitcase by its name and first
+// bytes. One that cannot be read is none.
+func FontCollection(path string) bool {
+	head := fontHeadOf(path)
+	return bytes.HasPrefix(head, []byte(collectionMagic)) || suitcase(path, head)
+}
+
+// suitcase reports whether the file at path, beginning with head, is a
+// suitcase.
+func suitcase(path string, head []byte) bool {
+	return strings.EqualFold(filepath.Ext(path), dfontExt) && bytes.HasPrefix(head, []byte(dfontMagic))
+}
+
+// fontHeadOf is the first fontHead bytes of the file at path, fewer for
+// a shorter file, none for one that cannot be read.
+func fontHeadOf(path string) []byte {
 	f, err := os.Open(path) //nolint:gosec // the file a reader asks about
 	if err != nil {
-		return false
+		return nil
 	}
 	defer f.Close()
-	var head [4]byte
-	if _, err := io.ReadFull(f, head[:]); err != nil {
-		return false
+	head := make([]byte, fontHead)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
 	}
-	return slices.Contains(fontMagics[:], string(head[:]))
+	return head[:n]
 }
 
 // generic are the types the MIME database gives a file it can say no

@@ -521,6 +521,7 @@
       "desktop/i18n",
       "desktop/i18n/locales/shell",
       "lib/i18n",
+      "lib/intconv",
       "lib/inter",
       "lib/iwa",
       "lib/render",
@@ -531,30 +532,50 @@
       "lib/third_party/folio/pdf",
       "lib/third_party/folio/raster",
       "lib/third_party/folio/svg",
+      "lib/third_party/typesetting/font/opentype",
       "lib/woff2"
     ],
     "external": [
       "bytes",
+      "cmp",
+      "encoding/binary",
       "errors",
       "fmt",
       "image",
       "io",
       "math",
       "os",
+      "slices",
+      "strconv",
       "strings",
-      "time"
+      "time",
+      "unicode/utf16"
     ],
     "testImports": [
+      "desktop/docrender/specimentest",
       "lib/render/fonttest",
-      "lib/third_party/folio/html/mailtest"
+      "lib/third_party/folio/html/mailtest",
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/font/cff"
     ],
     "testExternal": [
-      "encoding/binary",
       "image/png",
       "path/filepath",
       "reflect",
-      "slices",
       "testing"
+    ]
+  },
+  "desktop/docrender/specimentest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "encoding/hex",
+      "fmt",
+      "slices",
+      "strconv"
     ]
   },
   "desktop/drmconn": {
@@ -2663,6 +2684,7 @@
       "desktop/config",
       "desktop/dochelper/dochelpertest",
       "desktop/docrender",
+      "desktop/docrender/specimentest",
       "desktop/i18n/locales/shell",
       "desktop/imagedecode/imagedecodetest",
       "desktop/shell/apptheme",
@@ -7284,9 +7306,6 @@
     ]
   },
   "lib/third_party/typesetting/font/opentype": {
-    "imports": [
-      "lib/third_party/gomath"
-    ],
     "external": [
       "bytes",
       "compress/zlib",
@@ -7294,7 +7313,7 @@
       "errors",
       "fmt",
       "io",
-      "math",
+      "math/bits",
       "sort",
       "unsafe"
     ],

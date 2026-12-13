@@ -31,7 +31,7 @@ func testDB(t *testing.T) *mime.Database {
 			"50:text/markdown:*.md\n50:text/csv:*.csv\n50:text/tab-separated-values:*.tsv\n50:application/json:*.json\n50:application/x-desktop:*.desktop\n" +
 			"50:application/zip:*.zip\n50:application/x-tar:*.tar\n50:application/x-compressed-tar:*.tar.gz\n50:application/x-bzip2-compressed-tar:*.tar.bz2\n" +
 			"50:application/x-xz-compressed-tar:*.tar.xz\n50:application/x-lzma-compressed-tar:*.tar.lzma\n50:application/x-zstd-compressed-tar:*.tar.zst\n" +
-			"50:application/x-7z-compressed:*.7z\n50:application/x-xz:*.xz\n50:application/epub+zip:*.epub\n50:font/ttf:*.ttf\n50:font/woff:*.woff\n50:font/woff2:*.woff2\n50:font/collection:*.ttc\n" +
+			"50:application/x-7z-compressed:*.7z\n50:application/x-xz:*.xz\n50:application/epub+zip:*.epub\n50:font/ttf:*.ttf\n50:font/woff:*.woff\n50:font/woff2:*.woff2\n50:font/collection:*.ttc\n50:application/x-font-type1:*.pfa\n50:application/x-font-type1:*.pfb\n50:application/vnd.oasis.opendocument.chart-template:*.otc\n" +
 			"50:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:*.xlsx\n50:application/gzip:*.gz\n" +
 			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n50:application/vnd.ms-excel:*.xls\n50:application/vnd.ms-powerpoint:*.ppt\n50:application/rtf:*.rtf\n50:image/x-eps:*.eps\n50:application/postscript:*.ps\n50:application/vnd.apple.pages:*.pages\n50:text/html:*.html\n50:application/vnd.oasis.opendocument.text:*.odt\n50:application/vnd.oasis.opendocument.presentation:*.odp\n50:application/vnd.oasis.opendocument.presentation-flat-xml:*.fodp\n50:application/vnd.oasis.opendocument.graphics:*.odg\n50:application/vnd.oasis.opendocument.spreadsheet:*.ods\n50:application/vnd.oasis.opendocument.spreadsheet-flat-xml:*.fods\n50:application/vnd.oasis.opendocument.spreadsheet-template:*.ots\n50:application/vnd.oasis.opendocument.text-flat-xml:*.fodt\n50:application/vnd.oasis.opendocument.text-template:*.ott\n50:application/vnd.ms-word.document.macroEnabled.12:*.docm\n" +
 			"50:application/vnd.openxmlformats-officedocument.wordprocessingml.document:*.docx\n50:application/vnd.openxmlformats-officedocument.wordprocessingml.template:*.dotx\n" +
@@ -45,6 +45,8 @@ func testDB(t *testing.T) *mime.Database {
 			"application/rtf text/plain\n" +
 			"image/x-eps application/postscript\n" +
 			"application/postscript text/plain\n" +
+			"application/x-font-type1 application/postscript\n" +
+			"application/vnd.oasis.opendocument.chart-template application/zip\n" +
 			"application/vnd.apple.pages application/zip\n" +
 			"text/html text/plain\n" +
 			"message/rfc822 text/plain\n" +

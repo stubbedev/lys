@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 )
@@ -100,9 +101,10 @@ const (
 	jsonType     = "application/json"
 )
 
-// fontTypes are the font formats a specimen shows: single fonts, and
-// TrueType and OpenType collections.
-var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", "font/collection"}
+// fontTypes are the font formats a specimen shows: single TrueType,
+// OpenType, WOFF and WOFF2 fonts, collections of them, and PostScript
+// Type 1 fonts.
+var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", dochelper.FontCollectionType, "application/x-font-type1"}
 
 // RendererFor is the renderer a file of mimeType is shown with first:
 // Image for a picture imagedecode decodes and for an SVG drawing, Video

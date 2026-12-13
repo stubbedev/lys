@@ -376,9 +376,11 @@ func TestARequestIsRefusedForWhatItLacksInOrder(t *testing.T) {
 }
 
 // A file that begins as a TrueType or OpenType font, a collection, a
-// WOFF or a WOFF2 font is a font file, whatever it is called; one that
-// begins otherwise, is shorter than a font's tag or cannot be read is
-// not.
+// WOFF or a WOFF2 font, or a PostScript Type 1 font as a PFA or a PFB,
+// is a font file, whatever it is called, and a suitcase is one named
+// .dfont that begins as a resource fork; one that begins otherwise, an
+// ICO picture beginning as a suitcase does, a file shorter than a
+// font's tag and one that cannot be read are not.
 func TestAFontFileIsKnownByHowItBegins(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, data string) string {
@@ -399,6 +401,17 @@ func TestAFontFileIsKnownByHowItBegins(t *testing.T) {
 		{write("a.ttc", "ttcfrest"), true},
 		{write("a.woff", "wOFFrest"), true},
 		{write("a.woff2", "wOF2rest"), true},
+		{write("a.pfa", "%!PS-AdobeFont-1.0: Test 001.000\n"), true},
+		{write("b.pfa", "%!FontType1-1.1: Test\n"), true},
+		{write("a.pfb", "\x80\x01\x20\x00\x00\x00%!PS-AdobeFont-1.0: Test"), true},
+		{write("type1", "\x80\x01\x20\x00\x00\x00%!FontType1-1.1: Test"), true},
+		{write("s.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00"), true},
+		{write("B.DFONT", "\x00\x00\x01\x00"), true},
+		{write("a.ico", "\x00\x00\x01\x00\x00\x00\x02\x00"), false},
+		{write("c.dfont", "\x00\x00\x02\x00\x00\x00\x02\x00"), false},
+		{write("c.pfa", "%!PS-Adobe-3.0\n"), false},
+		{write("c.pfb", "\x80\x01\x20\x00\x00\x00%!PS-Adobe-3.0"), false},
+		{write("d.pfb", "\x80\x01\x20"), false},
 		{write("b.ttf", "not a font"), false},
 		{write("c.ttf", "OTT"), false},
 		{write("d.ttf", ""), false},
@@ -406,6 +419,39 @@ func TestAFontFileIsKnownByHowItBegins(t *testing.T) {
 	} {
 		if got := FontFile(c.path); got != c.want {
 			t.Errorf("FontFile(%s) = %v, want %v", filepath.Base(c.path), got, c.want)
+		}
+	}
+}
+
+// A file that begins as a TrueType or OpenType collection holds a
+// collection of fonts, whatever it is called (a .otc the MIME database
+// types as a chart template), and so does a suitcase; a single font,
+// an ICO picture beginning as a suitcase does, a file shorter than the
+// tag and one that cannot be read do not.
+func TestAFontCollectionIsKnownByHowItBegins(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		path string
+		want bool
+	}{
+		{write("a.otc", "ttcf\x00\x01\x00\x00"), true},
+		{write("a.ttc", "ttcf\x00\x02\x00\x00"), true},
+		{write("a.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00"), true},
+		{write("a.ttf", "\x00\x01\x00\x00rest"), false},
+		{write("a.ico", "\x00\x00\x01\x00\x00\x00\x02\x00"), false},
+		{write("b.otc", "PK\x03\x04mimetype"), false},
+		{write("c.otc", "ttc"), false},
+		{filepath.Join(dir, "missing.otc"), false},
+	} {
+		if got := FontCollection(c.path); got != c.want {
+			t.Errorf("FontCollection(%s) = %v, want %v", filepath.Base(c.path), got, c.want)
 		}
 	}
 }

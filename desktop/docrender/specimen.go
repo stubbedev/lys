@@ -91,10 +91,11 @@ type specimenStyle struct {
 }
 
 // openSpecimen reads the font file at path, of at most FontBytes, a
-// WOFF2 font unpacked, and lays out its specimen in w's words: every
-// style it holds, the faces of a collection and the named instances of
-// a variable font, up to FontStyles of them, and a line saying so when
-// it holds more. A file past FontBytes is ErrTooLarge, and one that
+// WOFF2 font unpacked and a PostScript Type 1 font read as the OpenType
+// font of the glyphs the specimen sets (openType1), and lays out its
+// specimen in w's words: every style it holds, the faces of a
+// collection and the named instances of a variable font, up to
+// FontStyles of them, and a line saying so when it holds more. A file past FontBytes is ErrTooLarge, and one that
 // does not read as a font ErrDamaged.
 func openSpecimen(path string, w words) (_ *specimen, err error) {
 	what := "reading the font " + path
@@ -103,9 +104,15 @@ func openSpecimen(path string, w words) (_ *specimen, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if bytes.HasPrefix(data, []byte(woff2.Signature)) {
+	sample := w.say("preview-font-sample")
+	switch {
+	case bytes.HasPrefix(data, []byte(woff2.Signature)):
 		if data, err = woff2.Decode(data); err != nil {
 			return nil, classify(what, err)
+		}
+	case dochelper.Type1Font(data):
+		if data, err = openType1(data, sample+strings.Join(specimenLines[:], "")); err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", dochelper.ErrDamaged, what, err)
 		}
 	}
 	faces, total, err := render.LoadFonts(data, FontStyles)
@@ -120,7 +127,7 @@ func openSpecimen(path string, w words) (_ *specimen, err error) {
 		return nil, fmt.Errorf("docrender: the face a specimen's headings are set in: %w", err)
 	}
 	styles, more := stylesOf(faces, total)
-	return layOut(path, heading, styles, more, w), nil
+	return layOut(path, heading, styles, more, sample, w), nil
 }
 
 // readFont reads the font file at path, for doing what, of at most
@@ -170,8 +177,7 @@ func stylesOf(faces []*render.Typeface, total int) ([]specimenStyle, bool) {
 // its name, the sample line at specimenStylePx and specimenLines, set
 // in that style, and says at the end of the last when it leaves styles
 // out.
-func layOut(path string, heading *render.Typeface, styles []specimenStyle, more bool, w words) *specimen {
-	sample := w.say("preview-font-sample")
+func layOut(path string, heading *render.Typeface, styles []specimenStyle, more bool, sample string, w words) *specimen {
 	s := &specimen{path: path}
 	if len(styles) == 1 && !more {
 		face := styles[0].face
