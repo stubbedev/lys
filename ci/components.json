@@ -1009,11 +1009,13 @@
   "go-jobs": {
     "x86_64": [
       ["lib:race"],
-      ["ui:race"],
+      ["ui/1:race"],
+      ["ui/2:race"],
       ["wm/1:race", "wm/4:race"],
       ["wm/3:race", "wm/5:race"],
       ["desktop:race"],
-      ["settings/2:race", "wm:gates"],
+      ["settings/2:race"],
+      ["wm:gates"],
       ["settings/4:race", "settings/5:race", "splash", "polkit"],
       ["secrets", "settings:gates"],
       ["settings/1:race"],
@@ -1031,7 +1033,8 @@
       ["desktop:gates"]
     ],
     "aarch64": [
-      ["lib", "wm", "polkit", "splash"],
+      ["wm"],
+      ["lib", "polkit", "splash"],
       ["ui"],
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files"],
       ["shell"]

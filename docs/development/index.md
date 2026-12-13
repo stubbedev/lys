@@ -234,7 +234,14 @@ minutes that way: `shell:gates` (582 s, 122 s warm), `ui/2:gates ui/3:gates`
 warm), with `ui/3`'s `lint` alone at 347 s and `ui/2`'s `test-lysdebug` at
 351 s. So a component's static-gates part has a job apart from its other
 gates (`shell/3:gates` and `shell/4:gates`, `ui/2:gates` and `ui/3:gates`),
-and `settings/3:race` runs apart from `ui/1:gates login:gates`.
+and `settings/3:race` runs apart from `ui/1:gates login:gates`. The jobs
+past six minutes of run 49035875494 are split the same way:
+`settings/2:race wm:gates` (415 s, 114 s to get ready) becomes
+`settings/2:race` and `wm:gates`, ui's race suite (408 s, 119 s to get
+ready, its two parts on four cores) becomes `ui/1:race` and `ui/2:race`, and
+aarch64's `lib wm polkit splash` job (335 s, fourteen recipes four at a time)
+becomes `wm` and `lib polkit splash`. x86_64 goes from 21 to 23 Go jobs and
+aarch64 from 4 to 5.
 
 `go-jobs` lists each runner's jobs longest first, and the plan lists the
 component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
