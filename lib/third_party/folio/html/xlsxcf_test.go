@@ -157,3 +157,17 @@ func TestRuleOperatorsCompareAsExcelDoes(t *testing.T) {
 		}
 	}
 }
+
+// A rule over a sheet's every cell is worked out for the cells that
+// hold values, never for each cell of its range.
+func TestARuleOverAWholeSheetDressesItsValues(t *testing.T) {
+	root, err := parseXML([]byte(`<worksheet ` + xlsxMain + `><conditionalFormatting sqref="A1:FAN1048576"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>0</formula></cfRule></conditionalFormatting></worksheet>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &xlsx{dxfs: []xlsxDXF{{fill: "#ff0000"}}}
+	got := c.conditionalFormats(root, map[[2]int]xlsxValue{{3, 9}: {num: 1, isNum: true}, {0, 2}: {num: -1, isNum: true}})
+	if len(got) != 1 || got[[2]int{3, 9}].fill != "#ff0000" {
+		t.Errorf("the rule dresses %v, want D9 alone", got)
+	}
+}

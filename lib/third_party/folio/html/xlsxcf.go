@@ -1,6 +1,7 @@
 package html
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -114,21 +115,7 @@ func (c *xlsx) conditionalFormats(root *xnode, vals map[[2]int]xlsxValue) map[[2
 	var rules []xlsxRule
 	budget := xlsxMaxRuleCells
 	for _, cf := range root.all("conditionalFormatting") {
-		var cells [][2]int
-		for _, ref := range strings.Fields(cf.at("sqref")) {
-			a, ok := areaOf(ref)
-			if !ok {
-				continue
-			}
-			for y := a.y0; y <= a.y1 && budget > 0; y++ {
-				for x := a.x0; x <= a.x1 && budget > 0; x++ {
-					if _, ok := vals[[2]int{x, y}]; ok || a.x1-a.x0 < 64 && a.y1-a.y0 < 1024 {
-						cells = append(cells, [2]int{x, y})
-						budget--
-					}
-				}
-			}
-		}
+		cells := sqrefCells(cf.at("sqref"), vals, &budget)
 		for _, r := range cf.all("cfRule") {
 			p, _ := strconv.Atoi(r.at("priority"))
 			rules = append(rules, xlsxRule{n: r, priority: p, cells: cells})
@@ -141,6 +128,45 @@ func (c *xlsx) conditionalFormats(root *xnode, vals map[[2]int]xlsxValue) map[[2
 		c.applyRule(r, vals, out, stopped)
 	}
 	return out
+}
+
+// sqrefCells are the cells the ranges of sqref cover, apart by spaces:
+// in a range of at most 64 columns and 1024 rows every cell, in a
+// larger one those that hold a value, in rows then columns, budget
+// cells at most, which it spends.
+func sqrefCells(sqref string, vals map[[2]int]xlsxValue, budget *int) [][2]int {
+	var cells [][2]int
+	add := func(at [2]int) {
+		if *budget > 0 {
+			cells = append(cells, at)
+			*budget--
+		}
+	}
+	for _, ref := range strings.Fields(sqref) {
+		a, ok := areaOf(ref)
+		if !ok {
+			continue
+		}
+		if a.x1-a.x0 < 64 && a.y1-a.y0 < 1024 {
+			for y := a.y0; y <= a.y1; y++ {
+				for x := a.x0; x <= a.x1; x++ {
+					add([2]int{x, y})
+				}
+			}
+			continue
+		}
+		var held [][2]int
+		for at := range vals {
+			if at[0] >= a.x0 && at[0] <= a.x1 && at[1] >= a.y0 && at[1] <= a.y1 {
+				held = append(held, at)
+			}
+		}
+		slices.SortFunc(held, func(p, q [2]int) int { return cmp.Or(p[1]-q[1], p[0]-q[0]) })
+		for _, at := range held {
+			add(at)
+		}
+	}
+	return cells
 }
 
 // numbers are the numbers among cells.
