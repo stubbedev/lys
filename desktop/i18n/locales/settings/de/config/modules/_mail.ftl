@@ -28,9 +28,6 @@ settings-modules-mail-notify-summary = Benachrichtigungstitel
 settings-modules-mail-notify-body = Benachrichtigungstext
     .description = Der Text der Benachrichtigung, zusammengesetzt aus Absender, Betreff und Anzahl der neuen E-Mails und eigenem Text
 
-settings-modules-mail-notify-click = Befehl beim Klick auf die Benachrichtigung
-    .description = Befehl, der beim Klick auf eine Benachrichtigung über neue E-Mails ausgeführt wird; er kann den Thread der E-Mail erhalten
-
 settings-modules-mail-icon-name = Symbol
     .description = Modulsymbol
 
@@ -98,5 +95,3 @@ settings-modules-mail-notify-body-placeholder-subject = Betreff der Nachricht
 settings-modules-mail-notify-body-placeholder-count = Ungelesene Nachrichten in den gezählten Ordnern des Kontos
 
 settings-modules-mail-notify-body-placeholder-new = Wie viele seit der letzten Zählung eingetroffen sind
-
-settings-modules-mail-notify-click-placeholder-thread = Die Thread-ID der Nachricht in lys-mail

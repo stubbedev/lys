@@ -628,7 +628,6 @@ func mailPage(*config.Config) pageSpec {
 				field(m + ".notify"),
 				field(m+".notify-summary", enabledBy(m+".notify")),
 				field(m+".notify-body", enabledBy(m+".notify")),
-				field(m+".notify-click", enabledBy(m+".notify")),
 			}},
 			{title: "settings-section-mail-accounts", rows: []rowSpec{field(m+".accounts", mailAccountList)}},
 		},

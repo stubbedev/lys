@@ -26,12 +26,18 @@ const (
 	notifyMax   = 5
 	peekMax     = 5
 	callTimeout = 10 * time.Second
+	openTimeout = 30 * time.Second
+	answerWait  = 30 * time.Minute
 	eventQueue  = 64
 )
 
 var (
 	errNoAccount = errors.New("lys-mail serves no such account")
 	errStopped   = errors.New("lys-mail left the session bus")
+	// ErrMessageGone is a message lys-mail no longer holds.
+	ErrMessageGone = errors.New("the message no longer exists")
+	// ErrNoClient is lys-mail-client neither running nor activatable.
+	ErrNoClient = errors.New("lys-mail-client is not installed")
 )
 
 // Event is what a Backend's watch reports.
@@ -66,12 +72,42 @@ type Backend interface {
 	NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error)
 	MarkRead(ctx context.Context, ids []int64) error
 	Archive(ctx context.Context, ids []int64) error
+	Open(ctx context.Context, id int64, token string) error
 	Watch(ctx context.Context, events chan<- Event) (stop func() error, err error)
 }
 
-// Notifier fires one desktop notification, fire-and-forget.
+// Note is one desktop notification's text and icon.
+type Note struct {
+	Summary string
+	Body    string
+	Icon    string
+}
+
+// Action is what the user did with a new-mail notification.
+type Action uint8
+
+// The actions a new-mail notification offers; ActionNone is it closing
+// or expiring untouched.
+const (
+	ActionNone Action = iota
+	ActionOpen
+	ActionMarkRead
+	ActionArchive
+)
+
+// Reply is the user's answer to a new-mail notification: the action and
+// the activation token the notification server minted from it, "" when
+// it sent none.
+type Reply struct {
+	Action Action
+	Token  string
+}
+
+// Notifier shows desktop notifications: Tell one without actions, Ask
+// one offering the new-mail actions and waiting for the reply.
 type Notifier interface {
-	Notify(summary, body, icon, click string)
+	Tell(ctx context.Context, n Note) error
+	Ask(ctx context.Context, n Note) (Reply, error)
 }
 
 // AccountUnread is one counted account: its name and icon, and the unread
@@ -198,10 +234,17 @@ func (s *Service) Archive(ctx context.Context, id int64) error {
 	return s.backend.Archive(ctx, []int64{id})
 }
 
-// OpenCommand is the notify-click command line that opens thread, ""
-// when notify-click is not set.
-func (s *Service) OpenCommand(thread int64) string {
-	return clickCommand(s.cfg.NotifyClick, strconv.FormatInt(thread, 10))
+// Open shows message id in lys-mail-client, starting it through D-Bus
+// activation, raised with the activation token. A message lys-mail no
+// longer holds fails with ErrMessageGone, a client that cannot start
+// with ErrNoClient.
+func (s *Service) Open(ctx context.Context, id int64, token string) error {
+	call, cancel := context.WithTimeout(ctx, openTimeout)
+	defer cancel()
+	if err := s.backend.Open(call, id, token); err != nil {
+		return fmt.Errorf("open message %d: %w", id, err)
+	}
+	return nil
 }
 
 // Subscribe ticks after every change; stop unregisters.
@@ -257,7 +300,7 @@ func (s *Service) handle(ctx context.Context, ev Event) {
 			s.seed(ctx)
 		}
 	case Arrived:
-		s.notify(ev)
+		s.notify(ctx, ev)
 	}
 }
 
@@ -382,12 +425,12 @@ type arrival struct {
 	icon    string
 	sender  string
 	subject string
-	thread  string
+	message int64
 	count   uint32
 	new     uint32
 }
 
-func (s *Service) notify(ev Arrived) {
+func (s *Service) notify(ctx context.Context, ev Arrived) {
 	if !s.cfg.Notify || s.notifier == nil || len(ev.Messages) == 0 {
 		return
 	}
@@ -403,13 +446,56 @@ func (s *Service) notify(ev Arrived) {
 		return
 	}
 	for _, item := range s.batch(account, ev.Messages, total) {
-		s.notifier.Notify(
-			renderNotification(s.cfg.NotifySummary, item),
-			renderNotification(s.cfg.NotifyBody, item),
-			notifyIconArg(item.icon),
-			clickCommand(s.cfg.NotifyClick, item.thread),
-		)
+		n := Note{
+			Summary: renderNotification(s.cfg.NotifySummary, item),
+			Body:    renderNotification(s.cfg.NotifyBody, item),
+			Icon:    notifyIconArg(item.icon),
+		}
+		if item.message == 0 {
+			go s.tell(ctx, n)
+			continue
+		}
+		go s.ask(ctx, n, item.message)
 	}
+}
+
+func (s *Service) tell(ctx context.Context, n Note) {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	if err := s.notifier.Tell(call, n); err != nil {
+		log.Printf("mail: notify %q: %v", n.Summary, err)
+	}
+}
+
+func (s *Service) ask(ctx context.Context, n Note, id int64) {
+	waiting, cancel := context.WithTimeout(ctx, answerWait)
+	defer cancel()
+	reply, err := s.notifier.Ask(waiting, n)
+	if err != nil {
+		log.Printf("mail: notify message %d: %v", id, err)
+		return
+	}
+	if err := s.answer(ctx, id, reply); err != nil {
+		log.Printf("mail: the notification of message %d: %v", id, err)
+	}
+}
+
+func (s *Service) answer(ctx context.Context, id int64, r Reply) error {
+	switch r.Action {
+	case ActionOpen:
+		return s.Open(ctx, id, r.Token)
+	case ActionMarkRead:
+		return bounded(ctx, id, s.MarkRead)
+	case ActionArchive:
+		return bounded(ctx, id, s.Archive)
+	}
+	return nil
+}
+
+func bounded(ctx context.Context, id int64, do func(context.Context, int64) error) error {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return do(call, id)
 }
 
 func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint32) []arrival {
@@ -421,7 +507,7 @@ func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint3
 	}
 	out := make([]arrival, 0, notifyMax)
 	for _, m := range shown {
-		out = append(out, arrival{icon: account.icon, sender: cmp.Or(m.FromName, m.FromAddr), subject: m.Subject, thread: strconv.FormatInt(m.Thread, 10), count: total, new: arrived})
+		out = append(out, arrival{icon: account.icon, sender: cmp.Or(m.FromName, m.FromAddr), subject: m.Subject, message: m.ID, count: total, new: arrived})
 	}
 	if rest := len(newest) - len(shown); rest > 0 {
 		more := intconv.Clamp[uint32](rest)
@@ -438,13 +524,6 @@ func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint3
 
 func renderNotification(format string, m arrival) string {
 	return jinja.ReplaceVars(format, notificationVars(m))
-}
-
-func clickCommand(format, thread string) string {
-	if format == "" || thread == "" {
-		return ""
-	}
-	return jinja.ReplaceVars(format, map[string]string{"thread": thread})
 }
 
 func notificationVars(m arrival) map[string]string {

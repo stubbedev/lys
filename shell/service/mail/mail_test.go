@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -30,7 +31,9 @@ type fakeBackend struct {
 	peeked      []string
 	marked      [][]int64
 	archived    [][]int64
+	opened      []string
 	actErr      error
+	openErr     error
 	watchErr    error
 	seeded      int
 	events      chan<- Event
@@ -81,6 +84,13 @@ func (f *fakeBackend) Archive(_ context.Context, ids []int64) error {
 	return f.actErr
 }
 
+func (f *fakeBackend) Open(_ context.Context, id int64, token string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, fmt.Sprintf("%d %s", id, token))
+	return f.openErr
+}
+
 func (f *fakeBackend) peeks() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -121,23 +131,35 @@ func (f *fakeBackend) send(ev Event) {
 	events <- ev
 }
 
-type sent struct{ summary, body, icon, click string }
-
-type fakeNotifier struct {
-	mu   sync.Mutex
-	sent []sent
+type sent struct {
+	Note
+	asked bool
 }
 
-func (f *fakeNotifier) Notify(summary, body, icon, click string) {
+type fakeNotifier struct {
+	mu      sync.Mutex
+	sent    []sent
+	replies map[string]Reply
+}
+
+func (f *fakeNotifier) Tell(_ context.Context, n Note) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.sent = append(f.sent, sent{summary, body, icon, click})
+	f.sent = append(f.sent, sent{Note: n})
+	return nil
+}
+
+func (f *fakeNotifier) Ask(_ context.Context, n Note) (Reply, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, sent{Note: n, asked: true})
+	return f.replies[n.Summary], nil
 }
 
 func (f *fakeNotifier) all() []sent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.sent)
+	return slices.SortedFunc(slices.Values(f.sent), func(a, b sent) int { return strings.Compare(a.Summary, b.Summary) })
 }
 
 func twoAccounts() *fakeBackend {
@@ -346,7 +368,6 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	cfg := notifyConfig()
 	cfg.NotifySummary = "{{ new }} from {{ sender }}"
 	cfg.NotifyBody = "{{ subject }} ({{ count }})"
-	cfg.NotifyClick = "mail-open {{ thread }}"
 	cfg.Accounts = []config.MailAccount{{ID: "work", Folders: []string{mailapi.Inbox}, Provider: config.MailProviderGmail}}
 	svc, _ := startService(t, cfg, b, notifier)
 
@@ -359,8 +380,8 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	}})
 	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
 	want := []sent{
-		{"2 from bob@example.org", "Build (4)", "si-gmail-symbolic", "mail-open 40"},
-		{"2 from Alice", "Lunch (4)", "si-gmail-symbolic", "mail-open 30"},
+		{Note{"2 from Alice", "Lunch (4)", "si-gmail-symbolic"}, true},
+		{Note{"2 from bob@example.org", "Build (4)", "si-gmail-symbolic"}, true},
 	}
 	if got := notifier.all(); !reflect.DeepEqual(got, want) {
 		t.Errorf("notifications = %+v, want %+v", got, want)
@@ -392,13 +413,19 @@ func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
 	}
 	b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: many})
 	waittest.Until(t, func() bool { return len(notifier.all()) == notifyMax }, "the capped burst")
-	got := notifier.all()
-	if got[0].click != "" || got[0].summary != "s" {
-		t.Errorf("first = %+v, want the newest message without a click", got[0])
+	var told []sent
+	for _, n := range notifier.all() {
+		if !n.asked {
+			told = append(told, n)
+		} else if n.Summary != "s" {
+			t.Errorf("a message's notification = %+v, want its sender", n)
+		}
 	}
-	rest := got[notifyMax-1]
-	if rest.summary != "Work" || rest.body != i18n.T("mail-notification-arrived", i18n.Int("new", 9-(notifyMax-1)), i18n.Int("count", 2)) {
-		t.Errorf("last = %+v, want the account and how many more arrived", rest)
+	if len(told) != 1 {
+		t.Fatalf("told %+v, want the one count-only notification without actions", told)
+	}
+	if rest := told[0]; rest.Summary != "Work" || rest.Body != i18n.T("mail-notification-arrived", i18n.Int("new", 9-(notifyMax-1)), i18n.Int("count", 2)) {
+		t.Errorf("count-only = %+v, want the account and how many more arrived", rest)
 	}
 }
 
@@ -443,13 +470,6 @@ func TestNotificationsRenderExactlyTheirDeclaredPlaceholders(t *testing.T) {
 		if len(declared) == 0 || !slices.Equal(rendered, declared) {
 			t.Errorf("%s: the notification renders %v, declares %v", path, rendered, declared)
 		}
-	}
-	var clicks []string
-	for _, p := range config.Placeholders("modules.mail.notify-click") {
-		clicks = append(clicks, p.Name)
-	}
-	if !slices.Equal(clicks, []string{"thread"}) {
-		t.Errorf("notify-click declares %v, renders thread", clicks)
 	}
 	m := arrival{sender: "Ada", subject: "{{ count }}", count: 3, new: 1}
 	if got := renderNotification("{{ sender }}: {{ subject }} ({{ new }}/{{ count }}) {{ pending }}", m); got != "Ada: {{ count }} (1/3) {{ pending }}" {
@@ -496,17 +516,5 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 	svc := New(notifyConfig(), &fakeBackend{}, nil)
 	if got := svc.batch(tracked{name: "Work"}, make([]mailapi.Summary, notifyMax), 9); len(got) != notifyMax || got[notifyMax-1].sender == "Work" {
 		t.Errorf("a burst of exactly notifyMax = %+v, want every message shown", got)
-	}
-}
-
-func TestNoClickCommandWithoutTheSettingOrAThread(t *testing.T) {
-	if got := clickCommand("", "40"); got != "" {
-		t.Errorf("no notify-click gave the click %q", got)
-	}
-	if got := clickCommand("mail-open {{ thread }}", ""); got != "" {
-		t.Errorf("a count-only notification gave the click %q", got)
-	}
-	if got := clickCommand("mail-open {{ thread }}", "40"); got != "mail-open 40" {
-		t.Errorf("click = %q, want the thread substituted", got)
 	}
 }

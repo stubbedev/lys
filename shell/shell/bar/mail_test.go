@@ -30,6 +30,7 @@ type staticMail struct {
 	newest   map[string][]mailapi.Summary
 	peekErr  error
 	actErr   error
+	openErr  error
 }
 
 func workAndHome(unread uint32) staticMail {
@@ -80,6 +81,14 @@ func (m *liveMail) act(what string) error {
 	err := m.st.actErr
 	m.mu.Unlock()
 	m.acted <- what
+	return err
+}
+
+func (m *liveMail) Open(_ context.Context, id int64, token string) error {
+	m.mu.Lock()
+	err := m.st.openErr
+	m.mu.Unlock()
+	m.acted <- fmt.Sprintf("open %d %q", id, token)
 	return err
 }
 

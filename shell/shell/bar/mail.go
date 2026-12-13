@@ -19,7 +19,7 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 	if conn == nil {
 		return func() {}
 	}
-	svc := mail.New(ctx.Config.Mail, mail.NewBus(conn), mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn), RunShell: ctx.RunShell})
+	svc := mail.New(ctx.Config.Mail, mail.NewBus(conn), mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)})
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)

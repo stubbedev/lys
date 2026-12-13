@@ -2,6 +2,7 @@ package bar
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -291,30 +292,50 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[0]) }, "the row's actions enabled again after a refusal")
 }
 
-func TestMailMessageOpensItsThreadThroughNotifyClick(t *testing.T) {
-	cfg := config.Defaults()
-	cfg.Mail.NotifyClick = "mail-open thread:{{ thread }}"
-	ctx := newTestContext(t, cfg)
-	ran := spawns(&ctx.RunShell)
-	ctx.Mail, _ = liveMailService(t, cfg.Mail, peekedMail(ctx.Clock.Now()))
+func TestMailMessageOpensInTheClient(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	toasts := make(chan string, 1)
+	ctx.Toast = func(label, _ string) { toasts <- label }
 	v := openView(t, ctx, mailDropdown).(*mailView)
-	doOnLoopOf(ctx, func() { messageRows(sectionNamed(t, v, "Work"))[2].ClickAt(widget.Point{}) })
-	if got := ran(); !slices.Equal(got, []string{"mail-open thread:30"}) {
-		t.Errorf("clicking the message ran %v, want notify-click for its thread", got)
+	row := messageRows(sectionNamed(t, v, "Work"))[2]
+	if !widget.Describe(row).Focusable {
+		t.Error("a message that opens does not take focus")
 	}
-
-	cfg = config.Defaults()
-	cfg.Mail.NotifyClick = ""
-	ctx = newTestContext(t, cfg)
-	ctx.Mail, _ = liveMailService(t, cfg.Mail, peekedMail(ctx.Clock.Now()))
-	v = openView(t, ctx, mailDropdown).(*mailView)
-	row := messageRows(sectionNamed(t, v, "Work"))[0]
 	doOnLoopOf(ctx, func() { row.ClickAt(widget.Point{}) })
-	if got := ran(); len(got) != 1 {
-		t.Errorf("without notify-click a click ran %v", got[1:])
+	if got := waittest.For(t, backend.acted, "the open"); got != `open 3 ""` {
+		t.Errorf("clicking the message asked %q, want message 3 opened", got)
 	}
-	if widget.Describe(row).Focusable {
-		t.Error("a message that cannot be opened takes focus as if it could")
+	select {
+	case got := <-toasts:
+		t.Errorf("a message that opened toasted %q", got)
+	default:
+	}
+}
+
+func TestMailMessageThatCannotOpenSaysWhy(t *testing.T) {
+	cases := map[string]struct {
+		err   error
+		toast string
+	}{
+		"gone":           {fmt.Errorf("%w: dev.stubbe.lys.Mail1.Error.NoSuchMessage", mail.ErrMessageGone), "dropdown-mail-message-gone"},
+		"not installed":  {fmt.Errorf("%w: org.freedesktop.DBus.Error.ServiceUnknown", mail.ErrNoClient), "dropdown-mail-client-missing"},
+		"failed to open": {errors.New("org.freedesktop.DBus.Error.Spawn.ExecFailed"), "dropdown-mail-open-failed"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx, backend := mailContext(t, peekedMail)
+			backend.set(func(st *staticMail) { st.openErr = c.err })
+			toasts := make(chan string, 1)
+			ctx.Toast = func(label, _ string) { toasts <- label }
+			v := openView(t, ctx, mailDropdown).(*mailView)
+			doOnLoopOf(ctx, func() { messageRows(sectionNamed(t, v, "Work"))[0].ClickAt(widget.Point{}) })
+			if got := waittest.For(t, backend.acted, "the open"); got != `open 1 ""` {
+				t.Errorf("clicking the message asked %q, want message 1 opened", got)
+			}
+			if got := waittest.For(t, toasts, "the failure"); got != i18n.T(c.toast) {
+				t.Errorf("toasted %q, want %q", got, i18n.T(c.toast))
+			}
+		})
 	}
 }
 

@@ -2,49 +2,55 @@ package mail
 
 import (
 	"context"
-	"log"
-	"time"
+	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
-// DesktopNotifier fires mail notifications as lys-shell through the
+// DesktopNotifier shows mail notifications as lys-shell through the
 // session's notification daemon.
 type DesktopNotifier struct {
 	Sender *desktopnotify.Sender
-	// RunShell runs a clicked notification's command line.
-	RunShell func(line string)
 }
 
-const notifyTimeout = 5 * time.Second
+type offered struct {
+	action Action
+	key    string
+	label  string
+}
 
-const clickWait = 30 * time.Minute
+func offers() []offered {
+	return []offered{
+		{ActionOpen, "default", i18n.T("mail-notification-open")},
+		{ActionMarkRead, "mark-read", i18n.T("mail-mark-read")},
+		{ActionArchive, "archive", i18n.T("mail-archive")},
+	}
+}
 
-// Notify sends in the background and logs a failure, which must not fail
-// the count.
-func (d DesktopNotifier) Notify(summary, body, icon, click string) {
-	go func() {
-		source := i18n.T("notification-source-mail")
-		if click == "" {
-			ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)
-			defer cancel()
-			if _, err := d.Sender.Send(ctx, source, summary, body, icon); err != nil {
-				log.Printf("mail: notify: %v", err)
-			}
-			return
+// Tell posts n without actions.
+func (d DesktopNotifier) Tell(ctx context.Context, n Note) error {
+	_, err := d.Sender.Send(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon)
+	return err
+}
+
+// Ask posts n with the open, mark-read and archive actions and waits
+// for the one pressed, ActionNone when it closed untouched or ctx ended.
+func (d DesktopNotifier) Ask(ctx context.Context, n Note) (Reply, error) {
+	offer := offers()
+	actions := make([]desktopnotify.Action, len(offer))
+	for i, o := range offer {
+		actions[i] = desktopnotify.Action{Key: o.key, Label: o.label}
+	}
+	key, pressed, err := d.Sender.Ask(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon, actions, 0)
+	if err != nil || !pressed {
+		return Reply{}, err
+	}
+	for _, o := range offer {
+		if o.key == key {
+			return Reply{Action: o.action}, nil
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), clickWait)
-		defer cancel()
-		actions := []desktopnotify.Action{{Key: "default", Label: i18n.T("mail-notification-open")}}
-		key, ok, err := d.Sender.Ask(ctx, source, summary, body, icon, actions, 0)
-		if err != nil {
-			log.Printf("mail: notify: %v", err)
-			return
-		}
-		if ok && key == "default" {
-			d.RunShell(click)
-		}
-	}()
+	}
+	return Reply{}, fmt.Errorf("the notification daemon pressed %q, which %q does not offer", key, n.Summary)
 }

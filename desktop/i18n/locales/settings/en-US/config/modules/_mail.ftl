@@ -28,9 +28,6 @@ settings-modules-mail-notify-summary = Notification Summary
 settings-modules-mail-notify-body = Notification Body
     .description = The notification's text, built from the new mail's sender, subject and counts and text of your own
 
-settings-modules-mail-notify-click = Notification Click Command
-    .description = Command run when a new-mail notification is clicked; it can be handed the mail's thread
-
 settings-modules-mail-icon-name = Icon
     .description = Module icon
 
@@ -98,5 +95,3 @@ settings-modules-mail-notify-body-placeholder-subject = Message subject
 settings-modules-mail-notify-body-placeholder-count = Unread messages in the account's counted folders
 
 settings-modules-mail-notify-body-placeholder-new = How many arrived since the last count
-
-settings-modules-mail-notify-click-placeholder-thread = The message's thread id in lys-mail

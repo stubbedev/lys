@@ -28,9 +28,6 @@ settings-modules-mail-notify-summary = Resumen de la notificación
 settings-modules-mail-notify-body = Cuerpo de la notificación
     .description = El texto de la notificación, compuesto por el remitente, el asunto y los recuentos del correo nuevo y texto propio
 
-settings-modules-mail-notify-click = Comando al pulsar la notificación
-    .description = Orden que se ejecuta al pulsar una notificación de correo nuevo; puede recibir el hilo del correo
-
 settings-modules-mail-icon-name = Icono
     .description = Icono del módulo
 
@@ -98,5 +95,3 @@ settings-modules-mail-notify-body-placeholder-subject = Asunto del mensaje
 settings-modules-mail-notify-body-placeholder-count = Mensajes sin leer en las carpetas contadas de la cuenta
 
 settings-modules-mail-notify-body-placeholder-new = Cuántos han llegado desde el último recuento
-
-settings-modules-mail-notify-click-placeholder-thread = El identificador del hilo del mensaje en lys-mail

@@ -143,18 +143,6 @@ func TestMarkReadAndArchiveGoThroughLysMail(t *testing.T) {
 	}
 }
 
-func TestOpenCommandIsNotifyClickForTheThread(t *testing.T) {
-	cfg := config.DefaultsMail()
-	cfg.NotifyClick = "mail-open thread:{{ thread }}"
-	if got := New(cfg, &fakeBackend{}, nil).OpenCommand(70); got != "mail-open thread:70" {
-		t.Errorf("open = %q, want notify-click for thread 70", got)
-	}
-	cfg.NotifyClick = ""
-	if got := New(cfg, &fakeBackend{}, nil).OpenCommand(70); got != "" {
-		t.Errorf("open without notify-click = %q, want none", got)
-	}
-}
-
 func TestAccountsChangedCountsTheNewListWithoutAskingAgain(t *testing.T) {
 	b := twoAccounts()
 	svc, _ := startService(t, config.DefaultsMail(), b, nil)

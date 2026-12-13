@@ -82,16 +82,13 @@ type MailConfig struct {
 	// Fire a desktop notification when the unread count
 	// rises — i.e. new mail arrives in a counted folder. One notification per
 	// newly-arrived message (capped per burst), showing its sender and
-	// subject, with its account's icon.
+	// subject, with its account's icon. Clicking it opens the message in
+	// lys-mail; its actions mark it read or archive it.
 	Notify bool `cfg:"notify"`
 	// Notification summary when new mail arrives.
 	NotifySummary string `cfg:"notify-summary"`
 	// Notification body when new mail arrives.
 	NotifyBody string `cfg:"notify-body"`
-	// Shell command run when a new-mail notification is clicked, with the
-	// message's lys-mail thread id in `{{ thread }}`. Empty: the notification
-	// takes no click action.
-	NotifyClick string `cfg:"notify-click"`
 	// Module icon.
 	IconName string `cfg:"icon-name"`
 	// Display border around button.
@@ -136,7 +133,6 @@ func DefaultsMail() MailConfig {
 		Notify:         false,
 		NotifySummary:  "{{ sender }}",
 		NotifyBody:     "{{ subject }}",
-		NotifyClick:    "",
 		IconName:       "ld-mail-symbolic",
 		BorderShow:     false,
 		BorderColor:    mustColor("blue"),

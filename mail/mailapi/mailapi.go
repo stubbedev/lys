@@ -2,6 +2,7 @@ package mailapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -20,6 +21,11 @@ const (
 	ErrNoSuchMessage = Interface + ".Error.NoSuchMessage"
 	ErrOffline       = Interface + ".Error.Offline"
 )
+
+func NoSuchMessage(err error) bool {
+	de, ok := errors.AsType[dbus.Error](err)
+	return ok && de.Name == ErrNoSuchMessage
+}
 
 const Inbox = "INBOX"
 

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -10,15 +11,33 @@ import (
 )
 
 // Bus is the Backend on the session bus: lys-mail's methods through its
-// client, and its signals and name followed by one watch.
+// client, its signals and name followed by one watch, and messages
+// opened in lys-mail-client.
 type Bus struct {
 	conn   *dbus.Conn
 	client mailapi.Client
+	app    mailapi.App
 }
 
 // NewBus reads lys-mail on conn.
 func NewBus(conn *dbus.Conn) Bus {
-	return Bus{conn: conn, client: mailapi.NewClient(conn)}
+	return Bus{conn: conn, client: mailapi.NewClient(conn), app: mailapi.NewApp(conn)}
+}
+
+// Open asks lys-mail-client, activated by the bus when it is not
+// running, to show message id: ErrMessageGone when lys-mail no longer
+// holds it, ErrNoClient when no client owns or activates the name.
+func (b Bus) Open(ctx context.Context, id int64, token string) error {
+	err := b.app.Open(ctx, id, token)
+	switch {
+	case err == nil:
+		return nil
+	case mailapi.NoSuchMessage(err):
+		return fmt.Errorf("%w: %w", ErrMessageGone, err)
+	case dbusx.Unowned(err):
+		return fmt.Errorf("%w: %w", ErrNoClient, err)
+	}
+	return err
 }
 
 // Accounts lists lys-mail's accounts.

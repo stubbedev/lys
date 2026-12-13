@@ -8,10 +8,13 @@ dropdown-mail-account-error = Konnte nicht gezählt werden
 dropdown-mail-sign-in = Anmeldung erforderlich
 dropdown-mail-no-unread = Keine ungelesenen E-Mails
 dropdown-mail-peek-error = Neue E-Mails konnten nicht gelesen werden
-dropdown-mail-mark-read = Als gelesen markieren
-dropdown-mail-archive = Archivieren
+mail-mark-read = Als gelesen markieren
+mail-archive = Archivieren
 dropdown-mail-mark-read-failed = Die Nachricht konnte nicht als gelesen markiert werden
 dropdown-mail-archive-failed = Die Nachricht konnte nicht archiviert werden
+dropdown-mail-open-failed = Die Nachricht konnte nicht geöffnet werden
+dropdown-mail-message-gone = Die Nachricht existiert nicht mehr
+dropdown-mail-client-missing = Das Mailprogramm lys-mail ist nicht installiert
 dropdown-mail-no-subject = (Kein Betreff)
 mail-notification-arrived = { $new ->
     [one] { $new } neue Nachricht

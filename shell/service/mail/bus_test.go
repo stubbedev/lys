@@ -2,11 +2,15 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -17,7 +21,96 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-func TestMain(m *testing.M) { testhome.Run(m) }
+const activatedClientEnv = "LYS_MAIL_TEST_ACTIVATED_CLIENT"
+
+func TestMain(m *testing.M) {
+	os.Exit(testhome.Main(func() int {
+		if os.Getenv(activatedClientEnv) != "" {
+			return serveActivatedClient()
+		}
+		return m.Run()
+	}))
+}
+
+const openedInterface = "dev.stubbe.lys.test.Opened"
+
+type activatedClient struct {
+	mu     sync.Mutex
+	opened []string
+}
+
+func (c *activatedClient) Open(id int64, token string) *dbus.Error {
+	if id != 7 {
+		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{fmt.Sprintf("message %d is no longer there", id)})
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.opened = append(c.opened, fmt.Sprintf("%d %s", id, token))
+	return nil
+}
+
+func (c *activatedClient) Opened() ([]string, *dbus.Error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.opened), nil
+}
+
+func serveActivatedClient() int {
+	conn, err := dbustest.StarterConn()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+	c := &activatedClient{}
+	if err := conn.Export(c, mailapi.AppPath, mailapi.AppInterface); err != nil {
+		fmt.Fprintln(os.Stderr, "export the client:", err)
+		return 1
+	}
+	if err := conn.Export(c, mailapi.AppPath, openedInterface); err != nil {
+		fmt.Fprintln(os.Stderr, "export the client's record:", err)
+		return 1
+	}
+	if reply, err := conn.RequestName(mailapi.AppBusName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		fmt.Fprintf(os.Stderr, "own %s: %v %v\n", mailapi.AppBusName, reply, err)
+		return 1
+	}
+	<-conn.Context().Done()
+	return 0
+}
+
+func TestTheBusOpensAMessageInTheClientItActivates(t *testing.T) {
+	t.Setenv(activatedClientEnv, "1")
+	bus := dbustest.Start(t, dbustest.Service{Name: mailapi.AppBusName, Exec: []string{os.Args[0], "-test.run=^$"}})
+	b := NewBus(bus.Conn(t))
+	ctx := context.Background()
+	if err := b.Open(ctx, 7, "tok-1"); err != nil {
+		t.Fatalf("open message 7 in the activated client: %v", err)
+	}
+	if err := b.Open(ctx, 8, ""); !errors.Is(err, ErrMessageGone) || errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), "message 8") {
+		t.Errorf("open a message that is gone = %v, want ErrMessageGone naming it", err)
+	}
+	var opened []string
+	if err := bus.Conn(t).Object(mailapi.AppBusName, mailapi.AppPath).CallWithContext(ctx, openedInterface+".Opened", 0).Store(&opened); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(opened, []string{"7 tok-1"}) {
+		t.Errorf("the client showed %v, want message 7 alone, raised with its token", opened)
+	}
+}
+
+func TestTheBusSaysWhenTheClientCannotStart(t *testing.T) {
+	ctx := context.Background()
+	missing := NewBus(dbustest.Start(t).Conn(t))
+	if err := missing.Open(ctx, 7, ""); !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), mailapi.AppBusName) {
+		t.Errorf("open without a client = %v, want ErrNoClient naming the client", err)
+	}
+	broken := NewBus(dbustest.Start(t, dbustest.Service{Name: mailapi.AppBusName, Exec: []string{filepath.Join(t.TempDir(), "lys-mail-client")}}).Conn(t))
+	err := broken.Open(ctx, 7, "")
+	if err == nil || errors.Is(err, ErrNoClient) || errors.Is(err, ErrMessageGone) {
+		t.Errorf("open in a client that fails to start = %v, want the bus's failure, neither missing nor gone", err)
+	}
+}
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 

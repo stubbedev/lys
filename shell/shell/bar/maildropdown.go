@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/shell/notifyui"
 )
 
 const (
@@ -267,8 +268,8 @@ func (v *mailView) note(text, class string) *widget.Label {
 }
 
 // messageRow is a peeked message: its sender over its subject and a
-// line of its text, then its time and mark-read and archive actions; it opens
-// the thread through notify-click, and is not activatable without one.
+// line of its text, then its time and mark-read and archive actions; it
+// opens the message in lys-mail-client.
 func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
@@ -296,15 +297,37 @@ func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 			})
 		}
 	}
-	markRead = ghostIconButton(mailMarkReadIcon, itemIconPx, i18n.T("dropdown-mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
-	archive = ghostIconButton(mailArchiveIcon, itemIconPx, i18n.T("dropdown-mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
+	markRead = ghostIconButton(mailMarkReadIcon, itemIconPx, i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
+	archive = ghostIconButton(mailArchiveIcon, itemIconPx, i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
 	row.AddAction(at)
 	row.AddAction(markRead)
 	row.AddAction(archive)
-	if open := v.ctx.Mail.OpenCommand(m.Thread); open != "" {
-		row.SetOnActivate(func() { v.ctx.RunShell(open) })
-	}
+	row.SetOnActivate(func() { v.openMessage(m.ID) })
 	return row
+}
+
+// openMessage shows message id in lys-mail-client, raised with a token minted
+// from the click, and toasts why it could not.
+func (v *mailView) openMessage(id int64) {
+	notifyui.WithActivationToken(notifyui.Minter(v.ctx.App), func(token string) {
+		v.ctx.Go(func() {
+			err := v.ctx.Mail.Open(v.ctx.Life(), id, token)
+			if err == nil {
+				return
+			}
+			v.ctx.Invoke(func() { toastFailure(v.ctx.Toast, "mail", openFailure(err), err) })
+		})
+	})
+}
+
+func openFailure(err error) string {
+	switch {
+	case errors.Is(err, mail.ErrMessageGone):
+		return i18n.T("dropdown-mail-message-gone")
+	case errors.Is(err, mail.ErrNoClient):
+		return i18n.T("dropdown-mail-client-missing")
+	}
+	return i18n.T("dropdown-mail-open-failed")
 }
 
 // messageTime is when a message came: the time of day for one of

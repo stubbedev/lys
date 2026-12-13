@@ -28,9 +28,6 @@ settings-modules-mail-notify-summary = Riepilogo della notifica
 settings-modules-mail-notify-body = Corpo della notifica
     .description = Il testo della notifica, composto da mittente, oggetto e conteggi della nuova posta e da testo libero
 
-settings-modules-mail-notify-click = Comando al clic sulla notifica
-    .description = Comando eseguito al clic su una notifica di nuova posta; può ricevere il thread del messaggio
-
 settings-modules-mail-icon-name = Icona
     .description = Icona del modulo
 
@@ -98,5 +95,3 @@ settings-modules-mail-notify-body-placeholder-subject = Oggetto del messaggio
 settings-modules-mail-notify-body-placeholder-count = Messaggi non letti nelle cartelle conteggiate dell'account
 
 settings-modules-mail-notify-body-placeholder-new = Quanti ne sono arrivati dall'ultimo conteggio
-
-settings-modules-mail-notify-click-placeholder-thread = L'identificativo del thread del messaggio in lys-mail

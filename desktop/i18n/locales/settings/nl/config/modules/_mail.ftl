@@ -24,9 +24,6 @@ settings-modules-mail-notify-summary = Samenvatting van melding
 settings-modules-mail-notify-body = Tekst van melding
     .description = De tekst van de melding, opgebouwd uit afzender, onderwerp en aantallen van de nieuwe e-mail en eigen tekst
 
-settings-modules-mail-notify-click = Opdracht bij klikken op melding
-    .description = Opdracht die wordt uitgevoerd bij een klik op een melding van nieuwe e-mail; ze kan de thread van de e-mail meekrijgen
-
 settings-modules-mail-icon-name = Pictogram
     .description = Modulepictogram
 
@@ -92,5 +89,3 @@ settings-modules-mail-notify-body-placeholder-subject = Onderwerp van het berich
 settings-modules-mail-notify-body-placeholder-count = Ongelezen berichten in de getelde mappen van het account
 
 settings-modules-mail-notify-body-placeholder-new = Hoeveel er sinds de laatste telling zijn binnengekomen
-
-settings-modules-mail-notify-click-placeholder-thread = De thread-id van het bericht in lys-mail

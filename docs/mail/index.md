@@ -127,6 +127,14 @@ running:
 | `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage` |
 | `Compose(as to, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, raised with the token; anything else answers `org.freedesktop.DBus.Error.InvalidArgs` |
 
+The shell opens messages through `Open`. Clicking a new-mail notification
+opens its message, raised with the activation token the notification server
+sends for the click, and the notification's **Mark as read** and **Archive**
+actions go to lys-mail without opening the client. Clicking a message in the
+mail dropdown opens it the same way. A message deleted before the click is
+logged, and the dropdown says it no longer exists; a client that is not
+installed is logged and, from the dropdown, said in a toast.
+
 lys-mail-client is the desktop's handler for `mailto:` links: its desktop
 entry claims `x-scheme-handler/mailto`, and the NixOS and home-manager modules
 make it the default handler unless another is set. `lys-mail-client
