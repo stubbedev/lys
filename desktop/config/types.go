@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Location is the bar's screen edge.
@@ -299,11 +298,3 @@ func (f TimeFormat) TwelveHour(regionTwelveHour bool) bool {
 
 // IsVertical reports whether a bar at the location runs top to bottom.
 func (l Location) IsVertical() bool { return l == LocationLeft || l == LocationRight }
-
-// Orientation is the way a bar at the location runs.
-func (l Location) Orientation() widget.Orientation {
-	if l.IsVertical() {
-		return widget.Vertical
-	}
-	return widget.Horizontal
-}

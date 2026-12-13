@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
@@ -210,7 +211,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), cavaview.Bar{Scale: float64(ctx.Config.Bar.Scale), Orientation: ctx.Config.Bar.Location.Orientation()})
+	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), cavaview.Bar{Scale: float64(ctx.Config.Bar.Scale), Orientation: barview.OrientationOf(ctx.Config.Bar.Location)})
 	module := &cavaModule{paint: paint, btn: newBarButtonAround(ctx, paint)}
 	if ctx.App == nil {
 		module.analyzer = &cavaAnalyzer{plan: plan}

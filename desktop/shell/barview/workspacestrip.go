@@ -90,7 +90,7 @@ type StripCompositor struct {
 func NewWorkspaceStrip(cfg *config.Config, c config.CompositorWorkspacesConfig, on StripCompositor, face render.Font, h WorkspaceHandlers) *WorkspaceStrip {
 	kind, otherMonitor := on.Kind, on.OtherMonitor
 	s := &WorkspaceStrip{
-		segs: widget.NewSegmentIndicator(0), cfg: c, orientation: cfg.Bar.Location.Orientation(), face: face,
+		segs: widget.NewSegmentIndicator(0), cfg: c, orientation: OrientationOf(cfg.Bar.Location), face: face,
 		sizes: newWorkspaceSizes(c, float64(cfg.Bar.Scale)), handlers: h,
 	}
 	if h.Select != nil {
@@ -333,4 +333,12 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 		padded.SetPadding(render.Insets{Left: s.sizes.inset, Right: s.sizes.inset})
 	}
 	return padded
+}
+
+// OrientationOf is the way a bar at location l runs.
+func OrientationOf(l config.Location) widget.Orientation {
+	if l.IsVertical() {
+		return widget.Vertical
+	}
+	return widget.Horizontal
 }
