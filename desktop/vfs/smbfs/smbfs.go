@@ -15,6 +15,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cloudsoda/go-smb2"
 
@@ -36,6 +37,14 @@ const (
 // refused credentials, or none, are vfs.ErrAuth, a server not reached a
 // *vfs.UnreachableError.
 func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials) (vfs.Conn, error) {
+	c, err := dial(ctx, srv, cred)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials) (*conn, error) {
 	user := cmpOr(cred.User, srv.User)
 	if user == "" {
 		return nil, fmt.Errorf("connect to %s: no user: %w", srv, vfs.ErrAuth)
@@ -50,7 +59,7 @@ func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials) (vfs.Conn, 
 		_ = tcp.Close()
 		return nil, sessionError(srv, err)
 	}
-	return &conn{s: s, tcp: tcp, shares: map[string]*smb2.Share{}}, nil
+	return &conn{s: s, tcp: tcp, closeBound: vfs.CloseTimeout, shares: map[string]*smb2.Share{}}, nil
 }
 
 func cmpOr(a, b string) string {
@@ -80,13 +89,14 @@ func sessionError(srv vfs.Server, err error) error {
 // conn is an SMB session, the connection under it, and the shares
 // mounted on it.
 type conn struct {
-	s      *smb2.Session
-	tcp    net.Conn
-	mu     sync.Mutex
-	shares map[string]*smb2.Share
+	s          *smb2.Session
+	tcp        net.Conn
+	closeBound time.Duration
+	mu         sync.Mutex
+	shares     map[string]*smb2.Share
 }
 
-// Close unmounts the shares and logs off, within vfs.CloseTimeout: the
+// Close unmounts the shares and logs off, within closeBound: the
 // session's connection is closed when the bound passes, whether or not
 // the server answered.
 func (c *conn) Close() error {
@@ -94,7 +104,7 @@ func (c *conn) Close() error {
 	shares := c.shares
 	c.shares = map[string]*smb2.Share{}
 	c.mu.Unlock()
-	return vfs.CloseWithin(func(ctx context.Context) error {
+	return vfs.CloseWithin(c.closeBound, func(ctx context.Context) error {
 		var errs []error
 		for _, sh := range shares {
 			errs = append(errs, sh.WithContext(ctx).Umount())

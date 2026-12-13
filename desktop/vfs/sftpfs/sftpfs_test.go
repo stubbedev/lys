@@ -142,24 +142,21 @@ func TestCloseEndsTheConnection(t *testing.T) {
 // however much of the session that bound cuts short, and leaves the
 // connection closed.
 func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	release := make(chan struct{})
 	defer close(release)
 	started := make(chan struct{}, 1)
 	var ran atomic.Int32
-	defer func(end func(*sftp.Client, *ssh.Client) error) { endSession = end }(endSession)
-	endSession = func(*sftp.Client, *ssh.Client) error {
+	s := sftptest.Start(t, "bob", "pw")
+	c, err := dial(t.Context(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trusting(t, s), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.ending = ending{bound: 100 * time.Millisecond, end: func(*sftp.Client, *ssh.Client) error {
 		ran.Add(1)
 		started <- struct{}{}
 		<-release
 		return nil
-	}
-	s := sftptest.Start(t, "bob", "pw")
-	c, err := Dial(t.Context(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trusting(t, s), Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}}
 	if err := c.Close(); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Close of a teardown that never answers = %v, want %v", err, context.DeadlineExceeded)
 	}

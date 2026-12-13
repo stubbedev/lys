@@ -45,7 +45,7 @@ func newConn(ctx context.Context, s session) (*conn, error) {
 	if _, err := s.Storages(ctx); err != nil {
 		return nil, errors.Join(lockedError(err), s.Close())
 	}
-	return &conn{s: s}, nil
+	return &conn{s: s, closeBound: vfs.CloseTimeout}, nil
 }
 
 // lockedError is err, typed vfs.ErrLocked too when the device is locked.
@@ -56,15 +56,18 @@ func lockedError(err error) error {
 	return err
 }
 
-// conn is a device's session.
-type conn struct{ s session }
+// conn is a device's session, ended within closeBound.
+type conn struct {
+	s          session
+	closeBound time.Duration
+}
 
-// Close ends the session and releases the device, within
-// vfs.CloseTimeout: the session releases the device itself, within its
+// Close ends the session and releases the device, within closeBound:
+// the session releases the device itself, within its
 // own bound, so the one that stops answering holds up nobody closing
 // it.
 func (c *conn) Close() error {
-	return vfs.CloseWithin(func(context.Context) error { return c.s.Close() }, nil)
+	return vfs.CloseWithin(c.closeBound, func(context.Context) error { return c.s.Close() }, nil)
 }
 
 // storeName is how a store shows as a folder of the root: its

@@ -20,6 +20,7 @@ func TestCloseWithinReturnsWhatTheTeardownAnswers(t *testing.T) {
 	refused := errors.New("the server refused to say goodbye")
 	closed := false
 	err := vfs.CloseWithin(
+		vfs.CloseTimeout,
 		func(context.Context) error { return refused },
 		func() error { closed = true; return nil },
 	)
@@ -34,14 +35,13 @@ func TestCloseWithinReturnsWhatTheTeardownAnswers(t *testing.T) {
 // CloseWithin gives up on a teardown that never answers, once, within
 // its bound, and closes the transport on the way out.
 func TestCloseWithinGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	release := make(chan struct{})
 	defer close(release)
 	started := make(chan struct{}, 1)
 	closed := make(chan struct{}, 1)
 	var ran atomic.Int32
 	err := vfs.CloseWithin(
+		100*time.Millisecond,
 		func(context.Context) error {
 			ran.Add(1)
 			started <- struct{}{}

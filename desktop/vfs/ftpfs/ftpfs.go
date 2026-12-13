@@ -16,6 +16,7 @@ import (
 	"net/textproto"
 	"path"
 	"sync"
+	"time"
 
 	"github.com/jlaffaye/ftp"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -31,7 +32,11 @@ const maxConns = 4
 // that does not verify a *vfs.CertificateError, a server not reached a
 // *vfs.UnreachableError.
 func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
-	c := &conn{srv: srv, user: cmpOr(cmpOr(cred.User, srv.User), "anonymous"), password: cred.Password, slots: make(chan struct{}, maxConns)}
+	return connect(ctx, srv, cred, trust, serverGoodbye())
+}
+
+func connect(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, bye goodbye) (vfs.Conn, error) {
+	c := &conn{srv: srv, user: cmpOr(cmpOr(cred.User, srv.User), "anonymous"), password: cred.Password, slots: make(chan struct{}, maxConns), bye: bye}
 	if srv.Scheme == vfs.FTPS {
 		c.tls = trust.TLSConfig(srv.Host)
 	}
@@ -56,6 +61,7 @@ type conn struct {
 	srv            vfs.Server
 	user, password string
 	tls            *tls.Config
+	bye            goodbye
 	slots          chan struct{}
 	mu             sync.Mutex
 	idle           []control
@@ -69,9 +75,25 @@ type control struct {
 	tcp net.Conn
 }
 
-// quit says goodbye to a control connection, QUIT and its socket's
-// close; a test stalls it rather than a server.
-var quit = func(ctl control) error { return ctl.sc.Quit() }
+// goodbye is how a control connection is let go: quit says goodbye,
+// QUIT and its socket's close, within bound.
+type goodbye struct {
+	bound time.Duration
+	quit  func(control) error
+}
+
+// serverGoodbye is QUIT within vfs.CloseTimeout.
+func serverGoodbye() goodbye {
+	return goodbye{bound: vfs.CloseTimeout, quit: func(ctl control) error { return ctl.sc.Quit() }}
+}
+
+// say quits one control connection within the bound, its socket closed
+// when the bound passes: a server that stops answering holds up neither
+// the close that dropped the connection nor a cancelled operation that
+// no longer trusts it.
+func (g goodbye) say(ctl control) error {
+	return vfs.CloseWithin(g.bound, func(context.Context) error { return g.quit(ctl) }, ctl.tcp.Close)
+}
 
 // dial opens and logs in one control connection.
 func (c *conn) dial(ctx context.Context) (control, error) {
@@ -160,7 +182,7 @@ func (c *conn) put(ctl control) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		_ = sayGoodbye(ctl)
+		_ = c.bye.say(ctl)
 	} else {
 		c.idle = append(c.idle, ctl)
 		c.mu.Unlock()
@@ -168,18 +190,10 @@ func (c *conn) put(ctl control) {
 	<-c.slots
 }
 
-// sayGoodbye quits one control connection within vfs.CloseTimeout, its
-// socket closed when the bound passes: a server that stops answering
-// holds up neither the close that dropped the connection nor a
-// cancelled operation that no longer trusts it.
-func sayGoodbye(ctl control) error {
-	return vfs.CloseWithin(func(context.Context) error { return quit(ctl) }, ctl.tcp.Close)
-}
-
 // drop lets go of a control connection a failure left in a state
 // nothing can trust.
 func (c *conn) drop(ctl control) {
-	_ = sayGoodbye(ctl)
+	_ = c.bye.say(ctl)
 	<-c.slots
 }
 
@@ -222,7 +236,7 @@ func with[T any](ctx context.Context, c *conn, fn func(control) (T, error)) (T, 
 	return v, err
 }
 
-// Close quits every idle control connection, within vfs.CloseTimeout:
+// Close quits every idle control connection, within its goodbye's bound:
 // the connections are closed when the bound passes, whether or not the
 // server said goodbye.
 func (c *conn) Close() error {
@@ -231,10 +245,10 @@ func (c *conn) Close() error {
 	idle := c.idle
 	c.idle = nil
 	c.mu.Unlock()
-	return vfs.CloseWithin(func(context.Context) error {
+	return vfs.CloseWithin(c.bye.bound, func(context.Context) error {
 		var errs []error
 		for _, ctl := range idle {
-			errs = append(errs, quit(ctl))
+			errs = append(errs, c.bye.quit(ctl))
 		}
 		return errors.Join(errs...)
 	}, func() error {

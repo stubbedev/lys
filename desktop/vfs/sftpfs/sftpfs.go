@@ -34,6 +34,14 @@ type Options struct {
 // *vfs.HostKeyError, refused credentials vfs.ErrAuth, a server not
 // reached a *vfs.UnreachableError.
 func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, o Options) (vfs.Conn, error) {
+	c, err := dial(ctx, srv, cred, trust, o)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, o Options) (*conn, error) {
 	user := cmpOr(cred.User, srv.User)
 	if user == "" {
 		return nil, fmt.Errorf("connect to %s: no user: %w", srv, vfs.ErrAuth)
@@ -86,7 +94,7 @@ func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.
 		_ = client.Close()
 		return nil, fmt.Errorf("start SFTP on %s: %w", srv, err)
 	}
-	return &conn{ssh: client, c: sf, tcp: tcp}, nil
+	return &conn{ssh: client, c: sf, tcp: tcp, ending: sessionEnding()}, nil
 }
 
 func cmpOr(a, b string) string {
@@ -142,20 +150,30 @@ func hostKeyCallback(file string) (ssh.HostKeyCallback, error) {
 // conn is an SFTP session over its SSH connection and the connection
 // under that.
 type conn struct {
-	ssh *ssh.Client
-	c   *sftp.Client
-	tcp net.Conn
+	ssh    *ssh.Client
+	c      *sftp.Client
+	tcp    net.Conn
+	ending ending
 }
 
-// endSession ends the SFTP session and the SSH connection under it; a
-// test stalls it rather than a server.
-var endSession = func(c *sftp.Client, s *ssh.Client) error { return errors.Join(c.Close(), s.Close()) }
+// ending is how a connection is let go: end ends the SFTP session and
+// the SSH connection under it, within bound.
+type ending struct {
+	bound time.Duration
+	end   func(*sftp.Client, *ssh.Client) error
+}
 
-// Close ends the SFTP session and the SSH connection, within
-// vfs.CloseTimeout: the connection is closed when the bound passes,
+// sessionEnding closes the session, then the SSH connection, within
+// vfs.CloseTimeout.
+func sessionEnding() ending {
+	return ending{bound: vfs.CloseTimeout, end: func(c *sftp.Client, s *ssh.Client) error { return errors.Join(c.Close(), s.Close()) }}
+}
+
+// Close ends the SFTP session and the SSH connection, within its
+// ending's bound: the connection is closed when the bound passes,
 // whether or not the session let go of it.
 func (c *conn) Close() error {
-	return vfs.CloseWithin(func(context.Context) error { return endSession(c.c, c.ssh) }, c.tcp.Close)
+	return vfs.CloseWithin(c.ending.bound, func(context.Context) error { return c.ending.end(c.c, c.ssh) }, c.tcp.Close)
 }
 
 func pathErr(op, p string, err error) error {

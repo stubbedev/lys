@@ -145,11 +145,9 @@ func (s *stalling) Close() error {
 // Close gives up on a session that never answers, within its bound and
 // however much of the release that bound cuts short, one attempt made.
 func TestCloseGivesUpOnASessionThatNeverAnswers(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	s := &stalling{started: make(chan struct{}, 1), release: make(chan struct{})}
 	defer close(s.release)
-	c := &conn{s: s}
+	c := &conn{s: s, closeBound: 100 * time.Millisecond}
 	if err := c.Close(); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Close of a session that never answers = %v, want %v", err, context.DeadlineExceeded)
 	}

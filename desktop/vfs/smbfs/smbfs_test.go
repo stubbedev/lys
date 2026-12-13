@@ -355,8 +355,6 @@ func TestCloseEndsTheSession(t *testing.T) {
 // however much of the teardown that bound cuts short, and leaves the
 // connection closed.
 func TestCloseGivesUpOnAServerThatStopsAnswering(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	for _, stalling := range []struct {
 		name  string
 		cmd   uint16
@@ -368,10 +366,11 @@ func TestCloseGivesUpOnAServerThatStopsAnswering(t *testing.T) {
 		t.Run(stalling.name, func(t *testing.T) {
 			f := &fake{login: statusSuccess, listing: dirEntry("notes.txt", 0), stall: stalling.cmd, seen: make(chan struct{}, 1), ended: make(chan struct{}, 1)}
 			srv, _ := fakeServer(t, f)
-			c, err := Dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
+			c, err := dial(t.Context(), srv, vfs.Credentials{Password: "pw"})
 			if err != nil {
 				t.Fatal(err)
 			}
+			c.closeBound = 100 * time.Millisecond
 			if stalling.mount {
 				if _, err := c.ReadDir(t.Context(), "/docs"); err != nil {
 					t.Fatal(err)

@@ -92,21 +92,18 @@ func TestCloseQuitsEveryControlConnection(t *testing.T) {
 // however much of the goodbye that bound cuts short, and leaves the
 // control connection closed.
 func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	release := make(chan struct{})
 	defer close(release)
 	started := make(chan struct{}, 1)
 	var ran atomic.Int32
-	defer func(teardown func(control) error) { quit = teardown }(quit)
-	quit = func(control) error {
+	stalling := goodbye{bound: 100 * time.Millisecond, quit: func(control) error {
 		ran.Add(1)
 		started <- struct{}{}
 		<-release
 		return nil
-	}
+	}}
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", false)
-	c, err := Dial(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{})
+	c, err := connect(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{}, stalling)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,21 +129,18 @@ func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
 // cancelled operation no longer trusts, say goodbye within the same
 // bound: a server that stopped answering holds up neither.
 func TestADroppedControlConnectionGivesUpWithinItsBound(t *testing.T) {
-	defer func(bound time.Duration) { vfs.CloseTimeout = bound }(vfs.CloseTimeout)
-	vfs.CloseTimeout = 100 * time.Millisecond
 	release := make(chan struct{})
 	defer close(release)
 	var ran atomic.Int32
-	defer func(teardown func(control) error) { quit = teardown }(quit)
-	quit = func(control) error {
+	stalling := goodbye{bound: 100 * time.Millisecond, quit: func(control) error {
 		ran.Add(1)
 		<-release
 		return nil
-	}
+	}}
 	tcp, peer := net.Pipe()
 	defer peer.Close()
 	ctl := control{tcp: tcp}
-	if err := sayGoodbye(ctl); !errors.Is(err, context.DeadlineExceeded) {
+	if err := stalling.say(ctl); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a goodbye that never answers = %v, want %v", err, context.DeadlineExceeded)
 	}
 	if n := ran.Load(); n != 1 {
