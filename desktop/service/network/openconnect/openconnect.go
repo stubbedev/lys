@@ -260,31 +260,45 @@ func (h *handouts) forget(uuid string) {
 	delete(h.last, uuid)
 }
 
-// Authenticate signs into the profile's gateway and returns the secrets
-// the openconnect plugin asked for.
-//
-// requestNew is NM saying the secrets it had were rejected: the cached
-// cookie is dropped and the gateway signed into afresh. The stored
-// password is kept — NM's secrets are the cookie's derivatives, so their
-// rejection says nothing about the password; only the gateway refusing
-// the password itself drops it.
-//
-// unattended is an activation nobody is watching — a tunnel brought
-// back after a suspend. It gets the cached session if that is still
-// alive, and nothing else: no prompt, and no password posted, since a
-// gateway doing push MFA answers that with a push to a phone nobody is
-// looking at.
+// Cached is what NM said of the secrets it was last given.
+type Cached uint8
+
+const (
+	// CachedUntold is a request that says nothing against them.
+	CachedUntold Cached = iota
+	// CachedRejected is NM's REQUEST_NEW: the secrets it had were
+	// rejected. The cached cookie is dropped and the gateway signed into
+	// afresh. The stored password is kept: NM's secrets are the cookie's
+	// derivatives, so their rejection says nothing about the password;
+	// only the gateway refusing the password itself drops it.
+	CachedRejected
+)
+
+// Request is one sign-in NM asked for. An Unattended one, an
+// activation nobody is watching such as a tunnel brought back after a
+// suspend, gets the cached session if that is still alive, and nothing
+// else: no prompt, and no password posted, since a gateway doing push
+// MFA answers that with a push to a phone nobody is looking at.
+type Request struct {
+	Profile    Profile
+	Cached     Cached
+	Attendance secrets.Attendance
+}
+
+// Authenticate signs into the request's gateway and returns the secrets
+// the openconnect plugin asked for, asking prompter for what it needs.
 //
 // Errors are the secrets package's: a refusal
 // (*secrets.AuthenticationFailedError), a sign-in that did not finish
 // (*secrets.SignInIncompleteError), or a gateway this cannot follow
 // (*secrets.ProtocolUnsupportedError).
-func (s *Signer) Authenticate(ctx context.Context, p Profile, requestNew, unattended bool, prompter secrets.Prompter) (map[string]string, error) {
+func (s *Signer) Authenticate(ctx context.Context, r Request, prompter secrets.Prompter) (map[string]string, error) {
+	p := r.Profile
 	c := newClient(s.roots)
-	if cached, ok := s.reusableSession(ctx, p, requestNew, c); ok {
+	if cached, ok := s.reusableSession(ctx, p, r.Cached, c); ok {
 		return s.handOut(p.UUID, cached), nil
 	}
-	if unattended {
+	if r.Attendance == secrets.Unattended {
 		log.Printf("vpn: %s: no live VPN session to restore; waiting for a connect", p.Name)
 		return nil, incomplete("the VPN session has ended; connect again to sign in")
 	}
@@ -355,8 +369,8 @@ func secretsOf(s session) map[string]string {
 
 // reusableSession is the cached session to reuse, or false when there
 // is none — nothing is cached, or the cached one has stopped working.
-func (s *Signer) reusableSession(ctx context.Context, p Profile, requestNew bool, c *client) (session, bool) {
-	if requestNew {
+func (s *Signer) reusableSession(ctx context.Context, p Profile, said Cached, c *client) (session, bool) {
+	if said == CachedRejected {
 		s.cache.forgetSession(p.UUID)
 		return session{}, false
 	}

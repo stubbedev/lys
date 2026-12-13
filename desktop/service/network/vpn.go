@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/secrets"
 )
 
 // This file is VPN state and control with NetworkManager as the single
@@ -332,14 +333,14 @@ func (s *VPNService) Connect(ctx context.Context, uuid string) error {
 // connection across a suspend, but the session inside it died with the
 // machine, so the packets it claims to carry go nowhere.
 func (s *VPNService) restore(ctx context.Context, uuid string) error {
-	return s.activate(ctx, uuid, activation{unattended: true, reestablish: true})
+	return s.activate(ctx, uuid, activation{attendance: secrets.Unattended, reestablish: true})
 }
 
 // activation is how a tunnel is brought up: unattended when nobody is
 // there to answer a sign-in, and reestablishing when a tunnel that reads
 // connected is to be dialled again.
 type activation struct {
-	unattended  bool
+	attendance  secrets.Attendance
 	reestablish bool
 }
 
@@ -367,7 +368,7 @@ func (s *VPNService) activate(ctx context.Context, uuid string, how activation) 
 	s.update(e, func(e *vpnEntry) { e.turnedOff, e.detail = false, "" })
 	// Said before NM is asked: it can want the secrets before the call
 	// that starts the activation has returned.
-	if how.unattended {
+	if how.attendance == secrets.Unattended {
 		s.agent.ExpectUnattended(uuid)
 	}
 	active, err := s.nm.activate(ctx, path, rootPath, rootPath)

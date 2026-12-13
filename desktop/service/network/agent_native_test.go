@@ -27,7 +27,7 @@ func serveNative(t *testing.T, budget time.Duration) (*agentFixture, *openconnec
 	f := startFakeNM(t)
 	conn := f.client()
 	agent := NewAgent()
-	stopAgent, err := serveAgent(t.Context(), conn, &agentObject{agent: agent, signIn: nativeSignIn{signer}, budget: budget})
+	stopAgent, err := serveAgent(t.Context(), conn, &agentObject{agent: agent, signIn: signer, budget: budget})
 	must(t, err)
 	t.Cleanup(func() { must(t, stopAgent()) })
 	f.registered(t)

@@ -39,6 +39,17 @@ type Request struct {
 	Fields []Field
 }
 
+// Attendance is whether someone is there to answer a request: an
+// activation the user asked for is Attended, a tunnel brought back after
+// a suspend Unattended.
+type Attendance uint8
+
+// The two attendances.
+const (
+	Attended Attendance = iota
+	Unattended
+)
+
 // Prompter shows a Request and waits for the user. It returns the
 // values by key, or ok=false when the user dismissed the prompt or ctx
 // ended first (the request was withdrawn or timed out); the form goes

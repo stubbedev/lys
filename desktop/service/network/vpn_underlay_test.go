@@ -109,7 +109,7 @@ func TestATunnelOverALostNetworkIsReconnectingUntilTheAddressIsBack(t *testing.T
 
 func TestATunnelThatDroppedWhileTheNetworkWasGoneIsRestored(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return map[string]string{"cookie": "c"}, nil
 	})
 	up := stallWork(t, fx)

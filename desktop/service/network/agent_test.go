@@ -25,43 +25,21 @@ import (
 // it saw through Calls, Forgotten, and Callbacks.
 type fakeSignIn struct {
 	mu           sync.Mutex
-	unsupported  bool
 	authenticate signInFunc
 	forgotten    []string
 	callbacks    []string
 	waiting      bool
-	calls        []signInCall
+	calls        []openconnect.Request
 }
 
-type signInFunc func(ctx context.Context, p openconnect.Profile, requestNew, unattended bool, prompter secrets.Prompter) (map[string]string, error)
+type signInFunc func(ctx context.Context, r openconnect.Request, prompter secrets.Prompter) (map[string]string, error)
 
-// signInCall is one Authenticate the agent made.
-type signInCall struct {
-	profile    openconnect.Profile
-	requestNew bool
-	unattended bool
-}
-
-func (s *fakeSignIn) ProfileFrom(conn ConnectionDict, uuid, name string) (openconnect.Profile, bool) {
-	if variantString(conn["vpn"]["service-type"]) != openconnect.ServiceType {
-		return openconnect.Profile{}, false
-	}
-	data := stringDict(conn["vpn"]["data"])
-	return openconnect.Profile{UUID: uuid, Name: name, Gateway: data["gateway"], Protocol: data["protocol"]}, true
-}
-
-func (s *fakeSignIn) IsSupported(openconnect.Profile) bool {
+func (s *fakeSignIn) Authenticate(ctx context.Context, r openconnect.Request, prompter secrets.Prompter) (map[string]string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return !s.unsupported
-}
-
-func (s *fakeSignIn) Authenticate(ctx context.Context, p openconnect.Profile, requestNew, unattended bool, prompter secrets.Prompter) (map[string]string, error) {
-	s.mu.Lock()
-	s.calls = append(s.calls, signInCall{profile: p, requestNew: requestNew, unattended: unattended})
+	s.calls = append(s.calls, r)
 	fn := s.authenticate
 	s.mu.Unlock()
-	return fn(ctx, p, requestNew, unattended, prompter)
+	return fn(ctx, r, prompter)
 }
 
 func (s *fakeSignIn) Forget(uuid string) {
@@ -84,19 +62,13 @@ func (s *fakeSignIn) onAuthenticate(fn signInFunc) {
 	s.authenticate = fn
 }
 
-func (s *fakeSignIn) setUnsupported() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.unsupported = true
-}
-
 func (s *fakeSignIn) setWaiting() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.waiting = true
 }
 
-func (s *fakeSignIn) Calls() []signInCall {
+func (s *fakeSignIn) Calls() []openconnect.Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.calls)
@@ -116,8 +88,8 @@ func (s *fakeSignIn) Callbacks() []string {
 
 // silentGateway is a sign-in that reaches the gateway and then waits
 // on it until its context ends.
-func silentGateway(reached chan<- struct{}) func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
-	return func(ctx context.Context, _ openconnect.Profile, _, _ bool, _ secrets.Prompter) (map[string]string, error) {
+func silentGateway(reached chan<- struct{}) signInFunc {
+	return func(ctx context.Context, _ openconnect.Request, _ secrets.Prompter) (map[string]string, error) {
 		reached <- struct{}{}
 		<-ctx.Done()
 		return nil, &secrets.SignInIncompleteError{Reason: "gateway went quiet"}
@@ -454,7 +426,7 @@ func TestAgentSaveAndDeleteSecretsAreAcceptedNoOps(t *testing.T) {
 
 func TestAgentSignsIntoOpenconnectAndNestsTheCookie(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return map[string]string{"cookie": "c00kie", "gateway": "vpn.example.com"}, nil
 	})
 	fx.agent.setFailure(&AuthFailure{UUID: "work", Reason: "stale"})
@@ -469,10 +441,10 @@ func TestAgentSignsIntoOpenconnectAndNestsTheCookie(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("sign-ins = %+v, want one", calls)
 	}
-	if p := calls[0].profile; p.UUID != "work" || p.Protocol != "gp" || calls[0].unattended {
-		t.Errorf("sign-in for %+v unattended=%v", p, calls[0].unattended)
+	if p := calls[0].Profile; p.UUID != "work" || p.Protocol != "gp" || calls[0].Attendance != secrets.Attended {
+		t.Errorf("sign-in for %+v attendance=%v", p, calls[0].Attendance)
 	}
-	if !calls[0].requestNew {
+	if calls[0].Cached != openconnect.CachedRejected {
 		t.Error("REQUEST_NEW did not reach the sign-in")
 	}
 	if _, ok := fx.agent.Failure(); ok {
@@ -482,7 +454,7 @@ func TestAgentSignsIntoOpenconnectAndNestsTheCookie(t *testing.T) {
 
 func TestAgentPublishesTheGatewaysWordingOnARefusal(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return nil, &secrets.AuthenticationFailedError{Reason: "Invalid username or password"}
 	})
 	_, err := fx.nm.getSecrets(context.Background(), fx.name, gpConnection("work"), settingPath(1), "vpn", nil, flagAllowInteraction)
@@ -497,7 +469,7 @@ func TestAgentPublishesTheGatewaysWordingOnARefusal(t *testing.T) {
 
 func TestAgentLeavesAGatewayItCannotFollowToAnotherAgent(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return nil, &secrets.ProtocolUnsupportedError{Reason: "unknown login form"}
 	})
 	_, err := fx.nm.getSecrets(context.Background(), fx.name, gpConnection("work"), settingPath(1), "vpn", nil, flagAllowInteraction)
@@ -508,8 +480,8 @@ func TestAgentLeavesAGatewayItCannotFollowToAnotherAgent(t *testing.T) {
 		t.Error("a hand-off to another agent was reported as a failed sign-in")
 	}
 
-	fx.signIn.setUnsupported()
-	_, err = fx.nm.getSecrets(context.Background(), fx.name, gpConnection("work"), settingPath(1), "vpn", nil, flagAllowInteraction)
+	byPlugin := vpnConnection("work", "Work", openconnect.ServiceType, map[string]string{"gateway": "vpn.example.com", "protocol": "gp", openconnect.SignInKey: "plugin"})
+	_, err = fx.nm.getSecrets(context.Background(), fx.name, byPlugin, settingPath(1), "vpn", nil, flagAllowInteraction)
 	if errName(err) != errNoSecrets || !strings.Contains(errText(err), "no native sign-in for openconnect protocol gp") {
 		t.Fatalf("unsupported protocol: err = %v", err)
 	}
@@ -582,7 +554,7 @@ func TestANewRequestForTheSameSettingSupersedesTheOld(t *testing.T) {
 
 func TestASignInThatOutlastsNetworkManagersPatienceIsEndedAndSaysWhy(t *testing.T) {
 	fx := serveFixture(t, 300*time.Millisecond)
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		// Ignores its context: the budget must not depend on the
 		// sign-in noticing.
 		time.Sleep(5 * time.Second)
@@ -664,14 +636,14 @@ func TestNobodyIsShownAFormForAnActivationNobodyIsWatching(t *testing.T) {
 
 func TestAnUnattendedSignInIsToldSo(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return map[string]string{"cookie": "c"}, nil
 	})
 	fx.agent.ExpectUnattended("work")
 	if _, err := fx.nm.getSecrets(context.Background(), fx.name, gpConnection("work"), settingPath(1), "vpn", nil, flagAllowInteraction); err != nil {
 		t.Fatal(err)
 	}
-	if calls := fx.signIn.Calls(); len(calls) != 1 || !calls[0].unattended {
+	if calls := fx.signIn.Calls(); len(calls) != 1 || calls[0].Attendance != secrets.Unattended {
 		t.Error("the restore's sign-in was not told nobody is watching")
 	}
 }
@@ -680,13 +652,13 @@ func TestARestoresWordThatNobodyIsWatchingHoldsForOneRequest(t *testing.T) {
 	a := NewAgent()
 	now := time.Now()
 	a.expectUnattendedAt("work", now)
-	if !a.takeUnattended("work", now) {
+	if a.takeAttendance("work", now) != secrets.Unattended {
 		t.Fatal("the mark did not hold")
 	}
-	if a.takeUnattended("work", now) {
+	if a.takeAttendance("work", now) == secrets.Unattended {
 		t.Error("the mark was not used up")
 	}
-	if a.takeUnattended("home", now) {
+	if a.takeAttendance("home", now) == secrets.Unattended {
 		t.Error("an unmarked profile was unattended")
 	}
 }
@@ -695,12 +667,12 @@ func TestAClickOrAMarkGoneStaleIsAttended(t *testing.T) {
 	a := NewAgent()
 	a.ExpectUnattended("work")
 	a.ExpectAttended("work")
-	if a.takeUnattended("work", time.Now()) {
+	if a.takeAttendance("work", time.Now()) == secrets.Unattended {
 		t.Error("a click stayed unattended")
 	}
 	now := time.Now()
 	a.expectUnattendedAt("work", now)
-	if a.takeUnattended("work", now.Add(unattendedWindow+time.Second)) {
+	if a.takeAttendance("work", now.Add(unattendedWindow+time.Second)) == secrets.Unattended {
 		t.Error("a mark outlived the activation it was made for")
 	}
 }

@@ -36,7 +36,7 @@ type Service struct {
 func Start(ctx context.Context, conn *dbus.Conn, vault Vault, signIn *openconnect.Signer) (*Service, error) {
 	return start(ctx, conn, startDeps{
 		owner:  ownerName(ctx, userdb.SocketPath),
-		signIn: nativeSignIn{signIn},
+		signIn: signIn,
 		vault:  vault,
 		timing: defaultResumeTiming,
 	})

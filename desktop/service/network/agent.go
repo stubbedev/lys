@@ -354,15 +354,18 @@ func (a *Agent) ExpectAttended(uuid string) {
 	a.mu.Unlock()
 }
 
-// takeUnattended reports whether this profile's request is the
-// unattended one. The mark is used up either way: it speaks for one
+// takeAttendance is whether someone is there to answer this profile's
+// request. An unattended mark is used up either way: it speaks for one
 // activation, not for every request after it.
-func (a *Agent) takeUnattended(uuid string, now time.Time) bool {
+func (a *Agent) takeAttendance(uuid string, now time.Time) secrets.Attendance {
 	a.mu.Lock()
 	at, ok := a.unattended[uuid]
 	delete(a.unattended, uuid)
 	a.mu.Unlock()
-	return ok && now.Sub(at) <= unattendedWindow
+	if ok && now.Sub(at) <= unattendedWindow {
+		return secrets.Unattended
+	}
+	return secrets.Attended
 }
 
 // begin registers a request as in flight until done is called, and
@@ -461,14 +464,14 @@ func (o *agentObject) DeleteSecrets(ConnectionDict, dbus.ObjectPath) *dbus.Error
 func (o *agentObject) secretsFor(ctx context.Context, connection ConnectionDict, setting string, hints []string, flags uint32) (ConnectionDict, *dbus.Error) {
 	r := dictReader(connection)
 	uuid, name := r.str("connection", "uuid"), r.str("connection", "id")
-	unattended := o.agent.takeUnattended(uuid, time.Now())
+	attendance := o.agent.takeAttendance(uuid, time.Now())
 	// A new request for the profile means the last answer did not
 	// connect it: it is no longer worth keeping.
 	o.agent.unwatch(uuid)
 
 	if setting == "vpn" && o.signIn != nil {
-		if vpn, ok := o.signIn.ProfileFrom(connection, uuid, name); ok {
-			return o.vpnSecrets(ctx, vpn, setting, flags, unattended)
+		if vpn, ok := openconnect.ProfileFrom(connection, uuid, name); ok {
+			return o.vpnSecrets(ctx, setting, openconnect.Request{Profile: vpn, Cached: cachedFrom(flags), Attendance: attendance})
 		}
 	}
 
@@ -483,7 +486,7 @@ func (o *agentObject) secretsFor(ctx context.Context, connection ConnectionDict,
 	}
 	// A form nobody is there to fill in would sit on screen until the
 	// budget ran out, and fail the activation just the same.
-	if unattended {
+	if attendance == secrets.Unattended {
 		return nil, agentError(errUserCanceled, "nobody was there to answer; connect again to sign in")
 	}
 	if fields == nil {
@@ -550,8 +553,9 @@ func (o *agentObject) offerOnceConnected(uuid, name string, values map[string]st
 // tell NM: NoSecrets passes the request on, UserCanceled fails the
 // activation with a reason the row shows, and a success clears the
 // row's failure.
-func (o *agentObject) vpnSecrets(ctx context.Context, vpn openconnect.Profile, setting string, flags uint32, unattended bool) (ConnectionDict, *dbus.Error) {
-	if !o.signIn.IsSupported(vpn) {
+func (o *agentObject) vpnSecrets(ctx context.Context, setting string, r openconnect.Request) (ConnectionDict, *dbus.Error) {
+	vpn := r.Profile
+	if !openconnect.IsSupported(vpn) {
 		return nil, agentError(errNoSecrets, "no native sign-in for openconnect protocol "+vpn.Protocol)
 	}
 	budget, cancel := context.WithTimeout(ctx, o.budget)
@@ -562,7 +566,7 @@ func (o *agentObject) vpnSecrets(ctx context.Context, vpn openconnect.Profile, s
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		values, err := o.signIn.Authenticate(budget, vpn, flags&flagRequestNew != 0, unattended, o.agent)
+		values, err := o.signIn.Authenticate(budget, r, o.agent)
 		done <- outcome{values: values, err: err}
 	}()
 	var res outcome
@@ -589,6 +593,15 @@ func (o *agentObject) vpnSecrets(ctx context.Context, vpn openconnect.Profile, s
 	log.Printf("network: %s: VPN sign-in failed: %v", vpn.Name, res.err)
 	o.agent.setFailure(&AuthFailure{UUID: vpn.UUID, Reason: res.err.Error()})
 	return nil, agentError(errUserCanceled, res.err.Error())
+}
+
+// cachedFrom is what a request's flags say of the secrets NM was last
+// given.
+func cachedFrom(flags uint32) openconnect.Cached {
+	if flags&flagRequestNew != 0 {
+		return openconnect.CachedRejected
+	}
+	return openconnect.CachedUntold
 }
 
 // replyMap shapes the answer the way the setting expects. A VPN's

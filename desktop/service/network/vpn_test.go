@@ -221,7 +221,7 @@ func TestAFailedAttemptKeepsItsReason(t *testing.T) {
 
 func TestTheGatewaysOwnReasonOutranksNetworkManagersGenericOne(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return nil, &secrets.AuthenticationFailedError{Reason: "Invalid username or password"}
 	})
 	must(t, fx.svc.VPN.Connect(t.Context(), "work"))
@@ -255,7 +255,7 @@ func TestARefusedActivationFailsTheRowWithNMsWords(t *testing.T) {
 		t.Errorf("row = %+v", row)
 	}
 	// A refusal leaves no unattended mark behind for a later click.
-	if fx.svc.Agent.takeUnattended("office", time.Now()) {
+	if fx.svc.Agent.takeAttendance("office", time.Now()) == secrets.Unattended {
 		t.Error("a refused restore left its mark")
 	}
 }
@@ -443,7 +443,7 @@ func (fx *serviceFixture) deactivations() []dbus.ObjectPath {
 // nothing, which is what a laptop that slept on a VPN came back to.
 func TestATunnelStillUpAfterAWakeIsDialledAgain(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return map[string]string{"cookie": "c"}, nil
 	})
 	stale := fx.nm.startActive("work", ActiveActivated)
@@ -480,7 +480,7 @@ func TestConnectingATunnelThatIsUpDialsNothing(t *testing.T) {
 
 func TestATunnelUpAtSuspendIsBroughtBackUnattendedOnWake(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work"), gpConnection("idle")))
-	fx.signIn.onAuthenticate(func(context.Context, openconnect.Profile, bool, bool, secrets.Prompter) (map[string]string, error) {
+	fx.signIn.onAuthenticate(func(context.Context, openconnect.Request, secrets.Prompter) (map[string]string, error) {
 		return map[string]string{"cookie": "c"}, nil
 	})
 	up := fx.nm.startActive("work", ActiveActivated)
@@ -502,7 +502,7 @@ func TestATunnelUpAtSuspendIsBroughtBackUnattendedOnWake(t *testing.T) {
 	}
 	// The activation was said to have nobody watching.
 	_, _ = fx.nm.getSecrets(t.Context(), fx.conn.Names()[0], gpConnection("work"), settingPath(1), "vpn", nil, flagAllowInteraction)
-	if calls := fx.signIn.Calls(); len(calls) != 1 || !calls[0].unattended {
+	if calls := fx.signIn.Calls(); len(calls) != 1 || calls[0].Attendance != secrets.Unattended {
 		t.Errorf("sign-ins = %+v, want one unattended", calls)
 	}
 }

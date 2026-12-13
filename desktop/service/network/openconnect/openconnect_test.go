@@ -208,7 +208,7 @@ func TestARejectedSessionCostsTheCookieButNotThePassword(t *testing.T) {
 	signer := testSigner(t)
 	signer.cache.storeSession("request-new", testSession())
 	signer.cache.storePassword("request-new", "hunter2")
-	if _, ok := signer.reusableSession(context.Background(), gpProfile("request-new", "127.0.0.1:1"), true, newClient(signer.roots)); ok {
+	if _, ok := signer.reusableSession(context.Background(), gpProfile("request-new", "127.0.0.1:1"), CachedRejected, newClient(signer.roots)); ok {
 		t.Error("a rejected session was handed out again")
 	}
 	if _, ok := signer.cache.session("request-new"); ok {
@@ -227,7 +227,7 @@ func TestAnUnreachableGatewayDoesNotCostTheStoredPassword(t *testing.T) {
 	signer.cache.storePassword("unreachable-password", "hunter2")
 	p := gpProfile("unreachable-password", "127.0.0.1:1")
 	p.Username = "alice"
-	_, err := signer.Authenticate(context.Background(), p, false, false, &fakePrompter{})
+	_, err := signer.Authenticate(context.Background(), Request{Profile: p}, &fakePrompter{})
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok {
 		t.Errorf("err = %#v", err)
 	}
@@ -242,7 +242,7 @@ func TestAnUnreachableGatewayDoesNotCostTheCachedCookie(t *testing.T) {
 	signer := testSigner(t)
 	unreachable := session{cookie: "authcookie=abc&portal=vpn.example.com&user=alice&domain=example", host: "127.0.0.1:1", gwcert: "pin-sha256:AAAA"}
 	signer.cache.storeSession("probe-unreachable", unreachable)
-	if got, ok := signer.reusableSession(context.Background(), gpProfile("probe-unreachable", "127.0.0.1:1"), false, newClient(signer.roots)); !ok || got != unreachable {
+	if got, ok := signer.reusableSession(context.Background(), gpProfile("probe-unreachable", "127.0.0.1:1"), CachedUntold, newClient(signer.roots)); !ok || got != unreachable {
 		t.Errorf("session = %+v, %v", got, ok)
 	}
 	if got, ok := signer.cache.session("probe-unreachable"); !ok || got != unreachable {
@@ -255,7 +255,7 @@ func TestAnUnattendedRestoreHandsBackTheCachedSession(t *testing.T) {
 	cached := session{cookie: "authcookie=abc", host: "127.0.0.1:1", gwcert: "pin-sha256:AAAA"}
 	signer.cache.storeSession("unattended-cached", cached)
 	prompter := &fakePrompter{}
-	got, err := signer.Authenticate(context.Background(), gpProfile("unattended-cached", "127.0.0.1:1"), false, true, prompter)
+	got, err := signer.Authenticate(context.Background(), Request{Profile: gpProfile("unattended-cached", "127.0.0.1:1"), Attendance: secrets.Unattended}, prompter)
 	if err != nil || got["cookie"] != cached.cookie {
 		t.Errorf("secrets = %v, %v", got, err)
 	}
@@ -277,7 +277,7 @@ func TestAnUnattendedRestoreWithNoSessionSignsNobodyIn(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := signer.Authenticate(ctx, p, false, true, prompter)
+	_, err := signer.Authenticate(ctx, Request{Profile: p, Attendance: secrets.Unattended}, prompter)
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok || ctx.Err() != nil {
 		t.Errorf("err = %#v (ctx %v)", err, ctx.Err())
 	}
@@ -302,7 +302,7 @@ func TestAConnectSomeoneAskedForSignsInWhenTheSessionIsGone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := signer.Authenticate(ctx, p, false, false, &fakePrompter{})
+		_, err := signer.Authenticate(ctx, Request{Profile: p}, &fakePrompter{})
 		done <- err
 	}()
 	gateway.Reached(t)
@@ -342,7 +342,7 @@ func TestAGatewayRefusedCookieIsDroppedInsteadOfHandedOut(t *testing.T) {
 	signer := testSigner(t)
 	dead := session{cookie: "authcookie=EXPIRED&portal=127.0.0.1&user=alice&domain=example", host: g.addr, gwcert: fakePin}
 	signer.cache.storeSession("mock-refused", dead)
-	if _, ok := signer.reusableSession(context.Background(), gpProfile("mock-refused", g.addr), false, newClient(signer.roots)); ok {
+	if _, ok := signer.reusableSession(context.Background(), gpProfile("mock-refused", g.addr), CachedUntold, newClient(signer.roots)); ok {
 		t.Error("a cookie the gateway refused was handed to NM")
 	}
 	if _, ok := signer.cache.session("mock-refused"); ok {
@@ -355,7 +355,7 @@ func TestAGatewayAcceptedCookieIsStillReused(t *testing.T) {
 	signer := testSigner(t)
 	live := gpFakeSignIn(t, signer, g.addr)
 	signer.cache.storeSession("mock-accepted", live)
-	if got, ok := signer.reusableSession(context.Background(), gpProfile("mock-accepted", g.addr), false, newClient(signer.roots)); !ok || got != live {
+	if got, ok := signer.reusableSession(context.Background(), gpProfile("mock-accepted", g.addr), CachedUntold, newClient(signer.roots)); !ok || got != live {
 		t.Errorf("session = %+v, %v", got, ok)
 	}
 }
@@ -367,7 +367,7 @@ func TestAFullGlobalProtectSignInCachesTheSessionAndTheTypedPassword(t *testing.
 		{"user": fakeUser, "passwd": fakePassword},
 		{"passwd": fakeChallengeAnswer},
 	}}
-	got, err := signer.Authenticate(context.Background(), gpProfile("mock-full", g.addr), false, false, codes)
+	got, err := signer.Authenticate(context.Background(), Request{Profile: gpProfile("mock-full", g.addr)}, codes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestAFullGlobalProtectSignInCachesTheSessionAndTheTypedPassword(t *testing.
 	// again because the plugin refused it. The sign-in runs afresh.
 	again := &sequencePrompter{rounds: []map[string]string{{"passwd": fakeChallengeAnswer}}}
 	p := alice("mock-full", g.addr)
-	if _, err := signer.Authenticate(context.Background(), p, false, false, again); err != nil {
+	if _, err := signer.Authenticate(context.Background(), Request{Profile: p}, again); err != nil {
 		t.Fatal(err)
 	}
 	if len(again.shown) != 1 {
@@ -420,7 +420,7 @@ func TestARefusedPasswordIsForgotten(t *testing.T) {
 	g := startGateway(t, modeForm)
 	signer := testSigner(t)
 	signer.cache.storePassword("mock-bad-password", "wrong")
-	_, err := signer.Authenticate(context.Background(), alice("mock-bad-password", g.addr), false, false, &fakePrompter{})
+	_, err := signer.Authenticate(context.Background(), Request{Profile: alice("mock-bad-password", g.addr)}, &fakePrompter{})
 	if !secrets.DiscreditsPassword(err) {
 		t.Errorf("err = %#v", err)
 	}
@@ -437,7 +437,7 @@ func TestAGatewaysInternalErrorKeepsThePassword(t *testing.T) {
 	signer.cache.storePassword("mock-internal-error", "hunter2")
 	p := gpProfile("mock-internal-error", g.addr)
 	p.Username = fakeTroubledUser
-	_, err := signer.Authenticate(context.Background(), p, false, false, &fakePrompter{})
+	_, err := signer.Authenticate(context.Background(), Request{Profile: p}, &fakePrompter{})
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok || !strings.Contains(err.Error(), "Internal error") {
 		t.Errorf("err = %#v", err)
 	}
@@ -451,7 +451,7 @@ func TestARefusedCodeKeepsThePasswordThatWasAccepted(t *testing.T) {
 	signer := testSigner(t)
 	signer.cache.storePassword("mock-bad-code", "hunter2")
 	prompter := &challengeAnswering{code: "000000"}
-	_, err := signer.Authenticate(context.Background(), alice("mock-bad-code", g.addr), false, false, prompter)
+	_, err := signer.Authenticate(context.Background(), Request{Profile: alice("mock-bad-code", g.addr)}, prompter)
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok {
 		t.Errorf("err = %#v", err)
 	}
@@ -467,7 +467,7 @@ func TestADismissedChallengeIsASignInThatDidNotFinish(t *testing.T) {
 	g := startGateway(t, modeForm)
 	signer := testSigner(t)
 	signer.cache.storePassword("mock-dismissed", fakePassword)
-	_, err := signer.Authenticate(context.Background(), alice("mock-dismissed", g.addr), false, false, &fakePrompter{dismiss: true})
+	_, err := signer.Authenticate(context.Background(), Request{Profile: alice("mock-dismissed", g.addr)}, &fakePrompter{dismiss: true})
 	if err == nil || err.Error() != "sign-in dismissed" {
 		t.Errorf("err = %v", err)
 	}
@@ -479,7 +479,7 @@ func TestADismissedChallengeIsASignInThatDidNotFinish(t *testing.T) {
 func TestAPromptWithNoUsernameIsARefusal(t *testing.T) {
 	g := startGateway(t, modeForm)
 	signer := testSigner(t)
-	_, err := signer.Authenticate(context.Background(), gpProfile("mock-no-user", g.addr), false, false,
+	_, err := signer.Authenticate(context.Background(), Request{Profile: gpProfile("mock-no-user", g.addr)},
 		&fakePrompter{answers: map[string]string{"passwd": fakePassword}})
 	if !secrets.DiscreditsPassword(err) || err.Error() != "no username given" {
 		t.Errorf("err = %v", err)
@@ -490,7 +490,7 @@ func TestASAMLPortalIsRefusedBeforeAnyCredentialsArePosted(t *testing.T) {
 	g := startGateway(t, modeSAML)
 	signer := testSigner(t)
 	prompter := &fakePrompter{}
-	_, err := signer.Authenticate(context.Background(), gpProfile("mock-saml", g.addr), false, false, prompter)
+	_, err := signer.Authenticate(context.Background(), Request{Profile: gpProfile("mock-saml", g.addr)}, prompter)
 	if err == nil || !strings.Contains(err.Error(), "SAML sign-in") || strings.Contains(err.Error(), "no GlobalProtect gateway") {
 		t.Errorf("err = %v", err)
 	}
@@ -511,7 +511,7 @@ func TestASAMLPortalSignsInThroughTheBrowserWhenTheProfileAsks(t *testing.T) {
 		"<saml-username>"+fakeSAMLUser+"</saml-username><prelogin-cookie>"+fakeSAMLCookie+"</prelogin-cookie>"))
 	p := gpProfile("mock-saml-sso", g.addr)
 	p.SSO = true
-	got, err := signer.Authenticate(context.Background(), p, false, false, &fakePrompter{})
+	got, err := signer.Authenticate(context.Background(), Request{Profile: p}, &fakePrompter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ func TestAnAnyConnectProfileRoutesToItsOwnSignIn(t *testing.T) {
 	prompter := &fakePrompter{answers: map[string]string{
 		"username": fakeUser, "password": fakePassword, "secondary_password": fakeChallengeAnswer,
 	}}
-	got, err := signer.Authenticate(context.Background(), profileFor("route-ac", "anyconnect", g.addr), false, false, prompter)
+	got, err := signer.Authenticate(context.Background(), Request{Profile: profileFor("route-ac", "anyconnect", g.addr)}, prompter)
 	if err != nil || got["cookie"] != "webvpn=SESSIONVALUE" {
 		t.Errorf("secrets = %v, %v", got, err)
 	}
@@ -545,13 +545,13 @@ func TestAnAnyConnectProfileRoutesToItsOwnSignIn(t *testing.T) {
 	// A reconnect well after the handout gets the cached session back,
 	// without a GlobalProtect probe or any request to the gateway.
 	signer.handed.record("route-ac", handout{cookie: got["cookie"], at: time.Now().Add(-2 * retryWindow)})
-	again, err := signer.Authenticate(context.Background(), profileFor("route-ac", "anyconnect", g.addr), false, false, &fakePrompter{dismiss: true})
+	again, err := signer.Authenticate(context.Background(), Request{Profile: profileFor("route-ac", "anyconnect", g.addr)}, &fakePrompter{dismiss: true})
 	if err != nil || again["cookie"] != got["cookie"] || len(g.requests()) != seen {
 		t.Errorf("reconnect = %v, %v (%d requests)", again, err, len(g.requests())-seen)
 	}
 
 	// Asked again at once, the cookie is spent, and a fresh sign-in runs.
-	if _, err := signer.Authenticate(context.Background(), profileFor("route-ac", "anyconnect", g.addr), false, false, &fakePrompter{dismiss: true}); err == nil {
+	if _, err := signer.Authenticate(context.Background(), Request{Profile: profileFor("route-ac", "anyconnect", g.addr)}, &fakePrompter{dismiss: true}); err == nil {
 		t.Error("a cookie handed out moments ago was handed out again")
 	}
 	if _, ok := signer.cache.session("route-ac"); ok {
@@ -565,7 +565,7 @@ func TestAnUnsupportedGatewayIsLeftToTheNextAgentWithThePasswordKept(t *testing.
 	signer.cache.storePassword("route-unsupported", fakePassword)
 	p := profileFor("route-unsupported", "anyconnect", g.addr)
 	p.Username = fakeUser
-	_, err := signer.Authenticate(context.Background(), p, false, false, &fakePrompter{})
+	_, err := signer.Authenticate(context.Background(), Request{Profile: p}, &fakePrompter{})
 	if _, ok := errors.AsType[*secrets.ProtocolUnsupportedError](err); !ok {
 		t.Errorf("err = %#v", err)
 	}
