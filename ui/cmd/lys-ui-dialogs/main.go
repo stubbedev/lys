@@ -90,9 +90,9 @@ func run() error {
 		return err
 	}))
 	dialogs.Append(button("prompt", func() error {
-		_, err := application.PromptDialog(w, "Name the pet", "Give it a name:", "", false, func(text string) {
+		_, err := application.PromptDialog(w, app.PromptConfig{Title: "Name the pet", Message: "Give it a name:", OnText: func(text string) {
 			say("prompt answered %q", text)
-		})
+		}})
 		return err
 	}))
 	dialogs.Append(button("color", func() error {
