@@ -835,13 +835,17 @@ func (p *parser) card(a At[string]) string {
 
 var xkbItem = regexp.MustCompile(`^[^\s,]+$`)
 
-func (p *parser) xkbList(a At[string], key string, blanks bool) []string {
+func xkbItemOrBlank(item string) bool {
+	return item == "" || xkbItem.MatchString(item)
+}
+
+func (p *parser) xkbList(a At[string], key string, valid func(item string) bool) []string {
 	if a.V == "" {
 		return nil
 	}
 	items := strings.Split(a.V, ",")
 	for _, item := range items {
-		if !xkbItem.MatchString(item) && (!blanks || item != "") {
+		if !valid(item) {
 			p.fail(a.Line, key, "%q is not a comma-separated list of XKB names without spaces", a.V)
 			return nil
 		}
@@ -858,9 +862,9 @@ func (p *parser) xkbName(a At[string], key string) {
 func (p *parser) keyboard(r rawXkb, key string) xkb.Names {
 	p.xkbName(r.Rules, key+".rules")
 	p.xkbName(r.Model, key+".model")
-	layouts := p.xkbList(r.Layout, key+".layout", false)
-	variants := p.xkbList(r.Variant, key+".variant", true)
-	p.xkbList(r.Options, key+".options", false)
+	layouts := p.xkbList(r.Layout, key+".layout", xkbItem.MatchString)
+	variants := p.xkbList(r.Variant, key+".variant", xkbItemOrBlank)
+	p.xkbList(r.Options, key+".options", xkbItem.MatchString)
 	if len(layouts) > 0 && len(variants) > len(layouts) {
 		p.fail(r.Variant.Line, key+".variant", "%q names %d variants for %d layouts", r.Variant.V, len(variants), len(layouts))
 	}
