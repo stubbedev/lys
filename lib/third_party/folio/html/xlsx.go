@@ -154,15 +154,21 @@ func (c *xlsx) readShared() {
 }
 
 // xlsxSheetLayout is what a sheet says of its grid: whether it shows
-// gridlines, its columns' widths and which are hidden, and its rows'
-// default height.
+// gridlines, its columns' widths and which are hidden, its rows'
+// default height, and how many of its first columns and rows its view
+// freezes.
 type xlsxSheetLayout struct {
-	grid      bool
-	defColPx  int
-	colPx     []int
-	colHidden []bool
-	rowPx     int
+	grid                   bool
+	defColPx               int
+	colPx                  []int
+	colHidden              []bool
+	rowPx                  int
+	frozenCols, frozenRows int
 }
+
+// xlsxFreezeLine is the line a sheet's view draws along the edge of its
+// frozen columns and rows.
+const xlsxFreezeLine = "1px solid #404040"
 
 // layoutOf reads a sheet's view, its default sizes and its columns, as
 // many as cols counts.
@@ -171,6 +177,14 @@ func layoutOf(root *xnode, cols int) xlsxSheetLayout {
 	if v := root.child("sheetViews").child("sheetView"); v != nil {
 		if g := v.at("showGridLines"); g == "0" || g == "false" {
 			l.grid = false
+		}
+		if p := v.child("pane"); p.at("state") == "frozen" || p.at("state") == "frozenSplit" {
+			if n, err := strconv.Atoi(p.at("xSplit")); err == nil && n > 0 && n < xlsxMaxCols {
+				l.frozenCols = n
+			}
+			if n, err := strconv.Atoi(p.at("ySplit")); err == nil && n > 0 && n < xlsxMaxRows {
+				l.frozenRows = n
+			}
 		}
 	}
 	def := xlsxDefaultColPx
@@ -313,7 +327,10 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	l := layoutOf(root, lastCol+1)
 	cfs := c.conditionalFormats(root, vals)
 	dressed := tableDress(tables)
-	dress := func(at [2]int) xlsxDress { return xlsxDress{mark: marks[at], cf: cfs[at], table: dressed[at]} }
+	dress := func(at [2]int) xlsxDress {
+		return xlsxDress{mark: marks[at], cf: cfs[at], table: dressed[at],
+			frozenRight: at[0] == l.frozenCols-1, frozenBelow: at[1] == l.frozenRows}
+	}
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
 	blanks := xlsxBlanks{c: c, l: l, merged: merged, dress: dress}
@@ -457,7 +474,7 @@ func (k xlsxBlanks) cell(b *strings.Builder, col, at, h int) {
 		b.WriteString("<td></td>")
 		return
 	}
-	b.WriteString(`<td style="` + esc(joinCSS(d.table.borderCSS(), k.c.background(xlsxStyle{}, d, k.l.colPx[col], h))) + `"></td>`)
+	b.WriteString(`<td style="` + esc(joinCSS(d.table.borderCSS(), d.freezeCSS(), k.c.background(xlsxStyle{}, d, k.l.colPx[col], h))) + `"></td>`)
 }
 
 // xlsxMerges is which cells a merged range covers and how far the first goes.
@@ -517,15 +534,32 @@ const (
 var xlsxGeneral = parseNumFormat("General", nil)
 
 // xlsxDress is what dresses a cell beyond its own style: its marks, its
-// conditional formats and its table's style.
+// conditional formats, its table's style, and whether the sheet's
+// frozen columns end at its right or its frozen rows below it.
 type xlsxDress struct {
-	mark  xlsxMark
-	cf    xlsxCF
-	table xlsxTableCell
+	mark                     xlsxMark
+	cf                       xlsxCF
+	table                    xlsxTableCell
+	frozenRight, frozenBelow bool
 }
 
 // none reports a cell nothing dresses.
-func (d xlsxDress) none() bool { return d.mark.none() && d.cf == (xlsxCF{}) && d.table == (xlsxTableCell{}) }
+func (d xlsxDress) none() bool {
+	return d.mark.none() && d.cf == (xlsxCF{}) && d.table == (xlsxTableCell{}) && !d.frozenRight && !d.frozenBelow
+}
+
+// freezeCSS is the CSS of the line along the edge of the sheet's frozen
+// columns and rows the cell lies on.
+func (d xlsxDress) freezeCSS() string {
+	var css []string
+	if d.frozenRight {
+		css = append(css, "border-right:"+xlsxFreezeLine)
+	}
+	if d.frozenBelow {
+		css = append(css, "border-bottom:"+xlsxFreezeLine)
+	}
+	return strings.Join(css, ";")
+}
 
 // cell writes a cell spanning span, w by h pixels, its text a link to
 // href unless that is "", dressed as d says: its table's style under
@@ -548,7 +582,7 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 	if !style.ownFont {
 		font = joinCSS(font, d.table.font)
 	}
-	css := []string{font, d.table.borderCSS(), style.border, style.align, c.background(style, d, w, h)}
+	css := []string{font, d.table.borderCSS(), style.border, d.freezeCSS(), style.align, c.background(style, d, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:
