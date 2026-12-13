@@ -192,23 +192,21 @@ func TestClientReportsAFailedStatus(t *testing.T) {
 }
 
 func TestDefaultServer(t *testing.T) {
-	t.Setenv("CUPS_SERVER", "/custom.sock")
-	if got := DefaultServer(); got != "/custom.sock" {
+	env := map[string]string{"CUPS_SERVER": "/custom.sock"}
+	getenv := func(key string) string { return env[key] }
+	absent := []string{filepath.Join(sockdir.Dir(t), "absent.sock")}
+	if got := defaultServer(getenv, absent); got != "/custom.sock" {
 		t.Errorf("with CUPS_SERVER = %q", got)
 	}
-	t.Setenv("CUPS_SERVER", "")
-	saved := defaultSockets
-	defer func() { defaultSockets = saved }()
-	defaultSockets = []string{filepath.Join(sockdir.Dir(t), "absent.sock")}
-	if got := DefaultServer(); got != "localhost:631" {
+	env["CUPS_SERVER"] = ""
+	if got := defaultServer(getenv, absent); got != "localhost:631" {
 		t.Errorf("no socket = %q, want localhost:631", got)
 	}
 	present := filepath.Join(sockdir.Dir(t), "cups.sock")
 	if l, err := net.Listen("unix", present); err == nil {
 		defer func() { _ = l.Close() }()
 	}
-	defaultSockets = []string{present}
-	if got := DefaultServer(); got != present {
+	if got := defaultServer(getenv, []string{present}); got != present {
 		t.Errorf("socket present = %q", got)
 	}
 	if c := NewClient("printhost"); c.base != "http://printhost:631" {

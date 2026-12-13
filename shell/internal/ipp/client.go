@@ -33,11 +33,13 @@ var defaultSockets = []string{"/run/cups/cups.sock", "/var/run/cups/cups.sock"}
 // DefaultServer is libcups' server choice: $CUPS_SERVER (a socket path
 // or host[:port]), else the scheduler's domain socket, else
 // localhost:631.
-func DefaultServer() string {
-	if s := os.Getenv("CUPS_SERVER"); s != "" {
+func DefaultServer() string { return defaultServer(os.Getenv, defaultSockets) }
+
+func defaultServer(getenv func(string) string, sockets []string) string {
+	if s := getenv("CUPS_SERVER"); s != "" {
 		return s
 	}
-	for _, s := range defaultSockets {
+	for _, s := range sockets {
 		if _, err := os.Stat(s); err == nil {
 			return s
 		}
