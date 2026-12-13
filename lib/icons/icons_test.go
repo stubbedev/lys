@@ -166,7 +166,7 @@ func newTestCache(t *testing.T, theme string) *Cache {
 
 func newTestCacheAt(t *testing.T, theme, root string) *Cache {
 	t.Helper()
-	return searchingIn(New(theme), root)
+	return searchingIn(New(xdg.OS, theme), root)
 }
 
 func searchingIn(c *Cache, root string) *Cache {
@@ -440,7 +440,7 @@ func TestCacheInvalidation(t *testing.T) {
 func TestCacheEviction(t *testing.T) {
 	// All three names resolve through one chain, giving three cache
 	// entries against a capacity of two.
-	c := searchingIn(newHolding("testtheme", 2), writeTree(t))
+	c := searchingIn(newHolding(xdg.OS, "testtheme", 2), writeTree(t))
 	first, err := c.Icon("onlytheme", 24, 120)
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +461,7 @@ func TestCacheEviction(t *testing.T) {
 }
 
 func TestCacheEvictsLeastRecentlyUsed(t *testing.T) {
-	c := searchingIn(newHolding("testtheme", 2), writeTree(t))
+	c := searchingIn(newHolding(xdg.OS, "testtheme", 2), writeTree(t))
 	used, err := c.Icon("onlytheme", 24, 120)
 	if err != nil {
 		t.Fatal(err)
@@ -619,7 +619,7 @@ func TestAPlainNameFindsAThemesSymbolicIcon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := New("Only")
+	c := New(xdg.OS, "Only")
 	c.SetSearchPaths([]string{filepath.Join(root, "icons")})
 	got, err := c.Lookup("only", 16, 120)
 	if err != nil || filepath.Base(got) != "only-symbolic.svg" {
@@ -738,8 +738,9 @@ func TestDefaultSearchPaths(t *testing.T) {
 }
 
 func TestCacheSearchPaths(t *testing.T) {
-	c := New("hicolor")
-	if got, want := c.SearchPaths(), defaultSearchPaths(xdg.OS); !slices.Equal(got, want) {
+	env := xdg.Env(func(name string) string { return map[string]string{"HOME": "/h", "XDG_DATA_DIRS": "/d"}[name] })
+	c := New(env, "hicolor")
+	if got, want := c.SearchPaths(), []string{"/h/.icons", "/h/.local/share/icons", "/d/icons", "/usr/share/pixmaps"}; !slices.Equal(got, want) {
 		t.Errorf("unset paths = %v, want the XDG default %v", got, want)
 	}
 
@@ -767,7 +768,7 @@ func TestCacheSearchPaths(t *testing.T) {
 	if resets != 2 {
 		t.Errorf("nil after empty paths: %d resets, want 2 (nil is the default, not empty)", resets)
 	}
-	if got, want := c.SearchPaths(), defaultSearchPaths(xdg.OS); !slices.Equal(got, want) {
+	if got, want := c.SearchPaths(), defaultSearchPaths(env); !slices.Equal(got, want) {
 		t.Errorf("nil paths = %v, want the XDG default %v", got, want)
 	}
 }
@@ -869,7 +870,7 @@ func fillRasters(c *Cache, names []string, fracs ...uint32) {
 }
 
 func TestAPeekHitIsOneLookupAndAllocatesNothing(t *testing.T) {
-	c := New("")
+	c := New(xdg.OS, "")
 	names := make([]string, maxEntries)
 	for i := range names {
 		names[i] = "icon-" + strconv.Itoa(i)
@@ -888,7 +889,7 @@ func TestAPeekHitIsOneLookupAndAllocatesNothing(t *testing.T) {
 }
 
 func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
-	c := newHolding("", 3)
+	c := newHolding(xdg.OS, "", 3)
 	fillRasters(c, []string{"go"}, 120, 180, 240)
 	if r, ok := c.PeekNearest("go", 16, 170); !ok || r.entry != c.mustEntry(t, "go", 180) {
 		t.Fatal("the nearest scale, 180, was not offered for 170")
@@ -908,7 +909,7 @@ func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
 }
 
 func TestReinsertingACachedRasterKeepsOneScaleIndexed(t *testing.T) {
-	c := newHolding("", 2)
+	c := newHolding(xdg.OS, "", 2)
 	fillRasters(c, []string{"go"}, 120)
 	first := c.mustEntry(t, "go", 120)
 	fillRasters(c, []string{"go"}, 120)

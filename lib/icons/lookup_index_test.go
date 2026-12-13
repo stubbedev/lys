@@ -134,7 +134,7 @@ type equivCase struct {
 // difference. It returns how many lookups it compared.
 func assertEquivalent(t *testing.T, theme string, paths []string) int {
 	t.Helper()
-	c := New(theme)
+	c := New(xdg.OS, theme)
 	c.SetSearchPaths(paths)
 	chain := themeChain(osFS{}, theme, paths)
 	names := iconNames(t, chain, paths)
@@ -238,7 +238,7 @@ func (f *countingFS) Stat(name string) (fs.FileInfo, error) {
 // the file system; the first one reads it (#394).
 func TestRepeatLookupReadsNothing(t *testing.T) {
 	paths := equivTree(t)
-	c := New("testtheme")
+	c := New(xdg.OS, "testtheme")
 	c.SetSearchPaths(paths)
 	fsys := &countingFS{}
 	c.fsys = fsys

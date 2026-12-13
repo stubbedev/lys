@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // listingsTree is one base directory holding theme "kept" with one
@@ -30,7 +32,7 @@ func listingsTree(t *testing.T, base string) string {
 // in file and calling a base stable as stable says, counting what it
 // reads from the disk.
 func launch(base, file string, stable func(string) bool) (*Cache, *countingFS) {
-	c := New("kept")
+	c := New(xdg.OS, "kept")
 	c.SetSearchPaths([]string{base})
 	fsys := &countingFS{}
 	c.fsys = fsys

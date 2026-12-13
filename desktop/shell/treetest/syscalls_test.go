@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 )
 
@@ -262,7 +263,7 @@ func TestSyscallsCountNothingForNoWork(t *testing.T) {
 // The fixture theme holds one icon in each directory it declares, at
 // that directory's size, and nothing else.
 func TestIconThemeFixtureDeclaresItsDirectories(t *testing.T) {
-	c := icons.New("hicolor")
+	c := icons.New(xdg.OS, "hicolor")
 	c.SetSearchPaths([]string{IconThemeFixture(t, 3)})
 	if _, err := c.Lookup("fixture-2", 10, 120); err != nil {
 		t.Errorf("the fixture's third icon is not found at its size: %v", err)

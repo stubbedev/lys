@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 var benchContexts = []string{
@@ -120,13 +122,13 @@ func BenchmarkLookup72(b *testing.B) {
 	for _, frac := range []uint32{120, 240} {
 		b.Run(fmt.Sprintf("cold/scale%d", frac/fracDenom), func(b *testing.B) {
 			for b.Loop() {
-				c := New(DefaultTheme)
+				c := New(xdg.OS, DefaultTheme)
 				c.SetSearchPaths(paths)
 				benchLookups(b, c, names, frac)
 			}
 		})
 		b.Run(fmt.Sprintf("warm/scale%d", frac/fracDenom), func(b *testing.B) {
-			c := New(DefaultTheme)
+			c := New(xdg.OS, DefaultTheme)
 			c.SetSearchPaths(paths)
 			benchLookups(b, c, names, frac)
 			for b.Loop() {
@@ -149,7 +151,7 @@ func BenchmarkFirstLookup(b *testing.B) {
 		for _, name := range []string{"glyph00-symbolic", "absent00"} {
 			b.Run(tree.name+"/"+name, func(b *testing.B) {
 				for b.Loop() {
-					c := New(DefaultTheme)
+					c := New(xdg.OS, DefaultTheme)
 					c.SetSearchPaths(tree.paths)
 					_, _ = c.Lookup(name, 16, 120)
 				}

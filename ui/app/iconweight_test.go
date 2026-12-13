@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // weightPortal publishes weight as lys-shell's icon weight.
@@ -34,7 +35,7 @@ func TestAnAppDrawsItsIconsAtThePublishedWeight(t *testing.T) {
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
 	a := &Application{portal: m}
-	cache := icons.New("hicolor")
+	cache := icons.New(xdg.OS, "hicolor")
 	a.followIconWeight(cache)
 	if got := cache.StrokeWeight(); got != render.StrokeBold {
 		t.Fatalf("an app started under a bold desktop draws %v icons", got)

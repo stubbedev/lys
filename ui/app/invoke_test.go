@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -331,7 +332,7 @@ func TestIconResetRepaints(t *testing.T) {
 	a := testApp(nil)
 	w1, w2 := &hostWindow{}, &hostWindow{}
 	a.windows = []*hostWindow{w1, w2}
-	c := icons.New("hicolor")
+	c := icons.New(xdg.OS, "hicolor")
 	a.repaintOnIconReset(c)
 
 	done := make(chan struct{})

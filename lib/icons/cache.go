@@ -59,11 +59,12 @@ type cacheEntry struct {
 // mu is only ever held to look and to store: reads, decodes and index
 // builds run outside it, so a paint's Peek never waits for the disk.
 type Cache struct {
-	mu     sync.Mutex
-	theme  string
-	weight render.StrokeWeight
-	paths  []string
-	gen    atomic.Uint64
+	mu       sync.Mutex
+	theme    string
+	weight   render.StrokeWeight
+	paths    []string
+	xdgPaths []string
+	gen      atomic.Uint64
 
 	// themeListeners hear every followed icon-theme switch (follow.go).
 	themeListeners []func(string)
@@ -97,12 +98,12 @@ const DefaultTheme = "Adwaita"
 
 // New returns a cache for the theme called name; empty means the
 // default chain alone (Adwaita, then hicolor).
-// Lookups search the standard XDG paths until SetSearchPaths overrides
-// them.
-func New(name string) *Cache { return newHolding(name, maxEntries) }
+// Lookups search env's standard XDG paths until SetSearchPaths
+// overrides them.
+func New(env xdg.Env, name string) *Cache { return newHolding(env, name, maxEntries) }
 
-func newHolding(name string, entries int) *Cache {
-	c := &Cache{theme: name, scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: osFS{}}
+func newHolding(env xdg.Env, name string, entries int) *Cache {
+	c := &Cache{theme: name, xdgPaths: defaultSearchPaths(env), scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: osFS{}}
 	c.entries = lru.NewEvicting(entries, func(key cacheKey, _ *cacheEntry) { c.forgetScaleLocked(key) })
 	return c
 }
@@ -113,10 +114,12 @@ var (
 )
 
 // Default returns the process-wide cache lys-ui's widget.NewThemeIcon resolves
-// through, starting on DefaultTheme, as GTK does.
+// through, starting on DefaultTheme, as GTK does. Being the process's
+// own, it searches and keeps its listings under the process
+// environment's XDG directories.
 func Default() *Cache {
 	defaultOnce.Do(func() {
-		defaultCache = New(DefaultTheme)
+		defaultCache = New(xdg.OS, DefaultTheme)
 		if dir, ok := xdg.OS.CacheDir("lys-lib"); ok {
 			defaultCache.listings = newListings(filepath.Join(dir, "icon-listings.bin"), storeStable)
 		}
@@ -254,7 +257,7 @@ func (c *Cache) searchPathsLocked() []string {
 	if c.paths != nil {
 		return c.paths
 	}
-	return defaultSearchPaths(xdg.OS)
+	return c.xdgPaths
 }
 
 // Icon returns the icon called name at logical size in its natural

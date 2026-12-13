@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const xdgDesktopPortal = "org.freedesktop.portal.Desktop"
@@ -762,7 +763,7 @@ func TestIconThemeFollowsThroughCache(t *testing.T) {
 
 	// The application's wiring, verbatim (app/application.go): the
 	// monitor's icon-theme stream feeds the cache's applier.
-	cache := icons.New("first")
+	cache := icons.New(xdg.OS, "first")
 	cache.SetSearchPaths([]string{iconTree(t)})
 	off := m.OnIconThemeChange(cache.ApplyIconTheme)
 	t.Cleanup(off)

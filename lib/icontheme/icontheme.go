@@ -8,6 +8,7 @@ package icontheme
 import (
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // DefaultTheme is the theme a Theme starts on when none is named:
@@ -25,13 +26,13 @@ type Theme struct {
 }
 
 // New returns a theme called name, DefaultTheme when name is empty,
-// searching the base directories searchPaths in priority order, or the
-// XDG data directories when searchPaths is nil.
-func New(name string, searchPaths []string) *Theme {
+// searching the base directories searchPaths in priority order, or
+// env's XDG data directories when searchPaths is nil.
+func New(env xdg.Env, name string, searchPaths []string) *Theme {
 	if name == "" {
 		name = DefaultTheme
 	}
-	c := icons.New(name)
+	c := icons.New(env, name)
 	if searchPaths != nil {
 		c.SetSearchPaths(searchPaths)
 	}

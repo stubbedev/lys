@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Every mapped name resolves to a vendored file, and every vendored
 // file decodes to visible, recolorable pixels.
 func TestBuiltinSetResolves(t *testing.T) {
-	c := New("hicolor")
+	c := New(xdg.OS, "hicolor")
 	c.SetSearchPaths([]string{t.TempDir()}) // no theme anywhere
 	tint := render.RGB(0xff, 0, 0)
 	for _, name := range BuiltinNames() {

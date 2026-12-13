@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 type heldFS struct {
@@ -22,7 +23,7 @@ func (f *heldFS) ReadDir(name string) ([]dirEntry, error) {
 }
 
 func TestGenerationNeverWaitsForTheLock(t *testing.T) {
-	c := New("hicolor")
+	c := New(xdg.OS, "hicolor")
 	before := c.Generation()
 	c.mu.Lock()
 	got := c.Generation()
@@ -38,7 +39,7 @@ func TestGenerationNeverWaitsForTheLock(t *testing.T) {
 
 func TestIndexBuildsOutsideTheLock(t *testing.T) {
 	paths := equivTree(t)
-	c := New("testtheme")
+	c := New(xdg.OS, "testtheme")
 	c.SetSearchPaths(paths)
 	fsys := &heldFS{entered: make(chan struct{}), release: make(chan struct{})}
 	c.fsys = fsys
@@ -64,7 +65,7 @@ func TestIndexBuildsOutsideTheLock(t *testing.T) {
 
 func TestPaintPathReadsNothing(t *testing.T) {
 	paths := equivTree(t)
-	c := New("testtheme")
+	c := New(xdg.OS, "testtheme")
 	c.SetSearchPaths(paths)
 	fsys := &countingFS{}
 	c.fsys = fsys
@@ -103,7 +104,7 @@ func TestPaintPathReadsNothing(t *testing.T) {
 
 func TestFallbackMemoDoesNotOutliveAReset(t *testing.T) {
 	paths := equivTree(t)
-	c := New("testtheme")
+	c := New(xdg.OS, "testtheme")
 	c.SetSearchPaths(paths)
 	c.FallbackName("flag-extra")
 	c.InvalidateTheme()

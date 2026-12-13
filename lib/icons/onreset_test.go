@@ -3,10 +3,12 @@ package icons
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestOnResetUnsubscribesOnlyItsOwnRegistration(t *testing.T) {
-	c := New("hicolor")
+	c := New(xdg.OS, "hicolor")
 	var ran []string
 	listen := func(name string) func() { return func() { ran = append(ran, name) } }
 	shared := listen("twice")
@@ -41,7 +43,7 @@ func TestOnResetUnsubscribesOnlyItsOwnRegistration(t *testing.T) {
 }
 
 func TestAListenerMayUnsubscribeItselfDuringAReset(t *testing.T) {
-	c := New("hicolor")
+	c := New(xdg.OS, "hicolor")
 	runs := 0
 	var stop func()
 	stop = c.OnReset(func() {

@@ -21,6 +21,7 @@ import (
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xcursor"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/wm/internal/alphamodifier"
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -182,7 +183,7 @@ func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) C
 		ExecOutput:        ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr},
 		Decor:             PlainDecor(),
 		Font:              font,
-		Icons:             icontheme.New("", nil),
+		Icons:             icontheme.New(xdg.OS, "", nil),
 		InheritTimeout:    DefaultInheritTimeout,
 		InheritGrace:      DefaultInheritGrace,
 		InheritSettle:     DefaultInheritSettle,

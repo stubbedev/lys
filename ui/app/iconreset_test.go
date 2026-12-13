@@ -7,10 +7,11 @@ import (
 	"weak"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestAClosedApplicationIsNoLongerHeldByTheIconCacheItFollowed(t *testing.T) {
-	c := icons.New("hicolor")
+	c := icons.New(xdg.OS, "hicolor")
 	a := testApp(nil)
 	a.repaintOnIconReset(c)
 	held := weak.Make(a)
@@ -30,7 +31,7 @@ func TestAClosedApplicationIsNoLongerHeldByTheIconCacheItFollowed(t *testing.T) 
 }
 
 func TestAnIconResetRunningWhileTheApplicationClosesIsDropped(t *testing.T) {
-	c := icons.New("hicolor")
+	c := icons.New(xdg.OS, "hicolor")
 	a := testApp(nil)
 	window := &hostWindow{}
 	a.windows = []*hostWindow{window}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // chainTree is a search path holding a configured theme that does not
@@ -44,7 +46,7 @@ func TestThemeChainFallsBackToAdwaitaThenHicolor(t *testing.T) {
 		"hicolor": {"adw-and-hicolor", "hicolor-only"},
 	})
 	from := func(theme, name string) string {
-		c := New(theme)
+		c := New(xdg.OS, theme)
 		c.SetSearchPaths([]string{root})
 		path, err := c.Lookup(name, 16, 120)
 		if err != nil {
@@ -73,7 +75,7 @@ func TestThemeChainFallsBackToAdwaitaThenHicolor(t *testing.T) {
 // resolves, keeping a -symbolic suffix; the exact lookup stays missing.
 func TestFallbackName(t *testing.T) {
 	root := chainTree(t, map[string][]string{"hicolor": {"preferences-system", "frob-symbolic"}})
-	c := New("")
+	c := New(xdg.OS, "")
 	c.SetSearchPaths([]string{root})
 	if got := c.FallbackName("preferences-system-network"); got != "preferences-system" {
 		t.Errorf("fallback for preferences-system-network = %q", got)

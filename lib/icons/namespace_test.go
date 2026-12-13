@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const namespaceDir = "hicolor/scalable/actions"
@@ -39,7 +41,7 @@ func namespaceTree(t *testing.T) (first, second string) {
 func namespaced(t *testing.T) (c *Cache, fsys *countingFS, first, second string) {
 	t.Helper()
 	first, second = namespaceTree(t)
-	c = New("testtheme")
+	c = New(xdg.OS, "testtheme")
 	c.SetSearchPaths([]string{first, second})
 	c.SetNamespace(namespaceDir, []string{"ld", "md"})
 	fsys = &countingFS{}
@@ -158,7 +160,7 @@ func BenchmarkFirstNamespacedLookup(b *testing.B) {
 		prefixes []string
 	}{{"chain", nil}, {"namespace", []string{"ld"}}} {
 		b.Run(tc.name, func(b *testing.B) {
-			c := New("hicolor")
+			c := New(xdg.OS, "hicolor")
 			c.SetSearchPaths(paths)
 			c.SetNamespace(namespaceDir, tc.prefixes)
 			b.ReportAllocs()

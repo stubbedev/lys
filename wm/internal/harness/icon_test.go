@@ -192,7 +192,7 @@ func iconTheme(t *testing.T, icons map[string]string) *icontheme.Theme {
 			t.Fatal(err)
 		}
 	}
-	return icontheme.New("lys-test", []string{base})
+	return icontheme.New(func(string) string { return "" }, "lys-test", []string{base})
 }
 
 func TestTabsDrawThemeIconsByNameAndBuffersWhenTheNameIsUnknown(t *testing.T) {

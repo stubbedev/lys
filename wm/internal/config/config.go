@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/lib/icontheme"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -2190,7 +2191,7 @@ func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface, report fun
 	}
 	cfg.Animations, cfg.Overview = c.Animations, c.Overview
 	cfg.Switcher = c.Switcher
-	cfg.Icons = icontheme.New(c.IconTheme, nil)
+	cfg.Icons = icontheme.New(xdg.OS, c.IconTheme, nil)
 	return cfg, nil
 }
 

@@ -36,7 +36,7 @@ func TestIconsResolveThroughTheThemeChain(t *testing.T) {
 	base := t.TempDir()
 	writeTheme(t, base, "mine", "hicolor", map[string]string{"own": "ff0000"})
 	writeTheme(t, base, "hicolor", "", map[string]string{"inherited": "00ff00"})
-	theme := New("mine", []string{filepath.Join(base, "icons")})
+	theme := New(func(string) string { return "" }, "mine", []string{filepath.Join(base, "icons")})
 	for name, want := range map[string][4]uint32{"own": {0xffff, 0, 0, 0xffff}, "inherited": {0, 0xffff, 0, 0xffff}} {
 		ic, err := theme.Icon(name, 16, 240)
 		if err != nil {
