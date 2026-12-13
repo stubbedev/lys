@@ -16,17 +16,18 @@ import (
 	"github.com/stubbedev/lys/desktop/fswatch"
 )
 
-// driftInterval is how often the levels are compared, the correction for
-// changes no watch or uevent reports (firmware hotkeys that never touch
-// the attribute through a write); a var so tests can quiet it.
-var driftInterval = time.Second
+// watching is what a Sysfs watches beside inotify: listen opens the
+// socket udevd broadcasts the events of subsystems on, and drift is how
+// often the levels are compared, the correction for changes no watch or
+// uevent reports (firmware hotkeys that never touch the attribute
+// through a write).
+type watching struct {
+	listen func(subsystems []string) (*udevmonitor.Listener, error)
+	drift  time.Duration
+}
 
-// subsystems are the devices whose events the watch reads.
-var subsystems = []string{"backlight"}
-
-// listenUevents opens the socket udevd broadcasts backlight events on;
-// a var so tests can inject events.
-var listenUevents = udevmonitor.Listen
+// hostWatching is udevd's socket and a probe every second.
+func hostWatching() watching { return watching{listen: udevmonitor.Listen, drift: time.Second} }
 
 // Sysfs is the backlights of a Class as a Source: read from sysfs,
 // written through logind with a sysfs fallback, and watched through
@@ -39,6 +40,7 @@ type Sysfs struct {
 	ticks   *Broadcast
 	watch   *fswatch.Watcher
 	events  *udevmonitor.Listener
+	drift   time.Duration
 	stop    chan struct{}
 	done    sync.WaitGroup
 }
@@ -47,17 +49,19 @@ type Sysfs struct {
 // writes go over, and stays the caller's; nil writes through sysfs
 // alone. A missing inotify or uevent socket degrades to the drift probe
 // instead of failing.
-func NewSysfs(class Class, bus *dbus.Conn) *Sysfs {
-	s := &Sysfs{class: class, ticks: NewBroadcast(), stop: make(chan struct{})}
+func NewSysfs(class Class, bus *dbus.Conn) *Sysfs { return newSysfs(class, bus, hostWatching()) }
+
+func newSysfs(class Class, bus *dbus.Conn, w watching) *Sysfs {
+	s := &Sysfs{class: class, ticks: NewBroadcast(), drift: w.drift, stop: make(chan struct{})}
 	if bus != nil {
 		s.logind = &logindBacklight{manager: logind.NewManager(bus)}
 	}
-	if w, err := fswatch.New(unix.IN_MODIFY, false); err == nil {
-		s.watch = w
+	if fw, err := fswatch.New(unix.IN_MODIFY, false); err == nil {
+		s.watch = fw
 	} else {
 		log.Printf("backlight: %v", err)
 	}
-	if reader, err := listenUevents(subsystems); err == nil {
+	if reader, err := w.listen([]string{"backlight"}); err == nil {
 		s.events = reader
 	} else {
 		log.Printf("backlight: no hotplug: %v", err)
@@ -155,14 +159,14 @@ func (s *Sysfs) loop(probe *levelProbe) {
 		s.done.Go(func() { s.forwardUevents(events) })
 	}
 	defer probe.close()
-	drift := time.NewTicker(driftInterval)
+	drift := time.NewTicker(s.drift)
 	defer drift.Stop()
 	armDrift := func() {
 		if probe.empty() && s.events != nil {
 			drift.Stop()
 			return
 		}
-		drift.Reset(driftInterval)
+		drift.Reset(s.drift)
 	}
 	armDrift()
 	for {

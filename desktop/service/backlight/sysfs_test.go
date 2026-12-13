@@ -21,8 +21,7 @@ import (
 func newSysfs(t *testing.T, class backlight.Class, system *dbus.Conn, drift time.Duration) (*backlight.Sysfs, *udevmonitortest.Group) {
 	t.Helper()
 	udev := udevmonitortest.New(t)
-	backlight.Inject(t, udev.Listen, drift)
-	s := backlight.NewSysfs(class, system)
+	s := backlight.NewSysfsWatching(class, system, udev.Listen, drift)
 	t.Cleanup(func() { _ = s.Close() })
 	return s, udev
 }

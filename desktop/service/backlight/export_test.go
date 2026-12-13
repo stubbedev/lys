@@ -3,7 +3,6 @@ package backlight
 import (
 	"context"
 	"os"
-	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/logind"
@@ -11,11 +10,8 @@ import (
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
-func Inject(t testing.TB, listen func([]string) (*udevmonitor.Listener, error), drift time.Duration) {
-	t.Helper()
-	origListen, origDrift := listenUevents, driftInterval
-	listenUevents, driftInterval = listen, drift
-	t.Cleanup(func() { listenUevents, driftInterval = origListen, origDrift })
+func NewSysfsWatching(class Class, bus *dbus.Conn, listen func([]string) (*udevmonitor.Listener, error), drift time.Duration) *Sysfs {
+	return newSysfs(class, bus, watching{listen: listen, drift: drift})
 }
 
 func LogindWriter(conn *dbus.Conn) func(ctx context.Context, name string, value uint32) error {
