@@ -232,6 +232,31 @@ func TestAWindowAcrossOutputsPrefersTheHighestScale(t *testing.T) {
 	}
 }
 
+func TestAWindowLosingItsHighestScaleOutputPrefersTheScaleItIsLeftOn(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, withBinds(t, bindSpec{chord: "SUPER + mouse:272", action: "movewindow"}), small, small)
+	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
+		return c.SetOutputScale(b.Outputs()[1], 240)
+	})
+	c := testclient.Connect(t, h.Socket())
+	w := c.ScaledWindow("across", testclient.FractionalScale, testclient.Fill(0, 0, 0xff))
+	w.AwaitMapped("the window to map")
+	h.dispatch("togglefloating")
+	c.DispatchUntil("a floating window", func() bool { return w.Logical == image.Pt(80, 50) })
+	h.key(keySuper, true)
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		o, p := b.Outputs()[0], b.Pointer()
+		return errors.Join(p.MoveTo(o, 0.5, 0.5), p.Frame(), p.Button(btnLeft, true), p.Frame(),
+			p.MoveTo(o, 150.0/160, 0.5), p.Frame(), p.Button(btnLeft, false), p.Frame())
+	})
+	h.key(keySuper, false)
+	c.DispatchUntil("the window on both outputs at the higher scale", func() bool { return w.Entered == 2 && w.Preferred120 == 240 })
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		return b.RemoveOutput(b.Outputs()[1])
+	})
+	c.DispatchUntil("the window on the one output left, at its scale", func() bool { return w.Entered == 1 && w.Preferred120 == 120 })
+}
+
 func fixedSize(size image.Point) func(*testclient.Window) error {
 	return func(w *testclient.Window) error {
 		return errors.Join(w.Toplevel.SetMinSize(int32(size.X), int32(size.Y)), w.Toplevel.SetMaxSize(int32(size.X), int32(size.Y)))

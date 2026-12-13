@@ -589,15 +589,20 @@ func (c *Compositor) updateEntered(o *output.Output) error {
 	}
 	for _, e := range c.entered.list {
 		if slices.Contains(e.outputs, o) && !slices.Contains(shown, e.s) {
-			e.outputs = slices.DeleteFunc(e.outputs, func(x *output.Output) bool { return x == o })
-			errs = append(errs, e.s.Leave(o.Resources(e.s.Client())), e.s.SetPreferredScale(uint32(maxScale(e.outputs))))
-			if c.colorManager != nil {
-				errs = append(errs, c.colorManager.PreferredChanged(e.s))
-			}
+			errs = append(errs, c.leaveOutput(e, o))
 		}
 	}
 	if err := c.answerHeld(); err != nil {
 		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Compositor) leaveOutput(e *entered, o *output.Output) error {
+	e.outputs = slices.DeleteFunc(e.outputs, func(x *output.Output) bool { return x == o })
+	errs := []error{e.s.Leave(o.Resources(e.s.Client())), e.s.SetPreferredScale(uint32(maxScale(e.outputs)))}
+	if c.colorManager != nil {
+		errs = append(errs, c.colorManager.PreferredChanged(e.s))
 	}
 	return errors.Join(errs...)
 }
