@@ -305,29 +305,40 @@ func (t Tree) MoveOut() (Tree, bool) {
 	return t, true
 }
 
-func equalize(g *Group, all bool) bool {
+func equalizeGroup(g *Group) bool {
 	changed := false
 	for i := range g.Children {
-		c := &g.Children[i]
-		if c.Ratio != 1 && g.Layout != Scrolled {
+		if c := &g.Children[i]; c.Ratio != 1 && g.Layout != Scrolled {
 			c.Ratio, changed = 1, true
 		}
-		if sub, ok := c.Node.(*Group); ok && all && equalize(sub, true) {
+	}
+	return changed
+}
+
+func equalizeAll(g *Group) bool {
+	changed := equalizeGroup(g)
+	for _, c := range g.Children {
+		if sub, ok := c.Node.(*Group); ok && equalizeAll(sub) {
 			changed = true
 		}
 	}
 	return changed
 }
 
-func (t Tree) Equalize(all bool) (Tree, bool) {
+func (t Tree) EqualizeGroup() (Tree, bool) {
 	if t.root == nil {
 		return t, false
 	}
 	t = t.clone()
-	if all {
-		return t, equalize(t.root, true)
+	return t, equalizeGroup(t.innermostGroup())
+}
+
+func (t Tree) EqualizeAll() (Tree, bool) {
+	if t.root == nil {
+		return t, false
 	}
-	return t, equalize(t.innermostGroup(), false)
+	t = t.clone()
+	return t, equalizeAll(t.root)
 }
 
 func (t Tree) LockTabs(sw Switch) (Tree, bool) {
@@ -524,7 +535,10 @@ func (MoveOutAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a EqualizeAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.Equalize(a.All) }), nil, nil
+	if a.All {
+		return s.withFocusedTree(Tree.EqualizeAll), nil, nil
+	}
+	return s.withFocusedTree(Tree.EqualizeGroup), nil, nil
 }
 
 func (a LockTabAction) apply(s State, _ Settings) (State, []Effect, error) {

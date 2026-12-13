@@ -462,17 +462,17 @@ func TestEqualizeResetsTheFocusedGroupOrTheWholeTree(t *testing.T) {
 	if slices.Equal(ratios(inner), []float64{1, 1}) || slices.Equal(ratios(tree.Root()), []float64{1, 1}) {
 		t.Fatal("the resizes did not change the ratios")
 	}
-	one, changed := tree.Equalize(false)
+	one, changed := tree.EqualizeGroup()
 	oneInner, _ := one.Root().Children[1].Node.(*Group)
 	if !changed || !slices.Equal(ratios(oneInner), []float64{1, 1}) || slices.Equal(ratios(one.Root()), []float64{1, 1}) {
 		t.Fatalf("equalize gave %v inside %v", ratios(oneInner), ratios(one.Root()))
 	}
-	all, _ := tree.Equalize(true)
+	all, _ := tree.EqualizeAll()
 	allInner, _ := all.Root().Children[1].Node.(*Group)
 	if !slices.Equal(ratios(allInner), []float64{1, 1}) || !slices.Equal(ratios(all.Root()), []float64{1, 1}) {
 		t.Fatalf("equalize all gave %v inside %v", ratios(allInner), ratios(all.Root()))
 	}
-	if _, changed := all.Equalize(true); changed {
+	if _, changed := all.EqualizeAll(); changed {
 		t.Fatal("equalizing an equal tree changed it")
 	}
 }
