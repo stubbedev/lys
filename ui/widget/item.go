@@ -473,9 +473,18 @@ func NewItem(face render.Font, title, description string) *Item {
 	return it
 }
 
-// SetMedia leads the row with w on a muted 32px tile (an icon), or as
-// it is when bare (an avatar, an image); nil removes it.
-func (it *Item) SetMedia(w Widget, bare bool) {
+// MediaFrame is how an Item frames its leading media.
+type MediaFrame uint8
+
+const (
+	// MediaTile sets the media on a muted 32px tile: an icon.
+	MediaTile MediaFrame = iota
+	// MediaBare shows the media as it is: an avatar, an image.
+	MediaBare
+)
+
+// SetMedia leads the row with w, framed as frame says; nil removes it.
+func (it *Item) SetMedia(w Widget, frame MediaFrame) {
 	if it.media != nil {
 		clearParents(it.media)
 		it.media = nil
@@ -485,7 +494,7 @@ func (it *Item) SetMedia(w Widget, bare bool) {
 		return
 	}
 	it.media = NewBox(Column, 0, 0)
-	if !bare {
+	if frame == MediaTile {
 		it.media.AddClass("media")
 		it.media.SetSizeRequest(32, 32)
 	}

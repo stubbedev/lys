@@ -624,7 +624,7 @@ func (v *batteryView) applyPeripherals(list []powersupply.Peripheral) {
 		row.SetSmall(true)
 		row.SetEllipsize(true)
 		row.AddClass("battery-device")
-		row.SetMedia(newGlyphRing(batteryalert.PeripheralIcon(p), percent), true)
+		row.SetMedia(newGlyphRing(batteryalert.PeripheralIcon(p), percent), widget.MediaBare)
 		v.devices.Append(row, false)
 	}
 	v.devicesSection.SetVisible(len(list) > 0)

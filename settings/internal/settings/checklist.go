@@ -119,7 +119,7 @@ func (c *checklist) itemRow(it checkItem, chosen []string) *settingRow {
 	}
 	row := c.k.row(title, detail)
 	row.AddClass("checklist-item")
-	row.SetMedia(c.k.icon(c.spec.icon), false)
+	row.SetMedia(c.k.icon(c.spec.icon), widget.MediaTile)
 	sw := widget.NewSwitch(on)
 	sw.SetAccessibleName(title)
 	sw.SetEnabled(!on || !c.spec.keepOne || len(chosen) > 1)

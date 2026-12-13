@@ -14,7 +14,7 @@ import (
 func TestARowsMediaTileStandsOffItsCard(t *testing.T) {
 	k := testKit(t, "")
 	row := k.row("Firefox", "")
-	row.SetMedia(k.icon("ld-app-window-symbolic"), false)
+	row.SetMedia(k.icon("ld-app-window-symbolic"), widget.MediaTile)
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card)
 	card.Append(widget.NewItemGroup(row), false)

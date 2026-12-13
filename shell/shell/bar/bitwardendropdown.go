@@ -497,7 +497,7 @@ func (v *bitwardenView) buildVault() widget.Widget {
 	v.totpRow = widget.NewItem(v.font, "", "")
 	v.totpRow.SetSmall(true)
 	v.totpRow.SetEllipsize(true)
-	v.totpRow.SetMedia(widget.NewThemeIcon(bwFieldIcon(vault.FieldTOTP), int(v.px*1.2)), false)
+	v.totpRow.SetMedia(widget.NewThemeIcon(bwFieldIcon(vault.FieldTOTP), int(v.px*1.2)), widget.MediaTile)
 	v.totpRow.AddClass("bitwarden-totp-live")
 	v.totpRow.SetOnActivate(v.copyLiveTOTP)
 	totpGroup.Append(v.totpRow)
@@ -821,7 +821,7 @@ func (v *bitwardenView) row(it vault.Item) widget.Widget {
 	row := widget.NewItem(v.font, it.Name, bwItemCaption(it))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
-	row.SetMedia(widget.NewThemeIcon(bwItemIcon(it.Type), int(v.px*1.2)), false)
+	row.SetMedia(widget.NewThemeIcon(bwItemIcon(it.Type), int(v.px*1.2)), widget.MediaTile)
 	if len(it.Fields) > 0 {
 		row.SetOnActivate(func() { v.copyField(it, it.Fields[0]) })
 	}

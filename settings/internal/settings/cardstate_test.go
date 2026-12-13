@@ -65,7 +65,7 @@ func cardOf(t *testing.T, root, w widget.Widget) widget.Widget {
 func rowInset(t *testing.T, k *kit) (media, title widget.Point) {
 	t.Helper()
 	row := k.row("Row", "")
-	row.SetMedia(k.icon("ld-shield-check-symbolic"), false)
+	row.SetMedia(k.icon("ld-shield-check-symbolic"), widget.MediaTile)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(newSection(k, "settings-section-sound-output", widget.NewItemGroup(row)), false)
 	styledLayOut(k, root, 900)

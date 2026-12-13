@@ -256,7 +256,7 @@ func (p *networkPanel) show() {
 	p.showDetails()
 	if st.snap.HasWired {
 		wired := p.k.row(t.Get("settings-wifi-wired"), wiredDetail(st.snap))
-		wired.SetMedia(widget.NewThemeIcon(wiredIcon, appIconPx), true)
+		wired.SetMedia(widget.NewThemeIcon(wiredIcon, appIconPx), widget.MediaBare)
 		status.Append(wired)
 	}
 	if st.radios {
@@ -264,12 +264,12 @@ func (p *networkPanel) show() {
 		plane.SetAccessibleName(t.Get("settings-wifi-airplane"))
 		plane.OnChanged = func(on bool) { p.run(func(ctx context.Context) error { return p.ctl.setAirplane(ctx, on) }) }
 		row := p.k.row(t.Get("settings-wifi-airplane"), t.Get("settings-wifi-airplane-detail")).withControl(plane)
-		row.SetMedia(widget.NewThemeIcon(airplaneIcon, appIconPx), true)
+		row.SetMedia(widget.NewThemeIcon(airplaneIcon, appIconPx), widget.MediaBare)
 		status.Append(row)
 	}
 	if !st.wifi {
 		none := p.k.row(t.Get("settings-wifi-title"), t.Get("settings-wifi-no-device"))
-		none.SetMedia(widget.NewThemeIcon(wifiIcon, appIconPx), true)
+		none.SetMedia(widget.NewThemeIcon(wifiIcon, appIconPx), widget.MediaBare)
 		status.Append(none)
 		return
 	}
@@ -282,9 +282,9 @@ func (p *networkPanel) show() {
 	rescan.SetEnabled(st.wifiOn)
 	wifiRow := p.k.row(t.Get("settings-wifi-title"), wifiDetail(st)).withActions(rescan).withControl(wifiOn)
 	if ap, ok := activeAccessPoint(st); ok {
-		wifiRow.SetMedia(signalIcon(ap.Strength), true)
+		wifiRow.SetMedia(signalIcon(ap.Strength), widget.MediaBare)
 	} else {
-		wifiRow.SetMedia(widget.NewThemeIcon(wifiIcon, appIconPx), true)
+		wifiRow.SetMedia(widget.NewThemeIcon(wifiIcon, appIconPx), widget.MediaBare)
 	}
 	status.Append(wifiRow)
 	if !st.wifiOn {

@@ -222,7 +222,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	hiddenRow.SetSmall(true)
 	hiddenRow.SetEllipsize(true)
 	hiddenRow.AddClass("network-hidden-join")
-	hiddenRow.SetMedia(widget.NewThemeIcon(iconEyeOff, itemIconPx), false)
+	hiddenRow.SetMedia(widget.NewThemeIcon(iconEyeOff, itemIconPx), widget.MediaTile)
 	hiddenRow.SetOnActivate(v.openHidden)
 	hiddenGroup.Append(hiddenRow)
 	v.hiddenCard = hiddenCard
@@ -409,7 +409,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 		row.AddClass("stale")
 	}
 	row.SetOnActivate(func() { v.selectNetwork(ssid) })
-	row.SetMedia(newGlyphRing("ld-wifi-symbolic", ap.strength), true)
+	row.SetMedia(newGlyphRing("ld-wifi-symbolic", ap.strength), widget.MediaBare)
 	if !ap.known {
 		return row
 	}
@@ -714,7 +714,7 @@ func newNetActive(v *networkView) *netActive {
 	a.wired.SetSmall(true)
 	a.wired.SetEllipsize(true)
 	a.wired.AddClass("network-active", "ethernet")
-	a.wired.SetMedia(widget.NewThemeIcon("ld-ethernet-port-symbolic", itemIconPx), false)
+	a.wired.SetMedia(widget.NewThemeIcon("ld-ethernet-port-symbolic", itemIconPx), widget.MediaTile)
 	a.wired.AddAction(v.statusLabel())
 	group.Append(a.wired)
 
@@ -723,7 +723,7 @@ func newNetActive(v *networkView) *netActive {
 	a.wifi.SetEllipsize(true)
 	a.wifi.AddClass("network-active", "wifi")
 	a.wifiSignal = newGlyphRing("ld-wifi-symbolic", 0)
-	a.wifi.SetMedia(a.wifiSignal, true)
+	a.wifi.SetMedia(a.wifiSignal, widget.MediaBare)
 
 	// Sized to the page it shows, so the status sits at the row's end
 	// and the address keeps its room until hovering widens the row's

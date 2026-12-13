@@ -399,7 +399,7 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 		row.SetEllipsize(true)
 		row.AddClass("daily-item")
 		setClass(row, "today", isToday)
-		row.SetMedia(v.condIcon(d.Condition, true, 1.2), true)
+		row.SetMedia(v.condIcon(d.Condition, true, 1.2), widget.MediaBare)
 		left, width := weatherBarOffsets(d.TempLow.Celsius(), d.TempHigh.Celsius(), lo, hi)
 		leftPx := int(left / 100 * float32(barPx))
 		fillPx := min(int(max(width/100*float32(barPx), 3)), barPx-leftPx)

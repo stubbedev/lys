@@ -56,7 +56,7 @@ func dropdownHeaderParts(font render.Font, icon, title string, actions ...widget
 	item.SetEllipsize(true)
 	glyph := widget.NewThemeIcon(icon, dropdownHeaderIconPx)
 	glyph.AddClass("dropdown-icon")
-	item.SetMedia(glyph, true)
+	item.SetMedia(glyph, widget.MediaBare)
 	for _, a := range actions {
 		item.AddAction(a)
 	}
@@ -162,7 +162,7 @@ func newFormCard(font render.Font, px float64, icon config.IconChoice, closing c
 	f.head.SetSmall(true)
 	f.head.SetEllipsize(true)
 	f.icon = barview.ChoiceIcon(icon, itemIconPx)
-	f.head.SetMedia(f.icon, false)
+	f.head.SetMedia(f.icon, widget.MediaTile)
 	closeBtn := iconButton(widget.NewThemeIcon("ld-x-symbolic", int(px)), closing.label, closing.run, css.Ghost, css.Icon, css.Small, "form-close")
 	f.head.AddAction(closeBtn)
 	f.Append(f.head, false)

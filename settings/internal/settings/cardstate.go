@@ -119,7 +119,7 @@ func (s *cardState) showState(on bool) {
 
 func (s *cardState) setSummary(_ cardStateKind, text string) { s.SetTitle(text) }
 
-func (s *cardState) setMedia(w widget.Widget) { s.SetMedia(w, false) }
+func (s *cardState) setMedia(w widget.Widget) { s.SetMedia(w, widget.MediaTile) }
 
 // inlineState is the same state outside a card's rows: a page's or a
 // form's line saying why an action failed, a note in a preview, a

@@ -153,7 +153,7 @@ func (p *networkPanel) networkRow(ap network.AccessPoint) widget.Widget {
 		}))
 	}
 	row := p.k.row(name, detail)
-	row.SetMedia(signal, true)
+	row.SetMedia(signal, widget.MediaBare)
 	if p.asking == name {
 		row.withControls(controls...)
 		row.AddDetail(p.passwordRow(func(password string) { p.connect(ap, password) }))

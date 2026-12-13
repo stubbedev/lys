@@ -131,7 +131,7 @@ func newNetVPNs(v *networkView) *netVPNs {
 	s.add.SetSmall(true)
 	s.add.AddClass("vpn-item", "vpn-add")
 	s.add.SetOnActivate(v.vpnAdd)
-	s.add.SetMedia(widget.NewThemeIcon("ld-plus-symbolic", itemIconPx), false)
+	s.add.SetMedia(widget.NewThemeIcon("ld-plus-symbolic", itemIconPx), widget.MediaTile)
 	s.rows.Append(s.add)
 	s.SetVisible(v.vpn != nil)
 	return s
@@ -169,7 +169,7 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 	if look.class != "" {
 		row.AddClass(look.class)
 	}
-	row.SetMedia(icon, false)
+	row.SetMedia(icon, widget.MediaTile)
 	if r.Detail != "" {
 		row.AddClass("failed")
 		row.SetTooltip(r.Detail)
@@ -240,7 +240,7 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	f.head = widget.NewItem(v.font, i18n.T("dropdown-network-vpn-new"), "")
 	f.head.SetSmall(true)
 	backBtn := ghostIconButton(widget.NewThemeIcon("ld-arrow-left-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
-	f.head.SetMedia(backBtn, true)
+	f.head.SetMedia(backBtn, widget.MediaBare)
 	f.importBtn = ghostIconButton(widget.NewThemeIcon("ld-folder-open-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
 	f.head.AddAction(f.importBtn)
 	f.Append(f.head, false)

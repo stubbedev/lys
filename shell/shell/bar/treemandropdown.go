@@ -277,7 +277,7 @@ func (v *treemanView) worktreeItem(wt treeman.Worktree) *widget.Item {
 	it := widget.NewItem(v.font, wt.Branch, "")
 	it.SetSmall(true)
 	it.SetEllipsize(true)
-	it.SetMedia(statusDot(treemanLookOf(bucket).variant), true)
+	it.SetMedia(statusDot(treemanLookOf(bucket).variant), widget.MediaBare)
 	if wt.IsMain {
 		it.AddAction(v.mainBadge())
 	}
@@ -382,7 +382,7 @@ func (v *treemanView) newCard(name string) *treemanCard {
 	head.SetEllipsize(true)
 	head.AddClass("treeman-repo-header")
 	c.chevron = widget.NewThemeIcon(treemanChevron(expanded), itemIconPx)
-	head.SetMedia(c.chevron, true)
+	head.SetMedia(c.chevron, widget.MediaBare)
 	c.count = v.badge("", "")
 	head.AddAction(c.count)
 	head.SetOnActivate(func() {

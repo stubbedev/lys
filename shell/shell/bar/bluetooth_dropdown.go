@@ -349,11 +349,11 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 	if s.connected && s.battery != nil {
 		ring := newGlyphRing(s.icon, *s.battery)
 		ring.glyph.AddClass("bluetooth-icon")
-		row.SetMedia(ring, true)
+		row.SetMedia(ring, widget.MediaBare)
 	} else {
 		icon := widget.NewThemeIcon(s.icon, itemIconPx)
 		icon.AddClass("bluetooth-icon")
-		row.SetMedia(icon, false)
+		row.SetMedia(icon, widget.MediaTile)
 	}
 
 	if s.category != categoryAvailable || pending != 0 {

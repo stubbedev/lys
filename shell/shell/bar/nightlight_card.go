@@ -36,7 +36,7 @@ func newNightlightCard(ctx ModuleContext, font render.Font, px float64, svc *nig
 	row := widget.NewBox(widget.Column, 0, 0)
 	c.item = widget.NewItem(font, i18n.T("dropdown-brightness-nightlight-title"), "")
 	c.item.SetSmall(true)
-	c.item.SetMedia(widget.NewThemeIcon(ctx.Config.Nightlight.IconOn, itemIconPx), false)
+	c.item.SetMedia(widget.NewThemeIcon(ctx.Config.Nightlight.IconOn, itemIconPx), widget.MediaTile)
 	c.toggle = namedSwitch(i18n.T("dropdown-brightness-nightlight-title"), false)
 	c.toggle.AddClass("brightness-nightlight-toggle")
 	c.toggle.OnChanged = c.switched

@@ -125,7 +125,7 @@ func buildTable(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 		}
 	}
 	v := widget.NewColumnView(tf, 13, rows, tableColumns(tf, theme))
-	v.SortBy(0, false)
+	v.SortBy(0, widget.Ascending)
 
 	search := widget.NewEntry(tf, 13, theme.Text)
 	search.SetPlaceholder("filter by name")

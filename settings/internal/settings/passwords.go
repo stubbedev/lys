@@ -460,7 +460,7 @@ func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
 	}
 	row := p.k.row(title, itemSummary(it.Attributes))
 	row.AddClass("password-item")
-	row.SetMedia(p.k.icon(itemIcon(it)), false)
+	row.SetMedia(p.k.icon(itemIcon(it)), widget.MediaTile)
 	var more *widget.Button
 	more = p.k.iconButton("ld-ellipsis-symbolic", "settings-passwords-item-options", func() {
 		widget.OpenMenu(more, more, p.k.face, p.k.textPx(), p.itemMenu(it), widget.MenuOptions{Gap: widget.PopoverGap})

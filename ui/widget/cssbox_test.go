@@ -378,13 +378,13 @@ func TestOutlineAndShadowGrowDamage(t *testing.T) {
 func TestInkOutsetIsWhatACardPaintsOutsideItself(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `tooltip { padding: 6px; }`)
-	card := NewTooltipCard(face, "tip", false)
+	card := NewTooltipCard(face, "tip")
 	arrangeTree(t, card, 100, 40)
 	if ink := InkOutset(card); !ink.Zero() {
 		t.Errorf("a shadowless card's ink outset %+v, want none", ink)
 	}
 	loadCSS(t, `tooltip { box-shadow: 0 4px 6px #000000; }`)
-	card = NewTooltipCard(face, "tip", false)
+	card = NewTooltipCard(face, "tip")
 	arrangeTree(t, card, 100, 40)
 	want := render.Insets{Top: 2, Right: 6, Bottom: 10, Left: 6}
 	if ink := InkOutset(card); ink != want {

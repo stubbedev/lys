@@ -5,15 +5,18 @@ import "github.com/stubbedev/lys/lib/render"
 // tooltipTextPx is a tooltip's text size.
 const tooltipTextPx = 12
 
-// NewTooltipCard is a tooltip's card: the
-// text, parsed as markup when markup is set, in the small size on the
+// NewTooltipCard is a tooltip's card: text in the small size on the
 // primary fill. It styles as the `tooltip` element.
-func NewTooltipCard(face render.Font, text string, markup bool) *Box {
-	face = requireFace("widget.NewTooltipCard", face)
-	var label Widget = NewLabel(face, tooltipTextPx, text, 0)
-	if markup {
-		label = NewRichLabel(face, tooltipTextPx, text, 0)
-	}
+func NewTooltipCard(face render.Font, text string) *Box {
+	return tooltipCard(NewLabel(requireFace("widget.NewTooltipCard", face), tooltipTextPx, text, 0))
+}
+
+// NewMarkupTooltipCard is NewTooltipCard over markup, rich text.
+func NewMarkupTooltipCard(face render.Font, markup string) *Box {
+	return tooltipCard(NewRichLabel(requireFace("widget.NewMarkupTooltipCard", face), tooltipTextPx, markup, 0))
+}
+
+func tooltipCard(label Widget) *Box {
 	card := NewBox(Row, 0, 0)
 	card.SetElement("tooltip")
 	card.Append(label, false)

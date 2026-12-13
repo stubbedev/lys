@@ -1048,6 +1048,13 @@ func KbdGroup(keys ...string) *BoxBuilder {
 	return b
 }
 
+// MarkupTooltipCard builds a widget.Box with widget.NewMarkupTooltipCard.
+func MarkupTooltipCard(markup string) *BoxBuilder {
+	b := &BoxBuilder{}
+	b.init(b, func(s *Scope) *widget.Box { return widget.NewMarkupTooltipCard(s.face(b.face), markup) })
+	return b
+}
+
 // ShortcutLabel builds a widget.Box with widget.NewShortcutLabel.
 func ShortcutLabel(keys string) *BoxBuilder {
 	b := &BoxBuilder{}
@@ -1063,9 +1070,9 @@ func Skeleton(width int, height int) *BoxBuilder {
 }
 
 // TooltipCard builds a widget.Box with widget.NewTooltipCard.
-func TooltipCard(text string, markup bool) *BoxBuilder {
+func TooltipCard(text string) *BoxBuilder {
 	b := &BoxBuilder{}
-	b.init(b, func(s *Scope) *widget.Box { return widget.NewTooltipCard(s.face(b.face), text, markup) })
+	b.init(b, func(s *Scope) *widget.Box { return widget.NewTooltipCard(s.face(b.face), text) })
 	return b
 }
 
@@ -5638,8 +5645,8 @@ func (b *ItemBuilder) Lines(title int, description int) *ItemBuilder {
 }
 
 // Media calls (*widget.Item).SetMedia.
-func (b *ItemBuilder) Media(child Node, bare bool) *ItemBuilder {
-	b.do(func(s *Scope, w *widget.Item) { w.SetMedia(build(s, child), bare) })
+func (b *ItemBuilder) Media(child Node, frame widget.MediaFrame) *ItemBuilder {
+	b.do(func(s *Scope, w *widget.Item) { w.SetMedia(build(s, child), frame) })
 	return b
 }
 

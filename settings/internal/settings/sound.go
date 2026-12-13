@@ -556,7 +556,7 @@ func newAppRow(p *soundPanel, kind streamKind, key pulse.StreamKey) *appRow {
 	})
 	r.settingRow = k.row("", "").withActions(r.route, r.mute).withControl(r.volume)
 	r.AddClass("sound-app")
-	r.SetMedia(r.icon, true)
+	r.SetMedia(r.icon, widget.MediaBare)
 	return r
 }
 

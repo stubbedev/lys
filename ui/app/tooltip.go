@@ -216,6 +216,17 @@ func tooltipAnchor(hover widget.Widget, pointerX, pointerY int, window render.Re
 	return r
 }
 
+// tooltipCard is the card hover's tooltip shows: its markup when it
+// has any, else text.
+func tooltipCard(face render.Font, hover widget.Widget, text string) *widget.Box {
+	if m, ok := hover.(widget.TooltipMarkupper); ok {
+		if markup, rich := m.TooltipMarkup(); rich {
+			return widget.NewMarkupTooltipCard(face, markup)
+		}
+	}
+	return widget.NewTooltipCard(face, text)
+}
+
 // openTooltip maps a tooltip popup under the widget it describes, parented like a
 // popover (a window's xdg surface, a panel's layer surface), or on the
 // popover the widget sits in. The popup
@@ -232,13 +243,7 @@ func (a *Application) openTooltip(parent tooltipParent, frac120 uint32, pointer 
 		debug.Log("input", "tooltip unavailable: no face")
 		return nil, nil
 	}
-	markup := false
-	if m, ok := hover.(widget.TooltipMarkupper); ok {
-		if source, rich := m.TooltipMarkup(); rich {
-			text, markup = source, true
-		}
-	}
-	box := widget.NewTooltipCard(face, text, markup)
+	box := tooltipCard(face, hover, text)
 	maxW, maxH := opts.maxSize()
 	size := widget.SizeWithin(box, widget.Size{W: maxW, H: maxH})
 	widget.ArrangeAsChild(box, render.Rect{W: size.W, H: size.H})

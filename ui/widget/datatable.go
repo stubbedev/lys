@@ -140,9 +140,9 @@ func (t *DataTable[T]) Selected() []int {
 }
 
 // SortBy sorts by data column i (in the order the table was given
-// them; descending with desc), or returns to the model's order for -1
+// them) in order, or returns to the model's order for -1
 // or a hidden or unsortable column.
-func (t *DataTable[T]) SortBy(i int, desc bool) {
+func (t *DataTable[T]) SortBy(i int, order SortOrder) {
 	at := -1
 	if i >= 0 && i < len(t.cols) && !t.hidden[i] {
 		at = 1
@@ -152,7 +152,7 @@ func (t *DataTable[T]) SortBy(i int, desc bool) {
 			}
 		}
 	}
-	t.view.SortBy(at, desc)
+	t.view.SortBy(at, order)
 }
 
 // SetColumnVisible shows or hides data column i (in the order the

@@ -55,14 +55,14 @@ func TestColumnViewSortAndFilter(t *testing.T) {
 	if v.Rows() != 4 {
 		t.Fatalf("rows = %d", v.Rows())
 	}
-	v.SortBy(1, false) // count ascending, stable within equal counts
+	v.SortBy(1, Ascending) // count ascending, stable within equal counts
 	if got := v.Row(0).Name; got != "alpha" {
 		t.Errorf("first ascending row = %q, want alpha (source order among equals)", got)
 	}
 	if got := v.Row(1).Name; got != "alpine" {
 		t.Errorf("second ascending row = %q, want alpine (stability)", got)
 	}
-	v.SortBy(1, true) // descending
+	v.SortBy(1, Descending) // descending
 	if got := v.Row(0).Name; got != "charlie" {
 		t.Errorf("first descending row = %q", got)
 	}
@@ -74,7 +74,7 @@ func TestColumnViewSortAndFilter(t *testing.T) {
 		t.Errorf("filtered row = %q", got)
 	}
 	v.SetFilter(nil)
-	v.SortBy(-1, false)
+	v.SortBy(-1, Ascending)
 	if got := v.Row(0).Name; got != "bravo" {
 		t.Errorf("source order not restored: %q", got)
 	}
@@ -126,18 +126,18 @@ func TestColumnViewCycleSort(t *testing.T) {
 	v := NewColumnView(face, 14, SliceModel[tableRow]{{"b", 2}, {"a", 1}}, tableCols(face))
 
 	v.cycleSort(0)
-	if col, up := v.SortedBy(); col != 0 || !up {
-		t.Errorf("first cycle = %d %v, want 0 ascending", col, up)
+	if col, order := v.SortedBy(); col != 0 || order != Ascending {
+		t.Errorf("first cycle = %d %v, want 0 ascending", col, order)
 	}
 	v.cycleSort(0)
-	if col, up := v.SortedBy(); col != 0 || up {
-		t.Errorf("second cycle = %d %v, want 0 descending", col, up)
+	if col, order := v.SortedBy(); col != 0 || order != Descending {
+		t.Errorf("second cycle = %d %v, want 0 descending", col, order)
 	}
 	v.cycleSort(0)
 	if col, _ := v.SortedBy(); col != -1 {
 		t.Errorf("third cycle = %d, want off", col)
 	}
-	v.SortBy(0, false)
+	v.SortBy(0, Ascending)
 	v.cycleSort(5) // a column that does not exist clears
 	if col, _ := v.SortedBy(); col != -1 {
 		t.Errorf("unknown column cycle = %d, want off", col)
@@ -273,7 +273,7 @@ func TestGoldenColumnView(t *testing.T) {
 	th := DarkTheme()
 	data := SliceModel[tableRow]{{"bravo", 2}, {"alpha", 1}}
 	v := NewColumnView(face, 14, data, tableCols(face))
-	v.SortBy(0, false)
+	v.SortBy(0, Ascending)
 	NewGolden(t, v, "columnview-sorted", goldenTheme(th), goldenFrame(220, 120))
 
 	tree := NewFlatTree([]TreeRow[string]{

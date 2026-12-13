@@ -529,7 +529,7 @@ func (v *mediaView) buildPicker() {
 		row.SetSmall(true)
 		row.SetEllipsize(true)
 		row.AddClass("media-source-option")
-		row.SetMedia(widget.NewThemeIcon(p.icon, itemIconPx), false)
+		row.SetMedia(widget.NewThemeIcon(p.icon, itemIconPx), widget.MediaTile)
 		setClass(row, "selected", p.selected)
 		if p.selected {
 			v.check = widget.NewThemeIcon("ld-check-symbolic", itemIconPx)

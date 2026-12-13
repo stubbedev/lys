@@ -75,7 +75,7 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 	if err != nil || !setAvatar(tile, acct) {
 		tile.Append(widget.NewThemeIcon("ld-user-symbolic", avatarPx), false)
 	}
-	row.SetMedia(tile, true)
+	row.SetMedia(tile, widget.MediaBare)
 	for _, action := range cfg.UserSession.Actions {
 		power := sessionPowerAction(action)
 		row.AddAction(ghostIconButton(widget.NewThemeIcon(power.Icon(), itemIconPx), power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn"))

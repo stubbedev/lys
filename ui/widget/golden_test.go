@@ -462,7 +462,7 @@ func TestGoldenFocusRing(t *testing.T) {
 func TestGoldenTooltipCard(t *testing.T) {
 	face := goldenFace(t)
 	for _, shot := range bothPalettes("tooltip-card") {
-		NewGolden(t, NewTooltipCard(face, "Tooltips appear after a short dwell", false), shot.name, goldenTheme(shot.th))
+		NewGolden(t, NewTooltipCard(face, "Tooltips appear after a short dwell"), shot.name, goldenTheme(shot.th))
 	}
 }
 

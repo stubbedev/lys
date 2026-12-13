@@ -199,7 +199,7 @@ func (c *captureSection) row(title, subtitle, icon string) *widget.Item {
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("audio-capture-row")
-	row.SetMedia(widget.NewThemeIcon(icon, itemIconPx), false)
+	row.SetMedia(widget.NewThemeIcon(icon, itemIconPx), widget.MediaTile)
 	return row
 }
 

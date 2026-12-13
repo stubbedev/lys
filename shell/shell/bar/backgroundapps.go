@@ -122,7 +122,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) *widget.Item {
 	if named := widgets.NewAppIcon(a.Icon, itemIconPx, v.ctx.Invoke); named != nil {
 		icon = named
 	}
-	row.SetMedia(icon, false)
+	row.SetMedia(icon, widget.MediaTile)
 	instance, name := a.Instance, a.Name
 	stop := v.stops.button(i18n.T("dropdown-background-apps-stop"), instance,
 		i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),

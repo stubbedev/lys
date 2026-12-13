@@ -26,11 +26,11 @@ type ColumnView[T any] struct {
 	face   render.Font
 	sizePx float64
 
-	cols   []TableColumn[T]
-	vm     viewModel[T]
-	search *ViewFilter[T]
-	sortBy int
-	sortUp bool
+	cols      []TableColumn[T]
+	vm        viewModel[T]
+	search    *ViewFilter[T]
+	sortBy    int
+	sortOrder SortOrder
 
 	header *Box
 	list   *List
@@ -172,16 +172,23 @@ func (v *ColumnView[T]) SetModel(m ColumnModel[T]) {
 	v.recompute()
 }
 
-// SortBy sorts by column col (descending with desc); col -1 returns
-// to the source order. A column without a Sort function clears the
-// sort instead.
-func (v *ColumnView[T]) SortBy(col int, desc bool) {
+// SortOrder is the direction rows sort in.
+type SortOrder uint8
+
+const (
+	// Ascending sorts by a column's Sort as given.
+	Ascending SortOrder = iota
+	// Descending sorts by a column's Sort reversed.
+	Descending
+)
+
+// SortBy sorts by column col in order; col -1 returns to the source
+// order. A column without a Sort function clears the sort instead.
+func (v *ColumnView[T]) SortBy(col int, order SortOrder) {
 	if col < 0 || col >= len(v.cols) || v.cols[col].Sort == nil {
-		v.sortBy = -1
-		v.sortUp = false
+		v.sortBy, v.sortOrder = -1, Ascending
 	} else {
-		v.sortBy = col
-		v.sortUp = !desc
+		v.sortBy, v.sortOrder = col, order
 	}
 	v.buildHeader()
 	v.recompute()
@@ -189,7 +196,7 @@ func (v *ColumnView[T]) SortBy(col int, desc bool) {
 
 // SortedBy reports the active sort column (-1 when none) and its
 // direction.
-func (v *ColumnView[T]) SortedBy() (col int, ascending bool) { return v.sortBy, v.sortUp }
+func (v *ColumnView[T]) SortedBy() (col int, order SortOrder) { return v.sortBy, v.sortOrder }
 
 // SetFilter narrows the view to rows keep accepts (nil clears); the
 // source model is untouched and the sort stays. It is one slot in the
@@ -262,7 +269,7 @@ func (v *ColumnView[T]) buildHeader() {
 		title.AppendAligned(name, false, AlignCenter)
 		if i == v.sortBy {
 			arrow := SymbolChevronDown
-			if v.sortUp {
+			if v.sortOrder == Ascending {
 				arrow = SymbolChevronUp
 			}
 			title.AppendAligned(NewSymbol(arrow, int(v.sizePx)), false, AlignCenter)
@@ -280,11 +287,11 @@ func (v *ColumnView[T]) buildHeader() {
 func (v *ColumnView[T]) cycleSort(col int) {
 	switch {
 	case v.sortBy != col:
-		v.SortBy(col, false)
-	case v.sortUp:
-		v.SortBy(col, true)
+		v.SortBy(col, Ascending)
+	case v.sortOrder == Ascending:
+		v.SortBy(col, Descending)
 	default:
-		v.SortBy(-1, false)
+		v.SortBy(-1, Ascending)
 	}
 }
 
@@ -293,7 +300,7 @@ func (v *ColumnView[T]) recompute() {
 	var cmp func(a, b T) int
 	if v.sortBy >= 0 && v.sortBy < len(v.cols) && v.cols[v.sortBy].Sort != nil && v.vm.src != nil {
 		less := v.cols[v.sortBy].Sort
-		desc := !v.sortUp
+		desc := v.sortOrder == Descending
 		cmp = func(a, b T) int {
 			c := less(a, b)
 			if desc {

@@ -30,7 +30,7 @@ func TestGoldenItemButtonGroup(t *testing.T) {
 			col := NewBox(Column, 12, 0)
 			for _, v := range []ItemVariant{ItemDefault, ItemOutline, ItemMuted} {
 				it := NewItem(face, "Basic Item", "A simple item with title and description.")
-				it.SetMedia(NewSymbol(SymbolSearch, 16), false)
+				it.SetMedia(NewSymbol(SymbolSearch, 16), MediaTile)
 				it.AddAction(button("Action"))
 				it.SetVariant(v)
 				col.Append(it, false)
@@ -533,7 +533,7 @@ func TestAnItemsDetailLeavesItsMediaAndActionsBesideTheHead(t *testing.T) {
 	face := testFace(t)
 	it := NewItem(face, "The permission store cannot be read", "Who uses the microphone")
 	icon := NewSpacer(16, 16)
-	it.SetMedia(icon, false)
+	it.SetMedia(icon, MediaTile)
 	action := NewSpacer(24, 24)
 	it.AddAction(action)
 	detail := NewLabel(face, 14, "line one\nline two\nline three\nline four", 0)

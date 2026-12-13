@@ -144,7 +144,7 @@ func (v *bitwardenView) listSends(sends []vault.Send) {
 		row := widget.NewItem(v.font, bwSendName(s), bwSendCaption(s))
 		row.SetSmall(true)
 		row.SetEllipsize(true)
-		row.SetMedia(widget.NewThemeIcon(bwSendIcon(s.Type), int(v.px*1.2)), false)
+		row.SetMedia(widget.NewThemeIcon(bwSendIcon(s.Type), int(v.px*1.2)), widget.MediaTile)
 		row.AddAction(ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
 		v.sendList.Append(row)
 	}

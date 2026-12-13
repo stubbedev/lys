@@ -464,7 +464,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.item.SetSmall(true)
 	s.item.SetEllipsize(true)
 	s.icon = widget.NewThemeIcon("", itemIconPx)
-	s.item.SetMedia(s.icon, false)
+	s.item.SetMedia(s.icon, widget.MediaTile)
 	openPicker := func() { v.showPage(kind.page()) }
 	s.item.SetOnActivate(openPicker)
 	s.muteIcon = widget.NewThemeIcon("", itemIconPx)
@@ -484,7 +484,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.noDevice = widget.NewItem(v.font, i18n.T("dropdown-audio-no-device"), title)
 	s.noDevice.SetSmall(true)
 	s.noDevice.AddClass("audio-no-device")
-	s.noDevice.SetMedia(widget.NewThemeIcon(alertIcon, itemIconPx), false)
+	s.noDevice.SetMedia(widget.NewThemeIcon(alertIcon, itemIconPx), widget.MediaTile)
 	s.Append(s.noDevice, false)
 	return s
 }
@@ -672,7 +672,7 @@ func newAppVolumeItem(v *audioView, r appVolume) *appVolumeItem {
 	it.item = widget.NewItem(v.font, r.name, "")
 	it.item.SetSmall(true)
 	it.item.SetEllipsize(true)
-	it.item.SetMedia(widget.NewThemeIcon(iconName, itemIconPx), false)
+	it.item.SetMedia(widget.NewThemeIcon(iconName, itemIconPx), widget.MediaTile)
 	it.value = widget.NewLabel(v.font, v.px, "", 0)
 	it.value.AddClass("audio-app-value", css.DimLabel, css.Numeric)
 	it.item.AddAction(it.value)
@@ -810,7 +810,7 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 	it.SetSmall(true)
 	it.SetEllipsize(true)
 	it.AddClass("audio-device-option")
-	it.SetMedia(widget.NewThemeIcon(d.icon, itemIconPx), false)
+	it.SetMedia(widget.NewThemeIcon(d.icon, itemIconPx), widget.MediaTile)
 	if active {
 		it.AddClass("selected")
 		check := widget.NewThemeIcon("ld-check-symbolic", itemIconPx)

@@ -130,7 +130,7 @@ func (c *trayItemsList) itemRow(it trayItem) *settingRow {
 	}
 	row := c.k.row(it.name(), detail)
 	row.AddClass("tray-item")
-	row.SetMedia(c.k.icon(cmp.Or(it.icon, trayFallbackIcon)), false)
+	row.SetMedia(c.k.icon(cmp.Or(it.icon, trayFallbackIcon)), widget.MediaTile)
 	row.AddAction(newIconEditor(c.k, c.overrideIcon(it.id)))
 	sw := widget.NewSwitch(!hidden)
 	sw.SetAccessibleName(it.name())

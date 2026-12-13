@@ -139,10 +139,12 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 	}
 	glyph := NewIcon(c.Icon, size, 0, h.Post, nil)
 	glyph.AddClass("notification-popup-icon")
+	frame := widget.MediaTile
 	if IsFileIcon(c.Icon) {
 		glyph.AddClass("file-icon")
+		frame = widget.MediaBare
 	}
-	k.Head.SetMedia(glyph, IsFileIcon(c.Icon))
+	k.Head.SetMedia(glyph, frame)
 	k.Count = widget.NewBadge(font, "")
 	k.Count.AddClass("notification-popup-count")
 	k.Count.SetVisible(false)

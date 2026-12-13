@@ -156,7 +156,7 @@ func (v *brightnessView) displays() widget.Widget {
 	v.item = widget.NewItem(v.font, "", "")
 	v.item.SetSmall(true)
 	v.item.SetEllipsize(true)
-	v.item.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), false)
+	v.item.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), widget.MediaTile)
 	card.Append(v.item, false)
 
 	v.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
@@ -212,7 +212,7 @@ func newBrightnessAutoCard(ctx ModuleContext, font render.Font, px float64, src 
 	c.card = card
 	c.item = widget.NewItem(font, i18n.T("dropdown-brightness-auto-title"), "")
 	c.item.SetSmall(true)
-	c.item.SetMedia(widget.NewThemeIcon(brightnessAutoIcon, itemIconPx), false)
+	c.item.SetMedia(widget.NewThemeIcon(brightnessAutoIcon, itemIconPx), widget.MediaTile)
 	c.resume = dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-brightness-auto-resume"), 0), c.resumeAuto,
 		"brightness-auto-resume", css.SuggestedAction, css.Small)
 	c.item.AddAction(c.resume)

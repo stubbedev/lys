@@ -379,7 +379,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.head.SetEllipsize(true)
 	g.head.AddClass("notification-dropdown-group-header")
 	g.icon = widget.NewThemeIcon(notifyview.FallbackIcon, itemIconPx)
-	g.head.SetMedia(g.icon, false)
+	g.head.SetMedia(g.icon, widget.MediaTile)
 	g.head.SetOnActivate(g.toggle)
 	g.count = widget.NewBadge(v.font, "")
 	g.count.SetVariant(widget.BadgeSecondary)
@@ -535,15 +535,16 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	glyph, isFile := itemIcon(icon, size, v.ctx.Invoke, func() {
 		if glyph != nil {
 			glyph.AddClass("file-icon")
-			it.main.SetMedia(glyph, true)
+			it.main.SetMedia(glyph, widget.MediaBare)
 		}
 	})
 	glyph.AddClass("notification-dropdown-item-icon")
+	frame := widget.MediaTile
 	if isFile || (icon.File != "" && glyph.Name() == icon.File) {
-		isFile = true
+		frame = widget.MediaBare
 		glyph.AddClass("file-icon")
 	}
-	it.main.SetMedia(glyph, isFile)
+	it.main.SetMedia(glyph, frame)
 	it.time = widget.NewLabel(v.font, v.px, "", 0)
 	it.time.AddClass("notification-dropdown-item-time", css.Caption, css.DimLabel)
 	it.main.AddAction(it.time)

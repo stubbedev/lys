@@ -96,7 +96,7 @@ func TestGoldenDataTable(t *testing.T) {
 			defer SetTheme(nil)
 			tbl := newTestDataTable(t, 40)
 			tbl.SetPageSize(5)
-			tbl.SortBy(1, true)
+			tbl.SortBy(1, Descending)
 			tbl.view.List().SelectRows(1, 2)
 			tbl.listSelected([]int{1, 2})
 			NewGolden(t, tbl, "datatable-"+tc.name, goldenTheme(tc.th), goldenFrame(700, 360))

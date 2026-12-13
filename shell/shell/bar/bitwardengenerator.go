@@ -97,7 +97,7 @@ func (v *bitwardenView) rebuildPresets() {
 		row := widget.NewItem(v.font, p.name, p.caption)
 		row.SetSmall(true)
 		row.SetEllipsize(true)
-		row.SetMedia(widget.NewThemeIcon(p.icon, int(v.px*1.2)), false)
+		row.SetMedia(widget.NewThemeIcon(p.icon, int(v.px*1.2)), widget.MediaTile)
 		row.SetOnActivate(func() { v.generate(p) })
 		row.AddAction(ghostIconButton(widget.NewThemeIcon("ld-copy-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-generate", i18n.Str("field", p.field)), func() { v.generate(p) }))
 		v.genList.Append(row)

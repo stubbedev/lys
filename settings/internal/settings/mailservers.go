@@ -101,7 +101,7 @@ func (s *mailServers) show(r mailRead) {
 func (s *mailServers) accountRow(a account.Account) *settingRow {
 	row := s.k.row(a.Name, a.Identity.Address)
 	row.AddClass("mail-server")
-	row.SetMedia(s.k.icon(mailIcon), false)
+	row.SetMedia(s.k.icon(mailIcon), widget.MediaTile)
 	if a.OAuth != nil {
 		row.withActions(s.k.secondaryButton(locale.T().Get("settings-mail-server-sign-in"), func() { s.signIn(a.ID) }))
 	}
