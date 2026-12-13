@@ -20,8 +20,7 @@
 package compose
 
 import (
-	"os"
-
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 )
 
@@ -39,8 +38,9 @@ type Table struct {
 // A nil Table means compose is disabled — the locale is not installed or
 // no compose file parses — and dead-key layouts simply keep producing
 // bare dead keysyms, which callers then treat like any other non-text key.
-func Load() *Table {
-	t, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewComposeTableFromLocale("")
+// The search reads env.
+func Load(env xdg.Env) *Table {
+	t, err := xkb.NewContext(env, xkb.OSFiles{}).NewComposeTableFromLocale("")
 	if err != nil || t == nil {
 		return nil
 	}
@@ -48,9 +48,10 @@ func Load() *Table {
 }
 
 // NewTableFile parses one explicit Compose file — the seam tests and
-// unusual setups use instead of the Load search order.
-func NewTableFile(path string) (*Table, error) {
-	t, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewComposeTableFromFile(path, "")
+// unusual setups use instead of the Load search order; its includes
+// resolve against env.
+func NewTableFile(env xdg.Env, path string) (*Table, error) {
+	t, err := xkb.NewContext(env, xkb.OSFiles{}).NewComposeTableFromFile(path, "")
 	if err != nil {
 		return nil, err
 	}

@@ -63,6 +63,5 @@ func (s *Session) CursorTheme() (name string, size uint32, err error) {
 	if s.shm == nil {
 		return "", 0, errNoShm
 	}
-	name, size = cursorThemeFromEnv(cursorThemeSize)
-	return name, size, nil
+	return s.cursorPrefs.theme, s.cursorPrefs.size, nil
 }

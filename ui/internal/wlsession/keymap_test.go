@@ -34,12 +34,13 @@ func findXKBData(t *testing.T) string {
 
 func usKeymap(t *testing.T) *Session {
 	t.Helper()
-	t.Setenv("XKB_CONFIG_ROOT", findXKBData(t))
-	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromNames(xkb.Names{Layout: "us"})
+	root := findXKBData(t)
+	ctx := xkb.NewContext(mapEnv(map[string]string{"XKB_CONFIG_ROOT": root}), xkb.OSFiles{})
+	km, err := ctx.NewKeymapFromNames(xkb.Names{Layout: "us"})
 	if err != nil {
 		t.Skip("us keymap unavailable:", err)
 	}
-	return &Session{xkbKeymap: km, xkbState: km.NewState()}
+	return &Session{xkbContext: ctx, xkbKeymap: km, xkbState: km.NewState()}
 }
 
 func TestKeymapTranslation(t *testing.T) {
@@ -125,7 +126,6 @@ func deliverKeymap(t *testing.T, s *Session, text string) {
 }
 
 func TestVirtualKeyboardKeymapWithIncludesTranslates(t *testing.T) {
-	t.Setenv("XKB_CONFIG_ROOT", findXKBData(t))
 	s := usKeymap(t)
 	deliverKeymap(t, s, wtypeKeymap)
 	if got := s.KeySym(1); got != xkb.KeyReturn {

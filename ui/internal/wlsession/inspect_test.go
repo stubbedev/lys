@@ -83,9 +83,7 @@ func TestInspectSnapshot(t *testing.T) {
 }
 
 func TestCursorThemeReportsTheEnvironment(t *testing.T) {
-	t.Setenv("XCURSOR_THEME", "Sentinel")
-	t.Setenv("XCURSOR_SIZE", "32")
-	s := &Session{shm: &wl.Shm{}}
+	s := &Session{shm: &wl.Shm{}, cursorPrefs: cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_THEME": "Sentinel", "XCURSOR_SIZE": "32"}))}
 	name, size, err := s.CursorTheme()
 	if err != nil || name != "Sentinel" || size != 32 {
 		t.Errorf("CursorTheme = (%q, %d, %v), want (Sentinel, 32, nil)", name, size, err)

@@ -5,14 +5,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 )
+
+func envOf(vars map[string]string) xdg.Env { return func(name string) string { return vars[name] } }
 
 // testTable parses the checked-in fixture: three sequences, an accent
 // pair, a spacing accent, and a three-key chain.
 func testTable(t *testing.T) *Table {
 	t.Helper()
-	tb, err := NewTableFile(filepath.Join("testdata", "XCompose"))
+	tb, err := NewTableFile(envOf(nil), filepath.Join("testdata", "XCompose"))
 	if err != nil {
 		t.Fatalf("parse fixture: %v", err)
 	}
@@ -165,15 +168,13 @@ func TestDisabledComposeIsInert(t *testing.T) {
 		t.Fatal("disabled machine should be inert")
 	}
 	s.Cancel()
-	if _, err := NewTableFile(filepath.Join(t.TempDir(), "absent")); err == nil {
+	if _, err := NewTableFile(envOf(nil), filepath.Join(t.TempDir(), "absent")); err == nil {
 		t.Fatal("a missing compose file should be an error, not a table")
 	}
 }
 
 func TestLoadHonorsXComposeFile(t *testing.T) {
-	t.Setenv("XCOMPOSEFILE", filepath.Join("testdata", "XCompose"))
-	t.Setenv("HOME", t.TempDir()) // keep any real ~/.XCompose out of the way
-	tb := Load()
+	tb := Load(envOf(map[string]string{"XCOMPOSEFILE": filepath.Join("testdata", "XCompose"), "HOME": t.TempDir()}))
 	if tb == nil {
 		t.Fatal("Load() = nil with XCOMPOSEFILE set")
 	}
@@ -188,9 +189,7 @@ func TestXComposeFileBeatsTheUserFile(t *testing.T) {
 	if err := os.WriteFile(user, []byte("<dead_acute> <e> : \"alt\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
-	t.Setenv("XCOMPOSEFILE", filepath.Join("testdata", "XCompose"))
-	tb := Load()
+	tb := Load(envOf(map[string]string{"HOME": home, "XCOMPOSEFILE": filepath.Join("testdata", "XCompose")}))
 	if tb == nil {
 		t.Fatal("Load() = nil with XCOMPOSEFILE set")
 	}
@@ -200,12 +199,7 @@ func TestXComposeFileBeatsTheUserFile(t *testing.T) {
 }
 
 func TestLoadWithoutLocaleDataComposesThroughTheBuiltinTable(t *testing.T) {
-	t.Setenv("XCOMPOSEFILE", "")
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XLOCALEDIR", t.TempDir())
-	t.Setenv("LC_ALL", "C")
-	tb := Load()
+	tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), "XDG_CONFIG_HOME": "", "XLOCALEDIR": t.TempDir(), "LC_ALL": "C"}))
 	if tb == nil {
 		t.Fatal("Load() = nil without X locale data")
 	}
@@ -215,13 +209,7 @@ func TestLoadWithoutLocaleDataComposesThroughTheBuiltinTable(t *testing.T) {
 }
 
 func TestLoadForAnUninstalledLocaleIsDisabled(t *testing.T) {
-	t.Setenv("XCOMPOSEFILE", "")
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XLOCALEDIR", t.TempDir())
-	t.Setenv("LOCPATH", t.TempDir())
-	t.Setenv("LC_ALL", "zz_ZZ.UTF-8")
-	if tb := Load(); tb != nil {
+	if tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir(), "XDG_CONFIG_HOME": "", "XLOCALEDIR": t.TempDir(), "LOCPATH": t.TempDir(), "LC_ALL": "zz_ZZ.UTF-8"})); tb != nil {
 		t.Fatal("Load() should be nil for a locale that is not installed")
 	}
 }
@@ -231,9 +219,7 @@ func TestSystemComposeFileLive(t *testing.T) {
 	if _, err := os.Stat(system); err != nil {
 		t.Skipf("no system Compose file at %s on this machine", system)
 	}
-	t.Setenv("XCOMPOSEFILE", "")
-	t.Setenv("HOME", t.TempDir())
-	tb := Load()
+	tb := Load(envOf(map[string]string{"XCOMPOSEFILE": "", "HOME": t.TempDir()}))
 	if tb == nil {
 		t.Fatalf("Load() = nil with %s present", system)
 	}

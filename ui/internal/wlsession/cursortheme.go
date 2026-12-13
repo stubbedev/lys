@@ -94,22 +94,26 @@ type cursorReader struct {
 	openErr error
 }
 
-func cursorThemeFromEnv(defaultSize uint32) (string, uint32) {
-	name := os.Getenv("XCURSOR_THEME")
-	if name == "" {
-		name = fallbackCursorTheme
-	}
-	size := defaultSize
-	if v, err := strconv.ParseUint(os.Getenv("XCURSOR_SIZE"), 10, 32); err == nil {
-		size = uint32(v)
-	}
-	return name, size
+type cursorPrefs struct {
+	theme      string
+	size       uint32
+	searchPath []string
 }
 
-func newCursorReaderFromEnv(defaultSize uint32) *cursorReader {
-	name, size := cursorThemeFromEnv(defaultSize)
-	lookup, openErr := openCursorThemes(name, cursorSearchPath(xdg.OS))
-	return &cursorReader{size: size, lookup: lookup, openErr: openErr}
+func cursorPrefsFrom(env xdg.Env) cursorPrefs {
+	p := cursorPrefs{theme: env("XCURSOR_THEME"), size: cursorThemeSize, searchPath: cursorSearchPath(env)}
+	if p.theme == "" {
+		p.theme = fallbackCursorTheme
+	}
+	if v, err := strconv.ParseUint(env("XCURSOR_SIZE"), 10, 32); err == nil {
+		p.size = uint32(v)
+	}
+	return p
+}
+
+func newCursorReader(p cursorPrefs) *cursorReader {
+	lookup, openErr := openCursorThemes(p.theme, p.searchPath)
+	return &cursorReader{size: p.size, lookup: lookup, openErr: openErr}
 }
 
 func (r *cursorReader) frames(name string) ([]xcursor.Image, error) {

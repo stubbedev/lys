@@ -3,7 +3,6 @@ package wlsession
 import (
 	"fmt"
 	"log/slog"
-	"os"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/keymapfd"
@@ -73,9 +72,6 @@ func (s *Session) compileKeymapFd(fd uintptr, size, format uint32) compiledKeyma
 	data, err := keymapfd.Read(fd, size)
 	if err != nil {
 		return compiledKeymap{err: fmt.Errorf("read the keymap: %w", err)}
-	}
-	if s.xkbContext == nil {
-		s.xkbContext = xkb.NewContext(os.Getenv, xkb.OSFiles{})
 	}
 	km, err := s.xkbContext.NewKeymapFromString(data)
 	if err != nil {

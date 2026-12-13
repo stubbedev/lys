@@ -32,7 +32,7 @@ type ReconnectOptions struct {
 	// back; zero is ten seconds. Past it, Run returns the disconnect
 	// error as without reconnect.
 	Timeout time.Duration
-	// Connect dials the new session; nil is wlsession.Connect (the
+	// Connect dials the new session; nil is Connect (the
 	// WAYLAND_DISPLAY the process started with).
 	Connect func() (*wlsession.Session, error)
 	// OnReconnected, optional, runs on the loop goroutine once every
@@ -128,7 +128,7 @@ func (a *Application) reconnectAfter(err error) bool {
 func (a *Application) redial() (*wlsession.Session, error) {
 	connect := a.reconnect.Connect
 	if connect == nil {
-		connect = wlsession.Connect
+		connect = Connect
 	}
 	deadline := time.Now().Add(orDefault(a.reconnect.Timeout, defaultReconnectTimeout))
 	backoff := 50 * time.Millisecond

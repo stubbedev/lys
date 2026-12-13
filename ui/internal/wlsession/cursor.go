@@ -347,7 +347,7 @@ func (s *Session) readCursorFrames(name string) ([]xcursor.Image, error) {
 		return s.crs.readFrames(name)
 	}
 	if s.crs.reader == nil {
-		s.crs.reader = newCursorReaderFromEnv(cursorThemeSize)
+		s.crs.reader = newCursorReader(s.cursorPrefs)
 	}
 	return s.crs.reader.frames(name)
 }

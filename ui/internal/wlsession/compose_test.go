@@ -14,7 +14,7 @@ import (
 // compose fixture, the way Connect does when a compose file exists.
 func sessionWithCompose(t *testing.T) *Session {
 	t.Helper()
-	tb, err := compose.NewTableFile("../compose/testdata/XCompose")
+	tb, err := compose.NewTableFile(mapEnv(nil), "../compose/testdata/XCompose")
 	if err != nil {
 		t.Fatalf("parse fixture: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestSessionComposeLoadsOffTheStartupPath(t *testing.T) {
 	go func() {
 		s.loadCompose(func() *compose.Table {
 			<-release
-			tb, err := compose.NewTableFile("../compose/testdata/XCompose")
+			tb, err := compose.NewTableFile(mapEnv(nil), "../compose/testdata/XCompose")
 			if err != nil {
 				t.Errorf("parse fixture: %v", err)
 			}

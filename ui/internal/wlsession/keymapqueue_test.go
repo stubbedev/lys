@@ -261,7 +261,6 @@ func TestKeyWithNoKeymapPendingAllocatesNothing(t *testing.T) {
 // fails, and one the background queue refuses because it is full, which
 // it is once one compile runs and backgroundQueue more wait behind it.
 func TestKeymapEventsCloseTheirFds(t *testing.T) {
-	t.Setenv("XKB_CONFIG_ROOT", findXKBData(t))
 	s := usKeymap(t)
 	deliverKeymap(t, s, wtypeKeymap)
 	before := fdtest.Own(t)

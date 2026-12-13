@@ -1,8 +1,6 @@
 package wlsession
 
 import (
-	"os"
-
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -65,7 +63,7 @@ var cursorShapes = map[string]uint32{
 // LYS_UI_NO_CURSOR_SHAPE=1 keeps cursors on the client theme (debugging
 // a compositor's cursors, and the headless test of the fallback).
 func (s *Session) bindCursorShapeManager(ev wl.RegistryGlobalEvent) {
-	if os.Getenv("LYS_UI_NO_CURSOR_SHAPE") == "1" {
+	if s.noCursorShape {
 		debug.Log("shell", "cursor-shape-v1 disabled by LYS_UI_NO_CURSOR_SHAPE")
 		return
 	}

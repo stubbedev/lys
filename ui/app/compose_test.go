@@ -15,7 +15,7 @@ import (
 // startCompose parses the shared compose fixture for wiring tests.
 func startCompose(t *testing.T) *compose.State {
 	t.Helper()
-	tb, err := compose.NewTableFile(filepath.Join("..", "internal", "compose", "testdata", "XCompose"))
+	tb, err := compose.NewTableFile(func(string) string { return "" }, filepath.Join("..", "internal", "compose", "testdata", "XCompose"))
 	if err != nil {
 		t.Fatalf("parse fixture: %v", err)
 	}

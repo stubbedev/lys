@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"github.com/stubbedev/lys/lib/wlr"
+	xdgenv "github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 
 	"github.com/stubbedev/lys/ui/internal/buffer"
@@ -200,6 +201,8 @@ type Session struct {
 	repeatDelay         uint32
 	repeatAdvertised    bool
 	xkbContext          *xkb.Context
+	cursorPrefs         cursorPrefs
+	noCursorShape       bool
 	xkbKeymap           *xkb.Keymap
 	xkbState            *xkb.State
 	dataDeviceManager   *wl.DataDeviceManager
@@ -419,8 +422,10 @@ type SurfaceDropHandler interface {
 
 // Connect binds the display, waits for the initial registry burst and the
 // shm format list, and fails when a required global, the HiDPI-capable
-// compositor version, or the ARGB8888 shm format is missing.
-func Connect() (*Session, error) {
+// compositor version, or the ARGB8888 shm format is missing. The cursor
+// theme, keymap includes, compose file and LYS_UI_NO_CURSOR_SHAPE are
+// read from env.
+func Connect(env xdgenv.Env) (*Session, error) {
 	d, err := wl.Connect("")
 	if err != nil {
 		return nil, fmt.Errorf("wlsession: connect: %w", err)
@@ -432,9 +437,12 @@ func Connect() (*Session, error) {
 		ifaceNames:      make(map[uint32]string),
 		surfaceHandlers: make(map[*wl.Surface]SurfacePointerHandler),
 		dropHandlers:    make(map[*wl.Surface]SurfaceDropHandler),
+		xkbContext:      xkb.NewContext(env, xkb.OSFiles{}),
+		cursorPrefs:     cursorPrefsFrom(env),
+		noCursorShape:   env("LYS_UI_NO_CURSOR_SHAPE") == "1",
 	}
 	d.Context().SetBuffered(true)
-	s.loadCompose(compose.Load)
+	s.loadCompose(func() *compose.Table { return compose.Load(env) })
 
 	reg, err := d.GetRegistry()
 	if err != nil {

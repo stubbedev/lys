@@ -14,7 +14,25 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/lib/xcursor"
+	"github.com/stubbedev/lys/lib/xdg"
 )
+
+func mapEnv(vars map[string]string) xdg.Env { return func(name string) string { return vars[name] } }
+
+func TestCursorPrefsComeFromTheEnvironment(t *testing.T) {
+	p := cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_THEME": "Sentinel", "XCURSOR_SIZE": "32", "XCURSOR_PATH": "/a:/b"}))
+	if p.theme != "Sentinel" || p.size != 32 || !slices.Equal(p.searchPath, []string{"/a", "/b"}) {
+		t.Errorf("prefs %+v, want Sentinel at 32 from /a:/b", p)
+	}
+}
+
+func TestCursorPrefsWithoutTheEnvironmentAreTheDefaults(t *testing.T) {
+	for _, vars := range []map[string]string{{}, {"XCURSOR_SIZE": "large"}, {"XCURSOR_SIZE": "-4"}} {
+		if p := cursorPrefsFrom(mapEnv(vars)); p.theme != fallbackCursorTheme || p.size != cursorThemeSize {
+			t.Errorf("%v gave %s at %d, want %s at %d", vars, p.theme, p.size, fallbackCursorTheme, cursorThemeSize)
+		}
+	}
+}
 
 // frame is one image of a test Xcursor file; every pixel holds bgra.
 type frame struct {
@@ -80,9 +98,6 @@ func (l *loadedCursors) readFile(path string) (*cursorImage, error) {
 // only has to hold the socket open: the pool's file is what is checked.
 func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 	t.Helper()
-	t.Setenv("XCURSOR_PATH", base)
-	t.Setenv("XCURSOR_THEME", theme)
-	t.Setenv("XCURSOR_SIZE", "")
 	ln, _ := wltest.LoopbackDisplay(t, "wayland-cursor-theme")
 	t.Cleanup(func() { _ = ln.Close() })
 	d, err := wl.Connect("")
@@ -103,7 +118,7 @@ func loadedTheme(t *testing.T, base, theme string) *loadedCursors {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pool.file.Close() })
-	return &loadedCursors{cursorTheme: pool, reader: newCursorReaderFromEnv(cursorThemeSize)}
+	return &loadedCursors{cursorTheme: pool, reader: newCursorReader(cursorPrefsFrom(mapEnv(map[string]string{"XCURSOR_PATH": base, "XCURSOR_THEME": theme})))}
 }
 
 // An animated shape reaches the pool frame by frame at the size asked
@@ -253,18 +268,18 @@ func TestFileCursorRefusesATruncatedFile(t *testing.T) {
 
 func TestCursorSearchPathAddsTheLegacyDirectories(t *testing.T) {
 	env := map[string]string{"HOME": "h"}
-	if dirs := cursorSearchPath(func(k string) string { return env[k] }); slices.ContainsFunc(dirs, func(dir string) bool { return !filepath.IsAbs(dir) }) {
+	if dirs := cursorSearchPath(mapEnv(env)); slices.ContainsFunc(dirs, func(dir string) bool { return !filepath.IsAbs(dir) }) {
 		t.Errorf("a relative HOME gave %v, with a directory relative to the working directory", dirs)
 	}
 	env["HOME"] = "/h"
-	dirs := cursorSearchPath(func(k string) string { return env[k] })
+	dirs := cursorSearchPath(mapEnv(env))
 	for _, want := range []string{"/h/.local/share/icons", "/h/.icons", "/usr/share/icons", "/usr/share/pixmaps", "/h/.cursors", "/usr/share/cursors/xorg-x11"} {
 		if !slices.Contains(dirs, want) {
 			t.Errorf("%v lacks %s", dirs, want)
 		}
 	}
 	env["XCURSOR_PATH"] = "/a:/b"
-	if dirs := cursorSearchPath(func(k string) string { return env[k] }); !slices.Equal(dirs, []string{"/a", "/b"}) {
+	if dirs := cursorSearchPath(mapEnv(env)); !slices.Equal(dirs, []string{"/a", "/b"}) {
 		t.Errorf("XCURSOR_PATH gave %v", dirs)
 	}
 }
