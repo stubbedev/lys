@@ -32,6 +32,8 @@ type Engine interface {
 	Run(ctx context.Context)
 	Kick()
 	SetSeen(ctx context.Context, locs []store.Location, seen bool) error
+	SetFlagged(ctx context.Context, locs []store.Location, flagged bool) error
+	Move(ctx context.Context, locs []store.Location, to imapsync.Destination) ([]imapsync.Moved, error)
 	Archive(ctx context.Context, locs []store.Location) error
 	Delete(ctx context.Context, locs []store.Location) error
 	Raw(ctx context.Context, loc store.Location) ([]byte, error)

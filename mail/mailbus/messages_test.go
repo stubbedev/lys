@@ -175,3 +175,56 @@ func TestAttachmentHandsOverThePartsBytes(t *testing.T) {
 		t.Fatal("a part that is no part's name fetched the message")
 	}
 }
+
+func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	if err := c.Flag(ctx, []int64{int64(f.ids[0])}, true); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := c.MoveTo(ctx, []int64{int64(f.ids[1]), int64(f.ids[2])}, "archive")
+	if want := []mailapi.Moved{{ID: int64(f.ids[1]) + 100, From: account.Inbox}, {ID: int64(f.ids[2]) + 100, From: account.Inbox}}; err != nil || !slices.Equal(moved, want) {
+		t.Fatalf("moved %+v %v, want %+v", moved, err, want)
+	}
+	if _, err := c.Move(ctx, []int64{int64(f.ids[3])}, "Lists"); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := f.engine.recorded()
+	want := []call{{op: "flagged", uids: []store.UID{1}, seen: true}, {op: "move the archive folder", uids: []store.UID{2, 3}}, {op: `move folder "Lists"`, uids: []store.UID{4}}}
+	if fmt.Sprint(calls) != fmt.Sprint(want) {
+		t.Fatalf("engine calls %+v, want %+v", calls, want)
+	}
+	for name, call := range map[string]func() error{
+		"no role":      func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"bad role":     func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, "spam"); return err },
+		"no folder":    func() error { _, err := c.Move(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"no messages":  func() error { return c.Flag(ctx, nil, true) },
+		"empty search": func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
+		"search limit": func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
+	} {
+		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
+			t.Errorf("%s: %v, want InvalidArgs", name, err)
+		}
+	}
+	if calls, _ := f.engine.recorded(); len(calls) != 3 {
+		t.Fatalf("a refused call reached the account: %+v", calls)
+	}
+}
+
+func TestSearchFindsMessagesNewestFirstAndPagesBeforeAnID(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	got, err := c.Search(ctx, "grace", 0, 3)
+	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) {
+		t.Fatalf("search %v %v", subjects(got), err)
+	}
+	rest, err := c.Search(ctx, "grace", got[2].ID, 3)
+	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
+		t.Fatalf("search before %d: %v %v", got[2].ID, subjects(rest), err)
+	}
+	if none, err := c.Search(ctx, "absent", 0, 3); err != nil || len(none) != 0 {
+		t.Fatalf("a search that finds nothing: %v %v", none, err)
+	}
+}

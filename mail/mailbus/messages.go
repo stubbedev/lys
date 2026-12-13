@@ -1,9 +1,11 @@
 package mailbus
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -159,4 +162,59 @@ func (m methods) Attachment(id int64, part string) (*os.File, *dbus.Error) {
 		return nil, f.failed(err)
 	}
 	return file, nil
+}
+
+func (m methods) Flag(ids []int64, flagged bool) *dbus.Error {
+	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error {
+		return e.SetFlagged(ctx, locs, flagged)
+	})
+}
+
+func (m methods) move(ids []int64, to imapsync.Destination) ([]mailapi.Moved, *dbus.Error) {
+	var out []mailapi.Moved
+	derr := m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error {
+		moved, err := e.Move(ctx, locs, to)
+		for _, mv := range moved {
+			out = append(out, mailapi.Moved{ID: int64(mv.ID), From: mv.From})
+		}
+		return err
+	})
+	if derr != nil {
+		return nil, derr
+	}
+	if out == nil {
+		out = []mailapi.Moved{}
+	}
+	return out, nil
+}
+
+func (m methods) Move(ids []int64, folder string) ([]mailapi.Moved, *dbus.Error) {
+	if folder == "" {
+		return nil, dbusx.InvalidArgs("a move to no folder")
+	}
+	return m.move(ids, imapsync.ToFolder(folder))
+}
+
+func (m methods) MoveTo(ids []int64, role string) ([]mailapi.Moved, *dbus.Error) {
+	r, err := store.ParseRole(role)
+	if err != nil || r == store.RoleNone {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("a move to the folder of role %q: want inbox, archive, trash, sent, drafts or junk", role))
+	}
+	return m.move(ids, imapsync.ToRole(r))
+}
+
+func (m methods) Search(terms string, before int64, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
+	}
+	if strings.TrimSpace(terms) == "" {
+		return nil, dbusx.InvalidArgs("an empty search")
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	list, err := m.s.store.Search(ctx, terms, store.MessageID(before), int(limit))
+	if err != nil {
+		return nil, failed(err)
+	}
+	return summaries(list), nil
 }

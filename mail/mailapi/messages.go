@@ -79,3 +79,42 @@ func (c Client) Attachment(ctx context.Context, id int64, part string) (*os.File
 	}
 	return file(fd, fmt.Sprintf("message %d part %q", id, part))
 }
+
+type Moved struct {
+	ID   int64
+	From string
+}
+
+func (c Client) Flag(ctx context.Context, ids []int64, flagged bool) error {
+	if err := c.obj.CallWithContext(ctx, Interface+".Flag", 0, ids, flagged).Err; err != nil {
+		return fmt.Errorf("%s: flag messages %v (%t): %w", BusName, ids, flagged, err)
+	}
+	return nil
+}
+
+func (c Client) moved(ctx context.Context, what, method string, args ...any) ([]Moved, error) {
+	var out []Moved
+	if err := c.obj.CallWithContext(ctx, Interface+"."+method, 0, args...).Store(&out); err != nil {
+		return nil, fmt.Errorf("%s: %s: %w", BusName, what, err)
+	}
+	return out, nil
+}
+
+func (c Client) Move(ctx context.Context, ids []int64, folder string) ([]Moved, error) {
+	return c.moved(ctx, fmt.Sprintf("move messages %v to folder %q", ids, folder), "Move", ids, folder)
+}
+
+func (c Client) MoveTo(ctx context.Context, ids []int64, role string) ([]Moved, error) {
+	return c.moved(ctx, fmt.Sprintf("move messages %v to the %s folder", ids, role), "MoveTo", ids, role)
+}
+
+func (c Client) Search(ctx context.Context, terms string, before int64, limit uint32) ([]Summary, error) {
+	return c.summaries(ctx, fmt.Sprintf("search %q before message %d", terms, before), "Search", terms, before, limit)
+}
+
+func (c Client) Delete(ctx context.Context, ids []int64) error {
+	if err := c.obj.CallWithContext(ctx, Interface+".Delete", 0, ids).Err; err != nil {
+		return fmt.Errorf("%s: delete messages %v: %w", BusName, ids, err)
+	}
+	return nil
+}

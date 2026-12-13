@@ -113,6 +113,21 @@ func (e *engine) SetSeen(_ context.Context, locs []store.Location, seen bool) er
 	return e.record("seen", locs, seen)
 }
 
+func (e *engine) SetFlagged(_ context.Context, locs []store.Location, flagged bool) error {
+	return e.record("flagged", locs, flagged)
+}
+
+func (e *engine) Move(_ context.Context, locs []store.Location, to imapsync.Destination) ([]imapsync.Moved, error) {
+	if err := e.record("move "+to.String(), locs, false); err != nil {
+		return nil, err
+	}
+	out := make([]imapsync.Moved, len(locs))
+	for i, l := range locs {
+		out[i] = imapsync.Moved{ID: l.ID + 100, From: l.Name}
+	}
+	return out, nil
+}
+
 func (e *engine) Archive(_ context.Context, locs []store.Location) error {
 	return e.record("archive", locs, false)
 }
@@ -434,6 +449,10 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Thread":          "xu->a(xxxssssas)",
 		"Display":         "xb->hasa(sssx)",
 		"Attachment":      "xs->h",
+		"Flag":            "axb->",
+		"Move":            "axs->a(xs)",
+		"MoveTo":          "axs->a(xs)",
+		"Search":          "sxu->a(xxxssssas)",
 		"MarkRead":        "axb->",
 		"Archive":         "ax->",
 		"Delete":          "ax->",
