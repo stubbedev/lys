@@ -82,24 +82,39 @@ func New(l *loop.Loop, opts Options) (*Display, error) {
 	if opts.RuntimeDir == "" {
 		return nil, errors.New("server: no runtime directory: XDG_RUNTIME_DIR is not set")
 	}
-	if err := opts.check(); err != nil {
+	d, err := opts.display(l)
+	if err != nil {
 		return nil, err
 	}
-	d := &Display{loop: l, trace: opts.Trace, report: opts.Report, now: opts.Now, start: opts.Now(), listenFD: -1, lockFD: -1, spare: -1, policies: map[*wire.Interface]*objectPolicy{}}
 	if err := d.bind(opts.RuntimeDir); err != nil {
 		return nil, err
 	}
-	var err error
-	if d.spare, err = openSpare(); err != nil {
+	if err := d.listen(loop.Readable); err != nil {
 		return nil, errors.Join(err, d.release())
 	}
-	if d.listener, err = l.AddFD(d.listenFD, loop.Readable, d.accept); err != nil {
-		_ = d.release()
+	return d, nil
+}
+
+func (o Options) display(l *loop.Loop) (*Display, error) {
+	if err := o.check(); err != nil {
 		return nil, err
 	}
-	l.BeforeWait(d.flush)
-	l.BeforeIdle(d.flush)
-	return d, nil
+	return &Display{loop: l, trace: o.Trace, report: o.Report, now: o.Now, start: o.Now(), listenFD: -1, lockFD: -1, spare: -1, policies: map[*wire.Interface]*objectPolicy{}}, nil
+}
+
+func (d *Display) listen(events loop.Events) error {
+	spare, err := openSpare()
+	if err != nil {
+		return err
+	}
+	listener, err := d.loop.AddFD(d.listenFD, events, d.accept)
+	if err != nil {
+		return errors.Join(err, unix.Close(spare))
+	}
+	d.spare, d.listener = spare, listener
+	d.loop.BeforeWait(d.flush)
+	d.loop.BeforeIdle(d.flush)
+	return nil
 }
 
 func (d *Display) bind(dir string) error {

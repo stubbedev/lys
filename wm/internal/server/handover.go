@@ -467,29 +467,20 @@ func (d *Display) restoreFailed(c *Client, err error) {
 }
 
 func Adopt(l *loop.Loop, opts Options, st *State, t *handover.FDs) (*Display, error) {
-	if err := opts.check(); err != nil {
-		return nil, err
-	}
-	listenFD, err := t.Get(st.ListenFD)
+	d, err := opts.display(l)
 	if err != nil {
 		return nil, err
 	}
-	lockFD, err := t.Get(st.LockFD)
-	if err != nil {
+	if d.listenFD, err = t.Get(st.ListenFD); err != nil {
 		return nil, err
 	}
-	d := &Display{
-		loop: l, trace: opts.Trace, report: opts.Report, now: opts.Now, start: opts.Now(), listenFD: listenFD, lockFD: lockFD, spare: -1,
-		policies: map[*wire.Interface]*objectPolicy{}, name: st.Name, socketPath: st.Path, lockPath: st.Path + ".lock", serial: st.Serial, journaling: true,
-	}
-	if d.spare, err = openSpare(); err != nil {
+	if d.lockFD, err = t.Get(st.LockFD); err != nil {
 		return nil, err
 	}
-	if d.listener, err = l.AddFD(listenFD, 0, d.accept); err != nil {
-		return nil, errors.Join(err, unix.Close(d.spare))
+	d.name, d.socketPath, d.lockPath, d.serial, d.journaling = st.Name, st.Path, st.Path+".lock", st.Serial, true
+	if err := d.listen(0); err != nil {
+		return nil, err
 	}
-	l.BeforeWait(d.flush)
-	l.BeforeIdle(d.flush)
 	d.parked = true
 	return d, nil
 }
