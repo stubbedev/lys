@@ -155,7 +155,7 @@ func TestAFloatDragStepsInPlaceAfterItsFirst(t *testing.T) {
 		if step%2 == 0 {
 			cur, err = d.Move(cur, 9, image.Rect(50+step, 50, 150+step, 150))
 		} else {
-			cur, err = d.Resize(cur, 9, image.Rect(50, 50, 150, 150), image.Pt(step, step), EdgeRight|EdgeBottom)
+			cur, err = d.Resize(cur, 9, EdgeDrag{image.Rect(50, 50, 150, 150), image.Pt(step, step), EdgeRight | EdgeBottom})
 		}
 		if err != nil {
 			t.Error(err)
@@ -166,7 +166,7 @@ func TestAFloatDragStepsInPlaceAfterItsFirst(t *testing.T) {
 	if got := floatingRect(t, s, 9); got != start {
 		t.Errorf("the state the drag started from moved its window to %v, want %v", got, start)
 	}
-	cur, err = d.Resize(cur, 9, image.Rect(50, 50, 150, 150), image.Pt(20, 10), EdgeRight|EdgeBottom)
+	cur, err = d.Resize(cur, 9, EdgeDrag{image.Rect(50, 50, 150, 150), image.Pt(20, 10), EdgeRight | EdgeBottom})
 	if err != nil {
 		t.Fatal(err)
 	}

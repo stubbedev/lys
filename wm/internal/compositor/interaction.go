@@ -141,7 +141,7 @@ func (c *Compositor) dragTo(it *interaction) error {
 		if k := c.decision(it.w).KeepAspect; k != nil && *k {
 			total, edges = wm.KeptAspect(it.rect, total, edges)
 		}
-		return c.dragged(it.float.Resize(c.wm, it.w.id, it.rect, total, edges))
+		return c.dragged(it.float.Resize(c.wm, it.w.id, wm.EdgeDrag{From: it.rect, Delta: total, Moving: edges}))
 	case it.mode == wm.DragResize:
 		s := c.wm
 		var err error

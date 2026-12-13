@@ -221,12 +221,18 @@ func (s State) SetFloatingRect(id WindowID, rect image.Rectangle) (State, error)
 	return s, nil
 }
 
-func (s State) ResizeFloating(id WindowID, from image.Rectangle, d image.Point, moving Edges) (State, error) {
-	return s.SetFloatingRect(id, s.resized(id, from, d, moving))
+type EdgeDrag struct {
+	From   image.Rectangle
+	Delta  image.Point
+	Moving Edges
 }
 
-func (s State) resized(id WindowID, from image.Rectangle, d image.Point, moving Edges) image.Rectangle {
-	r := from
+func (s State) ResizeFloating(id WindowID, e EdgeDrag) (State, error) {
+	return s.SetFloatingRect(id, s.resized(id, e))
+}
+
+func (s State) resized(id WindowID, e EdgeDrag) image.Rectangle {
+	r, d, moving := e.From, e.Delta, e.Moving
 	switch {
 	case moving.Has(EdgeLeft):
 		r.Min.X += d.X
@@ -271,8 +277,8 @@ func (d *FloatDrag) Move(s State, id WindowID, rect image.Rectangle) (State, err
 
 // Resize moves the edges of floating window id by delta from its rect
 // from, as ResizeFloating does.
-func (d *FloatDrag) Resize(s State, id WindowID, from image.Rectangle, delta image.Point, moving Edges) (State, error) {
-	return d.Move(s, id, s.resized(id, from, delta, moving))
+func (d *FloatDrag) Resize(s State, id WindowID, e EdgeDrag) (State, error) {
+	return d.Move(s, id, s.resized(id, e))
 }
 
 func (d *FloatDrag) owns(s *State, id WindowID) bool {
