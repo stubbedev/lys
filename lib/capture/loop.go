@@ -15,13 +15,14 @@ func (interrupted) Error() string {
 func (interrupted) Unwrap() error { return ErrClosed }
 
 // captureLoop is the life of a goroutine capturing on a Client of its
-// own: stopping asks it to end, done closes once it has, and err is why
-// it ended on its own.
+// own: stopping asks it to end, interrupt ends the wait for a frame it is
+// in, done closes once it has ended, and err is why it ended on its own.
 type captureLoop struct {
-	client   *Client
-	stopping atomic.Bool
-	done     chan struct{}
-	err      error
+	client    *Client
+	stopping  atomic.Bool
+	interrupt atomic.Bool
+	done      chan struct{}
+	err       error
 }
 
 func newCaptureLoop(client *Client) captureLoop {
@@ -66,15 +67,20 @@ func (l *captureLoop) stop() bool {
 		<-l.done
 		return false
 	}
-	// Wake a capture parked on a static source: the sync's reply is an
-	// event, so the loop's dispatch returns and sees the stop flag.
-	_, _ = l.client.display.Sync()
+	l.wake()
 	<-l.done
 	return true
 }
 
+// wake ends the wait for a frame the loop is in: a capture parked on a
+// static source dispatches the sync's reply, an event, and sees interrupt.
+func (l *captureLoop) wake() {
+	l.interrupt.Store(true)
+	_, _ = l.client.display.Sync()
+}
+
 // wait is how the loop waits for a frame: holding the client, until the
-// frame's verdict or the loop's stop.
+// frame's verdict or the loop's wake.
 func (l *captureLoop) wait() frameWait {
-	return frameWait{client: l.client, quit: &l.stopping}
+	return frameWait{client: l.client, quit: &l.interrupt}
 }

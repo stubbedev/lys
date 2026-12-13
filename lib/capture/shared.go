@@ -32,6 +32,12 @@ type SharedFill struct {
 	// carries the pointer beside the frames or hides it.
 	painter *pointerPainter
 	frame   StreamFrame
+	// reading is whether the fill reads the capture, under its readMu:
+	// between Start and Stop. filled is whether a Fill filled a buffer, and
+	// seq the frame it filled it from.
+	reading bool
+	filled  bool
+	seq     uint64
 }
 
 // NewSharedFill is a fill of buffers from stream's frames, painting the
@@ -49,11 +55,26 @@ func (f *SharedFill) Info() StreamInfo { return f.stream.Info() }
 // stream filling its buffers from these frames allocates them in.
 func (f *SharedFill) DmabufFormats() ([]DmabufFormat, error) { return f.stream.DmabufFormats() }
 
-// Start has the capture take the source, unless something asked it for a
-// frame already: the frames a stream fills its buffers with from here on are
-// this capture's, and one that nothing reads yet has no frame to fill the
-// first buffer with.
-func (f *SharedFill) Start() { f.stream.startCapture() }
+// Start has the capture take the source, unless something reads it already:
+// the frames a stream fills its buffers with from here on are this capture's,
+// and one that nothing reads has no frame to fill a buffer with.
+func (f *SharedFill) Start() { f.stream.addRead(&f.reading) }
+
+// Stop is the end of the fill's read of the capture that Start began: the
+// stream fills its buffers some other way again. Once nothing else reads the
+// capture, Stop returns only when it has let go of the source, whose
+// compositor then gives a still source's frame to a zero-copy session opened
+// next, alone on it; the frame the capture held goes stale, so Fill finds
+// none until a Start and the capture's next frame.
+func (f *SharedFill) Stop() { f.stream.dropRead(&f.reading) }
+
+// Changed reports whether the capture published a frame since the one the
+// last Fill filled a buffer from: the source changed since. It is false before
+// the first Fill.
+func (f *SharedFill) Changed() bool {
+	seq, ok := f.stream.latestSeq()
+	return f.filled && ok && seq != f.seq
+}
 
 // Notify has wake called whenever a Fill may find something new: the capture
 // published a frame, or the pointer the stream paints changed. wake runs on
@@ -80,6 +101,9 @@ func (f *SharedFill) Fill(dst []byte) ([]Rect, bool) {
 		f.painter = newPointerPainter(ptr)
 	}
 	rects, _, ok := f.stream.fill(dst, &f.frame, f.painter)
+	if ok {
+		f.filled, f.seq = true, f.frame.Seq
+	}
 	return rects, ok
 }
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
 )
 
@@ -64,21 +65,7 @@ func TestHeadlessOneWindowOneCapture(t *testing.T) {
 	if !c.HasToplevelCapture() {
 		t.Fatal("sway offers ext toplevel capture")
 	}
-	target := findToplevel(t, c, appID)
-
-	// sway tiles the window to the output: the streams open once it has, so
-	// that the window is still under them.
-	out := c.Outputs()[0]
-	wltest.Eventually(t, "the window tiled to the output", func() error {
-		f, err := c.CaptureToplevel(target, capture.Options{})
-		if err != nil {
-			return err
-		}
-		if f.Width != int(out.Width) || f.Height != int(out.Height) {
-			return fmt.Errorf("the window is %dx%d, the output %dx%d", f.Width, f.Height, out.Width, out.Height)
-		}
-		return nil
-	})
+	target := stillWindow(t, c, appID)
 	first, err := capture.OpenToplevelStream(target.Identifier, false)
 	if err != nil {
 		t.Fatal(err)
@@ -115,4 +102,85 @@ func TestHeadlessOneWindowOneCapture(t *testing.T) {
 	if first.Err() != nil || second.Err() != nil {
 		t.Errorf("Err after Close = %v, %v; want nil", first.Err(), second.Err())
 	}
+}
+
+// stillWindow is the window of appID once sway tiled it to the output: the
+// streams of it open then, so that the window is still under them.
+func stillWindow(t *testing.T, c *capture.Client, appID string) capture.Toplevel {
+	t.Helper()
+	target := findToplevel(t, c, appID)
+	out := c.Outputs()[0]
+	wltest.Eventually(t, "the window tiled to the output", func() error {
+		f, err := c.CaptureToplevel(target, capture.Options{})
+		if err != nil {
+			return err
+		}
+		if f.Width != int(out.Width) || f.Height != int(out.Height) {
+			return fmt.Errorf("the window is %dx%d, the output %dx%d", f.Width, f.Height, out.Width, out.Height)
+		}
+		return nil
+	})
+	return target
+}
+
+// A fill that stops reading a still window's shared capture frees the window
+// for the next session opened on it: sway sends a still window's frame to a
+// session alone on it, so a session opened once the capture let go gets the
+// frame at once. A GPU stream going back to its own session after the still
+// refresh relies on it.
+func TestHeadlessAStoppedFillFreesAStillWindowForTheNextSession(t *testing.T) {
+	wltest.Require(t)
+	const appID = "dev.stubbe.lys.ui.sharetest"
+	p := wltest.NewPainter(t)
+	p.Window(appID, "shared window", 200, 120, fillGreen)
+	p.Run()
+	c := captureClient(t)
+	if !c.HasToplevelCapture() {
+		t.Fatal("sway offers ext toplevel capture")
+	}
+	target := stillWindow(t, c, appID)
+	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	fill := capture.NewSharedFill(s)
+	fill.Start()
+	info := s.Info()
+	dst := make([]byte, info.Stride*info.Height)
+	wltest.Eventually(t, "the shared capture's frame of the still window", func() error {
+		if _, ok := fill.Fill(dst); !ok {
+			return errors.New("no frame yet")
+		}
+		return nil
+	})
+	fill.Stop()
+	// The session opens on a client of its own, which it closes once its
+	// frame came: a session that waits for a change holds its client.
+	captured := make(chan error, 1)
+	go func() { captured <- captureOnItsOwnClient(appID) }()
+	if err := waittest.For(t, captured, "a session opened once the capture let go to get the still window's frame"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// captureOnItsOwnClient captures the window of appID once, through a session
+// on a client of its own, closed when the frame came.
+func captureOnItsOwnClient(appID string) error {
+	c, err := capture.Connect()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	tls, err := c.Toplevels()
+	if err != nil {
+		return err
+	}
+	for _, tl := range tls {
+		if tl.AppID == appID {
+			_, err := c.CaptureToplevel(tl, capture.Options{})
+			return err
+		}
+	}
+	return fmt.Errorf("no window of %s among %d", appID, len(tls))
 }

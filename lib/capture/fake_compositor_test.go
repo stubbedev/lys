@@ -56,8 +56,11 @@ type fakeCompositor struct {
 	// a screen that never changes.
 	copyKinds []uint16
 	still     bool
-	// session is the capture session opened last.
-	session uint32
+	// session is the capture session opened last; sessions counts those
+	// opened, and sessionsEnded those destroyed.
+	session       uint32
+	sessions      int
+	sessionsEnded int
 	// oneshot are the frames and sessions declared one-shot, frameSession
 	// each session frame's session, and declared whether each copy's frame
 	// or session was declared one-shot when it copied.
@@ -343,6 +346,7 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.ifaces[session] = "session"
 			f.mu.Lock()
 			f.session = session
+			f.sessions++
 			size := f.size
 			f.mu.Unlock()
 			f.constraints(session, size)
@@ -361,6 +365,9 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 			f.frameSession[u32At(body, 0)] = id
 			f.mu.Unlock()
 		case 1:
+			f.mu.Lock()
+			f.sessionsEnded++
+			f.mu.Unlock()
 			f.gone(id)
 		}
 	case "frame":
@@ -368,6 +375,7 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 		case 0:
 			f.mu.Lock()
 			delete(f.buffers, id)
+			f.waiting = slices.DeleteFunc(f.waiting, func(w waitingFrame) bool { return w.id == id })
 			f.mu.Unlock()
 			f.gone(id)
 		case 1:

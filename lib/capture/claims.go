@@ -19,7 +19,8 @@ import (
 //   - a shared claim is the source's shared-memory capture, which the
 //     Streams of the source share. Opening one takes no claim: a Stream holds
 //     nothing open on the source until its first frame is asked for, and the
-//     claim is the capture's from then on.
+//     claim is the capture's from then on, until nothing reads it any more
+//     (SharedFill.Stop).
 //
 // A shared claim revokes an exclusive one: the session is destroyed, which is
 // what lets the shared capture be the source's one session and have a still
@@ -106,7 +107,7 @@ type claimRegistry struct {
 type claim struct {
 	// capture is the source's shared capture while one runs, and refs the
 	// Streams of it; capturing is whether that capture claimed the source,
-	// which it does with its first frame.
+	// which it does with its first frame and gives up while nothing reads it.
 	capture   *streamCapture
 	refs      int
 	capturing bool
@@ -194,6 +195,18 @@ func (r *claimRegistry) claimShared(key claimKey) revocable {
 	revoked := c.exclusive
 	c.exclusive, c.held = nil, false
 	return revoked
+}
+
+// unclaimShared gives up the shared claim sc took: nothing reads the capture,
+// whose session is closed, so the source is free for a zero-copy session.
+func (r *claimRegistry) unclaimShared(sc *streamCapture) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.byKey[sc.key]
+	if !ok || c.capture != sc {
+		return
+	}
+	c.capturing = false
 }
 
 // exclusive takes key's zero-copy claim for a session that is about to open.

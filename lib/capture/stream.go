@@ -120,6 +120,14 @@ type Stream struct {
 	painter *pointerPainter
 	// moves counts the changes of the pointer the stream paints.
 	moves atomic.Uint64
+	// reads counts the reads of the capture the stream holds open — its own,
+	// from the first frame a consumer reads, and those of its fills
+	// (SharedFill.Start) — and reading is whether its own is among them, both
+	// under its capture's readMu; started is set once its own is counted, so
+	// that later reads take no lock.
+	reads   int
+	reading bool
+	started atomic.Bool
 }
 
 // streamCapture is the capture the Streams of one source share; refs
@@ -132,10 +140,22 @@ type streamCapture struct {
 	key    claimKey
 	frames streamFrames
 	start  sync.Once
-	// claiming is whether the loop a first Latest or Read starts is the
-	// capture, which claims the source from its first frame; the loop a
-	// Close of a capture that never started runs claims nothing.
-	claiming atomic.Bool
+	// readMu guards readers, the reads of the capture its Streams hold open;
+	// holding, whether its loop holds the source — its session open and its
+	// claim taken — or is about to; closing, set once the capture closes; and
+	// readChanged, closed and dropped whenever one of them changes. The loop
+	// holds the source while anything reads the capture, and lets go of it
+	// once nothing does, which frees the source for the zero-copy session of
+	// a stream that filled its buffers from the capture until then
+	// (SharedFill.Stop).
+	readMu      sync.Mutex
+	readers     int
+	holding     bool
+	closing     bool
+	readChanged chan struct{}
+	// claimed is whether the loop holds the source's shared claim; the
+	// loop's alone.
+	claimed bool
 	// slots are each ring buffer's frame events and number, reused frame
 	// after frame.
 	slots []streamSlot
@@ -182,6 +202,9 @@ type streamFrames interface {
 	next(wait frameWait, buf *shmBuffer, fs *frameState) (yInvert bool, err error)
 	// layout is the shm buffer the source's frames take now.
 	layout() (shmParams, error)
+	// pause closes what the frames hold open on the source, which next opens
+	// again, and returns once the compositor processed it.
+	pause() error
 	destroy() error
 	// shared is whether the frames are the source's one session, which the
 	// source's Streams share and which claims the source: an
@@ -508,9 +531,9 @@ func (s *streamCapture) DmabufFormats() ([]DmabufFormat, error) {
 
 // Latest copies the most recent published frame into dst, reusing its
 // Damage's storage, and reports false before the first. The first call
-// starts the capture.
+// starts the capture, which holds the source until the stream closes.
 func (s *Stream) Latest(dst *StreamFrame) bool {
-	s.startCapture()
+	s.startReading()
 	if !s.usePointer() {
 		return false
 	}
@@ -530,9 +553,9 @@ func (s *Stream) Latest(dst *StreamFrame) bool {
 // one it forgot (ForgetBuffers) get the whole frame. It returns the bytes
 // copied, and false before the first frame, once the stream is closed or
 // ended, or when dst is too short for the frame. The first call starts the
-// capture.
+// capture, which holds the source until the stream closes.
 func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
-	s.startCapture()
+	s.startReading()
 	if !s.usePointer() {
 		return 0, false
 	}
@@ -604,10 +627,107 @@ func (s *streamCapture) latestLocked(dst *StreamFrame) bool {
 	return true
 }
 
-// startCapture starts the capture loop, which claims the source.
-func (s *streamCapture) startCapture() {
-	s.claiming.Store(true)
-	s.start.Do(func() { go s.run() })
+// latestSeq is the number of the frame published last, false while there is
+// none.
+func (s *streamCapture) latestSeq() (uint64, bool) {
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	if s.latest < 0 {
+		return 0, false
+	}
+	return s.slots[s.latest].seq, true
+}
+
+// startReading counts the stream's own read of the capture, from the first
+// frame a consumer reads on.
+func (s *Stream) startReading() {
+	if s.started.Load() {
+		return
+	}
+	s.addRead(&s.reading)
+	s.started.Store(true)
+}
+
+// addRead counts a read of the capture the stream holds open, unless reading
+// says it is counted already, and starts the capture loop, which holds the
+// source while anything reads the capture. A closed stream reads nothing.
+func (s *Stream) addRead(reading *bool) {
+	sc := s.streamCapture
+	sc.readMu.Lock()
+	if *reading || s.closed.Load() {
+		sc.readMu.Unlock()
+		return
+	}
+	*reading = true
+	s.reads++
+	sc.readers++
+	sc.changedLocked()
+	sc.readMu.Unlock()
+	sc.start.Do(func() { go sc.run() })
+}
+
+// dropRead drops the read addRead counted under reading, and when that leaves
+// the capture none, waits until its loop let go of the source: a zero-copy
+// session opened from then on is the source's only one, which a still source
+// sends its frame to.
+func (s *Stream) dropRead(reading *bool) {
+	sc := s.streamCapture
+	sc.readMu.Lock()
+	defer sc.readMu.Unlock()
+	if !*reading || s.closed.Load() {
+		return
+	}
+	*reading = false
+	s.reads--
+	sc.dropReadsLocked(1)
+	for sc.holding && sc.readers == 0 && !sc.closing {
+		sc.awaitReadChangeLocked()
+	}
+}
+
+// dropReads drops every read the stream holds open on its capture, which it
+// no longer reads: it is closed.
+func (s *Stream) dropReads() {
+	sc := s.streamCapture
+	sc.readMu.Lock()
+	defer sc.readMu.Unlock()
+	if s.reads == 0 {
+		return
+	}
+	sc.dropReadsLocked(s.reads)
+	s.reads = 0
+}
+
+// dropReadsLocked drops n reads of the capture, and when that leaves none,
+// wakes the loop from the frame it waits for, to let go of the source. readMu
+// is held.
+func (s *streamCapture) dropReadsLocked(n int) {
+	s.readers -= n
+	s.changedLocked()
+	if s.readers == 0 && s.holding {
+		s.wake()
+	}
+}
+
+// changedLocked wakes whatever waits for the state readMu guards to change.
+// readMu is held.
+func (s *streamCapture) changedLocked() {
+	if s.readChanged != nil {
+		close(s.readChanged)
+		s.readChanged = nil
+	}
+}
+
+// awaitReadChangeLocked waits for the state readMu guards to change, giving
+// readMu up meanwhile. readMu is held.
+func (s *streamCapture) awaitReadChangeLocked() {
+	if s.readChanged == nil {
+		s.readChanged = make(chan struct{})
+	}
+	changed := s.readChanged
+	s.readMu.Unlock()
+	<-changed
+	s.readMu.Lock()
 }
 
 // Close ends the Stream. The last of a source's Streams stops the capture
@@ -620,6 +740,7 @@ func (s *Stream) Close() error {
 	s.follow.Do(func() {})
 	s.unwatch()
 	s.end()
+	s.dropReads()
 	var err error
 	if s.cursor != nil {
 		err = s.cursor.Close()
@@ -666,6 +787,10 @@ func (s *streamCapture) notifyStreams() {
 }
 
 func (s *streamCapture) close() error {
+	s.readMu.Lock()
+	s.closing = true
+	s.changedLocked()
+	s.readMu.Unlock()
 	s.start.Do(func() { go s.run() })
 	if !s.stop() {
 		return nil
@@ -684,27 +809,28 @@ func (s *streamCapture) unmap() {
 }
 
 // run is the capture loop: round-robin a ring slot, capture one frame
-// into it, publish it when ready, until the source goes away or Close.
+// into it, publish it when ready, until the source goes away or Close;
+// while nothing reads the capture, it holds nothing on the source.
 func (s *streamCapture) run() {
 	defer s.endStreams()
 	defer close(s.done)
-	defer func() { _ = s.frames.destroy() }()
-	// The capture is the source's one session from its first frame on, which
-	// a still source sends only to a session alone on it: a stream that holds
-	// the source zero-copy gives the claim up first, and fills its buffers
-	// from this capture instead.
-	if s.claiming.Load() && s.frames.shared() {
-		if revoked := claims.claimShared(s.key); revoked != nil {
-			if err := revoked.revoke(); err != nil {
-				s.fail(fmt.Errorf("capture: revoke the zero-copy session of %s: %w", s.key, err))
-				return
-			}
-		}
-	}
+	defer s.releaseSource()
 	var seq uint64
 	slot, failures := 0, 0
 	wait := s.wait()
 	for !s.stopping.Load() {
+		read, err := s.awaitReaders()
+		if err != nil {
+			s.fail(err)
+			return
+		}
+		if !read {
+			return
+		}
+		if err := s.claim(); err != nil {
+			s.fail(err)
+			return
+		}
 		sl := &s.slots[slot]
 		yInvert, err := s.frames.next(wait, s.ring[slot], &sl.events)
 		switch {
@@ -738,6 +864,79 @@ func (s *streamCapture) run() {
 		seq++
 		slot = (slot + 1) % streamRing
 	}
+}
+
+// awaitReaders parks the loop while nothing reads the capture, letting go of
+// the source then, and reports false once the capture closes. A capture that
+// is read on holds the source from here on. It runs on the capture goroutine.
+func (s *streamCapture) awaitReaders() (bool, error) {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	for s.readers == 0 && !s.closing {
+		if s.holding {
+			if err := s.letGo(); err != nil {
+				return false, err
+			}
+		}
+		s.awaitReadChangeLocked()
+	}
+	if s.closing {
+		return false, nil
+	}
+	s.holding = true
+	s.interrupt.Store(false)
+	return true, nil
+}
+
+// letGo closes the capture's session and gives its claim up, as nothing reads
+// it: the source is free for a stream's zero-copy session, which the
+// compositor gives a still source's frame once it is alone on it. The frame
+// published last goes stale while nothing captures, so no read finds it. It
+// runs on the capture goroutine, readMu held.
+func (s *streamCapture) letGo() error {
+	err := s.frames.pause()
+	if s.claimed {
+		claims.unclaimShared(s)
+		s.claimed = false
+	}
+	s.holding = false
+	s.changedLocked()
+	s.pubMu.Lock()
+	s.latest = -1
+	s.readGen++
+	s.pubMu.Unlock()
+	if err != nil {
+		return fmt.Errorf("capture: let go of %s: %w", s.key, err)
+	}
+	return nil
+}
+
+// claim takes the source's shared claim for the capture's session unless it
+// holds it: the capture is the source's one session while it holds it, which
+// a still source sends its frame only to when it is alone on it, so a stream
+// that holds the source zero-copy gives its claim up first, and fills its
+// buffers from this capture instead. It runs on the capture goroutine.
+func (s *streamCapture) claim() error {
+	if s.claimed || !s.frames.shared() {
+		return nil
+	}
+	s.claimed = true
+	if revoked := claims.claimShared(s.key); revoked != nil {
+		if err := revoked.revoke(); err != nil {
+			return fmt.Errorf("capture: revoke the zero-copy session of %s: %w", s.key, err)
+		}
+	}
+	return nil
+}
+
+// releaseSource ends the capture's session as its loop ends, and wakes a
+// stream waiting for the loop to let go of the source.
+func (s *streamCapture) releaseSource() {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	_ = s.frames.destroy()
+	s.holding = false
+	s.changedLocked()
 }
 
 // publish makes the frame just captured into slot the latest, numbered
@@ -852,6 +1051,17 @@ func (f *sessionStream) layout() (shmParams, error) {
 	return sessionLayout(f.cs.state.current)
 }
 
+func (f *sessionStream) pause() error {
+	if f.cs == nil {
+		return nil
+	}
+	f.c.mu.Lock()
+	defer f.c.mu.Unlock()
+	err := f.cs.destroy()
+	f.cs = nil
+	return errors.Join(err, f.c.roundtrip())
+}
+
 func (f *sessionStream) destroy() error {
 	if f.cs == nil {
 		return nil
@@ -922,6 +1132,13 @@ func (f *screencopyStream) next(wait frameWait, buf *shmBuffer, fs *frameState) 
 }
 
 func (f *screencopyStream) layout() (shmParams, error) { return f.params, nil }
+
+// pause has the next copy take the frame at once: the output changed
+// unseen meanwhile.
+func (f *screencopyStream) pause() error {
+	f.fresh = true
+	return nil
+}
 
 func (*screencopyStream) destroy() error { return nil }
 
