@@ -8418,6 +8418,7 @@
       "desktop/shell/lockclient",
       "lib/sdnotify",
       "lib/uaccess",
+      "lib/userdb",
       "lib/xdg",
       "login/dmsocket",
       "login/greeterconfig",
@@ -15282,6 +15283,7 @@
       "desktop/splashframe",
       "lib/atomicfile",
       "lib/drm",
+      "lib/intconv",
       "lib/render",
       "lib/sdnotify",
       "splash/internal/ask",
@@ -15407,6 +15409,7 @@
       "errors",
       "fmt",
       "io",
+      "slices",
       "strconv",
       "strings"
     ],
