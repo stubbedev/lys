@@ -242,7 +242,7 @@ func TestAnXWindowMatchesPlacementRulesTheSameWay(t *testing.T) {
 	t.Parallel()
 	yes := true
 	r := wm.Rule{Match: wm.Match{AppID: regexp.MustCompile("^XTest$"), XWayland: &yes}, Workspace: &wm.WorkspacePlacement{ID: 3, Silent: true}}
-	h := StartXwaylandWith(t, ruled(r), func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwaylandWith(t, ruled(r), xReport(t), small)
 	xc := xDial(t, h)
 	xc.window(image.Rect(0, 0, 40, 30), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("x\x00XTest\x00")})
 	h.Eventually("the X window on workspace 3", func(_ *headless.Backend, comp *compositor.Compositor) bool {

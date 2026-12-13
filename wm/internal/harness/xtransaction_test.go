@@ -20,10 +20,6 @@ import (
 
 const gtkHoldBound = 2 * time.Second
 
-func xReport(t *testing.T) func(error) {
-	return func(err error) { t.Errorf("xwayland reported: %v", err) }
-}
-
 func xTiled(n int) func(*headless.Backend, *compositor.Compositor) bool {
 	return func(_ *headless.Backend, c *compositor.Compositor) bool {
 		return len(windowsOf(c)) == n && !c.Holding()

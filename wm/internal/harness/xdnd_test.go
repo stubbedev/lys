@@ -82,7 +82,7 @@ func (x *xdndRig) release() {
 
 func TestAWaylandDragDropsIntoAnXWindow(t *testing.T) {
 	t.Parallel()
-	x := xdndSetup(t, true, unreported(t))
+	x := xdndSetup(t, true, xReport(t))
 	xc := x.xc
 	x.r.moveOn(0, 130, 50)
 	enter := xc.xdnd("XdndEnter")
@@ -120,7 +120,7 @@ func TestAWaylandDragDropsIntoAnXWindow(t *testing.T) {
 
 func TestAWaylandDragLeavingAnXWindowTellsIt(t *testing.T) {
 	t.Parallel()
-	x := xdndSetup(t, true, unreported(t))
+	x := xdndSetup(t, true, xReport(t))
 	x.r.moveOn(0, 130, 50)
 	source := xproto.Window(x.xc.xdnd("XdndEnter").Data.Data32[0])
 	x.xc.reply(source, "XdndStatus", uint32(x.xwin), 1, 0, 0, uint32(x.xc.atoms["XdndActionCopy"]))
@@ -134,17 +134,13 @@ func TestAWaylandDragLeavingAnXWindowTellsIt(t *testing.T) {
 
 func TestAWaylandDropOnAnXWindowThatIsNotXdndAwareIsCancelled(t *testing.T) {
 	t.Parallel()
-	x := xdndSetup(t, false, unreported(t))
+	x := xdndSetup(t, false, xReport(t))
 	x.r.moveOn(0, 130, 50)
 	x.release()
 	x.a.seen(t, "the drop cancelled", func() bool { return slices.Contains(x.src.Log, "cancelled") })
 	if slices.Contains(x.src.Log, "dropped") {
 		t.Fatalf("a drop on a window without XdndAware was performed: %q", x.src.Log)
 	}
-}
-
-func unreported(t *testing.T) func(error) {
-	return func(err error) { t.Errorf("xwayland reported: %v", err) }
 }
 
 func TestAnXWindowThatNeverFinishesADropReleasesTheSource(t *testing.T) {

@@ -16,7 +16,7 @@ import (
 
 func TestAPensPressureReachesAnXClientThroughXwayland(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.window(image.Rect(0, 0, 40, 30), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("canvas\x00XTablet\x00")})
 	h.Eventually("the X window tiled", func(_ *headless.Backend, c *compositor.Compositor) bool { return len(windowsOf(c)) == 1 })

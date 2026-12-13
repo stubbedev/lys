@@ -24,7 +24,7 @@ const (
 
 func startXwaylandIdle(t *testing.T) *Harness {
 	t.Helper()
-	report := func(err error) { t.Errorf("xwayland reported: %v", err) }
+	report := xReport(t)
 	return startXwayland(t, setup{open: softBackend, configure: func(*compositor.Config) {}, traced: true, xwayland: report, xIdle: xIdleGrace}, small)
 }
 

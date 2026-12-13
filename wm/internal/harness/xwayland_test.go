@@ -25,6 +25,10 @@ import (
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
+func xReport(t *testing.T) func(error) {
+	return func(err error) { t.Errorf("xwayland reported: %v", err) }
+}
+
 func xConnect(t *testing.T, h *Harness) {
 	t.Helper()
 	conn, err := net.DialTimeout("unix", h.xSocket(), testenv.HangLimit)
@@ -178,7 +182,7 @@ func TestManagedXMenusTooltipsAndNotificationsFloat(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"MENU", "POPUP_MENU", "DROPDOWN_MENU", "COMBO", "TOOLTIP", "NOTIFICATION", "DND"} {
 		t.Run(kind, func(t *testing.T) {
-			h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+			h := StartXwayland(t, xReport(t), small)
 			xc := xDial(t, h)
 			xc.intern("_NET_WM_WINDOW_TYPE_" + kind)
 			xc.window(image.Rect(0, 0, 40, 30), 0x0000ff, false, map[string][]byte{
@@ -195,7 +199,7 @@ func TestManagedXMenusTooltipsAndNotificationsFloat(t *testing.T) {
 
 func TestXWindowsAreManaged(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	main := xc.window(image.Rect(10, 10, 90, 70), 0xff0000, false, map[string][]byte{
 		"WM_CLASS":     []byte("xtest\x00XTest\x00"),
@@ -255,7 +259,7 @@ func TestXWindowsAreManaged(t *testing.T) {
 
 func TestAnXWindowIconifiesItself(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	main := xc.window(image.Rect(10, 10, 90, 70), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("xtest\x00XTest\x00")})
 	h.Eventually("the X window tiled", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -290,7 +294,7 @@ func TestAnXWindowIconifiesItself(t *testing.T) {
 
 func TestXPropertyChangesReachTheWindow(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	win := xc.window(image.Rect(10, 10, 90, 70), 0xff0000, false, map[string][]byte{
 		"WM_CLASS":     []byte("xtest\x00XTest\x00"),
@@ -360,7 +364,7 @@ func kill(h *Harness) {
 
 func TestXWindowsCloseTheICCCMWay(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	polite := xDial(t, h)
 	names := []string{"WM_PROTOCOLS", "WM_DELETE_WINDOW"}
 	for _, name := range names {
@@ -401,7 +405,7 @@ func TestXWindowsCloseTheICCCMWay(t *testing.T) {
 
 func TestXWindowsLearnTheirGeometryAndFrame(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.intern("_NET_FRAME_EXTENTS", "_NET_REQUEST_FRAME_EXTENTS", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG")
 	win, err := xproto.NewWindowId(xc.x)
@@ -441,7 +445,7 @@ func TestXWindowsLearnTheirGeometryAndFrame(t *testing.T) {
 
 func TestXWindowsRenderUnscaledOnHiDPIOutputs(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -469,7 +473,7 @@ func TestXWindowsRenderUnscaledOnHiDPIOutputs(t *testing.T) {
 
 func TestXWindowsMapAcrossMixedScales(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled, small)
+	h := StartXwayland(t, xReport(t), scaled, small)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -500,7 +504,7 @@ func TestXWindowsMapAcrossMixedScales(t *testing.T) {
 
 func TestXWindowsMovedPartlyOffAnOutputKeepItsScale(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -529,7 +533,7 @@ func TestXWindowsMovedPartlyOffAnOutputKeepItsScale(t *testing.T) {
 
 func TestFixedSizeXWindowsKeepTheirSizeOnFractionalScales(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -556,7 +560,7 @@ func TestFixedSizeXWindowsKeepTheirSizeOnFractionalScales(t *testing.T) {
 
 func TestFloatingXWindowsMapAtLeastAtTheirMinimumSize(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -584,7 +588,7 @@ func TestFloatingXWindowsMapAtLeastAtTheirMinimumSize(t *testing.T) {
 
 func TestXWindowsLandPixelForPixelAtOddLogicalPositions(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	h.Do(func(b *headless.Backend, c *compositor.Compositor) error {
 		return c.SetOutputScale(b.Outputs()[0], 180)
 	})
@@ -632,7 +636,7 @@ func TestXWindowsLandPixelForPixelAtOddLogicalPositions(t *testing.T) {
 
 func TestHungXClientsAreMarkedUnresponsive(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.intern("WM_PROTOCOLS", "_NET_WM_PING")
 	xc.window(image.Rect(0, 0, 50, 50), 0xffffff, false, map[string][]byte{"WM_PROTOCOLS": xc.atom("_NET_WM_PING")})
@@ -654,7 +658,7 @@ func TestHungXClientsAreMarkedUnresponsive(t *testing.T) {
 
 func TestAnXModalDialogKeepsTheFocus(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	main := xc.window(image.Rect(10, 10, 90, 70), 0xff0000, false, map[string][]byte{
 		"WM_CLASS": []byte("xtest\x00XTest\x00"),
@@ -676,7 +680,7 @@ func TestAnXModalDialogKeepsTheFocus(t *testing.T) {
 
 func TestXModalDialogsTransientForEachOtherDoNotHangLysWM(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	modal := map[string][]byte{"WM_CLASS": []byte("first\x00XTest\x00"), "_NET_WM_STATE": xc.atom("_NET_WM_STATE_MODAL")}
 	first := xc.window(image.Rect(10, 10, 90, 70), 0xff0000, false, modal)
@@ -753,7 +757,7 @@ func TestAnXwaylandThatLostItsWindowManagerIsRestarted(t *testing.T) {
 
 func TestAnXWindowWhoseSurfaceGoesBeforeItsUnmapNotifyStillCloses(t *testing.T) {
 	t.Parallel()
-	h := StartXwaylandWith(t, slowFadeOut(t), func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwaylandWith(t, slowFadeOut(t), xReport(t), small)
 	xc := xDial(t, h)
 	win := xc.window(image.Rect(0, 0, 50, 50), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("gone\x00gone\x00")})
 	h.Eventually("the X window on screen", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -787,7 +791,7 @@ func TestAnXWindowWhoseSurfaceGoesBeforeItsUnmapNotifyStillCloses(t *testing.T) 
 
 func TestFocusingAnXWindowItsClientJustUnmappedIsNoError(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	left := xc.window(image.Rect(0, 0, 50, 50), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("left\x00left\x00")})
 	h.Eventually("the left window on screen", func(_ *headless.Backend, c *compositor.Compositor) bool {
@@ -849,7 +853,7 @@ func TestAFloatingXWindowWhoseMinimumArrivesAfterItsMapStaysCentred(t *testing.T
 		}
 	}
 	t.Run("placed by lys-wm", func(t *testing.T) {
-		h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+		h := StartXwayland(t, xReport(t), small)
 		xc := xDial(t, h)
 		win := dialog(xc, "tour")
 		h.Eventually("the dialog floating", sized(image.Point{}))
@@ -864,7 +868,7 @@ func TestAFloatingXWindowWhoseMinimumArrivesAfterItsMapStaysCentred(t *testing.T
 		})
 	})
 	t.Run("resized by the user", func(t *testing.T) {
-		h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+		h := StartXwayland(t, xReport(t), small)
 		xc := xDial(t, h)
 		win := dialog(xc, "moved")
 		h.Eventually("the dialog floating", sized(image.Point{}))
@@ -904,7 +908,7 @@ func TestAnXTransientThatGrowsAfterItsMapIsCentredOverItsParent(t *testing.T) {
 		return xc.geometry(win) == ipc.RectangleOf(w.Rect)
 	}
 	open := func(t *testing.T) (*Harness, *xclient, xproto.Window, wmipc.Rect) {
-		h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+		h := StartXwayland(t, xReport(t), small)
 		xc := xDial(t, h)
 		project := xc.window(image.Rect(0, 0, 80, 60), 0xff0000, false, map[string][]byte{
 			"WM_CLASS": []byte("xtest\x00project\x00"),

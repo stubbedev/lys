@@ -165,7 +165,7 @@ func (c *xclient) names(list []byte) []string {
 
 func TestWaylandSelectionsPasteIntoX(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	big := strings.Repeat("0123456789abcdef", 12<<10)
@@ -324,7 +324,7 @@ func askPaste(t *testing.T, p *party, mime string) func() string {
 
 func TestXSelectionsPasteIntoWayland(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	big := bytes.Repeat([]byte("fedcba9876543210"), 12<<10)
 	for i, text := range [][]byte{[]byte("hello from x"), big} {
 		xc := xDial(t, h)
@@ -474,7 +474,7 @@ func TestASilentXOwnerDoesNotHoldUpLaterPastes(t *testing.T) {
 
 func TestClipboardAndPrimaryFromXKeepTheirOwnTargets(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	owners := map[string]*xowner{}
 	for name, targets := range map[string][]string{"CLIPBOARD": {"UTF8_STRING"}, "PRIMARY": {"text/html"}} {
 		xc := xDial(t, h)
@@ -504,7 +504,7 @@ func TestClipboardAndPrimaryFromXKeepTheirOwnTargets(t *testing.T) {
 
 func TestALargeSelectionStreamsIntoXRatherThanBufferingWhole(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	a := join(t, h, "a")
 	a.seen(t, "a focused", func() bool { return slices.Contains(a.in.Log, "kb_enter a") })
 	value := bytes.Repeat([]byte("0123456789abcdef"), 1<<16)

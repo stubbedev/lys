@@ -40,7 +40,7 @@ func (c *xclient) atomsOf(win xproto.Window, name string) []xproto.Atom {
 
 func TestAnXWindowDemandingAttentionIsUrgentUntilFocused(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.intern("_NET_WM_STATE_DEMANDS_ATTENTION")
 	first := xc.window(image.Rect(0, 0, 40, 30), 0xff0000, false, map[string][]byte{"WM_CLASS": []byte("first\x00XTest\x00")})
@@ -69,7 +69,7 @@ func TestAnXWindowDemandingAttentionIsUrgentUntilFocused(t *testing.T) {
 
 func TestAnXWindowMaximizesOnRequestAndAtMap(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.intern("_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ")
 	maximized := slices.Concat(xc.atom("_NET_WM_STATE_MAXIMIZED_VERT"), xc.atom("_NET_WM_STATE_MAXIMIZED_HORZ"))
@@ -96,7 +96,7 @@ func TestAnXWindowMaximizesOnRequestAndAtMap(t *testing.T) {
 
 func TestTheXWindowManagerAdvertisesAndKeepsTheStackingList(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, small)
+	h := StartXwayland(t, xReport(t), small)
 	xc := xDial(t, h)
 	xc.intern("_NET_SUPPORTED", "_NET_CLIENT_LIST_STACKING", "_NET_WM_STATE_DEMANDS_ATTENTION", "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ")
 	supported := xc.atomsOf(xc.root, "_NET_SUPPORTED")
@@ -141,7 +141,7 @@ func (c *xclient) workArea() image.Rectangle {
 
 func TestTheXWorkAreaIsTheFocusedOutputsUsableArea(t *testing.T) {
 	t.Parallel()
-	h := StartXwayland(t, func(err error) { t.Errorf("xwayland reported: %v", err) }, scaled)
+	h := StartXwayland(t, xReport(t), scaled)
 	xc := xDial(t, h)
 	xc.intern("_NET_SUPPORTED", "_NET_WORKAREA")
 	if !slices.Contains(xc.atomsOf(xc.root, "_NET_SUPPORTED"), xc.atoms["_NET_WORKAREA"]) {

@@ -92,7 +92,7 @@ type xDragRig struct {
 
 func xDragSetup(t *testing.T) *xDragRig {
 	t.Helper()
-	h := StartXwayland(t, unreported(t), small)
+	h := StartXwayland(t, xReport(t), small)
 	zone := join(t, h, "zone")
 	xc := xDial(t, h)
 	xc.intern(xdndAtoms...)
