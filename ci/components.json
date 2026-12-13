@@ -973,9 +973,9 @@
       "race": true
     },
     "mail": {
-      "depends": ["packaging"],
+      "depends": ["ui", "packaging"],
       "package": true,
-      "gates": ["vet", "lint", "test", "build"],
+      "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true
     },
     "splash": {

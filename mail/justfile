@@ -7,20 +7,23 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Run every release gate in order: vet, lint, test, race, build. The sync
-# tests run an IMAP server in process and the D-Bus tests a private
-# dbus-daemon; nothing reaches a real mail server or the session bus.
-check: vet lint test race build
+# Run every release gate in order: vet, lint, the FMA check, test, race, build.
+# The sync tests run an IMAP server in process, the D-Bus tests a private
+# dbus-daemon and the client's tests a host they drive; nothing reaches a real
+# mail server, a compositor or the session bus.
+check: vet lint no-fused test race build
 
 # Static analysis of every package with go vet.
 vet:
     go vet ./...
 
-# Lint without changing anything: formatting and golangci-lint
-# (settings in .golangci.yml).
-lint:
-    golangci-lint fmt --diff
+# Lint every package; settings live in .golangci.yml.
+lint: fmt-check
     golangci-lint run
+
+# Fail on any float product fused into an FMA, which rounds differently from amd64.
+no-fused:
+    no-fused
 
 # Run the test suite for every package, or for $LYS_TEST_PACKAGES, the tests
 # $LYS_TEST_RUN picks and $LYS_TEST_SKIP leaves of one CI part.
@@ -51,9 +54,18 @@ dist:
 run-client *args:
     go run ./cmd/lys-mail-client {{ args }}
 
-# Format every Go source in place (gofumpt and gci via golangci-lint).
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires (ci/fusefix), then format every Go source in place.
 fmt:
+    go run ../ci/fusefix ./...
     golangci-lint fmt
+
+# The formatting gate: fail, naming each product, when a float product reaches
+# an addition unrounded, and, showing the diff, when any source is not
+# formatted.
+fmt-check:
+    go run ../ci/fusefix -check ./...
+    golangci-lint fmt --diff
 
 # Pack the dist/ build into lys-mail-<version>-<arch>-linux.tar.gz, the release
 # archive the packages are built from.

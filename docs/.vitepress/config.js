@@ -208,7 +208,7 @@ const sections = [
   {
     dir: 'mail',
     name: 'lys-mail',
-    blurb: 'Mail accounts, sync and store',
+    blurb: 'Mail service and client',
     sidebar: [],
   },
   {
