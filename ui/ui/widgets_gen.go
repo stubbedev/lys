@@ -7426,6 +7426,12 @@ func (b *ScrollBuilder) ShowBars(value bool) *ScrollBuilder {
 	return b
 }
 
+// Overlay sets the widget's Overlay field.
+func (b *ScrollBuilder) Overlay(value bool) *ScrollBuilder {
+	b.do(func(_ *Scope, w *widget.Scroll) { w.Overlay = value })
+	return b
+}
+
 // OnScrolled sets the widget's OnScrolled field.
 func (b *ScrollBuilder) OnScrolled(fn func(x int, y int)) *ScrollBuilder {
 	b.do(func(_ *Scope, w *widget.Scroll) { w.OnScrolled = fn })
