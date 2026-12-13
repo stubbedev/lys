@@ -1491,10 +1491,14 @@ func (o *Output) dropRestated() error {
 }
 
 func (o *Output) lightBest() error {
-	if lit, ok, err := o.litConnectorMode(); err != nil {
+	lit, ok, err := o.litConnectorMode()
+	if err != nil {
 		return err
-	} else if ok && !refused(o.setMode(lit, backend.Depth8, backend.HDRMetadata{})) {
-		return nil
+	}
+	if ok {
+		if err := o.setMode(lit, backend.Depth8, backend.HDRMetadata{}); !refused(err) {
+			return err
+		}
 	}
 	preferred := o.conn.Modes[max(slices.IndexFunc(o.conn.Modes, kdrm.Mode.Preferred), 0)]
 	first := o.setMode(preferred, backend.Depth8, backend.HDRMetadata{})

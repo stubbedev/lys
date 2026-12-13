@@ -354,3 +354,15 @@ func TestADisconnectedConnectorStillHoldingACRTCIsUnroutedBeforeAnotherLightsOnI
 		t.Fatalf("first commit %+v leaves CRTC 10 active", release)
 	}
 }
+
+func TestAnOutputLitInItsModeFailsLoudlyWhenItsModesetFailsForAnotherReason(t *testing.T) {
+	lit := modes[0]
+	lit.Type, lit.Name = 0, [32]byte{'s', 'p', 'l', 'a', 's', 'h'}
+	r := rigged(t, func(d *fakeDevice) allocator {
+		d.splash, d.blobErr = &splash{crtc: 10, plane: 40, mode: lit}, unix.ENOMEM
+		return &fakeAlloc{soft: soft.New()}
+	}, HoldsMaster)
+	if err := r.b.Start(r.rec); !errors.Is(err, unix.ENOMEM) {
+		t.Fatalf("starting over a lit output whose mode blob fails gave %v, want the ENOMEM", err)
+	}
+}

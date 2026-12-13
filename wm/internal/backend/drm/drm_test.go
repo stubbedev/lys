@@ -151,6 +151,7 @@ type fakeDevice struct {
 	overlayBudget      int
 	noMaster           bool
 	refuseMode         func(m kdrm.Mode) bool
+	blobErr            error
 	active             map[uint32]bool
 	asyncFlips         bool
 	failCommits        error
@@ -487,6 +488,9 @@ func (f *fakeDevice) Blob(id uint32) ([]byte, error) {
 }
 
 func (f *fakeDevice) CreateBlob(data []byte) (uint32, error) {
+	if f.blobErr != nil {
+		return 0, f.blobErr
+	}
 	f.blobs++
 	if f.blobData == nil {
 		f.blobData = map[uint32][]byte{}
