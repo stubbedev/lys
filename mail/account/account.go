@@ -28,6 +28,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/transport"
 )
 
 const (
@@ -46,13 +47,6 @@ func ParseID(s string) (ID, error) {
 	return ID(s), nil
 }
 
-type Security string
-
-const (
-	TLS      Security = "tls"
-	StartTLS Security = "starttls"
-)
-
 type Protocol string
 
 const (
@@ -63,7 +57,7 @@ const (
 type Server struct {
 	Host     string
 	Port     uint16
-	Security Security
+	Security transport.Security
 	Username string
 }
 
@@ -170,22 +164,22 @@ type rawConfig struct {
 	Accounts     []rawAccount         `yaml:"accounts"`
 }
 
-var defaultPorts = map[Protocol]map[Security]uint16{
-	IMAP: {TLS: 993, StartTLS: 143},
-	SMTP: {TLS: 465, StartTLS: 587},
+var defaultPorts = map[Protocol]map[transport.Security]uint16{
+	IMAP: {transport.TLS: 993, transport.StartTLS: 143},
+	SMTP: {transport.TLS: 465, transport.StartTLS: 587},
 }
 
 func parseServer(p Protocol, r rawServer, username string) (Server, error) {
 	if r.Host == "" || strings.ContainsFunc(r.Host, func(c rune) bool { return c <= ' ' || c == '/' || c == 0x7f }) {
 		return Server{}, fmt.Errorf("%s host %q: want a host name or address", p, r.Host)
 	}
-	sec := Security(r.Security)
+	sec := transport.Security(r.Security)
 	if r.Security == "" {
-		sec = TLS
+		sec = transport.TLS
 	}
 	ports, ok := defaultPorts[p][sec]
 	if !ok {
-		return Server{}, fmt.Errorf("%s security %q: want tls or starttls", p, r.Security)
+		return Server{}, fmt.Errorf("%s security %q: want %s", p, r.Security, transport.Names())
 	}
 	port := ports
 	if r.Port != 0 {
@@ -208,20 +202,29 @@ func folderName(what, name string) error {
 	return nil
 }
 
-func DefaultServer(p oauth.Provider, proto Protocol) Server {
-	s := p.IMAP
-	if proto == SMTP {
+func DefaultServer(p oauth.Provider, proto Protocol) (Server, error) {
+	var s oauth.Server
+	switch proto {
+	case IMAP:
+		s = p.IMAP
+	case SMTP:
 		s = p.SMTP
 	}
-	return Server{Host: s.Host, Port: s.Port, Security: Security(s.Security)}
+	if s.Host == "" {
+		return Server{}, fmt.Errorf("the %s provider has no %s server to default to", p.Name, proto)
+	}
+	return Server{Host: s.Host, Port: s.Port, Security: s.Security}, nil
 }
 
-func providerServer(p oauth.Provider, proto Protocol, r rawServer) rawServer {
+func providerServer(p oauth.Provider, proto Protocol, r rawServer) (rawServer, error) {
 	if r.Host != "" {
-		return r
+		return r, nil
 	}
-	d := DefaultServer(p, proto)
-	return rawServer{Host: d.Host, Port: int(d.Port), Security: string(d.Security), Username: r.Username}
+	d, err := DefaultServer(p, proto)
+	if err != nil {
+		return rawServer{}, err
+	}
+	return rawServer{Host: d.Host, Port: int(d.Port), Security: string(d.Security), Username: r.Username}, nil
 }
 
 func parseOAuth(name string, clients map[string]oauth.Client) (*OAuth, error) {
@@ -301,8 +304,12 @@ func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error
 		if a.OAuth, err = parseOAuth(r.OAuth, clients); err != nil {
 			return Account{}, fmt.Errorf("account %s: %w", id, err)
 		}
-		r.IMAP = providerServer(a.OAuth.Provider, IMAP, r.IMAP)
-		r.SMTP = providerServer(a.OAuth.Provider, SMTP, r.SMTP)
+		if r.IMAP, err = providerServer(a.OAuth.Provider, IMAP, r.IMAP); err != nil {
+			return Account{}, fmt.Errorf("account %s: %w", id, err)
+		}
+		if r.SMTP, err = providerServer(a.OAuth.Provider, SMTP, r.SMTP); err != nil {
+			return Account{}, fmt.Errorf("account %s: %w", id, err)
+		}
 	}
 	if a.IMAP, err = parseServer(IMAP, r.IMAP, identity.Address); err != nil {
 		return Account{}, fmt.Errorf("account %s: %w", id, err)

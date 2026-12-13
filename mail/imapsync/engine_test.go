@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/transport"
 )
 
 type event struct {
@@ -85,7 +86,7 @@ type fixture struct {
 func testAccount() account.Account {
 	return account.Account{
 		ID: "work", Name: "Work", Identity: account.Identity{Address: imaptest.User},
-		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: account.TLS, Username: imaptest.User},
+		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: transport.TLS, Username: imaptest.User},
 		Watch: []string{account.Inbox}, Archive: "Archive", Trash: "Trash",
 		InitialFetch: 10, Poll: time.Hour,
 	}

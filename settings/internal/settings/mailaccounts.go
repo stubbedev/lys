@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/transport"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -39,7 +40,7 @@ type mailControl interface {
 type mailServerInput struct {
 	host     string
 	port     string
-	security account.Security
+	security transport.Security
 }
 
 type mailAccountInput struct {
@@ -74,7 +75,10 @@ func mailAccountID(name string) (account.ID, formProblem) {
 func (in mailServerInput) server(username string, oauth *account.OAuth, proto account.Protocol) (account.Server, formProblem) {
 	host := strings.TrimSpace(in.host)
 	if host == "" && oauth != nil {
-		s := account.DefaultServer(oauth.Provider, proto)
+		s, err := account.DefaultServer(oauth.Provider, proto)
+		if err != nil {
+			return account.Server{}, mailNoServer
+		}
 		s.Username = username
 		return s, ""
 	}

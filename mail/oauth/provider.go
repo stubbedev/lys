@@ -3,6 +3,8 @@ package oauth
 import (
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/mail/transport"
 )
 
 type Mechanism string
@@ -15,7 +17,7 @@ const (
 type Server struct {
 	Host     string
 	Port     uint16
-	Security string
+	Security transport.Security
 }
 
 type Provider struct {
@@ -47,8 +49,8 @@ var providers = []Provider{
 		Params:       [][2]string{{"access_type", "offline"}, {"prompt", "consent"}},
 		RedirectHost: "127.0.0.1",
 		Mechanism:    OAuthBearer,
-		IMAP:         Server{Host: "imap.gmail.com", Port: 993, Security: "tls"},
-		SMTP:         Server{Host: "smtp.gmail.com", Port: 465, Security: "tls"},
+		IMAP:         Server{Host: "imap.gmail.com", Port: 993, Security: transport.TLS},
+		SMTP:         Server{Host: "smtp.gmail.com", Port: 465, Security: transport.TLS},
 		SavesSent:    true,
 	},
 	{ //nolint:gosec // Microsoft's public endpoints; no credential is in the table
@@ -63,8 +65,8 @@ var providers = []Provider{
 		},
 		RedirectHost: "localhost",
 		Mechanism:    XOAuth2,
-		IMAP:         Server{Host: "outlook.office365.com", Port: 993, Security: "tls"},
-		SMTP:         Server{Host: "smtp.office365.com", Port: 587, Security: "starttls"},
+		IMAP:         Server{Host: "outlook.office365.com", Port: 993, Security: transport.TLS},
+		SMTP:         Server{Host: "smtp.office365.com", Port: 587, Security: transport.StartTLS},
 	},
 }
 

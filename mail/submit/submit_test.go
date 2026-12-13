@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/submit/smtptest"
+	"github.com/stubbedev/lys/mail/transport"
 )
 
 var msg = []byte("From: ada@example.org\r\nTo: grace@navy.example\r\nSubject: Engines\r\n\r\n.leading dot\r\nThe engine runs.\r\n")
@@ -148,7 +149,7 @@ func TestNoConnectionFallsBackToPlainText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sec := range []account.Security{account.TLS, account.StartTLS} {
+	for _, sec := range []transport.Security{transport.TLS, transport.StartTLS} {
 		s := account.Server{Host: addr.IP.String(), Port: port, Security: sec}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		c, err := ServerDialer(s)(ctx)
