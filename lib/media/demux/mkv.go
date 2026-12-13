@@ -188,6 +188,7 @@ const (
 
 // mkvCursor is a position in the Segment's clusters.
 type mkvCursor struct {
+	reading   blockReading
 	pos       int64
 	cluster   bool
 	clusterAt int64
@@ -263,7 +264,7 @@ func openMKV(src *source) (*mkvFile, bool, error) {
 	if err := m.readMetadata(); err != nil {
 		return nil, false, err
 	}
-	m.cur = mkvCursor{pos: m.firstCluster}
+	m.cur = mkvCursor{reading: blockFrames, pos: m.firstCluster}
 	return m, docType == "webm", nil
 }
 
@@ -824,11 +825,21 @@ func (m *mkvFile) blockTime(ticks int64) time.Duration {
 
 func (m *mkvFile) tracks() []Track { return m.infos }
 
+// blockReading is how much of each block a cursor reads: its header, as
+// a scan for keyframes does, or its frames' positions too, as playback
+// does.
+type blockReading uint8
+
+const (
+	blockHeaders blockReading = iota
+	blockFrames
+)
+
 func (m *mkvFile) duration() time.Duration { return m.dur }
 
-// nextBlock reads the next block header after c, with its frames'
-// positions when frames is set; io.EOF after the last cluster.
-func (m *mkvFile) nextBlock(c *mkvCursor, b *mkvBlock, frames bool) error {
+// nextBlock reads the next block after c, as much of it as c reads;
+// io.EOF after the last cluster.
+func (m *mkvFile) nextBlock(c *mkvCursor, b *mkvBlock) error {
 	for {
 		if c.pos >= m.segEnd {
 			return io.EOF
@@ -873,12 +884,12 @@ func (m *mkvFile) nextBlock(c *mkvCursor, b *mkvBlock, frames bool) error {
 			}
 			c.clusterTS, c.hasTS = intconv.Clamp[int64](u), true
 		case matroska.SimpleBlock:
-			ok, err := m.parseBlock(c, e.data, e.size, blockSimple, b, frames)
+			ok, err := m.parseBlock(c, e.data, e.size, blockSimple, b)
 			if err != nil || ok {
 				return err
 			}
 		case matroska.BlockGroup:
-			ok, err := m.parseGroup(c, e, b, frames)
+			ok, err := m.parseGroup(c, e, b)
 			if err != nil || ok {
 				return err
 			}
@@ -886,7 +897,7 @@ func (m *mkvFile) nextBlock(c *mkvCursor, b *mkvBlock, frames bool) error {
 	}
 }
 
-func (m *mkvFile) parseGroup(c *mkvCursor, g element, b *mkvBlock, frames bool) (bool, error) {
+func (m *mkvFile) parseGroup(c *mkvCursor, g element, b *mkvBlock) (bool, error) {
 	var block element
 	var dur uint64
 	hasDur, ref := false, false
@@ -922,7 +933,7 @@ func (m *mkvFile) parseGroup(c *mkvCursor, g element, b *mkvBlock, frames bool) 
 	if !ref {
 		kind = blockIntra
 	}
-	ok, err := m.parseBlock(c, block.data, block.size, kind, b, frames)
+	ok, err := m.parseBlock(c, block.data, block.size, kind, b)
 	if ok && hasDur {
 		b.dur = m.blockTime(intconv.Clamp[int64](dur))
 	}
@@ -931,7 +942,7 @@ func (m *mkvFile) parseGroup(c *mkvCursor, g element, b *mkvBlock, frames bool) 
 
 // parseBlock reads the block header at off; it reports false for a
 // block of a track the file does not declare.
-func (m *mkvFile) parseBlock(c *mkvCursor, off, size int64, kind blockKind, b *mkvBlock, frames bool) (bool, error) {
+func (m *mkvFile) parseBlock(c *mkvCursor, off, size int64, kind blockKind, b *mkvBlock) (bool, error) {
 	if !c.hasTS {
 		return false, fmt.Errorf("block at offset %d before its cluster's timestamp: %w", off, ErrMalformed)
 	}
@@ -955,7 +966,7 @@ func (m *mkvFile) parseBlock(c *mkvCursor, off, size int64, kind blockKind, b *m
 	b.track, b.dur, b.frames = t, t.defaultDur, b.frames[:0]
 	b.time = m.blockTime(c.clusterTS+rel) - t.info.CodecDelay
 	b.key = kind == blockIntra || kind == blockSimple && flags&matroska.FlagKeyframe != 0
-	if !frames {
+	if c.reading == blockHeaders {
 		return true, nil
 	}
 	hdr := n + 3
@@ -1049,7 +1060,7 @@ func (b *mkvBlock) lace(h []byte, flags byte, off, size int64) error {
 func (m *mkvFile) next(selected []bool, buf []byte) (Packet, error) {
 	for {
 		if m.frame >= len(m.blk.frames) {
-			if err := m.nextBlock(&m.cur, &m.blk, true); err != nil {
+			if err := m.nextBlock(&m.cur, &m.blk); err != nil {
 				return Packet{}, err
 			}
 			m.frame = 0
@@ -1160,7 +1171,7 @@ func (m *mkvFile) seek(track int, at time.Duration, selected []bool) (time.Durat
 			preRoll = max(preRoll, o.info.SeekPreRoll)
 		}
 	}
-	m.cur = mkvCursor{pos: t.cues[cueAtOrBefore(t.cues, cue.time-preRoll)].cluster}
+	m.cur = mkvCursor{reading: blockFrames, pos: t.cues[cueAtOrBefore(t.cues, cue.time-preRoll)].cluster}
 	m.blk.frames, m.frame = m.blk.frames[:0], 0
 	m.seekTrack, m.waitKey, m.floor = t, true, cue.time
 	return cue.time, nil
@@ -1173,7 +1184,7 @@ func (m *mkvFile) scanClusters(t *mkvTrack) error {
 	c := mkvCursor{pos: m.firstCluster}
 	var b mkvBlock
 	for {
-		err := m.nextBlock(&c, &b, false)
+		err := m.nextBlock(&c, &b)
 		if errors.Is(err, io.EOF) {
 			break
 		}

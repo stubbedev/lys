@@ -281,7 +281,7 @@ func (m *MP4) WriteSample(s Sample) error {
 		r.base = ticks(t.last, t.timescale())
 	}
 	if m.cut(u) {
-		if err := m.flush(false); err != nil {
+		if err := m.flush(undated); err != nil {
 			return err
 		}
 	}
@@ -306,21 +306,23 @@ func (m *MP4) Close() error {
 			r.samples[n-1].dur = intconv.Must[uint32](t.tickGap())
 		}
 	}
-	if err := m.flush(true); err != nil {
+	if err := m.flush(0); err != nil {
 		return err
 	}
 	m.err = errClosed
 	return nil
 }
 
-func (r *mp4Run) ready(all bool) int {
-	if all || len(r.samples) == 0 {
-		return len(r.samples)
-	}
-	return len(r.samples) - 1
-}
+// undated is how many samples of a run wait for the next one's
+// timestamp to know their duration: the newest.
+const undated = 1
 
-func (m *MP4) flush(all bool) error {
+// ready is how many of the run's samples a fragment takes when the held
+// newest wait.
+func (r *mp4Run) ready(held int) int { return max(len(r.samples)-held, 0) }
+
+// flush writes a fragment of each run's samples but the held newest.
+func (m *MP4) flush(held int) error {
 	x := &m.out
 	x.b = x.b[:0]
 	m.seq++
@@ -332,7 +334,7 @@ func (m *MP4) flush(all bool) error {
 	data := 0
 	for i := range m.runs {
 		r := &m.runs[i]
-		n := r.ready(all)
+		n := r.ready(held)
 		if n == 0 {
 			continue
 		}
@@ -376,7 +378,7 @@ func (m *MP4) flush(all bool) error {
 	x.b = append(x.b, "mdat"...)
 	for i := range m.runs {
 		r := &m.runs[i]
-		n := r.ready(all)
+		n := r.ready(held)
 		size := 0
 		var dur uint64
 		for _, s := range r.samples[:n] {
