@@ -33,8 +33,7 @@ func (p fontPortal) ReadAll(namespaces []string) (map[string]map[string]dbus.Var
 func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", home)
+	env := mapEnv(map[string]string{"XDG_CONFIG_DIRS": t.TempDir(), "XDG_CONFIG_HOME": home})
 	if ini != "" {
 		path := filepath.Join(home, "gtk-4.0", "settings.ini")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -54,7 +53,7 @@ func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
-	return &Application{anim: anim.NewClock(time.Now), portal: m}
+	return &Application{anim: anim.NewClock(time.Now), portal: m, env: env}
 }
 
 func variant(v any) *dbus.Variant {

@@ -199,6 +199,7 @@ type Session struct {
 	repeatRate          uint32
 	repeatDelay         uint32
 	repeatAdvertised    bool
+	env                 xdgenv.Env
 	xkbContext          *xkb.Context
 	cursorPrefs         cursorPrefs
 	noCursorShape       bool
@@ -419,11 +420,21 @@ type SurfaceDropHandler interface {
 	HandleDrop()
 }
 
+// Getenv reads name from the environment the session was connected
+// under: an xdg.Env for what the session's users configure from it. A
+// Session that was never connected has an empty environment.
+func (s *Session) Getenv(name string) string {
+	if s.env == nil {
+		return ""
+	}
+	return s.env(name)
+}
+
 // Connect binds the display, waits for the initial registry burst and the
 // shm format list, and fails when a required global, the HiDPI-capable
 // compositor version, or the ARGB8888 shm format is missing. The cursor
 // theme, keymap includes, compose file and LYS_UI_NO_CURSOR_SHAPE are
-// read from env.
+// read from env, which the session keeps for its users (Getenv).
 func Connect(env xdgenv.Env) (*Session, error) {
 	d, err := wl.Connect("")
 	if err != nil {
@@ -436,6 +447,7 @@ func Connect(env xdgenv.Env) (*Session, error) {
 		ifaceNames:      make(map[uint32]string),
 		surfaceHandlers: make(map[*wl.Surface]SurfacePointerHandler),
 		dropHandlers:    make(map[*wl.Surface]SurfaceDropHandler),
+		env:             env,
 		xkbContext:      xkb.NewContext(env, xkb.OSFiles{}),
 		cursorPrefs:     cursorPrefsFrom(env),
 		noCursorShape:   env("LYS_UI_NO_CURSOR_SHAPE") == "1",

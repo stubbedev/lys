@@ -1,8 +1,6 @@
 package app
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -107,38 +105,13 @@ func TestOverlayWrappingIsTransparent(t *testing.T) {
 	}
 }
 
-func TestDoctorRequested(t *testing.T) {
-	t.Setenv("LYS_UI_DOCTOR", "1")
-	if !doctorRequested() {
-		t.Error("LYS_UI_DOCTOR=1 not requested")
-	}
-	t.Setenv("LYS_UI_DOCTOR", "off")
-	if doctorRequested() {
-		t.Error("LYS_UI_DOCTOR=off requested the doctor")
-	}
-}
-
-// TestNewApplicationPrintsDoctorOnEnv runs the startup doctor against
-// a zero-value session through a pipe and pins the required lines.
+// TestNewApplicationPrintsDoctorOnEnv builds an application on a
+// zero-value session whose environment asks for the doctor and pins
+// the required lines of what it prints.
 func TestNewApplicationPrintsDoctorOnEnv(t *testing.T) {
-	t.Setenv("LYS_UI_DOCTOR", "1")
-
-	old := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = w
-	app := NewTestApplication(t, &wlsession.Session{})
-	os.Stdout = old
-	_ = w.Close()
-
-	out, err := io.ReadAll(r)
-	_ = r.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(out)
+	var out strings.Builder
+	app := NewTestApplication(t, &wlsession.Session{}, withEnv(mapEnv(map[string]string{"LYS_UI_DOCTOR": "1"})), withStdout(&out))
+	got := out.String()
 	for _, want := range []string{
 		"lys-ui doctor\n",
 		"globals: (none bound)\n",

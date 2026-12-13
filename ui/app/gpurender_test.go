@@ -39,8 +39,7 @@ func TestRendererModes(t *testing.T) {
 		{mode: "gpu", err: "LYS_UI_RENDERER=gpu: the compositor has no linux-dmabuf"},
 		{mode: "vulkan", err: `LYS_UI_RENDERER="vulkan": want cpu, gpu or auto`},
 	} {
-		t.Setenv(rendererEnv, tc.mode)
-		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, env: mapEnv(map[string]string{rendererEnv: tc.mode})}
 		r, err := a.renderer()
 		switch {
 		case r != nil:
@@ -155,11 +154,10 @@ func TestReconnectReagreesRenderer(t *testing.T) {
 // application installed where no Vulkan driver loads (Nix on another
 // distribution) otherwise renders slowly without a word.
 func TestRendererFallbackIsLogged(t *testing.T) {
-	t.Setenv(rendererEnv, "auto")
 	var log bytes.Buffer
 	logutil.Set(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	t.Cleanup(func() { logutil.Set(nil) })
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, env: mapEnv(map[string]string{rendererEnv: "auto"})}
 	for range 2 {
 		if r, err := a.renderer(); r != nil || err != nil {
 			t.Fatalf("renderer = %v, %v; want the CPU", r, err)
@@ -198,7 +196,7 @@ func TestRendererOpensTheCompositorsDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodev := unix.Mkdev(1, 3) // /dev/null, a character device no GPU is
-	d, err := openDevice(nodev, true)
+	d, err := openDevice(xdg.OS, nodev, true)
 	if err == nil {
 		d.Close()
 		t.Fatalf("main device 1:3 opened %s", d.Name())
@@ -483,7 +481,7 @@ func openPreparedRenderer(t *testing.T) *gpuRenderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := openRenderer(rendererPlan{imports: mods, now: time.Now})
+	r, err := openRenderer(rendererPlan{imports: mods, now: time.Now, env: xdg.OS})
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)

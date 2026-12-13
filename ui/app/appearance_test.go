@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
+	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 
 func TestOnLoopDeliversOnPumpAndDropsAfterOff(t *testing.T) {
@@ -89,5 +90,15 @@ func TestMotionIsNoneWithNoAnimThenReducedWithTheDesktopsPreference(t *testing.T
 		if got := resolveMotion(c.noAnim, c.reduced); got != c.want {
 			t.Errorf("no-anim %v, reduced %v: motion %d, want %d", c.noAnim, c.reduced, got, c.want)
 		}
+	}
+}
+
+func TestNoAnimComesFromTheSessionsEnvironmentNotTheProcesss(t *testing.T) {
+	t.Setenv("LYS_UI_NO_ANIM", "1")
+	if m := NewTestApplication(t, &wlsession.Session{}).Motion(); m == anim.MotionNone {
+		t.Error("LYS_UI_NO_ANIM in the process, outside the session's environment, stilled the application")
+	}
+	if m := NewTestApplication(t, &wlsession.Session{}, withEnv(mapEnv(map[string]string{"LYS_UI_NO_ANIM": "1"}))).Motion(); m != anim.MotionNone {
+		t.Errorf("LYS_UI_NO_ANIM=1 in the session's environment left motion %d, want none", m)
 	}
 }

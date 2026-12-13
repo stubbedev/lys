@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
-	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/widget"
@@ -232,7 +231,7 @@ func (a *Application) recentsManager() (*recentfiles.Manager, bool) {
 	if a.recentFiles != nil {
 		return a.recentFiles, true
 	}
-	path, err := recentfiles.DefaultPath(xdg.OS)
+	path, err := recentfiles.DefaultPath(a.env)
 	if err != nil {
 		debug.Log("config", "recents: %v", err)
 		return nil, false

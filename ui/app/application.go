@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"slices"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -90,6 +92,11 @@ type Application struct {
 	stalled    bool
 	frameClock animclock.FrameClock
 	anim       *anim.Clock
+	// env is the environment of the session the application was built
+	// on, the one place its LYS_UI_* switches and XDG paths come from;
+	// stdout takes the startup doctor block.
+	env        xdg.Env
+	stdout     io.Writer
 	noAnim     bool
 	ownReduced bool
 	surfaces   surfx.Profile
@@ -261,7 +268,8 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		sess:         sess,
 		anim:         anim.NewClock(time.Now),
 		sleep:        time.Sleep,
-		noAnim:       os.Getenv("LYS_UI_NO_ANIM") == "1",
+		env:          sess.Getenv,
+		stdout:       os.Stdout,
 		primary:      &primarySelection{},
 		ime:          newIMEController(sess),
 		wake:         sess.WakeAfter,
@@ -294,6 +302,9 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	for _, opt := range opts {
 		opt(a)
 	}
+	if a.env("LYS_UI_NO_ANIM") == "1" {
+		a.noAnim = true
+	}
 	a.accels = newAccelTable(a.anim.Now)
 	a.rep = newKeyRepeater(a.anim.Now, sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync)
 	a.OnStop(startFontWarm(a.warmFonts))
@@ -309,11 +320,11 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a.followIconWeight(icons.Default())
 	a.repaintOnIconReset(icons.Default())
 	a.followReducedMotion()
-	if inspect.Enabled() {
+	if inspect.Requested(a.env) {
 		a.setInspect(true)
 	}
-	if doctorRequested() {
-		fmt.Fprint(os.Stdout, inspect.Doctor(sess, inspect.DoctorOptions{}))
+	if inspect.DoctorRequested(a.env) {
+		fmt.Fprint(a.stdout, inspect.Doctor(sess, inspect.DoctorOptions{}))
 	}
 	a.startRendering()
 	return a

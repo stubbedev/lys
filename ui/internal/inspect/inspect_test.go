@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -182,24 +183,34 @@ func TestPaintAnnotationsLabelsInTheFaceGiven(t *testing.T) {
 	}
 }
 
-func TestEnabled(t *testing.T) {
+func TestTheSwitchesReadTheirOwnVariable(t *testing.T) {
 	for _, c := range []struct {
-		env  string
-		want bool
+		value string
+		want  bool
 	}{
 		{"1", true},
 		{"true", true},
 		{"YES", true},
-		{"on", true},
+		{" on ", true},
 		{"", false},
 		{"0", false},
 		{"off", false},
 		{"false", false},
 		{"garbage", false},
 	} {
-		t.Setenv("LYS_UI_INSPECT", c.env)
-		if got := Enabled(); got != c.want {
-			t.Errorf("LYS_UI_INSPECT=%q: Enabled = %v, want %v", c.env, got, c.want)
+		for _, sw := range []struct {
+			name      string
+			requested func(xdg.Env) bool
+		}{{"LYS_UI_INSPECT", Requested}, {"LYS_UI_DOCTOR", DoctorRequested}} {
+			env := func(name string) string {
+				if name == sw.name {
+					return c.value
+				}
+				return "1"
+			}
+			if got := sw.requested(env); got != c.want {
+				t.Errorf("%s=%q: requested = %v, want %v", sw.name, c.value, got, c.want)
+			}
 		}
 	}
 }

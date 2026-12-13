@@ -4,10 +4,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/sysfont"
@@ -25,6 +28,15 @@ func NewTestApplication(tb testing.TB, sess *wlsession.Session, opts ...Option) 
 	tb.Cleanup(a.Close)
 	return a
 }
+
+// withEnv runs the application under env in place of its session's.
+func withEnv(env xdg.Env) Option { return func(a *Application) { a.env = env } }
+
+// withStdout has the application write what it prints to w.
+func withStdout(w io.Writer) Option { return func(a *Application) { a.stdout = w } }
+
+// mapEnv is the environment holding exactly vars.
+func mapEnv(vars map[string]string) xdg.Env { return func(name string) string { return vars[name] } }
 
 // pinnedClock is the option that runs the application's animations on
 // the instants now gives, for a test that draws its frames itself.

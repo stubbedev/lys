@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"log/slog"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -204,7 +203,7 @@ func (a *Application) renderer() (*gpuRenderer, error) {
 // until it is there (adoptRenderer).
 func (a *Application) startRendering() {
 	a.gpuTried = true
-	mode := os.Getenv(rendererEnv)
+	mode := a.env(rendererEnv)
 	switch mode {
 	case "cpu":
 		return
@@ -264,8 +263,10 @@ type rendererPlan struct {
 	imports []fourcc.Modifier
 	syncobj *wlr.WpDrmSyncobjManagerV1
 	// now is the application's clock, which the renderer's let-go
-	// buffers wait out their recycling on.
+	// buffers wait out their recycling on; env the environment the
+	// device is opened under.
 	now func() time.Time
+	env xdg.Env
 }
 
 func (a *Application) rendererPlan() (rendererPlan, error) {
@@ -273,7 +274,7 @@ func (a *Application) rendererPlan() (rendererPlan, error) {
 		return rendererPlan{}, errors.New("the compositor has no linux-dmabuf")
 	}
 	node, hasNode := a.sess.DmabufDevice()
-	return rendererPlan{node: node, hasNode: hasNode, imports: a.sess.DmabufModifiers(fourcc.ARGB8888), syncobj: a.sess.SyncobjManager(), now: a.anim.Now}, nil
+	return rendererPlan{node: node, hasNode: hasNode, imports: a.sess.DmabufModifiers(fourcc.ARGB8888), syncobj: a.sess.SyncobjManager(), now: a.anim.Now, env: a.env}, nil
 }
 
 func (a *Application) startRenderer(plan rendererPlan, open func(rendererPlan) (*gpuRenderer, error)) {
@@ -336,7 +337,7 @@ func (a *Application) installRenderer(r *gpuRenderer) {
 // returns once the worker has built the pipelines a frame draws with, so
 // the renderer reaches a window with every one of them there.
 func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
-	dev, err := openDevice(plan.node, plan.hasNode)
+	dev, err := openDevice(plan.env, plan.node, plan.hasNode)
 	if err != nil {
 		return nil, err
 	}
@@ -362,12 +363,12 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 }
 
 // openDevice opens the Vulkan device behind the DRM node dev when the
-// compositor named it, else the first that exports.
-func openDevice(dev uint64, named bool) (*gpu.Device, error) {
+// compositor named it, else the first that exports, under env.
+func openDevice(env xdg.Env, dev uint64, named bool) (*gpu.Device, error) {
 	if !named {
-		return gpu.Open(xdg.OS)
+		return gpu.Open(env)
 	}
-	d, err := gpu.OpenNode(xdg.OS, dev)
+	d, err := gpu.OpenNode(env, dev)
 	if err != nil {
 		return nil, fmt.Errorf("the compositor's main device %d:%d: %w", unix.Major(dev), unix.Minor(dev), err)
 	}

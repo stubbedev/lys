@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/logutil"
-	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
@@ -150,7 +149,7 @@ func (a *Application) OnDesktopFontSizeChange(fn func(px float64)) (off func()) 
 // warns and carries on.
 func (a *Application) gtkSettings() gtksettings.Settings {
 	a.gtkIniOnce.Do(func() {
-		ini, err := gtksettings.Load(xdg.OS)
+		ini, err := gtksettings.Load(a.env)
 		if err != nil {
 			logutil.L().Warn("app: settings.ini", "err", err)
 		}

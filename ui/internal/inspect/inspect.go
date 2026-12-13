@@ -15,21 +15,27 @@ package inspect
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/internal/sysfont"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// Enabled reports whether the environment asked for the inspector at
-// startup: LYS_UI_INSPECT set to 1, true, yes, or on (case-insensitive).
+// Requested reports whether env asked for the inspector at startup:
+// LYS_UI_INSPECT set to 1, true, yes, or on (case-insensitive).
 // Anything else - unset, empty, 0, off - leaves it off.
-func Enabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("LYS_UI_INSPECT"))) {
+func Requested(env xdg.Env) bool { return switchedOn(env("LYS_UI_INSPECT")) }
+
+// DoctorRequested reports whether env asked for the diagnostics block
+// at startup: LYS_UI_DOCTOR read like LYS_UI_INSPECT.
+func DoctorRequested(env xdg.Env) bool { return switchedOn(env("LYS_UI_DOCTOR")) }
+
+func switchedOn(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "1", "true", "yes", "on":
 		return true
 	}

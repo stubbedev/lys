@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -18,12 +17,11 @@ import (
 
 func openButtonApp(t *testing.T) *Application {
 	t.Helper()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	face, err := render.LoadFont(goregular.TTF)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: anim.NewClock(time.Now)}
+	a := &Application{anim: anim.NewClock(time.Now), env: mapEnv(map[string]string{"XDG_DATA_HOME": t.TempDir()})}
 	a.SetTooltipFace(face)
 	t.Cleanup(func() {
 		a.watchers.shutdown()
@@ -34,9 +32,9 @@ func openButtonApp(t *testing.T) *Application {
 	return a
 }
 
-func sharedRecents(t *testing.T) *recentfiles.Manager {
+func sharedRecents(t *testing.T, a *Application) *recentfiles.Manager {
 	t.Helper()
-	path, err := recentfiles.DefaultPath(xdg.OS)
+	path, err := recentfiles.DefaultPath(a.env)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +74,7 @@ func TestOpenButtonChoose(t *testing.T) {
 	if rec := ob.Recents(); rec[0] != path {
 		t.Fatalf("recents = %v, want [%s]", rec, path)
 	}
-	m := sharedRecents(t)
+	m := sharedRecents(t, a)
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +90,7 @@ func TestOpenButtonChoose(t *testing.T) {
 func TestOpenButtonRecentsDropdown(t *testing.T) {
 	a := openButtonApp(t)
 	paths := openButtonFiles(t, "a.txt", "b.txt", "c.txt")
-	m := sharedRecents(t)
+	m := sharedRecents(t, a)
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +136,7 @@ func TestOpenButtonRecentsDropdown(t *testing.T) {
 func TestOpenButtonDropdownPick(t *testing.T) {
 	a := openButtonApp(t)
 	paths := openButtonFiles(t, "a.txt", "b.txt", "c.txt")
-	m := sharedRecents(t)
+	m := sharedRecents(t, a)
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +235,7 @@ func TestOpenButtonWaitsOnNoDisk(t *testing.T) {
 	if !m.Stop(5 * time.Second) {
 		t.Fatal("the worker never settled")
 	}
-	fresh := sharedRecents(t)
+	fresh := sharedRecents(t, a)
 	if err := fresh.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +249,7 @@ func TestRecentsReachTheFileAtRunExit(t *testing.T) {
 	path := openButtonFiles(t, "one.txt")[0]
 	a.addRecents([]string{path})
 	a.watchers.shutdown()
-	fresh := sharedRecents(t)
+	fresh := sharedRecents(t, a)
 	if err := fresh.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +267,7 @@ func TestWithoutADataHomeAChoiceIsDeliveredAndNoListIsKept(t *testing.T) {
 	path := openButtonFiles(t, "one.txt")[0]
 	cwd := t.TempDir()
 	t.Chdir(cwd)
-	t.Setenv("XDG_DATA_HOME", "share")
-	t.Setenv("HOME", "")
+	a.env = mapEnv(map[string]string{"XDG_DATA_HOME": "share"})
 	var got []string
 	ob, err := a.NewOpenButton(nil, OpenButtonConfig{OnOpen: func(p string) { got = append(got, p) }})
 	if err != nil {

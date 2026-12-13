@@ -47,11 +47,10 @@ func deadPeerSession(t *testing.T) (*wlsession.Session, string) {
 // before the disconnect these tests are about.
 func disconnectApp(t *testing.T, sess *wlsession.Session, opts ...Option) (*Application, *hostWindow, *paintHarness) {
 	t.Helper()
-	t.Setenv(rendererEnv, "cpu")
 	root := widget.NewBox(widget.Row, 0, 0)
 	h := newPaintHarness(root, 320, 200)
 	h.wnd.sess = sess
-	a := NewTestApplication(t, sess, opts...)
+	a := NewTestApplication(t, sess, append(opts, withEnv(mapEnv(map[string]string{rendererEnv: "cpu"})))...)
 	h.wnd.anim = a.anim
 	a.windows = append(a.windows, h.wnd)
 	t.Cleanup(func() { widget.SetInvoker(nil) })

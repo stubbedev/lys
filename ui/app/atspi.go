@@ -8,7 +8,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -64,7 +63,7 @@ func (a *Application) SetAccessibility(mode A11yMode) { a.a11yMode = mode }
 
 // effectiveA11yMode is the mode after LYS_UI_A11Y.
 func (a *Application) effectiveA11yMode() A11yMode {
-	switch os.Getenv("LYS_UI_A11Y") {
+	switch a.env("LYS_UI_A11Y") {
 	case "none", "off", "0":
 		return A11yOff
 	case "atspi", "on", "1":

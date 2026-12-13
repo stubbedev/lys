@@ -9,7 +9,6 @@ package app
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -25,16 +24,6 @@ const (
 	inspectToggle inspectAction = iota + 1
 	inspectDump
 )
-
-// doctorRequested reports whether the environment asked for the
-// diagnostics block at startup: LYS_UI_DOCTOR=1 (or true/yes/on).
-func doctorRequested() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("LYS_UI_DOCTOR"))) {
-	case "1", "true", "yes", "on":
-		return true
-	}
-	return false
-}
 
 // inspectKey maps an inspector chord to its action: ctrl+shift+i
 // toggles the widget-tree overlay, ctrl+shift+d dumps the tree to

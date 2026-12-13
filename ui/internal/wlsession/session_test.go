@@ -84,3 +84,16 @@ func TestFractionalAccessorsNilWithoutBinding(t *testing.T) {
 		t.Error("FractionalScaleManager() must be nil before the manager is bound")
 	}
 }
+
+func TestGetenvReadsTheEnvironmentTheSessionWasConnectedUnder(t *testing.T) {
+	s := &Session{env: mapEnv(map[string]string{"LYS_UI_A11Y": "on"})}
+	if got := s.Getenv("LYS_UI_A11Y"); got != "on" {
+		t.Errorf("Getenv = %q, want the connected environment's on", got)
+	}
+	if got := s.Getenv("HOME"); got != "" {
+		t.Errorf("Getenv of an unset name = %q, want empty", got)
+	}
+	if got := (&Session{}).Getenv("LYS_UI_A11Y"); got != "" {
+		t.Errorf("an unconnected session's Getenv = %q, want empty", got)
+	}
+}

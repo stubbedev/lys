@@ -9,7 +9,6 @@ import (
 )
 
 func TestClosedWindowStopsItsAnimations(t *testing.T) {
-	t.Setenv(rendererEnv, "cpu")
 	now := time.Unix(1750000000, 0)
 	spinner := widget.NewSpinner(24)
 	spinner.SetSpinning(true)

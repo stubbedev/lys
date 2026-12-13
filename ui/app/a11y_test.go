@@ -78,18 +78,18 @@ func TestServeAccessibilityRefusesNegativePoll(t *testing.T) {
 
 // LYS_UI_A11Y overrides the application's accessibility mode.
 func TestA11yModeEnv(t *testing.T) {
-	a := &Application{anim: anim.NewClock(time.Now)}
+	vars := map[string]string{}
+	a := &Application{anim: anim.NewClock(time.Now), env: mapEnv(vars)}
 	a.SetAccessibility(A11yOn)
-	t.Setenv("LYS_UI_A11Y", "")
 	if a.effectiveA11yMode() != A11yOn {
 		t.Error("the application's mode lost without LYS_UI_A11Y")
 	}
-	t.Setenv("LYS_UI_A11Y", "none")
+	vars["LYS_UI_A11Y"] = "none"
 	if a.effectiveA11yMode() != A11yOff {
 		t.Error("LYS_UI_A11Y=none did not turn the bridge off")
 	}
 	a.SetAccessibility(A11yOff)
-	t.Setenv("LYS_UI_A11Y", "atspi")
+	vars["LYS_UI_A11Y"] = "atspi"
 	if a.effectiveA11yMode() != A11yOn {
 		t.Error("LYS_UI_A11Y=atspi did not turn the bridge on")
 	}
