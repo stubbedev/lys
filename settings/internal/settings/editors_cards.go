@@ -99,7 +99,8 @@ type cardSpec struct {
 	// clashKey value clashes with too, each named by what holds it.
 	clashOthers func() []clashOwner
 	// reset, when set, is the item card i goes back to, and whether it has
-	// one: a reset button in its header puts it back.
+	// one: a reset button in its header, ahead of the aside so showing it
+	// never moves what the aside shows, puts it back.
 	reset    func(items []map[string]any, i int) (map[string]any, bool)
 	resetKey string
 	// aside, when set, sits in each card's header beside the title and
@@ -588,6 +589,10 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 		cd.title.SetEllipsize(widget.EllipsizeEnd)
 		header.AppendAligned(cd.title, true, widget.AlignCenter)
 	}
+	if c.spec.reset != nil {
+		cd.reset = c.k.resetButton(c.spec.resetKey, func() { c.resetItem(i) })
+		header.AppendAligned(cd.reset.Button, false, widget.AlignCenter)
+	}
 	if c.spec.aside != nil {
 		cd.aside = c.spec.aside(c.k)
 		header.AppendAligned(cd.aside, false, widget.AlignCenter)
@@ -608,10 +613,6 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 			}
 		}
 		header.AppendAligned(cd.toggle, false, widget.AlignCenter)
-	}
-	if c.spec.reset != nil {
-		cd.reset = c.k.resetButton(c.spec.resetKey, func() { c.resetItem(i) })
-		header.AppendAligned(cd.reset.Button, false, widget.AlignCenter)
 	}
 	remove := c.k.removeButton("settings-list-remove", func() { c.removeItem(i) })
 	body := gapBox(widget.Column)

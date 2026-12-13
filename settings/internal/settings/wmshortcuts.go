@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -368,7 +369,8 @@ func (tb *shortcutTable) applyFilter() {
 }
 
 // modeGroup is one mode in the table: its name, the chord entering it, its
-// rename and delete, and its binds.
+// rename and delete, and its binds. Its header ends where its cards'
+// headers end, so the chord entering it ends where its binds' do.
 type modeGroup struct {
 	tb     *shortcutTable
 	name   string
@@ -393,6 +395,7 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	g.header.AppendAligned(g.enter.recorder, false, widget.AlignCenter)
 	g.header.AppendAligned(k.iconButton("ld-pencil-symbolic", "wm-mode-rename", func() { g.showRenaming(true) }), false, widget.AlignCenter)
 	g.header.AppendAligned(k.removeButton("wm-mode-delete-button", func() { tb.deleteMode(name) }), false, widget.AlignCenter)
+	g.header.SetPadding(render.Insets{Right: hairline + cardInsets().Right})
 	g.root.Append(g.header, false)
 	g.form = newModeForm(k, "wm-mode-rename-confirm", false, func(text, _ string) { tb.renameMode(g, text) }, func() { g.showRenaming(false) })
 	g.form.SetVisible(false)
