@@ -66,7 +66,8 @@ type constraint struct {
 }
 
 type constraintKind interface {
-	send(active bool) error
+	activated() error
+	deactivated() error
 	locks() bool
 }
 
@@ -78,10 +79,11 @@ func (lock) locks() bool {
 	return true
 }
 
-func (l lock) send(active bool) error {
-	if active {
-		return l.res.SendLocked()
-	}
+func (l lock) activated() error {
+	return l.res.SendLocked()
+}
+
+func (l lock) deactivated() error {
 	return l.res.SendUnlocked()
 }
 
@@ -89,10 +91,11 @@ func (confine) locks() bool {
 	return false
 }
 
-func (f confine) send(active bool) error {
-	if active {
-		return f.res.SendConfined()
-	}
+func (f confine) activated() error {
+	return f.res.SendConfined()
+}
+
+func (f confine) deactivated() error {
 	return f.res.SendUnconfined()
 }
 
@@ -250,10 +253,6 @@ func (k *constraint) clamp(local point) point {
 	return best
 }
 
-func (k *constraint) send(active bool) error {
-	return k.kind.send(active)
-}
-
 func (k *constraint) locks() bool {
 	return k.kind.locks()
 }
@@ -302,11 +301,11 @@ func (c *Compositor) refreshConstraint() error {
 		return errors.Join(errs...)
 	}
 	want.phase, c.constraint = constraintActive, want
-	return errors.Join(append(errs, want.send(true))...)
+	return errors.Join(append(errs, want.kind.activated())...)
 }
 
 func (c *Compositor) deactivate(k *constraint) error {
-	return errors.Join(k.send(false), c.release(k))
+	return errors.Join(k.kind.deactivated(), c.release(k))
 }
 
 func (c *Compositor) release(k *constraint) error {
