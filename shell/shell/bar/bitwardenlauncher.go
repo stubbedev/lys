@@ -150,7 +150,7 @@ func (m *vaultMode) Activate(ctx context.Context, target engine.Target, kind eng
 		if input == "" {
 			return engine.ActionNothing{}
 		}
-		return m.copy(ctx, v, m.item, m.field, input)
+		return m.copy(ctx, v, itemField{item: m.item, field: m.field}, input)
 	case vaultItems:
 		i, ok := target.Row()
 		if !ok || int(i) >= len(m.items) {
@@ -163,33 +163,41 @@ func (m *vaultMode) Activate(ctx context.Context, target engine.Target, kind eng
 		if len(it.Fields) == 0 {
 			return engine.ActionNothing{}
 		}
-		return m.pick(ctx, v, it, it.Fields[0])
+		return m.pick(ctx, v, itemField{item: it, field: it.Fields[0]})
 	case vaultFields:
 		i, ok := target.Row()
 		if !ok || int(i) >= len(m.item.Fields) {
 			return engine.ActionNothing{}
 		}
-		return m.pick(ctx, v, m.item, m.item.Fields[i])
+		return m.pick(ctx, v, itemField{item: m.item, field: m.item.Fields[i]})
 	}
 	return engine.ActionNothing{}
 }
 
-// pick copies f, asking for the master password first when the item
-// is protected by the reprompt and f is a secret.
-func (m *vaultMode) pick(ctx context.Context, v bwVault, it vault.Item, f vault.Field) engine.Action {
+// itemField is one field of a vault item.
+type itemField struct {
+	item  vault.Item
+	field vault.Field
+}
+
+// pick copies p, asking for the master password first when the item is
+// protected by the reprompt and the field is a secret.
+func (m *vaultMode) pick(ctx context.Context, v bwVault, p itemField) engine.Action {
+	it, f := p.item, p.field
 	if it.Reprompt && f.Secret() {
 		m.item, m.field = it, f
 		return engine.ActionReload{State: m.password(vaultReprompt, i18n.T("dropdown-bitwarden-reprompt-desc", i18n.Str("field", bwFieldName(f)), i18n.Str("item", it.Name)))}
 	}
-	return m.copy(ctx, v, it, f, "")
+	return m.copy(ctx, v, p, "")
 }
 
 // copy reads the field from the vault, with the master password for a
 // protected item, puts it on the clipboard on the UI loop and closes. A
 // wrong master password asks again; another failure stays open on the
 // items, saying why.
-func (m *vaultMode) copy(ctx context.Context, v bwVault, it vault.Item, f vault.Field, password string) engine.Action {
-	value, err := v.Field(ctx, it.ID, f, password)
+func (m *vaultMode) copy(ctx context.Context, v bwVault, p itemField, password string) engine.Action {
+	f := p.field
+	value, err := v.Field(ctx, p.item.ID, f, password)
 	if errors.Is(err, vault.ErrWrongPassword) {
 		return engine.ActionReload{State: m.password(vaultReprompt, vaultlogin.ErrorText(err))}
 	}
