@@ -103,8 +103,10 @@ func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string)
 	if name == "" {
 		name = appID
 	}
-	key, err := b.notifier.ask(c.ctx, appID, name+" is running in the background",
-		"It has no open window. Allow it to keep running?", backgroundActions)
+	key, err := b.notifier.ask(c.ctx, question{
+		appID: appID, title: name + " is running in the background",
+		body: "It has no open window. Allow it to keep running?", actions: backgroundActions,
+	})
 	if c.closed() {
 		return ResponseCancelled, Vardict{}, nil
 	}

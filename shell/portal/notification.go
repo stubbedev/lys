@@ -209,22 +209,29 @@ func (n *notifier) answer(id uint32, key string) bool {
 	return ok
 }
 
-// ask shows a persistent notification for appID offering actions and
-// waits for the user: the key of the action they pick, "" when the notification closes unanswered. When ctx ends
-// first the notification is withdrawn and ctx's error returned.
-func (n *notifier) ask(ctx context.Context, appID, title, body string, actions []fdnotify.Action) (string, error) {
+// question is what the portal asks the user about an app in a
+// persistent notification: its title and body, and the actions offered.
+type question struct {
+	appID, title, body string
+	actions            []fdnotify.Action
+}
+
+// ask shows q and waits for the user: the key of the action they pick,
+// "" when the notification closes unanswered. When ctx ends first the
+// notification is withdrawn and ctx's error returned.
+func (n *notifier) ask(ctx context.Context, q question) (string, error) {
 	if !n.listening.Load() {
 		return "", errors.New("not subscribed to the notification daemon's signals")
 	}
 	answer := make(chan string, 1)
 	notifyCtx, cancel := context.WithTimeout(ctx, shellCallTimeout)
 	defer cancel()
-	hints := map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(appID)}
+	hints := map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(q.appID)}
 	// The lock spans the call so the answer cannot arrive before the
 	// ask is registered under its id.
 	n.mu.Lock()
 	posted, err := fdnotify.Notify(notifyCtx, n.conn, fdnotify.Message{
-		AppName: appID, Summary: title, Body: body, Actions: actions, Hints: hints, Timeout: neverExpires,
+		AppName: q.appID, Summary: q.title, Body: q.body, Actions: q.actions, Hints: hints, Timeout: neverExpires,
 	})
 	if err == nil {
 		n.asks[posted.ID] = answer

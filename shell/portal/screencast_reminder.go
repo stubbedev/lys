@@ -35,7 +35,7 @@ type castReminder struct {
 	now  func() time.Time
 	// ask shows a notification and waits for the action picked, "" for
 	// none (notifier.ask; a fake daemon in tests).
-	ask func(ctx context.Context, appID, title, body string, actions []fdnotify.Action) (string, error)
+	ask func(ctx context.Context, q question) (string, error)
 	// openSettings opens lys-settings on its Privacy page.
 	openSettings func() error
 }
@@ -67,8 +67,10 @@ func (r castReminder) remind(c *call, appID string, issued time.Time) (time.Time
 	if days == 0 || age < int64(days) {
 		return issued, replayGrant
 	}
-	key, err := r.ask(c.ctx, appID, appID+" can share your screen without asking",
-		"You allowed it "+strconv.FormatInt(age, 10)+" days ago. Keep allowing it?", reminderActions)
+	key, err := r.ask(c.ctx, question{
+		appID: appID, title: appID + " can share your screen without asking",
+		body: "You allowed it " + strconv.FormatInt(age, 10) + " days ago. Keep allowing it?", actions: reminderActions,
+	})
 	switch {
 	case c.closed():
 		return issued, withdrawnRequest
