@@ -106,11 +106,7 @@ func (e *Encoder) Object(id ObjectID) {
 	e.word(uint32(id))
 }
 
-func putBlob[T ~string | ~[]byte](e *Encoder, b T, terminated bool) {
-	n := len(b)
-	if terminated {
-		n++
-	}
+func putBlob[T ~string | ~[]byte](e *Encoder, b T, n int) {
 	if !e.reserve(4 + pad(n)) {
 		return
 	}
@@ -127,7 +123,7 @@ func (e *Encoder) Str(s string) {
 		e.fail(ErrEmbeddedNUL)
 		return
 	}
-	putBlob(e, s, true)
+	putBlob(e, s, len(s)+1)
 }
 
 func (e *Encoder) NullStr() {
@@ -135,7 +131,7 @@ func (e *Encoder) NullStr() {
 }
 
 func (e *Encoder) Array(b []byte) {
-	putBlob(e, b, false)
+	putBlob(e, b, len(b))
 }
 
 func (e *Encoder) FD(fd int) {
