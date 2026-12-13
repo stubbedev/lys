@@ -2743,6 +2743,8 @@
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
       "lib/media/lpcm",
+      "lib/media/prores",
+      "lib/media/prores/prorestest",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
       "lib/render/fonttest",
@@ -5122,6 +5124,7 @@
     "imports": [
       "lib/intconv",
       "lib/media/internal/mp4audio",
+      "lib/media/internal/msb",
       "lib/media/internal/pcm",
       "lib/third_party/gomath"
     ],
@@ -5149,10 +5152,10 @@
   },
   "lib/media/alac": {
     "imports": [
-      "lib/media/internal/alacconfig"
+      "lib/media/internal/alacconfig",
+      "lib/media/internal/msb"
     ],
     "external": [
-      "encoding/binary",
       "errors",
       "fmt",
       "math/bits",
@@ -5163,6 +5166,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "encoding/binary",
       "math",
       "math/rand/v2",
       "strings",
@@ -5206,6 +5210,7 @@
       "os",
       "slices",
       "sort",
+      "strconv",
       "strings",
       "time",
       "unicode/utf16",
@@ -5215,6 +5220,8 @@
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
       "lib/media/mux",
+      "lib/media/prores",
+      "lib/media/prores/prorestest",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -5223,7 +5230,6 @@
       "hash/crc32",
       "os/exec",
       "path/filepath",
-      "strconv",
       "testing"
     ]
   },
@@ -5240,17 +5246,18 @@
       "fmt",
       "math",
       "math/bits",
-      "slices"
+      "slices",
+      "time"
     ]
   },
   "lib/media/flac": {
     "imports": [
-      "lib/media/internal/flacstream"
+      "lib/media/internal/flacstream",
+      "lib/media/internal/msb"
     ],
     "external": [
       "errors",
       "fmt",
-      "math/bits",
       "slices"
     ],
     "testImports": [
@@ -5317,6 +5324,19 @@
       "testing"
     ]
   },
+  "lib/media/internal/msb": {
+    "external": [
+      "encoding/binary",
+      "math/bits"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "math/rand/v2",
+      "testing"
+    ]
+  },
   "lib/media/internal/ogg": {
     "testImports": [
       "lib/testbuild"
@@ -5363,6 +5383,7 @@
   "lib/media/mp3": {
     "imports": [
       "lib/media/internal/mpa",
+      "lib/media/internal/msb",
       "lib/media/internal/pcm",
       "lib/third_party/gomath"
     ],
@@ -5473,6 +5494,43 @@
       "strconv",
       "testing",
       "time"
+    ]
+  },
+  "lib/media/prores": {
+    "imports": [
+      "lib/media/internal/msb"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "runtime",
+      "slices",
+      "sync"
+    ],
+    "testImports": [
+      "lib/media/prores/prorestest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "math",
+      "math/rand/v2",
+      "testing"
+    ]
+  },
+  "lib/media/prores/prorestest": {
+    "imports": [
+      "lib/intconv",
+      "lib/media/prores",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "encoding/binary",
+      "fmt",
+      "math",
+      "math/bits"
     ]
   },
   "lib/media/vorbis": {
@@ -16697,6 +16755,7 @@
       "lib/media/lpcm",
       "lib/media/mp3",
       "lib/media/opus",
+      "lib/media/prores",
       "lib/media/vorbis",
       "lib/pulse/native",
       "lib/render",
@@ -16732,6 +16791,7 @@
       "lib/gputest",
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
+      "lib/media/prores/prorestest",
       "lib/pulse/pulsetest",
       "lib/testbuild",
       "lib/testhome",
