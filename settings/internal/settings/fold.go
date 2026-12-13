@@ -227,14 +227,19 @@ func (t *foldTable) placeHeader() {
 	}
 }
 
+// placeRow lays row r out: its head beside its cells, or, stacked, over
+// them as a caption over its tile, nearer its own cells than the row
+// above, so each head reads as theirs.
 func (t *foldTable) placeRow(r *foldRow) {
 	r.line.Clear()
 	r.row.Clear()
 	r.flow.Clear()
 	stacked := t.above || t.folded
 	r.line.SetAxis(widget.Row)
+	r.line.SetSpacing(t.gap)
 	if stacked {
 		r.line.SetAxis(widget.Column)
+		r.line.SetSpacing(choiceCardGap / 2)
 	}
 	align := widget.AlignCenter
 	if stacked {

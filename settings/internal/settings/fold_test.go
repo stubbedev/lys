@@ -214,3 +214,26 @@ func TestALongPlaceholderChipWrapsInsteadOfWideningItsRow(t *testing.T) {
 		t.Errorf("the chip reads %q", chip.Text())
 	}
 }
+
+// A stacked table (lys-wm's animations) set each row's head 16px over
+// its cells, the gap between columns, and 8px under the row above, so a
+// name read as the row above's. A stacked head stands over its cells as
+// a caption over its tile, nearer them than the row above.
+func TestAStackedTablesHeadStandsNearerItsCellsThanTheRowAbove(t *testing.T) {
+	heads := []*widget.Spacer{widget.NewSpacer(60, 20), widget.NewSpacer(60, 20)}
+	cells := []*widget.Spacer{widget.NewSpacer(120, 20), widget.NewSpacer(120, 20)}
+	ft := newFoldTable(1, func(int) aligned { return widget.NewSpacer(40, 10) }, 2*choiceCardGap, choiceCardGap, true)
+	for i := range heads {
+		ft.addRow(heads[i], []aligned{cells[i]})
+	}
+	layOutAt(ft, 300)
+	own := heads[1].Bounds().Y - (cells[0].Bounds().Y + cells[0].Bounds().H)
+	for i := range heads {
+		if gap := cells[i].Bounds().Y - (heads[i].Bounds().Y + heads[i].Bounds().H); gap != choiceCardGap/2 {
+			t.Errorf("row %d's head stands %dpx over its cells, want a caption's %dpx", i, gap, choiceCardGap/2)
+		}
+	}
+	if gap := cells[1].Bounds().Y - (heads[1].Bounds().Y + heads[1].Bounds().H); gap >= own {
+		t.Errorf("the second head stands %dpx over its cells and %dpx under the row above", gap, own)
+	}
+}
