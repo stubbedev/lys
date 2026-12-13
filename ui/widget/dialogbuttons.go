@@ -143,3 +143,5 @@ func (b *FontButton) Choose(f FontChoice) {
 func (b *FontButton) BindFont(binding *Binding[FontChoice]) (unbind func()) {
 	return bindWidget(binding, b.SetFont, func(fn func(FontChoice)) { b.OnFontSet = fn })
 }
+
+func (b *ColorButton) elementName() (Widget, string) { return b, "button" }

@@ -3377,17 +3377,23 @@ func fontPx(v *style.Values, def float64) float64 {
 // elementNamer is a widget type with an element name of its own:
 // GTK's CSS node name where GTK has the widget (a ToggleButton is a
 // button, a List a listview, a RichLabel a label), so a GTK stylesheet
-// applies as written. A widget embedding one, a ToggleButton over a
-// Button say, shares its node and its name. A type without one matches
+// applies as written. The method returns its receiver with the name, so
+// a type names itself only by its own method: one embedding a named
+// widget, a card over a Box say, does not take the embedded type's name
+// through the promoted method. A type without a name of its own matches
 // no element selector, the same graceful no-op as an unknown name in a
 // stylesheet; SetElement names a node over its type's name.
 type elementNamer interface {
-	elementName() string
+	elementName() (self Widget, name string)
 }
 
 func typeElementName(w Widget) string {
-	if e, ok := w.(elementNamer); ok {
-		return e.elementName()
+	e, ok := w.(elementNamer)
+	if !ok {
+		return ""
+	}
+	if self, name := e.elementName(); self == w {
+		return name
 	}
 	return ""
 }

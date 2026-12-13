@@ -590,4 +590,4 @@ func (g *Grid) HitTest(p Point) Widget {
 	return g.HitLeaf(g, p)
 }
 
-func (g *Grid) elementName() string { return "grid" }
+func (g *Grid) elementName() (Widget, string) { return g, "grid" }

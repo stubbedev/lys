@@ -764,4 +764,4 @@ func (c *Calendar) CursorName() string {
 	return cursorPointer
 }
 
-func (c *Calendar) elementName() string { return "calendar" }
+func (c *Calendar) elementName() (Widget, string) { return c, "calendar" }

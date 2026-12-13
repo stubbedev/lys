@@ -88,4 +88,4 @@ func (f *Fader) SetEnabled(enabled bool) {
 	invalidateTree(f)
 }
 
-func (f *Fader) elementName() string { return "fader" }
+func (f *Fader) elementName() (Widget, string) { return f, "fader" }

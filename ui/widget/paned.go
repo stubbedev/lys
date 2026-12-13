@@ -434,4 +434,4 @@ func (p *Paned) hoverState() style.State {
 	return stateIf(p.hovered, style.Hover) | stateIf(p.pressed, style.Active)
 }
 
-func (p *Paned) elementName() string { return "paned" }
+func (p *Paned) elementName() (Widget, string) { return p, "paned" }

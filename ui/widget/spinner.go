@@ -90,4 +90,4 @@ func (s *Spinner) Paint(cv *render.Canvas) {
 // HitTest returns the spinner when p is inside its bounds.
 func (s *Spinner) HitTest(p Point) Widget { return s.HitLeaf(s, p) }
 
-func (s *Spinner) elementName() string { return "spinner" }
+func (s *Spinner) elementName() (Widget, string) { return s, "spinner" }

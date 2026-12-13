@@ -569,4 +569,4 @@ func (s *Slider) hoverState() style.State {
 	return stateIf(s.hovered, style.Hover) | stateIf(s.Pressed, style.Active)
 }
 
-func (s *Slider) elementName() string { return "scale" }
+func (s *Slider) elementName() (Widget, string) { return s, "scale" }

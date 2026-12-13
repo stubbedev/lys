@@ -700,4 +700,4 @@ func drawScaled(cv *render.Canvas, img image.Image, src image.Rectangle, dst ren
 	cv.PopClip(prev)
 }
 
-func (i *Image) elementName() string { return "image" }
+func (i *Image) elementName() (Widget, string) { return i, "image" }

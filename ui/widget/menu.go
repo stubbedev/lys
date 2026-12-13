@@ -889,4 +889,4 @@ func (m *Menu) hoverState() style.State { return stateIf(m.hovered >= 0, style.H
 
 func (r *menuRow) hoverState() style.State { return stateIf(r.hovered, style.Hover) }
 
-func (m *Menu) elementName() string { return "menu" }
+func (m *Menu) elementName() (Widget, string) { return m, "menu" }

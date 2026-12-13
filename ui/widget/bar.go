@@ -680,3 +680,5 @@ func (f *barFace) Paint(cv *render.Canvas) {
 	paintBoxBehind(cv, v, marginOf(v).Shrink(f.bounds), radiusOr(v, 0), ringOr(v, 0), pickc(0, v, style.PropBackgroundColor, 0))
 	PaintChild(cv, f.root)
 }
+
+func (b *BarButton) elementName() (Widget, string) { return b, "button" }

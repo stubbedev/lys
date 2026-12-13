@@ -129,4 +129,4 @@ func (b *LevelBar) Trough() Widget { return &b.trough }
 // block.filled), the diagnostic view a paint test reads.
 func (b *LevelBar) Block() Widget { return &b.trough.fill }
 
-func (b *LevelBar) elementName() string { return "levelbar" }
+func (b *LevelBar) elementName() (Widget, string) { return b, "levelbar" }

@@ -1621,8 +1621,8 @@ func (s *Scroll) hoverState() style.State {
 	return stateIf(s.hovered, style.Hover) | stateIf(s.dragV || s.dragH, style.Active)
 }
 
-func (o *Overlay) elementName() string { return "overlay" }
+func (o *Overlay) elementName() (Widget, string) { return o, "overlay" }
 
-func (s *Scroll) elementName() string { return "scrolledwindow" }
+func (s *Scroll) elementName() (Widget, string) { return s, "scrolledwindow" }
 
-func (s *Stack) elementName() string { return "stack" }
+func (s *Stack) elementName() (Widget, string) { return s, "stack" }

@@ -1272,4 +1272,4 @@ func (l *Label) HitTest(p Point) Widget {
 
 func (l *Label) hasTextContent() bool { return l.text != "" }
 
-func (l *Label) elementName() string { return "label" }
+func (l *Label) elementName() (Widget, string) { return l, "label" }

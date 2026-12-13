@@ -1302,4 +1302,4 @@ func (l *RichLabel) hoverState() style.State { return stateIf(l.hoverValid, styl
 
 func (l *RichLabel) hasTextContent() bool { return l.text != "" }
 
-func (l *RichLabel) elementName() string { return "label" }
+func (l *RichLabel) elementName() (Widget, string) { return l, "label" }

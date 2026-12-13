@@ -736,4 +736,11 @@ func (d *Dropdown) appendStyleKids(buf []Widget) []Widget {
 
 func (d *Dropdown) hoverState() style.State { return stateIf(d.hovered, style.Hover) }
 
-func (d *Dropdown) elementName() string { return "dropdown" }
+func (d *Dropdown) elementName() (Widget, string) { return d, "dropdown" }
+
+func (d *DropdownOf[T]) elementName() (Widget, string) {
+	if self, ok := any(d).(*DropdownOf[any]); ok {
+		return self, "dropdown"
+	}
+	return nil, ""
+}

@@ -204,4 +204,4 @@ func (e *Elevation) SetEnabled(enabled bool) {
 	invalidateTree(e)
 }
 
-func (e *Elevation) elementName() string { return "elevation" }
+func (e *Elevation) elementName() (Widget, string) { return e, "elevation" }

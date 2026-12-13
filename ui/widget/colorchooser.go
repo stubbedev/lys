@@ -485,4 +485,4 @@ func (c *ColorChooser) KeyAction(a KeyAction, mods Mods) {
 	}
 }
 
-func (c *ColorChooser) elementName() string { return "colorchooser" }
+func (c *ColorChooser) elementName() (Widget, string) { return c, "colorchooser" }

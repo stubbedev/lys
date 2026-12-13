@@ -149,3 +149,5 @@ func (c *CheckButton) SetGroup(other *CheckButton) {
 
 // radioClear implements radioMember.
 func (c *CheckButton) radioClear() { c.SetChecked(false) }
+
+func (b *ToggleButton) elementName() (Widget, string) { return b, "button" }
