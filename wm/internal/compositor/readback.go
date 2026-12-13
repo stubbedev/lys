@@ -185,7 +185,7 @@ func (c *Compositor) endReads() error {
 	}
 	c.offLoopWork.Wait()
 	for r := range c.cursorReads {
-		errs = append(errs, r.end(false))
+		errs = append(errs, r.end())
 	}
 	for _, hw := range c.hwCursors {
 		errs = append(errs, hw.release())

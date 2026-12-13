@@ -451,10 +451,11 @@ func (r *cursorRead) waited(err error) error {
 			err = hw.load(c.cursorPlan(r.o), pix, stride, r.target.Size(), r.hotspot)
 		}
 	}
-	keep := current && hw.target == nil
-	err = errors.Join(err, r.end(keep))
-	if keep {
+	if current && hw.target == nil {
+		err = errors.Join(err, r.release())
 		hw.target = r.target
+	} else {
+		err = errors.Join(err, r.end())
 	}
 	if err != nil && current {
 		return c.dropCursorPlane(r.o, err)
@@ -462,13 +463,13 @@ func (r *cursorRead) waited(err error) error {
 	return err
 }
 
-func (r *cursorRead) end(keepTarget bool) error {
+func (r *cursorRead) release() error {
 	delete(r.c.cursorReads, r)
-	err := r.pending.Release()
-	if keepTarget {
-		return err
-	}
-	return errors.Join(err, r.target.Destroy())
+	return r.pending.Release()
+}
+
+func (r *cursorRead) end() error {
+	return errors.Join(r.release(), r.target.Destroy())
 }
 
 func (hw *hwCursor) hide() error {
