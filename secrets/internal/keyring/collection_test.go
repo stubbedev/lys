@@ -18,7 +18,7 @@ var t0 = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
 func newTestCollection(t *testing.T, password string) *Collection {
 	t.Helper()
-	c, err := New("Login", []byte(password), testKDF, Argon2id, t0)
+	c, err := New("Login", []byte(password), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func newTestCollection(t *testing.T, password string) *Collection {
 
 func mustCreate(t *testing.T, c *Collection, label string, attrs map[string]string, secret string) uint32 {
 	t.Helper()
-	id, err := c.CreateItem(NewItem{Label: label, Attributes: attrs, Secret: []byte(secret), ContentType: "text/plain"}, t0)
+	id, err := c.CreateItem(NewItem{Label: label, Attributes: attrs, Secret: Secret{Value: []byte(secret), ContentType: "text/plain"}}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,19 +116,19 @@ func TestWrongPasswordStaysLocked(t *testing.T) {
 func TestLockSealsChangesAndUnlockRestoresThem(t *testing.T) {
 	c := newTestCollection(t, "pw")
 	id := mustCreate(t, c, "a", map[string]string{"k": "v"}, "one")
-	if err := c.SetSecret(id, []byte("two"), "text/plain", "", t0); err != nil {
+	if err := c.SetSecret(id, Secret{Value: []byte("two"), ContentType: "text/plain"}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Lock(); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SetSecret(id, []byte("three"), "text/plain", "", t0); !errors.Is(err, ErrLocked) {
+	if err := c.SetSecret(id, Secret{Value: []byte("three"), ContentType: "text/plain"}, t0); !errors.Is(err, ErrLocked) {
 		t.Errorf("SetSecret locked = %v", err)
 	}
-	if _, err := c.CreateItem(NewItem{Label: "b", Secret: []byte("x")}, t0); !errors.Is(err, ErrLocked) {
+	if _, err := c.CreateItem(NewItem{Label: "b", Secret: Secret{Value: []byte("x")}}, t0); !errors.Is(err, ErrLocked) {
 		t.Errorf("CreateItem locked = %v", err)
 	}
-	if _, _, err := c.ReplaceItem(NewItem{Label: "b", Secret: []byte("x")}, t0); !errors.Is(err, ErrLocked) {
+	if _, _, err := c.ReplaceItem(NewItem{Label: "b", Secret: Secret{Value: []byte("x")}}, t0); !errors.Is(err, ErrLocked) {
 		t.Errorf("ReplaceItem locked = %v", err)
 	}
 	if err := c.Unlock([]byte("nope")); !errors.Is(err, ErrWrongPassword) {
@@ -224,7 +224,7 @@ func TestReplaceUpdatesTheItemWithTheSameAttributes(t *testing.T) {
 	c := newTestCollection(t, "pw")
 	attrs := map[string]string{"service": "git"}
 	id := mustCreate(t, c, "old", attrs, "1")
-	got, created, err := c.ReplaceItem(NewItem{Label: "new", Attributes: attrs, Secret: []byte("2"), ContentType: "text/plain"}, t0)
+	got, created, err := c.ReplaceItem(NewItem{Label: "new", Attributes: attrs, Secret: Secret{Value: []byte("2"), ContentType: "text/plain"}}, t0)
 	if err != nil || created || got != id {
 		t.Fatalf("replace = %d created %v, %v; want %d updated", got, created, err, id)
 	}
@@ -232,11 +232,11 @@ func TestReplaceUpdatesTheItemWithTheSameAttributes(t *testing.T) {
 		t.Error("replace kept the old secret")
 	}
 	// A superset of attributes is a different item.
-	other, created, _ := c.ReplaceItem(NewItem{Label: "x", Attributes: map[string]string{"service": "git", "user": "me"}, Secret: []byte("3")}, t0)
+	other, created, _ := c.ReplaceItem(NewItem{Label: "x", Attributes: map[string]string{"service": "git", "user": "me"}, Secret: Secret{Value: []byte("3")}}, t0)
 	if !created || other == id {
 		t.Error("replace matched an item with different attributes")
 	}
-	dup, err := c.CreateItem(NewItem{Label: "dup", Attributes: attrs, Secret: []byte("4")}, t0)
+	dup, err := c.CreateItem(NewItem{Label: "dup", Attributes: attrs, Secret: Secret{Value: []byte("4")}}, t0)
 	if err != nil || dup == id {
 		t.Errorf("CreateItem = %d, %v; want a second item beside %d", dup, err, id)
 	}
@@ -481,8 +481,8 @@ func TestSecretsAreBoundToTheirItem(t *testing.T) {
 }
 
 func FuzzParse(f *testing.F) {
-	c, _ := New("L", []byte("pw"), testKDF, Argon2id, t0)
-	_, _ = c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: []byte("s")}, t0)
+	c, _ := New("L", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
+	_, _ = c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("s")}}, t0)
 	good, _ := c.Marshal()
 	f.Add(good)
 	f.Add([]byte{})
@@ -500,11 +500,11 @@ func FuzzParse(f *testing.F) {
 }
 
 func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
-	c, err := New("Login", []byte("pw"), testKDF, Argon2id, t0)
+	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: []byte("one"), ContentType: "text/plain"}, t0)
+	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("one"), ContentType: "text/plain"}}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,13 +512,13 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 	if err := next.SetItemAttributes(id, map[string]string{"k": "w"}, t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := next.CreateItem(NewItem{Label: "b", Secret: []byte("two"), ContentType: "text/plain"}, t0); err != nil {
+	if _, err := next.CreateItem(NewItem{Label: "b", Secret: Secret{Value: []byte("two"), ContentType: "text/plain"}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.Search(map[string]string{"k": "v"}); len(got) != 1 || len(c.IDs()) != 1 {
 		t.Errorf("the original changed with its clone: %v, %d items", got, len(c.IDs()))
 	}
-	rekey, err := NewRekey([]byte("new"), testKDF, Argon2id)
+	rekey, err := NewRekey([]byte("new"), Derivation{KDF: testKDF, Stretch: Argon2id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 		t.Errorf("the original reads %q, %v after the clone was discarded", secret, err)
 	}
 	next = c.Clone()
-	rekey, err = NewRekey([]byte("new"), testKDF, Argon2id)
+	rekey, err = NewRekey([]byte("new"), Derivation{KDF: testKDF, Stretch: Argon2id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,14 +571,14 @@ func TestAVerifierTellsTheRightPasswordFromAWrongOne(t *testing.T) {
 
 func TestOwnersAreKeptInTheEncryptedBody(t *testing.T) {
 	c := newTestCollection(t, "pw")
-	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: []byte("s"), Owner: "/usr/bin/git"}, t0)
+	id, err := c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("s"), Owner: "/usr/bin/git"}}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := c.ReplaceItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: []byte("s2"), Owner: "/usr/bin/git"}, t0); err != nil {
+	if _, _, err := c.ReplaceItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("s2"), Owner: "/usr/bin/git"}}, t0); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SetSecret(id, []byte("s3"), "", "flatpak:org.app.App", t0); err != nil {
+	if err := c.SetSecret(id, Secret{Value: []byte("s3"), Owner: "flatpak:org.app.App"}, t0); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.AddOwner(id, "/usr/bin/secret-tool"); err != nil {

@@ -198,7 +198,7 @@ func TestAnItemWithNoOwnerBelongsToItsFirstReader(t *testing.T) {
 	var id uint32
 	err := f.svc.change(c, func(kr *keyring.Collection) error {
 		var err error
-		id, err = kr.CreateItem(keyring.NewItem{Label: "Old", Attributes: attrs, Secret: []byte("0ld"), ContentType: "text/plain"}, time.Now())
+		id, err = kr.CreateItem(keyring.NewItem{Label: "Old", Attributes: attrs, Secret: keyring.Secret{Value: []byte("0ld"), ContentType: "text/plain"}}, time.Now())
 		return err
 	}, nothingToAnnounce)
 	if err != nil {

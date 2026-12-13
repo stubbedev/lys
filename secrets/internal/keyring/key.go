@@ -26,6 +26,13 @@ type KDF struct {
 // real key uses.
 type Stretch func(password, salt []byte, kdf KDF) []byte
 
+// Derivation is how a new key derives from a password: the KDF's
+// parameters and the Stretch that runs it.
+type Derivation struct {
+	KDF     KDF
+	Stretch Stretch
+}
+
 // Argon2id is the Stretch of every real key.
 func Argon2id(password, salt []byte, kdf KDF) []byte {
 	return argon2.IDKey(password, salt, kdf.Time, kdf.MemKiB, kdf.Threads, keyLen)

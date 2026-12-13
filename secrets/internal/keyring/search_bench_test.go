@@ -6,7 +6,7 @@ import (
 )
 
 func BenchmarkSearch(b *testing.B) {
-	c, err := New("Login", []byte("pw"), testKDF, Argon2id, t0)
+	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -17,7 +17,7 @@ func BenchmarkSearch(b *testing.B) {
 			"user":       "user" + strconv.Itoa(i),
 			"protocol":   "https",
 		}
-		if _, err := c.CreateItem(NewItem{Label: "item", Attributes: attrs, Secret: []byte("s"), ContentType: "text/plain"}, t0); err != nil {
+		if _, err := c.CreateItem(NewItem{Label: "item", Attributes: attrs, Secret: Secret{Value: []byte("s"), ContentType: "text/plain"}}, t0); err != nil {
 			b.Fatal(err)
 		}
 	}

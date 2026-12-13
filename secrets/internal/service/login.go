@@ -45,7 +45,7 @@ func (s *Service) StoreLoginSecret(label string, attrs map[string]string, secret
 	if !ok {
 		return errNoLogin
 	}
-	if _, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: secret, ContentType: "text/plain", Owner: s.cfg.Self}, (*keyring.Collection).ReplaceItem); err != nil {
+	if _, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: keyring.Secret{Value: secret, ContentType: "text/plain", Owner: s.cfg.Self}}, (*keyring.Collection).ReplaceItem); err != nil {
 		return fmt.Errorf("store a login secret: %w", err)
 	}
 	return nil

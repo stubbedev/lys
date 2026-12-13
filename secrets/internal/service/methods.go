@@ -84,7 +84,7 @@ func (m serviceMethods) CreateCollection(props map[string]dbus.Variant, alias st
 			return true, dbus.MakeVariant(secretbus.NoObject)
 		}
 		defer clear(password)
-		kr, err := keyring.New(label, password, s.cfg.KDF, s.cfg.Stretch, s.now())
+		kr, err := keyring.New(label, password, s.cfg.Derivation, s.now())
 		if err != nil {
 			m.s.cfg.Logf("secrets: create collection %q: %v", label, err)
 			return true, dbus.MakeVariant(secretbus.NoObject)
@@ -280,7 +280,7 @@ func (m serviceMethods) ChangeLock(collection dbus.ObjectPath) (dbus.ObjectPath,
 			return true, dbus.MakeVariant("")
 		}
 		defer clear(password)
-		rekey, err := keyring.NewRekey(password, s.cfg.KDF, s.cfg.Stretch)
+		rekey, err := keyring.NewRekey(password, s.cfg.Derivation)
 		if err != nil {
 			m.s.cfg.Logf("secrets: change the password of %s: %v", c.id, err)
 			return true, dbus.MakeVariant("")
@@ -505,7 +505,7 @@ func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.
 	}
 	create := func() (dbus.ObjectPath, *dbus.Error) {
 		defer clear(value)
-		path, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: value, ContentType: secret.ContentType, Owner: owner}, put)
+		path, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: keyring.Secret{Value: value, ContentType: secret.ContentType, Owner: owner}}, put)
 		if err != nil {
 			return "", lockedErr(err)
 		}
@@ -649,7 +649,7 @@ func (m itemMethods) SetSecret(sender dbus.Sender, secret Secret) *dbus.Error {
 	}
 	defer clear(value)
 	err = s.change(c, func(kr *keyring.Collection) error {
-		return kr.SetSecret(m.id, value, secret.ContentType, owner, s.now())
+		return kr.SetSecret(m.id, keyring.Secret{Value: value, ContentType: secret.ContentType, Owner: owner}, s.now())
 	}, func() error {
 		emit(s, secretbus.ItemChanged, collectionPath(c.id), secretbus.ItemEvent{Item: itemPath(c.id, m.id)})
 		return nil

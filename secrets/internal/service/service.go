@@ -83,10 +83,10 @@ type Prompter interface {
 type Config struct {
 	// Dir holds the collection files.
 	Dir string
-	KDF keyring.KDF
-	// Stretch derives keys from passwords, off the service's lock.
-	Stretch  keyring.Stretch
-	Prompter Prompter
+	// Derivation derives the keys of new collections; its Stretch also
+	// opens existing ones under their own KDF, off the service's lock.
+	Derivation keyring.Derivation
+	Prompter   Prompter
 	// Now is the wall clock.
 	Now func() time.Time
 	// Proc is where the processes behind callers are read, /proc on a host.
@@ -196,7 +196,7 @@ type session struct {
 // leaves nothing exported or watched on conn.
 func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 	switch {
-	case cfg.Stretch == nil:
+	case cfg.Derivation.Stretch == nil:
 		return nil, errors.New("start the secret service: no Stretch to derive keys with")
 	case cfg.Now == nil:
 		return nil, errors.New("start the secret service: no clock")
@@ -375,7 +375,7 @@ func (s *Service) UnlockLogin(password []byte) error {
 		}
 		return err
 	}
-	kr, err := keyring.New("Login", password, s.cfg.KDF, s.cfg.Stretch, s.now())
+	kr, err := keyring.New("Login", password, s.cfg.Derivation, s.now())
 	if err != nil {
 		return err
 	}
@@ -415,7 +415,7 @@ func (s *Service) unlock(c *collection, password []byte) error {
 }
 
 func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.Opening) error {
-	opened, err := opening.Open(password, s.cfg.Stretch)
+	opened, err := opening.Open(password, s.cfg.Derivation.Stretch)
 	if err != nil {
 		return err
 	}

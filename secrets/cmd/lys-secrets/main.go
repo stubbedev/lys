@@ -177,7 +177,7 @@ func run(o options) error {
 	dialogs := prompt.New(conn)
 	var agent atomic.Pointer[sshagent.Agent]
 	svc, err := service.Start(conn, service.Config{
-		Dir: filepath.Join(data, "lys-secrets"), KDF: keyring.DefaultKDF, Stretch: keyring.Argon2id, Prompter: dialogs,
+		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Stretch: keyring.Argon2id}, Prompter: dialogs,
 		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:     vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockAfter: o.collectionLockAfter, ConfirmForeignReads: o.confirmForeignReads,

@@ -21,7 +21,7 @@ func (c *Collection) ChangePassword(password []byte, kdf KDF) error {
 	if c.key == nil {
 		return ErrLocked
 	}
-	r, err := NewRekey(password, kdf, Argon2id)
+	r, err := NewRekey(password, Derivation{KDF: kdf, Stretch: Argon2id})
 	if err != nil {
 		return err
 	}

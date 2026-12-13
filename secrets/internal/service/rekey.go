@@ -147,7 +147,7 @@ func (s *Service) RekeyLogin(old, next []byte) error {
 	if err != nil {
 		return err
 	}
-	rekey, err := keyring.NewRekey(next, s.cfg.KDF, s.cfg.Stretch)
+	rekey, err := keyring.NewRekey(next, s.cfg.Derivation)
 	if err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (s *Service) verify(c *collection, password []byte) error {
 	if err != nil {
 		return err
 	}
-	return v.Verify(password, s.cfg.Stretch)
+	return v.Verify(password, s.cfg.Derivation.Stretch)
 }
 
 // changeKey moves c to the key r holds, through the same durable write as every

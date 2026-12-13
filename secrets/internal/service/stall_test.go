@@ -76,7 +76,7 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: stretch, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: stretch}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestAReadCompletesWhileASaveIsPendingAndTheReplyWaitsForTheDisk(t *testing.
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: []byte("secret"), ContentType: "text/plain"}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("secret"), ContentType: "text/plain"}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()
@@ -307,7 +307,7 @@ func TestChangesToOneCollectionReachTheDiskInTheOrderTheyCommit(t *testing.T) {
 	done := make(chan error, 2)
 	add := func(name string) {
 		done <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: name, Attributes: map[string]string{"n": name}, Secret: []byte(name), ContentType: "text/plain"}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: name, Attributes: map[string]string{"n": name}, Secret: keyring.Secret{Value: []byte(name), ContentType: "text/plain"}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}
@@ -345,7 +345,7 @@ func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: []byte("s"), ContentType: "text/plain"}, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: keyring.Secret{Value: []byte("s"), ContentType: "text/plain"}}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()

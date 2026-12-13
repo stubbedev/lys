@@ -134,18 +134,14 @@ type Collection struct {
 }
 
 // New creates an unlocked collection whose key derives from password.
-func New(label string, password []byte, kdf KDF, stretch Stretch, now time.Time) (*Collection, error) {
-	salt := make([]byte, saltLen)
-	if _, err := rand.Read(salt); err != nil {
-		return nil, fmt.Errorf("keyring: salt: %w", err)
-	}
-	k, err := deriveKey(password, salt, kdf, stretch)
+func New(label string, password []byte, d Derivation, now time.Time) (*Collection, error) {
+	r, err := NewRekey(password, d)
 	if err != nil {
 		return nil, err
 	}
 	return &Collection{
-		kdf: kdf, salt: salt, label: label, created: now.UTC(), mod: now.UTC(),
-		entries: map[uint32]*entry{}, nextID: 1, key: k, check: k.seal(nil, keyCheckAD),
+		kdf: r.kdf, salt: r.salt, label: label, created: now.UTC(), mod: now.UTC(),
+		entries: map[uint32]*entry{}, nextID: 1, key: r.key, check: r.key.seal(nil, keyCheckAD),
 	}, nil
 }
 
@@ -503,16 +499,16 @@ type Rekey struct {
 }
 
 // NewRekey derives a new key from password with a fresh salt.
-func NewRekey(password []byte, kdf KDF, stretch Stretch) (*Rekey, error) {
+func NewRekey(password []byte, d Derivation) (*Rekey, error) {
 	salt := make([]byte, saltLen)
 	if _, err := rand.Read(salt); err != nil {
 		return nil, fmt.Errorf("keyring: salt: %w", err)
 	}
-	k, err := deriveKey(password, salt, kdf, stretch)
+	k, err := deriveKey(password, salt, d.KDF, d.Stretch)
 	if err != nil {
 		return nil, err
 	}
-	return &Rekey{key: k, salt: salt, kdf: kdf}, nil
+	return &Rekey{key: k, salt: salt, kdf: d.KDF}, nil
 }
 
 // Discard destroys a new key nothing will use.
@@ -641,13 +637,19 @@ func (c *Collection) Secret(id uint32) ([]byte, error) {
 	return secret, nil
 }
 
-// NewItem is what storing a secret takes: Owner owns it unless that is "".
-type NewItem struct {
-	Label       string
-	Attributes  map[string]string
-	Secret      []byte
+// Secret is a secret as an item keeps it, and the program storing it,
+// which joins the item's owners unless that is "".
+type Secret struct {
+	Value       []byte
 	ContentType string
 	Owner       Owner
+}
+
+// NewItem is what storing a secret as an item takes.
+type NewItem struct {
+	Label      string
+	Attributes map[string]string
+	Secret     Secret
 }
 
 // CreateItem stores a secret as a new item, beside any with the same
@@ -684,21 +686,23 @@ func (c *Collection) ReplaceItem(it NewItem, now time.Time) (id uint32, created 
 }
 
 func (c *Collection) store(e *entry, it NewItem, now time.Time) {
-	e.Label, e.ContentType, e.Modified = it.Label, it.ContentType, now
-	e.sealed = c.key.seal(it.Secret, itemAD(e.ID))
-	e.own(it.Owner)
+	e.Label = it.Label
+	c.seal(e, it.Secret, now)
+}
+
+func (c *Collection) seal(e *entry, s Secret, now time.Time) {
+	e.sealed, e.ContentType, e.Modified = c.key.seal(s.Value, itemAD(e.ID)), s.ContentType, now
+	e.own(s.Owner)
 	c.mod = now
 }
 
-// SetSecret replaces an item's secret; owner, unless "", joins its owners.
-func (c *Collection) SetSecret(id uint32, secret []byte, contentType string, owner Owner, now time.Time) error {
+// SetSecret replaces an item's secret.
+func (c *Collection) SetSecret(id uint32, s Secret, now time.Time) error {
 	e, err := c.unlocked(id)
 	if err != nil {
 		return err
 	}
-	e.own(owner)
-	e.sealed, e.ContentType, e.Modified = c.key.seal(secret, itemAD(id)), contentType, now.UTC()
-	c.mod = e.Modified
+	c.seal(e, s, now.UTC())
 	return nil
 }
 
