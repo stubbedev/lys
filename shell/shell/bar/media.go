@@ -67,18 +67,22 @@ type mediaIconEnv struct {
 	desktopIcon func(entry string) (string, bool)
 }
 
-var mediaDesktopIcons = newDesktopIconMemo(func(entry string) (string, bool) {
-	return desktopentry.Icon(entry, desktopentry.ApplicationDirs(), libi18n.Locales())
-})
+// systemDesktopIcons looks desktop entries' icons up in the XDG
+// applications dirs, once per entry.
+func systemDesktopIcons() *desktopIconMemo {
+	return newDesktopIconMemo(func(entry string) (string, bool) {
+		return desktopentry.Icon(entry, desktopentry.ApplicationDirs(), libi18n.Locales())
+	})
+}
 
-// liveMediaIconEnv reads the real icon theme and the XDG applications dirs,
-// off the loop and once per entry; resolved runs when an entry asked for
-// has been looked up.
-func liveMediaIconEnv(resolved func()) mediaIconEnv {
+// liveMediaIconEnv reads the real icon theme and the desktop entries'
+// icons through icons, off the loop; resolved runs when an entry asked
+// for has been looked up.
+func liveMediaIconEnv(icons *desktopIconMemo, resolved func()) mediaIconEnv {
 	return mediaIconEnv{
 		exists: widget.ThemeIconExists,
 		desktopIcon: func(entry string) (string, bool) {
-			return mediaDesktopIcons.lookup(entry, resolved)
+			return icons.lookup(entry, resolved)
 		},
 	}
 }
@@ -195,7 +199,7 @@ func newMedia(ctx ModuleContext) (Module, error) {
 		return nil, errors.New("media: no MPRIS source available")
 	}
 	m := &mediaModule{ctx: ctx, source: ctx.Media}
-	m.env = liveMediaIconEnv(func() { ctx.Invoke(m.refresh) })
+	m.env = liveMediaIconEnv(ctx.DesktopIcons, func() { ctx.Invoke(m.refresh) })
 	m.build()
 	ticks, stop := ctx.Media.Subscribe()
 	follow(ctx, ticks, stop, func(struct{}) { m.refresh() })

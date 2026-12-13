@@ -69,6 +69,9 @@ type ModuleContext struct {
 	Account func() (useraccount.Account, error)
 	// CameraChoices lists the cameras the recorder dropdown offers.
 	CameraChoices func() []devicechoice.DeviceChoice
+	// DesktopIcons looks up the desktop entries' icons the media module
+	// shows, once a session per entry.
+	DesktopIcons *desktopIconMemo
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
 	// RunShell runs a user's shell command line, detached and quiet
