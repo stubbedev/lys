@@ -322,30 +322,41 @@ func (it Item) summary() vault.Item {
 	}
 }
 
-// fields is what the item gives out, its primary field first: a
-// login's password, username and verification code, a card's number
-// and code, an identity's email and username, a note's text. Empty
-// fields are left out.
+// itemField is one field an item of some type gives out, and where the
+// item keeps it.
+type itemField struct {
+	field vault.Field
+	text  func(Item) string
+}
+
+// itemFields are, per item type, the fields its items give out while they
+// hold them, in the order they are listed.
+var itemFields = map[vault.ItemType][]itemField{
+	vault.ItemLogin: {
+		{vault.FieldPassword, func(it Item) string { return it.Password }},
+		{vault.FieldUsername, func(it Item) string { return it.Username }},
+		{vault.FieldTOTP, func(it Item) string { return it.TOTP }},
+	},
+	vault.ItemCard: {
+		{vault.FieldCardNumber, func(it Item) string { return it.Card.Number }},
+		{vault.FieldCardCode, func(it Item) string { return it.Card.Code }},
+	},
+	vault.ItemIdentity: {
+		{vault.FieldEmail, func(it Item) string { return it.Identity.Email }},
+		{vault.FieldUsername, func(it Item) string { return it.Identity.Username }},
+	},
+	vault.ItemSecureNote: {
+		{vault.FieldNotes, func(it Item) string { return it.Notes }},
+	},
+}
+
+// fields are the fields the item gives out.
 func (it Item) fields() []vault.Field {
 	var fs []vault.Field
-	add := func(f vault.Field, v string) {
-		if v != "" {
-			fs = append(fs, f)
+	for _, f := range itemFields[it.Type] {
+		if f.text(it) != "" {
+			fs = append(fs, f.field)
 		}
-	}
-	switch it.Type {
-	case vault.ItemLogin:
-		add(vault.FieldPassword, it.Password)
-		add(vault.FieldUsername, it.Username)
-		add(vault.FieldTOTP, it.TOTP)
-	case vault.ItemCard:
-		add(vault.FieldCardNumber, it.Card.Number)
-		add(vault.FieldCardCode, it.Card.Code)
-	case vault.ItemIdentity:
-		add(vault.FieldEmail, it.Identity.Email)
-		add(vault.FieldUsername, it.Identity.Username)
-	case vault.ItemSecureNote:
-		add(vault.FieldNotes, it.Notes)
 	}
 	return fs
 }
@@ -353,32 +364,22 @@ func (it Item) fields() []vault.Field {
 // value is field f's value, a verification code the one current at
 // now; ErrNoSuchField for a field the item does not give out.
 func (it Item) value(f vault.Field, now time.Time) (vault.Value, error) {
-	if !slices.Contains(it.fields(), f) {
+	text := ""
+	if i := slices.IndexFunc(itemFields[it.Type], func(x itemField) bool { return x.field == f }); i >= 0 {
+		text = itemFields[it.Type][i].text(it)
+	}
+	if text == "" {
 		return vault.Value{}, fmt.Errorf("%w: item %s, field %d", vault.ErrNoSuchField, it.ID, f)
 	}
-	switch f {
-	case vault.FieldUsername:
-		if it.Type == vault.ItemIdentity {
-			return vault.Value{Text: it.Identity.Username}, nil
-		}
-		return vault.Value{Text: it.Username}, nil
-	case vault.FieldPassword:
-		return vault.Value{Text: it.Password}, nil
-	case vault.FieldTOTP:
-		t, err := ParseTOTP(it.TOTP)
-		if err != nil {
-			return vault.Value{}, fmt.Errorf("bitwarden: item %s's verification code: %w", it.ID, err)
-		}
-		code, remaining := t.Code(now)
-		return vault.Value{Text: code, Expires: now.Add(remaining)}, nil
-	case vault.FieldCardNumber:
-		return vault.Value{Text: it.Card.Number}, nil
-	case vault.FieldCardCode:
-		return vault.Value{Text: it.Card.Code}, nil
-	case vault.FieldEmail:
-		return vault.Value{Text: it.Identity.Email}, nil
+	if f != vault.FieldTOTP {
+		return vault.Value{Text: text}, nil
 	}
-	return vault.Value{Text: it.Notes}, nil
+	t, err := ParseTOTP(text)
+	if err != nil {
+		return vault.Value{}, fmt.Errorf("bitwarden: item %s's verification code: %w", it.ID, err)
+	}
+	code, remaining := t.Code(now)
+	return vault.Value{Text: code, Expires: now.Add(remaining)}, nil
 }
 
 // networkLogin is the login stored for the network connection named
