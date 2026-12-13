@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
@@ -65,29 +66,27 @@ const (
 	iconGenerateKey     = "ld-refresh-cw-symbolic"
 )
 
-// vpnStateIcon is a row's glyph: the
-// dropdown's own, not the bar icon the user themes. A failed attempt
-// reads as not connected; the reason is the row's second line.
-func vpnStateIcon(state network.VPNState) string {
-	switch state {
-	case network.VPNConnected:
-		return "ld-lock-symbolic"
-	case network.VPNConnecting:
-		return "ld-refresh-cw-symbolic"
-	}
-	return "ld-unplug-symbolic"
+// vpnLook is how a VPN state shows: its row's icon (the dropdown's own,
+// not the bar icon the user themes), caption and class, and the mark it
+// puts on the link's icon. A failed attempt reads as not connected; the
+// reason is the row's second line.
+type vpnLook struct {
+	icon    string
+	caption string
+	class   string
+	mark    config.VpnMark
 }
 
-func vpnStateLabel(state network.VPNState) string {
+func vpnLookOf(state network.VPNState) vpnLook {
 	switch state {
 	case network.VPNConnected:
-		return i18n.T("dropdown-network-vpn-connected")
+		return vpnLook{icon: "ld-lock-symbolic", caption: "dropdown-network-vpn-connected", class: "connected", mark: config.VpnMarkConnected}
 	case network.VPNConnecting:
-		return i18n.T("dropdown-network-vpn-connecting")
+		return vpnLook{icon: "ld-refresh-cw-symbolic", caption: "dropdown-network-vpn-connecting", class: "connecting", mark: config.VpnMarkConnecting}
 	case network.VPNFailed:
-		return i18n.T("dropdown-network-vpn-failed")
+		return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-failed", mark: config.VpnUnmarked}
 	}
-	return i18n.T("dropdown-network-vpn-disconnected")
+	return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked}
 }
 
 // vpnRowCaption is the row's second line: the failure reason as a
@@ -96,7 +95,7 @@ func vpnRowCaption(row network.VPN) string {
 	if row.Detail != "" {
 		return sentence(row.Detail)
 	}
-	return vpnStateLabel(row.State)
+	return i18n.T(vpnLookOf(row.State).caption)
 }
 
 // sentence capitalises a reason for its own line: lys-shell's
@@ -164,13 +163,11 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 	row.SetEllipsize(true)
 	row.AddClass("vpn-item")
 	row.SetOnActivate(func() { v.vpnToggle(uuid) })
-	icon := widget.NewThemeIcon(vpnStateIcon(r.State), itemIconPx)
+	look := vpnLookOf(r.State)
+	icon := widget.NewThemeIcon(look.icon, itemIconPx)
 	icon.AddClass("vpn-state-icon")
-	switch r.State {
-	case network.VPNConnected:
-		row.AddClass("connected")
-	case network.VPNConnecting:
-		row.AddClass("connecting")
+	if look.class != "" {
+		row.AddClass(look.class)
 	}
 	row.SetMedia(icon, false)
 	if r.Detail != "" {

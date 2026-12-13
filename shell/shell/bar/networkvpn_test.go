@@ -157,7 +157,7 @@ func TestVPNRowCaptionAndGlyph(t *testing.T) {
 		network.VPNDisconnected: "ld-unplug-symbolic",
 		network.VPNFailed:       "ld-unplug-symbolic",
 	} {
-		if got := vpnStateIcon(state); got != want {
+		if got := vpnLookOf(state).icon; got != want {
 			t.Errorf("%v icon = %q, want %q", state, got, want)
 		}
 	}

@@ -99,7 +99,7 @@ func TestWifiStates(t *testing.T) {
 		}
 	}
 	cfg.WifiSignalIcons = nil
-	if got := wifiIcon(cfg, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected}); got.Name != cfg.WifiConnectedIcon {
+	if got, _ := wifiFace(cfg, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected}); got.Name != cfg.WifiConnectedIcon {
 		t.Errorf("no signal icons: %q, want the connected icon", got.Name)
 	}
 }
