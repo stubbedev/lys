@@ -40,6 +40,7 @@ import (
 )
 
 const (
+	program                   = "lys-files"
 	windowWidth, windowHeight = 1100, 720
 	fontPx                    = 14
 	toastLife                 = 5 * time.Second
@@ -92,7 +93,7 @@ func Run(paths []string, mode Mode) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal) }
-	started, err := apptheme.Start("lys-files", svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
+	started, err := apptheme.Start(program, svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -142,7 +143,7 @@ func Run(paths []string, mode Mode) error {
 				}
 				return udisks.New(system)
 			},
-			ViewFile:      viewFile(),
+			ViewFile:      stateFile("view"),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
 			TrashDirs:     filebrowser.SystemTrashDirs(home),
@@ -304,19 +305,15 @@ func newNetwork(home string, session *dbus.Conn) *filebrowser.Network {
 	if session != nil {
 		keyring = client.NewKeychain(session)
 	}
-	servers := ""
-	if dir, ok := xdg.OS.StateDir("lys-files"); ok {
-		servers = filepath.Join(dir, "servers")
-	}
-	return filebrowser.NewSystemNetwork(home, os.Getenv("SSH_AUTH_SOCK"), keyring, servers)
+	return filebrowser.NewSystemNetwork(home, os.Getenv("SSH_AUTH_SOCK"), keyring, stateFile("servers"))
 }
 
 // cacheDir is the folder name in the app's cache: files on network
-// locations are copied to "network" to be opened, archives extracted
-// to "archives" to be browsed. "" without a cache directory, which
-// opens and browses none.
+// locations are copied to "network" to be opened and to "copies" for
+// their thumbnails and previews, archives extracted to "archives" to be
+// browsed. "" without a cache directory, which keeps none of them.
 func cacheDir(name string) string {
-	dir, ok := xdg.OS.CacheDir("lys-files")
+	dir, ok := xdg.OS.CacheDir(program)
 	if !ok {
 		log.Printf("files: no cache directory; nothing is kept in %s", name)
 		return ""
@@ -331,12 +328,11 @@ const copiesMax = 1 << 30
 // copies keeps the copies of files on network locations thumbnails and
 // previews are made from, nil without a cache directory.
 func copies() *localcopy.Cache {
-	dir, ok := xdg.OS.CacheDir("lys-files")
-	if !ok {
-		log.Print("files: no cache directory; files on network locations have no thumbnails or previews")
+	dir := cacheDir("copies")
+	if dir == "" {
 		return nil
 	}
-	c, err := localcopy.NewCache(filepath.Join(dir, "copies"), copiesMax)
+	c, err := localcopy.NewCache(dir, copiesMax)
 	if err != nil {
 		log.Printf("files: files on network locations have no thumbnails or previews: %v", err)
 		return nil
@@ -344,15 +340,16 @@ func copies() *localcopy.Cache {
 	return c
 }
 
-// viewFile keeps the sort and layout across runs, "" without a state
-// directory.
-func viewFile() string {
-	dir, ok := xdg.OS.StateDir("lys-files")
+// stateFile is the file name in the app's state directory: the sort and
+// layout are kept across runs in "view", the servers connected to in
+// "servers". "" without a state directory, which keeps neither.
+func stateFile(name string) string {
+	dir, ok := xdg.OS.StateDir(program)
 	if !ok {
-		log.Print("files: no state directory; the view is not kept")
+		log.Printf("files: no state directory; nothing is kept in %s", name)
 		return ""
 	}
-	return filepath.Join(dir, "view")
+	return filepath.Join(dir, name)
 }
 
 // host is the file manager's Host over the application and its window.
