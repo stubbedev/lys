@@ -53,7 +53,9 @@ var presetTableStyles = sync.OnceValue(func() map[string]presetStyle {
 // tableStyleOrder are the elements of a table style in the order they
 // dress a cell, each taking the properties it sets from those before it.
 var tableStyleOrder = [...]string{"wholeTable", "firstColumnStripe", "secondColumnStripe", "firstRowStripe", "secondRowStripe",
-	"firstSubtotalRow", "lastColumn", "firstColumn", "headerRow", "totalRow", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell"}
+	"lastColumn", "firstColumn", "headerRow", "totalRow", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell",
+	"firstSubtotalColumn", "secondSubtotalColumn", "thirdSubtotalColumn", "blankRow", "firstSubtotalRow", "secondSubtotalRow", "thirdSubtotalRow",
+	"firstColumnSubheading", "secondColumnSubheading", "thirdColumnSubheading", "firstRowSubheading", "secondRowSubheading", "thirdRowSubheading"}
 
 // tableStyleElement is an element of a table style: its differential
 // format and, for a stripe, how many rows or columns it takes.
@@ -144,17 +146,30 @@ func (c *xlsx) readTableStyle(t *xnode, dxf func(int) (xlsxDXF, bool)) tableStyl
 
 // styledTable is a table on a sheet or a slide, or a pivot table: its
 // range, how many header and total rows it has, its style, which of the
-// style's optional elements it shows, how many columns its first column
-// element covers (a pivot table's row headers; 0 is 1), its subtotal
-// rows, and the filter its header shows buttons for, nil for none.
+// style's optional elements it shows, how many columns lead its body
+// before its data columns (a pivot table's row headers, which its first
+// column element covers, 1 where 0, and its column stripes start
+// after), the filter its header shows buttons for, nil for none, and a
+// pivot table's lines: the element dressing each of its body rows and
+// columns by their place (a subtotal, a subheading, a blank row), each
+// of its header rows over its data columns (a column subheading), and
+// its page fields' cells above it.
 type styledTable struct {
 	area                                xlsxArea
 	header, totals                      int
 	style                               tableStyleParts
 	rowStripes, colStripes, first, last bool
 	firstCols                           int
-	subtotals                           map[int]bool
 	filter                              *xnode
+	rowKinds, colKinds, headKinds       map[int]string
+	pages                               []tablePageCell
+}
+
+// tablePageCell is a cell of a pivot table's page fields: where it is
+// and the element dressing it (pageFieldLabels, pageFieldValues).
+type tablePageCell struct {
+	at   [2]int
+	kind string
 }
 
 // tableDress is what tables dress the cells they cover with.
@@ -170,6 +185,16 @@ func tableDress(tables []styledTable) map[[2]int]tableCellDress {
 					return out
 				}
 				out[[2]int{x, y}] = t.dress(x, y)
+			}
+		}
+		for _, p := range t.pages {
+			if len(out) >= xlsxMaxTableCells {
+				return out
+			}
+			if e, ok := t.style[p.kind]; ok {
+				var d tableCellDress
+				d.take(e.dxf, xlsxArea{p.at[0], p.at[1], p.at[0], p.at[1]}, p.at[0], p.at[1])
+				out[p.at] = d
 			}
 		}
 	}
@@ -224,6 +249,7 @@ func (t styledTable) dress(x, y int) tableCellDress {
 	top, bottom := a.y0+t.header, a.y1-t.totals
 	header, total := y < top, y > bottom
 	body := !header && !total
+	data := a.x0 + t.firstCols
 	for _, kind := range tableStyleOrder {
 		e, ok := t.style[kind]
 		if !ok {
@@ -234,8 +260,8 @@ func (t styledTable) dress(x, y int) tableCellDress {
 		case "wholeTable":
 			r, covers = a, true
 		case "firstColumnStripe", "secondColumnStripe":
-			r, covers = t.stripe(kind == "firstColumnStripe", x-a.x0, "firstColumnStripe", "secondColumnStripe", body && t.colStripes)
-			r = xlsxArea{a.x0 + r.x0, top, a.x0 + r.x1, bottom}
+			r, covers = t.stripe(kind == "firstColumnStripe", x-data, "firstColumnStripe", "secondColumnStripe", body && t.colStripes && x >= data)
+			r = xlsxArea{data + r.x0, top, data + r.x1, bottom}
 		case "firstRowStripe", "secondRowStripe":
 			r, covers = t.stripe(kind == "firstRowStripe", y-top, "firstRowStripe", "secondRowStripe", body && t.rowStripes)
 			r = xlsxArea{a.x0, top + r.x0, a.x1, top + r.x1}
@@ -244,8 +270,12 @@ func (t styledTable) dress(x, y int) tableCellDress {
 		case "firstColumn":
 			last := a.x0 + max(t.firstCols, 1) - 1
 			r, covers = xlsxArea{a.x0, a.y0, last, a.y1}, t.first && x <= last
-		case "firstSubtotalRow":
-			r, covers = xlsxArea{a.x0, y, a.x1, y}, body && t.subtotals[y]
+		case "blankRow", "firstSubtotalRow", "secondSubtotalRow", "thirdSubtotalRow", "firstRowSubheading", "secondRowSubheading", "thirdRowSubheading":
+			r, covers = xlsxArea{a.x0, y, a.x1, y}, body && t.rowKinds[y] == kind
+		case "firstSubtotalColumn", "secondSubtotalColumn", "thirdSubtotalColumn":
+			r, covers = xlsxArea{x, top, x, bottom}, body && t.colKinds[x] == kind
+		case "firstColumnSubheading", "secondColumnSubheading", "thirdColumnSubheading":
+			r, covers = xlsxArea{data, y, a.x1, y}, header && x >= data && t.headKinds[y] == kind
 		case "headerRow":
 			r, covers = xlsxArea{a.x0, a.y0, a.x1, top - 1}, header
 		case "totalRow":
@@ -269,8 +299,10 @@ func (t styledTable) dress(x, y int) tableCellDress {
 // pivotTables are the pivot tables of the sheet at part, as their
 // definitions (the sheet's pivotTable parts) lay them over its cells,
 // which hold their cached values: each its location, its header rows
-// and row header columns, its grand total and subtotal rows (rowItems),
-// and its pivot table style and the elements of it it shows.
+// and row header columns, its pivot table style and the elements of it
+// it shows, and the lines its row and column items and its fields make:
+// its grand total row, its subtotal, subheading and blank rows, its
+// subtotal columns, its column subheadings and its page fields.
 func (c *xlsx) pivotTables(part string) []styledTable {
 	var out []styledTable
 	for _, p := range c.o.targetsOfType(part, "/pivotTable") {
@@ -284,34 +316,102 @@ func (c *xlsx) pivotTables(part string) []styledTable {
 			continue
 		}
 		info := root.child("pivotTableStyleInfo")
-		t := styledTable{area: a, subtotals: map[int]bool{}, rowStripes: attrOn(info.at("showRowStripes")), colStripes: attrOn(info.at("showColStripes")),
-			first: attrOn(info.at("showRowHeaders")), last: attrOn(info.at("showLastColumn"))}
+		t := styledTable{area: a, rowStripes: attrOn(info.at("showRowStripes")), colStripes: attrOn(info.at("showColStripes")),
+			first: attrOn(info.at("showRowHeaders")), last: attrOn(info.at("showLastColumn")),
+			rowKinds: map[int]string{}, colKinds: map[int]string{}, headKinds: map[int]string{}}
 		if s, ok := c.tableStyle(info.at("name")); ok {
 			t.style = s
 		}
 		dataRow, _ := strconv.Atoi(loc.at("firstDataRow"))
 		dataCol, _ := strconv.Atoi(loc.at("firstDataCol"))
+		headRow, _ := strconv.Atoi(loc.at("firstHeaderRow"))
 		if attrOn(info.at("showColHeaders")) {
 			t.header = max(0, min(dataRow, a.y1-a.y0))
 		}
 		t.firstCols = max(1, min(dataCol, a.x1-a.x0+1))
-		y := a.y0 + max(0, dataRow)
-		for _, i := range root.child("rowItems").all("i") {
-			if y > a.y1 {
-				break
-			}
-			switch kind := i.at("t"); kind {
-			case "", "data", "blank":
-			case "grand":
+		rowFields, colFields := len(root.child("rowFields").all("field")), len(root.child("colFields").all("field"))
+		pivotLines(root.child("rowItems"), a.y0+max(0, dataRow), a.y1, func(y int, kind string, level int) {
+			switch {
+			case kind == "grand":
 				if y == a.y1 {
 					t.totals = 1
 				}
+			case kind == "blank":
+				t.rowKinds[y] = "blankRow"
+			case kind == "" || kind == "data":
+				if level < rowFields-1 {
+					t.rowKinds[y] = levelKind(level, "RowSubheading")
+				}
 			default:
-				t.subtotals[y] = true
+				t.rowKinds[y] = levelKind(level, "SubtotalRow")
 			}
-			y++
+		})
+		pivotLines(root.child("colItems"), a.x0+t.firstCols, a.x1, func(x int, kind string, level int) {
+			if kind != "" && kind != "data" && kind != "blank" && kind != "grand" {
+				t.colKinds[x] = levelKind(level, "SubtotalColumn")
+			}
+		})
+		for k := 0; k < colFields-1 && headRow+k < t.header; k++ {
+			t.headKinds[a.y0+headRow+k] = levelKind(k, "ColumnSubheading")
 		}
+		t.pages = pivotPages(root, loc, a)
 		out = append(out, t)
+	}
+	return out
+}
+
+// pivotLines calls line for each item of a pivot table's row or column
+// items, from the line at from to the one at to: where it lies, its
+// type (t: "" for a data line, "grand", "blank", or the function of a
+// subtotal) and the level of the field it closes, the repeated fields
+// (r) and those it names (x) less one.
+func pivotLines(items *xnode, from, to int, line func(at int, kind string, level int)) {
+	at := from
+	for _, i := range items.all("i") {
+		if at > to {
+			return
+		}
+		r, _ := strconv.Atoi(i.at("r"))
+		line(at, i.at("t"), max(0, r)+len(i.all("x"))-1)
+		at++
+	}
+}
+
+// levelKind is the table style element of a pivot table's line at
+// level of its fields, of the kind given (SubtotalRow, RowSubheading,
+// SubtotalColumn, ColumnSubheading): the first, second or third, the
+// third for every level past it.
+func levelKind(level int, kind string) string {
+	return [...]string{"first", "second", "third"}[max(0, min(level, 2))] + kind
+}
+
+// pivotPages are the cells of the page fields of the pivot table root
+// lays at loc over a: their label and value cells side by side, in as
+// many rows as rowPageCount and groups as colPageCount give (one row,
+// one group, for a count missing), over then down where
+// pageOverThenDown says so and down then over otherwise, their groups
+// a column apart and their last row a row above the table, those that
+// would fall above the sheet left out.
+func pivotPages(root, loc *xnode, a xlsxArea) []tablePageCell {
+	fields := root.child("pageFields").all("pageField")
+	if len(fields) == 0 {
+		return nil
+	}
+	rows, _ := strconv.Atoi(loc.at("rowPageCount"))
+	cols, _ := strconv.Atoi(loc.at("colPageCount"))
+	rows, cols = max(1, rows), max(1, cols)
+	over := attrOn(root.at("pageOverThenDown"))
+	var out []tablePageCell
+	for i := range fields {
+		row, group := i%rows, i/rows
+		if over {
+			row, group = i/cols, i%cols
+		}
+		x, y := a.x0+3*group, a.y0-1-rows+row
+		if y < 0 || y >= a.y0-1 {
+			continue
+		}
+		out = append(out, tablePageCell{[2]int{x, y}, "pageFieldLabels"}, tablePageCell{[2]int{x + 1, y}, "pageFieldValues"})
 	}
 	return out
 }

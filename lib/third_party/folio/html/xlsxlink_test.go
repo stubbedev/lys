@@ -190,6 +190,7 @@ func FuzzWorkbook(f *testing.F) {
 	f.Add(regionMapWorkbook(&testing.T{}, true))
 	f.Add(controlWorkbook(&testing.T{}))
 	f.Add(pivotWorkbook(&testing.T{}))
+	f.Add(pivotLinesWorkbook(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
