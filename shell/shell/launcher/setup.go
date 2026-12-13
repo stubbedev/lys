@@ -209,9 +209,9 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "ssh":
 		return modes.NewSSH(sshConfig(opts, l, deps.spawner), history)
 	case "filebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, false, deps.spawner), opener.Shared().Wait)
+		return modes.NewFileBrowser(fileBrowserConfig(l, deps.spawner), opener.Shared().Wait)
 	case "recursivebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, true, deps.spawner), opener.Shared().Wait)
+		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps.spawner), opener.Shared().Wait)
 	case "files":
 		if deps.files == nil {
 			return nil
@@ -328,16 +328,14 @@ var fileSorts = map[config.LauncherFileSort]modes.FileSort{
 	config.FileSortCtime: modes.FileSortCtime,
 }
 
-func fileBrowserConfig(l config.LauncherConfig, recursive bool, sp *spawn.Spawner) modes.FileBrowserConfig {
+func fileBrowserConfig(l config.LauncherConfig, sp *spawn.Spawner) modes.FileBrowserConfig {
 	return modes.FileBrowserConfig{
-		Spawner:          sp,
-		Directory:        l.Filebrowser.Directory,
-		Sorting:          fileSorts[l.Filebrowser.SortingMethod],
-		DirectoriesFirst: l.Filebrowser.DirectoriesFirst,
-		ShowHidden:       l.Filebrowser.ShowHidden,
-		Command:          l.Filebrowser.Command,
-		Terminal:         l.Terminal,
-		Recursive:        recursive,
+		Spawner:    sp,
+		Directory:  l.Filebrowser.Directory,
+		Order:      modes.FileOrder{By: fileSorts[l.Filebrowser.SortingMethod], DirectoriesFirst: l.Filebrowser.DirectoriesFirst},
+		ShowHidden: l.Filebrowser.ShowHidden,
+		Command:    l.Filebrowser.Command,
+		Terminal:   l.Terminal,
 	}
 }
 

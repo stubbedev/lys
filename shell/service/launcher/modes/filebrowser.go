@@ -35,27 +35,30 @@ const (
 	FileSortCtime
 )
 
+// FileOrder is how the file browser orders a listing.
+type FileOrder struct {
+	By               FileSort
+	DirectoriesFirst bool
+}
+
 // FileBrowserConfig is the file browser's knobs.
 type FileBrowserConfig struct {
 	// Spawner starts what the mode runs.
 	Spawner *spawn.Spawner
 	// Directory is the start directory; empty is $HOME.
-	Directory        string
-	Sorting          FileSort
-	DirectoriesFirst bool
-	ShowHidden       bool
+	Directory  string
+	Order      FileOrder
+	ShowHidden bool
 	// Command opens a picked file; empty is the built-in opener.
 	Command string
 	// Terminal runs a Terminal=true opener; empty autodetects.
 	Terminal string
-	// Recursive lists every file below (recursivebrowser).
-	Recursive bool
 }
 
 // DefaultFileBrowserConfig is the file browser without any flag or
 // config, starting what it opens through sp.
 func DefaultFileBrowserConfig(sp *spawn.Spawner) FileBrowserConfig {
-	return FileBrowserConfig{Spawner: sp, DirectoriesFirst: true}
+	return FileBrowserConfig{Spawner: sp, Order: FileOrder{DirectoriesFirst: true}}
 }
 
 type fileEntryKind uint8
@@ -74,50 +77,82 @@ type fileEntry struct {
 // FileBrowser is filebrowser and recursivebrowser.
 type FileBrowser struct {
 	cfg     FileBrowserConfig
+	listing fileListing
 	resolve func() opener.Resolver
 	current string
 	entries []fileEntry
 }
 
-// NewFileBrowser roots the browser at the configured directory, opening
-// a file with the default app resolve gives.
+// NewFileBrowser browses one directory at a time from the configured
+// one, opening a file with the default app resolve gives.
 func NewFileBrowser(cfg FileBrowserConfig, resolve func() opener.Resolver) *FileBrowser {
+	return newFileBrowser(cfg, directoryListing{showHidden: cfg.ShowHidden}, resolve)
+}
+
+// NewRecursiveBrowser lists every file below the configured directory,
+// opening one with the default app resolve gives.
+func NewRecursiveBrowser(cfg FileBrowserConfig, resolve func() opener.Resolver) *FileBrowser {
+	return newFileBrowser(cfg, recursiveListing{rules: fileindex.Rules{ShowHidden: cfg.ShowHidden}}, resolve)
+}
+
+func newFileBrowser(cfg FileBrowserConfig, listing fileListing, resolve func() opener.Resolver) *FileBrowser {
 	current := os.Getenv("HOME")
 	if cfg.Directory != "" {
 		current = xdg.ExpandHome(cfg.Directory, os.Getenv("HOME"))
 	}
-	return &FileBrowser{cfg: cfg, resolve: resolve, current: current}
+	return &FileBrowser{cfg: cfg, listing: listing, resolve: resolve, current: current}
 }
 
 // Name is filebrowser or recursivebrowser.
-func (f *FileBrowser) Name() string {
-	if f.cfg.Recursive {
-		return "recursivebrowser"
-	}
-	return "filebrowser"
-}
+func (f *FileBrowser) Name() string { return f.listing.name() }
 
 type listed struct {
 	path  string
 	isDir bool
 }
 
-func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
-	var entries []listed
-	if f.cfg.Recursive {
-		entries = walkFiles(ctx, f.current, f.cfg.ShowHidden)
-	} else {
-		entries = listDir(f.current, f.cfg.ShowHidden)
+type fileListing interface {
+	name() string
+	list(ctx context.Context, dir string) []listed
+	parent(dir string) (string, bool)
+	display(path, dir string) string
+}
+
+type directoryListing struct{ showHidden bool }
+
+func (directoryListing) name() string { return "filebrowser" }
+
+func (directoryListing) parent(dir string) (string, bool) {
+	parent := filepath.Dir(dir)
+	return parent, parent != dir
+}
+
+func (directoryListing) display(path, _ string) string { return filepath.Base(path) }
+
+type recursiveListing struct{ rules fileindex.Rules }
+
+func (recursiveListing) name() string { return "recursivebrowser" }
+
+func (recursiveListing) parent(string) (string, bool) { return "", false }
+
+func (recursiveListing) display(path, dir string) string {
+	if rel, err := filepath.Rel(dir, path); err == nil {
+		return rel
 	}
-	sortEntries(entries, f.cfg.Sorting, f.cfg.DirectoriesFirst)
+	return filepath.Base(path)
+}
+
+func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
+	entries := f.listing.list(ctx, f.current)
+	f.cfg.Order.sort(entries)
 	f.entries = f.entries[:0]
 	items := make([]launcher.Item, 0, len(entries)+1)
-	if parent := filepath.Dir(f.current); !f.cfg.Recursive && parent != f.current {
+	if parent, ok := f.listing.parent(f.current); ok {
 		f.entries = append(f.entries, fileEntry{kind: entryParent, path: parent})
 		items = append(items, launcher.Item{Display: "..", MatchText: "..", Icon: launcher.IconName("ld-folder-symbolic")})
 	}
 	for _, e := range entries {
-		items = append(items, entryItem(e, f.current, f.cfg.Recursive))
+		items = append(items, entryItem(e, f.listing.display(e.path, f.current)))
 		kind := entryFile
 		if e.isDir {
 			kind = entryDir
@@ -177,7 +212,7 @@ func (f *FileBrowser) Activate(ctx context.Context, target launcher.Target, kind
 
 func isHidden(path string) bool { return strings.HasPrefix(filepath.Base(path), ".") }
 
-func listDir(dir string, showHidden bool) []listed {
+func (l directoryListing) list(_ context.Context, dir string) []listed {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -185,7 +220,7 @@ func listDir(dir string, showHidden bool) []listed {
 	var out []listed
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		if !showHidden && isHidden(path) {
+		if !l.showHidden && isHidden(path) {
 			continue
 		}
 		if len(out) >= maxEntries {
@@ -197,13 +232,13 @@ func listDir(dir string, showHidden bool) []listed {
 	return out
 }
 
-// walkFiles lists the files under root as the file index walks
+// list lists the files under root as the file index walks
 // (fileindex.Walk): breadth first, no symlinks, no dependency or build
 // trees, at most fileindex.MaxDepth deep and maxEntries entries in all,
-// hidden names only with showHidden.
-func walkFiles(ctx context.Context, root string, showHidden bool) []listed {
+// hidden names only as the rules show them.
+func (l recursiveListing) list(ctx context.Context, root string) []listed {
 	var out []listed
-	end := fileindex.Walk(ctx, []string{root}, fileindex.Rules{ShowHidden: showHidden}, maxEntries, func(d fileindex.Dir) {
+	end := fileindex.Walk(ctx, []string{root}, l.rules, maxEntries, func(d fileindex.Dir) {
 		for _, c := range d.Children {
 			if !c.Dir {
 				out = append(out, listed{path: filepath.Join(d.Path, c.Name)})
@@ -240,18 +275,18 @@ func fileTime(path string, sorting FileSort) time.Time {
 	return time.Unix(0, 0)
 }
 
-func sortEntries(entries []listed, sorting FileSort, dirsFirst bool) {
+func (o FileOrder) sort(entries []listed) {
 	slices.SortStableFunc(entries, func(a, b listed) int {
-		if dirsFirst && a.isDir != b.isDir {
+		if o.DirectoriesFirst && a.isDir != b.isDir {
 			if a.isDir {
 				return -1
 			}
 			return 1
 		}
-		if sorting == FileSortName {
+		if o.By == FileSortName {
 			return strings.Compare(asciiLower(filepath.Base(a.path)), asciiLower(filepath.Base(b.path)))
 		}
-		return fileTime(b.path, sorting).Compare(fileTime(a.path, sorting))
+		return fileTime(b.path, o.By).Compare(fileTime(a.path, o.By))
 	})
 }
 
@@ -266,15 +301,10 @@ func asciiLower(s string) string {
 	return string(b)
 }
 
-// entryItem is a row: a folder icon for a directory, a thumbnail
-// request (generated lazily, only for the rows drawn) for a file.
-func entryItem(e listed, base string, recursive bool) launcher.Item {
-	name := filepath.Base(e.path)
-	if recursive {
-		if rel, err := filepath.Rel(base, e.path); err == nil {
-			name = rel
-		}
-	}
+// entryItem is a row named name: a folder icon for a directory, a
+// thumbnail request (generated lazily, only for the rows drawn) for a
+// file.
+func entryItem(e listed, name string) launcher.Item {
 	var icon launcher.Icon = launcher.IconName("ld-folder-symbolic")
 	if !e.isDir {
 		icon = launcher.IconThumbnail{Path: e.path, Fallback: launcher.MimeIcon(e.path)}

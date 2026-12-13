@@ -405,8 +405,8 @@ func fbFixture(t *testing.T) string {
 }
 
 func TestListingSortsDirsFirstAndHidesDotfiles(t *testing.T) {
-	entries := listDir(fbFixture(t), false)
-	sortEntries(entries, FileSortName, true)
+	entries := directoryListing{}.list(bg, fbFixture(t))
+	FileOrder{By: FileSortName, DirectoriesFirst: true}.sort(entries)
 	var names []string
 	for _, e := range entries {
 		names = append(names, filepath.Base(e.path))
@@ -439,7 +439,7 @@ func TestRecursiveWalkLeavesOutWhatTheIndexLeavesOut(t *testing.T) {
 	}
 	names := func(showHidden bool) []string {
 		var out []string
-		for _, e := range walkFiles(bg, root, showHidden) {
+		for _, e := range (recursiveListing{rules: fileindex.Rules{ShowHidden: showHidden}}).list(bg, root) {
 			rel, _ := filepath.Rel(root, e.path)
 			out = append(out, rel)
 		}
@@ -455,7 +455,7 @@ func TestRecursiveWalkLeavesOutWhatTheIndexLeavesOut(t *testing.T) {
 }
 
 func TestRecursiveWalkFindsNestedFiles(t *testing.T) {
-	entries := walkFiles(bg, fbFixture(t), false)
+	entries := recursiveListing{}.list(bg, fbFixture(t))
 	found := false
 	for _, e := range entries {
 		if e.isDir {
@@ -470,7 +470,7 @@ func TestRecursiveWalkFindsNestedFiles(t *testing.T) {
 
 func TestHiddenFilesShownWhenEnabled(t *testing.T) {
 	found := false
-	for _, e := range listDir(fbFixture(t), true) {
+	for _, e := range (directoryListing{showHidden: true}).list(bg, fbFixture(t)) {
 		found = found || strings.HasSuffix(e.path, ".hidden")
 	}
 	if !found {
@@ -493,6 +493,33 @@ func TestFileBrowserNavigates(t *testing.T) {
 	}
 	if _, ok := f.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: filepath.Join(dir, "missing")}, "").(launcher.ActionNothing); !ok {
 		t.Error("a typed path that does not exist does nothing")
+	}
+}
+
+func TestTheRecursiveBrowserListsFilesBelowByTheirPathAndTheFileBrowserOneLevel(t *testing.T) {
+	dir := fbFixture(t)
+	cfg := DefaultFileBrowserConfig(testSpawner(t))
+	cfg.Directory = dir
+	displays := func(st launcher.ModeState) []string {
+		var out []string
+		for _, it := range st.Items {
+			out = append(out, it.Display)
+		}
+		return out
+	}
+	r := NewRecursiveBrowser(cfg, opener.Scan)
+	if got, want := displays(r.Load(bg)), []string{"a.txt", "b.txt", "sub/deep.txt"}; !slices.Equal(got, want) {
+		t.Errorf("recursive rows = %v, want %v", got, want)
+	}
+	if r.Name() != "recursivebrowser" {
+		t.Errorf("the recursive browser is named %q", r.Name())
+	}
+	f := NewFileBrowser(cfg, opener.Scan)
+	if got, want := displays(f.Load(bg)), []string{"..", "sub", "a.txt", "b.txt"}; !slices.Equal(got, want) {
+		t.Errorf("file browser rows = %v, want %v", got, want)
+	}
+	if f.Name() != "filebrowser" {
+		t.Errorf("the file browser is named %q", f.Name())
 	}
 }
 
