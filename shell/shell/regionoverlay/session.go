@@ -148,16 +148,26 @@ func (s settled) HandleCallbackDone(wl.CallbackDoneEvent) {
 // to confirm its surfaces are gone before it frees the gate anyway.
 const settleTimeout = 5 * time.Second
 
-// OpenSession is the one way into a capture overlay: it holds g for the whole
-// session, refusing with ErrBusy before anything else happens. Admitted, it
-// takes the frames (nil Frames for none), runs show on loop, and blocks for
-// the answer show's overlay sends on the channel it was given. It frees g
-// only once loop settled after that answer, so a capture admitted next never
-// shows the overlay's surfaces still on the screen. ctx ending takes down this session alone, through cancel on the
-// loop: the overlay answers as the user's cancel does, and cancel ignores a
-// channel that is no longer the open one. A ctx already ended once the frames
-// are in answers the zero T without showing anything.
-func OpenSession[T any](ctx context.Context, g *Gate, loop Loop, frames Frames, show func(map[string]render.StillImage, chan T), cancel func(chan T)) (T, error) {
+// Request is one capture overlay session's side: the frames it takes
+// (nil Frames for none), Show, which shows the overlay on the loop and
+// has it send its answer on the channel it is given, and Cancel, which
+// answers as the user's cancel does and ignores a channel that is no
+// longer the open one.
+type Request[T any] struct {
+	Frames Frames
+	Show   func(map[string]render.StillImage, chan T)
+	Cancel func(chan T)
+}
+
+// OpenSession is the one way into a capture overlay: it holds g for the
+// whole session, refusing with ErrBusy before anything else happens.
+// Admitted, it takes r's frames, runs r.Show on loop, and blocks for the
+// answer. It frees g only once loop settled after that answer, so a
+// capture admitted next never shows the overlay's surfaces still on the
+// screen. ctx ending takes down this session alone, through r.Cancel on
+// the loop. A ctx already ended once the frames are in answers the zero
+// T without showing anything.
+func OpenSession[T any](ctx context.Context, g *Gate, loop Loop, r Request[T]) (T, error) {
 	var none T
 	if !g.mu.TryLock() {
 		return none, ErrBusy
@@ -166,9 +176,9 @@ func OpenSession[T any](ctx context.Context, g *Gate, loop Loop, frames Frames, 
 	g.begin()
 	defer g.end()
 	var captured map[string]render.StillImage
-	if frames != nil {
+	if r.Frames != nil {
 		var err error
-		if captured, err = frames(); err != nil {
+		if captured, err = r.Frames(); err != nil {
 			return none, err
 		}
 	}
@@ -176,8 +186,8 @@ func OpenSession[T any](ctx context.Context, g *Gate, loop Loop, frames Frames, 
 		return none, nil
 	}
 	reply := make(chan T, 1)
-	loop.Invoke(func() { show(captured, reply) })
-	stop := context.AfterFunc(ctx, func() { loop.Invoke(func() { cancel(reply) }) })
+	loop.Invoke(func() { r.Show(captured, reply) })
+	stop := context.AfterFunc(ctx, func() { loop.Invoke(func() { r.Cancel(reply) }) })
 	answer := <-reply
 	stop()
 	gone := make(chan struct{})
@@ -190,12 +200,12 @@ func OpenSession[T any](ctx context.Context, g *Gate, loop Loop, frames Frames, 
 	return answer, nil
 }
 
-// OpenSurface maps one capture overlay's surface over out: above everything,
+// SurfaceOn is one capture overlay's surface over out: above everything,
 // covering the output and holding the keyboard. It plays no exit motion
 // whatever the application's surface motion, so Close ends its painting: the
 // requester frees the frozen frames the surface paints once it has its answer.
-func OpenSurface(a *app.Application, out *app.Output, surface layers.Surface, root widget.Widget, onKey func(*widget.Router, uint32, app.Mods)) (*app.LayerWindow, error) {
-	return a.NewLayer(app.LayerConfig{
+func SurfaceOn(out *app.Output, surface layers.Surface, root widget.Widget, onKey func(*widget.Router, uint32, app.Mods)) app.LayerConfig {
+	return app.LayerConfig{
 		Output:        out,
 		Layer:         app.LayerOverlay,
 		Anchor:        app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
@@ -205,5 +215,5 @@ func OpenSurface(a *app.Application, out *app.Output, surface layers.Surface, ro
 		Root:          root,
 		OwnMotion:     true,
 		OnKey:         onKey,
-	})
+	}
 }

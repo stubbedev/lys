@@ -90,9 +90,12 @@ func NewWindowPick(a *app.Application, gate *Gate, outputs func() []*app.Output,
 // without an error; another capture session holding the gate answers
 // ErrBusy. Call it from any goroutine but the loop's.
 func (o *WindowPick) Request(ctx context.Context, windows []Window, screen string) (Picked, bool, error) {
-	r, err := OpenSession(ctx, o.gate, AppLoop(o.app), nil, func(_ map[string]render.StillImage, ch chan windowResult) {
-		o.show(ch, windows, screen)
-	}, o.cancel)
+	r, err := OpenSession(ctx, o.gate, AppLoop(o.app), Request[windowResult]{
+		Show: func(_ map[string]render.StillImage, ch chan windowResult) {
+			o.show(ch, windows, screen)
+		},
+		Cancel: o.cancelOpen,
+	})
 	return r.picked, r.ok, err
 }
 
@@ -109,9 +112,11 @@ func (o *WindowPick) Hovered() (Window, bool) {
 	return Window{}, false
 }
 
-func (o *WindowPick) cancel(ch chan windowResult) {
+// cancelOpen answers the request at ch, if it is still the open one, as
+// cancelled.
+func (o *WindowPick) cancelOpen(ch chan windowResult) {
 	if o.reply == ch {
-		o.finish(Picked{}, false)
+		o.cancel()
 	}
 }
 
@@ -128,8 +133,8 @@ func (o *WindowPick) show(ch chan windowResult, windows []Window, screen string)
 			}
 			a.legend = legend(o.font, append(items, legendItem{[]keyCap{{text: "Esc"}}, "window-pick-picker"})...)
 		}
-		layer, err := OpenSurface(o.app, out, layers.WindowPick, overlayRoot(a, o.sheet),
-			keys.OnKey(o.app.KeySym, func(_ *widget.Router, sym xkb.Keysym, _ app.Mods) { o.key(sym) }))
+		layer, err := o.app.NewLayer(SurfaceOn(out, layers.WindowPick, overlayRoot(a, o.sheet),
+			keys.OnKey(o.app.KeySym, func(_ *widget.Router, sym xkb.Keysym, _ app.Mods) { o.key(sym) })))
 		if err != nil {
 			log.Printf("window pick: surface on %s: %v", a.mon.Connector, err)
 			continue
@@ -139,18 +144,26 @@ func (o *WindowPick) show(ch chan windowResult, windows []Window, screen string)
 	}
 	if len(o.surfaces) == 0 {
 		log.Print("window pick: no surface could be mapped")
-		o.finish(Picked{}, false)
+		o.cancel()
 	}
 }
 
-// finish tears the surfaces down and answers the open request, if any.
-func (o *WindowPick) finish(p Picked, ok bool) {
+// finish tears the surfaces down and answers the open request, if any,
+// with p.
+func (o *WindowPick) finish(p Picked) { o.answer(windowResult{picked: p, ok: true}) }
+
+// cancel tears the surfaces down and answers the open request, if any,
+// with no pick.
+func (o *WindowPick) cancel() { o.answer(windowResult{}) }
+
+// answer tears the surfaces down and answers the open request, if any.
+func (o *WindowPick) answer(r windowResult) {
 	for _, s := range o.surfaces {
 		s.Close()
 	}
 	o.surfaces, o.areas, o.windows = nil, nil, nil
 	if o.reply != nil {
-		o.reply <- windowResult{picked: p, ok: ok}
+		o.reply <- r
 		o.reply = nil
 	}
 }
@@ -160,10 +173,10 @@ func (o *WindowPick) finish(p Picked, ok bool) {
 func (o *WindowPick) key(sym xkb.Keysym) {
 	switch sym {
 	case xkb.KeyEscape:
-		o.finish(Picked{}, false)
+		o.cancel()
 	case xkb.KeyReturn, xkb.KeyKPEnter:
 		if o.screen != "" {
-			o.finish(Picked{Screen: o.screen}, true)
+			o.finish(Picked{Screen: o.screen})
 		}
 	}
 }
@@ -173,7 +186,7 @@ func (o *WindowPick) key(sym xkb.Keysym) {
 func (o *WindowPick) click(p image.Point) {
 	o.pointer, o.onSurface = p, true
 	if w, ok := o.Hovered(); ok {
-		o.finish(Picked{Window: w.ID}, true)
+		o.finish(Picked{Window: w.ID})
 	}
 }
 

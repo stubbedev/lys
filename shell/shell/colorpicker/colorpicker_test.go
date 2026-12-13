@@ -105,7 +105,7 @@ func TestClickPicksAndRemembers(t *testing.T) {
 	p := &Picker{historyPath: filepath.Join(dir, "h")}
 	ch := make(chan result, 1)
 	p.reply = ch
-	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logicalW: 60, logicalH: 40}
+	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logical: image.Pt(60, 40)}
 	l.Arrange(render.Rect{W: 60, H: 40})
 	l.ClickAt(widget.Point{X: 10, Y: 5})
 	r := <-ch
@@ -128,7 +128,7 @@ func TestCancelRemembersNothing(t *testing.T) {
 	p := &Picker{historyPath: filepath.Join(t.TempDir(), "h")}
 	ch := make(chan result, 1)
 	p.reply = ch
-	p.finish(RGB{1, 2, 3}, false)
+	p.cancel()
 	if r := <-ch; r.ok {
 		t.Fatal("cancel reported a pick")
 	}
@@ -148,11 +148,12 @@ func TestLoupePaints(t *testing.T) {
 	box := render.Rect{W: w, H: h}
 	at := func(x, y int) render.Color { return render.ColorFromBytes(data[y*render.Stride(w)+x*4:]) }
 
-	drawLoupe(cv, nil, img, 60, 40, box, 50, 50, config.ColorFormatHex)
+	l := &surface{p: &Picker{format: config.ColorFormatHex}, frame: loupe.NewFrame(render.NewStillImage(img)), logical: image.Pt(60, 40), cursor: loupe.Cursor{X: 50, Y: 50}}
+	l.drawLoupe(cv, box)
 	// The grid's top-left cell sits just right-below the cursor offset
 	// and shows the pixel radius cells up-left of the center.
-	cx, cy := loupe.SampleAt(img, 60, 40, 50, 50)
-	want := img.RGBAAt(max(cx-loupe.Radius, 0), max(cy-loupe.Radius, 0))
+	c := l.frame.Under(l.logical, l.cursor)
+	want := img.RGBAAt(max(c.X-loupe.Radius, 0), max(c.Y-loupe.Radius, 0))
 	if got := at(50+24+1, 50+24+1); got != render.RGB(want.R, want.G, want.B) {
 		t.Fatalf("grid cell = %#x, want %v", uint32(got), want)
 	}
@@ -171,7 +172,8 @@ func TestLoupePaints(t *testing.T) {
 	for i := range data {
 		data[i] = 0
 	}
-	drawLoupe(cv, nil, img, 60, 40, box, w-5, h-5, config.ColorFormatHex)
+	l.cursor = loupe.Cursor{X: w - 5, Y: h - 5}
+	l.drawLoupe(cv, box)
 	if got := at(w-5-24-1, h-5-24-1); got.A() == 0 {
 		t.Fatal("the flipped card did not paint up-left of the cursor")
 	}
@@ -201,11 +203,11 @@ func TestCancelIsForItsOwnRequest(t *testing.T) {
 	p := &Picker{}
 	open, over := make(chan result, 1), make(chan result, 1)
 	p.reply = open
-	p.cancel(over)
+	p.cancelOpen(over)
 	if p.reply != open || len(open) != 0 || len(over) != 0 {
 		t.Fatal("a stale cancel answered the open request")
 	}
-	p.cancel(open)
+	p.cancelOpen(open)
 	if r := <-open; r.ok || r.err != nil {
 		t.Fatalf("the cancel answered %+v", r)
 	}
@@ -219,7 +221,7 @@ func TestCancelIsForItsOwnRequest(t *testing.T) {
 // the frame pixel under the pointer.
 func TestSurfacePaintsTheFrame(t *testing.T) {
 	frame := gradient()
-	l := &surface{p: &Picker{}, frame: loupe.NewFrame(render.NewStillImage(frame)), logicalW: 60, logicalH: 40}
+	l := &surface{p: &Picker{}, frame: loupe.NewFrame(render.NewStillImage(frame)), logical: image.Pt(60, 40)}
 	l.Arrange(render.Rect{W: 60, H: 40})
 	data := make([]byte, render.Stride(120)*80)
 	cv := render.NewScaled(data, render.Stride(120), 120, 80, 2, 1)
@@ -241,7 +243,7 @@ func TestTabCyclesTheReadoutAndThePickUsesIt(t *testing.T) {
 	}
 	ch := make(chan result, 1)
 	p.reply, p.format = ch, p.startFormat("")
-	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logicalW: 60, logicalH: 40, hoverSwatch: -1}
+	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logical: image.Pt(60, 40), hoverSwatch: -1}
 	p.views = []*surface{l}
 	l.Arrange(render.Rect{W: 60, H: 40})
 	p.key(nil, xkb.KeyTab, 0)
@@ -282,7 +284,7 @@ func TestClickingARecentSwatchPicksItAgain(t *testing.T) {
 	p := &Picker{historyPath: filepath.Join(t.TempDir(), "h"), history: []RGB{old, older}, format: config.ColorFormatRGB}
 	ch := make(chan result, 1)
 	p.reply = ch
-	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logicalW: 400, logicalH: 300, hoverSwatch: -1}
+	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logical: image.Pt(400, 300), hoverSwatch: -1}
 	l.Arrange(render.Rect{W: 400, H: 300})
 	rects := stripRects(l.Bounds(), 2)
 	at := widget.Point{X: rects[1].X + 3, Y: rects[1].Y + 3}

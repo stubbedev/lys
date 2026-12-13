@@ -191,7 +191,7 @@ func TestGestures(t *testing.T) {
 	})
 	t.Run("a finished request answers once", func(t *testing.T) {
 		o, _, ch := harness(nil)
-		o.finish(Selection{}, false)
+		o.cancel()
 		o.confirm()
 		<-ch
 		select {

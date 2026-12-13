@@ -57,14 +57,17 @@ func (f Frame) Draw(cv *render.Canvas, box render.Rect) {
 	cv.DrawImageCover(f.drawn, box, render.Corners{})
 }
 
-// SampleAt is the frame pixel under a surface-local logical point: the
+// Cursor is a point in a surface's logical pixels.
+type Cursor struct{ X, Y float64 }
+
+// Under is the frame pixel under c on a surface of logical size: the
 // point scaled to the frame's physical resolution, truncated and
 // clamped.
-func SampleAt(img *image.RGBA, logicalW, logicalH int, lx, ly float64) (int, int) {
-	b := img.Bounds()
-	sx := float64(b.Dx()) / float64(max(logicalW, 1))
-	sy := float64(b.Dy()) / float64(max(logicalH, 1))
-	return clampIndex(int(lx*sx), b.Dx()-1), clampIndex(int(ly*sy), b.Dy()-1)
+func (f Frame) Under(logical image.Point, c Cursor) image.Point {
+	b := f.Bounds()
+	sx := float64(b.Dx()) / float64(max(logical.X, 1))
+	sy := float64(b.Dy()) / float64(max(logical.Y, 1))
+	return image.Pt(clampIndex(int(c.X*sx), b.Dx()-1), clampIndex(int(c.Y*sy), b.Dy()-1))
 }
 
 // Pixel reads img at frame coordinates.
@@ -75,25 +78,26 @@ func Pixel(img *image.RGBA, x, y int) color.RGBA {
 // clampIndex clamps v into [0, hi].
 func clampIndex(v, hi int) int { return min(max(v, 0), hi) }
 
-// Place is the top-left of a w x h card near the cursor (cx, cy) in
-// box: Offset below and right of it, flipped to the other side on an
-// axis where it would leave the box.
-func Place(box render.Rect, cx, cy float64, w, h int) (int, int) {
-	px, py := cx+Offset, cy+Offset
-	if px+float64(w) > float64(box.W) {
-		px = cx - Offset - float64(w)
+// Place is the top-left of a card of size near the cursor c in box:
+// Offset below and right of it, flipped to the other side on an axis
+// where it would leave the box.
+func Place(box render.Rect, c Cursor, size image.Point) image.Point {
+	px, py := c.X+Offset, c.Y+Offset
+	if px+float64(size.X) > float64(box.W) {
+		px = c.X - Offset - float64(size.X)
 	}
-	if py+float64(h) > float64(box.H) {
-		py = cy - Offset - float64(h)
+	if py+float64(size.Y) > float64(box.H) {
+		py = c.Y - Offset - float64(size.Y)
 	}
-	return box.X + int(math.Max(px, 0)), box.Y + int(math.Max(py, 0))
+	return image.Pt(box.X+int(math.Max(px, 0)), box.Y+int(math.Max(py, 0)))
 }
 
-// Draw paints the grid of img's pixels around the frame pixel
-// (centerX, centerY) with its top-left at (x0, y0), the centre pixel
-// boxed.
-func Draw(cv *render.Canvas, img *image.RGBA, centerX, centerY, x0, y0 int) {
+// DrawGrid paints the grid of the frame's pixels around the frame pixel
+// center with its top-left at at, the centre pixel boxed.
+func (f Frame) DrawGrid(cv *render.Canvas, center, at image.Point) {
+	img := f.RGBA
 	b := img.Bounds()
+	centerX, centerY, x0, y0 := center.X, center.Y, at.X, at.Y
 	for gy := -Radius; gy <= Radius; gy++ {
 		for gx := -Radius; gx <= Radius; gx++ {
 			c := Pixel(img, clampIndex(centerX+gx, b.Dx()-1), clampIndex(centerY+gy, b.Dy()-1))

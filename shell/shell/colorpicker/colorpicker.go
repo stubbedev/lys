@@ -146,18 +146,22 @@ func HistoryPath() string {
 // regionoverlay.ErrBusy. Call it from any goroutine but the loop's.
 func (p *Picker) Request(ctx context.Context, frames regionoverlay.Frames, opts Options) (Pick, bool, error) {
 	show := func(frames map[string]render.StillImage, ch chan result) { p.show(frames, ch, opts) }
-	r, err := regionoverlay.OpenSession(ctx, p.gate, regionoverlay.AppLoop(p.app), frames, show, p.cancel)
+	r, err := regionoverlay.OpenSession(ctx, p.gate, regionoverlay.AppLoop(p.app), regionoverlay.Request[result]{
+		Frames: frames,
+		Show:   show,
+		Cancel: p.cancelOpen,
+	})
 	if err != nil {
 		return Pick{}, false, err
 	}
 	return r.pick, r.ok, r.err
 }
 
-// cancel answers the request at ch, if it is still the open one, as
+// cancelOpen answers the request at ch, if it is still the open one, as
 // cancelled.
-func (p *Picker) cancel(ch chan result) {
+func (p *Picker) cancelOpen(ch chan result) {
 	if p.reply == ch {
-		p.finish(RGB{}, false)
+		p.cancel()
 	}
 }
 
@@ -177,7 +181,7 @@ func (p *Picker) startFormat(f config.ColorFormat) config.ColorFormat {
 func (p *Picker) key(_ *widget.Router, sym xkb.Keysym, _ app.Mods) {
 	switch sym {
 	case xkb.KeyEscape:
-		p.finish(RGB{}, false)
+		p.cancel()
 	case xkb.KeyTab:
 		p.format = p.format.Next()
 		for _, v := range p.views {
@@ -195,8 +199,8 @@ func (p *Picker) show(frames map[string]render.StillImage, ch chan result, opts 
 		if !ok || frame.RGBA == nil {
 			continue
 		}
-		l := &surface{p: p, frame: loupe.NewFrame(frame), logicalW: mon.Width, logicalH: mon.Height, hoverSwatch: -1}
-		layer, err := regionoverlay.OpenSurface(p.app, out, layers.ColorPicker, l, keys.OnKey(p.app.KeySym, p.key))
+		l := &surface{p: p, frame: loupe.NewFrame(frame), logical: image.Pt(mon.Width, mon.Height), hoverSwatch: -1}
+		layer, err := p.app.NewLayer(regionoverlay.SurfaceOn(out, layers.ColorPicker, l, keys.OnKey(p.app.KeySym, p.key)))
 		if err != nil {
 			log.Printf("color picker: surface on %s: %v", mon.Connector, err)
 			continue
@@ -213,13 +217,13 @@ func (p *Picker) show(frames map[string]render.StillImage, ch chan result, opts 
 	}
 }
 
-// finish answers the open request, remembering a pick in the history
+// cancel answers the open request with no pick and tears the surfaces
+// down.
+func (p *Picker) cancel() { p.answer(result{}) }
+
+// finish answers the open request with c, remembering it in the history
 // and its format for the next pick, and tears the surfaces down.
-func (p *Picker) finish(c RGB, ok bool) {
-	if !ok {
-		p.answer(result{})
-		return
-	}
+func (p *Picker) finish(c RGB) {
 	p.history = pushHistory(p.history, c)
 	saveHistory(p.historyPath, p.history)
 	p.used = p.format
@@ -305,12 +309,12 @@ func pixel(img *image.RGBA, x, y int) RGB {
 // surface is one monitor's picker surface.
 type surface struct {
 	widget.Base
-	p                  *Picker
-	frame              loupe.Frame
-	logicalW, logicalH int
+	p       *Picker
+	frame   loupe.Frame
+	logical image.Point
 
-	cursorX, cursorY float64
-	hasCursor        bool
+	cursor    loupe.Cursor
+	hasCursor bool
 	// hoverSwatch is the recent swatch under the pointer, -1 for none.
 	hoverSwatch int
 }
@@ -336,7 +340,7 @@ func (l *surface) CursorName() string {
 // HoverMove implements widget.HoverMover.
 func (l *surface) HoverMove(p widget.Point) {
 	b := l.Bounds()
-	l.cursorX, l.cursorY, l.hasCursor = float64(p.X-b.X), float64(p.Y-b.Y), true
+	l.cursor, l.hasCursor = loupe.Cursor{X: float64(p.X - b.X), Y: float64(p.Y - b.Y)}, true
 	l.hoverSwatch = swatchAt(stripRects(b, len(l.p.history)), p)
 	l.Invalidate()
 }
@@ -354,11 +358,11 @@ func (l *surface) SetHovered(on bool) {
 func (l *surface) ClickAt(p widget.Point) {
 	b := l.Bounds()
 	if i := swatchAt(stripRects(b, len(l.p.history)), p); i >= 0 {
-		l.p.finish(l.p.history[i], true)
+		l.p.finish(l.p.history[i])
 		return
 	}
-	x, y := loupe.SampleAt(l.frame.RGBA, l.logicalW, l.logicalH, float64(p.X-b.X), float64(p.Y-b.Y))
-	l.p.finish(pixel(l.frame.RGBA, x, y), true)
+	at := l.frame.Under(l.logical, loupe.Cursor{X: float64(p.X - b.X), Y: float64(p.Y - b.Y)})
+	l.p.finish(pixel(l.frame.RGBA, at.X, at.Y))
 }
 
 func (l *surface) Paint(cv *render.Canvas) {
@@ -366,17 +370,18 @@ func (l *surface) Paint(cv *render.Canvas) {
 	l.frame.Draw(cv, b)
 	drawStrip(cv, l.p.history, stripRects(b, len(l.p.history)), l.hoverSwatch)
 	if l.hasCursor && l.hoverSwatch < 0 && !l.p.noLoupe {
-		drawLoupe(cv, l.p.font, l.frame.RGBA, l.logicalW, l.logicalH, b, l.cursorX, l.cursorY, l.p.format)
+		l.drawLoupe(cv, b)
 	}
 }
 
 // drawLoupe paints the loupe card near the cursor (flipping to stay on
 // screen): the magnified grid, the crosshair on the center pixel, and the
-// color chip with its readout in format. box is the surface's logical
-// rect, (cx, cy) the cursor inside it.
-func drawLoupe(cv *render.Canvas, font render.Font, img *image.RGBA, logicalW, logicalH int, box render.Rect, cx, cy float64, format config.ColorFormat) {
-	centerX, centerY := loupe.SampleAt(img, logicalW, logicalH, cx, cy)
-	picked := pixel(img, centerX, centerY)
+// color chip with its readout in the picker's format. box is the
+// surface's logical rect.
+func (l *surface) drawLoupe(cv *render.Canvas, box render.Rect) {
+	font, format := l.p.font, l.p.format
+	center := l.frame.Under(l.logical, l.cursor)
+	picked := pixel(l.frame.RGBA, center.X, center.Y)
 	var shaped *render.ShapedText
 	panelW := loupe.Size
 	if font != nil {
@@ -384,10 +389,11 @@ func drawLoupe(cv *render.Canvas, font render.Font, img *image.RGBA, logicalW, l
 		panelW = max(panelW, 28+int(shaped.Advance()+0.5)+panelPad)
 	}
 	panelH := loupe.Size + readoutH
-	x0, y0 := loupe.Place(box, cx, cy, panelW, panelH)
+	corner := loupe.Place(box, l.cursor, image.Pt(panelW, panelH))
+	x0, y0 := corner.X, corner.Y
 
 	cv.FillRect(render.Rect{X: x0 - 4, Y: y0 - 4, W: panelW + 8, H: panelH + 8}, cardBacking)
-	loupe.Draw(cv, img, centerX, centerY, x0+(panelW-loupe.Size)/2, y0)
+	l.frame.DrawGrid(cv, center, image.Pt(x0+(panelW-loupe.Size)/2, y0))
 
 	ry := y0 + loupe.Size
 	cv.FillRect(render.Rect{X: x0, Y: ry + 4, W: 20, H: 20}, render.RGB(picked.R, picked.G, picked.B))

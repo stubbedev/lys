@@ -220,18 +220,22 @@ func overlayRoot(area widget.Widget, sheet *widget.Stylesheet) widget.Widget {
 // and its selection as they are, and answers ErrBusy. Call it from any
 // goroutine but the loop's.
 func (o *Overlay) Request(ctx context.Context, frames Frames) (Selection, bool, error) {
-	r, err := OpenSession(ctx, o.gate, AppLoop(o.app), frames, o.show, o.cancel)
+	r, err := OpenSession(ctx, o.gate, AppLoop(o.app), Request[result]{
+		Frames: frames,
+		Show:   o.show,
+		Cancel: o.cancelOpen,
+	})
 	return r.sel, r.ok, err
 }
 
 // Selected is the region drawn so far, on the loop.
 func (o *Overlay) Selected() image.Rectangle { return o.ed.sel }
 
-// cancel answers the request at ch, if it is still the open one, as
+// cancelOpen answers the request at ch, if it is still the open one, as
 // cancelled.
-func (o *Overlay) cancel(ch chan result) {
+func (o *Overlay) cancelOpen(ch chan result) {
 	if o.reply == ch {
-		o.finish(Selection{}, false)
+		o.cancel()
 	}
 }
 
@@ -241,7 +245,7 @@ func (o *Overlay) show(frames map[string]render.StillImage, ch chan result) {
 	o.open(frames)
 	if len(o.surfaces) == 0 {
 		log.Print("region overlay: no surface could be mapped")
-		o.finish(Selection{}, false)
+		o.cancel()
 	}
 }
 
@@ -260,8 +264,8 @@ func (o *Overlay) open(frames map[string]render.StillImage) {
 	for i, out := range outs {
 		mon := o.monitors[i]
 		a := &area{o: o, mon: mon, frame: loupe.NewFrame(frames[mon.Connector])}
-		layer, err := OpenSurface(o.app, out, layers.RegionOverlay, o.surfaceRoot(a),
-			keys.OnKey(o.app.KeySym, func(_ *widget.Router, sym xkb.Keysym, mods app.Mods) { o.key(sym, mods) }))
+		layer, err := o.app.NewLayer(SurfaceOn(out, layers.RegionOverlay, o.surfaceRoot(a),
+			keys.OnKey(o.app.KeySym, func(_ *widget.Router, sym xkb.Keysym, mods app.Mods) { o.key(sym, mods) })))
 		if err != nil {
 			log.Printf("region overlay: surface on %s: %v", mon.Connector, err)
 			continue
@@ -271,16 +275,24 @@ func (o *Overlay) open(frames map[string]render.StillImage) {
 	}
 }
 
-// finish tears the surfaces down and then answers the open request (if
+// finish tears the surfaces down and answers the open request, if any,
+// with sel.
+func (o *Overlay) finish(sel Selection) { o.answer(result{sel: sel, ok: true}) }
+
+// cancel tears the surfaces down and answers the open request, if any,
+// with no selection.
+func (o *Overlay) cancel() { o.answer(result{}) }
+
+// answer tears the surfaces down and then answers the open request (if
 // any): once the requester has its answer nothing draws its frames, so
 // it may release them.
-func (o *Overlay) finish(sel Selection, ok bool) {
+func (o *Overlay) answer(r result) {
 	for _, s := range o.surfaces {
 		s.Close()
 	}
 	o.surfaces, o.areas, o.ed = nil, nil, editor{}
 	if o.reply != nil {
-		o.reply <- result{sel: sel, ok: ok}
+		o.reply <- r
 		o.reply = nil
 	}
 }
@@ -288,7 +300,7 @@ func (o *Overlay) finish(sel Selection, ok bool) {
 // confirm answers the selection; without one it does nothing.
 func (o *Overlay) confirm() {
 	if sel, ok := finalize(o.ed.sel, o.monitors); ok {
-		o.finish(sel, true)
+		o.finish(sel)
 	}
 }
 
@@ -303,7 +315,7 @@ func (o *Overlay) key(sym xkb.Keysym, mods app.Mods) {
 	}
 	switch sym {
 	case xkb.KeyEscape:
-		o.finish(Selection{}, false)
+		o.cancel()
 	case xkb.KeyReturn, xkb.KeyKPEnter:
 		o.confirm()
 	case xkb.KeyLeft:
@@ -624,12 +636,10 @@ func (a *area) Paint(cv *render.Canvas) {
 		}
 	}
 	if a.magnifying() {
-		p := a.o.pointer
-		lx, ly := float64(p.X-a.mon.X), float64(p.Y-a.mon.Y)
-		cx, cy := loupe.SampleAt(a.frame.RGBA, a.mon.Width, a.mon.Height, lx, ly)
+		center := a.frame.Under(image.Pt(a.mon.Width, a.mon.Height), a.cursor())
 		box := a.loupeBox()
 		cv.FillRect(box, labelBacking)
-		loupe.Draw(cv, a.frame.RGBA, cx, cy, box.X+loupeRing, box.Y+loupeRing)
+		a.frame.DrawGrid(cv, center, image.Pt(box.X+loupeRing, box.Y+loupeRing))
 	}
 }
 
@@ -638,9 +648,14 @@ const loupeRing = 2
 
 // loupeBox is the magnifier's box near the pointer, its ring included.
 func (a *area) loupeBox() render.Rect {
+	at := loupe.Place(a.Bounds(), a.cursor(), image.Pt(loupe.Size, loupe.Size))
+	return render.Rect{X: at.X - loupeRing, Y: at.Y - loupeRing, W: loupe.Size + 2*loupeRing, H: loupe.Size + 2*loupeRing}
+}
+
+// cursor is the pointer in the surface's logical pixels.
+func (a *area) cursor() loupe.Cursor {
 	p := a.o.pointer
-	x0, y0 := loupe.Place(a.Bounds(), float64(p.X-a.mon.X), float64(p.Y-a.mon.Y), loupe.Size, loupe.Size)
-	return render.Rect{X: x0 - loupeRing, Y: y0 - loupeRing, W: loupe.Size + 2*loupeRing, H: loupe.Size + 2*loupeRing}
+	return loupe.Cursor{X: float64(p.X - a.mon.X), Y: float64(p.Y - a.mon.Y)}
 }
 
 // magnifying reports whether this surface shows the magnifier: it has

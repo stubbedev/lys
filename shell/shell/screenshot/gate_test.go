@@ -36,12 +36,14 @@ func newGated[T any](g *regionoverlay.Gate) *gated[T] {
 }
 
 func (o *gated[T]) open(ctx context.Context, frames regionoverlay.Frames) (T, error) {
-	return regionoverlay.OpenSession(ctx, o.gate, syncLoop{}, frames,
-		func(_ map[string]render.StillImage, reply chan T) { o.opened <- reply },
-		func(reply chan T) {
+	return regionoverlay.OpenSession(ctx, o.gate, syncLoop{}, regionoverlay.Request[T]{
+		Frames: frames,
+		Show:   func(_ map[string]render.StillImage, reply chan T) { o.opened <- reply },
+		Cancel: func(reply chan T) {
 			var none T
 			reply <- none
-		})
+		},
+	})
 }
 
 type regionAnswer struct {

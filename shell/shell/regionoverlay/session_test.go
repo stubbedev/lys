@@ -33,9 +33,11 @@ type sessionAnswer struct {
 func openSession(ctx context.Context, g *Gate, frames Frames) *session {
 	s := &session{reply: make(chan chan int, 1), answer: make(chan sessionAnswer, 1)}
 	go func() {
-		n, err := OpenSession(ctx, g, syncLoop{}, frames,
-			func(_ map[string]render.StillImage, reply chan int) { s.reply <- reply },
-			func(reply chan int) { reply <- -1 })
+		n, err := OpenSession(ctx, g, syncLoop{}, Request[int]{
+			Frames: frames,
+			Show:   func(_ map[string]render.StillImage, reply chan int) { s.reply <- reply },
+			Cancel: func(reply chan int) { reply <- -1 },
+		})
 		s.answer <- sessionAnswer{n, err}
 	}()
 	return s
@@ -44,10 +46,11 @@ func openSession(ctx context.Context, g *Gate, frames Frames) *session {
 func refuse(t *testing.T, g *Gate) {
 	t.Helper()
 	captured, shown := 0, 0
-	_, err := OpenSession(context.Background(), g, syncLoop{},
-		func() (map[string]render.StillImage, error) { captured++; return nil, nil },
-		func(_ map[string]render.StillImage, reply chan int) { shown++; reply <- 0 },
-		func(chan int) { t.Error("a refused request cancelled") })
+	_, err := OpenSession(context.Background(), g, syncLoop{}, Request[int]{
+		Frames: func() (map[string]render.StillImage, error) { captured++; return nil, nil },
+		Show:   func(_ map[string]render.StillImage, reply chan int) { shown++; reply <- 0 },
+		Cancel: func(chan int) { t.Error("a refused request cancelled") },
+	})
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("the request answered %v, want ErrBusy", err)
 	}
@@ -98,10 +101,11 @@ func TestSessionContextCancelsItsOwnReply(t *testing.T) {
 func TestSessionEndedDuringTheCaptureShowsNothing(t *testing.T) {
 	g := &Gate{}
 	ctx, cancel := context.WithCancel(context.Background())
-	n, err := OpenSession(ctx, g, syncLoop{},
-		func() (map[string]render.StillImage, error) { cancel(); return nil, nil },
-		func(map[string]render.StillImage, chan int) { t.Error("a dismissed session showed") },
-		func(chan int) { t.Error("a session never shown cancelled") })
+	n, err := OpenSession(ctx, g, syncLoop{}, Request[int]{
+		Frames: func() (map[string]render.StillImage, error) { cancel(); return nil, nil },
+		Show:   func(map[string]render.StillImage, chan int) { t.Error("a dismissed session showed") },
+		Cancel: func(chan int) { t.Error("a session never shown cancelled") },
+	})
 	if n != 0 || err != nil {
 		t.Fatalf("answered %d %v", n, err)
 	}
@@ -114,10 +118,11 @@ func TestSessionEndedDuringTheCaptureShowsNothing(t *testing.T) {
 func TestSessionCaptureFailure(t *testing.T) {
 	g := &Gate{}
 	failed := errors.New("no compositor")
-	_, err := OpenSession(context.Background(), g, syncLoop{},
-		func() (map[string]render.StillImage, error) { return nil, failed },
-		func(map[string]render.StillImage, chan int) { t.Error("a failed capture showed") },
-		func(chan int) {})
+	_, err := OpenSession(context.Background(), g, syncLoop{}, Request[int]{
+		Frames: func() (map[string]render.StillImage, error) { return nil, failed },
+		Show:   func(map[string]render.StillImage, chan int) { t.Error("a failed capture showed") },
+		Cancel: func(chan int) {},
+	})
 	if !errors.Is(err, failed) || errors.Is(err, ErrBusy) {
 		t.Fatalf("answered %v", err)
 	}
@@ -161,11 +166,11 @@ func TestCancelIsForItsOwnRequest(t *testing.T) {
 	o := &Overlay{}
 	open, over := make(chan result, 1), make(chan result, 1)
 	o.reply = open
-	o.cancel(over)
+	o.cancelOpen(over)
 	if o.reply != open || len(open) != 0 || len(over) != 0 {
 		t.Fatal("a stale cancel answered the open request")
 	}
-	o.cancel(open)
+	o.cancelOpen(open)
 	if r := <-open; r.ok {
 		t.Fatalf("the cancel answered %+v", r)
 	}
@@ -264,10 +269,13 @@ func TestAskingWhetherASessionIsOpenRefusesNobody(t *testing.T) {
 	release := make(chan struct{})
 	opened := make(chan error, 1)
 	go func() {
-		_, err := OpenSession(context.Background(), g, syncLoop{}, nil, func(_ map[string]render.StillImage, reply chan struct{}) {
-			opened <- nil
-			go func() { <-release; reply <- struct{}{} }()
-		}, func(chan struct{}) {})
+		_, err := OpenSession(context.Background(), g, syncLoop{}, Request[struct{}]{
+			Show: func(_ map[string]render.StillImage, reply chan struct{}) {
+				opened <- nil
+				go func() { <-release; reply <- struct{}{} }()
+			},
+			Cancel: func(chan struct{}) {},
+		})
 		opened <- err
 	}()
 	if err := <-opened; err != nil {
@@ -300,9 +308,10 @@ func TestAnsweredSessionHoldsTheGateUntilTheLoopSettled(t *testing.T) {
 	loop := heldLoop{settles: make(chan func(), 1)}
 	answered := make(chan int, 1)
 	go func() {
-		n, err := OpenSession(context.Background(), g, loop, nil,
-			func(_ map[string]render.StillImage, reply chan int) { reply <- 7 },
-			func(chan int) {})
+		n, err := OpenSession(context.Background(), g, loop, Request[int]{
+			Show:   func(_ map[string]render.StillImage, reply chan int) { reply <- 7 },
+			Cancel: func(chan int) {},
+		})
 		if err != nil {
 			t.Errorf("the session answered %v", err)
 		}
