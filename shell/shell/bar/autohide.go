@@ -223,12 +223,17 @@ func (w *barWindow) windows() (covering, fullscreen, known bool) {
 func (w *barWindow) shownThickness() int {
 	if w.hide == nil || !w.hide.hidden {
 		width, height := w.layer.Size()
-		w.thickness = height
-		if w.bar.Edge().Vertical() {
-			w.thickness = width
-		}
+		w.thickness = acrossEdge(w.bar.Edge(), width, height)
 	}
 	return w.thickness
+}
+
+// acrossEdge is the extent of a width by height surface across edge.
+func acrossEdge(edge widget.BarEdge, width, height int) int {
+	if edge.Vertical() {
+		return width
+	}
+	return height
 }
 
 // barArea is the strip of out a bar along edge covers.

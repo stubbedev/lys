@@ -47,9 +47,9 @@ var trayIconExtensions = []string{"png", "svg", "xpm"}
 // DBusMenu calls, and the open-menu change feed. The shell wires the
 // SNI host; tests fake it.
 type TrayService interface {
-	Activate(ctx context.Context, it sni.Item) error
-	SecondaryActivate(ctx context.Context, it sni.Item) error
-	ContextMenu(ctx context.Context, it sni.Item) error
+	Activate(ctx context.Context, it sni.Item, at trayPoint) error
+	SecondaryActivate(ctx context.Context, it sni.Item, at trayPoint) error
+	ContextMenu(ctx context.Context, it sni.Item, at trayPoint) error
 	Scroll(ctx context.Context, it sni.Item, delta int32, orientation sni.ScrollOrientation) error
 	// MenuOpening is AboutToShow for the root, once per showing, sent
 	// without waiting for the app's answer.
@@ -71,22 +71,26 @@ type TrayService interface {
 // NewTrayService adapts a running SNI host.
 func NewTrayService(h *sni.Host) TrayService { return hostTray{h: h, a: h.Actions()} }
 
-// hostTray is the live TrayService; activations carry (0, 0).
+// trayPoint is a position in the compositor's global layout, the x
+// and y an SNI activation carries.
+type trayPoint struct{ x, y int32 }
+
+// hostTray is the live TrayService.
 type hostTray struct {
 	h *sni.Host
 	a *sni.Actions
 }
 
-func (t hostTray) Activate(ctx context.Context, it sni.Item) error {
-	return t.a.Activate(ctx, it, 0, 0)
+func (t hostTray) Activate(ctx context.Context, it sni.Item, at trayPoint) error {
+	return t.a.Activate(ctx, it, at.x, at.y)
 }
 
-func (t hostTray) SecondaryActivate(ctx context.Context, it sni.Item) error {
-	return t.a.SecondaryActivate(ctx, it, 0, 0)
+func (t hostTray) SecondaryActivate(ctx context.Context, it sni.Item, at trayPoint) error {
+	return t.a.SecondaryActivate(ctx, it, at.x, at.y)
 }
 
-func (t hostTray) ContextMenu(ctx context.Context, it sni.Item) error {
-	return t.a.ContextMenu(ctx, it, 0, 0)
+func (t hostTray) ContextMenu(ctx context.Context, it sni.Item, at trayPoint) error {
+	return t.a.ContextMenu(ctx, it, at.x, at.y)
 }
 
 func (t hostTray) Scroll(ctx context.Context, it sni.Item, delta int32, orientation sni.ScrollOrientation) error {
@@ -347,6 +351,28 @@ type trayEntry struct {
 	look    trayLook
 	// title is the item's title the button was last titled with.
 	title string
+	// leftAt is where the last left press on the button landed, in root
+	// coordinates; leftDown holds while no click has taken it.
+	leftAt   widget.Point
+	leftDown bool
+}
+
+// clickAt is where a left click on the entry happened: the press that
+// led to it while the pointer still rests on the button, else, for a
+// keyboard or accessibility activation, the button's centre.
+func (e *trayEntry) clickAt() widget.Point {
+	pressed := e.leftDown && e.button.Hovered
+	e.leftDown = false
+	if pressed {
+		return e.leftAt
+	}
+	return e.centre()
+}
+
+// centre is the middle of the entry's button, in root coordinates.
+func (e *trayEntry) centre() widget.Point {
+	b := e.button.Bounds()
+	return widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 }
 
 // setTitle titles the entry's button after the item: what its tooltip
@@ -401,12 +427,19 @@ type systrayModule struct {
 	order  []*trayEntry
 	// forget drops a raster's GPU copy (nil: the application's).
 	forget func(render.ImageID)
+	// outputs lists the session's outputs, which place the bar in the
+	// compositor's layout; nil without a session.
+	outputs func() []*app.Output
 }
 
 // trayMenu is an open menu: its item key, its popover (nil headless),
-// the rows last built, and the release of its change feed.
+// the rows last built, the right click that asked for it, and the
+// release of its change feed.
 type trayMenu struct {
-	key   string
+	key string
+	// at is the right click that asked for the menu, in root
+	// coordinates; the item's own ContextMenu falls back to it.
+	at    widget.Point
 	pop   *app.MenuPopover
 	items []widget.MenuItem
 	stop  func()
@@ -447,6 +480,9 @@ func newSystray(ctx ModuleContext) (Module, error) {
 		scale:   deviceScale{1, 1},
 	}
 	m.root.AddClass("systray")
+	if ctx.App != nil {
+		m.outputs = func() []*app.Output { return ctx.App.Session().Outputs() }
+	}
 	m.px.Store(int64(m.devicePx()))
 	m.want()
 	ticks, stop := ctx.SNI.Subscribe()
@@ -618,13 +654,16 @@ func (m *systrayModule) newEntry(it sni.Item) *trayEntry {
 	e.title = trayTooltip(it)
 	e.button.Configure(e.title, trayEntryButton)
 	key := it.Key()
-	e.button.OnClick = func() { m.leftClick(key) }
+	e.button.OnClick = func() { m.leftClick(key, e.clickAt()) }
 	e.button.SetOnPointer(func(ev widget.PointerEvent) bool {
 		switch ev.Button {
+		case widget.BTNLeft:
+			e.leftAt, e.leftDown = ev.At, true
+			return false
 		case widget.BTNMiddle:
-			m.middleClick(key)
+			m.middleClick(key, ev.At)
 		case widget.BTNRight:
-			m.rightClick(key)
+			m.rightClick(key, ev.At)
 		default:
 			return false
 		}
@@ -717,18 +756,54 @@ func (m *systrayModule) call(what string, key string, fn func(ctx context.Contex
 	}()
 }
 
-// leftClick activates the item, or asks for its own menu when the item
-// is menu-only (ItemIsMenu).
-func (m *systrayModule) leftClick(key string) {
+// activation is an SNI call that carries where the click happened.
+type activation func(ctx context.Context, it sni.Item, at trayPoint) error
+
+// activate sends the item an activation at at, a point in the bar
+// surface's root coordinates, placed in the compositor's layout. An
+// activation whose place cannot be known still goes, at (0, 0), and
+// says why.
+func (m *systrayModule) activate(what, key string, at widget.Point, fn activation) {
+	global, err := m.globalAt(at)
+	if err != nil {
+		log.Printf("systray: %s %s at (0, 0): %v", key, what, err)
+	}
+	m.call(what, key, func(ctx context.Context, it sni.Item) error { return fn(ctx, it, global) })
+}
+
+// globalAt is where at, in the bar surface's root coordinates, lies in
+// the compositor's global layout: offset by the bar's place on its
+// output, which is anchored to its edge and stretched along it.
+func (m *systrayModule) globalAt(at widget.Point) (trayPoint, error) {
+	if m.host == nil {
+		return trayPoint{}, errors.New("no bar surface")
+	}
+	if m.outputs == nil {
+		return trayPoint{}, errors.New("no outputs")
+	}
+	outputs := m.outputs()
+	i := slices.IndexFunc(outputs, func(o *app.Output) bool { return o.Name == m.ctx.Connector })
+	if i < 0 {
+		return trayPoint{}, fmt.Errorf("output %q is not known", m.ctx.Connector)
+	}
+	edge := barview.Edge(m.ctx.Config.Bar.Location)
+	width, height := m.host.Size()
+	origin := barArea(edge, outputs[i], acrossEdge(edge, width, height))
+	return trayPoint{x: intconv.Clamp[int32](origin.X + at.X), y: intconv.Clamp[int32](origin.Y + at.Y)}, nil
+}
+
+// leftClick activates the item at at, or asks for its own menu when the
+// item is menu-only (ItemIsMenu).
+func (m *systrayModule) leftClick(key string, at widget.Point) {
 	e, ok := m.entries[key]
 	if !ok || m.tray == nil {
 		return
 	}
 	if e.item.ItemIsMenu {
-		m.call("context menu", key, m.tray.ContextMenu)
+		m.activate("context menu", key, at, m.tray.ContextMenu)
 		return
 	}
-	m.call("activate", key, m.tray.Activate)
+	m.activate("activate", key, at, m.tray.Activate)
 }
 
 // scroll sends the item the wheel step, one Scroll per axis.
@@ -743,10 +818,10 @@ func (m *systrayModule) scroll(key string, ev widget.ScrollEvent) {
 	}
 }
 
-// middleClick is SecondaryActivate.
-func (m *systrayModule) middleClick(key string) {
+// middleClick is SecondaryActivate at at.
+func (m *systrayModule) middleClick(key string, at widget.Point) {
 	if m.tray != nil {
-		m.call("secondary activate", key, m.tray.SecondaryActivate)
+		m.activate("secondary activate", key, at, m.tray.SecondaryActivate)
 	}
 }
 
@@ -755,7 +830,7 @@ func (m *systrayModule) middleClick(key string) {
 // as soon as it is read - or the item's own ContextMenu when it
 // publishes none. The menu's change feed starts before AboutToShow, so
 // a layout the app changes in answer to it still reaches the open menu.
-func (m *systrayModule) rightClick(key string) {
+func (m *systrayModule) rightClick(key string, at widget.Point) {
 	if m.menu != nil && m.menu.key == key && m.menu.pop != nil && !m.menu.pop.Closed() {
 		m.closeMenu()
 		return
@@ -767,7 +842,7 @@ func (m *systrayModule) rightClick(key string) {
 	it := e.item
 	go func() {
 		feed, stop := m.tray.WatchMenu(key)
-		open := &trayMenu{key: key, stop: stop}
+		open := &trayMenu{key: key, at: at, stop: stop}
 		ctx, cancel := context.WithTimeout(context.Background(), trayCallTimeout)
 		if err := m.tray.MenuOpening(ctx, it); err != nil {
 			log.Printf("systray: %s menu opening: %v", it.ID, err)
@@ -790,7 +865,7 @@ func (m *systrayModule) showMenu(open *trayMenu, menu sni.MenuItem, err error) {
 	}
 	if err != nil || len(menu.Children) == 0 {
 		open.stop()
-		m.call("context menu", open.key, m.tray.ContextMenu)
+		m.activate("context menu", open.key, open.at, m.tray.ContextMenu)
 		return
 	}
 	m.closeMenu()

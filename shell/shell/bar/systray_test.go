@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -29,6 +30,25 @@ type fakeTray struct {
 	menu   sni.MenuItem
 	err    error
 	wanted map[int]int
+	// at is where each activation call said the click happened.
+	at map[string]trayPoint
+}
+
+func (f *fakeTray) recordAt(s string, at trayPoint) error {
+	f.mu.Lock()
+	if f.at == nil {
+		f.at = make(map[string]trayPoint)
+	}
+	f.at[s] = at
+	f.mu.Unlock()
+	return f.record(s)
+}
+
+// atOf is where the call named s said the click happened.
+func (f *fakeTray) atOf(s string) trayPoint {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.at[s]
 }
 
 func (f *fakeTray) record(s string) error {
@@ -44,16 +64,16 @@ func (f *fakeTray) Calls() []string {
 	return append([]string(nil), f.calls...)
 }
 
-func (f *fakeTray) Activate(_ context.Context, it sni.Item) error {
-	return f.record("activate " + it.ID)
+func (f *fakeTray) Activate(_ context.Context, it sni.Item, at trayPoint) error {
+	return f.recordAt("activate "+it.ID, at)
 }
 
-func (f *fakeTray) SecondaryActivate(_ context.Context, it sni.Item) error {
-	return f.record("secondary " + it.ID)
+func (f *fakeTray) SecondaryActivate(_ context.Context, it sni.Item, at trayPoint) error {
+	return f.recordAt("secondary "+it.ID, at)
 }
 
-func (f *fakeTray) ContextMenu(_ context.Context, it sni.Item) error {
-	return f.record("context-menu " + it.ID)
+func (f *fakeTray) ContextMenu(_ context.Context, it sni.Item, at trayPoint) error {
+	return f.recordAt("context-menu "+it.ID, at)
 }
 
 func (f *fakeTray) Scroll(_ context.Context, it sni.Item, delta int32, orientation sni.ScrollOrientation) error {
@@ -124,7 +144,7 @@ func (f *fakeTray) wantedSizes() []int {
 // menu to open.
 func openTrayMenu(t *testing.T, m *systrayModule, key string) {
 	t.Helper()
-	onHeadlessLoop(func() bool { m.rightClick(key); return true })
+	onHeadlessLoop(func() bool { m.rightClick(key, widget.Point{}); return true })
 	waitHeadless(t, "the menu of "+key, func() bool { return m.menu != nil && m.menu.key == key })
 }
 
@@ -489,7 +509,7 @@ func TestSystrayRightClickFallsBackWithoutAMenu(t *testing.T) {
 	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "bare"}
 	m, tray, _ := newTrayForTest(t, cfg, it)
 	// An empty menu: the item's own ContextMenu.
-	onHeadlessLoop(func() bool { m.rightClick(it.Key()); return true })
+	onHeadlessLoop(func() bool { m.rightClick(it.Key(), widget.Point{}); return true })
 	if calls := waitCalls(t, tray.Calls, 3); !slices.Equal(calls, []string{"menu-opening bare", "menu-layout bare", "context-menu bare"}) {
 		t.Errorf("calls = %v, want the context-menu fallback", calls)
 	}
@@ -812,4 +832,139 @@ func TestAHiddenModuleTakesNoSpaceInItsZone(t *testing.T) {
 	}
 	store.Remove(":1.1", "/a")
 	waitHeadless(t, "the emptied tray's layout item hides", func() bool { return !tray.Visible() })
+}
+
+// traySurface is a bar surface of a fixed size for the tray's
+// placement in the layout.
+type traySurface struct{ w, h int }
+
+func (traySurface) EnsureUsable() error      { return nil }
+func (traySurface) Closed() bool             { return false }
+func (s traySurface) Size() (int, int)       { return s.w, s.h }
+func (traySurface) HostSurface() *wl.Surface { return nil }
+
+// placedTray is a one-item tray on a bar along location's edge of
+// output, its surface sized surface, laid out with the pointer router
+// over its row.
+func placedTray(t *testing.T, location config.Location, output *app.Output, surface traySurface, it *sni.Item) (*systrayModule, *fakeTray, *widget.Router) {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.Bar.Location = location
+	m, tray, _ := newTrayForTest(t, cfg, it)
+	router := onHeadlessLoop(func() *widget.Router {
+		m.ctx.Connector = "DP-2"
+		m.outputs = func() []*app.Output { return []*app.Output{{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, output} }
+		m.Attach(surface)
+		r, _ := treetest.Pointer(m.root, m.entries[it.Key()].button, 500, 40)
+		return r
+	})
+	return m, tray, router
+}
+
+// pressOff is a point on the entry's button away from its centre, in
+// root coordinates.
+func pressOff(m *systrayModule, key string) widget.Point {
+	return onHeadlessLoop(func() widget.Point {
+		b := m.entries[key].button.Bounds()
+		return widget.Point{X: b.X + 2, Y: b.Y + 3}
+	})
+}
+
+// A click hands the item where it landed in the compositor's layout:
+// the press offset by the bar's place on its output, here the second
+// output of the row, so a menu the item places itself opens at the icon.
+func TestSystrayActivationsCarryTheClickInTheLayout(t *testing.T) {
+	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 120, LogicalW: 2560, LogicalH: 1440}
+	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
+	p := pressOff(m, it.Key())
+	want := trayPoint{x: 1920 + int32(p.X), y: 120 + int32(p.Y)}
+	onHeadlessLoop(func() bool {
+		router.Move(p)
+		router.Press(widget.BTNLeft, p, 0)
+		router.Release(widget.BTNLeft, p)
+		router.Press(widget.BTNMiddle, p, 0)
+		m.rightClick(it.Key(), p)
+		return true
+	})
+	waitCalls(t, tray.Calls, 5)
+	for _, call := range []string{"activate app", "secondary app", "context-menu app"} {
+		if got := tray.atOf(call); got != want {
+			t.Errorf("%s at %+v, want %+v", call, got, want)
+		}
+	}
+}
+
+// A bar on the bottom edge sits its thickness above the output's end,
+// and the click is placed from there.
+func TestSystrayBottomBarPlacesTheClickAboveTheOutputsEnd(t *testing.T) {
+	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	output := &app.Output{Name: "DP-2", LogicalX: 0, LogicalY: 1080, LogicalW: 1920, LogicalH: 1080}
+	m, tray, router := placedTray(t, config.LocationBottom, output, traySurface{w: 1920, h: 40}, it)
+	p := pressOff(m, it.Key())
+	onHeadlessLoop(func() bool { router.Press(widget.BTNMiddle, p, 0); return true })
+	waitCalls(t, tray.Calls, 1)
+	if got, want := tray.atOf("secondary app"), (trayPoint{x: int32(p.X), y: 1080 + 1080 - 40 + int32(p.Y)}); got != want {
+		t.Errorf("secondary at %+v, want %+v", got, want)
+	}
+}
+
+// An activation from the keyboard has no pointer position and sends the
+// icon's centre; so does one after a press that slid off the icon, whose
+// stale position is not the activation's.
+func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
+	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
+	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
+	p := pressOff(m, it.Key())
+	centre := onHeadlessLoop(func() widget.Point {
+		b := m.entries[it.Key()].button.Bounds()
+		return widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	})
+	if centre == p {
+		t.Fatalf("the press %+v is the centre; the test cannot tell them apart", p)
+	}
+	want := trayPoint{x: 1920 + int32(centre.X), y: int32(centre.Y)}
+	onHeadlessLoop(func() bool { m.entries[it.Key()].button.KeyAction(widget.KeyEnter, 0); return true })
+	waitCalls(t, tray.Calls, 1)
+	if got := tray.atOf("activate app"); got != want {
+		t.Fatalf("keyboard activate at %+v, want the centre %+v", got, want)
+	}
+	away := widget.Point{X: 499, Y: 39}
+	onHeadlessLoop(func() bool {
+		router.Move(p)
+		router.Press(widget.BTNLeft, p, 0)
+		router.Move(away)
+		router.Release(widget.BTNLeft, away)
+		m.entries[it.Key()].button.KeyAction(widget.KeyEnter, 0)
+		return true
+	})
+	waitCalls(t, tray.Calls, 2)
+	if got := tray.atOf("activate app"); got != want {
+		t.Errorf("keyboard activate after a slid-off press at %+v, want the centre %+v", got, want)
+	}
+}
+
+// Where the bar's place in the layout is unknown, an output the session
+// does not list, the activation still reaches the item, at (0, 0); where
+// it is known, the activation never says (0, 0).
+func TestSystrayActivationOnAnUnknownOutputStillReachesTheItem(t *testing.T) {
+	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app"}
+	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
+	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
+	p := pressOff(m, it.Key())
+	onHeadlessLoop(func() bool { router.Press(widget.BTNMiddle, p, 0); return true })
+	waitCalls(t, tray.Calls, 1)
+	if got := tray.atOf("secondary app"); got == (trayPoint{}) {
+		t.Fatal("a known place sent (0, 0)")
+	}
+	onHeadlessLoop(func() bool {
+		m.ctx.Connector = "HDMI-A-1"
+		m.leftClick(it.Key(), p)
+		return true
+	})
+	waitCalls(t, tray.Calls, 2)
+	if got := tray.atOf("activate app"); got != (trayPoint{}) {
+		t.Errorf("activate on an unknown output at %+v, want (0, 0)", got)
+	}
 }
