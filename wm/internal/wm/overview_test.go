@@ -273,7 +273,7 @@ func TestOverviewGroupsStackWithTheirWindowsUnderTheirLabels(t *testing.T) {
 			groups[i] = randomWindows(rng, 1+rng.IntN(6))
 			total += len(groups[i])
 		}
-		plan := PlanOverviewGroups(overviewScreen, 3, groups, label, nil)
+		plan := PlanOverviewGroups(overviewScreen, 3, OverviewWindows{Groups: groups, Label: label})
 		if len(plan.Groups) != len(groups) || len(plan.Windows) != total {
 			t.Fatalf("%d groups of %d windows planned %d bands and %d windows", len(groups), total, len(plan.Groups), len(plan.Windows))
 		}
@@ -297,7 +297,7 @@ func TestOverviewGroupsStackWithTheirWindowsUnderTheirLabels(t *testing.T) {
 func TestOneUnlabelledGroupIsThePlainOverview(t *testing.T) {
 	windows := randomWindows(rand.New(rand.NewPCG(5, 6)), 7)
 	plain := PlanOverview(overviewScreen, 2, windows, nil)
-	grouped := PlanOverviewGroups(overviewScreen, 2, [][]image.Rectangle{windows}, 0, nil)
+	grouped := PlanOverviewGroups(overviewScreen, 2, OverviewWindows{Groups: [][]image.Rectangle{windows}})
 	for i := range windows {
 		if plain.Windows[i] != grouped.Windows[i] {
 			t.Fatalf("window %d: %v plain, %v grouped", i, plain.Windows[i], grouped.Windows[i])

@@ -738,7 +738,7 @@ func (c *Compositor) planOverviewView(ov *overview, o *output.Output, v *overvie
 	if ov.scope == wm.OverviewOutput {
 		label = overviewLabelHeight + overviewLabelGap
 	}
-	return wm.PlanOverviewGroups(o.Logical(), len(spaces), rects, label, minimized), groups
+	return wm.PlanOverviewGroups(o.Logical(), len(spaces), wm.OverviewWindows{Groups: rects, Label: label, Minimized: minimized}), groups
 }
 
 func (c *Compositor) overviewPlacements(ov *overview, name string, active wm.WorkspaceID, shown []wm.Placement) []wm.Placement {

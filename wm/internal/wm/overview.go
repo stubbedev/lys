@@ -21,10 +21,17 @@ const (
 )
 
 func PlanOverview(full image.Rectangle, spaces int, windows, minimized []image.Rectangle) OverviewPlan {
-	return PlanOverviewGroups(full, spaces, [][]image.Rectangle{windows}, 0, minimized)
+	return PlanOverviewGroups(full, spaces, OverviewWindows{Groups: [][]image.Rectangle{windows}, Minimized: minimized})
 }
 
-func PlanOverviewGroups(full image.Rectangle, spaces int, groups [][]image.Rectangle, label int, minimized []image.Rectangle) OverviewPlan {
+type OverviewWindows struct {
+	Groups    [][]image.Rectangle
+	Label     int
+	Minimized []image.Rectangle
+}
+
+func PlanOverviewGroups(full image.Rectangle, spaces int, w OverviewWindows) OverviewPlan {
+	groups, label, minimized := w.Groups, w.Label, w.Minimized
 	margin := max(full.Dy()/overviewMarginShare, overviewMinMargin)
 	inner := full.Inset(margin)
 	stripHeight := min(full.Dy()/overviewStripShare, inner.Dy())
@@ -100,27 +107,35 @@ func planStrip(row image.Rectangle, spaces int, screen image.Point, gap int) ([]
 	return strip, image.Rect(x, y, x+plusW, y+h)
 }
 
+type packing struct {
+	area  image.Rectangle
+	rects []image.Rectangle
+	gap   int
+}
+
 func packWindows(area image.Rectangle, rects []image.Rectangle, gap int) []image.Rectangle {
+	p := packing{area, rects, gap}
 	out := make([]image.Rectangle, len(rects))
 	order := make([]int, len(rects))
 	rows := make([][]int, 0, len(rects))
 	bestScale, bestRows := -1.0, 0
 	for n := 1; n <= len(rects); n++ {
 		rows = rowsOf(rows[:0], order, rects, n)
-		if s := scaleFor(area, rects, rows, gap); s > bestScale {
+		if s := p.scaleFor(rows); s > bestScale {
 			bestScale, bestRows = s, n
 		}
 	}
 	if bestRows > 0 {
-		place(out, area, rects, rowsOf(rows[:0], order, rects, bestRows), gap, bestScale)
+		p.place(out, rowsOf(rows[:0], order, rects, bestRows), bestScale)
 	}
 	return out
 }
 
 func packRows(area image.Rectangle, rects []image.Rectangle, gap, n int) []image.Rectangle {
+	p := packing{area, rects, gap}
 	out := make([]image.Rectangle, len(rects))
 	rows := rowsOf(make([][]int, 0, n), make([]int, len(rects)), rects, n)
-	place(out, area, rects, rows, gap, scaleFor(area, rects, rows, gap))
+	p.place(out, rows, p.scaleFor(rows))
 	return out
 }
 
@@ -164,7 +179,8 @@ func rowsOf(rows [][]int, order []int, rects []image.Rectangle, n int) [][]int {
 	return rows
 }
 
-func scaleFor(area image.Rectangle, rects []image.Rectangle, rows [][]int, gap int) float64 {
+func (p packing) scaleFor(rows [][]int) float64 {
+	area, rects, gap := p.area, p.rects, p.gap
 	scale := 1.0
 	heights := 0
 	for _, row := range rows {
@@ -194,7 +210,8 @@ func rowHeight(rects []image.Rectangle, row []int, s float64) int {
 	return h
 }
 
-func place(out []image.Rectangle, area image.Rectangle, rects []image.Rectangle, rows [][]int, gap int, s float64) {
+func (p packing) place(out []image.Rectangle, rows [][]int, s float64) {
+	area, rects, gap := p.area, p.rects, p.gap
 	total := gap * (len(rows) - 1)
 	for _, row := range rows {
 		total += rowHeight(rects, row, s)
