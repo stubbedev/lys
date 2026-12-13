@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -504,9 +505,13 @@ func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.
 		s.mu.Unlock()
 		return "", "", dbusx.InvalidArgs("decode the secret: " + err.Error())
 	}
+	put := putItem(addItem)
+	if replace {
+		put = (*keyring.Collection).ReplaceItem
+	}
 	create := func() (dbus.ObjectPath, *dbus.Error) {
 		defer clear(value)
-		path, err := s.createItem(c, label, attrs, value, secret.ContentType, owner, replace)
+		path, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: value, ContentType: secret.ContentType, Owner: owner}, put)
 		if err != nil {
 			return "", lockedErr(err)
 		}
@@ -537,13 +542,21 @@ func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.
 	return secretbus.NoObject, prompt, nil
 }
 
-// createItem stores a secret in the unlocked c and announces the item.
-func (s *Service) createItem(c *collection, label string, attrs map[string]string, value []byte, contentType string, owner keyring.Owner, replace bool) (dbus.ObjectPath, error) {
+// putItem stores it in kr, reporting whether that made a new item.
+type putItem func(kr *keyring.Collection, it keyring.NewItem, now time.Time) (id uint32, created bool, err error)
+
+func addItem(kr *keyring.Collection, it keyring.NewItem, now time.Time) (uint32, bool, error) {
+	id, err := kr.CreateItem(it, now)
+	return id, true, err
+}
+
+// createItem stores it in the unlocked c through put and announces the item.
+func (s *Service) createItem(c *collection, it keyring.NewItem, put putItem) (dbus.ObjectPath, error) {
 	var id uint32
 	var created bool
 	err := s.change(c, func(kr *keyring.Collection) error {
 		var err error
-		id, created, err = kr.CreateItem(label, attrs, value, contentType, owner, replace, s.now())
+		id, created, err = put(kr, it, s.now())
 		return err
 	}, func() error {
 		path := itemPath(c.id, id)

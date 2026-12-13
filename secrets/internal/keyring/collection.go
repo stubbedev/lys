@@ -640,35 +640,53 @@ func (c *Collection) Secret(id uint32) ([]byte, error) {
 	return secret, nil
 }
 
-// CreateItem stores a secret, owned by owner unless that is "". With
-// replace, an item with exactly the same attributes is updated in place
-// instead, and owner joins its owners; created reports which.
-func (c *Collection) CreateItem(label string, attrs map[string]string, secret []byte, contentType string, owner Owner, replace bool, now time.Time) (id uint32, created bool, err error) {
+// NewItem is what storing a secret takes: Owner owns it unless that is "".
+type NewItem struct {
+	Label       string
+	Attributes  map[string]string
+	Secret      []byte
+	ContentType string
+	Owner       Owner
+}
+
+// CreateItem stores a secret as a new item, beside any with the same
+// attributes.
+func (c *Collection) CreateItem(it NewItem, now time.Time) (uint32, error) {
+	if c.key == nil {
+		return 0, ErrLocked
+	}
+	now = now.UTC()
+	id := c.nextID
+	c.nextID++
+	e := &entry{ID: id, Created: now}
+	c.entries[id] = e
+	c.setAttributes(e, it.Attributes)
+	c.store(e, it, now)
+	return id, nil
+}
+
+// ReplaceItem updates the item with exactly it's attributes in place, its
+// owner joining that item's owners, or creates one when there is none;
+// created reports which.
+func (c *Collection) ReplaceItem(it NewItem, now time.Time) (id uint32, created bool, err error) {
 	if c.key == nil {
 		return 0, false, ErrLocked
 	}
-	now = now.UTC()
-	if replace {
-		for _, cand := range c.Search(attrs) {
-			if e := c.entries[cand]; maps.Equal(e.Attributes, attrs) {
-				e.Label, e.ContentType, e.Modified = label, contentType, now
-				e.sealed = c.key.seal(secret, itemAD(cand))
-				e.own(owner)
-				c.mod = now
-				return cand, false, nil
-			}
+	for _, cand := range c.Search(it.Attributes) {
+		if e := c.entries[cand]; maps.Equal(e.Attributes, it.Attributes) {
+			c.store(e, it, now.UTC())
+			return cand, false, nil
 		}
 	}
-	id = c.nextID
-	c.nextID++
-	e := &entry{ID: id, Created: now, Modified: now}
-	c.entries[id] = e
-	e.Label, e.ContentType = label, contentType
-	e.own(owner)
-	c.setAttributes(e, attrs)
-	e.sealed = c.key.seal(secret, itemAD(id))
+	id, err = c.CreateItem(it, now)
+	return id, true, err
+}
+
+func (c *Collection) store(e *entry, it NewItem, now time.Time) {
+	e.Label, e.ContentType, e.Modified = it.Label, it.ContentType, now
+	e.sealed = c.key.seal(it.Secret, itemAD(e.ID))
+	e.own(it.Owner)
 	c.mod = now
-	return id, true, nil
 }
 
 // SetSecret replaces an item's secret; owner, unless "", joins its owners.

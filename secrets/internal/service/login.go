@@ -50,7 +50,7 @@ func (s *Service) StoreLoginSecret(label string, attrs map[string]string, secret
 	if err != nil {
 		return fmt.Errorf("name lys-secrets as the owner: %w", err)
 	}
-	if _, err := s.createItem(c, label, attrs, secret, "text/plain", keyring.Owner(self), true); err != nil {
+	if _, err := s.createItem(c, keyring.NewItem{Label: label, Attributes: attrs, Secret: secret, ContentType: "text/plain", Owner: keyring.Owner(self)}, (*keyring.Collection).ReplaceItem); err != nil {
 		return fmt.Errorf("store a login secret: %w", err)
 	}
 	return nil

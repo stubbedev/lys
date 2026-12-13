@@ -234,7 +234,7 @@ func TestAReadCompletesWhileASaveIsPendingAndTheReplyWaitsForTheDisk(t *testing.
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, _, err := kr.CreateItem("label", map[string]string{"a": "b"}, []byte("secret"), "text/plain", "", false, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: []byte("secret"), ContentType: "text/plain"}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()
@@ -307,7 +307,7 @@ func TestChangesToOneCollectionReachTheDiskInTheOrderTheyCommit(t *testing.T) {
 	done := make(chan error, 2)
 	add := func(name string) {
 		done <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, _, err := kr.CreateItem(name, map[string]string{"n": name}, []byte(name), "text/plain", "", false, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: name, Attributes: map[string]string{"n": name}, Secret: []byte(name), ContentType: "text/plain"}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}
@@ -345,7 +345,7 @@ func TestALockDuringAWriteLeavesTheChangeOnDiskAndTheCollectionLocked(t *testing
 	saved := make(chan error, 1)
 	go func() {
 		saved <- f.svc.change(c, func(kr *keyring.Collection) error {
-			_, _, err := kr.CreateItem("label", map[string]string{"a": "b"}, []byte("s"), "text/plain", "", false, f.svc.now())
+			_, err := kr.CreateItem(keyring.NewItem{Label: "label", Attributes: map[string]string{"a": "b"}, Secret: []byte("s"), ContentType: "text/plain"}, f.svc.now())
 			return err
 		}, nothingToAnnounce)
 	}()
