@@ -98,7 +98,8 @@ the `modules` checks import each twice, enable the whole desktop and hold
 `programs.lys.persistence` to the state directories of the units it installs.
 Components' VM scenarios that run on the same machine are subtests of one
 NixOS test, one boot for all of them: `nix/desktop-vms.nix` gathers them into
-`desktop-vms-session` (lys-shell on lys-wm), `desktop-vms-idle` (the idle
+`desktop-vms-session` (lys-shell on lys-wm, and a GtkStatusIcon under
+Xwayland shown, clicked and removed through lys-shell's tray), `desktop-vms-idle` (the idle
 wakeup gate), `desktop-vms-screencast` (a screen shared through lys-shell's
 portal) and
 `desktop-vms-system` (KMS, lys-users, lys-secrets activation, lys-power
@@ -240,7 +241,11 @@ past six minutes of run 49035875494 are split the same way:
 `settings/2:race` and `wm:gates`, ui's race suite (408 s, 119 s to get
 ready, its two parts on four cores) becomes `ui/1:race` and `ui/2:race`, and
 aarch64's `lib wm polkit splash` job (335 s, fourteen recipes four at a time)
-becomes `wm` and `lib polkit splash`. x86_64 goes from 21 to 23 Go jobs and
+becomes `wm` and `lib polkit splash`. lib's race suite (278 to 316 s, 313 to
+347 s of its job) is throughput-bound: under `-race` on four local cores its
+packages take 735 s of test time, of which `./xkb` takes 174 s and `./gpu`
+95 s, so `lib/1:race` runs those two and `lib/2:race` the rest (466 s of test
+time), each in a job of its own. x86_64 goes from 21 to 24 Go jobs and
 aarch64 from 4 to 5.
 
 `go-jobs` lists each runner's jobs longest first, and the plan lists the
@@ -428,7 +433,10 @@ first runners. The jobs on the builds:
      goroutine-safe, and takes about fifteen minutes under `-race` on four
      local cores, so `settings/1` to `settings/3` run three named groups of
      its tests equal in measured time, `settings/4` the rest of it, and
-     `settings/5` every other settings package. A property every page
+     `settings/5` every other settings package. lib splits its test and race
+     suites: `lib/1` runs `./gpu` and `./xkb`, its two slowest packages,
+     `lib/2` every other package, of which x86_64 runs each race part in a
+     job of its own and aarch64 both test parts in one job. A property every page
      holds is a `pageCheck` of the one sweep that builds and lays out every
      page once for all of them, not a test of its own that builds them all
      again. A new test

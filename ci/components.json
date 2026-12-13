@@ -29,6 +29,7 @@
       "paths": ["docs/lib/xkb.md"],
       "gates": ["fmt-check", "vet", "lint", "no-fused", "test", "build"],
       "race": true,
+      "shards": [["./gpu", "./xkb"]],
       "jobs": [
         {
           "name": "GPU and headless",
@@ -1008,7 +1009,8 @@
   "package-inputs": ["go.mod", "go.sum", "packaging/", ".github/workflows/package.yml", "{component}/packaging/", "{component}/resources/", "{component}/justfile", "{component}/LICENSE"],
   "go-jobs": {
     "x86_64": [
-      ["lib:race"],
+      ["lib/1:race"],
+      ["lib/2:race"],
       ["ui/1:race"],
       ["ui/2:race"],
       ["wm/1:race", "wm/4:race"],
