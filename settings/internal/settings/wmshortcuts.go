@@ -197,7 +197,7 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 	tb.Append(tb.main, false)
 	tb.groups = gapBox(widget.Column)
 	tb.Append(tb.groups, false)
-	tb.adding = newModeForm(k, "wm-mode-add-confirm", true, tb.addMode, func() { tb.showAdding(false) })
+	tb.adding = newAddModeForm(k, tb.addMode, func() { tb.showAdding(false) })
 	tb.Append(tb.adding, false)
 	tb.add = k.listAddButton("wm-mode-add", func() { tb.showAdding(true) })
 	tb.AppendAligned(tb.add, false, widget.AlignStart)
@@ -397,7 +397,7 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	g.header.AppendAligned(k.removeButton("wm-mode-delete-button", func() { tb.deleteMode(name) }), false, widget.AlignCenter)
 	g.header.SetPadding(render.Insets{Right: hairline + cardInsets().Right})
 	g.root.Append(g.header, false)
-	g.form = newModeForm(k, "wm-mode-rename-confirm", false, func(text, _ string) { tb.renameMode(g, text) }, func() { g.showRenaming(false) })
+	g.form = newRenameModeForm(k, func(text string) { tb.renameMode(g, text) }, func() { g.showRenaming(false) })
 	g.form.SetVisible(false)
 	g.root.Append(g.form, false)
 	g.none = wrapped(k.label(t.Get("wm-mode-unreachable"), css.Caption, css.Warning))
@@ -439,25 +439,32 @@ type modeForm struct {
 	problem *inlineState
 }
 
-func newModeForm(k *kit, confirmKey string, withChord bool, onConfirm func(name, chord string), onCancel func()) *modeForm {
+// newAddModeForm is the form adding a mode: its name and the chord
+// entering it.
+func newAddModeForm(k *kit, onConfirm func(name, chord string), onCancel func()) *modeForm {
+	f := &modeForm{chord: k.wmChordRecorder(locale.T().Get("wm-mode-chord"))}
+	f.build(k, "wm-mode-add-confirm", func() { onConfirm(f.name.Text(), recorderChord(f.chord)) }, onCancel)
+	return f
+}
+
+// newRenameModeForm is the form renaming a mode: its new name.
+func newRenameModeForm(k *kit, onConfirm func(name string), onCancel func()) *modeForm {
+	f := &modeForm{}
+	f.build(k, "wm-mode-rename-confirm", func() { onConfirm(f.name.Text()) }, onCancel)
+	return f
+}
+
+func (f *modeForm) build(k *kit, confirmKey string, confirm, onCancel func()) {
 	t := locale.T()
-	f := &modeForm{Box: gapBox(widget.Column)}
+	f.Box = gapBox(widget.Column)
 	row := gapBox(widget.Row)
 	row.AppendAligned(k.label(t.Get("wm-mode-name"), css.CaptionHeading, css.DimLabel), false, widget.AlignCenter)
 	f.name = k.entry()
 	f.name.SetPlaceholder(t.Get("wm-mode-name-placeholder"))
 	f.name.SetAccessibleName(t.Get("wm-mode-name"))
 	row.AppendAligned(f.name, true, widget.AlignCenter)
-	confirm := func() {
-		chord := ""
-		if f.chord != nil {
-			chord = recorderChord(f.chord)
-		}
-		onConfirm(f.name.Text(), chord)
-	}
 	f.name.OnActivate = func(string) { confirm() }
-	if withChord {
-		f.chord = k.wmChordRecorder(t.Get("wm-mode-chord"))
+	if f.chord != nil {
 		row.AppendAligned(f.chord, false, widget.AlignCenter)
 	}
 	row.AppendAligned(k.primaryButton(t.Get(confirmKey), confirm), false, widget.AlignCenter)
@@ -465,7 +472,6 @@ func newModeForm(k *kit, confirmKey string, withChord bool, onConfirm func(name,
 	f.Append(row, false)
 	f.problem = k.inlineState()
 	f.Append(f.problem, false)
-	return f
 }
 
 func (f *modeForm) reset(name string) {
