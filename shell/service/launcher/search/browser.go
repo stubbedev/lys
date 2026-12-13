@@ -48,19 +48,47 @@ const (
 	chromeVisited  = visitedColumns + `urls` + visitedOrder
 )
 
-// browserKind is how a profile stores its data.
-type browserKind uint8
+// browserFormat is how a browser's profile stores its data: the sqlite
+// file of its pages, the bookmarks file beside it ("" when the pages
+// database holds them too), how its pages are read, and its icons.
+type browserFormat struct {
+	database  string
+	bookmarks string
+	read      func(ctx context.Context, at profileAt) (browserPages, error)
+	favicons  browserFavicons
+}
 
-const (
-	browserFirefox browserKind = iota
-	browserChromium
-)
+// pageFiles are the files a profile in dir takes its pages from.
+func (f *browserFormat) pageFiles(dir string) []string {
+	files := databaseFiles(dir, f.database)
+	if f.bookmarks != "" {
+		files = append(files, filepath.Join(dir, f.bookmarks))
+	}
+	return files
+}
+
+// iconFiles are the files a profile in dir takes its favicons from.
+func (f *browserFormat) iconFiles(dir string) []string {
+	return databaseFiles(dir, f.favicons.database)
+}
 
 // browserRoot is a directory whose subdirectories are a browser's
 // profiles.
 type browserRoot struct {
-	kind browserKind
-	dir  string
+	format *browserFormat
+	dir    string
+}
+
+// profileAt is one profile: its browser's format and its directory.
+type profileAt struct {
+	format *browserFormat
+	dir    string
+}
+
+// profileStamps are a profile's files when last read: its pages' and its
+// icons'.
+type profileStamps struct {
+	pages, icons map[string]fileStamp
 }
 
 // browserRoots are where the known browsers keep their profiles.
@@ -77,10 +105,10 @@ func browserRoots(home, configHome string) []browserRoot {
 	chromium := []string{"google-chrome", "chromium", filepath.Join("BraveSoftware", "Brave-Browser"), "microsoft-edge", "vivaldi"}
 	roots := make([]browserRoot, 0, len(firefox)+len(chromium))
 	for _, dir := range firefox {
-		roots = append(roots, browserRoot{browserFirefox, dir})
+		roots = append(roots, browserRoot{firefoxFormat, dir})
 	}
 	for _, dir := range chromium {
-		roots = append(roots, browserRoot{browserChromium, filepath.Join(configHome, dir)})
+		roots = append(roots, browserRoot{chromiumFormat, filepath.Join(configHome, dir)})
 	}
 	return roots
 }
@@ -136,33 +164,11 @@ func NewBrowserIndex(home, configHome, iconDir string) *BrowserIndex {
 	return &BrowserIndex{roots: browserRoots(home, configHome), iconDir: iconDir, profiles: map[string]*browserProfile{}}
 }
 
-// databaseOf is the sqlite file a profile keeps its pages in.
-func databaseOf(kind browserKind) string {
-	if kind == browserFirefox {
-		return "places.sqlite"
-	}
-	return "History"
-}
-
 // databaseFiles are a sqlite database with its write-ahead log and
 // rollback journal.
 func databaseFiles(dir, name string) []string {
 	db := filepath.Join(dir, name)
 	return []string{db, db + "-wal", db + "-journal"}
-}
-
-// pageFiles are the files a profile's pages come from.
-func pageFiles(kind browserKind, dir string) []string {
-	files := databaseFiles(dir, databaseOf(kind))
-	if kind == browserChromium {
-		files = append(files, filepath.Join(dir, "Bookmarks"))
-	}
-	return files
-}
-
-// iconFiles are the files a profile's favicons come from.
-func iconFiles(kind browserKind, dir string) []string {
-	return databaseFiles(dir, faviconsOf[kind].database)
 }
 
 // stampsOf stamps the files that exist.
@@ -229,12 +235,12 @@ func (b *BrowserIndex) read(ctx context.Context) *browserPages {
 			continue
 		}
 		for _, dir := range dirs {
-			pageStamps, err := stampsOf(pageFiles(root.kind, dir))
+			pageStamps, err := stampsOf(root.format.pageFiles(dir))
 			if err != nil {
 				log.Printf("launcher: browser profile %s: %v", dir, err)
 				continue
 			}
-			iconStamps, err := stampsOf(iconFiles(root.kind, dir))
+			iconStamps, err := stampsOf(root.format.iconFiles(dir))
 			if err != nil {
 				log.Printf("launcher: browser profile %s: %v", dir, err)
 				continue
@@ -244,7 +250,7 @@ func (b *BrowserIndex) read(ctx context.Context) *browserPages {
 			}
 			seen[dir] = true
 			old := b.profiles[dir]
-			next, updated, err := b.refreshProfile(ctx, root.kind, dir, old, pageStamps, iconStamps)
+			next, updated, err := b.refreshProfile(ctx, profileAt{format: root.format, dir: dir}, old, profileStamps{pages: pageStamps, icons: iconStamps})
 			if err != nil {
 				if ctx.Err() == nil {
 					log.Printf("launcher: reading browser profile %s: %v", dir, err)
@@ -295,39 +301,35 @@ func (b *BrowserIndex) publishPages(ctx context.Context, show func(*browserPages
 // their database changed or a host they were not looked for has appeared.
 // Pages without icons are still pages, so a failure among the icons is
 // only logged, and clearing their stamps tries them again next time.
-func (b *BrowserIndex) refreshProfile(ctx context.Context, kind browserKind, dir string, old *browserProfile, pageStamps, iconStamps map[string]fileStamp) (*browserProfile, bool, error) {
+func (b *BrowserIndex) refreshProfile(ctx context.Context, at profileAt, old *browserProfile, stamps profileStamps) (*browserProfile, bool, error) {
 	next := browserProfile{}
 	if old != nil {
 		next = *old
 	}
 	updated := false
-	if old == nil || !sameStamps(old.pageStamps, pageStamps) {
+	if old == nil || !sameStamps(old.pageStamps, stamps.pages) {
 		b.pagesReads.Add(1)
-		read := readChromium
-		if kind == browserFirefox {
-			read = readFirefox
-		}
-		pages, err := read(ctx, dir)
+		pages, err := at.format.read(ctx, at)
 		if err != nil {
 			return nil, false, err
 		}
 		pages.icons = next.pages.icons
-		next.pages, next.pageStamps = pages, pageStamps
+		next.pages, next.pageStamps = pages, stamps.pages
 		updated = true
 	}
 	hosts := wantedHosts(next.pages)
-	if old != nil && sameStamps(old.iconStamps, iconStamps) && containsHosts(old.iconHosts, hosts) {
+	if old != nil && sameStamps(old.iconStamps, stamps.icons) && containsHosts(old.iconHosts, hosts) {
 		return &next, updated, nil
 	}
-	icons, err := readFavicons(ctx, kind, dir, b.iconDir, hosts)
+	icons, err := readFavicons(ctx, at, b.iconDir, hosts)
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
-			log.Printf("launcher: reading favicons of browser profile %s: %v", dir, err)
+			log.Printf("launcher: reading favicons of browser profile %s: %v", at.dir, err)
 		}
 		next.iconStamps, next.iconHosts = nil, nil
 	default:
-		next.iconStamps, next.iconHosts = iconStamps, hosts
+		next.iconStamps, next.iconHosts = stamps.icons, hosts
 	}
 	if icons != nil {
 		next.pages.icons = icons
@@ -336,9 +338,9 @@ func (b *BrowserIndex) refreshProfile(ctx context.Context, kind browserKind, dir
 	return &next, updated, nil
 }
 
-func readFirefox(ctx context.Context, dir string) (browserPages, error) {
+func readFirefox(ctx context.Context, at profileAt) (browserPages, error) {
 	var pages browserPages
-	err := withDatabaseCopy(ctx, filepath.Join(dir, databaseOf(browserFirefox)), func(db *sql.DB) error {
+	err := withDatabaseCopy(ctx, filepath.Join(at.dir, at.format.database), func(db *sql.DB) error {
 		var err error
 		if pages.bookmarks, err = queryPages(ctx, db, firefoxBookmarksQuery); err != nil {
 			return fmt.Errorf("bookmarks: %w", err)
@@ -354,9 +356,9 @@ func readFirefox(ctx context.Context, dir string) (browserPages, error) {
 	return pages, err
 }
 
-func readChromium(ctx context.Context, dir string) (browserPages, error) {
+func readChromium(ctx context.Context, at profileAt) (browserPages, error) {
 	var pages browserPages
-	raw, err := os.ReadFile(filepath.Join(dir, "Bookmarks")) //nolint:gosec // a browser's own file, found under its profile directory
+	raw, err := os.ReadFile(filepath.Join(at.dir, at.format.bookmarks)) //nolint:gosec // a browser's own file, found under its profile directory
 	switch {
 	case err == nil:
 		if pages.bookmarks, err = parseChromiumBookmarks(raw); err != nil {
@@ -365,7 +367,7 @@ func readChromium(ctx context.Context, dir string) (browserPages, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return pages, err
 	}
-	err = withDatabaseCopy(ctx, filepath.Join(dir, databaseOf(browserChromium)), func(db *sql.DB) error {
+	err = withDatabaseCopy(ctx, filepath.Join(at.dir, at.format.database), func(db *sql.DB) error {
 		var err error
 		if pages.visited, err = queryVisits(ctx, db, chromeVisited); err != nil {
 			return fmt.Errorf("history: %w", err)

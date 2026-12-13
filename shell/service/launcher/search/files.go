@@ -105,7 +105,7 @@ func (f *Files) entries(snap *fileindex.Snapshot) []Entry {
 	add := func(path, title, shown string, dir bool, rank int) {
 		d := &data[len(out)]
 		*d = fileData{path: path, dir: dir}
-		out = append(out, f.entry(d, title, shown, icons, rank))
+		out = append(out, f.entry(d, fileRow{title: title, shown: shown, rank: rank}, icons))
 	}
 	for _, p := range snap.Recent {
 		seen[p] = struct{}{}
@@ -148,9 +148,18 @@ func (f *Files) displayDir(dir string, block *strings.Builder) string {
 	return block.String()[start:]
 }
 
-func (f *Files) entry(d *fileData, title, shown string, icons map[string]launcher.Icon, rank int) Entry {
+// fileRow is how a file's row reads: its title, the folder shown under
+// it, and its rank.
+type fileRow struct {
+	title, shown string
+	rank         int
+}
+
+// entry is d's row; icons keeps each extension's icon once looked up,
+// nil keeps none.
+func (f *Files) entry(d *fileData, row fileRow, icons map[string]launcher.Icon) Entry {
 	path := d.path
-	e := Entry{ID: path, Learn: path, Title: title, Subtitle: shown, Data: d, Rank: rank}
+	e := Entry{ID: path, Learn: path, Title: row.title, Subtitle: row.shown, Data: d, Rank: row.rank}
 	if d.dir {
 		e.Icon = iconFolder
 		e.Completion = strings.TrimSuffix(e.Subtitle, "/") + "/" + e.Title + "/"
@@ -209,7 +218,7 @@ func (f *Files) Answer(query string) []Entry {
 			continue
 		}
 		data := &fileData{path: filepath.Join(dir, name), dir: d.IsDir()}
-		out = append(out, f.entry(data, name, shown, nil, 0))
+		out = append(out, f.entry(data, fileRow{title: name, shown: shown}, nil))
 		if len(out) == pathRowsMax {
 			break
 		}

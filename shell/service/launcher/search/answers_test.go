@@ -30,7 +30,7 @@ func loaderIn(t *testing.T, locale string) *i18n.Loader {
 }
 
 func calculatorIn(t *testing.T, locale string, rates *answer.Rates) *Calculator {
-	return NewCalculator(loaderIn(t, locale), rates, answer.NewCurrencyParser("en"), answer.NewZones(time.LoadLocation), func() time.Time { return answerClock })
+	return NewCalculator(CalculatorDeps{Loader: loaderIn(t, locale), Rates: rates, Currency: answer.NewCurrencyParser("en"), Zones: answer.NewZones(time.LoadLocation), Now: func() time.Time { return answerClock }})
 }
 
 func testCalculator(t *testing.T, rates *answer.Rates) *Calculator {
@@ -117,7 +117,7 @@ func TestStaleRatesSayHowOld(t *testing.T) {
 	srv.Close()
 	rates := answer.NewRates(srv.URL, cache, func() time.Time { return later })
 	rates.Refresh(t.Context())
-	c := NewCalculator(loaderIn(t, "en-US"), rates, answer.NewCurrencyParser("en"), answer.NewZones(time.LoadLocation), func() time.Time { return later })
+	c := NewCalculator(CalculatorDeps{Loader: loaderIn(t, "en-US"), Rates: rates, Currency: answer.NewCurrencyParser("en"), Zones: answer.NewZones(time.LoadLocation), Now: func() time.Time { return later }})
 	got := c.Answer("$100 to €")
 	if len(got) != 1 {
 		t.Fatalf("answer = %+v", got)
@@ -264,7 +264,7 @@ func TestACalcRowShowsTheLocalesDigitsAndContinuesWithThePlainOnes(t *testing.T)
 		if !ok || d.value != "1234.5" {
 			t.Errorf("%s value = %+v, want the plain digits whatever the locale shows", c.locale, got[0].Data)
 		}
-		if again := calc.Answer(d.value + "*2"); len(again) != 1 || stripIsolation(again[0].Title) != calc.l.Integer(2469) {
+		if again := calc.Answer(d.value + "*2"); len(again) != 1 || stripIsolation(again[0].Title) != calc.d.Loader.Integer(2469) {
 			t.Errorf("%s: the continued %q reads back as %+v", c.locale, d.value, again)
 		}
 	}

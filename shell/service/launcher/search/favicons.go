@@ -40,8 +40,11 @@ type browserFavicons struct {
 	data     string
 }
 
-var faviconsOf = map[browserKind]browserFavicons{
-	browserFirefox: {
+// firefoxFormat is Firefox's and its forks' profile.
+var firefoxFormat = &browserFormat{
+	database: "places.sqlite",
+	read:     readFirefox,
+	favicons: browserFavicons{
 		database: "favicons.sqlite",
 		refs: []string{
 			`SELECT p.page_url, i.id, i.width FROM moz_pages_w_icons p
@@ -51,7 +54,14 @@ var faviconsOf = map[browserKind]browserFavicons{
 		},
 		data: `SELECT id, data FROM moz_icons WHERE id IN `,
 	},
-	browserChromium: {
+}
+
+// chromiumFormat is Chromium's and its forks' profile.
+var chromiumFormat = &browserFormat{
+	database:  "History",
+	bookmarks: "Bookmarks",
+	read:      readChromium,
+	favicons: browserFavicons{
 		database: "Favicons",
 		refs: []string{
 			`SELECT m.page_url, b.id, b.width FROM icon_mapping m JOIN favicon_bitmaps b ON b.icon_id = m.icon_id
@@ -93,16 +103,23 @@ type faviconRef struct {
 // bestFavicons picks an icon per wanted host; among equals the first
 // listed stays, and the listings are ordered, so the pick is stable.
 func bestFavicons(ctx context.Context, db *sql.DB, queries []string, wanted map[string]bool) (map[string]faviconRef, error) {
-	best := map[string]faviconRef{}
+	picks := faviconPicks{wanted: wanted, best: map[string]faviconRef{}}
 	for _, query := range queries {
-		if err := scanFaviconRefs(ctx, db, query, wanted, best); err != nil {
+		if err := picks.scan(ctx, db, query); err != nil {
 			return nil, err
 		}
 	}
-	return best, nil
+	return picks.best, nil
 }
 
-func scanFaviconRefs(ctx context.Context, db *sql.DB, query string, wanted map[string]bool, best map[string]faviconRef) (err error) {
+// faviconPicks is the best icon found so far for each wanted host.
+type faviconPicks struct {
+	wanted map[string]bool
+	best   map[string]faviconRef
+}
+
+// scan weighs the icons query lists.
+func (p faviconPicks) scan(ctx context.Context, db *sql.DB, query string) (err error) {
 	rows, err := db.QueryContext(ctx, query, faviconRefsMax)
 	if err != nil {
 		return err
@@ -115,11 +132,11 @@ func scanFaviconRefs(ctx context.Context, db *sql.DB, query string, wanted map[s
 			return err
 		}
 		host := pageHost(raw)
-		if !wanted[host] {
+		if !p.wanted[host] {
 			continue
 		}
-		if cur, ok := best[host]; !ok || betterFavicon(ref.width, cur.width) {
-			best[host] = ref
+		if cur, ok := p.best[host]; !ok || betterFavicon(ref.width, cur.width) {
+			p.best[host] = ref
 		}
 	}
 	return rows.Err()
@@ -147,7 +164,7 @@ func validFavicon(data []byte) error {
 
 // saveFavicons writes the data of the icons refs names under iconDir, in
 // batches, and returns each id's host.
-func saveFavicons(ctx context.Context, db *sql.DB, dataQuery, iconDir string, refs map[string]faviconRef) (map[string]string, error) {
+func saveFavicons(ctx context.Context, src faviconData, iconDir string, refs map[string]faviconRef) (map[string]string, error) {
 	hostsOf := make(map[int64][]string, len(refs))
 	ids := make([]any, 0, len(refs))
 	saved := make(map[string]string, len(refs))
@@ -171,7 +188,7 @@ func saveFavicons(ctx context.Context, db *sql.DB, dataQuery, iconDir string, re
 	var errs []error
 	for start := 0; start < len(ids); start += faviconBatch {
 		batch := ids[start:min(start+faviconBatch, len(ids))]
-		err := saveFaviconBatch(ctx, db, dataQuery, batch, func(id int64, data []byte) {
+		err := src.read(ctx, batch, func(id int64, data []byte) {
 			if err := validFavicon(data); err != nil {
 				errs = append(errs, fmt.Errorf("icon %d: %w", id, err))
 				return
@@ -192,9 +209,17 @@ func saveFavicons(ctx context.Context, db *sql.DB, dataQuery, iconDir string, re
 	return saved, errors.Join(errs...)
 }
 
-func saveFaviconBatch(ctx context.Context, db *sql.DB, dataQuery string, ids []any, save func(int64, []byte)) (err error) {
+// faviconData is where icons' data is read: a database and the query
+// that lists it by id.
+type faviconData struct {
+	db    *sql.DB
+	query string
+}
+
+// read hands save the data of each icon of ids.
+func (d faviconData) read(ctx context.Context, ids []any, save func(int64, []byte)) (err error) {
 	placeholders := "(?" + strings.Repeat(",?", len(ids)-1) + ")"
-	rows, err := db.QueryContext(ctx, dataQuery+placeholders, ids...)
+	rows, err := d.db.QueryContext(ctx, d.query+placeholders, ids...)
 	if err != nil {
 		return err
 	}
@@ -237,15 +262,15 @@ func containsHosts(known, wanted map[string]bool) bool {
 // hosts and returns the file of each icon it holds. An icon once saved is
 // kept: sites rarely change theirs, and this runs whenever a browser
 // writes to its icon database.
-func readFavicons(ctx context.Context, kind browserKind, dir, iconDir string, wanted map[string]bool) (map[string]string, error) {
-	src := faviconsOf[kind]
+func readFavicons(ctx context.Context, at profileAt, iconDir string, wanted map[string]bool) (map[string]string, error) {
+	src := at.format.favicons
 	var saved map[string]string
-	err := withDatabaseCopy(ctx, filepath.Join(dir, src.database), func(db *sql.DB) error {
+	err := withDatabaseCopy(ctx, filepath.Join(at.dir, src.database), func(db *sql.DB) error {
 		refs, err := bestFavicons(ctx, db, src.refs, wanted)
 		if err != nil {
 			return err
 		}
-		saved, err = saveFavicons(ctx, db, src.data, iconDir, refs)
+		saved, err = saveFavicons(ctx, faviconData{db: db, query: src.data}, iconDir, refs)
 		return err
 	})
 	if errors.Is(err, fs.ErrNotExist) {

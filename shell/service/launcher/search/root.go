@@ -99,7 +99,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
-		return NewCalculator(i18n.Shell(), d.Rates, answer.NewCurrencyParser(sessionLanguage()), answer.NewZones(time.LoadLocation), d.Now)
+		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(sessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now})
 	})
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
 	var keys []string
