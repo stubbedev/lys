@@ -629,9 +629,9 @@ func (c *docx) runs(n *xnode, depth int) {
 		case "commentRangeEnd":
 			c.commentEnd(k.at("id"))
 		case "oMath":
-			c.body.WriteString(c.mathZone(k))
+			c.body.WriteString(c.math().zone(k))
 		case "oMathPara":
-			c.body.WriteString(c.mathPara(k))
+			c.body.WriteString(c.math().para(k))
 		case "fldSimple":
 			c.fieldBegin()
 			c.fields[len(c.fields)-1].instr = k.at("instr")

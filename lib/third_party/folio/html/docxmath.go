@@ -5,23 +5,55 @@ import (
 	"unicode"
 )
 
-// mathZone writes an Office Math zone (m:oMath) as markup in its line:
-// its structures built of inline blocks, a letter in italic as Word sets
-// a variable.
-func (c *docx) mathZone(n *xnode) string {
-	return `<span class="math">` + c.mathOf(n, 0) + `</span>`
+// omml writes Office Math (OMML), as Word, PowerPoint and Excel carry
+// it, as markup: runStyle is the CSS a math run's host properties (a
+// Word run's, or a DrawingML run's) come to.
+type omml struct {
+	runStyle func(rPr *xnode) string
 }
 
-// mathPara writes a display equation (m:oMathPara): its zones each on a
-// line of their own, centred.
-func (c *docx) mathPara(n *xnode) string {
+// math is the writer of the document's equations, in its runs' Word
+// properties.
+func (c *docx) math() omml { return omml{runStyle: func(p *xnode) string { return c.rules(nil, p) }} }
+
+// zone writes an Office Math zone (m:oMath) as markup in its line: its
+// structures built of inline blocks, a letter in italic as Word sets a
+// variable, at the size of its first run.
+func (m omml) zone(n *xnode) string {
+	return `<span class="math"` + m.size(n) + `>` + m.of(n, 0) + `</span>`
+}
+
+// para writes a display equation (m:oMathPara): its zones each on a
+// line of their own, centred, at the size of its first run.
+func (m omml) para(n *xnode) string {
 	var b strings.Builder
-	b.WriteString(`<span class="math-para">`)
+	b.WriteString(`<span class="math-para"` + m.size(n) + `>`)
 	for _, z := range n.all("oMath") {
-		b.WriteString(`<span class="math-line">` + c.mathOf(z, 0) + `</span>`)
+		b.WriteString(`<span class="math-line">` + m.of(z, 0) + `</span>`)
 	}
 	b.WriteString(`</span>`)
 	return b.String()
+}
+
+// size is the style attribute of the font size the first math run in n
+// sets in its host's properties, "" for none: an equation takes one
+// size, which its scripts and limits shrink from.
+func (m omml) size(n *xnode) string {
+	r := findChild(n, "r", 0)
+	if r == nil {
+		return ""
+	}
+	for _, p := range r.all("rPr") {
+		if mathProps(p) {
+			continue
+		}
+		for _, d := range strings.Split(m.runStyle(p), ";") {
+			if strings.HasPrefix(d, "font-size:") {
+				return ` style="` + esc(d) + `"`
+			}
+		}
+	}
+	return ""
 }
 
 // mathSheet styles the markup equations are written as.
@@ -38,19 +70,19 @@ const mathSheet = ".math{white-space:nowrap}\n" +
 	".m-matrix{display:inline-block;vertical-align:middle}\n.m-table{display:table}\n.m-row{display:table-row}\n" +
 	".m-cell{display:table-cell;padding:0 0.4em;text-align:center}\n"
 
-// mathOf writes the content of a math element: its runs and the
-// structures in it, in order.
-func (c *docx) mathOf(n *xnode, depth int) string {
+// of writes the content of a math element: its runs and the structures
+// in it, in order.
+func (m omml) of(n *xnode, depth int) string {
 	if n == nil || depth > ooxmlMaxDepth {
 		return ""
 	}
 	var b strings.Builder
-	arg := func(k *xnode, name string) string { return c.mathOf(k.child(name), depth+1) }
+	arg := func(k *xnode, name string) string { return m.of(k.child(name), depth+1) }
 	for _, k := range n.kids {
 		k = chosen(k)
 		switch k.name {
 		case "r":
-			b.WriteString(c.mathRun(k))
+			b.WriteString(m.run(k))
 		case "f":
 			b.WriteString(mathFraction(k.child("fPr").prop("type"), arg(k, "num"), arg(k, "den")))
 		case "sSup":
@@ -70,11 +102,11 @@ func (c *docx) mathOf(n *xnode, depth int) string {
 			}
 			b.WriteString(deg + "√" + `<span class="m-root">` + arg(k, "e") + `</span>`)
 		case "nary":
-			b.WriteString(c.mathNary(k, depth))
+			b.WriteString(m.nary(k, depth))
 		case "d":
-			b.WriteString(c.mathDelimited(k, depth))
+			b.WriteString(m.delimited(k, depth))
 		case "m":
-			b.WriteString(c.mathMatrix(k, depth))
+			b.WriteString(m.matrix(k, depth))
 		case "acc":
 			b.WriteString(mathStack(mathAccent(mathChar(k.child("accPr"), "̂")), arg(k, "e"), "", true))
 		case "bar":
@@ -103,11 +135,11 @@ func (c *docx) mathOf(n *xnode, depth int) string {
 		case "eqArr":
 			b.WriteString(`<span class="m-stack">`)
 			for _, e := range k.all("e") {
-				b.WriteString(`<span>` + c.mathOf(e, depth+1) + `</span>`)
+				b.WriteString(`<span>` + m.of(e, depth+1) + `</span>`)
 			}
 			b.WriteString(`</span>`)
 		case "e", "oMath":
-			b.WriteString(c.mathOf(k, depth+1))
+			b.WriteString(m.of(k, depth+1))
 		}
 	}
 	return b.String()
@@ -186,19 +218,19 @@ func mathScripts(sup, sub string) string {
 	return `<span class="m-scripts"><span>` + sup + `</span><span>` + sub + `</span></span>`
 }
 
-// mathNary writes an n-ary operator (∫ by default, ∑, ∏ and the rest)
+// nary writes an n-ary operator (∫ by default, ∑, ∏ and the rest)
 // with its limits under and over it, or as scripts beside it, as its
 // properties say (by default beside an integral and under and over
 // anything else), and what it operates on.
-func (c *docx) mathNary(k *xnode, depth int) string {
+func (m omml) nary(k *xnode, depth int) string {
 	pr := k.child("naryPr")
 	op := mathChar(pr, "∫")
 	var sub, sup string
 	if !pr.on("subHide") {
-		sub = c.mathOf(k.child("sub"), depth+1)
+		sub = m.of(k.child("sub"), depth+1)
 	}
 	if !pr.on("supHide") {
-		sup = c.mathOf(k.child("sup"), depth+1)
+		sup = m.of(k.child("sup"), depth+1)
 	}
 	loc := pr.prop("limLoc")
 	if loc == "" {
@@ -208,7 +240,7 @@ func (c *docx) mathNary(k *xnode, depth int) string {
 		}
 	}
 	big := `<span class="m-big">` + op + `</span>`
-	e := c.mathOf(k.child("e"), depth+1)
+	e := m.of(k.child("e"), depth+1)
 	if loc == "subSup" {
 		if sub == "" && sup == "" {
 			return big + e
@@ -218,10 +250,10 @@ func (c *docx) mathNary(k *xnode, depth int) string {
 	return mathStack(sup, big, sub, true) + e
 }
 
-// mathDelimited writes its arguments between its opening and closing
+// delimited writes its arguments between its opening and closing
 // characters, parentheses by default, apart by its separator, a bar by
 // default.
-func (c *docx) mathDelimited(k *xnode, depth int) string {
+func (m omml) delimited(k *xnode, depth int) string {
 	pr := k.child("dPr")
 	beg, end, sep := "(", ")", "|"
 	if ch := pr.child("begChr"); ch != nil {
@@ -235,19 +267,19 @@ func (c *docx) mathDelimited(k *xnode, depth int) string {
 	}
 	var parts []string
 	for _, e := range k.all("e") {
-		parts = append(parts, c.mathOf(e, depth+1))
+		parts = append(parts, m.of(e, depth+1))
 	}
 	return beg + strings.Join(parts, sep) + end
 }
 
-// mathMatrix writes a matrix as a table of its rows' cells.
-func (c *docx) mathMatrix(k *xnode, depth int) string {
+// matrix writes a matrix as a table of its rows' cells.
+func (m omml) matrix(k *xnode, depth int) string {
 	var b strings.Builder
 	b.WriteString(`<span class="m-matrix"><span class="m-table">`)
 	for _, row := range k.all("mr") {
 		b.WriteString(`<span class="m-row">`)
 		for _, e := range row.all("e") {
-			b.WriteString(`<span class="m-cell">` + c.mathOf(e, depth+1) + `</span>`)
+			b.WriteString(`<span class="m-cell">` + m.of(e, depth+1) + `</span>`)
 		}
 		b.WriteString(`</span>`)
 	}
@@ -255,10 +287,10 @@ func (c *docx) mathMatrix(k *xnode, depth int) string {
 	return b.String()
 }
 
-// mathRun writes a math run's text: its letters in italic unless its
-// math style is plain (sty p), normal text (nor) or bold, its digits and
-// operators upright, in its Word run properties.
-func (c *docx) mathRun(r *xnode) string {
+// run writes a math run's text: its letters in italic unless its math
+// style is plain (sty p), normal text (nor) or bold, its digits and
+// operators upright, in its host's run properties.
+func (m omml) run(r *xnode) string {
 	var text strings.Builder
 	for _, t := range r.all("t") {
 		text.WriteString(t.text)
@@ -266,12 +298,12 @@ func (c *docx) mathRun(r *xnode) string {
 	if text.Len() == 0 {
 		return ""
 	}
-	var mrPr, wrPr *xnode
+	var mrPr, hostPr *xnode
 	for _, p := range r.all("rPr") {
 		if mathProps(p) {
 			mrPr = p
 		} else {
-			wrPr = p
+			hostPr = p
 		}
 	}
 	italic := !mrPr.on("nor")
@@ -300,14 +332,26 @@ func (c *docx) mathRun(r *xnode) string {
 	if mrPr.prop("sty") == "b" || mrPr.prop("sty") == "bi" {
 		out = "<b>" + out + "</b>"
 	}
-	if v := c.rules(nil, wrPr); v != "" {
+	if v := withoutSize(m.runStyle(hostPr)); v != "" {
 		out = `<span style="` + v + `">` + out + `</span>`
 	}
 	return out
 }
 
+// withoutSize is CSS declarations but for their font size, which a
+// math run takes from its equation.
+func withoutSize(css string) string {
+	var kept []string
+	for _, d := range strings.Split(css, ";") {
+		if d != "" && !strings.HasPrefix(d, "font-size:") {
+			kept = append(kept, d)
+		}
+	}
+	return strings.Join(kept, ";")
+}
+
 // mathProps reports a run's math properties (m:rPr) rather than its
-// Word ones (w:rPr), which share its local name: by what they hold.
+// host's (w:rPr, a:rPr), which share its local name: by what they hold.
 func mathProps(p *xnode) bool {
 	for _, k := range p.kids {
 		switch k.name {

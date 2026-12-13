@@ -130,7 +130,7 @@ func slidesSheet(w, h float64) []byte {
 		"a.shape-link{color:inherit;text-decoration:none}\n"+
 		".notes{padding:%spx;border-top:1px solid #bfbfbf;background:#ffffff;color:#262626;"+
 		"font-size:%spx;line-height:%s}\n.notes p{margin:0}\n"+textBoxSheet,
-		px(w), px(h), px(notePad(w)), px(noteFont(w)), px(pptxNoteLine)))
+		px(w), px(h), px(notePad(w)), px(noteFont(w)), px(pptxNoteLine)) + mathSheet)
 }
 
 // notes are the paragraphs of the speaker notes of the slide at part,
@@ -342,6 +342,7 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 		if c.o.full(b.Len()) {
 			return
 		}
+		sp = chosen(sp)
 		switch sp.name {
 		case "sp", "cxnSp":
 			c.shape(b, sp, part)

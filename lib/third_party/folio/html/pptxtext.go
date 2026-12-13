@@ -258,6 +258,11 @@ func (t *pptxText) para(b *strings.Builder, p *xnode) {
 			}
 		case "br":
 			body.WriteString("<br/>")
+		case "m":
+			if s := t.math(r, l); s != "" {
+				body.WriteString(s)
+				empty = false
+			}
 		}
 	}
 	bullet := ""
@@ -514,7 +519,41 @@ func (t *pptxText) run(r *xnode, l pptxLevel) string {
 	if text == "" {
 		return ""
 	}
-	rp := l.runProps(r.child("rPr"))
+	style := t.runStyle(l.runProps(r.child("rPr")))
+	href := t.c.link(t.part, r.child("rPr").child("hlinkClick"))
+	if href != "" {
+		if col := t.c.th.scheme("hlink"); col != "" {
+			style = append(style, "color:"+col)
+		}
+		style = append(style, "text-decoration:underline")
+	}
+	out := `<span style="` + esc(strings.Join(style, ";")) + `">` + esc(text) + "</span>"
+	if href != "" {
+		out = `<a href="` + esc(href) + `">` + out + "</a>"
+	}
+	return out
+}
+
+// math writes the equation (a14:m) a paragraph of level l holds: its
+// display equations and zones, each math run in its DrawingML run
+// properties.
+func (t *pptxText) math(m *xnode, l pptxLevel) string {
+	w := omml{runStyle: func(rPr *xnode) string { return strings.Join(t.runStyle(l.runProps(rPr)), ";") }}
+	var b strings.Builder
+	for _, k := range m.kids {
+		switch k.name {
+		case "oMathPara":
+			b.WriteString(w.para(k))
+		case "oMath":
+			b.WriteString(w.zone(k))
+		}
+	}
+	return b.String()
+}
+
+// runStyle is the CSS of a run of run properties rp: its size, weight,
+// slant, lines, colour, typeface, baseline and capitals.
+func (t *pptxText) runStyle(rp pptxLevel) []string {
 	var style []string
 	style = append(style, "font-size:"+px(round2(t.size(rp)))+"px")
 	if rp.at("b") == "1" {
@@ -551,18 +590,7 @@ func (t *pptxText) run(r *xnode, l pptxLevel) string {
 	if rp.at("cap") == "all" {
 		style = append(style, "text-transform:uppercase")
 	}
-	href := t.c.link(t.part, r.child("rPr").child("hlinkClick"))
-	if href != "" {
-		if col := t.c.th.scheme("hlink"); col != "" {
-			style = append(style, "color:"+col)
-		}
-		style = append(style, "text-decoration:underline")
-	}
-	out := `<span style="` + esc(strings.Join(style, ";")) + `">` + esc(text) + "</span>"
-	if href != "" {
-		out = `<a href="` + esc(href) + `">` + out + "</a>"
-	}
-	return out
+	return style
 }
 
 // link is where a click (hlinkClick) on the slide at part leads: out of
