@@ -16,7 +16,7 @@ type ModelFormat uint8
 // The model formats: Wavefront OBJ (its MTL materials beside it), STL
 // (ASCII or binary), PLY (ASCII or binary), glTF 2.0 (JSON or GLB),
 // USD (a .usd, .usda or .usdc layer), USDZ (a zip of a layer and its
-// textures) and COLLADA.
+// textures), COLLADA and Alembic (its Ogawa container).
 const (
 	OBJ ModelFormat = iota + 1
 	STL
@@ -25,6 +25,7 @@ const (
 	USD
 	USDZ
 	DAE
+	ABC
 )
 
 func (f ModelFormat) String() string {
@@ -62,6 +63,7 @@ var modelFormats = []modelKind{
 	{USD, "USD", []string{"model/vnd.usda"}, []string{".usd", ".usda", ".usdc"}},
 	{USDZ, "USDZ", []string{"model/vnd.usdz+zip"}, []string{".usdz"}},
 	{DAE, "COLLADA", []string{"model/vnd.collada+xml"}, []string{".dae"}},
+	{ABC, "Alembic", nil, []string{".abc"}},
 }
 
 // zipType is a zip archive's type, which the MIME database gives a

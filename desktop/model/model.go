@@ -1,6 +1,7 @@
 // Package model reads 3D models and draws them: Wavefront OBJ with its
 // MTL materials, STL, PLY, glTF 2.0, USD (USDA or USDC, the stage its
-// layers compose), alone or in a USDZ archive, and COLLADA, drawn
+// layers compose), alone or in a USDZ archive, COLLADA and Alembic
+// (its Ogawa container), drawn
 // z-buffered and lit from a camera that frames the whole model. It parses untrusted input, so only lys-docthumb links it
 // (dochelper.ModelFormat): never link it into a long-running process.
 // Each reader is pure Go, reads only within the bytes it is given, and
@@ -89,6 +90,8 @@ func readWithin(f dochelper.ModelFormat, data []byte, files Files, lim limits) (
 		err = r.usdz(data)
 	case dochelper.DAE:
 		err = r.dae(data)
+	case dochelper.ABC:
+		err = r.abc(data)
 	default:
 		err = fmt.Errorf("%w: %v", ErrUnsupported, f)
 	}

@@ -13,7 +13,7 @@ import (
 func TestAModelsFormatIsKnownByItsName(t *testing.T) {
 	for name, want := range map[string]ModelFormat{
 		"a.obj": OBJ, "A.STL": STL, "scan.ply": PLY, "x.gltf": GLTF, "x.glb": GLTF,
-		"l.usd": USD, "l.usda": USD, "l.usdc": USD, "pkg.usdz": USDZ, "scene.DAE": DAE,
+		"l.usd": USD, "l.usda": USD, "l.usdc": USD, "pkg.usdz": USDZ, "scene.DAE": DAE, "shot.abc": ABC,
 	} {
 		if got, ok := ModelFormatOf(name); !ok || got != want {
 			t.Errorf("ModelFormatOf(%s) = %v, %v, want %v", name, got, ok, want)
@@ -60,6 +60,8 @@ func TestAModelFileIsKnownByItsNameAndType(t *testing.T) {
 		{"scene.dae", "application/xml", true},
 		{"scene.dae", "model/vnd.collada+xml", true},
 		{"scene.dae", "image/png", false},
+		{"shot.abc", mime.Unknown, true},
+		{"tune.abc", "text/vnd.abc", false},
 		{"cube.obj", "application/x-object", false},
 		{"layer.usda", "application/zip", false},
 		{"cube.png", "model/obj", false},
