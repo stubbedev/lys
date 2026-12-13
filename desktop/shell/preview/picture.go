@@ -122,7 +122,7 @@ func localPicture(dir, destination string) string {
 }
 
 // loadPicture decodes the picture at path whole within the budget, an
-// animated GIF, APNG or AVIF as every frame of its animation, in the
+// animated GIF, APNG, AVIF or HEIF as every frame of its animation, in the
 // orientation its file records.
 func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point, info Info) Content {
 	orient := func() exif.Orientation { return imagedecode.Orientation(path) }
@@ -312,7 +312,7 @@ func fileAnimationBytes(path string) (int64, bool, error) {
 	return need, animated, nil
 }
 
-// decodeAnimation decodes an animated GIF, APNG or AVIF on the Go heap,
+// decodeAnimation decodes an animated GIF, APNG, AVIF or HEIF on the Go heap,
 // every frame composited.
 func decodeAnimation(data []byte) (imagedecode.Decoded, error) {
 	img, err := imagedecode.DecodeAnimation(data)

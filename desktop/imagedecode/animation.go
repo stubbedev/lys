@@ -28,13 +28,14 @@ const (
 // errNotAnimation is a picture AnimationBytes finds no animation in.
 var errNotAnimation = errors.New("imagedecode: not an animation")
 
-// AnimationBytes is how many bytes decoding the animated GIF, APNG or
-// AVIF r holds from its start allocates when every frame is decoded, as
-// DecodeAnimation decodes one: the frames as the format stores them and
-// as they are composited over the canvas, and the canvas; for an AVIF
-// sequence the frames and what dav1d decodes them through. It is read
-// from the GIF's blocks, the PNG's chunks or the AVIF's container
-// before any pixel is. A picture of one frame, a file of any other
+// AnimationBytes is how many bytes decoding the animated GIF, APNG,
+// AVIF or HEIF r holds from its start allocates when every frame is
+// decoded, as DecodeAnimation decodes one: the frames as the format
+// stores them and as they are composited over the canvas, and the
+// canvas; for an AVIF or HEIF sequence the frames and what dav1d or the
+// HEVC decoder decodes them through. It is read from the GIF's blocks,
+// the PNG's chunks or the AVIF's or HEIF's container before any pixel
+// is. A picture of one frame, a file of any other
 // format, and one whose structure does not follow to its end are not
 // an animation (false): they decode as their first frame, as
 // DecodeAnimation decodes them. Only a read that fails is an error.
@@ -52,6 +53,8 @@ func AnimationBytes(r io.Reader) (int64, bool, error) {
 		n, err = apngAnimationBytes(br)
 	case avif.Is(magic):
 		n, err = avifAnimationBytes(br)
+	case isHEIF(magic):
+		n, err = heifAnimationBytes(br)
 	default:
 		return 0, false, nil
 	}
@@ -114,18 +117,30 @@ func avifAnimationBytes(br *bufio.Reader) (uint64, error) {
 	return addSat(frames, mulSat(intconv.Must[uint64](info.Streams), avifStreamBytes)), nil
 }
 
-// avifMinDelay floors an AVIF frame's display time, as render floors
-// an APNG's: a frame of no duration plays as fast as that.
-const avifMinDelay = 10 * time.Millisecond
+// animationMinDelay floors an AVIF or HEIF frame's display time, as
+// render floors an APNG's: a frame of no duration plays as fast as
+// that.
+const animationMinDelay = 10 * time.Millisecond
 
 // DecodeAnimation decodes image bytes as render.DecodeImage does, an
 // animated GIF or APNG to a *render.Animation and anything else to a
-// still image, and an AVIF image sequence to a *render.Animation of its
-// frames too.
+// still image, and an AVIF or HEIF image sequence to a
+// *render.Animation of its frames too.
 func DecodeAnimation(data []byte) (image.Image, error) {
-	if !avif.Is(data[:min(len(data), avifSniffBytes)]) {
-		return render.DecodeImage(data)
+	head := data[:min(len(data), avifSniffBytes)]
+	switch {
+	case avif.Is(head):
+		return decodeAVIFAnimation(data)
+	case isHEIF(head):
+		return decodeHEIFAnimation(data)
 	}
+	return render.DecodeImage(data)
+}
+
+// decodeAVIFAnimation decodes an AVIF file's image sequence to a
+// *render.Animation of its frames, and an AVIF file of one picture to
+// that picture.
+func decodeAVIFAnimation(data []byte) (image.Image, error) {
 	a, err := avif.DecodeAnimation(data)
 	if err != nil {
 		return nil, err
@@ -135,7 +150,7 @@ func DecodeAnimation(data []byte) (image.Image, error) {
 	}
 	out := &render.Animation{Frames: make([]render.AnimFrame, len(a.Frames)), Loops: a.Loops}
 	for i, f := range a.Frames {
-		out.Frames[i] = render.AnimFrame{Image: render.NewStillImage(asRGBA(f.Image)), Delay: max(f.Duration, avifMinDelay)}
+		out.Frames[i] = render.AnimFrame{Image: render.NewStillImage(asRGBA(f.Image)), Delay: max(f.Duration, animationMinDelay)}
 	}
 	return out, nil
 }
