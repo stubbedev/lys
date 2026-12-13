@@ -6,8 +6,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/userdb"
 )
@@ -37,20 +39,34 @@ func Current() (Account, error) {
 	return Lookup(context.Background(), userdb.SocketPath, userdb.UID(os.Getuid())) //nolint:gosec // a uid is never negative
 }
 
-// Lookup is uid's account, from the user database at socket.
+// Lookup is uid's account, from the user database at socket, its
+// avatar found on the host's filesystem.
 func Lookup(ctx context.Context, socket string, uid userdb.UID) (Account, error) {
+	return lookup(ctx, socket, hostRoot(), uid)
+}
+
+func lookup(ctx context.Context, socket string, root fs.FS, uid userdb.UID) (Account, error) {
 	u, err := userdb.LookupUID(ctx, socket, uid)
 	if err != nil {
 		return Account{}, fmt.Errorf("look up the account of uid %d: %w", uid, err)
 	}
-	return Account{Name: u.Name, RealName: cmp.Or(fullName(u.RealName), u.Name), Home: u.Home, Avatar: FindAvatar(u.Name, u.Home)}, nil
+	return Account{Name: u.Name, RealName: cmp.Or(fullName(u.RealName), u.Name), Home: u.Home, Avatar: findAvatar(root, u.Name, u.Home)}, nil
 }
 
-// FindAvatar is the first readable avatar for a login: lys's own, the
-// one AccountsService left behind, then ~/.face.
-func FindAvatar(name, home string) string {
+// FindAvatar is the first readable avatar for a login on the host's
+// filesystem: lys's own, the one AccountsService left behind, then
+// ~/.face.
+func FindAvatar(name, home string) string { return findAvatar(hostRoot(), name, home) }
+
+func hostRoot() fs.FS { return os.DirFS("/") }
+
+func findAvatar(root fs.FS, name, home string) string {
 	for _, candidate := range avatarCandidates(name, home) {
-		if f, err := os.Open(candidate); err == nil { //nolint:gosec // avatar lookup
+		rel, ok := strings.CutPrefix(candidate, "/")
+		if !ok || !fs.ValidPath(rel) {
+			continue
+		}
+		if f, err := root.Open(rel); err == nil {
 			_ = f.Close()
 			return candidate
 		}
@@ -58,6 +74,6 @@ func FindAvatar(name, home string) string {
 	return ""
 }
 
-var avatarCandidates = func(name, home string) []string {
+func avatarCandidates(name, home string) []string {
 	return []string{AvatarPath(name), filepath.Join(accountsServiceIcons, name), filepath.Join(home, ".face")}
 }

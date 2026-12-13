@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -16,33 +17,41 @@ import (
 // ~/.face; an unreadable or missing file is skipped; none at all is "".
 func TestFindAvatarOrder(t *testing.T) {
 	dir := t.TempDir()
-	lys := filepath.Join(dir, "lys", "ada")
-	service := filepath.Join(dir, "icons", "ada")
-	home := filepath.Join(dir, "home")
-	face := filepath.Join(home, ".face")
-	prev := avatarCandidates
-	avatarCandidates = func(string, string) []string { return []string{lys, service, face} }
-	t.Cleanup(func() { avatarCandidates = prev })
-	if got := FindAvatar("ada", home); got != "" {
+	root := os.DirFS(dir)
+	const home = "/home/ada"
+	lys, service, face := "/var/lib/lys/avatars/ada", "/var/lib/AccountsService/icons/ada", "/home/ada/.face"
+	if got := findAvatar(root, "ada", home); got != "" {
 		t.Errorf("no avatar = %q", got)
 	}
 	for _, p := range []string{face, service, lys} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte("png"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, p), []byte("png"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, step := range []struct{ want, then string }{{lys, lys}, {service, service}, {face, ""}} {
-		if got := FindAvatar("ada", home); got != step.want {
+		if got := findAvatar(root, "ada", home); got != step.want {
 			t.Errorf("avatar = %q, want %q", got, step.want)
 		}
 		if step.then != "" {
-			if err := os.Remove(step.then); err != nil {
+			if err := os.Remove(filepath.Join(dir, step.then)); err != nil {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func TestAHomeOutsideTheRootFindsNoFace(t *testing.T) {
+	root := fstest.MapFS{"home/ada/.face": {Data: []byte("png")}}
+	for _, home := range []string{"home/ada", "/home/ada/../../etc"} {
+		if got := findAvatar(root, "ada", home); got != "" {
+			t.Errorf("home %q: avatar = %q, want none", home, got)
+		}
+	}
+	if got := findAvatar(root, "ada", "/home/ada"); got != "/home/ada/.face" {
+		t.Errorf("avatar = %q, want /home/ada/.face", got)
 	}
 }
 
@@ -64,18 +73,15 @@ func TestLookupResolvesTheUIDsRecord(t *testing.T) {
 		{Name: "carol", UID: 70001, GID: 70001, RealName: "Carol Directory,Room 4", Home: "/home/carol"},
 		{Name: "dave", UID: 70002, GID: 70002, Home: "/home/dave"},
 	}})
-	prev := avatarCandidates
-	avatarCandidates = func(string, string) []string { return nil }
-	t.Cleanup(func() { avatarCandidates = prev })
 	for _, env := range []string{"", "mallory"} {
 		t.Setenv("USER", env)
-		acct, err := Lookup(t.Context(), socket, 70001)
+		acct, err := lookup(t.Context(), socket, fstest.MapFS{}, 70001)
 		if want := (Account{Name: "carol", RealName: "Carol Directory", Home: "/home/carol"}); err != nil || acct != want {
 			t.Errorf("$USER=%q: %+v, %v; want %+v", env, acct, err, want)
 		}
 	}
-	if acct, err := Lookup(t.Context(), socket, 70002); err != nil || acct.RealName != "dave" {
-		t.Errorf("no real name: %+v, %v; want the login name", acct, err)
+	if acct, err := lookup(t.Context(), socket, fstest.MapFS{"home/dave/.face": {}}, 70002); err != nil || acct.RealName != "dave" || acct.Avatar != "/home/dave/.face" {
+		t.Errorf("no real name: %+v, %v; want the login name and the face in the home", acct, err)
 	}
 }
 
