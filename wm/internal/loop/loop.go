@@ -43,7 +43,7 @@ func tokenOf(ev *unix.EpollEvent) token {
 
 type source struct {
 	fd      int
-	owned   bool
+	owner   fdOwner
 	handler func(Events) error
 }
 
@@ -92,7 +92,7 @@ func New() (*Loop, error) {
 		return nil, fmt.Errorf("loop: eventfd: %w", err)
 	}
 	l.mailboxFD = efd
-	if _, err := l.add(efd, true, Readable, l.drainMailbox); err != nil {
+	if _, err := l.add(efd, loopOwnsFD, Readable, l.drainMailbox); err != nil {
 		_ = unix.Close(efd)
 		_ = unix.Close(epfd)
 		return nil, err
@@ -138,7 +138,7 @@ func (m *Manual) NextTimer() (time.Duration, bool) {
 }
 
 func (m *Manual) NextFrame() (time.Duration, bool) {
-	return m.loop.nextDeadline(func(t *Timer) bool { return t.frame })
+	return m.loop.nextDeadline(func(t *Timer) bool { return t.kind == frameTimer })
 }
 
 func (m *Manual) WhenDry(f func()) {
@@ -167,7 +167,14 @@ func (l *Loop) deadline(d time.Duration) time.Duration {
 	return Monotonic() + max(d, 1)
 }
 
-func (l *Loop) add(fd int, owned bool, events Events, handler func(Events) error) (token, error) {
+type fdOwner uint8
+
+const (
+	callerOwnsFD fdOwner = iota
+	loopOwnsFD
+)
+
+func (l *Loop) add(fd int, owner fdOwner, events Events, handler func(Events) error) (token, error) {
 	if l.closed {
 		return 0, ErrClosed
 	}
@@ -180,7 +187,7 @@ func (l *Loop) add(fd int, owned bool, events Events, handler func(Events) error
 	if err := unix.EpollCtl(l.epfd, unix.EPOLL_CTL_ADD, fd, &ev); err != nil {
 		return 0, fmt.Errorf("loop: add fd %d: %w", fd, err)
 	}
-	l.sources[t] = &source{fd: fd, owned: owned, handler: handler}
+	l.sources[t] = &source{fd: fd, owner: owner, handler: handler}
 	l.watched[fd] = t
 	return t, nil
 }
@@ -208,7 +215,7 @@ func (l *Loop) remove(t token) error {
 	if err := unix.EpollCtl(l.epfd, unix.EPOLL_CTL_DEL, s.fd, nil); err != nil && !errors.Is(err, unix.EBADF) && !errors.Is(err, unix.ENOENT) {
 		errs = append(errs, fmt.Errorf("loop: remove fd %d: %w", s.fd, err))
 	}
-	if s.owned {
+	if s.owner == loopOwnsFD {
 		if err := unix.Close(s.fd); err != nil {
 			errs = append(errs, fmt.Errorf("loop: close fd %d: %w", s.fd, err))
 		}
@@ -222,7 +229,7 @@ type Source struct {
 }
 
 func (l *Loop) AddFD(fd int, events Events, handler func(Events) error) (*Source, error) {
-	t, err := l.add(fd, false, events, handler)
+	t, err := l.add(fd, callerOwnsFD, events, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +239,7 @@ func (l *Loop) AddFD(fd int, events Events, handler func(Events) error) (*Source
 func (l *Loop) Once(fd int, handler func() error) error {
 	var t token
 	var err error
-	t, err = l.add(fd, true, Readable, func(Events) error {
+	t, err = l.add(fd, loopOwnsFD, Readable, func(Events) error {
 		return errors.Join(l.remove(t), handler())
 	})
 	if err != nil {
@@ -250,15 +257,22 @@ func (s *Source) Remove() error {
 }
 
 type Timer struct {
-	loop      *Loop
-	handler   func() error
-	at        time.Duration
-	seq       uint64
-	armed     bool
-	frame     bool
-	afterRead bool
-	removed   bool
+	loop    *Loop
+	handler func() error
+	at      time.Duration
+	seq     uint64
+	armed   bool
+	kind    timerKind
+	removed bool
 }
+
+type timerKind uint8
+
+const (
+	plainTimer timerKind = iota
+	frameTimer
+	afterReadTimer
+)
 
 func (l *Loop) AddTimer(handler func() error) (*Timer, error) {
 	if l.closed {
@@ -270,27 +284,27 @@ func (l *Loop) AddTimer(handler func() error) (*Timer, error) {
 }
 
 func (t *Timer) Arm(d time.Duration) error {
-	return t.arm(d, false, false)
+	return t.arm(d, plainTimer)
 }
 
 func (t *Timer) ArmFrame(d time.Duration) error {
-	return t.arm(d, true, false)
+	return t.arm(d, frameTimer)
 }
 
 // ArmAfterRead arms t to fire only once a read of the fds the loop waited on
 // began at or after its deadline, so what a stalled dispatch left queued on
 // another fd lands first.
 func (t *Timer) ArmAfterRead(d time.Duration) error {
-	return t.arm(d, false, true)
+	return t.arm(d, afterReadTimer)
 }
 
-func (t *Timer) arm(d time.Duration, frame, afterRead bool) error {
+func (t *Timer) arm(d time.Duration, kind timerKind) error {
 	if t.removed {
 		return ErrClosed
 	}
 	l := t.loop
 	l.seq++
-	t.at, t.seq, t.armed, t.frame, t.afterRead = l.deadline(d), l.seq, true, frame, afterRead
+	t.at, t.seq, t.armed, t.kind = l.deadline(d), l.seq, true, kind
 	return nil
 }
 
@@ -333,7 +347,7 @@ func (l *Loop) fireTimers() (bool, error) {
 	now := l.Now()
 	l.due = l.due[:0]
 	for _, t := range l.timers {
-		if t.armed && t.at <= now && (!t.afterRead || l.read >= t.at) {
+		if t.armed && t.at <= now && (t.kind != afterReadTimer || l.read >= t.at) {
 			l.due = append(l.due, t)
 		}
 	}
