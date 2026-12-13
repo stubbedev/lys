@@ -22,32 +22,25 @@ func (c *cardList) validate() {
 // markUnique marks card i's identity with the error class and tooltip
 // while its unique key repeats another card's.
 func (c *cardList) markUnique(i int, cd *card) {
-	if c.spec.unique == "" || cd.identity == nil || i >= len(c.local) {
+	id := c.spec.identity
+	if id == nil || !id.unique || cd.identity == nil || i >= len(c.local) {
 		return
 	}
-	w, ok := cd.identity.(interface {
-		AddClass(...string)
-		RemoveClass(...string)
-		SetTooltip(string)
-	})
-	if !ok {
+	s, _ := c.local[i][id.key].(string)
+	if s != "" && c.keyCount(id.key, s) > 1 {
+		cd.identity.AddClass(css.Error)
+		cd.identity.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
 		return
 	}
-	s, _ := c.local[i][c.spec.unique].(string)
-	if s != "" && c.keyCount(s) > 1 {
-		w.AddClass(css.Error)
-		w.SetTooltip(locale.T().Get("settings-toast-preset-id-duplicate"))
-		return
-	}
-	w.RemoveClass(css.Error)
-	w.SetTooltip("")
+	cd.identity.RemoveClass(css.Error)
+	cd.identity.SetTooltip("")
 }
 
-// keyCount is how many items hold value under the list's unique key.
-func (c *cardList) keyCount(value string) int {
+// keyCount is how many items hold value under key.
+func (c *cardList) keyCount(key, value string) int {
 	n := 0
 	for _, m := range c.local {
-		if s, _ := m[c.spec.unique].(string); s == value {
+		if s, _ := m[key].(string); s == value {
 			n++
 		}
 	}

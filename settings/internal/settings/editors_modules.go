@@ -14,7 +14,7 @@ import (
 // name or pattern in the header, the icon picked and the color chosen; a
 // nameless override is not written, and an empty icon is unset.
 var trayOverrideList = cardRow(cardSpec{
-	identity: &cardField{key: "name", label: "settings-tray-override-name", fill: true, editor: func(k *kit, s slot) control {
+	identity: &identityField{key: "name", label: "settings-tray-override-name", fill: true, editor: func(k *kit, s slot) identityControl {
 		return newLiveText(k, s, locale.T().Get("settings-tray-name-placeholder"))
 	}},
 	fields: []cardField{
@@ -32,14 +32,14 @@ var trayOverrideList = cardRow(cardSpec{
 })
 
 var calendarList = cardRow(cardSpec{
-	identity: &cardField{key: "path", label: "settings-calendar-path", editor: func(k *kit, s slot) control { return newFolderEditor(k, s) }},
+	identity: &identityField{key: "path", label: "settings-calendar-path", editor: func(k *kit, s slot) identityControl { return newFolderEditor(k, s) }},
 	fields:   []cardField{{key: "color", label: "settings-calendar-color", editor: optionalColor}},
 	blank:    func() map[string]any { return map[string]any{"path": ""} },
 	keep:     func(item map[string]any) bool { path, _ := item["path"].(string); return path != "" },
 })
 
 var mailAccountList = cardRow(cardSpec{
-	identity: &cardField{key: "id", label: "settings-mail-account-id", fill: true, editor: func(k *kit, s slot) control {
+	identity: &identityField{key: "id", label: "settings-mail-account-id", fill: true, editor: func(k *kit, s slot) identityControl {
 		return newLiveText(k, s, "id")
 	}},
 	fields: []cardField{
@@ -72,8 +72,8 @@ func presetBlank(preset any) func() map[string]any {
 
 func presetNamed(item map[string]any) bool { name, _ := item["name"].(string); return name != "" }
 
-func presetName() *cardField {
-	return &cardField{key: "name", label: "settings-generator-preset-name", fill: true, editor: func(k *kit, s slot) control {
+func presetName() *identityField {
+	return &identityField{key: "name", label: "settings-generator-preset-name", fill: true, editor: func(k *kit, s slot) identityControl {
 		return newLiveText(k, s, "name")
 	}}
 }
@@ -117,8 +117,7 @@ var passphrasePresetList = cardRow(cardSpec{
 // in the header (a duplicate one flagged), the label and the icon; a
 // preset without an id is not stored, an empty label or icon is none.
 var toastPresetList = cardRow(cardSpec{
-	unique:   "id",
-	identity: &cardField{key: "id", label: "settings-toast-preset-id", fill: true, editor: func(k *kit, s slot) control { return newLiveText(k, s, "id") }},
+	identity: &identityField{key: "id", label: "settings-toast-preset-id", fill: true, unique: true, editor: func(k *kit, s slot) identityControl { return newLiveText(k, s, "id") }},
 	fields: []cardField{
 		{key: "label", label: "settings-toast-preset-label", editor: func(k *kit, s slot) control { return newLiveText(k, s, "label") }},
 		{key: "icon", label: "settings-toast-preset-icon", editor: func(k *kit, s slot) control { return newIconEditor(k, s) }},

@@ -29,6 +29,25 @@ type cardField struct {
 	fill       bool
 }
 
+// identityField is the field a card's header shows beside its label,
+// naming the item. A unique identity is a name no two items share: its
+// editor is marked while two do.
+type identityField struct {
+	key, label string
+	editor     func(k *kit, s slot) identityControl
+	fill       bool
+	unique     bool
+}
+
+// identityControl is an identity's editor, which a repeated unique name
+// marks with the error class and a tooltip.
+type identityControl interface {
+	control
+	AddClass(names ...string)
+	RemoveClass(names ...string)
+	SetTooltip(text string)
+}
+
 // build is the field's control over the item whose key slots field gives.
 func (f cardField) build(k *kit, field func(key string) slot) control {
 	if f.item != nil {
@@ -82,12 +101,11 @@ type cardSpec struct {
 	title func(item map[string]any, number int) string
 	// icon, when set, is the theme icon leading each card's title.
 	icon     func(item map[string]any) string
-	identity *cardField
+	identity *identityField
 	fields   []cardField
 	blank    func() map[string]any
 	keep     func(item map[string]any) bool
 	clean    func(item map[string]any) map[string]any
-	unique   string
 	clashKey string
 	// clashOthers, when set, are the values outside the list a card's
 	// clashKey value clashes with too, each named by what holds it.
@@ -207,7 +225,7 @@ type card struct {
 	// shown says the filter shows the card, which the place takes up
 	// when it is built.
 	shown    bool
-	identity control
+	identity identityControl
 	controls []control
 	clash    *widget.Box
 	clashMsg *widget.Label

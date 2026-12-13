@@ -65,15 +65,16 @@ func customCardSpec() cardSpec {
 	for _, p := range barItemSectionParts(customItemKeys(f), func(host) []actionChoice { return nil }) {
 		fields = append(fields, p.cardField(f))
 	}
+	id := f.identity("id")
+	id.unique = true
 	return cardSpec{
-		identity: f.identity("id"),
+		identity: id,
 		fields: append(fields,
 			filled(f.field("on-action")),
 			filled(f.field("class-format")),
 		),
 		blank:      func() map[string]any { return map[string]any{"id": ""} },
 		keep:       keyed("id"),
-		unique:     "id",
 		addKey:     "settings-custom-add",
 		searchable: true,
 		collapsed:  true,

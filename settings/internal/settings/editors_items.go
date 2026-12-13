@@ -63,10 +63,11 @@ func (f itemForm[T]) field(key string) cardField {
 	})
 }
 
-func (f itemForm[T]) identity(key string) *cardField {
-	c := f.with(key, func(k *kit, s slot, _ config.FieldMeta) control { return newLiveText(k, s, "") })
-	c.fill = true
-	return &c
+func (f itemForm[T]) identity(key string) *identityField {
+	f.meta(key)
+	return &identityField{key: key, label: f.label(key), fill: true, editor: func(k *kit, s slot) identityControl {
+		return newLiveText(k, f.shown(s, key), "")
+	}}
 }
 
 func (f itemForm[T]) group(label string, keys []string, build func(k *kit, slots []slot) control) cardField {
