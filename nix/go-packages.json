@@ -14113,6 +14113,7 @@
       "lib/wlr",
       "lib/wmipc",
       "lib/xdg",
+      "mail/mailapi",
       "power/attention",
       "power/autobrightness",
       "power/charge",
@@ -14258,7 +14259,6 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
-      "mail/mailapi",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
       "shell/internal/keytest",
@@ -18777,7 +18777,8 @@
     "testExternal": [
       "math/rand/v2",
       "path/filepath",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "wm/internal/outputmanagement": {
@@ -19959,7 +19960,6 @@
       "os",
       "path/filepath",
       "slices",
-      "strings",
       "time"
     ],
     "testImports": [
@@ -19973,6 +19973,7 @@
       "bytes",
       "regexp",
       "strconv",
+      "strings",
       "testing"
     ]
   },
@@ -20132,7 +20133,8 @@
     "testExternal": [
       "path/filepath",
       "slices",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "wm/internal/singlepixel": {
