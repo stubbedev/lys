@@ -218,7 +218,7 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 			})
 		}
 	}
-	want := []string{"docHelper.thumbnail: dochelper.Run(h.path)", "Thumbnailer.Picture: dochelper.DecodePicture(h.path)"}
+	want := []string{"docHelper.thumbnail: dochelper.Run(h.path)", "Thumbnailer.Picture: dochelper.DecodePicture(h.path)", "Thumbnailer.ModelPicture: dochelper.DecodePicture(h.path)"}
 	slices.Sort(calls)
 	slices.Sort(want)
 	if !slices.Equal(calls, want) {

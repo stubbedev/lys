@@ -217,25 +217,28 @@ func run(ctx context.Context, path string, args []string, timeout time.Duration)
 	return nil, failed
 }
 
-// DecodePicture has the helper at path decode the picture at input, of
-// at most maxPixels pixels, within timeout, writing its pixels to a
-// private directory of its own, removed after they are read into the
-// raster alloc makes (ReadPixels). What the helper says of a picture it
-// decoded (a colour profile it shows the picture without) is logged. A
-// raster made before a failure is the caller's to free.
-func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
-	return DecodeModelPicture(ctx, path, input, ModelView{}, maxPixels, timeout, alloc)
+// Picture is what a helper is asked to draw: the picture, or the 3D
+// model seen as View, at Input, of at most MaxPixels pixels. A picture's
+// View is the zero one.
+type Picture struct {
+	Input     string
+	View      ModelView
+	MaxPixels int
 }
 
-// DecodeModelPicture is DecodePicture of the 3D model at input seen as
-// view.
-func DecodeModelPicture(ctx context.Context, path, input string, view ModelView, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+// DecodePicture has the helper at path draw pic within timeout, writing
+// its pixels to a private directory of its own, removed after they are
+// read into the raster alloc makes (ReadPixels). What the helper says of
+// a picture it decoded (a colour profile it shows the picture without)
+// is logged. A raster made before a failure is the caller's to free.
+func DecodePicture(ctx context.Context, path string, pic Picture, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+	input, maxPixels := pic.Input, pic.MaxPixels
 	dir, err := os.MkdirTemp("", Program+"-")
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory, View: view}
+	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory, View: pic.View}
 	said, err := run(ctx, path, req.Args(), timeout)
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)

@@ -388,7 +388,7 @@ func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int, 
 	if err != nil {
 		return nil, err
 	}
-	return dochelper.DecodePicture(ctx, h.path, path, maxPixels, th.core.runTimeout, alloc)
+	return dochelper.DecodePicture(ctx, h.path, dochelper.Picture{Input: path, MaxPixels: maxPixels}, th.core.runTimeout, alloc)
 }
 
 // ModelPicture is the 3D model at path (dochelper.ModelFile) as the
@@ -399,7 +399,7 @@ func (th *Thumbnailer) ModelPicture(ctx context.Context, path string, view doche
 	if err != nil {
 		return nil, err
 	}
-	return dochelper.DecodeModelPicture(ctx, h.path, path, view, maxPixels, th.core.runTimeout, alloc)
+	return dochelper.DecodePicture(ctx, h.path, dochelper.Picture{Input: path, View: view, MaxPixels: maxPixels}, th.core.runTimeout, alloc)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a

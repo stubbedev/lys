@@ -103,7 +103,7 @@ func viaHelper(helper locate, path string) (image.Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s needs %s, which is not found: %w", path, dochelper.Program, err)
 	}
-	return dochelper.DecodePicture(context.Background(), exe, path, dochelper.MaxPictureBytes/4, dochelper.RequestTimeout, func(w, h int) (*image.RGBA, error) {
+	return dochelper.DecodePicture(context.Background(), exe, dochelper.Picture{Input: path, MaxPixels: dochelper.MaxPictureBytes / 4}, dochelper.RequestTimeout, func(w, h int) (*image.RGBA, error) {
 		return image.NewRGBA(image.Rect(0, 0, w, h)), nil
 	})
 }

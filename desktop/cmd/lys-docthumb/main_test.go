@@ -324,17 +324,17 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	pix, err := dochelper.DecodePicture(ctx, helperPath, psd, 1<<20, dochelper.RequestTimeout, heapRaster)
+	pix, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: psd, MaxPixels: 1 << 20}, dochelper.RequestTimeout, heapRaster)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if pix.Bounds().Size() != image.Pt(120, 40) || pix.RGBAAt(119, 39) != (color.RGBA{255, 255, 255, 255}) {
 		t.Errorf("the pixels are %v with %v at the corner", pix.Bounds().Size(), pix.RGBAAt(119, 39))
 	}
-	if _, err := dochelper.DecodePicture(ctx, helperPath, psd, 120*40-1, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrTooLarge) {
+	if _, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: psd, MaxPixels: 120*40 - 1}, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrTooLarge) {
 		t.Errorf("a document past the pixels asked for = %v, want ErrTooLarge", err)
 	}
-	if _, err := dochelper.DecodePicture(ctx, helperPath, damaged, 1<<20, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrDamaged) {
+	if _, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: damaged, MaxPixels: 1 << 20}, dochelper.RequestTimeout, heapRaster); !errors.Is(err, dochelper.ErrDamaged) {
 		t.Errorf("a damaged document = %v, want ErrDamaged", err)
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -371,21 +371,21 @@ func TestTheHelperDrawsAModel(t *testing.T) {
 	write("tri.mtl", "newmtl Red\nKd 1 0 0\nmap_Kd missing.png\n")
 	tri := write("tri.obj", "mtllib tri.mtl\nusemtl Red\nv -1 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n")
 	ctx := context.Background()
-	pix, err := dochelper.DecodePicture(ctx, helperPath, tri, 1<<22, dochelper.RequestTimeout, heapRaster)
+	pix, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: tri, MaxPixels: 1 << 22}, dochelper.RequestTimeout, heapRaster)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if size := pix.Bounds().Size(); size.X != 1600 || size.Y >= size.X {
 		t.Errorf("the triangle draws %v, want 1600 wide and less tall", size)
 	}
-	turned, err := dochelper.DecodeModelPicture(ctx, helperPath, tri, dochelper.ModelView{Yaw: 60}, 1<<22, dochelper.RequestTimeout, heapRaster)
+	turned, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: tri, View: dochelper.ModelView{Yaw: 60}, MaxPixels: 1 << 22}, dochelper.RequestTimeout, heapRaster)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if size := turned.Bounds().Size(); size == pix.Bounds().Size() || size.X >= 1600 && size.Y >= 1600 {
 		t.Errorf("the triangle turned draws %v, as it does unturned", size)
 	}
-	small, err := dochelper.DecodePicture(ctx, helperPath, tri, 100*100, dochelper.RequestTimeout, heapRaster)
+	small, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: tri, MaxPixels: 100 * 100}, dochelper.RequestTimeout, heapRaster)
 	if err != nil || small.Bounds().Dx() != 100 {
 		t.Errorf("within 100x100 pixels the triangle draws %v, %v", small.Bounds().Size(), err)
 	}
@@ -396,7 +396,7 @@ func TestTheHelperDrawsAModel(t *testing.T) {
 		"damaged.obj": {"v 0 0 0\nf 1 2 3\n", dochelper.ErrDamaged},
 		"draco.gltf":  {`{"asset":{"version":"2.0"},"extensionsRequired":["KHR_draco_mesh_compression"]}`, dochelper.ErrUnsupported},
 	} {
-		if _, err := dochelper.DecodePicture(ctx, helperPath, write(name, c.data), 1<<20, dochelper.RequestTimeout, heapRaster); !errors.Is(err, c.want) {
+		if _, err := dochelper.DecodePicture(ctx, helperPath, dochelper.Picture{Input: write(name, c.data), MaxPixels: 1 << 20}, dochelper.RequestTimeout, heapRaster); !errors.Is(err, c.want) {
 			t.Errorf("%s = %v, want %v", name, err, c.want)
 		}
 	}
