@@ -255,8 +255,8 @@ func stackFor(renderer Renderer, paths gpu.Paths) *namedStack {
 
 func secondaryAllocator(dev device, primary *Backend, stack *namedStack, canRender bool) (allocator, string) {
 	cpu := &copyAllocator{dev: dev, primary: primary.Renderer()}
-	p, ok := primary.alloc.(*gpuAllocator)
-	if !ok {
+	p := primary.shared
+	if p == nil {
 		return cpu, cpu.named(fmt.Sprintf("a CPU copy, since the primary renders with %T, which shares no buffers", primary.alloc))
 	}
 	own, how := ownBuffers(dev, blitFactory{primary: p, now: primary.now}, cpu, stack, canRender)

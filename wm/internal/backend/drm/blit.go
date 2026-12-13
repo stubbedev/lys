@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
-	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -19,15 +18,11 @@ import (
 )
 
 type blitAllocator struct {
-	primary      *gpuAllocator
-	local        *gpuAllocator
-	vk           *lgpu.Device
-	primaryVK    *vulkan.Renderer
-	closeVK      func()
-	copierLost   error
-	localLosses  lgpu.Losses
-	copierLosses lgpu.Losses
-	now          func() time.Duration
+	primary     *gpuAllocator
+	local       *gpuAllocator
+	vk          *vulkan.Renderer
+	localLosses lgpu.Losses
+	now         func() time.Duration
 }
 
 type blitFactory struct {
@@ -40,21 +35,11 @@ func (f blitFactory) blit(local *gpuAllocator) *blitAllocator {
 }
 
 func (a *blitAllocator) copier() *lgpu.Device {
-	if a.primaryVK != nil {
-		return a.primaryVK.Device()
-	}
-	return a.vk
+	return a.vk.Device()
 }
 
 func (a *blitAllocator) copies() bool {
-	return a.vk != nil || a.primaryVK != nil
-}
-
-func (a *blitAllocator) onCopier(err error) error {
-	if a.primaryVK == nil && a.copierLost == nil && backend.GPULost(err) {
-		a.copierLost = err
-	}
-	return err
+	return a.vk != nil
 }
 
 func (a *blitAllocator) renderer() render.Renderer {
@@ -82,12 +67,12 @@ func (a *blitAllocator) importCopy(s *shared) error {
 	s.src, s.dst, s.on = nil, nil, nil
 	src, err := d.ImportTarget(s.frame.Dmabuf())
 	if err != nil {
-		return fmt.Errorf("copy from the frame with Vulkan: %w", a.onCopier(err))
+		return fmt.Errorf("copy from the frame with Vulkan: %w", err)
 	}
 	dst, err := d.ImportLinear(s.lin.Dmabuf())
 	if err != nil {
 		src.Close()
-		return fmt.Errorf("copy into the linear buffer with Vulkan: %w", a.onCopier(err))
+		return fmt.Errorf("copy into the linear buffer with Vulkan: %w", err)
 	}
 	s.src, s.dst, s.on = src, dst, d
 	return nil
@@ -164,13 +149,7 @@ func (a *blitAllocator) shareCopied(size image.Point, format fourcc.Format) (*sh
 				return err
 			}
 		}
-		if a.primaryVK != nil {
-			return a.primaryVK.CopyToLinear(s.dst, s.src, all)
-		}
-		if err := handOver(a.primaryDone, a.vk.SyncFiles(), a.vk.WaitSyncFile); err != nil {
-			return a.onCopier(err)
-		}
-		return a.onCopier(a.vk.CopyToLinear(s.dst, s.src, all))
+		return a.vk.CopyToLinear(s.dst, s.src, all)
 	}
 	return s, nil
 }
@@ -209,17 +188,10 @@ func (a *blitAllocator) primaryDone(native bool) (int, error) {
 }
 
 func (a *blitAllocator) vkDone(native bool) (int, error) {
-	if r := a.primaryVK; r != nil {
-		if native && r.NativeFences() {
-			return r.SyncFile()
-		}
-		return -1, r.Finish()
+	if native && a.vk.NativeFences() {
+		return a.vk.SyncFile()
 	}
-	if native && a.vk.SyncFiles() {
-		fd, err := a.vk.SyncFile()
-		return fd, a.onCopier(err)
-	}
-	return -1, a.onCopier(a.vk.Finish())
+	return -1, a.vk.Finish()
 }
 
 func handOver(done func(native bool) (int, error), native bool, wait func(fd int) error) error {
@@ -238,40 +210,16 @@ func (a *blitAllocator) probe() error {
 	return s.release()
 }
 
-func (a *blitAllocator) openCopier() error {
-	if r, ok := a.primary.gpu.(*vulkan.Renderer); ok {
-		a.primaryVK, a.closeVK = r, func() {}
-		return nil
-	}
-	main, err := a.primary.gpu.MainDevice()
-	if err != nil {
-		return err
-	}
-	d, err := lgpu.OpenNode(xdg.OS, main)
-	if err != nil {
-		return fmt.Errorf("open the primary GPU with Vulkan: %w", err)
-	}
-	a.vk, a.closeVK = d, d.Close
-	return nil
-}
-
 func (a *blitAllocator) copyThroughVulkan() error {
-	if err := a.openCopier(); err != nil {
-		return err
+	if a.primary.vk == nil {
+		return fmt.Errorf("the primary GPU renders with %T, not Vulkan", a.primary.gpu)
 	}
+	a.vk = a.primary.vk
 	if err := a.probe(); err != nil {
-		a.closeCopier()
+		a.vk = nil
 		return err
 	}
 	return nil
-}
-
-func (a *blitAllocator) closeCopier() {
-	if !a.copies() {
-		return
-	}
-	a.closeVK()
-	a.vk, a.primaryVK, a.closeVK = nil, nil, nil
 }
 
 func (a *blitAllocator) allocate(size image.Point, l layout) (*scanout, error) {
@@ -302,28 +250,17 @@ func (a *blitAllocator) blit(s *shared, dst render.Target, size image.Point) err
 }
 
 func (a *blitAllocator) recoverDevices() error {
-	var errs []error
-	if lost := a.local.gpu.Lost(); lost != nil {
-		if !a.localLosses.Record(loop.Instant(a.now()), lost) {
-			return fmt.Errorf("%w: the GPU of %s was reset %d times within %v: %w", backend.ErrDeviceLost, a.local.path, a.localLosses.Count(), lgpu.LossWindow, a.localLosses.Err())
-		}
-		if err := a.local.gpu.Recover(); err != nil {
-			return fmt.Errorf("%w: rebuild the renderer of %s after a GPU reset: %w", backend.ErrDeviceLost, a.local.path, errors.Join(lost, err))
-		}
-		errs = append(errs, fmt.Errorf("drm: the GPU of %s was reset and its renderer rebuilt: %w", a.local.path, lost))
+	lost := a.local.gpu.Lost()
+	if lost == nil {
+		return nil
 	}
-	if lost := a.copierLost; lost != nil {
-		a.copierLost = nil
-		if !a.copierLosses.Record(loop.Instant(a.now()), lost) {
-			return fmt.Errorf("%w: the primary GPU's Vulkan copier was lost %d times within %v: %w", backend.ErrDeviceLost, a.copierLosses.Count(), lgpu.LossWindow, a.copierLosses.Err())
-		}
-		a.closeCopier()
-		if err := a.openCopier(); err != nil {
-			return fmt.Errorf("%w: reopen the primary GPU's Vulkan copier after a device loss: %w", backend.ErrDeviceLost, errors.Join(lost, err))
-		}
-		errs = append(errs, fmt.Errorf("drm: the primary GPU's Vulkan copier was lost and reopened: %w", lost))
+	if !a.localLosses.Record(loop.Instant(a.now()), lost) {
+		return fmt.Errorf("%w: the GPU of %s was reset %d times within %v: %w", backend.ErrDeviceLost, a.local.path, a.localLosses.Count(), lgpu.LossWindow, a.localLosses.Err())
 	}
-	return errors.Join(errs...)
+	if err := a.local.gpu.Recover(); err != nil {
+		return fmt.Errorf("%w: rebuild the renderer of %s after a GPU reset: %w", backend.ErrDeviceLost, a.local.path, errors.Join(lost, err))
+	}
+	return fmt.Errorf("drm: the GPU of %s was reset and its renderer rebuilt: %w", a.local.path, lost)
 }
 
 func (a *blitAllocator) blitOnce(s *shared, dst render.Target, size image.Point) error {
@@ -350,6 +287,6 @@ func (a *blitAllocator) blitOnce(s *shared, dst render.Target, size image.Point)
 }
 
 func (a *blitAllocator) close() error {
-	a.closeCopier()
+	a.vk = nil
 	return a.local.close()
 }

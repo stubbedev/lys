@@ -27,7 +27,6 @@ type gpuRenderer interface {
 	ImportTarget(b gpu.DMABUF) (render.ReadTarget, error)
 	TargetRowAlignment() int
 	ImportTexture(b gpu.DMABUF) (render.Texture, error)
-	MainDevice() (uint64, error)
 	NativeFences() bool
 	SyncFile() (int, error)
 	WaitFence(fd int) error
@@ -40,6 +39,7 @@ type gpuAllocator struct {
 	modifiers bool
 	mem       memory
 	gpu       gpuRenderer
+	vk        *vulkan.Renderer
 	closeGPU  func() error
 }
 
@@ -118,7 +118,7 @@ func newGBMAllocator(dev device, paths gpu.Paths, filesOf func(device) ([]func()
 		return nil, err
 	}
 	allocator := func(s gbmFile) *gpuAllocator {
-		return &gpuAllocator{dev: dev, path: dev.Path(), modifiers: modifiers, mem: gbmMemory{gbm: s.gbm, gpu: r, drawer: drawer}, gpu: r, closeGPU: func() error { return errors.Join(r.Close(), s.close()) }}
+		return &gpuAllocator{dev: dev, path: dev.Path(), modifiers: modifiers, mem: gbmMemory{gbm: s.gbm, gpu: r, drawer: drawer}, gpu: r, vk: r, closeGPU: func() error { return errors.Join(r.Close(), s.close()) }}
 	}
 	s, err := openGBMOnFile(files, func(fd int) (gbmFile, error) { return gbmOn(fd, paths) }, func(s gbmFile) error { return allocator(s).probe() })
 	if err != nil {
@@ -308,7 +308,7 @@ type Options struct {
 	Master   Master
 }
 
-func primaryAllocator(dev device, opts Options) (allocator, error) {
+func primaryAllocator(dev device, opts Options) (*gpuAllocator, error) {
 	if opts.Renderer == Lavapipe {
 		return newLavapipeAllocator(dev, opts.Paths)
 	}
@@ -327,6 +327,10 @@ func New(l *loop.Loop, dev *kdrm.Device, opts Options) (*Backend, error) {
 	b, err := newBackend(l, own, alloc, opts)
 	if err != nil {
 		return nil, errors.Join(err, alloc.close())
+	}
+	b.shared = alloc
+	if !alloc.gpu.NativeFences() {
+		opts.Report(fmt.Errorf("drm: %T has no native fences, so every frame blocks the compositor until the GPU has finished it", alloc.gpu))
 	}
 	return b, nil
 }

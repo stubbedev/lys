@@ -57,13 +57,12 @@ type sharedTexture struct {
 
 type fakeRenderer struct {
 	*soft.Renderer
-	imported  []sharedTexture
-	world     *blitWorld
-	name      string
-	native    bool
-	unlinear  bool
-	mainError error
-	rows      int
+	imported []sharedTexture
+	world    *blitWorld
+	name     string
+	native   bool
+	unlinear bool
+	rows     int
 }
 
 func (r *fakeRenderer) RenderableModifiers(fourcc.Format) ([]fourcc.Modifier, error) {
@@ -95,8 +94,6 @@ func (r *fakeRenderer) Begin(target render.Target, damage render.Region, carry .
 	return r.Renderer.Begin(target, damage, carry...)
 }
 
-func (r *fakeRenderer) MainDevice() (uint64, error) { return 0, r.mainError }
-
 func (r *fakeRenderer) TargetRowAlignment() int { return r.rows }
 
 func (r *fakeRenderer) NativeFences() bool { return r.native }
@@ -117,7 +114,7 @@ func (r *fakeRenderer) Finish() error {
 }
 
 func fakeStack(world *blitWorld, name string, native bool) *gpuAllocator {
-	r := &fakeRenderer{Renderer: soft.New(), world: world, name: name, native: native, mainError: errors.New("this fake opens no Vulkan device"), rows: 1}
+	r := &fakeRenderer{Renderer: soft.New(), world: world, name: name, native: native, rows: 1}
 	return &gpuAllocator{dev: device{kernel: &fakeDevice{}}, path: "/dev/dri/" + name, mem: gbmMemory{gbm: fakeGBM{world}, gpu: r}, gpu: r, closeGPU: func() error { return nil }}
 }
 
@@ -173,7 +170,8 @@ func TestABlitShowsTheFrameThePrimaryDrewWhicheverRendererEachCardRuns(t *testin
 
 func TestASecondaryStaysOnTheFirstStackItsCardRuns(t *testing.T) {
 	world := &blitWorld{memory: map[int]*soft.Buffer{}}
-	primary := &Backend{alloc: fakeStack(world, "primary", true)}
+	shared := fakeStack(world, "primary", true)
+	primary := &Backend{alloc: shared, shared: shared}
 	dev := device{kernel: kdrm.FromFD(-1, "/dev/dri/card1")}
 	vulkanStack := &namedStack{"Vulkan", func(device) (*gpuAllocator, error) { return fakeStack(world, "local", true), nil }}
 	noVulkan := &namedStack{"Vulkan", func(device) (*gpuAllocator, error) { return nil, errors.New("no Vulkan driver") }}
@@ -191,7 +189,7 @@ func TestASecondaryStaysOnTheFirstStackItsCardRuns(t *testing.T) {
 		{"a card without Vulkan takes the CPU copy", primary, noVulkan, true, false, []string{"a CPU copy", "no Vulkan driver"}},
 		{"a card beside a primary on the CPU takes the CPU copy", primary, nil, true, false, []string{"the primary GPU's linear buffers, or, where card1 refuses them, a CPU copy, since the primary renders on the CPU"}},
 		{"a card without a render node takes the CPU copy", primary, vulkanStack, false, false, []string{"a CPU copy", "no render node"}},
-		{"GPUs that share no buffer take the CPU copy", &Backend{alloc: unlinear}, vulkanStack, true, false, []string{"a CPU copy", "share no buffer", "renders into no linear buffer", "opens no Vulkan device"}},
+		{"GPUs that share no buffer take the CPU copy", &Backend{alloc: unlinear, shared: unlinear}, vulkanStack, true, false, []string{"a CPU copy", "share no buffer", "renders into no linear buffer", "renders with *drm.fakeRenderer, not Vulkan"}},
 		{"a primary that is no GPU stack takes the CPU copy", &Backend{alloc: &copyAllocator{primary: soft.New()}}, vulkanStack, true, false, []string{"a CPU copy", "shares no buffers"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
