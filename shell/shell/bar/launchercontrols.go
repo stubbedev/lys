@@ -76,13 +76,18 @@ func noErr(fn func()) search.RunNow {
 	}
 }
 
-// toggleTitle is the title and icon of a switch, saying what choosing it
-// does.
-func toggleTitle(on bool, onKey, offKey, onIcon, offIcon string) (string, string) {
+// toggleFace is how a quick toggle says what choosing it does: the
+// message and icon of turning it on, and of turning it off.
+type toggleFace struct {
+	onKey, onIcon, offKey, offIcon string
+}
+
+// title is the toggle's title and icon while on is its state.
+func (f toggleFace) title(on bool) (string, string) {
 	if on {
-		return i18n.T(offKey), offIcon
+		return i18n.T(f.offKey), f.offIcon
 	}
-	return i18n.T(onKey), onIcon
+	return i18n.T(f.onKey), f.onIcon
 }
 
 // toggles are the quick toggles, each saying what choosing it does now.
@@ -96,7 +101,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	}
 	if s.dnd != nil {
 		on := s.dnd.DND()
-		title, icon := toggleTitle(on, "launcher-control-dnd-on", "launcher-control-dnd-off", "ld-bell-off-symbolic", "ld-bell-symbolic")
+		title, icon := toggleFace{onKey: "launcher-control-dnd-on", onIcon: "ld-bell-off-symbolic", offKey: "launcher-control-dnd-off", offIcon: "ld-bell-symbolic"}.title(on)
 		out = append(out, search.Control{
 			ID: "dnd", Title: title, Keywords: "dnd notifications silence quiet focus mute", Icon: icon,
 			Effect: noErr(func() { s.dnd.SetDND(!on) }),
@@ -107,7 +112,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 		if err != nil {
 			log.Printf("launcher: reading the Wi-Fi state: %v", err)
 		} else {
-			title, icon := toggleTitle(on, "launcher-control-wifi-on", "launcher-control-wifi-off", "ld-wifi-symbolic", "ld-wifi-off-symbolic")
+			title, icon := toggleFace{onKey: "launcher-control-wifi-on", onIcon: "ld-wifi-symbolic", offKey: "launcher-control-wifi-off", offIcon: "ld-wifi-off-symbolic"}.title(on)
 			out = append(out, search.Control{
 				ID: "wifi", Title: title, Keywords: "wifi wireless network internet", Icon: icon,
 				Effect: search.RunNow(func(ctx context.Context) error { return s.wifi.SetEnabled(ctx, !on) }),
@@ -116,7 +121,7 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 	}
 	if s.bluetooth != nil {
 		if st := s.bluetooth.State(); st.Available {
-			title, icon := toggleTitle(st.Enabled, "launcher-control-bluetooth-on", "launcher-control-bluetooth-off", "ld-bluetooth-symbolic", "ld-bluetooth-off-symbolic")
+			title, icon := toggleFace{onKey: "launcher-control-bluetooth-on", onIcon: "ld-bluetooth-symbolic", offKey: "launcher-control-bluetooth-off", offIcon: "ld-bluetooth-off-symbolic"}.title(st.Enabled)
 			change := s.bluetooth.Enable
 			if st.Enabled {
 				change = s.bluetooth.Disable
