@@ -8029,7 +8029,8 @@
   },
   "lib/v4l2": {
     "imports": [
-      "lib/intconv"
+      "lib/intconv",
+      "lib/media/mjpeg"
     ],
     "external": [
       "bytes",
@@ -8049,6 +8050,7 @@
       "unsafe"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [
