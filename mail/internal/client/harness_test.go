@@ -241,7 +241,8 @@ type harness struct {
 	qmu     sync.Mutex
 	stopped bool
 	drained chan struct{}
-	spawned atomic.Int64
+	running atomic.Int64
+	started atomic.Int64
 	work    sync.WaitGroup
 	windows []*fakeWindow
 }
@@ -303,9 +304,10 @@ func (hs *harness) Invoke(fn func()) {
 }
 
 func (hs *harness) Spawn(fn func()) {
-	hs.spawned.Add(1)
+	hs.started.Add(1)
+	hs.running.Add(1)
 	hs.work.Go(func() {
-		defer hs.spawned.Add(-1)
+		defer hs.running.Add(-1)
 		fn()
 	})
 }
@@ -357,11 +359,10 @@ func (hs *harness) flush() {
 func (hs *harness) settle() {
 	hs.t.Helper()
 	waittest.Until(hs.t, func() bool {
-		idle := hs.spawned.Load() == 0
+		started, idle := hs.started.Load(), hs.running.Load() == 0
 		hs.flush()
-		return idle && hs.spawned.Load() == 0
+		return idle && hs.started.Load() == started
 	}, "the mail client to settle")
-	hs.flush()
 }
 
 func (hs *harness) do(fn func()) {
