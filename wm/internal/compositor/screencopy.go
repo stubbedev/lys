@@ -75,7 +75,7 @@ func (m screencopyManager) frame(mgr *swsc.ZwlrScreencopyManagerV1, res *swsc.Zw
 		if logical != (image.Rectangle{}) {
 			logical = logical.Sub(o.Position())
 		}
-		source = outputRegionSource{o, m.c.captureRegion(o, logical)}
+		source = outputRegionSource{output: o, region: m.c.captureRegion(o, logical)}
 		since = m.c.screencopyDamageOf(mgr, o)
 	}
 	f := &copyFrame{c: m.c, events: wlrFrame{res}, source: source, cursor: cursor, since: since}
@@ -107,6 +107,7 @@ func (c *Compositor) noteScreencopyDamage(o *output.Output, damage *region.Set) 
 }
 
 type outputRegionSource struct {
+	noSubject
 	output *output.Output
 	region image.Rectangle
 }
@@ -280,7 +281,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 	clear, draw := f.source.paint(f.c, o, area, f.cursor, f.kind)
 	k := &capture{output: o, size: f.size, clear: clear, draw: draw, target: target, update: wholeUpdate{}}
 	f.start(k)
-	window, isWindow := f.source.(windowSource)
+	window := f.source.capturedWindow()
 	if f.since != nil {
 		if waitForDamage {
 			addDamage(&f.damage, &f.since.damage, area)
@@ -292,7 +293,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 	}
 	if waitForDamage {
 		k.waits = func(d *region.Set) bool {
-			if !isWindow {
+			if window == nil {
 				addDamage(&f.damage, d, area)
 			}
 			return f.damage.Empty() && !f.committed
@@ -317,8 +318,8 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 		}
 		ts := wire.TimespecOf(at)
 		errs = append(errs, f.events.SendReady(ts.SecHi, ts.SecLo, ts.Nsec))
-		if isWindow {
-			errs = append(errs, f.c.captured(window.window, at))
+		if window != nil {
+			errs = append(errs, f.c.captured(window, at))
 		}
 		return errors.Join(errs...)
 	}
@@ -341,11 +342,11 @@ func (f *copyFrame) target(wl *sw.WlBuffer) (captureTarget, error) {
 func (c *Compositor) noteWindowCopies(s *surface.Surface, reshaped bool) error {
 	var errs []error
 	for _, f := range c.windowCopies {
-		src, ok := f.source.(windowSource)
-		if !ok || f.state != frameCapturing || src.window.output == nil || !c.inWindow(src.window, s) {
+		w := f.source.capturedWindow()
+		if w == nil || f.state != frameCapturing || w.output == nil || !c.inWindow(w, s) {
 			continue
 		}
-		c.windowCommitDamage(src.window, s, f.kind, reshaped, f.damage.Add)
+		c.windowCommitDamage(w, s, f.kind, reshaped, f.damage.Add)
 		f.committed = true
 		if o := f.pending.output; c.sceneOf(o).replayable() {
 			errs = append(errs, c.wakeCaptures(o))

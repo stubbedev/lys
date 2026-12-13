@@ -22,9 +22,9 @@ type castTarget struct {
 	output *output.Output
 }
 
-type dynamicSource struct{}
+type dynamicSource struct{ noSubject }
 
-type noneSource struct{}
+type noneSource struct{ noSubject }
 
 func (c *Compositor) addDynamicCapture(d *server.Display) error {
 	_, err := d.AddGlobal(sldc.LysDynamicCaptureSourceManagerV1Interface, dynamicCaptureVersion, func(cl *server.Client, id wire.ObjectID, version uint32) error {
@@ -52,8 +52,12 @@ func (c *Compositor) castSource() captureSource {
 	return noneSource{}
 }
 
+func (dynamicSource) followsCast() bool {
+	return true
+}
+
 func (c *Compositor) resolved(src captureSource) captureSource {
-	if _, dynamic := src.(dynamicSource); dynamic {
+	if src.followsCast() {
 		return c.castSource()
 	}
 	return src
@@ -61,7 +65,7 @@ func (c *Compositor) resolved(src captureSource) captureSource {
 
 func (dynamicSource) area(c *Compositor) (*output.Output, image.Rectangle, bool) {
 	o, area, ok := c.castSource().area(c)
-	if _, none := c.castSource().(noneSource); !none && ok && !area.Empty() {
+	if ok && !area.Empty() {
 		c.castSize = area.Size()
 	}
 	return o, area, ok
@@ -118,7 +122,7 @@ func (c *Compositor) setCastTarget(t castTarget) error {
 	c.stateChanged()
 	var errs []error
 	for _, s := range c.captureSessions {
-		if _, dynamic := s.source.(dynamicSource); !dynamic || s.stopped {
+		if !s.source.followsCast() || s.stopped {
 			continue
 		}
 		errs = append(errs, s.sync())
@@ -142,11 +146,12 @@ func (c *Compositor) castGone(w *window, o *output.Output) error {
 }
 
 func (c *Compositor) ipcCastTarget() ipc.CastTarget {
-	switch src := c.castSource().(type) {
-	case windowSource:
-		return ipc.CastTarget{Kind: ipc.CastWindow, Window: src.window.id}
-	case outputSource:
-		return ipc.CastTarget{Kind: ipc.CastOutput, Output: src.output.Backend().Name()}
+	src := c.castSource()
+	if w := src.capturedWindow(); w != nil {
+		return ipc.CastTarget{Kind: ipc.CastWindow, Window: w.id}
+	}
+	if o := src.capturedOutput(); o != nil {
+		return ipc.CastTarget{Kind: ipc.CastOutput, Output: o.Backend().Name()}
 	}
 	return ipc.CastTarget{Kind: ipc.CastNone}
 }

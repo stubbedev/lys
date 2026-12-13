@@ -34,15 +34,41 @@ const (
 type captureSource interface {
 	area(c *Compositor) (*output.Output, image.Rectangle, bool)
 	paint(c *Compositor, o *output.Output, area image.Rectangle, cursor bool, kind wm.CaptureKind) (render.Color, func(render.Pass) error)
+	capturedWindow() *window
+	capturedOutput() *output.Output
+	followsCast() bool
 }
 
 type outputSource struct{ output *output.Output }
 
 type windowSource struct{ window *window }
 
-type cursorSource struct{ session *cursorSession }
+type cursorSource struct {
+	noSubject
+	session *cursorSession
+}
 
-type goneSource struct{}
+type goneSource struct{ noSubject }
+
+type noSubject struct{}
+
+func (noSubject) capturedWindow() *window { return nil }
+
+func (noSubject) capturedOutput() *output.Output { return nil }
+
+func (noSubject) followsCast() bool { return false }
+
+func (outputSource) capturedWindow() *window { return nil }
+
+func (src outputSource) capturedOutput() *output.Output { return src.output }
+
+func (outputSource) followsCast() bool { return false }
+
+func (src windowSource) capturedWindow() *window { return src.window }
+
+func (windowSource) capturedOutput() *output.Output { return nil }
+
+func (windowSource) followsCast() bool { return false }
 
 type sourceHandle struct{ source captureSource }
 
@@ -214,7 +240,7 @@ func (k *cursorSession) GetCaptureSession(obj *seic.ExtImageCopyCaptureCursorSes
 	if k.capture != nil {
 		return nil, obj.ProtocolError(seic.ExtImageCopyCaptureCursorSessionV1ErrorDuplicateSession, "the cursor session already has a capture session")
 	}
-	s, err := k.c.openCaptureSession(&captureSession{c: k.c, cl: k.cl, res: res, offer: k.offer, source: cursorSource{k}})
+	s, err := k.c.openCaptureSession(&captureSession{c: k.c, cl: k.cl, res: res, offer: k.offer, source: cursorSource{session: k}})
 	k.capture = s
 	return s, err
 }
@@ -372,8 +398,8 @@ func (s *captureSession) sync() error {
 }
 
 func (s *captureSession) noteDamage(o *output.Output, frame *region.Set, cursorOnly bool) {
-	src, ok := s.c.resolved(s.source).(outputSource)
-	if s.stopped || !ok || src.output != o || (cursorOnly && (!s.cursor || s.showsCursor(o))) {
+	src := s.c.resolved(s.source).capturedOutput()
+	if s.stopped || src == nil || src != o || (cursorOnly && (!s.cursor || s.showsCursor(o))) {
 		return
 	}
 	_, area, ok := s.target()
@@ -412,15 +438,15 @@ func (c *Compositor) noteCommit(sf *surface.Surface, reshaped bool) error {
 	var errs []error
 	errs = append(errs, c.noteWindowCopies(sf, reshaped))
 	for _, s := range c.captureSessions {
-		src, ok := c.resolved(s.source).(windowSource)
-		if !ok || s.stopped || !c.inWindow(src.window, sf) || s.kind == wm.Screencast && c.decision(src.window).BlockOutFrom.Blocks(s.kind) {
+		w := c.resolved(s.source).capturedWindow()
+		if w == nil || s.stopped || !c.inWindow(w, sf) || s.kind == wm.Screencast && c.decision(w).BlockOutFrom.Blocks(s.kind) {
 			continue
 		}
 		o, area, ok := s.target()
 		if !ok || area.Empty() {
 			continue
 		}
-		c.windowCommitDamage(src.window, sf, s.kind, reshaped, s.damage.Add)
+		c.windowCommitDamage(w, sf, s.kind, reshaped, s.damage.Add)
 		s.committed = true
 		errs = append(errs, c.wakeCaptures(o))
 	}
@@ -452,7 +478,7 @@ func (c *Compositor) noteCursor(o *output.Output, repaint bool) error {
 			}
 		}
 		s.cursorAt = shot
-		if _, window := c.resolved(s.source).(windowSource); window || !repaint {
+		if c.resolved(s.source).capturedWindow() != nil || !repaint {
 			errs = append(errs, c.wakeCaptures(o))
 		}
 	}
@@ -593,8 +619,8 @@ func (f *captureFrame) run() error {
 	}
 	k.done = func(at time.Duration, err error) error {
 		if err == nil {
-			if src, ok := s.c.resolved(s.source).(windowSource); ok {
-				return errors.Join(f.ready(at, damage), s.c.captured(src.window, at))
+			if w := s.c.resolved(s.source).capturedWindow(); w != nil {
+				return errors.Join(f.ready(at, damage), s.c.captured(w, at))
 			}
 			return f.ready(at, damage)
 		}

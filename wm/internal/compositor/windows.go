@@ -929,13 +929,8 @@ func (c *Compositor) clientMaximize(w *window, on bool) error {
 
 func (c *Compositor) shared(w *window) bool {
 	return slices.ContainsFunc(c.captureSessions, func(s *captureSession) bool {
-		switch src := s.source.(type) {
-		case windowSource:
-			return src.window == w
-		case outputSource:
-			return src.output == w.output
-		}
-		return false
+		o := s.source.capturedOutput()
+		return s.source.capturedWindow() == w || o != nil && o == w.output
 	})
 }
 
