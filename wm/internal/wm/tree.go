@@ -358,14 +358,12 @@ func (t *Tree) wrapAt(groups []*Group, idx []int, layout Layout, ephemeral bool)
 	parent.Children[at].Node = g
 }
 
-func shouldCollapse(g *Group, rootGroup bool, policy CollapsePolicy) bool {
+func shouldCollapse(g *Group, policy CollapsePolicy) bool {
 	if len(g.Children) != 1 || g.Layout == Scrolled {
 		return false
 	}
 	child, isGroup := g.Children[0].Node.(*Group)
 	switch {
-	case rootGroup && !isGroup:
-		return false
 	case policy == CollapseSingleNodeGroups, g.ephemeral == ephemeralActive:
 		return true
 	case policy == CollapseEmptySplits && g.Layout.split():
@@ -384,8 +382,10 @@ func (t *Tree) collapse(groups []*Group, idx []int, policy CollapsePolicy) {
 			switch {
 			case len(g.Children) == 0:
 				t.root = nil
-			case shouldCollapse(g, true, policy):
-				t.root, _ = g.Children[0].Node.(*Group)
+			case shouldCollapse(g, policy):
+				if child, ok := g.Children[0].Node.(*Group); ok {
+					t.root = child
+				}
 			}
 			return
 		}
@@ -393,7 +393,7 @@ func (t *Tree) collapse(groups []*Group, idx []int, policy CollapsePolicy) {
 		switch {
 		case len(g.Children) == 0:
 			parent.remove(at)
-		case shouldCollapse(g, false, policy):
+		case shouldCollapse(g, policy):
 			parent.Children[at].Node = g.Children[0].Node
 		}
 		policy = CollapseInvalid
