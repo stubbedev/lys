@@ -18,13 +18,13 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdout, os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, "affected:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout io.Writer) error {
+func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	flags := flag.NewFlagSet("affected", flag.ContinueOnError)
 	base := flags.String("base", "", "the commit the change is measured from")
 	all := flags.Bool("all", false, "plan every component")
@@ -93,7 +93,7 @@ func run(args []string, stdout io.Writer) error {
 	}
 	c := cfg.cachePlan(entries, *cacheRef, *defaultRef)
 	p.Jobs = withFallbacks(p.Jobs, c.Fallbacks)
-	return writeGitHub(p, c, push)
+	return writeGitHub(getenv("GITHUB_OUTPUT"), p, c, push)
 }
 
 func fullRef(ref string) bool {
@@ -329,8 +329,7 @@ func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
 	return err
 }
 
-func writeGitHub(p Plan, c CachePlan, push bool) error {
-	path := os.Getenv("GITHUB_OUTPUT")
+func writeGitHub(path string, p Plan, c CachePlan, push bool) error {
 	if path == "" {
 		return errors.New("GITHUB_OUTPUT is not set")
 	}
