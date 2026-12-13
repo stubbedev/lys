@@ -76,7 +76,7 @@ func (s *Spawner) Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 	}
 	pid := cmd.Process.Pid
 	s.scopes.moves.Go(func() {
-		if err := s.scopes.move(pid, name, slice); err != nil {
+		if err := s.scopes.move(Scope{Launcher: shellLauncher, Name: name, PID: pid, Slice: slice}); err != nil {
 			log.Printf("spawn: %s runs in the shell's cgroup and stops with it: %v", name, err)
 		}
 	})
@@ -112,14 +112,14 @@ func (s *scopeMover) use(conn *dbus.Conn) {
 	s.conn, s.ownConn = conn, false
 }
 
-func (s *scopeMover) move(pid int, name string, slice Slice) error {
+func (s *scopeMover) move(sc Scope) error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	conn, err := s.session(ctx)
 	if err != nil {
 		return err
 	}
-	err = intoScope(ctx, conn, pid, name, slice)
+	err = intoScope(ctx, conn, sc)
 	if err == nil || conn.Connected() || ctx.Err() != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (s *scopeMover) move(pid int, name string, slice Slice) error {
 	if err != nil {
 		return err
 	}
-	return intoScope(ctx, conn, pid, name, slice)
+	return intoScope(ctx, conn, sc)
 }
 
 func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
@@ -147,7 +147,7 @@ func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
 	return conn, nil
 }
 
-func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string, slice Slice) error {
+func intoScope(ctx context.Context, conn *dbus.Conn, sc Scope) error {
 	var running bool
 	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, systemd1.BusName).Store(&running); err != nil {
 		return fmt.Errorf("look up the systemd user manager: %w", err)
@@ -155,17 +155,25 @@ func intoScope(ctx context.Context, conn *dbus.Conn, pid int, name string, slice
 	if !running {
 		return nil
 	}
-	return StartScope(ctx, conn, shellLauncher, name, pid, slice)
+	return StartScope(ctx, conn, sc)
 }
 
-// StartScope asks the systemd user manager on conn to move pid, which
-// launcher started as name, into a scope of its own under slice, named by
-// scopeName, that is collected once it ends.
-func StartScope(ctx context.Context, conn *dbus.Conn, launcher, name string, pid int, slice Slice) error {
+// Scope is the transient unit a process runs in: Launcher started PID
+// as Name, and it runs under Slice.
+type Scope struct {
+	Launcher, Name string
+	PID            int
+	Slice          Slice
+}
+
+// StartScope asks the systemd user manager on conn to move sc's process
+// into sc, named by its unit, collected once it ends.
+func StartScope(ctx context.Context, conn *dbus.Conn, sc Scope) error {
+	pid, slice := sc.PID, sc.Slice
 	if slice < AppSlice || slice > SessionSlice {
 		return fmt.Errorf("start a scope for pid %d: %v is not a slice", pid, slice)
 	}
-	unit := scopeName(launcher, name, pid, slice)
+	unit := sc.unit()
 	unitPID, err := intconv.Exact[uint32](pid)
 	if err != nil {
 		return fmt.Errorf("pid %d: %w", pid, err)
@@ -193,12 +201,11 @@ func StartScope(ctx context.Context, conn *dbus.Conn, launcher, name string, pid
 
 const shellLauncher = "lys-shell"
 
-// scopeName is the unit a process launcher started runs in under slice:
-// <slice>-<launcher>-<name>-<pid>.scope, app-… for an application and
-// session-… for a session component, launcher and the base name of name
-// escaped as systemd-escape does.
-func scopeName(launcher, name string, pid int, slice Slice) string {
-	return sliceStems[slice] + "-" + escapeUnit(launcher) + "-" + escapeUnit(filepath.Base(name)) + "-" + strconv.Itoa(pid) + ".scope"
+// unit is the scope's unit name: <slice>-<launcher>-<name>-<pid>.scope,
+// app-… for an application and session-… for a session component,
+// launcher and the base name of name escaped as systemd-escape does.
+func (sc Scope) unit() string {
+	return sliceStems[sc.Slice] + "-" + escapeUnit(sc.Launcher) + "-" + escapeUnit(filepath.Base(sc.Name)) + "-" + strconv.Itoa(sc.PID) + ".scope"
 }
 
 // Program is the program a shell command line names: its first word, or
