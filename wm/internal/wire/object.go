@@ -45,6 +45,23 @@ type Interface struct {
 	Events   []MessageSpec
 }
 
+func (i *Interface) Request(name string) (Opcode, error) {
+	return opcodeOf(i.Requests, i.Name, "request", name)
+}
+
+func (i *Interface) Event(name string) (Opcode, error) {
+	return opcodeOf(i.Events, i.Name, "event", name)
+}
+
+func opcodeOf(specs []MessageSpec, iface, kind, name string) (Opcode, error) {
+	for op, spec := range specs {
+		if spec.Name == name {
+			return Opcode(op), nil
+		}
+	}
+	return 0, fmt.Errorf("wire: %s has no %s %s", iface, kind, name)
+}
+
 type Resource interface {
 	Base() *Object
 	Dispatch(m *Message) error

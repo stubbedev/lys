@@ -178,11 +178,11 @@ func (s *Stream) Temp() wire.ObjectID {
 }
 
 func (s *Stream) Request(id wire.ObjectID, iface *wire.Interface, name string) (*wire.Encoder, error) {
-	i := slices.IndexFunc(iface.Requests, func(spec wire.MessageSpec) bool { return spec.Name == name })
-	if i < 0 {
-		return nil, fmt.Errorf("server: %s has no request %s", iface.Name, name)
+	op, err := iface.Request(name)
+	if err != nil {
+		return nil, fmt.Errorf("server: rebuild a request: %w", err)
 	}
-	return s.conn.Begin(id, wire.Opcode(i)), nil //nolint:gosec // an opcode is an index into a generated table
+	return s.conn.Begin(id, op), nil
 }
 
 func (s *Stream) Global(iface *wire.Interface) (wire.ObjectID, error) {
@@ -329,15 +329,15 @@ func (c *Client) retirement(out *wire.Conn) error {
 		id, iface, version := r.Base().ID(), r.Base().Interface(), r.Base().Version()
 		p := c.journal.policy(iface)
 		for _, name := range p.retire {
-			i := slices.IndexFunc(iface.Events, func(spec wire.MessageSpec) bool { return spec.Name == name })
-			if i < 0 {
-				return fmt.Errorf("server: %s has no event %s to retire it with", iface.Name, name)
+			op, err := iface.Event(name)
+			if err != nil {
+				return fmt.Errorf("server: retire %s@%d: %w", iface.Name, id, err)
 			}
-			if iface.Events[i].Since > version {
+			if iface.Events[op].Since > version {
 				continue
 			}
-			e := out.Begin(id, wire.Opcode(i)) //nolint:gosec // an opcode is an index into a generated table
-			for _, a := range iface.Events[i].Args {
+			e := out.Begin(id, op)
+			for _, a := range iface.Events[op].Args {
 				switch a.Type {
 				case wire.ArgString:
 					e.Str("")
@@ -648,11 +648,11 @@ func (d *Display) StaleAck(serial uint32) bool {
 
 func Event(out *wire.Conn, r wire.Resource, name string, write func(*wire.Encoder)) error {
 	iface := r.Base().Interface()
-	i := slices.IndexFunc(iface.Events, func(spec wire.MessageSpec) bool { return spec.Name == name })
-	if i < 0 {
-		return fmt.Errorf("server: %s has no event %s", iface.Name, name)
+	op, err := iface.Event(name)
+	if err != nil {
+		return fmt.Errorf("server: send a rebuilt event: %w", err)
 	}
-	e := out.Begin(r.Base().ID(), wire.Opcode(i)) //nolint:gosec // an opcode is an index into a generated table
+	e := out.Begin(r.Base().ID(), op)
 	if write != nil {
 		write(e)
 	}

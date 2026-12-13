@@ -174,14 +174,14 @@ func KeepFile(r wire.Resource, request string, offset int64, data []byte) error 
 		return nil
 	}
 	id, iface := r.Base().ID(), r.Base().Interface()
-	op := slices.IndexFunc(iface.Requests, func(spec wire.MessageSpec) bool { return spec.Name == request })
-	if op < 0 {
-		return fmt.Errorf("server: %s has no request %s", iface.Name, request)
+	op, err := iface.Request(request)
+	if err != nil {
+		return fmt.Errorf("server: keep a file for %s@%d: %w", iface.Name, id, err)
 	}
 	rec := c.journal.records[id]
 	var msg *retained
 	if rec != nil {
-		if i := slices.IndexFunc(rec.msgs, func(m *retained) bool { return int(m.opcode) == op }); i >= 0 {
+		if i := slices.IndexFunc(rec.msgs, func(m *retained) bool { return m.opcode == op }); i >= 0 {
 			msg = rec.msgs[i]
 		}
 	}
