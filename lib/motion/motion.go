@@ -20,17 +20,6 @@ import (
 // negative one reads as 0, and a dt that is not positive returns the
 // start unchanged.
 func SpringStep(omega, zeta, x0, v0, dt float64) (x, v float64) {
-	return springSolve(omega, zeta, x0, v0, dt, true)
-}
-
-// SpringPosition is SpringStep's displacement alone, the same bits, for a
-// caller that has no use for the velocity.
-func SpringPosition(omega, zeta, x0, v0, dt float64) float64 {
-	x, _ := springSolve(omega, zeta, x0, v0, dt, false)
-	return x
-}
-
-func springSolve(omega, zeta, x0, v0, dt float64, wantVelocity bool) (x, v float64) {
 	if dt <= 0 {
 		return x0, v0
 	}
@@ -42,27 +31,28 @@ func springSolve(omega, zeta, x0, v0, dt float64, wantVelocity bool) (x, v float
 		s, c := gomath.Sincos(wd * dt)
 		b := (v0 + float64(z*w*x0)) / wd
 		x = e * (float64(x0*c) + float64(b*s))
-		if wantVelocity {
-			v = e * (float64((float64(b*wd)-float64(z*w*x0))*c) - float64((float64(x0*wd)+float64(z*w*b))*s))
-		}
+		v = e * (float64((float64(b*wd)-float64(z*w*x0))*c) - float64((float64(x0*wd)+float64(z*w*b))*s))
 	case z == 1:
 		e := gomath.Exp(-w * dt)
 		b := v0 + float64(w*x0)
 		x = (x0 + float64(b*dt)) * e
-		if wantVelocity {
-			v = (b - float64(w*(x0+float64(b*dt)))) * e
-		}
+		v = (b - float64(w*(x0+float64(b*dt)))) * e
 	default:
 		r1, r2 := OverdampedRoots(w, z)
 		c1 := (v0 - float64(r2*x0)) / (r1 - r2)
 		c2 := x0 - c1
 		e1, e2 := gomath.Exp(r1*dt), gomath.Exp(r2*dt)
 		x = float64(c1*e1) + float64(c2*e2)
-		if wantVelocity {
-			v = float64(r1*c1*e1) + float64(r2*c2*e2)
-		}
+		v = float64(r1*c1*e1) + float64(r2*c2*e2)
 	}
 	return x, v
+}
+
+// SpringPosition is SpringStep's displacement alone, for a caller that
+// has no use for the velocity.
+func SpringPosition(omega, zeta, x0, v0, dt float64) float64 {
+	x, _ := SpringStep(omega, zeta, x0, v0, dt)
+	return x
 }
 
 // OverdampedRoots are the two decay rates of an overdamped spring
