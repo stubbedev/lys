@@ -75,7 +75,7 @@ func (h *hotCorners) choose(i int) {
 	h.selected = i
 	h.title = h.k.label(locale.T().Get(wmKey(h.paths[i])))
 	h.editor.Clear()
-	h.current = newHeadedWMSwitch(h.k, h.slots[i], wmItemFields(h.k.wm, wmPath(h.paths[i]), nil, "hot_corners.corner"), h.title)
+	h.current = newHeadedWMSwitch(h.k, h.slots[i], wmItemFields(h.k.wm, wmObject(wmPath(h.paths[i]), "hot_corners.corner")), h.title)
 	h.editor.Append(h.current, false)
 	h.screen.Invalidate()
 }

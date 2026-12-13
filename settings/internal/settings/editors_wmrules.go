@@ -90,7 +90,7 @@ var windowRules = ruleKind{
 		app := cardField{key: appIDKey, label: wmKey(rulesLabels + "." + appIDKey), fill: true, editor: func(k *kit, s slot) control {
 			return newChoiceEditor(k, s, choiceSpec{list: func() []choice { return ruleAppChoices(k) }, free: true})
 		}}
-		return append([]cardField{app}, wmKeyFields(w, item, nil, rulesLabels, titleKey)...)
+		return append([]cardField{app}, wmKeyFields(w, wmObject(item, rulesLabels).key(titleKey))...)
 	},
 	title: func(item map[string]any, number int, apps installedApps) string {
 		return wmCardTitle(item, number, []string{appIDKey, titleKey}, appNames(apps))
@@ -233,10 +233,10 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 	parts := splitRuleKeys(w, kind)
 	more := keyFields(w, item, parts.more)
 	effects := keyFields(w, item, parts.effects)
-	bools := map[string]bool{}
+	starts := map[string]any{}
 	for _, key := range parts.effects {
 		f, _ := w.schema.Field(append(slices.Clone(item), key))
-		bools[key] = f.Kind == wmconfig.Bool
+		starts[key] = wmKindOf(f).start
 	}
 	var apps installedApps
 	check := w.checker(kind.path)
@@ -250,7 +250,7 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 				return newRuleMatch(k, kind.match(w, item), parts.more, more, field)
 			}},
 			{label: "wm-rules-then", fill: true, keys: parts.effects, item: func(k *kit, field func(key string) slot) control {
-				return newRuleEffects(k, parts, effects, bools, field)
+				return newRuleEffects(k, parts, effects, starts, field)
 			}},
 		},
 		blank:      func() map[string]any { return map[string]any{} },
@@ -280,7 +280,7 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 func keyFields(w *wmBackend, item, keys []string) map[string][]cardField {
 	out := make(map[string][]cardField, len(keys))
 	for _, key := range keys {
-		out[key] = wmKeyFields(w, item, nil, rulesLabels, key)
+		out[key] = wmKeyFields(w, wmObject(item, rulesLabels).key(key))
 	}
 	return out
 }
@@ -370,7 +370,7 @@ type ruleEffects struct {
 	k        *kit
 	parts    ruleParts
 	fields   map[string][]cardField
-	bools    map[string]bool
+	starts   map[string]any
 	field    func(key string) slot
 	added    []string
 	shown    []string
@@ -379,8 +379,8 @@ type ruleEffects struct {
 	controls []control
 }
 
-func newRuleEffects(k *kit, parts ruleParts, fields map[string][]cardField, bools map[string]bool, field func(key string) slot) *ruleEffects {
-	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, fields: fields, bools: bools, field: field}
+func newRuleEffects(k *kit, parts ruleParts, fields map[string][]cardField, starts map[string]any, field func(key string) slot) *ruleEffects {
+	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, fields: fields, starts: starts, field: field}
 	r.AddClass("rule-effects")
 	r.body = gapBox(widget.Column)
 	r.Append(r.body, false)
@@ -460,8 +460,8 @@ func (r *ruleEffects) addEffect(key string) {
 	if !slices.Contains(r.added, key) {
 		r.added = append(r.added, key)
 	}
-	if r.bools[key] && r.field(key).get() == nil {
-		if err := r.field(key).set(true); err != nil {
+	if start := r.starts[key]; start != nil && r.field(key).get() == nil {
+		if err := r.field(key).set(start); err != nil {
 			log.Printf("settings: add the effect %s: %v", key, err)
 		}
 	}

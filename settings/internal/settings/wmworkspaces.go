@@ -33,7 +33,7 @@ func wmWorkspacesRow() rowSpec {
 			return newCardList(k, s, cardSpec{
 				check:      func(items []any) func() error { return check(items) },
 				title:      workspaceTitle,
-				fields:     wmItemFields(k.wm, []string{workspacesPath, wmconfig.Each}, nil, workspacesPath),
+				fields:     wmItemFields(k.wm, wmObject([]string{workspacesPath, wmconfig.Each}, workspacesPath)),
 				blank:      func() map[string]any { return map[string]any{"id": nextWorkspaceID(s.get())} },
 				searchable: true,
 				collapsed:  true,
@@ -99,7 +99,7 @@ func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec
 			if body != nil {
 				b = body(k)
 			} else {
-				b = namedCardBody{fields: wmItemFields(k.wm, []string{path, wmconfig.Each}, nil, path), blank: func() map[string]any { return map[string]any{} }}
+				b = namedCardBody{fields: wmItemFields(k.wm, wmObject([]string{path, wmconfig.Each}, path)), blank: func() map[string]any { return map[string]any{} }}
 			}
 			return newCardList(k, namedItemsSlot(s), cardSpec{
 				check: func(items []any) func() error {

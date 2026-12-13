@@ -508,7 +508,17 @@ const (
 	Switch
 	// NamedOrWhole is one of Variants, or a whole number from Min to Max.
 	NamedOrWhole
+	kindCount
 )
+
+// Kinds are every kind a key holds.
+func Kinds() []Kind {
+	out := make([]Kind, kindCount)
+	for k := range kindCount {
+		out[k] = k
+	}
+	return out
+}
 
 // Field is one key of the schema.
 type Field struct {
@@ -761,34 +771,54 @@ func (n *schemaNode) readField() (Field, bool, error) {
 // Normal is a value as an editor of this key expects it: whole numbers as
 // int64 and the others as float64, whichever form the file wrote, and a
 // list or mapping as the file's decoder reads it.
-func (f Field) Normal(v any) any {
-	switch f.Kind {
-	case Int, NamedOrWhole:
-		switch n := v.(type) {
-		case int:
-			return int64(n)
-		case float64:
-			return int64(n)
-		}
-	case Float:
-		switch n := v.(type) {
-		case int:
-			return float64(n)
-		case int64:
-			return float64(n)
-		}
-	case Text:
-		switch n := v.(type) {
-		case int:
-			return strconv.Itoa(n)
-		case float64:
-			return strconv.FormatFloat(n, 'g', -1, 64)
-		}
-	case Composite, Switch:
-		if out, err := normal(v); err == nil {
-			return out
-		}
-	case Bool, Enum:
+func (f Field) Normal(v any) any { return kindNormals[f.Kind](v) }
+
+var kindNormals = [kindCount]func(any) any{
+	Composite:    normalTree,
+	Switch:       normalTree,
+	Bool:         same,
+	Enum:         same,
+	Int:          normalWhole,
+	NamedOrWhole: normalWhole,
+	Float:        normalFraction,
+	Text:         normalText,
+}
+
+func same(v any) any { return v }
+
+func normalTree(v any) any {
+	if out, err := normal(v); err == nil {
+		return out
+	}
+	return v
+}
+
+func normalWhole(v any) any {
+	switch n := v.(type) {
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	}
+	return v
+}
+
+func normalFraction(v any) any {
+	switch n := v.(type) {
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	}
+	return v
+}
+
+func normalText(v any) any {
+	switch n := v.(type) {
+	case int:
+		return strconv.Itoa(n)
+	case float64:
+		return strconv.FormatFloat(n, 'g', -1, 64)
 	}
 	return v
 }

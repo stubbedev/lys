@@ -49,7 +49,7 @@ func newWMObjects(k *kit, s slot, spec wmObjectSpec, check func(items []any) fun
 	list := newCardList(k, s, cardSpec{
 		check:      check,
 		title:      func(item map[string]any, number int) string { return wmCardTitle(item, number, spec.title, apps) },
-		fields:     wmItemFields(k.wm, item, nil, spec.labels),
+		fields:     wmItemFields(k.wm, wmObject(item, spec.labels)),
 		blank:      func() map[string]any { return map[string]any{} },
 		searchable: true,
 		collapsed:  true,
@@ -98,69 +98,111 @@ func wmCardTitle(item map[string]any, number int, keys []string, apps map[string
 	return strings.Join(parts, " · ")
 }
 
-// wmItemFields is a card field per key of the object whose schema is at
-// schema: within lies the keys from the item down to it, labels the
-// prefix of the fields' label keys.
-func wmItemFields(w *wmBackend, schema, within []string, labels string) []cardField {
-	keys, ok := w.schema.Keys(schema)
+// wmObjectAt is an object of a lys-wm item: its schema, the keys from
+// the item down to it, and the prefix of its fields' label keys.
+type wmObjectAt struct {
+	schema []string
+	within []string
+	labels string
+}
+
+// wmObject is the item whose schema is at schema.
+func wmObject(schema []string, labels string) wmObjectAt {
+	return wmObjectAt{schema: schema, labels: labels}
+}
+
+// key is the object's key named key.
+func (o wmObjectAt) key(key string) wmObjectAt {
+	return wmObjectAt{
+		schema: append(slices.Clone(o.schema), key),
+		within: append(slices.Clone(o.within), key),
+		labels: o.labels + "." + key,
+	}
+}
+
+func (o wmObjectAt) slot(field func(key string) slot) slot {
+	return nestedSlot(field(o.within[0]), o.within[1:])
+}
+
+// wmItemFields is a card field per key of the object at o.
+func wmItemFields(w *wmBackend, o wmObjectAt) []cardField {
+	keys, ok := w.schema.Keys(o.schema)
 	if !ok {
-		log.Panicf("settings: lys-wm's %s holds no object", strings.Join(schema, "."))
+		log.Panicf("settings: lys-wm's %s holds no object", strings.Join(o.schema, "."))
 	}
 	var out []cardField
 	for _, key := range keys {
-		out = append(out, wmKeyFields(w, schema, within, labels, key)...)
+		out = append(out, wmKeyFields(w, o.key(key))...)
 	}
 	return out
 }
 
-// wmKeyFields are the card fields of key of the object whose schema is at
-// schema, as wmItemFields lays them out: one, or one per key of a nested
-// object.
-func wmKeyFields(w *wmBackend, schema, within []string, labels, key string) []cardField {
-	path := append(slices.Clone(schema), key)
-	inner := append(slices.Clone(within), key)
-	label := labels + "." + key
-	if edit, ok := wmItemEditors[strings.Join(path, ".")]; ok {
-		return []cardField{{label: wmKey(label), fill: true, item: func(k *kit, field func(key string) slot) control {
-			return edit(k, nestedSlot(field(inner[0]), inner[1:]), path)
+// wmKeyFields are the card fields of the key at at, as wmItemFields lays
+// them out: one, or one per key of a nested object.
+func wmKeyFields(w *wmBackend, at wmObjectAt) []cardField {
+	if edit, ok := wmItemEditors[strings.Join(at.schema, ".")]; ok {
+		return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) slot) control {
+			return edit(k, at.slot(field), at.schema)
 		}}}
 	}
-	f, _ := w.schema.Field(path)
-	if f.Kind == wmconfig.Switch {
-		fields := wmItemFields(w, path, nil, label)
-		return []cardField{{label: wmKey(label), fill: true, item: func(k *kit, field func(key string) slot) control {
-			return newWMSwitch(k, nestedSlot(field(inner[0]), inner[1:]), fields)
-		}}}
-	}
-	if _, nested := w.schema.Keys(path); nested {
-		return wmItemFields(w, path, inner, label)
-	}
-	edit := wmLeafEditor(w, path)
-	return []cardField{{label: wmKey(label), fill: f.Kind == wmconfig.Text || f.Kind == wmconfig.Composite, item: func(k *kit, field func(key string) slot) control {
-		return edit(k, nestedSlot(field(inner[0]), inner[1:]))
+	f, _ := w.schema.Field(at.schema)
+	return wmKindOf(f).card(w, at)
+}
+
+func switchCard(w *wmBackend, at wmObjectAt) []cardField {
+	fields := wmItemFields(w, wmObject(at.schema, at.labels))
+	return []cardField{{label: wmKey(at.labels), fill: true, item: func(k *kit, field func(key string) slot) control {
+		return newWMSwitch(k, at.slot(field), fields)
 	}}}
 }
 
-// wmLeafEditor is the editor of a key of a lys-wm item: a list of
-// words is a list editor, anything else the control its type calls for.
+func plainCard(w *wmBackend, at wmObjectAt) []cardField {
+	return keyCard(w, at, cardField{})
+}
+
+func wideCard(w *wmBackend, at wmObjectAt) []cardField {
+	return keyCard(w, at, cardField{fill: true})
+}
+
+func keyCard(w *wmBackend, at wmObjectAt, shape cardField) []cardField {
+	if _, nested := w.schema.Keys(at.schema); nested {
+		return wmItemFields(w, at)
+	}
+	edit := wmLeafEditor(w, at.schema)
+	shape.label = wmKey(at.labels)
+	shape.item = func(k *kit, field func(key string) slot) control { return edit(k, at.slot(field)) }
+	return []cardField{shape}
+}
+
+// wmLeafEditor is the editor of a key of a lys-wm item: the control its
+// kind calls for.
 func wmLeafEditor(w *wmBackend, path []string) func(k *kit, s slot) control {
 	name := strings.Join(path, ".")
 	f, ok := w.schema.Field(path)
 	if !ok {
 		log.Panicf("settings: lys-wm has no %s", name)
 	}
-	if f.Kind == wmconfig.Composite {
-		each := append(slices.Clone(path), wmconfig.Each)
-		elem, ok := w.field(strings.Join(each, "."))
-		words, _ := w.schema.Field(each)
-		switch {
-		case ok && words.Kind == wmconfig.Enum && !slices.ContainsFunc(words.Variants, isBool):
-			return func(k *kit, s slot) control { return newListEditor(k, s, enumListSpec(elem)) }
-		case ok && elem.Kind == config.FieldText:
-			return func(k *kit, s slot) control { return newListEditor(k, s, stringListSpec()) }
-		}
-		log.Panicf("settings: lys-wm's %s needs its own editor", name)
+	return wmKindOf(f).leaf(w, f, path)
+}
+
+// listLeaf edits a list of words as a list editor.
+func listLeaf(w *wmBackend, _ wmconfig.Field, path []string) func(k *kit, s slot) control {
+	each := append(slices.Clone(path), wmconfig.Each)
+	elem, ok := w.field(strings.Join(each, "."))
+	words, _ := w.schema.Field(each)
+	switch choices, named := wmChoices(words); {
+	case ok && named && !slices.ContainsFunc(choices, isBool):
+		return func(k *kit, s slot) control { return newListEditor(k, s, enumListSpec(elem)) }
+	case ok && elem.Kind == config.FieldText:
+		return func(k *kit, s slot) control { return newListEditor(k, s, stringListSpec()) }
 	}
+	log.Panicf("settings: lys-wm's %s needs its own editor", strings.Join(path, "."))
+	return nil
+}
+
+// autoLeaf edits a key as the control its type calls for.
+func autoLeaf(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s slot) control {
+	name := strings.Join(path, ".")
 	meta, _ := w.field(name)
 	return func(k *kit, s slot) control {
 		c, err := autoEditor(k, wmChoiceSlot(f, s), name, meta)

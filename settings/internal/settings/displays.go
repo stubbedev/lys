@@ -708,7 +708,7 @@ func (p *displaysPanel) showExtraRows() {
 	caps, known := p.caps.of(h.Name)
 	p.showVirtualRows(w, h.Name)
 	hidden := false
-	for _, f := range wmItemFields(w, []string{outputsPath, wmconfig.Each}, nil, outputsPath) {
+	for _, f := range wmItemFields(w, wmObject([]string{outputsPath, wmconfig.Each}, outputsPath)) {
 		if arranged(f) {
 			continue
 		}

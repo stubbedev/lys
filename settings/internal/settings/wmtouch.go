@@ -46,11 +46,11 @@ func touchField(w *wmBackend, key string) wmconfig.Field {
 }
 
 func touchChoices(w *wmBackend, key string) []string {
-	f := touchField(w, key)
-	if f.Kind != wmconfig.Enum {
+	choices, ok := wmChoices(touchField(w, key))
+	if !ok {
 		log.Panicf("settings: lys-wm's touch swipe %s offers no choices", key)
 	}
-	return wmChoiceNames(f.Variants)
+	return wmChoiceNames(choices)
 }
 
 func touchLabels(key string, values []string) []string {

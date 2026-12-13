@@ -40,21 +40,70 @@ func (w *wmBackend) metaAt(keys []string) (config.FieldMeta, bool) {
 		}
 		return meta, true
 	}
+	return wmKindOf(f).meta(meta, f, key), true
+}
+
+// wmKindView is how lys-settings edits a key of one kind: its editor's
+// view, the choices it names, the value an added rule effect starts at,
+// its leaf editor and its card fields.
+type wmKindView struct {
+	meta    func(meta config.FieldMeta, f wmconfig.Field, key string) config.FieldMeta
+	choices func(f wmconfig.Field) ([]any, bool)
+	start   any
+	leaf    func(w *wmBackend, f wmconfig.Field, path []string) func(k *kit, s slot) control
+	card    func(w *wmBackend, at wmObjectAt) []cardField
+}
+
+// wmKindOf is the one place a key's kind decides how it is edited.
+func wmKindOf(f wmconfig.Field) wmKindView {
 	switch f.Kind {
 	case wmconfig.Bool:
-		meta.Kind = config.FieldBool
+		return wmKindView{meta: plainMeta(config.FieldBool), choices: toggleChoices, start: true, leaf: autoLeaf, card: plainCard}
 	case wmconfig.Int:
-		meta.Kind = config.FieldInt
+		return wmKindView{meta: plainMeta(config.FieldInt), choices: noChoices, leaf: autoLeaf, card: plainCard}
 	case wmconfig.Float:
-		meta.Kind = config.FieldFloat
+		return wmKindView{meta: plainMeta(config.FieldFloat), choices: noChoices, leaf: autoLeaf, card: plainCard}
 	case wmconfig.Text:
-		meta.Kind, meta.Type = config.FieldText, f.Format
+		return wmKindView{meta: textMeta, choices: noChoices, leaf: autoLeaf, card: wideCard}
 	case wmconfig.NamedOrWhole:
-		meta.Kind, meta.Variants, meta.Type = config.FieldOther, wmChoiceNames(f.Variants), wmChoiceType(key)
-	case wmconfig.Composite, wmconfig.Switch, wmconfig.Enum:
-		meta.Kind = config.FieldOther
+		return wmKindView{meta: namedMeta, choices: noChoices, leaf: autoLeaf, card: plainCard}
+	case wmconfig.Enum:
+		return wmKindView{meta: plainMeta(config.FieldOther), choices: enumChoices, leaf: autoLeaf, card: plainCard}
+	case wmconfig.Composite:
+		return wmKindView{meta: plainMeta(config.FieldOther), choices: noChoices, leaf: listLeaf, card: wideCard}
+	case wmconfig.Switch:
+		return wmKindView{meta: plainMeta(config.FieldOther), choices: noChoices, leaf: autoLeaf, card: switchCard}
 	}
-	return meta, true
+	log.Panicf("settings: lys-wm's key kind %d has no editor", f.Kind)
+	return wmKindView{}
+}
+
+func plainMeta(kind config.FieldKind) func(config.FieldMeta, wmconfig.Field, string) config.FieldMeta {
+	return func(meta config.FieldMeta, _ wmconfig.Field, _ string) config.FieldMeta {
+		meta.Kind = kind
+		return meta
+	}
+}
+
+func textMeta(meta config.FieldMeta, f wmconfig.Field, _ string) config.FieldMeta {
+	meta.Kind, meta.Type = config.FieldText, f.Format
+	return meta
+}
+
+func namedMeta(meta config.FieldMeta, f wmconfig.Field, key string) config.FieldMeta {
+	meta.Kind, meta.Variants, meta.Type = config.FieldOther, wmChoiceNames(f.Variants), wmChoiceType(key)
+	return meta
+}
+
+func noChoices(wmconfig.Field) ([]any, bool) { return nil, false }
+
+func enumChoices(f wmconfig.Field) ([]any, bool) { return f.Variants, true }
+
+func toggleChoices(f wmconfig.Field) ([]any, bool) {
+	if f.HasDefault {
+		return nil, false
+	}
+	return []any{true, false}, true
 }
 
 // wmChoiceType names a key's choices for their labels: the key's last
@@ -73,15 +122,7 @@ func wmChoiceType(path string) string {
 
 // wmChoices are the values a key offers as named choices: an enum's
 // variants, and on and off for a boolean with no default.
-func wmChoices(f wmconfig.Field) ([]any, bool) {
-	switch {
-	case f.Kind == wmconfig.Enum:
-		return f.Variants, true
-	case f.Kind == wmconfig.Bool && !f.HasDefault:
-		return []any{true, false}, true
-	}
-	return nil, false
-}
+func wmChoices(f wmconfig.Field) ([]any, bool) { return wmKindOf(f).choices(f) }
 
 func isBool(v any) bool {
 	_, ok := v.(bool)

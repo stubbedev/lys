@@ -730,10 +730,28 @@ func TestNormalGivesEditorsTheTypeTheyExpect(t *testing.T) {
 		{Field{Kind: Text}, 1.5, "1.5"},
 		{Field{Kind: Bool}, true, true},
 		{Field{Kind: Int}, "x", "x"},
+		{Field{Kind: NamedOrWhole}, 2.0, int64(2)},
+		{Field{Kind: Enum}, 2, 2},
+		{Field{Kind: Switch}, false, false},
 	} {
 		if got := tc.f.Normal(tc.in); got != tc.want {
 			t.Errorf("%+v %v: %v, want %v", tc.f, tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestEveryKindNormalizesAndOnlyTheKindsListed(t *testing.T) {
+	kinds := Kinds()
+	if len(kinds) != int(kindCount) || kinds[0] != Composite || kinds[len(kinds)-1] != NamedOrWhole {
+		t.Fatalf("Kinds: %v", kinds)
+	}
+	for _, k := range kinds {
+		if kindNormals[k] == nil {
+			t.Errorf("the kind %d normalizes nothing", k)
+		}
+	}
+	if slices.Contains(kinds, kindCount) {
+		t.Errorf("Kinds lists its own count: %v", kinds)
 	}
 }
 

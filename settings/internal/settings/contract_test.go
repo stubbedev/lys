@@ -76,7 +76,7 @@ func TestEveryDisplayFieldHasItsLabelAgainstLysWM(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.wm = w
-	fields := wmItemFields(w, []string{outputsPath, wmconfig.Each}, nil, outputsPath)
+	fields := wmItemFields(w, wmObject([]string{outputsPath, wmconfig.Each}, outputsPath))
 	for _, label := range missingLabels(k, fields) {
 		t.Errorf("no message %s", label)
 	}
