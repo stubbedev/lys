@@ -225,11 +225,7 @@ func (c *Compositor) drawOverviewStrip(pass *frame, o *output.Output, v *overvie
 			pass.fillMasked(dst, scaleColor(Background, in), render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}})
 			continue
 		}
-		drawn := t.target.Size()
-		pass.ops = append(pass.ops, drawOp{
-			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}.Source(), dst: dst, alpha: in, version: t.version,
-			mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}},
-		})
+		pass.ops = append(pass.ops, t.op(dst, radius, in))
 		c.drawOverviewRim(pass, o, dst, radius, in)
 		if t.id == v.workspace {
 			c.drawOverviewRing(pass, o, slide(t.rect), radius, in)
@@ -338,19 +334,8 @@ func (c *Compositor) drawThumbMembers(f *frame, o *output.Output, members []thum
 func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overviewThumb) error {
 	started := c.clock()
 	size := deviceRect(o, t.rect).Size()
-	if t.target != nil && t.target.Size() != size {
-		err := c.releaseTarget(t.target)
-		t.target, t.version = nil, 0
-		if err != nil {
-			return err
-		}
-	}
-	if t.target == nil {
-		target, err := c.newSceneTarget(o, size)
-		if err != nil {
-			return err
-		}
-		t.target = target
+	if err := t.fit(c, o, size); err != nil {
+		return err
 	}
 	f := &c.overview.scratch
 	f.ops = f.ops[:0]

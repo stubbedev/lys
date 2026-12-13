@@ -33,10 +33,8 @@ const (
 type switcherThumb struct {
 	w        *window
 	rect     image.Rectangle
-	target   render.TextureTarget
-	version  uint64
-	dirty    bool
 	surfaces []*surface.Surface
+	thumbTarget
 }
 
 type switcher struct {
@@ -244,19 +242,8 @@ func (c *Compositor) redrawSwitcherThumbs(o *output.Output) error {
 
 func (c *Compositor) refreshSwitcherThumb(o *output.Output, sw *switcher, t *switcherThumb) error {
 	size := deviceRect(o, t.rect).Size()
-	if t.target != nil && t.target.Size() != size {
-		err := c.releaseTarget(t.target)
-		t.target, t.version = nil, 0
-		if err != nil {
-			return err
-		}
-	}
-	if t.target == nil {
-		target, err := c.newSceneTarget(o, size)
-		if err != nil {
-			return err
-		}
-		t.target = target
+	if err := t.fit(c, o, size); err != nil {
+		return err
 	}
 	f := &sw.scratch
 	f.ops = f.ops[:0]
@@ -300,11 +287,9 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 			pass.fillMasked(dst, c.decor.Tab.Inactive.Background.Premultiply(), render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}})
 			continue
 		}
-		drawn := t.target.Size()
-		pass.ops = append(pass.ops, drawOp{
-			tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}.Source(), dst: dst, alpha: 1, version: t.version,
-			mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}}, depicts: t.w.top.Surface(),
-		})
+		op := t.op(dst, radius, 1)
+		op.depicts = t.w.top.Surface()
+		pass.ops = append(pass.ops, op)
 	}
 	sel := sw.thumbs[sw.at]
 	c.drawOverviewRing(pass, o, sel.rect, radius, 1)
@@ -346,10 +331,7 @@ func (c *Compositor) dropSwitcherTargets() error {
 	}
 	var errs []error
 	for _, t := range c.switcher.thumbs {
-		if t.target != nil {
-			errs = append(errs, c.releaseTarget(t.target))
-			t.target, t.version, t.dirty = nil, 0, true
-		}
+		errs = append(errs, t.drop(c))
 	}
 	return errors.Join(errs...)
 }

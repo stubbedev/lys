@@ -143,10 +143,50 @@ type overviewThumb struct {
 	rect     image.Rectangle
 	members  []thumbMember
 	surfaces []*surface.Surface
-	target   render.TextureTarget
-	version  uint64
-	dirty    bool
-	next     time.Duration
+	thumbTarget
+	next time.Duration
+}
+
+type thumbTarget struct {
+	target  render.TextureTarget
+	version uint64
+	dirty   bool
+}
+
+func (t *thumbTarget) fit(c *Compositor, o *output.Output, size image.Point) error {
+	if t.target != nil && t.target.Size() != size {
+		err := c.releaseTarget(t.target)
+		t.target, t.version = nil, 0
+		if err != nil {
+			return err
+		}
+	}
+	if t.target != nil {
+		return nil
+	}
+	target, err := c.newSceneTarget(o, size)
+	if err != nil {
+		return err
+	}
+	t.target = target
+	return nil
+}
+
+func (t *thumbTarget) drop(c *Compositor) error {
+	if t.target == nil {
+		return nil
+	}
+	err := c.releaseTarget(t.target)
+	t.target, t.version, t.dirty = nil, 0, true
+	return err
+}
+
+func (t *thumbTarget) op(dst image.Rectangle, radius, alpha float32) drawOp {
+	drawn := t.target.Size()
+	return drawOp{
+		tex: t.target.Texture(), src: render.FRect{W: float64(drawn.X), H: float64(drawn.Y)}.Source(), dst: dst, alpha: alpha, version: t.version,
+		mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: radius}},
+	}
 }
 
 const thumbShare = 4
@@ -450,10 +490,7 @@ func (c *Compositor) dropFilter(v *overviewView) error {
 func (c *Compositor) dropThumbs(thumbs []*overviewThumb) error {
 	var errs []error
 	for _, t := range thumbs {
-		if t.target != nil {
-			errs = append(errs, c.releaseTarget(t.target))
-			t.target, t.version, t.dirty = nil, 0, true
-		}
+		errs = append(errs, t.drop(c))
 	}
 	return errors.Join(errs...)
 }
