@@ -621,15 +621,10 @@ var numberHints = [...]string{"Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", 
 
 // iconSource is what names an entry's icon: a theme name or a file.
 func iconSource(icon engine.Icon) string {
-	switch ic := icon.(type) {
-	case engine.IconName:
-		return string(ic)
-	case engine.IconFile:
-		return string(ic)
-	case engine.IconThumbnail:
-		return ic.Fallback
+	if icon == nil {
+		return ""
 	}
-	return ""
+	return icon.Source()
 }
 
 // highlightTag is the highlight's markup for the theme's accent, built

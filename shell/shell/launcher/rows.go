@@ -54,10 +54,10 @@ func viewIcon(icon engine.Icon) launcherview.Icon {
 // thumbnailPending is the file a row's icon waits on, "" when it shows
 // its final icon.
 func thumbnailPending(icon engine.Icon) string {
-	if ic, ok := icon.(engine.IconThumbnail); ok {
-		return ic.Path
+	if icon == nil {
+		return ""
 	}
-	return ""
+	return icon.Thumbnail()
 }
 
 // generateThumbnail finds or makes path's thumbnail off the loop, on a

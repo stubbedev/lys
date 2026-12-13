@@ -26,7 +26,14 @@ const (
 
 // Icon is where a row icon comes from: an IconName, an IconFile, or an
 // IconThumbnail. A nil Icon is no icon.
-type Icon interface{ isIcon() }
+type Icon interface {
+	// Source is the icon-theme name or the image file the row shows at
+	// once.
+	Source() string
+	// Thumbnail is the file the row's final icon is a thumbnail of, ""
+	// when Source is final.
+	Thumbnail() string
+}
 
 // IconName is a freedesktop icon-theme name.
 type IconName string
@@ -46,9 +53,23 @@ type IconThumbnail struct {
 	Fallback string
 }
 
-func (IconName) isIcon()      {}
-func (IconFile) isIcon()      {}
-func (IconThumbnail) isIcon() {}
+// Source implements Icon.
+func (i IconName) Source() string { return string(i) }
+
+// Thumbnail implements Icon.
+func (IconName) Thumbnail() string { return "" }
+
+// Source implements Icon.
+func (i IconFile) Source() string { return string(i) }
+
+// Thumbnail implements Icon.
+func (IconFile) Thumbnail() string { return "" }
+
+// Source implements Icon: the fallback, until the thumbnail exists.
+func (i IconThumbnail) Source() string { return i.Fallback }
+
+// Thumbnail implements Icon.
+func (i IconThumbnail) Thumbnail() string { return i.Path }
 
 // Item is one list entry. Its index in the mode's item slice is its
 // identity: modes get that index back on activate and delete.
