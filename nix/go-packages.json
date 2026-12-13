@@ -11733,7 +11733,6 @@
       "ui/widget/css"
     ],
     "external": [
-      "bufio",
       "bytes",
       "cmp",
       "context",
@@ -11784,7 +11783,6 @@
       "lib/capture",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
-      "lib/fdtest",
       "lib/glibclocale/glibclocaletest",
       "lib/golden",
       "lib/gputest",
@@ -16692,8 +16690,7 @@
       "fmt",
       "iter",
       "slices",
-      "sync",
-      "sync/atomic"
+      "sync"
     ],
     "testImports": [
       "lib/render",
