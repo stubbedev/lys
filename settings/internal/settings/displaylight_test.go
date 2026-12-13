@@ -62,8 +62,8 @@ func (f *fakeBrightness) close() error {
 
 func lightPanel(t *testing.T, f brightnessControl, err error) *displaysPanel {
 	t.Helper()
-	fakeHeads(t, []displays.Head{head("eDP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	k := testKit(t, "")
+	fakeHeads(k, []displays.Head{head("eDP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	k.brightness = func() (brightnessControl, error) { return f, err }
 	p := displaysLead(k).(*displaysPanel)
 	t.Cleanup(p.close)

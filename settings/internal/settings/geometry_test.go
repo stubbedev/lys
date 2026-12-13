@@ -342,7 +342,15 @@ func laidOutPage(t *testing.T, configYAML, id string, w int) *window {
 // laidOutPageOn is laidOutPage on desktop d.
 func laidOutPageOn(t *testing.T, d desktop, configYAML, id string, w int) *window {
 	t.Helper()
-	win := styledWindowOn(t, d, configYAML)
+	return showLaidOut(styledWindowOn(t, d, configYAML), id, w)
+}
+
+// laidOutPageOf is laidOutPage over the kit k.
+func laidOutPageOf(k *kit, id string, w int) *window {
+	return showLaidOut(styledWindowOf(k), id, w)
+}
+
+func showLaidOut(win *window, id string, w int) *window {
 	win.show(id)
 	layOut(win, w)
 	return win

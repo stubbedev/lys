@@ -424,9 +424,10 @@ func (s *fingerprintSection) deleteFinger(finger string) {
 }
 
 // fingersEnrolled is how many fingers this user has enrolled on the
-// default reader, fprintd.ErrNoReader without one (a seam for tests).
-var fingersEnrolled = func(k *kit) (int, error) {
-	conn, err := k.systemBus()
+// default reader on the system bus systemBus dials,
+// fprintd.ErrNoReader without one.
+func fingersEnrolled(systemBus func() (*dbus.Conn, error)) (int, error) {
+	conn, err := systemBus()
 	if err != nil {
 		return 0, err
 	}
@@ -471,7 +472,7 @@ func newFingerprintSwitch(k *kit, s slot) *fingerprintSwitch {
 		c.under.AppendAligned(enrol, false, widget.AlignStart)
 	}
 	async(k, func() fingerprintReading {
-		n, err := fingersEnrolled(k)
+		n, err := k.fingers()
 		return fingerprintReading{n, err}
 	}, func(r fingerprintReading) {
 		c.reading, c.known = r, true

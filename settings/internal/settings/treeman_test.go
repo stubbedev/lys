@@ -11,11 +11,9 @@ import (
 
 func treemanPageLabels(t *testing.T, installed bool) []string {
 	t.Helper()
-	was := treemanInstalled
-	treemanInstalled = func() bool { return installed }
-	t.Cleanup(func() { treemanInstalled = was })
 	k := testKit(t, "")
-	spec, ok := pageByID(layout(k.store.svc.Config(), bothParts), "treeman")
+	k.parts.treeman = installed
+	spec, ok := pageByID(layout(k.store.svc.Config(), k.parts), "treeman")
 	if !ok {
 		t.Fatal("no treeman page")
 	}

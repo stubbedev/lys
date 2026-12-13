@@ -67,7 +67,7 @@ func startInUse(t *testing.T, cameras []privacy.CameraUser, shares []screenshare
 	r := &inUseRig{srv: srv, k: k, l: l, cameras: &fakeCameras{users: cameras, changes: feed.NewTick()}, shares: &fakeShares{shares: shares, changes: feed.NewTick()}}
 	k.cameras = func() (cameraSource, func(), error) { return r.cameras, func() { r.cameras.released++ }, nil }
 	k.screenShares = func() (shareSource, func(), error) { return r.shares, func() { r.shares.released++ }, nil }
-	serveGrants(t, &fakeGrants{})
+	serveGrants(t, k, &fakeGrants{})
 	return r
 }
 
@@ -145,7 +145,7 @@ func TestInUseNowWithNothingCapturingSaysSo(t *testing.T) {
 // it, never that nothing captures.
 func TestInUseNowWithNoSourceSaysItCannotRead(t *testing.T) {
 	k := testKit(t, "")
-	serveGrants(t, &fakeGrants{})
+	serveGrants(t, k, &fakeGrants{})
 	footer := grantsFooter(k).(*grantsList)
 	st := footer.inUse.state
 	tr := locale.T()

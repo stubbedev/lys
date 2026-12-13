@@ -29,7 +29,7 @@ func storedNames(t *testing.T, k *kit, path string) []string {
 
 func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: ['*']\n")
-	mgr := fakeHeads(t, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	mgr := fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	if !c.all.On() || c.picker.Visible() {
 		t.Fatalf("with * the switch is on %v and the tiles show %v", c.all.On(), c.picker.Visible())
@@ -61,7 +61,7 @@ func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 
 func TestADockDisplayNotConnectedIsKeptUntilRemoved(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1, DP-9]\n")
-	fakeHeads(t, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	if c.picker.isSelected("DP-9") || !c.picker.isSelected("DP-1") {
 		t.Fatalf("chosen tiles %v", c.picker.selected)
@@ -81,7 +81,7 @@ func TestADockDisplayNotConnectedIsKeptUntilRemoved(t *testing.T) {
 
 func TestWithoutDisplaysToReadTheDockSaysSo(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1]\n")
-	fakeHeads(t, nil, errors.New("no output manager"))
+	fakeHeads(k, nil, errors.New("no output manager"))
 	before := systemLists
 	systemLists = map[string]lister{"Monitor": func() []choice { return nil }}
 	t.Cleanup(func() { systemLists = before })

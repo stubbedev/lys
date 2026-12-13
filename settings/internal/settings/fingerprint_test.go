@@ -435,9 +435,7 @@ func TestTheFingersEnrolledAreCountedOnTheDefaultReader(t *testing.T) {
 		bus := dbustest.Start(t)
 		enrolled := tc.enrolled
 		serveFprint(t, bus, tc.device, &enrolled, &atomic.Bool{})
-		k := testKit(t, "")
-		k.systemBus = func() (*dbus.Conn, error) { return dbus.Connect(bus.Address) }
-		n, err := fingersEnrolled(k)
+		n, err := fingersEnrolled(func() (*dbus.Conn, error) { return dbus.Connect(bus.Address) })
 		if n != tc.want || errors.Is(err, fprintd.ErrNoReader) != tc.noReader || (err != nil && !tc.noReader) {
 			t.Errorf("device %v, enrolled %q: %d fingers, error %v", tc.device, tc.enrolled, n, err)
 		}
@@ -469,9 +467,7 @@ func TestAFingerprintSwitchIsHeldBackUntilAFingerCanUnlock(t *testing.T) {
 			k.nav = layout(k.store.svc.Config(), bothParts)
 			var opened []string
 			k.openPage = func(id string) { opened = append(opened, id) }
-			was := fingersEnrolled
-			fingersEnrolled = func(*kit) (int, error) { return tc.reading.fingers, tc.reading.err }
-			t.Cleanup(func() { fingersEnrolled = was })
+			k.fingers = func() (int, error) { return tc.reading.fingers, tc.reading.err }
 			c, ok := fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).(*fingerprintSwitch)
 			if !ok {
 				t.Fatal("the lock's fingerprint row is a plain switch")
@@ -536,9 +532,7 @@ func TestAnUnreachableReaderReadsAsAFailureOnItsRow(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k := testKit(t, "")
-			was := fingersEnrolled
-			fingersEnrolled = func(*kit) (int, error) { return 0, tc.err }
-			t.Cleanup(func() { fingersEnrolled = was })
+			k.fingers = func() (int, error) { return 0, tc.err }
 			c := fieldControl(k, k.store, pageRow(t, "lock", "login.lock.fingerprint")).(*fingerprintSwitch)
 			if c.status.kind != tc.kind {
 				t.Errorf("the status is of kind %v, want %v", c.status.kind, tc.kind)
@@ -552,10 +546,9 @@ func TestAnUnreachableReaderReadsAsAFailureOnItsRow(t *testing.T) {
 // column, squeezing the description into what was left. What holds the
 // switch back reads under the row's text, the switch alone at its end.
 func TestAFingerprintRowsWarningReadsUnderItsText(t *testing.T) {
-	was := fingersEnrolled
-	fingersEnrolled = func(*kit) (int, error) { return 0, errors.New("the system bus is gone") }
-	t.Cleanup(func() { fingersEnrolled = was })
-	win := laidOutPage(t, "", "lock", sweepW)
+	k := testKit(t, "")
+	k.fingers = func() (int, error) { return 0, errors.New("the system bus is gone") }
+	win := laidOutPageOf(k, "lock", sweepW)
 	var row *fieldRow
 	for _, r := range win.page.rows {
 		if _, ok := r.ctl.(*fingerprintSwitch); ok && shown(r) {

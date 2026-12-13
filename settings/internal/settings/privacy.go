@@ -90,7 +90,7 @@ var (
 	grantsByApp      = 1
 )
 
-var openGrants = func() (grantStore, func(), error) {
+func openGrants() (grantStore, func(), error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
@@ -155,7 +155,7 @@ func grantsFooter(k *kit) widget.Widget {
 		l.render()
 		l.inUse.render()
 	})
-	store, release, err := openGrants()
+	store, release, err := k.grants()
 	if err != nil {
 		l.unreadable = err
 		l.render()

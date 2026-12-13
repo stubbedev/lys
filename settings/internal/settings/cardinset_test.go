@@ -135,12 +135,9 @@ func TestLoginItemsAddAppAndFilterAreInsetInTheirCards(t *testing.T) {
 	d, root := autostartFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) {
-		return &staticManager{units_: []userUnit{{name: "mpd.service", active: "active", fileState: "enabled"}}}, func() {}, nil
-	}
-	t.Cleanup(func() { openUserManager = before })
-	win := laidOutPage(t, "", loginItemsID, windowWidth)
+	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{units_: []userUnit{{name: "mpd.service", active: "active", fileState: "enabled"}}})
+	win := laidOutPageOf(k, loginItemsID, windowWidth)
 	l := treetest.First[*loginItems](t, win.page)
 	add := treetest.Button(t, l.apps, locale.T().Get("settings-login-apps-add"))
 	insetInItsCard(t, win.page, add, "Add app")

@@ -258,7 +258,7 @@ func TestSoundWithoutAnOutputDeviceSaysSoInsetLikeARow(t *testing.T) {
 // one state, inset like a row, and show no output card.
 func TestDisplaysWithNoDisplaySaySoInsetLikeARow(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(t, nil, nil)
+	fakeHeads(k, nil, nil)
 	p := displaysLead(k).(*displaysPanel)
 	t.Cleanup(p.close)
 	root := widget.NewBox(widget.Column, 0, 0)

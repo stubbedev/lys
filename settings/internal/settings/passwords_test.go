@@ -110,8 +110,9 @@ func startPasswordsWith(t *testing.T, items int, yaml string) *passwordsRig {
 	}
 	seed.Close()
 	srv.Lock()
-	before := openKeyring
-	openKeyring = func(ctx context.Context) (*client.Client, func(), error) {
+	mon := monitorCalls(t, bus)
+	k := testKit(t, yaml)
+	k.keyring = func(ctx context.Context) (*client.Client, func(), error) {
 		conn, err := dbus.Connect(bus.Address)
 		if err != nil {
 			return nil, nil, err
@@ -122,9 +123,6 @@ func startPasswordsWith(t *testing.T, items int, yaml string) *passwordsRig {
 		}
 		return c, func() { c.Close(); _ = conn.Close() }, nil
 	}
-	t.Cleanup(func() { openKeyring = before })
-	mon := monitorCalls(t, bus)
-	k := testKit(t, yaml)
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	l := &loop{t: t, queue: make(chan func(), 64)}
@@ -527,12 +525,10 @@ func TestAddItemStoresANewItemInTheShownCollectionAndStaysOpenOverAMissingName(t
 // Change Password, pressed against the card's top edge: the actions
 // show, inset in the card, once a collection is shown, and not before.
 func TestTheKeyringActionsShowOnlyOverAShownCollection(t *testing.T) {
-	before := openKeyring
-	openKeyring = func(context.Context) (*client.Client, func(), error) {
+	k := testKit(t, "")
+	k.keyring = func(context.Context) (*client.Client, func(), error) {
 		return nil, nil, errors.New("no keyring daemon")
 	}
-	t.Cleanup(func() { openKeyring = before })
-	k := testKit(t, "")
 	p := passwordsKeyring(k).(*passwordsPanel)
 	t.Cleanup(p.close)
 	if p.head.Visible() {
@@ -550,12 +546,10 @@ func TestTheKeyringActionsShowOnlyOverAShownCollection(t *testing.T) {
 // left and 18px on the right, and the separator under it started 8px
 // in. The items span the card.
 func TestAKeyringWithoutCollectionsSpansItsItemsOverTheCard(t *testing.T) {
-	before := openKeyring
-	openKeyring = func(context.Context) (*client.Client, func(), error) {
+	k := testKit(t, "")
+	k.keyring = func(context.Context) (*client.Client, func(), error) {
 		return nil, nil, errors.New("no keyring daemon")
 	}
-	t.Cleanup(func() { openKeyring = before })
-	k := testKit(t, "")
 	p := passwordsKeyring(k).(*passwordsPanel)
 	t.Cleanup(p.close)
 	themed(k, p)

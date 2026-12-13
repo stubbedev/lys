@@ -63,10 +63,9 @@ func TestACustomWebEnginesFieldsStandUnderItsTextAsAWideControlDoes(t *testing.T
 // Enrol is a control, set off as one; what holds the switch back is
 // text and stays at the text's gap under the description.
 func TestAFingerprintRowsEnrolStandsUnderItsTextAsAWideControlDoes(t *testing.T) {
-	was := fingersEnrolled
-	fingersEnrolled = func(*kit) (int, error) { return 0, nil }
-	t.Cleanup(func() { fingersEnrolled = was })
-	win := laidOutPage(t, "", "lock", sweepW)
+	k := testKit(t, "")
+	k.fingers = func() (int, error) { return 0, nil }
+	win := laidOutPageOf(k, "lock", sweepW)
 	var row *fieldRow
 	for _, r := range win.page.rows {
 		if _, ok := r.ctl.(*fingerprintSwitch); ok && shown(r) {

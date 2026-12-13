@@ -101,7 +101,7 @@ func keyringItemTexts(it client.Item) []string {
 	return texts
 }
 
-var openKeyring = func(ctx context.Context) (*client.Client, func(), error) {
+func openKeyring(ctx context.Context) (*client.Client, func(), error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
@@ -211,7 +211,7 @@ func (p *passwordsPanel) open() {
 	async(p.k, func() keyringOpened {
 		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
 		defer cancel()
-		c, release, err := openKeyring(ctx)
+		c, release, err := p.k.keyring(ctx)
 		if err != nil {
 			return keyringOpened{err: err}
 		}

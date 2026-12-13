@@ -315,7 +315,7 @@ func (s systemdUser) setEnabled(ctx context.Context, name string, on bool) error
 	return nil
 }
 
-var openUserManager = func() (userManager, func(), error) {
+func openUserManager() (userManager, func(), error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
@@ -323,9 +323,9 @@ var openUserManager = func() (userManager, func(), error) {
 	return systemdUser{conn: conn, resolve: filepath.EvalSymlinks}, func() { _ = conn.Close() }, nil
 }
 
-func withUserManager[T any](fn func(context.Context, userManager) (T, error)) (T, error) {
+func withUserManager[T any](open func() (userManager, func(), error), fn func(context.Context, userManager) (T, error)) (T, error) {
 	var zero T
-	m, closeManager, err := openUserManager()
+	m, closeManager, err := open()
 	if err != nil {
 		return zero, err
 	}
@@ -486,7 +486,7 @@ type unitsListing struct {
 
 func (l *loginItems) loadServices() {
 	async(l.k, func() unitsListing {
-		units, err := withUserManager(func(ctx context.Context, m userManager) ([]userUnit, error) { return m.units(ctx) })
+		units, err := withUserManager(l.k.userManager, func(ctx context.Context, m userManager) ([]userUnit, error) { return m.units(ctx) })
 		return unitsListing{units, err}
 	}, l.showServices)
 }
@@ -545,7 +545,7 @@ func (l *loginItems) serviceRow(u userUnit) widget.Widget {
 	sw.SetAccessibleName(u.name)
 	sw.OnChanged = func(on bool) {
 		async(l.k, func() error {
-			_, err := withUserManager(func(ctx context.Context, m userManager) (struct{}, error) {
+			_, err := withUserManager(l.k.userManager, func(ctx context.Context, m userManager) (struct{}, error) {
 				return struct{}{}, m.setEnabled(ctx, u.name, on)
 			})
 			return err

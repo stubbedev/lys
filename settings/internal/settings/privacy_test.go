@@ -95,15 +95,13 @@ func (f *fakeGrants) Revoke(_ context.Context, app string, table permissions.Tab
 	return 1, nil
 }
 
-func serveGrants(t *testing.T, f *fakeGrants) {
+func serveGrants(t *testing.T, k *kit, f *fakeGrants) {
 	t.Helper()
 	f.conn = dbustest.Start(t).Conn(t)
-	open := openGrants
-	openGrants = func() (grantStore, func(), error) {
+	k.grants = func() (grantStore, func(), error) {
 		f.opened++
 		return f, func() { f.closed++ }, nil
 	}
-	t.Cleanup(func() { openGrants = open })
 }
 
 func twoApps() []permissions.App {
@@ -146,7 +144,7 @@ func TestPrivacyPageListsAndRevokesGrants(t *testing.T) {
 		t.Errorf("the page's first row is not the reminder: %+v", spec.sections)
 	}
 	f := &fakeGrants{apps: twoApps()}
-	serveGrants(t, f)
+	serveGrants(t, k, f)
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	footer := grantsByAppFooter(k)
@@ -192,7 +190,7 @@ func TestPrivacyPageListsAndRevokesGrants(t *testing.T) {
 func TestPrivacyPageFailuresAreShown(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakeGrants{apps: twoApps(), failRevoke: errors.New("the store went away")}
-	serveGrants(t, f)
+	serveGrants(t, k, f)
 	pickers := &fakePickers{}
 	k.pickers = pickers
 	footer := grantsByAppFooter(k)
@@ -203,13 +201,13 @@ func TestPrivacyPageFailuresAreShown(t *testing.T) {
 		t.Errorf("a failed revoke shows %v %q over %q, the list:\n%s", st.kind, st.Title(), st.detail.Text(), labels)
 	}
 
-	serveGrants(t, &fakeGrants{listErr: errors.New("no permission store")})
+	serveGrants(t, k, &fakeGrants{listErr: errors.New("no permission store")})
 	unreadable := grantsFooter(k).(*grantsList)
 	if st := unreadable.state; st.kind != stateUnavailable || st.Title() != locale.T().Get("settings-privacy-unavailable") || st.detail.Text() != "no permission store" {
 		t.Errorf("an unreadable store shows %v %q over %q", st.kind, st.Title(), st.detail.Text())
 	}
 
-	serveGrants(t, &fakeGrants{})
+	serveGrants(t, k, &fakeGrants{})
 	if labels := treetest.Labels(grantsFooter(k)); !slices.Contains(labels, locale.T().Get("settings-privacy-none")) || len(revokeButtons(grantsFooter(k))) != 0 {
 		t.Errorf("an empty store shows %q", labels)
 	}
@@ -240,7 +238,7 @@ func appsWithSwitches() []permissions.App {
 func TestBackgroundAndNotificationsAreSwitchesAndTheStoreIsFollowed(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakeGrants{apps: appsWithSwitches()}
-	serveGrants(t, f)
+	serveGrants(t, k, f)
 	footer := grantsByAppFooter(k)
 	switches := treetest.All[*widget.Switch](footer)
 	if len(switches) != 3 || !switches[0].On() || switches[1].On() {
@@ -287,7 +285,7 @@ func TestTheGrantsReadByResourceWithHowManyAppsHoldEach(t *testing.T) {
 		{Table: permissions.Devices, ID: "camera", Value: "yes"},
 		{Table: permissions.Devices, ID: "projector", Value: "no"},
 	}})
-	serveGrants(t, &fakeGrants{apps: apps})
+	serveGrants(t, k, &fakeGrants{apps: apps})
 	footer := grantsFooter(k).(*grantsList)
 	tr := locale.T()
 	count := func(n int64) string { return tr.Get("settings-privacy-resource-apps", i18n.Int("count", n)) }
@@ -346,7 +344,7 @@ func TestEveryGrantBelongsToAResource(t *testing.T) {
 
 func TestTabReachesEveryGrantSwitch(t *testing.T) {
 	k := testKit(t, "")
-	serveGrants(t, &fakeGrants{apps: appsWithSwitches()})
+	serveGrants(t, k, &fakeGrants{apps: appsWithSwitches()})
 	cfg := k.store.svc.Config()
 	w := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
 	w.stack.SetTransition(widget.StackNone, 0)
@@ -413,16 +411,14 @@ func TestShowingThePageListsEachTableOnceAndAHiddenOneNothing(t *testing.T) {
 	if _, err := dbusx.Serve(service, dbusx.Service{Name: permissions.StoreName, Path: permissions.StorePath, Interface: permissions.StoreIface, Methods: store}); err != nil {
 		t.Fatal(err)
 	}
-	before := openGrants
-	openGrants = func() (grantStore, func(), error) {
+	k := testKit(t, "")
+	k.grants = func() (grantStore, func(), error) {
 		conn, err := dbus.Connect(bus.Address)
 		if err != nil {
 			return nil, nil, err
 		}
 		return permissions.Store{Conn: conn}, func() { _ = conn.Close() }, nil
 	}
-	t.Cleanup(func() { openGrants = before })
-	k := testKit(t, "")
 	footer := grantsFooter(k).(*grantsList)
 	lists, lookups := store.counts()
 	for _, table := range permissions.Tables {
@@ -498,7 +494,7 @@ func TestPrivacyLinksToWhatTheLockScreenShowsAndWhatFileSearchReads(t *testing.T
 func TestWithoutAWindowARevokeIsRefused(t *testing.T) {
 	k := testKit(t, "")
 	f := &fakeGrants{apps: twoApps()}
-	serveGrants(t, f)
+	serveGrants(t, k, f)
 	footer := grantsByAppFooter(k)
 	revokeButtons(footer)[0].ClickAt(widget.Point{})
 	if st := footer.state; len(f.revokes) != 0 || st.kind != stateError || !strings.Contains(st.detail.Text(), errNoWindow.Error()) {

@@ -299,6 +299,10 @@ func TestTheSessionsServicesComeFromOneListingOfTheirUnitFiles(t *testing.T) {
 	}
 }
 
+func fixedUserManager(m userManager) func() (userManager, func(), error) {
+	return func() (userManager, func(), error) { return m, func() {}, nil }
+}
+
 type staticManager struct {
 	units_  []userUnit
 	toggled []string
@@ -341,10 +345,9 @@ func TestALongLoginItemNameStaysInsideThePage(t *testing.T) {
 			put(t, filepath.Join(d.user, "long.desktop"), "[Desktop Entry]\nType=Application\nName="+strings.Repeat("x", 400)+"\nExec=true\n")
 			t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
 			t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-			before := openUserManager
-			openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
-			t.Cleanup(func() { openUserManager = before })
-			win := laidOutPage(t, "styling:\n  scale: "+scale+"\n", loginItemsID, windowWidth)
+			k := testKit(t, "styling:\n  scale: "+scale+"\n")
+			k.userManager = fixedUserManager(&staticManager{})
+			win := laidOutPageOf(k, loginItemsID, windowWidth)
 			rows := treetest.WithClass(win.page, "login-item")
 			if len(rows) == 0 {
 				t.Fatal("the page laid out no login item")
@@ -373,10 +376,8 @@ func TestTabReachesEveryLoginItemSwitch(t *testing.T) {
 		{name: "syncthing.service", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "lys-shell.service", active: "active", fileState: "enabled", path: "/nix/store/x/lys-shell.service"},
 	}}
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return manager, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(manager)
 	cfg := k.store.svc.Config()
 	w := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
 	w.stack.SetTransition(widget.StackNone, 0)
@@ -419,10 +420,8 @@ func TestTheAddAppPickerOffersShownAppsAndAddsThePickedOne(t *testing.T) {
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
 	put(t, filepath.Join(root, "applications", "org.example.Notes.desktop"), "[Desktop Entry]\nType=Application\nName=Notes\nExec=true\nIcon=notes\n")
 	put(t, filepath.Join(root, "applications", "secret.desktop"), "[Desktop Entry]\nType=Application\nName=Secret\nExec=true\nNoDisplay=true\n")
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{})
 	f := &fakePickers{}
 	k.pickers = f
 	footer := loginItemsLead(k)
@@ -482,10 +481,8 @@ func TestWithoutAHomeTheLoginAppsSayWhyAndReadNoRelativeDirectory(t *testing.T) 
 	cwd := t.TempDir()
 	put(t, filepath.Join(cwd, ".config", "autostart", "stray.desktop"), "[Desktop Entry]\nType=Application\nName=Stray\nExec=true\n")
 	t.Chdir(cwd)
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{})
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
 	footer := loginItemsLead(k)
@@ -509,10 +506,8 @@ func heldLoginPage(t *testing.T) (*settingsPage, func()) {
 	d, root := autostartFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{})
 	run := holdAsync(k)
 	return buildPage(k, loginItemsPage(nil)), run
 }
@@ -543,10 +538,8 @@ func TestANixUnitShowsALockAndTheCommandsFoldAwayAfterTheApps(t *testing.T) {
 		{name: "syncthing.service", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "lys-shell.service", active: "active", fileState: "enabled", path: "/nix/store/x/lys-shell.service"},
 	}}
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return manager, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(manager)
 	page := buildPage(k, loginItemsPage(nil))
 	t.Cleanup(page.close)
 	managed := locale.T().Get("settings-login-services-nix")
@@ -583,10 +576,8 @@ func TestAServiceThatFailedAtLoginSaysSo(t *testing.T) {
 		{name: "syncthing.service", description: "Syncthing", active: "failed", fileState: "enabled", path: "/home/me/.config/systemd/user/syncthing.service"},
 		{name: "mpd.service", description: "Music Player Daemon", active: "active", fileState: "enabled", path: "/home/me/.config/systemd/user/mpd.service"},
 	}}
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return manager, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(manager)
 	cfg := k.store.svc.Config()
 	w := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
 	w.show(loginItemsID)
@@ -633,10 +624,9 @@ func servicesPage(t *testing.T, units []userUnit) (widget.Widget, *widget.Search
 	d, root := autostartFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(d.user))
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return &staticManager{units_: units}, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
-	content := loginItemsLead(testKit(t, ""))
+	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{units_: units})
+	content := loginItemsLead(k)
 	return content, treetest.First[*widget.SearchEntry](t, content)
 }
 
@@ -696,11 +686,9 @@ func TestRemovingALoginItemAsksBeforeDeletingItsFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(root, "etc")+":"+filepath.Join(root, "vendor"))
 	t.Setenv("XDG_DATA_HOME", root)
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "none"))
-	before := openUserManager
-	openUserManager = func() (userManager, func(), error) { return &staticManager{}, func() {}, nil }
-	t.Cleanup(func() { openUserManager = before })
 	file := filepath.Join(d.user, "syncthing.desktop")
 	k := testKit(t, "")
+	k.userManager = fixedUserManager(&staticManager{})
 	footer := loginItemsLead(k)
 	remove := func() *widget.Button {
 		for _, b := range treetest.All[*widget.Button](footer) {

@@ -61,7 +61,7 @@ func TestAWallpaperThatCannotBeDecodedSaysSoOnItsTile(t *testing.T) {
 		return png.Encode(f, img)
 	})
 	k := testKit(t, "wallpaper:\n  wallpaper: "+good+"\n  monitors:\n    - {name: DP-1, wallpaper: "+broken+"}\n")
-	fakeHeads(t, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
 	failed := c.picker.thumbs["DP-1"]
 	_, decodeErr := imagedecode.Open(broken)
@@ -93,18 +93,15 @@ func (*idleDisplays) Test([]displays.Setting) error  { return nil }
 func (*idleDisplays) Apply([]displays.Setting) error { return nil }
 func (m *idleDisplays) Close()                       { m.closed = true }
 
-func fakeHeads(t *testing.T, heads []displays.Head, err error) *idleDisplays {
-	t.Helper()
+func fakeHeads(k *kit, heads []displays.Head, err error) *idleDisplays {
 	mgr := &idleDisplays{}
-	before := connectDisplays
-	connectDisplays = func(onHeads func([]displays.Head)) (displayManager, error) {
+	k.connectDisplays = func(onHeads func([]displays.Head)) (displayManager, error) {
 		if err != nil {
 			return nil, err
 		}
 		onHeads(heads)
 		return mgr, nil
 	}
-	t.Cleanup(func() { connectDisplays = before })
 	return mgr
 }
 
@@ -140,7 +137,7 @@ func TestMonitorWallpaperEntriesChangeOnlyTheirMonitor(t *testing.T) {
 
 func TestThePickerShowsTheConnectedDisplaysAndGivesOneItsOwnWallpaper(t *testing.T) {
 	k := testKit(t, "wallpaper:\n  wallpaper: /walls/default.png\n  monitors:\n    - {name: DP-9, wallpaper: /walls/old.png}\n")
-	mgr := fakeHeads(t, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	mgr := fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
 	if got := pickerNames(c.picker); !slices.Equal(got, []string{"DP-1", "HDMI-A-1"}) {
 		t.Fatalf("the picker shows %v", got)
@@ -172,7 +169,7 @@ func TestThePickerShowsTheConnectedDisplaysAndGivesOneItsOwnWallpaper(t *testing
 
 func TestWithoutTheDisplayConnectionThePickerShowsTheOutputNames(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(t, nil, errors.New("no output manager"))
+	fakeHeads(k, nil, errors.New("no output manager"))
 	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
 	if got := pickerNames(c.picker); !slices.Equal(got, []string{"DP-1", "HDMI-A-1"}) {
 		t.Errorf("the fallback shows %v", got)
@@ -184,8 +181,9 @@ func TestWithoutTheDisplayConnectionThePickerShowsTheOutputNames(t *testing.T) {
 // Picture cards take the width under their row's text wherever a row
 // holds them.
 func TestADisplaysFitCardsSpanTheCardAsScalingsDo(t *testing.T) {
-	fakeHeads(t, []displays.Head{head("DP-1", 0)}, nil)
-	win := laidOutPage(t, "wallpaper:\n  monitors:\n    - {name: DP-1, wallpaper: /walls/own.png}\n", "wallpaper", sweepW)
+	k := testKit(t, "wallpaper:\n  monitors:\n    - {name: DP-1, wallpaper: /walls/own.png}\n")
+	fakeHeads(k, []displays.Head{head("DP-1", 0)}, nil)
+	win := laidOutPageOf(k, "wallpaper", sweepW)
 	var spans []render.Rect
 	for _, c := range treetest.All[*choiceCards](win.page) {
 		if shown(c) && len(c.cards) == len(fitPictures) {

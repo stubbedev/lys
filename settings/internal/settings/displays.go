@@ -34,9 +34,8 @@ const (
 )
 
 var (
-	scalePresets    = []float64{1, 1.25, 1.5, 1.75, 2, 2.5, 3}
-	arrangedKeys    = []string{"match", "mode", "position", "scale", "disabled"}
-	connectDisplays = func(onHeads func([]displays.Head)) (displayManager, error) { return displays.Connect(onHeads) }
+	scalePresets = []float64{1, 1.25, 1.5, 1.75, 2, 2.5, 3}
+	arrangedKeys = []string{"match", "mode", "position", "scale", "disabled"}
 )
 
 type displayManager interface {
@@ -220,7 +219,7 @@ func (p *displaysPanel) addExtra(row *settingRow) {
 
 func (p *displaysPanel) connect() {
 	asyncAlways(p.k, func() displaysConnection {
-		mgr, err := connectDisplays(func(heads []displays.Head) { p.k.invoke(func() { p.showHeads(heads) }) })
+		mgr, err := p.k.connectDisplays(func(heads []displays.Head) { p.k.invoke(func() { p.showHeads(heads) }) })
 		return displaysConnection{mgr, err}
 	}, func(c displaysConnection) {
 		if p.closed {

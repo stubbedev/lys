@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
+	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -96,6 +97,11 @@ func Run(page, setting string) error {
 		trayItems:         runningTrayItems,
 		iconNames:         installedIconNames,
 		themes:            loadThemes,
+		grants:            openGrants,
+		keyring:           openKeyring,
+		userManager:       openUserManager,
+		fingers:           func() (int, error) { return fingersEnrolled(dialSystemBus) },
+		connectDisplays:   func(onHeads func([]displays.Head)) (displayManager, error) { return displays.Connect(onHeads) },
 		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },
 		notify:            sendNotification,
 		shellCommand:      runShellCommand,

@@ -39,11 +39,15 @@ func (s navSection) tileIcon() string {
 // layout is the sidebar's sections in order,
 // each page built from the config (a page may list what the config
 // holds).
-type parts struct{ shell, wm bool }
+type parts struct{ shell, wm, treeman bool }
 
 func installedParts() parts {
-	_, err := exec.LookPath(identity.Name)
-	return parts{shell: err == nil, wm: wmconfig.Installed()}
+	return parts{shell: onPath(identity.Name), wm: wmconfig.Installed(), treeman: onPath(treemanBinary)}
+}
+
+func onPath(program string) bool {
+	_, err := exec.LookPath(program)
+	return err == nil
 }
 
 func (p pageSpec) on(installed parts) (pageSpec, bool) {
@@ -103,7 +107,7 @@ func layout(cfg *config.Config, installed parts) []navSection {
 			wmWindowsPage(), wmEffectsPage(), wmTilingPage(), wmSessionPage(),
 		}},
 	}
-	sections = append(sections, barItemSections(cfg)...)
+	sections = append(sections, barItemSections(cfg, installed)...)
 	out := sections[:0]
 	for _, s := range sections {
 		pages := s.pages[:0]

@@ -34,6 +34,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -41,6 +42,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
+	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -57,9 +59,66 @@ func testKit(t *testing.T, configYAML string) *kit {
 	lists := systemLists
 	systemLists = fixedLists()
 	t.Cleanup(func() { systemLists = lists })
-	return &kit{face: face, mono: face, store: s, parts: bothParts, invoke: func(fn func()) { fn() }, wmRun: wmconfig.Exec, systemBus: func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") }, network: func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") }, power: func() (powerControl, error) { return nil, errors.New("no UPower in the tests") }, pausing: func() (pauseControl, error) { return nil, errors.New("no lys-power in the tests") }, bluetooth: func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") }, notify: func(string, string) error { return errors.New("no notification daemon in the tests") }, shellCommand: func(...string) error { return errors.New("no lys-shell in the tests") }, checkPAM: func(context.Context, string) error { return errors.New("no lys-login in the tests") }, readAccounts: func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") }, currentAccount: fakeCurrentAccount(t), changeAccount: func(context.Context, accounts.Request) error { return errors.New("no lys-users in the tests") }, openURI: func(string) error { return errors.New("no default apps in the tests") }, i2c: func() i2cAccess { return i2cAccess{} }, hibernation: func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") }, mailCount: func(string) (uint32, error) { return 0, errors.New("no notmuch in the tests") }, copySecret: func(string) error { return errors.New("no clipboard in the tests") }, copyText: func(string) error { return errors.New("no clipboard in the tests") }, barFont: barview.Font, familyFont: func(string) (render.Font, error) { return face, nil }, fontFile: func(string) (string, error) { return "", errors.New("no font store in the tests") }, fileFamily: func(string) (string, error) { return "", errors.New("no font files in the tests") }, forgetImage: func(render.ImageID) {}, clock: fakeclock.New(), dnd: func() (dndControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightlight: func() (nightlightControl, error) { return nil, errors.New("no lys-shell in the tests") }, nightLocation: func() (geo.Coordinates, error) { return geo.Coordinates{}, tzdb.ErrNoCoordinates }, brightness: func() (brightnessControl, error) { return nil, errors.New("no lys-shell in the tests") }, vault: func() (vaultControl, error) { return nil, errors.New("no lys-secrets in the tests") }, cameras: func() (cameraSource, func(), error) { return nil, nil, errors.New("no cameras in the tests") }, sound: func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server in the tests") }, alertSound: func(string) (string, error) { return "", errors.New("no sound theme in the tests") }, microphoneChoices: func() []devicechoice.DeviceChoice { return devicechoice.MicrophoneChoices(nil) }, cameraChoices: func() []devicechoice.DeviceChoice { return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}} }, disks: func() []sysinfo.Disk { return slices.Clone(rootAndData) }, trayItems: func() trayListing { return trayListing{err: errors.New("no tray watcher in the tests")} }, iconNames: installedIconNames, themes: loadThemes, screenShares: func() (shareSource, func(), error) { return nil, nil, errors.New("no portal in the tests") }, region: func() (region.Prefs, error) { return region.Prefs{WeekStart: time.Monday}, nil }, toast: func(text string, life time.Duration) (*widget.Toast, error) {
-		return widget.NewToast(face, text, life), nil
-	}}
+	k := &kit{
+		face:              face,
+		mono:              face,
+		store:             s,
+		parts:             bothParts,
+		invoke:            func(fn func()) { fn() },
+		wmRun:             wmconfig.Exec,
+		systemBus:         func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") },
+		network:           func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") },
+		power:             func() (powerControl, error) { return nil, errors.New("no UPower in the tests") },
+		pausing:           func() (pauseControl, error) { return nil, errors.New("no lys-power in the tests") },
+		bluetooth:         func() (btControl, error) { return nil, errors.New("no BlueZ in the tests") },
+		notify:            func(string, string) error { return errors.New("no notification daemon in the tests") },
+		shellCommand:      func(...string) error { return errors.New("no lys-shell in the tests") },
+		checkPAM:          func(context.Context, string) error { return errors.New("no lys-login in the tests") },
+		readAccounts:      func() (accounts.Database, error) { return accounts.Database{}, errors.New("no accounts in the tests") },
+		currentAccount:    fakeCurrentAccount(t),
+		changeAccount:     func(context.Context, accounts.Request) error { return errors.New("no lys-users in the tests") },
+		openURI:           func(string) error { return errors.New("no default apps in the tests") },
+		i2c:               func() i2cAccess { return i2cAccess{} },
+		hibernation:       func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") },
+		mailCount:         func(string) (uint32, error) { return 0, errors.New("no notmuch in the tests") },
+		copySecret:        func(string) error { return errors.New("no clipboard in the tests") },
+		copyText:          func(string) error { return errors.New("no clipboard in the tests") },
+		barFont:           barview.Font,
+		familyFont:        func(string) (render.Font, error) { return face, nil },
+		fontFile:          func(string) (string, error) { return "", errors.New("no font store in the tests") },
+		fileFamily:        func(string) (string, error) { return "", errors.New("no font files in the tests") },
+		forgetImage:       func(render.ImageID) {},
+		clock:             fakeclock.New(),
+		dnd:               func() (dndControl, error) { return nil, errors.New("no lys-shell in the tests") },
+		nightlight:        func() (nightlightControl, error) { return nil, errors.New("no lys-shell in the tests") },
+		nightLocation:     func() (geo.Coordinates, error) { return geo.Coordinates{}, tzdb.ErrNoCoordinates },
+		brightness:        func() (brightnessControl, error) { return nil, errors.New("no lys-shell in the tests") },
+		vault:             func() (vaultControl, error) { return nil, errors.New("no lys-secrets in the tests") },
+		cameras:           func() (cameraSource, func(), error) { return nil, nil, errors.New("no cameras in the tests") },
+		sound:             func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server in the tests") },
+		alertSound:        func(string) (string, error) { return "", errors.New("no sound theme in the tests") },
+		microphoneChoices: func() []devicechoice.DeviceChoice { return devicechoice.MicrophoneChoices(nil) },
+		cameraChoices:     func() []devicechoice.DeviceChoice { return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}} },
+		disks:             func() []sysinfo.Disk { return slices.Clone(rootAndData) },
+		trayItems:         func() trayListing { return trayListing{err: errors.New("no tray watcher in the tests")} },
+		iconNames:         installedIconNames,
+		themes:            loadThemes,
+		grants:            func() (grantStore, func(), error) { return nil, nil, errors.New("no permission store in the tests") },
+		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
+			return nil, errors.New("no output manager in the tests")
+		},
+		userManager: func() (userManager, func(), error) { return nil, nil, errors.New("no user manager in the tests") },
+		keyring: func(context.Context) (*client.Client, func(), error) {
+			return nil, nil, errors.New("no keyring daemon in the tests")
+		},
+		screenShares: func() (shareSource, func(), error) { return nil, nil, errors.New("no portal in the tests") },
+		region:       func() (region.Prefs, error) { return region.Prefs{WeekStart: time.Monday}, nil },
+		toast: func(text string, life time.Duration) (*widget.Toast, error) {
+			return widget.NewToast(face, text, life), nil
+		},
+	}
+	k.fingers = func() (int, error) { return fingersEnrolled(k.systemBus) }
+	return k
 }
 
 // holdAsync keeps the kit's work off the loop until the returned run

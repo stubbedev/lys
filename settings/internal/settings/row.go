@@ -18,11 +18,13 @@ import (
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
+	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -104,6 +106,11 @@ type kit struct {
 	trayItems         func() trayListing
 	iconNames         func() []string
 	themes            func(configDir string) []config.ThemeEntry
+	grants            func() (grantStore, func(), error)
+	keyring           func(ctx context.Context) (*client.Client, func(), error)
+	userManager       func() (userManager, func(), error)
+	fingers           func() (int, error)
+	connectDisplays   func(onHeads func([]displays.Head)) (displayManager, error)
 	screenShares      func() (shareSource, func(), error)
 	// i2c says which I2C buses there are and which this user may open.
 	i2c func() i2cAccess

@@ -288,7 +288,7 @@ func styledLayOut(k *kit, root *widget.Box, w int) {
 // scale picker takes its row's width under the text instead.
 func TestDisplaysDropdownsHoldTheColumnWhenEmpty(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(t, []displays.Head{{Name: "DP-1", Enabled: true, Scale: 1}}, nil)
+	fakeHeads(k, []displays.Head{{Name: "DP-1", Enabled: true, Scale: 1}}, nil)
 	p := displaysLead(k).(*displaysPanel)
 	t.Cleanup(p.close)
 	box := widget.NewBox(widget.Column, 0, 0)

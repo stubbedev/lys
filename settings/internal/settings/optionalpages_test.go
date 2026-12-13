@@ -13,10 +13,8 @@ const treemanInLayout = "bar:\n  layout:\n    - monitor: \"*\"\n      right: [cl
 
 func sidebarLabels(t *testing.T, yaml string, treeman bool) (*window, []string) {
 	t.Helper()
-	was := treemanInstalled
-	treemanInstalled = func() bool { return treeman }
-	t.Cleanup(func() { treemanInstalled = was })
 	k := testKit(t, yaml)
+	k.parts.treeman = treeman
 	w := newWindow(k, k.store.svc.Config(), (&fakeAfter{}).after)
 	return w, treetest.Labels(w.sidebar)
 }

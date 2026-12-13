@@ -145,7 +145,7 @@ var barItemGroups = []struct {
 	{"settings-nav-bar-items-windows", "ld-layers-symbolic", []string{"minimized-windows", "window-title", "workspaces"}},
 }
 
-func barItemSections(cfg *config.Config) []navSection {
+func barItemSections(cfg *config.Config, installed parts) []navSection {
 	byID := map[string]pageSpec{}
 	for _, p := range modulePages(cfg) {
 		byID[p.id] = p
@@ -158,7 +158,7 @@ func barItemSections(cfg *config.Config) []navSection {
 			if !ok {
 				log.Panicf("settings: bar item group %s names no module page %q", g.key, id)
 			}
-			p.unlisted = unlistedOptional(cfg, id)
+			p.unlisted = unlistedOptional(cfg, installed, id)
 			pages = append(pages, p)
 		}
 		out = append(out, navSection{key: g.key, pages: pages, icon: g.icon})

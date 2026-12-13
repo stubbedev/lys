@@ -184,8 +184,8 @@ func TestThePrivacyPageLeadsToTheOnlineLyrics(t *testing.T) {
 	if err := checkSetting(bothParts, "media", "modules.media.lyrics"); err != nil {
 		t.Fatal(err)
 	}
-	serveGrants(t, &fakeGrants{})
 	k := testKit(t, "")
+	serveGrants(t, k, &fakeGrants{})
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	var opened []string
 	k.openPage = func(id string) { opened = append(opened, id) }
