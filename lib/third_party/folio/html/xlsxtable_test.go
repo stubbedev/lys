@@ -120,7 +120,7 @@ func TestATableDressesItsCellsInItsStyle(t *testing.T) {
 // Every built-in table style reads, and dresses a header unlike a body
 // row, and a name no style has reads as none.
 func TestTheBuiltInTableStylesRead(t *testing.T) {
-	c := &xlsx{tableStyles: map[string]xlsxTableStyle{}, theme: ooxmlTheme{colors: map[string]string{"lt1": "#ffffff", "dk1": "#000000", "accent1": "#4472c4"}}}
+	c := &xlsx{tableStyles: map[string]tableStyleParts{}, theme: ooxmlTheme{colors: map[string]string{"lt1": "#ffffff", "dk1": "#000000", "accent1": "#4472c4"}}}
 	n := 0
 	for _, family := range []struct {
 		name string
@@ -133,7 +133,7 @@ func TestTheBuiltInTableStylesRead(t *testing.T) {
 				t.Errorf("%s reads as %v", name, s)
 				continue
 			}
-			tb := xlsxTable{area: xlsxArea{0, 1, 2, 4}, header: 1, style: s, rowStripes: true}
+			tb := styledTable{area: xlsxArea{0, 1, 2, 4}, header: 1, style: s, rowStripes: true}
 			if tb.dress(1, 1) == tb.dress(1, 3) {
 				t.Errorf("%s dresses its header as a body row: %+v", name, tb.dress(1, 1))
 			}

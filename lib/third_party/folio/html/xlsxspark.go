@@ -27,7 +27,7 @@ func (m xlsxMark) none() bool { return !m.note && !m.dropDown && m.spark == nil 
 // sheetMarks are the marks on the cells of the sheet at root, whose
 // rows hold vals and which holds tables: its notes', its lists' and its
 // filters' and its sparklines.
-func (c *xlsx) sheetMarks(root *xnode, notes []xlsxNote, vals map[[2]int]xlsxValue, tables []xlsxTable) map[[2]int]xlsxMark {
+func (c *xlsx) sheetMarks(root *xnode, notes []xlsxNote, vals map[[2]int]xlsxValue, tables []styledTable) map[[2]int]xlsxMark {
 	marks := make(map[[2]int]xlsxMark, len(notes))
 	for _, n := range notes {
 		m := marks[[2]int{n.x, n.y}]

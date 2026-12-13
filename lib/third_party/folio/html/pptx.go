@@ -45,9 +45,12 @@ type pptx struct {
 	media       map[string]string
 	pages       map[string][]byte
 	// fonts are the Embedded OpenType font parts the presentation
-	// embeds.
-	fonts map[string]bool
-	sheet []byte
+	// embeds, and tableStyles its table styles (tblStyleLst) by id with
+	// the id of the one tables that name none take.
+	fonts        map[string]bool
+	tableStyles  map[string]*xnode
+	defaultTable string
+	sheet        []byte
 	// themes are the themes of the slide masters, by master part, and
 	// th the theme of the slide being written, its colour map applied.
 	themes map[string]ooxmlTheme
@@ -88,6 +91,7 @@ func openPPTX(o *ooxml) (*Document, error) {
 	}
 
 	c.sheet = append(slidesSheet(c.w, c.h), c.embeddedFonts(root)...)
+	c.readTableStyles()
 
 	d := &Document{kind: KindPPTX, sections: map[string]LayoutOptions{}}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
@@ -572,27 +576,9 @@ func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 			px(f.x), px(f.y), px(f.w), px(f.h), name, px(f.w), px(f.h))
 		return
 	}
-	tbl := findChild(sp, "tbl", 0)
-	if !f.ok || tbl == nil {
-		return
+	if tbl := findChild(sp, "tbl", 0); f.ok && tbl != nil {
+		c.table(b, part, tbl, f)
 	}
-	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx">`+
-		`<table style="border-collapse:collapse;width:100%%">`, px(f.x), px(f.y), px(f.w))
-	for _, tr := range tbl.all("tr") {
-		b.WriteString("<tr>")
-		for _, tc := range tr.all("tc") {
-			b.WriteString(`<td style="border:1px solid #999;padding:2px 4px">`)
-			if body := tc.child("txBody"); body != nil {
-				t := c.newText(part, c.cascade(part, "", "").with(body))
-				for _, p := range body.all("p") {
-					t.para(b, p)
-				}
-			}
-			b.WriteString("</td>")
-		}
-		b.WriteString("</tr>")
-	}
-	b.WriteString("</table></div>")
 }
 
 // themeOf is the theme of the slide, layout or master at part: its

@@ -129,6 +129,7 @@ func FuzzPresentation(f *testing.F) {
 	f.Add(wordArtDeck(&testing.T{}))
 	f.Add(equationDeck(&testing.T{}))
 	f.Add(effectsDeck(&testing.T{}))
+	f.Add(tableDeck(&testing.T{}))
 	f.Add(fontDeck(&testing.T{}, eotOf([]byte(strings.Repeat("font", 32)), eotXORed)))
 	f.Add(notesDeck(&testing.T{}, "../notesSlides/notesSlide1.xml", notesSlide(`<a:r><a:t>Notes</a:t></a:r>`)))
 	f.Fuzz(func(t *testing.T, data []byte) {

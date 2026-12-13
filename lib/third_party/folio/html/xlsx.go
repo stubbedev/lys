@@ -39,7 +39,7 @@ type xlsx struct {
 	// and tableStyles the table styles by name, the workbook's own and
 	// the built-in ones it uses.
 	dxfs        []xlsxDXF
-	tableStyles map[string]xlsxTableStyle
+	tableStyles map[string]tableStyleParts
 	// indexed is the workbook's own palette, theme its theme.
 	indexed []string
 	theme   ooxmlTheme
@@ -68,7 +68,7 @@ func openXLSX(o *ooxml) (*Document, error) {
 	}
 	c := &xlsx{o: o, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC),
 		pages: map[string][]byte{}, paths: map[string]string{}, parts: map[string]string{}, names: map[string]string{},
-		values: map[string]map[[2]int]xlsxValue{}, tableStyles: map[string]xlsxTableStyle{}}
+		values: map[string]map[[2]int]xlsxValue{}, tableStyles: map[string]tableStyleParts{}}
 	if pr := root.child("workbookPr"); pr != nil && attrOn(pr.at("date1904")) {
 		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
@@ -568,13 +568,13 @@ var xlsxGeneral = parseNumFormat("General", nil)
 type xlsxDress struct {
 	mark                     xlsxMark
 	cf                       xlsxCF
-	table                    xlsxTableCell
+	table                    tableCellDress
 	frozenRight, frozenBelow bool
 }
 
 // none reports a cell nothing dresses.
 func (d xlsxDress) none() bool {
-	return d.mark.none() && d.cf == (xlsxCF{}) && d.table == (xlsxTableCell{}) && !d.frozenRight && !d.frozenBelow
+	return d.mark.none() && d.cf == (xlsxCF{}) && d.table == (tableCellDress{}) && !d.frozenRight && !d.frozenBelow
 }
 
 // freezeCSS is the CSS of the line along the edge of the sheet's frozen

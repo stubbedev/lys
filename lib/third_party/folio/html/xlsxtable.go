@@ -32,30 +32,30 @@ var presetTableStyles = sync.OnceValue(func() map[string]*xnode {
 	return out
 })
 
-// xlsxTableOrder are the elements of a table style in the order they
+// tableStyleOrder are the elements of a table style in the order they
 // dress a cell, each taking the properties it sets from those before it.
-var xlsxTableOrder = [...]string{"wholeTable", "firstColumnStripe", "secondColumnStripe", "firstRowStripe", "secondRowStripe",
+var tableStyleOrder = [...]string{"wholeTable", "firstColumnStripe", "secondColumnStripe", "firstRowStripe", "secondRowStripe",
 	"lastColumn", "firstColumn", "headerRow", "totalRow", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell"}
 
-// xlsxTableElement is an element of a table style: its differential
+// tableStyleElement is an element of a table style: its differential
 // format and, for a stripe, how many rows or columns it takes.
-type xlsxTableElement struct {
+type tableStyleElement struct {
 	dxf  xlsxDXF
 	size int
 }
 
-// xlsxTableStyle is a table style's elements by their types.
-type xlsxTableStyle map[string]xlsxTableElement
+// tableStyleParts is a table style's elements by their types.
+type tableStyleParts map[string]tableStyleElement
 
-// xlsxTableCell is what a table's style dresses a cell with: its font's
+// tableCellDress is what a table's style dresses a cell with: its font's
 // CSS, its fill's colour, and its four sides' borders.
-type xlsxTableCell struct {
+type tableCellDress struct {
 	font, fill string
 	border     [4]string
 }
 
 // borderCSS is the CSS of the cell's borders.
-func (t xlsxTableCell) borderCSS() string {
+func (t tableCellDress) borderCSS() string {
 	var css []string
 	for side, v := range t.border {
 		if v != "" {
@@ -67,7 +67,7 @@ func (t xlsxTableCell) borderCSS() string {
 
 // tableStyle is the table style of name: the workbook's own, else the
 // built-in one; false for none.
-func (c *xlsx) tableStyle(name string) (xlsxTableStyle, bool) {
+func (c *xlsx) tableStyle(name string) (tableStyleParts, bool) {
 	if s, ok := c.tableStyles[name]; ok {
 		return s, true
 	}
@@ -104,8 +104,8 @@ func (c *xlsx) readTableStyles(root *xnode) {
 
 // readTableStyle reads a table style's elements, dxf finding the
 // differential format a dxfId names.
-func (c *xlsx) readTableStyle(t *xnode, dxf func(int) (xlsxDXF, bool)) xlsxTableStyle {
-	s := xlsxTableStyle{}
+func (c *xlsx) readTableStyle(t *xnode, dxf func(int) (xlsxDXF, bool)) tableStyleParts {
+	s := tableStyleParts{}
 	for _, e := range t.all("tableStyleElement") {
 		id, err := strconv.Atoi(e.at("dxfId"))
 		if err != nil {
@@ -119,25 +119,26 @@ func (c *xlsx) readTableStyle(t *xnode, dxf func(int) (xlsxDXF, bool)) xlsxTable
 		if err != nil || size < 1 || size > 9 {
 			size = 1
 		}
-		s[e.at("type")] = xlsxTableElement{dxf: d, size: size}
+		s[e.at("type")] = tableStyleElement{dxf: d, size: size}
 	}
 	return s
 }
 
-// xlsxTable is a table on a sheet: its range, how many header and total
-// rows it has, its style, which of the style's optional elements it
-// shows, and the filter its header shows buttons for, nil for none.
-type xlsxTable struct {
+// styledTable is a table on a sheet or a slide: its range, how many
+// header and total rows it has, its style, which of the style's
+// optional elements it shows, and the filter its header shows buttons
+// for, nil for none.
+type styledTable struct {
 	area                                xlsxArea
 	header, totals                      int
-	style                               xlsxTableStyle
+	style                               tableStyleParts
 	rowStripes, colStripes, first, last bool
 	filter                              *xnode
 }
 
 // tableDress is what tables dress the cells they cover with.
-func tableDress(tables []xlsxTable) map[[2]int]xlsxTableCell {
-	out := map[[2]int]xlsxTableCell{}
+func tableDress(tables []styledTable) map[[2]int]tableCellDress {
+	out := map[[2]int]tableCellDress{}
 	for _, t := range tables {
 		if t.style == nil {
 			continue
@@ -156,8 +157,8 @@ func tableDress(tables []xlsxTable) map[[2]int]xlsxTableCell {
 
 // tables are the tables of the sheet at part, whose part is root, that
 // the sheet names (tableParts) and their parts hold.
-func (c *xlsx) tables(part string, root *xnode) []xlsxTable {
-	var out []xlsxTable
+func (c *xlsx) tables(part string, root *xnode) []styledTable {
+	var out []styledTable
 	for _, tp := range root.child("tableParts").all("tablePart") {
 		target := c.o.target(part, tp.rel("id"))
 		if target == "" {
@@ -171,7 +172,7 @@ func (c *xlsx) tables(part string, root *xnode) []xlsxTable {
 		if !ok {
 			continue
 		}
-		t := xlsxTable{area: a, header: 1}
+		t := styledTable{area: a, header: 1}
 		if n, err := strconv.Atoi(tn.at("headerRowCount")); err == nil && n >= 0 {
 			t.header = min(n, 1)
 		}
@@ -193,16 +194,16 @@ func (c *xlsx) tables(part string, root *xnode) []xlsxTable {
 }
 
 // dress is what the table's style dresses its cell at x, y with: each
-// element that covers the cell, in xlsxTableOrder, its font, its fill,
+// element that covers the cell, in tableStyleOrder, its font, its fill,
 // and its borders on the sides of the range the element covers the
 // cell in, the lines between that range's rows and columns inside it.
-func (t xlsxTable) dress(x, y int) xlsxTableCell {
-	var out xlsxTableCell
+func (t styledTable) dress(x, y int) tableCellDress {
+	var out tableCellDress
 	a := t.area
 	top, bottom := a.y0+t.header, a.y1-t.totals
 	header, total := y < top, y > bottom
 	body := !header && !total
-	for _, kind := range xlsxTableOrder {
+	for _, kind := range tableStyleOrder {
 		e, ok := t.style[kind]
 		if !ok {
 			continue
@@ -245,7 +246,7 @@ func (t xlsxTable) dress(x, y int) xlsxTableCell {
 // show a filter's button: the header cells of each table, and of the
 // sheet's own range, that filter, but for the columns whose buttons
 // they hide, xlsxMaxListCells of them at most.
-func filterCells(root *xnode, tables []xlsxTable) [][2]int {
+func filterCells(root *xnode, tables []styledTable) [][2]int {
 	var out [][2]int
 	add := func(f *xnode, a xlsxArea) {
 		hidden := map[int]bool{}
@@ -277,7 +278,7 @@ func filterCells(root *xnode, tables []xlsxTable) [][2]int {
 // a range from its first to its last place, and whether it is a first
 // stripe (first true) or a second one, as first asks; false where
 // stripes are off.
-func (t xlsxTable) stripe(first bool, at int, firstKind, secondKind string, on bool) (xlsxArea, bool) {
+func (t styledTable) stripe(first bool, at int, firstKind, secondKind string, on bool) (xlsxArea, bool) {
 	if !on {
 		return xlsxArea{}, false
 	}
@@ -298,7 +299,7 @@ func (t xlsxTable) stripe(first bool, at int, firstKind, secondKind string, on b
 }
 
 // take dresses the cell at x, y of range r with what format d sets.
-func (t *xlsxTableCell) take(d xlsxDXF, r xlsxArea, x, y int) {
+func (t *tableCellDress) take(d xlsxDXF, r xlsxArea, x, y int) {
 	t.font = joinCSS(t.font, d.font)
 	if d.fill != "" {
 		t.fill = d.fill
