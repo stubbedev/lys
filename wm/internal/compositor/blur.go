@@ -276,8 +276,9 @@ func (c *Compositor) micaSpec(o *output.Output) chainSpec {
 	return chainSpec{offset: deviceLength(o, m.Size), passes: m.Passes}
 }
 
-func blurStale(cache *blurCache, spec chainSpec, area image.Rectangle, below []drawOp, to colorOut) bool {
-	return cache.stale || cache.area != area || cache.spec != spec || cache.to != to || !slices.Equal(cache.below, below) || len(cache.chain) == 0
+func (p *pendingBlur) stale(below []drawOp, to colorOut) bool {
+	cache := p.cache
+	return cache.stale || cache.area != p.area || cache.spec != p.spec || cache.to != to || !slices.Equal(cache.below, below) || len(cache.chain) == 0
 }
 
 func (c *Compositor) drawBlurRegion(pass *frame, o *output.Output, s *surface.Surface, org origin, m render.Mask, look *wm.Look) {
@@ -331,21 +332,24 @@ type pendingBlur struct {
 	failed   bool
 }
 
-func (f *frame) pend(b *blurCache, spec chainSpec, area image.Rectangle, ops []drawOp, shared bool) int32 {
-	if shared {
-		for i := range f.blurs {
-			if f.blurs[i].cache == b {
-				return int32(i + 1)
-			}
+func (f *frame) pendShared(p pendingBlur, ops []drawOp) int32 {
+	for i := range f.blurs {
+		if f.blurs[i].cache == p.cache {
+			return int32(i + 1) //nolint:gosec // one per drawn surface
 		}
 	}
-	from := len(f.below)
+	return f.pend(p, ops)
+}
+
+func (f *frame) pend(p pendingBlur, ops []drawOp) int32 {
+	p.from = len(f.below)
 	for _, op := range ops {
-		if op.dst.Overlaps(area) {
+		if op.dst.Overlaps(p.area) {
 			f.below = append(f.below, op)
 		}
 	}
-	f.blurs = append(f.blurs, pendingBlur{cache: b, spec: spec, area: area, from: from, to: len(f.below)})
+	p.to = len(f.below)
+	f.blurs = append(f.blurs, p)
 	return int32(len(f.blurs)) //nolint:gosec // one per drawn surface
 }
 
@@ -392,7 +396,12 @@ func (c *Compositor) drawBlur(pass *frame, o *output.Output, g glassDraw) {
 	if shared {
 		area, ops = bounds, pass.ops[:pass.background]
 	}
-	pending := pass.pend(b, spec, area, ops, shared)
+	var pending int32
+	if pb := (pendingBlur{cache: b, spec: spec, area: area}); shared {
+		pending = pass.pendShared(pb, ops)
+	} else {
+		pending = pass.pend(pb, ops)
+	}
 	if glass.Refracts() && g.mask.Keep.Rect.Empty() {
 		g.mask.Keep.Rect = under
 	}
@@ -457,7 +466,7 @@ func (c *Compositor) resolveBlurs(o *output.Output, f *frame, from int, w *holeW
 		}
 		p.cache.used, p.cache.usedEpoch = true, c.contentEpoch
 		var damage *region.Set
-		if !blurStale(p.cache, p.spec, p.area, below, to) {
+		if !p.stale(below, to) {
 			damage = &sc.blurScratch
 			damage.Reset()
 			sc.contentDamage(below, p.area, func(r image.Rectangle) bool {

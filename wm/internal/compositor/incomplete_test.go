@@ -133,13 +133,13 @@ func TestInvalidatedBlurCachesAreRedrawnWhole(t *testing.T) {
 		caches = append(caches, b)
 	}
 	for _, b := range caches {
-		if blurStale(b, spec, area, nil, colorOut{}) {
+		if (&pendingBlur{cache: b, spec: spec, area: area}).stale(nil, colorOut{}) {
 			t.Fatal("an unchanged blur is stale before invalidate")
 		}
 	}
 	bc.invalidate()
 	for _, b := range caches {
-		if !blurStale(b, spec, area, nil, colorOut{}) {
+		if !(&pendingBlur{cache: b, spec: spec, area: area}).stale(nil, colorOut{}) {
 			t.Error("an invalidated blur is not stale")
 		}
 	}

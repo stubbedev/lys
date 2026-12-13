@@ -135,7 +135,7 @@ func TestABlurWhoseLevelsAreSkippedIsDroppedAndRedrawnWhole(t *testing.T) {
 		if drawn == skipping {
 			t.Fatalf("a blur whose levels were skipped %v reported drawn %v", skipping, drawn)
 		}
-		if stale := blurStale(b, spec, area, below, colorOut{plans: &c.plans}); stale != skipping {
+		if stale := (&pendingBlur{cache: b, spec: spec, area: area}).stale(below, colorOut{plans: &c.plans}); stale != skipping {
 			t.Errorf("a blur whose levels were skipped %v is stale %v after, want %v", skipping, stale, skipping)
 		}
 	}
@@ -200,10 +200,10 @@ func TestAChainRebuiltAtItsSizeAllocatesNoTargets(t *testing.T) {
 func TestAChainRedrawsWhenItsBlurSettingsChange(t *testing.T) {
 	spec := chainSpec{offset: 2, passes: 1}
 	b := &blurCache{chain: []render.TextureTarget{countedTarget{}}, spec: spec, area: image.Rect(0, 0, 10, 10)}
-	if blurStale(b, spec, b.area, nil, colorOut{}) {
+	if (&pendingBlur{cache: b, spec: spec, area: b.area}).stale(nil, colorOut{}) {
 		t.Error("a chain with nothing changed redraws")
 	}
-	if !blurStale(b, chainSpec{offset: 4, passes: 1}, b.area, nil, colorOut{}) {
+	if !(&pendingBlur{cache: b, spec: chainSpec{offset: 4, passes: 1}, area: b.area}).stale(nil, colorOut{}) {
 		t.Error("a chain does not redraw when its size changes")
 	}
 }
@@ -211,7 +211,7 @@ func TestAChainRedrawsWhenItsBlurSettingsChange(t *testing.T) {
 func TestPendingOpsOfAFailedBlurAreDropped(t *testing.T) {
 	var f frame
 	b := &blurCache{}
-	p := f.pend(b, chainSpec{}, image.Rect(0, 0, 4, 4), nil, false)
+	p := f.pend(pendingBlur{cache: b, area: image.Rect(0, 0, 4, 4)}, nil)
 	f.blurs[p-1].failed = true
 	kept, holed := f.settle([]drawOp{{pending: p}, {fill: true}})
 	if len(kept) != 1 || !kept[0].fill {
@@ -230,7 +230,7 @@ func TestSharedChainsPendOnce(t *testing.T) {
 	b := &blurCache{}
 	area := image.Rect(0, 0, 4, 4)
 	below := []drawOp{{fill: true, dst: area}}
-	if a, c := f.pend(b, chainSpec{}, area, below, true), f.pend(b, chainSpec{}, area, below, true); a != c || len(f.blurs) != 1 {
+	if a, c := f.pendShared(pendingBlur{cache: b, area: area}, below), f.pendShared(pendingBlur{cache: b, area: area}, below); a != c || len(f.blurs) != 1 {
 		t.Fatalf("pended %d and %d, %d blurs", a, c, len(f.blurs))
 	}
 }
