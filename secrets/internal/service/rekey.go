@@ -28,7 +28,7 @@ type rekeyOffer struct {
 // it is up already, in which case the newer password replaces the one it waited
 // with.
 func (s *Service) offerRekey(password []byte) {
-	next, err := lockedmem.Copy(password)
+	next, err := s.cfg.Derivation.Keys.Memory.Copy(password)
 	if err != nil {
 		s.cfg.Logf("secrets: keep the new login password for the re-key dialog: %v", err)
 		return
@@ -165,7 +165,7 @@ func (s *Service) verify(c *collection, password []byte) error {
 	if err != nil {
 		return err
 	}
-	return v.Verify(password, s.cfg.Derivation.Stretch)
+	return v.Verify(password, s.cfg.Derivation.Keys)
 }
 
 // changeKey moves c to the key r holds, through the same durable write as every

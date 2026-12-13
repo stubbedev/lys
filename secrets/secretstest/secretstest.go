@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/internal/service"
 )
 
@@ -34,7 +35,7 @@ func Start(t testing.TB, conn *dbus.Conn, password string) *Server {
 	p := &prompts{}
 	dir := t.TempDir()
 	svc, err := service.Start(conn, service.Config{
-		Dir: dir, Derivation: keyring.Derivation{KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Stretch: keyring.Argon2id}, Prompter: p,
+		Dir: dir, Derivation: keyring.Derivation{KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: p,
 		Now: time.Now, Proc: "/proc", Self: "/usr/libexec/lys-secrets", Logf: t.Logf,
 	})
 	if err != nil {

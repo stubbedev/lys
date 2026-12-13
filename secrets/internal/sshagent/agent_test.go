@@ -26,6 +26,7 @@ import (
 
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/usersock"
 )
@@ -219,7 +220,7 @@ func TestSshAddListsAKeyOfDotSSHAndSshLogsInWithIt(t *testing.T) {
 	sshAdd, sshBin := requireTool(t, "ssh-add"), requireTool(t, "ssh")
 	home := t.TempDir()
 	public, _ := writeKey(t, filepath.Join(home, ".ssh"), "")
-	a := New(filepath.Join(home, ".ssh"), &fakePrompter{}, noPassphrases{}, t.Logf)
+	a := New(Config{Dir: filepath.Join(home, ".ssh"), Prompter: &fakePrompter{}, Passphrases: noPassphrases{}, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	sock := serve(t, a)
 	env := []string{"SSH_AUTH_SOCK=" + sock, "HOME=" + home}
 	out, err := runTool(t, env, sshAdd, "-l")
@@ -241,7 +242,7 @@ func TestSshAddListsAKeyOfDotSSHAndSshLogsInWithIt(t *testing.T) {
 func loginService(t *testing.T, bus *dbustest.Bus, dir string, a *atomic.Pointer[Agent]) *service.Service {
 	t.Helper()
 	svc, err := service.Start(bus.Conn(t), service.Config{
-		Dir: dir, Derivation: keyring.Derivation{KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Stretch: keyring.Argon2id}, Prompter: nil,
+		Dir: dir, Derivation: keyring.Derivation{KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: nil,
 		Now: time.Now, Proc: "/proc", Self: "/usr/libexec/lys-secrets", Logf: t.Logf,
 		Locked: func(id string) {
 			if agent := a.Load(); agent != nil && id == service.LoginID {
@@ -275,7 +276,7 @@ func TestAnEncryptedKeyAsksOnceAndIsRememberedInTheLoginCollection(t *testing.T)
 	var current atomic.Pointer[Agent]
 	svc := loginService(t, bus, dir, &current)
 	prompter := &fakePrompter{passphrase: "open sesame", remember: true}
-	a := New(filepath.Join(home, ".ssh"), prompter, servicePassphrases{svc}, t.Logf)
+	a := New(Config{Dir: filepath.Join(home, ".ssh"), Prompter: prompter, Passphrases: servicePassphrases{svc}, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	current.Store(a)
 	for range 2 {
 		sig, err := a.Sign(public, []byte("data"))
@@ -300,7 +301,7 @@ func TestAnEncryptedKeyAsksOnceAndIsRememberedInTheLoginCollection(t *testing.T)
 	svc = loginService(t, bus, dir, &current)
 	counting := &countingPassphrases{Passphrases: servicePassphrases{svc}}
 	prompter = &fakePrompter{}
-	a = New(filepath.Join(home, ".ssh"), prompter, counting, t.Logf)
+	a = New(Config{Dir: filepath.Join(home, ".ssh"), Prompter: prompter, Passphrases: counting, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	current.Store(a)
 	if _, err := a.Sign(public, []byte("data")); err != nil {
 		t.Fatalf("after a restart and a login unlock: %v", err)
@@ -332,7 +333,7 @@ func TestAWrongPassphraseAsksAgainAndALockedLoginStillAsks(t *testing.T) {
 	public, _ := writeKey(t, filepath.Join(home, ".ssh"), "right")
 	prompts := []string{"wrong", "right"}
 	prompter := &scriptedPrompter{answers: prompts}
-	a := New(filepath.Join(home, ".ssh"), prompter, noPassphrases{}, t.Logf)
+	a := New(Config{Dir: filepath.Join(home, ".ssh"), Prompter: prompter, Passphrases: noPassphrases{}, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	defer a.Close()
 	if _, err := a.Sign(public, []byte("x")); err != nil {
 		t.Fatal(err)
@@ -370,7 +371,7 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 	}
 	public := priv.Public().(ed25519.PublicKey)
 	parsed := ed25519.PrivateKey(bytes.Clone(priv))
-	k, err := lockKey(&parsed)
+	k, err := lockKey(&parsed, lockedmem.NewMemory(t.Logf))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +393,7 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 	if got, want := mustSignEd25519(t, k.mem.Bytes(), message), ed25519.Sign(priv, message); !bytes.Equal(got, want) {
 		t.Errorf("the signature differs from crypto/ed25519's:\n%x\n%x", got, want)
 	}
-	allocs := testing.AllocsPerRun(20, func() { _, _ = signEd25519(k.mem.Bytes(), message) })
+	allocs := testing.AllocsPerRun(20, func() { _, _ = signEd25519(k.memory, k.mem.Bytes(), message) })
 	if allocs > 2 {
 		t.Errorf("a signature allocates %v times on the heap, want only the signature and its challenge hash", allocs)
 	}
@@ -404,7 +405,7 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 
 func mustSignEd25519(t *testing.T, key, message []byte) []byte {
 	t.Helper()
-	sig, err := signEd25519(key, message)
+	sig, err := signEd25519(lockedmem.NewMemory(t.Logf), key, message)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +414,7 @@ func mustSignEd25519(t *testing.T, key, message []byte) []byte {
 
 func TestAddedKeysConfirmExpireAndLock(t *testing.T) {
 	prompter := &fakePrompter{}
-	a := New(t.TempDir(), prompter, noPassphrases{}, t.Logf)
+	a := New(Config{Dir: t.TempDir(), Prompter: prompter, Passphrases: noPassphrases{}, Memory: lockedmem.NewMemory(t.Logf), Logf: t.Logf})
 	conn, err := net.Dial("unix", serve(t, a))
 	if err != nil {
 		t.Fatal(err)

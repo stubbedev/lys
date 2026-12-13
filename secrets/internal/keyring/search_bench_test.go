@@ -6,7 +6,7 @@ import (
 )
 
 func BenchmarkSearch(b *testing.B) {
-	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
+	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Keys: testKeys}, t0)
 	if err != nil {
 		b.Fatal(err)
 	}

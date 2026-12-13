@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
 )
@@ -389,7 +390,7 @@ func TestUnlockingLetsTheAliasMove(t *testing.T) {
 func idleFixture(t *testing.T, after time.Duration, now func() time.Time) (*fixture, *dbus.Conn, dbus.ObjectPath) {
 	t.Helper()
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: f.prompter, LockAfter: after, Now: now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, LockAfter: after, Now: now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +483,7 @@ func TestAnIdleCollectionLocksByItself(t *testing.T) {
 
 func TestANewEmptyCollectionLocksWhenIdleToo(t *testing.T) {
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, LockAfter: 50 * time.Millisecond})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, LockAfter: 50 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}

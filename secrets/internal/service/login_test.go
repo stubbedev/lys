@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
 
 func TestStartRefusesAConfigMissingADependency(t *testing.T) {
 	t.Parallel()
 	for name, drop := range map[string]func(*Config){
-		"Stretch": func(c *Config) { c.Derivation.Stretch = nil },
+		"Stretch": func(c *Config) { c.Derivation.Keys.Stretch = nil },
+		"Memory":  func(c *Config) { c.Derivation.Keys.Memory = nil },
 		"Now":     func(c *Config) { c.Now = nil },
 		"Proc":    func(c *Config) { c.Proc = "" },
 		"Self":    func(c *Config) { c.Self = "" },
@@ -22,7 +24,7 @@ func TestStartRefusesAConfigMissingADependency(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg := Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf}
+			cfg := Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf}
 			drop(&cfg)
 			if svc, err := Start(nil, cfg); err == nil || !strings.HasPrefix(err.Error(), "start the secret service: ") {
 				t.Errorf("Start without %s = %v, %v; want it refused", name, svc, err)

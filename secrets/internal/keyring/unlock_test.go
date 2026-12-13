@@ -9,7 +9,7 @@ func (c *Collection) Unlock(password []byte) error {
 	if err != nil {
 		return err
 	}
-	opened, err := o.Open(password, Argon2id)
+	opened, err := o.Open(password, testKeys)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func (c *Collection) ChangePassword(password []byte, kdf KDF) error {
 	if c.key == nil {
 		return ErrLocked
 	}
-	r, err := NewRekey(password, Derivation{KDF: kdf, Stretch: Argon2id})
+	r, err := NewRekey(password, Derivation{KDF: kdf, Keys: testKeys})
 	if err != nil {
 		return err
 	}

@@ -58,6 +58,7 @@ import (
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/bitwarden"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/internal/prompt"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/sshagent"
@@ -175,9 +176,10 @@ func run(o options) error {
 		return fmt.Errorf("name lys-secrets' own program: %w", err)
 	}
 	dialogs := prompt.New(conn)
+	memory := lockedmem.NewMemory(log.Printf)
 	var agent atomic.Pointer[sshagent.Agent]
 	svc, err := service.Start(conn, service.Config{
-		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Stretch: keyring.Argon2id}, Prompter: dialogs,
+		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
 		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self), Logf: log.Printf,
 		Vault:     vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockAfter: o.collectionLockAfter, ConfirmForeignReads: o.confirmForeignReads,
@@ -212,7 +214,7 @@ func run(o options) error {
 	}
 
 	if o.sshAgent {
-		stop, err := serveAgent(ctx, conn, svc, dialogs, &agent)
+		stop, err := serveAgent(ctx, conn, svc, sshagent.Config{Prompter: dialogs, Memory: memory, Logf: log.Printf}, &agent)
 		if err != nil {
 			return err
 		}
@@ -229,10 +231,10 @@ func run(o options) error {
 }
 
 // serveAgent serves the SSH agent for ~/.ssh until ctx ends, keeping
-// passphrases in svc's login collection and asking through dialogs, and
+// passphrases in svc's login collection and asking through cfg.Prompter, and
 // hands its socket to the session as SSH_AUTH_SOCK; stop takes it back and
 // drops every key.
-func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, dialogs *prompt.Dialogs, current *atomic.Pointer[sshagent.Agent]) (stop func(), err error) {
+func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, cfg sshagent.Config, current *atomic.Pointer[sshagent.Agent]) (stop func(), err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: find ~/.ssh: %w", err)
@@ -245,7 +247,8 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, dial
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: %w", err)
 	}
-	a := sshagent.New(filepath.Join(home, ".ssh"), dialogs, loginPassphrases{svc}, log.Printf)
+	cfg.Dir, cfg.Passphrases = filepath.Join(home, ".ssh"), loginPassphrases{svc}
+	a := sshagent.New(cfg)
 	current.Store(a)
 	go a.Serve(ctx, ln)
 	unexport := exportEnv(conn, "SSH_AUTH_SOCK", path)

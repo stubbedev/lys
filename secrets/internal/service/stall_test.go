@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/secretbus"
 )
 
@@ -76,7 +77,7 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: stretch}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: stretch, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}

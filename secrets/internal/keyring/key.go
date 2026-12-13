@@ -26,11 +26,18 @@ type KDF struct {
 // real key uses.
 type Stretch func(password, salt []byte, kdf KDF) []byte
 
-// Derivation is how a new key derives from a password: the KDF's
-// parameters and the Stretch that runs it.
-type Derivation struct {
-	KDF     KDF
+// Keys derive keys from passwords: Stretch runs a KDF, and Memory holds
+// the result locked off the Go heap.
+type Keys struct {
 	Stretch Stretch
+	Memory  *lockedmem.Memory
+}
+
+// Derivation is how a new key derives from a password: the KDF's
+// parameters and the Keys that run it.
+type Derivation struct {
+	KDF  KDF
+	Keys Keys
 }
 
 // Argon2id is the Stretch of every real key.
@@ -45,12 +52,12 @@ var DefaultKDF = KDF{Time: 3, MemKiB: 64 * 1024, Threads: 4}
 // key is a collection key in locked memory, off the Go heap.
 type key struct{ mem *lockedmem.Buf }
 
-// deriveKey stretches password with salt under kdf. Stretching hands back a
+// derive stretches password with salt under kdf. Stretching hands back a
 // heap slice; it is copied into the key's locked memory and zeroed.
-func deriveKey(password, salt []byte, kdf KDF, stretch Stretch) (*key, error) {
-	derived := stretch(password, salt, kdf)
+func (ks Keys) derive(password, salt []byte, kdf KDF) (*key, error) {
+	derived := ks.Stretch(password, salt, kdf)
 	defer clear(derived)
-	mem, err := lockedmem.Copy(derived)
+	mem, err := ks.Memory.Copy(derived)
 	if err != nil {
 		return nil, fmt.Errorf("keyring: %w", err)
 	}

@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
 
 // testKDF keeps Argon2 cheap; the format records it, so files under it
@@ -16,9 +20,15 @@ var testKDF = KDF{Time: 1, MemKiB: 64, Threads: 1}
 
 var t0 = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
+// testKeys derive with Argon2id into locked memory that says on stderr
+// when it cannot lock it.
+var testKeys = Keys{Stretch: Argon2id, Memory: lockedmem.NewMemory(func(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+})}
+
 func newTestCollection(t *testing.T, password string) *Collection {
 	t.Helper()
-	c, err := New("Login", []byte(password), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
+	c, err := New("Login", []byte(password), Derivation{KDF: testKDF, Keys: testKeys}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +491,7 @@ func TestSecretsAreBoundToTheirItem(t *testing.T) {
 }
 
 func FuzzParse(f *testing.F) {
-	c, _ := New("L", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
+	c, _ := New("L", []byte("pw"), Derivation{KDF: testKDF, Keys: testKeys}, t0)
 	_, _ = c.CreateItem(NewItem{Label: "a", Attributes: map[string]string{"k": "v"}, Secret: Secret{Value: []byte("s")}}, t0)
 	good, _ := c.Marshal()
 	f.Add(good)
@@ -500,7 +510,7 @@ func FuzzParse(f *testing.F) {
 }
 
 func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
-	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Stretch: Argon2id}, t0)
+	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Keys: testKeys}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +528,7 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 	if got := c.Search(map[string]string{"k": "v"}); len(got) != 1 || len(c.IDs()) != 1 {
 		t.Errorf("the original changed with its clone: %v, %d items", got, len(c.IDs()))
 	}
-	rekey, err := NewRekey([]byte("new"), Derivation{KDF: testKDF, Stretch: Argon2id})
+	rekey, err := NewRekey([]byte("new"), Derivation{KDF: testKDF, Keys: testKeys})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +543,7 @@ func TestACloneChangesWithoutTheOriginalAndCommitsOrDiscards(t *testing.T) {
 		t.Errorf("the original reads %q, %v after the clone was discarded", secret, err)
 	}
 	next = c.Clone()
-	rekey, err = NewRekey([]byte("new"), Derivation{KDF: testKDF, Stretch: Argon2id})
+	rekey, err = NewRekey([]byte("new"), Derivation{KDF: testKDF, Keys: testKeys})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -555,10 +565,10 @@ func TestAVerifierTellsTheRightPasswordFromAWrongOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := v.Verify([]byte("pw"), Argon2id); err != nil {
+	if err := v.Verify([]byte("pw"), testKeys); err != nil {
 		t.Errorf("the right password = %v", err)
 	}
-	if err := v.Verify([]byte("other"), Argon2id); !errors.Is(err, ErrWrongPassword) {
+	if err := v.Verify([]byte("other"), testKeys); !errors.Is(err, ErrWrongPassword) {
 		t.Errorf("a wrong password = %v, want ErrWrongPassword", err)
 	}
 	if err := c.Lock(); err != nil {

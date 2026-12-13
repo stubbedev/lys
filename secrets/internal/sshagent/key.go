@@ -21,30 +21,31 @@ import (
 // parsed onto the Go heap for each signature, since the standard library
 // signs only with keys of its own.
 type privateKey struct {
-	mem  *lockedmem.Buf
-	sign signing
+	mem    *lockedmem.Buf
+	memory *lockedmem.Memory
+	sign   signing
 }
 
-// signing signs data with key, the locked bytes of a key; algorithm "" is
-// the key's own.
-type signing func(key, data []byte, algorithm string) (*ssh.Signature, error)
+// signing signs data with key, the locked bytes of a key, keeping what it
+// derives from them in memory; algorithm "" is the key's own.
+type signing func(memory *lockedmem.Memory, key, data []byte, algorithm string) (*ssh.Signature, error)
 
 // lockKey moves a parsed private key into locked memory and clears what of
 // the parsed key it can reach.
-func lockKey(raw any) (*privateKey, error) {
+func lockKey(raw any, memory *lockedmem.Memory) (*privateKey, error) {
 	switch k := raw.(type) {
 	case *ed25519.PrivateKey:
-		return lockKey(*k)
+		return lockKey(*k, memory)
 	case ed25519.PrivateKey:
 		defer clear(k)
 		if len(k) != ed25519.PrivateKeySize {
 			return nil, fmt.Errorf("an Ed25519 key of %d bytes", len(k))
 		}
-		mem, err := lockedmem.Copy(k)
+		mem, err := memory.Copy(k)
 		if err != nil {
 			return nil, err
 		}
-		return &privateKey{mem: mem, sign: signEd25519Key}, nil
+		return &privateKey{mem: mem, memory: memory, sign: signEd25519Key}, nil
 	case *rsa.PrivateKey, *ecdsa.PrivateKey:
 		defer wipe(k)
 		der, err := x509.MarshalPKCS8PrivateKey(k)
@@ -52,11 +53,11 @@ func lockKey(raw any) (*privateKey, error) {
 			return nil, fmt.Errorf("encode the key: %w", err)
 		}
 		defer clear(der)
-		mem, err := lockedmem.Copy(der)
+		mem, err := memory.Copy(der)
 		if err != nil {
 			return nil, err
 		}
-		return &privateKey{mem: mem, sign: signPKCS8}, nil
+		return &privateKey{mem: mem, memory: memory, sign: signPKCS8}, nil
 	default:
 		return nil, fmt.Errorf("keys of type %T are not supported", raw)
 	}
@@ -67,18 +68,18 @@ func (k *privateKey) signWith(data []byte, algorithm string) (*ssh.Signature, er
 	if k.mem.Destroyed() {
 		return nil, errors.New("the key was dropped")
 	}
-	return k.sign(k.mem.Bytes(), data, algorithm)
+	return k.sign(k.memory, k.mem.Bytes(), data, algorithm)
 }
 
-func signEd25519Key(key, data []byte, _ string) (*ssh.Signature, error) {
-	sig, err := signEd25519(key, data)
+func signEd25519Key(memory *lockedmem.Memory, key, data []byte, _ string) (*ssh.Signature, error) {
+	sig, err := signEd25519(memory, key, data)
 	if err != nil {
 		return nil, err
 	}
 	return &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: sig}, nil
 }
 
-func signPKCS8(key, data []byte, algorithm string) (*ssh.Signature, error) {
+func signPKCS8(_ *lockedmem.Memory, key, data []byte, algorithm string) (*ssh.Signature, error) {
 	raw, err := x509.ParsePKCS8PrivateKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("read the key: %w", err)
@@ -102,7 +103,7 @@ func signPKCS8(key, data []byte, algorithm string) (*ssh.Signature, error) {
 // and public key in locked memory. Every secret it derives stays in locked
 // memory or on the stack: crypto/ed25519 would keep an expanded copy of the
 // key on the heap, in a cache keyed by the key's address.
-func signEd25519(key, message []byte) ([]byte, error) {
+func signEd25519(memory *lockedmem.Memory, key, message []byte) ([]byte, error) {
 	seed, public := key[:ed25519.SeedSize], key[ed25519.SeedSize:]
 	h := sha512.Sum512(seed)
 	defer clear(h[:])
@@ -111,7 +112,7 @@ func signEd25519(key, message []byte) ([]byte, error) {
 	if _, err := s.SetBytesWithClamping(h[:32]); err != nil {
 		return nil, fmt.Errorf("the Ed25519 scalar: %w", err)
 	}
-	nonceInput, err := lockedmem.New(32 + len(message))
+	nonceInput, err := memory.New(32 + len(message))
 	if err != nil {
 		return nil, err
 	}

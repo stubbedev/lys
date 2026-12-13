@@ -6,7 +6,6 @@ package lockedmem
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"sync"
@@ -22,16 +21,21 @@ type Buf struct {
 	n    int
 }
 
-// swapGuard locks pages against swap and says once when it cannot: every
-// page after the first fails for the same reason.
-type swapGuard struct {
+// Memory maps locked buffers, and says once through logf when the kernel
+// will not lock one against swap: every page after the first fails for
+// the same reason.
+type Memory struct {
 	mlock  func([]byte) error
 	limit  func() (uint64, error)
 	logf   func(format string, args ...any)
 	warned sync.Once
 }
 
-var pages = swapGuard{mlock: unix.Mlock, limit: memlockLimit, logf: log.Printf}
+// NewMemory maps buffers locked against swap where RLIMIT_MEMLOCK allows,
+// logging to logf once when it does not.
+func NewMemory(logf func(format string, args ...any)) *Memory {
+	return &Memory{mlock: unix.Mlock, limit: memlockLimit, logf: logf}
+}
 
 func memlockLimit() (uint64, error) {
 	var lim unix.Rlimit
@@ -41,22 +45,22 @@ func memlockLimit() (uint64, error) {
 	return lim.Cur, nil
 }
 
-func (g *swapGuard) pin(page []byte) {
-	err := g.mlock(page)
+func (m *Memory) pin(page []byte) {
+	err := m.mlock(page)
 	if err == nil {
 		return
 	}
-	g.warned.Do(func() {
+	m.warned.Do(func() {
 		limit := "unknown"
-		if n, limErr := g.limit(); limErr == nil {
+		if n, limErr := m.limit(); limErr == nil {
 			limit = strconv.FormatUint(n, 10) + " bytes"
 		}
-		g.logf("lockedmem: secrets may reach swap: mlock of a %d-byte page failed: %v (RLIMIT_MEMLOCK %s; raise LimitMEMLOCK= for the unit, or use encrypted or no swap)", len(page), err, limit)
+		m.logf("lockedmem: secrets may reach swap: mlock of a %d-byte page failed: %v (RLIMIT_MEMLOCK %s; raise LimitMEMLOCK= for the unit, or use encrypted or no swap)", len(page), err, limit)
 	})
 }
 
 // New maps n zeroed bytes of locked memory.
-func New(n int) (*Buf, error) {
+func (m *Memory) New(n int) (*Buf, error) {
 	if n <= 0 {
 		return nil, fmt.Errorf("lockedmem: a buffer of %d bytes", n)
 	}
@@ -65,14 +69,14 @@ func New(n int) (*Buf, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lockedmem: map %d bytes: %w", size, err)
 	}
-	pages.pin(page)
+	m.pin(page)
 	_ = unix.Madvise(page, unix.MADV_DONTDUMP)
 	return &Buf{page: page, n: n}, nil
 }
 
 // Copy is a new Buf holding a copy of src.
-func Copy(src []byte) (*Buf, error) {
-	b, err := New(len(src))
+func (m *Memory) Copy(src []byte) (*Buf, error) {
+	b, err := m.New(len(src))
 	if err != nil {
 		return nil, err
 	}

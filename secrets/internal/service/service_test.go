@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
 )
@@ -137,7 +138,7 @@ func (f *fixture) sessionOpen(sess dbus.ObjectPath) bool {
 
 func (f *fixture) start(t *testing.T) {
 	t.Helper()
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, ConfirmForeignReads: f.confirm})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, ConfirmForeignReads: f.confirm})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +376,7 @@ func TestStartLeavesAnotherProviderAlone(t *testing.T) {
 	if _, err := other.RequestName(secretbus.BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Start(bus.Conn(t), Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	_, err := Start(bus.Conn(t), Config{Dir: t.TempDir(), Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: &fakePrompter{}, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Fatalf("Start = %v, want dbusx.ErrNameTaken", err)
 	}
@@ -445,7 +446,7 @@ func TestFailedStartLeavesNothingExported(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn := f.bus.Conn(t)
-	if _, err := Start(conn, Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, Vault: &fakeVault{changed: func() {}}}); !errors.Is(err, dbusx.ErrNameTaken) {
+	if _, err := Start(conn, Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, Vault: &fakeVault{changed: func() {}}}); !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Fatalf("Start = %v, want dbusx.ErrNameTaken", err)
 	}
 	client := f.bus.Conn(t)
@@ -457,7 +458,7 @@ func TestFailedStartLeavesNothingExported(t *testing.T) {
 	if _, err := other.ReleaseName(secretbus.BusName); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := Start(conn, Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Stretch: keyring.Argon2id}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(conn, Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatalf("Start again on the same connection = %v", err)
 	}

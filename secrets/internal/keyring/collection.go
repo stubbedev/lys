@@ -280,8 +280,8 @@ func (o *Opening) Legacy() bool { return o.check == nil }
 // Open derives the key from password and opens the body. A wrong password is
 // ErrWrongPassword and a changed file ErrTampered. No plain secret outlives it,
 // whatever happens.
-func (o *Opening) Open(password []byte, stretch Stretch) (*Opened, error) {
-	k, err := deriveKey(password, o.salt, o.kdf, stretch)
+func (o *Opening) Open(password []byte, keys Keys) (*Opened, error) {
+	k, err := keys.derive(password, o.salt, o.kdf)
 	if err != nil {
 		return nil, err
 	}
@@ -478,8 +478,8 @@ func (c *Collection) Verifier() (*Verifier, error) {
 
 // Verify derives the key password gives and tests it against the key check: a
 // password that finds another key is ErrWrongPassword.
-func (v *Verifier) Verify(password []byte, stretch Stretch) error {
-	k, err := deriveKey(password, v.salt, v.kdf, stretch)
+func (v *Verifier) Verify(password []byte, keys Keys) error {
+	k, err := keys.derive(password, v.salt, v.kdf)
 	if err != nil {
 		return err
 	}
@@ -504,7 +504,7 @@ func NewRekey(password []byte, d Derivation) (*Rekey, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return nil, fmt.Errorf("keyring: salt: %w", err)
 	}
-	k, err := deriveKey(password, salt, d.KDF, d.Stretch)
+	k, err := d.Keys.derive(password, salt, d.KDF)
 	if err != nil {
 		return nil, err
 	}

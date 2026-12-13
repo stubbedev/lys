@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
+	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
 
 // loginWithItem is a locked login collection on the password "old", holding one
@@ -238,21 +239,21 @@ func TestACrashDuringARekeyLeavesTheOldFileOrTheNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := f.loginFile(t)
-	if err := opens(after, "new"); err != nil {
+	if err := opens(t, after, "new"); err != nil {
 		t.Errorf("the re-keyed file does not open with the new password: %v", err)
 	}
-	if err := opens(after, "old"); !errors.Is(err, keyring.ErrWrongPassword) {
+	if err := opens(t, after, "old"); !errors.Is(err, keyring.ErrWrongPassword) {
 		t.Errorf("the re-keyed file with the old password = %v", err)
 	}
 	for _, torn := range [][]byte{after[:len(after)/2], before[:len(before)/2]} {
-		if opens(torn, "new") == nil || opens(torn, "old") == nil {
+		if opens(t, torn, "new") == nil || opens(t, torn, "old") == nil {
 			t.Error("a torn file opened")
 		}
 	}
 }
 
 // opens reports whether a collection file opens with password.
-func opens(data []byte, password string) error {
+func opens(t *testing.T, data []byte, password string) error {
 	kr, err := keyring.Parse(data)
 	if err != nil {
 		return err
@@ -261,7 +262,7 @@ func opens(data []byte, password string) error {
 	if err != nil {
 		return err
 	}
-	opened, err := o.Open([]byte(password), keyring.Argon2id)
+	opened, err := o.Open([]byte(password), keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)})
 	if err != nil {
 		return err
 	}
