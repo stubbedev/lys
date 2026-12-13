@@ -174,3 +174,13 @@ func (e PadButton) Timestamp() time.Duration { return e.Time }
 func (e PadRing) Timestamp() time.Duration   { return e.Time }
 func (e PadStrip) Timestamp() time.Duration  { return e.Time }
 func (e PadDial) Timestamp() time.Duration   { return e.Time }
+
+type PadEvent interface {
+	Timestamp() time.Duration
+	GroupMode() (group, mode uint32)
+}
+
+func (e PadButton) GroupMode() (group, mode uint32) { return e.Group, e.Mode }
+func (e PadRing) GroupMode() (group, mode uint32)   { return e.Group, e.Mode }
+func (e PadStrip) GroupMode() (group, mode uint32)  { return e.Group, e.Mode }
+func (e PadDial) GroupMode() (group, mode uint32)   { return e.Group, e.Mode }

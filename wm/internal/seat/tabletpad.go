@@ -244,12 +244,13 @@ func (s *Seat) padMember(key any, group uint32, members func(tabletinput.PadGrou
 	return slices.Index(members(p.layout.Groups[group]), n)
 }
 
-func (s *Seat) padEvent(key any, at time.Duration, group, mode uint32, send func(*padResource) error) error {
+func (s *Seat) padEvent(key any, e tabletinput.PadEvent, send func(*padResource) error) error {
+	group, mode := e.GroupMode()
 	p := s.pad(key)
 	if p == nil || int(group) >= len(p.layout.Groups) {
 		return nil
 	}
-	p.at = at
+	p.at = e.Timestamp()
 	g := &p.layout.Groups[group]
 	switched := g.Mode != mode
 	g.Mode = mode
@@ -263,7 +264,7 @@ func (s *Seat) padEvent(key any, at time.Duration, group, mode uint32, send func
 			continue
 		}
 		if switched {
-			errs = errors.Join(errs, r.groups[group].res.SendModeSwitch(wire.Millis(at), serial, mode))
+			errs = errors.Join(errs, r.groups[group].res.SendModeSwitch(wire.Millis(p.at), serial, mode))
 		}
 		errs = errors.Join(errs, send(r))
 	}
@@ -275,7 +276,7 @@ func (s *Seat) PadButton(key any, e *tabletinput.PadButton) error {
 	if e.Pressed {
 		state = tablet.ZwpTabletPadV2ButtonStatePressed
 	}
-	return s.padEvent(key, e.Time, e.Group, e.Mode, func(r *padResource) error {
+	return s.padEvent(key, e, func(r *padResource) error {
 		return r.res.SendButton(wire.Millis(e.Time), e.Button, state)
 	})
 }
@@ -285,7 +286,7 @@ func (s *Seat) PadRing(key any, e *tabletinput.PadRing) error {
 	if i < 0 {
 		return nil
 	}
-	return s.padEvent(key, e.Time, e.Group, e.Mode, func(r *padResource) error {
+	return s.padEvent(key, e, func(r *padResource) error {
 		ring := r.groups[e.Group].rings[i]
 		var errs error
 		if e.Finger {
@@ -305,7 +306,7 @@ func (s *Seat) PadStrip(key any, e *tabletinput.PadStrip) error {
 	if i < 0 {
 		return nil
 	}
-	return s.padEvent(key, e.Time, e.Group, e.Mode, func(r *padResource) error {
+	return s.padEvent(key, e, func(r *padResource) error {
 		strip := r.groups[e.Group].strips[i]
 		var errs error
 		if e.Finger {
@@ -325,7 +326,7 @@ func (s *Seat) PadDial(key any, e *tabletinput.PadDial) error {
 	if i < 0 {
 		return nil
 	}
-	return s.padEvent(key, e.Time, e.Group, e.Mode, func(r *padResource) error {
+	return s.padEvent(key, e, func(r *padResource) error {
 		dials := r.groups[e.Group].dials
 		if i >= len(dials) {
 			return nil
