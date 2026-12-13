@@ -467,7 +467,7 @@ func (m *wm) activate(w *Window, on bool) {
 	}
 	xproto.ConfigureWindow(m.x, w.id, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
 	if slices.Contains(m.stacking, w.id) {
-		m.restack(w.id, true)
+		m.raiseStacked(w.id)
 	}
 	m.changeWindows(m.root, atomNetActiveWindow, []xproto.Window{w.id})
 }
@@ -798,16 +798,18 @@ func (m *wm) show(w *Window) error {
 	if w.managed {
 		m.clients = append(m.clients, w.id)
 		m.changeWindows(m.root, atomNetClientList, m.clients)
-		m.restack(w.id, true)
+		m.raiseStacked(w.id)
 	}
 	return m.listener.XWindowMapped(w)
 }
 
-func (m *wm) restack(id xproto.Window, top bool) {
+func (m *wm) raiseStacked(id xproto.Window) {
+	m.stacking = append(slices.DeleteFunc(m.stacking, func(s xproto.Window) bool { return s == id }), id)
+	m.changeWindows(m.root, atomNetClientListStacking, m.stacking)
+}
+
+func (m *wm) unstack(id xproto.Window) {
 	m.stacking = slices.DeleteFunc(m.stacking, func(s xproto.Window) bool { return s == id })
-	if top {
-		m.stacking = append(m.stacking, id)
-	}
 	m.changeWindows(m.root, atomNetClientListStacking, m.stacking)
 }
 
@@ -823,7 +825,7 @@ func (m *wm) hide(w *Window) error {
 	if i := slices.Index(m.clients, w.id); i >= 0 {
 		m.clients = slices.Delete(m.clients, i, i+1)
 		m.changeWindows(m.root, atomNetClientList, m.clients)
-		m.restack(w.id, false)
+		m.unstack(w.id)
 	}
 	err := m.listener.XWindowUnmapped(w)
 	w.applied = State{}
