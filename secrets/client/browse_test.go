@@ -163,7 +163,7 @@ func TestACollectionCountsItsItemsAndAnAddedItemKeepsItsTwin(t *testing.T) {
 	c, srv := browseRig(t)
 	ctx := context.Background()
 	attrs := map[string]string{"xdg:schema": "org.example.Token", "service": "github"}
-	if err := c.AddItem(ctx, client.LoginCollection, "GitHub token again", attrs, []byte("ghp_other")); err != nil {
+	if err := c.AddItem(ctx, client.LoginCollection, client.NewItem{Label: "GitHub token again", Attributes: attrs, Value: []byte("ghp_other")}); err != nil {
 		t.Fatal(err)
 	}
 	srv.Lock()
@@ -176,7 +176,7 @@ func TestACollectionCountsItsItemsAndAnAddedItemKeepsItsTwin(t *testing.T) {
 		t.Fatalf("collections %+v, want the login one holding both twins", colls)
 	}
 	srv.Answer("login-pw")
-	if err := c.AddItem(ctx, client.LoginCollection, "Mail", map[string]string{"service": "mail"}, []byte("pw")); err != nil {
+	if err := c.AddItem(ctx, client.LoginCollection, client.NewItem{Label: "Mail", Attributes: map[string]string{"service": "mail"}, Value: []byte("pw")}); err != nil {
 		t.Fatalf("adding to the locked collection: %v", err)
 	}
 	if srv.Asked() != 1 {
@@ -193,7 +193,7 @@ func TestACollectionCountsItsItemsAndAnAddedItemKeepsItsTwin(t *testing.T) {
 func TestAddingToACollectionThatIsNotThereFailsNamingIt(t *testing.T) {
 	c, _ := browseRig(t)
 	const missing = "/org/freedesktop/secrets/collection/nowhere"
-	if err := c.AddItem(context.Background(), missing, "x", nil, []byte("x")); err == nil || !strings.Contains(err.Error(), missing) {
+	if err := c.AddItem(context.Background(), missing, client.NewItem{Label: "x", Attributes: nil, Value: []byte("x")}); err == nil || !strings.Contains(err.Error(), missing) {
 		t.Fatalf("adding to a missing collection: %v", err)
 	}
 }

@@ -102,8 +102,8 @@ func parseCollection(path dbus.ObjectPath, props map[string]dbus.Variant) (Colle
 
 // AddItem stores a new item in coll beside any with the same attributes,
 // unlocking coll through a prompt when it is locked.
-func (c *Client) AddItem(ctx context.Context, coll dbus.ObjectPath, label string, attrs map[string]string, value []byte) error {
-	return c.storeIn(ctx, coll, newItem{label: label, attrs: attrs, value: value}, keepExisting)
+func (c *Client) AddItem(ctx context.Context, coll dbus.ObjectPath, it NewItem) error {
+	return c.storeIn(ctx, coll, it, keepExisting)
 }
 
 // Search is every item of coll, locked or not.

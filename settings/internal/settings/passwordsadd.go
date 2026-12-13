@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -118,7 +119,7 @@ func (p *passwordsPanel) addItem(f *keyringItemForm, coll dbus.ObjectPath, done 
 		defer clear(item.secret)
 		ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
 		defer cancel()
-		return c.AddItem(ctx, coll, item.label, item.attrs, item.secret)
+		return c.AddItem(ctx, coll, client.NewItem{Label: item.label, Attributes: item.attrs, Value: item.secret})
 	}, func(err error) {
 		f.busy = false
 		if err != nil {

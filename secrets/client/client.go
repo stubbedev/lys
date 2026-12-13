@@ -145,7 +145,7 @@ func (c *Client) Store(ctx context.Context, label string, attrs map[string]strin
 			}
 		}
 	}
-	return c.storeIn(ctx, coll, newItem{label: label, attrs: attrs, value: value}, replaceExisting)
+	return c.storeIn(ctx, coll, NewItem{Label: label, Attributes: attrs, Value: value}, replaceExisting)
 }
 
 // LoginCollection is the collection the login password opens, under
@@ -156,14 +156,14 @@ const LoginCollection = dbus.ObjectPath("/org/freedesktop/secrets/collection/log
 // item with the same attributes, unlocking it through a prompt when it is
 // locked.
 func (c *Client) StoreLogin(ctx context.Context, label string, attrs map[string]string, value []byte) error {
-	return c.storeIn(ctx, LoginCollection, newItem{label: label, attrs: attrs, value: value}, replaceExisting)
+	return c.storeIn(ctx, LoginCollection, NewItem{Label: label, Attributes: attrs, Value: value}, replaceExisting)
 }
 
-// newItem is an item to store: its label, attributes and secret.
-type newItem struct {
-	label string
-	attrs map[string]string
-	value []byte
+// NewItem is an item to store: its label, attributes and secret.
+type NewItem struct {
+	Label      string
+	Attributes map[string]string
+	Value      []byte
 }
 
 // existing is what storing does to an item with the same attributes, as
@@ -175,13 +175,13 @@ const (
 	replaceExisting existing = true
 )
 
-func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, it newItem, onMatch existing) error {
+func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, it NewItem, onMatch existing) error {
 	props := map[string]dbus.Variant{
-		secretbus.ItemLabel:      dbus.MakeVariant(it.label),
-		secretbus.ItemAttributes: dbus.MakeVariant(it.attrs),
+		secretbus.ItemLabel:      dbus.MakeVariant(it.Label),
+		secretbus.ItemAttributes: dbus.MakeVariant(it.Attributes),
 	}
 	var item, prompt dbus.ObjectPath
-	params, enc, err := c.tr.Encode(it.value)
+	params, enc, err := c.tr.Encode(it.Value)
 	if err != nil {
 		return fmt.Errorf("secrets: encrypt for %s: %w", coll, err)
 	}
