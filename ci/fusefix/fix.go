@@ -48,12 +48,14 @@ func fixPackage(pkg checkedPackage) ([]fixedFile, error) {
 	var out []fixedFile
 	for _, file := range pkg.files {
 		in := func(n ast.Node) bool { return file.ast.FileStart <= n.Pos() && n.Pos() < file.ast.FileEnd }
-		products := slices.DeleteFunc(slices.Clone(found.products), func(e ast.Expr) bool { return !in(e) })
-		compounds := slices.DeleteFunc(slices.Clone(found.compounds), func(s *ast.AssignStmt) bool { return !in(s) })
-		if len(products) == 0 && len(compounds) == 0 {
+		here := findings{
+			products:  slices.DeleteFunc(slices.Clone(found.products), func(e ast.Expr) bool { return !in(e) }),
+			compounds: slices.DeleteFunc(slices.Clone(found.compounds), func(s *ast.AssignStmt) bool { return !in(s) }),
+		}
+		if len(here.products) == 0 && len(here.compounds) == 0 {
 			continue
 		}
-		fixed, err := fixFile(pkg.fset, pkg.types, pkg.info, file, products, compounds)
+		fixed, err := fixFile(pkg, file, here)
 		if err != nil {
 			return nil, err
 		}
@@ -62,14 +64,15 @@ func fixPackage(pkg checkedPackage) ([]fixedFile, error) {
 	return out, nil
 }
 
-func fixFile(fset *token.FileSet, pkg *types.Package, info *types.Info, file sourceFile, products []ast.Expr, compounds []*ast.AssignStmt) (fixed, error) {
+func fixFile(pkg checkedPackage, file sourceFile, found findings) (fixed, error) {
+	fset := pkg.fset
 	tf := fset.File(file.ast.Pos())
 	offset := func(p token.Pos) int { return tf.Offset(p) }
 	text := func(n ast.Node) string { return string(file.src[offset(n.Pos()):offset(n.End())]) }
-	spans := make([]span, 0, len(products)+len(compounds))
+	spans := make([]span, 0, len(found.products)+len(found.compounds))
 	sites := make([]site, 0, cap(spans))
-	for _, p := range products {
-		conv, err := typeName(pkg, info, file.ast, p)
+	for _, p := range found.products {
+		conv, err := typeName(pkg, file.ast, p)
 		if err != nil {
 			return fixed{}, fmt.Errorf("%s: %w", fset.Position(p.Pos()), err)
 		}
@@ -80,8 +83,8 @@ func fixFile(fset *token.FileSet, pkg *types.Package, info *types.Info, file sou
 		}
 		sites = append(sites, site{at: fset.Position(p.Pos()), expr: text(ast.Unparen(p)), conv: conv})
 	}
-	for _, a := range compounds {
-		conv, err := typeName(pkg, info, file.ast, a.Lhs[0])
+	for _, a := range found.compounds {
+		conv, err := typeName(pkg, file.ast, a.Lhs[0])
 		if err != nil {
 			return fixed{}, fmt.Errorf("%s: %w", fset.Position(a.Pos()), err)
 		}
@@ -140,8 +143,9 @@ func apply(src []byte, spans []span) []byte {
 	return []byte(out.String())
 }
 
-func typeName(pkg *types.Package, info *types.Info, file *ast.File, e ast.Expr) (string, error) {
-	t := types.Unalias(info.TypeOf(e))
+func typeName(checked checkedPackage, file *ast.File, e ast.Expr) (string, error) {
+	pkg := checked.types
+	t := types.Unalias(checked.info.TypeOf(e))
 	scope := pkg.Scope().Innermost(e.Pos())
 	if scope == nil {
 		scope = pkg.Scope()
