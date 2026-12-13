@@ -21,7 +21,7 @@ func imapFlagList(f store.Flags) []imap.Flag {
 }
 
 func (e *Engine) SetAnswered(ctx context.Context, locs []store.Location) error {
-	return e.setFlag(ctx, locs, imap.FlagAnswered, store.FlagAnswered, true, "mark answered")
+	return e.setFlag(ctx, locs, flagChange{flag: store.FlagAnswered, set: true, what: "mark answered"})
 }
 
 func (e *Engine) Append(ctx context.Context, role mailapi.Role, raw []byte, flags store.Flags) (store.MessageID, error) {

@@ -14,6 +14,12 @@ type (
 	UID       uint32
 )
 
+type UIDSpan struct {
+	Low, High UID
+}
+
+func (u UIDSpan) Holds(uid UID) bool { return uid >= u.Low && uid <= u.High }
+
 type Flags uint8
 
 const (

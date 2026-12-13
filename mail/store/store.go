@@ -520,18 +520,18 @@ func (s *Store) FlagsByUID(ctx context.Context, folder FolderID) ([]FlagUpdate, 
 	return out, nil
 }
 
-func (s *Store) UIDBounds(ctx context.Context, folder FolderID) (low, high UID, ok bool, err error) {
+func (s *Store) UIDBounds(ctx context.Context, folder FolderID) (UIDSpan, bool, error) {
 	var lo, hi uint32
 	switch err := s.read.QueryRowContext(ctx, uidMinSQL, folder).Scan(&lo); {
 	case errors.Is(err, sql.ErrNoRows):
-		return 0, 0, false, nil
+		return UIDSpan{}, false, nil
 	case err != nil:
-		return 0, 0, false, fmt.Errorf("the lowest uid of folder %d: %w", folder, err)
+		return UIDSpan{}, false, fmt.Errorf("the lowest uid of folder %d: %w", folder, err)
 	}
 	if err := s.read.QueryRowContext(ctx, uidMaxSQL, folder).Scan(&hi); err != nil {
-		return 0, 0, false, fmt.Errorf("the highest uid of folder %d: %w", folder, err)
+		return UIDSpan{}, false, fmt.Errorf("the highest uid of folder %d: %w", folder, err)
 	}
-	return UID(lo), UID(hi), true, nil
+	return UIDSpan{Low: UID(lo), High: UID(hi)}, true, nil
 }
 
 func scanSummaries(rows *sql.Rows) ([]Summary, error) {

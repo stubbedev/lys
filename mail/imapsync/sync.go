@@ -124,10 +124,10 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 		state.HighestModSeq = sel.HighestModSeq
 	}
 	if state.UIDNext == 0 {
-		if _, hi, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID); err != nil {
+		if span, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID); err != nil {
 			return store.Folder{}, nil, e.fail(f.Name, "read the highest uid", err)
 		} else if ok {
-			state.UIDNext = hi + 1
+			state.UIDNext = span.High + 1
 		}
 	}
 	if err := e.cfg.Store.SetFolderState(ctx, f.ID, state); err != nil {
@@ -185,12 +185,12 @@ func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.Selec
 	if err != nil {
 		return err
 	}
-	lo, _, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
+	span, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
 	if err != nil {
 		return e.fail(f.Name, "read the lowest uid", err)
 	}
 	if ok {
-		unseen = slices.DeleteFunc(unseen, func(u imap.UID) bool { return store.UID(u) >= lo })
+		unseen = slices.DeleteFunc(unseen, func(u imap.UID) bool { return store.UID(u) >= span.Low })
 	}
 	_, err = c.fetchUIDs(ctx, f, newestFirst(unseen, MaxUnseen))
 	return err
@@ -198,13 +198,13 @@ func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.Selec
 
 func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.SelectData) ([]store.Summary, error) {
 	e := c.e
-	lo, hi, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
+	span, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
 	if err != nil {
 		return nil, e.fail(f.Name, "read the uid range", err)
 	}
 	next := f.State.UIDNext
-	if ok && hi+1 > next {
-		next = hi + 1
+	if ok && span.High+1 > next {
+		next = span.High + 1
 	}
 	next = max(next, 1)
 	var added []store.Summary
@@ -245,27 +245,27 @@ func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.Select
 	if !ok {
 		return added, nil
 	}
-	if err := c.reconcile(ctx, f, sel, lo, hi); err != nil {
+	if err := c.reconcile(ctx, f, sel, span); err != nil {
 		return nil, err
 	}
 	return added, nil
 }
 
-func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectData, lo, hi store.UID) error {
+func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectData, span store.UIDSpan) error {
 	e := c.e
 	local, err := e.cfg.Store.FlagsByUID(ctx, f.ID)
 	if err != nil {
 		return e.fail(f.Name, "read the stored flags", err)
 	}
-	var span imap.UIDSet
-	span.AddRange(imap.UID(lo), imap.UID(hi))
+	var uids imap.UIDSet
+	uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
 	condstore := c.caps().Has(imap.CapCondStore) && f.State.HighestModSeq > 0 && sel.HighestModSeq > 0
 	if !condstore || sel.HighestModSeq != f.State.HighestModSeq {
 		opts := &imap.FetchOptions{UID: true, Flags: true}
 		if condstore {
 			opts.ChangedSince = f.State.HighestModSeq
 		}
-		bufs, err := c.c.Fetch(span, opts).Collect()
+		bufs, err := c.c.Fetch(uids, opts).Collect()
 		if err != nil {
 			return e.fail(f.Name, "fetch the flags", err)
 		}
@@ -285,14 +285,14 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 			}
 		}
 	}
-	present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{span}})
+	present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{uids}})
 	if err != nil {
 		return err
 	}
 	slices.Sort(present)
 	var gone []store.UID
 	for _, l := range local {
-		if l.UID < lo || l.UID > hi {
+		if !span.Holds(l.UID) {
 			continue
 		}
 		if _, found := slices.BinarySearch(present, imap.UID(l.UID)); !found {

@@ -310,7 +310,7 @@ func TestResetFolderEmptiesItAndRecordsTheNewState(t *testing.T) {
 	if err := s.ResetFolder(ctx, f.ID, st); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, err := s.UIDBounds(ctx, f.ID); err != nil || ok {
+	if _, ok, err := s.UIDBounds(ctx, f.ID); err != nil || ok {
 		t.Fatalf("the reset folder still holds messages: %v %v", ok, err)
 	}
 	got, err := s.Folder(ctx, f.ID)
@@ -320,8 +320,17 @@ func TestResetFolderEmptiesItAndRecordsTheNewState(t *testing.T) {
 	if got.State != st || got.Unread != 0 {
 		t.Fatalf("reset folder %+v", got)
 	}
-	if lo, hi, ok, err := s.UIDBounds(ctx, other.ID); err != nil || !ok || lo != 1 || hi != 1 {
-		t.Fatalf("resetting one folder touched another: %v %v %v %v", lo, hi, ok, err)
+	if span, ok, err := s.UIDBounds(ctx, other.ID); err != nil || !ok || span != (UIDSpan{Low: 1, High: 1}) {
+		t.Fatalf("resetting one folder touched another: %+v %v %v", span, ok, err)
+	}
+}
+
+func TestAUIDSpanHoldsItsEndsAndNothingPast(t *testing.T) {
+	span := UIDSpan{Low: 3, High: 5}
+	for uid, want := range map[UID]bool{2: false, 3: true, 4: true, 5: true, 6: false} {
+		if span.Holds(uid) != want {
+			t.Errorf("%+v holds %d: %v, want %v", span, uid, !want, want)
+		}
 	}
 }
 

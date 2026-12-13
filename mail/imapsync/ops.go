@@ -69,12 +69,18 @@ func (e *Engine) counts(ctx context.Context, folder store.FolderID) error {
 	return nil
 }
 
+type flagChange struct {
+	flag store.Flags
+	set  bool
+	what string
+}
+
 func (e *Engine) SetSeen(ctx context.Context, locs []store.Location, seen bool) error {
 	what := "mark unread"
 	if seen {
 		what = "mark read"
 	}
-	return e.setFlag(ctx, locs, imap.FlagSeen, store.FlagSeen, seen, what)
+	return e.setFlag(ctx, locs, flagChange{flag: store.FlagSeen, set: seen, what: what})
 }
 
 func (e *Engine) SetFlagged(ctx context.Context, locs []store.Location, flagged bool) error {
@@ -82,32 +88,33 @@ func (e *Engine) SetFlagged(ctx context.Context, locs []store.Location, flagged 
 	if flagged {
 		what = "flag"
 	}
-	return e.setFlag(ctx, locs, imap.FlagFlagged, store.FlagFlagged, flagged, what)
+	return e.setFlag(ctx, locs, flagChange{flag: store.FlagFlagged, set: flagged, what: what})
 }
 
-func (e *Engine) setFlag(ctx context.Context, locs []store.Location, flag imap.Flag, local store.Flags, set bool, what string) error {
+func (e *Engine) setFlag(ctx context.Context, locs []store.Location, ch flagChange) error {
 	groups, err := e.groups(locs)
 	if err != nil {
 		return err
 	}
 	op := imap.StoreFlagsDel
-	if set {
+	if ch.set {
 		op = imap.StoreFlagsAdd
 	}
-	return e.do(ctx, what, func(ctx context.Context, c *conn) error {
+	flags := &imap.StoreFlags{Op: op, Silent: true, Flags: imapFlagList(ch.flag)}
+	return e.do(ctx, ch.what, func(ctx context.Context, c *conn) error {
 		for _, g := range groups {
 			if _, err := c.selectFolder(g.name); err != nil {
 				return err
 			}
-			if err := c.c.Store(g.uids(), &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}, nil).Close(); err != nil {
-				return e.fail(g.name, what, err)
+			if err := c.c.Store(g.uids(), flags, nil).Close(); err != nil {
+				return e.fail(g.name, ch.what, err)
 			}
 			updates := make([]store.FlagUpdate, len(g.locs))
 			for i, l := range g.locs {
-				updates[i] = store.FlagUpdate{UID: l.UID, Flags: l.Flags.With(local, set)}
+				updates[i] = store.FlagUpdate{UID: l.UID, Flags: l.Flags.With(ch.flag, ch.set)}
 			}
 			if err := e.cfg.Store.SetFlags(ctx, g.folder, updates); err != nil {
-				return e.fail(g.name, what, err)
+				return e.fail(g.name, ch.what, err)
 			}
 			if err := e.counts(ctx, g.folder); err != nil {
 				return err
