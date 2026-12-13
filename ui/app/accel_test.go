@@ -17,7 +17,7 @@ import (
 // accelApp builds an application with just the accelerator table so
 // tests exercise binding and routing without a session.
 func accelApp() *Application {
-	return &Application{anim: new(anim.Clock), accels: newAccelTable(time.Now)}
+	return &Application{anim: anim.NewClock(time.Now), accels: newAccelTable(time.Now)}
 }
 
 // accelFixture is a focused entry plus a fake translator: press feeds

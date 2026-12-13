@@ -2,6 +2,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -133,7 +134,7 @@ func TestASpinnerBackOnScreenResumesUnderASettledBox(t *testing.T) {
 	inner.Append(spinner, false)
 	outer := NewBox(Column, 0, 0)
 	outer.Append(inner, true)
-	unhost := Host(outer, new(anim.Clock))
+	unhost := Host(outer, anim.NewClock(time.Now))
 	defer unhost()
 	r := render.Rect{W: 100, H: 100}
 	settleArrange(outer, r)

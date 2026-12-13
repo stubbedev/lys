@@ -186,7 +186,7 @@ func TestStreamSkippingRGBAConvertsNothing(t *testing.T) {
 			t.Error("the decoder kept skipping RGBA after SkipRGBA(false)")
 		}
 	})
-	if _, ok := newStream(new(anim.Clock), &fakeSource{frames: 1}, "rgba", noAudio).YUV(); ok {
+	if _, ok := newStream(anim.NewClock(time.Now), &fakeSource{frames: 1}, "rgba", noAudio).YUV(); ok {
 		t.Error("an RGBA source's stream reports YUV frames")
 	}
 }

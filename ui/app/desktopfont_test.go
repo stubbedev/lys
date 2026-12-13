@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portalsettings"
@@ -53,7 +54,7 @@ func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
-	return &Application{anim: new(anim.Clock), portal: m}
+	return &Application{anim: anim.NewClock(time.Now), portal: m}
 }
 
 func variant(v any) *dbus.Variant {

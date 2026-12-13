@@ -15,7 +15,7 @@ import (
 // pinnedAccelApp is accelApp on a chord clock the test moves.
 func pinnedAccelApp() (*Application, *time.Time) {
 	now := time.Unix(1750000000, 0)
-	return &Application{anim: new(anim.Clock), accels: newAccelTable(func() time.Time { return now })}, &now
+	return &Application{anim: anim.NewClock(time.Now), accels: newAccelTable(func() time.Time { return now })}, &now
 }
 
 // TestChords pins multi-key shortcuts: a chord fires after its last

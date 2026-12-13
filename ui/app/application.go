@@ -248,7 +248,7 @@ func WithSessionBus(conn *dbus.Conn) Option {
 func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a := &Application{
 		sess:         sess,
-		anim:         new(anim.Clock),
+		anim:         anim.NewClock(time.Now),
 		accels:       newAccelTable(time.Now),
 		primary:      &primarySelection{},
 		rep:          newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync),

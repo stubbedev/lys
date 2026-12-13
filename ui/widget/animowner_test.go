@@ -86,14 +86,14 @@ func (r *nodelessRoot) HitTest(p Point) Widget               { return r.child.Hi
 
 func TestAnAttachOnOneClockLeavesAnotherClocksTreesWaiting(t *testing.T) {
 	c := pinAnimClock(t)
-	var other anim.Clock
+	other := anim.NewClock(time.Now)
 	roots := [2]*Box{NewBox(Column, 0, 0), NewBox(Column, 0, 0)}
 	landed := [2]float64{}
 	for i, root := range roots {
 		anim.Start(root, time.Second, func(p float64) { landed[i] = p })
 	}
 	c.host(t, roots[0])
-	t.Cleanup(Host(roots[1], &other))
+	t.Cleanup(Host(roots[1], other))
 	AttachAnimations(c.clock)
 	if !c.active() {
 		t.Fatal("attaching the first clock started nothing on it")
@@ -105,7 +105,7 @@ func TestAnAttachOnOneClockLeavesAnotherClocksTreesWaiting(t *testing.T) {
 	if landed != [2]float64{1, 0} {
 		t.Fatalf("after driving the first clock the launches stand at %v, want only the first landed", landed)
 	}
-	AttachAnimations(&other)
+	AttachAnimations(other)
 	if !other.Active() {
 		t.Error("attaching the second clock did not start its tree's waiting launch")
 	}
@@ -201,9 +201,9 @@ func TestAHostEndedWhileALookupRunsLeavesNoTornOwner(t *testing.T) {
 func TestTwoApplicationsAttachTheirTreesLaunchesAtOnce(t *testing.T) {
 	const rounds = 40
 	atOnce(t, 2, func(int) error {
-		var clock anim.Clock
+		clock := anim.NewClock(time.Now)
 		root := NewBox(Column, 0, 0)
-		defer Host(root, &clock)()
+		defer Host(root, clock)()
 		var errs []error
 		for i := range rounds {
 			branch := NewBox(Column, 0, 0)
@@ -211,13 +211,13 @@ func TestTwoApplicationsAttachTheirTreesLaunchesAtOnce(t *testing.T) {
 			branch.Append(leaf, false)
 			landed := 0.0
 			anim.Start(leaf, time.Millisecond, func(p float64) { landed = p })
-			AttachAnimations(&clock)
+			AttachAnimations(clock)
 			if clock.Active() {
 				errs = append(errs, fmt.Errorf("round %d: a launch no hosted tree holds started", i))
 			}
 			root.Append(branch, false)
 			layout(root, 100, 100)
-			AttachAnimations(&clock)
+			AttachAnimations(clock)
 			clock.Tick(time.Now().Add(time.Hour))
 			if landed != 1 {
 				errs = append(errs, fmt.Errorf("round %d: the launch attached with its subtree stands at %v, want it landed", i, landed))

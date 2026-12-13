@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -10,7 +11,7 @@ import (
 // a refused response leaves the dialog open and retryable, the next
 // valid one responds and closes.
 func TestDialogValidateResponseVeto(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	responses := 0
 	vetoes := 0
 	d := &Dialog{

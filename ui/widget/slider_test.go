@@ -3,6 +3,7 @@ package widget
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -273,7 +274,7 @@ func newSliderScene(t *testing.T, value float64) *sliderScene {
 	sc := &sliderScene{s: NewSlider(0, 100, 0, value), w: 300, h: 80}
 	row := NewBox(Row, 0, 0).Append(NewSpacer(40, 10), false).Append(sc.s, true).Append(NewSpacer(40, 10), false)
 	sc.root = NewBox(Column, 0, 0).Append(NewSpacer(10, 30), false).Append(row, false)
-	t.Cleanup(Host(sc.root, new(anim.Clock)))
+	t.Cleanup(Host(sc.root, anim.NewClock(time.Now)))
 	sc.buf = make([]byte, render.Stride(sc.w)*sc.h)
 	sc.frame()
 	return sc

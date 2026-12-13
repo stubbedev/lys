@@ -48,7 +48,7 @@ func (s *spyRoot) Paint(*render.Canvas) { s.painted++ }
 func (s *spyRoot) HitTest(widget.Point) widget.Widget { return nil }
 
 func newToastLayerForTest(root *spyRoot) *toastLayer {
-	return &toastLayer{root: root, clock: new(anim.Clock), margin: toastMargin, max: toastMaxStack}
+	return &toastLayer{root: root, clock: anim.NewClock(time.Now), margin: toastMargin, max: toastMaxStack}
 }
 
 func TestToastLayerDropsOldestPastCap(t *testing.T) {
@@ -180,7 +180,7 @@ func TestToastLayerRemoveUnwraps(t *testing.T) {
 }
 
 func TestShowToastWithoutAWindowIsNil(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	if got, err := a.ShowToast("hi", time.Second, nil); got != nil || !errors.Is(err, ErrNoToastWindow) {
 		t.Errorf("ShowToast without windows = %v, %v; want nil, ErrNoToastWindow", got, err)
 	}
@@ -195,7 +195,7 @@ func TestToastsMoveOffAClosingWindow(t *testing.T) {
 	face := testFace(t)
 	h1, h2 := &fakeHost{w: 400, h: 300}, &fakeHost{w: 400, h: 300}
 	root1, root2 := &spyRoot{}, &spyRoot{}
-	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
 	w1 := &hostWindow{host: h1, router: &widget.Router{Root: root1}, anim: a.anim}
 	w2 := &hostWindow{host: h2, router: &widget.Router{Root: root2}, anim: a.anim}
 	a.windows = []*hostWindow{w1, w2}
@@ -301,7 +301,7 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 		sc := widget.NewScroll(col)
 		sc.SetMaxContentHeight(300)
 		root := widget.NewBox(widget.Column, 0, 0).Append(sc, false)
-		l := &toastLayer{root: root, clock: new(anim.Clock), margin: toastMargin, max: toastMaxStack}
+		l := &toastLayer{root: root, clock: anim.NewClock(time.Now), margin: toastMargin, max: toastMaxStack}
 		if over {
 			l.over = sc
 		}

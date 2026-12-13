@@ -162,7 +162,7 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 			scale:     1,
 			router:    &widget.Router{Root: windowRoot(root)},
 			styleRoot: root,
-			anim:      new(anim.Clock),
+			anim:      anim.NewClock(time.Now),
 			tip:       &tooltipCtl{since: time.Now()},
 			lastW:     w, lastH: hgt,
 			dirty: true,
@@ -478,7 +478,7 @@ func TestIdleTimerWakesNoWindow(t *testing.T) {
 	root.Append(widget.NewProgressBar(0.5), false)
 	h := newPaintHarness(root, 200, 100)
 	h.frame()
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
 	var touch func()
 	a.Every(time.Millisecond, func() {
 		if touch != nil {
@@ -518,7 +518,7 @@ func TestIdleWindowFreesItsSpareBuffers(t *testing.T) {
 	for _, b := range h.bufs {
 		b.Release()
 	}
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a window holding spare buffers armed no trim")
@@ -1338,7 +1338,7 @@ func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	buffer.Cancel(freed)
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
 	host.resizeTo(210, 100)
 	h.wnd.syncSize()
 	for range 3 {

@@ -83,8 +83,7 @@ type firing struct {
 // alone ticks it; a widget's animations land on the clock of the
 // application whose window shows the widget. A Clock is an Owner of its
 // own: what is scheduled on it starts on it at once. Stop ends it for good.
-// The zero Clock is empty and ready, on the local clock; NewClock makes
-// one on another time source.
+// NewClock makes one on its time source.
 type Clock struct {
 	now      func() time.Time
 	mu       sync.Mutex
@@ -100,9 +99,9 @@ type Clock struct {
 }
 
 // NewClock is an empty clock whose launches, deadlines and frame
-// deadlines read the instant now gives: a test's own instant, for a test
-// that draws its frames itself and must see every animation land at the
-// same frame on every run, however slow the machine.
+// deadlines read the instant now gives: time.Now for an application, a
+// test's own instant for a test that draws its frames itself and must
+// see every animation land at the same frame on every run.
 func NewClock(now func() time.Time) *Clock {
 	if now == nil {
 		panic("anim: NewClock: nil time source")
@@ -111,12 +110,7 @@ func NewClock(now func() time.Time) *Clock {
 }
 
 // Now is the instant c launches and schedules at.
-func (c *Clock) Now() time.Time {
-	if c.now == nil {
-		return time.Now()
-	}
-	return c.now()
-}
+func (c *Clock) Now() time.Time { return c.now() }
 
 // ScheduleAnimation starts l on c.
 func (c *Clock) ScheduleAnimation(l *Launch) { l.Start(c) }

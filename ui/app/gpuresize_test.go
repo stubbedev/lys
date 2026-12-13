@@ -290,7 +290,7 @@ func TestALayerInATransitionReusesBuffers(t *testing.T) {
 	r := newDragRigOf(t, root, 200, 40)
 	r.pinClock(func() time.Time { return now })
 	ls := socketLayer(t, 200, 40)
-	r.wnd.layer = &LayerWindow{app: &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}, ls: ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	r.wnd.layer = &LayerWindow{app: &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}, ls: ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
 	t.Cleanup(widget.Host(root, r.wnd.anim))
 	frame := func() {
 		r.frame()

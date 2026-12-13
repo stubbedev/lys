@@ -44,7 +44,7 @@ func gpuStream(t *testing.T, dev *gpu.Device, name string) *Stream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newStream(new(anim.Clock), WithoutAudio(src), "test", noAudio)
+	s := newStream(anim.NewClock(time.Now), WithoutAudio(src), "test", noAudio)
 	t.Cleanup(func() {
 		s.Close()
 		if err := s.Wait(); err != nil {
@@ -232,7 +232,7 @@ func TestAVideoCodecTheGPUDoesNotDecodeSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newStream(new(anim.Clock), src, "test", noAudio)
+	s := newStream(anim.NewClock(time.Now), src, "test", noAudio)
 	defer func() {
 		s.Close()
 		if err := s.Wait(); err != nil {

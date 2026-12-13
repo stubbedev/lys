@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -76,14 +77,14 @@ func TestTwoTreesPaintTranslucentSwatchesAtOnce(t *testing.T) {
 }
 
 type heroTree struct {
-	clock       anim.Clock
+	clock       *anim.Clock
 	root, small *Box
 }
 
 func newHeroTree(t *testing.T, class string) *heroTree {
 	t.Helper()
-	h := &heroTree{root: NewBox(Column, 0, 0)}
-	t.Cleanup(Host(h.root, &h.clock))
+	h := &heroTree{root: NewBox(Column, 0, 0), clock: anim.NewClock(time.Now)}
+	t.Cleanup(Host(h.root, h.clock))
 	h.small = NewBox(Column, 0, 0)
 	h.small.AddClass(class)
 	h.small.SetSharedElement("hero")
@@ -145,13 +146,13 @@ func TestASharedElementMorphsOnlyOutOfItsOwnClocksTrees(t *testing.T) {
 	shown.root.Append(shown.small, false)
 	shown.frame()
 
-	other := &heroTree{root: NewBox(Column, 0, 0)}
-	t.Cleanup(Host(other.root, &other.clock))
+	other := &heroTree{root: NewBox(Column, 0, 0), clock: anim.NewClock(time.Now)}
+	t.Cleanup(Host(other.root, other.clock))
 	stranger := NewBox(Column, 0, 0)
 	stranger.AddClass("big")
 	stranger.SetSharedElement("hero")
 	other.root.Append(stranger, false)
-	if SharedMorphPending(other.root, &other.clock) {
+	if SharedMorphPending(other.root, other.clock) {
 		t.Error("a tree on another clock reports a morph pending out of the first clock's hero")
 	}
 	other.frame()
@@ -160,12 +161,12 @@ func TestASharedElementMorphsOnlyOutOfItsOwnClocksTrees(t *testing.T) {
 	}
 
 	sibling := NewBox(Column, 0, 0)
-	t.Cleanup(Host(sibling, &shown.clock))
+	t.Cleanup(Host(sibling, shown.clock))
 	heir := NewBox(Column, 0, 0)
 	heir.AddClass("big")
 	heir.SetSharedElement("hero")
 	sibling.Append(heir, false)
-	if !SharedMorphPending(sibling, &shown.clock) {
+	if !SharedMorphPending(sibling, shown.clock) {
 		t.Error("a second surface on the first clock reports no morph pending")
 	}
 	SizeWithin(sibling, Size{W: 120, H: 120})

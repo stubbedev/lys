@@ -46,7 +46,7 @@ func newDockStage(t *testing.T, ease time.Duration, tweak func(*config.Config), 
 // motion that follows starts from: a clock never runs back, so each
 // motion the test times gets its own.
 func (s *dockStage) start(t *testing.T) time.Time {
-	s.clock = new(anim.Clock)
+	s.clock = anim.NewClock(time.Now)
 	t.Cleanup(widget.Host(s.root, s.clock))
 	s.layout()
 	return time.Now()

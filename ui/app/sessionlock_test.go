@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -17,7 +18,7 @@ import (
 func TestLockSessionPreconditions(t *testing.T) {
 	surface := func(*Output) LockSurface { return LockSurface{} }
 
-	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
 	if a.SessionLockAvailable() {
 		t.Error("SessionLockAvailable = true without the manager global")
 	}
@@ -46,7 +47,7 @@ func TestLockSessionPreconditions(t *testing.T) {
 // must unlock the session cannot exit because its last output went
 // away. Quit still wins.
 func TestHeldLockKeepsLoopAlive(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	if !a.done() {
 		t.Fatal("no windows and no lock: the loop must end")
 	}
@@ -90,7 +91,7 @@ func TestSessionLockSetFocus(t *testing.T) {
 // SetFocus on a surface that is gone fails with ErrClosed instead of
 // doing nothing.
 func TestSetFocusOnClosedSurface(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	e := widget.NewBox(widget.Column, 0, 0)
 	if err := (&Window{app: a}).SetFocus(e); !errors.Is(err, ErrClosed) {
 		t.Errorf("window: err = %v, want ErrClosed", err)
@@ -119,7 +120,7 @@ func TestDestroyClosesTheHost(t *testing.T) {
 // TestHoldKeepsLoopAlive pins Hold: a window-less loop runs while a
 // hold is unreleased, a release counts once, and Quit still wins.
 func TestHoldKeepsLoopAlive(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	first, second := a.Hold(), a.Hold()
 	if a.done() {
 		t.Fatal("a held application with no window must keep the loop alive")

@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/icons"
@@ -36,7 +37,7 @@ func TestAnAppDrawsItsIconsAtThePublishedWeight(t *testing.T) {
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
-	a := &Application{anim: new(anim.Clock), portal: m}
+	a := &Application{anim: anim.NewClock(time.Now), portal: m}
 	cache := icons.New(xdg.OS, "hicolor")
 	a.followIconWeight(cache)
 	if got := cache.StrokeWeight(); got != render.StrokeBold {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
@@ -253,7 +254,7 @@ func TestIMEFollowsPopover(t *testing.T) {
 	op.router = popRouter
 	label := widget.NewLabel(testFace(t), 14, "w", render.RGB(255, 255, 255))
 	win := &hostWindow{router: &widget.Router{Root: label}}
-	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}, ime: newIMEController(wire), windows: []*hostWindow{win}, openPopovers: []*openPopover{op}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, ime: newIMEController(wire), windows: []*hostWindow{win}, openPopovers: []*openPopover{op}}
 
 	a.ime.sync(a.keyboardRouter(), true)
 	if len(wire.updates) != 1 || !wire.updates[0].Enabled || wire.updates[0].Surrounding != "ab" {

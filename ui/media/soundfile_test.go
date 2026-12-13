@@ -120,7 +120,7 @@ func TestASoundFilePlaysToItsEndOnTheAudioClock(t *testing.T) {
 					t.Fatal(err)
 				}
 				o := &sinks{}
-				s := newStream(new(anim.Clock), src, "test", o.open)
+				s := newStream(anim.NewClock(time.Now), src, "test", o.open)
 				step := func(d time.Duration) {
 					time.Sleep(d)
 					synctest.Wait()

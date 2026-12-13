@@ -2,6 +2,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -13,7 +14,7 @@ import (
 // screen, and SetValue returns to the fraction.
 func TestProgressBarPulse(t *testing.T) {
 	p := NewProgressBar(0.3)
-	t.Cleanup(Host(p, new(anim.Clock)))
+	t.Cleanup(Host(p, anim.NewClock(time.Now)))
 	p.PulseStep = 0.3
 	p.Pulse()
 	if !p.Activity() || p.pos != 0.3 || !p.trough.fill.hasClass("pulse") {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -277,7 +278,7 @@ func (s staticRows) Row(i int) Widget { return s[i] }
 // materialized and styled its row proxies.
 func frame(t *testing.T, host Widget, w, h int) {
 	t.Helper()
-	frameOn(t, new(anim.Clock), host, w, h)
+	frameOn(t, anim.NewClock(time.Now), host, w, h)
 }
 
 func frameOn(t *testing.T, clock *anim.Clock, host Widget, w, h int) {

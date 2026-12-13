@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -52,7 +53,7 @@ func sharingRows(t *testing.T, n int) *Box {
 func laidOutRows(t *testing.T, col *Box) {
 	t.Helper()
 	attachSheet(t, col, NewStylesheet(sharingCSS, StylePriorityApplication))
-	t.Cleanup(Host(col, new(anim.Clock)))
+	t.Cleanup(Host(col, anim.NewClock(time.Now)))
 	SizeWithin(col, Size{W: 600, H: 4000})
 	col.Arrange(render.Rect{W: 600, H: 4000})
 }
@@ -170,7 +171,7 @@ func TestRowsUnderQueryContainersOfTwoSizesTakeEachTheirOwnStyle(t *testing.T) {
 		.name { color: #0000ff; }
 		@container (min-width: 300px) { .name { color: #ff0000; } }
 	`, StylePriorityApplication))
-	t.Cleanup(Host(outer, new(anim.Clock)))
+	t.Cleanup(Host(outer, anim.NewClock(time.Now)))
 	settle(t, outer, 600, 400)
 	for i, col := range cols {
 		for _, row := range col.Children() {

@@ -40,7 +40,7 @@ func TestRendererModes(t *testing.T) {
 		{mode: "vulkan", err: `LYS_UI_RENDERER="vulkan": want cpu, gpu or auto`},
 	} {
 		t.Setenv(rendererEnv, tc.mode)
-		a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
+		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
 		r, err := a.renderer()
 		switch {
 		case r != nil:
@@ -134,7 +134,7 @@ func TestReconnectReagreesRenderer(t *testing.T) {
 			}
 			t.Skipf("no GPU: %v", err)
 		}
-		a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}, gpu: &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), required: required}, gpuTried: true}
+		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, gpu: &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), required: required}, gpuTried: true}
 		err = a.reagreeRenderer()
 		switch {
 		case required && (err == nil || a.gpu == nil):
@@ -159,7 +159,7 @@ func TestRendererFallbackIsLogged(t *testing.T) {
 	var log bytes.Buffer
 	logutil.Set(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	t.Cleanup(func() { logutil.Set(nil) })
-	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
 	for range 2 {
 		if r, err := a.renderer(); r != nil || err != nil {
 			t.Fatalf("renderer = %v, %v; want the CPU", r, err)
@@ -304,7 +304,7 @@ func TestGPUReusedBufferCopiesForward(t *testing.T) {
 // ForgetImage drops a raster's GPU copy where there is a GPU and does
 // nothing on the CPU; a raster without an identity is a caller bug.
 func TestForgetImage(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	a.ForgetImage(render.NewImageID())
 	defer func() {
 		if recover() == nil {
@@ -338,7 +338,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	if ok, err := r.Frame(b, 120, nil, func(cv *render.Canvas) { cv.Clear(cv.Rect(), render.RGB(1, 2, 3)) }); ok != buffer.FrameDrawn || err != nil {
 		t.Fatalf("frame: %v, %v", ok, err)
 	}
-	a := &Application{anim: new(anim.Clock), gpu: r}
+	a := &Application{anim: anim.NewClock(time.Now), gpu: r}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a GPU frame armed no trim")
@@ -669,7 +669,7 @@ func TestATargetIsAllocatedOffTheLoopAndLandsThroughIt(t *testing.T) {
 	} else {
 		r.prepare = func(w, h int, _ []fourcc.Modifier) (*gpu.Target, error) { return dev.PrepareOffscreen(w, h) }
 	}
-	a := &Application{anim: new(anim.Clock), gpu: r}
+	a := &Application{anim: anim.NewClock(time.Now), gpu: r}
 	var got *gpu.Target
 	answers := 0
 	r.allocate(64, 32, nil, func(tg *gpu.Target, err error) {

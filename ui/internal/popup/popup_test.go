@@ -303,10 +303,10 @@ func TestPopupWheelScrolls(t *testing.T) {
 
 func TestGrabWithoutAnInputEventIsRefused(t *testing.T) {
 	sess := &wlsession.Session{}
-	if _, err := New(sess, new(anim.Clock), Config{Width: 10, Height: 10}); !errors.Is(err, wlsession.ErrNoInputEvent) {
+	if _, err := New(sess, anim.NewClock(time.Now), Config{Width: 10, Height: 10}); !errors.Is(err, wlsession.ErrNoInputEvent) {
 		t.Errorf("grabbing popup before any input: err = %v, want ErrNoInputEvent", err)
 	}
-	if _, err := New(sess, new(anim.Clock), Config{Width: 10, Height: 10, NoGrab: true}); errors.Is(err, wlsession.ErrNoInputEvent) {
+	if _, err := New(sess, anim.NewClock(time.Now), Config{Width: 10, Height: 10, NoGrab: true}); errors.Is(err, wlsession.ErrNoInputEvent) {
 		t.Errorf("a popup without a grab needs no input event: %v", err)
 	}
 }
@@ -352,7 +352,7 @@ func TestPopupInputHearsPresses(t *testing.T) {
 		mods:      func() widget.Mods { return 0 },
 		markDirty: func() {},
 	}
-	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: in.router, Owner: new(anim.Clock)}, Blocked: in.dismissed}
+	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: in.router, Owner: anim.NewClock(time.Now)}, Blocked: in.dismissed}
 	in.HandlePointerButton(widget.BTNLeft, 1, 0)
 	in.HandlePointerButton(widget.BTNLeft, 0, 0)
 	in.HandleTouchDown(1, 0, 0, 1)
@@ -386,7 +386,7 @@ func TestPopupInputHearsAPressAfterTheWidgetsTookIt(t *testing.T) {
 		mods:      func() widget.Mods { return 0 },
 		markDirty: func() {},
 	}
-	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: router, Owner: new(anim.Clock)}, Blocked: in.dismissed}
+	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: router, Owner: anim.NewClock(time.Now)}, Blocked: in.dismissed}
 	in.HandlePointerEnter(10, 10)
 	in.HandlePointerButton(widget.BTNLeft, 1, 0)
 	in.HandlePointerButton(widget.BTNLeft, 0, 0)

@@ -159,7 +159,7 @@ func TestAClosedWindowGivesTheArenasFreedPagesBackOnceItsBuffersReturn(t *testin
 		t.Fatal(h.wnd.drawErr)
 	}
 	freedArenaPages(t)
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	h.wnd.release(a.purgeArenas)
 	if answer == nil {
 		t.Fatal("the window closed holding a buffer sent no sync")
@@ -182,7 +182,7 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 	other, _, _, _ := spinnerHarness(t)
 	other.wnd.activeAt = other.wnd.anim.Now()
 	freedArenaPages(t)
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{other.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{other.wnd}}
 	h.wnd.release(a.purgeArenas)
 	if !buffer.Reclaimable() {
 		t.Error("a window closed while another resized gave back the freed pages a drag takes back")

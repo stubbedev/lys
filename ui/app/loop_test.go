@@ -30,12 +30,12 @@ func animNext(clock *anim.Clock) time.Time {
 }
 
 func TestNextWake(t *testing.T) {
-	var clock anim.Clock
+	clock := anim.NewClock(time.Now)
 	never := time.Time{}
 	now := time.Now()
 
 	t.Run("a fully idle loop never wakes", func(t *testing.T) {
-		if _, ok := nextWake(repNext(newTestRepeater(unadvertisedRepeat, answeredAtOnce)), animNext(&clock), never, never, now); ok {
+		if _, ok := nextWake(repNext(newTestRepeater(unadvertisedRepeat, answeredAtOnce)), animNext(clock), never, never, now); ok {
 			t.Errorf("idle loop scheduled a wakeup")
 		}
 	})
@@ -45,7 +45,7 @@ func TestNextWake(t *testing.T) {
 		before := time.Now()
 		rep.press(30, 0)
 		after := time.Now()
-		wake, ok := nextWake(repNext(rep), animNext(&clock), never, never, now)
+		wake, ok := nextWake(repNext(rep), animNext(clock), never, never, now)
 		if !ok {
 			t.Fatal("held key did not schedule a wakeup")
 		}
@@ -58,15 +58,15 @@ func TestNextWake(t *testing.T) {
 		rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 		rep.press(30, 0)
 		rep.release(30)
-		if _, ok := nextWake(repNext(rep), animNext(&clock), never, never, now); ok {
+		if _, ok := nextWake(repNext(rep), animNext(clock), never, never, now); ok {
 			t.Errorf("released key still scheduled wakeups")
 		}
 	})
 
 	t.Run("a running animation wakes at its end", func(t *testing.T) {
-		var clock anim.Clock
-		anim.Start(&clock, 250*time.Millisecond, func(float64) {})
-		wake, ok := nextWake(repNext(newTestRepeater(unadvertisedRepeat, answeredAtOnce)), animNext(&clock), never, never, now)
+		clock := anim.NewClock(time.Now)
+		anim.Start(clock, 250*time.Millisecond, func(float64) {})
+		wake, ok := nextWake(repNext(newTestRepeater(unadvertisedRepeat, answeredAtOnce)), animNext(clock), never, never, now)
 		if !ok {
 			t.Fatal("animation did not schedule a wakeup")
 		}
@@ -76,11 +76,11 @@ func TestNextWake(t *testing.T) {
 	})
 
 	t.Run("the earliest deadline wins", func(t *testing.T) {
-		var clock anim.Clock
-		anim.Start(&clock, 20*time.Millisecond, func(float64) {})
+		clock := anim.NewClock(time.Now)
+		anim.Start(clock, 20*time.Millisecond, func(float64) {})
 		rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 		rep.press(30, 0)
-		wake, ok := nextWake(repNext(rep), animNext(&clock), never, never, now)
+		wake, ok := nextWake(repNext(rep), animNext(clock), never, never, now)
 		if !ok {
 			t.Fatal("no wakeup scheduled")
 		}
@@ -108,12 +108,12 @@ func TestNextWake(t *testing.T) {
 // pending, zero wakeups may be scheduled. This is the acceptance hook
 // for the parked event loop; the pre-park loop burned a core here.
 func TestIdleLoopDoesNotWake(t *testing.T) {
-	var clock anim.Clock
+	clock := anim.NewClock(time.Now)
 	rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 	wakes := 0
 	start := time.Now()
 	for time.Since(start) < 200*time.Millisecond {
-		if _, ok := nextWake(repNext(rep), animNext(&clock), time.Time{}, time.Time{}, time.Now()); ok {
+		if _, ok := nextWake(repNext(rep), animNext(clock), time.Time{}, time.Time{}, time.Now()); ok {
 			wakes++
 		}
 		// A real loop parks in Session.Step here, waking on events.
@@ -185,19 +185,19 @@ func TestShouldDraw(t *testing.T) {
 // when the tween ends the loop parks again - the acceptance half of
 // the timer-driven animation clock.
 func TestAnimatingLoopWakesOnFrameDeadlines(t *testing.T) {
-	var clock anim.Clock
+	clock := anim.NewClock(time.Now)
 	rep := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 	never := time.Time{}
 
-	if _, ok := nextWake(repNext(rep), animNext(&clock), never, never, time.Now()); ok {
+	if _, ok := nextWake(repNext(rep), animNext(clock), never, never, time.Now()); ok {
 		t.Fatal("static tree scheduled a wakeup")
 	}
 
-	anim.Start(&clock, 70*time.Millisecond, func(float64) {})
+	anim.Start(clock, 70*time.Millisecond, func(float64) {})
 	now := time.Now()
 	wakes := 0
 	for clock.Active() {
-		wake, ok := nextWake(repNext(rep), animNext(&clock), never, never, now)
+		wake, ok := nextWake(repNext(rep), animNext(clock), never, never, now)
 		if !ok {
 			t.Fatal("animating tree did not schedule a wake")
 		}
@@ -211,7 +211,7 @@ func TestAnimatingLoopWakesOnFrameDeadlines(t *testing.T) {
 	if wakes < 3 {
 		t.Errorf("wakes over a 70ms tween = %d, want the ~%v frame cadence", wakes, anim.FrameInterval)
 	}
-	if _, ok := nextWake(repNext(rep), animNext(&clock), never, never, now); ok {
+	if _, ok := nextWake(repNext(rep), animNext(clock), never, never, now); ok {
 		t.Error("finished tween still scheduled wakeups")
 	}
 }

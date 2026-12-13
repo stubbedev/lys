@@ -24,7 +24,7 @@ import (
 // session kick, optionally signaling a channel so a fake loop can park
 // on it.
 func testApp(kick chan struct{}) *Application {
-	return &Application{anim: new(anim.Clock), wake: func(time.Duration) {
+	return &Application{anim: anim.NewClock(time.Now), wake: func(time.Duration) {
 		if kick != nil {
 			kick <- struct{}{}
 		}
@@ -224,7 +224,7 @@ func TestEveryDeadlineJoinsWakeBudget(t *testing.T) {
 
 func TestEveryWakesTheParkedLoopByItsFirstTick(t *testing.T) {
 	woke := make(chan time.Duration, 1)
-	a := &Application{anim: new(anim.Clock), wake: func(d time.Duration) { woke <- d }}
+	a := &Application{anim: anim.NewClock(time.Now), wake: func(d time.Duration) { woke <- d }}
 	const every = 50 * time.Millisecond
 	done := make(chan struct{})
 	go func() {

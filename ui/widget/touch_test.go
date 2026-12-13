@@ -44,7 +44,7 @@ func TestTouchTapAndCancel(t *testing.T) {
 	b := NewButton(NewLabel(face, 14, "Tap", DarkTheme().Text), 8, 4)
 	clicks := 0
 	b.OnClick = func() { clicks++ }
-	tr := touchFixture(b, new(anim.Clock))
+	tr := touchFixture(b, anim.NewClock(time.Now))
 	tr.Down(1, Point{X: 10, Y: 10})
 	tr.Up(1)
 	if clicks != 1 {
@@ -84,7 +84,7 @@ func TestTouchLongPress(t *testing.T) {
 // start, the gesture ending with the first lift.
 func TestTouchPinch(t *testing.T) {
 	probe := &gestureProbe{kind: GesturePinch}
-	tr := touchFixture(probe, new(anim.Clock))
+	tr := touchFixture(probe, anim.NewClock(time.Now))
 	tr.Down(1, Point{X: 40, Y: 50})
 	tr.Down(2, Point{X: 60, Y: 50})
 	tr.Motion(2, Point{X: 80, Y: 50})

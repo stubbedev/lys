@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -9,7 +10,7 @@ import (
 
 func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 	defer anim.SetInstant(true)()
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	parent := &Window{app: a}
 	root := widget.NewSpacer(100, 100)
 	hw := &hostWindow{router: &widget.Router{Root: root}, win: parent}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -42,7 +43,7 @@ func TestDialogButtonRoles(t *testing.T) {
 // the confirming application's palette only, deduped and most recent
 // first, capped.
 func TestPaletteScopedPerApplication(t *testing.T) {
-	one, two := &Application{anim: new(anim.Clock)}, &Application{anim: new(anim.Clock)}
+	one, two := &Application{anim: anim.NewClock(time.Now)}, &Application{anim: anim.NewClock(time.Now)}
 	red, green := render.RGB(255, 0, 0), render.RGB(0, 255, 0)
 
 	one.palette.remember(red)

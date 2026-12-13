@@ -44,7 +44,7 @@ func newLossRig(t *testing.T) *lossRig {
 	}
 	rig := &lossRig{t: t, bar: widget.NewProgressBar(0), woke: make(chan struct{}, 8)}
 	rig.h = newPaintHarness(rig.bar, 40, 30)
-	rig.a = &Application{anim: new(anim.Clock), windows: []*hostWindow{rig.h.wnd}}
+	rig.a = &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{rig.h.wnd}}
 	rig.a.wake = func(time.Duration) { rig.woke <- struct{}{} }
 	t.Cleanup(rig.a.closeRenderer)
 	w := rig.h.wnd

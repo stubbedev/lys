@@ -443,7 +443,7 @@ func TestEveryCoverTakesOverItsOutputsSplashPictureAndFadesInWithTheForm(t *test
 func TestAnOutputThatAppearsLaterJoinsTheDissolveUnderWay(t *testing.T) {
 	size := image.Pt(1600, 1200)
 	r := splashRig(t, nil, twoOutputFrame(size))
-	clock := &anim.Clock{}
+	clock := anim.NewClock(time.Now)
 	defer widget.Host(r.s.root, clock)()
 	r.s.start()
 	r.s.markPresented()

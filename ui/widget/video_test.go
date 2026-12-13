@@ -64,7 +64,7 @@ func pumpClock(t testing.TB) *anim.Clock {
 	if c, ok := pumpClocks[t]; ok {
 		return c
 	}
-	c := new(anim.Clock)
+	c := anim.NewClock(time.Now)
 	pumpClocks[t] = c
 	t.Cleanup(func() { delete(pumpClocks, t) })
 	return c

@@ -234,7 +234,7 @@ func TestADelayedSearchWaitsItsDelayUnderInstantMotion(t *testing.T) {
 func TestZeroDelaySearchSettlesOncePerFrame(t *testing.T) {
 	s := NewSearchEntry(searchFace(t), 14, "find")
 	s.SetDelay(0)
-	clock := new(anim.Clock)
+	clock := anim.NewClock(time.Now)
 	t.Cleanup(Host(s, clock))
 	var seen []string
 	s.OnSearchChanged = func(text string) { seen = append(seen, text) }

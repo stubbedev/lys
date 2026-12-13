@@ -116,7 +116,7 @@ func TestAPreviewEntryEasesIntoItsZoom(t *testing.T) {
 	r, entries := hoverRig(t, cfg)
 	treetest.IconTheme(t, previewApps[1].Icon)
 	seat := r.Root.(*widget.Box)
-	clock := new(anim.Clock)
+	clock := anim.NewClock(time.Now)
 	t.Cleanup(widget.Host(seat, clock))
 	area := render.Rect{W: 1200, H: 200}
 	layout := func(at time.Time) {

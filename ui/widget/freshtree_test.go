@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -31,7 +32,7 @@ func freshPage(t *testing.T, rows int) *Box {
 
 func TestAFreshPageStylesEachNodeOnceForItsFirstLayout(t *testing.T) {
 	page := freshPage(t, 40)
-	t.Cleanup(Host(page, new(anim.Clock)))
+	t.Cleanup(Host(page, anim.NewClock(time.Now)))
 	SizeWithin(page, Size{W: 900, H: 4000})
 	page.Arrange(render.Rect{W: 900, H: 4000})
 	nodes, twice := 0, map[string]int{}
@@ -52,7 +53,7 @@ func TestAFreshPageStylesEachNodeOnceForItsFirstLayout(t *testing.T) {
 
 func TestAFreshPageIsLaidOutInOnePass(t *testing.T) {
 	page := freshPage(t, 40)
-	t.Cleanup(Host(page, new(anim.Clock)))
+	t.Cleanup(Host(page, anim.NewClock(time.Now)))
 	SizeWithin(page, Size{W: 900, H: 4000})
 	page.Arrange(render.Rect{W: 900, H: 4000})
 	if LayoutPending(page) {
@@ -66,7 +67,7 @@ func TestAFreshPageAllocatesWithinBudget(t *testing.T) {
 	runtime.GC()
 	got := testbuild.Mallocs(func() {
 		page := freshPage(t, 40)
-		t.Cleanup(Host(page, new(anim.Clock)))
+		t.Cleanup(Host(page, anim.NewClock(time.Now)))
 		SizeWithin(page, Size{W: 900, H: 4000})
 		page.Arrange(render.Rect{W: 900, H: 4000})
 	})

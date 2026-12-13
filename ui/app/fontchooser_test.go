@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/gomono"
@@ -124,7 +125,7 @@ func TestTheFontChooserLinesUpWithItsTitleAndButtons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: new(anim.Clock), tooltipFace: face}
+	a := &Application{anim: anim.NewClock(time.Now), tooltipFace: face}
 	frame, err := a.dialogRoot(fontChooserDialog(face, []string{"alpha", "beta", "gamma"}, sysfont.Best, FontChooserConfig{FamilyOnly: true}), func(string) {})
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +192,7 @@ func TestTheFontChoosersRowsLineUpWithItsSearchAndItsWidthHoldsStill(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: new(anim.Clock), tooltipFace: face}
+	a := &Application{anim: anim.NewClock(time.Now), tooltipFace: face}
 	lay := func(size float64) (natural int, search *widget.Entry, list *widget.List) {
 		frame, err := a.dialogRoot(fontChooserDialog(face, []string{"alpha", "beta"}, sysfont.Best, FontChooserConfig{Size: size}), func(string) {})
 		if err != nil {
@@ -263,7 +264,7 @@ func TestTheFontChoosersPreviewShowsTheSelectedFamilyWhole(t *testing.T) {
 		}
 		return sans, nil
 	}
-	a := &Application{anim: new(anim.Clock), tooltipFace: sans}
+	a := &Application{anim: anim.NewClock(time.Now), tooltipFace: sans}
 	const size = 13.0
 	frame, err := a.dialogRoot(fontChooserDialog(sans, []string{"mono", "sans"}, best, FontChooserConfig{Family: "mono", Size: size}), func(string) {})
 	if err != nil {

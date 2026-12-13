@@ -22,7 +22,7 @@ func TestTheGPUDeviceOpensOffTheLoopAndTheWindowsMoveToIt(t *testing.T) {
 	}
 	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
 	woke := make(chan struct{}, 8)
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
 	a.wake = func(time.Duration) { woke <- struct{}{} }
 	release := make(chan struct{})
 	opened := 0
@@ -78,7 +78,7 @@ func TestARendererLandingAfterTheLoopEndedIsClosed(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	a.wake = func(time.Duration) {}
 	var dev *gpu.Device
 	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
@@ -113,7 +113,7 @@ func TestAnEntranceWaitsForTheRendererToReachTheWindows(t *testing.T) {
 	}
 	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
 	woke := make(chan struct{}, 8)
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
 	a.wake = func(d time.Duration) {
 		if d == 0 {
 			woke <- struct{}{}
@@ -160,7 +160,7 @@ func TestAnEntranceWaitsForTheRendererToReachTheWindows(t *testing.T) {
 func TestAnEntranceStartsOnTheCPUWhenTheRendererFails(t *testing.T) {
 	h := newPaintHarness(widget.NewSpacer(40, 30), 40, 30)
 	woke := make(chan struct{}, 8)
-	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
 	a.wake = func(d time.Duration) {
 		if d == 0 {
 			woke <- struct{}{}
@@ -187,7 +187,7 @@ func TestAnEntranceStartsOnTheCPUWhenTheRendererFails(t *testing.T) {
 }
 
 func TestAnEntranceWaitsForTheRendererOnlyUpToItsBound(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	a.wake = func(time.Duration) {}
 	release := make(chan struct{})
 	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
@@ -215,7 +215,7 @@ func TestAnEntranceWaitsForTheRendererOnlyUpToItsBound(t *testing.T) {
 }
 
 func TestAnEntranceWithNoRendererOpeningStartsAtOnce(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	entered := 0
 	a.WhenRendererSettled(func() { entered++ })
 	if entered != 1 {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -253,11 +254,12 @@ func TestADroppedTabViewsPagesLeaveTheRegistry(t *testing.T) {
 
 func TestATabDropsOnlyIntoAViewOfItsOwnApplication(t *testing.T) {
 	face := testFace(t)
-	var mine, theirs anim.Clock
+	mine := anim.NewClock(time.Now)
+	theirs := anim.NewClock(time.Now)
 	src, sibling, foreign := NewTabView(), NewTabView(), NewTabView()
-	t.Cleanup(Host(src, &mine))
-	t.Cleanup(Host(sibling, &mine))
-	t.Cleanup(Host(foreign, &theirs))
+	t.Cleanup(Host(src, mine))
+	t.Cleanup(Host(sibling, mine))
+	t.Cleanup(Host(foreign, theirs))
 	src.Append(NewSpacer(10, 10), "stays")
 	moving := src.Append(NewSpacer(10, 10), "moving")
 	payload := []byte(strconv.FormatUint(moving.id, 10))

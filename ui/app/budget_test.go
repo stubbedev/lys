@@ -139,7 +139,7 @@ func TestAllocBudgetFileWatchDrain(t *testing.T) {
 // cached, so a walk with a toast on screen allocates nothing.
 func TestAllocBudgetToastDamageWalk(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	layer := &toastLayer{root: widget.NewBox(widget.Row, 0, 0), clock: new(anim.Clock)}
+	layer := &toastLayer{root: widget.NewBox(widget.Row, 0, 0), clock: anim.NewClock(time.Now)}
 	layer.add(widget.NewToast(testFace(t), "Saved", 0), false)
 	var damage widget.DamageCollector
 	damage.Collect(layer)

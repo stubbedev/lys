@@ -78,7 +78,7 @@ func TestServeAccessibilityRefusesNegativePoll(t *testing.T) {
 
 // LYS_UI_A11Y overrides the application's accessibility mode.
 func TestA11yModeEnv(t *testing.T) {
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	a.SetAccessibility(A11yOn)
 	t.Setenv("LYS_UI_A11Y", "")
 	if a.effectiveA11yMode() != A11yOn {

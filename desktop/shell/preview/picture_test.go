@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kettek/apng"
 	"github.com/stubbedev/lys/ui/anim"
@@ -63,7 +64,7 @@ func apngOf(t *testing.T, w, h, frames int) []byte {
 // hosted is v's root on an animation clock of the test's.
 func hosted(t *testing.T, v *View) *anim.Clock {
 	t.Helper()
-	clock := new(anim.Clock)
+	clock := anim.NewClock(time.Now)
 	t.Cleanup(widget.Host(v.Root(), clock))
 	return clock
 }

@@ -32,7 +32,7 @@ func newExitStage(t *testing.T, exit config.AnimationType, d time.Duration) *exi
 	cfg.Animations.Dropdown.Exit = &exit
 	cfg.Animations.Dropdown.ExitDuration = &ms
 	ctx := styledContext(t, cfg)
-	s := &exitStage{root: widget.NewBox(widget.Column, 0, exitStageMargin), cfg: cfg, clock: new(anim.Clock)}
+	s := &exitStage{root: widget.NewBox(widget.Column, 0, exitStageMargin), cfg: cfg, clock: anim.NewClock(time.Now)}
 	s.rev = dropdownTree(widget.NewSpacer(exitStageW-2*exitStageMargin, exitStageH-2*exitStageMargin), cfg)
 	s.root.Append(s.rev, true)
 	ctx.Theme.Attach(s.root)

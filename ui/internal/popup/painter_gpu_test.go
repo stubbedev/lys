@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
@@ -157,7 +158,7 @@ func TestPopupFrameTheGPURefusedStaysOwedOnTheGPU(t *testing.T) {
 
 func TestAnIncompletePopupFrameStaysOwedAfterItsCommit(t *testing.T) {
 	v, _ := newTweenView(t, 1, GravityBottom)
-	pc := &Painter{clock: new(anim.Clock), gpu: &gpuFrames{incomplete: true}, frac120: scale.Denom, visual: v.morph}
+	pc := &Painter{clock: anim.NewClock(time.Now), gpu: &gpuFrames{incomplete: true}, frac120: scale.Denom, visual: v.morph}
 	bounds := render.Rect{W: 64, H: 24}
 	pc.damage.Full(bounds)
 	pc.pool = buffer.New(func() (*buffer.Buffer, error) {

@@ -108,7 +108,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	t.Helper()
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
-	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts(), lookOutput: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, clock: new(anim.Clock)}
+	hs := &harness{t: t, root: browsertest.Tree(t), theme: apptheme.New(conf), mounts: vfs.NewMounts(), lookOutput: &app.Output{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, clock: anim.NewClock(time.Now)}
 	hs.queue = make(chan func(), 256)
 	hs.drained = make(chan struct{})
 	go func() {

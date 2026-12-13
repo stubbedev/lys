@@ -18,7 +18,7 @@ import (
 
 func searchFor(t *testing.T, s *widget.SearchEntry, text string) {
 	t.Helper()
-	clock := new(anim.Clock)
+	clock := anim.NewClock(time.Now)
 	defer widget.Host(widget.RootOf(s), clock)()
 	s.SetText(text)
 	widget.AttachAnimations(clock)

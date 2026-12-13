@@ -23,7 +23,7 @@ func openButtonApp(t *testing.T) *Application {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{anim: new(anim.Clock)}
+	a := &Application{anim: anim.NewClock(time.Now)}
 	a.SetTooltipFace(face)
 	t.Cleanup(func() {
 		a.watchers.shutdown()

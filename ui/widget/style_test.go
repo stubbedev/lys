@@ -96,7 +96,7 @@ func TestSetThemeBeforeFirstResolveParsesOnce(t *testing.T) {
 // so tests start from the steady state.
 func arrangeTree(t *testing.T, root Widget, w, h int) {
 	t.Helper()
-	arrangeTreeOn(t, new(anim.Clock), root, w, h)
+	arrangeTreeOn(t, anim.NewClock(time.Now), root, w, h)
 }
 
 func arrangeTreeOn(t *testing.T, clock *anim.Clock, root Widget, w, h int) {

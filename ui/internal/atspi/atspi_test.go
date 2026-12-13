@@ -1245,10 +1245,10 @@ func TestASpinningSceneBuildsNothing(t *testing.T) {
 	root := scene.Roots()[0].(*widget.Box)
 	sp := widget.NewSpinner(16)
 	root.Append(sp, false)
-	var clock anim.Clock
-	t.Cleanup(widget.Host(root, &clock))
+	clock := anim.NewClock(time.Now)
+	t.Cleanup(widget.Host(root, clock))
 	arrange(t, root, 300, 100)
-	widget.AttachAnimations(&clock)
+	widget.AttachAnimations(clock)
 	sp.SetSpinning(true)
 	br.check()
 	br.settle()

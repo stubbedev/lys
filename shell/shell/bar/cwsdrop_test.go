@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
@@ -458,7 +459,7 @@ func TestCwsUnderlineTravelsAsTheIndicator(t *testing.T) {
 func hostHyprRow(t *testing.T, segs *widget.SegmentIndicator) (layout func()) {
 	t.Helper()
 	row := widget.NewBox(widget.Row, 0, 0).Append(segs, false)
-	t.Cleanup(widget.Host(row, new(anim.Clock)))
+	t.Cleanup(widget.Host(row, anim.NewClock(time.Now)))
 	return func() {
 		widget.SizeWithin(row, widget.Size{W: 400, H: 40})
 		row.Arrange(render.Rect{W: 400, H: 40})

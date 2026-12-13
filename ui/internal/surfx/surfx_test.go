@@ -175,9 +175,9 @@ func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
 }
 
 func TestTeardownWithoutDismissFiresOnce(t *testing.T) {
-	var clock anim.Clock
+	clock := anim.NewClock(time.Now)
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, nil)
+	fx := NewCoordinator(clock, KindMenu, d, nil)
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 	// The error path: never opened, never dismissed, surface dies.
@@ -243,11 +243,11 @@ func TestInstantPathsRunTheSameMachine(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var clock anim.Clock
+			clock := anim.NewClock(time.Now)
 			tc.setup(t)
 
 			d := &recDriver{}
-			fx := NewCoordinator(&clock, KindMenu, d, tc.motion)
+			fx := NewCoordinator(clock, KindMenu, d, tc.motion)
 			closed := 0
 			fx.SetOnDismissed(func() { closed++ })
 
@@ -449,9 +449,9 @@ func TestStyledEnterStartsAtFrom(t *testing.T) {
 	}
 
 	SetStyle(KindMenu, Style{From: 0.4})
-	var instant anim.Clock
+	instant := anim.NewClock(time.Now)
 	d = &recDriver{}
-	NewCoordinator(&instant, KindMenu, d, func() bool { return true }).Enter()
+	NewCoordinator(instant, KindMenu, d, func() bool { return true }).Enter()
 	if d.reveal != 1 || instant.Active() {
 		t.Errorf("zero duration: reveal %v, clock active %v; want rest inside Enter", d.reveal, instant.Active())
 	}

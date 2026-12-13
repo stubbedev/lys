@@ -2,6 +2,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 
@@ -15,7 +16,7 @@ func TestASettledTreeOfFieldsPaintsNothingMore(t *testing.T) {
 	root.Append(NewEntry(face, 14, 0), false)
 	root.Append(NewSearchEntry(face, 14, "find"), false)
 	root.Append(NewComboboxEntry(face, 14, ComboboxOption[string]{Value: "a", Label: "Alpha"}), false)
-	t.Cleanup(Host(root, new(anim.Clock)))
+	t.Cleanup(Host(root, anim.NewClock(time.Now)))
 	SizeWithin(root, Size{W: 300, H: 300})
 	root.Arrange(render.Rect{W: 300, H: 300})
 	CollectDamage(root)

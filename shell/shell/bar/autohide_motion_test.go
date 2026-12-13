@@ -45,7 +45,7 @@ func newBarStage(t *testing.T, ease time.Duration, tweak func(*config.Config)) *
 // start hosts the bar on a fresh clock and returns the instant the
 // motion that follows starts from.
 func (s *barStage) start(t *testing.T) time.Time {
-	s.clock = new(anim.Clock)
+	s.clock = anim.NewClock(time.Now)
 	t.Cleanup(widget.Host(s.w.bar, s.clock))
 	s.layout()
 	return time.Now()
