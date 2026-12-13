@@ -170,14 +170,7 @@ func (c *Compositor) drawRims(pass *frame, o *output.Output, mark int) error {
 		r := &pass.rims[i]
 		r.step = c.rimStep(tip, r.box.Rect)
 		r.from, r.to = rimLine(r.box.Rect, r.step)
-		inner := r.box.Rect.Inset(r.width)
-		ring := render.Mask{Keep: r.box, Cut: render.RoundRect{Rect: inner, Radius: max(r.box.Radius-float32(r.width), 0)}}
-		g := render.Gradient{Stops: stops, From: r.from, To: r.to, Alpha: r.strength}
-		for _, strip := range ringStrips(r.box.Rect, inner, r.box.Radius) {
-			if !strip.Empty() {
-				pass.fillGradient(strip, g, ring)
-			}
-		}
+		pass.fillRing(insetRing(r.box, r.width), render.Gradient{Stops: stops, From: r.from, To: r.to, Alpha: r.strength})
 	}
 	return nil
 }

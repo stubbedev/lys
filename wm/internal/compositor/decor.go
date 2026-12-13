@@ -503,26 +503,42 @@ func (c *Compositor) drawBorderIn(pass *frame, o *output.Output, w *window, oute
 	if c.rounded(w) {
 		ring.Keep.Radius, ring.Cut.Radius = c.outerRadius(o, w), deviceLength(o, c.rounding(w))
 	}
-	c.paintBorder(pass, w.border, outer, inner, ring, 1, c.borderTurn(w))
+	c.paintBorder(pass, w.border.Turned(c.borderTurn(w)), ring, 1)
 }
 
-func (c *Compositor) paintBorder(pass *frame, border render.Border, outer, inner image.Rectangle, ring render.Mask, alpha float32, turn float64) {
+func insetRing(outer render.RoundRect, width int) render.Mask {
+	return render.Mask{Keep: outer, Cut: render.RoundRect{Rect: outer.Rect.Inset(width), Radius: max(outer.Radius-float32(width), 0)}}
+}
+
+func outsetRing(inner render.RoundRect, width int) render.Mask {
+	return render.Mask{Keep: render.RoundRect{Rect: inner.Rect.Inset(-width), Radius: inner.Radius + float32(width)}, Cut: inner}
+}
+
+func ringStripsOf(ring render.Mask) [4]image.Rectangle {
+	return ringStrips(ring.Keep.Rect, ring.Cut.Rect, ring.Cut.Radius)
+}
+
+func (f *frame) fillRing(ring render.Mask, g render.Gradient) {
+	for _, strip := range ringStripsOf(ring) {
+		if !strip.Empty() {
+			f.fillGradient(strip, g, ring)
+		}
+	}
+}
+
+func (c *Compositor) paintBorder(pass *frame, border render.Border, ring render.Mask, alpha float32) {
 	if border.Gradient() {
 		stops, err := c.borderStops(border)
 		if err != nil {
 			c.report(err)
 			return
 		}
-		from, to := border.Turned(turn).Line(outer)
-		for _, strip := range ringStrips(outer, inner, ring.Cut.Radius) {
-			if !strip.Empty() {
-				pass.fillGradient(strip, render.Gradient{Stops: stops, From: from, To: to, Alpha: alpha}, ring)
-			}
-		}
+		from, to := border.Line(ring.Keep.Rect)
+		pass.fillRing(ring, render.Gradient{Stops: stops, From: from, To: to, Alpha: alpha})
 		return
 	}
 	color := scaleColor(border.Colors()[0].Premultiply(), alpha)
-	for _, strip := range ringStrips(outer, inner, ring.Cut.Radius) {
+	for _, strip := range ringStripsOf(ring) {
 		switch {
 		case strip.Empty():
 		case ring.Cut.Radius > 0:
@@ -590,7 +606,7 @@ func (c *Compositor) drawRings(pass *frame, o *output.Output) {
 		if c.decor.Rounding > 0 {
 			mask.Keep.Radius, mask.Cut.Radius = deviceLength(o, c.decor.Rounding+width), deviceLength(o, c.decor.Rounding)
 		}
-		c.paintBorder(pass, c.decor.ActiveBorder, outer, inner, mask, float32(min(max(v.alpha, 0), 1)), 0)
+		c.paintBorder(pass, c.decor.ActiveBorder, mask, float32(min(max(v.alpha, 0), 1)))
 	}
 }
 

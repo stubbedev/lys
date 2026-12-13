@@ -239,17 +239,13 @@ func (c *Compositor) drawOverviewGlass(pass *frame, o *output.Output, r image.Re
 }
 
 func (c *Compositor) drawOverviewRim(pass *frame, o *output.Output, r image.Rectangle, radius, in float32) {
-	inner := r.Inset(max(o.Scale().ToDevice(1), 1))
-	pass.fillMasked(r, c.overviewInk(overviewRimStrength, in), render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}, Cut: render.RoundRect{Rect: inner, Radius: max(radius-float32(inner.Min.X-r.Min.X), 0)}})
+	pass.fillMasked(r, c.overviewInk(overviewRimStrength, in), insetRing(render.RoundRect{Rect: r, Radius: radius}, max(o.Scale().ToDevice(1), 1)))
 }
 
 func (c *Compositor) drawOverviewRing(pass *frame, o *output.Output, r image.Rectangle, radius, a float32) {
 	gap, width := o.Scale().ToDevice(overviewRingGap), o.Scale().ToDevice(overviewRingWidth)
-	inner := deviceRect(o, r).Inset(-gap)
-	outer := inner.Inset(-width)
-	cut := radius + float32(gap)
-	ring := render.Mask{Keep: render.RoundRect{Rect: outer, Radius: cut + float32(width)}, Cut: render.RoundRect{Rect: inner, Radius: cut}}
-	c.paintBorder(pass, c.decor.ActiveBorder, outer, inner, ring, a, 0)
+	ring := outsetRing(render.RoundRect{Rect: deviceRect(o, r).Inset(-gap), Radius: radius + float32(gap)}, width)
+	c.paintBorder(pass, c.decor.ActiveBorder, ring, a)
 }
 
 func (c *Compositor) redrawThumb(o *output.Output) error {

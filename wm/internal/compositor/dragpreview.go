@@ -162,12 +162,11 @@ func (c *Compositor) drawDragPreview(pass *frame, o *output.Output) {
 	border := c.decor.ActiveBorder
 	pass.fillMasked(d, scaleColor(border.Colors()[0].Premultiply(), strength*cfg.Opacity), keep)
 	width := int(math.Ceil(float64(deviceLength(o, dragPreviewRing))))
-	inner := d.Inset(width)
-	if inner.Empty() {
+	ring := insetRing(render.RoundRect{Rect: d, Radius: radius}, width)
+	if ring.Cut.Rect.Empty() {
 		return
 	}
-	ring := render.Mask{Keep: render.RoundRect{Rect: d, Radius: radius}, Cut: render.RoundRect{Rect: inner, Radius: max(radius-float32(width), 0)}}
-	c.paintBorder(pass, border, d, inner, ring, strength, 0)
+	c.paintBorder(pass, border, ring, strength)
 }
 
 func (c *Compositor) endDrop(it *interaction) error {
