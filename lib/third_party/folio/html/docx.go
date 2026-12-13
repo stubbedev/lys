@@ -59,7 +59,10 @@ type docx struct {
 	// path it names them by, and theme the document's theme they are
 	// coloured by.
 	drawings map[string][]byte
-	theme    ooxmlTheme
+	// fonts are the keys of the obfuscated font parts the document
+	// embeds, by part.
+	fonts map[string][]byte
+	theme ooxmlTheme
 	// part is the part being written (the document, a header, a
 	// footer), whose relationships its links and pictures name, and
 	// running whether it is a header or footer, which numbers its pages.
@@ -115,7 +118,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		return nil, err
 	}
 	c := &docx{o: o, styles: map[string]docxStyle{},
-		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}, drawings: map[string][]byte{}}
+		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}, drawings: map[string][]byte{}, fonts: map[string][]byte{}}
 	c.theme = o.readTheme(o.themePart("word/document.xml"))
 	c.readStyles()
 	c.lists = readWordLists(o)
@@ -130,6 +133,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
 		textBoxSheet + mathSheet + reviewSheet + noteSheet)
+	c.readEmbeddedFonts()
 	c.writeStyles()
 	c.readSettings()
 	c.background = ooxmlColor(root.child("background").at("color"))
@@ -183,6 +187,13 @@ func openDOCX(o *ooxml) (*Document, error) {
 		}
 		if _, ok := c.media[p]; ok {
 			return o.read(p)
+		}
+		if key, ok := c.fonts[p]; ok {
+			b, err := o.read(p)
+			if err != nil {
+				return nil, err
+			}
+			return deobfuscateODTTF(b, key), nil
 		}
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
