@@ -14,28 +14,25 @@ import (
 
 func TestParseRequest(t *testing.T) {
 	r, err := parseRequest([]byte(`{"request":"dispatch","action":"workspace 3"}`))
-	if err != nil || r.kind != wmipc.KindDispatch || !slices.Equal(r.actions, []wm.Action{wm.WorkspaceAction{Target: wm.WorkspaceID(3)}}) {
+	if d, ok := r.(dispatchRequest); err != nil || !ok || !slices.Equal(d.actions, []wm.Action{wm.WorkspaceAction{Target: wm.WorkspaceID(3)}}) {
 		t.Fatalf("dispatch parsed to %+v, %v", r, err)
 	}
-	if r, err := parseRequest([]byte(`{"request":"windows"}` + "\n")); err != nil || r.kind != wmipc.KindWindows {
-		t.Fatalf("windows parsed to %+v, %v", r, err)
-	}
-	if r, err := parseRequest([]byte(`{"request":"icon","window":7,"size":32}`)); err != nil || r.kind != wmipc.KindIcon || r.icon != (iconRequest{window: 7, size: 32}) {
-		t.Fatalf("icon parsed to %+v, %v", r, err)
-	}
-	for _, kind := range []wmipc.Kind{wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindBinary} {
-		if r, err := parseRequest([]byte(`{"request":"` + string(kind) + `"}`)); err != nil || r.kind != kind {
+	for _, kind := range []wmipc.Kind{wmipc.KindWindows, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview} {
+		if r, err := parseRequest([]byte(`{"request":"` + string(kind) + `"}` + "\n")); err != nil || r.(queryRequest).kind != kind {
 			t.Fatalf("%s parsed to %+v, %v", kind, r, err)
 		}
 	}
-	if r, err := parseRequest([]byte(`{"request":"createoutput","mode":{"width":800,"height":600,"refresh_mhz":30000}}`)); err != nil || r.output != (OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}) {
-		t.Fatalf("createoutput parsed to %+v, %v", r, err)
-	}
-	if r, err := parseRequest([]byte(`{"request":"removeoutput","name":"VIRT-2"}`)); err != nil || r.output.Name != "VIRT-2" {
-		t.Fatalf("removeoutput parsed to %+v, %v", r, err)
-	}
-	if r, err := parseRequest([]byte(`{"request":"upgrade","binary":"/run/lys-wm","drop_x11":true,"notice":true}`)); err != nil || r.upgrade != (UpgradeRequest{Binary: "/run/lys-wm", DropX11: true, Notice: true}) {
-		t.Fatalf("upgrade parsed to %+v, %v", r, err)
+	for text, want := range map[string]request{
+		`{"request":"icon","window":7,"size":32}`: iconRequest{window: 7, size: 32},
+		`{"request":"binary"}`:                    binaryRequest{},
+		`{"request":"watch","snapshot":true}`:     watchRequest{snapshot: true},
+		`{"request":"createoutput","mode":{"width":800,"height":600,"refresh_mhz":30000}}`: createOutputRequest{spec: OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}},
+		`{"request":"removeoutput","name":"VIRT-2"}`:                                       removeOutputRequest{name: "VIRT-2"},
+		`{"request":"upgrade","binary":"/run/lys-wm","drop_x11":true,"notice":true}`:       upgradeRequest{Binary: "/run/lys-wm", DropX11: true, Notice: true},
+	} {
+		if r, err := parseRequest([]byte(text)); err != nil || r != want {
+			t.Fatalf("%s parsed to %+v, %v; want %+v", text, r, err, want)
+		}
 	}
 	for text, want := range map[string]string{
 		`{"request":"submap","action":"resize"}`:   "only dispatch takes an action",

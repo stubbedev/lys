@@ -380,48 +380,57 @@ func (s *Server) serve(conn *net.UnixConn) {
 		s.reply(conn, nil, err)
 		return
 	}
-	if req.kind == wmipc.KindWatch {
-		s.watch(conn, true, req.snapshot)
-		return
-	}
-	if req.kind == wmipc.KindPickWindow {
-		s.pickWindow(conn, r)
-		return
-	}
-	if req.kind == wmipc.KindIcon {
-		result, err := s.icon(req.icon)
-		s.reply(conn, result, err)
-		return
-	}
-	if req.kind == wmipc.KindUpgrade {
-		s.runUpgrade(conn, req.upgrade)
-		return
-	}
-	if req.kind == wmipc.KindCapture {
-		s.capture(conn, r)
-		return
-	}
-	if req.kind == wmipc.KindBinary {
-		path, err := runningBinary()
-		s.reply(conn, path, err)
-		return
-	}
-	loaded := make([]func() error, len(req.actions))
-	for i, a := range req.actions {
+	req.serve(s, conn, r)
+}
+
+func (q queryRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	result, err := onLoop(s, func() (any, error) { return q.answer(s.handler.Snapshot()), nil })
+	s.reply(conn, result, err)
+}
+
+func (w watchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	s.watch(conn, w.snapshot, func() { s.reply(conn, nil, nil) })
+}
+
+func (pickRequest) serve(s *Server, conn *net.UnixConn, r *bufio.Reader) {
+	s.pickWindow(conn, r)
+}
+
+func (i iconRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	result, err := s.icon(i)
+	s.reply(conn, result, err)
+}
+
+func (u upgradeRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	s.runUpgrade(conn, UpgradeRequest(u))
+}
+
+func (captureRequest) serve(s *Server, conn *net.UnixConn, r *bufio.Reader) {
+	s.capture(conn, r)
+}
+
+func (binaryRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	path, err := runningBinary()
+	s.reply(conn, path, err)
+}
+
+func (d dispatchRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	loaded := make([]func() error, len(d.actions))
+	for i, a := range d.actions {
 		loaded[i] = s.handler.PrepareDispatch(a)
 	}
-	result, err := onLoop(s, func() (any, error) {
-		switch req.kind {
-		case wmipc.KindDispatch:
-			return nil, s.dispatch(req.actions, loaded)
-		case wmipc.KindCreateOutput:
-			return s.handler.CreateOutput(req.output)
-		case wmipc.KindRemoveOutput:
-			return nil, s.handler.RemoveOutput(req.output.Name)
-		}
-		return s.handler.Snapshot().answer(req.kind), nil
-	})
+	_, err := onLoop(s, func() (any, error) { return nil, s.dispatch(d.actions, loaded) })
+	s.reply(conn, nil, err)
+}
+
+func (c createOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	result, err := onLoop(s, func() (CreatedOutput, error) { return s.handler.CreateOutput(c.spec) })
 	s.reply(conn, result, err)
+}
+
+func (o removeOutputRequest) serve(s *Server, conn *net.UnixConn, _ *bufio.Reader) {
+	_, err := onLoop(s, func() (any, error) { return nil, s.handler.RemoveOutput(o.name) })
+	s.reply(conn, nil, err)
 }
 
 func runningBinary() (string, error) {
@@ -480,12 +489,12 @@ func (s *Server) AdoptWatcher(file *os.File) error {
 	s.mu.Unlock()
 	s.wg.Go(func() {
 		defer s.forget(conn)
-		s.watch(conn, false, false)
+		s.watch(conn, false, func() {})
 	})
 	return nil
 }
 
-func (s *Server) watch(conn *net.UnixConn, greet, snapshot bool) {
+func (s *Server) watch(conn *net.UnixConn, snapshot bool, opened func()) {
 	s.mu.Lock()
 	s.watching[conn] = struct{}{}
 	s.mu.Unlock()
@@ -510,9 +519,7 @@ func (s *Server) watch(conn *net.UnixConn, greet, snapshot bool) {
 		return
 	}
 	defer s.post(func() { s.drop(w) })
-	if greet {
-		s.reply(conn, nil, nil)
-	}
+	opened()
 	if len(state) > 0 && write(conn, state) != nil {
 		return
 	}

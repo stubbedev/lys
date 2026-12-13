@@ -3,12 +3,14 @@
 package ipc
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"math"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,8 +22,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
-
-var kinds = []wmipc.Kind{wmipc.KindVersion, wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindDispatch, wmipc.KindWatch, wmipc.KindIcon, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindUpgrade, wmipc.KindCreateOutput, wmipc.KindRemoveOutput, wmipc.KindCapture, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary}
 
 type Request struct {
 	Request  wmipc.Kind  `json:"request"`
@@ -71,13 +71,80 @@ type iconRequest struct {
 	size   int
 }
 
-type request struct {
-	kind     wmipc.Kind
-	actions  []wm.Action
-	snapshot bool
-	icon     iconRequest
-	upgrade  UpgradeRequest
-	output   OutputSpec
+type request interface {
+	serve(s *Server, conn *net.UnixConn, r *bufio.Reader)
+}
+
+type queryRequest struct {
+	kind   wmipc.Kind
+	answer func(Snapshot) any
+}
+
+type watchRequest struct{ snapshot bool }
+
+type pickRequest struct{}
+
+type upgradeRequest UpgradeRequest
+
+type captureRequest struct{}
+
+type binaryRequest struct{}
+
+type dispatchRequest struct{ actions []wm.Action }
+
+type createOutputRequest struct{ spec OutputSpec }
+
+type removeOutputRequest struct{ name string }
+
+type requestKind struct {
+	kind  wmipc.Kind
+	parse func(Request) (request, error)
+}
+
+func query(k wmipc.Kind, answer func(Snapshot) any) requestKind {
+	return requestKind{k, func(Request) (request, error) { return queryRequest{kind: k, answer: answer}, nil }}
+}
+
+func plain(k wmipc.Kind, r request) requestKind {
+	return requestKind{k, func(Request) (request, error) { return r, nil }}
+}
+
+var requestKinds = []requestKind{
+	query(wmipc.KindVersion, func(Snapshot) any { return wmipc.Version }),
+	query(wmipc.KindOutputs, func(s Snapshot) any { return nonNil(s.Outputs) }),
+	query(wmipc.KindWorkspaces, func(s Snapshot) any { return nonNil(s.Workspaces) }),
+	query(wmipc.KindWindows, func(s Snapshot) any { return nonNil(s.Windows) }),
+	query(wmipc.KindActiveWindow, func(s Snapshot) any {
+		if w, ok := s.active(); ok {
+			return w
+		}
+		return nil
+	}),
+	query(wmipc.KindSubmap, func(s Snapshot) any { return s.Submap }),
+	query(wmipc.KindLayout, func(s Snapshot) any { return s.Layout }),
+	query(wmipc.KindLocks, func(s Snapshot) any { return s.Locks }),
+	query(wmipc.KindReducedMotion, func(s Snapshot) any { return s.ReducedMotion }),
+	{wmipc.KindDispatch, parseDispatch},
+	{wmipc.KindWatch, func(raw Request) (request, error) { return watchRequest{snapshot: raw.Snapshot}, nil }},
+	{wmipc.KindIcon, func(raw Request) (request, error) { return iconRequest{window: raw.Window, size: raw.Size}, nil }},
+	query(wmipc.KindOverview, func(s Snapshot) any { return s.Overview }),
+	query(wmipc.KindScratchpads, func(s Snapshot) any { return nonNil(s.Scratchpads) }),
+	query(wmipc.KindConfigProblems, func(s Snapshot) any {
+		return ConfigProblems{Rejected: s.ConfigProblems.Rejected, Messages: nonNil(s.ConfigProblems.Messages)}
+	}),
+	{wmipc.KindUpgrade, func(raw Request) (request, error) {
+		return upgradeRequest{Binary: raw.Binary, DropX11: raw.DropX11, Notice: raw.Notice}, nil
+	}},
+	{wmipc.KindCreateOutput, parseCreateOutput},
+	{wmipc.KindRemoveOutput, parseRemoveOutput},
+	plain(wmipc.KindCapture, captureRequest{}),
+	query(wmipc.KindLayers, func(s Snapshot) any { return nonNil(s.Layers) }),
+	query(wmipc.KindDevices, func(s Snapshot) any { return nonNil(s.Devices) }),
+	plain(wmipc.KindPickWindow, pickRequest{}),
+	query(wmipc.KindBinds, func(s Snapshot) any { return nonNil(s.Binds) }),
+	query(wmipc.KindCastTarget, func(s Snapshot) any { return s.CastTarget }),
+	query(wmipc.KindFlips, func(s Snapshot) any { return nonNil(s.Flips) }),
+	plain(wmipc.KindBinary, binaryRequest{}),
 }
 
 func parseRequest(line []byte) (request, error) {
@@ -85,73 +152,68 @@ func parseRequest(line []byte) (request, error) {
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
-		return request{}, fmt.Errorf("%w: %w", ErrBadRequest, err)
+		return nil, fmt.Errorf("%w: %w", ErrBadRequest, err)
 	}
-	if !slices.Contains(kinds, raw.Request) {
-		return request{}, fmt.Errorf("%w: unknown request %q (known: %s)", ErrBadRequest, raw.Request, kindList())
+	i := slices.IndexFunc(requestKinds, func(k requestKind) bool { return k.kind == raw.Request })
+	if i < 0 {
+		return nil, fmt.Errorf("%w: unknown request %q (known: %s)", ErrBadRequest, raw.Request, kindList())
 	}
 	if (raw.Request == wmipc.KindDispatch) != ((raw.Action != "") != (len(raw.Actions) > 0)) {
-		return request{}, fmt.Errorf("%w: only dispatch takes an action or a list of actions, and it needs exactly one of them", ErrBadRequest)
+		return nil, fmt.Errorf("%w: only dispatch takes an action or a list of actions, and it needs exactly one of them", ErrBadRequest)
 	}
 	if raw.Snapshot && raw.Request != wmipc.KindWatch {
-		return request{}, fmt.Errorf("%w: only watch takes a snapshot", ErrBadRequest)
+		return nil, fmt.Errorf("%w: only watch takes a snapshot", ErrBadRequest)
 	}
 	icon := raw.Window != 0 && raw.Size > 0
 	if raw.Request == wmipc.KindIcon && !icon || raw.Request != wmipc.KindIcon && (raw.Window != 0 || raw.Size != 0) {
-		return request{}, fmt.Errorf("%w: only icon takes a window and a size, and it needs both, the size above 0", ErrBadRequest)
+		return nil, fmt.Errorf("%w: only icon takes a window and a size, and it needs both, the size above 0", ErrBadRequest)
 	}
 	if (raw.Request == wmipc.KindUpgrade) != (raw.Binary != "") {
-		return request{}, fmt.Errorf("%w: only upgrade takes a binary, and it needs one", ErrBadRequest)
+		return nil, fmt.Errorf("%w: only upgrade takes a binary, and it needs one", ErrBadRequest)
 	}
 	if raw.Request != wmipc.KindUpgrade && (raw.DropX11 || raw.Notice) {
-		return request{}, fmt.Errorf("%w: only upgrade takes drop_x11 and notice", ErrBadRequest)
+		return nil, fmt.Errorf("%w: only upgrade takes drop_x11 and notice", ErrBadRequest)
 	}
-	output, err := parseOutput(raw)
-	if err != nil {
-		return request{}, err
+	if raw.Request != wmipc.KindCreateOutput && raw.Request != wmipc.KindRemoveOutput && (raw.Name != "" || raw.Mode != nil || raw.Scale != 0) {
+		return nil, fmt.Errorf("%w: only createoutput and removeoutput take a name, and only createoutput a mode and a scale", ErrBadRequest)
 	}
-	r := request{kind: raw.Request, snapshot: raw.Snapshot, icon: iconRequest{window: raw.Window, size: raw.Size}, upgrade: UpgradeRequest{Binary: raw.Binary, DropX11: raw.DropX11, Notice: raw.Notice}, output: output}
-	if raw.Request != wmipc.KindDispatch {
-		return r, nil
-	}
+	return requestKinds[i].parse(raw)
+}
+
+func parseDispatch(raw Request) (request, error) {
 	if raw.Action != "" {
 		raw.Actions = []string{raw.Action}
 	}
-	r.actions = make([]wm.Action, len(raw.Actions))
+	actions := make([]wm.Action, len(raw.Actions))
 	for i, text := range raw.Actions {
 		a, err := wm.ParseAction(text)
 		if err != nil {
-			return request{}, fmt.Errorf("%w: %w", ErrBadRequest, batchError(len(raw.Actions), i, text, err))
+			return nil, fmt.Errorf("%w: %w", ErrBadRequest, batchError(len(raw.Actions), i, text, err))
 		}
-		r.actions[i] = a
+		actions[i] = a
 	}
-	return r, nil
+	return dispatchRequest{actions: actions}, nil
 }
 
-func parseOutput(raw Request) (OutputSpec, error) {
-	switch raw.Request {
-	case wmipc.KindCreateOutput:
-		m := raw.Mode
-		if m == nil || m.Width <= 0 || m.Height <= 0 || m.RefreshMHz <= 0 {
-			return OutputSpec{}, fmt.Errorf("%w: createoutput needs a mode with a width, a height and a refresh_mhz above 0", ErrBadRequest)
-		}
-		if err := virtual.Fits(backend.Mode{Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz}); err != nil {
-			return OutputSpec{}, fmt.Errorf("%w: createoutput: %w", ErrBadRequest, err)
-		}
-		if raw.Scale < 0 {
-			return OutputSpec{}, fmt.Errorf("%w: createoutput's scale %g is negative", ErrBadRequest, raw.Scale)
-		}
-		return OutputSpec{Name: raw.Name, Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz, Scale: raw.Scale}, nil
-	case wmipc.KindRemoveOutput:
-		if raw.Name == "" || raw.Mode != nil || raw.Scale != 0 {
-			return OutputSpec{}, fmt.Errorf("%w: removeoutput takes the name of the output and nothing else", ErrBadRequest)
-		}
-		return OutputSpec{Name: raw.Name}, nil
+func parseCreateOutput(raw Request) (request, error) {
+	m := raw.Mode
+	if m == nil || m.Width <= 0 || m.Height <= 0 || m.RefreshMHz <= 0 {
+		return nil, fmt.Errorf("%w: createoutput needs a mode with a width, a height and a refresh_mhz above 0", ErrBadRequest)
 	}
-	if raw.Name != "" || raw.Mode != nil || raw.Scale != 0 {
-		return OutputSpec{}, fmt.Errorf("%w: only createoutput and removeoutput take a name, and only createoutput a mode and a scale", ErrBadRequest)
+	if err := virtual.Fits(backend.Mode{Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz}); err != nil {
+		return nil, fmt.Errorf("%w: createoutput: %w", ErrBadRequest, err)
 	}
-	return OutputSpec{}, nil
+	if raw.Scale < 0 {
+		return nil, fmt.Errorf("%w: createoutput's scale %g is negative", ErrBadRequest, raw.Scale)
+	}
+	return createOutputRequest{spec: OutputSpec{Name: raw.Name, Size: image.Pt(m.Width, m.Height), RefreshMHz: m.RefreshMHz, Scale: raw.Scale}}, nil
+}
+
+func parseRemoveOutput(raw Request) (request, error) {
+	if raw.Name == "" || raw.Mode != nil || raw.Scale != 0 {
+		return nil, fmt.Errorf("%w: removeoutput takes the name of the output and nothing else", ErrBadRequest)
+	}
+	return removeOutputRequest{name: raw.Name}, nil
 }
 
 func ParseMode(s string) (wmipc.Mode, error) {
@@ -175,9 +237,9 @@ func ParseMode(s string) (wmipc.Mode, error) {
 }
 
 func kindList() string {
-	names := make([]string, len(kinds))
-	for i, k := range kinds {
-		names[i] = string(k)
+	names := make([]string, len(requestKinds))
+	for i, k := range requestKinds {
+		names[i] = string(k.kind)
 	}
 	return strings.Join(names, ", ")
 }
@@ -367,48 +429,6 @@ func (s Snapshot) active() (Window, bool) {
 		return Window{}, false
 	}
 	return s.Windows[i], true
-}
-
-func (s Snapshot) answer(k wmipc.Kind) any {
-	switch k {
-	case wmipc.KindVersion:
-		return wmipc.Version
-	case wmipc.KindOutputs:
-		return nonNil(s.Outputs)
-	case wmipc.KindWorkspaces:
-		return nonNil(s.Workspaces)
-	case wmipc.KindWindows:
-		return nonNil(s.Windows)
-	case wmipc.KindActiveWindow:
-		if w, ok := s.active(); ok {
-			return w
-		}
-	case wmipc.KindSubmap:
-		return s.Submap
-	case wmipc.KindLayout:
-		return s.Layout
-	case wmipc.KindLocks:
-		return s.Locks
-	case wmipc.KindReducedMotion:
-		return s.ReducedMotion
-	case wmipc.KindOverview:
-		return s.Overview
-	case wmipc.KindScratchpads:
-		return nonNil(s.Scratchpads)
-	case wmipc.KindLayers:
-		return nonNil(s.Layers)
-	case wmipc.KindDevices:
-		return nonNil(s.Devices)
-	case wmipc.KindCastTarget:
-		return s.CastTarget
-	case wmipc.KindBinds:
-		return nonNil(s.Binds)
-	case wmipc.KindFlips:
-		return nonNil(s.Flips)
-	case wmipc.KindConfigProblems:
-		return ConfigProblems{Rejected: s.ConfigProblems.Rejected, Messages: nonNil(s.ConfigProblems.Messages)}
-	}
-	return nil
 }
 
 func nonNil[T any](s []T) []T {
