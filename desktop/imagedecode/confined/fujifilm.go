@@ -83,6 +83,19 @@ const (
 	rafWhite16   = 0xffff
 )
 
+// rafStoring is how a RAF stores its raw samples, as LibRaw tells them
+// apart: bit-packed (the raw IFD's tag 0xF006), 16
+// bits each (a strip of two bytes a sample), 14 bits each packed (of
+// seven bytes for four samples), or another way lys does not read.
+type rafStoring int
+
+const (
+	rafBitPacked rafStoring = iota
+	rafUnpacked
+	rafPacked14
+	rafOther
+)
+
 // rafRaw is a RAF's raw image, as LibRaw reads it: its maker note's crop
 // mode, model as LibRaw names it, the Fujifilm directory's sizes,
 // crop, layout, levels and RAFData, and the raw IFD's.
@@ -94,7 +107,7 @@ type rafRaw struct {
 	rawW, rawH  int
 	bits        int
 	strip       []byte
-	packed      bool
+	storing     rafStoring
 	width       int
 	height      int
 	insetTop    int
@@ -342,7 +355,8 @@ func (r *rafRaw) readBlock(off uint32) error {
 		return fmt.Errorf("%w: a raw strip of %d bytes at %d past the file", ErrDamaged, n, at)
 	}
 	r.rawW, r.rawH, r.bits = int(w), int(h), int(bits)
-	_, r.packed = ifd[tagFujiPacked]
+	_, packed := ifd[tagFujiPacked]
+	r.storing = rafStoringOf(packed, len(r.strip), r.rawW, r.rawH)
 	if e, ok := ifd[tagFujiLevels]; ok {
 		if r.levels, err = t.uints(e); err != nil {
 			return err
@@ -358,6 +372,21 @@ func (r *rafRaw) readBlock(off uint32) error {
 		}
 	}
 	return nil
+}
+
+// rafStoringOf is how a strip of n bytes stores a w x h raw image, as
+// LibRaw tells: bit-packed where the raw IFD says so, else by the
+// strip's length.
+func rafStoringOf(packed bool, n, w, h int) rafStoring {
+	switch {
+	case packed:
+		return rafBitPacked
+	case n == 2*w*h:
+		return rafUnpacked
+	case n == w*h*7/4:
+		return rafPacked14
+	}
+	return rafOther
 }
 
 // area is LibRaw's visible area, the pixel it anchors its CFA pattern
@@ -454,22 +483,22 @@ func (r rafRaw) size() (image.Point, error) {
 
 // supported is ErrUnsupported for a raw image lys does not develop: an
 // X-Trans sensor's, a SuperCCD's (its layout's second byte lacking bit
-// 3, or its first's top bit set), packed or compressed samples (other
-// than 16 bits each).
+// 3, or its first's top bit set), bit-packed or compressed samples.
 func (r rafRaw) supported() error {
 	switch {
 	case r.xtrans:
 		return fmt.Errorf("%w: an X-Trans raw image", ErrUnsupported)
 	case r.sensorFlags[0]>>7 != 0 || r.sensorFlags[1]&8 == 0:
 		return fmt.Errorf("%w: a SuperCCD raw image", ErrUnsupported)
-	case r.packed || len(r.strip) != 2*r.rawW*r.rawH:
+	case r.storing == rafBitPacked:
+		return fmt.Errorf("%w: a Fujifilm raw image of bit-packed samples", ErrUnsupported)
+	case r.storing == rafOther:
 		return fmt.Errorf("%w: a Fujifilm raw image of %d bytes for %dx%d", ErrUnsupported, len(r.strip), r.rawW, r.rawH)
 	}
 	return nil
 }
 
-// develop develops the raw image: its samples (16 bits each, in the
-// byte order of the preview's EXIF block) less their black levels
+// develop develops the raw image: its samples (rafRaw.samples) less their black levels
 // (the raw IFD's, else the directory's, else the colour table's), scaled
 // to their white level (0x3e00 for a camera not of the X series, full
 // scale for the bits for one of it; 0xffff for the GFX 100's 16 bits;
@@ -505,8 +534,8 @@ func (r rafRaw) develop(maxPixels int) (image.Image, error) {
 	return developCamera(plane, c, cam, r.wb, r.hasWB && r.wb[0] > 0 && r.wb[1] > 0 && r.wb[2] > 0, area, exif.TopLeft)
 }
 
-// samples are the raw image's samples, 16 bits each in the byte order
-// of the preview's EXIF block.
+// samples are the raw image's samples: 16 bits each in the byte order
+// of the preview's EXIF block, or 14 bits each packed (fuji14Bit).
 func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 	if err := r.supported(); err != nil {
 		return dngRaw{}, err
@@ -515,10 +544,42 @@ func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 		return dngRaw{}, err
 	}
 	raw := dngRaw{w: r.rawW, h: r.rawH, spp: 1, samples: make([]uint16, r.rawW*r.rawH)}
-	for i := range raw.samples {
-		raw.samples[i] = r.order.Uint16(r.strip[2*i:])
+	switch r.storing {
+	case rafPacked14:
+		fuji14Bit(raw.samples, r.strip, r.rawW, r.rawH)
+	default:
+		for i := range raw.samples {
+			raw.samples[i] = r.order.Uint16(r.strip[2*i:])
+		}
 	}
 	return raw, nil
+}
+
+// fuji14Bit unpacks Fujifilm's 14-bit samples of a w x h raw image from
+// strip into dst, as LibRaw's fuji_14bit_load_raw does: each row w*7/4
+// bytes, read with the bytes of each whole four of it reversed, as
+// samples of 14 bits most significant first, in fours of seven bytes;
+// a row's samples past its last whole four stay 0.
+func fuji14Bit(dst []uint16, strip []byte, w, h int) {
+	line := w * 7 / 4
+	words := line &^ 3
+	for y := range h {
+		row := strip[y*line : (y+1)*line]
+		at := func(i int) uint16 {
+			if i < words {
+				return uint16(row[i^3])
+			}
+			return uint16(row[i])
+		}
+		out := dst[y*w : (y+1)*w]
+		for sp, dp := 0, 0; dp+3 < w && sp+6 < line; sp, dp = sp+7, dp+4 {
+			b0, b1, b2, b3, b4, b5, b6 := at(sp), at(sp+1), at(sp+2), at(sp+3), at(sp+4), at(sp+5), at(sp+6)
+			out[dp] = b0<<6 | b1>>2
+			out[dp+1] = (b1&0x3)<<12 | b2<<4 | b3>>4
+			out[dp+2] = (b3&0xf)<<10 | b4<<2 | b5>>6
+			out[dp+3] = (b5&0x3f)<<8 | b6
+		}
+	}
 }
 
 // levelsOf are the raw image's levels: the raw IFD's black levels (one

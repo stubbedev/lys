@@ -48,10 +48,19 @@ func rafOf(t *testing.T, data []byte) rafRaw {
 	return r
 }
 
+// packed14 is o of a raw image w wide stored 14 bits a sample.
+func packed14(o imagedecodetest.RAFOptions, w int) imagedecodetest.RAFOptions {
+	o.RawW, o.Storing = w, imagedecodetest.RAF14Bit
+	o.Values = rafValues(w, o.RawH, 14)
+	return o
+}
+
 // A Bayer RAF's raw samples read as LibRaw 0.22.3 reads them
 // (unprocessed_raw gave each of these files' samples back exactly): 16
 // bits each, in the byte order of the preview's EXIF block, of 14 bits
-// and of the GFX 100's 16.
+// and of the GFX 100's 16; and 14 bits each packed, in rows of a whole
+// number of 28 bytes or not, a row's samples past its last whole four
+// (which LibRaw leaves unwritten) 0.
 func TestRAFSamplesReadAsLibRawReadsThem(t *testing.T) {
 	be := rafOptions()
 	be.BigEndianEXIF = true
@@ -59,12 +68,28 @@ func TestRAFSamplesReadAsLibRawReadsThem(t *testing.T) {
 	gfx.Model, gfx.RAFData = "GFX 100", imagedecodetest.RAFDataSizes
 	gfx.RawW, gfx.RawH, gfx.W, gfx.H, gfx.Bits = 11808, 40, 11768, 32, 16
 	gfx.Values = rafValues(gfx.RawW, gfx.RawH, 16)
-	for name, o := range map[string]imagedecodetest.RAFOptions{"little-endian": rafOptions(), "big-endian": be, "16 bits": gfx} {
-		raw, err := rafOf(t, imagedecodetest.RAFBayer(o)).samples(1 << 20)
+	for name, c := range map[string]struct {
+		o      imagedecodetest.RAFOptions
+		filled int
+	}{
+		"little-endian":              {rafOptions(), 96},
+		"big-endian":                 {be, 96},
+		"16 bits":                    {gfx, 11808},
+		"14 bits packed, 168 a row":  {packed14(rafOptions(), 96), 96},
+		"14 bits packed, 175 a row":  {packed14(rafOptions(), 100), 100},
+		"14 bits packed, 171 a row":  {packed14(rafOptions(), 98), 96},
+		"14 bits packed, 178 a row":  {packed14(rafOptions(), 102), 100},
+		"14 bits packed, big-endian": {packed14(be, 96), 96},
+	} {
+		raw, err := rafOf(t, imagedecodetest.RAFBayer(c.o)).samples(1 << 20)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if !slices.Equal(raw.samples, o.Values) {
+		want := slices.Clone(c.o.Values)
+		for y := range c.o.RawH {
+			clear(want[y*c.o.RawW+c.filled : (y+1)*c.o.RawW])
+		}
+		if !slices.Equal(raw.samples, want) {
 			t.Errorf("%s: the samples differ from those stored", name)
 		}
 	}
@@ -183,37 +208,41 @@ func TestARAFShowsLibRawsAreaAndPattern(t *testing.T) {
 }
 
 // A grey the white balance makes neutral develops grey at the visible
-// area's size, the preview being smaller; a camera the colour table
-// lacks shows its preview, the log saying why.
+// area's size, the preview being smaller, its samples 16 bits each or
+// 14 bits packed; a camera the colour table lacks shows its preview,
+// the log saying why.
 func TestARAFDevelops(t *testing.T) {
-	o := rafOptions()
-	wb := [4]float64{500.0 / 302, 1, 1, 400.0 / 302}
-	black := [4]float64{1025, 1024, 1026, 1027}
-	for y := range o.RawH {
-		for x := range o.RawW {
-			i := (y&1)*2 + x&1
-			o.Values[y*o.RawW+x] = uint16(black[i] + 6000/wb[i])
+	for name, storing := range map[string]int{"16 bits": imagedecodetest.RAFUnpacked, "14 bits packed": imagedecodetest.RAF14Bit} {
+		o := rafOptions()
+		o.Storing = storing
+		wb := [4]float64{500.0 / 302, 1, 1, 400.0 / 302}
+		black := [4]float64{1025, 1024, 1026, 1027}
+		for y := range o.RawH {
+			for x := range o.RawW {
+				i := (y&1)*2 + x&1
+				o.Values[y*o.RawW+x] = uint16(black[i] + 6000/wb[i])
+			}
 		}
-	}
-	img, err := Decode(imagedecodetest.RAFBayer(o), 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := img.Bounds(); b.Dx() != 88 || b.Dy() != 44 {
-		t.Fatalf("the developed picture is %v, want 88x44", b)
-	}
-	c, _ := color.NRGBAModel.Convert(img.At(40, 20)).(color.NRGBA)
-	if max(c.R, c.G, c.B)-min(c.R, c.G, c.B) > 2 || c.G < 60 {
-		t.Errorf("a balanced grey develops to %v, want a grey", c)
-	}
-	logged := logtest.Capture(t)
-	o.Model = "NOT-A-CAMERA"
-	img, err = Decode(imagedecodetest.RAFBayer(o), 1<<20)
-	if err != nil || img.Bounds().Size() != image.Pt(16, 8) {
-		t.Errorf("an unknown camera shows %v, %v; want its 16x8 preview", img, err)
-	}
-	if !strings.Contains(logged.String(), `no colour matrix for the Fujifilm "NOT-A-CAMERA"`) {
-		t.Errorf("the log says %q", logged.String())
+		img, err := Decode(imagedecodetest.RAFBayer(o), 1<<20)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if b := img.Bounds(); b.Dx() != 88 || b.Dy() != 44 {
+			t.Fatalf("%s: the developed picture is %v, want 88x44", name, b)
+		}
+		c, _ := color.NRGBAModel.Convert(img.At(40, 20)).(color.NRGBA)
+		if max(c.R, c.G, c.B)-min(c.R, c.G, c.B) > 2 || c.G < 60 {
+			t.Errorf("%s: a balanced grey develops to %v, want a grey", name, c)
+		}
+		logged := logtest.Capture(t)
+		o.Model = "NOT-A-CAMERA"
+		img, err = Decode(imagedecodetest.RAFBayer(o), 1<<20)
+		if err != nil || img.Bounds().Size() != image.Pt(16, 8) {
+			t.Errorf("%s: an unknown camera shows %v, %v; want its 16x8 preview", name, img, err)
+		}
+		if !strings.Contains(logged.String(), `no colour matrix for the Fujifilm "NOT-A-CAMERA"`) {
+			t.Errorf("%s: the log says %q", name, logged.String())
+		}
 	}
 }
 
@@ -235,8 +264,9 @@ func TestARAFFittedShowsALargeEnoughPreview(t *testing.T) {
 	}
 }
 
-// A RAF of an X-Trans sensor, a SuperCCD, packed or compressed samples,
-// or raw IFD black levels of other than one or four values, is
+// A RAF of an X-Trans sensor, a SuperCCD, bit-packed samples, a strip
+// of neither two bytes a sample nor seven for four, or raw IFD black
+// levels of other than one or four values, is
 // unsupported and shows its preview; one whose strip or directory lies
 // past the file, or whose crop reaches past its raw image, is damaged;
 // one past the pixels allowed is too large.
@@ -255,15 +285,20 @@ func TestBrokenRAFFails(t *testing.T) {
 	superCCD[dirAt+layout+5] = 0
 	compressed := rafOptions()
 	compressed.Values = compressed.Values[:len(compressed.Values)/2]
+	short14 := packed14(rafOptions(), 96)
+	short14Data := imagedecodetest.RAFBayer(short14)
+	stripLength := bytes.Index(short14Data, []byte{0xF0, 0x08, 0x00, 0x04, 0x00, 0x00, 0x00, 0x01})
+	be.PutUint32(short14Data[stripLength+8:], be.Uint32(short14Data[stripLength+8:])-1)
 	sixLevels := rafOptions()
 	sixLevels.Levels = []uint32{1, 2, 3, 4, 5, 6}
 	for name, c := range map[string]struct {
 		data []byte
 		want error
 	}{
-		"an X-Trans sensor":  {retag(0x0121, 0x0131), ErrUnsupported},
-		"a SuperCCD":         {superCCD, ErrUnsupported},
-		"compressed samples": {imagedecodetest.RAFBayer(compressed), ErrUnsupported},
+		"an X-Trans sensor":           {retag(0x0121, 0x0131), ErrUnsupported},
+		"a SuperCCD":                  {superCCD, ErrUnsupported},
+		"compressed samples":          {imagedecodetest.RAFBayer(compressed), ErrUnsupported},
+		"a 14-bit strip a byte short": {short14Data, ErrUnsupported},
 	} {
 		if _, err := rafOf(t, c.data).samples(1 << 20); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
@@ -299,6 +334,8 @@ func FuzzRAF(f *testing.F) {
 		o.RAFData, o.RawW, o.RawH, o.W, o.H = gen, 32, 24, 28, 22
 		o.Values = rafValues(o.RawW, o.RawH, 14)
 		o.Levels = []uint32{1, 2, 3, 4}
+		f.Add(imagedecodetest.RAFBayer(o))
+		o.Storing = imagedecodetest.RAF14Bit
 		f.Add(imagedecodetest.RAFBayer(o))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {

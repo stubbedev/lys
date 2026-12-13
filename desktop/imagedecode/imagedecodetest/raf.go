@@ -13,9 +13,14 @@ const (
 	RAFDataSizes        // a table of sizes, its first pair the image's (generation 4)
 )
 
+// The ways a RAF stores its raw samples.
+const (
+	RAFUnpacked = iota // 16 bits each, in the preview's EXIF byte order
+	RAF14Bit           // 14 bits each, as Fujifilm packs them
+)
+
 // RAFOptions describe a Fujifilm RAF file of a Bayer sensor: its model,
-// its raw image's size, bits and samples (16 bits each, in the preview's
-// EXIF byte order), the image size and crop its directory gives (0 for
+// its raw image's size, bits, samples and their storing, the image size and crop its directory gives (0 for
 // none), its RAFData, its black levels (GRGB order; nil none) and as-shot
 // white balance (GRGB; nil none), its raw IFD's black levels (tag
 // 0xF00A; nil none), its EXIF CFA pattern (nil none) and
@@ -26,6 +31,7 @@ type RAFOptions struct {
 	Model            string
 	RawW, RawH, Bits int
 	Values           []uint16
+	Storing          int
 	W, H             int
 	CropTop          int
 	CropLeft         int
@@ -115,8 +121,13 @@ func RAFBayer(o RAFOptions) []byte {
 	dir = append(be.AppendUint32(nil, intconv.Must[uint32](n)), dir...)
 
 	var strip []byte
-	for _, v := range o.Values {
-		strip = sampleOrder.AppendUint16(strip, v)
+	switch o.Storing {
+	case RAF14Bit:
+		strip = fuji14Bit(o.Values, o.RawW, o.RawH)
+	default:
+		for _, v := range o.Values {
+			strip = sampleOrder.AppendUint16(strip, v)
+		}
 	}
 	fuji := []noteTag{
 		{0xF001, 4, be.AppendUint32(nil, intconv.Must[uint32](o.RawW))},
@@ -161,4 +172,31 @@ func RAFBayer(o RAFOptions) []byte {
 	place(92, dir)
 	place(100, block)
 	return append(append(append(head, preview...), dir...), block...)
+}
+
+// fuji14Bit is a raw image's w x h samples as Fujifilm packs them at 14
+// bits, as LibRaw's fuji_14bit_load_raw reads them: each row w*7/4
+// bytes, each sample's 14 bits most significant first, the bytes of
+// each whole four of a row reversed; w*h*7/4 bytes in all, the last
+// rows' rest zero.
+func fuji14Bit(values []uint16, w, h int) []byte {
+	line := w * 7 / 4
+	out := make([]byte, w*h*7/4)
+	for y := range h {
+		row := out[y*line : (y+1)*line]
+		for x := range w {
+			v := values[y*w+x]
+			for k := range 14 {
+				bit := 14*x + k
+				if bit>>3 >= line {
+					break
+				}
+				row[bit>>3] |= byte(v>>(13-k)&1) << (7 - bit&7)
+			}
+		}
+		for i := 0; i+4 <= line; i += 4 {
+			row[i], row[i+1], row[i+2], row[i+3] = row[i+3], row[i+2], row[i+1], row[i]
+		}
+	}
+	return out
 }
