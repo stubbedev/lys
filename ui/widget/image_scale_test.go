@@ -24,7 +24,7 @@ func TestImageScaleDownKeepsASmallImageNatural(t *testing.T) {
 	im := NewImage(src)
 	im.SetScale(ImageScaleDown)
 	_, missesBefore := cacheStats()
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	// Centered at 2,2 one-to-one; the rest of the box is untouched.
 	for y := range 2 {
 		for x := range 2 {
@@ -46,7 +46,7 @@ func TestImageScaleDownShrinksALargeImage(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(solidImage(16, 8, color.NRGBA{R: 0x20, G: 0x90, B: 0x40, A: 0xff}))
 	im.SetScale(ImageScaleDown)
-	data, dev := paintImage(im, 4, 4, 1, 1)
+	data, dev := paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
 	// 16x8 into 4x4 fits to 4x2 centered: rows 1-2 painted, 0 and 3 not.
 	if got := px(data, dev, 0, 1); got != render.RGB(0x20, 0x90, 0x40) {
 		t.Errorf("fitted row = %v", got)
@@ -60,7 +60,7 @@ func TestImageStretchFillsTheBox(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(solidImage(8, 2, color.NRGBA{R: 0x80, G: 0x10, B: 0xc0, A: 0xff}))
 	im.SetScale(ImageStretch)
-	data, dev := paintImage(im, 4, 4, 1, 1)
+	data, dev := paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
 	for _, at := range [][2]int{{0, 0}, {3, 0}, {0, 3}, {3, 3}} {
 		if got := px(data, dev, at[0], at[1]); got != render.RGB(0x80, 0x10, 0xc0) {
 			t.Errorf("pixel %v = %v (stretch must cover the box)", at, got)

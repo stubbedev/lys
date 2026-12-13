@@ -255,9 +255,9 @@ type searchList struct {
 	laidOff  int
 	laidRows bool
 	loader   *iconLoader
-	// num and denom are the device scale icons are decoded for, its
-	// window's; num is 0 until the window exists.
-	num, denom int
+	// scale is the device scale icons are decoded for, its window's;
+	// its Num is 0 until the window exists.
+	scale render.DeviceScale
 	// waiting are the icons shown once decoded.
 	waiting []*launcherview.AsyncIcon
 	// openTag is the highlight's markup, for the theme's accent.
@@ -656,7 +656,7 @@ func (l *searchList) bindAsync(a *launcherview.AsyncIcon, name string) {
 		a.Blank()
 		return
 	}
-	if l.num != 0 && widget.ThemeIconPreloaded(name, a.Size(), render.DeviceScale{Num: l.num, Denom: l.denom}) {
+	if l.scale.Num != 0 && widget.ThemeIconPreloaded(name, a.Size(), l.scale) {
 		a.Show(name)
 		return
 	}
@@ -664,10 +664,10 @@ func (l *searchList) bindAsync(a *launcherview.AsyncIcon, name string) {
 	if !slices.Contains(l.waiting, a) {
 		l.waiting = append(l.waiting, a)
 	}
-	if l.num == 0 {
+	if l.scale.Num == 0 {
 		return
 	}
-	l.loader.request(iconRequest{name: name, size: a.Size(), num: l.num, denom: l.denom})
+	l.loader.request(iconRequest{name: name, size: a.Size(), scale: l.scale})
 }
 
 // iconReady runs on the UI loop when a decode finished.
@@ -686,11 +686,10 @@ func (l *searchList) iconReady(req iconRequest) {
 
 // setScale follows the window: another device scale is another raster.
 func (l *searchList) setScale(scale render.DeviceScale) {
-	num, denom := scale.Num, scale.Denom
-	if num == l.num && denom == l.denom {
+	if scale == l.scale {
 		return
 	}
-	l.num, l.denom = num, denom
+	l.scale = scale
 	l.waiting = l.waiting[:0]
 	for _, row := range l.pool {
 		row.icon.Want("")

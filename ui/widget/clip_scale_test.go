@@ -11,7 +11,7 @@ import (
 // cover their whole device extent, not the top-left part a logical
 // rect read as device pixels would.
 func TestClipsFollowTheDeviceScale(t *testing.T) {
-	for _, scale := range []struct{ num, denom int }{{2, 1}, {3, 2}} {
+	for _, scale := range []render.DeviceScale{{Num: 2, Denom: 1}, {Num: 3, Denom: 2}} {
 		for name, build := range map[string]func() Widget{
 			"scroll": func() Widget {
 				return NewScroll(&solidLeaf{sz: Size{W: 40, H: 40}, col: revealFill})
@@ -31,15 +31,15 @@ func TestClipsFollowTheDeviceScale(t *testing.T) {
 			w := build()
 			SizeWithin(w, Size{W: 40, H: 40})
 			w.Arrange(render.Rect{W: 40, H: 40})
-			dev := 40 * scale.num / scale.denom
+			dev := 40 * scale.Num / scale.Denom
 			data := make([]byte, render.Stride(dev)*dev)
-			cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: scale.num, Denom: scale.denom})
+			cv := render.NewScaled(data, render.Stride(dev), dev, dev, scale)
 			cv.ClearDevice(cv.Rect(), revealBG)
 			w.Paint(cv)
 			// The far device corner belongs to the logical 40x40.
 			x, y := dev-2, dev-2
 			if got := data[y*render.Stride(dev)+x*4+2]; got != 255 {
-				t.Errorf("%s at %d/%d: device (%d, %d) red %d, want the child painted there", name, scale.num, scale.denom, x, y, got)
+				t.Errorf("%s at %d/%d: device (%d, %d) red %d, want the child painted there", name, scale.Num, scale.Denom, x, y, got)
 			}
 		}
 	}

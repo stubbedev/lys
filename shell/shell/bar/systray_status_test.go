@@ -137,7 +137,7 @@ func TestSystrayStatusSwitchesTheIcon(t *testing.T) {
 	onHeadlessLoop(m.ctx.loop, func() bool { m.forget = f.forget; return true })
 	key := active.Key()
 
-	if c := paintTray(m, deviceScale{1, 1}); c != greenPx {
+	if c := paintTray(m, render.DeviceScale{Num: 1, Denom: 1}); c != greenPx {
 		t.Fatalf("active icon center = %#x, want the red pixmap tinted green", uint32(c))
 	}
 	normalID := rasterID(t, m.ctx.loop, entryOf(t, m, key).icon)
@@ -149,7 +149,7 @@ func TestSystrayStatusSwitchesTheIcon(t *testing.T) {
 		p, ok := m.entries[key].icon.(*trayPixmap)
 		return ok && p.pixmap.Data[3] == 0xff && p.pixmap.Data[1] == 0
 	})
-	if c := paintTray(m, deviceScale{1, 1}); c != bluePx {
+	if c := paintTray(m, render.DeviceScale{Num: 1, Denom: 1}); c != bluePx {
 		t.Errorf("attention icon center = %#x, want the blue attention pixmap untinted", uint32(c))
 	}
 	if !f.has(normalID) {
@@ -162,7 +162,7 @@ func TestSystrayStatusSwitchesTheIcon(t *testing.T) {
 		p, ok := m.entries[key].icon.(*trayPixmap)
 		return ok && p.pixmap.Data[1] == 0xff
 	})
-	if c := paintTray(m, deviceScale{1, 1}); c != greenPx {
+	if c := paintTray(m, render.DeviceScale{Num: 1, Denom: 1}); c != greenPx {
 		t.Errorf("active icon center = %#x after attention, want the tinted red pixmap", uint32(c))
 	}
 	if !f.has(attentionID) {
@@ -198,7 +198,7 @@ func TestSystrayCompositesTheOverlay(t *testing.T) {
 				overlay       trayGlyph
 			}
 			p := onHeadlessLoop(m.ctx.loop, func() painted {
-				f := paintTrayFrame(m, deviceScale{1, 1})
+				f := paintTrayFrame(m, render.DeviceScale{Num: 1, Denom: 1})
 				e := m.entries[tc.it.Key()]
 				b := e.icon.Bounds()
 				quarter := func(dx, dy int) render.Rect {

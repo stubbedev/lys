@@ -32,21 +32,21 @@ func newScaledIcons(t *testing.T) scaledIcons {
 	return sc
 }
 
-func (sc scaledIcons) paint(num, denom int) []byte {
+func (sc scaledIcons) paint(scale render.DeviceScale) []byte {
 	const w, h = 64, 16
-	dw, dh := (w*num+denom-1)/denom, (h*num+denom-1)/denom
+	dw, dh := (w*scale.Num+scale.Denom-1)/scale.Denom, (h*scale.Num+scale.Denom-1)/scale.Denom
 	data := make([]byte, render.Stride(dw)*dh)
 	SizeWithin(sc.root, Size{W: w, H: h})
 	sc.root.Arrange(render.Rect{W: w, H: h})
-	sc.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: num, Denom: denom}))
+	sc.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, scale))
 	return data
 }
 
-func (sc scaledIcons) assertExact(t *testing.T, num, denom int) {
+func (sc scaledIcons) assertExact(t *testing.T, scale render.DeviceScale) {
 	t.Helper()
 	for name, ic := range sc.icons {
-		if ic.resolvedFrac != fracOf(render.DeviceScale{Num: num, Denom: denom}) || (ic.ic == nil && !ic.retint.active) {
-			t.Errorf("%s: painted from a raster made at %d, want the exact %d", name, ic.resolvedFrac, fracOf(render.DeviceScale{Num: num, Denom: denom}))
+		if ic.resolvedFrac != fracOf(scale) || (ic.ic == nil && !ic.retint.active) {
+			t.Errorf("%s: painted from a raster made at %d, want the exact %d", name, ic.resolvedFrac, fracOf(scale))
 		}
 	}
 }
@@ -56,11 +56,11 @@ func TestATreesFirstPaintAtItsScaleIsExactAndDecodesNothingOnTheLoop(t *testing.
 		t.Run(sc.name, func(t *testing.T) {
 			f, onLoop, _ := countDecodesOnLoop(t)
 			tree := newScaledIcons(t)
-			SetDeviceScale(tree.root, render.DeviceScale{Num: sc.num, Denom: sc.denom})
+			SetDeviceScale(tree.root, sc.scale)
 			settleAssets(t, f)
-			tree.paint(sc.num, sc.denom)
-			tree.assertExact(t, sc.num, sc.denom)
-			if got := DeviceScaleOf(tree.icons["svg"]); fracOf(got) != fracOf(render.DeviceScale{Num: sc.num, Denom: sc.denom}) {
+			tree.paint(sc.scale)
+			tree.assertExact(t, sc.scale)
+			if got := DeviceScaleOf(tree.icons["svg"]); fracOf(got) != fracOf(sc.scale) {
 				t.Errorf("DeviceScaleOf = %d/%d", got.Num, got.Denom)
 			}
 			if n := onLoop.Load(); n != 0 {
@@ -79,7 +79,7 @@ func TestAnIconArrangedIntoAScaledTreePreparesBeforeItsPaint(t *testing.T) {
 	SizeWithin(root, Size{W: 16, H: 16})
 	root.Arrange(render.Rect{W: 16, H: 16})
 	settleAssets(t, f)
-	data, dev := paintIcon(late, 16, 5, 4)
+	data, dev := paintIcon(late, 16, render.DeviceScale{Num: 5, Denom: 4})
 	if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) || late.resolvedFrac != fracOf(render.DeviceScale{Num: 5, Denom: 4}) {
 		t.Errorf("center %v at %d, want green at the exact scale", got, late.resolvedFrac)
 	}
@@ -93,19 +93,19 @@ func TestAScaleChangeDecodesBeforeTheNextPaintAndKeepsTheOldRasterMeanwhile(t *t
 	tree := newScaledIcons(t)
 	SetDeviceScale(tree.root, render.DeviceScale{Num: 5, Denom: 4})
 	settleAssets(t, f)
-	tree.paint(5, 4)
-	tree.assertExact(t, 5, 4)
+	tree.paint(render.DeviceScale{Num: 5, Denom: 4})
+	tree.assertExact(t, render.DeviceScale{Num: 5, Denom: 4})
 
 	SetDeviceScale(tree.root, render.DeviceScale{Num: 3, Denom: 2})
-	tree.paint(3, 2)
+	tree.paint(render.DeviceScale{Num: 3, Denom: 2})
 	for name, ic := range tree.icons {
 		if ic.ic == nil && !ic.retint.active {
 			t.Errorf("%s: blank while its new raster decodes", name)
 		}
 	}
 	settleAssets(t, f)
-	tree.paint(3, 2)
-	tree.assertExact(t, 3, 2)
+	tree.paint(render.DeviceScale{Num: 3, Denom: 2})
+	tree.assertExact(t, render.DeviceScale{Num: 3, Denom: 2})
 	if n := onLoop.Load(); n != 0 {
 		t.Errorf("%d decodes on the loop", n)
 	}
@@ -142,8 +142,8 @@ func TestAHiddenContainersIconsDecodeWhenFirstShown(t *testing.T) {
 	SizeWithin(tree.root, Size{W: 64, H: 16})
 	tree.root.Arrange(render.Rect{W: 64, H: 16})
 	settleAssets(t, f)
-	tree.paint(5, 4)
-	tree.assertExact(t, 5, 4)
+	tree.paint(render.DeviceScale{Num: 5, Denom: 4})
+	tree.assertExact(t, render.DeviceScale{Num: 5, Denom: 4})
 	if n := onLoop.Load(); n != 0 {
 		t.Errorf("%d decodes on the loop", n)
 	}

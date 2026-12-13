@@ -3,6 +3,8 @@ package widget
 import (
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestInitialIconStateIsTheDecodedIconsDeclaredState(t *testing.T) {
@@ -18,7 +20,7 @@ func TestInitialIconStateIsTheDecodedIconsDeclaredState(t *testing.T) {
 		if got := w.InitialIconState(); got != "" {
 			t.Fatalf("%s: initial state before the decode = %q, want none", tc.name, got)
 		}
-		paintIcon(w, 16, 1, 1)
+		paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if w.Err() != nil {
 			t.Fatalf("%s: decode: %v", tc.name, w.Err())
 		}
@@ -27,7 +29,7 @@ func TestInitialIconStateIsTheDecodedIconsDeclaredState(t *testing.T) {
 		}
 	}
 	plain := NewSVGIcon([]byte(testBlueSVG), 16)
-	paintIcon(plain, 16, 1, 1)
+	paintIcon(plain, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := plain.InitialIconState(); got != "" {
 		t.Errorf("a plain icon's initial state = %q, want none", got)
 	}

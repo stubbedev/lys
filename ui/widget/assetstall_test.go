@@ -39,7 +39,7 @@ func TestAStuckReadAndAPipeHoldUpNoOtherIcon(t *testing.T) {
 	}
 	all := []*Icon{pipeFile, pipeTheme, others["file"], others["svg"], others["theme"]}
 	for _, w := range all {
-		onTime(t, "a paint", func() { paintIcon(w, 16, 1, 1) })
+		onTime(t, "a paint", func() { paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1}) })
 	}
 
 	for i := range all {
@@ -53,16 +53,16 @@ func TestAStuckReadAndAPipeHoldUpNoOtherIcon(t *testing.T) {
 		fn()
 	}
 	for name, w := range others {
-		data, _ := paintIcon(w, 16, 1, 1)
+		data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if got := centerPx(data, 16); got != render.RGB(0, 0xff, 0) {
 			t.Errorf("%s: center %v, want green", name, got)
 		}
 	}
-	paintIcon(pipeFile, 16, 1, 1)
+	paintIcon(pipeFile, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := pipeFile.Err(); !errors.Is(err, assetfile.ErrNotRegular) {
 		t.Errorf("pipe file icon error %v, want it refused as no regular file", err)
 	}
-	data, _ := paintIcon(pipeTheme, 16, 1, 1)
+	data, _ := paintIcon(pipeTheme, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if !errors.Is(pipeTheme.Err(), assetfile.ErrNotRegular) {
 		t.Errorf("pipe theme icon error %v, want it refused", pipeTheme.Err())
 	}

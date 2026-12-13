@@ -80,10 +80,10 @@ func writePNG(t *testing.T, data []byte) string {
 // paintImage measures, arranges, and paints im at the origin of a
 // w x h logical canvas at the given device scale, over black. It
 // returns the pixel data so tests can read back what painted.
-func paintImage(im *Image, w, h, num, denom int) ([]byte, int) {
-	dev := (max(w, h)*num + denom - 1) / denom
+func paintImage(im *Image, w, h int, scale render.DeviceScale) ([]byte, int) {
+	dev := (max(w, h)*scale.Num + scale.Denom - 1) / scale.Denom
 	data := make([]byte, render.Stride(dev)*dev)
-	cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
+	cv := render.NewScaled(data, render.Stride(dev), dev, dev, scale)
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	SizeWithin(im, Size{W: w, H: h})
 	im.Arrange(render.Rect{X: 0, Y: 0, W: w, H: h})
@@ -150,7 +150,7 @@ func (f *fakeInvoker) drain(t *testing.T, n int) {
 func TestImageFitPaintsQuadrants(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
-	data, dev := paintImage(im, 4, 4, 1, 1)
+	data, dev := paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
 	want := map[[2]int]render.Color{
 		{0, 0}: render.RGB(0xff, 0, 0),
 		{3, 0}: render.RGB(0, 0xff, 0),
@@ -174,7 +174,7 @@ func TestImageFitUpscaleBlends(t *testing.T) {
 	src.SetNRGBA(1, 0, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
 	im := NewImage(src)
 
-	data, dev := paintImage(im, 8, 8, 1, 1)
+	data, dev := paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 2, 2); got.R() == 0 || got.R() == 0xff {
 		t.Errorf("edge pixel = %v, want a blend strictly between black and white", got)
 	}
@@ -192,7 +192,7 @@ func TestImageCoverFillsByCropping(t *testing.T) {
 	im.SetScale(ImageCover)
 	// 4x4 source in a 4x2 box: the centered 4x2 crop is the middle
 	// band (red/green on top, blue/yellow below) filling every pixel.
-	data, dev := paintImage(im, 4, 2, 1, 1)
+	data, dev := paintImage(im, 4, 2, render.DeviceScale{Num: 1, Denom: 1})
 	want := map[[2]int]render.Color{
 		{0, 0}: render.RGB(0xff, 0, 0),
 		{3, 0}: render.RGB(0, 0xff, 0),
@@ -211,7 +211,7 @@ func TestImageNoneIsPixelExact(t *testing.T) {
 	src := rampImage(8, 8)
 	im := NewImage(src)
 	im.SetScale(ImageNone)
-	data, dev := paintImage(im, 4, 4, 1, 1)
+	data, dev := paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
 	// The centered 4x4 window of the source lands one-to-one.
 	want := map[[2]int][2]int{
 		{0, 0}: {2, 2},
@@ -233,8 +233,8 @@ func TestImageNoneSkipsTheCache(t *testing.T) {
 	im := NewImage(rampImage(8, 8))
 	im.SetScale(ImageNone)
 	_, missesBefore := cacheStats()
-	paintImage(im, 4, 4, 1, 1)
-	paintImage(im, 4, 4, 1, 1)
+	paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
+	paintImage(im, 4, 4, render.DeviceScale{Num: 1, Denom: 1})
 	if _, misses := cacheStats(); misses != missesBefore {
 		t.Errorf("ImageNone consulted the resample cache: misses %d -> %d", missesBefore, misses)
 	}
@@ -245,11 +245,11 @@ func cacheStats() (hits, misses int) { return imgcache.Default().Stats() }
 func TestImageCacheHitDoesNotRescale(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
-	paintImage(im, 8, 8, 1, 1)
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	_, misses := cacheStats()
 
-	paintImage(im, 8, 8, 1, 1)
-	paintImage(im, 8, 8, 1, 1)
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if _, got := cacheStats(); got != misses {
 		t.Errorf("repaints at the same size rescaled: misses %d -> %d, want unchanged", misses, got)
 	}
@@ -258,17 +258,17 @@ func TestImageCacheHitDoesNotRescale(t *testing.T) {
 func TestImageCacheKeyTracksDeviceScale(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
-	paintImage(im, 8, 8, 1, 1) // 1x: an 8x8 device raster
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1}) // 1x: an 8x8 device raster
 	_, misses1x := cacheStats()
 	if _, got := cacheStats(); got != misses1x {
 		t.Fatalf("first paint missed twice")
 	}
-	paintImage(im, 8, 8, 3, 2) // 1.5x: the box maps to 12x12 device pixels
+	paintImage(im, 8, 8, render.DeviceScale{Num: 3, Denom: 2}) // 1.5x: the box maps to 12x12 device pixels
 	_, misses15x := cacheStats()
 	if misses15x == misses1x {
 		t.Fatal("painting at a new device scale reused the 1x raster")
 	}
-	paintImage(im, 8, 8, 3, 2)
+	paintImage(im, 8, 8, render.DeviceScale{Num: 3, Denom: 2})
 	if _, got := cacheStats(); got != misses15x {
 		t.Errorf("repaint at the same device scale rescaled: misses %d -> %d", misses15x, got)
 	}
@@ -283,7 +283,7 @@ func TestImageCacheKeyTracksDeviceScale(t *testing.T) {
 func TestSetImageInvalidatesAndDropsCache(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
-	paintImage(im, 8, 8, 1, 1)
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if _, dirty := CollectDamage(im); !dirty {
 		t.Fatal("freshly painted widget reported no damage before the drain")
 	}
@@ -312,7 +312,7 @@ func TestSetImageInvalidatesAndDropsCache(t *testing.T) {
 	if im.Err() != nil || !im.Loaded() {
 		t.Errorf("Err = %v Loaded = %v, want nil/true", im.Err(), im.Loaded())
 	}
-	data, dev := paintImage(im, 8, 8, 1, 1)
+	data, dev := paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 4, 4); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("pixel after SetImage = %v, want blue", got)
 	}
@@ -339,7 +339,7 @@ func TestImagePlaceholderPaintsWhileAsyncPending(t *testing.T) {
 	im := NewFileImage(writePNG(t, solidPNG(t, 4, 4, color.NRGBA{R: 0xff, A: 0xff})))
 	im.SetPlaceholderColor(ph)
 
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != ph {
 		t.Errorf("placeholder pixel = %v, want %v", got, ph)
 	}
@@ -359,7 +359,7 @@ func TestImageAsyncLoadFiresOnLoadedExactlyOnce(t *testing.T) {
 	fired := 0
 	im.OnLoaded = func(*Image) { fired++ }
 
-	data, dev := paintImage(im, 6, 6, 1, 1) // kicks the load, paints placeholder
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1}) // kicks the load, paints placeholder
 	if fired != 0 {
 		t.Fatalf("OnLoaded fired before the load landed (%d times)", fired)
 	}
@@ -371,11 +371,11 @@ func TestImageAsyncLoadFiresOnLoadedExactlyOnce(t *testing.T) {
 	if got := px(data, dev, 3, 3); got == render.RGB(0, 0xff, 0) {
 		t.Error("the pixels from the same paint as the kick are already green: load was synchronous")
 	}
-	data, dev = paintImage(im, 6, 6, 1, 1)
+	data, dev = paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("pixel after load = %v, want green", got)
 	}
-	paintImage(im, 6, 6, 1, 1)
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	inv.drain(t, 0) // further paints must not queue more deliveries
 	if fired != 1 {
 		t.Errorf("OnLoaded fired %d times, want exactly 1", fired)
@@ -390,7 +390,7 @@ func TestImageAsyncErrorSurfaces(t *testing.T) {
 	fired := 0
 	im.OnLoaded = func(*Image) { fired++ }
 
-	paintImage(im, 6, 6, 1, 1)
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	inv.drain(t, 1)
 
 	if im.Err() == nil {
@@ -399,7 +399,7 @@ func TestImageAsyncErrorSurfaces(t *testing.T) {
 	if fired != 1 {
 		t.Errorf("OnLoaded fired %d times on failure, want exactly 1", fired)
 	}
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0, 0) {
 		t.Errorf("failed load painted %v, want untouched black", got)
 	}
@@ -413,14 +413,14 @@ func TestImageSyncFilePaintsWithoutInvoker(t *testing.T) {
 	fired := 0
 	im.OnLoaded = func(*Image) { fired++ }
 
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("pixel = %v, want blue from the first synchronous paint", got)
 	}
 	if !im.Loaded() || im.Err() != nil {
 		t.Errorf("Loaded = %v Err = %v, want true/nil", im.Loaded(), im.Err())
 	}
-	paintImage(im, 6, 6, 1, 1)
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if fired != 1 {
 		t.Errorf("OnLoaded fired %d times, want exactly 1", fired)
 	}
@@ -433,7 +433,7 @@ func TestImageStaleAsyncResultDropped(t *testing.T) {
 
 	fired := 0
 	im.OnLoaded = func(*Image) { fired++ }
-	paintImage(im, 6, 6, 1, 1) // kick the load for the old source
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1}) // kick the load for the old source
 
 	// Replace the source before the load lands: the stale result must
 	// not overwrite the new one, and must not fire OnLoaded.
@@ -443,9 +443,9 @@ func TestImageStaleAsyncResultDropped(t *testing.T) {
 	if fired != 0 {
 		t.Errorf("OnLoaded fired %d times for a stale load, want 0", fired)
 	}
-	paintImage(im, 6, 6, 1, 1)
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	settleAssets(t, inv)
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 0, 0); got != render.RGB(0xff, 0, 0) && got != render.RGB(0xff, 0xff, 0) && got != render.RGB(0, 0, 0xff) {
 		t.Errorf("pixel = %v, want the replacement image's quadrant colors", got)
 	}
@@ -482,7 +482,7 @@ func TestImageBytesDecode(t *testing.T) {
 		t.Error("identical bytes hashed to different source keys")
 	}
 
-	data, dev := paintImage(im, 8, 8, 1, 1)
+	data, dev := paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	got := px(data, dev, 4, 4)
 	if abs(int(got.R())-0x40) > 12 || abs(int(got.G())-0x80) > 12 || abs(int(got.B())-0xc0) > 12 {
 		t.Errorf("decoded pixel = %v, want within 12 of RGB(0x40,0x80,0xc0)", got)
@@ -505,7 +505,7 @@ func TestImageBytesDecodeError(t *testing.T) {
 	if im.Err() == nil {
 		t.Error("Err = nil, want the decode failure")
 	}
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0, 0) {
 		t.Errorf("undecodable bytes painted %v, want untouched black", got)
 	}
@@ -530,12 +530,12 @@ func TestImageURLFetch(t *testing.T) {
 	fired := 0
 	im.OnLoaded = func(*Image) { fired++ }
 
-	paintImage(im, 6, 6, 1, 1)
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	inv.drain(t, 1)
 	if im.Err() != nil {
 		t.Fatalf("Err = %v, want nil", im.Err())
 	}
-	data, dev := paintImage(im, 6, 6, 1, 1)
+	data, dev := paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 3, 3); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("pixel = %v, want green from the fetched PNG", got)
 	}
@@ -548,7 +548,7 @@ func TestImageURLFetch(t *testing.T) {
 	bad := NewURLImage(srv.URL + "/gone")
 	badFired := 0
 	bad.OnLoaded = func(*Image) { badFired++ }
-	paintImage(bad, 6, 6, 1, 1)
+	paintImage(bad, 6, 6, render.DeviceScale{Num: 1, Denom: 1})
 	inv.drain(t, 1)
 	if bad.Err() == nil {
 		t.Error("404 left Err nil")
@@ -570,7 +570,7 @@ func TestImageMeasureUnsettledThenNatural(t *testing.T) {
 	if got := SizeWithin(im, con); got != (Size{}) {
 		t.Errorf("unsettled Measure = %v, want 0x0", got)
 	}
-	paintImage(im, 6, 6, 1, 1) // kicks the load
+	paintImage(im, 6, 6, render.DeviceScale{Num: 1, Denom: 1}) // kicks the load
 	inv.drain(t, 1)
 	if got := SizeWithin(im, con); got != (Size{W: 8, H: 8}) {
 		t.Errorf("Measure after the load = %v, want 8x8 (the stale 0x0 cache must be dropped)", got)
@@ -723,7 +723,7 @@ func TestSourceShrink(t *testing.T) {
 func TestFileImageKeepsADecodeTheSizeOfItsBox(t *testing.T) {
 	resetImageCache(t)
 	im := NewFileImage(writePNG(t, solidPNG(t, 1024, 512, color.NRGBA{R: 0xff, A: 0xff})))
-	data, dev := paintImage(im, 64, 64, 1, 1)
+	data, dev := paintImage(im, 64, 64, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 32, 32); got != render.RGB(0xff, 0, 0) {
 		t.Fatalf("the tile painted %v, want the picture's red", got)
 	}
@@ -733,7 +733,7 @@ func TestFileImageKeepsADecodeTheSizeOfItsBox(t *testing.T) {
 	if got := SizeWithin(im, Size{W: 2000, H: 2000}); got != (Size{W: 1024, H: 512}) {
 		t.Errorf("the shrunk picture measures %v, want its natural 1024x512", got)
 	}
-	paintImage(im, 600, 600, 1, 1)
+	paintImage(im, 600, 600, render.DeviceScale{Num: 1, Denom: 1})
 	if b := im.img.Bounds(); b.Dx() < 600 {
 		t.Errorf("a 600 px box still shows a %dx%d decode", b.Dx(), b.Dy())
 	}
@@ -751,7 +751,7 @@ func TestRemovedImageDropsItsOwnRasters(t *testing.T) {
 	box := NewBox(Column, 0, 0)
 	box.Append(own, false).Append(shared, false)
 	for _, im := range []*Image{own, shared} {
-		paintImage(im, 16, 16, 1, 1)
+		paintImage(im, 16, 16, render.DeviceScale{Num: 1, Denom: 1})
 	}
 	if _, rasters := imgcache.Default().Len(); rasters != 2 {
 		t.Fatalf("%d rasters cached for two resampled images, want 2", rasters)
@@ -865,9 +865,9 @@ func TestAResampleMissDrawsAStandInAndResamplesOffTheLoop(t *testing.T) {
 func TestAPastedImageDrawsItsOwnPixelsWhereAnotherWasScaled(t *testing.T) {
 	resetImageCache(t)
 	im := NewImage(quadImage())
-	paintImage(im, 8, 8, 1, 1)
+	paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	im.PasteImage(solidPNG(t, 4, 4, color.NRGBA{B: 0xff, A: 0xff}), "image/png")
-	data, dev := paintImage(im, 8, 8, 1, 1)
+	data, dev := paintImage(im, 8, 8, render.DeviceScale{Num: 1, Denom: 1})
 	if got := px(data, dev, 1, 1); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("the pasted image paints %v where it is blue, the raster of the image it replaced", got)
 	}

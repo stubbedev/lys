@@ -31,7 +31,7 @@ func TestIconStateFadesBetweenStates(t *testing.T) {
 	now := hostPinned(t, w)
 	w.SetTint(red)
 
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 4); got != red {
 		t.Fatalf("always-shown path = %v, want red", got)
 	}
@@ -41,7 +41,7 @@ func TestIconStateFadesBetweenStates(t *testing.T) {
 
 	w.SetIconState("on")
 	*now = now.Add(50 * time.Millisecond)
-	data, dev = paintIcon(w, 16, 1, 1)
+	data, dev = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got == black || got == red {
 		t.Fatalf("path halfway through its fade = %v, want partly red", got)
 	}
@@ -50,7 +50,7 @@ func TestIconStateFadesBetweenStates(t *testing.T) {
 	}
 
 	*now = now.Add(100 * time.Millisecond)
-	data, dev = paintIcon(w, 16, 1, 1)
+	data, dev = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got != red {
 		t.Fatalf("path after its fade = %v, want red", got)
 	}
@@ -65,7 +65,7 @@ func TestIconStateUnderReducedMotionLandsAtOnce(t *testing.T) {
 	t.Cleanup(Host(w, motionClock(anim.MotionReduced)))
 	w.SetTint(red)
 	w.SetIconState("on")
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got != red {
 		t.Fatalf("path of the new state under reduced motion = %v, want red at once", got)
 	}
@@ -80,7 +80,7 @@ func TestIconStateSetBeforeDecodeApplies(t *testing.T) {
 	hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.play.player == nil || w.play.player.State() != 1 {
 		t.Fatalf("player = %+v, want it in state on", w.play.player)
 	}
@@ -89,7 +89,7 @@ func TestIconStateSetBeforeDecodeApplies(t *testing.T) {
 func TestIconStateUnknownNameSurfaces(t *testing.T) {
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
 	hostPinned(t, w)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	w.SetIconState("sideways")
 	if err := w.Err(); err == nil || !strings.Contains(err.Error(), `"sideways"`) {
 		t.Fatalf("Err = %v, want the unknown state named", err)
@@ -99,7 +99,7 @@ func TestIconStateUnknownNameSurfaces(t *testing.T) {
 func TestIconStateOnAPlainIconDrawsItWhole(t *testing.T) {
 	w := NewSVGIcon([]byte(testBlueSVG), 16)
 	w.SetIconState("on")
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0xff) {
 		t.Fatalf("center = %v, want blue", got)
 	}
@@ -114,10 +114,10 @@ func TestIconStateFollowsDeviceScale(t *testing.T) {
 	now := hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	player := w.play.player
 	*now = now.Add(time.Second)
-	data, dev := paintIcon(w, 16, 2, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 2, Denom: 1})
 	if w.play.player != player {
 		t.Fatal("a re-rasterization at a new scale restarted the player")
 	}
@@ -132,12 +132,12 @@ func TestIconStatesAreTheDecodedIcons(t *testing.T) {
 	if got := w.IconStates(); got != nil {
 		t.Fatalf("states before the decode = %v, want none", got)
 	}
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := strings.Join(w.IconStates(), " "); got != "off on" {
 		t.Fatalf("states = %q, want \"off on\"", got)
 	}
 	plain := NewSVGIcon([]byte(testBlueSVG), 16)
-	paintIcon(plain, 16, 1, 1)
+	paintIcon(plain, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := plain.IconStates(); got != nil {
 		t.Fatalf("a plain icon's states = %v, want none", got)
 	}
@@ -149,7 +149,7 @@ func TestIconStateShownFirstLandsWithoutATransition(t *testing.T) {
 	hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got != red {
 		t.Fatalf("path of the state a new icon is shown in = %v, want red at once", got)
 	}

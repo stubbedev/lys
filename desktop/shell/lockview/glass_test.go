@@ -94,14 +94,14 @@ func bundleCSS(t *testing.T) string {
 	return styling.BundleCSS(cfg, palette, theme)
 }
 
-// shot paints root at num/denom onto a fresh canvas and returns it as
+// shot paints root at scale onto a fresh canvas and returns it as
 // premultiplied RGBA.
-func shot(root widget.Widget, num, denom int) *image.RGBA {
+func shot(root widget.Widget, scale render.DeviceScale) *image.RGBA {
 	widget.SizeWithin(root, widget.Size{W: shotW, H: shotH})
 	root.Arrange(render.Rect{W: shotW, H: shotH})
-	w, h := shotW*num/denom, shotH*num/denom
+	w, h := shotW*scale.Num/scale.Denom, shotH*scale.Num/scale.Denom
 	pix := make([]byte, render.Stride(w)*h)
-	root.Paint(render.NewScaled(pix, render.Stride(w), w, h, render.DeviceScale{Num: num, Denom: denom}))
+	root.Paint(render.NewScaled(pix, render.Stride(w), w, h, scale))
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := 0; i < len(pix); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
@@ -146,13 +146,12 @@ func meanColor(img *image.RGBA, pts []image.Point) [3]int {
 }
 
 func TestTheClocksGlyphsShowTheFrostedWallpaperBehindThem(t *testing.T) {
-	for _, scale := range [][2]int{{1, 1}, {2, 1}, {5, 4}} {
-		num, denom := scale[0], scale[1]
+	for _, scale := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 2, Denom: 1}, {Num: 5, Denom: 4}} {
 		s := glassSurface(t, halves(800, 500), false, "08:08")
-		img := shot(s.Root, num, denom)
+		img := shot(s.Root, scale)
 		face := s.Prompt.glass.shown
 		if face == nil || face.img.RGBA == nil {
-			t.Fatalf("scale %d/%d: the glass drew no clock", num, denom)
+			t.Fatalf("scale %d/%d: the glass drew no clock", scale.Num, scale.Denom)
 		}
 		mid := img.Bounds().Dx() / 2
 		for _, side := range []struct {
@@ -162,7 +161,7 @@ func TestTheClocksGlyphsShowTheFrostedWallpaperBehindThem(t *testing.T) {
 		}{{true, "red", 0, 2}, {false, "blue", 2, 0}} {
 			c := meanColor(img, solid(t, face, mid, side.left))
 			if c[side.strong]-c[side.off] < 80 || c[side.strong]-c[1] < 80 {
-				t.Errorf("scale %d/%d: the glyphs over the %s half average %v, not %s glass", num, denom, side.name, c, side.name)
+				t.Errorf("scale %d/%d: the glyphs over the %s half average %v, not %s glass", scale.Num, scale.Denom, side.name, c, side.name)
 			}
 		}
 	}
@@ -170,9 +169,9 @@ func TestTheClocksGlyphsShowTheFrostedWallpaperBehindThem(t *testing.T) {
 
 func TestTheGlassLeavesThePixelsAwayFromTheGlyphsAlone(t *testing.T) {
 	s := glassSurface(t, wallpaper(800, 500), false, "12:34")
-	img := shot(s.Root, 1, 1)
+	img := shot(s.Root, render.DeviceScale{Num: 1, Denom: 1})
 	blank := glassSurface(t, wallpaper(800, 500), false, "")
-	ref := shot(blank.Root, 1, 1)
+	ref := shot(blank.Root, render.DeviceScale{Num: 1, Denom: 1})
 	face := s.Prompt.glass.shown
 	drawn := image.Rectangle{Min: face.at, Max: face.at.Add(face.img.Bounds().Size())}
 	clock := s.Prompt.Clock.Bounds()
@@ -205,7 +204,7 @@ func TestTheGlassLeavesThePixelsAwayFromTheGlyphsAlone(t *testing.T) {
 
 func TestTheClockIsInkWithoutGlass(t *testing.T) {
 	glass := glassSurface(t, halves(800, 500), false, "08:08")
-	shot(glass.Root, 1, 1)
+	shot(glass.Root, render.DeviceScale{Num: 1, Denom: 1})
 	pts := solid(t, glass.Prompt.glass.shown, shotW/2, true)
 	for _, c := range []struct {
 		name string
@@ -219,7 +218,7 @@ func TestTheClockIsInkWithoutGlass(t *testing.T) {
 		}
 	}
 	opaque := glassSurface(t, halves(800, 500), true, "08:08")
-	img := shot(opaque.Root, 1, 1)
+	img := shot(opaque.Root, render.DeviceScale{Num: 1, Denom: 1})
 	if c := meanColor(img, pts); max(c[0], c[1], c[2])-min(c[0], c[1], c[2]) > 40 || min(c[0], c[1], c[2]) < 150 {
 		t.Errorf("the opaque clock's glyphs average %v, not its light ink", c)
 	}
@@ -227,17 +226,17 @@ func TestTheClockIsInkWithoutGlass(t *testing.T) {
 
 func TestTheMinuteChangeReshapesOnlyTheGlyphs(t *testing.T) {
 	s := glassSurface(t, wallpaper(800, 500), false, "09:41")
-	before := shot(s.Root, 2, 1)
+	before := shot(s.Root, render.DeviceScale{Num: 2, Denom: 1})
 	g := s.Prompt.glass
 	frost, face := g.frost, g.shown
 
-	shot(s.Root, 2, 1)
+	shot(s.Root, render.DeviceScale{Num: 2, Denom: 1})
 	if g.frost != frost || g.shown != face {
 		t.Error("a repaint of the same minute rebuilt the glass")
 	}
 
 	s.Prompt.SetTime("09:42", "Saturday 28 November")
-	after := shot(s.Root, 2, 1)
+	after := shot(s.Root, render.DeviceScale{Num: 2, Denom: 1})
 	if g.frost != frost {
 		t.Error("the minute change frosted the backdrop again")
 	}
@@ -248,7 +247,7 @@ func TestTheMinuteChangeReshapesOnlyTheGlyphs(t *testing.T) {
 		t.Error("the minute change drew the same clock")
 	}
 
-	shot(s.Root, 1, 1)
+	shot(s.Root, render.DeviceScale{Num: 1, Denom: 1})
 	if g.frost == frost {
 		t.Error("a new scale kept the frost of the old one")
 	}
@@ -270,17 +269,17 @@ func TestAFontChangeReshapesTheGlassAtOnce(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := glassSurface(t, wallpaper(800, 500), false, "09:41")
-			before := shot(s.Root, 1, 1)
+			before := shot(s.Root, render.DeviceScale{Num: 1, Denom: 1})
 			g := s.Prompt.glass
 			frost, face := g.frost, g.shown
 
-			shot(s.Root, 1, 1)
+			shot(s.Root, render.DeviceScale{Num: 1, Denom: 1})
 			if g.frost != frost || g.shown != face {
 				t.Fatal("a repaint of the same font and minute rebuilt the glass")
 			}
 
 			c.change(s)
-			after := shot(s.Root, 1, 1)
+			after := shot(s.Root, render.DeviceScale{Num: 1, Denom: 1})
 			if g.shown == face {
 				t.Errorf("the %s change kept the old glyphs", c.name)
 			}

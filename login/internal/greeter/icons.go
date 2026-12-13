@@ -29,11 +29,11 @@ func themeIcons() []string {
 
 func buttonIcons() []string { return append(lockview.PowerIcons(), accessibilityIcon) }
 
-func preloadButtonIcons(num, denom int) error {
+func preloadButtonIcons(scale render.DeviceScale) error {
 	var errs []error
 	for _, name := range buttonIcons() {
-		if err := widget.PreloadThemeIcon(name, lockview.PowerIconPx, render.DeviceScale{Num: num, Denom: denom}); err != nil {
-			errs = append(errs, fmt.Errorf("greeter: preload the %s icon at %dpx for scale %d/%d: %w", name, lockview.PowerIconPx, num, denom, err))
+		if err := widget.PreloadThemeIcon(name, lockview.PowerIconPx, scale); err != nil {
+			errs = append(errs, fmt.Errorf("greeter: preload the %s icon at %dpx for scale %d/%d: %w", name, lockview.PowerIconPx, scale.Num, scale.Denom, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -53,10 +53,10 @@ type iconPreload struct {
 	pending sync.WaitGroup
 }
 
-func (p *iconPreload) start(decode func(num, denom int) error) {
+func (p *iconPreload) start(decode func(render.DeviceScale) error) {
 	p.pending.Go(func() {
 		for _, scale := range p.scales {
-			if err := decode(scale, 1); err != nil {
+			if err := decode(render.DeviceScale{Num: scale, Denom: 1}); err != nil {
 				log.Print(err)
 			}
 		}

@@ -284,12 +284,12 @@ func label(font render.Font, px float64, classes ...string) *widget.Label {
 	return l
 }
 
-// PreloadIcons decodes the prompt's icons for the device scale num/denom.
-func (p *Prompt) PreloadIcons(num, denom int) error {
+// PreloadIcons decodes the prompt's icons for the device scale.
+func (p *Prompt) PreloadIcons(scale render.DeviceScale) error {
 	var errs []error
 	for _, name := range Icons() {
-		if err := widget.PreloadThemeIcon(name, p.iconPx, render.DeviceScale{Num: num, Denom: denom}); err != nil {
-			errs = append(errs, fmt.Errorf("screen: preload the %s icon at %dpx for scale %d/%d: %w", name, p.iconPx, num, denom, err))
+		if err := widget.PreloadThemeIcon(name, p.iconPx, scale); err != nil {
+			errs = append(errs, fmt.Errorf("screen: preload the %s icon at %dpx for scale %d/%d: %w", name, p.iconPx, scale.Num, scale.Denom, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -299,9 +299,8 @@ func (p *Prompt) PreloadIcons(num, denom int) error {
 // since the first click would otherwise read and rasterize one on the UI loop. It reads
 // the disk, so it runs off it.
 func (p *Prompt) preloadAt(scale render.DeviceScale) {
-	num, denom := scale.Num, scale.Denom
 	go func() {
-		if err := p.PreloadIcons(num, denom); err != nil {
+		if err := p.PreloadIcons(scale); err != nil {
 			log.Print(err)
 		}
 	}()

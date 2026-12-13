@@ -179,21 +179,20 @@ func TestThePeekIconsNeedNoDiskAfterThePromptIsBuilt(t *testing.T) {
 		widget.RefreshIcons()
 	})
 	removed := false
-	for _, scale := range [][2]int{{2, 1}, {5, 4}, {3, 2}} {
-		num, denom := scale[0], scale[1]
+	for _, scale := range []render.DeviceScale{{Num: 2, Denom: 1}, {Num: 5, Denom: 4}, {Num: 3, Denom: 2}} {
 		p := newPrompt(Options{Font: treetest.Font(t)}, func(string) {})
 		pix := make([]byte, 4*64*64)
-		cv := render.NewScaled(pix, 4*64, 64, 64, render.DeviceScale{Num: num, Denom: denom})
-		widget.SetDeviceScale(p.Reveal, render.DeviceScale{Num: num, Denom: denom})
+		cv := render.NewScaled(pix, 4*64, 64, 64, scale)
+		widget.SetDeviceScale(p.Reveal, scale)
 		waittest.Until(t, func() bool {
-			if widget.ThemeIconPreloaded(peekReveal, p.iconPx, render.DeviceScale{Num: num, Denom: denom}) && widget.ThemeIconPreloaded(peekConceal, p.iconPx, render.DeviceScale{Num: num, Denom: denom}) {
+			if widget.ThemeIconPreloaded(peekReveal, p.iconPx, scale) && widget.ThemeIconPreloaded(peekConceal, p.iconPx, scale) {
 				return true
 			}
 			if removed {
-				t.Fatalf("scale %d/%d: the peek icons are not decoded and their files are gone", num, denom)
+				t.Fatalf("scale %d/%d: the peek icons are not decoded and their files are gone", scale.Num, scale.Denom)
 			}
 			return false
-		}, fmt.Sprintf("the peek icons at scale %d/%d to be decoded", num, denom))
+		}, fmt.Sprintf("the peek icons at scale %d/%d to be decoded", scale.Num, scale.Denom))
 		if err := os.RemoveAll(dir); err != nil {
 			t.Fatal(err)
 		}
@@ -206,11 +205,11 @@ func TestThePeekIconsNeedNoDiskAfterThePromptIsBuilt(t *testing.T) {
 			icon.Arrange(render.Rect{W: 32, H: 32})
 			icon.Paint(cv)
 			if err := icon.Err(); err != nil {
-				t.Errorf("scale %d/%d: painting %s after the click read the disk and missed: %v", num, denom, icon.Name(), err)
+				t.Errorf("scale %d/%d: painting %s after the click read the disk and missed: %v", scale.Num, scale.Denom, icon.Name(), err)
 			}
 		}
 		if !slices.ContainsFunc(pix, func(b byte) bool { return b != 0 }) {
-			t.Errorf("scale %d/%d: the peek icon painted nothing", num, denom)
+			t.Errorf("scale %d/%d: the peek icon painted nothing", scale.Num, scale.Denom)
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)

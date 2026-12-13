@@ -86,10 +86,10 @@ Type=Fixed
 // paintIcon measures, arranges, and paints w at the origin of a box x
 // box logical canvas at the given device scale, over black. It returns
 // the pixel data so tests can read back what painted.
-func paintIcon(w *Icon, box, num, denom int) ([]byte, int) {
-	dev := (box*num + denom - 1) / denom
+func paintIcon(w *Icon, box int, scale render.DeviceScale) ([]byte, int) {
+	dev := (box*scale.Num + scale.Denom - 1) / scale.Denom
 	data := make([]byte, render.Stride(dev)*dev)
-	cv := render.NewScaled(data, render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
+	cv := render.NewScaled(data, render.Stride(dev), dev, dev, scale)
 	cv.Clear(cv.Rect(), render.RGB(0, 0, 0))
 	SizeWithin(w, Size{W: box, H: box})
 	w.Arrange(render.Rect{X: 0, Y: 0, W: box, H: box})
@@ -131,7 +131,7 @@ func TestNewIconStatic(t *testing.T) {
 	})
 
 	t.Run("paints as is", func(t *testing.T) {
-		data, dev := paintIcon(w, 16, 1, 1)
+		data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 			t.Errorf("center = %v, want green", got)
 		}
@@ -141,7 +141,7 @@ func TestNewIconStatic(t *testing.T) {
 func TestNewThemeIconRenders(t *testing.T) {
 	iconTree(t)
 	w := NewThemeIcon("flag", 16)
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("center = %v, want green (the themed flag)", got)
 	}
@@ -156,7 +156,7 @@ func TestNewFileIconRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := NewFileIcon(path, 16)
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0xff, 0, 0) {
 		t.Errorf("center = %v, want red", got)
 	}
@@ -164,7 +164,7 @@ func TestNewFileIconRenders(t *testing.T) {
 
 func TestNewSVGIconRenders(t *testing.T) {
 	w := NewSVGIcon([]byte(testBlueSVG), 16)
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("center = %v, want blue", got)
 	}
@@ -189,7 +189,7 @@ func TestThemeIconExists(t *testing.T) {
 func TestNewThemeIconMissing(t *testing.T) {
 	iconTree(t)
 	w := NewThemeIcon("no-such-icon", 16)
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0) {
 		t.Errorf("center = %v, want untouched black", got)
 	}
@@ -204,14 +204,14 @@ func TestIconSymbolicFollowsAccent(t *testing.T) {
 	face := NewThemeIcon("face-symbolic", 16)
 
 	SetTheme(DarkTheme())
-	darkData, darkDev := paintIcon(face, 16, 1, 1)
+	darkData, darkDev := paintIcon(face, 16, render.DeviceScale{Num: 1, Denom: 1})
 	dark := centerPx(darkData, darkDev)
 	if dark != DarkTheme().Accent {
 		t.Errorf("center = %v, want the dark accent", dark)
 	}
 
 	SetTheme(LightTheme())
-	lightData, lightDev := paintIcon(face, 16, 1, 1)
+	lightData, lightDev := paintIcon(face, 16, render.DeviceScale{Num: 1, Denom: 1})
 	light := centerPx(lightData, lightDev)
 	if light != LightTheme().Accent {
 		t.Errorf("center = %v, want the light accent", light)
@@ -228,7 +228,7 @@ func TestIconPinnedTint(t *testing.T) {
 	t.Run("themed source", func(t *testing.T) {
 		w := NewThemeIcon("flag", 16)
 		w.SetTint(red)
-		data, dev := paintIcon(w, 16, 1, 1)
+		data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if got := centerPx(data, dev); got != red {
 			t.Errorf("center = %v, want the pinned tint", got)
 		}
@@ -241,7 +241,7 @@ func TestIconPinnedTint(t *testing.T) {
 		}
 		w := NewIcon(ic)
 		w.SetTint(red)
-		data, dev := paintIcon(w, 16, 1, 1)
+		data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if got := centerPx(data, dev); got != red {
 			t.Errorf("center = %v, want the pinned tint", got)
 		}
@@ -252,11 +252,11 @@ func TestIconRescalesWithCanvas(t *testing.T) {
 	iconTree(t)
 	w := NewThemeIcon("flag", 16)
 
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w1, h1 := w.ic.Size(); w1 != 16 || h1 != 16 {
 		t.Errorf("1x raster = %dx%d, want 16x16", w1, h1)
 	}
-	data, dev := paintIcon(w, 16, 240, 120)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 240, Denom: 120})
 	if w2, h2 := w.ic.Size(); w2 != 32 || h2 != 32 {
 		t.Errorf("2x raster = %dx%d, want 32x32", w2, h2)
 	}
@@ -269,7 +269,7 @@ func TestIconThemeSwitchRepaints(t *testing.T) {
 	iconTree(t)
 	w := NewThemeIcon("flag", 16)
 	CollectDamage(w) // drain the initial theme stamp
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 		t.Fatalf("center = %v, want green", got)
 	}
@@ -288,7 +288,7 @@ func TestIconThemeSwitchRepaints(t *testing.T) {
 		t.Errorf("damage = %v, want the icon bounds %v", rects, w.bounds)
 	}
 
-	data, dev = paintIcon(w, 16, 1, 1)
+	data, dev = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("center = %v, want blue (the wblue flag)", got)
 	}
@@ -315,20 +315,20 @@ func TestAStrokeWeightSwitchRepaintsEveryIcon(t *testing.T) {
 		"themed": NewThemeIcon("cross-symbolic", 16),
 		"svg":    NewSVGIcon([]byte(testStrokeSVG), 16),
 	} {
-		data, _ := paintIcon(w, 16, 1, 1)
+		data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		regular := inkedPx(data)
 		CollectDamage(w)
 		icons.Default().SetStrokeWeight(render.StrokeBold)
 		if _, any := CollectDamage(w); !any {
 			t.Errorf("%s: the weight switch produced no damage", name)
 		}
-		data, _ = paintIcon(w, 16, 1, 1)
+		data, _ = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if bold := inkedPx(data); bold <= regular {
 			t.Errorf("%s: bold lights %d pixels, regular %d", name, bold, regular)
 		}
 		icons.Default().SetStrokeWeight(render.StrokeRegular)
 		CollectDamage(w)
-		data, _ = paintIcon(w, 16, 1, 1)
+		data, _ = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if again := inkedPx(data); again != regular {
 			t.Errorf("%s: back at regular it lights %d pixels, want %d", name, again, regular)
 		}
@@ -338,7 +338,7 @@ func TestAStrokeWeightSwitchRepaintsEveryIcon(t *testing.T) {
 func TestIconMutationsInvalidate(t *testing.T) {
 	iconTree(t)
 	w := NewThemeIcon("flag", 16)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	CollectDamage(w)
 
 	w.SetTint(render.RGB(0xff, 0, 0))
@@ -392,7 +392,7 @@ func TestIconSearchPathsAndRefresh(t *testing.T) {
 	}
 	w := NewThemeIcon("installed", 16)
 	CollectDamage(w)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	CollectDamage(w)
 	if err := os.WriteFile(filepath.Join(actions, "installed.svg"), []byte(testBlueSVG), 0o600); err != nil {
 		t.Fatal(err)
@@ -404,7 +404,7 @@ func TestIconSearchPathsAndRefresh(t *testing.T) {
 	if _, any := CollectDamage(w); !any {
 		t.Fatal("RefreshIcons produced no damage on the live icon")
 	}
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, dev); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("center = %v, want the installed blue", got)
 	}
@@ -513,7 +513,7 @@ func TestIconCoversItsDeviceBox(t *testing.T) {
 				"theme": NewThemeIcon("flag", 20),
 				"svg":   NewSVGIcon([]byte(testGreenSVG), 20),
 			} {
-				data, dev := paintIcon(w, 40, frac, 120)
+				data, dev := paintIcon(w, 40, render.DeviceScale{Num: frac, Denom: 120})
 				box := icons.DeviceBox(20, uint32(frac))
 				at := 10 * frac / 120
 				if got, want := inkedRect(data, dev), (render.Rect{X: at, Y: at, W: box, H: box}); got != want {

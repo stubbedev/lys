@@ -232,7 +232,7 @@ type trayGlyph interface {
 // tray last drew at, what a pixmap reports to the tray, and what shows
 // a file icon.
 type trayGlyphEnv struct {
-	scale deviceScale
+	scale render.DeviceScale
 	hooks trayPixmapHooks
 	icons *widgets.FileIcons
 }
@@ -253,18 +253,16 @@ func buildTrayIcon(src trayIconSource, px int, env trayGlyphEnv) trayGlyph {
 	return widget.NewThemeIconFallback(src.name, px)
 }
 
-// deviceScale is a canvas's device scale: num device pixels per denom
-// logical ones.
-type deviceScale struct{ num, denom int }
-
-// box is the device pixels covering px logical ones, rounded up as a
-// theme icon's device box is.
-func (s deviceScale) box(px int) int { return (px*s.num + s.denom - 1) / s.denom }
+// deviceBox is the device pixels covering px logical ones at scale,
+// rounded up as a theme icon's device box is.
+func deviceBox(scale render.DeviceScale, px int) int {
+	return (px*scale.Num + scale.Denom - 1) / scale.Denom
+}
 
 // trayPixmapHooks are what a pixmap glyph reports to its tray: the
 // device scale it drew at, and the rasters it stops drawing.
 type trayPixmapHooks struct {
-	scaled func(deviceScale)
+	scaled func(render.DeviceScale)
 	forget func(render.ImageID)
 }
 
@@ -276,13 +274,13 @@ type trayPixmap struct {
 	*widget.DrawingArea
 	pixmap sni.Pixmap
 	px     int
-	scale  deviceScale
+	scale  render.DeviceScale
 	tint   render.Color
 	ic     *render.Icon
 	hooks  trayPixmapHooks
 }
 
-func newTrayPixmap(p sni.Pixmap, px int, scale deviceScale, hooks trayPixmapHooks) (*trayPixmap, error) {
+func newTrayPixmap(p sni.Pixmap, px int, scale render.DeviceScale, hooks trayPixmapHooks) (*trayPixmap, error) {
 	g := &trayPixmap{DrawingArea: widget.NewDrawingArea(px, px), pixmap: p, px: px, hooks: hooks}
 	if err := g.rasterize(scale); err != nil {
 		return nil, err
@@ -292,13 +290,13 @@ func newTrayPixmap(p sni.Pixmap, px int, scale deviceScale, hooks trayPixmapHook
 }
 
 // rasterize replaces the raster with one made for scale and the tint.
-func (g *trayPixmap) rasterize(scale deviceScale) error {
-	box := scale.box(g.px)
+func (g *trayPixmap) rasterize(scale render.DeviceScale) error {
+	box := deviceBox(scale, g.px)
 	ic, err := render.IconFromARGB32(int(g.pixmap.Width), int(g.pixmap.Height), g.pixmap.Data, box, box)
 	if err != nil {
 		return fmt.Errorf("systray: pixmap %dx%d at %d px: %w", g.pixmap.Width, g.pixmap.Height, box, err)
 	}
-	ic = ic.AtScale(render.DeviceScale{Num: scale.num, Denom: scale.denom})
+	ic = ic.AtScale(scale)
 	if g.tint != 0 {
 		ic = ic.Tint(g.tint)
 	}
@@ -331,8 +329,7 @@ func (g *trayPixmap) SetTint(tint render.Color) {
 // draw re-rasterizes for a new device scale, then reports it, before
 // drawing centered in the area.
 func (g *trayPixmap) draw(cv *render.Canvas, area render.Rect) {
-	ds := cv.DeviceScale()
-	if s := (deviceScale{ds.Num, ds.Denom}); s != g.scale {
+	if s := cv.DeviceScale(); s != g.scale {
 		if err := g.rasterize(s); err != nil {
 			panic(err)
 		}
@@ -429,7 +426,7 @@ type systrayModule struct {
 
 	// scale is the device scale the tray last drew at; unwant releases
 	// the pixmap size wanted for it.
-	scale  deviceScale
+	scale  render.DeviceScale
 	unwant func()
 	px     atomic.Int64
 	reads  *offLoopRead[[]trayView]
@@ -486,7 +483,7 @@ func newSystray(ctx ModuleContext) (Module, error) {
 		tray:    ctx.Tray,
 		entries: make(map[string]*trayEntry),
 		root:    widget.NewBox(widget.Row, barview.ModuleSpacing(ctx.Config), 0),
-		scale:   deviceScale{1, 1},
+		scale:   render.DeviceScale{Num: 1, Denom: 1},
 	}
 	m.root.AddClass("systray")
 	if ctx.App != nil {
@@ -519,12 +516,12 @@ func (m *systrayModule) want() {
 }
 
 // devicePx is the icon box in device pixels at the tray's scale.
-func (m *systrayModule) devicePx() int { return m.scale.box(m.iconPx()) }
+func (m *systrayModule) devicePx() int { return deviceBox(m.scale, m.iconPx()) }
 
 // scaled follows a pixmap glyph to the device scale it drew at: the
 // host keeps the pixmaps for the new size, and the refresh that follows
 // picks from them.
-func (m *systrayModule) scaled(s deviceScale) {
+func (m *systrayModule) scaled(s render.DeviceScale) {
 	if s == m.scale {
 		return
 	}

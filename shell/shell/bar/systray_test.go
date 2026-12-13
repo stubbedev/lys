@@ -228,10 +228,10 @@ func TestSystrayDrawsTheSharedPick(t *testing.T) {
 	it := sni.Item{IconPixmap: pixmaps}
 	cfg := config.DefaultsSystray()
 	for _, tc := range []struct {
-		scale deviceScale
+		scale render.DeviceScale
 		want  int32
-	}{{deviceScale{1, 1}, 22}, {deviceScale{3, 2}, 32}, {deviceScale{3, 1}, 64}} {
-		device := tc.scale.box(20)
+	}{{render.DeviceScale{Num: 1, Denom: 1}, 22}, {render.DeviceScale{Num: 3, Denom: 2}, 32}, {render.DeviceScale{Num: 3, Denom: 1}, 64}} {
+		device := deviceBox(tc.scale, 20)
 		shared, _ := sni.BestPixmap(pixmaps, device)
 		got := resolveTrayLook(cfg, it, device).icon
 		if got.kind != trayIconPixmap || got.pixmap.Width != shared.Width || got.pixmap.Width != tc.want {
@@ -244,30 +244,30 @@ func TestSystrayDrawsTheSharedPick(t *testing.T) {
 type trayFrame struct {
 	data  []byte
 	w     int
-	scale deviceScale
+	scale render.DeviceScale
 }
 
 // center is the pixel at the middle of r, in logical pixels.
 func (f trayFrame) center(r render.Rect) render.Color {
-	x, y := (2*r.X+r.W)*f.scale.num/(2*f.scale.denom), (2*r.Y+r.H)*f.scale.num/(2*f.scale.denom)
+	x, y := (2*r.X+r.W)*f.scale.Num/(2*f.scale.Denom), (2*r.Y+r.H)*f.scale.Num/(2*f.scale.Denom)
 	return pixelAt(f.data, f.w, x, y)
 }
 
 // paintTrayFrame lays the tray out and paints it on a canvas at scale.
 // It runs on the loop.
-func paintTrayFrame(m *systrayModule, scale deviceScale) trayFrame {
+func paintTrayFrame(m *systrayModule, scale render.DeviceScale) trayFrame {
 	const w, h = 200, 40
 	widget.SizeWithin(m.root, widget.Size{W: w, H: h})
 	m.root.Arrange(render.Rect{W: w, H: h})
-	dw, dh := scale.box(w), scale.box(h)
+	dw, dh := deviceBox(scale, w), deviceBox(scale, h)
 	data := make([]byte, render.Stride(dw)*dh)
-	m.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, render.DeviceScale{Num: scale.num, Denom: scale.denom}))
+	m.root.Paint(render.NewScaled(data, render.Stride(dw), dw, dh, scale))
 	return trayFrame{data: data, w: dw, scale: scale}
 }
 
 // paintTray paints the tray at scale, returning the pixel at the first
 // item's icon center.
-func paintTray(m *systrayModule, scale deviceScale) render.Color {
+func paintTray(m *systrayModule, scale render.DeviceScale) render.Color {
 	return onHeadlessLoop(m.ctx.loop, func() render.Color {
 		f := paintTrayFrame(m, scale)
 		var b render.Rect
@@ -341,13 +341,13 @@ func TestSystrayScaleChangeRepicksWithoutABlankIcon(t *testing.T) {
 	if got := tray.wantedSizes(); !slices.Equal(got, []int{20}) {
 		t.Fatalf("wanted %v at 1x, want [20]", got)
 	}
-	if c := paintTray(m, deviceScale{1, 1}); c != render.RGBA(255, 0, 0, 255) {
+	if c := paintTray(m, render.DeviceScale{Num: 1, Denom: 1}); c != render.RGBA(255, 0, 0, 255) {
 		t.Fatalf("1x icon center = %#x, want the 20 px red pixmap", uint32(c))
 	}
 	first := pixmapGlyph(t, m, it.Key())
 	firstID := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return first.ic.Still().ID })
 
-	if c := paintTray(m, deviceScale{2, 1}); c != render.RGBA(255, 0, 0, 255) {
+	if c := paintTray(m, render.DeviceScale{Num: 2, Denom: 1}); c != render.RGBA(255, 0, 0, 255) {
 		t.Fatalf("2x icon center = %#x right after the scale change, want the red pixmap re-rasterized, not blank", uint32(c))
 	}
 	if !f.has(firstID) {
@@ -360,7 +360,7 @@ func TestSystrayScaleChangeRepicksWithoutABlankIcon(t *testing.T) {
 		g, ok := m.entries[it.Key()].icon.(*trayPixmap)
 		return ok && g.pixmap.Width == 40
 	})
-	if c := paintTray(m, deviceScale{2, 1}); c != render.RGBA(0, 0, 255, 255) {
+	if c := paintTray(m, render.DeviceScale{Num: 2, Denom: 1}); c != render.RGBA(0, 0, 255, 255) {
 		t.Errorf("2x icon center = %#x after the refresh, want the 40 px blue pixmap", uint32(c))
 	}
 	if got := f.count(); got != 2 {
@@ -373,10 +373,10 @@ func TestSystrayScaleChangeRepicksWithoutABlankIcon(t *testing.T) {
 func TestSystrayPixmapRasterIsStableAcrossFrames(t *testing.T) {
 	it := &sni.Item{Bus: ":1.1", Path: "/a", ID: "app", IconPixmap: []sni.Pixmap{solidPixmap(20, red)}}
 	m, _, _, f := newPixmapTray(t, it)
-	paintTray(m, deviceScale{1, 1})
+	paintTray(m, render.DeviceScale{Num: 1, Denom: 1})
 	g := pixmapGlyph(t, m, it.Key())
 	id := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return g.ic.Still().ID })
-	paintTray(m, deviceScale{1, 1})
+	paintTray(m, render.DeviceScale{Num: 1, Denom: 1})
 	if got := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return g.ic.Still().ID }); got != id || f.count() != 0 {
 		t.Errorf("raster %d -> %d, %d forgotten; want one raster kept", id, got, f.count())
 	}
@@ -432,14 +432,14 @@ func TestResolveTrayIcon(t *testing.T) {
 			t.Errorf("%s: = %+v, want %d %q", tc.name, got, tc.kind, tc.want)
 		}
 	}
-	hooks := trayPixmapHooks{scaled: func(deviceScale) {}, forget: func(render.ImageID) {}}
+	hooks := trayPixmapHooks{scaled: func(render.DeviceScale) {}, forget: func(render.ImageID) {}}
 	// A pixmap icon is a raster at the icon size.
-	icon := buildTrayIcon(trayIconSource{kind: trayIconPixmap, pixmap: pixmap}, 20, trayGlyphEnv{scale: deviceScale{1, 1}, hooks: hooks, icons: widgets.NewFileIcons(func(fn func()) { fn() })})
+	icon := buildTrayIcon(trayIconSource{kind: trayIconPixmap, pixmap: pixmap}, 20, trayGlyphEnv{scale: render.DeviceScale{Num: 1, Denom: 1}, hooks: hooks, icons: widgets.NewFileIcons(func(fn func()) { fn() })})
 	if sz := widget.SizeWithin(icon, widget.Size{W: 100, H: 100}); sz.W != 20 {
 		t.Errorf("pixmap icon = %v, want 20px", sz)
 	}
 	// A short pixmap is the fallback glyph, not a crash.
-	short := buildTrayIcon(trayIconSource{kind: trayIconPixmap, pixmap: sni.Pixmap{Width: 4, Height: 4}}, 20, trayGlyphEnv{scale: deviceScale{1, 1}, hooks: hooks, icons: widgets.NewFileIcons(func(fn func()) { fn() })})
+	short := buildTrayIcon(trayIconSource{kind: trayIconPixmap, pixmap: sni.Pixmap{Width: 4, Height: 4}}, 20, trayGlyphEnv{scale: render.DeviceScale{Num: 1, Denom: 1}, hooks: hooks, icons: widgets.NewFileIcons(func(fn func()) { fn() })})
 	if icon, ok := short.(*widget.Icon); !ok || icon.Name() != trayFallbackIcon {
 		t.Errorf("short pixmap = %T, want the fallback glyph", short)
 	}

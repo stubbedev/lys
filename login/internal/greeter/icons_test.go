@@ -70,7 +70,7 @@ func TestAnIconThatCannotBePreloadedIsNamed(t *testing.T) {
 		widget.SetIconSearchPaths(paths)
 		widget.RefreshIcons()
 	})
-	err := preloadButtonIcons(7, 1)
+	err := preloadButtonIcons(render.DeviceScale{Num: 7, Denom: 1})
 	if err == nil {
 		t.Fatal("preloading icons no search path holds reported no error")
 	}
@@ -86,9 +86,9 @@ func TestThePreloadIsDoneWhenWaitReturns(t *testing.T) {
 	var decoded atomic.Int64
 	release := make(chan struct{})
 	for range 3 {
-		icons.start(func(num, denom int) error {
+		icons.start(func(scale render.DeviceScale) error {
 			<-release
-			decoded.Add(int64(num))
+			decoded.Add(int64(scale.Num))
 			return nil
 		})
 	}

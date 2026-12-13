@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/icons"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 const testLevelsSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
@@ -46,14 +47,14 @@ func TestAnIconSwitchedToAnotherStatefulIconStartsInItsInitialState(t *testing.T
 	statefulIconTheme(t)
 	w := NewThemeIcon("toggle-symbolic", 16)
 	hostPinned(t, w)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	w.SetIconState("on")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.Err() != nil || w.play.player == nil || w.play.player.State() != 1 {
 		t.Fatalf("the toggle did not reach its state on (err %v)", w.Err())
 	}
 	w.SetThemeName("levels-symbolic")
-	got, _ := paintIcon(w, 16, 1, 1)
+	got, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if err := w.Err(); err != nil {
 		t.Fatalf("switched to an icon without the state on: %v", err)
 	}
@@ -63,12 +64,12 @@ func TestAnIconSwitchedToAnotherStatefulIconStartsInItsInitialState(t *testing.T
 	if w.play.player == nil || w.play.player.State() != 1 {
 		t.Fatalf("the switched icon is not in its initial state mid")
 	}
-	want, _ := paintIcon(NewThemeIcon("levels-symbolic", 16), 16, 1, 1)
+	want, _ := paintIcon(NewThemeIcon("levels-symbolic", 16), 16, render.DeviceScale{Num: 1, Denom: 1})
 	if !bytes.Equal(got, want) {
 		t.Error("the switched icon draws otherwise than a fresh one in its initial state")
 	}
 	w.SetIconState("high")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.Err() != nil || w.play.player.State() != 2 {
 		t.Errorf("the switched icon does not take its own state high (err %v)", w.Err())
 	}
@@ -78,10 +79,10 @@ func TestAnIconSetToItsOwnNameKeepsItsState(t *testing.T) {
 	statefulIconTheme(t)
 	w := NewThemeIcon("levels-symbolic", 16)
 	hostPinned(t, w)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	w.SetIconState("high")
 	w.SetThemeName("levels-symbolic")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.Err() != nil || w.play.player == nil || w.play.player.State() != 2 {
 		t.Fatalf("setting the icon's own name moved it off its state high (err %v)", w.Err())
 	}

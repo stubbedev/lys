@@ -11,9 +11,9 @@ import (
 
 // iconRequest is one icon to decode.
 type iconRequest struct {
-	name       string
-	size       int
-	num, denom int
+	name  string
+	size  int
+	scale render.DeviceScale
 }
 
 // iconLoader decodes a panel's icons on one goroutine, off the UI loop:
@@ -34,7 +34,7 @@ type iconLoader struct {
 
 func newIconLoader(ctx context.Context, spawn, invoke func(func()), ready func(iconRequest)) *iconLoader {
 	return &iconLoader{ctx: ctx, spawn: spawn, invoke: invoke, ready: ready, decode: func(r iconRequest) {
-		_ = widget.PreloadThemeIcon(r.name, r.size, render.DeviceScale{Num: r.num, Denom: r.denom})
+		_ = widget.PreloadThemeIcon(r.name, r.size, r.scale)
 	}}
 }
 

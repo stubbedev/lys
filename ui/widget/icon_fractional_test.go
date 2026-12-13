@@ -11,9 +11,9 @@ import (
 )
 
 var fractionalScales = []struct {
-	name       string
-	num, denom int
-}{{"1.25", 5, 4}, {"1.5", 3, 2}}
+	name  string
+	scale render.DeviceScale
+}{{"1.25", render.DeviceScale{Num: 5, Denom: 4}}, {"1.5", render.DeviceScale{Num: 3, Denom: 2}}}
 
 func countDecodesOnLoop(t *testing.T) (f *fakeInvoker, onLoop, offLoop *atomic.Int32) {
 	t.Helper()
@@ -45,9 +45,9 @@ func TestOwnSourceIconsNeverDecodeOnTheLoopAtFractionalScales(t *testing.T) {
 			t.Run(sc.name+"/"+kind, func(t *testing.T) {
 				f, onLoop, offLoop := countDecodesOnLoop(t)
 				w := make()
-				paintIcon(w, 16, sc.num, sc.denom)
+				paintIcon(w, 16, sc.scale)
 				settleAssets(t, f)
-				data, dev := paintIcon(w, 16, sc.num, sc.denom)
+				data, dev := paintIcon(w, 16, sc.scale)
 				if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 					t.Errorf("settled center = %v, want green", got)
 				}
@@ -86,12 +86,12 @@ func TestThemeIconNeverDecodesOnTheLoopAtFractionalScales(t *testing.T) {
 			})
 			w := NewThemeIcon("flag", 16)
 			release := occupyAssetWorkers(t)
-			if data, dev := paintIcon(w, 16, sc.num, sc.denom); centerPx(data, dev) != render.RGB(0, 0, 0) {
+			if data, dev := paintIcon(w, 16, sc.scale); centerPx(data, dev) != render.RGB(0, 0, 0) {
 				t.Error("the first paint decoded inline")
 			}
 			release()
 			settleAssets(t, f)
-			data, dev := paintIcon(w, 16, sc.num, sc.denom)
+			data, dev := paintIcon(w, 16, sc.scale)
 			if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 				t.Errorf("settled center = %v, want green", got)
 			}
@@ -104,7 +104,7 @@ func TestThemeIconShowsTheNearestScaleWhileItsOwnDecodes(t *testing.T) {
 	iconTree(t)
 	PreloadThemeIcon("flag", 16, render.DeviceScale{Num: 1, Denom: 1})
 	w := NewThemeIcon("flag", 16)
-	data, dev := paintIcon(w, 16, 3, 2)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 3, Denom: 2})
 	if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("first paint center = %v, want the 1x raster's green, not a blank frame", got)
 	}
@@ -115,7 +115,7 @@ func TestThemeIconShowsTheNearestScaleWhileItsOwnDecodes(t *testing.T) {
 	if !ThemeIconPreloaded("flag", 16, render.DeviceScale{Num: 3, Denom: 2}) || TreeAssetsOwed(w) != 0 {
 		t.Fatal("the 1.5x raster never decoded")
 	}
-	paintIcon(w, 16, 3, 2)
+	paintIcon(w, 16, render.DeviceScale{Num: 3, Denom: 2})
 	if w.resolvedFrac != fracOf(render.DeviceScale{Num: 3, Denom: 2}) {
 		t.Errorf("resolved at %d, want the exact %d", w.resolvedFrac, fracOf(render.DeviceScale{Num: 3, Denom: 2}))
 	}
@@ -126,16 +126,16 @@ func TestPreloadPatternPaintsFirstTimeAtFractionalScales(t *testing.T) {
 	iconTree(t)
 	for _, sc := range fractionalScales {
 		for _, name := range []string{"flag", "flag-extra-name"} {
-			PreloadThemeIcon(name, 16, render.DeviceScale{Num: sc.num, Denom: sc.denom})
-			if !ThemeIconPreloaded(name, 16, render.DeviceScale{Num: sc.num, Denom: sc.denom}) {
+			PreloadThemeIcon(name, 16, sc.scale)
+			if !ThemeIconPreloaded(name, 16, sc.scale) {
 				t.Fatalf("%s at %s: preload did not take", name, sc.name)
 			}
 			w := NewThemeIconFallback(name, 16)
-			data, dev := paintIcon(w, 16, sc.num, sc.denom)
+			data, dev := paintIcon(w, 16, sc.scale)
 			if got := centerPx(data, dev); got != render.RGB(0, 0xff, 0) {
 				t.Errorf("%s at %s: first paint center = %v, want green", name, sc.name, got)
 			}
-			if w.resolvedFrac != fracOf(render.DeviceScale{Num: sc.num, Denom: sc.denom}) {
+			if w.resolvedFrac != fracOf(sc.scale) {
 				t.Errorf("%s at %s: resolved at %d, want the exact scale", name, sc.name, w.resolvedFrac)
 			}
 			assets.mu.Lock()

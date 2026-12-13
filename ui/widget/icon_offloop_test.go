@@ -120,7 +120,7 @@ func TestThemeIconPaintNeverWaitsForTheIndex(t *testing.T) {
 	release := occupyAssetWorkers(t)
 	w := NewThemeIcon("flag", 16)
 	var data []byte
-	onTime(t, "a paint", func() { data, _ = paintIcon(w, 16, 1, 1) })
+	onTime(t, "a paint", func() { data, _ = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1}) })
 	if got := centerPx(data, 16); got != render.RGB(0, 0, 0) {
 		t.Errorf("first paint center = %v, want blank", got)
 	}
@@ -132,7 +132,7 @@ func TestThemeIconPaintNeverWaitsForTheIndex(t *testing.T) {
 	if _, any := CollectDamage(w); !any {
 		t.Fatal("the decode's answer repainted nothing")
 	}
-	data, _ = paintIcon(w, 16, 1, 1)
+	data, _ = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, 16); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("settled center = %v, want green", got)
 	}
@@ -145,11 +145,11 @@ func TestFileIconPaintNeverReads(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "held.svg")
 	f, feed := holdRead(t, path)
 	w := NewFileIcon(path, 16)
-	onTime(t, "a paint", func() { paintIcon(w, 16, 1, 1) })
-	onTime(t, "a second paint", func() { paintIcon(w, 16, 1, 1) })
+	onTime(t, "a paint", func() { paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1}) })
+	onTime(t, "a second paint", func() { paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1}) })
 	feed(testGreenSVG)
 	settleAssets(t, f)
-	data, _ := paintIcon(w, 16, 1, 1)
+	data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, 16); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("settled center = %v, want green", got)
 	}
@@ -158,12 +158,12 @@ func TestFileIconPaintNeverReads(t *testing.T) {
 func TestFileIconFailureSurfacesAfterItsDecode(t *testing.T) {
 	f := newFakeInvoker(t)
 	w := NewFileIcon(filepath.Join(t.TempDir(), "gone.png"), 16)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.Err() != nil {
 		t.Errorf("failure before the decode: %v", w.Err())
 	}
 	settleAssets(t, f)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if w.Err() == nil {
 		t.Error("no failure after the decode")
 	}
@@ -181,7 +181,7 @@ func TestPreloadPatternPaintsFirstTimeWithoutAsking(t *testing.T) {
 			t.Fatalf("%s: preload did not take", name)
 		}
 		w := NewThemeIconFallback(name, 16)
-		data, _ := paintIcon(w, 16, 1, 1)
+		data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 		if got := centerPx(data, 16); got != render.RGB(0, 0xff, 0) {
 			t.Errorf("%s: first paint center = %v, want green", name, got)
 		}
@@ -198,18 +198,18 @@ func TestIconKeepsItsRasterUntilTheNextIsDecoded(t *testing.T) {
 	f := newFakeInvoker(t)
 	iconTree(t)
 	w := NewThemeIcon("flag", 16)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	settleAssets(t, f)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	release := occupyAssetWorkers(t)
 	icons.Default().SetTheme("wblue")
-	data, _ := paintIcon(w, 16, 1, 1)
+	data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, 16); got != render.RGB(0, 0xff, 0) {
 		t.Errorf("mid-switch center = %v, want the old green, not a blank frame", got)
 	}
 	release()
 	settleAssets(t, f)
-	data, _ = paintIcon(w, 16, 1, 1)
+	data, _ = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := centerPx(data, 16); got != render.RGB(0, 0, 0xff) {
 		t.Errorf("settled center = %v, want blue", got)
 	}
@@ -272,7 +272,7 @@ func TestRetintReadsNothingAndAllocatesLittle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w.SetTint(render.RGB(1, 2, 3))
-			data, _ := paintIcon(w, 16, 1, 1)
+			data, _ := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 			if got := centerPx(data, 16); got != render.RGB(1, 2, 3) {
 				t.Fatalf("center = %v", got)
 			}
@@ -306,9 +306,9 @@ func TestRetintReadsNothingAndAllocatesLittle(t *testing.T) {
 	}
 }
 
-func paintTreeAt(w Widget, size, num, denom int) {
-	dev := (size*num + denom - 1) / denom
-	cv := render.NewScaled(make([]byte, render.Stride(dev)*dev), render.Stride(dev), dev, dev, render.DeviceScale{Num: num, Denom: denom})
+func paintTreeAt(w Widget, size int, scale render.DeviceScale) {
+	dev := (size*scale.Num + scale.Denom - 1) / scale.Denom
+	cv := render.NewScaled(make([]byte, render.Stride(dev)*dev), render.Stride(dev), dev, dev, scale)
 	SizeWithin(w, Size{W: size, H: size})
 	w.Arrange(render.Rect{W: size, H: size})
 	w.Paint(cv)
@@ -325,7 +325,7 @@ func TestAStyleAnchoredTreeOwesItsOwnIcons(t *testing.T) {
 	content.Append(NewThemeIcon("flag", 16), false)
 	SetStyleAnchor(content, anchor)
 
-	paintTreeAt(content, 16, 3, 2)
+	paintTreeAt(content, 16, render.DeviceScale{Num: 3, Denom: 2})
 	if owed := TreeAssetsOwed(content); owed != 1 {
 		t.Errorf("the anchored tree owes %d icons while its icon decodes, want 1", owed)
 	}
@@ -338,7 +338,7 @@ func TestAStyleAnchoredTreeOwesItsOwnIcons(t *testing.T) {
 	}
 
 	anchor.Append(NewThemeIcon("flag", 16), false)
-	paintTreeAt(window, 16, 5, 4)
+	paintTreeAt(window, 16, render.DeviceScale{Num: 5, Denom: 4})
 	if a, b := TreeAssetsOwed(window), TreeAssetsOwed(content); a != 1 || b != 0 {
 		t.Errorf("an icon of the window's own tree is owed %d by the window and %d by the anchored tree, want 1 and 0", a, b)
 	}

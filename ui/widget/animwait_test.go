@@ -34,20 +34,20 @@ func TestAnIconStateFadeInNoWindowHoldsUntilHosted(t *testing.T) {
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
 	w.SetTint(red)
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	w.SetIconState("on")
-	paintIcon(w, 16, 1, 1)
+	paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if !w.play.moving {
 		t.Fatal("the icon's fade does not report motion")
 	}
 	now := hostPinned(t, w)
 	*now = now.Add(time.Hour)
-	data, dev := paintIcon(w, 16, 1, 1)
+	data, dev := paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got == red {
 		t.Fatalf("the fade begun in no window ran out before its icon was hosted: %v", got)
 	}
 	*now = now.Add(50 * time.Millisecond)
-	data, dev = paintIcon(w, 16, 1, 1)
+	data, dev = paintIcon(w, 16, render.DeviceScale{Num: 1, Denom: 1})
 	if got := pxAt(data, dev, 8, 12); got == red || got == render.RGB(0, 0, 0) {
 		t.Errorf("50ms into the hosted fade the path is %v, want it partly red", got)
 	}

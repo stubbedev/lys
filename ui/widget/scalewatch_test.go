@@ -8,10 +8,9 @@ import (
 )
 
 func TestAScaleWatchHearsEachNewScaleOfItsTreeOnce(t *testing.T) {
-	var heard [][2]int
+	var heard []render.DeviceScale
 	w := NewScaleWatch(func(scale render.DeviceScale) {
-		num, denom := scale.Num, scale.Denom
-		heard = append(heard, [2]int{num, denom})
+		heard = append(heard, scale)
 	})
 	root := NewBox(Column, 0, 0).Append(NewSpacer(10, 10), false).Append(w, false)
 	root.Arrange(render.Rect{W: 10, H: 10})
@@ -22,7 +21,7 @@ func TestAScaleWatchHearsEachNewScaleOfItsTreeOnce(t *testing.T) {
 	SetDeviceScale(root, render.DeviceScale{Num: 3, Denom: 2})
 	root.Arrange(render.Rect{W: 10, H: 10})
 	SetDeviceScale(root, render.DeviceScale{Num: 2, Denom: 1})
-	if want := [][2]int{{180, 120}, {240, 120}}; !slices.Equal(heard, want) {
+	if want := []render.DeviceScale{{Num: 180, Denom: 120}, {Num: 240, Denom: 120}}; !slices.Equal(heard, want) {
 		t.Errorf("heard %v, want %v", heard, want)
 	}
 }
@@ -30,13 +29,12 @@ func TestAScaleWatchHearsEachNewScaleOfItsTreeOnce(t *testing.T) {
 func TestAScaleWatchArrangedIntoAScaledTreeHearsItsScale(t *testing.T) {
 	root := NewBox(Column, 0, 0)
 	SetDeviceScale(root, render.DeviceScale{Num: 5, Denom: 4})
-	var heard [][2]int
+	var heard []render.DeviceScale
 	root.Append(NewScaleWatch(func(scale render.DeviceScale) {
-		num, denom := scale.Num, scale.Denom
-		heard = append(heard, [2]int{num, denom})
+		heard = append(heard, scale)
 	}), false)
 	root.Arrange(render.Rect{W: 10, H: 10})
-	if want := [][2]int{{150, 120}}; !slices.Equal(heard, want) {
+	if want := []render.DeviceScale{{Num: 150, Denom: 120}}; !slices.Equal(heard, want) {
 		t.Errorf("heard %v, want %v", heard, want)
 	}
 }

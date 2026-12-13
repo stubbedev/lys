@@ -25,8 +25,7 @@ func TestAWindowsIconsDecodeAtItsScaleBeforeItsFirstFrame(t *testing.T) {
 	w.router.Root.(*widget.Box).Append(widget.NewThemeIcon(path, 16), false)
 	var heard []int
 	cancel := host.OnScaleChanged(func(scale render.DeviceScale) {
-		num, denom := scale.Num, scale.Denom
-		heard = append(heard, num*120/denom)
+		heard = append(heard, scale.Num*120/scale.Denom)
 	})
 	for _, frac := range []int{150, 180} {
 		w.rescale(uint32(frac))
@@ -71,8 +70,7 @@ func TestTheCompositorsFirstConfirmationReachesTheListenersUnchanged(t *testing.
 	w.win = host
 	var heard []int
 	defer host.OnScaleChanged(func(scale render.DeviceScale) {
-		num, denom := scale.Num, scale.Denom
-		heard = append(heard, num*120/denom)
+		heard = append(heard, scale.Num*120/scale.Denom)
 	})()
 	created := int(w.frac120)
 	w.rescale(w.frac120)
