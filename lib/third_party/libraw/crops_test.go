@@ -95,10 +95,34 @@ func TestCameraModelsNormalizeAsLibRawNormalizesThem(t *testing.T) {
 		{"Olympus", "SH-3", "SH-2"},
 		{"Olympus", "E-M1 Mark II", "E-M1 Mark II"},
 		{"Olympus", "E-M10", "E-M10"},
+		{"Panasonic", "DMC-TZ70", "DMC-ZS50"},
+		{"Panasonic", "DC-ZS220DDC-TX2", "DC-ZS200"},
+		{"Panasonic", "DC-G9", "DC-G9"},
 		{"Sony", "E-M1MarkII", "E-M1MarkII"},
 	} {
 		if got := libraw.NormalizedModel(c.maker, c.model); got != c.want {
 			t.Errorf("%s %q is named %q, want %q", c.maker, c.model, got, c.want)
 		}
+	}
+}
+
+// A Panasonic raw image's margins are identify_finetune_dcr's for its
+// raw size (raw-identify gave the 3170x2367 and 3130x1743 RW2s these
+// areas), none for another size.
+func TestPanasonicMarginsAreLibRaws(t *testing.T) {
+	for _, c := range []struct {
+		w, h int
+		want libraw.PanasonicMargin
+	}{
+		{3170, 2367, libraw.PanasonicMargin{RawWidth: 3170, RawHeight: 2367, Left: 18, Top: 13, Width: -42, Height: -21}},
+		{3130, 1743, libraw.PanasonicMargin{RawWidth: 3130, RawHeight: 1743, Left: 4, Width: -6}},
+		{11560, 8680, libraw.PanasonicMargin{RawWidth: 11560, RawHeight: 8680, Left: 8, Top: 8, Width: -16, Height: -16}},
+	} {
+		if got, ok := libraw.PanasonicMarginOf(c.w, c.h); !ok || got != c.want {
+			t.Errorf("%dx%d has margins %+v, %v; want %+v", c.w, c.h, got, ok, c.want)
+		}
+	}
+	if got, ok := libraw.PanasonicMarginOf(5248, 3920); ok {
+		t.Errorf("a size of no margins has %+v", got)
 	}
 }

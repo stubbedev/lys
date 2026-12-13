@@ -80,6 +80,55 @@ func OlympusCrop(cameraType string, w, h int) (int, int) {
 	return w, h
 }
 
+// PanasonicMargin is identify_finetune_dcr's margins for a Panasonic raw
+// image of RawWidth x RawHeight: the visible area's left and top, and
+// what it adds to the width and height its sensor borders give.
+type PanasonicMargin struct {
+	RawWidth, RawHeight int
+	Left, Top           int
+	Width, Height       int
+}
+
+// PanasonicMarginOf is the margins of a Panasonic raw image of w x h;
+// false for a size the table does not list, which has none.
+func PanasonicMarginOf(w, h int) (PanasonicMargin, bool) {
+	for _, m := range panasonicMargins {
+		if m.RawWidth == w && m.RawHeight == h {
+			return m, true
+		}
+	}
+	return PanasonicMargin{}, false
+}
+
+// panasonicMargins are identify_finetune_dcr's pana table, in its order.
+var panasonicMargins = [...]PanasonicMargin{
+	{3130, 1743, 4, 0, -6, 0},
+	{3130, 2055, 4, 0, -6, 0},
+	{3130, 2319, 4, 0, -6, 0},
+	{3170, 2103, 18, 0, -42, 20},
+	{3170, 2367, 18, 13, -42, -21},
+	{3177, 2367, 0, 0, -1, 0},
+	{3304, 2458, 0, 0, -1, 0},
+	{3330, 2463, 9, 0, -5, 0},
+	{3330, 2479, 9, 0, -17, 4},
+	{3370, 1899, 15, 0, -44, 20},
+	{3370, 2235, 15, 0, -44, 20},
+	{3370, 2511, 15, 10, -44, -21},
+	{3690, 2751, 3, 0, -8, -3},
+	{3710, 2751, 0, 0, -3, 0},
+	{3724, 2450, 0, 0, 0, -2},
+	{3770, 2487, 17, 0, -44, 19},
+	{3770, 2799, 17, 15, -44, -19},
+	{3880, 2170, 6, 0, -6, 0},
+	{4060, 3018, 0, 0, 0, -2},
+	{4290, 2391, 3, 0, -8, -1},
+	{4330, 2439, 17, 15, -44, -19},
+	{4508, 2962, 0, 0, -3, -4},
+	{4508, 3330, 0, 0, -3, -6},
+	{10480, 7794, 0, 0, -2, 0},
+	{11560, 8680, 8, 8, -16, -16},
+}
+
 func containsFold(list []string, s string) bool {
 	for _, v := range list {
 		if strings.EqualFold(v, s) {
