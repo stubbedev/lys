@@ -11814,6 +11814,7 @@
       "desktop/settingspage",
       "desktop/shlex",
       "lib/buildinfo",
+      "lib/capture",
       "lib/dbusx",
       "lib/logind",
       "lib/portaldialogs",
@@ -11875,7 +11876,6 @@
       "desktop/service/wallpaper/extract",
       "desktop/shell/treetest",
       "desktop/swaytest",
-      "lib/capture",
       "lib/dbustest",
       "lib/fdnotify",
       "lib/fdtest",
@@ -13814,6 +13814,7 @@
   "shell/service/recorder/recordertest": {
     "imports": [
       "desktop/config",
+      "lib/capture",
       "shell/service/recorder"
     ],
     "external": [
@@ -16072,6 +16073,7 @@
       "log",
       "os",
       "path/filepath",
+      "strconv",
       "strings",
       "time"
     ],
@@ -17945,7 +17947,6 @@
       "lib/edid",
       "lib/fourcc",
       "lib/gpu",
-      "lib/xdg",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
@@ -18401,6 +18402,7 @@
     "testExternal": [
       "bufio",
       "cmp",
+      "io/fs",
       "testing"
     ]
   },
