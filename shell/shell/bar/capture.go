@@ -55,7 +55,8 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 	}
 	focus := screenshot.CompositorFocus{Hyprland: hypr}
 	gate := &regionoverlay.Gate{}
-	region := regionoverlay.New(application, gate, outputs, focus.Windows, mono, ui.sheet)
+	overlays := regionoverlay.Deps{App: application, Gate: gate, Outputs: outputs, Font: mono, Sheet: ui.sheet}
+	region := regionoverlay.New(overlays, focus.Windows)
 	monitors := func() []regionoverlay.Monitor {
 		outs := outputs()
 		mons := make([]regionoverlay.Monitor, len(outs))
@@ -77,7 +78,10 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 		Monitors: monitors,
 		Gate:     gate,
 		Region:   region,
-		Picker:   colorpicker.New(application, gate, outputs, mono, colorpicker.HistoryPath(), func() config.ColorFormat { return current().ColorPicker.Format }),
+		Picker: colorpicker.New(colorpicker.Deps{
+			App: application, Gate: gate, Outputs: outputs, Font: mono, HistoryPath: colorpicker.HistoryPath(),
+			Configured: func() config.ColorFormat { return current().ColorPicker.Format },
+		}),
 		Focus:    focus,
 		Toast:    toast,
 		Copy:     awaitLoop(application, copyImage),
@@ -94,8 +98,10 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 	}}
 	s.shots = newShotUI(ui, focus.FocusedOutput, put, toast)
 	s.shots.wire(s.host)
-	windows := regionoverlay.NewWindowPick(application, gate, outputs, mono, ui.sheet)
-	s.picker = sharepicker.New(application, sharepicker.Deps{Config: current, Font: ui.font, Sheet: ui.sheet, Describe: opener.Describer(ui.apps.Wait)}, gate, region, windows)
+	s.picker = sharepicker.New(sharepicker.Deps{
+		App: application, Gate: gate, Region: region, Windows: regionoverlay.NewWindowPick(overlays),
+		Config: current, Font: ui.font, Sheet: ui.sheet, Describe: opener.Describer(ui.apps.Wait),
+	})
 	return s
 }
 

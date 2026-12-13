@@ -96,7 +96,7 @@ func headlessPicker(t *testing.T, a *app.Application, page config.SharePickerPag
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
 	cfg.SharePicker.DefaultPage = page
-	p = New(a, Deps{Config: func() *config.Config { return cfg }, Font: treetest.Font(t)}, &regionoverlay.Gate{}, nil, nil)
+	p = New(Deps{App: a, Gate: &regionoverlay.Gate{}, Config: func() *config.Config { return cfg }, Font: treetest.Font(t)})
 	shown := make(chan struct{})
 	p.presented = sync.OnceFunc(func() { close(shown) })
 	p.windows = func() []sharepreview.Toplevel { return fiveWindows }
@@ -230,7 +230,7 @@ func TestHeadlessEscapeCancelsByItsSymbol(t *testing.T) {
 	stillSurfaces(t, a)
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
-	p := New(a, Deps{Config: func() *config.Config { return cfg }, Font: treetest.Font(t)}, &regionoverlay.Gate{}, nil, nil)
+	p := New(Deps{App: a, Gate: &regionoverlay.Gate{}, Config: func() *config.Config { return cfg }, Font: treetest.Font(t)})
 	p.windows = func() []sharepreview.Toplevel { return nil }
 	p.outputs = func() []outputInfo { return []outputInfo{{name: "HEADLESS-1", width: 1920, height: 1080, scale: 1}} }
 	t.Cleanup(func() { p.Dismiss("/r/headless") })
@@ -401,7 +401,7 @@ func regionPicker(t *testing.T) *regionRig {
 	t.Helper()
 	k := keyPicker(t, config.SharePickerRegion, Request{Sources: SourceRegions})
 	gate := &regionoverlay.Gate{}
-	region := regionoverlay.New(k.a, gate, k.a.Session().Outputs, nil, treetest.Font(t), nil)
+	region := regionoverlay.New(regionoverlay.Deps{App: k.a, Gate: gate, Outputs: k.a.Session().Outputs, Font: treetest.Font(t)}, nil)
 	apptest.On(k.a, func() bool { k.p.region, k.p.gate = region, gate; return true })
 	return &regionRig{keyRig: k, gate: gate, region: region}
 }
@@ -565,7 +565,7 @@ func redFrames(a *app.Application) (map[string]render.StillImage, error) {
 func openOverlay(t *testing.T, a *app.Application, gate *regionoverlay.Gate) (end func()) {
 	t.Helper()
 	keytest.Dial(t, a)
-	region := regionoverlay.New(a, gate, a.Session().Outputs, nil, treetest.Font(t), nil)
+	region := regionoverlay.New(regionoverlay.Deps{App: a, Gate: gate, Outputs: a.Session().Outputs, Font: treetest.Font(t)}, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	answered := make(chan error, 1)

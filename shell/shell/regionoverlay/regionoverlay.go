@@ -172,11 +172,21 @@ type Overlay struct {
 	onSurface bool
 }
 
-// New builds the overlay on the application; gate is the shell's one
-// capture gate, outputs lists the monitors to cover at each request,
-// windows (nil for none) the windows a click can pick.
-func New(a *app.Application, gate *Gate, outputs func() []*app.Output, windows func() []image.Rectangle, font render.Font, sheet *widget.Stylesheet) *Overlay {
-	return &Overlay{app: a, gate: gate, outputs: outputs, windows: windows, font: font, sheet: sheet}
+// Deps is what an overlay is built on: the application, the shell's one
+// capture gate, the monitors to cover at each request, the size label's
+// monospace bold face, and the stylesheet that styles the surfaces.
+type Deps struct {
+	App     *app.Application
+	Gate    *Gate
+	Outputs func() []*app.Output
+	Font    render.Font
+	Sheet   *widget.Stylesheet
+}
+
+// New builds the region overlay on d; windows (nil for none) lists the
+// windows a click can pick.
+func New(d Deps, windows func() []image.Rectangle) *Overlay {
+	return &Overlay{app: d.App, gate: d.Gate, outputs: d.Outputs, windows: windows, font: d.Font, sheet: d.Sheet}
 }
 
 // surfaceRoot is one surface's tree, window.region-overlay-window >

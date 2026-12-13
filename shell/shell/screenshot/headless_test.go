@@ -131,8 +131,8 @@ func TestHeadlessHostOverlaysAdmitOneSession(t *testing.T) {
 	gate := &regionoverlay.Gate{}
 	h, _, _ := testHost(t, nil)
 	h.Gate = gate
-	h.Region = regionoverlay.New(a, gate, outputs, nil, font, nil)
-	h.Picker = colorpicker.New(a, gate, outputs, font, "", func() config.ColorFormat { return config.ColorFormatHex })
+	h.Region = regionoverlay.New(regionoverlay.Deps{App: a, Gate: gate, Outputs: outputs, Font: font}, nil)
+	h.Picker = colorpicker.New(colorpicker.Deps{App: a, Gate: gate, Outputs: outputs, Font: font, Configured: func() config.ColorFormat { return config.ColorFormatHex }})
 	h.Monitors = func() []regionoverlay.Monitor {
 		return apptest.On(a, func() []regionoverlay.Monitor {
 			var mons []regionoverlay.Monitor

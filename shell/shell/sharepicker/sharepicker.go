@@ -60,6 +60,13 @@ const (
 
 // Deps are the picker's collaborators.
 type Deps struct {
+	App *app.Application
+	// Gate is the shell's one capture gate; Region the live region
+	// overlay the Region page opens; Windows the click-to-pick overlay
+	// PickWindow opens, nil for none.
+	Gate    *regionoverlay.Gate
+	Region  *regionoverlay.Overlay
+	Windows *regionoverlay.WindowPick
 	// Config is the live config: each request reads [share-picker],
 	// the styling scale, and the animations afresh.
 	Config func() *config.Config
@@ -134,13 +141,11 @@ type Picker struct {
 	presented func()
 }
 
-// New builds the picker on the application; region is the live region
-// overlay the Region page opens and windows the click-to-pick overlay
-// PickWindow opens (nil for none), on the shell's one capture gate.
-func New(a *app.Application, d Deps, gate *regionoverlay.Gate, region *regionoverlay.Overlay, windows *regionoverlay.WindowPick) *Picker {
-	p := &Picker{app: a, d: d, gate: gate, region: region, invoke: a.Invoke, picks: map[string]context.CancelFunc{}}
-	if windows != nil {
-		p.windowPick = windows
+// New builds the picker on d.
+func New(d Deps) *Picker {
+	p := &Picker{app: d.App, d: d, gate: d.Gate, region: d.Region, invoke: d.App.Invoke, picks: map[string]context.CancelFunc{}}
+	if d.Windows != nil {
+		p.windowPick = d.Windows
 	}
 	return p
 }

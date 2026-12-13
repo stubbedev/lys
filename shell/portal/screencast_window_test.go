@@ -880,7 +880,7 @@ func TestAClickToPickThatCannotOpenAsksThePicker(t *testing.T) {
 	}
 	defer end()
 	a := &app.Application{}
-	p.shell.Store(sharepicker.NewDaemon(sharepicker.New(a, sharepicker.Deps{}, gate, nil, regionoverlay.NewWindowPick(a, gate, nil, nil, nil))))
+	p.shell.Store(sharepicker.NewDaemon(sharepicker.New(sharepicker.Deps{App: a, Gate: gate, Windows: regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate})})))
 	r.castSession(t, Vardict{"types": dbus.MakeVariant(sourceWindow)})
 	if code, _ := r.castStart(t); code != ResponseSuccess {
 		t.Fatalf("Start = %d, want the picker's pick shared", code)

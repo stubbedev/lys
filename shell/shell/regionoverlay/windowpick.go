@@ -78,10 +78,9 @@ type windowResult struct {
 	ok     bool
 }
 
-// NewWindowPick builds the overlay on the application, on the shell's
-// one capture gate; outputs lists the monitors to cover at each request.
-func NewWindowPick(a *app.Application, gate *Gate, outputs func() []*app.Output, font render.Font, sheet *widget.Stylesheet) *WindowPick {
-	return &WindowPick{app: a, gate: gate, outputs: outputs, font: font, sheet: sheet}
+// NewWindowPick builds the click-to-pick overlay on d.
+func NewWindowPick(d Deps) *WindowPick {
+	return &WindowPick{app: d.App, gate: d.Gate, outputs: d.Outputs, font: d.Font, sheet: d.Sheet}
 }
 
 // Request opens the overlay over windows, listed front to back on each

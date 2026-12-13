@@ -118,11 +118,22 @@ type Picker struct {
 	noLoupe bool
 }
 
-// New builds the picker. gate is the shell's one capture gate; font is
-// the readout's monospace bold face; the history loads from historyPath
-// (HistoryPath for the real one); configured reads colorpicker.format.
-func New(a *app.Application, gate *regionoverlay.Gate, outputs func() []*app.Output, font render.Font, historyPath string, configured func() config.ColorFormat) *Picker {
-	return &Picker{app: a, gate: gate, outputs: outputs, font: font, historyPath: historyPath, configured: configured, history: loadHistory(historyPath)}
+// Deps is what a picker is built on: the application, the shell's one
+// capture gate, the outputs to cover, the readout's monospace bold face,
+// where the history persists (HistoryPath for the real one, "" for none),
+// and colorpicker.format.
+type Deps struct {
+	App         *app.Application
+	Gate        *regionoverlay.Gate
+	Outputs     func() []*app.Output
+	Font        render.Font
+	HistoryPath string
+	Configured  func() config.ColorFormat
+}
+
+// New builds the picker on d, its history loaded.
+func New(d Deps) *Picker {
+	return &Picker{app: d.App, gate: d.Gate, outputs: d.Outputs, font: d.Font, historyPath: d.HistoryPath, configured: d.Configured, history: loadHistory(d.HistoryPath)}
 }
 
 // HistoryPath is the persisted swatch file:

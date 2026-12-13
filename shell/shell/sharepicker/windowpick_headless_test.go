@@ -38,8 +38,8 @@ func windowPicker(t *testing.T, screen string) *pickRig {
 	cfg := config.Defaults()
 	cfg.Animations.Enabled = false
 	gate := &regionoverlay.Gate{}
-	o := regionoverlay.NewWindowPick(a, gate, a.Session().Outputs, treetest.Font(t), nil)
-	p := New(a, Deps{Config: func() *config.Config { return cfg }, Font: treetest.Font(t)}, gate, nil, o)
+	o := regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate, Outputs: a.Session().Outputs, Font: treetest.Font(t)})
+	p := New(Deps{App: a, Gate: gate, Windows: o, Config: func() *config.Config { return cfg }, Font: treetest.Font(t)})
 	output := apptest.On(a, func() string { return a.Session().Outputs()[0].Name })
 	r := &pickRig{t: t, a: a, p: p, o: o, gate: gate, kb: keytest.Dial(t, a), output: output, answers: make(chan string, 1)}
 	req := WindowRequest{Windows: []regionoverlay.Window{
@@ -152,7 +152,7 @@ func TestHeadlessDismissTakesTheWindowPickDown(t *testing.T) {
 
 func TestPickWindowFailsWhenTheOverlayCannotOpenAndAnswersEscapeWithNothing(t *testing.T) {
 	req := WindowRequest{Windows: []regionoverlay.Window{{ID: "w", Output: "DP-1", Width: 10, Height: 10}}, Screen: "DP-1"}
-	if got, err := New(&app.Application{}, Deps{}, &regionoverlay.Gate{}, nil, nil).PickWindow(portaldialogs.Caller{Handle: "/r/none"}, req); !errors.Is(err, errNoWindowPick) || got != "" {
+	if got, err := New(Deps{App: &app.Application{}, Gate: &regionoverlay.Gate{}}).PickWindow(portaldialogs.Caller{Handle: "/r/none"}, req); !errors.Is(err, errNoWindowPick) || got != "" {
 		t.Fatalf("a picker without the overlay answered %q %v, want errNoWindowPick", got, err)
 	}
 	gate := &regionoverlay.Gate{}
@@ -161,12 +161,12 @@ func TestPickWindowFailsWhenTheOverlayCannotOpenAndAnswersEscapeWithNothing(t *t
 		t.Fatal(err)
 	}
 	a := &app.Application{}
-	p := New(a, Deps{}, gate, nil, regionoverlay.NewWindowPick(a, gate, nil, nil, nil))
+	p := New(Deps{App: a, Gate: gate, Windows: regionoverlay.NewWindowPick(regionoverlay.Deps{App: a, Gate: gate})})
 	if got, err := p.PickWindow(portaldialogs.Caller{Handle: "/r/busy"}, req); !errors.Is(err, regionoverlay.ErrBusy) || got != "" {
 		t.Fatalf("a pick while another capture holds the gate answered %q %v, want ErrBusy", got, err)
 	}
 	end()
-	ended := New(a, Deps{}, gate, nil, nil)
+	ended := New(Deps{App: a, Gate: gate})
 	ended.windowPick = endedPick{}
 	if got, err := ended.PickWindow(portaldialogs.Caller{Handle: "/r/esc"}, req); err != nil || got != "" {
 		t.Fatalf("Escape answered %q %v, want nothing and no error", got, err)

@@ -50,8 +50,8 @@ func newRig(t *testing.T) *rig {
 	gate := &regionoverlay.Gate{}
 	return &rig{
 		a:      a,
-		p:      New(a, gate, a.Session().Outputs, font, "", func() config.ColorFormat { return config.ColorFormatHex }),
-		region: regionoverlay.New(a, gate, a.Session().Outputs, nil, font, nil),
+		p:      New(Deps{App: a, Gate: gate, Outputs: a.Session().Outputs, Font: font, Configured: func() config.ColorFormat { return config.ColorFormatHex }}),
+		region: regionoverlay.New(regionoverlay.Deps{App: a, Gate: gate, Outputs: a.Session().Outputs, Font: font}, nil),
 		kb:     keytest.Dial(t, a),
 	}
 }

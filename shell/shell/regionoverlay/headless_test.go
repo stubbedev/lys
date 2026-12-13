@@ -42,7 +42,7 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := New(a, &Gate{}, a.Session().Outputs, nil, font, widget.NewStylesheet("", 0))
+	o := New(Deps{App: a, Gate: &Gate{}, Outputs: a.Session().Outputs, Font: font, Sheet: widget.NewStylesheet("", 0)}, nil)
 	return &rig{a: a, o: o, kb: keytest.Dial(t, a)}
 }
 
