@@ -533,7 +533,7 @@ func TestAMailtoSeedsTheMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs.do(func() { Compose(hs.c.cfg, NewMessage(m), nil) })
+	hs.do(func() { Compose(hs.c.cfg, NewMessage(m), func(string) {}) })
 	w, c := hs.window(t)
 	if w.focus != widget.Widget(c.text) {
 		t.Fatalf("a message with its recipient starts in %T, not the text", w.focus)

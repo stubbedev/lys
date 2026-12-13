@@ -451,13 +451,21 @@ func (m *composer) locals() []attached {
 	return slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
 }
 
-func (m *composer) send() {
+func (m *composer) ready() (mailapi.Draft, bool) {
 	if m.busy {
-		return
+		return mailapi.Draft{}, false
 	}
 	d, fe := m.draft()
 	if fe != nil {
 		m.invalid(fe)
+		return mailapi.Draft{}, false
+	}
+	return d, true
+}
+
+func (m *composer) send() {
+	d, ok := m.ready()
+	if !ok {
 		return
 	}
 	if len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
@@ -487,12 +495,8 @@ func (m *composer) send() {
 }
 
 func (m *composer) save() {
-	if m.busy {
-		return
-	}
-	d, fe := m.draft()
-	if fe != nil {
-		m.invalid(fe)
+	d, ok := m.ready()
+	if !ok {
 		return
 	}
 	m.busy = true
@@ -518,18 +522,14 @@ func (m *composer) save() {
 		}
 		m.changed = false
 		m.win.Toast(locale.T().Get("mail-compose-saved"))
-		if m.after != nil {
-			m.after("")
-		}
+		m.after("")
 	})
 }
 
 func (m *composer) finish(text string) {
 	m.changed = false
 	m.win.Close()
-	if m.after != nil {
-		m.after(text)
-	}
+	m.after(text)
 }
 
 func (m *composer) closing() bool {
