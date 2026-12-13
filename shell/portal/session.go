@@ -180,30 +180,37 @@ func (r *sessions) each(keep func(*session) bool) []*session {
 
 // close ends a session on the backend's side, when it cannot go on (a
 // stream's source vanished, the compositor connection ended, shutdown):
-// the session ends and Closed tells the frontend.
-func (r *sessions) close(s *session) { r.end(s, true) }
-
-// end runs a session's cleanups, forgets it and removes the object,
-// once; announce emits Closed, which the interface reserves for closes
-// the implementation made.
-func (r *sessions) end(s *session, announce bool) {
+// the session ends and Closed, which the interface reserves for closes
+// the implementation made, tells the frontend.
+func (r *sessions) close(s *session) {
 	s.once.Do(func() {
-		r.mu.Lock()
-		delete(r.live, s.path)
-		r.mu.Unlock()
-		close(s.ended)
-		s.mu.Lock()
-		cleanups := s.cleanups
-		s.cleanups = nil
-		s.mu.Unlock()
-		for _, fn := range cleanups {
-			fn()
-		}
-		if announce {
-			_ = r.conn.Emit(s.path, SessionIface+".Closed")
-		}
+		r.release(s)
+		_ = r.conn.Emit(s.path, SessionIface+".Closed")
 		s.unexport()
 	})
+}
+
+// dismiss ends a session at the app's request, without Closed.
+func (r *sessions) dismiss(s *session) {
+	s.once.Do(func() {
+		r.release(s)
+		s.unexport()
+	})
+}
+
+// release forgets a session and runs its cleanups.
+func (r *sessions) release(s *session) {
+	r.mu.Lock()
+	delete(r.live, s.path)
+	r.mu.Unlock()
+	close(s.ended)
+	s.mu.Lock()
+	cleanups := s.cleanups
+	s.cleanups = nil
+	s.mu.Unlock()
+	for _, fn := range cleanups {
+		fn()
+	}
 }
 
 // clearAll closes every live session (process shutdown).
@@ -221,6 +228,6 @@ type sessionObject struct {
 
 // Close ends the session at the app's request.
 func (o sessionObject) Close() *dbus.Error {
-	o.r.end(o.s, false)
+	o.r.dismiss(o.s)
 	return nil
 }
