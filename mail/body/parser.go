@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -45,15 +44,6 @@ func Beside(exe string) (string, error) {
 }
 
 func NewParser(path string, memory int64, timeout time.Duration) (*Parser, error) {
-	if path == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, fmt.Errorf("find the running program: %w", err)
-		}
-		if path, err = Beside(exe); err != nil {
-			return nil, err
-		}
-	}
 	if !filepath.IsAbs(path) || filepath.Base(path) != Program {
 		return nil, fmt.Errorf("the body parser %q is not an absolute path to %s", path, Program)
 	}

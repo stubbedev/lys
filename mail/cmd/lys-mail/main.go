@@ -82,6 +82,17 @@ func main() {
 	}
 }
 
+func bodyParser(given string) (string, error) {
+	if given != "" {
+		return given, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("find the running program: %w", err)
+	}
+	return body.Beside(exe)
+}
+
 func run(o options) error {
 	logger := log.New(os.Stderr, "", 0)
 	watcher, err := account.Watch(o.config, account.DefaultQuiet, func(err error) { logger.Printf("lys-mail: %v", err) })
@@ -93,7 +104,11 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
-	parser, err := body.NewParser(o.parser, body.DefaultMemory, body.DefaultTimeout)
+	helper, err := bodyParser(o.parser)
+	if err != nil {
+		return err
+	}
+	parser, err := body.NewParser(helper, body.DefaultMemory, body.DefaultTimeout)
 	if err != nil {
 		return err
 	}

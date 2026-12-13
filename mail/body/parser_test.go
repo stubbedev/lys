@@ -101,7 +101,7 @@ func TestTheHelperDiesPastItsMemory(t *testing.T) {
 }
 
 func TestNewParserRunsOnlyTheHelper(t *testing.T) {
-	for _, path := range []string{"lys-mail-body", "/bin/sh", filepath.Join(t.TempDir(), Program)} {
+	for _, path := range []string{"", "lys-mail-body", "/bin/sh", filepath.Join(t.TempDir(), Program)} {
 		if _, err := NewParser(path, DefaultMemory, time.Second); err == nil {
 			t.Errorf("%s was accepted", path)
 		}
