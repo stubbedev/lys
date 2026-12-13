@@ -119,7 +119,7 @@ func (c *Compositor) sceneImage(o *output.Output, sc *scene, bounds image.Rectan
 		}
 		sc.image = t
 		sc.invalidate()
-		sc.diff(bounds, false)
+		sc.diff(bounds)
 	}
 	if sc.zoom != nil {
 		return c.zoomedImage(o, sc, bounds)

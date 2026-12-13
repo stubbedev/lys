@@ -30,7 +30,7 @@ func carriedScene(prev, cur []drawOp, content map[*surface.Surface][]image.Recta
 	for s, d := range content {
 		sc.damaged(s, d)
 	}
-	sc.diff(carryBounds, true)
+	sc.diffCarrying(carryBounds)
 	return sc
 }
 
@@ -111,7 +111,11 @@ func TestNoCarryWithoutASlide(t *testing.T) {
 		sc.prev.ops, sc.cur.ops = c.prev, c.cur
 		sc.prev.cursorFrom, sc.cur.cursorFrom = len(c.prev), len(c.cur)
 		sc.drawn = true
-		sc.diff(carryBounds, c.carries)
+		if c.carries {
+			sc.diffCarrying(carryBounds)
+		} else {
+			sc.diff(carryBounds)
+		}
 		if len(sc.carry.rects) != 0 {
 			t.Errorf("%s carries %v", name, sc.carry.rects)
 		}
@@ -137,7 +141,7 @@ func TestPlanningACarryAllocatesNothingOnceWarm(t *testing.T) {
 	sc := carriedScene(prev, cur, nil)
 	f := backend.Frame{Target: soft.NewBuffer(400, 200), Previous: soft.NewBuffer(400, 200), Age: 1}
 	step := func() {
-		sc.diff(carryBounds, true)
+		sc.diffCarrying(carryBounds)
 		sc.carry.into(f, sc.repaintFor(f, carryBounds))
 	}
 	step()

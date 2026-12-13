@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/output"
 	spt "github.com/stubbedev/lys/wm/internal/protocol/server/presentationtime"
+	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wire"
@@ -276,7 +277,12 @@ func (c *Compositor) render(o *output.Output) error {
 		viewMoved, z.shown = view != z.shown, view
 	}
 	hdr := c.hdr[o.Backend()] != nil
-	damage := sc.diff(bounds, shading == nil && sc.zoom == nil && c.debugDraw == nil && !hdr && sc.carrySource && !sc.targetStale && !sc.prev.overlaid() && !sc.cur.overlaid())
+	var damage *region.Set
+	if shading == nil && sc.zoom == nil && c.debugDraw == nil && !hdr && sc.carrySource && !sc.targetStale && !sc.prev.overlaid() && !sc.cur.overlaid() {
+		damage = sc.diffCarrying(bounds)
+	} else {
+		damage = sc.diff(bounds)
+	}
 	if c.debugDraw != nil {
 		c.debugDraw.draw(sc)
 	}

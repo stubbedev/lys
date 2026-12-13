@@ -647,25 +647,39 @@ func (op *drawOp) deviceDamage(r image.Rectangle) image.Rectangle {
 	).Intersect(op.dst)
 }
 
-func (sc *scene) diff(bounds image.Rectangle, carries bool) *region.Set {
+func (sc *scene) diff(bounds image.Rectangle) *region.Set {
+	sc.diffBegin(bounds)
+	return sc.diffEnd(bounds)
+}
+
+func (sc *scene) diffCarrying(bounds image.Rectangle) *region.Set {
+	start, prevEnd, curEnd := sc.diffBegin(bounds)
+	if start < max(prevEnd, curEnd) && sc.carry.plan(sc.prev.sceneOps(), sc.cur.sceneOps(), start, prevEnd, curEnd, bounds) {
+		sc.contentDamage(sc.cur.ops, bounds, sc.carry.unsafeAdd)
+		for _, r := range sc.blurDamage.Rects() {
+			sc.carry.unsafeAdd(r)
+		}
+		sc.carry.settle()
+	}
+	return sc.diffEnd(bounds)
+}
+
+func (sc *scene) diffBegin(bounds image.Rectangle) (start, prevEnd, curEnd int) {
 	sc.damage.Reset()
 	sc.carry.reset()
 	sc.cursorOnly = sc.drawn && sc.onlyCursorChanged()
 	sc.blurClean = sc.blurDamage.Empty()
-	if sc.drawn {
-		start, prevEnd, curEnd := sc.diffOps()
-		sc.addContentDamage()
-		sc.damage.AddSet(&sc.blurDamage)
-		if carries && start < max(prevEnd, curEnd) && sc.carry.plan(sc.prev.sceneOps(), sc.cur.sceneOps(), start, prevEnd, curEnd, bounds) {
-			sc.contentDamage(sc.cur.ops, bounds, sc.carry.unsafeAdd)
-			for _, r := range sc.blurDamage.Rects() {
-				sc.carry.unsafeAdd(r)
-			}
-			sc.carry.settle()
-		}
-	} else {
+	if !sc.drawn {
 		sc.damage.Add(bounds)
+		return 0, 0, 0
 	}
+	start, prevEnd, curEnd = sc.diffOps()
+	sc.addContentDamage()
+	sc.damage.AddSet(&sc.blurDamage)
+	return start, prevEnd, curEnd
+}
+
+func (sc *scene) diffEnd(bounds image.Rectangle) *region.Set {
 	sc.blurDamage.Reset()
 	sc.changed = sc.changed[:0]
 	for s, content := range sc.content {
