@@ -303,7 +303,7 @@ func TestAFlatpakAppIsItsAppID(t *testing.T) {
 	if app, err := flatpakApp([]byte("[Instance]\nname=org.not.This\n")); err == nil {
 		t.Errorf("an info naming no application = %q", app)
 	}
-	self, err := programOf(uint32(os.Getpid()))
+	self, err := programOf(testProc, uint32(os.Getpid()))
 	exe, _ := os.Executable()
 	if err != nil || string(self) != exe {
 		t.Errorf("programOf(the test) = %q, %v, want %q", self, err, exe)

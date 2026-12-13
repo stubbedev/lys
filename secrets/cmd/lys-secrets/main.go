@@ -170,10 +170,15 @@ func run(o options) error {
 	defer release()
 	defer bw.Lock()
 
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("name lys-secrets' own program: %w", err)
+	}
 	dialogs := prompt.New(conn)
 	var agent atomic.Pointer[sshagent.Agent]
 	svc, err := service.Start(conn, service.Config{
 		Dir: filepath.Join(data, "lys-secrets"), KDF: keyring.DefaultKDF, Stretch: keyring.Argon2id, Prompter: dialogs,
+		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self),
 		Vault:     vaultCollection{bw: bw, folder: o.vaultFolder},
 		LockAfter: o.collectionLockAfter, ConfirmForeignReads: o.confirmForeignReads,
 		Locked: func(id string) {

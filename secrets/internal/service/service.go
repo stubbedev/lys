@@ -87,7 +87,13 @@ type Config struct {
 	// Stretch derives keys from passwords, off the service's lock.
 	Stretch  keyring.Stretch
 	Prompter Prompter
-	Now      func() time.Time
+	// Now is the wall clock.
+	Now func() time.Time
+	// Proc is where the processes behind callers are read, /proc on a host.
+	Proc string
+	// Self is lys-secrets' own program, the owner of the login secrets it
+	// stores for itself.
+	Self keyring.Owner
 	// Vault, when set, locks with LockService, and shows as a collection
 	// if it says so.
 	Vault Vault
@@ -187,14 +193,21 @@ type session struct {
 // the service never queues for it or replaces the owner. A failed Start
 // leaves nothing exported or watched on conn.
 func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
-	if cfg.Stretch == nil {
+	switch {
+	case cfg.Stretch == nil:
 		return nil, errors.New("start the secret service: no Stretch to derive keys with")
+	case cfg.Now == nil:
+		return nil, errors.New("start the secret service: no clock")
+	case cfg.Proc == "":
+		return nil, errors.New("start the secret service: no process directory to name callers from")
+	case cfg.Self == "":
+		return nil, errors.New("start the secret service: no program of its own to own its login secrets")
 	}
 	s := &Service{
 		conn: conn, cfg: cfg, disk: disk{dir: cfg.Dir, write: atomicfile.WriteFileDurable},
 		colls: map[string]*collection{}, reserved: map[string]struct{}{}, aliasOff: map[string]func(){},
 		sessions: map[dbus.ObjectPath]*session{}, prompts: map[dbus.ObjectPath]func(){},
-		peers: newPeers(conn), grants: map[string]map[itemRef]struct{}{},
+		peers: newPeers(conn, cfg.Proc), grants: map[string]map[itemRef]struct{}{},
 		signals: newSignalQueue(),
 	}
 	var err error
@@ -331,12 +344,7 @@ func (s *Service) Close() {
 	s.withdrawLocked()
 }
 
-func (s *Service) now() time.Time {
-	if s.cfg.Now != nil {
-		return s.cfg.Now()
-	}
-	return time.Now()
-}
+func (s *Service) now() time.Time { return s.cfg.Now() }
 
 // UnlockLogin unlocks the login collection with the password the user
 // logged in or unlocked the session with, creating it with that password

@@ -389,7 +389,7 @@ func TestUnlockingLetsTheAliasMove(t *testing.T) {
 func idleFixture(t *testing.T, after time.Duration, now func() time.Time) (*fixture, *dbus.Conn, dbus.ObjectPath) {
 	t.Helper()
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: keyring.Argon2id, Prompter: f.prompter, LockAfter: after, Now: now})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: keyring.Argon2id, Prompter: f.prompter, LockAfter: after, Now: now, Proc: testProc, Self: testSelf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestIdleCollectionsLockOnlyOnceUnused(t *testing.T) {
 }
 
 func TestAnIdleCollectionLocksByItself(t *testing.T) {
-	f, conn, item := idleFixture(t, 50*time.Millisecond, nil)
+	f, conn, item := idleFixture(t, 50*time.Millisecond, time.Now)
 	waittest.Until(t, f.loginLocked, "the idle collection to lock")
 	var secret Secret
 	err := conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".GetSecret", 0, openSession(t, conn)).Store(&secret)
@@ -482,7 +482,7 @@ func TestAnIdleCollectionLocksByItself(t *testing.T) {
 
 func TestANewEmptyCollectionLocksWhenIdleToo(t *testing.T) {
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: keyring.Argon2id, Prompter: f.prompter, LockAfter: 50 * time.Millisecond})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: keyring.Argon2id, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, LockAfter: 50 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}

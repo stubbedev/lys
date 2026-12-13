@@ -76,7 +76,7 @@ func newStallFixture(t *testing.T) *stallFixture {
 		}
 		return keyring.Argon2id(password, salt, kdf)
 	}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: stretch, Prompter: f.prompter})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, KDF: testKDF, Stretch: stretch, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf})
 	if err != nil {
 		t.Fatal(err)
 	}

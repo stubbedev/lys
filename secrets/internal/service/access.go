@@ -62,14 +62,16 @@ type itemRef struct {
 // clients identifies bus connections by the program behind them, once per
 // connection: a unique name is never reused on a bus.
 type peers struct {
+	proc        string
 	credentials func(ctx context.Context, sender string) (map[string]dbus.Variant, error)
 
 	mu    sync.Mutex
 	known map[string]peer
 }
 
-func newPeers(conn *dbus.Conn) *peers {
+func newPeers(conn *dbus.Conn, proc string) *peers {
 	return &peers{
+		proc:  proc,
 		known: map[string]peer{},
 		credentials: func(ctx context.Context, sender string) (map[string]dbus.Variant, error) {
 			var creds map[string]dbus.Variant
@@ -120,7 +122,7 @@ func (c *peers) lookUp(sender string) (peer, error) {
 		pidfd = int(fd)
 		defer func() { _ = unix.Close(pidfd) }()
 	}
-	program, err := programOf(pid)
+	program, err := programOf(c.proc, pid)
 	if err != nil {
 		return peer{pid: pid}, err
 	}
@@ -132,10 +134,10 @@ func (c *peers) lookUp(sender string) (peer, error) {
 	return peer{program: program, pid: pid}, nil
 }
 
-// programOf is the program process pid runs: a Flatpak app by its app id,
-// anything else by its executable.
-func programOf(pid uint32) (keyring.Owner, error) {
-	proc := filepath.Join("/proc", strconv.FormatUint(uint64(pid), 10))
+// programOf is the program process pid, under the process directory root,
+// runs: a Flatpak app by its app id, anything else by its executable.
+func programOf(root string, pid uint32) (keyring.Owner, error) {
+	proc := filepath.Join(root, strconv.FormatUint(uint64(pid), 10))
 	info, err := os.ReadFile(filepath.Join(proc, "root", ".flatpak-info")) //nolint:gosec // a path under /proc built from a pid
 	switch {
 	case err == nil:
