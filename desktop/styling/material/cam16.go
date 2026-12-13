@@ -36,7 +36,7 @@ func makeViewingConditions() viewingConditions {
 		float64(d*(100.0/bW)) + 1.0 - d,
 	}
 	k := 1.0 / (float64(5.0*adaptingLuminance) + 1.0)
-	k4 := k * k * k * k
+	k4 := float64(k * k * k * k)
 	k4F := 1.0 - k4
 	fl := float64(k4*adaptingLuminance) + float64(0.1*k4F*k4F*gomath.Cbrt(5.0*adaptingLuminance))
 	n := yFromLstar(backgroundLstar) / whitePointD65[1]

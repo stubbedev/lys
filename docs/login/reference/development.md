@@ -7,12 +7,13 @@ private D-Bus the tests use.
 | --- | --- |
 | `just check` | Release gates in order: vet, lint, no-fused, test, race, build. |
 | `just vet` | `go vet ./...` |
-| `just lint` | `golangci-lint fmt --diff` and `golangci-lint run` (`.golangci.yml`). |
-| `just no-fused` | Fail on float products fused into FMA. |
+| `just lint` | `just fmt-check` and `golangci-lint run` (`.golangci.yml`). |
+| `just fmt-check` | Fail on a float product added unrounded (`ci/fusefix -check`) and on unformatted sources (`golangci-lint fmt --diff`). |
+| `just no-fused` | Fail on float products fused into FMA; `just fmt` rounds them. |
 | `just test [args]` | `go test -shuffle=on ./...` |
 | `just race` | Tests under the race detector. |
 | `just build` | Compile every package. |
-| `just fmt` | Format all Go sources (gofumpt, gci). |
+| `just fmt` | Round every float product before it is added (`ci/fusefix`), then format all Go sources (gofumpt, gci). |
 | `just dist` | Release binary in `dist/`, pure Go, with the standard loader and the wordlist notice. |
 | `just distro-vm <debian\|fedora>` | Build, install and log in through the `.deb` or `.rpm` in a cloud VM (KVM, guest network). |
 

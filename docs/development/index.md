@@ -157,6 +157,20 @@ architecture, under `-race` on x86_64 and plainly on aarch64. The price is
 that polkit's and splash's tests, which have no race suite, run on aarch64
 alone, and that no CI job runs the other components' tests plainly on
 x86_64.
+Every component that runs `no-fused` checks the same rule on x86_64 in its
+formatting gate (`fmt-check`, which `lint` runs where a component has no
+`fmt-check` gate): `ci/fusefix -check` type-checks the component's packages
+with `go/types` as `no-fused` compiles them (linux/arm64, no cgo, no tests)
+and names every float product, or quotient by a constant power of two, that
+reaches an addition or subtraction unrounded: directly, by a compound
+assignment, through the locals it is assigned to (closures that capture them
+included), or as what a function of the same package returns from its one
+`return`, in 1 to 3 s a component.
+`just fmt` runs it without `-check` before the formatter, converting each such
+product to its own type ([Determinism](/lib/development#determinism)).
+`no-fused` stays the gate behind it: the compiler also fuses a product passed
+to an inlined call, one an inlined call of another package returns and one a
+struct field or a complex number holds, which the fixer does not follow.
 `go-jobs` lists, per runner, the Go jobs: each a list of
 targets run together by one `just gates`. On every push and pull request the
 plan job runs `ci/affected`, which takes the changed files, adds every

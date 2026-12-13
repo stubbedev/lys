@@ -10,9 +10,10 @@ or `nix develop .#settings`.
 | `just docker [recipe]` | Run a recipe (default `check`) in a container away from the desktop session |
 | `just check` | `vet`, `lint`, `no-fused`, `test`, `race`, `build`, in order |
 | `just vet` | `go vet` |
-| `just lint` | `golangci-lint` formatting check and lints |
-| `just fmt` | Format every Go source |
-| `just no-fused` | Fail on float products fused into an FMA on arm64 |
+| `just lint` | `just fmt-check` and `golangci-lint`'s lints |
+| `just fmt-check` | Fail on a float product added unrounded (`ci/fusefix -check`) and on unformatted sources |
+| `just fmt` | Round every float product before it is added (`ci/fusefix`), then format every Go source |
+| `just no-fused` | Fail on float products fused into an FMA on arm64; `just fmt` rounds them |
 | `just test` | The tests, including the end-to-end test against a headless lys-wm |
 | `just race` | The tests under the race detector |
 | `just build` | Compile-check every package |

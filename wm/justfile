@@ -306,13 +306,18 @@ dist:
 generate:
     go generate ./internal/scanner
 
-# Format every Go source in place with the formatters in .golangci.yml.
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires (ci/fusefix), then format every Go source in place with the
+# formatters in .golangci.yml.
 fmt:
+    go run ../ci/fusefix ./...
     golangci-lint fmt ./...
 
-# The formatting gate: fail, showing the diff, when any source is not
+# The formatting gate: fail, naming each product, when a float product reaches
+# an addition unrounded, and, showing the diff, when any source is not
 # formatted.
 fmt-check:
+    go run ../ci/fusefix -check ./...
     golangci-lint fmt --diff ./...
 
 # Fail when a reachable dependency has a known vulnerability.

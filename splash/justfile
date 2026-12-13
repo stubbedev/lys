@@ -18,7 +18,7 @@ no-fused:
     no-fused
 
 # Lint every package; settings live in .golangci.yml.
-lint:
+lint: fmt-check
     golangci-lint run
 
 # Run the test suite for every package.
@@ -33,9 +33,17 @@ build:
 plymouth-client:
     nix build --no-link -L .#checks.{{ arch() }}-{{ os() }}.splash-plymouth-client
 
-# Format every Go source in place with gofmt.
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires (ci/fusefix), then format every Go source in place with
+# gofmt.
 fmt:
+    go run ../ci/fusefix ./...
     gofmt -w .
+
+# Fail, naming each product, when a float product reaches an addition
+# unrounded.
+fmt-check:
+    go run ../ci/fusefix -check ./...
 
 # Install the compat output into Ubuntu as the install guide says, build an
 # initramfs-tools image there, and check it holds the splash, the plymouth and

@@ -19,8 +19,7 @@ no-fused:
     no-fused
 
 # (settings in .golangci.yml).
-lint:
-    golangci-lint fmt --diff
+lint: fmt-check
     golangci-lint run
 
 # Run the test suite in a random order, so a test that leans on state an
@@ -44,9 +43,19 @@ dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-login
     install -m 0644 "../desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE" dist/
 
-# Format every Go source in place (gofumpt and gci via golangci-lint).
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires (ci/fusefix), then format every Go source in place
+# (gofumpt and gci via golangci-lint).
 fmt:
+    go run ../ci/fusefix ./...
     golangci-lint fmt
+
+# The formatting gate: fail, naming each product, when a float product reaches
+# an addition unrounded, and, showing the diff, when any source is not
+# formatted.
+fmt-check:
+    go run ../ci/fusefix -check ./...
+    golangci-lint fmt --diff
 
 # The greeter under the lys-login daemon in one NixOS VM (needs KVM): a login
 # with a wrong and a right password, the hand-over to the session, and the

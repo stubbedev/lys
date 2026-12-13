@@ -7,7 +7,7 @@
 
 | Recipe | Runs |
 | --- | --- |
-| `just fmt-check` | Formatting check (gofumpt, gci) |
+| `just fmt-check` | Formatting check: every float product rounded before it is added (`ci/fusefix`), gofumpt, gci |
 | `just check` | `vet`, `lint`, `no-fused`, `test`, `build` |
 | `just race` | Tests under the race detector |
 | `just gpu` | GPU tests on lavapipe |
@@ -17,7 +17,7 @@ Other recipes:
 
 | Recipe | Runs |
 | --- | --- |
-| `just fmt` | Format Go sources |
+| `just fmt` | Round float products before they are added, then format Go sources |
 | `just gpu-host` | Every GPU path on the host's GPU under the validation layer, including the encoder and dmabuf capture |
 | `just docker [recipe] [memory]` | A recipe (default `gates`, memory `10g`) in a container with the dev shell's store paths, the checkout, GPU render nodes and host drivers, but no display, session bus or runtime dir |
 | `just generate` | Rebuild shaders, Wayland bindings and keysym tables |
@@ -40,7 +40,11 @@ architecture, so one golden serves all. Two rules enforce this:
 - Go may fuse `x*y + z` into an FMA (arm64 does, amd64 does not). Write
   `float64(x*y) + z` wherever a product, or a division by a constant power of
   two, feeds an addition or subtraction, including across statements.
-  `just no-fused` compiles for arm64 and fails on any FMA instruction.
+  `just fmt` writes these conversions (`ci/fusefix`) and `just fmt-check`
+  fails where one is missing, on any architecture. `just no-fused` compiles
+  for arm64 and fails on any FMA instruction; it stays a gate for the fusions
+  the fixer does not follow, such as a product passed to an inlined call or
+  kept in a struct field.
 - Use [gomath](/lib/third-party/gomath) for trigonometry, exponentials, logarithms,
   `Pow`, `Cbrt`, `Hypot`, `Erf` and `Erfc`. The linter rejects `math`'s versions
   outside tests.

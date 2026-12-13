@@ -65,15 +65,19 @@ generate:
 protocols-fetch:
     go run ./protocols/cmd/fetch-protocols
 
-# Format every Go source in place: gofumpt and gci as configured in
-# .golangci.yml, which also excludes third_party/ (upstream code carried
-# verbatim) and generated files.
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires, third_party/ included (ci/fusefix), then format every Go
+# source in place: gofumpt and gci as configured in .golangci.yml, which also
+# excludes third_party/ (upstream code carried verbatim) and generated files.
 fmt:
+    go run ../ci/fusefix ./...
     golangci-lint fmt ./...
 
-# The formatting gate: fail, showing the diff, when any source is not
+# The formatting gate: fail, naming each product, when a float product reaches
+# an addition unrounded, and, showing the diff, when any source is not
 # formatted.
 fmt-check:
+    go run ../ci/fusefix -check ./...
     golangci-lint fmt --diff ./...
 
 # The GPU tests on lavapipe, Mesa's CPU Vulkan driver, so they gate
