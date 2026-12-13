@@ -16,9 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/clib"
 )
 
-// libpamCandidates is where libpam is looked up.
-var libpamCandidates = clib.SystemCandidates("libpam.so.0")
-
 // libcCandidates holds the C heap allocator PAM frees our responses
 // with: responses must be malloc'd memory.
 var libcCandidates = []string{"libc.so.6"}
@@ -81,7 +78,7 @@ func CheckLibrary() error {
 }
 
 func bindLibpam() (*libpam, error) {
-	pam, err := clib.Open(libpamCandidates)
+	pam, err := clib.Open(clib.SystemCandidates("libpam.so.0"))
 	if err != nil {
 		return nil, fmt.Errorf("load libpam: %w", err)
 	}
@@ -120,7 +117,7 @@ var conversations = struct {
 	sync.Mutex
 	next uintptr
 	m    map[uintptr]Converse
-}{m: make(map[uintptr]Converse)}
+}{}
 
 // pamConverseTrampoline is the C conversation function:
 // int conv(int num_msg, const struct pam_message **msg,
@@ -183,6 +180,9 @@ func Start(service, user, confdir string, converse Converse) (*Txn, error) {
 		return nil, errors.New("libpam has no pam_start_confdir")
 	}
 	conversations.Lock()
+	if conversations.m == nil {
+		conversations.m = map[uintptr]Converse{}
+	}
 	conversations.next++
 	key := conversations.next
 	conversations.m[key] = converse

@@ -50,8 +50,9 @@ func (d Dict) Get(key string) (any, bool) {
 // UID is a keyed archiver's reference to an object.
 type UID uint64
 
-// epoch is the moment a property list's dates count from.
-var epoch = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+// epoch is the moment a property list's dates count from, 2001-01-01
+// UTC, in Unix seconds.
+const epoch = 978307200
 
 // Parse reads a binary property list's top object: nil, a bool, an
 // int64 (an unsigned 64-bit one as its bits), a float64, a time.Time, []byte, a
@@ -148,7 +149,7 @@ func (p *parser) object(i uint64, depth int) (any, error) {
 			if math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e15 {
 				return nil, fmt.Errorf("%w: object %d a date out of range", ErrInvalid, i)
 			}
-			return epoch.Add(time.Duration(float64(f * float64(time.Second)))), nil
+			return time.Unix(epoch, 0).UTC().Add(time.Duration(float64(f * float64(time.Second)))), nil
 		}
 		return f, nil
 	case 0x8:

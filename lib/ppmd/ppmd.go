@@ -26,14 +26,19 @@ const (
 var (
 	ppmdInitBinEsc = [8]uint16{0x3cdd, 0x1f3f, 0x59bf, 0x48f3, 0x64a1, 0x5abc, 0x6632, 0x6051}
 	ppmdExpEscape  = [16]byte{25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2}
-	ppmdIndx2Units [ppmdIndexes]uint32
-	ppmdUnits2Indx [128]int
-	ppmdNS2Indx    [256]byte
-	ppmdNS2BSIndx  [256]byte
-	ppmdHB2Flag    [256]byte
 )
 
-func init() {
+// ppmdTables are the unit and statistics index tables a model reads,
+// the same for every model: filled when a model starts.
+type ppmdTables struct {
+	indx2Units [ppmdIndexes]uint32
+	units2Indx [128]int
+	ns2Indx    [256]byte
+	ns2BSIndx  [256]byte
+	hb2Flag    [256]byte
+}
+
+func (t *ppmdTables) fill() {
 	k := 0
 	for i := range ppmdIndexes {
 		step := 4
@@ -41,24 +46,24 @@ func init() {
 			step = i/4 + 1
 		}
 		for range step {
-			ppmdUnits2Indx[k] = i
+			t.units2Indx[k] = i
 			k++
 		}
-		ppmdIndx2Units[i] = uint32(k)
+		t.indx2Units[i] = uint32(k)
 	}
-	ppmdNS2BSIndx[0], ppmdNS2BSIndx[1] = 0, 2
+	t.ns2BSIndx[0], t.ns2BSIndx[1] = 0, 2
 	for n := 2; n < 11; n++ {
-		ppmdNS2BSIndx[n] = 4
+		t.ns2BSIndx[n] = 4
 	}
 	for n := 11; n < 256; n++ {
-		ppmdNS2BSIndx[n] = 6
+		t.ns2BSIndx[n] = 6
 	}
 	for n := range 3 {
-		ppmdNS2Indx[n] = byte(n)
+		t.ns2Indx[n] = byte(n)
 	}
 	m, step, left := 3, 1, 1
 	for n := 3; n < 256; n++ {
-		ppmdNS2Indx[n] = byte(m)
+		t.ns2Indx[n] = byte(m)
 		if left--; left == 0 {
 			step++
 			left = step
@@ -66,7 +71,7 @@ func init() {
 		}
 	}
 	for n := 0x40; n < 256; n++ {
-		ppmdHB2Flag[n] = 8
+		t.hb2Flag[n] = 8
 	}
 }
 
@@ -124,6 +129,7 @@ type Model struct {
 	binSumm [128][64]uint16
 	see     [25][16]ppmdSee
 	dummy   ppmdSee
+	t       ppmdTables
 }
 
 // The heap's fields.
@@ -166,15 +172,15 @@ func (p *Model) removeNode(indx int) uint32 {
 }
 
 func (p *Model) splitBlock(ptr uint32, oldIndx, newIndx int) {
-	diff := ppmdIndx2Units[oldIndx] - ppmdIndx2Units[newIndx]
-	ptr += ppmdIndx2Units[newIndx] * ppmdUnit
-	if i := ppmdUnits2Indx[diff-1]; ppmdIndx2Units[i] != diff {
+	diff := p.t.indx2Units[oldIndx] - p.t.indx2Units[newIndx]
+	ptr += p.t.indx2Units[newIndx] * ppmdUnit
+	if i := p.t.units2Indx[diff-1]; p.t.indx2Units[i] != diff {
 		i--
 		p.insertNode(ptr, i)
-		ptr += ppmdIndx2Units[i] * ppmdUnit
-		diff -= ppmdIndx2Units[i]
+		ptr += p.t.indx2Units[i] * ppmdUnit
+		diff -= p.t.indx2Units[i]
 	}
-	p.insertNode(ptr, ppmdUnits2Indx[diff-1])
+	p.insertNode(ptr, p.t.units2Indx[diff-1])
 }
 
 // The glue list: blocks as Stamp, NU, next and prev, doubly linked
@@ -207,7 +213,7 @@ func (p *Model) glueFreeBlocks() {
 			b := p.removeNode(i)
 			p.insertAt(b, s0)
 			p.setU16(b, ppmdFreeStamp)
-			p.setU16(b+2, ppmdIndx2Units[i])
+			p.setU16(b+2, p.t.indx2Units[i])
 		}
 	}
 	for b := p.next(s0); b != s0; b = p.next(b) {
@@ -226,10 +232,10 @@ func (p *Model) glueFreeBlocks() {
 		for ; sz > 128; sz, b = sz-128, b+128*ppmdUnit {
 			p.insertNode(b, ppmdIndexes-1)
 		}
-		i := ppmdUnits2Indx[sz-1]
-		if ppmdIndx2Units[i] != sz {
+		i := p.t.units2Indx[sz-1]
+		if p.t.indx2Units[i] != sz {
 			i--
-			k := sz - ppmdIndx2Units[i]
+			k := sz - p.t.indx2Units[i]
 			p.insertNode(b+(sz-k)*ppmdUnit, int(k)-1)
 		}
 		p.insertNode(b, i)
@@ -248,7 +254,7 @@ func (p *Model) allocUnitsRare(indx int) uint32 {
 	for {
 		if i++; i == ppmdIndexes {
 			p.glueCount--
-			n := ppmdIndx2Units[indx] * ppmdUnit
+			n := p.t.indx2Units[indx] * ppmdUnit
 			if p.unitsStart-p.text > n {
 				p.unitsStart -= n
 				return p.unitsStart
@@ -265,11 +271,11 @@ func (p *Model) allocUnitsRare(indx int) uint32 {
 }
 
 func (p *Model) allocUnits(nu uint32) uint32 {
-	indx := ppmdUnits2Indx[nu-1]
+	indx := p.t.units2Indx[nu-1]
 	if p.freeList[indx] != 0 {
 		return p.removeNode(indx)
 	}
-	n := ppmdIndx2Units[indx] * ppmdUnit
+	n := p.t.indx2Units[indx] * ppmdUnit
 	if p.hiUnit-p.loUnit >= n {
 		b := p.loUnit
 		p.loUnit += n
@@ -290,7 +296,7 @@ func (p *Model) allocContext() uint32 {
 }
 
 func (p *Model) expandUnits(old, oldNU uint32) uint32 {
-	i0, i1 := ppmdUnits2Indx[oldNU-1], ppmdUnits2Indx[oldNU]
+	i0, i1 := p.t.units2Indx[oldNU-1], p.t.units2Indx[oldNU]
 	if i0 == i1 {
 		return old
 	}
@@ -303,7 +309,7 @@ func (p *Model) expandUnits(old, oldNU uint32) uint32 {
 }
 
 func (p *Model) shrinkUnits(old, oldNU, newNU uint32) uint32 {
-	i0, i1 := ppmdUnits2Indx[oldNU-1], ppmdUnits2Indx[newNU-1]
+	i0, i1 := p.t.units2Indx[oldNU-1], p.t.units2Indx[newNU-1]
 	if i0 == i1 {
 		return old
 	}
@@ -324,6 +330,7 @@ func (p *Model) Start(size uint32, maxOrder int) {
 		p.heap = make([]byte, 1+size+2*ppmdUnit)
 		p.size = size
 	}
+	p.t.fill()
 	p.sentinel = 1 + size + ppmdUnit
 	p.maxOrder = maxOrder
 	p.escCount = 1
@@ -636,7 +643,7 @@ func (p *Model) rescale() {
 					break
 				}
 			}
-			p.insertNode(stats, ppmdUnits2Indx[((oldNS+1)>>1)-1])
+			p.insertNode(stats, p.t.units2Indx[((oldNS+1)>>1)-1])
 			p.foundState = p.oneState(c)
 			copy(p.heap[p.foundState:p.foundState+6], tmp[:])
 			return
@@ -732,7 +739,7 @@ func (p *Model) decodeSymbol1() bool {
 			return true
 		}
 	}
-	p.hiBitsFlag = uint32(ppmdHB2Flag[p.sym(p.foundState)])
+	p.hiBitsFlag = uint32(p.t.hb2Flag[p.sym(p.foundState)])
 	p.rc.Decode(hi, scale-hi)
 	p.numMasked = p.numStats(c)
 	p.foundState = 0
@@ -762,8 +769,8 @@ func (p *Model) update1(s uint32) {
 func (p *Model) decodeBinSymbol() {
 	c := p.minContext
 	rs := p.oneState(c)
-	p.hiBitsFlag = uint32(ppmdHB2Flag[p.sym(p.foundState)])
-	idx := p.prevSuccess + uint32(ppmdNS2BSIndx[p.numStats(p.suffix(c))-1]) + p.hiBitsFlag + 2*uint32(ppmdHB2Flag[p.sym(rs)]) + uint32((p.runLength>>26)&0x20)
+	p.hiBitsFlag = uint32(p.t.hb2Flag[p.sym(p.foundState)])
+	idx := p.prevSuccess + uint32(p.t.ns2BSIndx[p.numStats(p.suffix(c))-1]) + p.hiBitsFlag + 2*uint32(p.t.hb2Flag[p.sym(rs)]) + uint32((p.runLength>>26)&0x20)
 	bs := &p.binSumm[p.freq(rs)-1][idx]
 	if p.rc.DecodeBit(uint32(*bs), ppmdBinScale) == 0 {
 		p.foundState = rs
@@ -801,7 +808,7 @@ func (p *Model) decodeSymbol2() bool {
 		if p.numMasked > diff {
 			i += 4
 		}
-		see = &p.see[ppmdNS2Indx[diff-1]][i+int(p.hiBitsFlag)]
+		see = &p.see[p.t.ns2Indx[diff-1]][i+int(p.hiBitsFlag)]
 		scale = see.mean()
 	} else {
 		see, scale = &p.dummy, 1

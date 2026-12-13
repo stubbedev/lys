@@ -594,8 +594,9 @@ const (
 	formatTimeSpan   = 268
 )
 
-// iworkEpoch is the moment a cell's dates count seconds from.
-var iworkEpoch = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+// iworkEpoch is the moment a cell's dates count seconds from, 2001-01-01
+// UTC, in Unix seconds.
+const iworkEpoch = 978307200
 
 // formatValue is the text of a cell's value in its format: a number in
 // its decimal places, with thousands separated, a currency's symbol or
@@ -616,7 +617,7 @@ func formatValue(v cellValue, f Msg) string {
 		return "FALSE"
 	case v.kind == cellDate || typ == formatDateTime:
 		pattern, _ := r.str(f, 14)
-		return formatDate(iworkEpoch.Add(time.Duration(v.number*float64(time.Second))), pattern)
+		return formatDate(time.Unix(iworkEpoch, 0).UTC().Add(time.Duration(v.number*float64(time.Second))), pattern)
 	case v.kind == cellDuration || typ == formatTimeSpan:
 		return formatDuration(v.number)
 	}
