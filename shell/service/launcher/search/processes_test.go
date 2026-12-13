@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -159,7 +160,7 @@ func TestEndingAProcessAsksFirst(t *testing.T) {
 }
 
 func TestProcessesAreOnlyAPicker(t *testing.T) {
-	e, s := controlRoot(t, Deps{}, config.SearchProcesses)
+	e, s := controlRoot(t, Deps{Getenv: os.Getenv, Now: time.Now}, config.SearchProcesses)
 	e.SetQuery("kill process", 1)
 	until(t, s, "#Commands", "Kill Process")
 	e.SetQuery("sleep", 2)
@@ -167,7 +168,7 @@ func TestProcessesAreOnlyAPicker(t *testing.T) {
 }
 
 func TestWithoutTheProviderThereIsNoPicker(t *testing.T) {
-	e, s := controlRoot(t, Deps{}, config.SearchCalculator)
+	e, s := controlRoot(t, Deps{Getenv: os.Getenv, Now: time.Now}, config.SearchCalculator)
 	e.SetQuery("kill process", 1)
 	until(t, s)
 }

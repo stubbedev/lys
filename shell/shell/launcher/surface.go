@@ -251,7 +251,7 @@ func New(d Deps) *Surface {
 	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
-	s.files.open, s.files.home = d.OpenFileIndex, d.Home
+	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv
 	s.openFrecency = s.sources.Frecency(func() (*search.Frecency, error) { return s.d.OpenFrecency() })
 	return s
 }

@@ -359,7 +359,7 @@ func rootOver(t *testing.T, env Env, index *BrowserIndex, providers ...config.La
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = providers
 	s := &sink{}
-	return startLevel(t, s, NewRoot(cfg, config.DefaultsPower(), Deps{Env: env, Browser: index}, t.TempDir()), nil), s
+	return startLevel(t, s, NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: env, Browser: index}, t.TempDir()), nil), s
 }
 
 func TestBrowserRowsAtTheRoot(t *testing.T) {
@@ -403,7 +403,7 @@ func TestLeftOutOfTheConfigNothingIsRead(t *testing.T) {
 func TestWithoutAnIndexNoBrowserProviders(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchBookmarks, config.SearchVisited}
-	if root := NewRoot(cfg, config.DefaultsPower(), Deps{}, t.TempDir()); len(root.Providers) != 0 {
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now}, t.TempDir()); len(root.Providers) != 0 {
 		t.Errorf("providers = %+v", root.Providers)
 	}
 }

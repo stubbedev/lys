@@ -108,7 +108,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	}
 	extras := panelExtras{
 		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), windows: deps.Windows,
-		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji,
+		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -156,6 +156,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		controls := controlSourcesOf(ctx)
 		controls.wallpaper = extras.openWallpapers
 		d := search.Deps{
+			Getenv:        ctx.Getenv,
+			Now:           extras.now,
 			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
 			Windows:       extras.windows,
 			Browser:       extras.browser,
@@ -181,7 +183,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // panelExtras is what the search panel draws on beyond the module
 // context: the browsers' bookmarks and history, the currency rates and
 // the compositor's windows (each nil without one), the clipboard history
-// and the vault mode (nil without them), and how to open the wallpaper
+// and the vault mode (nil without them), the clock, and how to open the wallpaper
 // picker (nil without one).
 type panelExtras struct {
 	browser        *search.BrowserIndex
@@ -190,6 +192,7 @@ type panelExtras struct {
 	clipboard      modes.ClipboardHistory
 	vault          func() engine.Mode
 	emoji          func() []modes.Emoji
+	now            func() time.Time
 	openWallpapers func()
 }
 

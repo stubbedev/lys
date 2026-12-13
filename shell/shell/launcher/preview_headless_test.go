@@ -76,6 +76,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Getenv:  os.Getenv,
 		Emoji:   modes.EmojiTable(os.Getenv),
 		Now:     time.Now,
 		Home:    home,
@@ -96,7 +97,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Clipboard: newLauncherClipboard(t, t.Cleanup, [2]string{"application/x-thing", "12345"}, [2]string{"text/plain", previewCode}),
 		Search: func() search.Deps {
-			return search.Deps{Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}, Open: func(string) error { return nil }}}
+			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}, Open: func(string) error { return nil }}}
 		},
 	})
 	var editor *widget.Label

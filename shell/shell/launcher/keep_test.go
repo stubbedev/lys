@@ -86,6 +86,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	h := newPanelHarness(t)
 	var watched [][]string
 	h.s = New(Deps{
+		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
 		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,

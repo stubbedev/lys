@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -68,6 +69,8 @@ func newPanelHarness(t *testing.T) *panelHarness {
 	h.cfg.Launcher.Search.Snippets = []config.LauncherSnippet{{Name: "Signature", Text: "Yours\ntruly"}}
 	h.s.d.Search = func() search.Deps {
 		return search.Deps{
+			Getenv: os.Getenv,
+			Now:    time.Now,
 			Env: search.Env{
 				Spawn:      func(argv []string) { ph.record(strings.Join(argv, " ")) },
 				SpawnShell: func(line string) { ph.record(line) },

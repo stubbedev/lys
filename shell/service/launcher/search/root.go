@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,6 +55,11 @@ type Deps struct {
 	Sources *Sources
 	// Files is the shell's file index; nil offers no files.
 	Files FileIndex
+	// Getenv reads the session's environment: where the sources'
+	// directories and the compositor's socket are found.
+	Getenv func(string) string
+	// Now is the clock the calculator's dates are read by.
+	Now func() time.Time
 }
 
 // frecencyFileName is where the session remembers uses, under the state
@@ -71,14 +75,14 @@ func FrecencyPath() (string, bool) {
 	return filepath.Join(dir, frecencyFileName), true
 }
 
-// rootEnv is the environment the root's directories are found in: the
-// process's, with home for its HOME.
-func rootEnv(home string) xdg.Env {
+// rootEnv is the environment the root's directories are found in:
+// getenv's, with home for its HOME.
+func rootEnv(getenv func(string) string, home string) xdg.Env {
 	return func(name string) string {
 		if name == "HOME" {
 			return home
 		}
-		return os.Getenv(name)
+		return getenv(name)
 	}
 }
 
@@ -87,7 +91,7 @@ func rootEnv(home string) xdg.Env {
 // the configuration nor the environment names is left out, and logged.
 func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, home string) *Level {
 	has := func(p config.LauncherSearchProvider) bool { return slices.Contains(cfg.Providers, p) }
-	env := rootEnv(home)
+	env := rootEnv(d.Getenv, home)
 	root := &Level{Placeholder: i18n.T("launcher-placeholder-search")}
 	add := func(p config.LauncherSearchProvider, make func() Provider) {
 		if has(p) {
@@ -95,7 +99,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
-		return NewCalculator(i18n.Shell(), d.Rates, answer.NewCurrencyParser(sessionLanguage()), answer.NewZones(time.LoadLocation), time.Now)
+		return NewCalculator(i18n.Shell(), d.Rates, answer.NewCurrencyParser(sessionLanguage()), answer.NewZones(time.LoadLocation), d.Now)
 	})
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
 	var keys []string
@@ -145,7 +149,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	levels := PickerLevels{}
 	if has(config.SearchProcesses) {
-		levels.Processes = processesLevel
+		levels.Processes = func() *Level { return processesLevel(d.Getenv) }
 	}
 	if d.Browser != nil {
 		if has(config.SearchBookmarks) {
@@ -195,8 +199,8 @@ func commandsDir(configured, home string, env xdg.Env) (string, error) {
 
 // IndexConfig is what the shell's file index covers: the configured
 // roots, home without any, their exclusions, and the desktop's recent
-// files under the XDG data home.
-func IndexConfig(cfg config.LauncherSearchConfig, home string) (fileindex.Config, error) {
+// files under the XDG data home getenv names.
+func IndexConfig(cfg config.LauncherSearchConfig, getenv func(string) string, home string) (fileindex.Config, error) {
 	roots := make([]string, 0, max(len(cfg.FileRoots), 1))
 	for _, r := range cfg.FileRoots {
 		roots = append(roots, xdg.ExpandHome(r, home))
@@ -204,7 +208,7 @@ func IndexConfig(cfg config.LauncherSearchConfig, home string) (fileindex.Config
 	if len(roots) == 0 {
 		roots = []string{home}
 	}
-	recent, err := recentfiles.DefaultPath(rootEnv(home))
+	recent, err := recentfiles.DefaultPath(rootEnv(getenv, home))
 	if err != nil {
 		return fileindex.Config{}, fmt.Errorf("no list of recent files: %w", err)
 	}

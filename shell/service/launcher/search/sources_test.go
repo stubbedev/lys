@@ -340,7 +340,7 @@ func TestDesktopFilesAreParsedOnlyInTheFirstSession(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchApps}
 	root := func() *Level {
-		l := NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}, Sources: src}, t.TempDir())
+		l := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, Sources: src}, t.TempDir())
 		l.Query = "zebra"
 		return l
 	}
@@ -373,13 +373,13 @@ func TestARootWithoutASourceStopsItsWatch(t *testing.T) {
 	src := NewSources(w.watch, time.Now)
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchApps}
-	NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}, Sources: src}, t.TempDir())
-	NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}, Sources: src}, t.TempDir())
+	NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, Sources: src}, t.TempDir())
+	NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, Sources: src}, t.TempDir())
 	if len(w.paths) != 1 || w.stopped != 0 {
 		t.Fatalf("watches %d stopped %d, want one kept across roots", len(w.paths), w.stopped)
 	}
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchWeb}
-	NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}, Sources: src}, t.TempDir())
+	NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, Sources: src}, t.TempDir())
 	if w.stopped != 1 {
 		t.Errorf("stopped %d, want the apps' watch gone with the apps", w.stopped)
 	}

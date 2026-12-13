@@ -1,10 +1,12 @@
 package search
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -24,7 +26,7 @@ func setXDGHomes(t *testing.T, configHome, cacheHome, dataHome string) {
 func TestTheRootsDirectoriesFollowXDG(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	home, configHome, cacheHome, dataHome := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
-	env := rootEnv(home)
+	env := rootEnv(os.Getenv, home)
 	for name, tc := range map[string]struct {
 		configHome, cacheHome, dataHome string
 		commands, recent                string
@@ -44,7 +46,7 @@ func TestTheRootsDirectoriesFollowXDG(t *testing.T) {
 		if dir, err := commandsDir("", home, env); err != nil || dir != tc.commands {
 			t.Errorf("%s: commands in %q (%v), want %q", name, dir, err, tc.commands)
 		}
-		ic, err := IndexConfig(cfg, home)
+		ic, err := IndexConfig(cfg, os.Getenv, home)
 		if err != nil || ic.RecentPath != tc.recent || !slices.Equal(ic.Roots, []string{home}) {
 			t.Errorf("%s: roots %q, recent files %q (%v), want %q and %q", name, ic.Roots, ic.RecentPath, err, home, tc.recent)
 		}
@@ -63,18 +65,29 @@ func TestARootWithoutItsDirectoriesLeavesTheirSourcesOut(t *testing.T) {
 	logged := logtest.Capture(t)
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchScripts, config.SearchFiles, config.SearchWeb}
-	root := NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}}, "")
+	root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, "")
 	if len(root.Providers) != 1 {
 		t.Errorf("%d providers without a home, want the web search alone", len(root.Providers))
 	}
 	if want := "launcher: no scripts: no commands directory"; !strings.Contains(logged.String(), want) {
 		t.Errorf("logged %q, want %q", logged.String(), want)
 	}
-	if _, err := IndexConfig(cfg, ""); err == nil {
+	if _, err := IndexConfig(cfg, os.Getenv, ""); err == nil {
 		t.Error("an index without a directory of recent files was configured")
 	}
 	cfg.CommandsDir = t.TempDir()
-	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Env: Env{}}, ""); len(root.Providers) != 2 {
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, ""); len(root.Providers) != 2 {
 		t.Errorf("%d providers with a configured commands directory, want the scripts and the web search", len(root.Providers))
+	}
+}
+
+func TestTheRootReadsTheEnvironmentItIsGivenWithItsHome(t *testing.T) {
+	given := map[string]string{"XDG_DATA_HOME": "/given/data", "HOME": "/elsewhere"}
+	env := rootEnv(func(k string) string { return given[k] }, "/h")
+	if got := env("XDG_DATA_HOME"); got != "/given/data" {
+		t.Errorf("XDG_DATA_HOME reads %q, want the given environment's", got)
+	}
+	if got := env("HOME"); got != "/h" {
+		t.Errorf("HOME reads %q, want the root's home over the environment's", got)
 	}
 }

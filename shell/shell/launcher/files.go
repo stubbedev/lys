@@ -15,16 +15,17 @@ import (
 // shell's lifetime, so typing reads memory, and opened again once the
 // roots it covers change. It is touched only on the UI loop.
 type fileIndex struct {
-	open  func(fileindex.Config) (*fileindex.Index, error)
-	home  string
-	key   string
-	index *fileindex.Index
+	open   func(fileindex.Config) (*fileindex.Index, error)
+	home   string
+	getenv func(string) string
+	key    string
+	index  *fileindex.Index
 }
 
 // get is the index over cfg's roots; nil when it cannot be opened, which
 // is logged once for those roots.
 func (f *fileIndex) get(cfg config.LauncherSearchConfig) search.FileIndex {
-	ic, err := search.IndexConfig(cfg, f.home)
+	ic, err := search.IndexConfig(cfg, f.getenv, f.home)
 	key := fmt.Sprintf("%q\x00%q\x00%q", ic.Roots, ic.Rules.Exclude, ic.RecentPath)
 	if key == f.key {
 		if f.index == nil {

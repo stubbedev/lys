@@ -281,12 +281,13 @@ func (p *Processes) Actions(e Entry) []Action {
 	}
 }
 
-// processesLevel lists what can be ended.
-func processesLevel() *Level {
+// processesLevel lists what can be ended, the compositor found through
+// the socket getenv names.
+func processesLevel(getenv func(string) string) *Level {
 	return &Level{Title: i18n.T("launcher-picker-processes"), Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&Processes{
 		root: procDir,
 		compositor: func(ctx context.Context) (int, error) {
-			return waylandCompositorPid(ctx, os.Getenv("XDG_RUNTIME_DIR"), os.Getenv("WAYLAND_DISPLAY"))
+			return waylandCompositorPid(ctx, getenv("XDG_RUNTIME_DIR"), getenv("WAYLAND_DISPLAY"))
 		},
 	}}}
 }

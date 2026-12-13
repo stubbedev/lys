@@ -3,8 +3,10 @@ package search
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -80,7 +82,7 @@ func someControls(titles ...string) func(context.Context) []Control {
 }
 
 func TestControlGroupsFollowTheConfig(t *testing.T) {
-	d := Deps{Toggles: someControls("Toggle Thing"), Media: someControls("Media Thing"), Capture: someControls("Capture Thing")}
+	d := Deps{Getenv: os.Getenv, Now: time.Now, Toggles: someControls("Toggle Thing"), Media: someControls("Media Thing"), Capture: someControls("Capture Thing")}
 	e, s := controlRoot(t, d, config.SearchToggles, config.SearchCapture)
 	e.SetQuery("thing", 1)
 	until(t, s, "#Commands", "Toggle Thing", "Capture Thing")
@@ -89,13 +91,13 @@ func TestControlGroupsFollowTheConfig(t *testing.T) {
 func TestAGroupWithoutItsServiceOffersNothing(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchToggles, config.SearchMedia, config.SearchCapture}
-	if root := NewRoot(cfg, config.DefaultsPower(), Deps{}, t.TempDir()); len(root.Providers) != 0 {
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now}, t.TempDir()); len(root.Providers) != 0 {
 		t.Errorf("providers = %+v", root.Providers)
 	}
 }
 
 func TestControlsWaitForASecondCharacter(t *testing.T) {
-	e, s := controlRoot(t, Deps{Toggles: someControls("Turn On Wi-Fi")}, config.SearchToggles)
+	e, s := controlRoot(t, Deps{Getenv: os.Getenv, Now: time.Now, Toggles: someControls("Turn On Wi-Fi")}, config.SearchToggles)
 	e.SetQuery("wi", 1)
 	until(t, s, "#Commands", "Turn On Wi-Fi")
 	e.SetQuery("w", 2)
@@ -103,7 +105,7 @@ func TestControlsWaitForASecondCharacter(t *testing.T) {
 }
 
 func TestTheCommandsSectionKeepsItsCapAcrossProviders(t *testing.T) {
-	d := Deps{Toggles: someControls("Thing A", "Thing B", "Thing C", "Thing D"), Capture: someControls("Thing E", "Thing F", "Thing G", "Thing H")}
+	d := Deps{Getenv: os.Getenv, Now: time.Now, Toggles: someControls("Thing A", "Thing B", "Thing C", "Thing D"), Capture: someControls("Thing E", "Thing F", "Thing G", "Thing H")}
 	e, s := controlRoot(t, d, config.SearchToggles, config.SearchCapture)
 	e.SetQuery("thing", 1)
 	until(t, s, "#Commands", "Thing A", "Thing B", "Thing C", "Thing D", "Thing E")

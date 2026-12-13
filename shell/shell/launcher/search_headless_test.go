@@ -65,6 +65,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 	var layer *app.LayerWindow
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
 		Invoke: a.Invoke,
@@ -83,7 +84,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 		Sheet:     sheet,
 		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Search: func() search.Deps {
-			return search.Deps{Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Windows: headlessWindows{focused: focused}}
+			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Windows: headlessWindows{focused: focused}}
 		},
 	})
 	mode := SearchMode

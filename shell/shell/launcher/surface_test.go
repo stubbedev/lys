@@ -155,6 +155,7 @@ func newHarness(t *testing.T) *harness {
 	// Surfaces close at once here; TestSurfacePlaysItsExit animates.
 	h.cfg.Animations.Enabled = false
 	h.s = New(Deps{
+		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
 		Invoke: h.loop.invoke,
