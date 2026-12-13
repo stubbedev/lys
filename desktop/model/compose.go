@@ -19,11 +19,14 @@ const (
 )
 
 // usdStageLayer is a layer of a stage: the layer, the directory its
-// asset paths are relative to, and its layer stack, itself then its
-// sublayers' stacks, strongest first.
+// asset paths are relative to, the files they are read through and the
+// package those are of ("" for the model's own), and its layer stack,
+// itself then its sublayers' stacks, strongest first.
 type usdStageLayer struct {
 	layer *usdLayer
 	dir   string
+	files Files
+	pkg   string
 	stack []*usdStageLayer
 }
 
@@ -31,6 +34,7 @@ type usdStageLayer struct {
 // by path, those loading, and the prims composed.
 type usdComposer struct {
 	r       *reader
+	top     *usdStageLayer
 	layers  map[string]*usdStageLayer
 	loading map[string]bool
 	prims   int
@@ -49,8 +53,10 @@ type usdOpinion struct {
 
 // compose is the stage the root layer, at name in the model's files
 // (the directory its assets are relative to), composes: its layer
-// stack's prims, with what their references and payloads (to prims of
-// layers in the same files) and selected variants add, as one layer of
+// stack's prims, with what the classes they inherit, their selected
+// variants, their references and payloads (to prims of layers in the
+// same files, or in a USDZ package among them, pkg.usdz[layer]) and the
+// bases they specialize add, as one layer of
 // prims whose properties target composed paths, each property knowing
 // the directory its assets are relative to. A layer that does not
 // load, an arc past maxUSDArcDepth or to a prim that is not there, and
@@ -58,8 +64,9 @@ type usdOpinion struct {
 // stage of more than maxUSDPrims prims is too large.
 func (r *reader) compose(root *usdLayer, dir string) (*usdLayer, error) {
 	c := &usdComposer{r: r, layers: make(map[string]*usdStageLayer), loading: make(map[string]bool)}
-	top := &usdStageLayer{layer: root, dir: dir}
+	top := &usdStageLayer{layer: root, dir: dir, files: r.files}
 	top.stack = append([]*usdStageLayer{top}, c.sublayers(top, 0)...)
+	c.top = top
 	out := &usdLayer{meta: root.meta, byPath: make(map[string]*usdPrim)}
 	var opinions []usdOpinion
 	for _, l := range top.stack {
@@ -97,22 +104,36 @@ func (c *usdComposer) sublayers(l *usdStageLayer, depth int) []*usdStageLayer {
 // load is the stage layer of the asset asset names relative to from,
 // its sublayers loaded with it, at depth.
 func (c *usdComposer) load(from *usdStageLayer, asset string, depth int) (*usdStageLayer, error) {
-	if strings.Contains(asset, "[") || path.IsAbs(asset) || asset == "" {
+	if path.IsAbs(asset) || asset == "" {
 		return nil, fmt.Errorf("%w: the asset path %q", ErrUnsupported, asset)
 	}
-	name := path.Clean(path.Join(from.dir, asset))
-	if l, ok := c.layers[name]; ok {
+	files, pkg, dir := from.files, from.pkg, from.dir
+	pkgPath, inner, packaged := splitPackagePath(asset)
+	if !packaged && strings.EqualFold(path.Ext(asset), ".usdz") {
+		pkgPath, packaged = asset, true
+	}
+	if packaged {
+		var err error
+		if files, inner, err = c.openPackage(from, pkgPath, inner, depth); err != nil {
+			return nil, err
+		}
+		pkg, dir = pkg+"/"+path.Clean(path.Join(from.dir, pkgPath)), ""
+		asset = inner
+	}
+	name := path.Clean(path.Join(dir, asset))
+	key := pkg + "\x00" + name
+	if l, ok := c.layers[key]; ok {
 		return l, nil
 	}
 	switch {
-	case c.loading[name]:
+	case c.loading[key]:
 		return nil, fmt.Errorf("%w: %s composes itself", ErrDamaged, name)
 	case depth > maxUSDArcDepth:
 		return nil, fmt.Errorf("%w: layers nested past %d", ErrTooLarge, maxUSDArcDepth)
 	case len(c.layers) >= maxUSDLayers:
 		return nil, fmt.Errorf("%w: more than %d layers", ErrTooLarge, maxUSDLayers)
 	}
-	data, err := c.r.file(name)
+	data, err := c.r.fileFrom(files, name)
 	if err != nil {
 		return nil, err
 	}
@@ -128,12 +149,46 @@ func (c *usdComposer) load(from *usdStageLayer, asset string, depth int) (*usdSt
 	if err != nil {
 		return nil, err
 	}
-	c.loading[name] = true
-	l := &usdStageLayer{layer: layer, dir: path.Dir(name)}
+	c.loading[key] = true
+	l := &usdStageLayer{layer: layer, dir: path.Dir(name), files: files, pkg: pkg}
 	l.stack = append([]*usdStageLayer{l}, c.sublayers(l, depth)...)
-	delete(c.loading, name)
-	c.layers[name] = l
+	delete(c.loading, key)
+	c.layers[key] = l
 	return l, nil
+}
+
+// splitPackagePath is the package and the path within it of an asset
+// path into a package, pkg.usdz[inner.usdc]; false for one that is not.
+func splitPackagePath(asset string) (string, string, bool) {
+	open := strings.IndexByte(asset, '[')
+	if open < 0 || !strings.HasSuffix(asset, "]") {
+		return "", "", false
+	}
+	return asset[:open], asset[open+1 : len(asset)-1], true
+}
+
+// openPackage opens the USDZ package pkg, relative to from, at depth:
+// the files it holds, and the layer inner names in it, its root layer
+// for none.
+func (c *usdComposer) openPackage(from *usdStageLayer, pkg, inner string, depth int) (Files, string, error) {
+	if depth > maxUSDArcDepth {
+		return nil, "", fmt.Errorf("%w: packages nested past %d", ErrTooLarge, maxUSDArcDepth)
+	}
+	data, err := c.r.fileFrom(from.files, path.Clean(path.Join(from.dir, pkg)))
+	if err != nil {
+		return nil, "", err
+	}
+	files, root, err := c.r.openPackage(data)
+	if err != nil {
+		return nil, "", fmt.Errorf("the package %s: %w", pkg, err)
+	}
+	if inner == "" {
+		inner = root
+	}
+	if strings.Contains(inner, "[") {
+		return nil, "", fmt.Errorf("%w: the path %q into a package in a package", ErrUnsupported, inner)
+	}
+	return files, inner, nil
 }
 
 // children composes the children of the composed prim at parent ("" for
@@ -207,51 +262,122 @@ func (c *usdComposer) prim(out *usdLayer, p string, opinions []usdOpinion, depth
 	return composed, nil
 }
 
-// arcs is opinions with what each one's selected variants, references
-// and payloads add after it, in turn, each arc's opinions taken in
-// turn too, to maxUSDArcDepth arcs deep; a spec reached twice adds
+// arcs is opinions with what each one's arcs add after it, in turn,
+// strongest first as USD orders them: what it inherits, its selected
+// variants, its references and its payloads, each arc's opinions taken
+// in turn too, and last, weaker than all of them, what the opinions
+// specialize, to maxUSDArcDepth arcs deep; a spec reached twice adds
 // nothing the second time, so a cycle of arcs ends.
 func (c *usdComposer) arcs(p string, opinions []usdOpinion) []usdOpinion {
 	seen := make(map[*usdPrim]bool, len(opinions))
 	for _, o := range opinions {
 		seen[o.spec] = true
 	}
-	add := func(o usdOpinion) {
+	add := func(list *[]usdOpinion, o usdOpinion) {
 		if !seen[o.spec] {
 			seen[o.spec] = true
-			opinions = append(opinions, o)
+			*list = append(*list, o)
 		}
 	}
-	for i := 0; i < len(opinions); i++ { //nolint:intrange // the opinions grow as they are walked
-		o := opinions[i]
-		if o.depth >= maxUSDArcDepth {
-			if len(o.spec.variantSets) > 0 || o.spec.meta["references"].kind == usdAsset || o.spec.meta["payload"].kind == usdAsset {
-				c.r.leaveOut(fmt.Errorf("model: %s: arcs past %d deep", p, maxUSDArcDepth))
-			}
-			continue
-		}
-		for _, set := range slices.Sorted(maps.Keys(o.spec.variantSets)) {
-			if v := o.spec.variantSets[set][selection(opinions, set)]; v != nil {
-				add(usdOpinion{spec: v, layer: o.layer, depth: o.depth + 1, from: o.from, to: o.to})
-			}
-		}
-		for _, key := range []string{"references", "payload"} {
-			v := o.spec.meta[key]
-			if v.kind != usdAsset {
+	for done := 0; done < len(opinions); {
+		var specialized []usdOpinion
+		for i := done; i < len(opinions); i++ {
+			o := opinions[i]
+			if o.depth >= maxUSDArcDepth {
+				if o.hasArcs() {
+					c.r.leaveOut(fmt.Errorf("model: %s: arcs past %d deep", p, maxUSDArcDepth))
+				}
 				continue
 			}
-			for k, asset := range v.strs {
-				target := ""
-				if k < len(v.prims) {
-					target = v.prims[k]
-				}
-				for _, ref := range c.reference(p, o, asset, target) {
-					add(ref)
+			for _, t := range usdTargets(o.spec.meta["inherits"]) {
+				for _, in := range c.classArc(p, o, t) {
+					add(&opinions, in)
 				}
 			}
+			for _, set := range slices.Sorted(maps.Keys(o.spec.variantSets)) {
+				if v := o.spec.variantSets[set][selection(opinions, set)]; v != nil {
+					add(&opinions, usdOpinion{spec: v, layer: o.layer, depth: o.depth + 1, from: o.from, to: o.to})
+				}
+			}
+			for _, key := range []string{"references", "payload"} {
+				v := o.spec.meta[key]
+				if v.kind != usdAsset {
+					continue
+				}
+				for k, asset := range v.strs {
+					target := ""
+					if k < len(v.prims) {
+						target = v.prims[k]
+					}
+					for _, ref := range c.reference(p, o, asset, target) {
+						add(&opinions, ref)
+					}
+				}
+			}
+			for _, t := range usdTargets(o.spec.meta["specializes"]) {
+				specialized = append(specialized, c.classArc(p, o, t)...)
+			}
+		}
+		done = len(opinions)
+		for _, sp := range specialized {
+			add(&opinions, sp)
 		}
 	}
 	return opinions
+}
+
+// hasArcs reports whether o's spec has arcs to follow.
+func (o usdOpinion) hasArcs() bool {
+	m := o.spec.meta
+	return len(o.spec.variantSets) > 0 || m["references"].kind == usdAsset || m["payload"].kind == usdAsset ||
+		len(usdTargets(m["inherits"])) > 0 || len(usdTargets(m["specializes"])) > 0
+}
+
+// usdTargets are the prim paths an inherits or specializes list v
+// names: as USDA metadata keeps them (references within the layer) or
+// a crate (paths).
+func usdTargets(v usdValue) []string {
+	switch v.kind {
+	case usdPath:
+		return v.strs
+	case usdAsset:
+		var out []string
+		for i, p := range v.prims {
+			if p != "" && i < len(v.strs) && v.strs[i] == "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// classArc is the opinions an inherits or specializes arc of o, the
+// composed prim p's, to the prim at target adds: the specs at the
+// stage's own path for the target (the class as the stage sees it,
+// where o's layer names it otherwise), then those of o's layer stack at
+// the target, their paths moved to p's.
+func (c *usdComposer) classArc(p string, o usdOpinion, target string) []usdOpinion {
+	target = resolveUSDPath(o.spec.path, target)
+	var out []usdOpinion
+	stacks := []struct {
+		stack []*usdStageLayer
+		at    string
+	}{{c.top.stack, o.move(target)}, {o.layer.stack, target}}
+	if stacks[0].at == target && o.layer.stack[0] == c.top {
+		stacks = stacks[1:]
+	}
+	for _, s := range stacks {
+		for _, l := range s.stack {
+			if spec := l.layer.byPath[s.at]; spec != nil {
+				out = append(out, usdOpinion{spec: spec, layer: l, depth: o.depth + 1, from: s.at, to: p})
+			}
+		}
+	}
+	if len(out) == 0 {
+		c.r.leaveOut(fmt.Errorf("model: %s: %w: no class %s to inherit or specialize", p, ErrDamaged, target))
+	}
+	return out
 }
 
 // selection is the variant of the set the strongest opinion selects,
@@ -318,7 +444,7 @@ func (o usdOpinion) move(q string) string {
 // the directory its assets are relative to o's layer's.
 func (o usdOpinion) moved(prop *usdProp) *usdProp {
 	out := *prop
-	out.dir = o.layer.dir
+	out.dir, out.files = o.layer.dir, o.layer.files
 	if len(prop.connect) > 0 {
 		out.connect = make([]string, len(prop.connect))
 		for i, t := range prop.connect {

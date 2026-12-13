@@ -49,7 +49,7 @@ type usdValue struct {
 // where it has no default), what it connects to or targets, the
 // interpolation and element size its metadata give, and, composed, the
 // directory of the layer it came from, which its asset paths are
-// relative to.
+// relative to, and what that layer's files are read through.
 type usdProp struct {
 	value       usdValue
 	connect     []string
@@ -57,6 +57,7 @@ type usdProp struct {
 	interp      string
 	elementSize int
 	dir         string
+	files       Files
 }
 
 // usdPrim is a prim of a layer: how it is specified (def, over or

@@ -757,6 +757,8 @@ var crateMeta = []struct{ field, name string }{
 	{"references", "references"},
 	{"payload", "payload"},
 	{"variantSelection", "variants"},
+	{"inheritPaths", "inherits"},
+	{"specializes", "specializes"},
 }
 
 // meta reads the layer's or a prim's metadata a model is drawn with:

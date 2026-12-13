@@ -206,6 +206,26 @@ func TestACrateLayerComposes(t *testing.T) {
 	}
 }
 
+// A crate prim inherits the class its inheritPaths name, and
+// specializes the base its specializes name.
+func TestACratePrimInheritsAndSpecializes(t *testing.T) {
+	w := newCrateWriter(0, 8)
+	def, class := w.specifier(0), w.specifier(2)
+	w.spec("/", cratePseudoRoot, field("primChildren", w.tokenVector("_class", "Base", "A")))
+	w.spec("/_class", cratePrim, field("specifier", class))
+	w.spec("/_class.primvars:displayColor", crateAttribute, field("default", w.floatArray(24, 1, 0, 0)))
+	w.spec("/Base", cratePrim, field("specifier", class))
+	w.spec("/Base.points", crateAttribute, field("default", w.floatArray(24, 7, 0, 0, 8, 0, 0, 7, 1, 0)))
+	w.spec("/A", cratePrim, field("specifier", def), field("typeName", w.tok("Mesh")),
+		field("inheritPaths", w.pathListOp(true, "/_class")), field("specializes", w.pathListOp(false, "/Base")))
+	w.spec("/A.faceVertexCounts", crateAttribute, field("default", w.intArray(3)))
+	w.spec("/A.faceVertexIndices", crateAttribute, field("default", w.intArray(0, 1, 2)))
+	m := read(t, dochelper.USD, w.bytes(), NoFiles)
+	if got := triangleColours(m); len(got) != 1 || !near(got[7], rgb{1, 0, 0}) {
+		t.Errorf("the triangles are %v, want the base's points in the class's red", got)
+	}
+}
+
 func FuzzUSDC(f *testing.F) {
 	f.Add(crateCube([3]float64{1, 0.5, 0}, "tex.png", 0, 8))
 	f.Add(crateCube([3]float64{1, 0.5, 0}, "tex.png", 0, 4))

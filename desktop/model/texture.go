@@ -11,8 +11,12 @@ import (
 // textureFile is the texture in the file name beside the model, -1 when
 // it does not read: the model is drawn in its material's colour there,
 // and why is kept among what was left out.
-func (r *reader) textureFile(name string) int32 {
-	data, err := r.file(name)
+func (r *reader) textureFile(name string) int32 { return r.textureFileFrom(r.files, name) }
+
+// textureFileFrom is the texture in the file name read through files,
+// as textureFile.
+func (r *reader) textureFileFrom(files Files, name string) int32 {
+	data, err := r.fileFrom(files, name)
 	if err != nil {
 		r.leaveOut(fmt.Errorf("model: the texture %s: %w", name, err))
 		return -1

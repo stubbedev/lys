@@ -442,7 +442,7 @@ func (s *usdScene) readMaterial(matPath string) usdMaterial {
 	if reader := s.shader(tex.path, tex.props["inputs:st"]); reader != nil {
 		st = reader.text("inputs:varname")
 	}
-	t := s.r.textureFile(path.Join(file.dir, strings.TrimPrefix(file.value.strs[0], "./")))
+	t := s.r.textureFileFrom(file.files, path.Join(file.dir, strings.TrimPrefix(file.value.strs[0], "./")))
 	if t < 0 {
 		return usdMaterial{index: s.r.m.material(c, -1), st: st}
 	}
@@ -462,15 +462,31 @@ func (s *usdScene) shader(from string, prop *usdProp) *usdPrim {
 // usdz reads a USDZ archive: its first file, a USD layer, the files its
 // layer names read from the archive.
 func (r *reader) usdz(data []byte) error {
+	files, root, err := r.openPackage(data)
+	if err != nil {
+		return err
+	}
+	r.files = files
+	layer, err := r.file(root)
+	if err != nil {
+		return err
+	}
+	return r.usd(layer, path.Dir(root))
+}
+
+// openPackage opens the USDZ archive data: the files it holds, read
+// within what is left of the bytes the model may read, and its root
+// layer, its first file, which a USD layer must be.
+func (r *reader) openPackage(data []byte) (Files, string, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return fmt.Errorf("%w: the archive: %w", ErrDamaged, err)
+		return nil, "", fmt.Errorf("%w: the archive: %w", ErrDamaged, err)
 	}
 	entries := make(map[string]*zip.File, len(z.File))
 	for _, f := range z.File {
 		entries[path.Clean(f.Name)] = f
 	}
-	r.files = func(name string) ([]byte, error) {
+	files := func(name string) ([]byte, error) {
 		f, ok := entries[path.Clean(name)]
 		if !ok {
 			return nil, fmt.Errorf("model: %s: %w", name, fs.ErrNotExist)
@@ -479,19 +495,15 @@ func (r *reader) usdz(data []byte) error {
 	}
 	i := slices.IndexFunc(z.File, func(f *zip.File) bool { return !f.FileInfo().IsDir() })
 	if i < 0 {
-		return fmt.Errorf("%w: an empty archive", ErrDamaged)
+		return nil, "", fmt.Errorf("%w: an empty archive", ErrDamaged)
 	}
 	root := z.File[i]
 	switch strings.ToLower(path.Ext(root.Name)) {
 	case ".usda", ".usd", ".usdc":
 	default:
-		return fmt.Errorf("%w: the archive begins with %s, no USD layer", ErrDamaged, root.Name)
+		return nil, "", fmt.Errorf("%w: the archive begins with %s, no USD layer", ErrDamaged, root.Name)
 	}
-	layer, err := r.file(root.Name)
-	if err != nil {
-		return err
-	}
-	return r.usd(layer, path.Dir(path.Clean(root.Name)))
+	return files, path.Clean(root.Name), nil
 }
 
 // readZipEntry reads the archive's file f, of at most limit bytes.

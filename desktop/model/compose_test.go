@@ -3,9 +3,11 @@ package model
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -284,5 +286,62 @@ func TestGprimsTessellate(t *testing.T) {
 	}
 	if _, err := Read(dochelper.USD, []byte("#usda 1.0\ndef Sphere \"S\" { double radius = -1 }\n"), NoFiles); !errors.Is(err, ErrDamaged) {
 		t.Errorf("a sphere of negative radius: %v, want damaged", err)
+	}
+}
+
+// An inherits arc adds the class it names, weaker than the inheriting
+// prim's own opinions and stronger than its references; a specializes
+// arc adds its base weaker than everything else, references among
+// them; a class a referenced asset inherits takes the stage's own
+// opinions of it first; and a prim inheriting itself or a class not
+// there ends, the latter left out.
+func TestInheritsAndSpecializesCompose(t *testing.T) {
+	asset := "#usda 1.0\n(\n    defaultPrim = \"Asset\"\n)\nclass \"_class_Asset\"\n{\n    color3f[] primvars:displayColor = [(1, 0, 0)]\n}\n" +
+		"def Mesh \"Asset\" (\n    inherits = </_class_Asset>\n)\n{\n" + strings.TrimPrefix(strings.TrimSuffix(usdaTriangle("x", 30, [3]float64{0, 0, 0}, ""), "}\n"), "def Mesh \"x\"\n{\n") +
+		"}\n"
+	asset = strings.Replace(asset, "    color3f[] primvars:displayColor = [(0, 0, 0)]\n", "", 1)
+	root := `#usda 1.0
+class "_class_Tri"
+{
+    color3f[] primvars:displayColor = [(1, 0, 0)]
+}
+class "_class_Asset"
+{
+    color3f[] primvars:displayColor = [(0, 0, 1)]
+}
+class "Base"
+{
+    color3f[] primvars:displayColor = [(0, 1, 0)]
+}
+` + strings.Replace(strings.Replace(usdaTriangle("Inherits", 0, [3]float64{1, 1, 1}, ""), "    color3f[] primvars:displayColor = [(1, 1, 1)]\n", "", 1), `"Inherits"`, "\"Inherits\" (\n    inherits = </_class_Tri>\n)", 1) +
+		strings.Replace(strings.Replace(usdaTriangle("Own", 10, [3]float64{1, 1, 1}, ""), "    color3f[] primvars:displayColor = [(1, 1, 1)]\n", "", 1), `"Own"`, "\"Own\" (\n    specializes = </Base>\n)", 1) +
+		strings.Replace(usdaTriangle("Strong", 20, [3]float64{1, 1, 0}, ""), `"Strong"`, "\"Strong\" (\n    inherits = </_class_Tri>\n)", 1) +
+		"def \"Referenced\" (\n    references = @asset.usda@\n    specializes = </Base>\n)\n{\n}\n" +
+		"def \"Self\" (\n    inherits = </Self>\n)\n{\n}\ndef \"Missing\" (\n    inherits = </Gone>\n)\n{\n}\n"
+	m := read(t, dochelper.USD, []byte(root), files(map[string][]byte{"asset.usda": []byte(asset)}))
+	got := triangleColours(m)
+	for x, want := range map[float32]rgb{0: {1, 0, 0}, 10: {0, 1, 0}, 20: {1, 1, 0}, 30: {0, 0, 1}} {
+		if !near(got[x], want) {
+			t.Errorf("the triangle at %v is %v, want %v", x, got[x], want)
+		}
+	}
+	if len(got) != 4 || len(m.LeftOut()) != 1 {
+		t.Errorf("the colours are %v, left out %v; want four triangles and the missing class", got, m.LeftOut())
+	}
+}
+
+// A reference into a package beside the model reads the layer its path
+// in the package names, or the package's root layer for none, and the
+// textures that layer names from the package.
+func TestAReferenceIntoAPackageReadsFromIt(t *testing.T) {
+	tex := pngOf(t, checker(4, color.NRGBA{255, 255, 0, 255}, color.NRGBA{0, 0, 0, 255}))
+	inner := "#usda 1.0\n(\n    defaultPrim = \"Tri\"\n)\n" + usdaTriangle("Tri", 0, [3]float64{1, 1, 1}, "")
+	textured := string(usdaCube([3]float64{1, 1, 1}, "tex/check.png"))
+	pkg := zipOf(t, []string{"main.usda", "parts/cube.usda", "parts/tex/check.png"}, [][]byte{[]byte(inner), []byte(textured), tex})
+	root := "#usda 1.0\ndef \"ByPath\" (\n    references = @./pkg.usdz[parts/cube.usda]@</Root>\n)\n{\n}\ndef \"ByRoot\" (\n    references = @pkg.usdz@\n)\n{\n}\n" +
+		"def \"Nested\" (\n    references = @pkg.usdz[a.usdz[b.usda]]@</X>\n)\n{\n}\n"
+	m := read(t, dochelper.USD, []byte(root), files(map[string][]byte{"pkg.usdz": pkg}))
+	if m.Triangles() != 13 || len(m.textures) != 1 || len(m.LeftOut()) != 1 {
+		t.Errorf("%d triangles, %d textures, left out %v; want the cube's twelve and its texture, the root layer's one, and the nested path left out", m.Triangles(), len(m.textures), m.LeftOut())
 	}
 }

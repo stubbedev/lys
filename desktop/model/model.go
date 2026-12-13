@@ -111,8 +111,12 @@ type reader struct {
 
 // file reads the file name beside the model, within what is left of
 // the bytes it may read.
-func (r *reader) file(name string) ([]byte, error) {
-	data, err := r.files(name)
+func (r *reader) file(name string) ([]byte, error) { return r.fileFrom(r.files, name) }
+
+// fileFrom reads the file name through files, within what is left of
+// the bytes the model may read.
+func (r *reader) fileFrom(files Files, name string) ([]byte, error) {
+	data, err := files(name)
 	if err != nil {
 		return nil, err
 	}
