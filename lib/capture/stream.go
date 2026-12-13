@@ -421,6 +421,7 @@ func (s *Stream) followPointer() error {
 // cursorSource is the source a cursor session follows the pointer over: the
 // one the capture captures.
 func (src streamSource) cursorSource(c *Client) (Source, error) {
+	//exhaustive:enforce
 	switch src.kind {
 	case streamOutput:
 		return outputNamed(c, src.name)
@@ -428,6 +429,7 @@ func (src streamSource) cursorSource(c *Client) (Source, error) {
 		return toplevelIdentified(c, src.name)
 	case streamDynamic:
 		return Dynamic{}, nil
+	case streamRegion:
 	}
 	return nil, fmt.Errorf("%w: a cursor session over %s", ErrUnsupported, src.claimKey())
 }

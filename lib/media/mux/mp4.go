@@ -220,6 +220,7 @@ func (m *MP4) trak(id uint32, t *track) {
 
 func (m *MP4) sampleEntry(t *track) {
 	x := &m.out
+	//exhaustive:enforce
 	switch t.codec {
 	case codecH264, codecH265:
 		typ, cfg := "avc1", "avcC"

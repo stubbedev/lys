@@ -148,6 +148,7 @@ func (sc *PathScratch) coverage(p *Path, box Rect, scale float32) *image.Alpha {
 func walkPath(p *Path, move func(float64, float64), line func(float64, float64), cube func(x1, y1, x2, y2, x, y float64), close func()) {
 	open := false
 	for _, op := range p.ops {
+		//exhaustive:enforce
 		switch op.kind {
 		case pathMove:
 			if open {
@@ -216,11 +217,13 @@ func (p *Path) contentHash(scale float32, origin Rect) uint64 {
 	for i := range p.ops {
 		op := &p.ops[i]
 		n := 1
+		//exhaustive:enforce
 		switch op.kind {
 		case pathClose:
 			n = 0
 		case pathCube:
 			n = 3
+		case pathMove, pathLine:
 		}
 		b[0] = byte(op.kind)
 		_, _ = h.Write(b[:1])

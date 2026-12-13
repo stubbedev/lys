@@ -31,11 +31,13 @@ func (f h264Fields) index() int {
 }
 
 func (f h264Fields) String() string {
+	//exhaustive:enforce
 	switch f {
 	case h264Top:
 		return "top field"
 	case h264Bottom:
 		return "bottom field"
+	case h264Frame:
 	}
 	return "frame"
 }
@@ -73,11 +75,13 @@ func (r *h264Ref) used() bool { return r.marked() != 0 }
 // order is the picture order count of the fields the slot holds: the
 // first of them in output order.
 func (r *h264Ref) order() int32 {
+	//exhaustive:enforce
 	switch r.held {
 	case h264Top:
 		return r.poc[0]
 	case h264Bottom:
 		return r.poc[1]
+	case h264Frame:
 	}
 	return min(r.poc[0], r.poc[1])
 }
@@ -309,11 +313,13 @@ func (s *h264State) lastRefWhole(frameNum uint32, sps *nal.H264SPS) bool {
 // its frame's other.
 func (s *h264State) pictureOrder(p *h264Pic) {
 	top, bottom := s.fieldOrders(p)
+	//exhaustive:enforce
 	switch p.fields {
 	case h264Top:
 		bottom = top
 	case h264Bottom:
 		top = bottom
+	case h264Frame:
 	}
 	p.poc = [2]int32{top, bottom}
 }

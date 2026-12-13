@@ -94,6 +94,7 @@ const (
 )
 
 func (k Kind) String() string {
+	//exhaustive:enforce
 	switch k {
 	case Video:
 		return "video"
@@ -101,6 +102,7 @@ func (k Kind) String() string {
 		return "audio"
 	case Subtitle:
 		return "subtitle"
+	case Other:
 	}
 	return "other"
 }

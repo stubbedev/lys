@@ -57,6 +57,7 @@ var (
 )
 
 func vaCodecProfiles(c Codec) []vaCodecProfile {
+	//exhaustive:enforce
 	switch c {
 	case H264:
 		return vaH264Profiles
@@ -350,6 +351,7 @@ func (vb *vaBackend) layout() error {
 	if cqp {
 		qp = max(vb.cfg.QP, vb.prof.minQP)
 	}
+	//exhaustive:enforce
 	switch vb.cfg.Codec {
 	case H264:
 		vb.coded = vaCodedSize(vb.cfg, 16, minW, minH)

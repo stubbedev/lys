@@ -583,6 +583,7 @@ func (d *dumper) key(k *flatKey) {
 		fmt.Fprintf(b, "\n\t\tvirtualMods= %s,", m.modMaskText(modBoth, k.vmodmap))
 		trailingComma = true
 	}
+	//exhaustive:enforce
 	switch k.rangeAct {
 	case rangeSaturate:
 		b.WriteString("\n\t\tgroupsClamp,")
@@ -592,6 +593,7 @@ func (d *dumper) key(k *flatKey) {
 			fmt.Fprintf(b, "\n\t\tgroupsRedirect= %d,", uint32(k.rangeNum)+1)
 			trailingComma = true
 		}
+	case rangeWrap:
 	}
 	if numGroups > 1 || showActions {
 		simple = false

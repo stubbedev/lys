@@ -67,11 +67,13 @@ func (p *Path) bounds(scale float32) Rect {
 	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
 	for _, op := range p.ops {
 		n := 1
+		//exhaustive:enforce
 		switch op.kind {
 		case pathClose:
 			continue
 		case pathCube:
 			n = 3
+		case pathMove, pathLine:
 		}
 		for _, pt := range op.pts[:n] {
 			px, py := float32(pt[0])*scale, float32(pt[1])*scale
@@ -146,6 +148,7 @@ func (p *Path) Contains(x, y float64) bool {
 		}
 	}
 	for _, op := range p.ops {
+		//exhaustive:enforce
 		switch op.kind {
 		case pathMove:
 			edge(cur, start)

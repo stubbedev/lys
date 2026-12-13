@@ -456,6 +456,7 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 	t.info.CodecName = x.typ
 	t.info.Codec = mp4Codec(x.typ)
 	var kids []byte
+	//exhaustive:enforce
 	switch t.info.Kind {
 	case Video:
 		f := fields{b: x.payload}
@@ -487,7 +488,7 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 		if t.info.SampleRate == 0 {
 			t.info.SampleRate = int(min(t.timescale, math.MaxInt32))
 		}
-	default:
+	case Other, Subtitle:
 		return nil
 	}
 	return eachBox(kids, func(y box) error {

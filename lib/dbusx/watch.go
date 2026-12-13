@@ -166,21 +166,25 @@ type arg0Filter struct {
 }
 
 func (f arg0Filter) admits(arg string) bool {
+	//exhaustive:enforce
 	switch f.kind {
 	case arg0Is:
 		return arg == f.value
 	case arg0Within:
 		return arg == f.value || within(arg, f.value, '.')
+	case anyArg0:
 	}
 	return true
 }
 
 func (f arg0Filter) narrow(match []dbus.MatchOption) []dbus.MatchOption {
+	//exhaustive:enforce
 	switch f.kind {
 	case arg0Is:
 		return append(match, dbus.WithMatchArg(0, f.value))
 	case arg0Within:
 		return append(match, dbus.WithMatchArg0Namespace(f.value))
+	case anyArg0:
 	}
 	return match
 }

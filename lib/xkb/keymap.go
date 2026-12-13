@@ -423,6 +423,7 @@ func wrapGroup(group int32, numGroups uint32, act rangeAction, num uint32) uint3
 	if group >= 0 && uint32(group) < numGroups {
 		return uint32(group)
 	}
+	//exhaustive:enforce
 	switch act {
 	case rangeRedirect:
 		if num >= numGroups {
@@ -434,6 +435,7 @@ func wrapGroup(group int32, numGroups uint32, act rangeAction, num uint32) uint3
 			return 0
 		}
 		return numGroups - 1
+	case rangeWrap:
 	}
 	rem := group % int32(numGroups) //nolint:gosec // numGroups is at most maxGroups
 	if rem < 0 {

@@ -147,6 +147,7 @@ func Polkit(conn *dbus.Conn, action polkit.Action) Authorizer {
 		if err != nil {
 			return fmt.Errorf("ask polkit whether %s may %s: %w", c, action, err)
 		}
+		//exhaustive:enforce
 		switch verdict := result.Verdict(); verdict {
 		case polkit.Authorized:
 			return nil

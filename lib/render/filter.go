@@ -171,6 +171,7 @@ func filterMatrix(kind FilterKind, amount float64) colorMatrix {
 		copy(m[5:], rows[1][:])
 		copy(m[10:], rows[2][:])
 	}
+	//exhaustive:enforce
 	switch kind {
 	case FilterBrightness:
 		set([3][5]float64{
@@ -220,6 +221,7 @@ func filterMatrix(kind FilterKind, amount float64) colorMatrix {
 		})
 	case FilterOpacity:
 		m[18] = amount
+	case FilterBlur, FilterDropShadow, FilterRefract:
 	}
 	return m
 }

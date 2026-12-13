@@ -57,6 +57,7 @@ type claimKey streamSource
 
 // String names the source in a message.
 func (k claimKey) String() string {
+	//exhaustive:enforce
 	switch k.kind {
 	case streamToplevel:
 		return fmt.Sprintf("window %q", k.name)
@@ -64,6 +65,7 @@ func (k claimKey) String() string {
 		return fmt.Sprintf("a region of output %q", k.name)
 	case streamDynamic:
 		return "the cast target"
+	case streamOutput:
 	}
 	return fmt.Sprintf("output %q", k.name)
 }

@@ -21,6 +21,7 @@ const (
 )
 
 func (c codec) mkvID() string {
+	//exhaustive:enforce
 	switch c {
 	case codecH264:
 		return matroska.CodecH264

@@ -117,6 +117,7 @@ func hlgDecode(v float32) float32 {
 
 func (t *ColorTransform) decode(c [3]float32) [3]float32 {
 	f := t.Decode
+	//exhaustive:enforce
 	switch f.Kind {
 	case ColorCurve:
 		return [3]float32{f.curve(c[0]), f.curve(c[1]), f.curve(c[2])}
@@ -126,17 +127,20 @@ func (t *ColorTransform) decode(c [3]float32) [3]float32 {
 		s := [3]float32{hlgDecode(c[0]), hlgDecode(c[1]), hlgDecode(c[2])}
 		y := pow32(max(float32(t.Luma[0]*s[0])+float32(t.Luma[1]*s[1])+float32(t.Luma[2]*s[2]), 0.000001), t.HLGGamma-1)
 		return [3]float32{float32(s[0] * y), float32(s[1] * y), float32(s[2] * y)}
+	case ColorLinear:
 	}
 	return c
 }
 
 func (t *ColorTransform) encode(c [3]float32) [3]float32 {
 	f := t.Encode
+	//exhaustive:enforce
 	switch f.Kind {
 	case ColorCurve:
 		return [3]float32{f.curve(c[0]), f.curve(c[1]), f.curve(c[2])}
 	case ColorPQ:
 		return [3]float32{pqEncode(c[0]), pqEncode(c[1]), pqEncode(c[2])}
+	case ColorLinear, ColorHLG:
 	}
 	return c
 }

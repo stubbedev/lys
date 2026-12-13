@@ -46,6 +46,7 @@ const (
 
 // String names the verdict.
 func (v Verdict) String() string {
+	//exhaustive:enforce
 	switch v {
 	case Authorized:
 		return "authorized"

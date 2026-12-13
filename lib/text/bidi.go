@@ -49,11 +49,13 @@ const (
 
 // tsDirection maps d onto the resolver's paragraph default.
 func (d Direction) tsDirection() tsbidi.Direction {
+	//exhaustive:enforce
 	switch d {
 	case DirectionRTL:
 		return tsbidi.RightToLeft
 	case DirectionLTR:
 		return tsbidi.LeftToRight
+	case DirectionAuto:
 	}
 	return tsbidi.Neutral
 }
@@ -257,11 +259,13 @@ func reorder(runs []Run) {
 // (x/text's UCD tables) outside isolates, which close at their PDI or
 // the paragraph's end (rule P2), defaulting left to right like rule P3.
 func firstStrongRTL(s string, d Direction) bool {
+	//exhaustive:enforce
 	switch d {
 	case DirectionRTL:
 		return true
 	case DirectionLTR:
 		return false
+	case DirectionAuto:
 	}
 	isolates := 0
 	for _, r := range s {
