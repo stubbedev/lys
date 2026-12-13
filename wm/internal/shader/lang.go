@@ -38,9 +38,23 @@ const (
 	tMat4
 )
 
-var typeNames = [...]string{tVoid: "void", tBool: "bool", tInt: "int", tFloat: "float", tVec2: "vec2", tVec3: "vec3", tVec4: "vec4", tMat2: "mat2", tMat3: "mat3", tMat4: "mat4"}
+var typeTable = [...]struct {
+	name          string
+	size, columns int
+}{
+	tVoid:  {"void", 0, 1},
+	tBool:  {"bool", 1, 1},
+	tInt:   {"int", 1, 1},
+	tFloat: {"float", 1, 1},
+	tVec2:  {"vec2", 2, 1},
+	tVec3:  {"vec3", 3, 1},
+	tVec4:  {"vec4", 4, 1},
+	tMat2:  {"mat2", 4, 2},
+	tMat3:  {"mat3", 9, 3},
+	tMat4:  {"mat4", 16, 4},
+}
 
-func (t Type) String() string { return typeNames[t] }
+func (t Type) String() string { return typeTable[t].name }
 
 func (t Type) vector() bool { return t >= tVec2 && t <= tVec4 }
 
@@ -48,35 +62,9 @@ func (t Type) matrix() bool { return t >= tMat2 && t <= tMat4 }
 
 func (t Type) floating() bool { return t >= tFloat }
 
-func (t Type) size() int {
-	switch t {
-	case tVoid:
-		return 0
-	case tBool, tInt, tFloat:
-		return 1
-	case tVec2:
-		return 2
-	case tVec3:
-		return 3
-	case tVec4, tMat2:
-		return 4
-	case tMat3:
-		return 9
-	}
-	return 16
-}
+func (t Type) size() int { return typeTable[t].size }
 
-func (t Type) columns() int {
-	switch t {
-	case tMat2:
-		return 2
-	case tMat3:
-		return 3
-	case tMat4:
-		return 4
-	}
-	return 1
-}
+func (t Type) columns() int { return typeTable[t].columns }
 
 func vecOf(n int) Type {
 	switch n {

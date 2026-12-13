@@ -18,7 +18,15 @@ var reserved = []string{
 
 var precisions = []string{"lowp", "mediump", "highp"}
 
-var typeWords = map[string]Type{"void": tVoid, "bool": tBool, "int": tInt, "float": tFloat, "vec2": tVec2, "vec3": tVec3, "vec4": tVec4, "mat2": tMat2, "mat3": tMat3, "mat4": tMat4}
+var typeWords = typeWordTable()
+
+func typeWordTable() map[string]Type {
+	words := make(map[string]Type, len(typeTable))
+	for t, info := range typeTable {
+		words[info.name] = Type(t)
+	}
+	return words
+}
 
 var provided = map[string]struct {
 	qualifier string
