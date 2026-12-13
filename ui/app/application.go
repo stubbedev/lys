@@ -7,6 +7,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -39,6 +40,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/notify"
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/internal/surfx"
+	"github.com/stubbedev/lys/ui/internal/sysfont"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -63,6 +65,9 @@ type Application struct {
 	gpuWaiting []gpuWaiter
 	// videoMemory allocates a Video surface's buffers (video.go).
 	videoMemory func(size int) (videoMemory, error)
+	// warmFonts scans the system fonts off the loop at start, stopped
+	// with the application (fontwarm.go).
+	warmFonts   func(context.Context)
 	gpuLosses   gpu.Losses
 	tooltipFace *render.Typeface
 	// tooltipOpts tunes tooltips (SetTooltipOptions).
@@ -252,12 +257,12 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		windowIcons:  make(map[*Window]*postedIcon),
 		appliedIcons: make(map[*hostWindow]*postedIcon),
 		videoMemory:  newUdmabufMemory,
+		warmFonts:    sysfont.Warm,
 	}
 	a.inhibitShortcuts = a.sessionInhibitShortcuts
 	a.launchState = launcher{openURI: a.portalOpenURI}
 	a.dnd = dragdrop.New(sess, a.Invoke)
 	a.OnStop(func() { a.dnd.Stop() })
-	a.OnStop(startFontWarm(warmFonts))
 	a.widgetHooks = append(a.bindLoopHooks(),
 		// Stylesheet files hot-reload through an inotify watch on the loop:
 		// the widget package cannot reach it, so the app lends it one, and
@@ -276,6 +281,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	for _, opt := range opts {
 		opt(a)
 	}
+	a.OnStop(startFontWarm(a.warmFonts))
 	if a.sessionBus != nil {
 		a.portal = portalsettings.NewOn(a.sessionBus)
 	} else {

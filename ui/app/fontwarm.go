@@ -5,13 +5,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
-
-	"github.com/stubbedev/lys/ui/internal/sysfont"
 )
 
 const fontWarmStopTimeout = 3 * time.Second
-
-var warmFonts = sysfont.Warm
 
 func startFontWarm(warm func(context.Context)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())

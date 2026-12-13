@@ -45,13 +45,13 @@ func deadPeerSession(t *testing.T) (*wlsession.Session, string) {
 // socket. It draws on the CPU whatever LYS_UI_RENDERER says: the dead
 // session offers no linux-dmabuf, which LYS_UI_RENDERER=gpu refuses
 // before the disconnect these tests are about.
-func disconnectApp(t *testing.T, sess *wlsession.Session) (*Application, *hostWindow, *paintHarness) {
+func disconnectApp(t *testing.T, sess *wlsession.Session, opts ...Option) (*Application, *hostWindow, *paintHarness) {
 	t.Helper()
 	t.Setenv(rendererEnv, "cpu")
 	root := widget.NewBox(widget.Row, 0, 0)
 	h := newPaintHarness(root, 320, 200)
 	h.wnd.sess = sess
-	a := NewTestApplication(t, sess)
+	a := NewTestApplication(t, sess, opts...)
 	h.wnd.anim = &a.anim
 	a.windows = append(a.windows, h.wnd)
 	t.Cleanup(func() { widget.SetInvoker(nil) })

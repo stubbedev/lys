@@ -40,10 +40,10 @@ func TestCloseStopsWhatAnApplicationThatNeverRanStarted(t *testing.T) {
 	}
 	signals := make(chan *dbus.Signal, 16)
 	watch.Signal(signals)
-	entered, returned := holdFontWarm(t)
+	hold, entered, returned := holdFontWarm()
 	baseline := runtime.NumGoroutine()
 
-	a := NewTestApplication(t, &wlsession.Session{})
+	a := NewTestApplication(t, &wlsession.Session{}, hold)
 	stops := 0
 	a.OnStop(func() { stops++ })
 	<-entered

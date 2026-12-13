@@ -7,24 +7,22 @@ import (
 	"time"
 )
 
-func holdFontWarm(t *testing.T) (entered <-chan struct{}, returned <-chan struct{}) {
-	t.Helper()
+func holdFontWarm() (hold Option, entered <-chan struct{}, returned <-chan struct{}) {
 	enteredCh, returnedCh := make(chan struct{}), make(chan struct{})
-	prev := warmFonts
-	warmFonts = func(ctx context.Context) {
-		defer close(returnedCh)
-		close(enteredCh)
-		<-ctx.Done()
-	}
-	t.Cleanup(func() { warmFonts = prev })
-	return enteredCh, returnedCh
+	return func(a *Application) {
+		a.warmFonts = func(ctx context.Context) {
+			defer close(returnedCh)
+			close(enteredCh)
+			<-ctx.Done()
+		}
+	}, enteredCh, returnedCh
 }
 
 func TestRunStopsAFontWarmUpStillScanning(t *testing.T) {
-	entered, returned := holdFontWarm(t)
+	hold, entered, returned := holdFontWarm()
 	sess, _ := deadPeerSession(t)
 	baseline := runtime.NumGoroutine()
-	a, _, _ := disconnectApp(t, sess)
+	a, _, _ := disconnectApp(t, sess, hold)
 	<-entered
 	if err := a.Run(); err == nil {
 		t.Fatal("Run over a dead socket returned no error")
