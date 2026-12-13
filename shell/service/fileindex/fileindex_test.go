@@ -324,6 +324,34 @@ func TestARescanSweepsWhatNoDirectoryNamed(t *testing.T) {
 	}
 }
 
+// A change the watch reports in the recent list's directory reads the
+// list again even when its modification time did not move: the kernel
+// stamps files with a coarse clock, so a rewrite soon after the last
+// read can keep the old time. Without such a report the list stays as
+// read.
+func TestAReportedChangeReadsTheRecentFilesAgainWhateverTheirTime(t *testing.T) {
+	root, data := t.TempDir(), t.TempDir()
+	touch(t, root, "one.txt", "two.txt")
+	xbel := filepath.Join(data, "recently-used.xbel")
+	writeXbel(t, xbel, root+"/one.txt")
+	st, err := os.Stat(xbel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax, RecentPath: xbel}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
+	tr.update(context.Background(), fswatch.Batch{})
+	writeXbel(t, xbel, root+"/one.txt", root+"/two.txt")
+	if err := os.Chtimes(xbel, st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if tr.update(context.Background(), fswatch.Batch{Dirs: []string{root}}) || !slices.Equal(tr.recent, []string{root + "/one.txt"}) {
+		t.Errorf("a batch naming another directory read the recent files again: %v", tr.recent)
+	}
+	if !tr.update(context.Background(), fswatch.Batch{Dirs: []string{data}}) || !slices.Equal(tr.recent, []string{root + "/two.txt", root + "/one.txt"}) {
+		t.Errorf("a change reported beside the recent list left it at %v", tr.recent)
+	}
+}
+
 func TestAnIndexTicksAfterEachNewSnapshot(t *testing.T) {
 	root := t.TempDir()
 	ix := openIndex(t, Config{Roots: []string{root}})

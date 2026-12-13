@@ -204,18 +204,27 @@ type tree struct {
 }
 
 // update applies what the watch saw to the tree, then reads the recent
-// files again when their list or any directory changed, since a recent
-// file deleted leaves them. It reports whether anything changed.
+// files again when the watch saw their list's directory change, or any
+// indexed directory changed, since a recent file deleted leaves them;
+// otherwise only when the list's modification time moved. The time
+// alone does not tell: the kernel stamps a rewrite with a coarse clock,
+// so one soon after the last read can keep the old time. It reports
+// whether anything changed.
 func (t *tree) update(ctx context.Context, b fswatch.Batch) bool {
 	changed := t.updateTree(ctx, b)
 	if ctx.Err() != nil {
 		return changed
 	}
-	if changed {
-		t.rereadRecent()
-		return true
+	if changed || t.recentReported(b) {
+		return t.rereadRecent() || changed
 	}
 	return t.refreshRecent()
+}
+
+// recentReported reports whether b names the recent list's directory,
+// or asks for everything to be read again.
+func (t *tree) recentReported(b fswatch.Batch) bool {
+	return t.cfg.RecentPath != "" && (b.Rescan || slices.Contains(b.Dirs, filepath.Dir(t.cfg.RecentPath)))
 }
 
 // updateTree walks the roots not indexed yet and lists again the
@@ -289,11 +298,11 @@ func (t *tree) refreshRecent() bool {
 	return t.readRecent(mtime)
 }
 
-// rereadRecent reads the recent files again.
-func (t *tree) rereadRecent() {
-	if mtime, followed := t.recentListMtime(); followed {
-		t.readRecent(mtime)
-	}
+// rereadRecent reads the recent files again and reports whether they
+// changed.
+func (t *tree) rereadRecent() bool {
+	mtime, followed := t.recentListMtime()
+	return followed && t.readRecent(mtime)
 }
 
 func (t *tree) recentListMtime() (mtime int64, followed bool) {
