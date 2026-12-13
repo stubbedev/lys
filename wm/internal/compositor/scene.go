@@ -264,7 +264,7 @@ func (c *Compositor) render(o *output.Output) error {
 	}
 	sc.cur.dropHiddenRims()
 	sc.zeroCopy = [1 + backend.MaxOverlayPlanes]*surface.Surface{}
-	if err := c.assignOverlays(o, sc, bounds, shading != nil); err != nil {
+	if err := c.assignOverlays(o, sc, bounds); err != nil {
 		c.report(fmt.Errorf("compositor: an overlay plane on %s: %w", o.Backend().Name(), err))
 	}
 	if err := sc.blurs.endFrame(c.clock()); err != nil {
