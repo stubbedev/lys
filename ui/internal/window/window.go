@@ -137,7 +137,7 @@ type Window struct {
 
 	decoration *xdeco.ZxdgToplevelDecorationV1
 	// dialog is this toplevel's xdg_dialog_v1 object, created on the
-	// first SetModal; dialogModalled tracks the live hint; closing the
+	// first MarkDialog or MarkModal; dialogModalled tracks the live hint; closing the
 	// window unsets and destroys it.
 	dialog         *wlr.DialogV1
 	dialogModalled bool
@@ -624,7 +624,7 @@ func (w *Window) Decorate(mgr *xdeco.ZxdgDecorationManagerV1) error {
 	return dec.SetMode(xdeco.ZxdgToplevelDecorationV1ModeServerSide)
 }
 
-// SetModal hints, through the optional xdg-dialog-v1 protocol, that
+// MarkModal hints, through the optional xdg-dialog-v1 protocol, that
 // this parented toplevel is a modal dialog of its parent: the
 // compositor then blocks input to the parent itself, where the
 // toolkit's application-level block only covers this client's
@@ -632,33 +632,28 @@ func (w *Window) Decorate(mgr *xdeco.ZxdgDecorationManagerV1) error {
 // sent before the first one for the compositor to map the dialog
 // modal from the start.
 //
-// A nil manager (compositor without the global) or a wireless window
-// (tests) is a silent no-op — modality degrades to the
-// application-level block, which callers keep as the floor. The
-// dialog object is created lazily on the first call and reused after;
-// closing the window unsets and destroys it.
-func (w *Window) SetModal(mgr *wlr.WmDialogV1, modal bool) error {
+// A nil manager (compositor without the global) or a closed window is
+// a no-op: modality degrades to the application-level block, which
+// callers keep as the floor. The dialog object is shared with
+// MarkDialog; closing the window unsets and destroys it.
+func (w *Window) MarkModal(mgr *wlr.WmDialogV1) error {
 	if mgr == nil || w.Toplevel == nil {
 		return nil
 	}
 	if err := w.MarkDialog(mgr); err != nil {
 		return err
 	}
-	if modal {
-		if err := w.dialog.SetModal(); err != nil {
-			return err
-		}
-		w.dialogModalled = true
-		return nil
+	if err := w.dialog.SetModal(); err != nil {
+		return err
 	}
-	w.dialogModalled = false
-	return w.dialog.UnsetModal()
+	w.dialogModalled = true
+	return nil
 }
 
 // MarkDialog names the toplevel a dialog to the compositor
 // (xdg_wm_dialog_v1.get_xdg_dialog), modal or not, so a tiling
 // compositor floats it at its own size; sent before the first commit.
-// Like SetModal it is silent without the manager or the wire.
+// Like MarkModal it is silent without the manager or the wire.
 func (w *Window) MarkDialog(mgr *wlr.WmDialogV1) error {
 	if mgr == nil || w.Toplevel == nil || w.dialog != nil {
 		return nil
@@ -769,7 +764,7 @@ func (w *Window) teardownExport() {
 }
 
 // ModalHinted reports whether the xdg-dialog modality hint is set on
-// this window (SetModal succeeded with modal true). The compositor's
+// this window (MarkModal succeeded). The compositor's
 // own presentation of the hint is not observable.
 func (w *Window) ModalHinted() bool { return w.dialog != nil && w.dialogModalled }
 

@@ -703,7 +703,7 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		}
 	}
 	if cfg.Modal {
-		if err := win.SetModal(a.sess.DialogManager(), true); err != nil {
+		if err := win.MarkModal(a.sess.DialogManager()); err != nil {
 			return nil, fmt.Errorf("app: %w", err)
 		}
 	}

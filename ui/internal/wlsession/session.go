@@ -230,7 +230,7 @@ type Session struct {
 	// idleinhibit.go, shortinhibit.go, xdgoutput.go, dialog.go), each
 	// seen through a narrow interface so tests can substitute recorders;
 	// nil on the no-protocol path. The xdg-dialog manager is a plain
-	// proxy (its only consumer, window.SetModal, takes it as-is).
+	// proxy (its only consumers, window.MarkDialog and MarkModal, take it as-is).
 	foreignToplevelMgr  foreignToplevelManagerAPI
 	toplevels           []*Toplevel
 	activation          activationAPI

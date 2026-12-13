@@ -316,11 +316,10 @@ func TestProtocolCloseRoutesThroughVeto(t *testing.T) {
 }
 
 // TestDialogModalityRequests pins the xdg-dialog-v1 wire contract
-// (#61): a parented window's SetModal creates one xdg_dialog_v1 object
-// and sends set_modal, a later call reuses the object for unset_modal,
-// closing the window unsets and destroys it, and a missing manager
-// (the compositor without the global) stays silent - the
-// application-level block is the floor.
+// (#61): a parented window's MarkModal creates one xdg_dialog_v1
+// object and sends set_modal, closing the window unsets and destroys
+// it, and a missing manager (the compositor without the global) stays
+// silent - the application-level block is the floor.
 func TestDialogModalityRequests(t *testing.T) {
 	frames := headlesstest.WireServer(t, "wayland-test")
 	disp, err := wl.Connect("")
@@ -350,12 +349,12 @@ func TestDialogModalityRequests(t *testing.T) {
 	dialog := newWin("dialog")
 	dialog.SetParent(parent)
 
-	t.Run("set, unset, and close on the wire", func(t *testing.T) {
-		if err := dialog.SetModal(mgr, true); err != nil {
+	t.Run("set, and close on the wire", func(t *testing.T) {
+		if err := dialog.MarkModal(mgr); err != nil {
 			t.Fatal(err)
 		}
 		if !dialog.ModalHinted() {
-			t.Fatal("SetModal(true) left no live hint")
+			t.Fatal("MarkModal left no live hint")
 		}
 		f := headlesstest.WaitForFrame(t, frames, "get_xdg_dialog", func(f headlesstest.WireFrame) bool {
 			return f.Obj == uint32(mgr.Id()) && f.Opcode == 1
@@ -365,16 +364,6 @@ func TestDialogModalityRequests(t *testing.T) {
 		}
 		headlesstest.WaitForFrame(t, frames, "set_modal", func(f headlesstest.WireFrame) bool {
 			return f.Obj == uint32(dialog.dialog.Id()) && f.Opcode == 1
-		})
-
-		if err := dialog.SetModal(mgr, false); err != nil {
-			t.Fatal(err)
-		}
-		if dialog.ModalHinted() {
-			t.Error("SetModal(false) left the hint live")
-		}
-		headlesstest.WaitForFrame(t, frames, "unset_modal", func(f headlesstest.WireFrame) bool {
-			return f.Obj == uint32(dialog.dialog.Id()) && f.Opcode == 2
 		})
 
 		// Close drops the hint and the object: unset_modal, destroy.
@@ -401,7 +390,7 @@ func TestDialogModalityRequests(t *testing.T) {
 		headlesstest.WaitForFrame(t, frames, "setup", func(f headlesstest.WireFrame) bool {
 			return f.Obj == uint32(other.Toplevel.Id()) && f.Opcode == 3
 		})
-		if err := other.SetModal(nil, true); err != nil {
+		if err := other.MarkModal(nil); err != nil {
 			t.Fatal(err)
 		}
 		if other.ModalHinted() {
@@ -725,7 +714,7 @@ func TestMarkDialogNamesTheToplevelADialogWithoutModality(t *testing.T) {
 	if err := w.MarkDialog(mgr); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetModal(mgr, true); err != nil {
+	if err := w.MarkModal(mgr); err != nil {
 		t.Fatal(err)
 	}
 	if w.dialog != first {
