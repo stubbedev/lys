@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
+	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
@@ -168,7 +169,7 @@ func Run(init Init) error {
 				log.Printf("greeter: cover output %s: %v", out.Name, err)
 			}
 		}
-		return coverOutputs(sess.LayerShell() != nil, sess.Outputs(), sess.WatchOutputs, cover)
+		return coverOutputs(coverable(sess), cover)
 	})
 	if err != nil {
 		return fmt.Errorf("greeter: wait for the first frame: %w", err)
@@ -213,18 +214,45 @@ func (c *covering) end() {
 	}
 }
 
-// coverOutputs covers every output the compositor lists, and every one it
-// reports later, with the hand-over cover: each takes the splash's held frame
-// over on its own output and joins the dissolve under way if it has begun.
-func coverOutputs(layerShell bool, outputs []*app.Output, watch func(added, removed func(*app.Output)) func(), cover func(*app.Output)) (stop func()) {
-	if !layerShell {
+// outputsToCover are the outputs a layer can cover: those listed now, and
+// those reported later.
+type outputsToCover interface {
+	Outputs() []*app.Output
+	WatchOutputs(added, removed func(*app.Output)) (stop func())
+}
+
+// layerSession is a compositor session whose outputs a layer covers once
+// it offers a layer shell.
+type layerSession interface {
+	outputsToCover
+	LayerShell() *wlr.ZwlrLayerShellV1
+}
+
+// coverable is the outputs sess's layers can cover: none on a compositor
+// without a layer shell, whose outputs only the greeter's window covers.
+func coverable(sess layerSession) outputsToCover {
+	if sess.LayerShell() == nil {
 		log.Printf("greeter: the compositor has no layer shell, so only the greeter's window covers its outputs")
-		return func() {}
+		return noOutputs{}
 	}
-	for _, out := range outputs {
+	return sess
+}
+
+// noOutputs is a set of outputs that is empty and stays so.
+type noOutputs struct{}
+
+func (noOutputs) Outputs() []*app.Output { return nil }
+
+func (noOutputs) WatchOutputs(_, _ func(*app.Output)) func() { return func() {} }
+
+// coverOutputs covers every output listed, and every one reported later,
+// with the hand-over cover: each takes the splash's held frame over on its
+// own output and joins the dissolve under way if it has begun.
+func coverOutputs(outputs outputsToCover, cover func(*app.Output)) (stop func()) {
+	for _, out := range outputs.Outputs() {
 		cover(out)
 	}
-	return watch(cover, nil)
+	return outputs.WatchOutputs(cover, nil)
 }
 
 func homeOutput(outputs []*app.Output) *app.Output {

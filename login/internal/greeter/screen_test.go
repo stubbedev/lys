@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -787,15 +788,32 @@ func TestGreeterUsernameEntryOnlyWithoutAListedUser(t *testing.T) {
 	}
 }
 
+// fakeLayerSession is a session listing outputs, with a layer shell or
+// without one.
+type fakeLayerSession struct {
+	shell   *wlr.ZwlrLayerShellV1
+	outputs []*app.Output
+	watch   func(added, removed func(*app.Output)) func()
+}
+
+func (f fakeLayerSession) LayerShell() *wlr.ZwlrLayerShellV1 { return f.shell }
+
+func (f fakeLayerSession) Outputs() []*app.Output { return f.outputs }
+
+func (f fakeLayerSession) WatchOutputs(added, removed func(*app.Output)) func() {
+	return f.watch(added, removed)
+}
+
 func TestCoverOutputsEveryOutputAndLaterOnes(t *testing.T) {
 	a, b, c := &app.Output{}, &app.Output{}, &app.Output{}
 	var covered []*app.Output
 	var added func(*app.Output)
 	stopped := false
-	stop := coverOutputs(true, []*app.Output{a, b}, func(add, _ func(*app.Output)) func() {
+	sess := fakeLayerSession{shell: &wlr.ZwlrLayerShellV1{}, outputs: []*app.Output{a, b}, watch: func(add, _ func(*app.Output)) func() {
 		added = add
 		return func() { stopped = true }
-	}, func(o *app.Output) { covered = append(covered, o) })
+	}}
+	stop := coverOutputs(coverable(sess), func(o *app.Output) { covered = append(covered, o) })
 	if !slices.Equal(covered, []*app.Output{a, b}) {
 		t.Fatalf("covered %d outputs, want the 2 there", len(covered))
 	}
@@ -811,10 +829,11 @@ func TestCoverOutputsEveryOutputAndLaterOnes(t *testing.T) {
 
 func TestCoverOutputsWithoutALayerShellLeavesThemToTheWindow(t *testing.T) {
 	var covered int
-	stop := coverOutputs(false, []*app.Output{{}}, func(_, _ func(*app.Output)) func() {
+	sess := fakeLayerSession{outputs: []*app.Output{{}}, watch: func(_, _ func(*app.Output)) func() {
 		t.Error("watching outputs nothing can cover")
 		return func() {}
-	}, func(*app.Output) { covered++ })
+	}}
+	stop := coverOutputs(coverable(sess), func(*app.Output) { covered++ })
 	stop()
 	if covered != 0 {
 		t.Errorf("covered %d outputs with no layer shell", covered)
