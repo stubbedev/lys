@@ -144,9 +144,9 @@ func (a *Asker) Key(k key.Key) error {
 			a.typed = a.typed[:len(a.typed)-n]
 		}
 	case key.Enter:
-		return a.answer(a.typed, true)
+		return a.submit()
 	case key.Interrupt:
-		return a.answer([]byte(interrupted), false)
+		return a.reply(a.next(), []byte(interrupted))
 	case key.Escape:
 	}
 	return nil
@@ -162,14 +162,23 @@ func (a *Asker) typeRune(r rune) {
 	a.typed = utf8.AppendRune(a.typed, r)
 }
 
-func (a *Asker) answer(text []byte, cache bool) error {
+func (a *Asker) submit() error {
+	e := a.next()
+	if e.kind == theme.PasswordPrompt {
+		a.cache = append(a.cache, slices.Clone(a.typed))
+		a.answered = e.prompt
+	}
+	return a.reply(e, a.typed)
+}
+
+func (a *Asker) next() entry {
 	e := a.queue[0]
 	a.queue = a.queue[1:]
 	a.answered = ""
-	if cache && e.kind == theme.PasswordPrompt {
-		a.cache = append(a.cache, Secret(slices.Clone(text)))
-		a.answered = e.prompt
-	}
+	return e
+}
+
+func (a *Asker) reply(e entry, text []byte) error {
 	err := e.reply.Reply(protocol.Answer{Data: text})
 	a.forget()
 	return err
