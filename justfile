@@ -279,8 +279,8 @@ gates *targets:
         set +euo pipefail
         source "${envs[${components[0]}]}"
         set -euo pipefail
-        go build -o "${dir}/affected" ./ci/affected
-        "${dir}/affected" -gates {{ quote(arch()) }} "${targets[@]}"
+        go build -o "${dir}/affected" ./ci/affected &&
+            "${dir}/affected" -gates {{ quote(arch()) }} "${targets[@]}"
     ) > "${dir}/plan" 2> "${dir}/plan.log"; then
         echo "gates: ${targets[*]} plan no run:" >&2
         cat "${dir}/plan.log" >&2
@@ -320,10 +320,10 @@ gates *targets:
             set +euo pipefail
             source "${envs[$c]}"
             set -euo pipefail
-            cd "$c"
-            testbuild "$recipe"
-            go list "${build[@]}" ./... | sort > "${dir}/all"
-            go list "${build[@]}" "${sharded[@]}" | sort > "${dir}/sharded"
+            cd "$c" &&
+                testbuild "$recipe" &&
+                go list "${build[@]}" ./... | sort > "${dir}/all" &&
+                go list "${build[@]}" "${sharded[@]}" | sort > "${dir}/sharded"
         ) 2> "${dir}/list.log"; then
             echo "gates: the packages of ${target} ${recipe} outside ${c}'s shards do not list:" >&2
             cat "${dir}/list.log" >&2
@@ -373,9 +373,9 @@ gates *targets:
             set +euo pipefail
             source "${envs[$c]}"
             set -euo pipefail
-            cd "$c"
-            testbuild "$recipe"
-            go list -test -export "${build[@]}" "${packages[@]}" > /dev/null
+            cd "$c" &&
+                testbuild "$recipe" &&
+                go list -test -export "${build[@]}" "${packages[@]}" > /dev/null
         ) > "${dir}/prebuild.log" 2>&1; then
             echo "gates: the test packages ${c} ${recipe} shares between its parts do not compile:" >&2
             cat "${dir}/prebuild.log" >&2
