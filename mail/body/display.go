@@ -23,7 +23,14 @@ const (
 
 var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
 
-var Pictures = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+var pictures = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+func IsPicture(media string) bool { return slices.Contains(pictures, media) }
+
+func isPictureData(v string) bool {
+	v = strings.ToLower(v)
+	return slices.ContainsFunc(pictures, func(p string) bool { return strings.HasPrefix(v, "data:"+p) })
+}
 
 type Resource struct {
 	URL  string `json:"url"`
@@ -57,8 +64,8 @@ func checkResources(resources []Resource) error {
 		if _, err := RemoteURL(r.URL); err != nil {
 			return err
 		}
-		if !slices.Contains(Pictures, r.Type) {
-			return fmt.Errorf("remote resource %q: type %q is not one of %s", r.URL, r.Type, strings.Join(Pictures, ", "))
+		if !IsPicture(r.Type) {
+			return fmt.Errorf("remote resource %q: type %q is not one of %s", r.URL, r.Type, strings.Join(pictures, ", "))
 		}
 		if len(r.Data) > MaxResource {
 			return fmt.Errorf("remote resource %q: %w: %d bytes, past %d", r.URL, ErrTooLarge, len(r.Data), MaxResource)
@@ -163,7 +170,7 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	d.buf.WriteString("\r\n")
 	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", markup)
 	for _, in := range w.inline {
-		if safeContentID(in.cid) && slices.Contains(Pictures, in.media) {
+		if safeContentID(in.cid) && IsPicture(in.media) {
 			d.part(in.media, in.cid, in.data)
 		}
 	}

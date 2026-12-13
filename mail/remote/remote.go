@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -102,7 +101,7 @@ func (f *Fetcher) one(ctx context.Context, raw string) (body.Resource, error) {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w: past %d bytes", raw, body.ErrTooLarge, body.MaxResource)
 	}
 	kind := http.DetectContentType(data)
-	if !slices.Contains(body.Pictures, kind) {
+	if !body.IsPicture(kind) {
 		return body.Resource{}, fmt.Errorf("fetch %s: %w: it reads as %s", raw, ErrNotPicture, kind)
 	}
 	return body.Resource{URL: raw, Type: kind, Data: data}, nil

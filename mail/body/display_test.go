@@ -291,3 +291,19 @@ func firstPart(body []byte) []byte {
 	part, _, _ := bytes.Cut(rest, []byte("--"+boundary))
 	return part
 }
+
+func TestOnlyPictureDataStaysInline(t *testing.T) {
+	out, remote, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(out)
+	for _, kept := range []string{"DATA:image/PNG;base64,iVBO", "data:image/webp;base64,UklG"} {
+		if !strings.Contains(html, kept) {
+			t.Errorf("the picture data %q was dropped:\n%s", kept, html)
+		}
+	}
+	if strings.Contains(html, "text/html") || len(remote) != 0 {
+		t.Errorf("data that is no picture stayed, remote %q:\n%s", remote, html)
+	}
+}

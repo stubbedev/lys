@@ -84,14 +84,14 @@ func TestFromIMAPCleansTheEnvelope(t *testing.T) {
 }
 
 func TestWordDecoderReadsLegacyCharsets(t *testing.T) {
-	got, err := WordDecoder.DecodeHeader("=?iso-8859-15?q?caf=E9_=A4?= =?windows-1252?q?=93q=94?=")
+	got, err := NewWordDecoder().DecodeHeader("=?iso-8859-15?q?caf=E9_=A4?= =?windows-1252?q?=93q=94?=")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != "café €“q”" {
 		t.Fatalf("decoded %q", got)
 	}
-	if _, err := WordDecoder.DecodeHeader("=?x-no-such?q?a?="); err == nil {
+	if _, err := NewWordDecoder().DecodeHeader("=?x-no-such?q?a?="); err == nil {
 		t.Fatal("an unknown charset decoded")
 	}
 }
@@ -130,7 +130,7 @@ func FuzzEnvelope(f *testing.F) {
 	f.Add("subject", "name", "user", "host", "id@x", "parent@x", []byte("References: <a@x>\r\n"))
 	f.Add("=?utf-8?b?w6k=?=", "\x00", "", "", "<>", "", []byte{})
 	f.Fuzz(func(t *testing.T, subject, name, mailbox, host, id, parent string, header []byte) {
-		decoded, err := WordDecoder.DecodeHeader(subject)
+		decoded, err := NewWordDecoder().DecodeHeader(subject)
 		if err != nil {
 			decoded = subject
 		}

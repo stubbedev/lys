@@ -166,7 +166,7 @@ func fileName(h textproto.MIMEHeader, params map[string]string) string {
 	if _, dp, err := mime.ParseMediaType(h.Get("Content-Disposition")); err == nil && dp["filename"] != "" {
 		name = dp["filename"]
 	}
-	if decoded, err := envelope.WordDecoder.DecodeHeader(name); err == nil {
+	if decoded, err := envelope.NewWordDecoder().DecodeHeader(name); err == nil {
 		name = decoded
 	}
 	name = envelope.Text(name, maxName)

@@ -229,7 +229,7 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 		}
 	}
 	opts := &imapclient.Options{
-		WordDecoder: envelope.WordDecoder,
+		WordDecoder: envelope.NewWordDecoder(),
 		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
 			Expunge: func(uint32) { notify() },
 			Mailbox: func(*imapclient.UnilateralDataMailbox) { notify() },

@@ -24,8 +24,6 @@ var fetched = map[string]bool{"src": true, "background": true, "poster": true, "
 
 var linkSchemes = []string{"http:", "https:", "mailto:", "#"}
 
-var pictureData = []string{"data:image/png", "data:image/jpeg", "data:image/gif", "data:image/webp"}
-
 var (
 	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
 	cssURL    = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)`)
@@ -64,7 +62,7 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		return "", false
 	}
 	switch {
-	case hasPrefixFold(v, []string{"cid:"}), hasPrefixFold(v, pictureData):
+	case hasPrefixFold(v, []string{"cid:"}), isPictureData(v):
 		return v, true
 	default:
 		return "", false

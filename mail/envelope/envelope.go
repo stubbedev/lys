@@ -27,7 +27,7 @@ const (
 	maxAddresses = 100
 )
 
-var WordDecoder = &mime.WordDecoder{CharsetReader: charsetReader}
+func NewWordDecoder() *mime.WordDecoder { return &mime.WordDecoder{CharsetReader: charsetReader} }
 
 func charsetReader(charset string, input io.Reader) (io.Reader, error) {
 	enc, err := htmlindex.Get(charset)
@@ -150,7 +150,7 @@ func addresses(list []imap.Address) []store.Address {
 	return out
 }
 
-var addressParser = mail.AddressParser{WordDecoder: WordDecoder}
+var addressParser = mail.AddressParser{WordDecoder: NewWordDecoder()}
 
 func AddressList(header []byte, name string) ([]store.Address, error) {
 	v := Field(header, name)
