@@ -102,10 +102,10 @@ type Deps struct {
 	Search func() search.Deps
 	// OpenFrecency opens what the search panel has learned.
 	OpenFrecency func() (*search.Frecency, error)
-	// WatchFiles calls fn on the UI loop when anything under paths changes
-	// (app.WatchFiles); the search panel's kept sources load again then.
-	// Nil loads them again in every session.
-	WatchFiles search.WatchFunc
+	// Watch calls fn on the UI loop when the files a kept source reads
+	// change (the application); the search panel's kept sources load
+	// again then. Nil loads them again in every session.
+	Watch search.Watcher
 	// Wallpapers is what the wallpaper picker sets wallpapers through; nil
 	// leaves the shell without the picker.
 	Wallpapers Wallpapers
@@ -254,7 +254,7 @@ func New(d Deps) *Surface {
 	if d.ShowItem == nil {
 		d.ShowItem = engine.ShowItem
 	}
-	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), pictures: preview.NewPictures(preview.PictureBudget)}
+	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.Watch, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
 	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv

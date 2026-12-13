@@ -94,10 +94,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 		Now:    time.Now,
 		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
 		Search: h.s.d.Search, MonitorWidth: h.s.d.MonitorWidth,
-		WatchFiles: func(paths []string, _ bool, _ func()) (func(), error) {
-			watched = append(watched, paths)
-			return func() {}, nil
-		},
+		Watch: recordWatch(func(paths []string) { watched = append(watched, paths) }),
 	})
 	h.cfg.Launcher.Search.Providers = append(h.cfg.Launcher.Search.Providers, config.SearchScripts)
 	for range 2 {
@@ -108,4 +105,17 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	if len(watched) != 1 {
 		t.Errorf("watches = %q, want the scripts' directory once", watched)
 	}
+}
+
+// recordWatch is a search.Watcher telling saw every path set it is asked
+// to watch, at either depth.
+type recordWatch func(paths []string)
+
+func (r recordWatch) WatchFiles(paths []string, _ func()) (func(), error) {
+	r(paths)
+	return func() {}, nil
+}
+
+func (r recordWatch) WatchTrees(paths []string, fn func()) (func(), error) {
+	return r.WatchFiles(paths, fn)
 }

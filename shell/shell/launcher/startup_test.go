@@ -76,7 +76,7 @@ func TestASecondOpenReadsNoDesktopEntry(t *testing.T) {
 		size := treetest.ReportSizes[1]
 		h, d := frameApps240(t, treetest.DrawRaster, size)
 		deps := h.s.d
-		deps.WatchFiles = func([]string, bool, func()) (func(), error) { return func() {}, nil }
+		deps.Watch = recordWatch(func([]string) {})
 		h.s = New(deps)
 		openAndType := func() {
 			p, _ := h.openPanel()

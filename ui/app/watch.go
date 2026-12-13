@@ -107,18 +107,35 @@ func (a *Application) WatchFD(fd int, events int16, fn func(revents int16)) (sto
 	return halt, nil
 }
 
-// WatchFiles calls fn on the loop goroutine when anything under paths
+// WatchFiles calls fn on the loop goroutine when anything at paths
 // changes: a watched file written, created, removed, renamed or its
 // metadata changed, or the same for the entries of a watched
-// directory. With recursive, directories are watched with their whole
-// trees, including directories created later. A burst of changes read
-// in one pass is one call. A path that does not exist yet is skipped.
-func (a *Application) WatchFiles(paths []string, recursive bool, fn func()) (stop func(), err error) {
+// directory. A burst of changes read in one pass is one call. A path
+// that does not exist yet is skipped.
+func (a *Application) WatchFiles(paths []string, fn func()) (stop func(), err error) {
+	return a.watch(paths, watchEntries, fn)
+}
+
+// WatchTrees is WatchFiles over the whole trees of the directories at
+// paths, including directories created later.
+func (a *Application) WatchTrees(paths []string, fn func()) (stop func(), err error) {
+	return a.watch(paths, watchTree, fn)
+}
+
+// watchDepth is how far below a watched directory a watch reaches.
+type watchDepth uint8
+
+const (
+	watchEntries watchDepth = iota
+	watchTree
+)
+
+func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop func(), err error) {
 	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
 	if err != nil {
 		return nil, fmt.Errorf("app: inotify: %w", err)
 	}
-	w := &fileWatch{fd: fd, recursive: recursive, dirs: map[int]string{}, buf: make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))}
+	w := &fileWatch{fd: fd, depth: depth, dirs: map[int]string{}, buf: make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))}
 	for _, p := range paths {
 		w.add(p)
 	}
@@ -146,16 +163,16 @@ const fileChanges uint32 = unix.IN_CREATE | unix.IN_MODIFY | unix.IN_DELETE | un
 
 // fileWatch is one inotify instance's watches (loop-owned after start).
 type fileWatch struct {
-	fd        int
-	recursive bool
-	dirs      map[int]string
+	fd    int
+	depth watchDepth
+	dirs  map[int]string
 	// buf is the inotify read buffer, allocated once per watch.
 	buf []byte
 }
 
-// add watches path (and, recursive, its tree).
+// add watches path, and its tree when the watch reaches that deep.
 func (w *fileWatch) add(path string) {
-	if !w.recursive {
+	if w.depth == watchEntries {
 		w.watch(path)
 		return
 	}
@@ -177,7 +194,7 @@ func (w *fileWatch) watch(path string) {
 }
 
 // drain reads every queued event and reports whether any was a
-// change, watching directories created inside a recursive tree.
+// change, watching directories created inside a watched tree.
 func (w *fileWatch) drain() bool {
 	changed := false
 	for {
@@ -199,7 +216,7 @@ func (w *fileWatch) drain() bool {
 				continue
 			}
 			changed = true
-			if w.recursive && mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
+			if w.depth == watchTree && mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
 				if dir, ok := w.dirs[wd]; ok {
 					w.add(filepath.Join(dir, cString(name)))
 				}

@@ -113,11 +113,8 @@ func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
 	var watched []string
 	applied := make(chan struct{}, 1)
 	polled := false
-	theme.watchStyles(func(paths []string, recursive bool, fn func()) (func(), error) {
+	theme.watchStyles(func(paths []string, fn func()) (func(), error) {
 		watched, changed = paths, fn
-		if recursive {
-			t.Error("the styles directory is watched recursively; only its top-level files load")
-		}
 		return func() {}, nil
 	}, func(func()) { polled = true }, func(fn func()) {
 		fn()
@@ -136,7 +133,7 @@ func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
 	}
 
 	// No watcher: the styles poll instead.
-	theme.watchStyles(func([]string, bool, func()) (func(), error) { return nil, errors.New("no inotify") },
+	theme.watchStyles(func([]string, func()) (func(), error) { return nil, errors.New("no inotify") },
 		func(func()) { polled = true }, func(func()) {})
 	if !polled {
 		t.Error("a failed watch did not fall back to polling")
@@ -153,10 +150,7 @@ func TestUserStylesAppearingLaterAreWatchedWithoutPolling(t *testing.T) {
 	var changed []func()
 	stops, polls := 0, 0
 	applied := make(chan struct{}, 1)
-	theme.watchStyles(func(paths []string, recursive bool, fn func()) (func(), error) {
-		if recursive {
-			t.Errorf("%v is watched recursively", paths)
-		}
+	theme.watchStyles(func(paths []string, fn func()) (func(), error) {
 		watched, changed = append(watched, paths), append(changed, fn)
 		return func() { stops++ }, nil
 	}, func(func()) { polls++ }, func(fn func()) {

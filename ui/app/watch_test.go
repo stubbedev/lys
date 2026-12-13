@@ -104,12 +104,12 @@ func TestWatchFilesCoalescesAndRecurses(t *testing.T) {
 	a := loopApp(t)
 	dir := t.TempDir()
 	var flat, deep atomic.Int32
-	stopFlat, err := a.WatchFiles([]string{dir, filepath.Join(dir, "missing")}, false, func() { flat.Add(1) })
+	stopFlat, err := a.WatchFiles([]string{dir, filepath.Join(dir, "missing")}, func() { flat.Add(1) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stopFlat()
-	stopDeep, err := a.WatchFiles([]string{dir}, true, func() { deep.Add(1) })
+	stopDeep, err := a.WatchTrees([]string{dir}, func() { deep.Add(1) })
 	if err != nil {
 		t.Fatal(err)
 	}

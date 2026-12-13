@@ -7,8 +7,26 @@ import (
 	"time"
 )
 
-// WatchFunc calls fn when anything under paths changes (app.WatchFiles).
-type WatchFunc func(paths []string, recursive bool, fn func()) (stop func(), err error)
+// Watcher calls fn when anything at paths changes: WatchFiles for the
+// files and directory entries at paths, WatchTrees for the whole trees
+// under them (app.Application).
+type Watcher interface {
+	WatchFiles(paths []string, fn func()) (stop func(), err error)
+	WatchTrees(paths []string, fn func()) (stop func(), err error)
+}
+
+// watchPaths is what a kept source watches, through a Watcher.
+type watchPaths func(w Watcher, fn func()) (stop func(), err error)
+
+// filesAt watches the files and directory entries at paths.
+func filesAt(paths []string) watchPaths {
+	return func(w Watcher, fn func()) (func(), error) { return w.WatchFiles(paths, fn) }
+}
+
+// treesAt watches the whole trees under paths.
+func treesAt(paths []string) watchPaths {
+	return func(w Watcher, fn func()) (func(), error) { return w.WatchTrees(paths, fn) }
+}
 
 // Sources keeps what the panel searches and rarely changes for the
 // shell's lifetime: the rows of the apps, scripts, settings, files and
@@ -16,7 +34,7 @@ type WatchFunc func(paths []string, recursive bool, fn func()) (stop func(), err
 // last one in its first frame and loads a source again only once a watch
 // saw its files change, so opening the panel reads nothing from the disk.
 type Sources struct {
-	watch WatchFunc
+	watch Watcher
 	now   func() time.Time
 
 	mu   sync.Mutex
@@ -28,7 +46,7 @@ type Sources struct {
 
 // NewSources keeps rows refreshed through watch; nil watches nothing, so
 // every session loads its sources again behind the rows it starts with.
-func NewSources(watch WatchFunc, now func() time.Time) *Sources {
+func NewSources(watch Watcher, now func() time.Time) *Sources {
 	return &Sources{watch: watch, now: now, kept: map[string]*keptRows{}}
 }
 
@@ -61,15 +79,14 @@ type Stamped interface {
 	Stamp() any
 }
 
-// keepSpec says when a kept source is stale: something under paths
+// keepSpec says when a kept source is stale: something watch watches
 // changed, or for a source that follows its own changes what changes
 // subscribes to ticked instead; or it is older than maxAge. None of
 // them is never.
 type keepSpec struct {
-	paths     []string
-	recursive bool
-	changes   func() (ticks <-chan struct{}, stop func())
-	maxAge    time.Duration
+	watch   watchPaths
+	changes func() (ticks <-chan struct{}, stop func())
+	maxAge  time.Duration
 }
 
 // keptRows is one source's rows between sessions.
@@ -170,10 +187,10 @@ func (s *Sources) keep(key string, p source, spec keepSpec) Loader {
 				}
 			}()
 			k.stop = stop
-		} else if len(spec.paths) > 0 {
+		} else if spec.watch != nil {
 			k.unwatched = true
 			if s.watch != nil {
-				if stop, err := s.watch(spec.paths, spec.recursive, k.invalidate); err == nil {
+				if stop, err := spec.watch(s.watch, k.invalidate); err == nil {
 					k.stop, k.unwatched = stop, false
 				}
 			}

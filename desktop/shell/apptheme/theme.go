@@ -213,7 +213,7 @@ func (t *Theme) WatchUserStyles(application *app.Application) {
 }
 
 // watchFiles is app.WatchFiles.
-type watchFiles func(paths []string, recursive bool, fn func()) (stop func(), err error)
+type watchFiles func(paths []string, fn func()) (stop func(), err error)
 
 // watchStyles is WatchUserStyles over its two mechanisms.
 func (t *Theme) watchStyles(watch watchFiles, poll func(fn func()), onLoop func(func())) {
@@ -223,7 +223,7 @@ func (t *Theme) watchStyles(watch watchFiles, poll func(fn func()), onLoop func(
 	}
 	check := func() { t.checkStyles(t.cfg, onLoop) }
 	follow := func(paths []string, fn func()) func() {
-		stop, err := watch(paths, false, fn)
+		stop, err := watch(paths, fn)
 		if err != nil {
 			log.Printf("apptheme: polling user styles, cannot watch %v: %v", paths, err)
 			poll(check)

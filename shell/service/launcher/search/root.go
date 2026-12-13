@@ -112,7 +112,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	add(config.SearchApps, func() Provider {
 		dirs := desktopentry.ApplicationDirs(xdg.OS)
-		return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{paths: dirs, recursive: true})
+		return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{watch: treesAt(dirs)})
 	})
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Windows) })
 	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power) })
@@ -121,7 +121,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
 			log.Printf("launcher: no scripts: %v", err)
 		} else {
-			root.Providers = append(root.Providers, keep("scripts\x00"+dir, wholeSource(NewScripts(d.Env, dir)), keepSpec{paths: []string{dir}}))
+			root.Providers = append(root.Providers, keep("scripts\x00"+dir, wholeSource(NewScripts(d.Env, dir)), keepSpec{watch: filesAt([]string{dir})}))
 		}
 	}
 	if has(config.SearchSettings) && d.SettingsPages != nil {

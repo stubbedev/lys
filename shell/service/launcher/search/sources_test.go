@@ -33,7 +33,11 @@ type fakeWatch struct {
 	stopped int
 }
 
-func (w *fakeWatch) watch(paths []string, _ bool, fn func()) (func(), error) {
+func (w *fakeWatch) WatchFiles(paths []string, fn func()) (func(), error) { return w.watch(paths, fn) }
+
+func (w *fakeWatch) WatchTrees(paths []string, fn func()) (func(), error) { return w.watch(paths, fn) }
+
+func (w *fakeWatch) watch(paths []string, fn func()) (func(), error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.paths = append(w.paths, paths)
@@ -79,9 +83,9 @@ func keptLevel(src *Sources, p source, spec keepSpec) *Level {
 }
 
 func TestAKeptSourceLoadsOnceAndFillsTheNextSessionsFirstFrame(t *testing.T) {
-	src := NewSources((&fakeWatch{}).watch, time.Now)
+	src := NewSources(&fakeWatch{}, time.Now)
 	apps := &countingProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox")}}
-	spec := keepSpec{paths: []string{"/apps"}}
+	spec := keepSpec{watch: filesAt([]string{"/apps"})}
 
 	first := &sink{}
 	stop := session(t, first, keptLevel(src, wholeSource(apps), spec), nil)
@@ -109,9 +113,9 @@ func (p *heldProvider) Load(ctx context.Context, publish func([]Entry)) {
 }
 
 func TestASourceStillInItsLoadWhenTheSessionEndsIsKept(t *testing.T) {
-	src := NewSources((&fakeWatch{}).watch, time.Now)
+	src := NewSources(&fakeWatch{}, time.Now)
 	apps := &heldProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox")}, release: make(chan struct{})}
-	spec := keepSpec{paths: []string{"/apps"}}
+	spec := keepSpec{watch: filesAt([]string{"/apps"})}
 
 	first := &sink{}
 	e := startLevel(t, first, keptLevel(src, wholeSource(apps), spec), nil)
@@ -159,9 +163,9 @@ func (p *stagedProvider) LoadStaged(ctx context.Context, publish func([]Entry)) 
 func (*stagedProvider) Actions(Entry) []Action { return nil }
 
 func TestAStagedSourceIsKeptOnlyOnceItsLoadRanToItsEnd(t *testing.T) {
-	src := NewSources((&fakeWatch{}).watch, time.Now)
+	src := NewSources(&fakeWatch{}, time.Now)
 	files := &stagedProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox"), entry("Firewall")}, rest: make(chan struct{})}
-	spec := keepSpec{paths: []string{"/files"}}
+	spec := keepSpec{watch: filesAt([]string{"/files"})}
 
 	first := &sink{}
 	stop := session(t, first, keptLevel(src, stagedSource(files), spec), nil)
@@ -193,9 +197,9 @@ func TestAStagedSourceIsKeptOnlyOnceItsLoadRanToItsEnd(t *testing.T) {
 
 func TestAChangeUnderAWatchedPathLoadsTheSourceAgain(t *testing.T) {
 	w := &fakeWatch{}
-	src := NewSources(w.watch, time.Now)
+	src := NewSources(w, time.Now)
 	apps := &countingProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox")}}
-	spec := keepSpec{paths: []string{"/apps"}}
+	spec := keepSpec{watch: filesAt([]string{"/apps"})}
 
 	first := &sink{}
 	stop := session(t, first, keptLevel(src, wholeSource(apps), spec), nil)
@@ -221,7 +225,7 @@ func TestAChangeUnderAWatchedPathLoadsTheSourceAgain(t *testing.T) {
 func TestAnUnwatchableSourceLoadsInEverySession(t *testing.T) {
 	src := NewSources(nil, time.Now)
 	apps := &countingProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox")}}
-	spec := keepSpec{paths: []string{"/apps"}}
+	spec := keepSpec{watch: filesAt([]string{"/apps"})}
 	for range 2 {
 		s := &sink{}
 		stop := session(t, s, keptLevel(src, wholeSource(apps), spec), nil)
@@ -235,9 +239,9 @@ func TestAnUnwatchableSourceLoadsInEverySession(t *testing.T) {
 
 func TestAKeptSourceGoesStaleWithAge(t *testing.T) {
 	now := time.Unix(1000, 0)
-	src := NewSources((&fakeWatch{}).watch, func() time.Time { return now })
+	src := NewSources(&fakeWatch{}, func() time.Time { return now })
 	apps := &countingProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Firefox")}}
-	spec := keepSpec{paths: []string{"/files"}, maxAge: time.Minute}
+	spec := keepSpec{watch: filesAt([]string{"/files"}), maxAge: time.Minute}
 	run := func() {
 		s := &sink{}
 		stop := session(t, s, keptLevel(src, wholeSource(apps), spec), nil)
@@ -263,10 +267,10 @@ func TestAnEmptyListSettlesInOneUpdateOnceTheSourcesAreKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	open := func() (*Frecency, error) { return freq, nil }
-	src := NewSources((&fakeWatch{}).watch, time.Now)
+	src := NewSources(&fakeWatch{}, time.Now)
 	apps := &countingProvider{spec: Spec{Section: SectionApps}, entries: []Entry{entry("Firefox"), entry("Files")}}
 	level := func(live *fakeProvider) *Level {
-		return &Level{Providers: []Provider{src.keep("apps", wholeSource(apps), keepSpec{paths: []string{"/apps"}}), live}}
+		return &Level{Providers: []Provider{src.keep("apps", wholeSource(apps), keepSpec{watch: filesAt([]string{"/apps"})}), live}}
 	}
 
 	first := &sink{}
@@ -336,7 +340,7 @@ func TestDesktopFilesAreParsedOnlyInTheFirstSession(t *testing.T) {
 	t.Setenv("XDG_DATA_DIRS", t.TempDir())
 	path := writeDesktop(t, data, "zed.desktop", "Zebra Editor")
 	w := &fakeWatch{}
-	src := NewSources(w.watch, time.Now)
+	src := NewSources(w, time.Now)
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchApps}
 	root := func() *Level {
@@ -370,7 +374,7 @@ func TestARootWithoutASourceStopsItsWatch(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_DIRS", t.TempDir())
 	w := &fakeWatch{}
-	src := NewSources(w.watch, time.Now)
+	src := NewSources(w, time.Now)
 	cfg := config.DefaultsLauncher().Search
 	cfg.Providers = []config.LauncherSearchProvider{config.SearchApps}
 	NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, Sources: src}, t.TempDir())
@@ -390,7 +394,7 @@ type answeringProvider struct{ fakeProvider }
 func (*answeringProvider) Answer(string) []Entry { return []Entry{{ID: "answer"}} }
 
 func TestAKeptSourceAnswersOnlyWhenItsSourceDoes(t *testing.T) {
-	src := NewSources((&fakeWatch{}).watch, time.Now)
+	src := NewSources(&fakeWatch{}, time.Now)
 	if _, ok := src.keep("plain", wholeSource(&fakeProvider{}), keepSpec{}).(Answerer); ok {
 		t.Error("a kept source that does not answer claims to")
 	}

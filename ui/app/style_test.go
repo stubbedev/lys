@@ -87,7 +87,7 @@ func TestStylesheetHotReloadWatchesAndNeverPolls(t *testing.T) {
 		<-ran
 	}
 	widget.SetStylesheetWatcher(func(dirs []string, changed func()) (func(), error) {
-		return a.WatchFiles(dirs, false, changed)
+		return a.WatchFiles(dirs, changed)
 	})
 	widget.SetInvoker(a.Invoke)
 	t.Cleanup(func() {

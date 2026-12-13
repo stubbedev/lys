@@ -289,7 +289,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		// the widget package cannot reach it, so the app lends it one, and
 		// nothing polls.
 		widget.SetStylesheetWatcher(func(dirs []string, changed func()) (func(), error) {
-			return a.WatchFiles(dirs, false, changed)
+			return a.WatchFiles(dirs, changed)
 		}),
 	)
 	// Icon lookups start on settings.ini's gtk-icon-theme-name, for a

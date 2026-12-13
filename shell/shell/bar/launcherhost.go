@@ -72,7 +72,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Sheet:         ui.sheet,
 		SheetPriority: apptheme.Priority,
 		Outputs:       outputs,
-		WatchFiles:    application.WatchFiles,
+		Watch:         application,
 		MonitorWidth: func() int {
 			if outs := outputs(); len(outs) > 0 {
 				return int(outs[0].LogicalW)
