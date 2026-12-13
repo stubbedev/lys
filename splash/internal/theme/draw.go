@@ -527,11 +527,10 @@ func (barIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur S
 }
 
 func (throbberIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage {
-	var damage kms.Damage
-	if r.step(prev.Phase) != r.step(cur.Phase) {
-		r.stepThrobber(cv, l, prev.Phase, cur.Phase, &damage)
+	if r.step(prev.Phase) == r.step(cur.Phase) {
+		return kms.Damage{}
 	}
-	return damage
+	return r.theme.Throbber.style().advance(r, cv, l, prev.Phase, cur.Phase)
 }
 
 func (lockIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage {
@@ -559,37 +558,73 @@ func (barIndicator) phasesToNextPicture(r *Renderer, s State, size image.Point, 
 }
 
 func (throbberIndicator) phasesToNextPicture(r *Renderer, s State, _ image.Point, _ int) int {
-	return r.throbberPhasesToNextPicture(s.Phase)
+	return r.theme.Throbber.style().phasesToNextPicture(s.Phase)
 }
+
+// throbberStyle is how a Throbber animates: which of its distinct
+// pictures a phase shows, how many phases until the next, how one
+// picture becomes the next, and how a picture is painted. Each picture
+// is computed per pixel once and copied from then on, since a boot
+// repeats the same few dozen for as long as it lasts.
+type throbberStyle interface {
+	step(phase int) int
+	phasesToNextPicture(phase int) int
+	// advance brings the throbber from one phase to another, returning
+	// what changed.
+	advance(r *Renderer, cv *render.Canvas, l layout, from, to int) kms.Damage
+	draw(r *Renderer, cv *render.Canvas, l layout, step int)
+}
+
+var throbberStyles = [...]throbberStyle{Spinner: spinnerStyle{}, Dots: dotsStyle{}}
+
+func (t Throbber) style() throbberStyle { return throbberStyles[t] }
 
 // step is which of the throbber's distinct pictures phase shows.
-func (r *Renderer) step(phase int) int {
-	if r.theme.Throbber == Dots {
-		return phase % Frames * dotCount / Frames
-	}
-	return phase % Frames
+func (r *Renderer) step(phase int) int { return r.theme.Throbber.style().step(phase) }
+
+type spinnerStyle struct{}
+
+func (spinnerStyle) step(phase int) int { return phase % Frames }
+
+func (spinnerStyle) phasesToNextPicture(int) int { return 1 }
+
+// advance repaints the whole spinner.
+func (spinnerStyle) advance(r *Renderer, cv *render.Canvas, l layout, _, to int) kms.Damage {
+	r.throbber(cv, l, to)
+	return kms.DamageOf(l.Throb)
 }
 
-func (r *Renderer) throbberPhasesToNextPicture(phase int) int {
-	if r.theme.Throbber != Dots {
-		return 1
+func (spinnerStyle) draw(r *Renderer, cv *render.Canvas, l layout, step int) {
+	dim := r.dim()
+	c := l.Throb.Min.Add(l.Throb.Max).Div(2)
+	size := float64(splashframe.IndicatorPx * l.Scale)
+	width := float64(size / 8)
+	radius := float64(size/2) - width
+	cx, cy := float64(c.X), float64(c.Y)
+	cv.Arc(cx, cy, radius, width, 0, 2*math.Pi, dim)
+	head := 2 * math.Pi * float64(step) / Frames
+	segment := tailSweep / tailSegments
+	for i := range uint32(tailSegments) {
+		start := head - tailSweep + float64(float64(i)*segment)
+		w := width * float64(i+2) / (tailSegments + 1)
+		cv.Arc(cx, cy, radius, w, start, segment, mix(dim, r.theme.Accent, i+1, tailSegments))
 	}
+}
+
+type dotsStyle struct{}
+
+func (dotsStyle) step(phase int) int { return phase % Frames * dotCount / Frames }
+
+func (dotsStyle) phasesToNextPicture(phase int) int {
 	phase %= Frames
 	return ((phase*dotCount/Frames+1)*Frames+dotCount-1)/dotCount - phase
 }
 
-// stepThrobber brings the throbber from one phase to another and adds what
-// changed to damage: the two dots that swap, or the whole of a spinner. Each
-// picture is computed per pixel once and copied from then on, since a boot
-// repeats the same few dozen for as long as it lasts.
-func (r *Renderer) stepThrobber(cv *render.Canvas, l layout, from, to int, damage *kms.Damage) {
-	if r.theme.Throbber != Dots {
-		r.throbber(cv, l, to)
-		damage.Add(l.Throb)
-		return
-	}
+// advance repaints the two dots that swap.
+func (s dotsStyle) advance(r *Renderer, cv *render.Canvas, l layout, from, to int) kms.Damage {
+	var damage kms.Damage
 	for i := range dotCount {
-		if r.dotColor(i, r.step(from)) == r.dotColor(i, r.step(to)) {
+		if r.dotColor(i, s.step(from)) == r.dotColor(i, s.step(to)) {
 			continue
 		}
 		dot := l.dot(i)
@@ -597,6 +632,14 @@ func (r *Renderer) stepThrobber(cv *render.Canvas, l layout, from, to int, damag
 		r.throbber(cv, l, to)
 		cv.PopClip(clip)
 		damage.Add(dot)
+	}
+	return damage
+}
+
+func (dotsStyle) draw(r *Renderer, cv *render.Canvas, l layout, step int) {
+	d := l.dotSize()
+	for i := range dotCount {
+		cv.RoundedRect(rect(l.dot(i)), d/2, r.dotColor(i, step))
 	}
 }
 
@@ -639,34 +682,9 @@ func (r *Renderer) throbberStep(l layout, step int) *render.Canvas {
 	square := l
 	square.Throb = image.Rectangle{Max: size}
 	pic.ClearDevice(rect(square.Throb), r.theme.Background)
-	r.drawThrobber(pic, square, step)
+	r.theme.Throbber.style().draw(r, pic, square, step)
 	r.steps[key] = pic
 	return pic
-}
-
-func (r *Renderer) drawThrobber(cv *render.Canvas, l layout, step int) {
-	dim := r.dim()
-	c := l.Throb.Min.Add(l.Throb.Max).Div(2)
-	size := float64(splashframe.IndicatorPx * l.Scale)
-	switch r.theme.Throbber {
-	case Spinner:
-		width := float64(size / 8)
-		radius := float64(size/2) - width
-		cx, cy := float64(c.X), float64(c.Y)
-		cv.Arc(cx, cy, radius, width, 0, 2*math.Pi, dim)
-		head := 2 * math.Pi * float64(step) / Frames
-		segment := tailSweep / tailSegments
-		for i := range uint32(tailSegments) {
-			start := head - tailSweep + float64(float64(i)*segment)
-			w := width * float64(i+2) / (tailSegments + 1)
-			cv.Arc(cx, cy, radius, w, start, segment, mix(dim, r.theme.Accent, i+1, tailSegments))
-		}
-	case Dots:
-		d := l.dotSize()
-		for i := range dotCount {
-			cv.RoundedRect(rect(l.dot(i)), d/2, r.dotColor(i, step))
-		}
-	}
 }
 
 const (
