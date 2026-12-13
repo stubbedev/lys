@@ -266,6 +266,11 @@ func FuzzOpenUncompressedSound(f *testing.F) {
 			f.Add(data[:len(data)*2/3])
 		}
 	}
+	rf64, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 2, Samples: tone, Tags: testTags, RF64: true})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(rf64)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		file, err := demux.Open(bytes.NewReader(b), int64(len(b)), "fuzz")
 		if err != nil {
@@ -281,4 +286,81 @@ func FuzzOpenUncompressedSound(f *testing.F) {
 		}
 		_, _ = file.ReadPacket()
 	})
+}
+
+// An RF64 or BW64 file reads as the RIFF file of the same sound: its
+// data chunk sized by the ds64 chunk, its header saying 0xffffffff, and
+// a chunk the ds64 table lists sized by the table.
+func TestAnRF64FileReadsAsWAV(t *testing.T) {
+	tone := demuxtest.Tone()
+	s := demuxtest.Sound{Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: tone, Tags: testTags, RF64: true}
+	rf64 := build(t, soundBuilders[0], s)
+	bw64 := bytes.Clone(rf64)
+	copy(bw64, "BW64")
+	coded := demuxtest.Encode(lpcm.S16LE, tone)
+	for name, data := range map[string][]byte{"RF64": rf64, "BW64": bw64} {
+		f := open(t, data, name)
+		if f.Format() != demux.WAV || f.Duration() != time.Second || f.Tags() != testTags {
+			t.Errorf("%s: format %v lasting %v naming %+v", name, f.Format(), f.Duration(), f.Tags())
+		}
+		var got []byte
+		for _, p := range packets(t, f) {
+			got = append(got, p.Data...)
+		}
+		if !bytes.Equal(got, coded) {
+			t.Errorf("%s: %d bytes of samples, want the %d coded", name, len(got), len(coded))
+		}
+	}
+
+	listed := withDS64Table(t, rf64, "LIST")
+	if f := open(t, listed, "listed"); f.Tags() != testTags || f.Duration() != time.Second {
+		t.Errorf("a LIST chunk the ds64 table sizes names %+v, lasting %v", f.Tags(), f.Duration())
+	}
+}
+
+// withDS64Table is rf64 with its ds64 chunk listing the size of chunk id
+// in its table, the chunk's header saying 0xffffffff.
+func withDS64Table(t *testing.T, rf64 []byte, id string) []byte {
+	t.Helper()
+	at := bytes.Index(rf64, []byte("ds64"))
+	size := int(binary.LittleEndian.Uint32(rf64[at+4:]))
+	body := bytes.Clone(rf64[at+8 : at+8+size])
+	rest := bytes.Clone(rf64[at+8+size:])
+	c := bytes.Index(rest, []byte(id))
+	entry := append([]byte(id), binary.LittleEndian.AppendUint64(nil, uint64(binary.LittleEndian.Uint32(rest[c+4:])))...)
+	binary.LittleEndian.PutUint32(rest[c+4:], 0xffffffff)
+	binary.LittleEndian.PutUint32(body[24:], 1)
+	body = append(body, entry...)
+	out := append(bytes.Clone(rf64[:at+4]), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...)
+	return append(append(out, body...), rest...)
+}
+
+// An RF64 file whose first chunk is not ds64, whose ds64 chunk is cut
+// short, lists more table entries than it holds, or sizes the data past
+// the file's end, fails with ErrMalformed; the chunk the ds64 table does
+// not list keeps its header's size, and runs past the end.
+func TestABrokenRF64FileFails(t *testing.T) {
+	rf64 := build(t, soundBuilders[0], demuxtest.Sound{Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone(), Tags: testTags, RF64: true})
+	ds64 := bytes.Index(rf64, []byte("ds64"))
+	patched := func(at int, v []byte) []byte {
+		b := bytes.Clone(rf64)
+		copy(b[at:], v)
+		return b
+	}
+	unlisted := bytes.Clone(rf64)
+	head, _, _ := bytes.Cut(unlisted, []byte("LIST"))
+	binary.LittleEndian.PutUint32(unlisted[len(head)+4:], 0xffffffff)
+	for name, b := range map[string][]byte{
+		"no ds64 chunk":                patched(ds64, []byte("junk")),
+		"a ds64 chunk of 16 bytes":     patched(ds64+4, []byte{16, 0, 0, 0}),
+		"a ds64 table past its chunk":  patched(ds64+8+24, []byte{1, 0, 0, 0}),
+		"data sized past the end":      patched(ds64+8+8, []byte{0, 0, 0, 0, 1}),
+		"data sized past 2⁶³ bytes":    patched(ds64+8+8, []byte{0, 0, 0, 0, 0, 0, 0, 0x80}),
+		"a LIST chunk the table omits": unlisted,
+		"a header alone":               rf64[:ds64+4],
+	} {
+		if _, err := demux.Open(bytes.NewReader(b), int64(len(b)), name); !errors.Is(err, demux.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
 }

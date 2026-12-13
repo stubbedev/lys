@@ -26,7 +26,16 @@ type Sound struct {
 	// ID3 puts the tags in an ID3v2 chunk rather than the container's
 	// own: WAV and AIFF hold one.
 	ID3 bool
+	// RF64 writes a WAV file as RF64, its RIFF and data chunks sized
+	// by a ds64 chunk.
+	RF64 bool
 }
+
+const (
+	chunkHeader = 8
+	ds64Size    = 28
+	unknownSize = math.MaxUint32
+)
 
 // ToneRate is the rate Tone is sampled at.
 const ToneRate = 8000
@@ -186,9 +195,19 @@ func WAV(s Sound) ([]byte, error) {
 	fmtChunk = binary.LittleEndian.AppendUint32(fmtChunk, intconv.Must[uint32](s.Rate*s.Channels*size))
 	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, intconv.Must[uint16](s.Channels*size))
 	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, intconv.Must[uint16](8*size))
-	body := []byte("WAVE")
+	samples := Encode(s.Coding, s.Samples)
+	data := chunk(binary.LittleEndian, "data", samples)
+	var ds64 []byte
+	if s.RF64 {
+		binary.LittleEndian.PutUint32(data[4:], unknownSize)
+		ds64 = make([]byte, ds64Size)
+		binary.LittleEndian.PutUint64(ds64[8:], intconv.Must[uint64](len(samples)))
+		binary.LittleEndian.PutUint64(ds64[16:], intconv.Must[uint64](len(s.Samples)/s.Channels))
+		ds64 = chunk(binary.LittleEndian, "ds64", ds64)
+	}
+	body := append([]byte("WAVE"), ds64...)
 	body = append(body, chunk(binary.LittleEndian, "fmt ", fmtChunk)...)
-	body = append(body, chunk(binary.LittleEndian, "data", Encode(s.Coding, s.Samples))...)
+	body = append(body, data...)
 	switch {
 	case s.ID3:
 		body = append(body, chunk(binary.LittleEndian, "id3 ", ID3v2(s.Tags))...)
@@ -201,7 +220,12 @@ func WAV(s Sound) ([]byte, error) {
 		}
 		body = append(body, chunk(binary.LittleEndian, "LIST", info)...)
 	}
-	return chunk(binary.LittleEndian, "RIFF", body), nil
+	if !s.RF64 {
+		return chunk(binary.LittleEndian, "RIFF", body), nil
+	}
+	binary.LittleEndian.PutUint64(body[4+chunkHeader:], intconv.Must[uint64](len(body)))
+	rf64 := binary.LittleEndian.AppendUint32([]byte("RF64"), unknownSize)
+	return append(rf64, body...), nil
 }
 
 // aiffCompression is the AIFF-C compression type of a coding, "NONE"

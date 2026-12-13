@@ -84,7 +84,7 @@ func openAIFF(src *source, aifc bool) (*pcmFile, error) {
 	var meta metadata
 	var comm []byte
 	var ssnd *riffChunk
-	err := eachChunk(src, riffHeaderSize, binary.BigEndian, nil, func(c riffChunk) (bool, error) {
+	err := eachChunk(src, riffHeaderSize, binary.BigEndian, headerSize, func(c riffChunk) (bool, error) {
 		switch c.id {
 		case "COMM":
 			b, err := src.load(c.data, c.size, "COMM chunk")

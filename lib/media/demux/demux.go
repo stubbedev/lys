@@ -1,7 +1,7 @@
 // Package demux reads the tracks and packets of MP4 (ISO BMFF),
 // Matroska/WebM and Ogg files, native FLAC streams, MPEG audio (MP3)
-// files and the WAV, AIFF/AIFF-C and CAF files of uncompressed sound,
-// in pure Go.
+// files and the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
+// uncompressed sound, in pure Go.
 //
 // Open sniffs the container, enumerates its tracks (codec, frame size
 // or sample rate and channels, the codec's configuration record) and
@@ -301,8 +301,8 @@ func Open(r io.ReaderAt, size int64, name string) (*File, error) {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}
 		f.c, f.format = c, NativeFLAC
-	case string(head[:4]) == riffMagic && string(head[8:12]) == waveMagic:
-		c, err := openWAV(src)
+	case isWAV(head[:]):
+		c, err := openWAV(src, string(head[:4]) != riffMagic)
 		if err != nil {
 			return nil, fmt.Errorf("demux: %s: %w", name, err)
 		}
