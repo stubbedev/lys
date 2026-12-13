@@ -147,18 +147,10 @@ func (c *Compositor) overviewReleased(at point) error {
 }
 
 func (c *Compositor) overviewActivate(t overviewTarget) error {
-	switch t := t.(type) {
-	case overviewWindow:
-		if err := c.activate(t.w, wm.FocusOther); err != nil {
-			return err
-		}
+	if t == nil {
 		return c.closeOverview()
-	case overviewSpace:
-		return c.overviewGoToSpace(t.t.o.Backend().Name(), t.t.id)
-	case overviewPlus:
-		return c.overviewShowSpace(t.v.output.Backend().Name(), c.wm.UnusedWorkspace())
 	}
-	return c.closeOverview()
+	return t.activate(c)
 }
 
 func (c *Compositor) overviewGoToSpace(name string, id wm.WorkspaceID) error {

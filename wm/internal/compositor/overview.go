@@ -29,7 +29,10 @@ func DefaultOverviewStyle() OverviewStyle {
 	return OverviewStyle{Blur: true, Dim: 0.35}
 }
 
-type overviewTarget interface{ isOverviewTarget() }
+type overviewTarget interface {
+	live(c *Compositor) bool
+	activate(c *Compositor) error
+}
 
 type (
 	overviewWindow struct{ w *window }
@@ -37,9 +40,34 @@ type (
 	overviewPlus   struct{ v *overviewView }
 )
 
-func (overviewWindow) isOverviewTarget() {}
-func (overviewSpace) isOverviewTarget()  {}
-func (overviewPlus) isOverviewTarget()   {}
+func (t overviewWindow) live(c *Compositor) bool {
+	it := c.overviewItemOf(t.w)
+	return c.live(t.w) && it != nil && !it.out
+}
+
+func (t overviewSpace) live(c *Compositor) bool {
+	v := c.overview.views[t.t.o]
+	return v != nil && slices.Contains(v.spaces, t.t)
+}
+
+func (t overviewPlus) live(c *Compositor) bool {
+	return c.overview.views[t.v.output] == t.v
+}
+
+func (t overviewWindow) activate(c *Compositor) error {
+	if err := c.activate(t.w, wm.FocusOther); err != nil {
+		return err
+	}
+	return c.closeOverview()
+}
+
+func (t overviewSpace) activate(c *Compositor) error {
+	return c.overviewGoToSpace(t.t.o.Backend().Name(), t.t.id)
+}
+
+func (t overviewPlus) activate(c *Compositor) error {
+	return c.overviewShowSpace(t.v.output.Backend().Name(), c.wm.UnusedWorkspace())
+}
 
 type overview struct {
 	open     bool
@@ -500,17 +528,7 @@ func (c *Compositor) syncOverview(now time.Duration) error {
 }
 
 func (c *Compositor) overviewTargetLive(t overviewTarget) bool {
-	switch t := t.(type) {
-	case overviewWindow:
-		it := c.overviewItemOf(t.w)
-		return c.live(t.w) && it != nil && !it.out
-	case overviewSpace:
-		v := c.overview.views[t.t.o]
-		return v != nil && slices.Contains(v.spaces, t.t)
-	case overviewPlus:
-		return c.overview.views[t.v.output] == t.v
-	}
-	return true
+	return t == nil || t.live(c)
 }
 
 func (c *Compositor) overviewItemOf(w *window) *overviewItem {
