@@ -76,14 +76,16 @@ func (Response) LogValue() slog.Value { return slog.StringValue(redacted) }
 
 // AuthReply is how the user ended an Authenticate call: an AuthAnswer,
 // or an AuthAction.
-type AuthReply interface{ authReply() }
+type AuthReply interface {
+	encode(r AuthRequest) (ok bool, uid uint32, response string, err error)
+}
 
 // AuthAction is what the user did in an authentication dialog other
 // than answering its prompt: AuthCancel or AuthSwitch. With no
 // Authenticate call waiting, the host signals it instead of replying.
 type AuthAction interface {
 	AuthReply
-	authAction()
+	emit(e *Emitter, handle string) error
 }
 
 // AuthAnswer is the response typed at the prompt for the selected
@@ -97,34 +99,30 @@ type AuthCancel struct{}
 // instead; the caller restarts the conversation for it.
 type AuthSwitch struct{ UID uint32 }
 
-func (AuthAnswer) authReply()  {}
-func (AuthCancel) authReply()  {}
-func (AuthSwitch) authReply()  {}
-func (AuthCancel) authAction() {}
-func (AuthSwitch) authAction() {}
+func (a AuthAnswer) encode(r AuthRequest) (bool, uint32, string, error) {
+	return true, r.Selected, a.Response.text, nil
+}
+
+func (AuthCancel) encode(AuthRequest) (bool, uint32, string, error) { return false, 0, "", nil }
+
+func (s AuthSwitch) encode(r AuthRequest) (bool, uint32, string, error) {
+	if s.UID == r.Selected {
+		return false, 0, "", fmt.Errorf("switch to uid %d, which is already selected", s.UID)
+	}
+	if !r.identity(s.UID) {
+		return false, 0, "", fmt.Errorf("switch to uid %d, which is not one of the identities", s.UID)
+	}
+	return true, s.UID, "", nil
+}
 
 // encodeReply is the (ok, uid, response) the reply travels as: a
 // cancel is (false, 0, ""), an answer carries the selected uid, and a
 // switch carries another identity's uid and no response.
 func encodeReply(r AuthRequest, reply AuthReply) (ok bool, uid uint32, response string, err error) {
-	switch reply := reply.(type) {
-	case AuthAnswer:
-		return true, r.Selected, reply.Response.text, nil
-	case AuthCancel:
-		return false, 0, "", nil
-	case AuthSwitch:
-		if reply.UID == r.Selected {
-			return false, 0, "", fmt.Errorf("switch to uid %d, which is already selected", reply.UID)
-		}
-		if !r.identity(reply.UID) {
-			return false, 0, "", fmt.Errorf("switch to uid %d, which is not one of the identities", reply.UID)
-		}
-		return true, reply.UID, "", nil
-	case nil:
+	if reply == nil {
 		return false, 0, "", errors.New("no reply")
-	default:
-		return false, 0, "", fmt.Errorf("unknown reply %T", reply)
 	}
+	return reply.encode(r)
 }
 
 // decodeReply reads the (ok, uid, response) answering r back into its

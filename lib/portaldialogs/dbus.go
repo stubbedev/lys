@@ -264,19 +264,21 @@ func NewEmitter(conn *dbus.Conn) *Emitter { return &Emitter{conn: conn} }
 // AuthAction signals the action taken in the dialog for the request at
 // handle: AuthenticationCancelled(s) or AuthenticationIdentity(su).
 func (e *Emitter) AuthAction(handle string, a AuthAction) error {
-	var err error
-	switch a := a.(type) {
-	case AuthCancel:
-		err = authCancelled.Emit(e.conn, ServicePath, authCancelledArgs{Handle: handle})
-	case AuthSwitch:
-		err = authIdentity.Emit(e.conn, ServicePath, authIdentityArgs{Handle: handle, UID: a.UID})
-	default:
-		return fmt.Errorf("signal %T for %s: unknown action", a, handle)
+	if a == nil {
+		return fmt.Errorf("signal for %s: no action", handle)
 	}
-	if err != nil {
+	if err := a.emit(e, handle); err != nil {
 		return fmt.Errorf("signal %T for %s: %w", a, handle, err)
 	}
 	return nil
+}
+
+func (AuthCancel) emit(e *Emitter, handle string) error {
+	return authCancelled.Emit(e.conn, ServicePath, authCancelledArgs{Handle: handle})
+}
+
+func (s AuthSwitch) emit(e *Emitter, handle string) error {
+	return authIdentity.Emit(e.conn, ServicePath, authIdentityArgs{Handle: handle, UID: s.UID})
 }
 
 // Client calls the shell's dialogs; a dialog waits on the user, so the
