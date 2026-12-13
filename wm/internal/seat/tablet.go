@@ -2,6 +2,7 @@ package seat
 
 import (
 	"errors"
+	"image"
 	"math"
 	"slices"
 	"time"
@@ -421,7 +422,7 @@ func (r toolRequests) SetCursor(obj *tablet.ZwpTabletToolV2, serial uint32, wl *
 	if !r.t.entered(c, serial) {
 		return nil
 	}
-	return r.s.setCursor(c, wl, hx, hy, func(err error) error {
+	return r.s.setCursor(c, wl, image.Pt(int(hx), int(hy)), func(err error) error {
 		return obj.ProtocolError(tablet.ZwpTabletToolV2ErrorRole, "%v", err)
 	})
 }

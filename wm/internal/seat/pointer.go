@@ -441,12 +441,12 @@ func (r pointerRequests) SetCursor(obj *sw.WlPointer, serial uint32, wl *sw.WlSu
 	if !r.s.PointerEntered(r.c, serial) {
 		return nil
 	}
-	return r.s.setCursor(r.c, wl, hx, hy, func(err error) error {
+	return r.s.setCursor(r.c, wl, image.Pt(int(hx), int(hy)), func(err error) error {
 		return obj.ProtocolError(sw.WlPointerErrorRole, "%v", err)
 	})
 }
 
-func (s *Seat) setCursor(c *server.Client, wl *sw.WlSurface, hx, hy int32, roleError func(error) error) error {
+func (s *Seat) setCursor(c *server.Client, wl *sw.WlSurface, hotspot image.Point, roleError func(error) error) error {
 	cur := clientCursor{client: c, want: HiddenCursor{}}
 	if wl != nil {
 		sf, err := surface.From(wl)
@@ -458,7 +458,7 @@ func (s *Seat) setCursor(c *server.Client, wl *sw.WlSurface, hx, hy int32, roleE
 				return roleError(err)
 			}
 		}
-		cur.want = SurfaceCursor{Surface: sf, Hotspot: image.Pt(int(hx), int(hy))}
+		cur.want = SurfaceCursor{Surface: sf, Hotspot: hotspot}
 	}
 	s.pointer.cursor = cur
 	return s.listener.CursorChanged()
