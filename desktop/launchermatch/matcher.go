@@ -157,7 +157,7 @@ func (e *Engine) caseSensitive() bool {
 // rewritten pattern, in list order unless sorting by quality, where
 // nucleo's order is score, then shorter text, then list order.
 func (e *Engine) scanPattern() []uint32 {
-	atoms := parsePattern(rewriteQuery(e.query, e.opts), !e.caseSensitive(), e.opts.Normalize)
+	atoms := parsePattern(rewriteQuery(e.query, e.opts), caseFolding{ignoreCase: !e.caseSensitive(), normalize: e.opts.Normalize})
 	type hit struct {
 		idx   uint32
 		score int
@@ -258,7 +258,10 @@ func (e *Engine) scanGlob() []uint32 {
 	if e.query == "" {
 		return e.all()
 	}
-	sensitive := e.caseSensitive()
+	cs := glob.FoldASCII
+	if e.caseSensitive() {
+		cs = glob.Exact
+	}
 	tokens := []string{e.query}
 	if e.opts.Tokenize {
 		tokens = strings.Fields(e.query)
@@ -292,7 +295,7 @@ func (e *Engine) scanGlob() []uint32 {
 	for i, text := range e.texts {
 		keep := true
 		for _, p := range patterns {
-			if p.p.Matches(text, sensitive) == p.negated {
+			if p.p.Matches(text, cs) == p.negated {
 				keep = false
 				break
 			}

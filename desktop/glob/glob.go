@@ -191,11 +191,11 @@ func charSpecifiers(s []rune) [][2]rune {
 	return out
 }
 
-func inRanges(ranges [][2]rune, c rune, caseSensitive bool) bool {
+func inRanges(ranges [][2]rune, c rune, cs Case) bool {
 	for _, r := range ranges {
 		// The glob crate folds ASCII case only, and only for ranges
 		// whose both ends are letters (in_char_specifiers).
-		if !caseSensitive && c < 0x80 && r[0] < 0x80 && r[1] < 0x80 {
+		if cs == FoldASCII && c < 0x80 && r[0] < 0x80 && r[1] < 0x80 {
 			lo, hi := unicode.ToLower(r[0]), unicode.ToLower(r[1])
 			if lo != unicode.ToUpper(lo) && hi != unicode.ToUpper(hi) {
 				if lc := unicode.ToLower(c); lc >= lo && lc <= hi {
@@ -211,9 +211,9 @@ func inRanges(ranges [][2]rune, c rune, caseSensitive bool) bool {
 }
 
 // charsEq is the glob crate's chars_eq: ASCII-only case folding when
-// the match is case-insensitive.
-func charsEq(a, b rune, caseSensitive bool) bool {
-	if !caseSensitive && a < 0x80 && b < 0x80 {
+// the match folds case.
+func charsEq(a, b rune, cs Case) bool {
+	if cs == FoldASCII && a < 0x80 && b < 0x80 {
 		return unicode.ToLower(a) == unicode.ToLower(b)
 	}
 	return a == b
@@ -221,14 +221,14 @@ func charsEq(a, b rune, caseSensitive bool) bool {
 
 // matchGlob matches with `*` crossing separators and no leading-dot
 // rule.
-func matchGlob(tokens []globToken, text []rune, caseSensitive bool) bool {
+func matchGlob(tokens []globToken, text []rune, cs Case) bool {
 	if len(tokens) == 0 {
 		return len(text) == 0
 	}
 	t := tokens[0]
 	if t.kind == '*' {
 		for k := 0; k <= len(text); k++ {
-			if matchGlob(tokens[1:], text[k:], caseSensitive) {
+			if matchGlob(tokens[1:], text[k:], cs) {
 				return true
 			}
 		}
@@ -243,14 +243,24 @@ func matchGlob(tokens []globToken, text []rune, caseSensitive bool) bool {
 	case '?':
 		ok = true
 	case '[':
-		ok = inRanges(t.ranges, c, caseSensitive)
+		ok = inRanges(t.ranges, c, cs)
 	case '!':
-		ok = !inRanges(t.ranges, c, caseSensitive)
+		ok = !inRanges(t.ranges, c, cs)
 	default:
-		ok = charsEq(c, t.char, caseSensitive)
+		ok = charsEq(c, t.char, cs)
 	}
-	return ok && matchGlob(tokens[1:], text[1:], caseSensitive)
+	return ok && matchGlob(tokens[1:], text[1:], cs)
 }
+
+// Case is how a match treats letter case: FoldASCII folds ASCII letters
+// only, as the glob crate does, and Exact folds nothing.
+type Case uint8
+
+// The two cases.
+const (
+	FoldASCII Case = iota
+	Exact
+)
 
 // Pattern is a compiled glob, for callers that match one
 // pattern against many texts (the launcher's glob matching).
@@ -266,9 +276,9 @@ func Compile(pattern string) (Pattern, bool) {
 }
 
 // Matches reports whether text matches: `*` crosses separators, no
-// leading-dot rule, and ASCII-only case folding unless caseSensitive.
-func (p Pattern) Matches(text string, caseSensitive bool) bool {
-	return matchGlob(p.tokens, []rune(text), caseSensitive)
+// leading-dot rule, and case treated as cs says.
+func (p Pattern) Matches(text string, cs Case) bool {
+	return matchGlob(p.tokens, []rune(text), cs)
 }
 
 // Glob reports whether text matches pattern case-sensitively, as the
@@ -276,7 +286,7 @@ func (p Pattern) Matches(text string, caseSensitive bool) bool {
 // matches.
 func Glob(pattern, text string) bool {
 	tokens, ok := compileGlob(pattern)
-	return ok && matchGlob(tokens, []rune(text), true)
+	return ok && matchGlob(tokens, []rune(text), Exact)
 }
 
 // Fold reports whether the text lowercased is

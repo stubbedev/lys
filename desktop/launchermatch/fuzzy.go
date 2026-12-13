@@ -27,7 +27,7 @@ func NewFuzzyQuery(text string) *FuzzyQuery {
 
 // Set recompiles the query for text, over the memory it already has.
 func (q *FuzzyQuery) Set(text string) {
-	ignoreCase := !hasUpper(text)
+	folding := caseFolding{ignoreCase: !hasUpper(text), normalize: true}
 	n := 0
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
@@ -52,7 +52,7 @@ func (q *FuzzyQuery) Set(text string) {
 		if q.atoms[n].cfg.scratch == nil {
 			q.atoms[n] = atom{kind: atomFuzzy, cfg: matchConfig{scratch: &matchScratch{}}}
 		}
-		q.atoms[n].setLiteral(text[i:end], ignoreCase)
+		q.atoms[n].setLiteral(text[i:end], folding)
 		n++
 		i = end
 	}
@@ -69,11 +69,11 @@ func hasUpper(text string) bool {
 }
 
 // setLiteral makes the atom match word's characters, over its memory.
-func (a *atom) setLiteral(word string, ignoreCase bool) {
-	a.cfg.ignoreCase, a.cfg.normalize = ignoreCase, true
+func (a *atom) setLiteral(word string, f caseFolding) {
+	a.cfg.caseFolding = f
 	a.needle = AppendHaystack(a.needle[:0], word)
 	for i, c := range a.needle {
-		if ignoreCase {
+		if f.ignoreCase {
 			c = unicode.ToLower(c)
 			a.needle[i] = c
 		}

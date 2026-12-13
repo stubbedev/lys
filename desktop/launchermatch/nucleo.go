@@ -48,8 +48,7 @@ const delimiterChars = "/,:;|"
 
 // matchConfig is the per-atom half of nucleo's Config.
 type matchConfig struct {
-	ignoreCase bool
-	normalize  bool
+	caseFolding
 	// scratch is the optimal matcher's reused memory: an atom scores every
 	// item of a list per keystroke on one goroutine.
 	scratch *matchScratch
@@ -197,6 +196,14 @@ const (
 	atomExact
 )
 
+// caseFolding is how an atom compares characters: ignoreCase folds
+// letter case, normalize folds Latin diacritics (nucleo's CaseMatching
+// and Normalization).
+type caseFolding struct {
+	ignoreCase bool
+	normalize  bool
+}
+
 // atom is one pattern word, matched by one matcher function.
 type atom struct {
 	negative bool
@@ -207,10 +214,10 @@ type atom struct {
 
 // parsePattern is Pattern::parse: words split on unescaped spaces,
 // each parsed with the fzf syntax; empty needles dropped.
-func parsePattern(pattern string, ignoreCase, normalize bool) []atom {
+func parsePattern(pattern string, f caseFolding) []atom {
 	var atoms []atom
 	for _, word := range patternWords(pattern) {
-		if a := parseAtom(word, ignoreCase, normalize); len(a.needle) > 0 {
+		if a := parseAtom(word, f); len(a.needle) > 0 {
 			atoms = append(atoms, a)
 		}
 	}
@@ -237,7 +244,7 @@ func patternWords(pattern string) []string {
 // parseAtom is Atom::parse: `!` negates, `^` prefix, `'` substring, a
 // trailing `$` postfix (or exact after `^`), backslashes escape them.
 // A negated fuzzy atom becomes a substring one.
-func parseAtom(raw string, ignoreCase, normalize bool) atom {
+func parseAtom(raw string, f caseFolding) atom {
 	s := raw
 	invert := false
 	switch {
@@ -255,10 +262,10 @@ func parseAtom(raw string, ignoreCase, normalize bool) atom {
 	case strings.HasPrefix(s, `\^`), strings.HasPrefix(s, `\'`):
 		s = s[1:]
 	}
-	appendDollar := false
+	tail := ""
 	switch {
 	case strings.HasSuffix(s, `\$`):
-		s, appendDollar = s[:len(s)-2], true
+		s, tail = s[:len(s)-2], "$"
 	case strings.HasSuffix(s, "$"):
 		if kind == atomFuzzy {
 			kind = atomPostfix
@@ -270,14 +277,16 @@ func parseAtom(raw string, ignoreCase, normalize bool) atom {
 	if invert && kind == atomFuzzy {
 		kind = atomSubstring
 	}
-	a := newAtom(s, ignoreCase, normalize, kind, appendDollar)
+	a := newAtom(s, f, kind, tail)
 	a.negative = invert
 	return a
 }
 
-// newAtom is Atom::new_inner with whitespace escaping on.
-func newAtom(needle string, ignoreCase, normalize bool, kind atomKind, appendDollar bool) atom {
-	a := atom{kind: kind, cfg: matchConfig{ignoreCase: ignoreCase, normalize: normalize, scratch: &matchScratch{}}}
+// newAtom is Atom::new_inner with whitespace escaping on, tail (an
+// escaped trailing `$`, or nothing) appended to the needle as it is.
+func newAtom(needle string, f caseFolding, kind atomKind, tail string) atom {
+	ignoreCase := f.ignoreCase
+	a := atom{kind: kind, cfg: matchConfig{caseFolding: f, scratch: &matchScratch{}}}
 	ascii := true
 	for i := range len(needle) {
 		if needle[i] >= 0x80 {
@@ -290,10 +299,7 @@ func newAtom(needle string, ignoreCase, normalize bool, kind atomKind, appendDol
 		if ignoreCase {
 			needle = strings.ToLower(needle)
 		}
-		if appendDollar {
-			needle += "$"
-		}
-		a.needle = []rune(needle)
+		a.needle = []rune(needle + tail)
 		return a
 	}
 	// nucleo's non-ASCII escape handling, verbatim: normalization is
@@ -315,9 +321,7 @@ func newAtom(needle string, ignoreCase, normalize bool, kind atomKind, appendDol
 		a.cfg.normalize = a.cfg.normalize && normalizeRune(c) == c
 		a.needle = append(a.needle, c)
 	}
-	if appendDollar {
-		a.needle = append(a.needle, '$')
-	}
+	a.needle = append(a.needle, []rune(tail)...)
 	return a
 }
 

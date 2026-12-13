@@ -404,7 +404,7 @@ func (f textFilter) matches(name string) bool {
 	case f.needle == "":
 		return true
 	case f.pattern != nil:
-		return f.pattern.Matches(name, false)
+		return f.pattern.Matches(name, glob.FoldASCII)
 	}
 	return containsFold(name, f.needle)
 }

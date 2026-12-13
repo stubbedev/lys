@@ -264,7 +264,7 @@ func matchGlob(name, pattern string) bool {
 	if !ok {
 		return strings.EqualFold(name, pattern)
 	}
-	return p.Matches(name, false)
+	return p.Matches(name, glob.FoldASCII)
 }
 
 // matchesMIME checks the type guessed from name: a type/* rule by
