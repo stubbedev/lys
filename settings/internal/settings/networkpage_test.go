@@ -78,13 +78,13 @@ func (f *fakeNet) readVPN(_ context.Context, path dbus.ObjectPath) (vpnProfile, 
 	return prof, nil
 }
 
-func (f *fakeNet) addVPN(_ context.Context, kind, name string, values map[string]string) error {
-	f.added = append(f.added, vpnWrite{"", kind, name, values})
+func (f *fakeNet) addVPN(_ context.Context, name string, p vpnProfile) error {
+	f.added = append(f.added, vpnWrite{"", p.kind, name, p.values})
 	return f.vpnErr
 }
 
-func (f *fakeNet) updateVPN(_ context.Context, uuid, kind, name string, values map[string]string) error {
-	f.updated = append(f.updated, vpnWrite{uuid, kind, name, values})
+func (f *fakeNet) updateVPN(_ context.Context, uuid, name string, p vpnProfile) error {
+	f.updated = append(f.updated, vpnWrite{uuid, p.kind, name, p.values})
 	return f.vpnErr
 }
 

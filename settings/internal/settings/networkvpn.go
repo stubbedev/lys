@@ -269,12 +269,13 @@ func (f *vpnForm) save() {
 	f.problem.Clear()
 	f.saveButton.SetEnabled(false)
 	ctl, uuid := f.p.ctl, f.editing
+	profile := vpnProfile{kind: kind.ID, values: values}
 	async(f.p.k, func() error {
 		return doWithin(networkCallWait, func(ctx context.Context) error {
 			if uuid == "" {
-				return ctl.addVPN(ctx, kind.ID, name, values)
+				return ctl.addVPN(ctx, name, profile)
 			}
-			return ctl.updateVPN(ctx, uuid, kind.ID, name, values)
+			return ctl.updateVPN(ctx, uuid, name, profile)
 		})
 	}, func(err error) {
 		f.saveButton.SetEnabled(true)

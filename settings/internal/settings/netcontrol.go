@@ -65,8 +65,8 @@ type netControl interface {
 	setAutoconnect(ctx context.Context, profile dbus.ObjectPath, on bool) error
 	vpnKinds() []network.VPNKind
 	readVPN(ctx context.Context, profile dbus.ObjectPath) (vpnProfile, error)
-	addVPN(ctx context.Context, kind, name string, values map[string]string) error
-	updateVPN(ctx context.Context, uuid, kind, name string, values map[string]string) error
+	addVPN(ctx context.Context, name string, p vpnProfile) error
+	updateVPN(ctx context.Context, uuid, name string, p vpnProfile) error
 	setProxy(ctx context.Context, profile dbus.ObjectPath, proxy network.Proxy) error
 	close() error
 }
@@ -207,12 +207,12 @@ func (c *nmControl) readVPN(ctx context.Context, profile dbus.ObjectPath) (vpnPr
 	return vpnProfile{kind: network.KindOf(dict), values: network.ReadProfileValues(dict)}, nil
 }
 
-func (c *nmControl) addVPN(ctx context.Context, kind, name string, values map[string]string) error {
-	return c.svc.Settings.AddVPN(ctx, kind, name, values)
+func (c *nmControl) addVPN(ctx context.Context, name string, p vpnProfile) error {
+	return c.svc.Settings.AddVPN(ctx, p.kind, name, p.values)
 }
 
-func (c *nmControl) updateVPN(ctx context.Context, uuid, kind, name string, values map[string]string) error {
-	return c.svc.Settings.UpdateVPN(ctx, uuid, kind, name, values)
+func (c *nmControl) updateVPN(ctx context.Context, uuid, name string, p vpnProfile) error {
+	return c.svc.Settings.UpdateVPN(ctx, uuid, p.kind, name, p.values)
 }
 
 func (c *nmControl) changes(ctx context.Context) (<-chan struct{}, error) {
