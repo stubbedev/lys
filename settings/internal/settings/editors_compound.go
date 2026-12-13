@@ -69,14 +69,11 @@ func (c *optionalNumber) write(v float64) {
 }
 
 func (c *optionalNumber) refresh() {
-	switch n := c.slot.get().(type) {
-	case int64:
-		c.SetValue(float64(n))
-	case float64:
+	if n, ok := numeric(c.slot.get()); ok {
 		c.SetValue(n)
-	default:
-		c.Clear()
+		return
 	}
+	c.Clear()
 }
 
 // Size modes (editors/size).

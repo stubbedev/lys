@@ -106,12 +106,7 @@ func (r *lookReader) fail(path string, v any) {
 
 func (r *lookReader) number(path string) float64 {
 	v := r.value(path)
-	switch n := v.(type) {
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case float64:
+	if n, ok := numeric(v); ok {
 		return n
 	}
 	r.fail(path, v)

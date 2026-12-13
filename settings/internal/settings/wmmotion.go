@@ -72,16 +72,11 @@ func bezierPoints(v any) ([4]float64, bool) {
 	}
 	var p [4]float64
 	for i, it := range items {
-		switch n := it.(type) {
-		case float64:
-			p[i] = n
-		case int64:
-			p[i] = float64(n)
-		case int:
-			p[i] = float64(n)
-		default:
+		n, ok := numeric(it)
+		if !ok {
 			return [4]float64{}, false
 		}
+		p[i] = n
 	}
 	return p, true
 }

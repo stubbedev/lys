@@ -306,10 +306,7 @@ func bindSlider(d *widgets.DebouncedSlider, s slot, whole bool) *slider {
 }
 
 func (c *slider) refresh() {
-	switch v := c.slot.get().(type) {
-	case int64:
-		c.Set(float64(v))
-	case float64:
+	if v, ok := numeric(c.slot.get()); ok {
 		c.Set(v)
 	}
 }

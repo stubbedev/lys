@@ -160,19 +160,6 @@ func (c *sidesEditor) show(same bool) {
 	c.allIn.SetVisible(same)
 }
 
-// toFloat is a decoded YAML number as a float, 0 for anything else.
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case float64:
-		return n
-	}
-	return 0
-}
-
 // maxBorderAngle bounds a gradient's angle: a full turn.
 const maxBorderAngle = 360
 

@@ -110,3 +110,22 @@ func (k *kit) numberField(n spinControl, u unit) control {
 	g.Append(k.spins.unit(k.label(u.addon())))
 	return &unitNumber{InputGroup: g, number: n}
 }
+
+// numeric is a decoded YAML number as a float, and whether v is one.
+func numeric(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int64:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	}
+	return 0, false
+}
+
+// toFloat is a decoded YAML number as a float, 0 for anything else.
+func toFloat(v any) float64 {
+	f, _ := numeric(v)
+	return f
+}

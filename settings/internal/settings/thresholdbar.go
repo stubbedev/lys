@@ -23,18 +23,6 @@ const (
 
 var thresholdColorKeys = []string{"icon-color", "label-color", "button-bg-color", "icon-bg-color", "border-color"}
 
-func numeric(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case int64:
-		return float64(n), true
-	case int:
-		return float64(n), true
-	}
-	return 0, false
-}
-
 type thresholdStop struct {
 	widget.Base
 	bar   *thresholdBar

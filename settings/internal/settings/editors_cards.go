@@ -935,13 +935,8 @@ func thresholdBound(k *kit, s slot) control {
 // value for an entry bound on neither side.
 func thresholdTitle(item map[string]any, _ int) string {
 	num := func(v any) (string, bool) {
-		var f float64
-		switch n := v.(type) {
-		case float64:
-			f = n
-		case int64:
-			f = float64(n)
-		default:
+		f, ok := numeric(v)
+		if !ok {
 			return "", false
 		}
 		if f == math.Trunc(f) {
