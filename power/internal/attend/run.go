@@ -29,7 +29,7 @@ func Run(ctx context.Context, cfg config.Paths, log *slog.Logger) (err error) {
 	}
 	defer closing.Join(&err, "session bus", sessionBus)
 	if len(cameras) == 0 {
-		return serve(ctx, sessionBus, noCamera(cfg.DevDir), log, "answering attention checks without a camera", "in", cfg.DevDir)
+		return serve(ctx, sessionBus, noCamera(cfg.DevDir), func() { log.Info("answering attention checks without a camera", "in", cfg.DevDir) })
 	}
 	system, err := dbusx.DialSystem(ctx, config.BusTimeout)
 	if err != nil {
@@ -44,16 +44,16 @@ func Run(ctx context.Context, cfg config.Paths, log *slog.Logger) (err error) {
 		}
 		return session, nil
 	}
-	return serve(ctx, sessionBus, New(display, cameras, log).Check, log, "answering attention checks", "cameras", fmt.Sprint(cameras))
+	return serve(ctx, sessionBus, New(display, cameras, log).Check, func() { log.Info("answering attention checks", "cameras", fmt.Sprint(cameras)) })
 }
 
-func serve(ctx context.Context, bus *dbus.Conn, check attention.Check, log *slog.Logger, msg string, args ...any) error {
+func serve(ctx context.Context, bus *dbus.Conn, check attention.Check, serving func()) error {
 	release, err := attention.Serve(bus, check)
 	if err != nil {
 		return err
 	}
 	defer release()
-	log.Info(msg, args...)
+	serving()
 	<-ctx.Done()
 	return nil
 }

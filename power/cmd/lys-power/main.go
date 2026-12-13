@@ -161,7 +161,7 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 			if serr != nil {
 				return errors.Join(err, serr)
 			}
-			return errors.Join(err, daemon.ApplyDevices(context.Background(), cfg, conn, log, source))
+			return errors.Join(err, daemon.DevicePower{Cfg: cfg, Conn: conn, Log: log}.Apply(context.Background(), source))
 		})
 	case "full":
 		return requestFull(paths)

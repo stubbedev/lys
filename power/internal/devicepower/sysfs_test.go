@@ -117,7 +117,11 @@ func (tr tree) kernelASPM() {
 
 func (tr tree) enforce(radio Radio, source supply.Source, rivals []Rival, ov Overrides) Applied {
 	tr.t.Helper()
-	applied, err := Enforce(Sysfs{Root: tr.root}, radio, source, rivals, ov)
+	inv, err := Survey(Sysfs{Root: tr.root}, radio)
+	if err != nil {
+		tr.t.Fatalf("surveying on %s: %v", source, err)
+	}
+	applied, err := Apply(Plan(inv, source, rivals, ov), radio)
 	if err != nil {
 		tr.t.Fatalf("enforcing on %s: %v", source, err)
 	}

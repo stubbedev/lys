@@ -369,7 +369,7 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 
-	devices := deviceFollower{cfg: cfg, conn: conn, log: log, wake: NewUSBWake(cfg)}
+	devices := deviceFollower{power: DevicePower{Cfg: cfg, Conn: conn, Log: log}, wake: NewUSBWake(cfg)}
 	announced := false
 	for {
 		now := host.Now()

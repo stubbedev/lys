@@ -40,11 +40,11 @@ func unchanged(t *testing.T, path string) {
 func TestDevicePowerNeedsNothingWithoutABatteryOrWhenOff(t *testing.T) {
 	f := newFixture(t)
 	path := f.audio(t)
-	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.NoBattery); err != nil {
+	if err := (daemon.DevicePower{Cfg: f.cfg, Log: f.log}).Apply(context.Background(), supply.NoBattery); err != nil {
 		t.Errorf("without a battery: %v", err)
 	}
 	f.cfg.Devices.Mode = devicepower.ModeOff
-	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.OnBattery); err != nil {
+	if err := (daemon.DevicePower{Cfg: f.cfg, Log: f.log}).Apply(context.Background(), supply.OnBattery); err != nil {
 		t.Errorf("turned off: %v", err)
 	}
 	unchanged(t, path)
@@ -106,7 +106,7 @@ func TestUSBWakeIsTakenOnBatteryAndGivenBackOnACOnlyWhenOptedIn(t *testing.T) {
 func TestDevicePowerWithoutTheBusLeavesEveryKnobAlone(t *testing.T) {
 	f := newFixture(t)
 	path := f.audio(t)
-	err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.OnBattery)
+	err := daemon.DevicePower{Cfg: f.cfg, Log: f.log}.Apply(context.Background(), supply.OnBattery)
 	if !errors.Is(err, daemon.ErrNoBus) {
 		t.Errorf("without the system bus: %v, want an error saying TLP cannot be ruled out", err)
 	}

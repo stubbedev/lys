@@ -44,25 +44,38 @@ func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn) (Devic
 	return state, err
 }
 
-func ApplyDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, log *slog.Logger, source supply.Source) error {
-	if cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
+// DevicePower applies the device power policy of Cfg, after asking Conn
+// whether another power manager runs, and logs what it set to Log.
+type DevicePower struct {
+	Cfg  config.Config
+	Conn *dbus.Conn
+	Log  *slog.Logger
+}
+
+// Apply applies the policy for source.
+func (d DevicePower) Apply(ctx context.Context, source supply.Source) error {
+	if d.Cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
 		return nil
 	}
-	rivals, err := rivalsOn(ctx, conn)
+	rivals, err := rivalsOn(ctx, d.Conn)
 	if err != nil {
 		return err
 	}
 	if len(rivals) > 0 {
-		log.Info("device power left alone: another power manager is active", "rivals", rivals)
+		d.Log.Info("device power left alone: another power manager is active", "rivals", rivals)
 		return nil
 	}
 	return withRadio(func(radio devicepower.Radio) error {
-		applied, err := devicepower.Enforce(devicepower.Sysfs{Root: cfg.SysDir}, radio, source, rivals, cfg.Devices)
+		inv, err := devicepower.Survey(devicepower.Sysfs{Root: d.Cfg.SysDir}, radio)
+		if err != nil {
+			return err
+		}
+		applied, err := devicepower.Apply(devicepower.Plan(inv, source, rivals, d.Cfg.Devices), radio)
 		if len(applied.Written) > 0 {
-			log.Info("device power", "source", source, "set", describe(applied.Written))
+			d.Log.Info("device power", "source", source, "set", describe(applied.Written))
 		}
 		for _, refused := range applied.Refused {
-			log.Info("device power: the kernel keeps its value", "err", refused)
+			d.Log.Info("device power: the kernel keeps its value", "err", refused)
 		}
 		if err != nil {
 			return fmt.Errorf("applying device power for %s: %w", source, err)
@@ -72,9 +85,7 @@ func ApplyDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, log *
 }
 
 type deviceFollower struct {
-	cfg     config.Config
-	conn    *dbus.Conn
-	log     *slog.Logger
+	power   DevicePower
 	wake    USBWake
 	at      supply.Source
 	applied bool
@@ -119,24 +130,24 @@ func (w USBWake) Follow(source supply.Source) ([]wakesource.Change, error) {
 }
 
 func (f *deviceFollower) follow(ctx context.Context) {
-	source, err := supply.Supply{Dir: f.cfg.SupplyDir}.Source()
+	source, err := supply.Supply{Dir: f.power.Cfg.SupplyDir}.Source()
 	if err != nil {
-		f.log.Error("reading the power source for device power", "err", err)
+		f.power.Log.Error("reading the power source for device power", "err", err)
 		return
 	}
 	if f.applied && source == f.at {
 		return
 	}
 	f.at, f.applied = source, true
-	if err := ApplyDevices(ctx, f.cfg, f.conn, f.log, source); err != nil {
-		f.log.Error("device power", "err", err)
+	if err := f.power.Apply(ctx, source); err != nil {
+		f.power.Log.Error("device power", "err", err)
 	}
 	changes, err := f.wake.Follow(source)
 	for _, c := range changes {
-		f.log.Info("USB wake", "device", c.Device.Name, "product", c.Device.Product, "wakeup", c.Want)
+		f.power.Log.Info("USB wake", "device", c.Device.Name, "product", c.Device.Product, "wakeup", c.Want)
 	}
 	if err != nil {
-		f.log.Error("USB wake", "err", err)
+		f.power.Log.Error("USB wake", "err", err)
 	}
 }
 
