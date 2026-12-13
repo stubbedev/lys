@@ -48,6 +48,8 @@ type aviStream struct {
 	sampleSize int64
 	before     int64
 	packets    []int
+	// mpeg is an MPEG audio stream's chunks, nil for any other.
+	mpeg *mpegStream
 }
 
 // aviPacket is one chunk of a stream's data: where it lies, whose it
@@ -60,6 +62,9 @@ type aviPacket struct {
 	pts    time.Duration
 	dur    time.Duration
 	key    bool
+	// spans are the runs of chunks an MPEG audio frame lies in when it
+	// crosses chunks, nil when it lies in one at off.
+	spans []aviSpan
 }
 
 // aviFile is an AVI file, OpenDML's extensions included: its streams
@@ -108,6 +113,15 @@ func openAVI(src *source) (*aviFile, error) {
 	if f.streams == nil {
 		return nil, fmt.Errorf("an AVI file without its hdrl list: %w", ErrMalformed)
 	}
+	for n, s := range f.streams {
+		if s.mpeg == nil {
+			continue
+		}
+		if err := f.repacketise(n); err != nil {
+			return nil, fmt.Errorf("stream %d: %w", n, err)
+		}
+	}
+	f.order()
 	if err := f.flagKeyframes(); err != nil {
 		return nil, err
 	}
@@ -244,6 +258,9 @@ func (f *aviFile) readStream(strl riffChunk) (*aviStream, error) {
 			return nil, err
 		}
 		s.track = Track{Kind: Audio, Codec: Unknown, CodecName: fmt.Sprintf("WAVE format 0x%04x", w.tag), SampleRate: w.rate, Channels: w.channels, Speakers: w.speakers}
+		if w.tag == aviMP3 {
+			s.track.Codec, s.mpeg = MP3, &mpegStream{}
+		}
 		if sample := w.sample(); sample.Valid() {
 			if err := checkPCMLayout(w.rate, w.channels); err != nil {
 				return nil, err
@@ -274,6 +291,13 @@ func (f *aviFile) readMovi(movi riffChunk) error {
 			return fmt.Errorf("more than %d chunks: %w", aviMaxPackets, ErrMalformed)
 		}
 		s := f.streams[n]
+		if s.mpeg != nil {
+			if len(s.mpeg.chunks) == aviMaxPackets {
+				return fmt.Errorf("more than %d chunks: %w", aviMaxPackets, ErrMalformed)
+			}
+			s.mpeg.add(aviSpan{off: c.data, size: c.size})
+			return nil
+		}
 		units := int64(1)
 		if s.sampleSize > 0 {
 			units = c.size / s.sampleSize
@@ -316,7 +340,7 @@ func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
 		if !selected[p.stream] {
 			continue
 		}
-		data, err := f.src.appendAt(buf, p.off, p.size)
+		data, err := f.packetData(&p, buf)
 		if err != nil {
 			return Packet{}, err
 		}
@@ -324,6 +348,33 @@ func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
 		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: p.key, Data: data}, nil
 	}
 	return Packet{}, io.EOF
+}
+
+// packetData appends p's bytes to buf, from each span it crosses.
+func (f *aviFile) packetData(p *aviPacket, buf []byte) ([]byte, error) {
+	if p.spans == nil {
+		return f.src.appendAt(buf, p.off, p.size)
+	}
+	for _, s := range p.spans {
+		var err error
+		if buf, err = f.src.appendAt(buf, s.off, s.size); err != nil {
+			return nil, err
+		}
+	}
+	return buf, nil
+}
+
+// order puts the packets in file order, MPEG audio frames by where they
+// start, and indexes each stream's.
+func (f *aviFile) order() {
+	sort.SliceStable(f.packets, func(i, j int) bool { return f.packets[i].off < f.packets[j].off })
+	for _, s := range f.streams {
+		s.packets = s.packets[:0]
+	}
+	for i, p := range f.packets {
+		s := f.streams[p.stream]
+		s.packets = append(s.packets, i)
+	}
 }
 
 // seek starts at the track's last keyframe presented at or before t, its
@@ -342,8 +393,9 @@ func (f *aviFile) seek(track int, t time.Duration, _ []bool) (time.Duration, err
 	return f.packets[f.pos].pts, nil
 }
 
-// flagKeyframes marks the chunks idx1 lists keyframes or not by its
-// flags, the others of the first movi list not at all. idx1 counts its
+// flagKeyframes marks the video chunks idx1 lists keyframes or not by
+// its flags, the others of the first movi list not at all; every sound
+// packet is a keyframe. idx1 counts its
 // offsets from the first movi list's type, or, as some writers did,
 // from the file's start: the first entry tells which.
 func (f *aviFile) flagKeyframes() error {
@@ -372,8 +424,11 @@ func (f *aviFile) flagKeyframes() error {
 		}
 		listed[i], keys[i] = true, binary.LittleEndian.Uint32(e[4:])&aviKeyframe != 0
 	}
-	for i := range f.packets {
-		if listed[i] || f.packets[i].off < f.moviEnd {
+	for i, p := range f.packets {
+		if f.streams[p.stream].track.Kind != Video {
+			continue
+		}
+		if listed[i] || p.off < f.moviEnd {
 			f.packets[i].key = keys[i]
 		}
 	}

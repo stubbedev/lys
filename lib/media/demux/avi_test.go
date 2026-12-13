@@ -5,6 +5,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -113,7 +116,12 @@ func TestBrokenAVIFails(t *testing.T) {
 func FuzzOpenAVI(f *testing.F) {
 	sound := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()[:800]}
 	v := demuxtest.Video{Codec: "MJPG", Width: 32, Height: 16, Frames: aviFrames(4), Duration: 1, Timescale: 10}
-	for _, o := range []demuxtest.AVIOptions{{Sound: sound}, {Sound: sound, Records: true, Extended: true}} {
+	var stream []byte
+	for _, p := range mp3Frames(f)[:6] {
+		stream = append(stream, p.Data...)
+	}
+	mp3 := &demuxtest.MP3Sound{Data: stream, Rate: 8000, Channels: 1}
+	for _, o := range []demuxtest.AVIOptions{{Sound: sound}, {Sound: sound, Records: true, Extended: true}, {MP3: mp3, Keyframes: []bool{true, false, true, false}}} {
 		f.Add(demuxtest.AVI(v, o))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
@@ -185,5 +193,61 @@ func TestABrokenAVIIndexFails(t *testing.T) {
 	binary.LittleEndian.PutUint32(cut[4:], uint32(len(cut)-8))
 	if _, err := demux.Open(bytes.NewReader(cut), int64(len(cut)), "cut"); !errors.Is(err, demux.ErrMalformed) {
 		t.Errorf("an idx1 of 20 bytes: %v, want ErrMalformed", err)
+	}
+}
+
+// mp3Frames are the frames of the MP3 fixture, as its own demuxer reads
+// them.
+func mp3Frames(t testing.TB) []demux.Packet {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "cbr.mp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := open(t, data, "cbr.mp3")
+	var all []demux.Packet
+	for {
+		p, err := f.ReadPacket()
+		if errors.Is(err, io.EOF) {
+			return all
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Data = bytes.Clone(p.Data)
+		all = append(all, p)
+	}
+}
+
+// An AVI file's MP3 sound, its chunks cut across the frames and with
+// junk between two of them, reads as the MP3 file's frames, each a
+// packet at its samples' time, the track at the frames' rate and
+// channels.
+func TestReadsMP3InAVI(t *testing.T) {
+	frames := mp3Frames(t)
+	var stream []byte
+	for i, f := range frames {
+		stream = append(stream, f.Data...)
+		if i == 3 {
+			stream = append(stream, 0, 0, 0xff, 0x12, 0, 0, 0)
+		}
+	}
+	v := demuxtest.Video{Codec: "MJPG", Width: 32, Height: 16, Frames: aviFrames(7), Duration: 1, Timescale: 7}
+	f := open(t, demuxtest.AVI(v, demuxtest.AVIOptions{MP3: &demuxtest.MP3Sound{Data: stream, Rate: 8000, Channels: 1}}), "mp3.avi")
+	tr := f.Tracks()[1]
+	if tr.Codec != demux.MP3 || tr.SampleRate != 8000 || tr.Channels != 1 || tr.Duration != time.Duration(len(frames))*72*time.Millisecond {
+		t.Fatalf("track %+v", tr)
+	}
+	if err := f.Select(1); err != nil {
+		t.Fatal(err)
+	}
+	got := packets(t, f)
+	if len(got) != len(frames) {
+		t.Fatalf("%d packets, want the %d frames", len(got), len(frames))
+	}
+	for i, p := range got {
+		if !bytes.Equal(p.Data, frames[i].Data) || p.PTS != time.Duration(i)*72*time.Millisecond || !p.Key {
+			t.Errorf("packet %d: %d bytes at %v, want frame %d of %d bytes at %v", i, len(p.Data), p.PTS, i, len(frames[i].Data), time.Duration(i)*72*time.Millisecond)
+		}
 	}
 }

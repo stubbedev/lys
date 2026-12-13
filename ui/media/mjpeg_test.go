@@ -7,13 +7,16 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"io"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/mjpeg"
+	"github.com/stubbedev/lys/lib/media/mp3"
 )
 
 // jpegFrame is a w x h JPEG of a colour of seed's over a gradient, and
@@ -148,5 +151,45 @@ func TestAMotionJPEGAVIPlaysWithItsSound(t *testing.T) {
 	}
 	if pcm := readPCM(t, a, 0); len(pcm) != len(tone) {
 		t.Errorf("%d samples of sound, want %d", len(pcm), len(tone))
+	}
+}
+
+// An AVI file of Motion JPEG and MP3 sound plays both, the sound as its
+// frames decode one after the other.
+func TestAMotionJPEGAVIPlaysItsMP3Sound(t *testing.T) {
+	f, err := demux.OpenFile(fixture(t, "tone.mp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	track := f.Tracks()[0]
+	d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stream []byte
+	var want []int16
+	for {
+		p, err := f.ReadPacket()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream = append(stream, p.Data...)
+		if want, err = d.Decode(want, p.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	frame, _ := jpegFrame(t, 40, 24, 2)
+	v := demuxtest.Video{Codec: "MJPG", Width: 40, Height: 24, Frames: [][]byte{frame, frame, frame, frame, frame}, Duration: 1, Timescale: 5}
+	src := openSoundAt(t, writeSound(t, "clip.avi", demuxtest.AVI(v, demuxtest.AVIOptions{MP3: &demuxtest.MP3Sound{Data: stream, Rate: track.SampleRate, Channels: track.Channels}}), nil))
+	a, ok := src.(Audible)
+	if !ok {
+		t.Fatalf("the AVI is silent: %v", src.Info().SoundError)
+	}
+	if got := readPCM(t, a, 0); !slices.Equal(got, want) {
+		t.Errorf("%d samples of sound, not the %d its frames decode to", len(got), len(want))
 	}
 }

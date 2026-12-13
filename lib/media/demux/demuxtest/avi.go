@@ -22,6 +22,17 @@ type AVIOptions struct {
 	// start, as some writers did, not from the movi list.
 	Keyframes     []bool
 	AbsoluteIndex bool
+	// MP3, when set and Sound is not, is a second stream of MPEG audio
+	// Layer III, its bytes split among the frames with no regard for
+	// its own frames, as writers did.
+	MP3 *MP3Sound
+}
+
+// MP3Sound is an MPEG audio stream of Layer III frames at a rate and of
+// channels.
+type MP3Sound struct {
+	Data           []byte
+	Rate, Channels int
 }
 
 // AVI is an AVI file of v, its video stream's compression v's Codec, a
@@ -30,7 +41,7 @@ type AVIOptions struct {
 func AVI(v Video, o AVIOptions) []byte {
 	le := binary.LittleEndian
 	streams := uint32(1)
-	if o.Sound != nil {
+	if o.Sound != nil || o.MP3 != nil {
 		streams = 2
 	}
 	avih := le.AppendUint32(nil, intconv.Must[uint32](uint64(v.Duration)*1_000_000/uint64(v.Timescale)))
@@ -82,6 +93,20 @@ func AVI(v Video, o AVIOptions) []byte {
 		}
 	}
 	var idx1 []byte
+	if m := o.MP3; m != nil && o.Sound == nil {
+		wf := le.AppendUint16(nil, 0x55)
+		wf = le.AppendUint16(wf, intconv.Must[uint16](m.Channels))
+		wf = le.AppendUint32(wf, intconv.Must[uint32](m.Rate))
+		wf = le.AppendUint32(wf, 2000)
+		wf = le.AppendUint16(wf, 1)
+		wf = le.AppendUint16(wf, 0)
+		wf = le.AppendUint16(wf, 12)
+		wf = append(wf, 1, 0, 2, 0, 0, 0, 0x80, 1, 1, 0, 0x71, 5)
+		hdrl = append(hdrl, chunk(le, "LIST", bytes.Join([][]byte{[]byte("strl"), chunk(le, "strh", strh("auds", "\x55\x00\x00\x00", 1, 2000, intconv.Must[uint32](len(m.Data)), 1)), chunk(le, "strf", wf)}, nil))...)
+		for i := range v.Frames {
+			sound = append(sound, m.Data[len(m.Data)*i/len(v.Frames):len(m.Data)*(i+1)/len(v.Frames)])
+		}
+	}
 	movi := func(from, to int) []byte {
 		list := []byte("movi")
 		for i := from; i < to; i++ {
