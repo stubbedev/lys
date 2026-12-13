@@ -159,7 +159,7 @@ func (v *brightnessView) displays() widget.Widget {
 	v.item.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), false)
 	card.Append(v.item, false)
 
-	v.slider = widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
+	v.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
 	v.slider.ValueLabel().AddClass("brightness-slider-value", css.Numeric)
 	v.slider.Write = func(pct float64) func() { return v.write(v.devices, pct) }
 	body := itemBody()

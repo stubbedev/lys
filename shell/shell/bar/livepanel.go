@@ -242,7 +242,7 @@ func (p *livePanel) volumeControl(kind audioKind, written func(error)) *volumeCo
 	}, css.Ghost, css.Icon, css.Small)
 	c.mute.AddClass("dashboard-volume-icon")
 	c.row.AppendAligned(c.mute, false, widget.AlignCenter)
-	c.slider = widgets.NewDebouncedSlider(0, p.font, p.px, 0, p.ctx.Invoke, p.ctx.Clock)
+	c.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: p.font, Px: p.px}, p.ctx.sliderLoop())
 	c.slider.ValueLabel().AddClass("dashboard-slider-value", css.Numeric)
 	c.slider.Knob.AddClass("dashboard-slider")
 	c.slider.Write = func(pct float64) func() {
@@ -335,7 +335,7 @@ func (p *livePanel) media() *widget.Box {
 	compact.AppendAligned(info, true, widget.AlignCenter)
 	compact.AppendAligned(controls, false, widget.AlignCenter)
 
-	seek := widgets.NewUnlabeledSlider(0, p.ctx.Invoke, p.ctx.Clock)
+	seek := widgets.NewUnlabeledSlider(0, p.ctx.sliderLoop())
 	seek.Knob.AddClass("media-seek-slider", "dashboard-slider")
 	elapsed := p.label("0:00")
 	elapsed.AddClass("media-time", css.Caption, css.DimLabel, css.Numeric)

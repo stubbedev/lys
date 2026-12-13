@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -167,6 +168,12 @@ type ModuleContext struct {
 // (tests): work Invoke would marshal runs inline under it, so widget
 // state is touched by one goroutine at a time either way.
 var headlessLoop sync.Mutex
+
+// sliderLoop is the loop a slider's work runs on: Invoke, and the
+// context's clock.
+func (c ModuleContext) sliderLoop() widgets.Loop {
+	return widgets.Loop{Invoke: c.Invoke, Clock: c.Clock}
+}
 
 // Invoke marshals fn onto the loop goroutine, or for a headless context
 // runs it inline under headlessLoop. A retired generation's work is

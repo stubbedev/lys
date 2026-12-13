@@ -25,6 +25,26 @@ type Clock interface {
 	AfterFunc(d time.Duration, fn func()) (stop func() bool)
 }
 
+// Loop is where a slider's work runs: Invoke hands a function to the
+// application loop, Clock times the throttle.
+type Loop struct {
+	Invoke func(func())
+	Clock  Clock
+}
+
+// Range is the values a slider spans, Min to Max.
+type Range struct{ Min, Max float64 }
+
+// percent is the 0-100 range of a percentage slider, which every
+// lys-shell slider but a few is.
+func percent() Range { return Range{Min: 0, Max: 100} }
+
+// LabelFace is the face and size a slider's value label shows in.
+type LabelFace struct {
+	Font render.Font
+	Px   float64
+}
+
 // DebouncedSlider is a slider read by a value label, by a field of the
 // caller's, or by nothing, that commits (backend writes) at most every
 // 100ms while dragged, with a trailing commit of the last value and one
@@ -104,22 +124,21 @@ func (s *pressSlider) SetPressed(on bool) {
 	}
 }
 
-// NewDebouncedSlider builds a 0-100 slider (every lys-shell slider is a
-// percentage) read by a value label in font (SetFormat, default whole
-// percent). clock times the throttle and invoke runs the trailing
-// commit on the loop.
-func NewDebouncedSlider(value float64, font render.Font, px float64, color render.Color, invoke func(func()), clock Clock) *DebouncedSlider {
-	return NewRangedSlider(0, 100, value, font, px, color, invoke, clock)
+// NewDebouncedSlider builds a 0-100 slider read by a value label in
+// face (SetFormat, default whole percent). loop's clock times the
+// throttle and its invoke runs the trailing commit.
+func NewDebouncedSlider(value float64, face LabelFace, loop Loop) *DebouncedSlider {
+	return NewRangedSlider(percent(), value, face, loop)
 }
 
-// NewRangedSlider is NewDebouncedSlider over [min, max].
-func NewRangedSlider(min, max, value float64, font render.Font, px float64, color render.Color, invoke func(func()), clock Clock) *DebouncedSlider {
-	if font == nil {
+// NewRangedSlider is NewDebouncedSlider over r.
+func NewRangedSlider(r Range, value float64, face LabelFace, loop Loop) *DebouncedSlider {
+	if face.Font == nil {
 		panic("widgets: a slider's value label needs a font; NewUnlabeledSlider builds one without a label")
 	}
-	d := newDebouncedSlider(min, max, value, invoke, clock)
+	d := newDebouncedSlider(r, value, loop)
 	d.format = func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) + "%" }
-	d.label = newValueText(font, px, color)
+	d.label = newValueText(face)
 	d.label.show(d.format(value), d.ends())
 	d.read(d.label.shown)
 	return d
@@ -127,26 +146,25 @@ func NewRangedSlider(min, max, value float64, font render.Font, px float64, colo
 
 // NewUnlabeledSlider is a 0-100 slider read by nothing beside it: the
 // knob spans the whole row (a seek bar, a per-app volume).
-func NewUnlabeledSlider(value float64, invoke func(func()), clock Clock) *DebouncedSlider {
-	return newDebouncedSlider(0, 100, value, invoke, clock)
+func NewUnlabeledSlider(value float64, loop Loop) *DebouncedSlider {
+	return newDebouncedSlider(percent(), value, loop)
 }
 
-// NewFieldSlider is a slider over [min, max] read by field, a control
-// the caller keeps showing the value (a spin button that also types
-// values past the range), in the place and the shared width a value
-// label takes.
-func NewFieldSlider(min, max, value float64, field widget.Widget, invoke func(func()), clock Clock) *DebouncedSlider {
-	d := newDebouncedSlider(min, max, value, invoke, clock)
+// NewFieldSlider is a slider over r read by field, a control the caller
+// keeps showing the value (a spin button that also types values past
+// the range), in the place and the shared width a value label takes.
+func NewFieldSlider(r Range, value float64, field widget.Widget, loop Loop) *DebouncedSlider {
+	d := newDebouncedSlider(r, value, loop)
 	d.read(field)
 	return d
 }
 
-func newDebouncedSlider(min, max, value float64, invoke func(func()), clock Clock) *DebouncedSlider {
-	if clock == nil {
+func newDebouncedSlider(r Range, value float64, loop Loop) *DebouncedSlider {
+	if loop.Clock == nil {
 		panic("widgets: a slider needs a clock")
 	}
-	d := &DebouncedSlider{Box: widget.NewBox(widget.Row, 0, 0), invoke: invoke, clock: clock}
-	d.Knob = &pressSlider{Slider: widget.NewSlider(min, max, 0, value), owner: d}
+	d := &DebouncedSlider{Box: widget.NewBox(widget.Row, 0, 0), invoke: loop.Invoke, clock: loop.Clock}
+	d.Knob = &pressSlider{Slider: widget.NewSlider(r.Min, r.Max, 0, value), owner: d}
 	d.Knob.OnChanged = d.changed
 	d.Append(d.Knob, true)
 	return d
@@ -204,8 +222,8 @@ type ValueText struct {
 	shown *widget.Label
 }
 
-func newValueText(font render.Font, px float64, color render.Color) *ValueText {
-	v := &ValueText{shown: widget.NewLabel(font, px, "", color)}
+func newValueText(face LabelFace) *ValueText {
+	v := &ValueText{shown: widget.NewLabel(face.Font, face.Px, "", 0)}
 	v.shown.SetAlignment(render.AlignEnd)
 	return v
 }

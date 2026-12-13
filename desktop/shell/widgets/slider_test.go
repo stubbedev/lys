@@ -53,7 +53,7 @@ func newTestSliderOn(t *testing.T, invoke func(func())) (*DebouncedSlider, *[]fl
 	t.Helper()
 	clock := fakeclock.New()
 	commits := &[]float64{}
-	d := NewDebouncedSlider(50, testFont(t), 12, 0, invoke, clock)
+	d := NewDebouncedSlider(50, LabelFace{Font: testFont(t), Px: 12}, Loop{Invoke: invoke, Clock: clock})
 	d.OnCommit = func(v float64) { *commits = append(*commits, v) }
 	return d, commits, clock
 }
@@ -173,7 +173,7 @@ func TestDebouncedSliderResetDropsTheTrailingCommit(t *testing.T) {
 
 // A ranged slider spans its own bounds and labels with its format.
 func TestRangedSliderBoundsAndFormat(t *testing.T) {
-	d := NewRangedSlider(500, 5000, 900, testFont(t), 12, 0, (&testLoop{}).invoke, fakeclock.New())
+	d := NewRangedSlider(Range{Min: 500, Max: 5000}, 900, LabelFace{Font: testFont(t), Px: 12}, Loop{Invoke: (&testLoop{}).invoke, Clock: fakeclock.New()})
 	d.SetFormat(func(v float64) string { return strconv.FormatFloat(v/1000, 'f', 1, 64) + "s" })
 	if got := d.ValueLabel().Text(); got != "0.9s" {
 		t.Errorf("label = %q, want the new format", got)
@@ -187,7 +187,7 @@ func TestRangedSliderBoundsAndFormat(t *testing.T) {
 // A percentage slider shows its value in its label, whole percent by
 // default, the label tracking the knob.
 func TestDebouncedSliderShowsItsValueInItsLabel(t *testing.T) {
-	d := NewDebouncedSlider(42, testFont(t), 12, 0, func(fn func()) { fn() }, fakeclock.New())
+	d := NewDebouncedSlider(42, LabelFace{Font: testFont(t), Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	if lo, hi := d.Knob.Range(); lo != 0 || hi != 100 || d.ValueLabel() == nil || d.ValueLabel().Text() != "42%" {
 		t.Fatalf("range [%v, %v], label %v, want [0, 100] showing 42%%", lo, hi, d.ValueLabel())
 	}
@@ -201,8 +201,12 @@ func TestDebouncedSliderShowsItsValueInItsLabel(t *testing.T) {
 // the constructor for a slider without a label.
 func TestALabelledSliderRefusesANilFont(t *testing.T) {
 	for name, build := range map[string]func(){
-		"NewDebouncedSlider": func() { NewDebouncedSlider(0, nil, 12, 0, func(fn func()) { fn() }, fakeclock.New()) },
-		"NewRangedSlider":    func() { NewRangedSlider(0, 10, 0, nil, 12, 0, func(fn func()) { fn() }, fakeclock.New()) },
+		"NewDebouncedSlider": func() {
+			NewDebouncedSlider(0, LabelFace{Font: nil, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
+		},
+		"NewRangedSlider": func() {
+			NewRangedSlider(Range{Min: 0, Max: 10}, 0, LabelFace{Font: nil, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
@@ -221,7 +225,7 @@ func TestALabelledSliderRefusesANilFont(t *testing.T) {
 // takes a format or a range without a label to render them in.
 func TestAnUnlabeledSliderIsTheKnobAlone(t *testing.T) {
 	var commits []float64
-	d := NewUnlabeledSlider(30, func(fn func()) { fn() }, fakeclock.New())
+	d := NewUnlabeledSlider(30, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	d.OnCommit = func(v float64) { commits = append(commits, v) }
 	sz := widget.SizeWithin(d, widget.Size{W: 1000, H: 100})
 	d.Arrange(render.Rect{W: sz.W, H: sz.H})
@@ -247,7 +251,7 @@ func TestAnUnlabeledSliderRefusesANilClock(t *testing.T) {
 			t.Errorf("panic = %v, want the missing clock named", got)
 		}
 	}()
-	NewUnlabeledSlider(0, func(fn func()) { fn() }, nil)
+	NewUnlabeledSlider(0, Loop{Invoke: func(fn func()) { fn() }, Clock: nil})
 }
 
 // Write runs one write at a time off the loop, the latest commit
@@ -359,7 +363,7 @@ func TestTheValueLabelReservesTheWidestEndsMeasuredWidth(t *testing.T) {
 		unit     string
 		widest   string
 	}{{0, 360, "°", "360°"}, {1000, 6500, " K", "6500 K"}, {0, 100, " K", "100 K"}} {
-		d := NewRangedSlider(c.min, c.max, c.min, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
+		d := NewRangedSlider(Range{Min: c.min, Max: c.max}, c.min, LabelFace{Font: font, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 		d.SetFormat(func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) + c.unit })
 		if got, _ := reading(d); got.W != measured(font, c.widest) {
 			t.Errorf("%q to %q reserves %dpx, want %q's measured %dpx", d.format(c.min), d.format(c.max), got.W, c.widest, measured(font, c.widest))
@@ -372,7 +376,7 @@ func TestTheValueLabelReservesTheWidestEndsMeasuredWidth(t *testing.T) {
 // its end.
 func TestTheValueColumnHoldsStillAsTheValueChanges(t *testing.T) {
 	font := testFont(t)
-	d := NewRangedSlider(0, 1000, 0, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
+	d := NewRangedSlider(Range{Min: 0, Max: 1000}, 0, LabelFace{Font: font, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	d.SetFormat(func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) + " ms" })
 	want, knobEnd := reading(d)
 	if want.W != measured(font, "1000 ms") || want.W == measured(font, "0 ms") {
@@ -395,7 +399,7 @@ func TestTheValueColumnHoldsStillAsTheValueChanges(t *testing.T) {
 // reaches past the slider's end, not of the slider's bounds (#262).
 func TestAFieldSliderReadsByItsField(t *testing.T) {
 	field := widget.NewSpinButton(testFont(t), 12, 0, 0, 5000, 1, 0)
-	d := NewFieldSlider(0, 1000, 300, field, func(fn func()) { fn() }, fakeclock.New())
+	d := NewFieldSlider(Range{Min: 0, Max: 1000}, 300, field, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	got, knobEnd := reading(d)
 	over := d.Knob.Overhang()
 	if over <= 0 {
@@ -414,9 +418,9 @@ func TestAFieldSliderReadsByItsField(t *testing.T) {
 func TestAPlacedReadingTakesItsGroupsWidth(t *testing.T) {
 	font := testFont(t)
 	group := widget.NewSizeGroup(widget.SizeGroupHorizontal)
-	short := NewRangedSlider(0, 1, 0, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
+	short := NewRangedSlider(Range{Min: 0, Max: 1}, 0, LabelFace{Font: font, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	short.SetFormat(func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) })
-	wide := NewFieldSlider(0, 100, 0, widget.NewLabel(font, 12, "a wide field", 0), func(fn func()) { fn() }, fakeclock.New())
+	wide := NewFieldSlider(Range{Min: 0, Max: 100}, 0, widget.NewLabel(font, 12, "a wide field", 0), Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	short.PlaceReading(group.Add)
 	wide.PlaceReading(group.Add)
 	got, knobEnd := reading(short)
@@ -431,7 +435,7 @@ func TestAPlacedReadingTakesItsGroupsWidth(t *testing.T) {
 			t.Error("a slider read by nothing placed a reading")
 		}
 	}()
-	NewUnlabeledSlider(0, func(fn func()) { fn() }, fakeclock.New()).PlaceReading(group.Add)
+	NewUnlabeledSlider(0, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()}).PlaceReading(group.Add)
 }
 
 // A value within the range's ends changes the reading's paint alone
@@ -440,7 +444,7 @@ func TestAPlacedReadingTakesItsGroupsWidth(t *testing.T) {
 // lays the slider out again.
 func TestANewValueWithinTheEndsLaysNothingOut(t *testing.T) {
 	font := testFont(t)
-	d := NewRangedSlider(0, 100, 50, font, 12, 0, func(fn func()) { fn() }, fakeclock.New())
+	d := NewRangedSlider(Range{Min: 0, Max: 100}, 50, LabelFace{Font: font, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	before, _ := reading(d)
 	for _, v := range []float64{7, 100, 0, 42} {
 		d.Set(v)

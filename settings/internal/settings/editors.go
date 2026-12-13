@@ -276,10 +276,13 @@ func fieldControl(k *kit, be backend, spec rowSpec) control {
 	return c
 }
 
+// sliderLoop is the loop the window's sliders run their work on.
+func (k *kit) sliderLoop() widgets.Loop { return widgets.Loop{Invoke: k.invoke, Clock: k.clock} }
+
 // valueSlider is the window's slider over [lo, hi], read by its value
 // label in format.
 func (k *kit) valueSlider(lo, hi float64, format func(float64) string) *widgets.DebouncedSlider {
-	d := widgets.NewRangedSlider(lo, hi, lo, k.face, k.textPx(), 0, k.invoke, k.clock)
+	d := widgets.NewRangedSlider(widgets.Range{Min: lo, Max: hi}, lo, widgets.LabelFace{Font: k.face, Px: k.textPx()}, k.sliderLoop())
 	d.ValueLabel().AddClass(css.Numeric)
 	d.SetFormat(format)
 	return k.readOf(d)
@@ -287,7 +290,7 @@ func (k *kit) valueSlider(lo, hi float64, format func(float64) string) *widgets.
 
 // fieldSlider is the window's slider over [lo, hi], read by field.
 func (k *kit) fieldSlider(lo, hi float64, field widget.Widget) *widgets.DebouncedSlider {
-	return k.readOf(widgets.NewFieldSlider(lo, hi, lo, field, k.invoke, k.clock))
+	return k.readOf(widgets.NewFieldSlider(widgets.Range{Min: lo, Max: hi}, lo, field, k.sliderLoop()))
 }
 
 // slider is SliderControl: a debounced slider writing what it commits

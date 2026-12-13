@@ -285,7 +285,7 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	}
 	body.Append(info, false)
 
-	v.seek = widgets.NewUnlabeledSlider(0, v.ctx.Invoke, v.ctx.Clock)
+	v.seek = widgets.NewUnlabeledSlider(0, v.ctx.sliderLoop())
 	v.seek.Knob.AddClass("media-seek-slider")
 	v.seek.OnCommit = v.seekTo
 	times := widget.NewBox(widget.Row, 0, 0)
