@@ -131,22 +131,34 @@ func TestCavaInputPicksTheCapture(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	cfg := config.DefaultsCava()
 	cfg.Input, cfg.Source = config.CavaInputFifo, "/tmp/cava.fifo"
-	if in, err := cavaInput(ctx, cfg, 1, 4096); err != nil {
+	if in, err := openCava(t, ctx, cfg); err != nil {
 		t.Errorf("fifo: %v", err)
 	} else if _, ok := in.(*analyzer.FifoInput); !ok {
 		t.Errorf("fifo built %T", in)
 	}
 	cfg.Input = config.CavaInputShmem
-	if in, err := cavaInput(ctx, cfg, 1, 4096); err != nil {
+	if in, err := openCava(t, ctx, cfg); err != nil {
 		t.Errorf("shmem: %v", err)
 	} else if _, ok := in.(*analyzer.ShmemInput); !ok {
 		t.Errorf("shmem built %T", in)
 	}
 	cfg.Input = config.CavaInputPipeWire
 	ctx.Pulse = nil
-	if _, err := cavaInput(ctx, cfg, 1, 4096); err == nil {
+	if _, err := openCava(t, ctx, cfg); err == nil {
 		t.Error("pipe-wire without an audio connection built a capture")
 	}
+	if _, ok := cavaInput("alsa"); ok {
+		t.Error("an input the shell does not capture has an opener")
+	}
+}
+
+func openCava(t *testing.T, ctx ModuleContext, cfg config.CavaConfig) (analyzer.Input, error) {
+	t.Helper()
+	open, ok := cavaInput(cfg.Input)
+	if !ok {
+		t.Fatalf("%q has no opener", cfg.Input)
+	}
+	return open(ctx, cfg, 1, 4096)
 }
 
 type fakeCavaInput struct {
@@ -173,8 +185,7 @@ func TestCavaModuleEndsWithItsGeneration(t *testing.T) {
 	in := &fakeCavaInput{stopped: make(chan struct{})}
 	life, retire := context.WithCancel(context.Background())
 	ticking := true
-	a := newCavaAnalyzer(plan, in, 10, config.CavaStyleBars, nil, time.Second/60,
-		func(time.Duration, func()) func() { return func() { ticking = false } })
+	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: func(time.Duration, func()) func() { return func() { ticking = false } }})
 	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), func(fn func()) { fn() }))
 	if !ticking {
 		t.Fatal("the ticker stopped before the generation retired")
@@ -207,7 +218,7 @@ func newLoopedCava(t *testing.T) (*cavaModule, *fakeCavaInput, *cavaLoop) {
 	}
 	in := &fakeCavaInput{stopped: make(chan struct{})}
 	loop := &cavaLoop{}
-	a := newCavaAnalyzer(plan, in, 10, config.CavaStyleBars, nil, time.Second/60, loop.every)
+	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: loop.every})
 	m := &cavaModule{paint: cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), analyzer: a}
 	a.join(t.Context(), testSpawn(t), newCavaBarSlot(m.paint, func(fn func()) { fn() }))
 	return m, in, loop
@@ -273,7 +284,7 @@ func TestCavaStaysStoppedWhenSoundFollowsItsGeneration(t *testing.T) {
 	in := &fakeCavaInput{stopped: make(chan struct{})}
 	loop := &cavaLoop{}
 	life, retire := context.WithCancel(context.Background())
-	a := newCavaAnalyzer(plan, in, 10, config.CavaStyleBars, nil, time.Second/60, loop.every)
+	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: loop.every})
 	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), func(fn func()) { fn() }))
 	loop.tick()
 	retire()
@@ -295,7 +306,7 @@ func TestCavaOneCaptureAndAnalyzerForTwoBars(t *testing.T) {
 	builds := 0
 	build := func() (*cavaAnalyzer, error) {
 		builds++
-		return newCavaAnalyzer(plan, in, 10, config.CavaStyleBars, hub, time.Second/60, loop.every), nil
+		return newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{hub: hub, frame: time.Second / 60, every: loop.every}), nil
 	}
 	var posted []func()
 	post := func(fn func()) { posted = append(posted, fn) }

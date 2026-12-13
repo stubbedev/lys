@@ -159,35 +159,48 @@ func (a *cavaAnalyzer) tick() {
 	}
 }
 
-// cavaInputSupported reports the inputs the shell captures: PipeWire
-// and PulseAudio (both through the PulseAudio protocol, pipewire-pulse
-// on a PipeWire system), a FIFO and squeezelite's shared memory. With
-// any other input the module fails to load with the reason.
-func cavaInputSupported(input config.CavaInput) bool {
+// cavaOpen opens a capture of channels with room for capacity samples.
+type cavaOpen func(ctx ModuleContext, cfg config.CavaConfig, channels, capacity int) (analyzer.Input, error)
+
+// cavaInput is how input is captured: PipeWire and PulseAudio both
+// through the PulseAudio protocol (pipewire-pulse on a PipeWire system),
+// a FIFO and squeezelite's shared memory by their source path. False for
+// any other input, with which the module fails to load with the reason.
+func cavaInput(input config.CavaInput) (cavaOpen, bool) {
 	switch input {
-	case config.CavaInputPipeWire, config.CavaInputPulse, config.CavaInputFifo, config.CavaInputShmem:
-		return true
+	case config.CavaInputFifo:
+		return func(_ ModuleContext, cfg config.CavaConfig, channels, capacity int) (analyzer.Input, error) {
+			return analyzer.NewFifoInput(cfg.Source, channels, capacity)
+		}, true
+	case config.CavaInputShmem:
+		return func(_ ModuleContext, cfg config.CavaConfig, channels, capacity int) (analyzer.Input, error) {
+			return analyzer.NewShmemInput(cfg.Source, channels, capacity)
+		}, true
+	case config.CavaInputPipeWire, config.CavaInputPulse:
+		return cavaSoundServerInput, true
 	}
-	return false
+	return nil, false
 }
 
-// cavaInput builds the configured capture.
-func cavaInput(ctx ModuleContext, cfg config.CavaConfig, channels, capacity int) (analyzer.Input, error) {
-	switch cfg.Input {
-	case config.CavaInputFifo:
-		return analyzer.NewFifoInput(cfg.Source, channels, capacity)
-	case config.CavaInputShmem:
-		return analyzer.NewShmemInput(cfg.Source, channels, capacity)
-	}
+func cavaSoundServerInput(ctx ModuleContext, cfg config.CavaConfig, channels, capacity int) (analyzer.Input, error) {
 	if ctx.Pulse == nil {
 		return nil, errCavaNoAudio
 	}
 	return analyzer.NewSource(ctx.Pulse, cfg.Source, channels, capacity)
 }
 
+// cavaSetup is how a cava module's analyzer is built: the capture, the
+// bars it draws over its channels, and the analysis plan for them.
+type cavaSetup struct {
+	open           cavaOpen
+	bars, channels int
+	plan           *analyzer.Plan
+}
+
 func newCava(ctx ModuleContext) (Module, error) {
 	cfg := ctx.Config.Cava
-	if !cavaInputSupported(cfg.Input) {
+	open, ok := cavaInput(cfg.Input)
+	if !ok {
 		return nil, fmt.Errorf("cava: the %q input is not built in (pipe-wire, pulse, fifo and shmem are)", cfg.Input)
 	}
 	// monstercat and waves only affect libcava's output stage, which the
@@ -204,7 +217,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 		module.analyzer = &cavaAnalyzer{plan: plan}
 		return module, nil
 	}
-	an, err := sharedCavaAnalyzer(ctx, cfg, plan, bars, channels)
+	an, err := sharedCavaAnalyzer(ctx, cfg, cavaSetup{open: open, bars: bars, channels: channels, plan: plan})
 	if err != nil {
 		return nil, err
 	}
@@ -215,17 +228,18 @@ func newCava(ctx ModuleContext) (Module, error) {
 
 // sharedCavaAnalyzer is the snapshot's one analyzer, its capture starting on
 // the first bar that asks.
-func sharedCavaAnalyzer(ctx ModuleContext, cfg config.CavaConfig, plan *analyzer.Plan, bars, channels int) (*cavaAnalyzer, error) {
+func sharedCavaAnalyzer(ctx ModuleContext, cfg config.CavaConfig, setup cavaSetup) (*cavaAnalyzer, error) {
 	key := configKey("cava", ctx.Config)
 	build := func() (*cavaAnalyzer, error) {
-		source, err := cavaInput(ctx, cfg, channels, plan.InputSize())
+		source, err := setup.open(ctx, cfg, setup.channels, setup.plan.InputSize())
 		if err != nil {
 			return nil, err
 		}
 		if err := source.Start(); err != nil {
 			return nil, err
 		}
-		return newCavaAnalyzer(plan, source, bars, cfg.Style, ctx.Polls, time.Second/time.Duration(cfg.Framerate), goEvery), nil
+		pace := cavaPace{hub: ctx.Polls, frame: time.Second / time.Duration(cfg.Framerate), every: goEvery}
+		return newCavaAnalyzer(setup.plan, source, cavaview.NewFrame(setup.bars, cfg.Style), pace), nil
 	}
 	if ctx.Polls == nil {
 		return build()
@@ -233,8 +247,16 @@ func sharedCavaAnalyzer(ctx ModuleContext, cfg config.CavaConfig, plan *analyzer
 	return ctx.Polls.cavaAnalyzer(key, build)
 }
 
-func newCavaAnalyzer(plan *analyzer.Plan, source analyzer.Input, bars int, style config.CavaStyle, hub *pollHub, frame time.Duration, every func(time.Duration, func()) func()) *cavaAnalyzer {
-	return &cavaAnalyzer{plan: plan, source: source, shared: cavaview.NewFrame(bars, style), hub: hub, frameEvery: frame, every: every, bars: map[*cavaBarSlot]struct{}{}}
+// cavaPace is how an analyzer ticks: every frame on every, held back by
+// the poll hub (nil ticks unpaused).
+type cavaPace struct {
+	hub   *pollHub
+	frame time.Duration
+	every func(time.Duration, func()) func()
+}
+
+func newCavaAnalyzer(plan *analyzer.Plan, source analyzer.Input, shared cavaview.Frame, pace cavaPace) *cavaAnalyzer {
+	return &cavaAnalyzer{plan: plan, source: source, shared: shared, hub: pace.hub, frameEvery: pace.frame, every: pace.every, bars: map[*cavaBarSlot]struct{}{}}
 }
 
 var errCavaNoAudio = errors.New("cava: no audio server connection")
