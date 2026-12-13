@@ -65,6 +65,9 @@ func (c *enumChips) fit(chosen int) {
 	}
 }
 
+// enumSet is enumList's editor: a line per variant, read by its label,
+// its moves after it and its switch last, ending on the control edge as
+// every switch of a list does.
 type enumSet struct {
 	*widget.Box
 	k        *kit
@@ -130,13 +133,13 @@ func (c *enumSet) rebuild() {
 		c.switches[v] = sw
 		row := gapBox(widget.Row)
 		row.AddClass("enum-set-row")
-		row.AppendAligned(sw, false, widget.AlignCenter)
 		row.AppendAligned(c.k.label(c.labels[v]), true, widget.AlignCenter)
 		up, down := c.k.moveButtons(func(by int) { c.move(v, by) })
 		up.SetEnabled(i > 0)
 		down.SetEnabled(i < len(c.order)-1)
 		row.AppendAligned(up, false, widget.AlignCenter)
 		row.AppendAligned(down, false, widget.AlignCenter)
+		row.AppendAligned(sw, false, widget.AlignCenter)
 		c.Append(row, false)
 	}
 }

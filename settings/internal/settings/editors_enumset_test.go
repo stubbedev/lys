@@ -140,3 +140,27 @@ func TestSessionActionsBadgeACustomOrderOnlyWhileItDiffers(t *testing.T) {
 		t.Errorf("the default order still badges the row %q", r.badge.Text())
 	}
 }
+
+// The control center's Sections and the dashboard's Session Actions put
+// each switch at the start of its line, before the label, where every
+// other switch of a list ends on the control edge. A variant's label
+// starts its line and its switch ends it, the moves before the switch.
+func TestAnOrderedSetsSwitchesEndOnTheControlEdge(t *testing.T) {
+	for _, id := range []string{"control-center", "dashboard"} {
+		t.Run(id, func(t *testing.T) {
+			win := laidOutPage(t, "", id, windowWidth)
+			set := treetest.First[*enumSet](t, win.page)
+			edge := set.Bounds().X + set.Bounds().W
+			for v, sw := range set.switches {
+				b := sw.Bounds()
+				if b.X+b.W != edge {
+					t.Errorf("%s's switch ends at x=%d, the control edge at %d", v, b.X+b.W, edge)
+				}
+				label := treetest.LabelReading(t, set, set.labels[v]).Bounds()
+				if label.X != set.Bounds().X || label.X+label.W > b.X {
+					t.Errorf("%s's label at %v does not start the line ahead of its switch at %v", v, label, b)
+				}
+			}
+		})
+	}
+}
