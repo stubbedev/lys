@@ -63,6 +63,12 @@ type Popups struct {
 	look func(path string, closed func()) error
 	// open maps a layer surface; nil maps none (headless).
 	open func(app.LayerConfig) (window, error)
+	// watchUsable follows an output's usable area (app's WatchUsable);
+	// nil follows none, and the list is capped by the output's size.
+	watchUsable func(*app.Output, func(widget.Size)) (stop func(), err error)
+	// usable follows the usable height of the output the surface maps
+	// on.
+	usable usableWatch
 	// post runs a function on the loop from any goroutine.
 	post func(func())
 	win  window
@@ -84,6 +90,14 @@ type Popups struct {
 	// their exit included.
 	cards  map[uint32]*card
 	stacks []*stack
+}
+
+// usableWatch is the usable height of out, as the compositor last
+// reported it, 0 before it has, and the stop that ends the watch.
+type usableWatch struct {
+	out  *app.Output
+	h    int
+	stop func()
 }
 
 // window is the part of a layer window the popups drive
@@ -140,6 +154,7 @@ func New(application *app.Application, svc *notifications.Service, cfg *config.C
 	}
 	if application != nil {
 		p.open = func(c app.LayerConfig) (window, error) { return application.NewLayer(c) }
+		p.watchUsable = application.WatchUsable
 		p.post = application.Invoke
 	}
 	return p
@@ -155,6 +170,7 @@ func (p *Popups) DetachOutput(name string) {
 	win := p.win
 	p.win, p.winOut, p.root = nil, nil, nil
 	win.Close()
+	p.followUsable(nil)
 	p.leaveSurface()
 	p.layout()
 }
@@ -662,15 +678,47 @@ func (p *Popups) layout() {
 	p.keepHoveredInView()
 }
 
-// capList caps the list at the height of out less popup-margin-y at
-// either end, past which it scrolls; an output that reports no size
-// yet leaves it uncapped.
+// capList caps the list at the usable height of out, what other
+// surfaces' exclusive zones (a bar's) leave of it, less popup-margin-y
+// at either end, past which it scrolls. Until the compositor first
+// reports the usable height, a roundtrip after the surface first maps
+// on out, the output's own height stands in; an output that reports no
+// size either leaves the list uncapped.
 func (p *Popups) capList(out *app.Output) {
+	height := int(out.LogicalH)
+	if p.usable.out == out && p.usable.h > 0 {
+		height = p.usable.h
+	}
 	limit := 0
-	if out.LogicalH > 0 {
-		limit = max(1, int(out.LogicalH)-2*int(popupMarginY(p.cfg.Notification, float64(p.cfg.Styling.Scale))))
+	if height > 0 {
+		limit = max(1, height-2*int(popupMarginY(p.cfg.Notification, float64(p.cfg.Styling.Scale))))
 	}
 	p.scroll.SetMaxContentHeight(limit)
+}
+
+// followUsable follows the usable area of out, the output the surface
+// maps on, ending the watch of the one before; nil follows none. Each
+// height the compositor reports caps the list anew.
+func (p *Popups) followUsable(out *app.Output) {
+	if p.usable.out == out || p.watchUsable == nil {
+		return
+	}
+	if p.usable.stop != nil {
+		p.usable.stop()
+	}
+	p.usable = usableWatch{out: out}
+	if out == nil {
+		return
+	}
+	stop, err := p.watchUsable(out, func(s widget.Size) {
+		p.usable.h = s.H
+		p.layout()
+	})
+	if err != nil {
+		log.Printf("notification popups: cannot follow the usable area of %s, capping at its height: %v", out.Name, err)
+		return
+	}
+	p.usable.stop = stop
 }
 
 // placeStacks makes b, the surface's list, hold the stacks in order.
@@ -700,6 +748,7 @@ func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 	if p.host == nil {
 		p.host, p.list = p.newHost()
 	}
+	p.followUsable(out)
 	p.capList(out)
 	p.placeStacks(p.list)
 	win, err := p.open(app.LayerConfig{

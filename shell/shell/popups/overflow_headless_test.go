@@ -85,22 +85,54 @@ func (h *headlessStack) scrollFrame(send func() error) {
 	apptest.Drawn(h.t, h.a, surface, func() { h.p.host.Invalidate() })
 }
 
+// headlessBar is the thickness, and the zone, of the bar the headless
+// overflow test reserves the top of the output with.
+const headlessBar = 30
+
+// reserveTop maps a bar-like layer along the top of the output that
+// reserves its thickness, as a panel does.
+func (h *headlessStack) reserveTop() {
+	h.t.Helper()
+	if err := apptest.On(h.a, func() error {
+		_, err := h.a.NewLayer(app.LayerConfig{
+			Output: h.a.Session().Outputs()[0], Layer: app.LayerTop, Anchor: app.AnchorTop | app.AnchorLeft | app.AnchorRight,
+			Height: headlessBar, ExclusiveZone: headlessBar, Root: widget.NewBox(widget.Column, 0, 0), Namespace: "lys-popups-test-bar",
+		})
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 // On a real compositor an unfolded stack taller than the output stays
-// within the output, the card under the pointer in view, and the wheel
+// within what the output's exclusive zones leave of it, exactly: all of
+// it bare, all but the zone beside a bar along the top. The card under
+// the pointer stays in view, and the wheel
 // over it, the pointer resting, scrolls its last card into view without
 // folding it: down from a stack at the top, where older cards fan out
 // below the front, up from one at the bottom, where they fan out above
 // it. A finger scroll the other way moves it back (#886).
 func TestHeadlessATallStackScrollsWithinItsOutput(t *testing.T) {
-	for _, position := range []config.ScreenPosition{config.ScreenTopRight, config.ScreenBottomRight} {
-		t.Run(string(position), func(t *testing.T) {
+	for _, c := range []struct {
+		position config.ScreenPosition
+		zone     int
+	}{{config.ScreenTopRight, 0}, {config.ScreenBottomRight, 0}, {config.ScreenTopRight, headlessBar}, {config.ScreenBottomRight, headlessBar}} {
+		position := c.position
+		t.Run(string(position)+"/zone-"+strconv.Itoa(c.zone), func(t *testing.T) {
 			toward := 1
 			if !popupAtTop(position) {
 				toward = -1
 			}
 			h := openHeadlessStack(t, position)
+			if c.zone > 0 {
+				h.reserveTop()
+			}
 			h.grow(headlessTallStack)
-			h.restAt(h.frontOnScreen(), headlessSettleFrames)
+			front := h.frontOnScreen()
+			if toward > 0 {
+				front.Y += c.zone
+			}
+			h.restAt(front, headlessSettleFrames)
 			g := h.tall()
 			if !g.hovered || !g.ex {
 				t.Fatalf("the pointer on the front card left the stack folded: %+v", g)
@@ -108,8 +140,8 @@ func TestHeadlessATallStackScrollsWithinItsOutput(t *testing.T) {
 			if g.natural <= g.outputH {
 				t.Fatalf("the unfolded stack is %dpx tall on a %dpx output: the test shows nothing", g.natural, g.outputH)
 			}
-			if limit := g.outputH - g.marginsY; g.content.H > limit {
-				t.Fatalf("the surface's content is %dpx tall on a %dpx output, want at most %d", g.content.H, g.outputH, limit)
+			if limit := g.outputH - c.zone - g.marginsY; g.content.H != limit {
+				t.Fatalf("the surface's content is %dpx tall on a %dpx output beside a %dpx zone, want %d", g.content.H, g.outputH, c.zone, limit)
 			}
 			if !g.frontShown {
 				t.Errorf("the front card under the pointer left the surface as the stack unfolded: %+v", g)

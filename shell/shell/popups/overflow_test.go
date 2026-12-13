@@ -352,3 +352,39 @@ const scrollbarStrip = 8
 // cutting into the cards the move exposed allocates their piles' card
 // lists and the frame driver's copy of its damage; 4 at the median.
 const scrollFrameAllocs = 6
+
+// usableBar is the thickness of a bar reserving the top of the output.
+const usableBar = 30
+
+// A bar's exclusive zone shrinks the list's cap by the zone: before the
+// compositor reports the usable area the output's height caps it, a
+// report of the output whole leaves that cap, and a report of the room
+// beside a 30px bar caps the list 30px shorter.
+func TestABarShrinksTheCapByItsZone(t *testing.T) {
+	s := mappedSurface(t, overflowConfig(), overflowOutputH)
+	var report func(widget.Size)
+	var watched *app.Output
+	s.p.watchUsable = func(out *app.Output, fn func(widget.Size)) (func(), error) {
+		watched, report = out, fn
+		return func() {}, nil
+	}
+	st := s.tall(tallStack)
+	s.unfold(st)
+	if watched == nil || watched.Name != "DP-1" {
+		t.Fatalf("the popups follow the usable area of %v, want the output they map on", watched)
+	}
+	limit := s.listCap(overflowOutputH)
+	if h := s.host.Bounds().H; h != limit {
+		t.Fatalf("before a report the surface is %dpx tall, want the output's cap %d", h, limit)
+	}
+	report(widget.Size{W: surfaceW, H: overflowOutputH})
+	s.layoutWithin(overflowOutputH)
+	if h := s.host.Bounds().H; h != limit {
+		t.Errorf("with no zone reserved the surface is %dpx tall, want %d", h, limit)
+	}
+	report(widget.Size{W: surfaceW, H: overflowOutputH - usableBar})
+	s.layoutWithin(overflowOutputH)
+	if h := s.host.Bounds().H; h != limit-usableBar {
+		t.Errorf("beside a %dpx bar the surface is %dpx tall, want %d", usableBar, h, limit-usableBar)
+	}
+}
