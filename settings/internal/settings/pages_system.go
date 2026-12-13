@@ -138,7 +138,10 @@ const (
 	greeterApplied           = "settings-greeter-applied"
 )
 
-var loginRuntimeDir = dmsocket.DefaultRuntimeDir
+type greeterTarget struct {
+	runtimeDir string
+	run        wmconfig.Runner
+}
 
 var lockLinks = []pageLink{
 	{"idle", "settings-lock-link-idle-detail"},
@@ -164,7 +167,7 @@ func newGreeterFooter(k *kit) *greeterFooter {
 	f.status = wrapped(k.label("", "settings-greeter-status", css.Caption))
 	f.outcome = k.inlineState()
 	apply := func() {
-		async(k, func() error { return applyGreeter(k.store, loginRuntimeDir) }, func(err error) {
+		async(k, func() error { return applyGreeter(k.store, k.greeter) }, func(err error) {
 			f.showOutcome(err)
 			f.configChanged()
 		})
@@ -274,7 +277,7 @@ func greeterPendingChanges(s store) (bool, error) {
 	return body != string(applied), nil
 }
 
-func applyGreeter(s store, runtimeDir string) error {
+func applyGreeter(s store, to greeterTarget) error {
 	body, err := greeterDocument(s)
 	if err != nil {
 		return err
@@ -283,7 +286,7 @@ func applyGreeter(s store, runtimeDir string) error {
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings: %w", err)
 	}
-	if err := sendGreeterChange(runtimeDir, c, body); err != nil {
+	if err := sendGreeterChange(to, c, body); err != nil {
 		return fmt.Errorf("apply the login screen settings: %w", err)
 	}
 	path, err := greeterAppliedPath()
@@ -301,13 +304,13 @@ func applyGreeter(s store, runtimeDir string) error {
 
 // sendGreeterChange hands the change to the display manager listening on
 // its apply socket, or, where none runs (greetd), applies it as root.
-func sendGreeterChange(runtimeDir string, c greeterconfig.Change, body string) error {
-	switch _, err := os.Lstat(dmsocket.Apply.Path(runtimeDir)); {
+func sendGreeterChange(to greeterTarget, c greeterconfig.Change, body string) error {
+	switch _, err := os.Lstat(dmsocket.Apply.Path(to.runtimeDir)); {
 	case err == nil:
-		_, err := dmsocket.Apply.Send(runtimeDir, c)
+		_, err := dmsocket.Apply.Send(to.runtimeDir, c)
 		return err
 	case errors.Is(err, fs.ErrNotExist):
-		return applyGreeterAsRoot(body)
+		return applyGreeterAsRoot(to.run, body)
 	default:
 		return err
 	}
@@ -331,13 +334,10 @@ func greeterPrivilegedArgv(staged string) ([]string, error) {
 	return []string{pkexec, "--disable-internal-agent", login, "apply-config", staged}, nil
 }
 
-// greeterRun runs a program to its end; a failure is a *wmconfig.ToolError
-// carrying what it said and its exit status.
-var greeterRun = wmconfig.Exec
-
 // applyGreeterAsRoot stages the document for root to apply: the change is
-// read with the rights of the user who made it, and root takes the file.
-func applyGreeterAsRoot(body string) error {
+// read with the rights of the user who made it, and root takes the file
+// through run.
+func applyGreeterAsRoot(run wmconfig.Runner, body string) error {
 	dir, err := os.MkdirTemp("", "lys-settings-greeter-")
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings for root: %w", err)
@@ -351,7 +351,7 @@ func applyGreeterAsRoot(body string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := greeterRun(context.Background(), argv...); err != nil {
+	if _, err := run(context.Background(), argv...); err != nil {
 		return greeterPrivilegedFailure(err)
 	}
 	return nil

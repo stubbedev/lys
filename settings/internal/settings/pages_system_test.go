@@ -82,7 +82,8 @@ func TestGreeterApplySendsTheAllowedKeys(t *testing.T) {
 	_ = k.store.set("login.greeter.cursor-size", int64(32))
 	_ = k.store.set("login.lock.pam-service", "secret-service")
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
-	if err := applyGreeter(k.store, dir); err != nil {
+	k.greeter.runtimeDir = dir
+	if err := applyGreeter(k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	c := daemon.request(t)
@@ -125,7 +126,8 @@ func TestGreeterApplyCarriesTheImageNotItsPath(t *testing.T) {
 	_ = k.store.set("login.background-mode", "image")
 	_ = k.store.set("login.background-image", wall)
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
-	if err := applyGreeter(k.store, dir); err != nil {
+	k.greeter.runtimeDir = dir
+	if err := applyGreeter(k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	if c := daemon.request(t); c.Image == nil || string(c.Image.Data) != "PNGDATA" || c.Image.Ext != ".png" {
@@ -141,9 +143,7 @@ func greeterApplyButton(t *testing.T, footer *widget.Box) *widget.Button {
 func clickGreeterApply(t *testing.T, runtimeDir string) *greeterFooter {
 	t.Helper()
 	k := testKit(t, "")
-	saved := loginRuntimeDir
-	loginRuntimeDir = runtimeDir
-	t.Cleanup(func() { loginRuntimeDir = saved })
+	k.greeter.runtimeDir = runtimeDir
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	footer := newGreeterFooter(k)
 	greeterApplyButton(t, footer.Box).ClickAt(widget.Point{})
@@ -213,17 +213,15 @@ func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	var argv []string
 	var staged string
-	saved := greeterRun
-	greeterRun = func(_ context.Context, args ...string) ([]byte, error) {
+	k := testKit(t, "")
+	k.greeter = greeterTarget{runtimeDir: sockdir.Dir(t), run: func(_ context.Context, args ...string) ([]byte, error) {
 		argv = args
 		data, err := os.ReadFile(args[len(args)-1])
 		staged = string(data)
 		return nil, err
-	}
-	t.Cleanup(func() { greeterRun = saved })
-	k := testKit(t, "")
+	}}
 	_ = k.store.set("login.show-clock", false)
-	if err := applyGreeter(k.store, sockdir.Dir(t)); err != nil {
+	if err := applyGreeter(k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	login, err := exec.LookPath(loginProgram)
@@ -253,13 +251,12 @@ func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
 func TestGreeterApplyLeavesRootOutWhenTheDisplayManagerListens(t *testing.T) {
 	noPrograms(t)
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer(config.GreeterRuntimePath, nil))
-	saved := greeterRun
-	greeterRun = func(context.Context, ...string) ([]byte, error) {
+	k := testKit(t, "")
+	k.greeter = greeterTarget{runtimeDir: dir, run: func(context.Context, ...string) ([]byte, error) {
 		t.Error("a change the display manager takes was applied as root")
 		return nil, nil
-	}
-	t.Cleanup(func() { greeterRun = saved })
-	if err := applyGreeter(testKit(t, "").store, dir); err != nil {
+	}}
+	if err := applyGreeter(k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	daemon.request(t)
@@ -325,7 +322,8 @@ func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 		t.Fatalf("never applied, the footer says %q", got)
 	}
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
-	if err := applyGreeter(k.store, dir); err != nil {
+	k.greeter.runtimeDir = dir
+	if err := applyGreeter(k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	daemon.request(t)

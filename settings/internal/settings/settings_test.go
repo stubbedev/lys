@@ -107,6 +107,9 @@ func testKit(t *testing.T, configYAML string) *kit {
 		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
 			return nil, errors.New("no output manager in the tests")
 		},
+		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
+			return nil, errors.New("no privileged runs in the tests")
+		}},
 		userManager: func() (userManager, func(), error) { return nil, nil, errors.New("no user manager in the tests") },
 		keyring: func(context.Context) (*client.Client, func(), error) {
 			return nil, nil, errors.New("no keyring daemon in the tests")

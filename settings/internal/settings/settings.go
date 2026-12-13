@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -101,6 +102,7 @@ func Run(page, setting string) error {
 		keyring:           openKeyring,
 		userManager:       openUserManager,
 		fingers:           func() (int, error) { return fingersEnrolled(dialSystemBus) },
+		greeter:           greeterTarget{runtimeDir: dmsocket.DefaultRuntimeDir, run: wmconfig.Exec},
 		connectDisplays:   func(onHeads func([]displays.Head)) (displayManager, error) { return displays.Connect(onHeads) },
 		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },
 		notify:            sendNotification,

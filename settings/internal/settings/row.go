@@ -111,6 +111,7 @@ type kit struct {
 	userManager       func() (userManager, func(), error)
 	fingers           func() (int, error)
 	connectDisplays   func(onHeads func([]displays.Head)) (displayManager, error)
+	greeter           greeterTarget
 	screenShares      func() (shareSource, func(), error)
 	// i2c says which I2C buses there are and which this user may open.
 	i2c func() i2cAccess
