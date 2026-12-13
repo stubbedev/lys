@@ -1074,6 +1074,7 @@
       "image/jpeg",
       "image/png",
       "math",
+      "math/bits",
       "slices",
       "sort",
       "strings",
@@ -6955,6 +6956,7 @@
       "unicode/utf8"
     ],
     "embeds": [
+      "lib/third_party/folio/html/pivotstyles.xml",
       "lib/third_party/folio/html/tablestyles.xml",
       "lib/third_party/folio/html/textwarps.xml"
     ],
