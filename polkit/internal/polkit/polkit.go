@@ -57,8 +57,12 @@ type Registration struct {
 	Locale  string
 }
 
-// Serve exports agent (an object with polkit's BeginAuthentication and
-// CancelAuthentication methods) at AgentPath and registers it for
+type Agent interface {
+	BeginAuthentication(actionID, message, iconName string, details map[string]string, cookie string, identities []Identity) *dbus.Error
+	CancelAuthentication(cookie string) *dbus.Error
+}
+
+// Serve exports agent at AgentPath and registers it for
 // r.Subject, again each time org.freedesktop.PolicyKit1 gains a new
 // owner, until ctx ends; then it unregisters. A registration is not
 // cut short by the end of ctx, so an agent told to stop while
@@ -66,7 +70,7 @@ type Registration struct {
 // such as another agent already registered for the subject, ends Serve
 // with polkitd's error. changed runs on Serve's goroutine after each
 // registration and on each of the Authority's Changed signals.
-func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent any, changed func()) (err error) {
+func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent Agent, changed func()) (err error) {
 	unexport, err := dbusx.Export(conn, AgentPath, dbusx.Interface{Name: libpolkit.AgentInterface, Methods: agent})
 	if err != nil {
 		return fmt.Errorf("export polkit agent at %s: %w", AgentPath, err)
