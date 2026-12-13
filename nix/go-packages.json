@@ -15508,7 +15508,8 @@
       "lib/waittest",
       "shell/internal/apptest",
       "shell/internal/keytest",
-      "shell/shell/dialogsurface/surfacetest"
+      "shell/shell/dialogsurface/surfacetest",
+      "ui/anim"
     ],
     "testExternal": [
       "bytes",
@@ -15976,7 +15977,6 @@
     ],
     "external": [
       "math",
-      "os",
       "slices",
       "sync",
       "sync/atomic",
@@ -15987,6 +15987,7 @@
       "go/parser",
       "go/token",
       "io/fs",
+      "os",
       "path/filepath",
       "strings",
       "testing"
@@ -16278,7 +16279,6 @@
       "lib/capture",
       "lib/render",
       "lib/vinput",
-      "ui/anim",
       "ui/app",
       "ui/component",
       "ui/ui",
