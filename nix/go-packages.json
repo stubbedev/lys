@@ -13903,8 +13903,7 @@
       "log",
       "slices",
       "strings",
-      "sync",
-      "time"
+      "sync"
     ],
     "testImports": [
       "lib/dbustest",
@@ -13983,6 +13982,7 @@
       "lib/third_party/godbus",
       "lib/v4l2",
       "lib/xdg",
+      "shell/internal/desktopnotify",
       "shell/shell/sharepicker"
     ],
     "external": [
@@ -14140,6 +14140,7 @@
       "desktop/i18n",
       "lib/third_party/godbus",
       "power/sleep",
+      "shell/internal/desktopnotify",
       "shell/service/powerprop"
     ],
     "external": [
@@ -14524,6 +14525,7 @@
       "shell/service/chargestate",
       "shell/service/clipboardipc",
       "shell/service/dnssd",
+      "shell/service/fileindex",
       "shell/service/idle",
       "shell/service/idleinhibit",
       "shell/service/kbdlight",
