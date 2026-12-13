@@ -869,7 +869,8 @@ Bridges:
   its own session-bus connection, so the bar shows it and its activations and
   scrolls come back as X buttons 1 to 7. Its pixels come from DAMAGE and
   GetImage. Another tray manager taking the selection gets the icons until it
-  leaves.
+  leaves. A docked icon is a window of its client, so it refuses an upgrade
+  that would keep Xwayland: the save-set never hands it to the root.
 
 ## IPC
 
