@@ -25,6 +25,27 @@ type gestureState struct {
 
 type gestureObject interface {
 	SendBegin(serial, time uint32, surface *sw.WlSurface, fingers uint32) error
+	SendEnd(serial, time uint32, cancelled int32) error
+}
+
+func eachGestureOf[T gestureObject](objs []T, f func(gestureObject) error) error {
+	var errs error
+	for _, obj := range objs {
+		errs = errors.Join(errs, f(obj))
+	}
+	return errs
+}
+
+func (r *clientResources) eachGesture(kind backend.Gesture, f func(gestureObject) error) error {
+	switch kind {
+	case backend.Swipe:
+		return eachGestureOf(r.swipes, f)
+	case backend.Pinch:
+		return eachGestureOf(r.pinches, f)
+	case backend.Hold:
+		return eachGestureOf(r.holds, f)
+	}
+	return fmt.Errorf("seat: gesture %d is neither swipe, pinch nor hold", kind)
 }
 
 func (g *gestureState) begin(obj gestureObject) error {
@@ -97,25 +118,7 @@ func (s *Seat) GestureBegin(at time.Duration, kind backend.Gesture, fingers uint
 	if r == nil {
 		return nil
 	}
-	g := &s.gesture
-	var errs error
-	switch kind {
-	case backend.Swipe:
-		for _, obj := range r.swipes {
-			errs = errors.Join(errs, g.begin(obj))
-		}
-	case backend.Pinch:
-		for _, obj := range r.pinches {
-			errs = errors.Join(errs, g.begin(obj))
-		}
-	case backend.Hold:
-		for _, obj := range r.holds {
-			errs = errors.Join(errs, g.begin(obj))
-		}
-	default:
-		return fmt.Errorf("seat: gesture %d is neither swipe, pinch nor hold", kind)
-	}
-	return errs
+	return r.eachGesture(kind, s.gesture.begin)
 }
 
 func (s *Seat) SwipeUpdate(at time.Duration, dx, dy float64) error {
@@ -153,20 +156,5 @@ func (s *Seat) GestureEnd(at time.Duration, kind backend.Gesture, cancelled bool
 	if cancelled {
 		flag = 1
 	}
-	var errs error
-	switch kind {
-	case backend.Swipe:
-		for _, g := range r.swipes {
-			errs = errors.Join(errs, g.SendEnd(serial, ms, flag))
-		}
-	case backend.Pinch:
-		for _, g := range r.pinches {
-			errs = errors.Join(errs, g.SendEnd(serial, ms, flag))
-		}
-	case backend.Hold:
-		for _, g := range r.holds {
-			errs = errors.Join(errs, g.SendEnd(serial, ms, flag))
-		}
-	}
-	return errs
+	return r.eachGesture(kind, func(g gestureObject) error { return g.SendEnd(serial, ms, flag) })
 }
