@@ -18,13 +18,13 @@ func TestABC1BlockPicksItsColours(t *testing.T) {
 		return b.Bytes()
 	}
 	var out [16][4]uint8
-	decodeBC1(block(0xf800, 0x001f), false, &out)
+	decodeBC1(block(0xf800, 0x001f), punchThroughBlock, &out)
 	for i, want := range [4][4]uint8{{255, 0, 0, 255}, {0, 0, 255, 255}, {170, 0, 85, 255}, {85, 0, 170, 255}} {
 		if out[i] != want {
 			t.Errorf("four colours: texel %d is %v, want %v", i, out[i], want)
 		}
 	}
-	decodeBC1(block(0x001f, 0xf800), false, &out)
+	decodeBC1(block(0x001f, 0xf800), punchThroughBlock, &out)
 	for i, want := range [4][4]uint8{{0, 0, 255, 255}, {255, 0, 0, 255}, {127, 0, 127, 255}, {0, 0, 0, 0}} {
 		if out[i] != want {
 			t.Errorf("three colours: texel %d is %v, want %v", i, out[i], want)
@@ -67,13 +67,13 @@ func TestABC4BlockStepsBetweenItsEndpoints(t *testing.T) {
 		b.Put(3, t%8)
 	}
 	var out [16]float32
-	decodeBC4(b.Bytes(), false, &out)
+	decodeBC4(b.Bytes(), unsignedChannel, &out)
 	for i, want := range []int{50, 100, 60, 70, 80, 90, 0, 255} {
 		if got := out[i] * 255; got < float32(want)-0.01 || got > float32(want)+0.01 {
 			t.Errorf("texel %d is %v, want %d", i, got, want)
 		}
 	}
-	decodeBC4(b.Bytes(), true, &out)
+	decodeBC4(b.Bytes(), signedChannel, &out)
 	if out[6] != -1 || out[7] != 1 {
 		t.Errorf("a signed block's extremes are %v and %v, want -1 and 1", out[6], out[7])
 	}
@@ -131,7 +131,7 @@ func TestABC6HBlockHoldsItsLight(t *testing.T) {
 	}
 	b.Put(3, 0).Put(4, 15).Put(4, 8)
 	var out [16][3]float32
-	decodeBC6(b.Bytes(), false, &out)
+	decodeBC6(b.Bytes(), unsignedChannel, &out)
 	for i, want := range []float32{0, 65504, 2.935546875} {
 		if out[i][0] != want || out[i][1] != want || out[i][2] != want {
 			t.Errorf("texel %d is %v, want %v", i, out[i], want)
@@ -180,20 +180,20 @@ func TestAnETC2BlockDecodesByItsMode(t *testing.T) {
 // signed.
 func TestAnEACBlockDecodesItsChannel(t *testing.T) {
 	for _, c := range []struct {
-		name   string
-		block  string
-		signed bool
-		want   [4]float32
+		name  string
+		block string
+		sign  channelSign
+		want  [4]float32
 	}{
-		{"unsigned", "8037053977bb1fee", false, [4]float32{0.467018, 0.549096, 0.584268, 0.584268}},
-		{"signed", "902a053977bb1fee", true, [4]float32{-0.907163, -0.828944, -0.766381, -0.766381}},
+		{"unsigned", "8037053977bb1fee", unsignedChannel, [4]float32{0.467018, 0.549096, 0.584268, 0.584268}},
+		{"signed", "902a053977bb1fee", signedChannel, [4]float32{-0.907163, -0.828944, -0.766381, -0.766381}},
 	} {
 		block, err := hex.DecodeString(c.block)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var out [16]float32
-		decodeEAC(block, true, c.signed, &out)
+		decodeEAC(block, eac11Of(c.sign), &out)
 		for i, texel := range []int{0, 5, 10, 15} {
 			if d := out[texel] - c.want[i]; d > 1e-4 || d < -1e-4 {
 				t.Errorf("%s texel %d is %v, want %v", c.name, texel, out[texel], c.want[i])

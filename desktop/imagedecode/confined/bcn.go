@@ -10,13 +10,14 @@ func expand565(c uint16) [3]int {
 
 // decodeBC1 decodes a BC1 colour block: two 5:6:5 endpoints and two
 // bits a texel choosing them or a third of the way between, or (where
-// the first endpoint is not the greater, and opaque is false) halfway
-// between and transparent black. A BC2 or BC3 colour block is always
-// of four colours, opaque.
+// the first endpoint is not the greater, in a punch-through block)
+// halfway between and transparent black. A BC2 or BC3 colour block is
+// always of four colours, an opaque block.
 //
 // BC1 to BC5 (S3TC and RGTC; DXT1 to DXT5, ATI1 and ATI2): 4 x 4 texel
 // blocks of eight or 16 bytes.
-func decodeBC1(block []byte, opaque bool, out *[16][4]uint8) {
+func decodeBC1(block []byte, alpha blockAlpha, out *[16][4]uint8) {
+	opaque := alpha == opaqueBlock
 	c0, c1 := binary.LittleEndian.Uint16(block), binary.LittleEndian.Uint16(block[2:])
 	e0, e1 := expand565(c0), expand565(c1)
 	var palette [4][4]uint8
@@ -42,7 +43,7 @@ func decodeBC1(block []byte, opaque bool, out *[16][4]uint8) {
 // decodeBC2 decodes a BC2 block: four bits of alpha a texel, then a
 // colour block.
 func decodeBC2(block []byte, out *[16][4]uint8) {
-	decodeBC1(block[8:], true, out)
+	decodeBC1(block[8:], opaqueBlock, out)
 	for t := range 16 {
 		a := block[t/2] >> (4 * (t % 2)) & 0xf
 		out[t][3] = a<<4 | a
@@ -52,9 +53,9 @@ func decodeBC2(block []byte, out *[16][4]uint8) {
 // decodeBC3 decodes a BC3 block: a BC4 block of alpha, then a colour
 // block.
 func decodeBC3(block []byte, out *[16][4]uint8) {
-	decodeBC1(block[8:], true, out)
+	decodeBC1(block[8:], opaqueBlock, out)
 	var alpha [16]float32
-	decodeBC4(block, false, &alpha)
+	decodeBC4(block, unsignedChannel, &alpha)
 	for t := range 16 {
 		out[t][3] = unitByte(alpha[t])
 	}
@@ -65,9 +66,9 @@ func decodeBC3(block []byte, out *[16][4]uint8) {
 // or a seventh of the way between, or (where the first is not the
 // greater) a fifth of the way between, the least and the greatest; an
 // unsigned one's steps in whole bytes, rounded down.
-func decodeBC4(block []byte, signed bool, out *[16]float32) {
+func decodeBC4(block []byte, sign channelSign, out *[16]float32) {
 	a, b, scale, least := int(block[0]), int(block[1]), 255, 0
-	if signed {
+	if sign == signedChannel {
 		a, b, scale, least = max(int(int8(block[0])), -127), max(int(int8(block[1])), -127), 127, -127 //nolint:gosec // the endpoints' signed bytes
 	}
 	palette := [8]int{a, b}

@@ -58,7 +58,8 @@ func clamp255(v int) uint8 { return uint8(min(max(v, 0), 255)) }
 // of those names): 4 x 4 texel blocks of eight bytes, their texel
 // indices column by column. An ETC1 block decodes as the ETC2 block it
 // also is.
-func decodeETC2(b []byte, punch bool, out *[16][4]uint8) {
+func decodeETC2(b []byte, alpha blockAlpha, out *[16][4]uint8) {
+	punch := alpha == punchThroughBlock
 	diff := b[3]&2 != 0
 	opaque := !punch || diff
 	r, g, bl := int(b[0]>>3)+etcDeltas[b[0]&7], int(b[1]>>3)+etcDeltas[b[1]&7], int(b[2]>>3)+etcDeltas[b[2]&7]
@@ -168,11 +169,29 @@ func etcPaint(paint [4][3]int, opaque bool, index func(x, y int) int, set func(i
 	}
 }
 
-// decodeEAC decodes an EAC block of one channel: as eight-bit alpha,
-// or as an 11-bit channel, unsigned (0..1) or signed (-1..1).
-func decodeEAC(b []byte, bits11, signed bool, out *[16]float32) {
+// eacChannel is the channel an EAC block holds: eight-bit alpha, or an
+// 11-bit channel, unsigned (0..1) or signed (-1..1).
+type eacChannel uint8
+
+// The three EAC channels.
+const (
+	eacAlpha eacChannel = iota
+	eacUnsigned11
+	eacSigned11
+)
+
+// eac11Of is the 11-bit EAC channel of sign.
+func eac11Of(sign channelSign) eacChannel {
+	if sign == signedChannel {
+		return eacSigned11
+	}
+	return eacUnsigned11
+}
+
+// decodeEAC decodes an EAC block holding ch.
+func decodeEAC(b []byte, ch eacChannel, out *[16]float32) {
 	base, mult, table := int(b[0]), int(b[1]>>4), int(b[1]&0xf)
-	if signed {
+	if ch == eacSigned11 {
 		base = max(int(int8(b[0])), -127) //nolint:gosec // the base's signed byte
 	}
 	indices := uint64(0)
@@ -183,10 +202,10 @@ func decodeEAC(b []byte, bits11, signed bool, out *[16]float32) {
 		for x := range 4 {
 			m := eacModifiers[table][indices>>(3*((3-y)+4*(3-x)))&7]
 			var v float32
-			switch {
-			case !bits11:
+			switch ch {
+			case eacAlpha:
 				v = float32(float32(clamp255(base+m*mult)) / 255)
-			case signed:
+			case eacSigned11:
 				c := base<<3 + m
 				if mult != 0 {
 					c = base<<3 + m*mult<<3

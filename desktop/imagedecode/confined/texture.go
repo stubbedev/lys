@@ -58,32 +58,32 @@ type blockFormat struct {
 // The block formats: BC1 to BC7, BC4's and BC5's signed variants, and
 // BC6H's unsigned and signed.
 var (
-	formatBC1  = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeBC1(b, false, o) })
+	formatBC1  = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeBC1(b, punchThroughBlock, o) })
 	formatBC2  = byteBlocks(16, decodeBC2)
 	formatBC3  = byteBlocks(16, decodeBC3)
 	formatBC7  = byteBlocks(16, decodeBC7)
-	formatBC4  = rgtcBlocks(1, false)
-	formatBC4S = rgtcBlocks(1, true)
-	formatBC5  = rgtcBlocks(2, false)
-	formatBC5S = rgtcBlocks(2, true)
-	formatBC6U = bc6Blocks(false)
-	formatBC6S = bc6Blocks(true)
+	formatBC4  = rgtcBlocks(1, unsignedChannel)
+	formatBC4S = rgtcBlocks(1, signedChannel)
+	formatBC5  = rgtcBlocks(2, unsignedChannel)
+	formatBC5S = rgtcBlocks(2, signedChannel)
+	formatBC6U = bc6Blocks(unsignedChannel)
+	formatBC6S = bc6Blocks(signedChannel)
 
-	formatETC2     = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, false, o) })
-	formatETC2A1   = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, true, o) })
+	formatETC2     = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, opaqueBlock, o) })
+	formatETC2A1   = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, punchThroughBlock, o) })
 	formatETC2EAC  = byteBlocks(16, decodeETC2Alpha)
-	formatEACR11   = eacBlocks(1, false)
-	formatEACR11S  = eacBlocks(1, true)
-	formatEACRG11  = eacBlocks(2, false)
-	formatEACRG11S = eacBlocks(2, true)
+	formatEACR11   = eacBlocks(1, unsignedChannel)
+	formatEACR11S  = eacBlocks(1, signedChannel)
+	formatEACRG11  = eacBlocks(2, unsignedChannel)
+	formatEACRG11S = eacBlocks(2, signedChannel)
 )
 
 // decodeETC2Alpha decodes an ETC2 block with EAC alpha: the alpha
 // block, then the colour block.
 func decodeETC2Alpha(b []byte, out *[16][4]uint8) {
-	decodeETC2(b[8:], false, out)
+	decodeETC2(b[8:], opaqueBlock, out)
 	var alpha [16]float32
-	decodeEAC(b, false, false, &alpha)
+	decodeEAC(b, eacAlpha, &alpha)
 	for t := range 16 {
 		out[t][3] = unitByte(alpha[t])
 	}
@@ -102,27 +102,47 @@ func byteBlocks(n int, decode func([]byte, *[16][4]uint8)) blockFormat {
 	}}
 }
 
+// blockAlpha is whether a colour block is opaque, or punch-through: a
+// block whose texels may be transparent black.
+type blockAlpha uint8
+
+// The two alphas of a colour block.
+const (
+	opaqueBlock blockAlpha = iota
+	punchThroughBlock
+)
+
+// channelSign is whether a channel holds unsigned values, 0..1, or
+// signed ones, -1..1.
+type channelSign uint8
+
+// The two signs.
+const (
+	unsignedChannel channelSign = iota
+	signedChannel
+)
+
 // rgtcBlocks are BC4 (one channel, shown grey) or BC5 (two, shown red
 // and green) blocks.
-func rgtcBlocks(channels int, signed bool) blockFormat {
-	return channelBlocks(channels, signed, func(b []byte, out *[16]float32) { decodeBC4(b, signed, out) })
+func rgtcBlocks(channels int, sign channelSign) blockFormat {
+	return channelBlocks(channels, sign, func(b []byte, out *[16]float32) { decodeBC4(b, sign, out) })
 }
 
 // eacBlocks are EAC blocks of one 11-bit channel (shown grey) or two
 // (shown red and green).
-func eacBlocks(channels int, signed bool) blockFormat {
-	return channelBlocks(channels, signed, func(b []byte, out *[16]float32) { decodeEAC(b, true, signed, out) })
+func eacBlocks(channels int, sign channelSign) blockFormat {
+	return channelBlocks(channels, sign, func(b []byte, out *[16]float32) { decodeEAC(b, eac11Of(sign), out) })
 }
 
 // channelBlocks are blocks of one or two channels, each eight bytes
 // decode decodes: one shown grey, two red and green; a signed channel
 // shows -1..1 as 0..1.
-func channelBlocks(channels int, signed bool, decode func([]byte, *[16]float32)) blockFormat {
+func channelBlocks(channels int, sign channelSign, decode func([]byte, *[16]float32)) blockFormat {
 	return blockFormat{bytes: 8 * channels, decode: func(b []byte, out *[16][4]float32) {
 		var ch [2][16]float32
 		for k := range ch[:channels] {
 			decode(b[8*k:], &ch[k])
-			if signed {
+			if sign == signedChannel {
 				for t, v := range ch[k] {
 					ch[k][t] = float32(float32(v+1) / 2)
 				}
@@ -138,10 +158,10 @@ func channelBlocks(channels int, signed bool, decode func([]byte, *[16]float32))
 }
 
 // bc6Blocks are BC6H blocks of light, opaque.
-func bc6Blocks(signed bool) blockFormat {
+func bc6Blocks(sign channelSign) blockFormat {
 	return blockFormat{bytes: 16, hdr: true, decode: func(b []byte, out *[16][4]float32) {
 		var light [16][3]float32
-		decodeBC6(b, signed, &light)
+		decodeBC6(b, sign, &light)
 		for t, p := range light {
 			out[t] = [4]float32{p[0], p[1], p[2], 1}
 		}

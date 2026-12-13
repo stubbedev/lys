@@ -323,8 +323,8 @@ func signExtend(v, bits int) int {
 
 // bc6Unquantize scales an endpoint of bits to the 16-bit range the
 // interpolation works in, signed or not.
-func bc6Unquantize(v, bits int, signed bool) int {
-	if !signed {
+func bc6Unquantize(v, bits int, sign channelSign) int {
+	if sign == unsignedChannel {
 		switch {
 		case bits >= 15 || v == 0:
 			return v
@@ -353,7 +353,7 @@ func bc6Unquantize(v, bits int, signed bool) int {
 
 // decodeBC6 decodes a BC6H block, signed or not, into 16 texels of
 // linear RGB; a reserved mode is black.
-func decodeBC6(block []byte, signed bool, out *[16][3]float32) {
+func decodeBC6(block []byte, sign channelSign, out *[16][3]float32) {
 	m, at := bc6ModeOf(block)
 	mode := bc6Modes[m]
 	if mode.reserved {
@@ -388,10 +388,10 @@ func decodeBC6(block []byte, signed bool, out *[16][3]float32) {
 	for e := range n {
 		for c := range 3 {
 			v := ends[e][c]
-			if signed {
+			if sign == signedChannel {
 				v = signExtend(v, mode.endpointBits)
 			}
-			ends[e][c] = bc6Unquantize(v, mode.endpointBits, signed)
+			ends[e][c] = bc6Unquantize(v, mode.endpointBits, sign)
 		}
 	}
 	part := bptcPartition{anchor: [16]bool{true}}
@@ -407,7 +407,7 @@ func decodeBC6(block []byte, signed bool, out *[16][3]float32) {
 			v := bptcInterpolate(ends[2*s][c], ends[2*s+1][c], idx[t], mode.indexBits)
 			var half uint16
 			switch {
-			case !signed:
+			case sign == unsignedChannel:
 				half = uint16(v * 31 / 64) //nolint:gosec // within 16 bits
 			case v < 0:
 				half = uint16(-v*31/32) | 0x8000 //nolint:gosec // within 16 bits
