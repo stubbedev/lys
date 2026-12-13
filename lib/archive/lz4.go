@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"math/bits"
+
+	"github.com/stubbedev/lys/lib/lz4"
 )
 
 // The LZ4 frame format: a magic number, a descriptor of flags, the
@@ -25,7 +27,6 @@ const (
 	lz4FlagContentSum  = 0x04
 	lz4FlagDict        = 0x01
 	lz4StoredBit       = 1 << 31
-	lz4MinMatch        = 4
 )
 
 // lz4Reader decodes LZ4 frames one after another, a block at a time,
@@ -113,8 +114,8 @@ func (z *lz4Reader) block() error {
 	var err error
 	if stored {
 		z.out = append(z.out, data...)
-	} else if z.out, err = lz4Block(z.out, data, z.maxBlock); err != nil {
-		return err
+	} else if z.out, err = lz4.Block(z.out, data, z.maxBlock); err != nil {
+		return corrupt(err)
 	}
 	z.r = start
 	z.sum.write(z.out[start:])
@@ -171,73 +172,6 @@ func (z *lz4Reader) frame() error {
 	z.sum = xxh32{}
 	z.out, z.r = z.out[:0], 0
 	return nil
-}
-
-// lz4Block appends to out what the LZ4 block src decodes to, at most
-// limit bytes, its matches reaching back into out.
-func lz4Block(out, src []byte, limit int) ([]byte, error) {
-	start := len(out)
-	for i := 0; i < len(src); {
-		token := src[i]
-		i++
-		lit := int(token >> 4)
-		if lit == 15 {
-			n, next, err := lz4Length(src, i)
-			if err != nil {
-				return nil, err
-			}
-			lit, i = lit+n, next
-		}
-		if lit > len(src)-i || len(out)-start+lit > limit {
-			return nil, fmt.Errorf("%w: LZ4 literals past their block", ErrCorrupt)
-		}
-		out = append(out, src[i:i+lit]...)
-		i += lit
-		if i == len(src) {
-			return out, nil
-		}
-		if i+2 > len(src) {
-			return nil, fmt.Errorf("%w: an LZ4 offset cut short", ErrCorrupt)
-		}
-		off := int(binary.LittleEndian.Uint16(src[i:]))
-		i += 2
-		match := int(token&15) + lz4MinMatch
-		if token&15 == 15 {
-			n, next, err := lz4Length(src, i)
-			if err != nil {
-				return nil, err
-			}
-			match, i = match+n, next
-		}
-		if off == 0 || off > len(out) || len(out)-start+match > limit {
-			return nil, fmt.Errorf("%w: an LZ4 match at %d of %d", ErrCorrupt, off, len(out))
-		}
-		from := len(out) - off
-		for k := range match {
-			out = append(out, out[from+k])
-		}
-	}
-	return out, nil
-}
-
-// lz4Length reads the bytes adding to a length: each adds itself, and
-// 255 says another follows.
-func lz4Length(src []byte, i int) (int, int, error) {
-	n := 0
-	for {
-		if i == len(src) {
-			return 0, 0, fmt.Errorf("%w: an LZ4 length cut short", ErrCorrupt)
-		}
-		b := src[i]
-		i++
-		n += int(b)
-		if n > 1<<30 {
-			return 0, 0, fmt.Errorf("%w: an LZ4 length past its block", ErrCorrupt)
-		}
-		if b != 255 {
-			return n, i, nil
-		}
-	}
 }
 
 func unexpectedEOF(err error) error {
