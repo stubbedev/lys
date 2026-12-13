@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"io"
 	"io/fs"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -33,6 +35,24 @@ func (f *memFiles) Stat(name string) (fs.FileInfo, error) { return f.m.Stat(f.ke
 func (f *memFiles) Lstat(name string) (fs.FileInfo, error) { return f.m.Lstat(f.key(name)) }
 
 func (f *memFiles) Readlink(name string) (string, error) { return f.m.ReadLink(f.key(name)) }
+
+func (f *memFiles) OpenFile(name string, flag int) (io.Closer, error) {
+	info, err := f.m.Stat(f.key(name))
+	if err != nil {
+		return nil, err
+	}
+	need := fs.FileMode(0o400)
+	switch flag & (os.O_RDONLY | os.O_WRONLY | os.O_RDWR) {
+	case os.O_WRONLY:
+		need = 0o200
+	case os.O_RDWR:
+		need = 0o600
+	}
+	if info.Mode().Perm()&need != need {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	return io.NopCloser(nil), nil
+}
 
 func (f *memFiles) MkdirAll(name string, perm fs.FileMode) error {
 	for dir := f.key(name); dir != "." && dir != ""; dir = path.Dir(dir) {

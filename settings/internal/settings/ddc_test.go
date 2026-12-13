@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -13,21 +11,12 @@ import (
 )
 
 func TestI2CAccessCountsTheBusesThisUserMayOpen(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root opens every bus")
-	}
-	root := t.TempDir()
-	dev := filepath.Join(root, "dev")
-	for name, mode := range map[string]os.FileMode{"i2c-0": 0o600, "i2c-1": 0o000, "tty0": 0o600} {
-		writeFile(t, filepath.Join(dev, name), "")
-		if err := os.Chmod(filepath.Join(dev, name), mode); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := (host{root: root, files: osFiles{}}).i2cAccess(); got != (i2cAccess{buses: 2, usable: 1}) {
+	files := newMemFiles(map[string]string{"/dev/i2c-0": "", "/dev/i2c-1": "", "/dev/tty0": ""})
+	files.m["dev/i2c-1"].Mode = 0o400
+	if got := (host{root: "/", files: files}).i2cAccess(); got != (i2cAccess{buses: 2, usable: 1}) {
 		t.Errorf("access %+v, want 2 buses with 1 usable", got)
 	}
-	if got := (host{root: t.TempDir(), files: osFiles{}}).i2cAccess(); got != (i2cAccess{}) {
+	if got := (host{root: "/", files: newMemFiles(map[string]string{"/dev/tty0": ""})}).i2cAccess(); got != (i2cAccess{}) {
 		t.Errorf("a system without /dev/i2c-* reads %+v", got)
 	}
 }

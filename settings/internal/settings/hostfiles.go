@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"io"
 	"io/fs"
 	"os"
 
@@ -16,6 +17,7 @@ type hostFiles interface {
 	Stat(path string) (fs.FileInfo, error)
 	Lstat(path string) (fs.FileInfo, error)
 	Readlink(path string) (string, error)
+	OpenFile(path string, flag int) (io.Closer, error)
 	MkdirAll(path string, perm fs.FileMode) error
 	WriteFile(path string, data []byte, perm fs.FileMode) error
 	Remove(path string) error
@@ -34,6 +36,10 @@ func (osFiles) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 func (osFiles) Lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
 
 func (osFiles) Readlink(path string) (string, error) { return os.Readlink(path) }
+
+func (osFiles) OpenFile(path string, flag int) (io.Closer, error) {
+	return os.OpenFile(path, flag, 0) //nolint:gosec // a device or file a page probes
+}
 
 func (osFiles) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(path, perm) }
 

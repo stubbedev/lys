@@ -24,7 +24,7 @@ func (h host) i2cAccess() i2cAccess {
 			continue
 		}
 		a.buses++
-		f, err := os.OpenFile(h.path("dev", e.Name()), os.O_RDWR, 0)
+		f, err := h.files.OpenFile(h.path("dev", e.Name()), os.O_RDWR)
 		if err != nil {
 			continue
 		}
