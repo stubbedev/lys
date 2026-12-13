@@ -652,7 +652,7 @@ func validateGoJobs(cfg Config) []error {
 		for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 			c := cfg.Components[name]
 			for _, s := range cfg.suites(c, r) {
-				if err := coverage(r, name, s, cfg.running(c, s, r), covered[suiteOf{name, s}]); err != nil {
+				if err := coverage(r, suiteOf{name, s}, cfg.running(c, s, r), covered[suiteOf{name, s}]); err != nil {
 					errs = append(errs, err)
 				}
 			}
@@ -666,7 +666,7 @@ func validateGoJobs(cfg Config) []error {
 	return errs
 }
 
-func coverage(r Runner, name string, s Suite, every []int, targets []Target) error {
+func coverage(r Runner, of suiteOf, every []int, targets []Target) error {
 	parts := make([]int, len(targets))
 	for i, t := range targets {
 		parts[i] = t.Part
@@ -676,13 +676,13 @@ func coverage(r Runner, name string, s Suite, every []int, targets []Target) err
 		return nil
 	}
 	if len(targets) == 0 {
-		return fmt.Errorf("%s's %s suite runs in no Go job on %s", name, s, r)
+		return fmt.Errorf("%s's %s suite runs in no Go job on %s", of.component, of.suite, r)
 	}
 	names := make([]string, len(targets))
 	for i, t := range targets {
 		names[i] = t.String()
 	}
-	return fmt.Errorf("%s's %s suite runs on %s as %s, not once whole or once in each of its %s", name, s, r, strings.Join(names, ", "), runningParts(every))
+	return fmt.Errorf("%s's %s suite runs on %s as %s, not once whole or once in each of its %s", of.component, of.suite, r, strings.Join(names, ", "), runningParts(every))
 }
 
 func runningParts(every []int) string {
