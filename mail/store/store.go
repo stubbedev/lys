@@ -1,0 +1,669 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const (
+	deleteBatch = 1000
+	maxRefs     = 64
+	maxReaders  = 4
+)
+
+var ErrNotFound = errors.New("not found")
+
+const (
+	accountAddSQL    = `INSERT INTO accounts (name) VALUES (?) ON CONFLICT (name) DO NOTHING`
+	accountByNameSQL = `SELECT id FROM accounts WHERE name = ?`
+	accountDropSQL   = `DELETE FROM accounts WHERE id = ?`
+	accountsSQL      = `SELECT id, name FROM accounts ORDER BY name`
+
+	folderColumns   = `id, account, name, role, uidvalidity, uidnext, highestmodseq, unread`
+	folderUpsertSQL = `INSERT INTO folders (account, name, role) VALUES (?, ?, ?)
+		ON CONFLICT (account, name) DO UPDATE SET role = excluded.role RETURNING id`
+	foldersSQL        = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? ORDER BY name`
+	folderByNameSQL   = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? AND name = ?`
+	folderByIDSQL     = `SELECT ` + folderColumns + ` FROM folders WHERE id = ?`
+	folderStateSQL    = `UPDATE folders SET uidvalidity = ?, uidnext = ?, highestmodseq = ? WHERE id = ?`
+	folderDropSQL     = `DELETE FROM folders WHERE id = ?`
+	folderMessagesSQL = `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE folder = ? LIMIT ?)`
+
+	threadRefsSQL     = `SELECT thread FROM thread_refs WHERE account = ? AND message_id IN (SELECT value FROM json_each(?))`
+	threadNewSQL      = `INSERT INTO threads (account) VALUES (?) RETURNING id`
+	threadMessagesSQL = `UPDATE messages SET thread = ? WHERE thread = ?`
+	threadMergeRefSQL = `UPDATE thread_refs SET thread = ? WHERE thread = ?`
+	threadDropSQL     = `DELETE FROM threads WHERE id = ?`
+	threadRefAddSQL   = `INSERT INTO thread_refs (account, message_id, thread) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`
+
+	messageByUIDSQL = `SELECT id FROM messages WHERE folder = ? AND uid = ?`
+	messageAddSQL   = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
+		subject, recipients, snippet, size, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+	messageTextSQL  = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
+	messageFlagsSQL = `UPDATE messages SET flags = ? WHERE folder = ? AND uid = ?`
+	messageDropSQL  = `DELETE FROM messages WHERE folder = ? AND uid = ?`
+	uidFlagsSQL     = `SELECT uid, flags FROM messages WHERE folder = ? ORDER BY uid`
+	uidMinSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
+	uidMaxSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
+
+	summaryColumns  = `id, thread, date, sender_name, sender_addr, subject, snippet, flags`
+	newestUnreadSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ? AND seen = 0
+		ORDER BY date DESC, id DESC LIMIT ?`
+	pageSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ?
+		ORDER BY date DESC, id DESC LIMIT ?`
+	pageAfterSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ? AND (date, id) < (?, ?)
+		ORDER BY date DESC, id DESC LIMIT ?`
+	threadSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE thread = ? ORDER BY date, id LIMIT ?`
+	searchSQL = `SELECT m.id, m.thread, m.date, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags
+		FROM message_text JOIN messages m ON m.id = message_text.rowid
+		WHERE message_text MATCH ? AND message_text.rowid < ? ORDER BY message_text.rowid DESC LIMIT ?`
+	messageSQL = `SELECT m.id, m.thread, m.date, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags,
+		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients
+		FROM messages m JOIN folders f ON f.id = m.folder WHERE m.id = ?`
+	locationsSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
+		FROM messages m JOIN folders f ON f.id = m.folder
+		WHERE m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id`
+)
+
+type Store struct {
+	write, read *sql.DB
+	path        string
+}
+
+func dsn(path string, readOnly bool) string {
+	q := url.Values{}
+	q.Set("_busy_timeout", "5000")
+	q.Set("_foreign_keys", "1")
+	q.Set("_journal_mode", "WAL")
+	q.Set("_synchronous", "NORMAL")
+	if readOnly {
+		q.Set("_query_only", "1")
+	} else {
+		q.Set("_txlock", "immediate")
+	}
+	return "file:" + path + "?" + q.Encode()
+}
+
+func Open(path string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("mail store %s: create its directory: %w", path, err)
+	}
+	write, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		return nil, fmt.Errorf("mail store %s: open: %w", path, err)
+	}
+	write.SetMaxOpenConns(1)
+	if err := migrate(write); err != nil {
+		_ = write.Close()
+		return nil, fmt.Errorf("mail store %s: %w", path, err)
+	}
+	read, err := sql.Open("sqlite", dsn(path, true))
+	if err != nil {
+		_ = write.Close()
+		return nil, fmt.Errorf("mail store %s: open for reading: %w", path, err)
+	}
+	read.SetMaxOpenConns(maxReaders)
+	return &Store{write: write, read: read, path: path}, nil
+}
+
+func (s *Store) Close() error {
+	return errors.Join(s.read.Close(), s.write.Close())
+}
+
+func migrate(db *sql.DB) error {
+	var version int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if version > len(migrations) {
+		return fmt.Errorf("the schema is at version %d, past the %d this lys-mail knows", version, len(migrations))
+	}
+	for v := version; v < len(migrations); v++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
+		}
+		if _, err := tx.Exec(migrations[v]); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v+1)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) inTx(ctx context.Context, what string, do func(*sql.Tx) error) error {
+	tx, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if err := do(tx); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
+}
+
+func (s *Store) EnsureAccount(ctx context.Context, name string) (AccountID, error) {
+	if _, err := s.write.ExecContext(ctx, accountAddSQL, name); err != nil {
+		return 0, fmt.Errorf("store account %q: %w", name, err)
+	}
+	var id AccountID
+	if err := s.write.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); err != nil {
+		return 0, fmt.Errorf("store account %q: %w", name, err)
+	}
+	return id, nil
+}
+
+type Account struct {
+	ID   AccountID
+	Name string
+}
+
+func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
+	rows, err := s.read.QueryContext(ctx, accountsSQL)
+	if err != nil {
+		return nil, fmt.Errorf("list accounts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID, &a.Name); err != nil {
+			return nil, fmt.Errorf("list accounts: %w", err)
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list accounts: %w", err)
+	}
+	return out, nil
+}
+
+func (s *Store) DropAccount(ctx context.Context, name string) error {
+	var id AccountID
+	switch err := s.read.QueryRowContext(ctx, accountByNameSQL, name).Scan(&id); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("drop account %q: %w", name, err)
+	}
+	folders, err := s.Folders(ctx, id)
+	if err != nil {
+		return fmt.Errorf("drop account %q: %w", name, err)
+	}
+	for _, f := range folders {
+		if err := s.DropFolder(ctx, f.ID); err != nil {
+			return fmt.Errorf("drop account %q: %w", name, err)
+		}
+	}
+	return s.inTx(ctx, fmt.Sprintf("drop account %q", name), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, accountDropSQL, id)
+		return err
+	})
+}
+
+func (s *Store) UpsertFolder(ctx context.Context, account AccountID, name string, role Role) (FolderID, error) {
+	var id FolderID
+	if err := s.write.QueryRowContext(ctx, folderUpsertSQL, account, name, string(role)).Scan(&id); err != nil {
+		return 0, fmt.Errorf("store folder %q: %w", name, err)
+	}
+	return id, nil
+}
+
+func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
+	var f Folder
+	var role string
+	var next uint32
+	if err := row.Scan(&f.ID, &f.Account, &f.Name, &role, &f.State.UIDValidity, &next, &f.State.HighestModSeq, &f.Unread); err != nil {
+		return Folder{}, err
+	}
+	r, err := ParseRole(role)
+	if err != nil {
+		return Folder{}, err
+	}
+	f.Role, f.State.UIDNext = r, UID(next)
+	return f, nil
+}
+
+func (s *Store) Folders(ctx context.Context, account AccountID) ([]Folder, error) {
+	rows, err := s.read.QueryContext(ctx, foldersSQL, account)
+	if err != nil {
+		return nil, fmt.Errorf("list folders of account %d: %w", account, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Folder
+	for rows.Next() {
+		f, err := scanFolder(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list folders of account %d: %w", account, err)
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list folders of account %d: %w", account, err)
+	}
+	return out, nil
+}
+
+func (s *Store) FolderByName(ctx context.Context, account AccountID, name string) (Folder, error) {
+	f, err := scanFolder(s.read.QueryRowContext(ctx, folderByNameSQL, account, name))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Folder{}, fmt.Errorf("folder %q of account %d: %w", name, account, ErrNotFound)
+	}
+	if err != nil {
+		return Folder{}, fmt.Errorf("folder %q of account %d: %w", name, account, err)
+	}
+	return f, nil
+}
+
+func (s *Store) Folder(ctx context.Context, id FolderID) (Folder, error) {
+	f, err := scanFolder(s.read.QueryRowContext(ctx, folderByIDSQL, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Folder{}, fmt.Errorf("folder %d: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return Folder{}, fmt.Errorf("folder %d: %w", id, err)
+	}
+	return f, nil
+}
+
+func (s *Store) SetFolderState(ctx context.Context, id FolderID, st FolderState) error {
+	if _, err := s.write.ExecContext(ctx, folderStateSQL, st.UIDValidity, uint32(st.UIDNext), st.HighestModSeq, id); err != nil {
+		return fmt.Errorf("store the state of folder %d: %w", id, err)
+	}
+	return nil
+}
+
+func (s *Store) clearFolder(ctx context.Context, id FolderID) error {
+	for {
+		var n int64
+		err := s.inTx(ctx, fmt.Sprintf("clear folder %d", id), func(tx *sql.Tx) error {
+			res, err := tx.ExecContext(ctx, folderMessagesSQL, id, deleteBatch)
+			if err != nil {
+				return err
+			}
+			n, err = res.RowsAffected()
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		if n < deleteBatch {
+			return nil
+		}
+	}
+}
+
+func (s *Store) ResetFolder(ctx context.Context, id FolderID, st FolderState) error {
+	if err := s.clearFolder(ctx, id); err != nil {
+		return err
+	}
+	return s.SetFolderState(ctx, id, st)
+}
+
+func (s *Store) DropFolder(ctx context.Context, id FolderID) error {
+	if err := s.clearFolder(ctx, id); err != nil {
+		return err
+	}
+	return s.inTx(ctx, fmt.Sprintf("drop folder %d", id), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, folderDropSQL, id)
+		return err
+	})
+}
+
+func jsonList[T any](v []T) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func threadKeys(e Envelope) []string {
+	refs := e.References
+	if len(refs) > maxRefs {
+		refs = append(refs[:1:1], refs[len(refs)-maxRefs+1:]...)
+	}
+	keys := make([]string, 0, len(refs)+2)
+	add := func(k string) {
+		if k != "" && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range refs {
+		add(k)
+	}
+	add(e.InReplyTo)
+	add(e.MessageID)
+	return keys
+}
+
+func threadFor(ctx context.Context, tx *sql.Tx, account AccountID, keys []string) (ThreadID, error) {
+	list, err := jsonList(keys)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := tx.QueryContext(ctx, threadRefsSQL, account, list)
+	if err != nil {
+		return 0, fmt.Errorf("find the thread: %w", err)
+	}
+	var found []ThreadID
+	for rows.Next() {
+		var t ThreadID
+		if err := rows.Scan(&t); err != nil {
+			_ = rows.Close()
+			return 0, fmt.Errorf("find the thread: %w", err)
+		}
+		found = append(found, t)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return 0, fmt.Errorf("find the thread: %w", err)
+	}
+	var thread ThreadID
+	if len(found) == 0 {
+		if err := tx.QueryRowContext(ctx, threadNewSQL, account).Scan(&thread); err != nil {
+			return 0, fmt.Errorf("start a thread: %w", err)
+		}
+	} else {
+		slices.Sort(found)
+		found = slices.Compact(found)
+		thread = found[0]
+		for _, other := range found[1:] {
+			for _, q := range []string{threadMessagesSQL, threadMergeRefSQL} {
+				if _, err := tx.ExecContext(ctx, q, thread, other); err != nil {
+					return 0, fmt.Errorf("merge thread %d into %d: %w", other, thread, err)
+				}
+			}
+			if _, err := tx.ExecContext(ctx, threadDropSQL, other); err != nil {
+				return 0, fmt.Errorf("merge thread %d into %d: %w", other, thread, err)
+			}
+		}
+	}
+	for _, k := range keys {
+		if _, err := tx.ExecContext(ctx, threadRefAddSQL, account, k, thread); err != nil {
+			return 0, fmt.Errorf("record %q in thread %d: %w", k, thread, err)
+		}
+	}
+	return thread, nil
+}
+
+func (s *Store) AddMessages(ctx context.Context, folder FolderID, msgs []NewMessage) ([]MessageID, error) {
+	f, err := s.Folder(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]MessageID, 0, len(msgs))
+	err = s.inTx(ctx, fmt.Sprintf("store %d messages in folder %q", len(msgs), f.Name), func(tx *sql.Tx) error {
+		for _, m := range msgs {
+			var existing MessageID
+			switch err := tx.QueryRowContext(ctx, messageByUIDSQL, folder, uint32(m.UID)).Scan(&existing); {
+			case err == nil:
+				if _, err := tx.ExecContext(ctx, messageFlagsSQL, uint8(m.Flags&flagsMask), folder, uint32(m.UID)); err != nil {
+					return fmt.Errorf("uid %d: %w", m.UID, err)
+				}
+				ids = append(ids, existing)
+				continue
+			case !errors.Is(err, sql.ErrNoRows):
+				return fmt.Errorf("uid %d: %w", m.UID, err)
+			}
+			id, err := addMessage(ctx, tx, f, m)
+			if err != nil {
+				return fmt.Errorf("uid %d: %w", m.UID, err)
+			}
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (MessageID, error) {
+	e := m.Envelope
+	thread, err := threadFor(ctx, tx, f.Account, threadKeys(e))
+	if err != nil {
+		return 0, err
+	}
+	recipients, err := json.Marshal(e.Recipients)
+	if err != nil {
+		return 0, err
+	}
+	var id MessageID
+	if err := tx.QueryRowContext(ctx, messageAddSQL, f.ID, uint32(m.UID), thread, e.MessageID, e.InReplyTo,
+		e.Date.Unix(), e.From.Name, e.From.Addr, e.Subject, string(recipients), m.Snippet, m.Size,
+		uint8(m.Flags&flagsMask)).Scan(&id); err != nil {
+		return 0, err
+	}
+	sender := strings.TrimSpace(e.From.Name + " " + e.From.Addr)
+	if _, err := tx.ExecContext(ctx, messageTextSQL, id, sender, e.Subject, m.Text); err != nil {
+		return 0, fmt.Errorf("index the text: %w", err)
+	}
+	return id, nil
+}
+
+func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpdate) error {
+	return s.inTx(ctx, fmt.Sprintf("store the flags of %d messages in folder %d", len(updates), folder), func(tx *sql.Tx) error {
+		for _, u := range updates {
+			if _, err := tx.ExecContext(ctx, messageFlagsSQL, uint8(u.Flags&flagsMask), folder, uint32(u.UID)); err != nil {
+				return fmt.Errorf("uid %d: %w", u.UID, err)
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) RemoveUIDs(ctx context.Context, folder FolderID, uids []UID) error {
+	for chunk := range slices.Chunk(uids, deleteBatch) {
+		err := s.inTx(ctx, fmt.Sprintf("remove %d messages from folder %d", len(chunk), folder), func(tx *sql.Tx) error {
+			for _, uid := range chunk {
+				if _, err := tx.ExecContext(ctx, messageDropSQL, folder, uint32(uid)); err != nil {
+					return fmt.Errorf("uid %d: %w", uid, err)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) FlagsByUID(ctx context.Context, folder FolderID) ([]FlagUpdate, error) {
+	rows, err := s.read.QueryContext(ctx, uidFlagsSQL, folder)
+	if err != nil {
+		return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []FlagUpdate
+	for rows.Next() {
+		var uid uint32
+		var flags uint8
+		if err := rows.Scan(&uid, &flags); err != nil {
+			return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+		}
+		out = append(out, FlagUpdate{UID: UID(uid), Flags: Flags(flags)})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the flags of folder %d: %w", folder, err)
+	}
+	return out, nil
+}
+
+func (s *Store) UIDBounds(ctx context.Context, folder FolderID) (low, high UID, ok bool, err error) {
+	var lo, hi uint32
+	switch err := s.read.QueryRowContext(ctx, uidMinSQL, folder).Scan(&lo); {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, 0, false, nil
+	case err != nil:
+		return 0, 0, false, fmt.Errorf("the lowest uid of folder %d: %w", folder, err)
+	}
+	if err := s.read.QueryRowContext(ctx, uidMaxSQL, folder).Scan(&hi); err != nil {
+		return 0, 0, false, fmt.Errorf("the highest uid of folder %d: %w", folder, err)
+	}
+	return UID(lo), UID(hi), true, nil
+}
+
+func scanSummaries(rows *sql.Rows) ([]Summary, error) {
+	defer func() { _ = rows.Close() }()
+	var out []Summary
+	for rows.Next() {
+		var m Summary
+		var date int64
+		var flags uint8
+		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags); err != nil {
+			return nil, err
+		}
+		m.Date, m.Flags = time.Unix(date, 0).UTC(), Flags(flags)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) summaries(ctx context.Context, what, query string, args ...any) ([]Summary, error) {
+	rows, err := s.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	out, err := scanSummaries(rows)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
+}
+
+const MaxPage = 500
+
+func checkLimit(limit int) error {
+	if limit < 1 || limit > MaxPage {
+		return fmt.Errorf("a page of %d messages is not within 1 to %d", limit, MaxPage)
+	}
+	return nil
+}
+
+func (s *Store) NewestUnread(ctx context.Context, folder FolderID, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	return s.summaries(ctx, fmt.Sprintf("the newest unread of folder %d", folder), newestUnreadSQL, folder, limit)
+}
+
+func (s *Store) Page(ctx context.Context, folder FolderID, after *Cursor, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	what := fmt.Sprintf("a page of folder %d", folder)
+	if after == nil {
+		return s.summaries(ctx, what, pageSQL, folder, limit)
+	}
+	return s.summaries(ctx, what, pageAfterSQL, folder, after.Date.Unix(), after.ID, limit)
+}
+
+func (s *Store) Thread(ctx context.Context, thread ThreadID, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	return s.summaries(ctx, fmt.Sprintf("thread %d", thread), threadSQL, thread, limit)
+}
+
+func ftsQuery(terms string) (string, error) {
+	fields := strings.Fields(terms)
+	if len(fields) == 0 {
+		return "", errors.New("an empty search")
+	}
+	quoted := make([]string, len(fields))
+	for i, f := range fields {
+		quoted[i] = `"` + strings.ReplaceAll(f, `"`, `""`) + `"`
+	}
+	return strings.Join(quoted, " "), nil
+}
+
+func (s *Store) Search(ctx context.Context, terms string, before MessageID, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	q, err := ftsQuery(terms)
+	if err != nil {
+		return nil, fmt.Errorf("search %q: %w", terms, err)
+	}
+	if before <= 0 {
+		before = MessageID(1<<63 - 1)
+	}
+	return s.summaries(ctx, fmt.Sprintf("search %q", terms), searchSQL, q, before, limit)
+}
+
+func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
+	var m Message
+	var date int64
+	var flags uint8
+	var uid uint32
+	var recipients string
+	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.From.Name, &m.From.Addr,
+		&m.Subject, &m.Snippet, &flags, &m.Account, &m.Folder, &m.FolderName, &uid, &m.MessageID, &m.InReplyTo,
+		&m.Size, &recipients)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Message{}, fmt.Errorf("message %d: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return Message{}, fmt.Errorf("message %d: %w", id, err)
+	}
+	if err := json.Unmarshal([]byte(recipients), &m.Recipients); err != nil {
+		return Message{}, fmt.Errorf("message %d: its recipients: %w", id, err)
+	}
+	m.Date, m.Flags, m.UID = time.Unix(date, 0).UTC(), Flags(flags), UID(uid)
+	return m, nil
+}
+
+func (s *Store) Locate(ctx context.Context, ids []MessageID) ([]Location, error) {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	list, err := jsonList(ids)
+	if err != nil {
+		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
+	}
+	rows, err := s.read.QueryContext(ctx, locationsSQL, list)
+	if err != nil {
+		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]Location, 0, len(ids))
+	for rows.Next() {
+		var l Location
+		var uid uint32
+		var flags uint8
+		if err := rows.Scan(&l.ID, &l.Account, &l.Folder, &l.Name, &uid, &flags); err != nil {
+			return nil, fmt.Errorf("locate messages %v: %w", ids, err)
+		}
+		l.UID, l.Flags = UID(uid), Flags(flags)
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
+	}
+	if len(out) != len(ids) {
+		return nil, fmt.Errorf("locate messages %v: %d of them are not stored: %w", ids, len(ids)-len(out), ErrNotFound)
+	}
+	return out, nil
+}

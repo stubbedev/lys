@@ -1,0 +1,573 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func openStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "mail.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return s
+}
+
+func folderOf(t *testing.T, s *Store, account, name string) Folder {
+	t.Helper()
+	ctx := context.Background()
+	a, err := s.EnsureAccount(ctx, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.UpsertFolder(ctx, a, name, RoleInbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Folder(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func message(uid UID, flags Flags, id string, refs ...string) NewMessage {
+	return NewMessage{
+		UID: uid, Flags: flags, Size: 100,
+		Envelope: Envelope{
+			MessageID: id, References: refs, Date: epoch.Add(time.Duration(uid) * time.Minute),
+			From: Address{Name: "Ada", Addr: "ada@example.org"}, Subject: fmt.Sprintf("subject %d", uid),
+		},
+		Snippet: "snippet", Text: "body text",
+	}
+}
+
+func add(t *testing.T, s *Store, f Folder, msgs ...NewMessage) []MessageID {
+	t.Helper()
+	ids, err := s.AddMessages(context.Background(), f.ID, msgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func unread(t *testing.T, s *Store, f Folder) uint32 {
+	t.Helper()
+	got, err := s.Folder(context.Background(), f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Unread
+}
+
+func TestUnreadCountFollowsFlagsAndRemovals(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	add(t, s, f, message(1, 0, "a"), message(2, FlagSeen, "b"), message(3, FlagFlagged, "c"))
+	if got := unread(t, s, f); got != 2 {
+		t.Fatalf("unread after adding two unseen and one seen: %d", got)
+	}
+	if err := s.SetFlags(ctx, f.ID, []FlagUpdate{{UID: 1, Flags: FlagSeen}, {UID: 2, Flags: FlagSeen | FlagAnswered}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread(t, s, f); got != 1 {
+		t.Fatalf("unread after reading one and answering a read one: %d", got)
+	}
+	if err := s.RemoveUIDs(ctx, f.ID, []UID{2}); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread(t, s, f); got != 1 {
+		t.Fatalf("removing a read message changed the unread count to %d", got)
+	}
+	if err := s.RemoveUIDs(ctx, f.ID, []UID{3}); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread(t, s, f); got != 0 {
+		t.Fatalf("unread after removing the last unseen: %d", got)
+	}
+	other := folderOf(t, s, "work", "Archive")
+	add(t, s, other, message(1, 0, "d"))
+	if got := unread(t, s, f); got != 0 {
+		t.Fatalf("an unseen message in another folder counts in this one: %d", got)
+	}
+}
+
+func TestAddingAKnownUIDUpdatesItsFlagsOnly(t *testing.T) {
+	s := openStore(t)
+	f := folderOf(t, s, "work", "INBOX")
+	first := add(t, s, f, message(7, 0, "a"))
+	changed := message(7, FlagSeen, "other")
+	changed.Envelope.Subject = "changed"
+	again := add(t, s, f, changed)
+	if first[0] != again[0] {
+		t.Fatalf("a known uid was stored twice: %d and %d", first[0], again[0])
+	}
+	m, err := s.Message(context.Background(), first[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Flags.Seen() || m.Subject != "subject 7" || m.MessageID != "a" {
+		t.Fatalf("got %+v, want the old envelope with the new flags", m)
+	}
+	if got := unread(t, s, f); got != 0 {
+		t.Fatalf("unread %d after the known uid was read", got)
+	}
+}
+
+func TestThreadsFollowReferencesAndInReplyTo(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	root := message(1, 0, "root@x")
+	reply := message(2, 0, "reply@x")
+	reply.Envelope.InReplyTo = "root@x"
+	deep := message(3, 0, "deep@x", "root@x", "reply@x")
+	unrelated := message(4, 0, "alone@x")
+	ids := add(t, s, f, root, reply, deep, unrelated)
+	thread := func(id MessageID) ThreadID {
+		m, err := s.Message(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Thread
+	}
+	if thread(ids[0]) != thread(ids[1]) || thread(ids[1]) != thread(ids[2]) {
+		t.Fatalf("a reply chain is in threads %d, %d, %d", thread(ids[0]), thread(ids[1]), thread(ids[2]))
+	}
+	if thread(ids[3]) == thread(ids[0]) {
+		t.Fatal("an unrelated message joined the thread")
+	}
+	members, err := s.Thread(ctx, thread(ids[0]), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 3 || members[0].ID != ids[0] {
+		t.Fatalf("thread members %+v", members)
+	}
+}
+
+func TestAMessageReferencingTwoThreadsMergesThem(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	ids := add(t, s, f, message(1, 0, "a@x"), message(2, 0, "b@x"))
+	joined := add(t, s, f, message(3, 0, "c@x", "a@x", "b@x"))
+	var threads []ThreadID
+	for _, id := range append(ids, joined...) {
+		m, err := s.Message(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		threads = append(threads, m.Thread)
+	}
+	if threads[0] != threads[1] || threads[1] != threads[2] {
+		t.Fatalf("threads after a message joined both: %v", threads)
+	}
+	late := add(t, s, f, message(4, 0, "d@x", "b@x"))
+	m, err := s.Message(ctx, late[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Thread != threads[0] {
+		t.Fatalf("a reply to the merged-away thread went to %d, want %d", m.Thread, threads[0])
+	}
+}
+
+func TestPagesVisitEveryMessageOnceNewestFirst(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	var msgs []NewMessage
+	for uid := UID(1); uid <= 23; uid++ {
+		m := message(uid, 0, "")
+		m.Envelope.Date = epoch.Add(time.Duration(uid/3) * time.Hour)
+		msgs = append(msgs, m)
+	}
+	add(t, s, f, msgs...)
+	var seen []MessageID
+	var after *Cursor
+	for {
+		page, err := s.Page(ctx, f.ID, after, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		for i, m := range page {
+			if i > 0 && (m.Date.After(page[i-1].Date) || m.Date.Equal(page[i-1].Date) && m.ID > page[i-1].ID) {
+				t.Fatalf("page out of order: %+v", page)
+			}
+			seen = append(seen, m.ID)
+		}
+		last := page[len(page)-1]
+		after = &Cursor{Date: last.Date, ID: last.ID}
+	}
+	sorted := slices.Sorted(slices.Values(seen))
+	if len(seen) != 23 || len(slices.Compact(sorted)) != 23 {
+		t.Fatalf("pages visited %d messages, %d distinct", len(seen), len(slices.Compact(sorted)))
+	}
+	for _, limit := range []int{0, MaxPage + 1} {
+		if _, err := s.Page(ctx, f.ID, nil, limit); err == nil {
+			t.Errorf("a page of %d was served", limit)
+		}
+	}
+}
+
+func TestNewestUnreadSkipsReadMessages(t *testing.T) {
+	s := openStore(t)
+	f := folderOf(t, s, "work", "INBOX")
+	add(t, s, f, message(1, 0, ""), message(2, FlagSeen, ""), message(3, 0, ""), message(4, FlagSeen, ""))
+	got, err := s.NewestUnread(context.Background(), f.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	for _, m := range got {
+		subjects = append(subjects, m.Subject)
+	}
+	if !slices.Equal(subjects, []string{"subject 3", "subject 1"}) {
+		t.Fatalf("newest unread: %v", subjects)
+	}
+}
+
+func TestSearchFindsSenderSubjectAndText(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	a := message(1, 0, "")
+	a.Envelope.Subject, a.Text = "Quarterly report", "the numbers are attached"
+	b := message(2, 0, "")
+	b.Envelope.From = Address{Name: "Grace Hopper", Addr: "grace@navy.example"}
+	b.Text = "café meeting"
+	ids := add(t, s, f, a, b)
+	for _, tc := range []struct {
+		terms string
+		want  []MessageID
+	}{
+		{"quarterly", ids[:1]},
+		{"numbers attached", ids[:1]},
+		{"hopper", ids[1:]},
+		{"cafe", ids[1:]},
+		{"subject", []MessageID{ids[1]}},
+		{"absent", nil},
+		{`numbers" OR "hopper`, nil},
+		{"NEAR(numbers", nil},
+	} {
+		got, err := s.Search(ctx, tc.terms, 0, 10)
+		if err != nil {
+			t.Fatalf("search %q: %v", tc.terms, err)
+		}
+		var gotIDs []MessageID
+		for _, m := range got {
+			gotIDs = append(gotIDs, m.ID)
+		}
+		if !slices.Equal(gotIDs, tc.want) {
+			t.Errorf("search %q: %v, want %v", tc.terms, gotIDs, tc.want)
+		}
+	}
+	if _, err := s.Search(ctx, "   ", 0, 10); err == nil {
+		t.Error("an empty search was served")
+	}
+	if err := s.RemoveUIDs(ctx, f.ID, []UID{1}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Search(ctx, "quarterly", 0, 10); err != nil || len(got) != 0 {
+		t.Fatalf("a removed message is still found: %v %v", got, err)
+	}
+}
+
+func TestResetFolderEmptiesItAndRecordsTheNewState(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	var msgs []NewMessage
+	for uid := UID(1); uid <= deleteBatch+10; uid++ {
+		msgs = append(msgs, message(uid, 0, ""))
+	}
+	add(t, s, f, msgs...)
+	other := folderOf(t, s, "work", "Archive")
+	add(t, s, other, message(1, 0, ""))
+	st := FolderState{UIDValidity: 9, UIDNext: 4, HighestModSeq: 0}
+	if err := s.ResetFolder(ctx, f.ID, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err := s.UIDBounds(ctx, f.ID); err != nil || ok {
+		t.Fatalf("the reset folder still holds messages: %v %v", ok, err)
+	}
+	got, err := s.Folder(ctx, f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != st || got.Unread != 0 {
+		t.Fatalf("reset folder %+v", got)
+	}
+	if lo, hi, ok, err := s.UIDBounds(ctx, other.ID); err != nil || !ok || lo != 1 || hi != 1 {
+		t.Fatalf("resetting one folder touched another: %v %v %v %v", lo, hi, ok, err)
+	}
+}
+
+func TestLocateNamesTheFolderOfEachMessageAndRefusesUnknownOnes(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	ids := add(t, s, f, message(5, FlagSeen, ""), message(6, 0, ""))
+	got, err := s.Locate(ctx, []MessageID{ids[1], ids[0], ids[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].UID != 5 || got[1].UID != 6 || got[0].Name != "INBOX" || !got[0].Flags.Seen() {
+		t.Fatalf("locations %+v", got)
+	}
+	if _, err := s.Locate(ctx, []MessageID{ids[0], 999}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("locating an unknown message: %v", err)
+	}
+	if _, err := s.Message(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reading an unknown message: %v", err)
+	}
+}
+
+func TestDropAccountRemovesEverythingOfItAlone(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	work := folderOf(t, s, "work", "INBOX")
+	home := folderOf(t, s, "home", "INBOX")
+	add(t, s, work, message(1, 0, "x"))
+	kept := add(t, s, home, message(1, 0, "y"))
+	if err := s.DropAccount(ctx, "work"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropAccount(ctx, "never"); err != nil {
+		t.Fatalf("dropping an unknown account: %v", err)
+	}
+	accounts, err := s.Accounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(accounts) != 1 || accounts[0].Name != "home" {
+		t.Fatalf("accounts %+v", accounts)
+	}
+	if _, err := s.Message(ctx, kept[0]); err != nil {
+		t.Fatalf("dropping one account lost another's message: %v", err)
+	}
+}
+
+func TestReopeningKeepsTheDataAndANewerSchemaIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	a, err := s.EnsureAccount(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.EnsureAccount(ctx, "work")
+	if err != nil || again != a {
+		t.Fatalf("reopened account %d (%v), want %d", again, err, a)
+	}
+	if _, err := s.write.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Open(path); err == nil {
+		_ = s.Close()
+		t.Fatal("a schema newer than this lys-mail knows was opened")
+	}
+}
+
+func TestParseRoleRefusesUnknownRoles(t *testing.T) {
+	for _, r := range []string{"", "inbox", "archive", "trash", "sent", "drafts", "junk"} {
+		if _, err := ParseRole(r); err != nil {
+			t.Errorf("role %q: %v", r, err)
+		}
+	}
+	if _, err := ParseRole("spam"); err == nil {
+		t.Error("an unknown role was parsed")
+	}
+}
+
+const planMessages = 120_000
+
+func seed(t *testing.T, s *Store, f Folder) {
+	t.Helper()
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
+		INSERT INTO accounts (name) SELECT 'other ' || i FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 25000)
+		INSERT INTO threads (id, account) SELECT i, CASE WHEN i <= 5000 THEN ? ELSE 1 + i % 5 END FROM n`, f.Account); err != nil {
+		t.Fatal(err)
+	}
+	const tid = 1
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+		INSERT INTO folders (account, name, role) SELECT ?, 'folder ' || i, '' FROM n`, f.Account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr, subject,
+			recipients, snippet, size, flags)
+		SELECT ?, i, ? + (i % 5000), 'id' || i, '', 1700000000 + i * 60, 'Sender ' || (i % 977), 's' || (i % 977) || '@x',
+			'Subject ' || i, '{}', '', 1000, CASE WHEN i % 20 = 0 THEN 0 ELSE 1 END FROM n`, planMessages, f.ID, tid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`INSERT INTO message_text (rowid, sender, subject, body)
+		SELECT id, sender_name, subject, 'body of ' || uid FROM messages`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO thread_refs (account, message_id, thread) SELECT ?, 'id' || i, ? FROM n`, planMessages, f.Account, tid); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.Query(`EXPLAIN QUERY PLAN `+query, args...)
+	if err != nil {
+		t.Fatalf("explain %s: %v", query, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.db")
+	seeding, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, seeding, folderOf(t, seeding, "work", "INBOX"))
+	if err := seeding.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	var count int
+	if err := s.read.QueryRow(`SELECT count(*) FROM messages`).Scan(&count); err != nil || count != planMessages {
+		t.Fatalf("seeded %d messages (%v)", count, err)
+	}
+	refs := `["id1","id2"]`
+	for _, tc := range []struct {
+		name, query string
+		args        []any
+		want        []string
+	}{
+		{"account add", accountAddSQL, []any{"x"}, nil},
+		{"account by name", accountByNameSQL, []any{"x"}, []string{"SEARCH accounts USING COVERING INDEX accounts_by_name (name=?)"}},
+		{"accounts", accountsSQL, nil, []string{"SCAN accounts USING COVERING INDEX accounts_by_name"}},
+		{"account drop", accountDropSQL, []any{1}, []string{"SEARCH accounts USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"folder upsert", folderUpsertSQL, []any{1, "x", ""}, nil},
+		{"folders", foldersSQL, []any{1}, []string{"SEARCH folders USING INDEX folders_by_name (account=?)"}},
+		{"folder by name", folderByNameSQL, []any{1, "INBOX"}, []string{"SEARCH folders USING INDEX folders_by_name (account=? AND name=?)"}},
+		{"folder by id", folderByIDSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"folder state", folderStateSQL, []any{1, 1, 1, 1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"folder drop", folderDropSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"folder messages", folderMessagesSQL, []any{1, deleteBatch}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
+		{"thread refs", threadRefsSQL, []any{1, refs}, []string{"SEARCH thread_refs USING PRIMARY KEY (account=? AND message_id=?)"}},
+		{"thread new", threadNewSQL, []any{1}, nil},
+		{"thread messages", threadMessagesSQL, []any{1, 2}, []string{"SEARCH messages USING COVERING INDEX messages_by_thread (thread=?)"}},
+		{"thread merge refs", threadMergeRefSQL, []any{1, 2}, []string{"SEARCH thread_refs USING COVERING INDEX thread_refs_by_thread (thread=?)"}},
+		{"thread drop", threadDropSQL, []any{1}, []string{"SEARCH threads USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"thread ref add", threadRefAddSQL, []any{1, "x", 1}, nil},
+		{"message by uid", messageByUIDSQL, []any{1, 5}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=? AND uid=?)"}},
+		{"message flags", messageFlagsSQL, []any{0, 1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
+		{"message drop", messageDropSQL, []any{1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
+		{"flags by uid", uidFlagsSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=?)"}},
+		{"lowest uid", uidMinSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
+		{"highest uid", uidMaxSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
+		{"newest unread", newestUnreadSQL, []any{1, 10}, []string{"SEARCH messages USING INDEX messages_unread (folder=?)"}},
+		{"page", pageSQL, []any{1, 50}, []string{"SEARCH messages USING INDEX messages_by_date (folder=?)"}},
+		{"page after", pageAfterSQL, []any{1, int64(1700000000), 5, 50}, []string{"SEARCH messages USING INDEX messages_by_date (folder=? AND date<?)"}},
+		{"thread", threadSQL, []any{1, 50}, []string{"SEARCH messages USING INDEX messages_by_thread (thread=?)"}},
+		{"search", searchSQL, []any{`"subject"`, int64(1 << 62), 50}, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"message", messageSQL, []any{1}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"locations", locationsSQL, []any{`[1,2]`}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"unread trigger", `UPDATE folders SET unread = unread + 1 WHERE id = 1`, nil, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"text trigger", `DELETE FROM message_text WHERE rowid = 1`, nil, []string{"SCAN message_text VIRTUAL TABLE INDEX"}},
+	} {
+		plan := queryPlan(t, s.write, tc.query, tc.args...)
+		t.Logf("%s:\n%s", tc.name, plan)
+		for _, want := range tc.want {
+			if !strings.Contains(plan, want) {
+				t.Errorf("%s plan lacks %q:\n%s", tc.name, want, plan)
+			}
+		}
+		if strings.Contains(plan, "TEMP B-TREE") {
+			t.Errorf("%s plan sorts:\n%s", tc.name, plan)
+		}
+		for line := range strings.SplitSeq(plan, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "SCAN ") && !strings.Contains(line, "INDEX") && !strings.HasPrefix(line, "SCAN json_each") {
+				t.Errorf("%s plan scans a table:\n%s", tc.name, plan)
+			}
+		}
+	}
+}
+
+func TestARemovedMessagesIDIsNeverGivenAgain(t *testing.T) {
+	s := openStore(t)
+	f := folderOf(t, s, "work", "INBOX")
+	first := add(t, s, f, message(1, 0, "a"), message(2, 0, "b"))
+	if err := s.ResetFolder(context.Background(), f.ID, FolderState{UIDValidity: 2}); err != nil {
+		t.Fatal(err)
+	}
+	again := add(t, s, f, message(1, 0, "c"))
+	if slices.Contains(first, again[0]) {
+		t.Fatalf("id %d was given again after %v were removed", again[0], first)
+	}
+}
+
+func TestFlagsByUIDListsEveryMessageInUIDOrder(t *testing.T) {
+	s := openStore(t)
+	f := folderOf(t, s, "work", "INBOX")
+	add(t, s, f, message(9, FlagFlagged, ""), message(3, FlagSeen, ""))
+	got, err := s.FlagsByUID(context.Background(), f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []FlagUpdate{{UID: 3, Flags: FlagSeen}, {UID: 9, Flags: FlagFlagged}}; !slices.Equal(got, want) {
+		t.Fatalf("flags %+v, want %+v", got, want)
+	}
+}
