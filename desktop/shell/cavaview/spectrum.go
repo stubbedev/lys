@@ -48,9 +48,16 @@ type Spectrum struct {
 	vertical bool
 }
 
+// Bar is the bar a spectrum sits on: its scale and the way it runs.
+type Bar struct {
+	Scale       float64
+	Orientation widget.Orientation
+}
+
 // NewSpectrum builds the painter for one resolved cava config with
-// bars values a frame, at a bar scale, along a vertical bar or not.
-func NewSpectrum(cfg config.CavaConfig, bars int, color render.Color, scale float64, vertical bool) *Spectrum {
+// bars values a frame, in color, laid along bar.
+func NewSpectrum(cfg config.CavaConfig, bars int, color render.Color, bar Bar) *Spectrum {
+	scale := bar.Scale
 	pad := cfg.InternalPadding.ResolvePx(styling.RemBase, scale)
 	return &Spectrum{
 		frame:    NewFrame(bars, cfg.Style),
@@ -61,7 +68,7 @@ func NewSpectrum(cfg config.CavaConfig, bars int, color render.Color, scale floa
 		pad:      pad,
 		length:   widgetLength(bars, int(cfg.BarWidth), int(cfg.BarGap), pad),
 		thick:    int(math.Round(heightRem * styling.RemBase * scale)),
-		vertical: vertical,
+		vertical: bar.Orientation == widget.Vertical,
 	}
 }
 

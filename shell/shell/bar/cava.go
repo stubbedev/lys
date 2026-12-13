@@ -210,8 +210,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	vertical := ctx.Config.Bar.Location.IsVertical()
-	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), float64(ctx.Config.Bar.Scale), vertical)
+	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), cavaview.Bar{Scale: float64(ctx.Config.Bar.Scale), Orientation: ctx.Config.Bar.Location.Orientation()})
 	module := &cavaModule{paint: paint, btn: newBarButtonAround(ctx, paint)}
 	if ctx.App == nil {
 		module.analyzer = &cavaAnalyzer{plan: plan}

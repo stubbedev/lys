@@ -186,7 +186,7 @@ func TestCavaModuleEndsWithItsGeneration(t *testing.T) {
 	life, retire := context.WithCancel(context.Background())
 	ticking := true
 	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: func(time.Duration, func()) func() { return func() { ticking = false } }})
-	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), func(fn func()) { fn() }))
+	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1}), func(fn func()) { fn() }))
 	if !ticking {
 		t.Fatal("the ticker stopped before the generation retired")
 	}
@@ -219,7 +219,7 @@ func newLoopedCava(t *testing.T) (*cavaModule, *fakeCavaInput, *cavaLoop) {
 	in := &fakeCavaInput{stopped: make(chan struct{})}
 	loop := &cavaLoop{}
 	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: loop.every})
-	m := &cavaModule{paint: cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), analyzer: a}
+	m := &cavaModule{paint: cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1}), analyzer: a}
 	a.join(t.Context(), testSpawn(t), newCavaBarSlot(m.paint, func(fn func()) { fn() }))
 	return m, in, loop
 }
@@ -285,7 +285,7 @@ func TestCavaStaysStoppedWhenSoundFollowsItsGeneration(t *testing.T) {
 	loop := &cavaLoop{}
 	life, retire := context.WithCancel(context.Background())
 	a := newCavaAnalyzer(plan, in, cavaview.NewFrame(10, config.CavaStyleBars), cavaPace{frame: time.Second / 60, every: loop.every})
-	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false), func(fn func()) { fn() }))
+	a.join(life, testSpawn(t), newCavaBarSlot(cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1}), func(fn func()) { fn() }))
 	loop.tick()
 	retire()
 	waittest.For(t, in.stopped, "the capture to stop with its generation")
@@ -310,8 +310,8 @@ func TestCavaOneCaptureAndAnalyzerForTwoBars(t *testing.T) {
 	}
 	var posted []func()
 	post := func(fn func()) { posted = append(posted, fn) }
-	bar1 := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
-	bar2 := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
+	bar1 := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1})
+	bar2 := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1})
 	first, err := hub.cavaAnalyzer("cava/x", build)
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +347,7 @@ func TestCavaOneCaptureAndAnalyzerForTwoBars(t *testing.T) {
 }
 
 func TestACavaSlotShowsTheNewestOfABurstOnceWithoutAllocating(t *testing.T) {
-	paint := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
+	paint := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1})
 	var posted []func()
 	slot := newCavaBarSlot(paint, func(fn func()) { posted = append(posted, fn) })
 	frame := make([]float64, 10)
@@ -359,7 +359,7 @@ func TestACavaSlotShowsTheNewestOfABurstOnceWithoutAllocating(t *testing.T) {
 		t.Fatalf("%d calls waiting on the loop for 5 frames, want 1", len(posted))
 	}
 	posted[0]()
-	want := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, 1, false)
+	want := cavaview.NewSpectrum(config.DefaultsCava(), 10, 0, cavaview.Bar{Scale: 1})
 	want.SetFrame(frame)
 	if got := paint.Values(); !slices.Equal(got, want.Values()) {
 		t.Errorf("the bar shows %v, want the newest frame's %v", got, want.Values())

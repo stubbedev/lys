@@ -41,7 +41,7 @@ func cavaSampleSpectrum(cfg *config.Config, p styling.Palette) (*cavaview.Spectr
 	if !ok {
 		return nil, fmt.Errorf("the visualizer's color %s does not resolve", cfg.Cava.Color.ToCSS())
 	}
-	s := cavaview.NewSpectrum(cfg.Cava, bars, color, float64(cfg.Bar.Scale), cfg.Bar.Location.IsVertical())
+	s := cavaview.NewSpectrum(cfg.Cava, bars, color, cavaview.Bar{Scale: float64(cfg.Bar.Scale), Orientation: cfg.Bar.Location.Orientation()})
 	frame := cavaSampleFrame(bars)
 	if cfg.Cava.Style == config.CavaStylePeaks {
 		raised := make([]float64, bars)

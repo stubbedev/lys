@@ -45,7 +45,7 @@ func TestLength(t *testing.T) {
 	cfg := testConfig(10)
 	cfg.BarWidth, cfg.BarGap = 6, 1
 	cfg.InternalPadding = config.Size{Value: 8, Unit: config.SizePixels}
-	s := NewSpectrum(cfg, 10, red, 1, false)
+	s := NewSpectrum(cfg, 10, red, Bar{Scale: 1})
 	if s.length != 2*8+10*6+9*1 {
 		t.Errorf("length = %d, want %d", s.length, 2*8+10*6+9*1)
 	}
@@ -53,7 +53,7 @@ func TestLength(t *testing.T) {
 	if got != (widget.Size{W: s.length, H: s.thick}) || s.Measure(widget.Row, widget.Unknown).Min != s.length {
 		t.Errorf("horizontal size = %+v", got)
 	}
-	v := NewSpectrum(cfg, 10, red, 1, true)
+	v := NewSpectrum(cfg, 10, red, Bar{Scale: 1, Orientation: widget.Vertical})
 	if got := widget.SizeWithin(v, widget.Size{W: 1000, H: 1000}); got != (widget.Size{W: v.thick, H: v.length}) {
 		t.Errorf("vertical size = %+v, want the length along the height", got)
 	}
@@ -73,7 +73,7 @@ func TestPaintsBarsByDirection(t *testing.T) {
 	} {
 		cfg := testConfig(2)
 		cfg.Direction = tc.dir
-		px := paintSpectrum(NewSpectrum(cfg, 2, red, 1, false), 30, 20, 0.5, 0.5)
+		px := paintSpectrum(NewSpectrum(cfg, 2, red, Bar{Scale: 1}), 30, 20, 0.5, 0.5)
 		if px(1, 1) != tc.top || px(1, 7) != tc.mid || px(1, 18) != tc.bot {
 			t.Errorf("%s: probes %#08x %#08x %#08x", tc.dir, px(1, 1), px(1, 7), px(1, 18))
 		}
@@ -84,12 +84,12 @@ func TestPaintsBarsByDirection(t *testing.T) {
 }
 
 func TestSilentBarsKeepTheirMinimum(t *testing.T) {
-	px := paintSpectrum(NewSpectrum(testConfig(1), 1, red, 1, false), 10, 20, 0)
+	px := paintSpectrum(NewSpectrum(testConfig(1), 1, red, Bar{Scale: 1}), 10, 20, 0)
 	if px(1, 19) != red || px(1, 18) != red || px(1, 17) != black {
 		t.Error("a silent bar must Still draw the minimum bar height (2px)")
 	}
 	// Before the first frame nothing paints.
-	empty := NewSpectrum(testConfig(0), 0, red, 1, false)
+	empty := NewSpectrum(testConfig(0), 0, red, Bar{Scale: 1})
 	if px := paintSpectrum(empty, 10, 20); px(1, 19) != black {
 		t.Error("an empty frame painted")
 	}
@@ -98,7 +98,7 @@ func TestSilentBarsKeepTheirMinimum(t *testing.T) {
 func TestPadsOnlyAlongTheBar(t *testing.T) {
 	cfg := testConfig(1)
 	cfg.InternalPadding = config.Size{Value: 5, Unit: config.SizePixels}
-	px := paintSpectrum(NewSpectrum(cfg, 1, red, 1, false), 20, 20, 1)
+	px := paintSpectrum(NewSpectrum(cfg, 1, red, Bar{Scale: 1}), 20, 20, 1)
 	if px(2, 10) != black || px(6, 10) != red {
 		t.Error("the bar does not start after the padding")
 	}
@@ -111,7 +111,7 @@ func TestPeakCapsFall(t *testing.T) {
 	cfg := testConfig(1)
 	cfg.BarWidth = 10
 	cfg.Style = config.CavaStylePeaks
-	s := NewSpectrum(cfg, 1, red, 1, false)
+	s := NewSpectrum(cfg, 1, red, Bar{Scale: 1})
 	paintSpectrum(s, 20, 40, 0.9)
 	px := paintSpectrum(s, 20, 40, 0.1)
 	if s.frame.peaks[0] != 0.9-peakGravity {
@@ -121,7 +121,7 @@ func TestPeakCapsFall(t *testing.T) {
 	if px(2, 3) != red || px(2, 10) != black {
 		t.Errorf("cap probes %#08x / %#08x", px(2, 3), px(2, 10))
 	}
-	bars := NewSpectrum(testConfig(1), 1, red, 1, false)
+	bars := NewSpectrum(testConfig(1), 1, red, Bar{Scale: 1})
 	paintSpectrum(bars, 20, 40, 0.9)
 	if px := paintSpectrum(bars, 20, 40, 0.1); px(2, 3) != black {
 		t.Error("the bars style drew a peak cap")
@@ -140,7 +140,7 @@ func TestWave(t *testing.T) {
 		cfg := testConfig(3)
 		cfg.Style = config.CavaStyleWave
 		cfg.Direction = tc.dir
-		px := paintSpectrum(NewSpectrum(cfg, 3, red, 1, false), 30, 40, 0.4, 0.4, 0.4)
+		px := paintSpectrum(NewSpectrum(cfg, 3, red, Bar{Scale: 1}), 30, 40, 0.4, 0.4, 0.4)
 		if px(15, 2) != tc.top || px(15, 20) != tc.mid || px(15, 37) != tc.bot {
 			t.Errorf("%s wave probes %#08x %#08x %#08x", tc.dir, px(15, 2), px(15, 20), px(15, 37))
 		}
@@ -148,7 +148,7 @@ func TestWave(t *testing.T) {
 	// A peak in the middle rises above its flat neighbors.
 	cfg := testConfig(3)
 	cfg.Style = config.CavaStyleWave
-	px := paintSpectrum(NewSpectrum(cfg, 3, red, 1, false), 30, 40, 0.1, 0.9, 0.1)
+	px := paintSpectrum(NewSpectrum(cfg, 3, red, Bar{Scale: 1}), 30, 40, 0.1, 0.9, 0.1)
 	if px(15, 10) != red || px(1, 10) != black {
 		t.Error("the curve does not follow the values")
 	}
@@ -156,7 +156,7 @@ func TestWave(t *testing.T) {
 
 func TestVerticalTurnsAQuarter(t *testing.T) {
 	cfg := testConfig(2)
-	s := NewSpectrum(cfg, 2, red, 1, true)
+	s := NewSpectrum(cfg, 2, red, Bar{Scale: 1, Orientation: widget.Vertical})
 	// On a vertical bar the first bar sits at the bottom and grows from
 	// the right edge leftward (translate to the bottom, rotate -90°).
 	px := paintSpectrum(s, 20, 30, 0.5, 0)
@@ -185,7 +185,7 @@ func TestBarsSplitForStereo(t *testing.T) {
 }
 
 func TestIgnoresChangesBelowAPixel(t *testing.T) {
-	s := NewSpectrum(testConfig(1), 1, red, 1, false)
+	s := NewSpectrum(testConfig(1), 1, red, Bar{Scale: 1})
 	if !s.SetFrame([]float64{0.5}) {
 		t.Fatal("a real change reported no movement")
 	}
@@ -197,7 +197,7 @@ func TestIgnoresChangesBelowAPixel(t *testing.T) {
 	}
 	peaks := testConfig(1)
 	peaks.Style = config.CavaStylePeaks
-	p := NewSpectrum(peaks, 1, red, 1, false)
+	p := NewSpectrum(peaks, 1, red, Bar{Scale: 1})
 	p.SetFrame([]float64{0.9})
 	if !p.SetFrame([]float64{0.9 - 0.3}) {
 		t.Error("a fallen bar did not paint")
