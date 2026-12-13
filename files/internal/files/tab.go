@@ -171,11 +171,12 @@ func (t *tab) virtual() bool { return filebrowser.VirtualLocation(t.b.Dir()) }
 func (t *tab) inTrash() bool { return t.b.Dir() == filebrowser.TrashLocation }
 
 // paths are the selected files.
-func (t *tab) paths() []string {
-	sel := t.b.Selected()
-	paths := make([]string, 0, len(sel))
-	for _, e := range sel {
-		paths = append(paths, e.Path)
+func (t *tab) paths() []string { return entryPaths(t.b.Selected()) }
+
+func entryPaths(entries []filebrowser.Entry) []string {
+	paths := make([]string, len(entries))
+	for i, e := range entries {
+		paths[i] = e.Path
 	}
 	return paths
 }

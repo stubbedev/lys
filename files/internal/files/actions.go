@@ -43,10 +43,7 @@ func appendSection(items []widget.MenuItem, more ...widget.MenuItem) []widget.Me
 // folder itself.
 func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 	tr := locale.T()
-	paths := make([]string, len(sel))
-	for i, e := range sel {
-		paths[i] = e.Path
-	}
+	paths := entryPaths(sel)
 	item := func(id string, do func()) widget.MenuItem { return widget.MenuItem{Label: tr.Get(id), OnClick: do} }
 	switch {
 	case t.inTrash() && len(sel) == 0:
@@ -158,10 +155,7 @@ func (f *Files) openWith(sel []filebrowser.Entry) widget.MenuItem {
 	mimeType := f.sharedType(sel)
 	var apps []widget.MenuItem
 	if mimeType != "" {
-		paths := make([]string, len(sel))
-		for i, e := range sel {
-			paths[i] = e.Path
-		}
+		paths := entryPaths(sel)
 		for _, a := range f.cfg.Host.Apps(mimeType) {
 			apps = append(apps, widget.MenuItem{Label: a.DisplayName(), OnClick: func() { f.launch(a, paths) }})
 		}
