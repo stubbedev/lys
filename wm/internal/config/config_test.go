@@ -336,6 +336,8 @@ func TestErrorsNameFileLineAndKey(t *testing.T) {
 		"rules:\n  - {app_id: a, opacity: -1}\n":                                "t.yaml:2: rules[0].opacity: -1 is not from 0 to 1",
 		"decoration:\n  dim_strength: 2\n":                                      "t.yaml:2: decoration.dim_strength: 2 is not from 0 to 1",
 		"decoration:\n  shadow:\n    render_power: 5\n":                         "t.yaml:3: decoration.shadow.render_power: 5 is not from 1 to 4",
+		"decoration:\n  shadow:\n    render_power: 0\n":                         "t.yaml:3: decoration.shadow.render_power: 0 is not from 1 to 4",
+		"decoration:\n  blur:\n    passes: 0\n":                                 "t.yaml:3: decoration.blur.passes: 0 is not from 1 to 4",
 		"decoration:\n  shadow:\n    offset: [1]\n":                             "t.yaml:3: decoration.shadow.offset: [1] is not [x, y]",
 		"decoration:\n  shadow:\n    offset: 4\n":                               "line 3: cannot unmarshal",
 		"decoration:\n  shadow:\n    scale: 0\n":                                "t.yaml:3: decoration.shadow.scale: 0 is not above 0 to 1",

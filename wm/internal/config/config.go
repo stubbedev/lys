@@ -887,6 +887,22 @@ func (p *parser) atLeast(a *At[int], key string, fallback, lo int, rule string) 
 	return a.V
 }
 
+const (
+	maxShadowPower = 4
+	maxBlurPasses  = 4
+)
+
+func (p *parser) within(a *At[int], key string, fallback, lo, hi int) int {
+	if a == nil {
+		return fallback
+	}
+	if a.V < lo || a.V > hi {
+		p.fail(a.Line, key, "%d is not from %d to %d", a.V, lo, hi)
+		return fallback
+	}
+	return a.V
+}
+
 func (p *parser) positive(a *At[int], key string, fallback int) int {
 	return p.atLeast(a, key, fallback, 1, "a positive number")
 }
@@ -1053,10 +1069,7 @@ func (p *parser) shadow(r rawShadow, def compositor.Shadow) compositor.Shadow {
 	}
 	s.Sharp = r.Sharp != nil && *r.Sharp
 	s.Range = p.nonNegative(r.Range, "decoration.shadow.range", def.Range)
-	s.Power = p.atLeast(r.RenderPower, "decoration.shadow.render_power", def.Power, 1, "from 1 to 4")
-	if s.Power > 4 {
-		p.fail(r.RenderPower.Line, "decoration.shadow.render_power", "%d is not from 1 to 4", s.Power)
-	}
+	s.Power = p.within(r.RenderPower, "decoration.shadow.render_power", def.Power, 1, maxShadowPower)
 	if r.Offset != nil {
 		if v := r.Offset.V; len(v) == 2 {
 			s.Offset = image.Pt(v[0], v[1])
@@ -1102,15 +1115,6 @@ func (p *parser) border(a *At[rawBorder], key string, fallback render.Border) re
 func (p *parser) hiddenFrame(a *At[int]) time.Duration {
 	rate := p.positive(a, "hidden_frame_rate", int(time.Second/compositor.DefaultHiddenFrame))
 	return time.Second / time.Duration(min(rate, int(time.Second)))
-}
-
-func (p *parser) blurPasses(a *At[int], fallback int) int {
-	v := p.positive(a, "decoration.blur.passes", fallback)
-	if v > 4 {
-		p.fail(a.Line, "decoration.blur.passes", "%d is not from 1 to 4", v)
-		return fallback
-	}
-	return v
 }
 
 const (
@@ -1168,15 +1172,6 @@ func (p *parser) look(r rawLook, key string) wm.LookOverride {
 		o.Specular = &s
 	}
 	return o
-}
-
-func (p *parser) micaPasses(a *At[int], def int) int {
-	v := p.positive(a, "decoration.blur.mica.passes", def)
-	if v > 4 {
-		p.fail(a.Line, "decoration.blur.mica.passes", "%d is not from 1 to 4", v)
-		return def
-	}
-	return v
 }
 
 func (p *parser) gaps(r rawGaps, key string, def wm.Gaps) wm.Gaps {
@@ -1906,14 +1901,14 @@ func (p *parser) decor(raw rawConfig, def compositor.Decor) compositor.Decor {
 			Enabled:   raw.Decoration.Blur.Enabled != nil && *raw.Decoration.Blur.Enabled,
 			Withhold:  def.Blur.Withhold && raw.Decoration.Blur.Enabled == nil && !blursAnyLayer(raw.LayerRules),
 			Size:      p.positive(raw.Decoration.Blur.Size, "decoration.blur.size", def.Blur.Size),
-			Passes:    p.blurPasses(raw.Decoration.Blur.Passes, def.Blur.Passes),
+			Passes:    p.within(raw.Decoration.Blur.Passes, "decoration.blur.passes", def.Blur.Passes, 1, maxBlurPasses),
 			XRay:      raw.Decoration.Blur.XRay != nil && *raw.Decoration.Blur.XRay,
 			LiveTiled: raw.Decoration.Blur.LiveTiled != nil && *raw.Decoration.Blur.LiveTiled,
 			Look:      p.look(raw.Decoration.Blur.rawLook, "decoration.blur").Over(def.Blur.Look),
 			Mica: compositor.Mica{
 				Enabled: raw.Decoration.Blur.Mica.Enabled != nil && *raw.Decoration.Blur.Mica.Enabled,
 				Size:    p.positive(raw.Decoration.Blur.Mica.Size, "decoration.blur.mica.size", def.Blur.Mica.Size),
-				Passes:  p.micaPasses(raw.Decoration.Blur.Mica.Passes, def.Blur.Mica.Passes),
+				Passes:  p.within(raw.Decoration.Blur.Mica.Passes, "decoration.blur.mica.passes", def.Blur.Mica.Passes, 1, maxBlurPasses),
 				Tint:    p.tint(raw.Decoration.Blur.Mica.Tint, "decoration.blur.mica.tint"),
 			},
 		},
@@ -2189,7 +2184,7 @@ func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface, report fun
 	if cfg.Outputs, err = c.Outputs.ResolveHotCorners(keymap); err != nil {
 		return compositor.Config{}, fmt.Errorf("config: %w", err)
 	}
-	cfg.Animations, cfg.Overview = c.Animations, c.Overview
+	cfg.Overview = c.Overview
 	cfg.Switcher = c.Switcher
 	cfg.Icons = icontheme.New(xdg.OS, c.IconTheme, nil)
 	return cfg, nil
