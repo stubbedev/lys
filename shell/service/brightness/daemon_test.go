@@ -66,14 +66,14 @@ func laptopWithMonitor() *fakeSource {
 
 func TestSetOutputChangesOnlyThatOutputsDevices(t *testing.T) {
 	src := laptopWithMonitor()
-	level, err := SetOutput(t.Context(), src, "DP-2", Relative(15), 5)
+	level, err := setOutput(t.Context(), src, "DP-2", heldChange{Relative(15), 5})
 	if err != nil || level != 55 {
 		t.Fatalf("+15 on DP-2 = %v, %v; want 55", level, err)
 	}
 	if src.level("ddci2c-6") != 55 || src.level("intel_backlight") != 500 {
 		t.Errorf("levels: monitor %d panel %d, want 55 and the panel untouched", src.level("ddci2c-6"), src.level("intel_backlight"))
 	}
-	level, err = SetOutput(t.Context(), src, "eDP-1", Relative(-100), 5)
+	level, err = setOutput(t.Context(), src, "eDP-1", heldChange{Relative(-100), 5})
 	if err != nil || level != 5 || src.level("intel_backlight") != 50 {
 		t.Errorf("-100 on eDP-1 = %v, %v (raw %d); want the 5%% floor", level, err, src.level("intel_backlight"))
 	}
@@ -81,11 +81,11 @@ func TestSetOutputChangesOnlyThatOutputsDevices(t *testing.T) {
 
 func TestSetOutputFailsLoudly(t *testing.T) {
 	src := laptopWithMonitor()
-	if _, err := SetOutput(t.Context(), src, "HDMI-A-1", Relative(10), 5); err == nil || !strings.Contains(err.Error(), "drives output HDMI-A-1") {
+	if _, err := setOutput(t.Context(), src, "HDMI-A-1", heldChange{Relative(10), 5}); err == nil || !strings.Contains(err.Error(), "drives output HDMI-A-1") {
 		t.Errorf("an output without a device: %v", err)
 	}
 	src.setErr = errors.New("logind: access denied")
-	_, err := SetOutput(t.Context(), src, "eDP-1", Relative(10), 5)
+	_, err := setOutput(t.Context(), src, "eDP-1", heldChange{Relative(10), 5})
 	if err == nil || err.Error() != "brightness: set intel_backlight on eDP-1: logind: access denied" {
 		t.Errorf("a failed write: %v", err)
 	}

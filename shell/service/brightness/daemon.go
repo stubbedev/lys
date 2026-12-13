@@ -19,9 +19,15 @@ const (
 
 const daemonTimeout = 5 * time.Second
 
-// SetOutput moves every device driving output by change, held at
-// floor, and returns their mean new level.
-func SetOutput(ctx context.Context, src Source, output string, change Change, floor float64) (float64, error) {
+// heldChange is a change and the floor it holds every device at.
+type heldChange struct {
+	change Change
+	floor  float64
+}
+
+// setOutput moves every device driving output by c and returns their
+// mean new level.
+func setOutput(ctx context.Context, src Source, output string, c heldChange) (float64, error) {
 	devices, err := src.Devices(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("brightness: read devices: %w", err)
@@ -32,7 +38,7 @@ func SetOutput(ctx context.Context, src Source, output string, change Change, fl
 	}
 	var sum float64
 	for _, d := range targets {
-		level := change.Target(d, floor)
+		level := c.change.Target(d, c.floor)
 		if err := src.Set(ctx, d.Name, level); err != nil {
 			return 0, fmt.Errorf("brightness: set %s on %s: %w", d.Name, output, err)
 		}
@@ -74,7 +80,7 @@ func (d *Daemon) Apply(output string, relative bool, percent int32) (string, flo
 	defer d.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonTimeout)
 	defer cancel()
-	level, err := SetOutput(ctx, d.src, output, change, d.floor())
+	level, err := setOutput(ctx, d.src, output, heldChange{change, d.floor()})
 	if err != nil {
 		return "", 0, dbusx.Failed(err.Error())
 	}
