@@ -11,6 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/lib/testhome"
+
+	"github.com/stubbedev/lys/files/internal/files"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -18,15 +20,15 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 type shown struct {
-	paths   []string
-	service bool
+	paths []string
+	mode  files.Mode
 }
 
 func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status, runs []shown) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, func(paths []string, service bool) error {
-		runs = append(runs, shown{paths, service})
+	code = run(args, &out, &errOut, func(paths []string, mode files.Mode) error {
+		runs = append(runs, shown{paths, mode})
 		return nil
 	})
 	return out.String(), errOut.String(), code, runs
@@ -58,22 +60,22 @@ func TestThePathsShowAbsoluteAndTheServiceWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stderr, code, runs := runCaptured(t, "docs", "file:///srv/b%20c")
-	if want := []string{filepath.Join(cwd, "docs"), "/srv/b c"}; code != appcli.OK || stderr != "" || len(runs) != 1 || !slices.Equal(runs[0].paths, want) || runs[0].service {
+	if want := []string{filepath.Join(cwd, "docs"), "/srv/b c"}; code != appcli.OK || stderr != "" || len(runs) != 1 || !slices.Equal(runs[0].paths, want) || runs[0].mode != files.Window {
 		t.Errorf("code %d stderr %q ran %v, want %v and no service", code, stderr, runs, want)
 	}
 	_, _, code, runs = runCaptured(t, "--service")
-	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || !runs[0].service {
+	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || runs[0].mode != files.Service {
 		t.Errorf("--service: code %d ran %v, want the service with no path", code, runs)
 	}
 	_, _, code, runs = runCaptured(t)
-	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || runs[0].service {
+	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || runs[0].mode != files.Window {
 		t.Errorf("no argument: code %d ran %v, want a window on home", code, runs)
 	}
 }
 
 func TestAFileManagerThatFailsSaysWhy(t *testing.T) {
 	var errOut bytes.Buffer
-	code := run(nil, &bytes.Buffer{}, &errOut, func([]string, bool) error { return errors.New("files: connect: no compositor") })
+	code := run(nil, &bytes.Buffer{}, &errOut, func([]string, files.Mode) error { return errors.New("files: connect: no compositor") })
 	if code != appcli.Failed || errOut.String() != "lys-files: files: connect: no compositor\n" {
 		t.Errorf("code %d stderr %q", code, errOut.String())
 	}

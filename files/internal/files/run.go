@@ -51,15 +51,26 @@ const (
 // window once asked to show something.
 const ServiceArg = "--service"
 
-// Run shows paths in tabs, or with service, waits to be asked over
+type Mode uint8
+
+const (
+	Window Mode = iota
+	Service
+)
+
+func (m Mode) args() []string {
+	if m == Service {
+		return []string{ServiceArg}
+	}
+	return nil
+}
+
+// Run shows paths in tabs, or as a Service, waits to be asked over
 // org.freedesktop.FileManager1, until the window closes. A launch while
 // a file manager runs hands its paths to that one.
-func Run(paths []string, service bool) error {
+func Run(paths []string, mode Mode) error {
 	var forwarded func(paths []string, args []string)
-	inv := app.Invocation{Open: paths, Token: os.Getenv("XDG_ACTIVATION_TOKEN")}
-	if service {
-		inv.Args = []string{ServiceArg}
-	}
+	inv := app.Invocation{Open: paths, Token: os.Getenv("XDG_ACTIVATION_TOKEN"), Args: mode.args()}
 	ins, primary, err := app.ClaimInstance(app.InstanceConfig{
 		AppID:         AppID,
 		OnOpen:        func(paths []string, _ string) { forwarded(paths, nil) },
@@ -147,7 +158,7 @@ func Run(paths []string, service bool) error {
 	defer w.close()
 
 	release := func() {}
-	if service && len(paths) == 0 {
+	if mode == Service && len(paths) == 0 {
 		release = application.Hold()
 	} else if err := w.show(func(f *Files) { f.Open(paths) }, inv.Token); err != nil {
 		return err
