@@ -75,7 +75,7 @@ type waResponse struct {
 func (p *Providers) fetchWeatherAPI(ctx context.Context, key string, place geo.Place, now time.Time) (*Weather, error) {
 	query := url.Values{"key": {key}, "q": {place.Coordinates().String()}, "days": {"7"}, "aqi": {"no"}, "alerts": {"no"}}
 	var data waResponse
-	if err := p.getJSON(ctx, weatherAPIProvider, p.weatherAPI, query, true, &data); err != nil {
+	if err := p.getJSON(ctx, api{weatherAPIProvider, p.weatherAPI, keyedAccess}, query, &data); err != nil {
 		return nil, err
 	}
 	return parseWeatherAPI(&data, place, now)

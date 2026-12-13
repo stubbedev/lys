@@ -199,23 +199,23 @@ func TestOpenMeteoMissingDataIsAParseError(t *testing.T) {
 func TestHTTPStatusesMapToTheirErrors(t *testing.T) {
 	for _, tc := range []struct {
 		status    int
-		auth      bool
+		access    access
 		kind      ErrorKind
 		retryable bool
 	}{
-		{429, false, ErrRateLimited, true},
-		{503, false, ErrOther, true},
-		{404, false, ErrOther, false},
-		{401, true, ErrAPIKeyMissing, false},
-		{403, true, ErrAPIKeyMissing, false},
+		{429, openAccess, ErrRateLimited, true},
+		{503, openAccess, ErrOther, true},
+		{404, openAccess, ErrOther, false},
+		{401, keyedAccess, ErrAPIKeyMissing, false},
+		{403, keyedAccess, ErrAPIKeyMissing, false},
 		// Open-Meteo has no key: its 401 is an ordinary status error.
-		{401, false, ErrOther, false},
+		{401, openAccess, ErrOther, false},
 	} {
 		url := serveJSON(t, tc.status, `{}`, nil)
-		err := At(url).getJSON(context.Background(), "p", url, nil, tc.auth, &struct{}{})
+		err := At(url).getJSON(context.Background(), api{"p", url, tc.access}, nil, &struct{}{})
 		var e *Error
 		if !errors.As(err, &e) || e.Kind != tc.kind || e.Retryable() != tc.retryable {
-			t.Errorf("status %d auth %v: err = %v (kind %v retryable %v)", tc.status, tc.auth, err, e.Kind, e.Retryable())
+			t.Errorf("status %d access %v: err = %v (kind %v retryable %v)", tc.status, tc.access, err, e.Kind, e.Retryable())
 		}
 	}
 }
