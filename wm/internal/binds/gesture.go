@@ -229,14 +229,22 @@ func swipeDirection(dx, dy float64) GestureDirection {
 	return SwipeDown
 }
 
-func (r *Recognizer) Swipe(dx, dy float64) Step {
+func (r *Recognizer) settled() (Step, bool) {
 	switch r.state {
 	case idle:
-		return Step{Forward: true}
+		return Step{Forward: true}, true
 	case passed:
-		return r.forward()
-	case claimed:
+		return r.forward(), true
+	}
+	return Step{}, false
+}
+
+func (r *Recognizer) Swipe(dx, dy float64) Step {
+	if r.state == claimed {
 		return r.travelled(dx, dy)
+	}
+	if s, ok := r.settled(); ok {
+		return s
 	}
 	r.dx, r.dy = r.dx+dx, r.dy+dy
 	if float64(r.dx*r.dx)+float64(r.dy*r.dy) < swipeLock*swipeLock {
@@ -268,13 +276,11 @@ func (r *Recognizer) travelled(dx, dy float64) Step {
 }
 
 func (r *Recognizer) Pinch(scale float64) Step {
-	switch r.state {
-	case idle:
-		return Step{Forward: true}
-	case claimed:
+	if r.state == claimed {
 		return Step{Bind: r.bind}
-	case passed:
-		return r.forward()
+	}
+	if s, ok := r.settled(); ok {
+		return s
 	}
 	var direction GestureDirection
 	switch {
