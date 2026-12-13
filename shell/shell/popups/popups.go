@@ -133,27 +133,47 @@ type card struct {
 	shown *notifications.Notification
 }
 
-// New builds the popup host; it maps on popup-monitor among outputs
-// when the first popup arrives. The service's popup countdowns take the
-// configured popup-duration; sheet is the shell's stylesheet, which
-// styles the cards (nil leaves them unstyled); look previews a card's
-// attachment in Quick Look (nil offers no look button); a card's links
-// open through spawner.
-func New(application *app.Application, svc *notifications.Service, cfg *config.Config, font render.Font, sheet *widget.Stylesheet, outputs func() []*app.Output, look func(path string, closed func()) error, spawner *spawn.Spawner) *Popups {
-	svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDuration) * time.Millisecond)
+// Deps is what the popup host is built from.
+type Deps struct {
+	// App is the application the surface maps on; nil maps nothing.
+	App *app.Application
+	// Notifications is the service whose popups show; its countdowns
+	// take the configured popup-duration.
+	Notifications *notifications.Service
+	Config        *config.Config
+	Font          render.Font
+	// Sheet is the shell's stylesheet, which styles the cards (nil
+	// leaves them unstyled).
+	Sheet *widget.Stylesheet
+	// Outputs lists the connected outputs, the primary first; the
+	// surface maps on popup-monitor among them.
+	Outputs func() []*app.Output
+	// Look previews a card's attachment in Quick Look (nil offers no
+	// look button).
+	Look func(path string, closed func()) error
+	// Spawner opens a card's links.
+	Spawner *spawn.Spawner
+	// Now is the clock the cards' ages are read by.
+	Now func() time.Time
+}
+
+// New builds the popup host; it maps when the first popup arrives.
+func New(d Deps) *Popups {
+	d.Notifications.SetPopupDuration(time.Duration(d.Config.Notification.PopupDuration) * time.Millisecond)
 	p := &Popups{
-		app:     application,
-		svc:     svc,
-		cfg:     cfg,
-		font:    font,
-		sheet:   sheet,
-		outputs: outputs,
-		now:     time.Now,
-		minter:  notifyui.Minter(application),
-		launch:  func(uri, token string) error { return notifyui.OpenLink(spawner, opener.Shared().Wait(), uri, token) },
-		look:    look,
+		app:     d.App,
+		svc:     d.Notifications,
+		cfg:     d.Config,
+		font:    d.Font,
+		sheet:   d.Sheet,
+		outputs: d.Outputs,
+		now:     d.Now,
+		minter:  notifyui.Minter(d.App),
+		launch:  func(uri, token string) error { return notifyui.OpenLink(d.Spawner, opener.Shared().Wait(), uri, token) },
+		look:    d.Look,
 		cards:   make(map[uint32]*card),
 	}
+	application := d.App
 	if application != nil {
 		p.open = func(c app.LayerConfig) (window, error) { return application.NewLayer(c) }
 		p.watchUsable = application.WatchUsable

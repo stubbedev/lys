@@ -45,13 +45,19 @@ func newTestPopups(t *testing.T, ncfg config.NotificationConfig) (*Popups, *noti
 // another goroutine, a decoded file icon, touches the tree.
 func newClockedPopups(t *testing.T, ncfg config.NotificationConfig) (*Popups, *notifications.Service, *fakeclock.Clock) {
 	t.Helper()
+	return newPopupsAhead(t, ncfg, 0)
+}
+
+// newPopupsAhead is newClockedPopups with the cards' ages read ahead of
+// the service's clock by ahead.
+func newPopupsAhead(t *testing.T, ncfg config.NotificationConfig, ahead time.Duration) (*Popups, *notifications.Service, *fakeclock.Clock) {
+	t.Helper()
 	svc := notifytest.NewService(t)
 	clock := fakeclock.New()
 	svc.UseClock(clock)
 	cfg := config.Defaults()
 	cfg.Notification = ncfg
-	p := New(nil, svc, cfg, testFont(t), nil, nil, nil, spawn.New())
-	p.now = clock.Now
+	p := New(Deps{Notifications: svc, Config: cfg, Font: testFont(t), Spawner: spawn.New(), Now: func() time.Time { return clock.Now().Add(ahead) }})
 	p.post = func(func()) {}
 	return p, svc, clock
 }
@@ -989,8 +995,7 @@ func TestCardContent(t *testing.T) {
 	cfg := config.DefaultsNotification()
 	cfg.IconSource = config.IconSourceMapped
 	cfg.PopupUrgencyBar = config.UrgencyBarThresholdCritical
-	p, svc, clock := newClockedPopups(t, cfg)
-	p.now = func() time.Time { return clock.Now().Add(5*time.Minute + time.Second) }
+	p, svc, _ := newPopupsAhead(t, cfg, 5*time.Minute+time.Second)
 	full := svc.NotifyHints("firefox", 0, "", "Download done", "a &amp; <b>b</b>", nil,
 		map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}, 0)
 	bare := svc.Notify("", 0, "", "No app", "", nil, 0)

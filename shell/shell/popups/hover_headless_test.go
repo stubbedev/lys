@@ -3,6 +3,7 @@ package popups
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -44,7 +45,7 @@ func openHeadlessStack(t *testing.T, position config.ScreenPosition) *headlessSt
 	h := &headlessStack{t: t, a: a, pointer: pointer}
 	h.moveTo(widget.Point{})
 	apptest.On(a, func() struct{} {
-		h.p = New(a, svc, cfg, testFont(t), sheet, func() []*app.Output { return a.Session().Outputs() }, nil, spawn.New())
+		h.p = New(Deps{App: a, Notifications: svc, Config: cfg, Font: testFont(t), Sheet: sheet, Outputs: func() []*app.Output { return a.Session().Outputs() }, Spawner: spawn.New(), Now: time.Now})
 		for i := range 3 {
 			svc.Notify("mail", 0, "", "Mail "+strconv.Itoa(i), "body of mail "+strconv.Itoa(i), []string{"default", "Open"}, -1)
 		}

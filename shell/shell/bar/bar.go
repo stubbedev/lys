@@ -789,7 +789,10 @@ func (s *shellStart) mount() {
 	// Notification popups render on one monitor, bar or not.
 	var popupHost *popups.Popups
 	if s.notifSvc != nil {
-		popupHost = popups.New(application, s.notifSvc, cfg, font, theme.Sheet, primaryFirst, notifyLook.Look, s.ctx.Spawner)
+		popupHost = popups.New(popups.Deps{
+			App: application, Notifications: s.notifSvc, Config: cfg, Font: font, Sheet: theme.Sheet,
+			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Now: s.ctx.Clock.Now,
+		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
 		s.down.add(followFocusInputs(application, s.ctx.Clock, s.notifSvc, s.ctx.ScreenShares, s.ctx.Recorder))
 	}
