@@ -249,8 +249,14 @@ func (h *Holder) Close() error {
 	return nil
 }
 
-func (h *Holder) Spawn(binary string, args []string, handover, stderr int, exited func()) (int, error) {
-	reply, _, err := h.request(HolderMsg{Op: OpSpawn, Binary: binary, Args: args}, exited, handover, stderr)
+type Successor struct {
+	Binary           string
+	Args             []string
+	Handover, Stderr int
+}
+
+func (h *Holder) Spawn(s Successor, exited func()) (int, error) {
+	reply, _, err := h.request(HolderMsg{Op: OpSpawn, Binary: s.Binary, Args: s.Args}, exited, s.Handover, s.Stderr)
 	return reply.PID, err
 }
 

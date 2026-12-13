@@ -488,7 +488,7 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 	peer := &handoverPeer{fd: pair[0]}
 	end := u.handoverEnd(resume)
 	u.spawned = true
-	pid, err := u.holder.Spawn(binary, u.args, pair[1], stderrPipe[1], func() {
+	pid, err := u.holder.Spawn(session.Successor{Binary: binary, Args: u.args, Handover: pair[1], Stderr: stderrPipe[1]}, func() {
 		peer.shutdown()
 		end.exit()
 	})

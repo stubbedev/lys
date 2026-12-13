@@ -156,10 +156,10 @@ func TestASpawnHearsItsChildsExitAndARefusedOneHearsNothing(t *testing.T) {
 	}
 	heard := map[int]int{}
 	fds := devNull(t, 4)
-	if _, err := h.Spawn("refused", nil, fds[0], fds[1], func() { heard[refusedChild]++ }); err == nil {
+	if _, err := h.Spawn(Successor{Binary: "refused", Handover: fds[0], Stderr: fds[1]}, func() { heard[refusedChild]++ }); err == nil {
 		t.Fatal("the holder's refusal reads as a started child")
 	}
-	pid, err := h.Spawn("lys-wm", nil, fds[2], fds[3], func() { heard[startedChild]++ })
+	pid, err := h.Spawn(Successor{Binary: "lys-wm", Handover: fds[2], Stderr: fds[3]}, func() { heard[startedChild]++ })
 	if err != nil || pid != startedChild {
 		t.Fatalf("spawned %d, %v; want %d", pid, err, startedChild)
 	}
