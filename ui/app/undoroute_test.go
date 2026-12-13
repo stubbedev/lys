@@ -31,17 +31,17 @@ func TestRouteKeyUndoRedo(t *testing.T) {
 			text: map[uint32]string{30: "x"},
 			syms: map[uint32]xkb.Keysym{52: xkb.Keysym('z'), 56: xkb.Keysym('y')},
 		}
-		routeKey(tr, r, 30, 0, nil, nil, nil) // types x
-		routeKey(tr, r, 52, wlsessionCtrl(), nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 30}, keyBindings{}) // types x
+		routeKey(tr, r, keyPress{code: 52, mods: wlsessionCtrl()}, keyBindings{})
 		if got := e.Text(); got != "" {
 			t.Fatalf("after ctrl+z text = %q, want empty", got)
 		}
-		routeKey(tr, r, 52, wlsessionCtrl()|wlsessionShift(), nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 52, mods: wlsessionCtrl() | wlsessionShift()}, keyBindings{})
 		if got := e.Text(); got != "x" {
 			t.Errorf("after ctrl+shift+z text = %q, want x", got)
 		}
-		routeKey(tr, r, 52, wlsessionCtrl(), nil, nil, nil)
-		routeKey(tr, r, 56, wlsessionCtrl(), nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 52, mods: wlsessionCtrl()}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 56, mods: wlsessionCtrl()}, keyBindings{})
 		if got := e.Text(); got != "x" {
 			t.Errorf("after ctrl+y text = %q, want x", got)
 		}
@@ -51,7 +51,7 @@ func TestRouteKeyUndoRedo(t *testing.T) {
 		r := &widget.Router{} // nothing focused
 		tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{52: xkb.Keysym('z')}}
 		hooked := 0
-		routeKey(tr, r, 52, wlsessionCtrl(), nil, nil, func(*widget.Router, uint32, wlsession.Mods) { hooked++ })
+		routeKey(tr, r, keyPress{code: 52, mods: wlsessionCtrl()}, keyBindings{extra: func(*widget.Router, uint32, wlsession.Mods) { hooked++ }})
 		if hooked != 1 {
 			t.Errorf("hook calls = %d, want 1", hooked)
 		}

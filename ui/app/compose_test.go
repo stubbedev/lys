@@ -67,14 +67,14 @@ func TestRouteKeyCompose(t *testing.T) {
 	t.Run("dead keys commit only on completion", func(t *testing.T) {
 		r, e := newRouter(t)
 		tr := &composeTranslator{fakeTranslator: &fakeTranslator{syms: deadKeys()}, comp: startCompose(t)}
-		routeKey(tr, r, 30, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 30}, keyBindings{})
 		if got := e.Text(); got != "" {
 			t.Fatalf("pending dead key typed %q", got)
 		}
 		if !tr.ComposePending() {
 			t.Fatal("sequence should be in flight")
 		}
-		routeKey(tr, r, 31, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 31}, keyBindings{})
 		if got := e.Text(); got != "é" {
 			t.Fatalf("text = %q, want é", got)
 		}
@@ -87,8 +87,8 @@ func TestRouteKeyCompose(t *testing.T) {
 		r, e := newRouter(t)
 		tr := &composeTranslator{fakeTranslator: &fakeTranslator{syms: deadKeys()}, comp: startCompose(t)}
 		e.SetText("ab")
-		routeKey(tr, r, 30, 0, nil, nil, nil)
-		routeKey(tr, r, 14, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 30}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 14}, keyBindings{})
 		if got := e.Text(); got != "ab" {
 			t.Fatalf("pending backspace deleted text: %q", got)
 		}
@@ -96,14 +96,14 @@ func TestRouteKeyCompose(t *testing.T) {
 			t.Fatal("the last level was unwound: nothing should be pending")
 		}
 		// A deeper sequence keeps its surviving prefix pending.
-		routeKey(tr, r, 50, 0, nil, nil, nil)
-		routeKey(tr, r, 51, 0, nil, nil, nil)
-		routeKey(tr, r, 14, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 50}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 51}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 14}, keyBindings{})
 		if !tr.ComposePending() {
 			t.Fatal("one compose level should remain")
 		}
-		routeKey(tr, r, 51, 0, nil, nil, nil)
-		routeKey(tr, r, 52, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 51}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 52}, keyBindings{})
 		if got := e.Text(); got != "ab★" {
 			t.Fatalf("text = %q, want ab★", got)
 		}
@@ -113,7 +113,7 @@ func TestRouteKeyCompose(t *testing.T) {
 		r, e := newRouter(t)
 		tr := &composeTranslator{fakeTranslator: &fakeTranslator{syms: deadKeys()}, comp: startCompose(t)}
 		e.SetText("abc")
-		routeKey(tr, r, 14, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 14}, keyBindings{})
 		if got := e.Text(); got != "ab" {
 			t.Fatalf("text = %q, want ab", got)
 		}
@@ -128,8 +128,8 @@ func TestRouteKeyCompose(t *testing.T) {
 			},
 			comp: startCompose(t),
 		}
-		routeKey(tr, r, 30, 0, nil, nil, nil)
-		routeKey(tr, r, 45, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 30}, keyBindings{})
+		routeKey(tr, r, keyPress{code: 45}, keyBindings{})
 		if got := e.Text(); got != "x" {
 			t.Fatalf("text = %q, want x", got)
 		}
@@ -141,7 +141,7 @@ func TestRouteKeyCompose(t *testing.T) {
 	t.Run("translators without compose are untouched", func(t *testing.T) {
 		r, e := newRouter(t)
 		tr := &fakeTranslator{text: map[uint32]string{30: "x"}}
-		routeKey(tr, r, 30, 0, nil, nil, nil)
+		routeKey(tr, r, keyPress{code: 30}, keyBindings{})
 		if got := e.Text(); got != "x" {
 			t.Fatalf("text = %q, want x", got)
 		}

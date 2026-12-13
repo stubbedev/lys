@@ -1444,7 +1444,7 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 	}
 	settle := a.settlePress(target.router)
 	defer settle()
-	routeKey(tr, target.router, keycode, mods, a.keyClip, a.accels, extra)
+	routeKey(tr, target.router, keyPress{code: keycode, mods: mods}, keyBindings{clip: a.keyClip, accels: a.accels, extra: extra})
 }
 
 // settlePress reports the check to run after a press is routed through

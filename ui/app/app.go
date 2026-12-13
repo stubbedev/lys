@@ -567,6 +567,21 @@ type primarySelectionSource interface {
 	WritePrimary(text string, serial uint32) error
 }
 
+// keyPress is one key press: its keycode and the modifiers held.
+type keyPress struct {
+	code uint32
+	mods wlsession.Mods
+}
+
+// keyBindings is what a key press may reach beside the focused widget:
+// the clipboard's built-in combos, the accelerators, and extra, which
+// observes every press. Each may be nil.
+type keyBindings struct {
+	clip   *keyClipboard
+	accels *accelTable
+	extra  func(*widget.Router, uint32, wlsession.Mods)
+}
+
 // routeKey turns one key press into text or a widget action through the
 // compositor's keymap, then gives the app the raw event for any custom
 // bindings. The precedence is fixed:
@@ -586,7 +601,9 @@ type primarySelectionSource interface {
 //     committed string lands when the sequence completes (X11 style,
 //     no preedit), and backspace unwinds a level instead of deleting;
 //  4. extra (OnKey), which observes every press either way.
-func routeKey(sess keyTranslator, router *widget.Router, keycode uint32, mods wlsession.Mods, clip *keyClipboard, accels *accelTable, extra func(*widget.Router, uint32, wlsession.Mods)) {
+func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBindings) {
+	keycode, mods := key.code, key.mods
+	clip, accels, extra := to.clip, to.accels, to.extra
 	sym := sess.KeySym(keycode)
 	isCtrl := ctrl(mods)
 	// shift re-keys letters and keeps shift+combo free for accels, so

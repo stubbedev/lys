@@ -1260,7 +1260,7 @@ func (a *Application) deliverPopoverKey(tr keyTranslator, op *openPopover, keyco
 		return
 	}
 	if op.router.Focused() != nil {
-		routeKey(tr, op.router, keycode, mods, a.keyClip, a.accels, nil)
+		routeKey(tr, op.router, keyPress{code: keycode, mods: mods}, keyBindings{clip: a.keyClip, accels: a.accels})
 		return
 	}
 	if isAction {

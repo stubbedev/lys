@@ -51,9 +51,9 @@ func newAccelFixture(t *testing.T) *accelFixture {
 // OnKey hook saw it.
 func (f *accelFixture) press(code uint32, mods wlsession.Mods) (onKeySeen bool) {
 	seen := false
-	routeKey(f.tr, f.router, code, mods, nil, f.app.accels, func(*widget.Router, uint32, wlsession.Mods) {
+	routeKey(f.tr, f.router, keyPress{code: code, mods: mods}, keyBindings{accels: f.app.accels, extra: func(*widget.Router, uint32, wlsession.Mods) {
 		seen = true
-	})
+	}})
 	return seen
 }
 
@@ -219,8 +219,7 @@ func TestWidgetAccelFiresOnlyWhenFocused(t *testing.T) {
 	// Focus elsewhere: only the app-wide binding fires. The press goes
 	// through the same table but a router whose focus sits on the other
 	// entry.
-	routeKey(other.tr, other.router, 28, wlsession.ModCtrl, nil, f.app.accels,
-		func(*widget.Router, uint32, wlsession.Mods) {})
+	routeKey(other.tr, other.router, keyPress{code: 28, mods: wlsession.ModCtrl}, keyBindings{accels: f.app.accels, extra: func(*widget.Router, uint32, wlsession.Mods) {}})
 	if widgetFired != 1 || appFired != 1 {
 		t.Errorf("elsewhere: widget=%d app=%d, want widget=1 app=1", widgetFired, appFired)
 	}
@@ -252,7 +251,7 @@ func TestAccelConflictIsRegistrationError(t *testing.T) {
 	r.tr.syms[24] = xkb.Keysym('q')
 	// fire through the fixture's own table via routeKey: build a press
 	// against the app under test.
-	routeKey(r.tr, r.router, 24, wlsession.ModCtrl, nil, a.accels, func(*widget.Router, uint32, wlsession.Mods) {})
+	routeKey(r.tr, r.router, keyPress{code: 24, mods: wlsession.ModCtrl}, keyBindings{accels: a.accels, extra: func(*widget.Router, uint32, wlsession.Mods) {}})
 	if quit != 1 || other != 0 {
 		t.Errorf("quit=%d other=%d, want the first binding to keep the key", quit, other)
 	}
