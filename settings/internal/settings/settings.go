@@ -188,7 +188,7 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 		return application.ShowToast(text, life, &app.ToastConfig{Host: win, Over: w.stack, CloseOnPress: true})
 	}
 	k.overlays = func(output string, content widget.Widget, at overlayPlacement) (func(), error) {
-		return outputOverlay(application, outputs(), theme, output, content, at)
+		return outputOverlays{app: application, outputs: outputs(), theme: theme}.open(output, content, at)
 	}
 	clip := func() (*app.Clipboard, error) {
 		if c := application.Clipboard(); c != nil {
@@ -363,11 +363,18 @@ func (p overlayPlacement) layer() (app.Anchor, app.Margins, app.KeyboardMode) {
 	return 0, app.Margins{}, app.KeyboardNone
 }
 
-// outputOverlay opens content as an overlay layer on the output named,
-// placed at, styled by the window's stylesheet; the returned close may
-// run more than once.
-func outputOverlay(application *app.Application, outputs []*app.Output, theme *apptheme.Theme, name string, content widget.Widget, at overlayPlacement) (func(), error) {
-	i := slices.IndexFunc(outputs, func(o *app.Output) bool { return o.Name == name })
+// outputOverlays open overlay layers over application's outputs, styled
+// by the window's stylesheet.
+type outputOverlays struct {
+	app     *app.Application
+	outputs []*app.Output
+	theme   *apptheme.Theme
+}
+
+// open opens content as an overlay layer on the output named, placed at;
+// the returned close may run more than once.
+func (o outputOverlays) open(name string, content widget.Widget, at overlayPlacement) (func(), error) {
+	i := slices.IndexFunc(o.outputs, func(out *app.Output) bool { return out.Name == name })
 	if i < 0 {
 		return nil, fmt.Errorf("no output %s", name)
 	}
@@ -375,10 +382,10 @@ func outputOverlay(application *app.Application, outputs []*app.Output, theme *a
 	root := widget.NewBox(widget.Column, 0, widget.Current().Padding*2)
 	root.AddClass("display-overlay")
 	root.Append(content, false)
-	theme.Attach(root)
-	layer, err := application.NewLayer(app.LayerConfig{
-		Output: outputs[i], Layer: app.LayerOverlay, Namespace: "lys-settings-displays",
-		Anchor: anchor, Margin: margins, Keyboard: keys, Root: root, Background: theme.RenderPalette().Surface,
+	o.theme.Attach(root)
+	layer, err := o.app.NewLayer(app.LayerConfig{
+		Output: o.outputs[i], Layer: app.LayerOverlay, Namespace: "lys-settings-displays",
+		Anchor: anchor, Margin: margins, Keyboard: keys, Root: root, Background: o.theme.RenderPalette().Surface,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open an overlay on %s: %w", name, err)
