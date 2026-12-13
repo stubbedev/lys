@@ -756,7 +756,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 		}
 		labels := append([]string{t.Get("settings-region-same")}, l.locales.labels...)
 		for _, key := range userFormats {
-			dd := widget.NewDropdown(k.face, k.textPx(), labels, l.locales.index(values[key])+1)
+			dd := newDropdownPick(k, labels, l.locales.index(values[key])+1)
 			dd.SetAccessibleName(key)
 			dd.OnSelect = func(i int) {
 				value := ""

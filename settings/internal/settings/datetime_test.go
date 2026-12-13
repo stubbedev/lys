@@ -802,3 +802,30 @@ func TestThe24HourSampleReadsTheTimeEveryFormatPreviewReads(t *testing.T) {
 		t.Fatalf("the row shows %q, want the format previews' %q", treetest.Labels(row), want)
 	}
 }
+
+// The formats' dropdowns were raw dropdowns in the card's column, as
+// wide as the longest locale's name whatever each read, so the five
+// spanned half the card. They are the window's closed choice: each as
+// wide as the value it shows, ending on the control edge as every
+// choice row's does.
+func TestTheFormatsDropdownsAreAsWideAsTheirValues(t *testing.T) {
+	bus := dbustest.Start(t)
+	lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+	serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
+	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	put(t, filepath.Join(config, "locale.conf"), "LC_NUMERIC=en_US.UTF-8\n")
+	useHostRoot(t)
+	k, l := systemKit(t, bus)
+	footer := regionFooter(k).(*closingBox)
+	t.Cleanup(footer.close)
+	untilFormats(t, l, footer)
+	same, numeric := dropdownNamed(t, footer, "LC_TIME").Bounds(), dropdownNamed(t, footer, "LC_NUMERIC").Bounds()
+	if same.W == numeric.W {
+		t.Errorf("the dropdown reading the language and the one reading a locale are both %dpx wide", same.W)
+	}
+	if a, b := same.X+same.W, numeric.X+numeric.W; a != b {
+		t.Errorf("the formats' dropdowns end at x=%d and %d", a, b)
+	}
+}
