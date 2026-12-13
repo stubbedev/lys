@@ -696,10 +696,14 @@ so. Nothing is fetched from the network.
 a package directory holding an iWork document (Pages, Numbers, Keynote)
 opens as its own content, its archives (the `Index` folder, or
 `Index.zip`) read through `lib/iwa`: a Pages document's body text in its
-paragraph and character styles on its page (`KindPages`), a Numbers
-document's tables as the worksheets of a workbook laid out by the XLSX
-reader (`KindNumbers`), a Keynote document's slides with their text boxes
-and pictures where they are placed (`KindKeynote`). A document of a kind
+paragraph and character styles on its page, lists labelled by their
+bullets and numbers (`KindPages`), a Numbers document's tables as the
+worksheets of a workbook laid out by the XLSX reader, their cells' fills,
+borders, grid lines and text styles made its cell formats
+(`KindNumbers`), a Keynote document's slides with their shapes (drawn
+through the DrawingML preset geometry of `dmlgeom.go`, else their own
+paths), text boxes and pictures where they are placed, a group's members
+at its place (`KindKeynote`). A document of a kind
 or form `lib/iwa` does not read, or one that shows nothing, opens as the
 preview it carries: the full `QuickLook/Preview.pdf` of older versions as
 a PDF, else `preview.jpg` (or `QuickLook/Thumbnail.jpg`) as a one-page

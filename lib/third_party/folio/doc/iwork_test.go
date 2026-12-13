@@ -139,3 +139,44 @@ func TestAnIWorkDocumentShowsItsContent(t *testing.T) {
 		}
 	}
 }
+
+// An iWork document shows its styling: a list's labels, a table's
+// cells' fills and borders, a slide's shapes drawn in their geometry and
+// colours.
+func TestAnIWorkDocumentShowsItsStyling(t *testing.T) {
+	open := func(objects []iwatest.Object) *html.Document {
+		t.Helper()
+		d, err := Load(iwatest.Zip(iwatest.Document(objects, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { d.Close() })
+		return d.Underlying().(*html.Document)
+	}
+	if text, err := open(iwatest.ListObjects()).Text(); err != nil || !strings.Contains(text, "1.") || !strings.Contains(text, "–") || !strings.Contains(text, "3.") {
+		t.Errorf("the list reads %q (%v), want its labels", text, err)
+	}
+	sheet := open(iwatest.StyledTableObjects())
+	part, err := sheet.Read(sheet.Spine()[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lower := strings.ToLower(string(part)); !strings.Contains(lower, "ff0000") || !strings.Contains(lower, "0000ff") {
+		t.Errorf("the sheet shows no red fill or blue border:\n%s", part)
+	}
+	slides := open(iwatest.ShapeSlideObjects())
+	var svgs int
+	for _, it := range slides.Manifest() {
+		if it.Type != "image/svg+xml" {
+			continue
+		}
+		svgs++
+		b, err := slides.Read(it.Path)
+		if err != nil || !strings.Contains(string(b), `fill="#ff0000"`) || !strings.Contains(string(b), `stroke="#0000ff"`) {
+			t.Errorf("the shape %s draws %s (%v)", it.Path, b, err)
+		}
+	}
+	if svgs != 4 {
+		t.Errorf("%d shapes drawn, want 4", svgs)
+	}
+}

@@ -330,3 +330,74 @@ func KeynoteObjects() ([]Object, map[string][]byte) {
 	meta := Archive(Stream(Obj(2, 11006, Bytes(4, Msg(Varint(1, 70), Bytes(3, []byte("pic.png")))))), 1<<10)
 	return objects, map[string][]byte{"Index/Metadata.iwa": meta, "Data/pic.png": []byte("png bytes")}
 }
+
+// ListObjects are a Pages document of a numbered list: "One" and "Two"
+// at the first level, numbered, "Sub" at the second, a dash its bullet,
+// and "Three" at the first again, its list style's label kinds packed.
+func ListObjects() []Object {
+	text := "One\nTwo\nSub\nThree\n"
+	levels := Bytes(6, Msg(Bytes(1, Msg(Varint(1, 0), Varint(2, 0))), Bytes(1, Msg(Varint(1, 8), Varint(2, 1))), Bytes(1, Msg(Varint(1, 12), Varint(2, 0)))))
+	return []Object{
+		Obj(1, 10000, Ref(4, 10)),
+		Obj(10, 2001, Msg(Bytes(3, []byte(text)), levels, AttrTable(7, [2]uint64{0, 40}))),
+		Obj(40, 2023, Msg(Bytes(11, []byte{3, 2}), Varint(15, 0), Varint(15, 0), Bytes(16, []byte("1")), Bytes(16, []byte("–")))),
+	}
+}
+
+// StyledTableObjects are a Numbers document of a table of two rows and
+// two columns: its first cell's text in a cell style filled red,
+// centred down, ruled above, under a text style bold and centred, and a
+// grid line ruling the left of its second column, which leaves a cell
+// of no text styled.
+func StyledTableObjects() []Object {
+	red := Msg(Float(3, 1), Float(4, 0), Float(5, 0))
+	blue := Msg(Float(3, 0), Float(4, 0), Float(5, 1))
+	return []Object{
+		Obj(1, 1, Ref(1, 10)),
+		Obj(10, 2, Msg(Bytes(1, []byte("Styled")), Ref(2, 11))),
+		Obj(11, 6000, Ref(2, 12)),
+		Obj(12, 6001, Msg(Varint(6, 2), Varint(7, 2), Bytes(4, Msg(
+			Ref(4, 13), Ref(5, 14),
+			Bytes(3, Bytes(1, Msg(Varint(1, 1), Ref(2, 15)))),
+		)), Ref(49, 20))),
+		Obj(13, 6005, Msg(Varint(1, 1), Bytes(3, Msg(Varint(1, 0), Bytes(3, []byte("Head")))))),
+		Obj(14, 6005, Msg(Varint(1, 4), Bytes(3, Msg(Varint(1, 1), Ref(4, 16))), Bytes(3, Msg(Varint(1, 2), Ref(4, 17))))),
+		Obj(15, 6002, tileRow(0, true, cellRecord(3, 0x8|0x20|0x40, u32(0), u32(1), u32(2)))),
+		Obj(16, 6004, Bytes(11, Msg(Bytes(1, Bytes(1, red)), Varint(8, 1), Bytes(10, Msg(Bytes(1, blue), Float(2, 2)))))),
+		Obj(17, 2022, Msg(Bytes(11, Varint(1, 1)), Bytes(12, Varint(1, 2)))),
+		Obj(20, 6305, Ref(4, 21)),
+		Obj(21, 6306, Msg(Varint(1, 1), Bytes(2, Msg(Varint(1, 0), Varint(2, 2), Bytes(3, Msg(Bytes(1, blue), Float(2, 1))))))),
+	}
+}
+
+// ShapeSlideObjects are a Keynote document of one slide of shapes, each
+// filled red through a graphic style whose parent strokes it blue: a
+// rounded rectangle, a hexagon, a Bézier triangle, and in a group at
+// (100, 50) a shape at (10, 10) of its own.
+func ShapeSlideObjects() []Object {
+	red := Msg(Float(3, 1), Float(4, 0), Float(5, 0))
+	blue := Msg(Float(3, 0), Float(4, 0), Float(5, 1))
+	placement := func(x, y, w, h float32) []byte {
+		return Bytes(1, Msg(Bytes(1, Msg(Float(1, x), Float(2, y))), Bytes(2, Msg(Float(1, w), Float(2, h)))))
+	}
+	shape := func(x, y float32, path []byte) []byte {
+		return Bytes(1, Msg(Bytes(1, placement(x, y, 100, 80)), Ref(2, 40), Bytes(3, path)))
+	}
+	point := func(kind uint64, x, y float32) []byte {
+		return Bytes(1, Msg(Varint(1, kind), Bytes(2, Msg(Float(1, x), Float(2, y)))))
+	}
+	triangle := Bytes(5, Msg(Bytes(2, Msg(Float(1, 100), Float(2, 80))), Bytes(3, Msg(point(1, 0, 10), point(2, 5, 0), point(2, 10, 10), Bytes(1, Varint(1, 5))))))
+	return []Object{
+		Obj(1, 1, Ref(2, 20)),
+		Obj(20, 2, Msg(Bytes(3, Ref(1, 21)), Bytes(4, Msg(Float(1, 800), Float(2, 600))))),
+		Obj(21, 4, Ref(2, 22)),
+		Obj(22, 5, Msg(Ref(7, 30), Ref(7, 31), Ref(7, 32), Ref(7, 33))),
+		Obj(30, 2011, shape(10, 10, Bytes(4, Msg(Varint(1, 0), Float(2, 12))))),
+		Obj(31, 2011, shape(200, 10, Bytes(4, Msg(Varint(1, 1), Float(2, 6))))),
+		Obj(32, 2011, shape(400, 10, triangle)),
+		Obj(33, 3008, Msg(Bytes(1, placement(100, 50, 300, 300)), Ref(2, 34))),
+		Obj(34, 2011, shape(10, 10, Bytes(4, Msg(Varint(1, 0), Float(2, 0))))),
+		Obj(40, 2025, Bytes(1, Msg(Bytes(1, Ref(3, 41)), Bytes(11, Bytes(1, Bytes(1, red)))))),
+		Obj(41, 2025, Bytes(1, Bytes(11, Bytes(2, Msg(Bytes(1, blue), Float(2, 3)))))),
+	}
+}

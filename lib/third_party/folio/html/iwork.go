@@ -3,12 +3,14 @@ package html
 import (
 	"fmt"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/iwa"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // The parts an iWork document is made: a Pages document's body and its
@@ -51,8 +53,15 @@ func iworkHead(sheet string) string {
 // its runs spans in their characters' style, line breaks as br.
 func iworkParagraphs(b *strings.Builder, paras []iwa.Paragraph) {
 	for _, p := range paras {
-		b.WriteString(`<p style="` + iworkParagraphCSS(p.Style) + `">`)
-		if len(p.Runs) == 0 {
+		b.WriteString(`<p style="` + iworkParagraphCSS(p) + `">`)
+		if p.Label != "" {
+			css := ""
+			if len(p.Runs) > 0 {
+				css = iworkCharCSS(p.Runs[0].Style)
+			}
+			b.WriteString(`<span style="` + css + `">` + xmlText(p.Label) + "\u00a0</span>")
+		}
+		if len(p.Runs) == 0 && p.Label == "" {
 			b.WriteString("<br/>")
 		}
 		for _, r := range p.Runs {
@@ -77,8 +86,17 @@ func iworkParagraphs(b *strings.Builder, paras []iwa.Paragraph) {
 // iworkPx is points as CSS pixels.
 func iworkPx(pt float32) string { return px(round2(float64(pt) * ptPx)) }
 
-// iworkParagraphCSS is a paragraph style as CSS.
-func iworkParagraphCSS(s iwa.ParagraphStyle) string {
+// iworkListIndent is the points a level of a list indents its
+// paragraphs by, where their style says no indent.
+const iworkListIndent = 18
+
+// iworkParagraphCSS is a paragraph's style as CSS, a paragraph of a list
+// indented for its level where its style says no indent.
+func iworkParagraphCSS(p iwa.Paragraph) string {
+	s := p.Style
+	if p.Level > 0 && s.LeftIndent == 0 {
+		s.LeftIndent = float32(p.Level * iworkListIndent)
+	}
 	align := map[iwa.Align]string{iwa.AlignLeft: "left", iwa.AlignRight: "right", iwa.AlignCenter: "center", iwa.AlignJustify: "justify", iwa.AlignNatural: "start"}[s.Align]
 	return "text-align:" + align + ";margin:" + iworkPx(s.SpaceBefore) + "px " + iworkPx(s.RightIndent) + "px " + iworkPx(s.SpaceAfter) + "px " +
 		iworkPx(s.LeftIndent) + "px;text-indent:" + iworkPx(s.FirstIndent) + "px"
@@ -152,6 +170,8 @@ func iworkPages(d *iwa.Document) (*Document, error) {
 // right, its columns' widths and rows' heights.
 func iworkNumbers(d *iwa.Document) (*Document, error) {
 	parts := map[string][]byte{}
+	styles := &iworkStyles{at: map[string]int{}}
+	styles.xf(iwa.Cell{})
 	var sheets, rels strings.Builder
 	n := 0
 	for _, s := range d.Sheets {
@@ -165,7 +185,7 @@ func iworkNumbers(d *iwa.Document) (*Document, error) {
 				name += " – " + t.Name
 			}
 			id := strconv.Itoa(n)
-			parts["xl/worksheets/sheet"+id+".xml"] = []byte(iworkWorksheet(t))
+			parts["xl/worksheets/sheet"+id+".xml"] = []byte(iworkWorksheet(t, styles))
 			sheets.WriteString(`<sheet name="` + xmlAttr(name) + `" r:id="s` + id + `"/>`)
 			rels.WriteString(`<Relationship Id="s` + id + `" Target="worksheets/sheet` + id + `.xml"/>`)
 		}
@@ -175,9 +195,7 @@ func iworkNumbers(d *iwa.Document) (*Document, error) {
 	}
 	parts["xl/workbook.xml"] = []byte(`<workbook xmlns:r="` + relNS + `"><sheets>` + sheets.String() + "</sheets></workbook>")
 	parts["xl/_rels/workbook.xml.rels"] = []byte("<Relationships>" + rels.String() + "</Relationships>")
-	parts["xl/styles.xml"] = []byte(`<styleSheet><fonts><font/><font/></fonts><fills><fill><patternFill patternType="none"/></fill>` +
-		`<fill><patternFill patternType="none"/></fill></fills><borders><border/><border/></borders><cellXfs>` +
-		`<xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="1" borderId="1"><alignment horizontal="right"/></xf></cellXfs></styleSheet>`)
+	parts["xl/styles.xml"] = []byte(styles.part())
 	doc, err := openXLSX(&ooxml{mem: parts})
 	if err != nil {
 		return nil, err
@@ -187,7 +205,7 @@ func iworkNumbers(d *iwa.Document) (*Document, error) {
 }
 
 // iworkWorksheet is a table as a worksheet part.
-func iworkWorksheet(t iwa.Table) string {
+func iworkWorksheet(t iwa.Table, styles *iworkStyles) string {
 	g := newGridSheet(xlsxMaxRows, xlsxMaxCols)
 	for col, w := range t.ColWidths {
 		if w > 0 {
@@ -200,13 +218,108 @@ func iworkWorksheet(t iwa.Table) string {
 		}
 	}
 	for _, c := range t.Cells {
-		xf := 0
-		if c.Numeric {
-			xf = 1
+		cell := biffCell{col: c.Col, xf: styles.xf(c)}
+		if c.Text != "" {
+			cell.kind, cell.value = "inlineStr", "<is><t>"+xmlText(c.Text)+"</t></is>"
 		}
-		g.put(c.Row, biffCell{col: c.Col, xf: xf, kind: "inlineStr", value: "<is><t>" + xmlText(c.Text) + "</t></is>"})
+		g.put(c.Row, cell)
 	}
 	return g.part()
+}
+
+// iworkStyles are the cell formats a workbook's cells take, each made
+// once: its font, fill and border, and its alignment.
+type iworkStyles struct {
+	at                         map[string]int
+	fonts, fills, borders, xfs []string
+}
+
+// xf is the cell format of c: its text's characters, its fill, its
+// borders and its alignment (a number's right, where its style says
+// none).
+func (s *iworkStyles) xf(c iwa.Cell) int {
+	st := c.Style
+	var font strings.Builder
+	t := st.Text
+	if t.Bold {
+		font.WriteString("<b/>")
+	}
+	if t.Italic {
+		font.WriteString("<i/>")
+	}
+	if t.Underline {
+		font.WriteString(`<u val="single"/>`)
+	}
+	if t.Strike {
+		font.WriteString("<strike/>")
+	}
+	if t.Size > 0 {
+		font.WriteString(`<sz val="` + strconv.FormatFloat(round2(float64(t.Size)), 'f', -1, 64) + `"/>`)
+	}
+	if t.Color != nil {
+		font.WriteString(`<color rgb="` + iworkARGB(*t.Color) + `"/>`)
+	}
+	if t.Font != "" {
+		font.WriteString(`<name val="` + xmlAttr(t.Font) + `"/>`)
+	}
+	fill := `<fill><patternFill patternType="none"/></fill>`
+	if st.Fill != nil {
+		fill = `<fill><patternFill patternType="solid"><fgColor rgb="` + iworkARGB(*st.Fill) + `"/></patternFill></fill>`
+	}
+	var border strings.Builder
+	border.WriteString("<border>")
+	for _, side := range []struct {
+		name string
+		i    int
+	}{{"left", 3}, {"right", 1}, {"top", 0}, {"bottom", 2}} {
+		l := st.Border[side.i]
+		if l == nil {
+			continue
+		}
+		weight := "thin"
+		switch {
+		case l.Width > 2:
+			weight = "thick"
+		case l.Width > 1:
+			weight = "medium"
+		}
+		border.WriteString("<" + side.name + ` style="` + weight + `"><color rgb="` + iworkARGB(l.Color) + `"/></` + side.name + ">")
+	}
+	border.WriteString("</border>")
+	align := ""
+	switch {
+	case st.Aligned:
+		align = map[iwa.Align]string{iwa.AlignLeft: "left", iwa.AlignRight: "right", iwa.AlignCenter: "center", iwa.AlignJustify: "justify"}[st.Align]
+	case c.Numeric:
+		align = "right"
+	}
+	alignment := `<alignment vertical="` + map[iwa.VAlign]string{iwa.VAlignTop: "top", iwa.VAlignMiddle: "center", iwa.VAlignBottom: "bottom"}[st.VAlign] + `"`
+	if align != "" {
+		alignment += ` horizontal="` + align + `"`
+	}
+	alignment += "/>"
+	key := font.String() + "|" + fill + "|" + border.String() + "|" + alignment
+	if i, ok := s.at[key]; ok {
+		return i
+	}
+	i := len(s.xfs)
+	s.fonts = append(s.fonts, "<font>"+font.String()+"</font>")
+	s.fills = append(s.fills, fill)
+	s.borders = append(s.borders, border.String())
+	s.xfs = append(s.xfs, `<xf fontId="`+strconv.Itoa(i)+`" fillId="`+strconv.Itoa(i)+`" borderId="`+strconv.Itoa(i)+`">`+alignment+"</xf>")
+	s.at[key] = i
+	return i
+}
+
+// part is the styles part of the formats made.
+func (s *iworkStyles) part() string {
+	return "<styleSheet><fonts>" + strings.Join(s.fonts, "") + "</fonts><fills>" + strings.Join(s.fills, "") + "</fills><borders>" +
+		strings.Join(s.borders, "") + "</borders><cellXfs>" + strings.Join(s.xfs, "") + "</cellXfs></styleSheet>"
+}
+
+// iworkARGB is a colour as SpreadsheetML writes one, opaque.
+func iworkARGB(c iwa.Color) string {
+	return fmt.Sprintf("FF%02X%02X%02X", iworkByte(c.R), iworkByte(c.G), iworkByte(c.B))
 }
 
 // iworkKeynote lays out a Keynote document's slides at its slide size:
@@ -225,6 +338,16 @@ func iworkKeynote(d *iwa.Document) (*Document, error) {
 		}
 		var b strings.Builder
 		b.WriteString(iworkHead(pptxSheet) + `<div class="slide">`)
+		for j, sh := range s.Shapes {
+			drawing, box := iworkShapeSVG(sh)
+			if drawing == "" {
+				continue
+			}
+			name := iworkPicture + strconv.Itoa(i+1) + "-shape" + strconv.Itoa(j+1) + ".svg"
+			media[name] = []byte(drawing)
+			frame := iwa.Rect{X: sh.Frame.X + float32(box[0]), Y: sh.Frame.Y + float32(box[1]), Size: iwa.Size{W: float32(box[2]), H: float32(box[3])}}
+			b.WriteString(`<img class="shape" src="` + xmlAttr(name) + `" style="` + iworkFrame(frame) + `"/>`)
+		}
 		for j, p := range s.Pictures {
 			name := iworkPicture + strconv.Itoa(i+1) + "-" + strconv.Itoa(j+1) + path.Ext(p.Name)
 			media[name] = p.Data
@@ -246,7 +369,11 @@ func iworkKeynote(d *iwa.Document) (*Document, error) {
 	sheet := slidesSheet(w, h)
 	doc.manifest = append(doc.manifest, Item{Path: pptxSheet, Type: "text/css"})
 	for _, name := range slices.Sorted(maps.Keys(media)) {
-		doc.manifest = append(doc.manifest, Item{Path: name, Type: "image/" + strings.TrimPrefix(path.Ext(name), ".")})
+		kind := "image/" + strings.TrimPrefix(path.Ext(name), ".")
+		if path.Ext(name) == ".svg" {
+			kind = "image/svg+xml"
+		}
+		doc.manifest = append(doc.manifest, Item{Path: name, Type: kind})
 	}
 	doc.read = func(p string) ([]byte, error) {
 		if b, ok := pages[p]; ok {
@@ -283,4 +410,105 @@ func iworkTitle(s iwa.Slide, i int) string {
 		}
 	}
 	return "Slide " + strconv.Itoa(i+1)
+}
+
+// iworkPolygonPresets are the DrawingML presets of regular polygons by
+// their sides.
+var iworkPolygonPresets = map[int]string{3: "triangle", 5: "pentagon", 7: "heptagon", 10: "decagon", 12: "dodecagon"}
+
+// iworkShapeSVG is a Keynote shape drawn as an SVG drawing through the
+// DrawingML geometry the slides of presentations draw with: its preset
+// (a rectangle, a rounded one, a regular polygon, a four-pointed star,
+// an arrow), else its points or its own path, filled and stroked; and the box the drawing takes about
+// its frame's corner. A shape of no size draws nothing.
+func iworkShapeSVG(s iwa.Shape) (string, [4]float64) {
+	w, h := float64(s.Frame.W), float64(s.Frame.H)
+	if w <= 0 || h <= 0 {
+		return "", [4]float64{}
+	}
+	g := s.Geometry
+	var paths []geomPath
+	switch g.Kind {
+	case iwa.GeomRoundRect:
+		paths = presetPaths("roundRect", map[string]float64{"adj": math.Min(float64(g.Radius)/math.Min(w, h), 0.5) * 100000}, w, h)
+	case iwa.GeomPolygon:
+		if prst, ok := iworkPolygonPresets[g.Points]; ok {
+			paths = presetPaths(prst, nil, w, h)
+		} else {
+			paths = iworkRegular(g.Points, 1, w, h)
+		}
+	case iwa.GeomStar:
+		if g.Points == 4 {
+			paths = presetPaths("star4", map[string]float64{"adj": float64(g.Inner) * 50000}, w, h)
+		} else {
+			paths = iworkRegular(g.Points, float64(g.Inner), w, h)
+		}
+	case iwa.GeomArrow:
+		paths = presetPaths("rightArrow", nil, w, h)
+	case iwa.GeomDoubleArrow:
+		paths = presetPaths("leftRightArrow", nil, w, h)
+	case iwa.GeomPath:
+		var d strings.Builder
+		for _, c := range g.Path {
+			d.WriteByte(c.Op)
+			for k, v := range c.Pts {
+				if k > 0 {
+					d.WriteByte(' ')
+				}
+				d.WriteString(f2(float64(v)))
+			}
+		}
+		paths = []geomPath{{d: d.String(), filled: true, stroke: true}}
+	default:
+		paths = presetPaths("rect", nil, w, h)
+	}
+	fill, stroke, width := "none", "none", 0.0
+	if s.Fill != nil {
+		fill = fmt.Sprintf("#%02x%02x%02x", iworkByte(s.Fill.R), iworkByte(s.Fill.G), iworkByte(s.Fill.B))
+	}
+	if s.Stroke != nil {
+		stroke = fmt.Sprintf("#%02x%02x%02x", iworkByte(s.Stroke.Color.R), iworkByte(s.Stroke.Color.G), iworkByte(s.Stroke.Color.B))
+		width = float64(s.Stroke.Width)
+	}
+	box := [4]float64{-width / 2, -width / 2, w + width, h + width}
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(box[2]) + `" height="` + f2(box[3]) + `" viewBox="` + f2(box[0]) + " " + f2(box[1]) + " " + f2(box[2]) + " " + f2(box[3]) + `">`)
+	for _, p := range paths {
+		pf, ps := "none", "none"
+		if p.filled {
+			pf = fill
+		}
+		if p.stroke {
+			ps = stroke
+		}
+		b.WriteString(`<path d="` + p.d + `" fill="` + pf + `" stroke="` + ps + `" stroke-width="` + f2(width) + `"/>`)
+	}
+	b.WriteString("</svg>")
+	return b.String(), box
+}
+
+// iworkRegular is a regular polygon of n corners over a w by h box, a
+// star of n points where inner, the radius of its inner corners, is
+// under 1.
+func iworkRegular(n int, inner, w, h float64) []geomPath {
+	steps := n
+	if inner < 1 {
+		steps = 2 * n
+	}
+	var d strings.Builder
+	for i := range steps {
+		r := 1.0
+		if inner < 1 && i%2 == 1 {
+			r = inner
+		}
+		sin, cos := gomath.Sincos(float64(i) * 2 * math.Pi / float64(steps))
+		if i == 0 {
+			d.WriteString("M")
+		} else {
+			d.WriteString("L")
+		}
+		d.WriteString(f2(w/2+w/2*r*sin) + " " + f2(h/2-h/2*r*cos))
+	}
+	d.WriteString("Z")
+	return []geomPath{{d: d.String(), filled: true, stroke: true}}
 }

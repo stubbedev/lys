@@ -3,6 +3,7 @@ package iwa
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,11 +60,12 @@ func (d *docReading) numbers(m Msg) *Document {
 	return doc
 }
 
-// tableReading is a table being read: its lists of texts, formats and
-// formatted texts, by index.
+// tableReading is a table being read: its lists of texts, formats,
+// formatted texts and styles (of cells and of their text), by index.
 type tableReading struct {
 	texts, formatted map[uint64]string
 	formats          map[uint64]Msg
+	styles           map[uint64]uint64
 }
 
 // table reads the table model id: its size (fields 6 and 7), name (8),
@@ -86,7 +88,12 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 	if !ok {
 		return t, true
 	}
-	tr := tableReading{texts: map[uint64]string{}, formatted: map[uint64]string{}, formats: map[uint64]Msg{}}
+	tr := tableReading{texts: map[uint64]string{}, formatted: map[uint64]string{}, formats: map[uint64]Msg{}, styles: map[uint64]uint64{}}
+	d.dataList(grid, 5, func(i uint64, e Msg) {
+		if style, ok := d.ref(e, 4); ok {
+			tr.styles[i] = style
+		}
+	})
 	d.dataList(grid, 4, func(i uint64, e Msg) {
 		if s, ok := d.str(e, 3); ok {
 			tr.texts[i] = s
@@ -131,7 +138,152 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 			}
 		}
 	}
+	if lines, ok := d.ref(tm, 49); ok {
+		d.gridLines(&t, lines, cells)
+	}
 	return t, true
+}
+
+// The objects a table's cell styles and grid lines are kept in.
+const (
+	typeCellStyle = 6004
+	typeGridLines = 6305
+	typeGridLine  = 6306
+)
+
+// cellStyleOf is the style of a cell record: its cell style's fill,
+// vertical alignment and borders, and its text style's alignment and
+// characters, each from the table's style list.
+func (d *docReading) cellStyleOf(tr *tableReading, v cellValue) CellStyle {
+	var out CellStyle
+	if v.hasStyle {
+		if id, ok := tr.styles[v.style]; ok {
+			out = d.cellStyle(id, 0)
+		}
+	}
+	if v.hasPara {
+		if id, ok := tr.styles[v.paraStyle]; ok {
+			st := d.style(id, typeParagraphStyle)
+			out.Text = st.char.style()
+			if st.para.align != nil {
+				out.Align, out.Aligned = *st.para.align, true
+			}
+		}
+	}
+	return out
+}
+
+// cellStyle is the cell style id with its parents': its properties
+// (field 11) over its parent's, which its style information (field 1)
+// names (field 3): its fill (1, a colour in its field 1), vertical
+// alignment (8) and borders top, right, bottom and left (10 to 13).
+func (d *docReading) cellStyle(id uint64, depth int) CellStyle {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeCellStyle || depth > maxStyleDepth {
+		return CellStyle{}
+	}
+	var out CellStyle
+	if info, ok := d.sub(Msg(m.Data), 1); ok {
+		if parent, ok := d.ref(info, 3); ok && parent != id {
+			out = d.cellStyle(parent, depth+1)
+		}
+	}
+	props, ok := d.sub(Msg(m.Data), 11)
+	if !ok {
+		return out
+	}
+	if fill, ok := d.sub(props, 1); ok {
+		if c, ok := d.color(fill, 1); ok {
+			out.Fill = &c
+		}
+	}
+	if v, ok := d.uint(props, 8); ok && v <= 2 {
+		out.VAlign = VAlign(v)
+	}
+	for side := range 4 {
+		if s, ok := d.stroke(props, 10+side); ok {
+			out.Border[side] = &s
+		}
+	}
+	return out
+}
+
+// stroke is the line field n holds: its colour (1) and width (2).
+func (d *docReading) stroke(m Msg, n int) (Stroke, bool) {
+	s, ok := d.sub(m, n)
+	if !ok {
+		return Stroke{}, false
+	}
+	c, cok := d.color(s, 1)
+	w, wok := d.float(s, 2)
+	if !cok || !wok || w <= 0 {
+		return Stroke{}, false
+	}
+	return Stroke{Color: c, Width: w}, true
+}
+
+// gridLines lays the grid lines id over the table's cells' borders:
+// its lines (fields 4 to 7: the left and right of columns, the top and
+// bottom of rows), each a column or row (field 1) and its segments (2),
+// each a start (1), a length (2) and a line (3) along it.
+func (d *docReading) gridLines(t *Table, id uint64, cells *int) {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeGridLines {
+		return
+	}
+	at := make(map[[2]int]int, len(t.Cells))
+	for i, c := range t.Cells {
+		at[[2]int{c.Row, c.Col}] = i
+	}
+	sides := [4]int{3, 1, 0, 2}
+	for wh := range 4 {
+		vertical := wh < 2
+		for _, ref := range d.refs(Msg(m.Data), 4+wh) {
+			lm, ok := d.s.object(ref)
+			if !ok || lm.Type != typeGridLine {
+				continue
+			}
+			pos, ok := d.uint(Msg(lm.Data), 1)
+			if !ok || pos > MaxTableRows {
+				continue
+			}
+			for _, seg := range d.subs(Msg(lm.Data), 2) {
+				start, sok := d.uint(seg, 1)
+				n, nok := d.uint(seg, 2)
+				line, lok := d.stroke(seg, 3)
+				if !sok || !nok || !lok || start > MaxTableRows || n > MaxTableRows {
+					continue
+				}
+				for k := int(start); k < int(start+n); k++ {
+					row, col := k, int(pos)
+					if !vertical {
+						row, col = int(pos), k
+					}
+					if row >= t.Rows || col >= t.Cols {
+						break
+					}
+					i, ok := at[[2]int{row, col}]
+					if !ok {
+						if *cells >= MaxTableCells {
+							return
+						}
+						*cells++
+						i = len(t.Cells)
+						at[[2]int{row, col}] = i
+						t.Cells = append(t.Cells, Cell{Row: row, Col: col})
+					}
+					l := line
+					t.Cells[i].Style.Border[sides[wh]] = &l
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(t.Cells, func(a, b Cell) int {
+		if a.Row != b.Row {
+			return a.Row - b.Row
+		}
+		return a.Col - b.Col
+	})
 }
 
 // dataList calls fn with each entry of the data list field n of grid
@@ -207,8 +359,13 @@ func (d *docReading) tile(t *Table, tr *tableReading, id uint64, decal uint64, c
 					break
 				}
 			}
-			c, ok := tr.cell(data[off:end], current)
+			v, ok := parseCell(data[off:end], current)
 			if !ok {
+				continue
+			}
+			c, shows := tr.cell(v)
+			c.Style = d.cellStyleOf(tr, v)
+			if !shows && c.Style == (CellStyle{}) {
 				continue
 			}
 			c.Row, c.Col = intconv.Clamp[int](r+decal), col
@@ -269,15 +426,13 @@ type cellValue struct {
 	hasText, hasFormatted bool
 	format                uint64
 	hasFormat             bool
+	style, paraStyle      uint64
+	hasStyle, hasPara     bool
 }
 
-// cell is the cell record rec says, as text, false for one that shows
+// cell is the cell record v says, as text, false for one that shows
 // nothing.
-func (tr *tableReading) cell(rec []byte, current bool) (Cell, bool) {
-	v, ok := parseCell(rec, current)
-	if !ok {
-		return Cell{}, false
-	}
+func (tr *tableReading) cell(v cellValue) (Cell, bool) {
 	switch {
 	case v.hasFormatted:
 		s, ok := tr.formatted[v.formatted]
@@ -331,8 +486,8 @@ func parseCell(rec []byte, current bool) (cellValue, bool) {
 			}
 		}
 		skip := func() bool { _, ok := u32(); return ok }
-		take(0x2, skip)
-		take(0x80, skip)
+		take(0x2, func() bool { v.style, v.hasStyle = u32(); return v.hasStyle })
+		take(0x80, func() bool { v.paraStyle, v.hasPara = u32(); return v.hasPara })
 		take(0x800, skip)
 		take(0x400, skip)
 		take(0x4, func() bool { v.format, v.hasFormat = u32(); return v.hasFormat })
@@ -371,8 +526,8 @@ func parseCell(rec []byte, current bool) (cellValue, bool) {
 	}{
 		{0x8, &v.text, &v.hasText},
 		{0x10, &v.formatted, &v.hasFormatted},
-		{0x20, &skipped, &seen},
-		{0x40, &skipped, &seen},
+		{0x20, &v.style, &v.hasStyle},
+		{0x40, &v.paraStyle, &v.hasPara},
 		{0x80, &skipped, &seen},
 		{0x100, &skipped, &seen},
 		{0x200, &skipped, &seen},

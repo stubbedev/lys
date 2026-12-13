@@ -53,11 +53,14 @@ type Rect struct {
 	Size
 }
 
-// Paragraph is a paragraph of text: its style and its runs of
-// characters in their own.
+// Paragraph is a paragraph of text: its style, its runs of characters
+// in their own, and, in a list, its level (from 1, 0 for none) and the
+// label its level gives it ("" for none): a bullet or its number.
 type Paragraph struct {
 	Style ParagraphStyle
 	Runs  []Run
+	Level int
+	Label string
 }
 
 // Align is how a paragraph's lines are aligned.
@@ -117,19 +120,93 @@ type Table struct {
 }
 
 // Cell is a cell of a table: where it is, the text it shows, formatted
-// as its format says, and whether it holds a number (a number, a date,
-// a duration or a truth value), which aligns right.
+// as its format says, whether it holds a number (a number, a date, a
+// duration or a truth value), which aligns right, and its style.
 type Cell struct {
 	Row, Col int
 	Text     string
 	Numeric  bool
+	Style    CellStyle
 }
 
-// Slide is a Keynote slide: its text boxes and its pictures, in the
-// order they are drawn.
+// CellStyle is how a cell shows: its fill (nil for none), its vertical
+// alignment, its borders top, right, bottom and left (nil for none),
+// its text's characters and, where its style says (Aligned), its text's
+// alignment.
+type CellStyle struct {
+	Fill    *Color
+	VAlign  VAlign
+	Border  [4]*Stroke
+	Text    CharStyle
+	Align   Align
+	Aligned bool
+}
+
+// VAlign is where a cell's text sits.
+type VAlign uint8
+
+// The vertical alignments, as iWork numbers them.
+const (
+	VAlignTop VAlign = iota
+	VAlignMiddle
+	VAlignBottom
+)
+
+// Stroke is a line: its colour and its width in points.
+type Stroke struct {
+	Color Color
+	Width float32
+}
+
+// Slide is a Keynote slide: its shapes, its pictures and its text
+// boxes, each in the order they are drawn.
 type Slide struct {
-	Boxes    []Box
+	Shapes   []Shape
 	Pictures []Picture
+	Boxes    []Box
+}
+
+// Shape is a shape a slide draws: its frame, its geometry over it, its
+// fill and its line (nil for none).
+type Shape struct {
+	Frame    Rect
+	Geometry Geometry
+	Fill     *Color
+	Stroke   *Stroke
+}
+
+// GeometryKind is the outline a shape has.
+type GeometryKind uint8
+
+// The outlines: its frame's rectangle, a rectangle of rounded corners
+// (of Radius points), a regular polygon and a star (of Points points, a
+// star's inner points at Inner of its radius), an arrow pointing right
+// or both ways, and a path of its own.
+const (
+	GeomRect GeometryKind = iota
+	GeomRoundRect
+	GeomPolygon
+	GeomStar
+	GeomArrow
+	GeomDoubleArrow
+	GeomPath
+)
+
+// Geometry is a shape's outline over its frame.
+type Geometry struct {
+	Kind   GeometryKind
+	Radius float32
+	Points int
+	Inner  float32
+	Path   []PathCmd
+}
+
+// PathCmd is a command of a path, in points over its frame: a move to,
+// a line to (a point each), a cubic curve to (two control points and
+// its end), or a close (none).
+type PathCmd struct {
+	Op  byte
+	Pts []float32
 }
 
 // Box is a frame of text.

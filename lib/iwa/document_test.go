@@ -174,6 +174,9 @@ func FuzzRead(f *testing.F) {
 	f.Add(iwatest.Stream(iwatest.NumbersObjects()...))
 	objects, _ := iwatest.KeynoteObjects()
 	f.Add(iwatest.Stream(objects...))
+	f.Add(iwatest.Stream(iwatest.ListObjects()...))
+	f.Add(iwatest.Stream(iwatest.StyledTableObjects()...))
+	f.Add(iwatest.Stream(iwatest.ShapeSlideObjects()...))
 	f.Fuzz(func(t *testing.T, stream []byte) {
 		p := iwa.Parts{Names: []string{"Index/Document.iwa"}, Read: func(string) ([]byte, error) { return iwatest.Archive(stream, 1<<12), nil }}
 		s, err := iwa.Open(p)
@@ -184,4 +187,67 @@ func FuzzRead(f *testing.F) {
 			t.Fatalf("a failure of no kind the package defines: %v", err)
 		}
 	})
+}
+
+// A list's paragraphs take their level and their label: a number in the
+// level's format, counted on and restarted under a lower level, or the
+// level's bullet.
+func TestAListLabelsItsParagraphs(t *testing.T) {
+	d := read(t, parts(iwatest.ListObjects(), nil))
+	var got [][2]any
+	for _, p := range d.Body {
+		got = append(got, [2]any{p.Level, p.Label})
+	}
+	want := [][2]any{{1, "1."}, {1, "2."}, {2, "–"}, {1, "3."}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the paragraphs' levels and labels are %v, want %v", got, want)
+	}
+}
+
+// A table's cells take their style: a cell style's fill, vertical
+// alignment and borders, a text style's characters and alignment, and
+// the grid lines' borders, which style a cell of no text too.
+func TestATablesCellsTakeTheirStyle(t *testing.T) {
+	d := read(t, parts(iwatest.StyledTableObjects(), nil))
+	tb := d.Sheets[0].Tables[0]
+	if len(tb.Cells) != 3 {
+		t.Fatalf("the cells are %+v, want three", tb.Cells)
+	}
+	head := tb.Cells[0]
+	red, blue := iwa.Color{R: 1}, iwa.Color{B: 1}
+	if head.Text != "Head" || head.Style.Fill == nil || *head.Style.Fill != red || head.Style.VAlign != iwa.VAlignMiddle ||
+		head.Style.Border[0] == nil || *head.Style.Border[0] != (iwa.Stroke{Color: blue, Width: 2}) ||
+		!head.Style.Text.Bold || !head.Style.Aligned || head.Style.Align != iwa.AlignCenter {
+		t.Errorf("the head cell is %+v", head)
+	}
+	for _, c := range tb.Cells[1:] {
+		if c.Col != 1 || c.Text != "" || c.Style.Border[3] == nil || *c.Style.Border[3] != (iwa.Stroke{Color: blue, Width: 1}) {
+			t.Errorf("a cell the grid lines rule is %+v", c)
+		}
+	}
+}
+
+// A slide's shapes take their geometry, their graphic style's fill over
+// its parent's line, and a group's members its place.
+func TestASlidesShapesTakeTheirGeometryAndStyle(t *testing.T) {
+	d := read(t, parts(iwatest.ShapeSlideObjects(), nil))
+	shapes := d.Slides[0].Shapes
+	if len(shapes) != 4 {
+		t.Fatalf("the shapes are %+v, want four", shapes)
+	}
+	kinds := []iwa.GeometryKind{iwa.GeomRoundRect, iwa.GeomPolygon, iwa.GeomPath, iwa.GeomRoundRect}
+	for i, s := range shapes {
+		if s.Geometry.Kind != kinds[i] || s.Fill == nil || *s.Fill != (iwa.Color{R: 1}) || s.Stroke == nil || s.Stroke.Width != 3 {
+			t.Errorf("shape %d is %+v", i, s)
+		}
+	}
+	if shapes[0].Geometry.Radius != 12 || shapes[1].Geometry.Points != 6 {
+		t.Errorf("the rounded rectangle's radius is %v and the polygon's sides %d", shapes[0].Geometry.Radius, shapes[1].Geometry.Points)
+	}
+	if p := shapes[2].Geometry.Path; len(p) != 4 || p[2].Pts[0] != 100 || p[0].Pts[1] != 80 {
+		t.Errorf("the triangle's path is %+v, want it scaled to its 100 by 80 frame", p)
+	}
+	if f := shapes[3].Frame; f.X != 110 || f.Y != 60 {
+		t.Errorf("the grouped shape is at %+v, want its group's place added", f)
+	}
 }

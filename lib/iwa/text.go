@@ -1,6 +1,10 @@
 package iwa
 
 import (
+	"encoding/binary"
+	"fmt"
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -249,6 +253,232 @@ func styleAt(runs []styleRun, at *int, i int) resolvedStyle {
 	return runs[*at].style
 }
 
+// The object a list style is kept in.
+const typeListStyle = 2023
+
+// listStyle is what a list style says of each level's label: its kind
+// (none, a picture's bullet, a text bullet, a number), its bullet text
+// and its number format.
+type listStyle struct {
+	id      uint64
+	kinds   []uint64
+	bullets []string
+	numbers []uint64
+}
+
+// The kinds of a list level's label.
+const (
+	labelNone = iota
+	labelPicture
+	labelBullet
+	labelNumber
+)
+
+// listRun is where a list level and style begin in a text.
+type listRun struct {
+	at    int
+	level int
+	style *listStyle
+}
+
+// listsOf are the list levels (field 6, each a character and a level)
+// and list styles (field 7, each a character and a style) of a text,
+// merged in order of where they begin.
+func (d *docReading) listsOf(m Msg) []listRun {
+	var levels, styles []listRun
+	if t, ok := d.sub(m, 6); ok {
+		for _, e := range d.subs(t, 1) {
+			at, ok := d.uint(e, 1)
+			lv, _ := d.uint(e, 2)
+			if ok && at <= 1<<31 && lv < 16 {
+				levels = append(levels, listRun{at: int(at), level: int(lv)})
+			}
+		}
+	}
+	if t, ok := d.sub(m, 7); ok {
+		for _, e := range d.subs(t, 1) {
+			at, ok := d.uint(e, 1)
+			if !ok || at > 1<<31 {
+				continue
+			}
+			var st *listStyle
+			if id, ok := d.ref(e, 2); ok {
+				st = d.listStyle(id)
+			}
+			styles = append(styles, listRun{at: int(at), style: st})
+		}
+	}
+	var out []listRun
+	li, si := 0, 0
+	cur := listRun{}
+	for li < len(levels) || si < len(styles) {
+		at := math.MaxInt
+		if li < len(levels) {
+			at = levels[li].at
+		}
+		if si < len(styles) && styles[si].at < at {
+			at = styles[si].at
+		}
+		for li < len(levels) && levels[li].at == at {
+			cur.level = levels[li].level
+			li++
+		}
+		for si < len(styles) && styles[si].at == at {
+			cur.style = styles[si].style
+			si++
+		}
+		cur.at = at
+		out = append(out, cur)
+	}
+	return out
+}
+
+// listStyle is the list style id: its levels' label kinds (field 11),
+// bullets (16) and number formats (15).
+func (d *docReading) listStyle(id uint64) *listStyle {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeListStyle {
+		return nil
+	}
+	st := &listStyle{id: id, kinds: d.uints(Msg(m.Data), 11), numbers: d.uints(Msg(m.Data), 15)}
+	for _, f := range d.fields(Msg(m.Data), 16) {
+		if f.Wire == Bytes {
+			st.bullets = append(st.bullets, string(f.Data))
+		}
+	}
+	return st
+}
+
+// uints are the values of the repeated field n, packed or not.
+func (r *reading) uints(m Msg, n int) []uint64 {
+	var out []uint64
+	for _, f := range r.fields(m, n) {
+		switch f.Wire {
+		case Varint:
+			out = append(out, f.Value)
+		case Bytes:
+			for b := f.Data; len(b) > 0; {
+				v, k := binary.Uvarint(b)
+				if k <= 0 {
+					r.err = fmt.Errorf("%w: a packed field %d cut short", ErrInvalid, n)
+					return nil
+				}
+				out, b = append(out, v), b[k:]
+			}
+		}
+	}
+	return out
+}
+
+// listAt is the list level and style in force at character i.
+func listAt(runs []listRun, at *int, i int) listRun {
+	for *at+1 < len(runs) && runs[*at+1].at <= i {
+		*at++
+	}
+	if len(runs) == 0 || runs[*at].at > i {
+		return listRun{}
+	}
+	return runs[*at]
+}
+
+// listCounters count the paragraphs numbered at each level of each
+// list style.
+type listCounters map[uint64][]int
+
+// label is the level and label of a paragraph of the list l: its
+// level's bullet, or its number in its format, counted on from the
+// last paragraph at that level and restarting the levels under it;
+// none for a paragraph in no list, or at a level that labels nothing.
+func (c listCounters) label(l listRun) (int, string) {
+	st := l.style
+	if st == nil || l.level >= len(st.kinds) {
+		return 0, ""
+	}
+	counts := c[st.id]
+	if len(counts) <= l.level {
+		counts = append(counts, make([]int, l.level+1-len(counts))...)
+	}
+	counts[l.level]++
+	for k := l.level + 1; k < len(counts); k++ {
+		counts[k] = 0
+	}
+	c[st.id] = counts
+	switch st.kinds[l.level] {
+	case labelPicture:
+		return l.level + 1, "•"
+	case labelBullet:
+		if l.level < len(st.bullets) {
+			return l.level + 1, st.bullets[l.level]
+		}
+		return l.level + 1, "•"
+	case labelNumber:
+		format := uint64(0)
+		if l.level < len(st.numbers) {
+			format = st.numbers[l.level]
+		}
+		return l.level + 1, numberLabel(counts[l.level], format)
+	}
+	return l.level + 1, ""
+}
+
+// numberLabel is n in the number format: its kind (its third: arabic,
+// upper and lower roman, upper and lower letters) and the marks around
+// it (the rest: "1.", "(1)", "1)").
+func numberLabel(n int, format uint64) string {
+	var s string
+	switch format / 3 {
+	case 1:
+		s = roman(n)
+	case 2:
+		s = strings.ToLower(roman(n))
+	case 3:
+		s = letters(n)
+	case 4:
+		s = strings.ToLower(letters(n))
+	default:
+		s = strconv.Itoa(n)
+	}
+	switch format % 3 {
+	case 1:
+		return "(" + s + ")"
+	case 2:
+		return s + ")"
+	}
+	return s + "."
+}
+
+// roman is n in roman numerals, arabic past 3999.
+func roman(n int) string {
+	if n <= 0 || n > 3999 {
+		return strconv.Itoa(n)
+	}
+	var b strings.Builder
+	for _, p := range []struct {
+		v int
+		s string
+	}{{1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"}, {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"}} {
+		for n >= p.v {
+			b.WriteString(p.s)
+			n -= p.v
+		}
+	}
+	return b.String()
+}
+
+// letters is n as letters: A to Z, then AA.
+func letters(n int) string {
+	if n <= 0 {
+		return strconv.Itoa(n)
+	}
+	var out []byte
+	for n > 0 {
+		n--
+		out = append([]byte{byte('A' + n%26)}, out...)
+		n /= 26
+	}
+	return string(out)
+}
+
 // text is the paragraphs of the text storage id (a reference to one
 // followed): its text (field 3), each paragraph in the paragraph style
 // its table (field 5) gives from where it begins, its characters in
@@ -281,6 +511,9 @@ func (d *docReading) storage(m Msg) []Paragraph {
 	text, _ := d.str(m, 3)
 	paras := d.runsOf(m, 5, typeParagraphStyle)
 	chars := d.runsOf(m, 8, typeCharacterStyle)
+	lists := d.listsOf(m)
+	lAt := 0
+	counters := listCounters{}
 	var out []Paragraph
 	var cur Paragraph
 	var run strings.Builder
@@ -303,6 +536,7 @@ func (d *docReading) storage(m Msg) []Paragraph {
 		ps := styleAt(paras, &pAt, i)
 		if !open {
 			cur.Style, open = ps.para.style(), true
+			cur.Level, cur.Label = counters.label(listAt(lists, &lAt, i))
 		}
 		switch r {
 		case '\n', 4, 5, 12, 0x2029:
