@@ -119,8 +119,8 @@ func writeFrame(conn net.Conn, f ServerFrame) {
 // then the terminal frame and close.
 func (s *Server) serve(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
-	reader := bufio.NewReaderSize(conn, 64*1024)
-	line, err := reader.ReadString('\n')
+	client := clientConn{Conn: conn, reader: bufio.NewReaderSize(conn, 64*1024)}
+	line, err := client.reader.ReadString('\n')
 	if err != nil && strings.TrimSpace(line) == "" {
 		return
 	}
@@ -141,12 +141,19 @@ func (s *Server) serve(conn net.Conn) {
 	sess, reply := NewSession(s.ids.Add(1), options, open.Replace, rows)
 	s.handler.Open(sess)
 	writeFrame(conn, ServerFrame{Type: FrameOpened})
-	s.pump(sess, reader, rows, reply, conn)
+	s.pump(sess, client, rows, reply)
+}
+
+// clientConn is a client's connection with the buffered reader its
+// frames are read through.
+type clientConn struct {
+	net.Conn
+	reader *bufio.Reader
 }
 
 // pump feeds client frames into the session until the terminal frame
 // arrives or the client goes away.
-func (s *Server) pump(sess *Session, reader *bufio.Reader, rows chan []string, reply <-chan ServerFrame, conn net.Conn) {
+func (s *Server) pump(sess *Session, conn clientConn, rows chan []string, reply <-chan ServerFrame) {
 	lines := make(chan string)
 	gone := make(chan struct{})
 	done := make(chan struct{})
@@ -154,7 +161,7 @@ func (s *Server) pump(sess *Session, reader *bufio.Reader, rows chan []string, r
 	go func() {
 		defer close(gone)
 		for {
-			line, err := reader.ReadString('\n')
+			line, err := conn.reader.ReadString('\n')
 			if strings.TrimSpace(line) != "" {
 				select {
 				case lines <- line:
