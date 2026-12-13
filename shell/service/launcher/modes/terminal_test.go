@@ -64,7 +64,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	r := NewRun(DefaultRunConfig(testSpawner(t), testTerminal()), h)
+	r := NewRun(testRunConfig(t), h)
 	if st := r.Load(bg); len(st.Items) != 1 {
 		t.Fatalf("items = %+v, want the one program on the path", st.Items)
 	}
@@ -81,7 +81,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 func TestRunInATerminalUsesTheConfiguredOne(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg := testRunConfig(t)
 	cfg.Terminal = launcher.FindTerminal("term", os.Getenv)
 	r := NewRun(cfg, nil)
 	r.commands = []string{"mytool"}

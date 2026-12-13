@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -18,7 +19,7 @@ func TestASessionsFontAndStyleOverrideTheConfiguredLook(t *testing.T) {
 	close(rows)
 	look := func(opts launcheripc.SessionOptions) launcherview.Look {
 		opts.Dmenu = true
-		return buildSession(opts, cfg, rows, setupDeps{}).ui.look
+		return buildSession(opts, cfg, rows, setupDeps{getenv: os.Getenv}).ui.look
 	}
 	if got := look(launcheripc.SessionOptions{}); got.Font != "Inter 12" || got.Style != "" {
 		t.Errorf("no options = font %q style %q, want the configured font alone", got.Font, got.Style)
@@ -40,7 +41,7 @@ func TestBuildSessionResolvesTheUI(t *testing.T) {
 	opts := launcheripc.SessionOptions{Dmenu: true, Lines: &lines, Location: &loc, KeepRight: true, Prompt: new("pick")}
 	rows := make(chan []string)
 	close(rows)
-	setup := buildSession(opts, cfg, rows, setupDeps{})
+	setup := buildSession(opts, cfg, rows, setupDeps{getenv: os.Getenv})
 	if len(setup.modes) != 1 || setup.modes[0].Name() != "dmenu" {
 		t.Fatalf("modes = %v", setup.modes)
 	}
@@ -57,7 +58,7 @@ func TestBuildSessionResolvesTheUI(t *testing.T) {
 	// An out-of-range rofi location keeps the configured one.
 	bad := uint8(200)
 	opts.Location = &bad
-	if got := buildSession(opts, cfg, rows, setupDeps{}).ui.look.Location; got != cfg.Launcher.Location {
+	if got := buildSession(opts, cfg, rows, setupDeps{getenv: os.Getenv}).ui.look.Location; got != cfg.Launcher.Location {
 		t.Errorf("bad location = %s", got)
 	}
 }

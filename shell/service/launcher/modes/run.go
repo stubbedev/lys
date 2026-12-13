@@ -63,6 +63,8 @@ type RunConfig struct {
 	ShellCommand string
 	// ListCommand adds its stdout lines as entries.
 	ListCommand string
+	// Path is the search path the executables are listed from ($PATH).
+	Path string
 	// Terminal finds the terminal emulator (launcher.FindTerminal).
 	Terminal launcher.TerminalFinder
 	// MaxHistory caps the recorded history.
@@ -120,7 +122,7 @@ func (r *Run) execute(command, rendered string) {
 // Load lists the $PATH executables (plus the list command's lines),
 // recently used first, then alphabetically.
 func (r *Run) Load(ctx context.Context) launcher.ModeState {
-	names := scanPath(ctx)
+	names := scanPath(ctx, r.cfg.Path)
 	if ctx.Err() != nil {
 		return launcher.ModeState{Prompt: "run"}
 	}
@@ -196,10 +198,10 @@ func orderByRecent(names map[string]bool, recent []string) []string {
 	return append(ordered, rest...)
 }
 
-// scanPath collects the executable file names on $PATH.
-func scanPath(ctx context.Context) map[string]bool {
+// scanPath collects the executable file names on the search path path.
+func scanPath(ctx context.Context, path string) map[string]bool {
 	names := map[string]bool{}
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+	for _, dir := range filepath.SplitList(path) {
 		collectExecutables(ctx, dir, names)
 	}
 	return names
@@ -219,7 +221,7 @@ func collectExecutables(ctx context.Context, dir string, names map[string]bool) 
 		if ctx.Err() != nil {
 			return
 		}
-		st, err := os.Stat(filepath.Join(dir, e.Name())) //nolint:gosec // a PATH directory listing
+		st, err := os.Stat(filepath.Join(dir, e.Name()))
 		if err != nil || !st.Mode().IsRegular() || st.Mode()&0o111 == 0 {
 			continue
 		}

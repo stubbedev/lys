@@ -16,7 +16,7 @@ import (
 
 func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 	cfg := config.Defaults()
-	deps := setupDeps{vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
+	deps := setupDeps{getenv: os.Getenv, vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
 	aliases := []string{VaultModeName, "windowcd", "recursivebrowser"}
 	for _, name := range config.LauncherBuiltinModes {
 		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, deps)
@@ -51,7 +51,7 @@ func combiOf(t *testing.T, cfg *config.Config, deps setupDeps) *modes.Combi {
 
 func TestCombiFindsFilesUnlessTheSettingTurnsThemOff(t *testing.T) {
 	cfg := config.Defaults()
-	deps := setupDeps{files: emptyFiles}
+	deps := setupDeps{getenv: os.Getenv, files: emptyFiles}
 	if !combiOf(t, cfg, deps).Restricts("files") {
 		t.Error("the default combi has no files")
 	}
@@ -68,7 +68,7 @@ func TestCombiFindsFilesUnlessTheSettingTurnsThemOff(t *testing.T) {
 
 func TestCombiWithoutAFileIndexLeavesFilesOut(t *testing.T) {
 	cfg := config.Defaults()
-	if combiOf(t, cfg, setupDeps{files: func() modes.FileIndex { return nil }}).Restricts("files") {
+	if combiOf(t, cfg, setupDeps{getenv: os.Getenv, files: func() modes.FileIndex { return nil }}).Restricts("files") {
 		t.Error("combi offers files with no index to search")
 	}
 }
@@ -85,11 +85,11 @@ func TestTheWindowModesSwitchThroughTheWindowsTheyAreGiven(t *testing.T) {
 	cfg := config.Defaults()
 	given := listedWindows{{ID: "1", Title: "given", OnCurrentWorkspace: true}}
 	for _, name := range []string{"window", "windowcd"} {
-		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{windows: given})
+		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{getenv: os.Getenv, windows: given})
 		if items := m.Load(context.Background()).Items; len(items) != 1 {
 			t.Errorf("%s lists %d windows, want the one given", name, len(items))
 		}
-		if items := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{}).Load(context.Background()).Items; len(items) != 0 {
+		if items := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{getenv: os.Getenv}).Load(context.Background()).Items; len(items) != 0 {
 			t.Errorf("%s without windows lists %d", name, len(items))
 		}
 	}

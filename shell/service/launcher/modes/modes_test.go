@@ -27,6 +27,7 @@ import (
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 	"github.com/stubbedev/lys/shell/service/mango"
 )
 
@@ -197,8 +198,9 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 		return nil, errors.New("the history of an ended session")
 	}, time.Now)
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg := testRunConfig(t)
 	cfg.ListCommand = "touch " + listed
+	cfg.Path = dir
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
 	if got := NewRun(cfg, h).Load(ctx); len(got.Items) != 0 {
@@ -210,7 +212,9 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 	if _, err := os.Stat(listed); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("an ended session's load ran the list command: %v", err)
 	}
-	live := NewRun(DefaultRunConfig(testSpawner(t), testTerminal()), nil)
+	liveCfg := testRunConfig(t)
+	liveCfg.Path = dir
+	live := NewRun(liveCfg, nil)
 	live.Load(bg)
 	if !slices.Contains(live.commands, "mytool") {
 		t.Errorf("a live session's load listed %v, want mytool among them", live.commands)
@@ -230,7 +234,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg := testRunConfig(t)
 	cfg.RunCommand = "true {cmd}"
 	cfg.IgnoredPrefixes = []string{"secret"}
 	r := NewRun(cfg, h)
@@ -1128,6 +1132,14 @@ func TestCalcResultsKeepTenDecimalsShownAndPlain(t *testing.T) {
 	}
 }
 
+// testRunConfig is the run mode's defaults over the test's environment:
+// its terminal and its search path.
+func testRunConfig(t *testing.T) RunConfig {
+	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg.Path = os.Getenv("PATH")
+	return cfg
+}
+
 // testTerminal finds the terminal in the test's environment.
 func testTerminal() launcher.TerminalFinder { return launcher.FindTerminal("", os.Getenv) }
 
@@ -1155,5 +1167,18 @@ func TestTheFileBrowserAndSSHReadTheHomeTheyAreGivenNotTheEnvironment(t *testing
 	items := NewSSH(ssh, nil).Load(bg).Items
 	if len(items) != 1 || items[0].Display != "given-box" {
 		t.Errorf("ssh lists %v, want the given home's host", items)
+	}
+}
+
+func TestTheRunModeListsTheSearchPathItIsGivenNotTheEnvironments(t *testing.T) {
+	launchertest.OnlyOnPath(t, "fromenv")
+	given := t.TempDir()
+	fdtest.WriteExecutable(t, filepath.Join(given, "given"), []byte("#!/bin/sh\n"))
+	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg.Path = given
+	r := NewRun(cfg, nil)
+	r.Load(bg)
+	if !slices.Equal(r.commands, []string{"given"}) {
+		t.Errorf("the run mode lists %v, want only the given path's program", r.commands)
 	}
 }

@@ -402,6 +402,7 @@ func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps s
 func runConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.RunConfig {
 	return modes.RunConfig{
 		Spawner:         deps.spawner,
+		Path:            deps.getenv("PATH"),
 		RunCommand:      deref(opts.RunCommand, l.Run.RunCommand),
 		ShellCommand:    deref(opts.RunShellCommand, l.Run.ShellCommand),
 		ListCommand:     deref(opts.RunListCommand, l.Run.ListCommand),
