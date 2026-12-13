@@ -6818,6 +6818,7 @@
       "crypto/sha1",
       "crypto/sha256",
       "crypto/x509",
+      "embed",
       "encoding/asn1",
       "encoding/base64",
       "encoding/binary",
@@ -6852,6 +6853,9 @@
       "unicode",
       "unicode/utf16",
       "unicode/utf8"
+    ],
+    "embeds": [
+      "lib/third_party/folio/html/tablestyles.xml"
     ],
     "testImports": [
       "lib/cfb/cfbtest",
