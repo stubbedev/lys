@@ -41,14 +41,28 @@ func fadeOrDrop(pass *frame, from int, a float32) {
 	}
 }
 
+type overviewCanvas struct {
+	pass *frame
+	o    *output.Output
+	p    float64
+}
+
+func (d overviewCanvas) in() float32 {
+	return fadeStep(d.p)
+}
+
+type overviewLabel struct {
+	text string
+	icon *shell.Icon
+}
+
 func (c *Compositor) drawOverview(pass *frame, o *output.Output, v *overviewView, shown []*surface.Surface) ([]*surface.Surface, error) {
-	ov := c.overview
-	p := ov.progress.At(c.frameTime)
-	in := fadeStep(p)
+	d := overviewCanvas{pass: pass, o: o, p: c.overview.progress.At(c.frameTime)}
+	in := d.in()
 	shown = c.drawLayers(pass, o, belowWindows, shown)
 	pass.background = len(pass.ops)
 	pass.sharedBlur = true
-	c.drawOverviewBackdrop(pass, o, in)
+	c.drawOverviewBackdrop(d)
 	from := len(pass.ops)
 	shown = c.drawLayers(pass, o, aboveWindows, shown)
 	fadeOrDrop(pass, from, 1-in)
@@ -60,12 +74,12 @@ func (c *Compositor) drawOverview(pass *frame, o *output.Output, v *overviewView
 	if c.switches[o] == nil {
 		v.leaving = nil
 	}
-	c.drawOverviewPane(pass, o, v, p, in)
-	if err := c.drawOverviewText(pass, o, v, p, in); err != nil {
+	c.drawOverviewPane(d, v)
+	if err := c.drawOverviewText(d, v); err != nil {
 		return shown, err
 	}
-	shown = c.drawOverviewEntries(pass, o, v, p, shown)
-	c.drawOverviewStrip(pass, o, v, p, in)
+	shown = c.drawOverviewEntries(d, v, shown)
+	c.drawOverviewStrip(d, v)
 	c.drawClosing(pass, o, windowLevel)
 	if in > 0 {
 		for _, t := range v.spaces {
@@ -74,10 +88,10 @@ func (c *Compositor) drawOverview(pass *frame, o *output.Output, v *overviewView
 			}
 		}
 	}
-	if err := c.drawOverviewSelection(pass, o, v, p, in); err != nil {
+	if err := c.drawOverviewSelection(d, v); err != nil {
 		return shown, err
 	}
-	shown = c.drawOverviewDragged(pass, o, p, shown)
+	shown = c.drawOverviewDragged(d, shown)
 	if err := c.evictLabels(o); err != nil {
 		return shown, err
 	}
@@ -88,25 +102,26 @@ func isOverlay(l *shell.LayerSurface) bool {
 	return l.Current().Layer == overlay[0]
 }
 
-func (c *Compositor) drawOverviewBackdrop(pass *frame, o *output.Output, in float32) {
+func (c *Compositor) drawOverviewBackdrop(d overviewCanvas) {
+	in := d.in()
 	if in <= 0 {
 		return
 	}
-	bounds := image.Rectangle{Max: o.PixelSize()}
+	bounds := image.Rectangle{Max: d.o.PixelSize()}
 	if c.overviewStyle.Blur {
-		c.drawBlur(pass, o, glassDraw{shape: c.sceneOf(o).blurs.one(bounds), extent: bounds, alpha: in, look: &overviewGlass, mica: true})
+		c.drawBlur(d.pass, d.o, glassDraw{shape: c.sceneOf(d.o).blurs.one(bounds), extent: bounds, alpha: in, look: &overviewGlass, mica: true})
 	}
-	if d := c.overviewStyle.Dim; d > 0 {
-		pass.FillRect(bounds, render.Straight{A: uint8(math.Round(float64(d * in * 0xff)))}.Premultiply())
+	if dim := c.overviewStyle.Dim; dim > 0 {
+		d.pass.FillRect(bounds, render.Straight{A: uint8(math.Round(float64(dim * in * 0xff)))}.Premultiply())
 	}
 }
 
-func (c *Compositor) drawOverviewEntries(pass *frame, o *output.Output, v *overviewView, p float64, shown []*surface.Surface) []*surface.Surface {
-	sw := c.switches[o]
+func (c *Compositor) drawOverviewEntries(d overviewCanvas, v *overviewView, shown []*surface.Surface) []*surface.Surface {
+	sw := c.switches[d.o]
 	if sw != nil && len(v.leaving) > 0 {
 		out, _ := sw.viewOf(v.left)
 		for _, e := range v.leaving {
-			shown = c.drawOverviewEntry(pass, o, e, p, out, shown)
+			shown = c.drawOverviewEntry(d, e, out, shown)
 		}
 	}
 	view := identity
@@ -117,46 +132,47 @@ func (c *Compositor) drawOverviewEntries(pass *frame, o *output.Output, v *overv
 		if pr := c.overview.press; pr != nil && pr.dragging && pr.item == e.item {
 			continue
 		}
-		shown = c.drawOverviewEntry(pass, o, e, p, view, shown)
+		shown = c.drawOverviewEntry(d, e, view, shown)
 	}
 	return shown
 }
 
-func (c *Compositor) drawOverviewEntry(pass *frame, o *output.Output, e overviewEntry, p float64, v view, shown []*surface.Surface) []*surface.Surface {
+func (c *Compositor) drawOverviewEntry(d overviewCanvas, e overviewEntry, v view, shown []*surface.Surface) []*surface.Surface {
 	w := e.w
 	alpha := w.fade.At(c.frameTime) * v.alpha * e.item.fade.At(c.frameTime)
 	if !e.front {
-		alpha *= float64(fadeStep(p))
+		alpha *= float64(d.in())
 	}
 	if alpha <= 0 {
 		return shown
 	}
-	return c.drawOverviewWindow(pass, o, w, v.rect(e.rect(o, p, c.frameTime), o.Logical()), p, alpha, shown)
+	return c.drawOverviewWindow(d, w, windowPaint{at: v.rect(e.rect(d.o, d.p, c.frameTime), d.o.Logical()), alpha: alpha, border: wholeBorder{}}, shown)
 }
 
-func (c *Compositor) drawOverviewWindow(pass *frame, o *output.Output, w *window, at image.Rectangle, p, alpha float64, shown []*surface.Surface) []*surface.Surface {
+func (c *Compositor) drawOverviewWindow(d overviewCanvas, w *window, wp windowPaint, shown []*surface.Surface) []*surface.Surface {
+	pass, o, at := d.pass, d.o, wp.at
 	if !c.drawable(w.top.Surface()) {
 		r := deviceRect(o, at)
-		pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), float32(alpha)), render.Mask{Keep: render.RoundRect{Rect: r, Radius: deviceLength(o, overviewRadius)}})
+		pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), float32(wp.alpha)), render.Mask{Keep: render.RoundRect{Rect: r, Radius: deviceLength(o, overviewRadius)}})
 		return shown
 	}
 	painted := len(pass.ops)
-	shown = c.paintWindow(pass, o, w, windowPaint{at: at, alpha: alpha, border: wholeBorder{}}, shown)
+	shown = c.paintWindow(pass, o, w, wp, shown)
 	if undecorated(w.layer) && c.decor.Rounding > 0 {
-		pass.roundBare(painted, deviceRect(o, at), deviceLength(o, c.decor.Rounding)*fadeStep(p))
+		pass.roundBare(painted, deviceRect(o, at), deviceLength(o, c.decor.Rounding)*d.in())
 	}
 	from := len(pass.ops)
 	shown = c.drawOwnPopups(pass, o, w, shown)
 	if at != w.tile {
 		pass.remap(from, deviceRect(o, w.tile), deviceRect(o, at))
 	}
-	if alpha < 1 {
-		pass.fade(from, float32(alpha))
+	if wp.alpha < 1 {
+		pass.fade(from, float32(wp.alpha))
 	}
 	return shown
 }
 
-func (c *Compositor) drawOverviewDragged(pass *frame, o *output.Output, p float64, shown []*surface.Surface) []*surface.Surface {
+func (c *Compositor) drawOverviewDragged(d overviewCanvas, shown []*surface.Surface) []*surface.Surface {
 	pr := c.overview.press
 	if pr == nil || !pr.dragging {
 		return shown
@@ -166,11 +182,11 @@ func (c *Compositor) drawOverviewDragged(pass *frame, o *output.Output, p float6
 			if e.item != pr.item {
 				continue
 			}
-			at := e.rect(from, p, c.frameTime)
-			if !at.Overlaps(o.Logical()) {
+			at := e.rect(from, d.p, c.frameTime)
+			if !at.Overlaps(d.o.Logical()) {
 				continue
 			}
-			shown = c.drawOverviewWindow(pass, o, e.w, at, p, e.w.fade.At(c.frameTime), shown)
+			shown = c.drawOverviewWindow(d, e.w, windowPaint{at: at, alpha: e.w.fade.At(c.frameTime), border: wholeBorder{}}, shown)
 		}
 	}
 	return shown
@@ -184,19 +200,20 @@ func overviewPane(o *output.Output, v *overviewView, p float64) image.Rectangle 
 	return stripSlide(o, v.spaces[0].rect.Union(v.plus).Inset(-overviewTrayPad), p)
 }
 
-func (c *Compositor) drawOverviewPane(pass *frame, o *output.Output, v *overviewView, p float64, in float32) {
-	if in <= 0 || v.plus.Empty() || len(v.spaces) == 0 {
+func (c *Compositor) drawOverviewPane(d overviewCanvas, v *overviewView) {
+	if d.in() <= 0 || v.plus.Empty() || len(v.spaces) == 0 {
 		return
 	}
-	pane := overviewPane(o, v, p)
-	c.drawOverviewGlass(pass, o, deviceRect(o, pane), deviceLength(o, overviewRadius+overviewTrayPad), in)
+	pane := overviewPane(d.o, v, d.p)
+	c.drawOverviewGlass(d, deviceRect(d.o, pane), deviceLength(d.o, overviewRadius+overviewTrayPad))
 }
 
-func (c *Compositor) drawOverviewStrip(pass *frame, o *output.Output, v *overviewView, p float64, in float32) {
+func (c *Compositor) drawOverviewStrip(d overviewCanvas, v *overviewView) {
+	pass, o, in := d.pass, d.o, d.in()
 	if in <= 0 {
 		return
 	}
-	slide := func(r image.Rectangle) image.Rectangle { return stripSlide(o, r, p) }
+	slide := func(r image.Rectangle) image.Rectangle { return stripSlide(o, r, d.p) }
 	radius := deviceLength(o, overviewRadius)
 	for _, t := range v.spaces {
 		if t.rect.Empty() {
@@ -211,16 +228,16 @@ func (c *Compositor) drawOverviewStrip(pass *frame, o *output.Output, v *overvie
 			continue
 		}
 		pass.ops = append(pass.ops, t.op(dst, radius, in))
-		c.drawOverviewRim(pass, o, dst, radius, in)
+		c.drawOverviewRim(d, dst, radius)
 		if t.id == v.workspace {
-			c.drawOverviewRing(pass, o, slide(t.rect), radius, in)
+			c.drawOverviewRing(d, slide(t.rect), radius)
 		}
 	}
 	if v.plus.Empty() {
 		return
 	}
 	dst := deviceRect(o, slide(v.plus))
-	c.drawOverviewGlass(pass, o, dst, radius, in)
+	c.drawOverviewGlass(d, dst, radius)
 	arm := max(o.Scale().ToDevice(overviewPlusArm), 1)
 	span := min(dst.Dx(), dst.Dy()) / 4
 	mid := dst.Min.Add(dst.Size().Div(2))
@@ -233,19 +250,19 @@ func (c *Compositor) overviewInk(strength, in float32) render.Color {
 	return scaleColor(c.decor.Tab.Inactive.Text.Premultiply(), strength*in)
 }
 
-func (c *Compositor) drawOverviewGlass(pass *frame, o *output.Output, r image.Rectangle, radius, in float32) {
-	pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), overviewGlassTint*in), render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}})
-	c.drawOverviewRim(pass, o, r, radius, in)
+func (c *Compositor) drawOverviewGlass(d overviewCanvas, r image.Rectangle, radius float32) {
+	d.pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), overviewGlassTint*d.in()), render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}})
+	c.drawOverviewRim(d, r, radius)
 }
 
-func (c *Compositor) drawOverviewRim(pass *frame, o *output.Output, r image.Rectangle, radius, in float32) {
-	pass.fillMasked(r, c.overviewInk(overviewRimStrength, in), insetRing(render.RoundRect{Rect: r, Radius: radius}, max(o.Scale().ToDevice(1), 1)))
+func (c *Compositor) drawOverviewRim(d overviewCanvas, r image.Rectangle, radius float32) {
+	d.pass.fillMasked(r, c.overviewInk(overviewRimStrength, d.in()), insetRing(render.RoundRect{Rect: r, Radius: radius}, max(d.o.Scale().ToDevice(1), 1)))
 }
 
-func (c *Compositor) drawOverviewRing(pass *frame, o *output.Output, r image.Rectangle, radius, a float32) {
-	gap, width := o.Scale().ToDevice(overviewRingGap), o.Scale().ToDevice(overviewRingWidth)
-	ring := outsetRing(render.RoundRect{Rect: deviceRect(o, r).Inset(-gap), Radius: radius + float32(gap)}, width)
-	c.paintBorder(pass, c.decor.ActiveBorder, ring, a)
+func (c *Compositor) drawOverviewRing(d overviewCanvas, r image.Rectangle, radius float32) {
+	gap, width := d.o.Scale().ToDevice(overviewRingGap), d.o.Scale().ToDevice(overviewRingWidth)
+	ring := outsetRing(render.RoundRect{Rect: deviceRect(d.o, r).Inset(-gap), Radius: radius + float32(gap)}, width)
+	c.paintBorder(d.pass, c.decor.ActiveBorder, ring, d.in())
 }
 
 func (c *Compositor) redrawThumb(o *output.Output) error {
@@ -303,13 +320,8 @@ func (c *Compositor) thumbFilter(o *output.Output, v *overviewView, size image.P
 	return nil
 }
 
-func (c *Compositor) drawThumbMembers(f *frame, o *output.Output, members []thumbMember, fullscreen bool, shown []*surface.Surface) []*surface.Surface {
-	for _, m := range members {
-		if m.fullscreen == fullscreen {
-			shown = c.drawClippedTree(f, o, m.w.top.Surface(), c.windowOrigin(m.w), shown, c.windowMask(o, m.w), c.opacity(m.w))
-		}
-	}
-	return shown
+func (c *Compositor) drawThumbMember(f *frame, o *output.Output, m thumbMember, shown []*surface.Surface) []*surface.Surface {
+	return c.drawClippedTree(f, o, m.w.top.Surface(), c.windowOrigin(m.w), shown, c.windowMask(o, m.w), c.opacity(m.w))
 }
 
 func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overviewThumb) error {
@@ -324,11 +336,21 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 	for e := range c.layersAt(o, belowWindows) {
 		c.drawTree(f, o, e.surface.Surface(), flat(e.bounds().Min), nil)
 	}
-	shown := c.drawThumbMembers(f, o, t.members, false, t.surfaces[:0])
+	shown := t.surfaces[:0]
+	for _, m := range t.members {
+		if !m.fullscreen {
+			shown = c.drawThumbMember(f, o, m, shown)
+		}
+	}
 	for e := range c.layersAt(o, aboveWindows) {
 		c.drawTree(f, o, e.surface.Surface(), flat(e.bounds().Min), nil)
 	}
-	t.surfaces = c.drawThumbMembers(f, o, t.members, true, shown)
+	for _, m := range t.members {
+		if m.fullscreen {
+			shown = c.drawThumbMember(f, o, m, shown)
+		}
+	}
+	t.surfaces = shown
 	if err := c.thumbFilter(o, v, size); err != nil {
 		return err
 	}
@@ -371,37 +393,44 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 	return nil
 }
 
-func (c *Compositor) drawOverviewSelection(pass *frame, o *output.Output, v *overviewView, p float64, in float32) error {
-	if in <= 0 {
+func (c *Compositor) drawOverviewSelection(d overviewCanvas, v *overviewView) error {
+	if d.in() <= 0 || c.overview.selected == nil {
 		return nil
 	}
-	switch t := c.overview.selected.(type) {
-	case overviewWindow:
-		for _, e := range v.order {
-			if e.w != t.w {
-				continue
-			}
-			r := e.rect(o, p, c.frameTime)
-			c.drawOverviewRing(pass, o, r, deviceLength(o, c.decor.Rounding), in)
-			dev := deviceRect(o, r)
-			return c.drawOverviewLabel(pass, o, t.w.top.Title(), t.w.top.Icon(), dev.Max.Y-o.Scale().ToDevice(overviewLabelHeight+overviewLabelGap), dev, in)
+	return c.overview.selected.drawSelected(c, d, v)
+}
+
+func (t overviewWindow) drawSelected(c *Compositor, d overviewCanvas, v *overviewView) error {
+	for _, e := range v.order {
+		if e.w != t.w {
+			continue
 		}
-	case overviewSpace:
-		if t.t.o == o {
-			return c.drawOverviewHover(pass, o, t.t.rect, t.t.label, in)
-		}
-	case overviewPlus:
-		if t.v == v {
-			return c.drawOverviewHover(pass, o, v.plus, "New workspace", in)
-		}
+		r := e.rect(d.o, d.p, c.frameTime)
+		c.drawOverviewRing(d, r, deviceLength(d.o, c.decor.Rounding))
+		dev := deviceRect(d.o, r)
+		return c.drawOverviewLabel(d, overviewLabel{text: t.w.top.Title(), icon: t.w.top.Icon()}, dev.Max.Y-d.o.Scale().ToDevice(overviewLabelHeight+overviewLabelGap), dev)
 	}
 	return nil
 }
 
-func (c *Compositor) drawOverviewHover(pass *frame, o *output.Output, r image.Rectangle, text string, in float32) error {
-	dev := deviceRect(o, r)
-	pass.fillMasked(dev, c.overviewInk(overviewHoverInk, in), render.Mask{Keep: render.RoundRect{Rect: dev, Radius: deviceLength(o, overviewRadius)}})
-	return c.drawOverviewLabel(pass, o, text, nil, dev.Max.Y+o.Scale().ToDevice(overviewLabelGap), dev, in)
+func (t overviewSpace) drawSelected(c *Compositor, d overviewCanvas, _ *overviewView) error {
+	if t.t.o != d.o {
+		return nil
+	}
+	return c.drawOverviewHover(d, t.t.rect, t.t.label)
+}
+
+func (t overviewPlus) drawSelected(c *Compositor, d overviewCanvas, v *overviewView) error {
+	if t.v != v {
+		return nil
+	}
+	return c.drawOverviewHover(d, v.plus, "New workspace")
+}
+
+func (c *Compositor) drawOverviewHover(d overviewCanvas, r image.Rectangle, text string) error {
+	dev := deviceRect(d.o, r)
+	d.pass.fillMasked(dev, c.overviewInk(overviewHoverInk, d.in()), render.Mask{Keep: render.RoundRect{Rect: dev, Radius: deviceLength(d.o, overviewRadius)}})
+	return c.drawOverviewLabel(d, overviewLabel{text: text}, dev.Max.Y+d.o.Scale().ToDevice(overviewLabelGap), dev)
 }
 
 func (c *Compositor) overviewLabelWidth(text string, px int) int {
@@ -420,19 +449,20 @@ func (c *Compositor) overviewLabelWidth(text string, px int) int {
 	return w
 }
 
-func (c *Compositor) drawOverviewLabel(pass *frame, o *output.Output, text string, icon *shell.Icon, y int, under image.Rectangle, in float32) error {
-	if text == "" {
+func (c *Compositor) drawOverviewLabel(d overviewCanvas, l overviewLabel, y int, under image.Rectangle) error {
+	if l.text == "" {
 		return nil
 	}
+	o := d.o
 	s := o.Scale()
 	px, pad, h := s.ToDevice(overviewLabelPx), s.ToDevice(c.decor.Tab.TextPadding), s.ToDevice(overviewLabelHeight)
-	w := c.overviewLabelWidth(text, px) + 2*pad
-	if icon != nil {
+	w := c.overviewLabelWidth(l.text, px) + 2*pad
+	if l.icon != nil {
 		w += h
 	}
 	screen := o.PixelSize()
 	w = min(w, screen.X/2)
-	tex := c.label(o, labelKey{text: text, icon: icon, theme: c.icons, size: image.Pt(w, h), px: px, colors: c.decor.Tab.Active}, labelSlot{})
+	tex := c.label(o, labelKey{text: l.text, icon: l.icon, theme: c.icons, size: image.Pt(w, h), px: px, colors: c.decor.Tab.Active}, labelSlot{})
 	if tex == nil {
 		return nil
 	}
@@ -440,22 +470,22 @@ func (c *Compositor) drawOverviewLabel(pass *frame, o *output.Output, text strin
 	x = min(max(x, 0), screen.X-w)
 	dst := image.Rect(x, y, x+w, y+h)
 	size := tex.Size()
-	pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), dst: dst, alpha: in, mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: float32(h) / 2}}})
+	d.pass.ops = append(d.pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), dst: dst, alpha: d.in(), mask: render.Mask{Keep: render.RoundRect{Rect: dst, Radius: float32(h) / 2}}})
 	return nil
 }
 
-func (c *Compositor) drawOverviewText(pass *frame, o *output.Output, v *overviewView, p float64, in float32) error {
-	if in <= 0 {
+func (c *Compositor) drawOverviewText(d overviewCanvas, v *overviewView) error {
+	if d.in() <= 0 {
 		return nil
 	}
 	var errs error
 	for _, g := range v.groups {
-		dev := deviceRect(o, g.rect)
-		errs = errors.Join(errs, c.drawOverviewLabel(pass, o, g.label, nil, dev.Min.Y, dev, in))
+		dev := deviceRect(d.o, g.rect)
+		errs = errors.Join(errs, c.drawOverviewLabel(d, overviewLabel{text: g.label}, dev.Min.Y, dev))
 	}
 	if q := c.overview.query; q != "" && len(v.spaces) > 0 {
-		dev := deviceRect(o, overviewPane(o, v, p))
-		errs = errors.Join(errs, c.drawOverviewLabel(pass, o, q, nil, dev.Max.Y-o.Scale().ToDevice(overviewLabelHeight+overviewTrayPad/2), dev, in))
+		dev := deviceRect(d.o, overviewPane(d.o, v, d.p))
+		errs = errors.Join(errs, c.drawOverviewLabel(d, overviewLabel{text: q}, dev.Max.Y-d.o.Scale().ToDevice(overviewLabelHeight+overviewTrayPad/2), dev))
 	}
 	return errs
 }

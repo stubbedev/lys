@@ -78,15 +78,8 @@ func (c *Compositor) holdTargetAt(p point) holdTarget {
 		return holdTarget{}
 	}
 	if c.overviewHolds() {
-		switch t := c.overviewTargetAt(p).(type) {
-		case overviewSpace:
-			if active, ok := c.wm.ActiveOn(t.t.o.Backend().Name()); !ok || active != t.t.id {
-				return holdTarget{kind: holdSpace, o: t.t.o, space: t.t.id}
-			}
-		case overviewWindow:
-			if c.drag != nil {
-				return holdTarget{kind: holdTile, o: o, w: t.w}
-			}
+		if t := c.overviewTargetAt(p); t != nil {
+			return t.holdOver(c, o)
 		}
 		return holdTarget{}
 	}

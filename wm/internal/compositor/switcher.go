@@ -279,7 +279,8 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 		strip = strip.Union(t.rect)
 	}
 	radius := deviceLength(o, overviewRadius)
-	c.drawOverviewGlass(pass, o, deviceRect(o, strip.Inset(-switcherPad)), deviceLength(o, overviewRadius+switcherPad), 1)
+	d := overviewCanvas{pass: pass, o: o, p: 1}
+	c.drawOverviewGlass(d, deviceRect(o, strip.Inset(-switcherPad)), deviceLength(o, overviewRadius+switcherPad))
 	for _, t := range sw.thumbs {
 		dst := deviceRect(o, t.rect)
 		shown = append(shown, t.surfaces...)
@@ -292,9 +293,9 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 		pass.ops = append(pass.ops, op)
 	}
 	sel := sw.thumbs[sw.at]
-	c.drawOverviewRing(pass, o, sel.rect, radius, 1)
+	c.drawOverviewRing(d, sel.rect, radius)
 	dev := deviceRect(o, sel.rect)
-	return shown, c.drawOverviewLabel(pass, o, sel.w.top.Title(), sel.w.top.Icon(), dev.Max.Y+o.Scale().ToDevice(overviewLabelGap), dev, 1)
+	return shown, c.drawOverviewLabel(d, overviewLabel{text: sel.w.top.Title(), icon: sel.w.top.Icon()}, dev.Max.Y+o.Scale().ToDevice(overviewLabelGap), dev)
 }
 
 func (c *Compositor) switcherKey(keysym uint32) (bool, error) {

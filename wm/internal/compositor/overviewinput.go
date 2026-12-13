@@ -97,8 +97,8 @@ func (c *Compositor) overviewPressed(by dragInput, at point) error {
 		return nil
 	}
 	pr := &overviewPress{by: by, at: at, target: c.overviewTargetAt(at)}
-	if t, ok := pr.target.(overviewWindow); ok {
-		pr.item = c.overviewItemOf(t.w)
+	if w, ok := overviewWindowOf(pr.target); ok {
+		pr.item = c.overviewItemOf(w)
 	}
 	ov.press = pr
 	return nil
@@ -171,37 +171,55 @@ func (c *Compositor) overviewDrop(pr *overviewPress, at point) error {
 	now := c.clock()
 	it := pr.item
 	home := c.overviewItemOutput(it)
-	s := c.wm
-	var dest wm.WorkspaceID
-	var err error
-	onThumb := false
-	switch t := c.overviewTargetAt(at).(type) {
-	case overviewSpace:
-		dest, onThumb = t.t.id, true
-	case overviewPlus:
-		if s, err = s.FocusOutput(t.v.output.Backend().Name()); err != nil {
+	drop := thumbDrop{state: c.wm}
+	if t := c.overviewTargetAt(at); t != nil {
+		var err error
+		if drop, err = t.dropOnto(c.wm); err != nil {
 			return err
 		}
-		dest, onThumb = s.UnusedWorkspace(), true
-	default:
+	}
+	if !drop.onThumb {
 		if id, ok := c.overviewGroupAt(at); ok {
-			dest = id
+			drop.dest = id
 		} else if o := c.outputAt(at); o != nil && o != home {
-			dest, _ = s.ActiveOn(o.Backend().Name())
+			drop.dest, _ = drop.state.ActiveOn(o.Backend().Name())
 		}
 	}
 	current, _ := c.wm.WorkspaceOf(it.root.id)
-	if dest == 0 || dest == current {
+	if drop.dest == 0 || drop.dest == current {
 		it.slot.Set(it.goal, now, c.animations.Curve(anim.Overview))
 		return c.scheduleAll()
 	}
-	if s, err = c.overviewCarry(it, s, dest, now); err != nil {
+	s, err := c.overviewCarry(it, drop.state, drop.dest, now)
+	if err != nil {
 		return err
 	}
-	if !onThumb {
+	if !drop.onThumb {
 		return c.update(s, nil)
 	}
-	return c.flyInto(it.root, c.outputAt(at), s, dest, ov.carried.at, now)
+	return c.flyInto(it.root, c.outputAt(at), s, drop.dest, ov.carried.at, now)
+}
+
+type thumbDrop struct {
+	state   wm.State
+	dest    wm.WorkspaceID
+	onThumb bool
+}
+
+func (overviewWindow) dropOnto(s wm.State) (thumbDrop, error) {
+	return thumbDrop{state: s}, nil
+}
+
+func (t overviewSpace) dropOnto(s wm.State) (thumbDrop, error) {
+	return thumbDrop{state: s, dest: t.t.id, onThumb: true}, nil
+}
+
+func (t overviewPlus) dropOnto(s wm.State) (thumbDrop, error) {
+	s, err := s.FocusOutput(t.v.output.Backend().Name())
+	if err != nil {
+		return thumbDrop{}, err
+	}
+	return thumbDrop{state: s, dest: s.UnusedWorkspace(), onThumb: true}, nil
 }
 
 func (c *Compositor) overviewCarry(it *overviewItem, s wm.State, dest wm.WorkspaceID, now time.Duration) (wm.State, error) {
@@ -215,12 +233,19 @@ func (c *Compositor) overviewCarry(it *overviewItem, s wm.State, dest wm.Workspa
 	return s, nil
 }
 
+func overviewWindowOf(t overviewTarget) (*window, bool) {
+	if t == nil {
+		return nil, false
+	}
+	return t.window()
+}
+
 func (c *Compositor) overviewMoveSelected(d wm.Direction) error {
-	t, ok := c.overview.selected.(overviewWindow)
+	w, ok := overviewWindowOf(c.overview.selected)
 	if !ok {
 		return nil
 	}
-	it := c.overviewItemOf(t.w)
+	it := c.overviewItemOf(w)
 	if it == nil {
 		return nil
 	}
@@ -316,8 +341,8 @@ func (c *Compositor) overviewTargets() ([]overviewTarget, []image.Rectangle) {
 
 func (c *Compositor) overviewSelectedRoot() overviewTarget {
 	selected := c.overview.selected
-	if t, ok := selected.(overviewWindow); ok {
-		if it := c.overviewItemOf(t.w); it != nil {
+	if w, ok := overviewWindowOf(selected); ok {
+		if it := c.overviewItemOf(w); it != nil {
 			return overviewWindow{it.root}
 		}
 	}
@@ -328,7 +353,7 @@ func (c *Compositor) overviewCycle(by int) error {
 	targets, _ := c.overviewTargets()
 	windows := make([]overviewTarget, 0, len(targets))
 	for _, t := range targets {
-		if _, ok := t.(overviewWindow); ok {
+		if _, ok := t.window(); ok {
 			windows = append(windows, t)
 		}
 	}
@@ -344,11 +369,11 @@ func (c *Compositor) overviewCycle(by int) error {
 }
 
 func (c *Compositor) overviewCloseSelected() error {
-	t, ok := c.overview.selected.(overviewWindow)
+	w, ok := overviewWindowOf(c.overview.selected)
 	if !ok {
 		return nil
 	}
-	return errors.Join(c.overviewCycle(1), t.w.top.close())
+	return errors.Join(c.overviewCycle(1), w.top.close())
 }
 
 func (c *Compositor) overviewStep(d wm.Direction) error {
@@ -357,7 +382,7 @@ func (c *Compositor) overviewStep(d wm.Direction) error {
 	from := slices.Index(targets, c.overviewSelectedRoot())
 	if from < 0 {
 		for _, t := range targets {
-			if _, ok := t.(overviewWindow); ok {
+			if _, ok := t.window(); ok {
 				ov.selected = t
 				return c.scheduleAll()
 			}
@@ -365,11 +390,11 @@ func (c *Compositor) overviewStep(d wm.Direction) error {
 		return nil
 	}
 	next, ok := wm.OverviewNeighbour(rects, from, d)
-	if t, onWindow := targets[from].(overviewWindow); onWindow {
-		_, toWindow := targets[next].(overviewWindow)
+	if w, onWindow := targets[from].window(); onWindow {
+		_, toWindow := targets[next].window()
 		switch {
 		case d == wm.Down && !ok && !ov.rules().ofApp:
-			return c.setOverviewScope(wm.OverviewApp, t.w.top.AppID())
+			return c.setOverviewScope(wm.OverviewApp, w.top.AppID())
 		case d == wm.Up && (!ok || !toWindow) && ov.rules().ofApp:
 			return c.setOverviewScope(ov.back, ov.app)
 		}

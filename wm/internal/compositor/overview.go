@@ -32,6 +32,10 @@ func DefaultOverviewStyle() OverviewStyle {
 type overviewTarget interface {
 	live(c *Compositor) bool
 	activate(c *Compositor) error
+	window() (*window, bool)
+	drawSelected(c *Compositor, d overviewCanvas, v *overviewView) error
+	holdOver(c *Compositor, o *output.Output) holdTarget
+	dropOnto(s wm.State) (thumbDrop, error)
 }
 
 type (
@@ -53,6 +57,28 @@ func (t overviewSpace) live(c *Compositor) bool {
 func (t overviewPlus) live(c *Compositor) bool {
 	return c.overview.views[t.v.output] == t.v
 }
+
+func (t overviewWindow) window() (*window, bool) { return t.w, true }
+
+func (overviewSpace) window() (*window, bool) { return nil, false }
+
+func (overviewPlus) window() (*window, bool) { return nil, false }
+
+func (t overviewWindow) holdOver(c *Compositor, o *output.Output) holdTarget {
+	if c.drag == nil {
+		return holdTarget{}
+	}
+	return holdTarget{kind: holdTile, o: o, w: t.w}
+}
+
+func (t overviewSpace) holdOver(c *Compositor, _ *output.Output) holdTarget {
+	if active, ok := c.wm.ActiveOn(t.t.o.Backend().Name()); ok && active == t.t.id {
+		return holdTarget{}
+	}
+	return holdTarget{kind: holdSpace, o: t.t.o, space: t.t.id}
+}
+
+func (overviewPlus) holdOver(*Compositor, *output.Output) holdTarget { return holdTarget{} }
 
 func (t overviewWindow) activate(c *Compositor) error {
 	if err := c.activate(t.w, wm.FocusOther); err != nil {
@@ -285,7 +311,7 @@ func (c *Compositor) prepareOverview() error {
 			continue
 		}
 		c.prepareOverviewBackdrop(o)
-		errs = append(errs, c.drawOverviewSelection(&c.overview.scratch, o, v, 1, 1), c.prepareActiveThumb(o, v))
+		errs = append(errs, c.drawOverviewSelection(overviewCanvas{pass: &c.overview.scratch, o: o, p: 1}, v), c.prepareActiveThumb(o, v))
 	}
 	return errors.Join(errs...)
 }
@@ -301,7 +327,7 @@ func (c *Compositor) prepareOverviewBackdrop(o *output.Output) {
 	c.drawLayers(f, o, belowWindows, nil)
 	f.background = len(f.ops)
 	f.sharedBlur = true
-	c.drawOverviewBackdrop(f, o, 1)
+	c.drawOverviewBackdrop(overviewCanvas{pass: f, o: o, p: 1})
 	c.resolveBlurs(o, f, 0, nil)
 }
 
