@@ -339,7 +339,7 @@ func (s source) load(accent render.Straight) (loaded, error) {
 	if err != nil {
 		return loaded{}, err
 	}
-	file, err := config.ParseLayers(accent, layers...)
+	file, err := config.ParseLayers(accent, config.Host{ReadFile: os.ReadFile, Home: s.getenv("HOME")}, layers...)
 	if err != nil {
 		return loaded{}, err
 	}

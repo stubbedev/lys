@@ -417,7 +417,7 @@ func TestSettingTheShadowColourAloneAlsoMovesTheInactiveOne(t *testing.T) {
 func TestEveryPublishedDefaultIsWhatTheConfigGetsWithoutTheKey(t *testing.T) {
 	for _, accent := range []render.Straight{compositor.DefaultAccent, {R: 0x12, G: 0x34, B: 0x56, A: 0xff}} {
 		parse := func(data []byte) (Config, error) {
-			return ParseLayers(accent, Layer{Source: SourceConfig, File: "schema.yaml", Data: data})
+			return ParseLayers(accent, noFiles, Layer{Source: SourceConfig, File: "schema.yaml", Data: data})
 		}
 		for _, path := range slices.Sorted(maps.Keys(annotations())) {
 			def := annotations()[path].def

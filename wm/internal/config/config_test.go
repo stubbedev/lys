@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -455,8 +455,8 @@ func TestTheBuiltInConfigPressesLysShellsGlobalShortcuts(t *testing.T) {
 }
 
 func TestOutputShadersResolveAgainstTheConfig(t *testing.T) {
-	t.Setenv("HOME", "/home/me")
-	cfg, err := Parse("/etc/lys/wm.yaml", []byte("outputs:\n  - match: '*'\n    shader: grade.frag\n  - match: A\n    shader: /abs.frag\n  - match: B\n    shader: ~/mine.frag\n"))
+	home := Host{ReadFile: noFiles.ReadFile, Home: "/home/me"}
+	cfg, err := ParseLayers(compositor.DefaultAccent, home, Layer{Source: SourceConfig, File: "/etc/lys/wm.yaml", Data: []byte("outputs:\n  - match: '*'\n    shader: grade.frag\n  - match: A\n    shader: /abs.frag\n  - match: B\n    shader: ~/mine.frag\n")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -963,7 +963,7 @@ func TestTheDesktopAccentColoursTheFocusUnlessTheConfigNamesAColour(t *testing.T
 	desktop := render.Straight{R: 0x12, G: 0x34, B: 0x56, A: 0xff}
 	parse := func(t *testing.T, text string) Config {
 		t.Helper()
-		cfg, err := ParseLayers(desktop, Layer{Source: SourceConfig, File: "t.yaml", Data: []byte(text)})
+		cfg, err := ParseLayers(desktop, noFiles, Layer{Source: SourceConfig, File: "t.yaml", Data: []byte(text)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1344,28 +1344,40 @@ layer_rules:
 }
 
 func TestAnOutputsICCProfile(t *testing.T) {
-	dir := t.TempDir()
 	good, err := os.ReadFile("../harness/testdata/display-p3.icc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(os.WriteFile(filepath.Join(dir, "p3.icc"), good, 0o600), os.WriteFile(filepath.Join(dir, "lut.icc"), []byte("not a matrix-shaper profile"), 0o600)); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := Parse(filepath.Join(dir, "config.yaml"), []byte("outputs:\n  - match: DP-1\n    icc: p3.icc\n  - match: DP-2\n    icc: lut.icc\n"))
+	files := map[string][]byte{"/etc/lys/p3.icc": good, "/etc/lys/lut.icc": []byte("not a matrix-shaper profile"), "/home/me/wide.icc": good}
+	host := Host{Home: "/home/me", ReadFile: func(path string) ([]byte, error) {
+		if data, ok := files[path]; ok {
+			return data, nil
+		}
+		return nil, fmt.Errorf("open %s: %w", path, fs.ErrNotExist)
+	}}
+	cfg, err := ParseLayers(compositor.DefaultAccent, host, Layer{Source: SourceConfig, File: "/etc/lys/config.yaml", Data: []byte("outputs:\n  - match: DP-1\n    icc: p3.icc\n  - match: DP-2\n    icc: lut.icc\n  - match: DP-3\n    icc: ~/wide.icc\n  - match: DP-4\n    icc: gone.icc\n")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := cfg.Outputs.Named[0]; r.ICC == nil || r.ICC.Primaries.G.Y < 0.65 || r.ICCPath != filepath.Join(dir, "p3.icc") {
-		t.Errorf("a Display P3 profile gave %+v from %q", r.ICC, r.ICCPath)
+	for i, path := range []string{"/etc/lys/p3.icc", "/home/me/wide.icc"} {
+		if r := cfg.Outputs.Named[i*2]; r.ICC == nil || r.ICC.Primaries.G.Y < 0.65 || r.ICCPath != path {
+			t.Errorf("a Display P3 profile at %s gave %+v from %q", path, r.ICC, r.ICCPath)
+		}
 	}
-	if r := cfg.Outputs.Named[1]; r.ICC != nil {
-		t.Errorf("a profile ParseICC cannot read gave %+v", r.ICC)
+	for _, i := range []int{1, 3} {
+		if r := cfg.Outputs.Named[i]; r.ICC != nil {
+			t.Errorf("output rule %d: a profile that cannot be read gave %+v", i, r.ICC)
+		}
 	}
-	if !slices.ContainsFunc(cfg.Warnings, func(w error) bool {
-		return strings.Contains(w.Error(), "lut.icc") && strings.Contains(w.Error(), "stays sRGB")
-	}) {
-		t.Errorf("the unreadable profile was not named in a warning: %v", cfg.Warnings)
+	for _, name := range []string{"lut.icc", "gone.icc"} {
+		if !slices.ContainsFunc(cfg.Warnings, func(w error) bool {
+			return strings.Contains(w.Error(), name) && strings.Contains(w.Error(), "stays sRGB")
+		}) {
+			t.Errorf("the unreadable profile %s was not named in a warning: %v", name, cfg.Warnings)
+		}
+	}
+	if _, err := ParseLayers(compositor.DefaultAccent, Host{ReadFile: host.ReadFile}, Layer{Source: SourceConfig, File: "/etc/lys/config.yaml", Data: []byte("outputs:\n  - match: DP-3\n    icc: ~/wide.icc\n")}); err == nil || !strings.Contains(err.Error(), "the home directory is not known") {
+		t.Errorf("a home-relative profile without a home parsed with %v", err)
 	}
 }
 

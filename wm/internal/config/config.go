@@ -790,8 +790,14 @@ func rgb(v uint32) render.Straight {
 	return render.Straight{R: b[1], G: b[2], B: b[3], A: 0xff}
 }
 
+type Host struct {
+	ReadFile func(path string) ([]byte, error)
+	Home     string
+}
+
 type parser struct {
 	layered
+	host     Host
 	palette  map[string]render.Straight
 	errs     []error
 	warnings []error
@@ -1343,7 +1349,7 @@ func (p *parser) profile(a At[string], key string) (*colorspace.Description, str
 	if path == "" {
 		return nil, ""
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // the profile the config names
+	data, err := p.host.ReadFile(path)
 	if err != nil {
 		p.warn(a.Line, key, "%v; the output stays sRGB", err)
 		return nil, ""
@@ -1362,12 +1368,11 @@ func (p *parser) filePath(a At[string], key, what string) string {
 		return ""
 	}
 	if rest, ok := strings.CutPrefix(a.V, "~/"); ok {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			p.fail(a.Line, key, "%q: %v", a.V, err)
+		if p.host.Home == "" {
+			p.fail(a.Line, key, "%q: the home directory is not known", a.V)
 			return ""
 		}
-		return filepath.Join(home, rest)
+		return filepath.Join(p.host.Home, rest)
 	}
 	if filepath.IsAbs(a.V) {
 		return a.V
@@ -1931,16 +1936,19 @@ func (p *parser) decor(raw rawConfig, def compositor.Decor) compositor.Decor {
 }
 
 func Parse(file string, data []byte) (Config, error) {
-	return ParseLayers(compositor.DefaultAccent, Layer{Source: SourceConfig, File: file, Data: data})
+	return ParseLayers(compositor.DefaultAccent, Host{ReadFile: os.ReadFile}, Layer{Source: SourceConfig, File: file, Data: data})
 }
 
-func ParseLayers(accent render.Straight, layers ...Layer) (Config, error) {
+func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, error) {
+	if host.ReadFile == nil {
+		return Config{}, errors.New("config: Host.ReadFile is required")
+	}
 	doc, l, err := merged(layers)
 	if err != nil {
 		return Config{}, err
 	}
 	file := l.files[0]
-	p := &parser{layered: l, palette: map[string]render.Straight{}}
+	p := &parser{layered: l, host: host, palette: map[string]render.Straight{}}
 	p.unknownKeys(doc, reflect.TypeFor[rawConfig](), "")
 	var raw rawConfig
 	if doc.Kind != 0 {
