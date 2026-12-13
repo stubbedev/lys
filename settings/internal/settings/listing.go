@@ -189,17 +189,13 @@ func iniValue(path, section, key string) string {
 	return ""
 }
 
-func (h host) themes(cursors bool) []choice {
+func (h host) themes(holds func(theme, index string) bool) []choice {
 	var out []choice
 	for _, dir := range xcursor.SearchPath(h.env) {
 		for _, e := range entries(dir) {
 			theme := filepath.Join(dir, e.Name())
 			index := filepath.Join(theme, "index.theme")
-			if cursors {
-				if info, err := os.Stat(filepath.Join(theme, "cursors")); err != nil || !info.IsDir() {
-					continue
-				}
-			} else if iniValue(index, "Icon Theme", "Directories") == "" {
+			if !holds(theme, index) {
 				continue
 			}
 			label := cmp.Or(iniValue(index, "Icon Theme", "Name"), e.Name())
@@ -209,9 +205,16 @@ func (h host) themes(cursors bool) []choice {
 	return sortedChoices(out)
 }
 
-func (h host) iconThemes() []choice { return h.themes(false) }
+func (h host) iconThemes() []choice { return h.themes(holdsIcons) }
 
-func (h host) cursorThemes() []choice { return h.themes(true) }
+func (h host) cursorThemes() []choice { return h.themes(holdsCursors) }
+
+func holdsIcons(_, index string) bool { return iniValue(index, "Icon Theme", "Directories") != "" }
+
+func holdsCursors(theme, _ string) bool {
+	info, err := os.Stat(filepath.Join(theme, "cursors"))
+	return err == nil && info.IsDir()
+}
 
 func (h host) programs() []choice {
 	var out []choice
