@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -140,7 +141,7 @@ func recorderTestCtx(t *testing.T, cams []devicechoice.DeviceChoice) (ModuleCont
 	cfg := config.Defaults()
 	cfg.Recorder.OutputDirectory, cfg.Recorder.StartDelayMs = t.TempDir(), 0
 	ctx := newTestContext(t, cfg)
-	ctx.CameraChoices = func() []devicechoice.DeviceChoice { return cams }
+	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) { return cams, nil }
 	log := &configLog{}
 	ctx.SetConfig = log.set
 	engine := &recordertest.Engine{}
@@ -254,8 +255,8 @@ func styledWebcamDropdown(t *testing.T, w int, camera string) *recorderView {
 	cfg := config.Defaults()
 	cfg.Recorder.WebcamDevice = "/dev/video0"
 	ctx := styledContext(t, cfg)
-	ctx.CameraChoices = func() []devicechoice.DeviceChoice {
-		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: camera}}
+	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) {
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: camera}}, nil
 	}
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
 	attachTheme(ctx, v)
@@ -487,4 +488,27 @@ func TestRecorderDropdownInstantReplay(t *testing.T) {
 	waitHeadless(t, "a save after it", func() bool { return len(rp.Saves()) == 2 })
 	ctx.Recorder.StopReplay()
 	waitHeadless(t, "off", func() bool { return !v.replaySave.Enabled() && v.replayMemory.Text() == "-" })
+}
+
+func TestRecorderCamerasThatCannotBeListedShowWhyUntilTheyCan(t *testing.T) {
+	ctx, _, _ := recorderTestCtx(t, []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}})
+	var listed atomic.Bool
+	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) {
+		if !listed.Load() {
+			return nil, errors.New("list the cameras: not a directory")
+		}
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Cam"}}, nil
+	}
+	v := openView(t, ctx, recorderDropdown).(*recorderView)
+	waitHeadless(t, "the listing's failure in the alert", v.failure.Visible)
+	onHeadlessLoop(func() bool {
+		wantFailure(t, "a failed camera listing", v.failure, i18n.T("recorder-cameras-not-listed"), "list the cameras: not a directory")
+		if v.webcam.Visible() || len(v.cams) != 1 {
+			t.Errorf("a failed listing changed the picker: webcam %v, %d cameras", v.webcam.Visible(), len(v.cams))
+		}
+		return true
+	})
+	listed.Store(true)
+	v.camReads.request()
+	waitHeadless(t, "the cameras listed and the alert gone", func() bool { return !v.failure.Visible() && len(v.cams) == 2 })
 }

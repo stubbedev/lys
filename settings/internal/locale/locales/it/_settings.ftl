@@ -2022,6 +2022,7 @@ settings-pam-check-failed = Non salvato: il blocco non potrebbe sbloccarti trami
 settings-checking = Verifica di { $value } prima del salvataggio…
 settings-check-timed-out = Non salvato: la verifica non è terminata entro { $seconds } secondi.
 settings-row-not-saved = Questa impostazione non è stata salvata
+settings-cameras-not-listed = Non è stato possibile elencare le videocamere
 settings-row-not-reset = Questa impostazione non è stata ripristinata
 settings-card-retry = Riprova
 settings-tray-items-unreadable = Impossibile leggere l’area di notifica

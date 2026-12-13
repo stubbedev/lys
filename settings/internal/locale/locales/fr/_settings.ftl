@@ -2024,6 +2024,7 @@ settings-pam-check-failed = Non enregistré : le verrouillage ne pourrait pas vo
 settings-checking = Vérification de { $value } avant l’enregistrement…
 settings-check-timed-out = Non enregistré : la vérification ne s’est pas terminée en { $seconds } secondes.
 settings-row-not-saved = Ce réglage n'a pas été enregistré
+settings-cameras-not-listed = Les caméras n'ont pas pu être listées
 settings-row-not-reset = Ce réglage n'a pas été réinitialisé
 settings-card-retry = Réessayer
 settings-tray-items-unreadable = Impossible de lire la zone de notification

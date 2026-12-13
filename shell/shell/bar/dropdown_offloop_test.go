@@ -117,10 +117,10 @@ func TestDropdownBuildersReturnWhileEveryServiceHolds(t *testing.T) {
 	t.Cleanup(func() { close(h.release) })
 	stuckServices(&ctx, h)
 	probing := make(chan struct{}, 1)
-	ctx.CameraChoices = func() []devicechoice.DeviceChoice {
+	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) {
 		probing <- struct{}{}
 		<-h.release
-		return devicechoice.NoCameras()
+		return devicechoice.NoCameras(), nil
 	}
 	for name, build := range map[string]func(ModuleContext) widget.Widget{
 		"battery":    batteryDropdown,
@@ -154,9 +154,9 @@ func TestRecorderCameraProbeFillsThePickerWhenItEnds(t *testing.T) {
 	a := apptest.Run(t)
 	ctx.App = a
 	release := make(chan struct{})
-	ctx.CameraChoices = func() []devicechoice.DeviceChoice {
+	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) {
 		<-release
-		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Cam"}}
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Cam"}}, nil
 	}
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
 	if apptest.On(a, func() bool { return v.webcam.Visible() }) {

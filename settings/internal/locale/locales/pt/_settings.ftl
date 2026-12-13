@@ -2012,6 +2012,7 @@ settings-pam-check-failed = Não guardado: o bloqueio não conseguiria desbloque
 settings-checking = A verificar { $value } antes de guardar…
 settings-check-timed-out = Não guardado: a verificação não terminou em { $seconds } segundos.
 settings-row-not-saved = Esta definição não foi guardada
+settings-cameras-not-listed = Não foi possível listar as câmaras
 settings-row-not-reset = Esta definição não foi reposta
 settings-card-retry = Tentar de novo
 settings-tray-items-unreadable = Não é possível ler a área de notificação

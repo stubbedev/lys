@@ -2011,6 +2011,7 @@ settings-pam-check-failed = Niet opgeslagen: de vergrendeling kan je niet ontgre
 settings-checking = { $value } wordt gecontroleerd voor het opslaan…
 settings-check-timed-out = Niet opgeslagen: de controle was niet binnen { $seconds } seconden klaar.
 settings-row-not-saved = Deze instelling is niet opgeslagen
+settings-cameras-not-listed = De camera's konden niet worden opgesomd
 settings-row-not-reset = Deze instelling is niet teruggezet
 settings-card-retry = Opnieuw proberen
 settings-tray-items-unreadable = Het systeemvak kan niet worden gelezen

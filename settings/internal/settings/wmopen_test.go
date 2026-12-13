@@ -171,9 +171,9 @@ func TestALysWMChangeReadsTheFilesOffTheLoop(t *testing.T) {
 func TestTheCameraListIsProbedOffTheLoop(t *testing.T) {
 	k := testKit(t, "")
 	probes := 0
-	k.cameraChoices = func() []devicechoice.DeviceChoice {
+	k.cameraChoices = func() ([]devicechoice.DeviceChoice, error) {
 		probes++
-		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}, nil
 	}
 	q := &queuedLoop{}
 	q.attach(k)

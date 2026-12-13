@@ -221,7 +221,8 @@ type recorderView struct {
 
 	*openFollow
 	micReads     *refresher[[]pulse.InputDevice]
-	camReads     *refresher[[]devicechoice.DeviceChoice]
+	camReads     *refresher[cameraList]
+	camsFailed   bool
 	replayMemory *widget.Label
 	replaySave   *widget.Button
 	failure      *widget.Alert
@@ -232,7 +233,10 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	v := &recorderView{ctx: ctx, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
-	v.camReads = newRefresher(ctx, v.life, func(context.Context) []devicechoice.DeviceChoice { return ctx.CameraChoices() }, v.syncCams)
+	v.camReads = newRefresher(ctx, v.life, func(context.Context) cameraList {
+		cams, err := ctx.CameraChoices()
+		return cameraList{cams: cams, err: err}
+	}, v.syncCams)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "recorder-dropdown")
 	cfg := ctx.Config.Recorder
@@ -502,7 +506,27 @@ func (v *recorderView) syncMics(mics []devicechoice.DeviceChoice) {
 	v.mic.replace(v.picker(mics, v.ctx.Config.Recorder.MicrophoneDevice, recorderPathMicDevice, func() []devicechoice.DeviceChoice { return v.mics }))
 }
 
-func (v *recorderView) syncCams(cams []devicechoice.DeviceChoice) {
+// cameraList is one listing of the cameras: the choices, or why there
+// are none.
+type cameraList struct {
+	cams []devicechoice.DeviceChoice
+	err  error
+}
+
+// syncCams follows the cameras: a listing that failed says so in the
+// dropdown's alert, keeping the picker as it was; one that succeeds
+// takes that alert back and rebuilds a changed picker.
+func (v *recorderView) syncCams(l cameraList) {
+	if l.err != nil {
+		v.camsFailed = true
+		reportWrite(v.failure, "recorder", i18n.T("recorder-cameras-not-listed"), l.err)
+		return
+	}
+	if v.camsFailed {
+		v.camsFailed = false
+		showFailure(v.failure, "", nil)
+	}
+	cams := l.cams
 	if slices.Equal(cams, v.cams) {
 		return
 	}

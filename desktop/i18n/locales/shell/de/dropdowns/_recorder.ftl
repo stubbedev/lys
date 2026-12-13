@@ -33,6 +33,7 @@ recorder-toast-replay-saved = Wiederholung gespeichert
 recorder-toast-replay-failed = Sofortwiederholung fehlgeschlagen
 recorder-notification-replay-saved = Wiederholung gespeichert
 recorder-setting-not-saved = Die Einstellung wurde nicht gespeichert
+recorder-cameras-not-listed = Die Kameras konnten nicht aufgelistet werden
 recorder-action-open = Öffnen
 recorder-action-open-folder = Ordner öffnen
 recorder-open-failed = Die Aufnahme konnte nicht geöffnet werden

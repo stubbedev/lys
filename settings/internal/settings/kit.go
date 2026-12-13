@@ -93,7 +93,7 @@ type kit struct {
 	sound             func(ctx context.Context) (*pulse.Service, error)
 	alertSound        func(name string) (path string, err error)
 	microphoneChoices func() []devicechoice.DeviceChoice
-	cameraChoices     func() []devicechoice.DeviceChoice
+	cameraChoices     func() ([]devicechoice.DeviceChoice, error)
 	disks             func() []sysinfo.Disk
 	trayItems         func() trayListing
 	iconNames         func() []string

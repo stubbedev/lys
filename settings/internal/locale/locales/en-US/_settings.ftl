@@ -2021,6 +2021,7 @@ settings-pam-check-failed = Not saved: the lock could not unlock you through { $
 settings-checking = Checking { $value } before saving…
 settings-check-timed-out = Not saved: the check did not finish within { $seconds } seconds.
 settings-row-not-saved = This setting was not saved
+settings-cameras-not-listed = The cameras could not be listed
 settings-row-not-reset = This setting was not reset
 settings-card-retry = Try again
 settings-tray-items-unreadable = The tray cannot be read

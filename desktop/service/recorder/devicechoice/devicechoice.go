@@ -1,6 +1,9 @@
 package devicechoice
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/v4l2"
@@ -37,8 +40,9 @@ func MicrophoneChoices(sources []Source) []DeviceChoice {
 }
 
 // Cameras is cameras(): "Automatic", then one entry per distinct card
-// name at its lowest capture node.
-func Cameras() []DeviceChoice {
+// name at its lowest capture node. A system without the video4linux
+// class has no cameras; any other failure to list them is an error.
+func Cameras() ([]DeviceChoice, error) {
 	return cameras("/sys/class/video4linux", "/dev", v4l2.CaptureCard)
 }
 
@@ -47,11 +51,14 @@ func NoCameras() []DeviceChoice { return []DeviceChoice{{"", "Automatic"}} }
 
 // cameras lists the nodes from sysDir (/sys/class/video4linux) and
 // probes them in devDir (/dev).
-func cameras(sysDir, devDir string, probe func(path string) (string, bool)) []DeviceChoice {
+func cameras(sysDir, devDir string, probe func(path string) (string, bool)) ([]DeviceChoice, error) {
 	choices := NoCameras()
 	nodes, err := v4l2.Nodes(sysDir, devDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return choices, nil
+	}
 	if err != nil {
-		return choices
+		return nil, fmt.Errorf("list the cameras: %w", err)
 	}
 	seen := map[string]bool{}
 	for _, path := range nodes {
@@ -62,7 +69,7 @@ func cameras(sysDir, devDir string, probe func(path string) (string, bool)) []De
 		seen[card] = true
 		choices = append(choices, DeviceChoice{path, card})
 	}
-	return choices
+	return choices, nil
 }
 
 // ChoiceIndex is index_of: the saved id's index, else the default 0.

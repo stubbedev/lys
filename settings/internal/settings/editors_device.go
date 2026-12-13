@@ -10,6 +10,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // deviceOptions are devices as the options of a live closed choice,
@@ -59,12 +61,31 @@ func audioDaemonSources() ([]devicechoice.Source, bool) {
 }
 
 // webcamDevice is webcam_device_select: automatic alone at first, the
-// cameras once their probe off the loop lands.
+// cameras once their probe off the loop lands, or why they could not be
+// listed beside automatic.
 var webcamDevice = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 	c := newDeviceChoice(k, s, devicechoice.NoCameras())
-	async(k, k.cameraChoices, func(devices []devicechoice.DeviceChoice) { c.setOptions(deviceOptions(devices)) })
+	async(k, func() cameraListing {
+		devices, err := k.cameraChoices()
+		return cameraListing{devices: devices, err: err}
+	}, func(l cameraListing) {
+		if l.err != nil {
+			problem := k.inlineState()
+			problem.Result(locale.T().Get("settings-cameras-not-listed"), l.err)
+			c.Append(problem, false)
+			return
+		}
+		c.setOptions(deviceOptions(l.devices))
+	})
 	return c
 })
+
+// cameraListing is one probe of the cameras: the choices, or why there
+// are none.
+type cameraListing struct {
+	devices []devicechoice.DeviceChoice
+	err     error
+}
 
 // microphoneDevice is microphone_device_select: the default alone at
 // first, the daemon's sources once they arrive, the picked one's live level

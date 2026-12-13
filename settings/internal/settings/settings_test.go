@@ -96,7 +96,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		sound:             func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server in the tests") },
 		alertSound:        func(string) (string, error) { return "", errors.New("no sound theme in the tests") },
 		microphoneChoices: func() []devicechoice.DeviceChoice { return devicechoice.MicrophoneChoices(nil) },
-		cameraChoices:     func() []devicechoice.DeviceChoice { return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}} },
+		cameraChoices:     func() ([]devicechoice.DeviceChoice, error) { return devicechoice.NoCameras(), nil },
 		disks:             func() []sysinfo.Disk { return slices.Clone(rootAndData) },
 		trayItems:         func() trayListing { return trayListing{err: errors.New("no tray watcher in the tests")} },
 		iconNames:         installedIconNames,
@@ -1664,8 +1664,8 @@ func TestModulePagesFollowTheModuleOrder(t *testing.T) {
 
 func TestDeviceSelect(t *testing.T) {
 	k := testKit(t, "modules:\n  recorder:\n    webcam-device: /dev/video9\n")
-	k.cameraChoices = func() []devicechoice.DeviceChoice {
-		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}
+	k.cameraChoices = func() ([]devicechoice.DeviceChoice, error) {
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Integrated"}}, nil
 	}
 	selection := func(c *choiceControl) string { return c.pick.Items()[c.pick.Selected()] }
 	kept := func(v string) string { return locale.T().Get("settings-choice-kept", i18n.Str("value", v)) }
@@ -2838,4 +2838,28 @@ func TestASizesDescriptionFollowsItsMode(t *testing.T) {
 		return
 	}
 	t.Fatal("the Workspaces page shows no Icon Size")
+}
+
+func TestCamerasThatCannotBeListedSayWhyBesideAutomatic(t *testing.T) {
+	k := testKit(t, "")
+	k.cameraChoices = func() ([]devicechoice.DeviceChoice, error) {
+		return nil, errors.New("list the cameras: not a directory")
+	}
+	cam := fieldControl(k, k.store, field("modules.recorder.webcam-device", webcamDevice)).(*choiceControl)
+	problems := treetest.All[*inlineState](cam)
+	if len(problems) != 1 {
+		t.Fatalf("%d problem lines under the camera picker, want one", len(problems))
+	}
+	if p := problems[0]; p.kind != stateError || p.Text() != locale.T().Get("settings-cameras-not-listed") || p.detail.Text() != "list the cameras: not a directory" {
+		t.Errorf("the problem line reads %q over %q (%v)", p.Text(), p.detail.Text(), p.kind)
+	}
+	if items := cam.pick.Items(); len(items) != 1 {
+		t.Errorf("a failed listing offers %q, want automatic alone", items)
+	}
+	listed := testKit(t, "")
+	listed.cameraChoices = func() ([]devicechoice.DeviceChoice, error) { return devicechoice.NoCameras(), nil }
+	ok := fieldControl(listed, listed.store, field("modules.recorder.webcam-device", webcamDevice)).(*choiceControl)
+	if n := len(treetest.All[*inlineState](ok)); n != 0 {
+		t.Errorf("a listing that worked shows %d problem lines", n)
+	}
 }

@@ -74,7 +74,7 @@ type ModuleContext struct {
 	// distro reads the os-release the dashboard's icon follows.
 	distro func() (distroInfo, bool)
 	// CameraChoices lists the cameras the recorder dropdown offers.
-	CameraChoices func() []devicechoice.DeviceChoice
+	CameraChoices func() ([]devicechoice.DeviceChoice, error)
 	// DesktopIcons looks up the desktop entries' icons the media module
 	// shows, once a session per entry.
 	DesktopIcons *desktopIconMemo

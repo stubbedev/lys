@@ -2022,6 +2022,7 @@ settings-pam-check-failed = No guardado: el bloqueo no podría desbloquearte med
 settings-checking = Comprobando { $value } antes de guardar…
 settings-check-timed-out = No guardado: la comprobación no terminó en { $seconds } segundos.
 settings-row-not-saved = Este ajuste no se ha guardado
+settings-cameras-not-listed = No se han podido listar las cámaras
 settings-row-not-reset = Este ajuste no se ha restablecido
 settings-card-retry = Reintentar
 settings-tray-items-unreadable = No se puede leer la bandeja

@@ -16,7 +16,10 @@ const webcamMaxFPS = 30
 // openWebcam streams device, "" the first camera, letterboxed to frame.
 func openWebcam(device string, frame image.Point) (*v4l2.Camera, error) {
 	if device == "" {
-		choices := devicechoice.Cameras()
+		choices, err := devicechoice.Cameras()
+		if err != nil {
+			return nil, fmt.Errorf("recorder: webcam: %w", err)
+		}
 		if len(choices) < 2 {
 			return nil, errors.New("recorder: the webcam overlay is on but no camera is connected")
 		}
