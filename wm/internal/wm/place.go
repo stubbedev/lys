@@ -140,39 +140,15 @@ func clampInto(r, area image.Rectangle) image.Rectangle {
 }
 
 func (d Direction) delta(n int) image.Point {
-	switch d {
-	case Left:
-		return image.Pt(-n, 0)
-	case Right:
-		return image.Pt(n, 0)
-	case Up:
-		return image.Pt(0, -n)
-	}
-	return image.Pt(0, n)
+	return d.axis().Mul(d.sign() * n)
 }
 
 func atEdge(r, area image.Rectangle, d Direction) bool {
-	switch d {
-	case Left:
-		return r.Min.X <= area.Min.X
-	case Right:
-		return r.Max.X >= area.Max.X
-	case Up:
-		return r.Min.Y <= area.Min.Y
-	}
-	return r.Max.Y >= area.Max.Y
+	return d.sign()*(d.lead(r)-d.lead(area)) >= 0
 }
 
 func entering(r, area image.Rectangle, d Direction) image.Rectangle {
-	switch d {
-	case Left:
-		return r.Add(image.Pt(area.Max.X-r.Max.X, 0))
-	case Right:
-		return r.Add(image.Pt(area.Min.X-r.Min.X, 0))
-	case Up:
-		return r.Add(image.Pt(0, area.Max.Y-r.Max.Y))
-	}
-	return r.Add(image.Pt(0, area.Min.Y-r.Min.Y))
+	return r.Add(d.axis().Mul(d.trail(area) - d.trail(r)))
 }
 
 func (s State) stepFloating(w *Workspace, id WindowID, d Direction, step int) (State, error) {

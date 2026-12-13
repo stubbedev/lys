@@ -23,6 +23,48 @@ func (d Direction) forward() bool {
 	return d == Right || d == Down
 }
 
+func (d Direction) sign() int {
+	if d.forward() {
+		return 1
+	}
+	return -1
+}
+
+func (d Direction) axis() image.Point {
+	if d.vertical() {
+		return image.Pt(0, 1)
+	}
+	return image.Pt(1, 0)
+}
+
+func (d Direction) onAxis(p image.Point) int {
+	if d.vertical() {
+		return p.Y
+	}
+	return p.X
+}
+
+func (d Direction) offAxis(p image.Point) int {
+	if d.vertical() {
+		return p.X
+	}
+	return p.Y
+}
+
+func (d Direction) lead(r image.Rectangle) int {
+	if d.forward() {
+		return d.onAxis(r.Max)
+	}
+	return d.onAxis(r.Min)
+}
+
+func (d Direction) trail(r image.Rectangle) int {
+	if d.forward() {
+		return d.onAxis(r.Min)
+	}
+	return d.onAxis(r.Max)
+}
+
 var directionNames = []string{Left: "left", Right: "right", Up: "up", Down: "down"}
 
 func (d Direction) String() string {
@@ -244,17 +286,8 @@ type neighbourOutput struct {
 }
 
 func adjacent(from, to image.Rectangle, d Direction) (int, bool) {
-	switch d {
-	case Left:
-		return from.Min.X - to.Max.X, to.Max.X <= from.Min.X && to.Min.Y < from.Max.Y && from.Min.Y < to.Max.Y
-	case Right:
-		return to.Min.X - from.Max.X, to.Min.X >= from.Max.X && to.Min.Y < from.Max.Y && from.Min.Y < to.Max.Y
-	case Up:
-		return from.Min.Y - to.Max.Y, to.Max.Y <= from.Min.Y && to.Min.X < from.Max.X && from.Min.X < to.Max.X
-	case Down:
-		return to.Min.Y - from.Max.Y, to.Min.Y >= from.Max.Y && to.Min.X < from.Max.X && from.Min.X < to.Max.X
-	}
-	return 0, false
+	gap := d.sign() * (d.trail(to) - d.lead(from))
+	return gap, gap >= 0 && d.offAxis(to.Min) < d.offAxis(from.Max) && d.offAxis(from.Min) < d.offAxis(to.Max)
 }
 
 func (s State) outputToward(from string, d Direction) (string, bool) {
@@ -291,17 +324,7 @@ func (s State) nearest(id WindowID, d Direction) (WindowID, bool) {
 	best, bestScore := WindowID(0), -1
 	for _, p := range visible {
 		pc := p.Rect.Min.Add(p.Rect.Size().Div(2))
-		var along, across int
-		switch d {
-		case Left:
-			along, across = from.Min.X-p.Rect.Min.X, pc.Y-c.Y
-		case Right:
-			along, across = p.Rect.Max.X-from.Max.X, pc.Y-c.Y
-		case Up:
-			along, across = from.Min.Y-p.Rect.Min.Y, pc.X-c.X
-		case Down:
-			along, across = p.Rect.Max.Y-from.Max.Y, pc.X-c.X
-		}
+		along, across := d.sign()*(d.lead(p.Rect)-d.lead(from)), d.offAxis(pc.Sub(c))
 		if along <= 0 {
 			continue
 		}
