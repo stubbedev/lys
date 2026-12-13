@@ -244,8 +244,9 @@ func TestMailPeekThatCannotBeReadSaysSoAndKeepsTheCount(t *testing.T) {
 	})
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	work := sectionNamed(t, v, "Work")
-	if got := itemText(work, "error-text"); got != i18n.T("dropdown-mail-peek-error") || len(messageRows(work)) != 0 {
-		t.Errorf("a failed peek says %q with %d rows, want the peek error", got, len(messageRows(work)))
+	alert := treetest.First[*widget.Alert](t, work)
+	if alert.Title() != i18n.T("dropdown-mail-peek-error") || alert.Description() != "store locked" || len(messageRows(work)) != 0 {
+		t.Errorf("a failed peek alerts %q over %q with %d rows, want the summary over the error", alert.Title(), alert.Description(), len(messageRows(work)))
 	}
 	if work.HasClass("failed") || treetest.First[*widget.Badge](t, work).Text() != "3" {
 		t.Error("a failed peek marked the account failed or lost its count")

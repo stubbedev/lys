@@ -59,14 +59,14 @@ type mailSection struct {
 // it changes.
 type mailBody struct {
 	built   bool
-	failure string
+	failure error
 	empty   bool
-	peekErr string
+	peekErr error
 	peek    []int64
 }
 
 func mailBodyOf(a mail.AccountUnread) mailBody {
-	b := mailBody{built: true, failure: errText(a.Err), empty: a.Count == 0, peekErr: errText(a.PeekErr), peek: make([]int64, len(a.Peek))}
+	b := mailBody{built: true, failure: a.Err, empty: a.Count == 0, peekErr: a.PeekErr, peek: make([]int64, len(a.Peek))}
 	for i, m := range a.Peek {
 		b.peek[i] = m.ID
 	}
@@ -74,15 +74,10 @@ func mailBodyOf(a mail.AccountUnread) mailBody {
 }
 
 func (b mailBody) equal(o mailBody) bool {
-	return b.built == o.built && b.failure == o.failure && b.empty == o.empty && b.peekErr == o.peekErr && slices.Equal(b.peek, o.peek)
+	return b.built == o.built && sameError(b.failure, o.failure) && b.empty == o.empty && sameError(b.peekErr, o.peekErr) && slices.Equal(b.peek, o.peek)
 }
 
-func errText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
+func sameError(a, b error) bool { return a == nil && b == nil || sameErrorText(a, b) }
 
 func mailDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
@@ -232,7 +227,7 @@ func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
 	s.body.Clear()
 	switch {
 	case a.Err != nil:
-		s.body.Append(v.note(a.Err.Error(), "error-text"), false)
+		s.body.Append(v.failure(i18n.T("dropdown-mail-error-title"), a.Err), false)
 		return
 	case len(a.Peek) > 0:
 		rows := widget.NewItemGroup()
@@ -245,7 +240,7 @@ func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
 		s.body.Append(v.note(i18n.T("dropdown-mail-no-unread"), "mail-section-empty"), false)
 	}
 	if a.PeekErr != nil {
-		s.body.Append(v.note(i18n.T("dropdown-mail-peek-error"), "error-text"), false)
+		s.body.Append(v.failure(i18n.T("dropdown-mail-peek-error"), a.PeekErr), false)
 	}
 }
 
@@ -254,6 +249,14 @@ func mailCountVariant(n uint32) widget.BadgeVariant {
 		return widget.BadgeSecondary
 	}
 	return widget.BadgeDefault
+}
+
+// failure is a section's failure alert: title, the summary in the
+// shell's words, over err's own text.
+func (v *mailView) failure(title string, err error) *widget.Alert {
+	alert := writeAlert(v.font, "mail-section-failure")
+	showFailure(alert, title, err)
+	return alert
 }
 
 func (v *mailView) note(text, class string) *widget.Label {

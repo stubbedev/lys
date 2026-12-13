@@ -317,8 +317,14 @@ func TestMailDropdownMarksOnlyTheFailedAccount(t *testing.T) {
 	if !rows[0].HasClass("failed") || itemText(rows[0], "error-text") != i18n.T("dropdown-mail-account-error") || len(treetest.All[*widget.Badge](rows[0])) != 0 {
 		t.Error("the failed account is not marked, or still shows a count")
 	}
+	if alert := treetest.First[*widget.Alert](t, rows[0]); alert.Title() != i18n.T("dropdown-mail-error-title") || !strings.Contains(alert.Description(), broken.Error()) {
+		t.Errorf("the failed account's section alerts %q over %q, want the summary over the error", alert.Title(), alert.Description())
+	}
 	if rows[1].HasClass("failed") || treetest.First[*widget.Badge](t, rows[1]).Text() != "2" {
 		t.Error("the healthy account is marked or lost its count")
+	}
+	if got := treetest.All[*widget.Alert](rows[1]); len(got) != 0 {
+		t.Error("the healthy account's section shows a failure alert")
 	}
 
 	backend.fails = map[string]error{"work": broken, "home": broken}
