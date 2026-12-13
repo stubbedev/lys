@@ -62,6 +62,39 @@
       "testing/fstest"
     ]
   },
+  "ci/fusefix": {
+    "imports": [
+      "lib/atomicfile"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "encoding/json",
+      "errors",
+      "flag",
+      "fmt",
+      "go/ast",
+      "go/constant",
+      "go/format",
+      "go/parser",
+      "go/token",
+      "go/types",
+      "io",
+      "maps",
+      "math",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "runtime",
+      "slices",
+      "strconv",
+      "strings",
+      "sync"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "ci/gopackages": {
     "imports": [
       "ci/internal/gograph",
