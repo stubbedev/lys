@@ -9,7 +9,7 @@ import (
 )
 
 // stubModule is a module that is nothing but its root.
-type stubModule struct{ root *widget.Box }
+type stubModule struct{ root widget.Widget }
 
 func (m stubModule) Root() widget.Widget { return m.root }
 
@@ -17,7 +17,7 @@ func (m stubModule) Root() widget.Widget { return m.root }
 // section still builds: one missing daemon never takes the bar down.
 func TestAppendItemsSkipsModuleThatFailsToBuild(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	ok := stubModule{root: widget.NewBox(widget.Row, 0, 0)}
+	ok := stubModule{root: newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))}
 	factories["test-ok"] = func(ModuleContext) (Module, error) { return ok, nil }
 	factories["test-missing"] = func(ModuleContext) (Module, error) {
 		return nil, errors.New("bluetooth: The name is not activatable")
@@ -85,10 +85,16 @@ func TestModulesCarryTheirIcons(t *testing.T) {
 		t.Error("icon-show off kept the clock icon")
 	}
 
-	icon := widget.NewThemeIcon("ld-power-symbolic", 16)
-	b := asBarButton(ctx, icon)
-	if shownIcon(b) != icon || !icon.HasClass("bar-button-icon") || b.Label().Visible() {
-		t.Errorf("icon root: icon shown %v, label visible %v, want the button's own icon.bar-button-icon and no label", shownIcon(b) == icon, b.Label().Visible())
+	if m, err = createOnHeadlessLoop("power", ctx); err != nil {
+		t.Fatal(err)
+	}
+	b, ok := m.Root().(*barButton)
+	if !ok {
+		t.Fatalf("power root %T, want a bar button", m.Root())
+	}
+	icon := shownIcon(b)
+	if icon == nil || icon.Name() != cfg.Power.IconName || !icon.HasClass("bar-button-icon") || b.Label().Visible() {
+		t.Errorf("power: icon shown %v, label visible %v, want the button's own icon.bar-button-icon and no label", icon != nil, b.Label().Visible())
 	}
 }
 
@@ -99,4 +105,16 @@ func itemsZone(items []config.BarItem, ctx ModuleContext) *widget.Box {
 		appendItems(zone, items, ctx)
 		return zone
 	})
+}
+
+func TestAModuleThatIsNoButtonAndOwnsNoChromeIsRefused(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	row := widget.NewBox(widget.Row, 0, 0)
+	err := mountModule(row, config.BarItem{Module: "plain"}, stubModule{root: widget.NewBox(widget.Row, 0, 0)}, ctx)
+	if err == nil || err.Error() != `bar: module "plain" is neither a bar button nor has chrome of its own` {
+		t.Errorf("a plain box root mounted with %v, want it refused", err)
+	}
+	if len(row.Children()) != 0 {
+		t.Errorf("the refused module left %d widgets in the row", len(row.Children()))
+	}
 }

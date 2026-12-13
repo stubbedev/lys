@@ -24,15 +24,17 @@ import (
 // opens the control center dropdown through the shared binding path.
 type controlCenterModule struct {
 	icon *widget.Icon
+	btn  *barButton
 	cfg  config.ControlCenterConfig
 }
 
 func newControlCenterModule(ctx ModuleContext) (Module, error) {
 	cfg := ctx.Config.ControlCenter
-	return &controlCenterModule{icon: barview.Icon(cfg.Icon()), cfg: cfg}, nil
+	icon := barview.Icon(cfg.Icon())
+	return &controlCenterModule{icon: icon, btn: newBarButton(ctx, icon, ""), cfg: cfg}, nil
 }
 
-func (m *controlCenterModule) Root() widget.Widget { return m.icon }
+func (m *controlCenterModule) Root() widget.Widget { return m.btn }
 
 // heldOpen flips the icon's switches while the dropdown is open.
 func (m *controlCenterModule) heldOpen(open bool) {

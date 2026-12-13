@@ -89,9 +89,9 @@ func TestDashboardModuleIsTheIcon(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	icon, ok := module.Root().(*widget.Icon)
-	if !ok || icon.Name() != "my-distro-symbolic" {
-		t.Fatalf("root = %T, want the override icon", module.Root())
+	btn, ok := module.Root().(*barButton)
+	if !ok || shownIcon(btn) == nil || shownIcon(btn).Name() != "my-distro-symbolic" {
+		t.Fatalf("root = %T, want a bar button showing the override icon", module.Root())
 	}
 	// The default binding opens the dashboard dropdown.
 	if got := moduleBinding("dashboard", cfg).LeftClick.String(); got != "dropdown:dashboard" {

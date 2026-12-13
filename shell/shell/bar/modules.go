@@ -407,13 +407,24 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 	if err != nil {
 		return err
 	}
+	return mountModule(row, item, module, ctx)
+}
+
+// mountModule puts module into row: one with chrome of its own as it
+// is, any other as the bar button it is.
+func mountModule(row *widget.Box, item config.BarItem, module Module, ctx ModuleContext) error {
+	root := module.Root()
+	_, ownsChrome := module.(interface{ ownsChrome() })
+	btn, isButton := root.(*barButton)
+	if !ownsChrome && !isButton {
+		return fmt.Errorf("bar: module %q is neither a bar button nor has chrome of its own", item.Module)
+	}
 	if a, ok := module.(interface{ Attach(app.Host) }); ok && ctx.Attachers != nil {
 		*ctx.Attachers = append(*ctx.Attachers, a)
 	}
-	root := module.Root()
 	// Components that are not bar buttons (the workspace rows) carry
 	// their own chrome and input handling.
-	if _, ok := module.(interface{ ownsChrome() }); ok {
+	if ownsChrome {
 		barview.OwnChrome(root, item, ctx.Config)
 		row.Append(root, false)
 		if c, ok := root.(moduleChrome); ok {
@@ -437,7 +448,6 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 	}); ok {
 		handler = h
 	}
-	btn := asBarButton(ctx, root)
 	if h, ok := module.(interface{ heldOpen(open bool) }); ok {
 		btn.onHold = h.heldOpen
 	}
@@ -496,20 +506,6 @@ func syncItemVisible(item *widget.Box) {
 		v, ok := w.(interface{ Visible() bool })
 		return !ok || v.Visible()
 	}))
-}
-
-// asBarButton returns the module root as a bar button: the one the
-// module assembled, a bare icon as the button's icon (the label-less
-// icon buttons: power, dashboard), or any other content wrapped in the
-// button chrome.
-func asBarButton(ctx ModuleContext, root widget.Widget) *barButton {
-	switch r := root.(type) {
-	case *barButton:
-		return r
-	case *widget.Icon:
-		return newBarButton(ctx, r, "")
-	}
-	return newBarButtonAround(ctx, root)
 }
 
 // moduleBinding is the module's click and scroll bindings.

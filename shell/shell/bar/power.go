@@ -11,8 +11,8 @@ import (
 // power is the icon-only power module: its bindings run the session
 // commands, and the native `:menu` binding opens the power menu.
 type powerModule struct {
-	ctx  ModuleContext
-	icon *widget.Icon
+	ctx ModuleContext
+	btn *barButton
 }
 
 func newPower(ctx ModuleContext) (Module, error) {
@@ -21,10 +21,10 @@ func newPower(ctx ModuleContext) (Module, error) {
 	if ic == nil {
 		return nil, errors.New("power: icon-show is off and there is nothing to render")
 	}
-	return &powerModule{ctx: ctx, icon: ic}, nil
+	return &powerModule{ctx: ctx, btn: newBarButton(ctx, ic, "")}, nil
 }
 
-func (m *powerModule) Root() widget.Widget { return m.icon }
+func (m *powerModule) Root() widget.Widget { return m.btn }
 
 // RunAction intercepts the native :menu verb: it opens the power menu
 // in-process.

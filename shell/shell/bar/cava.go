@@ -23,6 +23,7 @@ const cavaRate = 44100
 // cavaModule is one bar's spectrum, fed by the analyzer its config shares.
 type cavaModule struct {
 	paint    *cavaview.Spectrum
+	btn      *barButton
 	analyzer *cavaAnalyzer
 }
 
@@ -198,7 +199,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 	}
 	vertical := ctx.Config.Bar.Location.IsVertical()
 	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), float64(ctx.Config.Bar.Scale), vertical)
-	module := &cavaModule{paint: paint}
+	module := &cavaModule{paint: paint, btn: newBarButtonAround(ctx, paint)}
 	if ctx.App == nil {
 		module.analyzer = &cavaAnalyzer{plan: plan}
 		return module, nil
@@ -238,7 +239,7 @@ func newCavaAnalyzer(plan *analyzer.Plan, source analyzer.Input, bars int, style
 
 var errCavaNoAudio = errors.New("cava: no audio server connection")
 
-func (m *cavaModule) Root() widget.Widget { return m.paint }
+func (m *cavaModule) Root() widget.Widget { return m.btn }
 
 // resolveModuleColor resolves a module color value against the palette.
 func resolveModuleColor(ctx ModuleContext, cv config.ColorValue) render.Color {

@@ -120,7 +120,7 @@ func dashboardIcon(override string, distro func() (distroInfo, bool), exists fun
 // left-click opens the dashboard dropdown through the shared binding
 // path.
 type dashboardModule struct {
-	icon *widget.Icon
+	btn *barButton
 }
 
 func newDashboard(ctx ModuleContext) (Module, error) {
@@ -132,7 +132,7 @@ func newDashboard(ctx ModuleContext) (Module, error) {
 			returnToLoop(ctx, func() { icon.SetThemeName(name) })
 		})
 	}
-	return &dashboardModule{icon: icon}, nil
+	return &dashboardModule{btn: newBarButton(ctx, icon, "")}, nil
 }
 
-func (m *dashboardModule) Root() widget.Widget { return m.icon }
+func (m *dashboardModule) Root() widget.Widget { return m.btn }
