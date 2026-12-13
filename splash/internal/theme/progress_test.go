@@ -59,7 +59,7 @@ func TestOneIndicatorAtATime(t *testing.T) {
 		t.Error("the bar is drawn outside the throbber's slot")
 	}
 	for _, s := range []State{{Updating: true}, {Updating: true, Phase: 5}} {
-		if indicatorOf(s) != throbberShown {
+		if indicatorOf(s) != indicator(throbberIndicator{}) {
 			t.Errorf("an update with no progress yet shows %v, want the throbber", indicatorOf(s))
 		}
 	}

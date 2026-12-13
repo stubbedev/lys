@@ -451,41 +451,50 @@ func (l layout) percent() image.Rectangle {
 	return image.Rect(l.bar().Max.X+splashframe.Space(tokens.SpaceSM, l.Scale), l.Busy.Min.Y, l.Busy.Max.X, l.Busy.Max.Y)
 }
 
-type indicator uint8
+type indicator interface {
+	draw(r *Renderer, cv *render.Canvas, l layout, s State)
+	redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage
+	phasesToNextPicture(r *Renderer, s State, size image.Point, scale int) int
+}
 
-const (
-	throbberShown indicator = iota
-	barShown
-	lockShown
+type (
+	throbberIndicator struct{}
+	barIndicator      struct{}
+	lockIndicator     struct{}
 )
 
 func indicatorOf(s State) indicator {
 	switch {
 	case s.Prompt.Kind != NoPrompt:
-		return lockShown
+		return lockIndicator{}
 	case s.Progress.Known:
-		return barShown
+		return barIndicator{}
 	}
-	return throbberShown
+	return throbberIndicator{}
 }
 
 func (s State) percentShown() rowText {
-	if !s.Updating || indicatorOf(s) != barShown {
+	if !s.Updating || indicatorOf(s) != indicator(barIndicator{}) {
 		return rowText{}
 	}
 	return rowText{text: strconv.Itoa(int(s.Progress.Percent())) + "%"}
 }
 
 func (r *Renderer) indicator(cv *render.Canvas, l layout, s State) {
-	switch indicatorOf(s) {
-	case lockShown:
-		r.lock(cv, l, s.Ask)
-	case barShown:
-		r.bar(cv, l.bar(), s.Progress.Shown())
-		r.line(cv, l.percent(), r.percentText(s), textPx(tokens.Caption, l.Scale), render.AlignStart)
-	case throbberShown:
-		r.throbber(cv, l, s.Phase)
-	}
+	indicatorOf(s).draw(r, cv, l, s)
+}
+
+func (lockIndicator) draw(r *Renderer, cv *render.Canvas, l layout, s State) {
+	r.lock(cv, l, s.Ask)
+}
+
+func (barIndicator) draw(r *Renderer, cv *render.Canvas, l layout, s State) {
+	r.bar(cv, l.bar(), s.Progress.Shown())
+	r.line(cv, l.percent(), r.percentText(s), textPx(tokens.Caption, l.Scale), render.AlignStart)
+}
+
+func (throbberIndicator) draw(r *Renderer, cv *render.Canvas, l layout, s State) {
+	r.throbber(cv, l, s.Phase)
 }
 
 func (r *Renderer) percentText(s State) rowText {
@@ -496,40 +505,61 @@ func (r *Renderer) percentText(s State) rowText {
 
 func (r *Renderer) redrawIndicator(cv *render.Canvas, l layout, prev, cur State, damage *kms.Damage) {
 	from, to := indicatorOf(prev), indicatorOf(cur)
-	switch {
-	case from != to:
+	if from != to {
 		r.clear(cv, l.Busy)
 		r.indicator(cv, l, cur)
 		damage.Add(l.Busy)
-	case to == barShown:
-		if a, b := prev.Progress.Shown(), cur.Progress.Shown(); a != b {
-			damage.Add(r.moveBar(cv, l.bar(), a, b))
-		}
-		if prev.Updating != cur.Updating || prev.Progress.Percent() != cur.Progress.Percent() {
-			damage.Add(r.redrawLine(cv, l.percent(), r.percentText(prev), r.percentText(cur), textPx(tokens.Caption, l.Scale), render.AlignStart))
-		}
-	case to == throbberShown && r.step(prev.Phase) != r.step(cur.Phase):
-		r.stepThrobber(cv, l, prev.Phase, cur.Phase, damage)
-	case to == lockShown && prev.Ask.breath() != cur.Ask.breath():
-		r.clear(cv, l.Throb)
-		r.lock(cv, l, cur.Ask)
-		damage.Add(l.Throb)
+		return
 	}
+	changed := to.redraw(r, cv, l, prev, cur)
+	damage.Merge(&changed)
+}
+
+func (barIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage {
+	var damage kms.Damage
+	if a, b := prev.Progress.Shown(), cur.Progress.Shown(); a != b {
+		damage.Add(r.moveBar(cv, l.bar(), a, b))
+	}
+	if prev.Updating != cur.Updating || prev.Progress.Percent() != cur.Progress.Percent() {
+		damage.Add(r.redrawLine(cv, l.percent(), r.percentText(prev), r.percentText(cur), textPx(tokens.Caption, l.Scale), render.AlignStart))
+	}
+	return damage
+}
+
+func (throbberIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage {
+	var damage kms.Damage
+	if r.step(prev.Phase) != r.step(cur.Phase) {
+		r.stepThrobber(cv, l, prev.Phase, cur.Phase, &damage)
+	}
+	return damage
+}
+
+func (lockIndicator) redraw(r *Renderer, cv *render.Canvas, l layout, prev, cur State) kms.Damage {
+	if prev.Ask.breath() == cur.Ask.breath() {
+		return kms.Damage{}
+	}
+	r.clear(cv, l.Throb)
+	r.lock(cv, l, cur.Ask)
+	return kms.DamageOf(l.Throb)
 }
 
 func (r *Renderer) PhasesToNextPicture(s State, size image.Point, scale int) int {
 	if s.Hidden {
 		return 0
 	}
-	switch indicatorOf(s) {
-	case lockShown:
-		return s.Ask.phasesToNextPicture()
-	case barShown:
-		return s.Progress.phasesToNextPicture(r.layout(size, scale).bar())
-	case throbberShown:
-		return r.throbberPhasesToNextPicture(s.Phase)
-	}
-	return 0
+	return indicatorOf(s).phasesToNextPicture(r, s, size, scale)
+}
+
+func (lockIndicator) phasesToNextPicture(_ *Renderer, s State, _ image.Point, _ int) int {
+	return s.Ask.phasesToNextPicture()
+}
+
+func (barIndicator) phasesToNextPicture(r *Renderer, s State, size image.Point, scale int) int {
+	return s.Progress.phasesToNextPicture(r.layout(size, scale).bar())
+}
+
+func (throbberIndicator) phasesToNextPicture(r *Renderer, s State, _ image.Point, _ int) int {
+	return r.throbberPhasesToNextPicture(s.Phase)
 }
 
 // step is which of the throbber's distinct pictures phase shows.

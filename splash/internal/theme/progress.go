@@ -89,7 +89,7 @@ func nextFill(track image.Rectangle, f Fill) Fill {
 }
 
 func (r *Renderer) NextFill(s State, size image.Point, scale int) Fill {
-	if s.Hidden || indicatorOf(s) != barShown {
+	if s.Hidden || indicatorOf(s) != indicator(barIndicator{}) {
 		return 0
 	}
 	return nextFill(r.layout(size, scale).bar(), s.Progress.Shown())
