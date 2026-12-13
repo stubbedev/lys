@@ -3,8 +3,6 @@ package font
 import (
 	"encoding/binary"
 	"fmt"
-	"slices"
-	"strings"
 )
 
 // The bounds a WOFF2 is read inside.
@@ -219,27 +217,6 @@ func woff2Directory(r *woff2Buf, n int) ([]*woff2Table, error) {
 
 // woff2Font rebuilds the sfnt from the decompressed tables.
 func woff2Font(src []byte, tables []*woff2Table, flavor uint32) ([]byte, error) {
-	n := len(tables)
-	sorted := slices.Clone(tables)
-	slices.SortFunc(sorted, func(a, b *woff2Table) int { return strings.Compare(a.tag, b.tag) })
-
-	out := make([]byte, 12+16*n)
-	binary.BigEndian.PutUint32(out, flavor)
-	binary.BigEndian.PutUint16(out[4:], uint16(n))
-	sr, sel := 16, 0
-	for sr*2 <= 16*n {
-		sr, sel = sr*2, sel+1
-	}
-	binary.BigEndian.PutUint16(out[6:], uint16(sr))
-	binary.BigEndian.PutUint16(out[8:], uint16(sel))
-	binary.BigEndian.PutUint16(out[10:], uint16(16*n-sr))
-	entry := make(map[string]int, n)
-	for i, t := range sorted {
-		copy(out[12+16*i:], t.tag)
-		entry[t.tag] = 12 + 16*i
-	}
-	sum := woff2Sum(out)
-
 	var glyf, loca []byte
 	var xMins []int16
 	numGlyphs, numHMetrics := 0, 0
@@ -261,18 +238,12 @@ func woff2Font(src []byte, tables []*woff2Table, flavor uint32) ([]byte, error) 
 		}
 	}
 
+	out := make([]sfntTable, 0, len(tables))
 	for _, t := range tables {
 		var content []byte
 		switch {
 		case !t.transform:
 			content = src[t.src : t.src+t.srcLen]
-			if t.tag == "head" {
-				if len(content) < 12 {
-					return nil, fmt.Errorf("%w: %d bytes of head", ErrInvalid, len(content))
-				}
-				content = append([]byte(nil), content...)
-				binary.BigEndian.PutUint32(content[8:], 0)
-			}
 		case t.tag == "glyf":
 			content = glyf
 		case t.tag == "loca":
@@ -288,32 +259,9 @@ func woff2Font(src []byte, tables []*woff2Table, flavor uint32) ([]byte, error) 
 		default:
 			return nil, fmt.Errorf("%w: a transformed %s table", ErrUnsupported, t.tag)
 		}
-		t.dstOff = len(out)
-		t.checksum = woff2Sum(content)
-		out = append(out, content...)
-		for len(out)%4 != 0 {
-			out = append(out, 0)
-		}
-		at, ok := entry[t.tag]
-		if !ok {
-			return nil, fmt.Errorf("%w: the table %s twice", ErrInvalid, t.tag)
-		}
-		delete(entry, t.tag)
-		binary.BigEndian.PutUint32(out[at+4:], t.checksum)
-		binary.BigEndian.PutUint32(out[at+8:], uint32(t.dstOff))
-		binary.BigEndian.PutUint32(out[at+12:], uint32(len(content)))
-		sum += t.checksum + woff2Sum(out[at+4:at+16])
-		if len(out) > maxWOFF2Bytes {
-			return nil, fmt.Errorf("%w: %d bytes of sfnt", ErrInvalid, len(out))
-		}
+		out = append(out, sfntTable{tag: t.tag, data: content})
 	}
-
-	for _, t := range tables {
-		if t.tag == "head" {
-			binary.BigEndian.PutUint32(out[t.dstOff+8:], 0xB1B0AFBA-sum)
-		}
-	}
-	return out, nil
+	return buildSFNT(flavor, out, maxWOFF2Bytes)
 }
 
 // woff2Sum is the table checksum of the sfnt format, over a zero padded table.

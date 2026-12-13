@@ -4,11 +4,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/font"
 )
 
 // The flags of an Embedded OpenType font this reader acts on: its font
-// data compressed with MicroType Express, which it does not read, and
-// XORed with eotXORKey.
+// data compressed with MicroType Express, and XORed with eotXORKey.
 const (
 	eotCompressed = 0x4
 	eotXORed      = 0x10000000
@@ -23,8 +24,8 @@ var errEOT = errors.New("not an Embedded OpenType font lys reads")
 // eotFont is the OpenType font program an Embedded OpenType font (W3C
 // submission SUBM-EOT-20080305; a presentation's .fntdata, ECMA-376
 // Part 1 15.2.13) carries: the font data its header ends with, un-XORed
-// where its flags say; an error for no such font, or one compressed
-// with MicroType Express.
+// and decompressed from MicroType Express (font.MTXFont) where its flags
+// say; an error for no such font.
 func eotFont(b []byte) ([]byte, error) {
 	if len(b) < eotMagicAt+2 {
 		return nil, fmt.Errorf("%w: %d bytes", errEOT, len(b))
@@ -36,14 +37,19 @@ func eotFont(b []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: no magic number", errEOT)
 	case uint64(size) > uint64(len(b)) || dataSize == 0 || uint64(dataSize) > uint64(size)-eotMagicAt-2:
 		return nil, fmt.Errorf("%w: %d bytes of font data in %d of %d", errEOT, dataSize, size, len(b))
-	case flags&eotCompressed != 0:
-		return nil, fmt.Errorf("%w: its font data is compressed with MicroType Express", errEOT)
 	}
 	out := append([]byte(nil), b[size-dataSize:size]...)
 	if flags&eotXORed != 0 {
 		for i := range out {
 			out[i] ^= eotXORKey
 		}
+	}
+	if flags&eotCompressed != 0 {
+		ttf, err := font.MTXFont(out)
+		if err != nil {
+			return nil, fmt.Errorf("%w: its MicroType Express font data: %w", errEOT, err)
+		}
+		return ttf, nil
 	}
 	return out, nil
 }

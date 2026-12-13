@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/font"
 )
 
 // eotOf is an Embedded OpenType font of program, its flags flags, the
@@ -76,11 +78,16 @@ func TestAPresentationsEmbeddedFontsRead(t *testing.T) {
 	}
 }
 
-// An Embedded OpenType font reads as its font data, XORed back where
-// its flags say; one compressed with MicroType Express, without its
-// magic number, or whose sizes run past its bytes, reads as none.
+// An Embedded OpenType font reads as its font data, XORed back and
+// decompressed from MicroType Express where its flags say; one whose
+// compressed data is no MicroType Express, without its magic number, or
+// whose sizes run past its bytes, reads as none.
 func TestEmbeddedOpenTypeFontsRead(t *testing.T) {
 	program := []byte(strings.Repeat("glyphs", 20))
+	mtx, err := os.ReadFile("testdata/hebrew.mtx")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		eot  []byte
 		want []byte
@@ -88,11 +95,19 @@ func TestEmbeddedOpenTypeFontsRead(t *testing.T) {
 		"plain":      {eotOf(program, 0), program},
 		"xored":      {eotOf(program, eotXORed), program},
 		"compressed": {eotOf(program, eotCompressed), nil},
+		"mtx":        {eotOf(mtx, eotCompressed|eotXORed), nil},
 		"no magic":   {append(eotOf(program, 0)[:eotMagicAt:eotMagicAt], eotOf(program, 0)[eotMagicAt+2:]...), nil},
 		"truncated":  {eotOf(program, 0)[:60], nil},
 		"short":      {[]byte{1, 2, 3}, nil},
 	} {
 		got, err := eotFont(c.eot)
+		if name == "mtx" {
+			f, perr := font.Parse(got)
+			if err != nil || perr != nil || f.NumGlyphs() < 10 || f.GIDForRune('א') <= 0 {
+				t.Errorf("a MicroType Express font reads as %d bytes, %v, %v", len(got), err, perr)
+			}
+			continue
+		}
 		if c.want == nil {
 			if err == nil {
 				t.Errorf("%s reads as %d bytes, want none", name, len(got))
