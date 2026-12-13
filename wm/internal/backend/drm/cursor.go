@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/render"
-	"github.com/stubbedev/lys/wm/internal/render/soft"
 )
 
 type cursorBuffer struct {
@@ -54,7 +53,7 @@ func (c *cursor) BeginCursor() (backend.Frame, error) {
 	case c.drawing:
 		return backend.Frame{}, fmt.Errorf("drm: %s already has a cursor image in progress", c.o.Name())
 	}
-	r, ok := c.o.b.alloc.renderer().(*soft.Renderer)
+	r, ok := c.o.b.alloc.renderer().(render.MemoryDrawer)
 	if !ok {
 		return backend.Frame{}, backend.ErrCursorReadback
 	}
@@ -64,7 +63,7 @@ func (c *cursor) BeginCursor() (backend.Frame, error) {
 	c.drawing, c.drawn = true, c.idle()
 	size := c.o.b.cursor
 	clear(c.drawn.dumb.Pix)
-	return backend.Frame{Renderer: r, Target: &soft.Buffer{Pix: c.drawn.dumb.Pix, Stride: int(c.drawn.dumb.Pitch), W: size.X, H: size.Y}}, nil
+	return backend.Frame{Renderer: r, Target: r.MemoryTarget(c.drawn.dumb.Pix, int(c.drawn.dumb.Pitch), size)}, nil
 }
 
 func (c *cursor) allocate() error {

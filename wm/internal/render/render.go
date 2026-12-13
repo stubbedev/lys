@@ -446,6 +446,11 @@ func (c *Counts) Copied(dst image.Rectangle) {
 	c.CopiedBytes += intconv.Must[uint64](dst.Dx() * dst.Dy() * 4)
 }
 
+type MemoryDrawer interface {
+	Renderer
+	MemoryTarget(pix []byte, stride int, size image.Point) Target
+}
+
 type OffThreadBuilder interface {
 	BuildOffThread() error
 }

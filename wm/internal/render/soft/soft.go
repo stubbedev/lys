@@ -26,6 +26,10 @@ type Buffer struct {
 	W, H   int
 }
 
+func (r *Renderer) MemoryTarget(pix []byte, stride int, size image.Point) render.Target {
+	return &Buffer{Pix: pix, Stride: stride, W: size.X, H: size.Y}
+}
+
 func NewBuffer(w, h int) *Buffer {
 	return &Buffer{Pix: make([]byte, w*h*4), Stride: w * 4, W: w, H: h}
 }
@@ -199,6 +203,8 @@ func New() *Renderer {
 	r.pass.owner = r
 	return r
 }
+
+var _ render.MemoryDrawer = (*Renderer)(nil)
 
 var formats = []render.Format{
 	render.ARGB8888, render.XRGB8888, render.ABGR8888, render.XBGR8888,
