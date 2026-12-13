@@ -40,23 +40,24 @@ func (f *fakePopoverHost) HostSurface() *wl.Surface { return &f.surf }
 func TestAPopoverReservesRoomForItsMotion(t *testing.T) {
 	size := widget.Size{W: 300, H: 600}
 	lift := int(math.Ceil((widget.LiftScale - 1) / 2 * float64(size.H)))
+	var motion surfx.Profile
 	owned := func(reserved ...widget.RevealTransition) PopoverConfig {
 		rev := widget.NewRevealer(widget.NewSpacer(size.W, size.H))
 		rev.ReserveTransitions(reserved...)
 		return PopoverConfig{Content: rev, OwnMotion: true}
 	}
-	if got := popoverGutter(owned(widget.RevealFade), size); got >= lift {
+	if got := popoverGutter(&motion, owned(widget.RevealFade), size); got >= lift {
 		t.Errorf("a fading card reserves %d, want less than the %d a lift needs", got, lift)
 	}
-	if got := popoverGutter(owned(widget.RevealFade, widget.RevealLift), size); got < lift {
+	if got := popoverGutter(&motion, owned(widget.RevealFade, widget.RevealLift), size); got < lift {
 		t.Errorf("a card reserving a lift exit reserves %d, want at least %d", got, lift)
 	}
 	menu := PopoverConfig{Content: widget.NewSpacer(size.W, size.H)}
-	if got := popoverGutter(menu, size); got >= lift {
+	if got := popoverGutter(&motion, menu, size); got >= lift {
 		t.Errorf("a growing popover reserves %d, want less than the %d a lift needs", got, lift)
 	}
-	t.Cleanup(surfx.SetStyle(surfx.KindMenu, surfx.Style{Exit: surfx.Spec{Duration: time.Second, Visual: anim.VisualLift}}))
-	if got := popoverGutter(menu, size); got < lift {
+	motion.SetStyle(surfx.KindMenu, surfx.Style{Exit: surfx.Spec{Duration: time.Second, Visual: anim.VisualLift}})
+	if got := popoverGutter(&motion, menu, size); got < lift {
 		t.Errorf("a popover lifting away reserves %d, want at least %d", got, lift)
 	}
 }

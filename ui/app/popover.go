@@ -614,9 +614,9 @@ func popoverMotion(cfg PopoverConfig) surfx.Kind {
 // transitions a Revealer around the card plays) through every frame of
 // the popover's enter and exit, so neither the elevation nor the
 // motion meets the surface's edge.
-func popoverGutter(cfg PopoverConfig, size widget.Size) int {
+func popoverGutter(motion *surfx.Profile, cfg PopoverConfig, size widget.Size) int {
 	widget.ArrangeAsChild(cfg.Content, render.Rect{W: size.W, H: size.H})
-	reach := popup.MotionOutset(popoverMotion(cfg), cfg.Gravity, size, widget.PaintReach(cfg.Content))
+	reach := popup.MotionOutset(motion, popoverMotion(cfg), cfg.Gravity, size, widget.PaintReach(cfg.Content))
 	return max(widget.Current().ShadowGutter(), reach.Max())
 }
 
@@ -678,7 +678,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		}
 	}
 	size := widget.SizeWithinAsChild(cfg.Content, popoverCeiling(a.outputs(), cfg.MaxWidth, cfg.MaxHeight))
-	gutter := popoverGutter(cfg, size)
+	gutter := popoverGutter(&a.surfaces, cfg, size)
 	// The positioner anchors to the anchor widget's rect on the gravity
 	// side and the compositor flips or slides it against the output (a
 	// bar is never tall enough to judge room by). The gutter rides on
@@ -783,7 +783,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	}
 	pcfg.NoEnter = basePlaced && widget.SharedMorphPending(cfg.Content, a.anim)
 	pcfg.Kind = popoverMotion(cfg)
-	pop, err := popup.New(a.sess, a.anim, pcfg)
+	pop, err := popup.New(a.sess, a.anim, &a.surfaces, pcfg)
 	if err != nil {
 		restoreKeys()
 		unanchor()

@@ -91,7 +91,7 @@ func newExitHarness(t *testing.T, c *animClock, kind surfx.Kind) *exitHarness {
 	// morph over the tree, coordinator driving this window.
 	ph.wnd.morph = widget.NewMorph(root)
 	ph.wnd.router.Root = ph.wnd.morph
-	ph.wnd.fx = surfx.NewCoordinator(ph.wnd.anim, kind, ph.wnd, func() bool { return true })
+	ph.wnd.fx = surfx.NewCoordinator(ph.wnd.anim, &surfx.Profile{}, kind, ph.wnd, func() bool { return true })
 	return h
 }
 

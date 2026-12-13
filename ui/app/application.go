@@ -90,6 +90,7 @@ type Application struct {
 	stalled    bool
 	frameClock animclock.FrameClock
 	anim       *anim.Clock
+	surfaces   surfx.Profile
 	// clip enables ctrl+c/x/v via routeKey; primary carries the
 	// primary-selection behavior (middle-click paste, copy-on-select).
 	// SetClipboard fills both from one clipboard.
@@ -762,6 +763,7 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 			size:    l.req,
 			bounds:  fitBounds(cfg.Output, a.sess.Outputs()),
 			measure: naturalSize,
+			motion:  &a.surfaces,
 		}, 0, cfg)
 		width, height, l.gutter = w, h, gutter
 	}
@@ -1999,7 +2001,7 @@ func (a *Application) repaintOnIconReset(c *icons.Cache) {
 // surfaces' content itself (through a widget.Revealer) turns them off
 // so the two do not stack; surfaces then map and close at once, with
 // the same callbacks in the same order.
-func (a *Application) SetSurfaceMotion(on bool) { surfx.SetEnabled(on) }
+func (a *Application) SetSurfaceMotion(on bool) { a.surfaces.SetEnabled(on) }
 
 // PopoverMotion is how every popover - menus, dropdown lists, context
 // menus - enters and exits. A zero duration opens or closes it in the
@@ -2021,7 +2023,7 @@ const popoverMotionFrom = 0.4
 // fades; LYS_UI_NO_ANIM makes popovers instant. A popover
 // with OwnMotion is never affected.
 func (a *Application) SetPopoverMotion(m PopoverMotion) {
-	surfx.SetStyle(surfx.KindMenu, surfx.Style{
+	a.surfaces.SetStyle(surfx.KindMenu, surfx.Style{
 		Enter: surfx.Spec{Duration: max(m.Enter, 0), Easing: anim.EmphasizedDecelerate, Visual: m.EnterVisual},
 		Exit:  surfx.Spec{Duration: max(m.Exit, 0), Easing: anim.EmphasizedAccelerate, Visual: m.ExitVisual},
 		From:  popoverMotionFrom,

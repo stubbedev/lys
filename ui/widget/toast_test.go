@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 )
 
 // fixedWidget is a leaf of constant natural size, the test child for
@@ -120,7 +121,7 @@ func TestToastHoverCancelsDismissal(t *testing.T) {
 	if !ok {
 		t.Fatal("unhovered toast armed no dismissal")
 	}
-	if want := t0.Add(5*time.Second + 500*time.Millisecond - toastPlan().Exit.Duration); wake != want {
+	if want := t0.Add(5*time.Second + 500*time.Millisecond - toast.plan().Exit.Duration); wake != want {
 		t.Errorf("rearmed fade start = %v, want exactly %v", wake, want)
 	}
 	for c.step() {
@@ -143,7 +144,7 @@ func TestToastHoverRescuesMidExit(t *testing.T) {
 
 	toast.Dismiss()
 	// Halfway through the exit fade, hover snaps the card back.
-	for c.now().Sub(t0) < toastPlan().Exit.Duration/2 {
+	for c.now().Sub(t0) < toast.plan().Exit.Duration/2 {
 		if !c.step() {
 			t.Fatal("exit fade scheduled no frame")
 		}
@@ -238,5 +239,29 @@ func TestToastDescriptionLine(t *testing.T) {
 	toast.SetDescription("")
 	if got := SizeWithin(toast, Size{W: 1000, H: 1000}); got != one {
 		t.Errorf("cleared description %v, want %v", got, one)
+	}
+}
+
+// A toast plans its entrance with the motion profile its host hands
+// it: one whose surface motion is off shows the card at rest as it is
+// arranged, while a toast on its own default profile rises over frames.
+func TestToastEntersWithItsHostsMotionProfile(t *testing.T) {
+	face := entryFace(t)
+	c := pinAnimClock(t)
+	var still surfx.Profile
+	still.SetEnabled(false)
+	hosted := NewToast(face, "Saved", 0)
+	hosted.SetMotionProfile(&still)
+	plain := NewToast(face, "Saved", 0)
+	for _, toast := range []*Toast{hosted, plain} {
+		c.host(t, toast)
+		SizeWithin(toast, Size{W: 400, H: 100})
+		toast.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 32})
+	}
+	if hosted.progress != 1 {
+		t.Errorf("a toast whose host turned surface motion off shows at %v as it is arranged, want 1", hosted.progress)
+	}
+	if plain.progress >= 1 {
+		t.Errorf("a toast on the default profile shows at %v as it is arranged, want it rising", plain.progress)
 	}
 }

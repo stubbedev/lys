@@ -54,10 +54,10 @@ func originOf(g Gravity) (float64, float64) {
 
 // MotionOutset is the room a popup of kind opening along g reserves
 // around content of size whose paint reaches ink outside it: the reach
-// of its enter and exit at full motion, so no frame of either meets
-// the surface's edge.
-func MotionOutset(kind surfx.Kind, g Gravity, size widget.Size, ink render.Insets) render.Insets {
-	visuals, peak := surfx.Plan(kind, true).Reach()
+// of its enter and exit at full motion as motion plans them, so no
+// frame of either meets the surface's edge.
+func MotionOutset(motion *surfx.Profile, kind surfx.Kind, g Gravity, size widget.Size, ink render.Insets) render.Insets {
+	visuals, peak := motion.Plan(kind, true).Reach()
 	fx, fy := originOf(g)
 	return widget.MorphOutset(size, ink, fx, fy, peak, visuals[:]...)
 }

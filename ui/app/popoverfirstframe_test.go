@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -150,7 +151,7 @@ func newIconPopoverRig(t *testing.T, around func(card widget.Widget) widget.Widg
 		frames = append(frames, render.ColorFromBytes(data[8*render.Stride(16)+8*4:]) == render.RGB(0, 0xff, 0))
 	}
 	cfg := PopoverConfig{Content: content}
-	popoverGutter(cfg, widget.SizeWithinAsChild(content, widget.Size{W: 100, H: 100}))
+	popoverGutter(&surfx.Profile{}, cfg, widget.SizeWithinAsChild(content, widget.Size{W: 100, H: 100}))
 	widget.SetDeviceScale(content, 120, 120)
 	widget.WaitAssetLoads()
 	if r.held.len() == 0 {

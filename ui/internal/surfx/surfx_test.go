@@ -88,7 +88,7 @@ func TestDismissFiresOnceAndDestroysAfterLastFrame(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, func() bool { return true })
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -149,7 +149,7 @@ func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, func() bool { return true })
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -177,7 +177,7 @@ func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
 func TestTeardownWithoutDismissFiresOnce(t *testing.T) {
 	clock := anim.NewClock(time.Now)
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, nil)
+	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, nil)
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 	// The error path: never opened, never dismissed, surface dies.
@@ -191,7 +191,7 @@ func TestEnterFirstFrameAtZeroAndRestAtCompletion(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	// The first frame is at progress 0 — hidden or offset — applied
 	// synchronously, so the surface's first paint can never flash the
@@ -228,26 +228,27 @@ func TestInstantPathsRunTheSameMachine(t *testing.T) {
 	type instantCase struct {
 		name   string
 		motion func() bool
-		setup  func(t *testing.T)
+		setup  func(t *testing.T, p *Profile)
 	}
 	for _, tc := range []instantCase{
 		{
 			name:   "LYS_UI_NO_ANIM equivalent (anim.SetInstant)",
 			motion: func() bool { return true },
-			setup:  func(t *testing.T) { t.Cleanup(anim.SetInstant(true)) },
+			setup:  func(t *testing.T, _ *Profile) { t.Cleanup(anim.SetInstant(true)) },
 		},
 		{
-			name:   "package toggle (SetEnabled(false))",
+			name:   "profile toggle (SetEnabled(false))",
 			motion: func() bool { return true },
-			setup:  func(t *testing.T) { t.Cleanup(SetEnabled(false)) },
+			setup:  func(_ *testing.T, p *Profile) { p.SetEnabled(false) },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clock := anim.NewClock(time.Now)
-			tc.setup(t)
+			var p Profile
+			tc.setup(t, &p)
 
 			d := &recDriver{}
-			fx := NewCoordinator(clock, KindMenu, d, tc.motion)
+			fx := NewCoordinator(clock, &p, KindMenu, d, tc.motion)
 			closed := 0
 			fx.SetOnDismissed(func() { closed++ })
 
@@ -275,7 +276,8 @@ func TestInstantPathsRunTheSameMachine(t *testing.T) {
 }
 
 func TestPerKindDefaults(t *testing.T) {
-	menu, tooltip, dialog := Plan(KindMenu, true), Plan(KindTooltip, true), Plan(KindDialog, true)
+	var p Profile
+	menu, tooltip, dialog := p.Plan(KindMenu, true), p.Plan(KindTooltip, true), p.Plan(KindDialog, true)
 	// Menus and dialogs morph out of their anchor on springs; tooltips
 	// stay a quick fade.
 	for _, st := range []Style{menu, dialog} {
@@ -290,12 +292,12 @@ func TestPerKindDefaults(t *testing.T) {
 		t.Errorf("menu exit %+v: want a short tween", menu.Exit)
 	}
 	// Reduced motion (the theme's switch) is a short fade, no movement;
-	// the package toggle and LYS_UI_NO_ANIM are instant.
-	if got := Plan(KindMenu, false); got.Enter.Visual != anim.VisualFade || got.Exit.Visual != anim.VisualFade || got.Enter.Spring != nil || got.Enter.Duration <= 0 || got.Enter.Duration > 100*time.Millisecond {
+	// the profile toggle and LYS_UI_NO_ANIM are instant.
+	if got := p.Plan(KindMenu, false); got.Enter.Visual != anim.VisualFade || got.Exit.Visual != anim.VisualFade || got.Enter.Spring != nil || got.Enter.Duration <= 0 || got.Enter.Duration > 100*time.Millisecond {
 		t.Errorf("reduced-motion plan = %+v, want a short plain fade", got)
 	}
 	t.Cleanup(anim.SetInstant(true))
-	if got := Plan(KindMenu, true); got.Enter.moves() || got.Exit.moves() {
+	if got := p.Plan(KindMenu, true); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("instant plan = %+v, want no motion", got)
 	}
 }
@@ -324,7 +326,7 @@ func driveClock(t *testing.T, clock *anim.Clock, onFrame func()) {
 func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &Profile{}, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	peak := 0.0
 	driveClock(t, clock, func() { peak = max(peak, d.reveal) })
@@ -334,7 +336,7 @@ func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 
 	reduced := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d = &recDriver{}
-	fx = NewCoordinator(reduced, KindMenu, d, func() bool { return false })
+	fx = NewCoordinator(reduced, &Profile{}, KindMenu, d, func() bool { return false })
 	fx.Enter()
 	driveClock(t, reduced, nil)
 	if d.reveal != 1 || d.visual != anim.VisualFade || d.frames < 3 {
@@ -347,7 +349,7 @@ func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 func TestDismissMidEnterReverses(t *testing.T) {
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindDialog, d, func() bool { return true })
+	fx := NewCoordinator(clock, &Profile{}, KindDialog, d, func() bool { return true })
 	fx.Enter()
 	now := time.Unix(1750000000, 0)
 	for range 4 {
@@ -370,35 +372,56 @@ func TestDismissMidEnterReverses(t *testing.T) {
 	}
 }
 
-// A kind the app styled keeps its profile with the package toggle
-// off, its zero profile opens at once whatever the toggle says, and
-// restoring brings the default back.
-func TestSetStyleOverridesAndRestores(t *testing.T) {
-	t.Cleanup(SetEnabled(true))
+// A kind the app styled keeps its profile with the toggle off, its
+// zero profile opens at once whatever the toggle says, and the toggle
+// coming back on brings the defaults of the kinds it did not style
+// back.
+func TestSetStyleOverridesTheDefault(t *testing.T) {
+	var p Profile
 	own := Style{Enter: Spec{Duration: 5 * time.Millisecond, Easing: anim.Linear}, Exit: Spec{Duration: 5 * time.Millisecond, Visual: anim.VisualLift}, From: 0.4}
-	restore := SetStyle(KindDialog, own)
-	if got := Plan(KindDialog, true); !sameStyle(got, own) {
+	p.SetStyle(KindDialog, own)
+	if got := p.Plan(KindDialog, true); !sameStyle(got, own) {
 		t.Errorf("styled plan = %+v, want %+v", got, own)
 	}
-	t.Cleanup(SetEnabled(false))
-	if got := Plan(KindDialog, true); !sameStyle(got, own) {
+	p.SetEnabled(false)
+	if got := p.Plan(KindDialog, true); !sameStyle(got, own) {
 		t.Errorf("styled plan with the toggle off = %+v, want the app's %+v", got, own)
 	}
-	if got := Plan(KindOverlay, true); got.Enter.moves() || got.Exit.moves() {
+	if got := p.Plan(KindOverlay, true); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("unstyled plan with the toggle off = %+v, want no motion", got)
 	}
-	SetEnabled(true)
-	instant := SetStyle(KindDialog, Style{})
-	if got := Plan(KindDialog, true); got.Enter.moves() || got.Exit.moves() {
+	p.SetEnabled(true)
+	if got := p.Plan(KindOverlay, true); !sameStyle(got, Defaults[KindOverlay]) {
+		t.Errorf("unstyled plan with the toggle back on = %+v, want the default", got)
+	}
+	p.SetStyle(KindDialog, Style{})
+	if got := p.Plan(KindDialog, true); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("zero style plan = %+v, want no motion with the toggle on", got)
 	}
-	instant()
-	if got := Plan(KindDialog, true); !sameStyle(got, own) {
-		t.Errorf("restored plan = %+v, want the earlier override", got)
+}
+
+// Two profiles in one process are two applications' motion: one
+// styling a kind or turning its surface motion off leaves the other on
+// the defaults.
+func TestProfilesDoNotShareMotion(t *testing.T) {
+	var styled, still, plain Profile
+	own := Style{Enter: Spec{Duration: 5 * time.Millisecond, Easing: anim.Linear}, From: 0.4}
+	styled.SetStyle(KindMenu, own)
+	still.SetEnabled(false)
+	if got := styled.Plan(KindMenu, true); !sameStyle(got, own) {
+		t.Errorf("styled profile's plan = %+v, want its own %+v", got, own)
 	}
-	restore()
-	if got := Plan(KindDialog, true); !sameStyle(got, Defaults[KindDialog]) {
-		t.Errorf("restored plan = %+v, want the default back", got)
+	if got := still.Plan(KindMenu, true); got.Enter.moves() || got.Exit.moves() {
+		t.Errorf("still profile's plan = %+v, want no motion", got)
+	}
+	if got := plain.Plan(KindMenu, true); !sameStyle(got, Defaults[KindMenu]) {
+		t.Errorf("plain profile's menu plan = %+v, want the default, not another profile's style", got)
+	}
+	if got := styled.Plan(KindOverlay, true); !sameStyle(got, Defaults[KindOverlay]) {
+		t.Errorf("styled profile's overlay plan = %+v, want the default, not another profile's toggle", got)
+	}
+	if got := plain.Plan(KindOverlay, true); !sameStyle(got, Defaults[KindOverlay]) {
+		t.Errorf("plain profile's overlay plan = %+v, want the default, not another profile's toggle", got)
 	}
 }
 
@@ -406,21 +429,22 @@ func TestSetStyleOverridesAndRestores(t *testing.T) {
 // or growth dropped; KindStill and LYS_UI_NO_ANIM never move, styled or
 // not.
 func TestStyledPlanUnderReducedMotionAndStill(t *testing.T) {
+	var p Profile
 	own := Style{Enter: Spec{Duration: 300 * time.Millisecond, Visual: anim.VisualGrow}, Exit: Spec{Duration: 200 * time.Millisecond, Visual: anim.VisualLift}, From: 0.4}
-	t.Cleanup(SetStyle(KindMenu, own))
-	if got := Plan(KindMenu, true); got.Enter.Visual != anim.VisualGrow || got.Exit.Visual != anim.VisualLift {
+	p.SetStyle(KindMenu, own)
+	if got := p.Plan(KindMenu, true); got.Enter.Visual != anim.VisualGrow || got.Exit.Visual != anim.VisualLift {
 		t.Errorf("styled plan = %+v, want the app's grow in and lift out", got)
 	}
-	got := Plan(KindMenu, false)
+	got := p.Plan(KindMenu, false)
 	if got.Enter.Visual != anim.VisualFade || got.Exit.Visual != anim.VisualFade || got.Enter.Duration != own.Enter.Duration || got.Exit.Duration != own.Exit.Duration || got.From != own.From {
 		t.Errorf("reduced styled plan = %+v, want the app's durations as a plain fade", got)
 	}
-	t.Cleanup(SetStyle(KindStill, own))
-	if got := Plan(KindStill, true); got.Enter.moves() || got.Exit.moves() {
+	p.SetStyle(KindStill, own)
+	if got := p.Plan(KindStill, true); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("still plan = %+v, want no motion even when styled", got)
 	}
 	t.Cleanup(anim.SetInstant(true))
-	if got := Plan(KindMenu, true); got.Enter.moves() || got.Exit.moves() {
+	if got := p.Plan(KindMenu, true); got.Enter.moves() || got.Exit.moves() {
 		t.Errorf("instant styled plan = %+v, want no motion", got)
 	}
 }
@@ -429,10 +453,11 @@ func TestStyledPlanUnderReducedMotionAndStill(t *testing.T) {
 // frame: synchronously at From, rising to rest over the duration; a
 // zero duration lands at rest before Enter returns.
 func TestStyledEnterStartsAtFrom(t *testing.T) {
-	t.Cleanup(SetStyle(KindMenu, Style{Enter: Spec{Duration: 400 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualGrow}, From: 0.4}))
+	var p Profile
+	p.SetStyle(KindMenu, Style{Enter: Spec{Duration: 400 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualGrow}, From: 0.4})
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &p, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	if d.events[0] != "frame 0.400" || fx.Reveal() != 0.4 {
 		t.Fatalf("first frame %v reveal %v, want 0.4", d.events, fx.Reveal())
@@ -448,10 +473,10 @@ func TestStyledEnterStartsAtFrom(t *testing.T) {
 		t.Errorf("rest %v after %d frames, want 1 after a 400ms rise", d.reveal, frames)
 	}
 
-	SetStyle(KindMenu, Style{From: 0.4})
+	p.SetStyle(KindMenu, Style{From: 0.4})
 	instant := anim.NewClock(time.Now)
 	d = &recDriver{}
-	NewCoordinator(instant, KindMenu, d, func() bool { return true }).Enter()
+	NewCoordinator(instant, &p, KindMenu, d, func() bool { return true }).Enter()
 	if d.reveal != 1 || instant.Active() {
 		t.Errorf("zero duration: reveal %v, clock active %v; want rest inside Enter", d.reveal, instant.Active())
 	}
@@ -461,13 +486,14 @@ func TestStyledEnterStartsAtFrom(t *testing.T) {
 // frame, the lifting exit lifts on every frame from the first, and the
 // visual a driver reads back follows the direction running.
 func TestEachDirectionAppliesItsOwnVisual(t *testing.T) {
-	t.Cleanup(SetStyle(KindMenu, Style{
+	var p Profile
+	p.SetStyle(KindMenu, Style{
 		Enter: Spec{Duration: 100 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualGrow},
 		Exit:  Spec{Duration: 100 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualLift},
-	}))
+	})
 	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, &p, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	driveClock(t, clock, func() {
 		if d.visual != anim.VisualGrow {

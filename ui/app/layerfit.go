@@ -93,6 +93,7 @@ type fitRequest struct {
 	cur     [2]int
 	bounds  widget.Size
 	measure func(root widget.Widget, limit widget.Size, pinW bool) widget.Size
+	motion  *surfx.Profile
 }
 
 // fittedSize resolves the requested size against the content: each
@@ -225,6 +226,7 @@ func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, size [2]uint32
 		cur:     [2]int{w - 2*l.gutter, h - 2*l.gutter},
 		bounds:  fitBounds(l.cfg.Output, l.app.sess.Outputs()),
 		measure: measure,
+		motion:  &l.app.surfaces,
 	}, l.gutter, l.cfg)
 }
 
@@ -242,7 +244,7 @@ func fitLayer(root widget.Widget, r fitRequest, gutter int, cfg LayerConfig) (ui
 	if r.axes.w && r.axes.h {
 		widget.ArrangeOwn(root, render.Rect{X: gutter, Y: gutter, W: content.W, H: content.H})
 	}
-	gutter = paintGutter(root, content, r.axes, cfg)
+	gutter = paintGutter(r.motion, root, content, r.axes, cfg)
 	grow := intconv.Clamp[uint32](2 * gutter)
 	return width + grow, height + grow, gutter
 }
@@ -254,11 +256,11 @@ func fitLayer(root widget.Widget, r fitRequest, gutter int, cfg LayerConfig) (ui
 // meets the surface's edge. A surface stretched along an axis, holding
 // an exclusive zone, or playing its own motion keeps its content edge
 // to edge.
-func paintGutter(root widget.Widget, size widget.Size, fit fitAxes, cfg LayerConfig) int {
+func paintGutter(motion *surfx.Profile, root widget.Widget, size widget.Size, fit fitAxes, cfg LayerConfig) int {
 	if !fit.w || !fit.h || cfg.ExclusiveZone > 0 || cfg.OwnMotion {
 		return 0
 	}
-	visuals, peak := surfx.Plan(layerMotion(cfg), true).Reach()
+	visuals, peak := motion.Plan(layerMotion(cfg), true).Reach()
 	return widget.MorphOutset(size, widget.PaintReach(root), 0.5, 0.5, peak, visuals[:]...).Max()
 }
 

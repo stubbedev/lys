@@ -14,7 +14,8 @@ func TestReducedMotionStopsMotionAndKeepsFades(t *testing.T) {
 	if !theme.Moves() || anim.Instant() {
 		t.Fatalf("moves %v, instant %v before the preference", theme.Moves(), anim.Instant())
 	}
-	moving := surfx.Plan(surfx.KindToast, theme.Moves())
+	var motion surfx.Profile
+	moving := motion.Plan(surfx.KindToast, theme.Moves())
 	SetReducedMotion(true)
 	if theme.Moves() {
 		t.Error("a theme with Animations still moves")
@@ -31,7 +32,7 @@ func TestReducedMotionStopsMotionAndKeepsFades(t *testing.T) {
 	if !envNow(environ()).Media.ReducedMotion {
 		t.Error("prefers-reduced-motion does not match")
 	}
-	plan := surfx.Plan(surfx.KindToast, theme.Moves())
+	plan := motion.Plan(surfx.KindToast, theme.Moves())
 	if plan.Enter.Duration <= 0 || plan.Enter.Duration > 500*time.Millisecond || plan.Enter.Spring != nil {
 		t.Errorf("reduced enter %+v, want a short plain fade", plan.Enter)
 	}
@@ -49,7 +50,7 @@ func TestReducedMotionStopsMotionAndKeepsFades(t *testing.T) {
 
 func TestNoAnimCollapsesFadesToo(t *testing.T) {
 	t.Cleanup(anim.SetInstant(true))
-	if plan := surfx.Plan(surfx.KindToast, true); plan.Enter.Duration != 0 || plan.Enter.Spring != nil {
+	if plan := new(surfx.Profile).Plan(surfx.KindToast, true); plan.Enter.Duration != 0 || plan.Enter.Spring != nil {
 		t.Errorf("enter %+v under LYS_UI_NO_ANIM", plan.Enter)
 	}
 }

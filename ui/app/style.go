@@ -67,9 +67,9 @@ func dialogCard(root *widget.Box) dialogFrame {
 // fitMargin widens a floating card's margin to what the card paints
 // outside itself in a window width wide (zero: its natural width) - a
 // stylesheet's box-shadow with its offset included - through every
-// frame of the dialog's enter and exit, so neither the elevation nor
+// frame of the dialog's enter and exit as motion plans them, so neither the elevation nor
 // the motion meets the window's edge. Run once the card is styled.
-func (f *dialogFrame) fitMargin(width int) {
+func (f *dialogFrame) fitMargin(motion *surfx.Profile, width int) {
 	if f.card == nil {
 		return
 	}
@@ -81,7 +81,7 @@ func (f *dialogFrame) fitMargin(width int) {
 	naturalSize(f.pad, avail, false)
 	card := f.card.Bounds()
 	size := widget.Size{W: card.W, H: card.H}
-	visuals, peak := surfx.Plan(surfx.KindDialog, true).Reach()
+	visuals, peak := motion.Plan(surfx.KindDialog, true).Reach()
 	reach := widget.MorphOutset(size, widget.PaintReach(f.card), 0.5, 0.5, peak, visuals[:]...)
 	f.margin = max(f.margin, reach.Max())
 	f.pad.SetPadding(render.UniformInsets(f.margin))

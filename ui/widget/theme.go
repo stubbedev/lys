@@ -100,7 +100,7 @@ type Theme struct {
 	// Animations gates the animated enter/exit (and open/reveal) motion:
 	// surface tweens, toast slides, dropdown lists. False collapses the
 	// durations to zero — the reduced-motion switch beside
-	// LYS_UI_NO_ANIM=1 and surfx.SetEnabled(false); state machines run
+	// LYS_UI_NO_ANIM=1 and Application.SetSurfaceMotion(false); state machines run
 	// unchanged, only the motion goes away.
 	Animations bool
 }

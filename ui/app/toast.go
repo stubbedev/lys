@@ -129,6 +129,7 @@ func (a *Application) hostToast(hw *hostWindow, t *widget.Toast, pl toastPlaceme
 		return l
 	})
 	layer.pos, layer.margin, layer.max, layer.over = pl.pos, pl.margin, pl.max, pl.over
+	t.SetMotionProfile(&a.surfaces)
 	t.OnDismissed = func() { layer.remove(t) }
 	layer.add(t, closeOnPress)
 }

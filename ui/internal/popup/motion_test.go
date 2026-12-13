@@ -48,10 +48,11 @@ func paintMotionFrame(m *widget.Morph) motionFrame {
 func recordPopoverMotion(t *testing.T, style surfx.Style, motion bool) (enter, exit []motionFrame) {
 	t.Helper()
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(surfx.SetStyle(surfx.KindMenu, style))
+	var profile surfx.Profile
+	profile.SetStyle(surfx.KindMenu, style)
 	clock := anim.NewClock(func() time.Time { return now })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, func() bool { return motion })
+	p.fx = surfx.NewCoordinator(clock, &profile, surfx.KindMenu, p, func() bool { return motion })
 	p.anim = newAnimView(&inkProbe{}, 0, anim.VisualFade, GravityBottom, motionGutter, nil)
 	m := p.anim.morph
 	widget.SizeWithin(m, widget.Size{W: 100, H: 100})

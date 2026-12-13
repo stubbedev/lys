@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/internal/layersurface"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -28,7 +29,7 @@ func TestALayerReservesRoomForItsContentsMotion(t *testing.T) {
 	rev, size := liftedCard()
 	both := fitAxes{w: true, h: true}
 	want := int((widget.LiftScale - 1) / 2 * float64(size.H))
-	if got := paintGutter(rev, size, both, LayerConfig{}); got < want {
+	if got := paintGutter(&surfx.Profile{}, rev, size, both, LayerConfig{}); got < want {
 		t.Errorf("a content-sized layer reserves %d around a lifting card, want at least %d", got, want)
 	}
 	for name, c := range map[string]struct {
@@ -39,7 +40,7 @@ func TestALayerReservesRoomForItsContentsMotion(t *testing.T) {
 		"exclusive zone": {both, LayerConfig{ExclusiveZone: 30}},
 		"own motion":     {both, LayerConfig{OwnMotion: true}},
 	} {
-		if got := paintGutter(rev, size, c.fit, c.cfg); got != 0 {
+		if got := paintGutter(&surfx.Profile{}, rev, size, c.fit, c.cfg); got != 0 {
 			t.Errorf("a %s layer reserves %d, want its content edge to edge", name, got)
 		}
 	}
@@ -60,14 +61,14 @@ func TestAGuttersReachIsMeasuredOnTheContentNotTheSurface(t *testing.T) {
 	cfg := LayerConfig{Root: root}
 	// Creation measures the tree as it settles; every frame after it
 	// measures the tree the frame before left arranged.
-	_, _, gutter := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: naturalSize}, 0, cfg)
+	_, _, gutter := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: naturalSize, motion: &surfx.Profile{}}, 0, cfg)
 	if gutter <= 0 {
 		t.Fatalf("a lifting card reserves %d around itself, want its motion's room", gutter)
 	}
-	sw, sh, want := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly}, gutter, cfg)
+	sw, sh, want := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly, motion: &surfx.Profile{}}, gutter, cfg)
 	for _, delta := range []int{-6, 4, 12, 40} {
 		root.Arrange(render.Rect{X: want + delta, Y: want + delta, W: int(sw) + 2*delta, H: int(sh) + 2*delta})
-		gw, gh, got := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly}, want, cfg)
+		gw, gh, got := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly, motion: &surfx.Profile{}}, want, cfg)
 		if got != want {
 			t.Errorf("a content drawn %+d inside its surface reserves %d, want the %d its own size asks for", delta, got, want)
 		}
@@ -96,13 +97,13 @@ func TestALayersGutterComesOffItsMargins(t *testing.T) {
 func TestADialogsMarginHoldsItsCardsShadow(t *testing.T) {
 	plain := dialogCard(widget.NewBox(widget.Column, 0, 0))
 	ring := -widget.Current().ShadowRing(render.Rect{W: 10, H: 10}).X
-	plain.fitMargin(400)
+	plain.fitMargin(&surfx.Profile{}, 400)
 	if plain.margin != ring {
 		t.Errorf("an unstyled dialog's margin is %d, want the theme's %dpx shadow ring", plain.margin, ring)
 	}
 	styled := dialogCard(widget.NewBox(widget.Column, 0, 0))
 	styled.pad.AttachStylesheet(widget.NewStylesheet("dialog { box-shadow: 0 30px 20px black; }", 0))
-	styled.fitMargin(400)
+	styled.fitMargin(&surfx.Profile{}, 400)
 	if styled.margin < 50 {
 		t.Errorf("a dialog whose shadow reaches 50px below its card keeps a %dpx margin", styled.margin)
 	}

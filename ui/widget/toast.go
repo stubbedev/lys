@@ -57,6 +57,8 @@ type Toast struct {
 	// tree. The host detaches it inside.
 	OnDismissed func()
 
+	motion *surfx.Profile
+
 	// progress is the visual reveal: 0 hidden, 1 shown. The entrance
 	// raises it, the exit lowers it, hover rescue snaps it back.
 	progress float64
@@ -82,7 +84,7 @@ type Toast struct {
 // failing later, in shaping. A toast is a polite live region: shown, and
 // each time its text changes while shown, assistive technology speaks it.
 func NewToast(face render.Font, text string, timeout time.Duration) *Toast {
-	t := &Toast{face: requireFace("widget.NewToast", face), text: text, sizePx: Current().TextSize, timeout: timeout}
+	t := &Toast{face: requireFace("widget.NewToast", face), text: text, sizePx: Current().TextSize, timeout: timeout, motion: &surfx.Profile{}}
 	SetLiveRegion(t, Polite)
 	return t
 }
@@ -174,10 +176,14 @@ func (t *Toast) HoverMove(p Point) {
 	t.Invalidate()
 }
 
-// toastPlan resolves the toast kind's tween profile: the surfx table
-// gated by the theme's motion switch (the package toggle and anim's
-// reduced-motion state fold in inside Plan).
-func toastPlan() surfx.Style { return surfx.Plan(surfx.KindToast, Current().Moves()) }
+// SetMotionProfile has the toast plan its enter and exit with p, the
+// surface motion of the application hosting it.
+func (t *Toast) SetMotionProfile(p *surfx.Profile) { t.motion = p }
+
+// plan resolves the toast kind's tween profile: the toast's motion
+// profile gated by the theme's motion switch (the profile's toggle and
+// anim's reduced-motion state fold in inside Plan).
+func (t *Toast) plan() surfx.Style { return t.motion.Plan(surfx.KindToast, Current().Moves()) }
 
 // armTimer schedules the exit: hold for the timeout minus the fade,
 // then fade out. It launches only on a visible toast — a hidden one
@@ -187,7 +193,7 @@ func (t *Toast) armTimer() {
 		return
 	}
 	t.stopTimer()
-	st := toastPlan()
+	st := t.plan()
 	fade := min(st.Exit.Duration, t.timeout)
 	t.cancelTimer = anim.Play(t,
 		anim.Delay(t.timeout-fade),
@@ -253,7 +259,7 @@ func (t *Toast) Dismiss() {
 	}
 	t.leaving = true
 	t.stopTimer()
-	st := toastPlan()
+	st := t.plan()
 	t.cancelTimer = anim.Play(t, anim.Animate(st.Exit.Duration, t.fadeOut).Easing(st.Exit.Easing))
 }
 
@@ -328,7 +334,7 @@ func (t *Toast) Arrange(r render.Rect) {
 		t.stopTimer()
 		t.progress = 0
 		t.lastDy = toastSlide
-		t.cancelSlide = surfx.Rise(t, toastPlan().Enter, 0, func(p float64) {
+		t.cancelSlide = surfx.Rise(t, t.plan().Enter, 0, func(p float64) {
 			t.progress = min(p, 1)
 			t.invalidateFrame()
 		})

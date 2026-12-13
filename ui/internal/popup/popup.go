@@ -183,13 +183,13 @@ type Config struct {
 	HoldAt int
 }
 
-// New positions a popup that animates on clock, its application's,
-// grabs the seat so clicks outside dismiss it, and sends the initial
-// commit. It never waits for the compositor: the
+// New positions a popup that animates on clock as motion plans, both
+// its application's, grabs the seat so clicks outside dismiss it, and
+// sends the initial commit. It never waits for the compositor: the
 // popup stays pending until its first configure dispatches, EnsureUsable
 // says so, a Painter holds its frames back, and the enter tween starts
 // then, so its first frame is the first on screen.
-func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error) {
+func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg Config) (*Popup, error) {
 	serial := sess.InputSerial()
 	if !cfg.NoGrab && serial == 0 {
 		return nil, fmt.Errorf("popup: grab: %w", wlsession.ErrNoInputEvent)
@@ -217,7 +217,7 @@ func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error)
 		_ = surf.Destroy()
 		return nil, fmt.Errorf("popup: %w", err)
 	}
-	p.fx = surfx.NewCoordinator(clock, cfg.Kind, p, func() bool { return widget.Current().Moves() })
+	p.fx = surfx.NewCoordinator(clock, motion, cfg.Kind, p, func() bool { return widget.Current().Moves() })
 	// The gutter is display-only: clicks in it route to whatever is
 	// beneath instead of landing on a shadow pixel. Sealed at open (and
 	// at each resize); the dismissal state machine re-seals it empty,

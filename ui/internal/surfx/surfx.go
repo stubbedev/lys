@@ -171,75 +171,59 @@ var reducedMotion = Style{
 	Exit:  Spec{Duration: anim.DurationShort / 2, Easing: anim.Linear},
 }
 
-var (
+// Profile is one application's surface motion: the kinds it styled
+// itself and whether the default surface animations run. The zero
+// Profile styles nothing and runs the defaults. It is safe from any
+// goroutine, since coordinators plan on whichever loop ticks their
+// clock.
+type Profile struct {
 	mu        sync.Mutex
-	overrides = map[Kind]Style{}
-	enabled   = true
-)
+	overrides map[Kind]Style
+	still     bool
+}
 
 // SetStyle gives kind k the app's own profile in place of the
 // default; apps tune curves, springs and durations here instead of
 // forking the state machine. The app's profile holds whatever
 // SetEnabled says, and one that moves neither way opens and closes
-// the kind at once. It returns the restore function.
-func SetStyle(k Kind, s Style) (restore func()) {
-	mu.Lock()
-	old, had := overrides[k]
-	overrides[k] = s
-	mu.Unlock()
-	return func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if had {
-			overrides[k] = old
-			return
-		}
-		delete(overrides, k)
+// the kind at once.
+func (p *Profile) SetStyle(k Kind, s Style) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.overrides == nil {
+		p.overrides = make(map[Kind]Style)
 	}
+	p.overrides[k] = s
 }
 
 // SetEnabled turns the default surface animations on or off — the API
 // toggle beside LYS_UI_NO_ANIM; a kind the app styled through SetStyle
-// keeps its own profile. It returns the restore function. Disabled
-// animations collapse the durations to zero; the state machine still
-// runs, so dismissal, sealing, callbacks, and destroy all behave
-// identically.
-func SetEnabled(on bool) (restore func()) {
-	mu.Lock()
-	old := enabled
-	enabled = on
-	mu.Unlock()
-	return func() {
-		mu.Lock()
-		enabled = old
-		mu.Unlock()
-	}
-}
-
-// Enabled reports whether surface animations are on.
-func Enabled() bool {
-	mu.Lock()
-	defer mu.Unlock()
-	return enabled
+// keeps its own profile. Disabled animations collapse the durations to
+// zero; the state machine still runs, so dismissal, sealing,
+// callbacks, and destroy all behave identically.
+func (p *Profile) SetEnabled(on bool) {
+	p.mu.Lock()
+	p.still = !on
+	p.mu.Unlock()
 }
 
 // Plan resolves a kind's effective profile. KindStill and
 // LYS_UI_NO_ANIM collapse it to zero-duration tweens, which deliver
 // their end state once at launch, so the state machine's shape is
-// identical either way; so does the package toggle for a kind the app
+// identical either way; so does SetEnabled(false) for a kind the app
 // did not style. A caller's reduced-motion source such as the theme
 // (motion false) or the desktop's preference (anim.Reduced) degrades
 // a default profile to a short fade with no movement, and an app's
 // profile to a fade over its own durations - which is why callers
 // pass their theme state here instead of consulting it twice.
-func Plan(k Kind, motion bool) Style {
+func (p *Profile) Plan(k Kind, motion bool) Style {
 	if k == KindStill || anim.NoFades() {
 		return Style{}
 	}
-	mu.Lock()
-	own, styled := overrides[k]
-	on := enabled
-	mu.Unlock()
+	p.mu.Lock()
+	own, styled := p.overrides[k]
+	still := p.still
+	p.mu.Unlock()
 	reduced := !motion || anim.Reduced()
 	switch {
 	case styled && reduced:
@@ -247,7 +231,7 @@ func Plan(k Kind, motion bool) Style {
 		return own
 	case styled:
 		return own
-	case !on:
+	case still:
 		return Style{}
 	case reduced:
 		return reducedMotion
@@ -292,10 +276,11 @@ const (
 // whichever loop ticked the animation clock, while Dismiss usually
 // comes from an input path.
 type Coordinator struct {
-	owner  anim.Owner
-	kind   Kind
-	drv    Driver
-	motion func() bool // nil: package toggle only
+	owner   anim.Owner
+	profile *Profile
+	kind    Kind
+	drv     Driver
+	motion  func() bool // nil: the profile alone
 
 	mp     sync.Mutex
 	ph     phase
@@ -314,11 +299,11 @@ type Coordinator struct {
 }
 
 // NewCoordinator builds the machine for one surface of kind k, whose
-// tweens o owns. motion, when non-nil, is consulted at every launch so a live theme change
+// tweens o owns and whose motion p plans. motion, when non-nil, is consulted at every launch so a live theme change
 // applies to the next tween; callers typically pass their theme's
 // animation flag there.
-func NewCoordinator(o anim.Owner, k Kind, drv Driver, motion func() bool) *Coordinator {
-	return &Coordinator{owner: o, kind: k, drv: drv, motion: motion}
+func NewCoordinator(o anim.Owner, p *Profile, k Kind, drv Driver, motion func() bool) *Coordinator {
+	return &Coordinator{owner: o, profile: p, kind: k, drv: drv, motion: motion}
 }
 
 // SetOnDismissed registers the exactly-once dismissal callback. It
@@ -384,7 +369,7 @@ func (c *Coordinator) Enter() {
 		return
 	}
 	c.ph = phaseOpen
-	st := Plan(c.kind, c.motionOn())
+	st := c.profile.Plan(c.kind, c.motionOn())
 	c.visual = st.Enter.Visual
 	c.reveal = st.From
 	c.mp.Unlock()
@@ -418,7 +403,7 @@ func (c *Coordinator) Dismiss() bool {
 		c.cancelEnter()
 		c.cancelEnter = nil
 	}
-	st := Plan(c.kind, c.motionOn())
+	st := c.profile.Plan(c.kind, c.motionOn())
 	c.visual = st.Exit.Visual
 	c.mp.Unlock()
 	// Input dies before the first exit frame: the seal is the whole
