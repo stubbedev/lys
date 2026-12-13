@@ -730,7 +730,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 			return
 		}
 		pick := func(key string) string { return cmp.Or(values[key], lang(), "C") }
-		pv, err := previewFormats(k.host.locales, formatLocales{pick("LC_TIME"), pick("LC_NUMERIC"), pick("LC_MONETARY"), pick("LC_MEASUREMENT"), pick("LC_PAPER")}, time.Now())
+		pv, err := previewFormats(k.host.locales, formatLocales{pick("LC_TIME"), pick("LC_NUMERIC"), pick("LC_MONETARY"), pick("LC_MEASUREMENT"), pick("LC_PAPER")}, k.clock.Now())
 		head.SetVisible(err == nil)
 		if err != nil {
 			state.Error(t.Get("settings-region-preview-failed"), err, nil)
