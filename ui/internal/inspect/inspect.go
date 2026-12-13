@@ -139,41 +139,20 @@ func (o *Overlay) Paint(cv *render.Canvas) {
 	}
 	widget.PaintChild(cv, o.root)
 	if o.on {
-		PaintAnnotations(cv, widget.InspectTree(o.root, o.router))
+		PaintAnnotations(cv, widget.InspectTree(o.root, o.router), labels())
 	}
 }
 
-// labelFont is the face overlay labels draw with, resolved lazily from
-// the system monospace. SetLabelFont overrides it (tests, or apps that
-// want the inspector in their own face).
-var (
-	labelOnce   sync.Once
-	labelFace   *render.Typeface
-	labelFontMu sync.Mutex
-)
-
-// SetLabelFont overrides the face overlay labels use.
-func SetLabelFont(f *render.Typeface) {
-	labelFontMu.Lock()
-	defer labelFontMu.Unlock()
-	labelFace = f
-	labelOnce.Do(func() {})
-}
-
-// labels returns the label face, or nil when none could be resolved
+// labels is the face overlay labels draw with, the system monospace
+// resolved on first use, or nil when none could be resolved
 // (annotations then paint without text).
-func labels() *render.Typeface {
-	labelFontMu.Lock()
-	defer labelFontMu.Unlock()
-	labelOnce.Do(func() {
-		f, err := sysfont.Monospace()
-		if err != nil {
-			return
-		}
-		labelFace = f
-	})
-	return labelFace
-}
+var labels = sync.OnceValue(func() *render.Typeface {
+	f, err := sysfont.Monospace()
+	if err != nil {
+		return nil
+	}
+	return f
+})
 
 // labelSize is the label pixel size, and chipPad the padding around a
 // label chip.
@@ -201,10 +180,10 @@ var (
 // with widget.InspectTree: per-widget bounds with an alternating
 // tint per depth, a name/type label chip, the hovered subtree washed
 // stronger, and the router's hover and focus targets outlined in
-// their own colors. It only reads the snapshot and draws; it never
-// touches widget state, so tests can pin it as side-effect free.
-func PaintAnnotations(cv *render.Canvas, nodes []widget.NodeInfo) {
-	f := labels()
+// their own colors, each labelled in face when face is not nil. It
+// only reads the snapshot and draws; it never touches widget state, so
+// tests can pin it as side-effect free.
+func PaintAnnotations(cv *render.Canvas, nodes []widget.NodeInfo, face *render.Typeface) {
 	// hoverPath collects the hovered subtree: the router's hover
 	// target plus its ancestors, recovered from the paint-order
 	// snapshot with a depth stack.
@@ -246,8 +225,8 @@ func PaintAnnotations(cv *render.Canvas, nodes []widget.NodeInfo) {
 		case focusMark:
 			cv.BorderRect(b, 2, focusColor)
 		}
-		if f != nil {
-			drawLabel(cv, f, b, ni)
+		if face != nil {
+			drawLabel(cv, face, b, ni)
 		}
 	}
 }

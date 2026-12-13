@@ -1,8 +1,8 @@
 package inspect
 
 import (
+	"bytes"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -157,18 +157,28 @@ func TestAnnotationsCarryNamesAndStates(t *testing.T) {
 
 func TestPaintAnnotationsLabelFontFailureIsSafe(t *testing.T) {
 	root, r, _ := inspectTree(t)
-	SetLabelFont(nil) // no face: labels skip, bounds still draw
-	t.Cleanup(func() {
-		labelFontMu.Lock()
-		labelOnce = sync.Once{}
-		labelFace = nil
-		labelFontMu.Unlock()
-	})
 	nodes := widget.InspectTree(root, r)
 	cv := newCanvas(t, 300, 200)
-	PaintAnnotations(cv, nodes)
+	PaintAnnotations(cv, nodes, nil)
 	if cv.Touched() == 0 {
 		t.Error("annotations without a label face painted nothing")
+	}
+}
+
+func TestPaintAnnotationsLabelsInTheFaceGiven(t *testing.T) {
+	root, r, _ := inspectTree(t)
+	nodes := widget.InspectTree(root, r)
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paint := func(face *render.Typeface) []byte {
+		pix := make([]byte, render.Stride(300)*200)
+		PaintAnnotations(render.New(pix, render.Stride(300), 300, 200), nodes, face)
+		return pix
+	}
+	if bytes.Equal(paint(nil), paint(face)) {
+		t.Error("annotations given a label face drew no labels")
 	}
 }
 
