@@ -159,13 +159,22 @@ func (c *Browser) stopAttempt() {
 	}
 }
 
-// show lays the band's body out with rows, saying note.
-func (c *Browser) show(note string, warn bool, rows ...widget.Widget) {
+// noteTone is how the band's note reads: plainly, or as a warning.
+type noteTone uint8
+
+const (
+	notePlain noteTone = iota
+	noteWarning
+)
+
+// show lays the band's body out with rows, saying note, when there is
+// one, in tone.
+func (c *Browser) show(note string, tone noteTone, rows ...widget.Widget) {
 	p := c.ui.connect
 	p.note.SetText(note)
 	p.note.SetVisible(note != "")
 	p.note.RemoveClass(css.Warning)
-	if warn {
+	if tone == noteWarning && note != "" {
 		p.note.AddClass(css.Warning)
 	}
 	p.body.Clear()
@@ -194,7 +203,7 @@ func (c *Browser) showAddress(note string) {
 		}
 		rows = append(rows, recent)
 	}
-	c.show(note, note != "", append(rows, buttons(c.cancelButton(), connect))...)
+	c.show(note, noteWarning, append(rows, buttons(c.cancelButton(), connect))...)
 	p.onAddress = true
 }
 
@@ -229,11 +238,11 @@ func (c *Browser) showLogin(cred vfs.Credentials, wrong bool) {
 	}
 	fields.Append(p.password, true)
 	connect, _ := c.TextButton(i18n.T("file-chooser-button-connect"), "file-chooser-connect-login", css.SuggestedAction, c.logIn)
-	note := i18n.T("file-chooser-login", i18n.Str("server", srv.String()))
+	note, tone := i18n.T("file-chooser-login", i18n.Str("server", srv.String())), notePlain
 	if wrong {
-		note = i18n.T("file-chooser-login-failed", i18n.Str("server", srv.String()))
+		note, tone = i18n.T("file-chooser-login-failed", i18n.Str("server", srv.String())), noteWarning
 	}
-	c.show(note, wrong, fields, p.remember, buttons(c.cancelButton(), connect))
+	c.show(note, tone, fields, p.remember, buttons(c.cancelButton(), connect))
 	if p.user.Text() == "" {
 		c.Focus(p.user)
 	} else {
@@ -260,7 +269,7 @@ func (c *Browser) logIn() {
 // running on Trust and Connect.
 func (c *Browser) showQuestion(text string, trust func()) {
 	ok, _ := c.TextButton(i18n.T("file-chooser-button-trust"), "file-chooser-connect-trust", css.DestructiveAction, trust)
-	c.show(text, true, buttons(c.cancelButton(), ok))
+	c.show(text, noteWarning, buttons(c.cancelButton(), ok))
 }
 
 // attempt is how one try to connect went: the connection, else why
@@ -282,7 +291,7 @@ func (c *Browser) connect(loc vfs.Location, cred *vfs.Credentials, how Remember)
 		c.connected(loc)
 		return
 	}
-	c.show(i18n.T("file-chooser-connecting", i18n.Str("server", loc.Server.String())), false, buttons(c.cancelButton()))
+	c.show(i18n.T("file-chooser-connecting", i18n.Str("server", loc.Server.String())), notePlain, buttons(c.cancelButton()))
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	p.cancel = cancel
 	gen, n, u := p.gen, c.d.Network, c.ui
