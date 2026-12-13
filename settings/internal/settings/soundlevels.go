@@ -123,7 +123,15 @@ func resided(level, side, next float64) float64 {
 	return level * next / side
 }
 
-func testToneName(m native.ChannelMap, channel int) string {
+// speaker is one channel of a sink's layout, which a test tone sounds
+// on alone.
+type speaker struct {
+	layout  native.ChannelMap
+	channel int
+}
+
+func (s speaker) toneName() string {
+	m, channel := s.layout, s.channel
 	positions := make([]string, len(m))
 	for i, p := range m {
 		positions[i] = strconv.Itoa(int(p))
@@ -131,7 +139,8 @@ func testToneName(m native.ChannelMap, channel int) string {
 	return "lys-settings:test-tone:" + strings.Join(positions, ",") + ":" + strconv.Itoa(channel)
 }
 
-func testTone(m native.ChannelMap, channel int) (native.Sample, error) {
+func (s speaker) tone() (native.Sample, error) {
+	m, channel := s.layout, s.channel
 	channels, err := intconv.Exact[uint8](len(m))
 	if err != nil || channel < 0 || channel >= len(m) {
 		return native.Sample{}, fmt.Errorf("a test tone on channel %d of %d", channel, len(m))
@@ -156,14 +165,14 @@ func testTone(m native.ChannelMap, channel int) (native.Sample, error) {
 	}, nil
 }
 
-func playTestTone(ctx context.Context, svc *pulse.Service, sink string, m native.ChannelMap, channel int) error {
+func playTestTone(ctx context.Context, svc *pulse.Service, sink string, s speaker) error {
 	play := native.SamplePlay{
-		Name:   testToneName(m, channel),
+		Name:   s.toneName(),
 		Sink:   sink,
 		Volume: native.VolumeNorm,
 		Props:  native.PropList{"media.role": "test", "media.name": "Test tone", "application.name": "lys-settings"},
 	}
-	return svc.PlaySample(ctx, play, func() (native.Sample, error) { return testTone(m, channel) })
+	return svc.PlaySample(ctx, play, s.tone)
 }
 
 func meterLevel(peak int) float64 {

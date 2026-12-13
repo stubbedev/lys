@@ -53,7 +53,7 @@ func TestTheDiagramHasOneTestPerChannelOfTheOutput(t *testing.T) {
 	sub := locale.T().Get("settings-sound-test-channel", i18n.Str("channel", locale.T().Get("settings-sound-channel-LFE")))
 	treetest.Button(t, r.p.output.tests, sub).OnClick()
 	plays := r.srv.Plays()
-	if len(plays) != 1 || plays[0].Name != testToneName(surround.ChannelMap, 3) {
+	if len(plays) != 1 || plays[0].Name != (speaker{layout: surround.ChannelMap, channel: 3}).toneName() {
 		t.Fatalf("plays %+v, want the subwoofer's tone", plays)
 	}
 	r.p.output.devices.SetSelected(0)

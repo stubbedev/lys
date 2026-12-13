@@ -82,11 +82,11 @@ func (c *deviceControls) showSpeakers(m native.ChannelMap) {
 		body := widget.NewBox(widget.Column, widget.Current().Spacing/4, 0)
 		body.AppendAligned(k.icon(speakerIcon(m[spot.channel])), false, widget.AlignCenter)
 		body.AppendAligned(k.label(name, css.Caption), false, widget.AlignCenter)
-		channel := spot.channel
+		s := speaker{layout: m, channel: spot.channel}
 		b := k.roleButton(rolePlain, body, func() {
 			sink := c.current.Name
 			c.p.act(func(ctx context.Context, svc *pulse.Service) error {
-				return playTestTone(ctx, svc, sink, m, channel)
+				return playTestTone(ctx, svc, sink, s)
 			})
 		})
 		b.SetAccessibleName(t.Get("settings-sound-test-channel", i18n.Str("channel", name)))
