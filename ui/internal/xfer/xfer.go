@@ -30,8 +30,7 @@ const MaxPayload = 16 << 20
 
 // DefaultTimeout bounds one transfer against a peer that stalls: long
 // enough for an honest but slow peer, short enough that a hung paste
-// surfaces as an error instead of a frozen window. Callers keep it in
-// a var so tests can shorten it.
+// surfaces as an error instead of a frozen window.
 const DefaultTimeout = 5 * time.Second
 
 var (

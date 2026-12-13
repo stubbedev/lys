@@ -275,10 +275,8 @@ func TestReadRefusesAnOversizedPayloadWhole(t *testing.T) {
 }
 
 func TestReadCutsOffAStalledOwner(t *testing.T) {
-	old := transferTimeout
-	transferTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { transferTimeout = old })
 	d, _, _ := newTestDevice(true)
+	d.timeout = 50 * time.Millisecond
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	announce(d, Clipboard, &fakeOffer{write: func(w *os.File) {

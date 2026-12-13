@@ -15,17 +15,12 @@ import (
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
-// shortTransferTimeout shrinks the transfer deadline for one test.
-func shortTransferTimeout(t *testing.T) {
-	t.Helper()
-	orig := transferTimeout
-	transferTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { transferTimeout = orig })
-}
+// shortTransferTimeout is the deadline of the tests that wait one out.
+const shortTransferTimeout = 100 * time.Millisecond
 
 func testClipboard(t *testing.T) *Clipboard {
 	t.Helper()
-	c := &Clipboard{invoke: func(fn func()) { fn() }}
+	c := &Clipboard{invoke: func(fn func()) { fn() }, timeout: xfer.DefaultTimeout}
 	t.Cleanup(c.Stop)
 	return c
 }
@@ -96,8 +91,8 @@ func TestReadOfferTextRefusesAnOversizePeer(t *testing.T) {
 // A peer that never writes leaves the paste pending, not the caller, and
 // the deadline ends it with an error.
 func TestReadOfferTextCutsOffASilentPeer(t *testing.T) {
-	shortTransferTimeout(t)
 	c := testClipboard(t)
+	c.timeout = shortTransferTimeout
 	receive := func(mime string, fd uintptr) error {
 		fdtest.HoldSilent(t, fd)
 		return nil
@@ -181,8 +176,8 @@ func TestPrimarySendToAStuckConsumerIsBounded(t *testing.T) {
 }
 
 func TestSendDeadlineEndsAStuckConsumer(t *testing.T) {
-	shortTransferTimeout(t)
 	c := testClipboard(t)
+	c.timeout = shortTransferTimeout
 	c.content = transfer.Text(string(bytes.Repeat([]byte("p"), 1<<20)))
 	data := fdtest.Receive(t, func(w uintptr) {
 		c.HandleDataSourceSend(wl.DataSourceSendEvent{MimeType: transfer.MimeText, Fd: w})

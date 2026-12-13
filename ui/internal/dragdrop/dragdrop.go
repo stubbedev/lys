@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -35,12 +36,6 @@ var ErrDragActive = errors.New("dragdrop: a drag is already active")
 
 // ErrNoPayload reports a payload read with no accepted drag behind it.
 var ErrNoPayload = errors.New("dragdrop: no drag payload available")
-
-// transferTimeout bounds one payload transfer against a peer that
-// stalls (a var so tests can shorten it); the read is also capped by
-// xfer.MaxPayload, so a hostile source can neither hold the drop nor
-// stream unbounded bytes into memory.
-var transferTimeout = xfer.DefaultTimeout
 
 // Icon is a drag icon: the surface start_drag names, destroyed with
 // everything it holds once the drag ends.
@@ -130,7 +125,12 @@ type Controller struct {
 	feedback transfer.Feedback
 
 	invoke func(func())
-	xf     xfer.Transfers
+	// xf runs the payload transfers, each bounded by timeout against a
+	// peer that stalls; a read is also capped by xfer.MaxPayload, so a
+	// hostile source can neither hold the drop nor stream unbounded
+	// bytes into memory.
+	xf      xfer.Transfers
+	timeout time.Duration
 }
 
 // dataDeviceAPI is the slice of wl.DataDevice the controller sends.
@@ -221,6 +221,7 @@ func New(sess *wlsession.Session, invoke func(func())) *Controller {
 	c := &Controller{
 		sess:    sess,
 		invoke:  invoke,
+		timeout: xfer.DefaultTimeout,
 		version: sess.DataDeviceVersion(),
 		offers:  make(map[*wl.DataOffer]*offerMimes),
 	}
@@ -584,7 +585,7 @@ func (c *Controller) finishedAction() transfer.Action {
 // one action before the finish, as the protocol requires.
 func (c *Controller) receive(offer offerAPI, mime string, done func([]byte, error)) {
 	version, resolve := c.version, c.resolve
-	err := c.xf.Receive(xfer.MaxPayload, transferTimeout,
+	err := c.xf.Receive(xfer.MaxPayload, c.timeout,
 		func(fd uintptr) error { return offer.Receive(mime, fd) },
 		func(data []byte, err error) {
 			c.invoke(func() {
@@ -641,7 +642,7 @@ func (c *Controller) HandleDataSourceSend(ev wl.DataSourceSendEvent) {
 		return
 	}
 	provider, mime := c.srcData.Write, ev.MimeType
-	err := c.xf.Send(ev.Fd, transferTimeout, func(w io.Writer) error {
+	err := c.xf.Send(ev.Fd, c.timeout, func(w io.Writer) error {
 		if provider == nil {
 			return nil
 		}

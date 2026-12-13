@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/ui/internal/wlsession"
+	"github.com/stubbedev/lys/ui/internal/xfer"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
@@ -143,6 +144,7 @@ func newTestController() *Controller {
 	return &Controller{
 		sess:    &wlsession.Session{},
 		invoke:  func(fn func()) { fn() },
+		timeout: xfer.DefaultTimeout,
 		version: minActionVersion,
 		offers:  make(map[*wl.DataOffer]*offerMimes),
 	}
@@ -314,6 +316,7 @@ func newSourceController(dev *fakeDevice, src *fakeSource, version uint32) *Cont
 	return &Controller{
 		dev:     dev,
 		invoke:  func(fn func()) { fn() },
+		timeout: xfer.DefaultTimeout,
 		maker:   fakeMaker{src: src},
 		version: version,
 		offers:  make(map[*wl.DataOffer]*offerMimes),

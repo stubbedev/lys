@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 
@@ -95,10 +96,6 @@ var (
 	ErrMimeNotOffered = errors.New("datacontrol: mime type not offered")
 )
 
-// transferTimeout bounds one offer read or claim write against a
-// stalled peer (a var so tests can shorten it).
-var transferTimeout = xfer.DefaultTimeout
-
 // Device is the seat's data-control device. Create it with Bind; it
 // is not safe for concurrent use — call it from the loop goroutine.
 type Device struct {
@@ -108,6 +105,9 @@ type Device struct {
 	dev     wireDevice
 	invoke  func(func())
 	sync    func(func()) error
+	// timeout bounds one offer read or claim write against a stalled
+	// peer.
+	timeout time.Duration
 
 	// pending holds offers the compositor introduced whose selection
 	// event has not arrived yet, with the mimes gathered so far.
@@ -134,6 +134,7 @@ func newDevice(proto Protocol, primary bool, mgr wireManager, invoke func(func()
 		mgr:     mgr,
 		invoke:  invoke,
 		sync:    sync,
+		timeout: xfer.DefaultTimeout,
 		pending: make(map[wireOffer]*Offer),
 		sources: make(map[wireSource]*Claim),
 	}
@@ -408,7 +409,7 @@ func (d *Device) send(source wireSource, mime string, fd uintptr, fdErr error) {
 		c.src.Pass(mime, os.NewFile(fd, "data-control-send"))
 		return
 	}
-	w, err := xfer.DeadlineWriter(fd, transferTimeout)
+	w, err := xfer.DeadlineWriter(fd, d.timeout)
 	if err != nil {
 		debug.Log("input", "data-control send: %v", err)
 		closeFD(fd)
@@ -546,10 +547,10 @@ func (o *Offer) ReadTo(mime string, limit int64, w io.Writer, done func(int64, e
 	if err != nil {
 		return err
 	}
-	invoke := o.dev.invoke
+	invoke, timeout := o.dev.invoke, o.dev.timeout
 	go func() {
 		defer r.Close()
-		n, err := xfer.Copy(w, r, limit, transferTimeout)
+		n, err := xfer.Copy(w, r, limit, timeout)
 		invoke(func() { done(n, err) })
 	}()
 	return nil

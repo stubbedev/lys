@@ -28,12 +28,6 @@ import (
 // format we can read.
 var ErrUnavailable = errors.New("clipboard: no selection available")
 
-// transferTimeout bounds one offer read or source write against a
-// peer that stalls (a var so tests can shorten it): a silent peer is
-// cut off with an error instead of leaving a paste pending, and a
-// consumer that stops reading frees its transfer slot.
-var transferTimeout = xfer.DefaultTimeout
-
 var errNoScheduler = errors.New("clipboard: reads deliver on an event loop (Application.SetClipboard)")
 
 // Clipboard tracks the seat's selections and claims them on behalf of
@@ -71,8 +65,12 @@ type Clipboard struct {
 	// it can (SetScheduler): WriteExpiring needs after, every read invoke.
 	after  func(d time.Duration, fn func())
 	invoke func(fn func())
-	// xf runs the transfers, reads and sends alike, off the loop.
-	xf xfer.Transfers
+	// xf runs the transfers, reads and sends alike, off the loop, each
+	// bounded by timeout against a peer that stalls: a silent peer is
+	// cut off with an error instead of leaving a paste pending, and a
+	// consumer that stops reading frees its transfer slot.
+	xf      xfer.Transfers
+	timeout time.Duration
 
 	// The primary selection mirrors the above over its own protocol
 	// objects; separate mimes map and payload, per-selection state.
@@ -109,7 +107,7 @@ func (o *offerMimes) HandleZwpPrimarySelectionOfferV1Offer(ev wlr.ZwpPrimarySele
 // primary selection device when the compositor has one — and starts
 // tracking selection offers.
 func New(sess *wlsession.Session) *Clipboard {
-	c := &Clipboard{}
+	c := &Clipboard{timeout: xfer.DefaultTimeout}
 	c.Reset(sess)
 	return c
 }
@@ -123,6 +121,7 @@ func (c *Clipboard) Reset(sess *wlsession.Session) {
 	*c = Clipboard{
 		after:         c.after,
 		invoke:        c.invoke,
+		timeout:       c.timeout,
 		sess:          sess,
 		offers:        make(map[*wl.DataOffer]*offerMimes),
 		primaryOffers: make(map[*wlr.ZwpPrimarySelectionOfferV1]*offerMimes),
@@ -235,7 +234,7 @@ func (c *Clipboard) fetch(view selectionView, prefs []string, finish func(data [
 		refuse(ErrUnavailable)
 		return
 	}
-	err := c.xf.Receive(xfer.MaxPayload, transferTimeout,
+	err := c.xf.Receive(xfer.MaxPayload, c.timeout,
 		func(fd uintptr) error { return view.receive(mime, fd) },
 		func(data []byte, err error) {
 			if err != nil {
@@ -491,7 +490,7 @@ func (c *Clipboard) dropClaim() {
 // offer writes nothing. Past xfer.MaxTransfers the consumer gets EOF at
 // once.
 func (c *Clipboard) serve(content transfer.Content, mime string, fd uintptr) {
-	err := c.xf.Send(fd, transferTimeout, func(w io.Writer) error {
+	err := c.xf.Send(fd, c.timeout, func(w io.Writer) error {
 		if !content.Has(mime) {
 			return nil
 		}

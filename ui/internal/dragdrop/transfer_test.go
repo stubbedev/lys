@@ -35,14 +35,6 @@ func fakeSourceWriter(payload []byte) func(string, io.Writer) error {
 	}
 }
 
-// shortTransferTimeout shrinks the transfer deadline for one test.
-func shortTransferTimeout(t *testing.T) {
-	t.Helper()
-	orig := transferTimeout
-	transferTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { transferTimeout = orig })
-}
-
 type receiveResult struct {
 	data []byte
 	err  error
@@ -101,9 +93,10 @@ func TestReceivePayloadRefusesAnOversizeSource(t *testing.T) {
 // A source that never writes leaves the drop pending, never the caller:
 // the deadline ends it, unfinished.
 func TestReceivePayloadCutsOffASilentSource(t *testing.T) {
-	shortTransferTimeout(t)
+	c := newTestController()
+	c.timeout = 100 * time.Millisecond
 	offer := &capturingOffer{onReceive: func(fd uintptr) { fdtest.HoldSilent(t, fd) }}
-	r := awaitReceive(t, newTestController(), offer, "text/plain")
+	r := awaitReceive(t, c, offer, "text/plain")
 	if !errors.Is(r.err, xfer.ErrTimeout) {
 		t.Fatalf("read = %v, want xfer.ErrTimeout", r.err)
 	}
