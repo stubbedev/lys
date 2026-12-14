@@ -18,7 +18,10 @@ func TestParseReadsNameParametersAndValue(t *testing.T) {
 	if err != nil || p.Name != "TEL" || p.Param("TYPE") != "voice,work" || p.Param("PREF") != "1" || p.Value != "+45 1234" {
 		t.Fatalf("%+v %v", p, err)
 	}
-	for _, bad := range []string{":x", "NOVALUE", "X;Y:z", `X;Y="z:w`, "X;Y=z"} {
+	if p, err := Parse("TEL;WORK;VOICE:+45"); err != nil || p.Param("TYPE") != "VOICE" || p.Value != "+45" {
+		t.Fatalf("vCard 2.1 bare parameters: %+v %v", p, err)
+	}
+	for _, bad := range []string{":x", "NOVALUE", "X;=y:z", `X;Y="z:w`, "X;Y=z", "X;Y"} {
 		if _, err := Parse(bad); !errors.Is(err, ErrMalformed) {
 			t.Errorf("%q: %v", bad, err)
 		}

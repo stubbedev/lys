@@ -42,7 +42,8 @@ func Unfold(data string) []string {
 }
 
 // Parse reads one logical line, name;param=value;...:value, a
-// parameter's value quoted where it holds a colon or a semicolon.
+// parameter's value quoted where it holds a colon or a semicolon, and a
+// parameter of no name (vCard 2.1's TEL;WORK) a TYPE.
 func Parse(line string) (Property, error) {
 	end := strings.IndexAny(line, ";:")
 	if end <= 0 {
@@ -52,12 +53,13 @@ func Parse(line string) (Property, error) {
 	rest := line[end:]
 	for strings.HasPrefix(rest, ";") {
 		rest = rest[1:]
-		eq := strings.IndexByte(rest, '=')
-		if eq <= 0 {
-			return Property{}, fmt.Errorf("%w: parameter without a value in %q", ErrMalformed, line)
+		key := "TYPE"
+		if eq := strings.IndexByte(rest, '='); eq >= 0 && eq < strings.IndexAny(rest, ";:") {
+			if eq == 0 {
+				return Property{}, fmt.Errorf("%w: parameter without a name in %q", ErrMalformed, line)
+			}
+			key, rest = strings.ToUpper(rest[:eq]), rest[eq+1:]
 		}
-		key := strings.ToUpper(rest[:eq])
-		rest = rest[eq+1:]
 		var value string
 		if strings.HasPrefix(rest, `"`) {
 			closing := strings.IndexByte(rest[1:], '"')

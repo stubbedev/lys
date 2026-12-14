@@ -13324,6 +13324,34 @@
       "testing"
     ]
   },
+  "shell/service/contacts": {
+    "imports": [
+      "shell/internal/contentline"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "encoding/xml",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "mime/quotedprintable",
+      "net",
+      "net/http",
+      "net/url",
+      "path/filepath",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "testing",
+      "testing/fstest"
+    ]
+  },
   "shell/service/dnssd": {
     "imports": [
       "lib/dbusx",
