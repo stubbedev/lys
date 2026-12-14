@@ -5,6 +5,7 @@
 package notifications
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -108,6 +109,10 @@ type Notification struct {
 	SuppressSound bool
 	// Ref is the RefHint, "" without one.
 	Ref string
+	// Sender is the unique bus name of the connection that sent it, ""
+	// for one that came over no bus or was read back from the store: a
+	// unique name names one connection for the bus's lifetime only.
+	Sender string
 }
 
 // action is the action id, when the sender offered it.
@@ -212,6 +217,9 @@ type Service struct {
 	owners        map[uint32]string
 	emit          func(signal string, args ...any)
 	answerRef     RefAnswer
+	// present asks the bus whether a sender is still connected; nil
+	// off the bus, where no sender is.
+	present Presence
 	// cacheImage turns inline image data into a file path.
 	cacheImage func(imageData) (string, bool)
 	// store persists the history; nil keeps it in memory only.
@@ -289,6 +297,63 @@ func (s *Service) SetEmitter(fn func(signal string, args ...any)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.emit = fn
+}
+
+// Presence reports whether the connection with the unique bus name
+// name is still on the bus.
+type Presence func(ctx context.Context, name string) (bool, error)
+
+// SetPresence wires the check of whether a notification's sender is
+// still on the bus (server-side only).
+func (s *Service) SetPresence(present Presence) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.present = present
+}
+
+// Reach is how far a notification's actions reach.
+type Reach uint8
+
+// Reaches.
+const (
+	// ReachGone is a notification no longer in the history.
+	ReachGone Reach = iota
+	// ReachHistory is one still in the history whose sender is gone:
+	// its actions reach no one.
+	ReachHistory
+	// ReachSender is one whose actions are answered: by the app that
+	// sent it, still on the bus, or by lys-shell itself through its
+	// RefHint.
+	ReachSender
+)
+
+// Reach says how far the actions of notification id reach now: asking
+// the bus whether its sender is still there, once.
+func (s *Service) Reach(ctx context.Context, id uint32) (Reach, error) {
+	s.mu.Lock()
+	_, ok := s.owners[id]
+	n := s.findLocked(id)
+	answered, present := s.answerRef != nil, s.present
+	s.mu.Unlock()
+	if !ok {
+		n, ok = s.storedOnly(id)
+	}
+	switch {
+	case !ok || n == nil:
+		return ReachGone, nil
+	case n.Ref != "" && answered:
+		return ReachSender, nil
+	case n.Sender == "" || present == nil:
+		return ReachHistory, nil
+	}
+	there, err := present(ctx, n.Sender)
+	if err != nil {
+		return ReachHistory, fmt.Errorf("notifications: is %s, the sender of %d, still on the bus: %w", n.Sender, id, err)
+	}
+	if there {
+		return ReachSender, nil
+	}
+	return ReachHistory, nil
 }
 
 // Subscribe returns a new change feed. Every subscriber sees every
@@ -455,6 +520,8 @@ type Request struct {
 	Actions       []string
 	Hints         map[string]dbus.Variant
 	ExpireTimeout int32
+	// Sender is the unique bus name of the caller, "" off the bus.
+	Sender string
 }
 
 // Receive takes a notification (the D-Bus Notify call). An app may
@@ -510,6 +577,7 @@ func (s *Service) Receive(r Request) uint32 {
 		SoundName:        h.soundName,
 		SuppressSound:    h.suppressSound,
 		Ref:              h.ref,
+		Sender:           r.Sender,
 	}
 	if r.ExpireTimeout > 0 {
 		n.Expires = n.Added.Add(time.Duration(r.ExpireTimeout) * time.Millisecond)

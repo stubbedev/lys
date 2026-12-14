@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sync/atomic"
@@ -29,6 +30,13 @@ func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 			log.Printf("notifications: emit %s: %v", signal, err)
 		}
 	})
+	svc.SetPresence(func(ctx context.Context, name string) (bool, error) {
+		var present bool
+		if err := conn.BusObject().CallWithContext(ctx, busNameHasOwner, 0, name).Store(&present); err != nil {
+			return false, fmt.Errorf("NameHasOwner %s: %w", name, err)
+		}
+		return present, nil
+	})
 	server := &Server{svc: svc}
 	release, err := dbusx.Serve(conn, dbusx.Service{Name: fdnotify.Interface, Path: fdnotify.Path, Interface: fdnotify.Interface, Methods: server})
 	if err != nil {
@@ -52,11 +60,16 @@ func (s *Server) Release() error {
 	return nil
 }
 
-// Notify handles the spec's Notify call.
-func (s *Server) Notify(appName string, replacesID uint32, appIcon, summary, body string, actions []string, hints map[string]dbus.Variant, expireTimeout int32) (uint32, *dbus.Error) {
+// busNameHasOwner is the bus's own method answering whether a name has
+// an owner.
+const busNameHasOwner = "org.freedesktop.DBus.NameHasOwner"
+
+// Notify handles the spec's Notify call; sender is the caller's unique
+// name, which the bus fills in and the signature leaves out.
+func (s *Server) Notify(sender dbus.Sender, appName string, replacesID uint32, appIcon, summary, body string, actions []string, hints map[string]dbus.Variant, expireTimeout int32) (uint32, *dbus.Error) {
 	return s.svc.Receive(Request{
 		AppName: appName, ReplacesID: replacesID, AppIcon: appIcon, Summary: summary, Body: body,
-		Actions: actions, Hints: hints, ExpireTimeout: expireTimeout,
+		Actions: actions, Hints: hints, ExpireTimeout: expireTimeout, Sender: string(sender),
 	}), nil
 }
 
