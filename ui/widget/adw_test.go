@@ -337,6 +337,30 @@ func TestSplitButton(t *testing.T) {
 	}
 }
 
+// A hidden banner takes no room, so its surface paints no empty bar;
+// revealed, it is as tall as its message and button, and hidden again
+// it gives that room back once it has slid away.
+func TestAHiddenBannerTakesNoRoom(t *testing.T) {
+	face := adaptiveFace(t)
+	b := NewBanner(TextFace{Font: face, Px: 14}, "Offline", "Retry")
+	height := func() int { return b.Measure(Column, 320).Nat }
+	if h := height(); h != 0 {
+		t.Errorf("a banner never revealed is %d px tall, want none", h)
+	}
+	b.SetRevealed(true)
+	b.reveal.Finish()
+	b.InvalidateLayout()
+	if h := height(); h < 14 {
+		t.Errorf("a revealed banner is %d px tall, want room for its text", h)
+	}
+	b.SetRevealed(false)
+	b.reveal.Finish()
+	b.InvalidateLayout()
+	if h := height(); h != 0 {
+		t.Errorf("a banner hidden again is %d px tall, want none", h)
+	}
+}
+
 // TestBannerAndStatusPage pin the two announcement widgets' state.
 func TestBannerAndStatusPage(t *testing.T) {
 	face := adaptiveFace(t)

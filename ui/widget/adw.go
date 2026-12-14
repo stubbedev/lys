@@ -323,6 +323,7 @@ func NewBanner(tf TextFace, title, buttonLabel string) *Banner {
 	row.Append(NewSpacer(0, 0), true)
 	b.reveal = NewRevealer(row)
 	b.reveal.SetTransition(RevealSlideDown)
+	b.reveal.SetCollapse(true)
 	b.reveal.SetDuration(200 * time.Millisecond)
 	b.reveal.SetRevealed(false)
 	b.initComposite(b, b.reveal)
