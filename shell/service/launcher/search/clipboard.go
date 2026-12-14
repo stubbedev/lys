@@ -25,6 +25,8 @@ type Clipboard struct {
 	history  modes.ClipboardHistory
 	flat     bool
 	previews bool
+	// send sends copied files by mail; nil offers no Send by Mail.
+	send SendByMail
 }
 
 // NewClipboard builds the root's section of history; nil (a compositor
@@ -88,6 +90,9 @@ func (c *Clipboard) Actions(e Entry) []Action {
 	}
 	if len(d.paths) > 0 {
 		actions = append(actions, copyAction(i18n.T("launcher-action-copy-path"), strings.Join(d.paths, "\n")))
+		if c.send != nil {
+			actions = append(actions, c.send(d.paths))
+		}
 	}
 	if c.history.CanPin() {
 		actions = append(actions, c.pinAction(d))
@@ -301,14 +306,17 @@ type PickerLevels struct {
 	Emoji, Characters, Vault, Bookmarks, Visited, Processes func() *Level
 }
 
-// NewPickers builds the rows for what is available. A nil history leaves
-// its row out, as does a nil level.
-func NewPickers(history modes.ClipboardHistory, levels PickerLevels, previews bool) *Pickers {
+// NewPickers builds the rows for what is available: the Clipboard
+// History row lists clipboard's history whole. A nil clipboard, or one
+// without a history, leaves its row out, as does a nil level.
+func NewPickers(clipboard *Clipboard, levels PickerLevels) *Pickers {
 	p := &Pickers{}
-	if history != nil {
+	if clipboard != nil && clipboard.history != nil {
 		title := i18n.T("launcher-picker-clipboard")
+		flat := *clipboard
+		flat.flat = true
 		p.items = append(p.items, picker{"clipboard", title, "cliphist paste history", "ld-clipboard-symbolic", func() *Level {
-			return &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&Clipboard{history: history, flat: true, previews: previews}}}
+			return &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&flat}}
 		}})
 	}
 	if levels.Emoji != nil {

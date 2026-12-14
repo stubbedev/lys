@@ -31,6 +31,7 @@ const (
 	SectionBrowser
 	SectionSettings
 	SectionFiles
+	SectionMail
 	SectionClipboard
 	SectionEmoji
 	SectionCharacters
@@ -45,7 +46,7 @@ var sectionKeys = [sectionCount]string{
 	SectionAnswer: "launcher-section-answer", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
 	SectionWindows: "launcher-section-windows", SectionCommands: "launcher-section-commands",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
-	SectionFiles: "launcher-section-files", SectionClipboard: "launcher-section-clipboard",
+	SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
 	SectionWeb: "launcher-section-web",
 }
@@ -54,7 +55,7 @@ var sectionKeys = [sectionCount]string{
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
 	SectionApps: 6, SectionWindows: 5, SectionCommands: 5, SectionLinks: 6, SectionBrowser: 6,
-	SectionSettings: 4, SectionFiles: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
+	SectionSettings: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 }
 
 // rowCap is how many rows the section shows.
@@ -295,6 +296,17 @@ type Answerer interface {
 // rows.
 type Searcher interface {
 	Search(q *launchermatch.FuzzyQuery, query string, limit int) []Found
+}
+
+// Querier is a provider whose rows answer the query by asking something
+// beyond the process (a mail store's search). Query runs on a goroutine
+// of its own for each query of at least its Spec's MinQuery characters,
+// cancelled once another query or the level's end overtakes it, and
+// publishes the rows that answer it, which show in the order given and
+// are not matched again. A shorter query asks nothing, allocates nothing
+// and shows none of its rows.
+type Querier interface {
+	Query(ctx context.Context, query string, publish func([]Entry))
 }
 
 // Found is a row a Searcher built, its score, and its title as the matcher

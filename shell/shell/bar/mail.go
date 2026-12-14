@@ -3,27 +3,110 @@ package bar
 import (
 	"context"
 	"errors"
+	"log"
+	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/shelf"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/shell/notifyui"
 )
 
 func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 	if conn == nil {
 		return func() {}
 	}
-	svc := mail.New(ctx.Config.Mail, mail.NewBus(conn), mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)})
+	bus := mail.NewBus(conn)
+	svc := mail.New(ctx.Config.Mail, bus, mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)})
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)
-	return cancel
+	box, err := openMailbox(bus)
+	if err != nil {
+		log.Printf("mail: %v: the launcher and Quick Look show no messages", err)
+		return cancel
+	}
+	ctx.Mailbox = box
+	return func() {
+		cancel()
+		if err := box.close(); err != nil {
+			log.Printf("mail: %v", err)
+		}
+	}
+}
+
+// mailbox is lys-mail and lys-mail-client with a shelf of the shell's
+// own, where the messages and attachments it shows are kept as files.
+type mailbox struct {
+	bus     mail.Bus
+	shelf   *shelf.Shelf
+	shelver mail.Shelver
+}
+
+// mailShelfDir is the shelf's parent under the shell's runtime directory.
+const mailShelfDir = "mail"
+
+func openMailbox(bus mail.Bus) (*mailbox, error) {
+	dir, ok := xdg.OS.RuntimeDir(identity.Name)
+	if !ok {
+		return nil, errors.New("XDG_RUNTIME_DIR is not an absolute path")
+	}
+	s, err := shelf.Open(filepath.Join(dir, mailShelfDir))
+	if err != nil {
+		return nil, err
+	}
+	return &mailbox{bus: bus, shelf: s, shelver: mail.NewShelver(bus, s)}, nil
+}
+
+func (m *mailbox) close() error { return m.shelf.Close() }
+
+// mailToastLife is how long a mail toast with Undo stays.
+const mailToastLife = 5 * time.Second
+
+// launcherMail is the launcher's mail over m, raised and toasted
+// through ctx's application.
+func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
+	return &search.Mail{
+		Store: m.bus, Client: m.bus, Shelf: m.shelver, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
+		Raise: func(call func(context.Context, string) error) {
+			notifyui.WithActivationToken(notifyui.Minter(ctx.App), func(token string) {
+				ctx.Go(func() {
+					if err := call(ctx.Life(), token); err != nil {
+						ctx.Invoke(func() { toastFailure(ctx.Toast, "mail", search.MailFailure(err), err) })
+					}
+				})
+			})
+		},
+		Toast: func(text string, undo func()) {
+			ctx.Invoke(func() { mailToast(ctx.App, text, undo) })
+		},
+	}
+}
+
+func mailToast(a *app.Application, text string, undo func()) {
+	if a == nil {
+		return
+	}
+	t, err := a.ShowToast(text, mailToastLife, &app.ToastConfig{CloseOnPress: true})
+	if err != nil {
+		log.Printf("mail: toast %q: %v", text, err)
+		return
+	}
+	if undo != nil {
+		t.SetAction(i18n.T("launcher-mail-undo"), undo)
+	}
 }
 
 // mailLabel: {{ count }} replaced, not a template.

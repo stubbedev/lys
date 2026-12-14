@@ -273,6 +273,7 @@ settings-launcher-search-snippets = Textbausteine
 enum-launcher-search-provider-apps = Anwendungen
 enum-launcher-search-provider-windows = Offene Fenster
 enum-launcher-search-provider-files = Dateien
+enum-launcher-search-provider-mail = E-Mail
 enum-launcher-search-provider-calculator = Rechner
 enum-launcher-search-provider-system = Systembefehle
 enum-launcher-search-provider-settings = Einstellungsseiten

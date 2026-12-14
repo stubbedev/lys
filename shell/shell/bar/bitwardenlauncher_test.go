@@ -189,7 +189,7 @@ func (s *searchSink) ended() bool {
 func startVaultSearch(t *testing.T, v *fakeVault) (*search.Engine, *searchSink, *[]copied) {
 	t.Helper()
 	m, copies := vaultModeOver(v)
-	pickers := search.NewPickers(nil, search.PickerLevels{Vault: func() *search.Level { return search.ModeLevel(m, "Vault") }}, false)
+	pickers := search.NewPickers(nil, search.PickerLevels{Vault: func() *search.Level { return search.ModeLevel(m, "Vault") }})
 	s := &searchSink{}
 	e := search.Start(search.EngineDeps{Spawn: func(run func()) { go run() }, Root: &search.Level{Providers: []search.Provider{pickers}}, Sink: s, Deliver: func(fn func()) { fn() }})
 	t.Cleanup(func() {

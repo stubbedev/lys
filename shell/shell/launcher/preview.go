@@ -253,6 +253,8 @@ type previewLoader struct {
 	loads int
 	// shown is the pane a file was last shown in.
 	shown *previewPane
+	// release lets go of the file a Preview.File made, nil for none.
+	release func()
 }
 
 // newPreviewLoader loads previews on goroutines spawn starts, a file
@@ -283,6 +285,7 @@ func (l *previewLoader) stop() {
 // shown, which lets go of what it holds: the session is over.
 func (l *previewLoader) close() {
 	l.stop()
+	l.letGo()
 	if l.shown != nil {
 		l.shown.file.Close()
 		l.shown = nil
@@ -301,6 +304,39 @@ func (l *previewLoader) hurry() {
 	}
 }
 
+// letGo releases the file a Preview.File made for the pane, if any.
+func (l *previewLoader) letGo() {
+	if l.release != nil {
+		l.release()
+		l.release = nil
+	}
+}
+
+// makeFile makes p's file off the loop and shows it in pane as a file,
+// unless ctx ended first, when it lets go of it; a failure shows the
+// facts alone and is logged.
+func (l *previewLoader) makeFile(ctx context.Context, pane *previewPane, p engine.Preview, done func(engine.PreviewContent, error)) {
+	l.spawn(func() {
+		path, release, err := p.File(ctx)
+		l.invoke(func() {
+			if ctx.Err() != nil {
+				if err == nil {
+					release()
+				}
+				return
+			}
+			if err != nil {
+				log.Printf("launcher: preview: %v", err)
+				done(engine.PreviewContent{}, err)
+				return
+			}
+			l.letGo()
+			l.release, l.shown = release, pane
+			pane.showFile(path, l.sources)
+		})
+	})
+}
+
 // fetch shows p in pane: a file at once, as Quick Look does, which
 // loads itself; anything else loaded off the loop, on a goroutine spawn
 // starts, and handed to done on the loop, unless ctx ended first.
@@ -309,8 +345,13 @@ func (l *previewLoader) hurry() {
 func (l *previewLoader) fetch(ctx context.Context, pane *previewPane, p engine.Preview, done func(engine.PreviewContent, error)) {
 	l.loads++
 	if p.Path != "" {
+		l.letGo()
 		l.shown = pane
 		pane.showFile(p.Path, l.sources)
+		return
+	}
+	if p.File != nil {
+		l.makeFile(ctx, pane, p, done)
 		return
 	}
 	l.spawn(func() {

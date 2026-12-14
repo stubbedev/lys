@@ -186,6 +186,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Rates = extras.rates
 		}
 		d.Clipboard, d.Vault, d.Emoji = extras.clipboard, extras.vault, extras.emoji
+		if ctx.Mailbox != nil {
+			d.Mail = ctx.Mailbox.launcherMail(ctx)
+		}
 		return d
 	}
 }

@@ -811,6 +811,7 @@ var schemaDocs = map[string]string{
 	"LauncherSearchProvider=emoji":                   "The emoji table.",
 	"LauncherSearchProvider=files":                   "Recent files and the file index.",
 	"LauncherSearchProvider=links":                   "Quick links and snippets.",
+	"LauncherSearchProvider=mail":                    "Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.",
 	"LauncherSearchProvider=media":                   "Play, pause and skip on the active media player.",
 	"LauncherSearchProvider=processes":               "A list of your running processes to end one.",
 	"LauncherSearchProvider=quick-toggles":           "Do not disturb, Wi-Fi, Bluetooth and the audio output.",

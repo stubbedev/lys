@@ -33,6 +33,8 @@ type FilesConfig struct {
 	Home string
 	// Previews asks for the side pane.
 	Previews bool
+	// Send sends a file by mail; nil offers no Send by Mail.
+	Send SendByMail
 }
 
 // Files searches the recent files and the shell's file index, and
@@ -246,9 +248,13 @@ func (f *Files) Actions(e Entry) []Action {
 	terminal := Action{Title: i18n.T("launcher-action-open-terminal-here"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
 		return f.env.inTerminal(i18n.T("launcher-action-open-terminal-here"), "sh", "-c", `cd "$1" && exec "${SHELL:-sh}"`, "sh", terminalAt)
 	}}
-	return []Action{
+	actions := []Action{
 		open, reveal, terminal,
 		copyAction(i18n.T("launcher-action-copy-path"), d.path),
 		copyAction(i18n.T("launcher-action-copy-name"), filepath.Base(d.path)),
 	}
+	if f.cfg.Send != nil && !d.dir {
+		actions = append(actions, f.cfg.Send([]string{d.path}))
+	}
+	return actions
 }

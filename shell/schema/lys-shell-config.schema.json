@@ -4245,6 +4245,7 @@
               "apps",
               "windows",
               "files",
+              "mail",
               "calculator",
               "system",
               "settings",
@@ -4719,6 +4720,7 @@
             "apps",
             "windows",
             "files",
+            "mail",
             "calculator",
             "system",
             "settings",
@@ -4778,6 +4780,11 @@
         {
           "const": "files",
           "description": "Recent files and the file index.",
+          "type": "string"
+        },
+        {
+          "const": "mail",
+          "description": "Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.",
           "type": "string"
         },
         {
@@ -11853,6 +11860,7 @@
             "apps",
             "windows",
             "files",
+            "mail",
             "calculator",
             "system",
             "settings",

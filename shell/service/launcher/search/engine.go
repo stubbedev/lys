@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
@@ -110,12 +111,14 @@ type engineCmd struct {
 	action   int
 	state    *levelState
 	load     uint64
+	ask      uint64
 	corpus   *corpus
 	entries  []Entry
 }
 
 // levelState is one level on the stack, with the query it was left at.
 type levelState struct {
+	ctx      context.Context
 	level    *Level
 	corpora  []*corpus
 	query    string
@@ -289,9 +292,10 @@ type cmdKindOf struct {
 // cmdKinds holds a cmdKindOf for every cmdKind.
 var cmdKinds = [cmdPublish + 1]cmdKindOf{
 	cmdQuery: {
-		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
+		run: func(e *Engine, _ context.Context, c *engineCmd, loads *sync.WaitGroup) {
 			e.seq = c.seq
 			e.top().query = c.text
+			e.ask(e.top(), loads)
 			e.frame(frameOpts{})
 		},
 		// Only an adjacent query: anything between (an accept) must see
@@ -310,7 +314,7 @@ var cmdKinds = [cmdPublish + 1]cmdKindOf{
 	cmdBack: {run: func(e *Engine, _ context.Context, _ *engineCmd, _ *sync.WaitGroup) { e.back() }},
 	cmdPublish: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
-			if c.load != c.state.load {
+			if c.load != c.state.load || c.ask != c.corpus.ask {
 				return
 			}
 			c.corpus.set(c.entries, e.boost)
@@ -320,7 +324,7 @@ var cmdKinds = [cmdPublish + 1]cmdKindOf{
 		},
 		overtaken: func(c *engineCmd, rest []engineCmd) bool {
 			for i := range rest {
-				if rest[i].kind == cmdPublish && rest[i].corpus == c.corpus && rest[i].load >= c.load {
+				if rest[i].kind == cmdPublish && rest[i].corpus == c.corpus && rest[i].load >= c.load && rest[i].ask >= c.ask {
 					return true
 				}
 			}
@@ -373,10 +377,12 @@ func (e *Engine) enter(ctx context.Context, l *Level, loads *sync.WaitGroup) *le
 		st.corpora[i] = newCorpus(p)
 	}
 	st.start(levelCtx, e, loads)
+	e.ask(st, loads)
 	return st
 }
 
 func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGroup) {
+	st.ctx = ctx
 	st.load++
 	load := st.load
 	for i, p := range st.level.Providers {
@@ -401,6 +407,38 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 		loads.Go(func() {
 			l.Load(ctx, func(entries []Entry) {
 				e.send(engineCmd{kind: cmdPublish, state: st, load: load, corpus: c, entries: entries})
+			})
+		})
+	}
+}
+
+// ask asks st's Queriers its query: each whose last question it no
+// longer is, once the query is long enough for it, and forgets the rows
+// of those it has grown too short for.
+func (e *Engine) ask(st *levelState, loads *sync.WaitGroup) {
+	queryLen := utf8.RuneCountInString(st.query)
+	for _, c := range st.corpora {
+		q, ok := c.prov.(Querier)
+		if !ok {
+			continue
+		}
+		if queryLen < max(c.spec.MinQuery, 1) {
+			if c.asked != "" || len(c.entries) > 0 {
+				c.forget()
+			}
+			continue
+		}
+		if c.asked == st.query {
+			continue
+		}
+		c.forget()
+		c.asked = st.query
+		ctx, cancel := context.WithCancel(st.ctx)
+		c.stop = cancel
+		query, ask, load := st.query, c.ask, st.load
+		loads.Go(func() {
+			q.Query(ctx, query, func(entries []Entry) {
+				e.send(engineCmd{kind: cmdPublish, state: st, load: load, ask: ask, corpus: c, entries: entries})
 			})
 		})
 	}
@@ -555,6 +593,10 @@ func (Reload) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 	levelCtx, cancel := context.WithCancel(ctx)
 	st.cancel = cancel
 	st.start(levelCtx, e, loads)
+	for _, c := range st.corpora {
+		c.asked = ""
+	}
+	e.ask(st, loads)
 }
 
 func (o Stay) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
@@ -690,6 +732,10 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			e.searched(c, s.Search(&e.query, st.query, limit), limit)
 			continue
 		}
+		if _, ok := c.prov.(Querier); ok {
+			e.queried(c)
+			continue
+		}
 		c.scan(&e.query, st.query)
 		if len(c.hits) == 0 {
 			continue
@@ -724,6 +770,20 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 		e.secBuf[sec.section] = sec.rows[:0]
 	}
 	return rows
+}
+
+// queried ranks a Querier's rows into its section in the order they
+// came.
+func (e *Engine) queried(c *corpus) {
+	if len(c.entries) == 0 {
+		return
+	}
+	sec := e.sectionOf(c.spec.Section)
+	limit := c.spec.Section.rowCap()
+	for i := range c.entries[:min(len(c.entries), limit)] {
+		score := intconv.Clamp[int32](queriedScore + c.spec.Weight - i)
+		sec.rows = insertTop(sec.rows, ranked{corpus: c, index: intconv.Clamp[int32](i), score: score}, limit)
+	}
 }
 
 // searched ranks a Searcher's rows into its section.

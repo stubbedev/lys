@@ -140,6 +140,7 @@ launcher:
       - apps
       - windows
       - files
+      - mail
       - calculator
       - system
       - settings

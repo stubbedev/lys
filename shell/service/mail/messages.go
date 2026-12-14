@@ -163,3 +163,16 @@ func (b Bus) Compose(ctx context.Context, to, paths []string, token string) erro
 	}
 	return clientError(b.app.Compose(ctx, to, files, token))
 }
+
+// Attachments lists the attachments message id carries, as Display
+// reads them; the message itself is let go unread.
+func (b Bus) Attachments(ctx context.Context, id int64) ([]mailapi.Attachment, error) {
+	s, err := b.Display(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Message.Close(); err != nil {
+		return nil, fmt.Errorf("message %d: %w", id, err)
+	}
+	return s.Attachments, nil
+}

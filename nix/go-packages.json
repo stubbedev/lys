@@ -13705,11 +13705,14 @@
       "lib/recentfiles",
       "lib/third_party/gomath",
       "lib/xdg",
+      "mail/mailapi",
+      "mail/mailto",
       "shell/service/fileindex",
       "shell/service/launcher",
       "shell/service/launcher/answer",
       "shell/service/launcher/charnames",
-      "shell/service/launcher/modes"
+      "shell/service/launcher/modes",
+      "shell/service/mail"
     ],
     "external": [
       "bufio",
@@ -13741,7 +13744,8 @@
       "sync",
       "sync/atomic",
       "syscall",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/feed",
@@ -14610,6 +14614,7 @@
       "lib/wmipc",
       "lib/xdg",
       "mail/mailapi",
+      "mail/shelf",
       "power/attention",
       "power/autobrightness",
       "power/charge",

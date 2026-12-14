@@ -261,6 +261,7 @@ settings-launcher-search-snippets = Fragmenten
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters
 enum-launcher-search-provider-files = Bestanden
+enum-launcher-search-provider-mail = E-mail
 enum-launcher-search-provider-calculator = Rekenmachine
 enum-launcher-search-provider-system = Systeemopdrachten
 enum-launcher-search-provider-settings = Instellingenpagina's

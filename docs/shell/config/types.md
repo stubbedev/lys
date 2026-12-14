@@ -887,6 +887,7 @@ A source of rows in the search panel.
 | `"apps"` | Desktop entries, with their actions. |
 | `"windows"` | Open windows to jump to. |
 | `"files"` | Recent files and the file index. |
+| `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"system"` | Lock, suspend, log out, reboot, shut down. |
 | `"settings"` | Pages of lys-settings. |

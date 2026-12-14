@@ -125,6 +125,9 @@ type ModuleContext struct {
 	Notifications *notifications.Service
 	Recorder      *recorder.State
 	Mail          *mail.Service
+	// Mailbox is lys-mail and lys-mail-client for the launcher and Quick
+	// Look, nil without a session bus or a runtime directory.
+	Mailbox *mailbox
 	// BackgroundApps is the portal's background apps, nil without a
 	// session bus.
 	BackgroundApps backgroundAppSource

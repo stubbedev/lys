@@ -27,6 +27,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Applications | Desktop entries; desktop actions are in the actions panel |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder |
+| Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
 | Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates) |
 | System | Lock, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
 | Settings | Pages of [lys-settings](/settings/), when installed |
@@ -116,6 +117,20 @@ The window and clipboard modes (`-show window`, `-show clipboard`) show the same
 <img src="/launcher-preview-clipboard-mode.png" alt="The clipboard mode previewing a copied text in full">
 <img src="/launcher-preview-clipboard-mode-other.png" alt="The clipboard mode previewing an entry by its type and size">
 <img src="/launcher-preview-search-mode.png" alt="The search panel previewing a file">
+
+## Mail
+
+The Mail source reaches [lys-mail](/mail/) and lys-mail-client without opening the client first. While lys-mail is not running, or holds no account, it shows no rows and says nothing.
+
+A message row shows its subject over its sender and date, and `Unread` at its end while it is unread. lys-mail is asked once the query has stood still for a moment, so typing a word searches once; a query shorter than three letters asks nothing.
+
+`Enter` opens the message in lys-mail-client, raised with the launcher's activation token. The preview pane shows the message as lys-mail makes it safe to show: its text, or its HTML sanitised by lys-mail-body and drawn by lys-docthumb, with remote pictures blocked. Previewing marks nothing read.
+
+The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **Reply All**, **Forward**, **Archive**, **Move to Trash**, **Mark as Read** or **Mark as Unread**, **Flag** or **Remove Flag**, and **Attachments**, which lists the message's attachments with their sizes: `Enter` opens one in its default app, `Space` shows it in Quick Look. Archiving, moving, marking and flagging keep the panel open and show a toast whose **Undo** takes it back. A message deleted after it was listed says that it no longer exists instead of opening nothing; a mail client that cannot start says so in a toast.
+
+**Compose Mail** opens a new message. A typed address, as `ada@example.org` or `Ada <ada@example.org>`, or a `mailto:` link offers **Write to** it.
+
+A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
 
 ## Clipboard history
 

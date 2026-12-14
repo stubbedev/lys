@@ -59,6 +59,9 @@ type Deps struct {
 	Getenv func(string) string
 	// Now is the clock the calculator's dates are read by.
 	Now func() time.Time
+	// Mail is lys-mail and lys-mail-client; nil offers no mail rows and
+	// no Send by Mail.
+	Mail *Mail
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -105,6 +108,11 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(sessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now})
 	})
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
+	var send SendByMail
+	if has(config.SearchMail) && d.Mail != nil {
+		send = NewSendByMail(*d.Mail)
+		root.Providers = append(root.Providers, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
+	}
 	var keys []string
 	keep := func(key string, p source, spec keepSpec) Provider {
 		if d.Sources == nil {
@@ -134,12 +142,15 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		root.Providers = append(root.Providers, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
 	}
 	if has(config.SearchFiles) && d.Files != nil {
-		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews}
-		key := fmt.Sprintf("files\x00%p\x00%s\x00%t", d.Files, home, cfg.Previews)
+		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send}
+		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil)
 		root.Providers = append(root.Providers, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
 	}
+	var clipboard *Clipboard
 	if has(config.SearchClipboard) && d.Clipboard != nil {
-		root.Providers = append(root.Providers, NewClipboard(d.Clipboard, cfg.Previews))
+		clipboard = NewClipboard(d.Clipboard, cfg.Previews)
+		clipboard.send = send
+		root.Providers = append(root.Providers, clipboard)
 	}
 	add(config.SearchEmoji, func() Provider {
 		return keep(fmt.Sprintf("emoji\x00%d", d.SkinTone), wholeSource(NewEmoji(d.Emoji, d.SkinTone, d.SetSkinTone)), keepSpec{})
@@ -167,10 +178,6 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			levels.Visited = func() *Level { return visitedLevel(d.Env, d.Browser) }
 		}
 	}
-	var history modes.ClipboardHistory
-	if has(config.SearchClipboard) {
-		history = d.Clipboard
-	}
 	if has(config.SearchEmoji) {
 		levels.Emoji = func() *Level { return EmojiLevel(d.Emoji, d.SkinTone, d.SetSkinTone) }
 	}
@@ -180,7 +187,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchVault) && d.Vault != nil {
 		levels.Vault = func() *Level { return ModeLevel(d.Vault(), i18n.T("launcher-picker-vault")) }
 	}
-	if pickers := NewPickers(history, levels, cfg.Previews); len(pickers.items) > 0 {
+	if pickers := NewPickers(clipboard, levels); len(pickers.items) > 0 {
 		root.Providers = append(root.Providers, pickers)
 	}
 	add(config.SearchWeb, func() Provider { return NewWeb(d.Env, cfg.WebEngine, cfg.WebURL) })

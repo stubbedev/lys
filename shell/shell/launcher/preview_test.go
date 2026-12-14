@@ -322,3 +322,54 @@ func TestAFileRowShowsTheSharedPreview(t *testing.T) {
 		t.Errorf("the ended session's preview still shows %v", v.pane.file.Renderer())
 	}
 }
+
+// madeMode's first row previews a file it makes when selected, its
+// second facts alone.
+type madeMode struct {
+	filedMode
+	released atomic.Int32
+	made     atomic.Int32
+}
+
+func (m *madeMode) RowPreview(index uint32) (engine.Preview, bool) {
+	if index == 0 {
+		return engine.Preview{File: func(context.Context) (string, func(), error) {
+			m.made.Add(1)
+			return m.path, func() { m.released.Add(1) }, nil
+		}}, true
+	}
+	return m.filedMode.RowPreview(index)
+}
+
+// A row whose preview is a file made when it is selected shows it as a
+// file row does, and lets each go once the pane shows something else
+// or the session ends.
+func TestAFileMadeForARowShowsAndIsLetGo(t *testing.T) {
+	h := newHarness(t)
+	path := filepath.Join(t.TempDir(), "message.txt")
+	if err := os.WriteFile(path, []byte("hello\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &madeMode{}
+	m.path = path
+	h.s.d.Vault = func() engine.Mode { return m }
+	h.open(launcheripc.SessionOptions{Modes: []string{VaultModeName}}, false)
+	h.until("the rows", func() bool { return h.s.cur != nil && h.s.model.len() == 2 })
+	v := h.s.cur.views
+	h.rest("the made file", func() bool { return v.pane.file.Renderer() == preview.Text })
+	if m.made.Load() != 1 || m.released.Load() != 0 {
+		t.Fatalf("made %d, released %d", m.made.Load(), m.released.Load())
+	}
+	h.key("Down")
+	h.rest("the facts", func() bool { return v.pane.facts.Visible() })
+	h.key("Up")
+	h.rest("the made file again", func() bool { return v.pane.file.Renderer() == preview.Text && m.made.Load() == 2 })
+	if m.released.Load() != 1 {
+		t.Fatalf("released %d after showing a second, want the first let go", m.released.Load())
+	}
+	h.key("Escape")
+	h.until("the session to end", func() bool { return h.s.cur == nil })
+	if m.released.Load() != 2 {
+		t.Fatalf("released %d after the session ended, want both", m.released.Load())
+	}
+}

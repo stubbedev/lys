@@ -301,6 +301,8 @@ const (
 	SearchWindows LauncherSearchProvider = "windows"
 	// Recent files and the file index.
 	SearchFiles LauncherSearchProvider = "files"
+	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
+	SearchMail LauncherSearchProvider = "mail"
 	// Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.
 	SearchCalculator LauncherSearchProvider = "calculator"
 	// Lock, suspend, log out, reboot, shut down.
@@ -478,7 +480,7 @@ var (
 	_ = registerEnum(WindowFieldTitle, WindowFieldClass, WindowFieldName, WindowFieldRole, WindowFieldDesktop)
 	_ = registerEnum(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
 	_ = registerEnum(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
-	_ = registerEnum(SearchApps, SearchWindows, SearchFiles, SearchCalculator, SearchSystem, SearchSettings,
+	_ = registerEnum(SearchApps, SearchWindows, SearchFiles, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
 		SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb)
 )
 
@@ -552,7 +554,7 @@ func DefaultsLauncher() LauncherConfig {
 		},
 		Search: LauncherSearchConfig{
 			Providers: []LauncherSearchProvider{
-				SearchApps, SearchWindows, SearchFiles, SearchCalculator, SearchSystem, SearchSettings,
+				SearchApps, SearchWindows, SearchFiles, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
 				SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
 			},
 			WebEngine:     "DuckDuckGo",

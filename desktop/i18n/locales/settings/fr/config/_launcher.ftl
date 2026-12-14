@@ -261,6 +261,7 @@ settings-launcher-search-snippets = Extraits
 enum-launcher-search-provider-apps = Applications
 enum-launcher-search-provider-windows = Fenêtres ouvertes
 enum-launcher-search-provider-files = Fichiers
+enum-launcher-search-provider-mail = Courriel
 enum-launcher-search-provider-calculator = Calculatrice
 enum-launcher-search-provider-system = Commandes système
 enum-launcher-search-provider-settings = Pages de paramètres

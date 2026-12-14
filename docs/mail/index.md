@@ -128,6 +128,13 @@ running:
 | `Compose(as to, a(ssh) files, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, with the files attached, raised with the token. Each file is its name, its media type (empty: the client reads it from the bytes) and a descriptor the client reads it from once, as `Send` takes a draft's files: the client never opens a path it is handed. An address that is not one, or a file without a descriptor, answers `org.freedesktop.DBus.Error.InvalidArgs`; files past the largest message lys-mail sends, or that cannot be read, answer `org.freedesktop.DBus.Error.Failed` |
 | `Reply(x id, s activation_token)`, `ReplyAll(x id, s activation_token)`, `Forward(x id, s activation_token)` | opens a reply to the message's sender, a reply to everyone on it, or a forward of it with its attachments, as the reading pane's buttons do, raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window says it no longer exists |
 
+The shell's launcher reaches mail through these methods and lys-mail's: its
+Mail source searches with `Search`, its `Unread Mail` row lists `NewestUnread`
+of every account's inbox, its preview shows `Display`, and its actions answer
+through `Reply`, `ReplyAll` and `Forward`, send files with `Compose`, and
+archive, trash, mark and flag through lys-mail with an Undo (see the
+[launcher guide](/shell/guide/launcher#mail)).
+
 The shell opens messages through `Open`. Clicking a new-mail notification
 opens its message, raised with the activation token the notification server
 sends for the click, and the notification's **Mark as read** and **Archive**

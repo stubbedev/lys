@@ -30,6 +30,11 @@ type Preview struct {
 	// Image produces a decoded image off the UI loop, only when the row is
 	// selected: a window's contents, captured from the compositor.
 	Image func(context.Context) (image.Image, error)
+	// File makes a file off the UI loop, only when the row is selected,
+	// which the pane then shows as it shows Path: a message as its store
+	// makes it safe to show. Release lets go of it once the pane shows
+	// something else.
+	File func(context.Context) (path string, release func(), err error)
 	// Facts describe the row beside whatever loads: a window's title, app
 	// and workspace, a clipboard entry's type and size.
 	Facts []PreviewFact
@@ -40,7 +45,7 @@ type PreviewFact struct{ Label, Value string }
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || len(p.Facts) > 0
+	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0
 }
 
 // PreviewContent is a loaded preview: an image or text.

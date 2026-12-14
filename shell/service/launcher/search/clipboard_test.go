@@ -243,16 +243,16 @@ func pickerTitles(t *testing.T, p *Pickers) []string {
 }
 
 func TestPickersOfferOnlyWhatIsThereAndOpenALevel(t *testing.T) {
-	if got := pickerTitles(t, NewPickers(nil, PickerLevels{}, true)); got != nil {
+	if got := pickerTitles(t, NewPickers(nil, PickerLevels{})); got != nil {
 		t.Errorf("nothing available: %v", got)
 	}
 	h := newFakeHistory(t, [2]string{"text/plain", "one"})
 	vault := &Level{Title: "V"}
-	p := NewPickers(h, PickerLevels{
+	p := NewPickers(NewClipboard(h, true), PickerLevels{
 		Emoji:      func() *Level { return EmojiLevel(fakeEmoji, modes.ToneNone, nil) },
 		Characters: func() *Level { return CharactersLevel(charnames.Shared) },
 		Vault:      func() *Level { return vault },
-	}, true)
+	})
 	if got := pickerTitles(t, p); !slices.Equal(got, []string{"picker:clipboard", "picker:emoji", "picker:characters", "picker:vault"}) {
 		t.Fatalf("rows %v", got)
 	}

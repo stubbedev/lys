@@ -2,6 +2,7 @@ package search
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strings"
 
@@ -24,6 +25,9 @@ const (
 	recentRows = 8
 	// answerScore puts a provider's answers above its searched rows.
 	answerScore = 1 << 20
+	// queriedScore is a Querier's first row's score before its weight,
+	// each later row one less, so they keep the order they came in.
+	queriedScore = 64
 )
 
 // hit is one matched entry of a corpus.
@@ -49,9 +53,27 @@ type corpus struct {
 	scanned   bool
 	// tested counts the rows matched against, the work a query costs.
 	tested uint64
+	// asked is the query a Querier was last asked, ask numbers it, and
+	// stop cancels it.
+	asked string
+	ask   uint64
+	stop  context.CancelFunc
 }
 
 func newCorpus(p Provider) *corpus { return &corpus{prov: p, spec: p.Spec()} }
+
+// forget stops a Querier's question and drops its rows; publishes of
+// the question it stopped no longer land.
+func (c *corpus) forget() {
+	if c.stop != nil {
+		c.stop()
+		c.stop = nil
+	}
+	c.asked = ""
+	c.ask++
+	c.entries = nil
+	c.scanned, c.lastQuery = false, ""
+}
 
 // set replaces the rows.
 func (c *corpus) set(entries []Entry, boost func(string) int) {
