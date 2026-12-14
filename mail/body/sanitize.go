@@ -2,6 +2,7 @@ package body
 
 import (
 	"bytes"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -54,7 +55,7 @@ func (s *sanitizer) resource(v string) (string, bool) {
 	v = strings.TrimSpace(v)
 	if u, ok := remoteURL(v); ok {
 		if cid, ok := s.allowed[u]; ok {
-			return "cid:" + cid, true
+			return ContentURL(cid), true
 		}
 		if _, err := RemoteURL(u); err == nil && len(s.remote) < MaxRemote && !slices.Contains(s.remote, u) {
 			s.remote = append(s.remote, u)
@@ -62,7 +63,13 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		return "", false
 	}
 	switch {
-	case hasPrefixFold(v, []string{"cid:"}), isPictureData(v):
+	case hasPrefixFold(v, []string{cidScheme}):
+		cid, err := url.PathUnescape(v[len(cidScheme):])
+		if err != nil {
+			return "", false
+		}
+		return ContentURL(cid), true
+	case isPictureData(v):
 		return v, true
 	default:
 		return "", false
