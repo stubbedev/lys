@@ -81,8 +81,8 @@ func (d Doc) TypingStyle(p Pos) Style {
 
 // Replace puts frag in place of the text from start to end. frag's first
 // block joins the block start is in, keeping its kind; its last block
-// takes in what followed end. It returns the document and the place
-// after frag.
+// takes in what followed end; a picture keeps a line of its own. It
+// returns the document and the place after frag.
 func (d Doc) Replace(start, end Pos, frag Doc) (Doc, Pos) {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
 	bs := d.all()
@@ -95,12 +95,19 @@ func (d Doc) Replace(start, end Pos, frag Doc) (Doc, Pos) {
 	}
 	mid[0] = Block{Kind: bs[start.Block].Kind, Spans: slices.Concat(head, mid[0].Spans)}
 	last := len(mid) - 1
-	caret := Pos{Block: start.Block + last, Offset: mid[last].Len()}
+	at := mid[last].Len()
 	mid[last].Spans = slices.Concat(mid[last].Spans, tail)
-	for i := range mid {
-		mid[i] = normal(mid[i])
+	out := slices.Clip(bs[:start.Block])
+	var caret Pos
+	for i, b := range mid {
+		parts := normal(b)
+		if i == last {
+			caret = place(parts, at)
+			caret.Block += len(out)
+		}
+		out = append(out, parts...)
 	}
-	return Doc{blocks: slices.Concat(bs[:start.Block], mid, bs[end.Block+1:])}, caret
+	return Doc{blocks: append(out, bs[end.Block+1:]...)}, caret
 }
 
 // Delete takes out the text from start to end, returning where it was.
@@ -153,8 +160,8 @@ func (d Doc) Slice(start, end Pos) Doc {
 	return New(out...)
 }
 
-// restyle is d with f applied to the style of every rune from start to
-// end.
+// restyle is d with f applied to the style of every rune of text from
+// start to end.
 func (d Doc) restyle(start, end Pos, f func(Style) Style) Doc {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
 	bs := slices.Clone(d.all())
@@ -174,15 +181,18 @@ func (d Doc) restyle(start, end Pos, f func(Style) Style) Doc {
 		mid, right := cut(rest, to-from)
 		styled := make([]Span, len(mid))
 		for j, sp := range mid {
-			styled[j] = Span{Text: sp.Text, Style: f(sp.Style)}
+			styled[j] = sp
+			if sp.Picture.IsZero() {
+				styled[j].Style = f(sp.Style)
+			}
 		}
-		bs[i] = normal(Block{Kind: b.Kind, Spans: slices.Concat(left, styled, right)})
+		bs[i] = normal(Block{Kind: b.Kind, Spans: slices.Concat(left, styled, right)})[0]
 	}
 	return Doc{blocks: bs}
 }
 
-// runes calls f with the style of every run from start to end, until f
-// returns false; it reports whether it saw any.
+// runes calls f with the style of every run of text from start to end,
+// until f returns false; it reports whether it saw any.
 func (d Doc) runes(start, end Pos, f func(Style) bool) bool {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
 	seen := false
@@ -196,6 +206,9 @@ func (d Doc) runes(start, end Pos, f func(Style) bool) bool {
 			to = end.Offset
 		}
 		for _, sp := range between(b.Spans, from, to) {
+			if !sp.Picture.IsZero() {
+				continue
+			}
 			seen = true
 			if !f(sp.Style) {
 				return true
@@ -271,12 +284,15 @@ func (d Doc) KindIn(start, end Pos) (Kind, bool) {
 	return k, true
 }
 
-// SetKind makes every block from start to end a block of kind k.
+// SetKind makes every block of text from start to end a block of kind
+// k; a picture stays a paragraph.
 func (d Doc) SetKind(start, end Pos, k Kind) Doc {
 	start, end = Order(d.Clamp(start), d.Clamp(end))
 	bs := slices.Clone(d.all())
 	for i := start.Block; i <= end.Block; i++ {
-		bs[i] = Block{Kind: k, Spans: bs[i].Spans}
+		if _, ok := bs[i].Picture(); !ok {
+			bs[i] = Block{Kind: k, Spans: bs[i].Spans}
+		}
 	}
 	return Doc{blocks: bs}
 }

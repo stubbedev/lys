@@ -3,6 +3,7 @@ package richtext
 import (
 	"fmt"
 	stdhtml "html"
+	"net/url"
 	"strings"
 	"unicode"
 
@@ -33,7 +34,8 @@ var markTags = [...]struct {
 
 // HTML is the document as HTML: a div a paragraph, an h2 a heading,
 // quoted lines in a blockquote and list items in a ul or ol, each run in
-// the b, i and u its marks set it in and the a its link makes it. It
+// the b, i and u its marks set it in and the a its link makes it, and a
+// picture an img naming its cid: URL in a div of its own. It
 // holds no other markup, so it is safe as it is, and runs of spaces
 // keep their width.
 func (d Doc) HTML() string {
@@ -62,8 +64,13 @@ func (d Doc) HTML() string {
 	return s.String()
 }
 
-// writeInline writes b's runs, a line break for none.
+// writeInline writes b's runs, a line break for none, or the picture
+// it shows, as wide as the text at most.
 func writeInline(s *strings.Builder, b Block) {
+	if p, ok := b.Picture(); ok {
+		s.WriteString(`<img src="` + stdhtml.EscapeString(p.URL()) + `" alt="` + stdhtml.EscapeString(p.name) + `" style="max-width:100%">`)
+		return
+	}
 	if len(b.Spans) == 0 {
 		s.WriteString("<br>")
 		return
@@ -119,10 +126,11 @@ func writeText(s *strings.Builder, line []rune, from, to int) {
 
 // ParseHTML reads HTML as a document, keeping what a document holds:
 // its blocks (a div or p a paragraph, h1 to h6 a heading, a blockquote's
-// lines quoted, a ul's or ol's items list items, a br a line break) and
-// the bold, italic, underlined and linked runs of their text; every
-// other element gives its text, and what holds no text (scripts,
-// styles) gives nothing.
+// lines quoted, a ul's or ol's items list items, a br a line break),
+// the bold, italic, underlined and linked runs of their text, and the
+// pictures an img names by a cid: URL, by its alt text; every other
+// element gives its text, and what holds no text (scripts, styles,
+// other pictures) gives nothing.
 func ParseHTML(s string) (Doc, error) {
 	root, err := html.Parse(strings.NewReader(s))
 	if err != nil {
@@ -183,6 +191,10 @@ func (r *htmlReader) walk(n *html.Node, sc scope) {
 	case html.ElementNode:
 	case html.DocumentNode:
 	default:
+		return
+	}
+	if n.DataAtom == atom.Img {
+		r.picture(n, sc)
 		return
 	}
 	if skipped[n.DataAtom] {
@@ -313,6 +325,28 @@ func (r *htmlReader) spaceBefore(b *strings.Builder, style Style) {
 		return
 	}
 	r.line = append(r.line, Span{Text: " ", Style: r.spaceStyle})
+}
+
+// picture puts the picture img names by a cid: URL on the line; an img
+// naming none gives nothing.
+func (r *htmlReader) picture(img *html.Node, sc scope) {
+	src := strings.TrimSpace(attr(img, "src"))
+	if len(src) < len(cidScheme) || !strings.EqualFold(src[:len(cidScheme)], cidScheme) {
+		return
+	}
+	id, err := url.PathUnescape(src[len(cidScheme):])
+	if err != nil {
+		return
+	}
+	p, err := NewPicture(id, attr(img, "alt"))
+	if err != nil {
+		return
+	}
+	if len(r.line) == 0 {
+		r.kind = sc.kind
+	}
+	r.space = false
+	r.line = append(r.line, Span{Picture: p})
 }
 
 // add puts text in sc's style on the line.

@@ -1,7 +1,8 @@
 // Package richtext is formatted text as a rich text editor edits it:
 // a document of blocks (paragraphs, a heading, quoted lines, bulleted
 // and numbered list items), each a line of runs of text in one style
-// (bold, italic, underlined, linked). A Doc is an immutable value:
+// (bold, italic, underlined, linked), or a picture on a line of its
+// own. A Doc is an immutable value:
 // every edit returns a new one, sharing the blocks it left alone, so an
 // editor keeps its history as the documents it went through. It reads
 // and writes HTML and plain text.
@@ -92,10 +93,12 @@ type Style struct {
 	Link  Link
 }
 
-// Span is a run of text in one style. Its text holds no line break.
+// Span is a run of text in one style, or a picture. Its text holds no
+// line break; a picture's is its one rune.
 type Span struct {
-	Text  string
-	Style Style
+	Text    string
+	Style   Style
+	Picture Picture
 }
 
 // Kind is what a block is.
@@ -170,39 +173,70 @@ type Doc struct{ blocks []Block }
 
 // New is the document of blocks, normalised: a span's line breaks
 // split its block, empty runs go, neighbouring runs of one style join,
-// and no blocks are one empty paragraph.
+// a picture stands in a paragraph of its own, and no blocks are one
+// empty paragraph.
 func New(blocks ...Block) Doc {
 	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
 		cur := Block{Kind: b.Kind}
 		for _, sp := range b.Spans {
+			if !sp.Picture.IsZero() {
+				cur.Spans = append(cur.Spans, sp)
+				continue
+			}
 			for i, line := range strings.Split(strings.ReplaceAll(sp.Text, "\r\n", "\n"), "\n") {
 				if i > 0 {
-					out = append(out, normal(cur))
+					out = append(out, normal(cur)...)
 					cur = Block{Kind: b.Kind}
 				}
 				cur.Spans = append(cur.Spans, Span{Text: strings.ReplaceAll(line, "\r", ""), Style: sp.Style})
 			}
 		}
-		out = append(out, normal(cur))
+		out = append(out, normal(cur)...)
 	}
 	return Doc{blocks: out}
 }
 
 // normal is b with its runs joined where they share a style and its
-// empty runs gone.
-func normal(b Block) Block {
+// empty runs gone, split into blocks around each picture it holds: the
+// text before and after a picture keeps b's kind, the picture stands
+// in a paragraph. A block of no text is one empty block.
+func normal(b Block) []Block {
+	var out []Block
 	spans := make([]Span, 0, len(b.Spans))
 	for _, sp := range b.Spans {
 		switch {
+		case !sp.Picture.IsZero():
+			if len(spans) > 0 {
+				out = append(out, Block{Kind: b.Kind, Spans: spans})
+				spans = nil
+			}
+			out = append(out, PictureBlock(sp.Picture))
 		case sp.Text == "":
 		case len(spans) > 0 && spans[len(spans)-1].Style == sp.Style:
 			spans[len(spans)-1].Text += sp.Text
 		default:
-			spans = append(spans, sp)
+			spans = append(spans, Span{Text: sp.Text, Style: sp.Style})
 		}
 	}
-	return Block{Kind: b.Kind, Spans: spans}
+	if len(spans) > 0 || len(out) == 0 {
+		out = append(out, Block{Kind: b.Kind, Spans: spans})
+	}
+	return out
+}
+
+// place is the place rune at of the text blocks hold, read as one line,
+// stands at among them: at the end of a block rather than at the start
+// of the next.
+func place(blocks []Block, at int) Pos {
+	for i, b := range blocks {
+		n := b.Len()
+		if at <= n || i == len(blocks)-1 {
+			return Pos{Block: i, Offset: min(at, n)}
+		}
+		at -= n
+	}
+	return Pos{}
 }
 
 // FromPlain is plain text as a document: a paragraph a line.
@@ -273,14 +307,15 @@ func (d Doc) PosAt(o int) Pos {
 }
 
 // Formatted reports whether the document holds anything plain text
-// cannot: a mark, a link, or a block other than a paragraph.
+// cannot: a mark, a link, a picture, or a block other than a
+// paragraph.
 func (d Doc) Formatted() bool {
 	for _, b := range d.all() {
 		if b.Kind != Paragraph {
 			return true
 		}
 		for _, sp := range b.Spans {
-			if sp.Style != (Style{}) {
+			if sp.Style != (Style{}) || !sp.Picture.IsZero() {
 				return true
 			}
 		}

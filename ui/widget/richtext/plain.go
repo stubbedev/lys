@@ -33,9 +33,9 @@ func linked(spans []Span) [][]Span {
 }
 
 // Plain is the document as plain text: a line a block, a list item
-// after "- " or its number, a quoted line after "> ", and a link's text
+// after "- " or its number, a quoted line after "> ", a link's text
 // followed by its address in angle brackets where the text is not the
-// address already.
+// address already, and a picture as "[picture: name]".
 func (d Doc) Plain() string {
 	lines := make([]string, d.Len())
 	n := 0
@@ -44,6 +44,10 @@ func (d Doc) Plain() string {
 			n++
 		} else {
 			n = 0
+		}
+		if p, ok := b.Picture(); ok {
+			lines[i] = p.placeholder()
+			continue
 		}
 		var s strings.Builder
 		s.WriteString(prefix(b.Kind, n))
