@@ -147,6 +147,10 @@ mail-forward = Forward
 
 mail-delete-forever = Delete for Good
 mail-view-toggle = Switch Between Conversations and Messages
+mail-sidebar-toggle = Show or Hide the Sidebar
+mail-sidebar-show = Show the Sidebar
+mail-sidebar-hide = Hide the Sidebar
+mail-sidebar-close = Close the Sidebar
 mail-next-pane = Move to the Next Pane
 mail-open-row = Open a Conversation or Account
 mail-close-row = Close a Conversation or Account

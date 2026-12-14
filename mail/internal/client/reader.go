@@ -33,6 +33,7 @@ const (
 	forwardIcon    = "ld-redo-2-symbolic"
 	avatarPx       = 40
 	measure        = tokens.Rem(52)
+	leastMeasure   = tokens.Rem(36)
 )
 
 type opened struct {

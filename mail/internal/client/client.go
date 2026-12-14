@@ -92,6 +92,7 @@ type Config struct {
 	Zone    *time.Location
 	Now     func() time.Time
 	Log     *log.Logger
+	Memory  Memory
 }
 
 type Client struct {
@@ -102,6 +103,7 @@ type Client struct {
 	side     *sidebar
 	messages *messageList
 	reader   *reader
+	panes    *panes
 	// readerSlot holds the reader, split with the message being
 	// written, composer, while there is one; waiting is the message
 	// to write once that one closed.
@@ -129,17 +131,18 @@ func New(cfg Config) *Client {
 	c.reader = newReader(c)
 	c.readerSlot = widget.NewBox(widget.Column, 0, 0)
 	c.readerSlot.Append(c.reader.root, true)
-	inner := widget.NewPaned(widget.Row, c.messages.root, c.readerSlot)
-	inner.SetPosition(cfg.px(listW))
-	outer := widget.NewPaned(widget.Row, c.side.root, inner)
-	outer.SetPosition(cfg.px(sidebarW))
+	remembered, err := cfg.Memory.Recall()
+	if err != nil {
+		cfg.Log.Printf("mail: %v", err)
+	}
+	c.panes = newPanes(c, remembered.Sidebar)
 	c.root = widget.NewBox(widget.Column, 0, 0)
 	c.root.SetElement("window")
 	c.root.AddClass("mail-client")
 	if cfg.Sheet != nil {
 		c.root.AttachStylesheet(cfg.Sheet)
 	}
-	c.root.Append(outer, true)
+	c.root.Append(c.panes.adaptive, true)
 	return c
 }
 

@@ -78,6 +78,7 @@ func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
 func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
+	hs.showSidebar(t)
 	hs.pickSource(t, FolderOf("work", "Lists"))
 	p := hs.pointer()
 	var at widget.Point
@@ -246,6 +247,7 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 func TestAnAccountRowHeadsItsFoldersWithAGapAboveIt(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
+	hs.showSidebar(t)
 	type placed struct {
 		px  float64
 		gap int

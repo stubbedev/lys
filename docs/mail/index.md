@@ -15,10 +15,24 @@ through it.
 
 ## The mail client
 
-The sidebar starts with **All Inboxes**, every account's inbox in one list,
-then each account, which shows its inbox, with its other folders under it:
-drafts, sent, archive, junk and trash first, the rest by name. Each shows its
-unread count, and an account that is not online says so (offline, syncing,
+The window opens on **All Inboxes**, every account's inbox in one list, with
+the sidebar of folders hidden. **F9**, or the sidebar button at the left of the
+toolbar, shows it, and hides it again; the choice is kept across restarts, in
+`$XDG_STATE_HOME/lys-mail-client/window.json`.
+
+The window lays its panes out by its width. Wide enough for the list and a
+reading pane at a readable measure (and the sidebar, when it shows), the reading
+pane stands beside the list; narrower, it goes under the list; narrower still,
+where the sidebar and the list no longer fit side by side, the sidebar opens
+over the list, and **Escape**, a click beside it, or choosing a folder with a
+click or **Enter** closes it. The widths it switches at follow the panes' least readable widths
+and the desktop scale, and a window just past one keeps its layout until it
+is clearly wider, so retiling never makes it flicker between two. Each layout
+keeps its own dividers.
+
+The sidebar starts with **All Inboxes**, then each account, which shows its
+inbox, with its other folders under it: drafts, sent, archive, junk and trash
+first, the rest by name. Each shows its unread count, and an account that is not online says so (offline, syncing,
 failed, or that it needs signing in); the counts follow lys-mail as they
 change.
 
@@ -74,6 +88,8 @@ closes.
 | Ctrl+Z | undo the last action |
 | F5 | check the accounts shown for new mail |
 | F6 | move between the folders and the messages |
+| F9 | show or hide the sidebar of folders |
+| Escape | close the sidebar opened over the list |
 | Ctrl+N | write a new message |
 | Ctrl+R | reply to the sender of the message shown |
 | Ctrl+Shift+R | reply to everyone the message shown went to |

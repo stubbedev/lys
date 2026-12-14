@@ -56,6 +56,7 @@ func TestTheSidebarShowsEachAccountOnceWithItsStateAndFoldersAsTheyComeOnline(t 
 	}
 	hs := newHarness(t, f)
 	hs.start()
+	hs.showSidebar(t)
 	if got := hs.showsOwnFolders(t, "with the accounts failed"); len(got) != 4 {
 		t.Fatalf("with the accounts failed the sidebar shows %q", got)
 	}

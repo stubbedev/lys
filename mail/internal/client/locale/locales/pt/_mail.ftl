@@ -147,6 +147,10 @@ mail-forward = Reencaminhar
 
 mail-delete-forever = Eliminar definitivamente
 mail-view-toggle = Alternar entre conversas e mensagens
+mail-sidebar-toggle = Mostrar ou ocultar a barra lateral
+mail-sidebar-show = Mostrar a barra lateral
+mail-sidebar-hide = Ocultar a barra lateral
+mail-sidebar-close = Fechar a barra lateral
 mail-next-pane = Ir para o painel seguinte
 mail-open-row = Abrir uma conversa ou conta
 mail-close-row = Fechar uma conversa ou conta

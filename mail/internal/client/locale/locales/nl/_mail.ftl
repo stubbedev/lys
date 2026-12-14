@@ -147,6 +147,10 @@ mail-forward = Doorsturen
 
 mail-delete-forever = Definitief verwijderen
 mail-view-toggle = Wisselen tussen gesprekken en berichten
+mail-sidebar-toggle = Zijbalk tonen of verbergen
+mail-sidebar-show = Zijbalk tonen
+mail-sidebar-hide = Zijbalk verbergen
+mail-sidebar-close = Zijbalk sluiten
 mail-next-pane = Naar het volgende paneel
 mail-open-row = Gesprek of account openen
 mail-close-row = Gesprek of account sluiten

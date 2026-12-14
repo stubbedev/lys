@@ -40,21 +40,23 @@ const (
 )
 
 type messageList struct {
-	c       *Client
-	root    *widget.Box
-	list    *widget.List
-	scroll  *widget.Box
-	empty   *widget.Box
-	toggle  *widget.Button
-	search  *widget.SearchEntry
-	icon    *widget.Icon
-	cur     *listing
-	view    View
-	rows    []msgRow
-	state   listState
-	loading bool
-	gen     int
-	want    int64
+	c      *Client
+	root   *widget.Box
+	list   *widget.List
+	scroll *widget.Box
+	empty  *widget.Box
+	toggle *widget.Button
+	// sidebarToggle shows and hides the folders sidebar.
+	sidebarToggle *widget.Button
+	search        *widget.SearchEntry
+	icon          *widget.Icon
+	cur           *listing
+	view          View
+	rows          []msgRow
+	state         listState
+	loading       bool
+	gen           int
+	want          int64
 }
 
 type msgModel struct{ m *messageList }
@@ -83,6 +85,7 @@ func newMessageList(c *Client) *messageList {
 	m.search.OnSearchChanged = c.search
 	m.icon = c.cfg.icon(threadedIcon)
 	m.toggle = c.iconButton(viewAction, m.icon)
+	m.sidebarToggle = c.actionButton(sidebarAction)
 	searchRow := widget.NewBox(widget.Row, 0, c.cfg.space(tokens.SpaceSM))
 	searchRow.AddClass("mail-search-row")
 	searchRow.Append(m.search, true)
@@ -91,6 +94,7 @@ func newMessageList(c *Client) *messageList {
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)
 	m.root.Append(c.toolbar(
+		[]*widget.Button{m.sidebarToggle},
 		[]*widget.Button{c.actionButton(archiveAction), c.actionButton(trashAction), c.actionButton(moveAction)},
 		[]*widget.Button{c.actionButton(readAction), c.actionButton(flagAction)},
 		[]*widget.Button{m.toggle, c.actionButton(syncAction)},

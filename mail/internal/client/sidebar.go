@@ -70,6 +70,8 @@ func newSidebar(c *Client) *sidebar {
 	s.list.AddClass("mail-folders")
 	s.list.SetAccessibleName(locale.T().Get("mail-folders"))
 	s.list.SetSelectionMode(widget.SelectionBrowse)
+	s.list.SetSingleClickActivate(true)
+	s.list.OnActivate = func(int) { c.panes.close() }
 	s.list.OnSelect = func(i int) {
 		if i < 0 || i >= len(s.rows) {
 			return

@@ -107,3 +107,13 @@ window.mail-client {
 .mail-compose-reveal {
   color: var(--fg-muted);
 }
+
+.mail-sidebar-overlay {
+  border-right: 1px solid var(--border-default);
+  box-shadow: var(--shadow);
+}
+
+.mail-sidebar-scrim {
+  background-color: var(--scrim);
+  opacity: 0.5;
+}

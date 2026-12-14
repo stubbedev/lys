@@ -358,6 +358,11 @@ func TestF5ChecksEveryAccountOfTheUnifiedInboxAndF6MovesBetweenTheLists(t *testi
 		t.Fatalf("F5 in one account synced %v", got)
 	}
 	hs.key(hs.c.messages.list, xkb.KeyF6, 0)
+	if hs.focus != widget.Widget(hs.c.messages.list) {
+		t.Fatalf("F6 from the messages with the sidebar hidden focused %T", hs.focus)
+	}
+	hs.showSidebar(t)
+	hs.key(hs.c.messages.list, xkb.KeyF6, 0)
 	if hs.focus != widget.Widget(hs.c.side.list) {
 		t.Fatalf("F6 from the messages focused %T", hs.focus)
 	}

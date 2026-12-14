@@ -147,6 +147,10 @@ mail-forward = Weiterleiten
 
 mail-delete-forever = Endgültig löschen
 mail-view-toggle = Zwischen Unterhaltungen und Nachrichten wechseln
+mail-sidebar-toggle = Seitenleiste ein- oder ausblenden
+mail-sidebar-show = Seitenleiste anzeigen
+mail-sidebar-hide = Seitenleiste ausblenden
+mail-sidebar-close = Seitenleiste schließen
 mail-next-pane = Zum nächsten Bereich
 mail-open-row = Unterhaltung oder Konto öffnen
 mail-close-row = Unterhaltung oder Konto schließen

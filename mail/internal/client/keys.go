@@ -90,7 +90,10 @@ func shift(sym xkb.Keysym) chord { return chord{sym: sym, mods: app.ModShift} }
 
 func ctrlShift(sym xkb.Keysym) chord { return chord{sym: sym, mods: app.ModCtrl | app.ModShift} }
 
-var viewKeys = []chord{ctrl('t')}
+var (
+	viewKeys    = []chord{ctrl('t')}
+	sidebarKeys = []chord{plain(xkb.KeyF9)}
+)
 
 var (
 	archiveAction  = action{"mail-archive", archiveIcon, []chord{ctrl('e')}, on((*Client).archive)}
@@ -107,6 +110,8 @@ var (
 	searchAction   = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) })}
 	viewAction     = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() })}
 	syncAction     = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync)}
+	sidebarAction  = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
+	sidebarClose   = action{"mail-sidebar-close", "", []chord{plain(xkb.KeyEscape)}, on(func(c *Client) { c.panes.close() })}
 	paneAction     = action{"mail-next-pane", "", []chord{plain(xkb.KeyF6), shift(xkb.KeyF6)}, func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
 	openAction     = action{"mail-open-row", "", []chord{plain(xkb.KeyRight)}, func(c *Client, at widget.Widget) { c.unfold(at, true) }}
 	closeAction    = action{"mail-close-row", "", []chord{plain(xkb.KeyLeft)}, func(c *Client, at widget.Widget) { c.unfold(at, false) }}
@@ -123,7 +128,7 @@ type keySection struct {
 var keySections = []keySection{
 	{"mail-keys-messages", []action{archiveAction, trashAction, deleteAction, readAction, flagAction, moveAction, undoAction}},
 	{"mail-keys-writing", []action{composeAction, replyAction, replyAllAction, forwardAction}},
-	{"mail-keys-navigation", []action{searchAction, viewAction, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
+	{"mail-keys-navigation", []action{searchAction, viewAction, sidebarAction, sidebarClose, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
 }
 
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
@@ -188,7 +193,7 @@ func (c *Client) unfold(focused widget.Widget, open bool) {
 }
 
 func (c *Client) cycleFocus(focused widget.Widget) {
-	if focused == widget.Widget(c.messages.list) {
+	if focused == widget.Widget(c.messages.list) && c.panes.sidebarShows(c.panes.showing()) {
 		c.focus(c.side.list)
 		return
 	}

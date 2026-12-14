@@ -75,6 +75,7 @@ func (p *pointer) key(t *testing.T, list *widget.List, a widget.KeyAction) {
 func TestHoveringTheSidebarOpensNothingAndAClickOpensTheFolder(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
+	hs.showSidebar(t)
 	lists := FolderOf("work", "Lists")
 	at := rowOf(hs.c.side.rows, lists)
 	p := hs.pointer()

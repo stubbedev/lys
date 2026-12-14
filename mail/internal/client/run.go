@@ -114,6 +114,10 @@ func Run(mode Mode, uri string) error {
 	if !ok {
 		return errors.New("mail: XDG_RUNTIME_DIR is not an absolute path, so no message can be shown")
 	}
+	state, ok := xdg.OS.StateDir(Program)
+	if !ok {
+		return errors.New("mail: neither XDG_STATE_HOME nor HOME is an absolute path, so the window cannot remember its layout")
+	}
 	shelved, err := shelf.Open(root)
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
@@ -138,7 +142,7 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
+		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: StateIn(state),
 	}}
 	defer w.close()
 	h.main = func() error { return w.show(func(*Client) {}, "") }

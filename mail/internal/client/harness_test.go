@@ -300,6 +300,12 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 
 func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingConfig)) *harness {
 	t.Helper()
+	return newHarnessRemembering(t, mail, style, StateIn(t.TempDir()))
+}
+
+// newHarnessRemembering is a harness whose window remembers in memory.
+func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.StylingConfig), memory Memory) *harness {
+	t.Helper()
 	shelved, err := shelf.Open(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
 		t.Fatal(err)
@@ -319,7 +325,7 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 	hs.run(func() {
 		hs.c = New(Config{
 			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
+			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0), Memory: memory,
 		})
 	})
 	return hs
@@ -472,6 +478,17 @@ func (hs *harness) pickMessage(t *testing.T, subject string) {
 			t.Fatalf("no message %q among %d rows", subject, len(hs.c.messages.rows))
 		}
 		hs.c.messages.list.Select(at)
+	})
+}
+
+// showSidebar shows the folders sidebar as its key does.
+func (hs *harness) showSidebar(t *testing.T) {
+	t.Helper()
+	hs.key(nil, xkb.KeyF9, 0)
+	hs.run(func() {
+		if !hs.c.panes.sidebarShows(hs.c.panes.showing()) {
+			t.Fatal("F9 left the sidebar hidden")
+		}
 	})
 }
 

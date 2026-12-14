@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -82,17 +83,32 @@ const readingSubject = "[Kontainer-Dam-and-Pim/nginx_cache_purge] Run failed: Bu
 const runReport = "The Build, Test & Release workflow run for the dev/4.1/93-shared-memory-key-index branch failed at the integration step, " +
 	"after the shared memory zone was resized and the cache key index rebuilt; the purge requests that followed found no entry to remove.\r\n\r\n"
 
-// The panes keep the widths they were given after the window was laid
-// out too narrow for them, as a tiling window manager's first
-// configure does; with LYS_TEST_SHOTS set the window is saved reading
-// and writing, for a person to look at.
-func TestTheWindowKeepsItsPanesAfterANarrowFirstLayoutAndShowsReadingAndWriting(t *testing.T) {
+// shownSidebar is a Memory remembering the sidebar shown.
+func shownSidebar(t *testing.T) Memory {
+	t.Helper()
+	m := StateIn(t.TempDir())
+	if err := m.Keep(Remembered{Sidebar: SidebarShown}); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// The window takes the layout its width holds after it was laid out
+// too narrow for it, as a tiling window manager's first configure
+// does, the panes keeping the widths they were given; with
+// LYS_TEST_SHOTS set the window is saved reading with the sidebar
+// shown and hidden, and writing, for a person to look at.
+func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting(t *testing.T) {
 	for _, l := range looks {
-		for _, size := range []render.Rect{{W: 1440, H: 900}, {W: 2560, H: 1080}} {
+		for _, c := range []struct {
+			size render.Rect
+			want layout
+		}{{render.Rect{W: 1440, H: 900}, wideLayout}, {render.Rect{W: 970, H: 1730}, stackedLayout}, {render.Rect{W: 600, H: 900}, narrowLayout}, {render.Rect{W: 2560, H: 1080}, wideLayout}} {
+			size := c.size
 			t.Run(fmt.Sprintf("%s-%dx%d", l.name, size.W, size.H), func(t *testing.T) {
 				f := busyMailbox(t)
 				f.compose().identities = []mailapi.Identity{{Account: "work", Name: "Alexander Bugge Stage", Address: "abs@kontainer.example", Signature: "Alexander"}}
-				hs := newHarnessStyled(t, f, func(s *config.StylingConfig) { l.style(s) })
+				hs := newHarnessRemembering(t, f, func(s *config.StylingConfig) { l.style(s) }, shownSidebar(t))
 				hs.start()
 				hs.pickMessage(t, readingSubject)
 				win := newFrameWindow(t, hs, 400, 300)
@@ -102,10 +118,22 @@ func TestTheWindowKeepsItsPanesAfterANarrowFirstLayoutAndShowsReadingAndWriting(
 				hs.run(func() { win.d.Resize(size.W, size.H) })
 				r := hs.c.reader
 				win.settle(t, "the message", func() bool { return r.view.Document() != nil })
-				for range 10 {
-					hs.run(func() { win.d.Frame(t) })
+				frames := func() {
+					for range 10 {
+						hs.run(func() { win.d.Frame(t) })
+					}
 				}
+				frames()
 				hs.run(func() {
+					if got := hs.c.panes.showing(); got != c.want {
+						t.Fatalf("the window is %v, want %v", got, c.want)
+					}
+					if got, least := r.root.Bounds().W, hs.c.cfg.room().reader; c.want == wideLayout && got < least {
+						t.Errorf("the reader is %d wide, under its least %d", got, least)
+					}
+					if c.want != wideLayout {
+						return
+					}
 					if got, want := hs.c.side.root.Bounds().W, hs.c.cfg.px(sidebarW); got != want {
 						t.Errorf("the sidebar is %d wide after a narrow first layout, want %d", got, want)
 					}
@@ -115,13 +143,15 @@ func TestTheWindowKeepsItsPanesAfterANarrowFirstLayoutAndShowsReadingAndWriting(
 				})
 				suffix := fmt.Sprintf("-%s-%dx%d.png", l.name, size.W, size.H)
 				win.shot(t, "review-reading"+suffix, size)
+				hs.key(hs.c.messages.list, xkb.KeyF9, 0)
+				frames()
+				win.shot(t, "review-sidebar-toggled"+suffix, size)
+				hs.key(hs.c.messages.list, xkb.KeyF9, 0)
 				hs.key(nil, 'n', app.ModCtrl)
 				m := hs.composing(t)
 				hs.do(func() { m.to.input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
 				hs.do(func() { m.subject.SetText("Re: the cache purge run") })
-				for range 10 {
-					hs.run(func() { win.d.Frame(t) })
-				}
+				frames()
 				win.shot(t, "review-writing"+suffix, size)
 			})
 		}

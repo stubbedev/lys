@@ -147,6 +147,10 @@ mail-forward = Transférer
 
 mail-delete-forever = Supprimer définitivement
 mail-view-toggle = Basculer entre conversations et messages
+mail-sidebar-toggle = Afficher ou masquer le panneau latéral
+mail-sidebar-show = Afficher le panneau latéral
+mail-sidebar-hide = Masquer le panneau latéral
+mail-sidebar-close = Fermer le panneau latéral
 mail-next-pane = Aller au panneau suivant
 mail-open-row = Ouvrir une conversation ou un compte
 mail-close-row = Fermer une conversation ou un compte
