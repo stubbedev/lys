@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
 // Event is one VEVENT: a single event, or the series an RRULE expands.
@@ -46,73 +48,7 @@ func (a Alarm) trigger(start, end time.Time) time.Time {
 	return start.Add(a.Offset)
 }
 
-type property struct {
-	name   string
-	params map[string]string
-	value  string
-}
-
-func (p property) param(name string) string { return p.params[name] }
-
 var errMalformed = errors.New("malformed iCalendar")
-
-func unfold(data string) []string {
-	var lines []string
-	for raw := range strings.Lines(data) {
-		line := strings.TrimRight(raw, "\r\n")
-		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(lines) > 0 {
-			lines[len(lines)-1] += line[1:]
-			continue
-		}
-		if line != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines
-}
-
-func parseProperty(line string) (property, error) {
-	end := strings.IndexAny(line, ";:")
-	if end <= 0 {
-		return property{}, fmt.Errorf("%w: line %q has no property name", errMalformed, line)
-	}
-	p := property{name: strings.ToUpper(line[:end])}
-	rest := line[end:]
-	for strings.HasPrefix(rest, ";") {
-		rest = rest[1:]
-		eq := strings.IndexByte(rest, '=')
-		if eq <= 0 {
-			return property{}, fmt.Errorf("%w: parameter without a value in %q", errMalformed, line)
-		}
-		key := strings.ToUpper(rest[:eq])
-		rest = rest[eq+1:]
-		var value string
-		if strings.HasPrefix(rest, `"`) {
-			closing := strings.IndexByte(rest[1:], '"')
-			if closing < 0 {
-				return property{}, fmt.Errorf("%w: unterminated quote in %q", errMalformed, line)
-			}
-			value, rest = rest[1:closing+1], rest[closing+2:]
-		} else {
-			stop := strings.IndexAny(rest, ";:")
-			if stop < 0 {
-				return property{}, fmt.Errorf("%w: line %q has no value", errMalformed, line)
-			}
-			value, rest = rest[:stop], rest[stop:]
-		}
-		if p.params == nil {
-			p.params = map[string]string{}
-		}
-		p.params[key] = value
-	}
-	if !strings.HasPrefix(rest, ":") {
-		return property{}, fmt.Errorf("%w: line %q has no value", errMalformed, line)
-	}
-	p.value = rest[1:]
-	return p, nil
-}
-
-var textEscapes = strings.NewReplacer(`\n`, "\n", `\N`, "\n", `\,`, ",", `\;`, ";", `\\`, `\`)
 
 // Skip is an event Parse left out, and why.
 type Skip struct {
@@ -129,18 +65,18 @@ func Parse(data string, local *time.Location) ([]Event, []Skip, error) {
 		events []Event
 		skips  []Skip
 		stack  []string
-		props  []property
-		alarm  []property
-		alarms [][]property
+		props  []contentline.Property
+		alarm  []contentline.Property
+		alarms [][]contentline.Property
 	)
-	for _, line := range unfold(data) {
-		p, err := parseProperty(line)
+	for _, line := range contentline.Unfold(data) {
+		p, err := contentline.Parse(line)
 		if err != nil {
 			return nil, nil, err
 		}
-		switch p.name {
+		switch p.Name {
 		case "BEGIN":
-			stack = append(stack, strings.ToUpper(p.value))
+			stack = append(stack, strings.ToUpper(p.Value))
 			switch stack[len(stack)-1] {
 			case "VEVENT":
 				props, alarms = nil, nil
@@ -149,8 +85,8 @@ func Parse(data string, local *time.Location) ([]Event, []Skip, error) {
 			}
 			continue
 		case "END":
-			if len(stack) == 0 || stack[len(stack)-1] != strings.ToUpper(p.value) {
-				return nil, nil, fmt.Errorf("%w: END:%s does not close %v", errMalformed, p.value, stack)
+			if len(stack) == 0 || stack[len(stack)-1] != strings.ToUpper(p.Value) {
+				return nil, nil, fmt.Errorf("%w: END:%s does not close %v", errMalformed, p.Value, stack)
 			}
 			closed := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
@@ -168,7 +104,7 @@ func Parse(data string, local *time.Location) ([]Event, []Skip, error) {
 			continue
 		}
 		if len(stack) == 0 {
-			return nil, nil, fmt.Errorf("%w: %s outside any component", errMalformed, p.name)
+			return nil, nil, fmt.Errorf("%w: %s outside any component", errMalformed, p.Name)
 		}
 		switch stack[len(stack)-1] {
 		case "VEVENT":
@@ -201,16 +137,16 @@ func applyOverrides(events []Event) []Event {
 	return events
 }
 
-func propValue(props []property, name string) string {
+func propValue(props []contentline.Property, name string) string {
 	for _, p := range props {
-		if p.name == name {
-			return p.value
+		if p.Name == name {
+			return p.Value
 		}
 	}
 	return ""
 }
 
-func buildEvent(props []property, alarms [][]property, local *time.Location) (Event, error) {
+func buildEvent(props []contentline.Property, alarms [][]contentline.Property, local *time.Location) (Event, error) {
 	var (
 		ev       Event
 		hasStart bool
@@ -219,13 +155,13 @@ func buildEvent(props []property, alarms [][]property, local *time.Location) (Ev
 		hasDur   bool
 	)
 	for _, p := range props {
-		switch p.name {
+		switch p.Name {
 		case "UID":
-			ev.UID = p.value
+			ev.UID = p.Value
 		case "SUMMARY":
-			ev.Summary = textEscapes.Replace(p.value)
+			ev.Summary = contentline.Text(p.Value)
 		case "LOCATION":
-			ev.Location = textEscapes.Replace(p.value)
+			ev.Location = contentline.Text(p.Value)
 		case "DTSTART":
 			t, allDay, err := parseTime(p, local)
 			if err != nil {
@@ -239,20 +175,20 @@ func buildEvent(props []property, alarms [][]property, local *time.Location) (Ev
 			}
 			ev.End, hasEnd = t, true
 		case "DURATION":
-			d, err := parseDuration(p.value)
+			d, err := parseDuration(p.Value)
 			if err != nil {
 				return Event{}, fmt.Errorf("DURATION: %w", err)
 			}
 			duration, hasDur = d, true
 		case "RRULE":
-			r, err := parseRule(p.value, local)
+			r, err := parseRule(p.Value, local)
 			if err != nil {
 				return Event{}, fmt.Errorf("RRULE: %w", err)
 			}
 			ev.rule = &r
 		case "EXDATE":
-			for value := range strings.SplitSeq(p.value, ",") {
-				p.value = value
+			for value := range strings.SplitSeq(p.Value, ",") {
+				p.Value = value
 				t, _, err := parseTime(p, local)
 				if err != nil {
 					return Event{}, fmt.Errorf("EXDATE: %w", err)
@@ -294,30 +230,30 @@ func buildEvent(props []property, alarms [][]property, local *time.Location) (Ev
 	return ev, nil
 }
 
-func parseAlarm(props []property, local *time.Location) (Alarm, error) {
+func parseAlarm(props []contentline.Property, local *time.Location) (Alarm, error) {
 	for _, p := range props {
-		if p.name != "TRIGGER" {
+		if p.Name != "TRIGGER" {
 			continue
 		}
-		if strings.EqualFold(p.param("VALUE"), "DATE-TIME") {
+		if strings.EqualFold(p.Param("VALUE"), "DATE-TIME") {
 			t, _, err := parseTime(p, local)
 			if err != nil {
 				return Alarm{}, err
 			}
 			return Alarm{At: t, Absolute: true}, nil
 		}
-		d, err := parseDuration(p.value)
+		d, err := parseDuration(p.Value)
 		if err != nil {
 			return Alarm{}, err
 		}
-		return Alarm{Offset: d.approx(), FromEnd: strings.EqualFold(p.param("RELATED"), "END")}, nil
+		return Alarm{Offset: d.approx(), FromEnd: strings.EqualFold(p.Param("RELATED"), "END")}, nil
 	}
 	return Alarm{}, errors.New("no TRIGGER")
 }
 
-func parseTime(p property, local *time.Location) (time.Time, bool, error) {
-	value := p.value
-	if strings.EqualFold(p.param("VALUE"), "DATE") || len(value) == 8 {
+func parseTime(p contentline.Property, local *time.Location) (time.Time, bool, error) {
+	value := p.Value
+	if strings.EqualFold(p.Param("VALUE"), "DATE") || len(value) == 8 {
 		t, err := time.ParseInLocation("20060102", value, local)
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("date %q: %w", value, err)
@@ -327,7 +263,7 @@ func parseTime(p property, local *time.Location) (time.Time, bool, error) {
 	loc := local
 	if utc, ok := strings.CutSuffix(value, "Z"); ok {
 		value, loc = utc, time.UTC
-	} else if tzid := p.param("TZID"); tzid != "" {
+	} else if tzid := p.Param("TZID"); tzid != "" {
 		l, err := time.LoadLocation(strings.TrimPrefix(tzid, "/"))
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("unknown TZID %q", tzid)
@@ -336,7 +272,7 @@ func parseTime(p property, local *time.Location) (time.Time, bool, error) {
 	}
 	t, err := time.ParseInLocation("20060102T150405", value, loc)
 	if err != nil {
-		return time.Time{}, false, fmt.Errorf("date-time %q: %w", p.value, err)
+		return time.Time{}, false, fmt.Errorf("date-time %q: %w", p.Value, err)
 	}
 	return t, false, nil
 }

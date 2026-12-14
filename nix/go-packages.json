@@ -12435,6 +12435,17 @@
       "testing"
     ]
   },
+  "shell/internal/contentline": {
+    "external": [
+      "errors",
+      "fmt",
+      "strings"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "shell/internal/dbuscli": {
     "imports": [
       "lib/third_party/godbus"
@@ -13247,7 +13258,8 @@
     "imports": [
       "desktop/feed",
       "desktop/fswatch",
-      "shell/internal/clock"
+      "shell/internal/clock",
+      "shell/internal/contentline"
     ],
     "external": [
       "cmp",

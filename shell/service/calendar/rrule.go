@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/shell/internal/contentline"
 )
 
 // frequency is an RRULE's FREQ: the periods it repeats in, the
@@ -80,7 +82,7 @@ func parseRule(value string, local *time.Location) (rule, error) {
 			}
 			r.count = n
 		case "UNTIL":
-			t, _, err := parseTime(property{value: v}, local)
+			t, _, err := parseTime(contentline.Property{Value: v}, local)
 			if err != nil {
 				return rule{}, fmt.Errorf("UNTIL: %w", err)
 			}
