@@ -37,11 +37,13 @@ import (
 	"github.com/stubbedev/lys/shell/service/calendar"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/shell/service/sleepreport"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
@@ -66,9 +68,15 @@ type ModuleContext struct {
 	Compositor compositor.Kind
 	Battery    powersupply.Source
 	Brightness brightness.Source
-	Pulse      pulse.Source
-	Media      mpris.Source
-	Clock      timeclock.Changing
+	// BrightnessDaemon sets the outputs' brightness as `lys-shell
+	// brightness` does; nil in headless construction.
+	BrightnessDaemon *brightness.Daemon
+	// KeyboardLight owns the keyboard backlights; nil without the idle
+	// policy or logind.
+	KeyboardLight *kbdlight.Light
+	Pulse         pulse.Source
+	Media         mpris.Source
+	Clock         timeclock.Changing
 	// Kernel is where the cpu, ram, storage and netstat modules and the
 	// dashboard read the kernel's counters.
 	Kernel sysinfo.Kernel
@@ -143,8 +151,11 @@ type ModuleContext struct {
 	// system bus.
 	PausedUnits pausedUnitsSource
 	// Charge is lys-power's charge policy, nil without a system bus.
-	Charge     chargeSource
-	Nightlight *nightlightService
+	Charge chargeSource
+	// SleepReports are lys-power's reports on each sleep, nil without a
+	// system and a session bus.
+	SleepReports *sleepreport.Monitor
+	Nightlight   *nightlightService
 	// NightlightBus announces the night light on the session bus, nil
 	// without one.
 	NightlightBus *nightlight.Daemon
@@ -159,6 +170,9 @@ type ModuleContext struct {
 	// is saved; nil without a config service. Modules write through
 	// setConfig, which brings done back onto the loop.
 	SetConfig func(path string, value any, done func(error))
+	// Themes are the theme presets to choose from, the built-ins and the
+	// config directory's; nil without a config service.
+	Themes func() []config.ThemeEntry
 	// Toast shows an OSD toast; nil without an OSD.
 	Toast func(label, icon string)
 	// NotificationLook previews a notification's attachment in Quick

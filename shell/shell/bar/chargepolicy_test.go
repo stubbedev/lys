@@ -24,6 +24,7 @@ type fakeCharge struct {
 	state   charge.State
 	running bool
 	full    int
+	limits  []charge.Limit
 	err     error
 }
 
@@ -46,6 +47,13 @@ func (f *fakeCharge) ChargeFull(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.full++
+	return f.err
+}
+
+func (f *fakeCharge) SetLimit(_ context.Context, l charge.Limit) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.limits = append(f.limits, l)
 	return f.err
 }
 

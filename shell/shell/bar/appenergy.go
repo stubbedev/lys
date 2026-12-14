@@ -74,6 +74,26 @@ func appWindow(windows []wmipc.Window, pids []uint32) (wmipc.Window, bool) {
 	return slices.MinFunc(found, func(a, b wmipc.Window) int { return cmp.Compare(a.ID, b.ID) }), true
 }
 
+// energyWindows are the windows an app using energy is shown by, none
+// without a window list.
+func energyWindows(tasks *taskHub) []wmipc.Window {
+	if tasks == nil {
+		return nil
+	}
+	windows, _ := tasks.geometry()
+	return windows
+}
+
+// appEnergyName is a's name, its window's app's where one of windows is
+// its own, else its command; with that window, false for none.
+func appEnergyName(tasks *taskHub, windows []wmipc.Window, a energy.App) (string, wmipc.Window, bool) {
+	w, shown := appWindow(windows, a.PIDs)
+	if !shown {
+		return a.Command, w, false
+	}
+	return tasks.appName(w.AppID), w, true
+}
+
 func appEnergyUsage(r energy.Report, a energy.App) string {
 	percent := i18n.Str("percent", strconv.FormatFloat(math.Round(a.Impact*100), 'f', 0, 64))
 	if r.Source == energy.SourceNone {
@@ -127,10 +147,7 @@ func (s *energySection) apply() {
 		s.pages.Show("none")
 		return
 	}
-	var windows []wmipc.Window
-	if s.ctx.Tasks != nil {
-		windows, _ = s.ctx.Tasks.geometry()
-	}
+	windows := energyWindows(s.ctx.Tasks)
 	s.list.Clear()
 	for _, a := range apps {
 		s.list.Append(s.row(r, a, windows))
@@ -140,11 +157,7 @@ func (s *energySection) apply() {
 
 func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Window) *widget.Item {
 	v := s.view
-	w, shown := appWindow(windows, a.PIDs)
-	name := a.Command
-	if shown {
-		name = s.ctx.Tasks.appName(w.AppID)
-	}
+	name, w, shown := appEnergyName(s.ctx.Tasks, windows, a)
 	row := widget.NewItem(v.font, name, appEnergyUsage(r, a))
 	row.SetSmall(true)
 	row.SetEllipsize(true)

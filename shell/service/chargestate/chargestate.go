@@ -46,6 +46,11 @@ func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
 // ChargeFull asks for a full charge until the next unplug.
 func (m *Monitor) ChargeFull(ctx context.Context) error { return m.client.ChargeFull(ctx) }
 
+// SetLimit chooses the charge the battery holds at on AC.
+func (m *Monitor) SetLimit(ctx context.Context, limit charge.Limit) error {
+	return m.client.SetLimit(ctx, limit)
+}
+
 // DepartureDeps is what PassDepartures passes departures by: the clock,
 // Next, the next departure after a time or the zero time, the ticks that
 // say it may have changed, and Failed, told of a departure lys-power

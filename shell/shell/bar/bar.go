@@ -450,6 +450,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.ctx.Idle = idlePolicy.svc
 	}
 	s.ctx.Brightness = backlights
+	s.ctx.BrightnessDaemon = brightness.NewDaemon(backlights, screenshot.CompositorFocus{Hyprland: s.ctx.Hyprland}.FocusedOutput,
+		func() float64 { return float64(s.current.Load().Brightness.MinBrightness) })
+	s.ctx.KeyboardLight = idlePolicy.keyboardLight()
 	s.down.add(func() { _ = audio.Close() })
 	s.ctx.Pulse = audio
 	s.lateStarts[bluetooth.BusName] = func(ctx context.Context) (func(*ModuleContext), func(), error) {
@@ -567,8 +570,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		} else {
 			log.Printf("recorder: daemon: %v", err)
 		}
-		floor := func() float64 { return float64(s.current.Load().Brightness.MinBrightness) }
-		if release, err := brightness.NewDaemon(backlights, focus.FocusedOutput, floor).Export(conn); err == nil {
+		if release, err := s.ctx.BrightnessDaemon.Export(conn); err == nil {
 			s.down.add(release)
 		} else {
 			log.Printf("brightness: daemon: %v", err)
@@ -586,7 +588,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.down.add(startAppEnergy(&s.ctx, s.system, s.session))
 	s.down.add(startPausedUnits(&s.ctx, s.system, s.session))
 	s.down.add(startCharge(&s.ctx, s.system))
-	s.down.add(startSleepReports(s.system, s.session))
+	s.down.add(startSleepReports(&s.ctx, s.system, s.session))
 	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads, compositor: s.ctx.Compositor}))
 	sniHost, err := startTrayHost(s.session, sniStore)
 	if err == nil {
@@ -682,6 +684,13 @@ func (s *shellStart) mount() {
 		writer := &configWriter{store: svc}
 		s.down.add(func() { writer.flush(configFlushTimeout) })
 		baseCtx.SetConfig = writer.set
+		baseCtx.Themes = func() []config.ThemeEntry {
+			themes, skipped := config.LoadThemes(config.ThemesDir(svc.Dir()))
+			for _, err := range skipped {
+				log.Printf("theme: %v", err)
+			}
+			return themes
+		}
 	}
 	baseCtx.Toast = func(label, icon string) {
 		if o := osdRef.Load(); o != nil {

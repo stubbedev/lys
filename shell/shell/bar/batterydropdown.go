@@ -464,8 +464,7 @@ func (v *batteryView) chargePolicy() (charge.State, bool) {
 	if v.ctx.Charge == nil {
 		return charge.State{}, false
 	}
-	st, running := v.ctx.Charge.Value()
-	return st, running && st.Reason != charge.ReasonUnmanaged
+	return managedCharge(v.ctx.Charge)
 }
 
 // timeOfDay renders t in the shell's clock format and zone.

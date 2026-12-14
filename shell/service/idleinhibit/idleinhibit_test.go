@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -59,6 +60,54 @@ func TestStateEnableIndefinite(t *testing.T) {
 	if s.Active() {
 		t.Error("Disable did not stop the run")
 	}
+}
+
+func TestStateEnableForRunsItsOwnLengthAndKeepsTheDuration(t *testing.T) {
+	s := NewState(minutes(t, 0))
+	if err := s.EnableFor(30*time.Minute + 500*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Active() || s.Indefinite() || s.Remaining() != 30*60+1 {
+		t.Fatalf("active=%v indefinite=%v remaining=%d, want a timed run of 1801s", s.Active(), s.Indefinite(), s.Remaining())
+	}
+	if !s.Duration().Indefinite() {
+		t.Errorf("the run changed the stored duration to %d", s.Duration().Minutes())
+	}
+	s.AdjustRemaining(60)
+	if got := s.Remaining(); got != 30*60+1 {
+		t.Errorf("remaining after +60min = %d, want the run's own length as the cap", got)
+	}
+	s.AdjustRemaining(-10)
+	if got := s.Remaining(); got != 20*60+1 {
+		t.Errorf("remaining after -10min = %d", got)
+	}
+	s.Disable()
+}
+
+func TestStateEnableForRefusesALengthOutOfRange(t *testing.T) {
+	s := NewState(minutes(t, 5))
+	for _, d := range []time.Duration{0, -time.Minute, time.Duration(math.MaxUint32+1) * time.Second} {
+		if err := s.EnableFor(d); !errors.Is(err, ErrRunRange) {
+			t.Errorf("EnableFor(%v) = %v, want ErrRunRange", d, err)
+		}
+		if s.Active() {
+			t.Errorf("EnableFor(%v) turned inhibition on", d)
+		}
+	}
+}
+
+func TestAnUntimedRunOverATimedDurationIgnoresRetiming(t *testing.T) {
+	s := NewState(minutes(t, 5))
+	s.Enable(true)
+	if !s.Indefinite() {
+		t.Fatal("Enable(true) over a stored duration is not indefinite")
+	}
+	s.AdjustRemaining(3)
+	s.SetRemaining(2)
+	if got := s.Remaining(); got != 0 || !s.Active() {
+		t.Errorf("an untimed run was retimed: remaining=%d active=%v", got, s.Active())
+	}
+	s.Disable()
 }
 
 func TestStateDurationAdjustments(t *testing.T) {

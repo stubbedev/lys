@@ -39,6 +39,16 @@ func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
 	}, failed)}
 }
 
+// Last is the newest sleep's report, false while lys-power runs no
+// reports or has none yet.
+func (m *Monitor) Last() (sleep.Report, bool) {
+	reports, running := m.Value()
+	if !running || len(reports) == 0 {
+		return sleep.Report{}, false
+	}
+	return reports[len(reports)-1], true
+}
+
 // Seen is the newest sleep the shell has looked at.
 type Seen struct {
 	woke  time.Time
@@ -78,8 +88,23 @@ const shownBlockers = 3
 
 // Message is the notification on r, a sleep that drained the battery.
 func Message(r sleep.Report) (summary, body string) {
-	mw, _ := r.Drained()
-	lines := []string{drained(r, mw)}
+	return i18n.T("battery-sleep-drained"), Describe(r)
+}
+
+// Title is the heading of r's report: that it drained the battery, or
+// that it is the report of a sleep.
+func Title(r sleep.Report) string {
+	if _, ok := r.Drained(); ok {
+		return i18n.T("battery-sleep-drained")
+	}
+	return i18n.T("battery-sleep-report")
+}
+
+// Describe is what is known of r, any sleep, a line each: what it drew
+// and how deeply it slept, what kept it from deep sleep, how long it
+// then hibernated and what woke it.
+func Describe(r sleep.Report) string {
+	lines := []string{depthLine(r)}
 	if blocked := keptFromDeepSleep(r); len(blocked) > 0 {
 		shown := blocked[:min(len(blocked), shownBlockers)]
 		if more := len(blocked) - len(shown); more > 0 {
@@ -99,7 +124,21 @@ func Message(r sleep.Report) (summary, body string) {
 	case sleep.WakeUnaccounted:
 		lines = append(lines, i18n.T("battery-sleep-woken-unaccounted"))
 	}
-	return i18n.T("battery-sleep-drained"), strings.Join(lines, "\n")
+	return strings.Join(lines, "\n")
+}
+
+// depthLine is the line on how deeply r slept: what it drew of the
+// battery where that is worth telling, else the share of it spent in the
+// deepest state where that was measured, else how long it slept.
+func depthLine(r sleep.Report) string {
+	if mw, ok := r.Drained(); ok {
+		return drained(r, mw)
+	}
+	hours := i18n.Str("hours", strconv.FormatFloat(r.Asleep().Hours(), 'f', 1, 64))
+	if share, ok := r.Depth.Share(); ok {
+		return i18n.T("battery-sleep-slept-deep", hours, i18n.Str("percent", strconv.FormatFloat(share*100, 'f', 0, 64)))
+	}
+	return i18n.T("battery-sleep-slept", hours)
 }
 
 // keptFromDeepSleep are the elements that kept r out of its deepest state,

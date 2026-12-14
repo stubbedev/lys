@@ -120,6 +120,21 @@ type CommandBackend interface {
 	RunCommand(ctx context.Context, c CompositorCommand) error
 }
 
+// KeyboardLayouts are the keyboard layouts the compositor is configured
+// with, in its order, and the index of the active one; Current is -1
+// where the compositor does not tell.
+type KeyboardLayouts struct {
+	Names   []string
+	Current int
+}
+
+// LayoutBackend lists the compositor's keyboard layouts and switches to
+// one by its index.
+type LayoutBackend interface {
+	KeyboardLayouts(ctx context.Context) (KeyboardLayouts, error)
+	SwitchKeyboardLayout(ctx context.Context, index int) error
+}
+
 // Compositor is what the launcher asks of the compositor it runs on,
 // each part nil where the compositor cannot do it or is not known.
 type Compositor struct {
@@ -127,6 +142,7 @@ type Compositor struct {
 	Workspaces  WorkspaceBackend
 	Keybindings KeybindingBackend
 	Commands    CommandBackend
+	Layouts     LayoutBackend
 }
 
 // CompositorOn is what the launcher asks of the compositor k.
@@ -136,5 +152,6 @@ func CompositorOn(k compositor.Kind) Compositor {
 	c.Workspaces, _ = w.(WorkspaceBackend)
 	c.Keybindings, _ = w.(KeybindingBackend)
 	c.Commands, _ = w.(CommandBackend)
+	c.Layouts, _ = w.(LayoutBackend)
 	return c
 }

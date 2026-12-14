@@ -151,3 +151,38 @@ func TestDaemonReportsTheLevelOfEachOutputADeviceDrives(t *testing.T) {
 		t.Errorf("no outputs gave %v, %v", none, err)
 	}
 }
+
+func TestSetChangesTheFocusedOrNamedOutputAndLevelReadsIt(t *testing.T) {
+	src := laptopWithMonitor()
+	d := NewDaemon(src, func() (string, bool) { return "eDP-1", true }, func() float64 { return 5 })
+	if name, level, err := d.Level(t.Context(), ""); err != nil || name != "eDP-1" || level != 50 {
+		t.Errorf("focused level = %q %v %v, want eDP-1 at 50", name, level, err)
+	}
+	sixty, err := Absolute(60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, level, err := d.Set(t.Context(), "", sixty); err != nil || name != "eDP-1" || level != 60 || src.level("intel_backlight") != 600 {
+		t.Errorf("focused 60 = %q %v %v, want eDP-1 at 60", name, level, err)
+	}
+	if name, level, err := d.Level(t.Context(), "DP-2"); err != nil || name != "DP-2" || level != 40 {
+		t.Errorf("DP-2 level = %q %v %v, want 40, the monitor untouched", name, level, err)
+	}
+}
+
+func TestSetAndLevelRefuseAnOutputNoDeviceDrivesOrNoFocus(t *testing.T) {
+	src := laptopWithMonitor()
+	d := NewDaemon(src, func() (string, bool) { return "", false }, func() float64 { return 5 })
+	if _, _, err := d.Level(t.Context(), ""); !errors.Is(err, ErrNoFocusedOutput) {
+		t.Errorf("no focus: %v, want ErrNoFocusedOutput", err)
+	}
+	if _, _, err := d.Set(t.Context(), "HDMI-A-1", Relative(10)); !errors.Is(err, ErrNoDevice) || !strings.Contains(err.Error(), "HDMI-A-1") {
+		t.Errorf("an output nothing drives: %v, want ErrNoDevice naming it", err)
+	}
+	if _, _, err := d.Level(t.Context(), "HDMI-A-1"); !errors.Is(err, ErrNoDevice) {
+		t.Errorf("level of an output nothing drives: %v, want ErrNoDevice", err)
+	}
+	if len(src.sets) != 0 {
+		t.Errorf("wrote %v", src.sets)
+	}
+}

@@ -4,7 +4,10 @@
 package idleinhibit
 
 import (
+	"errors"
+	"fmt"
 	"maps"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -29,10 +32,13 @@ type State struct {
 	active        bool
 	duration      inhibitduration.Duration
 	remainingSecs uint32
-	timerStop     chan struct{}
-	holds         map[uint32]Hold
-	nextHold      uint32
-	changes       feed.Tick
+	// runSecs is how long the current run was started for, 0 for one
+	// without a timer: what its seconds left never pass.
+	runSecs   uint32
+	timerStop chan struct{}
+	holds     map[uint32]Hold
+	nextHold  uint32
+	changes   feed.Tick
 }
 
 // Hold is one app's inhibition: who asked (an owner the daemon
@@ -129,7 +135,7 @@ func (s *State) Remaining() uint32 {
 func (s *State) Indefinite() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active && s.duration.Indefinite()
+	return s.active && s.runSecs == 0
 }
 
 // Changes ticks after every state flip or timer second; every
@@ -143,13 +149,37 @@ func (s *State) notify() { feed.Notify(&s.changes) }
 // Enable turns inhibition on. With indefinite the run has no timer;
 // otherwise the stored duration (if any) counts down and auto-disables.
 func (s *State) Enable(indefinite bool) {
+	secs := s.Duration().Seconds()
+	if indefinite {
+		secs = 0
+	}
+	s.run(secs)
+}
+
+// EnableFor turns inhibition on for d, rounded up to whole seconds,
+// leaving the stored duration as it is: the run ends on its own once d
+// has passed. A d not above zero, or past what the timer counts, is
+// ErrRunRange and changes nothing.
+func (s *State) EnableFor(d time.Duration) error {
+	secs := (d + time.Second - 1) / time.Second
+	if d <= 0 || secs > math.MaxUint32 {
+		return fmt.Errorf("%w: %v", ErrRunRange, d)
+	}
+	s.run(uint32(secs))
+	return nil
+}
+
+// ErrRunRange is a timed run not above zero, or longer than the timer
+// counts.
+var ErrRunRange = errors.New("idle inhibit run out of range")
+
+// run starts a run of secs, 0 for one without a timer.
+func (s *State) run(secs uint32) {
 	s.mu.Lock()
 	s.stopTimerLocked()
-	if !indefinite && !s.duration.Indefinite() {
-		s.remainingSecs = s.duration.Seconds()
+	s.runSecs, s.remainingSecs = secs, secs
+	if secs > 0 {
 		s.startTimerLocked()
-	} else {
-		s.remainingSecs = 0
 	}
 	s.active = true
 	s.mu.Unlock()
@@ -161,7 +191,7 @@ func (s *State) Disable() {
 	s.mu.Lock()
 	s.stopTimerLocked()
 	s.active = false
-	s.remainingSecs = 0
+	s.remainingSecs, s.runSecs = 0, 0
 	s.mu.Unlock()
 	s.notify()
 }
@@ -182,7 +212,7 @@ func (s *State) setDurationLocked(duration inhibitduration.Duration) {
 		return
 	}
 	s.stopTimerLocked()
-	s.remainingSecs = duration.Seconds()
+	s.remainingSecs, s.runSecs = duration.Seconds(), duration.Seconds()
 	if !duration.Indefinite() {
 		s.startTimerLocked()
 	}
@@ -205,37 +235,36 @@ func (s *State) AdjustDuration(deltaMinutes int32) error {
 }
 
 // AdjustRemaining shifts the seconds left by minutes: a positive
-// delta caps at the stored duration, a negative one saturates at
+// delta caps at the run's length, a negative one saturates at
 // zero, and zero remaining disables the run. Inactive or indefinite
 // runs ignore the call.
 func (s *State) AdjustRemaining(deltaMinutes int32) {
 	s.retime(func() uint32 {
-		return min(intconv.Clamp[uint32](int64(s.remainingSecs)+int64(deltaMinutes)*60), s.duration.Seconds())
+		return min(intconv.Clamp[uint32](int64(s.remainingSecs)+int64(deltaMinutes)*60), s.runSecs)
 	})
 }
 
-// SetRemaining replaces the seconds left, capped at the stored
-// duration; zero disables the run. Inactive or indefinite runs
-// ignore the call.
+// SetRemaining replaces the seconds left, capped at the run's length;
+// zero disables the run. Inactive or indefinite runs ignore the call.
 func (s *State) SetRemaining(minutes uint32) {
 	s.retime(func() uint32 {
-		return min(intconv.Clamp[uint32](uint64(minutes)*60), s.duration.Seconds())
+		return min(intconv.Clamp[uint32](uint64(minutes)*60), s.runSecs)
 	})
 }
 
 // retime sets a timed run's seconds left to next, which runs under mu
-// and stays within the stored duration; zero disables the run.
+// and stays within the run's length; zero disables the run.
 // Inactive or indefinite runs are left alone.
 func (s *State) retime(next func() uint32) {
 	s.mu.Lock()
-	if !s.active || s.duration.Indefinite() {
+	if !s.active || s.runSecs == 0 {
 		s.mu.Unlock()
 		return
 	}
 	s.remainingSecs = next()
 	if s.remainingSecs == 0 {
 		s.stopTimerLocked()
-		s.active = false
+		s.active, s.runSecs = false, 0
 	}
 	s.mu.Unlock()
 	s.notify()
@@ -266,7 +295,7 @@ func (s *State) startTimerLocked() {
 				done := s.remainingSecs == 0
 				if done {
 					s.active = false
-					s.remainingSecs = 0
+					s.remainingSecs, s.runSecs = 0, 0
 					s.timerStop = nil
 				}
 				s.mu.Unlock()

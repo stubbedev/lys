@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strings"
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -20,37 +19,15 @@ import (
 	"github.com/stubbedev/lys/shell/service/mango"
 )
 
-// Hyprland names the throwaway keyboards that wtype and friends create
-// for a single synthetic keystroke, and reports placeholder keymaps
-// while a keyboard has no usable xkb state.
-const (
-	virtualKeyboardPrefix = "hl-virtual-keyboard-"
-	// placeholder keymaps.
-	noneKeymap  = "none"
-	errorKeymap = "error"
-)
-
 // unknownLayout is the layout shown
 // while the source knows none, or could not be read at start.
 const unknownLayout = "?"
 
-// mainKeyboardLayout picks the active layout: the main non-virtual
-// keyboard's keymap, else the first non-virtual keyboard with a real
-// keymap. Empty string when no keyboard qualifies.
+// mainKeyboardLayout is the main keyboard's active keymap, "" when no
+// keyboard qualifies.
 func mainKeyboardLayout(devices hyprland.Devices) string {
-	fallback := ""
-	for _, keyboard := range devices.Keyboards {
-		if strings.HasPrefix(keyboard.Name, virtualKeyboardPrefix) {
-			continue
-		}
-		if keyboard.Main && keyboard.ActiveKeymap != noneKeymap && keyboard.ActiveKeymap != errorKeymap {
-			return keyboard.ActiveKeymap
-		}
-		if fallback == "" && keyboard.ActiveKeymap != noneKeymap && keyboard.ActiveKeymap != errorKeymap {
-			fallback = keyboard.ActiveKeymap
-		}
-	}
-	return fallback
+	k, _ := devices.MainKeyboard()
+	return k.ActiveKeymap
 }
 
 // keyboardLayoutLabel renders the format with layout and alias (the

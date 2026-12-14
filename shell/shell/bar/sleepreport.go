@@ -11,11 +11,12 @@ import (
 	"github.com/stubbedev/lys/shell/service/sleepreport"
 )
 
-func startSleepReports(system, session *dbus.Conn) func() {
+func startSleepReports(ctx *ModuleContext, system, session *dbus.Conn) func() {
 	if system == nil || session == nil {
 		return func() {}
 	}
 	monitor := sleepreport.Follow(system, logutil.Logged("sleep report"))
+	ctx.SleepReports = monitor
 	life, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

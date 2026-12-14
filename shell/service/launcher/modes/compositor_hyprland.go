@@ -164,3 +164,34 @@ func (b hyprlandBackend) RunKeybinding(_ context.Context, k Keybinding) error {
 	dispatcher, arg, _ := strings.Cut(k.Action, " ")
 	return b.dispatch(hyprland.LegacyDispatcher(dispatcher, arg))
 }
+
+func (b hyprlandBackend) KeyboardLayouts(context.Context) (KeyboardLayouts, error) {
+	c, err := b.conn()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	devices, err := c.Devices()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	return hyprlandLayouts(devices), nil
+}
+
+// hyprlandLayouts are the main keyboard's configured layouts. Hyprland
+// names the active one only by its keymap's description, which no
+// layout code matches, so none is marked current.
+func hyprlandLayouts(devices hyprland.Devices) KeyboardLayouts {
+	k, ok := devices.MainKeyboard()
+	if !ok {
+		return KeyboardLayouts{Current: -1}
+	}
+	return KeyboardLayouts{Names: k.Layouts(), Current: -1}
+}
+
+func (b hyprlandBackend) SwitchKeyboardLayout(_ context.Context, index int) error {
+	c, err := b.conn()
+	if err != nil {
+		return err
+	}
+	return c.SwitchKeyboardLayout(index)
+}

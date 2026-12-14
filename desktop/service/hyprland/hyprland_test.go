@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -474,5 +475,50 @@ func TestBindsDecodeAndRunOnlyWhatARequestCan(t *testing.T) {
 	}
 	if got := <-fake.requests; got != "dispatch submap reset" {
 		t.Errorf("request = %q, want the legacy dispatcher alone", got)
+	}
+}
+
+func TestSwitchKeyboardLayoutAsksForTheLayoutByItsIndex(t *testing.T) {
+	const request = "switchxkblayout all 2"
+	fake := startFake(t, map[string]string{request: "ok"})
+	if err := ConnectTo(fake.commandPath, fake.eventPath).SwitchKeyboardLayout(2); err != nil {
+		t.Fatalf("SwitchKeyboardLayout: %v", err)
+	}
+	if got := <-fake.requests; got != request {
+		t.Errorf("request = %q, want %q", got, request)
+	}
+}
+
+func TestSwitchKeyboardLayoutRefusesANegativeIndexAndAsksNothing(t *testing.T) {
+	fake := startFake(t, map[string]string{})
+	if err := ConnectTo(fake.commandPath, fake.eventPath).SwitchKeyboardLayout(-1); err == nil {
+		t.Fatal("a negative index switched")
+	}
+	select {
+	case got := <-fake.requests:
+		t.Errorf("asked %q", got)
+	default:
+	}
+}
+
+func TestTheMainKeyboardIsTheMainRealOneElseTheFirstReal(t *testing.T) {
+	virtual := KeyboardDevice{Name: virtualKeyboardPrefix + "1", Main: true, ActiveKeymap: "English (US)", Layout: "us"}
+	broken := KeyboardDevice{Name: "kbd-0", Main: true, ActiveKeymap: errorKeymap}
+	first := KeyboardDevice{Name: "kbd-1", ActiveKeymap: "German", Layout: "de,us"}
+	main := KeyboardDevice{Name: "kbd-2", Main: true, ActiveKeymap: "Danish", Layout: "dk"}
+	if k, ok := (Devices{Keyboards: []KeyboardDevice{virtual, broken, first, main}}).MainKeyboard(); !ok || k.Name != main.Name {
+		t.Errorf("main = %+v, %v; want %s", k, ok, main.Name)
+	}
+	if k, ok := (Devices{Keyboards: []KeyboardDevice{virtual, broken, first}}).MainKeyboard(); !ok || k.Name != first.Name {
+		t.Errorf("fallback = %+v, %v; want %s", k, ok, first.Name)
+	}
+	if k, ok := (Devices{Keyboards: []KeyboardDevice{virtual, broken}}).MainKeyboard(); ok {
+		t.Errorf("no real keyboard gave %+v", k)
+	}
+	if got := first.Layouts(); !slices.Equal(got, []string{"de", "us"}) {
+		t.Errorf("layouts = %q", got)
+	}
+	if got := (KeyboardDevice{}).Layouts(); got != nil {
+		t.Errorf("no layout gave %q", got)
 	}
 }

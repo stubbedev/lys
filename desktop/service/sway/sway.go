@@ -159,10 +159,30 @@ func (c *Conn) Workspaces() ([]Workspace, error) {
 }
 
 // Input is one GET_INPUTS entry, the fields
-// the keyboard layout reads.
+// the keyboard layout reads: a keyboard's active layout, the layouts
+// configured for it and the active one's index among them.
 type Input struct {
-	Type                string  `json:"type"`
-	XkbActiveLayoutName *string `json:"xkb_active_layout_name"`
+	Type                 string   `json:"type"`
+	XkbActiveLayoutName  *string  `json:"xkb_active_layout_name"`
+	XkbLayoutNames       []string `json:"xkb_layout_names"`
+	XkbActiveLayoutIndex *int     `json:"xkb_active_layout_index"`
+}
+
+// Keyboard is the first keyboard reporting its layouts; false when none
+// does.
+func Keyboard(inputs []Input) (Input, bool) {
+	for _, in := range inputs {
+		if in.Type == "keyboard" && len(in.XkbLayoutNames) > 0 {
+			return in, true
+		}
+	}
+	return Input{}, false
+}
+
+// SwitchKeyboardLayoutCommand moves every keyboard to the layout at
+// index of its xkb_layout list, counted from 0.
+func SwitchKeyboardLayoutCommand(index int) string {
+	return "input type:keyboard xkb_switch_layout " + strconv.Itoa(index)
 }
 
 // Inputs is GET_INPUTS.

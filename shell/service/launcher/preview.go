@@ -41,6 +41,18 @@ type Preview struct {
 	// Facts describe the row beside whatever loads: a window's title, app
 	// and workspace, a clipboard entry's type and size.
 	Facts []PreviewFact
+	// Level is a level the pane shows as a slider the pointer drags: an
+	// output's volume, a backlight's brightness. Nil shows none.
+	Level *PreviewLevel
+}
+
+// PreviewLevel is a percentage the pane's slider shows and sets.
+type PreviewLevel struct {
+	// Percent is the level when the row was listed, 0 to 100.
+	Percent float64
+	// Set applies a level the slider was dragged to, off the UI loop,
+	// one call at a time.
+	Set func(ctx context.Context, percent float64) error
 }
 
 // PreviewMessage names a lys-mail message: its id, its subject, and
@@ -56,7 +68,7 @@ type PreviewFact struct{ Label, Value string }
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0
+	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil
 }
 
 // PreviewContent is a loaded preview: an image or text.

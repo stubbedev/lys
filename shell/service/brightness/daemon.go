@@ -2,6 +2,7 @@ package brightness
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -62,6 +63,58 @@ func NewDaemon(src Source, focused func() (string, bool), floor func() float64) 
 	return &Daemon{src: src, focused: focused, floor: floor}
 }
 
+// ErrNoFocusedOutput is a change for the focused output while the
+// compositor reports none.
+var ErrNoFocusedOutput = errors.New("the compositor reports no focused output; name one with --output")
+
+// target is output, or the focused output when it is empty.
+func (d *Daemon) target(output string) (string, error) {
+	if output != "" {
+		return output, nil
+	}
+	name, ok := d.focused()
+	if !ok {
+		return "", ErrNoFocusedOutput
+	}
+	return name, nil
+}
+
+// Set changes output, or the focused output when it is empty, by c and
+// returns the output and its new level. An output no device drives is
+// ErrNoDevice.
+func (d *Daemon) Set(ctx context.Context, output string, c Change) (string, float64, error) {
+	output, err := d.target(output)
+	if err != nil {
+		return "", 0, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	level, err := setOutput(ctx, d.src, output, heldChange{c, d.floor()})
+	if err != nil {
+		return "", 0, err
+	}
+	return output, level, nil
+}
+
+// Level is output's level, or the focused output's when it is empty,
+// with the output's name. An output no device drives is ErrNoDevice.
+func (d *Daemon) Level(ctx context.Context, output string) (string, float64, error) {
+	output, err := d.target(output)
+	if err != nil {
+		return "", 0, err
+	}
+	devices, err := d.src.Devices(ctx)
+	if err != nil {
+		return "", 0, fmt.Errorf("brightness: read devices: %w", err)
+	}
+	driving, err := ForOutput(devices, output)
+	if err != nil {
+		return "", 0, err
+	}
+	level, _ := AveragePercentage(driving)
+	return output, level, nil
+}
+
 // Apply changes output, or the focused output when it is empty, and
 // returns the output and its new level.
 func (d *Daemon) Apply(output string, relative bool, percent int32) (string, float64, *dbus.Error) {
@@ -69,22 +122,13 @@ func (d *Daemon) Apply(output string, relative bool, percent int32) (string, flo
 	if err != nil {
 		return "", 0, dbusx.InvalidArgs(err.Error())
 	}
-	if output == "" {
-		name, ok := d.focused()
-		if !ok {
-			return "", 0, dbusx.Failed("the compositor reports no focused output; name one with --output")
-		}
-		output = name
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonTimeout)
 	defer cancel()
-	level, err := setOutput(ctx, d.src, output, heldChange{change, d.floor()})
+	name, level, err := d.Set(ctx, output, change)
 	if err != nil {
 		return "", 0, dbusx.Failed(err.Error())
 	}
-	return output, level, nil
+	return name, level, nil
 }
 
 // Levels is the mean level of the devices driving each of outputs that

@@ -25,7 +25,7 @@ func (f *fakeLEDs) Levels(context.Context) ([]Level, error) {
 	var out []Level
 	for _, name := range []string{"dell::kbd_backlight", "tpacpi::kbd_backlight"} {
 		if raw, ok := f.levels[name]; ok {
-			out = append(out, Level{Name: name, Raw: raw})
+			out = append(out, Level{Name: name, Raw: raw, Max: 3})
 		}
 	}
 	return out, nil
@@ -59,7 +59,7 @@ func TestTheKeyboardBacklightIsOffWhileAnyReasonHolds(t *testing.T) {
 	if got := leds.levels["tpacpi::kbd_backlight"]; got != 2 {
 		t.Fatalf("with no reason left the keyboard backlight is at %d, want its 2 back", got)
 	}
-	if want := []Level{{"tpacpi::kbd_backlight", 0}, {"tpacpi::kbd_backlight", 2}}; !slices.Equal(leds.sets, want) {
+	if want := []Level{{Name: "tpacpi::kbd_backlight", Raw: 0}, {Name: "tpacpi::kbd_backlight", Raw: 2}}; !slices.Equal(leds.sets, want) {
 		t.Errorf("writes %v, want only %v", leds.sets, want)
 	}
 }
@@ -72,7 +72,7 @@ func TestABacklightTheUserTurnedOffStaysOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if want := []Level{{"dell::kbd_backlight", 0}, {"dell::kbd_backlight", 3}}; !slices.Equal(leds.sets, want) {
+	if want := []Level{{Name: "dell::kbd_backlight", Raw: 0}, {Name: "dell::kbd_backlight", Raw: 3}}; !slices.Equal(leds.sets, want) {
 		t.Errorf("writes %v, want the lit one off and back and the dark one untouched", leds.sets)
 	}
 }
@@ -97,6 +97,9 @@ func TestTheSystemReadsOnlyKeyboardLEDsAndSetsThemThroughLogind(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name, "brightness"), []byte(value), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(dir, name, "max_brightness"), []byte("3\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	fake := logindtest.Start(t, logindtest.Config{Display: "c1"})
 	session, err := logind.NewManager(fake.Bus.Conn(t)).GetSession(t.Context(), logind.AutoSession)
@@ -108,7 +111,7 @@ func TestTheSystemReadsOnlyKeyboardLEDsAndSetsThemThroughLogind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Level{{"tpacpi::kbd_backlight", 2}}; !slices.Equal(levels, want) {
+	if want := []Level{{Name: "tpacpi::kbd_backlight", Raw: 2, Max: 3}}; !slices.Equal(levels, want) {
 		t.Fatalf("levels %v, want %v", levels, want)
 	}
 	if err := s.Set(t.Context(), "tpacpi::kbd_backlight", 0); err != nil {
@@ -118,7 +121,62 @@ func TestTheSystemReadsOnlyKeyboardLEDsAndSetsThemThroughLogind(t *testing.T) {
 	if len(calls) != 1 || !slices.Equal(calls[0].Args, []any{"leds", "tpacpi::kbd_backlight", uint32(0)}) {
 		t.Errorf("SetBrightness calls %+v, want one for leds tpacpi::kbd_backlight 0", calls)
 	}
+	if err := os.Remove(filepath.Join(dir, "tpacpi::kbd_backlight", "max_brightness")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Levels(t.Context()); err == nil {
+		t.Error("a keyboard backlight without its max_brightness read as one")
+	}
 	if _, err := (System{Dir: filepath.Join(dir, "missing")}).Levels(t.Context()); err == nil {
 		t.Error("a missing LED directory read as no keyboard backlight")
+	}
+}
+
+func TestSettingALevelWritesItWhileNothingHoldsTheBacklightsOff(t *testing.T) {
+	leds := &fakeLEDs{levels: map[string]uint32{"tpacpi::kbd_backlight": 1}}
+	l := New(leds)
+	if err := l.Set(t.Context(), "tpacpi::kbd_backlight", 3); err != nil {
+		t.Fatal(err)
+	}
+	levels, err := l.Levels(t.Context())
+	if err != nil || len(levels) != 1 || levels[0].Raw != 3 || levels[0].Max != 3 {
+		t.Errorf("levels %v %v, want the backlight at 3 of 3", levels, err)
+	}
+}
+
+func TestALevelSetWhileHeldOffIsTheOneThatComesBack(t *testing.T) {
+	leds := &fakeLEDs{levels: map[string]uint32{"tpacpi::kbd_backlight": 1}}
+	l := New(leds)
+	if err := l.Hold(t.Context(), Bright, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Set(t.Context(), "tpacpi::kbd_backlight", 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := leds.levels["tpacpi::kbd_backlight"]; got != 0 {
+		t.Fatalf("a level set in a bright room lit the backlight at %d", got)
+	}
+	if levels, err := l.Levels(t.Context()); err != nil || levels[0].Raw != 2 {
+		t.Errorf("levels while held %v %v, want the 2 that comes back", levels, err)
+	}
+	if err := l.Hold(t.Context(), Bright, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := leds.levels["tpacpi::kbd_backlight"]; got != 2 {
+		t.Errorf("the backlight came back at %d, want the 2 set while it was off", got)
+	}
+}
+
+func TestSettingAMissingBacklightOrAPastItsMaxIsRefused(t *testing.T) {
+	leds := &fakeLEDs{levels: map[string]uint32{"tpacpi::kbd_backlight": 1}}
+	l := New(leds)
+	if err := l.Set(t.Context(), "dell::kbd_backlight", 1); !errors.Is(err, ErrNoBacklight) {
+		t.Errorf("a missing backlight: %v, want ErrNoBacklight", err)
+	}
+	if err := l.Set(t.Context(), "tpacpi::kbd_backlight", 4); err == nil || errors.Is(err, ErrNoBacklight) {
+		t.Errorf("a level past the max: %v, want it refused", err)
+	}
+	if len(leds.sets) != 0 {
+		t.Errorf("wrote %v", leds.sets)
 	}
 }

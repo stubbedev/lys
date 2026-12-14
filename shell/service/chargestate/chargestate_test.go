@@ -20,9 +20,15 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 type handler struct {
 	departures chan time.Time
 	full       chan struct{}
+	limits     chan charge.Limit
 }
 
-func (h *handler) SetLimit(context.Context, charge.Caller, charge.Limit) error { return nil }
+func (h *handler) SetLimit(_ context.Context, _ charge.Caller, l charge.Limit) error {
+	if h.limits != nil {
+		h.limits <- l
+	}
+	return nil
+}
 
 func (h *handler) ChargeFull(context.Context, charge.Caller) error {
 	h.full <- struct{}{}
@@ -111,4 +117,31 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-h.full
+}
+
+func TestSetLimitAsksLysPowerForTheLimit(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &handler{departures: make(chan time.Time, 1), full: make(chan struct{}, 1), limits: make(chan charge.Limit, 1)}
+	_, release, err := charge.Serve(bus.Conn(t), h, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	m := chargestate.Follow(bus.Conn(t), func(error) {})
+	t.Cleanup(func() { _ = m.Close() })
+	if err := m.SetLimit(context.Background(), charge.Limit90); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-h.limits; got != charge.Limit90 {
+		t.Errorf("lys-power was asked for %d%%, want 90%%", got)
+	}
+}
+
+func TestSetLimitWithoutLysPowerFails(t *testing.T) {
+	bus := dbustest.Start(t)
+	m := chargestate.Follow(bus.Conn(t), func(error) {})
+	t.Cleanup(func() { _ = m.Close() })
+	if err := m.SetLimit(context.Background(), charge.Limit90); err == nil {
+		t.Error("a limit set with no lys-power on the bus succeeded")
+	}
 }

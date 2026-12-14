@@ -318,8 +318,12 @@ func FocusPreviousWorkspace() Action {
 
 // NextKeyboardLayout moves every keyboard to its next layout. It is a
 // request of its own, not a dispatcher, and fails on any reply but the ack.
-func (c *Connection) NextKeyboardLayout() error {
-	const request = "switchxkblayout all next"
+func (c *Connection) NextKeyboardLayout() error { return c.switchLayout("next") }
+
+// switchLayout is `switchxkblayout all <to>`, to a layout's index or
+// "next".
+func (c *Connection) switchLayout(to string) error {
+	request := "switchxkblayout all " + to
 	reply, err := c.Command(request)
 	if err != nil {
 		return err

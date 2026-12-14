@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -284,6 +285,34 @@ func TestKeyboardLayoutIsTheFirstKeyboardWithALayout(t *testing.T) {
 	// No keyboard with a layout: none at all.
 	if got := KeyboardLayout(inputs[:2]); got != "" {
 		t.Errorf("layout = %q, want empty", got)
+	}
+}
+
+func TestKeyboardIsTheFirstKeyboardListingItsLayouts(t *testing.T) {
+	f := newFakeSway(t, nil, "{}")
+	f.inputs = `[
+	 {"identifier":"1:1:mouse","type":"pointer","xkb_layout_names":["ignored"]},
+	 {"identifier":"0:0:power","type":"keyboard"},
+	 {"identifier":"1:1:at","type":"keyboard","xkb_layout_names":["English (US)","German"],"xkb_active_layout_index":1}
+	]`
+	conn, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	inputs, err := conn.Inputs()
+	if err != nil {
+		t.Fatalf("Inputs: %v", err)
+	}
+	k, ok := Keyboard(inputs)
+	if !ok || !slices.Equal(k.XkbLayoutNames, []string{"English (US)", "German"}) || k.XkbActiveLayoutIndex == nil || *k.XkbActiveLayoutIndex != 1 {
+		t.Errorf("keyboard = %+v, %v", k, ok)
+	}
+	if k, ok := Keyboard(inputs[:2]); ok {
+		t.Errorf("no keyboard with layouts gave %+v", k)
+	}
+	if got, want := SwitchKeyboardLayoutCommand(1), "input type:keyboard xkb_switch_layout 1"; got != want {
+		t.Errorf("command = %q, want %q", got, want)
 	}
 }
 

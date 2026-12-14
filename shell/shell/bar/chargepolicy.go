@@ -19,6 +19,14 @@ type chargeSource interface {
 	Value() (charge.State, bool)
 	Subscribe() (<-chan struct{}, func())
 	ChargeFull(ctx context.Context) error
+	SetLimit(ctx context.Context, limit charge.Limit) error
+}
+
+// managedCharge is src's charge policy, false while lys-power is not
+// running or manages no battery.
+func managedCharge(src chargeSource) (charge.State, bool) {
+	st, running := src.Value()
+	return st, running && st.Reason != charge.ReasonUnmanaged
 }
 
 // startCharge follows lys-power's charge policy and passes it the start

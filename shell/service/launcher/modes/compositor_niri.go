@@ -121,3 +121,26 @@ func (b niriBackend) ToggleFloating(ctx context.Context, window string) error {
 func (b niriBackend) ToggleFullscreen(ctx context.Context, window string) error {
 	return b.action(ctx, "FullscreenWindow", window)
 }
+
+func (niriBackend) KeyboardLayouts(context.Context) (KeyboardLayouts, error) {
+	c, err := niri.Connect()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	defer func() { _ = c.Close() }()
+	layouts, err := c.KeyboardLayouts()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	return KeyboardLayouts{Names: layouts.Names, Current: int(layouts.CurrentIdx)}, nil
+}
+
+func (b niriBackend) SwitchKeyboardLayout(ctx context.Context, index int) error {
+	return b.run(ctx, "SwitchLayout", niriLayoutTarget(index))
+}
+
+// niriLayoutTarget is Action::SwitchLayout's payload for the layout at
+// index: LayoutSwitchTarget::Index.
+func niriLayoutTarget(index int) map[string]any {
+	return map[string]any{"layout": map[string]int{"Index": index}}
+}

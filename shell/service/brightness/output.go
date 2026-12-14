@@ -1,6 +1,7 @@
 package brightness
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,6 +79,16 @@ func ForOutput(devices []Device, output string) ([]Device, error) {
 	}), nil
 }
 
+// ErrNoDevice is an output no backlight or DDC/CI monitor drives.
+var ErrNoDevice = errors.New("no backlight or DDC/CI monitor drives the output")
+
+// noDeviceErr is ErrNoDevice for one output, naming those that have one.
+type noDeviceErr struct{ message string }
+
+func (e noDeviceErr) Error() string { return e.message }
+
+func (noDeviceErr) Is(target error) bool { return target == ErrNoDevice }
+
 func noDeviceError(devices []Device, output string) error {
 	var wired []string
 	for _, d := range devices {
@@ -86,8 +97,8 @@ func noDeviceError(devices []Device, output string) error {
 		}
 	}
 	if len(wired) == 0 {
-		return fmt.Errorf("no backlight or DDC/CI monitor drives output %s", output)
+		return noDeviceErr{"no backlight or DDC/CI monitor drives output " + output}
 	}
 	slices.Sort(wired)
-	return fmt.Errorf("no backlight or DDC/CI monitor drives output %s (outputs with one: %s)", output, strings.Join(wired, ", "))
+	return noDeviceErr{fmt.Sprintf("no backlight or DDC/CI monitor drives output %s (outputs with one: %s)", output, strings.Join(wired, ", "))}
 }

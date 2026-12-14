@@ -20,14 +20,14 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 	for _, tc := range []struct {
 		kind                                compositor.Kind
 		windows, workspaces, binds, actions bool
-		moves, floats, minimizes            bool
+		moves, floats, minimizes, layouts   bool
 	}{
-		{compositor.LysWM, true, true, true, true, true, true, true},
-		{compositor.Hyprland, true, true, true, false, true, true, false},
-		{compositor.Sway, true, true, false, false, true, true, false},
-		{compositor.Niri, true, true, false, false, true, true, false},
-		{compositor.Mango, true, false, false, false, false, false, false},
-		{compositor.Unknown, false, false, false, false, false, false, false},
+		{compositor.LysWM, true, true, true, true, true, true, true, false},
+		{compositor.Hyprland, true, true, true, false, true, true, false, true},
+		{compositor.Sway, true, true, false, false, true, true, false, true},
+		{compositor.Niri, true, true, false, false, true, true, false, true},
+		{compositor.Mango, true, false, false, false, false, false, false, false},
+		{compositor.Unknown, false, false, false, false, false, false, false, false},
 	} {
 		c := CompositorOn(tc.kind)
 		_, moves := c.Windows.(WindowWorkspaceMover)
@@ -35,8 +35,8 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 		_, floats := c.Windows.(WindowFloatToggler)
 		_, fullscreens := c.Windows.(WindowFullscreenToggler)
 		_, minimizes := c.Windows.(WindowMinimizer)
-		got := []bool{c.Windows != nil, c.Workspaces != nil, c.Keybindings != nil, c.Commands != nil, moves && outputs, floats && fullscreens, minimizes}
-		want := []bool{tc.windows, tc.workspaces, tc.binds, tc.actions, tc.moves, tc.floats, tc.minimizes}
+		got := []bool{c.Windows != nil, c.Workspaces != nil, c.Keybindings != nil, c.Commands != nil, moves && outputs, floats && fullscreens, minimizes, c.Layouts != nil}
+		want := []bool{tc.windows, tc.workspaces, tc.binds, tc.actions, tc.moves, tc.floats, tc.minimizes, tc.layouts}
 		if !slices.Equal(got, want) {
 			t.Errorf("%v offers %v, want %v", tc.kind, got, want)
 		}
@@ -262,4 +262,34 @@ func firstKey(m map[string]any) string {
 		return k
 	}
 	return ""
+}
+
+func TestHyprlandLayoutsAreTheMainKeyboardsWithNoneCurrent(t *testing.T) {
+	got := hyprlandLayouts(hyprland.Devices{Keyboards: []hyprland.KeyboardDevice{
+		{Name: "kbd", Main: true, ActiveKeymap: "German", Layout: "us,de"},
+	}})
+	if !reflect.DeepEqual(got, KeyboardLayouts{Names: []string{"us", "de"}, Current: -1}) {
+		t.Errorf("layouts = %+v", got)
+	}
+	if got := hyprlandLayouts(hyprland.Devices{}); len(got.Names) != 0 {
+		t.Errorf("no keyboard listed %+v", got)
+	}
+}
+
+func TestSwayLayoutsMarkTheActiveIndex(t *testing.T) {
+	one := 1
+	got := swayLayouts([]sway.Input{{Type: "keyboard", XkbLayoutNames: []string{"English (US)", "German"}, XkbActiveLayoutIndex: &one}})
+	if !reflect.DeepEqual(got, KeyboardLayouts{Names: []string{"English (US)", "German"}, Current: 1}) {
+		t.Errorf("layouts = %+v", got)
+	}
+	if got := swayLayouts([]sway.Input{{Type: "pointer"}}); len(got.Names) != 0 || got.Current != -1 {
+		t.Errorf("no keyboard listed %+v", got)
+	}
+}
+
+func TestNiriSwitchesToALayoutByIndex(t *testing.T) {
+	got := niriLayoutTarget(2)
+	if !reflect.DeepEqual(got, map[string]any{"layout": map[string]int{"Index": 2}}) {
+		t.Errorf("payload = %v", got)
+	}
 }

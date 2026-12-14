@@ -310,3 +310,38 @@ func TestManyBlockersAreBoundedAndCounted(t *testing.T) {
 		t.Errorf("three blockers read %q, want all named with no count", body)
 	}
 }
+
+func TestAnySleepIsDescribedAndOnlyADrainedOneTitledSo(t *testing.T) {
+	deep := night(0, sleep.Measured(0.95), sleep.Drew(90))
+	deep.Wake = sleep.Woken("PNP0C0D:00")
+	if got := sleepreport.Title(deep); got != i18n.T("battery-sleep-report") {
+		t.Errorf("a deep sleep is titled %q", got)
+	}
+	want := i18n.T("battery-sleep-slept-deep", i18n.Str("hours", "8.0"), i18n.Str("percent", "95")) + "\n" +
+		i18n.T("battery-sleep-woken", i18n.Str("sources", "PNP0C0D:00"))
+	if got := sleepreport.Describe(deep); got != want {
+		t.Errorf("a deep sleep reads %q, want %q", got, want)
+	}
+	if got, want := sleepreport.Describe(night(1, sleep.Unmeasured(), sleep.Drain{})), i18n.T("battery-sleep-slept", i18n.Str("hours", "8.0")); got != want {
+		t.Errorf("an unmeasured sleep reads %q, want %q", got, want)
+	}
+	shallow := night(2, sleep.Measured(0.4), sleep.Drew(1400))
+	if got := sleepreport.Title(shallow); got != i18n.T("battery-sleep-drained") {
+		t.Errorf("a drained sleep is titled %q", got)
+	}
+	if summary, body := sleepreport.Message(shallow); summary != sleepreport.Title(shallow) || body != sleepreport.Describe(shallow) {
+		t.Errorf("the notification %q %q is not the report's own", summary, body)
+	}
+}
+
+func TestTheLastReportIsTheNewestAndNoneBeforeAny(t *testing.T) {
+	r, m := start(t, nil)
+	if _, ok := m.Last(); ok {
+		t.Fatal("a report with none published")
+	}
+	first, second := night(0, sleep.Measured(1), sleep.Drew(90)), night(1, sleep.Measured(0.4), sleep.Drew(1400))
+	r.publish(t, []sleep.Report{first, second})
+	waittest.Until(t, func() bool { last, ok := m.Last(); return ok && last.Woke.Equal(second.Woke) }, "the newest report")
+	r.release()
+	waittest.Until(t, func() bool { _, ok := m.Last(); return !ok }, "no report once lys-power left")
+}

@@ -34,6 +34,9 @@ const (
 	previewTextH = 260
 )
 
+// levelTimeout bounds a dragged level's write to the service behind it.
+const levelTimeout = 5 * time.Second
+
 // previewSettle is how long the selection must rest before its preview
 // loads: arrowing through a list reads no files and captures no windows.
 const previewSettle = 40 * time.Millisecond
@@ -51,6 +54,11 @@ type previewPane struct {
 	rows    []factRow
 	summary *rowSummary
 	font    render.Font
+	// level is the slider a row's level shows in, built the first time a
+	// row has one; setLevel applies what it is dragged to.
+	level    *widgets.DebouncedSlider
+	setLevel func(ctx context.Context, percent float64) error
+	loop     widgets.Loop
 	// sources are what the file shown loads through: the session's.
 	sources atomic.Pointer[preview.Sources]
 	// shown is the picture the image widget holds.
@@ -86,7 +94,10 @@ type factRow struct {
 // run by spawn.
 func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	font, invoke := d.Font, d.Invoke
-	p := &previewPane{box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth)}
+	p := &previewPane{
+		box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth),
+		loop: widgets.Loop{Invoke: invoke, Clock: paneClock{now: d.Now, after: d.After}},
+	}
 	p.box.AddClass("launcher-preview")
 	p.box.SetInlineStyle(styling.WidthStyle(p.width))
 	inner := p.width - 2*px(previewPad) - 4*widget.Current().Padding
@@ -122,6 +133,7 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 // sources.
 func (p *previewPane) showFile(path string, sources preview.Sources) {
 	p.sources.Store(&sources)
+	p.showLevel(nil)
 	p.image.SetVisible(false)
 	p.code.SetVisible(false)
 	p.showFacts(nil)
@@ -153,8 +165,55 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 		p.code.SetText(text, "")
 	}
 	p.showFacts(facts)
+	p.showLevel(nil)
 	p.summary.box.SetVisible(false)
 	return img != nil || text != "" || len(facts) > 0
+}
+
+// showLevel shows level as a slider under the facts, or hides the slider
+// for nil. It reports whether it shows one.
+func (p *previewPane) showLevel(level *engine.PreviewLevel) bool {
+	if level == nil {
+		if p.level != nil {
+			p.level.SetVisible(false)
+		}
+		return false
+	}
+	if p.level == nil {
+		p.level = widgets.NewDebouncedSlider(level.Percent, widget.TextFace{Font: p.font, Px: launcherview.SmallPx()}, p.loop)
+		p.level.AddClass("launcher-preview-level")
+		p.level.Write = func(percent float64) func() {
+			set := p.setLevel
+			return func() {
+				ctx, cancel := context.WithTimeout(context.Background(), levelTimeout)
+				defer cancel()
+				if err := set(ctx, percent); err != nil {
+					log.Printf("launcher: set a level to %.0f%%: %v", percent, err)
+				}
+			}
+		}
+		p.box.Append(p.level, false)
+	}
+	p.setLevel = level.Set
+	p.level.Reset(level.Percent)
+	p.level.SetVisible(true)
+	return true
+}
+
+// paneClock is the session's clock as a slider throttles by it.
+type paneClock struct {
+	now   func() time.Time
+	after func(time.Duration, func()) func()
+}
+
+func (c paneClock) Now() time.Time { return c.now() }
+
+func (c paneClock) AfterFunc(d time.Duration, fn func()) func() bool {
+	stop := c.after(d, fn)
+	return func() bool {
+		stop()
+		return true
+	}
 }
 
 // showFacts binds facts to the pooled rows, growing the pool only past

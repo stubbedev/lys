@@ -103,3 +103,34 @@ func (b swayBackend) ToggleFloating(ctx context.Context, window string) error {
 func (b swayBackend) ToggleFullscreen(ctx context.Context, window string) error {
 	return b.command(ctx, swayOn(window, "fullscreen toggle"))
 }
+
+func (swayBackend) KeyboardLayouts(context.Context) (KeyboardLayouts, error) {
+	c, err := sway.Connect()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	defer func() { _ = c.Close() }()
+	inputs, err := c.Inputs()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	return swayLayouts(inputs), nil
+}
+
+// swayLayouts are the layouts of sway's first keyboard listing them,
+// none without one.
+func swayLayouts(inputs []sway.Input) KeyboardLayouts {
+	k, ok := sway.Keyboard(inputs)
+	if !ok {
+		return KeyboardLayouts{Current: -1}
+	}
+	current := -1
+	if k.XkbActiveLayoutIndex != nil {
+		current = *k.XkbActiveLayoutIndex
+	}
+	return KeyboardLayouts{Names: k.XkbLayoutNames, Current: current}
+}
+
+func (b swayBackend) SwitchKeyboardLayout(ctx context.Context, index int) error {
+	return b.command(ctx, sway.SwitchKeyboardLayoutCommand(index))
+}

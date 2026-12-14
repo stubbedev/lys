@@ -37,18 +37,31 @@ func (s System) Levels(context.Context) ([]Level, error) {
 		if !strings.HasSuffix(e.Name(), keyboardSuffix) {
 			continue
 		}
-		path := filepath.Join(s.Dir, e.Name(), "brightness")
-		raw, err := os.ReadFile(path) //nolint:gosec // the path is Dir plus a directory entry
+		dir := filepath.Join(s.Dir, e.Name())
+		raw, err := readAttr(filepath.Join(dir, "brightness"))
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			return nil, err
 		}
-		v, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 32)
+		top, err := readAttr(filepath.Join(dir, "max_brightness"))
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			return nil, err
 		}
-		levels = append(levels, Level{Name: e.Name(), Raw: uint32(v)})
+		levels = append(levels, Level{Name: e.Name(), Raw: raw, Max: top})
 	}
 	return levels, nil
+}
+
+// readAttr reads an LED's attribute file holding a whole number.
+func readAttr(path string) (uint32, error) {
+	raw, err := os.ReadFile(path) //nolint:gosec // the path is Dir plus a directory entry and an attribute
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", path, err)
+	}
+	v, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", path, err)
+	}
+	return uint32(v), nil
 }
 
 // Set sets one keyboard backlight through logind.
