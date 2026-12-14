@@ -368,14 +368,15 @@ func keyOf(reg registry, pkg string) (string, bool) {
 
 // expression is the SPDX expression of this repository's own licence
 // and every licence used: each AND-joined term once, an OR expression
-// in parentheses, own first, the rest sorted.
+// in one pair of parentheses whether or not its entry wrote them, own
+// first, the rest sorted.
 func expression(reg registry, used map[string]use) string {
 	terms := map[string]bool{}
 	for key := range used {
 		for t := range strings.SplitSeq(reg.Licenses[key].SPDX, " AND ") {
 			t = strings.TrimSpace(t)
 			if strings.Contains(t, " OR ") {
-				t = "(" + t + ")"
+				t = "(" + strings.TrimSuffix(strings.TrimPrefix(t, "("), ")") + ")"
 			}
 			terms[t] = true
 		}

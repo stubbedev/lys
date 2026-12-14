@@ -114,11 +114,12 @@ func TestAPackageCarriesTheLicenceOfAForkItLinks(t *testing.T) {
 	}
 }
 
-// An expression keeps an OR whole, the repository's own licence first,
-// and its Debian form is lower case.
+// An expression keeps an OR whole and names it once however its entries
+// wrote it, the repository's own licence first, and its Debian form is
+// lower case.
 func TestExpressionsKeepAlternatives(t *testing.T) {
-	reg := registry{Licenses: map[string]entry{"a": {SPDX: "Unlicense OR BSD-3-Clause"}, "b": {SPDX: "MIT AND Apache-2.0"}}}
-	used := map[string]use{"a": {}, "b": {}}
+	reg := registry{Licenses: map[string]entry{"a": {SPDX: "Unlicense OR BSD-3-Clause"}, "b": {SPDX: "MIT AND Apache-2.0"}, "c": {SPDX: "(Unlicense OR BSD-3-Clause) AND MIT"}}}
+	used := map[string]use{"a": {}, "b": {}, "c": {}}
 	if got := expression(reg, used); got != "MIT AND (Unlicense OR BSD-3-Clause) AND Apache-2.0" {
 		t.Errorf("the expression is %q", got)
 	}
