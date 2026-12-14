@@ -510,3 +510,25 @@ func TestADotInADovecotFoldersNameNestsOnlyUnderAFolderOfThatDelimiter(t *testin
 		t.Fatalf("sidebar %q, want %q", got, want)
 	}
 }
+
+func TestOpeningMailPutsTheKeyboardOnTheMessagesSoTheArrowsReadThem(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.settle()
+	if hs.focus != widget.Widget(hs.c.messages.list) {
+		t.Fatalf("opening mail focused %T, want the message list, not the folders", hs.focus)
+	}
+	var selected int
+	hs.do(func() {
+		r := &widget.Router{Root: hs.c.Root()}
+		if err := r.SetFocus(hs.focus); err != nil {
+			t.Fatalf("the window cannot focus the message list as it opens: %v", err)
+		}
+		hs.layout()
+		hs.c.messages.list.KeyAction(widget.KeyDown, 0)
+		selected = hs.c.messages.list.Selected()
+	})
+	if selected < 0 {
+		t.Error("Down on the message list as mail opened selected no message")
+	}
+}

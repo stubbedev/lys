@@ -189,6 +189,7 @@ type mailbox struct {
 }
 
 func (c *Client) Start(open Source) {
+	c.focus(c.messages.list)
 	off(c, func(ctx context.Context) (mailbox, error) {
 		accounts, err := c.cfg.Mail.Accounts(ctx)
 		if err != nil {
