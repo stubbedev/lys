@@ -43,7 +43,7 @@ type messageList struct {
 	c       *Client
 	root    *widget.Box
 	list    *widget.List
-	scroll  *widget.Scroll
+	scroll  *widget.Box
 	empty   *widget.Box
 	toggle  *widget.Button
 	search  *widget.SearchEntry
@@ -74,9 +74,7 @@ func newMessageList(c *Client) *messageList {
 	m.list.SetSelectionMode(widget.SelectionBrowse)
 	m.list.OnSelect = m.selected
 	m.list.OnActivate = m.activated
-	m.scroll = widget.NewScroll(m.list)
-	m.scroll.VerticalOnly = true
-	m.scroll.FillY = true
+	m.scroll = scrolledList(m.list)
 	m.empty = widget.NewBox(widget.Column, 0, 0)
 	m.search = widget.NewSearchEntry(c.cfg.face(styling.Body), locale.T().Get("mail-search"))
 	m.search.AddClass("mail-search")

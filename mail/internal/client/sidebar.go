@@ -79,13 +79,10 @@ func newSidebar(c *Client) *sidebar {
 			c.open(src)
 		}
 	}
-	scroll := widget.NewScroll(s.list)
-	scroll.VerticalOnly = true
-	scroll.FillY = true
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.AddClass("mail-sidebar")
 	s.root.SetSizeRequest(c.cfg.px(sidebarW/2), 0)
-	s.root.Append(scroll, true)
+	s.root.Append(scrolledList(s.list), true)
 	return s
 }
 
