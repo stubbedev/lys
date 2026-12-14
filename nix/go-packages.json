@@ -13836,6 +13836,7 @@
       "lib/logutil",
       "lib/third_party/godbus",
       "mail/mailapi",
+      "mail/shelf",
       "shell/internal/desktopnotify"
     ],
     "external": [
@@ -13860,6 +13861,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "io",
       "maps",
       "reflect",
       "strings",

@@ -2,7 +2,6 @@ package mail
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -28,16 +27,7 @@ func NewBus(conn *dbus.Conn) Bus {
 // running, to show message id: ErrMessageGone when lys-mail no longer
 // holds it, ErrNoClient when no client owns or activates the name.
 func (b Bus) Open(ctx context.Context, id int64, token string) error {
-	err := b.app.Open(ctx, id, token)
-	switch {
-	case err == nil:
-		return nil
-	case mailapi.NoSuchMessage(err):
-		return fmt.Errorf("%w: %w", ErrMessageGone, err)
-	case dbusx.Unowned(err):
-		return fmt.Errorf("%w: %w", ErrNoClient, err)
-	}
-	return err
+	return clientError(b.app.Open(ctx, id, token))
 }
 
 // Accounts lists lys-mail's accounts.
