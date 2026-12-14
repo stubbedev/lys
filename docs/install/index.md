@@ -9,6 +9,8 @@ whole desktop, or only the ones you want next to another desktop.
 | [lys-shell](/shell/) | Bar, notifications, launcher, wallpaper, dialogs and the desktop portal | any compositor with `wlr-layer-shell` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | lys-wm; lys-shell locks through it |
 | [lys-settings](/settings/) | The settings window | lys-shell or lys-wm |
+| [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | |
+| [lys-files](/files/) | File manager, the default app for folders | |
 | [lys-polkit](/polkit/) | Polkit authentication agent | lys-shell's dialogs |
 | [lys-power](/power/) | Adaptive battery charging and power profile switching | none; not beside power-profiles-daemon or tuned-ppd |
 | [lys-secrets](/secrets/) | Secret Service, unlocked at login | lys-shell's dialogs for prompts |

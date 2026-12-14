@@ -37,6 +37,16 @@ features:
     link: /settings/
     icon:
       src: /lys-settings.svg
+  - title: lys-viewer
+    details: The viewer for pictures, videos and documents, and the default app for them. Steps through the files of a folder and reads documents page by page.
+    link: /viewer/
+    icon:
+      src: /lys-viewer.svg
+  - title: lys-files
+    details: The file manager and the default app for folders. Tabs, undo, archives opened without an archive manager, and phones and cameras.
+    link: /files/
+    icon:
+      src: /lys-files.svg
   - title: lys-polkit
     details: The polkit authentication agent. Shows polkitd's requests in lys-shell's dialog.
     link: /polkit/
@@ -70,6 +80,8 @@ with the others under one version.
 | [lys-wm](/wm/) | Tiling Wayland compositor | `lys-wm`, `lys-wmctl` |
 | [lys-login](/login/) | Display manager, greeter and lock screen | `lys-login` |
 | [lys-settings](/settings/) | Settings app for lys-shell and lys-wm | `lys-settings` |
+| [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | `lys-viewer` |
+| [lys-files](/files/) | File manager, the default app for folders, serving FileManager1 | `lys-files` |
 | [lys-mail](/mail/) | Mail service (accounts, IMAP sync, local store and search) and mail client | `lys-mail`, `lys-mail-client` |
 | [lys-polkit](/polkit/) | Polkit authentication agent | `lys-polkit` |
 | [lys-power](/power/) | Battery charging and power profile policy | `lys-power` |

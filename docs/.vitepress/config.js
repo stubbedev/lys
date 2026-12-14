@@ -200,6 +200,12 @@ const sections = [
     ],
   },
   {
+    dir: 'viewer',
+    name: 'lys-viewer',
+    blurb: 'Picture, video and document viewer',
+    sidebar: [],
+  },
+  {
     dir: 'files',
     name: 'lys-files',
     blurb: 'File manager',

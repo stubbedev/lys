@@ -13,6 +13,8 @@ load at run time, is on the app's page:
 | lys-wm | [Tarball](/wm/guide/install#tarball) |
 | lys-login | [Display manager from the archive](/login/install/other#display-manager-from-the-archive) |
 | lys-settings | [Archive](/settings/guide/install#archive) |
+| lys-viewer | [Running it](/viewer/#running-it) |
+| lys-files | [Running it](/files/#running-it) |
 | lys-power | [Other distributions](/power/#other-distributions) |
 | lys-secrets | [Other distributions](/secrets/guide/getting-started#other-distributions) |
 | lys-mail | [Running it](/mail/#running-it) |
@@ -58,6 +60,9 @@ go install github.com/stubbedev/lys/wm/cmd/lys-wmctl@latest
 go install github.com/stubbedev/lys/shell/cmd/lys-shell@latest
 go install github.com/stubbedev/lys/login/cmd/lys-login@latest
 go install github.com/stubbedev/lys/settings/cmd/lys-settings@latest
+go install github.com/stubbedev/lys/viewer/cmd/lys-viewer@latest
+go install github.com/stubbedev/lys/files/cmd/lys-files@latest
+GOEXPERIMENT=nogreenteagc go install github.com/stubbedev/lys/desktop/cmd/lys-docthumb@latest
 go install github.com/stubbedev/lys/polkit/cmd/lys-polkit@latest
 go install github.com/stubbedev/lys/power/cmd/lys-power@latest
 go install github.com/stubbedev/lys/secrets/cmd/lys-secrets@latest
@@ -66,6 +71,11 @@ go install github.com/stubbedev/lys/mail/cmd/lys-mail-body@latest
 go install github.com/stubbedev/lys/mail/cmd/lys-mail-client@latest
 go install github.com/stubbedev/lys/splash/cmd/lys-splash@latest
 ```
+
+lys-shell, lys-viewer, lys-files and lys-mail-client read documents through
+[lys-docthumb](/desktop/#document-thumbnails), which they find beside their
+own binary; it is built without the Green Tea garbage collector, as
+`desktop/dochelper/goenv.json` says.
 
 This installs the binaries only. Units, session files, PAM services, icons and
 portal files come from the packages, the tarballs or a clone of the
