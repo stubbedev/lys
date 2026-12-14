@@ -3,6 +3,10 @@ launcher-placeholder-filter = Filtra
 launcher-placeholder-characters = Cerca caratteri per nome o digita U+2192
 launcher-placeholder-query = Cerca
 launcher-actions-placeholder = Cerca azioni
+launcher-marked-title = { $count ->
+    [one] Un file contrassegnato
+   *[other] { $count } file contrassegnati
+}
 launcher-section-answer = Risposta
 launcher-section-recent = Recenti
 launcher-section-apps = Applicazioni

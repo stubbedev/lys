@@ -57,7 +57,8 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 | `Page Up`, `Page Down` | Move by a page |
 | `Enter` | The row's first action |
 | `Ctrl+Enter` | The row's second action |
-| `Ctrl+K` | Actions panel: everything the row can do, searchable |
+| `Ctrl+K` | Actions panel: everything the row can do, searchable; with rows marked, what can be done with all of them |
+| `Shift+Enter` | Mark the selected file, or unmark it, and move on |
 | `Tab` | Complete a path or link keyword; otherwise the actions panel |
 | `Ctrl+1` … `Ctrl+9` | Take that visible row |
 | `Esc` | Back one level, then close |
@@ -130,7 +131,7 @@ The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **
 
 **Compose Mail** opens a new message. A typed address, as `ada@example.org` or `Ada <ada@example.org>`, or a `mailto:` link offers **Write to** it.
 
-A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
+A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑), across as many searches as it takes, and the actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
 
 ## Clipboard history
 

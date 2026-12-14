@@ -31,6 +31,21 @@ type Row struct {
 	title []rune
 }
 
+// Mark is the row as marked, to act on with others (a Marker's), and
+// whether it can be.
+func (r Row) Mark() (Mark, bool) {
+	m, ok := markerOf(r.prov)
+	if !ok || r.Entry == nil || !m.Markable(*r.Entry) {
+		return Mark{}, false
+	}
+	return Mark{prov: r.prov, marker: m, entry: *r.Entry}, true
+}
+
+// Marks reports whether mark is this row's, across queries.
+func (r Row) Marks(mark Mark) bool {
+	return r.Entry != nil && r.prov == mark.prov && r.Entry.ID == mark.entry.ID
+}
+
 // Actions lists the row's actions, the default first.
 func (r Row) Actions() []Action {
 	if r.prov == nil {
@@ -99,6 +114,7 @@ const (
 	cmdActions
 	cmdBack
 	cmdPublish
+	cmdMarkedActions
 )
 
 // engineCmd is one command, a plain value, so sending one per keystroke
@@ -114,6 +130,7 @@ type engineCmd struct {
 	ask      uint64
 	corpus   *corpus
 	entries  []Entry
+	marks    []Mark
 }
 
 // levelState is one level on the stack, with the query it was left at.
@@ -224,6 +241,12 @@ func (e *Engine) Submit(text string) { e.send(engineCmd{kind: cmdSubmit, text: t
 // ShowActions enters the actions panel of the row with this id.
 func (e *Engine) ShowActions(id string) { e.send(engineCmd{kind: cmdActions, id: id}) }
 
+// ShowMarkedActions enters the actions panel of the rows marked, in
+// the order they were.
+func (e *Engine) ShowMarkedActions(marks []Mark) {
+	e.send(engineCmd{kind: cmdMarkedActions, marks: slices.Clone(marks)})
+}
+
 // Back leaves the current level; at the root it finishes with Cancel.
 func (e *Engine) Back() { e.send(engineCmd{kind: cmdBack}) }
 
@@ -290,7 +313,7 @@ type cmdKindOf struct {
 }
 
 // cmdKinds holds a cmdKindOf for every cmdKind.
-var cmdKinds = [cmdPublish + 1]cmdKindOf{
+var cmdKinds = [...]cmdKindOf{
 	cmdQuery: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, loads *sync.WaitGroup) {
 			e.seq = c.seq
@@ -310,6 +333,9 @@ var cmdKinds = [cmdPublish + 1]cmdKindOf{
 	}},
 	cmdActions: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
 		e.pushActions(ctx, c.id, loads)
+	}},
+	cmdMarkedActions: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		e.pushMarkedActions(ctx, c.marks, loads)
 	}},
 	cmdBack: {run: func(e *Engine, _ context.Context, _ *engineCmd, _ *sync.WaitGroup) { e.back() }},
 	cmdPublish: {
@@ -522,23 +548,55 @@ func (e *Engine) pushActions(ctx context.Context, id string, loads *sync.WaitGro
 	if !ok {
 		return
 	}
-	actions := row.Actions()
+	e.pushActionsPanel(ctx, row.Entry.Title, row.Actions(), []string{row.Entry.Learn}, loads)
+}
+
+// pushMarkedActions enters the actions panel of marks: each marking
+// provider's actions on its marked entries, in the order they were
+// marked.
+func (e *Engine) pushMarkedActions(ctx context.Context, marks []Mark, loads *sync.WaitGroup) {
+	var markers []Marker
+	learn := make([]string, len(marks))
+	for i, m := range marks {
+		learn[i] = m.entry.Learn
+		if !slices.Contains(markers, m.marker) {
+			markers = append(markers, m.marker)
+		}
+	}
+	var actions []Action
+	for _, p := range markers {
+		var entries []Entry
+		for _, m := range marks {
+			if m.marker == p {
+				entries = append(entries, m.entry)
+			}
+		}
+		actions = append(actions, p.MarkedActions(entries)...)
+	}
+	e.pushActionsPanel(ctx, i18n.T("launcher-marked-title", i18n.Int("count", int64(len(marks)))), actions, learn, loads)
+}
+
+// pushActionsPanel enters an actions panel titled title over actions,
+// each recording learn with the query it was reached from as it runs;
+// nothing without actions.
+func (e *Engine) pushActionsPanel(ctx context.Context, title string, actions []Action, learn []string, loads *sync.WaitGroup) {
 	if len(actions) == 0 {
 		return
 	}
 	query := e.top().query
-	learn := row.Entry.Learn
 	wrapped := make([]Action, len(actions))
 	for i, a := range actions {
 		run := a.Run
 		a.Run = func(ctx context.Context) Outcome {
-			e.record(learn, query)
+			for _, l := range learn {
+				e.record(l, query)
+			}
 			return run(ctx)
 		}
 		wrapped[i] = a
 	}
 	e.push(ctx, &Level{
-		Title:       row.Entry.Title,
+		Title:       title,
 		Placeholder: i18n.T("launcher-actions-placeholder"),
 		Providers:   []Provider{&actionsProvider{actions: wrapped}},
 	}, loads)

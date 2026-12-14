@@ -170,8 +170,8 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 			selectRow:        opts.Select,
 			selectedRow:      opts.SelectedRow,
 			display:          launcherview.RowDisplay{Columns: opts.DisplayColumns, Separator: deref(opts.DisplayColumnSeparator, "\t"), Ellipsize: ellipsize(opts)},
-			ballotSelected:   deref(opts.BallotSelected, "☑ "),
-			ballotUnselected: deref(opts.BallotUnselected, "☐ "),
+			ballotSelected:   deref(opts.BallotSelected, launcherview.BallotMarked),
+			ballotUnselected: deref(opts.BallotUnselected, launcherview.BallotUnmarked),
 			dump:             opts.Dump,
 		},
 	}

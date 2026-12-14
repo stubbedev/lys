@@ -468,7 +468,7 @@ func (l *searchList) layoutRows() {
 				number++
 			}
 			row := l.rowFor(i)
-			row.bind(i, l.rows[i], i == l.selected, number)
+			row.bind(i, l.rows[i], rowState{selected: i == l.selected, marked: l.v.p != nil && l.v.p.marked(l.rows[i]), number: number})
 			widget.SetParents(l, row)
 			widget.ArrangeOwn(row, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
 			l.shown = append(l.shown, row)
@@ -535,11 +535,12 @@ func (l *searchList) ScrollBy(_, dy int) { l.scrollTo(l.offset + float64(dy*l.ro
 // searchRow is one row of the pool, rebound as the list changes.
 type searchRow struct {
 	*widget.Box
-	l     *searchList
-	index int
-	icon  *launcherview.AsyncIcon
-	glyph *widget.Label
-	title *widget.RichLabel
+	l      *searchList
+	index  int
+	ballot *widget.Label
+	icon   *launcherview.AsyncIcon
+	glyph  *widget.Label
+	title  *widget.RichLabel
 	// positions and markup are the highlight's memory.
 	positions []int
 	markup    []byte
@@ -551,6 +552,9 @@ type searchRow struct {
 func newSearchRow(l *searchList) *searchRow {
 	px := launcherview.FontPx()
 	r := &searchRow{Box: launcherview.NewRowBox(), l: l}
+	r.ballot = launcherview.NewBallot(l.font, launcherview.BallotMarked)
+	r.ballot.SetVisible(false)
+	r.AppendAligned(r.ballot, false, widget.AlignCenter)
 	r.icon = launcherview.NewAsyncIcon(l.iconSize, "launcher-search-row-icon")
 	r.AppendAligned(r.icon.Slot, false, widget.AlignCenter)
 	r.glyph = widget.NewLabel(widget.TextFace{Font: l.font, Px: float64(l.iconSize) * launcherview.GlyphFontFactor}, "", 0)
@@ -585,11 +589,19 @@ func newSearchRow(l *searchList) *searchRow {
 // HitTest makes the row the leaf the pointer lands on.
 func (r *searchRow) HitTest(p widget.Point) widget.Widget { return r.HitLeaf(r, p) }
 
+// rowState is how a row shows besides its entry: selected, marked, and
+// its number from the top of the view, for its Ctrl shortcut.
+type rowState struct {
+	selected, marked bool
+	number           int
+}
+
 // bind shows row i. Text that did not change costs a comparison.
-func (r *searchRow) bind(i int, row search.Row, selected bool, number int) {
+func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	r.index = i
-	r.SetState(widget.StateSelected, selected)
+	r.SetState(widget.StateSelected, st.selected)
 	isHeader := row.Header != ""
+	r.ballot.SetVisible(st.marked && !isHeader)
 	r.header.SetVisible(isHeader)
 	r.icon.Slot.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph == "")
 	r.glyph.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph != "")
@@ -608,8 +620,8 @@ func (r *searchRow) bind(i int, row search.Row, selected bool, number int) {
 	}
 	r.subtitle.SetText(e.Subtitle)
 	hint := e.Hint
-	if hint == "" && number >= 1 && number <= 9 {
-		hint = numberHints[number-1]
+	if hint == "" && st.number >= 1 && st.number <= 9 {
+		hint = numberHints[st.number-1]
 	}
 	r.hint.SetText(hint)
 	if !r.l.icons {

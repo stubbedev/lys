@@ -73,6 +73,9 @@ type panel struct {
 	previewFor  string
 	// quickLook are the keys that open and close Quick Look.
 	quickLook []app.Accel
+	// marks are the rows marked to act on together, in the order they
+	// were.
+	marks []search.Mark
 	// afterClose runs once the surface has gone and the keyboard with it.
 	afterClose func()
 }
@@ -447,8 +450,10 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		p.tab()
 	case panelActions:
 		if row, ok := p.selected(); ok {
-			p.eng.ShowActions(row.Entry.ID)
+			p.showActions(row)
 		}
+	case panelMark:
+		p.toggleMark()
 	case panelBack:
 		p.eng.Back()
 	case panelBackspace:
@@ -469,6 +474,42 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		}
 	}
 	return true
+}
+
+// showActions enters the actions panel of the rows marked, or of row
+// while none is.
+func (p *panel) showActions(row search.Row) {
+	if len(p.marks) > 0 {
+		p.eng.ShowMarkedActions(p.marks)
+		return
+	}
+	p.eng.ShowActions(row.Entry.ID)
+}
+
+// toggleMark marks the selected row, or unmarks it, and steps to the
+// next, as a session taking several rows does; a row that cannot be
+// marked stays as it is.
+func (p *panel) toggleMark() {
+	row, ok := p.selected()
+	if !ok {
+		return
+	}
+	mark, ok := row.Mark()
+	if !ok {
+		return
+	}
+	if i := slices.IndexFunc(p.marks, row.Marks); i >= 0 {
+		p.marks = slices.Delete(p.marks, i, i+1)
+	} else {
+		p.marks = append(p.marks, mark)
+	}
+	p.v.list.InvalidateLayout()
+	p.move(1)
+}
+
+// marked reports whether row is marked.
+func (p *panel) marked(row search.Row) bool {
+	return slices.ContainsFunc(p.marks, row.Marks)
 }
 
 // nthItem is the row index of the n-th (1-based) item shown from the top
@@ -493,7 +534,7 @@ func (p *panel) rowPressed(i int, button uint32) {
 	}
 	p.setSelected(i)
 	if button == widget.BTNRight {
-		p.eng.ShowActions(p.frame.Rows[i].Entry.ID)
+		p.showActions(p.frame.Rows[i])
 		return
 	}
 	p.activate(0)
@@ -647,6 +688,7 @@ const (
 	panelBackspace
 	panelDelete
 	panelNumber
+	panelMark
 )
 
 type panelKey struct {
@@ -668,6 +710,7 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"Escape":            {do: panelBack},
 		"BackSpace":         {do: panelBackspace},
 		"Control+BackSpace": {do: panelDelete},
+		"Shift+Return":      {do: panelMark},
 	}
 	for i := 1; i <= 9; i++ {
 		table["Control+"+strconv.Itoa(i)] = panelKey{do: panelNumber, n: i}

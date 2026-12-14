@@ -258,3 +258,22 @@ func (f *Files) Actions(e Entry) []Action {
 	}
 	return actions
 }
+
+// Markable implements Marker: a file, not a folder, while files can be
+// sent by mail.
+func (f *Files) Markable(e Entry) bool {
+	d, ok := e.Data.(*fileData)
+	return ok && !d.dir && f.cfg.Send != nil
+}
+
+// MarkedActions implements Marker: Send by Mail with every marked file
+// attached.
+func (f *Files) MarkedActions(marked []Entry) []Action {
+	paths := make([]string, 0, len(marked))
+	for _, e := range marked {
+		if d, ok := e.Data.(*fileData); ok {
+			paths = append(paths, d.path)
+		}
+	}
+	return []Action{f.cfg.Send(paths)}
+}

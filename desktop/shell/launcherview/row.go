@@ -115,6 +115,20 @@ type RowView struct {
 // HitTest makes the row the leaf the pointer lands on.
 func (r *RowView) HitTest(p widget.Point) widget.Widget { return r.HitLeaf(r, p) }
 
+// The ballots a row taken among several shows, marked or not, unless
+// the session names its own.
+const (
+	BallotMarked   = "☑ "
+	BallotUnmarked = "☐ "
+)
+
+// NewBallot is the label showing ballot on a row, in font.
+func NewBallot(font render.Font, ballot string) *widget.Label {
+	b := widget.NewLabel(widget.TextFace{Font: font, Px: FontPx()}, ballot, 0)
+	b.AddClass("launcher-row-ballot")
+	return b
+}
+
 // NewRow builds row as the list shows it, selected or not.
 func NewRow(row Row, selected bool, st RowStyle) *RowView {
 	content := NewRowBox()
@@ -128,9 +142,7 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 		}
 	}
 	if row.Ballot != nil {
-		b := widget.NewLabel(widget.TextFace{Font: st.Font, Px: FontPx()}, *row.Ballot, 0)
-		b.AddClass("launcher-row-ballot")
-		content.Append(b, false)
+		content.Append(NewBallot(st.Font, *row.Ballot), false)
 	}
 	r := &RowView{Box: widget.NewBox(widget.Row, 0, 0), Content: content, iconSlot: widget.NewBox(widget.Row, 0, 0), style: st}
 	if st.ShowIcons {

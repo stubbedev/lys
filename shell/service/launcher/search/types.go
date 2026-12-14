@@ -248,6 +248,42 @@ type Provider interface {
 	Actions(e Entry) []Action
 }
 
+// Marker is a provider whose rows can be marked, several at once, and
+// acted on together.
+type Marker interface {
+	Provider
+	// Markable reports whether e can be marked.
+	Markable(e Entry) bool
+	// MarkedActions are the actions on marked, entries Markable took, in
+	// the order they were marked.
+	MarkedActions(marked []Entry) []Action
+}
+
+// Mark is a row marked, kept across queries: the provider that
+// published it, the Marker that acts on it, and its entry.
+type Mark struct {
+	prov   Provider
+	marker Marker
+	entry  Entry
+}
+
+// standIn is a provider standing for another, as a kept source does.
+type standIn interface{ standsFor() Provider }
+
+// markerOf is the Marker p is or stands for.
+func markerOf(p Provider) (Marker, bool) {
+	for {
+		if m, ok := p.(Marker); ok {
+			return m, true
+		}
+		s, ok := p.(standIn)
+		if !ok {
+			return nil, false
+		}
+		p = s.standsFor()
+	}
+}
+
 // Loader is a provider with rows to publish. Load runs once per level on
 // its own goroutine: it reads the disk or a socket and calls publish with
 // the rows it has, as often as it learns more, each call replacing the

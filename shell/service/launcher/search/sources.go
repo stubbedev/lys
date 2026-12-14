@@ -235,6 +235,8 @@ type kept struct {
 
 func (k *kept) keptRows() ([]Entry, bool, bool) { return k.rows.snapshot(k.now()) }
 
+func (k *kept) standsFor() Provider { return k.Loader }
+
 // Load implements Provider.
 func (k *kept) Load(ctx context.Context, publish func([]Entry)) {
 	gen := k.rows.begin()
