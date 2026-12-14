@@ -646,7 +646,7 @@ func TestHyprlandActionsResolveWhenMade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := hyprland.FocusNamedWorkspace("special:term"); action != want {
+	if want := hyprland.FocusNamedWorkspace("special:term"); !reflect.DeepEqual(action, want) {
 		t.Errorf("action %+v, want %+v", action, want)
 	}
 	unresolved := m.switchTo(-7)

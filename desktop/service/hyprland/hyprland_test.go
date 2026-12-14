@@ -365,3 +365,114 @@ func TestNextKeyboardLayoutRefusedIsAnError(t *testing.T) {
 		t.Errorf("NextKeyboardLayout = %v, want the refusal", err)
 	}
 }
+
+func TestWindowActionsTargetTheWindowInBothLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action Action
+		lua    string
+		legacy []string
+	}{
+		{
+			"to a numbered workspace", MoveWindowToWorkspace("0x1", WorkspaceNumbered(3)),
+			`dispatch hl.dsp.window.move({workspace = 3, follow = false, window = "address:0x1"})`,
+			[]string{"dispatch movetoworkspacesilent 3,address:0x1"},
+		},
+		{
+			"to a named workspace", MoveWindowToWorkspace("0x1", WorkspaceNamed("web")),
+			`dispatch hl.dsp.window.move({workspace = "name:web", follow = false, window = "address:0x1"})`,
+			[]string{"dispatch movetoworkspacesilent name:web,address:0x1"},
+		},
+		{
+			"to a monitor", MoveWindowToMonitor("0x1", "DP-2", WorkspaceNumbered(4)),
+			`dispatch hl.dsp.window.move({monitor = "DP-2", follow = false, window = "address:0x1"})`,
+			[]string{"dispatch movetoworkspacesilent 4,address:0x1"},
+		},
+		{
+			"floating", ToggleFloating("0x1"),
+			`dispatch hl.dsp.window.float({action = "toggle", window = "address:0x1"})`,
+			[]string{"dispatch togglefloating address:0x1"},
+		},
+		{
+			"fullscreen", ToggleFullscreen("0x1"),
+			`dispatch hl.dsp.window.fullscreen({action = "toggle", window = "address:0x1"})`,
+			[]string{"dispatch focuswindow address:0x1", "dispatch fullscreen 0"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := startFake(t, map[string]string{tc.lua: "ok"})
+			if err := ConnectTo(fake.commandPath, fake.eventPath).Dispatch(tc.action); err != nil {
+				t.Fatalf("lua: %v", err)
+			}
+			if got := <-fake.requests; got != tc.lua {
+				t.Errorf("lua request = %q, want %q", got, tc.lua)
+			}
+			replies := map[string]string{tc.lua: replyInvalidDispatcher}
+			for _, l := range tc.legacy {
+				replies[l] = "ok"
+			}
+			legacy := startFake(t, replies)
+			if err := ConnectTo(legacy.commandPath, legacy.eventPath).Dispatch(tc.action); err != nil {
+				t.Fatalf("legacy: %v", err)
+			}
+			for _, want := range append([]string{tc.lua}, tc.legacy...) {
+				if got := <-legacy.requests; got != want {
+					t.Errorf("legacy request = %q, want %q", got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestALegacySequenceStopsAtTheFirstRefusal(t *testing.T) {
+	const lua = `dispatch hl.dsp.window.fullscreen({action = "toggle", window = "address:0x9"})`
+	fake := startFake(t, map[string]string{lua: replyInvalidDispatcher, "dispatch focuswindow address:0x9": "No such window found"})
+	err := ConnectTo(fake.commandPath, fake.eventPath).Dispatch(ToggleFullscreen("0x9"))
+	if err == nil || !strings.Contains(err.Error(), "No such window found") {
+		t.Fatalf("Dispatch = %v, want the refusal", err)
+	}
+	<-fake.requests
+	<-fake.requests
+	select {
+	case got := <-fake.requests:
+		t.Errorf("ran %q after the refusal", got)
+	default:
+	}
+}
+
+func TestBindsDecodeAndRunOnlyWhatARequestCan(t *testing.T) {
+	fake := startFake(t, map[string]string{
+		"j/binds": `[
+			{"mouse":false,"modmask":65,"submap":"","key":"Q","keycode":0,"catch_all":false,"description":"","dispatcher":"killactive","arg":""},
+			{"mouse":false,"modmask":0,"submap":"resize","key":"","keycode":36,"catch_all":false,"description":"Leave","dispatcher":"submap","arg":"reset"},
+			{"mouse":true,"modmask":64,"submap":"","key":"mouse:272","keycode":0,"catch_all":false,"description":"","dispatcher":"movewindow","arg":""},
+			{"mouse":false,"modmask":64,"submap":"","key":"T","keycode":0,"catch_all":false,"description":"","dispatcher":"function: 0x55d0","arg":"7"}
+		]`,
+		"dispatch submap reset": "ok",
+	})
+	conn := ConnectTo(fake.commandPath, fake.eventPath)
+	binds, err := conn.Binds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-fake.requests
+	if len(binds) != 4 {
+		t.Fatalf("binds = %+v", binds)
+	}
+	if got := binds[0].Chord(); got != "SUPER + SHIFT + Q" {
+		t.Errorf("chord = %q", got)
+	}
+	if got := binds[1].Chord(); got != "code:36" {
+		t.Errorf("keycode chord = %q", got)
+	}
+	if !binds[0].Dispatchable() || !binds[1].Dispatchable() || binds[2].Dispatchable() || binds[3].Dispatchable() {
+		t.Errorf("dispatchable: %v %v %v %v, want a mouse drag and a Lua function left out",
+			binds[0].Dispatchable(), binds[1].Dispatchable(), binds[2].Dispatchable(), binds[3].Dispatchable())
+	}
+	if err := conn.Dispatch(LegacyDispatcher(binds[1].Dispatcher, binds[1].Arg)); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-fake.requests; got != "dispatch submap reset" {
+		t.Errorf("request = %q, want the legacy dispatcher alone", got)
+	}
+}

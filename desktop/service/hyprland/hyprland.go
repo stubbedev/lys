@@ -213,41 +213,107 @@ const (
 	replyInvalidDispatcher = "Invalid dispatcher"
 )
 
-// Action is one dispatcher in both of Hyprland's command languages.
-type Action struct{ lua, legacy string }
+// Action is one dispatcher in both of Hyprland's command languages: one
+// Lua dispatcher, and the legacy dispatchers that do the same in order.
+// An action without Lua is legacy only.
+type Action struct {
+	lua    string
+	legacy []string
+}
 
 func luaString(s string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
 }
 
+// windowSelector selects a window by its address.
+func windowSelector(address string) string { return "address:" + address }
+
+// WorkspaceSelector selects a workspace in both command languages.
+type WorkspaceSelector struct{ lua, legacy string }
+
+// WorkspaceNumbered selects a workspace by number.
+func WorkspaceNumbered(id int) WorkspaceSelector {
+	n := strconv.Itoa(id)
+	return WorkspaceSelector{lua: n, legacy: n}
+}
+
+// WorkspaceNamed selects a workspace by name.
+func WorkspaceNamed(name string) WorkspaceSelector {
+	selector := "name:" + name
+	return WorkspaceSelector{lua: luaString(selector), legacy: selector}
+}
+
 // FocusWindow focuses a window by its address, switching to its
 // workspace.
 func FocusWindow(address string) Action {
-	selector := "address:" + address
-	return Action{lua: "hl.dsp.focus({window = " + luaString(selector) + "})", legacy: "focuswindow " + selector}
+	selector := windowSelector(address)
+	return Action{lua: "hl.dsp.focus({window = " + luaString(selector) + "})", legacy: []string{"focuswindow " + selector}}
 }
 
 // CloseWindow asks a window to close by its address.
 func CloseWindow(address string) Action {
-	selector := "address:" + address
-	return Action{lua: "hl.dsp.window.close({window = " + luaString(selector) + "})", legacy: "closewindow " + selector}
+	selector := windowSelector(address)
+	return Action{lua: "hl.dsp.window.close({window = " + luaString(selector) + "})", legacy: []string{"closewindow " + selector}}
+}
+
+// MoveWindowToWorkspace moves a window by its address to a workspace,
+// leaving the focus where it is.
+func MoveWindowToWorkspace(address string, ws WorkspaceSelector) Action {
+	selector := windowSelector(address)
+	return Action{
+		lua:    "hl.dsp.window.move({workspace = " + ws.lua + ", follow = false, window = " + luaString(selector) + "})",
+		legacy: []string{"movetoworkspacesilent " + ws.legacy + "," + selector},
+	}
+}
+
+// MoveWindowToMonitor moves a window by its address to a monitor,
+// leaving the focus where it is; shown is the workspace the monitor
+// shows, where the legacy language, which moves only the focused window
+// to a monitor, moves it instead.
+func MoveWindowToMonitor(address, monitor string, shown WorkspaceSelector) Action {
+	selector := windowSelector(address)
+	return Action{
+		lua:    "hl.dsp.window.move({monitor = " + luaString(monitor) + ", follow = false, window = " + luaString(selector) + "})",
+		legacy: []string{"movetoworkspacesilent " + shown.legacy + "," + selector},
+	}
+}
+
+// ToggleFloating floats a window by its address, or tiles it again.
+func ToggleFloating(address string) Action {
+	selector := windowSelector(address)
+	return Action{lua: `hl.dsp.window.float({action = "toggle", window = ` + luaString(selector) + "})", legacy: []string{"togglefloating " + selector}}
+}
+
+// ToggleFullscreen makes a window by its address cover its monitor, or
+// ends that. The legacy language fullscreens only the focused window, so
+// there it focuses the window first.
+func ToggleFullscreen(address string) Action {
+	selector := windowSelector(address)
+	return Action{
+		lua:    `hl.dsp.window.fullscreen({action = "toggle", window = ` + luaString(selector) + "})",
+		legacy: []string{"focuswindow " + selector, "fullscreen 0"},
+	}
+}
+
+// LegacyDispatcher is a legacy dispatcher and its argument, as j/binds
+// lists a bind of a configuration without Lua.
+func LegacyDispatcher(dispatcher, arg string) Action {
+	return Action{legacy: []string{strings.TrimSpace(dispatcher + " " + arg)}}
 }
 
 // FocusWorkspace switches to a workspace by number.
-func FocusWorkspace(id int) Action {
-	n := strconv.Itoa(id)
-	return Action{lua: "hl.dsp.focus({workspace = " + n + "})", legacy: "workspace " + n}
-}
+func FocusWorkspace(id int) Action { return focusWorkspace(WorkspaceNumbered(id)) }
 
 // FocusNamedWorkspace switches to a workspace by name.
-func FocusNamedWorkspace(name string) Action {
-	selector := "name:" + name
-	return Action{lua: "hl.dsp.focus({workspace = " + luaString(selector) + "})", legacy: "workspace " + selector}
+func FocusNamedWorkspace(name string) Action { return focusWorkspace(WorkspaceNamed(name)) }
+
+func focusWorkspace(ws WorkspaceSelector) Action {
+	return Action{lua: "hl.dsp.focus({workspace = " + ws.lua + "})", legacy: []string{"workspace " + ws.legacy}}
 }
 
 // FocusPreviousWorkspace switches back to the workspace focused before.
 func FocusPreviousWorkspace() Action {
-	return Action{lua: `hl.dsp.focus({workspace = "previous"})`, legacy: "workspace previous"}
+	return Action{lua: `hl.dsp.focus({workspace = "previous"})`, legacy: []string{"workspace previous"}}
 }
 
 // NextKeyboardLayout moves every keyboard to its next layout. It is a
@@ -265,19 +331,34 @@ func (c *Connection) NextKeyboardLayout() error {
 }
 
 // Dispatch runs an action, in the legacy language on an instance that
-// has no Lua, and fails on any reply but the ack.
+// has no Lua or for an action that has none, and fails on any reply but
+// the ack. Legacy dispatchers run in order, stopping at the first that
+// fails.
 func (c *Connection) Dispatch(action Action) error {
-	request := "dispatch " + action.lua
-	reply, err := c.Command(request)
-	if err != nil {
-		return err
+	if action.lua != "" {
+		request := "dispatch " + action.lua
+		reply, err := c.Command(request)
+		if err != nil {
+			return err
+		}
+		if reply != replyInvalidDispatcher {
+			return acked(request, reply)
+		}
 	}
-	if reply == replyInvalidDispatcher {
-		request = "dispatch " + action.legacy
-		if reply, err = c.Command(request); err != nil {
+	for _, legacy := range action.legacy {
+		request := "dispatch " + legacy
+		reply, err := c.Command(request)
+		if err != nil {
+			return err
+		}
+		if err := acked(request, reply); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func acked(request, reply string) error {
 	if reply != replyOK {
 		return fmt.Errorf("hyprland: %q: %s", request, reply)
 	}

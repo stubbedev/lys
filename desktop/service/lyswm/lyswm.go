@@ -44,6 +44,7 @@ func (e *RejectedError) Error() string {
 type request struct {
 	Request string      `json:"request"`
 	Action  string      `json:"action,omitempty"`
+	Actions []string    `json:"actions,omitempty"`
 	Name    string      `json:"name,omitempty"`
 	Mode    *wmipc.Mode `json:"mode,omitempty"`
 	Scale   float64     `json:"scale,omitempty"`
@@ -165,6 +166,22 @@ func result[T any](name string) (T, error) {
 // Dispatch runs one action, as a bind would.
 func Dispatch(action string) error {
 	return call(request{Request: "dispatch", Action: action}, nil)
+}
+
+// DispatchBatch runs the actions in order in one pass of lys-wm's event
+// loop, as one transaction; it stops at the first that fails, the ones
+// before it applied.
+func DispatchBatch(actions ...string) error {
+	if len(actions) == 0 {
+		return errors.New("lys-wm: a dispatch batch without actions")
+	}
+	return call(request{Request: string(wmipc.KindDispatch), Actions: actions}, nil)
+}
+
+// Binds lists every bind of the loaded config, in config order.
+func Binds() ([]wmipc.Bind, error) {
+	var out []wmipc.Bind
+	return out, call(request{Request: string(wmipc.KindBinds)}, &out)
 }
 
 type event struct {

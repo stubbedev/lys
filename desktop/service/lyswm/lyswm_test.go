@@ -496,3 +496,53 @@ func TestVirtualOutputsAreOfferedByALysWMThatKnowsThem(t *testing.T) {
 		t.Fatalf("without lys-wm: %v, %v", offered, err)
 	}
 }
+
+func TestDispatchBatchSendsTheActionsInOrder(t *testing.T) {
+	f := lyswmtest.Start(t)
+	if err := lyswm.DispatchBatch("focuswindow 7", "movetoworkspace 3"); err != nil {
+		t.Fatal(err)
+	}
+	f.ExpectDispatch(t, "focuswindow 7")
+	f.ExpectDispatch(t, "movetoworkspace 3")
+	if got := f.Requests(); len(got) != 1 || got[0] != `{"request":"dispatch","actions":["focuswindow 7","movetoworkspace 3"]}` {
+		t.Fatalf("requests = %q", got)
+	}
+}
+
+func TestDispatchBatchWithoutActionsSendsNothing(t *testing.T) {
+	f := lyswmtest.Start(t)
+	if err := lyswm.DispatchBatch(); err == nil {
+		t.Fatal("an empty batch succeeded")
+	}
+	if got := f.Requests(); len(got) != 0 {
+		t.Fatalf("requests = %q, want none", got)
+	}
+}
+
+func TestBindsAndNamedWorkspacesDecode(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Result("binds", `[{"submap":"","chord":"SUPER","action":"global shell:launcher","description":"Open the launcher","flags":["release"],"cooldown_ms":150},{"submap":"resize","chord":"Escape","action":"submap reset","description":"","flags":[]}]`)
+	f.Result("workspaces", `[{"id":2,"name":"web","output":"DP-1","windows":1,"visible":false,"focused":false}]`)
+	binds, err := lyswm.Binds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wmipc.Bind{
+		{Chord: "SUPER", Action: "global shell:launcher", Description: "Open the launcher"},
+		{Submap: "resize", Chord: "Escape", Action: "submap reset"},
+	}
+	if !slices.Equal(binds, want) {
+		t.Fatalf("binds = %+v", binds)
+	}
+	workspaces, err := lyswm.Workspaces()
+	if err != nil || len(workspaces) != 1 || workspaces[0].Name != "web" {
+		t.Fatalf("workspaces = %+v, %v", workspaces, err)
+	}
+}
+
+func TestBindsWithoutLysWM(t *testing.T) {
+	t.Setenv(wmipc.SocketEnv, "")
+	if _, err := lyswm.Binds(); !errors.Is(err, lyswm.ErrNotRunning) {
+		t.Fatalf("Binds err = %v", err)
+	}
+}

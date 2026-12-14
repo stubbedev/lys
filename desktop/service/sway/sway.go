@@ -217,13 +217,18 @@ func Quote(name string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(name, `\`, `\\`), `"`, `\"`) + `"`
 }
 
-// FocusCommand focuses a workspace the snapshot knows:
-// by number when it has one, else by quoted name.
-func FocusCommand(ws Workspace) string {
+// Target names a workspace the snapshot knows as sway's workspace
+// commands take it: by number when it has one, else by quoted name.
+func Target(ws Workspace) string {
 	if ws.Num >= 0 {
-		return "workspace --no-auto-back-and-forth number " + strconv.Itoa(ws.Num)
+		return "number " + strconv.Itoa(ws.Num)
 	}
-	return "workspace --no-auto-back-and-forth " + Quote(ws.Name)
+	return Quote(ws.Name)
+}
+
+// FocusCommand focuses a workspace the snapshot knows.
+func FocusCommand(ws Workspace) string {
+	return "workspace --no-auto-back-and-forth " + Target(ws)
 }
 
 // FocusWorkspace focuses one workspace (focus:this).

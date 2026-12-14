@@ -24,7 +24,8 @@ const (
 )
 
 // WM is the fake. It answers each request by its name, records every
-// request line, reports dispatched actions, and streams Events to the
+// request line, reports dispatched actions (a batch's one by one, in
+// order), and streams Events to the
 // watch connections.
 type WM struct {
 	mu       sync.Mutex
@@ -65,6 +66,7 @@ func Start(t *testing.T) *WM {
 		"layout":        `{"index":0,"name":"English (US)"}`,
 		"locks":         `{"caps":false,"num":false,"scroll":false}`,
 		"reducedmotion": `false`,
+		"binds":         `[]`,
 	} {
 		w.Result(request, result)
 	}
@@ -127,8 +129,9 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 		return
 	}
 	var req struct {
-		Request string `json:"request"`
-		Action  string `json:"action"`
+		Request string   `json:"request"`
+		Action  string   `json:"action"`
+		Actions []string `json:"actions"`
 	}
 	if err := json.Unmarshal(line, &req); err != nil {
 		return
@@ -149,7 +152,11 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 		answer = unknown
 	}
 	if req.Request == "dispatch" {
-		w.dispatched <- req.Action
+		for _, action := range append([]string{req.Action}, req.Actions...) {
+			if action != "" {
+				w.dispatched <- action
+			}
+		}
 	}
 	if _, err := conn.Write([]byte(answer + "\n")); err != nil {
 		return

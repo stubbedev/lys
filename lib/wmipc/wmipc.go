@@ -238,9 +238,11 @@ type Device struct {
 	Class        DeviceClass  `json:"class"`
 }
 
-// Workspace is a client's view of one open workspace.
+// Workspace is a client's view of one open workspace. Name is the name
+// a workspace rule gives it, "" for none.
 type Workspace struct {
 	ID      int    `json:"id"`
+	Name    string `json:"name,omitempty"`
 	Output  string `json:"output"`
 	Windows int    `json:"windows"`
 	Visible bool   `json:"visible"`
@@ -265,4 +267,15 @@ type Window struct {
 	// Stack is the window's front-to-back index among the windows its
 	// output shows, 0 on top; nil while no output shows it.
 	Stack *int `json:"stack,omitempty"`
+}
+
+// Bind is a client's view of one bind of the loaded config: Submap is ""
+// for the default binds, Chord is as written, Action is the action it
+// runs as dispatch takes it, and Description is "" where the config
+// gives none.
+type Bind struct {
+	Submap      string `json:"submap"`
+	Chord       string `json:"chord"`
+	Action      string `json:"action"`
+	Description string `json:"description"`
 }
