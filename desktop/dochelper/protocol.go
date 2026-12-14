@@ -304,9 +304,17 @@ func AttachmentName(attachment string) (string, error) {
 // pixels, 96 to the inch, a document that reflows (a message) lays its
 // column out at, its Layout then Reflow; 0 lays it out on its own pages.
 type Opening struct {
-	Path   string
-	Column int
+	Path    string
+	Column  int
+	Heading Heading
 }
+
+type Heading uint8
+
+const (
+	HeadingShown Heading = iota
+	HeadingOmitted
+)
 
 // openRequest opens the document Opening names, read at the moment Now,
 // which a certificate's validity is told at.

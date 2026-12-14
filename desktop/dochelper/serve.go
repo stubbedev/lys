@@ -84,6 +84,9 @@ func (s *server) answer(k kind, body []byte) error {
 		if req.Column < 0 {
 			return s.fail(fmt.Errorf("%s: an open request for a column %d wide", Program, req.Column))
 		}
+		if req.Heading > HeadingOmitted {
+			return s.fail(fmt.Errorf("%s: an open request with a heading %d", Program, req.Heading))
+		}
 		info, err := s.h.Open(req.Opening, req.Now)
 		if err == nil {
 			err = info.validate()

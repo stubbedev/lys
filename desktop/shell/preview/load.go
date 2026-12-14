@@ -84,13 +84,14 @@ var errNoRemote = errors.New("preview: no network location is reached")
 // view a 3D model is drawn in, and the width in pixels a document that
 // reflows lays its column out at (dochelper.Opening's Column).
 type Request struct {
-	Path   string
-	Memory *Memory
-	Fit    image.Point
-	Pages  bool
-	Column int
-	Page   int
-	View   dochelper.ModelView
+	Path    string
+	Memory  *Memory
+	Fit     image.Point
+	Pages   bool
+	Column  int
+	Heading dochelper.Heading
+	Page    int
+	View    dochelper.ModelView
 }
 
 // Fetched is a file or a folder on a network location made readable:
@@ -373,7 +374,7 @@ func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Read
 // says of itself. One that does not open shows its thumbnail, else its
 // icon, saying why; the helper it started is closed.
 func loadPages(ctx context.Context, src Sources, req Request, info Info, r Renderer) Content {
-	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column})
+	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column, Heading: req.Heading})
 	pages, err := client.Info()
 	if err == nil && ctx.Err() == nil {
 		return Content{info: info, renderer: r, document: document{client: client, info: pages, column: req.Column}}

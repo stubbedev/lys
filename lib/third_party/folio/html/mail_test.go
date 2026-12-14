@@ -457,3 +457,25 @@ func TestAMessageLaidOutContinuousIsOneColumn(t *testing.T) {
 		t.Error("every continuous page is the page height, want the last at least as short as what it holds")
 	}
 }
+
+func TestAMessageWithItsHeadingOmittedShowsItsBodyAlone(t *testing.T) {
+	eml := mailtest.Sample(nil)
+	for head, want := range map[Heading]bool{HeadingShown: true, HeadingOmitted: false} {
+		d, err := NewReaderWith(bytes.NewReader(eml), int64(len(eml)), Options{Zone: time.UTC, Words: Plain.Words, Heading: head})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, _ := pageText(t, d, 0)
+		_ = d.Close()
+		for _, field := range []string{"From: André", "To: Bea", "Subject: Café menu", "Date: "} {
+			if strings.Contains(plain, field) != want {
+				t.Errorf("heading %d: the page reads %q, want %q in it %v", head, plain, field, want)
+			}
+		}
+		for _, body := range []string{"Café", "the menu", "menu.pdf"} {
+			if !strings.Contains(plain, body) {
+				t.Errorf("heading %d: the page reads %q, want its body's %q", head, plain, body)
+			}
+		}
+	}
+}

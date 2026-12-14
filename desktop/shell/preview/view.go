@@ -90,6 +90,9 @@ type Config struct {
 	// reflowing document lays its column out at the box's width over it,
 	// so its text reads at the desktop's size. A view of Pages needs it.
 	Scale func() float64
+	// Heading is whether a message's pages lay its header out over its
+	// body; a host that heads the message itself omits it.
+	Heading dochelper.Heading
 	// Frame is what the view shows around what it shows.
 	Frame Frame
 	// Sizing is where the view's boxes come from.
@@ -439,7 +442,7 @@ func (v *View) Opened() dochelper.Opening {
 	if !v.paged() {
 		return dochelper.Opening{}
 	}
-	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column}
+	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column, Heading: v.cfg.Heading}
 }
 
 // PageDrawn reports whether page (from zero) of the document shown
@@ -524,6 +527,7 @@ func (v *View) request() Request {
 	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
 	if v.cfg.Pages {
 		r.Column = int(math.Round(float64(v.boxes.image.X) / v.cfg.Scale()))
+		r.Heading = v.cfg.Heading
 	}
 	return r
 }

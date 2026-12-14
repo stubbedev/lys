@@ -445,31 +445,10 @@ func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 	b.WriteString(xhtml.EscapeString(subject))
 	b.WriteString("</title>")
 	b.WriteString(styles.String())
-	b.WriteString(`</head><body><div style="` + mailBox + `;border-bottom:1px solid #c8c8c8;padding-bottom:8px;margin-bottom:12px">`)
-	for _, l := range mailLabels {
-		v := h.Get(labelNames[l])
-		if v == "" {
-			continue
-		}
-		b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Label(l)) + `</b> `)
-		switch l {
-		case LabelFrom, LabelTo, LabelCc:
-			b.WriteString(addressMarkup(v))
-		case LabelDate:
-			if t, err := mail.ParseDate(v); err == nil {
-				b.WriteString(xhtml.EscapeString(o.Words.DateTime(t.In(o.Zone))))
-			} else {
-				b.WriteString(xhtml.EscapeString(decodedField(v)))
-			}
-		default:
-			b.WriteString(xhtml.EscapeString(decodedField(v)))
-		}
-		b.WriteString("</div>")
+	b.WriteString(`</head><body>`)
+	if o.Heading == HeadingShown {
+		m.header(&b, h, o)
 	}
-	for _, line := range m.skipped {
-		b.WriteString(`<div style="color:#808080;font-family:monospace;white-space:pre-wrap">` + xhtml.EscapeString(strings.ToValidUTF8(line, "\uFFFD")) + "</div>")
-	}
-	b.WriteString("</div>")
 	b.WriteString(string(rewriteMarkup([]byte(body.String()), nil, m.cids)))
 	if len(m.files) > 0 {
 		b.WriteString(`<div style="` + mailBox + `;border-top:1px solid #c8c8c8;padding-top:8px;margin-top:12px">`)
@@ -581,4 +560,32 @@ func (d *Document) Attachment(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: no attachment at %s", ErrNotFound, path)
 	}
 	return d.Read(path)
+}
+
+func (m *mailReader) header(b *strings.Builder, h mail.Header, o Options) {
+	b.WriteString(`<div style="` + mailBox + `;border-bottom:1px solid #c8c8c8;padding-bottom:8px;margin-bottom:12px">`)
+	for _, l := range mailLabels {
+		v := h.Get(labelNames[l])
+		if v == "" {
+			continue
+		}
+		b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Label(l)) + `</b> `)
+		switch l {
+		case LabelFrom, LabelTo, LabelCc:
+			b.WriteString(addressMarkup(v))
+		case LabelDate:
+			if t, err := mail.ParseDate(v); err == nil {
+				b.WriteString(xhtml.EscapeString(o.Words.DateTime(t.In(o.Zone))))
+			} else {
+				b.WriteString(xhtml.EscapeString(decodedField(v)))
+			}
+		default:
+			b.WriteString(xhtml.EscapeString(decodedField(v)))
+		}
+		b.WriteString("</div>")
+	}
+	for _, line := range m.skipped {
+		b.WriteString(`<div style="color:#808080;font-family:monospace;white-space:pre-wrap">` + xhtml.EscapeString(strings.ToValidUTF8(line, "\uFFFD")) + "</div>")
+	}
+	b.WriteString("</div>")
 }

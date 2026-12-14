@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -228,6 +229,9 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 		}
 		if b := slots[0].Bounds(); b.H >= view.H || b.Y != view.Y {
 			t.Errorf("a %d px tall message lies at %+v in a view at %+v, want it at the view's top", b.H, b, view)
+		}
+		if got := r.view.Opened().Heading; got != dochelper.HeadingOmitted {
+			t.Errorf("the reader opened the message with heading %d, want its own header block omitted", got)
 		}
 	})
 }

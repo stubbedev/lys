@@ -316,3 +316,30 @@ func TestAnIWorkDocumentSaysHowItsPagesMakeItUp(t *testing.T) {
 		}
 	}
 }
+
+func TestAReaderOpeningAMessageWithItsHeadingOmittedShowsItsBodyAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "menu.eml")
+	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for heading, want := range map[dochelper.Heading]bool{dochelper.HeadingShown: true, dochelper.HeadingOmitted: false} {
+		r := newReader(t, time.UTC, nil)
+		if _, err := r.Open(dochelper.Opening{Path: path, Heading: heading}, reading); err != nil {
+			t.Fatal(err)
+		}
+		text, err := r.Text(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said strings.Builder
+		for _, l := range text.Lines {
+			said.WriteString(lineText(l) + "\n")
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(said.String(), "Subject:"); got != want || !strings.Contains(said.String(), "the menu") {
+			t.Errorf("heading %d: the message reads %q, want its Subject line %v and its body", heading, said.String(), want)
+		}
+	}
+}

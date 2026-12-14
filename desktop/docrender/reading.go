@@ -304,7 +304,7 @@ func (r *Reader) Open(o dochelper.Opening, now time.Time) (dochelper.Info, error
 	if r.d != nil {
 		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.path)
 	}
-	d, err := r.open(path, now)
+	d, err := r.open(o, now)
 	if err != nil {
 		return dochelper.Info{}, err
 	}
@@ -323,14 +323,16 @@ func (r *Reader) Open(o dochelper.Opening, now time.Time) (dochelper.Info, error
 
 // open opens the file at path, read at the moment now: a font file as
 // its specimen, any other as a document.
-func (r *Reader) open(path string, now time.Time) (opened, error) {
-	if dochelper.FontFile(path) {
-		return openSpecimen(path, r.w)
+func (r *Reader) open(op dochelper.Opening, now time.Time) (opened, error) {
+	if dochelper.FontFile(op.Path) {
+		return openSpecimen(op.Path, r.w)
 	}
 	o := r.o
-	o.Now = now
-	return Open(path, o)
+	o.Now, o.Heading = now, headings[op.Heading]
+	return Open(op.Path, o)
 }
+
+var headings = map[dochelper.Heading]html.Heading{dochelper.HeadingShown: html.HeadingShown, dochelper.HeadingOmitted: html.HeadingOmitted}
 
 // Render draws tile t.
 func (r *Reader) Render(t dochelper.Tile) (*image.RGBA, error) { return r.d.RenderTile(t) }

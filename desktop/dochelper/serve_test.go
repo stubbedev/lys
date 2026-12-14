@@ -263,6 +263,7 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 		kindOpen, openRequest{Path: "/damaged.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/empty.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf"},
+		kindOpen, openRequest{Opening: Opening{Path: "/doc.pdf", Heading: HeadingOmitted + 1}, Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindRender, Tile{Page: 0, Scale: 1, Rect: image.Rect(0, 0, 101, 10)},
@@ -273,7 +274,7 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	kinds, bodies := replies(t, &out)
-	if want := []kind{kindFailed, kindFailed, kindFailed, kindFailed, kindOpen, kindFailed, kindFailed, kindFailed}; !reflect.DeepEqual(kinds, want) {
+	if want := []kind{kindFailed, kindFailed, kindFailed, kindFailed, kindFailed, kindOpen, kindFailed, kindFailed, kindFailed}; !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("the replies are %v, want %v", kinds, want)
 	}
 	if err := readFailure(bodies[1]); !errors.Is(err, ErrDamaged) {
@@ -284,6 +285,9 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 	}
 	if err := readFailure(bodies[3]); err == nil || !strings.Contains(err.Error(), "no moment") {
 		t.Errorf("an open request of no moment = %v, want refused", err)
+	}
+	if err := readFailure(bodies[4]); err == nil || !strings.Contains(err.Error(), "heading") {
+		t.Errorf("an open request of no known heading = %v, want refused", err)
 	}
 }
 
