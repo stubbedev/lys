@@ -11535,6 +11535,7 @@
       "net",
       "os",
       "path/filepath",
+      "sync",
       "time"
     ],
     "testImports": [
@@ -11544,7 +11545,6 @@
     "testExternal": [
       "io",
       "slices",
-      "sync",
       "sync/atomic",
       "testing"
     ]
