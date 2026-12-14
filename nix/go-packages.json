@@ -9930,6 +9930,9 @@
       "unicode",
       "unicode/utf8"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "testing"
     ]
