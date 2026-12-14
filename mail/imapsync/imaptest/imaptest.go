@@ -19,6 +19,8 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/mail/imapsync/greeting"
 )
 
 const (
@@ -138,22 +140,23 @@ func (s *Server) Port() uint16 {
 	return port
 }
 
-func (s *Server) Dial(_ context.Context, opts *imapclient.Options) (*imapclient.Client, error) {
+func (s *Server) Dial(_ context.Context, opts *imapclient.Options) (*imapclient.Client, *greeting.Conn, error) {
 	s.mu.Lock()
 	s.dials++
 	down := s.down
 	s.mu.Unlock()
 	if down {
-		return nil, errors.New("connection refused")
+		return nil, nil, errors.New("connection refused")
 	}
 	c, err := net.Dial("tcp", s.ln.Addr().String())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.mu.Lock()
 	s.conns = append(s.conns, c)
 	s.mu.Unlock()
-	return imapclient.New(c, opts), nil
+	g := greeting.Watch(c)
+	return imapclient.New(g, opts), g, nil
 }
 
 func (s *Server) DialCount() int {

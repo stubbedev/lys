@@ -87,6 +87,7 @@ type Account struct {
 type Folder struct {
 	Name   string
 	Role   Role
+	Delim  string
 	Unread uint32
 }
 

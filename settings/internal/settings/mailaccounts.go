@@ -157,7 +157,7 @@ func editMailAccount(cfg account.Config, id account.ID, in mailAccountInput) (ac
 		return cfg, problem
 	}
 	old := cfg.Accounts[at]
-	a.Watch, a.Archive, a.Trash, a.InitialFetch, a.Poll = old.Watch, old.Archive, old.Trash, old.InitialFetch, old.Poll
+	a.Watch, a.Hide, a.Archive, a.Trash, a.InitialFetch, a.Poll = old.Watch, old.Hide, old.Archive, old.Trash, old.InitialFetch, old.Poll
 	out := account.Config{OAuthClients: cfg.OAuthClients, Accounts: slices.Clone(cfg.Accounts)}
 	out.Accounts[at] = a
 	return out, ""

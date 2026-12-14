@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/security"
@@ -262,6 +263,30 @@ func TestIdleDeliversNewMailInWatchedFoldersOnly(t *testing.T) {
 	f.events.waitFor(t, "the poll to count the archive", func(ev event) bool { return ev.kind == "counts" && ev.folder == "Archive" && ev.unread == 1 })
 	if got := f.subjects(t, "Archive"); !slices.Equal(got, []string{"polled"}) {
 		t.Fatalf("after a poll the archive holds %q", got)
+	}
+}
+
+func TestAHiddenFolderIsSyncedWhenWatchedYetNeverAnnounced(t *testing.T) {
+	srv := imaptest.Start(t, "Lists", "Archive")
+	a := testAccount()
+	a.Watch = []string{account.Inbox, "Lists"}
+	a.Hide = []string{"Lists", "Archive"}
+	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
+	f.start(t)
+	f.events.online(t)
+	srv.WaitIdling(t, 2)
+	if _, err := f.store.FolderByName(context.Background(), f.engine.AccountID(), "Archive"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a hidden folder nobody watches was stored: %v", err)
+	}
+	admin := srv.Admin()
+	imaptest.Append(t, admin, "Lists", imaptest.RFC822("list mail", "l@x", "", "watched list"))
+	waittest.Until(t, func() bool { return len(f.subjects(t, "Lists")) == 1 }, "the hidden watched folder to sync its mail")
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("fresh", "f@x", "", "brand new"))
+	evs := f.events.waitFor(t, "new mail in the inbox", func(ev event) bool { return ev.kind == "new" && ev.folder == account.Inbox })
+	for _, ev := range evs {
+		if ev.folder == "Lists" {
+			t.Fatalf("a hidden folder was announced: %+v", ev)
+		}
 	}
 }
 
@@ -519,7 +544,9 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	good := Config{
-		Account: testAccount(), Dial: func(context.Context, *imapclient.Options) (*imapclient.Client, error) { return nil, nil }, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
+		Account: testAccount(), Dial: func(context.Context, *imapclient.Options) (*imapclient.Client, *greeting.Conn, error) {
+			return nil, nil, nil
+		}, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
 		Credentials: Password(func(context.Context) ([]byte, error) { return nil, nil }), Backoff: fastBackoff, IdleRefresh: time.Minute,
 		Log: log.New(io.Discard, "", 0),
 	}

@@ -35,7 +35,7 @@ func folderOf(t *testing.T, s *Store, account, name string) Folder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.UpsertFolder(ctx, a, name, mailapi.RoleInbox)
+	id, err := s.UpsertFolder(ctx, a, Mailbox{Name: name, Role: mailapi.RoleInbox})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"account by name", accountByNameSQL, []any{"x"}, []string{"SEARCH accounts USING COVERING INDEX accounts_by_name (name=?)"}},
 		{"accounts", accountsSQL, nil, []string{"SCAN accounts USING COVERING INDEX accounts_by_name"}},
 		{"account drop", accountDropSQL, []any{1}, []string{"SEARCH accounts USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"folder upsert", folderUpsertSQL, []any{1, "x", ""}, nil},
+		{"folder upsert", folderUpsertSQL, []any{1, "x", "", "/"}, nil},
 		{"folders", foldersSQL, []any{1}, []string{"SEARCH folders USING INDEX folders_by_name (account=?)"}},
 		{"folder by name", folderByNameSQL, []any{1, "INBOX"}, []string{"SEARCH folders USING INDEX folders_by_name (account=? AND name=?)"}},
 		{"folders listed", foldersListedSQL, []any{1}, []string{"SEARCH folders USING COVERING INDEX folders_by_name (account=?)"}},
@@ -611,5 +611,24 @@ func TestFoldersAreListedOnceTheAccountStoresOneAndNotBefore(t *testing.T) {
 	}
 	if listed, err := s.FoldersListed(ctx, fresh); err != nil || listed {
 		t.Fatalf("another account's folder lists this one: %t (%v)", listed, err)
+	}
+}
+
+func TestAFolderKeepsTheDelimiterItWasLastListedWith(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	a, err := s.EnsureAccount(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, delim := range []string{"/", ".", ""} {
+		id, err := s.UpsertFolder(ctx, a, Mailbox{Name: "Calendar/Birthdays", Delim: delim})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := s.Folder(ctx, id)
+		if err != nil || f.Delim != delim || f.Name != "Calendar/Birthdays" {
+			t.Fatalf("listed with %q, stored %+v (%v)", delim, f, err)
+		}
 	}
 }

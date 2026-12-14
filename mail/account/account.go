@@ -96,6 +96,7 @@ type Account struct {
 	IMAP         Server
 	SMTP         Server
 	Watch        []string
+	Hide         []string
 	Archive      string
 	Trash        string
 	Sent         string
@@ -105,6 +106,10 @@ type Account struct {
 }
 
 func (a Account) Equal(b Account) bool { return reflect.DeepEqual(a, b) }
+
+func (a Account) Watches(folder string) bool { return slices.Contains(a.Watch, folder) }
+
+func (a Account) Hides(folder string) bool { return slices.Contains(a.Hide, folder) }
 
 func (a Account) Identities() []Identity { return append([]Identity{a.Identity}, a.Aliases...) }
 
@@ -146,6 +151,7 @@ type rawAccount struct {
 	IMAP         rawServer     `yaml:"imap"`
 	SMTP         rawServer     `yaml:"smtp"`
 	Watch        []string      `yaml:"watch,omitempty"`
+	Hide         []string      `yaml:"hide,omitempty"`
 	Archive      string        `yaml:"archive,omitempty"`
 	Trash        string        `yaml:"trash,omitempty"`
 	Sent         string        `yaml:"sent,omitempty"`
@@ -330,6 +336,18 @@ func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error
 		}
 		a.Watch = append(a.Watch, w)
 	}
+	for _, h := range r.Hide {
+		if err := folderName("hidden", h); err != nil {
+			return Account{}, fmt.Errorf("account %s: %w", id, err)
+		}
+		if strings.EqualFold(h, Inbox) {
+			return Account{}, fmt.Errorf("account %s: the inbox cannot be hidden", id)
+		}
+		if slices.Contains(a.Hide, h) {
+			return Account{}, fmt.Errorf("account %s: the folder %q is hidden twice", id, h)
+		}
+		a.Hide = append(a.Hide, h)
+	}
 	for _, f := range [...]struct{ what, name string }{{"archive", r.Archive}, {"trash", r.Trash}, {"sent", r.Sent}, {"drafts", r.Drafts}} {
 		if f.name != "" {
 			if err := folderName(f.what, f.name); err != nil {
@@ -430,6 +448,7 @@ func rawAccountOf(a Account) rawAccount {
 		ID:    string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity), Aliases: rawIdentities(a.Aliases),
 		IMAP: rawServerOf(a.IMAP), SMTP: rawServerOf(a.SMTP), Archive: a.Archive, Trash: a.Trash, Sent: a.Sent, Drafts: a.Drafts,
 		Watch: slices.DeleteFunc(slices.Clone(a.Watch), func(w string) bool { return strings.EqualFold(w, Inbox) }),
+		Hide:  a.Hide,
 	}
 	if a.InitialFetch != 0 {
 		r.InitialFetch = &a.InitialFetch

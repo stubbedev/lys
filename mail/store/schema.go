@@ -81,4 +81,5 @@ var migrations = []string{
 		DELETE FROM message_text WHERE rowid = OLD.id;
 	END;`,
 	`CREATE INDEX messages_by_message_id ON messages (message_id);`,
+	`ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '';`,
 }

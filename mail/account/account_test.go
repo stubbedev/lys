@@ -29,6 +29,7 @@ accounts:
     imap: {host: imap.example.org}
     smtp: {host: smtp.example.org, security: starttls, username: ada}
     watch: [Lists, inbox]
+    hide: [Calendar, Lists]
     archive: Archive
     trash: Bin
     sent: Sent Items
@@ -65,6 +66,12 @@ func TestParseReadsEveryFieldWithItsDefaults(t *testing.T) {
 	if work.SMTP != (Server{Host: "smtp.example.org", Port: 587, Security: security.StartTLS, Username: "ada"}) {
 		t.Errorf("work smtp %+v", work.SMTP)
 	}
+	if !slices.Equal(work.Hide, []string{"Calendar", "Lists"}) || !work.Hides("Calendar") || work.Hides(Inbox) || home.Hide != nil || home.Hides("Calendar") {
+		t.Errorf("work hides %q, home %q", work.Hide, home.Hide)
+	}
+	if !work.Watches("Lists") || !work.Watches(Inbox) || work.Watches("Calendar") {
+		t.Errorf("work watches %q", work.Watch)
+	}
 	if !slices.Equal(work.Watch, []string{Inbox, "Lists"}) || work.Archive != "Archive" || work.Trash != "Bin" || work.Sent != "Sent Items" || work.Drafts != "Entwürfe" || work.InitialFetch != 200 || work.Poll != 5*time.Minute {
 		t.Errorf("work folders and timing %+v", work)
 	}
@@ -90,6 +97,9 @@ func TestParseRefusesWhatIsWrong(t *testing.T) {
 		"port":             "accounts:\n  - id: a\n    identity: {address: a@x}\n    imap: {host: h, port: 70000}\n    smtp: {host: h}\n",
 		"watched twice":    "accounts:\n  - id: a\n    watch: [x, x]\n    " + base,
 		"empty watch":      "accounts:\n  - id: a\n    watch: ['']\n    " + base,
+		"hidden twice":     "accounts:\n  - id: a\n    hide: [x, x]\n    " + base,
+		"empty hide":       "accounts:\n  - id: a\n    hide: ['']\n    " + base,
+		"hidden inbox":     "accounts:\n  - id: a\n    hide: [Inbox]\n    " + base,
 		"fetch":            "accounts:\n  - id: a\n    initial-fetch: 0\n    " + base,
 		"short poll":       "accounts:\n  - id: a\n    poll: 1s\n    " + base,
 		"bad trash":        "accounts:\n  - id: a\n    trash: \"a\\nb\"\n    " + base,

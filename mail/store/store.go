@@ -33,9 +33,9 @@ const (
 	accountDropSQL   = `DELETE FROM accounts WHERE id = ?`
 	accountsSQL      = `SELECT id, name FROM accounts ORDER BY name`
 
-	folderColumns   = `id, account, name, role, uidvalidity, uidnext, highestmodseq, unread`
-	folderUpsertSQL = `INSERT INTO folders (account, name, role) VALUES (?, ?, ?)
-		ON CONFLICT (account, name) DO UPDATE SET role = excluded.role RETURNING id`
+	folderColumns   = `id, account, name, role, delim, uidvalidity, uidnext, highestmodseq, unread`
+	folderUpsertSQL = `INSERT INTO folders (account, name, role, delim) VALUES (?, ?, ?, ?)
+		ON CONFLICT (account, name) DO UPDATE SET role = excluded.role, delim = excluded.delim RETURNING id`
 	foldersSQL        = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? ORDER BY name`
 	folderByNameSQL   = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? AND name = ?`
 	folderByIDSQL     = `SELECT ` + folderColumns + ` FROM folders WHERE id = ?`
@@ -231,10 +231,10 @@ func (s *Store) DropAccount(ctx context.Context, name string) error {
 	})
 }
 
-func (s *Store) UpsertFolder(ctx context.Context, account AccountID, name string, role mailapi.Role) (FolderID, error) {
+func (s *Store) UpsertFolder(ctx context.Context, account AccountID, m Mailbox) (FolderID, error) {
 	var id FolderID
-	if err := s.write.QueryRowContext(ctx, folderUpsertSQL, account, name, string(role)).Scan(&id); err != nil {
-		return 0, fmt.Errorf("store folder %q: %w", name, err)
+	if err := s.write.QueryRowContext(ctx, folderUpsertSQL, account, m.Name, string(m.Role), m.Delim).Scan(&id); err != nil {
+		return 0, fmt.Errorf("store folder %q: %w", m.Name, err)
 	}
 	return id, nil
 }
@@ -243,7 +243,7 @@ func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
 	var role string
 	var next uint32
-	if err := row.Scan(&f.ID, &f.Account, &f.Name, &role, &f.State.UIDValidity, &next, &f.State.HighestModSeq, &f.Unread); err != nil {
+	if err := row.Scan(&f.ID, &f.Account, &f.Name, &role, &f.Delim, &f.State.UIDValidity, &next, &f.State.HighestModSeq, &f.Unread); err != nil {
 		return Folder{}, err
 	}
 	r, err := mailapi.ParseRole(role)

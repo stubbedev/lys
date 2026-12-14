@@ -90,7 +90,7 @@ func TestAddingAMailAccountChecksItsFields(t *testing.T) {
 
 func TestEditingAMailAccountKeepsItsIDAndWhatTheFormDoesNotShow(t *testing.T) {
 	cfg, id, _ := addMailAccount(account.Config{}, work())
-	cfg.Accounts[0].Watch, cfg.Accounts[0].Archive, cfg.Accounts[0].Poll = []string{account.Inbox, "Lists"}, "Old", 5*time.Minute
+	cfg.Accounts[0].Watch, cfg.Accounts[0].Hide, cfg.Accounts[0].Archive, cfg.Accounts[0].Poll = []string{account.Inbox, "Lists"}, []string{"Calendar"}, "Old", 5*time.Minute
 	in := work()
 	in.name, in.password, in.username = "Office", nil, "ada"
 	next, problem := editMailAccount(cfg, id, in)
@@ -98,7 +98,7 @@ func TestEditingAMailAccountKeepsItsIDAndWhatTheFormDoesNotShow(t *testing.T) {
 		t.Fatal(problem)
 	}
 	a := next.Accounts[0]
-	if a.ID != id || a.Name != "Office" || a.IMAP.Username != "ada" || !slices.Equal(a.Watch, []string{account.Inbox, "Lists"}) || a.Archive != "Old" || a.Poll != 5*time.Minute {
+	if a.ID != id || a.Name != "Office" || a.IMAP.Username != "ada" || !slices.Equal(a.Watch, []string{account.Inbox, "Lists"}) || !slices.Equal(a.Hide, []string{"Calendar"}) || a.Archive != "Old" || a.Poll != 5*time.Minute {
 		t.Errorf("edited %+v", a)
 	}
 	if cfg.Accounts[0].Name != "Work Mail" {

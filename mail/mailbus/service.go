@@ -346,9 +346,11 @@ func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	if err != nil {
 		return nil, failed(fmt.Errorf("account %s: %w", id, err))
 	}
-	out := make([]mailapi.Folder, len(folders))
-	for i, f := range folders {
-		out[i] = mailapi.Folder{Name: f.Name, Role: f.Role, Unread: f.Unread}
+	out := make([]mailapi.Folder, 0, len(folders))
+	for _, f := range folders {
+		if !e.account.Hides(f.Name) {
+			out = append(out, mailapi.Folder{Name: f.Name, Role: f.Role, Delim: f.Delim, Unread: f.Unread})
+		}
 	}
 	return out, nil
 }

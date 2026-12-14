@@ -9335,6 +9335,7 @@
       "mail/account",
       "mail/body",
       "mail/envelope",
+      "mail/imapsync/greeting",
       "mail/internal/tlsdial",
       "mail/mailapi",
       "mail/oauth",
@@ -9364,8 +9365,22 @@
       "mail/security"
     ],
     "testExternal": [
+      "bufio",
       "io",
+      "os",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "mail/imapsync/greeting": {
+    "external": [
+      "bytes",
+      "net",
+      "strings",
+      "sync"
+    ],
+    "testExternal": [
+      "io",
       "testing"
     ]
   },
@@ -9373,6 +9388,7 @@
     "imports": [
       "lib/intconv",
       "lib/waittest",
+      "mail/imapsync/greeting",
       "mail/oauth/oauthtest"
     ],
     "external": [

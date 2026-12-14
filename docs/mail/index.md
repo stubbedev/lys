@@ -182,6 +182,7 @@ accounts:
         address: lists@example.org
         signature: The list
     watch: [Lists]                # folders kept open with IDLE besides INBOX
+    hide: [Calendar, Contacts]    # folders left out of the client and the shell
     archive: Archive              # default the server's \Archive folder
     trash: Trash                  # default the server's \Trash folder
     sent: Sent                    # default the server's \Sent folder
@@ -189,6 +190,11 @@ accounts:
     initial-fetch: 500            # newest envelopes per folder on first sync
     poll: 15m                     # how often the other folders are synced
 ```
+
+`hide` leaves folders out of the client's sidebar and the shell's counts and
+notifications. A hidden folder is not synced at all unless it is also in
+`watch`; then it is synced and kept open with IDLE as any watched folder, and
+still not shown. `INBOX` cannot be hidden.
 
 Every connection is TLS: implicit (`tls`) or upgraded (`starttls`). There is
 no plain-text mode. `initial-fetch` is 1 to 50000; `poll` at least `1m`. The
@@ -276,9 +282,15 @@ asks the provider nothing more, and waits for a new sign-in.
 
 ## Sync
 
-On connecting, lys-mail lists the account's folders and fetches, for each, the
-newest `initial-fetch` envelopes first, then every unread message older than
-them (up to 5000), so a folder's unread count is the server's. Each message's
+On connecting, lys-mail lists the account's folders and syncs those that can
+hold messages: a folder the server marks `\Noselect` or `\NonExistent` is left
+out, and so, on a server that greets as Microsoft Exchange, are Exchange's
+folders of other items, `Calendar`, `Contacts`, `Conversation History`,
+`Journal`, `Notes`, `Outbox`, `Sync Issues` and `Tasks` with every folder
+under them. On any other server a folder of those names is mail like any
+other. A folder in `watch` is synced whatever its name. lys-mail fetches, for
+each, the newest `initial-fetch` envelopes first, then every unread message
+older than them (up to 5000), so a folder's unread count is the server's. Each message's
 envelope, flags, `References` and the first 48 KiB of its text are fetched in
 one round trip; the text is read by the body parser for a snippet and the
 search index.
@@ -356,7 +368,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | Method | Returns | |
 | --- | --- | --- |
 | `Accounts()` | `a(sssss)` | id, name, address, state (`offline`, `syncing`, `online`, `failed`, `sign-in`), last error |
-| `Folders(s account)` | `a(ssu)` | name, role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk` or empty), unread |
+| `Folders(s account)` | `a(sssu)` | name, role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk` or empty), the server's hierarchy delimiter (empty for none), unread; hidden folders are left out |
 | `NewestUnread(s account, s folder, u limit)` | `a(xxxssssas)` | the newest unread summaries, at most 500 |
 | `Envelope(x id)` | `(xssxssxs(ss)a(ss)a(ss)a(ss)xas)` | id, account, folder, thread, Message-ID, In-Reply-To, date, subject, from, to, cc, reply-to, size, flags |
 | `Body(x id)` | `(ssa(sssx))` | text, HTML, attachments (part, type, name, size), fetched and parsed on demand |

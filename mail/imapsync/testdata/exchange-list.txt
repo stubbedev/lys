@@ -1,0 +1,22 @@
+* LIST (\HasNoChildren) "/" Archive
+* LIST (\HasChildren) "/" Calendar
+* LIST (\HasNoChildren) "/" "Calendar/Birthdays"
+* LIST (\HasNoChildren) "/" "Calendar/United States holidays"
+* LIST (\HasNoChildren) "/" Contacts
+* LIST (\HasNoChildren) "/" "Conversation History"
+* LIST (\HasChildren \Trash) "/" "Deleted Items"
+* LIST (\HasChildren) "/" "Deleted Items/Mailspring"
+* LIST (\HasNoChildren) "/" "Deleted Items/Mailspring/Snoozed"
+* LIST (\HasNoChildren \Drafts) "/" Drafts
+* LIST (\Marked \HasNoChildren) "/" INBOX
+* LIST (\HasNoChildren) "/" Journal
+* LIST (\HasNoChildren \Junk) "/" "Junk Email"
+* LIST (\HasNoChildren) "/" Notes
+* LIST (\HasNoChildren) "/" Outbox
+* LIST (\HasNoChildren) "/" Scheduled
+* LIST (\HasNoChildren \Sent) "/" "Sent Items"
+* LIST (\HasChildren) "/" "Sync Issues"
+* LIST (\HasNoChildren) "/" "Sync Issues/Conflicts"
+* LIST (\HasNoChildren) "/" Tasks
+* LIST (\Noselect \HasChildren) "/" Shared
+* LIST (\NonExistent \HasNoChildren) "/" Gone

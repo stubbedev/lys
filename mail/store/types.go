@@ -82,13 +82,18 @@ type FolderState struct {
 	HighestModSeq uint64
 }
 
+type Mailbox struct {
+	Name  string
+	Role  mailapi.Role
+	Delim string
+}
+
 type Folder struct {
 	ID      FolderID
 	Account AccountID
-	Name    string
-	Role    mailapi.Role
-	State   FolderState
-	Unread  uint32
+	Mailbox
+	State  FolderState
+	Unread uint32
 }
 
 type Summary struct {

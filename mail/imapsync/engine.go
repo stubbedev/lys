@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/store"
@@ -30,6 +31,23 @@ type Events interface {
 	Status(id account.ID, s Status)
 	Counts(id account.ID, folder string, unread uint32)
 	NewMail(id account.ID, folder string, msgs []store.Summary)
+}
+
+type shown struct {
+	Events
+	account account.Account
+}
+
+func (s shown) Counts(id account.ID, folder string, unread uint32) {
+	if !s.account.Hides(folder) {
+		s.Events.Counts(id, folder, unread)
+	}
+}
+
+func (s shown) NewMail(id account.ID, folder string, msgs []store.Summary) {
+	if !s.account.Hides(folder) {
+		s.Events.NewMail(id, folder, msgs)
+	}
 }
 
 type Excerpter interface {
@@ -132,6 +150,7 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 	if err != nil {
 		return nil, &Error{Account: cfg.Account.ID, Op: "open the store", Err: err}
 	}
+	cfg.Events = shown{Events: cfg.Events, account: cfg.Account}
 	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), stopped: make(chan struct{})}
 	e.status.Store(&Status{State: mailapi.StateOffline})
 	return e, nil
@@ -211,11 +230,12 @@ func (e *Engine) Run(ctx context.Context) {
 }
 
 type conn struct {
-	e       *Engine
-	c       *imapclient.Client
-	changed chan struct{}
-	stop    func() bool
-	mailbox string
+	e        *Engine
+	c        *imapclient.Client
+	greeting *greeting.Conn
+	changed  chan struct{}
+	stop     func() bool
+	mailbox  string
 }
 
 func (e *Engine) connect(ctx context.Context) (*conn, error) {
@@ -237,11 +257,11 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 			},
 		},
 	}
-	c, err := e.cfg.Dial(ctx, opts)
+	c, greeted, err := e.cfg.Dial(ctx, opts)
 	if err != nil {
 		return nil, e.fail("", "connect", err)
 	}
-	cn := &conn{e: e, c: c, changed: changed}
+	cn := &conn{e: e, c: c, greeting: greeted, changed: changed}
 	cn.stop = context.AfterFunc(ctx, func() { _ = c.Close() })
 	if err := e.cfg.Credentials.Login(ctx, c, e.cfg.Account.IMAP.Username); err != nil {
 		cn.close()
@@ -299,24 +319,71 @@ func selectable(l *imap.ListData) bool {
 	return true
 }
 
-func (c *conn) syncFolders(ctx context.Context) ([]store.Folder, error) {
-	e := c.e
-	lists, err := c.c.List("", "*", nil).Collect()
-	if err != nil {
-		return nil, e.fail("", "list the folders", err)
+type server uint8
+
+const (
+	otherServer server = iota
+	exchangeServer
+)
+
+const exchangeGreeting = "Microsoft Exchange"
+
+var exchangeNonMail = [...]string{"Calendar", "Contacts", "Conversation History", "Journal", "Notes", "Outbox", "Sync Issues", "Tasks"}
+
+func identify(greeting string) server {
+	if strings.Contains(greeting, exchangeGreeting) {
+		return exchangeServer
 	}
-	seen := make(map[string]bool, len(lists))
-	for _, l := range lists {
-		if !selectable(l) {
-			continue
+	return otherServer
+}
+
+func (s server) holdsMail(l *imap.ListData) bool {
+	if s != exchangeServer {
+		return true
+	}
+	for _, n := range exchangeNonMail {
+		if l.Mailbox == n || l.Delim != 0 && strings.HasPrefix(l.Mailbox, n+string(l.Delim)) {
+			return false
 		}
+	}
+	return true
+}
+
+func delim(l *imap.ListData) string {
+	if l.Delim == 0 {
+		return ""
+	}
+	return string(l.Delim)
+}
+
+func syncedFolders(a account.Account, s server, lists []*imap.ListData) []store.Mailbox {
+	out := make([]store.Mailbox, 0, len(lists))
+	for _, l := range lists {
 		name := l.Mailbox
 		if strings.EqualFold(name, account.Inbox) {
 			name = account.Inbox
 		}
-		seen[name] = true
-		if _, err := e.cfg.Store.UpsertFolder(ctx, e.id, name, roleOf(e.cfg.Account, l)); err != nil {
-			return nil, e.fail(name, "store the folder", err)
+		if !selectable(l) || !a.Watches(name) && (a.Hides(name) || !s.holdsMail(l)) {
+			continue
+		}
+		out = append(out, store.Mailbox{Name: name, Role: roleOf(a, l), Delim: delim(l)})
+	}
+	return out
+}
+
+func (c *conn) syncFolders(ctx context.Context) ([]store.Folder, error) {
+	e := c.e
+	srv := identify(c.greeting.Text())
+	lists, err := c.c.List("", "*", nil).Collect()
+	if err != nil {
+		return nil, e.fail("", "list the folders", err)
+	}
+	synced := syncedFolders(e.cfg.Account, srv, lists)
+	seen := make(map[string]bool, len(synced))
+	for _, m := range synced {
+		seen[m.Name] = true
+		if _, err := e.cfg.Store.UpsertFolder(ctx, e.id, m); err != nil {
+			return nil, e.fail(m.Name, "store the folder", err)
 		}
 	}
 	folders, err := e.cfg.Store.Folders(ctx, e.id)
@@ -355,7 +422,7 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 		switch {
 		case f.Name == account.Inbox:
 			inbox = f
-		case slices.Contains(e.cfg.Account.Watch, f.Name):
+		case e.cfg.Account.Watches(f.Name):
 			watched = append(watched, f)
 		default:
 			polled = append(polled, f)

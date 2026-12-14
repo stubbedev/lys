@@ -186,11 +186,11 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inboxID, err := st.UpsertFolder(ctx, a, account.Inbox, mailapi.RoleInbox)
+	inboxID, err := st.UpsertFolder(ctx, a, store.Mailbox{Name: account.Inbox, Role: mailapi.RoleInbox})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpsertFolder(ctx, a, "Archive", mailapi.RoleArchive); err != nil {
+	if _, err := st.UpsertFolder(ctx, a, store.Mailbox{Name: "Archive", Role: mailapi.RoleArchive, Delim: "/"}); err != nil {
 		t.Fatal(err)
 	}
 	var msgs []store.NewMessage
@@ -267,7 +267,7 @@ func TestAccountsAndFoldersCarryTheirUnreadCounts(t *testing.T) {
 	if err := f.call("Folders", "work").Store(&folders); err != nil {
 		t.Fatal(err)
 	}
-	if want := []mailapi.Folder{{Name: "Archive", Role: "archive"}, {Name: "INBOX", Role: "inbox", Unread: 2}}; !slices.Equal(folders, want) {
+	if want := []mailapi.Folder{{Name: "Archive", Role: "archive", Delim: "/"}, {Name: "INBOX", Role: "inbox", Unread: 2}}; !slices.Equal(folders, want) {
 		t.Fatalf("folders %+v", folders)
 	}
 	if err := f.call("Folders", "home").Store(&folders); errorName(err) != mailapi.ErrNoSuchAccount {
@@ -463,7 +463,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 	}
 	want := map[string]string{
 		"Accounts":          "->a(sssss)",
-		"Folders":           "s->a(ssu)",
+		"Folders":           "s->a(sssu)",
 		"NewestUnread":      "ssu->a(xxxssssas)",
 		"Envelope":          "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
 		"Body":              "x->(ssa(sssx))",
@@ -505,7 +505,7 @@ func TestTheClientReadsAccountsAndFoldersAndSyncs(t *testing.T) {
 		t.Fatalf("accounts %+v, %v", accounts, err)
 	}
 	folders, err := c.Folders(ctx, "work")
-	if want := []mailapi.Folder{{Name: "Archive", Role: "archive"}, {Name: account.Inbox, Role: "inbox", Unread: 2}}; err != nil || !slices.Equal(folders, want) {
+	if want := []mailapi.Folder{{Name: "Archive", Role: "archive", Delim: "/"}, {Name: account.Inbox, Role: "inbox", Unread: 2}}; err != nil || !slices.Equal(folders, want) {
 		t.Fatalf("folders %+v, %v", folders, err)
 	}
 	if err := c.Sync(ctx, "work"); err != nil {
@@ -530,5 +530,24 @@ func TestTheClientFailsWithoutTheService(t *testing.T) {
 	c := mailapi.NewClient(bus.Conn(t))
 	if _, err := c.Accounts(context.Background()); err == nil || !strings.Contains(err.Error(), mailapi.BusName) {
 		t.Fatalf("accounts without lys-mail: %v, want an error naming it", err)
+	}
+}
+
+func TestAHiddenFolderIsLeftOutOfTheFolders(t *testing.T) {
+	f := newFixture(t)
+	hiding := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}, Hide: []string{"Archive"}}
+	if err := f.svc.Apply(context.Background(), []account.Account{hiding}); err != nil {
+		t.Fatal(err)
+	}
+	var folders []mailapi.Folder
+	if err := f.call("Folders", "work").Store(&folders); err != nil {
+		t.Fatal(err)
+	}
+	if want := []mailapi.Folder{{Name: "INBOX", Role: "inbox", Unread: 2}}; !slices.Equal(folders, want) {
+		t.Fatalf("with Archive hidden the folders are %+v", folders)
+	}
+	var page []mailapi.Summary
+	if err := f.call("Page", "work", "Archive", mailapi.Cursor{}, uint32(5)).Store(&page); err != nil {
+		t.Fatalf("a hidden folder that is stored still pages: %v", err)
 	}
 }
