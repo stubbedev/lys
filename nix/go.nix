@@ -5,7 +5,7 @@
   tracked = lib.fileset.gitTracked root;
   docsReadByTests = map inRoot (
     lib.filter (lib.hasPrefix "docs/") (
-      lib.concatMap (c: c.paths or []) (lib.attrValues (lib.importJSON ../ci/components.json))
+      lib.concatMap (c: c.paths or []) (lib.attrValues (lib.importJSON ../ci/components.json).components)
     )
   );
   src = lib.fileset.toSource {
