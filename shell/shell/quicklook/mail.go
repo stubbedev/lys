@@ -338,9 +338,10 @@ func (m *mailPanel) save(a mailapi.Attachment, title string) {
 	})
 }
 
-// copyFile replaces dst with a copy of src.
+// copyFile replaces dst with a copy of src, a file Mail.Attachment
+// shelved.
 func copyFile(src, dst string) error {
-	f, err := os.Open(src)
+	f, err := os.Open(src) //nolint:gosec // a path Mail.Attachment shelved on the shell's own shelf
 	if err != nil {
 		return fmt.Errorf("save the attachment to %s: %w", dst, err)
 	}

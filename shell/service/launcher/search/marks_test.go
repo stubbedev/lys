@@ -42,7 +42,7 @@ func rowTitled(t *testing.T, f Frame, title string) Row {
 
 func TestMarkedRowsShareOneActionsPanelInTheOrderTheyWereMarked(t *testing.T) {
 	s := &sink{}
-	p := &markingProvider{fakeProvider: fakeProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Alpha file"), entry("Beta file"), entry("Folder file")}}, marked: make(chan []string, 1)}
+	p := &markingProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Alpha file"), entry("Beta file"), entry("Folder file")}, marked: make(chan []string, 1)}
 	plain := &fakeProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Other file")}}
 	e := start(t, s, nil, p, plain)
 	e.SetQuery("file", 1)
