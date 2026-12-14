@@ -240,7 +240,7 @@ func TestTheControlCenterPicksTheDefaultDevices(t *testing.T) {
 				t.Error("a pick that went through shows a failure")
 			}
 
-			click(v.livePanel.ctx.loop, v.shown.back)
+			click(v.ctx.loop, v.shown.back)
 			click(ctx.loop, opener)
 			waitHeadless(t, ctx.loop, "the reopened picker selects "+tc.other, func() bool {
 				row := pickerRow(picker, tc.other)
@@ -274,7 +274,7 @@ func TestTheMicrophoneSectionShowsWhileAnInputIsThereToPick(t *testing.T) {
 	if !slices.Contains(controlCenterSections(v), "microphone") {
 		t.Fatal("the microphone section is hidden while two inputs are there and none is the default")
 	}
-	click(v.livePanel.ctx.loop, sectionOpener(t, v, "control-center-microphone"))
+	click(v.ctx.loop, sectionOpener(t, v, "control-center-microphone"))
 	if at := onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible); at != audioInput.page() {
 		t.Fatalf("the microphone chevron opened the audio page at %q, want %q", at, audioInput.page())
 	}

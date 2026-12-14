@@ -411,7 +411,7 @@ func withDatabaseCopy(ctx context.Context, path string, read func(*sql.DB) error
 }
 
 func copyFile(from, to string) (err error) {
-	src, err := os.Open(from)
+	src, err := os.Open(from) //nolint:gosec // a browser's own database, found under its profile directory
 	if err != nil {
 		return err
 	}

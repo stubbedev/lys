@@ -301,7 +301,7 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	if btPage.hide == nil {
 		t.Error("the Bluetooth page does not follow its service while shown")
 	}
-	click(v.livePanel.ctx.loop, v.shown.back)
+	click(v.ctx.loop, v.shown.back)
 	if page() != controlCenterMain || v.shown != nil {
 		t.Fatalf("back left page %q, want the main page", page())
 	}
