@@ -57,14 +57,14 @@ func sightings(role mailapi.Role, from Address, r Recipients) []addressSighting 
 		return nil
 	case mailapi.RoleSent:
 		out := make([]addressSighting, 0, len(r.To)+len(r.Cc))
-		for _, a := range append(r.To[:len(r.To):len(r.To)], r.Cc...) {
+		for _, a := range slices.Concat(r.To, r.Cc) {
 			out = append(out, addressSighting{address: a, use: useSent})
 		}
 		return out
 	}
 	out := make([]addressSighting, 0, 1+len(r.To)+len(r.Cc))
 	out = append(out, addressSighting{address: from, use: useReceived})
-	for _, a := range append(r.To[:len(r.To):len(r.To)], r.Cc...) {
+	for _, a := range slices.Concat(r.To, r.Cc) {
 		out = append(out, addressSighting{address: a, use: useSeen})
 	}
 	return out

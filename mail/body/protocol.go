@@ -170,7 +170,7 @@ func readFrame(r io.Reader, limit int, v any) error {
 		return err
 	}
 	n := binary.BigEndian.Uint32(size[:])
-	if uint64(n) > uint64(limit) {
+	if int64(n) > int64(limit) {
 		return fmt.Errorf("%w: a frame of %d bytes, past %d", ErrTooLarge, n, limit)
 	}
 	data := make([]byte, n)

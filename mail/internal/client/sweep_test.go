@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-func plainText(s string) string { return strings.NewReplacer("⁨", "", "⁩", "").Replace(s) }
+func plainText(s string) string { return strings.NewReplacer("\u2068", "", "\u2069", "").Replace(s) }
 
 func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
