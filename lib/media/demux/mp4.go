@@ -491,7 +491,7 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 	case Other, Subtitle:
 		return nil
 	}
-	return eachBox(kids, func(y box) error {
+	return eachBox(trimQuickTimeEnd(kids), func(y box) error {
 		switch {
 		case y.typ == "avcC" && t.info.Codec == H264,
 			y.typ == "hvcC" && t.info.Codec == H265,
@@ -538,8 +538,8 @@ func (t *mp4Track) parseALAC(b []byte) error {
 	return t.info.takeALACCookie(b[fullBoxHeader:])
 }
 
-// trimQuickTimeEnd drops the four zero bytes QuickTime may end a
-// udta with, after its last box.
+// trimQuickTimeEnd drops the four zero bytes QuickTime may end an atom
+// list with, after its last box: a udta's, or a sample entry's.
 func trimQuickTimeEnd(b []byte) []byte {
 	rest := b
 	for len(rest) >= 8 {
