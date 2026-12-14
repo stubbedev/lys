@@ -133,7 +133,9 @@ func (c *enumSet) rebuild() {
 		c.switches[v] = sw
 		row := gapBox(widget.Row)
 		row.AddClass("enum-set-row")
-		row.AppendAligned(c.k.label(c.labels[v]), true, widget.AlignCenter)
+		label := c.k.label(c.labels[v])
+		label.SetWrap(true)
+		row.AppendAligned(label, true, widget.AlignCenter)
 		up, down := c.k.moveButtons(func(by int) { c.move(v, by) })
 		up.SetEnabled(i > 0)
 		down.SetEnabled(i < len(c.order)-1)
