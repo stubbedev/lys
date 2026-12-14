@@ -71,6 +71,9 @@ type Host interface {
 	OpenFile(path string)
 	QuickLook(path string)
 	ChooseFiles(title string, chose func(paths []string))
+	// Popover shows content below anchor, the keyboard staying where it
+	// is, until dismiss or anything else closes it; closed hears that.
+	Popover(anchor widget.Boundser, content widget.Widget, closed func()) (dismiss func(), err error)
 	CloseWindow()
 }
 

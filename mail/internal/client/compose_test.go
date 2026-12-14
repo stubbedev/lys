@@ -149,11 +149,39 @@ func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { hs.chose 
 
 func (hs *harness) CloseWindow() { hs.windowClosed = true }
 
+// shownPopover is a popover the client opened.
+type shownPopover struct {
+	anchor  widget.Boundser
+	content widget.Widget
+	closed  bool
+}
+
+func (hs *harness) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
+	p := &shownPopover{anchor: anchor, content: content}
+	hs.popovers = append(hs.popovers, p)
+	return func() {
+		if !p.closed {
+			p.closed = true
+			closed()
+		}
+	}, nil
+}
+
+// popover is the popover open, nil for none.
+func (hs *harness) popover() *shownPopover {
+	for _, p := range slices.Backward(hs.popovers) {
+		if !p.closed {
+			return p
+		}
+	}
+	return nil
+}
+
 type composeView struct {
 	root    widget.Widget
 	from    *widget.Dropdown
-	to, cc  *widget.Entry
-	bcc     *widget.Entry
+	to, cc  *recipientField
+	bcc     *recipientField
 	subject *widget.Entry
 	text    *widget.TextArea
 	heading *widget.Label
@@ -172,11 +200,7 @@ func (hs *harness) composing(t *testing.T) composeView {
 		if !treetest.Contains(hs.c.Root(), m.root) {
 			t.Fatal("the message being written is not in the window")
 		}
-		entries := treetest.All[*widget.Entry](m.root)
-		if len(entries) != 4 {
-			t.Fatalf("%d entries in the message being written", len(entries))
-		}
-		v = composeView{root: m.root, from: treetest.First[*widget.Dropdown](t, m.root), to: entries[0], cc: entries[1], bcc: entries[2], subject: entries[3], text: treetest.First[*widget.TextArea](t, m.root), heading: m.heading}
+		v = composeView{root: m.root, from: m.from, to: m.to, cc: m.cc.field, bcc: m.bcc.field, subject: m.subject, text: m.text, heading: m.heading}
 	})
 	return v
 }
@@ -266,7 +290,7 @@ func (hs *harness) showMessage(t *testing.T, subject string) {
 func fields(hs *harness, m composeView) (from, to, cc, bcc, subject, text string) {
 	hs.run(func() {
 		from = m.from.Selection()
-		to, cc, bcc, subject, text = m.to.Text(), m.cc.Text(), m.bcc.Text(), m.subject.Text(), m.text.Text()
+		to, cc, bcc, subject, text = m.to.text(), m.cc.text(), m.bcc.text(), m.subject.Text(), m.text.Text()
 	})
 	return
 }
@@ -280,11 +304,11 @@ func TestANewMessageStartsFromTheFirstIdentityWithItsSignatureAndIsSent(t *testi
 	if from != identityLabel(work) || to != "" || subject != "" || text != "\n-- \nAda\nAnalyst\n" {
 		t.Fatalf("a new message: from %q to %q subject %q text %q", from, to, subject, text)
 	}
-	if hs.focus != widget.Widget(m.to) || hs.heading(m) != locale.T().Get("mail-compose-title") {
+	if hs.focus != widget.Widget(m.to.input) || hs.heading(m) != locale.T().Get("mail-compose-title") {
 		t.Fatalf("focus %T, title %q", hs.focus, hs.heading(m))
 	}
 	hs.do(func() {
-		m.to.SetText("Grace <grace@navy.example>, alan@example.net")
+		m.to.input.SetText("Grace <grace@navy.example>, alan@example.net")
 		m.subject.SetText("Engines")
 		m.text.SetText("They run.\n" + m.text.Text())
 	})
@@ -312,16 +336,16 @@ func TestWhatCannotBeSentStaysOpenWithWhy(t *testing.T) {
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
-	if got := hs.toasts; len(got) != 1 || got[0] != locale.T().Get("mail-compose-no-recipient") || hs.focus != widget.Widget(m.to) {
+	if got := hs.toasts; len(got) != 1 || got[0] != locale.T().Get("mail-compose-no-recipient") || hs.focus != widget.Widget(m.to.input) {
 		t.Fatalf("sending to nobody: toasts %q, focus %T", got, hs.focus)
 	}
-	hs.do(func() { m.cc.SetText("grace@navy.example, not an address") })
+	hs.do(func() { m.cc.input.SetText("grace@navy.example, not an address") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	want := locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get("mail-field-cc")))
-	if got := hs.toasts[len(hs.toasts)-1]; got != want || hs.focus != widget.Widget(m.cc) {
+	if got := hs.toasts[len(hs.toasts)-1]; got != want || hs.focus != widget.Widget(m.cc.input) {
 		t.Fatalf("a bad Cc: toast %q, want %q, focus %T", got, want, hs.focus)
 	}
-	hs.do(func() { m.cc.SetText("grace@navy.example") })
+	hs.do(func() { m.cc.input.SetText("grace@navy.example") })
 	hs.mail.set(func() { hs.mail.composing.sendErr = errors.New("the server refused the login") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if got := hs.toasts[len(hs.toasts)-1]; got != locale.T().Get("mail-compose-send-failed") || hs.closed(m) {
@@ -377,7 +401,7 @@ func TestAForwardCarriesTheTextAndTheAttachments(t *testing.T) {
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "notes.pdf (") {
 		t.Fatalf("forwarded attachments %q", got)
 	}
-	hs.do(func() { m.to.SetText("alan@example.net") })
+	hs.do(func() { m.to.input.SetText("alan@example.net") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if sent := hs.mail.compose().sent; len(sent) != 1 || !slices.Equal(sent[0].Parts, []mailapi.Part{{Message: 3, Part: "2"}}) || sent[0].Reply != 0 {
 		t.Fatalf("sent %+v", sent)
@@ -423,7 +447,7 @@ func TestAttachedFilesGoOutWithTheirNamesTypesAndBytes(t *testing.T) {
 	if got := hs.attachedNames(m); len(got) != 1 || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-attach-failed") {
 		t.Fatalf("attaching a missing file: %q, toasts %q", got, hs.toasts)
 	}
-	hs.do(func() { m.to.SetText("grace@navy.example") })
+	hs.do(func() { m.to.input.SetText("grace@navy.example") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
 	if len(sent) != 1 || len(sent[0].files) != 1 || sent[0].files[0] != (sentFile{name: "plan.txt", media: "text/plain", data: "the plan\n"}) {
@@ -452,7 +476,7 @@ func TestAFileThatCannotBeOpenedIsNotSentAndTheMessageStaysOpen(t *testing.T) {
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") {
 		t.Fatalf("attached %q", got)
 	}
-	hs.do(func() { m.to.SetText("grace@navy.example") })
+	hs.do(func() { m.to.input.SetText("grace@navy.example") })
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if sent := hs.mail.compose().sent; len(sent) != 0 || hs.closed(m) || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-send-failed") {
 		t.Fatalf("sent %+v, closed %t, toasts %q", sent, hs.closed(m), hs.toasts)
@@ -479,6 +503,11 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	if from != identityLabel(lists) || to != "grace@navy.example" || bcc != "alan@example.net" || subject != "Half a thought" || text != "So far\n" {
 		t.Fatalf("resumed: from %q to %q bcc %q subject %q text %q", from, to, bcc, subject, text)
 	}
+	hs.run(func() {
+		if m.cc.root.Visible() || !m.bcc.root.Visible() {
+			t.Errorf("resumed with a Bcc and no Cc: Cc shown %t, Bcc shown %t", m.cc.root.Visible(), m.bcc.root.Visible())
+		}
+	})
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "notes.txt (") {
 		t.Fatalf("resumed attachments %q", got)
 	}
@@ -564,7 +593,7 @@ func TestAMessageWithAnUnreadableAddressIsNotSavedAndClosingItAsks(t *testing.T)
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
-	hs.do(func() { m.to.SetText("grace@navy.example, not an address") })
+	hs.do(func() { m.to.input.SetText("grace@navy.example, not an address") })
 	hs.elapse()
 	if got := hs.mail.called("SaveDraft"); len(got) != 0 || len(hs.toasts) != 0 {
 		t.Fatalf("a half-typed address saved %v and toasted %q", got, hs.toasts)
@@ -644,24 +673,128 @@ func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]m
 	return out, nil
 }
 
-func TestARecipientCompletesFromTheStoresAddresses(t *testing.T) {
+// suggested is what the open popover suggests, one row per address.
+func (hs *harness) suggested() []string {
+	var out []string
+	hs.run(func() {
+		p := hs.popover()
+		if p == nil {
+			return
+		}
+		for _, row := range p.content.(*widget.ListBox).Rows() {
+			out = append(out, strings.Join(treetest.Labels(row), " "))
+		}
+	})
+	return out
+}
+
+func (hs *harness) chips(f *recipientField) []string {
+	var out []string
+	hs.run(func() {
+		for _, c := range treetest.All[*widget.Chip](f.root) {
+			out = append(out, c.Text())
+		}
+	})
+	return out
+}
+
+func TestTypingSuggestsTheStoresAddressesByNameAndAddress(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	m := hs.composing(t)
-	hs.do(func() { m.to.SetText("alan@example.net, gr") })
-	var got []string
-	hs.do(func() { got = m.to.Completion(m.to.Text()) })
-	if want := []string{"alan@example.net, Grace Hopper <grace@navy.example>", "alan@example.net, Greta <greta@example.org>"}; !slices.Equal(got, want) {
-		t.Fatalf("completions %q, want %q", got, want)
+	hs.do(func() { m.to.input.SetText("gr") })
+	if got, want := hs.suggested(), []string{"Grace Hopper grace@navy.example", "Greta greta@example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("suggested %q, want %q", got, want)
 	}
-	hs.do(func() { m.cc.SetText("zed") })
-	hs.do(func() { got = m.cc.Completion(m.cc.Text()) })
-	if len(got) != 0 {
-		t.Fatalf("an address the store lacks completed to %q", got)
+	if p := hs.popover(); p.anchor != widget.Boundser(m.to.root) {
+		t.Errorf("the suggestions hang off %T, not the To field", p.anchor)
 	}
-	if got := m.bcc.Completion(" , "); got != nil {
-		t.Fatalf("no term completed to %q", got)
+	hs.key(m.to.input, xkb.KeyDown, 0)
+	hs.key(m.to.input, xkb.KeyReturn, 0)
+	if got := hs.chips(m.to); !slices.Equal(got, []string{"Greta"}) || m.to.input.Text() != "" || hs.popover() != nil {
+		t.Fatalf("picking the second: chips %q, typed %q, open %t", got, m.to.input.Text(), hs.popover() != nil)
+	}
+	hs.do(func() { m.to.input.SetText("gr") })
+	if got := hs.suggested(); !slices.Equal(got, []string{"Grace Hopper grace@navy.example"}) {
+		t.Fatalf("suggested %q, want the address not chosen yet", got)
+	}
+	hs.do(func() { m.cc.input.SetText("zed") })
+	if hs.popover() == nil || len(hs.suggested()) != 1 {
+		t.Fatalf("a term the store lacks left the To field's suggestions %q", hs.suggested())
+	}
+	hs.do(func() { m.to.input.SetText("zed") })
+	if hs.popover() != nil {
+		t.Fatalf("a term the store lacks suggests %q", hs.suggested())
+	}
+}
+
+func TestEscClosesTheSuggestionsAndNotTheMessage(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.do(func() { m.to.input.SetText("gr") })
+	hs.key(m.to.input, xkb.KeyEscape, 0)
+	if hs.popover() != nil || hs.closed(m) {
+		t.Fatalf("Esc over the suggestions: open %t, message gone %t", hs.popover() != nil, hs.closed(m))
+	}
+	hs.key(m.to.input, xkb.KeyEscape, 0)
+	if len(hs.asked) != 1 {
+		t.Fatalf("Esc with no suggestions, over a half-typed address: asked %d, want whether to discard it", len(hs.asked))
+	}
+}
+
+func TestAddressesTypedToASeparatorBecomeChipsAndBackspaceTakesThemBack(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.do(func() { m.to.input.SetText("Grace <grace@navy.example>; alan@example.net, ") })
+	if got := hs.chips(m.to); !slices.Equal(got, []string{"Grace", "alan@example.net"}) || m.to.input.Text() != "" {
+		t.Fatalf("chips %q, typed %q", got, m.to.input.Text())
+	}
+	hs.do(func() { m.to.input.SetText("not an address, ") })
+	if got := hs.chips(m.to); len(got) != 2 || m.to.input.Text() != "not an address, " {
+		t.Fatalf("an unreadable address: chips %q, typed %q", got, m.to.input.Text())
+	}
+	hs.do(func() { m.to.input.SetText("") })
+	hs.key(m.to.input, xkb.KeyBackSpace, 0)
+	if got := hs.chips(m.to); !slices.Equal(got, []string{"Grace"}) {
+		t.Fatalf("Backspace in an empty field left %q", got)
+	}
+	hs.do(func() { m.to.input.SetText("ada@work.example") })
+	hs.key(m.to.input, xkb.KeyBackSpace, 0)
+	if got := hs.chips(m.to); !slices.Equal(got, []string{"Grace"}) || m.to.input.Text() != "ada@work.exampl" {
+		t.Fatalf("Backspace in a typed address: chips %q, typed %q", got, m.to.input.Text())
+	}
+	hs.do(func() { m.to.input.SetText("ada@work.example") })
+	hs.key(m.to.input, xkb.KeyReturn, 0)
+	if got := hs.chips(m.to); !slices.Equal(got, []string{"Grace", "ada@work.example"}) {
+		t.Fatalf("Enter after an address: chips %q", got)
+	}
+}
+
+func TestCcAndBccShowOnlyOnceWanted(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	shown := func(f *recipientField) bool {
+		var on bool
+		hs.run(func() { on = f.root.Visible() })
+		return on
+	}
+	if shown(m.cc) || shown(m.bcc) {
+		t.Fatalf("a new message shows Cc %t, Bcc %t", shown(m.cc), shown(m.bcc))
+	}
+	hs.do(func() { treetest.Button(t, m.root, locale.T().Get("mail-compose-cc-tooltip")).OnClick() })
+	if !shown(m.cc) || shown(m.bcc) || hs.focus != widget.Widget(m.cc.input) {
+		t.Fatalf("the Cc button: Cc %t, Bcc %t, focus %T", shown(m.cc), shown(m.bcc), hs.focus)
+	}
+	hs.composeKey(m, 'b', app.ModCtrl|app.ModShift)
+	if !shown(m.bcc) || hs.focus != widget.Widget(m.bcc.input) {
+		t.Fatalf("Ctrl+Shift+B: Bcc %t, focus %T", shown(m.bcc), hs.focus)
 	}
 }
 
@@ -714,7 +847,7 @@ func TestAnotherMessageSavesTheOneBeingWrittenAndTakesItsPlace(t *testing.T) {
 	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft First 0"}) {
 		t.Fatalf("saves %v, want the first message saved", got)
 	}
-	if hs.focus != widget.Widget(second.to) {
+	if hs.focus != widget.Widget(second.to.input) {
 		t.Fatalf("focus %T, want the second message's To", hs.focus)
 	}
 }
@@ -724,7 +857,7 @@ func TestAnotherMessageWaitsWhileTheOneBeingWrittenCannotBeSaved(t *testing.T) {
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	first := hs.composing(t)
-	hs.do(func() { first.to.SetText("not an address") })
+	hs.do(func() { first.to.input.SetText("not an address") })
 	hs.key(nil, 'n', app.ModCtrl)
 	if hs.closed(first) || len(hs.asked) != 1 {
 		t.Fatalf("a message no draft can hold: gone %t, asked %d", hs.closed(first), len(hs.asked))

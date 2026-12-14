@@ -287,6 +287,7 @@ type harness struct {
 	started      atomic.Int64
 	work         sync.WaitGroup
 	chose        func(paths []string)
+	popovers     []*shownPopover
 	windowClosed bool
 	// autosaves are the autosaves due once elapse lets the time pass.
 	autosaves []func()
@@ -494,6 +495,9 @@ func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 			if err := r.SetFocus(focus); err != nil {
 				hs.t.Fatalf("focus %T: %v", focus, err)
 			}
+		}
+		if a, ok := widget.KeyActionForSym(sym); ok {
+			r.KeyAction(a, widget.Mods(mods))
 		}
 		hs.c.OnKey()(r, treetest.Code(sym), mods)
 	})

@@ -442,3 +442,14 @@ func (h *host) ChooseFiles(title string, chose func(paths []string)) {
 }
 
 func (h *host) CloseWindow() { h.win.Close() }
+
+func (h *host) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
+	pop, err := h.app.OpenPopover(h.win, app.PopoverConfig{
+		Anchor: anchor, Content: content, Gap: widget.PopoverGap, Align: app.PopoverStart,
+		Dismissal: app.PopoverPassive, OnClosed: closed,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("mail: popover: %w", err)
+	}
+	return pop.Dismiss, nil
+}

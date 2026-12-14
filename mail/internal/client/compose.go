@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -187,12 +187,12 @@ type composer struct {
 	cancel     context.CancelFunc
 	after      func(text string)
 	site       composeSite
-	root       *widget.Box
+	root       *composePane
 	heading    *widget.Label
 	first      widget.Widget
 	from       *widget.Dropdown
-	to, cc     *widget.Entry
-	bcc        *widget.Entry
+	to         *recipientField
+	cc, bcc    optional
 	subject    *widget.Entry
 	text       *widget.TextArea
 	files      *widget.Box
@@ -208,6 +208,14 @@ type composer struct {
 	stopSave     func()
 	closeAfter   bool
 	busy         bool
+}
+
+// composePane is the pane a message is written in. Ctrl+Enter sends
+// it, so the field the keyboard is in never sees it as a new line.
+type composePane struct{ *widget.Box }
+
+func (*composePane) InterceptKey(_ widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
+	return a == widget.KeyEnter && mods&widget.ModCtrl != 0
 }
 
 // dirty reports edits no draft holds yet.
@@ -258,17 +266,48 @@ func openComposer(cfg Config, s Seed, site composeSite, after func(text string))
 		})
 }
 
-func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
-	e := widget.NewEntry(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
-	e.SetAccessibleName(name)
-	e.SetText(mailto.Format(value))
-	e.OnChanged = func(string) { m.mark() }
-	e.Completion = (&recipientCompletion{owner: m, mail: m.cfg.Mail, log: m.cfg.Log, entry: e}).complete
-	return e
+// optional is a recipient row shown only once it is wanted: it holds
+// an address, or its button or key asked for it.
+type optional struct {
+	label  *widget.Label
+	field  *recipientField
+	button *widget.Button
+}
+
+func (o optional) show(shown bool) {
+	o.label.SetVisible(shown)
+	o.field.root.SetVisible(shown)
+	o.button.SetVisible(!shown)
+}
+
+// want shows the row and puts the keyboard in it.
+func (m *composer) want(o optional) {
+	o.show(true)
+	m.focus(o.field.input)
+}
+
+// tookEscape reports an Esc a recipient field spent closing its
+// suggestions.
+func (m *composer) tookEscape() bool {
+	took := false
+	for _, f := range m.recipients() {
+		took = f.tookEscape() || took
+	}
+	return took
+}
+
+// revealButton is the small button beside To that shows a hidden row.
+func (m *composer) revealButton(label, tip string, do func()) *widget.Button {
+	b := widget.NewButton(widget.NewLabel(m.cfg.face(styling.Body), label, 0), 0, 0)
+	b.AddClass(css.Flat, "mail-compose-reveal")
+	b.SetTooltip(tip)
+	b.SetAccessibleName(tip)
+	b.OnClick = do
+	return b
 }
 
 func (m *composer) button(icon, key string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewButtonContent(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, icon, locale.T().Get(key)), 0, 0)
+	b := widget.NewButton(widget.NewButtonContent(m.cfg.face(styling.Body), icon, locale.T().Get(key)), 0, 0)
 	b.AddClass(css.Flat)
 	b.SetTooltip(locale.T().Get(key + "-tooltip"))
 	b.SetAccessibleName(locale.T().Get(key))
@@ -282,65 +321,78 @@ func identityLabel(id mailapi.Identity) string {
 
 func (m *composer) open(p prepared) {
 	t := locale.T()
-	th := widget.Current()
-	px := widgets.TextPx(styling.Body, 1)
+	body := m.cfg.face(styling.Body)
 	m.identities, m.attached, m.reply, m.replaces = p.identities, p.attached, p.reply, p.replaces
 	m.identity = max(0, slices.Index(p.identities, p.identity))
 	labels := make([]string, len(p.identities))
 	for i, id := range p.identities {
 		labels[i] = identityLabel(id)
 	}
-	m.from = widget.NewDropdown(widget.TextFace{Font: m.cfg.Font, Px: px}, labels, m.identity)
+	m.from = widget.NewDropdown(body, labels, m.identity)
 	m.from.SetAccessibleName(t.Get("mail-field-from"))
 	m.from.OnSelect = m.chooseIdentity
-	m.to, m.cc, m.bcc = m.entry(t.Get("mail-field-to"), p.to), m.entry(t.Get("mail-field-cc"), p.cc), m.entry(t.Get("mail-field-bcc"), p.bcc)
-	m.subject = widget.NewEntry(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
+	m.to = newRecipientField(m.cfg, m, t.Get("mail-field-to"), p.to, m.mark)
+	m.cc = optional{field: newRecipientField(m.cfg, m, t.Get("mail-field-cc"), p.cc, m.mark)}
+	m.bcc = optional{field: newRecipientField(m.cfg, m, t.Get("mail-field-bcc"), p.bcc, m.mark)}
+	m.subject = widget.NewEntry(body, 0)
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
 	m.subject.OnChanged = func(s string) {
 		m.mark()
 		m.heading.SetText(m.title())
 	}
-	m.text = widget.NewTextArea(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
+	m.text = widget.NewTextArea(body, 0)
 	m.text.SetWrap(true)
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetText(p.text)
 	m.text.OnChanged = m.mark
-	fields := widget.NewGrid(th.Spacing, th.Spacing/2)
+	m.cc.button = m.revealButton(t.Get("mail-field-cc"), t.Get("mail-compose-cc-tooltip"), func() { m.want(m.cc) })
+	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), t.Get("mail-compose-bcc-tooltip"), func() { m.want(m.bcc) })
+	toRow := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
+	toRow.Append(m.to.root, true)
+	toRow.AppendAligned(m.cc.button, false, widget.AlignCenter)
+	toRow.AppendAligned(m.bcc.button, false, widget.AlignCenter)
+	fields := widget.NewGrid(m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceXS))
 	for row, f := range []struct {
 		key     string
 		control widget.Widget
-	}{{"mail-field-from", m.from}, {"mail-field-to", m.to}, {"mail-field-cc", m.cc}, {"mail-field-bcc", m.bcc}, {"mail-field-subject", m.subject}} {
-		label := widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: px}, t.Get(f.key), 0)
+		label   **widget.Label
+	}{{"mail-field-from", m.from, nil}, {"mail-field-to", toRow, nil}, {"mail-field-cc", m.cc.field.root, &m.cc.label}, {"mail-field-bcc", m.bcc.field.root, &m.bcc.label}, {"mail-field-subject", m.subject, nil}} {
+		label := widget.NewLabel(body, t.Get(f.key), 0)
 		label.AddClass(css.DimLabel)
 		fields.Attach(label, 0, row, 1, 1)
 		fields.Attach(f.control, 1, row, 1, 1)
+		if f.label != nil {
+			*f.label = label
+		}
 	}
-	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	m.cc.show(len(p.cc) > 0)
+	m.bcc.show(len(p.bcc) > 0)
+	bar := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
 	bar.AddClass("mail-compose-bar", css.Toolbar)
 	bar.AppendAligned(m.button(sendIcon, "mail-compose-send", m.send), false, widget.AlignCenter)
 	bar.AppendAligned(m.button(saveIcon, "mail-compose-save", m.save), false, widget.AlignCenter)
 	bar.AppendAligned(m.button(attachIcon, "mail-compose-attach", m.attach), false, widget.AlignCenter)
 	bar.AppendAligned(m.button(trashIcon, "mail-compose-discard", m.askDiscard), false, widget.AlignCenter)
-	m.status = widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
+	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
 	m.status.AddClass("mail-compose-status", css.DimLabel)
 	bar.Append(widget.NewSpacer(0, 0), true)
 	bar.AppendAligned(m.status, false, widget.AlignCenter)
-	m.heading = widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Title, 1)}, "", 0)
+	m.heading = widget.NewLabel(m.cfg.face(styling.Title), "", 0)
 	m.heading.AddClass("mail-compose-heading", css.Heading)
 	m.heading.SetEllipsize(widget.EllipsizeEnd)
 	m.heading.SetText(m.title())
-	m.files = widget.NewBox(widget.Row, th.Spacing, 0)
+	m.files = widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0)
 	m.files.AddClass("mail-compose-attachments")
 	m.files.SetAccessibleName(t.Get("mail-attachments"))
 	scroll := widget.NewScroll(m.text)
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
-	form := widget.NewBox(widget.Column, th.Spacing, th.Padding)
+	form := widget.NewBox(widget.Column, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
 	form.Append(m.heading, false)
 	form.Append(fields, false)
 	form.Append(m.files, false)
 	form.Append(scroll, true)
-	m.root = widget.NewBox(widget.Column, 0, 0)
+	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0)}
 	m.root.AddClass("mail-compose")
 	m.root.Append(bar, false)
 	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
@@ -350,7 +402,7 @@ func (m *composer) open(p prepared) {
 	m.saved = m.edits
 	m.first = m.text
 	if len(p.to) == 0 {
-		m.first = m.to
+		m.first = m.to.input
 	}
 	if m.site.hold(m) {
 		m.focusFirst()
@@ -396,16 +448,16 @@ func (m *composer) relistFiles() {
 	m.files.Clear()
 	m.files.SetVisible(len(m.attached) > 0)
 	t := locale.T()
-	font, small := m.cfg.Font, widgets.TextPx(styling.Caption, 1)
+	small := m.cfg.face(styling.Caption)
 	for i, a := range m.attached {
 		size := i18n.Shell().ByteSize(uint64(max(a.size, 0)))
-		row := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
-		row.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
-		label := widget.NewLabel(widget.TextFace{Font: font, Px: small}, a.name+" ("+size+")", 0)
+		row := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
+		row.AppendAligned(m.cfg.icon(attachmentIcon), false, widget.AlignCenter)
+		label := widget.NewLabel(small, a.name+" ("+size+")", 0)
 		label.SetEllipsize(widget.EllipsizeMiddle)
 		label.SetMaxWidthChars(nameChars / 2)
 		row.AppendAligned(label, false, widget.AlignCenter)
-		remove := widget.NewButton(widget.NewThemeIcon(removeIcon, iconPx), 0, 0)
+		remove := widget.NewButton(m.cfg.icon(removeIcon), 0, 0)
 		remove.AddClass(css.Ghost, css.Icon, css.Small)
 		remove.SetTooltip(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
 		remove.SetAccessibleName(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
@@ -454,20 +506,20 @@ func (m *composer) fail(key string, err error) {
 }
 
 type fieldError struct {
-	field *widget.Entry
-	key   string
+	field *recipientField
 	err   error
+}
+
+func (m *composer) recipients() [3]*recipientField {
+	return [...]*recipientField{m.to, m.cc.field, m.bcc.field}
 }
 
 func (m *composer) draft() (mailapi.Draft, *fieldError) {
 	var lists [3][]mailapi.Address
-	for i, f := range [...]struct {
-		entry *widget.Entry
-		key   string
-	}{{m.to, "mail-field-to"}, {m.cc, "mail-field-cc"}, {m.bcc, "mail-field-bcc"}} {
-		list, err := mailto.Addresses(f.entry.Text())
+	for i, f := range m.recipients() {
+		list, err := f.addresses()
 		if err != nil {
-			return mailapi.Draft{}, &fieldError{field: f.entry, key: f.key, err: err}
+			return mailapi.Draft{}, &fieldError{field: f, err: err}
 		}
 		lists[i] = list
 	}
@@ -487,8 +539,8 @@ func (m *composer) draft() (mailapi.Draft, *fieldError) {
 
 func (m *composer) invalid(fe *fieldError) {
 	m.cfg.Log.Printf("mail: compose: %v", fe.err)
-	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get(fe.key))))
-	m.focus(fe.field)
+	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", fe.field.name)))
+	m.focus(fe.field.input)
 }
 
 type outgoing struct {
@@ -546,7 +598,7 @@ func (m *composer) send() {
 	}
 	if d := out.draft; len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
 		m.toast(locale.T().Get("mail-compose-no-recipient"))
-		m.focus(m.to)
+		m.focus(m.to.input)
 		return
 	}
 	m.busy = true
@@ -704,7 +756,15 @@ func (m *composer) key(sym xkb.Keysym, mods app.Mods) {
 		m.save()
 	case ctrlShift && sym == 'a':
 		m.attach()
-	case ctrl && sym == 'w', held == 0 && sym == xkb.KeyEscape:
+	case ctrlShift && sym == 'c':
+		m.want(m.cc)
+	case ctrlShift && sym == 'b':
+		m.want(m.bcc)
+	case held == 0 && sym == xkb.KeyEscape:
+		if !m.tookEscape() {
+			m.close()
+		}
+	case ctrl && sym == 'w':
 		m.close()
 	}
 }

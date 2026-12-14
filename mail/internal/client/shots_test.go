@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -27,7 +28,11 @@ var looks = []look{
 var scales = []config.ScaleFactor{1, 2}
 
 func (hs *harness) panes() map[string]*widget.Box {
-	return map[string]*widget.Box{"sidebar": hs.c.side.root, "list": hs.c.messages.root, "reader": hs.c.reader.root}
+	panes := map[string]*widget.Box{"sidebar": hs.c.side.root, "list": hs.c.messages.root, "reader": hs.c.reader.root}
+	if m := hs.c.composer; m != nil {
+		panes["compose"] = m.root.Box
+	}
+	return panes
 }
 
 // Every pane lays out inside the window in light and dark themes at
@@ -38,6 +43,7 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 		for _, scale := range scales {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
 				f := readingMessages(twoAccounts(t))
+				f.compose().identities = []mailapi.Identity{work}
 				f.compose().envelopes[3] = mailapi.Envelope{
 					ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",
 					From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}},
@@ -57,6 +63,14 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 				}
 				suffix := fmt.Sprintf("-%s-%vx.png", l.name, scale)
 				win.shot(t, "window"+suffix, render.Rect{W: w, H: h})
+				hs.key(nil, 'n', app.ModCtrl)
+				m := hs.composing(t)
+				hs.do(func() { m.to.input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
+				hs.composeKey(m, 'c', app.ModCtrl|app.ModShift)
+				for range 10 {
+					hs.run(func() { win.d.Frame(t) })
+				}
+				win.shot(t, "window-writing"+suffix, render.Rect{W: w, H: h})
 				for name, p := range hs.panes() {
 					var b render.Rect
 					hs.run(func() {
