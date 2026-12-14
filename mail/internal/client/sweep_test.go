@@ -222,6 +222,8 @@ func TestTheReaderHeadsAMessageWithItsSenderRecipientsDateAndAccount(t *testing.
 	})
 }
 
+// A short message starts at the top of the reading pane, its paper
+// filling the pane below it with nothing to scroll.
 func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 	_, hs := readingAccounts(t)
 	hs.start()
@@ -230,9 +232,15 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 	r := hs.c.reader
 	win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().H > 0 })
 	hs.run(func() {
-		view, page := r.view.Bounds(), r.page.Bounds()
-		if view.Y != page.Y || view.H >= page.H {
-			t.Errorf("a message %d px tall lies at %+v in a pane at %+v, want it at the pane's top", view.H, view, page)
+		view, page, doc := r.view.Bounds(), r.page.Bounds(), r.view.Document().Height()*hs.c.cfg.Scale
+		if doc >= float64(page.H) {
+			t.Fatalf("the message is %v px tall in a pane %d tall, not a short one", doc, page.H)
+		}
+		if view.Y != page.Y || view.H != page.H {
+			t.Errorf("a message %v px tall lies at %+v in a pane at %+v, want it at the pane's top, filling it", doc, view, page)
+		}
+		if rg := r.page.AxisRange(widget.Column); rg.Overflows() {
+			t.Errorf("the pane scrolls %+v over a message that fits", rg)
 		}
 		if _, y := r.page.Offset(); y != 0 {
 			t.Errorf("the pane opens scrolled %d px down", y)

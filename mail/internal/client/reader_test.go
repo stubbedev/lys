@@ -126,7 +126,8 @@ func pngIn(c color.RGBA) []byte {
 }
 
 // A picked message lays out as wide as the reading pane and as tall as
-// it runs, and lays out again when the pane narrows.
+// it runs, its paper filling the pane below a short one, and lays out
+// again when the pane narrows.
 func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T) {
 	_, hs := readingAccounts(t)
 	hs.start()
@@ -142,8 +143,8 @@ func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T)
 		})
 		hs.run(func() {
 			view, doc := r.view.Bounds(), r.view.Document()
-			if want := int(math.Ceil(doc.Height() * scale)); view.H != want {
-				t.Errorf("at %d px the view is %d tall, want the document's %d", width, view.H, want)
+			if want := max(int(math.Ceil(doc.Height()*scale)), r.page.AxisRange(widget.Column).Page); view.H != want {
+				t.Errorf("at %d px the view is %d tall, want the document's height or the pane's, %d", width, view.H, want)
 			}
 			if view.W > r.page.Bounds().W {
 				t.Errorf("at %d px the view is %d wide in a pane %d wide", width, view.W, r.page.Bounds().W)

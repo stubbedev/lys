@@ -27,9 +27,12 @@ type Config struct {
 	Log *log.Logger
 }
 
-// View shows a Document in place: as tall as the document at the width
-// it is given, drawn in tiles as it scrolls into view, with selectable
-// text and clickable links. Put it in a Scroll.
+// View shows a Document in place: it asks to be as tall as the
+// document at the width it is given, and the document's paper fills
+// whatever height more it is given, as a page fills a browser's
+// window; drawn in tiles as it scrolls into view, never past the view's
+// bounds, with selectable text and clickable links. Put it in a Scroll
+// that fills its height.
 type View struct {
 	*widget.DrawingArea
 	cfg    Config
@@ -44,7 +47,6 @@ type View struct {
 func New(cfg Config) *View {
 	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, device: 1}
 	v.AddClass("html-view")
-	v.SetVAlign(widget.AlignStart)
 	return v
 }
 
@@ -101,8 +103,8 @@ func (v *View) HitTest(p widget.Point) widget.Widget { return v.HitLeaf(v, p) }
 // Role is a document read in place.
 func (v *View) Role() widget.Role { return widget.RoleDocument }
 
-// Paint draws the tiles the canvas's clip reaches, drawing those not yet
-// drawn, and forgets the ones far out of view.
+// Paint draws the tiles the canvas's clip reaches within the view,
+// drawing those not yet drawn, and forgets the ones far out of view.
 func (v *View) Paint(cv *render.Canvas) {
 	if device := float64(cv.DeviceScale().Num) / float64(cv.DeviceScale().Denom); device != v.device {
 		v.device = device
@@ -111,6 +113,8 @@ func (v *View) Paint(cv *render.Canvas) {
 	if v.doc == nil {
 		return
 	}
+	prev := cv.PushClip(v.Bounds())
+	defer cv.PopClip(prev)
 	at := cv.MapRect(v.Bounds())
 	clip := cv.Clip()
 	from, to := max(clip.Y, at.Y)-at.Y, min(clip.Y+clip.H, at.Y+at.H)-at.Y

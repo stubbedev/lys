@@ -260,6 +260,31 @@ func TestAViewPaintsWhatItsClipReaches(t *testing.T) {
 	}
 }
 
+// A view given only its document's height paints nothing below it: the
+// last tile's paper past the document's end stays inside the view.
+func TestAViewPaintsNoPaperPastItsBounds(t *testing.T) {
+	v := newView(t, &host{}, 1)
+	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#f00"></div>`, 50)
+	if got := v.Bounds().H; got != 30 {
+		t.Fatalf("the view is %d tall, want its document's 30", got)
+	}
+	const rows = 200
+	buf := make([]byte, render.Stride(50)*rows)
+	v.Paint(render.New(buf, render.Stride(50), 50, rows))
+	at := func(y int) color.RGBA {
+		i := y*render.Stride(50) + 10*4
+		return color.RGBA{R: buf[i+2], G: buf[i+1], B: buf[i], A: buf[i+3]}
+	}
+	if at(10) != red {
+		t.Errorf("inside the red box the canvas reads %v", at(10))
+	}
+	for _, y := range []int{30, 100, rows - 1} {
+		if got := at(y); got != (color.RGBA{}) {
+			t.Errorf("below the view, row %d reads %v, want nothing painted", y, got)
+		}
+	}
+}
+
 func TestAViewLetsGoOfTheTilesOfTheDocumentItShowedBefore(t *testing.T) {
 	v := newView(t, &host{}, 1)
 	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#f00"></div>`, 50)

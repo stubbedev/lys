@@ -61,3 +61,46 @@ func TestAViewDrawsItsDocumentWhereItLies(t *testing.T) {
 		}
 	}
 }
+
+// A short document in a scroll that fills its height lays its paper over
+// the whole viewport, and keeps it there as the viewport grows past a
+// tile and shrinks back, leaving nothing to scroll while it fits.
+func TestAShortDocumentsPaperFillsTheViewportAsItGrowsAndShrinks(t *testing.T) {
+	const width, short, tall, back = 300, 200, 2400, 150
+	window := render.Color(0xff000000)
+	for _, mode := range drawModes() {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			v := newView(t, &host{}, 1)
+			page := widget.NewScroll(v)
+			page.VerticalOnly, page.FillY = true, true
+			v.Show(prepare(t, `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`, nil, v.Viewport(width)))
+			d := treetest.NewFrames(mode)
+			treetest.Loop.Lock()
+			defer treetest.Loop.Unlock()
+			d.Start(t, page, width, short, 120, window)
+			d.Frame(t)
+			d.Frame(t)
+			paper := d.Shown(t, render.Rect{W: width, H: short}).RGBAAt(5, 60)
+			if paper == red || paper == (color.RGBA{A: 0xff}) {
+				t.Fatalf("below the red box reads %v, want the paper", paper)
+			}
+			for _, h := range []int{tall, back} {
+				d.Resize(width, h)
+				d.Frame(t)
+				d.Frame(t)
+				img := d.Shown(t, render.Rect{W: width, H: h})
+				for _, y := range []int{h / 2, h - 1} {
+					if got := img.RGBAAt(img.Rect.Min.X+5, img.Rect.Min.Y+y); got != paper {
+						t.Errorf("%d px tall, row %d reads %v, want the paper %v", h, y, got, paper)
+					}
+				}
+				if r := page.AxisRange(widget.Column); r.Overflows() {
+					t.Errorf("%d px tall, the page scrolls %+v over a document that fits", h, r)
+				}
+				if got := v.Bounds().H; got != h {
+					t.Errorf("%d px tall, the view is %d tall", h, got)
+				}
+			}
+		})
+	}
+}
