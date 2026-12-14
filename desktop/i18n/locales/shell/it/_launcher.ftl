@@ -198,3 +198,43 @@ launcher-contact-copy = Copia { $value }
 launcher-action-show-mail-from = Mostra posta da…
 launcher-contact-mail-title = Posta da { $name }
 launcher-contact-gone = Quel contatto non è più nella rubrica
+launcher-section-workspaces = Aree di lavoro
+launcher-section-keybindings = Scorciatoie da tastiera
+launcher-window-minimized = { $where } · ridotta a icona
+launcher-window-gone = { $window } non è più aperta
+launcher-action-toggle-floating = Attiva/disattiva mobile
+launcher-action-toggle-fullscreen = Attiva/disattiva schermo intero
+launcher-action-minimize-window = Riduci a icona
+launcher-action-restore-window = Ripristina
+launcher-action-move-to-workspace = Sposta nell’area di lavoro…
+launcher-action-move-to-output = Sposta sullo schermo…
+launcher-move-window-to-workspace = Sposta { $window } nell’area di lavoro
+launcher-move-window-to-output = Sposta { $window } sullo schermo
+launcher-placeholder-workspace = Filtra, o digita il numero di un’area di lavoro
+launcher-action-move-here = Sposta qui
+launcher-workspace-number-expected = Digita il numero di un’area di lavoro, da 1
+launcher-action-move-to-typed-workspace = Sposta nell’area digitata
+launcher-workspace-title = Area di lavoro { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] nessuna finestra
+    [one] una finestra
+   *[other] { $windows } finestre
+}
+launcher-workspace-typed = Vai a quest’area di lavoro, aperta o no
+launcher-action-go-to-workspace = Vai all’area di lavoro
+launcher-workspace-gone = L’area di lavoro { $workspace } non è più aperta
+launcher-keybinding-in-submap = nella submap { $submap }
+launcher-keybinding-chord = Tasti
+launcher-keybinding-action = Azione
+launcher-keybinding-description = Descrizione
+launcher-keybinding-submap = Submap
+launcher-action-run-keybinding = Esegui l’azione associata
+launcher-action-copy-chord = Copia combinazione
+launcher-keybinding-gone = { $chord } non è più associato
+launcher-command-overview = Panoramica
+launcher-command-overview-output = Panoramica di tutte le aree
+launcher-command-overview-app = Panoramica di questa app
+launcher-command-zoom-in = Ingrandisci
+launcher-command-zoom-out = Riduci
+launcher-command-zoom-reset = Ripristina zoom
+launcher-command-subtitle = Compositor

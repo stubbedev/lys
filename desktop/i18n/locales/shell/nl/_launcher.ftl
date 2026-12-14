@@ -195,3 +195,43 @@ launcher-contact-copy = { $value } kopiëren
 launcher-action-show-mail-from = E-mail tonen van…
 launcher-contact-mail-title = E-mail van { $name }
 launcher-contact-gone = Dat contact staat niet meer in het adresboek
+launcher-section-workspaces = Werkbladen
+launcher-section-keybindings = Sneltoetsen
+launcher-window-minimized = { $where } · geminimaliseerd
+launcher-window-gone = { $window } is niet meer open
+launcher-action-toggle-floating = Zwevend aan/uit
+launcher-action-toggle-fullscreen = Volledig scherm aan/uit
+launcher-action-minimize-window = Minimaliseren
+launcher-action-restore-window = Herstellen
+launcher-action-move-to-workspace = Naar werkblad verplaatsen…
+launcher-action-move-to-output = Naar scherm verplaatsen…
+launcher-move-window-to-workspace = { $window } naar werkblad verplaatsen
+launcher-move-window-to-output = { $window } naar scherm verplaatsen
+launcher-placeholder-workspace = Filter, of typ het nummer van een werkblad
+launcher-action-move-here = Hierheen verplaatsen
+launcher-workspace-number-expected = Typ het nummer van een werkblad, vanaf 1
+launcher-action-move-to-typed-workspace = Naar getypt werkblad verplaatsen
+launcher-workspace-title = Werkblad { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] geen vensters
+    [one] één venster
+   *[other] { $windows } vensters
+}
+launcher-workspace-typed = Naar dit werkblad gaan, open of niet
+launcher-action-go-to-workspace = Naar werkblad gaan
+launcher-workspace-gone = Werkblad { $workspace } is niet meer open
+launcher-keybinding-in-submap = in submap { $submap }
+launcher-keybinding-chord = Toetsen
+launcher-keybinding-action = Actie
+launcher-keybinding-description = Beschrijving
+launcher-keybinding-submap = Submap
+launcher-action-run-keybinding = Gekoppelde actie uitvoeren
+launcher-action-copy-chord = Toetscombinatie kopiëren
+launcher-keybinding-gone = { $chord } is niet meer gekoppeld
+launcher-command-overview = Overzicht
+launcher-command-overview-output = Overzicht van alle werkbladen
+launcher-command-overview-app = Overzicht van deze app
+launcher-command-zoom-in = Inzoomen
+launcher-command-zoom-out = Uitzoomen
+launcher-command-zoom-reset = Zoom herstellen
+launcher-command-subtitle = Compositor

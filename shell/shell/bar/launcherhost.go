@@ -44,9 +44,10 @@ type launcherShell struct {
 func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (stop, open func()) {
 	application, outputs, current, font := ui.app, ui.outputs, ui.config, ui.font
 	ctx := live()
+	compositor := modes.CompositorOn(ctx.Compositor)
 	deps := launcher.Deps{
 		Home:          ui.home,
-		Windows:       modes.WindowsOn(ctx.Compositor),
+		Windows:       compositor.Windows,
 		Now:           ui.clock.Now,
 		Getenv:        ctx.Getenv,
 		Emoji:         modes.EmojiTable(ctx.Getenv),
@@ -118,7 +119,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		deps.Vault = func() engine.Mode { return newVaultMode(ctx.Bitwarden, application.Invoke, ui.clock.Now) }
 	}
 	extras := panelExtras{
-		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), windows: deps.Windows,
+		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), compositor: compositor,
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 	}
 	if sh.wallpapers != nil {
@@ -170,7 +171,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			Getenv:          ctx.Getenv,
 			Now:             extras.now,
 			Env:             search.RealEnv(ctx.Spawner, ctx.Apps.Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
-			Windows:         extras.windows,
+			Compositor:      extras.compositor,
 			Browser:         extras.browser,
 			Toggles:         controls.toggles,
 			Media:           controls.mediaControls,
@@ -202,13 +203,13 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 
 // panelExtras is what the search panel draws on beyond the module
 // context: the browsers' bookmarks and history, the currency rates and
-// the compositor's windows (each nil without one), the clipboard history
+// what the compositor offers (each nil without one), the clipboard history
 // and the vault mode (nil without them), the clock, how to open the wallpaper
 // picker (nil without one), and the desktop's app index.
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
-	windows        modes.WindowBackend
+	compositor     modes.Compositor
 	clipboard      modes.ClipboardHistory
 	vault          func() engine.Mode
 	emoji          func() []modes.Emoji

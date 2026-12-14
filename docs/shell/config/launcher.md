@@ -139,11 +139,14 @@ launcher:
     providers:
       - apps
       - windows
+      - workspaces
       - files
       - contacts
       - mail
       - calculator
       - system
+      - compositor
+      - keybindings
       - settings
       - clipboard
       - emoji

@@ -25,12 +25,15 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Source | Notes |
 | --- | --- |
 | Applications | Desktop entries; desktop actions are in the actions panel |
-| Windows | lys-wm, Hyprland, Sway, Niri and Mango |
+| Windows | lys-wm, Hyprland, Sway, Niri and Mango; minimized windows too. See [Windows and workspaces](#windows-and-workspaces) |
+| Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder |
 | Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
 | Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
 | Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates) |
 | System | Lock, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
+| Compositor commands | From two typed letters, lys-wm's **Overview**, **Overview of All Workspaces**, **Overview of This App**, **Zoom In**, **Zoom Out** and **Reset Zoom** |
+| Keybindings | From two typed letters, the compositor's binds, found by chord or action. See [Keybindings](#keybindings) |
 | Settings | Pages of [lys-settings](/settings/), when installed |
 | Clipboard | From three typed letters; `Clipboard History` lists all. See [Clipboard history](#clipboard-history) |
 | Emoji | From two typed letters; `Emoji Picker` lists all |
@@ -119,6 +122,28 @@ The window and clipboard modes (`-show window`, `-show clipboard`) show the same
 <img src="/launcher-preview-clipboard-mode.png" alt="The clipboard mode previewing a copied text in full">
 <img src="/launcher-preview-clipboard-mode-other.png" alt="The clipboard mode previewing an entry by its type and size">
 <img src="/launcher-preview-search-mode.png" alt="The search panel previewing a file">
+
+## Windows and workspaces
+
+A window row's actions panel (`Ctrl+K`) offers, after **Switch to Window**, what the compositor can do to a window that is not focused:
+
+| Action | lys-wm | Hyprland | Sway | Niri | Mango |
+| --- | --- | --- | --- | --- | --- |
+| **Move to Workspace…** | ✓ | ✓ | ✓ | ✓ | |
+| **Move to Output…** | ✓ | ✓ | ✓ | ✓ | |
+| **Toggle Floating**, **Toggle Fullscreen** | ✓ | ✓ | ✓ | ✓ | |
+| **Minimize**, **Restore** | ✓ | | | | |
+| **Close Window**, **Copy Title** | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+An action a compositor cannot do is left out. **Move to Workspace…** lists the other workspaces; Enter with a typed number moves the window to that workspace, open or not. **Move to Output…** lists the outputs. Moving leaves the focus where it was. A minimized window is listed as minimized and offers **Restore** where the compositor minimizes. A window closed after it was listed says so instead of being acted on.
+
+The Workspaces source lists the open workspaces of lys-wm, Hyprland, Sway and Niri, by number or name, with their output and how many windows they hold; the focused one is left out, and an empty one too unless it is named. `ws 3` goes to workspace 3 whether it is open or not. A workspace that closed after it was listed says so.
+
+## Keybindings
+
+The Keybindings source lists the compositor's binds, from two typed letters: each row shows the bind's description, else its action, its chord at the end, and its submap when it belongs to one; the chord and the action both find it. Enter runs the bound action through the compositor, as the keys would; **Copy Chord** in the actions panel copies the chord. A bind a config reload took away says so.
+
+lys-wm lists every bind and submap. Hyprland lists the binds of a configuration without Lua, mouse drags left out; a Lua configuration binds Lua functions, which no request can run, so it lists none. Sway and Niri do not list their binds over IPC.
 
 ## Mail
 

@@ -195,3 +195,43 @@ launcher-contact-copy = Copy { $value }
 launcher-action-show-mail-from = Show Mail From…
 launcher-contact-mail-title = Mail from { $name }
 launcher-contact-gone = That contact is no longer in the address book
+launcher-section-workspaces = Workspaces
+launcher-section-keybindings = Keybindings
+launcher-window-minimized = { $where } · minimized
+launcher-window-gone = { $window } is no longer open
+launcher-action-toggle-floating = Toggle Floating
+launcher-action-toggle-fullscreen = Toggle Fullscreen
+launcher-action-minimize-window = Minimize
+launcher-action-restore-window = Restore
+launcher-action-move-to-workspace = Move to Workspace…
+launcher-action-move-to-output = Move to Output…
+launcher-move-window-to-workspace = Move { $window } to workspace
+launcher-move-window-to-output = Move { $window } to output
+launcher-placeholder-workspace = Filter, or type a workspace number
+launcher-action-move-here = Move Here
+launcher-workspace-number-expected = Type a workspace number, 1 or higher
+launcher-action-move-to-typed-workspace = Move to Typed Workspace
+launcher-workspace-title = Workspace { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] no windows
+    [one] one window
+   *[other] { $windows } windows
+}
+launcher-workspace-typed = Go to this workspace, open or not
+launcher-action-go-to-workspace = Go to Workspace
+launcher-workspace-gone = Workspace { $workspace } is no longer open
+launcher-keybinding-in-submap = in submap { $submap }
+launcher-keybinding-chord = Keys
+launcher-keybinding-action = Action
+launcher-keybinding-description = Description
+launcher-keybinding-submap = Submap
+launcher-action-run-keybinding = Run Bound Action
+launcher-action-copy-chord = Copy Chord
+launcher-keybinding-gone = { $chord } is no longer bound
+launcher-command-overview = Overview
+launcher-command-overview-output = Overview of All Workspaces
+launcher-command-overview-app = Overview of This App
+launcher-command-zoom-in = Zoom In
+launcher-command-zoom-out = Zoom Out
+launcher-command-zoom-reset = Reset Zoom
+launcher-command-subtitle = Compositor

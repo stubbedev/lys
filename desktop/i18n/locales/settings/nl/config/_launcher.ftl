@@ -275,6 +275,9 @@ settings-launcher-contacts-carddav-password = CardDAV-wachtwoord
 
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters
+enum-launcher-search-provider-workspaces = Werkbladen
+enum-launcher-search-provider-keybindings = Sneltoetsen
+enum-launcher-search-provider-compositor = Compositoropdrachten
 enum-launcher-search-provider-files = Bestanden
 enum-launcher-search-provider-contacts = Contacten
 enum-launcher-search-provider-mail = E-mail

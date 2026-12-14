@@ -198,3 +198,43 @@ launcher-contact-copy = Copiar { $value }
 launcher-action-show-mail-from = Mostrar correio de…
 launcher-contact-mail-title = Correio de { $name }
 launcher-contact-gone = Esse contacto já não está no livro de endereços
+launcher-section-workspaces = Áreas de trabalho
+launcher-section-keybindings = Atalhos de teclado
+launcher-window-minimized = { $where } · minimizada
+launcher-window-gone = { $window } já não está aberta
+launcher-action-toggle-floating = Alternar flutuante
+launcher-action-toggle-fullscreen = Alternar ecrã inteiro
+launcher-action-minimize-window = Minimizar
+launcher-action-restore-window = Restaurar
+launcher-action-move-to-workspace = Mover para a área de trabalho…
+launcher-action-move-to-output = Mover para o ecrã…
+launcher-move-window-to-workspace = Mover { $window } para a área de trabalho
+launcher-move-window-to-output = Mover { $window } para o ecrã
+launcher-placeholder-workspace = Filtrar, ou escrever o número de uma área de trabalho
+launcher-action-move-here = Mover para aqui
+launcher-workspace-number-expected = Escreva o número de uma área de trabalho, a partir de 1
+launcher-action-move-to-typed-workspace = Mover para a área escrita
+launcher-workspace-title = Área de trabalho { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] sem janelas
+    [one] uma janela
+   *[other] { $windows } janelas
+}
+launcher-workspace-typed = Ir para esta área de trabalho, aberta ou não
+launcher-action-go-to-workspace = Ir para a área de trabalho
+launcher-workspace-gone = A área de trabalho { $workspace } já não está aberta
+launcher-keybinding-in-submap = no submapa { $submap }
+launcher-keybinding-chord = Teclas
+launcher-keybinding-action = Ação
+launcher-keybinding-description = Descrição
+launcher-keybinding-submap = Submapa
+launcher-action-run-keybinding = Executar a ação associada
+launcher-action-copy-chord = Copiar combinação
+launcher-keybinding-gone = { $chord } já não está associado
+launcher-command-overview = Vista geral
+launcher-command-overview-output = Vista geral de todas as áreas
+launcher-command-overview-app = Vista geral desta aplicação
+launcher-command-zoom-in = Ampliar
+launcher-command-zoom-out = Reduzir
+launcher-command-zoom-reset = Repor zoom
+launcher-command-subtitle = Compositor

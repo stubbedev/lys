@@ -81,7 +81,7 @@ func newPanelHarness(t *testing.T) *panelHarness {
 					return nil
 				},
 			},
-			Windows:         ph.windows,
+			Compositor:      modes.Compositor{Windows: ph.windows},
 			Emoji:           h.s.d.Emoji,
 			ApplicationDirs: desktopentry.ApplicationDirs(xdg.OS),
 		}

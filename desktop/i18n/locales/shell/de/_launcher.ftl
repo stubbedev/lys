@@ -195,3 +195,43 @@ launcher-contact-copy = { $value } kopieren
 launcher-action-show-mail-from = E-Mails anzeigen von…
 launcher-contact-mail-title = E-Mails von { $name }
 launcher-contact-gone = Dieser Kontakt ist nicht mehr im Adressbuch
+launcher-section-workspaces = Arbeitsbereiche
+launcher-section-keybindings = Tastenkürzel
+launcher-window-minimized = { $where } · minimiert
+launcher-window-gone = { $window } ist nicht mehr geöffnet
+launcher-action-toggle-floating = Schwebend umschalten
+launcher-action-toggle-fullscreen = Vollbild umschalten
+launcher-action-minimize-window = Minimieren
+launcher-action-restore-window = Wiederherstellen
+launcher-action-move-to-workspace = In Arbeitsbereich verschieben…
+launcher-action-move-to-output = Auf Bildschirm verschieben…
+launcher-move-window-to-workspace = { $window } in Arbeitsbereich verschieben
+launcher-move-window-to-output = { $window } auf Bildschirm verschieben
+launcher-placeholder-workspace = Filtern oder Nummer eines Arbeitsbereichs eingeben
+launcher-action-move-here = Hierher verschieben
+launcher-workspace-number-expected = Nummer eines Arbeitsbereichs eingeben, ab 1
+launcher-action-move-to-typed-workspace = In eingegebenen Arbeitsbereich verschieben
+launcher-workspace-title = Arbeitsbereich { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] keine Fenster
+    [one] ein Fenster
+   *[other] { $windows } Fenster
+}
+launcher-workspace-typed = Zu diesem Arbeitsbereich wechseln, ob offen oder nicht
+launcher-action-go-to-workspace = Zum Arbeitsbereich wechseln
+launcher-workspace-gone = Arbeitsbereich { $workspace } ist nicht mehr offen
+launcher-keybinding-in-submap = in Submap { $submap }
+launcher-keybinding-chord = Tasten
+launcher-keybinding-action = Aktion
+launcher-keybinding-description = Beschreibung
+launcher-keybinding-submap = Submap
+launcher-action-run-keybinding = Gebundene Aktion ausführen
+launcher-action-copy-chord = Tastenkombination kopieren
+launcher-keybinding-gone = { $chord } ist nicht mehr belegt
+launcher-command-overview = Übersicht
+launcher-command-overview-output = Übersicht aller Arbeitsbereiche
+launcher-command-overview-app = Übersicht dieser App
+launcher-command-zoom-in = Vergrößern
+launcher-command-zoom-out = Verkleinern
+launcher-command-zoom-reset = Zoom zurücksetzen
+launcher-command-subtitle = Compositor

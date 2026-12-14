@@ -33,8 +33,9 @@ type Deps struct {
 	Vault func() launcher.Mode
 	// SettingsPages asks lys-settings for its pages.
 	SettingsPages *SettingsPages
-	// Windows is the compositor's; nil where none is known.
-	Windows modes.WindowBackend
+	// Compositor is what the compositor offers: its windows, workspaces,
+	// keybindings and own commands, each nil where it has none.
+	Compositor modes.Compositor
 	// Browser reads the browsers' bookmarks and history; nil offers neither.
 	Browser *BrowserIndex
 	// Toggles, Media and Capture read the rows of the shell's services; a
@@ -133,7 +134,10 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{watch: treesAt(dirs)})
 		})
 	}
-	add(config.SearchWindows, func() Provider { return NewWindows(d.Windows) })
+	add(config.SearchWindows, func() Provider { return NewWindows(d.Compositor.Windows) })
+	add(config.SearchWorkspaces, func() Provider { return NewWorkspaces(d.Compositor.Workspaces) })
+	add(config.SearchKeybindings, func() Provider { return NewKeybindings(d.Compositor.Keybindings) })
+	add(config.SearchCompositor, func() Provider { return NewCompositorCommands(d.Compositor.Commands) })
 	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power) })
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
 	if has(config.SearchScripts) {

@@ -898,12 +898,15 @@ A source of rows in the search panel.
 | Value | Meaning |
 |---|---|
 | `"apps"` | Desktop entries, with their actions. |
-| `"windows"` | Open windows to jump to. |
+| `"windows"` | Open windows to jump to, move, float, fullscreen, minimize and restore. |
+| `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
 | `"files"` | Recent files and the file index. |
 | `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"system"` | Lock, suspend, log out, reboot, shut down. |
+| `"compositor"` | lys-wm's overview and zoom. |
+| `"keybindings"` | The compositor's keybindings, found by chord or action: Enter runs the action. |
 | `"settings"` | Pages of lys-settings. |
 | `"clipboard"` | The clipboard history. |
 | `"emoji"` | The emoji table. |

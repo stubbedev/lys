@@ -321,8 +321,14 @@ type LauncherSearchProvider string
 const (
 	// Desktop entries, with their actions.
 	SearchApps LauncherSearchProvider = "apps"
-	// Open windows to jump to.
+	// Open windows to jump to, move, float, fullscreen, minimize and restore.
 	SearchWindows LauncherSearchProvider = "windows"
+	// Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named.
+	SearchWorkspaces LauncherSearchProvider = "workspaces"
+	// The compositor's keybindings, found by chord or action: Enter runs the action.
+	SearchKeybindings LauncherSearchProvider = "keybindings"
+	// lys-wm's overview and zoom.
+	SearchCompositor LauncherSearchProvider = "compositor"
 	// Recent files and the file index.
 	SearchFiles LauncherSearchProvider = "files"
 	// People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail.
@@ -512,7 +518,7 @@ var (
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
-	SearchApps, SearchWindows, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
+	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchCompositor, SearchKeybindings, SearchSettings,
 	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
 }
 

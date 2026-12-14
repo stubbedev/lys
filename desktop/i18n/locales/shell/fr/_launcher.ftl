@@ -195,3 +195,43 @@ launcher-contact-copy = Copier { $value }
 launcher-action-show-mail-from = Afficher les courriels de…
 launcher-contact-mail-title = Courriels de { $name }
 launcher-contact-gone = Ce contact n’est plus dans le carnet d’adresses
+launcher-section-workspaces = Espaces de travail
+launcher-section-keybindings = Raccourcis clavier
+launcher-window-minimized = { $where } · réduite
+launcher-window-gone = { $window } n’est plus ouverte
+launcher-action-toggle-floating = Basculer en flottant
+launcher-action-toggle-fullscreen = Basculer en plein écran
+launcher-action-minimize-window = Réduire
+launcher-action-restore-window = Restaurer
+launcher-action-move-to-workspace = Déplacer vers l’espace de travail…
+launcher-action-move-to-output = Déplacer vers l’écran…
+launcher-move-window-to-workspace = Déplacer { $window } vers l’espace de travail
+launcher-move-window-to-output = Déplacer { $window } vers l’écran
+launcher-placeholder-workspace = Filtrer, ou saisir le numéro d’un espace de travail
+launcher-action-move-here = Déplacer ici
+launcher-workspace-number-expected = Saisissez le numéro d’un espace de travail, à partir de 1
+launcher-action-move-to-typed-workspace = Déplacer vers l’espace saisi
+launcher-workspace-title = Espace de travail { $workspace }
+launcher-workspace-subtitle = { $output } · { $windows ->
+    [0] aucune fenêtre
+    [one] une fenêtre
+   *[other] { $windows } fenêtres
+}
+launcher-workspace-typed = Aller à cet espace de travail, ouvert ou non
+launcher-action-go-to-workspace = Aller à l’espace de travail
+launcher-workspace-gone = L’espace de travail { $workspace } n’est plus ouvert
+launcher-keybinding-in-submap = dans le sous-mode { $submap }
+launcher-keybinding-chord = Touches
+launcher-keybinding-action = Action
+launcher-keybinding-description = Description
+launcher-keybinding-submap = Sous-mode
+launcher-action-run-keybinding = Exécuter l’action associée
+launcher-action-copy-chord = Copier la combinaison
+launcher-keybinding-gone = { $chord } n’est plus associé
+launcher-command-overview = Vue d’ensemble
+launcher-command-overview-output = Vue d’ensemble de tous les espaces
+launcher-command-overview-app = Vue d’ensemble de cette application
+launcher-command-zoom-in = Zoom avant
+launcher-command-zoom-out = Zoom arrière
+launcher-command-zoom-reset = Réinitialiser le zoom
+launcher-command-subtitle = Compositeur

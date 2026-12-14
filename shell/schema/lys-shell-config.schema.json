@@ -4250,11 +4250,14 @@
             "providers": [
               "apps",
               "windows",
+              "workspaces",
               "files",
               "contacts",
               "mail",
               "calculator",
               "system",
+              "compositor",
+              "keybindings",
               "settings",
               "clipboard",
               "emoji",
@@ -4762,11 +4765,14 @@
           "default": [
             "apps",
             "windows",
+            "workspaces",
             "files",
             "contacts",
             "mail",
             "calculator",
             "system",
+            "compositor",
+            "keybindings",
             "settings",
             "clipboard",
             "emoji",
@@ -4818,7 +4824,12 @@
         },
         {
           "const": "windows",
-          "description": "Open windows to jump to.",
+          "description": "Open windows to jump to, move, float, fullscreen, minimize and restore.",
+          "type": "string"
+        },
+        {
+          "const": "workspaces",
+          "description": "Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named.",
           "type": "string"
         },
         {
@@ -4844,6 +4855,16 @@
         {
           "const": "system",
           "description": "Lock, suspend, log out, reboot, shut down.",
+          "type": "string"
+        },
+        {
+          "const": "compositor",
+          "description": "lys-wm's overview and zoom.",
+          "type": "string"
+        },
+        {
+          "const": "keybindings",
+          "description": "The compositor's keybindings, found by chord or action: Enter runs the action.",
           "type": "string"
         },
         {
@@ -11920,11 +11941,14 @@
           "providers": [
             "apps",
             "windows",
+            "workspaces",
             "files",
             "contacts",
             "mail",
             "calculator",
             "system",
+            "compositor",
+            "keybindings",
             "settings",
             "clipboard",
             "emoji",

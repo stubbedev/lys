@@ -89,7 +89,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 		Sheet:     sheet,
 		QuickLook: quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Search: func() search.Deps {
-			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Windows: headlessWindows{focused: focused}}
+			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Compositor: modes.Compositor{Windows: headlessWindows{focused: focused}}}
 		},
 	}))
 	mode := SearchMode

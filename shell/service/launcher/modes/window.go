@@ -77,6 +77,8 @@ type WindowInfo struct {
 	Class     string
 	Workspace string
 	Focused   bool
+	// Minimized is a window the compositor hides until it is restored.
+	Minimized bool
 	// FocusOrder is lower for more recently focused windows.
 	FocusOrder         int64
 	OnCurrentWorkspace bool
@@ -430,17 +432,31 @@ func deref(s *string) string {
 	return *s
 }
 
-func (niriBackend) action(ctx context.Context, name, id string) error {
-	n, err := strconv.ParseUint(id, 10, 64)
+// action runs the niri action name on the window id.
+func (b niriBackend) action(ctx context.Context, name, id string) error {
+	n, err := niriID(id)
 	if err != nil {
 		return err
 	}
+	return b.run(ctx, name, map[string]any{"id": n})
+}
+
+func niriID(id string) (uint64, error) {
+	n, err := strconv.ParseUint(id, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("niri: id %q: %w", id, err)
+	}
+	return n, nil
+}
+
+// run runs the niri action name with payload.
+func (niriBackend) run(ctx context.Context, name string, payload any) error {
 	c, err := niri.Connect()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = c.Close() }()
-	return c.Action(ctx, name, map[string]any{"id": n})
+	return c.Action(ctx, name, payload)
 }
 
 func (b niriBackend) Focus(ctx context.Context, id string) error {
@@ -551,11 +567,11 @@ func (swayBackend) command(ctx context.Context, cmd string) error {
 }
 
 func (b swayBackend) Focus(ctx context.Context, id string) error {
-	return b.command(ctx, "[con_id="+id+"] focus")
+	return b.command(ctx, swayOn(id, "focus"))
 }
 
 func (b swayBackend) Close(ctx context.Context, id string) error {
-	return b.command(ctx, "[con_id="+id+"] kill")
+	return b.command(ctx, swayOn(id, "kill"))
 }
 
 type lysWMBackend struct{}
@@ -582,7 +598,7 @@ func lysWMWindows(windows []wmipc.Window) []WindowInfo {
 	for i, w := range windows {
 		out[i] = WindowInfo{
 			ID: strconv.FormatUint(w.ID, 10), Title: w.Title, Class: w.AppID, Workspace: strconv.Itoa(w.Workspace),
-			Focused: w.Focused, FocusOrder: int64(len(windows) - i), OnCurrentWorkspace: found && w.Workspace == focusedWS,
+			Focused: w.Focused, Minimized: w.Minimized, FocusOrder: int64(len(windows) - i), OnCurrentWorkspace: found && w.Workspace == focusedWS,
 			ToplevelIdentifier: lyswm.ToplevelIdentifier(w.ID),
 		}
 	}
