@@ -136,3 +136,24 @@ func TestTheWorldClockPlaceholderRendersItsSample(t *testing.T) {
 		t.Errorf("%s rendered %q (%v), want the sample %q", ps[0].Token, got, err, ps[0].Sample)
 	}
 }
+
+func TestTheWorldClocksZonesAreThoseItsFormatNamesInOrderOnce(t *testing.T) {
+	template := NewWorldClock("{{ tz('Asia/Tokyo', '%H:%M') }} {{ tz('Local', '%H') }} {{ tz('UTC', '%H') }} {{ tz('Asia/Tokyo', '%a') }}", strftime.English, time.LoadLocation)
+	if zones := template.Zones(); len(zones) != 0 {
+		t.Errorf("zones %v before a render", zones)
+	}
+	if _, err := template.Render(time.Date(2026, 9, 29, 14, 5, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	zones := template.Zones()
+	if len(zones) != 2 || zones[0].String() != "Asia/Tokyo" || zones[1].String() != "UTC" {
+		t.Errorf("zones %v, want Tokyo then UTC, the local zone not among them", zones)
+	}
+	bad := NewWorldClock("{{ tz('UTC', '%H') }} {{ tz('Nope/Zone', '%H') }}", strftime.English, time.LoadLocation)
+	if _, err := bad.Render(time.Now()); err == nil {
+		t.Fatal("an unknown zone rendered")
+	}
+	if zones := bad.Zones(); len(zones) != 1 || zones[0].String() != "UTC" {
+		t.Errorf("zones %v, want those that loaded", zones)
+	}
+}

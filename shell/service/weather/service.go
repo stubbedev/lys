@@ -78,7 +78,7 @@ type Service struct {
 
 // New starts a service polling providers with s; Close stops it.
 func New(s Settings, providers *Providers) *Service {
-	return newService(s, providers.fetch, providers.client.CloseIdleConnections, retryDelay)
+	return newService(s, providers.Fetch, providers.client.CloseIdleConnections, retryDelay)
 }
 
 // NewWith polls through fetch instead of the providers (a fixture, a
@@ -265,9 +265,9 @@ func retryDelay(err error, attempt int) time.Duration {
 	return initialRetryDelay << (attempt - 1)
 }
 
-// fetchWeather fetches from the configured provider; a keyed provider
-// without its key is ErrAPIKeyMissing.
-func (p *Providers) fetch(ctx context.Context, s Settings, now time.Time) (*Weather, error) {
+// Fetch fetches s's place from its provider; a keyed provider without
+// its key is ErrAPIKeyMissing.
+func (p *Providers) Fetch(ctx context.Context, s Settings, now time.Time) (*Weather, error) {
 	switch s.Provider {
 	case VisualCrossing:
 		if s.VisualCrossingKey == "" {

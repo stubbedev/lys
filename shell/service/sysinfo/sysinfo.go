@@ -1,12 +1,15 @@
 // Package sysinfo reads the kernel's own counters: /proc/stat for CPU
-// time, /proc/meminfo for memory, and statfs for storage.
+// time, /proc/meminfo for memory, /proc/uptime for how long it has run,
+// and statfs for storage.
 package sysinfo
 
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 // Kernel is where the counters are read: the procfs and sysfs mounts,
@@ -120,4 +123,19 @@ func (m Memory) SwapPercent() float64 {
 func GiB(bytes uint64) string {
 	const gib = 1024.0 * 1024.0 * 1024.0
 	return strconv.FormatFloat(float64(bytes)/gib, 'f', 1, 64)
+}
+
+// Uptime is how long the kernel has run, /proc/uptime's first field.
+func (k Kernel) Uptime() (time.Duration, error) {
+	path := filepath.Join(k.proc, "uptime")
+	data, err := os.ReadFile(path) //nolint:gosec // under the procfs mount
+	if err != nil {
+		return 0, err
+	}
+	first, _, _ := bytes.Cut(bytes.TrimSpace(data), []byte(" "))
+	seconds, err := strconv.ParseFloat(string(first), 64)
+	if err != nil || seconds < 0 {
+		return 0, fmt.Errorf("%s: no uptime in %q", path, data)
+	}
+	return time.Duration(seconds * float64(time.Second)), nil
 }

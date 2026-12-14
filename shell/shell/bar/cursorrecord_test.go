@@ -63,3 +63,33 @@ func TestRecordCursorWithoutLysLogin(t *testing.T) {
 		t.Errorf("missing lys-login: %v", err)
 	}
 }
+
+// Switch User runs `lys-login switch-user`, and says why the display
+// manager refused.
+func TestSwitchUserAsksLysLoginsDisplayManager(t *testing.T) {
+	out := fakeLysLogin(t, `printf '%s\n' "$*" > "$out"`)
+	switchTo := switchUser(exec.LookPath)
+	if switchTo == nil {
+		t.Fatal("lys-login on the path offers no Switch User")
+	}
+	if err := switchTo(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != "switch-user\n" {
+		t.Errorf("lys-login ran with %q, %v", got, err)
+	}
+}
+
+func TestARefusedSwitchUserSaysWhy(t *testing.T) {
+	fakeLysLogin(t, `echo "no greeter seat" >&2; exit 1`)
+	if err := switchUser(exec.LookPath)(context.Background()); err == nil || !strings.Contains(err.Error(), "lys-login switch-user: exit status 1: no greeter seat") {
+		t.Errorf("a refused switch: %v", err)
+	}
+}
+
+func TestSwitchUserNeedsLysLogin(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if switchUser(exec.LookPath) != nil {
+		t.Error("Switch User offered without lys-login")
+	}
+}

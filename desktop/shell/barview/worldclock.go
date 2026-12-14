@@ -15,10 +15,12 @@ import (
 // unknown zone or layout fails the render. Each zone and layout loads
 // once; one goroutine renders it.
 type WorldClock struct {
-	format  string
-	env     jinja.Env
-	load    func(string) (*time.Location, error)
-	zones   map[string]*time.Location
+	format string
+	env    jinja.Env
+	load   func(string) (*time.Location, error)
+	zones  map[string]*time.Location
+	// order is the zones in the order the renders first named them.
+	order   []string
 	layouts map[string]*strftime.Layout
 	names   strftime.Names
 	now     time.Time
@@ -75,6 +77,7 @@ func (t *WorldClock) location(zone string) (*time.Location, error) {
 		return nil, unknownZoneError{zone: zone, err: err}
 	}
 	t.zones[zone] = loaded
+	t.order = append(t.order, zone)
 	return loaded, nil
 }
 
@@ -108,6 +111,16 @@ func (t *WorldClock) tz(args []any, _ map[string]any) (any, error) {
 func (t *WorldClock) Render(now time.Time) (string, error) {
 	t.now = now
 	return t.env.Render(t.format, nil)
+}
+
+// Zones are the zones the renders so far named, but the local one, in
+// the order they first named them, each as its name loaded.
+func (t *WorldClock) Zones() []*time.Location {
+	out := make([]*time.Location, len(t.order))
+	for i, name := range t.order {
+		out[i] = t.zones[name]
+	}
+	return out
 }
 
 // Finest is the finest resolution of the layouts the renders so far

@@ -12,8 +12,8 @@ import (
 // Providers is where forecasts are fetched: each provider's endpoint,
 // and the client every request goes through.
 type Providers struct {
-	openMeteo, visualCrossing, weatherAPI string
-	client                                *http.Client
+	openMeteo, visualCrossing, weatherAPI, geocoding string
+	client                                           *http.Client
 }
 
 // Public is the providers' own endpoints.
@@ -22,13 +22,14 @@ func Public() *Providers {
 		openMeteo:      "https://api.open-meteo.com/v1/forecast",
 		visualCrossing: "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline",
 		weatherAPI:     "https://api.weatherapi.com/v1/forecast.json",
+		geocoding:      "https://geocoding-api.open-meteo.com/v1/search",
 		client:         newClient(),
 	}
 }
 
 // At is every provider served from base, a stand-in server.
 func At(base string) *Providers {
-	return &Providers{openMeteo: base, visualCrossing: base, weatherAPI: base, client: newClient()}
+	return &Providers{openMeteo: base, visualCrossing: base, weatherAPI: base, geocoding: base, client: newClient()}
 }
 
 func newClient() *http.Client { return &http.Client{Timeout: 15 * time.Second} }

@@ -16,17 +16,27 @@ import (
 
 // Event is one VEVENT: a single event, or the series an RRULE expands.
 type Event struct {
-	UID      string
-	Summary  string
-	Location string
-	Start    time.Time
-	End      time.Time
-	AllDay   bool
-	Alarms   []Alarm
+	UID         string
+	Summary     string
+	Location    string
+	Description string
+	// URL is the event's URL property, "" without one.
+	URL       string
+	Attendees []Attendee
+	Start     time.Time
+	End       time.Time
+	AllDay    bool
+	Alarms    []Alarm
 
 	rule         *rule
 	except       []time.Time
 	recurrenceID time.Time
+}
+
+// Attendee is one ATTENDEE: the address its mailto: URI names and its
+// common name, "" without one.
+type Attendee struct {
+	Name, Addr string
 }
 
 // Alarm is one VALARM: a trigger relative to the event's start (or its
@@ -162,6 +172,14 @@ func buildEvent(props []contentline.Property, alarms [][]contentline.Property, l
 			ev.Summary = contentline.Text(p.Value)
 		case "LOCATION":
 			ev.Location = contentline.Text(p.Value)
+		case "DESCRIPTION":
+			ev.Description = contentline.Text(p.Value)
+		case "URL":
+			ev.URL = p.Value
+		case "ATTENDEE":
+			if a, ok := attendeeOf(p); ok {
+				ev.Attendees = append(ev.Attendees, a)
+			}
 		case "DTSTART":
 			t, allDay, err := parseTime(p, local)
 			if err != nil {
@@ -228,6 +246,18 @@ func buildEvent(props []contentline.Property, alarms [][]contentline.Property, l
 		ev.Alarms = append(ev.Alarms, alarm)
 	}
 	return ev, nil
+}
+
+// mailtoScheme leads the CAL-ADDRESS of an attendee reached by mail.
+const mailtoScheme = "mailto:"
+
+// attendeeOf reads an ATTENDEE whose address is a mailto: URI; any
+// other is no attendee a message reaches.
+func attendeeOf(p contentline.Property) (Attendee, bool) {
+	if len(p.Value) <= len(mailtoScheme) || !strings.EqualFold(p.Value[:len(mailtoScheme)], mailtoScheme) {
+		return Attendee{}, false
+	}
+	return Attendee{Name: p.Param("CN"), Addr: p.Value[len(mailtoScheme):]}, true
 }
 
 func parseAlarm(props []contentline.Property, local *time.Location) (Alarm, error) {

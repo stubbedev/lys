@@ -42,6 +42,16 @@ type Occurrence struct {
 	End      time.Time
 	AllDay   bool
 	Color    string
+	// UID is the event's, Description and URL its own, Attendees those
+	// reached by mail.
+	UID         string
+	Description string
+	URL         string
+	Attendees   []Attendee
+	// Calendar names the source it is from: the vdir's displayname, else
+	// the directory's name. Path is the .ics file it is in.
+	Calendar string
+	Path     string
 }
 
 // Reminder is an alarm of an occurrence coming due.
@@ -56,6 +66,23 @@ type Clock = clock.Clock
 type calFile struct {
 	source int
 	events []Event
+}
+
+// displayNameFile is the vdir metadata file naming a collection.
+const displayNameFile = "displayname"
+
+// sourceName is what dir's calendar is called: its vdir displayname,
+// else the directory's own name.
+func sourceName(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, displayNameFile)) //nolint:gosec // a configured calendar directory
+	if err == nil {
+		if name := strings.TrimSpace(string(data)); name != "" {
+			return name
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("calendar: the name of %s: %v", dir, err)
+	}
+	return filepath.Base(dir)
 }
 
 type monthKey struct {
@@ -85,6 +112,7 @@ type Store struct {
 
 	mu       sync.Mutex
 	sources  []Source
+	names    []string
 	files    map[string]calFile
 	months   map[monthKey]*Month
 	watchers []*fswatch.Watcher
@@ -124,6 +152,10 @@ func (s *Store) Configure(sources []Source) error {
 	}
 	s.watchers = nil
 	s.sources = slices.Clone(sources)
+	s.names = make([]string, len(sources))
+	for i, src := range sources {
+		s.names[i] = sourceName(src.Dir)
+	}
 	s.files = map[string]calFile{}
 	var errs []error
 	for i := range s.sources {
@@ -279,11 +311,42 @@ func (s *Store) sortedPathsLocked() []string {
 	return slices.Sorted(maps.Keys(s.files))
 }
 
-func (s *Store) occurrence(ev *Event, source int, start time.Time) Occurrence {
+func (s *Store) occurrence(ev *Event, f calFile, path string, start time.Time) Occurrence {
 	return Occurrence{
 		Summary: ev.Summary, Location: ev.Location, AllDay: ev.AllDay,
-		Start: start.In(s.loc), End: ev.endOf(start).In(s.loc), Color: s.sources[source].Color,
+		Start: start.In(s.loc), End: ev.endOf(start).In(s.loc), Color: s.sources[f.source].Color,
+		UID: ev.UID, Description: ev.Description, URL: ev.URL, Attendees: ev.Attendees,
+		Calendar: s.names[f.source], Path: path,
 	}
+}
+
+// Between is every occurrence overlapping [from, until), each once, by
+// the day it starts on, and within a day in the order Month lists it:
+// all-day ones first, then by start.
+func (s *Store) Between(from, until time.Time) []Occurrence {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Occurrence
+	for _, path := range s.sortedPathsLocked() {
+		f := s.files[path]
+		for i := range f.events {
+			ev := &f.events[i]
+			ev.occurrences(from, until, func(start time.Time) bool {
+				out = append(out, s.occurrence(ev, f, path, start))
+				return true
+			})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Occurrence) int {
+		return cmp.Or(civilDay(a.Start).Compare(civilDay(b.Start)), compareOccurrences(a, b))
+	})
+	return out
+}
+
+// civilDay is the midnight that starts t's day, in t's location.
+func civilDay(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
 // Month returns the occurrences of year's month, expanding them once
@@ -308,7 +371,7 @@ func (s *Store) monthLocked(year int, month time.Month) *Month {
 		for i := range f.events {
 			ev := &f.events[i]
 			ev.occurrences(first, next, func(start time.Time) bool {
-				o := s.occurrence(ev, f.source, start)
+				o := s.occurrence(ev, f, path, start)
 				for day := first; day.Before(next); day = day.AddDate(0, 0, 1) {
 					if overlaps(o.Start, o.End, day, day.AddDate(0, 0, 1)) {
 						m.days[day.Day()-1] = append(m.days[day.Day()-1], o)
@@ -392,7 +455,7 @@ func (s *Store) remindersLocked(after, upTo time.Time, yield func(Reminder)) {
 				continue
 			}
 			ev.occurrences(after.Add(-alarmLookBack), upTo.Add(alarmLookBack), func(start time.Time) bool {
-				o := s.occurrence(ev, f.source, start)
+				o := s.occurrence(ev, f, path, start)
 				for _, a := range ev.Alarms {
 					if at := a.trigger(o.Start, o.End); at.After(after) && !at.After(upTo) {
 						yield(Reminder{Occurrence: o, At: at})

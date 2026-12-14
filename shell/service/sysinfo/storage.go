@@ -42,6 +42,23 @@ func (k Kernel) DisksAt(paths []string) []Disk {
 	})
 }
 
+// DiskOf is the disk path is on: of the mount points holding it, the
+// nearest; false when no disk Disks lists holds it.
+func (k Kernel) DiskOf(path string) (Disk, bool) {
+	clean := filepath.Clean(path)
+	holds := func(mount string) bool {
+		return mount == "/" || clean == mount || strings.HasPrefix(clean, mount+"/")
+	}
+	var nearest Disk
+	found := false
+	for _, d := range k.disks(holds) {
+		if !found || len(d.MountPoint) > len(nearest.MountPoint) {
+			nearest, found = d, true
+		}
+	}
+	return nearest, found
+}
+
 func (k Kernel) disks(wanted func(mount string) bool) []Disk {
 	data, err := os.ReadFile(filepath.Join(k.proc, "mounts"))
 	if err != nil {

@@ -278,7 +278,7 @@ func TestWeatherAPIParses12HourSunTimes(t *testing.T) {
 
 func TestKeyedProvidersWithoutAKeyFailFast(t *testing.T) {
 	for _, p := range []ProviderKind{VisualCrossing, WeatherAPI} {
-		_, err := Public().fetch(context.Background(), Settings{Provider: p, Location: testPlace(t, "X")}, time.Now())
+		_, err := Public().Fetch(context.Background(), Settings{Provider: p, Location: testPlace(t, "X")}, time.Now())
 		if kindOf(err) != ErrAPIKeyMissing {
 			t.Errorf("provider %v without a key: err = %v", p, err)
 		}

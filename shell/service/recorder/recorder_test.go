@@ -445,3 +445,47 @@ func TestSessionCloseFailureOfATerminatedRecordingIsLogged(t *testing.T) {
 		t.Errorf("log = %q, want the termination reason", got)
 	}
 }
+
+func TestARecordingWithExtrasTurnsOnTheConfiguredMicrophoneAndWebcam(t *testing.T) {
+	for _, c := range []struct {
+		extras          recorder.Extras
+		microphone, cam bool
+	}{
+		{recorder.Extras{}, false, false},
+		{recorder.Extras{Microphone: true}, true, false},
+		{recorder.Extras{Webcam: true}, false, true},
+	} {
+		engine := &recordertest.Engine{}
+		s, _ := newState(t, engine, func(cfg *config.RecorderConfig) {
+			cfg.MicrophoneDevice, cfg.WebcamDevice = "mic0", "/dev/video2"
+		})
+		s.StartWith(c.extras)
+		waittest.Until(t, func() bool { return s.Snapshot().Active }, "the state to be recording")
+		opts := engine.Recordings()[0].Opts
+		if opts.Microphone != c.microphone || (opts.Webcam != nil) != c.cam {
+			t.Errorf("%+v: options %+v (webcam %+v)", c.extras, opts, opts.Webcam)
+		}
+		if c.microphone && opts.MicrophoneDevice != "mic0" || c.cam && opts.Webcam.Device != "/dev/video2" {
+			t.Errorf("%+v: not the configured devices: %+v (webcam %+v)", c.extras, opts, opts.Webcam)
+		}
+		s.Stop()
+		waittest.Until(t, func() bool { return s.Snapshot().Status == recorder.StatusIdle }, "the recording stopped")
+	}
+}
+
+func TestTheRecordersOwnFilesAreItsRecordings(t *testing.T) {
+	now := time.Date(2026, 12, 14, 9, 30, 0, 0, time.UTC)
+	for _, format := range config.RecorderFormats {
+		for _, path := range []func(string, config.RecorderFormat, time.Time) (string, error){recorder.OutputPath, recorder.ReplayPath} {
+			saved, err := path("/videos", format, now)
+			if err != nil || !recorder.IsRecording(filepath.Base(saved)) {
+				t.Errorf("%s (%v) is not a recording", saved, err)
+			}
+		}
+	}
+	for _, name := range []string{"holiday.mkv", "lys-shell-notes.txt", "lys-shell-.mp4", "Screenshot_2026.png", "lys-shell-20261214.webm"} {
+		if recorder.IsRecording(name) {
+			t.Errorf("%s is a recording", name)
+		}
+	}
+}

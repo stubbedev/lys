@@ -154,7 +154,10 @@ const (
 	RecorderFormatMkv RecorderFormat = "mkv"
 )
 
-var _ = registerEnum(RecorderFormatMp4, RecorderFormatMkv)
+// RecorderFormats are every recording format.
+var RecorderFormats = []RecorderFormat{RecorderFormatMp4, RecorderFormatMkv}
+
+var _ = registerEnum(RecorderFormats...)
 
 // RecorderCursor is whether a recording paints the pointer, set by the
 // show-cursor switch.

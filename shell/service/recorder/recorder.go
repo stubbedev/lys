@@ -15,6 +15,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -233,10 +235,27 @@ func (s *State) Toggle() {
 	}
 }
 
+// Extras are what one recording takes beyond the configuration: the
+// microphone and the webcam, each the device the configuration names.
+type Extras struct {
+	Microphone, Webcam bool
+}
+
+// on is cfg with the extras switched on; an extra not asked for keeps
+// cfg's own setting.
+func (x Extras) on(cfg config.RecorderConfig) config.RecorderConfig {
+	cfg.Microphone = cfg.Microphone || x.Microphone
+	cfg.WebcamEnabled = cfg.WebcamEnabled || x.Webcam
+	return cfg
+}
+
 // Start begins a recording with the current config. The Idle→Starting
 // claim is synchronous, so a second call while one is in flight is a
 // no-op; the rest (picker, delay, recording) runs off the caller.
-func (s *State) Start() {
+func (s *State) Start() { s.StartWith(Extras{}) }
+
+// StartWith begins a recording as Start does, with extras on.
+func (s *State) StartWith(extras Extras) {
 	s.mu.Lock()
 	if s.status != StatusIdle {
 		s.mu.Unlock()
@@ -251,14 +270,14 @@ func (s *State) Start() {
 	gen := s.gen
 	s.mu.Unlock()
 	s.notify()
-	go s.runStart(ctx, gen)
+	go s.runStart(ctx, gen, extras)
 }
 
 // runStart starts a recording: the output directory, the capture session
 // (first, so the picker answers the click), the announced start delay,
 // then the recording.
-func (s *State) runStart(ctx context.Context, gen uint64) {
-	cfg := s.config()
+func (s *State) runStart(ctx context.Context, gen uint64, extras Extras) {
+	cfg := extras.on(s.config())
 	opts, err := BuildOptions(cfg, s.now())
 	if err != nil {
 		s.failStart(err)
@@ -524,14 +543,28 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) (Options, error) {
 // OutputPath is lys-shell-<local timestamp>.<format> in dir; a
 // format's name is its extension.
 func OutputPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
-	return outputFile(dir, identity.Name+"-"+now.Format("20060102-150405"), format)
+	return outputFile(dir, recordingPrefix+now.Format("20060102-150405"), format)
 }
 
 // ReplayPath is where a replay saved at now goes: lys-shell-replay-<local
 // timestamp to the millisecond>.<format>, beside the recordings, so two
 // saves in one second never replace each other.
 func ReplayPath(dir string, format config.RecorderFormat, now time.Time) (string, error) {
-	return outputFile(dir, identity.Name+"-replay-"+now.Format("20060102-150405.000"), format)
+	return outputFile(dir, recordingPrefix+"replay-"+now.Format("20060102-150405.000"), format)
+}
+
+// recordingPrefix starts the name of every file the recorder saves.
+const recordingPrefix = identity.Name + "-"
+
+// IsRecording reports whether name is one the recorder saves a
+// recording or a replay as: OutputPath's and ReplayPath's, in any
+// format.
+func IsRecording(name string) bool {
+	stem, ok := strings.CutPrefix(name, recordingPrefix)
+	return ok && slices.ContainsFunc(config.RecorderFormats, func(f config.RecorderFormat) bool {
+		ext := "." + string(f)
+		return len(stem) > len(ext) && strings.HasSuffix(stem, ext)
+	})
 }
 
 // ErrNoOutputDirectory is a recording with nowhere to go: no
