@@ -396,7 +396,8 @@
       "strings",
       "sync",
       "time",
-      "unicode"
+      "unicode",
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/config/internal/schemadoc",
@@ -1906,6 +1907,7 @@
     ],
     "testExternal": [
       "net",
+      "slices",
       "testing",
       "time"
     ]
@@ -2403,6 +2405,7 @@
     ],
     "testExternal": [
       "path/filepath",
+      "slices",
       "testing",
       "time"
     ]
@@ -13592,6 +13595,7 @@
       "fmt",
       "log",
       "maps",
+      "math",
       "strconv",
       "sync",
       "time"
@@ -13602,7 +13606,6 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "math",
       "testing"
     ]
   },
@@ -13616,6 +13619,7 @@
       "fmt",
       "os",
       "path/filepath",
+      "slices",
       "strconv",
       "strings",
       "sync"
@@ -13625,7 +13629,6 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "slices",
       "testing"
     ]
   },
@@ -13863,6 +13866,7 @@
       "desktop/opener",
       "desktop/pango",
       "desktop/service/clipboard",
+      "desktop/service/pulse",
       "desktop/settingspage",
       "desktop/shlex",
       "desktop/spawn",
@@ -13875,13 +13879,18 @@
       "lib/xdg",
       "mail/mailapi",
       "mail/mailto",
+      "power/charge",
+      "shell/service/brightness",
       "shell/service/contacts",
       "shell/service/fileindex",
+      "shell/service/idleinhibit",
+      "shell/service/kbdlight",
       "shell/service/launcher",
       "shell/service/launcher/answer",
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
-      "shell/service/mail"
+      "shell/service/mail",
+      "shell/service/nightlight"
     ],
     "external": [
       "bufio",
@@ -13920,6 +13929,7 @@
       "desktop/feed",
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
+      "desktop/service/idleinhibit/inhibitduration",
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",
@@ -14794,6 +14804,7 @@
       "power/nap",
       "power/pause",
       "power/profile",
+      "power/sleep",
       "secrets/client",
       "secrets/vault",
       "shell/cava",
