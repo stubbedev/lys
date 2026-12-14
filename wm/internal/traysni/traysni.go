@@ -138,7 +138,9 @@ func (it *item) run() {
 	}
 	defer it.hangUp(conn)
 	if err := it.serve(ctx, conn); err != nil {
-		it.host.report(fmt.Errorf("traysni: show tray icon %s: %w", it.describe(), err))
+		if ctx.Err() == nil {
+			it.host.report(fmt.Errorf("traysni: show tray icon %s: %w", it.describe(), err))
+		}
 		<-it.done
 		return
 	}

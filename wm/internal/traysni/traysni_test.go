@@ -221,3 +221,33 @@ func TestAnItemWaitsOnTheBusForAWatcherToFindIt(t *testing.T) {
 	}
 	r.noReports()
 }
+
+type stalledWatcher struct {
+	asked   chan string
+	release chan struct{}
+}
+
+func (w stalledWatcher) RegisterStatusNotifierItem(service string) *dbus.Error {
+	w.asked <- service
+	<-w.release
+	return nil
+}
+
+func TestAnItemClosedWhileRegisteringReportsNothing(t *testing.T) {
+	r := newRig(t)
+	w := stalledWatcher{asked: make(chan string, 1), release: make(chan struct{})}
+	release, err := dbusx.Serve(r.bus.Conn(t), dbusx.Service{Name: watcherName, Path: watcherPath, Interface: watcherIface, Methods: w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	t.Cleanup(func() { close(w.release) })
+	it := r.dock(icon("Figma", color.NRGBA{A: 255}))
+	name := waittest.For(t, w.asked, "the item's registration to reach the watcher")
+	it.Close()
+	waittest.Until(t, func() bool {
+		var owner string
+		return r.conn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, name).Store(&owner) != nil
+	}, "the item's connection to leave the bus")
+	r.noReports()
+}
