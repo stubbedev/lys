@@ -8,9 +8,10 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-func BenchmarkDisplay(b *testing.B) {
+func BenchmarkDisplayOfACachedMessageWithoutTheServer(b *testing.B) {
 	srv := imaptest.Start(b)
 	imaptest.Append(b, srv.Admin(), account.Inbox, imaptest.Newsletter())
 	f := startService(b, nil, srv)
@@ -24,11 +25,21 @@ func BenchmarkDisplay(b *testing.B) {
 	waittest.Until(b, func() bool { return len(messageIDs(b, f, "work")) == 1 }, "the first sync")
 	srv.WaitIdling(b, 1)
 	id := int64(messageIDs(b, f, "work")[0])
-	for b.Loop() {
+	display := func() {
 		shown, err := f.client.Display(ctx, id)
 		if err != nil {
 			b.Fatal(err)
 		}
 		_ = shown.Message.Close()
+	}
+	display()
+	srv.SetDown(true)
+	srv.Drop()
+	waittest.Until(b, func() bool {
+		listed, err := f.client.Accounts(ctx)
+		return err == nil && len(listed) == 1 && listed[0].State != mailapi.StateOnline
+	}, "the account to lose its server")
+	for b.Loop() {
+		display()
 	}
 }
