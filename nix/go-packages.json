@@ -2806,6 +2806,7 @@
       "lib/media/demux",
       "lib/render",
       "lib/xkb",
+      "mail/bodyview",
       "ui/anim",
       "ui/app",
       "ui/document",
@@ -2885,7 +2886,8 @@
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
       "lib/waittest",
-      "lib/xdg"
+      "lib/xdg",
+      "ui/fontfiles"
     ],
     "testExternal": [
       "archive/tar",
@@ -9260,7 +9262,13 @@
     ],
     "testExternal": [
       "bytes",
+      "encoding/base64",
+      "image",
+      "image/color",
+      "image/png",
       "log",
+      "maps",
+      "slices",
       "strings",
       "testing"
     ]
@@ -15680,6 +15688,7 @@
       "desktop/shell/treetest",
       "lib/capture",
       "lib/gputest",
+      "lib/logtest",
       "lib/testhome",
       "lib/third_party/folio/html/mailtest",
       "lib/vinput",
