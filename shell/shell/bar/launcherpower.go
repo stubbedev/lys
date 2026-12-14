@@ -2,6 +2,7 @@ package bar
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -54,11 +55,13 @@ func (c launcherCharge) Policy() (charge.State, bool) { return managedCharge(c.c
 
 // launcherBattery is the battery as the launcher's battery source shows
 // it: the battery dropdown's words for its state, time and health, and
-// the apps using significant energy as its energy section names them.
+// the apps using significant energy as its energy section names them,
+// named on the bar's loop invoke hands work to, where the task hub runs.
 type launcherBattery struct {
 	src    powersupply.Source
 	energy appEnergySource
 	tasks  *taskHub
+	invoke func(func())
 }
 
 func (b launcherBattery) Battery(ctx context.Context) (search.BatteryDetails, bool, error) {
@@ -74,36 +77,53 @@ func (b launcherBattery) Battery(ctx context.Context) (search.BatteryDetails, bo
 	if dev.Capacity > 0 {
 		facts = append(facts, engine.PreviewFact{Label: healthCaption(dev.ChargeCycles), Value: healthValue(dev.Capacity)})
 	}
-	facts = append(facts, b.energyFacts()...)
+	usage, err := b.energyFacts(ctx)
+	if err != nil {
+		return search.BatteryDetails{}, false, err
+	}
+	facts = append(facts, usage...)
 	summary := i18n.T("launcher-battery-summary", i18n.Str("percent", percent), i18n.Str("state", batteryStateLabel(dev)))
 	return search.BatteryDetails{Summary: summary, Facts: facts}, true, nil
 }
 
 // energyFacts are the apps using significant energy, each with its
 // share, or why none is named; none while lys-power reports no energy.
-func (b launcherBattery) energyFacts() []engine.PreviewFact {
+func (b launcherBattery) energyFacts(ctx context.Context) ([]engine.PreviewFact, error) {
 	if b.energy == nil {
-		return nil
+		return nil, nil
 	}
 	r, running := b.energy.Report()
 	if !running {
-		return nil
+		return nil, nil
 	}
 	heading := i18n.T("dropdown-battery-energy")
 	if !r.Measured() {
-		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-measuring")}}
+		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-measuring")}}, nil
 	}
 	apps := r.Significant(energy.SignificantApps)
 	if len(apps) == 0 {
-		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-none")}}
+		return []engine.PreviewFact{{Label: heading, Value: i18n.T("dropdown-battery-energy-none")}}, nil
 	}
-	windows := energyWindows(b.tasks)
+	names, err := onLoopWait(ctx, b.invoke, func() []string { return appEnergyNames(b.tasks, apps) })
+	if err != nil {
+		return nil, fmt.Errorf("naming the apps using energy on the bar's loop: %w", err)
+	}
 	facts := make([]engine.PreviewFact, len(apps))
 	for i, a := range apps {
-		name, _, _ := appEnergyName(b.tasks, windows, a)
-		facts[i] = engine.PreviewFact{Label: name, Value: appEnergyUsage(r, a)}
+		facts[i] = engine.PreviewFact{Label: names[i], Value: appEnergyUsage(r, a)}
 	}
-	return facts
+	return facts, nil
+}
+
+// appEnergyNames are apps' names as the energy section names them; it
+// runs on the loop, as the task hub does.
+func appEnergyNames(tasks *taskHub, apps []energy.App) []string {
+	windows := energyWindows(tasks)
+	names := make([]string, len(apps))
+	for i, a := range apps {
+		names[i], _, _ = appEnergyName(tasks, windows, a)
+	}
+	return names
 }
 
 // lastReport is the source of lys-power's sleep reports.
@@ -140,7 +160,7 @@ func powerDeps(ctx ModuleContext) search.PowerDeps {
 		d.Charge = launcherCharge{ctx.Charge}
 	}
 	if ctx.Battery != nil {
-		d.Batteries = launcherBattery{src: ctx.Battery, energy: ctx.AppEnergy, tasks: ctx.Tasks}
+		d.Batteries = launcherBattery{src: ctx.Battery, energy: ctx.AppEnergy, tasks: ctx.Tasks, invoke: ctx.Invoke}
 	}
 	if ctx.SleepReports != nil && ctx.Clock != nil {
 		cfg, now := ctx.Config, ctx.Clock.Now

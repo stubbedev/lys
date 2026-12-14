@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/energy"
@@ -77,35 +78,54 @@ func TestTheLauncherSeesAChargePolicyOnlyWhileLysPowerManagesTheBattery(t *testi
 
 func TestTheLauncherBatteryHasTheDropdownsDetailsAndTheAppsUsingEnergy(t *testing.T) {
 	dev := powersupply.Device{IsPresent: true, Percentage: 84, State: powersupply.StateDischarging, TimeToEmpty: 2*time.Hour + 5*time.Minute, Capacity: 91, ChargeCycles: 312}
-	src := newFakeBattery(dev)
 	en := &fakeEnergy{}
 	en.set(busyReport(energy.SourcePackage), true)
-	tasks := newTaskHub(&fakeToplevels{}, func(fn func()) { fn() }, nil)
-	tasks.geom = staticGeometry([]wmipc.Window{{ID: 7, AppID: "org.mozilla.firefox", PID: 40}})
-	b := launcherBattery{src: src, energy: en, tasks: tasks}
-	details, ok, err := b.Battery(context.Background())
-	if err != nil || !ok {
-		t.Fatalf("battery %v %v", ok, err)
-	}
-	if want := i18n.T("launcher-battery-summary", i18n.Str("percent", "84%"), i18n.Str("state", batteryStateLabel(dev))); details.Summary != want {
-		t.Errorf("summary %q, want %q", details.Summary, want)
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Battery, ctx.AppEnergy = newFakeBattery(dev), en
+	ctx.Tasks = newTaskHub(&fakeToplevels{}, ctx.Invoke, nil)
+	ctx.Tasks.geom = staticGeometry([]wmipc.Window{{ID: 7, AppID: "org.mozilla.firefox", PID: 40}})
+	ctx.Tasks.apps.look = func([]string) map[string]taskApp {
+		return map[string]taskApp{"org.mozilla.firefox": {found: true, name: "Firefox"}}
 	}
 	r := busyReport(energy.SourcePackage)
-	apps := r.Significant(energy.SignificantApps)
 	want := []engine.PreviewFact{
 		{Label: i18n.T("launcher-battery-charge"), Value: "84%"},
 		{Label: i18n.T("launcher-battery-time"), Value: batteryTimeDisplay(dev)},
 		{Label: healthCaption(312), Value: "91%"},
 	}
-	for _, a := range apps {
-		name, _, _ := appEnergyName(tasks, energyWindows(tasks), a)
+	for _, a := range r.Significant(energy.SignificantApps) {
+		name := a.Command
+		if a.Cgroup == firefoxScope {
+			name = "Firefox"
+		}
 		want = append(want, engine.PreviewFact{Label: name, Value: appEnergyUsage(r, a)})
 	}
-	if !slices.Equal(details.Facts, want) {
-		t.Fatalf("facts %+v, want %+v", details.Facts, want)
+	b := powerDeps(ctx).Batteries
+	var details search.BatteryDetails
+	waittest.Until(t, func() bool {
+		got, ok, err := b.Battery(context.Background())
+		if err != nil || !ok {
+			t.Fatalf("battery %v %v", ok, err)
+		}
+		details = got
+		return slices.Equal(details.Facts, want)
+	}, "the app with a window to be named for its app, read off the loop as the launcher reads it")
+	if want := i18n.T("launcher-battery-summary", i18n.Str("percent", "84%"), i18n.Str("state", batteryStateLabel(dev))); details.Summary != want {
+		t.Errorf("summary %q, want %q", details.Summary, want)
 	}
-	if want[3].Label != tasks.appName("org.mozilla.firefox") {
-		t.Errorf("an app with a window is named %q, want its app's name", want[3].Label)
+}
+
+func TestTheLauncherBatteryFailsWhenTheLoopNeverNamesTheApps(t *testing.T) {
+	en := &fakeEnergy{}
+	en.set(busyReport(energy.SourcePackage), true)
+	dropped := func(func()) {}
+	tasks := newTaskHub(&fakeToplevels{}, dropped, nil)
+	tasks.geom = staticGeometry([]wmipc.Window{{ID: 7, AppID: "org.mozilla.firefox", PID: 40}})
+	b := launcherBattery{src: newFakeBattery(powersupply.Device{IsPresent: true, Percentage: 84}), energy: en, tasks: tasks, invoke: dropped}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if details, ok, err := b.Battery(ctx); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("a loop that dropped the naming reads %+v %v %v, want the context's end", details, ok, err)
 	}
 }
 
