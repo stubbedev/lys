@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,7 +23,7 @@ func cacheEntry(id int64, key string, minutes int) CacheEntry {
 
 func TestAGoJobWithItsOwnCacheRestoresItAndKeepsIt(t *testing.T) {
 	own := cacheEntry(1, "go-Linux-X64-go-ui-3-x86-64-100-1", 0)
-	got := testConfig.cachePlan([]CacheEntry{own}, mainRef, mainRef)
+	got := testConfig.cachePlan([]CacheEntry{own}, mainRef, mainRef, nil)
 	if fallback, ok := got.Fallbacks["go-ui-3-x86-64"]; ok {
 		t.Errorf("go-ui-3-x86-64 has its own cache but falls back to %s", fallback)
 	}
@@ -44,7 +45,7 @@ func TestEveryEntryANewerOneOfItsJobReplacesIsStale(t *testing.T) {
 		{ID: 6, Key: "go-Linux-X64-go-ui-3-x86-64-80-1", Ref: "refs/pull/7/merge", CreatedAt: cacheEpoch.Add(-20 * time.Minute)},
 		cacheEntry(7, "gomod-Linux-abc", -30),
 	}
-	got := testConfig.cachePlan(entries, mainRef, mainRef)
+	got := testConfig.cachePlan(entries, mainRef, mainRef, nil)
 	if want := []CacheEntry{entries[1], entries[3]}; !reflect.DeepEqual(got.Stale, want) {
 		t.Errorf("stale = %v, want the older entries of ui/3 and ui-gpu on %s, %v", got.Stale, mainRef, want)
 	}
@@ -57,7 +58,7 @@ func TestOfTwoEntriesOfAJobSavedAtOnceTheLesserKeyStays(t *testing.T) {
 	a := cacheEntry(1, "go-Linux-X64-go-polkit-x86-64-100-1", 0)
 	b := cacheEntry(2, "go-Linux-X64-go-polkit-x86-64-100-2", 0)
 	for _, entries := range [][]CacheEntry{{a, b}, {b, a}} {
-		got := testConfig.cachePlan(entries, mainRef, mainRef)
+		got := testConfig.cachePlan(entries, mainRef, mainRef, nil)
 		if !reflect.DeepEqual(got.Stale, []CacheEntry{b}) {
 			t.Errorf("stale from %v = %v, want %v", entries, got.Stale, b)
 		}
@@ -72,7 +73,7 @@ func TestOfTwoEntriesOfAJobSavedAtOnceTheLesserKeyStays(t *testing.T) {
 func TestAJobFallsBackToTheNewestEntryOfAnotherJobOnly(t *testing.T) {
 	newer := cacheEntry(1, "go-Linux-X64-go-ui-1-ui-2-polkit-x86-64-100-1", 0)
 	older := cacheEntry(2, "go-Linux-X64-go-ui-1-ui-2-polkit-x86-64-90-1", -10)
-	got := testConfig.cachePlan([]CacheEntry{older, newer}, mainRef, mainRef)
+	got := testConfig.cachePlan([]CacheEntry{older, newer}, mainRef, mainRef, nil)
 	if f := got.Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]; f != newer.Key {
 		t.Errorf("fallback = %q, want %q", f, newer.Key)
 	}
@@ -133,7 +134,7 @@ func TestAWholeComponentOwnsItsGroupAndEqualReachResolvesToTheLesserID(t *testin
 // takes no fallback, even before it saved an entry of its own.
 func TestAJobRestingOnItsGroupsOwnerTakesNoFallback(t *testing.T) {
 	owner := cacheEntry(1, "go-Linux-X64-go-ui-3-race-x86-64-100-1", 0)
-	got := groupedConfig.cachePlan([]CacheEntry{owner}, mainRef, mainRef)
+	got := groupedConfig.cachePlan([]CacheEntry{owner}, mainRef, mainRef, nil)
 	for _, id := range []string{"go-ui-1-race-x86-64", "go-ui-2-race-x86-64"} {
 		if f, ok := got.Fallbacks[id]; ok {
 			t.Errorf("%s rests on go-ui-3-race-x86-64 but falls back to %s", id, f)
@@ -170,12 +171,204 @@ func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
 	}
 }
 
+var rootedConfig = Config{
+	Components: map[string]Component{
+		"lib":    {Gates: []string{"vet"}, Race: true, Shards: [][]ShardEntry{packages("./gpu")}},
+		"ui":     {Gates: []string{"vet"}, Race: true},
+		"login":  {Gates: []string{"vet"}, Race: true},
+		"polkit": {Gates: []string{"vet"}},
+	},
+	ShardedGates: []string{"vet"},
+	GoJobs: map[Runner][][]Target{
+		X86_64:  {{target("lib/1:race")}, {target("lib/2:race")}, {target("lib:gates")}, {target("ui:gates")}, {target("ui:race")}, {target("login")}, {target("polkit")}},
+		AArch64: {{target("lib")}, {target("ui")}, {target("login")}, {target("polkit")}},
+	},
+	GoCacheRoots: map[Runner][]Target{X86_64: {target("ui:gates"), target("lib:race")}},
+}
+
+var rootedImports = map[string][]string{"ui": {"lib"}, "login": {"lib", "ui"}, "polkit": {"lib"}}
+
+// A job running a root's suite of a component importing the root's
+// component rests on the first such root its runner names: login's gates
+// import ui, so login rests on ui:gates before lib:race; ui:race imports
+// lib. The root's own group rests on its owner alone, a job importing no
+// root's component, or running none of its suites, on none, and a runner
+// naming no root has none.
+func TestAJobRestsOnTheFirstRootItRunsASuiteOfAnImporterOf(t *testing.T) {
+	got := rootedConfig.cacheRoots(rootedImports)
+	want := map[string]string{
+		"go-login-x86-64":   "go-ui-gates-x86-64",
+		"go-ui-race-x86-64": "go-lib-2-race-x86-64",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("roots = %v, want %v", got, want)
+	}
+	if got := rootedConfig.cacheBases(); !reflect.DeepEqual(got, map[string]string{"go-lib-1-race-x86-64": "go-lib-2-race-x86-64"}) {
+		t.Errorf("bases = %v, want lib/1:race resting on its group's owner, lib/2:race, as its base", got)
+	}
+	if got := rootedConfig.cacheRoots(nil); len(got) != 0 {
+		t.Errorf("roots without imports = %v, want none", got)
+	}
+}
+
+// Every job of a group rests on the same root as its owner, so the base it
+// restores holds only what the owner compiled beyond that root.
+func TestTheJobsOfAGroupRestOnTheRootTheirOwnerRestsOn(t *testing.T) {
+	cfg := rootedConfig
+	cfg.Components = maps.Clone(rootedConfig.Components)
+	cfg.Components["login"] = Component{Gates: []string{"vet"}, Race: true, Shards: [][]ShardEntry{packages("./greeter")}}
+	cfg.GoJobs = map[Runner][][]Target{X86_64: {{target("lib/1:race")}, {target("lib/2:race")}, {target("ui:gates")}, {target("login/1:race")}, {target("login/2:race")}, {target("login:gates")}}}
+	got := cfg.cachePlan(nil, mainRef, mainRef, rootedImports)
+	for _, id := range []string{"go-login-1-race-x86-64", "go-login-2-race-x86-64"} {
+		if got.Roots[id] != "go-lib-2-race-x86-64" {
+			t.Errorf("%s rests on the root %q, want lib/2:race's job", id, got.Roots[id])
+		}
+	}
+	if got.Bases["go-login-1-race-x86-64"] != "go-login-2-race-x86-64" {
+		t.Errorf("login/1:race rests on the base %q, want its group's owner", got.Bases["go-login-1-race-x86-64"])
+	}
+	if got.Roots["go-login-gates-x86-64"] != "go-ui-gates-x86-64" {
+		t.Errorf("login:gates rests on the root %q, want ui:gates's job", got.Roots["go-login-gates-x86-64"])
+	}
+}
+
+func TestValidateRefusesARootNoGoJobRunsAlone(t *testing.T) {
+	cfg := rootedConfig
+	cfg.GoCacheRoots = map[Runner][]Target{
+		X86_64:  {target("nope:race"), target("lib/2:race"), target("ui"), target("polkit:race"), target("login:race"), target("lib:race"), target("lib:race")},
+		AArch64: {target("ui:race")},
+		"riscv": {target("lib:race")},
+	}
+	wantErrors(t, validate(cfg), []string{
+		"go-cache-roots on x86_64 names nope:race, which is no component",
+		"go-cache-roots on x86_64 names lib/2:race, not a component's suite such as lib:race",
+		"go-cache-roots on x86_64 names ui, not a component's suite such as lib:race",
+		"go-cache-roots on x86_64 names polkit:race, but polkit runs no such suite on x86_64",
+		"go-cache-roots on x86_64 names login:race, but no Go job on x86_64 runs it without other suites or components",
+		"go-cache-roots on x86_64 names lib:race twice",
+		"go-cache-roots on aarch64 names ui:race, but ui runs no such suite on aarch64",
+		`go-cache-roots names "riscv", which is no runner`,
+	})
+	if err := validate(rootedConfig); err != nil {
+		t.Errorf("validate refused roots each a Go job runs alone: %v", err)
+	}
+}
+
+// In ci/components.json the race jobs of components importing lib rest on
+// lib's race job, the gates jobs of components importing desktop, ui's
+// tests among them, on desktop's gates job, and the roots' own groups and
+// the aarch64 jobs, whose runner names no root, on none.
+func TestTheRepositorysJobsRestOnLibsRaceAndDesktopsGates(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports, err := componentImports(repository(), cfg.Components)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := cfg.cacheRoots(imports)
+	for id, want := range map[string]string{
+		"go-settings-1-race-x86-64":                 "go-lib-2-race-x86-64",
+		"go-settings-4-race-settings-5-race-x86-64": "go-lib-2-race-x86-64",
+		"go-shell-1-race-shell-3-race-x86-64":       "go-lib-2-race-x86-64",
+		"go-desktop-race-x86-64":                    "go-lib-2-race-x86-64",
+		"go-viewer-login-race-power-mail-x86-64":    "go-desktop-gates-x86-64",
+		"go-shell-4-gates-x86-64":                   "go-desktop-gates-x86-64",
+		"go-lib-gates-files-x86-64":                 "go-desktop-gates-x86-64",
+		"go-secrets-settings-gates-x86-64":          "go-desktop-gates-x86-64",
+	} {
+		if roots[id] != want {
+			t.Errorf("%s rests on the root %q, want %s", id, roots[id], want)
+		}
+	}
+	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-desktop-gates-x86-64", "go-shell-aarch64", "go-wm-aarch64"} {
+		if root, ok := roots[id]; ok {
+			t.Errorf("%s rests on the root %s, want none", id, root)
+		}
+	}
+}
+
+func distGraph(t *testing.T) packageGraph {
+	t.Helper()
+	g := packageGraph{}
+	err := g.add("nix/go-packages.json", []byte(`{
+  "a/cmd/a": {"imports": ["a/x", "lib/y"]},
+  "a/x": {},
+  "b/cmd/b": {"imports": ["lib/y"]},
+  "c/cmd/c": {"imports": ["c/z"]},
+  "c/z": {},
+  "lib/y": {}
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// The package job whose dist compiles the most packages holds the full
+// entry the others rest on, of equal reach the lesser name; a component
+// that ships no package has no package job.
+func TestThePackageJobsRestOnTheOneWhoseDistCompilesTheMost(t *testing.T) {
+	cfg := Config{
+		Components: map[string]Component{"a": {Package: true}, "b": {Package: true}, "c": {Package: true}, "lib": {}},
+		dist:       map[string][]string{"a": {"a/cmd/a/", "a/goenv.json"}, "b": {"b/cmd/b/"}, "c": {"c/cmd/c/"}},
+	}
+	got, err := cfg.packageCacheBases(distGraph(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"a": "", "b": "a", "c": "a"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("package bases = %v, want %v", got, want)
+	}
+	cfg.dist["a"] = []string{"a/cmd/a/"}
+	cfg.dist["c"] = []string{"c/cmd/c/", "lib/y/"}
+	got, err = cfg.packageCacheBases(distGraph(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"a": "", "b": "a", "c": "a"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("package bases of a and c reaching three packages each = %v, want %v", got, want)
+	}
+	cfg.dist["b"] = []string{"b/cmd/gone/"}
+	if _, err := cfg.packageCacheBases(distGraph(t)); err == nil || !strings.Contains(err.Error(), "b's dist") || !strings.Contains(err.Error(), "b/cmd/gone") {
+		t.Errorf("a dist package the graph lacks = %v, want an error naming the component and the package", err)
+	}
+	if got, err := (Config{Components: map[string]Component{"lib": {}}}).packageCacheBases(distGraph(t)); err != nil || len(got) != 0 {
+		t.Errorf("package bases without a packaged component = %v, %v, want none", got, err)
+	}
+}
+
+func TestTheRepositorysPackageJobsRestOnShells(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := readPackageGraph(repository(), cfg.Components)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := cfg.packageCacheBases(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range cfg.Components {
+		want, packaged := "shell", c.Package
+		if name == "shell" {
+			want = ""
+		}
+		if base, ok := got[name]; ok != packaged || ok && base != want {
+			t.Errorf("%s's package job rests on %q (listed %v), want %q", name, base, ok, want)
+		}
+	}
+}
+
 func TestARegroupedGoJobRestoresTheCacheSharingTheMostOfItsTargets(t *testing.T) {
 	entries := []CacheEntry{
 		cacheEntry(1, "go-Linux-X64-go-ui-1-ui-2-polkit-x86-64-100-1", 0),
 		cacheEntry(2, "go-Linux-X64-go-ui-2-polkit-x86-64-200-1", 10),
 	}
-	got := testConfig.cachePlan(entries, mainRef, mainRef).Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]
+	got := testConfig.cachePlan(entries, mainRef, mainRef, nil).Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]
 	if want := entries[0].Key; got != want {
 		t.Errorf("fallback = %q, want %q, which holds two of its targets, over the newer one holding one", got, want)
 	}
@@ -184,12 +377,12 @@ func TestARegroupedGoJobRestoresTheCacheSharingTheMostOfItsTargets(t *testing.T)
 func TestARaceSuiteOutranksGatesTargetsAndAComponentOutranksNone(t *testing.T) {
 	race := cacheEntry(1, "go-Linux-X64-go-lib-race-x86-64-100-1", 0)
 	gates := cacheEntry(2, "go-Linux-X64-go-ui-2-x86-64-200-1", 10)
-	if got := testConfig.cachePlan([]CacheEntry{race, gates}, mainRef, mainRef).Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]; got != race.Key {
+	if got := testConfig.cachePlan([]CacheEntry{race, gates}, mainRef, mainRef, nil).Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]; got != race.Key {
 		t.Errorf("fallback = %q, want the race suite's %q over the newer gates part", got, race.Key)
 	}
 	component := cacheEntry(3, "go-Linux-X64-go-ui-4-x86-64-100-1", 0)
 	unrelated := cacheEntry(4, "go-Linux-X64-go-polkit-x86-64-200-1", 10)
-	if got := testConfig.cachePlan([]CacheEntry{component, unrelated}, mainRef, mainRef).Fallbacks["go-ui-3-x86-64"]; got != component.Key {
+	if got := testConfig.cachePlan([]CacheEntry{component, unrelated}, mainRef, mainRef, nil).Fallbacks["go-ui-3-x86-64"]; got != component.Key {
 		t.Errorf("fallback = %q, want %q, another part of ui, over the newer polkit cache", got, component.Key)
 	}
 }
@@ -200,7 +393,7 @@ func TestAGoJobSharingNothingRestoresTheNewestGoJobCacheOfItsRunnerOnly(t *testi
 	arm := cacheEntry(3, "go-Linux-ARM64-go-polkit-aarch64-300-1", 20)
 	component := cacheEntry(4, "go-Linux-X64-ui-gpu-x86-64-300-1", 30)
 	pkg := cacheEntry(5, "go-Linux-X64-package-wm-300-1", 30)
-	got := testConfig.cachePlan([]CacheEntry{older, newer, arm, component, pkg}, mainRef, mainRef)
+	got := testConfig.cachePlan([]CacheEntry{older, newer, arm, component, pkg}, mainRef, mainRef, nil)
 	if f := got.Fallbacks["go-ui-3-x86-64"]; f != newer.Key {
 		t.Errorf("x86_64 fallback = %q, want the newest x86_64 Go job cache %q", f, newer.Key)
 	}
@@ -213,14 +406,14 @@ func TestEqualCandidatesResolveToTheLesserKeyWhateverTheirOrder(t *testing.T) {
 	a := cacheEntry(1, "go-Linux-X64-go-polkit-x86-64-100-1", 0)
 	b := cacheEntry(2, "go-Linux-X64-go-login-x86-64-100-1", 0)
 	for _, entries := range [][]CacheEntry{{a, b}, {b, a}} {
-		if got := testConfig.cachePlan(entries, mainRef, mainRef).Fallbacks["go-ui-3-x86-64"]; got != b.Key {
+		if got := testConfig.cachePlan(entries, mainRef, mainRef, nil).Fallbacks["go-ui-3-x86-64"]; got != b.Key {
 			t.Errorf("fallback from %v = %q, want the lesser key %q", entries, got, b.Key)
 		}
 	}
 }
 
 func TestAGoJobWithoutAnyCacheOfItsRunnerHasNoFallback(t *testing.T) {
-	got := testConfig.cachePlan([]CacheEntry{cacheEntry(1, "go-Linux-ARM64-go-polkit-aarch64-100-1", 0)}, mainRef, mainRef)
+	got := testConfig.cachePlan([]CacheEntry{cacheEntry(1, "go-Linux-ARM64-go-polkit-aarch64-100-1", 0)}, mainRef, mainRef, nil)
 	if f, ok := got.Fallbacks["go-ui-3-x86-64"]; ok {
 		t.Errorf("fallback = %q, want none", f)
 	}
@@ -237,7 +430,7 @@ func TestOnlyUnrestoredCachesOfNoCurrentGoJobOnTheRunsRefAreStale(t *testing.T) 
 		cacheEntry(7, "go-Linux-X64-package-wm-90-1", -10),
 		{ID: 8, Key: "go-Linux-X64-go-polkit-x86-64-90-1", Ref: "refs/pull/7/merge", CreatedAt: cacheEpoch},
 	}
-	got := testConfig.cachePlan(entries, mainRef, mainRef)
+	got := testConfig.cachePlan(entries, mainRef, mainRef, nil)
 	if f := got.Fallbacks["go-lib-gates-x86-64"]; f != entries[3].Key {
 		t.Errorf("go-lib-gates-x86-64 falls back to %q, want %q", f, entries[3].Key)
 	}
@@ -247,7 +440,7 @@ func TestOnlyUnrestoredCachesOfNoCurrentGoJobOnTheRunsRefAreStale(t *testing.T) 
 }
 
 func TestNoCacheIsStaleWhenThereAreNone(t *testing.T) {
-	got := testConfig.cachePlan(nil, mainRef, mainRef)
+	got := testConfig.cachePlan(nil, mainRef, mainRef, nil)
 	data, err := json.Marshal(got.Stale)
 	if err != nil {
 		t.Fatal(err)
@@ -257,18 +450,22 @@ func TestNoCacheIsStaleWhenThereAreNone(t *testing.T) {
 	}
 }
 
-func TestTheFallbackAndTheBaseJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
+func TestTheFallbackTheBaseAndTheRootJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
 	p := plan(testConfig, []string{"lib", "ui"}, nil)
 	jobs := withCaches(p.Jobs, CachePlan{
 		Fallbacks: map[string]string{"go-ui-3-x86-64": "go-Linux-X64-go-ui-4-x86-64-1-1"},
 		Bases:     map[string]string{"go-lib-gates-x86-64": "go-ui-3-x86-64"},
+		Roots:     map[string]string{"go-ui-1-ui-2-lib-race-x86-64": "go-lib-gates-x86-64"},
 	})
 	for _, m := range jobs {
 		data, err := json.Marshal(m)
 		if err != nil {
 			t.Fatal(err)
 		}
-		hasFallback, hasBase := strings.Contains(string(data), `"go-cache-fallback"`), strings.Contains(string(data), `"go-cache-base"`)
+		hasFallback, hasBase, hasRoot := strings.Contains(string(data), `"go-cache-fallback"`), strings.Contains(string(data), `"go-cache-base"`), strings.Contains(string(data), `"go-cache-root"`)
+		if want := m.ID == "go-ui-1-ui-2-lib-race-x86-64"; hasRoot != want || want && m.GoCacheRoot != "go-lib-gates-x86-64" {
+			t.Errorf("%s encodes as %s", m.ID, data)
+		}
 		if want := m.ID == "go-ui-3-x86-64"; hasFallback != want || want && m.GoCacheFallback != "go-Linux-X64-go-ui-4-x86-64-1-1" {
 			t.Errorf("%s encodes as %s", m.ID, data)
 		}
@@ -276,7 +473,7 @@ func TestTheFallbackAndTheBaseJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
 			t.Errorf("%s encodes as %s", m.ID, data)
 		}
 	}
-	if p.Jobs[0].GoCacheFallback != "" || p.Jobs[0].GoCacheBase != "" {
+	if p.Jobs[0].GoCacheFallback != "" || p.Jobs[0].GoCacheBase != "" || p.Jobs[0].GoCacheRoot != "" {
 		t.Error("withCaches changed the plan it was given")
 	}
 }
@@ -315,7 +512,7 @@ func TestACacheEntryThatIsIncompleteOrUnknownIsRefused(t *testing.T) {
 func TestOnlyARunOnTheDefaultBranchSavesAndDeletesCaches(t *testing.T) {
 	own := cacheEntry(1, "go-Linux-X64-go-ui-3-x86-64-90-1", -10)
 	stale := cacheEntry(2, "go-Linux-X64-go-gone-x86-64-80-1", -20)
-	onMain := testConfig.cachePlan([]CacheEntry{own, stale}, mainRef, mainRef)
+	onMain := testConfig.cachePlan([]CacheEntry{own, stale}, mainRef, mainRef, nil)
 	if !onMain.Save || !reflect.DeepEqual(onMain.Stale, []CacheEntry{stale}) {
 		t.Errorf("a run on %s plans save %v and stale %v, want it to save and delete %s", mainRef, onMain.Save, onMain.Stale, stale.Key)
 	}
@@ -326,7 +523,7 @@ func TestOnlyARunOnTheDefaultBranchSavesAndDeletesCaches(t *testing.T) {
 			e.Ref = ref
 			entries = append(entries, e)
 		}
-		got := testConfig.cachePlan(entries, ref, mainRef)
+		got := testConfig.cachePlan(entries, ref, mainRef, nil)
 		if got.Save || len(got.Stale) != 0 {
 			t.Errorf("a run on %s plans save %v and stale %v, want it to save and delete nothing", ref, got.Save, got.Stale)
 		}
@@ -488,5 +685,28 @@ func TestThePlanForGitHubNeedsTheCachesBothFullRefsAndBothRepositories(t *testin
 		if err := run(args, io.Discard, noEnv); err == nil || !strings.Contains(err.Error(), "is no repository") {
 			t.Errorf("run(%v) = %v, want the repository refused", args, err)
 		}
+	}
+}
+
+func TestThePlanForGitHubNamesTheBaseOfEveryPackageJob(t *testing.T) {
+	outputs, err := planForGitHub(t, mainRef, ownRepository, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bases map[string]string
+	if err := json.Unmarshal([]byte(outputs["package-cache-bases"]), &bases); err != nil {
+		t.Fatalf("package-cache-bases = %q: %v", outputs["package-cache-bases"], err)
+	}
+	var packages []string
+	if err := json.Unmarshal([]byte(outputs["packages"]), &packages); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range packages {
+		if _, ok := bases[name]; !ok {
+			t.Errorf("package-cache-bases %v has no entry for the package job of %s", bases, name)
+		}
+	}
+	if bases["shell"] != "" || bases["files"] != "shell" {
+		t.Errorf("package-cache-bases = %v, want shell's job holding the full entry and files' resting on it", bases)
 	}
 }

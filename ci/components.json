@@ -1048,5 +1048,8 @@
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files", "mail"],
       ["shell"]
     ]
+  },
+  "go-cache-roots": {
+    "x86_64": ["desktop:gates", "lib:race"]
   }
 }

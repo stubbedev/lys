@@ -132,6 +132,13 @@ type Config struct {
 	ShardedGates []string              `json:"sharded-gates"`
 	StaticGates  []string              `json:"static-gates"`
 	GoJobs       map[Runner][][]Target `json:"go-jobs"`
+	// GoCacheRoots names, for each runner, suites of components whose Go
+	// job's entry the runner's other Go jobs rest on, in the order they
+	// are tried: a job running a root's suite of a component that imports
+	// the root's component restores the first such root's entry first and
+	// leaves it out of its own. Each names a suite a Go job runs of that
+	// component alone.
+	GoCacheRoots map[Runner][]Target `json:"go-cache-roots"`
 	// PackageInputs are the paths a packaged component's archive and
 	// packages are built from, {component} standing for its name, past
 	// what its dist recipe builds: its package jobs run only when a
@@ -155,6 +162,7 @@ type Matrix struct {
 	UserNS          bool   `json:"userns"`
 	GoCacheFallback string `json:"go-cache-fallback,omitempty"`
 	GoCacheBase     string `json:"go-cache-base,omitempty"`
+	GoCacheRoot     string `json:"go-cache-root,omitempty"`
 	// Timeout is the minutes the entry's build may take, past the build
 	// stage's own for the entries that fit it.
 	Timeout int `json:"timeout,omitempty"`
@@ -393,6 +401,7 @@ func validate(cfg Config) error {
 	errs = append(errs, validateGateRunners(cfg)...)
 	errs = append(errs, validateStaticGates(cfg)...)
 	errs = append(errs, validateGoJobs(cfg)...)
+	errs = append(errs, validateCacheRoots(cfg)...)
 	errs = append(errs, validatePackageInputs(cfg)...)
 	return errors.Join(errs...)
 }
@@ -662,6 +671,38 @@ func validateGoJobs(cfg Config) []error {
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		if len(cfg.Components[name].Shards) > 0 && !split[name] {
 			errs = append(errs, fmt.Errorf("%s has shards, but no Go job runs one of its parts", name))
+		}
+	}
+	return errs
+}
+
+func validateCacheRoots(cfg Config) []error {
+	var errs []error
+	for _, r := range slices.Sorted(maps.Keys(cfg.GoCacheRoots)) {
+		if !r.known() {
+			errs = append(errs, fmt.Errorf("go-cache-roots names %q, which is no runner", r))
+			continue
+		}
+		groups := map[string]bool{}
+		for _, job := range cfg.GoJobs[r] {
+			groups[cfg.cacheGroup(job, r)] = true
+		}
+		seen := map[Target]bool{}
+		for _, root := range cfg.GoCacheRoots[r] {
+			c, ok := cfg.Components[root.Component]
+			switch {
+			case !ok:
+				errs = append(errs, fmt.Errorf("go-cache-roots on %s names %s, which is no component", r, root))
+			case root.Part > 0 || root.Suite == "":
+				errs = append(errs, fmt.Errorf("go-cache-roots on %s names %s, not a component's suite such as lib:race", r, root))
+			case !slices.Contains(cfg.suites(c, r), root.Suite):
+				errs = append(errs, fmt.Errorf("go-cache-roots on %s names %s, but %s runs no such suite on %s", r, root, root.Component, r))
+			case !groups[cfg.cacheGroup([]Target{root}, r)]:
+				errs = append(errs, fmt.Errorf("go-cache-roots on %s names %s, but no Go job on %s runs it without other suites or components", r, root, r))
+			case seen[root]:
+				errs = append(errs, fmt.Errorf("go-cache-roots on %s names %s twice", r, root))
+			}
+			seen[root] = true
 		}
 	}
 	return errs

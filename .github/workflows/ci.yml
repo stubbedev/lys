@@ -32,6 +32,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       lanes: ${{ steps.plan.outputs.lanes }}
       packages: ${{ steps.plan.outputs.packages }}
+      package-cache-bases: ${{ steps.plan.outputs.package-cache-bases }}
       push-cache: ${{ steps.plan.outputs.push-cache }}
       save-caches: ${{ steps.plan.outputs.save-caches }}
     steps:
@@ -183,6 +184,7 @@ jobs:
       arches: '[{"runner": "ubuntu-latest", "arch": "x86_64", "deb": "amd64"}]'
       substitute-only: ${{ needs.plan.outputs.push-cache == 'true' }}
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
+      cache-base: ${{ fromJSON(needs.plan.outputs.package-cache-bases)[matrix.component] }}
 
   ci:
     needs: [plan, caches, shells, build, lane, job, package]

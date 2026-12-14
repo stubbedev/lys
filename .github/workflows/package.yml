@@ -23,6 +23,10 @@ on:
         description: Whether the run saves and deletes caches, the plan's save-caches; only a run on the default branch does, whose caches every later run restores.
         required: true
         type: boolean
+      cache-base:
+        description: The packaged component whose package job's Go build cache entry this one restores first and leaves out of its own, the plan's package-cache-bases entry for the component; empty for the one holding the full entry.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -50,6 +54,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: package-${{ inputs.component }}
+          go-cache-base: ${{ inputs.cache-base != '' && format('package-{0}', inputs.cache-base) || '' }}
           go-cache-save: ${{ inputs.save-caches }}
           substitute-only: ${{ inputs.substitute-only }}
       - name: Build the binaries and the archive
@@ -85,7 +90,7 @@ jobs:
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ job.status == 'success' }}
           restored: ${{ steps.setup.outputs.go-cache-restored }}
-          base-files: ${{ steps.setup.outputs.go-cache-base-files }}
+          shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
 
   rpm:
     name: ${{ inputs.component }} / rpm (${{ matrix.arch }})

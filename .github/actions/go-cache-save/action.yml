@@ -12,8 +12,9 @@ description: >-
   for its fallback or an earlier whole entry next run, so it saves nothing. A
   job that used no entry, as one whose dev shell did not evaluate, saves
   nothing and deletes nothing, so the warm entries stay for the next run. A
-  job resting on its cache group's owner leaves the files of the owner's
-  entry out of its own, which holds only what it compiled beyond them. Once
+  job resting on its runner's root or its cache group's owner leaves the
+  files of their entries out of its own, which holds only what it compiled
+  beyond them. Once
   the saved entry is on this ref, the job's older entries on it are deleted; when it is not, the
   save failed, nothing is deleted and the step fails. A job that restored and
   compiled no Go has no cache directory and saves nothing. The plan job deletes
@@ -43,8 +44,8 @@ inputs:
   restored:
     description: The setup action's go-cache-restored output.
     required: true
-  base-files:
-    description: The setup action's go-cache-base-files output.
+  shared-files:
+    description: The setup action's go-cache-shared-files output.
     required: true
 
 runs:
@@ -57,7 +58,7 @@ runs:
         MARKED: ${{ inputs.marked }}
         COMPLETED: ${{ inputs.completed }}
         RESTORED: ${{ inputs.restored }}
-        BASE_FILES: ${{ inputs.base-files }}
+        SHARED_FILES: ${{ inputs.shared-files }}
       run: .github/actions/go-cache-save/trim
 
     - if: steps.trim.outputs.save == 'true'

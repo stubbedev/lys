@@ -26,7 +26,11 @@ type CachePlan struct {
 	Save      bool
 	Fallbacks map[string]string
 	Bases     map[string]string
-	Stale     []CacheEntry
+	Roots     map[string]string
+	// PackageBases maps each packaged component to the one whose package
+	// job's entry its own package job rests on, "" for that one itself.
+	PackageBases map[string]string
+	Stale        []CacheEntry
 }
 
 var (
@@ -74,7 +78,10 @@ func (cfg Config) goJobIDs() map[string]goJobOf {
 	return ids
 }
 
-func (cfg Config) cachePlan(entries []CacheEntry, ref, defaultRef string) CachePlan {
+// cachePlan is what the run's Go jobs restore, save and delete, with
+// imports the components each component imports, which decide the jobs
+// resting on a root of go-cache-roots.
+func (cfg Config) cachePlan(entries []CacheEntry, ref, defaultRef string, imports map[string][]string) CachePlan {
 	var caches []jobCache
 	saved := map[string]bool{}
 	replaced := superseded(entries)
@@ -87,7 +94,7 @@ func (cfg Config) cachePlan(entries []CacheEntry, ref, defaultRef string) CacheP
 		saved[m[1]] = true
 	}
 	jobs := cfg.goJobIDs()
-	p := CachePlan{Save: ref == defaultRef, Fallbacks: map[string]string{}, Bases: cfg.cacheBases(), Stale: []CacheEntry{}}
+	p := CachePlan{Save: ref == defaultRef, Fallbacks: map[string]string{}, Bases: cfg.cacheBases(), Roots: cfg.cacheRoots(imports), Stale: []CacheEntry{}}
 	pinned := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(jobs)) {
 		if _, based := p.Bases[id]; saved[id] || based {
@@ -161,6 +168,19 @@ func superseded(entries []CacheEntry) map[int64]bool {
 // beyond it.
 func (cfg Config) cacheBases() map[string]string {
 	bases := map[string]string{}
+	for id, owner := range cfg.groupOwners() {
+		if id != owner {
+			bases[id] = owner
+		}
+	}
+	return bases
+}
+
+// groupOwners maps each Go job to the owner of its cache group, the job of
+// the group reaching furthest, of equal reach the lesser id; an owner maps
+// to itself.
+func (cfg Config) groupOwners() map[string]string {
+	owners := map[string]string{}
 	for _, r := range runners {
 		groups := map[string][]string{}
 		reach := map[string]int{}
@@ -173,13 +193,48 @@ func (cfg Config) cacheBases() map[string]string {
 		for _, ids := range groups {
 			owner := slices.MaxFunc(ids, func(a, b string) int { return cmp.Or(cmp.Compare(reach[a], reach[b]), strings.Compare(b, a)) })
 			for _, id := range ids {
-				if id != owner {
-					bases[id] = owner
+				owners[id] = owner
+			}
+		}
+	}
+	return owners
+}
+
+// cacheRoots maps each Go job to the owner of the cache group of the first
+// root its runner's go-cache-roots name that the job runs the suite of on
+// a component importing the root's component: the job restores that entry
+// before its group's base and its own, and leaves it out of its own. The
+// compiled packages of a component every other one imports (lib's race
+// build, desktop's gates) are in nearly every job's entry otherwise. The
+// jobs of a root's own group rest on its owner as their base alone.
+func (cfg Config) cacheRoots(imports map[string][]string) map[string]string {
+	owners := cfg.groupOwners()
+	roots := map[string]string{}
+	for _, r := range runners {
+		ownerOf := map[string]string{}
+		for _, job := range cfg.GoJobs[r] {
+			ownerOf[cfg.cacheGroup(job, r)] = owners[goJobID(job, r)]
+		}
+		for _, job := range cfg.GoJobs[r] {
+			id := goJobID(job, r)
+			for _, root := range cfg.GoCacheRoots[r] {
+				owner := ownerOf[cfg.cacheGroup([]Target{root}, r)]
+				if owners[id] != owner && cfg.runsAnImporter(job, root, r, imports) {
+					roots[id] = owner
+					break
 				}
 			}
 		}
 	}
-	return bases
+	return roots
+}
+
+// runsAnImporter reports whether job runs root's suite on r of a component
+// importing root's component.
+func (cfg Config) runsAnImporter(job []Target, root Target, r Runner, imports map[string][]string) bool {
+	return slices.ContainsFunc(job, func(t Target) bool {
+		return slices.Contains(imports[t.Component], root.Component) && slices.Contains(cfg.targetSuites(t, r), root.Suite)
+	})
 }
 
 // cacheGroup names what a Go job on r compiles: the suites it runs of each
@@ -187,16 +242,65 @@ func (cfg Config) cacheBases() map[string]string {
 func (cfg Config) cacheGroup(job []Target, r Runner) string {
 	var runs []string
 	for _, t := range job {
-		ss := []Suite{t.Suite}
-		if t.Suite == "" {
-			ss = cfg.suites(cfg.Components[t.Component], r)
-		}
-		for _, s := range ss {
+		for _, s := range cfg.targetSuites(t, r) {
 			runs = append(runs, t.Component+":"+string(s))
 		}
 	}
 	slices.Sort(runs)
 	return strings.Join(slices.Compact(runs), " ")
+}
+
+// targetSuites are the suites t runs on r: the one it names, or every
+// suite its component has there.
+func (cfg Config) targetSuites(t Target, r Runner) []Suite {
+	if t.Suite != "" {
+		return []Suite{t.Suite}
+	}
+	return cfg.suites(cfg.Components[t.Component], r)
+}
+
+// packageCacheBases maps each packaged component to the one whose package
+// job holds the full entry the package jobs share, "" for that one: the
+// component whose dist compiles the most packages of g, of equal reach the
+// lesser name. Every dist compiles with the same Go and flags, so lys-shell's
+// holds nearly all the others compile, and each other package job saves
+// only what it compiles beyond it.
+func (cfg Config) packageCacheBases(g packageGraph) (map[string]string, error) {
+	reach := map[string]int{}
+	known := map[string][]string{}
+	var packaged []string
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		if !cfg.Components[name].Package {
+			continue
+		}
+		compiled := map[string]bool{}
+		for _, input := range cfg.dist[name] {
+			dir, isPackage := strings.CutSuffix(input, "/")
+			if !isPackage {
+				continue
+			}
+			deps, err := g.deps(dir, known)
+			if err != nil {
+				return nil, fmt.Errorf("the packages %s's dist compiles: %w", name, err)
+			}
+			compiled[dir] = true
+			for _, d := range deps {
+				compiled[d] = true
+			}
+		}
+		reach[name] = len(compiled)
+		packaged = append(packaged, name)
+	}
+	bases := map[string]string{}
+	if len(packaged) == 0 {
+		return bases, nil
+	}
+	owner := slices.MaxFunc(packaged, func(a, b string) int { return cmp.Or(cmp.Compare(reach[a], reach[b]), strings.Compare(b, a)) })
+	for _, name := range packaged {
+		bases[name] = owner
+	}
+	bases[owner] = ""
+	return bases, nil
 }
 
 // jobReach orders the jobs of one cache group by how much of it they
@@ -259,6 +363,7 @@ func withCaches(jobs []Matrix, c CachePlan) []Matrix {
 	for i := range out {
 		out[i].GoCacheFallback = c.Fallbacks[out[i].ID]
 		out[i].GoCacheBase = c.Bases[out[i].ID]
+		out[i].GoCacheRoot = c.Roots[out[i].ID]
 	}
 	return out
 }

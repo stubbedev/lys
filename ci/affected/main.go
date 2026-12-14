@@ -96,7 +96,18 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *caches, err)
 	}
-	c := cfg.cachePlan(entries, *cacheRef, *defaultRef)
+	graph, err := readPackageGraph(tree, cfg.Components)
+	if err != nil {
+		return err
+	}
+	imports, err := graph.componentImports()
+	if err != nil {
+		return err
+	}
+	c := cfg.cachePlan(entries, *cacheRef, *defaultRef, imports)
+	if c.PackageBases, err = cfg.packageCacheBases(graph); err != nil {
+		return err
+	}
 	p.Jobs = withCaches(p.Jobs, c)
 	return writeGitHub(getenv("GITHUB_OUTPUT"), p, c, push)
 }
@@ -218,6 +229,15 @@ func git(root string, args ...string) ([]byte, error) {
 // imports included, as the Go package graphs the components name record
 // them.
 func componentImports(tree fs.FS, components map[string]Component) (map[string][]string, error) {
+	graph, err := readPackageGraph(tree, components)
+	if err != nil {
+		return nil, err
+	}
+	return graph.componentImports()
+}
+
+// readPackageGraph is the Go package graph the components name.
+func readPackageGraph(tree fs.FS, components map[string]Component) (packageGraph, error) {
 	graph := packageGraph{}
 	for _, name := range slices.Sorted(maps.Keys(components)) {
 		path := components[name].GoPackages
@@ -232,7 +252,7 @@ func componentImports(tree fs.FS, components map[string]Component) (map[string][
 			return nil, err
 		}
 	}
-	return graph.componentImports()
+	return graph, nil
 }
 
 type packageGraph gograph.Graph
@@ -347,7 +367,7 @@ func writeGitHub(path string, p Plan, c CachePlan, push bool) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
+	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"package-cache-bases", c.PackageBases}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

@@ -55,6 +55,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: ${{ !matrix.kvm && matrix.id || '' }}
           go-cache-fallback: ${{ matrix.go-cache-fallback }}
+          go-cache-root: ${{ matrix.go-cache-root }}
           go-cache-base: ${{ matrix.go-cache-base }}
           go-cache-save: ${{ inputs.save-caches }}
           substitute-only: ${{ inputs.substitute-only }}
@@ -84,4 +85,4 @@ jobs:
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ steps.command.outcome == 'success' }}
           restored: ${{ steps.setup.outputs.go-cache-restored }}
-          base-files: ${{ steps.setup.outputs.go-cache-base-files }}
+          shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
