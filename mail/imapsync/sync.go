@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -37,7 +38,8 @@ var (
 	}
 	messageOptions = &imap.FetchOptions{
 		UID: true, Flags: true, Envelope: true, InternalDate: true, RFC822Size: true,
-		BodySection: []*imap.FetchItemBodySection{headerSection, textSection},
+		BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
+		BodySection:   []*imap.FetchItemBodySection{headerSection, textSection},
 	}
 )
 
@@ -311,6 +313,23 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 	return nil
 }
 
+func carriesFiles(bs imap.BodyStructure) bool {
+	found := false
+	bs.Walk(func(_ []int, part imap.BodyStructure) bool {
+		p, ok := part.(*imap.BodyStructureSinglePart)
+		found = found || ok && isFile(p)
+		return !found
+	})
+	return found
+}
+
+func isFile(p *imap.BodyStructureSinglePart) bool {
+	if d := p.Disposition(); d != nil && strings.EqualFold(d.Value, "attachment") {
+		return true
+	}
+	return !strings.EqualFold(p.Type, "text") && p.ID == ""
+}
+
 func excerptInput(head, text []byte) []byte {
 	raw := make([]byte, 0, len(head)+len(text)+4)
 	raw = append(raw, head...)
@@ -351,13 +370,17 @@ func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSe
 	}
 	msgs := make([]store.NewMessage, len(bufs))
 	for i, b := range bufs {
+		if b.BodyStructure == nil {
+			return nil, e.fail(f.Name, "fetch messages "+set.String(), fmt.Errorf("the server sent uid %d without its body structure", b.UID))
+		}
 		msgs[i] = store.NewMessage{
-			UID:      store.UID(b.UID),
-			Flags:    flagsOf(b.Flags),
-			Size:     b.RFC822Size,
-			Envelope: envelope.FromIMAP(b.Envelope, b.InternalDate, b.FindBodySection(headerSection)),
-			Snippet:  envelope.Text(excerpts[i], snippetRunes),
-			Text:     excerpts[i],
+			UID:         store.UID(b.UID),
+			Flags:       flagsOf(b.Flags),
+			Size:        b.RFC822Size,
+			Envelope:    envelope.FromIMAP(b.Envelope, b.InternalDate, b.FindBodySection(headerSection)),
+			Snippet:     envelope.Text(excerpts[i], snippetRunes),
+			Text:        excerpts[i],
+			Attachments: carriesFiles(b.BodyStructure),
 		}
 	}
 	ids, err := e.cfg.Store.AddMessages(ctx, f.ID, msgs)
@@ -366,7 +389,7 @@ func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSe
 	}
 	out := make([]store.Summary, len(msgs))
 	for i, m := range msgs {
-		out[i] = store.Summary{ID: ids[i], Date: m.Envelope.Date, From: m.Envelope.From, Subject: m.Envelope.Subject, Snippet: m.Snippet, Flags: m.Flags}
+		out[i] = store.Summary{ID: ids[i], Date: m.Envelope.Date, From: m.Envelope.From, Subject: m.Envelope.Subject, Snippet: m.Snippet, Flags: m.Flags, Attachments: m.Attachments}
 	}
 	return out, nil
 }

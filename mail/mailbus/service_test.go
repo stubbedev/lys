@@ -217,7 +217,8 @@ func newFixture(t *testing.T) *fixture {
 				From: envelope.Address{Name: "Grace", Addr: "grace@navy.example"}, Subject: fmt.Sprintf("subject %d", i),
 				Recipients: envelope.Recipients{To: []envelope.Address{{Name: "Ada", Addr: "ada@example.org"}}},
 			},
-			Snippet: fmt.Sprintf("snippet %d", i),
+			Snippet:     fmt.Sprintf("snippet %d", i),
+			Attachments: i == 3,
 		})
 	}
 	ids, err := st.AddMessages(ctx, inboxID, msgs)
@@ -305,8 +306,8 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("newest unread %+v", got)
 	}
-	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}}
-	if fmt.Sprint(got[0]) != fmt.Sprint(want) || got[1].Subject != "subject 1" {
+	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), Account: "work", FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}, Attachments: true}
+	if fmt.Sprint(got[0]) != fmt.Sprint(want) || got[1].Subject != "subject 1" || got[1].Attachments {
 		t.Fatalf("newest unread %+v, want first %+v", got, want)
 	}
 	for name, args := range map[string][]any{
@@ -476,12 +477,12 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 	want := map[string]string{
 		"Accounts":          "->a(sssss)",
 		"Folders":           "s->a(sssu)",
-		"NewestUnread":      "ssu->a(xxxsssssas)",
+		"NewestUnread":      "ssu->a(xxxsssssasb)",
 		"Envelope":          "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
 		"Body":              "x->(ssa(sssx))",
-		"Page":              "ss(xx)u->a(xxxsssssas)",
-		"Inboxes":           "(xx)u->a(xxxsssssas)",
-		"Thread":            "xu->a(xxxsssssas)",
+		"Page":              "ss(xx)u->a(xxxsssssasb)",
+		"Inboxes":           "(xx)u->a(xxxsssssasb)",
+		"Thread":            "xu->a(xxxsssssasb)",
 		"Display":           "x->hasa(sssx)",
 		"DisplayWithRemote": "x->hasa(sssx)",
 		"Attachment":        "xs->h",
@@ -489,7 +490,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Flag":              "axb->",
 		"Move":              "axs->a(xs)",
 		"MoveTo":            "axs->a(xs)",
-		"Search":            "sxu->a(xxxsssssas)",
+		"Search":            "sxu->a(xxxsssssasb)",
 		"Addresses":         "su->a(ss)",
 		"ByMessageID":       "s->x",
 		"MarkRead":          "axb->",
@@ -502,7 +503,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"SaveDraft":         "(ssa(ss)a(ss)a(ss)ssxxa(xs)a(ssh))->xa(xs)as",
 		"Draft":             "x->(ssa(ss)a(ss)a(ss)ssxxa(xs)a(ssh))a(sssx)",
 		"CountsChanged":     "ssu",
-		"NewMail":           "ssa(xxxsssssas)",
+		"NewMail":           "ssa(xxxsssssasb)",
 		"AccountChanged":    "sss",
 		"AccountsChanged":   "a(sssss)",
 	}

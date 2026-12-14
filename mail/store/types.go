@@ -43,12 +43,13 @@ func (f Flags) With(flag Flags, set bool) Flags {
 }
 
 type NewMessage struct {
-	UID      UID
-	Flags    Flags
-	Size     int64
-	Envelope envelope.Envelope
-	Snippet  string
-	Text     string
+	UID         UID
+	Flags       Flags
+	Size        int64
+	Envelope    envelope.Envelope
+	Snippet     string
+	Text        string
+	Attachments bool
 }
 
 type FlagUpdate struct {
@@ -85,6 +86,7 @@ type Summary struct {
 	Subject     string
 	Snippet     string
 	Flags       Flags
+	Attachments bool
 }
 
 type Message struct {

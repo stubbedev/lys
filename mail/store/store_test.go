@@ -792,7 +792,8 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	}
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
-	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-1)} {
+	addresses := slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.schema, "CREATE TABLE addresses") })
+	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -822,5 +823,42 @@ func TestByMessageIDFindsTheFirstCopyOfAMessageAndNoOther(t *testing.T) {
 	}
 	if _, err := s.ByMessageID(ctx, "c@x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown Message-ID: %v", err)
+	}
+}
+
+func TestASummarySaysWhetherItsMessageCarriesAttachments(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	inbox := folderOf(t, s, "work", "INBOX")
+	with := message(1, 0, "with@x")
+	with.Attachments = true
+	ids := add(t, s, inbox, with, message(2, 0, "without@x"))
+	want := map[MessageID]bool{ids[0]: true, ids[1]: false}
+	page, err := s.Page(ctx, inbox.ID, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := s.Search(ctx, "body", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, list := range map[string][]Summary{"a page": page, "a search": found} {
+		if len(list) != len(want) {
+			t.Fatalf("%s lists %d messages, want %d", what, len(list), len(want))
+		}
+		for _, m := range list {
+			if m.Attachments != want[m.ID] {
+				t.Errorf("%s says message %d carries attachments: %v, want %v", what, m.ID, m.Attachments, want[m.ID])
+			}
+		}
+	}
+	for id, w := range want {
+		m, err := s.Message(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Attachments != w {
+			t.Errorf("message %d carries attachments: %v, want %v", id, m.Attachments, w)
+		}
 	}
 }

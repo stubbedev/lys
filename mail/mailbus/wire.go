@@ -32,6 +32,7 @@ func summary(m store.Summary) mailapi.Summary {
 	return mailapi.Summary{
 		ID: int64(m.ID), Thread: int64(m.Thread), Date: m.Date.Unix(), Account: m.AccountName,
 		FromName: m.From.Name, FromAddr: m.From.Addr, Subject: m.Subject, Snippet: m.Snippet, Flags: flags(m.Flags),
+		Attachments: m.Attachments,
 	}
 }
 

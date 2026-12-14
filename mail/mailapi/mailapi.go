@@ -92,15 +92,16 @@ type Folder struct {
 }
 
 type Summary struct {
-	ID       int64
-	Thread   int64
-	Date     int64
-	Account  string
-	FromName string
-	FromAddr string
-	Subject  string
-	Snippet  string
-	Flags    []Flag
+	ID          int64
+	Thread      int64
+	Date        int64
+	Account     string
+	FromName    string
+	FromAddr    string
+	Subject     string
+	Snippet     string
+	Flags       []Flag
+	Attachments bool
 }
 
 type Address struct {

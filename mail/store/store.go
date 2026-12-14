@@ -55,7 +55,7 @@ const (
 	messageByUIDSQL = `SELECT id FROM messages WHERE folder = ? AND uid = ?`
 	idsByUIDSQL     = `SELECT uid, id FROM messages WHERE folder = ? AND uid IN (SELECT value FROM json_each(?))`
 	messageAddSQL   = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
-		subject, recipients, snippet, size, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+		subject, recipients, snippet, size, flags, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	messageTextSQL  = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
 	messageFlagsSQL = `UPDATE messages SET flags = ? WHERE folder = ? AND uid = ?`
 	messageDropSQL  = `DELETE FROM messages WHERE folder = ? AND uid = ?`
@@ -63,7 +63,7 @@ const (
 	uidMinSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
 	uidMaxSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
-	summaryColumns  = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags`
+	summaryColumns  = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
 	summaryAccount  = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
 	summaryFrom     = ` FROM messages m` + summaryAccount
 	newestUnreadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ? AND m.seen = 0
@@ -477,7 +477,7 @@ func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (Messag
 	var id MessageID
 	if err := tx.QueryRowContext(ctx, messageAddSQL, f.ID, uint32(m.UID), thread, e.MessageID, e.InReplyTo,
 		e.Date.Unix(), e.From.Name, e.From.Addr, e.Subject, string(recipients), m.Snippet, m.Size,
-		uint8(m.Flags&flagsMask)).Scan(&id); err != nil {
+		uint8(m.Flags&flagsMask), m.Attachments).Scan(&id); err != nil {
 		return 0, err
 	}
 	sender := strings.TrimSpace(e.From.Name + " " + e.From.Addr)
@@ -560,7 +560,7 @@ func scanSummaries(rows *sql.Rows) ([]Summary, error) {
 		var m Summary
 		var date int64
 		var flags uint8
-		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags); err != nil {
+		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags, &m.Attachments); err != nil {
 			return nil, err
 		}
 		m.Date, m.Flags = time.Unix(date, 0).UTC(), Flags(flags)
@@ -648,7 +648,7 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	var uid uint32
 	var recipients string
 	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr,
-		&m.Subject, &m.Snippet, &flags, &m.Account, &m.Folder, &m.FolderName, &uid, &m.MessageID, &m.InReplyTo,
+		&m.Subject, &m.Snippet, &flags, &m.Attachments, &m.Account, &m.Folder, &m.FolderName, &uid, &m.MessageID, &m.InReplyTo,
 		&m.Size, &recipients)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Message{}, fmt.Errorf("message %d: %w", id, ErrNotFound)

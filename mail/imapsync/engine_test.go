@@ -600,3 +600,47 @@ func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
 		t.Fatalf("an operation on a stopped engine: %v", err)
 	}
 }
+
+func multipart(subject, id, kind string, parts ...string) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "From: Grace <grace@navy.example>\r\nTo: Ada <ada@example.org>\r\nSubject: %s\r\nMessage-ID: <%s>\r\n", subject, id)
+	fmt.Fprintf(&b, "Date: Mon, 02 Mar 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/%s; boundary=b\r\n\r\n", kind)
+	for _, p := range parts {
+		fmt.Fprintf(&b, "--b\r\n%s\r\n", p)
+	}
+	b.WriteString("--b--\r\n")
+	return []byte(b.String())
+}
+
+func TestASyncedMessageSaysWhetherItCarriesFiles(t *testing.T) {
+	const text = "Content-Type: text/plain; charset=utf-8\r\n\r\nthe text"
+	srv := imaptest.Start(t)
+	admin := srv.Admin()
+	carries := map[string]bool{
+		"plain":       false,
+		"alternative": false,
+		"inline":      false,
+		"attached":    true,
+		"unnamed pdf": true,
+	}
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("plain", "p@x", "", "just text"))
+	imaptest.Append(t, admin, account.Inbox, multipart("alternative", "alt@x", "alternative", text, "Content-Type: text/html; charset=utf-8\r\n\r\n<p>the text</p>"))
+	imaptest.Append(t, admin, account.Inbox, multipart("inline", "in@x", "related", "Content-Type: text/html\r\n\r\n<img src=\"cid:logo@x\">", "Content-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\n\r\npng"))
+	imaptest.Append(t, admin, account.Inbox, multipart("attached", "att@x", "mixed", text, "Content-Type: text/plain\r\nContent-Disposition: attachment; filename=notes.txt\r\n\r\nnotes"))
+	imaptest.Append(t, admin, account.Inbox, multipart("unnamed pdf", "pdf@x", "mixed", text, "Content-Type: application/pdf\r\n\r\n%PDF-1.4"))
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f.start(t)
+	f.events.online(t)
+	page, err := f.store.Page(context.Background(), f.folder(t, account.Inbox).ID, nil, store.MaxPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != len(carries) {
+		t.Fatalf("the inbox holds %d messages, want %d", len(page), len(carries))
+	}
+	for _, m := range page {
+		if want := carries[m.Subject]; m.Attachments != want {
+			t.Errorf("%q carries files: %v, want %v", m.Subject, m.Attachments, want)
+		}
+	}
+}
