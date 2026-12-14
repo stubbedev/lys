@@ -185,6 +185,39 @@
       "strings"
     ]
   },
+  "ci/issueforms": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/srcroot"
+    ],
+    "external": [
+      "bytes",
+      "embed",
+      "encoding/json",
+      "errors",
+      "flag",
+      "fmt",
+      "go.yaml.in/yaml/v3",
+      "io",
+      "io/fs",
+      "maps",
+      "os",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings",
+      "text/template"
+    ],
+    "embeds": [
+      "ci/issueforms/templates"
+    ],
+    "testExternal": [
+      "strconv",
+      "testing",
+      "testing/fstest"
+    ]
+  },
   "ci/licenses": {
     "imports": [
       "ci/internal/justfile",
