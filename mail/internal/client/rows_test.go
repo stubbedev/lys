@@ -2,6 +2,7 @@ package client
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -95,4 +96,23 @@ func TestMessagesArrivingAtTheTopOrArchivedFromTheMiddleLeaveEachRowShowingItsOw
 		t.Fatalf("after archiving Kernel the inbox lists %q", got)
 	}
 	hs.showsOwnMessages(t, "after archiving from the middle")
+}
+
+// A message that carries files is marked with a paper clip on its row,
+// and its row says so to a screen reader; one that carries none is not.
+func TestAMessageWithAttachmentsIsMarkedOnItsRow(t *testing.T) {
+	f := twoAccounts(t)
+	f.lists[FolderOf("home", mailapi.Inbox)][0].Attachments = true
+	hs := newHarness(t, f)
+	hs.start()
+	hs.run(func() {
+		for _, r := range hs.c.messages.rows {
+			row := hs.c.messages.row(r)
+			marks := treetest.WithClass(row, "mail-attachments-mark")
+			says := strings.Contains(rowReading(row), "Has attachments")
+			if want := r.Subject == "Dinner"; (len(marks) == 1) != want || says != want {
+				t.Errorf("%q is marked %d times, reads as carrying files: %v; want marked: %v", r.Subject, len(marks), says, want)
+			}
+		}
+	})
 }

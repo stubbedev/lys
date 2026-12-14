@@ -297,21 +297,12 @@ func (m *composer) tookEscape() bool {
 }
 
 // revealButton is the small button beside To that shows a hidden row.
-func (m *composer) revealButton(label, tip string, do func()) *widget.Button {
+func (m *composer) revealButton(label string, a composerAction) *widget.Button {
 	b := widget.NewButton(widget.NewLabel(m.cfg.face(styling.Body), label, 0), 0, 0)
 	b.AddClass(css.Flat, "mail-compose-reveal")
-	b.SetTooltip(tip)
-	b.SetAccessibleName(tip)
-	b.OnClick = do
-	return b
-}
-
-func (m *composer) button(icon, key string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewButtonContent(m.cfg.face(styling.Body), icon, locale.T().Get(key)), 0, 0)
-	b.AddClass(css.Flat)
-	b.SetTooltip(locale.T().Get(key + "-tooltip"))
-	b.SetAccessibleName(locale.T().Get(key))
-	b.OnClick = do
+	b.SetTooltip(a.tooltip())
+	b.SetAccessibleName(a.tooltip())
+	b.OnClick = func() { a.do(m) }
 	return b
 }
 
@@ -350,8 +341,8 @@ func (m *composer) open(p prepared) {
 	m.text.SetText(p.text)
 	m.text.OnChanged = m.mark
 	m.heading.SetText(m.title())
-	m.cc.button = m.revealButton(t.Get("mail-field-cc"), t.Get("mail-compose-cc-tooltip"), func() { m.want(m.cc) })
-	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), t.Get("mail-compose-bcc-tooltip"), func() { m.want(m.bcc) })
+	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
+	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
 	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0)}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
@@ -420,7 +411,7 @@ func (m *composer) header() *widget.Box {
 	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
 	m.status.AddClass("mail-compose-status", css.DimLabel)
 	h.AppendAligned(m.status, false, widget.AlignCenter)
-	h.AppendAligned(m.iconButton(removeIcon, locale.T().Get("mail-close"), locale.T().Get("mail-compose-close-tooltip"), m.close), false, widget.AlignCenter)
+	h.AppendAligned(m.iconButton(removeIcon, locale.T().Get("mail-close"), closeKeys.tooltip(), m.close), false, widget.AlignCenter)
 	return h
 }
 
@@ -428,12 +419,14 @@ func (m *composer) header() *widget.Box {
 func (m *composer) footer() *widget.Box {
 	f := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
 	f.AddClass("mail-compose-footer")
-	send := m.button(sendIcon, "mail-compose-send", m.send)
-	send.RemoveClass(css.Flat)
+	send := widget.NewButton(widget.NewButtonContent(m.cfg.face(styling.Body), sendIcon, locale.T().Get("mail-compose-send")), 0, 0)
 	send.AddClass(css.SuggestedAction, css.Pill)
+	send.SetTooltip(sendKeys.tooltip())
+	send.SetAccessibleName(locale.T().Get("mail-compose-send"))
+	send.OnClick = m.send
 	f.AppendAligned(send, false, widget.AlignCenter)
 	t := locale.T()
-	f.AppendAligned(m.iconButton(attachIcon, t.Get("mail-compose-attach"), t.Get("mail-compose-attach-tooltip"), m.attach), false, widget.AlignCenter)
+	f.AppendAligned(m.iconButton(attachIcon, t.Get("mail-compose-attach"), attachKeys.tooltip(), m.attach), false, widget.AlignCenter)
 	f.Append(widget.NewSpacer(0, 0), true)
 	f.AppendAligned(m.iconButton(trashIcon, t.Get("mail-compose-discard"), t.Get("mail-compose-discard-tooltip"), m.askDiscard), false, widget.AlignCenter)
 	return f
@@ -780,26 +773,36 @@ func (m *composer) close() {
 	}
 }
 
-// key acts on a key pressed while the keyboard is in the message.
-func (m *composer) key(sym xkb.Keysym, mods app.Mods) {
-	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
-	ctrl, ctrlShift := held == app.ModCtrl, held == app.ModCtrl|app.ModShift
-	switch {
-	case ctrl && (sym == xkb.KeyReturn || sym == xkb.KeyKPEnter):
-		m.send()
-	case ctrl && sym == 's':
-		m.save()
-	case ctrlShift && sym == 'a':
-		m.attach()
-	case ctrlShift && sym == 'c':
-		m.want(m.cc)
-	case ctrlShift && sym == 'b':
-		m.want(m.bcc)
-	case held == 0 && sym == xkb.KeyEscape:
+type composerAction struct {
+	tip  string
+	keys []chord
+	do   func(m *composer)
+}
+
+func (a composerAction) tooltip() string { return shortcutTip(locale.T().Get(a.tip), a.keys) }
+
+var (
+	sendKeys   = composerAction{"mail-compose-send-tooltip", []chord{ctrl(xkb.KeyReturn), ctrl(xkb.KeyKPEnter)}, (*composer).send}
+	saveKeys   = composerAction{"", []chord{ctrl('s')}, (*composer).save}
+	attachKeys = composerAction{"mail-compose-attach-tooltip", []chord{ctrlShift('a')}, (*composer).attach}
+	ccKeys     = composerAction{"mail-compose-cc-tooltip", []chord{ctrlShift('c')}, func(m *composer) { m.want(m.cc) }}
+	bccKeys    = composerAction{"mail-compose-bcc-tooltip", []chord{ctrlShift('b')}, func(m *composer) { m.want(m.bcc) }}
+	escapeKeys = composerAction{"", []chord{plain(xkb.KeyEscape)}, func(m *composer) {
 		if !m.tookEscape() {
 			m.close()
 		}
-	case ctrl && sym == 'w':
-		m.close()
+	}}
+	closeKeys = composerAction{"mail-compose-close-tooltip", []chord{ctrl('w')}, (*composer).close}
+)
+
+var composerActions = []composerAction{sendKeys, saveKeys, attachKeys, ccKeys, bccKeys, escapeKeys, closeKeys}
+
+// key acts on a key pressed while the keyboard is in the message.
+func (m *composer) key(sym xkb.Keysym, mods app.Mods) {
+	for _, a := range composerActions {
+		if matching(a.keys, sym, mods) {
+			a.do(m)
+			return
+		}
 	}
 }

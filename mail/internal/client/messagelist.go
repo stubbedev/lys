@@ -86,11 +86,11 @@ func newMessageList(c *Client) *messageList {
 	searchRow := widget.NewBox(widget.Row, 0, c.cfg.space(tokens.SpaceSM))
 	searchRow.AddClass("mail-search-row")
 	searchRow.Append(m.search, true)
+	searchRow.AppendAligned(c.suggestedButton(composeAction), false, widget.AlignCenter)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)
 	m.root.Append(c.toolbar(
-		[]*widget.Button{c.actionButton(composeAction)},
 		[]*widget.Button{c.actionButton(archiveAction), c.actionButton(trashAction), c.actionButton(moveAction)},
 		[]*widget.Button{c.actionButton(readAction), c.actionButton(flagAction)},
 		[]*widget.Button{m.toggle, c.actionButton(syncAction)},
@@ -376,6 +376,12 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		flag.AddClass("mail-flag")
 		top.AppendAligned(flag, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-flagged"))
+	}
+	if r.Attachments {
+		clip := cfg.icon(attachIcon)
+		clip.AddClass("mail-attachments-mark")
+		top.AppendAligned(clip, false, widget.AlignCenter)
+		parts = append(parts, locale.T().Get("mail-has-attachments"))
 	}
 	if r.thread() && !r.child {
 		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(r.count)), 0)

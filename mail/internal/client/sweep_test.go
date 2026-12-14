@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -32,7 +33,7 @@ func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 			listed[it.Keys] = it.Title
 		}
 	}
-	for keys, title := range map[string]string{"Ctrl+E": "Archive", "Delete": "Move to Trash", "Shift+Delete": "Delete for Good", "Ctrl+Shift+R": "Reply All", "F5": "Check for New Mail", "question": "Keyboard Shortcuts"} {
+	for keys, title := range map[string]string{"Ctrl+E": "Archive", "Delete": "Move to Trash", "Shift+Delete": "Delete for Good", "Ctrl+Shift+R": "Reply All", "F5": "Check for New Mail", "?": "Keyboard Shortcuts"} {
 		if listed[keys] != title {
 			t.Errorf("the sheet lists %s as %q, want %q", keys, listed[keys], title)
 		}
@@ -52,10 +53,17 @@ func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.run(func() {
-		for _, name := range []string{"Archive (Ctrl+E)", "Move to Trash (Delete)", "New Message (Ctrl+N)", "Check for New Mail (F5)"} {
+		for _, name := range []string{"Archive (Ctrl+E)", "Move to Trash (Delete)", "Check for New Mail (F5)"} {
 			if b := treetest.Button(t, hs.c.messages.root, name); b.TooltipText() != name {
 				t.Errorf("the %q button's tooltip reads %q", name, b.TooltipText())
 			}
+		}
+		compose := treetest.Button(t, hs.c.messages.root, "New Message")
+		if got := compose.TooltipText(); got != "New Message (Ctrl+N)" {
+			t.Errorf("the New Message button's tooltip reads %q", got)
+		}
+		if got := treetest.Labels(compose); !slices.Equal(got, []string{"New Message"}) {
+			t.Errorf("the New Message button reads %q, want its name", got)
 		}
 		if got := hs.c.messages.toggle.TooltipText(); got != "Show Messages One by One (Ctrl+T)" {
 			t.Errorf("the view toggle reads %q", got)
@@ -229,4 +237,38 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 			t.Errorf("the pane opens scrolled %d px down", y)
 		}
 	})
+}
+
+// An account reads as the head of its folders: smaller than a folder,
+// set in the caption heading style, and sat at the foot of its row so
+// a gap parts it from the account above; a folder sits in its row's
+// middle.
+func TestAnAccountRowHeadsItsFoldersWithAGapAboveIt(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	type placed struct {
+		px  float64
+		gap int
+	}
+	place := map[sideKind]placed{}
+	hs.run(func() {
+		hs.layout()
+		for i, w := range hs.c.side.list.Children() {
+			row := hs.c.side.rows[i]
+			name := treetest.All[*widget.Label](w)[0]
+			if want := row.kind == sideAccount; name.HasClass(css.CaptionHeading) != want {
+				t.Errorf("row %q in the caption heading style: %v, want %v", name.Text(), !want, want)
+			}
+			top := w.(widget.Boundser).Bounds().Y
+			b := name.Bounds()
+			place[row.kind] = placed{px: name.SizePx(), gap: b.Y - top}
+		}
+	})
+	account, folder := place[sideAccount], place[sideFolder]
+	if account.px >= folder.px {
+		t.Errorf("an account's name is %v px, a folder's %v px; want the account's smaller", account.px, folder.px)
+	}
+	if account.gap <= folder.gap {
+		t.Errorf("an account's name sits %d px below its row's top, a folder's %d px; want the account's lower", account.gap, folder.gap)
+	}
 }

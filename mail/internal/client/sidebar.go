@@ -153,8 +153,10 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 	box.AddClass("mail-folder")
 	box.Append(line, false)
 	if row.kind == sideAccount {
+		box.InsertAt(0, widget.NewSpacer(0, 0), true)
 		box.AddClass("mail-account")
-		name.AddClass(css.Heading)
+		name.SetSizePx(cfg.face(styling.Caption).Px)
+		name.AddClass(css.CaptionHeading, css.DimLabel)
 		if state, ok := accountStates[row.account.State]; ok {
 			mark := s.state(row.account, state)
 			line.AppendAligned(mark, false, widget.AlignCenter)

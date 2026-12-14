@@ -38,6 +38,10 @@ window.mail-client {
   color: var(--status-warning);
 }
 
+.mail-message .mail-attachments-mark {
+  color: var(--fg-muted);
+}
+
 .mail-thread-count {
   border-radius: 9999px;
   background-color: var(--bg-overlay);

@@ -1,8 +1,12 @@
 package client
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 	"unicode"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
@@ -19,7 +23,46 @@ type chord struct {
 	mods app.Mods
 }
 
-func (k chord) label() string { return widget.AccelLabel(k.sym, widget.Mods(k.mods)) }
+var modifierNames = map[widget.Mods]string{
+	widget.ModCtrl:  "mail-key-ctrl",
+	widget.ModShift: "mail-key-shift",
+	widget.ModAlt:   "mail-key-alt",
+	widget.ModSuper: "mail-key-super",
+}
+
+var keyNames = map[xkb.Keysym]string{
+	xkb.KeyDelete: "mail-key-delete",
+	xkb.KeyReturn: "mail-key-enter",
+	xkb.KeyEscape: "mail-key-escape",
+	xkb.KeySpace:  "mail-key-space",
+	xkb.KeyLeft:   "mail-key-left",
+	xkb.KeyRight:  "mail-key-right",
+}
+
+func (k chord) label(t *i18n.Loader) string {
+	parts := make([]string, 0, len(modifierNames)+1)
+	for mod := range widget.AccelModifiers() {
+		if widget.Mods(k.mods)&mod != 0 {
+			parts = append(parts, t.Get(modifierNames[mod]))
+		}
+	}
+	return strings.Join(append(parts, keyName(t, k.sym)), "+")
+}
+
+func keyName(t *i18n.Loader, sym xkb.Keysym) string {
+	if key, ok := keyNames[sym]; ok {
+		return t.Get(key)
+	}
+	label, ok := widget.KeyLabel(sym)
+	if !ok {
+		panic(fmt.Sprintf("mail: no name for the key %#x a shortcut is bound to", sym))
+	}
+	return label
+}
+
+func matching(keys []chord, sym xkb.Keysym, mods app.Mods) bool {
+	return slices.ContainsFunc(keys, func(k chord) bool { return k.matches(sym, mods) })
+}
 
 func (k chord) matches(sym xkb.Keysym, mods app.Mods) bool {
 	held := mods & heldMods
@@ -45,6 +88,8 @@ func plain(sym xkb.Keysym) chord { return chord{sym: sym} }
 
 func shift(sym xkb.Keysym) chord { return chord{sym: sym, mods: app.ModShift} }
 
+func ctrlShift(sym xkb.Keysym) chord { return chord{sym: sym, mods: app.ModCtrl | app.ModShift} }
+
 var viewKeys = []chord{ctrl('t')}
 
 var (
@@ -57,7 +102,7 @@ var (
 	undoAction     = action{"mail-undo", "", []chord{ctrl('z')}, on((*Client).undo)}
 	composeAction  = action{"mail-compose-new", composeIcon, []chord{ctrl('n')}, on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) })}
 	replyAction    = action{"mail-reply", replyIcon, []chord{ctrl('r')}, on(func(c *Client) { c.answer(Reply) })}
-	replyAllAction = action{"mail-reply-all", replyAllIcon, []chord{{sym: 'r', mods: app.ModCtrl | app.ModShift}}, on(func(c *Client) { c.answer(ReplyAll) })}
+	replyAllAction = action{"mail-reply-all", replyAllIcon, []chord{ctrlShift('r')}, on(func(c *Client) { c.answer(ReplyAll) })}
 	forwardAction  = action{"mail-forward", forwardIcon, []chord{ctrl('l')}, on(func(c *Client) { c.answer(Forward) })}
 	searchAction   = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) })}
 	viewAction     = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() })}
@@ -96,11 +141,9 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	}
 	for _, s := range c.keymap {
 		for _, a := range s.actions {
-			for _, k := range a.keys {
-				if k.matches(sym, mods) {
-					a.do(c, focused)
-					return
-				}
+			if matching(a.keys, sym, mods) {
+				a.do(c, focused)
+				return
 			}
 		}
 	}
@@ -114,7 +157,7 @@ func shortcutTip(title string, keys []chord) string {
 	if len(keys) == 0 {
 		return title
 	}
-	return title + " (" + keys[0].label() + ")"
+	return title + " (" + keys[0].label(locale.T()) + ")"
 }
 
 func shortcutSections(keymap []keySection) []widget.ShortcutSection {
@@ -123,7 +166,7 @@ func shortcutSections(keymap []keySection) []widget.ShortcutSection {
 		sec := widget.ShortcutSection{Title: locale.T().Get(s.name)}
 		for _, a := range s.actions {
 			for _, k := range a.keys {
-				sec.Items = append(sec.Items, widget.ShortcutItem{Title: a.title(), Keys: k.label()})
+				sec.Items = append(sec.Items, widget.ShortcutItem{Title: a.title(), Keys: k.label(locale.T())})
 			}
 		}
 		out = append(out, sec)

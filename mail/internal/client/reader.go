@@ -66,6 +66,7 @@ type reader struct {
 	c        *Client
 	root     *widget.Box
 	header   *widget.Box
+	title    *widget.Label
 	about    *widget.Box
 	files    *widget.Box
 	view     *htmlview.View
@@ -93,14 +94,20 @@ func newReader(c *Client) *reader {
 	actions.AddClass("mail-reader-actions")
 	for _, a := range []action{replyAction, replyAllAction, forwardAction} {
 		b := c.labelledButton(a)
-		b.AddClass(css.Flat)
+		b.AddClass(css.Outline, css.Small)
 		actions.AppendAligned(b, false, widget.AlignCenter)
 	}
+	r.title = widget.NewLabel(cfg.face(styling.Subtitle), "", 0)
+	r.title.SetWrap(true)
+	r.title.AddClass(css.Heading, "mail-reader-subject")
 	r.about = widget.NewBox(widget.Row, cfg.space(tokens.SpaceMD), 0)
-	r.header = widget.NewBox(widget.Row, cfg.space(tokens.SpaceMD), cfg.space(tokens.SpaceMD))
+	byline := widget.NewBox(widget.Row, cfg.space(tokens.SpaceMD), 0)
+	byline.Append(r.about, true)
+	byline.AppendAligned(actions, false, widget.AlignStart)
+	r.header = widget.NewBox(widget.Column, cfg.space(tokens.SpaceSM), cfg.space(tokens.SpaceMD))
 	r.header.AddClass("mail-reader-header")
-	r.header.AppendAligned(r.about, true, widget.AlignStart)
-	r.header.AppendAligned(actions, false, widget.AlignStart)
+	r.header.Append(r.title, false)
+	r.header.Append(byline, false)
 	r.files = widget.NewBox(widget.Row, cfg.space(tokens.SpaceSM), cfg.space(tokens.SpaceSM))
 	r.files.AddClass("mail-attachments")
 	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
@@ -347,11 +354,8 @@ func (r *reader) head(env mailapi.Envelope) {
 	r.about.Clear()
 	avatar := widget.NewAvatar(cfg.Font, cfg.px(avatarPx), who)
 	r.about.AppendAligned(avatar, false, widget.AlignStart)
+	r.title.SetText(subject(env.Subject))
 	lines := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
-	subj := widget.NewLabel(cfg.face(styling.Subtitle), subject(env.Subject), 0)
-	subj.SetWrap(true)
-	subj.AddClass(css.Heading, "mail-reader-subject")
-	lines.Append(subj, false)
 	from := who
 	if env.From.Name != "" && env.From.Addr != "" {
 		from = t.Get("mail-header-from", i18n.Str("name", env.From.Name), i18n.Str("addr", env.From.Addr))

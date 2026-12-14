@@ -80,3 +80,66 @@ func TestALongInboxFetchesOnlyThePagesItsViewReaches(t *testing.T) {
 		t.Fatalf("reaching the end of the first page fetched %d pages, want 2", got)
 	}
 }
+
+// Scrolling the message list a row at a time builds only the row that
+// scrolls in, and each page that arrives rebuilds at most the rows on
+// screen: the rows still shown are kept, so a frame's work does not
+// grow with the rows shown. A frame that neither scrolls nor loads
+// builds nothing.
+func TestScrollingTheMessageListBuildsOnlyTheRowsThatScrollIn(t *testing.T) {
+	f := withLongInbox(t)
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickSource(t, FolderOf("work", mailapi.Inbox))
+	l := hs.c.messages.list
+	on := map[widget.Widget]bool{}
+	built := func() int {
+		n := 0
+		now := map[widget.Widget]bool{}
+		for _, w := range l.Children() {
+			now[w] = true
+			if !on[w] {
+				n++
+			}
+		}
+		on = now
+		return n
+	}
+	var pitch, shown int
+	hs.do(hs.layout)
+	hs.run(func() {
+		hs.layout()
+		rows := l.Children()
+		pitch, shown = rows[1].(widget.Boundser).Bounds().Y-rows[0].(widget.Boundser).Bounds().Y, len(rows)
+		built()
+	})
+	if pitch <= 0 || shown < 3 {
+		t.Fatalf("the list shows %d rows %d px apart", shown, pitch)
+	}
+	const steps = 2 * pageSize
+	pages, total := len(f.called("Page")), 0
+	for step := range steps {
+		hs.do(func() {
+			l.SetAxisOffset(widget.Column, (step+1)*pitch)
+			hs.layout()
+		})
+		var n, still int
+		hs.run(func() {
+			hs.layout()
+			n = built()
+			hs.layout()
+			still = built()
+		})
+		if still != 0 {
+			t.Fatalf("a frame that neither scrolled nor loaded built %d rows", still)
+		}
+		total += n
+	}
+	loaded := len(f.called("Page")) - pages
+	if budget := steps + loaded*shown; total > budget {
+		t.Errorf("scrolling %d rows down, %d pages arriving, built %d rows, want at most %d", steps, loaded, total, budget)
+	}
+	if total < steps {
+		t.Errorf("scrolling %d rows down built only %d rows", steps, total)
+	}
+}

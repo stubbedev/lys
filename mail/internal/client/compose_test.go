@@ -796,7 +796,7 @@ func TestCcAndBccShowOnlyOnceWanted(t *testing.T) {
 	if shown(m.cc) || shown(m.bcc) {
 		t.Fatalf("a new message shows Cc %t, Bcc %t", shown(m.cc), shown(m.bcc))
 	}
-	hs.do(func() { treetest.Button(t, m.root, locale.T().Get("mail-compose-cc-tooltip")).OnClick() })
+	hs.do(func() { treetest.Button(t, m.root, ccKeys.tooltip()).OnClick() })
 	if !shown(m.cc) || shown(m.bcc) || hs.focus != widget.Widget(m.cc.input) {
 		t.Fatalf("the Cc button: Cc %t, Bcc %t, focus %T", shown(m.cc), shown(m.bcc), hs.focus)
 	}
