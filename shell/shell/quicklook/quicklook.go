@@ -362,8 +362,7 @@ func (q *QuickLook) Open(it Item, l Look) {
 	}
 	c := &opening{Look: l, output: q.d.Windows.Output()}
 	q.cur = c
-	box := q.box(c.output)
-	q.view.Fit(box, box)
+	q.fit(c.output)
 	q.show(it)
 	q.await(c, it)
 }
@@ -425,7 +424,7 @@ func (q *QuickLook) settle(c *opening) {
 		}
 		shape = *c.probed
 	}
-	content, known := shape.Fitted(q.box(c.output), q.px(PageW))
+	content, known := shape.Fitted(q.fit(c.output), q.px(PageW))
 	if !known && loading {
 		return
 	}
@@ -665,7 +664,7 @@ func outputSize(out *app.Output) image.Point {
 	return image.Pt(int(out.LogicalW), int(out.LogicalH))
 }
 
-// box is what Quick Look's content fits into on out: Share of it, at
+// box is what Quick Look's window fits into on out: Share of it, at
 // least the least size; the least size without an output.
 func (q *QuickLook) box(out *app.Output) image.Point {
 	o := outputSize(out)
@@ -673,9 +672,29 @@ func (q *QuickLook) box(out *app.Output) image.Point {
 	return image.Pt(max(least.X, int(float64(o.X)*Share)), max(least.Y, int(float64(o.Y)*Share)))
 }
 
+// rows is the size the rows Quick Look shows over its view take at
+// width wide: their heights stacked, and the widest's own width; zero
+// without Mail.
+func (q *QuickLook) rows(width int) image.Point {
+	if q.mail == nil {
+		return image.Point{}
+	}
+	return q.mail.rows(width)
+}
+
+// fit fits Quick Look's view on out into box less the rows over the
+// view, and is that size.
+func (q *QuickLook) fit(out *app.Output) image.Point {
+	box := q.box(out)
+	inner := image.Pt(box.X, max(q.px(MinH), box.Y-q.rows(box.X).Y))
+	q.view.Fit(inner, inner)
+	return inner
+}
+
 // size is the window's size on out around content, what it shows
-// fitted into box (zero for what has no size of its own, which takes
-// the plain size), its title strip on top, and the least it resizes
+// fitted into fit (zero for what has no size of its own, which takes
+// the plain size), its title strip on top and the rows over the view
+// above that, at least as wide as those rows, and the least it resizes
 // to, neither past the output.
 func (q *QuickLook) size(out *app.Output, content image.Point) (size, least image.Point) {
 	box := q.box(out)
@@ -684,7 +703,8 @@ func (q *QuickLook) size(out *app.Output, content image.Point) (size, least imag
 	}
 	least = image.Pt(q.px(MinW), q.px(MinH))
 	size = q.view.Framed(content)
-	size = image.Pt(max(size.X, least.X), max(size.Y, least.Y))
+	rows := q.rows(size.X)
+	size = image.Pt(max(size.X, rows.X, least.X), max(size.Y+rows.Y, least.Y))
 	if o := outputSize(out); o != (image.Point{}) {
 		size, least = image.Pt(min(size.X, o.X), min(size.Y, o.Y)), image.Pt(min(least.X, o.X), min(least.Y, o.Y))
 	}

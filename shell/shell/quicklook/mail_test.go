@@ -3,6 +3,7 @@ package quicklook
 import (
 	"context"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,9 @@ type fakeMail struct {
 	messages  map[int64]string
 	calls     []string
 	discarded []string
+	// attachment is the name and bytes of every message's attachment.
+	attachment     string
+	attachmentData []byte
 }
 
 func (f *fakeMail) note(format string, args ...any) {
@@ -54,12 +58,12 @@ func (f *fakeMail) Show(_ context.Context, id int64, subject string, p mail.Pict
 		return mail.Shown{}, fmt.Errorf("message %d: %w", id, mail.ErrMessageGone)
 	}
 	path, err := f.write(subject+".txt", text)
-	return mail.Shown{Path: path, Remote: []string{"https://example.org/p.png"}, Attachments: []mailapi.Attachment{{Part: "2", Name: "data.bin", Size: 4}}}, err
+	return mail.Shown{Path: path, Remote: []string{"https://example.org/p.png"}, Attachments: []mailapi.Attachment{{Part: "2", Name: f.attachment, Size: int64(len(f.attachmentData))}}}, err
 }
 
 func (f *fakeMail) Attachment(_ context.Context, id int64, a mailapi.Attachment) (string, error) {
 	f.note("attachment %d %s", id, a.Part)
-	return f.write(a.Name, "\x00\x01\x02\x03")
+	return f.write(a.Name, string(f.attachmentData))
 }
 
 func (f *fakeMail) Discard(path string) error {
@@ -113,7 +117,7 @@ type mailHarness struct {
 
 func newMailHarness(t *testing.T, reachable bool) *mailHarness {
 	t.Helper()
-	m := &mailHarness{mail: &fakeMail{t: t, reachable: reachable, messages: map[int64]string{7: "Lunch at noon", 8: "Build is green"}}}
+	m := &mailHarness{mail: &fakeMail{t: t, reachable: reachable, messages: map[int64]string{7: "Lunch at noon", 8: "Build is green"}, attachment: "data.bin", attachmentData: []byte("\x00\x01\x02\x03")}}
 	m.harness = newHarness(t, options{opener: true, mail: m.mail, toast: func(text string, undo func()) {
 		m.toasts = append(m.toasts, toasted{text: text, undo: undo})
 	}, marksRead: func() bool { return m.marking }})
@@ -376,5 +380,53 @@ func TestWithoutAHostSaveNoAttachmentOffersSave(t *testing.T) {
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	if slices.Contains(names(m.q.mail.files), i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))) {
 		t.Fatalf("attachments offer %q without SaveAs", names(m.q.mail.files))
+	}
+}
+
+func TestTheWindowMakesRoomForTheMailRowsSoAPictureShowsAtItsSize(t *testing.T) {
+	m := newMailHarness(t, true)
+	data, err := os.ReadFile(m.pictureNamed("photo.png", 600, 400))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mail.attachment, m.mail.attachmentData = "photo.png", data
+	w := m.openMessage(Message{ID: 7, Subject: "Lunch"})
+	press(t, m.q.mail.files, i18n.T("quick-look-mail-attachment-show", i18n.Str("name", "photo.png ("+i18n.Shell().ByteSize(uint64(len(data)))+")")))
+	m.settle("the picture shown in the message's place", func() bool {
+		return filepath.Base(m.q.view.Path()) == "photo.png" && m.q.view.Renderer() == preview.Image
+	})
+	rows := m.q.rows(m.q.box(m.output).X)
+	if rows.Y <= 0 || !m.q.mail.bar.Visible() || !m.q.mail.files.Visible() {
+		t.Fatalf("the actions and attachments take %v", rows)
+	}
+	content, _ := m.q.view.Shape().Fitted(m.q.fit(m.output), m.q.px(PageW))
+	if content != image.Pt(600, 400) {
+		t.Fatalf("the picture fits as %v, want its own 600x400", content)
+	}
+	framed := m.q.view.Framed(content)
+	want := image.Pt(max(framed.X, rows.X), framed.Y+rows.Y)
+	if w.size != want || m.framed() != want {
+		t.Fatalf("the window is %v (computed %v), want %v: the picture framed %v and the rows %v", w.size, m.framed(), want, framed, rows)
+	}
+}
+
+func TestATallPictureUnderTheMailRowsKeepsTheWindowWithinTheOutputsShare(t *testing.T) {
+	m := newMailHarness(t, true)
+	m.open(m.pictureNamed("tall.png", 400, 3000))
+	box, rows := m.q.box(m.output), m.q.rows(m.q.box(m.output).X)
+	if rows.Y <= 0 {
+		t.Fatal("a file in Quick Look shows no Send by Mail row")
+	}
+	content, _ := m.q.view.Shape().Fitted(m.q.fit(m.output), m.q.px(PageW))
+	if content.Y != box.Y-rows.Y {
+		t.Fatalf("a tall picture fits %d high, want the share %d less the rows %d", content.Y, box.Y, rows.Y)
+	}
+	h := newHarness(t, options{})
+	h.open(h.pictureNamed("tall.png", 400, 3000))
+	if h.q.rows(box.X) != (image.Point{}) {
+		t.Fatalf("without Mail the rows take %v", h.q.rows(box.X))
+	}
+	if plain, _ := h.q.view.Shape().Fitted(h.q.fit(h.output), h.q.px(PageW)); plain.Y != box.Y {
+		t.Fatalf("without Mail a tall picture fits %d high, want the whole share %d", plain.Y, box.Y)
 	}
 }

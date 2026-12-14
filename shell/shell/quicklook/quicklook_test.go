@@ -206,7 +206,7 @@ func size(w *fakeWindow) image.Point { return image.Pt(int(w.cfg.Width), int(w.c
 
 // framed is the size Quick Look gives its window for what it shows now.
 func (h *harness) framed() image.Point {
-	content, _ := h.q.view.Shape().Fitted(h.q.box(h.output), h.q.px(PageW))
+	content, _ := h.q.view.Shape().Fitted(h.q.fit(h.output), h.q.px(PageW))
 	size, _ := h.q.size(h.output, content)
 	return size
 }

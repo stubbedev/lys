@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"os"
@@ -107,6 +108,20 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.root.Append(q.view.Root(), true)
 	m.root.Append(m.gone, true)
 	return m
+}
+
+// rows is the size the panel's rows over the view take at width wide:
+// the heights of those showing stacked, and the widest's own width.
+func (m *mailPanel) rows(width int) image.Point {
+	var size image.Point
+	for _, r := range []*widget.Box{m.bar, m.files} {
+		if !r.Visible() {
+			continue
+		}
+		size.Y += widget.MeasureAsChild(r, widget.Column, width).Nat
+		size.X = max(size.X, widget.MeasureAsChild(r, widget.Row, widget.Unknown).Nat)
+	}
+	return size
 }
 
 // button is an action of the bar.
