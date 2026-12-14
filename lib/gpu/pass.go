@@ -362,6 +362,7 @@ func (p *Pass) FillGoo(r image.Rectangle, c render.Color, g Goo) {
 // target or up to a larger one.
 type KawaseStep uint8
 
+// The KawaseSteps: KawaseDown to a smaller target, KawaseUp to a larger one.
 const (
 	KawaseDown KawaseStep = iota
 	KawaseUp
