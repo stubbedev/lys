@@ -169,7 +169,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 			if s.explained[row.account.ID] && row.account.Error != "" {
 				reason := widget.NewLabel(cfg.face(styling.Caption), row.account.Error, 0)
 				reason.SetWrap(true)
-				reason.AddClass(css.DimLabel, "mail-account-reason")
+				reason.AddClass(css.Caption, css.DimLabel, "mail-account-reason")
 				box.Append(reason, false)
 			}
 		}
@@ -181,7 +181,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(row.unread)), 0)
 		count.SetWidthChars(countChars)
 		count.SetAlignment(render.AlignEnd)
-		count.AddClass("mail-unread-count", css.Numeric)
+		count.AddClass("mail-unread-count", css.Caption, css.Numeric)
 		line.AppendAligned(count, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-unread-count", i18n.Int("count", int64(row.unread))))
 	}

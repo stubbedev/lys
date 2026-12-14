@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/ui/widget/css"
 	"golang.org/x/image/font/gofont/goregular"
 )
 
@@ -435,5 +436,27 @@ func TestWantsExpandWalksWithoutAllocating(t *testing.T) {
 	settle()
 	if allocs := testing.AllocsPerRun(50, settle); allocs > 0 {
 		t.Errorf("settling the expand of a column of rows allocates %v times, want none", allocs)
+	}
+}
+
+func TestACaptionsLineFollowsTheSizeAStylesheetGivesIt(t *testing.T) {
+	face := goldenFace(t)
+	for _, tc := range []struct {
+		css  string
+		want int
+	}{
+		{"", 16},
+		{".caption { font-size: 28px; }", 38},
+	} {
+		root := NewBox(Column, 0, 0)
+		if tc.css != "" {
+			attachSheet(t, root, NewStylesheet(tc.css, StylePriorityUser))
+		}
+		l := NewLabel(TextFace{Font: face, Px: 14}, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
+		l.AddClass(css.Caption)
+		root.Append(l, false)
+		if got := SizeWithin(root, Size{W: 400, H: 400}).H; got != tc.want {
+			t.Errorf("a caption under %q measures %d high, want %d", tc.css, got, tc.want)
+		}
 	}
 }

@@ -171,6 +171,8 @@ const cardSurface = "background-color: @card_bg_color; color: @card_fg_color; bo
 // on BlurBehind, whose blur the compositor draws.
 const glassSurface = "background-color: alpha(@card_bg_color, 0.55); border: 1px solid alpha(@window_fg_color, 0.12); border-radius: {r+4}; box-shadow: 0px 8px 24px alpha(black, 0.18);"
 
+const smallText = "font-size: 12px; line-height: 1.333333;"
+
 // classRules styles the css package's classes in terms of the named
 // colors; Activatable and Numeric are behavior and face hints with no
 // paint of their own.
@@ -181,8 +183,8 @@ var classRules = [][2]string{
 	{css.Error, "color: @error_color;"},
 	{css.DimLabel, "color: @muted_fg_color;"},
 	{css.Heading, "font-weight: 700;"},
-	{css.Caption, "font-size: 12px; line-height: 16px;"},
-	{css.CaptionHeading, "font-size: 12px; line-height: 16px; font-weight: 700;"},
+	{css.Caption, smallText},
+	{css.CaptionHeading, smallText + " font-weight: 700;"},
 	{css.Title1, "font-size: 28px; font-weight: 800;"},
 	{css.Title2, "font-size: 22px; font-weight: 800;"},
 	{css.Title3, "font-size: 20px; font-weight: 700;"},
@@ -205,7 +207,7 @@ var classRules = [][2]string{
 	{css.OSD, "background-color: #000000b3; color: #ffffff;"},
 	{css.View, "background-color: @view_bg_color; color: @view_fg_color;"},
 	{css.Toolbar, "padding: 6px;"},
-	{css.Keycap, "font-size: 12px; line-height: 16px; font-weight: 500; padding: 0px 4px; min-height: 20px; min-width: 20px; border-radius: {r-2}; background-color: @muted_bg_color; color: @muted_fg_color;"},
+	{css.Keycap, smallText + " font-weight: 500; padding: 0px 4px; min-height: 20px; min-width: 20px; border-radius: {r-2}; background-color: @muted_bg_color; color: @muted_fg_color;"},
 	{css.H1, "font-size: 36px; line-height: 40px; font-weight: 800;"},
 	{css.H2, "font-size: 30px; line-height: 36px; font-weight: 600; padding-bottom: 8px; border-bottom: 1px solid @borders;"},
 	{css.H3, "font-size: 24px; line-height: 32px; font-weight: 600;"},
@@ -284,7 +286,7 @@ func controlRules() [][2]string {
 		{"entry, spinbutton, textview", "box-shadow: inset 0px 0px 0px 1px @input_border_color; border-radius: {r}; background-color: transparent;"},
 		{"textview", "min-height: 64px;"},
 		{"entry:focus, spinbutton:focus, textview:focus", "box-shadow: inset 0px 0px 0px 1px @ring_color;"},
-		{"badge", "padding: 2px 8px; border: 1px solid transparent; border-radius: 9999px; font-size: 12px; line-height: 16px; font-weight: 500; background-color: @accent_bg_color; color: @accent_fg_color;"},
+		{"badge", "padding: 2px 8px; border: 1px solid transparent; border-radius: 9999px; " + smallText + " font-weight: 500; background-color: @accent_bg_color; color: @accent_fg_color;"},
 		{"badge." + css.Secondary, "background-color: @secondary_bg_color; color: @window_fg_color;"},
 		{"badge." + css.Destructive, "background-color: @destructive_bg_color; color: @destructive_fg_color;"},
 		{"badge." + css.Outline, "background-color: transparent; color: @window_fg_color; border-color: @borders;"},
@@ -414,7 +416,7 @@ func controlRules() [][2]string {
 		{"menubar", "background-color: @window_bg_color; border: 1px solid @borders; border-radius: {r}; padding: 4px; box-shadow: 0px 1px 2px alpha(black, 0.05);"},
 		{"menubar > box > button", "background-color: transparent; border-radius: {r-4}; padding: 4px 8px; min-height: 0px; font-weight: 500;"},
 		{"menubar > box > button:hover, menubar > box > button:checked", "background-color: @muted_bg_color;"},
-		{"tooltip", "background-color: @window_fg_color; color: @window_bg_color; border-radius: {r}; padding: 6px 12px; font-size: 12px; line-height: 16px;"},
+		{"tooltip", "background-color: @window_fg_color; color: @window_bg_color; border-radius: {r}; padding: 6px 12px; " + smallText},
 		{"popover, menu", "background-color: @popover_bg_color; color: @popover_fg_color; border: 1px solid @borders; border-radius: {r};"},
 	}
 }
@@ -455,7 +457,7 @@ var partRules = [][2]string{
 	{"segments button.segment.active", "min-width: 20px; background-color: @accent_bg_color;"},
 	{"bar.vertical segments button.segment.active", "min-width: 8px; min-height: 20px;"},
 	{"floatingpanel > panel", cardSurface + " box-shadow: 0px 10px 30px alpha(black, 0.25);"},
-	{"chip", "padding: 2px 10px; border: 1px solid @borders; border-radius: 9999px; font-size: 12px; line-height: 16px; font-weight: 500; background-color: @secondary_bg_color; color: @window_fg_color;"},
+	{"chip", "padding: 2px 10px; border: 1px solid @borders; border-radius: 9999px; " + smallText + " font-weight: 500; background-color: @secondary_bg_color; color: @window_fg_color;"},
 	{"chip.dismissible", "padding-right: 4px;"},
 	{"chip colorswatch", "min-width: 12px; min-height: 12px; border-radius: 9999px;"},
 	{"chip.dragging", "opacity: 0.5;"},

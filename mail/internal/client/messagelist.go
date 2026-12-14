@@ -381,7 +381,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	}
 	if r.thread() && !r.child {
 		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(r.count)), 0)
-		count.AddClass(css.Numeric)
+		count.AddClass(css.Caption, css.Numeric)
 		badge := widget.NewBox(widget.Row, 0, 0)
 		badge.SetPadding(render.Insets{Left: cfg.space(tokens.SpaceXS), Right: cfg.space(tokens.SpaceXS)})
 		badge.AddClass("mail-thread-count")
@@ -390,7 +390,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		parts = append(parts, locale.T().Get("mail-thread-count", i18n.Int("count", int64(r.count))))
 	}
 	date := widget.NewLabel(cfg.face(styling.Caption), when, 0)
-	date.AddClass(css.DimLabel, css.Numeric)
+	date.AddClass(css.Caption, css.DimLabel, css.Numeric)
 	top.AppendAligned(date, false, widget.AlignCenter)
 	parts = append(parts, when)
 	subj := widget.NewLabel(cfg.face(styling.Body), what, 0)
@@ -398,7 +398,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	subj.AddClass("mail-subject")
 	snippet := widget.NewLabel(cfg.face(styling.Caption), r.Snippet, 0)
 	snippet.SetEllipsize(widget.EllipsizeEnd)
-	snippet.AddClass(css.DimLabel)
+	snippet.AddClass(css.Caption, css.DimLabel)
 	text := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
 	text.Append(top, false)
 	text.Append(subj, false)

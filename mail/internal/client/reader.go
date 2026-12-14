@@ -349,13 +349,13 @@ func (r *reader) head(env mailapi.Envelope) {
 	} {
 		label := widget.NewLabel(cfg.face(styling.Caption), l, 0)
 		label.SetEllipsize(widget.EllipsizeEnd)
-		label.AddClass(css.DimLabel)
+		label.AddClass(css.Caption, css.DimLabel)
 		lines.Append(label, false)
 	}
 	if len(env.Cc) > 0 {
 		cc := widget.NewLabel(cfg.face(styling.Caption), t.Get("mail-header-cc", i18n.Str("who", names(env.Cc))), 0)
 		cc.SetEllipsize(widget.EllipsizeEnd)
-		cc.AddClass(css.DimLabel)
+		cc.AddClass(css.Caption, css.DimLabel)
 		lines.Append(cc, false)
 	}
 	r.about.Append(lines, true)
