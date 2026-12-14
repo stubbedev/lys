@@ -30,7 +30,7 @@ const (
 )
 
 type Server struct {
-	t      *testing.T
+	t      testing.TB
 	user   *imapmemserver.User
 	ln     net.Listener
 	mu     sync.Mutex
@@ -93,7 +93,7 @@ func (l watchingListener) Accept() (net.Conn, error) {
 	return w, nil
 }
 
-func Start(t *testing.T, folders ...string) *Server {
+func Start(t testing.TB, folders ...string) *Server {
 	t.Helper()
 	var s *Server
 	mem := imapmemserver.New()
@@ -199,9 +199,9 @@ func (s *Server) DropFirst() {
 	s.conns = s.conns[1:]
 }
 
-func (s *Server) WaitIdling(t *testing.T, n int) { s.WaitIdlingSince(t, n, 0) }
+func (s *Server) WaitIdling(t testing.TB, n int) { s.WaitIdlingSince(t, n, 0) }
 
-func (s *Server) WaitIdlingSince(t *testing.T, n, since int) {
+func (s *Server) WaitIdlingSince(t testing.TB, n, since int) {
 	t.Helper()
 	waittest.Until(t, func() bool {
 		s.mu.Lock()
@@ -216,7 +216,7 @@ func (s *Server) WaitIdlingSince(t *testing.T, n, since int) {
 	}, fmt.Sprintf("%d connections to idle", n))
 }
 
-func (s *Server) WaitOpen(t *testing.T, n int) {
+func (s *Server) WaitOpen(t testing.TB, n int) {
 	t.Helper()
 	waittest.Until(t, func() bool { return s.Open() == n }, fmt.Sprintf("%d open connections", n))
 }
@@ -248,7 +248,7 @@ func RFC822(subject, id, refs, text string) []byte {
 	return []byte(b.String())
 }
 
-func Append(t *testing.T, c *imapclient.Client, folder string, raw []byte, flags ...imap.Flag) {
+func Append(t testing.TB, c *imapclient.Client, folder string, raw []byte, flags ...imap.Flag) {
 	t.Helper()
 	cmd := c.Append(folder, int64(len(raw)), &imap.AppendOptions{Flags: flags})
 	if _, err := cmd.Write(raw); err != nil {
@@ -260,4 +260,15 @@ func Append(t *testing.T, c *imapclient.Client, folder string, raw []byte, flags
 	if _, err := cmd.Wait(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func Newsletter() []byte {
+	var b strings.Builder
+	b.WriteString("From: Grace <grace@navy.example>\r\nTo: Ada <ada@example.org>\r\nSubject: weekly\r\nMessage-ID: <weekly@navy.example>\r\n")
+	b.WriteString("Date: Mon, 2 Mar 2026 10:00:00 +0000\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body>\r\n")
+	for i := range 1024 {
+		fmt.Fprintf(&b, `<p>item %d of a <a href="https://example.org/%d">long</a> newsletter <img src="https://track.example/%d.gif"> as one arrives every week</p>`+"\r\n", i, i, i)
+	}
+	b.WriteString("</body></html>\r\n")
+	return []byte(b.String())
 }

@@ -28,7 +28,7 @@ type Delivery struct {
 }
 
 type Server struct {
-	t         *testing.T
+	t         testing.TB
 	ln        net.Listener
 	mu        sync.Mutex
 	delivered []Delivery
@@ -37,7 +37,7 @@ type Server struct {
 	logins    int
 }
 
-func Start(t *testing.T, maxBytes int64) *Server {
+func Start(t testing.TB, maxBytes int64) *Server {
 	t.Helper()
 	s := &Server{t: t, refuse: map[string]bool{}}
 	srv := smtp.NewServer(smtp.BackendFunc(func(*smtp.Conn) (smtp.Session, error) { return &session{s: s}, nil }))

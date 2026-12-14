@@ -83,7 +83,7 @@ func (drawn) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *followed {
+func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *followed {
 	t.Helper()
 	f := &followed{
 		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: oauthtest.NewKeyring(), logs: &logBuffer{},
@@ -196,7 +196,7 @@ func testAccount(id string, srv *imaptest.Server) account.Account {
 	}
 }
 
-func (f *followed) passwords(t *testing.T, accounts ...account.Account) {
+func (f *followed) passwords(t testing.TB, accounts ...account.Account) {
 	t.Helper()
 	for _, a := range accounts {
 		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.IMAP), []byte(imaptest.Password)); err != nil {
@@ -381,7 +381,7 @@ func TestAnAccountsFileRewrittenInPlaceKeepsTheRunningAccounts(t *testing.T) {
 	}
 }
 
-func messageIDs(t *testing.T, f *followed, id string) []store.MessageID {
+func messageIDs(t testing.TB, f *followed, id string) []store.MessageID {
 	t.Helper()
 	ctx := context.Background()
 	accounts, err := f.store.Accounts(ctx)

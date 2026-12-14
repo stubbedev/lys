@@ -48,7 +48,7 @@ func (r *recorder) NewMail(_ account.ID, folder string, msgs []store.Summary) {
 	r.ch <- event{kind: "new", folder: folder, msgs: msgs}
 }
 
-func (r *recorder) waitFor(t *testing.T, what string, match func(event) bool) []event {
+func (r *recorder) waitFor(t testing.TB, what string, match func(event) bool) []event {
 	t.Helper()
 	var seen []event
 	for {
@@ -60,7 +60,7 @@ func (r *recorder) waitFor(t *testing.T, what string, match func(event) bool) []
 	}
 }
 
-func (r *recorder) online(t *testing.T) {
+func (r *recorder) online(t testing.TB) {
 	t.Helper()
 	r.waitFor(t, "the account to come online", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateOnline })
 }
@@ -97,7 +97,7 @@ func password(secret string) Credentials {
 	return Password(func(context.Context) ([]byte, error) { return []byte(secret), nil })
 }
 
-func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
+func newFixture(t testing.TB, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
 	if err != nil {
@@ -118,7 +118,7 @@ func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, creds Cre
 	return f
 }
 
-func (f *fixture) start(t *testing.T) {
+func (f *fixture) start(t testing.TB) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel, f.done = cancel, make(chan struct{})
@@ -129,7 +129,7 @@ func (f *fixture) start(t *testing.T) {
 	t.Cleanup(f.stop(t))
 }
 
-func (f *fixture) stop(t *testing.T) func() {
+func (f *fixture) stop(t testing.TB) func() {
 	return func() {
 		f.cancel()
 		waittest.For(t, f.done, "the engine to stop")
@@ -138,7 +138,7 @@ func (f *fixture) stop(t *testing.T) func() {
 
 var fastBackoff = Backoff{Initial: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3}
 
-func (f *fixture) folder(t *testing.T, name string) store.Folder {
+func (f *fixture) folder(t testing.TB, name string) store.Folder {
 	t.Helper()
 	got, err := f.store.FolderByName(context.Background(), f.engine.AccountID(), name)
 	if err != nil {
@@ -147,7 +147,7 @@ func (f *fixture) folder(t *testing.T, name string) store.Folder {
 	return got
 }
 
-func (f *fixture) subjects(t *testing.T, name string) []string {
+func (f *fixture) subjects(t testing.TB, name string) []string {
 	t.Helper()
 	page, err := f.store.Page(context.Background(), f.folder(t, name).ID, nil, store.MaxPage)
 	if err != nil {
@@ -346,7 +346,7 @@ func TestFlagChangesFlowBothWays(t *testing.T) {
 	}
 }
 
-func byUID(t *testing.T, f *fixture, folder string) []store.Location {
+func byUID(t testing.TB, f *fixture, folder string) []store.Location {
 	t.Helper()
 	locs, err := f.store.Locate(context.Background(), idsOf(t, f, folder))
 	if err != nil {
@@ -356,7 +356,7 @@ func byUID(t *testing.T, f *fixture, folder string) []store.Location {
 	return locs
 }
 
-func idsOf(t *testing.T, f *fixture, folder string) []store.MessageID {
+func idsOf(t testing.TB, f *fixture, folder string) []store.MessageID {
 	t.Helper()
 	page, err := f.store.Page(context.Background(), f.folder(t, folder).ID, nil, store.MaxPage)
 	if err != nil {
