@@ -3,6 +3,7 @@ package sni
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -73,6 +74,10 @@ type MenuItem struct {
 	Shortcut [][]string
 	Children []MenuItem
 }
+
+// Text is the row's label as it reads, the mnemonic underscores that
+// lead it dropped.
+func (m MenuItem) Text() string { return strings.TrimLeft(m.Label, "_") }
 
 // parseMenuNode converts one (ia{sv}av) layout node, as godbus decodes
 // a struct inside a variant: []any{int32, map[string]Variant,

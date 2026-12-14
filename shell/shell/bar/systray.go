@@ -981,7 +981,7 @@ func (m *systrayModule) menuRows(it sni.Item, nodes []sni.MenuItem) []widget.Men
 			pendingSep = false
 		}
 		row := widget.MenuItem{
-			Label:    strings.TrimLeft(n.Label, "_"),
+			Label:    n.Text(),
 			Disabled: !n.Enabled,
 			Accel:    trayAccel(n.Shortcut),
 			Icon:     trayMenuIcon(n, int(px)),
