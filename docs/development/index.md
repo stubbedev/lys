@@ -565,6 +565,32 @@ first runners. The jobs on the builds:
      fallbacks. zstd at level 9 rather than the cache action's 3 would save
      another 9% for about twice the compression time at the end of every
      job, which the ten minutes do not leave.
+     As jobs were added the set grew back: run 49378356668 left 38 entries
+     of 10.54 GB, and the eviction past the 10 GB took settings/4+5 race's
+     entry in run 49370503764 and shell/1+3 race's in run 49358760222, whose
+     jobs compiled cold (race prebuild 166 s and 183 s against 2 to 117 s
+     warm) and ran past their 8 minutes. Most of it was the same compiled
+     packages saved again by each part of one suite: settings/1 to
+     settings/4 race build one test binary, 224 MB saved three times beside
+     settings/4+5's 379 MB, and shell/2 shares 1204 of its 1324 MB of race
+     archives with shell/1+3. `ci/affected` therefore puts the Go jobs of a
+     runner that run the same suites of the same components in one cache
+     group, whose owner is the job reaching furthest (a whole component, or
+     its last part, which holds every package no shard names), and every
+     other job of the group rests on it (`go-cache-base`): it restores the
+     owner's newest entry first, notes its files, restores its own over it,
+     and before its save drops the owner's files again, so its entry holds
+     only what it compiled beyond the owner's, and it takes no fallback. A
+     job whose Go work stopped early and that restored nothing saves
+     nothing: in run 49353943800 shell/1+3 race found no entry, failed at
+     the `go-packages` check and saved the 45 MB it had compiled, which the
+     next run restored as its own instead of a fallback. The plan job also
+     deletes every entry a newer entry of its job on the same ref replaces,
+     which a failed supersede leaves, and no job falls back to one. The
+     `ci` job of a run that saves fails when the caches it leaves take more
+     than 90% of the 10 GB (`.github/actions/go-cache-save/budget`), since
+     every job saves its new entry before it deletes its old one and needs
+     the rest as room, and names the largest entries.
    - **package**: each packaged component's archive, `.deb` and `.rpm`, on
      the dev shells, for a component whose packages a change touches the
      inputs of: a path `package-inputs` names, `{component}` standing for

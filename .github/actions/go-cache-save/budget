@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# budget fails when the repository's Actions caches take more than
+# share_percent of the 10 GB GitHub keeps, and lists its largest entries:
+# past the 10 GB GitHub evicts the least recently used entries, a warm one
+# of the next run's jobs among them, while every job's new entry is saved
+# before its old one is deleted, so the steady state needs the rest as room.
+# Needs GH_TOKEN with actions: read.
+set -euo pipefail
+limit_bytes=10000000000
+share_percent=90
+budget=$((limit_bytes * share_percent / 100))
+used=$(gh api "repos/${GITHUB_REPOSITORY}/actions/cache/usage" --jq .active_caches_size_in_bytes)
+if [[ ! $used =~ ^[0-9]+$ ]]; then
+	echo "budget: GitHub reports the caches' size as \"${used}\", not a number of bytes" >&2
+	exit 1
+fi
+if ((used <= budget)); then
+	echo "budget: the caches take ${used} bytes, within ${share_percent}% of the ${limit_bytes} GitHub keeps"
+	exit 0
+fi
+echo "budget: the caches take ${used} bytes, past ${share_percent}% of the ${limit_bytes} GitHub keeps (${budget}); the largest:" >&2
+gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=20&sort=size_in_bytes&direction=desc" \
+	--jq '.actions_caches[] | "\(.size_in_bytes) \(.key) \(.ref)"' >&2
+exit 1

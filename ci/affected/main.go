@@ -97,7 +97,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 		return fmt.Errorf("%s: %w", *caches, err)
 	}
 	c := cfg.cachePlan(entries, *cacheRef, *defaultRef)
-	p.Jobs = withFallbacks(p.Jobs, c.Fallbacks)
+	p.Jobs = withCaches(p.Jobs, c)
 	return writeGitHub(getenv("GITHUB_OUTPUT"), p, c, push)
 }
 

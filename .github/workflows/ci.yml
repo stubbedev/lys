@@ -200,6 +200,16 @@ jobs:
               *) echo "a planned job ended $result"; exit 1 ;;
             esac
           done
+      - if: always() && needs.plan.outputs.save-caches == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/go-cache-save
+      - name: The caches this run left fit the share of GitHub's 10 GB that leaves the next run room to save before it deletes
+        if: always() && needs.plan.outputs.save-caches == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/actions/go-cache-save/budget
 
   land:
     needs: ci

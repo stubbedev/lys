@@ -7,13 +7,18 @@ description: >-
   older than 90 minutes went unused and is dropped before the save. A job whose
   Go work failed or timed out may not have reached the packages it would have
   used, so it saves every entry, the restored ones and the ones it compiled,
-  and the next job that finishes drops what neither used. A job that used no
-  entry, as one whose dev shell did not evaluate, saves nothing and deletes
-  nothing, so the warm entries stay for the next run. Once the saved entry is
-  on this ref, the job's older entries on it are deleted; when it is not, the
+  and the next job that finishes drops what neither used; but one that also
+  restored nothing holds a fragment, which as its newest entry would stand in
+  for its fallback or an earlier whole entry next run, so it saves nothing. A
+  job that used no entry, as one whose dev shell did not evaluate, saves
+  nothing and deletes nothing, so the warm entries stay for the next run. A
+  job resting on its cache group's owner leaves the files of the owner's
+  entry out of its own, which holds only what it compiled beyond them. Once
+  the saved entry is on this ref, the job's older entries on it are deleted; when it is not, the
   save failed, nothing is deleted and the step fails. A job that restored and
   compiled no Go has no cache directory and saves nothing. The plan job deletes
-  the entries of Go jobs go-jobs no longer has, once no job restores them, so
+  the entries of Go jobs go-jobs no longer has, once no job restores them,
+  and every entry a newer one of its job replaces, so
   the repository's caches stay under the 10 GB GitHub keeps, past which it
   evicts whole entries and jobs start cold. The calling workflow grants
   actions: write for that. Only a run on the default branch saves, as the
@@ -35,6 +40,12 @@ inputs:
   completed:
     description: '"true" when the Go work of the job ran to its end and passed, "false" when it failed or timed out.'
     required: true
+  restored:
+    description: The setup action's go-cache-restored output.
+    required: true
+  base-files:
+    description: The setup action's go-cache-base-files output.
+    required: true
 
 runs:
   using: composite
@@ -45,42 +56,9 @@ runs:
         CACHED: ${{ inputs.path }}
         MARKED: ${{ inputs.marked }}
         COMPLETED: ${{ inputs.completed }}
-      run: |
-        set -euo pipefail
-        if [[ $COMPLETED != true && $COMPLETED != false ]]; then
-          echo "go-cache-save: completed is \"${COMPLETED}\", not true or false" >&2
-          exit 1
-        fi
-        unused_after=90
-        held=false
-        while IFS= read -r dir; do
-          if [ -d "$dir" ]; then held=true; fi
-        done <<< "$CACHED"
-        if [[ $held == false ]]; then
-          echo "the job restored and compiled no Go, so it has no build cache to save"
-          echo "save=false" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        used=false
-        while IFS= read -r dir; do
-          if [ -d "$dir" ] && [ -n "$(find "$dir" -mindepth 2 -type f -mmin "-${unused_after}" -print -quit)" ]; then used=true; fi
-        done <<< "$MARKED"
-        if [[ $used == false ]]; then
-          echo "the job used no entry of the Go build cache it restored, so the saved entries stay as they are"
-          echo "save=false" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        while IFS= read -r dir; do
-          if [ ! -d "$dir" ]; then continue; fi
-          before=$(du -sm "$dir" | cut -f1)
-          if [[ $COMPLETED == true ]]; then
-            find "$dir" -mindepth 2 -type f -mmin "+${unused_after}" -delete
-            echo "${dir}: ${before} MB restored and built, $(du -sm "$dir" | cut -f1) MB used and saved"
-          else
-            echo "${dir}: ${before} MB restored and built, all saved, since the job's Go work did not run to its end"
-          fi
-        done <<< "$MARKED"
-        echo "save=true" >> "$GITHUB_OUTPUT"
+        RESTORED: ${{ inputs.restored }}
+        BASE_FILES: ${{ inputs.base-files }}
+      run: .github/actions/go-cache-save/trim
 
     - if: steps.trim.outputs.save == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

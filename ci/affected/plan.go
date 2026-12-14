@@ -154,6 +154,7 @@ type Matrix struct {
 	KVM             bool   `json:"kvm"`
 	UserNS          bool   `json:"userns"`
 	GoCacheFallback string `json:"go-cache-fallback,omitempty"`
+	GoCacheBase     string `json:"go-cache-base,omitempty"`
 	// Timeout is the minutes the entry's build may take, past the build
 	// stage's own for the entries that fit it.
 	Timeout int `json:"timeout,omitempty"`

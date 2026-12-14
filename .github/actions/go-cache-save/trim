@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# trim readies the Go build cache for its save and writes save=true or
+# save=false to GITHUB_OUTPUT. CACHED and MARKED are the setup action's
+# go-cache-path and go-cache-marked, one directory a line; COMPLETED is
+# "true" when the job's Go work ran to its end and passed; RESTORED is the
+# setup action's go-cache-restored; BASE_FILES its go-cache-base-files.
+# A job that holds no cache directory or used no entry saves nothing. A job
+# whose Go work stopped early and that restored nothing holds a fragment:
+# saved, it would be the job's newest entry, and the next run would restore
+# it rather than its fallback or a whole earlier entry, so it saves
+# nothing. After Go work that passed, every entry still dated past
+# UNUSED_AFTER minutes went unused and is dropped. The files the base
+# entry restored are its owner's to save, so they are dropped too.
+set -euo pipefail
+unused_after=90
+for flag in COMPLETED RESTORED; do
+	if [[ ${!flag} != true && ${!flag} != false ]]; then
+		echo "go-cache-save: ${flag,,} is \"${!flag}\", not true or false" >&2
+		exit 1
+	fi
+done
+skip() {
+	echo "$1"
+	echo "save=false" >> "$GITHUB_OUTPUT"
+	exit 0
+}
+held=false
+while IFS= read -r dir; do
+	if [ -d "$dir" ]; then held=true; fi
+done <<< "$CACHED"
+if [[ $held == false ]]; then
+	skip "the job restored and compiled no Go, so it has no build cache to save"
+fi
+used=false
+while IFS= read -r dir; do
+	if [ -d "$dir" ] && [ -n "$(find "$dir" -mindepth 2 -type f -mmin "-${unused_after}" -print -quit)" ]; then used=true; fi
+done <<< "$MARKED"
+if [[ $used == false ]]; then
+	skip "the job used no entry of the Go build cache it restored, so the saved entries stay as they are"
+fi
+if [[ $COMPLETED == false && $RESTORED == false ]]; then
+	skip "the job's Go work did not run to its end and it restored no entry, so what it compiled is a fragment that must not stand in for its fallback or an earlier whole entry"
+fi
+if [[ -n $BASE_FILES ]]; then
+	xargs -r -d '\n' rm -f -- < "$BASE_FILES"
+	echo "dropped the base entry's $(wc -l < "$BASE_FILES") files, which its owner saves"
+fi
+while IFS= read -r dir; do
+	if [ ! -d "$dir" ]; then continue; fi
+	before=$(du -sm "$dir" | cut -f1)
+	if [[ $COMPLETED == true ]]; then
+		find "$dir" -mindepth 2 -type f -mmin "+${unused_after}" -delete
+		echo "${dir}: ${before} MB restored and built, $(du -sm "$dir" | cut -f1) MB used and saved"
+	else
+		echo "${dir}: ${before} MB restored and built, all saved, since the job's Go work did not run to its end"
+	fi
+done <<< "$MARKED"
+echo "save=true" >> "$GITHUB_OUTPUT"

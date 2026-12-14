@@ -22,13 +22,151 @@ func cacheEntry(id int64, key string, minutes int) CacheEntry {
 
 func TestAGoJobWithItsOwnCacheRestoresItAndKeepsIt(t *testing.T) {
 	own := cacheEntry(1, "go-Linux-X64-go-ui-3-x86-64-100-1", 0)
-	older := cacheEntry(2, "go-Linux-X64-go-ui-3-x86-64-90-2", -10)
-	got := testConfig.cachePlan([]CacheEntry{own, older}, mainRef, mainRef)
+	got := testConfig.cachePlan([]CacheEntry{own}, mainRef, mainRef)
 	if fallback, ok := got.Fallbacks["go-ui-3-x86-64"]; ok {
 		t.Errorf("go-ui-3-x86-64 has its own cache but falls back to %s", fallback)
 	}
 	if len(got.Stale) != 0 {
 		t.Errorf("stale = %v, want none: every entry is a current job's", got.Stale)
+	}
+}
+
+// A job restores only its newest entry, so every older one on the run's
+// ref, left by a save whose supersede failed, is stale, a component job's
+// and a package's as much as a Go job's; another ref's stay.
+func TestEveryEntryANewerOneOfItsJobReplacesIsStale(t *testing.T) {
+	entries := []CacheEntry{
+		cacheEntry(1, "go-Linux-X64-go-ui-3-x86-64-100-1", 0),
+		cacheEntry(2, "go-Linux-X64-go-ui-3-x86-64-90-2", -10),
+		cacheEntry(3, "go-Linux-X64-ui-gpu-x86-64-100-1", 0),
+		cacheEntry(4, "go-Linux-X64-ui-gpu-x86-64-90-1", -10),
+		cacheEntry(5, "go-Linux-X64-package-wm-90-1", -10),
+		{ID: 6, Key: "go-Linux-X64-go-ui-3-x86-64-80-1", Ref: "refs/pull/7/merge", CreatedAt: cacheEpoch.Add(-20 * time.Minute)},
+		cacheEntry(7, "gomod-Linux-abc", -30),
+	}
+	got := testConfig.cachePlan(entries, mainRef, mainRef)
+	if want := []CacheEntry{entries[1], entries[3]}; !reflect.DeepEqual(got.Stale, want) {
+		t.Errorf("stale = %v, want the older entries of ui/3 and ui-gpu on %s, %v", got.Stale, mainRef, want)
+	}
+}
+
+// Two entries of one job saved at the same time resolve to the lesser key
+// whatever their order, as fallbacks do, so exactly one of them stays and
+// no job falls back to the other.
+func TestOfTwoEntriesOfAJobSavedAtOnceTheLesserKeyStays(t *testing.T) {
+	a := cacheEntry(1, "go-Linux-X64-go-polkit-x86-64-100-1", 0)
+	b := cacheEntry(2, "go-Linux-X64-go-polkit-x86-64-100-2", 0)
+	for _, entries := range [][]CacheEntry{{a, b}, {b, a}} {
+		got := testConfig.cachePlan(entries, mainRef, mainRef)
+		if !reflect.DeepEqual(got.Stale, []CacheEntry{b}) {
+			t.Errorf("stale from %v = %v, want %v", entries, got.Stale, b)
+		}
+		if f := got.Fallbacks["go-ui-3-x86-64"]; f != a.Key {
+			t.Errorf("fallback from %v = %q, want the entry that stays, %q", entries, f, a.Key)
+		}
+	}
+}
+
+// An older entry of a job is no fallback, even when it is the only entry
+// sharing the most targets: it is the newer one of that job that stays.
+func TestAJobFallsBackToTheNewestEntryOfAnotherJobOnly(t *testing.T) {
+	newer := cacheEntry(1, "go-Linux-X64-go-ui-1-ui-2-polkit-x86-64-100-1", 0)
+	older := cacheEntry(2, "go-Linux-X64-go-ui-1-ui-2-polkit-x86-64-90-1", -10)
+	got := testConfig.cachePlan([]CacheEntry{older, newer}, mainRef, mainRef)
+	if f := got.Fallbacks["go-ui-1-ui-2-lib-race-x86-64"]; f != newer.Key {
+		t.Errorf("fallback = %q, want %q", f, newer.Key)
+	}
+	if !reflect.DeepEqual(got.Stale, []CacheEntry{older}) {
+		t.Errorf("stale = %v, want %v", got.Stale, older)
+	}
+}
+
+var groupedConfig = Config{
+	Components: map[string]Component{
+		"ui":    {Gates: []string{"test"}, Race: true, Shards: [][]ShardEntry{packages("./widget"), packages("./app")}},
+		"lib":   {Gates: []string{"vet", "test"}, Race: true},
+		"login": {Gates: []string{"test"}, Race: true},
+	},
+	ShardedGates: []string{"test"},
+	GoJobs: map[Runner][][]Target{
+		X86_64:  {{target("ui/1:race")}, {target("ui/3:race")}, {target("ui/2:race"), target("lib:race")}, {target("ui/2:race")}, {target("ui:gates")}, {target("login")}, {target("lib")}},
+		AArch64: {{target("ui")}, {target("lib")}},
+	},
+}
+
+// The jobs of one cache group, the same suites of the same components,
+// restore the entry of the one reaching furthest, its last part or the
+// whole component, and save only what they compile beyond it; a job of
+// other suites or other components keeps its own entry, and no job
+// rests on another runner's.
+func TestTheJobsOfACacheGroupRestTheirEntriesOnTheOneReachingFurthest(t *testing.T) {
+	got := groupedConfig.cacheBases()
+	want := map[string]string{
+		"go-ui-1-race-x86-64": "go-ui-3-race-x86-64",
+		"go-ui-2-race-x86-64": "go-ui-3-race-x86-64",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("bases = %v, want %v", got, want)
+	}
+}
+
+// A whole component reaches every part of its group, and of jobs reaching
+// as far the lesser id owns the group, whatever their order.
+func TestAWholeComponentOwnsItsGroupAndEqualReachResolvesToTheLesserID(t *testing.T) {
+	cfg := groupedConfig
+	cfg.GoJobs = map[Runner][][]Target{X86_64: {{target("ui/3:race")}, {target("ui:race")}, {target("lib:race")}}}
+	if got, want := cfg.cacheBases(), map[string]string{"go-ui-3-race-x86-64": "go-ui-race-x86-64"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("bases = %v, want %v", got, want)
+	}
+	for _, jobs := range [][][]Target{
+		{{target("ui/2:race")}, {target("ui/2:race"), target("ui/1:race")}},
+		{{target("ui/2:race"), target("ui/1:race")}, {target("ui/2:race")}},
+	} {
+		cfg.GoJobs = map[Runner][][]Target{X86_64: jobs}
+		if got, want := cfg.cacheBases(), map[string]string{"go-ui-2-race-x86-64": "go-ui-2-race-ui-1-race-x86-64"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("bases of %v = %v, want %v", jobs, got, want)
+		}
+	}
+}
+
+// A job resting on its group's owner restores the owner's entry, so it
+// takes no fallback, even before it saved an entry of its own.
+func TestAJobRestingOnItsGroupsOwnerTakesNoFallback(t *testing.T) {
+	owner := cacheEntry(1, "go-Linux-X64-go-ui-3-race-x86-64-100-1", 0)
+	got := groupedConfig.cachePlan([]CacheEntry{owner}, mainRef, mainRef)
+	for _, id := range []string{"go-ui-1-race-x86-64", "go-ui-2-race-x86-64"} {
+		if f, ok := got.Fallbacks[id]; ok {
+			t.Errorf("%s rests on go-ui-3-race-x86-64 but falls back to %s", id, f)
+		}
+		if got.Bases[id] != "go-ui-3-race-x86-64" {
+			t.Errorf("%s rests on %q, want go-ui-3-race-x86-64", id, got.Bases[id])
+		}
+	}
+	if f := got.Fallbacks["go-login-x86-64"]; f == "" {
+		t.Error("go-login-x86-64, which rests on no job and saved nothing, has no fallback")
+	}
+}
+
+// In ci/components.json the race parts of settings that split one test
+// package rest on the job holding its last part, and so do shell's.
+func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bases := cfg.cacheBases()
+	for _, job := range [][]Target{{target("settings/1:race")}, {target("settings/2:race")}, {target("settings/3:race")}} {
+		if got := bases[goJobID(job, X86_64)]; got != "go-settings-4-race-settings-5-race-x86-64" {
+			t.Errorf("%s rests on %q, want settings/4 and settings/5's job", goJobID(job, X86_64), got)
+		}
+	}
+	if got := bases["go-shell-2-race-x86-64"]; got != "go-shell-1-race-shell-3-race-x86-64" {
+		t.Errorf("shell/2's race job rests on %q, want shell/1 and shell/3's job", got)
+	}
+	for _, owner := range []string{"go-settings-4-race-settings-5-race-x86-64", "go-shell-1-race-shell-3-race-x86-64"} {
+		if got, ok := bases[owner]; ok {
+			t.Errorf("%s owns its group but rests on %s", owner, got)
+		}
 	}
 }
 
@@ -119,21 +257,27 @@ func TestNoCacheIsStaleWhenThereAreNone(t *testing.T) {
 	}
 }
 
-func TestTheFallbackJoinsOnlyItsJobsMatrixEntry(t *testing.T) {
+func TestTheFallbackAndTheBaseJoinOnlyTheirJobsMatrixEntries(t *testing.T) {
 	p := plan(testConfig, []string{"lib", "ui"}, nil)
-	jobs := withFallbacks(p.Jobs, map[string]string{"go-ui-3-x86-64": "go-Linux-X64-go-ui-4-x86-64-1-1"})
+	jobs := withCaches(p.Jobs, CachePlan{
+		Fallbacks: map[string]string{"go-ui-3-x86-64": "go-Linux-X64-go-ui-4-x86-64-1-1"},
+		Bases:     map[string]string{"go-lib-gates-x86-64": "go-ui-3-x86-64"},
+	})
 	for _, m := range jobs {
 		data, err := json.Marshal(m)
 		if err != nil {
 			t.Fatal(err)
 		}
-		has := strings.Contains(string(data), `"go-cache-fallback"`)
-		if want := m.ID == "go-ui-3-x86-64"; has != want || want && m.GoCacheFallback != "go-Linux-X64-go-ui-4-x86-64-1-1" {
+		hasFallback, hasBase := strings.Contains(string(data), `"go-cache-fallback"`), strings.Contains(string(data), `"go-cache-base"`)
+		if want := m.ID == "go-ui-3-x86-64"; hasFallback != want || want && m.GoCacheFallback != "go-Linux-X64-go-ui-4-x86-64-1-1" {
+			t.Errorf("%s encodes as %s", m.ID, data)
+		}
+		if want := m.ID == "go-lib-gates-x86-64"; hasBase != want || want && m.GoCacheBase != "go-ui-3-x86-64" {
 			t.Errorf("%s encodes as %s", m.ID, data)
 		}
 	}
-	if p.Jobs[0].GoCacheFallback != "" {
-		t.Error("withFallbacks changed the plan it was given")
+	if p.Jobs[0].GoCacheFallback != "" || p.Jobs[0].GoCacheBase != "" {
+		t.Error("withCaches changed the plan it was given")
 	}
 }
 

@@ -84,6 +84,8 @@ jobs:
           marked: ${{ steps.setup.outputs.go-cache-marked }}
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ job.status == 'success' }}
+          restored: ${{ steps.setup.outputs.go-cache-restored }}
+          base-files: ${{ steps.setup.outputs.go-cache-base-files }}
 
   rpm:
     name: ${{ inputs.component }} / rpm (${{ matrix.arch }})
