@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"mime/multipart"
 	"mime/quotedprintable"
 	"net/textproto"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/lib/mailheader"
+	"github.com/stubbedev/lys/lib/mailpart"
 	"github.com/stubbedev/lys/mail/envelope"
 )
 
@@ -185,27 +185,25 @@ func (w *walker) multipart(boundary string, body []byte, part string, depth int)
 	if boundary == "" {
 		return fmt.Errorf("%w: a multipart part without a boundary", ErrDamaged)
 	}
-	mr := multipart.NewReader(bytes.NewReader(body), boundary)
-	for i := 1; ; i++ {
-		p, err := mr.NextRawPart()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
+	i := 0
+	for p, cut := range mailpart.Split(body, boundary) {
+		if errors.Is(cut, mailheader.ErrTooLarge) {
 			w.truncated = true
 			return nil
 		}
-		b, err := io.ReadAll(p)
-		if err != nil {
-			w.truncated = true
-		}
-		if err := w.walk(p.Header, b, child(part, i), depth+1); err != nil {
+		i++
+		w.skipped = append(w.skipped, p.Header.Skipped...)
+		if err := w.walk(p.Header.Fields, p.Body, child(part, i), depth+1); err != nil {
 			return err
+		}
+		if cut != nil {
+			w.truncated = true
 		}
 		if w.truncated {
 			return nil
 		}
 	}
+	return nil
 }
 
 func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {

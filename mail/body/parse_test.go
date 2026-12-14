@@ -3,6 +3,7 @@ package body
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -168,5 +169,17 @@ func TestParseReadsAMessageWhoseHeaderHoldsALineThatIsNoField(t *testing.T) {
 	b, err := Parse([]byte("From: a@x\r\nno colon\r\nSubject: hi\r\n\r\nthe body"))
 	if err != nil || b.Text != "the body" {
 		t.Fatalf("Parse = %+v, %v, want the body", b, err)
+	}
+}
+
+func TestParseReadsAPartWhoseHeaderHasAnyRFC5322FieldName(t *testing.T) {
+	raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nX-A/B: y\r\nContent-Type: text/html\r\n\r\n<p>the part</p>\r\n--b\r\nno colon\r\nContent-Type: application/pdf\r\n\r\nx\r\n--b--\r\n"
+	b, err := Parse([]byte(raw))
+	if err != nil || b.HTML != "<p>the part</p>" || len(b.Attachments) != 1 {
+		t.Fatalf("Parse = %+v, %v, want the HTML part and the attachment", b, err)
+	}
+	d, err := Show([]byte(raw), nil)
+	if err != nil || !slices.Equal(d.Skipped, []string{"no colon"}) {
+		t.Fatalf("Show skipped %q, %v, want the part's line that is no field", d.Skipped, err)
 	}
 }

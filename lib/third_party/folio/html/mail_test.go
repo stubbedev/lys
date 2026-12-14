@@ -369,6 +369,23 @@ func TestAHeaderLineThatIsNoFieldShowsOnThePage(t *testing.T) {
 	}
 }
 
+// A part's header reads by RFC 5322 as the message's does: a field name
+// with a slash does not hide the part, and a line that is no field shows
+// on the page.
+func TestAPartOfAnyRFC5322FieldNameShows(t *testing.T) {
+	eml := "Message-ID: <1@x>\r\nSubject: Kept\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nX-A/B: y\r\nContent-Type: text/plain\r\n\r\nThe part\r\n--b\r\nstray part line\r\nContent-Type: text/plain\r\n\r\nThe second\r\n--b--\r\n"
+	d, err := Load([]byte(eml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"Subject: Kept", "The part", "The second", "stray part line"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q in it", plain, want)
+		}
+	}
+}
+
 func FuzzMail(f *testing.F) {
 	f.Add(mailtest.Sample([]byte{0x89, 'P', 'N', 'G'}))
 	f.Add([]byte("Message-ID: <1@x>\r\nContent-Type: multipart/related; boundary=r; start=\"<a>\"\r\n\r\n--r\r\nContent-ID: <a>\r\nContent-Type: text/html\r\n\r\n<img src=cid:b>\r\n--r\r\nContent-ID: <b>\r\nContent-Type: image/png\r\n\r\nx\r\n--r--\r\n"))

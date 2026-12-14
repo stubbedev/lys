@@ -5244,6 +5244,24 @@
       "testing"
     ]
   },
+  "lib/mailpart": {
+    "imports": [
+      "lib/mailheader"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "iter"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
+    ]
+  },
   "lib/media/aac": {
     "imports": [
       "lib/intconv",
@@ -7019,6 +7037,7 @@
       "lib/cfb",
       "lib/iwa",
       "lib/mailheader",
+      "lib/mailpart",
       "lib/metafile",
       "lib/plist",
       "lib/third_party/folio/font",
@@ -7056,7 +7075,6 @@
       "maps",
       "math",
       "mime",
-      "mime/multipart",
       "mime/quotedprintable",
       "net/mail",
       "net/textproto",
@@ -9140,6 +9158,7 @@
     "imports": [
       "lib/intconv",
       "lib/mailheader",
+      "lib/mailpart",
       "mail/envelope"
     ],
     "external": [
@@ -9156,7 +9175,6 @@
       "io",
       "math",
       "mime",
-      "mime/multipart",
       "mime/quotedprintable",
       "net/textproto",
       "net/url",
@@ -9177,6 +9195,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "mime/multipart",
       "net/mail",
       "testing"
     ]

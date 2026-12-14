@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"mime"
-	"mime/multipart"
 	"mime/quotedprintable"
 	"net/mail"
 	"net/textproto"
@@ -24,6 +24,7 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/lib/mailheader"
+	"github.com/stubbedev/lys/lib/mailpart"
 )
 
 // mailDir is where a message's parts are served.
@@ -115,17 +116,12 @@ type mailServed struct {
 
 // mailReader gathers a message's parts as it walks them.
 type mailReader struct {
-	pieces []mailPiece
-	files  []mailFile
-	served map[string]mailServed
-	cids   map[string]string
-	count  int
-}
-
-// mailPart is one part of a multipart body: its header and its bytes.
-type mailPart struct {
-	header textproto.MIMEHeader
-	body   []byte
+	pieces  []mailPiece
+	files   []mailFile
+	served  map[string]mailServed
+	cids    map[string]string
+	count   int
+	skipped []string
 }
 
 // openMail reads an Internet message: its header (From, To, Cc,
@@ -147,11 +143,11 @@ func openMail(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return nil, fmt.Errorf("%w: reading the message's header: %w", ErrInvalid, err)
 	}
 	h := mail.Header(head.Fields)
-	m := &mailReader{served: map[string]mailServed{}, cids: map[string]string{}}
+	m := &mailReader{served: map[string]mailServed{}, cids: map[string]string{}, skipped: head.Skipped}
 	if err := m.walk(head.Fields, body, 0, true); err != nil {
 		return nil, err
 	}
-	page, err := m.page(h, head.Skipped, o)
+	page, err := m.page(h, o)
 	if err != nil {
 		return nil, fmt.Errorf("%w: laying out the message: %w", ErrInvalid, err)
 	}
@@ -289,17 +285,17 @@ func fileName(name string) string {
 // best, the last of the best; of related parts the root, the others
 // served to it; of any other kind every part.
 func (m *mailReader) multipart(media string, params map[string]string, body []byte, depth int) error {
-	parts := splitMultipart(body, params["boundary"])
+	parts := m.splitMultipart(body, params["boundary"])
 	switch media {
 	case "multipart/alternative":
 		best := -1
 		for i, p := range parts {
-			if best < 0 || alternativeRank(p.header) >= alternativeRank(parts[best].header) {
+			if best < 0 || alternativeRank(p.Header.Fields) >= alternativeRank(parts[best].Header.Fields) {
 				best = i
 			}
 		}
 		for i, p := range parts {
-			if err := m.walk(p.header, p.body, depth+1, i == best); err != nil {
+			if err := m.walk(p.Header.Fields, p.Body, depth+1, i == best); err != nil {
 				return err
 			}
 		}
@@ -307,24 +303,24 @@ func (m *mailReader) multipart(media string, params map[string]string, body []by
 		root := 0
 		if start := contentID(params["start"]); start != "" {
 			for i, p := range parts {
-				if contentID(p.header.Get("Content-ID")) == start {
+				if contentID(p.Header.Fields.Get("Content-ID")) == start {
 					root = i
 				}
 			}
 		}
 		for i, p := range parts {
 			if i != root {
-				if err := m.walk(p.header, p.body, depth+1, false); err != nil {
+				if err := m.walk(p.Header.Fields, p.Body, depth+1, false); err != nil {
 					return err
 				}
 			}
 		}
 		if root < len(parts) {
-			return m.walk(parts[root].header, parts[root].body, depth+1, true)
+			return m.walk(parts[root].Header.Fields, parts[root].Body, depth+1, true)
 		}
 	default:
 		for _, p := range parts {
-			if err := m.walk(p.header, p.body, depth+1, true); err != nil {
+			if err := m.walk(p.Header.Fields, p.Body, depth+1, true); err != nil {
 				return err
 			}
 		}
@@ -348,23 +344,18 @@ func alternativeRank(h textproto.MIMEHeader) int {
 }
 
 // splitMultipart is the parts of a multipart body, up to where it is cut
-// or damaged.
-func splitMultipart(body []byte, boundary string) []mailPart {
+// or damaged, each part's header lines that are no field kept in skipped.
+func (m *mailReader) splitMultipart(body []byte, boundary string) []mailpart.Part {
 	if boundary == "" {
 		return nil
 	}
-	mr := multipart.NewReader(bytes.NewReader(body), boundary)
-	var parts []mailPart
-	for len(parts) <= mailPartsMax {
-		p, err := mr.NextRawPart()
-		if err != nil {
+	var parts []mailpart.Part
+	for p, err := range mailpart.Split(body, boundary) {
+		if errors.Is(err, mailheader.ErrTooLarge) || len(parts) > mailPartsMax {
 			return parts
 		}
-		b, err := io.ReadAll(p)
-		parts = append(parts, mailPart{header: p.Header, body: b})
-		if err != nil {
-			return parts
-		}
+		m.skipped = append(m.skipped, p.Header.Skipped...)
+		parts = append(parts, p)
 	}
 	return parts
 }
@@ -428,9 +419,9 @@ func unflowed(text string, delsp bool) string {
 const mailBox = "font-family:sans-serif;font-size:13px;line-height:1.4"
 
 // page is the markup of a message: its header, labelled and dated as o
-// says, the lines of its header that are no field, its body's pieces,
+// says, the lines of its headers that are no field, its body's pieces,
 // and its attachments.
-func (m *mailReader) page(h mail.Header, skipped []string, o Options) ([]byte, error) {
+func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 	var b, body, styles strings.Builder
 	for _, p := range m.pieces {
 		switch p.kind {
@@ -475,7 +466,7 @@ func (m *mailReader) page(h mail.Header, skipped []string, o Options) ([]byte, e
 		}
 		b.WriteString("</div>")
 	}
-	for _, line := range skipped {
+	for _, line := range m.skipped {
 		b.WriteString(`<div style="color:#808080;font-family:monospace;white-space:pre-wrap">` + xhtml.EscapeString(strings.ToValidUTF8(line, "\uFFFD")) + "</div>")
 	}
 	b.WriteString("</div>")
