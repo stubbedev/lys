@@ -7,7 +7,6 @@ import (
 	"image"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -66,7 +65,8 @@ func (r *rig) request(t *testing.T, ctx context.Context) chan result {
 	return answers
 }
 
-// dragOn presses at (x0, y0) and releases at (x1, y1) on the output.
+// dragOn presses at (x0, y0) and releases at (x1, y1) on the output,
+// each step handled by the overlay before the next.
 func dragOn(t *testing.T, kb *keytest.Keyboard, x0, y0, x1, y1 uint32) {
 	t.Helper()
 	w, h := kb.OutputSize()
@@ -81,7 +81,7 @@ func dragOn(t *testing.T, kb *keytest.Keyboard, x0, y0, x1, y1 uint32) {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(50 * time.Millisecond)
+		kb.Handled()
 	}
 }
 

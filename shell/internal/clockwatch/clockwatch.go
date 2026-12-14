@@ -19,17 +19,41 @@ import (
 // when it returns nil. The callback runs on Watch's goroutine. Any other
 // return is why the kernel will not report jumps.
 func Watch(ctx context.Context, onJump func()) error {
-	fd, err := unix.TimerfdCreate(unix.CLOCK_REALTIME, unix.TFD_CLOEXEC|unix.TFD_NONBLOCK)
+	a, err := Arm()
 	if err != nil {
-		return fmt.Errorf("clockwatch: create a timerfd: %w", err)
-	}
-	timer := os.NewFile(uintptr(fd), "clockwatch-timerfd")
-	defer func() { _ = timer.Close() }()
-	defer context.AfterFunc(ctx, func() { _ = timer.Close() })()
-
-	if err := arm(timer); err != nil {
 		return ended(ctx, err)
 	}
+	return a.Watch(ctx, onJump)
+}
+
+// Armed is a timerfd the kernel cancels on every jump of the wall clock.
+type Armed struct {
+	timer *os.File
+}
+
+// Arm has the kernel watch the wall clock from now on: a jump after Arm
+// returns is reported by the Armed's Watch, however late that starts.
+func Arm() (*Armed, error) {
+	fd, err := unix.TimerfdCreate(unix.CLOCK_REALTIME, unix.TFD_CLOEXEC|unix.TFD_NONBLOCK)
+	if err != nil {
+		return nil, fmt.Errorf("clockwatch: create a timerfd: %w", err)
+	}
+	timer := os.NewFile(uintptr(fd), "clockwatch-timerfd")
+	if err := arm(timer); err != nil {
+		_ = timer.Close()
+		return nil, err
+	}
+	return &Armed{timer: timer}, nil
+}
+
+// Watch calls onJump after every jump of the wall clock since Arm until
+// ctx ends, when it returns nil, and closes the timerfd. The callback
+// runs on Watch's goroutine. Any other return is why the kernel will not
+// report jumps.
+func (a *Armed) Watch(ctx context.Context, onJump func()) error {
+	timer := a.timer
+	defer func() { _ = timer.Close() }()
+	defer context.AfterFunc(ctx, func() { _ = timer.Close() })()
 	var expirations [8]byte
 	for {
 		if _, err := timer.Read(expirations[:]); !errors.Is(err, unix.ECANCELED) {

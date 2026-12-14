@@ -104,11 +104,19 @@ func (k *Keyboard) Tap(code uint32) {
 			k.t.Fatal(err)
 		}
 	}
+	k.Handled()
+	apptest.Until(k.t, k.a, "the keys behind a compiling keymap", func() bool { return !k.a.Session().KeymapPending() })
+	apptest.Dispatched(k.t, k.a)
+}
+
+// Handled returns once the compositor has taken everything the keyboard
+// and its pointer sent so far and the application has dispatched what
+// the compositor made of it.
+func (k *Keyboard) Handled() {
+	k.t.Helper()
 	if err := k.Roundtrip(); err != nil {
 		k.t.Fatal(err)
 	}
-	apptest.Dispatched(k.t, k.a)
-	apptest.Until(k.t, k.a, "the keys behind a compiling keymap", func() bool { return !k.a.Session().KeymapPending() })
 	apptest.Dispatched(k.t, k.a)
 }
 

@@ -42,6 +42,13 @@ func audioServer(t *testing.T) (*pulsetest.Server, *pulse.Service) {
 // before a test concludes it does not.
 const quietWindow = 50 * time.Millisecond
 
+// waitRecording waits until src has its record stream from the server:
+// audio the server sends before is for a stream src does not know yet.
+func waitRecording(t *testing.T, src *Source) {
+	t.Helper()
+	waittest.Until(t, func() bool { return src.capture.Source() != "" }, "the record stream to be up")
+}
+
 func TestSourceRecordsTheMonitorAsRawInt16Mono(t *testing.T) {
 	srv, svc := audioServer(t)
 	src, err := NewSource(svc, "auto", 1, 1024)
@@ -63,8 +70,7 @@ func TestSourceRecordsTheMonitorAsRawInt16Mono(t *testing.T) {
 	if rec.FragSize != fragmentFrames*2 {
 		t.Errorf("fragsize = %d, want %d frames", rec.FragSize, fragmentFrames)
 	}
-	// Wait for the stream to be up before pushing into it.
-	time.Sleep(20 * time.Millisecond)
+	waitRecording(t, src)
 	rec.Push([]byte{0x01, 0x00, 0xff, 0xff, 0x00, 0x80})
 	got := waitDrained(t, src, "the pushed samples", 3)
 	if got[0] != 1 || got[1] != -1 || got[2] != -32768 {
@@ -137,7 +143,7 @@ func TestSourceRecordsStereoInterleaved(t *testing.T) {
 	if rec.SampleSpec.Channels != 2 {
 		t.Errorf("spec = %+v, want stereo", rec.SampleSpec)
 	}
-	time.Sleep(20 * time.Millisecond)
+	waitRecording(t, src)
 	// Two frames (left 1, right -1; left 2, right -2) and a dangling
 	// half frame, which is no sample pair and is dropped.
 	rec.Push([]byte{0x01, 0x00, 0xff, 0xff, 0x02, 0x00, 0xfe, 0xff, 0x07, 0x00})

@@ -5,9 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/shell/internal/polltest"
 )
 
 // Only a lock key's release is a toggle: its press, a repeat, other
@@ -126,7 +127,7 @@ func TestCloseEndsAReadAfterTheProbe(t *testing.T) {
 		read(r, func(Event) {})
 		close(done)
 	}()
-	time.Sleep(50 * time.Millisecond)
+	waittest.Until(t, func() bool { return polltest.Parked(read) }, "the read to wait on the poller")
 	_ = r.Close()
 	waittest.For(t, done, "Close to end the read")
 }

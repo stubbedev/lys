@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -25,17 +26,30 @@ const (
 func startLogin(t *testing.T) (*logindtest.Logind, Login) {
 	t.Helper()
 	fake := logindtest.Start(t, logindtest.Config{Display: display})
-	m := logind.NewManager(fake.Bus.Conn(t))
+	return fake, loginOn(t, fake.Bus.Conn(t))
+}
+
+// loginOn is the display session's login on conn.
+func loginOn(t *testing.T, conn *dbus.Conn) Login {
+	t.Helper()
+	m := logind.NewManager(conn)
 	session, err := m.GetSession(t.Context(), logind.AutoSession)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fake, Login{Manager: m, Session: session}
+	return Login{Manager: m, Session: session}
 }
 
 func startSleepLock(t *testing.T, lockWait time.Duration) *logindtest.Logind {
 	t.Helper()
 	fake, login := startLogin(t)
+	holdSleepLock(t, fake, login, lockWait)
+	return fake
+}
+
+// holdSleepLock starts the lock before sleep on login until the test ends.
+func holdSleepLock(t *testing.T, fake *logindtest.Logind, login Login, lockWait time.Duration) {
+	t.Helper()
 	stop, err := LockBeforeSleep(login, lockWait)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +58,14 @@ func startSleepLock(t *testing.T, lockWait time.Duration) *logindtest.Logind {
 	if n := fake.Inhibitors.Load(); n != 1 {
 		t.Fatalf("%d sleep inhibitors held after start, want 1", n)
 	}
-	return fake
+}
+
+// readsLockedHint is whether msg asks logind for a session's LockedHint.
+func readsLockedHint(msg *dbus.Message) bool {
+	member, _ := msg.Headers[dbus.FieldMember].Value().(string)
+	iface, _ := msg.Headers[dbus.FieldInterface].Value().(string)
+	return msg.Type == dbus.TypeMethodCall && iface == dbusx.PropertiesInterface && member == "Get" &&
+		len(msg.Body) == 2 && msg.Body[0] == logind.SessionInterface && msg.Body[1] == "LockedHint"
 }
 
 func awaitEvents(t *testing.T, fake *logindtest.Logind, want []logindtest.Event) {
@@ -56,12 +77,24 @@ func awaitEvents(t *testing.T, fake *logindtest.Logind, want []logindtest.Event)
 }
 
 func TestSleepWaitsForTheLockScreenBeforeLettingGo(t *testing.T) {
-	fake := startSleepLock(t, 5*time.Second)
-	fake.OnLock.Store(func() {
-		time.Sleep(200 * time.Millisecond)
-		fake.SetLockedHint(t, display, true)
-	})
+	fake := logindtest.Start(t, logindtest.Config{Display: display})
+	waiting := make(chan struct{}, 1)
+	conn, err := dbus.Connect(fake.Bus.Address, dbus.WithOutgoingInterceptor(func(msg *dbus.Message) {
+		if readsLockedHint(msg) {
+			select {
+			case waiting <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	holdSleepLock(t, fake, loginOn(t, conn), 5*time.Second)
 	fake.PrepareForSleep(t, true)
+	waittest.For(t, waiting, "the lock before sleep to wait for the lock screen")
+	fake.SetLockedHint(t, display, true)
 	awaitEvents(t, fake, []logindtest.Event{
 		logindtest.EventInhibit, logindtest.EventLock, logindtest.EventLockedHint, logindtest.EventInhibitorReleased,
 	})

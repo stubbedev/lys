@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -18,12 +17,12 @@ import (
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
-// fakePicker answers every pick with reply, or holds it until the
-// context ends when block is set.
+// fakePicker answers every pick with reply, or, when shown is set, calls
+// it once the picker shows and holds the pick until the context ends.
 type fakePicker struct {
 	reply string
 	err   error
-	block bool
+	shown func()
 
 	mu        sync.Mutex
 	asked     []sharepicker.Request
@@ -36,7 +35,8 @@ func (p *fakePicker) Pick(ctx context.Context, c portaldialogs.Caller, r sharepi
 	p.asked = append(p.asked, r)
 	p.callers = append(p.callers, c)
 	p.mu.Unlock()
-	if p.block {
+	if p.shown != nil {
+		p.shown()
 		<-ctx.Done()
 		return "", ctx.Err()
 	}
@@ -103,19 +103,19 @@ func TestPickAsksForOneOutputOrRegion(t *testing.T) {
 // A start cancelled while the picker shows takes that picker down, by
 // the handle it was asked under, and is the context's error.
 func TestCancelledPickDismissesThePicker(t *testing.T) {
-	p := &fakePicker{block: true}
+	p := &fakePicker{}
 	e := NewGPUEngine(GPUEngineDeps{Picker: p, Logical: noLogical, Focused: noFocus})
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.DeadlineExceeded) {
+	ctx, cancel := context.WithCancel(t.Context())
+	p.shown = cancel
+	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v, want the context's error", err)
 	}
 	if len(p.dismissed) != 1 || p.dismissed[0] != p.callers[0].Handle || p.callers[0].Handle == "" {
 		t.Errorf("dismissed %q for callers %+v, want the pick's handle", p.dismissed, p.callers)
 	}
-	ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.DeadlineExceeded) {
+	ctx, cancel = context.WithCancel(t.Context())
+	p.shown = cancel
+	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a second cancelled pick: %v", err)
 	}
 	if p.callers[0].Handle == p.callers[1].Handle {

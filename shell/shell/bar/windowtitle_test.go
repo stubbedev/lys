@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -17,7 +16,6 @@ import (
 func startFakeEventStream(t *testing.T, lines []string) string {
 	t.Helper()
 	return serveUnix(t, ".socket2.sock", func(conn net.Conn, stop <-chan struct{}) {
-		time.Sleep(20 * time.Millisecond)
 		for _, line := range lines {
 			if _, err := conn.Write([]byte(line)); err != nil {
 				return

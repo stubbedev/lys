@@ -19,13 +19,18 @@ const vmEnv = "LYS_CLOCKWATCH_VM"
 // before a test concludes it does not.
 const quietWindow = 500 * time.Millisecond
 
-// watching runs Watch until the test ends and hands back its jumps.
+// watching arms the watch, runs it until the test ends and hands back
+// its jumps: every jump after watching returns is among them.
 func watching(t *testing.T) <-chan struct{} {
 	t.Helper()
+	armed, err := Arm()
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	jumps := make(chan struct{}, 16)
 	done := make(chan error, 1)
-	go func() { done <- Watch(ctx, func() { jumps <- struct{}{} }) }()
+	go func() { done <- armed.Watch(ctx, func() { jumps <- struct{}{} }) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := waittest.For(t, done, "Watch to return after its context ended"); err != nil {
@@ -83,7 +88,6 @@ func drain(jumps <-chan struct{}) {
 func TestAStepOfTheClockIsAJump(t *testing.T) {
 	requireVM(t)
 	jumps := watching(t)
-	time.Sleep(100 * time.Millisecond)
 	for range 3 {
 		now := time.Now().Add(time.Hour)
 		ts := unix.NsecToTimespec(now.UnixNano())
@@ -112,7 +116,6 @@ func sleepOnce(t *testing.T) {
 func TestAResumeIsAJump(t *testing.T) {
 	requireVM(t)
 	jumps := watching(t)
-	time.Sleep(100 * time.Millisecond)
 	for range 2 {
 		monoBefore := time.Now()
 		var bootBefore unix.Timespec

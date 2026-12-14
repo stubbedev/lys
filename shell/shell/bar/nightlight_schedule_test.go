@@ -22,6 +22,8 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/shell/internal/clockwatch"
+	"github.com/stubbedev/lys/shell/internal/polltest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 )
 
@@ -987,7 +989,7 @@ func TestNightlightLiveEnvWatchesTheClock(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- env.clockJumps(ctx, func() {}) }()
-	time.Sleep(50 * time.Millisecond)
+	waittest.Until(t, func() bool { return polltest.Parked((*clockwatch.Armed).Watch) }, "the live clock watch to wait on the kernel")
 	cancel()
 	if err := waittest.For(t, done, "the live clock watch to end with its context"); err != nil {
 		t.Errorf("clockJumps = %v, want nil", err)

@@ -359,7 +359,6 @@ func TestTimerAdvancesTheCycle(t *testing.T) {
 	}
 	waittest.Until(t, func() bool { return wallpaperOf(t, s, "DP-1") != filepath.Join(dir, "a.png") }, "the timer to advance the cycle")
 	s.StopCycling()
-	time.Sleep(20 * time.Millisecond)
 	frozen := wallpaperOf(t, s, "DP-1")
 	time.Sleep(quietWindow)
 	if got := wallpaperOf(t, s, "DP-1"); got != frozen {

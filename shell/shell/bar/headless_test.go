@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -80,19 +79,35 @@ func waitForText(t *testing.T, loop eventLoop, label *widget.Label, want string)
 	waitHeadless(t, loop, "label "+want, func() bool { return label.Text() == want })
 }
 
+// queueingLoop is a loop that says when work was handed to it.
+type queueingLoop struct {
+	eventLoop
+	queued chan struct{}
+}
+
+func (l queueingLoop) Invoke(fn func()) {
+	select {
+	case l.queued <- struct{}{}:
+	default:
+	}
+	l.eventLoop.Invoke(fn)
+}
+
 // Work waiting for the loop when its generation retires is dropped:
 // the retirement is read under the loop lock, as the application loop
 // reads it inside the loop.
 func TestHeadlessInvokeDropsWorkRetiredWhileQueued(t *testing.T) {
-	ctx := ModuleContext{gen: newMountGen(), loop: newHeadlessLoop()}
+	held := newHeadlessLoop()
+	release := holdLoop(t, held)
+	loop := queueingLoop{eventLoop: held, queued: make(chan struct{}, 1)}
+	ctx := ModuleContext{gen: newMountGen(), loop: loop}
 	var ran atomic.Bool
 	done := make(chan struct{})
-	release := holdLoop(t, ctx.loop)
 	go func() {
 		ctx.Invoke(func() { ran.Store(true) })
 		close(done)
 	}()
-	time.Sleep(20 * time.Millisecond) // let the call queue on the lock
+	waittest.For(t, loop.queued, "the call to queue on the held loop")
 	ctx.gen.retire()
 	release()
 	<-done

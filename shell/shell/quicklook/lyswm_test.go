@@ -11,7 +11,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
@@ -28,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
@@ -50,6 +50,8 @@ type liveLook struct {
 	closed  int
 	shots   string
 	pointer *vinput.Device
+	// shown is the window Quick Look opened last.
+	shown *app.Window
 }
 
 // sizedWindow records the size Quick Look asks its window for.
@@ -96,6 +98,9 @@ func startLiveLook(t *testing.T, load func(context.Context, preview.Request) pre
 		if err != nil {
 			return nil, err
 		}
+		l.mu.Lock()
+		l.shown = w.(*app.Window)
+		l.mu.Unlock()
 		return sizedWindow{Window: w, l: l}, nil
 	}
 	l.q = New(Deps{Windows: windows, Invoke: a.Invoke, Spawn: func(fn func()) { go fn() }, Font: font, Scale: func() float64 { return 1 }, MIME: browsertest.MIME(t), Load: load})
@@ -166,10 +171,14 @@ func (l *liveLook) key(code uint32) {
 	}
 }
 
-// grab is lys-wm's output as it shows now.
+// grab is lys-wm's output once it shows a frame Quick Look's window
+// drew after the call.
 func (l *liveLook) grab() image.Image {
 	l.t.Helper()
-	time.Sleep(300 * time.Millisecond)
+	l.mu.Lock()
+	shown := l.shown
+	l.mu.Unlock()
+	apptest.Drawn(l.t, l.a, apptest.On(l.a, shown.HostSurface), l.q.root.Invalidate)
 	c, err := capture.Connect()
 	if err != nil {
 		l.t.Fatal(err)
@@ -375,11 +384,14 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	scrim := render.RGBA(0x20, 0xa0, 0x40, 0xff)
 	keys := make(chan struct{}, 8)
 	layers := make(chan error, 1)
+	launcherRoot := widget.NewBox(widget.Column, 0, 0)
+	var launcher *app.LayerWindow
 	l.a.Invoke(func() {
-		_, err := l.a.NewLayer(app.LayerConfig{
+		var err error
+		launcher, err = l.a.NewLayer(app.LayerConfig{
 			Layer: app.LayerOverlay, Anchor: app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
 			ExclusiveZone: -1, Keyboard: app.KeyboardExclusive, Namespace: "lys-shell-launcher",
-			Root: widget.NewBox(widget.Column, 0, 0), Background: scrim,
+			Root: launcherRoot, Background: scrim,
 			OnKey: func(*widget.Router, uint32, app.Mods) { keys <- struct{}{} },
 		})
 		layers <- err
@@ -387,6 +399,7 @@ func TestQuickLookShowsOverTheLauncherOnLysWM(t *testing.T) {
 	if err := waittest.For(t, layers, "the launcher's layer"); err != nil {
 		t.Fatal(err)
 	}
+	apptest.Drawn(t, l.a, apptest.On(l.a, launcher.HostSurface), launcherRoot.Invalidate)
 	path := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(path, []byte("first line\nsecond line\n"), 0o600); err != nil {
 		t.Fatal(err)
