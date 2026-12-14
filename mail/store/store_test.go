@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
+
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -538,6 +540,9 @@ func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
 }
 
 func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
+	if testbuild.Race {
+		t.Skip("seeding the mailbox runs SQLite under the race detector for minutes, and the plans share no memory between goroutines; the test gate checks them")
+	}
 	path := filepath.Join(t.TempDir(), "mail.db")
 	seeding, err := Open(path)
 	if err != nil {
