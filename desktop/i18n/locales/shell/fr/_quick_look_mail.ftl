@@ -1,0 +1,19 @@
+## Quick Look: a lys-mail message and the mail actions
+quick-look-mail-remote-blocked = Les images distantes sont bloquées
+quick-look-mail-show-pictures = Afficher les images
+quick-look-mail-attachments = Pièces jointes
+quick-look-mail-attachment-show = Afficher { $name }
+quick-look-mail-attachment-open = Ouvrir { $name } dans son application
+quick-look-mail-attachment-failed = La pièce jointe n'a pas pu être lue
+quick-look-mail-reply = Répondre
+quick-look-mail-reply-all = Répondre à tous
+quick-look-mail-forward = Transférer
+quick-look-mail-trash = Mettre à la corbeille
+quick-look-mail-mark-read = Marquer comme lu
+quick-look-mail-mark-unread = Marquer comme non lu
+quick-look-mail-open = Ouvrir dans Mail
+quick-look-mail-send = Envoyer par courriel
+quick-look-mail-archived = Archivé
+quick-look-mail-trashed = Mis à la corbeille
+quick-look-mail-failed = L'action de courriel a échoué
+quick-look-mail-not-running = lys-mail n'est pas lancé

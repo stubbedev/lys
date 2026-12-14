@@ -81,6 +81,8 @@ type Note struct {
 	Summary string
 	Body    string
 	Icon    string
+	// Lookable offers to show the message in Quick Look.
+	Lookable bool
 }
 
 // Action is what the user did with a new-mail notification.
@@ -93,6 +95,9 @@ const (
 	ActionOpen
 	ActionMarkRead
 	ActionArchive
+	// ActionLook shows the message in Quick Look, among the others of
+	// its burst.
+	ActionLook
 )
 
 // Reply is the user's answer to a new-mail notification: the action and
@@ -192,6 +197,7 @@ type Service struct {
 	messages *i18n.Loader
 
 	mu       sync.Mutex
+	look     Looker
 	accounts []tracked
 	err      error
 	ticks    *feed.Tick
@@ -245,6 +251,33 @@ func (s *Service) Open(ctx context.Context, id int64, token string) error {
 		return fmt.Errorf("open message %d: %w", id, err)
 	}
 	return nil
+}
+
+// Looker shows burst, newest first as its notifications came, in
+// Quick Look, at its message at; it is called off the UI loop.
+type Looker func(burst []mailapi.Summary, at int)
+
+// LookWith shows the messages whose notifications are asked to through
+// look; until then, and with nil, the notifications offer no Quick
+// Look.
+func (s *Service) LookWith(look Looker) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.look = look
+}
+
+func (s *Service) looker() Looker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.look
+}
+
+// Reachable reports lys-mail read on the bus: false while it is not
+// there or its accounts could not be listed.
+func (s *Service) Reachable() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err == nil && s.accounts != nil
 }
 
 // Subscribe ticks after every change; stop unregisters.
@@ -422,6 +455,7 @@ func (s *Service) track(listed []mailapi.Account) []tracked {
 }
 
 type arrival struct {
+	summary mailapi.Summary
 	icon    string
 	sender  string
 	subject string
@@ -445,7 +479,15 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 	if at < 0 {
 		return
 	}
-	for _, item := range s.batch(account, ev.Messages, total) {
+	items := s.batch(account, ev.Messages, total)
+	burst := make([]mailapi.Summary, 0, len(items))
+	for _, item := range items {
+		if item.message != 0 {
+			burst = append(burst, item.summary)
+		}
+	}
+	lookable, next := s.looker() != nil, 0
+	for _, item := range items {
 		n := Note{
 			Summary: renderNotification(s.cfg.NotifySummary, item),
 			Body:    renderNotification(s.cfg.NotifyBody, item),
@@ -455,7 +497,9 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 			go s.tell(ctx, n)
 			continue
 		}
-		go s.ask(ctx, n, item.message)
+		n.Lookable = lookable
+		go s.ask(ctx, n, burst, next)
+		next++
 	}
 }
 
@@ -467,7 +511,8 @@ func (s *Service) tell(ctx context.Context, n Note) {
 	}
 }
 
-func (s *Service) ask(ctx context.Context, n Note, id int64) {
+func (s *Service) ask(ctx context.Context, n Note, burst []mailapi.Summary, at int) {
+	id := burst[at].ID
 	waiting, cancel := context.WithTimeout(ctx, answerWait)
 	defer cancel()
 	reply, err := s.notifier.Ask(waiting, n)
@@ -475,12 +520,13 @@ func (s *Service) ask(ctx context.Context, n Note, id int64) {
 		log.Printf("mail: notify message %d: %v", id, err)
 		return
 	}
-	if err := s.answer(ctx, id, reply); err != nil {
+	if err := s.answer(ctx, burst, at, reply); err != nil {
 		log.Printf("mail: the notification of message %d: %v", id, err)
 	}
 }
 
-func (s *Service) answer(ctx context.Context, id int64, r Reply) error {
+func (s *Service) answer(ctx context.Context, burst []mailapi.Summary, at int, r Reply) error {
+	id := burst[at].ID
 	switch r.Action {
 	case ActionOpen:
 		return s.Open(ctx, id, r.Token)
@@ -488,6 +534,12 @@ func (s *Service) answer(ctx context.Context, id int64, r Reply) error {
 		return bounded(ctx, id, s.MarkRead)
 	case ActionArchive:
 		return bounded(ctx, id, s.Archive)
+	case ActionLook:
+		look := s.looker()
+		if look == nil {
+			return fmt.Errorf("show message %d in Quick Look: no Quick Look", id)
+		}
+		look(burst, at)
 	}
 	return nil
 }
@@ -507,7 +559,7 @@ func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint3
 	}
 	out := make([]arrival, 0, notifyMax)
 	for _, m := range shown {
-		out = append(out, arrival{icon: account.icon, sender: cmp.Or(m.FromName, m.FromAddr), subject: m.Subject, message: m.ID, count: total, new: arrived})
+		out = append(out, arrival{summary: m, icon: account.icon, sender: cmp.Or(m.FromName, m.FromAddr), subject: m.Subject, message: m.ID, count: total, new: arrived})
 	}
 	if rest := len(newest) - len(shown); rest > 0 {
 		more := intconv.Clamp[uint32](rest)

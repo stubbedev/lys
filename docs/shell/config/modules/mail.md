@@ -32,6 +32,7 @@ bar:
 | `notify` | bool | `false` | Fire a desktop notification when the unread count rises — i.e. new mail arrives in a counted folder. One notification per newly-arrived message (capped per burst), showing its sender and subject, with its account's icon. Clicking it opens the message in lys-mail; its actions mark it read or archive it. |
 | `notify-summary` | string | `"{{ sender }}"` | Notification summary when new mail arrives. |
 | `notify-body` | string | `"{{ subject }}"` | Notification body when new mail arrives. |
+| `quick-look-marks-read` | bool | `false` | Mark an unread message read when Quick Look shows it. Off, a message peeked at in Quick Look stays unread, since peeking is not reading it in lys-mail. |
 | `icon-name` | string | `"ld-mail-symbolic"` | Module icon. |
 | `border-show` | bool | `false` | Display border around button. |
 | `icon-show` | bool | `true` | Display module icon. |
@@ -104,6 +105,7 @@ modules:
     notify: false
     notify-summary: '{{ sender }}'
     notify-body: '{{ subject }}'
+    quick-look-marks-read: false
     icon-name: ld-mail-symbolic
     border-show: false
     border-color: blue

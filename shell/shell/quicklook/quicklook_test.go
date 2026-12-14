@@ -75,6 +75,11 @@ type options struct {
 	opener bool
 	pages  bool
 	load   func(context.Context, preview.Request) preview.Content
+	// mail, toast and marksRead are Deps.Mail's Box, Toast and
+	// MarksRead.
+	mail      Mail
+	toast     func(text string, undo func())
+	marksRead func() bool
 }
 
 // heldLoad is a load through db that waits for release, or its own end.
@@ -118,6 +123,7 @@ func newHarness(t *testing.T, o options) *harness {
 		MIME:  h.db,
 		Load:  o.load,
 		Pages: o.pages,
+		Mail:  MailDeps{Box: o.mail, Toast: o.toast, MarksRead: o.marksRead},
 	}
 	d.Windows.After = func(_ time.Duration, fn func()) func() {
 		h.waits = append(h.waits, fn)

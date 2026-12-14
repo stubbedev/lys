@@ -89,6 +89,10 @@ type MailConfig struct {
 	NotifySummary string `cfg:"notify-summary"`
 	// Notification body when new mail arrives.
 	NotifyBody string `cfg:"notify-body"`
+	// Mark an unread message read when Quick Look shows it. Off, a message
+	// peeked at in Quick Look stays unread, since peeking is not reading it
+	// in lys-mail.
+	QuickLookMarksRead bool `cfg:"quick-look-marks-read"`
 	// Module icon.
 	IconName string `cfg:"icon-name"`
 	// Display border around button.
@@ -127,28 +131,29 @@ type MailConfig struct {
 // DefaultsMail returns the schema defaults.
 func DefaultsMail() MailConfig {
 	return MailConfig{
-		Format:         "{{ count }}",
-		Accounts:       []MailAccount{},
-		HideWhenZero:   true,
-		Notify:         false,
-		NotifySummary:  "{{ sender }}",
-		NotifyBody:     "{{ subject }}",
-		IconName:       "ld-mail-symbolic",
-		BorderShow:     false,
-		BorderColor:    mustColor("blue"),
-		IconShow:       true,
-		Tooltip:        true,
-		IconColor:      mustColor("auto"),
-		IconBgColor:    mustColor("bg-surface-elevated"),
-		LabelShow:      true,
-		LabelColor:     mustColor("auto"),
-		LabelMaxLength: 0,
-		ButtonBgColor:  mustColor("bg-surface-elevated"),
-		LeftClick:      ParseClickAction("dropdown:mail"),
-		RightClick:     ClickAction{},
-		MiddleClick:    ClickAction{},
-		ScrollUp:       ClickAction{},
-		ScrollDown:     ClickAction{},
+		Format:             "{{ count }}",
+		Accounts:           []MailAccount{},
+		HideWhenZero:       true,
+		Notify:             false,
+		NotifySummary:      "{{ sender }}",
+		NotifyBody:         "{{ subject }}",
+		QuickLookMarksRead: false,
+		IconName:           "ld-mail-symbolic",
+		BorderShow:         false,
+		BorderColor:        mustColor("blue"),
+		IconShow:           true,
+		Tooltip:            true,
+		IconColor:          mustColor("auto"),
+		IconBgColor:        mustColor("bg-surface-elevated"),
+		LabelShow:          true,
+		LabelColor:         mustColor("auto"),
+		LabelMaxLength:     0,
+		ButtonBgColor:      mustColor("bg-surface-elevated"),
+		LeftClick:          ParseClickAction("dropdown:mail"),
+		RightClick:         ClickAction{},
+		MiddleClick:        ClickAction{},
+		ScrollUp:           ClickAction{},
+		ScrollDown:         ClickAction{},
 	}
 }
 

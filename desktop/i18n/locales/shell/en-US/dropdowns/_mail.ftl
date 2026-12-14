@@ -24,3 +24,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } unread
 })
 mail-notification-open = Open
+mail-notification-look = Quick Look

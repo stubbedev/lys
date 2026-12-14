@@ -15504,15 +15504,21 @@
   },
   "shell/shell/quicklook": {
     "imports": [
+      "desktop/i18n",
       "desktop/mime",
       "desktop/shell/preview",
+      "desktop/shell/widgets",
+      "desktop/styling",
       "desktop/thumbnail",
       "lib/render",
       "lib/wmipc",
       "lib/xkb",
+      "mail/mailapi",
+      "shell/service/mail",
       "shell/shell/keys",
       "ui/app",
-      "ui/widget"
+      "ui/widget",
+      "ui/widget/css"
     ],
     "external": [
       "context",
@@ -15528,7 +15534,6 @@
       "desktop/config",
       "desktop/dochelper",
       "desktop/dochelper/dochelpertest",
-      "desktop/i18n",
       "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",
       "desktop/shell/apptheme",

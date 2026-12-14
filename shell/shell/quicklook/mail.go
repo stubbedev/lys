@@ -1,0 +1,428 @@
+package quicklook
+
+import (
+	"context"
+	"errors"
+	"log"
+	"slices"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+
+	"github.com/stubbedev/lys/shell/service/mail"
+)
+
+// mailTimeout bounds each call Quick Look makes to lys-mail or its
+// client.
+const mailTimeout = 30 * time.Second
+
+// The attachments' Open button.
+const (
+	attachmentOpenIcon = "ld-external-link-symbolic"
+	attachmentOpenPx   = 16
+)
+
+// Mail is lys-mail and lys-mail-client as Quick Look shows and acts on
+// a message (mail.Bus with a mail.Shelver): the message as lys-mail
+// makes it safe to show, kept as a file lys-docthumb draws, its
+// attachments, the actions on it, and files sent by mail.
+type Mail interface {
+	// Reachable reports lys-mail on the bus: without it no action is
+	// offered.
+	Reachable() bool
+	Show(ctx context.Context, id int64, subject string, p mail.Pictures) (mail.Shown, error)
+	Attachment(ctx context.Context, id int64, a mailapi.Attachment) (string, error)
+	Discard(path string) error
+	Answer(ctx context.Context, how mailapi.Answer, id int64, token string) error
+	Open(ctx context.Context, id int64, token string) error
+	SetRead(ctx context.Context, ids []int64, read bool) error
+	MoveTo(ctx context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error)
+	Restore(ctx context.Context, moved []mailapi.Moved) error
+	Compose(ctx context.Context, to, paths []string, token string) error
+}
+
+// Message is a message lys-mail holds, as Quick Look shows it: its id,
+// its subject for the title, and whether it was read.
+type Message struct {
+	ID      int64
+	Subject string
+	Read    bool
+}
+
+// mailPanel is what Quick Look shows over a message or a file when it
+// has Mail: the actions, the Show Pictures banner, the attachments, and
+// what it says in place of a message that is gone.
+type mailPanel struct {
+	q        *QuickLook
+	root     *widget.Box
+	bar      *widget.Box
+	banner   *widget.Banner
+	files    *widget.Box
+	gone     *widget.Box
+	message  *Message
+	shown    mail.Shown
+	pictures mail.Pictures
+	gen      int
+	// attachment is the attachment showing in place of the message, ""
+	// while the message shows.
+	attachment string
+	file       string
+}
+
+func newMailPanel(q *QuickLook) *mailPanel {
+	th := widget.Current()
+	m := &mailPanel{q: q}
+	face := widget.TextFace{Font: q.d.Font, Px: widgets.TextPx(styling.Body, 1)}
+	m.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	m.bar.AddClass("quick-look-mail-actions", css.Toolbar)
+	m.bar.SetVisible(false)
+	m.banner = widget.NewBanner(face, i18n.T("quick-look-mail-remote-blocked"), i18n.T("quick-look-mail-show-pictures"))
+	m.banner.AddClass("quick-look-mail-remote")
+	m.banner.OnButton = m.showPictures
+	m.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	m.files.AddClass("quick-look-mail-attachments")
+	m.files.SetAccessibleName(i18n.T("quick-look-mail-attachments"))
+	m.files.SetVisible(false)
+	m.gone = widget.NewBox(widget.Column, 0, 0)
+	m.gone.Append(widgets.EmptyState(face, "ld-mail-symbolic", i18n.T("dropdown-mail-message-gone"), ""), true)
+	m.gone.SetVisible(false)
+	m.root = widget.NewBox(widget.Column, 0, 0)
+	m.root.Append(m.bar, false)
+	m.root.Append(m.banner, false)
+	m.root.Append(m.files, false)
+	m.root.Append(q.view.Root(), true)
+	m.root.Append(m.gone, true)
+	return m
+}
+
+// button is an action of the bar.
+func (m *mailPanel) button(key string, do func()) *widget.Button {
+	b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: m.q.d.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T(key), 0), 0, 0)
+	b.AddClass(css.Flat, "quick-look-mail-action")
+	b.SetAccessibleName(i18n.T(key))
+	b.OnClick = do
+	return b
+}
+
+// reset forgets the message shown, discarding its shelved copies.
+func (m *mailPanel) reset() {
+	m.gen++
+	m.discard(m.shown.Path)
+	m.discard(m.attachment)
+	m.message, m.shown, m.attachment, m.file = nil, mail.Shown{}, "", ""
+	m.pictures = mail.PicturesBlocked
+	m.bar.Clear()
+	m.bar.SetVisible(false)
+	m.banner.SetRevealed(false)
+	m.files.Clear()
+	m.files.SetVisible(false)
+	m.gone.SetVisible(false)
+	m.q.view.Root().SetVisible(true)
+}
+
+func (m *mailPanel) discard(path string) {
+	if path == "" {
+		return
+	}
+	box := m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		if err := box.Discard(path); err != nil {
+			log.Printf("quick look: %v", err)
+		}
+	})
+}
+
+// showFile offers Send by Mail over the file at path.
+func (m *mailPanel) showFile(path string) {
+	m.reset()
+	m.file = path
+	if !m.q.d.Mail.Box.Reachable() {
+		return
+	}
+	m.bar.AppendAligned(m.button("quick-look-mail-send", func() { m.sendFile(path) }), false, widget.AlignCenter)
+	m.bar.SetVisible(true)
+}
+
+// showMessage loads msg as lys-mail shows it, then shows it.
+func (m *mailPanel) showMessage(msg Message) {
+	m.reset()
+	m.message = &msg
+	m.load()
+}
+
+func (m *mailPanel) load() {
+	msg := *m.message
+	m.gen++
+	gen, pictures, mailbox := m.gen, m.pictures, m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		defer cancel()
+		shown, err := mailbox.Show(ctx, msg.ID, msg.Subject, pictures)
+		m.q.d.Invoke(func() { m.landed(gen, shown, err) })
+	})
+}
+
+func (m *mailPanel) landed(gen int, shown mail.Shown, err error) {
+	if gen != m.gen {
+		m.discard(shown.Path)
+		return
+	}
+	if err != nil {
+		log.Printf("quick look: %v", err)
+		m.q.view.Root().SetVisible(false)
+		m.gone.SetVisible(true)
+		m.q.landed()
+		return
+	}
+	m.discard(m.shown.Path)
+	m.shown = shown
+	m.q.view.Show(shown.Path)
+	m.banner.SetRevealed(len(shown.Remote) > 0 && m.pictures == mail.PicturesBlocked)
+	m.listAttachments()
+	m.offerActions()
+	m.q.landed()
+	if m.q.d.Mail.MarksRead != nil && m.q.d.Mail.MarksRead() && !m.message.Read && m.q.d.Mail.Box.Reachable() {
+		m.setRead(true)
+	}
+}
+
+func (m *mailPanel) showPictures() {
+	if m.message == nil {
+		return
+	}
+	m.pictures = mail.PicturesShown
+	m.banner.SetRevealed(false)
+	m.load()
+}
+
+func (m *mailPanel) listAttachments() {
+	m.files.Clear()
+	m.files.SetVisible(len(m.shown.Attachments) > 0)
+	small := widgets.TextPx(styling.Caption, 1)
+	for _, a := range m.shown.Attachments {
+		label := a.Name + " (" + i18n.Shell().ByteSize(uint64(max(a.Size, 0))) + ")"
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: m.q.d.Font, Px: small}, label, 0), 0, 0)
+		b.AddClass(css.Flat, "quick-look-mail-attachment")
+		b.SetAccessibleName(i18n.T("quick-look-mail-attachment-show", i18n.Str("name", label)))
+		b.OnClick = func() { m.fetch(a, m.showAttachment) }
+		m.files.AppendAligned(b, false, widget.AlignCenter)
+		if open := m.q.d.OpenFile; open != nil {
+			o := widget.NewButton(widget.NewThemeIcon(attachmentOpenIcon, attachmentOpenPx), 0, 0)
+			o.AddClass(css.Ghost, css.Icon, css.Small)
+			o.SetAccessibleName(i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)))
+			o.SetTooltip(i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)))
+			o.OnClick = func() { m.fetch(a, open) }
+			m.files.AppendAligned(o, false, widget.AlignCenter)
+		}
+	}
+}
+
+// fetch shelves attachment a of the message shown and hands then its
+// path.
+func (m *mailPanel) fetch(a mailapi.Attachment, then func(path string)) {
+	if m.message == nil {
+		return
+	}
+	id, gen, mailbox := m.message.ID, m.gen, m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		defer cancel()
+		path, err := mailbox.Attachment(ctx, id, a)
+		m.q.d.Invoke(func() {
+			switch {
+			case err != nil:
+				m.failed("quick-look-mail-attachment-failed", err)
+			case gen != m.gen:
+				m.discard(path)
+			default:
+				then(path)
+			}
+		})
+	})
+}
+
+// showAttachment shows the shelved attachment at path in place of the
+// message, which Escape goes back to.
+func (m *mailPanel) showAttachment(path string) {
+	if m.attachment != "" && m.attachment != path {
+		m.discard(m.attachment)
+	}
+	m.attachment = path
+	m.q.view.Show(path)
+	m.q.landed()
+}
+
+// back shows the message again over an attachment shown in its place,
+// and reports whether one was.
+func (m *mailPanel) back() bool {
+	if m.attachment == "" || m.shown.Path == "" {
+		return false
+	}
+	m.discard(m.attachment)
+	m.attachment = ""
+	m.q.view.Show(m.shown.Path)
+	m.q.landed()
+	return true
+}
+
+func (m *mailPanel) offerActions() {
+	m.bar.Clear()
+	if !m.q.d.Mail.Box.Reachable() {
+		m.bar.SetVisible(false)
+		return
+	}
+	readKey := "quick-look-mail-mark-read"
+	if m.message.Read {
+		readKey = "quick-look-mail-mark-unread"
+	}
+	for _, a := range []struct {
+		key string
+		do  func()
+	}{
+		{"quick-look-mail-reply", func() { m.answer(mailapi.AnswerReply) }},
+		{"quick-look-mail-reply-all", func() { m.answer(mailapi.AnswerReplyAll) }},
+		{"quick-look-mail-forward", func() { m.answer(mailapi.AnswerForward) }},
+		{"mail-archive", func() { m.move(mailapi.RoleArchive, "quick-look-mail-archived") }},
+		{"quick-look-mail-trash", func() { m.move(mailapi.RoleTrash, "quick-look-mail-trashed") }},
+		{readKey, func() { m.setRead(!m.message.Read) }},
+		{"quick-look-mail-open", m.openInMail},
+	} {
+		m.bar.AppendAligned(m.button(a.key, a.do), false, widget.AlignCenter)
+	}
+	m.bar.SetVisible(true)
+}
+
+// withToken runs call off the loop with a token for the press, saying
+// in a toast why it failed.
+func (m *mailPanel) withToken(call func(ctx context.Context, token string) error) {
+	token := m.q.d.Mail.Token
+	if token == nil {
+		token = func(then func(string)) { then("") }
+	}
+	token(func(t string) {
+		m.q.d.Spawn(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+			defer cancel()
+			if err := call(ctx, t); err != nil {
+				m.q.d.Invoke(func() { m.failed(failureKey(err), err) })
+			}
+		})
+	})
+}
+
+// failureKey is what Quick Look says of err.
+func failureKey(err error) string {
+	switch {
+	case errors.Is(err, mail.ErrMessageGone):
+		return "dropdown-mail-message-gone"
+	case errors.Is(err, mail.ErrNoClient):
+		return "dropdown-mail-client-missing"
+	case errors.Is(err, mail.ErrNoMail):
+		return "quick-look-mail-not-running"
+	}
+	return "quick-look-mail-failed"
+}
+
+func (m *mailPanel) failed(key string, err error) {
+	log.Printf("quick look: %v", err)
+	m.q.toast(i18n.T(key), nil)
+}
+
+func (m *mailPanel) answer(how mailapi.Answer) {
+	id := m.message.ID
+	m.withToken(func(ctx context.Context, token string) error { return m.q.d.Mail.Box.Answer(ctx, how, id, token) })
+}
+
+func (m *mailPanel) openInMail() {
+	id := m.message.ID
+	m.withToken(func(ctx context.Context, token string) error { return m.q.d.Mail.Box.Open(ctx, id, token) })
+}
+
+func (m *mailPanel) sendFile(path string) {
+	m.withToken(func(ctx context.Context, token string) error {
+		return m.q.d.Mail.Box.Compose(ctx, nil, []string{path}, token)
+	})
+}
+
+func (m *mailPanel) setRead(read bool) {
+	msg := m.message
+	mailbox := m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		defer cancel()
+		err := mailbox.SetRead(ctx, []int64{msg.ID}, read)
+		m.q.d.Invoke(func() {
+			if err != nil {
+				m.failed(failureKey(err), err)
+				return
+			}
+			msg.Read = read
+			if m.message == msg {
+				m.offerActions()
+			}
+		})
+	})
+}
+
+// move moves the message to its account's folder of role, toasts said
+// with Undo, and steps to the next of the host's items.
+func (m *mailPanel) move(role mailapi.Role, said string) {
+	id, mailbox := m.message.ID, m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		defer cancel()
+		moved, err := mailbox.MoveTo(ctx, []int64{id}, role)
+		m.q.d.Invoke(func() {
+			if err != nil {
+				m.failed(failureKey(err), err)
+				return
+			}
+			m.q.toast(i18n.T(said), func() { m.restore(moved) })
+			m.q.step()
+		})
+	})
+}
+
+func (m *mailPanel) restore(moved []mailapi.Moved) {
+	mailbox := m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		defer cancel()
+		if err := mailbox.Restore(ctx, moved); err != nil {
+			m.q.d.Invoke(func() { m.failed(failureKey(err), err) })
+		}
+	})
+}
+
+// MessageOf is the message s sums up.
+func MessageOf(s mailapi.Summary) Message {
+	return Message{ID: s.ID, Subject: s.Subject, Read: slices.Contains(s.Flags, mailapi.FlagSeen)}
+}
+
+// LookMessages shows list in a window of its own at its message at,
+// the arrows stepping through it in its order; nothing without Mail or
+// with at outside list.
+func (q *QuickLook) LookMessages(list []Message, at int) {
+	if q.mail == nil || at < 0 || at >= len(list) {
+		return
+	}
+	list = slices.Clone(list)
+	q.Close()
+	q.Open(Item{Message: &list[at]}, Look{Arrow: func(sym xkb.Keysym) {
+		next := at + 1
+		if sym == xkb.KeyUp || sym == xkb.KeyLeft {
+			next = at - 1
+		}
+		if next < 0 || next >= len(list) {
+			return
+		}
+		at = next
+		q.Show(Item{Message: &list[at]})
+	}})
+}

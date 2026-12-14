@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
@@ -213,5 +216,32 @@ func (m *mailModule) Stop() {
 	if m.stop != nil {
 		m.stop()
 		m.stop = nil
+	}
+}
+
+// quicklookMessages are the messages list sums up, as Quick Look shows
+// them.
+func quicklookMessages(list []mailapi.Summary) []quicklook.Message {
+	out := make([]quicklook.Message, len(list))
+	for i, s := range list {
+		out[i] = quicklook.MessageOf(s)
+	}
+	return out
+}
+
+// quickLookMail is what Quick Look shows lys-mail's messages and acts
+// on them through: m's bus and shelf, reachable while svc reads
+// lys-mail, activation tokens minted from a's presses, a's
+// toasts with Undo, and the mail module's quick-look-marks-read; the
+// zero MailDeps without m or svc.
+func quickLookMail(a *app.Application, m *mailbox, svc *mail.Service, cfg func() *config.Config) quicklook.MailDeps {
+	if m == nil || svc == nil {
+		return quicklook.MailDeps{}
+	}
+	return quicklook.MailDeps{
+		Box:       mail.NewMailbox(m.bus, m.shelver, svc),
+		Token:     func(then func(string)) { notifyui.WithActivationToken(notifyui.Minter(a), then) },
+		Toast:     func(text string, undo func()) { mailToast(a, text, undo) },
+		MarksRead: func() bool { return cfg().Mail.QuickLookMarksRead },
 	}
 }

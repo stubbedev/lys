@@ -177,8 +177,15 @@ func twoAccounts() *fakeBackend {
 
 func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier Notifier) (*Service, <-chan struct{}) {
 	t.Helper()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	svc := New(cfg, b, notifier)
+	return svc, run(t, svc)
+}
+
+// run runs svc until the test ends, its seed published, and is its
+// ticks.
+func run(t *testing.T, svc *Service) <-chan struct{} {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	ticks, stop := svc.Subscribe()
 	t.Cleanup(stop)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -192,7 +199,7 @@ func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier 
 		<-done
 	})
 	waittest.For(t, ticks, "the seed publish")
-	return svc, ticks
+	return ticks
 }
 
 func notifyConfig() config.MailConfig {
@@ -380,8 +387,8 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	}})
 	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
 	want := []sent{
-		{Note{"2 from Alice", "Lunch (4)", "si-gmail-symbolic"}, true},
-		{Note{"2 from bob@example.org", "Build (4)", "si-gmail-symbolic"}, true},
+		{Note{Summary: "2 from Alice", Body: "Lunch (4)", Icon: "si-gmail-symbolic"}, true},
+		{Note{Summary: "2 from bob@example.org", Body: "Build (4)", Icon: "si-gmail-symbolic"}, true},
 	}
 	if got := notifier.all(); !reflect.DeepEqual(got, want) {
 		t.Errorf("notifications = %+v, want %+v", got, want)
@@ -516,5 +523,22 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 	svc := New(notifyConfig(), &fakeBackend{}, nil)
 	if got := svc.batch(tracked{name: "Work"}, make([]mailapi.Summary, notifyMax), 9); len(got) != notifyMax || got[notifyMax-1].sender == "Work" {
 		t.Errorf("a burst of exactly notifyMax = %+v, want every message shown", got)
+	}
+}
+
+func TestTheServiceIsReachableOnlyWhileItReadsLysMail(t *testing.T) {
+	b := twoAccounts()
+	unstarted := New(config.DefaultsMail(), b, nil)
+	if unstarted.Reachable() {
+		t.Fatal("a service that read nothing is reachable")
+	}
+	svc, ticks := startService(t, config.DefaultsMail(), b, nil)
+	if !svc.Reachable() {
+		t.Fatal("a service reading lys-mail is not reachable")
+	}
+	b.send(Stopped{})
+	waittest.For(t, ticks, "lys-mail leaving")
+	if svc.Reachable() {
+		t.Fatal("lys-mail gone, the service is reachable")
 	}
 }

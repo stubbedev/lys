@@ -26,3 +26,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } non letti
 })
 mail-notification-open = Apri
+mail-notification-look = Anteprima

@@ -143,6 +143,38 @@ mail dropdown opens it the same way. A message deleted before the click is
 logged, and the dropdown says it no longer exists; a client that is not
 installed is logged and, from the dropdown, said in a toast.
 
+### Quick Look
+
+The shell's Quick Look shows a message lys-mail holds without opening the
+client: from a new-mail notification's **Quick Look** action, in the popup or
+the notification centre, and from the eye beside a message in the mail
+dropdown. The arrows step through the dropdown's messages of that account, or
+through the messages of one burst of new-mail notifications, newest first as
+their notifications came. The message is what lys-mail's `Display` makes of
+it, kept as a file under the shell's runtime directory and drawn by
+lys-docthumb, as the reading pane draws it: no message HTML is read in the
+shell's process. Remote pictures stay blocked behind **Show Pictures**, which
+shows the message again through `DisplayWithRemote`. Its attachments are
+listed with their sizes: picking one shows it in Quick Look in place of the
+message, as a file that cannot be decoded shows its icon, name and size, and
+Escape goes back to the message; the arrow beside it opens it in its default
+app. A message deleted before Quick Look shows it says that it no longer
+exists.
+
+Above the message are **Reply**, **Reply All** and **Forward**, which open in
+lys-mail-client through `MailClient1`, raised with the press's activation
+token; **Archive** and **Move to Trash**, which step on to the next message
+and say so in a toast whose **Undo** moves the message back; **Mark as
+Read** or **Mark as Unread**; and **Open in Mail**. Over a file Quick Look
+shows, from the launcher, the file browser or the screenshot thumbnail, it
+offers **Send by Mail**, a new message with the file attached, handed to the
+client as a descriptor. While lys-mail is not on the bus none of these is
+offered. Showing a message leaves it unread unless `quick-look-marks-read` is
+set in the mail module, since peeking is not reading it in the client.
+
+A `.eml` file is shown read-only: lys-mail has no lookup by Message-ID, so
+Quick Look cannot tell whether it holds the message to reply to.
+
 lys-mail-client is the desktop's handler for `mailto:` links: its desktop
 entry claims `x-scheme-handler/mailto`, and the NixOS and home-manager modules
 make it the default handler unless another is set. `lys-mail-client

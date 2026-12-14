@@ -26,3 +26,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } non lus
 })
 mail-notification-open = Ouvrir
+mail-notification-look = Coup d'œil

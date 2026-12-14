@@ -47,6 +47,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // ModuleContext carries what a module needs at construction time: the
@@ -161,6 +162,9 @@ type ModuleContext struct {
 	// Look, the popups' and the dropdown's one; nil in headless
 	// construction.
 	NotificationLook func(path string, closed func()) error
+	// MailLook shows messages in Quick Look at the one at, the arrows
+	// stepping through them; nil in headless construction.
+	MailLook func(messages []quicklook.Message, at int)
 	// Clipboard is the session clipboard history, nil when the
 	// compositor has no data-control protocol (the launcher's
 	// clipboard mode reads it).

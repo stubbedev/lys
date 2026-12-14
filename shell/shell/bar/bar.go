@@ -50,6 +50,7 @@ import (
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -341,6 +342,9 @@ type shellUI struct {
 	home    string
 	// fileIcons shows the launcher's and the portal dialogs' icon files.
 	fileIcons *widgets.FileIcons
+	// mail is what Quick Look shows lys-mail's messages and sends files
+	// by mail through; the zero MailDeps offers no mail.
+	mail quicklook.MailDeps
 }
 
 // launches is how the shell starts apps and finds them: its spawner,
@@ -745,7 +749,7 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons}
+	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load)}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
@@ -795,8 +799,15 @@ func (s *shellStart) mount() {
 			return release
 		})
 	}
-	notifyLook := quicklook.ForApp(application, theme.Sheet, quicklook.Deps{Font: font, MIME: s.ctx.MIME, Scale: func() float64 { return float64(current.Load().Styling.Scale) }})
+	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail}
+	notifyLook := quicklook.ForApp(application, theme.Sheet, lookDeps)
 	baseCtx.NotificationLook = notifyLook.Look
+	if ui.mail.Box != nil {
+		baseCtx.MailLook = notifyLook.LookMessages
+		baseCtx.Mail.LookWith(func(burst []mailapi.Summary, at int) {
+			application.Invoke(func() { notifyLook.LookMessages(quicklookMessages(burst), at) })
+		})
+	}
 	rt.ctx = baseCtx
 	rt.mount(application, cfg)
 	rt.ctx.Dropdowns.whenBuilt(func() { s.starting.done(startupDropdowns) })

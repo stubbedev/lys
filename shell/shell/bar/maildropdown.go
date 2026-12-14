@@ -22,6 +22,7 @@ import (
 const (
 	mailMarkReadIcon = "ld-check-symbolic"
 	mailArchiveIcon  = "ld-file-archive-symbolic"
+	mailLookIcon     = "ld-eye-symbolic"
 )
 
 // mailView is the mail dropdown: an accordion of the counted accounts,
@@ -233,8 +234,8 @@ func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
 	case len(a.Peek) > 0:
 		rows := widget.NewItemGroup()
 		rows.AddClass("mail-messages")
-		for _, m := range a.Peek {
-			rows.Append(v.messageRow(m))
+		for i, m := range a.Peek {
+			rows.Append(v.messageRow(m, v.looker(a.Peek, i)))
 		}
 		s.body.Append(rows, false)
 	case a.PeekErr == nil:
@@ -267,10 +268,22 @@ func (v *mailView) note(text, class string) *widget.Label {
 	return l
 }
 
+// looker shows peek in Quick Look at its message at; nil without Quick
+// Look for messages.
+func (v *mailView) looker(peek []mailapi.Summary, at int) func() {
+	look := v.ctx.MailLook
+	if look == nil {
+		return nil
+	}
+	messages := quicklookMessages(peek)
+	return func() { look(messages, at) }
+}
+
 // messageRow is a peeked message: its sender over its subject and a
-// line of its text, then its time and mark-read and archive actions; it
-// opens the message in lys-mail-client.
-func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
+// line of its text, then its time, its Quick Look (look, nil for none)
+// and mark-read and archive actions; it opens the message in
+// lys-mail-client.
+func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
 	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -300,6 +313,9 @@ func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 	markRead = ghostIconButton(widget.NewThemeIcon(mailMarkReadIcon, itemIconPx), i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
 	archive = ghostIconButton(widget.NewThemeIcon(mailArchiveIcon, itemIconPx), i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
 	row.AddAction(at)
+	if look != nil {
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(mailLookIcon, itemIconPx), i18n.T("mail-notification-look"), look, "mail-look"))
+	}
 	row.AddAction(markRead)
 	row.AddAction(archive)
 	row.SetOnActivate(func() { v.openMessage(m.ID) })

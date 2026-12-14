@@ -28,6 +28,9 @@ settings-modules-mail-notify-summary = Riepilogo della notifica
 settings-modules-mail-notify-body = Corpo della notifica
     .description = Il testo della notifica, composto da mittente, oggetto e conteggi della nuova posta e da testo libero
 
+settings-modules-mail-quick-look-marks-read = Quick Look segna come letto
+    .description = Segna come letto un messaggio non letto quando Quick Look lo mostra; disattivato, un'occhiata lo lascia non letto
+
 settings-modules-mail-icon-name = Icona
     .description = Icona del modulo
 

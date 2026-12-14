@@ -5560,6 +5560,11 @@
             }
           ]
         },
+        "quick-look-marks-read": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Mark an unread message read when Quick Look shows it. Off, a message\npeeked at in Quick Look stays unread, since peeking is not reading it\nin lys-mail."
+        },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
           "default": "",
@@ -6442,6 +6447,7 @@
             "notify": false,
             "notify-body": "{{ subject }}",
             "notify-summary": "{{ sender }}",
+            "quick-look-marks-read": false,
             "right-click": "",
             "scroll-down": "",
             "scroll-up": "",
@@ -12299,6 +12305,7 @@
           "notify": false,
           "notify-body": "{{ subject }}",
           "notify-summary": "{{ sender }}",
+          "quick-look-marks-read": false,
           "right-click": "",
           "scroll-down": "",
           "scroll-up": "",

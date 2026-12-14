@@ -24,6 +24,9 @@ settings-modules-mail-notify-summary = Samenvatting van melding
 settings-modules-mail-notify-body = Tekst van melding
     .description = De tekst van de melding, opgebouwd uit afzender, onderwerp en aantallen van de nieuwe e-mail en eigen tekst
 
+settings-modules-mail-quick-look-marks-read = Quick Look markeert als gelezen
+    .description = Een ongelezen bericht als gelezen markeren wanneer Quick Look het toont; uit blijft het bij een blik ongelezen
+
 settings-modules-mail-icon-name = Pictogram
     .description = Modulepictogram
 

@@ -124,6 +124,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 			ForgetImage:   application.ForgetImage,
 			OpenFile:      quicklook.Opener(application),
 			QuickLook:     quicklook.Of(application, sheet, func() *app.Output { return dialogOutput(outputs(), focused) }),
+			Mail:          ui.mail,
 			Documents:     dochelper.Opener(""),
 			Mounts:        net.mounts,
 			Network:       net.network,

@@ -24,3 +24,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } ungelesen
 })
 mail-notification-open = Öffnen
+mail-notification-look = Übersicht

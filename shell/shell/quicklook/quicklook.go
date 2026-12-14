@@ -10,6 +10,19 @@
 // in its place, which Escape goes back from, and its title strip drags
 // it. The file browser, the launcher, the notifications and the
 // screenshot thumbnail show it.
+//
+// With Deps.Mail it also shows a message lys-mail holds (Item.Message),
+// as lys-mail's Display makes it safe to show and lys-docthumb draws
+// it, so no message HTML is read in the shell's process: its remote
+// pictures behind a Show Pictures banner, its attachments with their
+// sizes, each shown in the message's place until Escape goes back, and
+// Reply, Reply All, Forward, Archive, Move to Trash, Mark Read or
+// Unread and Open in Mail above it. Archive and trash step on to the
+// next item and toast an Undo. Over a file it offers Send by Mail. None
+// of these is offered while lys-mail is not on the bus, and a message
+// stays unread unless MailDeps.MarksRead says otherwise. LookMessages steps
+// through a list of messages, as the mail dropdown and a burst of
+// new-mail notifications show them.
 package quicklook
 
 import (
@@ -176,6 +189,26 @@ type Deps struct {
 	// OpenFile opens the file shown in its default app, from the Open
 	// button; nil shows no button.
 	OpenFile func(path string)
+	// Mail shows lys-mail's messages and acts on them, and sends files
+	// by mail; the zero MailDeps shows no message and offers no mail
+	// action.
+	Mail MailDeps
+}
+
+// MailDeps are what Quick Look shows lys-mail's messages and acts on
+// them through.
+type MailDeps struct {
+	// Box is lys-mail and its client; nil offers no mail.
+	Box Mail
+	// Token mints an activation token for the press that asked, so the
+	// mail client raises its window; nil hands it "".
+	Token func(then func(token string))
+	// Toast says what a mail action did, with Undo when undo is not
+	// nil; nil only logs it.
+	Toast func(text string, undo func())
+	// MarksRead reports whether showing an unread message marks it read;
+	// nil never does, as peeking is not reading it.
+	MarksRead func() bool
 }
 
 // ForApp is Quick Look with d's font, scale and mimetype database on
@@ -210,11 +243,13 @@ func Opener(a *app.Application) func(path string) {
 	}
 }
 
-// Item is what Quick Look shows: the file at Path, or the picture
-// Picture holds in memory.
+// Item is what Quick Look shows: the file at Path, the picture Picture
+// holds in memory, or the lys-mail message Message, as Deps.Mail shows
+// it.
 type Item struct {
 	Path    string
 	Picture *preview.Memory
+	Message *Message
 }
 
 // Look is one opening of Quick Look: Arrow, the host stepping to the
@@ -232,6 +267,8 @@ type QuickLook struct {
 	d        Deps
 	pictures *preview.Pictures
 	view     *preview.View
+	root     *widget.Box
+	mail     *mailPanel
 	cur      *opening
 }
 
@@ -286,9 +323,14 @@ func New(d Deps) *QuickLook {
 		panic(err)
 	}
 	q.view = view
-	q.view.Root().SetElement("window")
+	q.root = q.view.Root()
+	if d.Mail.Box != nil {
+		q.mail = newMailPanel(q)
+		q.root = q.mail.root
+	}
+	q.root.SetElement("window")
 	if d.Windows.Sheet != nil {
-		q.view.Root().AttachStylesheet(d.Windows.Sheet)
+		q.root.AttachStylesheet(d.Windows.Sheet)
 	}
 	return q
 }
@@ -421,11 +463,59 @@ func (q *QuickLook) Show(it Item) {
 }
 
 func (q *QuickLook) show(it Item) {
-	if it.Picture != nil {
+	switch {
+	case it.Message != nil && q.mail != nil:
+		q.mail.showMessage(*it.Message)
+	case it.Picture != nil:
+		q.offerFile("")
 		q.view.ShowPicture(*it.Picture)
+	default:
+		q.offerFile(it.Path)
+		q.view.Show(it.Path)
+	}
+}
+
+// offerFile offers the mail actions on the file at path, none on a
+// picture in memory ("").
+func (q *QuickLook) offerFile(path string) {
+	if q.mail == nil {
 		return
 	}
-	q.view.Show(it.Path)
+	if path == "" {
+		q.mail.reset()
+		return
+	}
+	q.mail.showFile(path)
+}
+
+// landed reframes the window for what a message, or an attachment
+// shown in its place, loaded off the loop.
+func (q *QuickLook) landed() {
+	c := q.cur
+	if c == nil {
+		return
+	}
+	if c.win != nil {
+		c.win.SetTitle(q.title())
+	}
+	q.await(c, Item{Path: q.view.Path()})
+}
+
+// step goes on to the host's next item, after the one showing went.
+func (q *QuickLook) step() {
+	if c := q.cur; c != nil && c.Arrow != nil {
+		c.Arrow(xkb.KeyDown)
+	}
+}
+
+// toast says text through the host, with Undo running undo when it is
+// not nil.
+func (q *QuickLook) toast(text string, undo func()) {
+	if q.d.Mail.Toast == nil {
+		log.Printf("quick look: %s", text)
+		return
+	}
+	q.d.Mail.Toast(text, undo)
 }
 
 // Shown reports Quick Look open, from Open until its window went.
@@ -453,6 +543,9 @@ func (q *QuickLook) Close() {
 	if c.wait != nil {
 		c.wait()
 	}
+	if q.mail != nil {
+		q.mail.reset()
+	}
 	q.view.Close()
 	if c.win != nil {
 		c.win.Close()
@@ -475,7 +568,7 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 		Title: q.title(), AppID: wmipc.QuickLookAppID,
 		Width: uint32(size.X), Height: uint32(size.Y), //nolint:gosec // sizes are positive and within an output
 		MinWidth: uint32(least.X), MinHeight: uint32(least.Y), //nolint:gosec // as above
-		Root:  q.view.Root(),
+		Root:  q.root,
 		OnKey: keys.OnKey(q.d.Windows.KeySym, q.key),
 		OnPress: func(_ uint32, over widget.Widget) {
 			if q.cur == c && q.view.Drags(over) {
@@ -510,7 +603,14 @@ func (q *QuickLook) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	if mods != 0 && sym != xkb.KeyEscape {
 		return
 	}
+	if sym == xkb.KeyEscape && mods == 0 && q.mail != nil && !q.view.Typing() && q.mail.back() {
+		return
+	}
 	if q.view.Key(sym) {
+		return
+	}
+	if q.mail != nil && mods == 0 && (sym == xkb.KeyEscape || sym == xkb.KeySpace) {
+		q.Close()
 		return
 	}
 	if c := q.cur; c != nil && c.Arrow != nil && slices.Contains(arrows, sym) {

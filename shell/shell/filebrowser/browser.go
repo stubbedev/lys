@@ -148,6 +148,9 @@ type Deps struct {
 	// application's (quicklook.Of), or quicklook.None for a host that
 	// offers no Quick Look; New refuses a nil one.
 	QuickLook *quicklook.Windows
+	// Mail is what Quick Look shows lys-mail's messages and sends files
+	// by mail through; the zero MailDeps offers no mail.
+	Mail quicklook.MailDeps
 	// OpenFile opens a file in its default app, from Quick Look's Open
 	// button; nil shows no button.
 	OpenFile func(path string)

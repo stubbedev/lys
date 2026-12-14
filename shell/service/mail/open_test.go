@@ -104,3 +104,44 @@ func TestOpenNamesTheMessageAndKeepsWhyItFailed(t *testing.T) {
 		t.Errorf("opened %v", opened)
 	}
 }
+
+func TestQuickLookOnANotificationShowsItsBurstInTheNotificationsOrder(t *testing.T) {
+	b := twoAccounts()
+	notifier := &fakeNotifier{replies: map[string]Reply{"bob@example.org": {Action: ActionLook}}}
+	looked := make(chan string, 1)
+	svc := New(notifyConfig(), b, notifier)
+	svc.LookWith(func(burst []mailapi.Summary, at int) {
+		ids := make([]int64, len(burst))
+		for i, m := range burst {
+			ids[i] = m.ID
+		}
+		looked <- fmt.Sprintf("%v at %d", ids, at)
+	})
+	run(t, svc)
+	arrive(b)
+	if got := waittest.For(t, looked, "the Quick Look"); got != "[4 3] at 0" {
+		t.Fatalf("looked %s, want the burst newest first at message 4", got)
+	}
+	for _, n := range notifier.all() {
+		if !n.Lookable {
+			t.Fatalf("notification %q offers no Quick Look", n.Summary)
+		}
+	}
+	opened, marked, archived := b.acts()
+	if len(opened)+len(marked)+len(archived) != 0 {
+		t.Fatalf("a Quick Look opened %v, marked %v, archived %v", opened, marked, archived)
+	}
+}
+
+func TestWithoutQuickLookANotificationOffersNone(t *testing.T) {
+	b := twoAccounts()
+	notifier := &fakeNotifier{}
+	startService(t, notifyConfig(), b, notifier)
+	arrive(b)
+	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "both notifications")
+	for _, n := range notifier.all() {
+		if n.Lookable {
+			t.Fatalf("notification %q offers Quick Look with none to show it", n.Summary)
+		}
+	}
+}

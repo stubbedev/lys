@@ -22,3 +22,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } ongelezen
 })
 mail-notification-open = Openen
+mail-notification-look = Snel bekijken

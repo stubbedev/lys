@@ -922,6 +922,7 @@ var schemaDocs = map[string]string{
 	"MailConfig.Notify":                              "Fire a desktop notification when the unread count\nrises — i.e. new mail arrives in a counted folder. One notification per\nnewly-arrived message (capped per burst), showing its sender and\nsubject, with its account's icon. Clicking it opens the message in\nlys-mail; its actions mark it read or archive it.",
 	"MailConfig.NotifyBody":                          "Notification body when new mail arrives.",
 	"MailConfig.NotifySummary":                       "Notification summary when new mail arrives.",
+	"MailConfig.QuickLookMarksRead":                  "Mark an unread message read when Quick Look shows it. Off, a message\npeeked at in Quick Look stays unread, since peeking is not reading it\nin lys-mail.",
 	"MailConfig.RightClick":                          "Action on right click.",
 	"MailConfig.ScrollDown":                          "Action on scroll down.",
 	"MailConfig.ScrollUp":                            "Action on scroll up.",

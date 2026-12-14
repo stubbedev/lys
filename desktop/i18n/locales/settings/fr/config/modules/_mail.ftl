@@ -28,6 +28,9 @@ settings-modules-mail-notify-summary = Résumé de la notification
 settings-modules-mail-notify-body = Corps de la notification
     .description = Le texte de la notification, composé de l'expéditeur, de l'objet et des nombres du nouveau courrier et de texte libre
 
+settings-modules-mail-quick-look-marks-read = Quick Look marque comme lu
+    .description = Marquer un message non lu comme lu quand Quick Look l'affiche ; désactivé, un coup d'œil le laisse non lu
+
 settings-modules-mail-icon-name = Icône
     .description = Icône du module
 

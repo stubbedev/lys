@@ -28,6 +28,9 @@ settings-modules-mail-notify-summary = Benachrichtigungstitel
 settings-modules-mail-notify-body = Benachrichtigungstext
     .description = Der Text der Benachrichtigung, zusammengesetzt aus Absender, Betreff und Anzahl der neuen E-Mails und eigenem Text
 
+settings-modules-mail-quick-look-marks-read = Quick Look markiert als gelesen
+    .description = Eine ungelesene Nachricht als gelesen markieren, wenn Quick Look sie zeigt; aus bleibt sie beim Hineinsehen ungelesen
+
 settings-modules-mail-icon-name = Symbol
     .description = Modulsymbol
 

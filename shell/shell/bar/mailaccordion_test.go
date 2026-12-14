@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 func peekMessage(id, date int64, from, subject, snippet string) mailapi.Summary {
@@ -453,5 +454,30 @@ func TestMailAccordionFollowsAccountsChanged(t *testing.T) {
 	waittest.Until(t, func() bool { return onLoopOf(ctx, func() bool { return len(mailRows(v)) == 1 }) }, "the removed account gone")
 	if got := onLoopOf(ctx, func() string { return mailRows(v)[0].Title() }); got != "Home" {
 		t.Errorf("the one section left is %q, want Home", got)
+	}
+}
+
+func TestMailMessageShowsInQuickLookAmongItsAccountsPeek(t *testing.T) {
+	ctx, _ := mailContext(t, peekedMail)
+	looked := make(chan string, 1)
+	ctx.MailLook = func(messages []quicklook.Message, at int) {
+		ids := make([]int64, len(messages))
+		for i, m := range messages {
+			ids[i] = m.ID
+		}
+		looked <- fmt.Sprintf("%v at %d", ids, at)
+	}
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	pressMail(ctx, messageRows(sectionNamed(t, v, "Work"))[1], "mail-look")
+	if got := waittest.For(t, looked, "the Quick Look"); got != "[1 2 3] at 1" {
+		t.Errorf("Quick Look showed %s, want the peek at its second message", got)
+	}
+}
+
+func TestWithoutQuickLookAMailMessageOffersNone(t *testing.T) {
+	ctx, _ := mailContext(t, peekedMail)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	if got := onLoopOf(ctx, func() int { return len(treetest.WithClass(messageRows(sectionNamed(t, v, "Work"))[0], "mail-look")) }); got != 0 {
+		t.Errorf("%d Quick Look buttons without Quick Look", got)
 	}
 }

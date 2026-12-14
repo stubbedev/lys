@@ -26,3 +26,4 @@ mail-notification-arrived = { $new ->
    *[other] { $count } sin leer
 })
 mail-notification-open = Abrir
+mail-notification-look = Vista rápida

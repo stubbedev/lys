@@ -28,6 +28,9 @@ settings-modules-mail-notify-summary = Notification Summary
 settings-modules-mail-notify-body = Notification Body
     .description = The notification's text, built from the new mail's sender, subject and counts and text of your own
 
+settings-modules-mail-quick-look-marks-read = Quick Look Marks Read
+    .description = Mark an unread message read when Quick Look shows it; off, a peek leaves it unread
+
 settings-modules-mail-icon-name = Icon
     .description = Module icon
 
