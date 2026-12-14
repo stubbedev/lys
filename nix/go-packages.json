@@ -18,6 +18,7 @@
       "io",
       "io/fs",
       "maps",
+      "math",
       "os",
       "os/exec",
       "path",
