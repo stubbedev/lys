@@ -13831,6 +13831,7 @@
       "desktop/mime",
       "desktop/opener/openertest",
       "desktop/service/clipboard/historybudget",
+      "desktop/service/lyswm/lyswmtest",
       "lib/fdtest",
       "lib/fileuri",
       "lib/logtest",
