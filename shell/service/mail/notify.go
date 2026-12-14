@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // DesktopNotifier shows mail notifications as lys-shell through the
@@ -28,7 +29,7 @@ func offers(n Note) []offered {
 		{ActionArchive, "archive", i18n.T("mail-archive")},
 	}
 	if n.Lookable {
-		out = append(out, offered{ActionLook, "quick-look", i18n.T("mail-notification-look")})
+		out = append(out, offered{ActionLook, notifications.LookActionID, i18n.T("mail-notification-look")})
 	}
 	return out
 }

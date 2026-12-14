@@ -25,6 +25,10 @@ const ActionPurposesHint = "x-lys-action-purposes"
 // DefaultActionID is the spec's body-click action.
 const DefaultActionID = "default"
 
+// LookActionID is the action lys-shell's own notifications offer to
+// show what they tell of in Quick Look (a new mail).
+const LookActionID = "quick-look"
+
 // ParseActions reads the flat id, label, ... list as
 // pairs; a trailing id without a label labels itself.
 func ParseActions(raw []string) []Action {

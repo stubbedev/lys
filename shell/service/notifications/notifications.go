@@ -108,25 +108,25 @@ type Notification struct {
 	SuppressSound bool
 }
 
-// InlineReply is the inline-reply action, when the sender offered one.
-func (n *Notification) InlineReply() (Action, bool) {
+// action is the action id, when the sender offered it.
+func (n *Notification) action(id string) (Action, bool) {
 	for _, a := range n.Actions {
-		if a.ID == InlineReplyActionID {
+		if a.ID == id {
 			return a, true
 		}
 	}
 	return Action{}, false
 }
 
+// InlineReply is the inline-reply action, when the sender offered one.
+func (n *Notification) InlineReply() (Action, bool) { return n.action(InlineReplyActionID) }
+
 // DefaultAction is the "default" action, when the sender offered one.
-func (n *Notification) DefaultAction() (Action, bool) {
-	for _, a := range n.Actions {
-		if a.ID == DefaultActionID {
-			return a, true
-		}
-	}
-	return Action{}, false
-}
+func (n *Notification) DefaultAction() (Action, bool) { return n.action(DefaultActionID) }
+
+// LookAction is the Quick Look action, when lys-shell's own sender
+// offered one.
+func (n *Notification) LookAction() (Action, bool) { return n.action(LookActionID) }
 
 // Expired reports whether the expiry elapsed at now.
 func (n *Notification) Expired(now time.Time) bool {

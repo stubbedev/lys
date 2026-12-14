@@ -147,8 +147,9 @@ installed is logged and, from the dropdown, said in a toast.
 
 The shell's Quick Look shows a message lys-mail holds without opening the
 client: from a new-mail notification's **Quick Look** action, in the popup or
-the notification centre, and from the eye beside a message in the mail
-dropdown. The arrows step through the dropdown's messages of that account, or
+the notification centre, where Space on the notification does the same and
+Up and Down step through the notifications as listed, and from the eye
+beside a message in the mail dropdown. The arrows step through the dropdown's messages of that account, or
 through the messages of one burst of new-mail notifications, newest first as
 their notifications came. The message is what lys-mail's `Display` makes of
 it, kept as a file under the shell's runtime directory and drawn by

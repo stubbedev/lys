@@ -131,6 +131,51 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	return v
 }
 
+// NavigateFocus is the centre's arrow keys: Up and Down step from a
+// notification's title row to the one listed before or after it,
+// staying on the first and the last, and from any other control move
+// as the dashboard's do.
+func (v *notificationView) NavigateFocus(target widget.Widget, k widget.KeyAction) widget.Widget {
+	step, stepping := rowSteps[k]
+	rows := v.itemRows()
+	at := slices.Index(rows, target)
+	if !stepping || at < 0 {
+		return navigateArrows(v.Box, v.scroll, target, k)
+	}
+	next := rows[min(max(at+step, 0), len(rows)-1)]
+	scrollToControl(v.scroll, next)
+	return next
+}
+
+// dropdownFocus is the newest notification's title row, which a
+// dropdown opened from the keyboard starts on.
+func (v *notificationView) dropdownFocus() widget.Widget {
+	if rows := v.itemRows(); len(rows) > 0 {
+		return rows[0]
+	}
+	return nil
+}
+
+// rowSteps are the keys stepping between notifications, and which way.
+var rowSteps = map[widget.KeyAction]int{widget.KeyUp: -1, widget.KeyDown: 1}
+
+// itemRows are the title rows of the notifications listed that take
+// the keyboard, in the order they show.
+func (v *notificationView) itemRows() []widget.Widget {
+	var rows []widget.Widget
+	for _, g := range v.groups {
+		if !g.expanded {
+			continue
+		}
+		for _, it := range g.items {
+			if widget.Describe(it.main).Focusable {
+				rows = append(rows, it.main)
+			}
+		}
+	}
+	return rows
+}
+
 // syncDND follows the do-not-disturb state: the switch (without
 // writing back) and the bell icons.
 func (v *notificationView) syncDND() {
@@ -637,6 +682,21 @@ func (it *notifItem) invoke(key string) {
 func (it *notifItem) invokeDefault() {
 	it.view.popdown()
 	it.invoke(notifications.DefaultActionID)
+}
+
+// InterceptKey is Space on the item's title row showing what it tells
+// of in Quick Look, closing the dropdown first, when the notification
+// offers that; every other key, and Space on its buttons, goes through.
+func (it *notifItem) InterceptKey(target widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
+	if a != widget.KeySpace || mods != 0 || target != widget.Widget(it.main) {
+		return false
+	}
+	if _, ok := it.n.LookAction(); !ok {
+		return false
+	}
+	it.view.popdown()
+	it.invoke(notifications.LookActionID)
+	return true
 }
 
 func (it *notifItem) refreshTime() {
