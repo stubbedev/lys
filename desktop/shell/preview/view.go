@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -85,6 +86,10 @@ type Config struct {
 	// document that reflows as one column as wide as the box; a
 	// document otherwise shows its thumbnail.
 	Pages bool
+	// Scale is the desktop scale a document's pages are read at: a
+	// reflowing document lays its column out at the box's width over it,
+	// so its text reads at the desktop's size. A view of Pages needs it.
+	Scale func() float64
 	// Frame is what the view shows around what it shows.
 	Frame Frame
 	// Sizing is where the view's boxes come from.
@@ -146,6 +151,8 @@ func (cfg Config) check() error {
 		return fmt.Errorf("preview: a boxed view %q with an image box of %v shows nothing", cfg.Class, cfg.Image)
 	case cfg.Sizing != Boxed && given:
 		return fmt.Errorf("preview: view %q takes its boxes from %s, not the image box %v and text box %v it was given", cfg.Class, cfg.Sizing.source(), cfg.Image, cfg.Text)
+	case cfg.Pages && cfg.Scale == nil:
+		return fmt.Errorf("preview: view %q shows pages at no scale", cfg.Class)
 	}
 	return nil
 }
@@ -516,7 +523,7 @@ func (v *View) guessedType() string {
 func (v *View) request() Request {
 	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
 	if v.cfg.Pages {
-		r.Column = v.boxes.image.X
+		r.Column = int(math.Round(float64(v.boxes.image.X) / v.cfg.Scale()))
 	}
 	return r
 }

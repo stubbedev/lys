@@ -215,6 +215,7 @@ func (h *harness) config() Config {
 	return Config{
 		Font: treetest.Font(h.t), Class: "preview-test", Image: image.Pt(320, 240), Text: image.Pt(320, 200),
 		IconPx: 64, NameChars: 30, MIME: h.src.MIME, Invoke: h.invoke, Spawn: h.spawn, Load: h.load,
+		Scale: func() float64 { return 1 },
 	}
 }
 

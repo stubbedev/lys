@@ -306,7 +306,7 @@ func New(d Deps) *QuickLook {
 		load = func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) }
 	}
 	cfg := preview.Config{
-		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages,
+		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages, Scale: d.Scale,
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
 		OnClose: q.Close, OpenURI: d.Windows.OpenURI,
 		OnRender: func(preview.Renderer) {

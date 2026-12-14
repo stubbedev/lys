@@ -80,7 +80,7 @@ func newReader(c *Client) *reader {
 	r := &reader{c: c, allowed: map[int64]bool{}, stop: func() {}}
 	cfg := c.cfg
 	view, err := preview.New(preview.Config{
-		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Frame: preview.Unframed, Sizing: preview.Filled, Pages: true,
+		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Frame: preview.Unframed, Sizing: preview.Filled, Pages: true, Scale: func() float64 { return cfg.Scale },
 		MIME: c.cfg.MIME, Invoke: c.cfg.Host.Invoke, Spawn: c.cfg.Host.Spawn, Load: c.cfg.Load, OpenURI: c.cfg.OpenURI,
 		OnRender: r.rendered,
 	})

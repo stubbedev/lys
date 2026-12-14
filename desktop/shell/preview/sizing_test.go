@@ -25,6 +25,7 @@ func TestAViewWithNoWayToGetABoxIsRefused(t *testing.T) {
 		"boxed with a flat box":     func(c *Config) { c.Image = image.Pt(320, 0) },
 		"filled given boxes":        func(c *Config) { c.Sizing, c.Pages = Filled, true },
 		"fitted given boxes":        func(c *Config) { c.Sizing = Fitted },
+		"pages at no scale":         func(c *Config) { c.Pages, c.Scale = true, nil },
 	} {
 		cfg := h.config()
 		edit(&cfg)
@@ -94,6 +95,30 @@ func TestAFilledViewLaysAMessageOutAsOneColumnAsWideAsItsSpace(t *testing.T) {
 			}
 			y = b.Y + b.H
 		}
+	}
+}
+
+// At scale 2 a Filled view lays a message's column out at half its
+// space and draws it over the whole space, so its text reads at the
+// desktop's size rather than at scale 1.
+func TestAFilledViewLaysAMessageOutAtTheDesktopScale(t *testing.T) {
+	h := newHarness(t)
+	h.src.Documents = dochelper.Opener(dochelpertest.Installed(t))
+	v := h.view(func(c *Config) {
+		c.Sizing, c.Frame, c.Pages, c.Image, c.Text = Filled, Unframed, true, image.Point{}, image.Point{}
+		c.Scale = func() float64 { return 2 }
+	})
+	lay := func() { v.Root().Arrange(render.Rect{W: 700, H: 600}) }
+	v.Show(writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), mailtest.Sample(nil)))
+	h.until("the message laid out", func() bool {
+		lay()
+		return v.Renderer() == Document
+	})
+	if got := v.pages.doc.column; got != 350 {
+		t.Fatalf("at scale 2 a 700 px space lays the column out %d wide, want 350", got)
+	}
+	if s := v.pages.slots[0].Bounds(); s.W < 700-32 {
+		t.Errorf("at scale 2 the first stretch lies at %+v, want it over the space", s)
 	}
 }
 
