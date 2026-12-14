@@ -109,6 +109,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 			Invoke:         application.Invoke,
 			Font:           font,
 			MIME:           ui.mime,
+			Fonts:          ui.fonts,
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
 			Locations:      filebrowser.SystemLocations(home, user),

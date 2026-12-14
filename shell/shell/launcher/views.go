@@ -54,7 +54,7 @@ func (s *Surface) buildViews(a *active) *views {
 	}
 	scale := float64(cfg.Styling.Scale)
 	v.ql = newQuickLook(quicklook.Deps{
-		Windows: s.lookWindows, Invoke: s.d.Invoke, Spawn: s.work.Go, Font: s.d.Font, MIME: s.d.MIME, Scale: func() float64 { return scale },
+		Windows: s.lookWindows, Invoke: s.d.Invoke, Spawn: s.work.Go, Font: s.d.Font, MIME: s.d.MIME, Fonts: s.d.Fonts, Scale: func() float64 { return scale },
 		Mail: s.d.QuickLookMail,
 		OpenFile: lookOpener(s.d.OpenFile, func() {
 			if s.cur == a {

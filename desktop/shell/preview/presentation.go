@@ -77,6 +77,9 @@ func presentationOf(r Renderer) presentation {
 	case Font:
 		p.name, p.load = "font", loadFontOr
 		p.land, p.refit, p.fitted, p.paged = landPages, (*View).refitPages, fittedPageWide, true
+	case Message:
+		p.name, p.load = "message", loadMessageOr
+		p.land, p.refit, p.fitted, p.page = landMessage, refitMessage, fittedPageWide, pageMessage
 	case Folder:
 		p.name, p.load = "folder", loadFolder
 		p.land, p.detail = landFolder, folderDetail

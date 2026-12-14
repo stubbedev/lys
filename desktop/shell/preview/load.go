@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -59,8 +60,9 @@ func (p *Pictures) Held() int64 { return p.budget.Held() }
 
 // Sources are what loading reads files through: the MIME database
 // that types them, the thumbnailer that makes a document's thumbnail
-// (nil makes none, so such a file shows its icon), the pictures'
-// budget, what opens a document whole for a request for its pages and
+// (nil makes none, so such a file shows its icon), the fonts a message
+// file is laid out with (nil lays none out, so it shows as other
+// documents do), the pictures' budget, what opens a document whole for a request for its pages and
 // a font for its specimen, in the helper (nil opens none, so a document
 // shows its thumbnail and a font its icon), and what makes a file or
 // folder on a network location readable (nil reads none, so such a
@@ -68,6 +70,7 @@ func (p *Pictures) Held() int64 { return p.budget.Held() }
 type Sources struct {
 	MIME       *mime.Database
 	Thumbnails *thumbnail.Thumbnailer
+	Fonts      *htmlview.Fonts
 	Pictures   *Pictures
 	Documents  func(doc dochelper.Opening) *dochelper.Client
 	Remote     func(ctx context.Context, loc string) (Fetched, error)
@@ -81,8 +84,10 @@ var errNoRemote = errors.New("preview: no network location is reached")
 // Path is ""), the box in pixels a thumbnail is made to fit, whether a
 // document loads its pages rather than its thumbnail, which page (from
 // zero) of a picture of several pages, a TIFF's or an MPO's, loads, the
-// view a 3D model is drawn in, and the width in pixels a document that
-// reflows lays its column out at (dochelper.Opening's Column).
+// view a 3D model is drawn in, the width in pixels a document that
+// reflows lays its column out at (dochelper.Opening's Column), and how
+// a message file is laid out, the zero MessageLayout for a view at no
+// scale, which shows it as other documents.
 type Request struct {
 	Path    string
 	Memory  *Memory
@@ -92,6 +97,7 @@ type Request struct {
 	Heading dochelper.Heading
 	Page    int
 	View    dochelper.ModelView
+	Message MessageLayout
 }
 
 // Fetched is a file or a folder on a network location made readable:
@@ -143,7 +149,8 @@ const (
 // a document shown as its thumbnail or icon, why its pages are not
 // (docErr), and for a picture, the pages its file holds (pages, 0 for a
 // file whose pages are not counted) and why those past them do not
-// show (pagesErr), and for a 3D model's drawing, the model it is of. A
+// show (pagesErr), for a 3D model's drawing, the model it is of, and
+// for a message, the document it is laid out as. A
 // view frees what it holds once nothing shows it (discard).
 type Content struct {
 	info     Info
@@ -161,6 +168,7 @@ type Content struct {
 	pages    int
 	pagesErr error
 	model    *shownModel
+	message  *htmlview.Document
 }
 
 // Renderer is what the content shows as.
@@ -281,6 +289,9 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	}
 	if dochelper.ModelFile(src.MIME, req.Path, info.Type) {
 		return loadModel(ctx, src, shownFile{path: req.Path, info: info}, req.View)
+	}
+	if c, ok := loadMessage(ctx, src, req, info); ok {
+		return c
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)

@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
-	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -47,8 +46,7 @@ type showing struct {
 	id      int64
 	subject string
 	gen     int
-	at      htmlview.Viewport
-	look    htmlview.Look
+	layout  bodyview.Layout
 }
 
 type unshown struct {
@@ -191,7 +189,9 @@ func (r *reader) show(id int64, subj string) {
 	r.gen++
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
-	at := showing{id: id, subject: subj, gen: r.gen, at: r.viewport(), look: htmlview.LookOf(widget.Current(), r.c.cfg.Scale)}
+	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
+		Look: htmlview.LookOf(widget.Current(), r.c.cfg.Scale), Fonts: r.c.cfg.Fonts, At: r.viewport(),
+	}}
 	if o, ok := r.shown.get(id); ok {
 		r.land(at, o)
 		return
@@ -255,7 +255,7 @@ func (r *reader) open(ctx context.Context, at showing, display func(context.Cont
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
 	}
 	defer func() { _ = shown.Message.Close() }()
-	doc, err := r.prepare(ctx, at, shown.Message)
+	doc, err := bodyview.Display(ctx, shown.Message, at.layout)
 	if err != nil {
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: %w", at.id, err))
 	}
@@ -264,25 +264,6 @@ func (r *reader) open(ctx context.Context, at showing, display func(context.Cont
 		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: its envelope: %w", at.id, err))
 	}
 	return opened{envelope: env, doc: doc, remote: shown.Remote, attachments: shown.Attachments}, nil
-}
-
-func (r *reader) prepare(ctx context.Context, at showing, message io.Reader) (*htmlview.Document, error) {
-	raw, err := io.ReadAll(io.LimitReader(message, body.MaxDisplay+1))
-	if err != nil {
-		return nil, fmt.Errorf("reading the message to show: %w", err)
-	}
-	if len(raw) > body.MaxDisplay {
-		return nil, fmt.Errorf("the message to show is past %d bytes", body.MaxDisplay)
-	}
-	shown, err := body.ReadDisplay(raw)
-	if err != nil {
-		return nil, err
-	}
-	src, err := bodyview.Source(shown, at.look)
-	if err != nil {
-		return nil, err
-	}
-	return htmlview.Prepare(ctx, src, r.c.cfg.Fonts, at.at)
 }
 
 func snippetOf(rows []msgRow, id int64) string {

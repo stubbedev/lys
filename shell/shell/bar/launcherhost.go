@@ -93,6 +93,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Paste:         typetext.Paste,
 		OpenFile:      quicklook.Opener(application),
 		QuickLookMail: ui.mail,
+		Fonts:         ui.fonts,
 		QuickLook:     quicklook.Of(application, ui.sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
 		OpenHistory:   func() (*engine.History, error) { return engine.OpenHistory(ui.clock.Now) },
 		FireHook: func(command string, hook engine.HookContext) {

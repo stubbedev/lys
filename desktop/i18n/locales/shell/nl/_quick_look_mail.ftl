@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-remote-blocked = Externe afbeeldingen zijn geblokkeerd
-quick-look-mail-show-pictures = Afbeeldingen tonen
 quick-look-mail-attachments = Bijlagen
 quick-look-mail-attachment-show = { $name } tonen
 quick-look-mail-attachment-open = { $name } openen in de app

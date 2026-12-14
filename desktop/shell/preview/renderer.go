@@ -7,7 +7,8 @@
 // an archive lists what it holds, a font shows a specimen, a folder
 // counts its items and their size, a document shows its pages where the
 // host reads documents (their text selectable and found, their links
-// followed), and anything else shows its sandboxed
+// followed), a message file shows as lys-mail shows the messages it
+// holds, and anything else shows its sandboxed
 // thumbnail, else its type's icon. A file that cannot be shown says
 // why. Every surface that previews files (the file chooser, the
 // launcher, lys-viewer) shows this one view.
@@ -29,8 +30,9 @@ type Renderer uint8
 // The renderers. Empty is a view showing nothing and Loading one
 // finding out what to show; Document is a document's pages, which a
 // view asks for (Config.Pages); Markdown is Markdown laid out, Table a
-// CSV or TSV file's rows, Archive the files an archive holds and Font a
-// font's specimen; Icon is the last fallback, and Failed a file that
+// CSV or TSV file's rows, Archive the files an archive holds, Font a
+// font's specimen and Message a message laid out as lys-mail shows it;
+// Icon is the last fallback, and Failed a file that
 // cannot be shown, which says why.
 const (
 	Empty Renderer = iota
@@ -44,6 +46,7 @@ const (
 	Table
 	Archive
 	Font
+	Message
 	Thumbnail
 	Icon
 	Failed
@@ -86,7 +89,8 @@ var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", mime
 // for a video and for an audio file that may carry one, Markdown for
 // Markdown, Table for CSV and TSV, Archive for an archive lib/archive
 // reads (zip, tar and its compressions, 7z, RAR, cpio, ar, RPM, ISO, a
-// single compressed file) but a document, Font for a font, Text for
+// single compressed file) but a document, Font for a font, Message for
+// a message file, Text for
 // other text, Folder for a directory and Thumbnail for everything else.
 // A video
 // without a picture to show, text that does not read as text and a
@@ -109,6 +113,8 @@ func RendererFor(db *mime.Database, mimeType string) Renderer {
 		return Archive
 	case slices.ContainsFunc(fontTypes, func(t string) bool { return db.IsA(mimeType, t) }):
 		return Font
+	case db.IsA(mimeType, messageType):
+		return Message
 	case db.IsA(mimeType, mime.PlainText):
 		return Text
 	}

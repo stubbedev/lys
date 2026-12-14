@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -75,6 +76,8 @@ type options struct {
 	opener bool
 	pages  bool
 	load   func(context.Context, preview.Request) preview.Content
+	// fonts are Deps.Fonts.
+	fonts *htmlview.Fonts
 	// mail, toast and marksRead are Deps.Mail's Box, Toast and
 	// MarksRead.
 	mail      Mail
@@ -122,6 +125,7 @@ func newHarness(t *testing.T, o options) *harness {
 		Scale: func() float64 { return 1 },
 		MIME:  h.db,
 		Load:  o.load,
+		Fonts: o.fonts,
 		Pages: o.pages,
 		Mail:  MailDeps{Box: o.mail, Toast: o.toast, MarksRead: o.marksRead},
 	}

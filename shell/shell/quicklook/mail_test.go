@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -65,8 +66,12 @@ func (f *fakeMail) Show(_ context.Context, id int64, subject string, p mail.Pict
 	if !ok {
 		return mail.Shown{}, fmt.Errorf("message %d: %w", id, mail.ErrMessageGone)
 	}
-	path, err := f.write(subject+".txt", text)
-	return mail.Shown{Path: path, Remote: []string{"https://example.org/p.png"}, Attachments: []mailapi.Attachment{{Part: "2", Name: f.attachment, Size: int64(len(f.attachmentData))}}}, err
+	path, err := f.write(fmt.Sprintf("%s-%d.txt", subject, p), text)
+	var remote []string
+	if id == remotePictured {
+		remote = []string{"https://example.org/p.png"}
+	}
+	return mail.Shown{Path: path, Remote: remote, Attachments: []mailapi.Attachment{{Part: "2", Name: f.attachment, Size: int64(len(f.attachmentData))}}}, err
 }
 
 func (f *fakeMail) Attachment(_ context.Context, id int64, a mailapi.Attachment) (string, error) {
@@ -110,6 +115,18 @@ func (f *fakeMail) Compose(_ context.Context, to, paths []string, token string) 
 	f.note("compose %v %v %s", to, paths, token)
 	return nil
 }
+
+// shownSubject is the subject of the message Quick Look shows, with or
+// without its remote pictures.
+func shownSubject(m *mailHarness) string {
+	name := filepath.Base(m.q.view.Path())
+	subject, _, _ := strings.CutLast(name, "-")
+	return subject
+}
+
+// remotePictured is the message of the fake's that names remote
+// pictures.
+const remotePictured = 7
 
 type toasted struct {
 	text string
@@ -176,7 +193,7 @@ func press(t *testing.T, box *widget.Box, name string) {
 func TestAMessageShowsAsLysMailMadeItWithItsAttachmentsAndActionsAndStaysUnread(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	if filepath.Base(m.q.view.Path()) != "Lunch.txt" || !m.q.view.Root().Visible() || m.q.mail.gone.Visible() {
+	if shownSubject(m) != "Lunch" || !m.q.view.Root().Visible() || m.q.mail.gone.Visible() {
 		t.Fatalf("showing %q, view shown %t", m.q.view.Path(), m.q.view.Root().Visible())
 	}
 	if got := names(m.q.mail.files); len(got) != 2 {
@@ -189,11 +206,10 @@ func TestAMessageShowsAsLysMailMadeItWithItsAttachmentsAndActionsAndStaysUnread(
 	if got := names(m.q.mail.bar); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
-	if !m.q.mail.banner.Revealed() {
-		t.Fatal("a message with remote pictures hides the Show Pictures banner")
+	m.settle("the message with its remote pictures, unasked", func() bool { return filepath.Base(m.q.view.Path()) == "Lunch-1.txt" })
+	if names(m.q.mail.files) == nil || names(m.q.mail.bar) == nil {
+		t.Fatal("the message with its pictures lost its attachments or actions")
 	}
-	m.q.mail.showPictures()
-	m.settle("the message with its pictures", func() bool { return slices.Contains(m.mail.called(), "show 7 1") })
 	m.work.Wait()
 	m.pump()
 	if slices.ContainsFunc(m.mail.called(), func(c string) bool { return c == "read [7] true" }) {
@@ -303,21 +319,21 @@ func TestSteppingToTheNextMessageShowsIt(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	m.q.Show(Item{Message: &Message{ID: 8, Subject: "Build"}})
-	m.settle("the next message", func() bool { return filepath.Base(m.q.view.Path()) == "Build.txt" })
+	m.settle("the next message", func() bool { return shownSubject(m) == "Build" })
 }
 
 func TestLookingAtABurstStepsThroughItInItsOrder(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.mail.messages[9] = "Third"
 	m.q.LookMessages([]Message{{ID: 8, Subject: "Build"}, {ID: 7, Subject: "Lunch"}, {ID: 9, Subject: "Third"}}, 1)
-	m.settle("the message looked at", func() bool { return filepath.Base(m.q.view.Path()) == "Lunch.txt" && len(m.windows) == 1 })
+	m.settle("the message looked at", func() bool { return shownSubject(m) == "Lunch" && len(m.windows) == 1 })
 	w := m.windows[0]
 	for _, step := range []struct {
 		sym  xkb.Keysym
 		want string
-	}{{xkb.KeyDown, "Third.txt"}, {xkb.KeyDown, "Third.txt"}, {xkb.KeyUp, "Lunch.txt"}, {xkb.KeyLeft, "Build.txt"}, {xkb.KeyUp, "Build.txt"}} {
+	}{{xkb.KeyDown, "Third"}, {xkb.KeyDown, "Third"}, {xkb.KeyUp, "Lunch"}, {xkb.KeyLeft, "Build"}, {xkb.KeyUp, "Build"}} {
 		w.key(step.sym, 0)
-		m.settle("the step to "+step.want, func() bool { return filepath.Base(m.q.view.Path()) == step.want })
+		m.settle("the step to "+step.want, func() bool { return shownSubject(m) == step.want })
 	}
 	m.q.Close()
 	m.q.LookMessages(nil, 0)
@@ -473,5 +489,15 @@ func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
 	}
 	if slices.Contains(m.mail.called(), "by message id body@x") {
 		t.Fatal("a Message-ID in the body was looked up")
+	}
+}
+
+func TestAMessageWithoutRemotePicturesIsShownOnce(t *testing.T) {
+	m := newMailHarness(t, true)
+	m.openMessage(Message{ID: 8, Subject: "Build"})
+	m.work.Wait()
+	m.pump()
+	if got := m.mail.called(); slices.Contains(got, "show 8 1") || !slices.Contains(got, "show 8 0") {
+		t.Errorf("a message without remote pictures was shown by %q, want once, blocked", got)
 	}
 }

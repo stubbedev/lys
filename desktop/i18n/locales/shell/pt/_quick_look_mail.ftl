@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-remote-blocked = As imagens remotas estão bloqueadas
-quick-look-mail-show-pictures = Mostrar imagens
 quick-look-mail-attachments = Anexos
 quick-look-mail-attachment-show = Mostrar { $name }
 quick-look-mail-attachment-open = Abrir { $name } na sua aplicação

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
@@ -136,6 +137,9 @@ type Deps struct {
 	// OpenFile opens a file in its default app (app.OpenPath), from Quick
 	// Look's Open button; nil shows no button.
 	OpenFile func(path string)
+	// Fonts lay out the message files previews and Quick Look show; nil
+	// shows them as other documents.
+	Fonts *htmlview.Fonts
 	// QuickLookMail is what Quick Look shows a mail row's message and
 	// acts on it through; the zero MailDeps shows none.
 	QuickLookMail quicklook.MailDeps
@@ -287,7 +291,7 @@ func (d Deps) check() error {
 // surface's thumbnailer and pictures, and the helper a font's specimen
 // is laid out in.
 func (s *Surface) previewSources() preview.Sources {
-	return preview.Sources{MIME: s.d.MIME, Thumbnails: s.thumbs, Pictures: s.pictures, Documents: s.d.Documents}
+	return preview.Sources{MIME: s.d.MIME, Thumbnails: s.thumbs, Fonts: s.d.Fonts, Pictures: s.pictures, Documents: s.d.Documents}
 }
 
 // Open implements launcheripc.Handler: the session moves onto the loop.

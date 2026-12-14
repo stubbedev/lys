@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -201,6 +202,10 @@ type View struct {
 	picture  *widget.ImageView
 	video    *widget.Video
 	pages    *pages
+	// mail shows a message, scrolled in mailPage; both are nil for a
+	// view at no scale, which shows no message.
+	mail     *htmlview.View
+	mailPage *widget.Scroll
 	// pageIndicator says which page of a picture of several pages shows,
 	// under it.
 	pageIndicator *widget.Label
@@ -268,6 +273,9 @@ func New(cfg Config) (*View, error) {
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
 	v.pages.scroll.FillY = cfg.Sizing.fromTop()
 	v.pageIndicator = newPageIndicator(cfg.Font)
+	if cfg.Scale != nil {
+		v.mail, v.mailPage = newMessageView(cfg.Scale, cfg.OpenURI)
+	}
 	switch cfg.Frame {
 	case Stacked:
 		v.stack(small)
@@ -528,6 +536,9 @@ func (v *View) request() Request {
 	if v.cfg.Pages {
 		r.Column = int(math.Round(float64(v.boxes.image.X) / v.cfg.Scale()))
 		r.Heading = v.cfg.Heading
+	}
+	if v.mail != nil && v.boxes.text.X > 0 {
+		r.Message = MessageLayout{Look: htmlview.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.Viewport(v.boxes.text.X)}
 	}
 	return r
 }
@@ -1023,6 +1034,9 @@ func (v *View) release() {
 	}
 	v.pages.clear()
 	v.markdown.SetDocument(nil)
+	if v.mail != nil {
+		v.mail.Show(nil)
+	}
 	v.table = nil
 	v.discard(v.shown, v.shownPath)
 	v.shown, v.shownPath = Content{}, ""

@@ -780,7 +780,11 @@
   },
   "desktop/htmlview": {
     "imports": [
+      "desktop/config",
+      "desktop/shell/widgets",
+      "desktop/styling",
       "lib/render",
+      "ui/fontfiles",
       "ui/widget"
     ],
     "external": [
@@ -800,8 +804,9 @@
       "sync"
     ],
     "testImports": [
-      "lib/logtest",
-      "ui/fontfiles"
+      "desktop/shell/treetest",
+      "lib/gputest",
+      "lib/logtest"
     ],
     "testExternal": [
       "bytes",
@@ -2786,6 +2791,7 @@
     "imports": [
       "desktop/dochelper",
       "desktop/dochelper/pagetext",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/mime",
@@ -3715,6 +3721,7 @@
       "desktop/desktopentry",
       "desktop/dochelper",
       "desktop/fileops",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
       "desktop/opener",
@@ -9234,6 +9241,30 @@
       "testing"
     ]
   },
+  "mail/bodyview": {
+    "imports": [
+      "desktop/htmlview",
+      "mail/body"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "html",
+      "io",
+      "time"
+    ],
+    "testImports": [
+      "desktop/config",
+      "ui/fontfiles"
+    ],
+    "testExternal": [
+      "bytes",
+      "log",
+      "strings",
+      "testing"
+    ]
+  },
   "mail/cmd/lys-mail": {
     "imports": [
       "lib/dbusx",
@@ -9481,6 +9512,7 @@
       "lib/xdg",
       "lib/xkb",
       "mail/body",
+      "mail/bodyview",
       "mail/internal/client/clientbus",
       "mail/internal/client/locale",
       "mail/mailapi",
@@ -9489,7 +9521,6 @@
       "shell/shell/keys",
       "shell/shell/quicklook",
       "ui/app",
-      "ui/fontfiles",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -9498,7 +9529,6 @@
       "context",
       "errors",
       "fmt",
-      "html",
       "io",
       "log",
       "math",
@@ -9519,11 +9549,13 @@
       "desktop/icons",
       "desktop/resources",
       "desktop/shell/treetest",
+      "lib/gputest",
       "lib/logtest",
       "lib/testhome",
       "lib/third_party/folio/html/mailtest",
       "lib/waittest",
-      "shell/shell/filebrowser/browsertest"
+      "shell/shell/filebrowser/browsertest",
+      "ui/fontfiles"
     ],
     "testExternal": [
       "bytes",
@@ -14640,6 +14672,7 @@
       "desktop/feed",
       "desktop/geo",
       "desktop/glob",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/identity",
       "desktop/jinja",
@@ -15002,6 +15035,7 @@
       "desktop/fileops",
       "desktop/fswatch",
       "desktop/glob",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
       "desktop/shell/preview",
@@ -15183,6 +15217,7 @@
     "imports": [
       "desktop/config",
       "desktop/dochelper",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/launchermatch",
       "desktop/mime",
@@ -15602,6 +15637,7 @@
   },
   "shell/shell/quicklook": {
     "imports": [
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
       "desktop/shell/preview",

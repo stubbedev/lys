@@ -74,19 +74,17 @@ type Message struct {
 }
 
 // mailPanel is what Quick Look shows over a message or a file when it
-// has Mail: the actions, the Show Pictures banner, the attachments, and
-// what it says in place of a message that is gone.
+// has Mail: the actions, the attachments, and what it says in place of
+// a message that is gone.
 type mailPanel struct {
-	q        *QuickLook
-	root     *widget.Box
-	bar      *widget.Box
-	banner   *widget.Banner
-	files    *widget.Box
-	gone     *widget.Box
-	message  *Message
-	shown    mail.Shown
-	pictures mail.Pictures
-	gen      int
+	q       *QuickLook
+	root    *widget.Box
+	bar     *widget.Box
+	files   *widget.Box
+	gone    *widget.Box
+	message *Message
+	shown   mail.Shown
+	gen     int
 	// attachment is the attachment showing in place of the message, ""
 	// while the message shows.
 	attachment string
@@ -100,9 +98,6 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	m.bar.AddClass("quick-look-mail-actions", css.Toolbar)
 	m.bar.SetVisible(false)
-	m.banner = widget.NewBanner(face, i18n.T("quick-look-mail-remote-blocked"), i18n.T("quick-look-mail-show-pictures"))
-	m.banner.AddClass("quick-look-mail-remote")
-	m.banner.OnButton = m.showPictures
 	m.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	m.files.AddClass("quick-look-mail-attachments")
 	m.files.SetAccessibleName(i18n.T("quick-look-mail-attachments"))
@@ -112,7 +107,6 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.gone.SetVisible(false)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.Append(m.bar, false)
-	m.root.Append(m.banner, false)
 	m.root.Append(m.files, false)
 	m.root.Append(q.view.Root(), true)
 	m.root.Append(m.gone, true)
@@ -148,10 +142,8 @@ func (m *mailPanel) reset() {
 	m.discard(m.shown.Path)
 	m.discard(m.attachment)
 	m.message, m.shown, m.attachment, m.file = nil, mail.Shown{}, "", ""
-	m.pictures = mail.PicturesBlocked
 	m.bar.Clear()
 	m.bar.SetVisible(false)
-	m.banner.SetRevealed(false)
 	m.files.Clear()
 	m.files.SetVisible(false)
 	m.gone.SetVisible(false)
@@ -239,24 +231,30 @@ func heldMessage(box Mail, path string) (int64, error) {
 func (m *mailPanel) showMessage(msg Message) {
 	m.reset()
 	m.message = &msg
-	m.load()
+	m.load(mail.PicturesBlocked)
 }
 
-func (m *mailPanel) load() {
+// load shows the message as lys-mail shows it, its remote pictures as
+// pictures says: blocked first, so it shows at once, then fetched, as
+// the mail client shows them.
+func (m *mailPanel) load(pictures mail.Pictures) {
 	msg := *m.message
-	m.gen++
-	gen, pictures, mailbox := m.gen, m.pictures, m.q.d.Mail.Box
+	gen, mailbox := m.gen, m.q.d.Mail.Box
 	m.q.d.Spawn(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
 		defer cancel()
 		shown, err := mailbox.Show(ctx, msg.ID, msg.Subject, pictures)
-		m.q.d.Invoke(func() { m.landed(gen, shown, err) })
+		m.q.d.Invoke(func() { m.landed(gen, pictures, shown, err) })
 	})
 }
 
-func (m *mailPanel) landed(gen int, shown mail.Shown, err error) {
+func (m *mailPanel) landed(gen int, pictures mail.Pictures, shown mail.Shown, err error) {
 	if gen != m.gen {
 		m.discard(shown.Path)
+		return
+	}
+	if err != nil && pictures == mail.PicturesShown {
+		log.Printf("quick look: message %d: its remote pictures: %v", m.message.ID, err)
 		return
 	}
 	if err != nil {
@@ -268,23 +266,21 @@ func (m *mailPanel) landed(gen int, shown mail.Shown, err error) {
 	}
 	m.discard(m.shown.Path)
 	m.shown = shown
-	m.q.view.Show(shown.Path)
-	m.banner.SetRevealed(len(shown.Remote) > 0 && m.pictures == mail.PicturesBlocked)
+	if m.attachment == "" {
+		m.q.view.Show(shown.Path)
+	}
+	if pictures == mail.PicturesShown {
+		return
+	}
 	m.listAttachments()
 	m.offerActions()
 	m.q.landed()
 	if m.q.d.Mail.MarksRead != nil && m.q.d.Mail.MarksRead() && !m.message.Read && m.q.d.Mail.Box.Reachable() {
 		m.setRead(true)
 	}
-}
-
-func (m *mailPanel) showPictures() {
-	if m.message == nil {
-		return
+	if len(shown.Remote) > 0 {
+		m.load(mail.PicturesShown)
 	}
-	m.pictures = mail.PicturesShown
-	m.banner.SetRevealed(false)
-	m.load()
 }
 
 func (m *mailPanel) listAttachments() {

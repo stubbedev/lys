@@ -5,6 +5,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/stubbedev/lys/ui/fontfiles"
 	"recursiveai.org/go/onerender"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -23,6 +24,13 @@ type FontFiles interface {
 // a document names resolve to: what the desktop's text and code are set
 // in.
 type Families struct{ Sans, Mono string }
+
+// DesktopFonts reads the installed fonts, resolving the generic
+// families to those the desktop config general gives names, logging
+// to l the files it could not read.
+func DesktopFonts(general func() config.GeneralConfig, l *log.Logger) *Fonts {
+	return NewFonts(fontfiles.Installed{}, func() Families { return FamiliesOf(general()) }, l)
+}
 
 // FamiliesOf is the families the desktop config names.
 func FamiliesOf(g config.GeneralConfig) Families {

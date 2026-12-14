@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -154,6 +155,9 @@ type Deps struct {
 	// OpenFile opens a file in its default app, from Quick Look's Open
 	// button; nil shows no button.
 	OpenFile func(path string)
+	// Fonts lay out the message files previews show; nil shows them as
+	// other documents.
+	Fonts *htmlview.Fonts
 	// Documents opens a document for Quick Look to show whole
 	// (dochelper.Opener); nil shows a document's thumbnail.
 	Documents func(doc dochelper.Opening) *dochelper.Client

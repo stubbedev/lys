@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/fileops"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -138,6 +139,7 @@ func Run(paths []string, mode Mode) error {
 			Invoke:         application.Invoke,
 			Font:           app.FontFallback(typeface),
 			MIME:           h.db,
+			Fonts:          htmlview.DesktopFonts(func() config.GeneralConfig { return svc.Config().General }, log.Default()),
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
 			Locations:      filebrowser.SystemLocations(home, filebrowser.CurrentUser()),

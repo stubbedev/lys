@@ -28,7 +28,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
@@ -126,7 +125,8 @@ func Run(mode Mode, uri string) error {
 	}()
 	h := &host{app: application, theme: theme}
 	defer h.work.Wait()
-	src := preview.Sources{MIME: db, Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener("")}
+	fonts := htmlview.DesktopFonts(func() config.GeneralConfig { return svc.Config().General }, log.Default())
+	src := preview.Sources{MIME: db, Fonts: fonts, Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener("")}
 	font := app.FontFallback(typeface)
 	h.font = font
 	scale := func() float64 { return float64(svc.Config().Styling.Scale) }
@@ -138,7 +138,7 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(svc.Config().General) }, log.Default()), OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
+		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
 	defer w.close()
 	h.opened = w.opened

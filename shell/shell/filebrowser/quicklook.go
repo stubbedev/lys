@@ -147,7 +147,7 @@ func (c *Browser) fetchRemote(ctx context.Context, loc string) (preview.Fetched,
 // loadPreview finds out what to show of a file through the chooser's
 // thumbnailer and pictures; safe off the loop.
 func (c *Browser) loadPreview(ctx context.Context, req preview.Request) preview.Content {
-	return preview.Load(ctx, preview.Sources{MIME: c.d.MIME, Thumbnails: c.thumbnailer, Pictures: c.pictures, Documents: c.d.Documents, Remote: c.fetchRemote}, req)
+	return preview.Load(ctx, preview.Sources{MIME: c.d.MIME, Thumbnails: c.thumbnailer, Fonts: c.d.Fonts, Pictures: c.pictures, Documents: c.d.Documents, Remote: c.fetchRemote}, req)
 }
 
 // closePreviews closes both previews, which lets go of what they show.

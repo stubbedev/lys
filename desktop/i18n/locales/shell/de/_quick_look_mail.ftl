@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-remote-blocked = Externe Bilder sind blockiert
-quick-look-mail-show-pictures = Bilder anzeigen
 quick-look-mail-attachments = Anhänge
 quick-look-mail-attachment-show = { $name } anzeigen
 quick-look-mail-attachment-open = { $name } in seiner App öffnen

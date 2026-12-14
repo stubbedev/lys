@@ -26,10 +26,9 @@ const (
 	PicturesShown
 )
 
-// Shown is a message as lys-mail made it safe to show, kept as a file
-// the shared preview shows through lys-docthumb, so no message HTML is
-// read in the shell's process: Path, the remote pictures it blocked,
-// and the attachments it carries.
+// Shown is a message as lys-mail made it safe to show, kept as a
+// message file the shared preview lays out: Path, the remote pictures
+// it blocked, and the attachments it carries.
 type Shown struct {
 	Path        string
 	Remote      []string

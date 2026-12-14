@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/logging"
@@ -345,6 +346,8 @@ type shellUI struct {
 	// mail is what Quick Look shows lys-mail's messages and sends files
 	// by mail through; the zero MailDeps offers no mail.
 	mail quicklook.MailDeps
+	// fonts lay out the message files and messages Quick Look shows.
+	fonts *htmlview.Fonts
 }
 
 // launches is how the shell starts apps and finds them: its spawner,
@@ -750,7 +753,10 @@ func (s *shellStart) mount() {
 	}, cfg)
 	osdRef.Store(osdSrv)
 	saves := newSaveDialog()
-	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load, saves)}
+	ui := shellUI{
+		apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load, saves),
+		fonts: htmlview.DesktopFonts(func() config.GeneralConfig { return current.Load().General }, log.Default()),
+	}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
@@ -800,7 +806,7 @@ func (s *shellStart) mount() {
 			return release
 		})
 	}
-	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail}
+	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Fonts: ui.fonts, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail}
 	notifyLook := quicklook.ForApp(application, theme.Sheet, lookDeps)
 	baseCtx.NotificationLook = notifyLook.Look
 	if ui.mail.Box != nil {

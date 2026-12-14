@@ -11,11 +11,11 @@
 // it. The file browser, the launcher, the notifications and the
 // screenshot thumbnail show it.
 //
-// With Deps.Mail it also shows a message lys-mail holds (Item.Message),
-// as lys-mail's Display makes it safe to show and lys-docthumb draws
-// it, so no message HTML is read in the shell's process: its remote
-// pictures behind a Show Pictures banner, its attachments with their
-// sizes, each shown in the message's place until Escape goes back,
+// A message file shows laid out as the mail client shows mail
+// (mail/bodyview), with Deps.Fonts. With Deps.Mail it also shows a
+// message lys-mail holds (Item.Message), as lys-mail's Display makes it
+// safe to show: at once with its remote pictures blocked, then with
+// them fetched, its attachments with their sizes, each shown in the message's place until Escape goes back,
 // opened in its default app or saved where MailDeps.SaveAs asks, and
 // Reply, Reply All, Forward, Archive, Move to Trash, Mark Read or
 // Unread and Open in Mail above it. Archive and trash step on to the
@@ -37,6 +37,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -178,6 +179,9 @@ type Deps struct {
 	Scale func() float64
 	// MIME names files' types.
 	MIME *mime.Database
+	// Fonts lay out the message files shown, when Load is nil; nil shows
+	// them as other documents.
+	Fonts *htmlview.Fonts
 	// Load finds out what to show of a file, off the loop; nil loads it
 	// through preview.Load with MIME, Thumbnails and the pictures Quick
 	// Look holds.
@@ -302,7 +306,7 @@ func New(d Deps) *QuickLook {
 	q := &QuickLook{d: d, pictures: preview.NewPictures(preview.PictureBudget)}
 	load := d.Load
 	if load == nil {
-		src := preview.Sources{MIME: d.MIME, Thumbnails: d.Thumbnails, Pictures: q.pictures}
+		src := preview.Sources{MIME: d.MIME, Thumbnails: d.Thumbnails, Fonts: d.Fonts, Pictures: q.pictures}
 		load = func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) }
 	}
 	cfg := preview.Config{
