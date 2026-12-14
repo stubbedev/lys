@@ -114,8 +114,22 @@ went to when that sender was you; Reply All adds everyone in its To and Cc but
 your own addresses. Its subject takes `Re: ` once, and its text quotes the
 message under a line naming its sender and date. A forward takes `Fwd: `,
 carries the message's text under its From, To, Cc, Date and Subject, and its
-attachments. **Attach**, or Ctrl+Shift+A, adds files, each shown with its size
-and an x that takes it off.
+attachments. **Attach**, or Ctrl+Shift+A, adds files through the desktop's
+file chooser, and files dragged onto the window are added too, each shown with
+its size and an x that takes it off. The attachments of one message come to at
+most what a message carries beside its text (about 35 MiB); files past that are
+not added, and the window says how much they may come to.
+
+The toolbar over the text formats it: bold, italic and underlined text, a link,
+a heading, a bulleted or numbered list and a quote, each button showing whether
+the text at the cursor is set so. A link is typed in the row the link button,
+or Ctrl+K, opens: a web or mail address, `https://` added to an address without
+a scheme; one that is neither says so and links nothing, and **Remove link**
+unlinks the text at the cursor. Enter in a list item starts the next, and Enter
+or Backspace on an empty one ends the list. Pasted HTML keeps that formatting,
+Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. A message with formatting is
+sent as HTML beside its plain text, links written out after their text and
+list items with their markers; a message without is plain text alone.
 
 **Send**, or Ctrl+Enter, sends the message; **Save Draft**, or Ctrl+S, saves it
 to the account's drafts and keeps the window open, and each later save replaces
@@ -129,6 +143,8 @@ unsaved asks before discarding it.
 | Ctrl+Enter | send |
 | Ctrl+S | save the draft |
 | Ctrl+Shift+A | attach files |
+| Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
+| Ctrl+K | link the text |
 | Escape, Ctrl+W | close, asking first when anything is unsaved |
 
 Every message is in the desktop's language: English, German, Spanish, French,
@@ -375,11 +391,14 @@ A message is written by lys-mail, never by the client: the client hands it
 the identity, the recipients, the subject, the text, the files to attach as
 descriptors, and which attachments of stored messages to carry, and lys-mail
 builds the MIME message (`mail/compose`): UTF-8 text, quoted-printable when it
-is not plain ASCII or has a line past 998 bytes, header fields encoded and
+is not plain ASCII or has a line past 998 bytes, the HTML a draft has as the
+`multipart/alternative` after it, header fields encoded and
 folded, attachments in base64 named by their file names, a new `Message-ID`
 at the sender's domain and the date in UTC. A reply carries `In-Reply-To` and
 `References`, read from the header of the message replied to. A message is at
-most 64 MiB, what lys-mail itself reads back, and to at most 100 addresses.
+most 64 MiB, what lys-mail itself reads back, its attachments at most what
+that leaves beside the longest text and HTML it reads (`compose.MaxAttached`),
+and to at most 100 addresses.
 Bcc is in the draft saved, never in the message sent.
 
 It is sent over SMTP to the account's `smtp` server, TLS as above, logging in
@@ -471,9 +490,10 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `Draft(x id)` | `(draft)a(sssx)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, and the attachments (part, type, name, size) |
 
 A draft is `(s account, s from, a(ss) to, a(ss) cc, a(ss) bcc, s subject, s
-text, x reply, x replaces, a(xs) parts, a(ssh) files)`: the account and the
+text, s html, x reply, x replaces, a(xs) parts, a(ssh) files)`: the account and the
 address of one of its identities to send from, the recipients as (name,
-address), the message replied to and the draft replaced (0 for none; only a
+address), the plain text and the HTML sent as its alternative (empty for
+none), the message replied to and the draft replaced (0 for none; only a
 draft can be replaced), the attachments of stored messages to carry as
 (message, part), and the files to attach as (name, type, descriptor), read to
 their end and closed by lys-mail.
@@ -489,7 +509,8 @@ Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
 `.Offline`, `.NoFolder` for an account without the folder named (`Page`,
 `NewestUnread`) or of the role asked for (archive, sent, drafts),
 `.NotSynced` for a folder of an account that has not listed its folders yet,
-before its first sync, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
+before its first sync, `.TooLarge` for a draft whose attachments come to more
+than a message carries, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
 cursor, part, `SignIn` on an account with a password, or a draft
 that cannot be sent as it is (an identity not the account's, an address, no
 recipient, a replaced message that is no draft). A sign-in that fails after

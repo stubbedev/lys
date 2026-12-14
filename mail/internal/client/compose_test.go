@@ -18,8 +18,10 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -184,7 +186,7 @@ type composeView struct {
 	to, cc  *recipientField
 	bcc     *recipientField
 	subject *widget.Entry
-	text    *widget.TextArea
+	text    *widget.RichEditor
 	heading *widget.Label
 }
 
@@ -481,6 +483,82 @@ func TestAFileThatCannotBeOpenedIsNotSentAndTheMessageStaysOpen(t *testing.T) {
 	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if sent := hs.mail.compose().sent; len(sent) != 0 || hs.closed(m) || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-send-failed") {
 		t.Fatalf("sent %+v, closed %t, toasts %q", sent, hs.closed(m), hs.toasts)
+	}
+}
+
+// sizedFiles are files of the sizes given, by path.
+type sizedFiles map[string]int64
+
+func (f sizedFiles) Inspect(path string) (LocalFile, error) {
+	size, ok := f[path]
+	if !ok {
+		return LocalFile{}, fmt.Errorf("inspect %s: %w", path, os.ErrNotExist)
+	}
+	return LocalFile{Size: size, Media: "application/octet-stream"}, nil
+}
+
+func (sizedFiles) Open(path string) (*os.File, error) {
+	return nil, fmt.Errorf("open %s: %w", path, os.ErrNotExist)
+}
+
+func TestAttachmentsUpToWhatAMessageCarriesAreTakenAndNoMore(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	half := int64(compose.MaxAttached / 2)
+	hs.do(func() { hs.c.cfg.Files = sizedFiles{"/a.bin": half, "/b.bin": compose.MaxAttached - half, "/c.bin": 1} })
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.composeKey(m, 'a', app.ModCtrl|app.ModShift)
+	hs.do(func() { hs.chose([]string{"/a.bin", "/b.bin"}) })
+	if got := hs.attachedNames(m); len(got) != 2 {
+		t.Fatalf("attachments of %d bytes in all: attached %q, toasts %q", compose.MaxAttached, got, hs.toasts)
+	}
+	hs.do(func() { hs.chose([]string{"/c.bin"}) })
+	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached)))
+	if got := hs.attachedNames(m); len(got) != 2 || hs.toasts[len(hs.toasts)-1] != tooLarge {
+		t.Fatalf("one byte past what a message carries: attached %q, toasts %q", got, hs.toasts)
+	}
+}
+
+func TestAMessageTheServiceFindsTooLargeSaysSo(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.mail.set(func() { hs.mail.composing.sendErr = dbus.Error{Name: mailapi.ErrTooLarge, Body: []any{"too large"}} })
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.do(func() { m.to.input.SetText("grace@navy.example") })
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
+	tooLarge := locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached)))
+	if hs.closed(m) || hs.toasts[len(hs.toasts)-1] != tooLarge {
+		t.Fatalf("closed %t, toasts %q", hs.closed(m), hs.toasts)
+	}
+}
+
+func TestFilesDroppedOnTheMessageAreAttached(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	path := filepath.Join(t.TempDir(), "plan.txt")
+	if err := os.WriteFile(path, []byte("the plan\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pane := m.root.(*composePane)
+	hs.run(func() {
+		if got := pane.DragEnter([]string{transfer.MimeText}, widget.Point{}); got != "" {
+			t.Errorf("text over the message is taken as %q", got)
+		}
+		if got := pane.DragEnter([]string{transfer.MimeText, transfer.MimeURIList}, widget.Point{}); got != transfer.MimeURIList || !pane.HasClass(composeDropping) {
+			t.Errorf("files over the message: taken as %q, shown %t", got, pane.HasClass(composeDropping))
+		}
+	})
+	hs.do(func() { pane.Drop(transfer.MimeURIList, []byte("https://example.org/plan.txt\r\n"), widget.Point{}) })
+	if got := hs.attachedNames(m); len(got) != 0 {
+		t.Fatalf("a dropped web address attached %q", got)
+	}
+	hs.do(func() { pane.Drop(transfer.MimeURIList, []byte(transfer.FileURI(path)+"\r\n"), widget.Point{}) })
+	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") || pane.HasClass(composeDropping) {
+		t.Fatalf("dropped a file: attached %q, still shown taking %t", got, pane.HasClass(composeDropping))
 	}
 }
 

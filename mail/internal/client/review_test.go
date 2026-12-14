@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -150,12 +151,28 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 				hs.key(nil, 'n', app.ModCtrl)
 				m := hs.composing(t)
 				hs.do(func() { m.to.input.SetText("Grace Hopper <grace@navy.example>, alan@example.net, gr") })
-				hs.do(func() { m.subject.SetText("Re: the cache purge run") })
+				hs.do(func() {
+					m.subject.SetText("Re: the cache purge run")
+					m.text.SetDocument(reviewText(t))
+					m.text.Select(30, 35)
+				})
 				frames()
 				win.shot(t, "review-writing"+suffix, size)
 			})
 		}
 	}
+}
+
+// reviewText is a message written with the toolbar: a heading, bold,
+// italic and linked text, a list and a quote.
+func reviewText(t *testing.T) richtext.Doc {
+	t.Helper()
+	doc, err := richtext.ParseHTML(`<h2>Purge run</h2><div>The <b>cache</b> purge ran <i>twice</i>, see <a href="https://status.example.org">the status page</a>.</div>` +
+		`<ul><li>first at 02:00</li><li>then at 02:15</li></ul><ol><li>check the logs</li><li>rerun</li></ol><blockquote><div>Is it done?</div></blockquote><div><u>Grace</u></div>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }
 
 // A long message's header gives its subject the pane's whole width

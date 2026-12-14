@@ -27,6 +27,7 @@ ld-folder-symbolic
 ld-house-symbolic
 ld-key-round-symbolic
 ld-layers-symbolic
+ld-link-symbolic
 ld-list-ordered-symbolic
 ld-list-symbolic
 ld-loader-circle-symbolic
@@ -40,5 +41,6 @@ ld-refresh-cw-symbolic
 ld-save-symbolic
 ld-send-symbolic
 ld-trash-2-symbolic
+ld-type-symbolic
 ld-undo-2-symbolic
 ld-x-symbolic

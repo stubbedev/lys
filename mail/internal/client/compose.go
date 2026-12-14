@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +19,12 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 
+	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -91,7 +95,7 @@ type prepared struct {
 	to, cc     []mailapi.Address
 	bcc        []mailapi.Address
 	subject    string
-	text       string
+	doc        richtext.Doc
 	reply      int64
 	replaces   int64
 	attached   []attached
@@ -122,7 +126,7 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 	switch s.kind {
 	case seedNew:
 		p.to, p.cc, p.bcc, p.subject = s.mail.To, s.mail.Cc, s.mail.Bcc, s.mail.Subject
-		p.text = s.mail.Body + signatureBlock(p.identity.Signature)
+		p.doc = richtext.FromPlain(s.mail.Body + signatureBlock(p.identity.Signature))
 		p.attached = make([]attached, len(s.files))
 		for i, f := range s.files {
 			p.attached[i] = attached{name: f.Name, size: f.Size, path: f.Path, media: f.Media}
@@ -140,7 +144,7 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		sig := signatureBlock(p.identity.Signature)
 		if s.kind == seedForward {
 			p.subject = forwardSubject(env.Subject)
-			p.text = "\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(mailto.PlainLines(b.Text), "\n") + "\n" + sig
+			p.doc = richtext.FromPlain("\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(mailto.PlainLines(b.Text), "\n") + "\n" + sig)
 			p.attached = partsOf(s.id, b.Attachments)
 			break
 		}
@@ -149,7 +153,7 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 			p.cc = replyCc(env, mine, p.to)
 		}
 		p.subject, p.reply = replySubject(env.Subject), s.id
-		p.text = "\n\n" + attribution(env, zone) + "\n" + quoted(b.Text) + sig
+		p.doc = richtext.FromPlain("\n\n" + attribution(env, zone) + "\n" + quoted(b.Text) + sig)
 	case seedDraft:
 		r, err := mail.Draft(ctx, s.id)
 		if err != nil {
@@ -162,7 +166,10 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		} else {
 			p.identity, _ = identityFor(ids, d.Account, nil)
 		}
-		p.to, p.cc, p.bcc, p.subject, p.text = d.To, d.Cc, d.Bcc, d.Subject, mailto.PlainLines(d.Text)
+		p.to, p.cc, p.bcc, p.subject = d.To, d.Cc, d.Bcc, d.Subject
+		if p.doc, err = draftText(d); err != nil {
+			return prepared{}, err
+		}
 		p.reply, p.replaces = d.Reply, d.Replaces
 		p.attached = partsOf(s.id, r.Attachments)
 		for i := range p.attached {
@@ -172,6 +179,19 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		}
 	}
 	return p, nil
+}
+
+// draftText is a draft's text as it was written: its HTML where it has
+// one, else its plain text.
+func draftText(d mailapi.Draft) (richtext.Doc, error) {
+	if d.HTML == "" {
+		return richtext.FromPlain(mailto.PlainLines(d.Text)), nil
+	}
+	doc, err := richtext.ParseHTML(d.HTML)
+	if err != nil {
+		return richtext.Doc{}, fmt.Errorf("the draft's HTML: %w", err)
+	}
+	return doc, nil
 }
 
 // composeSite is where a message is written: hold shows its pane, in
@@ -195,7 +215,8 @@ type composer struct {
 	to         *recipientField
 	cc, bcc    optional
 	subject    *widget.Entry
-	text       *widget.TextArea
+	text       *widget.RichEditor
+	format     *formatting
 	files      *widget.Box
 	identities []mailapi.Identity
 	identity   int
@@ -212,12 +233,40 @@ type composer struct {
 }
 
 // composePane is the pane a message is written in. Ctrl+Enter sends
-// it, so the field the keyboard is in never sees it as a new line.
-type composePane struct{ *widget.Box }
+// it, so the field the keyboard is in never sees it as a new line, and
+// files dropped on it are attached.
+type composePane struct {
+	*widget.Box
+	dropped func(paths []string)
+}
 
 func (*composePane) InterceptKey(_ widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
 	return a == widget.KeyEnter && mods&widget.ModCtrl != 0
 }
+
+// DragEnter implements widget.DragEnterer: the pane takes files, and
+// shows it while they are over it.
+func (p *composePane) DragEnter(mimes []string, _ widget.Point) string {
+	if !slices.Contains(mimes, transfer.MimeURIList) {
+		return ""
+	}
+	p.SetClass(composeDropping, true)
+	return transfer.MimeURIList
+}
+
+// DragLeave implements widget.DragLeaver.
+func (p *composePane) DragLeave() { p.SetClass(composeDropping, false) }
+
+// Drop implements widget.Dropper: the files dropped are attached.
+func (p *composePane) Drop(_ string, data []byte, _ widget.Point) {
+	p.DragLeave()
+	if paths := transfer.FilePaths(transfer.ParseURIList(data)); len(paths) > 0 {
+		p.dropped(paths)
+	}
+}
+
+// composeDropping marks the pane while files are dragged over it.
+const composeDropping = "mail-compose-dropping"
 
 // dirty reports edits no draft holds yet.
 func (m *composer) dirty() bool { return m.edits != m.saved }
@@ -287,9 +336,9 @@ func (m *composer) want(o optional) {
 }
 
 // tookEscape reports an Esc a recipient field spent closing its
-// suggestions.
+// suggestions, or the link row closing.
 func (m *composer) tookEscape() bool {
-	took := false
+	took := m.format.linkRow.tookEscape()
 	for _, f := range m.recipients() {
 		took = f.tookEscape() || took
 	}
@@ -335,15 +384,17 @@ func (m *composer) open(p prepared) {
 		m.mark()
 		m.heading.SetText(m.title())
 	}
-	m.text = widget.NewTextArea(body, 0)
-	m.text.SetWrap(true)
+	m.text = widget.NewRichEditor(body, 0)
+	m.text.SetVariants(m.variants())
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
-	m.text.SetText(p.text)
+	m.text.SetDocument(p.doc)
 	m.text.OnChanged = m.mark
+	m.format = m.formatBar()
+	m.text.OnSelectionChanged = m.syncFormat
 	m.heading.SetText(m.title())
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
-	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0)}
+	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0), dropped: m.attachPaths}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
 	labelChars := 0
@@ -352,7 +403,7 @@ func (m *composer) open(p prepared) {
 	}
 	row := func(key string, control widget.Widget, after ...widget.Widget) *widget.Box {
 		r := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0)
-		r.SetPadding(render.Insets{Left: m.cfg.space(tokens.SpaceSM), Right: m.cfg.space(tokens.SpaceSM), Top: m.cfg.space(tokens.SpaceXS), Bottom: m.cfg.space(tokens.SpaceXS)})
+		r.SetPadding(m.rowPadding())
 		r.AddClass("mail-compose-row")
 		label := widget.NewLabel(body, t.Get(key), 0)
 		label.AddClass(css.DimLabel)
@@ -378,12 +429,15 @@ func (m *composer) open(p prepared) {
 	m.files.AddClass("mail-compose-attachments")
 	m.files.SetAccessibleName(t.Get("mail-attachments"))
 	m.root.Append(m.files, false)
+	m.root.Append(m.format.bar, false)
+	m.root.Append(m.format.linkRow, false)
 	m.text.AddClass("mail-compose-body")
 	scroll := widget.NewScroll(m.text)
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
 	m.root.Append(scroll, true)
 	m.root.Append(m.footer(), false)
 	m.relistFiles()
+	m.syncFormat()
 	m.unschedule()
 	m.saved = m.edits
 	m.first = m.text
@@ -394,6 +448,14 @@ func (m *composer) open(p prepared) {
 		m.focusFirst()
 	}
 }
+
+// rowPadding is the padding of a row of the message's fields.
+func (m *composer) rowPadding() render.Insets {
+	return render.Insets{Left: m.cfg.space(tokens.SpaceSM), Right: m.cfg.space(tokens.SpaceSM), Top: m.cfg.space(tokens.SpaceXS), Bottom: m.cfg.space(tokens.SpaceXS)}
+}
+
+// variants are the faces bold and italic text sets in.
+func (m *composer) variants() widget.VariantFunc { return app.FontVariantsOf(m.cfg.Font) }
 
 // focusFirst puts the keyboard where writing the message starts: its
 // To field until it has a recipient, then its text.
@@ -468,7 +530,7 @@ func (m *composer) chooseIdentity(i int) {
 	}
 	old := m.identities[m.identity]
 	m.identity = i
-	m.text.SetText(withSignature(m.text.Text(), old.Signature, m.identities[i].Signature))
+	m.text.SetDocument(withSignature(m.text.Document(), old.Signature, m.identities[i].Signature))
 	m.mark()
 }
 
@@ -505,31 +567,54 @@ func (m *composer) remove(i int) {
 }
 
 func (m *composer) attach() {
-	m.cfg.Host.ChooseFiles(locale.T().Get("mail-compose-attach"), func(paths []string) {
-		off(m, func(context.Context) ([]attached, error) {
-			out := make([]attached, 0, len(paths))
-			for _, p := range paths {
-				f, err := m.cfg.Files.Inspect(p)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, attached{name: filepath.Base(p), size: f.Size, path: p, media: f.Media})
-			}
-			return out, nil
-		}, func(more []attached, err error) {
+	m.cfg.Host.ChooseFiles(locale.T().Get("mail-compose-attach"), m.attachPaths)
+}
+
+// attachedSize is how many bytes the attachments hold.
+func attachedSize(list []attached) int64 {
+	var n int64
+	for _, a := range list {
+		n += max(a.size, 0)
+	}
+	return n
+}
+
+// attachPaths attaches the files at paths, none of them where one cannot
+// be read or they would make the message carry more than one carries.
+func (m *composer) attachPaths(paths []string) {
+	off(m, func(context.Context) ([]attached, error) {
+		out := make([]attached, 0, len(paths))
+		for _, p := range paths {
+			f, err := m.cfg.Files.Inspect(p)
 			if err != nil {
-				m.fail("mail-compose-attach-failed", err)
-				return
+				return nil, err
 			}
-			m.attached = append(m.attached, more...)
-			m.mark()
-			m.relistFiles()
-		})
+			out = append(out, attached{name: filepath.Base(p), size: f.Size, path: p, media: f.Media})
+		}
+		return out, nil
+	}, func(more []attached, err error) {
+		if err != nil {
+			m.fail("mail-compose-attach-failed", err)
+			return
+		}
+		if size := attachedSize(m.attached) + attachedSize(more); size > compose.MaxAttached {
+			m.fail("mail-compose-attach-failed", fmt.Errorf("attach %q: %d bytes of attachments: %w", paths, size, errTooLarge))
+			return
+		}
+		m.attached = append(m.attached, more...)
+		m.mark()
+		m.relistFiles()
 	})
 }
 
+// fail logs err and says in a toast what failed: key, or that the
+// message is too large where that is why.
 func (m *composer) fail(key string, err error) {
 	m.cfg.Log.Printf("mail: %v", err)
+	if errors.Is(err, errTooLarge) || mailapi.TooLarge(err) {
+		m.toast(locale.T().Get("mail-compose-too-large", i18n.Str("size", i18n.Shell().ByteSize(compose.MaxAttached))))
+		return
+	}
 	m.toast(locale.T().Get(key))
 }
 
@@ -552,10 +637,14 @@ func (m *composer) draft() (mailapi.Draft, *fieldError) {
 		lists[i] = list
 	}
 	id := m.identities[m.identity]
+	doc := m.text.Document()
 	d := mailapi.Draft{
 		Account: id.Account, From: id.Address, To: lists[0], Cc: lists[1], Bcc: lists[2],
-		Subject: m.subject.Text(), Text: m.text.Text(), Reply: m.reply, Replaces: m.replaces,
+		Subject: m.subject.Text(), Text: doc.Plain(), Reply: m.reply, Replaces: m.replaces,
 		Parts: []mailapi.Part{}, Files: []mailapi.File{},
+	}
+	if doc.Formatted() {
+		d.HTML = doc.HTML()
 	}
 	for _, a := range m.attached {
 		if !a.local() {
@@ -795,7 +884,7 @@ var (
 	closeKeys = composerAction{"mail-compose-close-tooltip", []chord{ctrl('w')}, (*composer).close}
 )
 
-var composerActions = []composerAction{sendKeys, saveKeys, attachKeys, ccKeys, bccKeys, escapeKeys, closeKeys}
+var composerActions = []composerAction{sendKeys, saveKeys, attachKeys, ccKeys, bccKeys, escapeKeys, closeKeys, boldKeys, italicKeys, underlineKeys, linkKeys}
 
 // key acts on a key pressed while the keyboard is in the message.
 func (m *composer) key(sym xkb.Keysym, mods app.Mods) {

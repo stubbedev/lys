@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -68,17 +69,20 @@ func signatureBlock(sig string) string {
 	return "\n" + signatureMark + sig + "\n"
 }
 
-func withSignature(text, old, sig string) string {
+// withSignature is text with the signature old swapped for sig: the
+// last occurrence of old's, else sig's added at the end.
+func withSignature(text richtext.Doc, old, sig string) richtext.Doc {
 	before, after := signatureBlock(old), signatureBlock(sig)
 	if before != "" {
-		if head, tail, ok := strings.CutLast(text, before); ok {
-			return head + after + tail
+		if out, ok := text.ReplaceLast(before, after); ok {
+			return out
 		}
 	}
 	if after == "" {
 		return text
 	}
-	return text + after
+	out, _ := text.InsertText(text.End(), text.End(), after, richtext.Style{})
+	return out
 }
 
 func displayName(a mailapi.Address) string {

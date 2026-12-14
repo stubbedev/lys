@@ -96,6 +96,24 @@ window.mail-client {
   padding: var(--space-sm);
 }
 
+.mail-compose-format {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mail-compose-tool:checked {
+  background-color: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.mail-compose-link-problem {
+  color: var(--status-error);
+}
+
+.mail-compose-dropping {
+  background-color: var(--accent-subtle);
+}
+
 .mail-recipient-suggestions {
   background-color: transparent;
 }
