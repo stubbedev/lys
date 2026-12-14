@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,18 @@ import (
 // is created where the account could have moved it.
 // owner is the account that owns what a new home holds.
 type owner struct{ uid, gid int }
+
+const maxOwnerID = math.MaxInt32
+
+func newOwner(uid, gid uint32) (owner, error) {
+	if uid > maxOwnerID {
+		return owner{}, fmt.Errorf("uid %d is above %d, the largest ID a home is given", uid, maxOwnerID)
+	}
+	if gid > maxOwnerID {
+		return owner{}, fmt.Errorf("gid %d is above %d, the largest ID a home is given", gid, maxOwnerID)
+	}
+	return owner{uid: int(uid), gid: int(gid)}, nil
+}
 
 func makeHome(skel, home string, own owner, mode fs.FileMode) (err error) {
 	if err := os.Mkdir(home, 0o700); err != nil {

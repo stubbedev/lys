@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -484,13 +485,50 @@ func TestTheDefaultsAreWhatLoginDefsAndUseraddSay(t *testing.T) {
 	}
 }
 
+func TestAHomeOwnerIsInTheSignedIDRange(t *testing.T) {
+	if own, err := newOwner(math.MaxInt32, math.MaxInt32); err != nil || own != (owner{uid: math.MaxInt32, gid: math.MaxInt32}) {
+		t.Errorf("the largest signed ID: %+v, %v", own, err)
+	}
+	for _, c := range []struct {
+		uid, gid uint32
+		want     string
+	}{
+		{math.MaxInt32 + 1, 100, "uid 2147483648 is above 2147483647"},
+		{1000, math.MaxUint32, "gid 4294967295 is above 2147483647"},
+	} {
+		if _, err := newOwner(c.uid, c.gid); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%d:%d: %v, want %q", c.uid, c.gid, err, c.want)
+		}
+	}
+}
+
+func TestANewAccountInAGroupAboveTheSignedIDRangeChangesNothing(t *testing.T) {
+	m := newMachine(t)
+	write(t, filepath.Join(m.etc, useraddName), "GROUP=2147483648\nHOME="+m.home+"\nSHELL=/bin/zsh\n", 0o644)
+	before := m.snapshot(t)
+	err := m.change(t.Context(), 0, accounts.Create{Login: "zoe", Hash: hash(t)})
+	if err == nil || err.Kind != accounts.ErrFailed || !strings.Contains(err.Detail, "give zoe a home: gid 2147483648 is above 2147483647") {
+		t.Fatalf("gid 2147483648: %v", err)
+	}
+	if m.snapshot(t) != before {
+		t.Error("the files changed")
+	}
+	if _, err := os.Stat(filepath.Join(m.home, "zoe")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a home stays: %v", err)
+	}
+}
+
 func TestASkeletonWithADeviceOrFifoLeavesNoHome(t *testing.T) {
 	skel := t.TempDir()
 	if err := syscall.Mkfifo(filepath.Join(skel, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	home := filepath.Join(t.TempDir(), "zoe")
-	if err := makeHome(skel, home, owner{uid: int(me), gid: int(myGID)}, 0o700); err == nil || !strings.Contains(err.Error(), "neither a file") {
+	own, err := newOwner(me, myGID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := makeHome(skel, home, own, 0o700); err == nil || !strings.Contains(err.Error(), "neither a file") {
 		t.Fatalf("a fifo in the skeleton: %v", err)
 	}
 	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {

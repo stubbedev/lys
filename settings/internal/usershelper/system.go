@@ -170,6 +170,10 @@ func (s system) create(ctx context.Context, l locked, r accounts.Create) *accoun
 	if aerr != nil {
 		return aerr
 	}
+	own, err := newOwner(uid, gid)
+	if err != nil {
+		return failed(fmt.Errorf("give %s a home: %w", login, err))
+	}
 	home := filepath.Join(l.defs.homeBase, login)
 	if err := l.files.AddUser(pwfiles.NewUser{
 		Name: login, UID: uid, GID: gid, GECOS: string(r.RealName), Home: home, Shell: l.defs.shell,
@@ -185,7 +189,7 @@ func (s system) create(ctx context.Context, l locked, r accounts.Create) *accoun
 			return failed(err)
 		}
 	}
-	if err := makeHome(filepath.Join(s.etc, skelName), home, owner{uid: int(uid), gid: int(gid)}, l.defs.homeMode); err != nil {
+	if err := makeHome(filepath.Join(s.etc, skelName), home, own, l.defs.homeMode); err != nil {
 		return failed(err)
 	}
 	if err := l.files.Commit(); err != nil {
