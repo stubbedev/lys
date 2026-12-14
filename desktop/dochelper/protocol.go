@@ -302,15 +302,20 @@ func AttachmentName(attachment string) (string, error) {
 
 // Opening is a document to open: the file at Path, and the width in CSS
 // pixels, 96 to the inch, a document that reflows (a message) lays its
-// column out at, its Layout then Reflow; 0 lays it out on its own pages.
+// column out at, its Layout then Reflow; 0 lays it out on its own pages;
+// and whether a message shows its own Heading.
 type Opening struct {
 	Path    string
 	Column  int
 	Heading Heading
 }
 
+// Heading is whether a message is laid out under the From, To, Subject
+// and Date block the renderer composes.
 type Heading uint8
 
+// A message shows the block, for a viewer that shows it alone, or omits
+// it, for one that heads the message itself.
 const (
 	HeadingShown Heading = iota
 	HeadingOmitted

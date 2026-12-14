@@ -263,7 +263,7 @@ func TestServingAnswersARequestOutOfTurnWithAFailure(t *testing.T) {
 		kindOpen, openRequest{Path: "/damaged.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/empty.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf"},
-		kindOpen, openRequest{Opening: Opening{Path: "/doc.pdf", Heading: HeadingOmitted + 1}, Now: reading},
+		kindOpen, openRequest{Path: "/doc.pdf", Heading: HeadingOmitted + 1, Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindOpen, openRequest{Path: "/doc.pdf", Now: reading},
 		kindRender, Tile{Page: 0, Scale: 1, Rect: image.Rect(0, 0, 101, 10)},
