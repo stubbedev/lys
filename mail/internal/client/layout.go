@@ -49,7 +49,7 @@ func (r room) need(l layout, s Sidebar) int {
 // showing: one roomier than that asks the slack beyond its need, so a
 // width at a threshold keeps the layout it has.
 func (r room) fit(showing layout, width int, s Sidebar) layout {
-	for l := wideLayout; l < narrowLayout; l++ {
+	for l := range narrowLayout {
 		need := r.need(l, s)
 		if l < showing {
 			need += r.slack

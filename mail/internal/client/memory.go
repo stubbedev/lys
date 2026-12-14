@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
@@ -21,7 +20,7 @@ const (
 	SidebarShown
 )
 
-var sidebarNames = []string{SidebarHidden: "hidden", SidebarShown: "shown"}
+var sidebarNames = [...]string{SidebarHidden: "hidden", SidebarShown: "shown"}
 
 func (s Sidebar) MarshalText() ([]byte, error) {
 	if int(s) >= len(sidebarNames) {
@@ -31,12 +30,13 @@ func (s Sidebar) MarshalText() ([]byte, error) {
 }
 
 func (s *Sidebar) UnmarshalText(text []byte) error {
-	at := slices.Index(sidebarNames, string(text))
-	if at < 0 {
-		return fmt.Errorf("mail: the sidebar is %q, not one of %v", text, sidebarNames)
+	for v := range Sidebar(len(sidebarNames)) {
+		if sidebarNames[v] == string(text) {
+			*s = v
+			return nil
+		}
 	}
-	*s = Sidebar(at)
-	return nil
+	return fmt.Errorf("mail: the sidebar is %q, not one of %v", text, sidebarNames)
 }
 
 func (s Sidebar) flipped() Sidebar {
