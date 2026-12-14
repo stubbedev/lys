@@ -33,16 +33,22 @@ func (geist) Fallback(rune) ([]byte, error) { return nil, nil }
 
 func (geist) Generic(string) (string, error) { return family, nil }
 
-var white = Paper{R: 0xff, G: 0xff, B: 0xff}
+func geistDesktop() Families { return Families{Sans: family, Mono: family} }
+
+// darkTheme is a dark desktop's look.
+var darkTheme = Look{Paper: RGB{R: 0x20, G: 0x22, B: 0x26}, Ink: RGB{R: 0xe0, G: 0xe2, B: 0xe6}, Link: RGB{R: 0x70, G: 0xa0, B: 0xff}, Dark: true, TextPx: 14}
+
+// lightTheme is a light desktop's look.
+var lightTheme = Look{Paper: RGB{R: 0xfa, G: 0xfa, B: 0xf8}, Ink: RGB{R: 0x18, G: 0x18, B: 0x1c}, Link: RGB{R: 0x10, G: 0x50, B: 0xd0}, TextPx: 14}
 
 func testFonts(t *testing.T) *Fonts {
 	t.Helper()
-	return NewFonts(geist{}, log.New(&logtest.Log{}, "", 0))
+	return NewFonts(geist{}, geistDesktop, log.New(&logtest.Log{}, "", 0))
 }
 
 func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport) *Document {
 	t.Helper()
-	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Resources: resources, Paper: white}, testFonts(t), at)
+	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Resources: resources, Look: darkTheme}, testFonts(t), at)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
@@ -120,7 +126,7 @@ func TestAShortDocumentEndsWithItsBodysMargin(t *testing.T) {
 
 func TestAViewportThatIsNotPositiveIsRefused(t *testing.T) {
 	for _, at := range []Viewport{{Width: 0, DPR: 1}, {Width: 100, DPR: 0}, {Width: -1, DPR: 1}} {
-		if _, err := Prepare(context.Background(), Source{Paper: white}, testFonts(t), at); !errors.Is(err, ErrViewport) {
+		if _, err := Prepare(context.Background(), Source{Look: darkTheme}, testFonts(t), at); !errors.Is(err, ErrViewport) {
 			t.Errorf("%+v: %v, want ErrViewport", at, err)
 		}
 	}

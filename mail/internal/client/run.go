@@ -138,7 +138,7 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Fonts: htmlview.NewFonts(fontfiles.Installed{}, log.Default()), OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
+		Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(svc.Config().General) }, log.Default()), OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
 	defer w.close()
 	h.opened = w.opened

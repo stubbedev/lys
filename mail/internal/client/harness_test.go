@@ -314,7 +314,7 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 	hs.run(func() {
 		hs.c = New(Config{
 			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
+			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})
 	return hs

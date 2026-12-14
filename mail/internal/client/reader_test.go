@@ -13,8 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -35,8 +37,15 @@ type frameWindow struct {
 
 func newFrameWindow(t *testing.T, hs *harness, w, h int) *frameWindow {
 	t.Helper()
-	win := &frameWindow{hs: hs, d: treetest.NewFrames(treetest.DrawRaster)}
-	hs.run(func() { win.d.Start(t, hs.c.Root(), w, h, 120, render.Color(0xff000000)) })
+	return newFrameWindowDrawn(t, hs, treetest.DrawRaster, w, h, 120)
+}
+
+// newFrameWindowDrawn hosts the client in a w x h frameWindow at device
+// scale num/120, drawn as mode draws.
+func newFrameWindowDrawn(t *testing.T, hs *harness, mode treetest.DrawMode, w, h, num int) *frameWindow {
+	t.Helper()
+	win := &frameWindow{hs: hs, d: treetest.NewFrames(mode)}
+	hs.run(func() { win.d.Start(t, hs.c.Root(), w, h, num, render.Color(0xff000000)) })
 	return win
 }
 
@@ -286,5 +295,60 @@ func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
 	_, to, _, _, subject, _ := fields(hs, c)
 	if to != "grace@navy.example" || subject != "Engines" {
 		t.Errorf("the mailto: link starts a message to %q about %q", to, subject)
+	}
+}
+
+// A message draws where the reading pane's view lies, its left edge on
+// the view's, whichever way the frame is drawn and at any device scale.
+func TestAMessageDrawsWhereItsViewLies(t *testing.T) {
+	modes := []treetest.DrawMode{treetest.DrawRaster, treetest.DrawRecorded}
+	if gputest.Enabled() {
+		modes = append(modes, treetest.DrawGPU)
+	}
+	for _, mode := range modes {
+		for _, c := range []struct {
+			num   int
+			scale config.ScaleFactor
+		}{{120, 1}, {180, 1}, {240, 1}, {120, 2}, {180, 1.5}} {
+			num := c.num
+			t.Run(fmt.Sprintf("%v-%d-%v", mode, num, c.scale), func(t *testing.T) {
+				f := twoAccounts(t)
+				f.shown[5] = shownMail{raw: "Subject: Digest\r\nContent-Type: text/html\r\n\r\n" + `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`}
+				hs := newHarnessStyled(t, f, func(s *config.StylingConfig) { s.Scale = c.scale })
+				hs.start()
+				hs.pickSource(t, FolderOf("work", "Lists"))
+				hs.pickMessage(t, "Digest")
+				win := newFrameWindowDrawn(t, hs, mode, 1600, 800, num)
+				r := hs.c.reader
+				win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().W > 0 })
+				for range 3 {
+					hs.run(func() { win.d.Frame(t) })
+				}
+				win.d.Resize(2400, 800)
+				for range 3 {
+					hs.run(func() { win.d.Frame(t) })
+				}
+				var b, page render.Rect
+				var img *image.RGBA
+				hs.run(func() {
+					b, page = r.view.Bounds(), r.page.Bounds()
+					img = win.d.Shown(t, render.Rect{W: 2400, H: 800})
+				})
+				if centre, pane := b.X+b.W/2, page.X+page.W/2; max(centre-pane, pane-centre) > 16 {
+					t.Errorf("the view at %+v centres %d px off its pane at %+v", b, centre-pane, page)
+				}
+				at := func(x, y int) color.RGBA { return img.RGBAAt(img.Rect.Min.X+x*num/120, img.Rect.Min.Y+y*num/120) }
+				px := func(css int) int { return int(float64(css) * float64(c.scale)) }
+				if got := at(b.X+px(5), b.Y+px(10)); got != red {
+					t.Errorf("5 px into the view at %+v reads %v, want the message's red box", b, got)
+				}
+				if got := at(b.X+px(40), b.Y+px(10)); got != (color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}) {
+					t.Errorf("right of the box reads %v, want the paper", got)
+				}
+				if got := at(b.X-5, b.Y+px(10)); got == red {
+					t.Errorf("left of the view at %+v reads the message's red", b)
+				}
+			})
+		}
 	}
 }

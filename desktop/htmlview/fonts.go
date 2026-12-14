@@ -6,27 +6,45 @@ import (
 	"sync"
 
 	"recursiveai.org/go/onerender"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 // FontFiles hands out installed font files: by family, the face for a
-// character no other font has, and the family each CSS generic keyword
-// resolves to. fontfiles.Installed is the desktop's.
+// character no other font has, and the family a CSS generic keyword
+// resolves to on the system. fontfiles.Installed is the desktop's.
 type FontFiles interface {
 	Family(name string) ([][]byte, error)
 	Fallback(r rune) ([]byte, error)
 	Generic(keyword string) (string, error)
 }
 
-var generics = []string{"sans-serif", "serif", "monospace"}
+// Families are the desktop's own families, which the generic keywords
+// a document names resolve to: what the desktop's text and code are set
+// in.
+type Families struct{ Sans, Mono string }
+
+// FamiliesOf is the families the desktop config names.
+func FamiliesOf(g config.GeneralConfig) Families {
+	return Families{Sans: g.FontSans, Mono: g.FontMono}
+}
+
+const (
+	sansSerif = "sans-serif"
+	serif     = "serif"
+	monospace = "monospace"
+)
+
+var generics = []string{sansSerif, serif, monospace}
 
 var keywords = []struct{ keyword, generic string }{
-	{"sans-serif", "sans-serif"},
-	{"serif", "serif"},
-	{"monospace", "monospace"},
-	{"system-ui", "sans-serif"},
-	{"ui-sans-serif", "sans-serif"},
-	{"ui-serif", "serif"},
-	{"ui-monospace", "monospace"},
+	{sansSerif, sansSerif},
+	{serif, serif},
+	{monospace, monospace},
+	{"system-ui", sansSerif},
+	{"ui-sans-serif", sansSerif},
+	{"ui-serif", serif},
+	{"ui-monospace", monospace},
 }
 
 // Fonts reads each font file a document asks for once and keeps it for
@@ -34,36 +52,38 @@ var keywords = []struct{ keyword, generic string }{
 // each page's own, since a set a page adds faces to cannot be shared by
 // pages in use at once.
 type Fonts struct {
-	files FontFiles
-	log   *log.Logger
+	files   FontFiles
+	desktop func() Families
+	log     *log.Logger
 
 	mu        sync.Mutex
 	families  map[string][][]byte
 	fallbacks map[rune][]byte
-	generic   map[string]string
+	serif     string
 }
 
-// NewFonts reads fonts from files, logging to l the files it could not.
-func NewFonts(files FontFiles, l *log.Logger) *Fonts {
-	return &Fonts{files: files, log: l, families: map[string][][]byte{}, fallbacks: map[rune][]byte{}}
+// NewFonts reads fonts from files, resolving sans-serif and monospace to
+// the families desktop names when each document is prepared, and logging
+// to l the files it could not read. desktop is called on any goroutine.
+func NewFonts(files FontFiles, desktop func() Families, l *log.Logger) *Fonts {
+	return &Fonts{files: files, desktop: desktop, log: l, families: map[string][][]byte{}, fallbacks: map[rune][]byte{}}
 }
 
+// genericFamilies is the family each generic keyword resolves to: the
+// desktop's sans and mono families, and the system's serif, which the
+// desktop does not name.
 func (f *Fonts) genericFamilies() (map[string]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.generic != nil {
-		return f.generic, nil
-	}
-	out := make(map[string]string, len(generics))
-	for _, g := range generics {
-		family, err := f.files.Generic(g)
+	if f.serif == "" {
+		family, err := f.files.Generic(serif)
 		if err != nil {
-			return nil, fmt.Errorf("htmlview: the %s family: %w", g, err)
+			return nil, fmt.Errorf("htmlview: the %s family: %w", serif, err)
 		}
-		out[g] = family
+		f.serif = family
 	}
-	f.generic = out
-	return out, nil
+	d := f.desktop()
+	return map[string]string{sansSerif: d.Sans, serif: f.serif, monospace: d.Mono}, nil
 }
 
 // Family implements onerender.SystemFonts.

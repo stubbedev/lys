@@ -27,19 +27,13 @@ const encoding = "utf-8"
 // keptTiles is how many tiles a document keeps beyond those in view.
 const keptTiles = 1
 
-// Paper is the opaque colour a document is drawn on, under whatever
-// backgrounds it paints itself.
-type Paper struct{ R, G, B uint8 }
-
-func (p Paper) color() color.NRGBA { return color.NRGBA{R: p.R, G: p.G, B: p.B, A: 0xff} }
-
 // Source is an HTML document in UTF-8 that is safe to lay out, already
 // sanitised, with the resources it names by URL (cid: pictures) and the
-// paper it is drawn on.
+// desktop's look it takes where it says nothing of its own.
 type Source struct {
 	HTML      []byte
 	Resources map[string][]byte
-	Paper     Paper
+	Look      Look
 }
 
 // Viewport is the width a document is laid out at, in CSS px, and the
@@ -63,13 +57,27 @@ func (v Viewport) deviceWidth() int { return int(math.Ceil(v.Width * v.DPR)) }
 // and finite.
 var ErrViewport = errors.New("htmlview: the viewport's width and device pixel ratio must be positive and finite")
 
+// zoomed is the viewport a document wider than at is laid out at: as
+// wide as its content, its CSS px drawn smaller so it fills at's device
+// width.
+func (v Viewport) zoomed(content float64) Viewport {
+	return Viewport{Width: content, DPR: v.DPR * v.Width / content}
+}
+
 // Document is a laid-out HTML document and the tiles drawn of it so
 // far. Prepare makes one on any goroutine; after that it belongs to the
 // one goroutine that shows it.
+//
+// A document whose content is wider than the viewport it is shown at is
+// laid out as wide as its content and drawn smaller to fit, as a mail
+// reader shows a newsletter: at is the viewport it is shown at, laid the
+// one it is laid out at, and every point and height outside is in at's
+// CSS px.
 type Document struct {
 	page   *onerender.Page
-	paper  Paper
+	paper  RGB
 	at     Viewport
+	laid   Viewport
 	height float64
 	list   onerender.DisplayList
 	tiles  map[int]*image.NRGBA
@@ -90,21 +98,43 @@ func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Docum
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
+	look := src.Look.styled(doc)
 	page := onerender.NewPage(onerender.Options{
 		Width: at.Width, Height: at.tileCSS(), DevicePixelRatio: at.DPR, Fonts: set,
-		Resources: resolver(src.Resources),
+		Resources: resolver(src.Resources), DarkScheme: src.Look.Dark,
 	})
-	if err := page.LoadDocument(doc); err != nil {
+	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(look.sheet)); err != nil {
 		return nil, fmt.Errorf("htmlview: loading the document: %w", err)
 	}
-	if err := page.LayoutContext(ctx); err != nil {
-		return nil, fmt.Errorf("htmlview: laying the document out: %w", err)
-	}
-	d := &Document{page: page, paper: src.Paper, at: at, tiles: map[int]*image.NRGBA{}}
-	if err := d.measure(); err != nil {
+	d := &Document{page: page, paper: look.paper, at: at, laid: at, tiles: map[int]*image.NRGBA{}}
+	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
 	return d, nil
+}
+
+// overflowSlack is how far, in CSS px, content may reach past the
+// viewport before the document is zoomed out to fit it: rounding, not
+// content.
+const overflowSlack = 0.5
+
+// layout lays the document out at at, or zoomed out to the width of its
+// content when that is wider, and measures it.
+func (d *Document) layout(ctx context.Context) error {
+	d.laid = d.at
+	d.page.Resize(d.laid.Width, d.laid.tileCSS(), d.laid.DPR)
+	if err := d.page.LayoutContext(ctx); err != nil {
+		return fmt.Errorf("htmlview: laying the document out: %w", err)
+	}
+	if right, _, _ := d.walk(); right > d.at.Width+overflowSlack {
+		d.laid = d.at.zoomed(right)
+		d.page.Resize(d.laid.Width, d.laid.tileCSS(), d.laid.DPR)
+		if err := d.page.LayoutContext(ctx); err != nil {
+			return fmt.Errorf("htmlview: laying the document out %v px wide: %w", right, err)
+		}
+	}
+	d.drop()
+	return d.measure()
 }
 
 func resolver(resources map[string][]byte) onerender.Resolver {
@@ -123,32 +153,48 @@ var stretched = []string{"html", "body"}
 // content.
 var trailing = []string{"padding-bottom", "margin-bottom"}
 
-// measure finds how tall the content is: the lowest bottom of any box
-// inside the body, and the body's own bottom padding and margin.
-func (d *Document) measure() error {
+// walk finds how far right and down the content reaches, in laid CSS
+// px: the furthest edges of any box inside the body, not counting what a
+// box that clips its overflow hides; and the body.
+func (d *Document) walk() (right, bottom float64, body onerender.NodeID) {
 	tree := d.page.Tree()
 	type at struct {
-		f   *onerender.Fragment
-		top float64
+		f         *onerender.Fragment
+		left, top float64
 	}
-	bottom, body := 0.0, onerender.NoNode
-	stack := []at{{d.page.Root(), 0}}
+	body = onerender.NoNode
+	stack := []at{{d.page.Root(), 0, 0}}
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		y := n.top + n.f.Y
+		x, y := n.left+n.f.X, n.top+n.f.Y
 		switch tag := tree.Tag(n.f.Node); {
 		case n.f == d.page.Root(), n.f.Kind == onerender.FragBox && slices.Contains(stretched, tag):
 			if tag == "body" {
 				body = n.f.Node
 			}
 		default:
-			bottom = max(bottom, y+n.f.H)
+			right, bottom = max(right, x+n.f.W), max(bottom, y+n.f.H)
+			if clips(n.f) {
+				continue
+			}
 		}
 		for _, c := range n.f.Children {
-			stack = append(stack, at{c, y})
+			stack = append(stack, at{c, x, y})
 		}
 	}
+	return right, bottom, body
+}
+
+// clips reports whether f's box hides what overflows it sideways.
+func clips(f *onerender.Fragment) bool {
+	return f.Box != nil && f.Box.Style != nil && f.Box.Style.OverflowX != onerender.OverflowVisible
+}
+
+// measure finds how tall the content is: the lowest bottom of any box
+// inside the body, and the body's own bottom padding and margin.
+func (d *Document) measure() error {
+	_, bottom, body := d.walk()
 	if body != onerender.NoNode {
 		edges, err := d.lengths(body, trailing)
 		if err != nil {
@@ -156,7 +202,7 @@ func (d *Document) measure() error {
 		}
 		bottom += edges
 	}
-	d.height = math.Ceil(bottom)
+	d.height = bottom
 	return nil
 }
 
@@ -177,8 +223,11 @@ func (d *Document) lengths(id onerender.NodeID, properties []string) (float64, e
 	return sum, nil
 }
 
+// zoom is how many of at's CSS px one laid CSS px covers.
+func (d *Document) zoom() float64 { return d.at.Width / d.laid.Width }
+
 // Height is the document's height in CSS px at its width.
-func (d *Document) Height() float64 { return d.height }
+func (d *Document) Height() float64 { return math.Ceil(d.height * d.zoom()) }
 
 // Viewport is what the document is laid out at.
 func (d *Document) Viewport() Viewport { return d.at }
@@ -193,10 +242,7 @@ func (d *Document) Fit(at Viewport) error {
 		return nil
 	}
 	d.at = at
-	d.page.Resize(at.Width, at.tileCSS(), at.DPR)
-	d.page.Layout()
-	d.drop()
-	return d.measure()
+	return d.layout(context.Background())
 }
 
 func (d *Document) drop() { clear(d.tiles) }
@@ -211,7 +257,7 @@ func tileSpan(from, to int) (first, last int) {
 // actually stands: the last tile of a document asks for a scroll past
 // its end, which the page clamps.
 func (d *Document) look(k int) (asked, at float64) {
-	asked = float64(k*tileRows) / d.at.DPR
+	asked = float64(k*tileRows) / d.laid.DPR
 	if d.top != asked {
 		d.page.SetScroll(0, asked)
 		d.top = asked
@@ -226,7 +272,7 @@ func (d *Document) look(k int) (asked, at float64) {
 func (d *Document) Tile(k int) (*image.RGBA, error) {
 	img, ok := d.tiles[k]
 	if !ok {
-		img = image.NewNRGBA(image.Rect(0, 0, d.at.deviceWidth(), tileRows))
+		img = image.NewNRGBA(image.Rect(0, 0, d.laid.deviceWidth(), tileRows))
 		if err := d.draw(k, img, img.Rect); err != nil {
 			return nil, err
 		}
@@ -241,8 +287,8 @@ func (d *Document) draw(k int, img *image.NRGBA, region image.Rectangle) error {
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %d: %w", k, err)
 	}
-	opts := raster.Options{DevicePixelRatio: d.at.DPR, Background: d.paper.color(), Images: d.page}
-	shift := int(math.Round((asked - at) * d.at.DPR))
+	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.paper.nrgba(), Images: d.page}
+	shift := int(math.Round((asked - at) * d.laid.DPR))
 	if shift == 0 {
 		return wrap(k, raster.DrawRegion(img, region, &d.list, opts))
 	}
@@ -250,7 +296,7 @@ func (d *Document) draw(k int, img *image.NRGBA, region image.Rectangle) error {
 	if err := raster.Draw(full, &d.list, opts); err != nil {
 		return wrap(k, err)
 	}
-	fill(img, region, d.paper.color())
+	fill(img, region, d.paper.nrgba())
 	for y := region.Min.Y; y < region.Max.Y && y+shift < tileRows; y++ {
 		copy(img.Pix[img.PixOffset(region.Min.X, y):img.PixOffset(region.Max.X, y)], full.Pix[full.PixOffset(region.Min.X, y+shift):])
 	}
@@ -283,9 +329,10 @@ func (d *Document) keep(first, last int) {
 }
 
 // atPoint scrolls the page so the document point (x, y), in CSS px, lies in
-// its viewport and returns the point there.
+// its viewport and returns the point there in laid CSS px.
 func (d *Document) atPoint(x, y float64) (float64, float64) {
-	k := int(math.Floor(y * d.at.DPR / tileRows))
+	x, y = x/d.zoom(), y/d.zoom()
+	k := int(math.Floor(y * d.laid.DPR / tileRows))
 	_, at := d.look(max(k, 0))
 	return x, y - at
 }
@@ -300,9 +347,7 @@ func (d *Document) Pointer(action onerender.PointerAction, x, y float64) error {
 		return nil
 	}
 	if change >= onerender.ChangeRelayout {
-		d.page.Layout()
-		d.drop()
-		return d.measure()
+		return d.layout(context.Background())
 	}
 	return d.redraw(before.Union(d.selectionBand()))
 }
@@ -313,8 +358,8 @@ func (d *Document) selectionBand() image.Rectangle {
 	var band image.Rectangle
 	_, at := d.page.ScrollOffset(d.page.Tree().Root())
 	for _, r := range d.page.SelectionRects() {
-		top := (r.Y + at) * d.at.DPR
-		band = band.Union(image.Rect(0, int(math.Floor(top)), d.at.deviceWidth(), int(math.Ceil(top+r.H*d.at.DPR))))
+		top := float64((r.Y + at) * d.laid.DPR)
+		band = band.Union(image.Rect(0, int(math.Floor(top)), d.laid.deviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR)))))
 	}
 	return band
 }

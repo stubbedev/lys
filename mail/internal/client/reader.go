@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
@@ -47,7 +48,7 @@ type showing struct {
 	subject string
 	gen     int
 	at      htmlview.Viewport
-	look    textLook
+	look    htmlview.Look
 }
 
 type unshown struct {
@@ -190,7 +191,7 @@ func (r *reader) show(id int64, subj string) {
 	r.gen++
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
-	at := showing{id: id, subject: subj, gen: r.gen, at: r.viewport(), look: r.textLook()}
+	at := showing{id: id, subject: subj, gen: r.gen, at: r.viewport(), look: htmlview.LookOf(widget.Current(), r.c.cfg.Scale)}
 	if o, ok := r.shown.get(id); ok {
 		r.land(at, o)
 		return
@@ -277,7 +278,7 @@ func (r *reader) prepare(ctx context.Context, at showing, message io.Reader) (*h
 	if err != nil {
 		return nil, err
 	}
-	src, err := at.look.source(shown)
+	src, err := bodyview.Source(shown, at.look)
 	if err != nil {
 		return nil, err
 	}
