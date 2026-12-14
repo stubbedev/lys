@@ -778,6 +778,37 @@
       "testing"
     ]
   },
+  "desktop/htmlview": {
+    "imports": [
+      "lib/render",
+      "ui/widget"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "log",
+      "math",
+      "recursiveai.org/go/onehtml",
+      "recursiveai.org/go/onerender",
+      "recursiveai.org/go/onerender/raster",
+      "slices",
+      "strconv",
+      "strings",
+      "sync"
+    ],
+    "testImports": [
+      "lib/logtest",
+      "ui/fontfiles"
+    ],
+    "testExternal": [
+      "bytes",
+      "image/png",
+      "testing"
+    ]
+  },
   "desktop/i18n": {
     "imports": [
       "desktop/i18n/locales/greeter",
@@ -9432,6 +9463,7 @@
     "imports": [
       "desktop/config",
       "desktop/dochelper",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
       "desktop/opener",
@@ -9457,6 +9489,7 @@
       "shell/shell/keys",
       "shell/shell/quicklook",
       "ui/app",
+      "ui/fontfiles",
       "ui/widget",
       "ui/widget/css"
     ],
@@ -9465,9 +9498,11 @@
       "context",
       "errors",
       "fmt",
+      "html",
       "io",
       "log",
       "math",
+      "net/url",
       "os",
       "path/filepath",
       "slices",
@@ -9493,6 +9528,7 @@
     "testExternal": [
       "bytes",
       "image",
+      "image/color",
       "image/png",
       "io/fs",
       "path",

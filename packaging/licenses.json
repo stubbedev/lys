@@ -60,6 +60,10 @@
     "modernc.org/mathutil": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "modernc.org/memory": {"spdx": "BSD-3-Clause", "texts": ["LICENSE", "LICENSE-GO", "LICENSE-MMAP-GO"]},
     "modernc.org/sqlite": {"spdx": "BSD-3-Clause AND blessing", "texts": ["LICENSE", "LICENSE-SQLITE"]},
+    "recursiveai.org/go/onefont": {"spdx": "(MIT OR Apache-2.0) AND Unicode-3.0 AND BSD-2-Clause", "texts": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-UNICODE", "THIRD-PARTY-NOTICES.md"]},
+    "recursiveai.org/go/onehtml": {"spdx": "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND W3C-20150513", "texts": ["LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY-NOTICES.md"]},
+    "recursiveai.org/go/oneimage": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
+    "recursiveai.org/go/onerender": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
 
     "github.com/stubbedev/lys/lib/third_party/dav1d": {"spdx": "BSD-2-Clause", "texts": ["lib/third_party/dav1d/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/folio": {"spdx": "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Unicode-3.0", "texts": ["lib/third_party/folio/LICENSE", "lib/third_party/folio/NOTICE"]},
