@@ -13942,6 +13942,7 @@
       "mail/mailto",
       "power/charge",
       "shell/service/brightness",
+      "shell/service/calendar",
       "shell/service/contacts",
       "shell/service/fileindex",
       "shell/service/idleinhibit",
@@ -13954,7 +13955,9 @@
       "shell/service/nightlight",
       "shell/service/notifications",
       "shell/service/sni",
-      "shell/service/timers"
+      "shell/service/sysinfo",
+      "shell/service/timers",
+      "shell/service/userunits"
     ],
     "external": [
       "bufio",
@@ -14626,7 +14629,8 @@
       "slices",
       "sort",
       "strconv",
-      "strings"
+      "strings",
+      "time"
     ],
     "testImports": [
       "lib/waittest"
@@ -14740,6 +14744,27 @@
       "os",
       "path/filepath",
       "slices",
+      "sync",
+      "testing"
+    ]
+  },
+  "shell/service/userunits": {
+    "imports": [
+      "lib/systemd1",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "slices"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "sync",
       "testing"
     ]
@@ -14959,6 +14984,7 @@
       "shell/service/timers",
       "shell/service/treeman",
       "shell/service/udisks",
+      "shell/service/userunits",
       "shell/service/weather",
       "shell/shell/colorpicker",
       "shell/shell/dialogsurface",
@@ -15021,6 +15047,7 @@
       "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/icons",
+      "desktop/mime/mimetest",
       "desktop/resources",
       "desktop/service/clipboard/historybudget",
       "desktop/service/lyswm/lyswmtest",
