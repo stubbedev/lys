@@ -4,18 +4,11 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 )
-
-// paletteKeys are the [styling.palette] keys a theme sets, in the
-// palette's order.
-var paletteKeys = []string{"bg", "surface", "elevated", "fg", "fg-muted", "primary", "red", "yellow", "green", "blue"}
 
 // loadThemes lists the selectable themes (styling.available): the
 // built-ins and the themes/ files of the config directory dir.
@@ -27,33 +20,18 @@ func loadThemes(dir string) []config.ThemeEntry {
 	return themes
 }
 
-func paletteHexes(p config.Palette) []string {
-	return []string{p.Bg, p.Surface, p.Elevated, p.Fg, p.FgMuted, p.Primary, p.Red, p.Yellow, p.Green, p.Blue}
-}
-
-// paletteColors is a palette as colors, in paletteKeys' order.
+// paletteColors is a palette as colors, in config.PaletteKeys' order.
 func paletteColors(p config.Palette) ([]render.Color, error) {
-	hexes := paletteHexes(p)
+	hexes := config.PaletteHexes(p)
 	out := make([]render.Color, len(hexes))
 	for i, hex := range hexes {
 		col, ok := styling.ParseHex(hex)
 		if !ok {
-			return nil, fmt.Errorf("the palette's %s %q is no hex color", paletteKeys[i], hex)
+			return nil, fmt.Errorf("the palette's %s %q is no hex color", config.PaletteKeys[i], hex)
 		}
 		out[i] = col
 	}
 	return out, nil
-}
-
-// themeTitle reads a theme's file name as words: "rose-pine-moon" is
-// "Rose Pine Moon".
-func themeTitle(name string) string {
-	words := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' })
-	for i, w := range words {
-		r, size := utf8.DecodeRuneInString(w)
-		words[i] = string(unicode.ToUpper(r)) + w[size:]
-	}
-	return strings.Join(words, " ")
 }
 
 // miniDesktop draws a desktop in a theme's colors: its bar on the
@@ -100,12 +78,12 @@ func themeCards(k *kit) *choiceCards {
 			continue
 		}
 		names = append(names, th.Name)
-		titles = append(titles, themeTitle(th.Name))
+		titles = append(titles, config.ThemeTitle(th.Name))
 		pictures[th.Name] = drawn(miniDesktop(colors))
 		byName[th.Name] = th
 	}
 	c := newCards(k, slot{
-		get: func() any { return k.store.value("styling.palette_base_theme") },
+		get: func() any { return k.store.value(config.PaletteBaseThemePath) },
 		set: func(v any) error {
 			name, ok := v.(string)
 			th, known := byName[name]
@@ -120,13 +98,10 @@ func themeCards(k *kit) *choiceCards {
 	return c
 }
 
-// applyTheme names th the palette's base theme and writes its colors.
+// applyTheme writes what choosing th as the theme preset writes.
 func applyTheme(s store, th config.ThemeEntry) error {
-	if err := s.set("styling.palette_base_theme", th.Name); err != nil {
-		return err
-	}
-	for i, hex := range paletteHexes(th.Palette) {
-		if err := s.set("styling.palette."+paletteKeys[i], hex); err != nil {
+	for _, w := range config.ThemeWrites(th) {
+		if err := s.set(w.Path, w.Value); err != nil {
 			return err
 		}
 	}
@@ -136,7 +111,7 @@ func applyTheme(s store, th config.ThemeEntry) error {
 // themePreset is the row of theme preset cards.
 func themePreset() rowSpec {
 	return rowSpec{
-		path: "styling.palette_base_theme", key: "settings-theme-preset", action: true,
+		path: config.PaletteBaseThemePath, key: "settings-theme-preset", action: true,
 		editor: func(k *kit, _ slot, _ config.FieldMeta) control { return themeCards(k) },
 	}
 }

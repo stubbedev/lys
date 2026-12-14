@@ -1455,8 +1455,8 @@ func TestThemePresetsAreCardsInTheirOwnColorsAndOneAppliesItsPalette(t *testing.
 		}
 	}
 	pick := themes[1]
-	if c.cards[1].label != themeTitle(pick.Name) {
-		t.Errorf("the card reads %q, want %q", c.cards[1].label, themeTitle(pick.Name))
+	if c.cards[1].label != config.ThemeTitle(pick.Name) {
+		t.Errorf("the card reads %q, want %q", c.cards[1].label, config.ThemeTitle(pick.Name))
 	}
 	c.cards[1].KeyAction(widget.KeyEnter, 0)
 	if v := k.store.value("styling.palette_base_theme"); v != pick.Name {

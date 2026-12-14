@@ -32,7 +32,7 @@ func TestTheThemePagePreviewsTheDraftsPalette(t *testing.T) {
 	}
 	set(t, k, p, "styling.palette.primary", "#ff0000")
 	red, _ := styling.ParseHex("#ff0000")
-	if got := previewedDesktop(t, p).colors[slices.Index(paletteKeys, "primary")]; got != red {
+	if got := previewedDesktop(t, p).colors[slices.Index(config.PaletteKeys[:], "primary")]; got != red {
 		t.Errorf("primary #ff0000 previews %#08x", got)
 	}
 

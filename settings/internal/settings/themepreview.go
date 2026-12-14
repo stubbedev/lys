@@ -16,7 +16,7 @@ func themePreview(k *kit) widget.Widget {
 	return newLivePreview(k, "settings-theme-preview", drawThemeDesktop)
 }
 
-// themeDesktop is the mini desktop drawn in colors, paletteKeys' order.
+// themeDesktop is the mini desktop drawn in colors, config.PaletteKeys' order.
 type themeDesktop struct {
 	*widget.DrawingArea
 	colors []render.Color

@@ -71,12 +71,7 @@ func DefaultsStyling() StylingConfig {
 // light or dark and palette-base-theme names a built-in family with
 // that variant — the variant's palette.
 func (s StylingConfig) ActivePalette() Palette {
-	base := Palette{
-		Bg: s.Palette.Bg.String(), Surface: s.Palette.Surface.String(), Elevated: s.Palette.Elevated.String(),
-		Fg: s.Palette.Fg.String(), FgMuted: s.Palette.FgMuted.String(), Primary: s.Palette.Primary.String(),
-		Red: s.Palette.Red.String(), Yellow: s.Palette.Yellow.String(),
-		Green: s.Palette.Green.String(), Blue: s.Palette.Blue.String(),
-	}
+	base := s.Palette.Colors()
 	want, forced := s.Appearance.Forced()
 	if !forced || s.PaletteBaseTheme == "" {
 		return base
@@ -87,6 +82,16 @@ func (s StylingConfig) ActivePalette() Palette {
 		}
 	}
 	return base
+}
+
+// Colors is the configured palette as a theme's colors.
+func (p PaletteConfig) Colors() Palette {
+	return Palette{
+		Bg: p.Bg.String(), Surface: p.Surface.String(), Elevated: p.Elevated.String(),
+		Fg: p.Fg.String(), FgMuted: p.FgMuted.String(), Primary: p.Primary.String(),
+		Red: p.Red.String(), Yellow: p.Yellow.String(),
+		Green: p.Green.String(), Blue: p.Blue.String(),
+	}
 }
 
 // PaletteConfig is the [styling.palette] table.
