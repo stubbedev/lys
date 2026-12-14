@@ -159,8 +159,15 @@ func TestSelectingAMessageShowsItsBodyAndRemotePicturesOnlyOnceAllowed(t *testin
 	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5" || banner {
 		t.Fatalf("a message without remote content: %v, banner %v", calls, banner)
 	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the message shown before stays shelved: %v", err)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the message shown before is not kept to go back to: %v", err)
+	}
+	before := len(hs.mail.called("Display"))
+	var back string
+	hs.do(func() { hs.c.reader.show(3, "Re: Compilers") })
+	hs.run(func() { back, banner = hs.c.reader.view.Path(), hs.c.reader.banner.Revealed() })
+	if calls := hs.mail.called("Display"); len(calls) != before || back != path || banner {
+		t.Fatalf("going back showed %q, banner %v, after display calls %v", back, banner, calls[before:])
 	}
 }
 

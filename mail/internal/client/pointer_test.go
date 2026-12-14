@@ -110,7 +110,9 @@ func TestHoveringAMessageShowsAndReadsNothingAndAClickShowsIt(t *testing.T) {
 		t.Fatalf("Down showed %v, selected %d", shown, hs.c.messages.selectedID())
 	}
 	p.key(t, list, widget.KeyUp)
-	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "Display 4", "Display 3"}) {
-		t.Fatalf("Up showed %v", shown)
+	var current int64
+	hs.run(func() { current = hs.c.reader.current })
+	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "Display 4"}) || current != 3 {
+		t.Fatalf("Up showed message %d asking %v, want the kept display of 3 without asking again", current, shown)
 	}
 }

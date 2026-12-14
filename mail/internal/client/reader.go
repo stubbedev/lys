@@ -40,6 +40,7 @@ type reader struct {
 	path    string
 	gen     int
 	allowed map[int64]bool
+	shown   displays
 	stop    func()
 }
 
@@ -119,7 +120,7 @@ func (r *reader) show(id int64, subj string) {
 	if remote {
 		display = r.c.cfg.Mail.DisplayWithRemote
 	}
-	off(r.c, func(ctx context.Context) (opened, error) {
+	work := func(ctx context.Context) (opened, error) {
 		shown, err := display(ctx, id)
 		if err != nil {
 			return opened{}, err
@@ -130,7 +131,11 @@ func (r *reader) show(id int64, subj string) {
 			return opened{}, err
 		}
 		return opened{path: path, remote: shown.Remote, attachments: shown.Attachments}, nil
-	}, func(o opened, err error) {
+	}
+	land := func(o opened, err error) {
+		if err == nil {
+			r.keep(id, remote, o)
+		}
 		if gen != r.gen {
 			if o.path != r.path {
 				r.discard(o.path)
@@ -152,7 +157,12 @@ func (r *reader) show(id int64, subj string) {
 		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
 		r.attach(id, o.attachments)
 		r.c.markRead(id)
-	})
+	}
+	if o, ok := r.shown.get(id, remote); ok {
+		land(o, nil)
+		return
+	}
+	off(r.c, work, land)
 }
 
 func (r *reader) failed(err error) {
@@ -165,7 +175,7 @@ func (r *reader) failed(err error) {
 }
 
 func (r *reader) discard(path string) {
-	if path == "" {
+	if path == "" || r.shown.holds(path) {
 		return
 	}
 	r.c.cfg.Host.Spawn(func() {
