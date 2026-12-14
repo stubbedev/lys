@@ -34,11 +34,11 @@ Paths are under `splash/` in the repository.
 | `just check` | All gates in order: vet, lint, no-fused, test, build |
 | `just vet` | `go vet ./...` |
 | `just lint` | `just fmt-check`, then `golangci-lint run` with `.golangci.yml` |
-| `just fmt-check` | Fails on a float product added unrounded (`ci/fusefix -check`) |
+| `just fmt-check` | Fails on a float product added unrounded (`ci/fusefix -check`), on formatters that differ from the other components' (`ci/formatters`) and on unformatted sources (`golangci-lint fmt --diff`) |
 | `just no-fused` | Fails on float products fused into FMA, which round differently from amd64; `just fmt` rounds them |
 | `just test` | `go test ./...` |
 | `just build` | Compile-checks every package |
-| `just fmt` | Rounds every float product before it is added (`ci/fusefix`), then `gofmt -w .` |
+| `just fmt` | Rounds every float product before it is added (`ci/fusefix`), then `golangci-lint fmt` (gofumpt and gci, `.golangci.yml`) |
 | `just plymouth-client` | Runs the `plymouth-client` check |
 | `just initramfs-tools [compat]` | Builds an initramfs-tools image from the compat output in a pinned Ubuntu container with no network (`ubuntu:noble-20261120.1` by digest, its packages pinned .debs from snapshot.ubuntu.com, both fetched by Nix through `checks.splash-initramfs-tools-ubuntu`) and checks it holds the binary, links and scripts in order; needs Docker. Each step prints a line as it starts and fails by name when it outlasts its bound (`splash/scripts/initramfs-tools-image.sh`). It does not boot the image |
 | `just initramfs-tools-no-hook` | Runs `initramfs-tools` on a compat output without lys-splash's initramfs-tools hook and passes only if it fails naming `usr/bin/lys-splash`; needs Docker |

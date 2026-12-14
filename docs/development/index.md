@@ -177,6 +177,15 @@ product to its own type ([Determinism](/lib/development#determinism)).
 `no-fused` stays the gate behind it: the compiler also fuses a product passed
 to an inlined call, one an inlined call of another package returns and one a
 struct field or a complex number holds, which the fixer does not follow.
+The same gate runs `ci/formatters`, which holds every component's
+`.golangci.yml` to one set of formatters. golangci-lint reads one config per
+run, the one nearest the directory it runs from, so the components'
+`formatters` sections may differ in two things alone: gci's last section,
+`prefix(github.com/stubbedev/lys/<component>)`, which groups the component's
+own imports, and exclusion paths under `third_party/`, upstream code carried
+verbatim. Any other difference fails the gate, naming both sections. The
+prefix still differs, so a component's files are formatted as it formats them
+only from inside the component, where its `just fmt` and `just fmt-check` run.
 `go-jobs` lists, per runner, the Go jobs: each a list of
 targets run together by one `just gates`. On every push and pull request the
 plan job runs `ci/affected`, which takes the changed files, adds every
