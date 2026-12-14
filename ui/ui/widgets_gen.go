@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 type nodeProps interface {
@@ -7232,6 +7233,119 @@ func (b *RevealerBuilder) Transition(t widget.RevealTransition) *RevealerBuilder
 // WatchTransition re-applies SetTransition with get's value after every update.
 func (b *RevealerBuilder) WatchTransition(get func() widget.RevealTransition) *RevealerBuilder {
 	b.watch(func(w *widget.Revealer) { w.SetTransition(get()) })
+	return b
+}
+
+// RichEditorBuilder builds a widget.RichEditor.
+type RichEditorBuilder struct {
+	base[*widget.RichEditor, *RichEditorBuilder]
+	face render.Font
+	size float64
+	ink  render.Color
+}
+
+// RichEditor builds a widget.RichEditor with widget.NewRichEditor.
+func RichEditor() *RichEditorBuilder {
+	b := &RichEditorBuilder{}
+	b.init(b, func(s *Scope) *widget.RichEditor {
+		return widget.NewRichEditor(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink))
+	})
+	return b
+}
+
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *RichEditorBuilder) Font(tf widget.TextFace) *RichEditorBuilder {
+	b.face, b.size = tf.Font, tf.Px
+	return b
+}
+
+// Ink overrides the environment's text color for this widget.
+func (b *RichEditorBuilder) Ink(c render.Color) *RichEditorBuilder {
+	b.ink = c
+	return b
+}
+
+// Insert calls (*widget.RichEditor).Insert.
+func (b *RichEditorBuilder) Insert(text string) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.Insert(text) })
+	return b
+}
+
+// InsertDocument calls (*widget.RichEditor).InsertDocument.
+func (b *RichEditorBuilder) InsertDocument(frag richtext.Doc) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.InsertDocument(frag) })
+	return b
+}
+
+// Caret calls (*widget.RichEditor).SetCaret.
+func (b *RichEditorBuilder) Caret(offset int) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetCaret(offset) })
+	return b
+}
+
+// WatchCaret re-applies SetCaret with get's value after every update.
+func (b *RichEditorBuilder) WatchCaret(get func() int) *RichEditorBuilder {
+	b.watch(func(w *widget.RichEditor) { w.SetCaret(get()) })
+	return b
+}
+
+// Document calls (*widget.RichEditor).SetDocument.
+func (b *RichEditorBuilder) Document(d richtext.Doc) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetDocument(d) })
+	return b
+}
+
+// WatchDocument re-applies SetDocument with get's value after every update.
+func (b *RichEditorBuilder) WatchDocument(get func() richtext.Doc) *RichEditorBuilder {
+	b.watch(func(w *widget.RichEditor) { w.SetDocument(get()) })
+	return b
+}
+
+// Link calls (*widget.RichEditor).SetLink.
+func (b *RichEditorBuilder) Link(l richtext.Link) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetLink(l) })
+	return b
+}
+
+// WatchLink re-applies SetLink with get's value after every update.
+func (b *RichEditorBuilder) WatchLink(get func() richtext.Link) *RichEditorBuilder {
+	b.watch(func(w *widget.RichEditor) { w.SetLink(get()) })
+	return b
+}
+
+// Text calls (*widget.RichEditor).SetText.
+func (b *RichEditorBuilder) Text(text string) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetText(text) })
+	return b
+}
+
+// WatchText re-applies SetText with get's value after every update.
+func (b *RichEditorBuilder) WatchText(get func() string) *RichEditorBuilder {
+	b.watch(func(w *widget.RichEditor) { w.SetText(get()) })
+	return b
+}
+
+// Variants calls (*widget.RichEditor).SetVariants.
+func (b *RichEditorBuilder) Variants(v widget.VariantFunc) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetVariants(v) })
+	return b
+}
+
+// WatchVariants re-applies SetVariants with get's value after every update.
+func (b *RichEditorBuilder) WatchVariants(get func() widget.VariantFunc) *RichEditorBuilder {
+	b.watch(func(w *widget.RichEditor) { w.SetVariants(get()) })
+	return b
+}
+
+// OnChanged sets the widget's OnChanged field.
+func (b *RichEditorBuilder) OnChanged(fn func()) *RichEditorBuilder {
+	b.do(func(_ *Scope, w *widget.RichEditor) { w.OnChanged = fn })
+	return b
+}
+
+// OnSelectionChanged sets the widget's OnSelectionChanged field.
+func (b *RichEditorBuilder) OnSelectionChanged(fn func()) *RichEditorBuilder {
+	b.do(func(_ *Scope, w *widget.RichEditor) { w.OnSelectionChanged = fn })
 	return b
 }
 

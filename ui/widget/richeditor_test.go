@@ -1,0 +1,301 @@
+package widget
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget/richtext"
+)
+
+// richEditor is an editor holding text, laid out w wide and focused.
+func richEditor(t *testing.T, text string, w int) (*RichEditor, *Router) {
+	t.Helper()
+	e := NewRichEditor(TextFace{Font: entryFace(t), Px: 14}, 0)
+	e.SetText(text)
+	arrangeTree(t, e, w, 400)
+	r := &Router{Root: e}
+	if err := r.SetFocus(e); err != nil {
+		t.Fatal(err)
+	}
+	return e, r
+}
+
+func typeText(r *Router, s string) {
+	for _, c := range s {
+		r.Type(c)
+	}
+}
+
+func relayoutEditor(t *testing.T, e *RichEditor, w int) {
+	t.Helper()
+	SizeWithin(e, Size{W: w, H: 400})
+	e.Arrange(e.Bounds())
+}
+
+func TestTypingEditsTheDocumentAndUndoTakesTheRunBack(t *testing.T) {
+	e, r := richEditor(t, "", 300)
+	changes := 0
+	e.OnChanged = func() { changes++ }
+	typeText(r, "hello")
+	r.KeyAction(KeyEnter, 0)
+	typeText(r, "world")
+	if got := e.Text(); got != "hello\nworld" {
+		t.Fatalf("typing reads %q", got)
+	}
+	if changes != 11 {
+		t.Errorf("typing 11 keys told %d changes", changes)
+	}
+	if !e.Undo() || e.Text() != "hello\n" {
+		t.Errorf("undo leaves %q, want the typed word gone", e.Text())
+	}
+	if !e.Redo() || e.Text() != "hello\nworld" {
+		t.Errorf("redo leaves %q", e.Text())
+	}
+	r.KeyAction(KeyBackspace, ModCtrl)
+	if e.Text() != "hello\n" {
+		t.Errorf("ctrl+backspace leaves %q, want the word gone", e.Text())
+	}
+	r.KeyAction(KeyBackspace, 0)
+	if e.Text() != "hello" {
+		t.Errorf("backspace at a line's start leaves %q, want the lines joined", e.Text())
+	}
+}
+
+func TestBoldWithNothingSelectedBoldsWhatIsTypedNext(t *testing.T) {
+	e, r := richEditor(t, "", 300)
+	typeText(r, "a")
+	e.ToggleMarks(richtext.Bold)
+	if !e.Marks().Has(richtext.Bold) {
+		t.Fatal("bold switched on with nothing selected does not show at the caret")
+	}
+	typeText(r, "bc")
+	e.ToggleMarks(richtext.Bold)
+	typeText(r, "d")
+	d := e.Document()
+	want := []richtext.Span{{Text: "a"}, {Text: "bc", Style: richtext.Style{Marks: richtext.Bold}}, {Text: "d"}}
+	if b := d.Block(0); len(b.Spans) != 3 || b.Spans[0] != want[0] || b.Spans[1] != want[1] || b.Spans[2] != want[2] {
+		t.Errorf("the line is %+v, want %+v", b.Spans, want)
+	}
+}
+
+func TestFormattingASelectionIsOneStepOfTheHistory(t *testing.T) {
+	e, _ := richEditor(t, "one two", 300)
+	e.Select(4, 7)
+	e.ToggleMarks(richtext.Italic)
+	if got := e.Document().MarksIn(richtext.Pos{Offset: 4}, richtext.Pos{Offset: 7}); got != richtext.Italic {
+		t.Fatalf("the selection holds %v, want italic", got)
+	}
+	if s, e2 := e.Selection(); s != (richtext.Pos{Offset: 4}) || e2 != (richtext.Pos{Offset: 7}) {
+		t.Errorf("formatting moved the selection to %+v..%+v", s, e2)
+	}
+	if !e.Undo() || e.Document().Formatted() {
+		t.Error("undo leaves the italic")
+	}
+	e.ToggleKind(richtext.Bullet)
+	if k, ok := e.Kind(); !ok || k != richtext.Bullet {
+		t.Fatalf("the line is %v after bulleting", k)
+	}
+	e.ToggleKind(richtext.Bullet)
+	if e.Document().Formatted() {
+		t.Error("bulleting a bulleted line again leaves it bulleted")
+	}
+}
+
+func TestEnterAndBackspaceInAList(t *testing.T) {
+	e, r := richEditor(t, "", 300)
+	e.ToggleKind(richtext.Numbered)
+	typeText(r, "one")
+	r.KeyAction(KeyEnter, 0)
+	typeText(r, "two")
+	r.KeyAction(KeyEnter, 0)
+	r.KeyAction(KeyEnter, 0)
+	typeText(r, "after")
+	d := e.Document()
+	if d.Len() != 3 || d.Block(1).Kind != richtext.Numbered || d.Block(2).Kind != richtext.Paragraph {
+		t.Fatalf("the list is %v %v %v", d.Block(0).Kind, d.Block(1).Kind, d.Block(2).Kind)
+	}
+	if got := e.rows[1].marker.Text(); got != "2." {
+		t.Errorf("the second item is marked %q, want 2.", got)
+	}
+	e.SetCaret(4)
+	r.KeyAction(KeyBackspace, 0)
+	if d := e.Document(); d.Block(1).Kind != richtext.Paragraph || d.Text() != "one\ntwo\nafter" {
+		t.Errorf("backspace at an item's start makes %v reading %q, want it a paragraph", d.Block(1).Kind, d.Text())
+	}
+}
+
+func TestALinkIsSetOnTheSelectionOrInsertedAtTheCaret(t *testing.T) {
+	e, _ := richEditor(t, "see here", 300)
+	l, err := richtext.ParseLink("example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Select(4, 8)
+	e.SetLink(l)
+	if got, text, ok := e.Link(); !ok || got != l || text != "here" {
+		t.Fatalf("the link at the selection is %q over %q (%v)", got, text, ok)
+	}
+	e.SetCaret(5)
+	e.SetLink(richtext.Link{})
+	if e.Document().Formatted() {
+		t.Error("unlinking at the caret leaves the link")
+	}
+	e.SetCaret(0)
+	e.SetLink(l)
+	if got := e.Document().Plain(); got != "https://example.orgsee here" {
+		t.Errorf("a link set with nothing selected reads %q, want its address inserted", got)
+	}
+}
+
+func TestTheCaretMovesByClusterWordRowAndBlock(t *testing.T) {
+	e, r := richEditor(t, "ab cd\nef", 300)
+	e.SetCaret(0)
+	r.KeyAction(KeyRight, ModCtrl)
+	if e.caret != (richtext.Pos{Offset: 2}) {
+		t.Errorf("ctrl+right lands at %+v", e.caret)
+	}
+	r.KeyAction(KeyDown, 0)
+	if e.caret.Block != 1 {
+		t.Errorf("down lands at %+v, want the second line", e.caret)
+	}
+	r.KeyAction(KeyUp, ModShift)
+	if s, end := e.Selection(); s.Block != 0 || end.Block != 1 {
+		t.Errorf("shift+up selects %+v..%+v", s, end)
+	}
+	r.KeyAction(KeyEnd, ModCtrl)
+	if e.caret != e.Document().End() {
+		t.Errorf("ctrl+end lands at %+v", e.caret)
+	}
+	r.KeyAction(KeyRight, 0)
+	if e.caret != e.Document().End() {
+		t.Errorf("right at the end moves to %+v", e.caret)
+	}
+	r.KeyAction(KeyLeft, 0)
+	r.KeyAction(KeyLeft, 0)
+	r.KeyAction(KeyLeft, 0)
+	if e.caret != (richtext.Pos{Offset: 5}) {
+		t.Errorf("left across a line's start lands at %+v, want the first line's end", e.caret)
+	}
+}
+
+func TestAWrappedLineMovesRowByRow(t *testing.T) {
+	e, r := richEditor(t, "alpha bravo charlie delta echo foxtrot golf hotel india", 120)
+	relayoutEditor(t, e, 120)
+	rows := len(e.rows[0].label.lines)
+	if rows < 3 {
+		t.Fatalf("the line wraps into %d rows, the test needs 3", rows)
+	}
+	e.SetCaret(0)
+	r.KeyAction(KeyDown, 0)
+	if e.caret.Block != 0 || e.caret.Offset == 0 {
+		t.Fatalf("down inside a wrapped line lands at %+v", e.caret)
+	}
+	row, from, to := visualRowOf(e.rows[0], e.caret.Offset)
+	if row != 1 {
+		t.Errorf("down lands on row %d", row)
+	}
+	r.KeyAction(KeyEnd, 0)
+	if e.caret.Offset != to {
+		t.Errorf("end lands at %d, want the row's end %d", e.caret.Offset, to)
+	}
+	r.KeyAction(KeyHome, 0)
+	if e.caret.Offset != from {
+		t.Errorf("home lands at %d, want the row's start %d", e.caret.Offset, from)
+	}
+	x, top, _ := e.caretGeom(e.rows[0], e.caret.Offset)
+	if lb := e.rows[0].label.Bounds(); x != lb.X || top <= lb.Y {
+		t.Errorf("the caret at a second row's start stands at %d,%d in %+v", x, top, lb)
+	}
+}
+
+func TestAPressPlacesTheCaretAndADragSelects(t *testing.T) {
+	e, _ := richEditor(t, "first line\nsecond line", 300)
+	b0, b1 := e.rows[0].label.Bounds(), e.rows[1].label.Bounds()
+	e.PressAt(Point{X: b0.X + 1, Y: b0.Y + b0.H/2})
+	if e.caret != (richtext.Pos{}) {
+		t.Fatalf("a press at the first line's start puts the caret at %+v", e.caret)
+	}
+	e.DragMove(Point{X: b1.X + b1.W + 50, Y: b1.Y + b1.H/2})
+	if got, ok := e.SelectedText(); !ok || got != "first line\nsecond line" {
+		t.Errorf("a drag to the end selects %q (%v)", got, ok)
+	}
+	e.DoubleClickAt(Point{X: b1.X + 2, Y: b1.Y + b1.H/2})
+	if got, _ := e.SelectedText(); got != "second" {
+		t.Errorf("a double click selects %q, want the word", got)
+	}
+}
+
+func TestPastedHTMLKeepsItsFormattingAndTextPastesPlain(t *testing.T) {
+	e, _ := richEditor(t, "", 300)
+	if mimes := e.PasteMimes(); mimes[0] != transfer.MimeHTML {
+		t.Fatalf("the editor reads %v first, want HTML", mimes)
+	}
+	e.PasteContent(transfer.MimeHTML, []byte("<ul><li><b>bold</b> item</li></ul>"))
+	d := e.Document()
+	if d.Block(0).Kind != richtext.Paragraph || d.MarksIn(richtext.Pos{}, richtext.Pos{Offset: 4}) != richtext.Bold {
+		t.Errorf("pasted HTML reads %+v", d.Block(0))
+	}
+	e.PasteContent(transfer.MimeText, []byte("<b>x</b>"))
+	if got := e.Text(); got != "bold item<b>x</b>" {
+		t.Errorf("pasted text reads %q, want it literal", got)
+	}
+}
+
+func TestComposingTextShowsAtTheCaretUntilCommitted(t *testing.T) {
+	e, _ := richEditor(t, "ab", 300)
+	e.SetCaret(1)
+	e.IMEPreedit("xy", 2, 2)
+	if got := e.rows[0].label.Text(); got != "axyb" {
+		t.Errorf("composing shows %q", got)
+	}
+	if e.Text() != "ab" {
+		t.Errorf("composing changed the text to %q", e.Text())
+	}
+	e.IMECommit("z")
+	if e.Text() != "azb" || e.rows[0].label.Text() != "azb" {
+		t.Errorf("the commit reads %q, shown %q", e.Text(), e.rows[0].label.Text())
+	}
+	if s, c, a := e.IMESurrounding(100); s != "azb" || c != 2 || a != 2 {
+		t.Errorf("the surrounding text is %q at %d,%d", s, c, a)
+	}
+}
+
+func TestADisabledEditorTakesNoEdit(t *testing.T) {
+	e, r := richEditor(t, "x", 300)
+	e.SetEnabled(false)
+	typeText(r, "y")
+	e.Insert("z")
+	e.ToggleMarks(richtext.Bold)
+	e.ToggleKind(richtext.Quote)
+	if e.Text() != "x" || e.Document().Formatted() || e.Undo() {
+		t.Errorf("a disabled editor reads %q, formatted %v", e.Text(), e.Document().Formatted())
+	}
+}
+
+func TestOnlyTheBlocksThatChangedAreLaidOutAgain(t *testing.T) {
+	e, r := richEditor(t, "a\nb\nc", 300)
+	first, last := e.rows[0].label, e.rows[2].label
+	e.SetCaret(2)
+	typeText(r, "x")
+	if e.rows[0].label != first || e.rows[2].label != last {
+		t.Error("typing in the middle line rebuilt the lines around it")
+	}
+	r.KeyAction(KeyEnter, 0)
+	if len(e.rows) != 4 || e.rows[0].label != first || e.rows[3].label != last {
+		t.Error("breaking the middle line rebuilt the lines around it")
+	}
+}
+
+func TestBoldTextAndHeadingsSetInTheBoldWeight(t *testing.T) {
+	b := richtext.Block{Spans: []richtext.Span{{Text: "a"}, {Text: "b", Style: richtext.Style{Marks: richtext.Bold}}}}
+	runs := richRuns(b, nil, 0)
+	if len(runs) != 2 || runs[0].Style.Weight != 0 || runs[0].Style.Bold || runs[1].Style.Weight != weightBold || !runs[1].Style.Bold {
+		t.Errorf("a paragraph with bold text sets in %+v", runs)
+	}
+	b.Kind = richtext.Heading
+	for _, r := range richRuns(b, nil, 0) {
+		if r.Style.Weight != weightBold || !r.Style.Bold {
+			t.Errorf("a heading's %q sets in %+v", r.Text, r.Style)
+		}
+	}
+}
