@@ -65,6 +65,25 @@
       "testing/fstest"
     ]
   },
+  "ci/formatters": {
+    "imports": [
+      "lib/srcroot"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "go.yaml.in/yaml/v3",
+      "maps",
+      "os",
+      "path/filepath",
+      "reflect",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "ci/fusefix": {
     "imports": [
       "lib/atomicfile"
@@ -2807,6 +2826,7 @@
       "lib/render",
       "lib/xkb",
       "mail/bodyview",
+      "mail/shelf",
       "ui/anim",
       "ui/app",
       "ui/document",
@@ -9258,6 +9278,7 @@
     ],
     "testImports": [
       "desktop/config",
+      "lib/third_party/folio/html/mailtest",
       "ui/fontfiles"
     ],
     "testExternal": [
