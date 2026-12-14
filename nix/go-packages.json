@@ -13869,6 +13869,7 @@
       "desktop/opener",
       "desktop/pango",
       "desktop/service/clipboard",
+      "desktop/service/notifications/notifymodel",
       "desktop/service/pulse",
       "desktop/settingspage",
       "desktop/shlex",
@@ -13893,7 +13894,9 @@
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
       "shell/service/mail",
-      "shell/service/nightlight"
+      "shell/service/nightlight",
+      "shell/service/notifications",
+      "shell/service/sni"
     ],
     "external": [
       "bufio",
@@ -13915,6 +13918,8 @@
       "math",
       "math/bits",
       "net",
+      "net/http",
+      "net/netip",
       "net/url",
       "os",
       "os/exec",
@@ -13945,7 +13950,6 @@
       "go/token",
       "image",
       "image/color",
-      "net/http",
       "net/http/httptest",
       "testing"
     ]
@@ -14154,6 +14158,7 @@
       "bufio",
       "bytes",
       "cmp",
+      "context",
       "database/sql",
       "encoding/json",
       "errors",
