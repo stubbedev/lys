@@ -47,6 +47,12 @@ func (b *logBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func (b *logBuffer) has(s string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -283,7 +289,7 @@ func TestAMalformedAccountsFileKeepsTheRunningAccounts(t *testing.T) {
 		if err := os.WriteFile(f.path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		waittest.Until(t, func() bool { return f.logs.has("keeping the 1 running accounts") }, name+": the malformed file reported")
+		waittest.UntilShowing(t, func() bool { return f.logs.has("keeping the 1 running accounts") }, name+": the malformed file reported", f.logs.String)
 		f.logs.mu.Lock()
 		f.logs.buf.Reset()
 		f.logs.mu.Unlock()
