@@ -182,8 +182,10 @@ func TestAMessageRowReadsSenderSubjectStateAndDate(t *testing.T) {
 
 func TestTheReaderHeadsAMessageWithItsSenderRecipientsDateAndAccount(t *testing.T) {
 	f, hs := readingAccounts(t)
-	f.compose().envelopes[3] = mailapi.Envelope{ID: 3, Account: "work", Date: now.Unix(), Subject: "Re: Compilers",
-		From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}}, Cc: []mailapi.Address{{Addr: "bob@example.org"}}}
+	f.compose().envelopes[3] = mailapi.Envelope{
+		ID: 3, Account: "work", Date: now.Unix(), Subject: "Re: Compilers",
+		From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}}, Cc: []mailapi.Address{{Addr: "bob@example.org"}},
+	}
 	hs.start()
 	hs.pickMessage(t, "Re: Compilers")
 	r := hs.c.reader

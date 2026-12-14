@@ -38,8 +38,10 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 		for _, scale := range scales {
 			t.Run(fmt.Sprintf("%s-%v", l.name, scale), func(t *testing.T) {
 				f := readingMessages(twoAccounts(t))
-				f.compose().envelopes[3] = mailapi.Envelope{ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",
-					From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}}}
+				f.compose().envelopes[3] = mailapi.Envelope{
+					ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",
+					From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}},
+				}
 				hs := newHarnessStyled(t, f, func(s *config.StylingConfig) {
 					l.style(s)
 					s.Scale = scale

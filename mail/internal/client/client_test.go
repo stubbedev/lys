@@ -471,8 +471,18 @@ func TestNestedFoldersShowUnderTheirParents(t *testing.T) {
 		}
 	})
 	want := []shown{
-		{"Drafts", 1}, {"Sent", 1}, {"Junk", 1}, {"Trash", 1}, {"Mailspring", 2}, {"Snoozed", 3},
-		{"Archive", 1}, {"Calendar", 1}, {"Birthdays", 2}, {"Lists", 1}, {"Scheduled", 1}, {"Shared/Team", 1},
+		{"Drafts", 1},
+		{"Sent", 1},
+		{"Junk", 1},
+		{"Trash", 1},
+		{"Mailspring", 2},
+		{"Snoozed", 3},
+		{"Archive", 1},
+		{"Calendar", 1},
+		{"Birthdays", 2},
+		{"Lists", 1},
+		{"Scheduled", 1},
+		{"Shared/Team", 1},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sidebar %v, want %v", got, want)
@@ -487,8 +497,11 @@ func TestADotInADovecotFoldersNameNestsOnlyUnderAFolderOfThatDelimiter(t *testin
 	f := newFakeMail(t)
 	f.accounts = []mailapi.Account{{ID: "home", State: mailapi.StateOnline}}
 	f.folders["home"] = []mailapi.Folder{
-		{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Delim: "."}, {Name: "Notes", Delim: "."}, {Name: "Notes.2026", Delim: "."},
-		{Name: "v1", Delim: "/"}, {Name: "v1.2", Delim: "/"},
+		{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Delim: "."},
+		{Name: "Notes", Delim: "."},
+		{Name: "Notes.2026", Delim: "."},
+		{Name: "v1", Delim: "/"},
+		{Name: "v1.2", Delim: "/"},
 	}
 	hs := newHarness(t, f)
 	hs.start()
