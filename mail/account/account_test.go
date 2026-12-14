@@ -107,8 +107,31 @@ func TestParseRefusesWhatIsWrong(t *testing.T) {
 			t.Errorf("%s: parsed", name)
 		}
 	}
-	if cfg, err := Parse(nil); err != nil || len(cfg.Accounts) != 0 {
-		t.Errorf("an empty file: %+v %v", cfg, err)
+}
+
+func TestParseReadsNoAccountsOnlyFromAnEmptyList(t *testing.T) {
+	for name, doc := range map[string]string{
+		"an empty file":         "",
+		"blank lines":           "\n  \n",
+		"a comment":             "# accounts\n",
+		"no accounts key":       "oauth-clients:\n  google: {client-id: x}\n",
+		"a null accounts list":  "accounts:\n",
+		"an explicit null list": "accounts: null\n",
+	} {
+		if cfg, err := Parse([]byte(doc)); !errors.Is(err, errNoAccountList) {
+			t.Errorf("%s: %+v %v, want %v", name, cfg, err, errNoAccountList)
+		}
+	}
+	cfg, err := Parse([]byte("accounts: []\n"))
+	if err != nil || cfg.Accounts == nil || len(cfg.Accounts) != 0 {
+		t.Fatalf("an empty accounts list: %+v %v", cfg, err)
+	}
+	data, err := Encode(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Parse(data); err != nil || len(cfg.Accounts) != 0 {
+		t.Fatalf("no accounts written as %q read back as %+v %v", data, cfg, err)
 	}
 }
 

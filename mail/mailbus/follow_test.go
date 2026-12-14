@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -143,6 +144,33 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
 	t.Helper()
 	f := startService(t, &http.Client{Timeout: time.Second}, servers...)
+	f.follow(t)
+	return f
+}
+
+func startRunning(t *testing.T, srv *imaptest.Server, accounts ...account.Account) *followed {
+	t.Helper()
+	f := startService(t, &http.Client{Timeout: time.Second}, srv)
+	f.write(t, accounts...)
+	cfg, err := account.Load(f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Apply(context.Background(), cfg.Accounts); err != nil {
+		t.Fatal(err)
+	}
+	want := make([]string, len(cfg.Accounts))
+	for i, a := range cfg.Accounts {
+		want[i] = string(a.ID)
+	}
+	f.waitAccounts(t, want...)
+	srv.WaitIdling(t, len(cfg.Accounts))
+	f.follow(t)
+	return f
+}
+
+func (f *followed) follow(t *testing.T) {
+	t.Helper()
 	watcher, err := account.Watch(f.path, time.Millisecond, func(err error) { t.Error(err) })
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +186,6 @@ func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
 		<-done
 		_ = watcher.Close()
 	})
-	return f
 }
 
 func testAccount(id string, srv *imaptest.Server) account.Account {
@@ -274,25 +301,38 @@ func TestTheAccountsFileIsFollowedAccountByAccount(t *testing.T) {
 	}
 }
 
+func (f *followed) kept(err error) string {
+	return fmt.Sprintf("lys-mail: %s: %v; keeping the 1 running accounts", f.path, err)
+}
+
+func (f *followed) quiet(t *testing.T, what string) {
+	t.Helper()
+	select {
+	case got := <-f.lists:
+		t.Fatalf("%s announced the accounts %v", what, ids(got))
+	default:
+	}
+}
+
 func TestAMalformedAccountsFileKeepsTheRunningAccounts(t *testing.T) {
 	a := imaptest.Start(t)
-	f := startFollowing(t, a)
-	f.write(t, testAccount("a", a))
-	f.waitAccounts(t, "a")
-	a.WaitIdling(t, 1)
+	f := startRunning(t, a, testAccount("a", a))
 	seen := a.Accepted()
 	for name, data := range map[string]string{
 		"not yaml":        "accounts: [",
 		"an unknown key":  "accounts:\n  - id: a\n    colour: red\n",
 		"a plain-text id": "accounts:\n  - id: A B\n",
+		"no accounts":     "",
 	} {
-		if err := os.WriteFile(f.path, []byte(data), 0o600); err != nil {
+		_, parseErr := account.Parse([]byte(data))
+		if parseErr == nil {
+			t.Fatalf("%s: parsed", name)
+		}
+		if err := atomicfile.WriteFile(f.path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		waittest.UntilShowing(t, func() bool { return f.logs.has("keeping the 1 running accounts") }, name+": the malformed file reported", f.logs.String)
-		f.logs.mu.Lock()
-		f.logs.buf.Reset()
-		f.logs.mu.Unlock()
+		want := f.kept(parseErr)
+		waittest.UntilShowing(t, func() bool { return f.logs.has(want) }, name+": the malformed file reported", f.logs.String)
 		listed, err := f.client.Accounts(context.Background())
 		if err != nil || !slices.Equal(ids(listed), []string{"a"}) {
 			t.Fatalf("%s: Accounts lists %v (%v), want the running account", name, ids(listed), err)
@@ -302,10 +342,42 @@ func TestAMalformedAccountsFileKeepsTheRunningAccounts(t *testing.T) {
 			t.Fatalf("%s: the store holds %v", name, got)
 		}
 	}
-	select {
-	case got := <-f.lists:
-		t.Fatalf("a malformed file announced the accounts %v", ids(got))
-	default:
+	f.quiet(t, "a malformed file")
+}
+
+func TestAnAccountsFileRewrittenInPlaceKeepsTheRunningAccounts(t *testing.T) {
+	a := imaptest.Start(t)
+	acct := testAccount("a", a)
+	f := startRunning(t, a, acct)
+	seen := a.Accepted()
+	data, err := account.Encode(account.Config{Accounts: []account.Account{acct}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, emptied := account.Parse(nil)
+	file, err := os.OpenFile(f.path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	reloaded := func() bool { return f.logs.has("keeping the") || f.logs.has("serving") }
+	waittest.UntilShowing(t, reloaded, "the emptied file reloaded", f.logs.String)
+	if want := f.kept(emptied); !f.logs.has(want) {
+		t.Fatalf("the emptied file was not kept as %q:\n%s", want, f.logs.String())
+	}
+	f.quiet(t, "the emptied file")
+	if _, err := file.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	served := fmt.Sprintf("lys-mail: %s changed; serving 1 accounts", f.path)
+	waittest.UntilShowing(t, func() bool { return f.logs.has(served) }, "the rewritten file served", f.logs.String)
+	f.waitAccounts(t, "a")
+	untouched(t, "rewriting the file in place", a, seen)
+	if f.logs.has("serving 0 accounts") {
+		t.Fatalf("the emptied file stopped the accounts:\n%s", f.logs.String())
 	}
 }
 

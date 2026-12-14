@@ -161,7 +161,7 @@ type rawClient struct {
 
 type rawConfig struct {
 	OAuthClients map[string]rawClient `yaml:"oauth-clients,omitempty"`
-	Accounts     []rawAccount         `yaml:"accounts"`
+	Accounts     *[]rawAccount        `yaml:"accounts"`
 }
 
 var defaultPorts = map[Protocol]map[security.Security]uint16{
@@ -375,6 +375,8 @@ func parseClients(raw map[string]rawClient) (map[string]oauth.Client, error) {
 	return clients, nil
 }
 
+var errNoAccountList = errors.New("no accounts list: write accounts: [] for no accounts")
+
 func Parse(data []byte) (Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -382,12 +384,15 @@ func Parse(data []byte) (Config, error) {
 	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("read the accounts: %w", err)
 	}
+	if raw.Accounts == nil {
+		return Config{}, errNoAccountList
+	}
 	clients, err := parseClients(raw.OAuthClients)
 	if err != nil {
 		return Config{}, err
 	}
-	cfg := Config{OAuthClients: clients, Accounts: make([]Account, 0, len(raw.Accounts))}
-	for i, r := range raw.Accounts {
+	cfg := Config{OAuthClients: clients, Accounts: make([]Account, 0, len(*raw.Accounts))}
+	for i, r := range *raw.Accounts {
 		a, err := parseAccount(r, clients)
 		if err != nil {
 			return Config{}, fmt.Errorf("account %d: %w", i+1, err)
@@ -447,10 +452,11 @@ func rawClientsOf(clients map[string]oauth.Client) map[string]rawClient {
 }
 
 func Encode(cfg Config) ([]byte, error) {
-	raw := rawConfig{OAuthClients: rawClientsOf(cfg.OAuthClients), Accounts: make([]rawAccount, len(cfg.Accounts))}
+	accounts := make([]rawAccount, len(cfg.Accounts))
 	for i, a := range cfg.Accounts {
-		raw.Accounts[i] = rawAccountOf(a)
+		accounts[i] = rawAccountOf(a)
 	}
+	raw := rawConfig{OAuthClients: rawClientsOf(cfg.OAuthClients), Accounts: &accounts}
 	data, err := yaml.Marshal(raw)
 	if err != nil {
 		return nil, fmt.Errorf("write the accounts: %w", err)
@@ -460,7 +466,7 @@ func Encode(cfg Config) ([]byte, error) {
 		return nil, err
 	}
 	for i, a := range parsed.Accounts {
-		raw.Accounts[i] = rawAccountOf(a)
+		accounts[i] = rawAccountOf(a)
 	}
 	if data, err = yaml.Marshal(raw); err != nil {
 		return nil, fmt.Errorf("write the accounts: %w", err)

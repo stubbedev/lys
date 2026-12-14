@@ -145,8 +145,11 @@ any other field is left out. A link that does not read is refused with why.
 ## Accounts
 
 Accounts live in `$XDG_CONFIG_HOME/lys-mail/accounts.yaml`
-(`~/.config/lys-mail/accounts.yaml`). A missing file is no accounts; a file
-lys-mail cannot read as it starts stops it with the line and the key at fault.
+(`~/.config/lys-mail/accounts.yaml`). A missing file is no accounts, and so is
+`accounts: []`; a file without an `accounts` list, an empty one included, is
+not, since that is what a reader sees while an editor rewrites the file in
+place. A file lys-mail cannot read as it starts stops it with the line and the
+key at fault.
 
 lys-mail follows the file while it runs and applies each change in place,
 account by account. A new account starts syncing; a removed one stops and its
