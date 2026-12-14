@@ -8,7 +8,8 @@ one command, so apt resolves their dependencies together:
 ```sh
 sudo apt install ./lys-wm_<version>_amd64.deb ./lys-shell_<version>_amd64.deb \
   ./lys-login_<version>_amd64.deb ./lys-settings_<version>_amd64.deb \
-  ./lys-power_<version>_amd64.deb ./lys-secrets_<version>_amd64.deb
+  ./lys-power_<version>_amd64.deb ./lys-secrets_<version>_amd64.deb \
+  ./lys-mail_<version>_amd64.deb
 ```
 
 lys-polkit has no `.deb` or `.rpm`: install it with

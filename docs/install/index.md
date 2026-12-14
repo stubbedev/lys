@@ -12,6 +12,7 @@ whole desktop, or only the ones you want next to another desktop.
 | [lys-polkit](/polkit/) | Polkit authentication agent | lys-shell's dialogs |
 | [lys-power](/power/) | Adaptive battery charging and power profile switching | none; not beside power-profiles-daemon or tuned-ppd |
 | [lys-secrets](/secrets/) | Secret Service, unlocked at login | lys-shell's dialogs for prompts |
+| [lys-mail](/mail/) | Mail service and mail client | a Secret Service, such as lys-secrets, for passwords |
 | [lys-splash](/splash/) | Boot splash | a systemd initrd or initramfs-tools |
 
 ## Releases

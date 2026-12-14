@@ -4,9 +4,9 @@ The repository is one flake, `github:stubbedev/lys`. It provides:
 
 | Output | What it is |
 | --- | --- |
-| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-splash` |
-| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets and lys-splash |
-| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer and lys-files |
+| `packages.<system>.lys-<app>` | Each app: `lys-shell`, `lys-wm`, `lys-login`, `lys-settings`, `lys-viewer`, `lys-files`, `lys-polkit`, `lys-power`, `lys-secrets`, `lys-mail`, `lys-splash` |
+| `nixosModules.lys-<app>` | NixOS modules for lys-shell, lys-wm, lys-login, lys-settings, lys-files, lys-power, lys-secrets, lys-mail and lys-splash |
+| `homeModules.lys-<app>` | home-manager modules for lys-shell, lys-wm, lys-login, lys-settings, lys-polkit, lys-secrets, lys-viewer, lys-files and lys-mail |
 | `nixosModules.lys`, `homeModules.lys` | The whole desktop, below |
 | `overlays.default` | Adds every lys package to `pkgs` |
 
@@ -49,10 +49,11 @@ On NixOS, `programs.lys.enable` gives:
 - lys-files with its udev rule for phones and cameras;
 - lys-power managing the battery's charge limit and the power profile;
 - lys-secrets as the Secret Service, unlocked when you log in;
+- lys-mail as the mail service, with lys-mail-client as the `mailto:` handler;
 - lys-splash in the systemd initrd, with a silent console.
 
 In home-manager, it gives lys-wm with its session as `wayland.systemd.target`,
-lys-shell bound to it, lys-polkit as the session's polkit agent, and
+lys-shell bound to it, lys-polkit as the session's polkit agent, lys-mail, and
 lys-viewer and lys-files as the [default applications](#default-applications).
 
 Each part is set with `mkDefault`, so the app's own option turns it off:
@@ -82,6 +83,7 @@ Each app's page has its options:
 | lys-power | NixOS | [NixOS](/power/#nixos) |
 | lys-secrets | NixOS, home-manager | [Nix options](/secrets/guide/configuration#nix-options) |
 | lys-splash | NixOS | [Install](/splash/guide/install#nixos) |
+| lys-mail | NixOS, home-manager | [Running it](/mail/#running-it) |
 | lys-viewer | home-manager | [Default applications](#default-applications) |
 | lys-files | NixOS, home-manager | [Default applications](#default-applications) |
 

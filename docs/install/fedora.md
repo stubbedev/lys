@@ -9,7 +9,8 @@ resolves their dependencies together:
 ```sh
 sudo dnf install ./lys-wm-<version>-*.x86_64.rpm ./lys-shell-<version>-*.x86_64.rpm \
   ./lys-login-<version>-*.x86_64.rpm ./lys-settings-<version>-*.x86_64.rpm \
-  ./lys-power-<version>-*.x86_64.rpm ./lys-secrets-<version>-*.x86_64.rpm
+  ./lys-power-<version>-*.x86_64.rpm ./lys-secrets-<version>-*.x86_64.rpm \
+  ./lys-mail-<version>-*.x86_64.rpm
 ```
 
 lys-polkit has no `.deb` or `.rpm`: install it with

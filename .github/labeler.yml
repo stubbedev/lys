@@ -26,6 +26,18 @@
     - changed-files:
           - any-glob-to-any-file: "settings/**"
 
+"component:viewer":
+    - changed-files:
+          - any-glob-to-any-file: "viewer/**"
+
+"component:files":
+    - changed-files:
+          - any-glob-to-any-file: "files/**"
+
+"component:mail":
+    - changed-files:
+          - any-glob-to-any-file: "mail/**"
+
 "component:polkit":
     - changed-files:
           - any-glob-to-any-file: "polkit/**"

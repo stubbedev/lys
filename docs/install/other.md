@@ -15,6 +15,7 @@ load at run time, is on the app's page:
 | lys-settings | [Archive](/settings/guide/install#archive) |
 | lys-power | [Other distributions](/power/#other-distributions) |
 | lys-secrets | [Other distributions](/secrets/guide/getting-started#other-distributions) |
+| lys-mail | [Running it](/mail/#running-it) |
 | lys-shell, lys-polkit | [lys-shell](/shell/guide/getting-started#install), [lys-polkit](/polkit/guide/install) |
 
 The lys-login greeter also runs under greetd without the display manager:
@@ -60,6 +61,9 @@ go install github.com/stubbedev/lys/settings/cmd/lys-settings@latest
 go install github.com/stubbedev/lys/polkit/cmd/lys-polkit@latest
 go install github.com/stubbedev/lys/power/cmd/lys-power@latest
 go install github.com/stubbedev/lys/secrets/cmd/lys-secrets@latest
+go install github.com/stubbedev/lys/mail/cmd/lys-mail@latest
+go install github.com/stubbedev/lys/mail/cmd/lys-mail-body@latest
+go install github.com/stubbedev/lys/mail/cmd/lys-mail-client@latest
 go install github.com/stubbedev/lys/splash/cmd/lys-splash@latest
 ```
 
