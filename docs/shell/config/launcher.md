@@ -170,6 +170,17 @@ launcher:
       - ip-address
       - notifications
       - tray
+      - drives
+      - trash
+      - projects
+      - encoding
+      - hashes
+      - generators
+      - timestamps
+      - colors
+      - text-transforms
+      - timers
+      - calculator-history
       - media
       - capture
       - processes

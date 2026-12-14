@@ -1,0 +1,197 @@
+package search
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+
+	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/timers"
+)
+
+// Timers is the shell's timers, stopwatches and reminders
+// (*timers.Service).
+type Timers interface {
+	StartTimer(d time.Duration, label string) timers.Run
+	StartReminder(at time.Time, label string) timers.Run
+	StartStopwatch(label string) timers.Run
+	Running() []timers.Run
+	Cancel(id timers.ID) bool
+	Stop(id timers.ID) bool
+}
+
+// The words starting a timer, a stopwatch and a reminder.
+const (
+	timerWord     = "timer "
+	stopwatchWord = "stopwatch "
+	remindWord    = "remind "
+)
+
+// iconTimer leads every timer row.
+var iconTimer launcher.Icon = launcher.IconName("ld-timer-symbolic")
+
+// TimerAnswer answers `timer 10m tea`, `stopwatch` and `remind 17:00
+// call` (or `remind 30m call`) with starting it. Any other query costs a
+// few comparisons.
+type TimerAnswer struct {
+	timers Timers
+	now    func() time.Time
+}
+
+// NewTimerAnswer starts runs on t, placing reminders by now.
+func NewTimerAnswer(t Timers, now func() time.Time) *TimerAnswer {
+	return &TimerAnswer{timers: t, now: now}
+}
+
+// Spec implements Provider.
+func (*TimerAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
+
+// startRun is an answer's data: the run to start, ending after length
+// or at the time of day, labelled label.
+type startRun struct {
+	kind  timers.Kind
+	span  span
+	label string
+}
+
+// Answer implements Answerer.
+func (a *TimerAnswer) Answer(query string) []Entry {
+	if label, ok := typedArg(query, stopwatchWord); ok {
+		return []Entry{a.entry(startRun{kind: timers.KindStopwatch, label: label}, i18n.T("launcher-timer-start-stopwatch"))}
+	}
+	if rest, ok := typedArg(query, timerWord); ok && rest != "" {
+		length, label, _ := strings.Cut(rest, " ")
+		d, ok := parseLength(length, timerUnits)
+		if !ok {
+			return nil
+		}
+		run := startRun{kind: timers.KindTimer, span: span{length: d, text: length}, label: strings.TrimSpace(label)}
+		return []Entry{a.entry(run, i18n.T("launcher-timer-start-timer", i18n.Str("span", length)))}
+	}
+	if rest, ok := typedArg(query, remindWord); ok && rest != "" {
+		when, label, _ := strings.Cut(rest, " ")
+		s, ok := reminderSpan(when)
+		if !ok {
+			return nil
+		}
+		run := startRun{kind: timers.KindReminder, span: s, label: strings.TrimSpace(label)}
+		return []Entry{a.entry(run, s.title("launcher-timer-remind-in", "launcher-timer-remind-at"))}
+	}
+	return nil
+}
+
+// reminderSpan reads a reminder's 24-hour time of day, or a length.
+func reminderSpan(when string) (span, bool) {
+	if clock, ok := parseTimeOfDay(when); ok {
+		return span{clock: clock, until: true, text: when}, true
+	}
+	d, ok := parseLength(when, timerUnits)
+	return span{length: d, text: when}, ok
+}
+
+func (*TimerAnswer) entry(run startRun, title string) Entry {
+	return Entry{ID: "timer-start", Title: title, Subtitle: run.label, Icon: iconTimer, Data: run}
+}
+
+// Actions implements Provider: the run starts when chosen.
+func (a *TimerAnswer) Actions(e Entry) []Action {
+	d, ok := e.Data.(startRun)
+	if !ok {
+		return nil
+	}
+	return []Action{{Title: e.Title, Icon: "ld-timer-symbolic", Run: func(context.Context) Outcome {
+		switch d.kind {
+		case timers.KindStopwatch:
+			a.timers.StartStopwatch(d.label)
+		case timers.KindReminder:
+			a.timers.StartReminder(d.span.End(a.now()), d.label)
+		case timers.KindTimer:
+			a.timers.StartTimer(d.span.length, d.label)
+		}
+		return Close{}
+	}}}
+}
+
+// RunningTimers lists the timers, stopwatches and reminders running,
+// from two typed letters, with Cancel, and Stop on a stopwatch.
+type RunningTimers struct {
+	timers Timers
+	now    func() time.Time
+}
+
+// NewRunningTimers lists t's runs, timing them by now.
+func NewRunningTimers(t Timers, now func() time.Time) *RunningTimers {
+	return &RunningTimers{timers: t, now: now}
+}
+
+// Spec implements Provider.
+func (*RunningTimers) Spec() Spec { return Spec{Section: SectionTimers, MinQuery: 2} }
+
+// Immediate implements Immediate: the runs are in memory.
+func (*RunningTimers) Immediate() {}
+
+// timerKinds are each kind's name key and the words that find it.
+var timerKinds = map[timers.Kind]struct{ name, keywords string }{
+	timers.KindTimer:     {"launcher-timer-kind-timer", "timer countdown cancel running"},
+	timers.KindReminder:  {"launcher-timer-kind-reminder", "reminder remind alarm cancel running"},
+	timers.KindStopwatch: {"launcher-timer-kind-stopwatch", "stopwatch stop cancel running"},
+}
+
+// Load implements Loader.
+func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
+	running := r.timers.Running()
+	now := r.now()
+	out := make([]Entry, 0, len(running))
+	for _, run := range running {
+		kind := timerKinds[run.Kind]
+		title := run.Label
+		if title == "" {
+			title = i18n.T(kind.name)
+		}
+		var subtitle string
+		switch run.Kind {
+		case timers.KindStopwatch:
+			subtitle = i18n.T("launcher-timer-running-for", i18n.Str("time", timers.FormatDuration(timers.Elapsed(run, now))))
+		case timers.KindReminder:
+			subtitle = i18n.T("launcher-timer-reminds-at", i18n.Str("time", i18n.Shell().Time(run.Ends.In(now.Location()))))
+		case timers.KindTimer:
+			subtitle = i18n.T("launcher-timer-left", i18n.Str("time", timers.FormatDuration(timers.Left(run, now))))
+		}
+		out = append(out, Entry{
+			ID: "timer:" + strconv.FormatUint(uint64(run.ID), 10), Title: title, Subtitle: subtitle,
+			Keywords: i18n.T(kind.name) + " " + kind.keywords, Icon: iconTimer, Data: run,
+		})
+	}
+	publish(out)
+}
+
+// errRunGone is a run that ended or was cancelled since it was listed.
+var errRunGone = errors.New("the timer is no longer running")
+
+// Actions implements Provider: Stop on a stopwatch, and Cancel.
+func (r *RunningTimers) Actions(e Entry) []Action {
+	run, ok := e.Data.(timers.Run)
+	if !ok {
+		return nil
+	}
+	gone := Failed{Summary: i18n.T("launcher-timer-gone"), Err: errRunGone}
+	var out []Action
+	if run.Kind == timers.KindStopwatch {
+		out = append(out, Action{Title: i18n.T("launcher-action-stop-stopwatch"), Icon: "ld-square-symbolic", Run: func(context.Context) Outcome {
+			if !r.timers.Stop(run.ID) {
+				return gone
+			}
+			return Close{}
+		}})
+	}
+	return append(out, Action{Title: i18n.T("launcher-action-cancel-timer"), Icon: "ld-x-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		if !r.timers.Cancel(run.ID) {
+			return gone
+		}
+		return Reload{}
+	}})
+}

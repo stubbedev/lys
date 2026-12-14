@@ -283,3 +283,20 @@ func TestOpenerLeavesWhatNoAppOpensToThePortal(t *testing.T) {
 		t.Errorf("a terminal app without a terminal = %v %v, want handled with the failure", handled, err)
 	}
 }
+
+func TestFileAppsOfferWhatOpensTheFilesType(t *testing.T) {
+	f := newFixture(t)
+	f.app(t, "pyide.desktop", "text/x-python;", "Exec=editor\n")
+	f.Write(t, "run.py", "print(1)\n")
+	apps, err := testResolver().FileApps(filepath.Join(f.Root, "run.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(appIDs(apps), " "); got != "pyide.desktop editor.desktop" {
+		t.Errorf("Open With offers %q, want the script's own app then its parent type's", got)
+	}
+	missing := filepath.Join(f.Root, "gone.py")
+	if _, err := testResolver().FileApps(missing); err == nil || !strings.Contains(err.Error(), missing) {
+		t.Errorf("a missing file = %v, want an error naming it", err)
+	}
+}

@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -19,14 +20,16 @@ type Calculator struct{ d CalculatorDeps }
 
 // CalculatorDeps is what a Calculator answers with: Loader's language
 // and formats, Rates for currencies (nil answers none), Currency reading
-// "kr" and symbols as a currency, Zones placing times, and Now's
-// calendar.
+// "kr" and symbols as a currency, Zones placing times, Now's calendar,
+// and History keeping the answers used.
 type CalculatorDeps struct {
 	Loader   *i18n.Loader
 	Rates    *answer.Rates
 	Currency answer.CurrencyParser
 	Zones    *answer.Zones
 	Now      func() time.Time
+	// History keeps the answers copied or inserted; nil keeps none.
+	History CalculatorHistory
 }
 
 // NewCalculator answers over d.
@@ -74,19 +77,31 @@ func (c *Calculator) Answer(query string) []Entry {
 		return nil
 	}
 	if conv, ok := modes.Convert(q); ok {
-		return []Entry{calcEntry(q, modes.FormatResult(conv.Value), conv.Show(c.d.Loader), q)}
+		return []Entry{c.numberEntry(q, conv.Value, conv.Unit, q)}
 	}
 	v, ok := modes.Eval(q)
 	if !ok {
 		return nil
 	}
-	return []Entry{calcEntry(q, modes.FormatResult(v), modes.ShowResult(c.d.Loader, v), q)}
+	return []Entry{c.numberEntry(q, v, "", q)}
 }
 
-// calcEntry is an answer row showing shown, which continues with value,
-// the plain digits, clock or ISO date a query reads back.
-func calcEntry(q, value, shown, subtitle string) Entry {
-	return Entry{ID: "calc", Title: shown, Subtitle: subtitle, Icon: iconCalc, Data: calcData{value: value, shown: shown, expr: q}}
+// numberEntry is the answer v in unit ("" for none), its digits in the
+// locale's separators.
+func (c *Calculator) numberEntry(q string, v float64, unit, subtitle string) Entry {
+	n := &calcNumber{exact: new(big.Rat).SetFloat64(v), grouped: modes.ShowResult(c.d.Loader, v), unit: unit, withUnit: func(number string) string {
+		return modes.WithUnit(c.d.Loader, number, unit)
+	}}
+	shown := n.grouped
+	if unit != "" {
+		shown = n.withUnit(n.grouped)
+	}
+	return calcEntry(calcData{value: modes.FormatResult(v), shown: shown, expr: q, number: n}, subtitle)
+}
+
+// calcEntry is the answer row of d.
+func calcEntry(d calcData, subtitle string) Entry {
+	return Entry{ID: "calc", Title: d.shown, Subtitle: subtitle, Icon: iconCalc, LargeType: d.shown, Data: d}
 }
 
 func (c *Calculator) answerCurrency(q string) (Entry, bool) {
@@ -105,7 +120,9 @@ func (c *Calculator) answerCurrency(q string) (Entry, bool) {
 	if !ok {
 		return Entry{}, false
 	}
-	value, shown := answer.FormatAmount(v), c.d.Loader.FixedDecimal(v, answer.AmountDecimals(v))
+	grouped := c.d.Loader.FixedDecimal(v, answer.AmountDecimals(v))
+	to := cq.To.String()
+	n := &calcNumber{exact: v, grouped: grouped, unit: to, withUnit: func(number string) string { return number + " " + to }}
 	now := c.d.Now()
 	source := c.d.Loader.Get("launcher-answer-currency-source",
 		i18n.Str("amount", cq.Amount), i18n.Str("from", cq.From.String()), i18n.Str("to", cq.To.String()),
@@ -113,7 +130,7 @@ func (c *Calculator) answerCurrency(q string) (Entry, bool) {
 	if !snap.Fresh(now) {
 		source = c.d.Loader.Get("launcher-answer-currency-stale", i18n.Str("source", source), i18n.Int("days", int64(snap.AgeDays(now))))
 	}
-	return calcEntry(q, value, shown+" "+cq.To.String(), source), true
+	return calcEntry(calcData{value: answer.FormatAmount(v), shown: n.withUnit(grouped), expr: q, number: n}, source), true
 }
 
 // timeEntry shows the time in the locale's hour cycle with its zone's
@@ -134,7 +151,7 @@ func (c *Calculator) timeEntry(q string, t answer.TimeAnswer) Entry {
 	if t.Place != "" {
 		subtitle = c.d.Loader.Get("launcher-answer-time-place", i18n.Str("day", day), i18n.Str("place", t.Place))
 	}
-	return calcEntry(q, clock, shown, subtitle)
+	return calcEntry(calcData{value: clock, shown: shown, expr: q}, subtitle)
 }
 
 // dateEntry shows a day in the locale's words; the value a row copies
@@ -142,29 +159,91 @@ func (c *Calculator) timeEntry(q string, t answer.TimeAnswer) Entry {
 func (c *Calculator) dateEntry(q string, d answer.DateAnswer) Entry {
 	if d.Kind == answer.DateIsSpan {
 		days := strconv.Itoa(d.Days)
-		return calcEntry(q, days, c.d.Loader.Get("launcher-answer-days", i18n.Int("days", int64(d.Days))), q)
+		return calcEntry(calcData{value: days, shown: c.d.Loader.Get("launcher-answer-days", i18n.Int("days", int64(d.Days))), expr: q}, q)
 	}
-	return calcEntry(q, d.Day.Format(time.DateOnly), c.d.Loader.WeekdayDate(d.Day), q)
+	return calcEntry(calcData{value: d.Day.Format(time.DateOnly), shown: c.d.Loader.WeekdayDate(d.Day), expr: q}, q)
 }
 
-type calcData struct{ value, shown, expr string }
+// calcData is an answer: value, the plain digits, clock or ISO date a
+// query reads back; shown, as the row shows it; expr, what was typed;
+// and number, the answer as a number, nil for a time or a date.
+type calcData struct {
+	value, shown, expr string
+	number             *calcNumber
+}
 
-// Actions implements Provider.
+// calcNumber is a numeric answer: exact, its digits in the locale's
+// separators as grouped, its unit ("" for none) and how a number is
+// written with it.
+type calcNumber struct {
+	exact    *big.Rat
+	grouped  string
+	unit     string
+	withUnit func(number string) string
+}
+
+// copyVariant is one way of copying an answer: its title's key and the
+// text it copies.
+type copyVariant struct{ key, text string }
+
+// calcPrecisions are the decimals Copy with Precision offers.
+const calcPrecisions = 6
+
+// Actions implements Provider: Copy Result, then each way of copying it
+// that reads differently (without its unit, without separators, the
+// number alone), Copy with Precision, the whole equation, Insert and
+// Continue with Result. Each copy or insert keeps the answer in the
+// calculator history.
 func (c *Calculator) Actions(e Entry) []Action {
 	d, ok := e.Data.(calcData)
 	if !ok {
 		return nil
 	}
-	actions := []Action{copyAction(c.d.Loader.Get("launcher-action-copy-result"), d.shown)}
-	if d.value != d.shown {
-		actions = append(actions, copyAction(c.d.Loader.Get("launcher-action-copy-number"), d.value))
+	calc := Calculation{Expression: d.expr, Shown: d.shown, Value: d.value}
+	l := c.d.Loader
+	variants := []copyVariant{{"launcher-action-copy-result", d.shown}}
+	if n := d.number; n != nil && n.unit != "" {
+		variants = append(variants,
+			copyVariant{"launcher-action-copy-without-unit", n.grouped},
+			copyVariant{"launcher-action-copy-without-separators", n.withUnit(d.value)},
+		)
+	}
+	variants = append(variants, copyVariant{"launcher-action-copy-number", d.value})
+	var actions []Action
+	seen := make(map[string]bool, len(variants))
+	for _, v := range variants {
+		if seen[v.text] {
+			continue
+		}
+		seen[v.text] = true
+		actions = append(actions, recordedCopy(c.d.History, l.Get(v.key), v.text, calc))
+	}
+	if n := d.number; n != nil {
+		actions = append(actions, Action{Title: l.Get("launcher-action-copy-precision"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+			return Push{Level: c.precisionLevel(n, calc)}
+		}})
 	}
 	return append(actions,
-		copyAction(c.d.Loader.Get("launcher-action-copy-equation"), d.expr+" = "+d.shown),
-		Action{Title: c.d.Loader.Get("launcher-action-continue"), Icon: "ld-corner-down-left-symbolic", Run: func(context.Context) Outcome {
+		recordedCopy(c.d.History, l.Get("launcher-action-copy-equation"), d.expr+" = "+d.shown, calc),
+		recordedAction(c.d.History, l.Get("launcher-action-type"), "ld-keyboard-symbolic", calc, Type{Text: d.shown}),
+		Action{Title: l.Get("launcher-action-continue"), Icon: "ld-corner-down-left-symbolic", Run: func(context.Context) Outcome {
 			return SetQuery{Text: d.value}
 		}},
 	)
+}
+
+// precisionLevel lists n rounded to 0 through calcPrecisions decimals,
+// plain digits, each copied on Enter.
+func (c *Calculator) precisionLevel(n *calcNumber, calc Calculation) *Level {
+	rows := make([]Entry, 0, calcPrecisions+1)
+	for places := range calcPrecisions + 1 {
+		text := n.exact.FloatString(places)
+		rows = append(rows, Entry{
+			ID: "precision:" + strconv.Itoa(places), Title: text, Subtitle: c.d.Loader.Get("launcher-answer-decimals", i18n.Int("places", int64(places))),
+			Icon: iconCalc, LargeType: text, Data: recordedCopy(c.d.History, c.d.Loader.Get("launcher-action-copy"), text, calc),
+		})
+	}
+	return &Level{Title: c.d.Loader.Get("launcher-action-copy-precision"), Placeholder: c.d.Loader.Get("launcher-placeholder-filter"), Providers: []Provider{&fixedProvider{entries: rows}}}
 }
 
 // Web is the fallback at the bottom of every list: search the web for

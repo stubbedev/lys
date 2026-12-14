@@ -178,15 +178,10 @@ func (s *Scripts) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	return []Action{
-		{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
-			return s.next(ctx, sc, nil)
-		}},
-		{Title: i18n.T("launcher-action-reveal"), Icon: "ld-folder-open-symbolic", Run: func(context.Context) Outcome {
-			return s.env.open(i18n.T("launcher-action-reveal"), filepath.Dir(sc.Path))
-		}},
-		copyAction(i18n.T("launcher-action-copy-path"), sc.Path),
-	}
+	run := Action{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+		return s.next(ctx, sc, nil)
+	}}
+	return append(append([]Action{run}, s.env.revealAction(sc.Path)...), copyAction(i18n.T("launcher-action-copy-path"), sc.Path))
 }
 
 // next asks for the next missing argument, or runs the script.

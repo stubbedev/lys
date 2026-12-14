@@ -75,6 +75,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sounds"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
+	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/layering"
@@ -439,6 +440,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.ctx.Hyprland = hypr
 	if s.system != nil {
 		s.ctx.Network = network.NewOn(s.system)
+		s.ctx.Drives = udisks.New(s.system)
 		s.ctx.PowerProfiles = powerprofiles.NewOn(s.system)
 	}
 	s.backlights = backlights

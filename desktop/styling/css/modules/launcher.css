@@ -98,3 +98,7 @@ row:hover > .launcher-search-row,
 .launcher-wallpaper-name {
   color: var(--fg-muted);
 }
+
+.launcher-large-type {
+  background-color: color-mix(in srgb, var(--palette-bg) 88%, transparent);
+}

@@ -64,6 +64,9 @@ func (c *Clipboard) read() []Entry {
 		if e.Pinned {
 			entries[i].Hint = i18n.T("launcher-clipboard-pinned")
 		}
+		if e.Kind() == clipboard.KindText && e.Size() <= largeTypeMaxBytes {
+			entries[i].LargeType = string(e.Bytes())
+		}
 		if c.previews {
 			entries[i].Preview = modes.EntryPreview(c.history, e)
 		}
@@ -303,7 +306,7 @@ type picker struct {
 // PickerLevels are the levels of the pickers with nothing to configure;
 // a nil one leaves its row out.
 type PickerLevels struct {
-	Emoji, Characters, Vault, Bookmarks, Visited, Processes func() *Level
+	Emoji, Characters, Vault, Bookmarks, Visited, Processes, Calculations func() *Level
 }
 
 // NewPickers builds the rows for what is available: the Clipboard
@@ -336,6 +339,9 @@ func NewPickers(clipboard *Clipboard, levels PickerLevels) *Pickers {
 	}
 	if levels.Processes != nil {
 		p.items = append(p.items, picker{"processes", i18n.T("launcher-picker-processes"), "end task terminate force quit stop", "ld-activity-symbolic", levels.Processes})
+	}
+	if levels.Calculations != nil {
+		p.items = append(p.items, picker{"calculations", i18n.T("launcher-picker-calculator-history"), "calculator calculations answers results history maths", "ld-history-symbolic", levels.Calculations})
 	}
 	return p
 }

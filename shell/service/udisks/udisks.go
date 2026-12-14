@@ -218,6 +218,19 @@ func (c *Client) Mount(ctx context.Context, object dbus.ObjectPath) (string, err
 	return at, nil
 }
 
+// Unmount unmounts the filesystem on object everywhere it is mounted.
+// A filesystem in use is ErrBusy.
+func (c *Client) Unmount(ctx context.Context, object dbus.ObjectPath) error {
+	err := c.conn.Object(BusName, object).CallWithContext(ctx, FilesystemIface+".Unmount", 0, noOptions).Err
+	if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == ErrDeviceBusy {
+		return fmt.Errorf("udisks: unmounting %s: %w: %w", object, ErrBusy, err)
+	}
+	if err != nil {
+		return fmt.Errorf("udisks: unmounting %s: %w", object, err)
+	}
+	return nil
+}
+
 // Unlock unlocks the encrypted container on object with passphrase and
 // reports its cleartext device. The passphrase goes to the bus straight
 // from the slice, which is zeroed once the call is answered.
@@ -239,12 +252,8 @@ func (c *Client) Unlock(ctx context.Context, object dbus.ObjectPath, passphrase 
 // filesystem in use is ErrBusy and leaves the drive as it is.
 func (c *Client) Eject(ctx context.Context, v Volume) error {
 	if v.Mounted() {
-		err := c.conn.Object(BusName, v.Object).CallWithContext(ctx, FilesystemIface+".Unmount", 0, noOptions).Err
-		if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == ErrDeviceBusy {
-			return fmt.Errorf("udisks: unmounting %s: %w: %w", v.Object, ErrBusy, err)
-		}
-		if err != nil {
-			return fmt.Errorf("udisks: unmounting %s: %w", v.Object, err)
+		if err := c.Unmount(ctx, v.Object); err != nil {
+			return err
 		}
 	}
 	if v.container != noObject {

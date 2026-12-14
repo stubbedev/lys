@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -35,6 +36,9 @@ type FilesConfig struct {
 	Previews bool
 	// Send sends a file by mail; nil offers no Send by Mail.
 	Send SendByMail
+	// Hash is the actions copying a file's hashes (FileHashActions); nil
+	// offers none.
+	Hash func(path string) []Action
 }
 
 // Files searches the recent files and the shell's file index, and
@@ -66,10 +70,17 @@ func (f *Files) Load(ctx context.Context, publish func([]Entry)) { f.LoadStaged(
 // when its first walk ends if it had not. Only the session's end before
 // that cuts it short.
 func (f *Files) LoadStaged(session context.Context, publish func([]Entry)) bool {
-	ticks, stop := f.cfg.Index.Changes()
+	return loadIndex(session, f.cfg.Index, func(snap *fileindex.Snapshot) { publish(f.entries(snap)) })
+}
+
+// loadIndex hands show the index as it stands, and once more when its
+// first walk ends if it had not, reporting whether the session's end cut
+// that short.
+func loadIndex(session context.Context, index FileIndex, show func(*fileindex.Snapshot)) bool {
+	ticks, stop := index.Changes()
 	defer stop()
-	snap := f.cfg.Index.Snapshot()
-	publish(f.entries(snap))
+	snap := index.Snapshot()
+	show(snap)
 	for !snap.Ready {
 		select {
 		case <-session.Done():
@@ -79,8 +90,8 @@ func (f *Files) LoadStaged(session context.Context, publish func([]Entry)) bool 
 				return false
 			}
 		}
-		snap = f.cfg.Index.Snapshot()
-		publish(f.entries(snap))
+		snap = index.Snapshot()
+		show(snap)
 	}
 	return true
 }
@@ -234,29 +245,69 @@ func (f *Files) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	parent := filepath.Dir(d.path)
 	open := Action{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		if gone := pathGone(d.path); gone != nil {
+			return gone
+		}
 		return f.env.open(i18n.T("launcher-action-open"), d.path)
 	}}
-	reveal := Action{Title: i18n.T("launcher-action-reveal"), Icon: "ld-folder-open-symbolic", Run: func(context.Context) Outcome {
-		return f.env.open(i18n.T("launcher-action-reveal"), parent)
-	}}
-	terminalAt := parent
+	terminalAt := filepath.Dir(d.path)
 	if d.dir {
 		terminalAt = d.path
 	}
 	terminal := Action{Title: i18n.T("launcher-action-open-terminal-here"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
-		return f.env.inTerminal(i18n.T("launcher-action-open-terminal-here"), "sh", "-c", `cd "$1" && exec "${SHELL:-sh}"`, "sh", terminalAt)
+		return f.env.terminalAt(i18n.T("launcher-action-open-terminal-here"), terminalAt)
 	}}
-	actions := []Action{
-		open, reveal, terminal,
+	actions := append([]Action{open}, f.env.revealAction(d.path)...)
+	if f.env.FileApps != nil && !d.dir {
+		actions = append(actions, f.openWith(d.path))
+	}
+	actions = append(actions,
+		terminal,
 		copyAction(i18n.T("launcher-action-copy-path"), d.path),
 		copyAction(i18n.T("launcher-action-copy-name"), filepath.Base(d.path)),
+	)
+	if f.cfg.Hash != nil && !d.dir {
+		actions = append(actions, f.cfg.Hash(d.path)...)
 	}
 	if f.cfg.Send != nil && !d.dir {
 		actions = append(actions, f.cfg.Send([]string{d.path}))
 	}
 	return actions
+}
+
+// openWith is Open With…: a level of the apps that open path, read as
+// it is chosen.
+func (f *Files) openWith(path string) Action {
+	title := i18n.T("launcher-action-open-with")
+	return Action{Title: title, Icon: "ld-app-window-symbolic", Run: func(context.Context) Outcome {
+		if gone := pathGone(path); gone != nil {
+			return gone
+		}
+		apps, err := f.env.FileApps(path)
+		if err != nil {
+			return failed(title, err)
+		}
+		name := filepath.Base(path)
+		if len(apps) == 0 {
+			return Stay{Message: i18n.T("launcher-open-with-none", i18n.Str("name", name))}
+		}
+		entries := make([]Entry, len(apps))
+		for i, app := range apps {
+			entries[i] = Entry{ID: strconv.Itoa(i), Title: app.Name, Icon: appIcon(app.Icon, appFallbackIcon), Data: Action{
+				Title: app.Name, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+					if gone := pathGone(path); gone != nil {
+						return gone
+					}
+					if err := app.Open(); err != nil {
+						return failed(app.Name, err)
+					}
+					return Close{}
+				},
+			}}
+		}
+		return Push{Level: &Level{Title: name, Placeholder: title, Providers: []Provider{&fixedProvider{entries: entries}}}}
+	}}
 }
 
 // Markable implements Marker: a file, not a folder, while files can be

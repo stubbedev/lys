@@ -28,6 +28,9 @@ type panelFrame struct {
 	target func(out render.Rect) (w, h int)
 	// place is where a panel of a size goes in an output.
 	place func(out render.Rect, w, h int) render.Rect
+	// large is Large Type over the whole output, nil for a frame that
+	// shows none.
+	large *largeType
 }
 
 func newPanelFrame(sheet *widget.Stylesheet, content *widget.Box, size widget.Size, win func() Window) *panelFrame {
@@ -96,8 +99,11 @@ func (f *panelFrame) layer(output *app.Output, translucent bool, in panelInput) 
 type panelRoot struct {
 	widget.Base
 	f    *panelFrame
-	kids [1]widget.Widget
+	kids [2]widget.Widget
 }
+
+// largeShown reports Large Type covering the output.
+func (r *panelRoot) largeShown() bool { return r.f.large != nil && r.f.large.shown() }
 
 func (r *panelRoot) bounds() render.Rect { return r.Bounds() }
 
@@ -113,6 +119,9 @@ func (r *panelRoot) Arrange(rect render.Rect) {
 		r.f.motion.snapSize(r.f.target(rect))
 	}
 	widget.ArrangeOwn(r.f.box, r.f.motion.shownRect(rect))
+	if r.largeShown() {
+		r.f.large.arrange(rect)
+	}
 	widget.SetParents(r, r.Children()...)
 }
 
@@ -124,15 +133,28 @@ func (r *panelRoot) ArrangeRoot(rect render.Rect) { r.Arrange(rect) }
 func (r *panelRoot) Paint(cv *render.Canvas) {
 	if alpha := r.f.motion.paintAlpha(); alpha < 1 {
 		prev := cv.PushAlpha(alpha)
-		widget.PaintChild(cv, r.f.box)
+		r.paintChildren(cv)
 		cv.PopAlpha(prev)
 		return
 	}
-	widget.PaintChild(cv, r.f.box)
+	r.paintChildren(cv)
 }
 
-// Children is the panel.
-func (r *panelRoot) Children() []widget.Widget { r.kids[0] = r.f.box; return r.kids[:] }
+func (r *panelRoot) paintChildren(cv *render.Canvas) {
+	for _, w := range r.Children() {
+		widget.PaintChild(cv, w)
+	}
+}
+
+// Children is the panel, and Large Type over it while it shows.
+func (r *panelRoot) Children() []widget.Widget {
+	r.kids[0] = r.f.box
+	if !r.largeShown() {
+		return r.kids[:1]
+	}
+	r.kids[1] = r.f.large.box
+	return r.kids[:]
+}
 
 // AppendChildren appends Children onto buf, the buffered tree walks' form.
 func (r *panelRoot) AppendChildren(buf []widget.Widget) []widget.Widget {
@@ -142,12 +164,18 @@ func (r *panelRoot) AppendChildren(buf []widget.Widget) []widget.Widget {
 // BackdropRegion is what the compositor blurs: the panel's rounded box as
 // it shows this frame, never the output around it.
 func (r *panelRoot) BackdropRegion() []render.Rect {
+	if r.largeShown() {
+		return []render.Rect{r.Bounds()}
+	}
 	return render.RoundedRectRegion(r.f.box.Bounds(), widget.CornerRadii(r.f.box))
 }
 
 // HitTest is the panel's, else the root itself: a press to dismiss
 // with.
 func (r *panelRoot) HitTest(p widget.Point) widget.Widget {
+	if r.largeShown() {
+		return r.HitLeaf(r, p)
+	}
 	if hit := r.f.box.HitTest(p); hit != nil {
 		return hit
 	}

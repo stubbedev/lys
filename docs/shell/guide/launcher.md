@@ -27,10 +27,18 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Applications | Desktop entries; desktop actions are in the actions panel |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango; minimized windows too. See [Windows and workspaces](#windows-and-workspaces) |
 | Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
-| Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder |
+| Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder. The actions panel offers **Reveal in Files** and, on a file, **Open With…**. See [Drives, trash and projects](#drives-trash-and-projects) |
 | Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
 | Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
-| Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates) |
+| Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates). The actions panel copies an answer in each way it reads. See [Copying answers and Calculator History](#copying-answers-and-calculator-history) |
+| Calculator history | `Calculator History` lists the answers copied or inserted, searchable. See [Copying answers and Calculator History](#copying-answers-and-calculator-history) |
+| Encoding | `base64 …`, `url …` and `hex …` encoded, and decoded when the text decodes; `jwt …` shows a token's header and claims, never verified. See [Developer and text tools](#developer-and-text-tools) |
+| Hashes | `sha256 …`, `sha512 …`, `sha1 …` and `md5 …` of the typed text; **Copy SHA-256** and **Copy MD5** in a file's actions panel |
+| Generators | `uuid` and `password` (or `password 32`) drawn fresh; `Enter` copies the value shown |
+| Timestamps | A Unix time (ten digits, or thirteen in milliseconds, or `unix …`; `unix` alone for now) or an ISO date with a time, shown in the other forms in UTC and the local zone |
+| Colors | `#ff8800`, `rgb(255, 136, 0)` or `oklch(73% 0.18 56)` in Hex, RGB, HSL and OKLCH, a swatch and the contrast against the theme's background in the pane |
+| Text transforms | `upper`, `lower`, `title`, `snake`, `kebab`, `camel`, `json`, `minify`, `trim` and `sort` of the text after the word, or alone of the clipboard's newest text |
+| Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
 | System | Lock, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
 | Compositor commands | From two typed letters, lys-wm's **Overview**, **Overview of All Workspaces**, **Overview of This App**, **Zoom In**, **Zoom Out** and **Reset Zoom** |
 | Keybindings | From two typed letters, the compositor's binds, found by chord or action. See [Keybindings](#keybindings) |
@@ -58,6 +66,9 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Bluetooth | From two typed letters, the paired devices with their battery |
 | Notifications | From two typed letters, the notification history by app, summary and body, newest first, and **Clear All Notifications** |
 | Tray | From two typed letters, every tray item's menu entries as `App › Submenu › Entry`, and each tray item |
+| Drives | From two typed letters, the removable drives, mounted or not: **Open in Files**, **Mount** or **Unmount**, **Eject**. See [Drives, trash and projects](#drives-trash-and-projects) |
+| Trash | From two typed letters, **Empty Trash** while the trash holds anything; it asks for a second Enter |
+| Projects | From two typed letters, the folders of the [file index](#file-index) that hold a `.git`; `Enter` opens a terminal in one |
 | Processes | `Kill Process` lists your processes, largest first; ending one asks for a second Enter. The compositor and the shell are not listed |
 | Script commands | See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
@@ -82,6 +93,7 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 | `Esc` | Back one level, then close |
 | `Backspace` | In an empty field, back one level |
 | `Ctrl+Backspace` | Forget a clipboard row |
+| `Ctrl+L` | Large Type: the row's text across the whole screen, wrapped and as large as fits; any key or a click dismisses it. On a calculator answer, a text tool's answer, a clipboard text, a snippet or a contact's phone number |
 | `Shift+Space` | Quick Look the selected file or copied picture (the `quick-look` action in `launcher.keybindings`) |
 | `Space`, in an empty field | Quick Look, as `Shift+Space` |
 
@@ -103,6 +115,26 @@ The footer shows what `Enter` and `Ctrl+Enter` do. Right-click a row for its act
 - Rates are fetched at most once a day, never while typing, into `$XDG_CACHE_HOME/lys-shell/fx.xml`. Offline, the cached rates are used and their age shown. `launcher.search.currency-rates: false` stops fetching.
 - Zone abbreviations are fixed offsets (`PST` is always UTC−8); `PT`, `MT`, `CT` and `ET` follow daylight saving. Cities and IANA names work too. A time without a zone is local.
 - Adding months keeps to the month's end: January 31 plus one month is the last day of February.
+
+## Copying answers and Calculator History
+
+`Enter` on an answer copies it as shown. The actions panel (`Ctrl+K`) offers each way of copying it that reads differently: **Copy Result** with its unit and the locale's thousands separators, **Copy Without Unit**, **Copy Without Separators**, **Copy Number** (the plain digits a query reads back), **Copy with Precision…** (a level of the answer rounded to 0 through 6 decimals), **Copy Equation** (the whole expression and its answer), **Insert** into the window the panel leaves, and **Continue with Result**.
+
+An answer copied or inserted is kept in `$XDG_STATE_HOME/lys-shell/launcher-calculator-history.json`, the newest hundred, once each. **Calculator History** lists them, searchable by expression and answer; **Copy** copies one again and **Use in New Calculation** goes back to the search with the answer typed. The file is read once, the first time the history is used.
+
+## Developer and text tools
+
+Each tool answers only when the query starts with its word, computed in the shell; nothing leaves the machine, and a query that is no tool's costs nothing. `Enter` copies a tool's answer; the actions panel can also **Insert** it, and `Ctrl+L` shows it in Large Type.
+
+- `jwt` decodes the header and the claims of a compact JSON Web Token (RFC 7515 §7.1). The signature is **not verified**: the rows and the pane say so, and anyone can write such claims.
+- A decoded `base64`, `url` or `hex` row appears only when the text decodes to readable text. `base64` reads the standard and the URL-safe alphabets, padded or not.
+- `password` draws every character class, 20 characters unless a length from 5 to 128 follows. The value stays the same while the query does.
+- A color's pane shows its swatch, whether sRGB holds an `oklch()` color (one outside is shown clipped), and its WCAG 2.x contrast against the theme's background with the level it meets: AAA from 7:1, AA from 4.5:1, AA for large text from 3:1.
+- A transform word alone works on the clipboard's newest entry when it is text, up to 64 KiB.
+
+## Timers and reminders
+
+`timer 10m tea` (lengths in `h`, `m` and `s`, as `1h30m` or `90s`), `stopwatch` and `remind 17:00 call` (a 24-hour time, the next one to come, or a length as `remind 45m stretch`) start when chosen. A timer and a reminder end in a notification; a stopwatch runs until **Stop**, whose notification says how long it ran. From two typed letters, the running ones are listed with the time left or run: **Cancel** (`Ctrl+Backspace`) ends one without a notification, and one that ended meanwhile says so. They are timed by the wall clock, so a reminder fires on time across a suspend, and they last as long as the shell does.
 
 ## Preview pane
 
@@ -227,6 +259,18 @@ The Tray source lists each [tray](/shell/config/modules/systray) item's menu ent
 
 Each source reads its service once as the panel opens, and the tray's menus again only when an app says its menu changed; typing reads nothing. A service that is not running offers no rows and no error.
 
+## Drives, trash and projects
+
+The Drives source lists the filesystems on removable drives that UDisks2 sees, mounted or not, with their size and where they are mounted. `Enter` opens one in Files, mounting it first; the actions panel offers **Mount** or **Unmount**, and **Eject**, which unmounts it and powers the drive off so it can be unplugged. A drive that cannot be unmounted because a program holds files on it says which programs, by the command names of the processes whose working directory or open files are on it. A locked encrypted drive is unlocked from Files.
+
+The Trash source offers **Empty Trash** while the trash, in the home folder and on every mounted drive, holds anything, with how many items; it asks for a second Enter, and says so when the trash was emptied meanwhile.
+
+The Projects source lists the folders of the [file index](#file-index) that hold a git repository (a `.git` folder, or the `.git` file of a worktree or submodule), each under the folder it is in. `Enter` opens a terminal in the project; the actions panel offers **Open in Editor**, which runs `$VISUAL`, else `$EDITOR`, on the project in the terminal and says so when neither is set, **Open in Files** and **Copy Path**. The projects are found again only once the index changes.
+
+On a file row, **Reveal in Files** shows the file selected in its folder in the file manager, through `org.freedesktop.FileManager1`'s `ShowItems`, and **Open With…** lists the apps that open the file's type, its default first, to open it in one.
+
+Each source reads its service once as the panel opens, never as you type; a service that is not running offers no rows and no error. A drive, project or file gone since it was listed says so instead of acting.
+
 ## Clipboard history
 
 The shell keeps what you copy in memory, up to [`clipboard.history-mib`](/shell/config/clipboard). A selection marked secret by a password manager is never kept.
@@ -269,7 +313,7 @@ launcher:
 
 ## File index
 
-lys-shell keeps one index of file names for the search panel and combi's file search, opened the first time either asks for files and kept for the shell's lifetime. It is walked once, breadth first from each root (default: home), at most 50,000 entries and 8 levels, on one filesystem, skipping hidden names, the names a folder's `.hidden` file lists and `node_modules`, `vendor`, `target`, `build`, `dist`, `venv`, `__pycache__` and `result`; after that it follows every indexed folder through inotify, so a file created, renamed or deleted shows in the next search without a walk. Recent files from `recently-used.xbel` rank higher. Set `launcher.search.file-roots` when the home directory is too large to index fully, and `launcher.search.file-exclude` for more folder names to skip.
+lys-shell keeps one index of file names for the search panel's files and projects and combi's file search, opened the first time either asks for files and kept for the shell's lifetime. It is walked once, breadth first from each root (default: home), at most 50,000 entries and 8 levels, on one filesystem, skipping hidden names, the names a folder's `.hidden` file lists and `node_modules`, `vendor`, `target`, `build`, `dist`, `venv`, `__pycache__` and `result`; after that it follows every indexed folder through inotify, so a file created, renamed or deleted shows in the next search without a walk. Recent files from `recently-used.xbel` rank higher. Set `launcher.search.file-roots` when the home directory is too large to index fully, and `launcher.search.file-exclude` for more folder names to skip.
 
 ## Configuration
 

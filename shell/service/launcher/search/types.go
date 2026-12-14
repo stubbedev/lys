@@ -33,6 +33,9 @@ const (
 	SectionBluetooth
 	SectionNotifications
 	SectionTray
+	SectionTimers
+	SectionDrives
+	SectionProjects
 	SectionKeybindings
 	SectionLinks
 	SectionBrowser
@@ -54,7 +57,8 @@ var sectionKeys = [sectionCount]string{
 	SectionAnswer: "launcher-section-answer", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
 	SectionWindows: "launcher-section-windows", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
 	SectionAudio: "launcher-section-audio", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
-	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray", SectionKeybindings: "launcher-section-keybindings",
+	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
+	SectionTimers: "launcher-section-timers", SectionDrives: "launcher-section-drives", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
@@ -64,7 +68,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionDrives: 5, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 }
 
@@ -124,8 +128,23 @@ type Entry struct {
 	Rank int
 	// Preview is the row's side pane.
 	Preview launcher.Preview
+	// LargeType is the text Large Type (Ctrl+L) shows across the screen,
+	// at most largeTypeMaxBytes; "" for a row with none.
+	LargeType string
 	// Data is the provider's own, for Actions.
 	Data any
+}
+
+// largeTypeMaxBytes bounds a row's Large Type: more is no longer read
+// across a room.
+const largeTypeMaxBytes = 4096
+
+// largeType is text as a row's LargeType: "" past largeTypeMaxBytes.
+func largeType(text string) string {
+	if len(text) > largeTypeMaxBytes {
+		return ""
+	}
+	return text
 }
 
 // Action is one thing to do with a row. Run happens on the engine
@@ -201,6 +220,9 @@ type (
 	Paste struct{}
 	// SetQuery replaces the search field's text.
 	SetQuery struct{ Text string }
+	// RootQuery goes back to the root level and replaces its search
+	// field's text.
+	RootQuery struct{ Text string }
 	// Push enters a level; Esc comes back.
 	Push struct{ Level *Level }
 	// Replace swaps the current level for another.

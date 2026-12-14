@@ -2,6 +2,7 @@ package opener
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"path/filepath"
@@ -219,6 +220,16 @@ func (r Resolver) Apps(mimeType string) []desktopentry.App {
 		order = r.associate(t, blocked, order)
 	}
 	return r.appsAt(order)
+}
+
+// FileApps is Apps for the file at path, by the type its name and
+// contents give it: what a file's Open With offers.
+func (r Resolver) FileApps(path string) ([]desktopentry.App, error) {
+	mimeType, err := r.mime.TypeOfFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("opener: the apps that open %s: %w", path, err)
+	}
+	return r.Apps(mimeType), nil
 }
 
 // AppsBesides is Apps without the app whose window and desktop entry

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -94,6 +95,10 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	win, err := s.d.Open(p.v.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
 		keys: p.keyCaptured,
 		outside: func() {
+			if p.v.large.shown() {
+				p.hideLargeType()
+				return
+			}
 			if p.v.ql.shown() {
 				p.v.ql.close()
 				return
@@ -126,7 +131,7 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	} else {
 		deps := s.d.Search()
 		deps.Sources = s.sources
-		if slices.Contains(cfg.Launcher.Search.Providers, config.SearchFiles) {
+		if slices.ContainsFunc(cfg.Launcher.Search.Providers, readsFileIndex) {
 			deps.Files = s.files.get(cfg.Launcher.Search)
 		}
 		root = search.NewRoot(cfg.Launcher.Search, cfg.Power, deps, s.d.Home)
@@ -144,6 +149,11 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	p.v.Entry.SetPlaceholder(root.Placeholder)
 	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, OpenFrecency: openFrecency, Sink: panelSink{p}, Deliver: s.d.Invoke})
 	p.v.motion.open(cfg.Animations)
+}
+
+// readsFileIndex reports a source that reads the shell's file index.
+func readsFileIndex(p config.LauncherSearchProvider) bool {
+	return p == config.SearchFiles || p == config.SearchProjects
 }
 
 // panelViewsFor is the views kept from the last panel, unless the config
@@ -421,6 +431,12 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 	if p.closing || p.eng == nil {
 		return false
 	}
+	if p.v.large.shown() {
+		if !xkb.KeysymIsModifier(press.Sym) {
+			p.hideLargeType()
+		}
+		return true
+	}
 	if p.v.ql.shown() && quickLookCaptured(press, p.quickLook, p.v.ql.close, p.move) {
 		return true
 	}
@@ -454,6 +470,8 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		}
 	case panelMark:
 		p.toggleMark()
+	case panelLargeType:
+		return p.showLargeType()
 	case panelBack:
 		p.eng.Back()
 	case panelBackspace:
@@ -474,6 +492,25 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		}
 	}
 	return true
+}
+
+// showLargeType shows the selected row's text in Large Type, and
+// reports whether there was any to show.
+func (p *panel) showLargeType() bool {
+	row, ok := p.selected()
+	if !ok || row.Entry.LargeType == "" {
+		return false
+	}
+	p.v.large.show(row.Entry.LargeType)
+	p.v.root.InvalidateLayout()
+	return true
+}
+
+// hideLargeType takes Large Type off the screen, the panel under it as
+// it was.
+func (p *panel) hideLargeType() {
+	p.v.large.show("")
+	p.v.root.InvalidateLayout()
 }
 
 // showActions enters the actions panel of the rows marked, or of row
@@ -698,6 +735,7 @@ const (
 	panelDelete
 	panelNumber
 	panelMark
+	panelLargeType
 )
 
 type panelKey struct {
@@ -720,6 +758,7 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"BackSpace":         {do: panelBackspace},
 		"Control+BackSpace": {do: panelDelete},
 		"Shift+Return":      {do: panelMark},
+		"Control+l":         {do: panelLargeType},
 	}
 	for i := 1; i <= 9; i++ {
 		table["Control+"+strconv.Itoa(i)] = panelKey{do: panelNumber, n: i}
@@ -759,6 +798,9 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		}
 		if _, ok := row.Mark(); ok {
 			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T(markHintKey(p.marked(row)))})
+		}
+		if row.Entry.LargeType != "" {
+			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+L", Does: i18n.T("launcher-footer-large-type")})
 		}
 	case !ok && p.frame.CanSubmit && p.frame.SubmitTitle != "":
 		hints = append(hints, launcherview.FooterHint{Key: "Enter", Does: p.frame.SubmitTitle})

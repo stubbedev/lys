@@ -41,7 +41,7 @@ func parseSpan(text string) (span, bool) {
 	if rest, ok := typedArg(text, spanFor); ok {
 		length = rest
 	}
-	d, ok := parseLength(length)
+	d, ok := parseLength(length, spanUnits)
 	return span{length: d, text: length}, ok
 }
 
@@ -54,14 +54,24 @@ func (s span) title(forKey, untilKey string) string {
 	return i18n.T(forKey, i18n.Str("span", s.text))
 }
 
-// parseLength reads `1h30m`, `45m` or `2h`: at most one hours part, then
-// at most one minutes part, adding up to more than nothing.
-func parseLength(text string) (time.Duration, bool) {
+// lengthUnit is a unit a typed length counts in: its letter and size.
+type lengthUnit struct {
+	unit byte
+	each time.Duration
+}
+
+// The units of a span's length, and of a timer's, which counts seconds
+// too.
+var (
+	spanUnits  = []lengthUnit{{'h', time.Hour}, {'m', time.Minute}}
+	timerUnits = []lengthUnit{{'h', time.Hour}, {'m', time.Minute}, {'s', time.Second}}
+)
+
+// parseLength reads a length in units, largest first, each at most once
+// as a number and its letter (`1h30m`, `45m`, `2h`), adding up to more
+// than nothing.
+func parseLength(text string, units []lengthUnit) (time.Duration, bool) {
 	var total time.Duration
-	units := []struct {
-		unit byte
-		each time.Duration
-	}{{'h', time.Hour}, {'m', time.Minute}}
 	for _, u := range units {
 		at := strings.IndexByte(text, u.unit)
 		if at < 0 {

@@ -158,11 +158,15 @@ type Conversion struct {
 // Show is the result as a person in l's locale reads it: ShowResult's
 // digits, then the unit spaced as the locale spaces one, a degree sign
 // without a space before it.
-func (c Conversion) Show(l *i18n.Loader) string {
-	if strings.HasPrefix(c.Unit, "°") {
-		return ShowResult(l, c.Value) + c.Unit
+func (c Conversion) Show(l *i18n.Loader) string { return WithUnit(l, ShowResult(l, c.Value), c.Unit) }
+
+// WithUnit is number followed by unit, spaced as l's locale spaces one,
+// a degree sign without a space before it.
+func WithUnit(l *i18n.Loader, number, unit string) string {
+	if strings.HasPrefix(unit, "°") {
+		return number + unit
 	}
-	return l.WithUnit(ShowResult(l, c.Value), c.Unit)
+	return l.WithUnit(number, unit)
 }
 
 // conversionWords separate the quantity from the unit wanted.

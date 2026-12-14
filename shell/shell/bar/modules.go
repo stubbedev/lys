@@ -47,6 +47,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
+	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -115,6 +116,9 @@ type ModuleContext struct {
 	// directory is unknown.
 	Lyrics    *lyrics.Service
 	Bluetooth bluetooth.Source
+	// Drives is UDisks2 on the system bus, which the launcher's drives
+	// source mounts and ejects through; nil without a system bus.
+	Drives *udisks.Client
 	// btShown counts the open bluetooth dropdowns, which the pairing
 	// notifier stays quiet for.
 	btShown       *btShown

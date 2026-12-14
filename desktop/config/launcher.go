@@ -385,6 +385,28 @@ const (
 	SearchNotifications LauncherSearchProvider = "notifications"
 	// Tray apps' menu entries, `App › Submenu › Entry`, and each tray item's Activate and Secondary Activate.
 	SearchTray LauncherSearchProvider = "tray"
+	// Removable drives and phones: Open in Files, Mount, Unmount and Eject, naming what holds a busy drive.
+	SearchDrives LauncherSearchProvider = "drives"
+	// Empty Trash, asking first, and Open Trash.
+	SearchTrash LauncherSearchProvider = "trash"
+	// Git projects under the file roots: open in the terminal or the editor, in Files, or copy the path.
+	SearchProjects LauncherSearchProvider = "projects"
+	// `base64`, `url` and `hex` encoded and decoded, and `jwt` shown unverified.
+	SearchEncoding LauncherSearchProvider = "encoding"
+	// `sha256` and `md5` of the typed text, and of a file from its actions.
+	SearchHashes LauncherSearchProvider = "hashes"
+	// `uuid` and `password` generated fresh and copied.
+	SearchGenerators LauncherSearchProvider = "generators"
+	// A Unix time or an ISO date, each shown as the other in UTC and the local zone.
+	SearchTimestamps LauncherSearchProvider = "timestamps"
+	// `#ff8800`, `rgb(…)` and `oklch(…)` converted, with a swatch and the contrast against the theme's background.
+	SearchColors LauncherSearchProvider = "colors"
+	// Case, JSON and line transforms of the query or the clipboard's newest text.
+	SearchTextTransforms LauncherSearchProvider = "text-transforms"
+	// `timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel.
+	SearchTimers LauncherSearchProvider = "timers"
+	// The calculator's answers copied or pasted, to copy again or calculate on.
+	SearchCalculatorHistory LauncherSearchProvider = "calculator-history"
 	// Play, pause and skip on the active media player.
 	SearchMedia LauncherSearchProvider = "media"
 	// Screenshots, screen recording and the color picker.
@@ -550,6 +572,8 @@ var searchProviders = []LauncherSearchProvider{
 	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
+	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
+	SearchTextTransforms, SearchTimers, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
 }
 

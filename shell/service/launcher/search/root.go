@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"path/filepath"
 	"slices"
@@ -53,7 +54,8 @@ type Deps struct {
 	// Sources keeps the stable sources' rows between sessions; nil loads
 	// every source in every session.
 	Sources *Sources
-	// Files is the shell's file index; nil offers no files.
+	// Files is the shell's file index; nil offers no files and no
+	// projects.
 	Files FileIndex
 	// Getenv reads the session's environment: where the sources'
 	// directories and the compositor's socket are found.
@@ -84,6 +86,22 @@ type Deps struct {
 	Notifications NotificationHistory
 	// Tray is the tray items and their menus; nil offers none.
 	Tray TrayMenus
+	// Drives is the removable drives; nil offers none.
+	Drives Drives
+	// Trash is the user's trash; nil offers no Empty Trash.
+	Trash Trash
+	// Timers runs the timers, stopwatches and reminders; nil offers
+	// none.
+	Timers Timers
+	// Background is the theme's background colors are measured against;
+	// nil shows no contrast.
+	Background ThemeBackground
+	// Random draws the generated UUIDs and passwords (crypto/rand.Reader);
+	// nil offers none.
+	Random io.Reader
+	// Calculations keeps the calculator's answers used; nil keeps none and
+	// offers no Calculator History.
+	Calculations CalculatorHistory
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -127,9 +145,26 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
-		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(sessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now})
+		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(sessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
 	})
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
+	add(config.SearchEncoding, func() Provider { return NewEncoding() })
+	add(config.SearchHashes, func() Provider { return NewHashes() })
+	add(config.SearchTimestamps, func() Provider { return NewTimestamps(d.Now) })
+	add(config.SearchColors, func() Provider { return NewColors(d.Background) })
+	if has(config.SearchGenerators) && d.Random != nil {
+		root.Providers = append(root.Providers, NewGenerators(d.Random))
+	}
+	if has(config.SearchTextTransforms) {
+		var newest ClipboardText
+		if d.Clipboard != nil {
+			newest = NewestClipboardText(d.Clipboard)
+		}
+		root.Providers = append(root.Providers, NewTextTransforms(newest))
+	}
+	if has(config.SearchTimers) && d.Timers != nil {
+		root.Providers = append(root.Providers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
+	}
 	var send SendByMail
 	if has(config.SearchMail) && d.Mail != nil {
 		send = NewSendByMail(*d.Mail)
@@ -203,6 +238,16 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchTray) && d.Tray != nil {
 		root.Providers = append(root.Providers, NewTray(d.Tray))
 	}
+	if has(config.SearchDrives) && d.Drives != nil {
+		root.Providers = append(root.Providers, NewDrives(d.Drives, d.Env))
+	}
+	if has(config.SearchTrash) && d.Trash != nil {
+		root.Providers = append(root.Providers, NewTrash(d.Trash))
+	}
+	if has(config.SearchProjects) && d.Files != nil {
+		key := fmt.Sprintf("projects\x00%p\x00%s", d.Files, home)
+		root.Providers = append(root.Providers, keep(key, stagedSource(NewProjects(d.Env, d.Files, home, d.Getenv)), keepSpec{changes: d.Files.Changes}))
+	}
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
 	if has(config.SearchScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
@@ -216,6 +261,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	if has(config.SearchFiles) && d.Files != nil {
 		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send}
+		if has(config.SearchHashes) {
+			fc.Hash = FileHashActions
+		}
 		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil)
 		root.Providers = append(root.Providers, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
 	}
@@ -240,6 +288,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	levels := PickerLevels{}
 	if has(config.SearchProcesses) {
 		levels.Processes = func() *Level { return processesLevel(d.Getenv) }
+	}
+	if has(config.SearchCalculatorHistory) && d.Calculations != nil {
+		levels.Calculations = func() *Level { return CalculationsLevel(d.Calculations) }
 	}
 	if d.Browser != nil {
 		if has(config.SearchBookmarks) {

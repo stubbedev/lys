@@ -49,7 +49,7 @@ func (l *Links) Load(_ context.Context, publish func([]Entry)) {
 	for _, s := range l.snippets {
 		id := "snippet:" + s.Name
 		first, _, _ := strings.Cut(s.Text, "\n")
-		e := Entry{ID: id, Learn: id, Title: s.Name, Subtitle: first, Keywords: s.Keyword, Icon: launcher.IconName("ld-file-text-symbolic"), Data: s}
+		e := Entry{ID: id, Learn: id, Title: s.Name, Subtitle: first, Keywords: s.Keyword, Icon: launcher.IconName("ld-file-text-symbolic"), LargeType: largeType(s.Text), Data: s}
 		if l.previews {
 			e.Preview = launcher.Preview{Text: s.Text}
 		}

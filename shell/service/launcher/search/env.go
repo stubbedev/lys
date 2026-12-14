@@ -2,10 +2,13 @@ package search
 
 import (
 	"context"
+	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/fileuri"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -27,6 +30,19 @@ type Env struct {
 	// RunPower runs a built-in session action in process; nil has none
 	// to run.
 	RunPower func(context.Context, config.PowerBuiltin) error
+	// ShowItem shows a file selected in its folder in the file manager
+	// (launcher.ShowItem); nil offers no Reveal in Files.
+	ShowItem func(ctx context.Context, path string) error
+	// FileApps lists the apps that open a file, its default first; nil
+	// offers no Open With.
+	FileApps func(path string) ([]FileApp, error)
+}
+
+// FileApp is an app a file opens with: its name and icon, and how the
+// file opens in it.
+type FileApp struct {
+	Name, Icon string
+	Open       func() error
 }
 
 // RealEnv spawns through sp, opens with the default app resolve gives,
@@ -39,6 +55,20 @@ func RealEnv(sp *spawn.Spawner, resolve func() opener.Resolver, terminal launche
 		Open:       func(target string) error { return resolve().Open(target, launcher.AppContext(sp, terminal, "")) },
 		Terminal:   terminal,
 		Spawner:    sp,
+		ShowItem:   launcher.ShowItem,
+		FileApps: func(path string) ([]FileApp, error) {
+			apps, err := resolve().FileApps(path)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]FileApp, len(apps))
+			for i, app := range apps {
+				out[i] = FileApp{Name: app.DisplayName(), Icon: app.Icon(), Open: func() error {
+					return app.Open(fileuri.FromPath(path), launcher.AppContext(sp, terminal, ""))
+				}}
+			}
+			return out, nil
+		},
 	}
 }
 
@@ -51,6 +81,47 @@ func (env Env) open(what, target string) Outcome {
 		return failed(what, err)
 	}
 	return Close{}
+}
+
+// pathGone is a file or folder chosen after it left the disk, said
+// rather than failed over; nil while it is still there.
+func pathGone(path string) Outcome {
+	if _, err := os.Stat(path); err != nil {
+		return goneFailure(path, err)
+	}
+	return nil
+}
+
+// goneFailure says path left the disk, err the reason it is found gone.
+func goneFailure(path string, err error) Failed {
+	return Failed{Summary: i18n.T("launcher-path-gone", i18n.Str("path", path)), Err: err}
+}
+
+// reveal shows path selected in its folder in the file manager.
+func (env Env) reveal(ctx context.Context, path string) Outcome {
+	if gone := pathGone(path); gone != nil {
+		return gone
+	}
+	if err := env.ShowItem(ctx, path); err != nil {
+		return failed(i18n.T("launcher-action-reveal"), err)
+	}
+	return Close{}
+}
+
+// revealAction is Reveal in Files on path; none without a file manager
+// to ask.
+func (env Env) revealAction(path string) []Action {
+	if env.ShowItem == nil {
+		return nil
+	}
+	return []Action{{Title: i18n.T("launcher-action-reveal"), Icon: "ld-folder-open-symbolic", Run: func(ctx context.Context) Outcome {
+		return env.reveal(ctx, path)
+	}}}
+}
+
+// terminalAt opens the user's shell in the terminal in dir.
+func (env Env) terminalAt(what, dir string) Outcome {
+	return env.inTerminal(what, "sh", "-c", `cd "$1" && exec "${SHELL:-sh}"`, "sh", dir)
 }
 
 // inTerminal runs argv inside the terminal and closes the panel; with no

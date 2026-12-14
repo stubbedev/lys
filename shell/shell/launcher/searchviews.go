@@ -86,6 +86,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 			}
 		}),
 	})
+	v.large = newLargeType(d.Font)
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }
 	v.place = func(out render.Rect, w, h int) render.Rect {
 		return launcherview.Place(out, w, h, launcherview.Placement{Location: config.LauncherCenter})
@@ -108,6 +109,7 @@ func (v *panelViews) bind(p *panel, spawn, invoke func(func())) {
 	v.Notice.SetText("")
 	v.Footer.SetVisible(false)
 	v.withPreview = false
+	v.large.show("")
 	v.ql.close()
 	v.pane.box.SetVisible(false)
 	v.pane.show(nil, engine.PreviewContent{}, nil)

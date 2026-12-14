@@ -125,7 +125,8 @@ func (p MailPeople) Query(ctx context.Context, query string, publish func([]Entr
 type contactRow struct{ c contacts.Contact }
 
 // contactEntry is c's row: the name over the first address, phone or
-// organisation, found by any of them, with every one in the pane.
+// organisation, found by any of them, with every one in the pane, and
+// its first phone number in Large Type.
 func contactEntry(c contacts.Contact) Entry {
 	key := "contact:" + c.File + "\x00" + c.Name + "\x00" + strings.Join(c.Emails, "\x00")
 	subtitle := c.Org
@@ -135,12 +136,16 @@ func contactEntry(c contacts.Contact) Entry {
 	if len(c.Emails) > 0 {
 		subtitle = c.Emails[0]
 	}
-	return Entry{
+	e := Entry{
 		ID: key, Learn: key, Title: c.Name, Subtitle: subtitle,
 		Keywords: strings.Join(slices.Concat([]string{c.Org}, c.Emails, c.Phones), " "),
 		Icon:     iconPerson, Data: contactRow{c: c},
 		Preview: launcher.Preview{Facts: contactFacts(c)},
 	}
+	if len(c.Phones) > 0 {
+		e.LargeType = c.Phones[0]
+	}
+	return e
 }
 
 // contactFacts are c's addresses, phone numbers and organisation.

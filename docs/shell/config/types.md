@@ -930,6 +930,17 @@ A source of rows in the search panel.
 | `"ip-address"` | Copy IP Address: the local address, or the public one, fetched only when chosen. |
 | `"notifications"` | The notification history by app, summary and body, newest first: its actions, Copy Text, Dismiss and Clear All. |
 | `"tray"` | Tray apps' menu entries, `App › Submenu › Entry`, and each tray item's Activate and Secondary Activate. |
+| `"drives"` | Removable drives and phones: Open in Files, Mount, Unmount and Eject, naming what holds a busy drive. |
+| `"trash"` | Empty Trash, asking first, and Open Trash. |
+| `"projects"` | Git projects under the file roots: open in the terminal or the editor, in Files, or copy the path. |
+| `"encoding"` | `base64`, `url` and `hex` encoded and decoded, and `jwt` shown unverified. |
+| `"hashes"` | `sha256` and `md5` of the typed text, and of a file from its actions. |
+| `"generators"` | `uuid` and `password` generated fresh and copied. |
+| `"timestamps"` | A Unix time or an ISO date, each shown as the other in UTC and the local zone. |
+| `"colors"` | `#ff8800`, `rgb(…)` and `oklch(…)` converted, with a swatch and the contrast against the theme's background. |
+| `"text-transforms"` | Case, JSON and line transforms of the query or the clipboard's newest text. |
+| `"timers"` | `timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel. |
+| `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |
 | `"media"` | Play, pause and skip on the active media player. |
 | `"capture"` | Screenshots, screen recording and the color picker. |
 | `"processes"` | A list of your running processes to end one. |

@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"crypto/rand"
 	"errors"
 	"log"
 	"path/filepath"
@@ -24,6 +25,9 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
+	"github.com/stubbedev/lys/shell/service/timers"
+	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -124,6 +128,8 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), compositor: compositor,
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
+		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
+		timers: newLauncherTimers(ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -210,6 +216,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Inhibitor = ctx.IdleInhibit
 		}
 		d.Network = networkDepsOf(ctx, extras.public)
+		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
 		if ctx.Bluetooth != nil {
 			d.Bluetooth = launcherBluetooth{src: ctx.Bluetooth}
 		}
@@ -220,6 +227,10 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.SNI != nil && ctx.Tray != nil {
 			d.Tray = launcherTray{store: ctx.SNI, tray: ctx.Tray}
 		}
+		if ctx.Drives != nil {
+			d.Drives = launcherDrives{client: ctx.Drives, proc: udisks.ProcRoot}
+		}
+		d.Trash = extras.trash
 		return d
 	}
 }
@@ -228,8 +239,10 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // context: the browsers' bookmarks and history, the currency rates and
 // what the compositor offers (each nil without one), the clipboard history
 // and the vault mode (nil without them), the clock, how to open the wallpaper
-// picker (nil without one), the kill switches Airplane Mode flips and the
-// public address lookup (each nil without one).
+// picker (nil without one), the kill switches Airplane Mode flips, the
+// public address lookup and the trash (each nil without one), the
+// launcher's timers, and the calculator history (nil without a state
+// directory).
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -241,6 +254,9 @@ type panelExtras struct {
 	openWallpapers func()
 	radios         airplaneSwitch
 	public         search.PublicAddresses
+	trash          search.Trash
+	timers         *timers.Service
+	calculations   search.CalculatorHistory
 }
 
 // skinTonePath is where a skin tone picked from an emoji's actions is kept.

@@ -634,6 +634,15 @@ func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
 	e.frame(frameOpts{setField: true})
 }
 
+func (o RootQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	for len(e.stack) > 1 {
+		e.top().cancel()
+		e.stack = e.stack[:len(e.stack)-1]
+	}
+	e.top().query = o.Text
+	e.frame(frameOpts{setField: true})
+}
+
 func (o Push) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 	e.push(ctx, o.Level, loads)
 	e.frame(frameOpts{setField: true})
