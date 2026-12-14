@@ -52,6 +52,7 @@ install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys
 %dir %{_libexecdir}/lys-mail-client
 %{_libexecdir}/lys-mail-client/lys-docthumb
 %{_datadir}/applications/dev.stubbe.lys.mail.desktop
+%{_userunitdir}/lys-mail-client.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.MailClient1.service
 %{_datadir}/icons/hicolor/scalable/apps/lys-mail-client.svg
 %{_datadir}/lys-mail-client
