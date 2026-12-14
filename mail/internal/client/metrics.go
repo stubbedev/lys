@@ -13,9 +13,9 @@ const (
 	iconPx   = 16
 	sidebarW = 240
 	listW    = 400
-	// composeReaderW is the reader's width beside a message being
-	// written.
-	composeReaderW = 320
+	// composeReaderShare is the percentage of the height the reader
+	// keeps above a message being written.
+	composeReaderShare = 45
 )
 
 func (cfg Config) face(role styling.TextRole) widget.TextFace {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -504,8 +505,9 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 		t.Fatalf("resumed: from %q to %q bcc %q subject %q text %q", from, to, bcc, subject, text)
 	}
 	hs.run(func() {
-		if m.cc.root.Visible() || !m.bcc.root.Visible() {
-			t.Errorf("resumed with a Bcc and no Cc: Cc shown %t, Bcc shown %t", m.cc.root.Visible(), m.bcc.root.Visible())
+		cc, bcc := hs.c.composer.cc.row.Visible(), hs.c.composer.bcc.row.Visible()
+		if cc || !bcc {
+			t.Errorf("resumed with a Bcc and no Cc: Cc shown %t, Bcc shown %t", cc, bcc)
 		}
 	})
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "notes.txt (") {
@@ -782,7 +784,13 @@ func TestCcAndBccShowOnlyOnceWanted(t *testing.T) {
 	m := hs.composing(t)
 	shown := func(f *recipientField) bool {
 		var on bool
-		hs.run(func() { on = f.root.Visible() })
+		hs.run(func() {
+			for _, o := range []optional{hs.c.composer.cc, hs.c.composer.bcc} {
+				if o.field == f {
+					on = o.row.Visible()
+				}
+			}
+		})
 		return on
 	}
 	if shown(m.cc) || shown(m.bcc) {
@@ -798,7 +806,7 @@ func TestCcAndBccShowOnlyOnceWanted(t *testing.T) {
 	}
 }
 
-func TestANewMessageOpensBesideTheReaderAndLeavesItWhenClosed(t *testing.T) {
+func TestANewMessageOpensBelowTheReaderAndLeavesItWhenClosed(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.showMessage(t, "Re: Compilers")
@@ -812,6 +820,13 @@ func TestANewMessageOpensBesideTheReaderAndLeavesItWhenClosed(t *testing.T) {
 	if !reading() {
 		t.Fatal("writing a message took the reader away")
 	}
+	hs.run(func() {
+		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowWidth, H: windowHeight})
+		r, w := hs.c.reader.root.Bounds(), hs.c.composer.root.Bounds()
+		if w.Y < r.Y+r.H || w.X != r.X || w.W != r.W {
+			t.Errorf("the message at %+v is not below the reader at %+v, as wide", w, r)
+		}
+	})
 	hs.composeKey(m, xkb.KeyEscape, 0)
 	if !hs.closed(m) || !reading() || hs.focus != widget.Widget(hs.c.messages.list) {
 		t.Fatalf("closing it: gone %t, reading %t, focus %T", hs.closed(m), reading(), hs.focus)

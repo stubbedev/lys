@@ -172,7 +172,7 @@ func (c *Client) Closing() bool {
 	return false
 }
 
-// hold shows m's pane beside the reader, once the message written
+// hold shows m's pane below the reader, once the message written
 // before, saved, has closed.
 func (c *Client) hold(m *composer) bool {
 	if prev := c.composer; prev != nil {
@@ -184,8 +184,12 @@ func (c *Client) hold(m *composer) bool {
 		return c.composer == m
 	}
 	c.composer = m
-	c.split = widget.NewPaned(widget.Row, c.reader.root, m.root)
-	c.split.SetPosition(c.cfg.px(composeReaderW))
+	c.split = widget.NewPaned(widget.Column, c.reader.root, m.root)
+	height := c.readerSlot.Bounds().H
+	if height == 0 {
+		height = c.cfg.px(windowHeight)
+	}
+	c.split.SetPosition(height * composeReaderShare / 100)
 	c.readerSlot.Clear()
 	c.readerSlot.Append(c.split, true)
 	return true
@@ -376,7 +380,7 @@ func (c *Client) sync() {
 	}
 }
 
-// compose writes the message s seeds in a pane beside the reader.
+// compose writes the message s seeds in a pane below the reader.
 func (c *Client) compose(s Seed) { openComposer(c.cfg, s, c, c.composed) }
 
 var webSchemes = []string{"http", "https"}

@@ -53,19 +53,43 @@ window.mail-client {
   color: var(--fg-on-accent);
 }
 
-.mail-recipients {
-  border: 1px solid var(--border-default);
-  border-radius: var(--rounding-element);
-  padding: 2px 4px;
+.mail-compose {
+  border-top: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
 }
 
+.mail-compose-header,
+.mail-compose-row {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mail-compose-footer {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mail-compose-heading {
+  font-weight: var(--weight-semibold);
+}
+
+.mail-compose-field,
+.mail-compose-field:focus,
+.mail-compose-field > button,
+.mail-compose-body,
+.mail-compose-body:focus,
 .mail-recipient-input,
 .mail-recipient-input:focus {
   background: transparent;
   border: none;
   box-shadow: none;
   outline: none;
+}
+
+.mail-recipient-input {
   padding: 0;
+}
+
+.mail-compose-body {
+  padding: var(--space-sm);
 }
 
 .mail-recipient-suggestions {
@@ -78,8 +102,4 @@ window.mail-client {
 
 .mail-compose-reveal {
   color: var(--fg-muted);
-}
-
-.mail-compose-heading {
-  font-weight: var(--weight-semibold);
 }

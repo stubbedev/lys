@@ -489,7 +489,11 @@ func (hs *harness) pickSource(t *testing.T, s Source) {
 func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 	hs.t.Helper()
 	hs.do(func() {
-		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowWidth, H: windowHeight})
+		size := hs.c.root.Bounds()
+		if size.Empty() {
+			size = render.Rect{W: windowWidth, H: windowHeight}
+		}
+		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: size.W, H: size.H})
 		r := &widget.Router{Root: hs.c.Root()}
 		if focus != nil {
 			if err := r.SetFocus(focus); err != nil {

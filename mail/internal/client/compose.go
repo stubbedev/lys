@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -31,8 +33,7 @@ const (
 	// itself as a draft.
 	autosaveDelay = 2 * time.Second
 	sendIcon      = "ld-send-symbolic"
-	saveIcon      = "ld-save-symbolic"
-	attachIcon    = "ld-file-symbolic"
+	attachIcon    = "ld-paperclip-symbolic"
 	removeIcon    = "ld-x-symbolic"
 	composeIcon   = "ld-pencil-symbolic"
 )
@@ -269,14 +270,13 @@ func openComposer(cfg Config, s Seed, site composeSite, after func(text string))
 // optional is a recipient row shown only once it is wanted: it holds
 // an address, or its button or key asked for it.
 type optional struct {
-	label  *widget.Label
+	row    *widget.Box
 	field  *recipientField
 	button *widget.Button
 }
 
 func (o optional) show(shown bool) {
-	o.label.SetVisible(shown)
-	o.field.root.SetVisible(shown)
+	o.row.SetVisible(shown)
 	o.button.SetVisible(!shown)
 }
 
@@ -337,6 +337,9 @@ func (m *composer) open(p prepared) {
 	m.subject = widget.NewEntry(body, 0)
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
+	m.heading = widget.NewLabel(m.cfg.face(styling.Body), "", 0)
+	m.heading.AddClass("mail-compose-heading")
+	m.heading.SetEllipsize(widget.EllipsizeEnd)
 	m.subject.OnChanged = func(s string) {
 		m.mark()
 		m.heading.SetText(m.title())
@@ -346,57 +349,49 @@ func (m *composer) open(p prepared) {
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetText(p.text)
 	m.text.OnChanged = m.mark
+	m.heading.SetText(m.title())
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), t.Get("mail-compose-cc-tooltip"), func() { m.want(m.cc) })
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), t.Get("mail-compose-bcc-tooltip"), func() { m.want(m.bcc) })
-	toRow := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
-	toRow.Append(m.to.root, true)
-	toRow.AppendAligned(m.cc.button, false, widget.AlignCenter)
-	toRow.AppendAligned(m.bcc.button, false, widget.AlignCenter)
-	fields := widget.NewGrid(m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceXS))
-	for row, f := range []struct {
-		key     string
-		control widget.Widget
-		label   **widget.Label
-	}{{"mail-field-from", m.from, nil}, {"mail-field-to", toRow, nil}, {"mail-field-cc", m.cc.field.root, &m.cc.label}, {"mail-field-bcc", m.bcc.field.root, &m.bcc.label}, {"mail-field-subject", m.subject, nil}} {
-		label := widget.NewLabel(body, t.Get(f.key), 0)
-		label.AddClass(css.DimLabel)
-		fields.Attach(label, 0, row, 1, 1)
-		fields.Attach(f.control, 1, row, 1, 1)
-		if f.label != nil {
-			*f.label = label
-		}
-	}
-	m.cc.show(len(p.cc) > 0)
-	m.bcc.show(len(p.bcc) > 0)
-	bar := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
-	bar.AddClass("mail-compose-bar", css.Toolbar)
-	bar.AppendAligned(m.button(sendIcon, "mail-compose-send", m.send), false, widget.AlignCenter)
-	bar.AppendAligned(m.button(saveIcon, "mail-compose-save", m.save), false, widget.AlignCenter)
-	bar.AppendAligned(m.button(attachIcon, "mail-compose-attach", m.attach), false, widget.AlignCenter)
-	bar.AppendAligned(m.button(trashIcon, "mail-compose-discard", m.askDiscard), false, widget.AlignCenter)
-	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
-	m.status.AddClass("mail-compose-status", css.DimLabel)
-	bar.Append(widget.NewSpacer(0, 0), true)
-	bar.AppendAligned(m.status, false, widget.AlignCenter)
-	m.heading = widget.NewLabel(m.cfg.face(styling.Title), "", 0)
-	m.heading.AddClass("mail-compose-heading", css.Heading)
-	m.heading.SetEllipsize(widget.EllipsizeEnd)
-	m.heading.SetText(m.title())
-	m.files = widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0)
-	m.files.AddClass("mail-compose-attachments")
-	m.files.SetAccessibleName(t.Get("mail-attachments"))
-	scroll := widget.NewScroll(m.text)
-	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
-	form := widget.NewBox(widget.Column, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
-	form.Append(m.heading, false)
-	form.Append(fields, false)
-	form.Append(m.files, false)
-	form.Append(scroll, true)
 	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0)}
 	m.root.AddClass("mail-compose")
-	m.root.Append(bar, false)
-	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
-	m.root.Append(form, true)
+	m.root.Append(m.header(), false)
+	labelChars := 0
+	for _, key := range fieldKeys {
+		labelChars = max(labelChars, utf8.RuneCountInString(t.Get(key)))
+	}
+	row := func(key string, control widget.Widget, after ...widget.Widget) *widget.Box {
+		r := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), 0)
+		r.SetPadding(render.Insets{Left: m.cfg.space(tokens.SpaceSM), Right: m.cfg.space(tokens.SpaceSM), Top: m.cfg.space(tokens.SpaceXS), Bottom: m.cfg.space(tokens.SpaceXS)})
+		r.AddClass("mail-compose-row")
+		label := widget.NewLabel(body, t.Get(key), 0)
+		label.AddClass(css.DimLabel)
+		label.SetWidthChars(labelChars)
+		r.AppendAligned(label, false, widget.AlignCenter)
+		r.AppendAligned(control, true, widget.AlignCenter)
+		for _, w := range after {
+			r.AppendAligned(w, false, widget.AlignCenter)
+		}
+		m.root.Append(r, false)
+		return r
+	}
+	m.from.AddClass("mail-compose-field")
+	m.subject.AddClass("mail-compose-field")
+	row(fieldKeys[0], m.from)
+	row(fieldKeys[1], m.to.root, m.cc.button, m.bcc.button)
+	m.cc.row = row(fieldKeys[2], m.cc.field.root)
+	m.bcc.row = row(fieldKeys[3], m.bcc.field.root)
+	row(fieldKeys[4], m.subject)
+	m.cc.show(len(p.cc) > 0)
+	m.bcc.show(len(p.bcc) > 0)
+	m.files = widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceXS))
+	m.files.AddClass("mail-compose-attachments")
+	m.files.SetAccessibleName(t.Get("mail-attachments"))
+	m.root.Append(m.files, false)
+	m.text.AddClass("mail-compose-body")
+	scroll := widget.NewScroll(m.text)
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
+	m.root.Append(scroll, true)
+	m.root.Append(m.footer(), false)
 	m.relistFiles()
 	m.unschedule()
 	m.saved = m.edits
@@ -412,6 +407,46 @@ func (m *composer) open(p prepared) {
 // focusFirst puts the keyboard where writing the message starts: its
 // To field until it has a recipient, then its text.
 func (m *composer) focusFirst() { m.focus(m.first) }
+
+// fieldKeys name the message's fields in the order they show.
+var fieldKeys = [...]string{"mail-field-from", "mail-field-to", "mail-field-cc", "mail-field-bcc", "mail-field-subject"}
+
+// header names the message, says whether its draft is saved, and
+// closes it.
+func (m *composer) header() *widget.Box {
+	h := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
+	h.AddClass("mail-compose-header")
+	h.AppendAligned(m.heading, true, widget.AlignCenter)
+	m.status = widget.NewLabel(m.cfg.face(styling.Caption), "", 0)
+	m.status.AddClass("mail-compose-status", css.DimLabel)
+	h.AppendAligned(m.status, false, widget.AlignCenter)
+	h.AppendAligned(m.iconButton(removeIcon, locale.T().Get("mail-close"), locale.T().Get("mail-compose-close-tooltip"), m.close), false, widget.AlignCenter)
+	return h
+}
+
+// footer sends the message, attaches files to it, and throws it away.
+func (m *composer) footer() *widget.Box {
+	f := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceSM), m.cfg.space(tokens.SpaceSM))
+	f.AddClass("mail-compose-footer")
+	send := m.button(sendIcon, "mail-compose-send", m.send)
+	send.RemoveClass(css.Flat)
+	send.AddClass(css.SuggestedAction, css.Pill)
+	f.AppendAligned(send, false, widget.AlignCenter)
+	t := locale.T()
+	f.AppendAligned(m.iconButton(attachIcon, t.Get("mail-compose-attach"), t.Get("mail-compose-attach-tooltip"), m.attach), false, widget.AlignCenter)
+	f.Append(widget.NewSpacer(0, 0), true)
+	f.AppendAligned(m.iconButton(trashIcon, t.Get("mail-compose-discard"), t.Get("mail-compose-discard-tooltip"), m.askDiscard), false, widget.AlignCenter)
+	return f
+}
+
+func (m *composer) iconButton(icon, name, tip string, do func()) *widget.Button {
+	b := widget.NewButton(m.cfg.icon(icon), 0, 0)
+	b.AddClass(css.Flat, css.Icon)
+	b.SetTooltip(tip)
+	b.SetAccessibleName(name)
+	b.OnClick = do
+	return b
+}
 
 func (m *composer) focus(w widget.Widget) {
 	if err := m.cfg.Host.Focus(w); err != nil {
