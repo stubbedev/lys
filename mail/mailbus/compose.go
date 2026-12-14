@@ -336,7 +336,7 @@ func (m methods) Draft(id int64) (mailapi.Draft, []mailapi.Attachment, *dbus.Err
 	if err != nil {
 		return mailapi.Draft{}, nil, failed(err)
 	}
-	var lists [3][]store.Address
+	var lists [3][]envelope.Address
 	for i, field := range [...]string{"To", "Cc", "Bcc"} {
 		if lists[i], err = envelope.AddressList(f.raw, field); err != nil {
 			return mailapi.Draft{}, nil, f.failed(err)

@@ -8,17 +8,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/emersion/go-imap/v2"
-
-	"github.com/stubbedev/lys/mail/store"
 )
 
 func TestAddressListReadsAFieldsAddresses(t *testing.T) {
 	header := []byte("To: Ada <ada@example.org>,\r\n =?utf-8?q?Gr=C3=A2ce?= <grace@navy.example>\r\nBcc: \"A, B\" <ab@x>\r\nCc: bad\r\n\r\nTo: body@x\r\n")
 	to, err := AddressList(header, "To")
-	if err != nil || !slices.Equal(to, []store.Address{{Name: "Ada", Addr: "ada@example.org"}, {Name: "Grâce", Addr: "grace@navy.example"}}) {
+	if err != nil || !slices.Equal(to, []Address{{Name: "Ada", Addr: "ada@example.org"}, {Name: "Grâce", Addr: "grace@navy.example"}}) {
 		t.Errorf("To %+v %v", to, err)
 	}
-	if bcc, err := AddressList(header, "bcc"); err != nil || !slices.Equal(bcc, []store.Address{{Name: "A, B", Addr: "ab@x"}}) {
+	if bcc, err := AddressList(header, "bcc"); err != nil || !slices.Equal(bcc, []Address{{Name: "A, B", Addr: "ab@x"}}) {
 		t.Errorf("Bcc %+v %v", bcc, err)
 	}
 	if none, err := AddressList(header, "Reply-To"); err != nil || none != nil {

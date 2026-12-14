@@ -14,7 +14,6 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/mail/header"
-	"github.com/stubbedev/lys/mail/store"
 )
 
 const (
@@ -23,6 +22,27 @@ const (
 	maxAddrLen   = 320
 	maxAddresses = 100
 )
+
+type Address struct {
+	Name string `json:"name,omitempty"`
+	Addr string `json:"addr"`
+}
+
+type Recipients struct {
+	To      []Address `json:"to,omitempty"`
+	Cc      []Address `json:"cc,omitempty"`
+	ReplyTo []Address `json:"reply_to,omitempty"`
+}
+
+type Envelope struct {
+	MessageID  string
+	InReplyTo  string
+	References []string
+	Date       time.Time
+	From       Address
+	Subject    string
+	Recipients Recipients
+}
 
 func NewWordDecoder() *mime.WordDecoder { return &mime.WordDecoder{CharsetReader: charsetReader} }
 
@@ -61,15 +81,15 @@ func Text(s string, limit int) string {
 	return b.String()
 }
 
-func address(name, addr string) (store.Address, bool) {
+func address(name, addr string) (Address, bool) {
 	if addr == "" || len(addr) > maxAddrLen || !utf8.ValidString(addr) || strings.ContainsFunc(addr, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '<' || r == '>' }) {
-		return store.Address{}, false
+		return Address{}, false
 	}
-	return store.Address{Name: Text(name, maxName), Addr: addr}, true
+	return Address{Name: Text(name, maxName), Addr: addr}, true
 }
 
-func addresses(list []imap.Address) []store.Address {
-	out := make([]store.Address, 0, min(len(list), maxAddresses))
+func addresses(list []imap.Address) []Address {
+	out := make([]Address, 0, min(len(list), maxAddresses))
 	for _, a := range list {
 		if len(out) == maxAddresses {
 			break
@@ -83,7 +103,7 @@ func addresses(list []imap.Address) []store.Address {
 
 var addressParser = mail.AddressParser{WordDecoder: NewWordDecoder()}
 
-func AddressList(raw []byte, name string) ([]store.Address, error) {
+func AddressList(raw []byte, name string) ([]Address, error) {
 	v := header.Field(raw, name)
 	if v == "" {
 		return nil, nil
@@ -92,7 +112,7 @@ func AddressList(raw []byte, name string) ([]store.Address, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the %s field: %w", name, err)
 	}
-	out := make([]store.Address, 0, min(len(list), maxAddresses))
+	out := make([]Address, 0, min(len(list), maxAddresses))
 	for _, a := range list[:min(len(list), maxAddresses)] {
 		s, ok := address(a.Name, a.Address)
 		if !ok {
@@ -103,16 +123,16 @@ func AddressList(raw []byte, name string) ([]store.Address, error) {
 	return out, nil
 }
 
-func first(lists ...[]imap.Address) store.Address {
+func first(lists ...[]imap.Address) Address {
 	for _, list := range lists {
 		if got := addresses(list); len(got) > 0 {
 			return got[0]
 		}
 	}
-	return store.Address{}
+	return Address{}
 }
 
-func FromIMAP(e *imap.Envelope, received time.Time, raw []byte) store.Envelope {
+func FromIMAP(e *imap.Envelope, received time.Time, raw []byte) Envelope {
 	if e == nil {
 		e = &imap.Envelope{}
 	}
@@ -120,12 +140,12 @@ func FromIMAP(e *imap.Envelope, received time.Time, raw []byte) store.Envelope {
 	if date.IsZero() {
 		date = received
 	}
-	out := store.Envelope{
+	out := Envelope{
 		References: header.References(raw),
 		Date:       date.UTC(),
 		From:       first(e.From, e.Sender),
 		Subject:    Text(e.Subject, maxSubject),
-		Recipients: store.Recipients{To: addresses(e.To), Cc: addresses(e.Cc), ReplyTo: addresses(e.ReplyTo)},
+		Recipients: Recipients{To: addresses(e.To), Cc: addresses(e.Cc), ReplyTo: addresses(e.ReplyTo)},
 	}
 	if id, ok := header.MessageID(e.MessageID); ok {
 		out.MessageID = id

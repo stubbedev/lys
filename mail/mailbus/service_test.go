@@ -25,6 +25,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
@@ -211,10 +212,10 @@ func newFixture(t *testing.T) *fixture {
 		}
 		msgs = append(msgs, store.NewMessage{
 			UID: store.UID(i), Flags: flags, Size: int64(100 * i),
-			Envelope: store.Envelope{
+			Envelope: envelope.Envelope{
 				MessageID: fmt.Sprintf("%d@x", i), Date: when.Add(time.Duration(i) * time.Hour),
-				From: store.Address{Name: "Grace", Addr: "grace@navy.example"}, Subject: fmt.Sprintf("subject %d", i),
-				Recipients: store.Recipients{To: []store.Address{{Name: "Ada", Addr: "ada@example.org"}}},
+				From: envelope.Address{Name: "Grace", Addr: "grace@navy.example"}, Subject: fmt.Sprintf("subject %d", i),
+				Recipients: envelope.Recipients{To: []envelope.Address{{Name: "Ada", Addr: "ada@example.org"}}},
 			},
 			Snippet: fmt.Sprintf("snippet %d", i),
 		})
@@ -404,7 +405,7 @@ func TestSignalsAnnounceCountsNewMailAndState(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = w.Stop() })
 	f.svc.Counts("work", account.Inbox, 7)
-	f.svc.NewMail("work", account.Inbox, []store.Summary{{ID: 42, Date: when, From: store.Address{Name: "Grace", Addr: "g@x"}, Subject: "hi", Snippet: "there"}})
+	f.svc.NewMail("work", account.Inbox, []store.Summary{{ID: 42, Date: when, From: envelope.Address{Name: "Grace", Addr: "g@x"}, Subject: "hi", Snippet: "there"}})
 	f.svc.Status("work", imapsync.Status{State: mailapi.StateOffline, Err: errors.New("account work: connect: refused")})
 	if got := waittest.For(t, counts, "CountsChanged"); got != (mailapi.CountsEvent{Account: "work", Folder: account.Inbox, Unread: 7}) {
 		t.Errorf("counts %+v", got)

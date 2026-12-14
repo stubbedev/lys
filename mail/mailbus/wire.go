@@ -2,6 +2,7 @@ package mailbus
 
 import (
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -42,7 +43,7 @@ func summaries(list []store.Summary) []mailapi.Summary {
 	return out
 }
 
-func addresses(list []store.Address) []mailapi.Address {
+func addresses(list []envelope.Address) []mailapi.Address {
 	out := make([]mailapi.Address, len(list))
 	for i, a := range list {
 		out[i] = mailapi.Address(a)

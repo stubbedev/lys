@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -51,9 +52,9 @@ var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 func message(uid UID, flags Flags, id string, refs ...string) NewMessage {
 	return NewMessage{
 		UID: uid, Flags: flags, Size: 100,
-		Envelope: Envelope{
+		Envelope: envelope.Envelope{
 			MessageID: id, References: refs, Date: epoch.Add(time.Duration(uid) * time.Minute),
-			From: Address{Name: "Ada", Addr: "ada@example.org"}, Subject: fmt.Sprintf("subject %d", uid),
+			From: envelope.Address{Name: "Ada", Addr: "ada@example.org"}, Subject: fmt.Sprintf("subject %d", uid),
 		},
 		Snippet: "snippet", Text: "body text",
 	}
@@ -256,7 +257,7 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 	a := message(1, 0, "")
 	a.Envelope.Subject, a.Text = "Quarterly report", "the numbers are attached"
 	b := message(2, 0, "")
-	b.Envelope.From = Address{Name: "Grace Hopper", Addr: "grace@navy.example"}
+	b.Envelope.From = envelope.Address{Name: "Grace Hopper", Addr: "grace@navy.example"}
 	b.Text = "café meeting"
 	ids := add(t, s, f, a, b)
 	for _, tc := range []struct {
@@ -675,7 +676,7 @@ func folderWithRole(t *testing.T, s *Store, account, name string, role mailapi.R
 	return f
 }
 
-func addrsOf(list []Address) []string {
+func addrsOf(list []envelope.Address) []string {
 	out := make([]string, len(list))
 	for i, a := range list {
 		out[i] = a.Addr
@@ -683,7 +684,7 @@ func addrsOf(list []Address) []string {
 	return out
 }
 
-func lookup(t *testing.T, s *Store, terms string) []Address {
+func lookup(t *testing.T, s *Store, terms string) []envelope.Address {
 	t.Helper()
 	got, err := s.Addresses(context.Background(), terms, 10)
 	if err != nil {
@@ -692,7 +693,7 @@ func lookup(t *testing.T, s *Store, terms string) []Address {
 	return got
 }
 
-func written(uid UID, id string, from Address, to ...Address) NewMessage {
+func written(uid UID, id string, from envelope.Address, to ...envelope.Address) NewMessage {
 	m := message(uid, 0, id)
 	m.Envelope.From = from
 	m.Envelope.Recipients.To = to
@@ -705,12 +706,12 @@ func TestAddressesRankThoseWrittenToFirstAndMatchWordPrefixes(t *testing.T) {
 	inbox := folderWithRole(t, s, "work", "INBOX", mailapi.RoleInbox)
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	junk := folderWithRole(t, s, "work", "Junk", mailapi.RoleJunk)
-	me := Address{Name: "Me", Addr: "me@example.org"}
-	grace := Address{Name: "Grace Hopper", Addr: "Grace@Navy.example"}
-	gary := Address{Name: "Gary", Addr: "gary@example.org"}
-	add(t, s, inbox, written(1, "a", gary, me), written(2, "b", gary, me), written(3, "c", Address{Addr: "grace@navy.example"}, me))
+	me := envelope.Address{Name: "Me", Addr: "me@example.org"}
+	grace := envelope.Address{Name: "Grace Hopper", Addr: "Grace@Navy.example"}
+	gary := envelope.Address{Name: "Gary", Addr: "gary@example.org"}
+	add(t, s, inbox, written(1, "a", gary, me), written(2, "b", gary, me), written(3, "c", envelope.Address{Addr: "grace@navy.example"}, me))
 	add(t, s, sent, written(1, "d", me, grace))
-	add(t, s, junk, written(1, "e", Address{Name: "Gambler", Addr: "gamble@spam.example"}, me))
+	add(t, s, junk, written(1, "e", envelope.Address{Name: "Gambler", Addr: "gamble@spam.example"}, me))
 	if got := addrsOf(lookup(t, s, "g")); !slices.Equal(got, []string{"grace@navy.example", "gary@example.org"}) {
 		t.Fatalf("g: %v, want the one written to before the one who wrote more, and no junk sender", got)
 	}
@@ -752,8 +753,8 @@ func TestAMessageSeenTwiceCountsOnce(t *testing.T) {
 	s := openStore(t)
 	inbox := folderWithRole(t, s, "work", "INBOX", mailapi.RoleInbox)
 	archive := folderWithRole(t, s, "work", "Archive", mailapi.RoleArchive)
-	ada := Address{Name: "Ada", Addr: "ada@example.org"}
-	bob := Address{Name: "Bob", Addr: "bob@example.org"}
+	ada := envelope.Address{Name: "Ada", Addr: "ada@example.org"}
+	bob := envelope.Address{Name: "Bob", Addr: "bob@example.org"}
 	add(t, s, inbox, written(1, "a", ada), written(2, "b", bob), written(3, "c", bob))
 	add(t, s, archive, written(1, "a", ada), written(2, "a2", ada))
 	if got := addrsOf(lookup(t, s, "")); !slices.Equal(got, []string{"ada@example.org", "bob@example.org"}) && !slices.Equal(got, []string{"bob@example.org", "ada@example.org"}) {
@@ -770,8 +771,8 @@ func TestDroppingAnAccountForgetsTheAddressesOnlyItSaw(t *testing.T) {
 	ctx := context.Background()
 	work := folderWithRole(t, s, "work", "INBOX", mailapi.RoleInbox)
 	home := folderWithRole(t, s, "home", "INBOX", mailapi.RoleInbox)
-	add(t, s, work, written(1, "a", Address{Addr: "boss@work.example"}), written(2, "b", Address{Addr: "friend@home.example"}))
-	add(t, s, home, written(1, "c", Address{Addr: "friend@home.example"}))
+	add(t, s, work, written(1, "a", envelope.Address{Addr: "boss@work.example"}), written(2, "b", envelope.Address{Addr: "friend@home.example"}))
+	add(t, s, home, written(1, "c", envelope.Address{Addr: "friend@home.example"}))
 	if err := s.DropAccount(ctx, "work"); err != nil {
 		t.Fatal(err)
 	}
@@ -790,7 +791,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
-	add(t, s, sent, written(1, "a", Address{Addr: "me@example.org"}, Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
+	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-1)} {
 		if _, err := s.write.Exec(q); err != nil {
 			t.Fatal(err)

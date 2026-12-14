@@ -16,6 +16,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -362,7 +363,7 @@ func jsonList[T any](v []T) (string, error) {
 	return string(b), nil
 }
 
-func threadKeys(e Envelope) []string {
+func threadKeys(e envelope.Envelope) []string {
 	refs := e.References
 	if len(refs) > maxRefs {
 		refs = append(refs[:1:1], refs[len(refs)-maxRefs+1:]...)

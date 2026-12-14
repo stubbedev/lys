@@ -3,6 +3,7 @@ package store
 import (
 	"time"
 
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -41,32 +42,11 @@ func (f Flags) With(flag Flags, set bool) Flags {
 	return f &^ flag
 }
 
-type Address struct {
-	Name string `json:"name,omitempty"`
-	Addr string `json:"addr"`
-}
-
-type Recipients struct {
-	To      []Address `json:"to,omitempty"`
-	Cc      []Address `json:"cc,omitempty"`
-	ReplyTo []Address `json:"reply_to,omitempty"`
-}
-
-type Envelope struct {
-	MessageID  string
-	InReplyTo  string
-	References []string
-	Date       time.Time
-	From       Address
-	Subject    string
-	Recipients Recipients
-}
-
 type NewMessage struct {
 	UID      UID
 	Flags    Flags
 	Size     int64
-	Envelope Envelope
+	Envelope envelope.Envelope
 	Snippet  string
 	Text     string
 }
@@ -101,7 +81,7 @@ type Summary struct {
 	Thread      ThreadID
 	Date        time.Time
 	AccountName string
-	From        Address
+	From        envelope.Address
 	Subject     string
 	Snippet     string
 	Flags       Flags
@@ -116,7 +96,7 @@ type Message struct {
 	MessageID  string
 	InReplyTo  string
 	Size       int64
-	Recipients Recipients
+	Recipients envelope.Recipients
 }
 
 type Location struct {

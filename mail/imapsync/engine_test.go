@@ -19,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -214,7 +215,7 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(unread) != 3 || unread[0].From != (store.Address{Name: "Grace", Addr: "grace@navy.example"}) || unread[0].Snippet != "text of 3" {
+	if len(unread) != 3 || unread[0].From != (envelope.Address{Name: "Grace", Addr: "grace@navy.example"}) || unread[0].Snippet != "text of 3" {
 		t.Fatalf("newest unread %+v", unread)
 	}
 	found, err := f.store.Search(context.Background(), "text 22", 0, 10)

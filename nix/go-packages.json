@@ -9384,8 +9384,7 @@
   },
   "mail/envelope": {
     "imports": [
-      "mail/header",
-      "mail/store"
+      "mail/header"
     ],
     "external": [
       "fmt",
@@ -9860,6 +9859,7 @@
   },
   "mail/store": {
     "imports": [
+      "mail/envelope",
       "mail/mailapi"
     ],
     "external": [
@@ -12061,6 +12061,7 @@
       "io",
       "io/fs",
       "log",
+      "math",
       "net",
       "os",
       "os/signal",
@@ -12541,10 +12542,10 @@
   },
   "shell/internal/desktopnotify": {
     "imports": [
+      "desktop/service/notifications/notifymodel",
       "lib/dbusx",
       "lib/fdnotify",
-      "lib/third_party/godbus",
-      "shell/service/notifications"
+      "lib/third_party/godbus"
     ],
     "external": [
       "context",
@@ -12555,7 +12556,8 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
-      "shell/internal/notifytest"
+      "shell/internal/notifytest",
+      "shell/service/notifications"
     ],
     "testExternal": [
       "slices",
@@ -12983,6 +12985,7 @@
       "desktop/opener",
       "desktop/portal/permissions",
       "desktop/service/lyswm",
+      "desktop/service/notifications/notifymodel",
       "desktop/settingspage",
       "desktop/spawn",
       "desktop/styling",
@@ -13182,9 +13185,9 @@
   "shell/service/automount": {
     "imports": [
       "desktop/i18n",
+      "desktop/service/notifications/notifymodel",
       "lib/third_party/godbus",
       "shell/internal/desktopnotify",
-      "shell/service/notifications",
       "shell/service/udisks"
     ],
     "external": [
@@ -13971,14 +13974,14 @@
       "desktop/i18n",
       "desktop/icons",
       "desktop/jinja",
+      "desktop/service/notifications/notifymodel",
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
       "lib/third_party/godbus",
       "mail/mailapi",
       "mail/shelf",
-      "shell/internal/desktopnotify",
-      "shell/service/notifications"
+      "shell/internal/desktopnotify"
     ],
     "external": [
       "cmp",
@@ -14707,6 +14710,7 @@
       "desktop/service/network/secrets",
       "desktop/service/network/vpntext",
       "desktop/service/niri",
+      "desktop/service/notifications/notifymodel",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
       "desktop/service/pulse",
@@ -15373,6 +15377,7 @@
       "desktop/config",
       "desktop/desktopentry",
       "desktop/opener",
+      "desktop/service/notifications/notifymodel",
       "desktop/shell/notifyview",
       "lib/fileuri",
       "shell/internal/appicons",
@@ -15449,6 +15454,7 @@
       "desktop/feed",
       "desktop/i18n",
       "desktop/opener",
+      "desktop/service/notifications/notifymodel",
       "desktop/shell/layers",
       "desktop/shell/notifyview",
       "desktop/shell/reveal",
@@ -15755,6 +15761,7 @@
       "desktop/service/hyprland",
       "desktop/service/lyswm",
       "desktop/service/niri",
+      "desktop/service/notifications/notifymodel",
       "desktop/service/sway",
       "lib/atomicfile",
       "lib/capture",
@@ -15766,7 +15773,6 @@
       "lib/xdg",
       "shell/internal/desktopnotify",
       "shell/service/mango",
-      "shell/service/notifications",
       "shell/service/sharepreview",
       "shell/shell/colorpicker",
       "shell/shell/regionoverlay"

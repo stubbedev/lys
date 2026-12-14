@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -47,11 +48,11 @@ const (
 )
 
 type addressSighting struct {
-	address Address
+	address envelope.Address
 	use     addressUse
 }
 
-func sightings(role mailapi.Role, from Address, r Recipients) []addressSighting {
+func sightings(role mailapi.Role, from envelope.Address, r envelope.Recipients) []addressSighting {
 	switch role {
 	case mailapi.RoleDrafts, mailapi.RoleJunk:
 		return nil
@@ -70,21 +71,21 @@ func sightings(role mailapi.Role, from Address, r Recipients) []addressSighting 
 	return out
 }
 
-func normalAddress(a Address) (Address, bool) {
+func normalAddress(a envelope.Address) (envelope.Address, bool) {
 	addr := strings.ToLower(strings.TrimSpace(a.Addr))
 	if strings.IndexByte(addr, '@') <= 0 {
-		return Address{}, false
+		return envelope.Address{}, false
 	}
 	name := strings.Join(strings.Fields(a.Name), " ")
 	if strings.EqualFold(name, addr) {
 		name = ""
 	}
-	return Address{Name: name, Addr: addr}, true
+	return envelope.Address{Name: name, Addr: addr}, true
 }
 
 func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
-func addressWords(a Address) []string {
+func addressWords(a envelope.Address) []string {
 	words := make([]string, 0, maxAddressWords)
 	add := func(w string) {
 		if w != "" && len(words) < maxAddressWords && !slices.Contains(words, w) {
@@ -115,7 +116,7 @@ func runePrefix(s string, n int) string {
 	return s
 }
 
-func addressKeys(a Address) [][2]string {
+func addressKeys(a envelope.Address) [][2]string {
 	words := addressWords(a)
 	out := make([][2]string, 0, len(words)*prefixRunes)
 	for _, w := range words {
@@ -150,7 +151,7 @@ func recordAddresses(ctx context.Context, tx *sql.Tx, account AccountID, message
 	return nil
 }
 
-func storeAddress(ctx context.Context, tx *sql.Tx, a Address) (int64, error) {
+func storeAddress(ctx context.Context, tx *sql.Tx, a envelope.Address) (int64, error) {
 	var id int64
 	switch err := tx.QueryRowContext(ctx, addressUpsertSQL, a.Addr, a.Name).Scan(&id); {
 	case errors.Is(err, sql.ErrNoRows):
@@ -175,7 +176,7 @@ func storeAddress(ctx context.Context, tx *sql.Tx, a Address) (int64, error) {
 type filled struct {
 	id         MessageID
 	messageID  string
-	from       Address
+	from       envelope.Address
 	recipients string
 	account    AccountID
 	role       string
@@ -206,7 +207,7 @@ func fillAddresses(ctx context.Context, tx *sql.Tx) error {
 			return fmt.Errorf("read the messages after %d: %w", after, err)
 		}
 		for _, f := range page {
-			var r Recipients
+			var r envelope.Recipients
 			if err := json.Unmarshal([]byte(f.recipients), &r); err != nil {
 				return fmt.Errorf("message %d: its recipients: %w", f.id, err)
 			}
@@ -229,7 +230,7 @@ func addressTerm(terms string) string {
 	return strings.ToLower(strings.Join(strings.Fields(terms), " "))
 }
 
-func (s *Store) Addresses(ctx context.Context, terms string, limit int) ([]Address, error) {
+func (s *Store) Addresses(ctx context.Context, terms string, limit int) ([]envelope.Address, error) {
 	if limit < 1 || limit > MaxAddresses {
 		return nil, fmt.Errorf("a list of %d addresses is not within 1 to %d", limit, MaxAddresses)
 	}
@@ -246,11 +247,11 @@ func (s *Store) Addresses(ctx context.Context, terms string, limit int) ([]Addre
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := make([]Address, 0, limit)
+	out := make([]envelope.Address, 0, limit)
 	ids := make(map[int64]struct{}, limit)
 	for rows.Next() && len(out) < limit {
 		var id int64
-		var a Address
+		var a envelope.Address
 		if err := rows.Scan(&id, &a.Name, &a.Addr); err != nil {
 			return nil, fmt.Errorf("%s: %w", what, err)
 		}
