@@ -121,8 +121,8 @@ func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
 			t.Errorf("the HTML shown lacks %q:\n%s", kept, s.html)
 		}
 	}
-	if want := []Attachment{{Part: "2", Type: "image/png", Size: 8}}; !slices.Equal(d.Attachments, want) {
-		t.Errorf("attachments %+v, want %+v", d.Attachments, want)
+	if len(d.Attachments) != 0 {
+		t.Errorf("attachments %+v, want none: the picture the HTML draws inline is no attachment", d.Attachments)
 	}
 	if got := s.parts["<logo@x> image/png"]; got != "\x89PNG\r\n\x1a\n" {
 		t.Errorf("the inline picture %q, parts %v", got, s.parts)
@@ -295,11 +295,11 @@ func firstPart(body []byte) []byte {
 }
 
 func TestOnlyPictureDataStaysInline(t *testing.T) {
-	out, remote, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil)
+	s, err := sanitize([]byte(`<img src="DATA:image/PNG;base64,iVBO"><img src="data:text/html;base64,PHNjcmlwdD4="><img src=" data:image/webp;base64,UklG">`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	html := string(out)
+	html, remote := string(s.markup), s.remote
 	for _, kept := range []string{"DATA:image/PNG;base64,iVBO", "data:image/webp;base64,UklG"} {
 		if !strings.Contains(html, kept) {
 			t.Errorf("the picture data %q was dropped:\n%s", kept, html)
@@ -338,5 +338,53 @@ func TestShowReportsTheHeaderLinesThatAreNoField(t *testing.T) {
 	}
 	if _, err := Show([]byte("X: "+strings.Repeat("a", mailheader.Max)+"\r\n\r\nbody"), nil); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("a header past %d bytes shows with %v, want ErrTooLarge", mailheader.Max, err)
+	}
+}
+
+func relatedPicture(html, disposition string) []byte {
+	return []byte("From: a@example.org\r\n" +
+		"Content-Type: multipart/related; boundary=r\r\n\r\n" +
+		"--r\r\n" +
+		"Content-Type: text/html; charset=utf-8\r\n\r\n" +
+		html + "\r\n" +
+		"--r\r\n" +
+		"Content-Type: image/png\r\n" +
+		"Content-ID: <pic@x>\r\n" +
+		disposition +
+		"Content-Transfer-Encoding: base64\r\n\r\n" +
+		"iVBORw0KGgo=\r\n" +
+		"--r--\r\n")
+}
+
+func TestShowListsAPictureAsAnAttachmentUnlessTheHTMLDrawsItInline(t *testing.T) {
+	picture := []Attachment{{Part: "2", Type: "image/png", Size: 8}}
+	named := []Attachment{{Part: "2", Type: "image/png", Name: "pic.png", Size: 8}}
+	for name, c := range map[string]struct {
+		raw    []byte
+		listed []Attachment
+		drawn  bool
+	}{
+		"drawn inline":                {relatedPicture(`<img src="cid:pic@x">`, ""), nil, true},
+		"drawn by a style":            {relatedPicture(`<div style="background:url(cid:pic@x)">x</div>`, ""), nil, true},
+		"never referenced":            {relatedPicture(`<p>no picture</p>`, ""), picture, false},
+		"disposed as attachment":      {relatedPicture(`<img src="cid:pic@x">`, "Content-Disposition: attachment; filename=pic.png\r\n"), named, false},
+		"inline in a message of text": {[]byte("From: a@example.org\r\nContent-Type: multipart/related; boundary=r\r\n\r\n--r\r\nContent-Type: text/plain\r\n\r\nhi\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--r--\r\n"), picture, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, err := Show(c.raw, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(d.Attachments, c.listed) && (len(c.listed) != 0 || len(d.Attachments) != 0) {
+				t.Errorf("attachments %+v, want %+v", d.Attachments, c.listed)
+			}
+			if d.Attachments == nil {
+				t.Error("attachments are nil, want a list")
+			}
+			_, embedded := readShown(t, d).parts["<pic@x> image/png"]
+			if embedded != c.drawn {
+				t.Errorf("the picture is embedded %v, want %v", embedded, c.drawn)
+			}
+		})
 	}
 }

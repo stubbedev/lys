@@ -33,6 +33,13 @@ var (
 type sanitizer struct {
 	allowed map[string]string
 	remote  []string
+	cids    map[string]bool
+}
+
+type sanitized struct {
+	markup []byte
+	remote []string
+	cids   map[string]bool
 }
 
 func remoteURL(v string) (string, bool) {
@@ -68,6 +75,7 @@ func (s *sanitizer) resource(v string) (string, bool) {
 		if err != nil {
 			return "", false
 		}
+		s.cids[cid] = true
 		return ContentURL(cid), true
 	case isPictureData(v):
 		return v, true
@@ -143,16 +151,16 @@ func (s *sanitizer) clean(n *html.Node) {
 	}
 }
 
-func sanitize(doc []byte, allowed map[string]string) ([]byte, []string, error) {
+func sanitize(doc []byte, allowed map[string]string) (sanitized, error) {
 	root, err := html.Parse(bytes.NewReader(doc))
 	if err != nil {
-		return nil, nil, err
+		return sanitized{}, err
 	}
-	s := &sanitizer{allowed: allowed}
+	s := &sanitizer{allowed: allowed, cids: map[string]bool{}}
 	s.clean(root)
 	var out bytes.Buffer
 	if err := html.Render(&out, root); err != nil {
-		return nil, nil, err
+		return sanitized{}, err
 	}
-	return out.Bytes(), s.remote, nil
+	return sanitized{markup: out.Bytes(), remote: s.remote, cids: s.cids}, nil
 }

@@ -157,39 +157,41 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 		d.field("Content-Transfer-Encoding", "base64")
 		d.buf.WriteString("\r\n")
 		d.base64(w.text)
-		return finish(d, w, nil)
+		return finish(d, w, nil, nil)
 	}
 	allowed := make(map[string]string, len(resources))
 	for i, r := range resources {
 		allowed[strings.TrimSpace(r.URL)] = remoteID(i)
 	}
-	markup, remote, err := sanitize(w.html, allowed)
+	s, err := sanitize(w.html, allowed)
 	if err != nil {
 		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
 	}
 	d.field("Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": boundary, "type": "text/html"}))
 	d.buf.WriteString("\r\n")
-	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", markup)
+	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", s.markup)
+	drawn := map[string]bool{}
 	for _, in := range w.inline {
-		if safeContentID(in.cid) && IsPicture(in.media) {
+		if s.cids[in.cid] && safeContentID(in.cid) && IsPicture(in.media) {
 			d.part(in.media, in.cid, in.data)
+			drawn[in.part] = true
 		}
 	}
 	for i, r := range resources {
 		d.part(r.Type, remoteID(i), r.Data)
 	}
 	d.buf.WriteString("--" + boundary + "--\r\n")
-	return finish(d, w, remote)
+	return finish(d, w, s.remote, drawn)
 }
 
-func finish(d *displayWriter, w *walker, remote []string) (Display, error) {
+func finish(d *displayWriter, w *walker, remote []string, drawn map[string]bool) (Display, error) {
 	if d.buf.Len() > MaxDisplay {
 		return Display{}, fmt.Errorf("%w: a message to show of %d bytes, past %d", ErrTooLarge, d.buf.Len(), MaxDisplay)
 	}
 	if remote == nil {
 		remote = []string{}
 	}
-	attachments := w.attachments
+	attachments := slices.DeleteFunc(w.attachments, func(a Attachment) bool { return drawn[a.Part] })
 	if attachments == nil {
 		attachments = []Attachment{}
 	}

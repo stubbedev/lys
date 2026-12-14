@@ -52,6 +52,7 @@ type Body struct {
 }
 
 type inline struct {
+	part  string
 	cid   string
 	media string
 	data  []byte
@@ -161,7 +162,7 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 		w.found, w.located = decoded, true
 	}
 	if cid := contentID(h.Get("Content-ID")); cid != "" && !isAttachment(h) && !strings.HasPrefix(media, "text/") {
-		w.inline = append(w.inline, inline{cid: cid, media: media, data: decoded})
+		w.inline = append(w.inline, inline{part: part, cid: cid, media: media, data: decoded})
 	}
 	switch {
 	case !isAttachment(h) && media == "text/plain" && w.text == nil:
