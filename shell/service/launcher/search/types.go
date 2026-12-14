@@ -34,7 +34,10 @@ const (
 	SectionNotifications
 	SectionTray
 	SectionTimers
+	SectionCalendar
 	SectionDrives
+	SectionCaptures
+	SectionServices
 	SectionProjects
 	SectionKeybindings
 	SectionLinks
@@ -58,7 +61,8 @@ var sectionKeys = [sectionCount]string{
 	SectionWindows: "launcher-section-windows", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
 	SectionAudio: "launcher-section-audio", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
 	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
-	SectionTimers: "launcher-section-timers", SectionDrives: "launcher-section-drives", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
+	SectionTimers: "launcher-section-timers", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
+	SectionCaptures: "launcher-section-captures", SectionServices: "launcher-section-services", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
@@ -68,7 +72,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionDrives: 5, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 }
 
@@ -303,14 +307,18 @@ type Mark struct {
 type standIn interface{ standsFor() Provider }
 
 // markerOf is the Marker p is or stands for.
-func markerOf(p Provider) (Marker, bool) {
+func markerOf(p Provider) (Marker, bool) { return providerAs[Marker](p) }
+
+// providerAs is p, or the provider it stands for, as a T.
+func providerAs[T any](p Provider) (T, bool) {
 	for {
-		if m, ok := p.(Marker); ok {
-			return m, true
+		if t, ok := p.(T); ok {
+			return t, true
 		}
 		s, ok := p.(standIn)
 		if !ok {
-			return nil, false
+			var none T
+			return none, false
 		}
 		p = s.standsFor()
 	}
@@ -375,6 +383,21 @@ type Searcher interface {
 // and shows none of its rows.
 type Querier interface {
 	Query(ctx context.Context, query string, publish func([]Entry))
+}
+
+// Selective is a Querier that asks only the queries Asks reports: any
+// other asks nothing, allocates nothing and shows none of its rows, as a
+// query shorter than its Spec's MinQuery does. Asks runs on every query
+// on the engine goroutine, so it must be quick.
+type Selective interface {
+	Asks(query string) bool
+}
+
+// Suggester is a provider whose rows an empty query at the root suggests
+// above what gets used, under the provider's own heading: those Suggests
+// reports, read as they are published.
+type Suggester interface {
+	Suggests(e *Entry) bool
 }
 
 // Found is a row a Searcher built, its score, and its title as the matcher

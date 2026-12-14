@@ -448,7 +448,7 @@ func (e *Engine) ask(st *levelState, loads *sync.WaitGroup) {
 		if !ok {
 			continue
 		}
-		if queryLen < max(c.spec.MinQuery, 1) {
+		if queryLen < max(c.spec.MinQuery, 1) || !asks(c.prov, st.query) {
 			if c.asked != "" || len(c.entries) > 0 {
 				c.forget()
 			}
@@ -874,12 +874,23 @@ func rowOf(r ranked) Row {
 	return row
 }
 
-// emptyRows is an empty query's list: at the root what gets used most;
-// in any other level everything, used things first.
+// asks reports whether a Querier asks query: every query unless it is
+// Selective.
+func asks(p Provider, query string) bool {
+	s, ok := p.(Selective)
+	return !ok || s.Asks(query)
+}
+
+// emptyRows is an empty query's list: at the root what its Suggesters
+// suggest, then what gets used most; in any other level everything, used
+// things first.
 func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	st.sections = st.sections[:0]
 	cands := e.emptyCand[:0]
 	root := st.isRoot()
+	if root {
+		rows = suggested(st, rows)
+	}
 	for _, c := range st.corpora {
 		if c.spec.MinQuery > 0 && !root {
 			continue
@@ -892,8 +903,9 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 			}
 			continue
 		}
+		suggester, suggests := providerAs[Suggester](c.prov)
 		for i := range c.entries {
-			if root && c.boost[i] == 0 {
+			if root && (c.boost[i] == 0 || suggests && suggester.Suggests(&c.entries[i])) {
 				continue
 			}
 			cands = append(cands, ranked{corpus: c, index: intconv.Clamp[int32](i), score: c.boost[i]})
@@ -915,6 +927,29 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	slices.SortStableFunc(cands, func(a, b ranked) int { return int(b.score) - int(a.score) })
 	for _, r := range cands[:min(len(cands), flatRowCap)] {
 		rows = append(rows, rowOf(r))
+	}
+	return rows
+}
+
+// suggested appends the rows st's Suggesters suggest, each provider's
+// under its section's heading.
+func suggested(st *levelState, rows []Row) []Row {
+	for _, c := range st.corpora {
+		s, ok := providerAs[Suggester](c.prov)
+		if !ok {
+			continue
+		}
+		headed := false
+		for i := range c.entries {
+			if !s.Suggests(&c.entries[i]) {
+				continue
+			}
+			if !headed {
+				rows = append(rows, Row{Header: c.spec.Section.Title()})
+				headed = true
+			}
+			rows = append(rows, rowOf(ranked{corpus: c, index: intconv.Clamp[int32](i)}))
+		}
 	}
 	return rows
 }
