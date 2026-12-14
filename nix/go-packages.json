@@ -338,6 +338,23 @@
       "testing"
     ]
   },
+  "desktop/colorformat": {
+    "imports": [
+      "desktop/config",
+      "desktop/styling/material",
+      "lib/render",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "fmt",
+      "math",
+      "strconv",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "desktop/compositor": {
     "imports": [
       "lib/wmipc"
@@ -12320,6 +12337,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/colorformat",
       "desktop/icons/icontest",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
@@ -13861,6 +13879,7 @@
   },
   "shell/service/launcher/search": {
     "imports": [
+      "desktop/colorformat",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/i18n",
@@ -13868,6 +13887,7 @@
       "desktop/launchermatch",
       "desktop/opener",
       "desktop/pango",
+      "desktop/service/bitwarden/generator",
       "desktop/service/clipboard",
       "desktop/service/notifications/notifymodel",
       "desktop/service/pulse",
@@ -13875,6 +13895,7 @@
       "desktop/shlex",
       "desktop/spawn",
       "lib/atomicfile",
+      "lib/fileuri",
       "lib/i18n",
       "lib/intconv",
       "lib/peercred",
@@ -13896,26 +13917,36 @@
       "shell/service/mail",
       "shell/service/nightlight",
       "shell/service/notifications",
-      "shell/service/sni"
+      "shell/service/sni",
+      "shell/service/timers"
     ],
     "external": [
       "bufio",
       "bytes",
       "cmp",
       "context",
+      "crypto/md5",
+      "crypto/sha1",
       "crypto/sha256",
+      "crypto/sha512",
       "database/sql",
+      "encoding/base64",
       "encoding/hex",
       "encoding/json",
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
+      "hash",
+      "image",
+      "image/color",
+      "image/draw",
       "image/png",
       "io",
       "io/fs",
       "log",
       "maps",
       "math",
+      "math/big",
       "math/bits",
       "net",
       "net/http",
@@ -13931,6 +13962,7 @@
       "sync/atomic",
       "syscall",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -13948,8 +13980,6 @@
       "go/ast",
       "go/parser",
       "go/token",
-      "image",
-      "image/color",
       "net/http/httptest",
       "testing"
     ]
@@ -14571,6 +14601,26 @@
       "testing"
     ]
   },
+  "shell/service/timers": {
+    "imports": [
+      "desktop/feed",
+      "desktop/i18n",
+      "shell/service/idleinhibit"
+    ],
+    "external": [
+      "cmp",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/fakeclock",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "shell/service/treeman": {
     "imports": [
       "desktop/feed",
@@ -14618,8 +14668,13 @@
       "context",
       "errors",
       "fmt",
+      "io/fs",
       "log",
+      "os",
+      "path/filepath",
       "slices",
+      "strconv",
+      "strings",
       "unsafe"
     ],
     "testImports": [
@@ -14631,7 +14686,6 @@
       "shell/service/udisks/udiskstest"
     ],
     "testExternal": [
-      "strings",
       "sync/atomic",
       "testing",
       "time"
@@ -14725,11 +14779,13 @@
   },
   "shell/shell/bar": {
     "imports": [
+      "desktop/colorformat",
       "desktop/compositor",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/dochelper",
       "desktop/feed",
+      "desktop/fileops",
       "desktop/geo",
       "desktop/glob",
       "desktop/htmlview",
@@ -14864,6 +14920,7 @@
       "shell/service/sni",
       "shell/service/sounds",
       "shell/service/sysinfo",
+      "shell/service/timers",
       "shell/service/treeman",
       "shell/service/udisks",
       "shell/service/weather",
@@ -14958,6 +15015,7 @@
       "shell/internal/keytest",
       "shell/internal/notifytest",
       "shell/service/recorder/recordertest",
+      "shell/service/udisks/udiskstest",
       "ui/atspitest"
     ],
     "testExternal": [
@@ -14976,11 +15034,11 @@
   },
   "shell/shell/colorpicker": {
     "imports": [
+      "desktop/colorformat",
       "desktop/config",
       "desktop/identity",
       "desktop/shell/layers",
       "lib/render",
-      "lib/third_party/gomath",
       "lib/xdg",
       "lib/xkb",
       "shell/shell/keys",
@@ -14995,7 +15053,6 @@
       "image",
       "log",
       "maps",
-      "math",
       "os",
       "path/filepath",
       "slices",
@@ -15854,6 +15911,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/colorformat",
       "desktop/i18n/locales/shell",
       "desktop/opener",
       "desktop/spawn",
