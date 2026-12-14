@@ -114,11 +114,10 @@ func TestPanedKeyboardNudges(t *testing.T) {
 	}
 }
 
-// TestPanedResizeRenormalizes pins GTK's keep-child-one semantics: a
-// resize keeps the requested position while it fits and re-normalizes
-// it to the nearest clamp when it does not — growing never stretches
-// the start pane back.
-func TestPanedResizeRenormalizes(t *testing.T) {
+// TestPanedResizeKeepsTheRequest pins that a resize never changes the
+// request: shrinking clamps the divider, and growing again brings it
+// back to where it was asked to stand.
+func TestPanedResizeKeepsTheRequest(t *testing.T) {
 	start := squeezable(100, 30)
 	end := squeezable(100, 30)
 	p := NewPaned(Row, start, end)
@@ -131,14 +130,14 @@ func TestPanedResizeRenormalizes(t *testing.T) {
 	}
 
 	// Shrinking below the request: the position clamps, and the
-	// shrunken position is what survives when the window grows again.
+	// request returns when the window grows again.
 	p.Arrange(render.Rect{X: 0, Y: 0, W: 120, H: 60})
 	if got := p.Position(); got != 120-panedHandleW {
 		t.Fatalf("position in a 120 rect = %d, want the clamp %d", got, 120-panedHandleW)
 	}
 	p.Arrange(render.Rect{X: 0, Y: 0, W: 400, H: 60})
-	if got := p.Position(); got != 120-panedHandleW {
-		t.Fatalf("position regrown = %d, want the re-normalized value kept", got)
+	if got := p.Position(); got != 150 {
+		t.Fatalf("position regrown = %d, want the request 150 back", got)
 	}
 }
 
@@ -343,5 +342,19 @@ func TestPanedSeparatorDefaults(t *testing.T) {
 	}
 	if r := p.sepRect(); r.H != panedHandleW {
 		t.Errorf("separator rect %+v, want %d tall", r, panedHandleW)
+	}
+}
+
+// TestPanedDragReplacesTheRequest pins that a drag is a new request: a
+// window grown again after it keeps the divider where it was dragged.
+func TestPanedDragReplacesTheRequest(t *testing.T) {
+	p := NewPaned(Row, squeezable(100, 30), squeezable(100, 30))
+	panedFrame(p, 400, 60)
+	p.SetPosition(150)
+	p.Arrange(render.Rect{W: 200, H: 60})
+	p.DragMove(Point{X: 60 + panedHandleW/2, Y: 30})
+	p.Arrange(render.Rect{W: 400, H: 60})
+	if got := p.Position(); got != 60 {
+		t.Fatalf("position regrown after a drag to 60 = %d, want 60", got)
 	}
 }

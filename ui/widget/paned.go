@@ -23,10 +23,12 @@ const (
 //
 // The position is a request the arrangement clamps: each pane holds at
 // least its minimum, so the
-// divider never starves a pane past what it declared it needs; when a
-// resize makes the request impossible, the position re-normalizes to
-// the nearest clamp — GTK's keep-child-one semantics. Position reports
-// the arranged position; SetPosition only asks.
+// divider never starves a pane past what it declared it needs. A
+// resize never changes the request: a window laid out too small for it
+// clamps the divider, and the request returns once the window has room
+// again. A drag, a keyboard nudge or SetPosition changes it, to where
+// the divider then stands. Position reports the arranged position;
+// SetPosition only asks.
 //
 // The handle owns a generous hit zone around the divider (the slop
 // overlaps the panes' edges); presses there drag, and the Paned is
@@ -56,8 +58,8 @@ type Paned struct {
 	sep stylePart
 
 	// OnPositionChanged fires after every applied position change —
-	// drag, keyboard, SetPosition, or a resize that re-normalized the
-	// request — with the arranged position.
+	// drag, keyboard, SetPosition, or a resize that clamped or freed
+	// the divider — with the arranged position.
 	OnPositionChanged func(position int)
 }
 
@@ -150,19 +152,25 @@ func (p *Paned) clampPos(pos int, r render.Rect) int {
 	return min(max(pos, lo), hi)
 }
 
-// applyPos records the clamped position and fires the hook on change.
-// A missing pane means there is no divider: the position rests at
-// zero and nothing fires.
+// move is the user moving the divider: the request becomes where it
+// stands, clamped in r.
+func (p *Paned) move(pos int, r render.Rect) {
+	if p.start == nil || p.end == nil {
+		return
+	}
+	p.position, p.positionSet = p.clampPos(pos, r), true
+	p.applyPos(p.position, r)
+}
+
+// applyPos arranges the divider at pos clamped in r, leaving the
+// request alone, and fires the hook on change. A missing pane means
+// there is no divider: the position rests at zero and nothing fires.
 func (p *Paned) applyPos(pos int, r render.Rect) {
 	if p.start == nil || p.end == nil {
-		p.position, p.arranged, p.arrangedSet = 0, 0, true
+		p.arranged, p.arrangedSet = 0, true
 		return
 	}
 	pos = p.clampPos(pos, r)
-	// A resize that made the old position impossible re-normalizes the
-	// request to what the arrangement could do (GTK keeps child one
-	// until it cannot).
-	p.position, p.positionSet = pos, true
 	if p.arrangedSet && p.arranged == pos {
 		return
 	}
@@ -390,7 +398,7 @@ func (p *Paned) DragMove(pt Point) {
 	} else {
 		main = pt.X - p.bounds.X
 	}
-	p.applyPos(main-panedHandleW/2, p.bounds)
+	p.move(main-panedHandleW/2, p.bounds)
 }
 
 // KeyAction implements KeyActionHandler: arrows nudge the divider
@@ -410,13 +418,13 @@ func (p *Paned) KeyAction(a KeyAction, mods Mods) {
 	step := max(1, p.availMain(p.bounds)/20)
 	switch {
 	case forward:
-		p.applyPos(p.position+step, p.bounds)
+		p.move(p.arranged+step, p.bounds)
 	case back:
-		p.applyPos(p.position-step, p.bounds)
+		p.move(p.arranged-step, p.bounds)
 	case home:
-		p.applyPos(0, p.bounds)
+		p.move(0, p.bounds)
 	case end:
-		p.applyPos(p.availMain(p.bounds), p.bounds)
+		p.move(p.availMain(p.bounds), p.bounds)
 	}
 }
 
