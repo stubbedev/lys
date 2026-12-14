@@ -395,3 +395,56 @@ func TestAFolderThatIsGoneIsStillReported(t *testing.T) {
 		t.Fatalf("a folder that is gone was asked for again: %v", pages)
 	}
 }
+
+func TestNestedFoldersShowUnderTheirParents(t *testing.T) {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{{ID: "office", Name: "Office", State: mailapi.StateOnline}}
+	exchange := func(name string, role mailapi.Role) mailapi.Folder {
+		return mailapi.Folder{Name: name, Role: role, Delim: "/"}
+	}
+	f.folders["office"] = []mailapi.Folder{
+		exchange("Archive", mailapi.RoleNone), exchange("Calendar", mailapi.RoleNone), exchange("Calendar/Birthdays", mailapi.RoleNone),
+		exchange("Deleted Items", mailapi.RoleTrash), exchange("Deleted Items/Mailspring", mailapi.RoleNone),
+		exchange("Deleted Items/Mailspring/Snoozed", mailapi.RoleNone), exchange("Drafts", mailapi.RoleDrafts),
+		exchange(mailapi.Inbox, mailapi.RoleInbox), exchange("INBOX/Lists", mailapi.RoleNone), exchange("Junk Email", mailapi.RoleJunk),
+		exchange("Scheduled", mailapi.RoleNone), exchange("Sent Items", mailapi.RoleSent), exchange("Shared/Team", mailapi.RoleNone),
+	}
+	hs := newHarness(t, f)
+	hs.start()
+	type shown struct {
+		label string
+		depth int
+	}
+	var got []shown
+	hs.run(func() {
+		for _, r := range hs.c.side.rows[2:] {
+			got = append(got, shown{strings.Join(treetest.Labels(hs.c.side.row(r)), " "), r.depth})
+		}
+	})
+	want := []shown{
+		{"Drafts", 1}, {"Sent", 1}, {"Junk", 1}, {"Trash", 1}, {"Mailspring", 2}, {"Snoozed", 3},
+		{"Archive", 1}, {"Calendar", 1}, {"Birthdays", 2}, {"Lists", 1}, {"Scheduled", 1}, {"Shared/Team", 1},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sidebar %v, want %v", got, want)
+	}
+	hs.pickSource(t, FolderOf("office", "Calendar/Birthdays"))
+	if got := hs.mail.called("Page office"); !slices.Equal(got, []string{"Page office Calendar/Birthdays 0"}) {
+		t.Fatalf("picking a nested folder paged %v", got)
+	}
+}
+
+func TestADotInADovecotFoldersNameNestsOnlyUnderAFolderOfThatDelimiter(t *testing.T) {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{{ID: "home", State: mailapi.StateOnline}}
+	f.folders["home"] = []mailapi.Folder{
+		{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Delim: "."}, {Name: "Notes", Delim: "."}, {Name: "Notes.2026", Delim: "."},
+		{Name: "v1", Delim: "/"}, {Name: "v1.2", Delim: "/"},
+	}
+	hs := newHarness(t, f)
+	hs.start()
+	want := []string{"All Inboxes", "home", "Notes", "2026", "v1", "v1.2"}
+	if got := hs.sideLabels(); !slices.Equal(got, want) {
+		t.Fatalf("sidebar %q, want %q", got, want)
+	}
+}

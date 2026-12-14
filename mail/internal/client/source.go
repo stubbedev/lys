@@ -3,6 +3,7 @@ package client
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -38,6 +39,8 @@ type sideRow struct {
 	src     Source
 	account mailapi.Account
 	folder  mailapi.Folder
+	leaf    string
+	depth   int
 	unread  uint32
 }
 
@@ -73,21 +76,63 @@ func folderOrder(a, b mailapi.Folder) int {
 	return cmp.Or(cmp.Compare(roleRank(a.Role), roleRank(b.Role)), cmp.Compare(a.Name, b.Name))
 }
 
+func parentOf(f mailapi.Folder, own []mailapi.Folder) (mailapi.Folder, bool) {
+	var parent mailapi.Folder
+	found := false
+	for _, p := range own {
+		if f.Delim != "" && p.Delim == f.Delim && strings.HasPrefix(f.Name, p.Name+f.Delim) && len(p.Name) > len(parent.Name) {
+			parent, found = p, true
+		}
+	}
+	return parent, found
+}
+
+type folderTree struct {
+	roots    []mailapi.Folder
+	children map[string][]mailapi.Folder
+	leaves   map[string]string
+}
+
+func nest(own []mailapi.Folder) folderTree {
+	t := folderTree{children: map[string][]mailapi.Folder{}, leaves: make(map[string]string, len(own))}
+	for _, f := range slices.SortedFunc(slices.Values(own), folderOrder) {
+		p, ok := parentOf(f, own)
+		if !ok {
+			t.leaves[f.Name] = f.Name
+			t.roots = append(t.roots, f)
+			continue
+		}
+		t.leaves[f.Name] = strings.TrimPrefix(f.Name, p.Name+f.Delim)
+		if p.Name == mailapi.Inbox {
+			t.roots = append(t.roots, f)
+			continue
+		}
+		t.children[p.Name] = append(t.children[p.Name], f)
+	}
+	return t
+}
+
 func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder) []sideRow {
 	rows := make([]sideRow, 0, 1+len(accounts)*8)
 	rows = append(rows, sideRow{kind: sideUnified, src: Unified()})
 	for _, a := range accounts {
-		account := sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a}
-		own := slices.SortedFunc(slices.Values(folders[a.ID]), folderOrder)
+		tree := nest(folders[a.ID])
 		at := len(rows)
-		rows = append(rows, account)
-		for _, f := range own {
+		rows = append(rows, sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a})
+		var add func(f mailapi.Folder, depth int)
+		add = func(f mailapi.Folder, depth int) {
+			rows = append(rows, sideRow{kind: sideFolder, src: FolderOf(a.ID, f.Name), account: a, folder: f, leaf: tree.leaves[f.Name], depth: depth, unread: f.Unread})
+			for _, c := range tree.children[f.Name] {
+				add(c, depth+1)
+			}
+		}
+		for _, f := range tree.roots {
 			if f.Name == mailapi.Inbox {
 				rows[at].unread = f.Unread
 				rows[0].unread += f.Unread
 				continue
 			}
-			rows = append(rows, sideRow{kind: sideFolder, src: FolderOf(a.ID, f.Name), account: a, folder: f, unread: f.Unread})
+			add(f, 1)
 		}
 	}
 	return rows

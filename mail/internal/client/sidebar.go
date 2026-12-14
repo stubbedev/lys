@@ -91,7 +91,7 @@ func (s *sidebar) label(row sideRow) (text, icon string) {
 		if r, ok := roleOf(row.folder.Role); ok {
 			return folderName(row.folder), r.icon
 		}
-		return folderName(row.folder), folderIcon
+		return row.leaf, folderIcon
 	}
 }
 
@@ -111,7 +111,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 	box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: th.Padding})
 	box.AddClass("mail-folder")
 	if row.kind == sideFolder {
-		box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: 3 * th.Padding})
+		box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: (1 + 2*row.depth) * th.Padding})
 	}
 	box.AppendAligned(widget.NewThemeIcon(icon, iconPx), false, widget.AlignCenter)
 	name := widget.NewLabel(widget.TextFace{Font: font, Px: px}, text, 0)
