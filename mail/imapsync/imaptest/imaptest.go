@@ -97,6 +97,7 @@ func Start(t testing.TB, folders ...string) *Server {
 	t.Helper()
 	var s *Server
 	mem := imapmemserver.New()
+	changed := newChanges()
 	u := imapmemserver.NewUser(User, Password)
 	mem.AddUser(u)
 	for _, f := range append([]string{Inbox}, folders...) {
@@ -110,7 +111,7 @@ func Start(t testing.TB, folders ...string) *Server {
 			if !ok {
 				return nil, nil, errors.New("imapmemserver's session lost its IMAP4rev2 methods")
 			}
-			return &tokenSession{SessionIMAP4rev2: sess, s: s}, nil, nil
+			return &tokenSession{SessionIMAP4rev2: &idleSession{SessionIMAP4rev2: sess, changes: changed}, s: s}, nil, nil
 		},
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
 		InsecureAuth: true,
