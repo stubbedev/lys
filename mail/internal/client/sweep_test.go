@@ -6,9 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -203,11 +201,11 @@ func TestTheReaderHeadsAMessageWithItsSenderRecipientsDateAndAccount(t *testing.
 			t.Errorf("the header's avatars %v, want Grace's initial", got)
 		}
 	})
-	f.set(func() { f.shown[7] = shownMail{text: "Subject: Lost\r\n\r\nlost"} })
+	f.set(func() { f.shown[7] = shownMail{raw: "Subject: Lost\r\n\r\nlost"} })
 	hs.do(func() { r.show(7, "Lost") })
 	hs.run(func() {
-		if r.header.Visible() || r.view.Path() != "" {
-			t.Errorf("a message whose envelope is gone shows a header %v and %q", r.header.Visible(), r.view.Path())
+		if r.header.Visible() || r.view.Document() != nil {
+			t.Errorf("a message whose envelope is gone shows a header %v and a document %v", r.header.Visible(), r.view.Document() != nil)
 		}
 		if labels := treetest.Labels(r.empty); !slices.Contains(labels, "This message no longer exists") {
 			t.Errorf("a message whose envelope is gone reads %q", labels)
@@ -221,17 +219,14 @@ func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
 	hs.pickMessage(t, "Re: Compilers")
 	win := newFrameWindow(t, hs, 1280, 800)
 	r := hs.c.reader
-	win.settle(t, "the message", func() bool { return r.view.Renderer() == preview.Document && r.view.PageDrawn(0) })
+	win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().H > 0 })
 	hs.run(func() {
-		view, slots := r.view.Root().Bounds(), r.pageSlots()
-		if len(slots) == 0 {
-			t.Fatal("no page shows")
+		view, page := r.view.Bounds(), r.page.Bounds()
+		if view.Y != page.Y || view.H >= page.H {
+			t.Errorf("a message %d px tall lies at %+v in a pane at %+v, want it at the pane's top", view.H, view, page)
 		}
-		if b := slots[0].Bounds(); b.H >= view.H || b.Y != view.Y {
-			t.Errorf("a %d px tall message lies at %+v in a view at %+v, want it at the view's top", b.H, b, view)
-		}
-		if got := r.view.Opened().Heading; got != dochelper.HeadingOmitted {
-			t.Errorf("the reader opened the message with heading %d, want its own header block omitted", got)
+		if _, y := r.page.Offset(); y != 0 {
+			t.Errorf("the pane opens scrolled %d px down", y)
 		}
 	})
 }

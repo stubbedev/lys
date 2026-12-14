@@ -16,11 +16,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -29,8 +28,10 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
 )
@@ -45,24 +46,25 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 var now = time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
 
 type shownMail struct {
-	text        string
-	remote      []string
+	raw         string
+	pictures    []body.Resource
 	attachments []mailapi.Attachment
 }
 
 type fakeMail struct {
-	t         *testing.T
-	mu        sync.Mutex
-	accounts  []mailapi.Account
-	folders   map[string][]mailapi.Folder
-	lists     map[Source][]mailapi.Summary
-	threads   map[int64][]mailapi.Summary
-	shown     map[int64]shownMail
-	parts     map[string]string
-	failing   map[int64]error
-	err       error
-	calls     []string
-	composing *composeMail
+	t             *testing.T
+	mu            sync.Mutex
+	accounts      []mailapi.Account
+	folders       map[string][]mailapi.Folder
+	lists         map[Source][]mailapi.Summary
+	threads       map[int64][]mailapi.Summary
+	shown         map[int64]shownMail
+	parts         map[string]string
+	failing       map[int64]error
+	failingRemote error
+	err           error
+	calls         []string
+	composing     *composeMail
 }
 
 func newFakeMail(t *testing.T) *fakeMail {
@@ -183,6 +185,15 @@ func (f *fakeMail) Display(_ context.Context, id int64) (mailapi.Shown, error) {
 }
 
 func (f *fakeMail) DisplayWithRemote(_ context.Context, id int64) (mailapi.Shown, error) {
+	f.mu.Lock()
+	failure := f.failingRemote
+	f.mu.Unlock()
+	if failure != nil {
+		if err := f.record("DisplayWithRemote %d", id); err != nil {
+			return mailapi.Shown{}, err
+		}
+		return mailapi.Shown{}, failure
+	}
 	return f.display(id, "DisplayWithRemote", true)
 }
 
@@ -200,15 +211,19 @@ func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown,
 	if !ok {
 		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
 	}
-	file, err := f.file("shown.eml", s.text)
+	var fetched []body.Resource
+	if remote {
+		fetched = s.pictures
+	}
+	d, err := body.Show([]byte(s.raw), fetched)
+	if err != nil {
+		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, err)
+	}
+	file, err := f.file("shown.eml", string(d.Message))
 	if err != nil {
 		return mailapi.Shown{}, err
 	}
-	blocked := s.remote
-	if remote {
-		blocked = nil
-	}
-	return mailapi.Shown{Message: file, Remote: blocked, Attachments: s.attachments}, nil
+	return mailapi.Shown{Message: file, Remote: d.Remote, Attachments: s.attachments}, nil
 }
 
 func (f *fakeMail) Attachment(_ context.Context, id int64, part string) (*os.File, error) {
@@ -261,7 +276,7 @@ type harness struct {
 	sheets  []shortcutSheet
 	opened  []string
 	looked  []string
-	loaded  []string
+	uris    []string
 	mime    *mime.Database
 	queue   chan func()
 	qmu     sync.Mutex
@@ -271,7 +286,6 @@ type harness struct {
 	started atomic.Int64
 	work    sync.WaitGroup
 	windows []*fakeWindow
-	docs    func(dochelper.Opening) *dochelper.Client
 }
 
 func newHarness(t *testing.T, mail *fakeMail) *harness {
@@ -300,17 +314,10 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 	hs.run(func() {
 		hs.c = New(Config{
 			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
+			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})
 	return hs
-}
-
-func (hs *harness) load(ctx context.Context, req preview.Request) preview.Content {
-	hs.qmu.Lock()
-	hs.loaded = append(hs.loaded, req.Path)
-	hs.qmu.Unlock()
-	return preview.Load(ctx, preview.Sources{MIME: hs.mime, Documents: hs.docs}, req)
 }
 
 func (hs *harness) end() {
@@ -378,6 +385,8 @@ func (hs *harness) Shortcuts(title string, sections []widget.ShortcutSection) {
 }
 
 func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
+
+func (hs *harness) openURI(uri string) { hs.uris = append(hs.uris, uri) }
 
 func (hs *harness) QuickLook(path string) { hs.looked = append(hs.looked, path) }
 
@@ -596,5 +605,5 @@ func (f *fakeMail) Source(_ context.Context, id int64) (*os.File, error) {
 	if !ok {
 		return nil, fmt.Errorf("source of message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
 	}
-	return f.file("source.eml", s.text)
+	return f.file("source.eml", s.raw)
 }

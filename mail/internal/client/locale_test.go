@@ -11,7 +11,7 @@ import (
 )
 
 func TestTheCataloguesAreComplete(t *testing.T) {
-	i18ntest.CheckAssets(t, locale.Assets(), "mail-remote-blocked")
+	i18ntest.CheckAssets(t, locale.Assets(), "mail-no-message")
 }
 
 func TestTheCountsTakeEveryLanguagesPluralForms(t *testing.T) {

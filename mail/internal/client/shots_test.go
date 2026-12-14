@@ -5,9 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -47,13 +44,12 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 					l.style(s)
 					s.Scale = scale
 				})
-				hs.docs = dochelper.Opener(dochelpertest.Installed(t))
 				hs.start()
 				hs.pickMessage(t, "Re: Compilers")
 				w, h := int(1280*scale), int(800*scale)
 				win := newFrameWindow(t, hs, w, h)
 				r := hs.c.reader
-				win.settle(t, "the message", func() bool { return r.view.Renderer() == preview.Document && r.view.PageDrawn(0) })
+				win.settle(t, "the message", func() bool { return r.view.Document() != nil })
 				for range 10 {
 					hs.run(func() { win.d.Frame(t) })
 				}

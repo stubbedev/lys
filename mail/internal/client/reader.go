@@ -8,9 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -18,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
@@ -37,9 +37,17 @@ const (
 
 type opened struct {
 	envelope    mailapi.Envelope
-	path        string
+	doc         *htmlview.Document
 	remote      []string
 	attachments []mailapi.Attachment
+}
+
+type showing struct {
+	id      int64
+	subject string
+	gen     int
+	at      htmlview.Viewport
+	look    textLook
 }
 
 type unshown struct {
@@ -58,11 +66,11 @@ type pane interface {
 type reader struct {
 	c        *Client
 	root     *widget.Box
-	banner   *widget.Banner
 	header   *widget.Box
 	about    *widget.Box
 	files    *widget.Box
-	view     *preview.View
+	view     *htmlview.View
+	page     *widget.Scroll
 	empty    *widget.Box
 	failure  *widget.Box
 	text     *widget.Label
@@ -70,28 +78,18 @@ type reader struct {
 	panes    []pane
 	current  int64
 	subject  string
-	path     string
 	gen      int
-	allowed  map[int64]bool
 	shown    displays
 	stop     func()
 }
 
 func newReader(c *Client) *reader {
-	r := &reader{c: c, allowed: map[int64]bool{}, stop: func() {}}
+	r := &reader{c: c, stop: func() {}}
 	cfg := c.cfg
-	view, err := preview.New(preview.Config{
-		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Frame: preview.Unframed, Sizing: preview.Filled, Pages: true, Scale: func() float64 { return cfg.Scale }, Heading: dochelper.HeadingOmitted,
-		MIME: c.cfg.MIME, Invoke: c.cfg.Host.Invoke, Spawn: c.cfg.Host.Spawn, Load: c.cfg.Load, OpenURI: c.cfg.OpenURI,
-		OnRender: r.rendered,
-	})
-	if err != nil {
-		panic(err)
-	}
-	r.view = view
-	r.banner = widget.NewBanner(r.face(), locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
-	r.banner.AddClass("mail-remote")
-	r.banner.OnButton = r.allowRemote
+	r.view = htmlview.New(htmlview.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Log: cfg.Log})
+	r.view.AddClass("mail-reader-view")
+	r.page = widget.NewScroll(widget.NewClamp(cfg.space(measure), r.view))
+	r.page.VerticalOnly, r.page.FillY = true, true
 	actions := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
 	actions.AddClass("mail-reader-actions")
 	for _, a := range []action{replyAction, replyAllAction, forwardAction} {
@@ -119,9 +117,8 @@ func newReader(c *Client) *reader {
 	r.root.AddClass("mail-reader")
 	r.root.Append(r.header, false)
 	r.root.Append(widget.NewSeparator(widget.Horizontal), false)
-	r.root.Append(r.banner, false)
 	r.root.Append(r.files, false)
-	r.panes = []pane{clamped{Clamp: widget.NewClamp(cfg.space(measure), r.view.Root()), inner: r.view.Root()}, r.empty, r.failure, clamped{Clamp: widget.NewClamp(cfg.space(measure), r.textPane), inner: r.textPane}}
+	r.panes = []pane{r.page, r.empty, r.failure, clamped{Clamp: widget.NewClamp(cfg.space(measure), r.textPane), inner: r.textPane}}
 	for _, p := range r.panes {
 		r.root.Append(p, true)
 	}
@@ -160,11 +157,8 @@ func (r *reader) reveal(shown pane) {
 }
 
 func (r *reader) leave() {
-	r.view.Close()
-	r.discard(r.path)
-	r.path = ""
+	r.view.Show(nil)
 	r.header.SetVisible(false)
-	r.banner.SetRevealed(false)
 	r.attach(0, nil)
 }
 
@@ -195,59 +189,99 @@ func (r *reader) show(id int64, subj string) {
 	r.stop()
 	r.gen++
 	r.current, r.subject = id, subj
-	gen, remote := r.gen, r.allowed[id]
 	r.c.cfg.Host.SetTitle(subject(subj))
-	mail, onShelf, display := r.c.cfg.Mail, r.c.cfg.Shelf, r.c.cfg.Mail.Display
-	if remote {
-		display = r.c.cfg.Mail.DisplayWithRemote
+	at := showing{id: id, subject: subj, gen: r.gen, at: r.viewport(), look: r.textLook()}
+	if o, ok := r.shown.get(id); ok {
+		r.land(at, o)
+		return
 	}
 	snippet := snippetOf(r.c.messages.rows, id)
-	work := func(ctx context.Context) (opened, error) {
-		shown, err := display(ctx, id)
+	off(r.c, func(ctx context.Context) (opened, error) {
+		return r.open(ctx, at, r.c.cfg.Mail.Display, snippet)
+	}, func(o opened, err error) {
 		if err != nil {
-			return opened{}, r.unshown(ctx, mail, id, snippet, err)
-		}
-		defer func() { _ = shown.Message.Close() }()
-		path, err := onShelf.Message(id, subject(subj), shown.Message)
-		if err != nil {
-			return opened{}, r.unshown(ctx, mail, id, snippet, err)
-		}
-		env, err := mail.Envelope(ctx, id)
-		if err != nil {
-			return opened{}, r.unshown(ctx, mail, id, snippet, fmt.Errorf("message %d: its envelope: %w", id, err))
-		}
-		return opened{envelope: env, path: path, remote: shown.Remote, attachments: shown.Attachments}, nil
-	}
-	land := func(o opened, err error) {
-		if err == nil {
-			r.keep(id, remote, o)
-		}
-		if gen != r.gen {
-			if o.path != r.path {
-				r.discard(o.path)
+			if at.gen == r.gen {
+				r.failed(err)
 			}
 			return
 		}
+		r.shown.put(id, o)
+		if at.gen == r.gen {
+			r.land(at, o)
+		}
+	})
+}
+
+func (r *reader) viewport() htmlview.Viewport {
+	if w := r.view.Bounds().W; w > 0 {
+		return r.view.Viewport(w)
+	}
+	return r.view.Viewport(r.c.cfg.space(measure))
+}
+
+func (r *reader) land(at showing, o opened) {
+	r.reveal(r.page)
+	r.head(o.envelope)
+	r.view.Show(o.doc)
+	r.page.SetOffset(0, 0)
+	r.attach(at.id, o.attachments)
+	r.c.markRead(at.id)
+	if len(o.remote) > 0 {
+		r.withRemote(at)
+	}
+}
+
+func (r *reader) withRemote(at showing) {
+	off(r.c, func(ctx context.Context) (opened, error) {
+		return r.open(ctx, at, r.c.cfg.Mail.DisplayWithRemote, "")
+	}, func(o opened, err error) {
 		if err != nil {
-			r.failed(err)
+			r.c.cfg.Log.Printf("mail: message %d: its remote pictures: %v", at.id, err)
 			return
 		}
-		if old := r.path; old != o.path {
-			r.discard(old)
+		o.remote = nil
+		r.shown.put(at.id, o)
+		if at.gen == r.gen {
+			r.view.Show(o.doc)
 		}
-		r.path = o.path
-		r.reveal(r.view.Root())
-		r.head(o.envelope)
-		r.view.Show(o.path)
-		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
-		r.attach(id, o.attachments)
-		r.c.markRead(id)
+	})
+}
+
+func (r *reader) open(ctx context.Context, at showing, display func(context.Context, int64) (mailapi.Shown, error), snippet string) (opened, error) {
+	mail := r.c.cfg.Mail
+	shown, err := display(ctx, at.id)
+	if err != nil {
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, err)
 	}
-	if o, ok := r.shown.get(id, remote); ok {
-		land(o, nil)
-		return
+	defer func() { _ = shown.Message.Close() }()
+	doc, err := r.prepare(ctx, at, shown.Message)
+	if err != nil {
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: %w", at.id, err))
 	}
-	off(r.c, work, land)
+	env, err := mail.Envelope(ctx, at.id)
+	if err != nil {
+		return opened{}, r.unshown(ctx, mail, at.id, snippet, fmt.Errorf("message %d: its envelope: %w", at.id, err))
+	}
+	return opened{envelope: env, doc: doc, remote: shown.Remote, attachments: shown.Attachments}, nil
+}
+
+func (r *reader) prepare(ctx context.Context, at showing, message io.Reader) (*htmlview.Document, error) {
+	raw, err := io.ReadAll(io.LimitReader(message, body.MaxDisplay+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading the message to show: %w", err)
+	}
+	if len(raw) > body.MaxDisplay {
+		return nil, fmt.Errorf("the message to show is past %d bytes", body.MaxDisplay)
+	}
+	shown, err := body.ReadDisplay(raw)
+	if err != nil {
+		return nil, err
+	}
+	src, err := at.look.source(shown)
+	if err != nil {
+		return nil, err
+	}
+	return htmlview.Prepare(ctx, src, r.c.cfg.Fonts, at.at)
 }
 
 func snippetOf(rows []msgRow, id int64) string {
@@ -408,46 +442,6 @@ func (r *reader) showText(text string) {
 	r.reveal(r.textPane)
 }
 
-func (r *reader) rendered(shown preview.Renderer) {
-	if shown == preview.Document || r.path == "" || r.view.Path() != r.path {
-		return
-	}
-	id, gen := r.current, r.gen
-	r.c.cfg.Log.Printf("mail: message %d: lys-docthumb did not lay it out (shown as %v), showing its text instead", id, shown)
-	off(r.c, func(ctx context.Context) (mailapi.Body, error) {
-		return r.c.cfg.Mail.Body(ctx, id)
-	}, func(b mailapi.Body, err error) {
-		if gen != r.gen {
-			return
-		}
-		if err != nil {
-			r.failed(err)
-			return
-		}
-		r.showText(b.Text)
-	})
-}
-
-func (r *reader) discard(path string) {
-	if path == "" || r.shown.holds(path) {
-		return
-	}
-	r.c.cfg.Host.Spawn(func() {
-		if err := r.c.cfg.Shelf.Discard(path); err != nil {
-			r.c.cfg.Log.Printf("mail: %v", err)
-		}
-	})
-}
-
-func (r *reader) allowRemote() {
-	if r.current == 0 {
-		return
-	}
-	r.allowed[r.current] = true
-	r.banner.SetRevealed(false)
-	r.show(r.current, r.subject)
-}
-
 func (r *reader) attach(id int64, list []mailapi.Attachment) {
 	r.files.Clear()
 	r.files.SetVisible(len(list) > 0)
@@ -496,13 +490,13 @@ func (r *reader) fetch(id int64, a mailapi.Attachment, then func(path string)) {
 	})
 }
 
-func (r *reader) page(delta int) {
-	if r.view.Root().Visible() {
-		r.view.Page(delta)
+func (r *reader) turn(delta int) {
+	if r.page.Visible() {
+		r.page.ScrollBy(0, delta*r.page.AxisRange(widget.Column).Page)
 	}
 }
 
 func (r *reader) close() {
 	r.stop()
-	r.view.Close()
+	r.view.Show(nil)
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -27,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
@@ -136,8 +138,7 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
-		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
+		Fonts: htmlview.NewFonts(fontfiles.Installed{}, log.Default()), OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
 	defer w.close()
 	h.opened = w.opened

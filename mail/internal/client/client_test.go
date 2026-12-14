@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -35,8 +36,8 @@ func twoAccounts(t *testing.T) *fakeMail {
 	f.lists[FolderOf("home", mailapi.Inbox)] = []mailapi.Summary{summary(4, 40, 2, "Mum", "Dinner")}
 	f.lists[FolderOf("work", "Lists")] = []mailapi.Summary{summary(5, 50, 4, "List", "Digest", "seen")}
 	f.threads[10] = []mailapi.Summary{summary(1, 10, 5, "Grace", "Compilers"), summary(6, 10, 4, "Ada", "Re: Compilers", "seen"), summary(3, 10, 1, "Grace", "Re: Compilers")}
-	f.shown[3] = shownMail{text: "Subject: Re: Compilers\r\n\r\nhello", remote: []string{"https://pics.example/a.png"}, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
-	f.shown[5] = shownMail{text: "Subject: Digest\r\n\r\nlist"}
+	f.shown[3] = shownMail{raw: compilers, pictures: []body.Resource{{URL: remotePicture, Type: "image/png", Data: pngIn(red)}}, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
+	f.shown[5] = shownMail{raw: "Subject: Digest\r\n\r\nlist"}
 	f.parts["3/2"] = "%PDF-1.4\n"
 	return f
 }
@@ -129,45 +130,80 @@ func TestPagesLoadAsTheListNearsItsEndAndVisitEachMessageOnce(t *testing.T) {
 	}
 }
 
-func TestSelectingAMessageShowsItsBodyAndRemotePicturesOnlyOnceAllowed(t *testing.T) {
+// remotePicture is the picture from the internet message 3 shows.
+const remotePicture = "https://pics.example/a.png"
+
+// compilers is message 3: a line of HTML over its picture from the
+// internet, drawn 40 CSS px square.
+const compilers = "Subject: Re: Compilers\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
+	`<body style="margin:0"><p style="margin:0;height:20px">hello</p><img src="` + remotePicture + `" style="display:block;width:40px;height:40px">`
+
+// pictureShows is whether the reader's document draws message 3's
+// picture where it lies.
+func (hs *harness) pictureShows(t *testing.T) bool {
+	t.Helper()
+	var shows bool
+	hs.run(func() {
+		doc := hs.c.reader.view.Document()
+		if doc == nil {
+			return
+		}
+		tile, err := doc.Tile(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dpr := doc.Viewport().DPR
+		shows = tile.RGBAAt(int(20*dpr), int(40*dpr)) == red
+	})
+	return shows
+}
+
+func TestSelectingAMessageShowsItAndThenItsPicturesFromTheInternet(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.pickMessage(t, "Re: Compilers")
-	var path string
-	var banner bool
-	hs.run(func() { path, banner = hs.c.reader.view.Path(), hs.c.reader.banner.Revealed() })
-	if filepath.Base(path) != "Re- Compilers.eml" && filepath.Base(path) != "Re: Compilers.eml" {
-		t.Fatalf("the reader shows %q", path)
+	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3", "DisplayWithRemote 3"}) {
+		t.Fatalf("display calls %v, want the message and then its remote pictures", calls)
 	}
-	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "hello") {
-		t.Fatalf("the shelved message %q %v", data, err)
-	}
-	if !banner {
-		t.Error("remote pictures were blocked without saying so")
+	if !hs.pictureShows(t) {
+		t.Error("the picture from the internet does not show")
 	}
 	if hs.title != "Re: Compilers" {
 		t.Errorf("title %q", hs.title)
 	}
-	hs.do(func() { hs.c.reader.banner.OnButton() })
-	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
-	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3", "DisplayWithRemote 3"}) || banner {
-		t.Fatalf("display calls %v, banner %v", calls, banner)
-	}
 	hs.pickSource(t, FolderOf("work", "Lists"))
 	hs.pickMessage(t, "Digest")
-	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
-	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5" || banner {
-		t.Fatalf("a message without remote content: %v, banner %v", calls, banner)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("the message shown before is not kept to go back to: %v", err)
+	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5" {
+		t.Fatalf("a message without remote pictures: display calls %v, want no fetch of pictures", calls)
 	}
 	before := len(hs.mail.called("Display"))
-	var back string
 	hs.do(func() { hs.c.reader.show(3, "Re: Compilers") })
-	hs.run(func() { back, banner = hs.c.reader.view.Path(), hs.c.reader.banner.Revealed() })
-	if calls := hs.mail.called("Display"); len(calls) != before || back != path || banner {
-		t.Fatalf("going back showed %q, banner %v, after display calls %v", back, banner, calls[before:])
+	if calls := hs.mail.called("Display"); len(calls) != before {
+		t.Fatalf("going back asked the service again: %v", calls[before:])
+	}
+	if !hs.pictureShows(t) {
+		t.Error("going back, the picture from the internet does not show")
+	}
+}
+
+func TestAMessageWhosePicturesCannotBeFetchedStillShows(t *testing.T) {
+	f := twoAccounts(t)
+	hs := newHarness(t, f)
+	f.set(func() { f.failingRemote = errors.New("pics.example: no route to host") })
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	var doc bool
+	hs.run(func() {
+		doc = hs.c.reader.view.Document() != nil && hs.c.reader.page.Visible() && !hs.c.reader.failure.Visible()
+	})
+	if !doc {
+		t.Fatal("the message does not show when its pictures cannot be fetched")
+	}
+	if hs.pictureShows(t) {
+		t.Error("a picture that could not be fetched shows")
+	}
+	if logged := hs.logged.String(); !strings.Contains(logged, "no route to host") {
+		t.Errorf("logged %q, want why the pictures did not come", logged)
 	}
 }
 
@@ -223,10 +259,10 @@ func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 	if !slices.Contains(failure, "The message could not be shown") || !slices.Contains(failure, "lys-mail: offline") {
 		t.Fatalf("a failed message: the reader reads %q, want the failure and its reason in place", failure)
 	}
-	var path string
-	hs.run(func() { path = hs.c.reader.view.Path() })
-	if path != "" {
-		t.Errorf("the reader shows %q after failures", path)
+	var shown bool
+	hs.run(func() { shown = hs.c.reader.view.Document() != nil })
+	if shown {
+		t.Error("the reader shows a document after failures")
 	}
 }
 
@@ -283,7 +319,7 @@ func TestOpeningAMessageThatIsGoneShowsSoInPlaceOfTheMessage(t *testing.T) {
 	var visible bool
 	var current int64
 	hs.run(func() {
-		visible, current = hs.c.reader.view.Root().Visible() || hs.c.reader.header.Visible(), hs.c.reader.current
+		visible, current = hs.c.reader.page.Visible() || hs.c.reader.header.Visible(), hs.c.reader.current
 	})
 	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"This message no longer exists"}) || visible || current != 0 || hs.title != "This message no longer exists" {
 		t.Fatalf("opened a message that is gone: reader %q, message still visible %t, replies answer %d, title %q", labels, visible, current, hs.title)
@@ -300,12 +336,12 @@ func TestRevealOpensTheMessagesFolderAndShowsIt(t *testing.T) {
 	hs.do(func() { hs.c.Reveal(mailapi.Envelope{ID: 5, Account: "work", Folder: "Lists", Subject: "Digest"}) })
 	var src Source
 	var selected int64
-	var path string
+	var shown bool
 	hs.run(func() {
-		src, selected, path = hs.c.messages.source(), hs.c.messages.selectedID(), hs.c.reader.view.Path()
+		src, selected, shown = hs.c.messages.source(), hs.c.messages.selectedID(), hs.c.reader.view.Document() != nil && hs.c.reader.current == 5
 	})
-	if src != FolderOf("work", "Lists") || selected != 5 || filepath.Base(path) != "Digest.eml" {
-		t.Fatalf("revealed in %+v, selected %d, showing %q", src, selected, path)
+	if src != FolderOf("work", "Lists") || selected != 5 || !shown {
+		t.Fatalf("revealed in %+v, selected %d, showing it %v", src, selected, shown)
 	}
 }
 

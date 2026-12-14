@@ -4,13 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/mail/shelf"
 )
 
@@ -99,7 +101,7 @@ type Config struct {
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator
 	MIME    *mime.Database
-	Load    func(context.Context, preview.Request) preview.Content
+	Fonts   *htmlview.Fonts
 	OpenURI func(uri string)
 	Zone    *time.Location
 	Now     func() time.Time
@@ -314,6 +316,27 @@ func (c *Client) sync() {
 }
 
 func (c *Client) compose(s Seed) { Compose(c.cfg, s, c.composed) }
+
+var webSchemes = []string{"http", "https"}
+
+func (c *Client) follow(href string) {
+	u, err := url.Parse(href)
+	switch {
+	case err != nil:
+		c.cfg.Log.Printf("mail: a link to %q: %v", href, err)
+	case u.Scheme == mailto.Scheme:
+		m, err := mailto.Parse(href)
+		if err != nil {
+			c.cfg.Log.Printf("mail: a link to %q: %v", href, err)
+			return
+		}
+		c.compose(NewMessage(m))
+	case slices.Contains(webSchemes, u.Scheme) && u.Host != "":
+		c.cfg.OpenURI(u.String())
+	default:
+		c.cfg.Log.Printf("mail: a link to %q is not to the web or to mail", href)
+	}
+}
 
 func (c *Client) composed(text string) {
 	if text != "" {

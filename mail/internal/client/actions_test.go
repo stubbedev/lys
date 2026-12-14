@@ -16,7 +16,7 @@ import (
 func withArchive(t *testing.T) *fakeMail {
 	f := twoAccounts(t)
 	f.folders["work"] = append(f.folders["work"], mailapi.Folder{Name: "Archive", Role: "archive"})
-	f.shown[2] = shownMail{text: "Subject: Kernel\r\n\r\nk"}
+	f.shown[2] = shownMail{raw: "Subject: Kernel\r\n\r\nk"}
 	return f
 }
 

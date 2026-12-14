@@ -102,17 +102,17 @@ func TestHoveringAMessageShowsAndReadsNothingAndAClickShowsIt(t *testing.T) {
 		t.Fatalf("hovering messages showed %v and marked %v", shown, read)
 	}
 	p.click(t, list, 0)
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
+	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
 		t.Fatalf("clicking the first message showed %v and marked %v", shown, read)
 	}
 	p.key(t, list, widget.KeyDown)
-	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "Display 4"}) || hs.c.messages.selectedID() != 4 {
+	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || hs.c.messages.selectedID() != 4 {
 		t.Fatalf("Down showed %v, selected %d", shown, hs.c.messages.selectedID())
 	}
 	p.key(t, list, widget.KeyUp)
 	var current int64
 	hs.run(func() { current = hs.c.reader.current })
-	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "Display 4"}) || current != 3 {
+	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || current != 3 {
 		t.Fatalf("Up showed message %d asking %v, want the kept display of 3 without asking again", current, shown)
 	}
 }

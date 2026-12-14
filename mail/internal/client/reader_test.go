@@ -4,16 +4,15 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
@@ -79,19 +78,17 @@ func (win *frameWindow) shot(t *testing.T, name string, r render.Rect) {
 }
 
 // readingAccounts are twoAccounts whose messages 3 and 5 are real
-// messages, read through the test lys-docthumb.
+// messages.
 func readingAccounts(t *testing.T) (*fakeMail, *harness) {
 	t.Helper()
 	f := readingMessages(twoAccounts(t))
-	hs := newHarness(t, f)
-	hs.docs = dochelper.Opener(dochelpertest.Installed(t))
-	return f, hs
+	return f, newHarness(t, f)
 }
 
 func readingMessages(f *fakeMail) *fakeMail {
 	sample := string(mailtest.Sample(pngOf(4, 4)))
-	f.shown[3] = shownMail{text: sample, remote: []string{"https://pics.example/a.png"}, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
-	f.shown[5] = shownMail{text: sample}
+	f.shown[3] = shownMail{raw: sample, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
+	f.shown[5] = shownMail{raw: sample}
 	return f
 }
 
@@ -103,81 +100,51 @@ func pngOf(w, h int) []byte {
 	return b.Bytes()
 }
 
-func (r *reader) pageSlots() []widget.Boundser {
-	var out []widget.Boundser
-	for _, w := range treetest.WithClass(r.view.Root(), "preview-page") {
-		out = append(out, w.(widget.Boundser))
+var red = color.RGBA{R: 0xff, A: 0xff}
+
+// pngIn is a 4 px square PNG of c.
+func pngIn(c color.RGBA) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for i := range 16 {
+		img.SetRGBA(i%4, i/4, c)
 	}
-	return out
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
 }
 
-// Picking a message lays it out as one column as wide as the reading
-// pane, its first stretch drawn, with no name strip and no page
-// counter; narrowing the frameWindow lays it out again at the pane's new
-// width.
-func TestAPickedMessageShowsAsOneColumnAsWideAsThePane(t *testing.T) {
+// A picked message lays out as wide as the reading pane and as tall as
+// it runs, and lays out again when the pane narrows.
+func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T) {
 	_, hs := readingAccounts(t)
 	hs.start()
 	hs.pickMessage(t, "Re: Compilers")
 	win := newFrameWindow(t, hs, 1200, 800)
 	r := hs.c.reader
+	scale := hs.c.cfg.Scale
 	for _, width := range []int{1200, 900} {
 		win.d.Resize(width, 800)
-		win.settle(t, fmt.Sprintf("the message drawn in a %d px frameWindow", width), func() bool {
-			slots := r.pageSlots()
-			pane := r.view.Root().Bounds().W
-			return r.view.Renderer() == preview.Document && r.view.PageDrawn(0) && len(slots) > 0 && slots[0].Bounds().W >= pane-32
+		win.settle(t, fmt.Sprintf("the message laid out in a %d px window", width), func() bool {
+			doc := r.view.Document()
+			return doc != nil && r.view.Bounds().W > 0 && doc.Viewport().Width*scale == float64(r.view.Bounds().W)
 		})
 		hs.run(func() {
-			pane := r.view.Root().Bounds()
-			for i, s := range r.pageSlots() {
-				if b := s.Bounds(); b.W > pane.W || b.W < pane.W-32 || b.X < pane.X {
-					t.Errorf("at %d px, stretch %d lies at %+v in a pane at %+v, want it as wide as the pane", width, i+1, b, pane)
-				}
+			view, doc := r.view.Bounds(), r.view.Document()
+			if want := int(math.Ceil(doc.Height() * scale)); view.H != want {
+				t.Errorf("at %d px the view is %d tall, want the document's %d", width, view.H, want)
 			}
-			for _, l := range treetest.Labels(r.view.Root()) {
-				if strings.Contains(l, ".eml") || strings.Contains(l, " of ") {
-					t.Errorf("at %d px the pane shows %q, want neither a file name nor a page counter", width, l)
-				}
+			if view.W > r.page.Bounds().W {
+				t.Errorf("at %d px the view is %d wide in a pane %d wide", width, view.W, r.page.Bounds().W)
 			}
 		})
+		var img *image.RGBA
+		hs.run(func() { img = win.d.Shown(t, r.view.Bounds()) })
+		if spread(img) < 96 {
+			t.Errorf("at %d px the view paints no text", width)
+		}
 		win.shot(t, fmt.Sprintf("reader-%d.png", width), render.Rect{W: width, H: 800})
-	}
-}
-
-// The remote pictures banner reads its text and Show Pictures on its
-// own surface in light and dark themes: both labels paint ink that
-// stands off the banner's background.
-func TestTheRemotePicturesBannerReadsInLightAndDark(t *testing.T) {
-	for name, style := range map[string]func(*config.StylingConfig){
-		"dark": func(s *config.StylingConfig) { s.Appearance = config.AppearanceDark },
-		"light": func(s *config.StylingConfig) {
-			s.Appearance, s.PaletteBaseTheme = config.AppearanceLight, "gruvbox-dark"
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := readingMessages(twoAccounts(t))
-			hs := newHarnessStyled(t, f, style)
-			hs.docs = dochelper.Opener(dochelpertest.Installed(t))
-			hs.start()
-			hs.pickMessage(t, "Re: Compilers")
-			win := newFrameWindow(t, hs, 1200, 800)
-			r := hs.c.reader
-			win.settle(t, "the banner", func() bool { return r.banner.Revealed() && r.banner.Bounds().H > 0 })
-			for range 30 {
-				hs.run(func() { win.d.Frame(t) })
-			}
-			win.shot(t, "banner-"+name+".png", render.Rect{W: 1200, H: 800})
-			for _, text := range []string{"Pictures from the internet are hidden.", "Show Pictures"} {
-				var label *widget.Label
-				hs.run(func() { label = treetest.LabelReading(t, r.banner, text) })
-				var img *image.RGBA
-				hs.run(func() { img = win.d.Shown(t, label.Bounds()) })
-				if contrast := spread(img); contrast < 96 {
-					t.Errorf("%q paints a spread of %d in its box, want text standing off its background", text, contrast)
-				}
-			}
-		})
 	}
 }
 
@@ -196,7 +163,7 @@ func spread(img *image.RGBA) int {
 var unshowable = dbus.Error{Name: "dev.stubbe.lys.Mail1.Error.Failed", Body: []any{"the message's header does not parse"}}
 
 // A message that cannot be shown replaces the one before it: its view,
-// actions, attachments and banner go, and the pane says why with what
+// actions and attachments go, and the pane says why with what
 // the store holds of it, offering to try again and to open its source.
 func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 	f, hs := readingAccounts(t)
@@ -209,16 +176,16 @@ func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 	hs.pickMessage(t, "Re: Compilers")
 	win := newFrameWindow(t, hs, 1200, 800)
 	r := hs.c.reader
-	win.settle(t, "the first message", func() bool { return r.view.Renderer() == preview.Document })
+	win.settle(t, "the first message", func() bool { return r.view.Document() != nil })
 	hs.pickSource(t, FolderOf("work", "Lists"))
 	hs.pickMessage(t, "Digest")
 	win.settle(t, "the failure", func() bool { return r.failure.Visible() })
 	hs.run(func() {
-		if r.view.Root().Visible() || r.view.Path() != "" || r.path != "" {
-			t.Errorf("the previous message's view stays: visible %v, showing %q, shelf file %q", r.view.Root().Visible(), r.view.Path(), r.path)
+		if r.page.Visible() || r.view.Document() != nil {
+			t.Errorf("the previous message's view stays: visible %v, showing a document %v", r.page.Visible(), r.view.Document() != nil)
 		}
-		if r.header.Visible() || r.files.Visible() || r.banner.Revealed() {
-			t.Errorf("actions %v, attachments %v, banner %v show for a message that could not be shown", r.header.Visible(), r.files.Visible(), r.banner.Revealed())
+		if r.header.Visible() || r.files.Visible() {
+			t.Errorf("actions %v, attachments %v show for a message that could not be shown", r.header.Visible(), r.files.Visible())
 		}
 		labels := strings.NewReplacer("\u2068", "", "\u2069", "").Replace(strings.Join(treetest.Labels(r.failure), "\n"))
 		for _, want := range []string{"The message could not be shown", "the message's header does not parse", "From: List", "To: ada@work.example", "Subject: Digest", "about Digest", "Try Again", "Open Raw Message"} {
@@ -238,31 +205,85 @@ func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 	hs.do(func() { r.failed(fmt.Errorf("show message 5: %w", unshowable)) })
 	hs.do(func() { treetest.Button(t, r.failure, "Try Again").OnClick() })
 	win.settle(t, "the message shown once it can be", func() bool {
-		return r.view.Root().Visible() && r.view.Renderer() == preview.Document && !r.failure.Visible()
+		return r.page.Visible() && r.view.Document() != nil && !r.failure.Visible()
 	})
 	if got := f.called("Display 5"); len(got) != 2 {
 		t.Errorf("Display of message 5 called %d times, want once failing and once on Try Again", len(got))
 	}
 }
 
-// A message lys-docthumb does not lay out, shown as anything but its
-// pages, shows its text instead, and the failure is logged.
-func TestAMessageTheHelperCannotLayOutShowsItsText(t *testing.T) {
-	f, hs := readingAccounts(t)
-	hs.docs = nil
-	c := f.compose()
-	f.set(func() { c.bodies[3] = mailapi.Body{Text: "hello in the text form"} })
+// A plain message reads in the theme's colours, and a drag across it
+// selects its text for copying.
+func TestAPlainMessageReadsInTheThemesColoursAndItsTextSelects(t *testing.T) {
+	f := twoAccounts(t)
+	f.shown[5] = shownMail{raw: "Subject: Digest\r\n\r\nthe weekly list of <b>everything</b>"}
+	hs := newHarness(t, f)
 	hs.start()
-	hs.pickMessage(t, "Re: Compilers")
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	hs.pickMessage(t, "Digest")
 	win := newFrameWindow(t, hs, 1200, 800)
 	r := hs.c.reader
-	win.settle(t, "the text form", func() bool { return r.textPane.Visible() })
+	win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().W > 0 })
 	hs.run(func() {
-		if r.text.Text() != "hello in the text form" || r.view.Root().Visible() {
-			t.Errorf("the pane shows %q, the view visible %v, want the message's text alone", r.text.Text(), r.view.Root().Visible())
+		tile, err := r.view.Document().Tile(0)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !strings.Contains(hs.logged.String(), "did not lay it out") {
-			t.Errorf("logged %q, want the helper's failure", hs.logged.String())
+		bg := widget.Current().Bg
+		if got := tile.RGBAAt(1, 1); got != (color.RGBA{R: bg.R(), G: bg.G(), B: bg.B(), A: 0xff}) {
+			t.Errorf("the message's paper is %v, want the theme's background %#x", got, uint32(bg))
+		}
+		b := r.view.Bounds()
+		y := b.Y + b.H/2
+		r.view.PressAt(widget.Point{X: b.X + 1, Y: y})
+		r.view.DragMove(widget.Point{X: b.X + b.W - 1, Y: y})
+		r.view.PressEnd()
+		if text, ok := r.view.SelectedText(); !ok || !strings.Contains(text, "the weekly list of <b>everything</b>") {
+			t.Errorf("a drag across the message selected %q, want its text as written", text)
 		}
 	})
+}
+
+// A click on a web link opens it in the browser, one on a mailto: link
+// starts a message to its address, and one on a link within the message
+// opens nothing.
+func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
+	f := composingMail(t)
+	f.shown[5] = shownMail{raw: "Subject: Digest\r\nContent-Type: text/html\r\n\r\n<body style=\"margin:0\">" +
+		`<a href="https://example.org/x" style="display:block;height:40px">web</a>` +
+		`<a href="mailto:grace@navy.example?subject=Engines" style="display:block;height:40px">mail</a>` +
+		`<a href="#notes" style="display:block;height:40px">notes</a>`}
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	hs.pickMessage(t, "Digest")
+	win := newFrameWindow(t, hs, 1200, 800)
+	r := hs.c.reader
+	win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().W > 0 })
+	click := func(row int) {
+		hs.do(func() {
+			b := r.view.Bounds()
+			p := widget.Point{X: b.X + hs.c.cfg.px(5), Y: b.Y + hs.c.cfg.px(20+40*row)}
+			r.view.PressAt(p)
+			r.view.PressEnd()
+			r.view.ClickAt(p)
+		})
+	}
+	click(0)
+	if !slices.Equal(hs.uris, []string{"https://example.org/x"}) {
+		t.Fatalf("the web link opened %q", hs.uris)
+	}
+	click(2)
+	if len(hs.uris) != 1 || len(hs.windows) != 0 {
+		t.Errorf("a link within the message opened %q and %d windows", hs.uris[1:], len(hs.windows))
+	}
+	if !strings.Contains(hs.logged.String(), "#notes") {
+		t.Errorf("logged %q, want the link that was not followed", hs.logged.String())
+	}
+	click(1)
+	_, c := hs.window(t)
+	_, to, _, _, subject, _ := fields(hs, c)
+	if to != "grace@navy.example" || subject != "Engines" {
+		t.Errorf("the mailto: link starts a message to %q about %q", to, subject)
+	}
 }
