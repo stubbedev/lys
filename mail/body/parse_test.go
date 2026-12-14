@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/mailheader"
 )
 
 const alternative = "From: a@x\r\n" +
@@ -81,7 +83,7 @@ func TestParseRefusesWhatItCannotRead(t *testing.T) {
 		"too deep":    {deep, ErrTooLarge},
 		"too many":    {many, ErrTooLarge},
 		"no boundary": {"Content-Type: multipart/mixed\r\n\r\nx", ErrDamaged},
-		"huge header": {"X: " + strings.Repeat("a", maxHeader) + "\r\n\r\n", ErrTooLarge},
+		"huge header": {"X: " + strings.Repeat("a", mailheader.Max) + "\r\n\r\n", ErrTooLarge},
 	} {
 		if _, err := Parse([]byte(tc.raw)); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)
@@ -151,4 +153,20 @@ func FuzzExcerpt(f *testing.F) {
 			t.Fatalf("excerpt of %d runes, valid %v", utf8.RuneCountInString(got), utf8.ValidString(got))
 		}
 	})
+}
+
+const ftextNames = "From: a@x\r\nX-CopenhostA/S-Class: ham\r\nX-Foo[1]: x\r\nX-A@B: y\r\nSubject: hi\r\n\r\nthe body\r\n"
+
+func TestParseReadsEveryRFC5322FieldName(t *testing.T) {
+	b, err := Parse([]byte(ftextNames))
+	if err != nil || b.Text != "the body\r\n" {
+		t.Fatalf("Parse = %+v, %v, want the body", b, err)
+	}
+}
+
+func TestParseReadsAMessageWhoseHeaderHoldsALineThatIsNoField(t *testing.T) {
+	b, err := Parse([]byte("From: a@x\r\nno colon\r\nSubject: hi\r\n\r\nthe body"))
+	if err != nil || b.Text != "the body" {
+		t.Fatalf("Parse = %+v, %v, want the body", b, err)
+	}
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 )
 
@@ -317,6 +318,54 @@ func TestADamagedMessageShowsWhatReads(t *testing.T) {
 	deep.WriteString("Content-Type: text/plain\r\n\r\nDeep\r\n")
 	if _, err := Load([]byte(deep.String())); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a message nested past the bound reads with %v, want it unsupported", err)
+	}
+}
+
+// A message's header reads by RFC 5322, whose field names are any
+// printable ASCII but the colon: names with a slash, brackets or an at
+// sign do not hide the message.
+func TestAMessageOfAnyRFC5322FieldNameReads(t *testing.T) {
+	eml := "Message-ID: <1@x>\r\nFrom: Ada <ada@example.com>\r\nX-CopenhostA/S-Class: ham\r\nX-Foo[1]: x\r\nX-A@B: y\r\nSubject: Kept\r\n\r\nThe body\r\n"
+	d, err := Load([]byte(eml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Kind() != KindMail || d.Metadata().Title != "Kept" || !strings.Contains(d.Metadata().Author, "Ada") {
+		t.Errorf("the message is %v titled %q by %q, want mail titled Kept by Ada", d.Kind(), d.Metadata().Title, d.Metadata().Author)
+	}
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"From: Ada <ada@example.com>", "Subject: Kept", "The body"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q in it", plain, want)
+		}
+	}
+}
+
+// A line of a message's header that is no field shows on its page, and
+// the message around it shows as it would without it; a header past
+// mailheader.Max does not read.
+func TestAHeaderLineThatIsNoFieldShowsOnThePage(t *testing.T) {
+	head := "Received: from " + strings.Repeat("relay.example ", 40) + "\r\n"
+	d, err := Load([]byte(head + "From: ada@example.com\r\nno colon here\r\nSubject: Kept\r\n\r\nThe body\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"From: ada@example.com", "Subject: Kept", "no colon here", "The body"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q in it", plain, want)
+		}
+	}
+	clean, err := Load([]byte(head + "From: ada@example.com\r\nSubject: Kept\r\n\r\nThe body\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, _ := pageText(t, clean, 0); strings.Contains(plain, "no colon here") {
+		t.Errorf("a header of fields alone reads %q", plain)
+	}
+	huge := "Message-ID: <1@x>\r\nX: " + strings.Repeat("a", mailheader.Max) + "\r\n\r\nThe body\r\n"
+	if _, err := Load([]byte(huge)); !errors.Is(err, mailheader.ErrTooLarge) || !errors.Is(err, ErrInvalid) {
+		t.Errorf("a header past %d bytes reads with %v, want it invalid and too large", mailheader.Max, err)
 	}
 }
 

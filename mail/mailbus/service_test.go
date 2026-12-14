@@ -168,6 +168,7 @@ type fixture struct {
 	engine *engine
 	ids    []store.MessageID
 	inbox  store.Folder
+	logs   *logBuffer
 }
 
 var when = time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
@@ -223,8 +224,9 @@ func newFixture(t *testing.T) *fixture {
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: mailapi.StateOnline}}
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
+	logs := &logBuffer{}
 	svc := mailbus.NewService(server, mailbus.Config{
-		Store: st, Parser: parser, Remote: remoteFake{}, Log: log.New(io.Discard, "", 0),
+		Store: st, Parser: parser, Remote: remoteFake{}, Log: log.New(logs, "", 0),
 		EngineFor: func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil },
 	})
 	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
@@ -237,7 +239,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(release)
 	client := bus.Conn(t)
-	return &fixture{client: client, obj: client.Object(mailapi.BusName, mailapi.Path), svc: svc, engine: eng, ids: ids, inbox: inbox}
+	return &fixture{client: client, obj: client.Object(mailapi.BusName, mailapi.Path), svc: svc, engine: eng, ids: ids, inbox: inbox, logs: logs}
 }
 
 func (f *fixture) call(method string, args ...any) *dbus.Call {

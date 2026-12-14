@@ -22,6 +22,8 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/encoding/htmlindex"
+
+	"github.com/stubbedev/lys/lib/mailheader"
 )
 
 // mailDir is where a message's parts are served.
@@ -59,7 +61,7 @@ func IsMessage(head []byte) bool {
 			}
 		default:
 			name, _, ok := bytes.Cut(line, []byte(":"))
-			if !ok || !isFieldName(name) {
+			if !ok || !mailheader.IsName(name) {
 				return false
 			}
 			field := strings.ToLower(string(name))
@@ -68,19 +70,6 @@ func IsMessage(head []byte) bool {
 			date = date || field == "date"
 		}
 	}
-}
-
-// isFieldName reports a header field's name: printable ASCII but the colon.
-func isFieldName(b []byte) bool {
-	if len(b) == 0 {
-		return false
-	}
-	for _, c := range b {
-		if c < 33 || c > 126 {
-			return false
-		}
-	}
-	return true
 }
 
 // mailWords decodes a header's encoded words (RFC 2047) in any charset
@@ -153,19 +142,16 @@ func openMail(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg, err := mail.ReadMessage(bytes.NewReader(b))
+	head, body, err := mailheader.Split(b)
 	if err != nil {
 		return nil, fmt.Errorf("%w: reading the message's header: %w", ErrInvalid, err)
 	}
-	body, err := io.ReadAll(msg.Body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: reading the message's body: %w", ErrInvalid, err)
-	}
+	h := mail.Header(head.Fields)
 	m := &mailReader{served: map[string]mailServed{}, cids: map[string]string{}}
-	if err := m.walk(textproto.MIMEHeader(msg.Header), body, 0, true); err != nil {
+	if err := m.walk(head.Fields, body, 0, true); err != nil {
 		return nil, err
 	}
-	page, err := m.page(msg.Header, o)
+	page, err := m.page(h, head.Skipped, o)
 	if err != nil {
 		return nil, fmt.Errorf("%w: laying out the message: %w", ErrInvalid, err)
 	}
@@ -177,9 +163,9 @@ func openMail(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	for _, p := range slices.Sorted(maps.Keys(m.served)) {
 		d.manifest = append(d.manifest, Item{Path: p, Type: m.served[p].mime})
 	}
-	d.meta.Title = decodedField(msg.Header.Get("Subject"))
-	d.meta.Author = decodedField(msg.Header.Get("From"))
-	if t, err := msg.Header.Date(); err == nil {
+	d.meta.Title = decodedField(h.Get("Subject"))
+	d.meta.Author = decodedField(h.Get("From"))
+	if t, err := h.Date(); err == nil {
 		d.meta.Created = t
 	}
 	d.read = func(p string) ([]byte, error) {
@@ -240,8 +226,8 @@ func (m *mailReader) walk(h textproto.MIMEHeader, body []byte, depth int, shows 
 	default:
 		if name == "" && media == "message/rfc822" {
 			name = "message.eml"
-			if inner, err := mail.ReadMessage(bytes.NewReader(data)); err == nil {
-				name = cmp.Or(decodedField(inner.Header.Get("Subject")), "message") + ".eml"
+			if inner, _, err := mailheader.Split(data); err == nil {
+				name = cmp.Or(decodedField(inner.Fields.Get("Subject")), "message") + ".eml"
 			}
 		}
 		m.attach(media, data, cmp.Or(name, "attachment"+extensionOf(media)))
@@ -442,8 +428,9 @@ func unflowed(text string, delsp bool) string {
 const mailBox = "font-family:sans-serif;font-size:13px;line-height:1.4"
 
 // page is the markup of a message: its header, labelled and dated as o
-// says, its body's pieces, and its attachments.
-func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
+// says, the lines of its header that are no field, its body's pieces,
+// and its attachments.
+func (m *mailReader) page(h mail.Header, skipped []string, o Options) ([]byte, error) {
 	var b, body, styles strings.Builder
 	for _, p := range m.pieces {
 		switch p.kind {
@@ -487,6 +474,9 @@ func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 			b.WriteString(xhtml.EscapeString(decodedField(v)))
 		}
 		b.WriteString("</div>")
+	}
+	for _, line := range skipped {
+		b.WriteString(`<div style="color:#808080;font-family:monospace;white-space:pre-wrap">` + xhtml.EscapeString(strings.ToValidUTF8(line, "\uFFFD")) + "</div>")
 	}
 	b.WriteString("</div>")
 	b.WriteString(string(rewriteMarkup([]byte(body.String()), nil, m.cids)))

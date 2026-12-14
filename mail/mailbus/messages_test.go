@@ -152,6 +152,33 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 	}
 }
 
+func TestDisplayShowsAMessageOfAnyRFC5322FieldNameAndLogsTheLinesThatAreNoField(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	f.engine.set([]byte("From: a@x\r\nX-CopenhostA/S-Class: ham\r\nX-Foo[1]: x\r\nX-A@B: y\r\nSubject: kept\r\n\r\nthe body\r\n"), nil)
+	shown, err := c.Display(context.Background(), int64(f.ids[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := readAll(t, shown.Message); !strings.Contains(msg, "Subject: kept") || !strings.Contains(msg, "From: a@x") {
+		t.Errorf("the message shown:\n%s", msg)
+	}
+	if got := f.logs.String(); strings.Contains(got, "no field") {
+		t.Errorf("a header of fields alone logged %q", got)
+	}
+	f.engine.set([]byte("From: a@x\r\nno colon\r\nSubject: kept\r\n\r\nthe body\r\n"), nil)
+	shown, err = c.Display(context.Background(), int64(f.ids[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := readAll(t, shown.Message); !strings.Contains(msg, "Subject: kept") {
+		t.Errorf("the message shown:\n%s", msg)
+	}
+	if got := f.logs.String(); !strings.Contains(got, `["no colon"]`) {
+		t.Errorf("the log %q, want the line that is no field", got)
+	}
+}
+
 func TestAttachmentHandsOverThePartsBytes(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)

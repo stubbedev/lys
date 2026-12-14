@@ -1,7 +1,6 @@
 package body
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/base64"
 	"errors"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/encoding/htmlindex"
 
+	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/mail/envelope"
 )
 
@@ -29,7 +29,6 @@ const (
 	MaxExcerpt    = 8 << 10
 	maxDepth      = 16
 	maxParts      = 1000
-	maxHeader     = 256 << 10
 	maxName       = 255
 	maxAttachment = 200
 )
@@ -67,43 +66,7 @@ type walker struct {
 	want        *string
 	found       []byte
 	located     bool
-}
-
-func readHeader(r *bufio.Reader) (textproto.MIMEHeader, error) {
-	h, err := textproto.NewReader(bufio.NewReader(io.LimitReader(r, maxHeader))).ReadMIMEHeader()
-	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%w: its header: %w", ErrDamaged, err)
-	}
-	return h, nil
-}
-
-func split(raw []byte) (textproto.MIMEHeader, []byte, error) {
-	if rest, ok := bytes.CutPrefix(raw, []byte("\r\n")); ok {
-		return textproto.MIMEHeader{}, rest, nil
-	}
-	if rest, ok := bytes.CutPrefix(raw, []byte("\n")); ok {
-		return textproto.MIMEHeader{}, rest, nil
-	}
-	end := bytes.Index(raw, []byte("\r\n\r\n"))
-	sep := 4
-	if lf := bytes.Index(raw, []byte("\n\n")); lf >= 0 && (end < 0 || lf < end) {
-		end, sep = lf, 2
-	}
-	head, rest := raw, []byte(nil)
-	if end >= 0 {
-		head, rest = raw[:end+sep], raw[end+sep:]
-	}
-	if len(head) > maxHeader {
-		return nil, nil, fmt.Errorf("%w: a header of %d bytes", ErrTooLarge, len(head))
-	}
-	if end < 0 {
-		head = append(bytes.Clone(head), "\r\n\r\n"...)
-	}
-	h, err := readHeader(bufio.NewReader(bytes.NewReader(head)))
-	if err != nil {
-		return nil, nil, err
-	}
-	return h, rest, nil
+	skipped     []string
 }
 
 func mediaType(h textproto.MIMEHeader) (string, map[string]string) {
@@ -249,15 +212,15 @@ func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 	if len(raw) > MaxMessage {
 		return nil, nil, fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(raw), MaxMessage)
 	}
-	h, rest, err := split(raw)
+	h, rest, err := mailheader.Split(raw)
 	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrTooLarge, err)
+	}
+	w := &walker{want: want, skipped: h.Skipped}
+	if err := w.walk(h.Fields, rest, "", 0); err != nil {
 		return nil, nil, err
 	}
-	w := &walker{want: want}
-	if err := w.walk(h, rest, "", 0); err != nil {
-		return nil, nil, err
-	}
-	return w, h, nil
+	return w, h.Fields, nil
 }
 
 func Parse(raw []byte) (Body, error) {

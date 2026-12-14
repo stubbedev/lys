@@ -5228,6 +5228,22 @@
       "testing"
     ]
   },
+  "lib/mailheader": {
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "net/textproto"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "reflect",
+      "strings",
+      "testing"
+    ]
+  },
   "lib/media/aac": {
     "imports": [
       "lib/intconv",
@@ -7002,6 +7018,7 @@
     "imports": [
       "lib/cfb",
       "lib/iwa",
+      "lib/mailheader",
       "lib/metafile",
       "lib/plist",
       "lib/third_party/folio/font",
@@ -9122,10 +9139,10 @@
   "mail/body": {
     "imports": [
       "lib/intconv",
+      "lib/mailheader",
       "mail/envelope"
     ],
     "external": [
-      "bufio",
       "bytes",
       "context",
       "encoding/base64",
@@ -9521,6 +9538,7 @@
       "time"
     ],
     "testImports": [
+      "lib/atomicfile",
       "lib/buildtest",
       "lib/dbustest",
       "lib/testhome",

@@ -74,8 +74,12 @@ func TestTheHelperAnswersABatchOfExcerpts(t *testing.T) {
 
 func TestTheHelpersFailuresAreTold(t *testing.T) {
 	p := parser(t, DefaultMemory)
-	if _, err := p.Body(context.Background(), []byte("Content-Type: multipart/mixed\r\n\r\nx")); !errors.Is(err, ErrDamaged) {
+	_, err := p.Body(context.Background(), []byte("Content-Type: multipart/mixed\r\n\r\nx"))
+	if !errors.Is(err, ErrDamaged) {
 		t.Errorf("a damaged message: %v", err)
+	}
+	if want := Program + ": " + ErrDamaged.Error() + ": "; !strings.HasPrefix(err.Error(), want) || strings.Count(err.Error(), ErrDamaged.Error()) != 1 || strings.Count(err.Error(), Program) != 1 {
+		t.Errorf("a damaged message says %q, want %q once", err, want)
 	}
 	if _, err := p.Body(context.Background(), make([]byte, MaxMessage+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("an oversized message: %v", err)

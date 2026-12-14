@@ -42,6 +42,7 @@ type Display struct {
 	Message     []byte       `json:"message"`
 	Remote      []string     `json:"remote"`
 	Attachments []Attachment `json:"attachments"`
+	Skipped     []string     `json:"skipped"`
 }
 
 func RemoteURL(v string) (*url.URL, error) {
@@ -192,5 +193,9 @@ func finish(d *displayWriter, w *walker, remote []string) (Display, error) {
 	if attachments == nil {
 		attachments = []Attachment{}
 	}
-	return Display{Message: d.buf.Bytes(), Remote: remote, Attachments: attachments}, nil
+	skipped := w.skipped
+	if skipped == nil {
+		skipped = []string{}
+	}
+	return Display{Message: d.buf.Bytes(), Remote: remote, Attachments: attachments, Skipped: skipped}, nil
 }

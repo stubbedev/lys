@@ -56,6 +56,20 @@ func NewParser(path string, memory int64, timeout time.Duration) (*Parser, error
 	return &Parser{path: path, memory: memory, timeout: timeout}, nil
 }
 
+type helperError struct {
+	known error
+	said  string
+}
+
+func (e helperError) Error() string {
+	if e.said == "" {
+		return fmt.Sprintf("%s: %v", Program, e.known)
+	}
+	return e.said
+}
+
+func (e helperError) Unwrap() error { return e.known }
+
 type capped struct {
 	buf   bytes.Buffer
 	limit int
@@ -99,7 +113,7 @@ func (p *Parser) run(ctx context.Context, req Request) (Response, error) {
 		said := strings.TrimSpace(stderr.buf.String())
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if known := exitError(exit.ExitCode()); known != nil {
-				return Response{}, fmt.Errorf("%s: %w: %s", Program, known, said)
+				return Response{}, helperError{known: known, said: said}
 			}
 		}
 		return Response{}, fmt.Errorf("%s: %w: %s", Program, err, said)

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/mailheader"
 )
 
 const hostile = "From: Grace <grace@navy.example>\r\n" +
@@ -305,5 +307,36 @@ func TestOnlyPictureDataStaysInline(t *testing.T) {
 	}
 	if strings.Contains(html, "text/html") || len(remote) != 0 {
 		t.Errorf("data that is no picture stayed, remote %q:\n%s", remote, html)
+	}
+}
+
+func TestShowShowsAMessageOfAnyRFC5322FieldName(t *testing.T) {
+	d, err := Show([]byte(ftextNames), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := readShown(t, d)
+	if s.header.Get("From") != "a@x" || s.header.Get("Subject") != "hi" || s.text != "the body\r\n" {
+		t.Errorf("shown From %q, Subject %q, text %q, want a@x, hi and the body", s.header.Get("From"), s.header.Get("Subject"), s.text)
+	}
+	if d.Skipped == nil || len(d.Skipped) != 0 {
+		t.Errorf("skipped %#v, want none", d.Skipped)
+	}
+}
+
+func TestShowReportsTheHeaderLinesThatAreNoField(t *testing.T) {
+	d, err := Show([]byte("From: a@x\r\nno colon\r\nSubject: hi\r\n\r\nthe body"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := readShown(t, d)
+	if s.header.Get("From") != "a@x" || s.header.Get("Subject") != "hi" || s.text != "the body" {
+		t.Errorf("shown From %q, Subject %q, text %q, want a@x, hi and the body", s.header.Get("From"), s.header.Get("Subject"), s.text)
+	}
+	if want := []string{"no colon"}; !slices.Equal(d.Skipped, want) {
+		t.Errorf("skipped %q, want %q", d.Skipped, want)
+	}
+	if _, err := Show([]byte("X: "+strings.Repeat("a", mailheader.Max)+"\r\n\r\nbody"), nil); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a header past %d bytes shows with %v, want ErrTooLarge", mailheader.Max, err)
 	}
 }

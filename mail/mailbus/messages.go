@@ -152,6 +152,9 @@ func (m methods) display(id int64, then refine) (*os.File, []string, []mailapi.A
 	if err != nil {
 		return nil, nil, nil, f.failed(err)
 	}
+	if len(shown.Skipped) > 0 {
+		m.s.log.Printf("lys-mail: %s: its header skips %d lines that are no field: %q", f.what, len(shown.Skipped), shown.Skipped)
+	}
 	file, err := sealed(fmt.Sprintf("lys-mail message %d", id), shown.Message)
 	if err != nil {
 		return nil, nil, nil, f.failed(err)
