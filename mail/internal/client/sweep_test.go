@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -209,6 +210,24 @@ func TestTheReaderHeadsAMessageWithItsSenderRecipientsDateAndAccount(t *testing.
 		}
 		if labels := treetest.Labels(r.empty); !slices.Contains(labels, "This message no longer exists") {
 			t.Errorf("a message whose envelope is gone reads %q", labels)
+		}
+	})
+}
+
+func TestAShortMessageStartsAtTheTopOfTheReadingPane(t *testing.T) {
+	_, hs := readingAccounts(t)
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	win := newFrameWindow(t, hs, 1280, 800)
+	r := hs.c.reader
+	win.settle(t, "the message", func() bool { return r.view.Renderer() == preview.Document && r.view.PageDrawn(0) })
+	hs.run(func() {
+		view, slots := r.view.Root().Bounds(), r.pageSlots()
+		if len(slots) == 0 {
+			t.Fatal("no page shows")
+		}
+		if b := slots[0].Bounds(); b.H >= view.H || b.Y != view.Y {
+			t.Errorf("a %d px tall message lies at %+v in a view at %+v, want it at the view's top", b.H, b, view)
 		}
 	})
 }

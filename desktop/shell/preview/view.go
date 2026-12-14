@@ -124,6 +124,8 @@ const (
 	Filled
 )
 
+func (s Sizing) fromTop() bool { return s == Filled }
+
 // fills reports a sizing that shows pictures, videos and text over all
 // the view's space.
 func (s Sizing) fills() bool { return s != Boxed }
@@ -254,6 +256,7 @@ func New(cfg Config) (*View, error) {
 	v.video = widget.NewVideo(widget.TextFace{Font: cfg.Font, Px: small}, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
+	v.pages.scroll.FillY = cfg.Sizing.fromTop()
 	v.pageIndicator = newPageIndicator(cfg.Font)
 	switch cfg.Frame {
 	case Stacked:
