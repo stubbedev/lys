@@ -34,6 +34,7 @@ type listState uint8
 const (
 	listLoading listState = iota
 	listReady
+	listSyncing
 	listFailed
 	listUnavailable
 )
@@ -155,6 +156,8 @@ func (m *messageList) emptyText() (title, detail string) {
 	switch {
 	case m.state == listLoading:
 		return t.Get("mail-loading"), ""
+	case m.state == listSyncing:
+		return t.Get("mail-folder-syncing"), t.Get("mail-folder-syncing-detail")
 	case m.state == listFailed:
 		return t.Get("mail-load-failed"), t.Get("mail-load-failed-detail")
 	case m.state == listUnavailable:
@@ -192,6 +195,8 @@ func (m *messageList) reload() {
 
 func (m *messageList) reveal(id int64) { m.want = id }
 
+func (m *messageList) syncing() bool { return m.state == listSyncing }
+
 func (m *messageList) fetch(ctx context.Context, l *listing) ([]mailapi.Summary, error) {
 	mail := m.c.cfg.Mail
 	if terms, ok := l.source.Terms(); ok {
@@ -215,6 +220,11 @@ func (m *messageList) more() {
 				return
 			}
 			m.loading = false
+			if mailapi.NotSynced(err) && len(l.items) == 0 {
+				m.state = listSyncing
+				m.settle()
+				return
+			}
 			if err != nil {
 				if len(l.items) == 0 {
 					m.state = listFailed

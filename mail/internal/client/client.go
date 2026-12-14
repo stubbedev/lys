@@ -249,7 +249,15 @@ func (c *Client) refreshFolders(account string) {
 			}
 			c.folders[account] = folders
 			c.side.refresh()
+			c.resume()
 		})
+}
+
+func (c *Client) resume() {
+	src := c.messages.source()
+	if c.messages.syncing() && slices.ContainsFunc(c.folders[src.Account()], func(f mailapi.Folder) bool { return f.Name == src.Folder() }) {
+		c.messages.reload()
+	}
 }
 
 func (c *Client) CountsChanged(ev mailapi.CountsEvent) {
@@ -261,6 +269,7 @@ func (c *Client) CountsChanged(ev mailapi.CountsEvent) {
 	}
 	list[at].Unread = ev.Unread
 	c.side.refresh()
+	c.resume()
 }
 
 func (c *Client) NewMail(ev mailapi.NewMailEvent) {

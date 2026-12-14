@@ -130,6 +130,12 @@ func (f *fakeMail) Page(_ context.Context, account, folder string, after mailapi
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	switch own := f.folders[account]; {
+	case len(own) == 0:
+		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, dbus.Error{Name: mailapi.ErrNotSynced, Body: []any{"not listed yet"}})
+	case !slices.ContainsFunc(own, func(fo mailapi.Folder) bool { return fo.Name == folder }):
+		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, dbus.Error{Name: mailapi.ErrNoFolder, Body: []any{"not found"}})
+	}
 	return pageOf(f.lists[FolderOf(account, folder)], after, limit), nil
 }
 

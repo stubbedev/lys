@@ -317,3 +317,81 @@ func TestF5ChecksEveryAccountOfTheUnifiedInboxAndF6MovesBetweenTheLists(t *testi
 		t.Fatalf("F6 from the folders focused %T", hs.focus)
 	}
 }
+
+func syncingAccount(t *testing.T) *fakeMail {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{{ID: "gmail", Name: "Gmail", State: mailapi.StateSyncing}}
+	return f
+}
+
+func (hs *harness) emptyLabels() []string {
+	var out []string
+	hs.run(func() { out = treetest.Labels(hs.c.messages.empty) })
+	return out
+}
+
+func TestAnInboxBeforeTheFirstSyncShowsSyncingAndLogsNothing(t *testing.T) {
+	hs := newHarness(t, syncingAccount(t))
+	hs.do(func() { hs.c.Start(FolderOf("gmail", mailapi.Inbox)) })
+	if labels := hs.emptyLabels(); !slices.Contains(labels, "Syncing…") {
+		t.Fatalf("an inbox not synced yet shows %q", labels)
+	}
+	for range 3 {
+		hs.do(func() { hs.c.AccountChanged(mailapi.AccountEvent{Account: "gmail", State: mailapi.StateSyncing}) })
+		hs.do(func() { hs.c.AccountChanged(mailapi.AccountEvent{Account: "gmail", State: mailapi.StateOffline}) })
+	}
+	if pages := hs.mail.called("Page"); len(pages) != 1 {
+		t.Fatalf("the inbox not synced yet was asked for %d times: %v", len(pages), pages)
+	}
+	if logged := hs.logged.String(); logged != "" || len(hs.toasts) != 0 {
+		t.Fatalf("an inbox not synced yet logged %q and toasted %v", logged, hs.toasts)
+	}
+}
+
+func TestTheInboxLoadsOnceTheServiceSaysItExists(t *testing.T) {
+	for name, appear := range map[string]func(c *Client){
+		"counts": func(c *Client) {
+			c.CountsChanged(mailapi.CountsEvent{Account: "gmail", Folder: mailapi.Inbox, Unread: 1})
+		},
+		"account": func(c *Client) { c.AccountChanged(mailapi.AccountEvent{Account: "gmail", State: mailapi.StateOnline}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			hs := newHarness(t, syncingAccount(t))
+			hs.do(func() { hs.c.Start(FolderOf("gmail", mailapi.Inbox)) })
+			hs.do(func() { hs.c.CountsChanged(mailapi.CountsEvent{Account: "gmail", Folder: "Lists"}) })
+			if pages := hs.mail.called("Page"); len(pages) != 1 {
+				t.Fatalf("another folder's count reloaded the inbox not synced yet: %v", pages)
+			}
+			hs.mail.set(func() {
+				hs.mail.folders["gmail"] = []mailapi.Folder{{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Unread: 1}}
+				hs.mail.lists[FolderOf("gmail", mailapi.Inbox)] = []mailapi.Summary{summary(1, 1, 0, "Grace", "Welcome")}
+			})
+			hs.do(func() { appear(hs.c) })
+			if got := hs.messageSubjects(); !slices.Equal(got, []string{"Welcome"}) {
+				t.Fatalf("once the inbox exists the list shows %q", got)
+			}
+			if logged := hs.logged.String(); logged != "" || len(hs.toasts) != 0 {
+				t.Fatalf("loading the inbox logged %q and toasted %v", logged, hs.toasts)
+			}
+		})
+	}
+}
+
+func TestAFolderThatIsGoneIsStillReported(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.mail.set(func() {
+		hs.mail.folders["work"] = slices.DeleteFunc(hs.mail.folders["work"], func(f mailapi.Folder) bool { return f.Name == "Lists" })
+	})
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	if labels := hs.emptyLabels(); !slices.Contains(labels, "The messages could not be loaded") {
+		t.Fatalf("a folder that is gone shows %q", labels)
+	}
+	if logged := hs.logged.String(); !strings.Contains(logged, `"Lists"`) || !slices.Contains(hs.toasts, "The messages could not be loaded") {
+		t.Fatalf("a folder that is gone logged %q and toasted %v", logged, hs.toasts)
+	}
+	hs.do(func() { hs.c.CountsChanged(mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 3}) })
+	if pages := hs.mail.called("Page work Lists"); len(pages) != 1 {
+		t.Fatalf("a folder that is gone was asked for again: %v", pages)
+	}
+}
