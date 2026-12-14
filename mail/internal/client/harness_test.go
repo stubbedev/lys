@@ -286,6 +286,8 @@ type harness struct {
 	started atomic.Int64
 	work    sync.WaitGroup
 	windows []*fakeWindow
+	// autosaves are the autosaves due once elapse lets the time pass.
+	autosaves []func()
 }
 
 func newHarness(t *testing.T, mail *fakeMail) *harness {
@@ -352,14 +354,33 @@ func (hs *harness) Spawn(fn func()) {
 	})
 }
 
-func (hs *harness) After(_ time.Duration, fn func()) func() {
+// After runs fn at once, as if the time passed, except an autosave,
+// which waits for elapse, so a test sees a draft saved only where it
+// lets the time for one pass.
+func (hs *harness) After(d time.Duration, fn func()) func() {
 	stopped := false
-	hs.Invoke(func() {
+	run := func() {
 		if !stopped {
 			fn()
 		}
-	})
+	}
+	if d == autosaveDelay {
+		hs.autosaves = append(hs.autosaves, run)
+	} else {
+		hs.Invoke(run)
+	}
 	return func() { stopped = true }
+}
+
+// elapse lets the autosave delay pass.
+func (hs *harness) elapse() {
+	hs.do(func() {
+		due := hs.autosaves
+		hs.autosaves = nil
+		for _, run := range due {
+			run()
+		}
+	})
 }
 
 func (hs *harness) Focus(w widget.Widget) error {

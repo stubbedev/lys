@@ -520,24 +520,91 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	}
 }
 
-func TestClosingAChangedMessageAsksFirst(t *testing.T) {
+func (hs *harness) status(v composeView) string {
+	var out []string
+	hs.run(func() {
+		for _, l := range treetest.WithClass(v.root, "mail-compose-status") {
+			out = append(out, treetest.Labels(l)...)
+		}
+	})
+	return strings.Join(out, "")
+}
+
+func TestAMessageSavesItselfAfterAnEditAndOnlyThen(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	_, m := hs.window(t)
+	hs.elapse()
+	if got := hs.mail.called("SaveDraft"); len(got) != 0 {
+		t.Fatalf("an untouched message saved %v", got)
+	}
+	hs.do(func() { m.subject.SetText("Engines") })
+	if got := hs.mail.called("SaveDraft"); len(got) != 0 {
+		t.Fatalf("an edit saved %v before the autosave delay passed", got)
+	}
+	hs.elapse()
+	hs.elapse()
+	hs.do(func() { m.text.SetText("They run.") })
+	hs.elapse()
+	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft Engines 0", "SaveDraft Engines 901"}) {
+		t.Fatalf("saves %v, want one per edit, the second replacing the first's draft", got)
+	}
+	if got := hs.status(m); got != locale.T().Get("mail-compose-saved") {
+		t.Errorf("the status says %q, want the draft saved", got)
+	}
+}
+
+func TestClosingAChangedMessageSavesItFirst(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	w, m := hs.window(t)
 	hs.do(func() { m.subject.SetText("x") })
+	hs.composeKey(w, 'w', app.ModCtrl)
+	if !w.closed || len(w.asked) != 0 {
+		t.Fatalf("Ctrl+W on a changed message: closed %t, asked %d", w.closed, len(w.asked))
+	}
+	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft x 0"}) {
+		t.Fatalf("closing saved %v, want the draft", got)
+	}
+}
+
+func TestAMessageWithAnUnreadableAddressIsNotSavedAndClosingItAsks(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	w, m := hs.window(t)
+	hs.do(func() { m.to.SetText("grace@navy.example, not an address") })
+	hs.elapse()
+	if got := hs.mail.called("SaveDraft"); len(got) != 0 || len(w.toasts) != 0 {
+		t.Fatalf("a half-typed address saved %v and toasted %q", got, w.toasts)
+	}
 	var allowed bool
 	hs.run(func() { allowed = w.spec.Closing() })
 	if allowed || len(w.asked) != 1 {
-		t.Fatalf("closing a changed message: allowed %t, asked %d", allowed, len(w.asked))
+		t.Fatalf("closing it: allowed %t, asked %d", allowed, len(w.asked))
 	}
-	hs.composeKey(w, 'w', app.ModCtrl)
-	if w.closed || len(w.asked) != 2 {
-		t.Fatalf("Ctrl+W on a changed message: closed %t, asked %d", w.closed, len(w.asked))
+	hs.do(w.asked[0].Yes)
+	if !w.closed || len(hs.mail.called("SaveDraft"))+len(hs.mail.called("Delete")) != 0 {
+		t.Fatalf("discarding it: closed %t, calls %v", w.closed, hs.mail.calls)
 	}
-	hs.do(w.asked[1].Yes)
-	if !w.closed || len(hs.mail.called("Send")) != 0 || len(hs.mail.called("SaveDraft")) != 0 {
-		t.Fatalf("discarding: closed %t, calls %v", w.closed, hs.mail.calls)
+}
+
+func TestDiscardingAMessageDeletesItsDraft(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	w, m := hs.window(t)
+	hs.do(func() { m.subject.SetText("Never mind") })
+	hs.elapse()
+	hs.do(func() { treetest.Button(t, m.root, locale.T().Get("mail-compose-discard")).OnClick() })
+	if len(w.asked) != 1 || w.closed {
+		t.Fatalf("discard: asked %d, closed %t", len(w.asked), w.closed)
+	}
+	hs.do(w.asked[0].Yes)
+	if !w.closed || !slices.Equal(hs.mail.called("Delete"), []string{"Delete [901]"}) {
+		t.Fatalf("discarding: closed %t, deleted %v", w.closed, hs.mail.called("Delete"))
 	}
 }
 

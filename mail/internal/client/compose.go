@@ -28,11 +28,14 @@ import (
 
 const (
 	sendTimeout = 10 * time.Minute
-	sendIcon    = "ld-send-symbolic"
-	saveIcon    = "ld-save-symbolic"
-	attachIcon  = "ld-file-symbolic"
-	removeIcon  = "ld-x-symbolic"
-	composeIcon = "ld-pencil-symbolic"
+	// autosaveDelay is how long after the last edit a message saves
+	// itself as a draft.
+	autosaveDelay = 2 * time.Second
+	sendIcon      = "ld-send-symbolic"
+	saveIcon      = "ld-save-symbolic"
+	attachIcon    = "ld-file-symbolic"
+	removeIcon    = "ld-x-symbolic"
+	composeIcon   = "ld-pencil-symbolic"
 )
 
 type seedKind uint8
@@ -189,8 +192,30 @@ type composer struct {
 	attached   []attached
 	reply      int64
 	replaces   int64
-	changed    bool
-	busy       bool
+	status     *widget.Label
+	// edits counts the edits made; saved is the count the last draft
+	// held. A message differing from its draft has edits past saved.
+	edits, saved uint64
+	stopSave     func()
+	closeAfter   bool
+	busy         bool
+}
+
+// dirty reports edits no draft holds yet.
+func (m *composer) dirty() bool { return m.edits != m.saved }
+
+// mark notes an edit and saves the message autosaveDelay after the last.
+func (m *composer) mark() {
+	m.edits++
+	m.unschedule()
+	m.stopSave = m.cfg.Host.After(autosaveDelay, m.autosave)
+}
+
+func (m *composer) unschedule() {
+	if m.stopSave != nil {
+		m.stopSave()
+		m.stopSave = nil
+	}
 }
 
 func (m *composer) life() context.Context { return m.ctx }
@@ -202,6 +227,7 @@ func Compose(cfg Config, s Seed, after func(text string)) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx = ctx
 	m.cancel = func() {
+		m.unschedule()
 		cancel()
 		discardShelved(cfg, s.files)
 	}
@@ -225,7 +251,7 @@ func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
 	e := widget.NewEntry(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	e.SetAccessibleName(name)
 	e.SetText(mailto.Format(value))
-	e.OnChanged = func(string) { m.changed = true }
+	e.OnChanged = func(string) { m.mark() }
 	e.Completion = (&recipientCompletion{owner: m, mail: m.cfg.Mail, log: m.cfg.Log, entry: e}).complete
 	return e
 }
@@ -261,14 +287,14 @@ func (m *composer) open(p prepared) {
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
 	m.subject.OnChanged = func(s string) {
-		m.changed = true
+		m.mark()
 		m.win.SetTitle(m.title())
 	}
 	m.text = widget.NewTextArea(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
 	m.text.SetWrap(true)
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetText(p.text)
-	m.text.OnChanged = func() { m.changed = true }
+	m.text.OnChanged = m.mark
 	fields := widget.NewGrid(th.Spacing, th.Spacing/2)
 	for row, f := range []struct {
 		key     string
@@ -284,6 +310,11 @@ func (m *composer) open(p prepared) {
 	bar.AppendAligned(m.button(sendIcon, "mail-compose-send", m.send), false, widget.AlignCenter)
 	bar.AppendAligned(m.button(saveIcon, "mail-compose-save", m.save), false, widget.AlignCenter)
 	bar.AppendAligned(m.button(attachIcon, "mail-compose-attach", m.attach), false, widget.AlignCenter)
+	bar.AppendAligned(m.button(trashIcon, "mail-compose-discard", m.askDiscard), false, widget.AlignCenter)
+	m.status = widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
+	m.status.AddClass("mail-compose-status", css.DimLabel)
+	bar.Append(widget.NewSpacer(0, 0), true)
+	bar.AppendAligned(m.status, false, widget.AlignCenter)
 	m.files = widget.NewBox(widget.Row, th.Spacing, 0)
 	m.files.AddClass("mail-compose-attachments")
 	m.files.SetAccessibleName(t.Get("mail-attachments"))
@@ -313,7 +344,8 @@ func (m *composer) open(p prepared) {
 		return
 	}
 	m.win = win
-	m.changed = false
+	m.unschedule()
+	m.saved = m.edits
 	first := widget.Widget(m.text)
 	if len(p.to) == 0 {
 		first = m.to
@@ -337,7 +369,7 @@ func (m *composer) chooseIdentity(i int) {
 	old := m.identities[m.identity]
 	m.identity = i
 	m.text.SetText(withSignature(m.text.Text(), old.Signature, m.identities[i].Signature))
-	m.changed = true
+	m.mark()
 }
 
 func (m *composer) relistFiles() {
@@ -368,7 +400,7 @@ func (m *composer) remove(i int) {
 		return
 	}
 	m.attached = slices.Delete(m.attached, i, i+1)
-	m.changed = true
+	m.mark()
 	m.relistFiles()
 }
 
@@ -390,7 +422,7 @@ func (m *composer) attach() {
 				return
 			}
 			m.attached = append(m.attached, more...)
-			m.changed = true
+			m.mark()
 			m.relistFiles()
 		})
 	})
@@ -466,17 +498,27 @@ func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call fu
 	return call(ctx, d)
 }
 
+// pending is the message as it would go out now, or the field whose
+// addresses do not read.
+func (m *composer) pending() (outgoing, *fieldError) {
+	d, fe := m.draft()
+	if fe != nil {
+		return outgoing{}, fe
+	}
+	local := slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
+	return outgoing{draft: d, local: local}, nil
+}
+
 func (m *composer) ready() (outgoing, bool) {
 	if m.busy {
 		return outgoing{}, false
 	}
-	d, fe := m.draft()
+	out, fe := m.pending()
 	if fe != nil {
 		m.invalid(fe)
 		return outgoing{}, false
 	}
-	local := slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
-	return outgoing{draft: d, local: local}, true
+	return out, true
 }
 
 func (m *composer) send() {
@@ -509,17 +551,49 @@ func (m *composer) send() {
 	})
 }
 
+// save saves the message as a draft when asked to, and says so.
 func (m *composer) save() {
 	out, ok := m.ready()
 	if !ok {
 		return
 	}
+	m.persist(out, func() { m.win.Toast(locale.T().Get("mail-compose-saved")) })
+}
+
+// autosave saves the edits no draft holds yet, unless a send or save
+// is under way, after which it tries again, or an address does not
+// read yet, which the next edit saves.
+func (m *composer) autosave() {
+	m.stopSave = nil
+	if !m.dirty() {
+		return
+	}
+	if m.busy {
+		m.stopSave = m.cfg.Host.After(autosaveDelay, m.autosave)
+		return
+	}
+	out, fe := m.pending()
+	if fe != nil {
+		return
+	}
+	m.persist(out, func() {})
+}
+
+// persist saves out as the message's draft, replacing the one before,
+// then runs then; a close asked for meanwhile closes once the draft
+// holds every edit.
+func (m *composer) persist(out outgoing, then func()) {
+	m.unschedule()
 	m.busy = true
+	held := m.edits
+	m.status.SetText(locale.T().Get("mail-compose-saving"))
 	offFor(m, sendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
 		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.SaveDraft)
 	}, func(saved mailapi.Saved, err error) {
 		m.busy = false
 		if err != nil {
+			m.status.SetText("")
+			m.closeAfter = false
 			m.fail("mail-compose-save-failed", err)
 			return
 		}
@@ -534,43 +608,73 @@ func (m *composer) save() {
 				}
 			}
 		}
-		m.changed = false
-		m.win.Toast(locale.T().Get("mail-compose-saved"))
+		m.saved = held
+		m.status.SetText(locale.T().Get("mail-compose-saved"))
 		m.after("")
+		then()
+		if m.closeAfter {
+			m.closeAfter = false
+			m.close()
+		}
 	})
 }
 
 func (m *composer) finish(text string) {
-	m.changed = false
+	m.saved = m.edits
 	m.win.Close()
 	m.after(text)
 }
 
+// closing lets the message close once a draft holds every edit: it
+// saves them first, and asks to discard a message whose addresses do
+// not read, which no draft can hold.
 func (m *composer) closing() bool {
-	if !m.changed {
+	if !m.dirty() {
 		return true
 	}
-	m.askDiscard()
+	if m.busy {
+		m.closeAfter = true
+		return false
+	}
+	out, fe := m.pending()
+	if fe != nil {
+		m.askDiscard()
+		return false
+	}
+	m.persist(out, m.close)
 	return false
 }
 
+// askDiscard deletes the message and its draft once the user agrees.
 func (m *composer) askDiscard() {
 	t := locale.T()
 	m.win.Confirm(Confirmation{
 		Title: t.Get("mail-compose-discard-title"), Body: t.Get("mail-compose-discard-body"), Verb: t.Get("mail-compose-discard"),
-		Yes: func() {
-			m.changed = false
-			m.win.Close()
-		},
+		Yes: m.discard,
 	})
 }
 
-func (m *composer) close() {
-	if m.changed {
-		m.askDiscard()
-		return
+func (m *composer) discard() {
+	m.unschedule()
+	m.saved, m.closeAfter = m.edits, false
+	if draft := m.replaces; draft != 0 {
+		cfg := m.cfg
+		cfg.Host.Spawn(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+			defer cancel()
+			if err := cfg.Mail.Delete(ctx, []int64{draft}); err != nil {
+				cfg.Log.Printf("mail: delete the draft %d: %v", draft, err)
+			}
+		})
 	}
 	m.win.Close()
+}
+
+// close closes the message once closing lets it.
+func (m *composer) close() {
+	if m.closing() {
+		m.win.Close()
+	}
 }
 
 func (m *composer) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
