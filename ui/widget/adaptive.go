@@ -463,7 +463,7 @@ func NewCarousel(tf TextFace) *Carousel {
 	face, sizePx := tf.Font, tf.Px
 	c := &Carousel{face: requireFace("widget.NewCarousel", face), sizePx: sizePx}
 	for i, kind := range [2]SymbolKind{SymbolArrowLeft, SymbolArrowRight} {
-		b := NewButton(NewSymbol(kind, 16), 0, 0)
+		b := NewButton(NewSymbol(kind, Current().Px(16)), 0, 0)
 		b.AddClass(css.Outline)
 		b.AddClass("nav")
 		b.SetSizeRequest(carouselNav, carouselNav)

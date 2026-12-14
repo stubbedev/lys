@@ -162,8 +162,32 @@ func TestRadiiResolvesItsTokens(t *testing.T) {
 		{"a {r-3}b{r+10}", "a 5pxb18px"},
 		{"none", "none"},
 	} {
-		if got := radii(c.in, 8); got != c.want {
+		if got := radii(c.in, 8, 1); got != c.want {
 			t.Errorf("radii(%q, 8) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestRadiiStepsFollowTheScale(t *testing.T) {
+	if got, want := radii("{r} {r-2} {r+6} {r-12}", 16, 2), "16px 12px 28px 0px"; got != want {
+		t.Errorf("radii at scale 2 = %q, want %q", got, want)
+	}
+}
+
+func TestScaledLengthsScalesPixelLengthsOnly(t *testing.T) {
+	for _, c := range []struct {
+		in    string
+		scale float64
+		want  string
+	}{
+		{"padding: 2px 10px; min-height: 0px;", 2, "padding: 4px 20px; min-height: 0px;"},
+		{"line-height: 1.333333; font-size: 12px;", 1.5, "line-height: 1.333333; font-size: 18px;"},
+		{"border: 1px solid; blur(16px) -lys-refract(18px 10px)", 1.25, "border: 1.25px solid; blur(20px) -lys-refract(22.5px 12.5px)"},
+		{"margin: -4px; h2px px", 2, "margin: -8px; h2px px"},
+		{"padding: 2px 10px;", 1, "padding: 2px 10px;"},
+	} {
+		if got := scaledLengths(c.in, c.scale); got != c.want {
+			t.Errorf("scaledLengths(%q, %v) = %q, want %q", c.in, c.scale, got, c.want)
 		}
 	}
 }
@@ -189,7 +213,7 @@ func TestRadiiMatchesTheTokenPattern(t *testing.T) {
 			d, _ := strconv.Atoi(token.FindStringSubmatch(tok)[1])
 			return strconv.Itoa(max(0, th.Radius+d)) + "px"
 		})
-		if got := radii(css, th.Radius); got != want {
+		if got := radii(css, th.Radius, 1); got != want {
 			t.Errorf("radius %d: the scanner resolves the theme rules differently from the token pattern", th.Radius)
 		}
 	}

@@ -578,7 +578,7 @@ func (m *chooserModel) Row(i int) Widget {
 		}
 		row := NewBox(Row, 8, 0)
 		row.padding = render.Insets{Left: CardListRowInset, Right: CardListRowInset}
-		row.AppendAligned(NewSymbol(kind, 16), false, AlignCenter)
+		row.AppendAligned(NewSymbol(kind, Current().Px(16)), false, AlignCenter)
 		row.AppendAligned(NewLabel(TextFace{Font: m.face, Px: m.sizePx}, name, th.Text), true, AlignCenter)
 		m.rows[i] = row
 	}

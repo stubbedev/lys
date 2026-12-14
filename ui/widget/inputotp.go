@@ -69,7 +69,7 @@ func NewInputOTP(face render.Font, charset OTPCharset, groups ...int) *InputOTP 
 	o.blink.Bind(o, o.repaintCaret)
 	for g, n := range groups {
 		if g > 0 {
-			sep := NewSymbol(SymbolMinus, 24)
+			sep := NewSymbol(SymbolMinus, Current().Px(24))
 			sep.AddClass("separator")
 			o.row.AppendAligned(sep, false, AlignCenter)
 		}

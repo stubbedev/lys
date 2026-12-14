@@ -510,9 +510,10 @@ func motionTokens(t *Theme, moves bool) [][2]string {
 
 // radii resolves css's radius tokens against radius: a rule's corner
 // radius as an offset from the theme's Radius, {r} itself or {r-2} and
-// {r+6}, the steps below and above it, so a palette with another Radius
-// rounds every rule in proportion; a step never below zero.
-func radii(css string, radius int) string {
+// {r+6}, the steps below and above it at scale, so a palette with
+// another Radius rounds every rule in proportion; a step never below
+// zero.
+func radii(css string, radius int, scale float64) string {
 	var b strings.Builder
 	var digits [20]byte
 	for {
@@ -534,7 +535,7 @@ func radii(css string, radius int) string {
 		if b.Len() == 0 {
 			b.Grow(len(css))
 		}
-		b.Write(strconv.AppendInt(digits[:0], int64(max(0, radius+d)), 10))
+		b.Write(strconv.AppendInt(digits[:0], int64(max(0, radius+int(math.Round(float64(d)*scale)))), 10))
 		b.WriteString("px")
 		css = css[i+2+n:]
 	}
@@ -594,5 +595,43 @@ func themeCSS(t *Theme, reducedMotion bool) string {
 	for _, r := range partRules {
 		rule(r)
 	}
-	return radii(b.String(), t.Radius)
+	return radii(scaledLengths(b.String(), t.ScaleFactor()), t.Radius, t.ScaleFactor())
+}
+
+// scaledLengths writes every pixel length of css at scale: the theme
+// layer's sizes are written at scale 1.
+func scaledLengths(css string, scale float64) string {
+	if scale == 1 {
+		return css
+	}
+	var b strings.Builder
+	b.Grow(len(css) + len(css)/8)
+	var digits [32]byte
+	for {
+		i := strings.Index(css, "px")
+		if i < 0 {
+			b.WriteString(css)
+			return b.String()
+		}
+		start := i
+		for start > 0 && (css[start-1] >= '0' && css[start-1] <= '9' || css[start-1] == '.') {
+			start--
+		}
+		n, err := strconv.ParseFloat(css[start:i], 64)
+		if start == i || err != nil || start > 0 && isIdentByte(css[start-1]) {
+			b.WriteString(css[:i+2])
+			css = css[i+2:]
+			continue
+		}
+		b.WriteString(css[:start])
+		b.Write(strconv.AppendFloat(digits[:0], math.Round(n*scale*100)/100, 'f', -1, 64))
+		b.WriteString("px")
+		css = css[i+2:]
+	}
+}
+
+// isIdentByte reports whether c continues a CSS identifier, so digits
+// after it are part of a name rather than a length.
+func isIdentByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
 }

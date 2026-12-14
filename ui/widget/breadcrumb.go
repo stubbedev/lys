@@ -94,7 +94,7 @@ func (b *Breadcrumb) rebuild() {
 // appendSeparated appends w, after a separator unless it is first.
 func (b *Breadcrumb) appendSeparated(w Widget) {
 	if len(b.row.Children()) > 0 {
-		sep := NewSymbol(SymbolChevronRight, 14)
+		sep := NewSymbol(SymbolChevronRight, Current().Px(14))
 		sep.AddClass("separator")
 		b.row.AppendAligned(sep, false, AlignCenter)
 	}
@@ -111,7 +111,7 @@ func (b *Breadcrumb) crumb(i int, name string) *Button {
 
 // ellipsis is the button that opens path[from:to] as a menu.
 func (b *Breadcrumb) ellipsis(from, to int) *Button {
-	more := NewButton(NewSymbol(SymbolEllipsis, 16), 0, 0)
+	more := NewButton(NewSymbol(SymbolEllipsis, Current().Px(16)), 0, 0)
 	more.AddClass("ellipsis")
 	more.SetAccessibleName("Show more")
 	more.OnClick = func() {

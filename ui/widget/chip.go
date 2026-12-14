@@ -14,7 +14,8 @@ import (
 // chipMime is the drag mime of a chip moving between ChipBoxes.
 const chipMime = "application/x-lys-ui-chip"
 
-// chipDismissPx is the side of a chip's dismiss button's cross.
+// chipDismissPx is the side of a chip's dismiss button's cross at
+// scale 1.
 const chipDismissPx = 12
 
 // Chip is a badge-shaped control: a line of an optional leading widget,
@@ -42,11 +43,12 @@ type Chip struct {
 // NewChip returns a chip reading text.
 func NewChip(face render.Font, text string) *Chip {
 	face = requireFace("widget.NewChip", face)
-	c := &Chip{row: NewBox(Row, Current().Spacing/2, 0)}
-	c.label = NewLabel(TextFace{Font: face, Px: badgeTextPx}, text, 0)
+	th := Current()
+	c := &Chip{row: NewBox(Row, th.Spacing/2, 0)}
+	c.label = NewLabel(TextFace{Font: face, Px: float64(th.Px(badgeTextPx))}, text, 0)
 	c.content = c.label
 	c.row.AppendAligned(c.label, false, AlignCenter)
-	c.dismiss = NewButton(NewSymbol(SymbolClose, chipDismissPx), 0, 0)
+	c.dismiss = NewButton(NewSymbol(SymbolClose, th.Px(chipDismissPx)), 0, 0)
 	c.dismiss.AddClass("dismiss")
 	c.dismiss.OnClick = func() {
 		if c.onDismiss != nil {
@@ -381,7 +383,7 @@ func (b *ChipBox) dropPosition(p Point) int {
 	return last + 1
 }
 
-// chipIndicatorW is the drop indicator's width.
+// chipIndicatorW is the drop indicator's width at scale 1.
 const chipIndicatorW = 2
 
 // Paint draws the chips, then the drop indicator: a bar in the accent
@@ -392,15 +394,16 @@ func (b *ChipBox) Paint(cv *render.Canvas) {
 	if b.dropAt < 0 || b.flow.Len() == 0 {
 		return
 	}
-	gap := b.flow.colSpacing
+	th := Current()
+	gap, w := b.flow.colSpacing, th.Px(chipIndicatorW)
 	var x int
 	var r render.Rect
 	if k := b.flow.ChildAt(b.dropAt); k != nil {
 		r = k.Bounds()
-		x = r.X - (gap+chipIndicatorW)/2
+		x = r.X - (gap+w)/2
 	} else {
 		r = b.flow.ChildAt(b.flow.Len() - 1).Bounds()
-		x = r.X + r.W + (gap-chipIndicatorW)/2
+		x = r.X + r.W + (gap-w)/2
 	}
-	cv.FillRect(render.Rect{X: x, Y: r.Y, W: chipIndicatorW, H: r.H}, accentOf(b.style(b), Current().Accent))
+	cv.FillRect(render.Rect{X: x, Y: r.Y, W: w, H: r.H}, accentOf(b.style(b), th.Accent))
 }

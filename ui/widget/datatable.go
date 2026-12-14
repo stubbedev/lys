@@ -76,7 +76,7 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	toolbar.Append(NewSpacer(0, 0), true)
 	cline := NewBox(Row, 6, 0)
 	cline.AppendAligned(NewLabel(TextFace{Font: face, Px: 14}, Tr("Columns"), 0), false, AlignCenter)
-	cline.AppendAligned(NewSymbol(SymbolChevronDown, 14), false, AlignCenter)
+	cline.AppendAligned(NewSymbol(SymbolChevronDown, Current().Px(14)), false, AlignCenter)
 	t.columns = NewButton(cline, 0, 0)
 	t.columns.AddClass(css.Outline)
 	t.columns.OnClick = t.openColumns

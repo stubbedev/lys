@@ -203,7 +203,7 @@ func (s *Sidebar) AddCollapsibleGroup(label string, icon Widget, open bool, item
 		r.group = body
 	}
 	body.SetVisible(open)
-	chevron := NewSymbol(SymbolChevronRight, 12)
+	chevron := NewSymbol(SymbolChevronRight, Current().Px(12))
 	if open {
 		chevron.SetKind(SymbolChevronDown)
 	}
@@ -463,7 +463,7 @@ func (s *Sidebar) ToggleAction() Activatable { return NewAction("sidebar.toggle"
 // content's header.
 func (s *Sidebar) Trigger() *Button {
 	if s.trigger == nil {
-		s.trigger = NewButton(NewSymbol(SymbolPanelLeft, 16), 0, 0)
+		s.trigger = NewButton(NewSymbol(SymbolPanelLeft, Current().Px(16)), 0, 0)
 		s.trigger.AddClass("trigger")
 		s.trigger.SetAccessibleName(Tr("Toggle sidebar"))
 		s.trigger.SetSizeRequest(28, 28)

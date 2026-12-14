@@ -66,7 +66,7 @@ func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 	p := &DatePicker{face: face, placeholder: placeholder}
 	p.text = NewLabel(TextFace{Font: face, Px: 14}, "", 0)
 	row := NewBox(Row, 8, 0)
-	row.AppendAligned(NewSymbol(SymbolCalendar, 16), false, AlignCenter)
+	row.AppendAligned(NewSymbol(SymbolCalendar, Current().Px(16)), false, AlignCenter)
 	row.AppendAligned(p.text, true, AlignCenter)
 	p.trigger = NewButton(row, 0, 0)
 	p.trigger.AddClass(css.Outline)

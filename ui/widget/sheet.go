@@ -111,7 +111,7 @@ func (s *Sheet) SetHeader(face render.Font, title, description string) {
 	row := NewBox(Row, 16, 0)
 	row.Append(s.head, true)
 	if s.close == nil {
-		s.close = NewButton(NewSymbol(SymbolClose, 16), 0, 0)
+		s.close = NewButton(NewSymbol(SymbolClose, Current().Px(16)), 0, 0)
 		s.close.AddClass("close")
 		s.close.SetAccessibleName(Tr("Close"))
 		s.close.OnClick = func() { s.SetOpen(false) }

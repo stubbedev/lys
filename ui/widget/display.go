@@ -35,14 +35,19 @@ type Badge struct {
 	variant BadgeVariant
 }
 
-// badgeTextPx is a badge's and a chip's text size.
-const badgeTextPx = 12
+// badgeTextPx is a badge's and a chip's text size, and badgeGap the
+// gap between a badge's icon and its text, at scale 1.
+const (
+	badgeTextPx = 12
+	badgeGap    = 4
+)
 
 // NewBadge returns a default-variant badge reading text.
 func NewBadge(face render.Font, text string) *Badge {
 	face = requireFace("widget.NewBadge", face)
-	b := &Badge{row: NewBox(Row, 4, 0)}
-	b.label = NewLabel(TextFace{Font: face, Px: badgeTextPx}, text, 0)
+	th := Current()
+	b := &Badge{row: NewBox(Row, th.Px(badgeGap), 0)}
+	b.label = NewLabel(TextFace{Font: face, Px: float64(th.Px(badgeTextPx))}, text, 0)
 	// A row short of room narrows the badge down to the ellipsis.
 	b.label.SetEllipsize(EllipsizeEnd)
 	b.row.AppendAligned(b.label, false, AlignCenter)

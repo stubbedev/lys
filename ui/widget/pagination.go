@@ -158,7 +158,7 @@ func (p *Pagination) layout(items []int) {
 			gap := NewBox(Column, 0, 0)
 			gap.AddClass("ellipsis")
 			gap.SetSizeRequest(36, 36)
-			gap.Append(NewSymbol(SymbolEllipsis, 16), true)
+			gap.Append(NewSymbol(SymbolEllipsis, Current().Px(16)), true)
 			p.row.AppendAligned(gap, false, AlignCenter)
 			continue
 		}
@@ -175,7 +175,7 @@ func (p *Pagination) layout(items []int) {
 // step builds the Previous or Next button, moving by delta.
 func (p *Pagination) step(class string, icon SymbolKind, text, name string, delta int) *Button {
 	row := NewBox(Row, 4, 0)
-	chevron := NewSymbol(icon, 16)
+	chevron := NewSymbol(icon, Current().Px(16))
 	label := NewLabel(TextFace{Font: p.face, Px: paginationSize}, text, 0)
 	if delta < 0 {
 		row.AppendAligned(chevron, false, AlignCenter).AppendAligned(label, false, AlignCenter)

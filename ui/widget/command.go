@@ -107,7 +107,7 @@ func NewCommand(tf TextFace, placeholder string, groups ...CommandGroup) *Comman
 	search := NewBox(Row, 8, 0)
 	search.AddClass("input")
 	search.SetPadding(render.Insets{Left: 12, Right: 12})
-	search.AppendAligned(NewSymbol(SymbolSearch, 16), false, AlignCenter)
+	search.AppendAligned(NewSymbol(SymbolSearch, Current().Px(16)), false, AlignCenter)
 	search.Append(c.input, true)
 	c.build(search, groups)
 	return c
@@ -443,6 +443,6 @@ func newCommandCheck(on bool) *Box {
 func setCommandCheck(slot *Box, on bool) {
 	slot.Clear()
 	if on {
-		slot.Append(NewSymbol(SymbolCheck, 16), true)
+		slot.Append(NewSymbol(SymbolCheck, Current().Px(16)), true)
 	}
 }

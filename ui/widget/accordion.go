@@ -130,7 +130,7 @@ func NewAccordionItem(face render.Font, title string, content Widget) *Accordion
 	it.title.AddClass("title")
 	chevron := NewBox(Column, 0, 0)
 	chevron.AddClass("chevron")
-	chevron.Append(NewSymbol(SymbolChevronDown, 16), true)
+	chevron.Append(NewSymbol(SymbolChevronDown, Current().Px(16)), true)
 	it.row = NewBox(Row, 16, 0)
 	it.row.AppendAligned(it.title, true, AlignCenter)
 	it.row.AppendAligned(chevron, false, AlignCenter)

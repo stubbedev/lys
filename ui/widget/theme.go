@@ -3,6 +3,7 @@ package widget
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/stubbedev/lys/lib/logutil"
@@ -91,6 +92,12 @@ type Theme struct {
 	Padding int
 	// TextSize is the default label size in pixels.
 	TextSize float64
+	// Scale is the desktop's interface scale, which the toolkit's own
+	// sizes follow: every length of the theme layer and the chrome a
+	// widget draws at a size of its own, a chip's dismiss cross among
+	// them (Px). Radius, Spacing, Padding and TextSize are taken as
+	// given, already at the scale. Leave it unset for 1.
+	Scale float64
 	// MotionShort, MotionMedium and MotionLong are the motion tokens:
 	// the durations of a state change (hover, press), a surface opening
 	// or closing, and a large move. Stylesheets read them as
@@ -147,6 +154,9 @@ type PreparedTheme struct {
 func PrepareTheme(t *Theme) *PreparedTheme {
 	if t == nil {
 		t = DarkTheme()
+	}
+	if t.Scale < 0 || math.IsNaN(t.Scale) || math.IsInf(t.Scale, 0) {
+		panic(fmt.Sprintf("lys-ui: a theme at scale %v", t.Scale))
 	}
 	reduced := environ().reducedMotion
 	return &PreparedTheme{theme: t, layer: ParseStylesheet(themeCSS(t, reduced)), reduced: reduced}
@@ -382,6 +392,27 @@ func (t *Theme) WithTextSize(px float64) *Theme { return t.with(func(n *Theme) {
 func (t *Theme) WithMotion(short, medium, long time.Duration) *Theme {
 	return t.with(func(n *Theme) { n.MotionShort, n.MotionMedium, n.MotionLong = short, medium, long })
 }
+
+// WithScale returns a copy at the interface scale s; s must be
+// positive.
+func (t *Theme) WithScale(s float64) *Theme {
+	if !(s > 0) || math.IsInf(s, 0) {
+		panic(fmt.Sprintf("lys-ui: a theme at scale %v", s))
+	}
+	return t.with(func(n *Theme) { n.Scale = s })
+}
+
+// ScaleFactor is the interface scale, 1 while Scale is unset.
+func (t *Theme) ScaleFactor() float64 {
+	if t.Scale == 0 {
+		return 1
+	}
+	return t.Scale
+}
+
+// Px is n pixels at scale 1 as the theme's interface scale draws them,
+// rounded to the nearest pixel.
+func (t *Theme) Px(n int) int { return int(math.Round(float64(n) * t.ScaleFactor())) }
 
 // titleStep is how far a title steps over the text size.
 const titleStep = 1.125

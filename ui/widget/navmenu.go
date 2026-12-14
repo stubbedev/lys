@@ -91,7 +91,7 @@ func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *Navigatio
 		chevron := NewBox(Column, 0, 0)
 		if it.Content != nil {
 			chevron.AddClass("chevron")
-			chevron.Append(NewSymbol(SymbolChevronDown, 12), true)
+			chevron.Append(NewSymbol(SymbolChevronDown, Current().Px(12)), true)
 			line.AppendAligned(chevron, false, AlignCenter)
 		}
 		b := NewButton(line, 0, 0)

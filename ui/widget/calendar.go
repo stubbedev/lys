@@ -226,7 +226,7 @@ func NewCalendar(tf TextFace, today, initial Date) *Calendar {
 	c.titleH = c.cell + 8
 	c.headerH = lineH + 8
 	for i, kind := range [2]SymbolKind{SymbolChevronLeft, SymbolChevronRight} {
-		b := NewButton(NewSymbol(kind, 20), 0, 0)
+		b := NewButton(NewSymbol(kind, Current().Px(20)), 0, 0)
 		b.AddClass("nav")
 		b.SetSizeRequest(c.cell-4, c.cell-4)
 		c.nav[i] = b
