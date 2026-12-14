@@ -2,6 +2,7 @@ package htmlview
 
 import (
 	"context"
+	"fmt"
 	"image/color"
 	"testing"
 
@@ -106,4 +107,34 @@ func elementByID(t *testing.T, d *Document, id string) onerender.NodeID {
 	}
 	t.Fatalf("no element #%s", id)
 	return onerender.NoNode
+}
+
+func TestADocumentLaidOutAgainAtAnotherScaleKeepsTheThemesColours(t *testing.T) {
+	for name, at := range map[string]Viewport{
+		"another device scale": {Width: 200, DPR: 2},
+		"another width":        {Width: 300, DPR: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := prepareIn(t, darkTheme, `<body style="margin:0">`+inkRule+linkRule)
+			if err := d.Fit(at); err != nil {
+				t.Fatal(err)
+			}
+			px := func(x, y int) color.RGBA { return pixel(t, d, int(float64(x)*at.DPR), int(float64(y)*at.DPR)) }
+			ink, link, paper := px(50, 1), px(50, 15), px(50, 100)
+			if ink != darkTheme.Ink.rgba() || link != darkTheme.Link.rgba() || paper != darkTheme.Paper.rgba() {
+				t.Errorf("laid out again at %+v: ink %v, link %v, paper %v; want the theme's %v, %v, %v", at, ink, link, paper, darkTheme.Ink, darkTheme.Link, darkTheme.Paper)
+			}
+		})
+	}
+}
+
+func TestADocumentZoomedOutKeepsTheThemesInk(t *testing.T) {
+	d := prepareIn(t, darkTheme, `<body style="margin:0"><table width="900"><tr><td id="cell">x</td></tr></table>`)
+	if d.laid == d.at {
+		t.Fatal("the 900 px table was not zoomed out")
+	}
+	got, ok := d.page.ResolvedValue(elementByID(t, d, "cell"), "", "color")
+	if want := fmt.Sprintf("rgb(%d, %d, %d)", darkTheme.Ink.R, darkTheme.Ink.G, darkTheme.Ink.B); !ok || got != want {
+		t.Errorf("the zoomed-out cell's colour is %q, want the theme's ink %q", got, want)
+	}
 }

@@ -74,6 +74,7 @@ func (v Viewport) zoomed(content float64) Viewport {
 // one it is laid out at, and every point and height outside is in at's
 // CSS px.
 type Document struct {
+	source laidSource
 	page   *onerender.Page
 	paper  RGB
 	at     Viewport
@@ -99,14 +100,11 @@ func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Docum
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}
 	look := src.Look.styled(doc)
-	page := onerender.NewPage(onerender.Options{
-		Width: at.Width, Height: at.tileCSS(), DevicePixelRatio: at.DPR, Fonts: set,
-		Resources: resolver(src.Resources), DarkScheme: src.Look.Dark,
-	})
-	if err := page.LoadDocument(doc, onehtml.WithUserStylesheet(look.sheet)); err != nil {
-		return nil, fmt.Errorf("htmlview: loading the document: %w", err)
+	source := laidSource{
+		doc: doc, sheet: look.sheet,
+		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), DarkScheme: src.Look.Dark},
 	}
-	d := &Document{page: page, paper: look.paper, at: at, laid: at, tiles: map[int]*image.NRGBA{}}
+	d := &Document{source: source, paper: look.paper, at: at, tiles: map[int]*image.NRGBA{}}
 	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
@@ -121,20 +119,53 @@ const overflowSlack = 0.5
 // layout lays the document out at at, or zoomed out to the width of its
 // content when that is wider, and measures it.
 func (d *Document) layout(ctx context.Context) error {
-	d.laid = d.at
-	d.page.Resize(d.laid.Width, d.laid.tileCSS(), d.laid.DPR)
-	if err := d.page.LayoutContext(ctx); err != nil {
-		return fmt.Errorf("htmlview: laying the document out: %w", err)
+	if err := d.layOut(ctx, d.at); err != nil {
+		return err
 	}
 	if right, _, _ := d.walk(); right > d.at.Width+overflowSlack {
-		d.laid = d.at.zoomed(right)
-		d.page.Resize(d.laid.Width, d.laid.tileCSS(), d.laid.DPR)
-		if err := d.page.LayoutContext(ctx); err != nil {
-			return fmt.Errorf("htmlview: laying the document out %v px wide: %w", right, err)
+		if err := d.layOut(ctx, d.at.zoomed(right)); err != nil {
+			return err
 		}
 	}
 	d.drop()
 	return d.measure()
+}
+
+// layOut lays the document out at v on a page of its own.
+func (d *Document) layOut(ctx context.Context, v Viewport) error {
+	page, err := d.source.page(ctx, v)
+	if err != nil {
+		return err
+	}
+	d.page, d.laid = page, v
+	return nil
+}
+
+// laidSource is what a document is laid out from at any viewport: the
+// parsed document, its user style sheet and the page options besides
+// the viewport.
+//
+// Each viewport gets a page of its own rather than a resized one:
+// onerender's Page.Resize restyles without the user style sheets the
+// document was loaded with, so a document resized to a new width or
+// device scale lost the theme's ink and the desktop's fonts.
+type laidSource struct {
+	doc     *onehtml.Document
+	sheet   string
+	options onerender.Options
+}
+
+func (s laidSource) page(ctx context.Context, v Viewport) (*onerender.Page, error) {
+	o := s.options
+	o.Width, o.Height, o.DevicePixelRatio = v.Width, v.tileCSS(), v.DPR
+	page := onerender.NewPage(o)
+	if err := page.LoadDocument(s.doc, onehtml.WithUserStylesheet(s.sheet)); err != nil {
+		return nil, fmt.Errorf("htmlview: loading the document at %+v: %w", v, err)
+	}
+	if err := page.LayoutContext(ctx); err != nil {
+		return nil, fmt.Errorf("htmlview: laying the document out at %+v: %w", v, err)
+	}
+	return page, nil
 }
 
 func resolver(resources map[string][]byte) onerender.Resolver {
