@@ -60,6 +60,7 @@ func (s *Sender) Offer(ctx context.Context, q Question) (uint32, error) {
 // Notify: what the daemon says after that reply is about it.
 type asked struct {
 	id           uint32
+	summary      string
 	posted       dbus.Sequence
 	outcomes     <-chan outcome
 	unreadable   <-chan error
@@ -106,6 +107,12 @@ func (s *Sender) AskWhile(ctx context.Context, q Question) (key string, ok bool,
 	if err != nil {
 		return "", false, err
 	}
+	return s.answerWhile(ctx, a)
+}
+
+// answerWhile is a's answer, waited for while ctx stands: a question
+// ctx ended before the user answered or closed is withdrawn.
+func (s *Sender) answerWhile(ctx context.Context, a *asked) (key string, ok bool, err error) {
 	key, ok, err = a.answer(ctx)
 	if err != nil || a.settled || ctx.Err() == nil {
 		return key, ok, err
@@ -113,7 +120,7 @@ func (s *Sender) AskWhile(ctx context.Context, q Question) (key string, ok bool,
 	withdrawing, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 	if err := fdnotify.Close(withdrawing, s.conn, a.id); err != nil {
-		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", q.Summary, err)
+		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", a.summary, err)
 	}
 	return "", false, nil
 }
@@ -167,7 +174,7 @@ func (s *Sender) ask(ctx context.Context, q Question) (*asked, error) {
 		stopWatching()
 		return nil, fmt.Errorf("desktopnotify: %w", err)
 	}
-	a := &asked{outcomes: outcomes, unreadable: unreadable, watch: watch, stopWatching: stopWatching}
+	a := &asked{summary: q.Summary, outcomes: outcomes, unreadable: unreadable, watch: watch, stopWatching: stopWatching}
 	p, err := fdnotify.Notify(ctx, s.conn, q.message())
 	if err != nil {
 		a.stop()

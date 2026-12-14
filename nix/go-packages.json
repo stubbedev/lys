@@ -12584,6 +12584,7 @@
     ],
     "testExternal": [
       "slices",
+      "strings",
       "sync",
       "testing"
     ]

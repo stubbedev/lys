@@ -3,6 +3,7 @@ package desktopnotify
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -35,6 +36,11 @@ type askDaemon struct {
 	closed  []uint32
 }
 
+// askDaemonPlay is the daemon's own method that plays the script: Notify
+// calls it on the daemon itself, and since both run in arrival order,
+// it runs once Notify's reply is on the bus.
+const askDaemonPlay = "Play"
+
 func (d *askDaemon) CloseNotification(id uint32) *dbus.Error {
 	d.mu.Lock()
 	d.closed = append(d.closed, id)
@@ -55,19 +61,23 @@ func (d *askDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string,
 	for _, sig := range d.early {
 		_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
 	}
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		for _, sig := range d.forged {
-			_ = d.impostor.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
-		}
-		if d.impostor != nil {
-			_ = d.impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err
-		}
-		for _, sig := range d.script {
-			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
-		}
-	}()
+	if call := d.conn.Object(d.conn.Names()[0], fdnotify.Path).Go(fdnotify.Interface+"."+askDaemonPlay, dbus.FlagNoReplyExpected, nil); call.Err != nil {
+		return 0, dbus.MakeFailedError(call.Err)
+	}
 	return 9, nil
+}
+
+func (d *askDaemon) Play() *dbus.Error {
+	for _, sig := range d.forged {
+		_ = d.impostor.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
+	}
+	if d.impostor != nil {
+		_ = d.impostor.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err
+	}
+	for _, sig := range d.script {
+		_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
+	}
+	return nil
 }
 
 func startAskDaemon(t *testing.T, script ...[]any) (*dbustest.Bus, *askDaemon) {
@@ -84,6 +94,7 @@ func serveAskDaemon(t *testing.T, bus *dbustest.Bus, d *askDaemon) {
 	t.Helper()
 	conn := bus.Conn(t)
 	d.conn = conn
+	conn.DispatchInOrder(fdnotify.Interface, strings.TrimPrefix(fdnotify.NotifyMethod, fdnotify.Interface+"."), askDaemonPlay)
 	if err := conn.Export(d, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +105,16 @@ func serveAskDaemon(t *testing.T, bus *dbustest.Bus, d *askDaemon) {
 
 var yesNoActions = []Action{{Key: "deny", Label: "Deny"}, {Key: "allow", Label: "Allow"}}
 
+var yesNoQuestion = Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}
+
 func TestAskReportsThePressedButton(t *testing.T) {
 	bus, d := startAskDaemon(t,
 		[]any{"ActionInvoked", uint32(3), "deny"}, // another notification's click
 		[]any{"ActionInvoked", uint32(9), "allow"},
 	)
-	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "ld-bluetooth-symbolic", Actions: yesNoActions, Timeout: time.Minute})
+	q := yesNoQuestion
+	q.Icon = "ld-bluetooth-symbolic"
+	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), q)
 	if err != nil || !ok || key != "allow" {
 		t.Fatalf("Ask = %q %v %v, want allow", key, ok, err)
 	}
@@ -131,7 +146,7 @@ func TestAskActivatedReportsThePressesToken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bus := dbustest.Start(t)
 			serveAskDaemon(t, bus, &askDaemon{script: c.script})
-			p, ok, err := NewSender(bus.Conn(t)).AskActivated(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute})
+			p, ok, err := NewSender(bus.Conn(t)).AskActivated(context.Background(), yesNoQuestion)
 			if err != nil || ok != (c.want.Key != "") || p != c.want {
 				t.Fatalf("AskActivated = %+v %v %v, want %+v", p, ok, err, c.want)
 			}
@@ -145,7 +160,9 @@ func TestAskLeavesAZeroTimeoutToTheDaemonAndANegativeOneUp(t *testing.T) {
 		want    int32
 	}{{0, -1}, {-time.Millisecond, 0}} {
 		bus, d := startAskDaemon(t, []any{"ActionInvoked", uint32(9), "allow"})
-		if _, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: c.timeout}); err != nil || !ok {
+		q := yesNoQuestion
+		q.Timeout = c.timeout
+		if _, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), q); err != nil || !ok {
 			t.Fatalf("timeout %v: Ask = %v %v", c.timeout, ok, err)
 		}
 		d.mu.Lock()
@@ -159,18 +176,9 @@ func TestAskLeavesAZeroTimeoutToTheDaemonAndANegativeOneUp(t *testing.T) {
 
 func TestAskClosedWithoutAnAnswer(t *testing.T) {
 	bus, _ := startAskDaemon(t, []any{"NotificationClosed", uint32(9), uint32(1)})
-	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute})
+	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), yesNoQuestion)
 	if err != nil || ok || key != "" {
 		t.Fatalf("Ask = %q %v %v, want no answer", key, ok, err)
-	}
-}
-
-func TestAskGivesUpWithTheContext(t *testing.T) {
-	bus, _ := startAskDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	if _, ok, err := NewSender(bus.Conn(t)).Ask(ctx, Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); ok || err != nil {
-		t.Fatalf("Ask = %v %v, want no answer on timeout", ok, err)
 	}
 }
 
@@ -179,9 +187,13 @@ func TestAskGivesUpWithTheContext(t *testing.T) {
 func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
 	t.Run("Ask leaves it up", func(t *testing.T) {
 		bus, d := startAskDaemon(t)
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		defer cancel()
-		if _, ok, err := NewSender(bus.Conn(t)).Ask(ctx, Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); ok || err != nil {
+		ctx, cancel := context.WithCancel(t.Context())
+		a, err := NewSender(bus.Conn(t)).ask(ctx, yesNoQuestion)
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		cancel()
+		if _, ok, err := a.answer(ctx); ok || err != nil {
 			t.Fatalf("Ask = %v %v, want no answer", ok, err)
 		}
 		if got := d.closes(); len(got) != 0 {
@@ -190,9 +202,14 @@ func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
 	})
 	t.Run("AskWhile withdraws it", func(t *testing.T) {
 		bus, d := startAskDaemon(t)
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		defer cancel()
-		if _, ok, err := NewSender(bus.Conn(t)).AskWhile(ctx, Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); ok || err != nil {
+		s := NewSender(bus.Conn(t))
+		ctx, cancel := context.WithCancel(t.Context())
+		a, err := s.ask(ctx, yesNoQuestion)
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		cancel()
+		if _, ok, err := s.answerWhile(ctx, a); ok || err != nil {
 			t.Fatalf("AskWhile = %v %v, want no answer", ok, err)
 		}
 		if got := d.closes(); !slices.Equal(got, []uint32{9}) {
@@ -201,7 +218,7 @@ func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
 	})
 	t.Run("AskWhile answered", func(t *testing.T) {
 		bus, d := startAskDaemon(t, []any{"ActionInvoked", uint32(9), "allow"})
-		key, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute})
+		key, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), yesNoQuestion)
 		if err != nil || !ok || key != "allow" {
 			t.Fatalf("AskWhile = %q %v %v, want allow", key, ok, err)
 		}
@@ -211,7 +228,7 @@ func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
 	})
 	t.Run("AskWhile closed by the user", func(t *testing.T) {
 		bus, d := startAskDaemon(t, []any{"NotificationClosed", uint32(9), uint32(2)})
-		if _, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); ok || err != nil {
+		if _, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), yesNoQuestion); ok || err != nil {
 			t.Fatalf("AskWhile = %v %v, want no answer", ok, err)
 		}
 		if got := d.closes(); len(got) != 0 {
@@ -222,7 +239,7 @@ func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
 
 func TestAskWithoutADaemonErrors(t *testing.T) {
 	bus := dbustest.Start(t)
-	if _, _, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); err == nil {
+	if _, _, err := NewSender(bus.Conn(t)).Ask(context.Background(), yesNoQuestion); err == nil {
 		t.Error("no daemon: want an error")
 	}
 }
@@ -235,7 +252,7 @@ func TestAskIgnoresWhatTheDaemonSaidBeforeItAnswered(t *testing.T) {
 		early:  [][]any{{"ActionInvoked", uint32(9), "allow"}},
 		script: [][]any{{"NotificationClosed", uint32(9), uint32(1)}},
 	})
-	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute})
+	key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), yesNoQuestion)
 	if err != nil || ok || key != "" {
 		t.Fatalf("Ask = %q %v %v, want no answer: the press was on the notification that had the id before", key, ok, err)
 	}
@@ -251,7 +268,7 @@ func TestAskTakesItsAnswerFromTheDaemonOnly(t *testing.T) {
 		script:   [][]any{{"NotificationClosed", uint32(9), uint32(1)}},
 	})
 	conn := bus.Conn(t)
-	key, ok, err := NewSender(conn).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute})
+	key, ok, err := NewSender(conn).Ask(context.Background(), yesNoQuestion)
 	if err != nil || ok || key != "" {
 		t.Fatalf("Ask = %q %v %v, want no answer: the press came from another peer", key, ok, err)
 	}
@@ -264,7 +281,7 @@ func TestAskTakesItsAnswerFromTheDaemonOnly(t *testing.T) {
 // ask with an error instead of an answer nobody gave.
 func TestAskReportsASignalItCannotRead(t *testing.T) {
 	bus, _ := startAskDaemon(t, []any{"ActionInvoked", "nine", "allow"})
-	if key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Icon: "", Actions: yesNoActions, Timeout: time.Minute}); err == nil {
+	if key, ok, err := NewSender(bus.Conn(t)).Ask(context.Background(), yesNoQuestion); err == nil {
 		t.Fatalf("Ask = %q %v, want an error for the malformed ActionInvoked", key, ok)
 	}
 }
@@ -285,7 +302,7 @@ func TestAskHearsTheShellsOwnServerOnItsOwnConnection(t *testing.T) {
 			t.Errorf("release the notification server: %v", err)
 		}
 	})
-	q, err := NewSender(conn).ask(t.Context(), Question{AppName: "lys-shell", Summary: "s", Body: "b", Actions: yesNoActions, Timeout: time.Minute})
+	q, err := NewSender(conn).ask(t.Context(), yesNoQuestion)
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
