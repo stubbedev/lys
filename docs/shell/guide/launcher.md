@@ -124,7 +124,7 @@ The Mail source reaches [lys-mail](/mail/) and lys-mail-client without opening t
 
 A message row shows its subject over its sender and date, and `Unread` at its end while it is unread. lys-mail is asked once the query has stood still for a moment, so typing a word searches once; a query shorter than three letters asks nothing.
 
-`Enter` opens the message in lys-mail-client, raised with the launcher's activation token. The preview pane shows the message as lys-mail makes it safe to show: its text, or its HTML sanitised by lys-mail-body and drawn by lys-docthumb, with remote pictures blocked. Previewing marks nothing read.
+`Enter` opens the message in lys-mail-client, raised with the launcher's activation token. The preview pane shows the message as lys-mail makes it safe to show: its text, or its HTML sanitised by lys-mail-body and drawn by lys-docthumb, with remote pictures blocked. Previewing marks nothing read. Quick Look (`Shift+Space`, or `Space` in an empty field) shows the selected message as it shows one from a notification or the mail dropdown, with its actions and attachments, and the arrows step through the rows.
 
 The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **Reply All**, **Forward**, **Archive**, **Move to Trash**, **Mark as Read** or **Mark as Unread**, **Flag** or **Remove Flag**, and **Attachments**, which lists the message's attachments with their sizes: `Enter` opens one in its default app, `Space` shows it in Quick Look. Archiving, moving, marking and flagging keep the panel open and show a toast whose **Undo** takes it back. A message deleted after it was listed says that it no longer exists instead of opening nothing; a mail client that cannot start says so in a toast.
 

@@ -338,6 +338,10 @@ func New(d Deps) *QuickLook {
 // Offered reports Quick Look able to open: its Windows are not None.
 func (q *QuickLook) Offered() bool { return q.d.Windows.Offered() }
 
+// ShowsMail reports Quick Look showing lys-mail's messages: its Deps
+// had Mail.
+func (q *QuickLook) ShowsMail() bool { return q.mail != nil }
+
 // Open shows it on screen: in a new window opened for l, or, while a
 // window is open, in that one, as Show. The window opens at its final
 // size: once what it shows loaded, or once Patience passed if the

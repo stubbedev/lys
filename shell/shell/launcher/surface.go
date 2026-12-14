@@ -136,6 +136,9 @@ type Deps struct {
 	// OpenFile opens a file in its default app (app.OpenPath), from Quick
 	// Look's Open button; nil shows no button.
 	OpenFile func(path string)
+	// QuickLookMail is what Quick Look shows a mail row's message and
+	// acts on it through; the zero MailDeps shows none.
+	QuickLookMail quicklook.MailDeps
 	// OpenFileIndex opens the index combi's files search
 	// (fileindex.Open); New refuses a nil one.
 	OpenFileIndex func(fileindex.Config) (*fileindex.Index, error)

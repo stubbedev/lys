@@ -203,10 +203,12 @@ func (p *messages) entry(s mailapi.Summary) Entry {
 	e := Entry{
 		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: sender + " · " + at,
 		Keywords: s.FromAddr, Icon: iconMailRead, Data: d,
-		Preview: launcher.Preview{File: p.previewFile(d), Facts: []launcher.PreviewFact{
-			{Label: i18n.T("launcher-mail-from"), Value: mailto.Format([]mailapi.Address{{Name: s.FromName, Addr: s.FromAddr}})},
-			{Label: i18n.T("launcher-mail-date"), Value: i18n.Shell().DateTime(time.Unix(s.Date, 0).In(p.m.Zone))},
-		}},
+		Preview: launcher.Preview{
+			File: p.previewFile(d), Message: &launcher.PreviewMessage{ID: s.ID, Subject: d.subject(), Read: d.has(mailapi.FlagSeen)}, Facts: []launcher.PreviewFact{
+				{Label: i18n.T("launcher-mail-from"), Value: mailto.Format([]mailapi.Address{{Name: s.FromName, Addr: s.FromAddr}})},
+				{Label: i18n.T("launcher-mail-date"), Value: i18n.Shell().DateTime(time.Unix(s.Date, 0).In(p.m.Zone))},
+			},
+		},
 	}
 	if !d.has(mailapi.FlagSeen) {
 		e.Icon, e.Hint = iconMail, i18n.T("launcher-mail-unread")

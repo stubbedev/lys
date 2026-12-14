@@ -16,7 +16,7 @@ import (
 // quickLookable reports a row Quick Look shows: a file, or a picture
 // the row loads, as a copied image is.
 func quickLookable(p engine.Preview) bool {
-	return p.Path != "" || (p.Load != nil && !p.LoadsText)
+	return p.Path != "" || p.Message != nil || (p.Load != nil && !p.LoadsText)
 }
 
 // lookOpener is Quick Look's Open: the file opens in its default app,
@@ -78,6 +78,9 @@ func (q *quickLook) show(_ context.Context, key any, p engine.Preview, sources p
 		return false
 	}
 	switch {
+	case p.Message != nil && q.look.ShowsMail():
+		m := p.Message
+		q.open(key, quickLookFile, sources, quicklook.Item{Message: &quicklook.Message{ID: m.ID, Subject: m.Subject, Read: m.Read}})
 	case p.Path != "":
 		q.open(key, quickLookFile, sources, quicklook.Item{Path: p.Path})
 	case p.Load != nil && !p.LoadsText:

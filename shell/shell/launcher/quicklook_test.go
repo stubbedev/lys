@@ -2,6 +2,8 @@ package launcher
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -17,12 +19,14 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
@@ -506,4 +510,54 @@ func TestARofiModesQuickLookClosedByTheCompositorStaysClosed(t *testing.T) {
 	if len(h.looks) != 1 {
 		t.Errorf("moving the selection after the compositor closed Quick Look opened %d windows in all, want the one", len(h.looks))
 	}
+}
+
+// lookBox is lys-mail and its client as the launcher's Quick Look
+// test reaches them: every message shows as a text file.
+type lookBox struct{ dir string }
+
+func (lookBox) Reachable() bool { return true }
+
+func (b lookBox) Show(_ context.Context, id int64, subject string, _ mail.Pictures) (mail.Shown, error) {
+	path := filepath.Join(b.dir, fmt.Sprintf("%d.txt", id))
+	return mail.Shown{Path: path}, os.WriteFile(path, []byte(subject+"\n"), 0o600)
+}
+
+func (lookBox) Attachment(context.Context, int64, mailapi.Attachment) (string, error) {
+	return "", errors.New("no attachments")
+}
+
+func (lookBox) Discard(path string) error { return os.Remove(path) }
+
+func (lookBox) Answer(context.Context, mailapi.Answer, int64, string) error { return nil }
+
+func (lookBox) Open(context.Context, int64, string) error { return nil }
+
+func (lookBox) SetRead(context.Context, []int64, bool) error { return nil }
+
+func (lookBox) MoveTo(context.Context, []int64, mailapi.Role) ([]mailapi.Moved, error) {
+	return nil, nil
+}
+
+func (lookBox) Restore(context.Context, []mailapi.Moved) error { return nil }
+
+func (lookBox) Compose(context.Context, []string, []string, string) error { return nil }
+
+// A mail row shows its message in Quick Look when the launcher's Quick
+// Look shows lys-mail's messages, and closes it when it does not.
+func TestAMailRowShowsItsMessageInQuickLookOnlyWithMail(t *testing.T) {
+	h := newHarness(t)
+	d := quicklook.Deps{Windows: h.s.d.QuickLook, Invoke: h.loop.invoke, Spawn: func(fn func()) { go fn() }, Font: h.s.d.Font, MIME: h.s.d.MIME, Scale: func() float64 { return 1 }}
+	row := engine.Preview{Message: &engine.PreviewMessage{ID: 7, Subject: "Compilers"}}
+	without := newQuickLook(d)
+	if without.show(context.Background(), "mail:7", row, preview.Sources{MIME: h.s.d.MIME}) {
+		t.Fatal("a Quick Look without mail shows a message")
+	}
+	d.Mail = quicklook.MailDeps{Box: lookBox{dir: t.TempDir()}}
+	with := newQuickLook(d)
+	if !with.show(context.Background(), "mail:7", row, preview.Sources{MIME: h.s.d.MIME}) {
+		t.Fatal("a Quick Look with mail does not show the message")
+	}
+	h.until("the message shown", func() bool { return filepath.Base(with.look.View().Path()) == "7.txt" })
+	with.close()
 }

@@ -35,9 +35,20 @@ type Preview struct {
 	// makes it safe to show. Release lets go of it once the pane shows
 	// something else.
 	File func(context.Context) (path string, release func(), err error)
+	// Message is a lys-mail message Quick Look shows by its id, as it
+	// shows one from a notification or the mail dropdown.
+	Message *PreviewMessage
 	// Facts describe the row beside whatever loads: a window's title, app
 	// and workspace, a clipboard entry's type and size.
 	Facts []PreviewFact
+}
+
+// PreviewMessage names a lys-mail message: its id, its subject, and
+// whether it was read.
+type PreviewMessage struct {
+	ID      int64
+	Subject string
+	Read    bool
 }
 
 // PreviewFact is one labelled line of a preview.

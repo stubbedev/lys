@@ -15151,8 +15151,10 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wmipc",
+      "mail/mailapi",
       "shell/internal/apptest",
-      "shell/internal/keytest"
+      "shell/internal/keytest",
+      "shell/service/mail"
     ],
     "testExternal": [
       "bytes",
