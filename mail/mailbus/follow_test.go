@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailbus"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
 	"github.com/stubbedev/lys/mail/submit/smtptest"
@@ -63,6 +65,7 @@ func (b *logBuffer) has(s string) bool {
 type followed struct {
 	path    string
 	store   *store.Store
+	caches  string
 	svc     *mailbus.Service
 	client  mailapi.Client
 	keyring *oauthtest.Keyring
@@ -97,6 +100,11 @@ func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *f
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.store.Close() })
+	f.caches = t.TempDir()
+	cache, err := rawcache.Open(f.caches, rawcache.DefaultLimit, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	parser, err := body.NewParser(helperPath, body.DefaultMemory, body.DefaultTimeout)
 	if err != nil {
 		t.Fatal(err)
@@ -105,13 +113,13 @@ func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *f
 	fx := oauth.Effects{Keyring: f.keyring, HTTP: hc, Now: time.Now, Random: rand.Reader}
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	f.svc = mailbus.NewService(conn, mailbus.Config{Store: f.store, Parser: parser, Log: logger, Now: func() time.Time { return sentAt }, Random: drawn{}, SignIn: mailbus.SignInWith(fx), SenderFor: mailbus.SendersWith(fx, func(account.Server) submit.Dialer { return f.smtp.Dial }), EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	f.svc = mailbus.NewService(conn, mailbus.Config{Store: f.store, Cache: cache, Parser: parser, Log: logger, Now: func() time.Time { return sentAt }, Random: drawn{}, SignIn: mailbus.SignInWith(fx), SenderFor: mailbus.SendersWith(fx, func(account.Server) submit.Dialer { return f.smtp.Dial }), EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		srv, ok := f.servers[a.IMAP.Port]
 		if !ok {
 			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
 		}
 		e, err := imapsync.New(ctx, imapsync.Config{
-			Account: a, Dial: srv.Dial, Store: f.store, Excerpts: parser, Events: events,
+			Account: a, Dial: srv.Dial, Store: f.store, Excerpts: parser, Cache: cache, Events: events,
 			Credentials: mailbus.Credentials(a, fx),
 			Backoff:     imapsync.Backoff{Initial: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3},
 			IdleRefresh: time.Hour,
@@ -436,6 +444,16 @@ func TestAServerChangeDropsTheAccountsStoredMailAndAnotherChangeKeepsIt(t *testi
 		t.Fatalf("a rename refetched the mail: %v, had %v", got, first)
 	}
 
+	shown, err := f.client.Display(context.Background(), int64(first[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = shown.Message.Close()
+	cached := filepath.Join(f.caches, "a")
+	if _, err := os.Stat(cached); err != nil {
+		t.Fatalf("the displayed message was not cached: %v", err)
+	}
+
 	acct.IMAP.Host = "localhost"
 	f.write(t, acct)
 	f.waitAccounts(t, "a")
@@ -445,6 +463,9 @@ func TestAServerChangeDropsTheAccountsStoredMailAndAnotherChangeKeepsIt(t *testi
 	}, "the mail fetched again from the new server")
 	if _, err := f.store.Message(context.Background(), first[0]); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("the old server's message survived: %v", err)
+	}
+	if _, err := os.Stat(cached); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the old server's cached messages survived: %v", err)
 	}
 }
 
@@ -461,7 +482,7 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 		}
 	}
 	bus := dbustest.Start(t)
-	svc := mailbus.NewService(bus.Conn(t), mailbus.Config{Store: st, Log: log.New(io.Discard, "", 0), EngineFor: func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
+	svc := mailbus.NewService(bus.Conn(t), mailbus.Config{Store: st, Cache: newCache(t), Log: log.New(io.Discard, "", 0), EngineFor: func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
 		id, err := st.EnsureAccount(ctx, string(a.ID))
 		return &engine{id: id}, err
 	}})

@@ -9,8 +9,6 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 
-	"github.com/stubbedev/lys/mail/body"
-	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -144,7 +142,7 @@ func (e *Engine) move(ctx context.Context, c *conn, g group, to store.Folder, wh
 	if _, err := c.c.Move(g.uids(), to.Name).Wait(); err != nil {
 		return e.fail(g.name, fmt.Sprintf("%s to %q", what, to.Name), err)
 	}
-	if err := e.cfg.Store.RemoveUIDs(ctx, g.folder, g.storeUIDs()); err != nil {
+	if err := e.removeUIDs(ctx, g.folder, g.name, g.storeUIDs()); err != nil {
 		return e.fail(g.name, what, err)
 	}
 	return e.counts(ctx, g.folder)
@@ -214,44 +212,10 @@ func (e *Engine) expunge(ctx context.Context, c *conn, g group) error {
 	if err := c.c.UIDExpunge(g.uids()).Close(); err != nil {
 		return e.fail(g.name, "delete", err)
 	}
-	if err := e.cfg.Store.RemoveUIDs(ctx, g.folder, g.storeUIDs()); err != nil {
+	if err := e.removeUIDs(ctx, g.folder, g.name, g.storeUIDs()); err != nil {
 		return e.fail(g.name, "delete", err)
 	}
 	return e.counts(ctx, g.folder)
-}
-
-func (e *Engine) fetch(ctx context.Context, loc store.Location, section *imap.FetchItemBodySection, what string) ([]byte, error) {
-	if loc.Account != e.id {
-		return nil, &Error{Account: e.cfg.Account.ID, Folder: loc.Name, Op: fmt.Sprintf("read message %d", loc.ID), Err: ErrForeign}
-	}
-	var raw []byte
-	err := e.do(ctx, what, func(_ context.Context, c *conn) error {
-		if _, err := c.examine(loc.Name); err != nil {
-			return err
-		}
-		bufs, err := c.c.Fetch(imap.UIDSetNum(imap.UID(loc.UID)), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
-		if err != nil {
-			return e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), err)
-		}
-		if len(bufs) == 0 {
-			return e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), store.ErrNotFound)
-		}
-		raw = bufs[0].FindBodySection(section)
-		return nil
-	})
-	return raw, err
-}
-
-func (e *Engine) Raw(ctx context.Context, loc store.Location) ([]byte, error) {
-	raw, err := e.fetch(ctx, loc, &imap.FetchItemBodySection{Peek: true, Partial: &imap.SectionPartial{Size: body.MaxMessage + 1}}, "read a message")
-	if err == nil && len(raw) > body.MaxMessage {
-		return nil, e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), body.ErrTooLarge)
-	}
-	return raw, err
-}
-
-func (e *Engine) Header(ctx context.Context, loc store.Location) ([]byte, error) {
-	return e.fetch(ctx, loc, &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true, Partial: &imap.SectionPartial{Size: envelope.MaxHeader}}, "read a message's header")
 }
 
 type Destination struct {
@@ -334,7 +298,7 @@ func (e *Engine) Move(ctx context.Context, locs []store.Location, to Destination
 			if err != nil {
 				return e.fail(g.name, fmt.Sprintf("move to %q", dest.Name), err)
 			}
-			if err := e.cfg.Store.RemoveUIDs(ctx, g.folder, g.storeUIDs()); err != nil {
+			if err := e.removeUIDs(ctx, g.folder, g.name, g.storeUIDs()); err != nil {
 				return e.fail(g.name, "move", err)
 			}
 			if err := e.counts(ctx, g.folder); err != nil {

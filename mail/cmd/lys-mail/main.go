@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/remote"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
@@ -35,6 +36,7 @@ const busTimeout = 5 * time.Second
 type options struct {
 	config string
 	store  string
+	cache  string
 	parser string
 }
 
@@ -44,6 +46,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	var o options
 	fs.StringVar(&o.config, "config", "", "the accounts file; default $XDG_CONFIG_HOME/lys-mail/accounts.yaml")
 	fs.StringVar(&o.store, "store", "", "the mail store; default $XDG_DATA_HOME/lys-mail/mail.db")
+	fs.StringVar(&o.cache, "cache", "", "the directory fetched messages are cached in; default $XDG_CACHE_HOME/lys-mail/messages")
 	fs.StringVar(&o.parser, "body-parser", "", "the absolute path of lys-mail-body; default the one installed beside lys-mail")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -64,6 +67,13 @@ func parse(args []string, stderr io.Writer) (options, error) {
 			return options{}, errors.New("neither XDG_DATA_HOME nor HOME is an absolute path")
 		}
 		o.store = filepath.Join(dir, "mail.db")
+	}
+	if o.cache == "" {
+		dir, ok := xdg.OS.CacheDir(account.App)
+		if !ok {
+			return options{}, errors.New("neither XDG_CACHE_HOME nor HOME is an absolute path")
+		}
+		o.cache = filepath.Join(dir, "messages")
 	}
 	return o, nil
 }
@@ -117,6 +127,10 @@ func run(o options) error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	cache, err := rawcache.Open(o.cache, rawcache.DefaultLimit, time.Now)
+	if err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -133,7 +147,7 @@ func run(o options) error {
 	fetcher := remote.New(remote.Public)
 	defer fetcher.Close()
 	svc := mailbus.NewService(conn, mailbus.Config{
-		Store: st, Parser: parser, Remote: fetcher, Log: logger, Now: time.Now, Random: rand.Reader,
+		Store: st, Cache: cache, Parser: parser, Remote: fetcher, Log: logger, Now: time.Now, Random: rand.Reader,
 		EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 			e, err := imapsync.New(ctx, imapsync.Config{
 				Account:     a,
@@ -141,6 +155,8 @@ func run(o options) error {
 				Credentials: mailbus.Credentials(a, fx),
 				Store:       st,
 				Excerpts:    parser,
+				Cache:       cache,
+				Prefetch:    imapsync.DefaultPrefetch,
 				Events:      events,
 				Backoff:     backoff,
 				IdleRefresh: imapsync.DefaultIdleRefresh,

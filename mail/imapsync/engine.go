@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -69,6 +70,13 @@ func (b Backoff) Delay(attempt int) time.Duration {
 
 const DefaultIdleRefresh = 10 * time.Minute
 
+type Prefetch struct {
+	Messages int
+	Bytes    int64
+}
+
+var DefaultPrefetch = Prefetch{Messages: 20, Bytes: 16 << 20}
+
 type Credentials interface {
 	Login(ctx context.Context, c *imapclient.Client, username string) error
 }
@@ -90,6 +98,8 @@ type Config struct {
 	Credentials Credentials
 	Store       *store.Store
 	Excerpts    Excerpter
+	Cache       *rawcache.Cache
+	Prefetch    Prefetch
 	Events      Events
 	Backoff     Backoff
 	IdleRefresh time.Duration
@@ -134,8 +144,11 @@ type Engine struct {
 }
 
 func New(ctx context.Context, cfg Config) (*Engine, error) {
-	if cfg.Dial == nil || cfg.Credentials == nil || cfg.Store == nil || cfg.Excerpts == nil || cfg.Events == nil || cfg.Log == nil {
-		return nil, fmt.Errorf("account %s: an engine needs a dialer, credentials, a store, an excerpter, events and a log", cfg.Account.ID)
+	if cfg.Dial == nil || cfg.Credentials == nil || cfg.Store == nil || cfg.Excerpts == nil || cfg.Cache == nil || cfg.Events == nil || cfg.Log == nil {
+		return nil, fmt.Errorf("account %s: an engine needs a dialer, credentials, a store, an excerpter, a message cache, events and a log", cfg.Account.ID)
+	}
+	if cfg.Prefetch.Messages < 0 || cfg.Prefetch.Messages > store.MaxPage || cfg.Prefetch.Bytes < 0 {
+		return nil, fmt.Errorf("account %s: a prefetch of %d messages in %d bytes: want 0 to %d messages and bytes not negative", cfg.Account.ID, cfg.Prefetch.Messages, cfg.Prefetch.Bytes, store.MaxPage)
 	}
 	if cfg.Backoff.Initial <= 0 || cfg.Backoff.Max < cfg.Backoff.Initial || cfg.Backoff.Attempts < 1 {
 		return nil, fmt.Errorf("account %s: backoff %+v: want a positive start within the cap and at least one attempt", cfg.Account.ID, cfg.Backoff)
@@ -399,6 +412,9 @@ func (c *conn) syncFolders(ctx context.Context) ([]store.Folder, error) {
 		if err := e.cfg.Store.DropFolder(ctx, f.ID); err != nil {
 			return nil, e.fail(f.Name, "drop the folder the server no longer has", err)
 		}
+		if err := e.cfg.Cache.DropFolder(e.cached(f.Name)); err != nil {
+			return nil, e.fail(f.Name, "drop the folder the server no longer has", err)
+		}
 	}
 	return kept, nil
 }
@@ -476,6 +492,9 @@ func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.F
 	defer poll.Stop()
 	for {
 		if err := c.sync(ctx, inbox); err != nil {
+			return err
+		}
+		if err := c.prefetch(ctx, inbox); err != nil {
 			return err
 		}
 		req, polling, err := c.idle(ctx, inbox, poll.C, watchers)

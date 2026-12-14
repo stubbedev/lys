@@ -9192,7 +9192,8 @@
     ],
     "testImports": [
       "lib/buildtest",
-      "lib/testhome"
+      "lib/testhome",
+      "mail/imapsync/imaptest"
     ],
     "testExternal": [
       "mime/multipart",
@@ -9210,6 +9211,7 @@
       "mail/mailapi",
       "mail/mailbus",
       "mail/oauth",
+      "mail/rawcache",
       "mail/remote",
       "mail/store",
       "mail/submit",
@@ -9339,6 +9341,7 @@
       "mail/internal/tlsdial",
       "mail/mailapi",
       "mail/oauth",
+      "mail/rawcache",
       "mail/store"
     ],
     "external": [
@@ -9555,6 +9558,7 @@
       "mail/imapsync",
       "mail/mailapi",
       "mail/oauth",
+      "mail/rawcache",
       "mail/store",
       "mail/submit"
     ],
@@ -9589,6 +9593,7 @@
       "encoding/xml",
       "github.com/emersion/go-imap/v2",
       "github.com/emersion/go-imap/v2/imapclient",
+      "io/fs",
       "net/http",
       "path/filepath",
       "testing"
@@ -9667,6 +9672,32 @@
       "sync",
       "testing",
       "time"
+    ]
+  },
+  "mail/rawcache": {
+    "imports": [
+      "mail/account",
+      "mail/store"
+    ],
+    "external": [
+      "cmp",
+      "container/list",
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing"
     ]
   },
   "mail/remote": {

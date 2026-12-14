@@ -109,6 +109,9 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 		if err := e.cfg.Store.ResetFolder(ctx, f.ID, store.FolderState{}); err != nil {
 			return store.Folder{}, nil, e.fail(f.Name, "forget the folder's old messages", err)
 		}
+		if err := e.cfg.Cache.DropFolder(e.cached(f.Name)); err != nil {
+			return store.Folder{}, nil, e.fail(f.Name, "forget the folder's old messages", err)
+		}
 	}
 	var added []store.Summary
 	if initial {
@@ -300,7 +303,7 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 		}
 	}
 	if len(gone) > 0 {
-		if err := e.cfg.Store.RemoveUIDs(ctx, f.ID, gone); err != nil {
+		if err := e.removeUIDs(ctx, f.ID, f.Name, gone); err != nil {
 			return e.fail(f.Name, "remove the messages the server expunged", err)
 		}
 	}

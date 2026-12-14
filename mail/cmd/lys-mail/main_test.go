@@ -24,15 +24,16 @@ func TestParseDefaultsToTheXDGDirectories(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
 	o, err := parse(nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.config != filepath.Join(home, "config", "lys-mail", "accounts.yaml") || o.store != filepath.Join(home, "data", "lys-mail", "mail.db") || o.parser != "" {
+	if o.config != filepath.Join(home, "config", "lys-mail", "accounts.yaml") || o.store != filepath.Join(home, "data", "lys-mail", "mail.db") || o.cache != filepath.Join(home, "cache", "lys-mail", "messages") || o.parser != "" {
 		t.Fatalf("defaults %+v", o)
 	}
-	o, err = parse([]string{"-config", "/a.yaml", "-store", "/m.db", "-body-parser", "/x/lys-mail-body"}, io.Discard)
-	if err != nil || o != (options{config: "/a.yaml", store: "/m.db", parser: "/x/lys-mail-body"}) {
+	o, err = parse([]string{"-config", "/a.yaml", "-store", "/m.db", "-cache", "/c", "-body-parser", "/x/lys-mail-body"}, io.Discard)
+	if err != nil || o != (options{config: "/a.yaml", store: "/m.db", cache: "/c", parser: "/x/lys-mail-body"}) {
 		t.Fatalf("flags %+v %v", o, err)
 	}
 	if _, err := parse([]string{"extra"}, io.Discard); err == nil || !strings.Contains(err.Error(), `"extra"`) {

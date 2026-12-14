@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -78,6 +79,7 @@ func (excerpter) Excerpts(_ context.Context, raws [][]byte) ([]string, error) {
 type fixture struct {
 	srv    *imaptest.Server
 	store  *store.Store
+	cache  *rawcache.Cache
 	events *recorder
 	engine *Engine
 	cancel context.CancelFunc
@@ -104,9 +106,9 @@ func newFixture(t testing.TB, srv *imaptest.Server, a account.Account, creds Cre
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	f := &fixture{srv: srv, store: st, events: newRecorder()}
+	f := &fixture{srv: srv, store: st, cache: newCache(t), events: newRecorder()}
 	f.engine, err = New(context.Background(), Config{
-		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Events: f.events,
+		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Cache: f.cache, Events: f.events,
 		Credentials: creds,
 		Backoff:     backoff,
 		IdleRefresh: time.Minute,
@@ -116,6 +118,15 @@ func newFixture(t testing.TB, srv *imaptest.Server, a account.Account, creds Cre
 		t.Fatal(err)
 	}
 	return f
+}
+
+func newCache(t testing.TB) *rawcache.Cache {
+	t.Helper()
+	c, err := rawcache.Open(t.TempDir(), rawcache.DefaultLimit, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func (f *fixture) start(t testing.TB) {
@@ -546,7 +557,7 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 	good := Config{
 		Account: testAccount(), Dial: func(context.Context, *imapclient.Options) (*imapclient.Client, *greeting.Conn, error) {
 			return nil, nil, nil
-		}, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
+		}, Store: st, Excerpts: excerpter{}, Cache: newCache(t), Events: newRecorder(),
 		Credentials: Password(func(context.Context) ([]byte, error) { return nil, nil }), Backoff: fastBackoff, IdleRefresh: time.Minute,
 		Log: log.New(io.Discard, "", 0),
 	}
@@ -559,6 +570,10 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 		"cap below":      func(c *Config) { c.Backoff.Max = 0 },
 		"no refresh":     func(c *Config) { c.IdleRefresh = 0 },
 		"no excerpter":   func(c *Config) { c.Excerpts = nil },
+		"no cache":       func(c *Config) { c.Cache = nil },
+		"prefetch below": func(c *Config) { c.Prefetch.Messages = -1 },
+		"prefetch past":  func(c *Config) { c.Prefetch.Messages = store.MaxPage + 1 },
+		"prefetch bytes": func(c *Config) { c.Prefetch.Bytes = -1 },
 		"no credentials": func(c *Config) { c.Credentials = nil },
 		"no poll":        func(c *Config) { c.Account.Poll = 0 },
 		"no fetch":       func(c *Config) { c.Account.InitialFetch = 0 },

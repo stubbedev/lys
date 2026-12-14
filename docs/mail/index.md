@@ -343,6 +343,16 @@ costs no count. Every query is served by a named index, which a test asserts
 with `EXPLAIN QUERY PLAN` over 120 000 messages; lists page by `(date, id)`
 keyset, never by offset. Message ids are never reused.
 
+Whole messages are kept in a cache beside it, `$XDG_CACHE_HOME/lys-mail/messages`,
+one file per message under its account, folder, UIDVALIDITY and UID, written to
+a temporary file and renamed into place. It holds at most 256 MiB and drops the
+least recently used message past that. A message expunged or moved away leaves
+it, a folder whose UIDVALIDITY changes or that the server no longer has is
+emptied, and an account removed or moved to another server is dropped. A
+message read once is read from the cache after, offline too. After each sync of
+the inbox the newest 20 unread messages not yet cached are fetched into it, at
+most 16 MiB of them, so the first open of new mail is local as well.
+
 ## Message bodies
 
 MIME bodies are untrusted, so lys-mail does not parse them. `lys-mail-body`,
@@ -431,7 +441,7 @@ lys-mail-client`), with lys-docthumb beside it (or in `libexec/lys-mail-client`)
 accounts file.
 
 ```
-lys-mail [-config FILE] [-store FILE] [-body-parser PATH]
+lys-mail [-config FILE] [-store FILE] [-cache DIR] [-body-parser PATH]
 lys-mail-client [--service] [MAILTO]
 ```
 

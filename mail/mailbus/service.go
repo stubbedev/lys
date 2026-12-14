@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -63,6 +64,7 @@ type entry struct {
 
 type Config struct {
 	Store     *store.Store
+	Cache     *rawcache.Cache
 	Parser    Parser
 	Remote    Fetcher
 	Log       *log.Logger
@@ -76,6 +78,7 @@ type Config struct {
 type Service struct {
 	conn      *dbus.Conn
 	store     *store.Store
+	cache     *rawcache.Cache
 	parser    Parser
 	remote    Fetcher
 	log       *log.Logger
@@ -97,7 +100,7 @@ type EngineFor func(ctx context.Context, a account.Account, events imapsync.Even
 type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
 
 func NewService(conn *dbus.Conn, cfg Config) *Service {
-	s := &Service{conn: conn, store: cfg.Store, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
+	s := &Service{conn: conn, store: cfg.Store, cache: cfg.Cache, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor, now: cfg.Now, random: cfg.Random}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.accounts.Store(&[]entry{})
 	return s
@@ -162,7 +165,7 @@ func (s *Service) Apply(ctx context.Context, accounts []account.Account) error {
 	stopAll(stopping)
 	var errs []error
 	for _, id := range moved {
-		if err := s.store.DropAccount(ctx, string(id)); err != nil {
+		if err := s.drop(ctx, id); err != nil {
 			errs = append(errs, fmt.Errorf("account %s: its server changed: %w", id, err))
 		}
 	}
@@ -195,9 +198,13 @@ func (s *Service) dropUnconfigured(ctx context.Context, accounts []account.Accou
 		if slices.ContainsFunc(accounts, func(c account.Account) bool { return string(c.ID) == a.Name }) {
 			continue
 		}
-		errs = append(errs, s.store.DropAccount(ctx, a.Name))
+		errs = append(errs, s.drop(ctx, account.ID(a.Name)))
 	}
 	return errors.Join(errs...)
+}
+
+func (s *Service) drop(ctx context.Context, id account.ID) error {
+	return errors.Join(s.store.DropAccount(ctx, string(id)), s.cache.DropAccount(id))
 }
 
 func (s *Service) Close() {

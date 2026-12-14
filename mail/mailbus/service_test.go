@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -46,6 +47,15 @@ func TestMain(m *testing.M) {
 		helperPath = filepath.Join(dir.Path(), body.Program)
 		return m.Run()
 	}))
+}
+
+func newCache(t testing.TB) *rawcache.Cache {
+	t.Helper()
+	c, err := rawcache.Open(t.TempDir(), rawcache.DefaultLimit, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
@@ -227,7 +237,7 @@ func newFixture(t *testing.T) *fixture {
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
 	logs := &logBuffer{}
 	svc := mailbus.NewService(server, mailbus.Config{
-		Store: st, Parser: parser, Remote: remoteFake{}, Log: log.New(logs, "", 0),
+		Store: st, Cache: newCache(t), Parser: parser, Remote: remoteFake{}, Log: log.New(logs, "", 0),
 		EngineFor: func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil },
 	})
 	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
@@ -416,7 +426,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := mailbus.NewService(conn, mailbus.Config{Store: st, Log: log.New(io.Discard, "", 0)})
+	svc := mailbus.NewService(conn, mailbus.Config{Store: st, Cache: newCache(t), Log: log.New(io.Discard, "", 0)})
 	release, err := mailbus.Serve(conn, svc)
 	if err != nil {
 		t.Fatal(err)

@@ -1,0 +1,353 @@
+package rawcache
+
+import (
+	"cmp"
+	"container/list"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/store"
+)
+
+const (
+	DefaultLimit = 256 << 20
+	tmpDir       = ".tmp"
+)
+
+type Folder struct {
+	Account account.ID
+	Name    string
+}
+
+type Key struct {
+	Folder   Folder
+	Validity uint32
+	UID      store.UID
+}
+
+type item struct {
+	key  Key
+	size int64
+}
+
+type folder struct {
+	validity uint32
+	uids     map[store.UID]*list.Element
+}
+
+type Cache struct {
+	dir     string
+	limit   int64
+	now     func() time.Time
+	mu      sync.Mutex
+	used    int64
+	lru     *list.List
+	folders map[Folder]*folder
+}
+
+type found struct {
+	key  Key
+	size int64
+	at   time.Time
+}
+
+func Open(dir string, limit int64, now func() time.Time) (*Cache, error) {
+	if !filepath.IsAbs(dir) || limit <= 0 {
+		return nil, fmt.Errorf("a message cache at %q of %d bytes: want an absolute path and a positive limit", dir, limit)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, tmpDir)); err != nil {
+		return nil, fmt.Errorf("open the message cache %s: %w", dir, err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, tmpDir), 0o700); err != nil {
+		return nil, fmt.Errorf("open the message cache %s: %w", dir, err)
+	}
+	c := &Cache{dir: dir, limit: limit, now: now, lru: list.New(), folders: map[Folder]*folder{}}
+	entries, err := c.scan()
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(entries, func(a, b found) int {
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(c.path(a.key), c.path(b.key)))
+	})
+	for _, e := range entries {
+		c.index(e.key, e.size)
+	}
+	if err := c.evict(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Cache) scan() ([]found, error) {
+	var out []found
+	stale := map[string]bool{}
+	validities := map[Folder]uint32{}
+	err := filepath.WalkDir(c.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(c.dir, path)
+		if err != nil {
+			return err
+		}
+		if rel == tmpDir {
+			return fs.SkipDir
+		}
+		if d.IsDir() {
+			return nil
+		}
+		key, ok := parsePath(rel)
+		if !ok {
+			return os.Remove(path)
+		}
+		if v, seen := validities[key.Folder]; seen && v != key.Validity {
+			stale[c.folderDir(key.Folder)] = true
+		}
+		validities[key.Folder] = key.Validity
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		out = append(out, found{key: key, size: info.Size(), at: info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the message cache %s: %w", c.dir, err)
+	}
+	for dir := range stale {
+		if err := os.RemoveAll(dir); err != nil {
+			return nil, fmt.Errorf("drop %s, a folder cached under two UIDVALIDITYs: %w", dir, err)
+		}
+	}
+	return slices.DeleteFunc(out, func(f found) bool { return stale[c.folderDir(f.key.Folder)] }), nil
+}
+
+func parsePath(rel string) (Key, bool) {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) != 4 {
+		return Key{}, false
+	}
+	id, err := account.ParseID(parts[0])
+	if err != nil {
+		return Key{}, false
+	}
+	name, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return Key{}, false
+	}
+	validity, err := strconv.ParseUint(parts[2], 10, 32)
+	if err != nil {
+		return Key{}, false
+	}
+	uid, err := strconv.ParseUint(parts[3], 10, 32)
+	if err != nil {
+		return Key{}, false
+	}
+	return Key{Folder: Folder{Account: id, Name: string(name)}, Validity: uint32(validity), UID: store.UID(uid)}, true
+}
+
+func (c *Cache) accountDir(a account.ID) string { return filepath.Join(c.dir, string(a)) }
+
+func (c *Cache) folderDir(f Folder) string {
+	return filepath.Join(c.accountDir(f.Account), base64.RawURLEncoding.EncodeToString([]byte(f.Name)))
+}
+
+func (c *Cache) path(k Key) string {
+	return filepath.Join(c.folderDir(k.Folder), strconv.FormatUint(uint64(k.Validity), 10), strconv.FormatUint(uint64(k.UID), 10))
+}
+
+func (c *Cache) index(k Key, size int64) {
+	f := c.folders[k.Folder]
+	if f == nil {
+		f = &folder{validity: k.Validity, uids: map[store.UID]*list.Element{}}
+		c.folders[k.Folder] = f
+	}
+	if el, ok := f.uids[k.UID]; ok {
+		c.used -= el.Value.(*item).size
+		c.lru.Remove(el)
+	}
+	f.uids[k.UID] = c.lru.PushFront(&item{key: k, size: size})
+	c.used += size
+}
+
+func (c *Cache) unindex(el *list.Element) {
+	it := el.Value.(*item)
+	c.lru.Remove(el)
+	c.used -= it.size
+	f := c.folders[it.key.Folder]
+	delete(f.uids, it.key.UID)
+	if len(f.uids) == 0 {
+		delete(c.folders, it.key.Folder)
+	}
+}
+
+func (c *Cache) evict() error {
+	for c.used > c.limit {
+		el := c.lru.Back()
+		path := c.path(el.Value.(*item).key)
+		c.unindex(el)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("evict %s from the message cache: %w", path, err)
+		}
+	}
+	return nil
+}
+
+func (c *Cache) lookup(k Key) *list.Element {
+	f := c.folders[k.Folder]
+	if f == nil || f.validity != k.Validity {
+		return nil
+	}
+	return f.uids[k.UID]
+}
+
+func (c *Cache) Get(k Key) ([]byte, bool, error) {
+	file, ok, err := c.open(k)
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return nil, false, fmt.Errorf("read %s from the message cache: %w", file.Name(), err)
+	}
+	return raw, true, nil
+}
+
+func (c *Cache) open(k Key) (*os.File, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	el := c.lookup(k)
+	if el == nil {
+		return nil, false, nil
+	}
+	path := c.path(k)
+	file, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		c.unindex(el)
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("read %s from the message cache: %w", path, err)
+	}
+	c.lru.MoveToFront(el)
+	now := c.now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		_ = file.Close()
+		return nil, false, fmt.Errorf("mark %s used in the message cache: %w", path, err)
+	}
+	return file, true, nil
+}
+
+func (c *Cache) Has(k Key) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lookup(k) != nil
+}
+
+func (c *Cache) Put(k Key, raw []byte) error {
+	size := int64(len(raw))
+	if size > c.limit {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if f := c.folders[k.Folder]; f != nil && f.validity != k.Validity {
+		if err := c.dropFolder(k.Folder); err != nil {
+			return err
+		}
+	}
+	path := c.path(k)
+	if err := write(filepath.Join(c.dir, tmpDir), path, raw); err != nil {
+		return fmt.Errorf("cache message %s: %w", path, err)
+	}
+	c.index(k, size)
+	return c.evict()
+}
+
+func write(tmpDir, path string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(tmpDir, "message-")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(raw)
+	err = errors.Join(err, tmp.Close())
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(tmp.Name()))
+	}
+	return nil
+}
+
+func (c *Cache) Remove(f Folder, uids []store.UID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cached := c.folders[f]
+	if cached == nil {
+		return nil
+	}
+	var errs []error
+	for _, u := range uids {
+		el := cached.uids[u]
+		if el == nil {
+			continue
+		}
+		path := c.path(el.Value.(*item).key)
+		c.unindex(el)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("drop %s from the message cache: %w", path, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Cache) DropFolder(f Folder) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.dropFolder(f)
+}
+
+func (c *Cache) dropFolder(f Folder) error {
+	if cached := c.folders[f]; cached != nil {
+		for _, el := range cached.uids {
+			c.unindex(el)
+		}
+	}
+	if err := os.RemoveAll(c.folderDir(f)); err != nil {
+		return fmt.Errorf("drop folder %q of account %s from the message cache: %w", f.Name, f.Account, err)
+	}
+	return nil
+}
+
+func (c *Cache) DropAccount(a account.ID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for f, cached := range c.folders {
+		if f.Account != a {
+			continue
+		}
+		for _, el := range cached.uids {
+			c.unindex(el)
+		}
+	}
+	if err := os.RemoveAll(c.accountDir(a)); err != nil {
+		return fmt.Errorf("drop account %s from the message cache: %w", a, err)
+	}
+	return nil
+}
