@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"strconv"
 	"testing"
 
 	"recursiveai.org/go/onerender"
@@ -91,21 +92,48 @@ func TestEveryDocumentIsSetInTheDesktopsSansSerifUnlessItSaysOtherwise(t *testin
 	}
 }
 
+func TestADocumentIsInsetFromTheEdgeUnlessItSetsItsOwnMargin(t *testing.T) {
+	for _, c := range []struct{ html, want string }{
+		{`<body><p>x</p>`, strconv.Itoa(bodyMarginPx) + "px"},
+		{`<body style="margin:0"><p>x</p>`, "0px"},
+	} {
+		d := prepareIn(t, darkTheme, c.html)
+		body := elementByTag(t, d, "body")
+		if got, _ := d.page.ResolvedValue(body, "", "margin-left"); got != c.want {
+			t.Errorf("%s: the body's margin is %q, want %q", c.html, got, c.want)
+		}
+	}
+}
+
+func elementByTag(t *testing.T, d *Document, tag string) onerender.NodeID {
+	t.Helper()
+	return element(t, d, "<"+tag+">", func(tree *onerender.Tree, n onerender.NodeID) bool { return tree.Tag(n) == tag })
+}
+
 func elementByID(t *testing.T, d *Document, id string) onerender.NodeID {
+	t.Helper()
+	return element(t, d, "#"+id, func(tree *onerender.Tree, n onerender.NodeID) bool {
+		v, ok := tree.Attr(n, "id")
+		return ok && v == id
+	})
+}
+
+// element is the first element of d's tree that is, depth first.
+func element(t *testing.T, d *Document, what string, is func(*onerender.Tree, onerender.NodeID) bool) onerender.NodeID {
 	t.Helper()
 	tree := d.page.Tree()
 	stack := []onerender.NodeID{tree.Root()}
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if v, ok := tree.Attr(n, "id"); ok && v == id {
+		if is(tree, n) {
 			return n
 		}
 		for c := range tree.Children(n) {
 			stack = append(stack, c)
 		}
 	}
-	t.Fatalf("no element #%s", id)
+	t.Fatalf("no element %s", what)
 	return onerender.NoNode
 }
 

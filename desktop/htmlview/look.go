@@ -50,15 +50,19 @@ type Look struct {
 
 // baseStyle is the user style sheet every document is laid out with:
 // text in the desktop's sans-serif family, as a mail reader shows it,
-// rather than a browser's serif, which a document's own styles
-// override; and code and long words that wrap at the view's width, as
+// rather than a browser's serif, and a margin around the body, as a
+// mail reader insets a message from the pane's edge, both of which a
+// document's own styles override; and code and long words that wrap at the view's width, as
 // a mail reader wraps them, which they do not: a code block's lines and
 // a table cell's long words (a URL, a hash) would otherwise widen the
 // whole message past the view, so it only zooms out for a layout whose
 // own widths are fixed.
-const baseStyle = `html{font-family:sans-serif}` +
+var baseStyle = `html{font-family:sans-serif}body{margin:` + strconv.Itoa(bodyMarginPx) + `px}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
 	`td,th,code{overflow-wrap:anywhere!important}`
+
+// bodyMarginPx is the margin a message is inset by, in CSS px.
+const bodyMarginPx = 16
 
 // colourProperties are the CSS properties by which a document colours
 // itself.

@@ -115,8 +115,8 @@ func TestADocumentReadsAsUTF8WhateverItsMetaSays(t *testing.T) {
 
 func TestAShortDocumentEndsWithItsBodysMargin(t *testing.T) {
 	d := prepare(t, `<div style="height:20px"></div>`, nil, Viewport{Width: 400, DPR: 1})
-	if got := d.Height(); got != 36 {
-		t.Errorf("a 20 px paragraph in the default 8 px body margin is %v tall, want 36", got)
+	if got, want := d.Height(), float64(20+2*bodyMarginPx); got != want {
+		t.Errorf("a 20 px paragraph in the %d px body margin is %v tall, want %v", bodyMarginPx, got, want)
 	}
 	d = prepare(t, `<html style="height:100%"><body style="height:100%;margin:0"><div style="height:20px"></div>`, nil, Viewport{Width: 400, DPR: 1})
 	if got := d.Height(); got != 20 {
