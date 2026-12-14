@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-attachments = Attachments
-quick-look-mail-attachment-show = Show { $name }
 quick-look-mail-attachment-open = Open { $name } in its app
 quick-look-mail-attachment-failed = The attachment could not be read
 quick-look-mail-attachment-save = Save { $name } to a folder

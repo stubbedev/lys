@@ -328,11 +328,9 @@ func (r *Reader) open(op dochelper.Opening, now time.Time) (opened, error) {
 		return openSpecimen(op.Path, r.w)
 	}
 	o := r.o
-	o.Now, o.Heading = now, headings[op.Heading]
+	o.Now = now
 	return Open(op.Path, o)
 }
-
-var headings = map[dochelper.Heading]html.Heading{dochelper.HeadingShown: html.HeadingShown, dochelper.HeadingOmitted: html.HeadingOmitted}
 
 // Render draws tile t.
 func (r *Reader) Render(t dochelper.Tile) (*image.RGBA, error) { return r.d.RenderTile(t) }

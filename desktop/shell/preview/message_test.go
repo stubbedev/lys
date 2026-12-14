@@ -1,15 +1,23 @@
 package preview
 
 import (
+	"errors"
+	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
+	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/fontfiles"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 const emlMessage = "From: a@example.com\r\nSubject: Digest\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
@@ -27,7 +35,7 @@ func TestAMessageFileShowsLaidOutAsLysMailShowsMail(t *testing.T) {
 	if got := v.Renderer(); got != Message {
 		t.Fatalf("a message file shows as %v, want %v", got, Message)
 	}
-	doc := v.mail.Document()
+	doc := v.mail.doc.Document()
 	if doc == nil || doc.Height() < 150 {
 		t.Fatalf("the message shows %v, want its 150 px paragraph laid out", doc)
 	}
@@ -55,5 +63,100 @@ func TestAMessageFileShowsAsAnyDocumentWithoutFontsOrAScale(t *testing.T) {
 				t.Errorf("the message file shows as %v, want it shown as other documents", got)
 			}
 		})
+	}
+}
+
+func attachmentButtons(v *View) []*widget.Button {
+	return treetest.All[*widget.Button](v.mail.files)
+}
+
+// A message file lists each attachment it carries under it, by name and
+// size; one opens in its place, as an attachment of a document's pages
+// does, and Escape goes back to the message, removing its file.
+func TestAMessageFilesAttachmentsListUnderItAndOpenInItsPlace(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	eml := writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	h.show(v, eml)
+	if got := v.Renderer(); got != Message {
+		t.Fatalf("the message file shows as %v, want %v", got, Message)
+	}
+	buttons := attachmentButtons(v)
+	want := i18n.T("preview-attachment-show", i18n.Str("name", "notes.txt ("+i18n.Shell().ByteSize(14)+")"))
+	if !v.mail.files.Visible() || len(buttons) != 1 || buttons[0].AccessibleName() != want {
+		t.Fatalf("the attachments row shows %v with %d buttons, want one saying %q", v.mail.files.Visible(), len(buttons), want)
+	}
+	buttons[0].OnClick()
+	h.until("the attachment", func() bool { return v.Path() != eml && v.Renderer() != Loading })
+	if v.Renderer() != Text || v.Name() != "notes.txt" || filepath.Base(v.Path()) != "notes.txt" {
+		t.Fatalf("the attachment shows as %v named %q at %s, want notes.txt's text", v.Renderer(), v.Name(), v.Path())
+	}
+	if data, err := os.ReadFile(v.Path()); err != nil || string(data) != "Attached notes" {
+		t.Errorf("the attachment's file holds %q, %v", data, err)
+	}
+	at := filepath.Dir(v.Path())
+	if !v.Key(xkb.KeyEscape) {
+		t.Fatal("Escape did nothing on the attachment")
+	}
+	h.until("the message again", func() bool { return v.Path() == eml && v.Renderer() != Loading })
+	if v.Renderer() != Message || len(attachmentButtons(v)) != 1 {
+		t.Errorf("after Escape the view shows %v with %d attachments, want the message with its one", v.Renderer(), len(attachmentButtons(v)))
+	}
+	h.until("the attachment's directory gone", func() bool {
+		_, err := os.Stat(at)
+		return errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+func TestAMessageFileOfNoAttachmentsListsNone(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("x"))))
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "digest.eml"), []byte(emlMessage)))
+	if v.Renderer() != Message || v.mail.files.Visible() || len(attachmentButtons(v)) != 0 {
+		t.Errorf("a message of no attachments shows %v, its row %v with %d buttons, want none", v.Renderer(), v.mail.files.Visible(), len(attachmentButtons(v)))
+	}
+}
+
+// An attachment that cannot be handed over (here as the file changed
+// under the view and holds it no more) is said over the message, in the
+// user's language, naming it; the message stays, and the notice goes
+// when the next message shows.
+func TestAMessageFilesAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	dir := t.TempDir()
+	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	h.show(v, eml)
+	buttons := attachmentButtons(v)
+	if len(buttons) != 1 {
+		t.Fatalf("the message lists %d attachments, want 1", len(buttons))
+	}
+	writeFile(t, eml, []byte(emlMessage))
+	buttons[0].OnClick()
+	want := i18n.T("preview-attachment-failed", i18n.Str("name", "notes.txt"))
+	h.until("the failure said", func() bool { return v.mail.notice.Visible() })
+	if v.mail.notice.Text() != want || v.Renderer() != Message || v.Path() != eml {
+		t.Fatalf("the notice reads %q over %v of %s, want %q over the message", v.mail.notice.Text(), v.Renderer(), v.Path(), want)
+	}
+	h.show(v, writeFile(t, filepath.Join(dir, "other.eml"), mailtest.Attaching("other.txt", "text/plain", []byte("x"))))
+	if v.mail.notice.Visible() {
+		t.Error("the notice outlived its message")
+	}
+}
+
+func TestAMessageFilesInlinePictureIsNoAttachment(t *testing.T) {
+	h := newHarness(t)
+	h.src.Fonts = messageFonts(t)
+	v := h.view(nil)
+	eml := "From: a@example.org\r\nContent-Type: multipart/related; boundary=r\r\n\r\n" +
+		"--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<img src=\"cid:pic@x\">\r\n" +
+		"--r\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--r--\r\n"
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "inline.eml"), []byte(eml)))
+	if v.Renderer() != Message || v.mail.files.Visible() || len(attachmentButtons(v)) != 0 {
+		t.Errorf("a message drawing its one picture inline shows %v, its row %v with %d buttons, want none", v.Renderer(), v.mail.files.Visible(), len(attachmentButtons(v)))
 	}
 }

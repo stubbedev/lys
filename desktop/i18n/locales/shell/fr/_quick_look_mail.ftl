@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-attachments = Pièces jointes
-quick-look-mail-attachment-show = Afficher { $name }
 quick-look-mail-attachment-open = Ouvrir { $name } dans son application
 quick-look-mail-attachment-failed = La pièce jointe n'a pas pu être lue
 quick-look-mail-attachment-save = Enregistrer { $name } dans un dossier

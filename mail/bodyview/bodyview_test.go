@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/ui/fontfiles"
 
 	"github.com/stubbedev/lys/mail/body"
@@ -58,12 +59,44 @@ func layout() Layout {
 const htmlMessage = "From: a@example.com\r\nSubject: Hi\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p style=\"height:120px\">Hello</p>"
 
 func TestAMessageFileIsMadeSafeAndLaidOut(t *testing.T) {
-	doc, err := File(context.Background(), strings.NewReader(htmlMessage), layout())
+	m, err := File(context.Background(), strings.NewReader(htmlMessage), layout())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Height() < 120 {
-		t.Errorf("the message is %v tall, want its 120 px paragraph", doc.Height())
+	if m.Document.Height() < 120 {
+		t.Errorf("the message is %v tall, want its 120 px paragraph", m.Document.Height())
+	}
+	if len(m.Attachments) != 0 {
+		t.Errorf("a message of no attachments lists %+v", m.Attachments)
+	}
+}
+
+func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
+	eml := mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	m, err := File(context.Background(), bytes.NewReader(eml), layout())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Attachments) != 1 || m.Attachments[0].Name != "notes.txt" || m.Attachments[0].Size != int64(len("Attached notes")) {
+		t.Fatalf("the message lists %+v, want notes.txt of 14 bytes", m.Attachments)
+	}
+	data, err := Attachment(context.Background(), bytes.NewReader(eml), m.Attachments[0].Part)
+	if err != nil || string(data) != "Attached notes" {
+		t.Errorf("the attachment is %q, %v", data, err)
+	}
+}
+
+func TestAnAttachmentTheMessageDoesNotHoldIsRefused(t *testing.T) {
+	eml := mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	if _, err := Attachment(context.Background(), bytes.NewReader(eml), "9"); !errors.Is(err, body.ErrNoPart) {
+		t.Errorf("a part the message does not hold: %v, want ErrNoPart", err)
+	}
+	if _, err := Attachment(context.Background(), bytes.NewReader(eml), "../1"); err == nil {
+		t.Error("a malformed part was handed over")
+	}
+	zeros := io.LimitReader(zeroReader{}, body.MaxMessage+1)
+	if _, err := Attachment(context.Background(), zeros, "1"); !errors.Is(err, body.ErrTooLarge) {
+		t.Errorf("an attachment of a message past the limit: %v, want ErrTooLarge", err)
 	}
 }
 

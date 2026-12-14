@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/atomicfile"
@@ -98,10 +99,7 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	m.bar.AddClass("quick-look-mail-actions", css.Toolbar)
 	m.bar.SetVisible(false)
-	m.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
-	m.files.AddClass("quick-look-mail-attachments")
-	m.files.SetAccessibleName(i18n.T("quick-look-mail-attachments"))
-	m.files.SetVisible(false)
+	m.files = preview.NewAttachmentRow()
 	m.gone = widget.NewBox(widget.Column, 0, 0)
 	m.gone.Append(widgets.EmptyState(face, "ld-mail-symbolic", i18n.T("dropdown-mail-message-gone"), ""), true)
 	m.gone.SetVisible(false)
@@ -286,14 +284,8 @@ func (m *mailPanel) landed(gen int, pictures mail.Pictures, shown mail.Shown, er
 func (m *mailPanel) listAttachments() {
 	m.files.Clear()
 	m.files.SetVisible(len(m.shown.Attachments) > 0)
-	small := widgets.TextPx(styling.Caption, 1)
 	for _, a := range m.shown.Attachments {
-		label := a.Name + " (" + i18n.Shell().ByteSize(uint64(max(a.Size, 0))) + ")"
-		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: m.q.d.Font, Px: small}, label, 0), 0, 0)
-		b.AddClass(css.Flat, "quick-look-mail-attachment")
-		b.SetAccessibleName(i18n.T("quick-look-mail-attachment-show", i18n.Str("name", label)))
-		b.OnClick = func() { m.fetch(a, m.showAttachment) }
-		m.files.AppendAligned(b, false, widget.AlignCenter)
+		m.files.AppendAligned(preview.AttachmentButton(m.q.d.Font, a.Name, a.Size, func() { m.fetch(a, m.showAttachment) }), false, widget.AlignCenter)
 		if open := m.q.d.OpenFile; open != nil {
 			m.files.AppendAligned(attachmentButton(attachmentOpenIcon, i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
 		}

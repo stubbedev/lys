@@ -446,9 +446,7 @@ func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 	b.WriteString("</title>")
 	b.WriteString(styles.String())
 	b.WriteString(`</head><body>`)
-	if o.Heading == HeadingShown {
-		m.header(&b, h, o)
-	}
+	m.header(&b, h, o)
 	b.WriteString(string(rewriteMarkup([]byte(body.String()), nil, m.cids)))
 	if len(m.files) > 0 {
 		b.WriteString(`<div style="` + mailBox + `;border-top:1px solid #c8c8c8;padding-top:8px;margin-top:12px">`)

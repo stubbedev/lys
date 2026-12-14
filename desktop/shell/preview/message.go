@@ -6,7 +6,9 @@ import (
 	"log"
 	"os"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/bodyview"
+	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
@@ -16,17 +18,49 @@ import (
 // shows the messages it holds.
 const messageType = "message/rfc822"
 
-// newMessageView is the view a message shows in, scrolled, laid out at
-// scale, its links opening through openURI (nil leaves them inert).
-func newMessageView(scale func() float64, openURI func(string)) (*htmlview.View, *widget.Scroll) {
+// messageView shows a message: laid out in doc, scrolled in page, the
+// attachments it carries listed in files under it, and notice saying
+// one that would not open, until the next message shows.
+type messageView struct {
+	doc    *htmlview.View
+	page   *widget.Scroll
+	files  *widget.Box
+	notice *widget.Label
+	root   *widget.Overlay
+}
+
+// newMessageView is the view a message shows in, laid out at scale in
+// font, its links opening through openURI (nil leaves them inert).
+func newMessageView(font render.Font, scale func() float64, openURI func(string)) *messageView {
 	if openURI == nil {
 		openURI = func(href string) { log.Printf("preview: a message's link %q leads nowhere here", href) }
 	}
-	view := htmlview.New(htmlview.Config{Scale: scale, OnLink: openURI, Log: log.Default()})
-	scroll := widget.NewScroll(view)
-	scroll.VerticalOnly, scroll.FillY = true, true
-	scroll.AddClass("preview-message-page")
-	return view, scroll
+	m := &messageView{doc: htmlview.New(htmlview.Config{Scale: scale, OnLink: openURI, Log: log.Default()})}
+	m.page = widget.NewScroll(m.doc)
+	m.page.VerticalOnly, m.page.FillY = true, true
+	m.page.AddClass("preview-message-page")
+	m.files = NewAttachmentRow()
+	column := widget.NewBox(widget.Column, 0, 0)
+	column.Append(m.page, true)
+	column.Append(m.files, false)
+	m.notice = newNotice(font)
+	m.root = widget.NewOverlay()
+	m.root.Append(column)
+	m.root.AppendAligned(m.notice, widget.AlignCenter, widget.AlignStart)
+	return m
+}
+
+func (m *messageView) say(text string) {
+	m.notice.SetText(text)
+	m.notice.SetVisible(true)
+}
+
+// clear shows no message.
+func (m *messageView) clear() {
+	m.doc.Show(nil)
+	m.files.Clear()
+	m.files.SetVisible(false)
+	m.notice.SetVisible(false)
 }
 
 // loadMessage lays out the message file of a request that names a
@@ -42,11 +76,11 @@ func loadMessage(ctx context.Context, src Sources, req Request, info Info) (Cont
 		return failed(info, Unreadable, fmt.Errorf("preview: %w", err)), true
 	}
 	defer func() { _ = f.Close() }()
-	doc, err := bodyview.File(ctx, f, bodyview.Layout{Look: req.Message.Look, Fonts: src.Fonts, At: req.Message.At})
+	msg, err := bodyview.File(ctx, f, bodyview.Layout{Look: req.Message.Look, Fonts: src.Fonts, At: req.Message.At})
 	if err != nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: the message %s: %w", req.Path, err)), true
 	}
-	return Content{info: info, renderer: Message, message: doc}, true
+	return Content{info: info, renderer: Message, message: msg}, true
 }
 
 func loadMessageOr(ctx context.Context, src Sources, req Request, info Info) Content {
@@ -66,19 +100,39 @@ type MessageLayout struct {
 func (m MessageLayout) laid() bool { return m != MessageLayout{} }
 
 func landMessage(v *View, c Content, _ string) bool {
-	v.mail.Show(c.message)
-	v.mailPage.SetOffset(0, 0)
-	v.fit(v.mailPage, v.boxes.text)
+	v.mail.clear()
+	v.mail.doc.Show(c.message.Document)
+	v.mail.page.SetOffset(0, 0)
+	from := v.path
+	for _, a := range c.message.Attachments {
+		name, part := shelf.FileName(a.Name, a.Part), a.Part
+		v.mail.files.AppendAligned(AttachmentButton(v.cfg.Font, name, a.Size, func() {
+			v.openAttachment(name, func() ([]byte, error) { return messageAttachment(from, part) }, v.mail.say)
+		}), false, widget.AlignCenter)
+	}
+	v.mail.files.SetVisible(len(c.message.Attachments) > 0)
+	v.fit(v.mail.root, v.boxes.text)
 	return true
 }
 
-func refitMessage(v *View) { v.fit(v.mailPage, v.boxes.text) }
+// messageAttachment is the attachment at part of the message file at
+// path, decoded.
+func messageAttachment(path, part string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // the message file the view shows
+	if err != nil {
+		return nil, fmt.Errorf("reading the message: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	return bodyview.Attachment(context.Background(), f, part)
+}
+
+func refitMessage(v *View) { v.fit(v.mail.root, v.boxes.text) }
 
 func pageMessage(v *View, delta int) bool {
 	if delta == 0 {
 		return false
 	}
-	r := v.mailPage.AxisRange(widget.Column)
-	v.mailPage.ScrollBy(0, delta*r.Page)
-	return v.mailPage.AxisRange(widget.Column).Offset != r.Offset
+	r := v.mail.page.AxisRange(widget.Column)
+	v.mail.page.ScrollBy(0, delta*r.Page)
+	return v.mail.page.AxisRange(widget.Column).Offset != r.Offset
 }

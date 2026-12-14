@@ -91,9 +91,6 @@ type Config struct {
 	// reflowing document lays its column out at the box's width over it,
 	// so its text reads at the desktop's size. A view of Pages needs it.
 	Scale func() float64
-	// Heading is whether a message's pages lay its header out over its
-	// body; a host that heads the message itself omits it.
-	Heading dochelper.Heading
 	// Frame is what the view shows around what it shows.
 	Frame Frame
 	// Sizing is where the view's boxes come from.
@@ -202,10 +199,9 @@ type View struct {
 	picture  *widget.ImageView
 	video    *widget.Video
 	pages    *pages
-	// mail shows a message, scrolled in mailPage; both are nil for a
-	// view at no scale, which shows no message.
-	mail     *htmlview.View
-	mailPage *widget.Scroll
+	// mail shows a message; nil for a view at no scale, which shows no
+	// message.
+	mail *messageView
 	// pageIndicator says which page of a picture of several pages shows,
 	// under it.
 	pageIndicator *widget.Label
@@ -270,11 +266,11 @@ func New(cfg Config) (*View, error) {
 	v.picture.AddClass("preview-picture")
 	v.video = widget.NewVideo(widget.TextFace{Font: cfg.Font, Px: small}, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
-	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
+	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openPagesAttachment)
 	v.pages.scroll.FillY = cfg.Sizing.fromTop()
 	v.pageIndicator = newPageIndicator(cfg.Font)
 	if cfg.Scale != nil {
-		v.mail, v.mailPage = newMessageView(cfg.Scale, cfg.OpenURI)
+		v.mail = newMessageView(cfg.Font, cfg.Scale, cfg.OpenURI)
 	}
 	switch cfg.Frame {
 	case Stacked:
@@ -450,7 +446,7 @@ func (v *View) Opened() dochelper.Opening {
 	if !v.paged() {
 		return dochelper.Opening{}
 	}
-	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column, Heading: v.cfg.Heading}
+	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column}
 }
 
 // PageDrawn reports whether page (from zero) of the document shown
@@ -535,10 +531,9 @@ func (v *View) request() Request {
 	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
 	if v.cfg.Pages {
 		r.Column = int(math.Round(float64(v.boxes.image.X) / v.cfg.Scale()))
-		r.Heading = v.cfg.Heading
 	}
 	if v.mail != nil && v.boxes.text.X > 0 {
-		r.Message = MessageLayout{Look: htmlview.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.Viewport(v.boxes.text.X)}
+		r.Message = MessageLayout{Look: htmlview.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.doc.Viewport(v.boxes.text.X)}
 	}
 	return r
 }
@@ -1035,7 +1030,7 @@ func (v *View) release() {
 	v.pages.clear()
 	v.markdown.SetDocument(nil)
 	if v.mail != nil {
-		v.mail.Show(nil)
+		v.mail.clear()
 	}
 	v.table = nil
 	v.discard(v.shown, v.shownPath)
@@ -1078,27 +1073,33 @@ func (v *View) discard(c Content, path string) {
 	}
 }
 
-// openAttachment shows the file the document shown carries at path, as
-// client hands it over, in place of the document, which Escape goes
-// back to: written off the loop to a private directory of its own,
-// named as the document names it, and shown as that file is. One that
-// cannot be handed over or written is logged and said over the
-// document, which stays; nothing is shown when the view moved on
-// meanwhile.
-func (v *View) openAttachment(client *dochelper.Client, path string) {
+// openPagesAttachment shows the file the document whose pages show
+// carries at path, as client hands it over, through openAttachment,
+// named as the document names it and said over its pages.
+func (v *View) openPagesAttachment(client *dochelper.Client, path string) {
 	name, err := dochelper.AttachmentName(path)
 	if err != nil {
-		v.attachmentFailed(path, err)
+		attachmentFailed(path, v.path, err, v.pages.say)
 		return
 	}
+	v.openAttachment(name, func() ([]byte, error) { return client.Attachment(path) }, v.pages.say)
+}
+
+// openAttachment shows the file named name that what shows carries, as
+// read hands it over off the loop, in place of what shows, which Escape
+// goes back to: written to a private directory of its own and shown as
+// that file is. One that cannot be handed over or written is logged and
+// said through say, over what shows, which stays; nothing is shown when
+// the view moved on meanwhile.
+func (v *View) openAttachment(name string, read func() ([]byte, error), say func(string)) {
 	from := v.path
 	v.cfg.Spawn(func() {
-		a, err := writeAttachment(client, path, name)
+		a, err := writeAttachment(name, read)
 		v.cfg.Invoke(func() {
 			moved := v.path != from || v.renderer == Empty
 			if err != nil {
 				if !moved {
-					v.attachmentFailed(name, err)
+					attachmentFailed(name, from, err, say)
 				}
 				return
 			}
@@ -1113,17 +1114,17 @@ func (v *View) openAttachment(client *dochelper.Client, path string) {
 	})
 }
 
-// attachmentFailed logs why the attachment named name of the document
-// shown did not open, and says so over the document.
-func (v *View) attachmentFailed(name string, err error) {
-	log.Printf("preview: opening the attachment %s of %s: %v", name, v.path, err)
-	v.pages.say(i18n.T("preview-attachment-failed", i18n.Str("name", name)))
+// attachmentFailed logs why the attachment named name of the file at
+// from did not open, and says so through say.
+func attachmentFailed(name, from string, err error, say func(string)) {
+	log.Printf("preview: opening the attachment %s of %s: %v", name, from, err)
+	say(i18n.T("preview-attachment-failed", i18n.Str("name", name)))
 }
 
-// writeAttachment writes the attachment at path, which client hands
-// over, as name in a private directory of its own.
-func writeAttachment(client *dochelper.Client, path, name string) (attachment, error) {
-	data, err := client.Attachment(path)
+// writeAttachment writes the attachment read hands over as name in a
+// private directory of its own.
+func writeAttachment(name string, read func() ([]byte, error)) (attachment, error) {
+	data, err := read()
 	if err != nil {
 		return attachment{}, err
 	}

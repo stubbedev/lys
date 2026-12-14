@@ -129,10 +129,7 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.strip.bar.WatchRange(p.refresh)
 	p.indicator = newPageIndicator(font)
 	p.indicator.SetVisible(false)
-	p.notice = widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
-	p.notice.AddClass(css.Toolbar, "preview-notice")
-	p.notice.SetWrap(true)
-	p.notice.SetVisible(false)
+	p.notice = newNotice(font)
 	p.root = widget.NewOverlay()
 	p.root.Append(p.scroll)
 	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
@@ -142,6 +139,16 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.root.AppendAligned(p.notice, widget.AlignCenter, widget.AlignStart)
 	p.clear()
 	return p
+}
+
+// newNotice is the label saying what went wrong following a link out
+// of what shows, hidden until it says something.
+func newNotice(font render.Font) *widget.Label {
+	l := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
+	l.AddClass(css.Toolbar, "preview-notice")
+	l.SetWrap(true)
+	l.SetVisible(false)
+	return l
 }
 
 // newPageIndicator is the label saying which page of how many shows.

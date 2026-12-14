@@ -284,7 +284,7 @@ func TestAnAttachmentShowsInPlaceAndEscapeGoesBackToTheMessage(t *testing.T) {
 	m := newMailHarness(t, true)
 	w := m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	message := m.q.view.Path()
-	press(t, m.q.mail.files, i18n.T("quick-look-mail-attachment-show", i18n.Str("name", "data.bin ("+i18n.Shell().ByteSize(4)+")")))
+	press(t, m.q.mail.files, i18n.T("preview-attachment-show", i18n.Str("name", "data.bin ("+i18n.Shell().ByteSize(4)+")")))
 	m.settle("the attachment shown", func() bool {
 		return filepath.Base(m.q.view.Path()) == "data.bin" && m.q.view.Renderer() != preview.Loading
 	})
@@ -434,7 +434,7 @@ func TestTheWindowMakesRoomForTheMailRowsSoAPictureShowsAtItsSize(t *testing.T) 
 	}
 	m.mail.attachment, m.mail.attachmentData = "photo.png", data
 	w := m.openMessage(Message{ID: 7, Subject: "Lunch"})
-	press(t, m.q.mail.files, i18n.T("quick-look-mail-attachment-show", i18n.Str("name", "photo.png ("+i18n.Shell().ByteSize(uint64(len(data)))+")")))
+	press(t, m.q.mail.files, i18n.T("preview-attachment-show", i18n.Str("name", "photo.png ("+i18n.Shell().ByteSize(uint64(len(data)))+")")))
 	m.settle("the picture shown in the message's place", func() bool {
 		return filepath.Base(m.q.view.Path()) == "photo.png" && m.q.view.Renderer() == preview.Image
 	})

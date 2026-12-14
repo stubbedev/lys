@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-attachments = Allegati
-quick-look-mail-attachment-show = Mostra { $name }
 quick-look-mail-attachment-open = Apri { $name } nella sua app
 quick-look-mail-attachment-failed = Impossibile leggere l'allegato
 quick-look-mail-attachment-save = Salva { $name } in una cartella

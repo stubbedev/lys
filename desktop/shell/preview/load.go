@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/memory-go"
 
@@ -94,7 +95,6 @@ type Request struct {
 	Fit     image.Point
 	Pages   bool
 	Column  int
-	Heading dochelper.Heading
 	Page    int
 	View    dochelper.ModelView
 	Message MessageLayout
@@ -168,7 +168,7 @@ type Content struct {
 	pages    int
 	pagesErr error
 	model    *shownModel
-	message  *htmlview.Document
+	message  bodyview.Message
 }
 
 // Renderer is what the content shows as.
@@ -385,7 +385,7 @@ func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Read
 // says of itself. One that does not open shows its thumbnail, else its
 // icon, saying why; the helper it started is closed.
 func loadPages(ctx context.Context, src Sources, req Request, info Info, r Renderer) Content {
-	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column, Heading: req.Heading})
+	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column})
 	pages, err := client.Info()
 	if err == nil && ctx.Err() == nil {
 		return Content{info: info, renderer: r, document: document{client: client, info: pages, column: req.Column}}

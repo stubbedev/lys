@@ -11,18 +11,10 @@ import (
 // certificate's validity is told against; zero for none known, when it
 // is not told.
 type Options struct {
-	Zone    *time.Location
-	Words   Words
-	Now     time.Time
-	Heading Heading
+	Zone  *time.Location
+	Words Words
+	Now   time.Time
 }
-
-type Heading uint8
-
-const (
-	HeadingShown Heading = iota
-	HeadingOmitted
-)
 
 // Words say what a document composes, in its reader's language.
 type Words interface {

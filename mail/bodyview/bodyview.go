@@ -34,20 +34,49 @@ type Layout struct {
 	At    htmlview.Viewport
 }
 
+// Message is a message file laid out: the document it shows as and
+// the attachments it carries, as lys-mail lists those of the messages
+// it holds.
+type Message struct {
+	Document    *htmlview.Document
+	Attachments []body.Attachment
+}
+
 // File lays out a message file: a whole RFC 5322 message, made safe to
 // show as lys-mail makes the messages it holds, its remote pictures
 // left out. At most body.MaxMessage bytes are read from r.
-func File(ctx context.Context, r io.Reader, l Layout) (*htmlview.Document, error) {
+func File(ctx context.Context, r io.Reader, l Layout) (Message, error) {
+	raw, err := readCapped(r, body.MaxMessage)
+	if err != nil {
+		return Message{}, err
+	}
+	return guarded(ctx, func(ctx context.Context) (Message, error) {
+		d, err := body.Show(raw, nil)
+		if err != nil {
+			return Message{}, fmt.Errorf("bodyview: %w", err)
+		}
+		doc, err := display(ctx, d.Message, l)
+		if err != nil {
+			return Message{}, err
+		}
+		return Message{Document: doc, Attachments: d.Attachments}, nil
+	})
+}
+
+// Attachment is the attachment of the message file r holds at part, as
+// File lists it, decoded. At most body.MaxMessage bytes are read from
+// r, and finding it is guarded as laying the message out is.
+func Attachment(ctx context.Context, r io.Reader, part string) ([]byte, error) {
 	raw, err := readCapped(r, body.MaxMessage)
 	if err != nil {
 		return nil, err
 	}
-	return guarded(ctx, func(ctx context.Context) (*htmlview.Document, error) {
-		d, err := body.Show(raw, nil)
+	return guarded(ctx, func(context.Context) ([]byte, error) {
+		data, err := body.Part(raw, part)
 		if err != nil {
-			return nil, fmt.Errorf("bodyview: %w", err)
+			return nil, fmt.Errorf("bodyview: the attachment at part %q: %w", part, err)
 		}
-		return display(ctx, d.Message, l)
+		return data, nil
 	})
 }
 
@@ -73,12 +102,13 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 	return raw, nil
 }
 
-func guarded(ctx context.Context, show func(context.Context) (*htmlview.Document, error)) (doc *htmlview.Document, err error) {
+func guarded[T any](ctx context.Context, show func(context.Context) (T, error)) (out T, err error) {
 	ctx, cancel := context.WithTimeout(ctx, Deadline)
 	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {
-			doc, err = nil, fmt.Errorf("%w: %v", ErrPanicked, p)
+			var none T
+			out, err = none, fmt.Errorf("%w: %v", ErrPanicked, p)
 		}
 	}()
 	return show(ctx)

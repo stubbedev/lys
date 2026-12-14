@@ -1,6 +1,4 @@
 ## Quick Look: a lys-mail message and the mail actions
-quick-look-mail-attachments = Bijlagen
-quick-look-mail-attachment-show = { $name } tonen
 quick-look-mail-attachment-open = { $name } openen in de app
 quick-look-mail-attachment-failed = De bijlage kon niet worden gelezen
 quick-look-mail-attachment-save = { $name } in een map bewaren
