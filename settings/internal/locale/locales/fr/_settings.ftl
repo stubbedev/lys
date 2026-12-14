@@ -281,6 +281,7 @@ settings-reset-all-confirm = Tout réinitialiser
 ## Éléments de navigation
 settings-nav-launcher-page = Lanceur
 settings-nav-launcher-modes-page = Modes du lanceur
+settings-nav-launcher-sources-page = Sources de recherche
 settings-nav-theme = Thème
 settings-nav-wallpaper = Fond d'écran
 settings-nav-bar = Barre
@@ -323,6 +324,7 @@ settings-nav-world-clock = Horloge mondiale
 ## Titres de page
 settings-page-launcher = Lanceur
 settings-page-launcher-modes = Modes du lanceur
+settings-page-launcher-sources = Sources de recherche
 settings-page-theme = Thème
 settings-page-wallpaper = Fond d'écran
 settings-page-dock = Dock
@@ -535,6 +537,8 @@ settings-shortcuts-all-detail = Tous les raccourcis clavier du bureau
 settings-action-launcher = Lanceur
 settings-section-launcher-search = Panneau de recherche
     .description = Le panneau de recherche et ses fournisseurs
+settings-section-launcher-sources = Sources
+    .description = Les sources que parcourt le panneau de recherche, dans l’ordre où il les liste
 settings-section-launcher-scripts = Modes de script
     .description = Les modes dont un script fournit les entrées
 
@@ -1912,6 +1916,7 @@ settings-launcher-mode-display-name = Nom dans le lanceur
 settings-launcher-mode-shown-as = Affiché comme « { $name } »
 settings-launcher-mode-no-options = Ce mode n'a pas d'options propres
 settings-launcher-link-modes = Activer les modes, ordonner leurs onglets et régler les options de chacun
+settings-launcher-link-sources = Choisir et ordonner ce que parcourt le panneau de recherche
 settings-launcher-clear-history = Effacer l'historique
     .description = Oublie chaque lancement selon lequel le lanceur classe ses lignes
 settings-launcher-clear-history-button = Effacer l'historique…

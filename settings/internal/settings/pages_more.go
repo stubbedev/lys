@@ -210,7 +210,6 @@ func launcherModesPage(*config.Config) pageSpec {
 	return pageSpec{id: "launcher-modes", navKey: "settings-nav-launcher-modes-page", icon: "ld-grid-2x2-symbolic", header: "settings-page-launcher-modes", sections: []sectionSpec{
 		{title: "settings-section-launcher-modes", rows: []rowSpec{launcherModeListRow()}},
 		{title: "settings-section-launcher-search", rows: []rowSpec{
-			field("launcher.search.providers", enumList),
 			field(webEnginePath, webEngineRow),
 			field("launcher.search.file-roots", folderList),
 			field("launcher.search.file-exclude", fileExcludeRow),
@@ -227,7 +226,18 @@ func launcherModesPage(*config.Config) pageSpec {
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
 			field(launcherScriptsPath, scriptsRow),
 		}},
-	}}
+	}, related: linksTo(pageLink{"launcher-sources", "settings-launcher-link-sources"})}
+}
+
+// launcherSourcesPage is the search panel's sources, each switched on
+// and ordered: a page of their own, as their list grows with every
+// source.
+func launcherSourcesPage(*config.Config) pageSpec {
+	return pageSpec{id: "launcher-sources", navKey: "settings-nav-launcher-sources-page", icon: "ld-search-symbolic", header: "settings-page-launcher-sources", sections: []sectionSpec{
+		{title: "settings-section-launcher-sources", rows: []rowSpec{
+			field("launcher.search.providers", enumList),
+		}},
+	}, related: linksTo(pageLink{"launcher-modes", "settings-launcher-link-modes"})}
 }
 
 // themePage is pages/styling.

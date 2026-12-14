@@ -915,7 +915,15 @@ A source of rows in the search panel.
 | `"links"` | Quick links and snippets. |
 | `"browser-bookmarks"` | Bookmarks of the installed browsers (Firefox and Chromium families). |
 | `"browser-history"` | The most visited pages in the installed browsers' history. |
-| `"quick-toggles"` | Do not disturb, Wi-Fi, Bluetooth and the audio output. |
+| `"quick-toggles"` | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth and the audio output. |
+| `"audio"` | The microphone to use and its mute, `vol 40` and `vol` for the output volume, and each playing app's volume and mute. |
+| `"keyboard-layouts"` | Each configured keyboard layout, to switch to. |
+| `"caffeinate"` | Keeping the screen awake through the idle-inhibit module's inhibitor: on, off, `for 30m` or `until 17:00`. |
+| `"brightness"` | `bright 60` and `bright` for the focused output's brightness, and the keyboard backlight's levels. |
+| `"night-light"` | The night light on or off, and `night 4000k` for its temperature. |
+| `"appearance"` | Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them. |
+| `"power"` | lys-power's power profiles, Charge to Full Once and the charge limit. |
+| `"battery"` | The battery's charge, time left, health and the apps using the most energy, and the last sleep's report. |
 | `"media"` | Play, pause and skip on the active media player. |
 | `"capture"` | Screenshots, screen recording and the color picker. |
 | `"processes"` | A list of your running processes to end one. |

@@ -192,10 +192,21 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.Mailbox != nil {
 			d.Mail = ctx.Mailbox.launcherMail(ctx)
 		}
+		d.Power = powerDeps(ctx)
+		d.Display = displayDeps(ctx, current)
 		if ctx.Contacts != nil {
 			if book := ctx.Contacts.current(); book != nil {
 				d.Contacts = book
 			}
+		}
+		if ctx.Pulse != nil {
+			d.Audio = ctx.Pulse
+		}
+		if ctx.IdleInhibit != nil {
+			d.Inhibitor = ctx.IdleInhibit
+		}
+		if ctx.Notifications != nil {
+			d.DND = ctx.Notifications
 		}
 		return d
 	}

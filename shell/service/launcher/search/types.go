@@ -28,6 +28,7 @@ const (
 	SectionWindows
 	SectionWorkspaces
 	SectionCommands
+	SectionAudio
 	SectionKeybindings
 	SectionLinks
 	SectionBrowser
@@ -48,8 +49,8 @@ const (
 var sectionKeys = [sectionCount]string{
 	SectionAnswer: "launcher-section-answer", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
 	SectionWindows: "launcher-section-windows", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
-	SectionKeybindings: "launcher-section-keybindings",
-	SectionLinks:       "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
+	SectionAudio: "launcher-section-audio", SectionKeybindings: "launcher-section-keybindings",
+	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
 	SectionWeb: "launcher-section-web",
@@ -58,7 +59,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 }
 

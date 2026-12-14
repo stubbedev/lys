@@ -1,0 +1,103 @@
+package search
+
+import (
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+)
+
+// span is how long a timed setting lasts, as typed: for a length from
+// when it is chosen (`for 30m`, `1h30m`), or until a time of day
+// (`until 17:00`). text is the length or the time of day as typed,
+// which its row repeats.
+type span struct {
+	length time.Duration
+	clock  timeOfDay
+	until  bool
+	text   string
+}
+
+// timeOfDay is a wall-clock time, hours and minutes.
+type timeOfDay struct{ hour, minute int }
+
+// The words a span starts with.
+const (
+	spanFor   = "for "
+	spanUntil = "until "
+)
+
+// parseSpan reads text as a span: `for` and a length, a bare length, or
+// `until` and a time of day. A length is whole hours and minutes, each
+// a number and its unit (`1h30m`); a time of day is 24-hour `H:MM`. Any
+// other text is false. It allocates nothing.
+func parseSpan(text string) (span, bool) {
+	text = strings.TrimSpace(text)
+	if at, ok := typedArg(text, spanUntil); ok {
+		clock, ok := parseTimeOfDay(at)
+		return span{clock: clock, until: true, text: at}, ok
+	}
+	length := text
+	if rest, ok := typedArg(text, spanFor); ok {
+		length = rest
+	}
+	d, ok := parseLength(length)
+	return span{length: d, text: length}, ok
+}
+
+// title is the span's row title: forKey's message with the length, or
+// untilKey's with the time of day.
+func (s span) title(forKey, untilKey string) string {
+	if s.until {
+		return i18n.T(untilKey, i18n.Str("time", s.text))
+	}
+	return i18n.T(forKey, i18n.Str("span", s.text))
+}
+
+// parseLength reads `1h30m`, `45m` or `2h`: at most one hours part, then
+// at most one minutes part, adding up to more than nothing.
+func parseLength(text string) (time.Duration, bool) {
+	var total time.Duration
+	units := []struct {
+		unit byte
+		each time.Duration
+	}{{'h', time.Hour}, {'m', time.Minute}}
+	for _, u := range units {
+		at := strings.IndexByte(text, u.unit)
+		if at < 0 {
+			continue
+		}
+		n, ok := typedUint(text[:at])
+		if !ok {
+			return 0, false
+		}
+		total += time.Duration(n) * u.each
+		text = text[at+1:]
+	}
+	return total, text == "" && total > 0
+}
+
+// parseTimeOfDay reads 24-hour `H:MM`.
+func parseTimeOfDay(text string) (timeOfDay, bool) {
+	hours, minutes, ok := strings.Cut(text, ":")
+	if !ok || len(minutes) != 2 {
+		return timeOfDay{}, false
+	}
+	h, okH := typedUint(hours)
+	m, okM := typedUint(minutes)
+	return timeOfDay{hour: int(h), minute: int(m)}, okH && okM && h < 24 && m < 60
+}
+
+// End is when the span ends if it starts at now: now plus its length, or
+// the next time the clock of now's location shows its time of day.
+func (s span) End(now time.Time) time.Time {
+	if !s.until {
+		return now.Add(s.length)
+	}
+	y, mo, d := now.Date()
+	end := time.Date(y, mo, d, s.clock.hour, s.clock.minute, 0, 0, now.Location())
+	if !end.After(now) {
+		end = end.AddDate(0, 0, 1)
+	}
+	return end
+}

@@ -355,8 +355,24 @@ const (
 	SearchBookmarks LauncherSearchProvider = "browser-bookmarks"
 	// The most visited pages in the installed browsers' history.
 	SearchVisited LauncherSearchProvider = "browser-history"
-	// Do not disturb, Wi-Fi, Bluetooth and the audio output.
+	// Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth and the audio output.
 	SearchToggles LauncherSearchProvider = "quick-toggles"
+	// The microphone to use and its mute, `vol 40` and `vol` for the output volume, and each playing app's volume and mute.
+	SearchAudio LauncherSearchProvider = "audio"
+	// Each configured keyboard layout, to switch to.
+	SearchKeyboardLayouts LauncherSearchProvider = "keyboard-layouts"
+	// Keeping the screen awake through the idle-inhibit module's inhibitor: on, off, `for 30m` or `until 17:00`.
+	SearchCaffeinate LauncherSearchProvider = "caffeinate"
+	// `bright 60` and `bright` for the focused output's brightness, and the keyboard backlight's levels.
+	SearchBrightness LauncherSearchProvider = "brightness"
+	// The night light on or off, and `night 4000k` for its temperature.
+	SearchNightLight LauncherSearchProvider = "night-light"
+	// Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them.
+	SearchAppearance LauncherSearchProvider = "appearance"
+	// lys-power's power profiles, Charge to Full Once and the charge limit.
+	SearchPower LauncherSearchProvider = "power"
+	// The battery's charge, time left, health and the apps using the most energy, and the last sleep's report.
+	SearchBattery LauncherSearchProvider = "battery"
 	// Play, pause and skip on the active media player.
 	SearchMedia LauncherSearchProvider = "media"
 	// Screenshots, screen recording and the color picker.
@@ -519,7 +535,9 @@ var (
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
 	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchCompositor, SearchKeybindings, SearchSettings,
-	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
+	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles,
+	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
+	SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
 }
 
 // launcherLocations is rofi's -location numbering: 0 center, then

@@ -216,10 +216,12 @@ func (v *panelViews) setFooter(p *panel) {
 // blank while a row is selected.
 func (v *panelViews) showPreview(c engine.PreviewContent, err error, entry *search.Entry) {
 	var facts []engine.PreviewFact
+	var level *engine.PreviewLevel
 	if entry != nil {
-		facts = entry.Preview.Facts
+		facts, level = entry.Preview.Facts, entry.Preview.Level
 	}
-	if v.pane.show(facts, c, err) || entry == nil {
+	shown := v.pane.show(facts, c, err)
+	if v.pane.showLevel(level) || shown || entry == nil {
 		return
 	}
 	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon, v.types), glyph: entry.Glyph, title: entry.Title, subtitle: entry.Subtitle})

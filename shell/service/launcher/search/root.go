@@ -65,6 +65,17 @@ type Deps struct {
 	Mail *Mail
 	// Contacts is the address book; nil offers no contacts.
 	Contacts ContactBook
+	// Audio is the sound server; nil offers no audio rows and no volume.
+	Audio Mixer
+	// Inhibitor keeps the session awake; nil offers no caffeinate rows.
+	Inhibitor Inhibitor
+	// DND is do-not-disturb for a time; nil answers no `dnd 1h`.
+	DND DNDTimer
+	// Power is what the power and battery sources read.
+	Power PowerDeps
+	// Display is what the brightness, night light and appearance sources
+	// read.
+	Display DisplayDeps
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -139,6 +150,33 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchKeybindings, func() Provider { return NewKeybindings(d.Compositor.Keybindings) })
 	add(config.SearchCompositor, func() Provider { return NewCompositorCommands(d.Compositor.Commands) })
 	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power) })
+	if has(config.SearchAudio) && d.Audio != nil {
+		root.Providers = append(root.Providers, NewAudio(d.Audio), NewVolumeAnswer(d.Audio))
+	}
+	if has(config.SearchKeyboardLayouts) && d.Compositor.Layouts != nil {
+		root.Providers = append(root.Providers, NewKeyboardLayouts(d.Compositor.Layouts))
+	}
+	if has(config.SearchCaffeinate) && d.Inhibitor != nil {
+		root.Providers = append(root.Providers, NewCaffeinate(d.Inhibitor), NewCaffeinateAnswer(d.Inhibitor, d.Now))
+	}
+	if has(config.SearchToggles) && d.DND != nil {
+		root.Providers = append(root.Providers, NewDNDAnswer(d.DND, d.Now))
+	}
+	if has(config.SearchBrightness) {
+		root.Providers = append(root.Providers, NewBrightness(d.Display.Brightness, d.Display.KeyboardBacklight)...)
+	}
+	if has(config.SearchNightLight) && d.Display.NightLight != nil {
+		root.Providers = append(root.Providers, NewNightLight(d.Display.NightLight))
+	}
+	if has(config.SearchAppearance) && d.Display.Appearance != nil {
+		root.Providers = append(root.Providers, NewAppearance(d.Display.Appearance))
+	}
+	if p := d.Power; has(config.SearchPower) && (p.Profiles != nil || p.Charge != nil) {
+		root.Providers = append(root.Providers, NewPower(p.Profiles, p.Charge))
+	}
+	if p := d.Power; has(config.SearchBattery) && (p.Batteries != nil || p.SleepReports != nil) {
+		root.Providers = append(root.Providers, NewBattery(p.Batteries, p.SleepReports))
+	}
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
 	if has(config.SearchScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {

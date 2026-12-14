@@ -156,6 +156,14 @@ launcher:
       - browser-bookmarks
       - browser-history
       - quick-toggles
+      - audio
+      - keyboard-layouts
+      - caffeinate
+      - brightness
+      - night-light
+      - appearance
+      - power
+      - battery
       - media
       - capture
       - processes

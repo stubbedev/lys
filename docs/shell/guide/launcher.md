@@ -41,9 +41,17 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Bitwarden | `Bitwarden Vault` opens the vault, asking for the master password when locked |
 | Quick links, snippets | From `launcher.search` |
 | Browser bookmarks, history | Firefox and Chromium families. Bookmarks from two letters, history from three; `Browser Bookmarks` and `Most Visited Sites` list all |
-| Quick toggles | Do not disturb, Wi-Fi, Bluetooth, audio output, Choose Wallpaper |
+| Quick toggles | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, audio output, Choose Wallpaper. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
+| Audio | From two typed letters, the other microphones to switch to, **Mute Microphone** and each playing app's volume; `vol` shows the output's volume with a slider, `vol 40` sets it. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
+| Keyboard layouts | From two typed letters, each configured layout but the active one on Hyprland, Sway and Niri |
+| Caffeinate | From two typed letters, **Keep Awake** or **Stop Keeping Awake**; `for 30m` or `until 17:00` keeps the session awake that long |
+| Brightness | `bright` shows the focused output's brightness with a slider, `bright 60` sets it; from two typed letters, the keyboard backlight's levels. See [Brightness, night light and appearance](#brightness-night-light-and-appearance) |
+| Night light | From two typed letters, **Turn On Night Light** or **Turn Off Night Light**; `night 4000k` sets its temperature and turns it on |
+| Appearance | From two typed letters, light, dark or automatic appearance and, with the lys-shell palette, the theme presets and accent colors, the current ones marked |
 | Media | Play, pause and skip on the active player |
 | Capture | Screenshots, recording, the color picker; they start once the panel has closed |
+| Power | From two typed letters, [lys-power](/power/)'s power profiles and charge limits, the current ones marked, and **Charge to Full Once**. See [Power and battery](#power-and-battery) |
+| Battery | From two typed letters, the battery with its details in the pane, and the last sleep's **Sleep Report**. See [Power and battery](#power-and-battery) |
 | Processes | `Kill Process` lists your processes, largest first; ending one asks for a second Enter. The compositor and the shell are not listed |
 | Script commands | See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
@@ -170,6 +178,34 @@ While [lys-mail](/mail/) runs, the people it holds addresses of join the list on
 The actions panel (`Ctrl+K`) offers **Compose Mail**, a new message to the person in lys-mail-client, and **Show Mail From…**, the messages lys-mail holds from their addresses, newest first, each with a message's actions; then **Copy Address** and **Copy Phone**. A person with several addresses or numbers has one action for each, naming it. A card deleted from its file after it was listed says so instead of acting.
 
 New-mail notifications name a sender the address book holds as the card names them.
+
+## Audio, keyboard and staying awake
+
+The Audio source reads the sound server the bar's [`audio`](/shell/config/modules/audio) module reads. A microphone row switches the input in use, and **Mute Microphone** or **Unmute Microphone** mutes it. Each app playing sound is a row with its volume, a slider in the pane; the actions panel (`Ctrl+K`) offers **Mute** or **Unmute**, **Louder** and **Quieter**, ten percent a step. `vol` answers with the output's volume and a slider, its actions panel muting or unmuting it; `vol 40` sets it to 40 percent. A microphone unplugged, or an app that stopped playing, since it was listed says so instead of acting.
+
+The Keyboard layouts source lists the layouts the compositor is configured with, and switches the keyboard to one. lys-wm and Mango tell no list of layouts over their IPC, so they offer none; Hyprland does not say which layout is active, so all of its layouts are listed there.
+
+The Caffeinate source drives the [`idle-inhibit`](/shell/config/modules/idle-inhibit) module's inhibitor: **Keep Awake** keeps the session awake until **Stop Keeping Awake**. `for 30m`, `for 1h30m` or `until 17:00`, alone or after `caffeinate` or `awake`, keeps it awake that long from when you choose it, without changing the module's stored duration; the run ends on its own. A length is hours and minutes (`2h`, `45m`, `1h30m`); a time is on the 24-hour clock, the next time it comes round.
+
+With quick toggles on, `dnd 1h`, `dnd for 1h30m` or `dnd until 17:00` turns do not disturb on until then, beside the **Turn On Do Not Disturb** toggle; afterwards its rules and the manual state apply again.
+
+## Brightness, night light and appearance
+
+The Brightness source answers `bright` or `brightness` with the focused output's brightness, its output under it and a slider in the pane; the actions panel (`Ctrl+K`) offers **Brighter** and **Dimmer**, ten percent a step. `bright 60` sets the focused output to 60 percent, as `lys-shell brightness 60` does, never below [`min-brightness`](/shell/config/modules/brightness); a number past 100 says so instead. An output that lost its backlight or monitor since it was listed says so instead of acting. On a machine with a keyboard backlight, its levels are rows, **Keyboard Backlight: Off** up to its brightest, the current one marked **Current**; a backlight with more than ten levels is offered in quarters. While the session is idle or the room is bright and the backlight is held off, the level you choose is the one it comes back at.
+
+The Night light source drives the [`nightlight`](/shell/config/modules/nightlight) module: **Turn On Night Light** or **Turn Off Night Light**, beside the temperature it shows at night, overrides its schedule as the module's toggle does. `night 4000k` (or `night 4000`) sets that temperature, keeps it in the config, and turns the night light on; a temperature outside 1000 to 20000 K says so instead. While the night light cannot run, the source offers nothing.
+
+The Appearance source writes the config as [lys-settings](/settings/) does: **Light Appearance**, **Dark Appearance** and **Automatic Appearance** set [`styling.appearance`](/shell/config/styling). While the lys-shell palette themes the desktop (`styling.theme-provider`), each theme preset, the built-ins and those in the config directory's `themes/`, is a **Theme** row that writes its colors, and **Accent: Blue**, **Green**, **Yellow** and **Red** make that color of the palette the accent (`styling.palette.primary`). A theme removed since it was listed, or an accent once another provider themes the desktop, says so instead of acting.
+
+Brightness reads the backlight only once `bright` is typed; the keyboard backlight, the night light and the config are read once as the panel opens, never as you type.
+
+## Power and battery
+
+The Power source lists lys-power's power profiles, **Power Profile: Saver**, **Balanced** and **Performance**, as far as lys-power offers them, the active one marked **Current**; choosing one switches to it. While lys-power manages the battery's charge, **Charge to Full Once** charges to 100% until the next unplug, for a trip, unless the battery already charges to full, and **Charge Limit 80%** to **100%** choose the charge it holds at, the current limit marked. Without lys-power the source offers nothing, and a profile or limit lys-power no longer offers by the time it is chosen says so instead of acting.
+
+The Battery source's **Battery** row, found by `bat`, `battery` or `charge`, says the charge and the battery's state; the pane lists its charge, the time to full or empty, its health with the charge cycles, and the apps using the most energy, named as the [battery dropdown](/shell/config/modules/battery) names them. **Copy Battery Details** copies them all. **Sleep Report** shows the last sleep lys-power reported on, when it woke, how deeply it slept, what kept it from deep sleep and what woke it, in the pane; **Copy Report** copies it. A machine without a battery has no Battery row, and none before the first sleep report.
+
+Both read lys-power and the battery once as the panel opens, never as you type.
 
 ## Clipboard history
 

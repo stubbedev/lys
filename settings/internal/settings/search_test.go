@@ -234,12 +234,17 @@ func TestEveryRowOnEveryPageHasItsLabel(t *testing.T) {
 }
 
 func TestEveryLauncherSearchKeyHasALabelledRow(t *testing.T) {
-	p, _ := pageByID(layout(config.Defaults(), bothParts), "launcher-modes")
 	labelled := map[string]bool{}
-	for _, sec := range p.sections {
-		for _, r := range sec.flatRows() {
-			for _, path := range append([]string{r.path}, r.also...) {
-				labelled[path] = locale.T().Has(r.labelKey())
+	for _, id := range []string{"launcher-modes", "launcher-sources"} {
+		p, ok := pageByID(layout(config.Defaults(), bothParts), id)
+		if !ok {
+			t.Fatalf("no %s page", id)
+		}
+		for _, sec := range p.sections {
+			for _, r := range sec.flatRows() {
+				for _, path := range append([]string{r.path}, r.also...) {
+					labelled[path] = locale.T().Has(r.labelKey())
+				}
 			}
 		}
 	}

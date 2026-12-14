@@ -4267,6 +4267,14 @@
               "browser-bookmarks",
               "browser-history",
               "quick-toggles",
+              "audio",
+              "keyboard-layouts",
+              "caffeinate",
+              "brightness",
+              "night-light",
+              "appearance",
+              "power",
+              "battery",
               "media",
               "capture",
               "processes",
@@ -4782,6 +4790,14 @@
             "browser-bookmarks",
             "browser-history",
             "quick-toggles",
+            "audio",
+            "keyboard-layouts",
+            "caffeinate",
+            "brightness",
+            "night-light",
+            "appearance",
+            "power",
+            "battery",
             "media",
             "capture",
             "processes",
@@ -4909,7 +4925,47 @@
         },
         {
           "const": "quick-toggles",
-          "description": "Do not disturb, Wi-Fi, Bluetooth and the audio output.",
+          "description": "Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth and the audio output.",
+          "type": "string"
+        },
+        {
+          "const": "audio",
+          "description": "The microphone to use and its mute, `vol 40` and `vol` for the output volume, and each playing app's volume and mute.",
+          "type": "string"
+        },
+        {
+          "const": "keyboard-layouts",
+          "description": "Each configured keyboard layout, to switch to.",
+          "type": "string"
+        },
+        {
+          "const": "caffeinate",
+          "description": "Keeping the screen awake through the idle-inhibit module's inhibitor: on, off, `for 30m` or `until 17:00`.",
+          "type": "string"
+        },
+        {
+          "const": "brightness",
+          "description": "`bright 60` and `bright` for the focused output's brightness, and the keyboard backlight's levels.",
+          "type": "string"
+        },
+        {
+          "const": "night-light",
+          "description": "The night light on or off, and `night 4000k` for its temperature.",
+          "type": "string"
+        },
+        {
+          "const": "appearance",
+          "description": "Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them.",
+          "type": "string"
+        },
+        {
+          "const": "power",
+          "description": "lys-power's power profiles, Charge to Full Once and the charge limit.",
+          "type": "string"
+        },
+        {
+          "const": "battery",
+          "description": "The battery's charge, time left, health and the apps using the most energy, and the last sleep's report.",
           "type": "string"
         },
         {
@@ -11958,6 +12014,14 @@
             "browser-bookmarks",
             "browser-history",
             "quick-toggles",
+            "audio",
+            "keyboard-layouts",
+            "caffeinate",
+            "brightness",
+            "night-light",
+            "appearance",
+            "power",
+            "battery",
             "media",
             "capture",
             "processes",

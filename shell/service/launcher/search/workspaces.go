@@ -106,26 +106,12 @@ func (p *Workspaces) Answer(query string) []Entry {
 	return []Entry{e}
 }
 
-// maxWorkspaceDigits bounds a typed workspace number, well inside an int.
-const maxWorkspaceDigits = 9
-
 // workspaceNumber is text as a workspace number, false for anything but
 // decimal digits naming a number above 0. It allocates nothing: every
 // keystroke of a `ws ` query asks it.
 func workspaceNumber(text string) (int, bool) {
-	text = strings.TrimSpace(text)
-	if text == "" || len(text) > maxWorkspaceDigits {
-		return 0, false
-	}
-	n := 0
-	for i := range len(text) {
-		d := text[i]
-		if d < '0' || d > '9' {
-			return 0, false
-		}
-		n = n*10 + int(d-'0')
-	}
-	return n, n > 0
+	n, ok := typedUint(strings.TrimSpace(text))
+	return int(n), ok && n > 0
 }
 
 // workspaceEntry is ws's row: its label over its output and windows,
