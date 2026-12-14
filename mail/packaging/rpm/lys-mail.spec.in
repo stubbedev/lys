@@ -35,7 +35,9 @@ install -D -m 0755 lys-mail-client %{buildroot}%{_bindir}/lys-mail-client
 install -D -m 0755 lys-docthumb %{buildroot}%{_libexecdir}/lys-mail-client/lys-docthumb
 install -D -m 0644 dev.stubbe.lys.mail.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.mail.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.mail.desktop
-install -D -m 0644 dev.stubbe.lys.MailClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.MailClient1.service
+install -D -m 0644 lys-mail-client.service %{buildroot}%{_userunitdir}/lys-mail-client.service
+install -D -m 0644 dev.stubbe.lys.MailClient1.service %{buildroot}%{_userunitdir}/lys-mail-client.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.MailClient1.service
 install -D -m 0644 lys-mail-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-mail-client.svg
 install -d %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/actions
 install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/actions/

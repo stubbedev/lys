@@ -78,6 +78,7 @@ archive version arch=arch() dist="dist":
     cp "{{ dist }}/lys-mail" "{{ dist }}/lys-mail-body" "{{ dist }}/lys-mail-client" "{{ dist }}/lys-docthumb" LICENSE \
         resources/lys-mail.service \
         resources/dev.stubbe.lys.Mail1.service \
+        resources/lys-mail-client.service \
         resources/dev.stubbe.lys.MailClient1.service \
         resources/dev.stubbe.lys.mail.desktop \
         resources/lys-mail-client.svg \
@@ -111,7 +112,7 @@ smoke-test package:
     [[ ${status} -eq 1 ]] || fail "lys-mail-body without a memory limit exited ${status}, want 1"
 
     for file in /usr/lib/systemd/user/lys-mail.service /usr/share/dbus-1/services/dev.stubbe.lys.Mail1.service \
-        /usr/share/dbus-1/services/dev.stubbe.lys.MailClient1.service \
+        /usr/lib/systemd/user/lys-mail-client.service /usr/share/dbus-1/services/dev.stubbe.lys.MailClient1.service \
         /usr/share/applications/dev.stubbe.lys.mail.desktop \
         /usr/share/icons/hicolor/scalable/apps/lys-mail-client.svg \
         /usr/share/lys-mail-client/icons/hicolor/scalable/actions/ld-mail-symbolic.svg; do

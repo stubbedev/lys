@@ -1,0 +1,12 @@
+[Unit]
+Description=lys-mail-client mail client, started over D-Bus
+Documentation=https://github.com/stubbedev/lys/tree/main/docs/mail
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.stubbe.lys.MailClient1
+ExecStart=/usr/bin/lys-mail-client --service
+SyslogIdentifier=lys-mail-client
+Slice=app.slice

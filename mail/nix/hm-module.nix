@@ -6,6 +6,7 @@ self: {
 }: let
   cfg = config.services.lys-mail;
   unit = "${cfg.package}/lib/systemd/user/lys-mail.service";
+  clientUnit = "${cfg.package}/lib/systemd/user/lys-mail-client.service";
   activation = "dbus-1/services/dev.stubbe.lys.Mail1.service";
   clientActivation = "dbus-1/services/dev.stubbe.lys.MailClient1.service";
   yaml = pkgs.formats.yaml {};
@@ -57,6 +58,7 @@ in {
     xdg.configFile =
       {
         "systemd/user/lys-mail.service".source = unit;
+        "systemd/user/lys-mail-client.service".source = clientUnit;
         "systemd/user/graphical-session.target.wants/lys-mail.service".source = unit;
       }
       // lib.optionalAttrs (cfg.accounts != []) {

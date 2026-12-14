@@ -33,6 +33,8 @@
           --replace-fail /usr/bin/lys-mail "$out/bin/lys-mail"
         substitute mail/resources/dev.stubbe.lys.Mail1.service $out/share/dbus-1/services/dev.stubbe.lys.Mail1.service \
           --replace-fail /usr/bin/lys-mail "$out/bin/lys-mail"
+        substitute mail/resources/lys-mail-client.service $out/lib/systemd/user/lys-mail-client.service \
+          --replace-fail /usr/bin/lys-mail-client "$out/bin/lys-mail-client"
         substitute mail/resources/dev.stubbe.lys.MailClient1.service $out/share/dbus-1/services/dev.stubbe.lys.MailClient1.service \
           --replace-fail /usr/bin/lys-mail-client "$out/bin/lys-mail-client"
         ln -s ${lib.getExe self'.packages.lys-docthumb} $out/bin/lys-docthumb

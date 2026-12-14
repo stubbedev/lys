@@ -23,6 +23,7 @@ override_dh_auto_install:
 	install -D -m 0755 lys-docthumb debian/lys-mail/usr/libexec/lys-mail-client/lys-docthumb
 	install -D -m 0644 dev.stubbe.lys.mail.desktop debian/lys-mail/usr/share/applications/dev.stubbe.lys.mail.desktop
 	desktop-file-validate debian/lys-mail/usr/share/applications/dev.stubbe.lys.mail.desktop
+	install -D -m 0644 lys-mail-client.service debian/lys-mail/usr/lib/systemd/user/lys-mail-client.service
 	install -D -m 0644 dev.stubbe.lys.MailClient1.service debian/lys-mail/usr/share/dbus-1/services/dev.stubbe.lys.MailClient1.service
 	install -D -m 0644 lys-mail-client.svg debian/lys-mail/usr/share/icons/hicolor/scalable/apps/lys-mail-client.svg
 	install -d debian/lys-mail/usr/share/lys-mail-client/icons/hicolor/scalable/actions

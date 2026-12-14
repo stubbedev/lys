@@ -1,3 +1,4 @@
 [D-BUS Service]
 Name=dev.stubbe.lys.MailClient1
 Exec=/usr/bin/lys-mail-client --service
+SystemdService=lys-mail-client.service

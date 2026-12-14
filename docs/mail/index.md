@@ -409,8 +409,10 @@ recipient, a replaced message that is no draft). A sign-in that fails after
 
 The package installs `lys-mail.service`, a systemd user unit started with the
 graphical session, and the D-Bus activation file that starts it on first use;
-and lys-mail-client, its desktop entry and its own activation file, with
-lys-docthumb beside it (or in `libexec/lys-mail-client`). On NixOS,
+and lys-mail-client, its desktop entry, its own activation file and
+`lys-mail-client.service`, the user unit that activation starts it in, so its
+log is in the journal under its own name (`journalctl --user -t
+lys-mail-client`), with lys-docthumb beside it (or in `libexec/lys-mail-client`). On NixOS,
 `services.lys-mail.enable = true;`, which also makes the client the default
 `mailto:` handler; with home-manager the same option, plus
 `services.lys-mail.accounts` and `services.lys-mail.oauthClients` to write the

@@ -73,6 +73,10 @@
       test -x ${pkg}/bin/lys-mail-client
       test -x ${pkg}/bin/lys-docthumb
       grep -qxF 'Exec=${pkg}/bin/lys-mail-client --service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service
+      grep -qxF 'SystemdService=lys-mail-client.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service
+      grep -qxF 'ExecStart=${pkg}/bin/lys-mail-client --service' ${pkg}/lib/systemd/user/lys-mail-client.service
+      grep -qxF 'SyslogIdentifier=lys-mail-client' ${pkg}/lib/systemd/user/lys-mail-client.service
+      if grep -q '^WantedBy=' ${pkg}/lib/systemd/user/lys-mail-client.service; then echo 'lys-mail-client.service is installed into a target; only D-Bus starts it' >&2; exit 1; fi
       grep -qxF 'Exec=lys-mail-client %u' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
       grep -qxF 'MimeType=x-scheme-handler/mailto;' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-mail-client.svg
@@ -84,6 +88,7 @@
       ${fail (configured.xdg.configFile."systemd/user/graphical-session.target.wants/lys-mail.service".source != "${pkg}/lib/systemd/user/lys-mail.service") "the graphical session does not start the package's unit"}
       ${fail (bare.xdg.configFile ? "lys-mail/accounts.yaml") "no accounts still writes an accounts file"}
       ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.MailClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service") "the client's activation file is not the package's"}
+      ${fail (configured.xdg.configFile."systemd/user/lys-mail-client.service".source != "${pkg}/lib/systemd/user/lys-mail-client.service") "the client's unit is not the package's"}
       ${fail (!lib.elem pkg configured.home.packages) "the client is not in home.packages"}
       ${fail (configured.xdg.mimeApps.defaultApplications."x-scheme-handler/mailto" != ["dev.stubbe.lys.mail.desktop"]) "the client is not the default mailto: handler"}
       grep -qxF 'accounts:' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
