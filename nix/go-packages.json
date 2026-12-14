@@ -17633,7 +17633,6 @@
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
-      "os",
       "slices",
       "sync"
     ],
@@ -17644,6 +17643,7 @@
       "bytes",
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
+      "os",
       "os/exec",
       "path/filepath",
       "runtime",

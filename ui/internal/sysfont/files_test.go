@@ -2,7 +2,13 @@ package sysfont
 
 import (
 	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/assetfile"
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
@@ -84,4 +90,41 @@ func TestEveryGenericResolvesToAFamily(t *testing.T) {
 			t.Errorf("%q, no generic family, resolved to %q", g, family)
 		}
 	}
+}
+
+func TestAFontFileTooLargeOrNotAFileIsRefusedUnread(t *testing.T) {
+	dir := t.TempDir()
+	huge := filepath.Join(dir, "huge.ttf")
+	f, err := os.Create(huge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(FileLimit + 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFontFile(huge); !errors.Is(err, assetfile.ErrTooLarge) {
+		t.Errorf("a font file past the limit reads with %v, want ErrTooLarge", err)
+	}
+	pipe := filepath.Join(dir, "pipe.ttf")
+	if err := unix.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFontFile(pipe); !errors.Is(err, assetfile.ErrNotRegular) {
+		t.Errorf("a pipe at a font file's path reads with %v, want ErrNotRegular", err)
+	}
+	if data, err := readFontFile(writeFile(t, dir, "ok.ttf", uifont.Sans)); err != nil || !bytes.Equal(data, uifont.Sans) {
+		t.Errorf("a font file within the limit reads %d bytes (%v), want its %d", len(data), err, len(uifont.Sans))
+	}
+}
+
+func writeFile(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

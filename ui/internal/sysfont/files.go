@@ -3,9 +3,9 @@ package sysfont
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 
+	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/language"
 )
@@ -96,13 +96,12 @@ func GenericFamily(keyword string) (string, error) {
 	return tf.Family(), nil
 }
 
+// readFontFile is the font file at path, refused unread when it is no
+// regular file or is larger than FileLimit.
 func readFontFile(path string) ([]byte, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // a font file fontscan's index of the installed font directories names
+	data, err := assetfile.Read(path, FileLimit)
 	if err != nil {
-		return nil, err
-	}
-	if len(data) > FileLimit {
-		return nil, fmt.Errorf("font file %s: %d bytes, past %d", path, len(data), FileLimit)
+		return nil, fmt.Errorf("sysfont: font file: %w", err)
 	}
 	return data, nil
 }
