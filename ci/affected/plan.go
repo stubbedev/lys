@@ -144,6 +144,9 @@ type Config struct {
 	// what its dist recipe builds: its package jobs run only when a
 	// change touches one of them or of those.
 	PackageInputs []string `json:"package-inputs"`
+	// IssueAreas are the issue forms' areas, which ci/issueforms reads
+	// and checks; the plan takes nothing from them.
+	IssueAreas json.RawMessage `json:"issue-areas"`
 	// dist is what each packaged component's dist recipe builds from
 	// beyond PackageInputs, as distInputs derives it: the Go packages
 	// its binaries are, with their slash, and the environment files

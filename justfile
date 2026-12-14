@@ -463,7 +463,7 @@ repository-check:
     dir=$(mktemp -d)
     trap 'jobs -pr | xargs -r kill 2>/dev/null; wait; rm -rf "$dir"' EXIT
     declare -A parts=()
-    nix develop .#lib -c bash -euo pipefail -c 'go mod tidy -diff && go test ./ci/... && golangci-lint run --config lib/.golangci.yml ./ci/... && go run ./ci/gopackages -check nix/go-packages.json && go run ./ci/execsites ci/exec-allowlist.json' > "${dir}/go" 2>&1 &
+    nix develop .#lib -c bash -euo pipefail -c 'go mod tidy -diff && go test ./ci/... && golangci-lint run --config lib/.golangci.yml ./ci/... && go run ./ci/gopackages -check nix/go-packages.json && go run ./ci/issueforms -check && go run ./ci/execsites ci/exec-allowlist.json' > "${dir}/go" 2>&1 &
     parts[$!]=go
     # shellcheck disable=SC2016
     just eval-jobs 'flake: flake.inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: { packages = flake.outputs.packages.${system}; devShells = flake.outputs.devShells.${system}; checks = flake.outputs.checks.${system}; })' > /dev/null 2> "${dir}/outputs" &
@@ -641,6 +641,16 @@ source-check:
 # and Go build caches in nix/go.nix follow.
 go-packages:
     go run ./ci/gopackages nix/go-packages.json
+
+# Write the issue forms' area dropdown and the labeler's map from the
+# issue-areas of ci/components.json.
+issue-forms:
+    go run ./ci/issueforms
+
+# Print the gh commands that create the label of each issue area of
+# ci/components.json, or update the one that exists.
+issue-labels:
+    go run ./ci/issueforms -labels
 
 # Fail, showing the diff, when go.mod or go.sum is not tidy.
 tidy-check:

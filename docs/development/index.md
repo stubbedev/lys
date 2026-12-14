@@ -32,8 +32,10 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 | `just build-caches` | The CI job every other build job of a run waits for: every Go build cache layer the packages take, so a `go.mod` change pays the cold path once. `just cold-path-check`, part of `just repository-check`, holds that set to the one the packages' derivations take. |
 | `just packages <name>...` | Build flake packages: `just packages lys-wm`. |
 | `just affected [base]` | The components and CI jobs a change since `base` (default `origin/main`) touches. |
-| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
+| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, the issue forms and labelers matching the `issue-areas` of `ci/components.json`, every flake output evaluating in nix-eval-jobs workers that share one 8 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
 | `just go-packages` | Rewrite `nix/go-packages.json` after a change to the imports, the embedded files or the set of Go packages. |
+| `just issue-forms` | Rewrite the issue forms' area dropdown (`.github/ISSUE_TEMPLATE/`) and the issue labeler's map from each area to its label (`.github/workflows/issue-labeler.yml`) after a change to the `issue-areas` of `ci/components.json` or to the forms' templates in `ci/issueforms/templates/`. |
+| `just issue-labels` | Print the `gh label create` commands that give each issue area's label its colour and description on GitHub. |
 | `just update` | Update every Go dependency, then the vendor hash. |
 | `just vendor-hash` | Recompute the one `vendorHash` in `nix/go.nix` after a `go.mod` change. |
 | `just release-patch`, `release-minor`, `release-major` | Tag the next release once CI passed on the commit. |
@@ -140,7 +142,7 @@ clock; a job that grows past that is split or made cheaper, never given a longer
 timeout. Every job's `timeout-minutes` is 10.
 
 `ci/components.json` holds `components`, `sharded-gates`, `static-gates`,
-`gate-runners`, `package-inputs` and `go-jobs`. Per component it says which recipes of its justfile are its Go gates
+`gate-runners`, `package-inputs`, `go-jobs`, `go-cache-roots` and `issue-areas`. Per component it says which recipes of its justfile are its Go gates
 (`gates`), whether it has a race suite (`race`), how its race suite and the
 gates `sharded-gates` names split into parts (`shards`), its
 further jobs (each a `run` command on named runners, with `after-build` when it
@@ -701,6 +703,16 @@ passed.
 
 A new component needs an entry in `ci/components.json`; a test fails until it
 has one, and another until every gate it names is a recipe of its justfile.
+A component with gates also needs a place in `issue-areas`, the area dropdown
+of the bug and feature forms in its order: each area's `title`, the `label`
+the issue labeler adds for it and the `components` its issues are about.
+`just issue-forms` (`ci/issueforms`) writes the forms and the labeler's map
+from it through the templates in `ci/issueforms/templates/`, and
+`just repository-check` fails when a written file differs, when a component
+with gates is in no area or in two, when a title or label repeats, and when
+the `component:` labels `.github/labeler.yml` gives pull requests are not
+exactly the areas' labels. `just issue-labels` prints the `gh label create`
+commands that give each label its colour and description.
 
 ## Releases
 

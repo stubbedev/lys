@@ -1,7 +1,7 @@
 {
   "components": {
     "repository": {
-      "paths": ["go.mod", "go.sum", "flake.nix", "flake.lock", "justfile", "nix/", "ci/", ".github/actions/", ".github/workflows/ci.yml", ".github/workflows/build.yml", ".github/workflows/run.yml", ".github/workflows/lane.yml", ".github/workflows/package.yml"],
+      "paths": ["go.mod", "go.sum", "flake.nix", "flake.lock", "justfile", "nix/", "ci/", ".github/actions/", ".github/workflows/ci.yml", ".github/workflows/build.yml", ".github/workflows/run.yml", ".github/workflows/lane.yml", ".github/workflows/package.yml", ".github/ISSUE_TEMPLATE/", ".github/workflows/issue-labeler.yml", ".github/labeler.yml"],
       "go-packages": "nix/go-packages.json",
       "affects-all": true,
       "checks": ["x86_64"],
@@ -1051,5 +1051,23 @@
   },
   "go-cache-roots": {
     "x86_64": ["desktop:gates", "lib:race"]
-  }
+  },
+  "issue-areas": [
+    {"title": "Shell: bar, dropdowns, notifications, OSD, launcher", "label": "component:shell", "components": ["shell"]},
+    {"title": "Compositor (lys-wm)", "label": "component:wm", "components": ["wm"]},
+    {"title": "Login, greeter or lock screen (lys-login)", "label": "component:login", "components": ["login"]},
+    {"title": "Settings app (lys-settings)", "label": "component:settings", "components": ["settings"]},
+    {"title": "Picture, video and document viewer (lys-viewer)", "label": "component:viewer", "components": ["viewer"]},
+    {"title": "File manager (lys-files)", "label": "component:files", "components": ["files"]},
+    {"title": "Mail service and mail client (lys-mail)", "label": "component:mail", "components": ["mail"]},
+    {"title": "Polkit agent (lys-polkit)", "label": "component:polkit", "components": ["polkit"]},
+    {"title": "Battery and power profiles (lys-power)", "label": "component:power", "components": ["power"]},
+    {"title": "Secret Service and vault (lys-secrets)", "label": "component:secrets", "components": ["secrets"]},
+    {"title": "Boot splash (lys-splash)", "label": "component:splash", "components": ["splash"]},
+    {"title": "UI toolkit (lys-ui)", "label": "component:ui", "components": ["ui"]},
+    {"title": "Rendering, Wayland and system library (lys-lib)", "label": "component:lib", "components": ["lib"]},
+    {"title": "Config, theming and translations the apps share (lys-desktop)", "label": "component:desktop", "components": ["desktop"]},
+    {"title": "Packages and install", "label": "component:packaging", "components": ["packaging", "modules"]},
+    {"title": "Documentation", "label": "component:docs", "components": []}
+  ]
 }
