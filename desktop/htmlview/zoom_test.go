@@ -1,6 +1,7 @@
 package htmlview
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/ui/widget"
@@ -70,5 +71,31 @@ func TestAZoomedDocumentFitsAgainWhenTheViewWidens(t *testing.T) {
 	}
 	if got := pixel(t, d, 450, 10); got == red {
 		t.Error("widened past its content the red box still fills the view")
+	}
+}
+
+// longLine is a line of code no narrow view holds.
+var longLine = strings.Repeat("$table->boolean('switch_open_portal_thumbnail_custom_fields_enabled')->default(false); ", 8)
+
+func TestCodeAndLongWordsInAMessageWrapInsteadOfZoomingItOut(t *testing.T) {
+	for name, html := range map[string]string{
+		"a code block":            `<body style="margin:0"><table><tr><td><pre>` + longLine + `</pre></td></tr></table>`,
+		"a code block of its own": `<body style="margin:0"><pre style="white-space:pre">` + longLine + `</pre>`,
+		"a long word in a cell":   `<body style="margin:0"><table><tr><td>` + strings.Repeat("x", 600) + `</td></tr></table>`,
+		"inline code in a cell":   `<body style="margin:0"><table><tr><td><code>` + strings.Repeat("y", 600) + `</code></td></tr></table>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := prepare(t, html, nil, Viewport{Width: 300, DPR: 1})
+			if d.laid != d.at {
+				t.Errorf("laid out at %+v, zoomed out from %+v, want it wrapped at the view's width", d.laid, d.at)
+			}
+		})
+	}
+}
+
+func TestAFixedWidthLayoutStillZoomsOutRatherThanClip(t *testing.T) {
+	d := prepare(t, `<body style="margin:0"><table width="900" style="height:40px"><tr><td>x</td></tr></table>`, nil, Viewport{Width: 300, DPR: 1})
+	if d.laid.Width < 900 {
+		t.Errorf("a 900 px table in a 300 px view is laid out %v wide, want it zoomed out whole", d.laid.Width)
 	}
 }
