@@ -7,8 +7,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/ui/widget/css"
 	"golang.org/x/image/font/gofont/goregular"
+
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 func testFace(t *testing.T) *render.Typeface {
