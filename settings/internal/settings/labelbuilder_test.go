@@ -163,7 +163,29 @@ func styledLabelBuilder(t *testing.T, path, configYAML string) (k *kit, b *label
 	return k, b, relayOut
 }
 
-func centreY(r render.Rect) int { return r.Y + r.H/2 }
+// doubleCentreY is twice r's vertical centre, exact in whole pixels.
+func doubleCentreY(r render.Rect) int { return 2*r.Y + r.H }
+
+// centredOn reports whether a and b share a vertical centre as closely
+// as whole pixels allow: within half a pixel, as a box of odd height
+// centred on one of even height can only be.
+func centredOn(a, b render.Rect) bool { return abs(doubleCentreY(a)-doubleCentreY(b)) <= 1 }
+
+// A box shares a centre with another to within half a pixel, never a
+// whole one.
+func TestCentredOnAllowsHalfAPixelAndNoMore(t *testing.T) {
+	button := render.Rect{H: 36}
+	for _, r := range []render.Rect{{Y: 5, H: 25}, {Y: 6, H: 24}} {
+		if !centredOn(r, button) {
+			t.Errorf("%+v is not centred on %+v", r, button)
+		}
+	}
+	for _, r := range []render.Rect{{Y: 4, H: 25}, {Y: 5, H: 24}} {
+		if centredOn(r, button) {
+			t.Errorf("%+v, a pixel off, is centred on %+v", r, button)
+		}
+	}
+}
 
 // The add button is centred on the chip row it ends, not on the chips,
 // preview and toggle below it.
@@ -174,8 +196,8 @@ func TestAFormatsAddButtonCentresOnItsChipRow(t *testing.T) {
 	if b.chips.Len() == 0 {
 		t.Fatal("no chips")
 	}
-	if chips, add := centreY(b.chips.ChipAt(0).Bounds()), centreY(b.add.Bounds()); chips != add {
-		t.Errorf("the chips centre at y %d, the add button at %d", chips, add)
+	if chips, add := b.chips.ChipAt(0).Bounds(), b.add.Bounds(); !centredOn(chips, add) {
+		t.Errorf("the chips centre at y %d/2, the add button at %d/2", doubleCentreY(chips), doubleCentreY(add))
 	}
 }
 
@@ -202,8 +224,8 @@ func TestAnEmptyFormatReadsAsEmptyWithoutABarePreview(t *testing.T) {
 	if row, add := b.formatParts.Bounds().H, b.add.Bounds().H; row != add {
 		t.Errorf("the emptied parts row is %dpx tall, its add button %dpx", row, add)
 	}
-	if centreY(b.empty.Bounds()) != centreY(b.add.Bounds()) {
-		t.Errorf("the empty line centres at y %d, the add button at %d", centreY(b.empty.Bounds()), centreY(b.add.Bounds()))
+	if empty, add := b.empty.Bounds(), b.add.Bounds(); !centredOn(empty, add) {
+		t.Errorf("the empty line centres at y %d/2, the add button at %d/2", doubleCentreY(empty), doubleCentreY(add))
 	}
 }
 
