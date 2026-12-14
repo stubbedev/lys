@@ -97,7 +97,7 @@ func GenericFamily(keyword string) (string, error) {
 }
 
 func readFontFile(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // a font file fontscan's index of the installed font directories names
 	if err != nil {
 		return nil, err
 	}
