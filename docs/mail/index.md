@@ -359,7 +359,11 @@ MIME bodies are untrusted, so lys-mail does not parse them. `lys-mail-body`,
 installed beside `lys-mail` (or in `libexec/lys-mail`), parses them in a
 process of its own: an empty environment, its own process group killed with
 its parent, at most 512 MiB of memory past what it maps at start, and 30
-seconds. It reads one request on stdin and writes one answer: a message's
+seconds a request. It reads requests on stdin and writes an answer to each,
+every one a JSON document behind its length as four big-endian bytes; a
+failure is its exit status and stderr, so a worker that fails is gone. One
+worker is kept warm between calls and is replaced after 64 requests, and a
+call that finds it busy starts another. An answer is a message's
 plain text, HTML (undecoded markup) and attachments; a batch of excerpts for
 snippets and the index; one attachment's bytes; or the message to show, which
 it builds afresh: the header's From, To, Cc, Date and Subject, and either the

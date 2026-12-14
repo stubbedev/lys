@@ -21,6 +21,7 @@ func BenchmarkParserDisplay(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	b.Cleanup(p.Close)
 	ctx, raw := context.Background(), imaptest.Newsletter()
 	for b.Loop() {
 		if _, err := p.Display(ctx, raw, nil); err != nil {

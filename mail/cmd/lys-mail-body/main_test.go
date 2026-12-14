@@ -1,26 +1,34 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/mail/body"
 )
 
-func TestRunAnswersOneRequestWithinItsMemory(t *testing.T) {
-	req, err := json.Marshal(body.Request{Kind: body.KindExcerpts, Messages: [][]byte{[]byte("\r\nhello")}})
-	if err != nil {
-		t.Fatal(err)
+func TestRunAnswersEachRequestUntilItsInputEnds(t *testing.T) {
+	var in bytes.Buffer
+	send := bufio.NewWriter(&in)
+	for _, text := range []string{"hello", "again"} {
+		if err := body.WriteRequest(send, body.Request{Kind: body.KindExcerpts, Messages: [][]byte{[]byte("\r\n" + text)}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var out bytes.Buffer
-	if err := run([]string{"-memory", "1073741824"}, bytes.NewReader(req), &out); err != nil {
+	if err := run([]string{"-memory", "1073741824"}, &in, &out); err != nil {
 		t.Fatal(err)
 	}
-	var resp body.Response
-	if err := json.Unmarshal(out.Bytes(), &resp); err != nil || len(resp.Excerpts) != 1 || resp.Excerpts[0] != "hello" {
-		t.Fatalf("answer %q %v", out.String(), err)
+	for _, want := range []string{"hello", "again"} {
+		resp, err := body.ReadResponse(&out)
+		if err != nil || len(resp.Excerpts) != 1 || resp.Excerpts[0] != want {
+			t.Fatalf("answer %+v %v, want %q", resp, err, want)
+		}
+	}
+	if out.Len() != 0 {
+		t.Fatalf("%d bytes past the answers", out.Len())
 	}
 }
 

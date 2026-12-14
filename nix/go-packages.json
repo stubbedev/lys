@@ -9162,9 +9162,11 @@
       "mail/envelope"
     ],
     "external": [
+      "bufio",
       "bytes",
       "context",
       "encoding/base64",
+      "encoding/binary",
       "encoding/json",
       "errors",
       "fmt",
@@ -9253,8 +9255,8 @@
       "os"
     ],
     "testExternal": [
+      "bufio",
       "bytes",
-      "encoding/json",
       "strings",
       "testing"
     ]

@@ -1,7 +1,9 @@
 package body
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +33,7 @@ const (
 	MaxExcerpts     = 500
 	maxRequest      = (MaxMessage+MaxResources)/3*4 + 1<<20
 	maxResponse     = MaxDisplay/3*4 + 1<<20
+	frameHeader     = 4
 )
 
 type Request struct {
@@ -143,28 +146,74 @@ func Answer(req Request) (Response, error) {
 	return h.answer(req)
 }
 
-func Serve(r io.Reader, w io.Writer) error {
-	data, err := io.ReadAll(io.LimitReader(r, maxRequest+1))
-	if err != nil {
-		return fmt.Errorf("read the request: %w", err)
-	}
-	if len(data) > maxRequest {
-		return fmt.Errorf("%w: a request past %d bytes", ErrTooLarge, maxRequest)
-	}
-	var req Request
-	if err := json.Unmarshal(data, &req); err != nil {
-		return fmt.Errorf("read the request: %w", err)
-	}
-	resp, err := Answer(req)
-	if err != nil {
+func writeFrame(w *bufio.Writer, v any) error {
+	var data bytes.Buffer
+	enc := json.NewEncoder(&data)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(resp); err != nil {
-		return fmt.Errorf("write the answer: %w", err)
+	var size [frameHeader]byte
+	binary.BigEndian.PutUint32(size[:], uint32(data.Len())) //nolint:gosec // every frame is below maxRequest or maxResponse, far below 4 GiB
+	if _, err := w.Write(size[:]); err != nil {
+		return err
+	}
+	if _, err := w.Write(data.Bytes()); err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
+func readFrame(r io.Reader, limit int, v any) error {
+	var size [frameHeader]byte
+	if _, err := io.ReadFull(r, size[:]); err != nil {
+		return err
+	}
+	n := binary.BigEndian.Uint32(size[:])
+	if uint64(n) > uint64(limit) {
+		return fmt.Errorf("%w: a frame of %d bytes, past %d", ErrTooLarge, n, limit)
+	}
+	data := make([]byte, n)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return fmt.Errorf("a frame cut short: %w", err)
+	}
+	return json.Unmarshal(data, v)
+}
+
+func WriteRequest(w *bufio.Writer, req Request) error {
+	if err := writeFrame(w, req); err != nil {
+		return fmt.Errorf("write the request: %w", err)
 	}
 	return nil
+}
+
+func ReadResponse(r io.Reader) (Response, error) {
+	var resp Response
+	if err := readFrame(r, maxResponse, &resp); err != nil {
+		return Response{}, fmt.Errorf("read the answer: %w", err)
+	}
+	return resp, nil
+}
+
+func Serve(r io.Reader, w io.Writer) error {
+	in, out := bufio.NewReader(r), bufio.NewWriter(w)
+	for {
+		var req Request
+		err := readFrame(in, maxRequest, &req)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read the request: %w", err)
+		}
+		resp, err := Answer(req)
+		if err != nil {
+			return err
+		}
+		if err := writeFrame(out, resp); err != nil {
+			return fmt.Errorf("write the answer: %w", err)
+		}
+	}
 }
 
 const (

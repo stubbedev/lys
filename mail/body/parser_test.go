@@ -42,7 +42,90 @@ func parser(t *testing.T, memory int64) *Parser {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(p.Close)
 	return p
+}
+
+func (p *Parser) warm(t *testing.T) int {
+	t.Helper()
+	select {
+	case w := <-p.idle:
+		p.idle <- w
+		return w.cmd.Process.Pid
+	default:
+		return 0
+	}
+}
+
+func TestOneWarmWorkerServesRequestUntilItsShare(t *testing.T) {
+	p, ctx := parser(t, DefaultMemory), context.Background()
+	if _, err := p.Body(ctx, []byte(alternative)); err != nil {
+		t.Fatal(err)
+	}
+	first := p.warm(t)
+	if first == 0 {
+		t.Fatal("no worker was kept warm")
+	}
+	for range WorkerRequests - 2 {
+		if _, err := p.Excerpts(ctx, [][]byte{[]byte("\r\nx")}); err != nil {
+			t.Fatal(err)
+		}
+		if got := p.warm(t); got != first {
+			t.Fatalf("worker %d answered, want the warm %d", got, first)
+		}
+	}
+	if _, err := p.Body(ctx, []byte(alternative)); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.warm(t); got != 0 {
+		t.Fatalf("worker %d is kept past its %d requests", got, WorkerRequests)
+	}
+	if _, err := p.Body(ctx, []byte(alternative)); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.warm(t); got == 0 || got == first {
+		t.Fatalf("after its share the worker is %d, want a new one", got)
+	}
+}
+
+func TestAFailedRequestRestartsTheWorker(t *testing.T) {
+	p, ctx := parser(t, DefaultMemory), context.Background()
+	if _, err := p.Body(ctx, []byte(alternative)); err != nil {
+		t.Fatal(err)
+	}
+	first := p.warm(t)
+	if _, err := p.Body(ctx, []byte("Content-Type: multipart/mixed\r\n\r\nx")); !errors.Is(err, ErrDamaged) {
+		t.Fatalf("a damaged message: %v", err)
+	}
+	if got := p.warm(t); got != 0 {
+		t.Fatalf("the worker %d that failed is kept", got)
+	}
+	b, err := p.Body(ctx, []byte(alternative))
+	if err != nil || b.Text != "café au lait, bitte" {
+		t.Fatalf("after a failure: %+v %v", b, err)
+	}
+	if got := p.warm(t); got == 0 || got == first {
+		t.Fatalf("after a failure the worker is %d, want a new one", got)
+	}
+}
+
+func TestConcurrentRequestsEachGetAWorker(t *testing.T) {
+	p, ctx := parser(t, DefaultMemory), context.Background()
+	errs := make(chan error, 8)
+	for range cap(errs) {
+		go func() {
+			b, err := p.Body(ctx, []byte(alternative))
+			if err == nil && b.Text != "café au lait, bitte" {
+				err = fmt.Errorf("body %+v", b)
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestTheHelperParsesABodyInItsOwnProcess(t *testing.T) {

@@ -109,6 +109,7 @@ func startService(t testing.TB, hc *http.Client, servers ...*imaptest.Server) *f
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(parser.Close)
 	logger := log.New(f.logs, "", 0)
 	fx := oauth.Effects{Keyring: f.keyring, HTTP: hc, Now: time.Now, Random: rand.Reader}
 	bus := dbustest.Start(t)

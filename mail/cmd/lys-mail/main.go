@@ -122,6 +122,7 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
+	defer parser.Close()
 	st, err := store.Open(o.store)
 	if err != nil {
 		return err

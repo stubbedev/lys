@@ -231,6 +231,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(parser.Close)
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: mailapi.StateOnline}}

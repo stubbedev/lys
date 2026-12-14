@@ -1,11 +1,12 @@
 package body
 
 import (
+	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 )
 
 const (
+	WorkerRequests = 64
 	DefaultTimeout = 30 * time.Second
 	waitDelay      = time.Second
 	maxStderr      = 4 << 10
@@ -24,6 +26,7 @@ type Parser struct {
 	path    string
 	memory  int64
 	timeout time.Duration
+	idle    chan *worker
 }
 
 func Beside(exe string) (string, error) {
@@ -53,7 +56,15 @@ func NewParser(path string, memory int64, timeout time.Duration) (*Parser, error
 	if memory <= 0 || timeout <= 0 {
 		return nil, fmt.Errorf("the body parser %s: memory %d and timeout %v must be positive", path, memory, timeout)
 	}
-	return &Parser{path: path, memory: memory, timeout: timeout}, nil
+	return &Parser{path: path, memory: memory, timeout: timeout, idle: make(chan *worker, 1)}, nil
+}
+
+func (p *Parser) Close() {
+	select {
+	case w := <-p.idle:
+		w.stop()
+	default:
+	}
 }
 
 type helperError struct {
@@ -85,46 +96,106 @@ func (c *capped) Write(p []byte) (int, error) {
 	return c.buf.Write(p)
 }
 
+type worker struct {
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	send   *bufio.Writer
+	out    io.Reader
+	stderr *capped
+	served int
+}
+
+func (p *Parser) start() (*worker, error) {
+	cmd := exec.Command(p.path, "-memory", strconv.FormatInt(p.memory, 10)) //nolint:gosec // lys-mail-body, the one program lys-mail parses message bodies in
+	cmd.Env = []string{}
+	cmd.Dir = "/"
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	cmd.WaitDelay = waitDelay
+	w := &worker{cmd: cmd, stderr: &capped{limit: maxStderr}}
+	cmd.Stderr = w.stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", Program, err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", Program, err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("%s: %w", Program, err)
+	}
+	w.in, w.send, w.out = in, bufio.NewWriter(in), bufio.NewReader(out)
+	return w, nil
+}
+
+func (w *worker) kill() { _ = syscall.Kill(-w.cmd.Process.Pid, syscall.SIGKILL) }
+
+func (w *worker) stop() {
+	_ = w.in.Close()
+	_ = w.cmd.Wait()
+}
+
+func (w *worker) failed(err error) error {
+	w.kill()
+	_ = w.in.Close()
+	werr := w.cmd.Wait()
+	said := strings.TrimSpace(w.stderr.buf.String())
+	if exit, ok := errors.AsType[*exec.ExitError](werr); ok {
+		if known := exitError(exit.ExitCode()); known != nil {
+			return helperError{known: known, said: said}
+		}
+	}
+	return fmt.Errorf("%s: %w: %s", Program, errors.Join(err, werr), said)
+}
+
+func (p *Parser) worker() (*worker, error) {
+	select {
+	case w := <-p.idle:
+		return w, nil
+	default:
+		return p.start()
+	}
+}
+
+func (p *Parser) release(w *worker) {
+	w.served++
+	if w.served >= WorkerRequests {
+		w.stop()
+		return
+	}
+	select {
+	case p.idle <- w:
+	default:
+		w.stop()
+	}
+}
+
 func (p *Parser) run(ctx context.Context, req Request) (Response, error) {
 	if _, err := req.handling(); err != nil {
 		return Response{}, err
 	}
-	in, err := json.Marshal(req)
-	if err != nil {
-		return Response{}, fmt.Errorf("encode the request: %w", err)
-	}
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.path, "-memory", strconv.FormatInt(p.memory, 10)) //nolint:gosec // lys-mail-body, the one program lys-mail parses message bodies in
-	cmd.Env = []string{}
-	cmd.Dir = "/"
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = waitDelay
-	cmd.Stdin = bytes.NewReader(in)
-	stdout := &capped{limit: maxResponse}
-	stderr := &capped{limit: maxStderr}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err = cmd.Run()
-	if ctx.Err() != nil {
-		return Response{}, fmt.Errorf("%s: %w", Program, errors.Join(ctx.Err(), err))
+	if err := ctx.Err(); err != nil {
+		return Response{}, fmt.Errorf("%s: %w", Program, err)
+	}
+	w, err := p.worker()
+	if err != nil {
+		return Response{}, err
+	}
+	killed := context.AfterFunc(ctx, w.kill)
+	err = WriteRequest(w.send, req)
+	var resp Response
+	if err == nil {
+		resp, err = ReadResponse(w.out)
+	}
+	if !killed() {
+		return Response{}, fmt.Errorf("%s: %w", Program, errors.Join(ctx.Err(), w.failed(err)))
 	}
 	if err != nil {
-		said := strings.TrimSpace(stderr.buf.String())
-		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			if known := exitError(exit.ExitCode()); known != nil {
-				return Response{}, helperError{known: known, said: said}
-			}
-		}
-		return Response{}, fmt.Errorf("%s: %w: %s", Program, err, said)
+		return Response{}, w.failed(err)
 	}
-	if stdout.over {
-		return Response{}, fmt.Errorf("%s: an answer past %d bytes", Program, maxResponse)
-	}
-	var resp Response
-	if err := json.Unmarshal(stdout.buf.Bytes(), &resp); err != nil {
-		return Response{}, fmt.Errorf("%s: read its answer: %w", Program, err)
-	}
+	p.release(w)
 	return resp, nil
 }
 
