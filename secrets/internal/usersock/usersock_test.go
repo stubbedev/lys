@@ -140,3 +140,35 @@ func TestAHandlersErrorIsLoggedUnderTheSocketsName(t *testing.T) {
 		})
 	}
 }
+
+func TestServeReturnsOnlyAfterItsHandlersAndEndsTheStalledOnes(t *testing.T) {
+	path := filepath.Join(sockdir.Dir(t), "sock")
+	l, err := Listen(path, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	reading := make(chan struct{})
+	var finished atomic.Bool
+	served := make(chan struct{})
+	go func() {
+		l.Serve(ctx, "test", func(conn *net.UnixConn) error {
+			close(reading)
+			_, err := conn.Read(make([]byte, 1))
+			finished.Store(true)
+			return err
+		})
+		close(served)
+	}()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	<-reading
+	cancel()
+	<-served
+	if !finished.Load() {
+		t.Error("Serve returned while a handler still ran")
+	}
+}

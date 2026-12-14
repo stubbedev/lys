@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/lib/peercred"
@@ -65,12 +66,13 @@ func (l *Listener) Close() error { return l.ln.Close() }
 
 // Serve hands each connection of the user's own processes to handle, in a
 // goroutine of its own that closes it afterwards, until ctx ends; name says
-// whose socket it is in the log.
+// whose socket it is in the log. When ctx ends, the connections still open
+// are closed, and Serve returns once every handle has.
 func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.UnixConn) error) {
-	go func() {
-		<-ctx.Done()
-		_ = l.ln.Close()
-	}()
+	stop := context.AfterFunc(ctx, func() { _ = l.ln.Close() })
+	defer stop()
+	var handlers sync.WaitGroup
+	defer handlers.Wait()
 	for {
 		conn, err := l.ln.AcceptUnix()
 		if err != nil {
@@ -79,7 +81,9 @@ func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.Unix
 			}
 			return
 		}
-		go func() {
+		handlers.Go(func() {
+			closeOnStop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+			defer closeOnStop()
 			defer func() { _ = conn.Close() }()
 			if err := l.own(conn); err != nil {
 				l.logf("%s: refused a connection: %v", name, err)
@@ -88,7 +92,7 @@ func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.Unix
 			if err := handle(conn); err != nil {
 				l.logf("%s: %v", name, err)
 			}
-		}()
+		})
 	}
 }
 
