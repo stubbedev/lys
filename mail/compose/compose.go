@@ -58,6 +58,13 @@ type Attachment struct {
 	Data []byte
 }
 
+// Picture is an attachment a message's HTML shows inline, naming it by
+// its Content-ID as a cid: URL.
+type Picture struct {
+	ContentID string
+	Attachment
+}
+
 type Message struct {
 	From        mail.Address
 	To          []mail.Address
@@ -71,6 +78,7 @@ type Message struct {
 	InReplyTo   string
 	References  []string
 	Attachments []Attachment
+	Pictures    []Picture
 }
 
 type Mode uint8
@@ -176,12 +184,42 @@ func (m Message) check(mode Mode) error {
 		}
 	}
 	for _, a := range m.Attachments {
-		if attachmentName(a.Name) == "" {
-			return fmt.Errorf("an attachment named %q: want a file name", a.Name)
+		if err := checkAttachment(a); err != nil {
+			return err
 		}
-		if _, _, err := mime.ParseMediaType(a.Type); a.Type != "" && err != nil {
-			return fmt.Errorf("attachment %q: type %q: %w", a.Name, a.Type, err)
+	}
+	return checkPictures(m)
+}
+
+func checkAttachment(a Attachment) error {
+	if attachmentName(a.Name) == "" {
+		return fmt.Errorf("an attachment named %q: want a file name", a.Name)
+	}
+	if _, _, err := mime.ParseMediaType(a.Type); a.Type != "" && err != nil {
+		return fmt.Errorf("attachment %q: type %q: %w", a.Name, a.Type, err)
+	}
+	return nil
+}
+
+// checkPictures refuses pictures a message's HTML cannot show: without
+// HTML, of a type not a picture's, or named by a Content-ID that is no
+// one's or another picture's too.
+func checkPictures(m Message) error {
+	if len(m.Pictures) > 0 && m.HTML == "" {
+		return fmt.Errorf("%d pictures in a message of no HTML", len(m.Pictures))
+	}
+	seen := make(map[string]bool, len(m.Pictures))
+	for _, p := range m.Pictures {
+		if err := checkAttachment(p.Attachment); err != nil {
+			return err
 		}
+		if media, _, _ := mime.ParseMediaType(p.Type); !body.IsPicture(media) {
+			return fmt.Errorf("picture %q: type %q is no picture's", p.Name, p.Type)
+		}
+		if !body.ValidContentID(p.ContentID) || seen[p.ContentID] {
+			return fmt.Errorf("picture %q: content id %q: want one of its own", p.Name, p.ContentID)
+		}
+		seen[p.ContentID] = true
 	}
 	return nil
 }
@@ -354,26 +392,59 @@ func (w *writer) body(m Message) error {
 		return err
 	}
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text("text/html", m.HTML); err != nil {
+	if err := w.html(m); err != nil {
 		return err
 	}
 	w.put("\r\n--" + b + "--\r\n")
 	return nil
 }
 
+// html writes the message's HTML, and with pictures the multipart/related
+// of RFC 2387 holding it before them.
+func (w *writer) html(m Message) error {
+	if len(m.Pictures) == 0 {
+		return w.text("text/html", m.HTML)
+	}
+	b := boundary(m.MessageID + "/related")
+	w.field("Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": b, "type": "text/html"}))
+	w.put("\r\n--" + b + "\r\n")
+	if err := w.text("text/html", m.HTML); err != nil {
+		return err
+	}
+	for _, p := range m.Pictures {
+		w.put("\r\n--" + b + "\r\n")
+		w.file(p.Attachment, "inline")
+		w.field("Content-ID", "<"+p.ContentID+">")
+		w.data(p.Data)
+	}
+	w.put("\r\n--" + b + "--\r\n")
+	return nil
+}
+
 func (w *writer) attachment(a Attachment) {
+	w.file(a, "attachment")
+	w.data(a.Data)
+}
+
+// file writes the fields naming a file's type, name and disposition,
+// and its base64 encoding.
+func (w *writer) file(a Attachment, disposition string) {
 	name := attachmentName(a.Name)
 	media := defaultType
 	if a.Type != "" {
 		media, _, _ = mime.ParseMediaType(a.Type)
 	}
 	w.field("Content-Type", mime.FormatMediaType(media, map[string]string{"name": name}))
-	w.field("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.field("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
 	w.field("Content-Transfer-Encoding", "base64")
+}
+
+// data ends a part's header and writes its data in base64 lines.
+func (w *writer) data(data []byte) {
 	w.put("\r\n")
 	enc := base64.StdEncoding
-	encoded := make([]byte, enc.EncodedLen(len(a.Data)))
-	enc.Encode(encoded, a.Data)
+	encoded := make([]byte, enc.EncodedLen(len(data)))
+	enc.Encode(encoded, data)
 	for len(encoded) > 0 {
 		n := min(base64Line, len(encoded))
 		w.b = append(w.b, encoded[:n]...)
@@ -382,7 +453,20 @@ func (w *writer) attachment(a Attachment) {
 	}
 }
 
+// AttachmentPart is the part number of attachment i of a message as
+// Build writes it.
 func AttachmentPart(i int) string { return strconv.Itoa(i + 2) }
+
+// PicturePart is the part number of picture i of m as Build writes it:
+// after the HTML in the related part that follows the plain text in the
+// alternative, which a message with attachments holds first.
+func PicturePart(m Message, i int) string {
+	related := "2"
+	if len(m.Attachments) > 0 {
+		related = "1.2"
+	}
+	return related + "." + strconv.Itoa(i+2)
+}
 
 func boundary(id string) string {
 	sum := sha256.Sum256([]byte(id))

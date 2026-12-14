@@ -250,6 +250,20 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"too many references":             func(m *Message) { m.References = slices.Repeat([]string{"r@x"}, MaxReferences+1) },
 		"attachment without a name":       func(m *Message) { m.Attachments = []Attachment{{Name: "dir/", Data: []byte("x")}} },
 		"attachment of no type":           func(m *Message) { m.Attachments = []Attachment{{Name: "a", Type: "///"}} },
+		"a picture without HTML":          func(m *Message) { m.Pictures = []Picture{catPicture()} },
+		"a picture not of a picture's type": func(m *Message) {
+			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
+			m.Pictures[0].Type = "application/pdf"
+		},
+		"a picture without a content id": func(m *Message) {
+			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
+			m.Pictures[0].ContentID = ""
+		},
+		"a picture's content id in brackets": func(m *Message) {
+			m.HTML, m.Pictures = catHTML, []Picture{catPicture()}
+			m.Pictures[0].ContentID = "<cat@x>"
+		},
+		"two pictures of one content id": func(m *Message) { m.HTML, m.Pictures = catHTML, []Picture{catPicture(), catPicture()} },
 		"too many recipients": func(m *Message) {
 			m.To = nil
 			for i := range MaxRecipients + 1 {
@@ -341,4 +355,48 @@ func FuzzBuild(f *testing.F) {
 			t.Fatalf("attachments %+v", r.body.Attachments)
 		}
 	})
+}
+
+// catHTML shows the picture catPicture is.
+const catHTML = `<html><body><div>Look:</div><div><img src="cid:cat.1@lys.example" alt="cat.png"></div></body></html>`
+
+func catPicture() Picture {
+	return Picture{ContentID: "cat.1@lys.example", Name: "cat.png", Type: "image/png", Data: []byte("\x89PNG\r\n\x1a\n cat")}
+}
+
+func TestPicturesGoRelatedToTheHTMLAndShowDrawnNotListed(t *testing.T) {
+	for _, attached := range [][]Attachment{nil, {{Name: "plan.pdf", Type: "application/pdf", Data: []byte("%PDF")}}} {
+		m := message()
+		m.HTML, m.Pictures, m.Attachments = catHTML, []Picture{catPicture()}, attached
+		r := build(t, m, Submission)
+		if r.body.HTML != catHTML+"\r\n" || r.body.Text != "Dear Grace,\r\nthe engine runs.\r\n" {
+			t.Errorf("with %d attachments the HTML reads %q and the text %q", len(attached), r.body.HTML, r.body.Text)
+		}
+		at := slices.IndexFunc(r.body.Attachments, func(a body.Attachment) bool { return a.ContentID == "cat.1@lys.example" })
+		if at < 0 || r.body.Attachments[at].Part != PicturePart(m, 0) || r.body.Attachments[at].Name != "cat.png" {
+			t.Fatalf("with %d attachments the parts are %+v, want the picture at %s", len(attached), r.body.Attachments, PicturePart(m, 0))
+		}
+		if got, err := body.Part(r.raw, PicturePart(m, 0)); err != nil || !bytes.Equal(got, m.Pictures[0].Data) {
+			t.Errorf("part %s reads %q, %v; want the picture", PicturePart(m, 0), got, err)
+		}
+		d, err := body.Show(r.raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := make([]body.Attachment, len(attached))
+		for i, a := range attached {
+			want[i] = body.Attachment{Part: AttachmentPart(i), Type: a.Type, Name: a.Name, Size: int64(len(a.Data))}
+		}
+		if !slices.Equal(d.Attachments, want) {
+			t.Errorf("with %d attachments the message shows %+v listed, want %+v", len(attached), d.Attachments, want)
+		}
+		shown, err := body.ReadDisplay(d.Message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		markup, ok := shown.(body.Markup)
+		if !ok || !bytes.Equal(markup.Pictures[body.ContentURL("cat.1@lys.example")], m.Pictures[0].Data) {
+			t.Errorf("with %d attachments the message shows %T without the picture drawn", len(attached), shown)
+		}
+	}
 }
