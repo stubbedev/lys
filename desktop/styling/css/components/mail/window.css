@@ -1,0 +1,54 @@
+window.mail-client {
+  background-color: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.mail-sidebar {
+  background-color: var(--bg-surface-elevated);
+}
+
+
+.mail-unread-count {
+  color: var(--fg-muted);
+}
+
+.mail-account-state {
+  color: var(--fg-muted);
+}
+
+.mail-account-state.failed,
+.mail-account-state.sign-in {
+  color: var(--status-error);
+}
+
+.mail-account-reason {
+  color: var(--status-error);
+}
+
+.mail-toolbar {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mail-message.unread .mail-sender,
+.mail-message.unread .mail-subject {
+  font-weight: var(--weight-semibold);
+}
+
+.mail-message .mail-flag {
+  color: var(--status-warning);
+}
+
+.mail-thread-count {
+  border-radius: 9999px;
+  background-color: var(--bg-overlay);
+  color: var(--fg-muted);
+}
+
+.mail-reader-header {
+  background-color: var(--bg-surface);
+}
+
+.mail-client avatar {
+  background-color: var(--accent);
+  color: var(--fg-on-accent);
+}
