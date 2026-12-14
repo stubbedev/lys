@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/keys"
-	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -71,24 +70,8 @@ type Host interface {
 	Shortcuts(title string, sections []widget.ShortcutSection)
 	OpenFile(path string)
 	QuickLook(path string)
-	OpenWindow(w WindowSpec) (ChildWindow, error)
-}
-
-type WindowSpec struct {
-	Title   string
-	Root    widget.Widget
-	OnKey   func(r *widget.Router, code uint32, mods app.Mods)
-	Closing func() bool
-	Closed  func()
-}
-
-type ChildWindow interface {
-	Focus(w widget.Widget) error
-	SetTitle(title string)
-	Toast(text string)
-	Confirm(q Confirmation)
 	ChooseFiles(title string, chose func(paths []string))
-	Close()
+	CloseWindow()
 }
 
 type Config struct {
@@ -116,10 +99,20 @@ type Client struct {
 	side     *sidebar
 	messages *messageList
 	reader   *reader
-	accounts []mailapi.Account
-	folders  map[string][]mailapi.Folder
-	undos    []*undoable
-	keymap   []keySection
+	// readerSlot holds the reader, split with the message being
+	// written, composer, while there is one; waiting is the message
+	// to write once that one closed.
+	readerSlot *widget.Box
+	split      *widget.Paned
+	composer   *composer
+	waiting    *composer
+	// closingWindow is the window closing once the message being
+	// written is saved.
+	closingWindow bool
+	accounts      []mailapi.Account
+	folders       map[string][]mailapi.Folder
+	undos         []*undoable
+	keymap        []keySection
 }
 
 func New(cfg Config) *Client {
@@ -131,7 +124,9 @@ func New(cfg Config) *Client {
 	c.side = newSidebar(c)
 	c.messages = newMessageList(c)
 	c.reader = newReader(c)
-	inner := widget.NewPaned(widget.Row, c.messages.root, c.reader.root)
+	c.readerSlot = widget.NewBox(widget.Column, 0, 0)
+	c.readerSlot.Append(c.reader.root, true)
+	inner := widget.NewPaned(widget.Row, c.messages.root, c.readerSlot)
 	inner.SetPosition(cfg.px(listW))
 	outer := widget.NewPaned(widget.Row, c.side.root, inner)
 	outer.SetPosition(cfg.px(sidebarW))
@@ -148,8 +143,70 @@ func New(cfg Config) *Client {
 func (c *Client) Root() widget.Widget { return c.root }
 
 func (c *Client) Close() {
+	for _, m := range []*composer{c.composer, c.waiting} {
+		if m != nil {
+			m.cancel()
+		}
+	}
 	c.cancel()
 	c.reader.close()
+}
+
+// Closing lets the window close once the message being written is
+// saved: it saves it and closes the window after, or asks to discard a
+// message no draft can hold.
+func (c *Client) Closing() bool {
+	m := c.composer
+	if m == nil || !m.dirty() {
+		return true
+	}
+	if _, fe := m.pending(); fe != nil {
+		m.askDiscard()
+		return false
+	}
+	c.closingWindow = true
+	m.close()
+	return false
+}
+
+// hold shows m's pane beside the reader, once the message written
+// before, saved, has closed.
+func (c *Client) hold(m *composer) bool {
+	if prev := c.composer; prev != nil {
+		if gone := c.waiting; gone != nil {
+			gone.cancel()
+		}
+		c.waiting = m
+		prev.close()
+		return c.composer == m
+	}
+	c.composer = m
+	c.split = widget.NewPaned(widget.Row, c.reader.root, m.root)
+	c.split.SetPosition(c.cfg.px(composeReaderW))
+	c.readerSlot.Clear()
+	c.readerSlot.Append(c.split, true)
+	return true
+}
+
+// release takes m's pane away and shows the message waiting, if any.
+func (c *Client) release(m *composer) {
+	if c.composer != m {
+		return
+	}
+	c.composer, c.split = nil, nil
+	c.readerSlot.Clear()
+	c.readerSlot.Append(c.reader.root, true)
+	if next := c.waiting; next != nil {
+		c.waiting = nil
+		c.hold(next)
+		next.focusFirst()
+		return
+	}
+	c.focus(c.messages.list)
+	if c.closingWindow {
+		c.closingWindow = false
+		c.cfg.Host.CloseWindow()
+	}
 }
 
 type runner interface {
@@ -316,7 +373,8 @@ func (c *Client) sync() {
 	}
 }
 
-func (c *Client) compose(s Seed) { Compose(c.cfg, s, c.composed) }
+// compose writes the message s seeds in a pane beside the reader.
+func (c *Client) compose(s Seed) { openComposer(c.cfg, s, c, c.composed) }
 
 var webSchemes = []string{"http", "https"}
 

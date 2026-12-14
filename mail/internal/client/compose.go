@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -174,13 +173,23 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 	return p, nil
 }
 
+// composeSite is where a message is written: hold shows its pane, in
+// place of the message written before, and reports it shown; release
+// takes it away.
+type composeSite interface {
+	hold(m *composer) bool
+	release(m *composer)
+}
+
 type composer struct {
 	cfg        Config
 	ctx        context.Context
 	cancel     context.CancelFunc
 	after      func(text string)
-	win        ChildWindow
+	site       composeSite
 	root       *widget.Box
+	heading    *widget.Label
+	first      widget.Widget
 	from       *widget.Dropdown
 	to, cc     *widget.Entry
 	bcc        *widget.Entry
@@ -222,8 +231,10 @@ func (m *composer) life() context.Context { return m.ctx }
 
 func (m *composer) host() Host { return m.cfg.Host }
 
-func Compose(cfg Config, s Seed, after func(text string)) {
-	m := &composer{cfg: cfg, after: after}
+// openComposer writes the message s seeds at site, after told what
+// became of it.
+func openComposer(cfg Config, s Seed, site composeSite, after func(text string)) {
+	m := &composer{cfg: cfg, after: after, site: site}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx = ctx
 	m.cancel = func() {
@@ -288,7 +299,7 @@ func (m *composer) open(p prepared) {
 	m.subject.SetText(p.subject)
 	m.subject.OnChanged = func(s string) {
 		m.mark()
-		m.win.SetTitle(m.title())
+		m.heading.SetText(m.title())
 	}
 	m.text = widget.NewTextArea(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
 	m.text.SetWrap(true)
@@ -315,44 +326,53 @@ func (m *composer) open(p prepared) {
 	m.status.AddClass("mail-compose-status", css.DimLabel)
 	bar.Append(widget.NewSpacer(0, 0), true)
 	bar.AppendAligned(m.status, false, widget.AlignCenter)
+	m.heading = widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Title, 1)}, "", 0)
+	m.heading.AddClass("mail-compose-heading", css.Heading)
+	m.heading.SetEllipsize(widget.EllipsizeEnd)
+	m.heading.SetText(m.title())
 	m.files = widget.NewBox(widget.Row, th.Spacing, 0)
 	m.files.AddClass("mail-compose-attachments")
 	m.files.SetAccessibleName(t.Get("mail-attachments"))
 	scroll := widget.NewScroll(m.text)
 	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
 	form := widget.NewBox(widget.Column, th.Spacing, th.Padding)
+	form.Append(m.heading, false)
 	form.Append(fields, false)
 	form.Append(m.files, false)
 	form.Append(scroll, true)
 	m.root = widget.NewBox(widget.Column, 0, 0)
-	m.root.SetElement("window")
 	m.root.AddClass("mail-compose")
-	if m.cfg.Sheet != nil {
-		m.root.AttachStylesheet(m.cfg.Sheet)
-	}
 	m.root.Append(bar, false)
 	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
 	m.root.Append(form, true)
 	m.relistFiles()
-	win, err := m.cfg.Host.OpenWindow(WindowSpec{
-		Title: m.title(), Root: m.root, OnKey: keys.OnKey(m.cfg.KeySym, m.key), Closing: m.closing, Closed: m.cancel,
-	})
-	if err != nil {
-		m.cancel()
-		m.cfg.Log.Printf("mail: open the compose window: %v", err)
-		m.cfg.Host.Toast(locale.T().Get("mail-compose-failed"), nil)
-		return
-	}
-	m.win = win
 	m.unschedule()
 	m.saved = m.edits
-	first := widget.Widget(m.text)
+	m.first = m.text
 	if len(p.to) == 0 {
-		first = m.to
+		m.first = m.to
 	}
-	if err := win.Focus(first); err != nil {
-		m.cfg.Log.Printf("mail: focus the compose window: %v", err)
+	if m.site.hold(m) {
+		m.focusFirst()
 	}
+}
+
+// focusFirst puts the keyboard where writing the message starts: its
+// To field until it has a recipient, then its text.
+func (m *composer) focusFirst() { m.focus(m.first) }
+
+func (m *composer) focus(w widget.Widget) {
+	if err := m.cfg.Host.Focus(w); err != nil {
+		m.cfg.Log.Printf("mail: focus the message being written: %v", err)
+	}
+}
+
+func (m *composer) toast(text string) { m.cfg.Host.Toast(text, nil) }
+
+// closed is the message's pane gone: nothing it started goes on.
+func (m *composer) closed() {
+	m.cancel()
+	m.site.release(m)
 }
 
 func (m *composer) title() string {
@@ -405,7 +425,7 @@ func (m *composer) remove(i int) {
 }
 
 func (m *composer) attach() {
-	m.win.ChooseFiles(locale.T().Get("mail-compose-attach"), func(paths []string) {
+	m.cfg.Host.ChooseFiles(locale.T().Get("mail-compose-attach"), func(paths []string) {
 		off(m, func(context.Context) ([]attached, error) {
 			out := make([]attached, 0, len(paths))
 			for _, p := range paths {
@@ -430,7 +450,7 @@ func (m *composer) attach() {
 
 func (m *composer) fail(key string, err error) {
 	m.cfg.Log.Printf("mail: %v", err)
-	m.win.Toast(locale.T().Get(key))
+	m.toast(locale.T().Get(key))
 }
 
 type fieldError struct {
@@ -467,10 +487,8 @@ func (m *composer) draft() (mailapi.Draft, *fieldError) {
 
 func (m *composer) invalid(fe *fieldError) {
 	m.cfg.Log.Printf("mail: compose: %v", fe.err)
-	m.win.Toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get(fe.key))))
-	if err := m.win.Focus(fe.field); err != nil {
-		m.cfg.Log.Printf("mail: %v", err)
-	}
+	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get(fe.key))))
+	m.focus(fe.field)
 }
 
 type outgoing struct {
@@ -527,10 +545,8 @@ func (m *composer) send() {
 		return
 	}
 	if d := out.draft; len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
-		m.win.Toast(locale.T().Get("mail-compose-no-recipient"))
-		if err := m.win.Focus(m.to); err != nil {
-			m.cfg.Log.Printf("mail: %v", err)
-		}
+		m.toast(locale.T().Get("mail-compose-no-recipient"))
+		m.focus(m.to)
 		return
 	}
 	m.busy = true
@@ -557,7 +573,7 @@ func (m *composer) save() {
 	if !ok {
 		return
 	}
-	m.persist(out, func() { m.win.Toast(locale.T().Get("mail-compose-saved")) })
+	m.persist(out, func() { m.toast(locale.T().Get("mail-compose-saved")) })
 }
 
 // autosave saves the edits no draft holds yet, unless a send or save
@@ -621,7 +637,7 @@ func (m *composer) persist(out outgoing, then func()) {
 
 func (m *composer) finish(text string) {
 	m.saved = m.edits
-	m.win.Close()
+	m.closed()
 	m.after(text)
 }
 
@@ -648,7 +664,7 @@ func (m *composer) closing() bool {
 // askDiscard deletes the message and its draft once the user agrees.
 func (m *composer) askDiscard() {
 	t := locale.T()
-	m.win.Confirm(Confirmation{
+	m.cfg.Host.Confirm(Confirmation{
 		Title: t.Get("mail-compose-discard-title"), Body: t.Get("mail-compose-discard-body"), Verb: t.Get("mail-compose-discard"),
 		Yes: m.discard,
 	})
@@ -667,17 +683,18 @@ func (m *composer) discard() {
 			}
 		})
 	}
-	m.win.Close()
+	m.closed()
 }
 
 // close closes the message once closing lets it.
 func (m *composer) close() {
 	if m.closing() {
-		m.win.Close()
+		m.closed()
 	}
 }
 
-func (m *composer) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
+// key acts on a key pressed while the keyboard is in the message.
+func (m *composer) key(sym xkb.Keysym, mods app.Mods) {
 	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
 	ctrl, ctrlShift := held == app.ModCtrl, held == app.ModCtrl|app.ModShift
 	switch {

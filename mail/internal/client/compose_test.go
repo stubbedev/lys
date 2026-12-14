@@ -145,39 +145,9 @@ func (f *fakeMail) Draft(_ context.Context, id int64) (mailapi.Resumed, error) {
 	return r, nil
 }
 
-type fakeWindow struct {
-	spec   WindowSpec
-	focus  widget.Widget
-	title  string
-	toasts []string
-	asked  []Confirmation
-	choose func(paths []string)
-	closed bool
-}
+func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { hs.chose = chose }
 
-func (w *fakeWindow) Focus(target widget.Widget) error {
-	w.focus = target
-	return nil
-}
-
-func (w *fakeWindow) SetTitle(title string) { w.title = title }
-
-func (w *fakeWindow) Toast(text string) { w.toasts = append(w.toasts, text) }
-
-func (w *fakeWindow) Confirm(q Confirmation) { w.asked = append(w.asked, q) }
-
-func (w *fakeWindow) ChooseFiles(_ string, chose func(paths []string)) { w.choose = chose }
-
-func (w *fakeWindow) Close() {
-	w.closed = true
-	w.spec.Closed()
-}
-
-func (hs *harness) OpenWindow(spec WindowSpec) (ChildWindow, error) {
-	w := &fakeWindow{spec: spec, title: spec.Title}
-	hs.windows = append(hs.windows, w)
-	return w, nil
-}
+func (hs *harness) CloseWindow() { hs.windowClosed = true }
 
 type composeView struct {
 	root    widget.Widget
@@ -186,23 +156,42 @@ type composeView struct {
 	bcc     *widget.Entry
 	subject *widget.Entry
 	text    *widget.TextArea
+	heading *widget.Label
 }
 
-func (hs *harness) window(t *testing.T) (*fakeWindow, composeView) {
+// composing is the message being written, in its pane beside the
+// reader.
+func (hs *harness) composing(t *testing.T) composeView {
 	t.Helper()
-	if len(hs.windows) == 0 {
-		t.Fatalf("no compose window opened; toasts %q", hs.toasts)
-	}
-	w := hs.windows[len(hs.windows)-1]
 	var v composeView
 	hs.run(func() {
-		entries := treetest.All[*widget.Entry](w.spec.Root)
-		if len(entries) != 4 {
-			t.Fatalf("%d entries in the compose window", len(entries))
+		m := hs.c.composer
+		if m == nil {
+			t.Fatalf("no message is being written; toasts %q", hs.toasts)
 		}
-		v = composeView{root: w.spec.Root, from: treetest.First[*widget.Dropdown](t, w.spec.Root), to: entries[0], cc: entries[1], bcc: entries[2], subject: entries[3], text: treetest.First[*widget.TextArea](t, w.spec.Root)}
+		if !treetest.Contains(hs.c.Root(), m.root) {
+			t.Fatal("the message being written is not in the window")
+		}
+		entries := treetest.All[*widget.Entry](m.root)
+		if len(entries) != 4 {
+			t.Fatalf("%d entries in the message being written", len(entries))
+		}
+		v = composeView{root: m.root, from: treetest.First[*widget.Dropdown](t, m.root), to: entries[0], cc: entries[1], bcc: entries[2], subject: entries[3], text: treetest.First[*widget.TextArea](t, m.root), heading: m.heading}
 	})
-	return w, v
+	return v
+}
+
+// closed reports the pane of v gone from the window.
+func (hs *harness) closed(v composeView) bool {
+	var gone bool
+	hs.run(func() { gone = !treetest.Contains(hs.c.Root(), v.root) })
+	return gone
+}
+
+func (hs *harness) heading(v composeView) string {
+	var text string
+	hs.run(func() { text = v.heading.Text() })
+	return text
 }
 
 func (v composeView) choose(i int) {
@@ -220,9 +209,9 @@ func (hs *harness) attachedNames(v composeView) []string {
 	return out
 }
 
-func (hs *harness) composeKey(w *fakeWindow, sym xkb.Keysym, mods app.Mods) {
+func (hs *harness) composeKey(v composeView, sym xkb.Keysym, mods app.Mods) {
 	hs.t.Helper()
-	hs.do(func() { w.spec.OnKey(&widget.Router{Root: w.spec.Root}, treetest.Code(sym), mods) })
+	hs.key(v.text, sym, mods)
 }
 
 var (
@@ -286,34 +275,34 @@ func TestANewMessageStartsFromTheFirstIdentityWithItsSignatureAndIsSent(t *testi
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	from, to, _, _, subject, text := fields(hs, m)
 	if from != identityLabel(work) || to != "" || subject != "" || text != "\n-- \nAda\nAnalyst\n" {
 		t.Fatalf("a new message: from %q to %q subject %q text %q", from, to, subject, text)
 	}
-	if w.focus != widget.Widget(m.to) || w.title != locale.T().Get("mail-compose-title") {
-		t.Fatalf("focus %T, title %q", w.focus, w.title)
+	if hs.focus != widget.Widget(m.to) || hs.heading(m) != locale.T().Get("mail-compose-title") {
+		t.Fatalf("focus %T, title %q", hs.focus, hs.heading(m))
 	}
 	hs.do(func() {
 		m.to.SetText("Grace <grace@navy.example>, alan@example.net")
 		m.subject.SetText("Engines")
 		m.text.SetText("They run.\n" + m.text.Text())
 	})
-	if w.title != "Engines" {
-		t.Errorf("the window's title %q follows not the subject", w.title)
+	if hs.heading(m) != "Engines" {
+		t.Errorf("the window's title %q follows not the subject", hs.heading(m))
 	}
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
 	if len(sent) != 1 {
-		t.Fatalf("sent %d messages; window toasts %q", len(sent), w.toasts)
+		t.Fatalf("sent %d messages; window toasts %q", len(sent), hs.toasts)
 	}
 	d := sent[0].Draft
 	if d.Account != "work" || d.From != work.Address || !slices.Equal(d.To, []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}, {Addr: "alan@example.net"}}) ||
 		d.Subject != "Engines" || d.Text != "They run.\n\n-- \nAda\nAnalyst\n" || d.Reply != 0 || d.Replaces != 0 {
 		t.Fatalf("sent %+v", d)
 	}
-	if !w.closed || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-sent") {
-		t.Fatalf("closed %t, toasts %q", w.closed, hs.toasts)
+	if !hs.closed(m) || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-sent") {
+		t.Fatalf("closed %t, toasts %q", hs.closed(m), hs.toasts)
 	}
 }
 
@@ -321,22 +310,22 @@ func TestWhatCannotBeSentStaysOpenWithWhy(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
-	if got := w.toasts; len(got) != 1 || got[0] != locale.T().Get("mail-compose-no-recipient") || w.focus != widget.Widget(m.to) {
-		t.Fatalf("sending to nobody: toasts %q, focus %T", got, w.focus)
+	m := hs.composing(t)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
+	if got := hs.toasts; len(got) != 1 || got[0] != locale.T().Get("mail-compose-no-recipient") || hs.focus != widget.Widget(m.to) {
+		t.Fatalf("sending to nobody: toasts %q, focus %T", got, hs.focus)
 	}
 	hs.do(func() { m.cc.SetText("grace@navy.example, not an address") })
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	want := locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get("mail-field-cc")))
-	if got := w.toasts[len(w.toasts)-1]; got != want || w.focus != widget.Widget(m.cc) {
-		t.Fatalf("a bad Cc: toast %q, want %q, focus %T", got, want, w.focus)
+	if got := hs.toasts[len(hs.toasts)-1]; got != want || hs.focus != widget.Widget(m.cc) {
+		t.Fatalf("a bad Cc: toast %q, want %q, focus %T", got, want, hs.focus)
 	}
 	hs.do(func() { m.cc.SetText("grace@navy.example") })
 	hs.mail.set(func() { hs.mail.composing.sendErr = errors.New("the server refused the login") })
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
-	if got := w.toasts[len(w.toasts)-1]; got != locale.T().Get("mail-compose-send-failed") || w.closed {
-		t.Fatalf("a refused send: toast %q, closed %t", got, w.closed)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
+	if got := hs.toasts[len(hs.toasts)-1]; got != locale.T().Get("mail-compose-send-failed") || hs.closed(m) {
+		t.Fatalf("a refused send: toast %q, closed %t", got, hs.closed(m))
 	}
 	if len(hs.mail.called("Send")) != 1 {
 		t.Fatalf("send calls %v", hs.mail.called("Send"))
@@ -348,16 +337,16 @@ func TestAReplyGoesToTheSenderQuotedFromTheIdentityItWasAddressedTo(t *testing.T
 	hs.start()
 	hs.showMessage(t, "Re: Compilers")
 	hs.key(nil, 'r', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	from, to, cc, _, subject, text := fields(hs, m)
 	wantText := "\n\n" + attribution(hs.mail.composing.envelopes[3], hs.c.cfg.Zone) + "\n> Will it run?\n>> earlier\n>\n> Grace\n\n-- \nThe list\n"
 	if from != identityLabel(lists) || to != "Grace <grace@navy.example>" || cc != "" || subject != "Re: Compilers" || text != wantText {
 		t.Fatalf("reply: from %q to %q cc %q subject %q text %q, want text %q", from, to, cc, subject, text, wantText)
 	}
-	if w.focus != widget.Widget(m.text) {
-		t.Fatalf("a reply's focus %T, want the text", w.focus)
+	if hs.focus != widget.Widget(m.text) {
+		t.Fatalf("a reply's focus %T, want the text", hs.focus)
 	}
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if sent := hs.mail.compose().sent; len(sent) != 1 || sent[0].Reply != 3 || sent[0].From != lists.Address {
 		t.Fatalf("sent %+v", sent)
 	}
@@ -368,7 +357,7 @@ func TestReplyAllAddsEveryoneButMe(t *testing.T) {
 	hs.start()
 	hs.showMessage(t, "Re: Compilers")
 	hs.key(nil, 'r', app.ModCtrl|app.ModShift)
-	_, m := hs.window(t)
+	m := hs.composing(t)
 	_, to, cc, _, _, _ := fields(hs, m)
 	if to != "Grace <grace@navy.example>" || cc != "alan@example.net, linus@kernel.example" {
 		t.Fatalf("reply all: to %q cc %q", to, cc)
@@ -380,7 +369,7 @@ func TestAForwardCarriesTheTextAndTheAttachments(t *testing.T) {
 	hs.start()
 	hs.showMessage(t, "Re: Compilers")
 	hs.key(nil, 'l', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	_, to, _, _, subject, text := fields(hs, m)
 	if to != "" || subject != "Fwd: Re: Compilers" || !strings.Contains(text, locale.T().Get("mail-forward-header")) || !strings.Contains(text, "Will it run?\n> earlier") {
 		t.Fatalf("forward: to %q subject %q text %q", to, subject, text)
@@ -389,7 +378,7 @@ func TestAForwardCarriesTheTextAndTheAttachments(t *testing.T) {
 		t.Fatalf("forwarded attachments %q", got)
 	}
 	hs.do(func() { m.to.SetText("alan@example.net") })
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	if sent := hs.mail.compose().sent; len(sent) != 1 || !slices.Equal(sent[0].Parts, []mailapi.Part{{Message: 3, Part: "2"}}) || sent[0].Reply != 0 {
 		t.Fatalf("sent %+v", sent)
 	}
@@ -399,7 +388,7 @@ func TestChangingTheIdentitySwapsTheSignature(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	_, m := hs.window(t)
+	m := hs.composing(t)
 	hs.do(func() {
 		m.text.SetText("Hello\n" + m.text.Text())
 		m.choose(1)
@@ -417,25 +406,25 @@ func TestAttachedFilesGoOutWithTheirNamesTypesAndBytes(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
-	hs.composeKey(w, 'a', app.ModCtrl|app.ModShift)
-	if w.choose == nil {
+	m := hs.composing(t)
+	hs.composeKey(m, 'a', app.ModCtrl|app.ModShift)
+	if hs.chose == nil {
 		t.Fatal("Ctrl+Shift+A chose no file")
 	}
 	path := filepath.Join(t.TempDir(), "plan.txt")
 	if err := os.WriteFile(path, []byte("the plan\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hs.do(func() { w.choose([]string{path}) })
+	hs.do(func() { hs.chose([]string{path}) })
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") {
 		t.Fatalf("attached %q", got)
 	}
-	hs.do(func() { w.choose([]string{filepath.Join(t.TempDir(), "gone")}) })
-	if got := hs.attachedNames(m); len(got) != 1 || w.toasts[len(w.toasts)-1] != locale.T().Get("mail-compose-attach-failed") {
-		t.Fatalf("attaching a missing file: %q, toasts %q", got, w.toasts)
+	hs.do(func() { hs.chose([]string{filepath.Join(t.TempDir(), "gone")}) })
+	if got := hs.attachedNames(m); len(got) != 1 || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-attach-failed") {
+		t.Fatalf("attaching a missing file: %q, toasts %q", got, hs.toasts)
 	}
 	hs.do(func() { m.to.SetText("grace@navy.example") })
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
 	if len(sent) != 1 || len(sent[0].files) != 1 || sent[0].files[0] != (sentFile{name: "plan.txt", media: "text/plain", data: "the plan\n"}) {
 		t.Fatalf("sent %+v", sent)
@@ -457,16 +446,16 @@ func TestAFileThatCannotBeOpenedIsNotSentAndTheMessageStaysOpen(t *testing.T) {
 	hs.do(func() { hs.c.cfg.Files = unopenable{} })
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
-	hs.composeKey(w, 'a', app.ModCtrl|app.ModShift)
-	hs.do(func() { w.choose([]string{"/picked/plan.txt"}) })
+	m := hs.composing(t)
+	hs.composeKey(m, 'a', app.ModCtrl|app.ModShift)
+	hs.do(func() { hs.chose([]string{"/picked/plan.txt"}) })
 	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") {
 		t.Fatalf("attached %q", got)
 	}
 	hs.do(func() { m.to.SetText("grace@navy.example") })
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
-	if sent := hs.mail.compose().sent; len(sent) != 0 || w.closed || w.toasts[len(w.toasts)-1] != locale.T().Get("mail-compose-send-failed") {
-		t.Fatalf("sent %+v, closed %t, toasts %q", sent, w.closed, w.toasts)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
+	if sent := hs.mail.compose().sent; len(sent) != 0 || hs.closed(m) || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-send-failed") {
+		t.Fatalf("sent %+v, closed %t, toasts %q", sent, hs.closed(m), hs.toasts)
 	}
 }
 
@@ -485,7 +474,7 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	hs.start()
 	hs.pickSource(t, FolderOf("work", "Drafts"))
 	hs.do(func() { hs.c.messages.activated(0) })
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	from, to, _, bcc, subject, text := fields(hs, m)
 	if from != identityLabel(lists) || to != "grace@navy.example" || bcc != "alan@example.net" || subject != "Half a thought" || text != "So far\n" {
 		t.Fatalf("resumed: from %q to %q bcc %q subject %q text %q", from, to, bcc, subject, text)
@@ -497,10 +486,10 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	if err := os.WriteFile(path, []byte("more"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hs.composeKey(w, 'a', app.ModCtrl|app.ModShift)
-	hs.do(func() { w.choose([]string{path}) })
-	hs.composeKey(w, 's', app.ModCtrl)
-	hs.composeKey(w, 's', app.ModCtrl)
+	hs.composeKey(m, 'a', app.ModCtrl|app.ModShift)
+	hs.do(func() { hs.chose([]string{path}) })
+	hs.composeKey(m, 's', app.ModCtrl)
+	hs.composeKey(m, 's', app.ModCtrl)
 	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft Half a thought 7", "SaveDraft Half a thought 901"}) {
 		t.Fatalf("saves %v", got)
 	}
@@ -511,12 +500,12 @@ func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	if len(saved[1].files) != 0 || !slices.Equal(saved[1].Parts, []mailapi.Part{{Message: 901, Part: "2"}, {Message: 901, Part: "3"}}) {
 		t.Fatalf("the second save carries %d files and the parts %+v", len(saved[1].files), saved[1].Parts)
 	}
-	if w.closed || w.toasts[len(w.toasts)-1] != locale.T().Get("mail-compose-saved") {
-		t.Fatalf("closed %t toasts %q", w.closed, w.toasts)
+	if hs.closed(m) || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-saved") {
+		t.Fatalf("closed %t toasts %q", hs.closed(m), hs.toasts)
 	}
-	hs.composeKey(w, xkb.KeyEscape, 0)
-	if !w.closed || len(w.asked) != 0 {
-		t.Fatalf("closing a saved draft: closed %t, asked %d", w.closed, len(w.asked))
+	hs.composeKey(m, xkb.KeyEscape, 0)
+	if !hs.closed(m) || len(hs.asked) != 0 {
+		t.Fatalf("closing a saved draft: closed %t, asked %d", hs.closed(m), len(hs.asked))
 	}
 }
 
@@ -534,7 +523,7 @@ func TestAMessageSavesItselfAfterAnEditAndOnlyThen(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	_, m := hs.window(t)
+	m := hs.composing(t)
 	hs.elapse()
 	if got := hs.mail.called("SaveDraft"); len(got) != 0 {
 		t.Fatalf("an untouched message saved %v", got)
@@ -559,11 +548,11 @@ func TestClosingAChangedMessageSavesItFirst(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	hs.do(func() { m.subject.SetText("x") })
-	hs.composeKey(w, 'w', app.ModCtrl)
-	if !w.closed || len(w.asked) != 0 {
-		t.Fatalf("Ctrl+W on a changed message: closed %t, asked %d", w.closed, len(w.asked))
+	hs.composeKey(m, 'w', app.ModCtrl)
+	if !hs.closed(m) || len(hs.asked) != 0 {
+		t.Fatalf("Ctrl+W on a changed message: closed %t, asked %d", hs.closed(m), len(hs.asked))
 	}
 	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft x 0"}) {
 		t.Fatalf("closing saved %v, want the draft", got)
@@ -574,20 +563,20 @@ func TestAMessageWithAnUnreadableAddressIsNotSavedAndClosingItAsks(t *testing.T)
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	hs.do(func() { m.to.SetText("grace@navy.example, not an address") })
 	hs.elapse()
-	if got := hs.mail.called("SaveDraft"); len(got) != 0 || len(w.toasts) != 0 {
-		t.Fatalf("a half-typed address saved %v and toasted %q", got, w.toasts)
+	if got := hs.mail.called("SaveDraft"); len(got) != 0 || len(hs.toasts) != 0 {
+		t.Fatalf("a half-typed address saved %v and toasted %q", got, hs.toasts)
 	}
 	var allowed bool
-	hs.run(func() { allowed = w.spec.Closing() })
-	if allowed || len(w.asked) != 1 {
-		t.Fatalf("closing it: allowed %t, asked %d", allowed, len(w.asked))
+	hs.run(func() { allowed = hs.c.Closing() })
+	if allowed || len(hs.asked) != 1 {
+		t.Fatalf("closing it: allowed %t, asked %d", allowed, len(hs.asked))
 	}
-	hs.do(w.asked[0].Yes)
-	if !w.closed || len(hs.mail.called("SaveDraft"))+len(hs.mail.called("Delete")) != 0 {
-		t.Fatalf("discarding it: closed %t, calls %v", w.closed, hs.mail.calls)
+	hs.do(hs.asked[0].Yes)
+	if !hs.closed(m) || len(hs.mail.called("SaveDraft"))+len(hs.mail.called("Delete")) != 0 {
+		t.Fatalf("discarding it: closed %t, calls %v", hs.closed(m), hs.mail.calls)
 	}
 }
 
@@ -595,16 +584,16 @@ func TestDiscardingAMessageDeletesItsDraft(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	hs.do(func() { m.subject.SetText("Never mind") })
 	hs.elapse()
 	hs.do(func() { treetest.Button(t, m.root, locale.T().Get("mail-compose-discard")).OnClick() })
-	if len(w.asked) != 1 || w.closed {
-		t.Fatalf("discard: asked %d, closed %t", len(w.asked), w.closed)
+	if len(hs.asked) != 1 || hs.closed(m) {
+		t.Fatalf("discard: asked %d, closed %t", len(hs.asked), hs.closed(m))
 	}
-	hs.do(w.asked[0].Yes)
-	if !w.closed || !slices.Equal(hs.mail.called("Delete"), []string{"Delete [901]"}) {
-		t.Fatalf("discarding: closed %t, deleted %v", w.closed, hs.mail.called("Delete"))
+	hs.do(hs.asked[0].Yes)
+	if !hs.closed(m) || !slices.Equal(hs.mail.called("Delete"), []string{"Delete [901]"}) {
+		t.Fatalf("discarding: closed %t, deleted %v", hs.closed(m), hs.mail.called("Delete"))
 	}
 }
 
@@ -612,8 +601,8 @@ func TestWithoutAnAccountNoMessageCanBeWritten(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	if len(hs.windows) != 0 || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-no-account") {
-		t.Fatalf("windows %d, toasts %q", len(hs.windows), hs.toasts)
+	if hs.c.composer != nil || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-no-account") {
+		t.Fatalf("writing %t, toasts %q", hs.c.composer != nil, hs.toasts)
 	}
 	if got := hs.logged.String(); got != "mail: compose: "+errNoIdentity.Error()+"\n" {
 		t.Fatalf("logged %q, want why no message can be written", got)
@@ -631,10 +620,10 @@ func TestAMailtoSeedsTheMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs.do(func() { Compose(hs.c.cfg, NewMessage(m), func(string) {}) })
-	w, c := hs.window(t)
-	if w.focus != widget.Widget(c.text) {
-		t.Fatalf("a message with its recipient starts in %T, not the text", w.focus)
+	hs.do(func() { hs.c.compose(NewMessage(m)) })
+	c := hs.composing(t)
+	if hs.focus != widget.Widget(c.text) {
+		t.Fatalf("a message with its recipient starts in %T, not the text", hs.focus)
 	}
 	_, to, cc, _, subject, text := fields(hs, c)
 	if to != "grace@navy.example" || cc != "alan@example.net" || subject != "Engines" || text != "Hi\n\n-- \nAda\nAnalyst\n" {
@@ -659,7 +648,7 @@ func TestARecipientCompletesFromTheStoresAddresses(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
-	_, m := hs.window(t)
+	m := hs.composing(t)
 	hs.do(func() { m.to.SetText("alan@example.net, gr") })
 	var got []string
 	hs.do(func() { got = m.to.Completion(m.to.Text()) })
@@ -673,5 +662,100 @@ func TestARecipientCompletesFromTheStoresAddresses(t *testing.T) {
 	}
 	if got := m.bcc.Completion(" , "); got != nil {
 		t.Fatalf("no term completed to %q", got)
+	}
+}
+
+func TestANewMessageOpensBesideTheReaderAndLeavesItWhenClosed(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.showMessage(t, "Re: Compilers")
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	reading := func() bool {
+		var in bool
+		hs.run(func() { in = treetest.Contains(hs.c.Root(), hs.c.reader.root) })
+		return in
+	}
+	if !reading() {
+		t.Fatal("writing a message took the reader away")
+	}
+	hs.composeKey(m, xkb.KeyEscape, 0)
+	if !hs.closed(m) || !reading() || hs.focus != widget.Widget(hs.c.messages.list) {
+		t.Fatalf("closing it: gone %t, reading %t, focus %T", hs.closed(m), reading(), hs.focus)
+	}
+	if hs.windowClosed {
+		t.Fatal("closing the message closed the window")
+	}
+}
+
+func TestKeysInTheMessageListLeaveTheMessageBeingWrittenOpen(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.key(hs.c.messages.list, xkb.KeyEscape, 0)
+	hs.key(hs.c.messages.list, 'w', app.ModCtrl)
+	if hs.closed(m) {
+		t.Fatal("a key in the message list closed the message being written")
+	}
+}
+
+func TestAnotherMessageSavesTheOneBeingWrittenAndTakesItsPlace(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	first := hs.composing(t)
+	hs.do(func() { first.subject.SetText("First") })
+	hs.key(nil, 'n', app.ModCtrl)
+	second := hs.composing(t)
+	if second.root == first.root || !hs.closed(first) {
+		t.Fatal("the second message did not take the first's place")
+	}
+	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft First 0"}) {
+		t.Fatalf("saves %v, want the first message saved", got)
+	}
+	if hs.focus != widget.Widget(second.to) {
+		t.Fatalf("focus %T, want the second message's To", hs.focus)
+	}
+}
+
+func TestAnotherMessageWaitsWhileTheOneBeingWrittenCannotBeSaved(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	first := hs.composing(t)
+	hs.do(func() { first.to.SetText("not an address") })
+	hs.key(nil, 'n', app.ModCtrl)
+	if hs.closed(first) || len(hs.asked) != 1 {
+		t.Fatalf("a message no draft can hold: gone %t, asked %d", hs.closed(first), len(hs.asked))
+	}
+	hs.do(hs.asked[0].Yes)
+	second := hs.composing(t)
+	if second.root == first.root || !hs.closed(first) || len(hs.mail.called("SaveDraft")) != 0 {
+		t.Fatalf("after discarding the first: replaced %t, saves %v", second.root != first.root, hs.mail.called("SaveDraft"))
+	}
+}
+
+func TestClosingTheWindowSavesTheMessageBeingWrittenFirst(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	var allowed bool
+	hs.run(func() { allowed = hs.c.Closing() })
+	if !allowed {
+		t.Fatal("a window writing nothing did not close")
+	}
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.run(func() { allowed = hs.c.Closing() })
+	if !allowed {
+		t.Fatal("a window writing an untouched message did not close")
+	}
+	hs.do(func() { m.subject.SetText("Later") })
+	hs.do(func() { allowed = hs.c.Closing() })
+	if allowed || !hs.windowClosed || len(hs.asked) != 0 {
+		t.Fatalf("closing with a changed message: allowed at once %t, closed after %t, asked %d", allowed, hs.windowClosed, len(hs.asked))
+	}
+	if got := hs.mail.called("SaveDraft"); !slices.Equal(got, []string{"SaveDraft Later 0"}) {
+		t.Fatalf("saves %v, want the message saved before the window closed", got)
 	}
 }

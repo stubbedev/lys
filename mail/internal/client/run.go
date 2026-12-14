@@ -141,7 +141,6 @@ func Run(mode Mode, uri string) error {
 		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
 	defer w.close()
-	h.opened = w.opened
 	h.main = func() error { return w.show(func(*Client) {}, "") }
 	w.release = application.Hold()
 	if err := w.start(mode, inv); err != nil {
@@ -183,6 +182,7 @@ func (w *window) show(do func(*Client), token string) error {
 		if err != nil {
 			return fmt.Errorf("mail: window: %w", err)
 		}
+		win.SetCloseRequest(c.Closing)
 		w.host.win, w.client = win, c
 		c.Start(Unified())
 		w.opened()
@@ -202,8 +202,7 @@ func (w *window) start(mode Mode, inv app.Invocation) error {
 	case err != nil:
 		return fmt.Errorf("mail: %w", err)
 	case compose:
-		w.compose(NewMessage(m), inv.Token)
-		return nil
+		return w.compose(NewMessage(m), inv.Token)
 	case mode == Service || slices.Contains(inv.Args, ServiceArg):
 		return nil
 	default:
@@ -211,14 +210,18 @@ func (w *window) start(mode Mode, inv app.Invocation) error {
 	}
 }
 
-func (w *window) compose(s Seed, token string) {
-	w.host.token = token
-	after := func(text string) {
-		if w.client != nil {
-			w.client.composed(text)
-		}
+// compose writes the message s seeds in the main window, opened for
+// it if it was not.
+func (w *window) compose(s Seed, token string) error {
+	return w.show(func(c *Client) { c.compose(s) }, token)
+}
+
+// composeFor composes for a request over the bus, which has no one to
+// tell of a failure but the log.
+func (w *window) composeFor(s Seed, token string) {
+	if err := w.compose(s, token); err != nil {
+		log.Printf("mail: %v", err)
 	}
-	Compose(w.cfg, s, after)
 }
 
 func (w *window) opened() {
@@ -248,12 +251,12 @@ func (a appHost) Compose(c clientbus.Composition, token string) error {
 	if err != nil {
 		return err
 	}
-	a.w.app.Invoke(func() { a.w.compose(NewMessageWith(mailto.Mail{To: c.To}, files), token) })
+	a.w.app.Invoke(func() { a.w.composeFor(NewMessageWith(mailto.Mail{To: c.To}, files), token) })
 	return nil
 }
 
 func (a appHost) Answer(how mailapi.Answer, env mailapi.Envelope, token string) {
-	a.w.app.Invoke(func() { a.w.compose(Answering(how, env.ID), token) })
+	a.w.app.Invoke(func() { a.w.composeFor(Answering(how, env.ID), token) })
 }
 
 func (a appHost) Show(env mailapi.Envelope, token string) {
@@ -312,15 +315,13 @@ func follow(conn *dbus.Conn, w *window) (stop func()) {
 }
 
 type host struct {
-	app    *app.Application
-	win    *app.Window
-	look   *quicklook.QuickLook
-	work   sync.WaitGroup
-	theme  *apptheme.Theme
-	font   render.Font
-	opened func()
-	main   func() error
-	token  string
+	app   *app.Application
+	win   *app.Window
+	look  *quicklook.QuickLook
+	work  sync.WaitGroup
+	theme *apptheme.Theme
+	font  render.Font
+	main  func() error
 }
 
 func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
@@ -434,46 +435,10 @@ func (h *host) OpenURI(uri string) {
 
 func (h *host) QuickLook(path string) { h.look.Open(quicklook.Item{Path: path}, quicklook.Look{}) }
 
-const composeWidth, composeHeight = 760, 640
-
-func (h *host) OpenWindow(spec WindowSpec) (ChildWindow, error) {
-	win, err := h.app.NewWindow(app.WindowConfig{
-		Title: spec.Title, AppID: mailapi.AppID, Width: composeWidth, Height: composeHeight,
-		Root: spec.Root, Background: h.theme.RenderPalette().Surface, OnKey: spec.OnKey, OnClosed: spec.Closed,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("mail: compose window: %w", err)
-	}
-	win.SetCloseRequest(spec.Closing)
-	if h.token != "" {
-		win.Activate(h.token)
-		h.token = ""
-	}
-	h.opened()
-	return &composeWindow{h: h, win: win}, nil
-}
-
-type composeWindow struct {
-	h   *host
-	win *app.Window
-}
-
-func (c *composeWindow) Focus(w widget.Widget) error { return c.win.SetFocus(w) }
-
-func (c *composeWindow) SetTitle(title string) { c.win.SetTitle(title) }
-
-func (c *composeWindow) Close() { c.win.Close() }
-
-func (c *composeWindow) Toast(text string) {
-	if _, err := c.h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: c.win, CloseOnPress: true}); err != nil {
-		log.Printf("mail: toast %q: %v", text, err)
-	}
-}
-
-func (c *composeWindow) Confirm(q Confirmation) { confirm(c.h.app, c.win, q) }
-
-func (c *composeWindow) ChooseFiles(title string, chose func(paths []string)) {
-	if _, err := c.h.app.OpenFilesDialog(c.win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
+func (h *host) ChooseFiles(title string, chose func(paths []string)) {
+	if _, err := h.app.OpenFilesDialog(h.win, app.FileDialogConfig{Title: title, OnOpen: chose}); err != nil {
 		log.Printf("mail: choose files: %v", err)
 	}
 }
+
+func (h *host) CloseWindow() { h.win.Close() }

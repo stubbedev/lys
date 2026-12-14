@@ -284,14 +284,14 @@ func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
 		t.Fatalf("the web link opened %q", hs.uris)
 	}
 	click(2)
-	if len(hs.uris) != 1 || len(hs.windows) != 0 {
-		t.Errorf("a link within the message opened %q and %d windows", hs.uris[1:], len(hs.windows))
+	if len(hs.uris) != 1 || hs.c.composer != nil {
+		t.Errorf("a link within the message opened %q, and a message to write %t", hs.uris[1:], hs.c.composer != nil)
 	}
 	if !strings.Contains(hs.logged.String(), "#notes") {
 		t.Errorf("logged %q, want the link that was not followed", hs.logged.String())
 	}
 	click(1)
-	_, c := hs.window(t)
+	c := hs.composing(t)
 	_, to, _, _, subject, _ := fields(hs, c)
 	if to != "grace@navy.example" || subject != "Engines" {
 		t.Errorf("the mailto: link starts a message to %q about %q", to, subject)

@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -262,30 +263,31 @@ type shortcutSheet struct {
 }
 
 type harness struct {
-	t       *testing.T
-	c       *Client
-	logged  *logtest.Log
-	mail    *fakeMail
-	shelf   *shelf.Shelf
-	focus   widget.Widget
-	title   string
-	toasts  []string
-	undo    func()
-	asked   []Confirmation
-	choice  *choice
-	sheets  []shortcutSheet
-	opened  []string
-	looked  []string
-	uris    []string
-	mime    *mime.Database
-	queue   chan func()
-	qmu     sync.Mutex
-	stopped bool
-	drained chan struct{}
-	running atomic.Int64
-	started atomic.Int64
-	work    sync.WaitGroup
-	windows []*fakeWindow
+	t            *testing.T
+	c            *Client
+	logged       *logtest.Log
+	mail         *fakeMail
+	shelf        *shelf.Shelf
+	focus        widget.Widget
+	title        string
+	toasts       []string
+	undo         func()
+	asked        []Confirmation
+	choice       *choice
+	sheets       []shortcutSheet
+	opened       []string
+	looked       []string
+	uris         []string
+	mime         *mime.Database
+	queue        chan func()
+	qmu          sync.Mutex
+	stopped      bool
+	drained      chan struct{}
+	running      atomic.Int64
+	started      atomic.Int64
+	work         sync.WaitGroup
+	chose        func(paths []string)
+	windowClosed bool
 	// autosaves are the autosaves due once elapse lets the time pass.
 	autosaves []func()
 }
@@ -486,6 +488,7 @@ func (hs *harness) pickSource(t *testing.T, s Source) {
 func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 	hs.t.Helper()
 	hs.do(func() {
+		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowWidth, H: windowHeight})
 		r := &widget.Router{Root: hs.c.Root()}
 		if focus != nil {
 			if err := r.SetFocus(focus); err != nil {

@@ -87,6 +87,10 @@ func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 
 func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	focused := r.Focused()
+	if m := c.composer; m != nil && widget.DescendsFrom(focused, m.root) {
+		m.key(sym, mods)
+		return
+	}
 	if widget.Editable(focused) {
 		return
 	}

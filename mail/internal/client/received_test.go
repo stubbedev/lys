@@ -30,7 +30,7 @@ func incoming(t *testing.T, name, media string, data []byte) clientbus.Incoming 
 	return clientbus.Incoming{Name: name, Type: media, Data: f}
 }
 
-func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheWindow(t *testing.T) {
+func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheMessage(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	hs.start()
 	files, err := Receive(hs.shelf, OSFiles{MIME: hs.mime}, []clientbus.Incoming{incoming(t, "plan.txt", "", []byte("the plan\n")), incoming(t, "data.bin", "application/x-thing", []byte{1, 2})})
@@ -38,13 +38,13 @@ func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheWindow(t *tes
 		t.Fatal(err)
 	}
 	hs.do(func() {
-		Compose(hs.c.cfg, NewMessageWith(mailto.Mail{To: []mailapi.Address{{Addr: "grace@navy.example"}}}, files), func(string) {})
+		hs.c.compose(NewMessageWith(mailto.Mail{To: []mailapi.Address{{Addr: "grace@navy.example"}}}, files))
 	})
-	w, m := hs.window(t)
+	m := hs.composing(t)
 	if got := hs.attachedNames(m); len(got) != 2 || !strings.HasPrefix(got[0], "plan.txt (") || !strings.HasPrefix(got[1], "data.bin (") {
 		t.Fatalf("attached %q", got)
 	}
-	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	hs.composeKey(m, xkb.KeyReturn, app.ModCtrl)
 	sent := hs.mail.compose().sent
 	if len(sent) != 1 || len(sent[0].files) != 2 ||
 		sent[0].files[0] != (sentFile{name: "plan.txt", media: "text/plain", data: "the plan\n"}) ||
@@ -54,7 +54,7 @@ func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheWindow(t *tes
 	hs.settle()
 	for _, f := range files {
 		if _, err := os.Stat(f.Path); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s stays on the shelf after the window closed: %v", f.Path, err)
+			t.Errorf("%s stays on the shelf after the message was sent: %v", f.Path, err)
 		}
 	}
 }
