@@ -13844,7 +13844,8 @@
       "lib/third_party/godbus",
       "mail/mailapi",
       "mail/shelf",
-      "shell/internal/desktopnotify"
+      "shell/internal/desktopnotify",
+      "shell/service/notifications"
     ],
     "external": [
       "cmp",
@@ -15515,6 +15516,7 @@
       "desktop/shell/widgets",
       "desktop/styling",
       "desktop/thumbnail",
+      "lib/atomicfile",
       "lib/render",
       "lib/wmipc",
       "lib/xkb",
@@ -15530,8 +15532,11 @@
       "errors",
       "fmt",
       "image",
+      "io",
       "log",
       "math",
+      "os",
+      "path/filepath",
       "slices",
       "time"
     ],
@@ -15555,8 +15560,6 @@
       "bytes",
       "image/color",
       "image/png",
-      "os",
-      "path/filepath",
       "strings",
       "sync",
       "testing"
