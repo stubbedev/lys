@@ -15,7 +15,8 @@
 // as lys-mail's Display makes it safe to show and lys-docthumb draws
 // it, so no message HTML is read in the shell's process: its remote
 // pictures behind a Show Pictures banner, its attachments with their
-// sizes, each shown in the message's place until Escape goes back, and
+// sizes, each shown in the message's place until Escape goes back,
+// opened in its default app or saved where MailDeps.SaveAs asks, and
 // Reply, Reply All, Forward, Archive, Move to Trash, Mark Read or
 // Unread and Open in Mail above it. Archive and trash step on to the
 // next item and toast an Undo. Over a file it offers Send by Mail. None
@@ -209,6 +210,10 @@ type MailDeps struct {
 	// MarksRead reports whether showing an unread message marks it read;
 	// nil never does, as peeking is not reading it.
 	MarksRead func() bool
+	// SaveAs asks the user, in a dialog titled title, where to save a
+	// file named name and hands chosen the path picked, on the loop,
+	// nothing on a cancel; nil offers no Save on an attachment.
+	SaveAs func(title, name string, chosen func(path string))
 }
 
 // ForApp is Quick Look with d's font, scale and mimetype database on

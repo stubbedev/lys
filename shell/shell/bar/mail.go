@@ -232,9 +232,9 @@ func quicklookMessages(list []mailapi.Summary) []quicklook.Message {
 // quickLookMail is what Quick Look shows lys-mail's messages and acts
 // on them through: m's bus and shelf, reachable while svc reads
 // lys-mail, activation tokens minted from a's presses, a's
-// toasts with Undo, and the mail module's quick-look-marks-read; the
-// zero MailDeps without m or svc.
-func quickLookMail(a *app.Application, m *mailbox, svc *mail.Service, cfg func() *config.Config) quicklook.MailDeps {
+// toasts with Undo, the mail module's quick-look-marks-read, and saves'
+// file chooser for an attachment; the zero MailDeps without m or svc.
+func quickLookMail(a *app.Application, m *mailbox, svc *mail.Service, cfg func() *config.Config, saves *saveDialog) quicklook.MailDeps {
 	if m == nil || svc == nil {
 		return quicklook.MailDeps{}
 	}
@@ -243,5 +243,6 @@ func quickLookMail(a *app.Application, m *mailbox, svc *mail.Service, cfg func()
 		Token:     func(then func(string)) { notifyui.WithActivationToken(notifyui.Minter(a), then) },
 		Toast:     func(text string, undo func()) { mailToast(a, text, undo) },
 		MarksRead: func() bool { return cfg().Mail.QuickLookMarksRead },
+		SaveAs:    saves.saveAs(a),
 	}
 }

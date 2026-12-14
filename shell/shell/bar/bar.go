@@ -749,14 +749,15 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load)}
+	saves := newSaveDialog()
+	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load, saves)}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
 	s.down.addAsync(func() func() { return serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)) })
 	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland}.FocusedOutput
 	s.down.addAsync(func() func() {
-		return servePortalHosts(s.session, ui, focused, s.systemUp.Load)
+		return servePortalHosts(s.session, ui, saves, focused, s.systemUp.Load)
 	})
 	baseCtx.Screenshot = captureSvc.trigger
 	baseCtx.ReadScreen = captureSvc.read

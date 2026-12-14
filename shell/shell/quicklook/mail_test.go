@@ -313,3 +313,68 @@ func TestLookingAtABurstStepsThroughItInItsOrder(t *testing.T) {
 		t.Fatal("an empty list opened Quick Look")
 	}
 }
+
+func TestAnAttachmentIsSavedWhereTheUserChoseAndSaid(t *testing.T) {
+	m := newMailHarness(t, true)
+	var asked []string
+	dest := filepath.Join(t.TempDir(), "kept.bin")
+	m.q.d.Mail.SaveAs = func(title, name string, chosen func(string)) {
+		asked = append(asked, title+"|"+name)
+		chosen(dest)
+	}
+	m.openMessage(Message{ID: 7, Subject: "Lunch"})
+	save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
+	press(t, m.q.mail.files, save)
+	m.settle("the saved toast", func() bool { return len(m.toasts) == 1 })
+	if !slices.Equal(asked, []string{save + "|data.bin"}) {
+		t.Fatalf("asked %q, want the attachment's name", asked)
+	}
+	if want := i18n.T("quick-look-mail-attachment-saved", i18n.Str("name", "kept.bin")); m.toasts[0].text != want {
+		t.Fatalf("toasted %q, want %q", m.toasts[0].text, want)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil || string(got) != "\x00\x01\x02\x03" {
+		t.Fatalf("saved %q, %v; want the attachment's bytes", got, err)
+	}
+	m.settle("the shelved copy discarded", func() bool {
+		m.mail.mu.Lock()
+		defer m.mail.mu.Unlock()
+		return len(m.mail.discarded) > 0 && filepath.Base(m.mail.discarded[len(m.mail.discarded)-1]) == "data.bin"
+	})
+}
+
+func TestAnAttachmentNotSavedIsToastedAndACancelFetchesNothing(t *testing.T) {
+	m := newMailHarness(t, true)
+	dest := filepath.Join(t.TempDir(), "missing", "kept.bin")
+	cancel := true
+	m.q.d.Mail.SaveAs = func(_, _ string, chosen func(string)) {
+		if !cancel {
+			chosen(dest)
+		}
+	}
+	m.openMessage(Message{ID: 7, Subject: "Lunch"})
+	save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))
+	press(t, m.q.mail.files, save)
+	m.work.Wait()
+	m.pump()
+	if slices.Contains(m.mail.called(), "attachment 7 2") || len(m.toasts) != 0 {
+		t.Fatalf("a cancelled save fetched or toasted: %q, %+v", m.mail.called(), m.toasts)
+	}
+	cancel = false
+	press(t, m.q.mail.files, save)
+	m.settle("the failure toasted", func() bool { return len(m.toasts) == 1 })
+	if m.toasts[0].text != i18n.T("quick-look-mail-attachment-not-saved") {
+		t.Fatalf("toasted %q", m.toasts[0].text)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("a failed save left %s: %v", dest, err)
+	}
+}
+
+func TestWithoutAHostSaveNoAttachmentOffersSave(t *testing.T) {
+	m := newMailHarness(t, true)
+	m.openMessage(Message{ID: 7, Subject: "Lunch"})
+	if slices.Contains(names(m.q.mail.files), i18n.T("quick-look-mail-attachment-save", i18n.Str("name", "data.bin"))) {
+		t.Fatalf("attachments offer %q without SaveAs", names(m.q.mail.files))
+	}
+}

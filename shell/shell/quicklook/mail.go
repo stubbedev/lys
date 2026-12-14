@@ -3,13 +3,18 @@ package quicklook
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
@@ -22,10 +27,13 @@ import (
 // client.
 const mailTimeout = 30 * time.Second
 
-// The attachments' Open button.
+// The attachments' Open and Save buttons, and the permissions of a
+// saved attachment.
 const (
 	attachmentOpenIcon = "ld-external-link-symbolic"
-	attachmentOpenPx   = 16
+	attachmentSaveIcon = "ld-download-symbolic"
+	attachmentIconPx   = 16
+	attachmentPerm     = 0o600
 )
 
 // Mail is lys-mail and lys-mail-client as Quick Look shows and acts on
@@ -213,14 +221,59 @@ func (m *mailPanel) listAttachments() {
 		b.OnClick = func() { m.fetch(a, m.showAttachment) }
 		m.files.AppendAligned(b, false, widget.AlignCenter)
 		if open := m.q.d.OpenFile; open != nil {
-			o := widget.NewButton(widget.NewThemeIcon(attachmentOpenIcon, attachmentOpenPx), 0, 0)
-			o.AddClass(css.Ghost, css.Icon, css.Small)
-			o.SetAccessibleName(i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)))
-			o.SetTooltip(i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)))
-			o.OnClick = func() { m.fetch(a, open) }
-			m.files.AppendAligned(o, false, widget.AlignCenter)
+			m.files.AppendAligned(attachmentButton(attachmentOpenIcon, i18n.T("quick-look-mail-attachment-open", i18n.Str("name", a.Name)), func() { m.fetch(a, open) }), false, widget.AlignCenter)
+		}
+		if m.q.d.Mail.SaveAs != nil {
+			save := i18n.T("quick-look-mail-attachment-save", i18n.Str("name", a.Name))
+			m.files.AppendAligned(attachmentButton(attachmentSaveIcon, save, func() { m.save(a, save) }), false, widget.AlignCenter)
 		}
 	}
+}
+
+// attachmentButton is an attachment's icon button named name.
+func attachmentButton(icon, name string, do func()) *widget.Button {
+	b := widget.NewButton(widget.NewThemeIcon(icon, attachmentIconPx), 0, 0)
+	b.AddClass(css.Ghost, css.Icon, css.Small)
+	b.SetAccessibleName(name)
+	b.SetTooltip(name)
+	b.OnClick = do
+	return b
+}
+
+// save asks the host, in a dialog titled title, where to save
+// attachment a, then writes it there and says so.
+func (m *mailPanel) save(a mailapi.Attachment, title string) {
+	m.q.d.Mail.SaveAs(title, a.Name, func(dest string) {
+		m.fetch(a, func(shelved string) {
+			m.q.d.Spawn(func() {
+				err := copyFile(shelved, dest)
+				m.q.d.Invoke(func() {
+					m.discard(shelved)
+					if err != nil {
+						m.failed("quick-look-mail-attachment-not-saved", err)
+						return
+					}
+					m.q.toast(i18n.T("quick-look-mail-attachment-saved", i18n.Str("name", filepath.Base(dest))), nil)
+				})
+			})
+		})
+	})
+}
+
+// copyFile replaces dst with a copy of src.
+func copyFile(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("save the attachment to %s: %w", dst, err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := atomicfile.Write(dst, attachmentPerm, func(w io.Writer) error {
+		_, err := io.Copy(w, f)
+		return err
+	}); err != nil {
+		return fmt.Errorf("save the attachment to %s: %w", dst, err)
+	}
+	return nil
 }
 
 // fetch shelves attachment a of the message shown and hands then its

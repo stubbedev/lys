@@ -78,11 +78,13 @@ const printerRefresh = 3 * time.Second
 // account, app chooser, dynamic launcher and the wallpaper preview),
 // dev.stubbe.lys.FileChooser1 and dev.stubbe.lys.Print1 (spooling over
 // CUPS' IPP). Without a bus the portal answers those requests
-// "other". The returned stop ends the hosts once the loop has ended,
-// freeing what the file chooser still holds.
-func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool), system func() *dbus.Conn) (stop func()) {
+// "other". The file chooser is handed to saves once it is up. The
+// returned stop ends the hosts once the loop has ended, freeing what
+// the file chooser still holds.
+func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused func() (string, bool), system func() *dbus.Conn) (stop func()) {
 	if conn == nil {
 		log.Print("portal hosts: no session bus")
+		saves.serve(nil)
 		return func() {}
 	}
 	application, outputs, current, font, sheet := ui.app, ui.outputs, ui.config, ui.font, ui.sheet
@@ -134,6 +136,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		Copies: net.copies,
 		Tell:   net.tell,
 	})
+	saves.serve(chooser)
 	if _, err := filechooser.NewDaemon(chooser).Export(conn); err != nil {
 		log.Printf("file chooser: daemon: %v", err)
 	}
@@ -287,13 +290,19 @@ func pickImage(application *app.Application, chooser *filechooser.Chooser, chose
 
 // pickOutput lets the user choose the file Print to File writes with
 // the file chooser, starting from suggested, and hands the path to
-// chosen on the loop. The chooser waits on the user, so it runs off the
-// loop.
+// chosen on the loop.
 func pickOutput(application *app.Application, chooser *filechooser.Chooser, suggested string, chosen func(string)) {
+	chooseSave(application, chooser, filechooser.SaveRequest{
+		Title: "Print to File", CurrentName: filepath.Base(suggested), CurrentFolder: filepath.Dir(suggested),
+	}, chosen)
+}
+
+// chooseSave lets the user choose where to save with chooser's save
+// dialog r, and hands the path to chosen on the loop, nothing on a
+// cancel. The chooser waits on the user, so it runs off the loop.
+func chooseSave(application *app.Application, chooser *filechooser.Chooser, r filechooser.SaveRequest, chosen func(string)) {
 	go func() {
-		uris := chooser.Save(portaldialogs.Caller{Modal: true}, filechooser.SaveRequest{
-			Title: "Print to File", CurrentName: filepath.Base(suggested), CurrentFolder: filepath.Dir(suggested),
-		}).URIs
+		uris := chooser.Save(portaldialogs.Caller{Modal: true}, r).URIs
 		if len(uris) == 0 {
 			return
 		}
@@ -301,6 +310,38 @@ func pickOutput(application *app.Application, chooser *filechooser.Chooser, sugg
 			application.Invoke(func() { chosen(path) })
 		}
 	}()
+}
+
+// saveDialog is the file chooser's save dialog for the shell's own
+// surfaces, which the portal hosts serve once they are up (serve).
+type saveDialog struct {
+	ready   chan struct{}
+	chooser *filechooser.Chooser
+}
+
+func newSaveDialog() *saveDialog { return &saveDialog{ready: make(chan struct{})} }
+
+// serve hands over the file chooser the portal hosts serve, nil for
+// none.
+func (s *saveDialog) serve(chooser *filechooser.Chooser) {
+	s.chooser = chooser
+	close(s.ready)
+}
+
+// saveAs asks with title where to save a file named name once the
+// file chooser is up, and hands the path to chosen on application's
+// loop.
+func (s *saveDialog) saveAs(application *app.Application) func(title, name string, chosen func(string)) {
+	return func(title, name string, chosen func(string)) {
+		go func() {
+			<-s.ready
+			if s.chooser == nil {
+				log.Printf("save %q: the file chooser has no session bus to serve on", name)
+				return
+			}
+			chooseSave(application, s.chooser, filechooser.SaveRequest{Title: title, CurrentName: name}, chosen)
+		}()
+	}
 }
 
 // dialogOpener maps a host's dialog (dialogsurface.Open) as its own Window

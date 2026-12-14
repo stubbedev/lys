@@ -158,8 +158,9 @@ shows the message again through `DisplayWithRemote`. Its attachments are
 listed with their sizes: picking one shows it in Quick Look in place of the
 message, as a file that cannot be decoded shows its icon, name and size, and
 Escape goes back to the message; the arrow beside it opens it in its default
-app. A message deleted before Quick Look shows it says that it no longer
-exists.
+app, and the download button saves it to a folder picked in the shell's file
+chooser, saying so in a toast. A message deleted before Quick Look shows it
+says that it no longer exists.
 
 Above the message are **Reply**, **Reply All** and **Forward**, which open in
 lys-mail-client through `MailClient1`, raised with the press's activation
