@@ -611,6 +611,32 @@ func (b *ActionRowBuilder) OnActivate(fn func()) *ActionRowBuilder {
 	return b
 }
 
+// AdaptiveBuilder builds a widget.Adaptive.
+type AdaptiveBuilder struct {
+	base[*widget.Adaptive, *AdaptiveBuilder]
+}
+
+// Adaptive builds a widget.Adaptive with widget.NewAdaptive.
+func Adaptive(choose func(showing int, width int) int, layouts []Node, shared ...Node) *AdaptiveBuilder {
+	b := &AdaptiveBuilder{}
+	b.init(b, func(s *Scope) *widget.Adaptive {
+		return widget.NewAdaptive(choose, buildAll(s, layouts), buildAll(s, shared)...)
+	})
+	return b
+}
+
+// MinimumWidth calls (*widget.Adaptive).SetMinimumWidth.
+func (b *AdaptiveBuilder) MinimumWidth(px int) *AdaptiveBuilder {
+	b.do(func(s *Scope, w *widget.Adaptive) { w.SetMinimumWidth(px) })
+	return b
+}
+
+// WatchMinimumWidth re-applies SetMinimumWidth with get's value after every update.
+func (b *AdaptiveBuilder) WatchMinimumWidth(get func() int) *AdaptiveBuilder {
+	b.watch(func(w *widget.Adaptive) { w.SetMinimumWidth(get()) })
+	return b
+}
+
 // AlertBuilder builds a widget.Alert.
 type AlertBuilder struct {
 	base[*widget.Alert, *AlertBuilder]

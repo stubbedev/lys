@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -365,7 +366,7 @@ func TestSplitRehomesSharedPages(t *testing.T) {
 		t.Fatal("collapsed: the sidebar still claims the wide row")
 	}
 	layout(600)
-	if DescendsFrom(side.W, s.nav) || !DescendsFrom(side.W, s.wide) {
+	if DescendsFrom(side.W, s.nav) || !DescendsFrom(side.W, s.layouts[splitWide]) {
 		t.Fatal("re-expanded: the sidebar still claims the navigation view")
 	}
 }
@@ -396,4 +397,65 @@ func TestSplitRestylesRehomedPages(t *testing.T) {
 	if h := height(600); h >= 50 {
 		t.Errorf("re-expanded: the sidebar kept its collapsed cascade (h=%d)", h)
 	}
+}
+
+// An Adaptive shows the layout its choice picks for each width, hands
+// the choice the layout showing, re-homes the shared widgets under the
+// layout showing them with their cascade, never removes them, and
+// measures its minimum width as set rather than the wide layout's; a
+// choice that keeps the layout re-homes nothing.
+func TestAdaptiveShowsTheLayoutItsChoicePicks(t *testing.T) {
+	loadCSS(t, `.narrow label { min-height: 50px; }`)
+	face := adaptiveFace(t)
+	th := DarkTheme()
+	shared := NewLabel(TextFace{Font: face, Px: 14}, "shared", th.Text)
+	wide := NewBox(Row, 0, 0)
+	wide.Append(shared, true)
+	wide.Append(squeezable(300, 20), false)
+	narrow := NewBox(Column, 0, 0)
+	narrow.AddClass("narrow")
+	narrow.Append(shared, true)
+	var asked []int
+	a := NewAdaptive(func(showing, width int) int {
+		asked = append(asked, showing)
+		if width < 500 {
+			return 1
+		}
+		return 0
+	}, []Widget{wide, narrow}, shared)
+	a.SetMinimumWidth(120)
+	var removed []Widget
+	defer SetRemovedHook(func(w Widget) { removed = append(removed, w) })()
+	layout := func(w int) int {
+		SizeWithin(a, Size{W: w, H: 400})
+		a.Arrange(render.Rect{W: w, H: 400})
+		return SizeWithin(shared, Size{W: w, H: 400}).H
+	}
+	if h := layout(800); a.Showing() != 0 || !DescendsFrom(shared, wide) || h >= 50 {
+		t.Fatalf("at 800 layout %d shows, the shared label in the wide row %t, %d high", a.Showing(), DescendsFrom(shared, wide), h)
+	}
+	if h := layout(400); a.Showing() != 1 || !DescendsFrom(shared, narrow) || h < 50 {
+		t.Fatalf("at 400 layout %d shows, the shared label in the narrow column %t, %d high", a.Showing(), DescendsFrom(shared, narrow), h)
+	}
+	if got := a.Measure(Row, Unknown).Min; got != 120 {
+		t.Errorf("the minimum width is %d, want the 120 set", got)
+	}
+	if h := layout(400); !DescendsFrom(shared, narrow) || h < 50 {
+		t.Errorf("laid out again at 400, the shared label left the narrow column (%d high)", h)
+	}
+	if h := layout(800); a.Showing() != 0 || !DescendsFrom(shared, wide) || h >= 50 {
+		t.Errorf("back at 800 layout %d shows, the shared label %d high", a.Showing(), h)
+	}
+	if want := []int{0, 0, 1, 1}; !slices.Equal(asked, want) {
+		t.Errorf("the choice was handed %v, want the layout showing each time %v", asked, want)
+	}
+	if len(removed) != 0 {
+		t.Errorf("switching layouts removed %d widgets", len(removed))
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a choice of a layout that does not exist did not panic")
+		}
+	}()
+	NewAdaptive(func(int, int) int { return 2 }, []Widget{wide, narrow}).Arrange(render.Rect{W: 10, H: 10})
 }

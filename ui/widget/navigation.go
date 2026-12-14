@@ -135,24 +135,22 @@ func (v *NavigationView) Paint(cv *render.Canvas) {
 }
 
 // collapsingSplit is the engine both split views share: a wide layout
-// and a narrow one over the same page widgets, a breakpoint choosing
-// between them, and every widget pass routed to whichever is active.
-// The page widgets live in both layouts' containers, so a mode switch
-// clears their parent links: the next Arrange links them to the
-// layout actually showing them as a first link, which re-cascades
-// their subtrees - a plain re-link would keep the style resolved under
-// the hidden layout's ancestors.
+// and a narrow one over the same page widgets (a layoutSwitch), a
+// breakpoint choosing between them.
 type collapsingSplit struct {
-	composite
-	wide      Widget
-	narrow    Widget
-	shared    []Widget
+	layoutSwitch
 	bps       breakpoints
 	collapsed bool
 	// onCollapse runs after a mode switch (the flap closes its overlay
 	// when going wide).
 	onCollapse func(collapsed bool)
 }
+
+// collapsingLayouts index the split's layouts.
+const (
+	splitWide = iota
+	splitNarrow
+)
 
 // init wires the core: self is the embedding widget (the parent the
 // layouts' children report), collapseWidth the breakpoint (420, the
@@ -161,8 +159,7 @@ func (c *collapsingSplit) init(self, wide, narrow Widget, collapseWidth int, sha
 	if collapseWidth <= 0 {
 		collapseWidth = 420
 	}
-	c.initComposite(self, wide)
-	c.wide, c.narrow, c.shared = wide, narrow, shared
+	c.initSwitch(self, []Widget{splitWide: wide, splitNarrow: narrow}, shared)
 	c.bps.add(Breakpoint{
 		Max:     collapseWidth,
 		Apply:   func() { c.setCollapsed(true) },
@@ -170,18 +167,17 @@ func (c *collapsingSplit) init(self, wide, narrow Widget, collapseWidth int, sha
 	})
 }
 
-// setCollapsed switches layouts and re-homes the shared widgets.
+// setCollapsed switches layouts.
 func (c *collapsingSplit) setCollapsed(on bool) {
 	if c.collapsed == on {
 		return
 	}
 	c.collapsed = on
 	if on {
-		c.setRoot(c.narrow)
+		c.show(splitNarrow)
 	} else {
-		c.setRoot(c.wide)
+		c.show(splitWide)
 	}
-	clearParents(c.shared...)
 	if c.onCollapse != nil {
 		c.onCollapse(on)
 	}
@@ -195,7 +191,6 @@ func (c *collapsingSplit) Collapsed() bool { return c.collapsed }
 // collapse never paints one frame of the old layout.
 func (c *collapsingSplit) Arrange(r render.Rect) {
 	c.bps.evaluate(r.W)
-	setParents(c, c.root)
 	c.composite.Arrange(r)
 }
 

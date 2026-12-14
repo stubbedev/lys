@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -233,6 +234,100 @@ func (b *BreakpointBin) Width() int { return b.bps.width }
 func (b *BreakpointBin) Arrange(r render.Rect) {
 	b.bps.evaluate(r.W)
 	b.composite.Arrange(r)
+}
+
+// layoutSwitch shows one of several layouts over the same widgets,
+// the core of Adaptive and the split views. The shared widgets live in
+// every layout's containers; a switch clears their parent links, so
+// the next Arrange links them under the layout showing them as a first
+// link, which re-cascades their subtrees - a plain re-link would keep
+// the style resolved under the hidden layout's ancestors. They are
+// never removed: they keep the focus, their caches and what they show.
+type layoutSwitch struct {
+	composite
+	layouts []Widget
+	shared  []Widget
+	showing int
+}
+
+// initSwitch wires the core over layouts, the first one showing.
+func (l *layoutSwitch) initSwitch(self Widget, layouts, shared []Widget) {
+	if len(layouts) == 0 {
+		panic("widget: a layout switch without a layout")
+	}
+	l.initComposite(self, layouts[0])
+	l.layouts, l.shared = layouts, shared
+}
+
+// show switches to layout i and re-homes the shared widgets.
+func (l *layoutSwitch) show(i int) {
+	if i < 0 || i >= len(l.layouts) {
+		panic(fmt.Sprintf("widget: layout %d of %d", i, len(l.layouts)))
+	}
+	if i == l.showing {
+		return
+	}
+	l.showing = i
+	l.setRoot(l.layouts[i])
+	clearParents(l.shared...)
+}
+
+// Adaptive shows one of several layouts of the same widgets, the one
+// choose picks for the width it is given: an app that reshapes itself
+// by its room (three columns wide, stacked when narrow) beyond the one
+// breakpoint of the split views. choose runs at the top of every
+// Arrange, before the layout is laid out, so a switch never paints a
+// frame of the old layout; it is handed the layout showing, so it can
+// hold one near a threshold (hysteresis), and InvalidateLayout asks it
+// again when something it reads changed. The first layout shows until
+// the first arrangement.
+//
+// Its minimum width is SetMinimumWidth's, none until then, never a
+// layout's: the window it fills must shrink past the wide layouts'
+// minimums to reach the narrow ones. Its natural width and its height
+// are the showing layout's.
+type Adaptive struct {
+	layoutSwitch
+	choose   func(showing, width int) int
+	minWidth int
+}
+
+// NewAdaptive returns the layouts, of the shared widgets, choose
+// picks between by index.
+func NewAdaptive(choose func(showing, width int) int, layouts []Widget, shared ...Widget) *Adaptive {
+	a := &Adaptive{choose: choose}
+	a.initSwitch(a, layouts, shared)
+	return a
+}
+
+// Showing is the index of the layout showing.
+func (a *Adaptive) Showing() int { return a.showing }
+
+// SetMinimumWidth sets the least width it lays out at.
+func (a *Adaptive) SetMinimumWidth(px int) {
+	if a.minWidth == px {
+		return
+	}
+	a.minWidth = max(px, 0)
+	a.InvalidateLayout()
+}
+
+// Measure is the showing layout's request, its minimum width
+// SetMinimumWidth's.
+func (a *Adaptive) Measure(axis Axis, forSize int) Sizes {
+	req := a.composite.Measure(axis, forSize)
+	if axis == Row {
+		req.Min = a.minWidth
+		req.Nat = max(req.Nat, req.Min)
+	}
+	return req
+}
+
+// Arrange shows the layout choose picks for r's width, then lays it
+// out.
+func (a *Adaptive) Arrange(r render.Rect) {
+	a.show(a.choose(a.showing, r.W))
+	a.composite.Arrange(r)
 }
 
 // ViewSwitcher is a ToggleGroup bound to a Stack: one toggle per page

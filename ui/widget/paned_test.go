@@ -168,6 +168,52 @@ func TestPanedNestingAndNilPanes(t *testing.T) {
 	}
 }
 
+// A hidden pane lays out as a missing one: the other takes the whole
+// rect, the divider neither shows nor grabs, the request is not
+// measured with it, and the divider returns to its request once the
+// pane shows again; a shown pane splits as before.
+func TestPanedHiddenPaneGivesItsRoomToTheOther(t *testing.T) {
+	start := squeezable(80, 30)
+	end := squeezable(100, 30)
+	p := NewPaned(Row, start, end)
+	panedFrame(p, 400, 60)
+	p.SetPosition(150)
+	p.Arrange(render.Rect{W: 400, H: 60})
+	if got := end.Bounds(); got.X != 150+panedHandleW || got.W != 400-150-panedHandleW {
+		t.Fatalf("shown, the end pane = %+v, want the split at 150", got)
+	}
+
+	start.SetVisible(false)
+	panedFrame(p, 400, 60)
+	if got := end.Bounds(); got != (render.Rect{W: 400, H: 60}) {
+		t.Errorf("the start pane hidden, the end pane = %+v, want the whole 400x60", got)
+	}
+	if got := p.Position(); got != 0 {
+		t.Errorf("the start pane hidden, the divider stands at %d", got)
+	}
+	if hit := p.HitTest(Point{X: 1, Y: 30}); hit == Widget(p) {
+		t.Error("the divider grabs a press with the start pane hidden")
+	}
+	if got, want := p.Measure(Row, Unknown).Nat, 100; got != want {
+		t.Errorf("the start pane hidden, the paned wants %d, want the end pane's %d", got, want)
+	}
+
+	start.SetVisible(true)
+	panedFrame(p, 400, 60)
+	if got := p.Position(); got != 150 {
+		t.Errorf("the start pane shown again, the divider stands at %d, want its request 150", got)
+	}
+	if got, want := p.Measure(Row, Unknown).Nat, 80+100+panedHandleW; got != want {
+		t.Errorf("both panes shown, the paned wants %d, want %d", got, want)
+	}
+
+	end.SetVisible(false)
+	panedFrame(p, 400, 60)
+	if got := start.Bounds(); got != (render.Rect{W: 400, H: 60}) {
+		t.Errorf("the end pane hidden, the start pane = %+v, want the whole 400x60", got)
+	}
+}
+
 // TestPanedChildrenKeepTheirInput pins that the handle owns only its
 // zone: hits in the panes reach the panes (their own interactive
 // widgets), and the Paned joins focus traversal through Children.

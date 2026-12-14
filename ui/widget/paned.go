@@ -64,13 +64,27 @@ type Paned struct {
 }
 
 // NewPaned returns a paned along axis with the two children; either
-// may be nil, in which case the other takes the whole rect and no
-// divider is drawn.
+// may be nil, or hidden (SetVisible false), in which case the other
+// takes the whole rect and no divider is drawn, GTK's paned with a
+// hidden child. The request stands while a pane is hidden, so the
+// divider returns where it was when the pane shows again.
 func NewPaned(axis Axis, start, end Widget) *Paned {
 	p := &Paned{axis: axis, start: start, end: end}
 	p.sep.SetElement("separator")
 	setParents(p, &p.sep)
 	return p
+}
+
+// shown is the panes the arrangement divides: a missing or hidden
+// pane is nil.
+func (p *Paned) shown() (start, end Widget) {
+	if p.start != nil && ownVisible(p.start) {
+		start = p.start
+	}
+	if p.end != nil && ownVisible(p.end) {
+		end = p.end
+	}
+	return start, end
 }
 
 // appendStyleKids is the separator and the two panes (styleKids).
@@ -138,13 +152,14 @@ func (p *Paned) availMain(r render.Rect) int {
 // inside r.
 func (p *Paned) clampPos(pos int, r render.Rect) int {
 	avail := p.availMain(r)
+	start, end := p.shown()
 	lo := 0
-	if p.start != nil {
-		lo = min(p.paneRequest(p.start).Min, avail)
+	if start != nil {
+		lo = min(p.paneRequest(start).Min, avail)
 	}
 	hi := avail
-	if p.end != nil {
-		hi = max(lo, avail-min(p.paneRequest(p.end).Min, avail))
+	if end != nil {
+		hi = max(lo, avail-min(p.paneRequest(end).Min, avail))
 	}
 	if p.maxPos > 0 {
 		hi = max(lo, min(hi, p.maxPos))
@@ -155,18 +170,25 @@ func (p *Paned) clampPos(pos int, r render.Rect) int {
 // move is the user moving the divider: the request becomes where it
 // stands, clamped in r.
 func (p *Paned) move(pos int, r render.Rect) {
-	if p.start == nil || p.end == nil {
+	if !p.divided() {
 		return
 	}
 	p.position, p.positionSet = p.clampPos(pos, r), true
 	p.applyPos(p.position, r)
 }
 
+// divided reports whether both panes show, so there is a divider.
+func (p *Paned) divided() bool {
+	start, end := p.shown()
+	return start != nil && end != nil
+}
+
 // applyPos arranges the divider at pos clamped in r, leaving the
-// request alone, and fires the hook on change. A missing pane means
-// there is no divider: the position rests at zero and nothing fires.
+// request alone, and fires the hook on change. A missing or hidden
+// pane means there is no divider: the position rests at zero and
+// nothing fires.
 func (p *Paned) applyPos(pos int, r render.Rect) {
-	if p.start == nil || p.end == nil {
+	if !p.divided() {
 		p.arranged, p.arrangedSet = 0, true
 		return
 	}
@@ -191,7 +213,8 @@ func (p *Paned) Measure(axis Axis, forSize int) Sizes {
 		return sz
 	}
 	var req Sizes
-	for _, pane := range [2]Widget{p.start, p.end} {
+	start, end := p.shown()
+	for _, pane := range [2]Widget{start, end} {
 		switch {
 		case pane == nil:
 		case axis == p.axis:
@@ -200,7 +223,7 @@ func (p *Paned) Measure(axis Axis, forSize int) Sizes {
 			req = req.widest(measureChild(p, pane, axis, Unknown))
 		}
 	}
-	if axis == p.axis {
+	if axis == p.axis && start != nil && end != nil {
 		req = req.grow(p.sepSlot())
 	}
 	return p.measureStore(axis, forSize, req)
@@ -214,32 +237,34 @@ func (p *Paned) paneRequest(pane Widget) Sizes { return measureChild(p, pane, p.
 func (p *Paned) Arrange(r render.Rect) {
 	p.node.Arrange(r)
 	req := p.position
-	if !p.positionSet && p.start != nil {
+	if start, _ := p.shown(); !p.positionSet && start != nil {
 		// No request yet: open at the start pane's natural size, GTK's
 		// default split.
-		req = p.paneRequest(p.start).Nat
+		req = p.paneRequest(start).Nat
 	}
 	p.applyPos(req, r)
 	p.placePanes()
 }
 
 // placePanes lays the panes around the arranged position: the whole
-// rect to whoever is alone, a split with the handle between them
+// rect to whoever shows alone, a split with the handle between them
 // otherwise. Runs from Arrange and from every applied position change
 // (a drag, a nudge), so the panes resize live, one layout per change
 // rather than one per frame.
 func (p *Paned) placePanes() {
 	r := p.bounds
+	start, end := p.shown()
 	switch {
-	case p.start == nil && p.end == nil:
+	case start == nil && end == nil:
+		setParents(p, p.start, p.end)
 		return
-	case p.start == nil:
-		arrangeChild(p.end, r)
-		setParents(p, p.end)
+	case start == nil:
+		arrangeChild(end, r)
+		setParents(p, p.start, p.end)
 		return
-	case p.end == nil:
-		arrangeChild(p.start, r)
-		setParents(p, p.start)
+	case end == nil:
+		arrangeChild(start, r)
+		setParents(p, p.start, p.end)
 		return
 	}
 	if p.axis == Column {
@@ -264,7 +289,7 @@ func (p *Paned) Paint(cv *render.Canvas) {
 			PaintChild(cv, pane)
 		}
 	}
-	if p.start == nil || p.end == nil {
+	if !p.divided() {
 		return
 	}
 	th := Current()
@@ -327,16 +352,15 @@ func (p *Paned) Role() Role { return RoleSplitter }
 // owns the press even where the slop overlaps a pane — then whatever
 // pane is under p, else nil: the paned's own chrome swallows nothing.
 func (p *Paned) HitTest(pt Point) Widget {
-	if p.inHandle(pt) {
+	if p.divided() && p.inHandle(pt) {
 		return p
 	}
-	if p.start != nil {
-		if hit := p.start.HitTest(pt); hit != nil {
-			return hit
+	start, end := p.shown()
+	for _, pane := range [2]Widget{start, end} {
+		if pane == nil {
+			continue
 		}
-	}
-	if p.end != nil {
-		if hit := p.end.HitTest(pt); hit != nil {
+		if hit := pane.HitTest(pt); hit != nil {
 			return hit
 		}
 	}
