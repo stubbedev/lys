@@ -9428,6 +9428,7 @@
       "desktop/spawn",
       "desktop/styling",
       "desktop/terminal",
+      "desktop/tokens",
       "lib/dbusx",
       "lib/intconv",
       "lib/render",
@@ -9453,13 +9454,15 @@
       "fmt",
       "io",
       "log",
+      "math",
       "os",
       "path/filepath",
       "slices",
       "strconv",
       "strings",
       "sync",
-      "time"
+      "time",
+      "unicode"
     ],
     "testImports": [
       "desktop/desktopentry",

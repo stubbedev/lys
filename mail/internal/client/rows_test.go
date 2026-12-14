@@ -12,7 +12,13 @@ import (
 )
 
 func rowReading(w widget.Widget) string {
-	return treetest.All[*widget.Box](w)[0].AccessibleName()
+	var name string
+	treetest.Walk(w, func(x widget.Widget) {
+		if n, ok := x.(interface{ AccessibleName() string }); ok && name == "" {
+			name = n.AccessibleName()
+		}
+	})
+	return name
 }
 
 func (hs *harness) showsOwnRows(t *testing.T, when string, list *widget.List, build func(i int) widget.Widget) []string {

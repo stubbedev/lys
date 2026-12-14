@@ -217,8 +217,8 @@ func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 		if r.view.Root().Visible() || r.view.Path() != "" || r.path != "" {
 			t.Errorf("the previous message's view stays: visible %v, showing %q, shelf file %q", r.view.Root().Visible(), r.view.Path(), r.path)
 		}
-		if r.actions.Visible() || r.files.Visible() || r.banner.Revealed() {
-			t.Errorf("actions %v, attachments %v, banner %v show for a message that could not be shown", r.actions.Visible(), r.files.Visible(), r.banner.Revealed())
+		if r.header.Visible() || r.files.Visible() || r.banner.Revealed() {
+			t.Errorf("actions %v, attachments %v, banner %v show for a message that could not be shown", r.header.Visible(), r.files.Visible(), r.banner.Revealed())
 		}
 		labels := strings.NewReplacer("\u2068", "", "\u2069", "").Replace(strings.Join(treetest.Labels(r.failure), "\n"))
 		for _, want := range []string{"The message could not be shown", "the message's header does not parse", "From: List", "To: ada@work.example", "Subject: Digest", "about Digest", "Try Again", "Open Raw Message"} {

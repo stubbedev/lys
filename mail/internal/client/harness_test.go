@@ -241,6 +241,11 @@ type choice struct {
 	chose   func(int)
 }
 
+type shortcutSheet struct {
+	title    string
+	sections []widget.ShortcutSection
+}
+
 type harness struct {
 	t       *testing.T
 	c       *Client
@@ -253,6 +258,7 @@ type harness struct {
 	undo    func()
 	asked   []Confirmation
 	choice  *choice
+	sheets  []shortcutSheet
 	opened  []string
 	looked  []string
 	loaded  []string
@@ -293,7 +299,7 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 	theme := apptheme.New(conf)
 	hs.run(func() {
 		hs.c = New(Config{
-			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})
@@ -365,6 +371,10 @@ func (hs *harness) Confirm(q Confirmation) { hs.asked = append(hs.asked, q) }
 
 func (hs *harness) Choose(title string, options []string, chose func(int)) {
 	hs.choice = &choice{title: title, options: options, chose: chose}
+}
+
+func (hs *harness) Shortcuts(title string, sections []widget.ShortcutSection) {
+	hs.sheets = append(hs.sheets, shortcutSheet{title: title, sections: sections})
 }
 
 func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }

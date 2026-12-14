@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -42,6 +43,8 @@ const (
 	fontPx                    = 14
 	toastLife                 = 5 * time.Second
 	busTimeout                = 5 * time.Second
+	shortcutsWidth            = 480
+	shortcutsHeight           = 560
 )
 
 type Mode uint8
@@ -123,14 +126,16 @@ func Run(mode Mode, uri string) error {
 	defer h.work.Wait()
 	src := preview.Sources{MIME: db, Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener("")}
 	font := app.FontFallback(typeface)
+	h.font = font
+	scale := func() float64 { return float64(svc.Config().Styling.Scale) }
 	h.look = quicklook.New(quicklook.Deps{
 		Windows: quicklook.Of(application, theme.Sheet, h.output), Invoke: application.Invoke, Spawn: h.Spawn,
-		Font: font, Scale: func() float64 { return 1 }, MIME: db, Pages: true, OpenFile: h.OpenFile,
+		Font: font, Scale: scale, MIME: db, Pages: true, OpenFile: h.OpenFile,
 		Load: func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 	})
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
-		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
+		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
@@ -311,6 +316,7 @@ type host struct {
 	look   *quicklook.QuickLook
 	work   sync.WaitGroup
 	theme  *apptheme.Theme
+	font   render.Font
 	opened func()
 	main   func() error
 	token  string
@@ -397,6 +403,14 @@ func (h *host) Choose(title string, options []string, chose func(i int)) {
 				chose(i)
 			}
 		},
+	})
+}
+
+func (h *host) Shortcuts(title string, sections []widget.ShortcutSection) {
+	h.dialog(app.DialogConfig{
+		Title: title, Width: shortcutsWidth, Height: shortcutsHeight, Content: widget.NewShortcutsView(h.font, sections),
+		CancelResponse: answerCancel,
+		Buttons:        []app.DialogButton{{Label: locale.T().Get("mail-close"), Response: answerCancel, Role: app.ButtonRoleCancel}},
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -26,9 +27,15 @@ const (
 	nameChars      = 80
 	attachmentIcon = "ld-file-symbolic"
 	quickLookIcon  = "ld-eye-symbolic"
+	replyIcon      = "ld-undo-2-symbolic"
+	replyAllIcon   = "ld-corner-down-left-symbolic"
+	forwardIcon    = "ld-redo-2-symbolic"
+	avatarPx       = 40
+	measure        = tokens.Rem(52)
 )
 
 type opened struct {
+	envelope    mailapi.Envelope
 	path        string
 	remote      []string
 	attachments []mailapi.Attachment
@@ -51,7 +58,8 @@ type reader struct {
 	c        *Client
 	root     *widget.Box
 	banner   *widget.Banner
-	actions  *widget.Box
+	header   *widget.Box
+	about    *widget.Box
 	files    *widget.Box
 	view     *preview.View
 	empty    *widget.Box
@@ -70,7 +78,7 @@ type reader struct {
 
 func newReader(c *Client) *reader {
 	r := &reader{c: c, allowed: map[int64]bool{}, stop: func() {}}
-	th := widget.Current()
+	cfg := c.cfg
 	view, err := preview.New(preview.Config{
 		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Frame: preview.Unframed, Sizing: preview.Filled, Pages: true,
 		MIME: c.cfg.MIME, Invoke: c.cfg.Host.Invoke, Spawn: c.cfg.Host.Spawn, Load: c.cfg.Load, OpenURI: c.cfg.OpenURI,
@@ -83,18 +91,19 @@ func newReader(c *Client) *reader {
 	r.banner = widget.NewBanner(r.face(), locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
 	r.banner.AddClass("mail-remote")
 	r.banner.OnButton = r.allowRemote
-	r.actions = widget.NewBox(widget.Row, th.Spacing, th.Padding)
-	r.actions.AddClass("mail-reader-actions", css.Toolbar)
-	for _, a := range []struct {
-		key string
-		do  func()
-	}{{"mail-reply", func() { c.answer(Reply) }}, {"mail-reply-all", func() { c.answer(ReplyAll) }}, {"mail-forward", func() { c.answer(Forward) }}} {
-		b := r.button(a.key, a.do)
+	actions := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
+	actions.AddClass("mail-reader-actions")
+	for _, a := range []action{replyAction, replyAllAction, forwardAction} {
+		b := c.labelledButton(a)
 		b.AddClass(css.Flat)
-		b.SetTooltip(locale.T().Get(a.key + "-tooltip"))
-		r.actions.AppendAligned(b, false, widget.AlignCenter)
+		actions.AppendAligned(b, false, widget.AlignCenter)
 	}
-	r.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	r.about = widget.NewBox(widget.Row, cfg.space(tokens.SpaceMD), 0)
+	r.header = widget.NewBox(widget.Row, cfg.space(tokens.SpaceMD), cfg.space(tokens.SpaceMD))
+	r.header.AddClass("mail-reader-header")
+	r.header.AppendAligned(r.about, true, widget.AlignStart)
+	r.header.AppendAligned(actions, false, widget.AlignStart)
+	r.files = widget.NewBox(widget.Row, cfg.space(tokens.SpaceSM), cfg.space(tokens.SpaceSM))
 	r.files.AddClass("mail-attachments")
 	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
 	r.empty = widget.NewBox(widget.Column, 0, 0)
@@ -107,10 +116,11 @@ func newReader(c *Client) *reader {
 	r.textPane.VerticalOnly = true
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.root.AddClass("mail-reader")
-	r.root.Append(r.actions, false)
+	r.root.Append(r.header, false)
+	r.root.Append(widget.NewSeparator(widget.Horizontal), false)
 	r.root.Append(r.banner, false)
 	r.root.Append(r.files, false)
-	r.panes = []pane{r.view.Root(), r.empty, r.failure, r.textPane}
+	r.panes = []pane{clamped{Clamp: widget.NewClamp(cfg.space(measure), r.view.Root()), inner: r.view.Root()}, r.empty, r.failure, clamped{Clamp: widget.NewClamp(cfg.space(measure), r.textPane), inner: r.textPane}}
 	for _, p := range r.panes {
 		r.root.Append(p, true)
 	}
@@ -119,7 +129,7 @@ func newReader(c *Client) *reader {
 }
 
 func (r *reader) face() widget.TextFace {
-	return widget.TextFace{Font: r.c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}
+	return r.c.cfg.face(styling.Body)
 }
 
 func (r *reader) button(key string, do func()) *widget.Button {
@@ -129,9 +139,22 @@ func (r *reader) button(key string, do func()) *widget.Button {
 	return b
 }
 
+type clamped struct {
+	*widget.Clamp
+	inner pane
+}
+
+func (c clamped) SetVisible(on bool) {
+	c.Clamp.SetVisible(on)
+	c.inner.SetVisible(on)
+}
+
+func (c clamped) holds(p pane) bool { return c.inner == p }
+
 func (r *reader) reveal(shown pane) {
 	for _, p := range r.panes {
-		p.SetVisible(p == shown)
+		c, ok := p.(clamped)
+		p.SetVisible(p == shown || ok && c.holds(shown))
 	}
 }
 
@@ -139,7 +162,7 @@ func (r *reader) leave() {
 	r.view.Close()
 	r.discard(r.path)
 	r.path = ""
-	r.actions.SetVisible(false)
+	r.header.SetVisible(false)
 	r.banner.SetRevealed(false)
 	r.attach(0, nil)
 }
@@ -188,7 +211,11 @@ func (r *reader) show(id int64, subj string) {
 		if err != nil {
 			return opened{}, r.unshown(ctx, mail, id, snippet, err)
 		}
-		return opened{path: path, remote: shown.Remote, attachments: shown.Attachments}, nil
+		env, err := mail.Envelope(ctx, id)
+		if err != nil {
+			return opened{}, r.unshown(ctx, mail, id, snippet, fmt.Errorf("message %d: its envelope: %w", id, err))
+		}
+		return opened{envelope: env, path: path, remote: shown.Remote, attachments: shown.Attachments}, nil
 	}
 	land := func(o opened, err error) {
 		if err == nil {
@@ -209,7 +236,7 @@ func (r *reader) show(id int64, subj string) {
 		}
 		r.path = o.path
 		r.reveal(r.view.Root())
-		r.actions.SetVisible(true)
+		r.head(o.envelope)
 		r.view.Show(o.path)
 		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
 		r.attach(id, o.attachments)
@@ -251,7 +278,7 @@ func (r *reader) failed(err error) {
 	r.leave()
 	r.failure.Clear()
 	page := widgets.EmptyState(r.face(), "ld-alert-triangle-symbolic", locale.T().Get("mail-message-failed"), said(err))
-	details := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
+	details := widget.NewBox(widget.Column, r.c.cfg.space(tokens.SpaceSM), 0)
 	if u, ok := errors.AsType[*unshown](err); ok && u.envelopeErr != nil {
 		r.c.cfg.Log.Printf("mail: message %d: its envelope: %v", u.id, u.envelopeErr)
 	} else if ok {
@@ -263,7 +290,7 @@ func (r *reader) failed(err error) {
 		}
 	}
 	id := r.current
-	buttons := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	buttons := widget.NewBox(widget.Row, r.c.cfg.space(tokens.SpaceSM), 0)
 	buttons.Append(r.button("mail-try-again", func() { r.show(id, r.subject) }), false)
 	buttons.Append(r.button("mail-open-raw", func() { r.openRaw(id) }), false)
 	details.AppendAligned(buttons, false, widget.AlignCenter)
@@ -282,15 +309,64 @@ func said(err error) string {
 	return err.Error()
 }
 
+func names(list []mailapi.Address) string {
+	out := make([]string, len(list))
+	for i, a := range list {
+		out[i] = displayName(a)
+	}
+	return strings.Join(out, ", ")
+}
+
+func (r *reader) accountName(id string) string {
+	if at := slices.IndexFunc(r.c.accounts, func(a mailapi.Account) bool { return a.ID == id }); at >= 0 {
+		return accountName(r.c.accounts[at])
+	}
+	return id
+}
+
+func (r *reader) head(env mailapi.Envelope) {
+	cfg, t := r.c.cfg, locale.T()
+	who := displayName(env.From)
+	r.about.Clear()
+	avatar := widget.NewAvatar(cfg.Font, cfg.px(avatarPx), who)
+	r.about.AppendAligned(avatar, false, widget.AlignStart)
+	lines := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
+	subj := widget.NewLabel(cfg.face(styling.Subtitle), subject(env.Subject), 0)
+	subj.SetWrap(true)
+	subj.AddClass(css.Heading, "mail-reader-subject")
+	lines.Append(subj, false)
+	from := who
+	if env.From.Name != "" && env.From.Addr != "" {
+		from = t.Get("mail-header-from", i18n.Str("name", env.From.Name), i18n.Str("addr", env.From.Addr))
+	}
+	sender := widget.NewLabel(cfg.face(styling.Body), from, 0)
+	sender.SetEllipsize(widget.EllipsizeEnd)
+	lines.Append(sender, false)
+	for _, l := range []string{
+		t.Get("mail-envelope-to", i18n.Str("who", names(env.To))),
+		t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", r.accountName(env.Account))),
+	} {
+		label := widget.NewLabel(cfg.face(styling.Caption), l, 0)
+		label.SetEllipsize(widget.EllipsizeEnd)
+		label.AddClass(css.DimLabel)
+		lines.Append(label, false)
+	}
+	if len(env.Cc) > 0 {
+		cc := widget.NewLabel(cfg.face(styling.Caption), t.Get("mail-header-cc", i18n.Str("who", names(env.Cc))), 0)
+		cc.SetEllipsize(widget.EllipsizeEnd)
+		cc.AddClass(css.DimLabel)
+		lines.Append(cc, false)
+	}
+	r.about.Append(lines, true)
+	r.header.SetAccessibleName(t.Get("mail-header-reading", i18n.Str("who", who), i18n.Str("subject", subject(env.Subject)), i18n.Str("when", sentAt(env, cfg.Zone))))
+	r.header.SetVisible(true)
+}
+
 func (r *reader) envelopeLines(env mailapi.Envelope, snippet string) []string {
 	t := locale.T()
-	to := make([]string, len(env.To))
-	for i, a := range env.To {
-		to[i] = displayName(a)
-	}
 	lines := []string{
 		t.Get("mail-envelope-from", i18n.Str("who", displayName(env.From))),
-		t.Get("mail-envelope-to", i18n.Str("who", strings.Join(to, ", "))),
+		t.Get("mail-envelope-to", i18n.Str("who", names(env.To))),
 		t.Get("mail-envelope-date", i18n.Str("when", sentAt(env, r.c.cfg.Zone))),
 		t.Get("mail-envelope-subject", i18n.Str("subject", subject(env.Subject))),
 	}
@@ -374,15 +450,14 @@ func (r *reader) allowRemote() {
 func (r *reader) attach(id int64, list []mailapi.Attachment) {
 	r.files.Clear()
 	r.files.SetVisible(len(list) > 0)
-	font, small := r.c.cfg.Font, widgets.TextPx(styling.Caption, 1)
-	th := widget.Current()
+	cfg := r.c.cfg
 	for _, a := range list {
 		name := shelf.FileName(a.Name, a.Part)
 		size := i18n.Shell().ByteSize(uint64(max(a.Size, 0)))
-		row := widget.NewBox(widget.Row, th.Spacing/2, 0)
-		label := widget.NewBox(widget.Row, th.Spacing/2, 0)
-		label.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
-		text := widget.NewLabel(widget.TextFace{Font: font, Px: small}, name+" ("+size+")", 0)
+		row := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
+		label := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
+		label.AppendAligned(cfg.icon(attachmentIcon), false, widget.AlignCenter)
+		text := widget.NewLabel(cfg.face(styling.Caption), name+" ("+size+")", 0)
 		text.SetEllipsize(widget.EllipsizeMiddle)
 		text.SetMaxWidthChars(nameChars / 2)
 		label.AppendAligned(text, false, widget.AlignCenter)
@@ -391,7 +466,7 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 		open.SetAccessibleName(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
 		open.SetTooltip(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
 		open.OnClick = func() { r.fetch(id, a, r.c.cfg.Host.OpenFile) }
-		look := widget.NewButton(widget.NewThemeIcon(quickLookIcon, iconPx), 0, 0)
+		look := widget.NewButton(cfg.icon(quickLookIcon), 0, 0)
 		look.AddClass(css.Ghost, css.Icon, css.Small)
 		look.SetAccessibleName(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))
 		look.SetTooltip(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))

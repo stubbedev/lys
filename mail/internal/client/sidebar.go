@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -14,18 +14,24 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-const iconPx = 16
-
 const (
 	folderIcon  = "ld-folder-symbolic"
 	unifiedIcon = "ld-layers-symbolic"
 )
 
-var stateNames = map[mailapi.State]string{
-	mailapi.StateOffline: "mail-account-offline",
-	mailapi.StateSyncing: "mail-account-syncing",
-	mailapi.StateFailed:  "mail-account-failed",
-	mailapi.StateSignIn:  "mail-account-sign-in",
+const (
+	foldedIcon   = "ld-chevron-right-symbolic"
+	unfoldedIcon = "ld-chevron-down-symbolic"
+	countChars   = 4
+)
+
+type accountState struct{ name, icon string }
+
+var accountStates = map[mailapi.State]accountState{
+	mailapi.StateOffline: {"mail-account-offline", "ld-cloud-off-symbolic"},
+	mailapi.StateSyncing: {"mail-account-syncing", "ld-loader-circle-symbolic"},
+	mailapi.StateFailed:  {"mail-account-failed", "ld-alert-triangle-symbolic"},
+	mailapi.StateSignIn:  {"mail-account-sign-in", "ld-key-round-symbolic"},
 }
 
 func folderName(f mailapi.Folder) string {
@@ -43,11 +49,13 @@ func accountName(a mailapi.Account) string {
 }
 
 type sidebar struct {
-	c    *Client
-	root *widget.Box
-	list *widget.List
-	rows []sideRow
-	cur  Source
+	c         *Client
+	root      *widget.Box
+	list      *widget.List
+	rows      []sideRow
+	cur       Source
+	folded    map[string]bool
+	explained map[string]bool
 }
 
 type sideModel struct{ s *sidebar }
@@ -57,7 +65,7 @@ func (m sideModel) Len() int { return len(m.s.rows) }
 func (m sideModel) Row(i int) widget.Widget { return m.s.row(m.s.rows[i]) }
 
 func newSidebar(c *Client) *sidebar {
-	s := &sidebar{c: c}
+	s := &sidebar{c: c, folded: map[string]bool{}, explained: map[string]bool{}}
 	s.list = widget.NewList(sideModel{s: s}, 0)
 	s.list.AddClass("mail-folders")
 	s.list.SetAccessibleName(locale.T().Get("mail-folders"))
@@ -76,7 +84,7 @@ func newSidebar(c *Client) *sidebar {
 	scroll.FillY = true
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.AddClass("mail-sidebar")
-	s.root.SetSizeRequest(sidebarW/2, 0)
+	s.root.SetSizeRequest(c.cfg.px(sidebarW/2), 0)
 	s.root.Append(scroll, true)
 	return s
 }
@@ -103,49 +111,131 @@ func (s *sidebar) title(src Source) string {
 	return locale.T().Get("mail-title")
 }
 
-func (s *sidebar) row(row sideRow) widget.Widget {
-	font, px := s.c.cfg.Font, widgets.TextPx(styling.Body, 1)
-	th := widget.Current()
-	text, icon := s.label(row)
-	box := widget.NewBox(widget.Row, th.Spacing, 0)
-	box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: th.Padding})
-	box.AddClass("mail-folder")
-	if row.kind == sideFolder {
-		box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: (1 + 2*row.depth) * th.Padding})
-	}
-	box.AppendAligned(widget.NewThemeIcon(icon, iconPx), false, widget.AlignCenter)
-	name := widget.NewLabel(widget.TextFace{Font: font, Px: px}, text, 0)
-	name.SetEllipsize(widget.EllipsizeEnd)
-	if row.kind != sideFolder {
-		name.AddClass(css.Heading)
-	}
-	box.AppendAligned(name, true, widget.AlignCenter)
-	parts := []string{text}
-	if row.kind == sideAccount {
-		if key, ok := stateNames[row.account.State]; ok {
-			state := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, locale.T().Get(key), 0)
-			state.AddClass(css.Caption, css.DimLabel)
-			if row.account.Error != "" {
-				state.SetTooltip(row.account.Error)
-			}
-			box.AppendAligned(state, false, widget.AlignCenter)
-			parts = append(parts, locale.T().Get(key))
+type sideLine struct {
+	*widget.Box
+	targets []target
+}
+
+type target struct {
+	at widget.Boundser
+	do func()
+}
+
+func (l *sideLine) ClickAt(p widget.Point) {
+	for _, t := range l.targets {
+		if t.at.Bounds().Contains(p.X, p.Y) {
+			t.do()
+			return
 		}
 	}
+}
+
+func (s *sidebar) row(row sideRow) widget.Widget {
+	cfg := s.c.cfg
+	text, icon := s.label(row)
+	pad := cfg.space(tokens.SpaceSM)
+	line := widget.NewBox(widget.Row, pad, 0)
+	parts := []string{text}
+	var targets []target
+	switch row.kind {
+	case sideAccount:
+		fold := s.folder(row)
+		line.AppendAligned(fold, false, widget.AlignCenter)
+		targets = append(targets, target{at: fold, do: func() { s.fold(row.account.ID, !row.folded) }})
+	case sideFolder:
+		line.AppendAligned(widget.NewSpacer(row.depth*cfg.space(tokens.SpaceMD), 0), false, widget.AlignCenter)
+		line.AppendAligned(cfg.icon(icon), false, widget.AlignCenter)
+	default:
+		line.AppendAligned(cfg.icon(icon), false, widget.AlignCenter)
+	}
+	name := widget.NewLabel(cfg.face(styling.Body), text, 0)
+	name.SetEllipsize(widget.EllipsizeEnd)
+	line.AppendAligned(name, true, widget.AlignCenter)
+	box := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
+	box.SetPadding(render.Insets{Top: pad / 2, Right: pad, Bottom: pad / 2, Left: pad})
+	box.AddClass("mail-folder")
+	box.Append(line, false)
+	if row.kind == sideAccount {
+		box.AddClass("mail-account")
+		name.AddClass(css.Heading)
+		if state, ok := accountStates[row.account.State]; ok {
+			mark := s.state(row.account, state)
+			line.AppendAligned(mark, false, widget.AlignCenter)
+			targets = append(targets, target{at: mark, do: func() { s.explain(row.account.ID) }})
+			parts = append(parts, locale.T().Get(state.name))
+			if row.account.Error != "" {
+				parts = append(parts, row.account.Error)
+			}
+			if s.explained[row.account.ID] && row.account.Error != "" {
+				reason := widget.NewLabel(cfg.face(styling.Caption), row.account.Error, 0)
+				reason.SetWrap(true)
+				reason.AddClass(css.DimLabel, "mail-account-reason")
+				box.Append(reason, false)
+			}
+		}
+	}
+	if row.kind == sideUnified {
+		name.AddClass(css.Heading)
+	}
 	if row.unread > 0 {
-		badge := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, i18n.Shell().Integer(int64(row.unread)), 0)
-		badge.AddClass("mail-unread-count", css.Numeric)
-		box.AppendAligned(badge, false, widget.AlignCenter)
+		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(row.unread)), 0)
+		count.SetWidthChars(countChars)
+		count.SetAlignment(render.AlignEnd)
+		count.AddClass("mail-unread-count", css.Numeric)
+		line.AppendAligned(count, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-unread-count", i18n.Int("count", int64(row.unread))))
 	}
 	box.SetAccessibleName(joinA11y(parts))
-	return box
+	return &sideLine{Box: box, targets: targets}
+}
+
+func (s *sidebar) folder(row sideRow) *widget.Icon {
+	key, icon := "mail-account-fold", unfoldedIcon
+	if row.folded {
+		key, icon = "mail-account-unfold", foldedIcon
+	}
+	i := s.c.cfg.icon(icon)
+	i.AddClass("mail-account-folder")
+	i.SetTooltip(locale.T().Get(key))
+	return i
+}
+
+func (s *sidebar) state(a mailapi.Account, state accountState) *widget.Icon {
+	i := s.c.cfg.icon(state.icon)
+	i.AddClass("mail-account-state", string(a.State))
+	i.SetTooltip(locale.T().Get(state.name))
+	return i
+}
+
+func (s *sidebar) explain(account string) {
+	s.explained[account] = !s.explained[account]
+	s.refresh()
+}
+
+func (s *sidebar) fold(account string, folded bool) {
+	if s.folded[account] == folded {
+		return
+	}
+	s.folded[account] = folded
+	if folded && s.cur.Account() == account && s.cur != FolderOf(account, mailapi.Inbox) {
+		s.cur = FolderOf(account, mailapi.Inbox)
+		s.c.open(s.cur)
+	}
+	s.refresh()
+}
+
+func (s *sidebar) unfold(open bool) {
+	i := s.list.Selected()
+	if i < 0 || i >= len(s.rows) || s.rows[i].kind != sideAccount {
+		return
+	}
+	s.fold(s.rows[i].account.ID, !open)
 }
 
 func joinA11y(parts []string) string { return strings.Join(parts, ", ") }
 
 func (s *sidebar) refresh() {
-	s.rows = sideRows(s.c.accounts, s.c.folders)
+	s.rows = sideRows(s.c.accounts, s.c.folders, s.folded)
 	s.list.Refresh()
 	at := rowOf(s.rows, s.cur)
 	switch {

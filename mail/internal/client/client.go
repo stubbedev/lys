@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"slices"
@@ -23,8 +24,6 @@ import (
 const (
 	callTimeout = 2 * time.Minute
 	readDelay   = 150 * time.Millisecond
-	sidebarW    = 240
-	listW       = 400
 )
 
 type Mail interface {
@@ -66,6 +65,7 @@ type Host interface {
 	Toast(text string, undo func())
 	Confirm(q Confirmation)
 	Choose(title string, options []string, chose func(i int))
+	Shortcuts(title string, sections []widget.ShortcutSection)
 	OpenFile(path string)
 	QuickLook(path string)
 	OpenWindow(w WindowSpec) (ChildWindow, error)
@@ -94,6 +94,7 @@ type Config struct {
 	Shelf   *shelf.Shelf
 	Files   LocalFiles
 	Font    render.Font
+	Scale   float64
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator
 	MIME    *mime.Database
@@ -115,18 +116,22 @@ type Client struct {
 	accounts []mailapi.Account
 	folders  map[string][]mailapi.Folder
 	undos    []*undoable
+	keymap   []keySection
 }
 
 func New(cfg Config) *Client {
-	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}}
+	if cfg.Scale <= 0 {
+		panic(fmt.Sprintf("mail: a client at scale %v", cfg.Scale))
+	}
+	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}, keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.side = newSidebar(c)
 	c.messages = newMessageList(c)
 	c.reader = newReader(c)
 	inner := widget.NewPaned(widget.Row, c.messages.root, c.reader.root)
-	inner.SetPosition(listW)
+	inner.SetPosition(cfg.px(listW))
 	outer := widget.NewPaned(widget.Row, c.side.root, inner)
-	outer.SetPosition(sidebarW)
+	outer.SetPosition(cfg.px(sidebarW))
 	c.root = widget.NewBox(widget.Column, 0, 0)
 	c.root.SetElement("window")
 	c.root.AddClass("mail-client")

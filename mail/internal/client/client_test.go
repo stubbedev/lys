@@ -44,12 +44,12 @@ func twoAccounts(t *testing.T) *fakeMail {
 func TestTheSidebarListsEveryInboxThenEachAccountWithItsFoldersAndUnreadCounts(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
-	want := []string{"All Inboxes 3", "Work 2", "Sent", "Trash", "Lists", "home Offline 1"}
+	want := []string{"All Inboxes 3", "Work 2", "Sent", "Trash", "Lists", "home 1"}
 	if got := hs.sideLabels(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar %q, want %q", got, want)
 	}
 	var name string
-	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[5]).(*widget.Box).AccessibleName() })
+	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[5]).(*sideLine).AccessibleName() })
 	if name != "home, Offline, One unread" {
 		t.Errorf("the offline account reads %q", name)
 	}
@@ -283,7 +283,7 @@ func TestOpeningAMessageThatIsGoneShowsSoInPlaceOfTheMessage(t *testing.T) {
 	var visible bool
 	var current int64
 	hs.run(func() {
-		visible, current = hs.c.reader.view.Root().Visible() || hs.c.reader.actions.Visible(), hs.c.reader.current
+		visible, current = hs.c.reader.view.Root().Visible() || hs.c.reader.header.Visible(), hs.c.reader.current
 	})
 	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"This message no longer exists"}) || visible || current != 0 || hs.title != "This message no longer exists" {
 		t.Fatalf("opened a message that is gone: reader %q, message still visible %t, replies answer %d, title %q", labels, visible, current, hs.title)

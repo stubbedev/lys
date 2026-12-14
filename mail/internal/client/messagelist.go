@@ -9,13 +9,13 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/mailto"
 )
 
 const (
@@ -68,7 +68,6 @@ func (m msgModel) Row(i int) widget.Widget {
 
 func newMessageList(c *Client) *messageList {
 	m := &messageList{c: c, cur: newListing(Unified()), view: Threaded}
-	th := widget.Current()
 	m.list = widget.NewList(msgModel{m: m}, 0)
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
@@ -79,46 +78,26 @@ func newMessageList(c *Client) *messageList {
 	m.scroll.VerticalOnly = true
 	m.scroll.FillY = true
 	m.empty = widget.NewBox(widget.Column, 0, 0)
-	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
-	bar.AddClass("mail-list-bar", css.Toolbar)
-	m.search = widget.NewSearchEntry(widget.TextFace{Font: c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("mail-search"))
+	m.search = widget.NewSearchEntry(c.cfg.face(styling.Body), locale.T().Get("mail-search"))
 	m.search.AddClass("mail-search")
-	m.search.SetAccessibleName(locale.T().Get("mail-search"))
+	m.search.SetAccessibleName(searchAction.tooltip())
+	m.search.SetTooltip(searchAction.tooltip())
 	m.search.OnSearchChanged = c.search
-	bar.AppendAligned(m.search, true, widget.AlignCenter)
-	for _, a := range []struct {
-		icon, key string
-		do        func()
-	}{
-		{archiveIcon, "mail-archive", c.archive},
-		{trashIcon, "mail-trash", c.trash},
-		{readIcon, "mail-toggle-read", c.toggleRead},
-		{flagIcon, "mail-toggle-flag", c.toggleFlag},
-		{moveIcon, "mail-move", c.moveTo},
-		{composeIcon, "mail-compose-new", func() { c.compose(NewMessage(mailto.Mail{})) }},
-	} {
-		b := widget.NewButton(widget.NewThemeIcon(a.icon, iconPx), 0, 0)
-		b.AddClass(css.Ghost, css.Icon, css.Small)
-		b.SetTooltip(locale.T().Get(a.key))
-		b.SetAccessibleName(locale.T().Get(a.key))
-		b.OnClick = a.do
-		bar.AppendAligned(b, false, widget.AlignCenter)
-	}
-	m.icon = widget.NewThemeIcon(threadedIcon, iconPx)
-	m.toggle = widget.NewButton(m.icon, 0, 0)
-	m.toggle.AddClass(css.Ghost, css.Icon, css.Small)
-	m.toggle.OnClick = m.flip
-	sync := widget.NewButton(widget.NewThemeIcon(syncIcon, iconPx), 0, 0)
-	sync.AddClass(css.Ghost, css.Icon, css.Small)
-	sync.SetTooltip(locale.T().Get("mail-sync"))
-	sync.SetAccessibleName(locale.T().Get("mail-sync"))
-	sync.OnClick = c.sync
-	bar.AppendAligned(m.toggle, false, widget.AlignCenter)
-	bar.AppendAligned(sync, false, widget.AlignCenter)
+	m.icon = c.cfg.icon(threadedIcon)
+	m.toggle = c.iconButton(viewAction, m.icon)
+	searchRow := widget.NewBox(widget.Row, 0, c.cfg.space(tokens.SpaceSM))
+	searchRow.AddClass("mail-search-row")
+	searchRow.Append(m.search, true)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
-	m.root.SetSizeRequest(listW/2, 0)
-	m.root.Append(bar, false)
+	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)
+	m.root.Append(c.toolbar(
+		[]*widget.Button{c.actionButton(composeAction)},
+		[]*widget.Button{c.actionButton(archiveAction), c.actionButton(trashAction), c.actionButton(moveAction)},
+		[]*widget.Button{c.actionButton(readAction), c.actionButton(flagAction)},
+		[]*widget.Button{m.toggle, c.actionButton(syncAction)},
+	), false)
+	m.root.Append(searchRow, false)
 	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
 	m.root.Append(m.scroll, true)
 	m.root.Append(m.empty, true)
@@ -135,8 +114,9 @@ func (m *messageList) labelToggle() {
 		key, icon = "mail-view-threaded", threadedIcon
 	}
 	m.icon.SetThemeName(icon)
-	m.toggle.SetTooltip(locale.T().Get(key))
-	m.toggle.SetAccessibleName(locale.T().Get(key))
+	tip := shortcutTip(locale.T().Get(key), viewKeys)
+	m.toggle.SetTooltip(tip)
+	m.toggle.SetAccessibleName(tip)
 }
 
 func (m *messageList) settle() {
@@ -148,7 +128,7 @@ func (m *messageList) settle() {
 	}
 	title, detail := m.emptyText()
 	m.empty.Clear()
-	m.empty.Append(widgets.EmptyState(widget.TextFace{Font: m.c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, "ld-mail-symbolic", title, detail), true)
+	m.empty.Append(widgets.EmptyState(m.c.cfg.face(styling.Body), "ld-mail-symbolic", title, detail), true)
 }
 
 func (m *messageList) emptyText() (title, detail string) {
@@ -358,58 +338,93 @@ func subject(s string) string {
 	return s
 }
 
-func (m *messageList) when(unix int64) string {
-	t := time.Unix(unix, 0).In(m.c.cfg.Zone)
-	now := m.c.cfg.Now().In(m.c.cfg.Zone)
-	if y, mo, d := t.Date(); y == now.Year() && mo == now.Month() && d == now.Day() {
+const (
+	weekDays = 7
+	dotPx    = 8
+)
+
+func when(t, now time.Time) string {
+	y, mo, d := now.Date()
+	today := time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
+	switch {
+	case !t.Before(today) && t.Before(today.AddDate(0, 0, 1)):
 		return i18n.Shell().Time(t)
+	case !t.Before(today.AddDate(0, 0, 1-weekDays)) && t.Before(today):
+		return i18n.Shell().Weekday(t)
+	default:
+		return i18n.Shell().Date(t)
 	}
-	return i18n.Shell().Date(t)
+}
+
+func (m *messageList) when(unix int64) string {
+	return when(time.Unix(unix, 0).In(m.c.cfg.Zone), m.c.cfg.Now().In(m.c.cfg.Zone))
 }
 
 func (m *messageList) row(r msgRow) widget.Widget {
-	font, body, small := m.c.cfg.Font, widgets.TextPx(styling.Body, 1), widgets.TextPx(styling.Caption, 1)
-	th := widget.Current()
-	left := th.Padding
-	if r.child {
-		left = 3 * th.Padding
-	}
+	cfg := m.c.cfg
 	who, what, when := sender(r.Summary), subject(r.Subject), m.when(r.Date)
-	top := widget.NewBox(widget.Row, th.Spacing, 0)
-	from := widget.NewLabel(widget.TextFace{Font: font, Px: body}, who, 0)
+	unread, flagged := r.unread, slices.Contains(r.Flags, mailapi.FlagFlagged)
+	top := widget.NewBox(widget.Row, cfg.space(tokens.SpaceXS), 0)
+	from := widget.NewLabel(cfg.face(styling.Body), who, 0)
 	from.SetEllipsize(widget.EllipsizeEnd)
-	date := widget.NewLabel(widget.TextFace{Font: font, Px: small}, when, 0)
-	date.AddClass(css.Caption, css.DimLabel, css.Numeric)
+	from.AddClass("mail-sender")
 	top.AppendAligned(from, true, widget.AlignCenter)
-	parts := []string{who, what, when}
+	parts := []string{who, what}
+	if unread {
+		parts = append(parts, locale.T().Get("mail-unread"))
+	}
+	if flagged {
+		flag := cfg.icon(flagIcon)
+		flag.AddClass("mail-flag")
+		top.AppendAligned(flag, false, widget.AlignCenter)
+		parts = append(parts, locale.T().Get("mail-flagged"))
+	}
 	if r.thread() && !r.child {
-		count := widget.NewLabel(widget.TextFace{Font: font, Px: small}, i18n.Shell().Integer(int64(r.count)), 0)
-		count.AddClass("mail-thread-count", css.Caption, css.Numeric)
-		top.AppendAligned(count, false, widget.AlignCenter)
+		count := widget.NewLabel(cfg.face(styling.Caption), i18n.Shell().Integer(int64(r.count)), 0)
+		count.AddClass(css.Numeric)
+		badge := widget.NewBox(widget.Row, 0, 0)
+		badge.SetPadding(render.Insets{Left: cfg.space(tokens.SpaceXS), Right: cfg.space(tokens.SpaceXS)})
+		badge.AddClass("mail-thread-count")
+		badge.AppendAligned(count, false, widget.AlignCenter)
+		top.AppendAligned(badge, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-thread-count", i18n.Int("count", int64(r.count))))
 	}
+	date := widget.NewLabel(cfg.face(styling.Caption), when, 0)
+	date.AddClass(css.DimLabel, css.Numeric)
 	top.AppendAligned(date, false, widget.AlignCenter)
-	subj := widget.NewLabel(widget.TextFace{Font: font, Px: body}, what, 0)
+	parts = append(parts, when)
+	subj := widget.NewLabel(cfg.face(styling.Body), what, 0)
 	subj.SetEllipsize(widget.EllipsizeEnd)
-	snippet := widget.NewLabel(widget.TextFace{Font: font, Px: small}, r.Snippet, 0)
+	subj.AddClass("mail-subject")
+	snippet := widget.NewLabel(cfg.face(styling.Caption), r.Snippet, 0)
 	snippet.SetEllipsize(widget.EllipsizeEnd)
-	snippet.AddClass(css.Caption, css.DimLabel)
-	box := widget.NewBox(widget.Column, th.Spacing/4, 0)
-	box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: left})
+	snippet.AddClass(css.DimLabel)
+	text := widget.NewBox(widget.Column, cfg.space(tokens.Space2XS), 0)
+	text.Append(top, false)
+	text.Append(subj, false)
+	text.Append(snippet, false)
+	dot := widget.NewBox(widget.Row, 0, 0)
+	dot.SetSizeRequest(cfg.px(dotPx), cfg.px(dotPx))
+	if unread {
+		dot.AddClass("status-dot", "info")
+	}
+	pad, indent := cfg.space(tokens.SpaceSM), 0
+	if r.child {
+		indent = cfg.space(tokens.SpaceLG)
+	}
+	box := widget.NewBox(widget.Row, pad, 0)
+	box.SetPadding(render.Insets{Top: pad, Right: cfg.space(tokens.SpaceMD), Bottom: pad, Left: pad + indent})
 	box.AddClass("mail-message")
-	if r.unread {
+	if unread {
 		box.AddClass("unread")
 		from.AddClass(css.Heading)
 		subj.AddClass(css.Heading)
-		parts = append(parts, locale.T().Get("mail-unread"))
 	}
-	if slices.Contains(r.Flags, mailapi.FlagFlagged) {
+	if flagged {
 		box.AddClass("flagged")
-		parts = append(parts, locale.T().Get("mail-flagged"))
 	}
-	box.Append(top, false)
-	box.Append(subj, false)
-	box.Append(snippet, false)
+	box.AppendAligned(dot, false, widget.AlignStart)
+	box.Append(text, true)
 	box.SetAccessibleName(joinA11y(parts))
 	return box
 }
