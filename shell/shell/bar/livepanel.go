@@ -85,8 +85,7 @@ type panelReadings struct {
 
 // radioSource is the kill switches the airplane toggle reads and flips.
 type radioSource interface {
-	Read(ctx context.Context) (rfkill.Snapshot, error)
-	SetAirplane(ctx context.Context, on bool) error
+	airplaneSwitch
 	Subscribe(ctx context.Context) (<-chan struct{}, func() error, error)
 }
 

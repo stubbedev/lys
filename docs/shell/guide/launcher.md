@@ -41,7 +41,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Bitwarden | `Bitwarden Vault` opens the vault, asking for the master password when locked |
 | Quick links, snippets | From `launcher.search` |
 | Browser bookmarks, history | Firefox and Chromium families. Bookmarks from two letters, history from three; `Browser Bookmarks` and `Most Visited Sites` list all |
-| Quick toggles | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, audio output, Choose Wallpaper. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
+| Quick toggles | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode, audio output, Choose Wallpaper. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
 | Audio | From two typed letters, the other microphones to switch to, **Mute Microphone** and each playing app's volume; `vol` shows the output's volume with a slider, `vol 40` sets it. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
 | Keyboard layouts | From two typed letters, each configured layout but the active one on Hyprland, Sway and Niri |
 | Caffeinate | From two typed letters, **Keep Awake** or **Stop Keeping Awake**; `for 30m` or `until 17:00` keeps the session awake that long |
@@ -52,6 +52,12 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Capture | Screenshots, recording, the color picker; they start once the panel has closed |
 | Power | From two typed letters, [lys-power](/power/)'s power profiles and charge limits, the current ones marked, and **Charge to Full Once**. See [Power and battery](#power-and-battery) |
 | Battery | From two typed letters, the battery with its details in the pane, and the last sleep's **Sleep Report**. See [Power and battery](#power-and-battery) |
+| Wi-Fi | From two typed letters, the networks in range, strongest first, and the saved ones out of range. See [Network, Bluetooth, notifications and the tray](#network-bluetooth-notifications-and-the-tray) |
+| VPN | From two typed letters, NetworkManager's VPN profiles; `Enter` connects or disconnects one |
+| IP address | From two typed letters, **Copy IP Address** with the local addresses under it |
+| Bluetooth | From two typed letters, the paired devices with their battery |
+| Notifications | From two typed letters, the notification history by app, summary and body, newest first, and **Clear All Notifications** |
+| Tray | From two typed letters, every tray item's menu entries as `App › Submenu › Entry`, and each tray item |
 | Processes | `Kill Process` lists your processes, largest first; ending one asks for a second Enter. The compositor and the shell are not listed |
 | Script commands | See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
@@ -206,6 +212,20 @@ The Power source lists lys-power's power profiles, **Power Profile: Saver**, **B
 The Battery source's **Battery** row, found by `bat`, `battery` or `charge`, says the charge and the battery's state; the pane lists its charge, the time to full or empty, its health with the charge cycles, and the apps using the most energy, named as the [battery dropdown](/shell/config/modules/battery) names them. **Copy Battery Details** copies them all. **Sleep Report** shows the last sleep lys-power reported on, when it woke, how deeply it slept, what kept it from deep sleep and what woke it, in the pane; **Copy Report** copies it. A machine without a battery has no Battery row, and none before the first sleep report.
 
 Both read lys-power and the battery once as the panel opens, never as you type.
+
+## Network, Bluetooth, notifications and the tray
+
+The Wi-Fi source lists the networks the bar's [`network`](/shell/config/modules/network) module sees, each once at its strongest access point, with its security and signal; the connected one is marked **Connected**, a saved one **Saved**. `Enter` joins a network: a saved or open one at once, a new secured one after asking its password in the launcher, typed masked and handed to NetworkManager, never logged. A password NetworkManager refuses asks again, saying so. An enterprise network is signed in to from the network menu, which the launcher says. The actions panel (`Ctrl+K`) offers **Disconnect** on the connected network and **Forget** on a saved one, which asks for a second Enter. A saved network whose profile asks for secrets again shows the network module's own prompt.
+
+The VPN source lists NetworkManager's VPN profiles with their state, as the network menu names them; `Enter` connects a profile, or disconnects it while it is up or connecting. **Copy IP Address** copies the connected links' local addresses, wired first; its actions panel offers **Copy Local Address** and **Copy Public Address**. The public address is looked up only when that action is chosen, with one request to `https://api.ipify.org` that gives up after five seconds, never while typing.
+
+The Bluetooth source lists the paired and connected devices the [`bluetooth`](/shell/config/modules/bluetooth) dropdown lists, with their kind and battery. `Enter` connects or disconnects one; the actions panel offers **Trust** or **Stop Trusting**, and **Forget**, which asks for a second Enter.
+
+The Notifications source searches the notification history by app, summary and body, newer ones ranked first. `Enter` runs a notification's default action, as clicking it in the [notification dropdown](/shell/config/modules/notifications) does, and dismisses it; a new-mail notification opens the message. The actions panel offers **Open**, **Copy Text**, the notification's own actions and **Dismiss** (`Ctrl+Backspace`). An app that has closed since it sent the notification can no longer answer, and the launcher says so instead of acting. **Clear All Notifications** asks for a second Enter.
+
+The Tray source lists each [tray](/shell/config/modules/systray) item's menu entries by their path, `App › Submenu › Entry`, leaving out hidden, disabled and separator entries. `Enter` chooses an entry as clicking it in the menu does; a checkbox or radio entry shows **On** or **Off** and toggles in place, the panel staying open while the app updates its menu. Each tray item is a row too, whose actions panel offers **Activate** and **Secondary Activate**. An item or entry gone since it was listed says so instead of acting.
+
+Each source reads its service once as the panel opens, and the tray's menus again only when an app says its menu changed; typing reads nothing. A service that is not running offers no rows and no error.
 
 ## Clipboard history
 

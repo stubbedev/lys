@@ -9,6 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
 // apSnapshot is one listed network.
@@ -21,6 +23,18 @@ type apSnapshot struct {
 	// stale is a network an earlier scan saw that NetworkManager has
 	// since pruned: its path is dead, so connecting scans for it first.
 	stale bool
+}
+
+// join is how the network joins: at once when saved or open, by its
+// sign-in for an enterprise one, else by its password.
+func (ap apSnapshot) join() search.WifiJoin {
+	switch {
+	case ap.known || ap.security == network.SecurityNone:
+		return search.WifiJoinDirect
+	case ap.security == network.SecurityEnterprise:
+		return search.WifiJoinSignIn
+	}
+	return search.WifiJoinPassword
 }
 
 // defaultNetwork is the network module's default icons, the dropdown's

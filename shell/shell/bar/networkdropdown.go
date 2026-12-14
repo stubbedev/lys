@@ -17,6 +17,8 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
 const netScanTimeout = 30 * time.Second
@@ -453,7 +455,7 @@ func (v *networkView) selectNetwork(ssid string) {
 		return
 	}
 	v.selection = &ap
-	if ap.known || ap.security == network.SecurityNone {
+	if ap.join() == search.WifiJoinDirect {
 		v.connect("")
 		return
 	}

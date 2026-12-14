@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -24,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
 	"github.com/stubbedev/lys/shell/shell/launcher"
+	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
@@ -121,6 +123,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	extras := panelExtras{
 		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), compositor: compositor,
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
+		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -167,6 +170,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		ctx := live()
 		controls := controlSourcesOf(ctx)
 		controls.wallpaper = extras.openWallpapers
+		controls.airplane = extras.radios
 		d := search.Deps{
 			Getenv:          ctx.Getenv,
 			Now:             extras.now,
@@ -205,8 +209,16 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.IdleInhibit != nil {
 			d.Inhibitor = ctx.IdleInhibit
 		}
+		d.Network = networkDepsOf(ctx, extras.public)
+		if ctx.Bluetooth != nil {
+			d.Bluetooth = launcherBluetooth{src: ctx.Bluetooth}
+		}
 		if ctx.Notifications != nil {
 			d.DND = ctx.Notifications
+			d.Notifications = &launcherNotifications{svc: ctx.Notifications, icons: cfg.Notification.IconSource, minter: notifyui.Minter(ctx.App)}
+		}
+		if ctx.SNI != nil && ctx.Tray != nil {
+			d.Tray = launcherTray{store: ctx.SNI, tray: ctx.Tray}
 		}
 		return d
 	}
@@ -216,7 +228,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // context: the browsers' bookmarks and history, the currency rates and
 // what the compositor offers (each nil without one), the clipboard history
 // and the vault mode (nil without them), the clock, how to open the wallpaper
-// picker (nil without one), and the desktop's app index.
+// picker (nil without one), the kill switches Airplane Mode flips and the
+// public address lookup (each nil without one).
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -226,6 +239,8 @@ type panelExtras struct {
 	emoji          func() []modes.Emoji
 	now            func() time.Time
 	openWallpapers func()
+	radios         airplaneSwitch
+	public         search.PublicAddresses
 }
 
 // skinTonePath is where a skin tone picked from an emoji's actions is kept.

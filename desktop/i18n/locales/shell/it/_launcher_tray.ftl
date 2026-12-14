@@ -1,0 +1,9 @@
+launcher-section-tray = Area di notifica
+launcher-tray-on = Attivo
+launcher-tray-off = Disattivo
+launcher-tray-item-gone = { $app } non è più nell'area di notifica
+launcher-tray-entry-gone = { $entry } non è più nel suo menu
+launcher-action-activate = Attiva
+launcher-action-secondary-activate = Attivazione secondaria
+launcher-action-invoke = Scegli
+launcher-action-toggle = Commuta

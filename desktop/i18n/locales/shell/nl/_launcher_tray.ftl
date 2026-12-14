@@ -1,0 +1,9 @@
+launcher-section-tray = Systeemvak
+launcher-tray-on = Aan
+launcher-tray-off = Uit
+launcher-tray-item-gone = { $app } staat niet meer in het systeemvak
+launcher-tray-entry-gone = { $entry } staat niet meer in zijn menu
+launcher-action-activate = Activeren
+launcher-action-secondary-activate = Secundair activeren
+launcher-action-invoke = Kiezen
+launcher-action-toggle = Omschakelen

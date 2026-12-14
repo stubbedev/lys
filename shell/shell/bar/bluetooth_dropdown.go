@@ -535,15 +535,19 @@ func (d *btDropdown) onDeviceClick(s deviceSnapshot) {
 		return
 	}
 	d.startAction(s.path, pendingConnecting, func(ctx context.Context) error {
-		if err := d.src.Connect(ctx, s.path); err != nil {
-			return err
-		}
-		// BlueZ re-asks the agent to authorize every service on each
-		// reconnect of an untrusted device; connecting is consent, so
-		// persist it as trust.
-		trustPaired(ctx, d.src, s.path)
-		return nil
+		return connectDevice(ctx, d.src, s.path)
 	})
+}
+
+// connectDevice connects the device at path, and so pairs it. BlueZ
+// re-asks the agent to authorize every service on each reconnect of an
+// untrusted device; connecting is consent, so it is kept as trust.
+func connectDevice(ctx context.Context, src bluetooth.Source, path dbus.ObjectPath) error {
+	if err := src.Connect(ctx, path); err != nil {
+		return err
+	}
+	trustPaired(ctx, src, path)
+	return nil
 }
 
 func (d *btDropdown) onForget(s deviceSnapshot) {

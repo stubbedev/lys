@@ -164,6 +164,12 @@ launcher:
       - appearance
       - power
       - battery
+      - wifi
+      - vpn
+      - bluetooth
+      - ip-address
+      - notifications
+      - tray
       - media
       - capture
       - processes

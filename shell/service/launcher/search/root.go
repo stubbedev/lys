@@ -76,6 +76,14 @@ type Deps struct {
 	// Display is what the brightness, night light and appearance sources
 	// read.
 	Display DisplayDeps
+	// Network is what the Wi-Fi, VPN and IP address sources read.
+	Network NetworkDeps
+	// Bluetooth is the paired Bluetooth devices; nil offers none.
+	Bluetooth BluetoothDevices
+	// Notifications is the notification history; nil offers none.
+	Notifications NotificationHistory
+	// Tray is the tray items and their menus; nil offers none.
+	Tray TrayMenus
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -176,6 +184,24 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	if p := d.Power; has(config.SearchBattery) && (p.Batteries != nil || p.SleepReports != nil) {
 		root.Providers = append(root.Providers, NewBattery(p.Batteries, p.SleepReports))
+	}
+	if n := d.Network; has(config.SearchWifi) && n.Wifi != nil {
+		root.Providers = append(root.Providers, NewWifi(n.Wifi))
+	}
+	if n := d.Network; has(config.SearchVPN) && n.VPNs != nil {
+		root.Providers = append(root.Providers, NewVPN(n.VPNs))
+	}
+	if n := d.Network; has(config.SearchIPAddress) && n.Addresses != nil {
+		root.Providers = append(root.Providers, NewIPAddress(n.Addresses, n.Public))
+	}
+	if has(config.SearchBluetooth) && d.Bluetooth != nil {
+		root.Providers = append(root.Providers, NewBluetooth(d.Bluetooth))
+	}
+	if h := d.Notifications; has(config.SearchNotifications) && h != nil {
+		root.Providers = append(root.Providers, keep("notifications", wholeSource(NewNotifications(h)), keepSpec{changes: h.Changes}))
+	}
+	if has(config.SearchTray) && d.Tray != nil {
+		root.Providers = append(root.Providers, NewTray(d.Tray))
 	}
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
 	if has(config.SearchScripts) {

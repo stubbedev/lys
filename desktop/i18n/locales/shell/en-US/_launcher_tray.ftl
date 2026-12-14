@@ -1,0 +1,9 @@
+launcher-section-tray = Tray
+launcher-tray-on = On
+launcher-tray-off = Off
+launcher-tray-item-gone = { $app } is no longer in the tray
+launcher-tray-entry-gone = { $entry } is no longer in its menu
+launcher-action-activate = Activate
+launcher-action-secondary-activate = Secondary Activate
+launcher-action-invoke = Choose
+launcher-action-toggle = Toggle

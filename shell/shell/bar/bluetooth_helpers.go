@@ -232,6 +232,7 @@ type deviceSnapshot struct {
 	battery   *uint8
 	connected bool
 	paired    bool
+	trusted   bool
 	category  deviceCategory
 }
 
@@ -263,6 +264,7 @@ func categorizeDevice(d bluetooth.Device) *deviceSnapshot {
 		battery:   d.BatteryPercentage,
 		connected: d.Connected,
 		paired:    d.Paired,
+		trusted:   d.Trusted,
 		category:  category,
 	}
 }

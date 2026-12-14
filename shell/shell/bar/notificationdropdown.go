@@ -671,11 +671,15 @@ func (it *notifItem) actionRows() widget.Widget {
 func (it *notifItem) invoke(key string) {
 	svc, id := it.view.svc, it.n.ID
 	notifyui.WithActivationToken(it.view.minter, func(token string) {
-		mountOffLoop(it.view.ctx, func() {
-			svc.InvokeAction(id, key, token)
-			svc.Close(id, notifications.Dismissed)
-		})
+		mountOffLoop(it.view.ctx, func() { invokeAndDismiss(svc, id, key, token) })
 	})
+}
+
+// invokeAndDismiss runs a notification's action with the token its
+// press minted and dismisses it, resident or not.
+func invokeAndDismiss(svc *notifications.Service, id uint32, key, token string) {
+	svc.InvokeAction(id, key, token)
+	svc.Close(id, notifications.Dismissed)
 }
 
 // invokeDefault closes the dropdown first: the default action usually

@@ -1,0 +1,9 @@
+launcher-section-tray = Infobereich
+launcher-tray-on = Ein
+launcher-tray-off = Aus
+launcher-tray-item-gone = { $app } ist nicht mehr im Infobereich
+launcher-tray-entry-gone = { $entry } ist nicht mehr in seinem Menü
+launcher-action-activate = Aktivieren
+launcher-action-secondary-activate = Sekundär aktivieren
+launcher-action-invoke = Auswählen
+launcher-action-toggle = Umschalten

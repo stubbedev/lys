@@ -1,0 +1,9 @@
+launcher-section-tray = Bandeja
+launcher-tray-on = Ativado
+launcher-tray-off = Desativado
+launcher-tray-item-gone = { $app } já não está na bandeja
+launcher-tray-entry-gone = { $entry } já não está no seu menu
+launcher-action-activate = Ativar
+launcher-action-secondary-activate = Ativação secundária
+launcher-action-invoke = Escolher
+launcher-action-toggle = Alternar

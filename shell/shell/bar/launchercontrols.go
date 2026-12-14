@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/service/rfkill"
 
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/recorder"
@@ -26,6 +27,12 @@ type wifiSwitch interface {
 	SetEnabled(ctx context.Context, on bool) error
 }
 
+// airplaneSwitch is the kernel's kill switches.
+type airplaneSwitch interface {
+	Read(ctx context.Context) (rfkill.Snapshot, error)
+	SetAirplane(ctx context.Context, on bool) error
+}
+
 // recorderSwitch is the screen recorder.
 type recorderSwitch interface {
 	Snapshot() recorder.Change
@@ -39,6 +46,7 @@ type controlSources struct {
 	dnd        dndSwitch
 	wifi       wifiSwitch
 	bluetooth  bluetooth.Source
+	airplane   airplaneSwitch
 	audio      pulse.Source
 	media      mpris.Source
 	screenshot func(mode config.ScreenshotMode, target string)
@@ -131,7 +139,29 @@ func (s controlSources) toggles(ctx context.Context) []search.Control {
 			})
 		}
 	}
+	out = append(out, s.airplaneToggle(ctx)...)
 	return append(out, s.audioOutputs(ctx)...)
+}
+
+// airplaneToggle is Airplane Mode, while there is a transmitter to block.
+func (s controlSources) airplaneToggle(ctx context.Context) []search.Control {
+	if s.airplane == nil {
+		return nil
+	}
+	snap, err := s.airplane.Read(ctx)
+	if err != nil {
+		log.Printf("launcher: reading the kill switches: %v", err)
+		return nil
+	}
+	if !snap.Available() {
+		return nil
+	}
+	on := snap.Airplane()
+	title, icon := toggleFace{onKey: "launcher-control-airplane-on", onIcon: "ld-plane-symbolic", offKey: "launcher-control-airplane-off", offIcon: "ld-plane-symbolic"}.title(on)
+	return []search.Control{{
+		ID: "airplane", Title: title, Keywords: "airplane flight mode radios offline rfkill", Icon: icon,
+		Effect: search.RunNow(func(ctx context.Context) error { return s.airplane.SetAirplane(ctx, !on) }),
+	}}
 }
 
 // audioOutputs offers every pickable output but the one in use.

@@ -4275,6 +4275,12 @@
               "appearance",
               "power",
               "battery",
+              "wifi",
+              "vpn",
+              "bluetooth",
+              "ip-address",
+              "notifications",
+              "tray",
               "media",
               "capture",
               "processes",
@@ -4798,6 +4804,12 @@
             "appearance",
             "power",
             "battery",
+            "wifi",
+            "vpn",
+            "bluetooth",
+            "ip-address",
+            "notifications",
+            "tray",
             "media",
             "capture",
             "processes",
@@ -4925,7 +4937,7 @@
         },
         {
           "const": "quick-toggles",
-          "description": "Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth and the audio output.",
+          "description": "Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode and the audio output.",
           "type": "string"
         },
         {
@@ -4966,6 +4978,36 @@
         {
           "const": "battery",
           "description": "The battery's charge, time left, health and the apps using the most energy, and the last sleep's report.",
+          "type": "string"
+        },
+        {
+          "const": "wifi",
+          "description": "Visible and saved Wi-Fi networks to join, asking a new network's password in the panel; Disconnect and Forget.",
+          "type": "string"
+        },
+        {
+          "const": "vpn",
+          "description": "NetworkManager's VPN profiles, each connected or disconnected by name.",
+          "type": "string"
+        },
+        {
+          "const": "bluetooth",
+          "description": "Paired Bluetooth devices with their battery, connected or disconnected by name; Forget and Trust.",
+          "type": "string"
+        },
+        {
+          "const": "ip-address",
+          "description": "Copy IP Address: the local address, or the public one, fetched only when chosen.",
+          "type": "string"
+        },
+        {
+          "const": "notifications",
+          "description": "The notification history by app, summary and body, newest first: its actions, Copy Text, Dismiss and Clear All.",
+          "type": "string"
+        },
+        {
+          "const": "tray",
+          "description": "Tray apps' menu entries, `App › Submenu › Entry`, and each tray item's Activate and Secondary Activate.",
           "type": "string"
         },
         {
@@ -12022,6 +12064,12 @@
             "appearance",
             "power",
             "battery",
+            "wifi",
+            "vpn",
+            "bluetooth",
+            "ip-address",
+            "notifications",
+            "tray",
             "media",
             "capture",
             "processes",

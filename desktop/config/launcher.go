@@ -355,7 +355,7 @@ const (
 	SearchBookmarks LauncherSearchProvider = "browser-bookmarks"
 	// The most visited pages in the installed browsers' history.
 	SearchVisited LauncherSearchProvider = "browser-history"
-	// Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth and the audio output.
+	// Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode and the audio output.
 	SearchToggles LauncherSearchProvider = "quick-toggles"
 	// The microphone to use and its mute, `vol 40` and `vol` for the output volume, and each playing app's volume and mute.
 	SearchAudio LauncherSearchProvider = "audio"
@@ -373,6 +373,18 @@ const (
 	SearchPower LauncherSearchProvider = "power"
 	// The battery's charge, time left, health and the apps using the most energy, and the last sleep's report.
 	SearchBattery LauncherSearchProvider = "battery"
+	// Visible and saved Wi-Fi networks to join, asking a new network's password in the panel; Disconnect and Forget.
+	SearchWifi LauncherSearchProvider = "wifi"
+	// NetworkManager's VPN profiles, each connected or disconnected by name.
+	SearchVPN LauncherSearchProvider = "vpn"
+	// Paired Bluetooth devices with their battery, connected or disconnected by name; Forget and Trust.
+	SearchBluetooth LauncherSearchProvider = "bluetooth"
+	// Copy IP Address: the local address, or the public one, fetched only when chosen.
+	SearchIPAddress LauncherSearchProvider = "ip-address"
+	// The notification history by app, summary and body, newest first: its actions, Copy Text, Dismiss and Clear All.
+	SearchNotifications LauncherSearchProvider = "notifications"
+	// Tray apps' menu entries, `App › Submenu › Entry`, and each tray item's Activate and Secondary Activate.
+	SearchTray LauncherSearchProvider = "tray"
 	// Play, pause and skip on the active media player.
 	SearchMedia LauncherSearchProvider = "media"
 	// Screenshots, screen recording and the color picker.
@@ -537,6 +549,7 @@ var searchProviders = []LauncherSearchProvider{
 	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchCompositor, SearchKeybindings, SearchSettings,
 	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
+	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
 }
 

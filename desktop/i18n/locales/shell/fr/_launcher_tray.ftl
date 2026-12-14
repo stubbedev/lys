@@ -1,0 +1,9 @@
+launcher-section-tray = Zone de notification
+launcher-tray-on = Activé
+launcher-tray-off = Désactivé
+launcher-tray-item-gone = { $app } n’est plus dans la zone de notification
+launcher-tray-entry-gone = { $entry } n’est plus dans son menu
+launcher-action-activate = Activer
+launcher-action-secondary-activate = Activation secondaire
+launcher-action-invoke = Choisir
+launcher-action-toggle = Basculer
