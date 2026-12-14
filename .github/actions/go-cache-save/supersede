@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # supersede KEY PREFIX PATTERN deletes the cache entries on this ref that
 # the entry KEY replaces: every other key that is PREFIX followed by what
-# PATTERN matches whole. When KEY is not on this ref, its save failed, and
-# the older entries are all the next run has, so it deletes nothing and
-# fails. Needs actions: write and GH_TOKEN.
+# PATTERN matches whole. GitHub lists a saved entry only some seconds after
+# the save returns, so KEY is looked for in up to ten listings; when it is
+# still not on this ref, its save failed, and the older entries are all the
+# next run has, so it deletes nothing and fails. Needs actions: write and GH_TOKEN.
 set -euo pipefail
 key=$1
 prefix=$2
@@ -12,11 +13,18 @@ if [[ $key != "$prefix"* || ! ${key#"$prefix"} =~ $pattern ]]; then
 	echo "supersede: ${key} is not ${prefix} followed by ${pattern}" >&2
 	exit 1
 fi
-entries=$(PREFIX="$prefix" PATTERN="$pattern" gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100&ref=${GITHUB_REF}&key=${prefix}" \
-	--jq '.actions_caches[] | select(.key | ltrimstr(env.PREFIX) | test(env.PATTERN)) | "\(.id) \(.key)"')
-if ! awk -v key="$key" '$2 == key { found = 1 } END { exit !found }' <<< "$entries"; then
-	echo "supersede: ${GITHUB_REF} holds no cache entry ${key}, so its save failed; the older entries stay:" >&2
-	echo "${entries:-none}" >&2
-	exit 1
-fi
+listings=10
+for ((listing = 1; ; listing++)); do
+	entries=$(PREFIX="$prefix" PATTERN="$pattern" gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100&ref=${GITHUB_REF}&key=${prefix}" \
+		--jq '.actions_caches[] | select(.key | ltrimstr(env.PREFIX) | test(env.PATTERN)) | "\(.id) \(.key)"')
+	if awk -v key="$key" '$2 == key { found = 1 } END { exit !found }' <<< "$entries"; then
+		break
+	fi
+	if ((listing == listings)); then
+		echo "supersede: ${GITHUB_REF} holds no cache entry ${key} after ${listings} listings, so its save failed; the older entries stay:" >&2
+		echo "${entries:-none}" >&2
+		exit 1
+	fi
+	sleep 3
+done
 awk -v key="$key" '$2 != key' <<< "$entries" | "$(dirname "$0")/delete" superseded
