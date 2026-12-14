@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -20,7 +21,7 @@ const (
 	fetchChunk   = 100
 	MaxUnseen    = 5000
 	snippetRunes = 200
-	excerptBytes = body.MaxExcerptInput - envelope.MaxHeader/4
+	excerptBytes = body.MaxExcerptInput - header.MaxHeader/4
 )
 
 var (
@@ -310,14 +311,14 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 	return nil
 }
 
-func excerptInput(header, text []byte) []byte {
-	raw := make([]byte, 0, len(header)+len(text)+4)
-	raw = append(raw, header...)
+func excerptInput(head, text []byte) []byte {
+	raw := make([]byte, 0, len(head)+len(text)+4)
+	raw = append(raw, head...)
 	switch {
-	case len(header) == 0:
+	case len(head) == 0:
 		raw = append(raw, "\r\n"...)
-	case !bytes.HasSuffix(header, []byte("\r\n\r\n")) && !bytes.HasSuffix(header, []byte("\n\n")):
-		if !bytes.HasSuffix(header, []byte("\n")) {
+	case !bytes.HasSuffix(head, []byte("\r\n\r\n")) && !bytes.HasSuffix(head, []byte("\n\n")):
+		if !bytes.HasSuffix(head, []byte("\n")) {
 			raw = append(raw, "\r\n"...)
 		}
 		raw = append(raw, "\r\n"...)
@@ -337,11 +338,11 @@ func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSe
 	slices.SortFunc(bufs, func(a, b *imapclient.FetchMessageBuffer) int { return cmp.Compare(b.UID, a.UID) })
 	raws := make([][]byte, len(bufs))
 	for i, b := range bufs {
-		header := b.FindBodySection(headerSection)
-		if len(header) > envelope.MaxHeader {
-			header = header[:envelope.MaxHeader]
+		head := b.FindBodySection(headerSection)
+		if len(head) > header.MaxHeader {
+			head = head[:header.MaxHeader]
 		}
-		raws[i] = excerptInput(header, b.FindBodySection(textSection))
+		raws[i] = excerptInput(head, b.FindBodySection(textSection))
 	}
 	excerpts, err := e.cfg.Excerpts.Excerpts(ctx, raws)
 	if err != nil {

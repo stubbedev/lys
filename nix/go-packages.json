@@ -9286,7 +9286,8 @@
   "mail/compose": {
     "imports": [
       "mail/body",
-      "mail/envelope"
+      "mail/envelope",
+      "mail/header"
     ],
     "external": [
       "bytes",
@@ -9313,10 +9314,10 @@
   },
   "mail/envelope": {
     "imports": [
+      "mail/header",
       "mail/store"
     ],
     "external": [
-      "bytes",
       "fmt",
       "github.com/emersion/go-imap/v2",
       "golang.org/x/text/encoding/htmlindex",
@@ -9333,12 +9334,24 @@
       "testing"
     ]
   },
+  "mail/header": {
+    "external": [
+      "bytes",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "mail/imapsync": {
     "imports": [
       "lib/intconv",
       "mail/account",
       "mail/body",
       "mail/envelope",
+      "mail/header",
       "mail/imapsync/greeting",
       "mail/internal/tlsdial",
       "mail/mailapi",
@@ -9574,6 +9587,7 @@
       "mail/body",
       "mail/compose",
       "mail/envelope",
+      "mail/header",
       "mail/imapsync",
       "mail/mailapi",
       "mail/oauth",

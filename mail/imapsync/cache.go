@@ -10,14 +10,14 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/stubbedev/lys/mail/body"
-	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
 
 var (
 	rawSection    = &imap.FetchItemBodySection{Peek: true, Partial: &imap.SectionPartial{Size: body.MaxMessage + 1}}
-	headerOnly    = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true, Partial: &imap.SectionPartial{Size: envelope.MaxHeader}}
+	headerOnly    = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true, Partial: &imap.SectionPartial{Size: header.MaxHeader}}
 	prefetchSizes = &imap.FetchOptions{UID: true, RFC822Size: true}
 	prefetchRaws  = &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{rawSection}}
 )

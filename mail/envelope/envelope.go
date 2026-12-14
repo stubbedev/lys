@@ -1,7 +1,6 @@
 package envelope
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"mime"
@@ -14,13 +13,11 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"golang.org/x/text/encoding/htmlindex"
 
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/store"
 )
 
 const (
-	MaxHeader    = 64 << 10
-	maxIDs       = 1000
-	maxIDLen     = 998
 	maxSubject   = 998
 	maxName      = 256
 	maxAddrLen   = 320
@@ -64,72 +61,6 @@ func Text(s string, limit int) string {
 	return b.String()
 }
 
-func messageID(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "<"), ">")
-	if s == "" || len(s) > maxIDLen || !utf8.ValidString(s) {
-		return "", false
-	}
-	for _, r := range s {
-		if r <= ' ' || r == '<' || r == '>' || r == 0x7f {
-			return "", false
-		}
-	}
-	return s, true
-}
-
-func MessageIDs(v string) []string {
-	var out []string
-	for len(out) < maxIDs {
-		open := strings.IndexByte(v, '<')
-		if open < 0 {
-			break
-		}
-		end := strings.IndexByte(v[open+1:], '>')
-		if end < 0 {
-			break
-		}
-		if id, ok := messageID(v[open+1 : open+1+end]); ok {
-			out = append(out, id)
-		}
-		v = v[open+1+end+1:]
-	}
-	return out
-}
-
-func Field(header []byte, name string) string {
-	if len(header) > MaxHeader {
-		header = header[:MaxHeader]
-	}
-	var value []byte
-	in := false
-	for line := range bytes.Lines(header) {
-		line = bytes.TrimRight(line, "\r\n")
-		if len(line) == 0 {
-			break
-		}
-		if line[0] == ' ' || line[0] == '\t' {
-			if in {
-				value = append(append(value, ' '), bytes.TrimSpace(line)...)
-			}
-			continue
-		}
-		if in {
-			break
-		}
-		key, rest, ok := bytes.Cut(line, []byte(":"))
-		if ok && strings.EqualFold(string(bytes.TrimSpace(key)), name) {
-			in = true
-			value = append(value[:0], bytes.TrimSpace(rest)...)
-		}
-	}
-	return string(value)
-}
-
-func References(header []byte) []string {
-	return MessageIDs(Field(header, "References"))
-}
-
 func address(name, addr string) (store.Address, bool) {
 	if addr == "" || len(addr) > maxAddrLen || !utf8.ValidString(addr) || strings.ContainsFunc(addr, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '<' || r == '>' }) {
 		return store.Address{}, false
@@ -152,8 +83,8 @@ func addresses(list []imap.Address) []store.Address {
 
 var addressParser = mail.AddressParser{WordDecoder: NewWordDecoder()}
 
-func AddressList(header []byte, name string) ([]store.Address, error) {
-	v := Field(header, name)
+func AddressList(raw []byte, name string) ([]store.Address, error) {
+	v := header.Field(raw, name)
 	if v == "" {
 		return nil, nil
 	}
@@ -181,7 +112,7 @@ func first(lists ...[]imap.Address) store.Address {
 	return store.Address{}
 }
 
-func FromIMAP(e *imap.Envelope, received time.Time, header []byte) store.Envelope {
+func FromIMAP(e *imap.Envelope, received time.Time, raw []byte) store.Envelope {
 	if e == nil {
 		e = &imap.Envelope{}
 	}
@@ -190,17 +121,17 @@ func FromIMAP(e *imap.Envelope, received time.Time, header []byte) store.Envelop
 		date = received
 	}
 	out := store.Envelope{
-		References: References(header),
+		References: header.References(raw),
 		Date:       date.UTC(),
 		From:       first(e.From, e.Sender),
 		Subject:    Text(e.Subject, maxSubject),
 		Recipients: store.Recipients{To: addresses(e.To), Cc: addresses(e.Cc), ReplyTo: addresses(e.ReplyTo)},
 	}
-	if id, ok := messageID(e.MessageID); ok {
+	if id, ok := header.MessageID(e.MessageID); ok {
 		out.MessageID = id
 	}
 	for _, r := range e.InReplyTo {
-		if id, ok := messageID(r); ok {
+		if id, ok := header.MessageID(r); ok {
 			out.InReplyTo = id
 			break
 		}

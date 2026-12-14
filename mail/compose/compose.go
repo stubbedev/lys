@@ -20,6 +20,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/header"
 )
 
 const (
@@ -96,7 +97,7 @@ func checkAddress(what string, a mail.Address) error {
 }
 
 func checkID(what, id string) error {
-	if got := envelope.MessageIDs("<" + id + ">"); len(got) != 1 || got[0] != id {
+	if got := header.MessageIDs("<" + id + ">"); len(got) != 1 || got[0] != id {
 		return fmt.Errorf("%s %q: want a message id", what, id)
 	}
 	return nil

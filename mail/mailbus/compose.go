@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
@@ -85,11 +86,11 @@ func (m methods) threading(ctx context.Context, d mailapi.Draft) (thread, *dbus.
 		if msg.MessageID == "" {
 			return thread{}, nil
 		}
-		header, err := l.entry.engine.Header(ctx, l.loc)
+		head, err := l.entry.engine.Header(ctx, l.loc)
 		if err != nil {
 			return thread{}, failed(err)
 		}
-		refs := envelope.References(header)
+		refs := header.References(head)
 		if len(refs) == 0 || refs[len(refs)-1] != msg.MessageID {
 			refs = append(refs, msg.MessageID)
 		}
@@ -99,15 +100,15 @@ func (m methods) threading(ctx context.Context, d mailapi.Draft) (thread, *dbus.
 		if derr != nil {
 			return thread{}, derr
 		}
-		header, err := l.entry.engine.Header(ctx, l.loc)
+		head, err := l.entry.engine.Header(ctx, l.loc)
 		if err != nil {
 			return thread{}, failed(err)
 		}
-		parents := envelope.MessageIDs(envelope.Field(header, "In-Reply-To"))
+		parents := header.MessageIDs(header.Field(head, "In-Reply-To"))
 		if len(parents) == 0 {
 			return thread{}, nil
 		}
-		return thread{inReplyTo: parents[0], references: trimmed(envelope.References(header)), account: l.loc.Account}, nil
+		return thread{inReplyTo: parents[0], references: trimmed(header.References(head)), account: l.loc.Account}, nil
 	default:
 		return thread{}, nil
 	}
