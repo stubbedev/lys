@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"image"
 	"math"
 	"slices"
 	"strconv"
@@ -17,11 +18,15 @@ import (
 
 // RichEditor edits formatted text: a richtext.Doc of paragraphs, a
 // heading, quoted lines and list items, its runs bold, italic,
-// underlined or linked. Every block lays out as a wrapped RichLabel
-// after its list marker; the editor holds the caret and the selection in
+// underlined or linked, and pictures on lines of their own. Every block
+// of text lays out as a wrapped RichLabel after its list marker, and a
+// picture as its pixels, which SetPictureImage hands it, scaled into the
+// text's width; the editor holds the caret and the selection in
 // document places, and every edit, a change of style included, is one
-// step of its undo history. It reads paste as HTML where the clipboard
-// offers it, else as text, and copies the selection as plain text.
+// step of its undo history. A picture is one rune of the text: it
+// selects and deletes whole, and a press on it selects it. It reads
+// paste as HTML where the clipboard offers it, else as text, and copies
+// the selection as plain text.
 type RichEditor struct {
 	composite
 	body     *Box
@@ -34,6 +39,8 @@ type RichEditor struct {
 	rev           uint64
 	revs          uint64
 	caret, anchor richtext.Pos
+	// images are the pixels of the pictures, by content id.
+	images map[string]image.Image
 	// typing is the style the next rune typed takes where it is set: a
 	// mark switched on or off with nothing selected.
 	typing *richtext.Style
@@ -66,14 +73,16 @@ func (s richState) same(o richState) bool {
 	return s.rev == o.rev && s.caret == o.caret && s.anchor == o.anchor
 }
 
-// richRow is one block on show: its marker and its text.
+// richRow is one block on show: its marker and its text, or the
+// picture it is, its label then hidden.
 type richRow struct {
-	box    *Box
-	marker *Label
-	label  *RichLabel
-	block  richtext.Block
-	shown  []rune
-	quoted bool
+	box     *Box
+	marker  *Label
+	label   *RichLabel
+	picture *richPicture
+	block   richtext.Block
+	shown   []rune
+	quoted  bool
 }
 
 // richMarkerChars is how many characters wide a list marker's column
@@ -86,7 +95,7 @@ const richHeadingScale = 1.35
 // NewRichEditor returns an empty editor setting its text in tf and
 // color.
 func NewRichEditor(tf TextFace, color render.Color) *RichEditor {
-	e := &RichEditor{face: TextFace{Font: requireFace("widget.NewRichEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1}
+	e := &RichEditor{face: TextFace{Font: requireFace("widget.NewRichEditor", tf.Font), Px: tf.Px}, color: color, peCur: -1, images: map[string]image.Image{}}
 	e.body = NewBox(Column, 0, 0)
 	e.initComposite(e, e.body)
 	e.boxed = true
@@ -265,12 +274,74 @@ func (e *RichEditor) newRow() *richRow {
 }
 
 // fill shows block b in r, with the composing text pe spliced in at
-// rune at.
+// rune at, or the picture b is.
 func (e *RichEditor) fill(r *richRow, b richtext.Block, pe []rune, at int) {
 	r.block, r.shown = b, []rune(b.Text())
 	r.quoted = b.Kind == richtext.Quote
 	r.marker.SetVisible(b.Kind != richtext.Paragraph && b.Kind != richtext.Heading)
-	r.label.SetRuns(richRuns(b, pe, at))
+	p, ok := b.Picture()
+	r.label.SetVisible(!ok)
+	if !ok {
+		r.label.SetRuns(richRuns(b, pe, at))
+		return
+	}
+	if r.picture == nil {
+		r.picture = newRichPicture(p, e.images[p.ID()], e.face, e.color)
+		r.box.AppendAligned(r.picture, true, AlignStart)
+	}
+}
+
+// SetPictureImage hands the editor the pixels of the picture with
+// content id id, which it shows that picture by; nil takes them back,
+// the picture showing its name.
+func (e *RichEditor) SetPictureImage(id string, img image.Image) {
+	if img == nil {
+		delete(e.images, id)
+	} else {
+		e.images[id] = img
+	}
+	for _, r := range e.rows {
+		if r.picture != nil && r.picture.pic.ID() == id {
+			r.picture.setImage(img)
+		}
+	}
+}
+
+// InsertPicture puts p in place of the selection, on a line of its own,
+// as one step of the history.
+func (e *RichEditor) InsertPicture(p richtext.Picture) {
+	if !e.editable() {
+		return
+	}
+	e.clearPreedit()
+	start, end := e.Selection()
+	d, at := e.doc.InsertPicture(start, end, p)
+	e.edit(d, at)
+}
+
+// SelectedPicture is the picture the selection is, false where it is
+// anything else.
+func (e *RichEditor) SelectedPicture() (richtext.Picture, bool) {
+	start, end := e.Selection()
+	if start.Block != end.Block || start.Offset != 0 || end.Offset != 1 {
+		return richtext.Picture{}, false
+	}
+	return e.doc.Block(start.Block).Picture()
+}
+
+// RemovePictures takes the pictures drop reports out of the document,
+// as one step of the history.
+func (e *RichEditor) RemovePictures(drop func(richtext.Picture) bool) {
+	if !e.editable() {
+		return
+	}
+	e.clearPreedit()
+	d := e.doc.WithoutPictures(drop)
+	if d.Equal(e.doc) {
+		return
+	}
+	start, _ := e.Selection()
+	e.edit(d, start)
 }
 
 // richRuns are b's runs as a label sets them, pe spliced in underlined
@@ -379,6 +450,7 @@ func (e *RichEditor) selectionMoved() {
 	start, end := e.Selection()
 	for i, r := range e.rows {
 		switch {
+		case r.picture != nil:
 		case i < start.Block || i > end.Block || start == end:
 			r.label.ClearSelection()
 		default:
@@ -415,6 +487,10 @@ func (e *RichEditor) revealCaret() {
 // caretGeom is where a caret before rune at of row r stands: its x, and
 // its visual row's top and height.
 func (e *RichEditor) caretGeom(r *richRow, at int) (x, top, h int) {
+	if r.picture != nil {
+		b := r.picture.drawn()
+		return b.X + at*b.W, b.Y, b.H
+	}
 	l := r.label
 	if l.lines == nil {
 		lineH, _ := l.lineBox()
@@ -485,7 +561,8 @@ func (e *RichEditor) caretRect() (render.Rect, bool) {
 	return caretShapeRect(x, top, h, 0, false, e.style(e).CaretShape), true
 }
 
-// Paint draws the blocks, the bar beside quoted lines, and the caret.
+// Paint draws the blocks, the bar beside quoted lines, a ring round a
+// picture selected, and the caret.
 func (e *RichEditor) Paint(cv *render.Canvas) {
 	e.composite.Paint(cv)
 	th := Current()
@@ -496,6 +573,14 @@ func (e *RichEditor) Paint(cv *render.Canvas) {
 		m := r.marker.Bounds()
 		w := max(2, int(math.Round(e.face.Px/7)))
 		cv.FillRect(render.Rect{X: m.X + m.W - w, Y: r.box.Bounds().Y, W: w, H: r.box.Bounds().H}, th.Border)
+	}
+	start, end := e.Selection()
+	for i, r := range e.rows {
+		if r.picture == nil || (richtext.Pos{Block: i}).Before(start) || end.Before(richtext.Pos{Block: i, Offset: 1}) {
+			continue
+		}
+		ring := max(2, int(math.Round(e.face.Px/8)))
+		cv.RoundedBorder(r.picture.drawn(), render.Corners{}, render.Insets{Left: ring, Top: ring, Right: ring, Bottom: ring}, th.Accent)
 	}
 	if rect, ok := e.caretRect(); ok && !e.blink.Hidden() {
 		col := textInk(e.color, e.style(e))
@@ -537,17 +622,45 @@ func (e *RichEditor) posAt(p Point) richtext.Pos {
 	for i, r := range e.rows {
 		b := r.box.Bounds()
 		if p.Y < b.Y+b.H || i == len(e.rows)-1 {
-			return e.snap(richtext.Pos{Block: i, Offset: min(r.label.RuneAt(p), len(r.shown))})
+			return e.snap(richtext.Pos{Block: i, Offset: e.runeAt(r, p)})
 		}
 	}
 	return richtext.Pos{}
 }
 
-// PressAt implements PressAter: the caret goes where the press landed.
+// runeAt is the rune of row r nearest p: a picture's start or end, by
+// the half of it p is over.
+func (e *RichEditor) runeAt(r *richRow, p Point) int {
+	if r.picture == nil {
+		return min(r.label.RuneAt(p), len(r.shown))
+	}
+	if b := r.picture.drawn(); p.X >= b.X+b.W/2 {
+		return 1
+	}
+	return 0
+}
+
+// PressAt implements PressAter: the caret goes where the press landed,
+// and a press on a picture selects it.
 func (e *RichEditor) PressAt(p Point) {
+	if i := e.posAt(p).Block; e.rows[i].picture != nil && e.rows[i].picture.drawn().Contains(p.X, p.Y) {
+		e.selectPicture(i)
+		return
+	}
+	e.CaretTo(p)
+}
+
+// CaretTo puts the caret at the place nearest p, nothing selected.
+func (e *RichEditor) CaretTo(p Point) {
 	at := e.posAt(p)
 	e.hasPref = false
 	e.moveTo(at, at)
+}
+
+// selectPicture selects the picture of block i.
+func (e *RichEditor) selectPicture(i int) {
+	e.hasPref = false
+	e.moveTo(richtext.Pos{Block: i, Offset: 1}, richtext.Pos{Block: i})
 }
 
 // DragMove implements DragMover: the selection runs to the pointer.
@@ -751,12 +864,21 @@ func (e *RichEditor) PasteContent(mime string, data []byte) {
 	e.InsertDocument(frag)
 }
 
-// remove deletes from start to end as one step of the history.
+// remove deletes from start to end as one step of the history; where
+// that leaves the document as it was, a line joined onto a picture, the
+// caret only moves across the range.
 func (e *RichEditor) remove(start, end richtext.Pos) {
 	if start == end {
 		return
 	}
 	d, at := e.doc.Delete(start, end)
+	if d.Equal(e.doc) {
+		if e.caret == start {
+			at = end
+		}
+		e.moveTo(at, at)
+		return
+	}
 	e.edit(d, at)
 }
 
@@ -810,17 +932,16 @@ func (e *RichEditor) vertical(dir int) richtext.Pos {
 			return richtext.Pos{}
 		}
 		i--
-		b := e.rows[i].label.Bounds()
+		b := e.rows[i].box.Bounds()
 		y = b.Y + b.H - 1
 	case dir > 0 && row == rowsIn-1:
 		if i+1 >= len(e.rows) {
 			return e.doc.End()
 		}
 		i++
-		y = e.rows[i].label.Bounds().Y + 1
+		y = e.rows[i].box.Bounds().Y + 1
 	}
-	at := e.rows[i].label.RuneAt(Point{X: e.prefX, Y: y})
-	return e.snap(richtext.Pos{Block: i, Offset: min(at, len(e.rows[i].shown))})
+	return e.snap(richtext.Pos{Block: i, Offset: e.runeAt(e.rows[i], Point{X: e.prefX, Y: y})})
 }
 
 // step moves the caret to p, the anchor along with shift.
@@ -866,15 +987,20 @@ func (e *RichEditor) KeyAction(a KeyAction, mods Mods) {
 			e.remove(start, end)
 		case start.Offset == 0 && e.doc.Block(start.Block).Kind != richtext.Paragraph:
 			e.restyle(e.doc.SetKind(start, start, richtext.Paragraph))
+		case start.Offset == 0 && start.Block > 0 && e.rows[start.Block-1].picture != nil:
+			e.selectPicture(start.Block - 1)
 		default:
 			e.remove(e.before(start, word), start)
 		}
 	case KeyDelete:
-		if start != end {
+		switch {
+		case start != end:
 			e.remove(start, end)
-			return
+		case start.Offset == len(e.runes(start.Block)) && start.Block+1 < len(e.rows) && e.rows[start.Block+1].picture != nil:
+			e.selectPicture(start.Block + 1)
+		default:
+			e.remove(start, e.after(start, word))
 		}
-		e.remove(start, e.after(start, word))
 	case KeyLeft:
 		if start != end && !shift {
 			e.step(start, false)
