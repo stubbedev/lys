@@ -1,4 +1,4 @@
-package client
+package shelf
 
 import (
 	"errors"
@@ -20,25 +20,25 @@ func TestFileNameKeepsANameAFileCanHaveInsideItsFolder(t *testing.T) {
 		"a\x00b\nc\x7f":          "abc",
 		"  spaced  ":             "spaced",
 		"caf\xe9.txt":            "caf.txt",
-		strings.Repeat("é", 300): strings.Repeat("é", maxFileName/2),
+		strings.Repeat("é", 300): strings.Repeat("é", MaxFileName/2),
 	} {
-		if got := fileName(name, "1.2"); got != want {
-			t.Errorf("fileName(%q) = %q, want %q", name, got, want)
+		if got := FileName(name, "1.2"); got != want {
+			t.Errorf("FileName(%q) = %q, want %q", name, got, want)
 		}
 	}
-	long := fileName(strings.Repeat("x", 500)+".pdf", "3")
-	if len(long) > maxFileName || !strings.HasSuffix(long, ".pdf") || !utf8.ValidString(long) {
+	long := FileName(strings.Repeat("x", 500)+".pdf", "3")
+	if len(long) > MaxFileName || !strings.HasSuffix(long, ".pdf") || !utf8.ValidString(long) {
 		t.Errorf("a long name became %q (%d bytes)", long, len(long))
 	}
 }
 
 func TestTheShelfKeepsCopiesInAFolderOfItsOwnUntilItCloses(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "run")
-	s, err := OpenShelf(root)
+	s, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := OpenShelf(root)
+	other, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,13 +68,13 @@ func TestTheShelfKeepsCopiesInAFolderOfItsOwnUntilItCloses(t *testing.T) {
 	if _, err := os.Stat(other.Dir()); err != nil {
 		t.Fatalf("closing one shelf removed another: %v", err)
 	}
-	if _, err := OpenShelf("relative"); err == nil {
+	if _, err := Open("relative"); err == nil {
 		t.Fatal("a relative shelf opened")
 	}
 }
 
 func TestTheShelfDiscardsOnlyWhatIsOnIt(t *testing.T) {
-	s, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
+	s, err := Open(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestTheShelfDiscardsOnlyWhatIsOnIt(t *testing.T) {
 }
 
 func TestAShelvingThatFailsLeavesNothingHalfWritten(t *testing.T) {
-	s, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
+	s, err := Open(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,3 +124,37 @@ func TestAShelvingThatFailsLeavesNothingHalfWritten(t *testing.T) {
 type failing struct{}
 
 func (failing) Read([]byte) (int, error) { return 0, errors.New("the bus went away") }
+
+func TestTheShelfKeepsEachFileItIsHandedApartEvenUnderOneName(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	first, err := s.File("../report.pdf", strings.NewReader("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.File("report.pdf", strings.NewReader("two"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second || filepath.Base(first) != "report.pdf" || filepath.Base(second) != "report.pdf" {
+		t.Fatalf("files shelved at %s and %s", first, second)
+	}
+	for path, want := range map[string]string{first: "one", second: "two"} {
+		if rel, err := filepath.Rel(s.Dir(), path); err != nil || !filepath.IsLocal(rel) {
+			t.Fatalf("%s is off the shelf %s", path, s.Dir())
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Fatalf("%s holds %q (%v), want %q", path, data, err, want)
+		}
+	}
+	if _, err := s.File("broken", failing{}); err == nil {
+		t.Fatal("a failed read shelved a file")
+	}
+	entries, err := os.ReadDir(s.Dir())
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("a failed shelving left %v (%v), want the two folders of the files that came", entries, err)
+	}
+}

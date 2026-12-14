@@ -1,4 +1,4 @@
-package client
+package shelf
 
 import (
 	"errors"
@@ -11,13 +11,13 @@ import (
 	"unicode/utf8"
 )
 
-const maxFileName = 200
+const MaxFileName = 200
 
 type Shelf struct {
 	dir string
 }
 
-func OpenShelf(root string) (*Shelf, error) {
+func Open(root string) (*Shelf, error) {
 	if !filepath.IsAbs(root) {
 		return nil, fmt.Errorf("the shelf %q is not an absolute path", root)
 	}
@@ -40,7 +40,7 @@ func (s *Shelf) Close() error {
 	return nil
 }
 
-func fileName(name, part string) string {
+func FileName(name, part string) string {
 	name = strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f || r == '/' || r == '\\' || r == utf8.RuneError {
 			return -1
@@ -51,14 +51,14 @@ func fileName(name, part string) string {
 	if name == "" {
 		return "attachment-" + strings.ReplaceAll(part, ".", "-")
 	}
-	if len(name) <= maxFileName {
+	if len(name) <= MaxFileName {
 		return name
 	}
 	ext := filepath.Ext(name)
-	if len(ext) > maxFileName/4 {
+	if len(ext) > MaxFileName/4 {
 		ext = ""
 	}
-	stem := name[:maxFileName-len(ext)]
+	stem := name[:MaxFileName-len(ext)]
 	for !utf8.ValidString(stem) {
 		stem = stem[:len(stem)-1]
 	}
@@ -95,10 +95,22 @@ func (s *Shelf) Discard(path string) error {
 }
 
 func (s *Shelf) Message(id int64, subject string, src io.Reader) (string, error) {
-	return s.put(filepath.Join(s.dir, strconv.FormatInt(id, 10), fileName(subject, strconv.FormatInt(id, 10))+".eml"), src)
+	return s.put(filepath.Join(s.dir, strconv.FormatInt(id, 10), FileName(subject, strconv.FormatInt(id, 10))+".eml"), src)
 }
 
 func (s *Shelf) Attachment(id int64, part, name string, src io.Reader) (string, error) {
 	dir := strconv.FormatInt(id, 10) + "-" + strings.ReplaceAll(part, ".", "-")
-	return s.put(filepath.Join(s.dir, dir, fileName(name, part)), src)
+	return s.put(filepath.Join(s.dir, dir, FileName(name, part)), src)
+}
+
+func (s *Shelf) File(name string, src io.Reader) (string, error) {
+	dir, err := os.MkdirTemp(s.dir, "file-")
+	if err != nil {
+		return "", fmt.Errorf("shelve %q: %w", name, err)
+	}
+	path, err := s.put(filepath.Join(dir, FileName(name, "file")), src)
+	if err != nil {
+		return "", errors.Join(err, os.Remove(dir))
+	}
+	return path, nil
 }

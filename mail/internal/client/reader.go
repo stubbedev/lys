@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 )
 
 const (
@@ -172,7 +173,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	gen, remote := r.gen, r.allowed[id]
 	r.c.cfg.Host.SetTitle(subject(subj))
-	mail, shelf, display := r.c.cfg.Mail, r.c.cfg.Shelf, r.c.cfg.Mail.Display
+	mail, onShelf, display := r.c.cfg.Mail, r.c.cfg.Shelf, r.c.cfg.Mail.Display
 	if remote {
 		display = r.c.cfg.Mail.DisplayWithRemote
 	}
@@ -183,7 +184,7 @@ func (r *reader) show(id int64, subj string) {
 			return opened{}, r.unshown(ctx, mail, id, snippet, err)
 		}
 		defer func() { _ = shown.Message.Close() }()
-		path, err := shelf.Message(id, subject(subj), shown.Message)
+		path, err := onShelf.Message(id, subject(subj), shown.Message)
 		if err != nil {
 			return opened{}, r.unshown(ctx, mail, id, snippet, err)
 		}
@@ -376,7 +377,7 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 	font, small := r.c.cfg.Font, widgets.TextPx(styling.Caption, 1)
 	th := widget.Current()
 	for _, a := range list {
-		name := fileName(a.Name, a.Part)
+		name := shelf.FileName(a.Name, a.Part)
 		size := i18n.Shell().ByteSize(uint64(max(a.Size, 0)))
 		row := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		label := widget.NewBox(widget.Row, th.Spacing/2, 0)
@@ -402,17 +403,17 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 }
 
 func (r *reader) fetch(id int64, a mailapi.Attachment, then func(path string)) {
-	shelf := r.c.cfg.Shelf
+	onShelf := r.c.cfg.Shelf
 	off(r.c, func(ctx context.Context) (string, error) {
 		f, err := r.c.cfg.Mail.Attachment(ctx, id, a.Part)
 		if err != nil {
 			return "", err
 		}
 		defer func() { _ = f.Close() }()
-		return shelf.Attachment(id, a.Part, a.Name, f)
+		return onShelf.Attachment(id, a.Part, a.Name, f)
 	}, func(path string, err error) {
 		if err != nil {
-			r.c.fail(locale.T().Get("mail-attachment-failed", i18n.Str("name", fileName(a.Name, a.Part))), fmt.Errorf("message %d: %w", id, err))
+			r.c.fail(locale.T().Get("mail-attachment-failed", i18n.Str("name", shelf.FileName(a.Name, a.Part))), fmt.Errorf("message %d: %w", id, err))
 			return
 		}
 		then(path)

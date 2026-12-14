@@ -125,7 +125,8 @@ running:
 | Method | |
 | --- | --- |
 | `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window, raised with the token all the same, says in place of the message that it no longer exists |
-| `Compose(as to, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, raised with the token; anything else answers `org.freedesktop.DBus.Error.InvalidArgs` |
+| `Compose(as to, a(ssh) files, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, with the files attached, raised with the token. Each file is its name, its media type (empty: the client reads it from the bytes) and a descriptor the client reads it from once, as `Send` takes a draft's files: the client never opens a path it is handed. An address that is not one, or a file without a descriptor, answers `org.freedesktop.DBus.Error.InvalidArgs`; files past the largest message lys-mail sends, or that cannot be read, answer `org.freedesktop.DBus.Error.Failed` |
+| `Reply(x id, s activation_token)`, `ReplyAll(x id, s activation_token)`, `Forward(x id, s activation_token)` | opens a reply to the message's sender, a reply to everyone on it, or a forward of it with its attachments, as the reading pane's buttons do, raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window says it no longer exists |
 
 The shell opens messages through `Open`. Clicking a new-mail notification
 opens its message, raised with the activation token the notification server

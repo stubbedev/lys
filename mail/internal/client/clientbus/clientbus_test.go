@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +30,8 @@ type host struct {
 	shown    []string
 	gone     []string
 	composed []string
+	answered []string
+	refuse   error
 }
 
 func (h *host) Gone(token string) {
@@ -35,10 +40,32 @@ func (h *host) Gone(token string) {
 	h.gone = append(h.gone, token)
 }
 
-func (h *host) Compose(to []mailapi.Address, token string) {
+func (h *host) Compose(c Composition, token string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.composed = append(h.composed, fmt.Sprintf("%v %s", to, token))
+	if h.refuse != nil {
+		return h.refuse
+	}
+	files := make([]string, len(c.Files))
+	for i, f := range c.Files {
+		data, err := io.ReadAll(f.Data)
+		if err != nil {
+			return err
+		}
+		files[i] = fmt.Sprintf("%s(%s)=%s", f.Name, f.Type, data)
+	}
+	entry := fmt.Sprintf("%v %s", c.To, token)
+	if len(files) > 0 {
+		entry += fmt.Sprintf(" %v", files)
+	}
+	h.composed = append(h.composed, entry)
+	return nil
+}
+
+func (h *host) Answer(how mailapi.Answer, env mailapi.Envelope, token string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.answered = append(h.answered, fmt.Sprintf("%s %d %s", how.Method(), env.ID, token))
 }
 
 func (h *host) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
@@ -121,20 +148,94 @@ func TestComposeOpensAMessageToItsAddressesAndRefusesWhatIsNone(t *testing.T) {
 	t.Cleanup(release)
 	app := mailapi.NewApp(bus.Conn(t))
 	ctx := context.Background()
-	if err := app.Compose(ctx, []string{"Ada <ada@example.org>", "grace@navy.example"}, "tok"); err != nil {
+	if err := app.Compose(ctx, []string{"Ada <ada@example.org>", "grace@navy.example"}, nil, "tok"); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Compose(ctx, nil, ""); err != nil {
+	if err := app.Compose(ctx, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range [][]string{{"ada"}, {"a@x, b@y"}, {"a@x\nBcc: b@y"}} {
-		if err := app.Compose(ctx, bad, ""); errorName(err) != dbusx.ErrInvalidArgs {
+		if err := app.Compose(ctx, bad, nil, ""); errorName(err) != dbusx.ErrInvalidArgs {
 			t.Errorf("compose to %q: %v", bad, err)
 		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if want := []string{"[{Ada ada@example.org} { grace@navy.example}] tok", "[] "}; fmt.Sprint(h.composed) != fmt.Sprint(want) {
+		t.Fatalf("composed %q, want %q", h.composed, want)
+	}
+}
+
+func TestEachAnswerStartsInTheClientFromAMessageThatIsThereAndSaysWhenItIsGone(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &host{known: map[int64]mailapi.Envelope{7: {ID: 7}}}
+	release, err := Serve(bus.Conn(t), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	app := mailapi.NewApp(bus.Conn(t))
+	ctx := context.Background()
+	want := make([]string, 0, len(mailapi.Answers))
+	for _, how := range mailapi.Answers {
+		if err := app.Answer(ctx, how, 7, "tok-"+how.Method()); err != nil {
+			t.Fatalf("%s: %v", how.Method(), err)
+		}
+		want = append(want, fmt.Sprintf("%s 7 tok-%s", how.Method(), how.Method()))
+		if err := app.Answer(ctx, how, 8, "gone"); errorName(err) != mailapi.ErrNoSuchMessage || !strings.Contains(err.Error(), "message 8") {
+			t.Fatalf("%s a message that is gone: %v", how.Method(), err)
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if fmt.Sprint(h.answered) != fmt.Sprint(want) {
+		t.Fatalf("answered %q, want %q", h.answered, want)
+	}
+	if len(h.gone) != len(mailapi.Answers) {
+		t.Fatalf("gone shown %d times, want once per answer", len(h.gone))
+	}
+}
+
+func attachment(t *testing.T, name, data string) mailapi.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return mailapi.File{Name: name, Type: "text/plain", Data: dbus.UnixFD(f.Fd())}
+}
+
+func TestComposeTakesTheFilesItIsHandedAsDescriptorsAndRefusesWhatItCannotTake(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &host{}
+	release, err := Serve(bus.Conn(t), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	app := mailapi.NewApp(bus.Conn(t))
+	ctx := context.Background()
+	files := []mailapi.File{attachment(t, "a.txt", "alpha"), attachment(t, "b.txt", "beta")}
+	if err := app.Compose(ctx, []string{"ada@example.org"}, files, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Compose(ctx, []string{"ada"}, files, ""); errorName(err) != dbusx.ErrInvalidArgs {
+		t.Fatalf("files to no address: %v", err)
+	}
+	h.mu.Lock()
+	h.refuse = errors.New("no room on the shelf")
+	h.mu.Unlock()
+	if err := app.Compose(ctx, nil, files[:1], ""); errorName(err) != dbusx.ErrFailed || !strings.Contains(err.Error(), "no room on the shelf") {
+		t.Fatalf("a host that cannot take the files: %v", err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if want := []string{"[{ ada@example.org}] tok [a.txt(text/plain)=alpha b.txt(text/plain)=beta]"}; fmt.Sprint(h.composed) != fmt.Sprint(want) {
 		t.Fatalf("composed %q, want %q", h.composed, want)
 	}
 }

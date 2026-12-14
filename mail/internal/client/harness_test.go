@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 )
 
 func TestMain(m *testing.M) {
@@ -245,7 +246,7 @@ type harness struct {
 	c       *Client
 	logged  *logtest.Log
 	mail    *fakeMail
-	shelf   *Shelf
+	shelf   *shelf.Shelf
 	focus   widget.Widget
 	title   string
 	toasts  []string
@@ -274,11 +275,11 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 
 func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingConfig)) *harness {
 	t.Helper()
-	shelf, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
+	shelved, err := shelf.Open(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs := &harness{t: t, logged: &logtest.Log{}, mail: mail, shelf: shelf, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
+	hs := &harness{t: t, logged: &logtest.Log{}, mail: mail, shelf: shelved, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(hs.drained)
 		for fn := range hs.queue {
@@ -292,7 +293,7 @@ func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingCo
 	theme := apptheme.New(conf)
 	hs.run(func() {
 		hs.c = New(Config{
-			Host: hs, Mail: mail, Shelf: shelf, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})

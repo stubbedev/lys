@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 )
 
 const (
@@ -90,7 +91,7 @@ type ChildWindow interface {
 type Config struct {
 	Host    Host
 	Mail    Mail
-	Shelf   *Shelf
+	Shelf   *shelf.Shelf
 	Files   LocalFiles
 	Font    render.Font
 	Sheet   *widget.Stylesheet

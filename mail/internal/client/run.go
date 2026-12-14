@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/mail/shelf"
 )
 
 const (
@@ -109,12 +110,12 @@ func Run(mode Mode, uri string) error {
 	if !ok {
 		return errors.New("mail: XDG_RUNTIME_DIR is not an absolute path, so no message can be shown")
 	}
-	shelf, err := OpenShelf(root)
+	shelved, err := shelf.Open(root)
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
 	defer func() {
-		if err := shelf.Close(); err != nil {
+		if err := shelved.Close(); err != nil {
 			log.Printf("mail: %v", err)
 		}
 	}()
@@ -129,7 +130,7 @@ func Run(mode Mode, uri string) error {
 	})
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
-		Host: h, Mail: mail, Shelf: shelf, Files: OSFiles{MIME: db}, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
+		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
@@ -236,8 +237,17 @@ func (a appHost) Envelope(ctx context.Context, id int64) (mailapi.Envelope, erro
 	return a.mail.Envelope(ctx, id)
 }
 
-func (a appHost) Compose(to []mailapi.Address, token string) {
-	a.w.app.Invoke(func() { a.w.compose(NewMessage(mailto.Mail{To: to}), token) })
+func (a appHost) Compose(c clientbus.Composition, token string) error {
+	files, err := Receive(a.w.cfg.Shelf, a.w.cfg.Files, c.Files)
+	if err != nil {
+		return err
+	}
+	a.w.app.Invoke(func() { a.w.compose(NewMessageWith(mailto.Mail{To: c.To}, files), token) })
+	return nil
+}
+
+func (a appHost) Answer(how mailapi.Answer, env mailapi.Envelope, token string) {
+	a.w.app.Invoke(func() { a.w.compose(Answering(how, env.ID), token) })
 }
 
 func (a appHost) Show(env mailapi.Envelope, token string) {

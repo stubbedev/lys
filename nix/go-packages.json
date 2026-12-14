@@ -9434,10 +9434,12 @@
       "lib/third_party/godbus",
       "lib/xdg",
       "lib/xkb",
+      "mail/body",
       "mail/internal/client/clientbus",
       "mail/internal/client/locale",
       "mail/mailapi",
       "mail/mailto",
+      "mail/shelf",
       "shell/shell/keys",
       "shell/shell/quicklook",
       "ui/app",
@@ -9457,8 +9459,7 @@
       "strconv",
       "strings",
       "sync",
-      "time",
-      "unicode/utf8"
+      "time"
     ],
     "testImports": [
       "desktop/desktopentry",
@@ -9494,6 +9495,7 @@
     "external": [
       "context",
       "fmt",
+      "os",
       "time"
     ],
     "testImports": [
@@ -9502,6 +9504,8 @@
     ],
     "testExternal": [
       "errors",
+      "io",
+      "path/filepath",
       "strings",
       "sync",
       "testing"
@@ -9549,7 +9553,12 @@
       "fmt",
       "os"
     ],
+    "testImports": [
+      "lib/intconv"
+    ],
     "testExternal": [
+      "strings",
+      "syscall",
       "testing"
     ]
   },
@@ -9736,6 +9745,21 @@
   "mail/security": {
     "external": [
       "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "mail/shelf": {
+    "external": [
+      "errors",
+      "fmt",
+      "io",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "unicode/utf8"
     ],
     "testExternal": [
       "testing"

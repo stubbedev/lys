@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/mail/shelf"
 )
 
 const (
@@ -45,18 +46,29 @@ const (
 )
 
 type Seed struct {
-	kind seedKind
-	id   int64
-	mail mailto.Mail
+	kind  seedKind
+	id    int64
+	mail  mailto.Mail
+	files []Shelved
 }
 
 func NewMessage(m mailto.Mail) Seed { return Seed{kind: seedNew, mail: m} }
 
-func Reply(id int64) Seed { return Seed{kind: seedReply, id: id} }
+func NewMessageWith(m mailto.Mail, files []Shelved) Seed {
+	return Seed{kind: seedNew, mail: m, files: files}
+}
 
-func ReplyAll(id int64) Seed { return Seed{kind: seedReplyAll, id: id} }
+var answerSeeds = [len(mailapi.Answers)]seedKind{
+	mailapi.AnswerReply: seedReply, mailapi.AnswerReplyAll: seedReplyAll, mailapi.AnswerForward: seedForward,
+}
 
-func Forward(id int64) Seed { return Seed{kind: seedForward, id: id} }
+func Answering(how mailapi.Answer, id int64) Seed { return Seed{kind: answerSeeds[how], id: id} }
+
+func Reply(id int64) Seed { return Answering(mailapi.AnswerReply, id) }
+
+func ReplyAll(id int64) Seed { return Answering(mailapi.AnswerReplyAll, id) }
+
+func Forward(id int64) Seed { return Answering(mailapi.AnswerForward, id) }
 
 func Resume(id int64) Seed { return Seed{kind: seedDraft, id: id} }
 
@@ -87,7 +99,7 @@ var errNoIdentity = errors.New("no account to send from")
 func partsOf(id int64, list []mailapi.Attachment) []attached {
 	out := make([]attached, len(list))
 	for i, a := range list {
-		out[i] = attached{name: fileName(a.Name, a.Part), size: a.Size, part: mailapi.Part{Message: id, Part: a.Part}}
+		out[i] = attached{name: shelf.FileName(a.Name, a.Part), size: a.Size, part: mailapi.Part{Message: id, Part: a.Part}}
 	}
 	return out
 }
@@ -108,6 +120,10 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 	case seedNew:
 		p.to, p.cc, p.bcc, p.subject = s.mail.To, s.mail.Cc, s.mail.Bcc, s.mail.Subject
 		p.text = s.mail.Body + signatureBlock(p.identity.Signature)
+		p.attached = make([]attached, len(s.files))
+		for i, f := range s.files {
+			p.attached[i] = attached{name: f.Name, size: f.Size, path: f.Path, media: f.Media}
+		}
 	case seedReply, seedReplyAll, seedForward:
 		env, err := mail.Envelope(ctx, s.id)
 		if err != nil {
@@ -183,7 +199,12 @@ func (m *composer) host() Host { return m.cfg.Host }
 
 func Compose(cfg Config, s Seed, after func(text string)) {
 	m := &composer{cfg: cfg, after: after}
-	m.ctx, m.cancel = context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	m.ctx = ctx
+	m.cancel = func() {
+		cancel()
+		discardShelved(cfg, s.files)
+	}
 	off(m, func(ctx context.Context) (prepared, error) { return s.prepare(ctx, cfg.Mail, cfg.Zone) },
 		func(p prepared, err error) {
 			if err != nil {

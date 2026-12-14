@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/mail"
-	"os"
 	"slices"
 	"time"
 
@@ -21,11 +20,7 @@ import (
 	"github.com/stubbedev/lys/mail/submit"
 )
 
-const (
-	sendTimeout = 10 * time.Minute
-	MaxFiles    = 100
-	MaxParts    = 100
-)
+const sendTimeout = 10 * time.Minute
 
 type MessageSender interface {
 	Send(ctx context.Context, env submit.Envelope, msg []byte) error
@@ -44,29 +39,12 @@ func (m methods) Identities() ([]mailapi.Identity, *dbus.Error) {
 	return out, nil
 }
 
-type received []*os.File
-
-func receive(files []mailapi.File) (received, *dbus.Error) {
-	out := make(received, 0, len(files))
-	var bad []string
-	for _, f := range files {
-		if f.Data < 0 {
-			bad = append(bad, f.Name)
-			continue
-		}
-		out = append(out, os.NewFile(uintptr(f.Data), f.Name))
-	}
-	if len(bad) > 0 {
-		out.close()
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("the files %q came without a descriptor", bad))
+func receive(files []mailapi.File) (mailapi.Received, *dbus.Error) {
+	out, err := mailapi.Receive(files)
+	if err != nil {
+		return nil, dbusx.InvalidArgs(err.Error())
 	}
 	return out, nil
-}
-
-func (r received) close() {
-	for _, f := range r {
-		_ = f.Close()
-	}
 }
 
 type thread struct {
@@ -183,7 +161,7 @@ func (m methods) parts(ctx context.Context, parts []mailapi.Part) ([]compose.Att
 	return out, nil
 }
 
-func readFiles(files received, meta []mailapi.File, budget int) ([]compose.Attachment, *dbus.Error) {
+func readFiles(files mailapi.Received, meta []mailapi.File, budget int) ([]compose.Attachment, *dbus.Error) {
 	out := make([]compose.Attachment, 0, len(files))
 	for i, f := range files {
 		data, err := io.ReadAll(io.LimitReader(f, int64(budget)+1))
@@ -206,7 +184,7 @@ type built struct {
 	thread thread
 }
 
-func (m methods) build(ctx context.Context, d mailapi.Draft, files received, mode compose.Mode) (built, *dbus.Error) {
+func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Received, mode compose.Mode) (built, *dbus.Error) {
 	e, derr := m.s.find(d.Account)
 	if derr != nil {
 		return built{}, derr
@@ -215,8 +193,8 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files received, mod
 	if !ok {
 		return built{}, dbusx.InvalidArgs(fmt.Sprintf("account %s does not send as %q", d.Account, d.From))
 	}
-	if len(d.Files) > MaxFiles || len(d.Parts) > MaxParts {
-		return built{}, dbusx.InvalidArgs(fmt.Sprintf("%d files and %d parts: want at most %d and %d", len(d.Files), len(d.Parts), MaxFiles, MaxParts))
+	if len(d.Files) > mailapi.MaxFiles || len(d.Parts) > mailapi.MaxParts {
+		return built{}, dbusx.InvalidArgs(fmt.Sprintf("%d files and %d parts: want at most %d and %d", len(d.Files), len(d.Parts), mailapi.MaxFiles, mailapi.MaxParts))
 	}
 	th, derr := m.threading(ctx, d)
 	if derr != nil {
@@ -297,7 +275,7 @@ func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
 	if derr != nil {
 		return nil, derr
 	}
-	defer files.close()
+	defer files.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 	b, derr := m.build(ctx, d, files, compose.Submission)
@@ -322,7 +300,7 @@ func (m methods) SaveDraft(d mailapi.Draft) (int64, []mailapi.Part, []string, *d
 	if derr != nil {
 		return 0, nil, nil, derr
 	}
-	defer files.close()
+	defer files.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 	b, derr := m.build(ctx, d, files, compose.Draft)

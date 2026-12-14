@@ -3,8 +3,14 @@ package mailapi
 import (
 	"context"
 	"fmt"
+	"os"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+)
+
+const (
+	MaxFiles = 100
+	MaxParts = 100
 )
 
 type Identity struct {
@@ -88,4 +94,29 @@ func (c Client) Draft(ctx context.Context, id int64) (Resumed, error) {
 		return Resumed{}, fmt.Errorf("%s: draft %d: %w", BusName, id, err)
 	}
 	return out, nil
+}
+
+type Received []*os.File
+
+func Receive(files []File) (Received, error) {
+	out := make(Received, 0, len(files))
+	var bad []string
+	for _, f := range files {
+		if f.Data < 0 {
+			bad = append(bad, f.Name)
+			continue
+		}
+		out = append(out, os.NewFile(uintptr(f.Data), f.Name))
+	}
+	if len(bad) > 0 {
+		out.Close()
+		return nil, fmt.Errorf("the files %q came without a descriptor", bad)
+	}
+	return out, nil
+}
+
+func (r Received) Close() {
+	for _, f := range r {
+		_ = f.Close()
+	}
 }
