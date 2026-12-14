@@ -36,6 +36,11 @@ type LayoutOptions struct {
 	FontSize float32
 	// UserSheet is a stylesheet over the user agent's and under the book's own.
 	UserSheet *Stylesheet
+	// Continuous makes each page of a horizontal part as tall as the
+	// stretch of its column it holds, with its top and bottom margins,
+	// Height bounding the stretch: pages a reader shows back to back read
+	// as the one column, with no blank where a page break fell.
+	Continuous bool
 }
 
 func (o *LayoutOptions) or(def *LayoutOptions) LayoutOptions {
@@ -475,7 +480,17 @@ func (p *Page) options() LayoutOptions { return p.part.opt }
 // Bounds returns the page in points.
 func (p *Page) Bounds() raster.Rect {
 	o := p.options()
-	return raster.Rect{X1: float32(o.Width * pxPerPoint), Y1: float32(o.Height * pxPerPoint)}
+	return raster.Rect{X1: float32(o.Width * pxPerPoint), Y1: float32(p.height(o) * pxPerPoint)}
+}
+
+// height is the page's height in CSS pixels laid out with o: the page's
+// own, or, continuous, the stretch of column it holds with its margins.
+func (p *Page) height(o LayoutOptions) float32 {
+	if !o.Continuous || p.part.vertical {
+		return o.Height
+	}
+	_, _, _, ch := o.box()
+	return o.Height - ch + float32((p.bottom-p.top)*p.part.scale())
 }
 
 // Matrix returns the transform from page space to a device at a resolution.

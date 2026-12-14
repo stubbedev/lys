@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/mailheader"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
+	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 )
 
 // pageLinks are the addresses a page's links lead out to.
@@ -402,4 +403,57 @@ func FuzzMail(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A message laid out continuous at a width is one column cut into pages
+// as tall as the stretch each holds: back to back they are the column's
+// height, none past the page height asked for, and every one as wide as
+// asked. Laid out as pages, every page has the page height.
+func TestAMessageLaidOutContinuousIsOneColumn(t *testing.T) {
+	var body strings.Builder
+	body.WriteString("From: a@example.com\r\nSubject: Long\r\nContent-Type: text/plain\r\n\r\n")
+	for i := range 200 {
+		body.WriteString("Line " + strconv.Itoa(i) + " of a message long enough to run past one page.\r\n")
+	}
+	eml := []byte(body.String())
+	open := func(o LayoutOptions) []raster.Rect {
+		t.Helper()
+		d, err := NewReaderWith(bytes.NewReader(eml), int64(len(eml)), Options{Zone: time.UTC, Words: Plain.Words})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.Close() })
+		n, err := d.Layout(&o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]raster.Rect, n)
+		for i := range n {
+			p, err := d.Page(i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[i] = p.Bounds()
+		}
+		return out
+	}
+	const width, height = 480, 600
+	column := open(LayoutOptions{Width: width, Height: height, Continuous: true})
+	paged := open(LayoutOptions{Width: width, Height: height})
+	if len(column) < 2 || len(column) != len(paged) {
+		t.Fatalf("the message makes %d continuous pages and %d paged ones, want the same number over one", len(column), len(paged))
+	}
+	var shorter bool
+	for i, b := range column {
+		if b.X1 != width*pxPerPoint || b.Y1 <= 0 || b.Y1 > height*pxPerPoint {
+			t.Errorf("continuous page %d is %v, want %g wide and at most %g tall", i+1, b, width*pxPerPoint, height*pxPerPoint)
+		}
+		shorter = shorter || b.Y1 < height*pxPerPoint
+		if p := paged[i]; p.Y1 != height*pxPerPoint {
+			t.Errorf("page %d laid out as pages is %v, want %g tall", i+1, p, height*pxPerPoint)
+		}
+	}
+	if !shorter {
+		t.Error("every continuous page is the page height, want the last at least as short as what it holds")
+	}
 }
