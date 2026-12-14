@@ -9548,7 +9548,8 @@
       "strings",
       "sync",
       "time",
-      "unicode"
+      "unicode",
+      "unicode/utf8"
     ],
     "testImports": [
       "desktop/desktopentry",
