@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
@@ -279,17 +280,18 @@ func (v *mailView) looker(peek []mailapi.Summary, at int) func() {
 	return func() { look(messages, at) }
 }
 
-// messageRow is a peeked message: its sender over its subject and a
-// line of its text, then its time, its Quick Look (look, nil for none)
-// and mark-read and archive actions; it opens the message in
-// lys-mail-client.
+// messageRow is a peeked message: its sender and time over its subject
+// and a line of its text, then a line of labelled actions under the
+// text, Quick Look (look, nil for none), mark read and archive; it
+// opens the message in lys-mail-client.
 func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
 	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("mail-message")
 	at := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, v.messageTime(m.Date), 0)
-	at.AddClass("mail-message-time", css.Caption, css.DimLabel)
+	at.AddClass("mail-message-time", css.Caption, css.DimLabel, css.Numeric)
+	row.AddAction(at)
 	if m.Snippet != "" {
 		snippet := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, m.Snippet, 0)
 		snippet.AddClass("mail-message-snippet", css.Caption, css.DimLabel)
@@ -310,16 +312,25 @@ func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
 			})
 		}
 	}
-	markRead = ghostIconButton(widget.NewThemeIcon(mailMarkReadIcon, itemIconPx), i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
-	archive = ghostIconButton(widget.NewThemeIcon(mailArchiveIcon, itemIconPx), i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
-	row.AddAction(at)
+	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	actions.AddClass("mail-message-actions")
 	if look != nil {
-		row.AddAction(ghostIconButton(widget.NewThemeIcon(mailLookIcon, itemIconPx), i18n.T("mail-notification-look"), look, "mail-look"))
+		actions.Append(v.messageAction(mailLookIcon, i18n.T("mail-notification-look"), look, "mail-look"), false)
 	}
-	row.AddAction(markRead)
-	row.AddAction(archive)
+	markRead = v.messageAction(mailMarkReadIcon, i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
+	archive = v.messageAction(mailArchiveIcon, i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
+	actions.Append(markRead, false)
+	actions.Append(archive, false)
+	row.AddBelow(actions)
 	row.SetOnActivate(func() { v.openMessage(m.ID) })
 	return row
+}
+
+// messageAction is one of a message row's actions: a small outlined
+// button showing its icon and its label.
+func (v *mailView) messageAction(icon, label string, onClick func(), class string) *widget.Button {
+	face := widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, icon, label)
+	return dropdownButton(face, onClick, class, css.Outline, css.Small)
 }
 
 // openMessage shows message id in lys-mail-client, raised with a token minted

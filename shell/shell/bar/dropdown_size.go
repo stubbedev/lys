@@ -28,7 +28,7 @@ var dropdownGeometries = map[string]dropdownGeometry{
 	"calendar":       {340, func(d *config.DropdownsConfig) config.DropdownSize { return d.Calendar }},
 	"control-center": {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.ControlCenter }},
 	"dashboard":      {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Dashboard }},
-	"mail":           {300, func(d *config.DropdownsConfig) config.DropdownSize { return d.Mail }},
+	"mail":           {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Mail }},
 	"media":          {380, func(d *config.DropdownsConfig) config.DropdownSize { return d.Media }},
 	"network":        {382, func(d *config.DropdownsConfig) config.DropdownSize { return d.Network }},
 	"notification":   {425, func(d *config.DropdownsConfig) config.DropdownSize { return d.Notification }},
