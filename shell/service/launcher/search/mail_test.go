@@ -281,8 +281,9 @@ func TestNoLysMailOrNoAccountShowsNoMailRowsAndNoError(t *testing.T) {
 	if len(s.notices) != 0 {
 		t.Fatalf("said %q", s.notices)
 	}
-	f.down = false
-	f.accounts = nil
+	f.mu.Lock()
+	f.down, f.accounts = false, nil
+	f.mu.Unlock()
 	var published []Entry
 	commands.Load(context.Background(), func(e []Entry) { published = e })
 	if published != nil {
