@@ -12648,7 +12648,6 @@
     ],
     "testExternal": [
       "slices",
-      "strings",
       "sync",
       "testing"
     ]
@@ -12850,13 +12849,26 @@
   },
   "shell/internal/notifytest": {
     "imports": [
+      "lib/dbustest",
+      "lib/fdnotify",
+      "lib/third_party/godbus",
       "shell/internal/clock/clocktest",
       "shell/service/notifications"
     ],
     "external": [
       "path/filepath",
+      "slices",
+      "strings",
+      "sync",
       "testing",
       "time"
+    ]
+  },
+  "shell/internal/polltest": {
+    "external": [
+      "reflect",
+      "runtime",
+      "strings"
     ]
   },
   "shell/internal/portal": {
@@ -13621,6 +13633,7 @@
     ],
     "testImports": [
       "desktop/swaytest",
+      "lib/dbusx",
       "lib/logind/logindtest",
       "lib/testhome",
       "lib/third_party/godbus",
@@ -13705,7 +13718,8 @@
       "unsafe"
     ],
     "testImports": [
-      "lib/waittest"
+      "lib/waittest",
+      "shell/internal/polltest"
     ],
     "testExternal": [
       "testing"
@@ -13941,6 +13955,7 @@
       "mail/mailapi",
       "mail/mailto",
       "power/charge",
+      "secrets/vault",
       "shell/service/brightness",
       "shell/service/calendar",
       "shell/service/contacts",
@@ -13970,6 +13985,7 @@
       "crypto/sha512",
       "database/sql",
       "encoding/base64",
+      "encoding/binary",
       "encoding/hex",
       "encoding/json",
       "errors",
@@ -13994,6 +14010,7 @@
       "os",
       "os/exec",
       "path/filepath",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -14002,6 +14019,7 @@
       "syscall",
       "time",
       "unicode",
+      "unicode/utf16",
       "unicode/utf8"
     ],
     "testImports": [
@@ -14116,10 +14134,10 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "lib/dbustest",
-      "lib/fdnotify",
       "lib/logtest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "shell/internal/notifytest"
     ],
     "testExternal": [
       "io",
@@ -14931,6 +14949,7 @@
       "power/profile",
       "power/sleep",
       "secrets/client",
+      "secrets/secretbus",
       "secrets/vault",
       "shell/cava",
       "shell/internal/appicons",
@@ -15073,10 +15092,12 @@
       "lib/vinput",
       "lib/waittest",
       "lib/wallclock/wallclocktest",
+      "secrets/secretstest",
       "shell/internal/apptest",
       "shell/internal/clock/clocktest",
       "shell/internal/keytest",
       "shell/internal/notifytest",
+      "shell/internal/polltest",
       "shell/service/recorder/recordertest",
       "shell/service/udisks/udiskstest",
       "ui/atspitest"
@@ -15871,6 +15892,7 @@
       "lib/vinput",
       "lib/waittest",
       "mail/shelf",
+      "shell/internal/apptest",
       "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
