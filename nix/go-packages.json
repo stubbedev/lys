@@ -12758,7 +12758,6 @@
       "desktop/identity",
       "desktop/imagedecode/helped",
       "desktop/logging",
-      "desktop/mime",
       "desktop/opener",
       "desktop/portal/permissions",
       "desktop/service/lyswm",
@@ -12838,6 +12837,7 @@
     ],
     "testImports": [
       "desktop/fakeclock",
+      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
@@ -15524,6 +15524,7 @@
     ],
     "testImports": [
       "desktop/i18n/locales/shell",
+      "desktop/opener",
       "desktop/spawn",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
