@@ -204,6 +204,23 @@ func TestDisplayShowsAMessageOfAnyRFC5322FieldNameAndLogsTheLinesThatAreNoField(
 	}
 }
 
+func TestSourceHandsOverTheMessageAsTheServerHasIt(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	f.engine.set([]byte(remoteMail), nil)
+	file, err := c.Source(ctx, int64(f.ids[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readAll(t, file); got != remoteMail {
+		t.Errorf("the source reads %q, want the message as the server has it", got)
+	}
+	if _, err := c.Source(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
+		t.Fatalf("the source of an unknown message: %v", err)
+	}
+}
+
 func TestAttachmentHandsOverThePartsBytes(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)

@@ -162,6 +162,20 @@ func (m methods) display(id int64, then refine) (*os.File, []string, []mailapi.A
 	return file, shown.Remote, attachments(shown.Attachments), nil
 }
 
+func (m methods) Source(id int64) (*os.File, *dbus.Error) {
+	ctx, cancel := callContext()
+	defer cancel()
+	f, derr := m.raw(ctx, id)
+	if derr != nil {
+		return nil, derr
+	}
+	file, err := sealed(fmt.Sprintf("lys-mail message %d source", id), f.raw)
+	if err != nil {
+		return nil, f.failed(err)
+	}
+	return file, nil
+}
+
 func (m methods) Attachment(id int64, part string) (*os.File, *dbus.Error) {
 	if !body.ValidPart(part) {
 		return nil, dbusx.InvalidArgs(fmt.Sprintf("message %d: part %q is no part's name", id, part))

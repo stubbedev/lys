@@ -80,6 +80,14 @@ func (c Client) display(ctx context.Context, id int64, method, what string) (Sho
 	return Shown{Message: f, Remote: blocked, Attachments: attachments}, nil
 }
 
+func (c Client) Source(ctx context.Context, id int64) (*os.File, error) {
+	var fd dbus.UnixFD
+	if err := c.obj.CallWithContext(ctx, Interface+".Source", 0, id).Store(&fd); err != nil {
+		return nil, fmt.Errorf("%s: the source of message %d: %w", BusName, id, err)
+	}
+	return file(fd, fmt.Sprintf("message %d source", id))
+}
+
 func (c Client) Attachment(ctx context.Context, id int64, part string) (*os.File, error) {
 	var fd dbus.UnixFD
 	if err := c.obj.CallWithContext(ctx, Interface+".Attachment", 0, id, part).Store(&fd); err != nil {

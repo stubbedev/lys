@@ -391,6 +391,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `Thread(x thread, u limit)` | `a(xxxssssas)` | a conversation's messages, oldest first, in whatever folder |
 | `Display(x id)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
 | `DisplayWithRemote(x id)` | `(has a(sssx))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
+| `Source(x id)` | `h` | the message as the server has it, unparsed, as a sealed memfd, for a reader to show as text when it cannot be shown |
 | `Attachment(x id, s part)` | `h` | an attachment's bytes, as a sealed memfd, by its part as `Display` and `Body` list it |
 | `Flag(ax ids, b flagged)` | | sets or clears `\Flagged` on the server, then in the store |
 | `Move(ax ids, s folder)` | `a(xs)` | moves each message to the folder of that name in its own account, and names each where it landed and the folder it came from, for an undo; a message the server cannot name after the move (no UIDPLUS) is left out |
