@@ -111,6 +111,10 @@ type List struct {
 	orderBuf []*listRow
 	parked   map[int]*listRow
 	shift    viewShift
+	// watchers hear every range change (WatchRange); ranges is what
+	// they last heard.
+	watchers []func()
+	ranges   ScrollRange
 
 	// pointer gesture state: dragging while a press is down, the row
 	// the press anchored on (-1 until a point resolves it), the last
@@ -451,6 +455,7 @@ func (l *List) setOffset(y int) {
 	t := l.scratch()
 	st := t.beginShift(l.view, false)
 	l.layoutRows()
+	defer l.notifyRange()
 	if t.endShift(st) {
 		l.Invalidate()
 		return
@@ -459,6 +464,40 @@ func (l *List) setOffset(y int) {
 	l.markBranchStale()
 	markDamage()
 	l.markSub(damageState)
+}
+
+// AxisRange implements Adjustable: the list scrolls vertically only,
+// so along Row the page is the whole content.
+func (l *List) AxisRange(axis Axis) ScrollRange {
+	if axis == Row {
+		return ScrollRange{Page: l.view.W, Total: l.view.W}
+	}
+	return ScrollRange{Offset: l.offY, Page: l.view.H, Total: l.view.H + l.scrollMax()}
+}
+
+// SetAxisOffset implements Adjustable.
+func (l *List) SetAxisOffset(axis Axis, offset int) {
+	if axis == Row {
+		return
+	}
+	l.kin.stop()
+	l.setOffset(offset)
+}
+
+// WatchRange implements Adjustable.
+func (l *List) WatchRange(fn func()) { l.watchers = append(l.watchers, fn) }
+
+// notifyRange tells the watchers when the vertical range moved since
+// they last heard, once the rows lie at it.
+func (l *List) notifyRange() {
+	now := l.AxisRange(Column)
+	if now == l.ranges {
+		return
+	}
+	l.ranges = now
+	for _, fn := range l.watchers {
+		fn()
+	}
 }
 
 // layoutRows realizes the rows in view and arranges each in its cell:
@@ -562,6 +601,7 @@ func (l *List) Arrange(r render.Rect) {
 		}
 	}
 	l.layoutRows()
+	l.notifyRange()
 }
 
 // visible returns the half-open range of rows inside the viewport and
