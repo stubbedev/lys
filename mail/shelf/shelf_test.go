@@ -89,6 +89,9 @@ func TestTheShelfDiscardsOnlyWhatIsOnIt(t *testing.T) {
 	if _, err := os.Stat(msg); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the discarded copy stays: %v", err)
 	}
+	if _, err := os.Stat(filepath.Dir(msg)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the discarded copy's folder stays: %v", err)
+	}
 	if err := s.Discard(msg); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("discarding it again: %v, want ErrNotExist", err)
 	}
@@ -115,7 +118,7 @@ func TestAShelvingThatFailsLeavesNothingHalfWritten(t *testing.T) {
 	if _, err := s.Message(1, "x", failing{}); err == nil {
 		t.Fatal("a failed read shelved a message")
 	}
-	entries, err := os.ReadDir(filepath.Join(s.Dir(), "1"))
+	entries, err := os.ReadDir(s.Dir())
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("a failed shelving left %v (%v)", entries, err)
 	}
@@ -156,5 +159,45 @@ func TestTheShelfKeepsEachFileItIsHandedApartEvenUnderOneName(t *testing.T) {
 	entries, err := os.ReadDir(s.Dir())
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("a failed shelving left %v (%v), want the two folders of the files that came", entries, err)
+	}
+}
+
+func TestAMessageShelvedAgainKeepsTheCopyStillShown(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	blocked, err := s.Message(7, "Digest", strings.NewReader("blocked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pictured, err := s.Message(7, "Digest", strings.NewReader("pictured"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked == pictured || filepath.Base(blocked) != "Digest.eml" || filepath.Base(pictured) != "Digest.eml" {
+		t.Fatalf("one message shelved twice at %s and %s", blocked, pictured)
+	}
+	if data, err := os.ReadFile(blocked); err != nil || string(data) != "blocked" {
+		t.Fatalf("shelving the message again changed the first copy to %q (%v)", data, err)
+	}
+	if err := s.Discard(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(pictured); err != nil || string(data) != "pictured" {
+		t.Fatalf("discarding the first copy took the second, %q (%v)", data, err)
+	}
+	for _, kind := range []func() (string, error){
+		func() (string, error) { return s.Attachment(7, "2", "a.txt", strings.NewReader("a")) },
+		func() (string, error) { return s.Attachment(7, "2", "a.txt", strings.NewReader("a")) },
+	} {
+		if _, err := kind(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(s.Dir())
+	if err != nil || len(entries) != 3 {
+		t.Errorf("the shelf holds %d folders (%v), want the message's and each attachment's own", len(entries), err)
 	}
 }

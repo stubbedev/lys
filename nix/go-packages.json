@@ -15693,6 +15693,7 @@
       "lib/third_party/folio/html/mailtest",
       "lib/vinput",
       "lib/waittest",
+      "mail/shelf",
       "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [

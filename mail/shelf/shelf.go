@@ -66,9 +66,6 @@ func FileName(name, part string) string {
 }
 
 func (s *Shelf) put(path string, src io.Reader) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", fmt.Errorf("shelve %s: %w", path, err)
-	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".shelving-")
 	if err != nil {
 		return "", fmt.Errorf("shelve %s: %w", path, err)
@@ -84,31 +81,48 @@ func (s *Shelf) put(path string, src io.Reader) (string, error) {
 	return path, nil
 }
 
+// Discard takes a shelved copy off the shelf, with the folder of its own
+// it was shelved in.
 func (s *Shelf) Discard(path string) error {
-	if rel, err := filepath.Rel(s.dir, path); err != nil || rel == "." || !filepath.IsLocal(rel) {
+	rel, err := filepath.Rel(s.dir, path)
+	if err != nil || !filepath.IsLocal(rel) || strings.Count(filepath.ToSlash(rel), "/") != 1 {
 		return fmt.Errorf("discard %s: it is not on the shelf %s", path, s.dir)
 	}
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("discard %s: %w", path, err)
 	}
+	if err := os.Remove(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("discard %s: %w", path, err)
+	}
 	return nil
 }
 
+// Message shelves message id, named for subject.
 func (s *Shelf) Message(id int64, subject string, src io.Reader) (string, error) {
-	return s.put(filepath.Join(s.dir, strconv.FormatInt(id, 10), FileName(subject, strconv.FormatInt(id, 10))+".eml"), src)
+	key := strconv.FormatInt(id, 10)
+	return s.shelve(key, FileName(subject, key)+".eml", src)
 }
 
+// Attachment shelves part of message id, named name.
 func (s *Shelf) Attachment(id int64, part, name string, src io.Reader) (string, error) {
-	dir := strconv.FormatInt(id, 10) + "-" + strings.ReplaceAll(part, ".", "-")
-	return s.put(filepath.Join(s.dir, dir, FileName(name, part)), src)
+	return s.shelve(strconv.FormatInt(id, 10)+"-"+strings.ReplaceAll(part, ".", "-"), FileName(name, part), src)
 }
 
+// File shelves a file named name.
 func (s *Shelf) File(name string, src io.Reader) (string, error) {
-	dir, err := os.MkdirTemp(s.dir, "file-")
+	return s.shelve("file", FileName(name, "file"), src)
+}
+
+// shelve keeps src as name in a folder of its own, kind its prefix, so
+// every copy has a path of its own: a copy shelved again, as a message
+// shown again with its remote pictures, never replaces one still shown,
+// and discarding the older one leaves the newer.
+func (s *Shelf) shelve(kind, name string, src io.Reader) (string, error) {
+	dir, err := os.MkdirTemp(s.dir, kind+"-")
 	if err != nil {
 		return "", fmt.Errorf("shelve %q: %w", name, err)
 	}
-	path, err := s.put(filepath.Join(dir, FileName(name, "file")), src)
+	path, err := s.put(filepath.Join(dir, name), src)
 	if err != nil {
 		return "", errors.Join(err, os.Remove(dir))
 	}

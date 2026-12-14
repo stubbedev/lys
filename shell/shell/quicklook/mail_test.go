@@ -1,6 +1,7 @@
 package quicklook
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -16,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/mail"
@@ -28,6 +30,8 @@ type fakeMail struct {
 	messages  map[int64]string
 	calls     []string
 	discarded []string
+	// shelf keeps what Show and Attachment shelve, as mail.Shelver does.
+	shelf *shelf.Shelf
 	// attachment is the name and bytes of every message's attachment.
 	attachment     string
 	attachmentData []byte
@@ -55,18 +59,16 @@ func (f *fakeMail) ByMessageID(_ context.Context, messageID string) (int64, erro
 
 func (f *fakeMail) Reachable() bool { return f.reachable }
 
-func (f *fakeMail) write(name, data string) (string, error) {
-	path := filepath.Join(f.t.TempDir(), name)
-	return path, os.WriteFile(path, []byte(data), 0o600)
-}
-
 func (f *fakeMail) Show(_ context.Context, id int64, subject string, p mail.Pictures) (mail.Shown, error) {
 	f.note("show %d %d", id, p)
 	text, ok := f.messages[id]
 	if !ok {
 		return mail.Shown{}, fmt.Errorf("message %d: %w", id, mail.ErrMessageGone)
 	}
-	path, err := f.write(fmt.Sprintf("%s-%d.txt", subject, p), text)
+	if p == mail.PicturesShown {
+		text += withPictures
+	}
+	path, err := f.shelf.Message(id, subject, strings.NewReader(text))
 	var remote []string
 	if id == remotePictured {
 		remote = []string{"https://example.org/p.png"}
@@ -76,14 +78,14 @@ func (f *fakeMail) Show(_ context.Context, id int64, subject string, p mail.Pict
 
 func (f *fakeMail) Attachment(_ context.Context, id int64, a mailapi.Attachment) (string, error) {
 	f.note("attachment %d %s", id, a.Part)
-	return f.write(a.Name, string(f.attachmentData))
+	return f.shelf.Attachment(id, a.Part, a.Name, bytes.NewReader(f.attachmentData))
 }
 
 func (f *fakeMail) Discard(path string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.discarded = append(f.discarded, path)
-	return nil
+	return f.shelf.Discard(path)
 }
 
 func (f *fakeMail) Answer(_ context.Context, how mailapi.Answer, id int64, token string) error {
@@ -116,12 +118,22 @@ func (f *fakeMail) Compose(_ context.Context, to, paths []string, token string) 
 	return nil
 }
 
-// shownSubject is the subject of the message Quick Look shows, with or
-// without its remote pictures.
+// withPictures ends the text of a message shown with its remote
+// pictures.
+const withPictures = " with its pictures"
+
+// shownSubject is the subject of the message Quick Look shows.
 func shownSubject(m *mailHarness) string {
-	name := filepath.Base(m.q.view.Path())
-	subject, _, _ := strings.CutLast(name, "-")
-	return subject
+	return strings.TrimSuffix(filepath.Base(m.q.view.Path()), ".eml")
+}
+
+// shownText is what the file Quick Look shows holds, "" for a file gone.
+func shownText(m *mailHarness) string {
+	data, err := os.ReadFile(m.q.view.Path())
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // remotePictured is the message of the fake's that names remote
@@ -142,7 +154,11 @@ type mailHarness struct {
 
 func newMailHarness(t *testing.T, reachable bool) *mailHarness {
 	t.Helper()
-	m := &mailHarness{mail: &fakeMail{t: t, reachable: reachable, messages: map[int64]string{7: "Lunch at noon", 8: "Build is green"}, attachment: "data.bin", attachmentData: []byte("\x00\x01\x02\x03")}}
+	shelved, err := shelf.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &mailHarness{mail: &fakeMail{t: t, shelf: shelved, reachable: reachable, messages: map[int64]string{7: "Lunch at noon", 8: "Build is green"}, attachment: "data.bin", attachmentData: []byte("\x00\x01\x02\x03")}}
 	m.harness = newHarness(t, options{opener: true, mail: m.mail, toast: func(text string, undo func()) {
 		m.toasts = append(m.toasts, toasted{text: text, undo: undo})
 	}, marksRead: func() bool { return m.marking }})
@@ -206,12 +222,15 @@ func TestAMessageShowsAsLysMailMadeItWithItsAttachmentsAndActionsAndStaysUnread(
 	if got := names(m.q.mail.bar); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
-	m.settle("the message with its remote pictures, unasked", func() bool { return filepath.Base(m.q.view.Path()) == "Lunch-1.txt" })
+	m.settle("the message with its remote pictures, unasked", func() bool { return shownText(m) == "Lunch at noon"+withPictures })
 	if names(m.q.mail.files) == nil || names(m.q.mail.bar) == nil {
 		t.Fatal("the message with its pictures lost its attachments or actions")
 	}
 	m.work.Wait()
 	m.pump()
+	if got := shownText(m); got != "Lunch at noon"+withPictures {
+		t.Fatalf("once the first copy was discarded the message shown holds %q, want it with its pictures", got)
+	}
 	if slices.ContainsFunc(m.mail.called(), func(c string) bool { return c == "read [7] true" }) {
 		t.Fatalf("peeking marked the message read: %q", m.mail.called())
 	}
@@ -458,10 +477,7 @@ func TestATallPictureUnderTheMailRowsKeepsTheWindowWithinTheOutputsShare(t *test
 func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
 	m := newMailHarness(t, true)
 	m.q.d.Mail.Token = func(then func(string)) { then("tok") }
-	held, err := m.mail.write("held.eml", "From: grace@navy.example\r\nMessage-ID:\r\n <held@x>\r\nSubject: Hi\r\n\r\nMessage-ID: <body@x>\r\n")
-	if err != nil {
-		t.Fatal(err)
-	}
+	held := m.write("held.eml", []byte("From: grace@navy.example\r\nMessage-ID:\r\n <held@x>\r\nSubject: Hi\r\n\r\nMessage-ID: <body@x>\r\n"))
 	m.open(held)
 	m.settle("the answers offered", func() bool { return len(names(m.q.mail.bar)) == 3 })
 	if got, want := names(m.q.mail.bar), []string{i18n.T("quick-look-mail-send"), i18n.T("quick-look-mail-reply"), i18n.T("quick-look-mail-forward")}; !slices.Equal(got, want) {
@@ -474,10 +490,7 @@ func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
 		{"other.eml", "Message-ID: <other@x>\r\n\r\n", "by message id other@x"},
 		{"none.eml", "Subject: no id\r\n\r\n", ""},
 	} {
-		path, err := m.mail.write(f.name, f.data)
-		if err != nil {
-			t.Fatal(err)
-		}
+		path := m.write(f.name, []byte(f.data))
 		m.open(path)
 		if f.lookup != "" {
 			m.settle("the lookup", func() bool { return slices.Contains(m.mail.called(), f.lookup) })
