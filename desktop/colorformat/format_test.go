@@ -1,4 +1,4 @@
-package colorpicker
+package colorformat
 
 import (
 	"math"
@@ -72,7 +72,9 @@ func TestEveryConversionRoundTrips(t *testing.T) {
 				cy, m, y, k := c.CMYK()
 				near(t, c, "cmyk", [3]float64{(1 - cy) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)})
 				lo, ch, hu := c.OKLCH()
-				near(t, c, "oklch", fromOKLCH(lo, ch, hu))
+				if back, inside := FromOKLCH(lo, ch, hu); back != c || !inside {
+					t.Errorf("%s through oklch came back as %s, inside sRGB %t", c.Hex(), back.Hex(), inside)
+				}
 			}
 		}
 	}
@@ -120,21 +122,30 @@ func fromChroma(h, ch, m float64) [3]float64 {
 	return [3]float64{rgb[0] + m, rgb[1] + m, rgb[2] + m}
 }
 
-func fromOKLCH(l, ch, h float64) [3]float64 {
-	a, b := ch*math.Cos(h*math.Pi/180), ch*math.Sin(h*math.Pi/180)
-	lm, mm, sm := l+0.3963377774*a+0.2158037573*b, l-0.1055613458*a-0.0638541728*b, l-0.0894841775*a-1.2914855480*b
-	lm, mm, sm = lm*lm*lm, mm*mm*mm, sm*sm*sm
-	lin := [3]float64{
-		4.0767416621*lm - 3.3077115913*mm + 0.2309699292*sm,
-		-1.2684380046*lm + 2.6097574011*mm - 0.3413193965*sm,
-		-0.0041960863*lm - 0.7034186147*mm + 1.7076147010*sm,
+func TestAnOKLCHColorPastSRGBIsClippedAndSaysSo(t *testing.T) {
+	c, inside := FromOKLCH(0.7, 0.4, 150)
+	if inside {
+		t.Errorf("oklch(70%% 0.4 150) as %s counts as inside sRGB", c.Hex())
 	}
-	for i, v := range lin {
-		if v <= 0.0031308 {
-			lin[i] = 12.92 * v
-		} else {
-			lin[i] = 1.055*math.Pow(v, 1/2.4) - 0.055
+	if _, inside := FromOKLCH(0.7, 0.1, 150); !inside {
+		t.Error("oklch(70% 0.1 150) counts as outside sRGB")
+	}
+}
+
+func TestContrastFollowsWCAG(t *testing.T) {
+	for _, tc := range []struct {
+		a, b RGB
+		want float64
+	}{
+		{RGB{0, 0, 0}, RGB{255, 255, 255}, 21},
+		{RGB{255, 255, 255}, RGB{255, 255, 255}, 1},
+		{RGB{0x76, 0x76, 0x76}, RGB{255, 255, 255}, 4.54},
+	} {
+		if got := tc.a.Contrast(tc.b); math.Abs(got-tc.want) > 0.01 {
+			t.Errorf("%s on %s: %.3f, want %.2f", tc.a.Hex(), tc.b.Hex(), got, tc.want)
+		}
+		if got, back := tc.a.Contrast(tc.b), tc.b.Contrast(tc.a); got != back {
+			t.Errorf("%s and %s: %.3f one way, %.3f the other", tc.a.Hex(), tc.b.Hex(), got, back)
 		}
 	}
-	return lin
 }

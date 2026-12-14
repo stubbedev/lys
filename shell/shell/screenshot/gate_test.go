@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -59,7 +60,7 @@ func (r gatedRegion) Request(ctx context.Context, frames regionoverlay.Frames) (
 }
 
 type pickAnswer struct {
-	c  colorpicker.RGB
+	c  colorformat.RGB
 	ok bool
 }
 
@@ -182,7 +183,7 @@ func TestEveryRequestIsRefusedDuringASession(t *testing.T) {
 		if n := r.captures.Load(); n != 1 {
 			t.Errorf("%d captures, want the open session's one", n)
 		}
-		reply <- pickAnswer{colorpicker.RGB{R: 1}, true}
+		reply <- pickAnswer{colorformat.RGB{R: 1}, true}
 		if !apptest.Answer(t, "the open pick", answers) {
 			t.Fatal("the open pick did not answer its pick")
 		}

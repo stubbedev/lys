@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -18,10 +19,10 @@ import (
 )
 
 func TestParseHex(t *testing.T) {
-	if c, ok := parseHex("#FF8000"); !ok || c != (RGB{255, 128, 0}) {
+	if c, ok := parseHex("#FF8000"); !ok || c != (colorformat.RGB{R: 255, G: 128, B: 0}) {
 		t.Errorf("#FF8000 = %v %v", c, ok)
 	}
-	if c, ok := parseHex("  #000000 "); !ok || c != (RGB{}) {
+	if c, ok := parseHex("  #000000 "); !ok || c != (colorformat.RGB{}) {
 		t.Errorf("padded = %v %v", c, ok)
 	}
 	for _, bad := range []string{"FF8000", "#FFF", "#GGGGGG", "", "#FF80001", "#FF800080"} {
@@ -29,20 +30,17 @@ func TestParseHex(t *testing.T) {
 			t.Errorf("%q parsed", bad)
 		}
 	}
-	if got := (RGB{255, 128, 0}).Hex(); got != "#FF8000" {
-		t.Errorf("Hex = %q", got)
-	}
 }
 
 func TestPushHistory(t *testing.T) {
-	var h []RGB
+	var h []colorformat.RGB
 	for i := range 10 {
-		h = pushHistory(h, RGB{R: uint8(i)})
+		h = pushHistory(h, colorformat.RGB{R: uint8(i)})
 	}
 	if len(h) != historyMax || h[0].R != 9 || h[historyMax-1].R != 2 {
 		t.Fatalf("history = %v", h)
 	}
-	h = pushHistory(h, RGB{R: 5})
+	h = pushHistory(h, colorformat.RGB{R: 5})
 	if h[0].R != 5 || len(h) != historyMax {
 		t.Fatalf("re-pick = %v", h)
 	}
@@ -55,8 +53,8 @@ func TestPushHistory(t *testing.T) {
 
 func TestHistoryPersistence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lys-shell", "color-history")
-	saveHistory(path, []RGB{{1, 2, 3}, {255, 255, 255}})
-	if got := loadHistory(path); len(got) != 2 || got[0] != (RGB{1, 2, 3}) {
+	saveHistory(path, []colorformat.RGB{{R: 1, G: 2, B: 3}, {R: 255, G: 255, B: 255}})
+	if got := loadHistory(path); len(got) != 2 || got[0] != (colorformat.RGB{R: 1, G: 2, B: 3}) {
 		t.Fatalf("round trip = %v", got)
 	}
 	if err := os.WriteFile(path, []byte("#010203\ngarbage\n#FFFFFF\n"), 0o600); err != nil {
@@ -68,7 +66,7 @@ func TestHistoryPersistence(t *testing.T) {
 	if got := loadHistory(filepath.Join(t.TempDir(), "missing")); got != nil {
 		t.Fatalf("missing file = %v", got)
 	}
-	saveHistory("", []RGB{{1, 1, 1}}) // no path: a no-op, not a crash
+	saveHistory("", []colorformat.RGB{{R: 1, G: 1, B: 1}}) // no path: a no-op, not a crash
 }
 
 func TestHistoryPath(t *testing.T) {
@@ -109,7 +107,7 @@ func TestClickPicksAndRemembers(t *testing.T) {
 	l.Arrange(render.Rect{W: 60, H: 40})
 	l.ClickAt(widget.Point{X: 10, Y: 5})
 	r := <-ch
-	if !r.ok || r.pick.Color != (RGB{40, 30, 7}) {
+	if !r.ok || r.pick.Color != (colorformat.RGB{R: 40, G: 30, B: 7}) {
 		t.Fatalf("pick = %+v", r)
 	}
 	if len(p.history) != 1 || p.history[0] != r.pick.Color {
@@ -159,7 +157,7 @@ func TestLoupePaints(t *testing.T) {
 	}
 	// The recent swatches sit along the bottom, the first red.
 	rects := stripRects(box, 2)
-	drawStrip(cv, []RGB{{255, 0, 0}, {0, 0, 255}}, rects, -1)
+	drawStrip(cv, []colorformat.RGB{{R: 255, G: 0, B: 0}, {R: 0, G: 0, B: 255}}, rects, -1)
 	if got := at(rects[0].X+5, rects[0].Y+5); got != render.RGB(255, 0, 0) {
 		t.Fatalf("swatch = %#x", uint32(got))
 	}
@@ -280,8 +278,8 @@ func TestFormatsCycleBackToTheFirst(t *testing.T) {
 }
 
 func TestClickingARecentSwatchPicksItAgain(t *testing.T) {
-	old, older := RGB{1, 2, 3}, RGB{200, 100, 50}
-	p := &Picker{historyPath: filepath.Join(t.TempDir(), "h"), history: []RGB{old, older}, format: config.ColorFormatRGB}
+	old, older := colorformat.RGB{R: 1, G: 2, B: 3}, colorformat.RGB{R: 200, G: 100, B: 50}
+	p := &Picker{historyPath: filepath.Join(t.TempDir(), "h"), history: []colorformat.RGB{old, older}, format: config.ColorFormatRGB}
 	ch := make(chan result, 1)
 	p.reply = ch
 	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logical: image.Pt(400, 300), hoverSwatch: -1}

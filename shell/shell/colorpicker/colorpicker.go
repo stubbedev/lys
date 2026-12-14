@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/layers"
@@ -58,17 +59,6 @@ var (
 	swatchHover   = render.RGBA(255, 255, 255, 242)
 )
 
-// RGB is one 8-bit color.
-type RGB struct{ R, G, B uint8 }
-
-// Hex is the color as #RRGGBB.
-func (c RGB) Hex() string { return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B) }
-
-// Float is the color as sRGB channels in [0, 1], the PickColor reply.
-func (c RGB) Float() (r, g, b float64) {
-	return float64(c.R) / 255, float64(c.G) / 255, float64(c.B) / 255
-}
-
 // Options shape one pick.
 type Options struct {
 	// Format is the readout's first format; empty starts in the one the
@@ -81,7 +71,7 @@ type Options struct {
 
 // Pick is a picked color and the format the readout showed at the click.
 type Pick struct {
-	Color  RGB
+	Color  colorformat.RGB
 	Format config.ColorFormat
 }
 
@@ -107,7 +97,7 @@ type Picker struct {
 	// configured is the format a pick starts in until one is used.
 	configured func() config.ColorFormat
 
-	history []RGB
+	history []colorformat.RGB
 	// used is the format the last pick was made in, empty before one.
 	used     config.ColorFormat
 	reply    chan result
@@ -234,7 +224,7 @@ func (p *Picker) cancel() { p.answer(result{}) }
 
 // finish answers the open request with c, remembering it in the history
 // and its format for the next pick, and tears the surfaces down.
-func (p *Picker) finish(c RGB) {
+func (p *Picker) finish(c colorformat.RGB) {
 	p.history = pushHistory(p.history, c)
 	saveHistory(p.historyPath, p.history)
 	p.used = p.format
@@ -257,8 +247,8 @@ func (p *Picker) answer(r result) {
 
 // pushHistory moves c to the front, dropping its older copy and
 // anything past historyMax.
-func pushHistory(h []RGB, c RGB) []RGB {
-	out := []RGB{c}
+func pushHistory(h []colorformat.RGB, c colorformat.RGB) []colorformat.RGB {
+	out := []colorformat.RGB{c}
 	for _, old := range h {
 		if old != c && len(out) < historyMax {
 			out = append(out, old)
@@ -269,7 +259,7 @@ func pushHistory(h []RGB, c RGB) []RGB {
 
 // loadHistory reads the swatches, newest first; an unreadable file is
 // an empty history.
-func loadHistory(path string) []RGB {
+func loadHistory(path string) []colorformat.RGB {
 	if path == "" {
 		return nil
 	}
@@ -277,7 +267,7 @@ func loadHistory(path string) []RGB {
 	if err != nil {
 		return nil
 	}
-	var out []RGB
+	var out []colorformat.RGB
 	for line := range strings.SplitSeq(string(data), "\n") {
 		if c, ok := parseHex(line); ok && len(out) < historyMax {
 			out = append(out, c)
@@ -288,7 +278,7 @@ func loadHistory(path string) []RGB {
 
 // saveHistory persists the swatches, one #RRGGBB per line, best
 // effort.
-func saveHistory(path string, h []RGB) {
+func saveHistory(path string, h []colorformat.RGB) {
 	if path == "" {
 		return
 	}
@@ -302,19 +292,19 @@ func saveHistory(path string, h []RGB) {
 }
 
 // parseHex reads one "#RRGGBB" line.
-func parseHex(line string) (RGB, bool) {
+func parseHex(line string) (colorformat.RGB, bool) {
 	line = strings.TrimSpace(line)
 	c, ok := render.ParseHex(line)
 	if !ok || len(line) != len("#RRGGBB") {
-		return RGB{}, false
+		return colorformat.RGB{}, false
 	}
-	return RGB{c.R(), c.G(), c.B()}, true
+	return colorformat.RGB{R: c.R(), G: c.G(), B: c.B()}, true
 }
 
 // pixel reads img at frame coordinates as an opaque 8-bit color.
-func pixel(img *image.RGBA, x, y int) RGB {
+func pixel(img *image.RGBA, x, y int) colorformat.RGB {
 	c := loupe.Pixel(img, x, y)
-	return RGB{c.R, c.G, c.B}
+	return colorformat.RGB{R: c.R, G: c.G, B: c.B}
 }
 
 // surface is one monitor's picker surface.
@@ -437,7 +427,7 @@ func swatchAt(rects []render.Rect, p widget.Point) int {
 }
 
 // drawStrip paints the recent swatches on a card, the hovered one ringed.
-func drawStrip(cv *render.Canvas, history []RGB, rects []render.Rect, hover int) {
+func drawStrip(cv *render.Canvas, history []colorformat.RGB, rects []render.Rect, hover int) {
 	if len(rects) == 0 {
 		return
 	}

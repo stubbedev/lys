@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
 
@@ -40,7 +41,7 @@ func (l *pickLog) Copied() []string {
 // stubPicker answers every pick with its color in the format asked for,
 // or cancels, recording the options it was given.
 type stubPicker struct {
-	color  colorpicker.RGB
+	color  colorformat.RGB
 	cancel bool
 	log    *pickLog
 }
@@ -85,7 +86,7 @@ func waylandListener(t *testing.T) *atomic.Int32 {
 	return &connects
 }
 
-func colorpickerShell(t *testing.T, color colorpicker.RGB, cancel bool) *pickLog {
+func colorpickerShell(t *testing.T, color colorformat.RGB, cancel bool) *pickLog {
 	t.Helper()
 	dbustest.Session(t)
 	log := &pickLog{}
@@ -101,7 +102,7 @@ func colorpickerShell(t *testing.T, color colorpicker.RGB, cancel bool) *pickLog
 
 func TestColorpickerPrintsTheFormatAskedForWithoutCopying(t *testing.T) {
 	connects := waylandListener(t)
-	log := colorpickerShell(t, colorpicker.RGB{R: 255, G: 128}, false)
+	log := colorpickerShell(t, colorformat.RGB{R: 255, G: 128}, false)
 	stdout, stderr, code := runCaptured(t, false, "colorpicker", "--format", "rgb", "--no-copy", "--no-loupe")
 	if code != 0 || stdout != "rgb(255, 128, 0)\n" || stderr != "" {
 		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
@@ -118,7 +119,7 @@ func TestColorpickerPrintsTheFormatAskedForWithoutCopying(t *testing.T) {
 }
 
 func TestColorpickerCopiesWhatItPrints(t *testing.T) {
-	log := colorpickerShell(t, colorpicker.RGB{R: 255}, false)
+	log := colorpickerShell(t, colorformat.RGB{R: 255}, false)
 	stdout, _, code := runCaptured(t, false, "colorpicker", "-f", "hsl")
 	if code != 0 || stdout != "hsl(0, 100%, 50%)\n" || strings.Join(log.Copied(), ",") != "hsl(0, 100%, 50%)" {
 		t.Fatalf("code %d stdout %q copied %q", code, stdout, log.Copied())
@@ -129,7 +130,7 @@ func TestColorpickerCopiesWhatItPrints(t *testing.T) {
 }
 
 func TestColorpickerCancelledPrintsNothingAndExits1(t *testing.T) {
-	log := colorpickerShell(t, colorpicker.RGB{}, true)
+	log := colorpickerShell(t, colorformat.RGB{}, true)
 	stdout, stderr, code := runCaptured(t, false, "colorpicker")
 	if code != 1 || stdout != "" || stderr != "" || len(log.Copied()) != 0 {
 		t.Fatalf("code %d stdout %q stderr %q copied %q", code, stdout, stderr, log.Copied())

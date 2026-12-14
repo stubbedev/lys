@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/offheap"
@@ -187,7 +188,7 @@ func (f *fakeRegion) Request(_ context.Context, frames regionoverlay.Frames) (re
 }
 
 type fakePicker struct {
-	c   colorpicker.RGB
+	c   colorformat.RGB
 	ok  bool
 	err error
 }
@@ -221,7 +222,7 @@ func testHost(t *testing.T, region *fakeRegion) (*Host, *[]Notice, *int) {
 		},
 		Gate:   &regionoverlay.Gate{},
 		Region: region,
-		Picker: fakePicker{c: colorpicker.RGB{R: 255, G: 51, B: 0}, ok: true},
+		Picker: fakePicker{c: colorformat.RGB{R: 255, G: 51, B: 0}, ok: true},
 		Copy:   func(image.Image) (func(), error) { copies++; return nil, nil },
 		Notify: func(n Notice) { notified = append(notified, n) },
 		Forget: func([]render.ImageID) {},
@@ -733,7 +734,7 @@ func TestHostFreesTheFramesAfterTheFence(t *testing.T) {
 
 func TestPickColorTextCopiesTheTextThePickerShowed(t *testing.T) {
 	h, _, _ := testHost(t, nil)
-	h.Picker = fakePicker{c: colorpicker.RGB{R: 255}, ok: true}
+	h.Picker = fakePicker{c: colorformat.RGB{R: 255}, ok: true}
 	var copied []string
 	h.CopyText = func(s string) error {
 		copied = append(copied, s)
