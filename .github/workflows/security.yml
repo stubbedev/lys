@@ -26,4 +26,5 @@ jobs:
       security-events: write
     uses: stubbedev/lys-ci/.github/workflows/security.yml@da3b6d13484c3cb7245cd58544216beb4d72ea08
     with:
+      go-toolchain: nix
       bounded-timeouts: true
