@@ -9462,16 +9462,21 @@
     ],
     "testImports": [
       "desktop/desktopentry",
+      "desktop/dochelper/dochelpertest",
       "desktop/i18n/i18ntest",
       "desktop/icons",
       "desktop/resources",
       "desktop/shell/treetest",
       "lib/logtest",
       "lib/testhome",
+      "lib/third_party/folio/html/mailtest",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest"
     ],
     "testExternal": [
+      "bytes",
+      "image",
+      "image/png",
       "io/fs",
       "path",
       "runtime",

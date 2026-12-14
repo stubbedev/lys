@@ -75,6 +75,33 @@ func formatOf(d doc.Document) format {
 
 func noLabels() []string { return nil }
 
+// reflowStrip is the most CSS pixels of a reflowed column one page
+// holds: at twice the scale, a strip stays within a tile of
+// dochelper.MaxSize.
+const reflowStrip = 1024
+
+// reflows reports a book of kind laid out to the reader's width rather
+// than on pages of its own: a message.
+func reflows(kind html.Kind) bool { return kind == html.KindMail }
+
+// reflow lays a document that reflows out as one column column CSS
+// pixels wide, its pages back-to-back stretches of it (dochelper.Reflow);
+// any other document keeps its pages. What of it cannot be laid out
+// (a picture that does not decode) is left out, as when it is laid out
+// on its own pages; one that lays out to no page at all fails.
+func (d *Document) reflow(column int) error {
+	u, ok := d.d.Underlying().(*html.Document)
+	if !ok || !reflows(u.Kind()) {
+		return nil
+	}
+	n, err := u.Layout(&html.LayoutOptions{Width: float32(column), Height: reflowStrip, Continuous: true})
+	if n == 0 {
+		return classify(fmt.Sprintf("laying %s out %d wide", d.path, column), errors.Join(errors.New("no page"), err))
+	}
+	d.format.layout = dochelper.Reflow
+	return nil
+}
+
 // layoutOf is how the pages of a book of kind make it up: a
 // workbook's are its sheets, a presentation's its slides.
 func layoutOf(kind html.Kind) dochelper.Layout {
@@ -237,6 +264,7 @@ type opened interface {
 	Text(page int) (dochelper.Text, error)
 	Links(page int) ([]dochelper.Link, error)
 	Attachment(path string) ([]byte, error)
+	reflow(column int) error
 	Close() error
 }
 
@@ -268,15 +296,22 @@ func NewReader(zone *time.Location, langs []i18n.LangID) (*Reader, error) {
 
 var _ dochelper.Handler = (*Reader)(nil)
 
-// Open opens the file at path, read at the moment now, and is what it
-// holds.
-func (r *Reader) Open(path string, now time.Time) (dochelper.Info, error) {
+// Open opens the document o names, read at the moment now, and is
+// what it holds: one that reflows laid out as one column at o's
+// column, given one.
+func (r *Reader) Open(o dochelper.Opening, now time.Time) (dochelper.Info, error) {
+	path := o.Path
 	if r.d != nil {
 		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.path)
 	}
 	d, err := r.open(path, now)
 	if err != nil {
 		return dochelper.Info{}, err
+	}
+	if o.Column > 0 {
+		if err := d.reflow(o.Column); err != nil {
+			return dochelper.Info{}, errors.Join(err, d.Close())
+		}
 	}
 	info, err := d.Info()
 	if err != nil {

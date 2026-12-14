@@ -96,16 +96,16 @@ func Starter(path string, s Serving) func() (*Process, error) {
 // ReadingMemory with the system's fonts (FontDirs), time zone (Zone)
 // and the desktop's languages (i18n.RequestedLanguages). Without the
 // helper it logs why, and every client it makes fails with that.
-func Opener(path string) func(path string) *Client {
+func Opener(path string) func(doc Opening) *Client {
 	helper, err := Locate(path)
 	if err != nil {
 		log.Printf("%s: documents cannot be read: %v", Program, err)
-		return func(doc string) *Client {
+		return func(doc Opening) *Client {
 			return NewClient(func() (*Process, error) { return nil, err }, doc, RequestTimeout, time.Now)
 		}
 	}
 	start := Starter(helper, Serving{Memory: ReadingMemory, FontDirs: FontDirs(), Zone: Zone(), Languages: i18n.RequestedLanguages()})
-	return func(doc string) *Client { return NewClient(start, doc, RequestTimeout, time.Now) }
+	return func(doc Opening) *Client { return NewClient(start, doc, RequestTimeout, time.Now) }
 }
 
 // Kill kills the helper's process group, unless it was reaped.
@@ -155,7 +155,7 @@ func (p *Process) Wait() error {
 // killed. Neither is retried: the next request starts a new helper.
 type Client struct {
 	start   func() (*Process, error)
-	path    string
+	doc     Opening
 	timeout time.Duration
 	now     func() time.Time
 
@@ -165,11 +165,11 @@ type Client struct {
 	closed bool
 }
 
-// NewClient is a client reading the document at path through the
+// NewClient is a client reading the document doc names through the
 // helpers start starts, each request within timeout, a document's
 // current time (a date field) read from now as it opens.
-func NewClient(start func() (*Process, error), path string, timeout time.Duration, now func() time.Time) *Client {
-	return &Client{start: start, path: path, timeout: timeout, now: now}
+func NewClient(start func() (*Process, error), doc Opening, timeout time.Duration, now func() time.Time) *Client {
+	return &Client{start: start, doc: doc, timeout: timeout, now: now}
 }
 
 // errClosed is a request to a closed client.
@@ -295,7 +295,7 @@ func (c *Client) ensure() error {
 		return err
 	}
 	c.proc = p
-	body, err := c.request(kindOpen, openRequest{Path: c.path, Now: c.now()})
+	body, err := c.request(kindOpen, openRequest{Opening: c.doc, Now: c.now()})
 	if err == nil {
 		var info Info
 		if err = readJSON(kindOpen, body, &info); err == nil {
@@ -304,7 +304,7 @@ func (c *Client) ensure() error {
 		c.info = info
 	}
 	if err != nil {
-		return fmt.Errorf("opening %s: %w", c.path, errors.Join(err, c.discard()))
+		return fmt.Errorf("opening %s: %w", c.doc.Path, errors.Join(err, c.discard()))
 	}
 	return nil
 }

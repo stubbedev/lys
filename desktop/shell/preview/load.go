@@ -69,7 +69,7 @@ type Sources struct {
 	MIME       *mime.Database
 	Thumbnails *thumbnail.Thumbnailer
 	Pictures   *Pictures
-	Documents  func(path string) *dochelper.Client
+	Documents  func(doc dochelper.Opening) *dochelper.Client
 	Remote     func(ctx context.Context, loc string) (Fetched, error)
 }
 
@@ -80,13 +80,15 @@ var errNoRemote = errors.New("preview: no network location is reached")
 // Request is a file to load, or a picture held in memory (Memory, when
 // Path is ""), the box in pixels a thumbnail is made to fit, whether a
 // document loads its pages rather than its thumbnail, which page (from
-// zero) of a picture of several pages, a TIFF's or an MPO's, loads, and
-// the view a 3D model is drawn in.
+// zero) of a picture of several pages, a TIFF's or an MPO's, loads, the
+// view a 3D model is drawn in, and the width in pixels a document that
+// reflows lays its column out at (dochelper.Opening's Column).
 type Request struct {
 	Path   string
 	Memory *Memory
 	Fit    image.Point
 	Pages  bool
+	Column int
 	Page   int
 	View   dochelper.ModelView
 }
@@ -371,10 +373,10 @@ func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Read
 // says of itself. One that does not open shows its thumbnail, else its
 // icon, saying why; the helper it started is closed.
 func loadPages(ctx context.Context, src Sources, req Request, info Info, r Renderer) Content {
-	client := src.Documents(req.Path)
+	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column})
 	pages, err := client.Info()
 	if err == nil && ctx.Err() == nil {
-		return Content{info: info, renderer: r, document: document{client: client, info: pages}}
+		return Content{info: info, renderer: r, document: document{client: client, info: pages, column: req.Column}}
 	}
 	if cerr := client.Close(); cerr != nil {
 		log.Printf("preview: closing %s: %v", req.Path, cerr)

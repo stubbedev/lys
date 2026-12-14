@@ -123,7 +123,9 @@ type Outline struct {
 
 // Layout is how a document's pages make it up, which a reader moves
 // through them by: pages of running text, the sheets of a workbook (its
-// outline's entries, a tab each) or the slides of a presentation.
+// outline's entries, a tab each), the slides of a presentation, or one
+// column laid out at the width it was opened with, its pages stretches
+// of it read back to back.
 type Layout uint8
 
 // The layouts.
@@ -131,6 +133,7 @@ const (
 	Paged Layout = iota
 	Sheets
 	Slides
+	Reflow
 )
 
 // Info is what an open document says of itself: the size of each of
@@ -200,7 +203,7 @@ func (i Info) validate() error {
 			return fmt.Errorf("%w: page %d is %gx%g points", errProtocol, p+1, s.W, s.H)
 		}
 	}
-	if i.Layout > Slides {
+	if i.Layout > Reflow {
 		return fmt.Errorf("%w: layout %d", errProtocol, i.Layout)
 	}
 	if len(i.Labels) != 0 && len(i.Labels) != n {
@@ -297,11 +300,19 @@ func AttachmentName(attachment string) (string, error) {
 	return path.Base(attachment), nil
 }
 
-// openRequest opens the document at Path, read at the moment Now, which
-// a certificate's validity is told at.
+// Opening is a document to open: the file at Path, and the width in CSS
+// pixels, 96 to the inch, a document that reflows (a message) lays its
+// column out at, its Layout then Reflow; 0 lays it out on its own pages.
+type Opening struct {
+	Path   string
+	Column int
+}
+
+// openRequest opens the document Opening names, read at the moment Now,
+// which a certificate's validity is told at.
 type openRequest struct {
-	Path string
-	Now  time.Time
+	Opening
+	Now time.Time
 }
 
 type attachmentRequest struct{ Path string }

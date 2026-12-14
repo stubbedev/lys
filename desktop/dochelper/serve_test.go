@@ -93,7 +93,8 @@ var fakeInfo = Info{
 	Outline: []Outline{{Title: "Plain", Page: pagePlain, Children: []Outline{{Title: "Left", Page: pageLeft}}}, {Title: "Out", Page: -1, URI: "https://example.org/"}},
 }
 
-func (f *fake) Open(path string, now time.Time) (Info, error) {
+func (f *fake) Open(o Opening, now time.Time) (Info, error) {
+	path := o.Path
 	switch filepath.Base(path) {
 	case "damaged.pdf":
 		return Info{}, fmt.Errorf("%w: a test document", ErrDamaged)
@@ -366,13 +367,13 @@ func TestAMalformedReplyIsRefused(t *testing.T) {
 		"labels":        {Sizes: []Size{{1, 1}}, Labels: []string{"a", "b"}},
 		"an outline":    {Sizes: []Size{{1, 1}}, Outline: []Outline{{Title: "x", Page: 1}}},
 		"a deep one":    {Sizes: []Size{{1, 1}}, Outline: deep},
-		"a layout":      {Sizes: []Size{{1, 1}}, Layout: Slides + 1},
+		"a layout":      {Sizes: []Size{{1, 1}}, Layout: Reflow + 1},
 	} {
 		if err := info.validate(); !errors.Is(err, errProtocol) {
 			t.Errorf("%s: %v, want errProtocol", name, err)
 		}
 	}
-	for _, l := range []Layout{Paged, Sheets, Slides} {
+	for _, l := range []Layout{Paged, Sheets, Slides, Reflow} {
 		if err := (Info{Sizes: []Size{{1, 1}}, Layout: l}).validate(); err != nil {
 			t.Errorf("layout %d: %v", l, err)
 		}
@@ -518,7 +519,7 @@ func fakeClient(t *testing.T, timeout time.Duration) (*Client, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/doc.pdf", timeout, time.Now)
+	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), Opening{Path: "/doc.pdf"}, timeout, time.Now)
 	t.Cleanup(func() { _ = c.Close() })
 	return c, path
 }
@@ -660,7 +661,7 @@ func TestADocumentThatDoesNotOpenFailsEveryRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/damaged.pdf", RequestTimeout, time.Now)
+	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), Opening{Path: "/damaged.pdf"}, RequestTimeout, time.Now)
 	defer func() { _ = c.Close() }()
 	for range 2 {
 		if _, err := c.Info(); !errors.Is(err, ErrDamaged) {

@@ -87,10 +87,14 @@ var errNoCopies = errors.New("no cache keeps copies of files on network location
 // newPreviewPane is the preview pane beside the file views, w wide,
 // saying so while nothing is selected.
 func (c *Browser) newPreviewPane(w int) *preview.View {
-	return preview.New(c.previewConfig(preview.Config{
+	v, err := preview.New(c.previewConfig(preview.Config{
 		Class: "file-chooser-preview", NameChars: 22, Placeholder: i18n.T("file-chooser-no-selection"),
 		Image: image.Pt(w, paneImageH), Text: image.Pt(w, paneTextH),
 	}))
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
 
 // previewConfig is cfg with what every preview of the chooser shares.

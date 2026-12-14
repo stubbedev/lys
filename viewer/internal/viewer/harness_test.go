@@ -229,11 +229,11 @@ func (h *harness) OpenURI(uri string) { h.openedURIs = append(h.openedURIs, uri)
 
 func (h *harness) Focus(w widget.Widget) { h.focused = append(h.focused, w) }
 
-func (h *harness) documents(path string) *dochelper.Client {
+func (h *harness) documents(doc dochelper.Opening) *dochelper.Client {
 	if h.helper == "" {
 		h.helper = dochelpertest.Installed(h.t)
 	}
-	return dochelper.Opener(h.helper)(path)
+	return dochelper.Opener(h.helper)(doc)
 }
 
 func (h *harness) drain() {
@@ -274,7 +274,10 @@ func (h *harness) viewer() *Viewer {
 
 func (h *harness) landed(v *Viewer) {
 	h.t.Helper()
-	h.until("the file shown", func() bool { return v.View().Renderer() != preview.Loading })
+	h.until("the file shown", func() bool {
+		layOut(v)
+		return v.View().Renderer() != preview.Loading
+	})
 }
 
 func (h *harness) open(v *Viewer, paths ...string) {

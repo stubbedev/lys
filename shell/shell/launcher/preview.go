@@ -90,13 +90,17 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.box.AddClass("launcher-preview")
 	p.box.SetInlineStyle(styling.WidthStyle(p.width))
 	inner := p.width - 2*px(previewPad) - 4*widget.Current().Padding
-	p.file = preview.New(preview.Config{
+	file, err := preview.New(preview.Config{
 		Font: font, Class: "launcher-preview-file", Image: image.Pt(inner, inner*3/4), Text: image.Pt(inner, px(previewTextH)),
 		IconPx: px(heroIconSize), NameChars: 28, MIME: d.MIME, Invoke: invoke, Spawn: spawn,
 		Load: func(ctx context.Context, req preview.Request) preview.Content {
 			return preview.Load(ctx, *p.sources.Load(), req)
 		},
 	})
+	if err != nil {
+		panic(err)
+	}
+	p.file = file
 	p.image = widget.NewImage(nil)
 	p.image.SetScale(widget.ImageFit)
 	p.image.AddClass("launcher-preview-image")

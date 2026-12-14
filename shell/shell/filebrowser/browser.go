@@ -153,7 +153,7 @@ type Deps struct {
 	OpenFile func(path string)
 	// Documents opens a document for Quick Look to show whole
 	// (dochelper.Opener); nil shows a document's thumbnail.
-	Documents func(path string) *dochelper.Client
+	Documents func(doc dochelper.Opening) *dochelper.Client
 	// Mounts are the filesystems the browser lists: the local disk and
 	// the locations connected; nil lists the local disk alone.
 	Mounts *vfs.Mounts

@@ -193,7 +193,7 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.FixedZone("UTC+5", 5*60*60), nil)
-	if _, err := r.Open(path, reading); err != nil {
+	if _, err := r.Open(dochelper.Opening{Path: path}, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -219,7 +219,7 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, []i18n.LangID{i18n.MustLangID("de")})
-	if _, err := r.Open(path, reading); err != nil {
+	if _, err := r.Open(dochelper.Opening{Path: path}, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -253,7 +253,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, nil)
-	if _, err := r.Open(path, reading); err != nil {
+	if _, err := r.Open(dochelper.Opening{Path: path}, reading); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
@@ -279,17 +279,17 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
 	r := newReader(t, time.UTC, nil)
-	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"), reading)
+	info, err := r.Open(dochelper.Opening{Path: filepath.Join("testdata", "jbig2.pdf")}, reading)
 	if err != nil || info.Pages() != 3 {
 		t.Fatalf("opening jbig2.pdf = %+v, %v, want 3 pages", info, err)
 	}
-	if _, err := r.Open(filepath.Join("testdata", "cairo.pdf"), reading); err == nil {
+	if _, err := r.Open(dochelper.Opening{Path: filepath.Join("testdata", "cairo.pdf")}, reading); err == nil {
 		t.Error("a second document opened")
 	}
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Open(filepath.Join("testdata", "encrypted.pdf"), reading); !errors.Is(err, dochelper.ErrEncrypted) {
+	if _, err := r.Open(dochelper.Opening{Path: filepath.Join("testdata", "encrypted.pdf")}, reading); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("opening an encrypted PDF = %v, want ErrEncrypted", err)
 	}
 }

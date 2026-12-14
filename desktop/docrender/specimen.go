@@ -326,5 +326,8 @@ func (s *specimen) Attachment(path string) ([]byte, error) {
 	return nil, fmt.Errorf("docrender: the specimen of %s carries no attachment %s", s.path, path)
 }
 
+// reflow leaves the specimen on its pages: it does not reflow.
+func (s *specimen) reflow(int) error { return nil }
+
 // Close lets the specimen go.
 func (s *specimen) Close() error { return nil }

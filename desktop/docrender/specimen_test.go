@@ -37,7 +37,7 @@ func openFont(t *testing.T, name string, data []byte) (*Reader, dochelper.Info, 
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, nil)
-	info, err := r.Open(path, reading)
+	info, err := r.Open(dochelper.Opening{Path: path}, reading)
 	t.Cleanup(func() {
 		if err := r.Close(); err != nil {
 			t.Error(err)

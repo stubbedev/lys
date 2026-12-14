@@ -263,7 +263,7 @@ func New(d Deps) *QuickLook {
 		load = func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) }
 	}
 	cfg := preview.Config{
-		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Bare: true, Fill: true, Pages: d.Pages,
+		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages,
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
 		OnClose: q.Close, OpenURI: d.Windows.OpenURI,
 		OnRender: func(preview.Renderer) {
@@ -281,7 +281,11 @@ func New(d Deps) *QuickLook {
 			open(path)
 		}
 	}
-	q.view = preview.New(cfg)
+	view, err := preview.New(cfg)
+	if err != nil {
+		panic(err)
+	}
+	q.view = view
 	q.view.Root().SetElement("window")
 	if d.Windows.Sheet != nil {
 		q.view.Root().AttachStylesheet(d.Windows.Sheet)

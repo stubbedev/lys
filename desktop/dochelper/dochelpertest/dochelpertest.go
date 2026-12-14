@@ -138,7 +138,8 @@ type faulty struct {
 	fault Fault
 }
 
-func (f faulty) Open(path string, _ time.Time) (dochelper.Info, error) {
+func (f faulty) Open(o dochelper.Opening, _ time.Time) (dochelper.Info, error) {
+	path := o.Path
 	if f.fault == Crash {
 		go func() { panic("dochelpertest: the parser crashed on " + path) }()
 	}

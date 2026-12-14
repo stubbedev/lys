@@ -419,8 +419,9 @@ func TestTheOpenButtonOpensTheFileShown(t *testing.T) {
 func TestAFillingViewGivesWhatItShowsAllItsSpace(t *testing.T) {
 	h := newHarness(t)
 	dir := t.TempDir()
-	v := h.view(func(c *Config) { c.Fill = true })
+	v := h.view(func(c *Config) { c.Sizing, c.Image, c.Text = Filled, image.Point{}, image.Point{} })
 	whole := func() { v.Root().Arrange(render.Rect{W: 1200, H: 900}) }
+	whole()
 	for _, c := range []struct {
 		path   string
 		widget func() widget.Boundser
@@ -511,8 +512,9 @@ func TestABareViewShowsNoDetailLineAndAnOpenIcon(t *testing.T) {
 	path := writeFile(t, filepath.Join(t.TempDir(), "pano.png"), pngData(t, gradient(800, 200)))
 	var opened []string
 	open := func(p string) { opened = append(opened, p) }
-	for _, bare := range []bool{true, false} {
-		v := h.view(func(c *Config) { c.Bare, c.Open = bare, open })
+	for _, frame := range []Frame{Titled, Stacked} {
+		bare := frame == Titled
+		v := h.view(func(c *Config) { c.Frame, c.Open = frame, open })
 		h.show(v, path)
 		lay(v.Root())
 		var detail string
@@ -549,7 +551,7 @@ func TestABareViewFramesContentAsItLaysOutBeforeItsFirstLayout(t *testing.T) {
 	h := newHarness(t)
 	content := image.Pt(400, 100)
 	framed := func(sheet string) (before, after image.Point) {
-		v := h.view(func(c *Config) { c.Bare = true })
+		v := h.view(func(c *Config) { c.Frame = Titled })
 		v.Root().AttachStylesheet(widget.NewStylesheet(sheet, widget.StylePriorityUser))
 		before = v.Framed(content)
 		lay(v.Root())

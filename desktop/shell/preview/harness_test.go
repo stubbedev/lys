@@ -223,7 +223,11 @@ func (h *harness) view(edit func(*Config)) *View {
 	if edit != nil {
 		edit(&cfg)
 	}
-	return New(cfg)
+	v, err := New(cfg)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return v
 }
 
 // show shows path in v and pumps the loop until its load landed.

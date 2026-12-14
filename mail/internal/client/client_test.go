@@ -214,8 +214,14 @@ func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 	}
 	hs.mail.set(func() { hs.mail.err = errors.New("lys-mail: offline") })
 	hs.pickMessage(t, "Re: Compilers")
-	if !slices.Contains(hs.toasts, "The message could not be shown") {
-		t.Fatalf("a failed message: toasts %v", hs.toasts)
+	var failure []string
+	hs.run(func() {
+		if hs.c.reader.failure.Visible() {
+			failure = treetest.Labels(hs.c.reader.failure)
+		}
+	})
+	if !slices.Contains(failure, "The message could not be shown") || !slices.Contains(failure, "lys-mail: offline") {
+		t.Fatalf("a failed message: the reader reads %q, want the failure and its reason in place", failure)
 	}
 	var path string
 	hs.run(func() { path = hs.c.reader.view.Path() })

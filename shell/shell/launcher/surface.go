@@ -144,7 +144,7 @@ type Deps struct {
 	ShowItem func(ctx context.Context, path string) error
 	// Documents opens a font for its preview's specimen in the document
 	// helper (dochelper.Opener); nil shows a font's icon.
-	Documents func(path string) *dochelper.Client
+	Documents func(doc dochelper.Opening) *dochelper.Client
 }
 
 // pendingSelection is where the next match list puts the selection.

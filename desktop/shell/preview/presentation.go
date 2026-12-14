@@ -115,7 +115,7 @@ func landText(v *View, c Content, name string) bool {
 		v.code.SetText(c.text.body, name)
 	}
 	v.code.SetMore(cutNote(c.text.more))
-	v.fit(v.code, v.cfg.Text)
+	v.fit(v.code, v.boxes.text)
 	return true
 }
 
@@ -131,12 +131,12 @@ func landArchive(v *View, c Content, _ string) bool { return v.showTable(c, 0) }
 
 func (v *View) showTable(c Content, expand int) bool {
 	v.table = newTable(v.cfg.Font, smallPx(), c.table, expand)
-	v.fit(v.table, v.cfg.Text)
+	v.fit(v.table, v.boxes.text)
 	return true
 }
 
 func landPages(v *View, c Content, _ string) bool {
-	v.pages.show(c.document, v.cfg.Image)
+	v.pages.show(c.document, v.boxes.image)
 	v.fit(v.pages.root, v.pagesSize())
 	return true
 }
@@ -164,12 +164,18 @@ func refitMarkdown(v *View) { v.refitText(v.markdown.Widget()) }
 func refitTable(v *View)    { v.refitText(v.table) }
 
 func (v *View) refitText(textual widget.Widget) {
-	v.markdown.SetNaturalWidth(v.cfg.Text.X)
-	v.fit(textual, v.cfg.Text)
+	v.markdown.SetNaturalWidth(v.boxes.text.X)
+	v.fit(textual, v.boxes.text)
 }
 
+// refitPages fits the pages into the Image box, loading a reflowed
+// document again for a box of another width, laid out at that width.
 func (v *View) refitPages() {
-	v.pages.fit(v.cfg.Image)
+	if d := v.pages.doc; d.reflowed() && d.column != v.request().Column {
+		v.load(v.path, v.memory, v.name.Text())
+		return
+	}
+	v.pages.fit(v.boxes.image)
 	v.fit(v.pages.root, v.pagesSize())
 }
 

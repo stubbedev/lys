@@ -30,8 +30,8 @@ func readDocuments(t *testing.T, hs *harness) *clients {
 	open := dochelper.Opener(dochelpertest.Installed(t))
 	cs := &clients{}
 	hs.do(func() {
-		hs.c.d.Documents = func(path string) *dochelper.Client {
-			c := open(path)
+		hs.c.d.Documents = func(doc dochelper.Opening) *dochelper.Client {
+			c := open(doc)
 			cs.mu.Lock()
 			cs.open = append(cs.open, c)
 			cs.mu.Unlock()

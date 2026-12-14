@@ -122,7 +122,7 @@ func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSiz
 	box := image.Pt(size.W*85/100, size.H*85/100-56)
 	f := &frameLook{h: h, d: treetest.NewFrames(mode)}
 	f.v = h.view(func(c *Config) {
-		c.Bare, c.Pages, c.Image, c.Text = true, true, box, image.Pt(min(box.X, 720), box.Y)
+		c.Frame, c.Pages, c.Image, c.Text = Titled, true, box, image.Pt(min(box.X, 720), box.Y)
 		c.Spawn = func(fn func()) { f.spawned = append(f.spawned, fn) }
 		c.OpenURI = func(uri string) { f.opened = append(f.opened, uri) }
 		for _, edit := range edits {

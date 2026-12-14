@@ -264,7 +264,7 @@ func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
 	w := h.open(eml)
 	d := drawn(t, w, treetest.DrawRaster)
 	h.settle(d)
-	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), eml, dochelper.RequestTimeout, time.Now)
+	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), h.q.View().Opened(), dochelper.RequestTimeout, time.Now)
 	defer c.Close()
 	info, err := c.Info()
 	if err != nil {

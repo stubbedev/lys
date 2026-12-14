@@ -37,7 +37,7 @@ const (
 
 type document struct {
 	host documentHost
-	open func(path string) *dochelper.Client
+	open func(doc dochelper.Opening) *dochelper.Client
 	font render.Font
 
 	root          *widget.Box
@@ -90,7 +90,7 @@ const (
 	landLast
 )
 
-func newDocument(font render.Font, host documentHost, open func(string) *dochelper.Client) *document {
+func newDocument(font render.Font, host documentHost, open func(dochelper.Opening) *dochelper.Client) *document {
 	d := &document{host: host, open: open, font: font, textPage: -1, match: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
@@ -180,7 +180,7 @@ func (d *document) Open(path string) {
 	d.Close()
 	d.path = path
 	d.root.SetVisible(true)
-	d.client = d.open(path)
+	d.client = d.open(dochelper.Opening{Path: path})
 	d.gen++
 	gen, c := d.gen, d.client
 	d.host.Spawn(func() {

@@ -32,10 +32,25 @@ const pageOverlapPx = 32
 var paper = render.RGBA(255, 255, 255, 255)
 
 // document is an open document a load found: the client reading it,
-// the view's to close, and what it says of itself.
+// the view's to close, what it says of itself, and the column it was
+// opened at (dochelper.Opening).
 type document struct {
 	client *dochelper.Client
 	info   dochelper.Info
+	column int
+}
+
+// reflowed reports a document laid out as one column at its column,
+// whose pages read back to back.
+func (d document) reflowed() bool { return d.info.Layout == dochelper.Reflow }
+
+// gap is the space between two of d's pages: none between the
+// stretches of one column.
+func (d document) gap() int {
+	if d.reflowed() {
+		return 0
+	}
+	return pageGapPx
 }
 
 // pageRead is what the helper read off a page besides its pixels: its
@@ -143,10 +158,12 @@ func pageOf(label string, pages int) string {
 }
 
 // show shows d's pages fitted into box: as wide as the box lets the
-// first page show whole, at most the box's width.
+// first page show whole, at most the box's width; a reflowed column as
+// wide as the box.
 func (p *pages) show(d document, box image.Point) {
 	p.clear()
 	p.doc = d
+	p.column.SetSpacing(d.gap())
 	p.slots = make([]*pageSlot, d.info.Pages())
 	for i := range p.slots {
 		p.slots[i] = newPageSlot(p, i)
@@ -165,7 +182,10 @@ func (p *pages) fit(box image.Point) {
 	}
 	first := p.doc.info.Sizes[0]
 	p.box = box
-	p.outer = max(1, min(box.X, int(math.Round(float64(float64(box.Y)*first.W)/first.H))))
+	p.outer = max(1, box.X)
+	if !p.doc.reflowed() {
+		p.outer = max(1, min(box.X, int(math.Round(float64(float64(box.Y)*first.W)/first.H))))
+	}
 	if width := max(1, p.outer-p.kept); width != p.width {
 		p.width = width
 		clear(p.drawn)
@@ -413,7 +433,7 @@ func pageHeight(size dochelper.Size, width int) int {
 // viewport: widened to it as a gutter goes, they would bring the gutter
 // back, so they keep the width it left them.
 func (p *pages) overflows(width int) bool {
-	total := (len(p.slots) - 1) * pageGapPx
+	total := (len(p.slots) - 1) * p.doc.gap()
 	for _, size := range p.doc.info.Sizes {
 		total += pageHeight(size, width)
 	}
@@ -423,7 +443,7 @@ func (p *pages) overflows(width int) bool {
 // top is how far below the column's top page starts, in logical
 // pixels.
 func (p *pages) top(page int) int {
-	y := page * pageGapPx
+	y := page * p.doc.gap()
 	for i := range page {
 		y += p.height(i)
 	}
@@ -444,7 +464,7 @@ func (p *pages) middlePage() int {
 func (p *pages) pageAt(at int) int {
 	y := 0
 	for i := range p.slots {
-		if y += p.height(i) + pageGapPx; y > at {
+		if y += p.height(i) + p.doc.gap(); y > at {
 			return i
 		}
 	}

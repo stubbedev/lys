@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -32,7 +34,10 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-func TestMain(m *testing.M) { testhome.Run(m) }
+func TestMain(m *testing.M) {
+	dochelpertest.RunIfServing()
+	testhome.Run(m)
+}
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
@@ -53,6 +58,7 @@ type fakeMail struct {
 	threads   map[int64][]mailapi.Summary
 	shown     map[int64]shownMail
 	parts     map[string]string
+	failing   map[int64]error
 	err       error
 	calls     []string
 	composing *composeMail
@@ -185,7 +191,11 @@ func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown,
 	}
 	f.mu.Lock()
 	s, ok := f.shown[id]
+	failure := f.failing[id]
 	f.mu.Unlock()
+	if failure != nil {
+		return mailapi.Shown{}, failure
+	}
 	if !ok {
 		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
 	}
@@ -254,9 +264,15 @@ type harness struct {
 	started atomic.Int64
 	work    sync.WaitGroup
 	windows []*fakeWindow
+	docs    func(dochelper.Opening) *dochelper.Client
 }
 
 func newHarness(t *testing.T, mail *fakeMail) *harness {
+	t.Helper()
+	return newHarnessStyled(t, mail, func(*config.StylingConfig) {})
+}
+
+func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingConfig)) *harness {
 	t.Helper()
 	shelf, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
 	if err != nil {
@@ -272,6 +288,7 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 	t.Cleanup(hs.end)
 	conf := config.Defaults()
 	conf.Animations.Enabled = false
+	style(&conf.Styling)
 	theme := apptheme.New(conf)
 	hs.run(func() {
 		hs.c = New(Config{
@@ -286,7 +303,7 @@ func (hs *harness) load(ctx context.Context, req preview.Request) preview.Conten
 	hs.qmu.Lock()
 	hs.loaded = append(hs.loaded, req.Path)
 	hs.qmu.Unlock()
-	return preview.Load(ctx, preview.Sources{MIME: hs.mime}, req)
+	return preview.Load(ctx, preview.Sources{MIME: hs.mime, Documents: hs.docs}, req)
 }
 
 func (hs *harness) end() {
@@ -556,4 +573,17 @@ func (f *fakeMail) Delete(_ context.Context, ids []int64) error {
 		}
 	}
 	return nil
+}
+
+func (f *fakeMail) Source(_ context.Context, id int64) (*os.File, error) {
+	if err := f.record("Source %d", id); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	s, ok := f.shown[id]
+	f.mu.Unlock()
+	if !ok {
+		return nil, fmt.Errorf("source of message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+	}
+	return f.file("source.eml", s.text)
 }

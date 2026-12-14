@@ -50,9 +50,10 @@ type Config struct {
 	Font render.Font
 	// Class styles the view's card.
 	Class string
-	// Image is the box pictures, videos and thumbnails fit into, and
-	// Text the box text fills, in pixels; thumbnails are made at twice
-	// Image, for HiDPI.
+	// Image is the box pictures, videos, thumbnails and a document's
+	// pages fit into, and Text the box text fills, in pixels, of a Boxed
+	// view; thumbnails are made at twice Image, for HiDPI. A view of
+	// another Sizing takes its boxes elsewhere and leaves them zero.
 	Image, Text image.Point
 	// IconPx is the size of a file's icon.
 	IconPx int
@@ -80,22 +81,82 @@ type Config struct {
 	// document lead anywhere.
 	OpenURI func(uri string)
 	// Pages shows a document whole, its pages scrolled one under
-	// another in the Image box, through the host's Sources.Documents; a
+	// another in the Image box, through the host's Sources.Documents, a
+	// document that reflows as one column as wide as the box; a
 	// document otherwise shows its thumbnail.
 	Pages bool
-	// Bare shows the preview alone, as macOS's Quick Look does: the name
-	// and the Open button, an icon, in a slim title strip over it, and
-	// no detail line.
-	Bare bool
-	// Fill shows pictures, videos and text over all the space the view
-	// is given rather than fitted into the Image and Text boxes, as a
-	// window-sized viewer does; Image is then the box thumbnails are
-	// made for.
-	Fill bool
+	// Frame is what the view shows around what it shows.
+	Frame Frame
+	// Sizing is where the view's boxes come from.
+	Sizing Sizing
 	// OnRender runs on the loop with what the view shows a file as,
 	// once its load lands and again when its video fails as it plays;
 	// nil tells nobody.
 	OnRender func(Renderer)
+}
+
+// Frame is what a view shows around a file: Stacked shows its name, a
+// detail line and the Open button under it; Titled shows it alone, as
+// macOS's Quick Look does, under a slim title strip of the name and the
+// Open button, an icon; Unframed shows it alone, with neither, for a
+// host that says what it is itself.
+type Frame uint8
+
+// The frames.
+const (
+	Stacked Frame = iota
+	Titled
+	Unframed
+)
+
+// Sizing is where a view's boxes come from: Boxed fits what it shows
+// into Config's Image and Text, centred; Fitted shows it over all the
+// view's space, in boxes the host sets with Fit, for a host that sizes
+// its window from what shows (Quick Look); Filled shows it over all the
+// view's space, its boxes the space it is given each time it is laid
+// out, as a window-sized viewer or a pane does.
+type Sizing uint8
+
+// The sizings.
+const (
+	Boxed Sizing = iota
+	Fitted
+	Filled
+)
+
+// fills reports a sizing that shows pictures, videos and text over all
+// the view's space.
+func (s Sizing) fills() bool { return s != Boxed }
+
+// boxes are the boxes a view fits what it shows into: image for
+// pictures, videos, thumbnails and pages, text for text.
+type boxes struct{ image, text image.Point }
+
+// empty reports boxes nothing could show in.
+func (b boxes) empty() bool { return b.image.X <= 0 || b.image.Y <= 0 }
+
+// check refuses a configuration that leaves a view no way to get its
+// boxes, or gives a view boxes it takes from elsewhere.
+func (cfg Config) check() error {
+	given := cfg.Image != (image.Point{}) || cfg.Text != (image.Point{})
+	switch {
+	case cfg.Sizing == Boxed && (boxes{cfg.Image, cfg.Text}).empty():
+		return fmt.Errorf("preview: a boxed view %q with an image box of %v shows nothing", cfg.Class, cfg.Image)
+	case cfg.Sizing != Boxed && given:
+		return fmt.Errorf("preview: view %q takes its boxes from %s, not the image box %v and text box %v it was given", cfg.Class, cfg.Sizing.source(), cfg.Image, cfg.Text)
+	}
+	return nil
+}
+
+// source says where a view of sizing s takes its boxes from.
+func (s Sizing) source() string {
+	switch s {
+	case Fitted:
+		return "Fit"
+	case Filled:
+		return "the space it is given"
+	}
+	return "its configuration"
 }
 
 // View shows one file at a time, as its renderer says: its picture, its
@@ -132,6 +193,11 @@ type View struct {
 	// under it.
 	pageIndicator *widget.Label
 
+	// boxes are what shows fits into, and allotted the space a filled
+	// view's content was last given.
+	boxes    boxes
+	allotted *allotted
+
 	path     string
 	memory   *Memory
 	renderer Renderer
@@ -163,11 +229,15 @@ type attachment struct {
 	from, dir, file string
 }
 
-// New builds a view showing nothing.
-func New(cfg Config) *View {
+// New builds a view showing nothing, refusing a configuration that
+// leaves it no boxes to show in (Config.check).
+func New(cfg Config) (*View, error) {
+	if err := cfg.check(); err != nil {
+		return nil, err
+	}
 	th := widget.Current()
 	small := smallPx()
-	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font)}
+	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), boxes: boxes{cfg.Image, cfg.Text}}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.fade = widget.NewCrossfade(v.visual)
@@ -185,15 +255,32 @@ func New(cfg Config) *View {
 	v.video.SetAutoplay(cfg.Autoplay)
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
 	v.pageIndicator = newPageIndicator(cfg.Font)
-	if cfg.Bare {
-		v.frameBare()
-	} else {
+	switch cfg.Frame {
+	case Stacked:
 		v.stack(small)
+	case Titled:
+		v.frameTitled()
+	case Unframed:
+		v.frameUnframed()
 	}
 	v.root.AddClass(cfg.Class)
 	widget.LinkBelow(v.root)
 	v.held.Bind(v.root, v.showLoading)
-	return v
+	return v, nil
+}
+
+// content is what the view lays what it shows out in: the crossfade,
+// filling the space a filling view gives it, which a Filled view takes
+// its boxes from, else centred.
+func (v *View) content() widget.Widget {
+	switch v.cfg.Sizing {
+	case Filled:
+		v.allotted = newAllotted(v.fade, v.allot)
+		return v.allotted
+	case Fitted:
+		return v.fade
+	}
+	return widgets.Center(v.fade)
 }
 
 // newMarkdown is the view Markdown shows in: its text in font at the
@@ -224,11 +311,7 @@ func (v *View) stack(small float64) {
 	v.info.AddClass("preview-info", css.Caption, css.DimLabel)
 	v.info.SetAlignment(render.AlignCenter)
 	v.info.SetWrap(true)
-	if v.cfg.Fill {
-		v.root.Append(v.fade, true)
-	} else {
-		v.root.Append(widgets.Center(v.fade), false)
-	}
+	v.root.Append(v.content(), v.cfg.Sizing.fills())
 	v.root.Append(v.name, false)
 	v.root.Append(v.info, false)
 	if v.cfg.Open == nil {
@@ -241,9 +324,9 @@ func (v *View) stack(small float64) {
 	v.root.Append(widgets.Center(v.open), false)
 }
 
-// frameBare lays the view out bare: a title strip of the name and the
-// Open icon over what it shows.
-func (v *View) frameBare() {
+// frameTitled lays the view out under a title strip of the name and
+// the Open icon.
+func (v *View) frameTitled() {
 	th := widget.Current()
 	v.root = widget.NewBox(widget.Column, 0, 0)
 	strip := widget.NewBox(widget.Row, th.Spacing, th.Padding)
@@ -261,11 +344,13 @@ func (v *View) frameBare() {
 	v.visual.SetPadding(render.Insets{Right: th.Padding, Bottom: th.Padding, Left: th.Padding})
 	v.title = strip
 	v.root.Append(strip, false)
-	if v.cfg.Fill {
-		v.root.Append(v.fade, true)
-		return
-	}
-	v.root.Append(widgets.Center(v.fade), true)
+	v.root.Append(v.content(), true)
+}
+
+// frameUnframed lays the view out as what it shows alone.
+func (v *View) frameUnframed() {
+	v.root = widget.NewBox(widget.Column, 0, 0)
+	v.root.Append(v.content(), true)
 }
 
 // openButton is the Open button showing face, hidden until a file
@@ -282,8 +367,8 @@ func (v *View) openButton(face widget.Widget) *widget.Button {
 	return b
 }
 
-// setDetail shows text as the detail line, which a bare view has none
-// of.
+// setDetail shows text as the detail line, which only a stacked view
+// has.
 func (v *View) setDetail(text string) {
 	if v.info != nil {
 		v.info.SetText(text)
@@ -296,15 +381,16 @@ func (v *View) Root() *widget.Box { return v.root }
 // Name is the name line: what shows, or the placeholder.
 func (v *View) Name() string { return v.name.Text() }
 
-// Drags reports a press on over, in a bare view, landing on its title
+// Drags reports a press on over, in a titled view, landing on its title
 // strip or the name in it, which drag a window that shows the view; a
 // press on the Open button does not.
 func (v *View) Drags(over widget.Widget) bool {
 	return v.title != nil && (over == widget.Widget(v.title) || over == widget.Widget(v.name))
 }
 
-// Framed is the size a bare view takes showing content of size
-// content: the title strip over it, the padding and the border around.
+// Framed is the size a titled or unframed view takes showing content
+// of size content: the title strip over it, the padding and the border
+// around.
 func (v *View) Framed(content image.Point) image.Point {
 	pad, border := v.visual.Padding(), widget.CascadeBorder(v.root)
 	w := content.X + pad.Left + pad.Right + border.Left + border.Right
@@ -335,6 +421,16 @@ func (v *View) Picture() *widget.ImageView { return v.picture }
 // Pages is how many pages the document shown has, 0 while no
 // document's pages show.
 func (v *View) Pages() int { return v.pages.Pages() }
+
+// Opened is the document whose pages show, as the view opened it:
+// its path and the column it was laid out at; zero while no document's
+// pages show.
+func (v *View) Opened() dochelper.Opening {
+	if !v.paged() {
+		return dochelper.Opening{}
+	}
+	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column}
+}
 
 // PageDrawn reports whether page (from zero) of the document shown
 // shows drawn: pages draw as they scroll near and let go far away.
@@ -415,7 +511,11 @@ func (v *View) guessedType() string {
 
 // request is what loading what the view shows asks for.
 func (v *View) request() Request {
-	return Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.cfg.Image.X, 2*v.cfg.Image.Y), Pages: v.cfg.Pages, Page: v.page}
+	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
+	if v.cfg.Pages {
+		r.Column = v.boxes.image.X
+	}
+	return r
 }
 
 // showLoading shows the icon of the file loading in place of what
@@ -557,10 +657,12 @@ func (v *View) turnPage(delta int) bool {
 }
 
 // start loads the file the view last asked for, off the loop, unless
-// it closed or one is loading.
+// it closed, one is loading, or it has no boxes yet to load it for (a
+// view gets its boxes from Fit or from the space it is given, and loads
+// then).
 func (v *View) start() {
 	v.queued = false
-	if v.renderer != Loading || v.cancel != nil {
+	if v.renderer != Loading || v.cancel != nil || v.boxes.empty() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -624,8 +726,8 @@ func (v *View) apply(c Content) {
 // its top.
 func (v *View) showDocument(v2 *uidoc.View, d *uidoc.Document) {
 	v2.SetDocument(d)
-	v2.SetNaturalWidth(v.cfg.Text.X)
-	v.fit(v2.Widget(), v.cfg.Text)
+	v2.SetNaturalWidth(v.boxes.text.X)
+	v.fit(v2.Widget(), v.boxes.text)
 }
 
 // rendered tells the host what the view now shows the file as.
@@ -779,17 +881,35 @@ func (v *View) showContent(w widget.Widget) {
 // Fit sets the boxes pictures, videos and thumbnails fit into and text
 // fills (Config's Image and Text), fitting what shows into them again;
 // a load under way starts over, so a thumbnail is made for the new box.
+// A Filled view takes its boxes from its space alone, and panics.
 func (v *View) Fit(img, text image.Point) {
-	if img == v.cfg.Image && text == v.cfg.Text {
+	if v.cfg.Sizing == Filled {
+		panic(fmt.Sprintf("preview: Fit on view %q, which takes its boxes from %s", v.cfg.Class, Filled.source()))
+	}
+	v.refit(boxes{img, text})
+}
+
+// allot takes a Filled view's boxes from the space its content was
+// given, less the padding around what shows.
+func (v *View) allot(size image.Point) {
+	pad := v.visual.Padding()
+	inner := image.Pt(max(0, size.X-pad.Left-pad.Right), max(0, size.Y-pad.Top-pad.Bottom))
+	v.refit(boxes{inner, inner})
+}
+
+// refit fits what shows into b, unless it fits into b already, and
+// starts the load waiting for boxes.
+func (v *View) refit(b boxes) {
+	if b == v.boxes {
 		return
 	}
-	v.cfg.Image, v.cfg.Text = img, text
+	v.boxes = b
 	presentationOf(v.renderer).refit(v)
 }
 
 // pagesSize is the size a document's pages show in: as wide as they
 // are, as tall as the Image box.
-func (v *View) pagesSize() image.Point { return image.Pt(v.pages.outer, v.cfg.Image.Y) }
+func (v *View) pagesSize() image.Point { return image.Pt(v.pages.outer, v.boxes.image.Y) }
 
 // fitPicture fits the picture shown into the Image box.
 func (v *View) fitPicture() {
@@ -802,7 +922,7 @@ func (v *View) fitPicture() {
 	if v.shown.model != nil {
 		shows = v.rotation.slot
 	}
-	v.fit(shows, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
+	v.fit(shows, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	v.notePages()
 }
 
@@ -823,7 +943,7 @@ func (v *View) notePages() {
 // sound file under it.
 func (v *View) fitVideo() {
 	w, h := v.stream.Size()
-	v.fit(v.video, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
+	v.fit(v.video, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	if tags := tagLines(v.stream.Tags()); tags != "" {
 		v.message.SetText(tags)
 		v.visual.Append(v.message, false)
@@ -833,7 +953,7 @@ func (v *View) fitVideo() {
 // fit shows w, a picture, video or text, size big, or over the whole
 // view when it fills.
 func (v *View) fit(w widget.Widget, size image.Point) {
-	if !v.cfg.Fill {
+	if !v.cfg.Sizing.fills() {
 		v.showContent(widgets.Pin(w, size.X, size.Y))
 		return
 	}
@@ -845,7 +965,7 @@ func (v *View) fit(w widget.Widget, size image.Point) {
 // fillAs sets how what a filling view shows sits in it: a picture,
 // video or text over all of it, an icon and a message in its middle.
 func (v *View) fillAs(a widget.Align) {
-	if v.cfg.Fill {
+	if v.cfg.Sizing.fills() {
 		v.visual.SetVAlign(a)
 	}
 }

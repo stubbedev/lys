@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"context"
-	"image"
 	"log"
 	"path/filepath"
 	"time"
@@ -24,7 +23,6 @@ import (
 const AppID = "dev.stubbe.lys.viewer"
 
 const (
-	thumbnailBox  = 1024
 	iconPx        = 96
 	nameChars     = 80
 	toolbarIconPx = 16
@@ -61,7 +59,7 @@ type Config struct {
 	Font      render.Font
 	MIME      *mime.Database
 	Load      func(context.Context, preview.Request) preview.Content
-	Documents func(path string) *dochelper.Client
+	Documents func(doc dochelper.Opening) *dochelper.Client
 	Bin       fileops.Bin
 	Host      Host
 }
@@ -97,12 +95,15 @@ type Viewer struct {
 
 func New(cfg Config) *Viewer {
 	v := &Viewer{host: cfg.Host, bin: cfg.Bin, opens: newOpens(cfg.MIME), trashing: map[string]bool{}}
-	v.view = preview.New(preview.Config{
-		Font: cfg.Font, Class: "viewer", Image: image.Pt(thumbnailBox, thumbnailBox),
-		IconPx: iconPx, NameChars: nameChars, Placeholder: locale.T().Get("viewer-empty"),
+	view, err := preview.New(preview.Config{
+		Font: cfg.Font, Class: "viewer", IconPx: iconPx, NameChars: nameChars, Placeholder: locale.T().Get("viewer-empty"),
 		Autoplay: true, MIME: cfg.MIME, Invoke: cfg.Host.Invoke, Spawn: cfg.Host.Spawn, Load: cfg.Load,
-		Fill: true, OnRender: v.rendered,
+		Sizing: preview.Filled, OnRender: v.rendered,
 	})
+	if err != nil {
+		panic(err)
+	}
+	v.view = view
 	th := widget.Current()
 	v.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	v.bar.AddClass(css.Toolbar)

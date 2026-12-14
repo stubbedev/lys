@@ -27,7 +27,7 @@ func fixture(name string) string {
 // cannot read with the error docrender tells it by.
 func TestTheInstalledTestBinaryServesDocuments(t *testing.T) {
 	open := dochelper.Opener(dochelpertest.Installed(t))
-	c := open(fixture("cairo.pdf"))
+	c := open(dochelper.Opening{Path: fixture("cairo.pdf")})
 	t.Cleanup(func() { _ = c.Close() })
 	info, err := c.Info()
 	if err != nil {
@@ -44,7 +44,7 @@ func TestTheInstalledTestBinaryServesDocuments(t *testing.T) {
 	if img.Rect.Size() != tile.Rect.Size() {
 		t.Errorf("rendering %+v of cairo.pdf drew %v, want %v", tile, img.Rect.Size(), tile.Rect.Size())
 	}
-	enc := open(fixture("encrypted.pdf"))
+	enc := open(dochelper.Opening{Path: fixture("encrypted.pdf")})
 	t.Cleanup(func() { _ = enc.Close() })
 	if _, err := enc.Info(); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("opening encrypted.pdf = %v, want ErrEncrypted", err)
