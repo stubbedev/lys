@@ -37,3 +37,13 @@ func TestTheCalculatorHistoryNeedsAStateDirectory(t *testing.T) {
 		t.Error("a state directory kept no history")
 	}
 }
+
+func TestTheLauncherReadsTheWorldClocksZonesFromItsFormat(t *testing.T) {
+	zones := worldClockZones("NYC {{ tz('America/New_York', '%H:%M') }} {{ tz('Local', '%H') }} {{ tz('Asia/Tokyo', '%H') }}", time.Now())
+	if len(zones) != 2 || zones[0].String() != "America/New_York" || zones[1].String() != "Asia/Tokyo" {
+		t.Errorf("zones %v", zones)
+	}
+	if zones := worldClockZones("{{ tz('Nope/Zone', '%H') }}", time.Now()); len(zones) != 0 {
+		t.Errorf("a format that does not render names %v", zones)
+	}
+}

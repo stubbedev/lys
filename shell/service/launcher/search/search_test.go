@@ -764,7 +764,7 @@ func TestSystemConfirmsWhatEndsTheSession(t *testing.T) {
 	env := Env{SpawnShell: func(l string) { ran = append(ran, l) }}
 	p := config.DefaultsPower()
 	p.ShowLock, p.ShowReboot, p.LockCommand, p.RebootCommand = true, true, config.ShellPowerCommand("lockit"), config.ShellPowerCommand("rebootit")
-	sys := NewSystem(env, p)
+	sys := NewSystem(env, p, nil)
 	var entries []Entry
 	sys.Load(context.Background(), func(e []Entry) { entries = e })
 	find := func(id string) Entry {
@@ -807,7 +807,7 @@ func TestSystemRunsTheBuiltinsInProcess(t *testing.T) {
 			return refusal
 		},
 	}
-	sys := NewSystem(env, config.DefaultsPower())
+	sys := NewSystem(env, config.DefaultsPower(), nil)
 	var entries []Entry
 	sys.Load(context.Background(), func(e []Entry) { entries = e })
 	lock := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == "system:lock" })
@@ -825,7 +825,7 @@ func TestSystemRunsTheBuiltinsInProcess(t *testing.T) {
 	if len(spawned) != 0 {
 		t.Errorf("the built-ins started %v", spawned)
 	}
-	sys = NewSystem(Env{SpawnShell: env.SpawnShell}, config.DefaultsPower())
+	sys = NewSystem(Env{SpawnShell: env.SpawnShell}, config.DefaultsPower(), nil)
 	if out, ok := sys.Actions(entries[lock])[0].Run(context.Background()).(Failed); !ok || !errors.Is(out.Err, errNoPowerRunner) {
 		t.Errorf("with no runner the lock answered %#v", out)
 	}
@@ -966,5 +966,41 @@ func TestEveryEngineCommandKindRunsAndOnlyQueriesAndPublishesAreOvertaken(t *tes
 	a := engineCmd{kind: cmdActivate, id: "x"}
 	if overtaken(&a, []engineCmd{a}) {
 		t.Error("an accept is never overtaken")
+	}
+}
+
+func TestSwitchUserSitsBesideLockAndSaysWhyItFailed(t *testing.T) {
+	p := config.DefaultsPower()
+	p.ShowLock, p.ShowLogout, p.LockCommand, p.LogoutCommand = true, true, config.ShellPowerCommand("lockit"), config.ShellPowerCommand("bye")
+	refused := errors.New("lys-login switch-user: no display manager")
+	var switches int
+	answer := error(nil)
+	sys := NewSystem(Env{SpawnShell: func(string) {}}, p, func(context.Context) error {
+		switches++
+		return answer
+	})
+	var entries []Entry
+	sys.Load(context.Background(), func(e []Entry) { entries = e })
+	var ids []string
+	for _, e := range entries {
+		ids = append(ids, e.ID)
+	}
+	if i := slices.Index(ids, "system:switch-user"); i < 0 || ids[i-1] != "system:lock" {
+		t.Fatalf("rows %q, want Switch User after Lock", ids)
+	}
+	row := entries[slices.Index(ids, "system:switch-user")]
+	closes(t, sys.Actions(row)[0].Run(context.Background()))
+	answer = refused
+	if o, ok := sys.Actions(row)[0].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, refused) || switches != 2 {
+		t.Errorf("a refused switch: %#v after %d switches", o, switches)
+	}
+	p.ShowLock = false
+	NewSystem(Env{}, p, func(context.Context) error { return nil }).Load(context.Background(), func(e []Entry) { entries = e })
+	if len(entries) == 0 || entries[0].ID != "system:switch-user" {
+		t.Errorf("without Lock, Switch User leads: %+v", entries)
+	}
+	NewSystem(Env{}, p, nil).Load(context.Background(), func(e []Entry) { entries = e })
+	if slices.ContainsFunc(entries, func(e Entry) bool { return e.ID == "system:switch-user" }) {
+		t.Error("Switch User without a display manager to ask")
 	}
 }

@@ -33,11 +33,13 @@ type airplaneSwitch interface {
 	SetAirplane(ctx context.Context, on bool) error
 }
 
-// recorderSwitch is the screen recorder.
+// recorderSwitch is the screen recorder and its instant replay.
 type recorderSwitch interface {
 	Snapshot() recorder.Change
 	Start()
+	StartWith(extras recorder.Extras)
 	Stop()
+	SaveReplay() (string, error)
 }
 
 // controlSources are the services the search panel's controls drive; a
@@ -52,7 +54,10 @@ type controlSources struct {
 	screenshot func(mode config.ScreenshotMode, target string)
 	readScreen func(kind config.ScreenReading)
 	recorder   recorderSwitch
-	pickColor  func()
+	// recording is the recorder's configuration: what a recording
+	// records without being asked.
+	recording config.RecorderConfig
+	pickColor func()
 	// wallpaper opens the wallpaper picker; nil without one.
 	wallpaper func()
 }
@@ -72,6 +77,9 @@ func controlSourcesOf(ctx ModuleContext) controlSources {
 	}
 	if ctx.Recorder != nil {
 		s.recorder = ctx.Recorder
+	}
+	if ctx.Config != nil {
+		s.recording = ctx.Config.Recorder
 	}
 	return s
 }
@@ -190,6 +198,47 @@ func (s controlSources) audioOutputs(ctx context.Context) []search.Control {
 	return out
 }
 
+// recorderControls stop the recording running, or start one, with the
+// microphone or the webcam the configuration leaves off; and save the
+// instant replay while it is armed.
+func (s controlSources) recorderControls() []search.Control {
+	snap := s.recorder.Snapshot()
+	var out []search.Control
+	if snap.Active {
+		out = append(out, search.Control{
+			ID: "record", Title: i18n.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: "ld-square-symbolic",
+			Effect: noErr(s.recorder.Stop),
+		})
+	} else {
+		out = append(out, search.Control{
+			ID: "record", Title: i18n.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: "ld-video-symbolic",
+			Effect: search.RunOnceClosed(s.recorder.Start),
+		})
+		with := func(id, titleKey, keywords, icon string, extras recorder.Extras) search.Control {
+			return search.Control{
+				ID: id, Title: i18n.T(titleKey), Keywords: "screen capture video " + keywords, Icon: icon,
+				Effect: search.RunOnceClosed(func() { s.recorder.StartWith(extras) }),
+			}
+		}
+		if !s.recording.Microphone {
+			out = append(out, with("record-microphone", "launcher-control-record-microphone", "microphone mic voice audio narrate", "ld-mic-symbolic", recorder.Extras{Microphone: true}))
+		}
+		if !s.recording.WebcamEnabled {
+			out = append(out, with("record-webcam", "launcher-control-record-webcam", "webcam camera face", "ld-webcam-symbolic", recorder.Extras{Webcam: true}))
+		}
+	}
+	if snap.Replay == recorder.ReplayArmed {
+		out = append(out, search.Control{
+			ID: "replay-save", Title: i18n.T("launcher-control-replay-save"), Keywords: "instant replay clip save capture video", Icon: "ld-history-symbolic",
+			Effect: search.RunNow(func(context.Context) error {
+				_, err := s.recorder.SaveReplay()
+				return err
+			}),
+		})
+	}
+	return out
+}
+
 // mediaControls drive the active player; with none, or one that
 // refuses control, there is nothing to drive and no rows.
 func (s controlSources) mediaControls(context.Context) []search.Control {
@@ -259,17 +308,7 @@ func (s controlSources) captureControls(context.Context) []search.Control {
 		})
 	}
 	if s.recorder != nil {
-		if s.recorder.Snapshot().Active {
-			out = append(out, search.Control{
-				ID: "record", Title: i18n.T("launcher-control-record-stop"), Keywords: "screen capture video", Icon: "ld-square-symbolic",
-				Effect: noErr(s.recorder.Stop),
-			})
-		} else {
-			out = append(out, search.Control{
-				ID: "record", Title: i18n.T("launcher-control-record-start"), Keywords: "screen capture video", Icon: "ld-video-symbolic",
-				Effect: search.RunOnceClosed(s.recorder.Start),
-			})
-		}
+		out = append(out, s.recorderControls()...)
 	}
 	if s.pickColor != nil {
 		out = append(out, search.Control{

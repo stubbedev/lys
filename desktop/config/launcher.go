@@ -335,10 +335,18 @@ const (
 	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
 	SearchMail LauncherSearchProvider = "mail"
+	// The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed.
+	SearchCalendar LauncherSearchProvider = "calendar"
 	// Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.
 	SearchCalculator LauncherSearchProvider = "calculator"
-	// Lock, suspend, log out, reboot, shut down.
+	// `weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests.
+	SearchWeather LauncherSearchProvider = "weather"
+	// `time` shows the zones the world clock's format names.
+	SearchWorldClock LauncherSearchProvider = "world-clock"
+	// Lock, switch user, suspend, log out, reboot, shut down.
 	SearchSystem LauncherSearchProvider = "system"
+	// `system`, `cpu`, `memory`, `disk` or `uptime` shows the machine's load, with the processes using the most to end.
+	SearchSystemInfo LauncherSearchProvider = "system-info"
 	// Pages of lys-settings.
 	SearchSettings LauncherSearchProvider = "settings"
 	// The clipboard history.
@@ -409,10 +417,14 @@ const (
 	SearchCalculatorHistory LauncherSearchProvider = "calculator-history"
 	// Play, pause and skip on the active media player.
 	SearchMedia LauncherSearchProvider = "media"
-	// Screenshots, screen recording and the color picker.
+	// Screenshots, screen recording (with the microphone or the webcam), saving the instant replay, and the color picker.
 	SearchCapture LauncherSearchProvider = "capture"
+	// The newest screenshots and recordings, with their thumbnails: copy, open, reveal, send by mail or delete them.
+	SearchCaptures LauncherSearchProvider = "captures"
 	// A list of your running processes to end one.
 	SearchProcesses LauncherSearchProvider = "processes"
+	// The session's systemd user services, failed ones first: start, stop, restart, or show the log of one.
+	SearchUserServices LauncherSearchProvider = "user-services"
 	// Script commands from the commands directory.
 	SearchScripts LauncherSearchProvider = "scripts"
 	// `>command` runs a shell command.
@@ -568,13 +580,14 @@ var (
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
-	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchCompositor, SearchKeybindings, SearchSettings,
+	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
+	SearchSystem, SearchSystemInfo, SearchCompositor, SearchKeybindings, SearchSettings,
 	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
 	SearchTextTransforms, SearchTimers, SearchCalculatorHistory,
-	SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
+	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 
 // launcherLocations is rofi's -location numbering: 0 center, then

@@ -44,6 +44,22 @@ func startPausedUnits(ctx *ModuleContext, system, session *dbus.Conn) func() {
 	}
 }
 
+// pausedUserUnits names the user units paused that src knows of; none
+// before it has read lys-power.
+func pausedUserUnits(src pausedUnitsSource) []string {
+	st, ok := src.Value()
+	if !ok {
+		return nil
+	}
+	var names []string
+	for _, u := range st.Paused() {
+		if u.Scope() == pause.ScopeUser {
+			names = append(names, u.Name())
+		}
+	}
+	return names
+}
+
 func pausedUnitDetail(e pause.Entry) string {
 	switch e.Status {
 	case pause.StatusPauseFailed:

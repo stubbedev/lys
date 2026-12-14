@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -38,12 +39,26 @@ func (f *fakeRadio) SetEnabled(_ context.Context, on bool) error {
 
 type fakeRecorder struct {
 	active        bool
+	replay        recorder.ReplayStatus
+	saveErr       error
 	starts, stops int
+	extras        []recorder.Extras
+	saves         int
 }
 
-func (f *fakeRecorder) Snapshot() recorder.Change { return recorder.Change{Active: f.active} }
-func (f *fakeRecorder) Start()                    { f.starts++ }
-func (f *fakeRecorder) Stop()                     { f.stops++ }
+func (f *fakeRecorder) Snapshot() recorder.Change {
+	return recorder.Change{Active: f.active, Replay: f.replay}
+}
+func (f *fakeRecorder) Start() { f.starts++ }
+func (f *fakeRecorder) StartWith(extras recorder.Extras) {
+	f.starts++
+	f.extras = append(f.extras, extras)
+}
+func (f *fakeRecorder) Stop() { f.stops++ }
+func (f *fakeRecorder) SaveReplay() (string, error) {
+	f.saves++
+	return "/videos/replay.mkv", f.saveErr
+}
 
 type fakeOutputs struct {
 	pulse.Source
@@ -233,6 +248,7 @@ func TestCaptureWaitsForThePanelToClose(t *testing.T) {
 	s := controlSources{
 		screenshot: func(mode config.ScreenshotMode, _ string) { shots = append(shots, mode) },
 		recorder:   rec,
+		recording:  config.RecorderConfig{Microphone: true, WebcamEnabled: true},
 		pickColor:  func() { picks++ },
 	}
 	rows := s.captureControls(context.Background())
@@ -403,5 +419,50 @@ func TestTheWallpaperPickersSaveIsHeardOnTheLoop(t *testing.T) {
 	queued[0]()
 	if !slices.Equal(writes, []string{"wallpaper"}) || len(heard) != 1 || !errors.Is(heard[0], refused) {
 		t.Errorf("writes %v, heard %v; want the refusal once on the loop", writes, heard)
+	}
+}
+
+func TestRecordingWithTheMicrophoneOrTheWebcamIsOfferedWhereTheConfigLeavesThemOff(t *testing.T) {
+	rec := &fakeRecorder{}
+	rows := controlSources{recorder: rec}.captureControls(context.Background())
+	want := []string{i18n.T("launcher-control-record-start"), i18n.T("launcher-control-record-microphone"), i18n.T("launcher-control-record-webcam")}
+	if got := titlesOf(rows); !slices.Equal(got, want) {
+		t.Fatalf("rows %q, want %q", got, want)
+	}
+	for _, r := range rows[1:] {
+		closed, ok := r.Effect.(search.RunOnceClosed)
+		if !ok {
+			t.Fatalf("%s runs %T, with the panel on the screen", r.Title, r.Effect)
+		}
+		closed()
+	}
+	if want := []recorder.Extras{{Microphone: true}, {Webcam: true}}; !slices.Equal(rec.extras, want) {
+		t.Errorf("started with %+v, want %+v", rec.extras, want)
+	}
+	on := controlSources{recorder: rec, recording: config.RecorderConfig{Microphone: true}}.captureControls(context.Background())
+	if got := titlesOf(on); slices.Contains(got, i18n.T("launcher-control-record-microphone")) {
+		t.Errorf("a microphone always recorded is offered again: %q", got)
+	}
+	if got := titlesOf(controlSources{recorder: &fakeRecorder{active: true}}.captureControls(context.Background())); len(got) != 1 {
+		t.Errorf("while recording %q, want Stop Recording alone", got)
+	}
+}
+
+func TestTheInstantReplayIsSavedOnlyWhileArmed(t *testing.T) {
+	for _, status := range []recorder.ReplayStatus{recorder.ReplayOff, recorder.ReplayStarting} {
+		rows := controlSources{recorder: &fakeRecorder{replay: status}}.captureControls(context.Background())
+		if slices.Contains(titlesOf(rows), i18n.T("launcher-control-replay-save")) {
+			t.Errorf("replay %s offers a save", status)
+		}
+	}
+	rec := &fakeRecorder{replay: recorder.ReplayArmed}
+	rows := controlSources{recorder: rec}.captureControls(context.Background())
+	save := rows[slices.Index(titlesOf(rows), i18n.T("launcher-control-replay-save"))]
+	if err := runNow(t, save); err != nil || rec.saves != 1 {
+		t.Errorf("save: %v, %d saves", err, rec.saves)
+	}
+	rec.saveErr = recorder.ErrReplaySaving
+	if err := runNow(t, save); !errors.Is(err, recorder.ErrReplaySaving) {
+		t.Errorf("a refused save: %v", err)
 	}
 }

@@ -93,6 +93,27 @@ type Deps struct {
 	// Timers runs the timers, stopwatches and reminders; nil offers
 	// none.
 	Timers Timers
+	// Calendar is the configured calendars' events; nil offers none.
+	Calendar CalendarEvents
+	// Captures is where screenshots and recordings are saved; no
+	// directories offer none.
+	Captures CaptureDeps
+	// UserUnits is the session's systemd user manager; nil offers no
+	// user services. PausedUnits names the user services lys-power
+	// paused on battery; nil marks none.
+	UserUnits   UserUnits
+	PausedUnits func() []string
+	// WorldZones are the zones the world clock names; nil answers no
+	// `time`.
+	WorldZones func() []*time.Location
+	// Weather is what the Weather answer asks through; a nil Forecasts
+	// answers none.
+	Weather WeatherDeps
+	// Machine is what the System answer reads; nil answers none.
+	Machine *Machine
+	// SwitchUser hands the seat to the display manager's greeter; nil
+	// offers no Switch User.
+	SwitchUser func(ctx context.Context) error
 	// Background is the theme's background colors are measured against;
 	// nil shows no contrast.
 	Background ThemeBackground
@@ -145,8 +166,16 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
-		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(sessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
+		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(SessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
 	})
+	if has(config.SearchWorldClock) && d.WorldZones != nil {
+		if zones := d.WorldZones(); len(zones) > 0 {
+			root.Providers = append(root.Providers, NewWorldClock(zones, d.Now))
+		}
+	}
+	if has(config.SearchWeather) && d.Weather.Forecasts != nil {
+		root.Providers = append(root.Providers, NewWeather(d.Weather))
+	}
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
 	add(config.SearchEncoding, func() Provider { return NewEncoding() })
 	add(config.SearchHashes, func() Provider { return NewHashes() })
@@ -170,6 +199,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		send = NewSendByMail(*d.Mail)
 		root.Providers = append(root.Providers, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
 	}
+	if has(config.SearchCalendar) && d.Calendar != nil {
+		root.Providers = append(root.Providers, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now))
+	}
 	if has(config.SearchContacts) && d.Contacts != nil {
 		root.Providers = append(root.Providers, NewContacts(d.Contacts, d.Mail, d.Env)...)
 	}
@@ -192,7 +224,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchWorkspaces, func() Provider { return NewWorkspaces(d.Compositor.Workspaces) })
 	add(config.SearchKeybindings, func() Provider { return NewKeybindings(d.Compositor.Keybindings) })
 	add(config.SearchCompositor, func() Provider { return NewCompositorCommands(d.Compositor.Commands) })
-	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power) })
+	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power, d.SwitchUser) })
 	if has(config.SearchAudio) && d.Audio != nil {
 		root.Providers = append(root.Providers, NewAudio(d.Audio), NewVolumeAnswer(d.Audio))
 	}
@@ -248,6 +280,14 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		key := fmt.Sprintf("projects\x00%p\x00%s", d.Files, home)
 		root.Providers = append(root.Providers, keep(key, stagedSource(NewProjects(d.Env, d.Files, home, d.Getenv)), keepSpec{changes: d.Files.Changes}))
 	}
+	if c := d.Captures; has(config.SearchCaptures) && len(c.Dirs) > 0 && c.Files != nil {
+		paths := make([]string, len(c.Dirs))
+		for i, dir := range c.Dirs {
+			paths[i] = dir.Path
+		}
+		key := fmt.Sprintf("captures\x00%s\x00%t", strings.Join(paths, "\x00"), send != nil)
+		root.Providers = append(root.Providers, keep(key, wholeSource(NewCaptures(c.Dirs, c.Files, d.Env, send)), keepSpec{watch: filesAt(paths)}))
+	}
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
 	if has(config.SearchScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
@@ -284,6 +324,12 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		if has(group.provider) && group.load != nil {
 			root.Providers = append(root.Providers, NewControls(group.load))
 		}
+	}
+	if has(config.SearchSystemInfo) && d.Machine != nil {
+		root.Providers = append(root.Providers, NewSystemInfo(*d.Machine, procDir, func() *Level { return processesLevel(d.Getenv) }))
+	}
+	if has(config.SearchUserServices) && d.UserUnits != nil {
+		root.Providers = append(root.Providers, NewUserServices(d.UserUnits, d.PausedUnits, d.Env))
 	}
 	levels := PickerLevels{}
 	if has(config.SearchProcesses) {
@@ -352,7 +398,9 @@ func IndexConfig(cfg config.LauncherSearchConfig, getenv func(string) string, ho
 	return fileindex.Config{Roots: roots, Rules: fileindex.Rules{Exclude: cfg.FileExclude}, RecentPath: recent}, nil
 }
 
-func sessionLanguage() string {
+// SessionLanguage is the language the session asks for first, "" for
+// none.
+func SessionLanguage() string {
 	if langs := i18n.RequestedLanguages(); len(langs) > 0 {
 		return langs[0].Language()
 	}

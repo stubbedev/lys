@@ -76,6 +76,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/userunits"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/layering"
@@ -498,6 +499,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.weatherSvc = weather.New(weatherSettings(s.cfg.Weather), s.forecasts)
 	s.down.add(s.weatherSvc.Close)
 	s.ctx.Weather = s.weatherSvc
+	s.ctx.Forecasts = s.forecasts
 	// The notification service owns the well-known name on the session
 	// bus; other senders deliver through it.
 	s.notifSvc = notifs
@@ -589,6 +591,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.down.add(startAutoBrightness(&s.ctx, s.session, s.idle.keyboardLight()))
 	s.down.add(startAppEnergy(&s.ctx, s.system, s.session))
 	s.down.add(startPausedUnits(&s.ctx, s.system, s.session))
+	if s.session != nil {
+		s.ctx.UserUnits = userunits.New(s.session)
+	}
 	s.down.add(startCharge(&s.ctx, s.system))
 	s.down.add(startSleepReports(&s.ctx, s.system, s.session))
 	s.down.add(startAppNap(appNapDeps{session: s.session, system: s.system, audio: audio, inhibit: s.inhibitState, config: s.current.Load, reloads: s.napReloads, compositor: s.ctx.Compositor}))

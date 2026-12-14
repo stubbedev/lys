@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 
@@ -16,15 +17,28 @@ import (
 )
 
 // System offers the session commands, running what the power menu's
-// buttons run. Those that end what you are doing ask first: a fuzzy search
-// and an Enter should not be enough to reboot.
+// buttons run, and Switch User beside Lock. Those that end what you are
+// doing ask first: a fuzzy search and an Enter should not be enough to
+// reboot.
 type System struct {
 	env   Env
 	power config.PowerConfig
+	// switchUser hands the seat to the display manager's greeter,
+	// leaving this session running, locked; nil offers no Switch User.
+	switchUser func(ctx context.Context) error
 }
 
-// NewSystem builds it over the power configuration.
-func NewSystem(env Env, power config.PowerConfig) *System { return &System{env: env, power: power} }
+// NewSystem builds it over the power configuration, switching users
+// through switchUser (nil: none).
+func NewSystem(env Env, power config.PowerConfig, switchUser func(ctx context.Context) error) *System {
+	return &System{env: env, power: power, switchUser: switchUser}
+}
+
+// switchUserRow is Switch User's data.
+type switchUserRow struct{}
+
+// switchUserIconName leads Switch User.
+const switchUserIconName = "ld-circle-user-round-symbolic"
 
 // Spec implements Provider.
 func (*System) Spec() Spec { return Spec{Section: SectionCommands, MinQuery: 2} }
@@ -60,11 +74,26 @@ func (s *System) Load(_ context.Context, publish func([]Entry)) {
 			Icon: launcher.IconName(c.icon), Data: c,
 		})
 	}
+	if s.switchUser != nil {
+		at := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == "system:lock" }) + 1
+		entries = slices.Insert(entries, at, Entry{
+			ID: "system:switch-user", Learn: "system:switch-user", Title: i18n.T("launcher-system-switch-user"),
+			Keywords: "switch user account login other greeter", Icon: launcher.IconName(switchUserIconName), Data: switchUserRow{},
+		})
+	}
 	publish(entries)
 }
 
 // Actions implements Provider.
 func (s *System) Actions(e Entry) []Action {
+	if _, ok := e.Data.(switchUserRow); ok {
+		return []Action{{Title: e.Title, Icon: switchUserIconName, Run: func(ctx context.Context) Outcome {
+			if err := s.switchUser(ctx); err != nil {
+				return failed(e.Title, err)
+			}
+			return Close{}
+		}}}
+	}
 	c, ok := e.Data.(systemCommand)
 	if !ok {
 		return nil

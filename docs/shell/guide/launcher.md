@@ -30,7 +30,10 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder. The actions panel offers **Reveal in Files** and, on a file, **Open With…**. See [Drives, trash and projects](#drives-trash-and-projects) |
 | Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
 | Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
+| Calendar | From two typed letters, the coming week's events of the [calendars](/shell/config/modules/clock) by title, location, calendar and attendees, and **Agenda**; a call about to start is suggested before anything is typed. See [Calendar](#calendar) |
 | Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates). The actions panel copies an answer in each way it reads. See [Copying answers and Calculator History](#copying-answers-and-calculator-history) |
+| Weather | `weather` for the [weather](/shell/config/modules/weather) module's location, `weather berlin` for another place. See [Weather, world clock and system](#weather-world-clock-and-system) |
+| World clock | `time` shows the time in each zone the [world clock](/shell/config/modules/world-clock)'s format names |
 | Calculator history | `Calculator History` lists the answers copied or inserted, searchable. See [Copying answers and Calculator History](#copying-answers-and-calculator-history) |
 | Encoding | `base64 …`, `url …` and `hex …` encoded, and decoded when the text decodes; `jwt …` shows a token's header and claims, never verified. See [Developer and text tools](#developer-and-text-tools) |
 | Hashes | `sha256 …`, `sha512 …`, `sha1 …` and `md5 …` of the typed text; **Copy SHA-256** and **Copy MD5** in a file's actions panel |
@@ -39,7 +42,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Colors | `#ff8800`, `rgb(255, 136, 0)` or `oklch(73% 0.18 56)` in Hex, RGB, HSL and OKLCH, a swatch and the contrast against the theme's background in the pane |
 | Text transforms | `upper`, `lower`, `title`, `snake`, `kebab`, `camel`, `json`, `minify`, `trim` and `sort` of the text after the word, or alone of the clipboard's newest text |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
-| System | Lock, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
+| System | Lock, **Switch User**, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
+| System information | `system`, `cpu`, `memory`, `disk` or `uptime`: the machine's load in the pane, and **Kill Process…**. See [Weather, world clock and system](#weather-world-clock-and-system) |
 | Compositor commands | From two typed letters, lys-wm's **Overview**, **Overview of All Workspaces**, **Overview of This App**, **Zoom In**, **Zoom Out** and **Reset Zoom** |
 | Keybindings | From two typed letters, the compositor's binds, found by chord or action. See [Keybindings](#keybindings) |
 | Settings | Pages of [lys-settings](/settings/), when installed |
@@ -57,7 +61,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Night light | From two typed letters, **Turn On Night Light** or **Turn Off Night Light**; `night 4000k` sets its temperature and turns it on |
 | Appearance | From two typed letters, light, dark or automatic appearance and, with the lys-shell palette, the theme presets and accent colors, the current ones marked |
 | Media | Play, pause and skip on the active player |
-| Capture | Screenshots, recording, the color picker; they start once the panel has closed |
+| Capture | Screenshots, recording, **Record with Microphone** and **Record with Webcam**, **Save Instant Replay** while the [instant replay](/shell/config/modules/recorder) is armed, the color picker; they start once the panel has closed |
+| Recent captures | From two typed letters, the newest screenshots and recordings with their thumbnails. See [Recent captures](#recent-captures) |
 | Power | From two typed letters, [lys-power](/power/)'s power profiles and charge limits, the current ones marked, and **Charge to Full Once**. See [Power and battery](#power-and-battery) |
 | Battery | From two typed letters, the battery with its details in the pane, and the last sleep's **Sleep Report**. See [Power and battery](#power-and-battery) |
 | Wi-Fi | From two typed letters, the networks in range, strongest first, and the saved ones out of range. See [Network, Bluetooth, notifications and the tray](#network-bluetooth-notifications-and-the-tray) |
@@ -70,6 +75,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Trash | From two typed letters, **Empty Trash** while the trash holds anything; it asks for a second Enter |
 | Projects | From two typed letters, the folders of the [file index](#file-index) that hold a `.git`; `Enter` opens a terminal in one |
 | Processes | `Kill Process` lists your processes, largest first; ending one asks for a second Enter. The compositor and the shell are not listed |
+| User services | From two typed letters, the session's systemd user services, failed ones first. See [User services](#user-services) |
 | Script commands | See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
 | Web | Always the last row: search the web for the query |
@@ -270,6 +276,35 @@ The Projects source lists the folders of the [file index](#file-index) that hold
 On a file row, **Reveal in Files** shows the file selected in its folder in the file manager, through `org.freedesktop.FileManager1`'s `ShowItems`, and **Open With…** lists the apps that open the file's type, its default first, to open it in one.
 
 Each source reads its service once as the panel opens, never as you type; a service that is not running offers no rows and no error. A drive, project or file gone since it was listed says so instead of acting.
+
+## Calendar
+
+The Calendar source reads the vdir calendars of [`modules.clock.calendars`](/shell/config/modules/clock), as the clock's dropdown does: the same recurrences, exceptions and time zones, compared as instants and shown in the local zone. It lists the events from today through the next week that have not ended, each with its time, title, calendar (the vdir's `displayname`, else the folder's name) and location, found from two typed letters by title, location, calendar or attendee. **Agenda** lists them all in a level of their own, and its pane shows them one after another.
+
+An event's pane shows when it is, its calendar, location, call and attendees, and its description. Its actions:
+
+- **Join on Google Meet** (or Microsoft Teams, Zoom, Jitsi Meet) opens the first call link found in the location, the event's URL or the description: `meet.google.com/…`, `teams.microsoft.com/l/meetup-join/…`, `teams.microsoft.com/meet/…`, `teams.live.com/meet/…`, `*.zoom.us/j/…` (`/my/`, `/w/`, and `zoomgov.com`) and `meet.jit.si/…`.
+- **Copy Link** copies that link.
+- **Open in Calendar App** opens the event's `.ics` file in the default app for calendars.
+- **Email Attendees** opens a new message to the attendees reached by mail in lys-mail-client, when [lys-mail](/mail/) runs.
+
+From 15 minutes before a call starts until 5 minutes after, it is suggested above what you use most while the field is empty. An event deleted from its calendar since it was listed says so instead of acting.
+
+## Recent captures
+
+The Recent Captures source lists the twenty newest screenshots and recordings, newest first: the screenshots are the files of the [screenshot](/shell/config/modules/screenshot) directory that end as its `filename-format` does, the recordings those the [recorder](/shell/config/modules/recorder) saved (`lys-shell-*.mkv` or `.mp4`, instant replays included) in its output directory. No other folder is read. Each shows its thumbnail, and its preview in the pane and in Quick Look. Its actions: **Open**, **Copy** (a screenshot as a picture and as a file, a recording as a file), **Reveal in Files**, **Send by Mail** when lys-mail runs, and **Move to Trash** (`Ctrl+Backspace`), which asks for a second Enter. The list is read again only once a directory changes; a capture gone since it was listed says so.
+
+## User services
+
+The User Services source lists the session's systemd user services (`*.service` units the user manager has loaded) from two typed letters: a failed one first and marked, one [lys-power](/power/) paused on battery marked too. On a running service the actions are **Restart** and **Stop**, on a stopped one **Start** and **Restart**, on a failed one **Restart** first; **Show Log** follows the unit's journal (`journalctl --user --unit=… --follow`) in the terminal. A service the manager no longer knows says so.
+
+## Weather, world clock and system
+
+`weather` asks the [weather](/shell/config/modules/weather) module's provider for its location (the module's own reading when it has one), and `weather berlin` for the place Open-Meteo's geocoder ranks first for the name. Nothing is asked while you type: the provider is asked once the query has rested for a moment, or at once on `Enter`. The pane shows how it feels, the humidity, wind and UV index, and today's and the next three days' highs and lows, in the module's units. A place no one knows says so.
+
+`time` shows the time now in each zone the [world clock](/shell/config/modules/world-clock)'s format names, the day too where it is another, beside the calculator's `time in tokyo`.
+
+`system`, `cpu`, `memory`, `disk` or `uptime` answers with the machine's load: the pane shows the CPU's use over a quarter of a second, memory and the home folder's disk used, how long the machine has run and the three processes using the most memory, read only once the row is selected. **Kill Process…** lists your processes, largest first, to end one.
 
 ## Clipboard history
 

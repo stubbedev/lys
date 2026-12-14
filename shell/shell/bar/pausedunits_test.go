@@ -83,3 +83,19 @@ func TestPausedUnitsNeedTheSystemBus(t *testing.T) {
 		t.Error("paused units followed without a system bus")
 	}
 }
+
+func TestTheLauncherMarksTheUserServicesPausedOnBattery(t *testing.T) {
+	src := &fakePaused{}
+	if got := pausedUserUnits(src); len(got) != 0 {
+		t.Errorf("before lys-power is read: %q", got)
+	}
+	docker, _ := pause.System("docker.service")
+	syncthing, _ := pause.User(1000, "syncthing.service")
+	src.set(pause.State{Picks: []pause.Unit{docker, syncthing}, Entries: []pause.Entry{
+		{Unit: docker, Status: pause.StatusPaused},
+		{Unit: syncthing, Status: pause.StatusPaused},
+	}}, true)
+	if got := pausedUserUnits(src); !slices.Equal(got, []string{"syncthing.service"}) {
+		t.Errorf("paused user services %q, want the user's alone", got)
+	}
+}

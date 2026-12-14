@@ -143,8 +143,12 @@ launcher:
       - files
       - contacts
       - mail
+      - calendar
       - calculator
+      - weather
+      - world-clock
       - system
+      - system-info
       - compositor
       - keybindings
       - settings
@@ -183,7 +187,9 @@ launcher:
       - calculator-history
       - media
       - capture
+      - captures
       - processes
+      - user-services
       - scripts
       - shell
       - web

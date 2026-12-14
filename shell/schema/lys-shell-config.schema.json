@@ -4254,8 +4254,12 @@
               "files",
               "contacts",
               "mail",
+              "calendar",
               "calculator",
+              "weather",
+              "world-clock",
               "system",
+              "system-info",
               "compositor",
               "keybindings",
               "settings",
@@ -4294,7 +4298,9 @@
               "calculator-history",
               "media",
               "capture",
+              "captures",
               "processes",
+              "user-services",
               "scripts",
               "shell",
               "web"
@@ -4794,8 +4800,12 @@
             "files",
             "contacts",
             "mail",
+            "calendar",
             "calculator",
+            "weather",
+            "world-clock",
             "system",
+            "system-info",
             "compositor",
             "keybindings",
             "settings",
@@ -4834,7 +4844,9 @@
             "calculator-history",
             "media",
             "capture",
+            "captures",
             "processes",
+            "user-services",
             "scripts",
             "shell",
             "web"
@@ -4898,13 +4910,33 @@
           "type": "string"
         },
         {
+          "const": "calendar",
+          "description": "The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed.",
+          "type": "string"
+        },
+        {
           "const": "calculator",
           "description": "Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.",
           "type": "string"
         },
         {
+          "const": "weather",
+          "description": "`weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests.",
+          "type": "string"
+        },
+        {
+          "const": "world-clock",
+          "description": "`time` shows the zones the world clock's format names.",
+          "type": "string"
+        },
+        {
           "const": "system",
-          "description": "Lock, suspend, log out, reboot, shut down.",
+          "description": "Lock, switch user, suspend, log out, reboot, shut down.",
+          "type": "string"
+        },
+        {
+          "const": "system-info",
+          "description": "`system`, `cpu`, `memory`, `disk` or `uptime` shows the machine's load, with the processes using the most to end.",
           "type": "string"
         },
         {
@@ -5094,12 +5126,22 @@
         },
         {
           "const": "capture",
-          "description": "Screenshots, screen recording and the color picker.",
+          "description": "Screenshots, screen recording (with the microphone or the webcam), saving the instant replay, and the color picker.",
+          "type": "string"
+        },
+        {
+          "const": "captures",
+          "description": "The newest screenshots and recordings, with their thumbnails: copy, open, reveal, send by mail or delete them.",
           "type": "string"
         },
         {
           "const": "processes",
           "description": "A list of your running processes to end one.",
+          "type": "string"
+        },
+        {
+          "const": "user-services",
+          "description": "The session's systemd user services, failed ones first: start, stop, restart, or show the log of one.",
           "type": "string"
         },
         {
@@ -12120,8 +12162,12 @@
             "files",
             "contacts",
             "mail",
+            "calendar",
             "calculator",
+            "weather",
+            "world-clock",
             "system",
+            "system-info",
             "compositor",
             "keybindings",
             "settings",
@@ -12160,7 +12206,9 @@
             "calculator-history",
             "media",
             "capture",
+            "captures",
             "processes",
+            "user-services",
             "scripts",
             "shell",
             "web"

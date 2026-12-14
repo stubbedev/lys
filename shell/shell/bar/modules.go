@@ -48,6 +48,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/userunits"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -112,6 +113,9 @@ type ModuleContext struct {
 	// Calendar holds the vdir calendars the calendar dropdown and the
 	// clock read; nil in headless construction.
 	Calendar *calendar.Store
+	// UserUnits is the session's systemd user manager, nil without a
+	// session bus.
+	UserUnits *userunits.Client
 	// Lyrics looks up the media dropdown's lyrics; nil when the cache
 	// directory is unknown.
 	Lyrics    *lyrics.Service
@@ -166,6 +170,9 @@ type ModuleContext struct {
 	Bitwarden     *bitwardenHost
 	SNI           *sni.Store
 	Weather       *weather.Service
+	// Forecasts is where the weather service fetches, which the
+	// launcher's Weather answer asks too.
+	Forecasts *weather.Providers
 	// Tasks is the window list the minimized-windows modules and the docks
 	// share; nil when the compositor offers no foreign-toplevel list.
 	Tasks *taskHub

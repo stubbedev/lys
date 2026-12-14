@@ -903,8 +903,12 @@ A source of rows in the search panel.
 | `"files"` | Recent files and the file index. |
 | `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
+| `"calendar"` | The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
-| `"system"` | Lock, suspend, log out, reboot, shut down. |
+| `"weather"` | `weather` for the weather module's location, or `weather berlin`, from its provider, asked only on Enter or once the query rests. |
+| `"world-clock"` | `time` shows the zones the world clock's format names. |
+| `"system"` | Lock, switch user, suspend, log out, reboot, shut down. |
+| `"system-info"` | `system`, `cpu`, `memory`, `disk` or `uptime` shows the machine's load, with the processes using the most to end. |
 | `"compositor"` | lys-wm's overview and zoom. |
 | `"keybindings"` | The compositor's keybindings, found by chord or action: Enter runs the action. |
 | `"settings"` | Pages of lys-settings. |
@@ -942,8 +946,10 @@ A source of rows in the search panel.
 | `"timers"` | `timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel. |
 | `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |
 | `"media"` | Play, pause and skip on the active media player. |
-| `"capture"` | Screenshots, screen recording and the color picker. |
+| `"capture"` | Screenshots, screen recording (with the microphone or the webcam), saving the instant replay, and the color picker. |
+| `"captures"` | The newest screenshots and recordings, with their thumbnails: copy, open, reveal, send by mail or delete them. |
 | `"processes"` | A list of your running processes to end one. |
+| `"user-services"` | The session's systemd user services, failed ones first: start, stop, restart, or show the log of one. |
 | `"scripts"` | Script commands from the commands directory. |
 | `"shell"` | `>command` runs a shell command. |
 | `"web"` | The web search fallback. |

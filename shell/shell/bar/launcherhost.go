@@ -1,9 +1,11 @@
 package bar
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"log"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -11,13 +13,17 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -27,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
 	"github.com/stubbedev/lys/shell/service/timers"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
@@ -130,6 +137,8 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
 		timers: newLauncherTimers(ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
+		switchUser: switchUser(exec.LookPath),
+		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -231,6 +240,30 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Drives = launcherDrives{client: ctx.Drives, proc: udisks.ProcRoot}
 		}
 		d.Trash = extras.trash
+		if ctx.Calendar != nil && ctx.Calendar.Configured() {
+			d.Calendar = ctx.Calendar
+		}
+		d.SwitchUser, d.Machine = extras.switchUser, extras.machine
+		d.WorldZones = func() []*time.Location { return worldClockZones(cfg.WorldClock.Format, extras.now()) }
+		if ctx.Weather != nil && ctx.Forecasts != nil {
+			d.Weather = search.WeatherDeps{Forecasts: launcherForecasts{
+				source: ctx.Forecasts, settings: func() weather.Settings { return weatherSettings(cfg.Weather) }, cached: ctx.Weather.Weather,
+				units: weatherUnitsIn(ctx), language: search.SessionLanguage(), now: extras.now,
+			}, Settle: search.WeatherSettle, After: search.Wait}
+		}
+		if ctx.UserUnits != nil {
+			d.UserUnits = ctx.UserUnits
+		}
+		if ctx.PausedUnits != nil {
+			d.PausedUnits = func() []string { return pausedUserUnits(ctx.PausedUnits) }
+		}
+		if ctx.App != nil && ctx.MIME != nil {
+			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
+			d.Captures = search.CaptureDeps{
+				Dirs:  captureDirs(cfg, ctx.Getenv),
+				Files: launcherCaptures{put: awaitLoop(ctx.App, put), types: ctx.MIME, bin: fileops.SystemBin},
+			}
+		}
 		return d
 	}
 }
@@ -241,8 +274,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // and the vault mode (nil without them), the clock, how to open the wallpaper
 // picker (nil without one), the kill switches Airplane Mode flips, the
 // public address lookup and the trash (each nil without one), the
-// launcher's timers, and the calculator history (nil without a state
-// directory).
+// launcher's timers, the calculator history (nil without a state
+// directory), Switch User (nil without lys-login) and the machine the
+// System answer reads.
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -257,6 +291,31 @@ type panelExtras struct {
 	trash          search.Trash
 	timers         *timers.Service
 	calculations   search.CalculatorHistory
+	switchUser     func(ctx context.Context) error
+	machine        *search.Machine
+}
+
+// worldClockZones are the zones the world clock's format names, those
+// that load; a format that does not render is logged.
+func worldClockZones(format string, now time.Time) []*time.Location {
+	clock := barview.NewWorldClock(format, shellClockNames(), time.LoadLocation)
+	if _, err := clock.Render(now); err != nil {
+		log.Printf("launcher: the world clock's zones: %v", err)
+	}
+	return clock.Zones()
+}
+
+// cpuSampleSpan is how long the System answer measures the CPU's usage
+// over.
+const cpuSampleSpan = 250 * time.Millisecond
+
+// waitOn waits d on clock.
+func waitOn(clock timeclock.Clock, d time.Duration) func() {
+	return func() {
+		done := make(chan struct{})
+		clock.AfterFunc(d, func() { close(done) })
+		<-done
+	}
 }
 
 // skinTonePath is where a skin tone picked from an emoji's actions is kept.
