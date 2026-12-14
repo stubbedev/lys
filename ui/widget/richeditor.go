@@ -520,7 +520,7 @@ func (e *RichEditor) caretGeom(r *richRow, at int) (x, top, h int) {
 		if len(runs) > 0 {
 			st = runs[len(runs)-1].style
 		}
-		px += float64(k) * l.faceFor(st).Shape(" ", l.runPx(st)).Advance()
+		px += float64(float64(k) * l.faceFor(st).Shape(" ", l.runPx(st)).Advance())
 	}
 	return int(math.Round(px)), first + row*lineH, lineH
 }
