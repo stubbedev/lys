@@ -353,6 +353,25 @@ func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	return out, nil
 }
 
+func (m methods) folder(ctx context.Context, e entry, name string) (store.Folder, *dbus.Error) {
+	f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), name)
+	if !errors.Is(err, store.ErrNotFound) {
+		if err != nil {
+			return store.Folder{}, failed(fmt.Errorf("account %s: %w", e.account.ID, err))
+		}
+		return f, nil
+	}
+	listed, lerr := m.s.store.FoldersListed(ctx, e.engine.AccountID())
+	switch {
+	case lerr != nil:
+		return store.Folder{}, failed(fmt.Errorf("account %s: %w", e.account.ID, lerr))
+	case listed:
+		return store.Folder{}, dbus.NewError(mailapi.ErrNoFolder, []any{fmt.Sprintf("account %s: %v", e.account.ID, err)})
+	default:
+		return store.Folder{}, dbus.NewError(mailapi.ErrNotSynced, []any{fmt.Sprintf("account %s: %v: the account has not listed its folders yet", e.account.ID, err)})
+	}
+}
+
 func (m methods) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	e, derr := m.s.find(id)
 	if derr != nil {
@@ -363,9 +382,9 @@ func (m methods) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summar
 	}
 	ctx, cancel := callContext()
 	defer cancel()
-	f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), folder)
-	if err != nil {
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", id, err))
+	f, derr := m.folder(ctx, e, folder)
+	if derr != nil {
+		return nil, derr
 	}
 	list, err := m.s.store.NewestUnread(ctx, f.ID, int(limit))
 	if err != nil {

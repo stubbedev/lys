@@ -39,6 +39,7 @@ const (
 	foldersSQL        = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? ORDER BY name`
 	folderByNameSQL   = `SELECT ` + folderColumns + ` FROM folders WHERE account = ? AND name = ?`
 	folderByIDSQL     = `SELECT ` + folderColumns + ` FROM folders WHERE id = ?`
+	foldersListedSQL  = `SELECT 1 FROM folders WHERE account = ? LIMIT 1`
 	folderStateSQL    = `UPDATE folders SET uidvalidity = ?, uidnext = ?, highestmodseq = ? WHERE id = ?`
 	folderDropSQL     = `DELETE FROM folders WHERE id = ?`
 	folderMessagesSQL = `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE folder = ? LIMIT ?)`
@@ -282,6 +283,19 @@ func (s *Store) FolderByName(ctx context.Context, account AccountID, name string
 		return Folder{}, fmt.Errorf("folder %q of account %d: %w", name, account, err)
 	}
 	return f, nil
+}
+
+func (s *Store) FoldersListed(ctx context.Context, account AccountID) (bool, error) {
+	var one int
+	err := s.read.QueryRowContext(ctx, foldersListedSQL, account).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("whether account %d has listed its folders: %w", account, err)
+	default:
+		return true, nil
+	}
 }
 
 func (s *Store) Folder(ctx context.Context, id FolderID) (Folder, error) {

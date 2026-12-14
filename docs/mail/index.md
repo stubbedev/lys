@@ -396,9 +396,11 @@ their end and closed by lys-mail.
 | `AccountsChanged` | `accounts a(sssss)`: every account, as `Accounts()` lists them, after the accounts file changed them |
 
 Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
-`.Offline`, `.NoFolder` for an account without the folder of the role asked
-for (archive, sent, drafts), and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
-cursor, folder or part, `SignIn` on an account with a password, or a draft
+`.Offline`, `.NoFolder` for an account without the folder named (`Page`,
+`NewestUnread`) or of the role asked for (archive, sent, drafts),
+`.NotSynced` for a folder of an account that has not listed its folders yet,
+before its first sync, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
+cursor, part, `SignIn` on an account with a password, or a draft
 that cannot be sent as it is (an identity not the account's, an address, no
 recipient, a replaced message that is no draft). A sign-in that fails after
 `SignIn` answered is announced as `AccountChanged` with its error.

@@ -76,21 +76,46 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 		t.Fatalf("envelope %+v %v", env, err)
 	}
 	for name, call := range map[string]func() error{
-		"no limit":       func() error { _, err := c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 0); return err },
-		"too many":       func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{}, store.MaxPage+1); return err },
-		"unknown folder": func() error { _, err := c.Page(ctx, "work", "Nope", mailapi.Cursor{}, 5); return err },
-		"bad cursor":     func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{ID: -1}, 5); return err },
-		"thread limit":   func() error { _, err := c.Thread(ctx, 1, 0); return err },
+		"no limit":     func() error { _, err := c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 0); return err },
+		"too many":     func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{}, store.MaxPage+1); return err },
+		"bad cursor":   func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{ID: -1}, 5); return err },
+		"thread limit": func() error { _, err := c.Thread(ctx, 1, 0); return err },
 	} {
 		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
 		}
+	}
+	if _, err := c.Page(ctx, "work", "Nope", mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoFolder || mailapi.NotSynced(err) || !strings.Contains(err.Error(), `"Nope"`) {
+		t.Fatalf("a page of a folder the account does not have: %v", err)
 	}
 	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "account home") {
 		t.Fatalf("a page of an unknown account: %v", err)
 	}
 	if _, err := c.Envelope(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
 		t.Fatalf("an unknown envelope: %v", err)
+	}
+}
+
+func TestAPageBeforeTheFirstSyncListedTheFoldersIsNotSyncedYet(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	folders, err := f.store.Folders(ctx, f.inbox.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range folders {
+		if err := f.store.DropFolder(ctx, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 5)
+	if errorName(err) != mailapi.ErrNotSynced || !mailapi.NotSynced(err) || !strings.Contains(err.Error(), "account work") {
+		t.Fatalf("a page of an account that has listed no folder yet: %v", err)
+	}
+	var unread []mailapi.Summary
+	if err := f.call("NewestUnread", "work", account.Inbox, uint32(5)).Store(&unread); errorName(err) != mailapi.ErrNotSynced {
+		t.Fatalf("the newest unread of an account that has listed no folder yet: %v", err)
 	}
 }
 

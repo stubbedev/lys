@@ -165,6 +165,7 @@ type fixture struct {
 	client *dbus.Conn
 	obj    dbus.BusObject
 	svc    *mailbus.Service
+	store  *store.Store
 	engine *engine
 	ids    []store.MessageID
 	inbox  store.Folder
@@ -239,7 +240,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(release)
 	client := bus.Conn(t)
-	return &fixture{client: client, obj: client.Object(mailapi.BusName, mailapi.Path), svc: svc, engine: eng, ids: ids, inbox: inbox, logs: logs}
+	return &fixture{client: client, obj: client.Object(mailapi.BusName, mailapi.Path), svc: svc, store: st, engine: eng, ids: ids, inbox: inbox, logs: logs}
 }
 
 func (f *fixture) call(method string, args ...any) *dbus.Call {
@@ -297,13 +298,15 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 		t.Fatalf("newest unread %+v, want first %+v", got, want)
 	}
 	for name, args := range map[string][]any{
-		"no limit":       {"work", account.Inbox, uint32(0)},
-		"too many":       {"work", account.Inbox, uint32(store.MaxPage + 1)},
-		"unknown folder": {"work", "Nope", uint32(5)},
+		"no limit": {"work", account.Inbox, uint32(0)},
+		"too many": {"work", account.Inbox, uint32(store.MaxPage + 1)},
 	} {
 		if err := f.call("NewestUnread", args...).Store(&got); errorName(err) != dbusx.ErrInvalidArgs {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	if err := f.call("NewestUnread", "work", "Nope", uint32(5)).Store(&got); errorName(err) != mailapi.ErrNoFolder {
+		t.Errorf("an unknown folder: %v", err)
 	}
 }
 

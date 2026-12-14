@@ -19,13 +19,19 @@ const (
 const (
 	ErrNoSuchAccount = Interface + ".Error.NoSuchAccount"
 	ErrNoSuchMessage = Interface + ".Error.NoSuchMessage"
+	ErrNoFolder      = Interface + ".Error.NoFolder"
+	ErrNotSynced     = Interface + ".Error.NotSynced"
 	ErrOffline       = Interface + ".Error.Offline"
 )
 
-func NoSuchMessage(err error) bool {
+func named(err error, name string) bool {
 	de, ok := errors.AsType[dbus.Error](err)
-	return ok && de.Name == ErrNoSuchMessage
+	return ok && de.Name == name
 }
+
+func NoSuchMessage(err error) bool { return named(err, ErrNoSuchMessage) }
+
+func NotSynced(err error) bool { return named(err, ErrNotSynced) }
 
 const Inbox = "INBOX"
 

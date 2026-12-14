@@ -501,6 +501,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"folder upsert", folderUpsertSQL, []any{1, "x", ""}, nil},
 		{"folders", foldersSQL, []any{1}, []string{"SEARCH folders USING INDEX folders_by_name (account=?)"}},
 		{"folder by name", folderByNameSQL, []any{1, "INBOX"}, []string{"SEARCH folders USING INDEX folders_by_name (account=? AND name=?)"}},
+		{"folders listed", foldersListedSQL, []any{1}, []string{"SEARCH folders USING COVERING INDEX folders_by_name (account=?)"}},
 		{"folder by id", folderByIDSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"folder state", folderStateSQL, []any{1, 1, 1, 1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"folder drop", folderDropSQL, []any{1}, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
@@ -591,5 +592,24 @@ func TestCopiesAreTheAccountsMessagesOfOneMessageID(t *testing.T) {
 	}
 	if got, err := s.Copies(ctx, inbox.Account, "nobody@x"); err != nil || len(got) != 0 {
 		t.Fatalf("the copies of an unknown message: %+v %v", got, err)
+	}
+}
+
+func TestFoldersAreListedOnceTheAccountStoresOneAndNotBefore(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	fresh, err := s.EnsureAccount(ctx, "fresh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed, err := s.FoldersListed(ctx, fresh); err != nil || listed {
+		t.Fatalf("an account with no folder yet is listed %t (%v)", listed, err)
+	}
+	f := folderOf(t, s, "work", "INBOX")
+	if listed, err := s.FoldersListed(ctx, f.Account); err != nil || !listed {
+		t.Fatalf("an account with its inbox is listed %t (%v)", listed, err)
+	}
+	if listed, err := s.FoldersListed(ctx, fresh); err != nil || listed {
+		t.Fatalf("another account's folder lists this one: %t (%v)", listed, err)
 	}
 }

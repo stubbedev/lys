@@ -52,9 +52,9 @@ func (m methods) Page(id, folder string, after mailapi.Cursor, limit uint32) ([]
 	}
 	ctx, cancel := callContext()
 	defer cancel()
-	f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), folder)
-	if err != nil {
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", id, err))
+	f, derr := m.folder(ctx, e, folder)
+	if derr != nil {
+		return nil, derr
 	}
 	list, err := m.s.store.Page(ctx, f.ID, at, int(limit))
 	if err != nil {

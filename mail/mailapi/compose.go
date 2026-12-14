@@ -7,8 +7,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-const ErrNoFolder = Interface + ".Error.NoFolder"
-
 type Identity struct {
 	Account   string
 	Name      string
