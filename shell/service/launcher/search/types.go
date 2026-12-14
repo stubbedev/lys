@@ -10,6 +10,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 
@@ -50,7 +51,11 @@ const (
 	SectionEmoji
 	SectionCharacters
 	SectionVault
-	SectionWeb
+	SectionPasswords
+	SectionTabs
+	// SectionFallbacks closes the list: what to search with when nothing
+	// else answers.
+	SectionFallbacks
 	// SectionNone is a flat list: an actions panel or a picker.
 	SectionNone
 	sectionCount
@@ -66,7 +71,7 @@ var sectionKeys = [sectionCount]string{
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
-	SectionWeb: "launcher-section-web",
+	SectionPasswords: "launcher-section-passwords", SectionTabs: "launcher-section-tabs", SectionFallbacks: "launcher-section-fallbacks",
 }
 
 // sectionCaps bound what a section shows, whichever providers fill it; a
@@ -74,6 +79,7 @@ var sectionKeys = [sectionCount]string{
 var sectionCaps = [sectionCount]int{
 	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
+	SectionPasswords: 5, SectionTabs: 6,
 }
 
 // rowCap is how many rows the section shows.
@@ -243,6 +249,13 @@ type (
 	}
 	// Reload loads the current level's providers again.
 	Reload struct{}
+	// Narrow goes back to the root level, narrowed to the scope of
+	// Source, and replaces its search field's text; a root without that
+	// scope is only given the text.
+	Narrow struct {
+		Source config.LauncherSearchProvider
+		Text   string
+	}
 )
 
 // End implements Ending.
@@ -400,6 +413,23 @@ type Suggester interface {
 	Suggests(e *Entry) bool
 }
 
+// Fallback is a provider whose rows close the list: what to search with
+// when nothing else answers the query. Fallbacks runs on every query on
+// the engine goroutine, so it must be quick: loaded are the rows its Load
+// published, and all reports whether every fallback is offered (nothing
+// else matched, or the query is long) or only the first.
+type Fallback interface {
+	Fallbacks(query string, loaded []Entry, all bool) []Entry
+}
+
+// QueryTaker is a provider some of whose rows take an argument: Tab on
+// such a row hands it the query typed, through PassQuery, rather than
+// opening its actions.
+type QueryTaker interface {
+	TakesQuery(e Entry) bool
+	PassQuery(ctx context.Context, e Entry, query string) Outcome
+}
+
 // Found is a row a Searcher built, its score, and its title as the matcher
 // reads it, for highlights.
 type Found struct {
@@ -428,6 +458,18 @@ type Level struct {
 	SubmitTitle string
 	// Query is what the field starts with.
 	Query string
+	// Scopes narrow the level's search to one source each: a leading
+	// `/word` naming it, or Ctrl+1…9 for the first nine.
+	Scopes []Scope
+}
+
+// Scope is one source the search can be narrowed to: its name in
+// launcher.search.providers, the chip the field shows while narrowed,
+// and the providers it keeps.
+type Scope struct {
+	Source    config.LauncherSearchProvider
+	Title     string
+	Providers []Provider
 }
 
 // The icons rows of more than one provider share.

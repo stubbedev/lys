@@ -17,6 +17,10 @@ const bwPageSends = "sends"
 // longest lys-secrets accepts last.
 var bwSendLifetimes = []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, vault.MaxSendLifetime}
 
+// bwSendDefaultLifetime is the deletion delay a new Send starts with,
+// an index into bwSendLifetimes: a week.
+const bwSendDefaultLifetime = 2
+
 // bwSendMaxAccess bounds the access limit a new Send can be given; 0 is
 // none.
 const bwSendMaxAccess = 1000
@@ -86,7 +90,7 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	for i, d := range bwSendLifetimes {
 		labels[i] = bwSendLifetimeLabel(d)
 	}
-	v.sendLife = widget.NewDropdown(widget.TextFace{Font: v.font, Px: v.px}, labels, 2)
+	v.sendLife = widget.NewDropdown(widget.TextFace{Font: v.font, Px: v.px}, labels, bwSendDefaultLifetime)
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-deletion"), v.sendLife), nil)
 	v.sendMax = widget.NewSpinButton(widget.TextFace{Font: v.font, Px: v.px}, 0, 0, bwSendMaxAccess, 1, 0)
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-max-access"), v.sendMax), nil)
@@ -201,5 +205,5 @@ func (v *bitwardenView) clearSendForm() {
 	v.sendText.SetText("")
 	v.sendPw.reset()
 	v.sendMax.SetValue(0)
-	v.sendLife.SetSelected(2)
+	v.sendLife.SetSelected(bwSendDefaultLifetime)
 }

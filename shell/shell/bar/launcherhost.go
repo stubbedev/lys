@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -47,11 +48,14 @@ import (
 // socket; open toggles the search panel in process, as a bare
 // `lys-shell launcher` does.
 // launcherShell is what the launcher draws on beyond the module context:
-// the wallpaper picker's service (nil without one) and the compositor's
-// focused output.
+// the wallpaper picker's service (nil without one), the compositor's
+// focused output and the session bus.
 type launcherShell struct {
 	wallpapers launcher.Wallpapers
 	focused    func() (string, bool)
+	// session is the shell's session bus, nil without one: the keyring
+	// and the vault the launcher reads.
+	session *dbus.Conn
 }
 
 func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (stop, open func()) {
@@ -139,6 +143,12 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		timers: newLauncherTimers(ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
+	}
+	if sh.session != nil {
+		extras.keyring = launcherKeyring{conn: sh.session}
+		if ctx.Bitwarden != nil {
+			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
+		}
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -257,6 +267,13 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.PausedUnits != nil {
 			d.PausedUnits = func() []string { return pausedUserUnits(ctx.PausedUnits) }
 		}
+		d.Keyring = extras.keyring
+		if ctx.Bitwarden != nil && ctx.App != nil {
+			d.Bitwarden = search.BitwardenDeps{
+				Vault: extras.bitwardenVault, Secrets: launcherSecrets{host: ctx.Bitwarden, invoke: ctx.App.Invoke},
+				Presets: launcherPresets(ctx.Bitwarden), SendLifetime: bwSendLifetimes[bwSendDefaultLifetime], Now: extras.now,
+			}
+		}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -275,8 +292,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // picker (nil without one), the kill switches Airplane Mode flips, the
 // public address lookup and the trash (each nil without one), the
 // launcher's timers, the calculator history (nil without a state
-// directory), Switch User (nil without lys-login) and the machine the
-// System answer reads.
+// directory), Switch User (nil without lys-login), the machine the
+// System answer reads, and the keyring and the vault the passwords and
+// codes are read from (nil without a session bus).
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -293,6 +311,8 @@ type panelExtras struct {
 	calculations   search.CalculatorHistory
 	switchUser     func(ctx context.Context) error
 	machine        *search.Machine
+	keyring        search.Keyring
+	bitwardenVault search.Vault
 }
 
 // worldClockZones are the zones the world clock's format names, those

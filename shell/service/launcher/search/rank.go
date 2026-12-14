@@ -58,6 +58,8 @@ type corpus struct {
 	asked string
 	ask   uint64
 	stop  context.CancelFunc
+	// outOfScope is a provider the level's scope leaves out.
+	outOfScope bool
 }
 
 func newCorpus(p Provider) *corpus { return &corpus{prov: p, spec: p.Spec()} }
@@ -224,7 +226,7 @@ func sectionFixed(sec Section) int {
 	switch sec {
 	case SectionAnswer:
 		return -1
-	case SectionWeb:
+	case SectionFallbacks:
 		return 1
 	}
 	return 0

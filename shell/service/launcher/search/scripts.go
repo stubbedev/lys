@@ -189,9 +189,14 @@ func (s *Scripts) next(ctx context.Context, sc Script, got []string) Outcome {
 	if len(got) == len(sc.Args) {
 		return s.run(ctx, sc, got)
 	}
+	return s.ask(sc, got, "")
+}
+
+// ask asks for the argument after got, its field starting with text.
+func (s *Scripts) ask(sc Script, got []string, text string) Outcome {
 	arg := sc.Args[len(got)]
 	return Push{Level: &Level{
-		Title: sc.Title, Placeholder: arg.Name, SubmitTitle: i18n.T("launcher-action-run"),
+		Title: sc.Title, Placeholder: arg.Name, SubmitTitle: i18n.T("launcher-action-run"), Query: text,
 		Submit: func(ctx context.Context, text string) Outcome {
 			if text == "" && !arg.Optional {
 				return Stay{Message: i18n.T("launcher-script-argument-required", i18n.Str("name", arg.Name))}
@@ -199,6 +204,21 @@ func (s *Scripts) next(ctx context.Context, sc Script, got []string) Outcome {
 			return s.next(ctx, sc, append(slices.Clip(got), text))
 		},
 	}}
+}
+
+// TakesQuery implements QueryTaker: a script that asks for an argument.
+func (*Scripts) TakesQuery(e Entry) bool {
+	sc, ok := e.Data.(Script)
+	return ok && len(sc.Args) > 0
+}
+
+// PassQuery implements QueryTaker: its first argument starts as query.
+func (s *Scripts) PassQuery(_ context.Context, e Entry, query string) Outcome {
+	sc, ok := e.Data.(Script)
+	if !ok || len(sc.Args) == 0 {
+		return nil
+	}
+	return s.ask(sc, nil, query)
 }
 
 // run runs the script as an argv: arguments stay data whatever they

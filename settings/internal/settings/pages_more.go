@@ -236,6 +236,7 @@ func launcherSourcesPage(*config.Config) pageSpec {
 	return pageSpec{id: "launcher-sources", navKey: "settings-nav-launcher-sources-page", icon: "ld-search-symbolic", header: "settings-page-launcher-sources", sections: []sectionSpec{
 		{title: "settings-section-launcher-sources", rows: []rowSpec{
 			field("launcher.search.providers", enumList),
+			field("launcher.search.fallbacks", enumList),
 		}},
 	}, related: linksTo(pageLink{"launcher-modes", "settings-launcher-link-modes"})}
 }

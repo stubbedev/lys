@@ -71,6 +71,10 @@ func outcomeCases() map[string]outcomeCase {
 			f := s.last()
 			return f.Query == "12 * 3" && f.SetField && f.Depth == 0
 		}},
+		"Narrow": {Narrow{Source: "apps", Text: "fire"}, func(s *sink, _ int32) bool {
+			f := s.last()
+			return f.Query == "fire" && f.SetField && f.Depth == 0 && f.Scope == ""
+		}},
 		"Push":    {Push{Level: &Level{Title: "pushed"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "pushed" && f.Depth == 1 }},
 		"Replace": {Replace{Level: &Level{Title: "replaced"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "replaced" && f.Depth == 0 }},
 		"Reload":  {Reload{}, func(_ *sink, loads int32) bool { return loads >= 2 }},

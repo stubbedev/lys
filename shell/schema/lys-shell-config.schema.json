@@ -456,6 +456,12 @@
       },
       "type": "array"
     },
+    "Array_of_LauncherFallback": {
+      "items": {
+        "$ref": "#/$defs/LauncherFallback"
+      },
+      "type": "array"
+    },
     "Array_of_LauncherQuicklink": {
       "items": {
         "$ref": "#/$defs/LauncherQuicklink"
@@ -4244,6 +4250,9 @@
               "folder": ""
             },
             "currency-rates": true,
+            "fallbacks": [
+              "web"
+            ],
             "file-exclude": [],
             "file-roots": [],
             "previews": true,
@@ -4267,9 +4276,14 @@
               "emoji",
               "characters",
               "vault",
+              "passwords",
+              "verification-codes",
+              "password-generator",
+              "bitwarden-send",
               "links",
               "browser-bookmarks",
               "browser-history",
+              "browser-tabs",
               "quick-toggles",
               "audio",
               "keyboard-layouts",
@@ -4524,6 +4538,36 @@
       },
       "type": "object"
     },
+    "LauncherFallback": {
+      "description": "A way to search elsewhere that ends the search panel's list.",
+      "oneOf": [
+        {
+          "const": "web",
+          "description": "Search the web with `web-engine`.",
+          "type": "string"
+        },
+        {
+          "const": "quicklinks",
+          "description": "Search with each quick link whose URL takes `{query}`.",
+          "type": "string"
+        },
+        {
+          "const": "files",
+          "description": "Search the file index, the list narrowed to files.",
+          "type": "string"
+        },
+        {
+          "const": "mail",
+          "description": "Search lys-mail, the list narrowed to mail.",
+          "type": "string"
+        },
+        {
+          "const": "scripts",
+          "description": "Run each script command that takes an argument with the query.",
+          "type": "string"
+        }
+      ]
+    },
     "LauncherFileSort": {
       "description": "File sorting in the file browser (rofi filebrowser `sorting-method`).",
       "oneOf": [
@@ -4776,6 +4820,13 @@
           "default": true,
           "description": "Fetch the European Central Bank's daily reference rates (at most once a day, cached) for currency answers such as `100 usd in eur`."
         },
+        "fallbacks": {
+          "$ref": "#/$defs/Array_of_LauncherFallback",
+          "default": [
+            "web"
+          ],
+          "description": "What the list ends with to search elsewhere, in this order: every\none when nothing else matches or the query is long, else the first."
+        },
         "file-exclude": {
           "$ref": "#/$defs/Array_of_string",
           "default": [],
@@ -4813,9 +4864,14 @@
             "emoji",
             "characters",
             "vault",
+            "passwords",
+            "verification-codes",
+            "password-generator",
+            "bitwarden-send",
             "links",
             "browser-bookmarks",
             "browser-history",
+            "browser-tabs",
             "quick-toggles",
             "audio",
             "keyboard-layouts",
@@ -4975,6 +5031,26 @@
           "type": "string"
         },
         {
+          "const": "passwords",
+          "description": "The logins of the Secret Service's login collection: copy the password or the username.",
+          "type": "string"
+        },
+        {
+          "const": "verification-codes",
+          "description": "The Bitwarden vault's verification codes, copied with the seconds they have left.",
+          "type": "string"
+        },
+        {
+          "const": "password-generator",
+          "description": "The Bitwarden password generator's presets: copy a fresh password or passphrase.",
+          "type": "string"
+        },
+        {
+          "const": "bitwarden-send",
+          "description": "Send text with Bitwarden Send and copy its link.",
+          "type": "string"
+        },
+        {
           "const": "links",
           "description": "Quick links and snippets.",
           "type": "string"
@@ -4987,6 +5063,11 @@
         {
           "const": "browser-history",
           "description": "The most visited pages in the installed browsers' history.",
+          "type": "string"
+        },
+        {
+          "const": "browser-tabs",
+          "description": "The open tabs of Firefox- and Chromium-family browsers: show the browser, copy the URL or open it in another browser.",
           "type": "string"
         },
         {
@@ -5156,7 +5237,7 @@
         },
         {
           "const": "web",
-          "description": "The web search fallback.",
+          "description": "The fallbacks that end the list, `fallbacks`.",
           "type": "string"
         }
       ]
@@ -12152,6 +12233,9 @@
             "folder": ""
           },
           "currency-rates": true,
+          "fallbacks": [
+            "web"
+          ],
           "file-exclude": [],
           "file-roots": [],
           "previews": true,
@@ -12175,9 +12259,14 @@
             "emoji",
             "characters",
             "vault",
+            "passwords",
+            "verification-codes",
+            "password-generator",
+            "bitwarden-send",
             "links",
             "browser-bookmarks",
             "browser-history",
+            "browser-tabs",
             "quick-toggles",
             "audio",
             "keyboard-layouts",

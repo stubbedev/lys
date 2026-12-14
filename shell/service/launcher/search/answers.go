@@ -246,23 +246,18 @@ func (c *Calculator) precisionLevel(n *calcNumber, calc Calculation) *Level {
 	return &Level{Title: c.d.Loader.Get("launcher-action-copy-precision"), Placeholder: c.d.Loader.Get("launcher-placeholder-filter"), Providers: []Provider{&fixedProvider{entries: rows}}}
 }
 
-// Web is the fallback at the bottom of every list: search the web for
-// what was typed. The template's {query} takes the escaped text.
+// Web is the web search fallback: search the web for what was typed.
+// The template's {query} takes the escaped text.
 type Web struct {
-	env      Env
 	name     string
 	template string
 }
 
 // NewWeb searches with name's template.
-func NewWeb(env Env, name, template string) *Web {
-	return &Web{env: env, name: name, template: template}
-}
+func NewWeb(name, template string) *Web { return &Web{name: name, template: template} }
 
-// Spec implements Provider.
-func (*Web) Spec() Spec { return Spec{Section: SectionWeb} }
-
-// Answer implements Answerer.
+// Answer is the row searching for query, none for a blank query or a
+// template without {query}.
 func (w *Web) Answer(query string) []Entry {
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -274,19 +269,18 @@ func (w *Web) Answer(query string) []Entry {
 	}
 	return []Entry{{
 		ID: "web", Title: i18n.T("launcher-web-search", i18n.Str("engine", w.name), i18n.Str("query", q)),
-		Icon: iconWeb, Data: target,
+		Icon: iconWeb, Data: webSearch{target: target},
 	}}
 }
 
-// Actions implements Provider.
-func (w *Web) Actions(e Entry) []Action {
-	target, ok := e.Data.(string)
-	if !ok {
-		return nil
-	}
+// webSearch is a search on the web: its URL.
+type webSearch struct{ target string }
+
+// webActions are a web search's: Open, through env, and Copy URL.
+func webActions(env Env, target string) []Action {
 	return []Action{
 		{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
-			return w.env.open(i18n.T("launcher-action-open"), target)
+			return env.open(i18n.T("launcher-action-open"), target)
 		}},
 		copyAction(i18n.T("launcher-action-copy-url"), target),
 	}

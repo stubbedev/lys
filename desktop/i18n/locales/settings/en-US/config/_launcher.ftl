@@ -249,6 +249,9 @@ settings-launcher-search-web-engine = Web Search Name
 settings-launcher-search-web-url = Web Search URL
     .description = The URL, with {"{"}query{"}"} where the search goes
 
+settings-launcher-search-fallbacks = Fallbacks
+    .description = What ends the list to search elsewhere, in this order: all of them when nothing matches or the query is long, else the first
+
 settings-launcher-search-file-roots = File Index Folders
     .description = Folders the file index walks; empty indexes the home folder
 
@@ -341,6 +344,16 @@ enum-launcher-search-provider-processes = Kill Process
 enum-launcher-search-provider-scripts = Script Commands
 enum-launcher-search-provider-shell = Shell Commands
 enum-launcher-search-provider-web = Web Search
+enum-launcher-search-provider-passwords = Passwords
+enum-launcher-search-provider-verification-codes = Verification Codes
+enum-launcher-search-provider-password-generator = Password Generator
+enum-launcher-search-provider-bitwarden-send = Bitwarden Send
+enum-launcher-search-provider-browser-tabs = Browser Tabs
+enum-launcher-fallback-web = Web Search
+enum-launcher-fallback-quicklinks = Quick Links
+enum-launcher-fallback-files = Files
+enum-launcher-fallback-mail = Mail
+enum-launcher-fallback-scripts = Script Commands
 
 ## Format placeholders
 

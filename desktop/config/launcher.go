@@ -244,6 +244,9 @@ type LauncherSearchConfig struct {
 	WebEngine string `cfg:"web-engine"`
 	// Web search fallback: the URL, with `{query}` where the search goes.
 	WebURL string `cfg:"web-url"`
+	// What the list ends with to search elsewhere, in this order: every
+	// one when nothing else matches or the query is long, else the first.
+	Fallbacks []LauncherFallback `cfg:"fallbacks"`
 	// Directories the file index walks (`~` allowed), for the search panel
 	// and combi's file search. Empty indexes the home directory.
 	FileRoots []string `cfg:"file-roots"`
@@ -421,6 +424,16 @@ const (
 	SearchCapture LauncherSearchProvider = "capture"
 	// The newest screenshots and recordings, with their thumbnails: copy, open, reveal, send by mail or delete them.
 	SearchCaptures LauncherSearchProvider = "captures"
+	// The logins of the Secret Service's login collection: copy the password or the username.
+	SearchPasswords LauncherSearchProvider = "passwords"
+	// The Bitwarden vault's verification codes, copied with the seconds they have left.
+	SearchVerificationCodes LauncherSearchProvider = "verification-codes"
+	// The Bitwarden password generator's presets: copy a fresh password or passphrase.
+	SearchPasswordGenerator LauncherSearchProvider = "password-generator"
+	// Send text with Bitwarden Send and copy its link.
+	SearchBitwardenSend LauncherSearchProvider = "bitwarden-send"
+	// The open tabs of Firefox- and Chromium-family browsers: show the browser, copy the URL or open it in another browser.
+	SearchBrowserTabs LauncherSearchProvider = "browser-tabs"
 	// A list of your running processes to end one.
 	SearchProcesses LauncherSearchProvider = "processes"
 	// The session's systemd user services, failed ones first: start, stop, restart, or show the log of one.
@@ -429,8 +442,27 @@ const (
 	SearchScripts LauncherSearchProvider = "scripts"
 	// `>command` runs a shell command.
 	SearchShell LauncherSearchProvider = "shell"
-	// The web search fallback.
+	// The fallbacks that end the list, `fallbacks`.
 	SearchWeb LauncherSearchProvider = "web"
+)
+
+// LauncherFallback is a [launcher] schema type.
+//
+// A way to search elsewhere that ends the search panel's list.
+type LauncherFallback string
+
+// LauncherFallback values.
+const (
+	// Search the web with `web-engine`.
+	FallbackWeb LauncherFallback = "web"
+	// Search with each quick link whose URL takes `{query}`.
+	FallbackQuicklinks LauncherFallback = "quicklinks"
+	// Search the file index, the list narrowed to files.
+	FallbackFiles LauncherFallback = "files"
+	// Search lys-mail, the list narrowed to mail.
+	FallbackMail LauncherFallback = "mail"
+	// Run each script command that takes an argument with the query.
+	FallbackScripts LauncherFallback = "scripts"
 )
 
 // LauncherLocation is part of the launcher configuration.
@@ -575,6 +607,7 @@ var (
 	_ = registerEnum(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
 	_ = registerEnum(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
 	_ = registerEnum(searchProviders...)
+	_ = registerEnum(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts)
 )
 
 // searchProviders are every source of the search panel, in the order
@@ -582,7 +615,8 @@ var (
 var searchProviders = []LauncherSearchProvider{
 	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
 	SearchSystem, SearchSystemInfo, SearchCompositor, SearchKeybindings, SearchSettings,
-	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles,
+	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchPasswords, SearchVerificationCodes, SearchPasswordGenerator, SearchBitwardenSend,
+	SearchLinks, SearchBookmarks, SearchVisited, SearchBrowserTabs, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
@@ -662,6 +696,7 @@ func DefaultsLauncher() LauncherConfig {
 			Providers:     slices.Clone(searchProviders),
 			WebEngine:     "DuckDuckGo",
 			WebURL:        "https://duckduckgo.com/?q={query}",
+			Fallbacks:     []LauncherFallback{FallbackWeb},
 			Previews:      true,
 			CurrencyRates: true,
 			FileRoots:     []string{},

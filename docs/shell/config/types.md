@@ -792,6 +792,18 @@ How emoji are offered.
 |---|---|
 | `skin-tone` | The skin tone of person and hand emoji. Picking a tone from an emoji's actions makes it the new default. |
 
+## LauncherFallback {#launcher-fallback}
+
+A way to search elsewhere that ends the search panel's list.
+
+| Value | Meaning |
+|---|---|
+| `"web"` | Search the web with `web-engine`. |
+| `"quicklinks"` | Search with each quick link whose URL takes `{query}`. |
+| `"files"` | Search the file index, the list narrowed to files. |
+| `"mail"` | Search lys-mail, the list narrowed to mail. |
+| `"scripts"` | Run each script command that takes an argument with the query. |
+
 ## LauncherFileSort {#launcher-file-sort}
 
 File sorting in the file browser (rofi filebrowser `sorting-method`).
@@ -882,6 +894,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `providers` | What the list searches, and what it leaves out by omission. |
 | `web-engine` | Web search fallback: the engine's name, shown on the row. |
 | `web-url` | Web search fallback: the URL, with `{query}` where the search goes. |
+| `fallbacks` | What the list ends with to search elsewhere, in this order: every one when nothing else matches or the query is long, else the first. |
 | `file-roots` | Directories the file index walks (`~` allowed), for the search panel and combi's file search. Empty indexes the home directory. |
 | `file-exclude` | Directory names the file index skips, on top of hidden ones, those a folder's `.hidden` file lists and the built-in list (`node_modules`, `vendor`, `target`, ...). |
 | `commands-dir` | Directory of script commands. Empty uses `launcher/commands` in the config directory. |
@@ -916,9 +929,14 @@ A source of rows in the search panel.
 | `"emoji"` | The emoji table. |
 | `"characters"` | Every character Unicode names: arrows, maths, currency signs, box drawing. |
 | `"vault"` | The Bitwarden vault. |
+| `"passwords"` | The logins of the Secret Service's login collection: copy the password or the username. |
+| `"verification-codes"` | The Bitwarden vault's verification codes, copied with the seconds they have left. |
+| `"password-generator"` | The Bitwarden password generator's presets: copy a fresh password or passphrase. |
+| `"bitwarden-send"` | Send text with Bitwarden Send and copy its link. |
 | `"links"` | Quick links and snippets. |
 | `"browser-bookmarks"` | Bookmarks of the installed browsers (Firefox and Chromium families). |
 | `"browser-history"` | The most visited pages in the installed browsers' history. |
+| `"browser-tabs"` | The open tabs of Firefox- and Chromium-family browsers: show the browser, copy the URL or open it in another browser. |
 | `"quick-toggles"` | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode and the audio output. |
 | `"audio"` | The microphone to use and its mute, `vol 40` and `vol` for the output volume, and each playing app's volume and mute. |
 | `"keyboard-layouts"` | Each configured keyboard layout, to switch to. |
@@ -952,7 +970,7 @@ A source of rows in the search panel.
 | `"user-services"` | The session's systemd user services, failed ones first: start, stop, restart, or show the log of one. |
 | `"scripts"` | Script commands from the commands directory. |
 | `"shell"` | `>command` runs a shell command. |
-| `"web"` | The web search fallback. |
+| `"web"` | The fallbacks that end the list, `fallbacks`. |
 
 ## LauncherSkinTone {#launcher-skin-tone}
 

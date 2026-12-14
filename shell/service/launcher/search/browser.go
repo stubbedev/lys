@@ -50,12 +50,15 @@ const (
 
 // browserFormat is how a browser's profile stores its data: the sqlite
 // file of its pages, the bookmarks file beside it ("" when the pages
-// database holds them too), how its pages are read, and its icons.
+// database holds them too), how its pages are read, its icons, the
+// session file a profile's open tabs are in and how they are read.
 type browserFormat struct {
 	database  string
 	bookmarks string
 	read      func(ctx context.Context, at profileAt) (browserPages, error)
 	favicons  browserFavicons
+	session   func(profile string) (string, error)
+	tabs      func(raw []byte) ([]browserTab, error)
 }
 
 // pageFiles are the files a profile in dir takes its pages from.
@@ -73,10 +76,11 @@ func (f *browserFormat) iconFiles(dir string) []string {
 }
 
 // browserRoot is a directory whose subdirectories are a browser's
-// profiles.
+// profiles, and the app id its windows carry.
 type browserRoot struct {
 	format *browserFormat
 	dir    string
+	class  string
 }
 
 // profileAt is one profile: its browser's format and its directory.
@@ -93,22 +97,28 @@ type profileStamps struct {
 
 // browserRoots are where the known browsers keep their profiles.
 func browserRoots(home, configHome string) []browserRoot {
-	firefox := []string{
-		filepath.Join(home, ".mozilla", "firefox"),
-		filepath.Join(configHome, "mozilla", "firefox"),
-		filepath.Join(home, ".librewolf"),
-		filepath.Join(configHome, "librewolf", "librewolf"),
-		filepath.Join(home, ".zen"),
-		filepath.Join(home, ".floorp"),
-		filepath.Join(home, ".waterfox"),
+	firefox := []struct{ dir, class string }{
+		{filepath.Join(home, ".mozilla", "firefox"), "firefox"},
+		{filepath.Join(configHome, "mozilla", "firefox"), "firefox"},
+		{filepath.Join(home, ".librewolf"), "librewolf"},
+		{filepath.Join(configHome, "librewolf", "librewolf"), "librewolf"},
+		{filepath.Join(home, ".zen"), "zen"},
+		{filepath.Join(home, ".floorp"), "floorp"},
+		{filepath.Join(home, ".waterfox"), "waterfox"},
 	}
-	chromium := []string{"google-chrome", "chromium", filepath.Join("BraveSoftware", "Brave-Browser"), "microsoft-edge", "vivaldi"}
+	chromium := []struct{ dir, class string }{
+		{"google-chrome", "google-chrome"},
+		{"chromium", "chromium"},
+		{filepath.Join("BraveSoftware", "Brave-Browser"), "brave-browser"},
+		{"microsoft-edge", "microsoft-edge"},
+		{"vivaldi", "vivaldi"},
+	}
 	roots := make([]browserRoot, 0, len(firefox)+len(chromium))
-	for _, dir := range firefox {
-		roots = append(roots, browserRoot{firefoxFormat, dir})
+	for _, b := range firefox {
+		roots = append(roots, browserRoot{firefoxFormat, b.dir, b.class})
 	}
-	for _, dir := range chromium {
-		roots = append(roots, browserRoot{chromiumFormat, filepath.Join(configHome, dir)})
+	for _, b := range chromium {
+		roots = append(roots, browserRoot{chromiumFormat, filepath.Join(configHome, b.dir), b.class})
 	}
 	return roots
 }
@@ -156,12 +166,16 @@ type BrowserIndex struct {
 	// merged is the last reading, nil before the first; it is read without
 	// mu, as a reading may take a second while the browser is writing.
 	merged atomic.Pointer[browserPages]
+
+	// sessions are the session files' tabs as last read, by path.
+	sessionsMu sync.Mutex
+	sessions   map[string]sessionRead
 }
 
 // NewBrowserIndex reads the known browsers' profiles under home and
 // configHome, keeping their favicons in iconDir.
 func NewBrowserIndex(home, configHome, iconDir string) *BrowserIndex {
-	return &BrowserIndex{roots: browserRoots(home, configHome), iconDir: iconDir, profiles: map[string]*browserProfile{}}
+	return &BrowserIndex{roots: browserRoots(home, configHome), iconDir: iconDir, profiles: map[string]*browserProfile{}, sessions: map[string]sessionRead{}}
 }
 
 // databaseFiles are a sqlite database with its write-ahead log and

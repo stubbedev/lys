@@ -412,7 +412,8 @@ func (p *panel) activate(action int) {
 	}
 }
 
-// tab completes the selected row, or opens its actions.
+// tab completes the selected row, hands it the query when it takes one,
+// or opens its actions.
 func (p *panel) tab() {
 	row, ok := p.selected()
 	if !ok {
@@ -420,6 +421,10 @@ func (p *panel) tab() {
 	}
 	if c := row.Entry.Completion; c != "" {
 		p.v.Entry.SetText(c)
+		return
+	}
+	if row.TakesQuery() {
+		p.eng.PassQuery(row.Entry.ID)
 		return
 	}
 	p.eng.ShowActions(row.Entry.ID)
@@ -475,10 +480,19 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 	case panelBack:
 		p.eng.Back()
 	case panelBackspace:
-		if p.depth == 0 || p.v.Entry.Text() != "" {
+		if p.v.Entry.Text() != "" {
 			return false
 		}
-		p.eng.Back()
+		switch {
+		case p.depth > 0:
+			p.eng.Back()
+		case p.frame.Scope != "":
+			p.eng.Widen()
+		default:
+			return false
+		}
+	case panelScope:
+		p.eng.Narrow(k.n)
 	case panelDelete:
 		i := slices.IndexFunc(p.actions, func(a search.Action) bool { return a.Key == search.ActionKeyDelete })
 		if i < 0 {
@@ -734,6 +748,7 @@ const (
 	panelBackspace
 	panelDelete
 	panelNumber
+	panelScope
 	panelMark
 	panelLargeType
 )
@@ -761,7 +776,8 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"Control+l":         {do: panelLargeType},
 	}
 	for i := 1; i <= 9; i++ {
-		table["Control+"+strconv.Itoa(i)] = panelKey{do: panelNumber, n: i}
+		table["Alt+"+strconv.Itoa(i)] = panelKey{do: panelNumber, n: i}
+		table["Control+"+strconv.Itoa(i)] = panelKey{do: panelScope, n: i}
 	}
 	out := make(map[app.Accel]panelKey, len(table))
 	for spec, k := range table {
@@ -790,8 +806,11 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		if len(p.actions) > 1 {
 			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+Enter", Does: p.actions[1].Title}, launcherview.FooterHint{Key: "Ctrl+K", Does: i18n.T("launcher-footer-actions")})
 		}
-		if row.Entry.Completion != "" {
+		switch {
+		case row.Entry.Completion != "":
 			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-complete")})
+		case row.TakesQuery():
+			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-pass-query")})
 		}
 		if len(p.quickLook) > 0 && quickLookable(row.Entry.Preview) {
 			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: i18n.T("launcher-footer-quick-look")})

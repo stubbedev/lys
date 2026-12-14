@@ -54,6 +54,13 @@ func (r Row) Actions() []Action {
 	return r.prov.Actions(*r.Entry)
 }
 
+// TakesQuery reports whether Tab hands the row the query typed, as an
+// argument it takes.
+func (r Row) TakesQuery() bool {
+	t, ok := providerAs[QueryTaker](r.prov)
+	return ok && r.Entry != nil && t.TakesQuery(*r.Entry)
+}
+
 // AppendHighlights appends the positions in the title, counted in
 // grapheme clusters, of the characters q matched. It is computed when
 // asked, so only rows on screen pay for it, on the reader's own q and
@@ -73,6 +80,9 @@ type Frame struct {
 	Title, Placeholder, Message string
 	Mask                        bool
 	SubmitTitle                 string
+	// Scope is the chip naming the source the search is narrowed to, ""
+	// while it searches them all.
+	Scope string
 	// CanSubmit is Enter accepting the typed text with no row selected.
 	CanSubmit bool
 	// Query is the text these rows answer.
@@ -115,6 +125,8 @@ const (
 	cmdBack
 	cmdPublish
 	cmdMarkedActions
+	cmdScope
+	cmdPassQuery
 )
 
 // engineCmd is one command, a plain value, so sending one per keystroke
@@ -140,8 +152,10 @@ type levelState struct {
 	corpora  []*corpus
 	query    string
 	sections []Section
-	cancel   context.CancelFunc
-	load     uint64
+	// scope is the source the search is narrowed to, nil for all.
+	scope  *Scope
+	cancel context.CancelFunc
+	load   uint64
 	// actions marks a row's actions panel.
 	actions bool
 }
@@ -247,6 +261,17 @@ func (e *Engine) ShowMarkedActions(marks []Mark) {
 	e.send(engineCmd{kind: cmdMarkedActions, marks: slices.Clone(marks)})
 }
 
+// Narrow keeps the root's search to its n-th (1-based) scope, as Ctrl+n
+// does; a number past its scopes changes nothing.
+func (e *Engine) Narrow(n int) { e.send(engineCmd{kind: cmdScope, action: n}) }
+
+// Widen lets the root's search reach every source again.
+func (e *Engine) Widen() { e.send(engineCmd{kind: cmdScope}) }
+
+// PassQuery hands the query typed to the row with this id, one that takes
+// an argument, as Tab does.
+func (e *Engine) PassQuery(id string) { e.send(engineCmd{kind: cmdPassQuery, id: id}) }
+
 // Back leaves the current level; at the root it finishes with Cancel.
 func (e *Engine) Back() { e.send(engineCmd{kind: cmdBack}) }
 
@@ -317,8 +342,16 @@ var cmdKinds = [...]cmdKindOf{
 	cmdQuery: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, loads *sync.WaitGroup) {
 			e.seq = c.seq
-			e.top().query = c.text
-			e.ask(e.top(), loads)
+			st := e.top()
+			if sc, rest, ok := typedScope(st.level.Scopes, c.text); ok && st.scope == nil {
+				st.narrow(sc)
+				st.query = rest
+				e.ask(st, loads)
+				e.frame(frameOpts{setField: true})
+				return
+			}
+			st.query = c.text
+			e.ask(st, loads)
 			e.frame(frameOpts{})
 		},
 		// Only an adjacent query: anything between (an accept) must see
@@ -338,6 +371,28 @@ var cmdKinds = [...]cmdKindOf{
 		e.pushMarkedActions(ctx, c.marks, loads)
 	}},
 	cmdBack: {run: func(e *Engine, _ context.Context, _ *engineCmd, _ *sync.WaitGroup) { e.back() }},
+	cmdScope: {run: func(e *Engine, _ context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		st := e.top()
+		sc := numberedScope(st.level.Scopes, c.action)
+		if sc == nil && c.action != 0 || sc == st.scope {
+			return
+		}
+		st.narrow(sc)
+		e.ask(st, loads)
+		e.frame(frameOpts{})
+	}},
+	cmdPassQuery: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		row, ok := e.rowByID(c.id)
+		if !ok {
+			return
+		}
+		taker, ok := providerAs[QueryTaker](row.prov)
+		if !ok || !taker.TakesQuery(*row.Entry) {
+			return
+		}
+		e.record(row.Entry.Learn, e.top().query)
+		e.apply(ctx, taker.PassQuery(ctx, *row.Entry, e.top().query), loads)
+	}},
 	cmdPublish: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
 			if c.load != c.state.load || c.ask != c.corpus.ask {
@@ -448,7 +503,7 @@ func (e *Engine) ask(st *levelState, loads *sync.WaitGroup) {
 		if !ok {
 			continue
 		}
-		if queryLen < max(c.spec.MinQuery, 1) || !asks(c.prov, st.query) {
+		if c.outOfScope || queryLen < max(st.minQuery(c), 1) || !asks(c.prov, st.query) {
 			if c.asked != "" || len(c.entries) > 0 {
 				c.forget()
 			}
@@ -635,12 +690,28 @@ func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
 }
 
 func (o RootQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
+	e.toRoot()
+	e.top().query = o.Text
+	e.frame(frameOpts{setField: true})
+}
+
+func (o Narrow) apply(e *Engine, _ context.Context, loads *sync.WaitGroup) {
+	e.toRoot()
+	st := e.top()
+	if sc := scopeOf(st.level.Scopes, o.Source); sc != nil {
+		st.narrow(sc)
+	}
+	st.query = o.Text
+	e.ask(st, loads)
+	e.frame(frameOpts{setField: true})
+}
+
+// toRoot leaves every level above the root.
+func (e *Engine) toRoot() {
 	for len(e.stack) > 1 {
 		e.top().cancel()
 		e.stack = e.stack[:len(e.stack)-1]
 	}
-	e.top().query = o.Text
-	e.frame(frameOpts{setField: true})
 }
 
 func (o Push) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
@@ -727,7 +798,7 @@ func (e *Engine) frame(o frameOpts) {
 	e.rows = rows
 	box := e.takeBox()
 	box.frame = Frame{
-		Depth: len(e.stack) - 1, Title: st.level.Title, Placeholder: st.level.Placeholder, Message: st.level.Message,
+		Depth: len(e.stack) - 1, Title: st.level.Title, Scope: st.scopeTitle(), Placeholder: st.level.Placeholder, Message: st.level.Message,
 		Mask: st.level.Mask, SubmitTitle: st.level.SubmitTitle, CanSubmit: st.level.Submit != nil,
 		Query: st.query, QuerySeq: e.seq, SetField: o.setField, Field: st.query, Late: o.late, Rows: rows,
 	}
@@ -781,6 +852,12 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 		queryLen++
 	}
 	for _, c := range st.corpora {
+		if c.outOfScope {
+			continue
+		}
+		if _, ok := providerAs[Fallback](c.prov); ok {
+			continue
+		}
 		spec := c.spec
 		limit := spec.Section.rowCap()
 		if a, ok := c.prov.(Answerer); ok {
@@ -792,7 +869,7 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 				slices.SortStableFunc(sec.rows, better)
 			}
 		}
-		if queryLen < spec.MinQuery {
+		if queryLen < st.minQuery(c) {
 			continue
 		}
 		if s, ok := c.prov.(Searcher); ok {
@@ -824,8 +901,9 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 		}
 	}
 	e.sections = kept
+	e.fallBack(st, len(e.sections) == 0 || queryLen >= fallbackAllQuery)
 	st.sections = orderSections(e.sections, st.sections, late)
-	flat := len(e.sections) == 1 && (e.sections[0].section == SectionNone || !st.isRoot())
+	flat := len(e.sections) == 1 && (e.sections[0].section == SectionNone || !st.isRoot() || st.scope != nil)
 	for i := range e.sections {
 		sec := &e.sections[i]
 		if !flat && sec.section != SectionNone {
@@ -837,6 +915,30 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 		e.secBuf[sec.section] = sec.rows[:0]
 	}
 	return rows
+}
+
+// fallbackAllQuery is the query length, in characters, from which every
+// fallback is offered whatever else matched: a query that long is more
+// likely a question than a name.
+const fallbackAllQuery = 24
+
+// fallBack ranks st's Fallbacks' rows into their sections, the order
+// they came in: every one when all, else only the first.
+func (e *Engine) fallBack(st *levelState, all bool) {
+	for _, c := range st.corpora {
+		f, ok := providerAs[Fallback](c.prov)
+		if !ok || c.outOfScope {
+			continue
+		}
+		rows := f.Fallbacks(st.query, c.entries, all)
+		if len(rows) == 0 {
+			continue
+		}
+		sec := e.sectionOf(c.spec.Section)
+		for i := range rows {
+			sec.rows = append(sec.rows, ranked{corpus: c, answer: &rows[i], score: intconv.Clamp[int32](answerScore - i)})
+		}
+	}
 }
 
 // queried ranks a Querier's rows into its section in the order they
@@ -887,12 +989,15 @@ func asks(p Provider, query string) bool {
 func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	st.sections = st.sections[:0]
 	cands := e.emptyCand[:0]
-	root := st.isRoot()
+	root := st.isRoot() && st.scope == nil
 	if root {
 		rows = suggested(st, rows)
 	}
 	for _, c := range st.corpora {
-		if c.spec.MinQuery > 0 && !root {
+		if c.outOfScope || st.minQuery(c) > 0 && !root {
+			continue
+		}
+		if _, ok := providerAs[Fallback](c.prov); ok {
 			continue
 		}
 		if s, ok := c.prov.(Searcher); ok {

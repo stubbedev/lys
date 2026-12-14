@@ -44,6 +44,8 @@ type browserFavicons struct {
 var firefoxFormat = &browserFormat{
 	database: "places.sqlite",
 	read:     readFirefox,
+	session:  firefoxSessionFile,
+	tabs:     parseFirefoxSession,
 	favicons: browserFavicons{
 		database: "favicons.sqlite",
 		refs: []string{
@@ -61,6 +63,8 @@ var chromiumFormat = &browserFormat{
 	database:  "History",
 	bookmarks: "Bookmarks",
 	read:      readChromium,
+	session:   chromiumSessionFile,
+	tabs:      parseChromiumSession,
 	favicons: browserFavicons{
 		database: "Favicons",
 		refs: []string{

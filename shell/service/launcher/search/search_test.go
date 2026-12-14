@@ -336,7 +336,7 @@ func TestSectionsDoNotSwapOnASmallLead(t *testing.T) {
 
 func TestAnswerLeadsAndWebClosesTheList(t *testing.T) {
 	s := &sink{}
-	web := NewWeb(Env{}, "E", "https://e/?q={query}")
+	web := NewFallbacks(FallbacksConfig{Order: []config.LauncherFallback{config.FallbackWeb}, Web: NewWeb("E", "https://e/?q={query}")})
 	e := start(t, s, nil, web, testCalculator(t, nil), &fakeProvider{spec: Spec{Section: SectionApps}, entries: []Entry{entry("2+2 app")}})
 	e.SetQuery("2+2", 1)
 	waittest.Until(t, func() bool { return len(s.last().Rows) >= 5 }, "rows")
@@ -350,11 +350,11 @@ func TestAnswerLeadsAndWebClosesTheList(t *testing.T) {
 }
 
 func TestWebTemplateWithoutQueryOffersNothing(t *testing.T) {
-	if got := NewWeb(Env{}, "E", "https://e/").Answer("x"); got != nil {
+	if got := NewWeb("E", "https://e/").Answer("x"); got != nil {
 		t.Errorf("answer = %v", got)
 	}
-	got := NewWeb(Env{}, "E", "https://e/?q={query}").Answer("a b&c")
-	if len(got) != 1 || got[0].Data != "https://e/?q=a+b%26c" {
+	got := NewWeb("E", "https://e/?q={query}").Answer("a b&c")
+	if len(got) != 1 || got[0].Data != (webSearch{target: "https://e/?q=a+b%26c"}) {
 		t.Errorf("answer = %+v, want it escaped", got)
 	}
 }

@@ -237,6 +237,9 @@ settings-launcher-search-web-engine = Nom de la recherche web
 settings-launcher-search-web-url = URL de la recherche web
     .description = L'URL, avec {"{"}query{"}"} à l'endroit de la recherche
 
+settings-launcher-search-fallbacks = Recherches de repli
+    .description = Ce qui termine la liste pour chercher ailleurs, dans cet ordre : toutes quand rien ne correspond ou que la recherche est longue, sinon la première
+
 settings-launcher-search-file-roots = Dossiers de l'index de fichiers
     .description = Dossiers parcourus par l'index de fichiers ; vide indexe le dossier personnel
 
@@ -329,6 +332,16 @@ enum-launcher-search-provider-processes = Tuer un processus
 enum-launcher-search-provider-scripts = Commandes de script
 enum-launcher-search-provider-shell = Commandes shell
 enum-launcher-search-provider-web = Recherche web
+enum-launcher-search-provider-passwords = Mots de passe
+enum-launcher-search-provider-verification-codes = Codes de vérification
+enum-launcher-search-provider-password-generator = Générateur de mots de passe
+enum-launcher-search-provider-bitwarden-send = Bitwarden Send
+enum-launcher-search-provider-browser-tabs = Onglets du navigateur
+enum-launcher-fallback-web = Recherche web
+enum-launcher-fallback-quicklinks = Liens rapides
+enum-launcher-fallback-files = Fichiers
+enum-launcher-fallback-mail = Courriel
+enum-launcher-fallback-scripts = Commandes de script
 
 ## Format placeholders
 

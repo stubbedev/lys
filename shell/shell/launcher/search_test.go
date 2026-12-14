@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -312,7 +314,7 @@ func TestNumberShortcutsPickTheNthRowDigitsTypeInTheField(t *testing.T) {
 	if h.key("2") {
 		t.Error("a plain digit is what you search with")
 	}
-	h.key("Control+2")
+	h.key("Alt+2")
 	h.until("the open", func() bool { return len(h.spawned) == 1 })
 	if h.spawned[0] != "open https://alpha/issues" {
 		t.Errorf("ran %v", h.spawned)
@@ -669,7 +671,7 @@ func TestHighlightMarkup(t *testing.T) {
 }
 
 func TestEveryPanelKeyParsesAndDigitsStayOut(t *testing.T) {
-	for _, spec := range []string{"Down", "Up", "Control+n", "Control+p", "Return", "Tab", "Escape", "Control+k", "Control+1", "Control+9", "Page_Down", "Control+BackSpace", "Shift+Return", "Control+l"} {
+	for _, spec := range []string{"Down", "Up", "Control+n", "Control+p", "Return", "Tab", "Escape", "Control+k", "Control+1", "Control+9", "Alt+1", "Alt+9", "Page_Down", "Control+BackSpace", "Shift+Return", "Control+l"} {
 		accel, err := app.ParseAccel(spec)
 		if err != nil {
 			t.Fatal(err)
@@ -687,6 +689,59 @@ func TestEveryPanelKeyParsesAndDigitsStayOut(t *testing.T) {
 			t.Errorf("%s must reach the field", spec)
 		}
 	}
+}
+
+func TestControlNumberNarrowsToASourceShownAsAChipThatBackspaceRemoves(t *testing.T) {
+	h := newPanelHarness(t)
+	p, _ := h.openPanel()
+	h.typed(p, "alpha")
+	h.waitTitles(p, "Alpha Docs", "Alpha Issues", webRow("alpha"))
+	links := search.SourceTitle(config.SearchLinks)
+	h.key("Control+2")
+	h.until("the links scope", func() bool { return p.frame.Scope == links })
+	h.waitTitles(p, "Alpha Docs", "Alpha Issues")
+	if !p.v.Chip.Visible() || p.v.Chip.Text() != links {
+		t.Errorf("chip %q (shown %v), want %q", p.v.Chip.Text(), p.v.Chip.Visible(), links)
+	}
+	if h.key("BackSpace") {
+		t.Error("Backspace in a field with text must reach the field")
+	}
+	p.v.Entry.SetText("")
+	h.until("the empty field's rows", func() bool { return p.frame.Query == "" })
+	h.waitTitles(p, "Alpha Docs", "Alpha Issues", "Beta Search", "Signature")
+	if !h.key("BackSpace") {
+		t.Fatal("Backspace in an empty scoped field must be taken")
+	}
+	h.until("the scope gone", func() bool { return p.frame.Scope == "" && !p.v.Chip.Visible() })
+	if h.key("BackSpace") {
+		t.Error("Backspace in an empty field with no scope and no level was taken")
+	}
+}
+
+func TestALeadingSlashWordNarrowsAndLeavesTheRestInTheField(t *testing.T) {
+	h := newPanelHarness(t)
+	p, _ := h.openPanel()
+	p.v.Entry.SetText("/links alpha")
+	h.until("the links scope", func() bool {
+		return p.frame.Scope == search.SourceTitle(config.SearchLinks) && p.v.Entry.Text() == "alpha"
+	})
+	h.waitTitles(p, "Alpha Docs", "Alpha Issues")
+}
+
+func TestTabHandsTheQueryToARowThatTakesItAndSaysSo(t *testing.T) {
+	h := newPanelHarness(t)
+	dir := t.TempDir()
+	fdtest.WriteExecutable(t, filepath.Join(dir, "greet"), []byte("#!/bin/sh\n# @lys.title Greet Someone\n# @lys.argument name\n"))
+	h.cfg.Launcher.Search.CommandsDir = dir
+	h.cfg.Launcher.Search.Providers = append(h.cfg.Launcher.Search.Providers, config.SearchScripts)
+	p, _ := h.openPanel()
+	h.typed(p, "greet")
+	h.until("the script", func() bool { return p.selectedTitle() == "Greet Someone" })
+	if hints := hintFor(p, nil); !slices.Contains(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-pass-query")}) {
+		t.Errorf("hints %v, want Tab passing the query", hints)
+	}
+	h.key("Tab")
+	h.until("the argument's level", func() bool { return p.depth == 1 && p.v.Entry.Text() == "greet" && p.frame.Placeholder == "name" })
 }
 
 // key is a key press through the panel's capture, as the layer hands it.

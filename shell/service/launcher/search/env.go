@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -36,6 +37,10 @@ type Env struct {
 	// FileApps lists the apps that open a file, its default first; nil
 	// offers no Open With.
 	FileApps func(path string) ([]FileApp, error)
+	// URLAppsBesides lists the apps that open a link, its default first,
+	// but the one whose windows carry the app id besides; nil offers no
+	// Open in Another Browser.
+	URLAppsBesides func(link, besides string) ([]FileApp, error)
 }
 
 // FileApp is an app a file opens with: its name and icon, and how the
@@ -61,15 +66,29 @@ func RealEnv(sp *spawn.Spawner, resolve func() opener.Resolver, terminal launche
 			if err != nil {
 				return nil, err
 			}
-			out := make([]FileApp, len(apps))
-			for i, app := range apps {
-				out[i] = FileApp{Name: app.DisplayName(), Icon: app.Icon(), Open: func() error {
-					return app.Open(fileuri.FromPath(path), launcher.AppContext(sp, terminal, ""))
-				}}
+			return appsOpening(apps, fileuri.FromPath(path), launcher.AppContext(sp, terminal, "")), nil
+		},
+		URLAppsBesides: func(link, besides string) ([]FileApp, error) {
+			target, err := opener.ParseTarget(link)
+			if err != nil {
+				return nil, err
 			}
-			return out, nil
+			apps, err := resolve().TargetAppsBesides(target, besides)
+			if err != nil {
+				return nil, err
+			}
+			return appsOpening(apps, target.URI(), launcher.AppContext(sp, terminal, "")), nil
 		},
 	}
+}
+
+// appsOpening is apps as FileApps opening uri in the launch context ctx.
+func appsOpening(apps []desktopentry.App, uri string, ctx desktopentry.LaunchContext) []FileApp {
+	out := make([]FileApp, len(apps))
+	for i, app := range apps {
+		out[i] = FileApp{Name: app.DisplayName(), Icon: app.Icon(), Open: func() error { return app.Open(uri, ctx) }}
+	}
+	return out
 }
 
 func failed(what string, err error) Outcome {

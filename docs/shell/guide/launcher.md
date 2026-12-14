@@ -51,8 +51,13 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Emoji | From two typed letters; `Emoji Picker` lists all |
 | Unicode characters | From three typed letters (`right arrow` finds →); `Unicode Characters` lists all |
 | Bitwarden | `Bitwarden Vault` opens the vault, asking for the master password when locked |
+| Passwords | From two typed letters, the logins of the Secret Service's login collection (the [Passwords](/settings/) page's): **Copy Password** and **Copy Username**. See [Passwords and the vault](#passwords-and-the-vault) |
+| Verification codes | From two typed letters, the vault's items with a verification code: `Enter` copies the code and says how many seconds it has left. See [Passwords and the vault](#passwords-and-the-vault) |
+| Password generator | From two typed letters, the [Bitwarden](/shell/config/modules/bitwarden) generator's presets: `Enter` copies a fresh password or passphrase |
+| Bitwarden Send | From two typed letters, **Send Text with Bitwarden**: the text becomes a Send deleted after a week and its link is copied |
 | Quick links, snippets | From `launcher.search` |
 | Browser bookmarks, history | Firefox and Chromium families. Bookmarks from two letters, history from three; `Browser Bookmarks` and `Most Visited Sites` list all |
+| Browser tabs | From two typed letters, the open tabs of the Firefox- and Chromium-family browsers with a window open. See [Browser tabs](#browser-tabs) |
 | Quick toggles | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode, audio output, Choose Wallpaper. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
 | Audio | From two typed letters, the other microphones to switch to, **Mute Microphone** and each playing app's volume; `vol` shows the output's volume with a slider, `vol 40` sets it. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
 | Keyboard layouts | From two typed letters, each configured layout but the active one on Hyprland, Sway and Niri |
@@ -78,7 +83,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | User services | From two typed letters, the session's systemd user services, failed ones first. See [User services](#user-services) |
 | Script commands | See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
-| Web | Always the last row: search the web for the query |
+| Web | The [fallbacks](#scopes-and-fallbacks) that end the list: a web search unless `launcher.search.fallbacks` names more |
 
 With an empty field the list suggests what you use most. Picks are remembered overall and per query, so `f` comes to mean Firefox if you keep choosing it; a use counts half as much after two weeks. The data is in `$XDG_STATE_HOME/lys-shell/launcher-frecency.json`; `launcher.history.enable: false` turns it off.
 
@@ -94,10 +99,11 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 | `Ctrl+Enter` | The row's second action |
 | `Ctrl+K` | Actions panel: everything the row can do, searchable; with rows marked, what can be done with all of them |
 | `Shift+Enter` | Mark the selected file, or unmark it, and move on |
-| `Tab` | Complete a path or link keyword; otherwise the actions panel |
-| `Ctrl+1` … `Ctrl+9` | Take that visible row |
+| `Tab` | Complete a path or link keyword; on a script command that takes an argument, or **Send Text with Bitwarden**, hand it the query; otherwise the actions panel |
+| `Ctrl+1` … `Ctrl+9` | Narrow the search to that source. See [Scopes and fallbacks](#scopes-and-fallbacks) |
+| `Alt+1` … `Alt+9` | Take that visible row |
 | `Esc` | Back one level, then close |
-| `Backspace` | In an empty field, back one level |
+| `Backspace` | In an empty field, remove the scope, or go back one level |
 | `Ctrl+Backspace` | Forget a clipboard row |
 | `Ctrl+L` | Large Type: the row's text across the whole screen, wrapped and as large as fits; any key or a click dismisses it. On a calculator answer, a text tool's answer, a clipboard text, a snippet or a contact's phone number |
 | `Shift+Space` | Quick Look the selected file or copied picture (the `quick-look` action in `launcher.keybindings`) |
@@ -106,6 +112,38 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 While Quick Look shows, `Space`, `Esc` or a second `Shift+Space` close it and the arrows move the rows beneath it; its Open button opens the file in its default app. A Markdown file's text selects with a press and drag, across blocks, and `Ctrl+C` copies the selected runes in reading order. It needs `launcher.search.previews` on. Rofi-style modes keep `Space` for `select-element` and open Quick Look on `Shift+Space` alone.
 
 The footer shows what `Enter` and `Ctrl+Enter` do. Right-click a row for its actions; click outside to close.
+
+## Scopes and fallbacks
+
+A query that starts with `/` and a word narrows the search to one source: `/apps fire`, `/win`, `/clip`, `/set`, `/tabs` or `/files report`. The word is the start of a source's name in [`launcher.search.providers`](/shell/config/types#launcher-search-provider), or of a part of it after a hyphen (`/tabs` for `browser-tabs`); the first source in the list it names wins. `Ctrl+1` … `Ctrl+9` narrow to the first nine sources that have rows of their own, in the list's order; the calculator and the other tools that only answer a query have none. The source shows as a chip in the field, and `Backspace` in the empty field removes it. Narrowed, a source lists its rows from the first letter, and an empty field lists them all; a source that asks something beyond the shell (mail) still waits for its letters. A `/` path with no space after its first word is still a path.
+
+The list ends with the fallbacks [`launcher.search.fallbacks`](/shell/config/types#launcher-fallback) names, in its order: the first after what matched, every one when nothing matches or the query is 24 characters or longer.
+
+| Fallback | Row |
+| --- | --- |
+| `web` | Search the web with `web-engine` (the default) |
+| `quicklinks` | Search with each quick link whose URL takes `{query}` |
+| `files` | Search the files: the list narrowed to them, with the query |
+| `mail` | Search the mail: the list narrowed to it, with the query |
+| `scripts` | Each script command that takes an argument, run with the query as its first |
+
+```yaml
+launcher:
+  search:
+    fallbacks: [web, quicklinks, files, scripts]
+```
+
+## Passwords and the vault
+
+The Passwords source lists the logins of the Secret Service's login collection, lys-secrets' or gnome-keyring's, by label, account and service. **Copy Password** reads the secret only then, unlocking the collection through the provider's prompt when it is locked; **Copy Username** copies the account. The Verification Codes source lists the [Bitwarden](/shell/config/modules/bitwarden) vault's items that hold a verification code while the vault is open; an item behind the master password reprompt asks for it first. A code is copied with the seconds it has left said in the footer, and cleared from the clipboard when it expires. The Password Generator lists the generator's presets, and Bitwarden Send creates a text Send deleted after a week, copying its link.
+
+A password, a code, a generated value and a Send's link are copied marked secret, so the clipboard history keeps none, and cleared after the vault's `clipboard-clear`. No secret is shown in a row, the preview pane or Large Type, logged, or remembered beyond the item's id. Neither the Secret Service nor lys-secrets is started to list them: one that is not running lists nothing. An item gone since it was listed says so.
+
+## Browser tabs
+
+The Browser Tabs source lists the open tabs of the browsers that have a window open, each by title and URL: Firefox, LibreWolf, Zen, Floorp and Waterfox from their profiles' `sessionstore-backups/recovery.jsonlz4`, which Firefox writes at most every fifteen seconds (`browser.sessionstore.interval`), and Chrome, Chromium, Brave, Edge and Vivaldi from their profiles' newest `Sessions/Session_*` file. A session file is read again only once it changed.
+
+`Enter` focuses the browser's window holding the tab, the one whose title shows it when there is one, and copies the tab's URL: no browser lets another program switch its tabs, so pasting the URL into the address bar (`Ctrl+L`, `Ctrl+V`) takes you there. The actions panel offers **Copy URL**, **Copy as Markdown Link** and **Open in Another Browser…**, the other apps that open links. A tab closed, or a browser quit, since it was listed says so.
 
 ## Currencies, times and dates
 

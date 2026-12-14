@@ -245,6 +245,9 @@ settings-launcher-search-web-engine = Nome della ricerca web
 settings-launcher-search-web-url = URL della ricerca web
     .description = L'URL, con {"{"}query{"}"} dove va inserita la ricerca
 
+settings-launcher-search-fallbacks = Ricerche di ripiego
+    .description = Ciò che chiude l'elenco per cercare altrove, in quest'ordine: tutte quando nulla corrisponde o la ricerca è lunga, altrimenti la prima
+
 settings-launcher-search-file-roots = Cartelle dell'indice file
     .description = Cartelle percorse dall'indice dei file; vuoto indicizza la cartella home
 
@@ -337,6 +340,16 @@ enum-launcher-search-provider-processes = Termina processo
 enum-launcher-search-provider-scripts = Comandi script
 enum-launcher-search-provider-shell = Comandi della shell
 enum-launcher-search-provider-web = Ricerca web
+enum-launcher-search-provider-passwords = Password
+enum-launcher-search-provider-verification-codes = Codici di verifica
+enum-launcher-search-provider-password-generator = Generatore di password
+enum-launcher-search-provider-bitwarden-send = Bitwarden Send
+enum-launcher-search-provider-browser-tabs = Schede del browser
+enum-launcher-fallback-web = Ricerca web
+enum-launcher-fallback-quicklinks = Link rapidi
+enum-launcher-fallback-files = File
+enum-launcher-fallback-mail = Posta
+enum-launcher-fallback-scripts = Comandi script
 
 ## Format placeholders
 

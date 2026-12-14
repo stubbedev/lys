@@ -1060,7 +1060,7 @@ func (s *shellStart) mount() {
 	if s.wall != nil && baseCtx.SetConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke), baseCtx.MIME)
 	}
-	stopLauncher, openLauncher := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused})
+	stopLauncher, openLauncher := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
 	s.down.add(stopLauncher)
 	if sess.GlobalShortcutsManager() != nil {
 		s.down.add(registerShellShortcuts(application.RegisterGlobalShortcut, shellShortcuts(openLauncher, func() {

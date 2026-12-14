@@ -97,12 +97,11 @@ func TestAFailedOpenStaysAndSaysWhy(t *testing.T) {
 		return nil
 	}}
 	open := i18n.T("launcher-action-open")
-	web := NewWeb(env, "", "https://search.example/?q={query}")
-	o := runAction(t, web.Actions(Entry{Data: "gopher://host/page"}), open)
+	o := runAction(t, webActions(env, "gopher://host/page"), open)
 	if f, ok := o.(Failed); !ok || !errors.Is(f.Err, refused) || f.Summary != i18n.T("launcher-no-terminal", i18n.Str("what", open)) {
 		t.Errorf("a refused open = %#v, want the panel kept open saying so, the error apart", o)
 	}
-	o = runAction(t, web.Actions(Entry{Data: "https://example.com/"}), open)
+	o = runAction(t, webActions(env, "https://example.com/"), open)
 	if _, closed := o.(Close); !closed {
 		t.Errorf("an open that worked = %#v, want the panel closed", o)
 	}

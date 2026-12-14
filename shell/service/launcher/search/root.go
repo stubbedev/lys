@@ -123,6 +123,13 @@ type Deps struct {
 	// Calculations keeps the calculator's answers used; nil keeps none and
 	// offers no Calculator History.
 	Calculations CalculatorHistory
+	// Keyring is the Secret Service's login collection; nil offers no
+	// passwords.
+	Keyring Keyring
+	// Bitwarden is what the vault's codes, the password generator and
+	// Bitwarden Send draw on; a nil Secrets offers none of them, nor the
+	// keyring's passwords.
+	Bitwarden BitwardenDeps
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -154,15 +161,17 @@ func rootEnv(getenv func(string) string, home string) xdg.Env {
 }
 
 // NewRoot builds the root level from the configuration: one provider per
-// enabled source, nothing loaded yet. A source whose directories neither
-// the configuration nor the environment names is left out, and logged.
+// enabled source, nothing loaded yet, and a scope for each source with
+// rows of its own, in the configured order. A source whose directories
+// neither the configuration nor the environment names is left out, and
+// logged.
 func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, home string) *Level {
 	has := func(p config.LauncherSearchProvider) bool { return slices.Contains(cfg.Providers, p) }
 	env := rootEnv(d.Getenv, home)
-	root := &Level{Placeholder: i18n.T("launcher-placeholder-search")}
+	r := &rootBuilder{level: &Level{Placeholder: i18n.T("launcher-placeholder-search")}, from: map[config.LauncherSearchProvider][]Provider{}}
 	add := func(p config.LauncherSearchProvider, make func() Provider) {
 		if has(p) {
-			root.Providers = append(root.Providers, make())
+			r.add(p, make())
 		}
 	}
 	add(config.SearchCalculator, func() Provider {
@@ -170,11 +179,11 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	})
 	if has(config.SearchWorldClock) && d.WorldZones != nil {
 		if zones := d.WorldZones(); len(zones) > 0 {
-			root.Providers = append(root.Providers, NewWorldClock(zones, d.Now))
+			r.add(config.SearchWorldClock, NewWorldClock(zones, d.Now))
 		}
 	}
 	if has(config.SearchWeather) && d.Weather.Forecasts != nil {
-		root.Providers = append(root.Providers, NewWeather(d.Weather))
+		r.add(config.SearchWeather, NewWeather(d.Weather))
 	}
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
 	add(config.SearchEncoding, func() Provider { return NewEncoding() })
@@ -182,28 +191,28 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchTimestamps, func() Provider { return NewTimestamps(d.Now) })
 	add(config.SearchColors, func() Provider { return NewColors(d.Background) })
 	if has(config.SearchGenerators) && d.Random != nil {
-		root.Providers = append(root.Providers, NewGenerators(d.Random))
+		r.add(config.SearchGenerators, NewGenerators(d.Random))
 	}
 	if has(config.SearchTextTransforms) {
 		var newest ClipboardText
 		if d.Clipboard != nil {
 			newest = NewestClipboardText(d.Clipboard)
 		}
-		root.Providers = append(root.Providers, NewTextTransforms(newest))
+		r.add(config.SearchTextTransforms, NewTextTransforms(newest))
 	}
 	if has(config.SearchTimers) && d.Timers != nil {
-		root.Providers = append(root.Providers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
+		r.add(config.SearchTimers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
 	}
 	var send SendByMail
 	if has(config.SearchMail) && d.Mail != nil {
 		send = NewSendByMail(*d.Mail)
-		root.Providers = append(root.Providers, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
+		r.add(config.SearchMail, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
 	}
 	if has(config.SearchCalendar) && d.Calendar != nil {
-		root.Providers = append(root.Providers, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now))
+		r.add(config.SearchCalendar, NewCalendar(d.Calendar, d.Env, d.Mail, d.Now))
 	}
 	if has(config.SearchContacts) && d.Contacts != nil {
-		root.Providers = append(root.Providers, NewContacts(d.Contacts, d.Mail, d.Env)...)
+		r.add(config.SearchContacts, NewContacts(d.Contacts, d.Mail, d.Env)...)
 	}
 	var keys []string
 	keep := func(key string, p source, spec keepSpec) Provider {
@@ -226,59 +235,59 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchCompositor, func() Provider { return NewCompositorCommands(d.Compositor.Commands) })
 	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power, d.SwitchUser) })
 	if has(config.SearchAudio) && d.Audio != nil {
-		root.Providers = append(root.Providers, NewAudio(d.Audio), NewVolumeAnswer(d.Audio))
+		r.add(config.SearchAudio, NewAudio(d.Audio), NewVolumeAnswer(d.Audio))
 	}
 	if has(config.SearchKeyboardLayouts) && d.Compositor.Layouts != nil {
-		root.Providers = append(root.Providers, NewKeyboardLayouts(d.Compositor.Layouts))
+		r.add(config.SearchKeyboardLayouts, NewKeyboardLayouts(d.Compositor.Layouts))
 	}
 	if has(config.SearchCaffeinate) && d.Inhibitor != nil {
-		root.Providers = append(root.Providers, NewCaffeinate(d.Inhibitor), NewCaffeinateAnswer(d.Inhibitor, d.Now))
+		r.add(config.SearchCaffeinate, NewCaffeinate(d.Inhibitor), NewCaffeinateAnswer(d.Inhibitor, d.Now))
 	}
 	if has(config.SearchToggles) && d.DND != nil {
-		root.Providers = append(root.Providers, NewDNDAnswer(d.DND, d.Now))
+		r.add(config.SearchToggles, NewDNDAnswer(d.DND, d.Now))
 	}
 	if has(config.SearchBrightness) {
-		root.Providers = append(root.Providers, NewBrightness(d.Display.Brightness, d.Display.KeyboardBacklight)...)
+		r.add(config.SearchBrightness, NewBrightness(d.Display.Brightness, d.Display.KeyboardBacklight)...)
 	}
 	if has(config.SearchNightLight) && d.Display.NightLight != nil {
-		root.Providers = append(root.Providers, NewNightLight(d.Display.NightLight))
+		r.add(config.SearchNightLight, NewNightLight(d.Display.NightLight))
 	}
 	if has(config.SearchAppearance) && d.Display.Appearance != nil {
-		root.Providers = append(root.Providers, NewAppearance(d.Display.Appearance))
+		r.add(config.SearchAppearance, NewAppearance(d.Display.Appearance))
 	}
 	if p := d.Power; has(config.SearchPower) && (p.Profiles != nil || p.Charge != nil) {
-		root.Providers = append(root.Providers, NewPower(p.Profiles, p.Charge))
+		r.add(config.SearchPower, NewPower(p.Profiles, p.Charge))
 	}
 	if p := d.Power; has(config.SearchBattery) && (p.Batteries != nil || p.SleepReports != nil) {
-		root.Providers = append(root.Providers, NewBattery(p.Batteries, p.SleepReports))
+		r.add(config.SearchBattery, NewBattery(p.Batteries, p.SleepReports))
 	}
 	if n := d.Network; has(config.SearchWifi) && n.Wifi != nil {
-		root.Providers = append(root.Providers, NewWifi(n.Wifi))
+		r.add(config.SearchWifi, NewWifi(n.Wifi))
 	}
 	if n := d.Network; has(config.SearchVPN) && n.VPNs != nil {
-		root.Providers = append(root.Providers, NewVPN(n.VPNs))
+		r.add(config.SearchVPN, NewVPN(n.VPNs))
 	}
 	if n := d.Network; has(config.SearchIPAddress) && n.Addresses != nil {
-		root.Providers = append(root.Providers, NewIPAddress(n.Addresses, n.Public))
+		r.add(config.SearchIPAddress, NewIPAddress(n.Addresses, n.Public))
 	}
 	if has(config.SearchBluetooth) && d.Bluetooth != nil {
-		root.Providers = append(root.Providers, NewBluetooth(d.Bluetooth))
+		r.add(config.SearchBluetooth, NewBluetooth(d.Bluetooth))
 	}
 	if h := d.Notifications; has(config.SearchNotifications) && h != nil {
-		root.Providers = append(root.Providers, keep("notifications", wholeSource(NewNotifications(h)), keepSpec{changes: h.Changes}))
+		r.add(config.SearchNotifications, keep("notifications", wholeSource(NewNotifications(h)), keepSpec{changes: h.Changes}))
 	}
 	if has(config.SearchTray) && d.Tray != nil {
-		root.Providers = append(root.Providers, NewTray(d.Tray))
+		r.add(config.SearchTray, NewTray(d.Tray))
 	}
 	if has(config.SearchDrives) && d.Drives != nil {
-		root.Providers = append(root.Providers, NewDrives(d.Drives, d.Env))
+		r.add(config.SearchDrives, NewDrives(d.Drives, d.Env))
 	}
 	if has(config.SearchTrash) && d.Trash != nil {
-		root.Providers = append(root.Providers, NewTrash(d.Trash))
+		r.add(config.SearchTrash, NewTrash(d.Trash))
 	}
 	if has(config.SearchProjects) && d.Files != nil {
 		key := fmt.Sprintf("projects\x00%p\x00%s", d.Files, home)
-		root.Providers = append(root.Providers, keep(key, stagedSource(NewProjects(d.Env, d.Files, home, d.Getenv)), keepSpec{changes: d.Files.Changes}))
+		r.add(config.SearchProjects, keep(key, stagedSource(NewProjects(d.Env, d.Files, home, d.Getenv)), keepSpec{changes: d.Files.Changes}))
 	}
 	if c := d.Captures; has(config.SearchCaptures) && len(c.Dirs) > 0 && c.Files != nil {
 		paths := make([]string, len(c.Dirs))
@@ -286,18 +295,36 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			paths[i] = dir.Path
 		}
 		key := fmt.Sprintf("captures\x00%s\x00%t", strings.Join(paths, "\x00"), send != nil)
-		root.Providers = append(root.Providers, keep(key, wholeSource(NewCaptures(c.Dirs, c.Files, d.Env, send)), keepSpec{watch: filesAt(paths)}))
+		r.add(config.SearchCaptures, keep(key, wholeSource(NewCaptures(c.Dirs, c.Files, d.Env, send)), keepSpec{watch: filesAt(paths)}))
+	}
+	if b := d.Bitwarden; b.Secrets != nil {
+		if has(config.SearchPasswords) && d.Keyring != nil {
+			r.add(config.SearchPasswords, NewPasswords(d.Keyring, b.Secrets))
+		}
+		if has(config.SearchVerificationCodes) && b.Vault != nil {
+			r.add(config.SearchVerificationCodes, NewVerificationCodes(b))
+		}
+		if has(config.SearchPasswordGenerator) && b.Presets != nil {
+			r.add(config.SearchPasswordGenerator, NewPasswordGenerator(b))
+		}
+		if has(config.SearchBitwardenSend) && b.Vault != nil {
+			r.add(config.SearchBitwardenSend, NewBitwardenSend(b))
+		}
 	}
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
-	if has(config.SearchScripts) {
+	var scripts *Scripts
+	if has(config.SearchScripts) || slices.Contains(cfg.Fallbacks, config.FallbackScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
 			log.Printf("launcher: no scripts: %v", err)
 		} else {
-			root.Providers = append(root.Providers, keep("scripts\x00"+dir, wholeSource(NewScripts(d.Env, dir)), keepSpec{watch: filesAt([]string{dir})}))
+			scripts = NewScripts(d.Env, dir)
 		}
 	}
+	if has(config.SearchScripts) && scripts != nil {
+		r.add(config.SearchScripts, keep("scripts\x00"+scripts.dir, wholeSource(scripts), keepSpec{watch: filesAt([]string{scripts.dir})}))
+	}
 	if has(config.SearchSettings) && d.SettingsPages != nil {
-		root.Providers = append(root.Providers, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
+		r.add(config.SearchSettings, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
 	}
 	if has(config.SearchFiles) && d.Files != nil {
 		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send}
@@ -305,13 +332,13 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			fc.Hash = FileHashActions
 		}
 		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil)
-		root.Providers = append(root.Providers, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
+		r.add(config.SearchFiles, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
 	}
 	var clipboard *Clipboard
 	if has(config.SearchClipboard) && d.Clipboard != nil {
 		clipboard = NewClipboard(d.Clipboard, cfg.Previews)
 		clipboard.send = send
-		root.Providers = append(root.Providers, clipboard)
+		r.add(config.SearchClipboard, clipboard)
 	}
 	add(config.SearchEmoji, func() Provider {
 		return keep(fmt.Sprintf("emoji\x00%d", d.SkinTone), wholeSource(NewEmoji(d.Emoji, d.SkinTone, d.SetSkinTone)), keepSpec{})
@@ -322,14 +349,14 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		load     func(ctx context.Context) []Control
 	}{{config.SearchToggles, d.Toggles}, {config.SearchMedia, d.Media}, {config.SearchCapture, d.Capture}} {
 		if has(group.provider) && group.load != nil {
-			root.Providers = append(root.Providers, NewControls(group.load))
+			r.add(group.provider, NewControls(group.load))
 		}
 	}
 	if has(config.SearchSystemInfo) && d.Machine != nil {
-		root.Providers = append(root.Providers, NewSystemInfo(*d.Machine, procDir, func() *Level { return processesLevel(d.Getenv) }))
+		r.add(config.SearchSystemInfo, NewSystemInfo(*d.Machine, procDir, func() *Level { return processesLevel(d.Getenv) }))
 	}
 	if has(config.SearchUserServices) && d.UserUnits != nil {
-		root.Providers = append(root.Providers, NewUserServices(d.UserUnits, d.PausedUnits, d.Env))
+		r.add(config.SearchUserServices, NewUserServices(d.UserUnits, d.PausedUnits, d.Env))
 	}
 	levels := PickerLevels{}
 	if has(config.SearchProcesses) {
@@ -340,12 +367,15 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	if d.Browser != nil {
 		if has(config.SearchBookmarks) {
-			root.Providers = append(root.Providers, NewBookmarks(d.Env, d.Browser))
+			r.add(config.SearchBookmarks, NewBookmarks(d.Env, d.Browser))
 			levels.Bookmarks = func() *Level { return bookmarksLevel(d.Env, d.Browser) }
 		}
 		if has(config.SearchVisited) {
-			root.Providers = append(root.Providers, NewVisitedPages(d.Env, d.Browser, has(config.SearchBookmarks)))
+			r.add(config.SearchVisited, NewVisitedPages(d.Env, d.Browser, has(config.SearchBookmarks)))
 			levels.Visited = func() *Level { return visitedLevel(d.Env, d.Browser) }
+		}
+		if has(config.SearchBrowserTabs) && d.Compositor.Windows != nil {
+			r.add(config.SearchBrowserTabs, NewBrowserTabs(d.Env, d.Browser, d.Compositor.Windows))
 		}
 	}
 	if has(config.SearchEmoji) {
@@ -358,13 +388,59 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		levels.Vault = func() *Level { return ModeLevel(d.Vault(), i18n.T("launcher-picker-vault")) }
 	}
 	if pickers := NewPickers(clipboard, levels); len(pickers.items) > 0 {
-		root.Providers = append(root.Providers, pickers)
+		r.level.Providers = append(r.level.Providers, pickers)
 	}
-	add(config.SearchWeb, func() Provider { return NewWeb(d.Env, cfg.WebEngine, cfg.WebURL) })
+	r.level.Scopes = r.scopes(cfg.Providers)
+	if has(config.SearchWeb) {
+		fc := FallbacksConfig{
+			Env: d.Env, Order: cfg.Fallbacks, Web: NewWeb(cfg.WebEngine, cfg.WebURL), Quicklinks: cfg.Quicklinks,
+			Narrows: func(source config.LauncherSearchProvider) bool { return scopeOf(r.level.Scopes, source) != nil },
+		}
+		var fallbacks Provider = NewFallbacks(fc)
+		if slices.Contains(cfg.Fallbacks, config.FallbackScripts) && scripts != nil {
+			fc.Scripts = scripts
+			fallbacks = keep("fallback-scripts\x00"+scripts.dir, wholeSource(NewFallbacks(fc)), keepSpec{watch: filesAt([]string{scripts.dir})})
+		}
+		r.add(config.SearchWeb, fallbacks)
+	}
 	if d.Sources != nil {
 		d.Sources.retain(keys)
 	}
-	return root
+	return r.level
+}
+
+// rootBuilder collects the root's providers and the source each came
+// from.
+type rootBuilder struct {
+	level *Level
+	from  map[config.LauncherSearchProvider][]Provider
+}
+
+// add adds providers of source.
+func (r *rootBuilder) add(source config.LauncherSearchProvider, providers ...Provider) {
+	r.level.Providers = append(r.level.Providers, providers...)
+	r.from[source] = append(r.from[source], providers...)
+}
+
+// scopes are the sources added with rows of their own, in order, each
+// titled as the settings name it: one that only answers (the
+// calculator) has nothing to narrow to.
+func (r *rootBuilder) scopes(order []config.LauncherSearchProvider) []Scope {
+	var out []Scope
+	for _, source := range order {
+		providers := r.from[source]
+		if !slices.ContainsFunc(providers, listsRows) {
+			continue
+		}
+		out = append(out, Scope{Source: source, Title: SourceTitle(source), Providers: providers})
+	}
+	return out
+}
+
+// listsRows reports a provider with rows under a heading of their own.
+func listsRows(p Provider) bool {
+	s := p.Spec().Section
+	return s != SectionAnswer && s != SectionNone
 }
 
 // commandsDir is where the scripts are: the configured directory, else

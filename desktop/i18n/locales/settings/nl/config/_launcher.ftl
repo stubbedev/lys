@@ -237,6 +237,9 @@ settings-launcher-search-web-engine = Naam webzoekmachine
 settings-launcher-search-web-url = URL webzoekmachine
     .description = De URL, met {"{"}query{"}"} waar de zoekopdracht komt
 
+settings-launcher-search-fallbacks = Uitwijkzoekopdrachten
+    .description = Wat de lijst afsluit om elders te zoeken, in deze volgorde: allemaal als niets overeenkomt of de zoekopdracht lang is, anders de eerste
+
 settings-launcher-search-file-roots = Mappen bestandsindex
     .description = Mappen die de bestandsindex doorloopt; leeg indexeert de persoonlijke map
 
@@ -329,6 +332,16 @@ enum-launcher-search-provider-processes = Proces beëindigen
 enum-launcher-search-provider-scripts = Scriptopdrachten
 enum-launcher-search-provider-shell = Shell-opdrachten
 enum-launcher-search-provider-web = Op het web zoeken
+enum-launcher-search-provider-passwords = Wachtwoorden
+enum-launcher-search-provider-verification-codes = Verificatiecodes
+enum-launcher-search-provider-password-generator = Wachtwoordgenerator
+enum-launcher-search-provider-bitwarden-send = Bitwarden Send
+enum-launcher-search-provider-browser-tabs = Browsertabbladen
+enum-launcher-fallback-web = Op het web zoeken
+enum-launcher-fallback-quicklinks = Snelkoppelingen
+enum-launcher-fallback-files = Bestanden
+enum-launcher-fallback-mail = E-mail
+enum-launcher-fallback-scripts = Scriptopdrachten
 
 settings-launcher-drun-display-format-placeholder-name = Toepassingsnaam
 

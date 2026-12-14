@@ -277,37 +277,44 @@ func (f *Files) Actions(e Entry) []Action {
 }
 
 // openWith is Open With…: a level of the apps that open path, read as
-// it is chosen.
+// it opens.
 func (f *Files) openWith(path string) Action {
 	title := i18n.T("launcher-action-open-with")
+	there := func() Outcome { return pathGone(path) }
 	return Action{Title: title, Icon: "ld-app-window-symbolic", Run: func(context.Context) Outcome {
-		if gone := pathGone(path); gone != nil {
+		if gone := there(); gone != nil {
 			return gone
 		}
 		apps, err := f.env.FileApps(path)
 		if err != nil {
 			return failed(title, err)
 		}
-		name := filepath.Base(path)
-		if len(apps) == 0 {
-			return Stay{Message: i18n.T("launcher-open-with-none", i18n.Str("name", name))}
-		}
-		entries := make([]Entry, len(apps))
-		for i, app := range apps {
-			entries[i] = Entry{ID: strconv.Itoa(i), Title: app.Name, Icon: appIcon(app.Icon, appFallbackIcon), Data: Action{
-				Title: app.Name, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
-					if gone := pathGone(path); gone != nil {
-						return gone
-					}
-					if err := app.Open(); err != nil {
-						return failed(app.Name, err)
-					}
-					return Close{}
-				},
-			}}
-		}
-		return Push{Level: &Level{Title: name, Placeholder: title, Providers: []Provider{&fixedProvider{entries: entries}}}}
+		return appsLevel(title, filepath.Base(path), apps, there)
 	}}
+}
+
+// appsLevel is a level of apps to open what is called name with, titled
+// title; gone says it has gone (nil while it is there) before an app is
+// started. No apps stays, saying so.
+func appsLevel(title, name string, apps []FileApp, gone func() Outcome) Outcome {
+	if len(apps) == 0 {
+		return Stay{Message: i18n.T("launcher-open-with-none", i18n.Str("name", name))}
+	}
+	entries := make([]Entry, len(apps))
+	for i, app := range apps {
+		entries[i] = Entry{ID: strconv.Itoa(i), Title: app.Name, Icon: appIcon(app.Icon, appFallbackIcon), Data: Action{
+			Title: app.Name, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+				if o := gone(); o != nil {
+					return o
+				}
+				if err := app.Open(); err != nil {
+					return failed(app.Name, err)
+				}
+				return Close{}
+			},
+		}}
+	}
+	return Push{Level: &Level{Title: name, Placeholder: title, Providers: []Provider{&fixedProvider{entries: entries}}}}
 }
 
 // Markable implements Marker: a file, not a folder, while files can be

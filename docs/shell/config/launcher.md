@@ -156,9 +156,14 @@ launcher:
       - emoji
       - characters
       - vault
+      - passwords
+      - verification-codes
+      - password-generator
+      - bitwarden-send
       - links
       - browser-bookmarks
       - browser-history
+      - browser-tabs
       - quick-toggles
       - audio
       - keyboard-layouts
@@ -195,6 +200,8 @@ launcher:
       - web
     web-engine: DuckDuckGo
     web-url: https://duckduckgo.com/?q={query}
+    fallbacks:
+      - web
     file-roots: []
     file-exclude: []
     commands-dir: ""
