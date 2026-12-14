@@ -94,6 +94,31 @@ func TestCaretDoesNotBlinkUnderReducedMotion(t *testing.T) {
 	}
 }
 
+// A field focused before its tree has a host, as a popover's search
+// entry is while its surface is still to be configured, keeps its caret
+// solid once the tree lands on a clock under reduced motion.
+func TestCaretFocusedBeforeHostingDoesNotBlinkUnderReducedMotion(t *testing.T) {
+	clock := pinAnimClock(t)
+	clock.clock.SetMotion(anim.MotionReduced)
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
+	root := NewBox(Column, 0, 0)
+	root.Append(e, false)
+	SizeWithin(root, Size{W: 160, H: 40})
+	root.Arrange(render.Rect{W: 160, H: 40})
+	if err := (&Router{Root: root}).SetFocus(e); err != nil {
+		t.Fatal(err)
+	}
+	clock.host(t, root)
+	AttachAnimations(clock.clock)
+	clock.drive()
+	if e.blink.flips != 0 || e.blink.hidden {
+		t.Errorf("the caret flipped %d times once hosted under reduced motion, want it solid", e.blink.flips)
+	}
+	if clock.scheduled() {
+		t.Error("the blink still holds the clock under reduced motion")
+	}
+}
+
 // Clicking moves the caret and repaints it where it was and where it
 // is, nothing more; a drag repaints the rows its selection covers
 // (#400).

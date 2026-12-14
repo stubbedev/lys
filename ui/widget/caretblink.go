@@ -54,9 +54,10 @@ func (b *CaretBlink) Hidden() bool { return b.hidden }
 // Restart shows the caret solid and runs the blink: every half cycle until
 // the timeout, the phase flips and the bound repaint damages the caret. Typing
 // only moves the next flip, so a keystroke launches nothing. Reduced motion
-// keeps the caret solid.
+// keeps the caret solid, read as the blink restarts and again at every flip,
+// since a field focused before its tree is hosted has no clock to ask yet.
 func (b *CaretBlink) Restart() {
-	if !anim.MotionOf(b.owner).Travels() {
+	if !b.travels() {
 		b.Stop()
 		return
 	}
@@ -65,7 +66,13 @@ func (b *CaretBlink) Restart() {
 	b.flip.Restart(caretBlinkHalf)
 }
 
+func (b *CaretBlink) travels() bool { return anim.MotionOf(b.owner).Travels() }
+
 func (b *CaretBlink) flipped() {
+	if !b.travels() {
+		b.solid()
+		return
+	}
 	b.flips++
 	b.hidden = !b.hidden
 	b.dirty()
