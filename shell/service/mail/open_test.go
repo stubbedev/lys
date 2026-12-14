@@ -92,7 +92,7 @@ func TestANotificationThatCannotOpenIsLogged(t *testing.T) {
 
 func TestOpenNamesTheMessageAndKeepsWhyItFailed(t *testing.T) {
 	b := twoAccounts()
-	svc := New(notifyConfig(), b, nil)
+	svc := New(notifyConfig(), b, nil, nil)
 	ctx := context.Background()
 	if err := svc.Open(ctx, 7, "tok"); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestQuickLookOnANotificationShowsItsBurstInTheNotificationsOrder(t *testing
 	b := twoAccounts()
 	notifier := &fakeNotifier{presses: map[string]press{"bob@example.org": {notifymodel.LookActionID, ""}}}
 	looked := make(chan string, 1)
-	svc := New(notifyConfig(), b, notifier)
+	svc := New(notifyConfig(), b, notifier, nil)
 	notifier.answerTo(svc)
 	svc.LookWith(func(burst []mailapi.Summary, at int) {
 		ids := make([]int64, len(burst))
@@ -164,7 +164,7 @@ func lookedAt(svc *Service) <-chan string {
 func TestAPressOnANotificationFromBeforeARestartIsAnswered(t *testing.T) {
 	b := twoAccounts()
 	b.envelopes = map[int64]mailapi.Envelope{7: {ID: 7, Subject: "Lunch", From: mailapi.Address{Name: "Alice"}}}
-	svc := New(notifyConfig(), b, nil)
+	svc := New(notifyConfig(), b, nil, nil)
 	looked := lookedAt(svc)
 	svc.Pressed(refOf(7), notifymodel.LookActionID, "")
 	if got := waittest.For(t, looked, "the Quick Look"); got != "[7 Lunch] at 0" {
@@ -208,7 +208,7 @@ func TestAPressNoMailNotificationOffersIsLoggedAndDoesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			logged := logtest.Capture(t)
 			b := twoAccounts()
-			svc := New(notifyConfig(), b, nil)
+			svc := New(notifyConfig(), b, nil, nil)
 			svc.Pressed(c.ref, c.key, "")
 			waittest.Until(t, func() bool { return strings.Contains(logged.String(), c.want) }, "the logged refusal")
 			if opened, marked, archived := b.acts(); len(opened)+len(marked)+len(archived) != 0 {

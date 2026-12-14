@@ -116,6 +116,12 @@ type Notifier interface {
 	Offer(ctx context.Context, n Note) error
 }
 
+// Contacts is the address book new-mail notifications name senders
+// from: NameOf is the name of the contact holding addr, false for none.
+type Contacts interface {
+	NameOf(ctx context.Context, addr string) (string, bool, error)
+}
+
 // AccountUnread is one counted account: its name and icon, and the unread
 // messages of its counted folders, or Err, why they cannot be counted.
 // Peek is the newest of those messages, newest first and at most
@@ -195,6 +201,7 @@ type Service struct {
 	cfg      config.MailConfig
 	backend  Backend
 	notifier Notifier
+	contacts Contacts
 	messages *i18n.Loader
 
 	mu       sync.Mutex
@@ -205,9 +212,10 @@ type Service struct {
 	ticks    *feed.Tick
 }
 
-// New builds a service; Run starts it. A nil notifier never notifies.
-func New(cfg config.MailConfig, backend Backend, notifier Notifier) *Service {
-	return &Service{cfg: cfg, backend: backend, notifier: notifier, messages: i18n.Shell(), ticks: feed.NewTick()}
+// New builds a service; Run starts it. A nil notifier never notifies;
+// nil contacts name each sender as their message does.
+func New(cfg config.MailConfig, backend Backend, notifier Notifier, contacts Contacts) *Service {
+	return &Service{cfg: cfg, backend: backend, notifier: notifier, contacts: contacts, messages: i18n.Shell(), ticks: feed.NewTick()}
 }
 
 // State is the latest counts.
@@ -481,7 +489,7 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 	if at < 0 {
 		return
 	}
-	items := s.batch(account, ev.Messages, total)
+	items := s.named(ctx, s.batch(account, ev.Messages, total))
 	burst := make([]mailapi.Summary, 0, len(items))
 	for _, item := range items {
 		if item.message != 0 {
@@ -648,6 +656,31 @@ func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint3
 		})
 	}
 	return out
+}
+
+// named is items, each message's sender named as the contact holding
+// their address calls them. An address no contact holds, or a book that
+// cannot be read, keeps the name the message gives, and the failure is
+// logged.
+func (s *Service) named(ctx context.Context, items []arrival) []arrival {
+	if s.contacts == nil {
+		return items
+	}
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	for i, item := range items {
+		if item.message == 0 {
+			continue
+		}
+		name, ok, err := s.contacts.NameOf(call, item.summary.FromAddr)
+		if err != nil {
+			log.Printf("mail: name the sender %s from the contacts: %v", item.summary.FromAddr, err)
+		}
+		if ok && name != "" {
+			items[i].sender = name
+		}
+	}
+	return items
 }
 
 func renderNotification(format string, m arrival) string {

@@ -206,7 +206,7 @@ func twoAccounts() *fakeBackend {
 
 func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier Notifier) (*Service, <-chan struct{}) {
 	t.Helper()
-	svc := New(cfg, b, notifier)
+	svc := New(cfg, b, notifier, nil)
 	if f, ok := notifier.(*fakeNotifier); ok {
 		f.answerTo(svc)
 	}
@@ -430,6 +430,54 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	}
 }
 
+// fakeContacts names the addresses it holds, case ignored, and fails
+// with err.
+type fakeContacts struct {
+	names map[string]string
+	err   error
+}
+
+func (c fakeContacts) NameOf(_ context.Context, addr string) (string, bool, error) {
+	name, ok := c.names[strings.ToLower(addr)]
+	return name, ok, c.err
+}
+
+// A sender the contacts hold is named as they call them; one they do
+// not, or contacts that cannot be read, keep the name the message gives.
+func TestNewMailNamesTheSenderAsTheContactsCallThem(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		contacts fakeContacts
+		want     []string
+	}{
+		{"held", fakeContacts{names: map[string]string{"bob@example.org": "Robert Builder"}}, []string{"Alice", "Robert Builder"}},
+		{"not held", fakeContacts{names: map[string]string{}}, []string{"Alice", "Bob@Example.org"}},
+		{"unreadable", fakeContacts{err: errors.New("address book down")}, []string{"Alice", "Bob@Example.org"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := twoAccounts()
+			notifier := &fakeNotifier{}
+			cfg := notifyConfig()
+			cfg.NotifySummary = "{{ sender }}"
+			svc := New(cfg, b, notifier, c.contacts)
+			notifier.answerTo(svc)
+			run(t, svc)
+			b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{
+				{ID: 3, Date: 200, FromName: "Alice", FromAddr: "alice@example.org", Subject: "Lunch"},
+				{ID: 4, Date: 100, FromAddr: "Bob@Example.org", Subject: "Build"},
+			}})
+			waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
+			got := make([]string, 0, 2)
+			for _, n := range notifier.all() {
+				got = append(got, n.Summary)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("senders %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestNotifyOffStaysQuiet(t *testing.T) {
 	b := twoAccounts()
 	notifier := &fakeNotifier{}
@@ -469,7 +517,7 @@ func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
 }
 
 func TestBatchOrdersNewestFirst(t *testing.T) {
-	svc := New(notifyConfig(), &fakeBackend{}, nil)
+	svc := New(notifyConfig(), &fakeBackend{}, nil, nil)
 	got := svc.batch(tracked{name: "Work", icon: "i"}, []mailapi.Summary{message(1, 5, "old", "a"), message(2, 9, "new", "b"), message(3, 7, "mid", "c")}, 3)
 	var order []string
 	for _, m := range got {
@@ -538,7 +586,7 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		svc := New(notifyConfig(), &fakeBackend{}, nil)
+		svc := New(notifyConfig(), &fakeBackend{}, nil, nil)
 		svc.messages = messages
 		burst := make([]mailapi.Summary, notifyMax-1+c.more)
 		got := svc.batch(tracked{name: "Work"}, burst, c.total)
@@ -551,7 +599,7 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 			t.Errorf("%s %d/%d: notified %q from %q, want %q from Work", c.lang, c.more, c.total, body, last.sender, c.body)
 		}
 	}
-	svc := New(notifyConfig(), &fakeBackend{}, nil)
+	svc := New(notifyConfig(), &fakeBackend{}, nil, nil)
 	if got := svc.batch(tracked{name: "Work"}, make([]mailapi.Summary, notifyMax), 9); len(got) != notifyMax || got[notifyMax-1].sender == "Work" {
 		t.Errorf("a burst of exactly notifyMax = %+v, want every message shown", got)
 	}
@@ -559,7 +607,7 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 
 func TestTheServiceIsReachableOnlyWhileItReadsLysMail(t *testing.T) {
 	b := twoAccounts()
-	unstarted := New(config.DefaultsMail(), b, nil)
+	unstarted := New(config.DefaultsMail(), b, nil, nil)
 	if unstarted.Reachable() {
 		t.Fatal("a service that read nothing is reachable")
 	}

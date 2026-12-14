@@ -34,7 +34,11 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 	}
 	bus := mail.NewBus(conn)
 	var svc *mail.Service
-	svc = mail.New(ctx.Config.Mail, bus, mailNotifier(ctx.Notifications, desktopnotify.NewSender(conn), func(ref, key, token string) { svc.Pressed(ref, key, token) }))
+	var names mail.Contacts
+	if ctx.Contacts != nil {
+		names = ctx.Contacts
+	}
+	svc = mail.New(ctx.Config.Mail, bus, mailNotifier(ctx.Notifications, desktopnotify.NewSender(conn), func(ref, key, token string) { svc.Pressed(ref, key, token) }), names)
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)

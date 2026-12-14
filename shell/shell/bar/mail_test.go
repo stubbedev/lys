@@ -149,7 +149,7 @@ func seededMailWith(t *testing.T, cfg config.MailConfig, backend staticMail) *ma
 func liveMailService(t *testing.T, cfg config.MailConfig, st staticMail) (*mail.Service, *liveMail) {
 	t.Helper()
 	backend := &liveMail{st: st, acted: make(chan string, 4)}
-	svc := mail.New(cfg, backend, nil)
+	svc := mail.New(cfg, backend, nil, nil)
 	ticks, stop := svc.Subscribe()
 	defer stop()
 	ctx, cancel := context.WithCancel(context.Background())
