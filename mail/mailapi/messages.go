@@ -128,6 +128,14 @@ func (c Client) Search(ctx context.Context, terms string, before int64, limit ui
 	return c.summaries(ctx, fmt.Sprintf("search %q before message %d", terms, before), "Search", terms, before, limit)
 }
 
+func (c Client) Addresses(ctx context.Context, terms string, limit uint32) ([]Address, error) {
+	var out []Address
+	if err := c.obj.CallWithContext(ctx, Interface+".Addresses", 0, terms, limit).Store(&out); err != nil {
+		return nil, fmt.Errorf("%s: %d addresses matching %q: %w", BusName, limit, terms, err)
+	}
+	return out, nil
+}
+
 func (c Client) Delete(ctx context.Context, ids []int64) error {
 	if err := c.obj.CallWithContext(ctx, Interface+".Delete", 0, ids).Err; err != nil {
 		return fmt.Errorf("%s: delete messages %v: %w", BusName, ids, err)

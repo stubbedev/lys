@@ -265,12 +265,14 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		t.Fatalf("engine calls %+v, want %+v", calls, want)
 	}
 	for name, call := range map[string]func() error{
-		"no role":      func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, ""); return err },
-		"bad role":     func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, "spam"); return err },
-		"no folder":    func() error { _, err := c.Move(ctx, []int64{int64(f.ids[0])}, ""); return err },
-		"no messages":  func() error { return c.Flag(ctx, nil, true) },
-		"empty search": func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
-		"search limit": func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
+		"no role":            func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"bad role":           func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, "spam"); return err },
+		"no folder":          func() error { _, err := c.Move(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"no messages":        func() error { return c.Flag(ctx, nil, true) },
+		"empty search":       func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
+		"search limit":       func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
+		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
+		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
 	} {
 		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
@@ -295,5 +297,22 @@ func TestSearchFindsMessagesNewestFirstAndPagesBeforeAnID(t *testing.T) {
 	}
 	if none, err := c.Search(ctx, "absent", 0, 3); err != nil || len(none) != 0 {
 		t.Fatalf("a search that finds nothing: %v %v", none, err)
+	}
+}
+
+func TestAddressesAreTheStoresSendersAndRecipientsMatchingAPrefix(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	got, err := c.Addresses(ctx, "gr", 5)
+	if want := []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("gr: %+v %v, want %+v", got, err, want)
+	}
+	all, err := c.Addresses(ctx, "", 5)
+	if err != nil || len(all) != 2 || all[0].Addr != "grace@navy.example" {
+		t.Fatalf("every address: %+v %v, want the sender before the recipient", all, err)
+	}
+	if none, err := c.Addresses(ctx, "zed", 5); err != nil || len(none) != 0 {
+		t.Fatalf("zed: %+v %v", none, err)
 	}
 }

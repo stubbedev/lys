@@ -142,7 +142,7 @@ func migrate(db *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
 		}
-		if _, err := tx.Exec(migrations[v]); err != nil {
+		if err := migrations[v].apply(tx); err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("migrate to schema version %d: %w", v+1, err)
 		}
@@ -481,6 +481,9 @@ func addMessage(ctx context.Context, tx *sql.Tx, f Folder, m NewMessage) (Messag
 	sender := strings.TrimSpace(e.From.Name + " " + e.From.Addr)
 	if _, err := tx.ExecContext(ctx, messageTextSQL, id, sender, e.Subject, m.Text); err != nil {
 		return 0, fmt.Errorf("index the text: %w", err)
+	}
+	if err := recordAddresses(ctx, tx, f.Account, messageKey(id, e.MessageID), sightings(f.Role, e.From, e.Recipients)); err != nil {
+		return 0, err
 	}
 	return id, nil
 }

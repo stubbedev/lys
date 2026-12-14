@@ -489,6 +489,7 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Move":              "axs->a(xs)",
 		"MoveTo":            "axs->a(xs)",
 		"Search":            "sxu->a(xxxssssas)",
+		"Addresses":         "su->a(ss)",
 		"MarkRead":          "axb->",
 		"Archive":           "ax->",
 		"Delete":            "ax->",

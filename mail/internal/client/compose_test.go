@@ -574,3 +574,37 @@ func TestAMailtoSeedsTheMessage(t *testing.T) {
 		t.Fatalf("from a mailto: to %q cc %q subject %q text %q", to, cc, subject, text)
 	}
 }
+
+func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
+	if err := f.record("Addresses %s", terms); err != nil {
+		return nil, err
+	}
+	var out []mailapi.Address
+	for _, a := range []mailapi.Address{{Name: "Grace Hopper", Addr: "grace@navy.example"}, {Name: "Greta", Addr: "greta@example.org"}} {
+		if strings.HasPrefix(strings.ToLower(a.Name), strings.ToLower(terms)) && len(out) < int(limit) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func TestARecipientCompletesFromTheStoresAddresses(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	_, m := hs.window(t)
+	hs.do(func() { m.to.SetText("alan@example.net, gr") })
+	var got []string
+	hs.do(func() { got = m.to.Completion(m.to.Text()) })
+	if want := []string{"alan@example.net, Grace Hopper <grace@navy.example>", "alan@example.net, Greta <greta@example.org>"}; !slices.Equal(got, want) {
+		t.Fatalf("completions %q, want %q", got, want)
+	}
+	hs.do(func() { m.cc.SetText("zed") })
+	hs.do(func() { got = m.cc.Completion(m.cc.Text()) })
+	if len(got) != 0 {
+		t.Fatalf("an address the store lacks completed to %q", got)
+	}
+	if got := m.bcc.Completion(" , "); got != nil {
+		t.Fatalf("no term completed to %q", got)
+	}
+}

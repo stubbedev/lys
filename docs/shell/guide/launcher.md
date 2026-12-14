@@ -129,7 +129,9 @@ A message row shows its subject over its sender and date, and `Unread` at its en
 
 The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **Reply All**, **Forward**, **Archive**, **Move to Trash**, **Mark as Read** or **Mark as Unread**, **Flag** or **Remove Flag**, and **Attachments**, which lists the message's attachments with their sizes: `Enter` opens one in its default app, `Space` shows it in Quick Look. Archiving, moving, marking and flagging keep the panel open and show a toast whose **Undo** takes it back. A message deleted after it was listed says that it no longer exists instead of opening nothing; a mail client that cannot start says so in a toast.
 
-**Compose Mail** opens a new message. A typed address, as `ada@example.org` or `Ada <ada@example.org>`, or a `mailto:` link offers **Write to** it.
+**Compose Mail** asks whom to write to. **New Message** writes to no one yet; typing completes the recipient from the addresses lys-mail holds, those you write to most first, matched on the start of a name, an address, its domain or a word of them, once the field has stood still for a moment. `Enter` on a row, or on the typed text when no row is selected, opens the new message. Anywhere in the launcher a typed address, as `ada@example.org` or `Ada <ada@example.org>`, or a `mailto:` link offers **Write to** it.
+
+lys-mail-client's **To**, **Cc** and **Bcc** fields complete the same way: the address being typed after the last comma lists the matching addresses under the field.
 
 A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑), across as many searches as it takes, and the actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
 

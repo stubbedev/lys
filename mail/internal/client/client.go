@@ -49,6 +49,7 @@ type Mail interface {
 	Send(ctx context.Context, d mailapi.Draft) ([]string, error)
 	SaveDraft(ctx context.Context, d mailapi.Draft) (mailapi.Saved, error)
 	Draft(ctx context.Context, id int64) (mailapi.Resumed, error)
+	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 }
 
 type Confirmation struct {

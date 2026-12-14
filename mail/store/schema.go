@@ -1,7 +1,17 @@
 package store
 
-var migrations = []string{
-	`CREATE TABLE accounts (
+import (
+	"context"
+	"database/sql"
+)
+
+type migration struct {
+	schema string
+	fill   func(ctx context.Context, tx *sql.Tx) error
+}
+
+var migrations = []migration{
+	{schema: `CREATE TABLE accounts (
 		id INTEGER PRIMARY KEY,
 		name TEXT NOT NULL
 	) STRICT;
@@ -79,7 +89,62 @@ var migrations = []string{
 	CREATE TRIGGER messages_text_delete AFTER DELETE ON messages
 	BEGIN
 		DELETE FROM message_text WHERE rowid = OLD.id;
-	END;`,
-	`CREATE INDEX messages_by_message_id ON messages (message_id);`,
-	`ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '';`,
+	END;`},
+	{schema: `CREATE INDEX messages_by_message_id ON messages (message_id);`},
+	{schema: `ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '';`},
+	{schema: `CREATE TABLE addresses (
+		id INTEGER PRIMARY KEY,
+		addr TEXT NOT NULL,
+		name TEXT NOT NULL,
+		sent INTEGER NOT NULL DEFAULT 0 CHECK (sent >= 0),
+		received INTEGER NOT NULL DEFAULT 0 CHECK (received >= 0)
+	) STRICT;
+	CREATE UNIQUE INDEX addresses_by_addr ON addresses (addr);
+	CREATE INDEX addresses_by_rank ON addresses (sent DESC, received DESC, id);
+
+	CREATE TABLE address_uses (
+		address INTEGER NOT NULL REFERENCES addresses (id) ON DELETE CASCADE,
+		message TEXT NOT NULL,
+		account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+		use INTEGER NOT NULL,
+		PRIMARY KEY (address, message)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX address_uses_by_account ON address_uses (account);
+
+	CREATE TABLE address_keys (
+		address INTEGER NOT NULL REFERENCES addresses (id) ON DELETE CASCADE,
+		word TEXT NOT NULL,
+		prefix TEXT NOT NULL,
+		sent INTEGER NOT NULL,
+		received INTEGER NOT NULL,
+		PRIMARY KEY (address, word, prefix)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX address_keys_by_rank ON address_keys (prefix, sent DESC, received DESC, address, word);
+
+	CREATE TRIGGER address_uses_insert AFTER INSERT ON address_uses
+	BEGIN
+		UPDATE addresses SET sent = sent + (NEW.use = ` + useSent.literal() + `), received = received + (NEW.use = ` + useReceived.literal() + `)
+		WHERE id = NEW.address;
+	END;
+	CREATE TRIGGER address_uses_delete AFTER DELETE ON address_uses
+	BEGIN
+		UPDATE addresses SET sent = sent - (OLD.use = ` + useSent.literal() + `), received = received - (OLD.use = ` + useReceived.literal() + `)
+		WHERE id = OLD.address;
+		DELETE FROM addresses WHERE id = OLD.address
+			AND NOT EXISTS (SELECT 1 FROM address_uses WHERE address = OLD.address);
+	END;
+	CREATE TRIGGER addresses_rank AFTER UPDATE OF sent, received ON addresses
+	BEGIN
+		UPDATE address_keys SET sent = NEW.sent, received = NEW.received WHERE address = NEW.id;
+	END;`, fill: fillAddresses},
+}
+
+func (m migration) apply(tx *sql.Tx) error {
+	if _, err := tx.Exec(m.schema); err != nil {
+		return err
+	}
+	if m.fill == nil {
+		return nil
+	}
+	return m.fill(context.Background(), tx)
 }

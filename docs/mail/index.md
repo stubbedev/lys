@@ -130,7 +130,7 @@ running:
 
 The shell's launcher reaches mail through these methods and lys-mail's: its
 Mail source searches with `Search`, its `Unread Mail` row lists `NewestUnread`
-of every account's inbox, its preview shows `Display`, and its actions answer
+of every account's inbox, its `Compose Mail` completes recipients with `Addresses`, its preview shows `Display`, and its actions answer
 through `Reply`, `ReplyAll` and `Forward`, send files with `Compose`, and
 archive, trash, mark and flag through lys-mail with an Undo (see the
 [launcher guide](/shell/guide/launcher#mail)).
@@ -439,6 +439,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `Move(ax ids, s folder)` | `a(xs)` | moves each message to the folder of that name in its own account, and names each where it landed and the folder it came from, for an undo; a message the server cannot name after the move (no UIDPLUS) is left out |
 | `MoveTo(ax ids, s role)` | `a(xs)` | as `Move`, to each account's folder of the role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk`) |
 | `Search(s terms, x before, u limit)` | `a(xxxssssas)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
+| `Addresses(s terms, u limit)` | `a(ss)` | the addresses the store holds, as (name, address), at most 50: those whose address, domain, name or a word of them begins with the terms, ignoring case; those the user wrote to most (recipients of messages in Sent) first, then those who wrote most. Empty terms list the most written to. Drafts and junk count for nothing, and a message held in two folders counts once |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
 | `Archive(ax ids)` | | moves to the archive folder |
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |

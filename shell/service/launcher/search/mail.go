@@ -27,6 +27,9 @@ const (
 	// mailRows is how many messages a search or the unread list asks
 	// lys-mail for.
 	mailRows = 30
+	// recipientRows is how many addresses a recipient's letters ask
+	// lys-mail for.
+	recipientRows = 8
 	// mailCallTimeout bounds each call to lys-mail.
 	mailCallTimeout = 10 * time.Second
 )
@@ -36,6 +39,7 @@ var (
 	iconMailRead    launcher.Icon = launcher.IconName("ld-mail-open-symbolic")
 	iconCompose     launcher.Icon = launcher.IconName("ld-square-pen-symbolic")
 	iconAttachment  launcher.Icon = launcher.IconName("ld-paperclip-symbolic")
+	iconPerson      launcher.Icon = launcher.IconName("ld-user-symbolic")
 	mailActionIcons               = [len(mailapi.Answers)]string{
 		mailapi.AnswerReply: "ld-reply-symbolic", mailapi.AnswerReplyAll: "ld-reply-all-symbolic", mailapi.AnswerForward: "ld-forward-symbolic",
 	}
@@ -49,6 +53,7 @@ type MailStore interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Search(ctx context.Context, terms string, limit uint32) ([]mailapi.Summary, error)
 	Unread(ctx context.Context, limit uint32) ([]mailapi.Summary, error)
+	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Attachments(ctx context.Context, id int64) ([]mailapi.Attachment, error)
 	SetRead(ctx context.Context, ids []int64, read bool) error
@@ -436,11 +441,20 @@ const (
 type mailWrite struct{ to []string }
 
 // Answer implements Answerer: a typed address or mailto: link, while
-// lys-mail is there, offers to write to it. A query without an @ costs
-// a prefix test and a byte scan, and allocates nothing.
+// lys-mail is there, offers to write to it.
 func (c *MailCommands) Answer(query string) []Entry {
+	if !c.ready.Load() {
+		return nil
+	}
+	return writeTo(query)
+}
+
+// writeTo is the row writing to a typed address or mailto: link. A
+// query without an @ costs a prefix test and a byte scan, and allocates
+// nothing.
+func writeTo(query string) []Entry {
 	q := strings.TrimSpace(query)
-	if !c.ready.Load() || (!mailto.IsURI(q) && strings.IndexByte(q, '@') <= 0) {
+	if !mailto.IsURI(q) && strings.IndexByte(q, '@') <= 0 {
 		return nil
 	}
 	to, ok := addressesOf(q)
@@ -489,12 +503,85 @@ func (c *MailCommands) Actions(e Entry) []Action {
 				}}
 			}}}
 		}
-		return []Action{c.compose(nil, nil)}
+		return []Action{c.recipients()}
 	case mailWrite:
 		return []Action{c.compose(d.to, nil)}
 	}
 	return nil
 }
+
+// recipients is Compose Mail's level: a new message to no one, the
+// typed address, and the store's addresses the query begins, those
+// written to most first. Enter on the typed text writes to it.
+func (c *MailCommands) recipients() Action {
+	title := i18n.T("launcher-mail-compose")
+	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+		return Push{Level: &Level{
+			Title: title, Placeholder: i18n.T("launcher-placeholder-recipient"),
+			Providers:   []Provider{newMessage{c: c}, &recipientSearch{c: c}},
+			SubmitTitle: title,
+			Submit: func(ctx context.Context, text string) Outcome {
+				to, _ := addressesOf(strings.TrimSpace(text))
+				return c.compose(to, nil).Run(ctx)
+			},
+		}}
+	}}
+}
+
+// newMessage is Compose Mail's row writing to no one.
+type newMessage struct{ c *MailCommands }
+
+func (newMessage) Spec() Spec { return Spec{Section: SectionNone} }
+
+func (newMessage) Immediate() {}
+
+func (newMessage) Whole() {}
+
+func (newMessage) Load(_ context.Context, publish func([]Entry)) {
+	publish([]Entry{{ID: "mail:new", Title: i18n.T("launcher-mail-new-message"), Icon: iconCompose, Data: mailWrite{}}})
+}
+
+func (p newMessage) Actions(e Entry) []Action { return p.c.Actions(e) }
+
+// recipientSearch completes a recipient: the typed address, and once
+// the query stands still the store's addresses it begins.
+type recipientSearch struct{ c *MailCommands }
+
+func (*recipientSearch) Spec() Spec { return Spec{Section: SectionNone, MinQuery: 1} }
+
+func (*recipientSearch) Answer(query string) []Entry { return writeTo(query) }
+
+func (p *recipientSearch) Query(ctx context.Context, query string, publish func([]Entry)) {
+	m := p.c.m
+	if !m.After(ctx, m.Settle) {
+		return
+	}
+	found, err := call(ctx, func(ctx context.Context) ([]mailapi.Address, error) {
+		return m.Store.Addresses(ctx, strings.TrimSpace(query), recipientRows)
+	})
+	if err != nil {
+		if !errors.Is(err, mail.ErrNoMail) && ctx.Err() == nil {
+			log.Printf("launcher: mail: %v", err)
+		}
+		return
+	}
+	entries := make([]Entry, len(found))
+	for i, a := range found {
+		entries[i] = recipientEntry(a)
+	}
+	publish(entries)
+}
+
+// recipientEntry is a row writing to a.
+func recipientEntry(a mailapi.Address) Entry {
+	e := Entry{ID: "mail:to:" + a.Addr, Title: cmp.Or(a.Name, a.Addr), Icon: iconPerson, Data: mailWrite{to: []string{mailto.Format([]mailapi.Address{a})}}}
+	if a.Name != "" {
+		e.Subtitle = a.Addr
+	}
+	return e
+}
+
+func (p *recipientSearch) Actions(e Entry) []Action { return p.c.Actions(e) }
 
 // compose closes the panel and opens a new message in lys-mail-client to
 // the addresses, with the files at paths attached.

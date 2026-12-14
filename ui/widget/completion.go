@@ -58,6 +58,10 @@ func (e *Entry) recomputeCompletion() {
 	e.Invalidate()
 }
 
+// RefreshCompletion asks Completion again for the text as it stands:
+// for matches that arrived after the last change.
+func (e *Entry) RefreshCompletion() { e.recomputeCompletion() }
+
 // closeCompletion drops the list without touching the text.
 func (e *Entry) closeCompletion() {
 	if len(e.complete) == 0 {

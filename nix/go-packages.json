@@ -9784,8 +9784,11 @@
       "os",
       "path/filepath",
       "slices",
+      "strconv",
       "strings",
-      "time"
+      "time",
+      "unicode",
+      "unicode/utf8"
     ],
     "testExternal": [
       "testing"

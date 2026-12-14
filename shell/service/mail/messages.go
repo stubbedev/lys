@@ -54,6 +54,13 @@ func (b Bus) Search(ctx context.Context, terms string, limit uint32) ([]mailapi.
 	return out, mailError(err)
 }
 
+// Addresses lists at most limit of the addresses lys-mail holds that
+// terms begin, those the user writes to most first.
+func (b Bus) Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
+	out, err := b.client.Addresses(ctx, terms, limit)
+	return out, mailError(err)
+}
+
 // Unread lists at most limit of every account's newest unread inbox
 // messages, newest first: one call per account.
 func (b Bus) Unread(ctx context.Context, limit uint32) ([]mailapi.Summary, error) {

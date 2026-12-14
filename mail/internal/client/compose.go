@@ -226,6 +226,7 @@ func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
 	e.SetAccessibleName(name)
 	e.SetText(mailto.Format(value))
 	e.OnChanged = func(string) { m.changed = true }
+	e.Completion = (&recipientCompletion{owner: m, mail: m.cfg.Mail, log: m.cfg.Log, entry: e}).complete
 	return e
 }
 

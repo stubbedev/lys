@@ -107,6 +107,20 @@ func (f *fakeMail) Search(_ context.Context, terms string, _ uint32) ([]mailapi.
 	return out, nil
 }
 
+func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
+	if err := f.unavailable(); err != nil {
+		return nil, err
+	}
+	f.note("addresses %q %d", terms, limit)
+	var out []mailapi.Address
+	for _, a := range []mailapi.Address{{Name: "Grace Hopper", Addr: "grace@navy.example"}, {Addr: "greta@example.org"}} {
+		if strings.HasPrefix(strings.ToLower(a.Name+a.Addr), strings.ToLower(terms)) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeMail) Unread(context.Context, uint32) ([]mailapi.Summary, error) {
 	if err := f.unavailable(); err != nil {
 		return nil, err
@@ -402,7 +416,13 @@ func TestUnreadMailAndComposeMailAndWritingToAnAddress(t *testing.T) {
 	if len(unread) != 1 || unread[0].Title != "Compilers" {
 		t.Fatalf("unread %+v", unread)
 	}
-	runEnding(t, c.Actions(rows[1])[0].Run(context.Background()))
+	compose, ok := c.Actions(rows[1])[0].Run(context.Background()).(Push)
+	if !ok {
+		t.Fatal("Compose Mail entered no level")
+	}
+	var blank []Entry
+	compose.Level.Providers[0].(Loader).Load(context.Background(), func(e []Entry) { blank = e })
+	runEnding(t, compose.Level.Providers[0].Actions(blank[0])[0].Run(context.Background()))
 	for _, q := range []string{"Ada <ada@example.org>", "mailto:grace@navy.example?subject=Hi"} {
 		got := c.Answer(q)
 		if len(got) != 1 {
@@ -485,4 +505,35 @@ func TestACopiedSetOfFilesGoesByMailAsOneMessageAndCopiedTextDoesNot(t *testing.
 	if got := f.noted(); !slices.Equal(got, []string{`compose [] ["/home/x/a.txt" "/home/x/b.txt"] tok`}) {
 		t.Fatalf("calls %q", got)
 	}
+}
+
+func TestComposeMailCompletesTheRecipientFromTheStoresAddresses(t *testing.T) {
+	f := newFakeMail(t)
+	s := &sink{}
+	c := NewMailCommands(mailOf(f, new([]string)), Env{})
+	push, ok := c.recipients().Run(context.Background()).(Push)
+	if !ok {
+		t.Fatal("Compose Mail entered no level")
+	}
+	e := start(t, s, nil, push.Level.Providers...)
+	e.SetQuery("gr", 1)
+	until(t, s, "Grace Hopper", "greta@example.org")
+	row := s.last().Rows[0].Entry
+	if row.Subtitle != "grace@navy.example" {
+		t.Fatalf("the row %+v", row)
+	}
+	runEnding(t, push.Level.Providers[1].Actions(*row)[0].Run(context.Background()))
+	e.SetQuery("zed", 2)
+	until(t, s)
+	runEnding(t, push.Level.Submit(context.Background(), " ada@example.org "))
+	runEnding(t, push.Level.Submit(context.Background(), "ada"))
+	want := []string{`addresses "gr" 8`, `compose ["Grace Hopper <grace@navy.example>"] [] tok`, `addresses "zed" 8`, `compose ["ada@example.org"] [] tok`, `compose [] [] tok`}
+	if got := f.noted(); !slices.Equal(got, want) {
+		t.Fatalf("calls %q, want %q", got, want)
+	}
+	f.mu.Lock()
+	f.down = true
+	f.mu.Unlock()
+	e.SetQuery("gra", 3)
+	until(t, s)
 }
