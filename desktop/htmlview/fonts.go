@@ -10,7 +10,7 @@ import (
 
 // FontFiles hands out installed font files: by family, the face for a
 // character no other font has, and the family each CSS generic keyword
-// resolves to. ui/fontfiles is the desktop's.
+// resolves to. fontfiles.Installed is the desktop's.
 type FontFiles interface {
 	Family(name string) ([][]byte, error)
 	Fallback(r rune) ([]byte, error)

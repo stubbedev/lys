@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
+	"recursiveai.org/go/onerender"
 )
 
 const family = "Geist"
@@ -25,7 +26,7 @@ func (geist) Family(name string) ([][]byte, error) {
 	if name != family {
 		return nil, nil
 	}
-	return fontfiles.Family(name)
+	return fontfiles.Installed{}.Family(name)
 }
 
 func (geist) Fallback(rune) ([]byte, error) { return nil, nil }
@@ -88,6 +89,21 @@ func TestADocumentIsAsTallAsItsContentAndReflowsNarrower(t *testing.T) {
 	}
 	if d.Height() <= wide {
 		t.Errorf("at 200 px the document is %v tall, at 800 px %v: it did not reflow", d.Height(), wide)
+	}
+}
+
+func TestADocumentReadsAsUTF8WhateverItsMetaSays(t *testing.T) {
+	for _, html := range []string{`<p>Café`, `<meta charset="windows-1252"><p>Café`} {
+		d := prepare(t, html, nil, Viewport{Width: 400, DPR: 1})
+		if err := d.Pointer(onerender.PointerDown, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Pointer(onerender.PointerMove, 390, 30); err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := d.SelectedText(); !strings.Contains(text, "Café") {
+			t.Errorf("%s reads %q, want Café", html, text)
+		}
 	}
 }
 
@@ -235,5 +251,23 @@ func TestAViewPaintsWhatItsClipReaches(t *testing.T) {
 	}
 	if at(10) != red || at(40) != blue {
 		t.Errorf("the canvas reads %v at row 10 and %v at row 40, want red then blue", at(10), at(40))
+	}
+}
+
+func TestAViewLetsGoOfTheTilesOfTheDocumentItShowedBefore(t *testing.T) {
+	v := newView(t, &host{}, 1)
+	shown(t, v, `<body style="margin:0"><div style="height:30px;background:#f00"></div>`, 50)
+	first := v.Document()
+	v.Paint(render.New(make([]byte, render.Stride(50)*30), render.Stride(50), 50, 30))
+	if len(first.tiles) == 0 {
+		t.Fatal("painting drew no tile")
+	}
+	v.Show(first)
+	if len(first.tiles) == 0 {
+		t.Error("showing the same document again dropped its tiles")
+	}
+	shown(t, v, `<p>next`, 50)
+	if len(first.tiles) != 0 {
+		t.Errorf("the document shown before keeps %d tiles", len(first.tiles))
 	}
 }

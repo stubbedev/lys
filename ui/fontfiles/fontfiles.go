@@ -6,14 +6,17 @@ package fontfiles
 
 import "github.com/stubbedev/lys/ui/internal/sysfont"
 
+// Installed is the font files lys-ui draws with.
+type Installed struct{}
+
 // Family returns the contents of the font files of the named family,
 // one per file, and none for a family that is not installed.
-func Family(name string) ([][]byte, error) { return sysfont.FamilyFiles(name) }
+func (Installed) Family(name string) ([][]byte, error) { return sysfont.FamilyFiles(name) }
 
 // Fallback returns the contents of a font file with a glyph for r, or
 // nil when no installed or embedded face has one.
-func Fallback(r rune) ([]byte, error) { return sysfont.FallbackFile(r) }
+func (Installed) Fallback(r rune) ([]byte, error) { return sysfont.FallbackFile(r) }
 
 // Generic is the family the CSS generic keyword (sans-serif, serif,
 // monospace) resolves to.
-func Generic(keyword string) (string, error) { return sysfont.GenericFamily(keyword) }
+func (Installed) Generic(keyword string) (string, error) { return sysfont.GenericFamily(keyword) }

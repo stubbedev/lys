@@ -21,6 +21,9 @@ import (
 // scrolled to it.
 const tileRows = 1024
 
+// encoding is the encoding of every Source's HTML.
+const encoding = "utf-8"
+
 // keptTiles is how many tiles a document keeps beyond those in view.
 const keptTiles = 1
 
@@ -30,7 +33,7 @@ type Paper struct{ R, G, B uint8 }
 
 func (p Paper) color() color.NRGBA { return color.NRGBA{R: p.R, G: p.G, B: p.B, A: 0xff} }
 
-// Source is an HTML document that is safe to lay out, already
+// Source is an HTML document in UTF-8 that is safe to lay out, already
 // sanitised, with the resources it names by URL (cid: pictures) and the
 // paper it is drawn on.
 type Source struct {
@@ -83,7 +86,7 @@ func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Docum
 	if err != nil {
 		return nil, err
 	}
-	doc, err := onehtml.ParseBytes(src.HTML)
+	doc, err := onehtml.ParseBytes(src.HTML, onehtml.WithEncoding(encoding))
 	if err != nil {
 		return nil, fmt.Errorf("htmlview: parsing the document: %w", err)
 	}

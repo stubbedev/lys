@@ -44,11 +44,16 @@ type View struct {
 func New(cfg Config) *View {
 	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, device: 1}
 	v.AddClass("html-view")
+	v.SetVAlign(widget.AlignStart)
 	return v
 }
 
-// Show puts doc in the view, nil for none.
+// Show puts doc in the view, nil for none, and lets go of the tiles
+// drawn of the document it showed.
 func (v *View) Show(doc *Document) {
+	if v.doc != nil && v.doc != doc {
+		v.doc.drop()
+	}
 	v.doc = doc
 	v.InvalidateLayout()
 }
