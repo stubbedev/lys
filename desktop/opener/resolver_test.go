@@ -320,3 +320,26 @@ func TestDescriberNamesAnInstalledAppAndOnlyThatOne(t *testing.T) {
 		t.Errorf("no app id is described as %q, %q, want a generic name", name, icon)
 	}
 }
+
+func TestTargetAppsBesidesOffersTheOtherBrowsersOfALink(t *testing.T) {
+	r := resolverOver(t, "", map[string]string{
+		userApps + "firefox.desktop":  entry("x-scheme-handler/https;"),
+		userApps + "chromium.desktop": entry("x-scheme-handler/https;"),
+		user:                          "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n",
+	})
+	link, err := ParseTarget("https://example.org/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.TargetAppsBesides(link, "firefox")
+	if err != nil || !slices.Equal(appIDs(got), []string{"chromium.desktop"}) {
+		t.Errorf("TargetAppsBesides(https link, firefox) = %v, %v; want chromium alone", appIDs(got), err)
+	}
+	mail, err := ParseTarget("mailto:me@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.TargetAppsBesides(mail, "firefox"); err != nil || len(got) != 0 {
+		t.Errorf("TargetAppsBesides(a scheme no app opens) = %v, %v; want none", appIDs(got), err)
+	}
+}
