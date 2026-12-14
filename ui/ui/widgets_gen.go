@@ -5008,6 +5008,18 @@ func (b *GridViewBuilder) WatchDropRow(get func() int) *GridViewBuilder {
 	return b
 }
 
+// HoverSelect calls (*widget.GridView).SetHoverSelect.
+func (b *GridViewBuilder) HoverSelect(on bool) *GridViewBuilder {
+	b.do(func(s *Scope, w *widget.GridView) { w.SetHoverSelect(on) })
+	return b
+}
+
+// WatchHoverSelect re-applies SetHoverSelect with get's value after every update.
+func (b *GridViewBuilder) WatchHoverSelect(get func() bool) *GridViewBuilder {
+	b.watch(func(w *widget.GridView) { w.SetHoverSelect(get()) })
+	return b
+}
+
 // MaxHeight calls (*widget.GridView).SetMaxHeight.
 func (b *GridViewBuilder) MaxHeight(h int) *GridViewBuilder {
 	b.do(func(s *Scope, w *widget.GridView) { w.SetMaxHeight(h) })
@@ -6033,6 +6045,18 @@ func (b *ListBuilder) DropRow(i int) *ListBuilder {
 // WatchDropRow re-applies SetDropRow with get's value after every update.
 func (b *ListBuilder) WatchDropRow(get func() int) *ListBuilder {
 	b.watch(func(w *widget.List) { w.SetDropRow(get()) })
+	return b
+}
+
+// HoverSelect calls (*widget.List).SetHoverSelect.
+func (b *ListBuilder) HoverSelect(on bool) *ListBuilder {
+	b.do(func(s *Scope, w *widget.List) { w.SetHoverSelect(on) })
+	return b
+}
+
+// WatchHoverSelect re-applies SetHoverSelect with get's value after every update.
+func (b *ListBuilder) WatchHoverSelect(get func() bool) *ListBuilder {
+	b.watch(func(w *widget.List) { w.SetHoverSelect(get()) })
 	return b
 }
 
@@ -9872,6 +9896,18 @@ func (b *TypedGridBuilder[T]) WatchDropRow(get func() int) *TypedGridBuilder[T] 
 	return b
 }
 
+// HoverSelect calls (*widget.TypedGrid).SetHoverSelect.
+func (b *TypedGridBuilder[T]) HoverSelect(on bool) *TypedGridBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetHoverSelect(on) })
+	return b
+}
+
+// WatchHoverSelect re-applies SetHoverSelect with get's value after every update.
+func (b *TypedGridBuilder[T]) WatchHoverSelect(get func() bool) *TypedGridBuilder[T] {
+	b.watch(func(w *widget.TypedGrid[T]) { w.SetHoverSelect(get()) })
+	return b
+}
+
 // MaxHeight calls (*widget.TypedGrid).SetMaxHeight.
 func (b *TypedGridBuilder[T]) MaxHeight(h int) *TypedGridBuilder[T] {
 	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetMaxHeight(h) })
@@ -10007,6 +10043,18 @@ func (b *TypedListBuilder[T]) DropRow(i int) *TypedListBuilder[T] {
 // WatchDropRow re-applies SetDropRow with get's value after every update.
 func (b *TypedListBuilder[T]) WatchDropRow(get func() int) *TypedListBuilder[T] {
 	b.watch(func(w *widget.TypedList[T]) { w.SetDropRow(get()) })
+	return b
+}
+
+// HoverSelect calls (*widget.TypedList).SetHoverSelect.
+func (b *TypedListBuilder[T]) HoverSelect(on bool) *TypedListBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedList[T]) { w.SetHoverSelect(on) })
+	return b
+}
+
+// WatchHoverSelect re-applies SetHoverSelect with get's value after every update.
+func (b *TypedListBuilder[T]) WatchHoverSelect(get func() bool) *TypedListBuilder[T] {
+	b.watch(func(w *widget.TypedList[T]) { w.SetHoverSelect(get()) })
 	return b
 }
 

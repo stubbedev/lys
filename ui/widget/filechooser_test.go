@@ -177,12 +177,20 @@ func TestFileChooserOpenMultiple(t *testing.T) {
 }
 
 // TestFileChooserFolder covers folder mode: a selected directory wins,
-// otherwise the current directory applies.
+// otherwise the current directory applies, and the pointer passing
+// over a directory does not select it.
 func TestFileChooserFolder(t *testing.T) {
 	c := newChooser(t, FileModeOpenFolder, nil)
 	paths, ok := c.Apply()
 	if !ok || paths[0] != "/home" {
 		t.Fatalf("folder apply with no selection = %v %v", paths, ok)
+	}
+	SizeWithin(c.list, Size{W: 300, H: 1 << 20})
+	c.list.Arrange(render.Rect{W: 300, H: 200})
+	b := c.list.Children()[c.rowFor(t, "Documents")].(Boundser).Bounds()
+	(&Router{Root: c.list}).Move(Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	if paths, ok = c.Apply(); !ok || paths[0] != "/home" {
+		t.Fatalf("folder apply after hovering Documents = %v %v", paths, ok)
 	}
 	c.list.Select(c.rowFor(t, "Documents"))
 	paths, ok = c.Apply()

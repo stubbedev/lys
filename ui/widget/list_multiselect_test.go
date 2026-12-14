@@ -2,6 +2,7 @@ package widget
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -475,31 +476,63 @@ func (m *sliceModel) Len() int { return len(m.rows) }
 
 func (m *sliceModel) Row(i int) Widget { return m.rows[i] }
 
-// TestListBrowse pins browse mode: pointer motion selects the hovered
-// row, and a clearing gesture pins back to a row instead of emptying
-// the selection.
+// TestListBrowse pins browse mode: pointer motion over a row selects
+// nothing, a click selects, and a clearing gesture pins back to a row
+// instead of emptying the selection.
 func TestListBrowse(t *testing.T) {
-	model := newCountingModel(6)
-	l := NewList(model, 20)
-	l.SetSelectionMode(SelectionBrowse)
-	SizeWithin(l, Size{W: 100, H: 1 << 20})
-	l.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 120})
-	cv := render.New(make([]uint8, 100*120*4), 100*4, 100, 120)
-	l.Paint(cv)
-
-	r := &Router{Root: l}
+	l, r := hoveredList(t, SelectionBrowse)
 	r.Move(Point{X: 50, Y: 30})
-	if got := l.Selected(); got != 1 {
-		t.Errorf("browse hover selected %d, want 1", got)
+	if got := l.Selected(); got != -1 {
+		t.Errorf("browse hover selected %d, want nothing", got)
 	}
-	r.Move(Point{X: 50, Y: 90})
+	r.Press(BTNLeft, Point{X: 50, Y: 90}, 0, 0)
+	r.Release(BTNLeft, Point{X: 50, Y: 90}, 0)
 	if got := l.Selected(); got != 4 {
-		t.Errorf("browse hover selected %d, want 4", got)
+		t.Errorf("browse click selected %d, want 4", got)
 	}
 	l.Select(-1)
 	if got := l.Selected(); got != 0 {
 		t.Errorf("clearing browse selection left %d, want pinned 0", got)
 	}
+}
+
+// TestListHoverSelect pins SetHoverSelect: in single and browse mode
+// pointer motion selects the hovered row and reports it through
+// OnSelect, while none and multiple mode keep motion out of the
+// selection.
+func TestListHoverSelect(t *testing.T) {
+	for _, mode := range []SelectionMode{SelectionSingle, SelectionBrowse} {
+		l, r := hoveredList(t, mode)
+		l.SetHoverSelect(true)
+		var heard []int
+		l.OnSelect = func(i int) { heard = append(heard, i) }
+		r.Move(Point{X: 50, Y: 30})
+		r.Move(Point{X: 50, Y: 90})
+		if got := l.Selected(); got != 4 || !slices.Equal(heard, []int{1, 4}) {
+			t.Errorf("mode %d: hover selected %d and reported %v, want 4 after [1 4]", mode, got, heard)
+		}
+	}
+	for _, mode := range []SelectionMode{SelectionNone, SelectionMultiple} {
+		l, r := hoveredList(t, mode)
+		l.SetHoverSelect(true)
+		r.Move(Point{X: 50, Y: 30})
+		if got := l.Selection(); len(got) != 0 {
+			t.Errorf("mode %d: hover selected %v, want nothing", mode, got)
+		}
+	}
+}
+
+// hoveredList is a six-row list in mode, laid out and painted, with a
+// Router over it.
+func hoveredList(t *testing.T, mode SelectionMode) (*List, *Router) {
+	t.Helper()
+	l := NewList(newCountingModel(6), 20)
+	l.SetSelectionMode(mode)
+	SizeWithin(l, Size{W: 100, H: 1 << 20})
+	l.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 120})
+	cv := render.New(make([]uint8, 100*120*4), 100*4, 100, 120)
+	l.Paint(cv)
+	return l, &Router{Root: l}
 }
 
 // TestListSelectionInSingleMode pins that the default mode reports

@@ -33,9 +33,8 @@ const (
 	// keys do nothing.
 	SelectionNone
 	// SelectionBrowse is single-select that never sits empty once it
-	// has selected: pointer motion over a row selects it (focus
-	// follows the pointer, GTK's browse mode) and gestures cannot
-	// clear the selection, only move it.
+	// has selected: gestures cannot clear the selection, only move it
+	// (GTK's browse mode).
 	SelectionBrowse
 	// SelectionMultiple keeps any set of rows. Clicks toggle rows (a
 	// List's follow the modifiers instead under SetModifierClicks),
@@ -83,6 +82,8 @@ type List struct {
 	kin    kinetic
 	// singleClick activates a row on a plain click (SetSingleClickActivate).
 	singleClick bool
+	// hoverSelect selects the row under the pointer (SetHoverSelect).
+	hoverSelect bool
 	// cellW is the grid mode's minimum cell width (0 is a plain
 	// list); cols is how many cells the arranged width fits.
 	cellW int
@@ -989,8 +990,8 @@ func (l *List) updateAutoScroll() {
 }
 
 // HoverMove implements HoverMover: tracks the hovered row for styling
-// and per-row tooltips, none where no item is under the pointer.
-// Browse mode selects the hovered row (focus follows the pointer).
+// and per-row tooltips, none where no item is under the pointer. Under
+// SetHoverSelect, single and browse mode select the hovered row.
 // Disabled lists highlight nothing.
 func (l *List) HoverMove(p Point) {
 	if !IsEnabled(l) {
@@ -1002,7 +1003,7 @@ func (l *List) HoverMove(p Point) {
 	}
 	l.hover = i
 	l.Invalidate()
-	if l.mode == SelectionBrowse && i >= 0 {
+	if l.hoverSelect && i >= 0 && (l.mode == SelectionSingle || l.mode == SelectionBrowse) {
 		l.selectOne(i)
 	}
 }
@@ -1340,6 +1341,13 @@ func (r *listRow) AppendChildren(buf []Widget) []Widget { return append(buf, r.r
 // picker's rows act on one click. Multiple-selection lists keep
 // clicks for membership.
 func (l *List) SetSingleClickActivate(on bool) { l.singleClick = on }
+
+// SetHoverSelect makes pointer motion over a row select it in single
+// and browse mode, focus following the pointer: a launcher's results,
+// where the pointer picks a row and Enter acts on it. Off, the default,
+// only a click or a key selects, as a list whose selection opens what
+// it selects needs.
+func (l *List) SetHoverSelect(on bool) { l.hoverSelect = on }
 
 // ScrollPixels implements PixelScroller: exact vertical deltas, the
 // fraction kept for the next one.
