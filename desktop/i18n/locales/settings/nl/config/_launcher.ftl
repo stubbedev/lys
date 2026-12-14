@@ -258,9 +258,25 @@ settings-launcher-search-quicklinks = Snelkoppelingen
 settings-launcher-search-snippets = Fragmenten
     .description = Tekst om op naam of trefwoord te kopiëren
 
+settings-launcher-search-contacts = Adresboek
+    .description = De vCard-map en het CardDAV-adresboek die de bron Contacten doorzoekt en waaruit meldingen van nieuwe e-mail de naam van de afzender halen
+
+settings-launcher-contacts-folder = vCard-map
+    .description = Map met vCard-bestanden, gelezen met de mappen eronder, zoals vdirsyncer een adresboek bewaart; leeg leest er geen
+
+settings-launcher-contacts-carddav-url = CardDAV-adresboek
+    .description = https://-adres van een CardDAV-adresboek, of http:// voor een server op deze computer; leeg leest er geen
+
+settings-launcher-contacts-carddav-username = CardDAV-gebruikersnaam
+    .description = De gebruikersnaam waarmee je bij de CardDAV-server inlogt
+
+settings-launcher-contacts-carddav-password = CardDAV-wachtwoord
+    .description = Het wachtwoord van de CardDAV-server, of $NAME om het uit de omgeving te lezen
+
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters
 enum-launcher-search-provider-files = Bestanden
+enum-launcher-search-provider-contacts = Contacten
 enum-launcher-search-provider-mail = E-mail
 enum-launcher-search-provider-calculator = Rekenmachine
 enum-launcher-search-provider-system = Systeemopdrachten

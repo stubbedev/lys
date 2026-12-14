@@ -219,6 +219,10 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.previews"),
 			field("launcher.search.quicklinks", cardRow(quicklinkCards)),
 			field("launcher.search.snippets", cardRow(snippetCards)),
+			field("launcher.search.contacts.folder"),
+			field("launcher.search.contacts.carddav-url"),
+			field("launcher.search.contacts.carddav-username"),
+			field("launcher.search.contacts.carddav-password"),
 		}},
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
 			field(launcherScriptsPath, scriptsRow),

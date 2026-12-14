@@ -4237,6 +4237,12 @@
           "$ref": "#/$defs/LauncherSearchConfig",
           "default": {
             "commands-dir": "",
+            "contacts": {
+              "carddav-password": "",
+              "carddav-url": "",
+              "carddav-username": "",
+              "folder": ""
+            },
             "currency-rates": true,
             "file-exclude": [],
             "file-roots": [],
@@ -4245,6 +4251,7 @@
               "apps",
               "windows",
               "files",
+              "contacts",
               "mail",
               "calculator",
               "system",
@@ -4333,6 +4340,32 @@
             ]
           },
           "description": "window switcher mode."
+        }
+      },
+      "type": "object"
+    },
+    "LauncherContactsConfig": {
+      "description": "The address book: the vCard files of a folder and a CardDAV address\nbook, both read-only.",
+      "properties": {
+        "carddav-password": {
+          "$ref": "#/$defs/Secret",
+          "default": "",
+          "description": "Password for the CardDAV server. Supports `$VAR_NAME` syntax to\nreference environment variables from `.*.env` files in the config\ndirectory."
+        },
+        "carddav-url": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "CardDAV address book URL: `https://`, or `http://` for a server on\nthis machine. Empty reads no address book on the network."
+        },
+        "carddav-username": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "User name the CardDAV server signs in with."
+        },
+        "folder": {
+          "$ref": "#/$defs/Directory",
+          "default": "",
+          "description": "Folder of vCard files, read with the folders under it, as vdirsyncer\nkeeps an address book (`~` allowed). Empty reads no folder."
         }
       },
       "type": "object"
@@ -4694,6 +4727,16 @@
           "default": "",
           "description": "Directory of script commands. Empty uses `launcher/commands` in the\nconfig directory."
         },
+        "contacts": {
+          "$ref": "#/$defs/LauncherContactsConfig",
+          "default": {
+            "carddav-password": "",
+            "carddav-url": "",
+            "carddav-username": "",
+            "folder": ""
+          },
+          "description": "The address book the Contacts source searches and new-mail\nnotifications name senders from."
+        },
         "currency-rates": {
           "$ref": "#/$defs/boolean",
           "default": true,
@@ -4720,6 +4763,7 @@
             "apps",
             "windows",
             "files",
+            "contacts",
             "mail",
             "calculator",
             "system",
@@ -4780,6 +4824,11 @@
         {
           "const": "files",
           "description": "Recent files and the file index.",
+          "type": "string"
+        },
+        {
+          "const": "contacts",
+          "description": "People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail.",
           "type": "string"
         },
         {
@@ -11858,6 +11907,12 @@
         "scripts": {},
         "search": {
           "commands-dir": "",
+          "contacts": {
+            "carddav-password": "",
+            "carddav-url": "",
+            "carddav-username": "",
+            "folder": ""
+          },
           "currency-rates": true,
           "file-exclude": [],
           "file-roots": [],
@@ -11866,6 +11921,7 @@
             "apps",
             "windows",
             "files",
+            "contacts",
             "mail",
             "calculator",
             "system",

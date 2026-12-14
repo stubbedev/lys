@@ -191,6 +191,11 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.Mailbox != nil {
 			d.Mail = ctx.Mailbox.launcherMail(ctx)
 		}
+		if ctx.Contacts != nil {
+			if book := ctx.Contacts.current(); book != nil {
+				d.Contacts = book
+			}
+		}
 		return d
 	}
 }

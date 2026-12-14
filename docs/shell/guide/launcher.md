@@ -27,6 +27,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Applications | Desktop entries; desktop actions are in the actions panel |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder |
+| Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
 | Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
 | Calculator | Arithmetic (`6*7`, `sqrt(16)`), units (`5 km to mi`, `100 f in c`, `1 GiB to MB`), [currencies, times and dates](#currencies-times-and-dates) |
 | System | Lock, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
@@ -134,6 +135,16 @@ The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **
 lys-mail-client's **To**, **Cc** and **Bcc** fields complete the same way: the address being typed after the last comma lists the matching addresses under the field.
 
 A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑, or the session's `-ballot-selected-str`), across as many searches as it takes, and the footer offers it as **Mark** or **Unmark** on every row it marks. The actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
+
+## Contacts
+
+The Contacts source lists the people of an address book, read-only: the vCard files of a folder and the folders under it, as vdirsyncer keeps one, and a CardDAV address book, set under [`launcher.search.contacts`](/shell/config/launcher). The address book on the network is asked over HTTPS (plain HTTP only to a server on this machine) and read again at most every fifteen minutes; its password may be `$NAME`, read from the environment or a `.env` file in the config directory. A row shows the person's name over their first address, phone number or organisation, is found by any of them, and the pane lists them all.
+
+While [lys-mail](/mail/) runs, the people it holds addresses of join the list once the query has stood still for a moment, after the cards it finds, unless a card already lists their address.
+
+The actions panel (`Ctrl+K`) offers **Compose Mail**, a new message to the person in lys-mail-client, and **Show Mail From…**, the messages lys-mail holds from their addresses, newest first, each with a message's actions; then **Copy Address** and **Copy Phone**. A person with several addresses or numbers has one action for each, naming it. A card deleted from its file after it was listed says so instead of acting.
+
+New-mail notifications name a sender the address book holds as the card names them.
 
 ## Clipboard history
 

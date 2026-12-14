@@ -36,6 +36,7 @@ var i18nPrefixes = map[string]string{
 	"MicrophoneConfig":          "settings-modules-microphone",
 	"MinimizedWindowsConfig":    "settings-modules-minimized-windows",
 	"LauncherCombiConfig":       "settings-launcher-combi",
+	"LauncherContactsConfig":    "settings-launcher-contacts",
 	"LauncherConfig":            "settings-launcher",
 	"LauncherDrunConfig":        "settings-launcher-drun",
 	"LauncherEmojiConfig":       "settings-launcher-emoji",

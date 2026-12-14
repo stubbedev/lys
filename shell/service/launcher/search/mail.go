@@ -127,6 +127,14 @@ func MailFailure(err error) string {
 	return i18n.T("launcher-mail-client-failed")
 }
 
+// logMail logs a failure of lys-mail's: not lys-mail being away, nor
+// a call the session overtook.
+func logMail(ctx context.Context, err error) {
+	if !errors.Is(err, mail.ErrNoMail) && ctx.Err() == nil {
+		log.Printf("launcher: mail: %v", err)
+	}
+}
+
 // call is a bounded call to lys-mail.
 func call[T any](ctx context.Context, do func(ctx context.Context) (T, error)) (T, error) {
 	ctx, cancel := context.WithTimeout(ctx, mailCallTimeout)
@@ -176,9 +184,7 @@ func (p unreadMail) Load(ctx context.Context, publish func([]Entry)) {
 
 func (p *messages) publish(ctx context.Context, found []mailapi.Summary, err error, publish func([]Entry)) {
 	if err != nil {
-		if !errors.Is(err, mail.ErrNoMail) && ctx.Err() == nil {
-			log.Printf("launcher: mail: %v", err)
-		}
+		logMail(ctx, err)
 		return
 	}
 	entries := make([]Entry, len(found))
@@ -419,8 +425,8 @@ func (c *MailCommands) Load(ctx context.Context, publish func([]Entry)) {
 	accounts, err := call(ctx, c.m.Store.Accounts)
 	if err != nil || len(accounts) == 0 {
 		c.ready.Store(false)
-		if err != nil && !errors.Is(err, mail.ErrNoMail) && ctx.Err() == nil {
-			log.Printf("launcher: mail: %v", err)
+		if err != nil {
+			logMail(ctx, err)
 		}
 		return
 	}
@@ -562,9 +568,7 @@ func (p *recipientSearch) Query(ctx context.Context, query string, publish func(
 		return m.Store.Addresses(ctx, strings.TrimSpace(query), recipientRows)
 	})
 	if err != nil {
-		if !errors.Is(err, mail.ErrNoMail) && ctx.Err() == nil {
-			log.Printf("launcher: mail: %v", err)
-		}
+		logMail(ctx, err)
 		return
 	}
 	entries := make([]Entry, len(found))

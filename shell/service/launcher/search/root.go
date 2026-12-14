@@ -62,6 +62,8 @@ type Deps struct {
 	// Mail is lys-mail and lys-mail-client; nil offers no mail rows and
 	// no Send by Mail.
 	Mail *Mail
+	// Contacts is the address book; nil offers no contacts.
+	Contacts ContactBook
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -112,6 +114,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchMail) && d.Mail != nil {
 		send = NewSendByMail(*d.Mail)
 		root.Providers = append(root.Providers, NewMailSearch(*d.Mail, d.Env), NewMailCommands(*d.Mail, d.Env))
+	}
+	if has(config.SearchContacts) && d.Contacts != nil {
+		root.Providers = append(root.Providers, NewContacts(d.Contacts, d.Mail, d.Env)...)
 	}
 	var keys []string
 	keep := func(key string, p source, spec keepSpec) Provider {

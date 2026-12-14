@@ -258,9 +258,25 @@ settings-launcher-search-quicklinks = Ligações rápidas
 settings-launcher-search-snippets = Excertos
     .description = Texto a copiar pelo nome ou palavra-chave
 
+settings-launcher-search-contacts = Livro de endereços
+    .description = A pasta vCard e o livro CardDAV que a fonte Contactos pesquisa e de onde as notificações de correio novo tiram o nome do remetente
+
+settings-launcher-contacts-folder = Pasta vCard
+    .description = Pasta de ficheiros vCard, lida com as subpastas, como o vdirsyncer guarda um livro de endereços; vazia não lê nenhuma
+
+settings-launcher-contacts-carddav-url = Livro CardDAV
+    .description = Endereço https:// de um livro de endereços CardDAV, ou http:// para um servidor neste computador; vazio não lê nenhum
+
+settings-launcher-contacts-carddav-username = Utilizador CardDAV
+    .description = O nome de utilizador com que se inicia sessão no servidor CardDAV
+
+settings-launcher-contacts-carddav-password = Palavra-passe CardDAV
+    .description = A palavra-passe do servidor CardDAV, ou $NAME para a ler do ambiente
+
 enum-launcher-search-provider-apps = Aplicações
 enum-launcher-search-provider-windows = Janelas abertas
 enum-launcher-search-provider-files = Ficheiros
+enum-launcher-search-provider-contacts = Contactos
 enum-launcher-search-provider-mail = Correio
 enum-launcher-search-provider-calculator = Calculadora
 enum-launcher-search-provider-system = Comandos do sistema

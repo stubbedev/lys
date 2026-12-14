@@ -140,6 +140,7 @@ launcher:
       - apps
       - windows
       - files
+      - contacts
       - mail
       - calculator
       - system
@@ -167,6 +168,11 @@ launcher:
     previews: true
     quicklinks: []
     snippets: []
+    contacts:
+      folder: ""
+      carddav-url: ""
+      carddav-username: ""
+      carddav-password: ""
   emoji:
     skin-tone: none
 ```

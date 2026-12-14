@@ -1,5 +1,7 @@
 package config
 
+import "slices"
+
 // LauncherWidthBaseRem is the rem the width multiplier scales (720px).
 const LauncherWidthBaseRem = 45
 
@@ -260,6 +262,28 @@ type LauncherSearchConfig struct {
 	Quicklinks []LauncherQuicklink `cfg:"quicklinks"`
 	// Text to copy by name or keyword.
 	Snippets []LauncherSnippet `cfg:"snippets"`
+	// The address book the Contacts source searches and new-mail
+	// notifications name senders from.
+	Contacts LauncherContactsConfig `cfg:"contacts"`
+}
+
+// LauncherContactsConfig is a [launcher] schema type.
+//
+// The address book: the vCard files of a folder and a CardDAV address
+// book, both read-only.
+type LauncherContactsConfig struct {
+	// Folder of vCard files, read with the folders under it, as vdirsyncer
+	// keeps an address book (`~` allowed). Empty reads no folder.
+	Folder string `cfg:"folder,type=Directory"`
+	// CardDAV address book URL: `https://`, or `http://` for a server on
+	// this machine. Empty reads no address book on the network.
+	CarddavURL string `cfg:"carddav-url"`
+	// User name the CardDAV server signs in with.
+	CarddavUsername string `cfg:"carddav-username"`
+	// Password for the CardDAV server. Supports `$VAR_NAME` syntax to
+	// reference environment variables from `.*.env` files in the config
+	// directory.
+	CarddavPassword string `cfg:"carddav-password,type=Secret"`
 }
 
 // LauncherQuicklink is a [launcher] schema type.
@@ -301,6 +325,8 @@ const (
 	SearchWindows LauncherSearchProvider = "windows"
 	// Recent files and the file index.
 	SearchFiles LauncherSearchProvider = "files"
+	// People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail.
+	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
 	SearchMail LauncherSearchProvider = "mail"
 	// Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic.
@@ -480,9 +506,15 @@ var (
 	_ = registerEnum(WindowFieldTitle, WindowFieldClass, WindowFieldName, WindowFieldRole, WindowFieldDesktop)
 	_ = registerEnum(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
 	_ = registerEnum(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
-	_ = registerEnum(SearchApps, SearchWindows, SearchFiles, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
-		SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb)
+	_ = registerEnum(searchProviders...)
 )
+
+// searchProviders are every source of the search panel, in the order
+// its default list names them.
+var searchProviders = []LauncherSearchProvider{
+	SearchApps, SearchWindows, SearchFiles, SearchContacts, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
+	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
+}
 
 // launcherLocations is rofi's -location numbering: 0 center, then
 // clockwise from the top-left corner.
@@ -553,10 +585,7 @@ func DefaultsLauncher() LauncherConfig {
 			Files:         true,
 		},
 		Search: LauncherSearchConfig{
-			Providers: []LauncherSearchProvider{
-				SearchApps, SearchWindows, SearchFiles, SearchMail, SearchCalculator, SearchSystem, SearchSettings,
-				SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchLinks, SearchBookmarks, SearchVisited, SearchToggles, SearchMedia, SearchCapture, SearchProcesses, SearchScripts, SearchShell, SearchWeb,
-			},
+			Providers:     slices.Clone(searchProviders),
 			WebEngine:     "DuckDuckGo",
 			WebURL:        "https://duckduckgo.com/?q={query}",
 			Previews:      true,

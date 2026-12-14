@@ -746,6 +746,18 @@ combi mode settings.
 | `display-format` | Row template. |
 | `files` | Find files by name in the combined list (`!files` alone), from an index of `search.file-roots` the shell keeps up to date, recently used files first. Off leaves them out even when `modes` names `files`. |
 
+## LauncherContactsConfig {#launcher-contacts-config}
+
+The address book: the vCard files of a folder and a CardDAV address
+book, both read-only.
+
+| Field | Description |
+|---|---|
+| `folder` | Folder of vCard files, read with the folders under it, as vdirsyncer keeps an address book (`~` allowed). Empty reads no folder. |
+| `carddav-url` | CardDAV address book URL: `https://`, or `http://` for a server on this machine. Empty reads no address book on the network. |
+| `carddav-username` | User name the CardDAV server signs in with. |
+| `carddav-password` | Password for the CardDAV server. Supports `$VAR_NAME` syntax to reference environment variables from `.*.env` files in the config directory. |
+
 ## LauncherDrunConfig {#launcher-drun-config}
 
 drun (application) mode settings.
@@ -877,6 +889,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `previews` | Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes. |
 | `quicklinks` | Links to open by name or keyword. |
 | `snippets` | Text to copy by name or keyword. |
+| `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 
 ## LauncherSearchProvider {#launcher-search-provider}
 
@@ -887,6 +900,7 @@ A source of rows in the search panel.
 | `"apps"` | Desktop entries, with their actions. |
 | `"windows"` | Open windows to jump to. |
 | `"files"` | Recent files and the file index. |
+| `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
 | `"calculator"` | Inline arithmetic, unit and currency conversion, times across time zones and date arithmetic. |
 | `"system"` | Lock, suspend, log out, reboot, shut down. |

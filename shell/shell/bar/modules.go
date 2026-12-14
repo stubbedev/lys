@@ -126,6 +126,9 @@ type ModuleContext struct {
 	Notifications *notifications.Service
 	Recorder      *recorder.State
 	Mail          *mail.Service
+	// Contacts is the address book the launcher searches and new-mail
+	// notifications name senders from; nil in headless construction.
+	Contacts *contactBooks
 	// Mailbox is lys-mail and lys-mail-client for the launcher and Quick
 	// Look, nil without a session bus or a runtime directory.
 	Mailbox *mailbox
