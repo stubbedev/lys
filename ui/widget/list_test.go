@@ -105,9 +105,11 @@ func TestListSelectionClamps(t *testing.T) {
 	})
 }
 
-// TestListChanged pins model updates: Changed re-queries the length,
-// drops caches past the new end, and keeps the selection clamped.
-func TestListChanged(t *testing.T) {
+// TestListRefreshFollowsTheModel pins model updates: Refresh re-queries
+// the length, drops caches past the new end, keeps the selection
+// clamped, and after rows are inserted or removed every visible row
+// shows the model's widget for its index.
+func TestListRefreshFollowsTheModel(t *testing.T) {
 	model := newCountingModel(10)
 	l := NewList(model, 20)
 	SizeWithin(l, Size{W: 100, H: 1 << 20})
@@ -115,7 +117,7 @@ func TestListChanged(t *testing.T) {
 	l.Select(8)
 
 	model.rows = 3
-	l.Changed()
+	l.Refresh()
 	if got := l.Selected(); got != 2 {
 		t.Errorf("selection = %d after shrink, want clamped 2", got)
 	}
@@ -123,14 +125,28 @@ func TestListChanged(t *testing.T) {
 		t.Errorf("row cache holds %d entries past the new length", len(l.rows))
 	}
 
-	// A row widget for a surviving index is reused, not rebuilt.
-	model.rows = 12
-	l.Select(1)
-	before := l.rows[1]
-	l.Changed()
-	if l.rows[1] != before {
-		t.Error("Changed rebuilt a widget that survived the update")
+	rows := &sliceModel{}
+	for range 5 {
+		rows.rows = append(rows.rows, newStub(60, 20))
 	}
+	keyed := NewList(rows, 20)
+	SizeWithin(keyed, Size{W: 100, H: 1 << 20})
+	showsOwnRows := func(when string) {
+		t.Helper()
+		keyed.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 60})
+		for i, r := range keyed.realized() {
+			if r.idx != i || r.row != rows.rows[i] {
+				t.Errorf("%s: visible row %d shows another row's widget", when, i)
+			}
+		}
+	}
+	showsOwnRows("at first")
+	rows.rows = slices.Insert(rows.rows, 0, Widget(newStub(60, 20)))
+	keyed.Refresh()
+	showsOwnRows("after an insert at the top")
+	rows.rows = slices.Delete(rows.rows, 1, 2)
+	keyed.Refresh()
+	showsOwnRows("after a removal in the middle")
 }
 
 // TestListRowHit pins that hit-testing a row returns the row widget

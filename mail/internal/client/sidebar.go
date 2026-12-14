@@ -146,7 +146,7 @@ func joinA11y(parts []string) string { return strings.Join(parts, ", ") }
 
 func (s *sidebar) refresh() {
 	s.rows = sideRows(s.c.accounts, s.c.folders)
-	s.list.Changed()
+	s.list.Refresh()
 	at := rowOf(s.rows, s.cur)
 	switch {
 	case at < 0 && s.list.Selected() >= 0:

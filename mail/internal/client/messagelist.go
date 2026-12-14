@@ -177,7 +177,7 @@ func (m *messageList) load(s Source) {
 	m.rows = nil
 	m.loading = false
 	m.state = listLoading
-	m.list.Changed()
+	m.list.Reset()
 	m.settle()
 	m.more()
 }
@@ -248,7 +248,7 @@ func (m *messageList) relist() {
 		keep = m.want
 	}
 	m.rows = m.cur.rows(m.view)
-	m.list.Changed()
+	m.list.Refresh()
 	m.settle()
 	if at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == keep }); at >= 0 {
 		m.want = 0
@@ -271,7 +271,7 @@ func (m *messageList) away(ids []int64) {
 	at := m.list.Selected()
 	m.cur.drop(ids)
 	m.rows = m.cur.rows(m.view)
-	m.list.Changed()
+	m.list.Refresh()
 	m.settle()
 	if len(m.rows) > 0 {
 		m.list.Select(min(max(at, 0), len(m.rows)-1))

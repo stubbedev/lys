@@ -584,10 +584,10 @@ func TestListSelectionModeMigration(t *testing.T) {
 	}
 }
 
-// TestListChangedDropsMultiIndices pins model shrinkage against the
+// TestListRefreshDropsMultiIndices pins model shrinkage against the
 // multiple-mode set: out-of-range rows leave the set, the cursor and
 // anchor clamp, and surviving membership stays.
-func TestListChangedDropsMultiIndices(t *testing.T) {
+func TestListRefreshDropsMultiIndices(t *testing.T) {
 	model := newCountingModel(10)
 	l := NewList(model, 20)
 	l.SetSelectionMode(SelectionMultiple)
@@ -597,7 +597,7 @@ func TestListChangedDropsMultiIndices(t *testing.T) {
 	l.toggle(8)
 
 	model.rows = 5
-	l.Changed()
+	l.Refresh()
 	selEquals(t, l, 2)
 	if l.cursor > 4 {
 		t.Errorf("cursor = %d after shrink, want clamped", l.cursor)

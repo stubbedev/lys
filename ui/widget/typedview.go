@@ -305,7 +305,7 @@ func (c *typedCore[T]) recompute() {
 	c.list.Reset()
 	c.vm.rebuild()
 	c.reapply(n)
-	c.list.Changed()
+	c.list.changed()
 	c.syncing = false
 	if after := c.sources(); !slices.Equal(had, after) && c.changed != nil {
 		c.changed(c.items())

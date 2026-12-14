@@ -18,10 +18,14 @@ type pointer struct {
 	r  *widget.Router
 }
 
+func (hs *harness) layout() {
+	widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowW, H: windowH})
+}
+
 func (hs *harness) pointer() *pointer {
 	p := &pointer{hs: hs}
 	hs.run(func() {
-		widget.ArrangeOwn(hs.c.Root(), render.Rect{W: windowW, H: windowH})
+		hs.layout()
 		p.r = &widget.Router{Root: hs.c.Root()}
 	})
 	return p
@@ -31,7 +35,7 @@ func (p *pointer) over(t *testing.T, list *widget.List, row int) widget.Point {
 	t.Helper()
 	var at widget.Point
 	p.hs.run(func() {
-		widget.ArrangeOwn(p.hs.c.Root(), render.Rect{W: windowW, H: windowH})
+		p.hs.layout()
 		rows := list.Children()
 		if row >= len(rows) {
 			t.Fatalf("row %d of %d shown", row, len(rows))

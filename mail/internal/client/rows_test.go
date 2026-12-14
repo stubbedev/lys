@@ -1,0 +1,92 @@
+package client
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/mail/mailapi"
+)
+
+func rowReading(w widget.Widget) string {
+	return treetest.All[*widget.Box](w)[0].AccessibleName()
+}
+
+func (hs *harness) showsOwnRows(t *testing.T, when string, list *widget.List, build func(i int) widget.Widget) []string {
+	t.Helper()
+	var shown, want []string
+	hs.run(func() {
+		hs.layout()
+		for i, w := range list.Children() {
+			shown = append(shown, rowReading(w))
+			want = append(want, rowReading(build(i)))
+		}
+	})
+	if len(shown) == 0 || !slices.Equal(shown, want) {
+		t.Fatalf("%s the list shows %q, want %q", when, shown, want)
+	}
+	return shown
+}
+
+func (hs *harness) showsOwnFolders(t *testing.T, when string) []string {
+	t.Helper()
+	return hs.showsOwnRows(t, when, hs.c.side.list, func(i int) widget.Widget { return hs.c.side.row(hs.c.side.rows[i]) })
+}
+
+func (hs *harness) showsOwnMessages(t *testing.T, when string) []string {
+	t.Helper()
+	return hs.showsOwnRows(t, when, hs.c.messages.list, func(i int) widget.Widget { return hs.c.messages.row(hs.c.messages.rows[i]) })
+}
+
+func TestTheSidebarShowsEachAccountOnceWithItsStateAndFoldersAsTheyComeOnline(t *testing.T) {
+	f := newFakeMail(t)
+	ids := []string{"kontainer", "gmail", "stubbe"}
+	for _, id := range ids {
+		f.accounts = append(f.accounts, mailapi.Account{ID: id, State: mailapi.StateFailed})
+	}
+	hs := newHarness(t, f)
+	hs.start()
+	if got := hs.showsOwnFolders(t, "with the accounts failed"); len(got) != 4 {
+		t.Fatalf("with the accounts failed the sidebar shows %q", got)
+	}
+	online := slices.Clone(f.accounts)
+	f.set(func() {
+		for i, id := range ids {
+			online[i].State = mailapi.StateOnline
+			f.folders[id] = []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox"}, {Name: id + "-sent", Role: "sent"}, {Name: id + "-notes"}}
+		}
+	})
+	hs.do(func() { hs.c.AccountsChanged(online) })
+	got := hs.showsOwnFolders(t, "with the accounts online")
+	want := []string{"All Inboxes", "kontainer", "Sent", "kontainer-notes", "gmail", "Sent", "gmail-notes", "stubbe", "Sent", "stubbe-notes"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("with the accounts online the sidebar shows %q, want %q", got, want)
+	}
+}
+
+func TestMessagesArrivingAtTheTopOrArchivedFromTheMiddleLeaveEachRowShowingItsOwn(t *testing.T) {
+	f := withArchive(t)
+	hs := newHarness(t, f)
+	hs.start()
+	hs.pickSource(t, FolderOf("work", mailapi.Inbox))
+	hs.key(nil, 't', app.ModCtrl)
+	hs.showsOwnMessages(t, "in the flat inbox")
+	f.set(func() {
+		inbox := FolderOf("work", mailapi.Inbox)
+		f.lists[inbox] = append(f.lists[inbox], summary(9, 90, 0, "Ada", "Engines"))
+	})
+	hs.do(func() { hs.c.NewMail(mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox}) })
+	if got := hs.messageSubjects(); !slices.Equal(got, []string{"Engines", "Re: Compilers", "Kernel", "Compilers"}) {
+		t.Fatalf("after new mail the inbox lists %q", got)
+	}
+	hs.showsOwnMessages(t, "after a message arrived at the top")
+	hs.pickMessage(t, "Kernel")
+	hs.key(nil, 'e', app.ModCtrl)
+	if got := hs.messageSubjects(); !slices.Equal(got, []string{"Engines", "Re: Compilers", "Compilers"}) {
+		t.Fatalf("after archiving Kernel the inbox lists %q", got)
+	}
+	hs.showsOwnMessages(t, "after archiving from the middle")
+}

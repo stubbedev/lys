@@ -13,7 +13,7 @@ import (
 
 // ListModel supplies rows to a List. Row may return a fresh widget per
 // call; the List caches the ones it is currently showing. Len and Row
-// are re-queried on List.Changed.
+// are re-queried on List.Refresh and List.Reset.
 type ListModel[W Widget] interface {
 	Len() int
 	Row(i int) W
@@ -387,9 +387,9 @@ func (l *List) evictAll() {
 	}
 }
 
-// Changed re-queries the model after its data changed, keeping cached
-// row widgets whose indices still exist.
-func (l *List) Changed() {
+// changed re-queries the model's length, dropping cached row widgets
+// past its end and clamping the scroll and the selection to it.
+func (l *List) changed() {
 	n := l.model.len()
 	for i := range l.rows {
 		if i >= n {
@@ -403,14 +403,14 @@ func (l *List) Changed() {
 	l.InvalidateLayout()
 }
 
-// Refresh re-queries every row widget, keeping the selection and the
-// scroll: the rows' data changed in place (a column resized, a
-// thumbnail arrived), where Changed would keep showing the cached
-// widgets.
+// Refresh re-queries the length and every row widget, keeping the
+// selection and the scroll: rows were inserted, removed, reordered or
+// changed in place, so no cached widget is known to still show the row
+// at its index.
 func (l *List) Refresh() {
 	l.evictAll()
 	l.probe = nil
-	l.Changed()
+	l.changed()
 }
 
 // Reset is for a model whose rows were replaced wholesale (a folder
@@ -422,7 +422,7 @@ func (l *List) Reset() {
 	l.probe = nil
 	l.offY, l.hover, l.dropRow = 0, -1, -1
 	had := l.clearAll()
-	l.Changed()
+	l.changed()
 	if had {
 		l.notify()
 	}

@@ -532,7 +532,7 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 
 	refilter := func() {
 		model.fams = fontFilter(families, search.Text(), mono.Checked(), isMono)
-		list.Changed()
+		list.Reset()
 		refreshPreview()
 	}
 	search.OnChanged = func(string) { refilter() }
