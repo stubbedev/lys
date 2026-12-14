@@ -158,6 +158,55 @@ func TestPileExpandAnimates(t *testing.T) {
 	}
 }
 
+// A pile laid out at its own height holds its front card where it
+// shows, measured from the edge it stands on, as it expands and grows
+// away from that edge: a pile standing on its bottom edge grows upward,
+// its top moving, and the front card does not leave the bottom to
+// spring back down to it. The card behind it springs away from that
+// edge, never past its place.
+func TestPileExpandingKeepsTheFrontWhereItStands(t *testing.T) {
+	for _, pile := range []struct {
+		name string
+		edge Edge
+	}{{"hanging from its top", EdgeBottom}, {"standing on its bottom", EdgeTop}} {
+		name, edge := pile.name, pile.edge
+		c := pinAnimClock(t)
+		p := NewPile()
+		p.SetPeekEdge(edge)
+		c.host(t, p)
+		cards := []*stub{newStub(200, 40), newStub(200, 40)}
+		for _, card := range cards {
+			p.Append(card)
+		}
+		fit := func() {
+			sz := SizeWithin(p, Size{W: 200, H: 400})
+			settle(t, p, sz.W, sz.H)
+			paintTree(p, 200, 400)
+		}
+		fromStand := func(w Widget) int {
+			r := ShownRect(w)
+			if edge == EdgeTop {
+				return p.Bounds().H - (r.Y + r.H)
+			}
+			return r.Y
+		}
+		fit()
+		front, behind := fromStand(cards[0]), fromStand(cards[1])
+		p.SetExpanded(true)
+		fit()
+		for range 3 {
+			c.step()
+			fit()
+			if got := fromStand(cards[0]); got != front {
+				t.Fatalf("%s: the front card shows %d px off the edge the pile stands on mid-flight, want %d where it stood", name, got, front)
+			}
+		}
+		if got, to := fromStand(cards[1]), p.Bounds().H-40; got <= behind || got >= to {
+			t.Errorf("%s: mid-flight the card behind shows %d px off the edge it stands on, want between %d and %d", name, got, behind, to)
+		}
+	}
+}
+
 // A card buried past the peek unfolds like the peeking ones: it sets
 // out from under the pile, neither snapping to its place nor growing
 // there from nothing.

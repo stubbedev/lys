@@ -814,6 +814,13 @@ const (
 	barFade  = 220 * time.Millisecond
 )
 
+// childMotionOrigin is the scrolled content's origin: the scroll's,
+// less the offset its child was last arranged at, so a scroll step
+// carries the child along and springs nothing.
+func (s *Scroll) childMotionOrigin() (x, y int) {
+	return s.bounds.X - s.arrOffX, s.bounds.Y - s.arrOffY
+}
+
 // Children exposes the wrapped child for focus traversal; an empty
 // scroll (SetChild(nil)) exposes none.
 func (s *Scroll) Children() []Widget {

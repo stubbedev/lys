@@ -60,18 +60,24 @@ type layoutMotionState struct {
 	following bool
 }
 
+// childMotionOrigin is a parent that lays its children out from a
+// point other than its own origin: a scroll from its content's, a pile
+// standing on its bottom edge from that edge.
+type childMotionOrigin interface {
+	childMotionOrigin() (x, y int)
+}
+
 // motionOrigin is the point n's parent lays it out from: the parent's
-// origin, less the offset a scroll arranged its child at.
+// origin, or the one it names (childMotionOrigin).
 func (n *node) motionOrigin() (x, y int) {
+	if o, ok := n.parent.(childMotionOrigin); ok {
+		return o.childMotionOrigin()
+	}
 	pn := n.parentNode
 	if pn == nil {
 		return 0, 0
 	}
-	x, y = pn.bounds.X, pn.bounds.Y
-	if s, ok := n.parent.(*Scroll); ok {
-		x, y = x-s.arrOffX, y-s.arrOffY
-	}
-	return x, y
+	return pn.bounds.X, pn.bounds.Y
 }
 
 // fromOrigin is r in the coordinates n's parent lays it out in, and

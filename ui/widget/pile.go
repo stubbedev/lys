@@ -169,6 +169,17 @@ func (p *Pile) SetPeekEdge(e Edge) {
 	}
 }
 
+// childMotionOrigin is the end of the pile its front card sits at: a
+// pile standing on its bottom edge grows and shrinks upward, so its
+// cards spring from where they showed above that edge, not from its
+// top, which moves with every change of its height.
+func (p *Pile) childMotionOrigin() (x, y int) {
+	if p.edge == EdgeTop {
+		return p.bounds.X, p.bounds.Y + p.bounds.H
+	}
+	return p.bounds.X, p.bounds.Y
+}
+
 // shownPeeks is how many cards peek behind the front, collapsed, of
 // visible cards shown.
 func (p *Pile) shownPeeks(visible int) int {
