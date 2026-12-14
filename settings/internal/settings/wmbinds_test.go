@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -24,8 +25,6 @@ func lysWMActions(t *testing.T) []wmconfig.Action {
 	}
 	return f.Actions
 }
-
-func unisolated(s string) string { return strings.NewReplacer("\u2068", "", "\u2069", "").Replace(s) }
 
 func TestEveryLysWMActionReadsAsWhatItDoes(t *testing.T) {
 	names := bindNames{actions: lysWMActions(t)}
@@ -53,7 +52,7 @@ func TestABindReadsAsItsActionWithTheArgumentsFilledIn(t *testing.T) {
 		"scratchpad toggle term": "Toggle scratchpad term",
 		"zoom set 2":             "Set zoom to 2",
 	} {
-		if got, known := names.actionLabel(text); unisolated(got) != want || !known {
+		if got, known := names.actionLabel(text); i18n.Unisolated(got) != want || !known {
 			t.Errorf("%q reads %q (known %v), want %q", text, got, known, want)
 		}
 	}

@@ -620,7 +620,7 @@ func TestAServiceThatFailedAtLoginSaysSo(t *testing.T) {
 	}
 	var details []string
 	for _, l := range treetest.All[*widget.Label](w.page) {
-		details = append(details, strings.NewReplacer("\u2068", "", "\u2069", "").Replace(l.Text()))
+		details = append(details, i18n.Unisolated(l.Text()))
 	}
 	if !slices.Contains(details, "syncthing.service · Failed, on at login") || !slices.Contains(details, "mpd.service · Running, on at login") {
 		t.Fatalf("the services read %q", details)

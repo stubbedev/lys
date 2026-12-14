@@ -417,7 +417,7 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 		t.Error("an unreadable profile opened the editor")
 	}
 	onHeadlessLoop(v.ctx.loop, func() bool {
-		if plain(v.actionFailed.Title()) != "Could not read missing" || v.actionFailed.Description() == "" || strings.Contains(v.actionFailed.Title(), v.actionFailed.Description()) {
+		if i18n.Unisolated(v.actionFailed.Title()) != "Could not read missing" || v.actionFailed.Description() == "" || strings.Contains(v.actionFailed.Title(), v.actionFailed.Description()) {
 			t.Errorf("the unreadable profile says %q / %q", v.actionFailed.Title(), v.actionFailed.Description())
 		}
 		return true

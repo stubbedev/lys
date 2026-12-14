@@ -18,9 +18,6 @@ func loaderFor(t *testing.T, locale string) *i18n.Loader {
 	return l
 }
 
-// unisolated drops the isolation marks Fluent wraps placeables in.
-var unisolated = strings.NewReplacer("\u2068", "", "\u2069", "")
-
 func TestAnUnlabelledVolumeIsNamedBySizeInTheLocalesLanguageAndUnits(t *testing.T) {
 	plain := Volume{Size: 16_000_000_000}
 	locked := Volume{Size: 500_107_862_016, Locked: true}
@@ -34,10 +31,10 @@ func TestAnUnlabelledVolumeIsNamedBySizeInTheLocalesLanguageAndUnits(t *testing.
 		{"nl", "Volume van 16,0 GB", "Versleuteld volume van 500,1 GB"},
 	} {
 		l := loaderFor(t, c.locale)
-		if got := unisolated.Replace(sizeLabel(l, plain)); got != c.plain {
+		if got := i18n.Unisolated(sizeLabel(l, plain)); got != c.plain {
 			t.Errorf("%s plain = %q, want %q", c.locale, got, c.plain)
 		}
-		if got := unisolated.Replace(sizeLabel(l, locked)); got != c.locked {
+		if got := i18n.Unisolated(sizeLabel(l, locked)); got != c.locked {
 			t.Errorf("%s locked = %q, want %q", c.locale, got, c.locked)
 		}
 	}
@@ -59,7 +56,7 @@ func TestAVolumeOfUnknownSizeIsNamedWithoutOne(t *testing.T) {
 }
 
 func TestAVolumeIsSizedInDecimalNotBinaryUnits(t *testing.T) {
-	got := unisolated.Replace(sizeLabel(loaderFor(t, "en-US"), Volume{Size: 1_000_000_000}))
+	got := i18n.Unisolated(sizeLabel(loaderFor(t, "en-US"), Volume{Size: 1_000_000_000}))
 	if got != "1.0 GB Volume" || strings.Contains(got, "GiB") {
 		t.Errorf("a billion bytes = %q, want 1.0 GB, never GiB", got)
 	}

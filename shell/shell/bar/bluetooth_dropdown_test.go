@@ -108,10 +108,10 @@ func TestBtDropdownListsDevices(t *testing.T) {
 		}
 	}
 	// The description: the type, then the battery behind the separator.
-	if got := plain(itemText(mine[0], "description")); got != "Headphones "+btDetailSeparator+" 64%" {
+	if got := i18n.Unisolated(itemText(mine[0], "description")); got != "Headphones "+btDetailSeparator+" 64%" {
 		t.Errorf("headset description = %q, want type and battery", got)
 	}
-	if got := plain(itemText(mine[1], "description")); strings.Contains(got, "%") {
+	if got := i18n.Unisolated(itemText(mine[1], "description")); strings.Contains(got, "%") {
 		t.Errorf("a device without a battery reads %q", got)
 	}
 	// Available rows carry no status/actions slot and no hover swap.
@@ -618,7 +618,7 @@ func TestBtNotifierAsksForConfirmation(t *testing.T) {
 	n, src, sender := newTestNotifier(st, "allow", true)
 	n.check()
 	want := "Headset wants to pair with passkey 000099 — open the Bluetooth menu to respond"
-	if len(sender.asked) != 1 || plain(sender.asked[0]) != want {
+	if len(sender.asked) != 1 || i18n.Unisolated(sender.asked[0]) != want {
 		t.Fatalf("asked = %v", sender.asked)
 	}
 	wantCalls := []string{"confirmation true", "trust-paired " + string(pathHeadset)}
@@ -660,7 +660,7 @@ func TestBtNotifierLinksInputPrompts(t *testing.T) {
 	if len(sender.asked) != 0 || len(sender.sent) != 1 {
 		t.Fatalf("sent %v asked %v, want one plain notification", sender.sent, sender.asked)
 	}
-	if plain(sender.sent[0]) != "Bluetooth pairing request: New device wants to connect — open the Bluetooth menu to respond" {
+	if i18n.Unisolated(sender.sent[0]) != "Bluetooth pairing request: New device wants to connect — open the Bluetooth menu to respond" {
 		t.Errorf("notification = %q", sender.sent[0])
 	}
 	if len(src.Calls()) != 0 {
@@ -770,17 +770,6 @@ func TestBtPairingCardPasskeyInput(t *testing.T) {
 	if !visible(c.passkey) || c.passkey.Code() != "" {
 		t.Errorf("a new passkey prompt: visible %v, code %q, want an empty input showing", visible(c.passkey), c.passkey.Code())
 	}
-}
-
-// fluent renders placeables wrapped in Unicode isolation marks: tests
-// compare the plain text.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\u2068' || r == '\u2069' {
-			return -1
-		}
-		return r
-	}, s)
 }
 
 // Icon buttons are lys-ui's ghost icon square.
@@ -1050,7 +1039,7 @@ func TestBtDropdownForgetRunsOnlyWhenAccepted(t *testing.T) {
 	alerts := &fakeAlert{}
 	d.ctx.Alert = alerts.ask
 	rowNamed(t, d, "Mouse").actions.Children()[1].(*widget.Button).OnClick()
-	if len(alerts.specs) != 1 || plain(alerts.specs[0].message) != "Forget Mouse?" ||
+	if len(alerts.specs) != 1 || i18n.Unisolated(alerts.specs[0].message) != "Forget Mouse?" ||
 		alerts.specs[0].accept != "Forget" || alerts.specs[0].cancel != "Cancel" {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}

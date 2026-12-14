@@ -12,6 +12,12 @@ const (
 	pdi = '\u2069'
 )
 
+var isolation = strings.NewReplacer(string(fsi), "", string(pdi), "")
+
+// Unisolated is s without the isolation marks a message puts around
+// what it interpolates.
+func Unisolated(s string) string { return isolation.Replace(s) }
+
 // maxPlaceables is fluent-bundle's billion-laughs guard.
 const maxPlaceables = 100
 

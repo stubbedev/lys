@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -47,7 +46,7 @@ func TestARangeSlidersReadingsNeverRunTogether(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.NewReplacer("\u2068", "", "\u2069", "").Replace(span(3, 4)); got != "3–4 windows" {
+	if got := i18n.Unisolated(span(3, 4)); got != "3–4 windows" {
 		t.Errorf("the range reads %q", got)
 	}
 }

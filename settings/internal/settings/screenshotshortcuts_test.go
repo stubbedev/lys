@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -39,7 +40,7 @@ func TestTheScreenshotPageRecordsTheChordOfEachCapture(t *testing.T) {
 	text.recorder.StartRecording()
 	text.recorder.RecordPress(xkb.Keysym('Q'), widget.ModSuper)
 	s.refresh()
-	if !text.clash.Visible() || !strings.Contains(unisolated(text.clash.Text()), "Close window") {
+	if !text.clash.Visible() || !strings.Contains(i18n.Unisolated(text.clash.Text()), "Close window") {
 		t.Fatalf("a chord another bind holds reads %v %q", text.clash.Visible(), text.clash.Text())
 	}
 	region.recorder.StartRecording()

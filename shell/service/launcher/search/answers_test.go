@@ -55,10 +55,6 @@ func ecbServer(t *testing.T, up bool) (*httptest.Server, *atomic.Int32) {
 	return srv, &requests
 }
 
-func stripIsolation(s string) string {
-	return strings.NewReplacer("\u2068", "", "\u2069", "").Replace(s)
-}
-
 func TestCurrencyRowAppearsOnceTheRatesLoad(t *testing.T) {
 	srv, requests := ecbServer(t, true)
 	cache := filepath.Join(t.TempDir(), "fx.xml")
@@ -71,7 +67,7 @@ func TestCurrencyRowAppearsOnceTheRatesLoad(t *testing.T) {
 		return len(rows) == 2 && rows[1].Entry.Title == "92.38 EUR"
 	}, "the currency row")
 
-	if sub := stripIsolation(s.last().Rows[1].Entry.Subtitle); !strings.Contains(sub, "ECB, Nov 6, 2026") || strings.Contains(sub, "old") {
+	if sub := i18n.Unisolated(s.last().Rows[1].Entry.Subtitle); !strings.Contains(sub, "ECB, Nov 6, 2026") || strings.Contains(sub, "old") {
 		t.Errorf("subtitle = %q, want the fresh rate date", sub)
 	}
 	for range 20 {
@@ -122,7 +118,7 @@ func TestStaleRatesSayHowOld(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("answer = %+v", got)
 	}
-	if sub := stripIsolation(got[0].Subtitle); !strings.Contains(sub, "ECB, Nov 6, 2026") || !strings.Contains(sub, "4 days old") {
+	if sub := i18n.Unisolated(got[0].Subtitle); !strings.Contains(sub, "ECB, Nov 6, 2026") || !strings.Contains(sub, "4 days old") {
 		t.Errorf("subtitle = %q", sub)
 	}
 }
@@ -137,12 +133,12 @@ func TestTimeAndDateRows(t *testing.T) {
 		"days until 2026-11-08":   "1 day",
 	} {
 		got := c.Answer(q)
-		if len(got) != 1 || stripIsolation(got[0].Title) != want {
+		if len(got) != 1 || i18n.Unisolated(got[0].Title) != want {
 			t.Errorf("%q = %+v, want %q", q, got, want)
 		}
 	}
 	got := c.Answer("time in Tokyo")
-	if sub := stripIsolation(got[0].Subtitle); sub != "Saturday, Nov 7, 2026 in Tokyo" {
+	if sub := i18n.Unisolated(got[0].Subtitle); sub != "Saturday, Nov 7, 2026 in Tokyo" {
 		t.Errorf("subtitle = %q", sub)
 	}
 	if acts := c.Actions(got[0]); len(acts) < 2 {
@@ -165,7 +161,7 @@ func TestATimeRowFollowsTheLocalesHourCycle(t *testing.T) {
 		{"es", "19:00 JST"},
 	} {
 		got := calculatorIn(t, c.locale, nil).Answer("time in Tokyo")
-		if len(got) != 1 || stripIsolation(got[0].Title) != c.want {
+		if len(got) != 1 || i18n.Unisolated(got[0].Title) != c.want {
 			t.Errorf("%s time in Tokyo = %+v, want %q", c.locale, got, c.want)
 		}
 	}
@@ -200,7 +196,7 @@ func TestADateRowShowsTheLocalesDateAndContinuesWithTheISODate(t *testing.T) {
 		if len(got) != 1 {
 			t.Fatalf("%s today + 90 days = %+v", c.locale, got)
 		}
-		if title := stripIsolation(got[0].Title); title != c.title {
+		if title := i18n.Unisolated(got[0].Title); title != c.title {
 			t.Errorf("%s title = %q, want %q", c.locale, title, c.title)
 		}
 		d, ok := got[0].Data.(calcData)
@@ -221,7 +217,7 @@ func TestATimeRowsDayAndTheCurrencySourceSpeakTheLocalesDate(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("answer = %+v", got)
 	}
-	if sub := stripIsolation(got[0].Subtitle); !strings.HasPrefix(sub, "Samstag, 07.11.2026") || strings.Contains(sub, "2026-11-07") {
+	if sub := i18n.Unisolated(got[0].Subtitle); !strings.HasPrefix(sub, "Samstag, 07.11.2026") || strings.Contains(sub, "2026-11-07") {
 		t.Errorf("de subtitle = %q, want the German day and date", sub)
 	}
 	srv, _ := ecbServer(t, true)
@@ -231,7 +227,7 @@ func TestATimeRowsDayAndTheCurrencySourceSpeakTheLocalesDate(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("currency answer = %+v", got)
 	}
-	if sub := stripIsolation(got[0].Subtitle); !strings.Contains(sub, "6 nov. 2026") || strings.Contains(sub, "2026-11-06") {
+	if sub := i18n.Unisolated(got[0].Subtitle); !strings.Contains(sub, "6 nov. 2026") || strings.Contains(sub, "2026-11-06") {
 		t.Errorf("fr currency source = %q, want the French date", sub)
 	}
 }
@@ -241,7 +237,7 @@ func TestATimeRowSpeaksTheLocalesLanguage(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("answer = %+v", got)
 	}
-	if title := stripIsolation(got[0].Title); strings.Contains(title, "day") || strings.Contains(title, "AM") || !strings.HasPrefix(title, "00:00 CET") {
+	if title := i18n.Unisolated(got[0].Title); strings.Contains(title, "day") || strings.Contains(title, "AM") || !strings.HasPrefix(title, "00:00 CET") {
 		t.Errorf("de title = %q, want a 24-hour time and no English", title)
 	}
 }
@@ -264,7 +260,7 @@ func TestACalcRowShowsTheLocalesDigitsAndContinuesWithThePlainOnes(t *testing.T)
 		if !ok || d.value != "1234.5" {
 			t.Errorf("%s value = %+v, want the plain digits whatever the locale shows", c.locale, got[0].Data)
 		}
-		if again := calc.Answer(d.value + "*2"); len(again) != 1 || stripIsolation(again[0].Title) != calc.d.Loader.Integer(2469) {
+		if again := calc.Answer(d.value + "*2"); len(again) != 1 || i18n.Unisolated(again[0].Title) != calc.d.Loader.Integer(2469) {
 			t.Errorf("%s: the continued %q reads back as %+v", c.locale, d.value, again)
 		}
 	}

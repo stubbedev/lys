@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -163,7 +164,7 @@ func TestTheDockRowsFollowTheDockSwitch(t *testing.T) {
 
 func TestADurationReadsInWholeMilliseconds(t *testing.T) {
 	for ms, want := range map[float64]string{0: "0 ms", 1: "1 ms", 150: "150 ms", 1499.6: "1500 ms"} {
-		if got := strings.NewReplacer("\u2068", "", "\u2069", "").Replace(unitMilliseconds.format(0)(ms)); got != want {
+		if got := i18n.Unisolated(unitMilliseconds.format(0)(ms)); got != want {
 			t.Errorf("%v ms reads %q, want %q", ms, got, want)
 		}
 	}

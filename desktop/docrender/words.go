@@ -52,10 +52,8 @@ type words struct {
 
 // say is the message id with args, without isolation marks.
 func (w words) say(id string, args ...i18n.Arg) string {
-	return isolation.Replace(w.l.Get(id, args...))
+	return i18n.Unisolated(w.l.Get(id, args...))
 }
-
-var isolation = strings.NewReplacer("\u2068", "", "\u2069", "")
 
 // labelMessages are the messages labelling a message's header lines, an
 // event's, a contact's and a certificate's, and naming what a

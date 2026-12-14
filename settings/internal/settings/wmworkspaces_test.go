@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -23,7 +24,7 @@ func TestAWorkspaceRuleIsACardTitledByItsNameNumberOrMatch(t *testing.T) {
 	c := cardListFor(t, k, w, wmWorkspacesRow())
 	var titles []string
 	for _, cd := range c.cards {
-		titles = append(titles, unisolated(cd.title.Text()))
+		titles = append(titles, i18n.Unisolated(cd.title.Text()))
 	}
 	if want := []string{"web", "Workspace 4", "With one tiled window"}; !slices.Equal(titles, want) {
 		t.Fatalf("titles %q, want %q", titles, want)

@@ -26,7 +26,7 @@ func TestARoundCountIsWrittenShortInEveryLanguage(t *testing.T) {
 		}
 		var got []string
 		for _, n := range []int64{1_000, 10_000, 100_000, 1_000_000} {
-			got = append(got, unisolated(compactCount(tr, n)))
+			got = append(got, i18n.Unisolated(compactCount(tr, n)))
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s writes 1000, 10000, 100000 and 1000000 as %q, want %q", lang, got, want)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -23,7 +24,7 @@ func TestANewVirtualDisplayTakesTheLowestFreeName(t *testing.T) {
 }
 
 func TestAVirtualDisplaysSizeReadsAsWords(t *testing.T) {
-	if got := unisolated(virtualModeLabel("1920x1080@60")); got != "1920 × 1080, 60 Hz" {
+	if got := i18n.Unisolated(virtualModeLabel("1920x1080@60")); got != "1920 × 1080, 60 Hz" {
 		t.Errorf("1920x1080@60 reads %q", got)
 	}
 	if got := virtualModeLabel("1920x1080"); got != "1920x1080" {

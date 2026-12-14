@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -61,7 +62,7 @@ func TestThePreviewResolutionIsPickedFromVideoHeights(t *testing.T) {
 	p := pickerOf(t, k, pageRow(t, "privacy", "share-picker.resize-size"))
 	got := chipLabels(p)
 	for i := range got {
-		got[i] = unisolated(got[i])
+		got[i] = i18n.Unisolated(got[i])
 	}
 	if !slices.Equal(got, []string{"360p", "480p", "720p", "1080p"}) {
 		t.Fatalf("the chips read %q", got)

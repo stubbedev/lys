@@ -65,6 +65,16 @@ func TestVariablesAreIsolatedOnlyWithSurroundingText(t *testing.T) {
 	}
 }
 
+func TestUnisolatedDropsTheMarksAMessagePutsAndNothingElse(t *testing.T) {
+	l := enOnly(t, "greet = Hi { $name }, from { $place }!\n")
+	if got := Unisolated(l.Get("greet", Str("name", "Ann"), Str("place", "\u2067Oslo"))); got != "Hi Ann, from \u2067Oslo!" {
+		t.Errorf("unisolated greet = %q", got)
+	}
+	if got := Unisolated("no marks"); got != "no marks" {
+		t.Errorf("unmarked text reads %q", got)
+	}
+}
+
 func TestMissingVariableWritesItsReference(t *testing.T) {
 	l := enOnly(t, "greet = Hi { $name }!\n")
 	if got := l.Get("greet"); got != "Hi "+iso+"{$name}"+pop+"!" {

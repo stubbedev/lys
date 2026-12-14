@@ -978,7 +978,7 @@ func TestNetworkForgetRunsOnlyWhenAccepted(t *testing.T) {
 		findButton(trailing.Page("actions"), "network-item-forget").OnClick()
 		return nil
 	})
-	if len(alerts.specs) != 1 || plain(alerts.specs[0].message) != "Forget saved?" || alerts.specs[0].accept != i18n.T("dropdown-network-forget") || alerts.specs[0].cancel != i18n.T("dropdown-network-cancel") {
+	if len(alerts.specs) != 1 || i18n.Unisolated(alerts.specs[0].message) != "Forget saved?" || alerts.specs[0].accept != i18n.T("dropdown-network-forget") || alerts.specs[0].cancel != i18n.T("dropdown-network-cancel") {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}
 	onHeadlessLoop(v.ctx.loop, func() bool { alerts.answers[0](false); return true })
@@ -1020,7 +1020,7 @@ func TestNetworkActiveForgetAsksThenForgetsAndDisconnects(t *testing.T) {
 		findButton(v.active.trailing.Page("actions"), "network-action-forget").OnClick()
 		return true
 	})
-	if len(alerts.specs) != 1 || plain(alerts.specs[0].message) != "Forget home?" {
+	if len(alerts.specs) != 1 || i18n.Unisolated(alerts.specs[0].message) != "Forget home?" {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}
 	onHeadlessLoop(v.ctx.loop, func() bool { alerts.answers[0](false); return true })

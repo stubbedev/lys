@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -117,7 +118,7 @@ func fakeWMRows(w *wmBackend, spec pageSpec) pageSpec {
 
 func TestAClashSaysTheChordAsItReads(t *testing.T) {
 	c, _ := bindCards(t, "binds:\n  - {chord: CTRL + bracketleft, action: kill}\n  - {chord: ctrl + bracketleft, action: exec foot}\n")
-	got := unisolated(c.cards[1].clashMsg.Text())
+	got := i18n.Unisolated(c.cards[1].clashMsg.Text())
 	if !strings.HasPrefix(got, "Ctrl+[ is also bound by") {
 		t.Fatalf("the clash reads %q", got)
 	}
@@ -250,8 +251,8 @@ func TestALauncherKeyLysShellCannotReadSaysSo(t *testing.T) {
 	c := fieldControl(k, k.store, field("launcher.keybindings", launcherKeysRow)).(*launcherBindings)
 	i := slices.IndexFunc(config.LauncherDefaultKeybindings, func(b config.LauncherBinding) bool { return b.Action == "cancel" })
 	rec := treetest.All[*widget.ShortcutRecorder](c)[i]
-	if rec.Accel() != "" || unisolated(rec.Error()) != "lys-shell does not read Hyper+[ as a key" {
-		t.Errorf("an unreadable key reads %q with %q", rec.Accel(), unisolated(rec.Error()))
+	if rec.Accel() != "" || i18n.Unisolated(rec.Error()) != "lys-shell does not read Hyper+[ as a key" {
+		t.Errorf("an unreadable key reads %q with %q", rec.Accel(), i18n.Unisolated(rec.Error()))
 	}
 }
 

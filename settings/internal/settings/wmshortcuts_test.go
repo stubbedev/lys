@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
+
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
@@ -141,7 +143,7 @@ func TestAModeIsNotAddedWithoutANameAndAFreeChord(t *testing.T) {
 			}
 			continue
 		}
-		if !tb.adding.problem.Visible() || !strings.Contains(unisolated(tb.adding.problem.Text()), c.want) {
+		if !tb.adding.problem.Visible() || !strings.Contains(i18n.Unisolated(tb.adding.problem.Text()), c.want) {
 			t.Errorf("%q on %q says %v %q, want %q", c.name, c.chord, tb.adding.problem.Visible(), tb.adding.problem.Text(), c.want)
 		}
 		if !tb.adding.Visible() {
@@ -205,7 +207,7 @@ func TestAModeIsNotRenamedOntoAnotherOrLeftAsItWas(t *testing.T) {
 	apps := tb.group[0]
 	apps.showRenaming(true)
 	tb.renameMode(apps, "resize")
-	if !apps.form.problem.Visible() || !strings.Contains(unisolated(apps.form.problem.Text()), "resize") {
+	if !apps.form.problem.Visible() || !strings.Contains(i18n.Unisolated(apps.form.problem.Text()), "resize") {
 		t.Fatalf("renaming onto another mode says %v %q", apps.form.problem.Visible(), apps.form.problem.Text())
 	}
 	tb.renameMode(apps, " apps ")
@@ -223,7 +225,7 @@ func TestDeletingAModeAsksThenDropsItAndTheBindsEnteringIt(t *testing.T) {
 	pickers := &fakePickers{}
 	tb.k.pickers = pickers
 	tb.deleteMode("resize")
-	if len(pickers.dialogs) != 1 || !strings.Contains(unisolated(pickers.dialogs[0].Title), "resize") {
+	if len(pickers.dialogs) != 1 || !strings.Contains(i18n.Unisolated(pickers.dialogs[0].Title), "resize") {
 		t.Fatalf("delete asked %d questions", len(pickers.dialogs))
 	}
 	pickers.dialogs[0].OnResponse(responseCancel)

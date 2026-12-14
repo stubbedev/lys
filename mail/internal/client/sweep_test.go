@@ -15,8 +15,6 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-func plainText(s string) string { return strings.NewReplacer("\u2068", "", "\u2069", "").Replace(s) }
-
 func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
@@ -122,7 +120,7 @@ func TestAFailedAccountShowsItsReasonWhenItsStateIsClicked(t *testing.T) {
 	}
 	var name string
 	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[1]).(*sideLine).AccessibleName() })
-	if plainText(name) != "Work, Failed, the server refused the password, 2 unread" {
+	if i18n.Unisolated(name) != "Work, Failed, the server refused the password, 2 unread" {
 		t.Errorf("the failed account's screen reader name is %q", name)
 	}
 	hs.do(func() { hs.c.side.explain("work") })
@@ -165,7 +163,7 @@ func TestAMessageRowReadsSenderSubjectStateAndDate(t *testing.T) {
 	hs.start()
 	got := map[string]bool{}
 	for _, r := range hs.showsOwnMessages(t, "in the unified inbox") {
-		got[plainText(r)] = true
+		got[i18n.Unisolated(r)] = true
 	}
 	for _, want := range []string{"Grace, Re: Compilers, Unread, 2 messages, 11:00 AM", "Linus, Kernel, Flagged, 9:00 AM"} {
 		if !got[strings.ReplaceAll(want, " AM", " AM")] {
@@ -193,7 +191,7 @@ func TestTheReaderHeadsAMessageWithItsSenderRecipientsDateAndAccount(t *testing.
 		if !r.header.Visible() {
 			t.Fatal("no header over a shown message")
 		}
-		labels := plainText(strings.Join(treetest.Labels(r.header), "\n"))
+		labels := i18n.Unisolated(strings.Join(treetest.Labels(r.header), "\n"))
 		for _, want := range []string{"Re: Compilers", "Grace <grace@example.org>", "To: Ada", "Cc: bob@example.org", "· Work", "Reply", "Reply All", "Forward"} {
 			if !strings.Contains(labels, want) {
 				t.Errorf("the header reads %q, want %q in it", labels, want)

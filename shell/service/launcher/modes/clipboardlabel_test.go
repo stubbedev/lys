@@ -10,9 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 )
 
-// unisolated drops the isolation marks Fluent wraps placeables in.
-var unisolated = strings.NewReplacer("\u2068", "", "\u2069", "")
-
 // loaderIn is the shell catalogue in locale's language.
 func loaderIn(t *testing.T, locale string) *i18n.Loader {
 	t.Helper()
@@ -32,7 +29,7 @@ func labelsIn(t *testing.T, locale string, maxChars int, selections ...[2]string
 	defer snap.Release()
 	labels := make([]string, 0, len(selections))
 	for _, e := range snap.Entries() {
-		labels = append(labels, unisolated.Replace(EntryLabel(l, e, maxChars)))
+		labels = append(labels, i18n.Unisolated(EntryLabel(l, e, maxChars)))
 	}
 	slices.Reverse(labels)
 	return labels
@@ -105,7 +102,7 @@ func launcherWords(t *testing.T, locale string) (prompt, unsupportedPrompt, unsu
 	if none.Message == nil {
 		t.Fatalf("%s: a clipboard without a history says nothing", locale)
 	}
-	return st.Prompt, none.Prompt, unisolated.Replace(*none.Message)
+	return st.Prompt, none.Prompt, i18n.Unisolated(*none.Message)
 }
 
 func TestTheClipboardModeSpeaksTheLocalesLanguage(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -189,7 +190,7 @@ func TestARecordedTapClashesWithTheBindHoldingIt(t *testing.T) {
 		t.Fatalf("the tap recorded for the launcher wrote %q", got)
 	}
 	e.refresh()
-	if !chord.clash.Visible() || !strings.Contains(unisolated(chord.clash.Text()), "Super") {
+	if !chord.clash.Visible() || !strings.Contains(i18n.Unisolated(chord.clash.Text()), "Super") {
 		t.Fatalf("a tap another bind holds reads %v %q", chord.clash.Visible(), chord.clash.Text())
 	}
 	chord.recorder.StartRecording()
@@ -299,7 +300,7 @@ func TestTheLauncherPageRecordsTheChordThatOpensIt(t *testing.T) {
 	rec.StartRecording()
 	rec.RecordPress(xkb.Keysym('Q'), widget.ModSuper)
 	e.refresh()
-	if !chord.clash.Visible() || !strings.Contains(unisolated(chord.clash.Text()), "Close window") {
+	if !chord.clash.Visible() || !strings.Contains(i18n.Unisolated(chord.clash.Text()), "Close window") {
 		t.Fatalf("a chord another bind holds reads %v %q", chord.clash.Visible(), chord.clash.Text())
 	}
 	rec.StartRecording()

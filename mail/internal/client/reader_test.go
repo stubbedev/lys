@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
@@ -187,7 +188,7 @@ func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 		if r.header.Visible() || r.files.Visible() {
 			t.Errorf("actions %v, attachments %v show for a message that could not be shown", r.header.Visible(), r.files.Visible())
 		}
-		labels := plainText(strings.Join(treetest.Labels(r.failure), "\n"))
+		labels := i18n.Unisolated(strings.Join(treetest.Labels(r.failure), "\n"))
 		for _, want := range []string{"The message could not be shown", "the message's header does not parse", "From: List", "To: ada@work.example", "Subject: Digest", "about Digest", "Try Again", "Open Raw Message"} {
 			if !strings.Contains(labels, want) {
 				t.Errorf("the failure reads %q, want %q in it", labels, want)

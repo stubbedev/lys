@@ -35,7 +35,7 @@ func TestAChipsRemoveButtonIsNamedInEveryLanguage(t *testing.T) {
 		}
 		names[lang.String()] = name
 	}
-	if got, want := unisolated(names["de"]), "Uhr entfernen"; got != want {
+	if got, want := i18n.Unisolated(names["de"]), "Uhr entfernen"; got != want {
 		t.Errorf("de: the remove button reads %q, want %q", got, want)
 	}
 	for lang, name := range names {

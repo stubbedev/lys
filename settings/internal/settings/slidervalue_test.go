@@ -6,6 +6,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -186,7 +187,7 @@ func laidOut(w widget.Widget) widget.Widget {
 // field as its addon; the zero unit is a bare count, and a unit without
 // a value to render is a bug.
 func TestAUnitReadsOnceOnSlidersAndFields(t *testing.T) {
-	if got := strings.NewReplacer("\u2068", "", "\u2069", "").Replace(unitPixels.format(0)(16)); got != "16 px" {
+	if got := i18n.Unisolated(unitPixels.format(0)(16)); got != "16 px" {
 		t.Errorf("16 pixels read %q", got)
 	}
 	if got := bareCount.format(2)(0.5); got != "0.50" || bareCount.addon() != "" {
@@ -235,9 +236,8 @@ func TestSliderRowTitlesReadWholeAtTheDefaultWidth(t *testing.T) {
 // The balance reads the side it leans to and how far, or 0 at the
 // centre, in a column as wide as its widest reading.
 func TestTheBalanceReadsItsSide(t *testing.T) {
-	bare := strings.NewReplacer("\u2068", "", "\u2069", "")
 	for b, want := range map[float64]string{-20: "L 20", 0: "0", 0.4: "0", 35: "R 35", balanceRange: "R 100"} {
-		if got := bare.Replace(balanceLabel(b)); got != want {
+		if got := i18n.Unisolated(balanceLabel(b)); got != want {
 			t.Errorf("a balance of %v reads %q, want %q", b, got, want)
 		}
 	}

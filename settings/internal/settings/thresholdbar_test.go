@@ -101,14 +101,14 @@ func TestALevelBarReadsItsBoundariesAndFloor(t *testing.T) {
 	marks := e.bar.marks()
 	gap := markGap()
 	for i, m := range marks {
-		texts = append(texts, unisolated(m.text))
+		texts = append(texts, i18n.Unisolated(m.text))
 		for _, o := range marks[:i] {
 			if m.box.X < o.box.X+o.box.W+gap && o.box.X < m.box.X+m.box.W+gap {
 				t.Errorf("%q stands within %dpx of %q", m.text, gap, o.text)
 			}
 		}
 	}
-	floor := unisolated(locale.T().Get("settings-level-floor-mark", i18n.Str("n", "5")))
+	floor := i18n.Unisolated(locale.T().Get("settings-level-floor-mark", i18n.Str("n", "5")))
 	for _, want := range []string{"100", "33", "67", floor} {
 		if !slices.Contains(texts, want) {
 			t.Errorf("the bar reads %q, not %q", texts, want)

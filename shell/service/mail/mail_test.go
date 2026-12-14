@@ -485,7 +485,6 @@ func TestNotificationsRenderExactlyTheirDeclaredPlaceholders(t *testing.T) {
 }
 
 func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T) {
-	unisolated := strings.NewReplacer("\u2068", "", "\u2069", "")
 	cases := []struct {
 		lang  string
 		more  int
@@ -516,7 +515,7 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 			continue
 		}
 		last := got[len(got)-1]
-		if body := unisolated.Replace(last.subject); body != c.body || last.sender != "Work" {
+		if body := i18n.Unisolated(last.subject); body != c.body || last.sender != "Work" {
 			t.Errorf("%s %d/%d: notified %q from %q, want %q from Work", c.lang, c.more, c.total, body, last.sender, c.body)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -32,7 +33,7 @@ func TestEachVolumeIconSitsAboveItsShareOfTheThresholdBar(t *testing.T) {
 			t.Errorf("icon %d is %q centred at %d, outside its band %d–%d", i, icon.Name(), mid, e.bar.xOf(lo), e.bar.xOf(hi))
 		}
 	}
-	if unisolated(l.icons[0].TooltipText()) != "Shown from 0 to 33 %" {
+	if i18n.Unisolated(l.icons[0].TooltipText()) != "Shown from 0 to 33 %" {
 		t.Errorf("the first band reads %q", l.icons[0].TooltipText())
 	}
 	if l.muted.Bounds().X+l.muted.Bounds().W > e.bar.track().X {
@@ -117,7 +118,7 @@ func TestAStatefulLevelIconBandsByTheModulesStates(t *testing.T) {
 			t.Errorf("band %d shows %s, want %s", i, icon.Name(), config.BatteryAnimatedIcon)
 		}
 	}
-	if unisolated(l.icons[0].TooltipText()) != "Shown from 0 to 25 %" {
+	if i18n.Unisolated(l.icons[0].TooltipText()) != "Shown from 0 to 25 %" {
 		t.Errorf("the first band reads %q", l.icons[0].TooltipText())
 	}
 	var texts []string
