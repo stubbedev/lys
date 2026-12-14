@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
@@ -209,7 +210,7 @@ func TestAReplyReachesTheAppAsItsActionsParameter(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := d.last(t)
-	if want := []string{notifications.InlineReplyActionID, "Reply to Ada", "button-1", "Mark read"}; !slices.Equal(got.actions, want) {
+	if want := []string{notifymodel.InlineReplyActionID, "Reply to Ada", "button-1", "Mark read"}; !slices.Equal(got.actions, want) {
 		t.Errorf("actions = %q, want %q", got.actions, want)
 	}
 	if got.hints["x-kde-reply-placeholder-text"].Value() != "Reply to Ada" {

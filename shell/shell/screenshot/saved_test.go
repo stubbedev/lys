@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 
@@ -255,10 +255,10 @@ func TestANoticesDefaultGoesUnderTheBodysKeyAndComesBackAsItsAction(t *testing.T
 	for i, b := range buttons {
 		keys[i] = b.Key
 	}
-	if want := []string{notifications.DefaultActionID, string(ActionEdit), string(ActionDelete)}; !slices.Equal(keys, want) {
+	if want := []string{notifymodel.DefaultActionID, string(ActionEdit), string(ActionDelete)}; !slices.Equal(keys, want) {
 		t.Fatalf("posted keys %v, want %v", keys, want)
 	}
-	if got := noticeAction(n, notifications.DefaultActionID); got != ActionOpen {
+	if got := noticeAction(n, notifymodel.DefaultActionID); got != ActionOpen {
 		t.Errorf("a click on the body reported %q, want %q", got, ActionOpen)
 	}
 	if got := noticeAction(n, string(ActionEdit)); got != ActionEdit {
@@ -266,7 +266,7 @@ func TestANoticesDefaultGoesUnderTheBodysKeyAndComesBackAsItsAction(t *testing.T
 	}
 	plainNotice := Notice{Actions: []Action{ActionCopy}}
 	for _, b := range noticeButtons(plainNotice) {
-		if b.Key == notifications.DefaultActionID {
+		if b.Key == notifymodel.DefaultActionID {
 			t.Errorf("a notice without a default posted the body's key: %v", noticeButtons(plainNotice))
 		}
 	}

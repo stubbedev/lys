@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/ui/app"
@@ -81,7 +82,7 @@ func mappedIcon(appName string) notifyview.Icon {
 func VisibleActions(n *notifications.Notification) []notifications.Action {
 	var out []notifications.Action
 	for _, a := range n.Actions {
-		if a.ID != notifications.DefaultActionID && a.ID != notifications.InlineReplyActionID {
+		if a.ID != notifymodel.DefaultActionID && a.ID != notifymodel.InlineReplyActionID {
 			out = append(out, a)
 		}
 	}

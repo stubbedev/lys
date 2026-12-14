@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -35,7 +36,6 @@ import (
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
@@ -379,7 +379,7 @@ func ask(notice desktopnotify.Notice, n Notice) (Action, error) {
 func noticeButtons(n Notice) []desktopnotify.Action {
 	buttons := make([]desktopnotify.Action, 0, len(n.Actions)+1)
 	if n.Default != "" {
-		buttons = append(buttons, desktopnotify.Action{Key: notifications.DefaultActionID, Label: i18n.T(actionLabels[n.Default])})
+		buttons = append(buttons, desktopnotify.Action{Key: notifymodel.DefaultActionID, Label: i18n.T(actionLabels[n.Default])})
 	}
 	for _, a := range n.Actions {
 		buttons = append(buttons, desktopnotify.Action{Key: string(a), Label: i18n.T(actionLabels[a])})
@@ -389,7 +389,7 @@ func noticeButtons(n Notice) []desktopnotify.Action {
 
 // noticeAction is the action of n the daemon reported by key.
 func noticeAction(n Notice, key string) Action {
-	if key == notifications.DefaultActionID {
+	if key == notifymodel.DefaultActionID {
 		return n.Default
 	}
 	return Action(key)

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -681,7 +682,7 @@ func (it *notifItem) invoke(key string) {
 // raises another window.
 func (it *notifItem) invokeDefault() {
 	it.view.popdown()
-	it.invoke(notifications.DefaultActionID)
+	it.invoke(notifymodel.DefaultActionID)
 }
 
 // InterceptKey is Space on the item's title row showing what it tells
@@ -695,7 +696,7 @@ func (it *notifItem) InterceptKey(target widget.Widget, a widget.KeyAction, mods
 		return false
 	}
 	it.view.popdown()
-	it.invoke(notifications.LookActionID)
+	it.invoke(notifymodel.LookActionID)
 	return true
 }
 

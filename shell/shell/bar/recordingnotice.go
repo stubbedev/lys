@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 const (
@@ -24,7 +24,7 @@ func announceRecording(open func(target string), summary, path, icon string) {
 		key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{
 			AppName: i18n.T("notification-source-recorder"), Summary: summary, Body: path, Icon: icon,
 			Actions: []desktopnotify.Action{
-				{Key: notifications.DefaultActionID, Label: i18n.T("recorder-action-open")},
+				{Key: notifymodel.DefaultActionID, Label: i18n.T("recorder-action-open")},
 				{Key: recordingOpenFolder, Label: i18n.T("recorder-action-open-folder")},
 			},
 			Timeout: recordingNoticeWait,
@@ -47,7 +47,7 @@ func announceRecording(open func(target string), summary, path, icon string) {
 // the button, nothing for a key it does not post.
 func recordingTarget(key, path string) (string, bool) {
 	switch key {
-	case notifications.DefaultActionID:
+	case notifymodel.DefaultActionID:
 		return path, true
 	case recordingOpenFolder:
 		return filepath.Dir(path), true

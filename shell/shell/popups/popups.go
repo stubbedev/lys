@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -665,7 +666,7 @@ func (p *Popups) invokeDefault(id uint32) {
 	notifyui.WithActivationToken(p.minter, func(token string) {
 		remove := p.cfg.Notification.PopupCloseBehavior == config.PopupCloseBehaviorRemove
 		p.change(func() {
-			p.svc.InvokeAction(id, notifications.DefaultActionID, token)
+			p.svc.InvokeAction(id, notifymodel.DefaultActionID, token)
 			if remove {
 				p.svc.Close(id, notifications.Dismissed)
 				return

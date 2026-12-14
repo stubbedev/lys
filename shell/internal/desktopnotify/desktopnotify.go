@@ -9,10 +9,9 @@ import (
 	"log"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // Sender delivers notifications on one bus connection.
@@ -44,7 +43,7 @@ func (n Notice) message() fdnotify.Message {
 		hints["image-path"] = dbus.MakeVariant(n.Icon)
 	}
 	if n.Ref != "" {
-		hints[notifications.RefHint] = dbus.MakeVariant(n.Ref)
+		hints[notifymodel.RefHint] = dbus.MakeVariant(n.Ref)
 	}
 	return fdnotify.Message{AppName: n.AppName, AppIcon: n.Icon, Summary: n.Summary, Body: n.Body, Hints: hints}
 }

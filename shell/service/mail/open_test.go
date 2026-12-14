@@ -8,11 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 func arrive(b *fakeBackend) {
@@ -109,7 +108,7 @@ func TestOpenNamesTheMessageAndKeepsWhyItFailed(t *testing.T) {
 
 func TestQuickLookOnANotificationShowsItsBurstInTheNotificationsOrder(t *testing.T) {
 	b := twoAccounts()
-	notifier := &fakeNotifier{presses: map[string]press{"bob@example.org": {notifications.LookActionID, ""}}}
+	notifier := &fakeNotifier{presses: map[string]press{"bob@example.org": {notifymodel.LookActionID, ""}}}
 	looked := make(chan string, 1)
 	svc := New(notifyConfig(), b, notifier)
 	notifier.answerTo(svc)
@@ -167,11 +166,11 @@ func TestAPressOnANotificationFromBeforeARestartIsAnswered(t *testing.T) {
 	b.envelopes = map[int64]mailapi.Envelope{7: {ID: 7, Subject: "Lunch", From: mailapi.Address{Name: "Alice"}}}
 	svc := New(notifyConfig(), b, nil)
 	looked := lookedAt(svc)
-	svc.Pressed(refOf(7), notifications.LookActionID, "")
+	svc.Pressed(refOf(7), notifymodel.LookActionID, "")
 	if got := waittest.For(t, looked, "the Quick Look"); got != "[7 Lunch] at 0" {
 		t.Errorf("looked %s, want message 7 alone, as lys-mail tells of it", got)
 	}
-	svc.Pressed(refOf(7), notifications.DefaultActionID, "tok")
+	svc.Pressed(refOf(7), notifymodel.DefaultActionID, "tok")
 	svc.Pressed(refOf(8), "archive", "")
 	waittest.Until(t, func() bool { o, _, a := b.acts(); return len(o) == 1 && len(a) == 1 }, "the open and the archive")
 	if opened, _, archived := b.acts(); !slices.Equal(opened, []string{"7 tok"}) || !slices.Equal(archived[0], []int64{8}) {
@@ -189,12 +188,12 @@ func TestQuickLookOnANotificationOfAForgottenBurstShowsItsMessageAlone(t *testin
 		b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(2*i+1, 1, "s", "first"), message(2*i+2, 2, "s", "second")}})
 	}
 	waittest.Until(t, func() bool { return len(notifier.all()) == 2*(burstMemory+1) }, "every burst's notifications")
-	svc.Pressed(refOf(1), notifications.LookActionID, "")
+	svc.Pressed(refOf(1), notifymodel.LookActionID, "")
 	if got := waittest.For(t, looked, "the forgotten burst's Quick Look"); got != "[1 first] at 0" {
 		t.Errorf("looked %s, want message 1 alone", got)
 	}
 	last := int64(2*burstMemory + 1)
-	svc.Pressed(refOf(last), notifications.LookActionID, "")
+	svc.Pressed(refOf(last), notifymodel.LookActionID, "")
 	if got, want := waittest.For(t, looked, "the remembered burst's Quick Look"), fmt.Sprintf("[%d second %d first] at 1", last+1, last); got != want {
 		t.Errorf("looked %s, want %s", got, want)
 	}

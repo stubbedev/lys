@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -66,7 +67,7 @@ func (in *invocations) list() []string {
 	return slices.Clone(in.got)
 }
 
-var mailActions = []string{"default", "Open", notifications.LookActionID, "Quick Look"}
+var mailActions = []string{"default", "Open", notifymodel.LookActionID, "Quick Look"}
 
 // The arrows step through the notifications in the order the centre
 // lists them, newest first, staying on the first and the last.
@@ -132,7 +133,7 @@ func TestSpaceOnANewMailNotificationShowsItInQuickLook(t *testing.T) {
 		}
 		r.KeyAction(widget.KeySpace, 0)
 	})
-	want := fmt.Sprint(mail, notifications.LookActionID)
+	want := fmt.Sprint(mail, notifymodel.LookActionID)
 	waittest.Until(t, func() bool { return in.has(want) }, "the look action from Space")
 	if pop.dismissed != 1 {
 		t.Errorf("Space closed the centre %d times, want 1", pop.dismissed)

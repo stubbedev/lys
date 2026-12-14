@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // errNotOffered is a key pressed that no new-mail notification offers.
@@ -23,12 +23,12 @@ type offered struct {
 // offers are the actions of note n, keyed as the daemon reports them.
 func offers(n Note) []offered {
 	out := []offered{
-		{ActionOpen, notifications.DefaultActionID, i18n.T("mail-notification-open")},
+		{ActionOpen, notifymodel.DefaultActionID, i18n.T("mail-notification-open")},
 		{ActionMarkRead, "mark-read", i18n.T("mail-mark-read")},
 		{ActionArchive, "archive", i18n.T("mail-archive")},
 	}
 	if n.Lookable {
-		out = append(out, offered{ActionLook, notifications.LookActionID, i18n.T("mail-notification-look")})
+		out = append(out, offered{ActionLook, notifymodel.LookActionID, i18n.T("mail-notification-look")})
 	}
 	return out
 }

@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 type pressingDaemon struct {
@@ -28,7 +28,7 @@ type pressingDaemon struct {
 func (d *pressingDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string, hints map[string]dbus.Variant, _ int32) (uint32, *dbus.Error) {
 	d.mu.Lock()
 	d.actions = append(d.actions, actions)
-	if ref, ok := hints[notifications.RefHint].Value().(string); ok {
+	if ref, ok := hints[notifymodel.RefHint].Value().(string); ok {
 		d.about = append(d.about, ref)
 	}
 	d.mu.Unlock()

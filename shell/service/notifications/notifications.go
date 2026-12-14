@@ -121,14 +121,14 @@ func (n *Notification) action(id string) (Action, bool) {
 }
 
 // InlineReply is the inline-reply action, when the sender offered one.
-func (n *Notification) InlineReply() (Action, bool) { return n.action(InlineReplyActionID) }
+func (n *Notification) InlineReply() (Action, bool) { return n.action(notifymodel.InlineReplyActionID) }
 
 // DefaultAction is the "default" action, when the sender offered one.
-func (n *Notification) DefaultAction() (Action, bool) { return n.action(DefaultActionID) }
+func (n *Notification) DefaultAction() (Action, bool) { return n.action(notifymodel.DefaultActionID) }
 
 // LookAction is the Quick Look action, when lys-shell's own sender
 // offered one.
-func (n *Notification) LookAction() (Action, bool) { return n.action(LookActionID) }
+func (n *Notification) LookAction() (Action, bool) { return n.action(notifymodel.LookActionID) }
 
 // Expired reports whether the expiry elapsed at now.
 func (n *Notification) Expired(now time.Time) bool {

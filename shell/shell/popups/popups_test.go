@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -1081,7 +1082,7 @@ func TestCardCloseBehavior(t *testing.T) {
 		open := s.svc.Receive(notifications.Request{AppName: "app", Summary: "Open me", Actions: []string{"default", "Open"}})
 		s.sync()
 		s.click(s.card(open).Summary)
-		if sig.count("ActionInvoked"+fmt.Sprint(open, notifications.DefaultActionID)) != 1 {
+		if sig.count("ActionInvoked"+fmt.Sprint(open, notifymodel.DefaultActionID)) != 1 {
 			t.Errorf("%s: default action not invoked: %v", tc.behavior, sig.seen)
 		}
 	}
@@ -1103,7 +1104,7 @@ func TestCardActionsAndDefault(t *testing.T) {
 	}
 	// A click on plain text invokes the default action.
 	click(c, c.Summary)
-	if sig.count("ActionInvoked"+fmt.Sprint(id, notifications.DefaultActionID)) != 1 || len(svc.Popups()) != 1 {
+	if sig.count("ActionInvoked"+fmt.Sprint(id, notifymodel.DefaultActionID)) != 1 || len(svc.Popups()) != 1 {
 		t.Errorf("default: %v, popups %d", sig.seen, len(svc.Popups()))
 	}
 	// No default action: a click on the card does nothing.
@@ -1140,7 +1141,7 @@ func TestACardOpensFromAClickOnItsBody(t *testing.T) {
 	p.sync()
 	c := cardOf(t, p, id)
 	click(c, c.Body)
-	if got := sig.count("ActionInvoked" + fmt.Sprint(id, notifications.DefaultActionID)); got != 1 {
+	if got := sig.count("ActionInvoked" + fmt.Sprint(id, notifymodel.DefaultActionID)); got != 1 {
 		t.Errorf("a click on the body invoked the default action %d times, want 1: %v", got, sig.seen)
 	}
 	pc := cardOf(t, p, plain)
@@ -1178,7 +1179,7 @@ func TestActionPressesCarryTheirToken(t *testing.T) {
 	seen := slices.DeleteFunc(slices.Clone(sig.seen), func(m string) bool { return strings.HasPrefix(m, "NotificationClosed") })
 	sig.mu.Unlock()
 	want := []string{
-		"ActivationToken" + fmt.Sprint(id, "tok-9"), "ActionInvoked" + fmt.Sprint(id, notifications.DefaultActionID),
+		"ActivationToken" + fmt.Sprint(id, "tok-9"), "ActionInvoked" + fmt.Sprint(id, notifymodel.DefaultActionID),
 		"ActivationToken" + fmt.Sprint(other, "tok-9"), "ActionInvoked" + fmt.Sprint(other, "reply"),
 	}
 	if !slices.Equal(seen, want) {
@@ -1190,7 +1191,7 @@ func TestActionPressesCarryTheirToken(t *testing.T) {
 	p.sync()
 	lc := cardOf(t, p, last)
 	click(lc, lc.Summary)
-	if sig.count("ActivationToken"+strconv.FormatUint(uint64(last), 10)) != 0 || sig.count("ActionInvoked"+fmt.Sprint(last, notifications.DefaultActionID)) != 1 {
+	if sig.count("ActivationToken"+strconv.FormatUint(uint64(last), 10)) != 0 || sig.count("ActionInvoked"+fmt.Sprint(last, notifymodel.DefaultActionID)) != 1 {
 		t.Errorf("without xdg-activation: %v", sig.seen)
 	}
 }

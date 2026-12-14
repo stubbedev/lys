@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -70,7 +71,7 @@ func replyCard(t *testing.T) (*surface, *card, *signals) {
 	s := newSurface(t, config.DefaultsNotification())
 	sig := &signals{}
 	s.svc.SetEmitter(sig.emit)
-	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Ada", Body: "lunch?", Actions: []string{notifications.InlineReplyActionID, "Reply"}, Hints: map[string]dbus.Variant{"x-kde-reply-placeholder-text": dbus.MakeVariant("Reply to Ada")}, ExpireTimeout: -1})
+	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Ada", Body: "lunch?", Actions: []string{notifymodel.InlineReplyActionID, "Reply"}, Hints: map[string]dbus.Variant{"x-kde-reply-placeholder-text": dbus.MakeVariant("Reply to Ada")}, ExpireTimeout: -1})
 	s.sync()
 	c := s.p.cards[id]
 	if c.Reply == nil {

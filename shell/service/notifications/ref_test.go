@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -17,15 +18,15 @@ func answering(s *Service) *[]answered {
 }
 
 func referring(ref string) Request {
-	return Request{AppName: "lys-shell", Summary: "New mail", Actions: []string{DefaultActionID, "Open", LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{RefHint: dbus.MakeVariant(ref)}}
+	return Request{AppName: "lys-shell", Summary: "New mail", Actions: []string{notifymodel.DefaultActionID, "Open", notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{notifymodel.RefHint: dbus.MakeVariant(ref)}}
 }
 
 func TestAnActionOnANotificationWithAReferenceIsAnsweredFromIt(t *testing.T) {
 	s := newTestService(t)
 	got := answering(s)
 	id := s.Receive(referring("lys-mail:message:7"))
-	s.InvokeAction(id, LookActionID, "tok")
-	if want := []answered{{"lys-mail:message:7", LookActionID, "tok"}}; !slices.Equal(*got, want) {
+	s.InvokeAction(id, notifymodel.LookActionID, "tok")
+	if want := []answered{{"lys-mail:message:7", notifymodel.LookActionID, "tok"}}; !slices.Equal(*got, want) {
 		t.Errorf("answered %v, want %v", *got, want)
 	}
 }
@@ -35,7 +36,7 @@ func TestAnActionOnANotificationWithoutAReferenceIsLeftToItsSender(t *testing.T)
 	got := answering(s)
 	id := s.Receive(Request{AppName: "app", Summary: "hi", Actions: []string{"reply", "Reply"}})
 	s.InvokeAction(id, "reply", "")
-	s.InvokeAction(9999, LookActionID, "")
+	s.InvokeAction(9999, notifymodel.LookActionID, "")
 	if len(*got) != 0 {
 		t.Errorf("answered %v, want nothing: no reference to answer from", *got)
 	}
@@ -54,9 +55,9 @@ func TestAStoredNotificationsReferenceIsAnsweredAfterARestart(t *testing.T) {
 	}
 	second := newStoredService(t, reopened)
 	got := answering(second)
-	second.InvokeAction(id, DefaultActionID, "")
+	second.InvokeAction(id, notifymodel.DefaultActionID, "")
 	settle(second)
-	if want := []answered{{"lys-mail:message:7", DefaultActionID, ""}}; !slices.Equal(*got, want) {
+	if want := []answered{{"lys-mail:message:7", notifymodel.DefaultActionID, ""}}; !slices.Equal(*got, want) {
 		t.Errorf("after a restart answered %v, want %v", *got, want)
 	}
 }

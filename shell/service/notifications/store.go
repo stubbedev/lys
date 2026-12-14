@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -385,7 +386,7 @@ func encodeHints(n *Notification) (string, error) {
 	if percent, ok := n.Progress.Percent(); ok {
 		out["value"] = storedHint{Signature: "i", Value: json.RawMessage(strconv.Itoa(int(percent)))}
 	}
-	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder, RefHint: n.Ref} {
+	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder, notifymodel.RefHint: n.Ref} {
 		if text == "" {
 			continue
 		}

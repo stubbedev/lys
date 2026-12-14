@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -310,8 +311,8 @@ func TestOfferPostsTheButtonsAndReferenceWithoutWaiting(t *testing.T) {
 	if want := []string{"deny", "Deny", "allow", "Allow"}; !slices.Equal(d.actions, want) {
 		t.Errorf("the daemon got the actions %q, want %q", d.actions, want)
 	}
-	if got, ok := d.hints[notifications.RefHint]; !ok || got.Value() != "lys-mail:message:7" {
-		t.Errorf("the daemon got the hints %v, want %s lys-mail:message:7", d.hints, notifications.RefHint)
+	if got, ok := d.hints[notifymodel.RefHint]; !ok || got.Value() != "lys-mail:message:7" {
+		t.Errorf("the daemon got the hints %v, want %s lys-mail:message:7", d.hints, notifymodel.RefHint)
 	}
 }
 
@@ -322,7 +323,7 @@ func TestANoticeWithoutAReferenceCarriesNoReferenceHint(t *testing.T) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if _, ok := d.hints[notifications.RefHint]; ok {
-		t.Errorf("the daemon got the hints %v, want no %s", d.hints, notifications.RefHint)
+	if _, ok := d.hints[notifymodel.RefHint]; ok {
+		t.Errorf("the daemon got the hints %v, want no %s", d.hints, notifymodel.RefHint)
 	}
 }

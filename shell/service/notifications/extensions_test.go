@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
@@ -109,7 +110,7 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 	signals, _ := dbusxtest.Signals(t, client, 8, dbus.WithMatchInterface(fdnotify.Interface))
 	obj := client.Object(fdnotify.Interface, fdnotify.Path)
 	var chat, plain uint32
-	if err := obj.Call(fdnotify.Interface+".Notify", 0, "chat", uint32(0), "", "Ada", "lunch?", []string{InlineReplyActionID, "Reply"}, hint("x-kde-reply-placeholder-text", "Reply to Ada"), int32(-1)).Store(&chat); err != nil {
+	if err := obj.Call(fdnotify.Interface+".Notify", 0, "chat", uint32(0), "", "Ada", "lunch?", []string{notifymodel.InlineReplyActionID, "Reply"}, hint("x-kde-reply-placeholder-text", "Reply to Ada"), int32(-1)).Store(&chat); err != nil {
 		t.Fatal(err)
 	}
 	if err := obj.Call(fdnotify.Interface+".Notify", 0, "mail", uint32(0), "", "New mail", "", []string{}, map[string]dbus.Variant{}, int32(-1)).Store(&plain); err != nil {

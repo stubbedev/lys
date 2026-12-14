@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )
 
@@ -141,7 +141,7 @@ func (m *mounter) announce(v udisks.Volume, at string) {
 	key, ok, err := m.Notifier.Ask(m.life, desktopnotify.Question{
 		Notice: m.notice(i18n.T("volume-mounted", volumeArg(v)), at),
 		Actions: []desktopnotify.Action{
-			{Key: notifications.DefaultActionID, Label: i18n.T("volume-action-open")},
+			{Key: notifymodel.DefaultActionID, Label: i18n.T("volume-action-open")},
 			{Key: ActionEject, Label: i18n.T("volume-action-eject")},
 		},
 		Timeout: noticeExpiry,
@@ -154,7 +154,7 @@ func (m *mounter) announce(v udisks.Volume, at string) {
 		return
 	}
 	switch key {
-	case notifications.DefaultActionID:
+	case notifymodel.DefaultActionID:
 		m.Open(at)
 	case ActionEject:
 		m.eject(v)

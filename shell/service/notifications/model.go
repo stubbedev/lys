@@ -22,20 +22,6 @@ type Action struct {
 // call.decline, call.hang-up).
 const ActionPurposesHint = "x-lys-action-purposes"
 
-// RefHint is lys-shell's own senders' s hint naming what a
-// notification is about (a mail message), kept with it in the history:
-// an action pressed on it, however late and after any restart, is
-// answered from the reference (AnswerRefsWith) rather than by a sender
-// still waiting for it.
-const RefHint = "x-lys-ref"
-
-// DefaultActionID is the spec's body-click action.
-const DefaultActionID = "default"
-
-// LookActionID is the action lys-shell's own notifications offer to
-// show what they tell of in Quick Look (a new mail).
-const LookActionID = "quick-look"
-
 // ParseActions reads the flat id, label, ... list as
 // pairs; a trailing id without a label labels itself.
 func ParseActions(raw []string) []Action {
@@ -87,7 +73,7 @@ func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, boo
 	h.soundName, _ = raw["sound-name"].Value().(string)
 	h.suppressSound, _ = raw["suppress-sound"].Value().(bool)
 	h.purposes, _ = raw[ActionPurposesHint].Value().(map[string]string)
-	h.ref, _ = raw[RefHint].Value().(string)
+	h.ref, _ = raw[notifymodel.RefHint].Value().(string)
 	for _, key := range []string{"image-data", "image_data", "icon_data"} {
 		v, ok := raw[key]
 		if !ok {
@@ -176,10 +162,6 @@ func stackTagHint(raw map[string]dbus.Variant) string {
 	}
 	return ""
 }
-
-// InlineReplyActionID is KDE's inline-reply action key: the card shows a
-// reply field for it, and the reply comes back as NotificationReplied.
-const InlineReplyActionID = "inline-reply"
 
 // soundFileHint is the sound-file hint as a path: an absolute path, or a
 // file URI of one; anything else names no file.

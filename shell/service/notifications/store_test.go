@@ -624,7 +624,7 @@ func TestStoredOnlyEntriesCloseReplaceAndInvoke(t *testing.T) {
 		svc.Receive(Request{AppName: "chat", Summary: "m" + strconv.Itoa(i)})
 		settle(svc)
 	}
-	svc.InvokeAction(old, DefaultActionID, "")
+	svc.InvokeAction(old, notifymodel.DefaultActionID, "")
 	settle(svc)
 	if !slices.Equal(invoked, []uint32{old}) || storedIDs(t, st)[old] {
 		t.Errorf("invoking a stored entry: invoked %v", invoked)

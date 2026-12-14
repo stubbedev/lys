@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -182,7 +183,7 @@ func (n *notifier) actionInvoked(invoked fdnotify.ActionInvocation, _ dbus.Seque
 func (n *notifier) replied(reply notifications.InlineReply, _ dbus.Sequence) error {
 	n.mu.Lock()
 	sh, ok := n.byDaemon[reply.ID]
-	action, known := sh.actions[notifications.InlineReplyActionID]
+	action, known := sh.actions[notifymodel.InlineReplyActionID]
 	n.mu.Unlock()
 	if ok && known {
 		_ = n.conn.Emit(ObjectPath, NotificationIface+".ActionInvoked", sh.key.appID, sh.key.id, action.name, []dbus.Variant{dbus.MakeVariant(reply.Text)})
@@ -335,8 +336,8 @@ func notificationActions(notification Vardict) notificationButtons {
 	purposes := map[string]string{}
 	placeholder := ""
 	if def, ok := optString(notification, "default-action"); ok && def != "" {
-		actions[notifications.DefaultActionID] = portalAction{name: def, target: optVariant(notification, "default-action-target")}
-		shown = append(shown, fdnotify.Action{Key: notifications.DefaultActionID})
+		actions[notifymodel.DefaultActionID] = portalAction{name: def, target: optVariant(notification, "default-action-target")}
+		shown = append(shown, fdnotify.Action{Key: notifymodel.DefaultActionID})
 	}
 	buttons, _ := notification["buttons"].Value().([]map[string]dbus.Variant)
 	for i, b := range buttons {
@@ -348,7 +349,7 @@ func notificationActions(notification Vardict) notificationButtons {
 		key := "button-" + strconv.Itoa(i)
 		purpose, _ := optString(b, "purpose")
 		if purpose == replyPurpose {
-			key, placeholder = notifications.InlineReplyActionID, label
+			key, placeholder = notifymodel.InlineReplyActionID, label
 		} else if purpose != "" {
 			purposes[key] = purpose
 		}

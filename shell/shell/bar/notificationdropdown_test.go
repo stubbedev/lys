@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -519,7 +520,7 @@ func TestANotificationItemOpensFromAClickOnItsBody(t *testing.T) {
 		t.Fatalf("a click on the body of an item without a default action invoked %v or closed the dropdown %d times", invoked, pop.dismissed)
 	}
 	click(items[open])
-	want := fmt.Sprint(open, notifications.DefaultActionID)
+	want := fmt.Sprint(open, notifymodel.DefaultActionID)
 	waittest.Until(t, func() bool { return slices.Contains(invoked, want) }, "the default action from a click on the body")
 	if pop.dismissed != 1 {
 		t.Errorf("a click on the body closed the dropdown %d times, want 1", pop.dismissed)

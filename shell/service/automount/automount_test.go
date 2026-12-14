@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/automount"
-	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
 )
@@ -152,7 +152,7 @@ func TestARemovableFilesystemPluggedInIsMountedAndAnnounced(t *testing.T) {
 		t.Errorf("the notification reads %q / %q, want %q / %q", q.summary, q.body, summaryFor("STICK"), at[0])
 	}
 	want := []desktopnotify.Action{
-		{Key: notifications.DefaultActionID, Label: i18n.T("volume-action-open")},
+		{Key: notifymodel.DefaultActionID, Label: i18n.T("volume-action-open")},
 		{Key: automount.ActionEject, Label: i18n.T("volume-action-eject")},
 	}
 	if !slices.Equal(q.actions, want) {
@@ -263,7 +263,7 @@ func TestTheNotificationOpensTheVolume(t *testing.T) {
 	h.start(t)
 	h.u.AddVolume(t, stickPart, udiskstest.Volume{Label: "STICK", Drive: stick})
 	q := waittest.For(t, h.notes.asked, "the stick's notification")
-	h.notes.answers <- notifications.DefaultActionID
+	h.notes.answers <- notifymodel.DefaultActionID
 	if dir := waittest.For(t, h.opened, "the stick opened"); dir != q.body {
 		t.Errorf("opened %q, want the mount point %q", dir, q.body)
 	}
