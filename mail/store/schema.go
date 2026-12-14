@@ -138,6 +138,7 @@ var migrations = []migration{
 		UPDATE address_keys SET sent = NEW.sent, received = NEW.received WHERE address = NEW.id;
 	END;`, fill: fillAddresses},
 	{schema: `ALTER TABLE messages ADD COLUMN attachments INTEGER NOT NULL DEFAULT 0 CHECK (attachments IN (0, 1));`},
+	{schema: `CREATE INDEX messages_by_sender ON messages (sender_addr COLLATE NOCASE, date, id);`},
 }
 
 func (m migration) apply(tx *sql.Tx) error {

@@ -108,6 +108,20 @@ func (f *fakeMail) Search(_ context.Context, terms string, _ uint32) ([]mailapi.
 	return out, nil
 }
 
+func (f *fakeMail) From(_ context.Context, addr string, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.unavailable(); err != nil {
+		return nil, err
+	}
+	f.note("from %s %d", addr, limit)
+	var out []mailapi.Summary
+	for _, m := range f.newest() {
+		if strings.EqualFold(m.FromAddr, addr) && len(out) < int(limit) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeMail) Addresses(_ context.Context, terms string, limit uint32) ([]mailapi.Address, error) {
 	if err := f.unavailable(); err != nil {
 		return nil, err

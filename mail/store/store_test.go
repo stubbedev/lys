@@ -296,6 +296,62 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 	}
 }
 
+func TestFromListsASendersNewestFirstUpToTheLimitAndPagesOn(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	grace := envelope.Address{Name: "Grace Hopper", Addr: "grace@navy.example"}
+	var msgs []NewMessage
+	for _, uid := range []UID{4, 9, 1, 7, 3, 8, 2} {
+		m := written(uid, "", grace)
+		if uid == 7 {
+			m.Envelope.From.Addr = "Grace@Navy.Example"
+		}
+		msgs = append(msgs, m)
+	}
+	other := written(5, "", envelope.Address{Addr: "alan@example.net"}, grace)
+	other.Envelope.Subject, other.Text = "grace@navy.example", "write to grace@navy.example or ada@lovelace.example"
+	msgs = append(msgs, other)
+	add(t, s, f, msgs...)
+	uids := func(list []Summary) []int64 {
+		out := make([]int64, len(list))
+		for i, m := range list {
+			out[i] = m.Date.Sub(epoch).Milliseconds() / time.Minute.Milliseconds()
+		}
+		return out
+	}
+	first, err := s.From(ctx, " GRACE@navy.example ", nil, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := uids(first), []int64{9, 8, 7, 4, 3}; !slices.Equal(got, want) {
+		t.Fatalf("the first page from grace is %v, want %v", got, want)
+	}
+	rest, err := s.From(ctx, "grace@navy.example", &Cursor{Date: first[4].Date, ID: first[4].ID}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := uids(rest), []int64{2, 1}; !slices.Equal(got, want) {
+		t.Fatalf("the page after it is %v, want %v", got, want)
+	}
+	for _, addr := range []string{"ada@lovelace.example", "alan@navy.example", "nobody@example.org"} {
+		if got, err := s.From(ctx, addr, nil, 5); err != nil || len(got) != 0 {
+			t.Errorf("from %q: %v (%v), want nothing", addr, uids(got), err)
+		}
+	}
+	if got, err := s.From(ctx, "alan@example.net", nil, 5); err != nil || !slices.Equal(uids(got), []int64{5}) {
+		t.Errorf("from alan: %v (%v), want the one he sent", uids(got), err)
+	}
+	for _, addr := range []string{"", "  ", "grace"} {
+		if _, err := s.From(ctx, addr, nil, 5); err == nil {
+			t.Errorf("from %q was served", addr)
+		}
+	}
+	if _, err := s.From(ctx, "grace@navy.example", nil, MaxPage+1); err == nil {
+		t.Error("a page past the most was served")
+	}
+}
+
 func TestResetFolderEmptiesItAndRecordsTheNewState(t *testing.T) {
 	s := openStore(t)
 	ctx := context.Background()
@@ -536,6 +592,8 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"page after", pageAfterSQL, []any{1, int64(1700000000), 5, 50}, []string{"SEARCH m USING INDEX messages_by_date (folder=? AND date<?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"thread", threadSQL, []any{1, 50}, []string{"SEARCH m USING INDEX messages_by_thread (thread=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"search", searchSQL, []any{`"subject"`, int64(1 << 62), 50}, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"from", fromSQL, []any{"s7@x", 50}, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"from after", fromAfterSQL, []any{"s7@x", int64(1700000000), 5, 50}, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=? AND date<?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"message", messageSQL, []any{1}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"locations", locationsSQL, []any{`[1,2]`}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"by message id", byMessageIDSQL, []any{"id7"}, []string{"SEARCH messages USING COVERING INDEX messages_by_message_id (message_id=?)"}},
@@ -793,7 +851,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	addresses := slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.schema, "CREATE TABLE addresses") })
-	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
+	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.write.Exec(q); err != nil {
 			t.Fatal(err)
 		}

@@ -52,6 +52,7 @@ var (
 type MailStore interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Search(ctx context.Context, terms string, limit uint32) ([]mailapi.Summary, error)
+	From(ctx context.Context, addr string, limit uint32) ([]mailapi.Summary, error)
 	Unread(ctx context.Context, limit uint32) ([]mailapi.Summary, error)
 	Addresses(ctx context.Context, terms string, limit uint32) ([]mailapi.Address, error)
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)

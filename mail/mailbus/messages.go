@@ -256,6 +256,23 @@ func (m methods) Search(terms string, before int64, limit uint32) ([]mailapi.Sum
 	return summaries(list), nil
 }
 
+func (m methods) From(addr string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
+	}
+	at, derr := cursor(after)
+	if derr != nil {
+		return nil, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	list, err := m.s.store.From(ctx, addr, at, int(limit))
+	if err != nil {
+		return nil, failed(err)
+	}
+	return summaries(list), nil
+}
+
 func (m methods) Addresses(terms string, limit uint32) ([]mailapi.Address, *dbus.Error) {
 	if limit < 1 || limit > store.MaxAddresses {
 		return nil, dbusx.InvalidArgs(fmt.Sprintf("a limit of %d is not within 1 to %d", limit, store.MaxAddresses))

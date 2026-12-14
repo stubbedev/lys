@@ -26,7 +26,10 @@ const (
 	maxReaders  = 4
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound  = errors.New("not found")
+	ErrNoAddress = errors.New("no address")
+)
 
 const (
 	accountAddSQL    = `INSERT INTO accounts (name) VALUES (?) ON CONFLICT (name) DO NOTHING`
@@ -75,6 +78,10 @@ const (
 	threadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.thread = ? ORDER BY m.date, m.id LIMIT ?`
 	searchSQL = `SELECT ` + summaryColumns + ` FROM message_text JOIN messages m ON m.id = message_text.rowid` + summaryAccount + `
 		WHERE message_text MATCH ? AND message_text.rowid < ? ORDER BY message_text.rowid DESC LIMIT ?`
+	fromSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE
+		ORDER BY m.date DESC, m.id DESC LIMIT ?`
+	fromAfterSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE AND (m.date, m.id) < (?, ?)
+		ORDER BY m.date DESC, m.id DESC LIMIT ?`
 	messageSQL = `SELECT ` + summaryColumns + `,
 		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
 	byMessageIDSQL = `SELECT id FROM messages WHERE message_id = ? ORDER BY id LIMIT 1`
@@ -639,6 +646,21 @@ func (s *Store) Search(ctx context.Context, terms string, before MessageID, limi
 		before = MessageID(1<<63 - 1)
 	}
 	return s.summaries(ctx, fmt.Sprintf("search %q", terms), searchSQL, q, before, limit)
+}
+
+func (s *Store) From(ctx context.Context, addr string, after *Cursor, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	a, ok := normalAddress(envelope.Address{Addr: addr})
+	if !ok {
+		return nil, fmt.Errorf("the messages from %q: %w", addr, ErrNoAddress)
+	}
+	what := "the messages from " + a.Addr
+	if after == nil {
+		return s.summaries(ctx, what, fromSQL, a.Addr, limit)
+	}
+	return s.summaries(ctx, what, fromAfterSQL, a.Addr, after.Date.Unix(), after.ID, limit)
 }
 
 func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {

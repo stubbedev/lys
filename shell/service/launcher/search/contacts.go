@@ -245,30 +245,23 @@ type senderMail struct {
 
 func (senderMail) Spec() Spec { return Spec{Section: SectionNone} }
 
-// Load implements Loader: lys-mail's search for each address, kept to
-// the messages it sent, newest first. An address whose search fails
-// leaves its messages out, and is logged.
+// Load implements Loader: the newest messages each address sent, as
+// lys-mail lists them by sender, together newest first and at most
+// mailRows of them. An address whose listing fails leaves its messages
+// out, and is logged.
 func (s senderMail) Load(ctx context.Context, publish func([]Entry)) {
 	var found []mailapi.Summary
 	for _, addr := range s.from {
-		list, err := call(ctx, func(ctx context.Context) ([]mailapi.Summary, error) { return s.m.Store.Search(ctx, addr, mailRows) })
+		list, err := call(ctx, func(ctx context.Context) ([]mailapi.Summary, error) { return s.m.Store.From(ctx, addr, mailRows) })
 		if err != nil {
 			logMail(ctx, err)
 			continue
 		}
-		for _, m := range list {
-			if s.sent(m) && !slices.ContainsFunc(found, func(f mailapi.Summary) bool { return f.ID == m.ID }) {
-				found = append(found, m)
-			}
-		}
+		found = append(found, list...)
 	}
 	slices.SortStableFunc(found, func(x, y mailapi.Summary) int {
 		return cmp.Or(cmp.Compare(y.Date, x.Date), cmp.Compare(y.ID, x.ID))
 	})
-	s.publish(ctx, found, nil, publish)
-}
-
-// sent reports m sent from one of the addresses.
-func (s senderMail) sent(m mailapi.Summary) bool {
-	return slices.ContainsFunc(s.from, func(addr string) bool { return strings.EqualFold(addr, m.FromAddr) })
+	found = slices.CompactFunc(found, func(x, y mailapi.Summary) bool { return x.ID == y.ID })
+	s.publish(ctx, found[:min(len(found), mailRows)], nil, publish)
 }

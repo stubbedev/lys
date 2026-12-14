@@ -271,6 +271,9 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		"no messages":        func() error { return c.Flag(ctx, nil, true) },
 		"empty search":       func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
 		"search limit":       func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
+		"from no address":    func() error { _, err := c.From(ctx, "grace", mailapi.Cursor{}, 5); return err },
+		"from limit":         func() error { _, err := c.From(ctx, "grace@navy.example", mailapi.Cursor{}, 0); return err },
+		"from bad cursor":    func() error { _, err := c.From(ctx, "grace@navy.example", mailapi.Cursor{ID: -1}, 5); return err },
 		"no message id":      func() error { _, err := c.ByMessageID(ctx, "<>"); return err },
 		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
 		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
@@ -298,6 +301,23 @@ func TestSearchFindsMessagesNewestFirstAndPagesBeforeAnID(t *testing.T) {
 	}
 	if none, err := c.Search(ctx, "absent", 0, 3); err != nil || len(none) != 0 {
 		t.Fatalf("a search that finds nothing: %v %v", none, err)
+	}
+}
+
+func TestFromListsASendersMessagesNewestFirstAndPagesAfterACursor(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	got, err := c.From(ctx, "Grace@Navy.example", mailapi.Cursor{}, 3)
+	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) || got[0].Account != "work" {
+		t.Fatalf("from grace: %v %v", subjects(got), err)
+	}
+	rest, err := c.From(ctx, "grace@navy.example", mailapi.After(got[2]), 3)
+	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
+		t.Fatalf("from grace after %+v: %v %v", mailapi.After(got[2]), subjects(rest), err)
+	}
+	if none, err := c.From(ctx, "absent@navy.example", mailapi.Cursor{}, 3); err != nil || len(none) != 0 {
+		t.Fatalf("from an address that sent nothing: %v %v", subjects(none), err)
 	}
 }
 

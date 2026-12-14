@@ -3,7 +3,9 @@ package search
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -196,6 +198,43 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 		t.Fatalf("messages %q, want what Grace sent, newest first", got)
 	}
 	actionTitled(t, level.Actions(rows[0]), i18n.T("launcher-action-open-in-mail"))
+}
+
+// A contact with more messages than a level shows, from two addresses,
+// lists the newest of both together, exactly as many as it shows, each
+// asked of lys-mail by its sender rather than searched for.
+func TestShowMailFromListsAsManyAsItShowsFromEveryAddressOfTheContact(t *testing.T) {
+	f := newFakeMail(t)
+	for i := range int64(2 * mailRows) {
+		addr := cardAda.Emails[i%2]
+		f.messages[100+i] = mailapi.Summary{ID: 100 + i, Date: 1000 + i, FromAddr: addr, Subject: strconv.FormatInt(i, 10), Flags: []mailapi.Flag{}}
+	}
+	f.messages[500] = mailapi.Summary{ID: 500, Date: 9000, FromAddr: "alan@example.net", Subject: "Re: ada@example.net", Flags: []mailapi.Flag{}}
+	m := mailOf(f, new([]string))
+	p := NewContacts(newFakeBook(), &m, Env{})[0]
+	push, ok := actionTitled(t, p.Actions(contactEntry(cardAda)), i18n.T("launcher-action-show-mail-from")).Run(context.Background()).(Push)
+	if !ok {
+		t.Fatalf("Show Mail From: %#v", push)
+	}
+	var rows []Entry
+	push.Level.Providers[0].(Loader).Load(context.Background(), func(e []Entry) { rows = e })
+	got := make([]string, len(rows))
+	for i, r := range rows {
+		got[i] = r.Title
+	}
+	want := make([]string, mailRows)
+	for i := range want {
+		want[i] = strconv.Itoa(2*mailRows - 1 - i)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("messages %q, want the newest %d Ada sent from both addresses", got, mailRows)
+	}
+	if calls, want := f.noted(), []string{fmt.Sprintf("from ada@example.net %d", mailRows), fmt.Sprintf("from ada@engine.example %d", mailRows)}; !slices.Equal(calls, want) {
+		t.Fatalf("asked lys-mail %q, want %q", calls, want)
+	}
+	if len(f.searched) != 0 {
+		t.Fatalf("searched lys-mail for %q", f.searched)
+	}
 }
 
 func TestTheRootSearchesContactsOnlyWithABookAndTheProvider(t *testing.T) {

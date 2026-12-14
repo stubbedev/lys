@@ -316,6 +316,8 @@ func failed(err error) *dbus.Error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{err.Error()})
+	case errors.Is(err, store.ErrNoAddress):
+		return dbusx.InvalidArgs(err.Error())
 	case errors.Is(err, imapsync.ErrOffline):
 		return dbus.NewError(mailapi.ErrOffline, []any{err.Error()})
 	case errors.Is(err, imapsync.ErrNoRole):
