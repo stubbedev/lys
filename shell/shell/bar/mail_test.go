@@ -76,6 +76,19 @@ func (m *liveMail) NewestUnread(_ context.Context, account, folder string, limit
 	return slices.Clone(list[:min(len(list), int(limit))]), nil
 }
 
+// Envelope tells of a message among the newest unread.
+func (m *liveMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, list := range m.st.newest {
+		if at := slices.IndexFunc(list, func(s mailapi.Summary) bool { return s.ID == id }); at >= 0 {
+			s := list[at]
+			return mailapi.Envelope{ID: s.ID, Thread: s.Thread, Date: s.Date, Account: s.Account, Subject: s.Subject, From: mailapi.Address{Name: s.FromName, Addr: s.FromAddr}, Flags: s.Flags}, nil
+		}
+	}
+	return mailapi.Envelope{}, fmt.Errorf("envelope %d: %w", id, mail.ErrMessageGone)
+}
+
 func (m *liveMail) act(what string) error {
 	m.mu.Lock()
 	err := m.st.actErr

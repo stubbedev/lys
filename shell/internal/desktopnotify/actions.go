@@ -42,6 +42,20 @@ type Question struct {
 	Timeout time.Duration
 }
 
+// message is q as the daemon receives it.
+func (q Question) message() fdnotify.Message {
+	m := q.Notice.message()
+	m.Actions, m.Timeout = q.Actions, q.Timeout
+	return m
+}
+
+// Offer posts q and returns its id without waiting for the user: what
+// is pressed on it is answered from its Ref by lys-shell's notification
+// daemon, however late.
+func (s *Sender) Offer(ctx context.Context, q Question) (uint32, error) {
+	return s.send(ctx, q.message())
+}
+
 // asked is a notification Ask posted, whose daemon has answered
 // Notify: what the daemon says after that reply is about it.
 type asked struct {
@@ -154,9 +168,7 @@ func (s *Sender) ask(ctx context.Context, q Question) (*asked, error) {
 		return nil, fmt.Errorf("desktopnotify: %w", err)
 	}
 	a := &asked{outcomes: outcomes, unreadable: unreadable, watch: watch, stopWatching: stopWatching}
-	m := q.message()
-	m.Actions, m.Timeout = q.Actions, q.Timeout
-	p, err := fdnotify.Notify(ctx, s.conn, m)
+	p, err := fdnotify.Notify(ctx, s.conn, q.message())
 	if err != nil {
 		a.stop()
 		return nil, fmt.Errorf("desktopnotify: %w", err)

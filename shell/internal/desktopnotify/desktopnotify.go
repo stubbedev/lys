@@ -11,6 +11,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // Sender delivers notifications on one bus connection.
@@ -22,13 +24,15 @@ type Sender struct {
 func NewSender(conn *dbus.Conn) *Sender { return &Sender{conn: conn} }
 
 // Notice is what one notification says: the application it comes
-// from, its summary and body, and its icon, a themed icon name or an
-// absolute path.
+// from, its summary and body, its icon, a themed icon name or an
+// absolute path, and Ref, what it is about as lys-shell's notification
+// daemon answers its actions from ("" for nothing).
 type Notice struct {
 	AppName string
 	Summary string
 	Body    string
 	Icon    string
+	Ref     string
 }
 
 // message is n as the daemon receives it, its icon also in the
@@ -38,6 +42,9 @@ func (n Notice) message() fdnotify.Message {
 	hints := map[string]dbus.Variant{}
 	if n.Icon != "" {
 		hints["image-path"] = dbus.MakeVariant(n.Icon)
+	}
+	if n.Ref != "" {
+		hints[notifications.RefHint] = dbus.MakeVariant(n.Ref)
 	}
 	return fdnotify.Message{AppName: n.AppName, AppIcon: n.Icon, Summary: n.Summary, Body: n.Body, Hints: hints}
 }

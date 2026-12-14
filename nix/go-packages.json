@@ -12542,7 +12542,8 @@
     "imports": [
       "lib/dbusx",
       "lib/fdnotify",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "shell/service/notifications"
     ],
     "external": [
       "context",
@@ -12553,8 +12554,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
-      "shell/internal/notifytest",
-      "shell/service/notifications"
+      "shell/internal/notifytest"
     ],
     "testExternal": [
       "slices",
@@ -13989,6 +13989,7 @@
       "path/filepath",
       "slices",
       "strconv",
+      "strings",
       "sync",
       "time"
     ],
@@ -14004,7 +14005,6 @@
       "io",
       "maps",
       "reflect",
-      "strings",
       "testing"
     ]
   },

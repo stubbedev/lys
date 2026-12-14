@@ -3,7 +3,6 @@ package mail
 import (
 	"context"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 type pressingDaemon struct {
@@ -22,11 +22,15 @@ type pressingDaemon struct {
 
 	mu      sync.Mutex
 	actions [][]string
+	about   []string
 }
 
-func (d *pressingDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string, _ map[string]dbus.Variant, _ int32) (uint32, *dbus.Error) {
+func (d *pressingDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string, hints map[string]dbus.Variant, _ int32) (uint32, *dbus.Error) {
 	d.mu.Lock()
 	d.actions = append(d.actions, actions)
+	if ref, ok := hints[notifications.RefHint].Value().(string); ok {
+		d.about = append(d.about, ref)
+	}
 	d.mu.Unlock()
 	if len(actions) > 0 {
 		go func() {
@@ -45,6 +49,12 @@ func (d *pressingDaemon) offered() [][]string {
 	return slices.Clone(d.actions)
 }
 
+func (d *pressingDaemon) refs() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.about)
+}
+
 func notifierPressing(t *testing.T, press ...[]any) (DesktopNotifier, *pressingDaemon) {
 	t.Helper()
 	bus := dbustest.Start(t)
@@ -59,39 +69,51 @@ func notifierPressing(t *testing.T, press ...[]any) (DesktopNotifier, *pressingD
 	return DesktopNotifier{Sender: desktopnotify.NewSender(bus.Conn(t))}, d
 }
 
-func TestADesktopNotificationOffersTheMailActionsAndReportsThePressed(t *testing.T) {
-	cases := map[string]struct {
-		press [][]any
-		want  Reply
-	}{
-		"clicked":          {[][]any{{"ActivationToken", uint32(9), "tok-9"}, {"ActionInvoked", uint32(9), "default"}}, Reply{Action: ActionOpen, Token: "tok-9"}},
-		"clicked unminted": {[][]any{{"ActionInvoked", uint32(9), "default"}}, Reply{Action: ActionOpen}},
-		"marked read":      {[][]any{{"ActionInvoked", uint32(9), "mark-read"}}, Reply{Action: ActionMarkRead}},
-		"archived":         {[][]any{{"ActionInvoked", uint32(9), "archive"}}, Reply{Action: ActionArchive}},
-		"closed":           {[][]any{{"NotificationClosed", uint32(9), uint32(2)}}, Reply{}},
+// mailActions are the actions every new-mail notification offers.
+func mailActions() []string {
+	return []string{"default", i18n.T("mail-notification-open"), "mark-read", i18n.T("mail-mark-read"), "archive", i18n.T("mail-archive")}
+}
+
+func TestOfferingPostsTheMailActionsAndTheMessageWithoutWaiting(t *testing.T) {
+	n, d := notifierPressing(t)
+	if err := n.Offer(context.Background(), Note{Summary: "Ada", Body: "Lunch", Ref: refOf(7)}); err != nil {
+		t.Fatal(err)
 	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			n, d := notifierPressing(t, c.press...)
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			reply, err := n.Ask(ctx, Note{Summary: "Ada", Body: "Lunch", Icon: "mail-unread"})
-			if err != nil || reply != c.want {
-				t.Errorf("reply %+v, %v; want %v", reply, err, c.want)
-			}
-			want := []string{"default", i18n.T("mail-notification-open"), "mark-read", i18n.T("mail-mark-read"), "archive", i18n.T("mail-archive")}
-			if got := d.offered(); len(got) != 1 || !slices.Equal(got[0], want) {
-				t.Errorf("offered %q, want open, mark read and archive", got)
-			}
-		})
+	if got := d.offered(); len(got) != 1 || !slices.Equal(got[0], mailActions()) {
+		t.Errorf("offered %q, want open, mark read and archive", got)
+	}
+	if got := d.refs(); !slices.Equal(got, []string{"lys-mail:message:7"}) {
+		t.Errorf("the notifications are about %q, want message 7", got)
 	}
 }
 
-func TestADesktopNotificationRefusesAnActionItDidNotOffer(t *testing.T) {
-	n, _ := notifierPressing(t, []any{"ActionInvoked", uint32(9), "delete"})
-	reply, err := n.Ask(context.Background(), Note{Summary: "Ada"})
-	if err == nil || !strings.Contains(err.Error(), `"delete"`) || reply != (Reply{}) {
-		t.Errorf("an action not offered = %+v, %v; want an error naming it", reply, err)
+func TestAWaitingNotifierHandsThePressToTheService(t *testing.T) {
+	cases := map[string]struct {
+		press [][]any
+		want  []press
+	}{
+		"clicked":          {[][]any{{"ActivationToken", uint32(9), "tok-9"}, {"ActionInvoked", uint32(9), "default"}}, []press{{"default", "tok-9"}}},
+		"clicked unminted": {[][]any{{"ActionInvoked", uint32(9), "default"}}, []press{{"default", ""}}},
+		"archived":         {[][]any{{"ActionInvoked", uint32(9), "archive"}}, []press{{"archive", ""}}},
+		"closed":           {[][]any{{"NotificationClosed", uint32(9), uint32(2)}}, nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			n, _ := notifierPressing(t, c.press...)
+			var got []press
+			w := WaitingNotifier{DesktopNotifier: n, Pressed: func(ref, key, token string) {
+				if ref != refOf(7) {
+					t.Errorf("pressed on %q, want message 7", ref)
+				}
+				got = append(got, press{key, token})
+			}}
+			if err := w.Offer(context.Background(), Note{Summary: "Ada", Ref: refOf(7)}); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("pressed %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 

@@ -297,3 +297,32 @@ func TestAskHearsTheShellsOwnServerOnItsOwnConnection(t *testing.T) {
 		t.Fatalf("Ask = %q %v %v, want allow", key, ok, err)
 	}
 }
+
+func TestOfferPostsTheButtonsAndReferenceWithoutWaiting(t *testing.T) {
+	bus, d := startAskDaemon(t)
+	q := Question{AppName: "lys-shell", Summary: "s", Ref: "lys-mail:message:7", Actions: yesNoActions}
+	id, err := NewSender(bus.Conn(t)).Offer(context.Background(), q)
+	if err != nil || id != 9 {
+		t.Fatalf("offer: id %d, %v; want 9", id, err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if want := []string{"deny", "Deny", "allow", "Allow"}; !slices.Equal(d.actions, want) {
+		t.Errorf("the daemon got the actions %q, want %q", d.actions, want)
+	}
+	if got, ok := d.hints[notifications.RefHint]; !ok || got.Value() != "lys-mail:message:7" {
+		t.Errorf("the daemon got the hints %v, want %s lys-mail:message:7", d.hints, notifications.RefHint)
+	}
+}
+
+func TestANoticeWithoutAReferenceCarriesNoReferenceHint(t *testing.T) {
+	bus, d := startAskDaemon(t)
+	if _, err := NewSender(bus.Conn(t)).Offer(context.Background(), Question{AppName: "lys-shell", Summary: "s", Actions: yesNoActions}); err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, ok := d.hints[notifications.RefHint]; ok {
+		t.Errorf("the daemon got the hints %v, want no %s", d.hints, notifications.RefHint)
+	}
+}

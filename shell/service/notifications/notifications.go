@@ -106,6 +106,8 @@ type Notification struct {
 	SoundName string
 	// SuppressSound is the suppress-sound hint.
 	SuppressSound bool
+	// Ref is the RefHint, "" without one.
+	Ref string
 }
 
 // action is the action id, when the sender offered it.
@@ -209,6 +211,7 @@ type Service struct {
 	history       *feed.Tick
 	owners        map[uint32]string
 	emit          func(signal string, args ...any)
+	answerRef     RefAnswer
 	// cacheImage turns inline image data into a file path.
 	cacheImage func(imageData) (string, bool)
 	// store persists the history; nil keeps it in memory only.
@@ -264,6 +267,21 @@ func NewService(c Clock) *Service {
 		history:       feed.NewTick(),
 		clock:         c,
 	}
+}
+
+// RefAnswer answers an action pressed on a notification that carries a
+// RefHint: its reference, the action's key and the activation token
+// minted from the press ("" for none). It runs on the goroutine that
+// invoked the action and must not block it.
+type RefAnswer func(ref, key, token string)
+
+// AnswerRefsWith answers every action pressed on a notification that
+// carries a RefHint through answer, live or stored, instead of only
+// emitting ActionInvoked to a sender that may have stopped waiting.
+func (s *Service) AnswerRefsWith(answer RefAnswer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.answerRef = answer
 }
 
 // SetEmitter wires the D-Bus signal callback (server-side only).
@@ -491,6 +509,7 @@ func (s *Service) Receive(r Request) uint32 {
 		SoundFile:        h.soundFile,
 		SoundName:        h.soundName,
 		SuppressSound:    h.suppressSound,
+		Ref:              h.ref,
 	}
 	if r.ExpireTimeout > 0 {
 		n.Expires = n.Added.Add(time.Duration(r.ExpireTimeout) * time.Millisecond)
@@ -730,7 +749,7 @@ func (s *Service) InvokeAction(id uint32, key, token string) {
 	s.mu.Lock()
 	_, ok := s.owners[id]
 	n := s.findLocked(id)
-	emit := s.emit
+	emit, answer := s.emit, s.answerRef
 	s.mu.Unlock()
 	if !ok {
 		n, ok = s.storedOnly(id)
@@ -739,6 +758,9 @@ func (s *Service) InvokeAction(id uint32, key, token string) {
 		return
 	}
 	resident := n != nil && n.Resident
+	if n != nil && n.Ref != "" && answer != nil {
+		answer(n.Ref, key, token)
+	}
 	if emit != nil {
 		if token != "" {
 			emit(fdnotify.ActivationToken.Name(), id, token)

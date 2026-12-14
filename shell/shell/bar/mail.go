@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
@@ -32,7 +33,8 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 		return func() {}
 	}
 	bus := mail.NewBus(conn)
-	svc := mail.New(ctx.Config.Mail, bus, mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)})
+	var svc *mail.Service
+	svc = mail.New(ctx.Config.Mail, bus, mailNotifier(ctx.Notifications, desktopnotify.NewSender(conn), func(ref, key, token string) { svc.Pressed(ref, key, token) }))
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)
@@ -48,6 +50,18 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 			log.Printf("mail: %v", err)
 		}
 	}
+}
+
+// mailNotifier posts mail notifications through sender, their presses
+// reaching pressed: from notifs, lys-shell's own notification daemon,
+// however late; without it, from the waiter another daemon needs.
+func mailNotifier(notifs *notifications.Service, sender *desktopnotify.Sender, pressed notifications.RefAnswer) mail.Notifier {
+	posting := mail.DesktopNotifier{Sender: sender}
+	if notifs == nil {
+		return mail.WaitingNotifier{DesktopNotifier: posting, Pressed: pressed}
+	}
+	notifs.AnswerRefsWith(pressed)
+	return posting
 }
 
 // mailbox is lys-mail and lys-mail-client with a shelf of the shell's

@@ -38,6 +38,17 @@ type fakeBackend struct {
 	seeded      int
 	events      chan<- Event
 	stopped     bool
+	envelopes   map[int64]mailapi.Envelope
+}
+
+func (f *fakeBackend) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e, ok := f.envelopes[id]
+	if !ok {
+		return mailapi.Envelope{}, fmt.Errorf("envelope %d: %w", id, ErrMessageGone)
+	}
+	return e, nil
 }
 
 func (f *fakeBackend) Accounts(context.Context) ([]mailapi.Account, error) {
@@ -133,13 +144,26 @@ func (f *fakeBackend) send(ev Event) {
 
 type sent struct {
 	Note
-	asked bool
+	offered bool
 }
 
+// press is a button pressed on a notification: its key and the token
+// minted from it.
+type press struct{ key, token string }
+
+// fakeNotifier presses the button presses names for the notification
+// with that summary, through the service answerTo gave it.
 type fakeNotifier struct {
 	mu      sync.Mutex
 	sent    []sent
-	replies map[string]Reply
+	presses map[string]press
+	pressed func(ref, key, token string)
+}
+
+func (f *fakeNotifier) answerTo(svc *Service) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pressed = svc.Pressed
 }
 
 func (f *fakeNotifier) Tell(_ context.Context, n Note) error {
@@ -149,11 +173,16 @@ func (f *fakeNotifier) Tell(_ context.Context, n Note) error {
 	return nil
 }
 
-func (f *fakeNotifier) Ask(_ context.Context, n Note) (Reply, error) {
+func (f *fakeNotifier) Offer(_ context.Context, n Note) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.sent = append(f.sent, sent{Note: n, asked: true})
-	return f.replies[n.Summary], nil
+	f.sent = append(f.sent, sent{Note: n, offered: true})
+	p, ok := f.presses[n.Summary]
+	pressed := f.pressed
+	f.mu.Unlock()
+	if ok {
+		pressed(n.Ref, p.key, p.token)
+	}
+	return nil
 }
 
 func (f *fakeNotifier) all() []sent {
@@ -178,6 +207,9 @@ func twoAccounts() *fakeBackend {
 func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier Notifier) (*Service, <-chan struct{}) {
 	t.Helper()
 	svc := New(cfg, b, notifier)
+	if f, ok := notifier.(*fakeNotifier); ok {
+		f.answerTo(svc)
+	}
 	return svc, run(t, svc)
 }
 
@@ -387,8 +419,8 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	}})
 	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
 	want := []sent{
-		{Note{Summary: "2 from Alice", Body: "Lunch (4)", Icon: "si-gmail-symbolic"}, true},
-		{Note{Summary: "2 from bob@example.org", Body: "Build (4)", Icon: "si-gmail-symbolic"}, true},
+		{Note{Summary: "2 from Alice", Body: "Lunch (4)", Icon: "si-gmail-symbolic", Ref: "lys-mail:message:3"}, true},
+		{Note{Summary: "2 from bob@example.org", Body: "Build (4)", Icon: "si-gmail-symbolic", Ref: "lys-mail:message:4"}, true},
 	}
 	if got := notifier.all(); !reflect.DeepEqual(got, want) {
 		t.Errorf("notifications = %+v, want %+v", got, want)
@@ -422,7 +454,7 @@ func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
 	waittest.Until(t, func() bool { return len(notifier.all()) == notifyMax }, "the capped burst")
 	var told []sent
 	for _, n := range notifier.all() {
-		if !n.asked {
+		if !n.offered {
 			told = append(told, n)
 		} else if n.Summary != "s" {
 			t.Errorf("a message's notification = %+v, want its sender", n)

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -10,11 +11,8 @@ import (
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
-// DesktopNotifier shows mail notifications as lys-shell through the
-// session's notification daemon.
-type DesktopNotifier struct {
-	Sender *desktopnotify.Sender
-}
+// errNotOffered is a key pressed that no new-mail notification offers.
+var errNotOffered = errors.New("no mail notification offers the action")
 
 type offered struct {
 	action Action
@@ -22,9 +20,10 @@ type offered struct {
 	label  string
 }
 
+// offers are the actions of note n, keyed as the daemon reports them.
 func offers(n Note) []offered {
 	out := []offered{
-		{ActionOpen, "default", i18n.T("mail-notification-open")},
+		{ActionOpen, notifications.DefaultActionID, i18n.T("mail-notification-open")},
 		{ActionMarkRead, "mark-read", i18n.T("mail-mark-read")},
 		{ActionArchive, "archive", i18n.T("mail-archive")},
 	}
@@ -34,34 +33,74 @@ func offers(n Note) []offered {
 	return out
 }
 
+// actionOf is the action key stands for in any new-mail notification.
+func actionOf(key string) (Action, error) {
+	for _, o := range offers(Note{Lookable: true}) {
+		if o.key == key {
+			return o.action, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: %q", errNotOffered, key)
+}
+
 // notice is n as lys-shell's mail notification.
 func (n Note) notice() desktopnotify.Notice {
-	return desktopnotify.Notice{AppName: i18n.T("notification-source-mail"), Summary: n.Summary, Body: n.Body, Icon: n.Icon}
+	return desktopnotify.Notice{AppName: i18n.T("notification-source-mail"), Summary: n.Summary, Body: n.Body, Icon: n.Icon, Ref: n.Ref}
 }
 
-// Tell posts n without actions.
-func (d DesktopNotifier) Tell(ctx context.Context, n Note) error {
-	_, err := d.Sender.Send(ctx, n.notice())
-	return err
-}
-
-// Ask posts n with the open, mark-read and archive actions, and Quick
-// Look when n is Lookable, and waits
-// for the one pressed, ActionNone when it closed untouched or ctx ended.
-func (d DesktopNotifier) Ask(ctx context.Context, n Note) (Reply, error) {
+// question is n with its actions.
+func (n Note) question() desktopnotify.Question {
 	offer := offers(n)
 	actions := make([]desktopnotify.Action, len(offer))
 	for i, o := range offer {
 		actions[i] = desktopnotify.Action{Key: o.key, Label: o.label}
 	}
-	press, pressed, err := d.Sender.AskActivated(ctx, desktopnotify.Question{Notice: n.notice(), Actions: actions})
-	if err != nil || !pressed {
-		return Reply{}, err
+	return desktopnotify.Question{Notice: n.notice(), Actions: actions}
+}
+
+// DesktopNotifier shows mail notifications as lys-shell through its own
+// notification daemon, which answers every press from the note's Ref
+// (notifications.Service.AnswerRefsWith), however late and across
+// restarts: Offer posts and returns.
+type DesktopNotifier struct {
+	Sender *desktopnotify.Sender
+}
+
+// Tell posts n without actions.
+func (d DesktopNotifier) Tell(ctx context.Context, n Note) error {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	_, err := d.Sender.Send(call, n.notice())
+	return err
+}
+
+// Offer posts n with its actions.
+func (d DesktopNotifier) Offer(ctx context.Context, n Note) error {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	_, err := d.Sender.Offer(call, n.question())
+	return err
+}
+
+// WaitingNotifier shows mail notifications through another daemon,
+// which knows nothing of a Ref: Offer waits up to answerWait for the
+// press and hands it to Pressed, so a press after that, or after the
+// shell restarted, goes unanswered.
+type WaitingNotifier struct {
+	DesktopNotifier
+	Pressed func(ref, key, token string)
+}
+
+// Offer posts n with its actions and waits for the press.
+func (w WaitingNotifier) Offer(ctx context.Context, n Note) error {
+	waiting, cancel := context.WithTimeout(ctx, answerWait)
+	defer cancel()
+	press, pressed, err := w.Sender.AskActivated(waiting, n.question())
+	if err != nil {
+		return err
 	}
-	for _, o := range offer {
-		if o.key == press.Key {
-			return Reply{Action: o.action, Token: press.Token}, nil
-		}
+	if pressed {
+		w.Pressed(n.Ref, press.Key, press.Token)
 	}
-	return Reply{}, fmt.Errorf("the notification daemon pressed %q, which %q does not offer", press.Key, n.Summary)
+	return nil
 }

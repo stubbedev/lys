@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,10 @@ const (
 	openTimeout = 30 * time.Second
 	answerWait  = 30 * time.Minute
 	eventQueue  = 64
+	// burstMemory is how many bursts a press on one of their
+	// notifications finds the others of, for Quick Look's arrows; a
+	// press on an older one shows its message alone.
+	burstMemory = 8
 )
 
 var (
@@ -73,6 +78,7 @@ type Backend interface {
 	MarkRead(ctx context.Context, ids []int64) error
 	Archive(ctx context.Context, ids []int64) error
 	Open(ctx context.Context, id int64, token string) error
+	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Watch(ctx context.Context, events chan<- Event) (stop func() error, err error)
 }
 
@@ -81,6 +87,9 @@ type Note struct {
 	Summary string
 	Body    string
 	Icon    string
+	// Ref names the message an offered note is about (refOf), which
+	// every press on it is answered from.
+	Ref string
 	// Lookable offers to show the message in Quick Look.
 	Lookable bool
 }
@@ -88,11 +97,9 @@ type Note struct {
 // Action is what the user did with a new-mail notification.
 type Action uint8
 
-// The actions a new-mail notification offers; ActionNone is it closing
-// or expiring untouched.
+// The actions a new-mail notification offers.
 const (
-	ActionNone Action = iota
-	ActionOpen
+	ActionOpen Action = iota
 	ActionMarkRead
 	ActionArchive
 	// ActionLook shows the message in Quick Look, among the others of
@@ -100,19 +107,13 @@ const (
 	ActionLook
 )
 
-// Reply is the user's answer to a new-mail notification: the action and
-// the activation token the notification server minted from it, "" when
-// it sent none.
-type Reply struct {
-	Action Action
-	Token  string
-}
-
-// Notifier shows desktop notifications: Tell one without actions, Ask
-// one offering the new-mail actions and waiting for the reply.
+// Notifier shows desktop notifications: Tell one without actions,
+// Offer one with the new-mail actions, every press on which reaches
+// Service.Pressed with the note's Ref, the key pressed and the
+// activation token minted from it.
 type Notifier interface {
 	Tell(ctx context.Context, n Note) error
-	Ask(ctx context.Context, n Note) (Reply, error)
+	Offer(ctx context.Context, n Note) error
 }
 
 // AccountUnread is one counted account: its name and icon, and the unread
@@ -198,6 +199,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	look     Looker
+	bursts   [][]mailapi.Summary
 	accounts []tracked
 	err      error
 	ticks    *feed.Tick
@@ -486,7 +488,8 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 			burst = append(burst, item.summary)
 		}
 	}
-	lookable, next := s.looker() != nil, 0
+	s.remember(burst)
+	lookable := s.looker() != nil
 	for _, item := range items {
 		n := Note{
 			Summary: renderNotification(s.cfg.NotifySummary, item),
@@ -497,51 +500,124 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 			go s.tell(ctx, n)
 			continue
 		}
-		n.Lookable = lookable
-		go s.ask(ctx, n, burst, next)
-		next++
+		n.Lookable, n.Ref = lookable, refOf(item.message)
+		go s.offer(ctx, n)
 	}
 }
 
+// remember keeps burst for the presses on its notifications, dropping
+// the oldest past burstMemory.
+func (s *Service) remember(burst []mailapi.Summary) {
+	if len(burst) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bursts = append(s.bursts, burst)
+	if over := len(s.bursts) - burstMemory; over > 0 {
+		s.bursts = slices.Delete(s.bursts, 0, over)
+	}
+}
+
+// burstOf is the remembered burst holding message id and where in it,
+// false when none does.
+func (s *Service) burstOf(id int64) ([]mailapi.Summary, int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, burst := range slices.Backward(s.bursts) {
+		if at := slices.IndexFunc(burst, func(m mailapi.Summary) bool { return m.ID == id }); at >= 0 {
+			return burst, at, true
+		}
+	}
+	return nil, 0, false
+}
+
+// refPrefix starts the Ref of a note about a message, its id following.
+const refPrefix = "lys-mail:message:"
+
+func refOf(id int64) string { return refPrefix + strconv.FormatInt(id, 10) }
+
+func messageOf(ref string) (int64, error) {
+	digits, ok := strings.CutPrefix(ref, refPrefix)
+	if !ok {
+		return 0, fmt.Errorf("%q names no mail message", ref)
+	}
+	id, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%q names no mail message: %w", ref, err)
+	}
+	return id, nil
+}
+
 func (s *Service) tell(ctx context.Context, n Note) {
-	call, cancel := context.WithTimeout(ctx, callTimeout)
-	defer cancel()
-	if err := s.notifier.Tell(call, n); err != nil {
+	if err := s.notifier.Tell(ctx, n); err != nil {
 		log.Printf("mail: notify %q: %v", n.Summary, err)
 	}
 }
 
-func (s *Service) ask(ctx context.Context, n Note, burst []mailapi.Summary, at int) {
-	id := burst[at].ID
-	waiting, cancel := context.WithTimeout(ctx, answerWait)
-	defer cancel()
-	reply, err := s.notifier.Ask(waiting, n)
-	if err != nil {
-		log.Printf("mail: notify message %d: %v", id, err)
-		return
-	}
-	if err := s.answer(ctx, burst, at, reply); err != nil {
-		log.Printf("mail: the notification of message %d: %v", id, err)
+func (s *Service) offer(ctx context.Context, n Note) {
+	if err := s.notifier.Offer(ctx, n); err != nil {
+		log.Printf("mail: notify %s: %v", n.Ref, err)
 	}
 }
 
-func (s *Service) answer(ctx context.Context, burst []mailapi.Summary, at int, r Reply) error {
-	id := burst[at].ID
-	switch r.Action {
+// Pressed answers the action key pressed on the notification about
+// ref, however long ago it was posted: off the caller's goroutine,
+// which it never blocks, logging what fails.
+func (s *Service) Pressed(ref, key, token string) {
+	go func() {
+		if err := s.answer(context.Background(), ref, key, token); err != nil {
+			log.Printf("mail: the notification %s: %v", ref, err)
+		}
+	}()
+}
+
+func (s *Service) answer(ctx context.Context, ref, key, token string) error {
+	id, err := messageOf(ref)
+	if err != nil {
+		return err
+	}
+	action, err := actionOf(key)
+	if err != nil {
+		return err
+	}
+	switch action {
 	case ActionOpen:
-		return s.Open(ctx, id, r.Token)
+		return s.Open(ctx, id, token)
 	case ActionMarkRead:
 		return bounded(ctx, id, s.MarkRead)
 	case ActionArchive:
 		return bounded(ctx, id, s.Archive)
 	case ActionLook:
-		look := s.looker()
-		if look == nil {
-			return fmt.Errorf("show message %d in Quick Look: no Quick Look", id)
-		}
-		look(burst, at)
+		return s.lookAt(ctx, id)
 	}
+	return fmt.Errorf("%w: %q", errNotOffered, key)
+}
+
+// lookAt shows message id in Quick Look among the others of its burst,
+// or alone, as lys-mail tells of it, once its burst is forgotten.
+func (s *Service) lookAt(ctx context.Context, id int64) error {
+	look := s.looker()
+	if look == nil {
+		return fmt.Errorf("show message %d in Quick Look: no Quick Look", id)
+	}
+	if burst, at, ok := s.burstOf(id); ok {
+		look(burst, at)
+		return nil
+	}
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	e, err := s.backend.Envelope(call, id)
+	if err != nil {
+		return fmt.Errorf("show message %d in Quick Look: %w", id, err)
+	}
+	look([]mailapi.Summary{summaryOf(e)}, 0)
 	return nil
+}
+
+// summaryOf is what a message list tells of the message e describes.
+func summaryOf(e mailapi.Envelope) mailapi.Summary {
+	return mailapi.Summary{ID: e.ID, Thread: e.Thread, Date: e.Date, Account: e.Account, FromName: e.From.Name, FromAddr: e.From.Addr, Subject: e.Subject, Flags: e.Flags}
 }
 
 func bounded(ctx context.Context, id int64, do func(context.Context, int64) error) error {

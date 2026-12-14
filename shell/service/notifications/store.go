@@ -358,6 +358,7 @@ func scanNotification(row interface{ Scan(...any) error }) (*Notification, error
 		Progress:         h.progress,
 		StackTag:         h.stackTag,
 		ReplyPlaceholder: h.replyPlaceholder,
+		Ref:              h.ref,
 	}
 	if expire > 0 {
 		n.Expires = n.Added.Add(time.Duration(expire) * time.Millisecond)
@@ -384,7 +385,7 @@ func encodeHints(n *Notification) (string, error) {
 	if percent, ok := n.Progress.Percent(); ok {
 		out["value"] = storedHint{Signature: "i", Value: json.RawMessage(strconv.Itoa(int(percent)))}
 	}
-	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder} {
+	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder, RefHint: n.Ref} {
 		if text == "" {
 			continue
 		}

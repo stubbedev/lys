@@ -22,6 +22,13 @@ type Action struct {
 // call.decline, call.hang-up).
 const ActionPurposesHint = "x-lys-action-purposes"
 
+// RefHint is lys-shell's own senders' s hint naming what a
+// notification is about (a mail message), kept with it in the history:
+// an action pressed on it, however late and after any restart, is
+// answered from the reference (AnswerRefsWith) rather than by a sender
+// still waiting for it.
+const RefHint = "x-lys-ref"
+
 // DefaultActionID is the spec's body-click action.
 const DefaultActionID = "default"
 
@@ -54,6 +61,7 @@ type hints struct {
 	stackTag         string
 	replyPlaceholder string
 	purposes         map[string]string
+	ref              string
 	soundFile        string
 	soundName        string
 	suppressSound    bool
@@ -79,6 +87,7 @@ func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, boo
 	h.soundName, _ = raw["sound-name"].Value().(string)
 	h.suppressSound, _ = raw["suppress-sound"].Value().(bool)
 	h.purposes, _ = raw[ActionPurposesHint].Value().(map[string]string)
+	h.ref, _ = raw[RefHint].Value().(string)
 	for _, key := range []string{"image-data", "image_data", "icon_data"} {
 		v, ok := raw[key]
 		if !ok {
