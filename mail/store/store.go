@@ -62,20 +62,20 @@ const (
 	uidMinSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
 	uidMaxSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
-	summaryColumns  = `id, thread, date, sender_name, sender_addr, subject, snippet, flags`
-	newestUnreadSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ? AND seen = 0
-		ORDER BY date DESC, id DESC LIMIT ?`
-	pageSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ?
-		ORDER BY date DESC, id DESC LIMIT ?`
-	pageAfterSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE folder = ? AND (date, id) < (?, ?)
-		ORDER BY date DESC, id DESC LIMIT ?`
-	threadSQL = `SELECT ` + summaryColumns + ` FROM messages WHERE thread = ? ORDER BY date, id LIMIT ?`
-	searchSQL = `SELECT m.id, m.thread, m.date, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags
-		FROM message_text JOIN messages m ON m.id = message_text.rowid
+	summaryColumns  = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags`
+	summaryAccount  = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
+	summaryFrom     = ` FROM messages m` + summaryAccount
+	newestUnreadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ? AND m.seen = 0
+		ORDER BY m.date DESC, m.id DESC LIMIT ?`
+	pageSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ?
+		ORDER BY m.date DESC, m.id DESC LIMIT ?`
+	pageAfterSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ? AND (m.date, m.id) < (?, ?)
+		ORDER BY m.date DESC, m.id DESC LIMIT ?`
+	threadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.thread = ? ORDER BY m.date, m.id LIMIT ?`
+	searchSQL = `SELECT ` + summaryColumns + ` FROM message_text JOIN messages m ON m.id = message_text.rowid` + summaryAccount + `
 		WHERE message_text MATCH ? AND message_text.rowid < ? ORDER BY message_text.rowid DESC LIMIT ?`
-	messageSQL = `SELECT m.id, m.thread, m.date, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags,
-		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients
-		FROM messages m JOIN folders f ON f.id = m.folder WHERE m.id = ?`
+	messageSQL = `SELECT ` + summaryColumns + `,
+		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
 	locationsSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
 		WHERE m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id`
@@ -558,7 +558,7 @@ func scanSummaries(rows *sql.Rows) ([]Summary, error) {
 		var m Summary
 		var date int64
 		var flags uint8
-		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags); err != nil {
+		if err := rows.Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr, &m.Subject, &m.Snippet, &flags); err != nil {
 			return nil, err
 		}
 		m.Date, m.Flags = time.Unix(date, 0).UTC(), Flags(flags)
@@ -645,7 +645,7 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	var flags uint8
 	var uid uint32
 	var recipients string
-	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.From.Name, &m.From.Addr,
+	err := s.read.QueryRowContext(ctx, messageSQL, id).Scan(&m.ID, &m.Thread, &date, &m.AccountName, &m.From.Name, &m.From.Addr,
 		&m.Subject, &m.Snippet, &flags, &m.Account, &m.Folder, &m.FolderName, &uid, &m.MessageID, &m.InReplyTo,
 		&m.Size, &recipients)
 	if errors.Is(err, sql.ErrNoRows) {

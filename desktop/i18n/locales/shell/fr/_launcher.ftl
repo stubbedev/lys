@@ -158,6 +158,7 @@ launcher-placeholder-recipient = Nom ou adresse du destinataire
 launcher-mail-unread = Non lu
 launcher-mail-from = De
 launcher-mail-date = Date
+launcher-mail-account = Compte
 launcher-mail-gone = Ce message n’existe plus
 launcher-mail-client-missing = Le client de messagerie, lys-mail, n’est pas installé
 launcher-mail-client-failed = Le client de messagerie est injoignable

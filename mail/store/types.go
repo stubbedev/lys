@@ -97,13 +97,14 @@ type Folder struct {
 }
 
 type Summary struct {
-	ID      MessageID
-	Thread  ThreadID
-	Date    time.Time
-	From    Address
-	Subject string
-	Snippet string
-	Flags   Flags
+	ID          MessageID
+	Thread      ThreadID
+	Date        time.Time
+	AccountName string
+	From        Address
+	Subject     string
+	Snippet     string
+	Flags       Flags
 }
 
 type Message struct {

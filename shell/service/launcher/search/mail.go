@@ -199,19 +199,21 @@ func (d mailMessage) subject() string {
 	return cmp.Or(d.summary.Subject, i18n.T("dropdown-mail-no-subject"))
 }
 
-// entry is message s's row: its subject over its sender and date, an
-// unread mark, and the message as lys-mail shows it in the pane.
+// entry is message s's row: its subject over its sender, date and
+// account, an unread mark, and the message as lys-mail shows it in the
+// pane.
 func (p *messages) entry(s mailapi.Summary) Entry {
 	d := mailMessage{summary: s}
 	sender := cmp.Or(s.FromName, s.FromAddr)
 	at := i18n.Shell().Date(time.Unix(s.Date, 0).In(p.m.Zone))
 	e := Entry{
-		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: sender + " · " + at,
+		ID: "mail:" + strconv.FormatInt(s.ID, 10), Title: d.subject(), Subtitle: sender + " · " + at + " · " + s.Account,
 		Keywords: s.FromAddr, Icon: iconMailRead, Data: d,
 		Preview: launcher.Preview{
 			File: p.previewFile(d), Message: &launcher.PreviewMessage{ID: s.ID, Subject: d.subject(), Read: d.has(mailapi.FlagSeen)}, Facts: []launcher.PreviewFact{
 				{Label: i18n.T("launcher-mail-from"), Value: mailto.Format([]mailapi.Address{{Name: s.FromName, Addr: s.FromAddr}})},
 				{Label: i18n.T("launcher-mail-date"), Value: i18n.Shell().DateTime(time.Unix(s.Date, 0).In(p.m.Zone))},
+				{Label: i18n.T("launcher-mail-account"), Value: s.Account},
 			},
 		},
 	}

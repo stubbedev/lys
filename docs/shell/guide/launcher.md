@@ -123,7 +123,7 @@ The window and clipboard modes (`-show window`, `-show clipboard`) show the same
 
 The Mail source reaches [lys-mail](/mail/) and lys-mail-client without opening the client first. While lys-mail is not running, or holds no account, it shows no rows and says nothing.
 
-A message row shows its subject over its sender and date, and `Unread` at its end while it is unread. lys-mail is asked once the query has stood still for a moment, so typing a word searches once; a query shorter than three letters asks nothing.
+A message row shows its subject over its sender, date and account, and `Unread` at its end while it is unread; the pane lists the account too. lys-mail is asked once the query has stood still for a moment, so typing a word searches once; a query shorter than three letters asks nothing.
 
 `Enter` opens the message in lys-mail-client, raised with the launcher's activation token. The preview pane shows the message as lys-mail makes it safe to show: its text, or its HTML sanitised by lys-mail-body and drawn by lys-docthumb, with remote pictures blocked. Previewing marks nothing read. Quick Look (`Shift+Space`, or `Space` in an empty field) shows the selected message as it shows one from a notification or the mail dropdown, with its actions and attachments, and the arrows step through the rows.
 

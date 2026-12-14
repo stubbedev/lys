@@ -95,6 +95,7 @@ type Summary struct {
 	ID       int64
 	Thread   int64
 	Date     int64
+	Account  string
 	FromName string
 	FromAddr string
 	Subject  string

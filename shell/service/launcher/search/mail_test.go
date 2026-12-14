@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
 
+	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
@@ -34,7 +35,7 @@ func newFakeMail(t *testing.T) *fakeMail {
 	return &fakeMail{
 		accounts: []mailapi.Account{{ID: "work"}},
 		messages: map[int64]mailapi.Summary{
-			7: {ID: 7, Date: 200, FromName: "Grace", FromAddr: "grace@navy.example", Subject: "Compilers", Flags: []mailapi.Flag{}},
+			7: {ID: 7, Date: 200, Account: "work", FromName: "Grace", FromAddr: "grace@navy.example", Subject: "Compilers", Flags: []mailapi.Flag{}},
 			8: {ID: 8, Date: 100, FromAddr: "alan@example.net", Subject: "Engines", Flags: []mailapi.Flag{mailapi.FlagSeen}},
 		},
 		dir: t.TempDir(),
@@ -244,7 +245,8 @@ func TestTheMailSectionListsWhatLysMailFindsForTheQueryOnceItHasThreeLetters(t *
 	e.SetQuery("comp", 2)
 	until(t, s, "#"+SectionMail.Title(), "Compilers")
 	row := s.last().Rows[1].Entry
-	if row.Hint != i18n.T("launcher-mail-unread") || !strings.HasPrefix(row.Subtitle, "Grace · ") || row.Preview.File == nil {
+	if row.Hint != i18n.T("launcher-mail-unread") || !strings.HasPrefix(row.Subtitle, "Grace · ") || !strings.HasSuffix(row.Subtitle, " · work") || row.Preview.File == nil ||
+		!slices.Contains(row.Preview.Facts, launcher.PreviewFact{Label: i18n.T("launcher-mail-account"), Value: "work"}) {
 		t.Fatalf("the row %+v", row)
 	}
 	f.mu.Lock()

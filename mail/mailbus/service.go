@@ -279,7 +279,11 @@ func (s *Service) Counts(id account.ID, folder string, unread uint32) {
 }
 
 func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
-	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: summaries(msgs)}))
+	list := summaries(msgs)
+	for i := range list {
+		list[i].Account = string(id)
+	}
+	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: list}))
 }
 
 func (s *Service) find(id string) (entry, *dbus.Error) {

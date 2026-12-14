@@ -288,7 +288,7 @@ func TestSearchFindsMessagesNewestFirstAndPagesBeforeAnID(t *testing.T) {
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
 	got, err := c.Search(ctx, "grace", 0, 3)
-	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) {
+	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) || got[0].Account != "work" {
 		t.Fatalf("search %v %v", subjects(got), err)
 	}
 	rest, err := c.Search(ctx, "grace", got[2].ID, 3)
