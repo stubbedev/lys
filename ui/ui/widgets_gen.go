@@ -4984,6 +4984,12 @@ func (b *GridViewBuilder) WatchRowSpacing(get func() int) *GridViewBuilder {
 	return b
 }
 
+// AxisOffset calls (*widget.GridView).SetAxisOffset.
+func (b *GridViewBuilder) AxisOffset(axis widget.Axis, offset int) *GridViewBuilder {
+	b.do(func(s *Scope, w *widget.GridView) { w.SetAxisOffset(axis, offset) })
+	return b
+}
+
 // CellWidth calls (*widget.GridView).SetCellWidth.
 func (b *GridViewBuilder) CellWidth(arg int) *GridViewBuilder {
 	b.do(func(s *Scope, w *widget.GridView) { w.SetCellWidth(arg) })
@@ -6021,6 +6027,12 @@ type ListBuilder struct {
 func List[W widget.Widget](model widget.ListModel[W], rowHeight int) *ListBuilder {
 	b := &ListBuilder{}
 	b.init(b, func(s *Scope) *widget.List { return widget.NewList[W](model, rowHeight) })
+	return b
+}
+
+// AxisOffset calls (*widget.List).SetAxisOffset.
+func (b *ListBuilder) AxisOffset(axis widget.Axis, offset int) *ListBuilder {
+	b.do(func(s *Scope, w *widget.List) { w.SetAxisOffset(axis, offset) })
 	return b
 }
 
@@ -9872,6 +9884,12 @@ func (b *TypedGridBuilder[T]) Sort(cmp func(a T, b T) int) *TypedGridBuilder[T] 
 	return b
 }
 
+// AxisOffset calls (*widget.TypedGrid).SetAxisOffset.
+func (b *TypedGridBuilder[T]) AxisOffset(axis widget.Axis, offset int) *TypedGridBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetAxisOffset(axis, offset) })
+	return b
+}
+
 // CellWidth calls (*widget.TypedGrid).SetCellWidth.
 func (b *TypedGridBuilder[T]) CellWidth(arg int) *TypedGridBuilder[T] {
 	b.do(func(s *Scope, w *widget.TypedGrid[T]) { w.SetCellWidth(arg) })
@@ -10019,6 +10037,12 @@ func (b *TypedListBuilder[T]) WatchModel(get func() widget.ColumnModel[T]) *Type
 // Sort calls (*widget.TypedList).SetSort.
 func (b *TypedListBuilder[T]) Sort(cmp func(a T, b T) int) *TypedListBuilder[T] {
 	b.do(func(s *Scope, w *widget.TypedList[T]) { w.SetSort(cmp) })
+	return b
+}
+
+// AxisOffset calls (*widget.TypedList).SetAxisOffset.
+func (b *TypedListBuilder[T]) AxisOffset(axis widget.Axis, offset int) *TypedListBuilder[T] {
+	b.do(func(s *Scope, w *widget.TypedList[T]) { w.SetAxisOffset(axis, offset) })
 	return b
 }
 
