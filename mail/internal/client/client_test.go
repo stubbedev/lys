@@ -511,6 +511,25 @@ func TestADotInADovecotFoldersNameNestsOnlyUnderAFolderOfThatDelimiter(t *testin
 	}
 }
 
+func TestAFolderInTheServersOwnNamespaceShowsWithoutIt(t *testing.T) {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{{ID: "gmail", Name: "Gmail", State: mailapi.StateOnline}}
+	f.folders["gmail"] = []mailapi.Folder{
+		{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Delim: "/"},
+		{Name: "[Gmail]/Starred", Delim: "/"},
+		{Name: "[Gmail]/Important", Delim: "/"},
+		{Name: "[Receipts]", Delim: "/"},
+		{Name: "Team]/Notes", Delim: "/"},
+		{Name: "[Old", Delim: "."},
+	}
+	hs := newHarness(t, f)
+	hs.start()
+	want := []string{"All Inboxes", "Gmail", "Important", "Starred", "Team]/Notes", "[Old", "[Receipts]"}
+	if got := hs.sideLabels(); !slices.Equal(got, want) {
+		t.Fatalf("sidebar %q, want %q", got, want)
+	}
+}
+
 func TestOpeningMailPutsTheKeyboardOnTheMessagesSoTheArrowsReadThem(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()

@@ -74,7 +74,7 @@ func roleOf(role mailapi.Role) (folderRole, bool) {
 }
 
 func folderOrder(a, b mailapi.Folder) int {
-	return cmp.Or(cmp.Compare(roleRank(a.Role), roleRank(b.Role)), cmp.Compare(a.Name, b.Name))
+	return cmp.Or(cmp.Compare(roleRank(a.Role), roleRank(b.Role)), cmp.Compare(outsideNamespace(a), outsideNamespace(b)), cmp.Compare(a.Name, b.Name))
 }
 
 func parentOf(f mailapi.Folder, own []mailapi.Folder) (mailapi.Folder, bool) {
@@ -94,12 +94,26 @@ type folderTree struct {
 	leaves   map[string]string
 }
 
+// outsideNamespace is a top folder's name without the server's own
+// namespace before it, the bracketed first level Gmail keeps its
+// folders under ([Gmail]/Starred), which no one made.
+func outsideNamespace(f mailapi.Folder) string {
+	if f.Delim == "" || !strings.HasPrefix(f.Name, "[") {
+		return f.Name
+	}
+	space, rest, ok := strings.Cut(f.Name, f.Delim)
+	if !ok || !strings.HasSuffix(space, "]") || rest == "" {
+		return f.Name
+	}
+	return rest
+}
+
 func nest(own []mailapi.Folder) folderTree {
 	t := folderTree{children: map[string][]mailapi.Folder{}, leaves: make(map[string]string, len(own))}
 	for _, f := range slices.SortedFunc(slices.Values(own), folderOrder) {
 		p, ok := parentOf(f, own)
 		if !ok {
-			t.leaves[f.Name] = f.Name
+			t.leaves[f.Name] = outsideNamespace(f)
 			t.roots = append(t.roots, f)
 			continue
 		}
