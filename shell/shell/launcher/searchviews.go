@@ -468,7 +468,11 @@ func (l *searchList) layoutRows() {
 				number++
 			}
 			row := l.rowFor(i)
-			row.bind(i, l.rows[i], rowState{selected: i == l.selected, marked: l.v.p != nil && l.v.p.marked(l.rows[i]), number: number})
+			st := rowState{selected: i == l.selected, number: number}
+			if p := l.v.p; p != nil {
+				st.ballot = p.ballotOf(l.rows[i])
+			}
+			row.bind(i, l.rows[i], st)
 			widget.SetParents(l, row)
 			widget.ArrangeOwn(row, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
 			l.shown = append(l.shown, row)
@@ -589,11 +593,13 @@ func newSearchRow(l *searchList) *searchRow {
 // HitTest makes the row the leaf the pointer lands on.
 func (r *searchRow) HitTest(p widget.Point) widget.Widget { return r.HitLeaf(r, p) }
 
-// rowState is how a row shows besides its entry: selected, marked, and
-// its number from the top of the view, for its Ctrl shortcut.
+// rowState is how a row shows besides its entry: selected, the ballot
+// marking it ("" while it is not marked), and its number from the top
+// of the view, for its Ctrl shortcut.
 type rowState struct {
-	selected, marked bool
-	number           int
+	selected bool
+	ballot   string
+	number   int
 }
 
 // bind shows row i. Text that did not change costs a comparison.
@@ -601,7 +607,10 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	r.index = i
 	r.SetState(widget.StateSelected, st.selected)
 	isHeader := row.Header != ""
-	r.ballot.SetVisible(st.marked && !isHeader)
+	r.ballot.SetVisible(st.ballot != "" && !isHeader)
+	if st.ballot != "" && st.ballot != r.ballot.Text() {
+		r.ballot.SetText(st.ballot)
+	}
 	r.header.SetVisible(isHeader)
 	r.icon.Slot.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph == "")
 	r.glyph.SetVisible(!isHeader && r.l.icons && row.Entry != nil && row.Entry.Glyph != "")

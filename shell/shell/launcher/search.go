@@ -512,6 +512,15 @@ func (p *panel) marked(row search.Row) bool {
 	return slices.ContainsFunc(p.marks, row.Marks)
 }
 
+// ballotOf is the ballot row shows, the session's own if it names one;
+// "" while row is not marked.
+func (p *panel) ballotOf(row search.Row) string {
+	if !p.marked(row) {
+		return ""
+	}
+	return markedBallot(p.sess.Options)
+}
+
 // nthItem is the row index of the n-th (1-based) item shown from the top
 // of the list's view, -1 past the end.
 func (p *panel) nthItem(n int) int {
@@ -732,8 +741,8 @@ func lookupPanelKey(press app.Accel) (panelKey, bool) {
 }
 
 // hintFor is the footer's text: the default action, the second, how to
-// open the actions, the key for Quick Look on a row it shows, and how
-// to leave.
+// open the actions, the key for Quick Look on a row it shows, marking
+// or unmarking a row that can be marked, and how to leave.
 func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHint {
 	row, ok := p.selected()
 	switch {
@@ -748,6 +757,9 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		if len(p.quickLook) > 0 && quickLookable(row.Entry.Preview) {
 			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: i18n.T("launcher-footer-quick-look")})
 		}
+		if _, ok := row.Mark(); ok {
+			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T(markHintKey(p.marked(row)))})
+		}
 	case !ok && p.frame.CanSubmit && p.frame.SubmitTitle != "":
 		hints = append(hints, launcherview.FooterHint{Key: "Enter", Does: p.frame.SubmitTitle})
 	}
@@ -755,6 +767,15 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		return append(hints, launcherview.FooterHint{Key: "Esc", Does: i18n.T("launcher-footer-back")})
 	}
 	return append(hints, launcherview.CloseHint())
+}
+
+// markHintKey is the footer's words for Shift+Enter on a row marked or
+// not.
+func markHintKey(marked bool) string {
+	if marked {
+		return "launcher-footer-unmark"
+	}
+	return "launcher-footer-mark"
 }
 
 // appendHighlightMarkup appends a title in lys-ui markup to dst, the

@@ -170,11 +170,17 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 			selectRow:        opts.Select,
 			selectedRow:      opts.SelectedRow,
 			display:          launcherview.RowDisplay{Columns: opts.DisplayColumns, Separator: deref(opts.DisplayColumnSeparator, "\t"), Ellipsize: ellipsize(opts)},
-			ballotSelected:   deref(opts.BallotSelected, launcherview.BallotMarked),
+			ballotSelected:   markedBallot(opts),
 			ballotUnselected: deref(opts.BallotUnselected, launcherview.BallotUnmarked),
 			dump:             opts.Dump,
 		},
 	}
+}
+
+// markedBallot is the ballot a marked row shows: -ballot-selected-str,
+// else the launcher's own.
+func markedBallot(opts launcheripc.SessionOptions) string {
+	return deref(opts.BallotSelected, launcherview.BallotMarked)
 }
 
 // ellipsize is -ellipsize-mode: start, middle, or anything else for end.

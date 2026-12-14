@@ -133,7 +133,7 @@ The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **
 
 lys-mail-client's **To**, **Cc** and **Bcc** fields complete the same way: the address being typed after the last comma lists the matching addresses under the field.
 
-A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑), across as many searches as it takes, and the actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
+A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑, or the session's `-ballot-selected-str`), across as many searches as it takes, and the footer offers it as **Mark** or **Unmark** on every row it marks. The actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
 
 ## Clipboard history
 

@@ -5,14 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/mailapi"
 
+	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
@@ -69,11 +72,11 @@ func (p *panel) shownBallots() []string {
 	return out
 }
 
-// Shift+Enter marks file rows, as a session taking several rows does,
-// and the actions panel then sends every marked file in one message;
-// a folder is not marked, and a second Shift+Enter unmarks a file.
-func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
-	h := newPanelHarness(t)
+// markableRows opens a panel of opts on two files, report-a.txt and
+// report-b.txt, and a folder, report-dir, under the returned root, with
+// client as lys-mail-client.
+func markableRows(t *testing.T, h *panelHarness, opts launcheripc.SessionOptions, client search.MailClient) (*panel, <-chan launcheripc.ServerFrame, string) {
+	t.Helper()
 	root := t.TempDir()
 	for _, name := range []string{"report-a.txt", "report-b.txt"} {
 		if err := os.WriteFile(filepath.Join(root, name), nil, 0o600); err != nil {
@@ -83,7 +86,6 @@ func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "report-dir"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	client := &markClient{}
 	deps := h.s.d.Search
 	h.s.d.Search = func() search.Deps {
 		d := deps()
@@ -100,13 +102,25 @@ func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
 	}
 	h.cfg.Launcher.Search.FileRoots = []string{root}
 	h.cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles, config.SearchMail}
-	p, reply := h.openPanel()
+	_, reply := h.open(opts, false)
+	h.until("the panel", func() bool { return h.s.panel != nil && h.s.panel.win != nil })
+	p := h.s.panel
 	h.untilSlow("the file index", func() bool { return h.s.files.index != nil && h.s.files.index.Snapshot().Ready })
 	h.typed(p, "report")
 	h.until("the three rows", func() bool {
 		got := p.rowTitles()
 		return slices.Contains(got, "report-a.txt") && slices.Contains(got, "report-b.txt") && slices.Contains(got, "report-dir")
 	})
+	return p, reply, root
+}
+
+// Shift+Enter marks file rows, as a session taking several rows does,
+// and the actions panel then sends every marked file in one message;
+// a folder is not marked, and a second Shift+Enter unmarks a file.
+func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
+	h := newPanelHarness(t)
+	client := &markClient{}
+	p, reply, root := markableRows(t, h, searchOptions(), client)
 
 	p.selectTitled(t, "report-dir")
 	h.key("Shift+Return")
@@ -141,5 +155,63 @@ func TestMarkedFilesAreSentByMailInOneMessage(t *testing.T) {
 	want := []string{filepath.Join(root, "report-b.txt"), filepath.Join(root, "report-a.txt")}
 	if got := client.sent()[0]; !slices.Equal(got, want) {
 		t.Fatalf("composed with %q, want the marked files in the order marked %q", got, want)
+	}
+}
+
+// footerSaysMark reports the footer offering Shift+Enter for does.
+func footerSaysMark(p *panel, does string) bool {
+	return strings.Contains(p.v.Hints.Markup(), "<b>Shift+Enter</b> "+i18n.T(does))
+}
+
+// The footer offers Shift+Enter on a row it marks, as Mark or as Unmark
+// once marked, and never on a row it cannot mark.
+func TestTheFooterOffersShiftEnterOnRowsItMarks(t *testing.T) {
+	h := newPanelHarness(t)
+	p, _, _ := markableRows(t, h, searchOptions(), &markClient{})
+
+	p.selectTitled(t, "report-a.txt")
+	if !footerSaysMark(p, "launcher-footer-mark") {
+		t.Fatalf("a file row's footer %q offers no Shift+Enter to mark it", p.v.Hints.Markup())
+	}
+	h.key("Shift+Return")
+	p.selectTitled(t, "report-a.txt")
+	if !footerSaysMark(p, "launcher-footer-unmark") || footerSaysMark(p, "launcher-footer-mark") {
+		t.Fatalf("a marked file row's footer %q offers no Shift+Enter to unmark it", p.v.Hints.Markup())
+	}
+	p.selectTitled(t, "report-dir")
+	if strings.Contains(p.v.Hints.Markup(), "Shift+Enter") {
+		t.Fatalf("a folder's footer %q offers Shift+Enter, which marks nothing there", p.v.Hints.Markup())
+	}
+}
+
+// A marked row shows the session's -ballot-selected-str, and the
+// launcher's own ballot without one.
+func TestMarkedRowsShowTheSessionsBallot(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		own  *string
+		want string
+	}{
+		{"the session's own", new("✔ "), "✔ "},
+		{"the launcher's", nil, launcherview.BallotMarked},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newPanelHarness(t)
+			opts := searchOptions()
+			opts.BallotSelected = c.own
+			p, _, _ := markableRows(t, h, opts, &markClient{})
+			p.selectTitled(t, "report-b.txt")
+			h.key("Shift+Return")
+			p.v.root.Arrange(render.Rect{W: renderW, H: renderH})
+			var shown []string
+			for _, r := range p.v.list.pool {
+				if r.index >= 0 && r.ballot.Visible() {
+					shown = append(shown, r.ballot.Text())
+				}
+			}
+			if !slices.Equal(shown, []string{c.want}) {
+				t.Fatalf("ballots %q, want one %q", shown, c.want)
+			}
+		})
 	}
 }
