@@ -89,7 +89,10 @@ func fieldValue(v string) string {
 	return string(clip([]byte(v), maxField))
 }
 
-func safeContentID(cid string) bool {
+// ValidContentID reports whether a header's angle brackets and an HTML
+// attribute carry cid as it is: ASCII, without spaces, controls,
+// brackets or quotes, and not too long.
+func ValidContentID(cid string) bool {
 	if cid == "" || len(cid) > maxField {
 		return false
 	}
@@ -172,7 +175,7 @@ func Show(raw []byte, resources []Resource) (Display, error) {
 	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", s.markup)
 	drawn := map[string]bool{}
 	for _, in := range w.inline {
-		if s.cids[in.cid] && safeContentID(in.cid) && IsPicture(in.media) {
+		if s.cids[in.cid] && ValidContentID(in.cid) && IsPicture(in.media) {
 			d.part(in.media, in.cid, in.data)
 			drawn[in.part] = true
 		}

@@ -38,11 +38,15 @@ var (
 	ErrDamaged  = errors.New("the message is damaged")
 )
 
+// Attachment is a part of a message beside its text: its part number,
+// type, file name, size, and the Content-ID an HTML text names it by,
+// "" for none.
 type Attachment struct {
-	Part string `json:"part"`
-	Type string `json:"type"`
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Part      string `json:"part"`
+	Type      string `json:"type"`
+	Name      string `json:"name"`
+	Size      int64  `json:"size"`
+	ContentID string `json:"cid,omitempty"`
 }
 
 type Body struct {
@@ -161,7 +165,8 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 	if w.want != nil && part == *w.want {
 		w.found, w.located = decoded, true
 	}
-	if cid := contentID(h.Get("Content-ID")); cid != "" && !isAttachment(h) && !strings.HasPrefix(media, "text/") {
+	cid := contentID(h.Get("Content-ID"))
+	if cid != "" && !isAttachment(h) && !strings.HasPrefix(media, "text/") {
 		w.inline = append(w.inline, inline{part: part, cid: cid, media: media, data: decoded})
 	}
 	switch {
@@ -170,7 +175,7 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 	case !isAttachment(h) && media == "text/html" && w.html == nil:
 		w.html = clip(utf8Text(params["charset"], decoded), MaxHTML)
 	case len(w.attachments) < maxAttachment:
-		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: fileName(h, params), Size: int64(len(decoded))})
+		w.attachments = append(w.attachments, Attachment{Part: part, Type: media, Name: fileName(h, params), Size: int64(len(decoded)), ContentID: cid})
 	}
 	return nil
 }

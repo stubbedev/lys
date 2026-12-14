@@ -357,8 +357,8 @@ func relatedPicture(html, disposition string) []byte {
 }
 
 func TestShowListsAPictureAsAnAttachmentUnlessTheHTMLDrawsItInline(t *testing.T) {
-	picture := []Attachment{{Part: "2", Type: "image/png", Size: 8}}
-	named := []Attachment{{Part: "2", Type: "image/png", Name: "pic.png", Size: 8}}
+	picture := []Attachment{{Part: "2", Type: "image/png", Size: 8, ContentID: "pic@x"}}
+	named := []Attachment{{Part: "2", Type: "image/png", Name: "pic.png", Size: 8, ContentID: "pic@x"}}
 	for name, c := range map[string]struct {
 		raw    []byte
 		listed []Attachment

@@ -183,3 +183,22 @@ func TestParseReadsAPartWhoseHeaderHasAnyRFC5322FieldName(t *testing.T) {
 		t.Fatalf("Show skipped %q, %v, want the part's line that is no field", d.Skipped, err)
 	}
 }
+
+func TestParseNamesThePartsContentIDs(t *testing.T) {
+	b, err := Parse(relatedPicture(`<img src="cid:pic@x">`, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Attachments) != 1 || b.Attachments[0].ContentID != "pic@x" {
+		t.Errorf("the picture is %+v, want it named by its Content-ID pic@x", b.Attachments)
+	}
+	plain, err := Parse([]byte(alternative))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range plain.Attachments {
+		if a.ContentID != "" {
+			t.Errorf("the attachment %+v without a Content-ID names %q", a, a.ContentID)
+		}
+	}
+}
