@@ -63,6 +63,10 @@ type formatting struct {
 	kinds   []kindToggle
 	link    *widget.ToggleButton
 	linkRow *linkRow
+	// picture puts pictures in the text; attach attaches the picture
+	// selected in its place, shown while one is.
+	picture *widget.Button
+	attach  *widget.Button
 }
 
 // markToggle is a toolbar toggle on while the text at the caret has
@@ -156,8 +160,24 @@ func (m *composer) formatBar() *formatting {
 		f.kinds[i] = kindToggle{tool.kind, m.toolButton(content, t.Get(tool.tip), func() { m.text.ToggleKind(tool.kind) })}
 		f.bar.AppendAligned(f.kinds[i], false, widget.AlignCenter)
 	}
+	f.picture = m.toolAction(m.cfg.icon(pictureIcon), t.Get("mail-format-picture"), m.choosePictures)
+	f.bar.AppendAligned(f.picture, false, widget.AlignCenter)
+	f.attach = m.toolAction(m.cfg.icon(attachIcon), t.Get("mail-format-picture-attach"), m.attachSelected)
+	f.bar.AppendAligned(f.attach, false, widget.AlignCenter)
 	f.linkRow = m.newLinkRow()
 	return f
+}
+
+// toolAction is a toolbar button doing do, which leaves the keyboard
+// in the text.
+func (m *composer) toolAction(content widget.Widget, tip string, do func()) *widget.Button {
+	b := widget.NewButton(content, 0, 0)
+	b.AddClass(css.Flat, css.Icon, "mail-compose-tool")
+	b.SetTooltip(tip)
+	b.SetAccessibleName(tip)
+	b.SetFocusOnClick(false)
+	b.OnClick = do
+	return b
 }
 
 func (m *composer) newLinkRow() *linkRow {
@@ -211,6 +231,8 @@ func (m *composer) syncFormat() {
 	}
 	_, _, linked := m.text.Link()
 	f.link.SetActive(linked || f.linkRow.Visible())
+	_, picked := m.text.SelectedPicture()
+	f.attach.SetVisible(picked)
 }
 
 // askLink opens the link row on the link at the caret, or an empty one.

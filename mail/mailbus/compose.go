@@ -186,6 +186,55 @@ type built struct {
 	msg    compose.Message
 	raw    []byte
 	thread thread
+	// carried are the Content-IDs of the parts and files the draft
+	// carries, in the order it names them: "" for one attached.
+	carried []string
+}
+
+// carriedIDs are the Content-IDs of the parts and then the files d
+// carries.
+func carriedIDs(d mailapi.Draft) []string {
+	out := make([]string, 0, len(d.Parts)+len(d.Files))
+	for _, p := range d.Parts {
+		out = append(out, p.ContentID)
+	}
+	for _, f := range d.Files {
+		out = append(out, f.ContentID)
+	}
+	return out
+}
+
+// placed are the attachments and the pictures of what a draft carries,
+// each with the Content-ID ids gives it in its order: one without is
+// attached.
+func placed(carried []compose.Attachment, ids []string) ([]compose.Attachment, []compose.Picture) {
+	var attachments []compose.Attachment
+	var pictures []compose.Picture
+	for i, a := range carried {
+		if ids[i] == "" {
+			attachments = append(attachments, a)
+			continue
+		}
+		pictures = append(pictures, compose.Picture{ContentID: ids[i], Attachment: a})
+	}
+	return attachments, pictures
+}
+
+// savedParts are the parts of the draft saved as message id holding
+// what b carried, in the order the draft named it.
+func savedParts(b built, id int64) []mailapi.Part {
+	parts := make([]mailapi.Part, 0, len(b.carried))
+	attachment, picture := 0, 0
+	for _, cid := range b.carried {
+		if cid == "" {
+			parts = append(parts, mailapi.Part{Message: id, Part: compose.AttachmentPart(attachment)})
+			attachment++
+			continue
+		}
+		parts = append(parts, mailapi.Part{Message: id, Part: compose.PicturePart(b.msg, picture), ContentID: cid})
+		picture++
+	}
+	return parts
 }
 
 func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Received, mode compose.Mode) (built, *dbus.Error) {
@@ -215,7 +264,7 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Recei
 	if used > compose.MaxAttached {
 		return built{}, tooLarge(fmt.Errorf("%d bytes of attachments from messages: %w: past %d", used, compose.ErrTooLarge, compose.MaxAttached))
 	}
-	local, derr := readFiles(files, d.Files, compose.MaxAttached-used)
+	local, derr := readFiles(files, d.Handed(), compose.MaxAttached-used)
 	if derr != nil {
 		return built{}, derr
 	}
@@ -223,11 +272,13 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Recei
 	if err != nil {
 		return built{}, failed(err)
 	}
+	carried := carriedIDs(d)
+	attachments, pictures := placed(slices.Concat(attached, local), carried)
 	msg := compose.Message{
 		From: mail.Address{Name: identity.Name, Address: identity.Address},
 		To:   addressesOf(d.To), Cc: addressesOf(d.Cc), Bcc: addressesOf(d.Bcc),
 		Subject: d.Subject, Text: d.Text, HTML: d.HTML, Date: m.s.now(), MessageID: id,
-		InReplyTo: th.inReplyTo, References: th.references, Attachments: slices.Concat(attached, local),
+		InReplyTo: th.inReplyTo, References: th.references, Attachments: attachments, Pictures: pictures,
 	}
 	raw, err := compose.Build(msg, mode)
 	switch {
@@ -236,7 +287,7 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Recei
 	case err != nil:
 		return built{}, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", d.Account, err))
 	}
-	return built{entry: e, msg: msg, raw: raw, thread: th}, nil
+	return built{entry: e, msg: msg, raw: raw, thread: th, carried: carried}, nil
 }
 
 func (s *Service) problem(problems []string, err error) []string {
@@ -281,7 +332,7 @@ func (m methods) answered(ctx context.Context, problems []string, th thread) []s
 }
 
 func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
-	files, derr := receive(d.Files)
+	files, derr := receive(d.Handed())
 	if derr != nil {
 		return nil, derr
 	}
@@ -306,7 +357,7 @@ func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
 }
 
 func (m methods) SaveDraft(d mailapi.Draft) (int64, []mailapi.Part, []string, *dbus.Error) {
-	files, derr := receive(d.Files)
+	files, derr := receive(d.Handed())
 	if derr != nil {
 		return 0, nil, nil, derr
 	}
@@ -323,9 +374,7 @@ func (m methods) SaveDraft(d mailapi.Draft) (int64, []mailapi.Part, []string, *d
 	}
 	parts := []mailapi.Part{}
 	if id != 0 {
-		for i := range b.msg.Attachments {
-			parts = append(parts, mailapi.Part{Message: int64(id), Part: compose.AttachmentPart(i)})
-		}
+		parts = savedParts(b, int64(id))
 	}
 	return int64(id), parts, m.discard(ctx, []string{}, d.Replaces), nil
 }
@@ -357,11 +406,11 @@ func (m methods) Draft(id int64) (mailapi.Draft, []mailapi.Attachment, *dbus.Err
 	}
 	parts := make([]mailapi.Part, len(b.Attachments))
 	for i, a := range b.Attachments {
-		parts[i] = mailapi.Part{Message: id, Part: a.Part}
+		parts[i] = mailapi.Part{Message: id, Part: a.Part, ContentID: a.ContentID}
 	}
 	return mailapi.Draft{
 		Account: string(l.entry.account.ID), From: msg.From.Addr,
 		To: addresses(lists[0]), Cc: addresses(lists[1]), Bcc: addresses(lists[2]),
-		Subject: msg.Subject, Text: b.Text, HTML: b.HTML, Replaces: id, Parts: parts, Files: []mailapi.File{},
+		Subject: msg.Subject, Text: b.Text, HTML: b.HTML, Replaces: id, Parts: parts, Files: []mailapi.DraftFile{},
 	}, attachments(b.Attachments), nil
 }

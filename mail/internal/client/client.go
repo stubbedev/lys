@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"net/url"
 	"os"
@@ -93,6 +94,9 @@ type Config struct {
 	Now     func() time.Time
 	Log     *log.Logger
 	Memory  Memory
+	// Random is where the Content-IDs of the pictures in a message's
+	// text come from.
+	Random io.Reader
 }
 
 type Client struct {

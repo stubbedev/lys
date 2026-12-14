@@ -115,10 +115,25 @@ your own addresses. Its subject takes `Re: ` once, and its text quotes the
 message under a line naming its sender and date. A forward takes `Fwd: `,
 carries the message's text under its From, To, Cc, Date and Subject, and its
 attachments. **Attach**, or Ctrl+Shift+A, adds files through the desktop's
-file chooser, and files dragged onto the window are added too, each shown with
-its size and an x that takes it off. The attachments of one message come to at
-most what a message carries beside its text (about 35 MiB); files past that are
-not added, and the window says how much they may come to.
+file chooser, and files dragged onto the window beside its text are added too,
+each shown with its size and an x that takes it off. The attachments of one
+message, the pictures in its text with them, come to at most what a message
+carries beside its text (about 35 MiB); files past that are not added, and the
+window says how much they may come to.
+
+Pictures go in the text itself: the picture button of the toolbar puts the PNG,
+JPEG, GIF or WebP pictures chosen at the cursor, and pictures dragged onto the
+text go where they are dropped; any other file is attached. A picture stands
+on a line of its own, scaled to the width of the text and at most sixteen times
+the text's size high. A click selects it, Backspace after it selects it first, and Delete or
+Backspace then takes it out, which Ctrl+Z undoes. With a picture selected the
+toolbar's paperclip attaches it as a file instead, and an attached picture's
+picture button puts it back in the text at the cursor. A picture taken out of
+the text is not sent, unless it was attached before it went in, when it is
+attached again. A message with pictures sends them as parts of its HTML
+(`multipart/related`, each named by a Content-ID of its own), which mail
+readers draw in the text and do not list among the attachments; its plain
+text names each `[picture: name]`. A draft keeps its pictures in its text.
 
 The toolbar over the text formats it: bold, italic and underlined text, a link,
 a heading, a bulleted or numbered list and a quote, each button showing whether
@@ -486,17 +501,20 @@ the date in Unix seconds, the flags among `seen`, `answered`, `flagged`,
 | `SignIn(s account)` | `s` | starts signing in an `oauth` account and answers with the provider's page to open; the account reconnects once it is signed in |
 | `Identities()` | `a(ssss)` | every identity of every account: account, name, address, signature |
 | `Send(draft)` | `as` | sends a message, then saves it to Sent, marks the message replied to answered and deletes the draft it replaces; answers what of those after sending failed, and fails only when nothing was sent |
-| `SaveDraft(draft)` | `xa(xs)as` | saves a draft, deletes the one it replaces, and answers its id (0 when the server cannot name it), its attachments as `(id, part)`, and what failed after saving |
-| `Draft(x id)` | `(draft)a(sssx)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, and the attachments (part, type, name, size) |
+| `SaveDraft(draft)` | `xa(xss)as` | saves a draft, deletes the one it replaces, and answers its id (0 when the server cannot name it), what it carries as parts `(id, part, content id)` in the order the draft named them, parts before files, and what failed after saving |
+| `Draft(x id)` | `(draft)a(sssx)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, each with the Content-ID its HTML may show it by, and the attachments (part, type, name, size) |
 
 A draft is `(s account, s from, a(ss) to, a(ss) cc, a(ss) bcc, s subject, s
-text, s html, x reply, x replaces, a(xs) parts, a(ssh) files)`: the account and the
-address of one of its identities to send from, the recipients as (name,
-address), the plain text and the HTML sent as its alternative (empty for
-none), the message replied to and the draft replaced (0 for none; only a
+text, s html, x reply, x replaces, a(xss) parts, a((ssh)s) files)`: the account
+and the address of one of its identities to send from, the recipients as
+(name, address), the plain text and the HTML sent as its alternative (empty
+for none), the message replied to and the draft replaced (0 for none; only a
 draft can be replaced), the attachments of stored messages to carry as
-(message, part), and the files to attach as (name, type, descriptor), read to
-their end and closed by lys-mail.
+(message, part, content id), and the files to carry as ((name, type,
+descriptor), content id), read to their end and closed by lys-mail. A part or
+file with a content id is a picture the HTML shows by that `cid:` URL, sent in
+a `multipart/related` with the HTML; it must be a PNG, JPEG, GIF or WebP, of a
+content id of its own, in a draft with HTML. One without is attached.
 
 | Signal | Arguments |
 | --- | --- |
@@ -509,11 +527,11 @@ Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
 `.Offline`, `.NoFolder` for an account without the folder named (`Page`,
 `NewestUnread`) or of the role asked for (archive, sent, drafts),
 `.NotSynced` for a folder of an account that has not listed its folders yet,
-before its first sync, `.TooLarge` for a draft whose attachments come to more
-than a message carries, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
+before its first sync, `.TooLarge` for a draft whose attachments and pictures
+come to more than a message carries, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
 cursor, part, `SignIn` on an account with a password, or a draft
 that cannot be sent as it is (an identity not the account's, an address, no
-recipient, a replaced message that is no draft). A sign-in that fails after
+recipient, a replaced message that is no draft, a picture the HTML cannot show). A sign-in that fails after
 `SignIn` answered is announced as `AccountChanged` with its error.
 
 ## Running it

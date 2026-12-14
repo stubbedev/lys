@@ -158,6 +158,24 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 				})
 				frames()
 				win.shot(t, "review-writing"+suffix, size)
+				picture, _ := pngFile(t, "harbour.png", 640, 360)
+				hs.do(func() { m.text.SetCaret(len([]rune(m.text.Text()))) })
+				hs.dropOnText(picture)
+				frames()
+				if got := hs.pictures(m); len(got) != 1 {
+					t.Fatalf("a picture dropped on the text shows %+v; toasts %q", got, hs.toasts)
+				}
+				least := hs.c.cfg.space(leastText)
+				if got := hs.bounds(m.pane).H; got < least {
+					t.Errorf("with a picture in it the text is %d high, under its least %d", got, least)
+				}
+				win.shot(t, "review-picture"+suffix, size)
+				hs.do(func() { m.text.Select(0, 1) })
+				frames()
+				if !hs.visible(hs.c.composer.format.attach) {
+					t.Error("with the picture selected attaching it is not offered")
+				}
+				win.shot(t, "review-picture-selected"+suffix, size)
 			})
 		}
 	}

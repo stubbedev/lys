@@ -131,6 +131,12 @@ func (f *fakeMail) SaveDraft(_ context.Context, d mailapi.Draft) (mailapi.Saved,
 	for i := range len(d.Parts) + len(d.Files) {
 		saved.Parts = append(saved.Parts, mailapi.Part{Message: c.nextDraft, Part: strconv.Itoa(i + 2)})
 	}
+	for i, p := range d.Parts {
+		saved.Parts[i].ContentID = p.ContentID
+	}
+	for i, f := range d.Files {
+		saved.Parts[len(d.Parts)+i].ContentID = f.ContentID
+	}
 	return saved, nil
 }
 
@@ -187,6 +193,7 @@ type composeView struct {
 	bcc     *recipientField
 	subject *widget.Entry
 	text    *widget.RichEditor
+	pane    *widget.Scroll
 	heading *widget.Label
 }
 
@@ -203,7 +210,7 @@ func (hs *harness) composing(t *testing.T) composeView {
 		if !treetest.Contains(hs.c.Root(), m.root) {
 			t.Fatal("the message being written is not in the window")
 		}
-		v = composeView{root: m.root, from: m.from, to: m.to, cc: m.cc.field, bcc: m.bcc.field, subject: m.subject, text: m.text, heading: m.heading}
+		v = composeView{root: m.root, from: m.from, to: m.to, cc: m.cc.field, bcc: m.bcc.field, subject: m.subject, text: m.text, pane: m.textPane.Scroll, heading: m.heading}
 	})
 	return v
 }

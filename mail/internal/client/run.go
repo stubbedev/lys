@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log"
@@ -142,7 +143,7 @@ func Run(mode Mode, uri string) error {
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: db}, Font: font, Scale: scale(), Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
-		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: StateIn(state),
+		Fonts: fonts, OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(), Memory: StateIn(state), Random: rand.Reader,
 	}}
 	defer w.close()
 	h.main = func() error { return w.show(func(*Client) {}, "") }

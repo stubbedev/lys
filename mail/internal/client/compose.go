@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -40,6 +41,10 @@ const (
 	attachIcon    = "ld-paperclip-symbolic"
 	removeIcon    = "ld-x-symbolic"
 	composeIcon   = "ld-pencil-symbolic"
+	// leastText is the least height the message's text keeps, which
+	// the panes around it give before they shrink it.
+	leastText   = tokens.Rem(8)
+	pictureIcon = "ld-image-symbolic"
 )
 
 type seedKind uint8
@@ -79,15 +84,21 @@ func Forward(id int64) Seed { return Answering(mailapi.AnswerForward, id) }
 
 func Resume(id int64) Seed { return Seed{kind: seedDraft, id: id} }
 
+// attached is a file the message carries: a local one at path, or part
+// of a stored message. Where its text shows it, it goes inline under
+// cid; where it does not, it goes attached if file, else not at all,
+// so a picture taken out of the text comes back with an undo.
 type attached struct {
 	name  string
 	size  int64
 	path  string
 	media string
 	part  mailapi.Part
+	cid   string
+	file  bool
 }
 
-func (a attached) local() bool { return a.path != "" }
+func (a *attached) local() bool { return a.path != "" }
 
 type prepared struct {
 	identities []mailapi.Identity
@@ -98,15 +109,15 @@ type prepared struct {
 	doc        richtext.Doc
 	reply      int64
 	replaces   int64
-	attached   []attached
+	attached   []*attached
 }
 
 var errNoIdentity = errors.New("no account to send from")
 
-func partsOf(id int64, list []mailapi.Attachment) []attached {
-	out := make([]attached, len(list))
+func partsOf(id int64, list []mailapi.Attachment) []*attached {
+	out := make([]*attached, len(list))
 	for i, a := range list {
-		out[i] = attached{name: shelf.FileName(a.Name, a.Part), size: a.Size, part: mailapi.Part{Message: id, Part: a.Part}}
+		out[i] = &attached{name: shelf.FileName(a.Name, a.Part), size: a.Size, media: a.Type, part: mailapi.Part{Message: id, Part: a.Part}, file: true}
 	}
 	return out
 }
@@ -127,9 +138,9 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 	case seedNew:
 		p.to, p.cc, p.bcc, p.subject = s.mail.To, s.mail.Cc, s.mail.Bcc, s.mail.Subject
 		p.doc = richtext.FromPlain(s.mail.Body + signatureBlock(p.identity.Signature))
-		p.attached = make([]attached, len(s.files))
+		p.attached = make([]*attached, len(s.files))
 		for i, f := range s.files {
-			p.attached[i] = attached{name: f.Name, size: f.Size, path: f.Path, media: f.Media}
+			p.attached[i] = &attached{name: f.Name, size: f.Size, path: f.Path, media: f.Media, file: true}
 		}
 	case seedReply, seedReplyAll, seedForward:
 		env, err := mail.Envelope(ctx, s.id)
@@ -171,14 +182,27 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 			return prepared{}, err
 		}
 		p.reply, p.replaces = d.Reply, d.Replaces
-		p.attached = partsOf(s.id, r.Attachments)
-		for i := range p.attached {
-			if at := slices.IndexFunc(d.Parts, func(pt mailapi.Part) bool { return pt.Part == p.attached[i].part.Part }); at >= 0 {
-				p.attached[i].part = d.Parts[at]
-			}
-		}
+		p.attached = resumedParts(p.doc, partsOf(s.id, r.Attachments), d.Parts)
+		p.doc = heldText(p.doc, p.attached)
 	}
 	return p, nil
+}
+
+// resumedParts are the parts of a draft resumed in doc: each as the
+// draft names it, under the Content-ID it goes by, attached where doc
+// does not show it as a picture.
+func resumedParts(doc richtext.Doc, list []*attached, parts []mailapi.Part) []*attached {
+	for _, a := range list {
+		if at := slices.IndexFunc(parts, func(pt mailapi.Part) bool { return pt.Part == a.part.Part }); at >= 0 {
+			a.part = mailapi.Part{Message: parts[at].Message, Part: parts[at].Part}
+			a.cid = parts[at].ContentID
+		}
+	}
+	shown := shownIn(heldText(doc, list))
+	for _, a := range list {
+		a.file = !shown[a.cid]
+	}
+	return list
 }
 
 // draftText is a draft's text as it was written: its HTML where it has
@@ -216,14 +240,17 @@ type composer struct {
 	cc, bcc    optional
 	subject    *widget.Entry
 	text       *widget.RichEditor
+	textPane   *textDrop
 	format     *formatting
 	files      *widget.Box
 	identities []mailapi.Identity
 	identity   int
-	attached   []attached
-	reply      int64
-	replaces   int64
-	status     *widget.Label
+	attached   []*attached
+	// shown are the Content-IDs of the pictures the text shows.
+	shown    []string
+	reply    int64
+	replaces int64
+	status   *widget.Label
 	// edits counts the edits made; saved is the count the last draft
 	// held. A message differing from its draft has edits past saved.
 	edits, saved uint64
@@ -237,35 +264,42 @@ type composer struct {
 // files dropped on it are attached.
 type composePane struct {
 	*widget.Box
-	dropped func(paths []string)
+	fileDrop
 }
 
 func (*composePane) InterceptKey(_ widget.Widget, a widget.KeyAction, mods widget.Mods) bool {
 	return a == widget.KeyEnter && mods&widget.ModCtrl != 0
 }
 
-// DragEnter implements widget.DragEnterer: the pane takes files, and
-// shows it while they are over it.
-func (p *composePane) DragEnter(mimes []string, _ widget.Point) string {
+// fileDrop takes files dropped on the widget it marks while they are
+// over it.
+type fileDrop struct {
+	mark    interface{ SetClass(name string, on bool) }
+	dropped func(paths []string, at widget.Point)
+}
+
+// DragEnter implements widget.DragEnterer: files are taken, and shown
+// taken while they are over it.
+func (d fileDrop) DragEnter(mimes []string, _ widget.Point) string {
 	if !slices.Contains(mimes, transfer.MimeURIList) {
 		return ""
 	}
-	p.SetClass(composeDropping, true)
+	d.mark.SetClass(composeDropping, true)
 	return transfer.MimeURIList
 }
 
 // DragLeave implements widget.DragLeaver.
-func (p *composePane) DragLeave() { p.SetClass(composeDropping, false) }
+func (d fileDrop) DragLeave() { d.mark.SetClass(composeDropping, false) }
 
-// Drop implements widget.Dropper: the files dropped are attached.
-func (p *composePane) Drop(_ string, data []byte, _ widget.Point) {
-	p.DragLeave()
+// Drop implements widget.Dropper: the files dropped go to dropped.
+func (d fileDrop) Drop(_ string, data []byte, at widget.Point) {
+	d.DragLeave()
 	if paths := transfer.FilePaths(transfer.ParseURIList(data)); len(paths) > 0 {
-		p.dropped(paths)
+		d.dropped(paths, at)
 	}
 }
 
-// composeDropping marks the pane while files are dragged over it.
+// composeDropping marks what files are dragged over.
 const composeDropping = "mail-compose-dropping"
 
 // dirty reports edits no draft holds yet.
@@ -388,13 +422,15 @@ func (m *composer) open(p prepared) {
 	m.text.SetVariants(m.variants())
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetDocument(p.doc)
-	m.text.OnChanged = m.mark
+	m.shown = pictureIDs(p.doc)
+	m.text.OnChanged = m.edited
 	m.format = m.formatBar()
 	m.text.OnSelectionChanged = m.syncFormat
 	m.heading.SetText(m.title())
 	m.cc.button = m.revealButton(t.Get("mail-field-cc"), ccKeys)
 	m.bcc.button = m.revealButton(t.Get("mail-field-bcc"), bccKeys)
-	m.root = &composePane{Box: widget.NewBox(widget.Column, 0, 0), dropped: m.attachPaths}
+	box := widget.NewBox(widget.Column, 0, 0)
+	m.root = &composePane{Box: box, mark: box, dropped: func(paths []string, _ widget.Point) { m.attachPaths(paths) }}
 	m.root.AddClass("mail-compose")
 	m.root.Append(m.header(), false)
 	labelChars := 0
@@ -432,11 +468,15 @@ func (m *composer) open(p prepared) {
 	m.root.Append(m.format.bar, false)
 	m.root.Append(m.format.linkRow, false)
 	m.text.AddClass("mail-compose-body")
-	scroll := widget.NewScroll(m.text)
-	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
-	m.root.Append(scroll, true)
+	m.textPane = m.newTextDrop()
+	m.root.Append(m.textPane, true)
 	m.root.Append(m.footer(), false)
 	m.relistFiles()
+	for _, a := range m.attached {
+		if slices.Contains(m.shown, a.cid) {
+			m.showPixels(a)
+		}
+	}
 	m.syncFormat()
 	m.unschedule()
 	m.saved = m.edits
@@ -534,12 +574,18 @@ func (m *composer) chooseIdentity(i int) {
 	m.mark()
 }
 
+// listed are the files attached, not shown in the text.
+func (m *composer) listed() []*attached {
+	return slices.DeleteFunc(slices.Clone(m.attached), func(a *attached) bool { return !a.file || slices.Contains(m.shown, a.cid) })
+}
+
 func (m *composer) relistFiles() {
 	m.files.Clear()
-	m.files.SetVisible(len(m.attached) > 0)
+	listed := m.listed()
+	m.files.SetVisible(len(listed) > 0)
 	t := locale.T()
 	small := m.cfg.face(styling.Caption)
-	for i, a := range m.attached {
+	for _, a := range listed {
 		size := i18n.Shell().ByteSize(uint64(max(a.size, 0)))
 		row := widget.NewBox(widget.Row, m.cfg.space(tokens.SpaceXS), 0)
 		row.AppendAligned(m.cfg.icon(attachmentIcon), false, widget.AlignCenter)
@@ -547,21 +593,26 @@ func (m *composer) relistFiles() {
 		label.SetEllipsize(widget.EllipsizeMiddle)
 		label.SetMaxWidthChars(nameChars / 2)
 		row.AppendAligned(label, false, widget.AlignCenter)
+		if body.IsPicture(a.media) {
+			show := widget.NewButton(m.cfg.icon(pictureIcon), 0, 0)
+			show.AddClass(css.Ghost, css.Icon, css.Small)
+			show.SetTooltip(t.Get("mail-compose-show-inline", i18n.Str("name", a.name)))
+			show.SetAccessibleName(t.Get("mail-compose-show-inline", i18n.Str("name", a.name)))
+			show.OnClick = func() { m.showInText(a) }
+			row.AppendAligned(show, false, widget.AlignCenter)
+		}
 		remove := widget.NewButton(m.cfg.icon(removeIcon), 0, 0)
 		remove.AddClass(css.Ghost, css.Icon, css.Small)
 		remove.SetTooltip(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
 		remove.SetAccessibleName(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
-		remove.OnClick = func() { m.remove(i) }
+		remove.OnClick = func() { m.remove(a) }
 		row.AppendAligned(remove, false, widget.AlignCenter)
 		m.files.AppendAligned(row, false, widget.AlignCenter)
 	}
 }
 
-func (m *composer) remove(i int) {
-	if i < 0 || i >= len(m.attached) {
-		return
-	}
-	m.attached = slices.Delete(m.attached, i, i+1)
+func (m *composer) remove(a *attached) {
+	m.attached = slices.DeleteFunc(m.attached, func(b *attached) bool { return b == a })
 	m.mark()
 	m.relistFiles()
 }
@@ -571,7 +622,7 @@ func (m *composer) attach() {
 }
 
 // attachedSize is how many bytes the attachments hold.
-func attachedSize(list []attached) int64 {
+func attachedSize(list []*attached) int64 {
 	var n int64
 	for _, a := range list {
 		n += max(a.size, 0)
@@ -579,29 +630,43 @@ func attachedSize(list []attached) int64 {
 	return n
 }
 
-// attachPaths attaches the files at paths, none of them where one cannot
-// be read or they would make the message carry more than one carries.
+// attachPaths attaches the files at paths.
 func (m *composer) attachPaths(paths []string) {
-	off(m, func(context.Context) ([]attached, error) {
-		out := make([]attached, 0, len(paths))
+	m.take(paths, func(*attached) bool { return false })
+}
+
+// take takes in the files at paths: those inline reports go in the text
+// at the caret, the rest attached; none of them where one cannot be
+// read or they would make the message carry more than one carries.
+func (m *composer) take(paths []string, inline func(a *attached) bool) {
+	off(m, func(context.Context) ([]*attached, error) {
+		out := make([]*attached, 0, len(paths))
 		for _, p := range paths {
 			f, err := m.cfg.Files.Inspect(p)
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, attached{name: filepath.Base(p), size: f.Size, path: p, media: f.Media})
+			out = append(out, &attached{name: filepath.Base(p), size: f.Size, path: p, media: f.Media, file: true})
 		}
 		return out, nil
-	}, func(more []attached, err error) {
+	}, func(more []*attached, err error) {
 		if err != nil {
 			m.fail("mail-compose-attach-failed", err)
 			return
 		}
-		if size := attachedSize(m.attached) + attachedSize(more); size > compose.MaxAttached {
+		if size := attachedSize(carry(m.text.Document(), m.attached).carried) + attachedSize(more); size > compose.MaxAttached {
 			m.fail("mail-compose-attach-failed", fmt.Errorf("attach %q: %d bytes of attachments: %w", paths, size, errTooLarge))
 			return
 		}
+		pictures, err := m.inline(more, inline)
+		if err != nil {
+			m.fail("mail-compose-attach-failed", err)
+			return
+		}
 		m.attached = append(m.attached, more...)
+		if len(pictures) > 0 {
+			m.text.InsertDocument(richtext.New(pictures...))
+		}
 		m.mark()
 		m.relistFiles()
 	})
@@ -627,42 +692,49 @@ func (m *composer) recipients() [3]*recipientField {
 	return [...]*recipientField{m.to, m.cc.field, m.bcc.field}
 }
 
-func (m *composer) draft() (mailapi.Draft, *fieldError) {
+// outgoing is the message as it would go out now: the draft, the
+// local files it carries, and what it carries in the order the draft
+// names it, parts first.
+type outgoing struct {
+	draft   mailapi.Draft
+	local   []localFile
+	carried []*attached
+}
+
+// localFile is a local file a message carries, under the Content-ID it
+// shows by, "" for one attached.
+type localFile struct {
+	name, media, path, cid string
+}
+
+// pending is the message as it would go out now, or the field whose
+// addresses do not read.
+func (m *composer) pending() (outgoing, *fieldError) {
 	var lists [3][]mailapi.Address
 	for i, f := range m.recipients() {
 		list, err := f.addresses()
 		if err != nil {
-			return mailapi.Draft{}, &fieldError{field: f, err: err}
+			return outgoing{}, &fieldError{field: f, err: err}
 		}
 		lists[i] = list
 	}
 	id := m.identities[m.identity]
-	doc := m.text.Document()
+	c := carry(m.text.Document(), m.attached)
 	d := mailapi.Draft{
 		Account: id.Account, From: id.Address, To: lists[0], Cc: lists[1], Bcc: lists[2],
-		Subject: m.subject.Text(), Text: doc.Plain(), Reply: m.reply, Replaces: m.replaces,
-		Parts: []mailapi.Part{}, Files: []mailapi.File{},
+		Subject: m.subject.Text(), Text: c.doc.Plain(), Reply: m.reply, Replaces: m.replaces,
+		Parts: c.parts, Files: []mailapi.DraftFile{},
 	}
-	if doc.Formatted() {
-		d.HTML = doc.HTML()
+	if c.doc.Formatted() {
+		d.HTML = c.doc.HTML()
 	}
-	for _, a := range m.attached {
-		if !a.local() {
-			d.Parts = append(d.Parts, a.part)
-		}
-	}
-	return d, nil
+	return outgoing{draft: d, local: c.local, carried: c.carried}, nil
 }
 
 func (m *composer) invalid(fe *fieldError) {
 	m.cfg.Log.Printf("mail: compose: %v", fe.err)
 	m.toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", fe.field.name)))
 	m.focus(fe.field.input)
-}
-
-type outgoing struct {
-	draft mailapi.Draft
-	local []attached
 }
 
 func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call func(ctx context.Context, d mailapi.Draft) (T, error)) (T, error) {
@@ -680,20 +752,9 @@ func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call fu
 			return zero, err
 		}
 		opened = append(opened, f)
-		d.Files = append(d.Files, mailapi.File{Name: a.name, Type: a.media, Data: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
+		d.Files = append(d.Files, mailapi.DraftFile{Name: a.name, Type: a.media, Data: dbus.UnixFD(intconv.Must[int32](f.Fd())), ContentID: a.cid})
 	}
 	return call(ctx, d)
-}
-
-// pending is the message as it would go out now, or the field whose
-// addresses do not read.
-func (m *composer) pending() (outgoing, *fieldError) {
-	d, fe := m.draft()
-	if fe != nil {
-		return outgoing{}, fe
-	}
-	local := slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
-	return outgoing{draft: d, local: local}, nil
 }
 
 func (m *composer) ready() (outgoing, bool) {
@@ -787,9 +848,9 @@ func (m *composer) persist(out outgoing, then func()) {
 		}
 		if saved.ID != 0 {
 			m.replaces = saved.ID
-			if len(saved.Parts) == len(m.attached) {
-				for i := range m.attached {
-					m.attached[i].part, m.attached[i].path, m.attached[i].media = saved.Parts[i], "", ""
+			if len(saved.Parts) == len(out.carried) {
+				for i, a := range out.carried {
+					a.part, a.path = mailapi.Part{Message: saved.Parts[i].Message, Part: saved.Parts[i].Part}, ""
 				}
 			}
 		}

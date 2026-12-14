@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -326,6 +327,7 @@ func newHarnessRemembering(t *testing.T, mail *fakeMail, style func(*config.Styl
 		hs.c = New(Config{
 			Host: hs, Mail: mail, Shelf: shelved, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Scale: float64(conf.Styling.Scale), Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			MIME: hs.mime, Fonts: htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(conf.General) }, log.New(hs.logged, "", 0)), OpenURI: hs.openURI, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0), Memory: memory,
+			Random: rand.NewChaCha8([32]byte{}),
 		})
 	})
 	return hs

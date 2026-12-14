@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -84,7 +85,7 @@ func (c *composing) server(t *testing.T, folder string) [][]imap.Flag {
 	return out
 }
 
-func attach(t *testing.T, name, data string) mailapi.File {
+func attach(t *testing.T, name, data string) mailapi.DraftFile {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
@@ -95,7 +96,7 @@ func attach(t *testing.T, name, data string) mailapi.File {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	return mailapi.File{Name: name, Type: "text/plain", Data: dbus.UnixFD(f.Fd())}
+	return mailapi.DraftFile{Name: name, Type: "text/plain", Data: dbus.UnixFD(f.Fd())}
 }
 
 var grace = []mailapi.Address{{Name: "Grace", Addr: "grace@navy.example"}}
@@ -119,7 +120,7 @@ func TestAReplyIsSentSavedToSentAndMarksItsMessageAnswered(t *testing.T) {
 	problems, err := c.client.Send(ctx, mailapi.Draft{
 		Account: "work", From: "Countess@example.org", To: grace, Bcc: []mailapi.Address{{Addr: "alan@example.net"}},
 		Subject: "Re: Engines", Text: "It runs.\n\n-- \nThe Countess\n", Reply: parent.ID,
-		Files: []mailapi.File{attach(t, "plan.txt", "the plan")},
+		Files: []mailapi.DraftFile{attach(t, "plan.txt", "the plan")},
 	})
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("send: %v, problems %q", err, problems)
@@ -153,7 +154,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 	ctx := context.Background()
 	draft := mailapi.Draft{
 		Account: "work", From: imaptest.User, To: grace, Bcc: []mailapi.Address{{Name: "Alan", Addr: "alan@example.net"}},
-		Subject: "Half a thought", Text: "So far:\n", Files: []mailapi.File{attach(t, "notes.txt", "some notes")},
+		Subject: "Half a thought", Text: "So far:\n", Files: []mailapi.DraftFile{attach(t, "notes.txt", "some notes")},
 	}
 	first, err := c.client.SaveDraft(ctx, draft)
 	if err != nil || first.ID == 0 || len(first.Problems) != 0 {
@@ -221,7 +222,7 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.ErrInvalidArgs {
 		t.Errorf("resuming a message that is no draft: %v", err)
 	}
-	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.File{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
+	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.DraftFile{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
 	if _, err := c.client.Send(ctx, big); !mailapi.TooLarge(err) {
 		t.Errorf("attachments past %d bytes: %v", compose.MaxAttached, err)
 	}
@@ -270,5 +271,90 @@ func TestSendingWithoutASentFolderSaysSoAfterSending(t *testing.T) {
 	}
 	if !c.logs.has("not saved") {
 		t.Fatal("the problem after sending was not logged")
+	}
+}
+
+// picture is a file of a picture a draft shows under the Content-ID
+// cid.
+func picture(t *testing.T, name, data, cid string) mailapi.DraftFile {
+	t.Helper()
+	f := attach(t, name, data)
+	f.Type, f.ContentID = "image/png", cid
+	return f
+}
+
+const catID = "cat.1@lys.example"
+
+// catHTML is a text showing the picture catID names.
+const catHTML = `<html><body><div>Look:</div><div><img src="cid:` + catID + `" alt="cat.png"></div></body></html>`
+
+func TestAPictureDraftedInlineStaysInlineAndIsSentDrawnNotListed(t *testing.T) {
+	c := startComposing(t, func(*account.Account) {})
+	ctx := context.Background()
+	draft := mailapi.Draft{
+		Account: "work", From: imaptest.User, To: grace, Subject: "A cat", Text: "Look:\n[picture: cat.png]\n", HTML: catHTML,
+		Files: []mailapi.DraftFile{picture(t, "cat.png", "\x89PNG cat", catID), attach(t, "notes.txt", "some notes")},
+	}
+	saved, err := c.client.SaveDraft(ctx, draft)
+	if err != nil || saved.ID == 0 {
+		t.Fatalf("save: %+v %v", saved, err)
+	}
+	if len(saved.Parts) != 2 || saved.Parts[0].ContentID != catID || saved.Parts[1].ContentID != "" || saved.Parts[1].Part != compose.AttachmentPart(0) {
+		t.Fatalf("the draft's parts %+v, want the picture under its id, then the notes attached", saved.Parts)
+	}
+	resumed, err := c.client.Draft(ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(resumed.Draft.HTML, "cid:"+catID) {
+		t.Errorf("the resumed draft's HTML %q no longer shows the picture", resumed.Draft.HTML)
+	}
+	for _, p := range saved.Parts {
+		if !slices.Contains(resumed.Draft.Parts, p) {
+			t.Errorf("the resumed draft's parts %+v lack %+v", resumed.Draft.Parts, p)
+		}
+	}
+	if _, err := c.client.Send(ctx, resumed.Draft); err != nil {
+		t.Fatal(err)
+	}
+	sent := c.smtp.Delivered()
+	if len(sent) != 1 {
+		t.Fatalf("delivered %+v", sent)
+	}
+	shown, err := body.Show(sent[0].Data, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shown.Attachments) != 1 || shown.Attachments[0].Name != "notes.txt" {
+		t.Errorf("the message sent lists %+v, want only the notes", shown.Attachments)
+	}
+	display, err := body.ReadDisplay(shown.Message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := display.(body.Markup); !ok || string(m.Pictures[body.ContentURL(catID)]) != "\x89PNG cat" {
+		t.Errorf("the message sent shows %T without the picture drawn", display)
+	}
+}
+
+func TestAPictureThatCannotBeShownIsRefused(t *testing.T) {
+	c := startComposing(t, func(*account.Account) {})
+	ctx := context.Background()
+	for name, d := range map[string]mailapi.Draft{
+		"without HTML":       {Account: "work", From: imaptest.User, To: grace, Text: "x", Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", catID)}},
+		"of a bad id":        {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", "cat", "<cat>")}},
+		"not a picture":      {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{{File: attach(t, "a.txt", "x").File, ContentID: catID}}},
+		"under one id twice": {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "a.png", "a", catID), picture(t, "b.png", "b", catID)}},
+	} {
+		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.ErrInvalidArgs {
+			t.Errorf("a picture %s: %v", name, err)
+		}
+	}
+	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "cat.png", strings.Repeat("x", compose.MaxAttached+1), catID)}}
+	if _, err := c.client.Send(ctx, big); !mailapi.TooLarge(err) {
+		t.Errorf("a picture past %d bytes: %v", compose.MaxAttached, err)
+	}
+	if got := c.smtp.Delivered(); len(got) != 0 {
+		t.Fatalf("delivered %+v", got)
 	}
 }

@@ -20,15 +20,27 @@ type Identity struct {
 	Signature string
 }
 
+// Part is a part of a stored message a draft carries: attached as a
+// file, or, under a ContentID, a picture its HTML shows by that id.
 type Part struct {
-	Message int64
-	Part    string
+	Message   int64
+	Part      string
+	ContentID string
 }
 
+// File is a file handed over the bus: its name, its media type and a
+// descriptor it is read from once.
 type File struct {
 	Name string
 	Type string
 	Data dbus.UnixFD
+}
+
+// DraftFile is a file a draft carries: attached, or, under a
+// ContentID, a picture its HTML shows by that id.
+type DraftFile struct {
+	File
+	ContentID string
 }
 
 type Draft struct {
@@ -43,7 +55,16 @@ type Draft struct {
 	Reply    int64
 	Replaces int64
 	Parts    []Part
-	Files    []File
+	Files    []DraftFile
+}
+
+// Handed are the files d carries, as the bus hands them over.
+func (d Draft) Handed() []File {
+	out := make([]File, len(d.Files))
+	for i, f := range d.Files {
+		out[i] = f.File
+	}
+	return out
 }
 
 type Saved struct {

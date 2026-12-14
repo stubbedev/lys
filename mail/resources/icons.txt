@@ -25,6 +25,7 @@ ld-file-user-symbolic
 ld-folder-open-symbolic
 ld-folder-symbolic
 ld-house-symbolic
+ld-image-symbolic
 ld-key-round-symbolic
 ld-layers-symbolic
 ld-link-symbolic

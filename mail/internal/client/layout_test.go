@@ -366,3 +366,45 @@ func TestTheLayoutThresholdsScaleWithTheDesktop(t *testing.T) {
 		t.Errorf("the reader reads in %d px, want a width under its measure", one.reader)
 	}
 }
+
+// A message written under the reader keeps its text's least height in
+// the stacked and narrow layouts, the reader giving up its room before
+// the list does; where the window is tall the reader keeps its share.
+func TestTheMessageBeingWrittenKeepsItsTextsLeastHeightTheReaderGivingRoomFirst(t *testing.T) {
+	for _, c := range []struct {
+		w, h  int
+		want  layout
+		roomy bool
+	}{{600, 900, narrowLayout, false}, {970, 1730, stackedLayout, true}} {
+		t.Run(fmt.Sprintf("%dx%d", c.w, c.h), func(t *testing.T) {
+			f := busyMailbox(t)
+			f.compose().identities = []mailapi.Identity{work}
+			hs := newHarness(t, f)
+			hs.start()
+			hs.pickMessage(t, readingSubject)
+			if got := hs.resize(c.w, c.h); got != c.want {
+				t.Fatalf("at %dx%d the window is %v, want %v", c.w, c.h, got, c.want)
+			}
+			hs.key(nil, 'n', app.ModCtrl)
+			v := hs.composing(t)
+			hs.resize(c.w, c.h)
+			least := hs.c.cfg.space(leastText)
+			if got := hs.bounds(v.pane).H; got < least {
+				t.Errorf("the text is %d high, under its least %d", got, least)
+			}
+			read, list := hs.c.reader.root, hs.c.messages.root
+			var readerLeast int
+			hs.run(func() { readerLeast = read.Measure(widget.Column, widget.Unknown).Min })
+			rb, lb, slot := hs.bounds(read), hs.bounds(list), hs.bounds(hs.c.readerSlot)
+			if lb.H < hs.c.cfg.px(stackedListH) && rb.H > readerLeast {
+				t.Errorf("the list gave up room, %d high, while the reader kept %d above its least %d", lb.H, rb.H, readerLeast)
+			}
+			if c.roomy && rb.H < slot.H*composeReaderShare/100-1 {
+				t.Errorf("in a tall window the reader is %d high, under its share of the %d", rb.H, slot.H)
+			}
+			if !c.roomy && rb.H != readerLeast {
+				t.Errorf("in a short window the reader is %d high, want its least %d", rb.H, readerLeast)
+			}
+		})
+	}
+}
