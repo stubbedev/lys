@@ -36,7 +36,16 @@ const (
 	wordBytes      = 45
 	defaultType    = "application/octet-stream"
 	boundaryPrefix = "=_lys_"
+	// headerRoom is the most a message's header, its parts' headers and
+	// their boundaries take beside the bodies.
+	headerRoom = 1 << 20
 )
+
+// MaxAttached is the most bytes of attachments one message carries:
+// what base64, at 4 bytes for 3 and a line break each 76, leaves of the
+// largest message the parser reads beside the header and the longest
+// text and HTML it reads, quoted-printable at 3 bytes for each.
+const MaxAttached = (body.MaxMessage - 3*(body.MaxText+body.MaxHTML) - headerRoom) / 26 * 19
 
 var (
 	ErrNoRecipients = errors.New("the message has no recipient")
@@ -56,6 +65,7 @@ type Message struct {
 	Bcc         []mail.Address
 	Subject     string
 	Text        string
+	HTML        string
 	Date        time.Time
 	MessageID   string
 	InReplyTo   string
@@ -142,6 +152,9 @@ func (m Message) check(mode Mode) error {
 	}
 	if !utf8.ValidString(m.Text) {
 		return errors.New("the text is not valid UTF-8")
+	}
+	if !utf8.ValidString(m.HTML) {
+		return errors.New("the HTML is not valid UTF-8")
 	}
 	if m.Date.IsZero() {
 		return errors.New("the message has no date")
@@ -303,9 +316,9 @@ func plain(text string) bool {
 	return true
 }
 
-func (w *writer) text(text string) error {
+func (w *writer) text(media, text string) error {
 	text = lines(text)
-	w.field("Content-Type", "text/plain; charset=utf-8")
+	w.field("Content-Type", media+"; charset=utf-8")
 	if plain(text) {
 		w.field("Content-Transfer-Encoding", "7bit")
 		w.put("\r\n")
@@ -324,6 +337,27 @@ func (w *writer) text(text string) error {
 	if !bytes.HasSuffix(w.b, []byte("\r\n")) {
 		w.put("\r\n")
 	}
+	return nil
+}
+
+// body writes the message's text: plain, or with its HTML as the
+// alternative a reader shows in its place, after it as RFC 2046 wants
+// the richer one.
+func (w *writer) body(m Message) error {
+	if m.HTML == "" {
+		return w.text("text/plain", m.Text)
+	}
+	b := boundary(m.MessageID + "/alternative")
+	w.field("Content-Type", mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": b}))
+	w.put("\r\n--" + b + "\r\n")
+	if err := w.text("text/plain", m.Text); err != nil {
+		return err
+	}
+	w.put("\r\n--" + b + "\r\n")
+	if err := w.text("text/html", m.HTML); err != nil {
+		return err
+	}
+	w.put("\r\n--" + b + "--\r\n")
 	return nil
 }
 
@@ -375,7 +409,7 @@ func Build(m Message, mode Mode) ([]byte, error) {
 	w.fieldIf("References", idList(m.References))
 	w.field("MIME-Version", "1.0")
 	if len(m.Attachments) == 0 {
-		if err := w.text(m.Text); err != nil {
+		if err := w.body(m); err != nil {
 			return nil, fmt.Errorf("compose message %s: %w", m.MessageID, err)
 		}
 		return finish(m, w.b)
@@ -383,7 +417,7 @@ func Build(m Message, mode Mode) ([]byte, error) {
 	b := boundary(m.MessageID)
 	w.field("Content-Type", mime.FormatMediaType("multipart/mixed", map[string]string{"boundary": b}))
 	w.put("\r\n--" + b + "\r\n")
-	if err := w.text(m.Text); err != nil {
+	if err := w.body(m); err != nil {
 		return nil, fmt.Errorf("compose message %s: %w", m.MessageID, err)
 	}
 	for _, a := range m.Attachments {

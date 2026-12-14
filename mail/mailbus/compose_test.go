@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
@@ -164,13 +165,14 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 	}
 	d := resumed.Draft
 	if d.Account != "work" || d.From != imaptest.User || !slices.Equal(d.To, grace) || !slices.Equal(d.Bcc, draft.Bcc) || len(d.Cc) != 0 ||
-		d.Subject != "Half a thought" || d.Text != "So far:\r\n" || d.Replaces != first.ID || len(d.Files) != 0 {
+		d.Subject != "Half a thought" || d.Text != "So far:\r\n" || d.HTML != "" || d.Replaces != first.ID || len(d.Files) != 0 {
 		t.Fatalf("resumed %+v", d)
 	}
 	if len(resumed.Attachments) != 1 || resumed.Attachments[0].Name != "notes.txt" || !slices.Equal(d.Parts, first.Parts) || len(d.Parts) != 1 || d.Parts[0].Message != first.ID {
 		t.Fatalf("the resumed attachments %+v, parts %+v, saved as %+v", resumed.Attachments, d.Parts, first.Parts)
 	}
 	d.Text += "and more.\n"
+	d.HTML = "<html><body><div>So far:</div><div>and <b>more</b>.</div></body></html>"
 	second, err := c.client.SaveDraft(ctx, d)
 	if err != nil || second.ID == 0 || second.ID == first.ID || len(second.Problems) != 0 {
 		t.Fatalf("save again: %+v %v", second, err)
@@ -182,7 +184,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 		t.Fatalf("a replaced draft went to the trash: %v", got)
 	}
 	again, err := c.client.Draft(ctx, second.ID)
-	if err != nil || len(again.Attachments) != 1 || again.Draft.Text != "So far:\r\nand more.\r\n" {
+	if err != nil || len(again.Attachments) != 1 || again.Draft.Text != "So far:\r\nand more.\r\n" || again.Draft.HTML != d.HTML+"\r\n" {
 		t.Fatalf("the second draft %+v %v", again, err)
 	}
 	problems, err := c.client.Send(ctx, again.Draft)
@@ -193,7 +195,7 @@ func TestADraftIsSavedResumedReplacedAndSent(t *testing.T) {
 		t.Fatalf("the sent draft is still a draft: %v", got)
 	}
 	sent := c.smtp.Delivered()
-	if len(sent) != 1 || !bytes.Contains(sent[0].Data, []byte("filename=notes.txt")) || !slices.Contains(sent[0].To, "alan@example.net") {
+	if len(sent) != 1 || !bytes.Contains(sent[0].Data, []byte("filename=notes.txt")) || !bytes.Contains(sent[0].Data, []byte("multipart/alternative")) || !slices.Contains(sent[0].To, "alan@example.net") {
 		t.Fatalf("delivered %+v", sent)
 	}
 }
@@ -218,6 +220,10 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 	}
 	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.ErrInvalidArgs {
 		t.Errorf("resuming a message that is no draft: %v", err)
+	}
+	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.File{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
+	if _, err := c.client.Send(ctx, big); !mailapi.TooLarge(err) {
+		t.Errorf("attachments past %d bytes: %v", compose.MaxAttached, err)
 	}
 	if got := c.smtp.Delivered(); len(got) != 0 {
 		t.Fatalf("delivered %+v", got)

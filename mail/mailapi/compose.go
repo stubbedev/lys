@@ -39,6 +39,7 @@ type Draft struct {
 	Bcc      []Address
 	Subject  string
 	Text     string
+	HTML     string
 	Reply    int64
 	Replaces int64
 	Parts    []Part

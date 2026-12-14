@@ -6,12 +6,13 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
 	"github.com/stubbedev/lys/mail/shelf"
 )
 
-var errTooLarge = fmt.Errorf("the files come to more than %d bytes", body.MaxMessage)
+// errTooLarge is files coming to more than a message carries.
+var errTooLarge = fmt.Errorf("the files come to more than the %d bytes a message carries", compose.MaxAttached)
 
 type Shelved struct {
 	Name  string
@@ -22,7 +23,7 @@ type Shelved struct {
 
 func Receive(on *shelf.Shelf, files LocalFiles, incoming []clientbus.Incoming) ([]Shelved, error) {
 	out := make([]Shelved, 0, len(incoming))
-	budget := int64(body.MaxMessage)
+	budget := int64(compose.MaxAttached)
 	for _, in := range incoming {
 		s, err := receiveOne(on, files, in, budget)
 		if err != nil {

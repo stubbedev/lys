@@ -22,6 +22,7 @@ const (
 	ErrNoFolder      = Interface + ".Error.NoFolder"
 	ErrNotSynced     = Interface + ".Error.NotSynced"
 	ErrOffline       = Interface + ".Error.Offline"
+	ErrTooLarge      = Interface + ".Error.TooLarge"
 )
 
 func named(err error, name string) bool {
@@ -32,6 +33,10 @@ func named(err error, name string) bool {
 func NoSuchMessage(err error) bool { return named(err, ErrNoSuchMessage) }
 
 func NotSynced(err error) bool { return named(err, ErrNotSynced) }
+
+// TooLarge reports a message refused for holding more than one message
+// carries.
+func TooLarge(err error) bool { return named(err, ErrTooLarge) }
 
 const Inbox = "INBOX"
 

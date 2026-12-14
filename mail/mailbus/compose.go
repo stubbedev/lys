@@ -2,6 +2,7 @@ package mailbus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/mail"
@@ -170,13 +171,15 @@ func readFiles(files mailapi.Received, meta []mailapi.File, budget int) ([]compo
 			return nil, failed(fmt.Errorf("read the attachment %q: %w", meta[i].Name, err))
 		}
 		if len(data) > budget {
-			return nil, dbusx.InvalidArgs(fmt.Sprintf("the attachments from %q on: %v: past %d bytes in all", meta[i].Name, compose.ErrTooLarge, body.MaxMessage))
+			return nil, tooLarge(fmt.Errorf("the attachments from %q on: %w: past %d bytes in all", meta[i].Name, compose.ErrTooLarge, compose.MaxAttached))
 		}
 		budget -= len(data)
 		out = append(out, compose.Attachment{Name: meta[i].Name, Type: meta[i].Type, Data: data})
 	}
 	return out, nil
 }
+
+func tooLarge(err error) *dbus.Error { return dbus.NewError(mailapi.ErrTooLarge, []any{err.Error()}) }
 
 type built struct {
 	entry  entry
@@ -209,7 +212,10 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Recei
 	for _, a := range attached {
 		used += len(a.Data)
 	}
-	local, derr := readFiles(files, d.Files, max(0, body.MaxMessage-used))
+	if used > compose.MaxAttached {
+		return built{}, tooLarge(fmt.Errorf("%d bytes of attachments from messages: %w: past %d", used, compose.ErrTooLarge, compose.MaxAttached))
+	}
+	local, derr := readFiles(files, d.Files, compose.MaxAttached-used)
 	if derr != nil {
 		return built{}, derr
 	}
@@ -220,11 +226,14 @@ func (m methods) build(ctx context.Context, d mailapi.Draft, files mailapi.Recei
 	msg := compose.Message{
 		From: mail.Address{Name: identity.Name, Address: identity.Address},
 		To:   addressesOf(d.To), Cc: addressesOf(d.Cc), Bcc: addressesOf(d.Bcc),
-		Subject: d.Subject, Text: d.Text, Date: m.s.now(), MessageID: id,
+		Subject: d.Subject, Text: d.Text, HTML: d.HTML, Date: m.s.now(), MessageID: id,
 		InReplyTo: th.inReplyTo, References: th.references, Attachments: slices.Concat(attached, local),
 	}
 	raw, err := compose.Build(msg, mode)
-	if err != nil {
+	switch {
+	case errors.Is(err, compose.ErrTooLarge):
+		return built{}, tooLarge(fmt.Errorf("account %s: %w", d.Account, err))
+	case err != nil:
 		return built{}, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", d.Account, err))
 	}
 	return built{entry: e, msg: msg, raw: raw, thread: th}, nil
@@ -353,6 +362,6 @@ func (m methods) Draft(id int64) (mailapi.Draft, []mailapi.Attachment, *dbus.Err
 	return mailapi.Draft{
 		Account: string(l.entry.account.ID), From: msg.From.Addr,
 		To: addresses(lists[0]), Cc: addresses(lists[1]), Bcc: addresses(lists[2]),
-		Subject: msg.Subject, Text: b.Text, Replaces: id, Parts: parts, Files: []mailapi.File{},
+		Subject: msg.Subject, Text: b.Text, HTML: b.HTML, Replaces: id, Parts: parts, Files: []mailapi.File{},
 	}, attachments(b.Attachments), nil
 }

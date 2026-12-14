@@ -203,6 +203,35 @@ func TestAttachmentsReadBackByNameTypeAndBytes(t *testing.T) {
 	}
 }
 
+func TestHTMLGoesAsTheAlternativeToTheTextBesideTheAttachments(t *testing.T) {
+	m := message()
+	m.HTML = "<html><body><div>Dear <b>Grace</b>,</div><div>" + strings.Repeat("the engine runs ", 100) + "</div></body></html>"
+	for _, attached := range [][]Attachment{nil, {{Name: "plan.txt", Data: []byte("plan")}}} {
+		m.Attachments = attached
+		r := build(t, m, Submission)
+		if r.body.Text != "Dear Grace,\r\nthe engine runs.\r\n" {
+			t.Errorf("with %d attachments the text reads %q", len(attached), r.body.Text)
+		}
+		if r.body.HTML != m.HTML+"\r\n" {
+			t.Errorf("with %d attachments the HTML reads %q", len(attached), r.body.HTML)
+		}
+		if len(r.body.Attachments) != len(attached) {
+			t.Errorf("with %d attachments %d read back: %+v", len(attached), len(r.body.Attachments), r.body.Attachments)
+		}
+		if len(attached) > 0 && r.body.Attachments[0].Part != AttachmentPart(0) {
+			t.Errorf("the attachment is part %s, want %s", r.body.Attachments[0].Part, AttachmentPart(0))
+		}
+	}
+	m.Attachments = nil
+	if media := build(t, m, Submission).header.Get("Content-Type"); !strings.HasPrefix(media, "multipart/alternative;") {
+		t.Errorf("a message with HTML is a %q", media)
+	}
+	m.HTML = ""
+	if media := build(t, m, Submission).header.Get("Content-Type"); media != "text/plain; charset=utf-8" {
+		t.Errorf("a message without HTML is a %q", media)
+	}
+}
+
 func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 	for name, change := range map[string]func(*Message){
 		"from with a name in its address": func(m *Message) { m.From.Address = "Ada <ada@example.org>" },
@@ -211,6 +240,7 @@ func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
 		"recipient beyond ascii":          func(m *Message) { m.Cc[0].Address = "jürgen@example.de" },
 		"a newline in a name":             func(m *Message) { m.To[0].Name = "Grace\r\nBcc: x@y" },
 		"text not utf-8":                  func(m *Message) { m.Text = "\xff\xfe" },
+		"html not utf-8":                  func(m *Message) { m.HTML = "<b>\xff</b>" },
 		"subject not utf-8":               func(m *Message) { m.Subject = "\xff" },
 		"subject too long":                func(m *Message) { m.Subject = strings.Repeat("s", MaxSubject+1) },
 		"no date":                         func(m *Message) { m.Date = time.Time{} },
@@ -240,6 +270,16 @@ func TestAMessagePastTheParsersLimitIsTooLarge(t *testing.T) {
 	m.Attachments = []Attachment{{Name: "big.bin", Data: make([]byte, body.MaxMessage/4*3)}}
 	if _, err := Build(m, Submission); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("a message past %d bytes: %v", body.MaxMessage, err)
+	}
+}
+
+func TestAttachmentsUpToTheirLimitFitBesideTheLongestText(t *testing.T) {
+	m := message()
+	m.Text = strings.Repeat("é", body.MaxText/2)
+	m.HTML = strings.Repeat("<b>é</b>", body.MaxHTML/9)
+	m.Attachments = []Attachment{{Name: "a.bin", Data: make([]byte, MaxAttached/2)}, {Name: "b.bin", Data: make([]byte, MaxAttached-MaxAttached/2)}}
+	if _, err := Build(m, Submission); err != nil {
+		t.Fatalf("%d bytes of attachments: %v", MaxAttached, err)
 	}
 }
 

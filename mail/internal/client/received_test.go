@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 
-	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
@@ -62,7 +62,7 @@ func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheMessage(t *te
 func TestFilesPastTheLargestMessageAreRefusedAndLeaveNothingOnTheShelf(t *testing.T) {
 	hs := newHarness(t, composingMail(t))
 	small := incoming(t, "small.txt", "", []byte("ok"))
-	big := incoming(t, "big.bin", "", make([]byte, body.MaxMessage))
+	big := incoming(t, "big.bin", "", make([]byte, compose.MaxAttached))
 	if _, err := Receive(hs.shelf, OSFiles{MIME: hs.mime}, []clientbus.Incoming{small, big}); !errors.Is(err, errTooLarge) {
 		t.Fatalf("files past the largest message: %v", err)
 	}
