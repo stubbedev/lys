@@ -2,7 +2,6 @@ package rawcache
 
 import (
 	"cmp"
-	"container/list"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -37,13 +36,20 @@ type Key struct {
 }
 
 type item struct {
-	key  Key
-	size int64
+	key        Key
+	size       int64
+	prev, next *item
+}
+
+func (it *item) unlink() {
+	it.prev.next = it.next
+	it.next.prev = it.prev
+	it.prev, it.next = nil, nil
 }
 
 type folder struct {
 	validity uint32
-	uids     map[store.UID]*list.Element
+	uids     map[store.UID]*item
 }
 
 type Cache struct {
@@ -52,7 +58,7 @@ type Cache struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	used    int64
-	lru     *list.List
+	lru     item
 	folders map[Folder]*folder
 }
 
@@ -72,7 +78,8 @@ func Open(dir string, limit int64, now func() time.Time) (*Cache, error) {
 	if err := os.MkdirAll(filepath.Join(dir, tmpDir), 0o700); err != nil {
 		return nil, fmt.Errorf("open the message cache %s: %w", dir, err)
 	}
-	c := &Cache{dir: dir, limit: limit, now: now, lru: list.New(), folders: map[Folder]*folder{}}
+	c := &Cache{dir: dir, limit: limit, now: now, folders: map[Folder]*folder{}}
+	c.lru.prev, c.lru.next = &c.lru, &c.lru
 	entries, err := c.scan()
 	if err != nil {
 		return nil, err
@@ -109,7 +116,7 @@ func (c *Cache) scan() ([]found, error) {
 		}
 		key, ok := parsePath(rel)
 		if !ok {
-			return os.Remove(path)
+			return os.Remove(path) //nolint:gosec // a stray file of the cache's own 0700 directory
 		}
 		if v, seen := validities[key.Folder]; seen && v != key.Validity {
 			stale[c.folderDir(key.Folder)] = true
@@ -170,20 +177,27 @@ func (c *Cache) path(k Key) string {
 func (c *Cache) index(k Key, size int64) {
 	f := c.folders[k.Folder]
 	if f == nil {
-		f = &folder{validity: k.Validity, uids: map[store.UID]*list.Element{}}
+		f = &folder{validity: k.Validity, uids: map[store.UID]*item{}}
 		c.folders[k.Folder] = f
 	}
-	if el, ok := f.uids[k.UID]; ok {
-		c.used -= el.Value.(*item).size
-		c.lru.Remove(el)
+	if it, ok := f.uids[k.UID]; ok {
+		c.used -= it.size
+		it.unlink()
 	}
-	f.uids[k.UID] = c.lru.PushFront(&item{key: k, size: size})
+	it := &item{key: k, size: size}
+	c.pushFront(it)
+	f.uids[k.UID] = it
 	c.used += size
 }
 
-func (c *Cache) unindex(el *list.Element) {
-	it := el.Value.(*item)
-	c.lru.Remove(el)
+func (c *Cache) pushFront(it *item) {
+	it.prev, it.next = &c.lru, c.lru.next
+	it.next.prev = it
+	c.lru.next = it
+}
+
+func (c *Cache) unindex(it *item) {
+	it.unlink()
 	c.used -= it.size
 	f := c.folders[it.key.Folder]
 	delete(f.uids, it.key.UID)
@@ -194,9 +208,9 @@ func (c *Cache) unindex(el *list.Element) {
 
 func (c *Cache) evict() error {
 	for c.used > c.limit {
-		el := c.lru.Back()
-		path := c.path(el.Value.(*item).key)
-		c.unindex(el)
+		it := c.lru.prev
+		path := c.path(it.key)
+		c.unindex(it)
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("evict %s from the message cache: %w", path, err)
 		}
@@ -204,7 +218,7 @@ func (c *Cache) evict() error {
 	return nil
 }
 
-func (c *Cache) lookup(k Key) *list.Element {
+func (c *Cache) lookup(k Key) *item {
 	f := c.folders[k.Folder]
 	if f == nil || f.validity != k.Validity {
 		return nil
@@ -228,20 +242,21 @@ func (c *Cache) Get(k Key) ([]byte, bool, error) {
 func (c *Cache) open(k Key) (*os.File, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	el := c.lookup(k)
-	if el == nil {
+	it := c.lookup(k)
+	if it == nil {
 		return nil, false, nil
 	}
 	path := c.path(k)
-	file, err := os.Open(path)
+	file, err := os.Open(path) //nolint:gosec // a path the cache builds from a parsed Key under its own directory
 	if errors.Is(err, fs.ErrNotExist) {
-		c.unindex(el)
+		c.unindex(it)
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("read %s from the message cache: %w", path, err)
 	}
-	c.lru.MoveToFront(el)
+	it.unlink()
+	c.pushFront(it)
 	now := c.now()
 	if err := os.Chtimes(path, now, now); err != nil {
 		_ = file.Close()
@@ -304,12 +319,12 @@ func (c *Cache) Remove(f Folder, uids []store.UID) error {
 	}
 	var errs []error
 	for _, u := range uids {
-		el := cached.uids[u]
-		if el == nil {
+		it := cached.uids[u]
+		if it == nil {
 			continue
 		}
-		path := c.path(el.Value.(*item).key)
-		c.unindex(el)
+		path := c.path(it.key)
+		c.unindex(it)
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("drop %s from the message cache: %w", path, err))
 		}
@@ -325,8 +340,8 @@ func (c *Cache) DropFolder(f Folder) error {
 
 func (c *Cache) dropFolder(f Folder) error {
 	if cached := c.folders[f]; cached != nil {
-		for _, el := range cached.uids {
-			c.unindex(el)
+		for _, it := range cached.uids {
+			c.unindex(it)
 		}
 	}
 	if err := os.RemoveAll(c.folderDir(f)); err != nil {
@@ -342,8 +357,8 @@ func (c *Cache) DropAccount(a account.ID) error {
 		if f.Account != a {
 			continue
 		}
-		for _, el := range cached.uids {
-			c.unindex(el)
+		for _, it := range cached.uids {
+			c.unindex(it)
 		}
 	}
 	if err := os.RemoveAll(c.accountDir(a)); err != nil {
