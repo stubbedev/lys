@@ -619,6 +619,27 @@ func TestAudioRefusedWriteShowsWhy(t *testing.T) {
 	}
 }
 
+// A write that lands after a later one was begun shows nothing: the
+// latest write's outcome stands, so an earlier success cannot hide a
+// later failure, nor an earlier failure outlive a later success.
+func TestAudioOnlyTheLatestWritesOutcomeShows(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Pulse = &fakePulseSource{}
+	v := &audioView{ctx: ctx, failed: writeAlert(ctx.Font, "audio-failed")}
+	earlier := v.call("set default device", func(context.Context, pulse.Source) error { return nil })
+	v.call("set default device", func(context.Context, pulse.Source) error { return errors.New("device gone") })()
+	earlier()
+	if !onHeadlessLoop(v.ctx.loop, v.failed.Visible) {
+		t.Fatal("an earlier write that went through hid the later one's failure")
+	}
+	earlierFailure := v.call("set volume", func(context.Context, pulse.Source) error { return errors.New("sink gone") })
+	v.call("set volume", func(context.Context, pulse.Source) error { return nil })()
+	earlierFailure()
+	if onHeadlessLoop(v.ctx.loop, v.failed.Visible) {
+		t.Error("an earlier write's failure outlived a later write that went through")
+	}
+}
+
 func hdmiSink(available uint32) native.SinkInfo {
 	d := pulsetest.Sink(5, "hdmi", "HDMI / DisplayPort 1 Output", 6)
 	d.Ports = []native.Port{{Name: "hdmi-output-0", Description: "HDMI / DisplayPort", Priority: 500, Available: available}}

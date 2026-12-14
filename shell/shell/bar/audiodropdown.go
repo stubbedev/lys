@@ -315,6 +315,10 @@ type audioView struct {
 	apps          *appVolumes
 	pickers       [2]*devicePicker
 	failed        *widget.Alert
+	// writes counts the writes begun, so only the latest one's
+	// outcome shows: a slower earlier write landing after a later
+	// one neither hides its failure nor shows a stale one.
+	writes uint64
 
 	*openFollow
 	reads *refresher[audioState]
@@ -406,19 +410,27 @@ func (v *audioView) write(what string, fn func(context.Context, pulse.Source) er
 }
 
 // call is fn against the audio source as one blocking write under the
-// module's write bound, its failure shown over the pages until a write
-// goes through; nil without a source.
+// module's write bound, its failure shown over the pages until a later
+// write goes through; nil without a source. Made on the loop, so the
+// writes count in the order they were begun.
 func (v *audioView) call(what string, fn func(context.Context, pulse.Source) error) func() {
 	src := v.ctx.Pulse
 	if src == nil {
 		return nil
 	}
+	v.writes++
+	seq := v.writes
 	return func() {
 		err := boundedWrite(v.ctx, func(ctx context.Context) error { return fn(ctx, src) })
 		if err != nil {
 			err = fmt.Errorf("%s: %w", what, err)
 		}
-		v.ctx.Invoke(func() { reportWrite(v.failed, "audio", i18n.T("dropdown-audio-write-failed"), err) })
+		v.ctx.Invoke(func() {
+			if seq != v.writes {
+				return
+			}
+			reportWrite(v.failed, "audio", i18n.T("dropdown-audio-write-failed"), err)
+		})
 	}
 }
 
