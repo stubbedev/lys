@@ -1,6 +1,7 @@
 // Package notifytest holds the notification helpers the shell's tests
-// share: a service and a store on temporary files, and the history, the
-// store and the popup list read back as pages and id sets.
+// share: a service and a store on temporary files, the history, the store
+// and the popup list read back as pages and id sets, and a fake
+// notification daemon on a private bus.
 package notifytest
 
 import (
