@@ -7277,6 +7277,12 @@ func (b *RichEditorBuilder) InsertDocument(frag richtext.Doc) *RichEditorBuilder
 	return b
 }
 
+// InsertPicture calls (*widget.RichEditor).InsertPicture.
+func (b *RichEditorBuilder) InsertPicture(p richtext.Picture) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.InsertPicture(p) })
+	return b
+}
+
 // Caret calls (*widget.RichEditor).SetCaret.
 func (b *RichEditorBuilder) Caret(offset int) *RichEditorBuilder {
 	b.do(func(s *Scope, w *widget.RichEditor) { w.SetCaret(offset) })
@@ -7310,6 +7316,12 @@ func (b *RichEditorBuilder) Link(l richtext.Link) *RichEditorBuilder {
 // WatchLink re-applies SetLink with get's value after every update.
 func (b *RichEditorBuilder) WatchLink(get func() richtext.Link) *RichEditorBuilder {
 	b.watch(func(w *widget.RichEditor) { w.SetLink(get()) })
+	return b
+}
+
+// PictureImage calls (*widget.RichEditor).SetPictureImage.
+func (b *RichEditorBuilder) PictureImage(id string, img image.Image) *RichEditorBuilder {
+	b.do(func(s *Scope, w *widget.RichEditor) { w.SetPictureImage(id, img) })
 	return b
 }
 
