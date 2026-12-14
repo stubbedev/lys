@@ -67,3 +67,9 @@ func (m Mailbox) Restore(ctx context.Context, moved []mailapi.Moved) error {
 func (m Mailbox) Compose(ctx context.Context, to, paths []string, token string) error {
 	return m.bus.Compose(ctx, to, paths, token)
 }
+
+// ByMessageID is the id of the message lys-mail holds of that
+// Message-ID.
+func (m Mailbox) ByMessageID(ctx context.Context, messageID string) (int64, error) {
+	return m.bus.ByMessageID(ctx, messageID)
+}

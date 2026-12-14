@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -54,7 +56,14 @@ type Mail interface {
 	MoveTo(ctx context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error)
 	Restore(ctx context.Context, moved []mailapi.Moved) error
 	Compose(ctx context.Context, to, paths []string, token string) error
+	ByMessageID(ctx context.Context, messageID string) (int64, error)
 }
+
+// emlExt names a message file Quick Look looks up in lys-mail.
+const emlExt = ".eml"
+
+// errNoMessageID is a message file whose header names no Message-ID.
+var errNoMessageID = errors.New("its header names no Message-ID")
 
 // Message is a message lys-mail holds, as Quick Look shows it: its id,
 // its subject for the title, and whether it was read.
@@ -161,7 +170,8 @@ func (m *mailPanel) discard(path string) {
 	})
 }
 
-// showFile offers Send by Mail over the file at path.
+// showFile offers Send by Mail over the file at path, and Reply and
+// Forward over a message file whose message lys-mail holds.
 func (m *mailPanel) showFile(path string) {
 	m.reset()
 	m.file = path
@@ -170,6 +180,59 @@ func (m *mailPanel) showFile(path string) {
 	}
 	m.bar.AppendAligned(m.button("quick-look-mail-send", func() { m.sendFile(path) }), false, widget.AlignCenter)
 	m.bar.SetVisible(true)
+	if strings.EqualFold(filepath.Ext(path), emlExt) {
+		m.findHeld(path)
+	}
+}
+
+// findHeld looks the message file at path up in lys-mail by its
+// Message-ID and, while the file still shows, offers to answer the
+// message it holds. A message it does not hold leaves the file as it
+// is.
+func (m *mailPanel) findHeld(path string) {
+	gen, box := m.gen, m.q.d.Mail.Box
+	m.q.d.Spawn(func() {
+		id, err := heldMessage(box, path)
+		if err != nil {
+			if !errors.Is(err, mail.ErrMessageGone) && !errors.Is(err, errNoMessageID) {
+				log.Printf("quick look: %v", err)
+			}
+			return
+		}
+		m.q.d.Invoke(func() {
+			if gen != m.gen {
+				return
+			}
+			for _, a := range []struct {
+				key string
+				how mailapi.Answer
+			}{{"quick-look-mail-reply", mailapi.AnswerReply}, {"quick-look-mail-forward", mailapi.AnswerForward}} {
+				m.bar.AppendAligned(m.button(a.key, func() { m.answerTo(a.how, id) }), false, widget.AlignCenter)
+			}
+		})
+	})
+}
+
+// heldMessage is the id of the message lys-mail holds of the message
+// file at path, by the Message-ID its header names.
+func heldMessage(box Mail, path string) (int64, error) {
+	f, err := os.Open(path) //nolint:gosec // the file Quick Look shows
+	if err != nil {
+		return 0, fmt.Errorf("look %s up in lys-mail: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	head := make([]byte, header.MaxHeader)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return 0, fmt.Errorf("look %s up in lys-mail: %w", path, err)
+	}
+	ids := header.MessageIDs(header.Field(head[:n], "Message-ID"))
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("look %s up in lys-mail: %w", path, errNoMessageID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+	defer cancel()
+	return box.ByMessageID(ctx, ids[0])
 }
 
 // showMessage loads msg as lys-mail shows it, then shows it.
@@ -402,8 +465,9 @@ func (m *mailPanel) failed(key string, err error) {
 	m.q.toast(i18n.T(key), nil)
 }
 
-func (m *mailPanel) answer(how mailapi.Answer) {
-	id := m.message.ID
+func (m *mailPanel) answer(how mailapi.Answer) { m.answerTo(how, m.message.ID) }
+
+func (m *mailPanel) answerTo(how mailapi.Answer, id int64) {
 	m.withToken(func(ctx context.Context, token string) error { return m.q.d.Mail.Box.Answer(ctx, how, id, token) })
 }
 

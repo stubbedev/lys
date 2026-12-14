@@ -44,6 +44,14 @@ func (f *fakeMail) called() []string {
 	return slices.Clone(f.calls)
 }
 
+func (f *fakeMail) ByMessageID(_ context.Context, messageID string) (int64, error) {
+	f.note("by message id %s", messageID)
+	if messageID != "held@x" {
+		return 0, fmt.Errorf("<%s>: %w", messageID, mail.ErrMessageGone)
+	}
+	return 7, nil
+}
+
 func (f *fakeMail) Reachable() bool { return f.reachable }
 
 func (f *fakeMail) write(name, data string) (string, error) {
@@ -428,5 +436,42 @@ func TestATallPictureUnderTheMailRowsKeepsTheWindowWithinTheOutputsShare(t *test
 	}
 	if plain, _ := h.q.view.Shape().Fitted(h.q.fit(h.output), h.q.px(PageW)); plain.Y != box.Y {
 		t.Fatalf("without Mail a tall picture fits %d high, want the whole share %d", plain.Y, box.Y)
+	}
+}
+
+func TestAMessageFileLysMailHoldsOffersReplyAndForward(t *testing.T) {
+	m := newMailHarness(t, true)
+	m.q.d.Mail.Token = func(then func(string)) { then("tok") }
+	held, err := m.mail.write("held.eml", "From: grace@navy.example\r\nMessage-ID:\r\n <held@x>\r\nSubject: Hi\r\n\r\nMessage-ID: <body@x>\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.open(held)
+	m.settle("the answers offered", func() bool { return len(names(m.q.mail.bar)) == 3 })
+	if got, want := names(m.q.mail.bar), []string{i18n.T("quick-look-mail-send"), i18n.T("quick-look-mail-reply"), i18n.T("quick-look-mail-forward")}; !slices.Equal(got, want) {
+		t.Fatalf("actions %q, want %q", got, want)
+	}
+	press(t, m.q.mail.bar, i18n.T("quick-look-mail-forward"))
+	m.settle("the forward", func() bool { return slices.Contains(m.mail.called(), "Forward 7 tok") })
+	m.q.Close()
+	for _, f := range []struct{ name, data, lookup string }{
+		{"other.eml", "Message-ID: <other@x>\r\n\r\n", "by message id other@x"},
+		{"none.eml", "Subject: no id\r\n\r\n", ""},
+	} {
+		path, err := m.mail.write(f.name, f.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.open(path)
+		if f.lookup != "" {
+			m.settle("the lookup", func() bool { return slices.Contains(m.mail.called(), f.lookup) })
+		}
+		if got := names(m.q.mail.bar); !slices.Equal(got, []string{i18n.T("quick-look-mail-send")}) {
+			t.Fatalf("%s: actions %q", f.name, got)
+		}
+		m.q.Close()
+	}
+	if slices.Contains(m.mail.called(), "by message id body@x") {
+		t.Fatal("a Message-ID in the body was looked up")
 	}
 }

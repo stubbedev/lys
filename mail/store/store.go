@@ -76,7 +76,8 @@ const (
 		WHERE message_text MATCH ? AND message_text.rowid < ? ORDER BY message_text.rowid DESC LIMIT ?`
 	messageSQL = `SELECT ` + summaryColumns + `,
 		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
-	locationsSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
+	byMessageIDSQL = `SELECT id FROM messages WHERE message_id = ? ORDER BY id LIMIT 1`
+	locationsSQL   = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
 		WHERE m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id`
 	copiesSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
@@ -659,6 +660,18 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	}
 	m.Date, m.Flags, m.UID = time.Unix(date, 0).UTC(), Flags(flags), UID(uid)
 	return m, nil
+}
+
+func (s *Store) ByMessageID(ctx context.Context, messageID string) (MessageID, error) {
+	var id MessageID
+	err := s.read.QueryRowContext(ctx, byMessageIDSQL, messageID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("message <%s>: %w", messageID, ErrNotFound)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("message <%s>: %w", messageID, err)
+	}
+	return id, nil
 }
 
 func (s *Store) locations(ctx context.Context, what string, capacity int, query string, args ...any) ([]Location, error) {

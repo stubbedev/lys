@@ -537,6 +537,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"search", searchSQL, []any{`"subject"`, int64(1 << 62), 50}, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"message", messageSQL, []any{1}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"locations", locationsSQL, []any{`[1,2]`}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"by message id", byMessageIDSQL, []any{"id7"}, []string{"SEARCH messages USING COVERING INDEX messages_by_message_id (message_id=?)"}},
 		{"copies", copiesSQL, []any{"id7", 1, MaxCopies}, []string{"SEARCH m USING INDEX messages_by_message_id (message_id=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"address upsert", addressUpsertSQL, []any{"s1@x", "S"}, nil},
 		{"address by addr", addressByAddrSQL, []any{"s1@x"}, []string{"SEARCH addresses USING COVERING INDEX addresses_by_addr (addr=?)"}},
@@ -805,5 +806,20 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	if got := lookup(t, s, "love"); len(got) != 1 || got[0].Addr != "ada@example.org" {
 		t.Fatalf("after migrating: %+v", got)
+	}
+}
+
+func TestByMessageIDFindsTheFirstCopyOfAMessageAndNoOther(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	inbox := folderOf(t, s, "work", "INBOX")
+	archive := folderOf(t, s, "work", "Archive")
+	first := add(t, s, inbox, message(1, 0, "a@x"), message(2, 0, "b@x"))
+	add(t, s, archive, message(1, 0, "a@x"))
+	if got, err := s.ByMessageID(ctx, "a@x"); err != nil || got != first[0] {
+		t.Fatalf("a@x: %d %v, want %d", got, err, first[0])
+	}
+	if _, err := s.ByMessageID(ctx, "c@x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an unknown Message-ID: %v", err)
 	}
 }

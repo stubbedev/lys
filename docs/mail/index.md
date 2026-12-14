@@ -174,8 +174,11 @@ client as a descriptor. While lys-mail is not on the bus none of these is
 offered. Showing a message leaves it unread unless `quick-look-marks-read` is
 set in the mail module, since peeking is not reading it in the client.
 
-A `.eml` file is shown read-only: lys-mail has no lookup by Message-ID, so
-Quick Look cannot tell whether it holds the message to reply to.
+A `.eml` file offers **Reply** and **Forward** beside **Send by Mail** when
+lys-mail holds its message: Quick Look reads the file's `Message-ID` header
+field and looks it up with `ByMessageID`, and the answer goes to the stored
+message in lys-mail-client. A file whose message lys-mail does not hold, or
+that names no Message-ID, is shown read-only as before.
 
 lys-mail-client is the desktop's handler for `mailto:` links: its desktop
 entry claims `x-scheme-handler/mailto`, and the NixOS and home-manager modules
@@ -440,6 +443,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `MoveTo(ax ids, s role)` | `a(xs)` | as `Move`, to each account's folder of the role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk`) |
 | `Search(s terms, x before, u limit)` | `a(xxxsssssas)` | the messages of every account whose sender, subject or text hold every term, newest first, at most 500, with ids below `before` (0 for the newest) |
 | `Addresses(s terms, u limit)` | `a(ss)` | the addresses the store holds, as (name, address), at most 50: those whose address, domain, name or a word of them begins with the terms, ignoring case; those the user wrote to most (recipients of messages in Sent) first, then those who wrote most. Empty terms list the most written to. Drafts and junk count for nothing, and a message held in two folders counts once |
+| `ByMessageID(s message_id)` | `x` | the id of the message of that Message-ID, with or without its angle brackets, the first stored where several folders hold it; `dev.stubbe.lys.Mail1.Error.NoSuchMessage` when none does, `org.freedesktop.DBus.Error.InvalidArgs` for no Message-ID |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
 | `Archive(ax ids)` | | moves to the archive folder |
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |

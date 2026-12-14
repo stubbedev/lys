@@ -271,6 +271,7 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		"no messages":        func() error { return c.Flag(ctx, nil, true) },
 		"empty search":       func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
 		"search limit":       func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
+		"no message id":      func() error { _, err := c.ByMessageID(ctx, "<>"); return err },
 		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
 		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
 	} {
@@ -314,5 +315,19 @@ func TestAddressesAreTheStoresSendersAndRecipientsMatchingAPrefix(t *testing.T) 
 	}
 	if none, err := c.Addresses(ctx, "zed", 5); err != nil || len(none) != 0 {
 		t.Fatalf("zed: %+v %v", none, err)
+	}
+}
+
+func TestByMessageIDNamesTheStoredMessageOfAMessageID(t *testing.T) {
+	f := newFixture(t)
+	c := mailapi.NewClient(f.client)
+	ctx := context.Background()
+	for _, given := range []string{"2@x", "<2@x>", " <2@x> "} {
+		if got, err := c.ByMessageID(ctx, given); err != nil || got != int64(f.ids[1]) {
+			t.Fatalf("%q: %d %v, want %d", given, got, err, f.ids[1])
+		}
+	}
+	if _, err := c.ByMessageID(ctx, "<absent@x>"); errorName(err) != mailapi.ErrNoSuchMessage {
+		t.Fatalf("an unknown Message-ID: %v", err)
 	}
 }

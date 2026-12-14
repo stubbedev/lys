@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
@@ -266,4 +267,18 @@ func (m methods) Addresses(terms string, limit uint32) ([]mailapi.Address, *dbus
 		return nil, failed(err)
 	}
 	return addresses(list), nil
+}
+
+func (m methods) ByMessageID(messageID string) (int64, *dbus.Error) {
+	id, ok := header.MessageID(messageID)
+	if !ok {
+		return 0, dbusx.InvalidArgs(fmt.Sprintf("%q is no Message-ID", messageID))
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	found, err := m.s.store.ByMessageID(ctx, id)
+	if err != nil {
+		return 0, failed(err)
+	}
+	return int64(found), nil
 }

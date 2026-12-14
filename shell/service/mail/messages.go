@@ -61,6 +61,13 @@ func (b Bus) Addresses(ctx context.Context, terms string, limit uint32) ([]maila
 	return out, mailError(err)
 }
 
+// ByMessageID is the id of the message lys-mail holds of that
+// Message-ID: ErrMessageGone when it holds none.
+func (b Bus) ByMessageID(ctx context.Context, messageID string) (int64, error) {
+	id, err := b.client.ByMessageID(ctx, messageID)
+	return id, mailError(err)
+}
+
 // Unread lists at most limit of every account's newest unread inbox
 // messages, newest first: one call per account.
 func (b Bus) Unread(ctx context.Context, limit uint32) ([]mailapi.Summary, error) {

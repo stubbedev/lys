@@ -543,6 +543,10 @@ func (lookBox) Restore(context.Context, []mailapi.Moved) error { return nil }
 
 func (lookBox) Compose(context.Context, []string, []string, string) error { return nil }
 
+func (lookBox) ByMessageID(_ context.Context, messageID string) (int64, error) {
+	return 0, fmt.Errorf("<%s>: %w", messageID, mail.ErrMessageGone)
+}
+
 // A mail row shows its message in Quick Look when the launcher's Quick
 // Look shows lys-mail's messages, and closes it when it does not.
 func TestAMailRowShowsItsMessageInQuickLookOnlyWithMail(t *testing.T) {

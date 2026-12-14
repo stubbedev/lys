@@ -136,6 +136,14 @@ func (c Client) Addresses(ctx context.Context, terms string, limit uint32) ([]Ad
 	return out, nil
 }
 
+func (c Client) ByMessageID(ctx context.Context, messageID string) (int64, error) {
+	var id int64
+	if err := c.obj.CallWithContext(ctx, Interface+".ByMessageID", 0, messageID).Store(&id); err != nil {
+		return 0, fmt.Errorf("%s: the message of Message-ID %q: %w", BusName, messageID, err)
+	}
+	return id, nil
+}
+
 func (c Client) Delete(ctx context.Context, ids []int64) error {
 	if err := c.obj.CallWithContext(ctx, Interface+".Delete", 0, ids).Err; err != nil {
 		return fmt.Errorf("%s: delete messages %v: %w", BusName, ids, err)

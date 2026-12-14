@@ -19,7 +19,8 @@
 // opened in its default app or saved where MailDeps.SaveAs asks, and
 // Reply, Reply All, Forward, Archive, Move to Trash, Mark Read or
 // Unread and Open in Mail above it. Archive and trash step on to the
-// next item and toast an Undo. Over a file it offers Send by Mail. None
+// next item and toast an Undo. Over a file it offers Send by Mail, and
+// over a .eml file whose Message-ID lys-mail holds Reply and Forward. None
 // of these is offered while lys-mail is not on the bus, and a message
 // stays unread unless MailDeps.MarksRead says otherwise. LookMessages steps
 // through a list of messages, as the mail dropdown and a burst of
