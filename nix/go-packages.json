@@ -9540,8 +9540,8 @@
       "lib/third_party/godbus",
       "lib/xdg",
       "lib/xkb",
-      "mail/body",
       "mail/bodyview",
+      "mail/compose",
       "mail/internal/client/clientbus",
       "mail/internal/client/locale",
       "mail/mailapi",
@@ -9550,8 +9550,10 @@
       "shell/shell/keys",
       "shell/shell/quicklook",
       "ui/app",
+      "ui/transfer",
       "ui/widget",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "cmp",
@@ -9586,6 +9588,7 @@
       "lib/testhome",
       "lib/third_party/folio/html/mailtest",
       "lib/waittest",
+      "mail/body",
       "shell/shell/filebrowser/browsertest",
       "ui/fontfiles"
     ],
@@ -18006,7 +18009,8 @@
       "ui/component",
       "ui/internal/surfx",
       "ui/media",
-      "ui/widget"
+      "ui/widget",
+      "ui/widget/richtext"
     ],
     "external": [
       "cmp",
@@ -18053,7 +18057,8 @@
       "ui/internal/uifont",
       "ui/media",
       "ui/transfer",
-      "ui/widget/css"
+      "ui/widget/css",
+      "ui/widget/richtext"
     ],
     "external": [
       "bytes",
@@ -18120,6 +18125,25 @@
     ]
   },
   "ui/widget/css": {},
+  "ui/widget/richtext": {
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "html",
+      "net/mail",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "viewer/cmd/lys-viewer": {
     "imports": [
       "desktop/appcli",
