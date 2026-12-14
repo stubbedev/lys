@@ -33,6 +33,8 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.63.0
+	recursiveai.org/go/onehtml v1.6.0
+	recursiveai.org/go/onerender v1.5.0
 )
 
 require (
@@ -56,4 +58,6 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	recursiveai.org/go/onefont v1.2.0 // indirect
+	recursiveai.org/go/oneimage v1.0.0 // indirect
 )
