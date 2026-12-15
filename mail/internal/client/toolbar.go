@@ -26,12 +26,6 @@ func (c *Client) labelledButton(a action) *widget.Button {
 	return b
 }
 
-func (c *Client) suggestedButton(a action) *widget.Button {
-	b := c.labelledButton(a)
-	b.AddClass(css.SuggestedAction)
-	return b
-}
-
 func (c *Client) toolbar(groups ...[]*widget.Button) *widget.Box {
 	bar := widget.NewBox(widget.Row, c.cfg.space(tokens.SpaceSM), c.cfg.space(tokens.SpaceSM))
 	bar.AddClass("mail-toolbar", css.Toolbar)

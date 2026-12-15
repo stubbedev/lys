@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -58,13 +59,6 @@ func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
 				t.Errorf("the %q button's tooltip reads %q", name, b.TooltipText())
 			}
 		}
-		compose := treetest.Button(t, hs.c.messages.root, "New Message")
-		if got := compose.TooltipText(); got != "New Message (Ctrl+N)" {
-			t.Errorf("the New Message button's tooltip reads %q", got)
-		}
-		if got := treetest.Labels(compose); !slices.Equal(got, []string{"New Message"}) {
-			t.Errorf("the New Message button reads %q, want its name", got)
-		}
 		if got := hs.c.messages.toggle.TooltipText(); got != "Show Messages One by One (Ctrl+T)" {
 			t.Errorf("the view toggle reads %q", got)
 		}
@@ -73,6 +67,35 @@ func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
 	if got := hs.mail.called("MoveTo"); len(got) != 0 {
 		t.Errorf("Archive with nothing picked moved %v", got)
 	}
+}
+
+func TestNewMessageIsAToolbarIconButtonSetApartFromTheSearchField(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.run(func() {
+		hs.layout()
+		compose := treetest.Button(t, hs.c.messages.root, "New Message")
+		if compose != hs.c.messages.compose {
+			t.Fatal("the button named New Message is not the search row's compose button")
+		}
+		if got := compose.TooltipText(); got != "New Message (Ctrl+N)" {
+			t.Errorf("the New Message button's tooltip reads %q", got)
+		}
+		if got := treetest.Labels(compose); len(got) != 0 {
+			t.Errorf("the New Message button reads %q, want its icon alone", got)
+		}
+		if widget.HasClass(compose, css.SuggestedAction) {
+			t.Error("the New Message button keeps the accent fill of a labelled button")
+		}
+		archive := treetest.Button(t, hs.c.messages.root, "Archive (Ctrl+E)")
+		if got, want := compose.Bounds(), archive.Bounds(); got.W != want.W || got.H != want.H {
+			t.Errorf("the New Message button is %dx%d, want the toolbar's %dx%d", got.W, got.H, want.W, want.H)
+		}
+		search := hs.c.messages.search.Bounds()
+		if got, want := compose.Bounds().X-(search.X+search.W), hs.c.cfg.space(tokens.SpaceSM); got != want {
+			t.Errorf("New Message sits %dpx right of the search field, want %dpx", got, want)
+		}
+	})
 }
 
 func TestAnAccountFoldsAwayItsFoldersAndOpensAgain(t *testing.T) {

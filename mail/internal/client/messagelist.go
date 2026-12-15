@@ -49,6 +49,7 @@ type messageList struct {
 	// sidebarToggle shows and hides the folders sidebar.
 	sidebarToggle *widget.Button
 	search        *widget.SearchEntry
+	compose       *widget.Button
 	icon          *widget.Icon
 	cur           *listing
 	view          View
@@ -86,10 +87,12 @@ func newMessageList(c *Client) *messageList {
 	m.icon = c.cfg.icon(threadedIcon)
 	m.toggle = c.iconButton(viewAction, m.icon)
 	m.sidebarToggle = c.actionButton(sidebarAction)
-	searchRow := widget.NewBox(widget.Row, 0, c.cfg.space(tokens.SpaceSM))
+	m.compose = c.actionButton(composeAction)
+	m.compose.SetAccessibleName(composeAction.title())
+	searchRow := widget.NewBox(widget.Row, c.cfg.space(tokens.SpaceSM), c.cfg.space(tokens.SpaceSM))
 	searchRow.AddClass("mail-search-row")
 	searchRow.Append(m.search, true)
-	searchRow.AppendAligned(c.suggestedButton(composeAction), false, widget.AlignCenter)
+	searchRow.AppendAligned(m.compose, false, widget.AlignCenter)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)
