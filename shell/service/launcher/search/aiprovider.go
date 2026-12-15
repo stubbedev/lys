@@ -16,22 +16,26 @@ import (
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
+// AITool is a tool offered to an AI provider.
 type AITool struct {
 	Name        string
 	Description string
 	InputSchema map[string]any
 }
 
+// AIToolSession is an open tool session for one AI chat.
 type AIToolSession interface {
 	Tools() []AITool
 	Call(ctx context.Context, name string, args json.RawMessage) (string, error)
 	Close()
 }
 
+// AITools opens the tool session a chat calls through.
 type AITools interface {
 	Open(ctx context.Context) (AIToolSession, error)
 }
 
+// AIMessage is one message of a provider conversation.
 type AIMessage struct {
 	Role       string
 	Content    string
@@ -40,6 +44,7 @@ type AIMessage struct {
 	Name       string
 }
 
+// AIToolCall is a tool call the model asked for.
 type AIToolCall struct {
 	ID        string
 	Name      string
@@ -222,7 +227,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 		Tools     []aiAnthropicTool    `json:"tools,omitempty"`
 	}{Model: p.model, MaxTokens: aiMaxTokens, Stream: true, Messages: anthropicMessages(messages)}
 	for _, t := range tools {
-		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
+		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool(t))
 	}
 	resp, err := p.post(ctx, reqBody, map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"})
 	if err != nil {

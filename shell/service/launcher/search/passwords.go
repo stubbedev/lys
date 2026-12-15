@@ -96,7 +96,7 @@ func (p *Passwords) Actions(e Entry) []Action {
 		}
 		text := string(secret)
 		clear(secret)
-		return copySecret(ctx, p.secrets, title, text, 0)
+		return copySecret(ctx, p.secrets, title, text)
 	}}}
 	if it.Account != "" {
 		actions = append(actions, Action{Title: i18n.T("launcher-action-copy-username"), Icon: "ld-user-symbolic", Run: func(context.Context) Outcome {
@@ -108,8 +108,8 @@ func (p *Passwords) Actions(e Entry) []Action {
 
 // copySecret copies text through secrets as a secret and closes the
 // panel; what failed is said as what.
-func copySecret(ctx context.Context, secrets SecretClipboard, what, text string, expires time.Duration) Outcome {
-	if _, err := secrets.CopySecret(ctx, text, expires); err != nil {
+func copySecret(ctx context.Context, secrets SecretClipboard, what, text string) Outcome {
+	if _, err := secrets.CopySecret(ctx, text, 0); err != nil {
 		return failed(what, err)
 	}
 	return Close{}

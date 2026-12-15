@@ -129,7 +129,7 @@ func (p *prefixedFake) prefixes() []string { return p.list }
 
 func TestASourcePrefixNarrowsTheSearch(t *testing.T) {
 	apps := &fakeProvider{spec: Spec{Section: SectionApps}, entries: []Entry{entry("ws 3 app")}}
-	work := &prefixedFake{fakeProvider: fakeProvider{spec: Spec{Section: SectionWorkspaces}, entries: []Entry{entry("ws 3"), entry("Workspace 2")}}, list: []string{"ws"}}
+	work := &prefixedFake{fakeProvider{spec: Spec{Section: SectionWorkspaces}, entries: []Entry{entry("ws 3"), entry("Workspace 2")}}, []string{"ws"}}
 	level := &Level{Providers: []Provider{apps, work}, Scopes: []Scope{
 		{Source: config.SearchApps, Title: "Applications", Providers: []Provider{apps}},
 		{Source: config.SearchWorkspaces, Title: "Workspaces", Providers: []Provider{work}},

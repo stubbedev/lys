@@ -21,8 +21,10 @@ type TrashSource struct {
 	env   Env
 }
 
+// NewTrash offers the trash without an environment override.
 func NewTrash(trash Trash) *TrashSource { return &TrashSource{trash: trash} }
 
+// NewTrashWithEnv offers the trash using env for its actions.
 func NewTrashWithEnv(trash Trash, env Env) *TrashSource {
 	return &TrashSource{trash: trash, env: env}
 }

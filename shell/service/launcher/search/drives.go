@@ -68,12 +68,13 @@ func NewDrives(drives Drives, env Env) *DrivesSource {
 // Spec implements Provider.
 func (*DrivesSource) Spec() Spec { return Spec{Section: SectionDrives, MinQuery: 2} }
 
-// Load implements Loader: no rows when the drives cannot be read,
-// which is logged.
+// Phones lists MTP devices the drives source shows.
 type Phones interface {
 	Phones(ctx context.Context) ([]Drive, error)
 }
 
+// Load implements Loader: no rows when the drives cannot be read,
+// which is logged.
 func (s *DrivesSource) Load(ctx context.Context, publish func([]Entry)) {
 	var all []Drive
 	drives, derr := s.drives.Drives(ctx)

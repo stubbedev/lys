@@ -25,6 +25,7 @@ type Vault interface {
 	CreateTextSend(ctx context.Context, s vault.NewTextSend) (vault.CreatedSend, error)
 }
 
+// FileVault is a vault that can send files.
 type FileVault interface {
 	CreateFileSend(ctx context.Context, s vault.NewFileSend) (vault.CreatedSend, error)
 }
@@ -182,7 +183,7 @@ func (g *PasswordGenerator) Actions(e Entry) []Action {
 		if err != nil {
 			return failed(title, err)
 		}
-		return copySecret(ctx, g.d.Secrets, title, value, 0)
+		return copySecret(ctx, g.d.Secrets, title, value)
 	}}}
 }
 
@@ -252,13 +253,15 @@ func (s *BitwardenSend) textLevel(text string) *Level {
 			if err != nil {
 				return failed(title, err)
 			}
-			return copySecret(ctx, s.d.Secrets, title, created.URL, 0)
+			return copySecret(ctx, s.d.Secrets, title, created.URL)
 		},
 	}
 }
 
+// FileSend builds the Send action for the file at path.
 type FileSend func(path string) Action
 
+// NewBitwardenFileSend builds a Bitwarden Send action for file rows.
 func NewBitwardenFileSend(d BitwardenDeps) FileSend {
 	return func(path string) Action {
 		title := i18n.T("launcher-send-file")
@@ -271,15 +274,18 @@ func NewBitwardenFileSend(d BitwardenDeps) FileSend {
 			if err != nil {
 				return failed(title, err)
 			}
-			return copySecret(ctx, d.Secrets, title, created.URL, 0)
+			return copySecret(ctx, d.Secrets, title, created.URL)
 		}}
 	}
 }
 
+// FileSend is the action sending a file row.
 func (s *BitwardenSend) FileSend() FileSend { return NewBitwardenFileSend(s.d) }
 
+// SendFile sends the file at path.
 func (s *BitwardenSend) SendFile(path string) Action { return NewBitwardenFileSend(s.d)(path) }
 
+// FileAction builds the Send action for the file at path.
 func (s *BitwardenSend) FileAction(path string) Action { return NewBitwardenFileSend(s.d)(path) }
 
 // sendName is a Send's name: its text's first line, cut to

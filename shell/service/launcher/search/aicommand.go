@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -134,7 +135,7 @@ func parseAIPrompt(text string) (aiPromptTemplate, error) {
 				}
 				arg = named
 			}
-			if !slicesContains(t.args, arg) {
+			if !slices.Contains(t.args, arg) {
 				t.args = append(t.args, arg)
 			}
 			flush()
@@ -144,15 +145,6 @@ func parseAIPrompt(text string) (aiPromptTemplate, error) {
 	}
 	flush()
 	return t, nil
-}
-
-func slicesContains(values []string, want string) bool {
-	for _, v := range values {
-		if v == want {
-			return true
-		}
-	}
-	return false
 }
 
 func (t aiPromptTemplate) fill(f *aiPromptFill, out *strings.Builder) error {
@@ -172,11 +164,13 @@ type aiCommandRead struct {
 
 type aiCommandRow struct{ command *aiCommandRead }
 
+// AICommands offers the configured saved AI prompts.
 type AICommands struct {
 	ai    *AI
 	reads []aiCommandRead
 }
 
+// NewAICommands offers cmds, asking ai.
 func NewAICommands(cmds []config.LauncherAICommand, ai *AI) *AICommands {
 	reads := make([]aiCommandRead, len(cmds))
 	for i, c := range cmds {
@@ -189,10 +183,13 @@ func NewAICommands(cmds []config.LauncherAICommand, ai *AI) *AICommands {
 	return &AICommands{ai: ai, reads: reads}
 }
 
+// Spec implements Provider.
 func (*AICommands) Spec() Spec { return Spec{Section: SectionAI, Weight: 8} }
 
+// Immediate implements Provider: its commands are ready at once.
 func (*AICommands) Immediate() {}
 
+// Load implements Loader: the usable saved commands.
 func (c *AICommands) Load(_ context.Context, publish func([]Entry)) {
 	provider := c.ai.defaultProviderName()
 	entries := make([]Entry, 0, len(c.reads))
@@ -222,6 +219,7 @@ func aiCommandSubtitle(t aiPromptTemplate, provider string) string {
 	return i18n.T("launcher-ai-command-subtitle", i18n.Str("provider", provider))
 }
 
+// Actions implements Actioner: run the command.
 func (c *AICommands) Actions(e Entry) []Action {
 	row, ok := e.Data.(aiCommandRow)
 	if !ok || row.command == nil {
@@ -371,7 +369,8 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 }
 
 func (s *aiCommandSession) errorText(err error) string {
-	return i18n.T("launcher-ai-request-failed") + "\n" + err.Error()
+	log.Printf("launcher: AI command %q: %v", s.command, err)
+	return i18n.T("launcher-ai-request-failed")
 }
 
 func (s *aiCommandSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {

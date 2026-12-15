@@ -402,7 +402,7 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 	ai := testAI(t, config.LauncherAIConfig{Commands: cmds}, provider, AIDeps{
 		Selection: func(context.Context) (Selected, error) {
 			selectionReads++
-			return SelectedText("teh cat"), nil
+			return SelectedText("the cat"), nil
 		},
 		Clipboard: func() (string, bool) {
 			clipboardReads++
@@ -437,7 +437,7 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 	if len(updates) == 0 || updates[len(updates)-1] != "fixed" {
 		t.Errorf("command preview %q", updates)
 	}
-	if provider.calls[0].messages[0].Content != "Fix: teh cat" {
+	if provider.calls[0].messages[0].Content != "Fix: the cat" {
 		t.Errorf("selection prompt %q", provider.calls[0].messages[0].Content)
 	}
 	actions := push.Level.Providers[0].(*aiCommandLevel).Actions(answerRow)
@@ -476,7 +476,7 @@ func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
 		t.Fatalf("Translate argument = %#v", trResult)
 	}
 	previewUpdates(t, loaded(t, trPush2.Level.Providers[0].(*aiCommandLevel))[0])
-	if provider.calls[2].messages[0].Content != "Translate to German: teh cat" {
+	if provider.calls[2].messages[0].Content != "Translate to German: the cat" {
 		t.Errorf("argument prompt %q", provider.calls[2].messages[0].Content)
 	}
 

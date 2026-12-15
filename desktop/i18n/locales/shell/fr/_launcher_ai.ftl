@@ -12,6 +12,7 @@ launcher-ai-untitled = Untitled chat
 launcher-ai-role-you = You
 launcher-ai-role-ai = AI
 launcher-ai-request-failed = The AI request failed
+launcher-ai-tool-failed = The tool call failed
 launcher-ai-no-provider = No AI provider is configured
 launcher-ai-unknown-provider = No provider
 launcher-ai-busy = Wait for the answer to finish

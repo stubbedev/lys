@@ -37,15 +37,18 @@ var errAIChatGone = errors.New("the AI chat is no longer stored")
 
 const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
 
+// AIKeyAttributes are the Secret Service attributes an API key is stored under for provider.
 func AIKeyAttributes(provider string) map[string]string {
 	return map[string]string{"xdg:schema": aiKeySchema, "provider": provider}
 }
 
+// AIChatMessage is one message in a stored AI chat.
 type AIChatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
+// AIChat is a stored AI chat: its title, the provider that answered and its messages.
 type AIChat struct {
 	ID       string          `json:"id"`
 	Title    string          `json:"title"`
@@ -55,6 +58,7 @@ type AIChat struct {
 	Messages []AIChatMessage `json:"messages"`
 }
 
+// AIChatStore keeps AI chats.
 type AIChatStore interface {
 	List() ([]AIChat, error)
 	Get(id string) (AIChat, bool, error)
@@ -67,6 +71,7 @@ type fileAIChat struct {
 	Chats   []AIChat `json:"chats"`
 }
 
+// FileAIChatStore keeps AI chats in a JSON file.
 type FileAIChatStore struct {
 	mu     sync.Mutex
 	path   string
@@ -75,6 +80,7 @@ type FileAIChatStore struct {
 	chats  []AIChat
 }
 
+// AIChatsPath is the file the AI chats are stored in.
 func AIChatsPath(env xdg.Env) (string, bool) {
 	dir, ok := env.DataDir(identity.Name)
 	if !ok {
@@ -83,6 +89,7 @@ func AIChatsPath(env xdg.Env) (string, bool) {
 	return filepath.Join(dir, "launcher-ai-chats.json"), true
 }
 
+// NewAIChatStore keeps AI chats in path, timestamped by now.
 func NewAIChatStore(path string, now func() time.Time) *FileAIChatStore {
 	if now == nil {
 		now = time.Now
@@ -139,6 +146,7 @@ func cloneChat(chat AIChat) AIChat {
 	return chat
 }
 
+// List returns every stored chat, newest first.
 func (s *FileAIChatStore) List() ([]AIChat, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -161,6 +169,7 @@ func (s *FileAIChatStore) List() ([]AIChat, error) {
 	return out, nil
 }
 
+// Get returns the chat with id, if one is stored.
 func (s *FileAIChatStore) Get(id string) (AIChat, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -175,6 +184,7 @@ func (s *FileAIChatStore) Get(id string) (AIChat, bool, error) {
 	return AIChat{}, false, nil
 }
 
+// Save stores chat, replacing one with the same id.
 func (s *FileAIChatStore) Save(chat AIChat) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,6 +201,7 @@ func (s *FileAIChatStore) Save(chat AIChat) error {
 	return s.saveLocked()
 }
 
+// Delete removes the chat with id.
 func (s *FileAIChatStore) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -205,6 +216,7 @@ func (s *FileAIChatStore) Delete(id string) error {
 	return s.saveLocked()
 }
 
+// AIDeps is what the AI sources read and act through.
 type AIDeps struct {
 	Secrets         client.Keyring
 	Chats           AIChatStore
@@ -220,6 +232,7 @@ type aiProviderEntry struct {
 	p           aiProvider
 }
 
+// AI offers AI chats, answers and saved commands.
 type AI struct {
 	providers   []*aiProviderEntry
 	defaultName string
@@ -245,6 +258,7 @@ func aiKeyLookup(secrets client.Keyring, provider string) func(context.Context) 
 	}
 }
 
+// NewAI offers AI chats and answers from cfg and d.
 func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	now := d.Now
 	if now == nil {
@@ -366,9 +380,9 @@ func chatMessages(chat AIChat) []AIMessage {
 }
 
 func lastAssistant(chat AIChat) string {
-	for i := len(chat.Messages) - 1; i >= 0; i-- {
-		if chat.Messages[i].Role == "assistant" {
-			return chat.Messages[i].Content
+	for _, m := range slices.Backward(chat.Messages) {
+		if m.Role == "assistant" {
+			return m.Content
 		}
 	}
 	return ""
@@ -436,7 +450,8 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			if sess == nil {
 				result = i18n.T("launcher-ai-tools-unavailable")
 			} else if text, err := sess.Call(ctx, c.Name, c.Arguments); err != nil {
-				result = "error: " + err.Error()
+				log.Printf("launcher: AI tool %s: %v", c.Name, err)
+				result = i18n.T("launcher-ai-tool-failed")
 			} else {
 				result = text
 			}
@@ -546,10 +561,11 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 				s.mu.Unlock()
 				return ctx.Err()
 			}
+			log.Printf("launcher: AI request: %v", err)
 			current := renderTranscript(s.chat, "")
 			s.mu.Unlock()
 			if show != nil {
-				show(current + "\n\n" + i18n.T("launcher-ai-request-failed") + "\n" + err.Error())
+				show(current + "\n\n" + i18n.T("launcher-ai-request-failed"))
 			}
 			return err
 		}
@@ -659,6 +675,7 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 	}
 }
 
+// Ask answers query with AI as a fallback row.
 func (a *AI) Ask(query string) Outcome {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -680,8 +697,10 @@ func (a *AI) Ask(query string) Outcome {
 	return Push{Level: s.level()}
 }
 
+// Spec implements Provider.
 func (a *AI) Spec() Spec { return Spec{Section: SectionAI, MinQuery: 2} }
 
+// Load implements Loader: stored chats matching the query.
 func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	chats, err := a.chats.List()
 	if err != nil {
@@ -719,6 +738,7 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	publish(entries)
 }
 
+// Actions implements Actioner: open, copy and delete a stored chat.
 func (a *AI) Actions(e Entry) []Action {
 	chat, ok := e.Data.(AIChat)
 	if !ok {
