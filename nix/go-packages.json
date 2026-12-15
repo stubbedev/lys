@@ -12097,6 +12097,7 @@
       "shell/service/chargestate",
       "shell/service/contacts",
       "shell/service/launcher",
+      "shell/service/launcher/rowid",
       "shell/service/nightlight",
       "shell/service/notifications",
       "shell/service/privacy",
@@ -12417,6 +12418,7 @@
       "shell/service/idleinhibit",
       "shell/service/launcher",
       "shell/service/launcher/modes",
+      "shell/service/launcher/rowid",
       "shell/service/notifications",
       "shell/service/recorder",
       "shell/service/sessionctl",
@@ -12453,6 +12455,7 @@
     ],
     "testImports": [
       "desktop/colorformat",
+      "desktop/desktopentry",
       "desktop/icons/icontest",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
@@ -14125,6 +14128,20 @@
       "testing"
     ]
   },
+  "shell/service/launcher/rowid": {
+    "imports": [
+      "desktop/config"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "net/url",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "shell/service/launcher/search": {
     "imports": [
       "desktop/colorformat",
@@ -14171,6 +14188,7 @@
       "shell/service/launcher/answer",
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
+      "shell/service/launcher/rowid",
       "shell/service/mail",
       "shell/service/nightlight",
       "shell/service/notes",
@@ -14206,6 +14224,7 @@
       "image/png",
       "io",
       "io/fs",
+      "iter",
       "log",
       "maps",
       "math",
@@ -15306,6 +15325,7 @@
       "shell/service/launcher",
       "shell/service/launcher/answer",
       "shell/service/launcher/modes",
+      "shell/service/launcher/rowid",
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
       "shell/service/lyrics",
@@ -15772,6 +15792,7 @@
       "shell/service/launcher",
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
+      "shell/service/launcher/rowid",
       "shell/service/launcher/search",
       "shell/shell/quicklook",
       "ui/anim",
