@@ -392,8 +392,11 @@ flag changes and expunges arrive as they happen. The other folders are synced
 every `poll` and on `Sync`. A reconnect syncs incrementally: new UIDs since the
 last sync, flags changed since then (with CONDSTORE's `CHANGEDSINCE` when the
 server offers it, else the flags of every stored message), and the messages
-the server expunged. A folder whose UIDVALIDITY changed is emptied and fetched
-again.
+the server expunged. On a CONDSTORE server a folder whose `HIGHESTMODSEQ` has
+not moved since the last sync has no flags fetched at all. Expunges are found
+by a `UID SEARCH` over the stored UID range: QRESYNC's `VANISHED` is not used,
+since go-imap v2 can neither enable QRESYNC nor read a `VANISHED` response. A
+folder whose UIDVALIDITY changed is emptied and fetched again.
 
 A dropped connection is retried after 2 s, doubling up to 5 minutes, for 20
 attempts; then the account stays offline until `Sync`. Every error names the
