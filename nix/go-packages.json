@@ -9733,6 +9733,7 @@
     ],
     "testExternal": [
       "image/color",
+      "image/draw",
       "image/png",
       "math/rand/v2",
       "net/mail",
