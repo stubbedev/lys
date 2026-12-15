@@ -3,9 +3,6 @@ package surface
 import (
 	"errors"
 	"fmt"
-	"image"
-
-	"golang.org/x/sys/unix"
 
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/region"
@@ -278,41 +275,7 @@ func (s *Surface) bufferID(st *server.Stream, r rebuilt) (wire.ObjectID, error) 
 	if err != nil {
 		return 0, fmt.Errorf("read the pixels of the buffer its client destroyed: %w", err)
 	}
-	return emitPixels(st, r.buffer.Size(), pix, stride)
-}
-
-func emitPixels(st *server.Stream, size image.Point, pix []byte, stride int) (_ wire.ObjectID, err error) {
-	fd, err := server.HandoverFile(0, pix)
-	if err != nil {
-		return 0, fmt.Errorf("the pixels of a destroyed buffer: %w", err)
-	}
-	defer func() { err = errors.Join(err, unix.Close(fd)) }()
-	shm, err := st.Global(sw.WlShmInterface)
-	if err != nil {
-		return 0, err
-	}
-	pool, id := st.Temp(), st.Temp()
-	e, err := st.Request(shm, sw.WlShmInterface, "create_pool")
-	if err != nil {
-		return 0, err
-	}
-	e.Object(pool)
-	e.FD(fd)
-	e.Int(int32(len(pix))) //nolint:gosec // a buffer's bytes fit the int32 its client gave
-	if err := e.End(); err != nil {
-		return 0, err
-	}
-	e, err = st.Request(pool, sw.WlShmPoolInterface, "create_buffer")
-	if err != nil {
-		return 0, err
-	}
-	e.Object(id)
-	e.Int(0)
-	e.Int(int32(size.X)) //nolint:gosec // a buffer's size came from int32 arguments
-	e.Int(int32(size.Y)) //nolint:gosec // a buffer's size came from int32 arguments
-	e.Int(int32(stride)) //nolint:gosec // a row of a buffer fits an int32
-	e.Uint(uint32(sw.WlShmFormatArgb8888))
-	return id, e.End()
+	return server.EmitPixels(st, r.buffer.Size(), pix, stride)
 }
 
 func (s *Surface) emitUncommitted(st *server.Stream) error {

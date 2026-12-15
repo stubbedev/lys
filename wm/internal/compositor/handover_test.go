@@ -550,3 +550,71 @@ func TestAnUpgradeRebuildsAnIconWhoseDestroyedBufferIDNowNamesAnotherBuffer(t *t
 		t.Fatalf("the next compositor rebuilt %d xdg_toplevels, want the one with the icon", toplevels)
 	}
 }
+
+func TestAnUpgradeKeepsAnIconsImageFromABufferItsClientDestroyed(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	base, err := cxdg.NewXdgWmBase(old.client, 6, pongs{})
+	must(t, err, old.registry.Bind(old.globals["xdg_wm_base"], base))
+	icons, err := cxti.NewXdgToplevelIconManagerV1(old.client, 1, iconSizesIgnored{})
+	must(t, err, old.registry.Bind(old.globals["xdg_toplevel_icon_manager_v1"], icons))
+	s, err := old.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	seen := &configures{}
+	xs, err := base.GetXdgSurface(acks{seen}, s)
+	must(t, err)
+	top, err := xs.GetToplevel(seen)
+	must(t, err, s.Commit())
+	const side, stride = 4, 4 * 4
+	mem, pool := old.pool(side * stride)
+	for i := range side * side {
+		copy(mem[i*4:], []byte{byte(i * 15), byte(255 - i*15), byte(i * 7), 0xff})
+	}
+	square, err := pool.CreateBuffer(&releases{}, 0, side, side, stride, cw.WlShmFormatArgb8888)
+	must(t, err)
+	icon, err := icons.CreateIcon()
+	must(t, err, icon.AddBuffer(square, 1), icons.SetIcon(top, icon), s.Commit(), icon.Destroy(), square.Destroy(), pool.Destroy())
+	old.roundtrip()
+	clear(mem)
+	var before, after []byte
+	var oldCount, oldHas, oldOK, newCount, newHas, newOK int
+	old.on(func() {
+		ts := old.comp.shell.Toplevels()
+		oldCount = len(ts)
+		if oldCount == 1 && ts[0].Icon() != nil {
+			oldHas = 1
+			if img, ok := ts[0].Icon().Best(side); ok {
+				oldOK = 1
+				before = slices.Clone(img.Image.Pix)
+			}
+		}
+	})
+	if oldCount != 1 || oldHas == 0 || oldOK == 0 {
+		t.Fatalf("the old compositor has %d toplevels and %d icons with %d images, want one with an icon image", oldCount, oldHas, oldOK)
+	}
+
+	next := old.handOver()
+	old.roundtrip()
+	next.on(func() {
+		ts := next.comp.shell.Toplevels()
+		newCount = len(ts)
+		if newCount == 1 && ts[0].Icon() != nil {
+			newHas = 1
+			if img, ok := ts[0].Icon().Best(side); ok {
+				newOK = 1
+				after = slices.Clone(img.Image.Pix)
+			}
+		}
+	})
+	if newCount != 1 || newHas == 0 || newOK == 0 {
+		t.Fatalf("the next compositor has %d toplevels and %d icons with %d images, want one with an icon image", newCount, newHas, newOK)
+	}
+	if !slices.Equal(after, before) {
+		t.Fatalf("the next compositor kept icon pixels %v, want %v", after, before)
+	}
+}

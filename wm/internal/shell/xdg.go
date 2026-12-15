@@ -118,6 +118,7 @@ func New(d *server.Display, l *loop.Loop, listener Listener, random io.Reader) (
 		return nil, err
 	}
 	d.OnPrepareHandover(sh.markRetiredRoles)
+	d.OnPrepareHandover(sh.prepareIcons)
 	if _, err := d.AddGlobal(swlr.ZwlrLayerShellV1Interface, layerShellVersion, sh.bindLayerShell); err != nil {
 		return nil, err
 	}

@@ -33,6 +33,7 @@ type keptFile struct {
 type bareArg struct {
 	id  wire.ObjectID
 	res wire.Resource
+	off int
 }
 
 type argRef struct {
@@ -99,7 +100,7 @@ func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m
 				if dep := j.records[target]; dep != nil {
 					msg.refs = append(msg.refs, argRef{off, dep})
 				} else {
-					msg.bare = append(msg.bare, bareArg{target, objects[target]})
+					msg.bare = append(msg.bare, bareArg{target, objects[target], off})
 				}
 			}
 		case wire.ArgNewID:

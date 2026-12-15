@@ -18,8 +18,9 @@ const iconVersion = 1
 var IconSizes = []int32{16, 32, 64}
 
 type IconImage struct {
-	Scale int
-	Image *image.RGBA
+	Scale  int
+	Image  *image.RGBA
+	source *sw.WlBuffer
 }
 
 func (i IconImage) Pixels() int {
@@ -94,8 +95,9 @@ func (m iconManager) SetIcon(_ *sxti.XdgToplevelIconManagerV1, top *sxdg.XdgTopl
 }
 
 type iconBuffer struct {
-	scale  int
-	buffer *shm.Buffer
+	scale    int
+	buffer   *shm.Buffer
+	resource *sw.WlBuffer
 }
 
 type iconBuilder struct {
@@ -139,12 +141,12 @@ func (b *iconBuilder) AddBuffer(obj *sxti.XdgToplevelIconV1, res *sw.WlBuffer, s
 		return obj.ProtocolError(sxti.XdgToplevelIconV1ErrorInvalidBuffer, "scale %d is below 1", scale)
 	}
 	server.OnDestroy(res, func() error {
-		if b.destroyed {
+		if b.destroyed || res.Base().ID().ServerSide() {
 			return nil
 		}
 		return obj.ProtocolError(sxti.XdgToplevelIconV1ErrorNoBuffer, "wl_buffer@%d was destroyed before its icon", res.Base().ID())
 	})
-	ib := iconBuffer{scale: int(scale), buffer: buf}
+	ib := iconBuffer{scale: int(scale), buffer: buf, resource: res}
 	b.buffers = slices.DeleteFunc(b.buffers, func(o iconBuffer) bool { return o.scale == ib.scale && o.buffer.Size() == buf.Size() })
 	b.buffers = append(b.buffers, ib)
 	return nil
@@ -169,10 +171,47 @@ func (b *iconBuilder) seal(serial *uint64) (*Icon, error) {
 		if err != nil {
 			return nil, fmt.Errorf("shell: read icon buffer: %w", err)
 		}
-		icon.Images = append(icon.Images, IconImage{Scale: ib.scale, Image: img})
+		icon.Images = append(icon.Images, IconImage{Scale: ib.scale, Image: img, source: ib.resource})
 	}
 	b.sealed = icon
 	return icon, nil
+}
+
+func (sh *Shell) prepareIcons(c *server.Client, st *server.Stream) error {
+	emitted := map[*sw.WlBuffer]wire.ObjectID{}
+	for _, t := range sh.toplevels {
+		if server.ClientOf(t.resource) != c {
+			continue
+		}
+		for _, icon := range []*Icon{t.icon, t.pendingIcon} {
+			if icon == nil {
+				continue
+			}
+			for _, img := range icon.Images {
+				if img.source == nil {
+					continue
+				}
+				if _, ok := emitted[img.source]; ok {
+					continue
+				}
+				id, err := server.EmitPixels(st, img.Image.Bounds().Size(), bgra(img.Image), img.Image.Stride)
+				if err != nil {
+					return fmt.Errorf("shell: rebuild the icon buffer: %w", err)
+				}
+				emitted[img.source] = id
+				st.ReplaceObject(img.source, id)
+			}
+		}
+	}
+	return nil
+}
+
+func bgra(img *image.RGBA) []byte {
+	pix := make([]byte, len(img.Pix))
+	for i := 0; i+3 < len(pix); i += 4 {
+		pix[i], pix[i+1], pix[i+2], pix[i+3] = img.Pix[i+2], img.Pix[i+1], img.Pix[i], img.Pix[i+3]
+	}
+	return pix
 }
 
 func maxKeptIconEdge() int {

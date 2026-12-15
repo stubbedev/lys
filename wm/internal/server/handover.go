@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"image"
 	"maps"
 	"slices"
 
@@ -66,6 +67,7 @@ type Stream struct {
 	bound    map[*wire.Interface]wire.ObjectID
 	inert    map[wire.ObjectID]struct{}
 	renames  map[*record]wire.ObjectID
+	replaced map[wire.Resource]wire.ObjectID
 	emitted  map[wire.ObjectID]bool
 }
 
@@ -171,6 +173,40 @@ func (d *Display) Resume() error {
 	return errors.Join(errs...)
 }
 
+func EmitPixels(st *Stream, size image.Point, pix []byte, stride int) (_ wire.ObjectID, err error) {
+	fd, err := HandoverFile(0, pix)
+	if err != nil {
+		return 0, fmt.Errorf("the pixels of a destroyed buffer: %w", err)
+	}
+	defer func() { err = errors.Join(err, unix.Close(fd)) }()
+	shm, err := st.Global(sw.WlShmInterface)
+	if err != nil {
+		return 0, err
+	}
+	pool, id := st.Temp(), st.Temp()
+	e, err := st.Request(shm, sw.WlShmInterface, "create_pool")
+	if err != nil {
+		return 0, err
+	}
+	e.Object(pool)
+	e.FD(fd)
+	e.Int(int32(len(pix))) //nolint:gosec // a buffer's bytes fit the int32 its client gave
+	if err := e.End(); err != nil {
+		return 0, err
+	}
+	e, err = st.Request(pool, sw.WlShmPoolInterface, "create_buffer")
+	if err != nil {
+		return 0, err
+	}
+	e.Object(id)
+	e.Int(0)
+	e.Int(int32(size.X)) //nolint:gosec // a buffer's size came from int32 arguments
+	e.Int(int32(size.Y)) //nolint:gosec // a buffer's size came from int32 arguments
+	e.Int(int32(stride)) //nolint:gosec // a row of a buffer fits an int32
+	e.Uint(uint32(sw.WlShmFormatArgb8888))
+	return id, e.End()
+}
+
 func EmitBuffers[B any](c *Client, st *Stream, emit func(b B, id wire.ObjectID) error) error {
 	for _, r := range c.Objects() {
 		res, ok := r.(*sw.WlBuffer)
@@ -248,6 +284,13 @@ func (s *Stream) MarkInert(r wire.Resource) {
 	s.inert[r.Base().ID()] = struct{}{}
 }
 
+func (s *Stream) ReplaceObject(old wire.Resource, id wire.ObjectID) {
+	if s.replaced == nil {
+		s.replaced = map[wire.Resource]wire.ObjectID{}
+	}
+	s.replaced[old] = id
+}
+
 func (j *journal) reachable() []*record {
 	seen := map[*record]bool{}
 	var visit func(*record)
@@ -311,12 +354,16 @@ func (s *Stream) journal() error {
 }
 
 func (s *Stream) message(m *retained) error {
+	data := slices.Clone(m.data)
 	for _, b := range m.bare {
+		if id, ok := s.replaced[b.res]; ok {
+			wire.SetObjectAt(data, b.off, id)
+			continue
+		}
 		if r, live := s.c.objects[b.id]; !live || r != b.res {
 			return nil
 		}
 	}
-	data := slices.Clone(m.data)
 	if id, ok := s.renames[m.target]; ok {
 		wire.SetObjectAt(data, 0, id)
 	}
@@ -407,7 +454,7 @@ func (d *Display) Snapshot(t *handover.FDs, skip func(*Client) bool) (*State, ma
 }
 
 func (c *Client) snapshot(t *handover.FDs) (ClientState, error) {
-	s := &Stream{c: c, conn: wire.NewRecorder(), next: wire.LastServerID, bound: map[*wire.Interface]wire.ObjectID{}, inert: map[wire.ObjectID]struct{}{}, renames: map[*record]wire.ObjectID{}, emitted: map[wire.ObjectID]bool{}}
+	s := &Stream{c: c, conn: wire.NewRecorder(), next: wire.LastServerID, bound: map[*wire.Interface]wire.ObjectID{}, inert: map[wire.ObjectID]struct{}{}, renames: map[*record]wire.ObjectID{}, replaced: map[wire.Resource]wire.ObjectID{}, emitted: map[wire.ObjectID]bool{}}
 	s.markInert()
 	for _, f := range c.display.prepare {
 		if err := f(c, s); err != nil {
