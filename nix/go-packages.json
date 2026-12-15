@@ -2057,6 +2057,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "reflect",
       "testing"
     ]
   },
@@ -8541,6 +8542,7 @@
       "errors"
     ],
     "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -14267,6 +14269,40 @@
     ],
     "testExternal": [
       "strings",
+      "testing"
+    ]
+  },
+  "shell/service/layouts": {
+    "imports": [
+      "desktop/desktopentry",
+      "desktop/identity",
+      "desktop/service/lyswm",
+      "lib/atomicfile",
+      "lib/wmipc",
+      "lib/xdg"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "math",
+      "os",
+      "path/filepath",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "reflect",
+      "strings",
+      "sync",
       "testing"
     ]
   },
