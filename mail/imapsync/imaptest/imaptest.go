@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,57 +31,58 @@ const (
 )
 
 type Server struct {
-	t      testing.TB
-	user   *imapmemserver.User
-	ln     net.Listener
-	mu     sync.Mutex
-	conns  []net.Conn
-	down   bool
-	dials  int
-	idling map[*watchedConn]bool
-	open   map[*watchedConn]bool
-	served int
-	tokens func(user, token string) bool
+	t        testing.TB
+	user     *imapmemserver.User
+	ln       net.Listener
+	offer    offer
+	mu       sync.Mutex
+	conns    []net.Conn
+	down     bool
+	dials    int
+	idling   map[*serverConn]bool
+	open     map[*serverConn]bool
+	served   int
+	commands []Command
+	tokens   func(user, token string) bool
 }
 
-type watchedConn struct {
-	net.Conn
-	s *Server
-	n int
+func (s *Server) idles(c *serverConn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.idling[c] = true
 }
 
-func (c *watchedConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	line := string(p[:n])
-	c.s.mu.Lock()
-	switch {
-	case strings.HasSuffix(line, " IDLE\r\n"):
-		c.s.idling[c] = true
-	case line == "DONE\r\n":
-		delete(c.s.idling, c)
-	}
-	if err != nil {
-		delete(c.s.idling, c)
-		delete(c.s.open, c)
-	}
-	c.s.mu.Unlock()
-	return n, err
+func (s *Server) wakes(c *serverConn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.idling, c)
 }
 
-func (c *watchedConn) Close() error {
-	c.s.mu.Lock()
-	delete(c.s.idling, c)
-	delete(c.s.open, c)
-	c.s.mu.Unlock()
-	return c.Conn.Close()
+func (s *Server) gone(c *serverConn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.idling, c)
+	delete(s.open, c)
 }
 
-type watchingListener struct {
+func (s *Server) record(cmd Command) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.commands = append(s.commands, cmd)
+}
+
+func (s *Server) Commands() []Command {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.commands)
+}
+
+type listener struct {
 	net.Listener
 	s *Server
 }
 
-func (l watchingListener) Accept() (net.Conn, error) {
+func (l listener) Accept() (net.Conn, error) {
 	c, err := l.Listener.Accept()
 	if err != nil {
 		return nil, err
@@ -88,12 +90,22 @@ func (l watchingListener) Accept() (net.Conn, error) {
 	l.s.mu.Lock()
 	defer l.s.mu.Unlock()
 	l.s.served++
-	w := &watchedConn{Conn: c, s: l.s, n: l.s.served}
-	l.s.open[w] = true
-	return w, nil
+	sc := newServerConn(c, l.s, l.s.served, l.s.offer.connection())
+	l.s.open[sc] = true
+	return sc, nil
 }
 
 func Start(t testing.TB, folders ...string) *Server {
+	t.Helper()
+	return start(t, func(*imapmemserver.User) offer { return plain{} }, folders)
+}
+
+func StartCondStore(t testing.TB, folders ...string) *Server {
+	t.Helper()
+	return start(t, func(u *imapmemserver.User) offer { return newCondStore(u) }, folders)
+}
+
+func start(t testing.TB, offered func(*imapmemserver.User) offer, folders []string) *Server {
 	t.Helper()
 	var s *Server
 	mem := imapmemserver.New()
@@ -106,12 +118,16 @@ func Start(t testing.TB, folders ...string) *Server {
 		}
 	}
 	srv := imapserver.New(&imapserver.Options{
-		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+		NewSession: func(conn *imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			sc, err := served(conn)
+			if err != nil {
+				return nil, nil, err
+			}
 			sess, ok := mem.NewSession().(imapserver.SessionIMAP4rev2)
 			if !ok {
 				return nil, nil, errors.New("imapmemserver's session lost its IMAP4rev2 methods")
 			}
-			return &tokenSession{SessionIMAP4rev2: &idleSession{SessionIMAP4rev2: sess, changes: changed}, s: s}, nil, nil
+			return &tokenSession{SessionIMAP4rev2: &idleSession{SessionIMAP4rev2: sc.ext.session(sess), changes: changed}, s: s}, nil, nil
 		},
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
 		InsecureAuth: true,
@@ -121,8 +137,8 @@ func Start(t testing.TB, folders ...string) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s = &Server{t: t, user: u, ln: ln, idling: map[*watchedConn]bool{}, open: map[*watchedConn]bool{}}
-	go func() { _ = srv.Serve(watchingListener{Listener: ln, s: s}) }()
+	s = &Server{t: t, user: u, ln: ln, offer: offered(u), idling: map[*serverConn]bool{}, open: map[*serverConn]bool{}}
+	go func() { _ = srv.Serve(listener{Listener: ln, s: s}) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return s
 }
