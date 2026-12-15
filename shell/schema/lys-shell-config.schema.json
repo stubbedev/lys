@@ -5208,7 +5208,7 @@
         },
         {
           "const": "window-positions",
-          "description": "Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout.",
+          "description": "Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps.",
           "type": "string"
         },
         {
@@ -5503,7 +5503,7 @@
         },
         {
           "const": "notes",
-          "description": "Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.",
+          "description": "Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.",
           "type": "string"
         },
         {

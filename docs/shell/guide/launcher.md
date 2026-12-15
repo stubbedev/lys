@@ -27,7 +27,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Applications | Desktop entries; desktop actions are in the actions panel. An app a [Focus session](#focus) blocks is not launched: the panel says for how long |
 | Current app | Before anything is typed, and from two typed letters, what the app in front when the panel opened offers. See [Suggestions](#suggestions) |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango; minimized windows too. See [Windows and workspaces](#windows-and-workspaces) |
-| Window positions | From two typed letters, halves, quarters, thirds, **Center**, **Almost Maximize**, **Maximize**, **Next Display** and **Restore Position** for the focused window, on lys-wm. See [Window positions](#window-positions) |
+| Window positions | From two typed letters, halves, quarters, thirds, **Center**, **Almost Maximize**, **Maximize**, **Next Display** and **Restore Position** for the focused window, and **Save Layout** and **Restore Layout** for the workspaces, on lys-wm. See [Window positions](#window-positions) |
 | Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder. The actions panel offers **Reveal in Files** and, on a file, **Open With…**. See [Drives, trash and projects](#drives-trash-and-projects) |
 | File contents | From three typed letters, the files under `launcher.search.content-roots` whose text holds every word typed, the lines that matched marked in the pane. See [Content search](#content-search) |
@@ -50,7 +50,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Translation | `tr de hello` translates through the configured LibreTranslate server on `Enter`, never while typing. Off until `launcher.search.translate.url` is set |
 | Selection | What `lys-shell launcher -show selection` offers for the primary selection. See [The selection](#the-selection) |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
-| Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text and laid out in the preview. See [Notes](#notes) |
+| Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text, laid out in the preview and opened in a floating window. See [Notes](#notes) |
 | Focus | `focus 45m` or `focus until 12:00`, optionally followed by a profile's name, starts a Focus session; from two typed letters, each profile's **Start Focus**, and **End Focus** while one runs. See [Focus](#focus) |
 | System | Lock, **Switch User**, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
 | System information | `system`, `cpu`, `memory`, `disk` or `uptime`: the machine's load in the pane, and **Kill Process…**. See [Weather, world clock and system](#weather-world-clock-and-system) |
@@ -238,7 +238,18 @@ A script command takes the selection with an argument of kind `selection` as its
 
 ## Notes
 
-`note call the bank about the card` saves a note; **New Note** (from two typed letters) takes one typed in its own level and saves it on Enter. Each note is a Markdown file in `$XDG_DATA_HOME/lys-shell/notes/`, named by when it was made and written atomically, so the folder can be synced or edited elsewhere. From two typed letters the notes are listed, the one changed last first, titled by their first line and found by their text; the preview lays a note out as Markdown. The actions panel offers **Open** (in the default app for Markdown), **Copy Text** and **Delete Note** (`Ctrl+Backspace`). A note deleted or moved since it was listed says so.
+`note call the bank about the card` saves a note; **New Note** (from two typed letters) takes one typed in its own level and saves it on Enter. Each note is a Markdown file in `$XDG_DATA_HOME/lys-shell/notes/`, named by when it was made and written atomically, so the folder can be synced or edited elsewhere. From two typed letters the notes are listed, the one changed last first, titled by their first line and found by their text; the preview lays a note out as Markdown. The actions panel offers **Open Note Window**, **Open** (in the default app for Markdown), **Copy Text** and **Delete Note** (`Ctrl+Backspace`). A note deleted or moved since it was listed says so.
+
+**Open Note Window** edits the note in place in a small window of its own, which lys-wm floats and pins to every workspace of its output and opens where the last note window closed (a `rules` entry for the app ID `dev.stubbe.lys.Note` overrides either; see the [lys-wm rules](/wm/config)). Each note has one window: opening a note that is open brings its window to the front. The text saves atomically half a second after the last edit and as the window closes; a save that fails, or a note deleted meanwhile, says so under the text, and a deleted note is not made again. Escape closes the window. The Markdown shortcuts:
+
+| Key | Does |
+| --- | --- |
+| `Ctrl+B` | Bold: `**` around the selection, or off it |
+| `Ctrl+I` | Italic: `_` around the selection, or off it |
+| `Ctrl+Shift+X` | Strikethrough: `~~` around the selection, or off it |
+| `Ctrl+E` | Inline code: `` ` `` around the selection, or off it |
+| `Ctrl+K` | A link: the selection its text, the caret where the target goes |
+| `Enter` in a list item | The next item: the same bullet, the number one on, a task unticked; on an empty item, the list's end |
 
 ## Suggestions
 
@@ -344,6 +355,8 @@ The Workspaces source lists the open workspaces of lys-wm, Hyprland, Sway and Ni
 ## Window positions
 
 From two typed letters the Window Positions source offers, for the focused window: **Left Half**, **Right Half**, **Top Half**, **Bottom Half**, the four quarters, **Left Third**, **Center Third**, **Right Third**, **Left Two Thirds**, **Right Two Thirds**, **Center**, **Almost Maximize** (nine tenths of the output, centered), **Maximize**, **Next Display** and **Restore Position**. A floating window is placed inside the gaps with lys-wm's [`place`](/wm/actions) and moved with `movetooutput next`. A tiled window moves in its layout where lys-wm has a move for it: the halves `move` it, **Center** centers its column, **Almost Maximize** and **Maximize** maximize it; the quarters and thirds float it there, and **Restore Position** puts it back in the layout. With no window focused, the row says so. The source is offered on lys-wm only: the other compositors' IPC moves no window to a fraction of the output.
+
+**Save Layout** records each workspace's layout as lys-wm reports it: its output, its tiled tree and its floating windows' places, each window by its app ID, in `$XDG_STATE_HOME/lys-shell/layout.json`, replacing the layout saved before. A window naming no app is left out, and the footer says how many. While a layout is saved, **Restore Layout** lays it out again: running windows of the recorded apps move into place at once, an app missing a window is opened from its desktop entry, and each window it opens is placed as it appears, waiting up to 30 seconds per app. Workspaces of an output that is gone go to the primary output. Restoring twice leaves the same arrangement. The footer says how many windows were placed, which apps were opened, which outputs' workspaces moved, and what was left out: an app not installed, an app that did not open its windows in time, a workspace lys-wm refused. Both rows are offered on lys-wm only.
 
 ## Keybindings
 

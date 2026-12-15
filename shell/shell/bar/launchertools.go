@@ -13,7 +13,6 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
-	"github.com/stubbedev/lys/shell/service/notes"
 	"github.com/stubbedev/lys/shell/service/timers"
 )
 
@@ -68,17 +67,6 @@ func newLauncherTimers(env xdg.Env, clock timeclock.Clock) *timers.Service {
 		return timers.New(clock, desktopNotifier{}, nil)
 	}
 	return timers.New(clock, desktopNotifier{}, timers.NewFileStore(filepath.Join(dir, timers.RemindersFileName)))
-}
-
-// newNotes keeps the launcher's notes in the data directory env names;
-// without one the launcher keeps none.
-func newNotes(env xdg.Env, now func() time.Time) search.NoteStore {
-	dir, ok := env.DataDir(identity.Name)
-	if !ok {
-		log.Print("launcher: no data directory: notes are unavailable")
-		return nil
-	}
-	return notes.New(filepath.Join(dir, notes.DirName), now)
 }
 
 // newCalculations keeps the calculator's answers in the state directory

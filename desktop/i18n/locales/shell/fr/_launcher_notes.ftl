@@ -6,3 +6,6 @@ launcher-note-untitled = Note sans titre
 launcher-note-placeholder = Écrire une note en Markdown
 launcher-note-gone = « { $note } » n’existe plus
 launcher-action-delete-note = Supprimer la note
+launcher-action-open-note-window = Ouvrir la note dans une fenêtre
+note-window-not-saved = Non enregistrée
+note-window-gone = La note n’est plus là ; non enregistrée

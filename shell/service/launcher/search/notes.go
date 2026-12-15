@@ -19,6 +19,13 @@ type NoteStore interface {
 	Delete(path string) error
 }
 
+// NoteWindows opens a note in a floating window of its own, or brings
+// the window it is open in to the front (the shell's note windows): Show
+// returns once it has, notes.ErrGone for a note no longer on disk.
+type NoteWindows interface {
+	Show(ctx context.Context, path string) error
+}
+
 // noteWord starts a note: `note call the bank`.
 const noteWord = "note "
 
@@ -72,15 +79,20 @@ func saveNote(store NoteStore, text string) Outcome {
 }
 
 // Notes lists the notes from two typed letters, found by their text and
-// laid out in the preview, with New Note to write one: Open, Copy Text
-// and Delete. It reads the notes once as the panel opens.
+// laid out in the preview, with New Note to write one: Open Note Window
+// where the shell has note windows, Open, Copy Text and Delete. It reads
+// the notes once as the panel opens.
 type Notes struct {
-	store NoteStore
-	env   Env
+	store   NoteStore
+	env     Env
+	windows NoteWindows
 }
 
-// NewNotes lists store's notes, opened through env.
-func NewNotes(store NoteStore, env Env) *Notes { return &Notes{store: store, env: env} }
+// NewNotes lists store's notes, opened through env, and in windows of
+// their own through windows (nil offers none).
+func NewNotes(store NoteStore, env Env, windows NoteWindows) *Notes {
+	return &Notes{store: store, env: env, windows: windows}
+}
 
 // Spec implements Provider.
 func (*Notes) Spec() Spec { return Spec{Section: SectionNotes, MinQuery: 2} }
@@ -153,25 +165,34 @@ func noteFailed(note notes.Note, err error) Outcome {
 }
 
 func (n *Notes) noteActions(note notes.Note) []Action {
-	return []Action{
-		{Title: i18n.T("launcher-action-open"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+	actions := make([]Action, 0, 4)
+	if n.windows != nil {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-open-note-window"), Icon: "ld-app-window-symbolic", Run: func(ctx context.Context) Outcome {
+			if err := n.windows.Show(ctx, note.Path); err != nil {
+				return noteFailed(note, err)
+			}
+			return Close{}
+		}})
+	}
+	return append(actions,
+		Action{Title: i18n.T("launcher-action-open"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
 			if _, err := n.store.Read(note.Path); err != nil {
 				return noteFailed(note, err)
 			}
 			return n.env.open(note.Title, note.Path)
 		}},
-		{Title: i18n.T("launcher-action-copy-text"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-copy-text"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
 			current, err := n.store.Read(note.Path)
 			if err != nil {
 				return noteFailed(note, err)
 			}
 			return Copy{Text: current.Text}
 		}},
-		{Title: i18n.T("launcher-action-delete-note"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-delete-note"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 			if err := n.store.Delete(note.Path); err != nil {
 				return noteFailed(note, err)
 			}
 			return Reload{}
 		}},
-	}
+	)
 }

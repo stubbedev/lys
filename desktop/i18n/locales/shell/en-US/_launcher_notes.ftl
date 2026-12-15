@@ -6,3 +6,6 @@ launcher-note-untitled = Untitled note
 launcher-note-placeholder = Write a note in Markdown
 launcher-note-gone = “{ $note }” is no longer there
 launcher-action-delete-note = Delete Note
+launcher-action-open-note-window = Open Note Window
+note-window-not-saved = Not saved
+note-window-gone = The note is no longer there; not saved

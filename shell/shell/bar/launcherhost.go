@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
@@ -34,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
+	"github.com/stubbedev/lys/shell/service/layouts"
 	"github.com/stubbedev/lys/shell/service/timers"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/weather"
@@ -148,12 +150,14 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
 		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
-		notes: newNotes(xdg.Env(ctx.Getenv), ui.clock.Now), scriptLines: search.NewScriptLines(),
-		languages: &languageShelves{env: xdg.Env(ctx.Getenv), home: ui.home}, translation: &http.Client{},
+		notes:       newLauncherNotes(xdg.Env(ctx.Getenv), ui.clock.Now, noteWindowDeps{app: application, after: deps.After, font: font}),
+		scriptLines: search.NewScriptLines(),
+		languages:   &languageShelves{env: xdg.Env(ctx.Getenv), home: ui.home}, translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 		outputs:    &launcherOutputs{compositor: ctx.Compositor}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home,
+		layouts: newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
 	}
 	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
@@ -219,10 +223,11 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		controls := controlSourcesOf(ctx)
 		controls.wallpaper = extras.openWallpapers
 		controls.airplane = extras.radios
+		terminal := engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv)
 		d := search.Deps{
 			Getenv:          ctx.Getenv,
 			Now:             extras.now,
-			Env:             search.RealEnv(ctx.Spawner, ctx.Apps.Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
+			Env:             search.RealEnv(ctx.Spawner, ctx.Apps.Wait, terminal, ctx.RunPower),
 			Compositor:      extras.compositor,
 			Browser:         extras.browser,
 			Toggles:         controls.toggles,
@@ -268,7 +273,14 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		}
 		d.Network = networkDepsOf(ctx, extras.public)
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
-		d.Notes = extras.notes
+		if extras.notes != nil {
+			d.Notes, d.NoteWindows = extras.notes.store, extras.notes.windows
+		}
+		if extras.layouts != nil {
+			d.LayoutKeeper = extras.layouts.keeper(layouts.DesktopLauncher{
+				Dirs: d.ApplicationDirs, Locales: libi18n.LocalesOf(libi18n.Languages(ctx.Getenv)), Context: engine.AppContext(ctx.Spawner, terminal, ""),
+			})
+		}
 		d.Spellers = extras.languages.spellersFor(cfg.Launcher.Search.SpellingLanguages, ctx.Getenv)
 		d.Definitions = extras.languages.definitionBooks
 		if t := translatorFor(cfg.Launcher.Search.Translate, extras.translation); t != nil {
@@ -338,11 +350,12 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // picker (nil without one), the kill switches Airplane Mode flips, the
 // public address lookup and the trash (each nil without one), the
 // launcher's timers, the calculator history (nil without a state
-// directory), the notes (nil without a data directory), Switch User (nil without lys-login), the machine the
+// directory), the notes and their windows (nil without a data directory), Switch User (nil without lys-login), the machine the
 // System answer reads, and the keyring and the vault the passwords and
 // codes are read from (nil without a session bus), and the outputs
 // the Displays source changes with the change of them waiting to be kept,
-// the content index the content sources read, and the home directory.
+// the content index the content sources read, the home directory, and
+// where Save Layout keeps lys-wm's layout (nil off lys-wm).
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -357,7 +370,7 @@ type panelExtras struct {
 	trash          search.Trash
 	timers         *timers.Service
 	calculations   search.CalculatorHistory
-	notes          search.NoteStore
+	notes          *launcherNotes
 	switchUser     func(ctx context.Context) error
 	machine        *search.Machine
 	keyring        search.Keyring
@@ -369,6 +382,7 @@ type panelExtras struct {
 	displayChanges *search.DisplayChanges
 	content        *launcherContent
 	home           string
+	layouts        *launcherLayouts
 }
 
 // close lets go of the connections and the index the panel kept.

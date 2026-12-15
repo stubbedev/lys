@@ -405,7 +405,7 @@ const (
 	SearchApps LauncherSearchProvider = "apps"
 	// Open windows to jump to, move, float, fullscreen, minimize and restore.
 	SearchWindows LauncherSearchProvider = "windows"
-	// Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout.
+	// Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps.
 	SearchWindowPositions LauncherSearchProvider = "window-positions"
 	// What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first.
 	SearchFocusedApp LauncherSearchProvider = "focused-app"
@@ -515,7 +515,7 @@ const (
 	SearchTranslate LauncherSearchProvider = "translate"
 	// What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.
 	SearchSelection LauncherSearchProvider = "selection"
-	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.
+	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.
 	SearchNotes LauncherSearchProvider = "notes"
 	// Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early.
 	SearchFocus LauncherSearchProvider = "focus"

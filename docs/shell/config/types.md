@@ -949,7 +949,7 @@ A source of rows in the search panel.
 | `"apps"` | Desktop entries, with their actions. |
 | `"focused-app"` | What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first. |
 | `"windows"` | Open windows to jump to, move, float, fullscreen, minimize and restore. |
-| `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout. |
+| `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout, and Save Layout and Restore Layout keep and bring back the workspaces with their apps. |
 | `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
 | `"files"` | Recent files and the file index. |
 | `"file-contents"` | From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview. |
@@ -1008,7 +1008,7 @@ A source of rows in the search panel.
 | `"translate"` | `tr de hello` translates through the `translate` server, the text sent only on Enter. |
 | `"selection"` | What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
-| `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview. |
+| `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place. |
 | `"focus"` | Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early. |
 | `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |
 | `"media"` | Play, pause and skip on the active media player. |

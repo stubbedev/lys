@@ -125,6 +125,12 @@ type Deps struct {
 	FileOps FileOps
 	// Notes keeps the Markdown notes; nil offers none.
 	Notes NoteStore
+	// NoteWindows opens a note in a floating window of its own; nil
+	// offers no Open Note Window.
+	NoteWindows NoteWindows
+	// LayoutKeeper saves the layout of lys-wm's workspaces and restores
+	// it; nil offers neither, as every compositor but lys-wm does.
+	LayoutKeeper LayoutKeeper
 	// Calendar is the configured calendars' events; nil offers none.
 	Calendar CalendarEvents
 	// Captures is where screenshots and recordings are saved; no
@@ -209,9 +215,12 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			r.add(p, make())
 		}
 	}
+	installed := func() AppFinder {
+		return InstalledApps(d.ApplicationDirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))
+	}
 	if has(config.SearchFocusedApp) && d.Compositor.Windows != nil {
 		r.add(config.SearchFocusedApp, NewFocusedApp(FocusedAppDeps{
-			Windows: d.Compositor.Windows, Find: InstalledApps(d.ApplicationDirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv))), Tray: d.Tray, Env: d.Env,
+			Windows: d.Compositor.Windows, Find: installed(), Tray: d.Tray, Env: d.Env,
 		}))
 	}
 	var focusCheck FocusCheck
@@ -270,7 +279,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchTimers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
-		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env))
+		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env, d.NoteWindows))
 	}
 	var send SendByMail
 	if has(config.SearchMail) && d.Mail != nil {
@@ -301,6 +310,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Compositor.Windows) })
 	if has(config.SearchWindowPositions) && d.Compositor.Positions != nil {
 		r.add(config.SearchWindowPositions, NewWindowPositions(d.Compositor.Positions))
+	}
+	if has(config.SearchWindowPositions) && d.LayoutKeeper != nil {
+		r.add(config.SearchWindowPositions, NewWorkspaceLayouts(d.LayoutKeeper, installed()))
 	}
 	add(config.SearchWorkspaces, func() Provider { return NewWorkspaces(d.Compositor.Workspaces) })
 	add(config.SearchKeybindings, func() Provider { return NewKeybindings(d.Compositor.Keybindings) })
