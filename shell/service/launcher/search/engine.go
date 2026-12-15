@@ -109,6 +109,8 @@ type Frame struct {
 	CanSubmit bool
 	// SubmitTyped makes Enter call Submit with the typed text.
 	SubmitTyped bool
+	// Multiline lets Shift+Enter insert a newline in the field.
+	Multiline bool
 	// Query is the text these rows answer.
 	Query string
 	// QuerySeq is the last edit of the field the engine had seen. A panel
@@ -903,7 +905,7 @@ func (e *Engine) frame(o frameOpts) {
 	box.frame = Frame{
 		Depth: len(e.stack) - 1, Title: st.level.Title, Scope: st.scopeTitle(), Placeholder: st.level.Placeholder, Message: st.level.Message,
 		Mask: st.level.Mask, SubmitTitle: st.level.SubmitTitle, CanSubmit: st.level.Submit != nil,
-		SubmitTyped: st.level.SubmitTyped, QuickAI: st.level.QuickAI != nil,
+		SubmitTyped: st.level.SubmitTyped, Multiline: st.level.Multiline, QuickAI: st.level.QuickAI != nil,
 		Query: st.query, QuerySeq: e.seq, SetField: o.setField, Field: st.query, Late: o.late, Rows: rows,
 	}
 	e.deliver(box.run)
@@ -960,6 +962,10 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			continue
 		}
 		if _, ok := providerAs[Fallback](c.prov); ok {
+			continue
+		}
+		if _, ok := providerAs[Unfiltered](c.prov); ok {
+			e.queried(c)
 			continue
 		}
 		spec := c.spec

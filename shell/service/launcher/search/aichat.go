@@ -31,9 +31,13 @@ const (
 	aiChatKeywordsMax = 1024
 	aiChatTitleMax    = 80
 	aiMaxToolRounds   = 8
+	aiNewChatEntryID  = "ai-new-chat"
 )
 
-var errAIChatGone = errors.New("the AI chat is no longer stored")
+var (
+	errAIChatGone   = errors.New("the AI chat is no longer stored")
+	errAINoProvider = errors.New("no AI provider is configured")
+)
 
 const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
 
@@ -42,10 +46,21 @@ func AIKeyAttributes(provider string) map[string]string {
 	return map[string]string{"xdg:schema": aiKeySchema, "provider": provider}
 }
 
+// AIChatToolCall is a tool call stored in an AI chat's transcript.
+type AIChatToolCall struct {
+	ID        string          `json:"id,omitempty"`
+	Name      string          `json:"name,omitempty"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
 // AIChatMessage is one message in a stored AI chat.
 type AIChatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string           `json:"role"`
+	Content    string           `json:"content"`
+	ToolCalls  []AIChatToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
+	Name       string           `json:"name,omitempty"`
+	Stopped    bool             `json:"stopped,omitempty"`
 }
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
@@ -53,6 +68,7 @@ type AIChat struct {
 	ID       string          `json:"id"`
 	Title    string          `json:"title"`
 	Provider string          `json:"provider,omitempty"`
+	Model    string          `json:"model,omitempty"`
 	Created  time.Time       `json:"created"`
 	Updated  time.Time       `json:"updated"`
 	Messages []AIChatMessage `json:"messages"`
@@ -142,7 +158,15 @@ func (s *FileAIChatStore) saveLocked() error {
 }
 
 func cloneChat(chat AIChat) AIChat {
-	chat.Messages = slices.Clone(chat.Messages)
+	messages := chat.Messages
+	chat.Messages = make([]AIChatMessage, len(messages))
+	for i, m := range messages {
+		m.ToolCalls = slices.Clone(m.ToolCalls)
+		for j := range m.ToolCalls {
+			m.ToolCalls[j].Arguments = slices.Clone(m.ToolCalls[j].Arguments)
+		}
+		chat.Messages[i] = m
+	}
 	return chat
 }
 
@@ -362,8 +386,27 @@ func renderTranscript(chat AIChat, pending string) string {
 			role = i18n.T("launcher-ai-role-you")
 		case "assistant":
 			role = i18n.T("launcher-ai-role-ai")
+		case "tool":
+			if m.Name != "" {
+				role = i18n.T("launcher-ai-role-tool-named", i18n.Str("name", m.Name))
+			} else {
+				role = i18n.T("launcher-ai-role-tool")
+			}
+		case "error":
+			role = i18n.T("launcher-ai-role-error")
 		}
-		fmt.Fprintf(&b, "%s: %s\n\n", role, m.Content)
+		fmt.Fprintf(&b, "%s: %s", role, m.Content)
+		for _, c := range m.ToolCalls {
+			args := strings.TrimSpace(string(c.Arguments))
+			if args == "" {
+				args = "{}"
+			}
+			fmt.Fprintf(&b, "\n  → %s %s", c.Name, args)
+		}
+		if m.Stopped {
+			fmt.Fprintf(&b, "\n%s", i18n.T("launcher-ai-stopped"))
+		}
+		b.WriteString("\n\n")
 	}
 	if pending != "" {
 		fmt.Fprintf(&b, "%s: %s", i18n.T("launcher-ai-role-ai"), pending)
@@ -372,16 +415,31 @@ func renderTranscript(chat AIChat, pending string) string {
 }
 
 func chatMessages(chat AIChat) []AIMessage {
-	out := make([]AIMessage, len(chat.Messages))
-	for i, m := range chat.Messages {
-		out[i] = AIMessage{Role: m.Role, Content: m.Content}
+	out := make([]AIMessage, 0, len(chat.Messages))
+	for _, m := range chat.Messages {
+		switch m.Role {
+		case "user", "assistant", "tool":
+		default:
+			continue
+		}
+		if m.Role == "assistant" && m.Content == "" && len(m.ToolCalls) == 0 {
+			continue
+		}
+		msg := AIMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name}
+		if len(m.ToolCalls) > 0 {
+			msg.ToolCalls = make([]AIToolCall, len(m.ToolCalls))
+			for i, c := range m.ToolCalls {
+				msg.ToolCalls[i] = AIToolCall{ID: c.ID, Name: c.Name, Arguments: slices.Clone(c.Arguments)}
+			}
+		}
+		out = append(out, msg)
 	}
 	return out
 }
 
 func lastAssistant(chat AIChat) string {
 	for _, m := range slices.Backward(chat.Messages) {
-		if m.Role == "assistant" {
+		if m.Role == "assistant" && m.Content != "" {
 			return m.Content
 		}
 	}
@@ -471,16 +529,25 @@ type aiChatSession struct {
 	chat     AIChat
 	running  bool
 	wait     chan struct{}
+	cancel   context.CancelFunc
+	stopped  bool
 }
 
 func (s *aiChatSession) providerLabel() string {
-	if s.provider == nil {
+	name, model := "", ""
+	if s.provider != nil {
+		name, model = s.provider.name, s.provider.model
+	}
+	if name == "" {
+		name, model = s.chat.Provider, s.chat.Model
+	}
+	if name == "" {
 		return i18n.T("launcher-ai-unknown-provider")
 	}
-	if s.provider.model == "" {
-		return s.provider.name
+	if model == "" {
+		return name
 	}
-	return s.provider.name + " · " + s.provider.model
+	return name + " · " + model
 }
 
 func (s *aiChatSession) pendingLocked() bool {
@@ -490,10 +557,26 @@ func (s *aiChatSession) pendingLocked() bool {
 	return s.chat.Messages[len(s.chat.Messages)-1].Role == "user"
 }
 
+func (s *aiChatSession) active() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running || s.pendingLocked()
+}
+
 func (s *aiChatSession) snapshot() AIChat {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return cloneChat(s.chat)
+}
+
+func (s *aiChatSession) save(chat AIChat) { s.ai.saveChat(chat) }
+
+func (s *aiChatSession) finishPartialLocked(content string, stopped bool) {
+	if !s.pendingLocked() {
+		return
+	}
+	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "assistant", Content: content, Stopped: stopped})
+	s.chat.Updated = s.ai.now().UTC()
 }
 
 func (s *aiChatSession) ask(text string) Outcome {
@@ -501,21 +584,30 @@ func (s *aiChatSession) ask(text string) Outcome {
 	if text == "" {
 		return Stay{}
 	}
+	if s.provider == nil {
+		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+	}
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return Stay{Message: i18n.T("launcher-ai-busy")}
 	}
+	now := s.ai.now().UTC()
+	if s.chat.ID == "" {
+		s.chat.ID = s.ai.newChatID(now)
+	}
+	if s.chat.Created.IsZero() {
+		s.chat.Created = now
+	}
+	s.chat.Provider, s.chat.Model = s.provider.name, s.provider.model
 	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "user", Content: text})
 	if s.chat.Title == "" {
 		s.chat.Title = chatTitle(text)
 	}
-	s.chat.Updated = s.ai.now().UTC()
+	s.chat.Updated = now
 	chat := cloneChat(s.chat)
 	s.mu.Unlock()
-	if err := s.ai.chats.Save(chat); err != nil {
-		log.Printf("launcher: save AI chat: %v", err)
-	}
+	s.save(chat)
 	return Replace{Level: s.level()}
 }
 
@@ -541,33 +633,61 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			}
 		}
 		snap := cloneChat(s.chat)
+		turnCtx, cancel := context.WithCancel(ctx)
 		wait := make(chan struct{})
-		s.running, s.wait = true, wait
+		s.running, s.wait, s.cancel, s.stopped = true, wait, cancel, false
 		s.mu.Unlock()
 
-		result, err := s.ai.converse(ctx, s.provider, chatMessages(snap), func(answer string) {
+		var streamed string
+		result, err := s.ai.converse(turnCtx, s.provider, chatMessages(snap), func(answer string) {
+			streamed = answer
 			if show != nil {
 				show(renderTranscript(snap, answer))
 			}
 		})
+		cancel()
 
 		s.mu.Lock()
 		if s.running && s.wait == wait {
-			s.running, s.wait = false, nil
+			s.running, s.wait, s.cancel = false, nil, nil
 			close(wait)
 		}
-		if err != nil {
-			if ctx.Err() != nil {
-				s.mu.Unlock()
-				return ctx.Err()
+		stopped := s.stopped
+		s.stopped = false
+		if err != nil && ctx.Err() != nil {
+			if stopped || streamed != "" {
+				s.finishPartialLocked(streamed, true)
 			}
-			log.Printf("launcher: AI request: %v", err)
-			current := renderTranscript(s.chat, "")
+			chat := cloneChat(s.chat)
 			s.mu.Unlock()
+			s.save(chat)
+			return ctx.Err()
+		}
+		if err != nil && stopped {
+			s.finishPartialLocked(streamed, true)
+			chat := cloneChat(s.chat)
+			final := renderTranscript(s.chat, "")
+			s.mu.Unlock()
+			s.save(chat)
 			if show != nil {
-				show(current + "\n\n" + i18n.T("launcher-ai-request-failed"))
+				show(final)
 			}
-			return err
+			return nil
+		}
+		if err != nil {
+			log.Printf("launcher: AI request: %v", err)
+			if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
+				s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "error", Content: aiChatErrorText(err)})
+				s.chat.Updated = s.ai.now().UTC()
+			}
+			chat := cloneChat(s.chat)
+			final := renderTranscript(s.chat, "")
+			s.mu.Unlock()
+			s.save(chat)
+			if show != nil {
+				show(final)
+			}
+			return nil
 		}
 		if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
 			s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "assistant", Content: result})
@@ -576,14 +696,45 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 		chat := cloneChat(s.chat)
 		final := renderTranscript(s.chat, "")
 		s.mu.Unlock()
-		if serr := s.ai.chats.Save(chat); serr != nil {
-			log.Printf("launcher: save AI chat: %v", serr)
-		}
+		s.save(chat)
 		if show != nil {
 			show(final)
 		}
 		return nil
 	}
+}
+
+func aiChatErrorText(err error) string {
+	msg := err.Error()
+	switch {
+	case errors.Is(err, errAINoProvider), strings.Contains(strings.ToLower(msg), "no ai provider"):
+		return i18n.T("launcher-ai-no-provider")
+	case errors.Is(err, context.DeadlineExceeded):
+		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-timeout")
+	case strings.Contains(strings.ToLower(msg), "api key"), strings.Contains(strings.ToLower(msg), "secret service"):
+		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-key-missing")
+	default:
+		return i18n.T("launcher-ai-request-failed")
+	}
+}
+
+func (s *aiChatSession) stop() Outcome {
+	s.mu.Lock()
+	if s.running && s.cancel != nil {
+		s.stopped = true
+		s.cancel()
+		s.mu.Unlock()
+		return Return{}
+	}
+	if s.pendingLocked() {
+		s.finishPartialLocked("", true)
+		chat := cloneChat(s.chat)
+		s.mu.Unlock()
+		s.save(chat)
+		return Return{}
+	}
+	s.mu.Unlock()
+	return Stay{}
 }
 
 func (s *aiChatSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {
@@ -609,6 +760,7 @@ func (s *aiChatSession) level() *Level {
 		Placeholder: i18n.T("launcher-ai-chat-placeholder"),
 		SubmitTitle: i18n.T("launcher-action-send"),
 		SubmitTyped: true,
+		Multiline:   true,
 		Submit: func(_ context.Context, text string) Outcome {
 			return s.ask(text)
 		},
@@ -624,13 +776,19 @@ func (*aiChatLevel) Spec() Spec { return Spec{Section: SectionNone} }
 
 func (*aiChatLevel) Immediate() {}
 
+// Unfiltered implements Unfiltered: the transcript row stays while a message is typed.
+func (*aiChatLevel) Unfiltered() {}
+
 func (p *aiChatLevel) Load(_ context.Context, publish func([]Entry)) {
 	chat := p.s.snapshot()
 	title := chat.Title
 	if title == "" {
 		title = i18n.T("launcher-ai-untitled")
 	}
-	id := fmt.Sprintf("ai-answer:%s:%d", chat.ID, len(chat.Messages))
+	id := "ai-answer:" + chat.ID
+	if chat.ID == "" {
+		id = "ai-answer"
+	}
 	publish([]Entry{{
 		ID: id, Title: title, Subtitle: p.s.providerLabel(), Icon: iconAI,
 		Preview: launcher.Preview{Stream: func(ctx context.Context, show func(launcher.PreviewContent)) error {
@@ -646,32 +804,60 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 		return nil
 	}
 	s := d.s
+	var actions []Action
+	if s.active() {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-stop"), Icon: "ld-square-symbolic", Run: func(context.Context) Outcome {
+			return s.stop()
+		}})
+	}
 	answer := func(ctx context.Context) (string, error) { return s.answer(ctx) }
 	failure := func(err error) Outcome {
 		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
 	}
-	return []Action{
-		{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(ctx context.Context) Outcome {
+	return append(actions,
+		Action{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-replace-selection"), Icon: "ld-corner-down-left-symbolic", Run: func(ctx context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-replace-selection"), Icon: "ld-corner-down-left-symbolic", Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Type{Text: text}
 		}},
-		{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+		Action{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
 			text, err := answer(ctx)
 			if err != nil {
 				return failure(err)
 			}
 			return Copy{Text: text}
 		}},
+	)
+}
+
+// NewChat starts a chat level with a new stable chat ID.
+func (a *AI) NewChat() Outcome {
+	p := a.defaultProvider()
+	if p == nil {
+		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+	}
+	now := a.now().UTC()
+	chat := AIChat{ID: a.newChatID(now), Provider: p.name, Model: p.model, Created: now, Updated: now}
+	s := &aiChatSession{ai: a, provider: p, chat: chat}
+	return Push{Level: s.level()}
+}
+
+func (a *AI) newChatID(now time.Time) string {
+	return fmt.Sprintf("chat-%d-%d", now.UnixNano(), a.seq.Add(1))
+}
+
+func (a *AI) saveChat(chat AIChat) {
+	if err := a.chats.Save(chat); err != nil {
+		log.Printf("launcher: save AI chat: %v", err)
 	}
 }
 
@@ -683,16 +869,14 @@ func (a *AI) Ask(query string) Outcome {
 	}
 	p := a.defaultProvider()
 	if p == nil {
-		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errors.New("no AI provider is configured")}
+		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
 	}
 	now := a.now().UTC()
 	chat := AIChat{
-		ID: fmt.Sprintf("chat-%d-%d", now.UnixNano(), a.seq.Add(1)), Title: chatTitle(query), Provider: p.name,
+		ID: a.newChatID(now), Title: chatTitle(query), Provider: p.name, Model: p.model,
 		Created: now, Updated: now, Messages: []AIChatMessage{{Role: "user", Content: query}},
 	}
-	if err := a.chats.Save(chat); err != nil {
-		log.Printf("launcher: save AI chat: %v", err)
-	}
+	a.saveChat(chat)
 	s := &aiChatSession{ai: a, provider: p, chat: chat}
 	return Push{Level: s.level()}
 }
@@ -700,14 +884,32 @@ func (a *AI) Ask(query string) Outcome {
 // Spec implements Provider.
 func (a *AI) Spec() Spec { return Spec{Section: SectionAI, MinQuery: 2} }
 
-// Load implements Loader: stored chats matching the query.
+// Suggests implements Suggester: New Chat is offered before anything is typed.
+func (*AI) Suggests(e *Entry) bool { return e.ID == aiNewChatEntryID }
+
+func aiNewChatEntry(a *AI) Entry {
+	subtitle := a.defaultProviderName()
+	if subtitle != "" {
+		subtitle = i18n.T("launcher-ai-new-chat-subtitle", i18n.Str("provider", subtitle))
+	}
+	return Entry{
+		ID: aiNewChatEntryID, Learn: aiNewChatEntryID, Title: i18n.T("launcher-ai-new-chat"),
+		Subtitle: subtitle, Keywords: "chat new conversation ai start", Icon: iconAI, Data: aiNewChatRow{},
+	}
+}
+
+type aiNewChatRow struct{}
+
+// Load implements Loader: New Chat and stored chats matching the query.
 func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
+	entries := []Entry{aiNewChatEntry(a)}
 	chats, err := a.chats.List()
 	if err != nil {
 		logRead(ctx, "the AI chats", err)
+		publish(entries)
 		return
 	}
-	entries := make([]Entry, 0, len(chats))
+	entries = slices.Grow(entries, len(chats))
 	for _, chat := range chats {
 		title := chat.Title
 		if title == "" {
@@ -738,8 +940,13 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	publish(entries)
 }
 
-// Actions implements Actioner: open, copy and delete a stored chat.
+// Actions implements Actioner: open, copy and delete a stored chat, or start a new one.
 func (a *AI) Actions(e Entry) []Action {
+	if _, ok := e.Data.(aiNewChatRow); ok {
+		return []Action{{Title: i18n.T("launcher-action-new-chat"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
+			return a.NewChat()
+		}}}
+	}
 	chat, ok := e.Data.(AIChat)
 	if !ok {
 		return nil
@@ -756,7 +963,8 @@ func (a *AI) Actions(e Entry) []Action {
 		if !found {
 			return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
 		}
-		s := &aiChatSession{ai: a, provider: a.provider(current.Provider), chat: current}
+		p := a.provider(current.Provider)
+		s := &aiChatSession{ai: a, provider: p, chat: current}
 		return Push{Level: s.level()}
 	}}}
 	if answer := lastAssistant(chat); answer != "" {

@@ -386,6 +386,10 @@ type rowsKeeper interface {
 // returned, so a Sources keeps it.
 type Whole interface{ Whole() }
 
+// Unfiltered marks a provider whose rows are listed whatever the query,
+// never narrowed by it (a chat's answer row stays beside the input).
+type Unfiltered interface{ Unfiltered() }
+
 // Staged marks a provider whose Load publishes in stages, the last its
 // whole list: LoadStaged is that Load, reporting whether the session's
 // end cut it short. One that was not cut published its whole list even
@@ -487,6 +491,8 @@ type Level struct {
 	// SubmitTyped makes Enter with typed text call Submit even while a
 	// row is selected.
 	SubmitTyped bool
+	// Multiline lets Shift+Enter insert a newline in the field, for a chat.
+	Multiline bool
 	// QuickAI answers the typed query in a chat level; nil offers none.
 	QuickAI func(ctx context.Context, query string) Outcome
 	// Query is what the field starts with.

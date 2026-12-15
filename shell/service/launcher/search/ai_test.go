@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -27,9 +28,10 @@ func aiNow() time.Time {
 }
 
 type fakeAIProvider struct {
-	mu    sync.Mutex
-	calls []aiProviderCall
-	run   func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
+	mu     sync.Mutex
+	calls  []aiProviderCall
+	run    func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
+	runCtx func(ctx context.Context, call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
 }
 
 type aiProviderCall struct {
@@ -41,8 +43,11 @@ func (f *fakeAIProvider) stream(ctx context.Context, messages []AIMessage, tools
 	f.mu.Lock()
 	idx := len(f.calls)
 	f.calls = append(f.calls, aiProviderCall{messages: slices.Clone(messages), tools: slices.Clone(tools)})
-	run := f.run
+	run, runCtx := f.run, f.runCtx
 	f.mu.Unlock()
+	if runCtx != nil {
+		return runCtx(ctx, idx, messages, tools, emit)
+	}
 	if run != nil {
 		return run(idx, messages, tools, emit)
 	}
@@ -175,11 +180,15 @@ func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) 
 
 	reopened := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: NewAIChatStore(path, aiNow)})
 	chatRows := loaded(t, reopened)
-	if len(chatRows) != 1 || chatRows[0].Title != "hi there" || !strings.Contains(chatRows[0].Keywords, "hello world") {
+	if len(chatRows) != 2 || chatRows[0].Title != i18n.T("launcher-ai-new-chat") || chatRows[1].Title != "hi there" || !strings.Contains(chatRows[1].Keywords, "hello world") {
 		t.Fatalf("persisted chat rows %+v", chatRows)
 	}
+	chatRows = chatRows[1:]
 	if len(loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})) != 1 {
 		t.Error("the level lost its answer row")
+	}
+	if _, ok := actionTitled(t, reopened.Actions(loaded(t, reopened)[0]), i18n.T("launcher-action-new-chat")).Run(context.Background()).(Push); !ok {
+		t.Error("New Chat did not enter a chat level")
 	}
 	open := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open"))
 	if _, ok := open.Run(context.Background()).(Push); !ok {
@@ -192,7 +201,7 @@ func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) 
 	if _, ok := del.Run(context.Background()).(Reload); !ok {
 		t.Fatal("Delete Chat did not reload")
 	}
-	if rows := loaded(t, reopened); len(rows) != 0 {
+	if rows := loaded(t, reopened); len(rows) != 1 || rows[0].ID != aiNewChatEntryID {
 		t.Errorf("rows after Delete Chat %+v", rows)
 	}
 	gone := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open")).Run(context.Background())
@@ -545,4 +554,295 @@ func TestAIAndItsCommandsAreOnlySourcesWhenAProviderIsConfigured(t *testing.T) {
 	if rows := noAI.Fallbacks("explain this", nil, true); len(rows) != 0 {
 		t.Errorf("Ask AI fallback without AI offered %+v", rows)
 	}
+}
+
+func TestAINewChatEntersMultilineChatWithStableIDAndResumes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chats.json")
+	store := NewAIChatStore(path, aiNow)
+	provider := &fakeAIProvider{}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
+	rows := loaded(t, ai)
+	if len(rows) != 1 || rows[0].ID != aiNewChatEntryID || rows[0].Title != i18n.T("launcher-ai-new-chat") {
+		t.Fatalf("AI rows %+v, want New Chat", rows)
+	}
+	started, ok := actionTitled(t, ai.Actions(rows[0]), i18n.T("launcher-action-new-chat")).Run(context.Background()).(Push)
+	if !ok || started.Level == nil {
+		t.Fatalf("New Chat = %#v, want a chat level", started)
+	}
+	level := started.Level
+	if !level.Multiline || !level.SubmitTyped {
+		t.Errorf("chat level multiline %v, submit typed %v", level.Multiline, level.SubmitTyped)
+	}
+	if _, ok := level.Providers[0].(*aiChatLevel); !ok {
+		t.Fatalf("chat level provider = %T", level.Providers[0])
+	}
+	first, ok := level.Submit(context.Background(), "line one\nline two").(Replace)
+	if !ok || first.Level == nil {
+		t.Fatalf("first message = %#v, want the chat level replaced", first)
+	}
+	session := first.Level.Providers[0].(*aiChatLevel).s
+	previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	chats, err := store.List()
+	if err != nil || len(chats) != 1 {
+		t.Fatalf("chats after first message %+v, %v", chats, err)
+	}
+	id := chats[0].ID
+	if id == "" || chats[0].Messages[0].Content != "line one\nline two" || chats[0].Title != "line one" || chats[0].Model != "model-1" {
+		t.Fatalf("stored chat %+v", chats[0])
+	}
+	second, ok := first.Level.Submit(context.Background(), "follow up").(Replace)
+	if !ok || second.Level == nil {
+		t.Fatalf("second message = %#v, want the chat level replaced", second)
+	}
+	session = second.Level.Providers[0].(*aiChatLevel).s
+	previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	chats, err = store.List()
+	if err != nil || len(chats) != 1 || chats[0].ID != id || len(chats[0].Messages) != 4 {
+		t.Fatalf("chat after follow-up %+v, %v", chats, err)
+	}
+	if provider.callCount() != 2 {
+		t.Errorf("provider called %d times, want 2", provider.callCount())
+	}
+
+	reopened := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: NewAIChatStore(path, aiNow)})
+	chatRows := loaded(t, reopened)
+	var saved Entry
+	for _, row := range chatRows {
+		if row.ID == "ai-chat:"+id {
+			saved = row
+		}
+	}
+	if saved.ID == "" {
+		t.Fatalf("saved chat %s not listed in %+v", id, chatRows)
+	}
+	open, ok := actionTitled(t, reopened.Actions(saved), i18n.T("launcher-action-open")).Run(context.Background()).(Push)
+	if !ok || open.Level == nil {
+		t.Fatalf("Open = %#v, want a chat level", open)
+	}
+	resumed := open.Level.Providers[0].(*aiChatLevel).s
+	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: resumed})[0])
+	if len(updates) != 1 || !strings.Contains(updates[0], "line one") || !strings.Contains(updates[0], "follow up") {
+		t.Errorf("resumed transcript %q", updates)
+	}
+	if provider.callCount() != 2 {
+		t.Errorf("resuming sent %d provider calls, want none more than 2", provider.callCount())
+	}
+	next, ok := open.Level.Submit(context.Background(), "again").(Replace)
+	if !ok || next.Level == nil {
+		t.Fatalf("resumed follow-up = %#v", next)
+	}
+	previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
+	chats, _ = NewAIChatStore(path, aiNow).List()
+	if provider.callCount() != 3 || len(chats) != 1 || chats[0].ID != id || len(chats[0].Messages) != 6 {
+		t.Errorf("resumed chat calls %d, chats %+v", provider.callCount(), chats)
+	}
+}
+
+func TestAIChatStopCancelsTurnAndKeepsThePartialAnswer(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	started := make(chan struct{})
+	provider := &fakeAIProvider{runCtx: func(ctx context.Context, call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+		if call == 0 {
+			emit("partial ")
+			close(started)
+			<-ctx.Done()
+			return AIMessage{}, ctx.Err()
+		}
+		emit("complete")
+		return AIMessage{Role: "assistant", Content: "complete"}, nil
+	}}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
+	push, ok := ai.Ask("start").(Push)
+	if !ok || push.Level == nil {
+		t.Fatalf("Ask = %#v", push)
+	}
+	session := push.Level.Providers[0].(*aiChatLevel).s
+	row := loaded(t, &aiChatLevel{s: session})[0]
+	updates := make(chan string, 8)
+	done := make(chan error, 1)
+	go func() {
+		done <- row.Preview.Stream(context.Background(), func(c launcher.PreviewContent) {
+			updates <- c.Text
+		})
+	}()
+	<-started
+	stop := actionTitled(t, (&aiChatLevel{s: session}).Actions(row), i18n.T("launcher-action-stop"))
+	if _, ok := stop.Run(context.Background()).(Return); !ok {
+		t.Errorf("Stop = %#v, want it to leave the actions panel", stop.Run(context.Background()))
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("stream after Stop: %v", err)
+	}
+	chat, found, err := store.Get(session.snapshot().ID)
+	if err != nil || !found {
+		t.Fatalf("stored chat %v, %v", found, err)
+	}
+	if len(chat.Messages) != 2 || chat.Messages[1].Role != "assistant" || chat.Messages[1].Content != "partial " || !chat.Messages[1].Stopped {
+		t.Fatalf("chat after Stop %+v, want the partial answer kept", chat.Messages)
+	}
+	sawPartial := false
+	for {
+		select {
+		case text := <-updates:
+			if strings.Contains(text, "partial ") {
+				sawPartial = true
+			}
+			continue
+		default:
+		}
+		break
+	}
+	if !sawPartial {
+		t.Error("the preview never showed the partial answer")
+	}
+	next, ok := push.Level.Submit(context.Background(), "continue").(Replace)
+	if !ok || next.Level == nil {
+		t.Fatalf("follow-up after Stop = %#v", next)
+	}
+	previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
+	chat, _, _ = store.Get(chat.ID)
+	if provider.callCount() != 2 || len(chat.Messages) != 4 || chat.Messages[3].Content != "complete" {
+		t.Errorf("resumed after Stop: calls %d, messages %+v", provider.callCount(), chat.Messages)
+	}
+}
+
+func TestAIChatErrorIsInlineAndLeavesTheInputUsable(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+		if call == 0 {
+			return AIMessage{}, errors.New("boom")
+		}
+		emit("fine")
+		return AIMessage{Role: "assistant", Content: "fine"}, nil
+	}}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
+	push := ai.Ask("bad").(Push)
+	session := push.Level.Providers[0].(*aiChatLevel).s
+	updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
+	wantError := i18n.T("launcher-ai-role-error") + ": " + i18n.T("launcher-ai-request-failed")
+	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], wantError) {
+		t.Fatalf("failed preview %q, want %q", updates, wantError)
+	}
+	chat := session.snapshot()
+	if len(chat.Messages) != 2 || chat.Messages[1].Role != "error" || !strings.Contains(chat.Messages[1].Content, i18n.T("launcher-ai-request-failed")) {
+		t.Fatalf("stored failure %+v", chat.Messages)
+	}
+	next, ok := push.Level.Submit(context.Background(), "good").(Replace)
+	if !ok || next.Level == nil {
+		t.Fatalf("follow-up after an error = %#v, want the input usable", next)
+	}
+	updates = previewUpdates(t, loaded(t, &aiChatLevel{s: next.Level.Providers[0].(*aiChatLevel).s})[0])
+	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], "AI: fine") {
+		t.Errorf("preview after the error %q", updates)
+	}
+	chat, _, _ = store.Get(chat.ID)
+	if provider.callCount() != 2 || len(chat.Messages) != 4 || chat.Messages[3].Content != "fine" {
+		t.Errorf("calls %d, messages %+v", provider.callCount(), chat.Messages)
+	}
+}
+
+func TestAIChatMissingProviderIsSaidAndChangesNothing(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	ai := &AI{chats: store, now: aiNow}
+	for _, got := range []Outcome{ai.Ask("hello"), ai.NewChat()} {
+		failed, ok := got.(Failed)
+		if !ok || failed.Summary != i18n.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
+			t.Errorf("missing provider = %#v, want it said", got)
+		}
+	}
+	if chats, err := store.List(); err != nil || len(chats) != 0 {
+		t.Errorf("missing provider stored chats %+v, %v", chats, err)
+	}
+	session := &aiChatSession{ai: ai, chat: AIChat{ID: "saved", Title: "Saved", Messages: []AIChatMessage{
+		{Role: "user", Content: "hi"}, {Role: "assistant", Content: "hello"},
+	}}}
+	got := session.ask("more")
+	if failed, ok := got.(Failed); !ok || failed.Summary != i18n.T("launcher-ai-no-provider") || !errors.Is(failed.Err, errAINoProvider) {
+		t.Errorf("ask without a provider = %#v, want it said", got)
+	}
+	if chat := session.snapshot(); len(chat.Messages) != 2 || chat.Messages[1].Content != "hello" {
+		t.Errorf("chat changed without a provider: %+v", chat.Messages)
+	}
+	if chats, err := store.List(); err != nil || len(chats) != 0 {
+		t.Errorf("saved chat written without a provider: %+v, %v", chats, err)
+	}
+}
+
+func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	now := aiNow()
+	chat := AIChat{
+		ID: "c1", Title: "tools", Provider: "fake", Model: "model-1", Created: now, Updated: now,
+		Messages: []AIChatMessage{
+			{Role: "user", Content: "archive"},
+			{Role: "assistant", ToolCalls: []AIChatToolCall{{ID: "call-1", Name: "mail.archive", Arguments: json.RawMessage(`{"query":"today"}`)}}},
+			{Role: "tool", Content: "archived 3", ToolCallID: "call-1", Name: "mail.archive"},
+			{Role: "assistant", Content: "partial", Stopped: true},
+		},
+	}
+	if err := store.Save(chat); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := store.Get("c1")
+	if err != nil || !found || got.Model != "model-1" || len(got.Messages) != 4 {
+		t.Fatalf("stored chat %+v, %v, %v", got, found, err)
+	}
+	if got.Messages[1].ToolCalls[0].Name != "mail.archive" || string(got.Messages[1].ToolCalls[0].Arguments) != `{"query":"today"}` ||
+		got.Messages[2].ToolCallID != "call-1" || !got.Messages[3].Stopped {
+		t.Errorf("stored messages %+v", got.Messages)
+	}
+	got.Messages[1].ToolCalls[0].Arguments[0] = 'x'
+	if again, _, _ := store.Get("c1"); string(again.Messages[1].ToolCalls[0].Arguments) != `{"query":"today"}` {
+		t.Error("a stored tool call was not cloned")
+	}
+	providerMsgs := chatMessages(got)
+	if len(providerMsgs) != 4 || len(providerMsgs[1].ToolCalls) != 1 || providerMsgs[2].ToolCallID != "call-1" || providerMsgs[2].Name != "mail.archive" {
+		t.Errorf("provider messages %+v", providerMsgs)
+	}
+	transcript := renderTranscript(got, "")
+	if !strings.Contains(transcript, "→ mail.archive") || !strings.Contains(transcript, i18n.T("launcher-ai-role-tool-named", i18n.Str("name", "mail.archive"))) || !strings.Contains(transcript, i18n.T("launcher-ai-stopped")) {
+		t.Errorf("transcript %q", transcript)
+	}
+}
+
+func TestAIChatLevelKeepsItsRowWhileTyping(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	ai := testAI(t, config.LauncherAIConfig{}, &fakeAIProvider{}, AIDeps{Chats: store})
+	push := ai.Ask("hello").(Push)
+	s := &sink{}
+	e := startLevel(t, s, push.Level, nil)
+	waittest.Until(t, func() bool { return len(s.last().Rows) == 1 }, "the chat row")
+	f := s.last()
+	id := f.Rows[0].Entry.ID
+	if !f.Multiline || !f.SubmitTyped || f.Query != "" {
+		t.Errorf("chat frame multiline %v, submit typed %v, query %q", f.Multiline, f.SubmitTyped, f.Query)
+	}
+	e.SetQuery("a follow-up", 1)
+	waittest.Until(t, func() bool {
+		f := s.last()
+		return f.Query == "a follow-up" && len(f.Rows) == 1 && f.Rows[0].Entry.ID == id
+	}, "the chat row staying while the message is typed")
+}
+
+func TestAINewChatIsSuggestedBeforeTyping(t *testing.T) {
+	cfg := config.DefaultsLauncher().Search
+	cfg.Providers = []config.LauncherSearchProvider{config.SearchAI}
+	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "model-1"}}
+	deps := Deps{Getenv: noEnv, Now: aiNow, AI: AIDeps{
+		Now: aiNow,
+		providerFactory: func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+			return &fakeAIProvider{}, nil
+		},
+	}}
+	root := NewRoot(cfg, config.DefaultsPower(), deps, t.TempDir())
+	s := &sink{}
+	startLevel(t, s, root, nil)
+	waittest.Until(t, func() bool {
+		for _, r := range s.last().Rows {
+			if r.Entry != nil && r.Entry.ID == aiNewChatEntryID {
+				return true
+			}
+		}
+		return false
+	}, "New Chat suggested before typing")
 }

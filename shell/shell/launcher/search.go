@@ -71,12 +71,13 @@ type panel struct {
 	// arrived: it runs when they do, so typing fast and pressing Enter
 	// takes the row the text finds, not the row showing when the key
 	// came.
-	accept      int
-	acceptArmed bool
-	notice      string
-	closing     bool
-	preview     *previewLoader
-	previewFor  string
+	accept       int
+	acceptArmed  bool
+	notice       string
+	closing      bool
+	preview      *previewLoader
+	previewFor   string
+	previewEntry *search.Entry
 	// quickLook are the keys that open and close Quick Look.
 	quickLook []app.Accel
 	// marks are the rows marked to act on together, in the order they
@@ -516,7 +517,11 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 			p.showActions(row)
 		}
 	case panelMark:
-		p.toggleMark()
+		if p.frame.Multiline {
+			p.v.Entry.Insert("\n")
+		} else {
+			p.toggleMark()
+		}
 	case panelBufferAdd:
 		p.addToBuffer()
 	case panelBufferAct:
@@ -694,17 +699,18 @@ func (p *panel) schedulePreview() {
 		id = entry.ID
 	}
 	// The same row again, as a frame for rows arriving late: whatever is
-	// loading or loaded for it stands.
-	if id != "" && id == p.previewFor {
+	// loading or loaded for it stands. A new entry with the same ID, as a
+	// chat level replaced after a turn, streams again.
+	if id != "" && id == p.previewFor && entry == p.previewEntry {
 		return
 	}
 	ctx := p.preview.start(p.ctx)
 	if id == "" {
-		p.previewFor = ""
+		p.previewFor, p.previewEntry = "", nil
 		p.v.showPreview(engine.PreviewContent{}, nil, entry)
 		return
 	}
-	p.previewFor = id
+	p.previewFor, p.previewEntry = id, entry
 	preview := entry.Preview
 	p.preview.settle(func() {
 		p.preview.fetch(ctx, p.v.pane, preview, func(c engine.PreviewContent, err error) { p.v.showPreview(c, err, entry) })
@@ -904,6 +910,8 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		}
 		if _, ok := row.Mark(); ok {
 			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T(markHintKey(p.marked(row)))})
+		} else if p.frame.Multiline {
+			hints = append(hints, launcherview.FooterHint{Key: "Shift+Enter", Does: i18n.T("launcher-footer-newline")})
 		}
 		if row.Entry.LargeType != "" {
 			hints = append(hints, launcherview.FooterHint{Key: "Ctrl+L", Does: i18n.T("launcher-footer-large-type")})
