@@ -325,17 +325,24 @@
       "desktop/docrender",
       "desktop/htmlview",
       "desktop/imagedecode/confined",
-      "desktop/model"
+      "desktop/imagedecode/helped",
+      "desktop/model",
+      "desktop/ocr",
+      "ui/fontfiles"
     ],
     "external": [
       "bufio",
+      "context",
       "errors",
       "fmt",
+      "golang.org/x/sys/unix",
       "image",
+      "image/draw",
       "image/png",
       "io",
       "log",
-      "os"
+      "os",
+      "strconv"
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
@@ -349,9 +356,9 @@
     ],
     "testExternal": [
       "bytes",
-      "context",
+      "encoding/binary",
+      "hash/crc32",
       "image/color",
-      "image/draw",
       "os/exec",
       "path/filepath",
       "strings",
@@ -587,7 +594,8 @@
     "testImports": [
       "desktop/dochelper/memorytest",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "image/color",
@@ -1590,6 +1598,7 @@
   },
   "desktop/ocr": {
     "imports": [
+      "desktop/dochelper",
       "lib/render",
       "lib/third_party/typesetting/font"
     ],
@@ -1597,7 +1606,6 @@
       "cmp",
       "context",
       "errors",
-      "fmt",
       "image",
       "math",
       "slices",
@@ -13761,10 +13769,7 @@
       "desktop/dochelper",
       "desktop/fswatch",
       "desktop/identity",
-      "desktop/imagedecode/helped",
       "desktop/mime",
-      "desktop/ocr",
-      "lib/render",
       "lib/xdg",
       "shell/service/fileindex",
       "shell/service/launcher"
@@ -13776,8 +13781,6 @@
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
-      "image",
-      "image/draw",
       "io",
       "io/fs",
       "log",
@@ -15377,7 +15380,6 @@
       "desktop/jinja",
       "desktop/logging",
       "desktop/mime",
-      "desktop/ocr",
       "desktop/opener",
       "desktop/pango",
       "desktop/portal/permissions",
@@ -16512,7 +16514,6 @@
       "desktop/config",
       "desktop/i18n",
       "desktop/identity",
-      "desktop/ocr",
       "desktop/offheap",
       "desktop/service/hyprland",
       "desktop/service/lyswm",
@@ -16561,6 +16562,7 @@
     ],
     "testImports": [
       "desktop/colorformat",
+      "desktop/dochelper",
       "desktop/i18n/locales/shell",
       "desktop/opener",
       "desktop/spawn",
@@ -17115,7 +17117,6 @@
   "ui/app": {
     "imports": [
       "lib/appearance",
-      "lib/assetfile",
       "lib/atomicfile",
       "lib/capture",
       "lib/dbusx",
@@ -17132,9 +17133,6 @@
       "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
-      "lib/third_party/typesetting/font",
-      "lib/third_party/typesetting/font/opentype",
-      "lib/third_party/typesetting/fontscan",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/third_party/wayland/xdg",
@@ -17144,6 +17142,7 @@
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
+      "ui/fontfiles",
       "ui/gtksettings",
       "ui/internal/animclock",
       "ui/internal/atspi",
@@ -17169,7 +17168,6 @@
       "ui/internal/surfx",
       "ui/internal/sysfont",
       "ui/internal/touchinput",
-      "ui/internal/uifont",
       "ui/internal/window",
       "ui/internal/wlsession",
       "ui/internal/worker",
@@ -17216,6 +17214,7 @@
       "lib/media/demux",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/typesetting/fontscan",
       "lib/threadprio/threadpriotest",
       "lib/vinput",
       "lib/waittest",
@@ -17799,7 +17798,19 @@
   },
   "ui/fontfiles": {
     "imports": [
-      "ui/internal/sysfont"
+      "lib/assetfile",
+      "lib/render",
+      "lib/third_party/typesetting/font",
+      "lib/third_party/typesetting/font/opentype",
+      "lib/third_party/typesetting/fontscan",
+      "ui/internal/sysfont",
+      "ui/internal/uifont"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "sync"
     ],
     "testExternal": [
       "testing"
@@ -18651,6 +18662,7 @@
       "image",
       "image/color",
       "image/draw",
+      "image/png",
       "io",
       "math",
       "math/bits",
