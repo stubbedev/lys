@@ -12095,6 +12095,7 @@
       "shell/service/shellipc",
       "shell/service/sni",
       "shell/service/sounds",
+      "shell/service/spell",
       "shell/service/sysinfo",
       "shell/service/wallpaper",
       "ui/anim",
@@ -13577,7 +13578,8 @@
   },
   "shell/service/contacts": {
     "imports": [
-      "shell/internal/contentline"
+      "shell/internal/contentline",
+      "shell/service/endpoint"
     ],
     "external": [
       "cmp",
@@ -13588,9 +13590,7 @@
       "io",
       "io/fs",
       "mime/quotedprintable",
-      "net",
       "net/http",
-      "net/url",
       "path/filepath",
       "slices",
       "strings",
@@ -13601,6 +13601,34 @@
       "net/http/httptest",
       "testing",
       "testing/fstest"
+    ]
+  },
+  "shell/service/dictionary": {
+    "imports": [
+      "lib/xdg"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "compress/flate",
+      "compress/gzip",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "hash/crc32",
+      "testing"
     ]
   },
   "shell/service/dnssd": {
@@ -13644,6 +13672,16 @@
       "slices",
       "strconv",
       "sync",
+      "testing"
+    ]
+  },
+  "shell/service/endpoint": {
+    "external": [
+      "fmt",
+      "net",
+      "net/url"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -14042,6 +14080,7 @@
       "desktop/settingspage",
       "desktop/shlex",
       "desktop/spawn",
+      "desktop/strftime",
       "lib/atomicfile",
       "lib/fileuri",
       "lib/i18n",
@@ -14057,6 +14096,7 @@
       "shell/service/brightness",
       "shell/service/calendar",
       "shell/service/contacts",
+      "shell/service/dictionary",
       "shell/service/fileindex",
       "shell/service/focus",
       "shell/service/idleinhibit",
@@ -14072,6 +14112,7 @@
       "shell/service/sni",
       "shell/service/sysinfo",
       "shell/service/timers",
+      "shell/service/translate",
       "shell/service/userunits"
     ],
     "external": [
@@ -14090,6 +14131,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/rivo/uniseg",
       "golang.org/x/sys/unix",
       "hash",
       "image",
@@ -14752,6 +14794,30 @@
       "testing"
     ]
   },
+  "shell/service/spell": {
+    "imports": [
+      "lib/xdg"
+    ],
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "golang.org/x/text/encoding",
+      "golang.org/x/text/encoding/charmap",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "shell/service/sysinfo": {
     "imports": [
       "lib/intconv",
@@ -14806,6 +14872,28 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "shell/service/translate": {
+    "imports": [
+      "shell/service/endpoint"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "net/http",
+      "net/url",
+      "regexp",
+      "time"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "strings",
       "testing"
     ]
   },
@@ -15052,6 +15140,7 @@
       "desktop/vfs",
       "desktop/vfs/localcopy",
       "desktop/vfs/mtpfs",
+      "lib/archive",
       "lib/dbusx",
       "lib/fileuri",
       "lib/glibclocale",
@@ -15103,6 +15192,7 @@
       "shell/service/chargestate",
       "shell/service/clipboardipc",
       "shell/service/contacts",
+      "shell/service/dictionary",
       "shell/service/dnssd",
       "shell/service/fileindex",
       "shell/service/focus",
@@ -15131,8 +15221,10 @@
       "shell/service/sleepreport",
       "shell/service/sni",
       "shell/service/sounds",
+      "shell/service/spell",
       "shell/service/sysinfo",
       "shell/service/timers",
+      "shell/service/translate",
       "shell/service/treeman",
       "shell/service/udisks",
       "shell/service/userunits",
@@ -15235,6 +15327,7 @@
       "ui/atspitest"
     ],
     "testExternal": [
+      "archive/zip",
       "encoding/binary",
       "image/color",
       "image/draw",
