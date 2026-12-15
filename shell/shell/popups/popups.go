@@ -377,8 +377,8 @@ func (p *Popups) dropCard(c *card) {
 	}
 }
 
-// newStack builds an empty stack for key: the clear-all button over
-// the pile of cards.
+// newStack builds an empty stack for key: the pile of cards and the
+// clear-all button (stackRows).
 func (p *Popups) newStack(key string) *stack {
 	if n := len(p.idle); n > 0 {
 		st := p.idle[n-1]
@@ -400,13 +400,15 @@ func (p *Popups) newStack(key string) *stack {
 	st.clear.AddClass("notification-popup-clear-all", css.BlurBehind, css.Small)
 	st.clear.SetHAlign(widget.AlignEnd)
 	st.clear.OnClick = func() { p.clearStack(st) }
-	st.root.Append(st.clear, false)
 	st.pile = widget.NewPile()
 	st.pile.AddClass("notification-popup-pile")
 	st.pile.SetSpacing(th.Spacing)
 	st.pile.SetPeekOffset(th.Spacing)
-	st.pile.SetPeekEdge(peekEdge(p.cfg.Notification.PopupPosition))
-	st.root.Append(st.pile, false)
+	edge := peekEdge(p.cfg.Notification.PopupPosition)
+	st.pile.SetPeekEdge(edge)
+	for _, w := range stackRows(edge, st.clear, st.pile) {
+		st.root.Append(w, false)
+	}
 	st.root.SetOnHoverWithin(func(on bool) { p.hoverStack(st, on) })
 	return st
 }
@@ -633,6 +635,17 @@ func peekEdge(position config.ScreenPosition) widget.Edge {
 		return widget.EdgeBottom
 	}
 	return widget.EdgeTop
+}
+
+// stackRows orders a stack's clear-all button and pile top to bottom:
+// the button past the end the older cards fan out toward, so the row it
+// takes as the stack unfolds never moves the front card, which stays at
+// the screen edge the popups hang from.
+func stackRows(peek widget.Edge, clear *widget.Button, pile *widget.Pile) [2]widget.Widget {
+	if peek == widget.EdgeBottom {
+		return [2]widget.Widget{pile, clear}
+	}
+	return [2]widget.Widget{clear, pile}
 }
 
 // closeCard is the close button under popup-close-behavior: dismiss

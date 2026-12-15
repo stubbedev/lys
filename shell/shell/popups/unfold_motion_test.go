@@ -148,13 +148,19 @@ func (s *motionStage) settled() bool {
 
 // play runs frames until the stack settles, failing when a card moves
 // back toward the edge the stack hangs from while it unfolds (away
-// true) or away from it while it folds: a motion that starts over.
+// true) or away from it while it folds, a motion that starts over, or
+// when the front card moves at all: it stays at that edge, under the
+// pointer, as the cards behind it fan out and gather.
 func (s *motionStage) play(what string, away bool) {
 	s.t.Helper()
 	last := s.depths()
+	front := last[0]
 	for range motionFrames {
 		s.frame()
 		now := s.depths()
+		if now[0] != front {
+			s.t.Fatalf("%s: the front card went from %d to %d px off the edge the stack hangs from", what, front, now[0])
+		}
 		for i := range now {
 			if back := now[i] < last[i]; back == away && now[i] != last[i] {
 				s.t.Fatalf("%s: card %d went from %d to %d px off the edge the stack hangs from, against its motion", what, i, last[i], now[i])
@@ -169,9 +175,10 @@ func (s *motionStage) play(what string, away bool) {
 }
 
 // Hovering a stack while its cards still play their arrival unfolds it
-// once, every card moving away from the edge the popups hang from and
-// never back, and it settles unfolded; leaving folds it the same way,
-// and hovering it again unfolds it once more.
+// once, the front card staying where it is and every other card moving
+// away from the edge the popups hang from and never back, and it
+// settles unfolded; leaving folds it the same way, and hovering it
+// again unfolds it once more.
 func TestHoveringAnArrivingStackUnfoldsItOnceAndSettles(t *testing.T) {
 	for _, position := range []config.ScreenPosition{config.ScreenTopRight, config.ScreenBottomRight} {
 		t.Run(string(position), func(t *testing.T) {
