@@ -10,6 +10,9 @@
   }: {
     devShells.mcp = pkgs.mkShell {
       inputsFrom = [self'.packages.lys-mcp];
+
+      shellHook = self.lib.cgoShellHook pkgs;
+
       packages = with pkgs; [
         gopls
         golangci-lint
