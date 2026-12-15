@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,5 +270,41 @@ func TestAStoppedReadingEndsWithItsCause(t *testing.T) {
 	img := canvasText(t, loaded(t, inter.Regular), 15, render.RGB(0, 0, 0), render.RGB(255, 255, 255), "Settings")
 	if got, err := reader(t).Read(ctx, img); !errors.Is(err, cause) || got != "" {
 		t.Fatalf("Read = %q, %v; want the cause", got, err)
+	}
+}
+
+func TestAPatchOfHalfAMillionMarksTakesTheirInkAndTheFaintPixelsBesideThem(t *testing.T) {
+	const side, faint = 2000, 0.25
+	m := inkMap{w: side, h: side, c: make([]float32, side*side)}
+	for y := 0; y < side; y += 2 {
+		for x := 0; x < side; x += 2 {
+			m.c[y*side+x] = 1
+			m.c[y*side+x+1] = faint
+		}
+	}
+	l := label(m)
+	var left []int32
+	for _, c := range l.comps {
+		if c.box.Min.X < side/2 {
+			left = append(left, c.id)
+		}
+	}
+	marks := len(left)
+	if marks != side/2*side/2/2 {
+		t.Fatalf("%d marks on the left half, want %d", marks, side/2*side/2/2)
+	}
+	p, ok := l.patch(left, math.MinInt, math.MaxInt)
+	if !ok {
+		t.Fatal("the patch holds no ink")
+	}
+	if want := image.Rect(0, 0, side/2, side); p.box != want {
+		t.Errorf("box %v, want %v: the marks' bounds grown by a pixel", p.box, want)
+	}
+	if want := float32(marks) * (1 + faint); math.Abs(float64(p.mass-want)) > 1 {
+		t.Errorf("mass %v, want %v: each mark and the faint pixel beside it, none of the right half", p.mass, want)
+	}
+	other, ok := l.patch(left[:1], math.MinInt, math.MaxInt)
+	if !ok || other.box != image.Rect(0, 0, 2, 2) || other.mass != 1+faint {
+		t.Errorf("one mark's patch: %v %v %v, want its pixel and the faint one beside it", other.box, other.mass, ok)
 	}
 }

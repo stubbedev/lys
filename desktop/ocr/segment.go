@@ -22,6 +22,7 @@ type labels struct {
 	inkMap
 	id    []int32
 	comps []component
+	in    []bool
 }
 
 func label(m inkMap) labels {
@@ -57,6 +58,20 @@ func label(m inkMap) labels {
 }
 
 func (l *labels) comp(id int32) component { return l.comps[id-1] }
+
+func (l *labels) mark(ids []int32) (unmark func()) {
+	if l.in == nil {
+		l.in = make([]bool, len(l.comps)+1)
+	}
+	for _, id := range ids {
+		l.in[id] = true
+	}
+	return func() {
+		for _, id := range ids {
+			l.in[id] = false
+		}
+	}
+}
 
 func (l *labels) mass(ids []int32) float32 {
 	var m float32

@@ -3,7 +3,6 @@ package ocr
 import (
 	"image"
 	"math"
-	"slices"
 )
 
 const (
@@ -28,14 +27,15 @@ func (l *labels) patch(ids []int32, x0, x1 int) (patch, bool) {
 		return patch{}, false
 	}
 	p := patch{box: box, pix: make([]float32, box.Dx()*box.Dy())}
+	defer l.mark(ids)()
 	owned := func(x, y int) bool {
-		return image.Pt(x, y).In(box) && slices.Contains(ids, l.id[y*l.w+x])
+		return image.Pt(x, y).In(box) && l.in[l.id[y*l.w+x]]
 	}
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		for x := box.Min.X; x < box.Max.X; x++ {
 			k := y*l.w + x
 			id, v := l.id[k], l.c[k]
-			if v == 0 || (id != 0 && !slices.Contains(ids, id)) || (id == 0 && !beside(owned, x, y)) {
+			if v == 0 || (id != 0 && !l.in[id]) || (id == 0 && !beside(owned, x, y)) {
 				continue
 			}
 			p.pix[(y-box.Min.Y)*box.Dx()+x-box.Min.X] = v
