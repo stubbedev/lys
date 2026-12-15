@@ -13655,6 +13655,35 @@
       "testing"
     ]
   },
+  "shell/service/focus": {
+    "imports": [
+      "desktop/config",
+      "desktop/feed",
+      "desktop/glob",
+      "lib/atomicfile",
+      "shell/internal/clock",
+      "shell/service/notifications"
+    ],
+    "external": [
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "log",
+      "os",
+      "path/filepath",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/fakeclock",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "shell/service/idle": {
     "imports": [
       "desktop/feed",
@@ -14007,6 +14036,7 @@
       "shell/service/calendar",
       "shell/service/contacts",
       "shell/service/fileindex",
+      "shell/service/focus",
       "shell/service/idleinhibit",
       "shell/service/kbdlight",
       "shell/service/launcher",
@@ -14053,6 +14083,7 @@
       "math/bits",
       "net",
       "net/http",
+      "net/mail",
       "net/netip",
       "net/url",
       "os",
@@ -15052,6 +15083,7 @@
       "shell/service/contacts",
       "shell/service/dnssd",
       "shell/service/fileindex",
+      "shell/service/focus",
       "shell/service/idle",
       "shell/service/idleinhibit",
       "shell/service/kbdlight",
