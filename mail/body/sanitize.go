@@ -23,7 +23,9 @@ var unwrapped = map[atom.Atom]bool{atom.Form: true, atom.Picture: true}
 
 var fetched = map[string]bool{"src": true, "background": true, "poster": true, "lowsrc": true, "dynsrc": true}
 
-var linkSchemes = []string{"http:", "https:", "mailto:", "#"}
+const transparentPixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+
+var linkSchemes = []string{"http:", "https:", "mailto:", "tel:", "#"}
 
 var (
 	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
@@ -95,8 +97,25 @@ func (s *sanitizer) css(text string) string {
 	})
 }
 
+func sizedImage(n *html.Node) bool {
+	if n.DataAtom != atom.Img {
+		return false
+	}
+	var w, h bool
+	for _, a := range n.Attr {
+		switch strings.ToLower(a.Key) {
+		case "width":
+			w = true
+		case "height":
+			h = true
+		}
+	}
+	return w && h
+}
+
 func (s *sanitizer) attrs(n *html.Node) {
 	kept := n.Attr[:0]
+	sized := sizedImage(n)
 	for _, a := range n.Attr {
 		key := strings.ToLower(a.Key)
 		switch {
@@ -106,6 +125,12 @@ func (s *sanitizer) attrs(n *html.Node) {
 			if !hasPrefixFold(a.Val, linkSchemes) {
 				continue
 			}
+		case key == "src" && sized:
+			v, ok := s.resource(a.Val)
+			if !ok {
+				v = transparentPixel
+			}
+			a.Val = v
 		case fetched[key]:
 			v, ok := s.resource(a.Val)
 			if !ok {

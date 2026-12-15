@@ -405,8 +405,10 @@ func (c *Client) follow(href string) {
 		c.compose(NewMessage(m))
 	case slices.Contains(webSchemes, u.Scheme) && u.Host != "":
 		c.cfg.OpenURI(u.String())
+	case u.Scheme == "tel" && u.Opaque != "":
+		c.cfg.OpenURI(u.String())
 	default:
-		c.cfg.Log.Printf("mail: a link to %q is not to the web or to mail", href)
+		c.cfg.Log.Printf("mail: a link to %q is not to the web, a phone or mail", href)
 	}
 }
 

@@ -70,6 +70,17 @@ func TestAMessageFileIsMadeSafeAndLaidOut(t *testing.T) {
 	}
 }
 
+func TestABlockedRemotePictureKeepsItsSizedBox(t *testing.T) {
+	const raw = "From: a@example.com\r\nSubject: Logo\r\nMIME-Version: 1.0\r\nContent-Type: text/html\r\n\r\n" + `<body style="margin:0"><img src="https://example.com/logo.png" alt="Logo" width=100 height=40></body>`
+	m, err := File(context.Background(), strings.NewReader(raw), layout())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Document.Height(); got != 40 {
+		t.Errorf("a blocked 100x40 picture leaves the message %v tall, want 40", got)
+	}
+}
+
 func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
 	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
 	m, err := File(context.Background(), bytes.NewReader(eml), layout())

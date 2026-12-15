@@ -132,6 +132,25 @@ func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
 	}
 }
 
+func TestShowKeepsASizedBlockedPictureAndAPhoneLink(t *testing.T) {
+	const raw = "From: a@x\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n" +
+		`<body><img src="https://track.example/logo.png" alt="Logo" width="100" height="40"><a href="tel:+4512345678">call</a></body>`
+	d, err := Show([]byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := readShown(t, d)
+	if strings.Contains(s.html, "track.example") {
+		t.Errorf("the blocked picture's URL stayed in the HTML: %s", s.html)
+	}
+	if !strings.Contains(s.html, `src="`+transparentPixel+`"`) {
+		t.Errorf("a sized blocked picture kept no placeholder box: %s", s.html)
+	}
+	if !strings.Contains(s.html, `href="tel:+4512345678"`) {
+		t.Errorf("the phone link was dropped: %s", s.html)
+	}
+}
+
 func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
 	gif := []byte("GIF89a")
 	d, err := Show([]byte(hostile), []Resource{

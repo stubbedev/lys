@@ -264,14 +264,15 @@ func TestAPlainMessageReadsInTheThemesColoursAndItsTextSelects(t *testing.T) {
 }
 
 // A click on a web link opens it in the browser, one on a mailto: link
-// starts a message to its address, and one on a link within the message
-// opens nothing.
+// starts a message to its address, one on a tel: link opens the phone
+// number, and one on a link within the message opens nothing.
 func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
 	f := composingMail(t)
 	f.shown[5] = shownMail{raw: "Subject: Digest\r\nContent-Type: text/html\r\n\r\n<body style=\"margin:0\">" +
 		`<a href="https://example.org/x" style="display:block;height:40px">web</a>` +
 		`<a href="mailto:grace@navy.example?subject=Engines" style="display:block;height:40px">mail</a>` +
-		`<a href="#notes" style="display:block;height:40px">notes</a>`}
+		`<a href="#notes" style="display:block;height:40px">notes</a>` +
+		`<a href="tel:+4512345678" style="display:block;height:40px">call</a>`}
 	hs := newHarness(t, f)
 	hs.start()
 	hs.pickSource(t, FolderOf("work", "Lists"))
@@ -298,6 +299,10 @@ func TestALinkOpensTheWebOrANewMessageAndNothingElse(t *testing.T) {
 	}
 	if !strings.Contains(hs.logged.String(), "#notes") {
 		t.Errorf("logged %q, want the link that was not followed", hs.logged.String())
+	}
+	click(3)
+	if !slices.Equal(hs.uris, []string{"https://example.org/x", "tel:+4512345678"}) {
+		t.Errorf("the phone link opened %q, want the tel URI", hs.uris)
 	}
 	click(1)
 	c := hs.composing(t)
