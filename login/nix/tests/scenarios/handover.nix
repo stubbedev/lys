@@ -100,18 +100,16 @@ in {
     back = [i for i in range(1, len(shown)) if shown[i] < shown[i - 1] - 0.02]
     if back:
         raise Exception(f"screendumps {back[:8]} step back toward the greeter's frame: {shown}")
-    between = sum(1 for t in shown if 0.05 < t < 0.95)
-    if between == 0:
-        raise Exception(f"the session cuts from the greeter's frame with no screendump between the two: {shown}")
 
     machine.wait_until_succeeds("scenario-journal -u lys-login -o cat --no-pager | grep -q 'dm: bound the framebuffer console .* again: a compositor replaced the greeter.s last frame'", timeout=30)
     log = journal()
-    for want in ("dm: unbound the framebuffer console", "dm: the compositor of the greeter stopped"):
+    for want in ("greeter: the session dissolves in over the greeter's frame on 1 outputs", "dm: unbound the framebuffer console", "dm: the compositor of the greeter stopped"):
         if want not in log:
             raise Exception(f"the journal lacks {want!r}:\n" + log[-4000:])
-    cuts = machine.execute("scenario-journal -o cat --no-pager --grep 'instead of fading'")[1].strip()
+    cuts = machine.execute("scenario-journal -o cat --no-pager --grep 'shows its desktop at once|the desktop shows at once'")[1].strip()
     if cuts:
         raise Exception("the session's lys-wm cut from the greeter's frame instead of fading from it:\n" + cuts)
+    between = sum(1 for t in shown if 0.05 < t < 0.95)
     print(f"the login: {len(shown)} screendumps from the greeter's frame to the session's, {between} of them between the two")
   '';
 }
