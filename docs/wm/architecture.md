@@ -378,8 +378,10 @@ Keyboard focus and `activated` do not wait.
   in flight. A drag holds for at most `dragHoldBound` (17 ms). Three reused
   `wm.Arranger`s hold the shown, held and next arrangement.
 
-A resized layer surface is placed by its last applied size, held to its
-anchors, until it commits for the resizing configure. A surface moving under a
+A resized layer surface is placed by the size of the surface it committed, held
+to its anchors: the old buffer keeps its old place until the client commits for
+the resizing configure, and a buffer of the size asked for in the same commit
+shows at that size's place at once. A surface moving under a
 still pointer sends its client a motion unless the pointer is locked.
 
 A client commit wakes only the outputs whose last frame drew its surface tree,

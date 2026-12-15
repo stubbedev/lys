@@ -478,6 +478,7 @@
               "TestANewDialogOfAWindowOnAHiddenWorkspaceOpensThereSilently",
               "TestAFifoQueuedCommitWhoseBufferWasDestroyedStillShowsIt",
               "TestALayerResizingUnderAStillPointerKeepsItUntilItsBufferMoves",
+              "TestALayerResizedWithItsBufferShowsAtItsAnchorInThatCommit",
               "TestOtherKeysPassAnArm",
               "TestABindOnEscapeWinsOverAnArm",
               "TestSandboxedClientsDoNotSeePrivilegedGlobals",

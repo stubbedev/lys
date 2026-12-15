@@ -506,6 +506,14 @@ func (c *Client) Layer(spec LayerSpec, paint Painter) *Window {
 	return w
 }
 
+func (w *Window) ResizeLayerAhead(size image.Point) error {
+	if err := w.Layer.SetSize(uint32(size.X), uint32(size.Y)); err != nil { //nolint:gosec // test sizes are small
+		return err
+	}
+	w.pending = size
+	return w.configured()
+}
+
 func (w *Window) Destroy() error {
 	w.destroyed = true
 	switch {
@@ -631,6 +639,9 @@ func (e layerEvents) Configure(l *cwlr.ZwlrLayerSurfaceV1, serial, width, height
 		return err
 	}
 	e.w.pending = image.Pt(int(width), int(height))
+	if e.w.Answer == AnswerAckOnly {
+		return nil
+	}
 	return e.w.configured()
 }
 

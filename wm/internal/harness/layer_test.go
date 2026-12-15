@@ -288,6 +288,37 @@ func TestALayerOnAnOutputStartedWithTheLidClosed(t *testing.T) {
 	expectBarAcross(t, h, "DP-1", "started with the lid closed")
 }
 
+func TestALayerResizedWithItsBufferShowsAtItsAnchorInThatCommit(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	c := testclient.Connect(t, h.Socket())
+	_, in := c.Seat()
+	note := c.Layer(testclient.LayerSpec{
+		Layer:  cwlr.ZwlrLayerShellV1LayerTop,
+		Anchor: cwlr.ZwlrLayerSurfaceV1AnchorBottom | cwlr.ZwlrLayerSurfaceV1AnchorRight,
+		Size:   image.Pt(40, 20),
+	}, testclient.Fill(noteColor[2], noteColor[1], noteColor[0]))
+	in.Name(note.Surface, "note")
+	note.AwaitMapped("the note to map")
+	r := &inputRig{t: t, h: h, c: c, in: in}
+	r.moveOn(0, 130, 70)
+	h.Eventually("the note at its corner", showing(150, 90, noteColor))
+	if len(in.Log) != 0 {
+		t.Fatalf("the pointer off the note saw %q", in.Log)
+	}
+
+	note.Stop()
+	note.Answer = testclient.AnswerAckOnly
+	if err := errors.Join(note.ResizeLayerAhead(image.Pt(60, 50)), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	r.expect("enter note 30,20", "frame")
+	h.Eventually("the grown note filling the corner from its anchor", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		shot := snapshot(b.Outputs()[0])
+		return pixel(shot, 101, 51) == noteColor && pixel(shot, 159, 99) == noteColor && pixel(shot, 99, 51) != noteColor && pixel(shot, 101, 49) != noteColor
+	})
+}
+
 func TestALayerResizingUnderAStillPointerKeepsItUntilItsBufferMoves(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)

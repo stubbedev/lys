@@ -81,7 +81,7 @@ func (c *Compositor) arrange(o *output.Output) (layerChanges, error) {
 		slot := result[i].box
 		box := slot
 		if result[i].ok {
-			box = within(slot, e.surface.Applied(), states[i].Anchor)
+			box = within(slot, e.surface.Surface().Size(), states[i].Anchor)
 		}
 		moved := e.box != box
 		got.moved = got.moved || moved || e.placed != result[i].ok
