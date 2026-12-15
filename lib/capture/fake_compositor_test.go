@@ -34,9 +34,10 @@ type fakeCompositor struct {
 	writeMu sync.Mutex
 
 	mu sync.Mutex
-	// frames counts the session frames captured; only the first lands, as
-	// a still window copies only a session's first frame, unless live.
-	frames int
+	// frameCounts counts each session's frames captured; only a session's
+	// first lands, as a still window copies only its first frame, unless
+	// live.
+	frameCounts map[uint32]int
 	// live is how many of a session's first frames land, each with
 	// fakeDamage, when not zero.
 	live int
@@ -142,7 +143,7 @@ func startFakeCompositor(t *testing.T) *fakeCompositor {
 }
 
 func newFakeCompositor(t *testing.T) *fakeCompositor {
-	return &fakeCompositor{t: t, ifaces: map[uint32]string{1: "wl_display"}, next: 0xff000000, buffers: map[uint32]*fakeCapture{}, oneshot: map[uint32]bool{}, frameSession: map[uint32]uint32{}, size: fakeSessionSize, shmSizes: map[uint32]image.Point{}}
+	return &fakeCompositor{t: t, ifaces: map[uint32]string{1: "wl_display"}, next: 0xff000000, buffers: map[uint32]*fakeCapture{}, oneshot: map[uint32]bool{}, frameSession: map[uint32]uint32{}, frameCounts: map[uint32]int{}, size: fakeSessionSize, shmSizes: map[uint32]image.Point{}}
 }
 
 // accept serves the first client ln takes until it hangs up.
@@ -405,9 +406,10 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 					f.copiedSizes = append(f.copiedSizes, size)
 				}
 			}
-			n := f.frames
-			f.frames++
-			f.declared = append(f.declared, f.oneshot[f.frameSession[id]])
+			session := f.frameSession[id]
+			n := f.frameCounts[session]
+			f.frameCounts[session] = n + 1
+			f.declared = append(f.declared, f.oneshot[session])
 			if c := f.buffers[id]; c != nil {
 				f.captured = append(f.captured, *c)
 			}

@@ -337,6 +337,7 @@ func (s *ScreencopySession) Capture(buf *DmabufBuffer) (FrameInfo, error) {
 		return FrameInfo{}, fmt.Errorf("capture: a %dx%d dmabuf does not fit the %dx%d frames; allocate against Formats", buf.Attrs.Width, buf.Attrs.Height, s.format.Width, s.format.Height)
 	}
 	if err := c.copyIntoAs(wait, frame, st, buf.wl, !s.fresh && c.scVersion >= 2); err != nil {
+		s.fresh = true
 		return FrameInfo{}, c.screencopyFailed(s.output, err)
 	}
 	s.fresh = false

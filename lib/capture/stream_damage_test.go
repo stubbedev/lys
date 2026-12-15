@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -71,6 +72,107 @@ func TestARegionStreamCopiesOnlyWhatChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// A session whose frame was destroyed mid-capture is reopened, so the next
+// frame of a still source is its first and copied at once rather than
+// waiting for damage the source will never send.
+func TestAnInterruptedSessionFrameDoesNotWaitForDamageOnAStillSource(t *testing.T) {
+	startFakeCompositor(t)
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	tops, err := c.Toplevels()
+	if err != nil || len(tops) != 1 {
+		t.Fatalf("toplevels %v, %v", tops, err)
+	}
+	s, err := c.sessionFrames(tops[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.first
+	buf, err := newShmBuffer(c.shm, p.width, p.height, p.stride, p.format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer buf.release()
+	quit := atomic.Bool{}
+	quit.Store(true)
+	if _, err := s.next(frameWait{client: c, quit: &quit}, buf, &frameState{}); !errors.Is(err, errInterrupted) {
+		t.Fatalf("the interrupted frame = %v, want errInterrupted", err)
+	}
+	done := make(chan error, 1)
+	var got frameState
+	go func() {
+		_, err := s.next(frameWait{client: c}, buf, &got)
+		done <- err
+	}()
+	if err := waittest.For(t, done, "the next frame of the still source"); err != nil {
+		t.Fatalf("the next frame = %v, want it copied at once", err)
+	}
+	if !got.ready {
+		t.Fatal("the next frame is not ready")
+	}
+}
+
+// A screencopy stream whose copy was destroyed mid-capture takes its next
+// frame at once, rather than waiting for damage on a still output.
+func TestAnInterruptedScreencopyDoesNotWaitForDamageOnAStillOutput(t *testing.T) {
+	f := startFakeCompositor(t)
+	f.mu.Lock()
+	f.still = true
+	f.mu.Unlock()
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	o, ok := c.OutputByName("FAKE-1")
+	if !ok {
+		t.Fatal("no output")
+	}
+	s, err := c.screencopyFrames(o, nil, CursorHidden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.params
+	buf, err := newShmBuffer(c.shm, p.width, p.height, p.stride, p.format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer buf.release()
+	var first frameState
+	if _, err := s.next(frameWait{client: c}, buf, &first); err != nil || !first.ready {
+		t.Fatalf("the first copy = %v, ready %v", err, first.ready)
+	}
+	quit := atomic.Bool{}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.next(frameWait{client: c, quit: &quit}, buf, &frameState{})
+		done <- err
+	}()
+	waittest.Until(t, func() bool { return len(f.copyKindsNow()) == 2 }, "the next copy to wait for damage")
+	quit.Store(true)
+	if _, err := c.display.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.For(t, done, "the interrupted copy"); !errors.Is(err, errInterrupted) {
+		t.Fatalf("the interrupted copy = %v, want errInterrupted", err)
+	}
+	var second frameState
+	next := make(chan error, 1)
+	go func() {
+		_, err := s.next(frameWait{client: c}, buf, &second)
+		next <- err
+	}()
+	if err := waittest.For(t, next, "the next copy of the still output"); err != nil || !second.ready {
+		t.Fatalf("the next copy = %v, ready %v", err, second.ready)
+	}
+	if kinds := f.copyKindsNow(); !slices.Equal(kinds, []uint16{0, 2, 0}) {
+		t.Fatalf("copies %v, want the first at once, a copy waiting for a change, then one at once", kinds)
 	}
 }
 

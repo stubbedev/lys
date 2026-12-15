@@ -1034,6 +1034,9 @@ func (f *sessionStream) next(wait frameWait, buf *shmBuffer, fs *frameState) (bo
 		return false, err
 	}
 	if !fs.finished() && !f.cs.state.stopped {
+		if err := f.pause(); err != nil {
+			return false, err
+		}
 		return false, errInterrupted
 	}
 	err := f.cs.verdict(fs)
@@ -1124,6 +1127,7 @@ func (f *screencopyStream) next(wait frameWait, buf *shmBuffer, fs *frameState) 
 		return false, fmt.Errorf("%w: the frames now take a %dx%d buffer", ErrReconfigured, st.shm.width, st.shm.height)
 	}
 	if err := f.c.copyIntoAs(wait, frame, st, buf.wl, !f.fresh && f.c.scVersion >= 2); err != nil {
+		f.fresh = true
 		return false, f.c.screencopyFailed(f.output, err)
 	}
 	f.fresh = false
