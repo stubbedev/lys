@@ -64,10 +64,13 @@ var longLine = strings.Repeat("$table->boolean('switch_open_portal_thumbnail_cus
 
 func TestCodeAndLongWordsInAMessageWrapInsteadOfZoomingItOut(t *testing.T) {
 	for name, html := range map[string]string{
-		"a code block":            `<body style="margin:0"><table><tr><td><pre>` + longLine + `</pre></td></tr></table>`,
-		"a code block of its own": `<body style="margin:0"><pre style="white-space:pre">` + longLine + `</pre>`,
-		"a long word in a cell":   `<body style="margin:0"><table><tr><td>` + strings.Repeat("x", 600) + `</td></tr></table>`,
-		"inline code in a cell":   `<body style="margin:0"><table><tr><td><code>` + strings.Repeat("y", 600) + `</code></td></tr></table>`,
+		"a code block":               `<body style="margin:0"><table><tr><td><pre>` + longLine + `</pre></td></tr></table>`,
+		"a code block of its own":    `<body style="margin:0"><pre style="white-space:pre">` + longLine + `</pre></body>`,
+		"a long word in a cell":      `<body style="margin:0"><table><tr><td>` + strings.Repeat("x", 600) + `</td></tr></table>`,
+		"inline code in a cell":      `<body style="margin:0"><table><tr><td><code>` + strings.Repeat("y", 600) + `</code></td></tr></table>`,
+		"a long link in a paragraph": `<body style="margin:0"><p>` + strings.Repeat("https://example.com/segment/", 30) + `</p>`,
+		"a long link in a div":       `<body style="margin:0"><div>` + strings.Repeat("https://example.com/segment/", 30) + `</div>`,
+		"a long link":                `<body style="margin:0"><p><a href="https://example.com/x">` + strings.Repeat("https://example.com/segment/", 30) + `</a></p>`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := prepare(t, html, nil, Viewport{Width: 300, DPR: 1})

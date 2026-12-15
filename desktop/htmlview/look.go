@@ -40,7 +40,7 @@ type Look struct {
 // a table cell's long words (a URL, a hash) would otherwise widen the
 // whole message past the view, so it only zooms out for a layout whose
 // own widths are fixed.
-var baseStyle = `html{font-family:sans-serif}body{margin:` + strconv.Itoa(bodyMarginPx) + `px}` +
+var baseStyle = `html{font-family:sans-serif;overflow-wrap:anywhere}body{margin:` + strconv.Itoa(bodyMarginPx) + `px;overflow-wrap:anywhere}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
 	`td,th,code{overflow-wrap:anywhere!important}`
 
