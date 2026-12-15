@@ -4,21 +4,68 @@
 # past the 10 GB GitHub evicts the least recently used entries, a warm one
 # of the next run's jobs among them, while every job's new entry is saved
 # before its old one is deleted, so the steady state needs the rest as room.
+# Entries that a newer entry of the same job on the same ref supersedes are
+# not counted: the next run's plan deletes them before its jobs save.
 # Needs GH_TOKEN with actions: read.
 set -euo pipefail
+export LC_ALL=C
 limit_bytes=10000000000
 share_percent=90
 budget=$((limit_bytes * share_percent / 100))
-used=$(gh api "repos/${GITHUB_REPOSITORY}/actions/cache/usage" --jq .active_caches_size_in_bytes)
-if [[ ! $used =~ ^[0-9]+$ ]]; then
-	echo "budget: GitHub reports the caches' size as \"${used}\", not a number of bytes" >&2
-	exit 1
-fi
+entries=$(mktemp)
+trap 'rm -f "$entries"' EXIT
+gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
+	--jq '.actions_caches[] | [.id, .key, .ref, .size_in_bytes, .created_at] | @tsv' > "$entries"
+declare -a ids=() keys=() refs=() sizes=() times=() jobs=()
+while IFS=$'\t' read -r id key ref size created_at; do
+	[[ -n $id ]] || continue
+	if [[ ! $size =~ ^[0-9]+$ ]]; then
+		echo "budget: GitHub reports a cache entry's size as \"${size}\", not a number of bytes" >&2
+		exit 1
+	fi
+	job=""
+	if [[ $key =~ ^(go-[A-Za-z0-9]+-[A-Za-z0-9]+-[a-z0-9-]+)-[0-9]+-[0-9]+$ ]]; then
+		job=${BASH_REMATCH[1]}
+	fi
+	i=${#ids[@]}
+	ids+=("$id")
+	keys+=("$key")
+	refs+=("$ref")
+	sizes+=("$size")
+	times+=("$created_at")
+	jobs+=("$job")
+done < "$entries"
+declare -A newest=()
+for i in "${!ids[@]}"; do
+	job=${jobs[$i]}
+	[[ -n $job ]] || continue
+	group="${refs[$i]}"$'\t'"${job}"
+	if [[ -z ${newest[$group]+x} ]]; then
+		newest[$group]=$i
+		continue
+	fi
+	n=${newest[$group]}
+	if [[ ${times[$i]} > ${times[$n]} ]] || [[ ${times[$i]} == "${times[$n]}" && ${keys[$i]} > ${keys[$n]} ]]; then
+		newest[$group]=$i
+	fi
+done
+used=0
+ranked=()
+for i in "${!ids[@]}"; do
+	job=${jobs[$i]}
+	if [[ -n $job ]]; then
+		group="${refs[$i]}"$'\t'"${job}"
+		[[ ${newest[$group]} == "$i" ]] || continue
+	fi
+	used=$((used + ${sizes[$i]}))
+	ranked+=("${sizes[$i]} ${keys[$i]} ${refs[$i]}")
+done
 if ((used <= budget)); then
 	echo "budget: the caches take ${used} bytes, within ${share_percent}% of the ${limit_bytes} GitHub keeps"
 	exit 0
 fi
 echo "budget: the caches take ${used} bytes, past ${share_percent}% of the ${limit_bytes} GitHub keeps (${budget}); the largest:" >&2
-gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=20&sort=size_in_bytes&direction=desc" \
-	--jq '.actions_caches[] | "\(.size_in_bytes) \(.key) \(.ref)"' >&2
+if (( ${#ranked[@]} )); then
+	printf '%s\n' "${ranked[@]}" | sort -k1,1nr | head -n 20 >&2
+fi
 exit 1
