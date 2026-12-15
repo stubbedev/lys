@@ -145,6 +145,20 @@ func TestAnOutputGoneSinceItWasListedSaysSo(t *testing.T) {
 	}
 }
 
+func TestBrightnessAsksOnlyBrightnessQueries(t *testing.T) {
+	b := brightnessAnswer(t, &fakeBrightness{output: "eDP-1"})
+	for _, q := range []string{"bright", "bright ", "bright 60", "brightness", "Brightness 60%"} {
+		if !b.Asks(q) {
+			t.Errorf("%q: not asked", q)
+		}
+	}
+	for _, q := range []string{"", "brig", "brightly", "brightnesss 60", "night 4000k", "firefox"} {
+		if b.Asks(q) {
+			t.Errorf("%q: asked", q)
+		}
+	}
+}
+
 func TestTypingAnythingButBrightAsksTheBacklightNothing(t *testing.T) {
 	f := &fakeBrightness{output: "eDP-1", level: 42}
 	b := brightnessAnswer(t, f)

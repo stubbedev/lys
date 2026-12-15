@@ -85,6 +85,12 @@ func (*BrightnessAnswer) Spec() Spec {
 
 func (*BrightnessAnswer) prefixes() []string { return []string{"bright", "brightness"} }
 
+// Asks implements Selective: a query led by `bright` or `brightness`.
+func (*BrightnessAnswer) Asks(query string) bool {
+	_, ok := brightnessArg(query)
+	return ok
+}
+
 // brightnessArg is what follows `bright` or `brightness` in query.
 func brightnessArg(query string) (string, bool) {
 	if arg, ok := typedArg(query, brightnessPrefix); ok {
