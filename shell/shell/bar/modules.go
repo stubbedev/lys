@@ -35,6 +35,7 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idle"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
@@ -140,8 +141,10 @@ type ModuleContext struct {
 	Idle          *idle.Service
 	Treeman       treeman.Source
 	Notifications *notifications.Service
-	Recorder      *recorder.State
-	Mail          *mail.Service
+	// Focus runs the Focus sessions; nil without a notification service.
+	Focus    *focus.Service
+	Recorder *recorder.State
+	Mail     *mail.Service
 	// Contacts is the address book the launcher searches and new-mail
 	// notifications name senders from; nil in headless construction.
 	Contacts *contactBooks

@@ -468,6 +468,12 @@
       },
       "type": "array"
     },
+    "Array_of_LauncherFocusProfile": {
+      "items": {
+        "$ref": "#/$defs/LauncherFocusProfile"
+      },
+      "type": "array"
+    },
     "Array_of_LauncherQuicklink": {
       "items": {
         "$ref": "#/$defs/LauncherQuicklink"
@@ -4279,9 +4285,11 @@
             "favourites": [],
             "file-exclude": [],
             "file-roots": [],
+            "focus-profiles": [],
             "previews": true,
             "providers": [
               "apps",
+              "focused-app",
               "windows",
               "window-positions",
               "workspaces",
@@ -4298,6 +4306,7 @@
               "keybindings",
               "settings",
               "clipboard",
+              "clipboard-actions",
               "emoji",
               "characters",
               "vault",
@@ -4335,6 +4344,7 @@
               "text-transforms",
               "timers",
               "notes",
+              "focus",
               "calculator-history",
               "media",
               "capture",
@@ -4650,6 +4660,41 @@
       },
       "type": "object"
     },
+    "LauncherFocusProfile": {
+      "description": "What a Focus session blocks: the apps whose windows it hides and whose\nlaunches it refuses, and the notifications it still shows.",
+      "properties": {
+        "allow-apps": {
+          "default": [],
+          "description": "Apps whose notifications still pop up, by app name or desktop id; `*` matches any run of characters.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allow-people": {
+          "default": [],
+          "description": "People whose messages still pop up, matched against a notification's summary, where chat apps name the sender; `*` matches any run of characters.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "block-apps": {
+          "default": [],
+          "description": "Apps blocked, by app id or desktop id (`slack`, `org.telegram.desktop`); `*` matches any run of characters.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "default": "",
+          "description": "Name shown and typed after the length: `focus 45m deep work`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "LauncherHistoryConfig": {
       "description": "Launch history / frecency settings.",
       "properties": {
@@ -4873,6 +4918,11 @@
           "default": [],
           "description": "Directories the file index walks (`~` allowed), for the search panel\nand combi's file search. Empty indexes the home directory."
         },
+        "focus-profiles": {
+          "$ref": "#/$defs/Array_of_LauncherFocusProfile",
+          "default": [],
+          "description": "What a Focus session blocks and lets through, one profile per kind\nof work (`focus 45m deep work`); a session without a profile named\ntakes the first."
+        },
         "previews": {
           "$ref": "#/$defs/boolean",
           "default": true,
@@ -4882,6 +4932,7 @@
           "$ref": "#/$defs/Array_of_LauncherSearchProvider",
           "default": [
             "apps",
+            "focused-app",
             "windows",
             "window-positions",
             "workspaces",
@@ -4898,6 +4949,7 @@
             "keybindings",
             "settings",
             "clipboard",
+            "clipboard-actions",
             "emoji",
             "characters",
             "vault",
@@ -4935,6 +4987,7 @@
             "text-transforms",
             "timers",
             "notes",
+            "focus",
             "calculator-history",
             "media",
             "capture",
@@ -4976,6 +5029,11 @@
         {
           "const": "apps",
           "description": "Desktop entries, with their actions.",
+          "type": "string"
+        },
+        {
+          "const": "focused-app",
+          "description": "What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first.",
           "type": "string"
         },
         {
@@ -5056,6 +5114,11 @@
         {
           "const": "clipboard",
           "description": "The clipboard history.",
+          "type": "string"
+        },
+        {
+          "const": "clipboard-actions",
+          "description": "The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp.",
           "type": "string"
         },
         {
@@ -5241,6 +5304,11 @@
         {
           "const": "notes",
           "description": "Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.",
+          "type": "string"
+        },
+        {
+          "const": "focus",
+          "description": "Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early.",
           "type": "string"
         },
         {
@@ -12288,9 +12356,11 @@
           "favourites": [],
           "file-exclude": [],
           "file-roots": [],
+          "focus-profiles": [],
           "previews": true,
           "providers": [
             "apps",
+            "focused-app",
             "windows",
             "window-positions",
             "workspaces",
@@ -12307,6 +12377,7 @@
             "keybindings",
             "settings",
             "clipboard",
+            "clipboard-actions",
             "emoji",
             "characters",
             "vault",
@@ -12344,6 +12415,7 @@
             "text-transforms",
             "timers",
             "notes",
+            "focus",
             "calculator-history",
             "media",
             "capture",

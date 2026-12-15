@@ -218,6 +218,7 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.previews"),
 			field("launcher.search.quicklinks", cardRow(quicklinkCards)),
 			field("launcher.search.snippets", cardRow(snippetCards)),
+			field("launcher.search.focus-profiles", cardRow(focusProfileCards)),
 			field("launcher.search.contacts.folder"),
 			field("launcher.search.contacts.carddav-url"),
 			field("launcher.search.contacts.carddav-username"),

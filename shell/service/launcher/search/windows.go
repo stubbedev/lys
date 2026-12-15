@@ -74,13 +74,16 @@ func windowSubtitle(win modes.WindowInfo) string {
 // backend cannot do it or the window does not take it.
 type windowAction func(w *Windows, win modes.WindowInfo) (Action, bool)
 
-// windowActions are what a window row offers, in the order the actions
-// panel lists them, the first the default.
-var windowActions = []windowAction{
-	(*Windows).switchTo, (*Windows).moveToWorkspace, (*Windows).moveToOutput,
+// windowManagement are what a window offers beyond switching to it, in
+// the order the actions panel lists them.
+var windowManagement = []windowAction{
+	(*Windows).moveToWorkspace, (*Windows).moveToOutput,
 	(*Windows).toggleFloating, (*Windows).toggleFullscreen, (*Windows).minimizeOrRestore,
 	(*Windows).close, (*Windows).copyTitle,
 }
+
+// windowActions are what a window row offers, the first the default.
+var windowActions = append([]windowAction{(*Windows).switchTo}, windowManagement...)
 
 // Actions implements Provider.
 func (w *Windows) Actions(e Entry) []Action {
@@ -88,8 +91,13 @@ func (w *Windows) Actions(e Entry) []Action {
 	if !ok || w.backend == nil {
 		return nil
 	}
-	out := make([]Action, 0, len(windowActions))
-	for _, offer := range windowActions {
+	return w.offered(win, windowActions)
+}
+
+// offered are the actions of offers win takes.
+func (w *Windows) offered(win modes.WindowInfo, offers []windowAction) []Action {
+	out := make([]Action, 0, len(offers))
+	for _, offer := range offers {
 		if a, ok := offer(w, win); ok {
 			out = append(out, a)
 		}

@@ -248,7 +248,7 @@ func TestEveryLauncherSearchKeyHasALabelledRow(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"providers", "web-engine", "web-url", "file-roots", "file-exclude", "commands-dir", "currency-rates", "previews", "quicklinks", "snippets"} {
+	for _, key := range []string{"providers", "web-engine", "web-url", "file-roots", "file-exclude", "commands-dir", "currency-rates", "previews", "quicklinks", "snippets", "focus-profiles"} {
 		if !labelled["launcher.search."+key] {
 			t.Errorf("launcher.search.%s has no labelled row", key)
 		}

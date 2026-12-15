@@ -2,7 +2,6 @@ package bar
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -79,7 +78,7 @@ func (a *taskApps) want(ids []string) {
 func lookUpApps(ids, locales []string) map[string]taskApp {
 	fileIDs := make([]string, 0, 2*len(ids))
 	for _, id := range ids {
-		fileIDs = append(fileIDs, desktopentry.FileID(id), desktopentry.FileID(strings.ToLower(id)))
+		fileIDs = append(fileIDs, desktopentry.FileIDsOf(id)...)
 	}
 	fileIDs = slices.Compact(fileIDs)
 	byID := map[string]desktopentry.App{}
@@ -88,7 +87,7 @@ func lookUpApps(ids, locales []string) map[string]taskApp {
 	}
 	out := make(map[string]taskApp, len(ids))
 	for _, id := range ids {
-		for _, fileID := range []string{desktopentry.FileID(id), desktopentry.FileID(strings.ToLower(id))} {
+		for _, fileID := range desktopentry.FileIDsOf(id) {
 			if app, ok := byID[fileID]; ok {
 				out[id] = taskApp{found: true, name: app.DisplayName(), icon: app.Icon(), entry: app}
 				break

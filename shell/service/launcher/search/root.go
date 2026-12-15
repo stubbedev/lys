@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
+	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
@@ -62,6 +63,13 @@ type Deps struct {
 	Getenv func(string) string
 	// Now is the clock the calculator's dates are read by.
 	Now func() time.Time
+	// After waits a length or until ctx ends, reporting whether the
+	// length passed (Wait): a list script's debounce and an inline
+	// script's schedule.
+	After func(ctx context.Context, d time.Duration) bool
+	// ScriptLines keeps the inline scripts' lines between sessions; nil
+	// keeps them for the session alone.
+	ScriptLines *ScriptLines
 	// Mail is lys-mail and lys-mail-client; nil offers no mail rows and
 	// no Send by Mail.
 	Mail *Mail
@@ -73,6 +81,9 @@ type Deps struct {
 	Inhibitor Inhibitor
 	// DND is do-not-disturb for a time; nil answers no `dnd 1h`.
 	DND DNDTimer
+	// Focus runs the Focus sessions; nil offers none and refuses no
+	// launch.
+	Focus FocusSessions
 	// Power is what the power and battery sources read.
 	Power PowerDeps
 	// Display is what the brightness, night light and appearance sources
@@ -179,6 +190,19 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			r.add(p, make())
 		}
 	}
+	if has(config.SearchFocusedApp) && d.Compositor.Windows != nil {
+		r.add(config.SearchFocusedApp, NewFocusedApp(FocusedAppDeps{
+			Windows: d.Compositor.Windows, Find: InstalledApps(d.ApplicationDirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv))), Tray: d.Tray, Env: d.Env,
+		}))
+	}
+	var focusCheck FocusCheck
+	if d.Focus != nil {
+		focusCheck = FocusCheck{Gate: d.Focus, Now: d.Now}
+		if has(config.SearchFocus) {
+			profiles := focus.ProfilesOf(cfg.FocusProfiles)
+			r.add(config.SearchFocus, NewFocusAnswer(d.Focus, profiles, d.Now), NewFocusRows(d.Focus, profiles, d.Now))
+		}
+	}
 	add(config.SearchCalculator, func() Provider {
 		return NewCalculator(CalculatorDeps{Loader: i18n.Shell(), Rates: d.Rates, Currency: answer.NewCurrencyParser(SessionLanguage()), Zones: answer.NewZones(time.LoadLocation), Now: d.Now, History: d.Calculations})
 	})
@@ -193,8 +217,17 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	add(config.SearchShell, func() Provider { return NewShell(d.Env) })
 	add(config.SearchEncoding, func() Provider { return NewEncoding() })
 	add(config.SearchHashes, func() Provider { return NewHashes() })
-	add(config.SearchTimestamps, func() Provider { return NewTimestamps(d.Now) })
-	add(config.SearchColors, func() Provider { return NewColors(d.Background) })
+	var converts []Answerer
+	if has(config.SearchTimestamps) {
+		t := NewTimestamps(d.Now)
+		converts = append(converts, t)
+		r.add(config.SearchTimestamps, t)
+	}
+	if has(config.SearchColors) {
+		c := NewColors(d.Background)
+		converts = append(converts, c)
+		r.add(config.SearchColors, c)
+	}
 	if has(config.SearchGenerators) && d.Random != nil {
 		r.add(config.SearchGenerators, NewGenerators(d.Random))
 	}
@@ -234,7 +267,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		log.Print("launcher: no apps: no applications directories")
 	} else {
 		add(config.SearchApps, func() Provider {
-			return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{watch: treesAt(dirs)})
+			return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)), focusCheck)), keepSpec{watch: treesAt(dirs)})
 		})
 	}
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Compositor.Windows) })
@@ -328,11 +361,17 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
 			log.Printf("launcher: no scripts: %v", err)
 		} else {
-			scripts = NewScripts(d.Env, dir)
+			scripts = NewScripts(ScriptsDeps{Env: d.Env, Dir: dir, Home: home, After: d.After, Now: d.Now})
 		}
 	}
 	if has(config.SearchScripts) && scripts != nil {
-		r.add(config.SearchScripts, keep("scripts\x00"+scripts.dir, wholeSource(scripts), keepSpec{watch: filesAt([]string{scripts.dir})}))
+		lines := d.ScriptLines
+		if lines == nil {
+			lines = NewScriptLines()
+		}
+		r.add(config.SearchScripts,
+			keep("scripts\x00"+scripts.d.Dir, wholeSource(scripts), keepSpec{watch: filesAt([]string{scripts.d.Dir})}),
+			NewInlineScripts(scripts, lines))
 	}
 	if has(config.SearchSettings) && d.SettingsPages != nil {
 		r.add(config.SearchSettings, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
@@ -350,6 +389,11 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		clipboard = NewClipboard(d.Clipboard, cfg.Previews)
 		clipboard.send = send
 		r.add(config.SearchClipboard, clipboard)
+	}
+	if has(config.SearchClipboardActions) && d.Clipboard != nil {
+		r.add(config.SearchClipboardActions, NewClipboardActions(ClipboardActionsDeps{
+			Newest: NewestClipboardText(d.Clipboard), Home: home, Env: d.Env, Mail: d.Mail, Converts: converts,
+		}))
 	}
 	add(config.SearchEmoji, func() Provider {
 		return keep(fmt.Sprintf("emoji\x00%d", d.SkinTone), wholeSource(NewEmoji(d.Emoji, d.SkinTone, d.SetSkinTone)), keepSpec{})
@@ -411,7 +455,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		var fallbacks Provider = NewFallbacks(fc)
 		if slices.Contains(cfg.Fallbacks, config.FallbackScripts) && scripts != nil {
 			fc.Scripts = scripts
-			fallbacks = keep("fallback-scripts\x00"+scripts.dir, wholeSource(NewFallbacks(fc)), keepSpec{watch: filesAt([]string{scripts.dir})})
+			fallbacks = keep("fallback-scripts\x00"+scripts.d.Dir, wholeSource(NewFallbacks(fc)), keepSpec{watch: filesAt([]string{scripts.d.Dir})})
 		}
 		r.add(config.SearchWeb, fallbacks)
 	}

@@ -497,8 +497,8 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		{"wm-pointer", 444, 293, 1, 294, 746, 1126},
 		{"wm-keyboard", 296, 238, 6, 232, 701, 296},
 		{"wm-windows", 343, 244, 4, 209, 612, 898},
-		{"launcher-modes", 420, 341, 3, 335, 817, 791},
-		{"launcher-sources", 521, 470, 1, 467, 943, 535},
+		{"launcher-modes", 420, 341, 3, 335, 817, 824},
+		{"launcher-sources", 542, 491, 1, 488, 1182, 556},
 		{"wm-binds", 922, 515, 1, 513, 1262, 1847},
 	} {
 		settle(t, d)
@@ -891,7 +891,7 @@ func TestAKeyPickOrSearchJumpSwitchesToAPageBuiltAhead(t *testing.T) {
 		page func() string
 	}{
 		{"a key pick of " + next, func() func() { return keyPick(t, d, win, next) }, func() string { return next }},
-		{"a search jump", func() func() { return searchJump(t, d, win, "focus") }, func() string { hit, _ := win.results.first(); return hit.page }},
+		{"a search jump", func() func() { return searchJump(t, d, win, "borders") }, func() string { hit, _ := win.results.first(); return hit.page }},
 	} {
 		pick := sw.pick()
 		want := sw.page()

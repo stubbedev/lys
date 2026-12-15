@@ -836,6 +836,18 @@ file browser mode settings.
 | `show-hidden` | Show hidden files. |
 | `command` | Command opening the picked file ("" = the built-in opener). |
 
+## LauncherFocusProfile {#launcher-focus-profile}
+
+What a Focus session blocks: the apps whose windows it hides and whose
+launches it refuses, and the notifications it still shows.
+
+| Field | Description |
+|---|---|
+| `name` | Name shown and typed after the length: `focus 45m deep work`. |
+| `block-apps` | Apps blocked, by app id or desktop id (`slack`, `org.telegram.desktop`); `*` matches any run of characters. |
+| `allow-apps` | Apps whose notifications still pop up, by app name or desktop id; `*` matches any run of characters. |
+| `allow-people` | People whose messages still pop up, matched against a notification's summary, where chat apps name the sender; `*` matches any run of characters. |
+
 ## LauncherHistoryConfig {#launcher-history-config}
 
 Launch history / frecency settings.
@@ -911,6 +923,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `previews` | Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes. |
 | `quicklinks` | Links to open by name or keyword. |
 | `snippets` | Text to copy by name or keyword. |
+| `focus-profiles` | What a Focus session blocks and lets through, one profile per kind of work (`focus 45m deep work`); a session without a profile named takes the first. |
 | `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 | `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
 | `favourites` | Rows listed first, in this order, before anything is typed, each pinned from the row's actions panel (**Add to Favourites**), as `<source>/<row>`. |
@@ -922,6 +935,7 @@ A source of rows in the search panel.
 | Value | Meaning |
 |---|---|
 | `"apps"` | Desktop entries, with their actions. |
+| `"focused-app"` | What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first. |
 | `"windows"` | Open windows to jump to, move, float, fullscreen, minimize and restore. |
 | `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout. |
 | `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
@@ -938,6 +952,7 @@ A source of rows in the search panel.
 | `"keybindings"` | The compositor's keybindings, found by chord or action: Enter runs the action. |
 | `"settings"` | Pages of lys-settings. |
 | `"clipboard"` | The clipboard history. |
+| `"clipboard-actions"` | The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp. |
 | `"emoji"` | The emoji table. |
 | `"characters"` | Every character Unicode names: arrows, maths, currency signs, box drawing. |
 | `"vault"` | The Bitwarden vault. |
@@ -975,6 +990,7 @@ A source of rows in the search panel.
 | `"text-transforms"` | Case, JSON and line transforms of the query or the clipboard's newest text. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
 | `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview. |
+| `"focus"` | Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early. |
 | `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |
 | `"media"` | Play, pause and skip on the active media player. |
 | `"capture"` | Screenshots, screen recording (with the microphone or the webcam), saving the instant replay, and the color picker. |

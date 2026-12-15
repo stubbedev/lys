@@ -423,3 +423,14 @@ settings-launcher-snippet-text = Text
 settings-launcher-snippet-keyword = Keyword
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Row
+
+enum-launcher-search-provider-focused-app = Current App
+enum-launcher-search-provider-clipboard-actions = Clipboard Actions
+enum-launcher-search-provider-focus = Focus Sessions
+settings-launcher-focus-profile-name = Name
+settings-launcher-focus-profile-block-apps = Blocked Apps
+settings-launcher-focus-profile-allow-apps = Notifications From
+settings-launcher-focus-profile-allow-people = Messages From
+
+settings-launcher-search-focus-profiles = Focus Profiles
+    .description = What a Focus session blocks and lets through, one profile per kind of work

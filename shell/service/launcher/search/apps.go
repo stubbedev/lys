@@ -35,12 +35,20 @@ type Apps struct {
 	dirs, locales []string
 	// desktops are the current desktops, which decide the apps shown.
 	desktops []string
+	focus    FocusCheck
 }
 
 // NewApps searches dirs (desktopentry.ApplicationDirs), reading names
-// for locales (lib/i18n.Locales at the edge).
-func NewApps(env Env, dirs, locales []string) *Apps {
-	return &Apps{env: env, dirs: dirs, locales: locales, desktops: desktopentry.CurrentDesktops(xdg.OS)}
+// for locales (lib/i18n.Locales at the edge), refusing to launch what
+// focus says a Focus session blocks.
+func NewApps(env Env, dirs, locales []string, focus FocusCheck) *Apps {
+	return &Apps{env: env, dirs: dirs, locales: locales, desktops: desktopentry.CurrentDesktops(xdg.OS), focus: focus}
+}
+
+// refusal is what launching app says while a Focus session blocks it.
+func (a *Apps) refusal(app *desktopentry.App) Outcome {
+	class, _ := app.String("StartupWMClass")
+	return a.focus.refusal(app.DisplayName(), app.AppID(), class)
 }
 
 // Spec implements Provider.
@@ -93,6 +101,9 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 
 // start runs app, in the env's terminal when it asks for one.
 func (a *Apps) start(app *desktopentry.App) Outcome {
+	if refused := a.refusal(app); refused != nil {
+		return refused
+	}
 	if err := app.Launch(launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
 		return failed(app.DisplayName(), err)
 	}
@@ -102,6 +113,9 @@ func (a *Apps) start(app *desktopentry.App) Outcome {
 // startInTerminal runs app, which does not ask for a terminal, in the
 // env's terminal.
 func (a *Apps) startInTerminal(app *desktopentry.App) Outcome {
+	if refused := a.refusal(app); refused != nil {
+		return refused
+	}
 	argv, err := app.ExpandExec(app.Exec())
 	if err != nil {
 		return failed(app.DisplayName(), err)
@@ -126,6 +140,9 @@ func (a *Apps) Actions(e Entry) []Action {
 	}}}
 	for _, action := range app.Actions() {
 		out = append(out, Action{Title: app.ActionName(action), Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
+			if refused := a.refusal(app); refused != nil {
+				return refused
+			}
 			if err := app.LaunchAction(action, launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
 				return failed(app.ActionName(action), err)
 			}

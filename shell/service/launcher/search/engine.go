@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"slices"
@@ -200,6 +201,8 @@ type Engine struct {
 	secBuf    [sectionCount][]ranked
 	boosts    map[string]int
 	emptyCand []ranked
+	// suggestBuf is one Suggester's rows an empty query suggests.
+	suggestBuf []ranked
 	// favs are the favourites an empty query listed, so nothing lists
 	// them twice.
 	favs []*Entry
@@ -506,17 +509,17 @@ func (e *Engine) ask(st *levelState, loads *sync.WaitGroup) {
 		if !ok {
 			continue
 		}
-		if c.outOfScope || queryLen < max(st.minQuery(c), 1) || !asks(c.prov, st.query) {
-			if c.asked != "" || len(c.entries) > 0 {
+		if c.outOfScope || queryLen < max(st.minQuery(c), leastAsked(c.prov)) || !asks(c.prov, st.query) {
+			if c.asking || len(c.entries) > 0 {
 				c.forget()
 			}
 			continue
 		}
-		if c.asked == st.query {
+		if c.asking && c.asked == st.query {
 			continue
 		}
 		c.forget()
-		c.asked = st.query
+		c.asked, c.asking = st.query, true
 		ctx, cancel := context.WithCancel(st.ctx)
 		c.stop = cancel
 		query, ask, load := st.query, c.ask, st.load
@@ -741,9 +744,18 @@ func (Reload) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 	st.cancel = cancel
 	st.start(levelCtx, e, loads)
 	for _, c := range st.corpora {
-		c.asked = ""
+		c.asking = false
 	}
 	e.ask(st, loads)
+}
+
+func (Return) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
+	if len(e.stack) > 1 {
+		e.top().cancel()
+		e.stack = e.stack[:len(e.stack)-1]
+	}
+	Reload{}.apply(e, ctx, loads)
+	e.frame(frameOpts{setField: true})
 }
 
 func (o Stay) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
@@ -992,6 +1004,15 @@ func rowOf(r ranked) Row {
 	return row
 }
 
+// leastAsked is the shortest query, in characters, p is asked: the empty
+// one for an EmptyQuerier, else one character.
+func leastAsked(p Provider) int {
+	if _, ok := p.(EmptyQuerier); ok {
+		return 0
+	}
+	return 1
+}
+
 // asks reports whether a Querier asks query: every query unless it is
 // Selective.
 func asks(p Provider, query string) bool {
@@ -1008,7 +1029,7 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	root := st.isRoot() && st.scope == nil
 	if root {
 		rows, e.favs = st.favouriteRows(rows, e.favs[:0])
-		rows = suggested(st, rows, e.favs)
+		rows = e.suggested(st, rows)
 	}
 	for _, c := range st.corpora {
 		if c.outOfScope || st.minQuery(c) > 0 && !root {
@@ -1054,23 +1075,29 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 }
 
 // suggested appends the rows st's Suggesters suggest, each provider's
-// under its section's heading, but for those listed as favourites.
-func suggested(st *levelState, rows []Row, favs []*Entry) []Row {
+// under its section's heading, those used most first and at most its
+// section's cap, but for those listed as favourites.
+func (e *Engine) suggested(st *levelState, rows []Row) []Row {
 	for _, c := range st.corpora {
 		s, ok := providerAs[Suggester](c.prov)
 		if !ok {
 			continue
 		}
-		headed := false
+		picked := e.suggestBuf[:0]
 		for i := range c.entries {
-			if !s.Suggests(&c.entries[i]) || slices.Contains(favs, &c.entries[i]) {
+			if !s.Suggests(&c.entries[i]) || slices.Contains(e.favs, &c.entries[i]) {
 				continue
 			}
-			if !headed {
-				rows = append(rows, Row{Header: c.spec.Section.Title()})
-				headed = true
-			}
-			rows = append(rows, rowOf(ranked{corpus: c, index: intconv.Clamp[int32](i)}))
+			picked = append(picked, ranked{corpus: c, index: intconv.Clamp[int32](i), score: c.boost[i]})
+		}
+		e.suggestBuf = picked
+		if len(picked) == 0 {
+			continue
+		}
+		slices.SortStableFunc(picked, func(a, b ranked) int { return cmp.Compare(b.score, a.score) })
+		rows = append(rows, Row{Header: c.spec.Section.Title()})
+		for _, r := range picked[:min(len(picked), c.spec.Section.rowCap())] {
+			rows = append(rows, rowOf(r))
 		}
 	}
 	return rows

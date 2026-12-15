@@ -8,41 +8,47 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 )
 
-type pinnedStrip struct {
+// appIDStrip is an app strip over a slot holding a list of app ids.
+type appIDStrip struct {
 	*appStrip
 	slot slot
 }
 
+// appIDsEditor edits a list of app ids as a strip shaped by spec.
+func appIDsEditor(spec appStripSpec) func(k *kit, s slot, meta config.FieldMeta) control {
+	return func(k *kit, s slot, _ config.FieldMeta) control { return newAppIDStrip(k, spec, s) }
+}
+
 var pinnedRow rowOpt = func(r *rowSpec) {
 	r.fullWidth = true
-	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newPinnedStrip(k, s) }
+	r.editor = appIDsEditor(pinnedSpec)
 }
 
-var pinnedSpec = appStripSpec{
-	class: "dock-pinned", none: "settings-dock-pinned-none", add: "settings-dock-pin",
-	offer: func(ix installedApps) []desktopentry.App { return slices.Clone(ix.shown) },
-}
+// shownApps offers every installed app the launcher shows.
+func shownApps(ix installedApps) []desktopentry.App { return slices.Clone(ix.shown) }
 
-func newPinnedStrip(k *kit, s slot) *pinnedStrip {
-	c := &pinnedStrip{slot: s}
-	c.appStrip = newAppStrip(k, pinnedSpec, c.stored(), c.commit)
+var pinnedSpec = appStripSpec{class: "dock-pinned", none: "settings-dock-pinned-none", add: "settings-dock-pin", offer: shownApps}
+
+func newAppIDStrip(k *kit, spec appStripSpec, s slot) *appIDStrip {
+	c := &appIDStrip{slot: s}
+	c.appStrip = newAppStrip(k, spec, c.stored(), c.commit)
 	return c
 }
 
-func (c *pinnedStrip) stored() []string {
+func (c *appIDStrip) stored() []string {
 	raw, _ := c.slot.get().([]any)
 	ids := make([]string, len(raw))
 	for i, v := range raw {
 		id, ok := v.(string)
 		if !ok {
-			log.Panicf("settings: dock.pinned holds %T %v, not an app id", v, v)
+			log.Panicf("settings: an app list holds %T %v, not an app id", v, v)
 		}
 		ids[i] = id
 	}
 	return ids
 }
 
-func (c *pinnedStrip) commit(ids []string) {
+func (c *appIDStrip) commit(ids []string) {
 	out := make([]any, len(ids))
 	for i, id := range ids {
 		out[i] = id
@@ -50,4 +56,4 @@ func (c *pinnedStrip) commit(ids []string) {
 	_ = c.slot.set(out)
 }
 
-func (c *pinnedStrip) refresh() { c.show(c.stored()) }
+func (c *appIDStrip) refresh() { c.show(c.stored()) }

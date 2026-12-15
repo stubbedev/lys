@@ -78,6 +78,7 @@ func outcomeCases() map[string]outcomeCase {
 		"Push":    {Push{Level: &Level{Title: "pushed"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "pushed" && f.Depth == 1 }},
 		"Replace": {Replace{Level: &Level{Title: "replaced"}}, func(s *sink, _ int32) bool { f := s.last(); return f.Title == "replaced" && f.Depth == 0 }},
 		"Reload":  {Reload{}, func(_ *sink, loads int32) bool { return loads >= 2 }},
+		"Return":  {Return{}, func(s *sink, loads int32) bool { return loads >= 2 && s.last().Depth == 0 }},
 		"Stay":    {Stay{Message: "stayed"}, noticed("stayed")},
 		"Failed":  {Failed{Summary: "it failed", Err: errors.New("cause")}, noticed("it failed")},
 	}
@@ -165,4 +166,24 @@ func TestEveryOutcomeTypeIsCovered(t *testing.T) {
 			t.Errorf("outcomeCases covers %s, which is no outcome type", name)
 		}
 	}
+}
+
+// Return from a level goes back to the one under it and loads it again,
+// its query as it was left.
+func TestReturnGoesBackAndLoadsTheLevelUnderIt(t *testing.T) {
+	s := &sink{}
+	p := &loadCounter{}
+	field := &Level{Title: "field", Submit: func(context.Context, string) Outcome { return Return{} }}
+	e := start(t, s, nil, &fakeProvider{spec: Spec{Section: SectionNone}, entries: []Entry{entry("Thing")}, actions: []Action{
+		{Title: "Edit", Run: func(context.Context) Outcome { return Push{Level: field} }},
+	}}, p)
+	e.SetQuery("thi", 1)
+	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), "Thing") }, "the row")
+	e.Activate("Thing", 0)
+	waittest.Until(t, func() bool { return s.last().Title == "field" && s.last().Depth == 1 }, "the field")
+	e.Submit("value")
+	waittest.Until(t, func() bool {
+		f := s.last()
+		return f.Depth == 0 && f.Query == "thi" && f.SetField && p.loads.Load() >= 2
+	}, "the level under the field, loaded again with its query")
 }

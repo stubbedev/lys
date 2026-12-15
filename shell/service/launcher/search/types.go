@@ -30,6 +30,9 @@ const (
 	SectionRecent
 	SectionApps
 	SectionWindows
+	// SectionFocusedApp is what the app focused before the panel opened
+	// offers: its desktop actions, tray menu and window actions.
+	SectionFocusedApp
 	SectionPositions
 	SectionWorkspaces
 	SectionCommands
@@ -68,7 +71,7 @@ const (
 
 var sectionKeys = [sectionCount]string{
 	SectionAnswer: "launcher-section-answer", SectionFavourites: "launcher-section-favourites", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
-	SectionWindows: "launcher-section-windows", SectionPositions: "launcher-section-positions", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
+	SectionWindows: "launcher-section-windows", SectionFocusedApp: "launcher-section-focused-app", SectionPositions: "launcher-section-positions", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
 	SectionAudio: "launcher-section-audio", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
 	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
 	SectionTimers: "launcher-section-timers", SectionNotes: "launcher-section-notes", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
@@ -82,7 +85,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionFocusedApp: 6, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 	SectionPasswords: 5, SectionTabs: 6,
 }
@@ -254,6 +257,10 @@ type (
 	}
 	// Reload loads the current level's providers again.
 	Reload struct{}
+	// Return leaves the current level, when one is under it, and loads
+	// the level it is then at again, as a field of a form comes back to
+	// the form with its value.
+	Return struct{}
 	// Narrow goes back to the root level, narrowed to the scope of
 	// Source, and replaces its search field's text; a root without that
 	// scope is only given the text.
@@ -402,6 +409,11 @@ type Searcher interface {
 type Querier interface {
 	Query(ctx context.Context, query string, publish func([]Entry))
 }
+
+// EmptyQuerier is a Querier asked the empty query too, as its level
+// opens and whenever the field is emptied again: a script filter lists
+// what it lists before anything is typed.
+type EmptyQuerier interface{ AsksEmpty() }
 
 // Selective is a Querier that asks only the queries Asks reports: any
 // other asks nothing, allocates nothing and shows none of its rows, as a

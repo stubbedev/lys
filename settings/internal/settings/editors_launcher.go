@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"slices"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -31,8 +33,9 @@ var launcherStylesRow = listRow(func(*kit, config.FieldMeta) listSpec {
 })
 
 var (
-	quicklinkForm = formOf(config.LauncherQuicklink{})
-	snippetForm   = formOf(config.LauncherSnippet{})
+	quicklinkForm    = formOf(config.LauncherQuicklink{})
+	snippetForm      = formOf(config.LauncherSnippet{})
+	focusProfileForm = formOf(config.LauncherFocusProfile{})
 )
 
 var negateCharRow = namedChoiceRow(
@@ -64,4 +67,44 @@ var snippetCards = cardSpec{
 	keep:       keyed("name"),
 	addKey:     "settings-snippet-add",
 	searchable: true,
+}
+
+// focusBlockedSpec and focusAllowedSpec are a Focus profile's app lists:
+// the apps it blocks and those whose notifications it lets through.
+var (
+	focusBlockedSpec = appStripSpec{class: "focus-blocked", none: "settings-focus-blocked-none", add: "settings-focus-block", offer: shownApps}
+	focusAllowedSpec = appStripSpec{class: "focus-allowed", none: "settings-focus-allowed-none", add: "settings-focus-allow", offer: shownApps}
+)
+
+// focusPeopleSpec is the people whose messages a Focus profile lets
+// through, each a name as chat apps put it in a notification's summary.
+var focusPeopleSpec = nameChipsSpec{
+	offered:     func(*kit) func() offeredNames { return func() offeredNames { return offeredNames{} } },
+	placeholder: "settings-focus-person-placeholder",
+	addKey:      "settings-focus-person-add",
+	problem:     personProblem,
+}
+
+// personProblem is what keeps name off the list of people: none typed,
+// or already listed.
+func personProblem(name string, listed []string) string {
+	switch {
+	case name == "":
+		return "settings-focus-person-empty"
+	case slices.Contains(listed, name):
+		return "settings-focus-person-listed"
+	}
+	return ""
+}
+
+var focusProfileCards = cardSpec{
+	identity: focusProfileForm.identity("name"),
+	fields: []cardField{
+		filled(focusProfileForm.with("block-apps", appIDsEditor(focusBlockedSpec))),
+		filled(focusProfileForm.with("allow-apps", appIDsEditor(focusAllowedSpec))),
+		filled(focusProfileForm.with("allow-people", func(k *kit, s slot, _ config.FieldMeta) control { return newNameChips(k, s, focusPeopleSpec) })),
+	},
+	blank:  func() map[string]any { return map[string]any{"name": ""} },
+	keep:   keyed("name"),
+	addKey: "settings-focus-profile-add",
 }

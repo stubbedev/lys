@@ -1,121 +1,43 @@
 package search
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+
+	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-const (
-	// scriptHeaderBytes is how far into a file its directives may sit.
-	scriptHeaderBytes = 8 << 10
-	// scriptCopyTimeout bounds a script whose output is the result.
-	scriptCopyTimeout = 30 * time.Second
-	// scriptDirective leads each header line.
-	scriptDirective = "@lys."
-)
-
-// ScriptOutput says what happens to a script's run.
-type ScriptOutput uint8
-
-// The script output modes.
-const (
-	// ScriptSilent runs it detached; nobody reads its output.
-	ScriptSilent ScriptOutput = iota
-	// ScriptTerminal runs it in a terminal.
-	ScriptTerminal
-	// ScriptCopy waits for it and copies its stdout.
-	ScriptCopy
-)
-
-// ScriptArg is one argument a script asks for.
-type ScriptArg struct {
-	Name     string
-	Optional bool
+// ScriptsDeps is what the script commands run through: the environment
+// they are spawned in, their directory, the home a file field's `~` is,
+// After, which waits a list script's debounce or until ctx ends,
+// reporting whether it passed, and the clock a date field's days are
+// counted from.
+type ScriptsDeps struct {
+	Env   Env
+	Dir   string
+	Home  string
+	After func(ctx context.Context, d time.Duration) bool
+	Now   func() time.Time
 }
 
-// Script is one script command, as its header says.
-type Script struct {
-	Path, Title, Subtitle, Keywords, Icon string
-	Output                                ScriptOutput
-	Args                                  []ScriptArg
-}
+// scriptFilterSettle is how long a list script's query rests before the
+// script runs with it: typing a word runs it once.
+const scriptFilterSettle = 250 * time.Millisecond
 
-// ParseScript reads a script's directives from its leading comment
-// lines. A file with no @lys.title is not a command; a directive it
-// cannot read is an error naming the line, so a typo does not silently
-// run the script differently.
-func ParseScript(path string, head io.Reader) (Script, bool, error) {
-	s := Script{Path: path}
-	scan := bufio.NewScanner(head)
-	for line := 1; scan.Scan(); line++ {
-		text := strings.TrimSpace(scan.Text())
-		if text == "" || (line == 1 && strings.HasPrefix(text, "#!")) {
-			continue
-		}
-		comment := strings.TrimLeft(text, "#/-; ")
-		if comment == text {
-			break
-		}
-		rest, ok := strings.CutPrefix(comment, scriptDirective)
-		if !ok {
-			continue
-		}
-		key, value, _ := strings.Cut(rest, " ")
-		value = strings.TrimSpace(value)
-		switch key {
-		case "title":
-			s.Title = value
-		case "subtitle":
-			s.Subtitle = value
-		case "keywords":
-			s.Keywords = value
-		case "icon":
-			s.Icon = value
-		case "output":
-			switch value {
-			case "silent":
-				s.Output = ScriptSilent
-			case "terminal":
-				s.Output = ScriptTerminal
-			case "copy":
-				s.Output = ScriptCopy
-			default:
-				return s, false, fmt.Errorf("%s:%d: @lys.output must be silent, terminal or copy, not %q", path, line, value)
-			}
-		case "argument":
-			name, flag, _ := strings.Cut(value, " ")
-			if name == "" || (flag != "" && strings.TrimSpace(flag) != "optional") {
-				return s, false, fmt.Errorf("%s:%d: @lys.argument takes a name and, optionally, the word optional: %q", path, line, value)
-			}
-			s.Args = append(s.Args, ScriptArg{Name: name, Optional: flag != ""})
-		default:
-			return s, false, fmt.Errorf("%s:%d: unknown directive @lys.%s", path, line, key)
-		}
-	}
-	return s, s.Title != "", nil
-}
+// Scripts offers the executables of a directory as commands, and its
+// list scripts as levels of their own; inline scripts are InlineScripts'.
+// The format is in docs/shell/guide/launcher.md.
+type Scripts struct{ d ScriptsDeps }
 
-// Scripts offers the executables of a directory as commands. The format
-// is in docs/shell/guide/launcher.md.
-type Scripts struct {
-	env Env
-	dir string
-}
-
-// NewScripts reads dir.
-func NewScripts(env Env, dir string) *Scripts { return &Scripts{env: env, dir: dir} }
+// NewScripts reads d's directory.
+func NewScripts(d ScriptsDeps) *Scripts { return &Scripts{d: d} }
 
 // Spec implements Provider.
 func (*Scripts) Spec() Spec { return Spec{Section: SectionCommands, Weight: 8} }
@@ -125,35 +47,50 @@ func (*Scripts) Whole() {}
 
 // Load implements Provider.
 func (s *Scripts) Load(_ context.Context, publish func([]Entry)) {
-	listing, err := os.ReadDir(s.dir)
+	scripts := listScripts(s.d.Dir, func(sc Script) bool { return sc.Mode != ScriptInline })
+	entries := make([]Entry, len(scripts))
+	for i, sc := range scripts {
+		entries[i] = scriptEntry(sc, sc.Subtitle)
+	}
+	publish(entries)
+}
+
+// scriptEntry is sc's row, subtitled subtitle.
+func scriptEntry(sc Script, subtitle string) Entry {
+	id := "script:" + filepath.Base(sc.Path)
+	icon := sc.Icon
+	if icon == "" {
+		icon = "ld-terminal-symbolic"
+	}
+	return Entry{ID: id, Learn: id, Title: sc.Title, Subtitle: subtitle, Keywords: sc.Keywords, Icon: appIcon(icon, icon), Data: sc}
+}
+
+// listScripts reads the scripts of dir keep takes, in its order; a
+// script whose header cannot be read is logged and left out, and a
+// directory that does not exist lists none.
+func listScripts(dir string, keep func(Script) bool) []Script {
+	listing, err := os.ReadDir(dir)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			log.Printf("launcher: script commands: %v", err)
 		}
-		return
+		return nil
 	}
-	var entries []Entry
+	var out []Script
 	for _, d := range listing {
 		if d.IsDir() {
 			continue
 		}
-		path := filepath.Join(s.dir, d.Name())
-		sc, ok, err := readScript(path)
+		sc, ok, err := readScript(filepath.Join(dir, d.Name()))
 		if err != nil {
 			log.Printf("launcher: script command: %v", err)
 			continue
 		}
-		if !ok {
-			continue
+		if ok && keep(sc) {
+			out = append(out, sc)
 		}
-		id := "script:" + d.Name()
-		icon := sc.Icon
-		if icon == "" {
-			icon = "ld-terminal-symbolic"
-		}
-		entries = append(entries, Entry{ID: id, Learn: id, Title: sc.Title, Subtitle: sc.Subtitle, Keywords: sc.Keywords, Icon: appIcon(icon, icon), Data: sc})
 	}
-	publish(entries)
+	return out
 }
 
 func readScript(path string) (Script, bool, error) {
@@ -172,76 +109,111 @@ func readScript(path string) (Script, bool, error) {
 	return ParseScript(path, io.LimitReader(file, scriptHeaderBytes))
 }
 
-// Actions implements Provider.
+// Actions implements Provider: Run, or Open for a list script, then
+// Reveal in Files and Copy Path.
 func (s *Scripts) Actions(e Entry) []Action {
 	sc, ok := e.Data.(Script)
 	if !ok {
 		return nil
 	}
-	run := Action{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
-		return s.next(ctx, sc, nil)
+	first := Action{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
+		return s.withValues(ctx, sc, nil)
 	}}
-	return append(append([]Action{run}, s.env.revealAction(sc.Path)...), copyAction(i18n.T("launcher-action-copy-path"), sc.Path))
-}
-
-// next asks for the next missing argument, or runs the script.
-func (s *Scripts) next(ctx context.Context, sc Script, got []string) Outcome {
-	if len(got) == len(sc.Args) {
-		return s.run(ctx, sc, got)
-	}
-	return s.ask(sc, got, "")
-}
-
-// ask asks for the argument after got, its field starting with text.
-func (s *Scripts) ask(sc Script, got []string, text string) Outcome {
-	arg := sc.Args[len(got)]
-	return Push{Level: &Level{
-		Title: sc.Title, Placeholder: arg.Name, SubmitTitle: i18n.T("launcher-action-run"), Query: text,
-		Submit: func(ctx context.Context, text string) Outcome {
-			if text == "" && !arg.Optional {
-				return Stay{Message: i18n.T("launcher-script-argument-required", i18n.Str("name", arg.Name))}
+	if sc.Mode == ScriptList {
+		first = Action{Title: i18n.T("launcher-action-open"), Icon: "ld-list-symbolic", Run: func(context.Context) Outcome {
+			if gone := pathGone(sc.Path); gone != nil {
+				return gone
 			}
-			return s.next(ctx, sc, append(slices.Clip(got), text))
-		},
-	}}
+			return Push{Level: s.filterLevel(sc)}
+		}}
+	}
+	return append(append([]Action{first}, s.d.Env.revealAction(sc.Path)...), copyAction(i18n.T("launcher-action-copy-path"), sc.Path))
 }
 
-// TakesQuery implements QueryTaker: a script that asks for an argument.
+// withValues runs sc with values for its first arguments once they are
+// all its arguments, else asks for the rest in its form.
+func (s *Scripts) withValues(ctx context.Context, sc Script, values []string) Outcome {
+	f := newScriptForm(s, sc, values)
+	if len(values) > 0 && f.complete() {
+		return s.run(ctx, sc, f.values)
+	}
+	if len(sc.Args) == 0 {
+		return s.run(ctx, sc, nil)
+	}
+	return Push{Level: f.level()}
+}
+
+// TakesQuery implements QueryTaker: a command that asks for an argument.
 func (*Scripts) TakesQuery(e Entry) bool {
 	sc, ok := e.Data.(Script)
-	return ok && len(sc.Args) > 0
+	return ok && sc.Mode == ScriptCommand && len(sc.Args) > 0
 }
 
-// PassQuery implements QueryTaker: its first argument starts as query.
+// PassQuery implements QueryTaker: its form, the first argument holding
+// query, for Enter to run.
 func (s *Scripts) PassQuery(_ context.Context, e Entry, query string) Outcome {
 	sc, ok := e.Data.(Script)
-	if !ok || len(sc.Args) == 0 {
+	if !ok || !s.TakesQuery(e) {
 		return nil
 	}
-	return s.ask(sc, nil, query)
+	return Push{Level: newScriptForm(s, sc, []string{query}).level()}
 }
 
 // run runs the script as an argv: arguments stay data whatever they
-// hold.
+// hold. A script removed since it was listed says so.
 func (s *Scripts) run(ctx context.Context, sc Script, args []string) Outcome {
+	if gone := pathGone(sc.Path); gone != nil {
+		return gone
+	}
 	argv := append([]string{sc.Path}, args...)
 	switch sc.Output {
 	case ScriptTerminal:
-		return s.env.inTerminal(sc.Title, argv...)
+		return s.d.Env.inTerminal(sc.Title, argv...)
 	case ScriptCopy:
-		ctx, cancel := context.WithTimeout(ctx, scriptCopyTimeout)
-		defer cancel()
-		var out, errOut bytes.Buffer
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the user's own script
-		cmd.Stdout, cmd.Stderr = &out, &errOut
-		if err := cmd.Run(); err != nil {
-			if stderr := strings.TrimSpace(errOut.String()); stderr != "" {
-				err = fmt.Errorf("%w: %s", err, stderr)
-			}
+		run, err := runScript(ctx, callCommand, argv)
+		if err != nil {
 			return failed(sc.Title, err)
 		}
-		return Copy{Text: strings.TrimRight(out.String(), "\n")}
+		return Copy{Text: strings.TrimRight(string(run.stdout), "\n")}
+	case ScriptDetail:
+		run, err := runScript(ctx, callCommand, argv)
+		if err != nil {
+			return failed(sc.Title, err)
+		}
+		return Push{Level: detailLevel(sc, string(run.stdout))}
+	case ScriptSilent:
 	}
-	s.env.Spawn(argv)
+	s.d.Env.Spawn(argv)
 	return Close{}
+}
+
+// detailLevel shows a script's output in the preview pane as Markdown,
+// its one row titled by its first line, to copy.
+func detailLevel(sc Script, out string) *Level {
+	first, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	if first == "" {
+		first = i18n.T("launcher-script-no-output")
+	}
+	row := Entry{
+		ID: "script-detail", Title: strings.TrimLeft(first, "# "), Subtitle: sc.Title, Icon: launcher.IconName("ld-file-text-symbolic"),
+		Preview: markdownPreview(out), LargeType: largeType(out), Data: out,
+	}
+	return &Level{Title: sc.Title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&scriptDetail{row: row}}}
+}
+
+// scriptDetail is a detail level's row.
+type scriptDetail struct{ row Entry }
+
+func (*scriptDetail) Spec() Spec { return Spec{Section: SectionNone} }
+
+func (*scriptDetail) Immediate() {}
+
+func (d *scriptDetail) Load(_ context.Context, publish func([]Entry)) { publish([]Entry{d.row}) }
+
+func (*scriptDetail) Actions(e Entry) []Action {
+	out, ok := e.Data.(string)
+	if !ok {
+		return nil
+	}
+	return []Action{copyAction(i18n.T("launcher-action-copy-output"), out)}
 }

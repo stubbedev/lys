@@ -265,6 +265,10 @@ type LauncherSearchConfig struct {
 	Quicklinks []LauncherQuicklink `cfg:"quicklinks"`
 	// Text to copy by name or keyword.
 	Snippets []LauncherSnippet `cfg:"snippets"`
+	// What a Focus session blocks and lets through, one profile per kind
+	// of work (`focus 45m deep work`); a session without a profile named
+	// takes the first.
+	FocusProfiles []LauncherFocusProfile `cfg:"focus-profiles"`
 	// The address book the Contacts source searches and new-mail
 	// notifications name senders from.
 	Contacts LauncherContactsConfig `cfg:"contacts"`
@@ -320,6 +324,21 @@ type LauncherQuicklink struct {
 	Icon string `cfg:"icon"`
 }
 
+// LauncherFocusProfile is a [launcher] schema type.
+//
+// What a Focus session blocks: the apps whose windows it hides and whose
+// launches it refuses, and the notifications it still shows.
+type LauncherFocusProfile struct {
+	// Name shown and typed after the length: `focus 45m deep work`.
+	Name string `cfg:"name"`
+	// Apps blocked, by app id or desktop id (`slack`, `org.telegram.desktop`); `*` matches any run of characters.
+	BlockApps []string `cfg:"block-apps"`
+	// Apps whose notifications still pop up, by app name or desktop id; `*` matches any run of characters.
+	AllowApps []string `cfg:"allow-apps"`
+	// People whose messages still pop up, matched against a notification's summary, where chat apps name the sender; `*` matches any run of characters.
+	AllowPeople []string `cfg:"allow-people"`
+}
+
 // LauncherSnippet is a [launcher] schema type.
 //
 // A piece of text in the search panel.
@@ -345,6 +364,8 @@ const (
 	SearchWindows LauncherSearchProvider = "windows"
 	// Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout.
 	SearchWindowPositions LauncherSearchProvider = "window-positions"
+	// What the app in front when the panel opened offers, before anything is typed: its desktop actions, its tray menu and its window's actions, those picked with it in front first.
+	SearchFocusedApp LauncherSearchProvider = "focused-app"
 	// Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named.
 	SearchWorkspaces LauncherSearchProvider = "workspaces"
 	// The compositor's keybindings, found by chord or action: Enter runs the action.
@@ -373,6 +394,8 @@ const (
 	SearchSettings LauncherSearchProvider = "settings"
 	// The clipboard history.
 	SearchClipboard LauncherSearchProvider = "clipboard"
+	// The obvious action on the newest clipboard entry, before anything is typed: open a link, write to an address, call a number, open or reveal a path, convert a color, a date or a timestamp.
+	SearchClipboardActions LauncherSearchProvider = "clipboard-actions"
 	// The emoji table.
 	SearchEmoji LauncherSearchProvider = "emoji"
 	// Every character Unicode names: arrows, maths, currency signs, box drawing.
@@ -437,6 +460,8 @@ const (
 	SearchTimers LauncherSearchProvider = "timers"
 	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.
 	SearchNotes LauncherSearchProvider = "notes"
+	// Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early.
+	SearchFocus LauncherSearchProvider = "focus"
 	// The calculator's answers copied or pasted, to copy again or calculate on.
 	SearchCalculatorHistory LauncherSearchProvider = "calculator-history"
 	// Play, pause and skip on the active media player.
@@ -634,14 +659,14 @@ var (
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
-	SearchApps, SearchWindows, SearchWindowPositions, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
+	SearchApps, SearchFocusedApp, SearchWindows, SearchWindowPositions, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
 	SearchSystem, SearchSystemInfo, SearchCompositor, SearchKeybindings, SearchSettings,
-	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchPasswords, SearchVerificationCodes, SearchPasswordGenerator, SearchBitwardenSend,
+	SearchClipboard, SearchClipboardActions, SearchEmoji, SearchCharacters, SearchVault, SearchPasswords, SearchVerificationCodes, SearchPasswordGenerator, SearchBitwardenSend,
 	SearchLinks, SearchBookmarks, SearchVisited, SearchBrowserTabs, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
-	SearchTextTransforms, SearchTimers, SearchNotes, SearchCalculatorHistory,
+	SearchTextTransforms, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 
@@ -724,6 +749,7 @@ func DefaultsLauncher() LauncherConfig {
 			FileExclude:   []string{},
 			Quicklinks:    []LauncherQuicklink{},
 			Snippets:      []LauncherSnippet{},
+			FocusProfiles: []LauncherFocusProfile{},
 			Aliases:       []LauncherAlias{},
 			Favourites:    []string{},
 		},

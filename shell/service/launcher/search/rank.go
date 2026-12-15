@@ -53,11 +53,12 @@ type corpus struct {
 	scanned   bool
 	// tested counts the rows matched against, the work a query costs.
 	tested uint64
-	// asked is the query a Querier was last asked, ask numbers it, and
-	// stop cancels it.
-	asked string
-	ask   uint64
-	stop  context.CancelFunc
+	// asked is the query a Querier was last asked while asking, ask
+	// numbers it, and stop cancels it.
+	asked  string
+	asking bool
+	ask    uint64
+	stop   context.CancelFunc
 	// outOfScope is a provider the level's scope leaves out.
 	outOfScope bool
 }
@@ -71,7 +72,7 @@ func (c *corpus) forget() {
 		c.stop()
 		c.stop = nil
 	}
-	c.asked = ""
+	c.asked, c.asking = "", false
 	c.ask++
 	c.entries = nil
 	c.scanned, c.lastQuery = false, ""

@@ -32,12 +32,12 @@ func dockAppsFixture(t *testing.T) {
 	t.Setenv("LC_ALL", "fr_FR.UTF-8")
 }
 
-func dockPinnedStrip(t *testing.T, k *kit) *pinnedStrip {
+func dockPinnedStrip(t *testing.T, k *kit) *appIDStrip {
 	t.Helper()
 	for _, sec := range dockPage(nil).sections {
 		for _, row := range sec.rows {
 			if row.path == "dock.pinned" {
-				return fieldControl(k, k.store, row).(*pinnedStrip)
+				return fieldControl(k, k.store, row).(*appIDStrip)
 			}
 		}
 	}
@@ -51,7 +51,7 @@ func pinnedValue(t *testing.T, k *kit) []any {
 	return v
 }
 
-func pinnedIcons(t *testing.T, c *pinnedStrip) []string {
+func pinnedIcons(t *testing.T, c *appIDStrip) []string {
 	t.Helper()
 	var out []string
 	for _, chip := range c.chips.Chips() {
@@ -60,7 +60,7 @@ func pinnedIcons(t *testing.T, c *pinnedStrip) []string {
 	return out
 }
 
-func openPinPicker(t *testing.T, k *kit, c *pinnedStrip) (*fakePickers, *widget.Entry, *widget.FlowBox) {
+func openPinPicker(t *testing.T, k *kit, c *appIDStrip) (*fakePickers, *widget.Entry, *widget.FlowBox) {
 	t.Helper()
 	f := &fakePickers{}
 	k.pickers = f
@@ -85,7 +85,7 @@ func shownLabels(flow *widget.FlowBox) []string {
 	return out
 }
 
-func layOutStrip(c *pinnedStrip) {
+func layOutStrip(c *appIDStrip) {
 	widget.SizeWithin(c, widget.Size{W: 900, H: 200})
 	c.Arrange(render.Rect{W: 900, H: 200})
 }

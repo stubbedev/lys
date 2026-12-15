@@ -1,0 +1,9 @@
+settings-focus-block = App sperren
+settings-focus-blocked-none = Keine Apps gesperrt
+settings-focus-allow = App durchlassen
+settings-focus-allowed-none = Keine App kommt durch
+settings-focus-profile-add = Fokus-Profil hinzufügen
+settings-focus-person-placeholder = Ein Name, wie Chat-Apps ihn zeigen
+settings-focus-person-add = Person durchlassen
+settings-focus-person-empty = Zuerst einen Namen eingeben
+settings-focus-person-listed = Diese Person wird schon durchgelassen

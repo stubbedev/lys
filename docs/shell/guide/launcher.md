@@ -24,7 +24,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 
 | Source | Notes |
 | --- | --- |
-| Applications | Desktop entries; desktop actions are in the actions panel |
+| Applications | Desktop entries; desktop actions are in the actions panel. An app a [Focus session](#focus) blocks is not launched: the panel says for how long |
+| Current app | Before anything is typed, and from two typed letters, what the app in front when the panel opened offers. See [Suggestions](#suggestions) |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango; minimized windows too. See [Windows and workspaces](#windows-and-workspaces) |
 | Window positions | From two typed letters, halves, quarters, thirds, **Center**, **Almost Maximize**, **Maximize**, **Next Display** and **Restore Position** for the focused window, on lys-wm. See [Window positions](#window-positions) |
 | Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
@@ -44,12 +45,14 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Text transforms | `upper`, `lower`, `title`, `snake`, `kebab`, `camel`, `json`, `minify`, `trim` and `sort` of the text after the word, or alone of the clipboard's newest text |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
 | Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text and laid out in the preview. See [Notes](#notes) |
+| Focus | `focus 45m` or `focus until 12:00`, optionally followed by a profile's name, starts a Focus session; from two typed letters, each profile's **Start Focus**, and **End Focus** while one runs. See [Focus](#focus) |
 | System | Lock, **Switch User**, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
 | System information | `system`, `cpu`, `memory`, `disk` or `uptime`: the machine's load in the pane, and **Kill Process…**. See [Weather, world clock and system](#weather-world-clock-and-system) |
 | Compositor commands | From two typed letters, lys-wm's **Overview**, **Overview of All Workspaces**, **Overview of This App**, **Zoom In**, **Zoom Out** and **Reset Zoom** |
 | Keybindings | From two typed letters, the compositor's binds, found by chord or action. See [Keybindings](#keybindings) |
 | Settings | Pages of [lys-settings](/settings/), when installed |
 | Clipboard | From three typed letters; `Clipboard History` lists all. See [Clipboard history](#clipboard-history) |
+| Clipboard actions | Before anything is typed, and from two typed letters, the obvious action on the newest clipboard entry. See [Suggestions](#suggestions) |
 | Emoji | From two typed letters; `Emoji Picker` lists all |
 | Unicode characters | From three typed letters (`right arrow` finds →); `Unicode Characters` lists all |
 | Bitwarden | `Bitwarden Vault` opens the vault, asking for the master password when locked |
@@ -83,11 +86,11 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Projects | From two typed letters, the folders of the [file index](#file-index) that hold a `.git`; `Enter` opens a terminal in one |
 | Processes | `Kill Process` lists your processes, largest first; ending one asks for a second Enter. The compositor and the shell are not listed |
 | User services | From two typed letters, the session's systemd user services, failed ones first. See [User services](#user-services) |
-| Script commands | See [Script commands](#script-commands) |
+| Script commands | Commands, list scripts with rows of their own and inline scripts whose output is their row's subtitle. See [Script commands](#script-commands) |
 | Shell | `>command` runs a command; the actions panel can run it in a terminal |
 | Web | The [fallbacks](#scopes-and-fallbacks) that end the list: a web search unless `launcher.search.fallbacks` names more |
 
-With an empty field the list suggests what you use most. Picks are remembered overall and per query, so `f` comes to mean Firefox if you keep choosing it; a use counts half as much after two weeks. The data is in `$XDG_STATE_HOME/lys-shell/launcher-frecency.json`; `launcher.history.enable: false` turns it off.
+With an empty field the list suggests what the app in front and the clipboard offer, then what you use most ([Suggestions](#suggestions)). Picks are remembered overall and per query, so `f` comes to mean Firefox if you keep choosing it; a use counts half as much after two weeks. The data is in `$XDG_STATE_HOME/lys-shell/launcher-frecency.json`; `launcher.history.enable: false` turns it off.
 
 What runs in a terminal (a `Terminal=true` app, a file or link whose default app is one, a script command with `@lys.output terminal`, the run-in-terminal and open-terminal-here actions, `run` and `ssh`) uses `launcher.terminal`, else `$TERMINAL`, else the first of foot, kitty, alacritty, wezterm, ghostty, gnome-terminal, konsole and xterm on `$PATH`. With none of them nothing is run: the panel stays open and says that there is no terminal emulator.
 
@@ -185,6 +188,36 @@ Each tool answers only when the query starts with its word, computed in the shel
 ## Notes
 
 `note call the bank about the card` saves a note; **New Note** (from two typed letters) takes one typed in its own level and saves it on Enter. Each note is a Markdown file in `$XDG_DATA_HOME/lys-shell/notes/`, named by when it was made and written atomically, so the folder can be synced or edited elsewhere. From two typed letters the notes are listed, the one changed last first, titled by their first line and found by their text; the preview lays a note out as Markdown. The actions panel offers **Open** (in the default app for Markdown), **Copy Text** and **Delete Note** (`Ctrl+Backspace`). A note deleted or moved since it was listed says so.
+
+## Suggestions
+
+With an empty field, before what you use most, the list suggests:
+
+- **Current app**: what the window focused when the panel opened offers, under its own heading: its desktop entry's actions (**New Window**, **New Private Window**, …), the entries of its tray menu, and its window's actions (**Move to Workspace…**, **Move to Display…**, **Toggle Floating**, **Toggle Fullscreen**, **Minimize**, **Close Window**, **Copy Title**). What you pick is remembered for that app alone, so the action you use with an app in front comes first the next time it is in front. A window closed or a tray entry gone since the panel opened says so instead of acting. The focused window, its desktop entry and its tray menu are read once, as the panel opens; with no window focused, or no compositor to ask, there is no row.
+- **Clipboard actions**: when the newest clipboard entry is a web link, an email address, a phone number, a path that is on the disk, or a value the [Colors](#developer-and-text-tools) or Timestamps answers convert (a color, a Unix time, an ISO date with a time), one row offers the obvious action: **Open Copied Link**, **Write to …** (in [lys-mail-client](/mail/), else the default mail app), **Call …** (the default `tel:` app), **Open …** with **Reveal in Files**, or **Convert Copied Value**, which searches for the value so its answers show. A path removed since the panel opened says so. The entry is read once, as the panel opens, and nothing else on the clipboard is read.
+
+Both are found by typing too, from two letters, and each row's actions are in its actions panel (`Ctrl+K`). They are the `focused-app` and `clipboard-actions` sources of [`launcher.search.providers`](/shell/config/types#launcher-search-config).
+
+## Focus
+
+`focus 45m`, `focus 1h30m` or `focus until 12:00` starts a Focus session; a profile's name, or its start, after the length picks the profile (`focus 45m deep`), and without one each profile is offered. From two typed letters, each profile's **Start Focus** asks how long (25 minutes to two hours, or a length typed). While a session runs:
+
+- do not disturb is on until it ends, letting through only the notifications of the profile's allowed apps and people (a person is matched against the notification's summary, where chat apps name the sender);
+- the windows of the profile's blocked apps are minimized, and minimized again when they open or come back;
+- launching a blocked app from the panel says it is blocked by Focus and for how many more minutes;
+- **End Focus** (suggested before anything is typed, and from two typed letters) stops it early.
+
+Its end, by time or by hand, turns do not disturb back to what the rules and your own choice say and brings the hidden windows back. The session is kept in `$XDG_STATE_HOME/lys-shell/focus-session.json`: a shell restarted during it takes it up again, and one restarted after it ended restores the windows of its blocked apps. Profiles are [`launcher.search.focus-profiles`](/shell/config/types#launcher-focus-profile), each with a `name`, the `block-apps` it hides (by app id or desktop id, `*` for any run of characters), and the `allow-apps` and `allow-people` whose notifications still show; edited on the [lys-settings](/settings/) launcher page. Without profiles a session is do not disturb alone.
+
+```yaml
+launcher:
+  search:
+    focus-profiles:
+      - name: Deep Work
+        block-apps: [slack, discord, org.telegram.desktop]
+        allow-apps: [calendar]
+        allow-people: ["Ada Lovelace"]
+```
 
 ## Aliases and favourites
 
@@ -447,10 +480,42 @@ exec shorten "$1" "$2"
 | --- | --- |
 | `@lys.title` | Required. Name shown and searched |
 | `@lys.subtitle`, `@lys.keywords`, `@lys.icon` | Optional. The icon is a name or an absolute path |
-| `@lys.output` | `silent` (default) runs detached, `terminal` in a terminal, `copy` waits up to 30 s and copies stdout |
-| `@lys.argument NAME [optional]` | Prompted for in turn, then passed as the next argument |
+| `@lys.mode` | `command` (default) runs it when chosen, `list` lists the rows it prints, `inline` shows the first line it prints as its row's subtitle |
+| `@lys.output` | A command's: `silent` (default) runs detached, `terminal` in a terminal, `copy` copies stdout, `detail` shows stdout in the preview pane as Markdown |
+| `@lys.refresh LENGTH` | An inline script's: how often it runs again (`10m`, `1h30m`; at least `10s`) |
+| `@lys.argument NAME [KIND] [optional]` | A command's argument, passed as the next argv element. `KIND` is `text` (default), `password`, `dropdown`, `file`, `date` or `checkbox` |
+| `@lys.option NAME VALUE` | One option of the dropdown argument `NAME`, declared above it; the rest of the line is the value |
 
-Arguments are passed as argv, never through a shell. A file with an invalid directive is left out and logged with its line.
+Scripts are always run as an argv, never through a shell, with `LYS_SCRIPT_CALL` in their environment saying why: `command`, `list`, `inline` or `action`. A run whose output is read (`copy`, `detail`, a list, an inline script, a row's `run`) is ended after 30 s, and with everything it started when the panel closes or the query changes; stdout over 1 MiB is refused. A file with an invalid directive, or directives that do not go together (`@lys.output` or `@lys.argument` on a list or inline script, an inline script without `@lys.refresh`, a dropdown without options), is left out and logged with its line.
+
+### Arguments
+
+A command with arguments opens a form: a row per argument with its value, **Run** at the top once every argument that is not `optional` has one. Enter on a row edits it: `text` and `password` (shown as dots) are typed, `dropdown` picks one of its options, `date` picks one of the next seven days or takes a `YYYY-MM-DD` typed, `file` takes a path (`~` for home) that is on the disk, and `checkbox` switches between `true` and `false`, which is what it passes. `Tab` on the command's row hands it the query as its first argument.
+
+### List scripts
+
+`@lys.mode list` opens a level of its own. The script runs with the query as its one argument, at once for an empty field and once the query has rested for a quarter of a second otherwise, and prints its rows as JSON:
+
+```json
+{"items": [{
+  "title": "Rust",
+  "subtitle": "A language empowering everyone",
+  "icon": "ld-code-symbolic",
+  "arg": "https://www.rust-lang.org/",
+  "preview": {"markdown": "# Rust\n…"},
+  "actions": [
+    {"type": "open"},
+    {"title": "Copy Link", "type": "copy"},
+    {"title": "Search Crates", "type": "query", "arg": "crates "}
+  ]
+}]}
+```
+
+`title` is required; `icon` is a name or an absolute path; `preview` names one of `text` (shown as it is), `markdown` (laid out) or `image` (an absolute path). Each action's `type` is `copy`, `paste`, `open` (a link or an absolute path), `query` (searches for its argument in the level) or `run` (runs the script again with its argument, `LYS_SCRIPT_CALL=action`); its `arg` is the row's unless it names its own, and its `title` the type's own name unless it names one. The first action is Enter's, the rest are in the actions panel; a row without actions copies its `arg`, else its title. At most 200 rows, lines of at most 1 KiB, previews of at most 64 KiB; unknown fields are refused. Output that is not such JSON, or a run that fails, shows one row saying so with the error and the script's stderr in the pane, and **Copy Error**.
+
+### Inline scripts
+
+`@lys.mode inline` with `@lys.refresh 10m` shows the first line the script prints as its row's subtitle in the list, for a status, a price or a counter. It runs as the panel opens once its line is older than its refresh, and again on that schedule while the panel is open; typing runs nothing. The lines are kept while the shell runs. **Refresh** runs it at once, **Copy Output** copies the line; a script that fails says so in its subtitle and in the log.
 
 ## rofi mode
 

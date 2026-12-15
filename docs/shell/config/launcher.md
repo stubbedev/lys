@@ -138,6 +138,7 @@ launcher:
   search:
     providers:
       - apps
+      - focused-app
       - windows
       - window-positions
       - workspaces
@@ -154,6 +155,7 @@ launcher:
       - keybindings
       - settings
       - clipboard
+      - clipboard-actions
       - emoji
       - characters
       - vault
@@ -191,6 +193,7 @@ launcher:
       - text-transforms
       - timers
       - notes
+      - focus
       - calculator-history
       - media
       - capture
@@ -211,6 +214,7 @@ launcher:
     previews: true
     quicklinks: []
     snippets: []
+    focus-profiles: []
     contacts:
       folder: ""
       carddav-url: ""

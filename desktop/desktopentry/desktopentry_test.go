@@ -575,6 +575,17 @@ func TestAppIDRoundTrip(t *testing.T) {
 	}
 }
 
+// An app id's entry is tried as the id is and then lowercased, and a
+// lowercase id is tried once.
+func TestFileIDsOfTriesTheIDThenItsLowercase(t *testing.T) {
+	if got, want := FileIDsOf("Slack"), []string{"Slack.desktop", "slack.desktop"}; !slices.Equal(got, want) {
+		t.Errorf("FileIDsOf(Slack) = %q, want %q", got, want)
+	}
+	if got, want := FileIDsOf("firefox"), []string{"firefox.desktop"}; !slices.Equal(got, want) {
+		t.Errorf("FileIDsOf(firefox) = %q, want %q", got, want)
+	}
+}
+
 // FindApps answers the ids in the order asked, the earlier dir winning,
 // and skips the ids with no loadable entry.
 func TestFindAppsKeepsTheOrderAsked(t *testing.T) {

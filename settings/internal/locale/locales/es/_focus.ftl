@@ -1,0 +1,9 @@
+settings-focus-block = Bloquear una app
+settings-focus-blocked-none = Ninguna app bloqueada
+settings-focus-allow = Dejar pasar una app
+settings-focus-allowed-none = Ninguna app pasa
+settings-focus-profile-add = Añadir perfil de Concentración
+settings-focus-person-placeholder = Un nombre, como lo muestran las apps de chat
+settings-focus-person-add = Dejar pasar a una persona
+settings-focus-person-empty = Escribe primero un nombre
+settings-focus-person-listed = Esa persona ya pasa

@@ -23,7 +23,7 @@ func fallbacksOver(order []config.LauncherFallback, dir string) *Fallbacks {
 			{Name: "Wiki", URL: "https://wiki/?s={query}", Keyword: "w"},
 			{Name: "Home", URL: "https://home/"},
 		},
-		Scripts: NewScripts(Env{}, dir),
+		Scripts: NewScripts(ScriptsDeps{Dir: dir}),
 		Narrows: func(source config.LauncherSearchProvider) bool { return source == config.SearchFiles },
 	})
 }
@@ -115,7 +115,7 @@ func TestTabHandsAScriptCommandTheQueryAsItsFirstArgument(t *testing.T) {
 	dir := t.TempDir()
 	fdtest.WriteExecutable(t, filepath.Join(dir, "two"), []byte("#!/bin/sh\n# @lys.title Two\n# @lys.argument a\n# @lys.argument b\n"))
 	fdtest.WriteExecutable(t, filepath.Join(dir, "none"), []byte("#!/bin/sh\n# @lys.title None\n"))
-	p := NewScripts(Env{}, dir)
+	p := NewScripts(ScriptsDeps{Dir: dir})
 	var rows []Entry
 	p.Load(context.Background(), func(e []Entry) { rows = e })
 	byTitle := func(title string) Entry {
@@ -125,8 +125,11 @@ func TestTabHandsAScriptCommandTheQueryAsItsFirstArgument(t *testing.T) {
 		t.Fatal("only a script with an argument takes the query")
 	}
 	push, ok := p.PassQuery(context.Background(), byTitle("Two"), "first").(Push)
-	if !ok || push.Level.Query != "first" || push.Level.Placeholder != "a" {
-		t.Fatalf("PassQuery = %#v, want the first argument's level holding the query", push)
+	if !ok {
+		t.Fatalf("PassQuery = %#v, want the form", push)
+	}
+	if got := formSubtitles(t, push.Level); !slices.Equal(got, []string{"first", i18n.T("launcher-script-field-required")}) {
+		t.Fatalf("the form holds %q, want the query as the first argument and the second still to fill", got)
 	}
 	if o := p.PassQuery(context.Background(), byTitle("None"), "x"); o != nil {
 		t.Errorf("a script without arguments was handed the query: %#v", o)

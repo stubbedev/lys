@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/terminal"
+	"github.com/stubbedev/lys/lib/fdtest"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
@@ -59,7 +60,7 @@ func TestATerminalActionWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	if !ok {
 		t.Fatal("the terminal app did not load")
 	}
-	apps := NewApps(ran.env(), nil, nil)
+	apps := NewApps(ran.env(), nil, nil, FocusCheck{})
 	wantNoTerminalNotice(t, runAction(t, apps.Actions(Entry{Data: appData{app: &app}}), i18n.T("launcher-action-open")), "Tui", ran)
 
 	files := NewFiles(ran.env(), FilesConfig{})
@@ -67,8 +68,11 @@ func TestATerminalActionWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	here := i18n.T("launcher-action-open-terminal-here")
 	wantNoTerminalNotice(t, runAction(t, files.Actions(Entry{Data: &fileData{path: dir, dir: true}}), here), here, ran)
 
-	scripts := NewScripts(ran.env(), t.TempDir())
-	wantNoTerminalNotice(t, scripts.run(context.Background(), Script{Path: "/x/top", Title: "Top", Output: ScriptTerminal}, nil), "Top", ran)
+	scriptDir := t.TempDir()
+	top := filepath.Join(scriptDir, "top")
+	fdtest.WriteExecutable(t, top, []byte("#!/bin/sh\n# @lys.title Top\n# @lys.output terminal\n"))
+	scripts := NewScripts(ScriptsDeps{Env: ran.env(), Dir: scriptDir})
+	wantNoTerminalNotice(t, scripts.run(context.Background(), Script{Path: top, Title: "Top", Output: ScriptTerminal}, nil), "Top", ran)
 }
 
 func TestATerminalActionRunsInTheConfiguredTerminal(t *testing.T) {

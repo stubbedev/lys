@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	quicklinksPath = "launcher.search.quicklinks"
-	snippetsPath   = "launcher.search.snippets"
+	quicklinksPath    = "launcher.search.quicklinks"
+	snippetsPath      = "launcher.search.snippets"
+	focusProfilesPath = "launcher.search.focus-profiles"
 )
 
 func cardsAt(t *testing.T, k *kit, page, path string) *cardList {
@@ -73,6 +74,42 @@ func TestASnippetKeepsItsLinesAndIsEditedInAnArea(t *testing.T) {
 	want := []any{map[string]any{"name": "Sign-off", "text": "Best,\nAda", "keyword": ""}}
 	if got := k.store.value(snippetsPath); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)
+	}
+}
+
+func TestAFocusProfilesAppsArePickedAsAppsAndItsPeopleKeptAsTyped(t *testing.T) {
+	k := testKit(t, "launcher:\n  search:\n    focus-profiles:\n      - name: Deep Work\n        block-apps: [slack]\n        allow-people: [\"Ada*\"]\n")
+	before := k.store.value(focusProfilesPath)
+	c := cardsAt(t, k, "launcher-modes", focusProfilesPath)
+	if len(c.cards) != 1 || !reflect.DeepEqual(k.store.value(focusProfilesPath), before) {
+		t.Fatalf("%d cards; stored %v, was %v", len(c.cards), k.store.value(focusProfilesPath), before)
+	}
+	blocked, ok := c.cards[0].controls[0].(*appIDStrip)
+	if !ok || !slices.Equal(blocked.stored(), []string{"slack"}) {
+		t.Fatalf("the blocked apps are a %T, not a strip of the apps", c.cards[0].controls[0])
+	}
+	if _, ok := c.cards[0].controls[1].(*appIDStrip); !ok {
+		t.Fatalf("the apps let through are a %T, not a strip of the apps", c.cards[0].controls[1])
+	}
+	blocked.commit([]string{"slack", "org.telegram.desktop"})
+	want := []any{map[string]any{"name": "Deep Work", "block-apps": []any{"slack", "org.telegram.desktop"}, "allow-apps": []any{}, "allow-people": []any{"Ada*"}}}
+	if got := k.store.value(focusProfilesPath); !reflect.DeepEqual(got, want) {
+		t.Errorf("stored %v, want %v", got, want)
+	}
+}
+
+func TestANewFocusProfileIsWrittenOnceNamed(t *testing.T) {
+	k := testKit(t, "")
+	c := cardsAt(t, k, "launcher-modes", focusProfilesPath)
+	c.local = append(c.local, c.spec.blank())
+	c.rebuild()
+	c.commit()
+	if got := k.store.value(focusProfilesPath); !sameStored(got, []any{}) {
+		t.Fatalf("a nameless profile was written: %v", got)
+	}
+	_ = c.fieldSlot(0, "name").set("Meetings")
+	if got, _ := k.store.value(focusProfilesPath).([]any); len(got) != 1 {
+		t.Errorf("stored %v, want the named profile", got)
 	}
 }
 

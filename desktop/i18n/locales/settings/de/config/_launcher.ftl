@@ -423,3 +423,14 @@ settings-launcher-snippet-text = Text
 settings-launcher-snippet-keyword = Stichwort
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Zeile
+
+enum-launcher-search-provider-focused-app = Aktuelle App
+enum-launcher-search-provider-clipboard-actions = Aktionen der Zwischenablage
+enum-launcher-search-provider-focus = Fokus-Sitzungen
+settings-launcher-focus-profile-name = Name
+settings-launcher-focus-profile-block-apps = Gesperrte Apps
+settings-launcher-focus-profile-allow-apps = Mitteilungen von
+settings-launcher-focus-profile-allow-people = Nachrichten von
+
+settings-launcher-search-focus-profiles = Fokus-Profile
+    .description = Was eine Fokus-Sitzung sperrt und durchlässt, ein Profil je Art von Arbeit

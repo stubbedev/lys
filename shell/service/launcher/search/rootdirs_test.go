@@ -76,8 +76,8 @@ func TestARootWithoutItsDirectoriesLeavesTheirSourcesOut(t *testing.T) {
 		t.Error("an index without a directory of recent files was configured")
 	}
 	cfg.CommandsDir = t.TempDir()
-	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, ""); len(root.Providers) != 2 {
-		t.Errorf("%d providers with a configured commands directory, want the scripts and the web search", len(root.Providers))
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, ""); len(root.Providers) != 3 {
+		t.Errorf("%d providers with a configured commands directory, want the script commands, the inline scripts and the web search", len(root.Providers))
 	}
 }
 

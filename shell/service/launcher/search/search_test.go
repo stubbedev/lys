@@ -663,17 +663,13 @@ func TestScriptArgumentsStayData(t *testing.T) {
 	body := "#!/bin/sh\n# @lys.title C\n# @lys.output copy\n# @lys.argument a\nprintf '%s' \"$1\"\n"
 	fdtest.WriteExecutable(t, path, []byte(body))
 	s := &sink{}
-	e := start(t, s, nil, NewScripts(Env{}, dir))
+	e := start(t, s, nil, NewScripts(ScriptsDeps{Dir: dir}))
 	e.SetQuery("c", 1)
 	waittest.Until(t, func() bool { return len(titles(s.last())) > 0 }, "row")
-	id := ""
-	for _, r := range s.last().Rows {
-		if r.Header == "" {
-			id = r.Entry.ID
-		}
-	}
-	e.Activate(id, 0)
-	waittest.Until(t, func() bool { return s.last().CanSubmit }, "the argument level")
+	e.Activate("script:c", 0)
+	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), "a") }, "the form")
+	e.Activate("form-field:a", 0)
+	waittest.Until(t, func() bool { return s.last().CanSubmit }, "the argument's field")
 	e.Submit("")
 	waittest.Until(t, func() bool {
 		s.mu.Lock()
@@ -682,6 +678,8 @@ func TestScriptArgumentsStayData(t *testing.T) {
 	}, "the refusal")
 
 	e.Submit("; rm -rf $HOME")
+	waittest.Until(t, func() bool { return slices.Contains(titles(s.last()), i18n.T("launcher-action-run")) }, "the form, complete")
+	e.Activate("form-run", 0)
 	waittest.Until(t, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()

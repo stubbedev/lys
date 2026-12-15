@@ -406,3 +406,14 @@ settings-launcher-snippet-text = Tekst
 settings-launcher-snippet-keyword = Trefwoord
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Rij
+
+enum-launcher-search-provider-focused-app = Huidige app
+enum-launcher-search-provider-clipboard-actions = Klembordacties
+enum-launcher-search-provider-focus = Focussessies
+settings-launcher-focus-profile-name = Naam
+settings-launcher-focus-profile-block-apps = Geblokkeerde apps
+settings-launcher-focus-profile-allow-apps = Meldingen van
+settings-launcher-focus-profile-allow-people = Berichten van
+
+settings-launcher-search-focus-profiles = Focusprofielen
+    .description = Wat een focussessie blokkeert en doorlaat, één profiel per soort werk

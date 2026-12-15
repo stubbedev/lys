@@ -152,7 +152,7 @@ type scriptRun struct {
 
 func (r scriptRun) actions(f *Fallbacks) []Action {
 	return []Action{{Title: i18n.T("launcher-action-run"), Icon: "ld-play-symbolic", Run: func(ctx context.Context) Outcome {
-		return f.c.Scripts.next(ctx, r.script, []string{r.query})
+		return f.c.Scripts.withValues(ctx, r.script, []string{r.query})
 	}}}
 }
 
@@ -160,7 +160,7 @@ func (f *Fallbacks) scripts(query string, loaded []Entry) []Entry {
 	var rows []Entry
 	for _, e := range loaded {
 		sc, ok := e.Data.(Script)
-		if !ok || len(sc.Args) == 0 {
+		if !ok || !f.c.Scripts.TakesQuery(e) {
 			continue
 		}
 		rows = append(rows, Entry{

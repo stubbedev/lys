@@ -43,6 +43,17 @@ func AppIDOf(id string) string { return strings.TrimSuffix(id, ".desktop") }
 // AppID.
 func FileID(appID string) string { return appID + ".desktop" }
 
+// FileIDsOf are the desktop ids the entry of appID may have, in the
+// order to try them: the id as it is, then lowercased, as app ids often
+// differ from their entry only in case.
+func FileIDsOf(appID string) []string {
+	ids := []string{FileID(appID)}
+	if lower := strings.ToLower(appID); lower != appID {
+		ids = append(ids, FileID(lower))
+	}
+	return ids
+}
+
 // Link is a Type=Link entry, which gio's app list skips and rofi shows.
 type Link struct {
 	ID   string

@@ -741,7 +741,12 @@ func TestTabHandsTheQueryToARowThatTakesItAndSaysSo(t *testing.T) {
 		t.Errorf("hints %v, want Tab passing the query", hints)
 	}
 	h.key("Tab")
-	h.until("the argument's level", func() bool { return p.depth == 1 && p.v.Entry.Text() == "greet" && p.frame.Placeholder == "name" })
+	h.until("the script's form, its argument holding the query", func() bool {
+		return p.depth == 1 && p.frame.Title == "Greet Someone" && p.selectedTitle() == i18n.T("launcher-action-run") &&
+			slices.ContainsFunc(p.frame.Rows, func(r search.Row) bool {
+				return r.Entry != nil && r.Entry.Title == "name" && r.Entry.Subtitle == "greet"
+			})
+	})
 }
 
 // key is a key press through the panel's capture, as the layer hands it.

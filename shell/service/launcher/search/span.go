@@ -46,12 +46,12 @@ func parseSpan(text string) (span, bool) {
 }
 
 // title is the span's row title: forKey's message with the length, or
-// untilKey's with the time of day.
-func (s span) title(forKey, untilKey string) string {
+// untilKey's with the time of day, each with args besides.
+func (s span) title(forKey, untilKey string, args ...i18n.Arg) string {
 	if s.until {
-		return i18n.T(untilKey, i18n.Str("time", s.text))
+		return i18n.T(untilKey, append(args, i18n.Str("time", s.text))...)
 	}
-	return i18n.T(forKey, i18n.Str("span", s.text))
+	return i18n.T(forKey, append(args, i18n.Str("span", s.text))...)
 }
 
 // lengthUnit is a unit a typed length counts in: its letter and size.

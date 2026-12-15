@@ -35,7 +35,7 @@
     {"package": "shell/portal", "function": "detach", "program": "dynamic", "class": "own", "reason": "Starts lys-settings --page privacy for the screencast reminder."},
     {"package": "shell/service/launcher/modes", "function": "listCommandEntries", "program": "sh", "class": "integration", "reason": "Runs the user's run-mode list command."},
     {"package": "shell/service/launcher/modes", "function": "Script.invoke", "program": "dynamic", "class": "integration", "reason": "Runs the user's script-mode script."},
-    {"package": "shell/service/launcher/search", "function": "Scripts.run", "program": "dynamic", "class": "integration", "reason": "Runs the user's launcher search scripts."},
+    {"package": "shell/service/launcher/search", "function": "runScript", "program": "dynamic", "class": "integration", "reason": "Runs the user's launcher search scripts whose output is read: copy and detail commands, list scripts with the query, inline scripts and list rows' run actions, as an argv in a process group ended with the run."},
     {"package": "shell/service/launcher", "function": "RunShell", "program": "sh", "class": "integration", "reason": "Runs the user's launcher action commands and run-mode entries."},
     {"package": "shell/service/launcher", "function": "RunArgv", "program": "dynamic", "class": "integration", "reason": "Runs the user's configured launcher argv and the terminal for ssh and run-in-terminal."},
     {"package": "shell/service/treeman", "function": "System.fetch", "program": "dynamic", "class": "integration", "reason": "The treeman module reads treeman status."},

@@ -504,6 +504,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	// bus; other senders deliver through it.
 	s.notifSvc = notifs
 	s.ctx.Notifications = s.notifSvc
+	s.ctx.Focus = newFocus(s.application, s.notifSvc, s.ctx.Clock, xdg.OS)
 	if svc := s.notifSvc; svc != nil {
 		s.down.add(func() {
 			if err := svc.Shutdown(configFlushTimeout); err != nil {

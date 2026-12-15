@@ -417,3 +417,14 @@ settings-launcher-snippet-text = Testo
 settings-launcher-snippet-keyword = Parola chiave
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Riga
+
+enum-launcher-search-provider-focused-app = App attuale
+enum-launcher-search-provider-clipboard-actions = Azioni degli appunti
+enum-launcher-search-provider-focus = Sessioni di Concentrazione
+settings-launcher-focus-profile-name = Nome
+settings-launcher-focus-profile-block-apps = App bloccate
+settings-launcher-focus-profile-allow-apps = Notifiche da
+settings-launcher-focus-profile-allow-people = Messaggi da
+
+settings-launcher-search-focus-profiles = Profili di Concentrazione
+    .description = Cosa blocca e lascia passare una sessione di Concentrazione, un profilo per tipo di lavoro

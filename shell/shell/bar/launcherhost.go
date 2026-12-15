@@ -141,7 +141,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
 		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
-		notes:      newNotes(xdg.Env(ctx.Getenv), ui.clock.Now),
+		notes: newNotes(xdg.Env(ctx.Getenv), ui.clock.Now), scriptLines: search.NewScriptLines(),
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 	}
@@ -239,8 +239,12 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Network = networkDepsOf(ctx, extras.public)
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
 		d.Notes = extras.notes
+		d.After, d.ScriptLines = search.Wait, extras.scriptLines
 		if ctx.Bluetooth != nil {
 			d.Bluetooth = launcherBluetooth{src: ctx.Bluetooth}
+		}
+		if ctx.Focus != nil {
+			d.Focus = ctx.Focus
 		}
 		if ctx.Notifications != nil {
 			d.DND = ctx.Notifications
@@ -316,6 +320,7 @@ type panelExtras struct {
 	switchUser     func(ctx context.Context) error
 	machine        *search.Machine
 	keyring        search.Keyring
+	scriptLines    *search.ScriptLines
 	bitwardenVault search.Vault
 }
 
