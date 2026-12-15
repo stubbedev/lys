@@ -8,7 +8,9 @@ outline: [2, 3]
 <div v-pre>
 
 MCP server access policy: denied groups and tools, per-area denies,
-and the tools that ask the shell before running.
+and the tools that ask the shell before running. The Settings MCP page
+edits these values as runtime overrides; a running lys-mcp server
+reloads them and emits tools/list_changed.
 
 ## General
 

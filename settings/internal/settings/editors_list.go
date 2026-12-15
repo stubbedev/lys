@@ -50,6 +50,9 @@ type listSpec struct {
 	// before each write, given the stored items they were edited from;
 	// rows it changes are rebuilt.
 	settle func(stored, listed []any) []any
+	// extra, when set, sits beside the add button: another way to add an
+	// item, through add.
+	extra func(k *kit, add func(any)) widget.Widget
 }
 
 type listEditor struct {
@@ -77,6 +80,10 @@ func newListEditor(k *kit, s slot, spec listSpec) *listEditor {
 	c.Append(c.rows, false)
 	// A new row writes only when it changes the stored value: a blank
 	// list item does, a map's keyless pair encodes away and does not.
+	var beside []widget.Widget
+	if spec.extra != nil {
+		beside = append(beside, spec.extra(k, c.addValue))
+	}
 	c.end = k.listEnd(c.Box, "", spec.addKey, func() {
 		if spec.pick != nil {
 			c.pickNew()
@@ -87,9 +94,15 @@ func newListEditor(k *kit, s slot, spec listSpec) *listEditor {
 		if !sameStored(c.slot.get(), c.encoded()) {
 			c.commit()
 		}
-	})
+	}, beside...)
 	c.rebuild(c.stored())
 	return c
+}
+
+// addValue appends an item to the list (a typed pattern beside Add).
+func (c *listEditor) addValue(v any) {
+	c.rebuild(append(c.values(), v))
+	c.commit()
 }
 
 func (c *listEditor) stored() []any {

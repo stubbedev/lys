@@ -1039,7 +1039,7 @@ var schemaDocs = map[string]string{
 	"LoginLockConfig.ShowBattery":                    "Show the battery's charge in the top right corner. Absent on a\nmachine without a battery.",
 	"LoginLockConfig.ShowMedia":                      "Show the track a media player is playing, with play/pause and next,\nunder the clock. Only a player's local cover art is shown.",
 	"LoginLockConfig.ShowSwitchUser":                 "Offer \"Switch user\" under the password when the machine has more than\none account to log in to: lys-login's display manager starts a greeter\non a free VT and keeps this session running, locked.",
-	"MCPConfig":                                      "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running.",
+	"MCPConfig":                                      "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running. The Settings MCP page\nedits these values as runtime overrides; a running lys-mcp server\nreloads them and emits tools/list_changed.",
 	"MCPConfig.Apps":                                 "Denied desktop applications.",
 	"MCPConfig.Confirm":                              "Tool patterns that require confirmation in a shell dialog.",
 	"MCPConfig.Deny":                                 "Denied groups and tools.",

@@ -2,16 +2,184 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 )
+
+// ErrPolicyDenied is a per-chat grant or call refused by the global
+// settings floor.
+var ErrPolicyDenied = errors.New("denied by policy")
+
+// Decision is the outcome of a confirmation or a per-chat permission
+// check: allow this call once, allow the tool for this chat, or deny it.
+type Decision string
+
+const (
+	DecisionAllowOnce Decision = "allow-once"
+	DecisionAllowChat Decision = "allow-chat"
+	DecisionDeny      Decision = "deny"
+)
+
+// AuditEntry records one permission decision. Args is always redacted:
+// secrets and message bodies never reach the audit log.
+type AuditEntry struct {
+	Time     time.Time `json:"time"`
+	ChatID   string    `json:"chat,omitempty"`
+	Tool     string    `json:"tool"`
+	Decision Decision  `json:"decision"`
+	Outcome  Outcome   `json:"outcome"`
+	Args     string    `json:"args"`
+}
+
+// AuditLog keeps permission decisions in memory, safe to share between
+// a chat's goroutines.
+type AuditLog struct {
+	mu      sync.Mutex
+	entries []AuditEntry
+	now     func() time.Time
+}
+
+func NewAuditLog() *AuditLog { return &AuditLog{now: time.Now} }
+
+func (l *AuditLog) Record(e AuditEntry) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e.Time.IsZero() {
+		if l.now != nil {
+			e.Time = l.now()
+		} else {
+			e.Time = time.Now()
+		}
+	}
+	l.entries = append(l.entries, e)
+}
+
+func (l *AuditLog) Entries() []AuditEntry {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.entries)
+}
+
+// ChatPermissions holds the tools allowed for one chat by an "Always
+// for this chat" decision. The global settings deny list stays a hard
+// floor above it.
+type ChatPermissions struct {
+	mu      sync.Mutex
+	chatID  string
+	allowed map[string]bool
+}
+
+func NewChatPermissions(chatID string) *ChatPermissions {
+	return &ChatPermissions{chatID: chatID, allowed: map[string]bool{}}
+}
+
+func (c *ChatPermissions) ChatID() string {
+	if c == nil {
+		return ""
+	}
+	return c.chatID
+}
+
+func (c *ChatPermissions) AllowedForChat(tool string) bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.allowed[tool]
+}
+
+func (c *ChatPermissions) remember(tool string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.allowed[tool] = true
+	c.mu.Unlock()
+}
+
+func (c *ChatPermissions) Forget(tool string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	delete(c.allowed, tool)
+	c.mu.Unlock()
+}
 
 type Policy struct {
 	Settings Settings
 	Home     string
+	// Chat scopes per-chat grants; nil outside a chat.
+	Chat *ChatPermissions
+	// Audit, when set, records every permission decision.
+	Audit *AuditLog
+}
+
+// ChatAllowed reports whether tool was allowed for this chat and is not
+// denied by the global settings.
+func (p Policy) ChatAllowed(tool string) bool {
+	return p.Settings.ToolAllowed(tool) && p.Chat != nil && p.Chat.AllowedForChat(tool)
+}
+
+// GrantForChat remembers tool as allowed for this chat. A tool the
+// global settings deny is refused and never stored.
+func (p Policy) GrantForChat(tool string) error {
+	if !p.Settings.ToolAllowed(tool) {
+		return fmt.Errorf("%w: %s", ErrPolicyDenied, tool)
+	}
+	p.Chat.remember(tool)
+	return nil
+}
+
+// AuditDecision records one decision with its arguments redacted.
+func (p Policy) AuditDecision(tool string, decision Decision, outcome Outcome, args json.RawMessage) {
+	if p.Audit == nil {
+		return
+	}
+	p.Audit.Record(AuditEntry{
+		ChatID:   p.Chat.ChatID(),
+		Tool:     tool,
+		Decision: decision,
+		Outcome:  outcome,
+		Args:     RedactArgs(tool, args),
+	})
+}
+
+// RecordDecision applies a confirmation decision and audits it. AllowChat
+// persists the grant for this chat; the global deny list is a hard floor
+// that neither AllowOnce nor AllowChat can override.
+func (p Policy) RecordDecision(tool string, decision Decision, args json.RawMessage) error {
+	if decision != DecisionAllowOnce && decision != DecisionAllowChat && decision != DecisionDeny {
+		p.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+		return fmt.Errorf("%w: unknown decision %q", ErrPolicyDenied, decision)
+	}
+	if decision != DecisionDeny && !p.Settings.ToolAllowed(tool) {
+		p.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+		return fmt.Errorf("%w: %s", ErrPolicyDenied, tool)
+	}
+	outcome := OutcomeOK
+	if decision == DecisionDeny {
+		outcome = OutcomeDenied
+	}
+	if decision == DecisionAllowChat {
+		p.Chat.remember(tool)
+	}
+	p.AuditDecision(tool, decision, outcome, args)
+	return nil
 }
 
 func (p Policy) AccountAllowed(account string) bool {

@@ -6295,7 +6295,7 @@
       "type": "object"
     },
     "MCPConfig": {
-      "description": "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running.",
+      "description": "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running. The Settings MCP page\nedits these values as runtime overrides; a running lys-mcp server\nreloads them and emits tools/list_changed.",
       "properties": {
         "apps": {
           "$ref": "#/$defs/MCPListDeny",

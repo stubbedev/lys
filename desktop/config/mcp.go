@@ -1,10 +1,17 @@
 package config
 
+import (
+	"fmt"
+	"strings"
+)
+
 // MCPConfig is the mcp section: what the lys-mcp server may expose and
 // what it asks before acting.
 //
 // MCP server access policy: denied groups and tools, per-area denies,
-// and the tools that ask the shell before running.
+// and the tools that ask the shell before running. The Settings MCP page
+// edits these values as runtime overrides; a running lys-mcp server
+// reloads them and emits tools/list_changed.
 type MCPConfig struct {
 	// Denied groups and tools.
 	Deny MCPDenyConfig `cfg:"deny"`
@@ -59,6 +66,62 @@ type MCPFilesConfig struct {
 
 // DefaultsMCP returns the schema defaults: nothing denied, and the
 // mutating or secret-reading tools confirmed.
+// Validate checks every pattern in the section: groups, tools, mail
+// accounts and folders, apps, file paths and confirmation patterns.
+func (c MCPConfig) Validate() error {
+	checks := []struct {
+		kind string
+		vals []string
+	}{
+		{"group", c.Deny.Groups},
+		{"tool", c.Deny.Tools},
+		{"account", c.Mail.Accounts.Deny},
+		{"folder", c.Mail.Folders.Deny},
+		{"path", c.Files.Paths.Deny},
+		{"app", c.Apps.Deny},
+		{"confirm", c.Confirm},
+	}
+	for _, check := range checks {
+		for _, entry := range check.vals {
+			if err := ValidateMCPPattern(check.kind, entry); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ValidateMCPPattern checks one deny or confirm entry against the
+// pattern syntax lys-mcp reads: an exact name, a name.* prefix, or *.
+// File paths take no wildcards and are matched after ~/ expansion.
+func ValidateMCPPattern(kind, entry string) error {
+	if entry == "" {
+		return fmt.Errorf("mcp %s entry is empty", kind)
+	}
+	if strings.TrimSpace(entry) != entry || strings.ContainsAny(entry, "\r\n\t") {
+		return fmt.Errorf("mcp %s pattern %q has surrounding whitespace or a control character", kind, entry)
+	}
+	if kind == "path" {
+		if strings.Contains(entry, "*") {
+			return fmt.Errorf("mcp path %q cannot use wildcards", entry)
+		}
+		return nil
+	}
+	if kind != "folder" && strings.Contains(entry, " ") {
+		return fmt.Errorf("mcp %s pattern %q cannot contain spaces", kind, entry)
+	}
+	if strings.Contains(entry, "*") {
+		valid := entry == "*"
+		if prefix, ok := strings.CutSuffix(entry, ".*"); ok {
+			valid = prefix != "" && !strings.Contains(prefix, "*") && (kind == "folder" || !strings.Contains(prefix, " "))
+		}
+		if !valid {
+			return fmt.Errorf("mcp %s pattern %q must be a name, name.* or *", kind, entry)
+		}
+	}
+	return nil
+}
+
 func DefaultsMCP() MCPConfig {
 	return MCPConfig{
 		Deny: MCPDenyConfig{Groups: []string{}, Tools: []string{}},

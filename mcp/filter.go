@@ -294,6 +294,10 @@ func (r *Registry) logCall(tool string, args json.RawMessage, outcome Outcome, e
 	r.logger.Logf("mcp call tool=%s args=%s outcome=%s", tool, argText, outcome)
 }
 
+func IsSecretTool(tool string) bool {
+	return strings.HasPrefix(tool, "secrets.") || strings.Contains(tool, "password") || strings.Contains(tool, "secret")
+}
+
 func RedactArgs(tool string, args json.RawMessage) string {
 	if len(args) == 0 || string(args) == "null" {
 		return "{}"
@@ -302,8 +306,7 @@ func RedactArgs(tool string, args json.RawMessage) string {
 	if err := json.Unmarshal(args, &v); err != nil {
 		return "[unreadable]"
 	}
-	secretTool := strings.HasPrefix(tool, "secrets.") || strings.Contains(tool, "password") || strings.Contains(tool, "secret")
-	v = redactValue("", v, secretTool)
+	v = redactValue("", v, IsSecretTool(tool))
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "[unreadable]"

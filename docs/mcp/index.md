@@ -36,6 +36,26 @@ the lys-shell configuration schema (`mcp` in `desktop/config`).
 Confirm tools run only after the user presses Allow on a shell dialog showing
 the action; denial, timeout or no shell fails with the reason.
 
+The Settings **MCP** page edits every list above (`mcp:` in
+`desktop/config`), validates entries as exact names, `name.*` or `*` (file
+paths take no wildcards), offers the known groups/tools, installed apps,
+mail accounts/folders and folder pickers, and lists the server's groups and
+tools read-only. Edits are written as runtime overrides; a running
+`lys-mcp` watches the config and `runtime.yaml` files and reloads them with
+`notifications/tools/list_changed`.
+
+## Per-chat permissions
+
+`mcp.Policy` carries `Chat` and `Audit` for chat sessions. A confirmation
+answers `DecisionAllowOnce`, `DecisionAllowChat` or `DecisionDeny`;
+Allow for this chat is remembered by `ChatPermissions`, while Allow once is
+not. The global deny lists in `Settings` remain a hard floor: neither Allow
+once nor Allow for this chat can grant a globally denied tool or group, and
+`GrantForChat`/`RecordDecision` refuse it with `ErrPolicyDenied`. Every
+decision is appended to the audit log with the tool, chat, decision and
+outcome; arguments pass through `RedactArgs`, so secrets and mail bodies are
+never recorded.
+
 ## Tools
 
 | Group | Tools |

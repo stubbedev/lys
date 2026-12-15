@@ -1,0 +1,308 @@
+package settings
+
+import (
+	"context"
+	"log"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+)
+
+const (
+	mcpPageID       = "mcp"
+	mcpDenyGroups   = "mcp.deny.groups"
+	mcpDenyTools    = "mcp.deny.tools"
+	mcpMailAccounts = "mcp.mail.accounts.deny"
+	mcpMailFolders  = "mcp.mail.folders.deny"
+	mcpFilesPaths   = "mcp.files.paths.deny"
+	mcpAppsDeny     = "mcp.apps.deny"
+	mcpConfirmPath  = "mcp.confirm"
+)
+
+// mcpKnownTools are the groups and tools lys-mcp ships: the page lists
+// them read-only and offers them to the deny and confirm pickers.
+var mcpKnownTools = map[string][]string{
+	"mail":          {"mail.accounts", "mail.folders", "mail.list", "mail.inboxes", "mail.unread", "mail.search", "mail.thread", "mail.envelope", "mail.body", "mail.attachment", "mail.mark_read", "mail.mark_unread", "mail.flag", "mail.archive", "mail.move", "mail.trash", "mail.delete", "mail.sync", "mail.identities", "mail.send", "mail.save_draft", "mail.draft", "mail.resume_draft", "mail.open", "mail.reply", "mail.reply_all", "mail.forward", "mail.compose", "mail.drafts"},
+	"windows":       {"windows.list", "windows.workspaces", "windows.active", "windows.focus", "windows.close", "windows.move", "windows.float", "windows.fullscreen", "windows.minimize", "windows.restore", "windows.switch_workspace", "windows.overview", "windows.zoom", "windows.dispatch", "windows.keybindings"},
+	"audio":         {"audio.status", "audio.outputs", "audio.inputs", "audio.default_output", "audio.default_input", "audio.set_volume", "audio.adjust_volume", "audio.set_mute", "audio.toggle_mute", "audio.choose_output", "audio.choose_input"},
+	"media":         {"media.players", "media.active", "media.now_playing", "media.play_pause", "media.play", "media.pause", "media.stop", "media.next", "media.previous", "media.seek", "media.shuffle", "media.loop", "media.lyrics"},
+	"notifications": {"notifications.history", "notifications.search", "notifications.status", "notifications.post", "notifications.dismiss", "notifications.clear", "notifications.dnd", "notifications.dnd_until"},
+	"clipboard":     {"clipboard.history", "clipboard.copy_text", "clipboard.copy_entry"},
+	"files":         {"files.search", "files.read", "files.write", "files.list", "files.move", "files.copy", "files.trash", "files.trash_list", "files.restore", "files.empty_trash", "files.reveal", "files.open", "files.drives", "files.mount", "files.unmount", "files.eject"},
+	"apps":          {"apps.list", "apps.launch", "apps.run"},
+	"power":         {"power.status", "power.set_profile", "power.charge", "power.set_charge_limit", "power.charge_full", "power.sleep_report", "power.lock", "power.suspend", "power.logout", "power.reboot", "power.shutdown"},
+	"capture":       {"capture.output", "capture.region", "capture.window", "capture.ocr", "capture.qr", "capture.pick_color", "capture.record_start", "capture.record_stop", "capture.record_pause", "capture.record_resume", "capture.replay_start", "capture.replay_stop", "capture.replay_save"},
+	"tray":          {"tray.items", "tray.activate", "tray.menus", "tray.invoke_menu"},
+	"calendar":      {"calendar.events"},
+	"displays":      {"displays.list", "displays.set_mode", "displays.set_scale", "displays.set_rotation", "displays.set_enabled", "displays.mirror", "displays.unmirror", "displays.set_primary"},
+	"network":       {"network.status", "network.wifi_list", "network.wifi_scan", "network.wifi_enable", "network.wifi_connect", "network.wifi_disconnect", "network.wifi_forget", "network.profiles", "network.vpns", "network.vpn_connect", "network.vpn_disconnect"},
+	"secrets":       {"secrets.collections", "secrets.list", "secrets.read", "secrets.store", "secrets.delete", "secrets.vault_status", "secrets.vault_items", "secrets.vault_field", "secrets.vault_lock", "secrets.vault_sync"},
+	"settings":      {"settings.sections", "settings.get", "settings.default", "settings.set", "settings.reset", "settings.reset_all"},
+	"system":        {"system.info", "system.cpu", "system.memory", "system.disks"},
+	"launcher":      {"launcher.search", "launcher.run", "launcher.history", "launcher.clear_history"},
+}
+
+func mcpPage(*config.Config) pageSpec {
+	return pageSpec{
+		id: mcpPageID, navKey: "settings-nav-mcp", icon: "ld-plug-zap-symbolic",
+		header: "settings-page-mcp",
+		sections: []sectionSpec{
+			{title: "settings-section-mcp-tools", preview: mcpToolsPreview},
+			{title: "settings-section-mcp-deny", rows: []rowSpec{
+				field(mcpDenyGroups, mcpGroupsRow, mcpPatternVet("group")),
+				field(mcpDenyTools, mcpToolsRow, mcpPatternVet("tool")),
+				field(mcpAppsDeny, mcpAppsRow, mcpPatternVet("app")),
+				field(mcpFilesPaths, mcpPathsRow, mcpPatternVet("path")),
+			}},
+			{title: "settings-section-mcp-mail", rows: []rowSpec{
+				field(mcpMailAccounts, mcpAccountsRow, mcpPatternVet("account")),
+				field(mcpMailFolders, mcpFoldersRow, mcpPatternVet("folder")),
+			}},
+			{title: "settings-section-mcp-confirm", rows: []rowSpec{
+				field(mcpConfirmPath, mcpConfirmRow, mcpPatternVet("confirm")),
+			}},
+		},
+	}
+}
+
+// mcpListSpec configures one MCP deny/confirm list editor.
+type mcpListSpec struct {
+	placeholderKey string
+	addKey         string
+	pick           func(k *kit, anchor widget.Widget, pick func(string))
+	item           func(k *kit, v any, changed func()) listItem
+}
+
+func mcpListRow(spec mcpListSpec) rowOpt {
+	return func(r *rowSpec) {
+		r.fullWidth = true
+		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
+			t := locale.T()
+			placeholder := t.Get(spec.placeholderKey)
+			ls := textListSpec(placeholder)
+			ls.addKey = spec.addKey
+			if spec.item != nil {
+				ls.item = spec.item
+			}
+			if spec.pick != nil {
+				ls.pick = func(anchor widget.Widget, choose func(any)) {
+					spec.pick(k, anchor, func(v string) { choose(v) })
+				}
+			}
+			ls.extra = func(k *kit, add func(any)) widget.Widget {
+				e := k.entry()
+				e.SetPlaceholder(placeholder)
+				e.SetAccessibleName(placeholder)
+				e.SetWidthChars(0, utf8.RuneCountInString(placeholder))
+				e.OnActivate = func(text string) {
+					if v := strings.TrimSpace(text); v != "" {
+						e.SetText("")
+						add(v)
+					}
+				}
+				return e
+			}
+			return newListEditor(k, s, ls)
+		}
+	}
+}
+
+var mcpGroupsRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-group-placeholder",
+	addKey:         "settings-mcp-add-group",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		openChoicePicker(k, anchor, mcpGroupChoices(), pick)
+	},
+})
+
+var mcpToolsRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-tool-placeholder",
+	addKey:         "settings-mcp-add-tool",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		openChoicePicker(k, anchor, mcpToolChoices(), pick)
+	},
+})
+
+var mcpAppsRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-app-placeholder",
+	addKey:         "settings-mcp-add-app",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		k.withInstalledApps(func(ix installedApps) {
+			apps := slices.Clone(ix.shown)
+			openAppPicker(k, anchor, apps, func(a desktopentry.App) { pick(a.AppID()) })
+		})
+	},
+})
+
+var mcpPathsRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-path-placeholder",
+	addKey:         "settings-mcp-add-path",
+	item: func(k *kit, v any, changed func()) listItem {
+		path, _ := v.(string)
+		return folderItem{newFolderEditor(k, stringSlot(&path, changed)), &path}
+	},
+	pick: func(k *kit, _ widget.Widget, pick func(string)) {
+		if k.pickers != nil {
+			k.pickers.openFolder(func(path string) { pick(path) })
+		}
+	},
+})
+
+var mcpAccountsRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-account-placeholder",
+	addKey:         "settings-mcp-add-account",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		async(k, func() []choice {
+			cs, err := withMail(k, func(c mailControl) ([]choice, error) {
+				cfg, err := c.read()
+				if err != nil {
+					return nil, err
+				}
+				out := make([]choice, 0, len(cfg.Accounts))
+				for _, a := range cfg.Accounts {
+					out = append(out, choice{value: string(a.ID), label: a.Name})
+				}
+				return out, nil
+			})
+			if err != nil {
+				log.Printf("settings: mcp: reading mail accounts: %v", err)
+				return nil
+			}
+			return cs
+		}, func(cs []choice) { openChoicePicker(k, anchor, cs, pick) })
+	},
+})
+
+var mcpFoldersRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-folder-placeholder",
+	addKey:         "settings-mcp-add-folder",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		async(k, func() []choice {
+			names, err := withMail(k, func(c mailControl) ([]string, error) {
+				ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+				defer cancel()
+				return c.folders(ctx)
+			})
+			if err != nil {
+				log.Printf("settings: mcp: reading mail folders: %v", err)
+				return nil
+			}
+			out := make([]choice, len(names))
+			for i, name := range names {
+				out[i] = choice{value: name, label: name}
+			}
+			return out
+		}, func(cs []choice) { openChoicePicker(k, anchor, cs, pick) })
+	},
+})
+
+var mcpConfirmRow = mcpListRow(mcpListSpec{
+	placeholderKey: "settings-mcp-confirm-placeholder",
+	addKey:         "settings-mcp-add-confirm",
+	pick: func(k *kit, anchor widget.Widget, pick func(string)) {
+		openChoicePicker(k, anchor, mcpConfirmChoices(), pick)
+	},
+})
+
+func mcpGroupChoices() []choice {
+	keys := make([]string, 0, len(mcpKnownTools))
+	for g := range mcpKnownTools {
+		keys = append(keys, g)
+	}
+	slices.Sort(keys)
+	out := make([]choice, len(keys))
+	for i, g := range keys {
+		out[i] = choice{value: g, label: g, group: locale.T().Get("settings-mcp-group")}
+	}
+	return out
+}
+
+func mcpToolChoices() []choice {
+	var out []choice
+	keys := make([]string, 0, len(mcpKnownTools))
+	for g := range mcpKnownTools {
+		keys = append(keys, g)
+	}
+	slices.Sort(keys)
+	for _, g := range keys {
+		for _, t := range mcpKnownTools[g] {
+			out = append(out, choice{value: t, label: t, group: g})
+		}
+	}
+	return out
+}
+
+func mcpConfirmChoices() []choice {
+	t := locale.T()
+	out := mcpToolChoices()
+	for _, ch := range mcpGroupChoices() {
+		out = append(out, choice{value: ch.value + ".*", label: ch.value + ".*", group: t.Get("settings-mcp-confirm-group")})
+	}
+	out = append(out, choice{value: "*", label: "*", group: t.Get("settings-mcp-confirm-all")})
+	return out
+}
+
+// mcpToolsPreview lists the groups and tools lys-mcp ships, read-only.
+func mcpToolsPreview(k *kit) widget.Widget {
+	t := locale.T()
+	box := gapBox(widget.Column)
+	box.AddClass("mcp-tools")
+	title := k.label(t.Get("settings-mcp-tools-readonly"), css.Caption, css.DimLabel)
+	box.Append(title, false)
+	keys := make([]string, 0, len(mcpKnownTools))
+	for g := range mcpKnownTools {
+		keys = append(keys, g)
+	}
+	slices.Sort(keys)
+	for _, g := range keys {
+		group := widget.NewBox(widget.Column, 0, 0)
+		group.AddClass("mcp-tool-group")
+		name := k.label(g, "mcp-tool-group-name", css.Heading)
+		group.Append(name, false)
+		tools := k.note(strings.Join(mcpKnownTools[g], ", "), "mcp-tool-group-tools")
+		tools.SetWrap(true)
+		group.Append(tools, false)
+		box.Append(group, false)
+	}
+	return box
+}
+
+func mcpPatternVet(kind string) rowOpt {
+	return func(r *rowSpec) {
+		r.vet = func(_ context.Context, _ *kit, v any) rowProblem {
+			vals := mcpStoredStrings(v)
+			for _, item := range vals {
+				if err := config.ValidateMCPPattern(kind, item); err != nil {
+					return rowProblem{
+						summary: locale.T().Get("settings-mcp-invalid-entry", i18n.Str("entry", item)),
+						err:     err,
+					}
+				}
+			}
+			return rowProblem{}
+		}
+	}
+}
+
+func mcpStoredStrings(v any) []string {
+	switch x := v.(type) {
+	case []string:
+		return x
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, it := range x {
+			if s, ok := it.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}

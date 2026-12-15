@@ -20,7 +20,7 @@ func (l logger) Logf(format string, args ...any) { l.l.Printf(format, args...) }
 
 func main() {
 	l := log.New(os.Stderr, "lys-mcp: ", log.LstdFlags)
-	settings, path, err := mcp.LoadSettings(os.Getenv)
+	settings, _, err := mcp.LoadSettings(os.Getenv)
 	if err != nil {
 		l.Printf("settings: %v", err)
 	}
@@ -67,43 +67,22 @@ func main() {
 		return mcp.Policy{Settings: cur, Home: home}
 	}
 	srv := mcp.NewServer(reg, policy)
-	if path != "" {
-		go watchSettings(l, path, srv, reg, &mu, &cur)
+	if paths := mcp.SettingsWatchPaths(os.Getenv); len(paths) > 0 {
+		go mcp.WatchSettings(context.Background(), logger{l}, paths, 500*time.Millisecond, func() (mcp.Settings, error) {
+			next, _, err := mcp.LoadSettings(os.Getenv)
+			return next, err
+		}, func(next mcp.Settings) {
+			mu.Lock()
+			cur = next
+			mu.Unlock()
+			reg.SetSettings(next)
+			if err := srv.NotifyToolsChanged(); err != nil {
+				l.Printf("notify tools changed: %v", err)
+			}
+		})
 	}
 	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		l.Printf("serve: %v", err)
 		os.Exit(1)
-	}
-}
-
-func watchSettings(l *log.Logger, path string, srv *mcp.Server, reg *mcp.Registry, mu *sync.RWMutex, cur *mcp.Settings) {
-	var lastSize int64
-	var lastMod time.Time
-	if st, err := os.Stat(path); err == nil {
-		lastSize, lastMod = st.Size(), st.ModTime()
-	}
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	for range ticker.C {
-		st, err := os.Stat(path)
-		if err != nil {
-			continue
-		}
-		if st.Size() == lastSize && st.ModTime().Equal(lastMod) {
-			continue
-		}
-		lastSize, lastMod = st.Size(), st.ModTime()
-		next, err := mcp.LoadSettingsFile(path)
-		if err != nil {
-			l.Printf("settings reload: %v", err)
-			continue
-		}
-		mu.Lock()
-		*cur = next
-		mu.Unlock()
-		reg.SetSettings(next)
-		if err := srv.NotifyToolsChanged(); err != nil {
-			l.Printf("notify tools changed: %v", err)
-		}
 	}
 }
