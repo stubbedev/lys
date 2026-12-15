@@ -8,7 +8,8 @@
 // both decoded on the CPU, and MP4, Matroska/WebM, Ogg, FLAC, MP3, WAV,
 // AIFF and CAF files (OpenFile), demuxed in process, their H.264, H.265,
 // AV1 and VP9 video decoded through Vulkan Video on the GPU the windows
-// draw with and their AAC, Opus, Vorbis, FLAC, MP3, Apple Lossless and
+// draw with, their ProRes, Motion JPEG, QuickTime PNG, Animation and
+// uncompressed video in Go, and their AAC, Opus, Vorbis, FLAC, MP3, Apple Lossless and
 // uncompressed sound in Go. A file of sound alone shows its cover art, or a neutral
 // placeholder, while it plays, and names its title, artist and album
 // in its Info. Sound

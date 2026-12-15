@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -678,16 +679,23 @@ func TestAQuickTimeIMA4MOVPlays(t *testing.T) {
 }
 
 // A QuickTime video codec lys cannot play says so instead of showing a
-// blank.
+// blank, naming the codec in the failure it reports.
 func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
-	for _, codec := range []string{"mp4v", "dvc ", "dvcp", "rle ", "png ", "raw ", "2vuy", "yuv2", "v210", "h263"} {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	for _, codec := range []string{"mp4v", "dvc ", "dvcp", "dv5n", "dv5p", "h263", "s263"} {
+		logged.Reset()
 		clip := demuxtest.MOV(demuxtest.Video{Codec: codec, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		showIn(t, h, v, "clip.mov", clip)
 		h.until("the failed "+codec, func() bool { return v.Renderer() == Failed })
 		if v.Renderer() != Failed || v.message.Text() != message(Unsupported) {
 			t.Errorf("%s shows as %v saying %q, want %q", codec, v.Renderer(), v.message.Text(), message(Unsupported))
+		}
+		if !strings.Contains(logged.String(), codec) {
+			t.Errorf("%s failure %q does not name the codec", codec, logged.String())
 		}
 	}
 	v.Close()
@@ -697,11 +705,18 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 func TestAQuickTimeUnsupportedSoundCodecSaysWhy(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	for _, codec := range []string{"ac-3", "ec-3", "samr"} {
+		logged.Reset()
 		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
 		showIn(t, h, v, "clip.mov", clip)
 		if v.Renderer() != Failed || v.shown.failure != Unsupported || v.message.Text() != message(Unsupported) {
 			t.Errorf("%s shows as %v (%v) saying %q, want %q", codec, v.Renderer(), v.shown.failure, v.message.Text(), message(Unsupported))
+		}
+		if !strings.Contains(logged.String(), codec) {
+			t.Errorf("%s failure %q does not name the codec", codec, logged.String())
 		}
 	}
 	v.Close()

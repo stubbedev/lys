@@ -444,7 +444,29 @@ func (t *mp4Track) parseMdia(mdia []byte) error {
 	})
 }
 
-func mp4Codec(sampleEntry string) Codec {
+func mp4Codec(kind Kind, sampleEntry string) Codec {
+	switch kind {
+	case Audio:
+		switch sampleEntry {
+		case "Opus":
+			return Opus
+		case "mp4a":
+			return AAC
+		case "fLaC":
+			return FLAC
+		case ".mp3":
+			return MP3
+		case "alac":
+			return ALAC
+		}
+		return Unknown
+	case Video:
+		return mp4VideoCodec(sampleEntry)
+	}
+	return Unknown
+}
+
+func mp4VideoCodec(sampleEntry string) Codec {
 	switch sampleEntry {
 	case "avc1", "avc3":
 		return H264
@@ -456,20 +478,16 @@ func mp4Codec(sampleEntry string) Codec {
 		return VP8
 	case "vp09":
 		return VP9
-	case "Opus":
-		return Opus
-	case "mp4a":
-		return AAC
-	case "fLaC":
-		return FLAC
-	case ".mp3":
-		return MP3
-	case "alac":
-		return ALAC
 	case "apco", "apcs", "apcn", "apch", "ap4h", "ap4x":
 		return ProRes
 	case "jpeg", "mjpa", "AVDJ", "dmb1":
 		return MJPEG
+	case "png ":
+		return PNG
+	case "rle ":
+		return RLE
+	case "raw ", "2vuy", "yuv2", "v210":
+		return Raw
 	}
 	return Unknown
 }
@@ -491,7 +509,7 @@ type audioSampleLayout struct {
 
 func (t *mp4Track) parseSampleEntry(x box) error {
 	t.info.CodecName = x.typ
-	t.info.Codec = mp4Codec(x.typ)
+	t.info.Codec = mp4Codec(t.info.Kind, x.typ)
 	var kids []byte
 	layout := audioSampleLayout{format: x.typ}
 	var paspX, paspY uint32
@@ -506,6 +524,7 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 		if f.short || len(x.payload) < visualEntryBytes {
 			return fmt.Errorf("visual sample entry %q of %d bytes: %w", x.typ, len(x.payload), ErrMalformed)
 		}
+		t.info.Depth = int(binary.BigEndian.Uint16(x.payload[74:]))
 		kids = x.payload[visualEntryBytes:]
 	case Audio:
 		f := fields{b: x.payload}

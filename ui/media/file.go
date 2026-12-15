@@ -22,16 +22,18 @@ const y4mMagic = "YUV4MPEG2 "
 // read seekable as NewY4M reads one, else a file demuxed in process:
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF, CAF
 // or AVI. Its first video track decodes on the GPU of the Video showing
-// it (a TextureSource), but for the codecs no GPU decodes, Apple ProRes
-// and Motion JPEG, which decode in Go to RGBA (a FrameSource and
-// Seeker), and its first sound track in AAC-LC, Opus, Vorbis, FLAC, MP3,
+// it (a TextureSource), but for the codecs no GPU decodes, Apple ProRes,
+// Motion JPEG and QuickTime's PNG, Animation and uncompressed video,
+// which decode in Go to RGBA (a FrameSource and Seeker), and its first
+// sound track in AAC-LC, Opus, Vorbis, FLAC, MP3,
 // Apple Lossless or uncompressed PCM, μ-law or A-law decodes in Go, so
 // the source is Audible when the file's sound plays. A file of sound
 // alone plays with its cover art for a picture, a neutral placeholder
 // when it embeds none, its Info carrying the tags it names; one whose
 // sound is all in other codecs is a demux.UnsupportedCodecError. A video
 // whose sound does not decode plays without it, Info.SoundError saying
-// why. A file with neither video nor sound, or with a cover that does
+// why. A video codec no decoder reads fails as a demux.UnsupportedCodecError
+// naming the codec. A file with neither video nor sound, or with a cover that does
 // not decode, is an error too; a video codec the device does not decode
 // fails when the Video first shows the stream. Seeking lands on the
 // keyframe before the target and decodes from there.
@@ -121,6 +123,9 @@ func newFile(path string, f *demux.File) (Source, error) {
 		return nil, fmt.Errorf("media: %w", err)
 	}
 	video := tracks[vi]
+	if video.Codec == demux.Unknown {
+		return nil, fmt.Errorf("media: %w", f.Unsupported(vi))
+	}
 	if duration == 0 {
 		duration = video.Duration
 	}

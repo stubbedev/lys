@@ -133,6 +133,14 @@ const (
 	ProRes
 	// MJPEG is Motion JPEG, each packet a JPEG picture or two fields.
 	MJPEG
+	// PNG is a video whose packets are PNG pictures.
+	PNG
+	// RLE is Apple QuickTime Animation ("rle "), each packet an RLE-coded
+	// RGBA frame.
+	RLE
+	// Raw is uncompressed video, its pixel layout named by CodecName
+	// ("raw ", "2vuy", "yuv2", "v210") and Depth.
+	Raw
 )
 
 var codecNames = [...]string{
@@ -151,6 +159,9 @@ var codecNames = [...]string{
 	ALAC:    "ALAC",
 	ProRes:  "ProRes",
 	MJPEG:   "Motion JPEG",
+	PNG:     "PNG",
+	RLE:     "QuickTime Animation",
+	Raw:     "uncompressed video",
 }
 
 func (c Codec) String() string {
@@ -184,6 +195,10 @@ type Track struct {
 	Config []byte
 	// Width and Height are a video track's coded frame size.
 	Width, Height int
+	// Depth is a video sample entry's depth field: bits per pixel for
+	// QuickTime Animation, and the pixel layout depth for "raw "; zero
+	// when the container does not say.
+	Depth int
 	// Rotation is a video track's display rotation in degrees
 	// clockwise from its coded picture, from the track header's matrix.
 	Rotation int

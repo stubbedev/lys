@@ -22,6 +22,7 @@ type Video struct {
 	Matrix        [9]uint32
 	Edits         []Edit
 	Extensions    []byte
+	Depth         int
 }
 
 // SoundTrack is one sound track of a MOV file to build: Apple Lossless
@@ -60,7 +61,19 @@ func videoTrack(v Video) mp4Track {
 	entry = binary.BigEndian.AppendUint32(entry, 0x00480000)
 	entry = append(entry, 0, 0, 0, 0, 0, 1)
 	entry = append(entry, make([]byte, 32)...)
-	entry = append(entry, 0, 0x18, 0xff, 0xff)
+	depth := v.Depth
+	if depth == 0 {
+		switch v.Codec {
+		case "raw ":
+			depth = 24
+		case "rle ":
+			depth = 32
+		case "2vuy", "yuv2", "v210":
+			depth = 24
+		}
+	}
+	entry = binary.BigEndian.AppendUint16(entry, intconv.Clamp[uint16](depth))
+	entry = append(entry, 0xff, 0xff)
 	entry = append(entry, v.Extensions...)
 	durations := make([]uint32, len(v.Frames))
 	for i := range durations {

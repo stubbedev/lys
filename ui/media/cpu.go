@@ -32,6 +32,12 @@ func cpuCodecOf(c demux.Codec) (cpuCodec, bool) {
 		return proresCodec, true
 	case demux.MJPEG:
 		return mjpegCodec, true
+	case demux.PNG:
+		return pngVideoCodec, true
+	case demux.RLE:
+		return rleVideoCodec, true
+	case demux.Raw:
+		return rawVideoCodec, true
 	}
 	return cpuCodec{}, false
 }

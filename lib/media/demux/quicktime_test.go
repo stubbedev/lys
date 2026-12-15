@@ -198,7 +198,7 @@ func TestUnsupportedQuickTimeSoundCodecsStayUnknown(t *testing.T) {
 
 // Video codecs no decoder reads stay unknown and say so.
 func TestUnsupportedQuickTimeVideoCodecsStayUnknown(t *testing.T) {
-	for _, entry := range []string{"mp4v", "dvc ", "dvcp", "rle ", "png ", "raw ", "2vuy", "yuv2", "v210", "h263"} {
+	for _, entry := range []string{"mp4v", "dvc ", "dvcp", "dv5n", "dv5p", "h263", "s263"} {
 		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		f := open(t, data, entry+".mov")
 		tr := f.Tracks()
@@ -208,6 +208,41 @@ func TestUnsupportedQuickTimeVideoCodecsStayUnknown(t *testing.T) {
 		var unsupported *demux.UnsupportedCodecError
 		if err := f.Unsupported(0); !errors.As(err, &unsupported) || unsupported.Codec != entry {
 			t.Errorf("%s: Unsupported is %v, want %s", entry, err, entry)
+		}
+	}
+}
+
+// QuickTime's PNG, Animation and uncompressed video sample entries map
+// to their codecs, with the sample entry's depth.
+func TestReadsQuickTimePNGRLEAndUncompressedVideo(t *testing.T) {
+	for _, c := range []struct {
+		entry string
+		codec demux.Codec
+		depth int
+	}{
+		{"png ", demux.PNG, 0},
+		{"rle ", demux.RLE, 32},
+		{"raw ", demux.Raw, 24},
+		{"raw ", demux.Raw, 32},
+		{"2vuy", demux.Raw, 24},
+		{"yuv2", demux.Raw, 24},
+		{"v210", demux.Raw, 24},
+	} {
+		frames := [][]byte{{1, 2, 3}, {4, 5, 6}}
+		data := demuxtest.MOV(demuxtest.Video{Codec: c.entry, Width: 32, Height: 16, Depth: c.depth, Frames: frames, Duration: 1, Timescale: 25})
+		f := open(t, data, c.entry+".mov")
+		tr := f.Tracks()
+		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != c.codec || tr[0].CodecName != c.entry || tr[0].Depth != c.depth || tr[0].Width != 32 || tr[0].Height != 16 {
+			t.Errorf("%s depth %d: tracks %+v", c.entry, c.depth, tr)
+		}
+		got := packets(t, f)
+		if len(got) != len(frames) {
+			t.Fatalf("%s depth %d: %d packets, want %d", c.entry, c.depth, len(got), len(frames))
+		}
+		for i, p := range got {
+			if !bytes.Equal(p.Data, frames[i]) || !p.Key {
+				t.Errorf("%s depth %d: packet %d is %x, want %x", c.entry, c.depth, i, p.Data, frames[i])
+			}
 		}
 	}
 }
