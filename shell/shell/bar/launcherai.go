@@ -31,7 +31,7 @@ func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
 	if err != nil {
 		return nil, nil
 	}
-	cmd := exec.CommandContext(ctx, path)
+	cmd := exec.CommandContext(ctx, path) //nolint:gosec // the binary resolved from PATH
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
