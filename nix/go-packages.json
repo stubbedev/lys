@@ -13605,6 +13605,51 @@
       "testing/fstest"
     ]
   },
+  "shell/service/contentindex": {
+    "imports": [
+      "desktop/dochelper",
+      "desktop/fswatch",
+      "desktop/identity",
+      "desktop/imagedecode/helped",
+      "desktop/mime",
+      "desktop/ocr",
+      "lib/render",
+      "lib/xdg",
+      "shell/service/fileindex",
+      "shell/service/launcher"
+    ],
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "image",
+      "image/draw",
+      "io",
+      "io/fs",
+      "log",
+      "modernc.org/sqlite",
+      "net/url",
+      "os",
+      "path/filepath",
+      "runtime",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "shell/service/dictionary": {
     "imports": [
       "lib/xdg"
@@ -14070,6 +14115,7 @@
       "desktop/colorformat",
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/feed",
       "desktop/i18n",
       "desktop/identity",
       "desktop/launchermatch",
@@ -14078,6 +14124,7 @@
       "desktop/service/bitwarden/generator",
       "desktop/service/clipboard",
       "desktop/service/notifications/notifymodel",
+      "desktop/service/outputs",
       "desktop/service/pulse",
       "desktop/settingspage",
       "desktop/shlex",
@@ -14090,6 +14137,7 @@
       "lib/peercred",
       "lib/recentfiles",
       "lib/third_party/gomath",
+      "lib/wmipc",
       "lib/xdg",
       "mail/mailapi",
       "mail/mailto",
@@ -14098,6 +14146,7 @@
       "shell/service/brightness",
       "shell/service/calendar",
       "shell/service/contacts",
+      "shell/service/contentindex",
       "shell/service/dictionary",
       "shell/service/fileindex",
       "shell/service/focus",
@@ -14168,7 +14217,7 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "desktop/feed",
+      "desktop/fakeclock",
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
       "desktop/service/idleinhibit/inhibitduration",
@@ -15114,6 +15163,7 @@
       "desktop/service/network/vpntext",
       "desktop/service/niri",
       "desktop/service/notifications/notifymodel",
+      "desktop/service/outputs",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
       "desktop/service/pulse",
@@ -15194,6 +15244,7 @@
       "shell/service/chargestate",
       "shell/service/clipboardipc",
       "shell/service/contacts",
+      "shell/service/contentindex",
       "shell/service/dictionary",
       "shell/service/dnssd",
       "shell/service/fileindex",
