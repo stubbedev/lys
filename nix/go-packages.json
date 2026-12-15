@@ -8478,6 +8478,9 @@
   "lib/wmipc": {
     "external": [
       "encoding/json"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/woff2": {
