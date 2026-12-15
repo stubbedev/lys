@@ -30,6 +30,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Window positions | From two typed letters, halves, quarters, thirds, **Center**, **Almost Maximize**, **Maximize**, **Next Display** and **Restore Position** for the focused window, on lys-wm. See [Window positions](#window-positions) |
 | Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder. The actions panel offers **Reveal in Files** and, on a file, **Open With…**. See [Drives, trash and projects](#drives-trash-and-projects) |
+| File contents | From three typed letters, the files under `launcher.search.content-roots` whose text holds every word typed, the lines that matched marked in the pane. See [Content search](#content-search) |
+| Screenshot text | From three typed letters, the screenshots whose text, read by OCR once in the background, holds every word typed: `/screenshot invoice`. See [Content search](#content-search) |
 | Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
 | Mail | From three typed letters, the messages [lys-mail](/mail/) finds for the query, newest first; `Unread Mail` lists every account's newest unread. `Compose Mail`, and a typed address or `mailto:` link, write a new message. See [Mail](#mail) |
 | Calendar | From two typed letters, the coming week's events of the [calendars](/shell/config/modules/clock) by title, location, calendar and attendees, and **Agenda**; a call about to start is suggested before anything is typed. See [Calendar](#calendar) |
@@ -73,6 +75,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Caffeinate | From two typed letters, **Keep Awake** or **Stop Keeping Awake**; `for 30m` or `until 17:00` keeps the session awake that long |
 | Brightness | `bright` shows the focused output's brightness with a slider, `bright 60` sets it; from two typed letters, the keyboard backlight's levels. See [Brightness, night light and appearance](#brightness-night-light-and-appearance) |
 | Night light | From two typed letters, **Turn On Night Light** or **Turn Off Night Light**; `night 4000k` sets its temperature and turns it on |
+| Displays | From two typed letters, each display with its mode and scale: **Scale…**, **Rotate…**, **Turn Off Display** or **Turn On Display**, and on lys-wm **Mirror to…** and **Make Primary**; every change reverts on its own unless kept. See [Displays](#displays) |
 | Appearance | From two typed letters, light, dark or automatic appearance and, with the lys-shell palette, the theme presets and accent colors, the current ones marked |
 | Media | Play, pause and skip on the active player |
 | Capture | Screenshots, recording, **Record with Microphone** and **Record with Webcam**, **Save Instant Replay** while the [instant replay](/shell/config/modules/recorder) is armed, the color picker; they start once the panel has closed |
@@ -380,6 +383,18 @@ The Night light source drives the [`nightlight`](/shell/config/modules/nightligh
 The Appearance source writes the config as [lys-settings](/settings/) does: **Light Appearance**, **Dark Appearance** and **Automatic Appearance** set [`styling.appearance`](/shell/config/styling). While the lys-shell palette themes the desktop (`styling.theme-provider`), each theme preset, the built-ins and those in the config directory's `themes/`, is a **Theme** row that writes its colors, and **Accent: Blue**, **Green**, **Yellow** and **Red** make that color of the palette the accent (`styling.palette.primary`). A theme removed since it was listed, or an accent once another provider themes the desktop, says so instead of acting.
 
 Brightness reads the backlight only once `bright` is typed; the keyboard backlight, the night light and the config are read once as the panel opens, never as you type.
+
+## Displays
+
+The Displays source lists each display the compositor reports, by make and model, with its connector, mode, scale and, on lys-wm, whether it is primary or mirrors another; a display that is off says so. Its actions (`Ctrl+K`): **Scale…** (100 to 300 percent) and **Rotate…** (not rotated, or turned 90°, 180° or 270°), each the current one marked; **Turn Off Display** or **Turn On Display**; and on lys-wm, **Mirror to…** another lit display, **Stop Mirroring**, and **Make Primary**. A change that would leave no display showing the desktop is refused and says so, and nothing is sent. Every change applied shows **Keep Display Settings** with the seconds left and **Revert Display Settings**: unless it is kept within 15 seconds it reverts on its own, whether or not the panel is still open, so a bad mode cannot strand the screen. While one change waits, another action shows that one's countdown instead. A display unplugged, or turned off, since it was listed says so instead of acting. The displays are read once as the panel opens, never as you type.
+
+## Content search
+
+The File contents source finds the files under the folders `launcher.search.content-roots` names by their text: text files (Markdown and source among them), PDFs, and the office documents and e-books [Quick Look](#preview-pane) reads. Nothing is read until a folder is named there (the [Launcher modes](/settings/) page's **Folders Searched by Their Text**), because indexing reads every file; each must be one of `file-roots`, or inside one, so the [file index](#file-index)'s inotify watches follow it: a file created, rewritten or deleted is read again or forgotten. Hidden folders, the names a `.hidden` file lists and `file-exclude` are never read. Documents are read by the same confined `lys-docthumb` process Quick Look reads them through, never by the shell itself and never by another program.
+
+The Screenshot text source finds the screenshots in the [screenshot](/shell/config/modules/screenshot) folder by the text OCR reads in them, each read once and again only once it changes; it reads Latin script in the fonts the desktop has.
+
+Both read in the background, on a thread at the lowest CPU and I/O priority, at most 1 MiB of text of a file and 256 MiB in all, into `$XDG_CACHE_HOME/lys-shell/content-index.db`, an SQLite FTS5 index; a file over 64 MiB, encrypted or damaged is skipped until it changes. A search asks the index from three typed letters, every word typed matched as the start of a word; the pane shows up to twelve lines that matched, the matches marked. A row acts as a file row does, and a file gone since it was found says so.
 
 ## Power and battery
 

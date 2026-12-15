@@ -163,3 +163,35 @@ func TestAPanelWithoutFilesOpensNoIndex(t *testing.T) {
 		t.Error("the panel holds a file index")
 	}
 }
+
+// The file index tells the content index of its updates only while the
+// content sources read the content roots, and opens again when that
+// changes.
+func TestTheFileIndexHearsWritesOnlyForTheContentRoots(t *testing.T) {
+	root := t.TempDir()
+	var opened []fileindex.Config
+	f := &fileIndex{
+		open: func(c fileindex.Config) (*fileindex.Index, error) {
+			opened = append(opened, c)
+			return fileindex.Open(c)
+		},
+		home: root, getenv: func(string) string { return "" }, touched: func(fileindex.Touched) {},
+	}
+	t.Cleanup(f.close)
+	cfg := config.DefaultsLauncher().Search
+	cfg.FileRoots = []string{root}
+	f.get(cfg)
+	cfg.ContentRoots = []string{root}
+	f.get(cfg)
+	f.get(cfg)
+	cfg.Providers = slices.DeleteFunc(slices.Clone(cfg.Providers), func(p config.LauncherSearchProvider) bool { return p == config.SearchFileContents })
+	f.get(cfg)
+	if len(opened) != 3 || opened[0].Touched != nil || opened[1].Touched == nil || opened[2].Touched != nil {
+		t.Errorf("opened %d indexes, hearing writes %v", len(opened), func() (out []bool) {
+			for _, c := range opened {
+				out = append(out, c.Touched != nil)
+			}
+			return out
+		}())
+	}
+}

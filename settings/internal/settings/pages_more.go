@@ -213,6 +213,7 @@ func launcherModesPage(*config.Config) pageSpec {
 			field(webEnginePath, webEngineRow),
 			field("launcher.search.file-roots", folderList),
 			field("launcher.search.file-exclude", fileExcludeRow),
+			field("launcher.search.content-roots", folderList),
 			field("launcher.search.commands-dir"),
 			field("launcher.search.currency-rates"),
 			field("launcher.search.previews"),

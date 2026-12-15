@@ -258,6 +258,9 @@ settings-launcher-search-file-roots = File Index Folders
 settings-launcher-search-file-exclude = File Index Exclusions
     .description = Folder names the file index skips
 
+settings-launcher-search-content-roots = Folders Searched by Their Text
+    .description = Folders whose text files, Markdown, PDFs and office documents are found by their text; none is read unless added
+
 settings-launcher-search-commands-dir = Script Commands Folder
     .description = Empty uses launcher/commands in the config folder
 
@@ -309,6 +312,8 @@ enum-launcher-search-provider-workspaces = Workspaces
 enum-launcher-search-provider-keybindings = Keybindings
 enum-launcher-search-provider-compositor = Compositor Commands
 enum-launcher-search-provider-files = Files
+enum-launcher-search-provider-file-contents = File Contents
+enum-launcher-search-provider-screenshot-text = Screenshot Text
 enum-launcher-search-provider-contacts = Contacts
 enum-launcher-search-provider-mail = Mail
 enum-launcher-search-provider-calculator = Calculator
@@ -327,6 +332,7 @@ enum-launcher-search-provider-keyboard-layouts = Keyboard Layouts
 enum-launcher-search-provider-caffeinate = Caffeinate
 enum-launcher-search-provider-brightness = Brightness
 enum-launcher-search-provider-night-light = Night Light
+enum-launcher-search-provider-displays = Displays
 enum-launcher-search-provider-appearance = Appearance
 enum-launcher-search-provider-power = Power
 enum-launcher-search-provider-battery = Battery

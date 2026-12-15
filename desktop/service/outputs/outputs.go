@@ -89,3 +89,10 @@ func Settings(heads []Head) []Setting {
 	}
 	return out
 }
+
+// ScalePresets are the scales offered to pick from, smallest first.
+var ScalePresets = []float64{1, 1.25, 1.5, 1.75, 2, 2.5, 3}
+
+// Rotations are the transforms that turn an output without flipping it,
+// in the order they turn it.
+var Rotations = []Transform{Normal, Rotate90, Rotate180, Rotate270}

@@ -146,7 +146,10 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		languages: &languageShelves{env: xdg.Env(ctx.Getenv), home: ui.home}, translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
+		outputs:    &launcherOutputs{compositor: ctx.Compositor}, displayChanges: search.NewDisplayChanges(ui.clock),
+		content: &launcherContent{}, home: ui.home,
 	}
+	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
 		if ctx.Bitwarden != nil {
@@ -159,12 +162,15 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	deps.Search = panelDeps(current, live, extras)
 	surface = launcher.New(deps)
 	open = func() { surface.Open(sessions.open(launcher.SearchMode)) }
-	stop, err := launcheripc.NewServer(surface).Listen()
+	stopSocket, err := launcheripc.NewServer(surface).Listen()
 	if err != nil {
 		log.Printf("launcher: the launcher socket is unavailable: %v", err)
-		return func() {}, open
+		return extras.close, open
 	}
-	return stop, open
+	return func() {
+		stopSocket()
+		extras.close()
+	}, open
 }
 
 // inProcessSessions numbers the sessions the shell opens itself.
@@ -227,6 +233,14 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		}
 		d.Power = powerDeps(ctx)
 		d.Display = displayDeps(ctx, current)
+		if extras.outputs != nil {
+			d.Display.Outputs, d.Display.Changes = extras.outputs, extras.displayChanges
+		}
+		if extras.content != nil {
+			if c := extras.content.get(cfg, ctx.Getenv, extras.home, ctx.MIME); c != nil {
+				d.Contents = c
+			}
+		}
 		if ctx.Contacts != nil {
 			if book := ctx.Contacts.current(); book != nil {
 				d.Contacts = book
@@ -312,7 +326,9 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // launcher's timers, the calculator history (nil without a state
 // directory), the notes (nil without a data directory), Switch User (nil without lys-login), the machine the
 // System answer reads, and the keyring and the vault the passwords and
-// codes are read from (nil without a session bus).
+// codes are read from (nil without a session bus), and the outputs
+// the Displays source changes with the change of them waiting to be kept,
+// the content index the content sources read, and the home directory.
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates
@@ -335,6 +351,16 @@ type panelExtras struct {
 	bitwardenVault search.Vault
 	languages      *languageShelves
 	translation    *http.Client
+	outputs        *launcherOutputs
+	displayChanges *search.DisplayChanges
+	content        *launcherContent
+	home           string
+}
+
+// close lets go of the connections and the index the panel kept.
+func (e panelExtras) close() {
+	e.outputs.close()
+	e.content.close()
 }
 
 // worldClockZones are the zones the world clock's format names, those

@@ -158,9 +158,10 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	p.v.motion.open(cfg.Animations)
 }
 
-// readsFileIndex reports a source that reads the shell's file index.
+// readsFileIndex reports a source that reads the shell's file index:
+// file-contents follows the content roots through its watches.
 func readsFileIndex(p config.LauncherSearchProvider) bool {
-	return p == config.SearchFiles || p == config.SearchProjects
+	return p == config.SearchFiles || p == config.SearchProjects || p == config.SearchFileContents
 }
 
 // panelViewsFor is the views kept from the last panel, unless the config

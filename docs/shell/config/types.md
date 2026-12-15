@@ -918,6 +918,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `fallbacks` | What the list ends with to search elsewhere, in this order: every one when nothing else matches or the query is long, else the first. |
 | `file-roots` | Directories the file index walks (`~` allowed), for the search panel and combi's file search. Empty indexes the home directory. |
 | `file-exclude` | Directory names the file index skips, on top of hidden ones, those a folder's `.hidden` file lists and the built-in list (`node_modules`, `vendor`, `target`, ...). |
+| `content-roots` | Directories, each one of `file-roots` or inside one (`~` allowed), whose text files, Markdown, PDFs and office documents are also found by their text (`file-contents`). Reading them reads every file, so none is read unless named here. |
 | `commands-dir` | Directory of script commands. Empty uses `launcher/commands` in the config directory. |
 | `currency-rates` | Fetch the European Central Bank's daily reference rates (at most once a day, cached) for currency answers such as `100 usd in eur`. |
 | `previews` | Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes. |
@@ -942,6 +943,8 @@ A source of rows in the search panel.
 | `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout. |
 | `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
 | `"files"` | Recent files and the file index. |
+| `"file-contents"` | From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview. |
+| `"screenshot-text"` | From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed. |
 | `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
 | `"mail"` | Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client. |
 | `"calendar"` | The calendars of `modules.clock.calendars`: an Agenda of the coming days and their events by title, location and attendees, to join their calls, copy their links, open them in the calendar app or write to their attendees. A call about to start is suggested before anything is typed. |
@@ -972,6 +975,7 @@ A source of rows in the search panel.
 | `"caffeinate"` | Keeping the screen awake through the idle-inhibit module's inhibitor: on, off, `for 30m` or `until 17:00`. |
 | `"brightness"` | `bright 60` and `bright` for the focused output's brightness, and the keyboard backlight's levels. |
 | `"night-light"` | The night light on or off, and `night 4000k` for its temperature. |
+| `"displays"` | From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept. |
 | `"appearance"` | Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them. |
 | `"power"` | lys-power's power profiles, Charge to Full Once and the charge limit. |
 | `"battery"` | The battery's charge, time left, health and the apps using the most energy, and the last sleep's report. |

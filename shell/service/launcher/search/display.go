@@ -33,13 +33,18 @@ const (
 	nightLightKelvinK = "k"
 )
 
-// DisplayDeps is what the brightness, night light and appearance sources
-// read, each nil where the shell has none.
+// DisplayDeps is what the brightness, night light, displays and
+// appearance sources read, each nil where the shell has none.
 type DisplayDeps struct {
 	Brightness        BrightnessControl
 	KeyboardBacklight KeyboardBacklight
 	NightLight        NightLight
 	Appearance        AppearanceSettings
+	// Outputs are the compositor's outputs the Displays source changes,
+	// and Changes the change of them waiting to be kept; Displays needs
+	// both.
+	Outputs DisplayOutputs
+	Changes *DisplayChanges
 }
 
 // BrightnessControl is the outputs' brightness as `lys-shell brightness`

@@ -246,6 +246,9 @@ settings-launcher-search-file-roots = Mappen bestandsindex
 settings-launcher-search-file-exclude = Uitsluitingen bestandsindex
     .description = Mapnamen die de bestandsindex overslaat
 
+settings-launcher-search-content-roots = Op tekst doorzochte mappen
+    .description = Mappen waarvan tekstbestanden, Markdown, pdf's en kantoordocumenten op hun tekst worden gevonden; geen enkele wordt gelezen tenzij toegevoegd
+
 settings-launcher-search-commands-dir = Map scriptopdrachten
     .description = Leeg gebruikt launcher/commands in de configuratiemap
 
@@ -297,6 +300,8 @@ enum-launcher-search-provider-workspaces = Werkbladen
 enum-launcher-search-provider-keybindings = Sneltoetsen
 enum-launcher-search-provider-compositor = Compositoropdrachten
 enum-launcher-search-provider-files = Bestanden
+enum-launcher-search-provider-file-contents = Bestandsinhoud
+enum-launcher-search-provider-screenshot-text = Tekst in schermafbeeldingen
 enum-launcher-search-provider-contacts = Contacten
 enum-launcher-search-provider-mail = E-mail
 enum-launcher-search-provider-calculator = Rekenmachine
@@ -315,6 +320,7 @@ enum-launcher-search-provider-keyboard-layouts = Toetsenbordindelingen
 enum-launcher-search-provider-caffeinate = Wakker houden
 enum-launcher-search-provider-brightness = Helderheid
 enum-launcher-search-provider-night-light = Nachtlicht
+enum-launcher-search-provider-displays = Beeldschermen
 enum-launcher-search-provider-appearance = Uiterlijk
 enum-launcher-search-provider-power = Energie
 enum-launcher-search-provider-battery = Batterij

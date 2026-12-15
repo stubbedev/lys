@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
 
+	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -58,6 +59,9 @@ type Deps struct {
 	// Files is the shell's file index; nil offers no files and no
 	// projects.
 	Files FileIndex
+	// Contents is the text of the files under the content roots and of
+	// the screenshots; nil finds nothing by its text.
+	Contents ContentIndex
 	// Getenv reads the session's environment: where the sources'
 	// directories and the compositor's socket are found.
 	Getenv func(string) string
@@ -86,8 +90,8 @@ type Deps struct {
 	Focus FocusSessions
 	// Power is what the power and battery sources read.
 	Power PowerDeps
-	// Display is what the brightness, night light and appearance sources
-	// read.
+	// Display is what the brightness, night light, displays and
+	// appearance sources read.
 	Display DisplayDeps
 	// Network is what the Wi-Fi, VPN and IP address sources read.
 	Network NetworkDeps
@@ -319,6 +323,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchNightLight) && d.Display.NightLight != nil {
 		r.add(config.SearchNightLight, NewNightLight(d.Display.NightLight))
 	}
+	if dd := d.Display; has(config.SearchDisplays) && dd.Outputs != nil && dd.Changes != nil {
+		r.add(config.SearchDisplays, NewDisplays(dd.Outputs, dd.Changes))
+	}
 	if has(config.SearchAppearance) && d.Display.Appearance != nil {
 		r.add(config.SearchAppearance, NewAppearance(d.Display.Appearance))
 	}
@@ -403,13 +410,21 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchSettings) && d.SettingsPages != nil {
 		r.add(config.SearchSettings, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
 	}
+	filesCfg := FilesConfig{Home: home, Previews: cfg.Previews, Send: send, Ops: d.FileOps}
+	if has(config.SearchHashes) {
+		filesCfg.Hash = FileHashActions
+	}
 	if has(config.SearchFiles) && d.Files != nil {
-		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send, Ops: d.FileOps}
-		if has(config.SearchHashes) {
-			fc.Hash = FileHashActions
-		}
+		fc := filesCfg
+		fc.Index = d.Files
 		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil, d.FileOps != nil)
 		r.add(config.SearchFiles, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
+	}
+	if d.Contents != nil && has(config.SearchFileContents) {
+		r.add(config.SearchFileContents, NewFileContents(d.Env, filesCfg, d.Contents))
+	}
+	if d.Contents != nil && has(config.SearchScreenshotText) {
+		r.add(config.SearchScreenshotText, NewScreenshotText(d.Env, filesCfg, d.Contents))
 	}
 	var clipboard *Clipboard
 	if has(config.SearchClipboard) && d.Clipboard != nil {
@@ -590,6 +605,24 @@ func IndexConfig(cfg config.LauncherSearchConfig, getenv func(string) string, ho
 		return fileindex.Config{}, fmt.Errorf("no list of recent files: %w", err)
 	}
 	return fileindex.Config{Roots: roots, Rules: fileindex.Rules{Exclude: cfg.FileExclude}, RecentPath: recent}, nil
+}
+
+// ContentConfig is what the shell's content index reads, for its
+// sources in cfg: the content roots while file-contents is on, and
+// shotDirs, the screenshot folders, while screenshot-text is; ok is
+// false when it reads nothing. Its database and readers are the
+// caller's.
+func ContentConfig(cfg config.LauncherSearchConfig, shotDirs []string, home string) (c contentindex.Config, ok bool) {
+	c.Rules = fileindex.Rules{Exclude: cfg.FileExclude}
+	if slices.Contains(cfg.Providers, config.SearchFileContents) {
+		for _, r := range cfg.ContentRoots {
+			c.Roots = append(c.Roots, filepath.Clean(xdg.ExpandHome(r, home)))
+		}
+	}
+	if slices.Contains(cfg.Providers, config.SearchScreenshotText) {
+		c.ShotDirs = slices.Clone(shotDirs)
+	}
+	return c, len(c.Roots) > 0 || len(c.ShotDirs) > 0
 }
 
 // SessionLanguage is the language the session asks for first, "" for

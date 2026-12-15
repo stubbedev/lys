@@ -146,6 +146,10 @@ type Deps struct {
 	// OpenFileIndex opens the index combi's files search
 	// (fileindex.Open); New refuses a nil one.
 	OpenFileIndex func(fileindex.Config) (*fileindex.Index, error)
+	// FilesTouched hears the file index's updates while the content
+	// sources read files by their text (fileindex.Config.Touched); nil
+	// hears none.
+	FilesTouched func(fileindex.Touched)
 	// ShowItem shows a file in the file manager (engine.ShowItem); New
 	// refuses a nil one.
 	ShowItem func(ctx context.Context, path string) error
@@ -258,7 +262,7 @@ func New(d Deps) *Surface {
 	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.Watch, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
-	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv
+	s.files.open, s.files.home, s.files.getenv, s.files.touched = d.OpenFileIndex, d.Home, d.Getenv, d.FilesTouched
 	s.openFrecency = s.sources.Frecency(func() (*search.Frecency, error) { return s.d.OpenFrecency() })
 	return s
 }

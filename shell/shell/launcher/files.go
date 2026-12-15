@@ -20,13 +20,19 @@ type fileIndex struct {
 	getenv func(string) string
 	key    string
 	index  *fileindex.Index
+	// touched hears the index's updates while the content index reads
+	// the content roots; nil hears none.
+	touched func(fileindex.Touched)
 }
 
 // get is the index over cfg's roots; nil when it cannot be opened, which
 // is logged once for those roots.
 func (f *fileIndex) get(cfg config.LauncherSearchConfig) search.FileIndex {
 	ic, err := search.IndexConfig(cfg, f.getenv, f.home)
-	key := fmt.Sprintf("%q\x00%q\x00%q", ic.Roots, ic.Rules.Exclude, ic.RecentPath)
+	if content, _ := search.ContentConfig(cfg, nil, f.home); len(content.Roots) > 0 {
+		ic.Touched = f.touched
+	}
+	key := fmt.Sprintf("%q\x00%q\x00%q\x00%t", ic.Roots, ic.Rules.Exclude, ic.RecentPath, ic.Touched != nil)
 	if key == f.key {
 		if f.index == nil {
 			return nil

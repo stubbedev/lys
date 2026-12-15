@@ -254,6 +254,11 @@ type LauncherSearchConfig struct {
 	// folder's `.hidden` file lists and the built-in list (`node_modules`,
 	// `vendor`, `target`, ...).
 	FileExclude []string `cfg:"file-exclude"`
+	// Directories, each one of `file-roots` or inside one (`~` allowed),
+	// whose text files, Markdown, PDFs and office documents are also
+	// found by their text (`file-contents`). Reading them reads every
+	// file, so none is read unless named here.
+	ContentRoots []string `cfg:"content-roots"`
 	// Directory of script commands. Empty uses `launcher/commands` in the
 	// config directory.
 	CommandsDir string `cfg:"commands-dir,type=Directory"`
@@ -400,6 +405,10 @@ const (
 	SearchCompositor LauncherSearchProvider = "compositor"
 	// Recent files and the file index.
 	SearchFiles LauncherSearchProvider = "files"
+	// From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview.
+	SearchFileContents LauncherSearchProvider = "file-contents"
+	// From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed.
+	SearchScreenshotText LauncherSearchProvider = "screenshot-text"
 	// People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail.
 	SearchContacts LauncherSearchProvider = "contacts"
 	// Messages lys-mail holds, its unread mail, and writing mail in lys-mail-client.
@@ -446,6 +455,8 @@ const (
 	SearchBrightness LauncherSearchProvider = "brightness"
 	// The night light on or off, and `night 4000k` for its temperature.
 	SearchNightLight LauncherSearchProvider = "night-light"
+	// From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept.
+	SearchDisplays LauncherSearchProvider = "displays"
 	// Light or dark appearance, and the theme presets and accent colors, written to the config as lys-settings writes them.
 	SearchAppearance LauncherSearchProvider = "appearance"
 	// lys-power's power profiles, Charge to Full Once and the charge limit.
@@ -693,11 +704,11 @@ var (
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
-	SearchApps, SearchFocusedApp, SearchWindows, SearchWindowPositions, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
+	SearchApps, SearchFocusedApp, SearchWindows, SearchWindowPositions, SearchWorkspaces, SearchFiles, SearchFileContents, SearchScreenshotText, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
 	SearchSystem, SearchSystemInfo, SearchCompositor, SearchKeybindings, SearchSettings,
 	SearchClipboard, SearchClipboardActions, SearchEmoji, SearchCharacters, SearchVault, SearchPasswords, SearchVerificationCodes, SearchPasswordGenerator, SearchBitwardenSend,
 	SearchLinks, SearchBookmarks, SearchVisited, SearchBrowserTabs, SearchToggles,
-	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
+	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchDisplays, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
 	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchSelection, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
@@ -781,6 +792,7 @@ func DefaultsLauncher() LauncherConfig {
 			CurrencyRates:     true,
 			FileRoots:         []string{},
 			FileExclude:       []string{},
+			ContentRoots:      []string{},
 			Quicklinks:        []LauncherQuicklink{},
 			Snippets:          []LauncherSnippet{},
 			SpellingLanguages: []string{},

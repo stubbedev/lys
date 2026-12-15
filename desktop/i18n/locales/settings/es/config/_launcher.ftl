@@ -254,6 +254,9 @@ settings-launcher-search-file-roots = Carpetas del índice de archivos
 settings-launcher-search-file-exclude = Exclusiones del índice de archivos
     .description = Nombres de carpeta que el índice de archivos omite
 
+settings-launcher-search-content-roots = Carpetas buscadas por su texto
+    .description = Carpetas cuyos archivos de texto, Markdown, PDF y documentos de oficina se encuentran por su texto; no se lee ninguna si no se añade
+
 settings-launcher-search-commands-dir = Carpeta de órdenes de script
     .description = Vacío usa launcher/commands en la carpeta de configuración
 
@@ -305,6 +308,8 @@ enum-launcher-search-provider-workspaces = Espacios de trabajo
 enum-launcher-search-provider-keybindings = Atajos de teclado
 enum-launcher-search-provider-compositor = Órdenes del compositor
 enum-launcher-search-provider-files = Archivos
+enum-launcher-search-provider-file-contents = Contenido de archivos
+enum-launcher-search-provider-screenshot-text = Texto de capturas
 enum-launcher-search-provider-contacts = Contactos
 enum-launcher-search-provider-mail = Correo
 enum-launcher-search-provider-calculator = Calculadora
@@ -323,6 +328,7 @@ enum-launcher-search-provider-keyboard-layouts = Distribuciones de teclado
 enum-launcher-search-provider-caffeinate = Mantener despierto
 enum-launcher-search-provider-brightness = Brillo
 enum-launcher-search-provider-night-light = Luz nocturna
+enum-launcher-search-provider-displays = Pantallas
 enum-launcher-search-provider-appearance = Apariencia
 enum-launcher-search-provider-power = Energía
 enum-launcher-search-provider-battery = Batería

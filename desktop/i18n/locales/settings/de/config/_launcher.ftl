@@ -258,6 +258,9 @@ settings-launcher-search-file-roots = Ordner des Dateiindex
 settings-launcher-search-file-exclude = Ausnahmen des Dateiindex
     .description = Ordnernamen, die der Dateiindex überspringt
 
+settings-launcher-search-content-roots = Nach Inhalt durchsuchte Ordner
+    .description = Ordner, deren Textdateien, Markdown, PDFs und Office-Dokumente nach ihrem Text gefunden werden; keiner wird gelesen, solange er nicht hinzugefügt ist
+
 settings-launcher-search-commands-dir = Ordner für Skriptbefehle
     .description = Leer verwendet launcher/commands im Konfigurationsordner
 
@@ -309,6 +312,8 @@ enum-launcher-search-provider-workspaces = Arbeitsbereiche
 enum-launcher-search-provider-keybindings = Tastenkürzel
 enum-launcher-search-provider-compositor = Compositor-Befehle
 enum-launcher-search-provider-files = Dateien
+enum-launcher-search-provider-file-contents = Dateiinhalte
+enum-launcher-search-provider-screenshot-text = Text in Bildschirmfotos
 enum-launcher-search-provider-contacts = Kontakte
 enum-launcher-search-provider-mail = E-Mail
 enum-launcher-search-provider-calculator = Rechner
@@ -327,6 +332,7 @@ enum-launcher-search-provider-keyboard-layouts = Tastaturbelegungen
 enum-launcher-search-provider-caffeinate = Wach bleiben
 enum-launcher-search-provider-brightness = Helligkeit
 enum-launcher-search-provider-night-light = Nachtlicht
+enum-launcher-search-provider-displays = Bildschirme
 enum-launcher-search-provider-appearance = Erscheinungsbild
 enum-launcher-search-provider-power = Energie
 enum-launcher-search-provider-battery = Akku

@@ -143,6 +143,8 @@ launcher:
       - window-positions
       - workspaces
       - files
+      - file-contents
+      - screenshot-text
       - contacts
       - mail
       - calendar
@@ -173,6 +175,7 @@ launcher:
       - caffeinate
       - brightness
       - night-light
+      - displays
       - appearance
       - power
       - battery
@@ -213,6 +216,7 @@ launcher:
       - web
     file-roots: []
     file-exclude: []
+    content-roots: []
     commands-dir: ""
     currency-rates: true
     previews: true

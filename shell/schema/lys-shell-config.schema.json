@@ -4278,6 +4278,7 @@
               "carddav-username": "",
               "folder": ""
             },
+            "content-roots": [],
             "currency-rates": true,
             "fallbacks": [
               "web"
@@ -4294,6 +4295,8 @@
               "window-positions",
               "workspaces",
               "files",
+              "file-contents",
+              "screenshot-text",
               "contacts",
               "mail",
               "calendar",
@@ -4324,6 +4327,7 @@
               "caffeinate",
               "brightness",
               "night-light",
+              "displays",
               "appearance",
               "power",
               "battery",
@@ -4900,6 +4904,11 @@
           },
           "description": "The address book the Contacts source searches and new-mail\nnotifications name senders from."
         },
+        "content-roots": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "Directories, each one of `file-roots` or inside one (`~` allowed),\nwhose text files, Markdown, PDFs and office documents are also\nfound by their text (`file-contents`). Reading them reads every\nfile, so none is read unless named here."
+        },
         "currency-rates": {
           "$ref": "#/$defs/boolean",
           "default": true,
@@ -4946,6 +4955,8 @@
             "window-positions",
             "workspaces",
             "files",
+            "file-contents",
+            "screenshot-text",
             "contacts",
             "mail",
             "calendar",
@@ -4976,6 +4987,7 @@
             "caffeinate",
             "brightness",
             "night-light",
+            "displays",
             "appearance",
             "power",
             "battery",
@@ -5080,6 +5092,16 @@
         {
           "const": "files",
           "description": "Recent files and the file index.",
+          "type": "string"
+        },
+        {
+          "const": "file-contents",
+          "description": "From three typed letters, the files under `content-roots` whose text holds every word typed, the lines that matched in the preview.",
+          "type": "string"
+        },
+        {
+          "const": "screenshot-text",
+          "description": "From three typed letters, the screenshots whose text, read once by OCR in the background, holds every word typed.",
           "type": "string"
         },
         {
@@ -5230,6 +5252,11 @@
         {
           "const": "night-light",
           "description": "The night light on or off, and `night 4000k` for its temperature.",
+          "type": "string"
+        },
+        {
+          "const": "displays",
+          "description": "From two typed letters, each display with its mode and scale: Scale…, Rotate…, Turn Off or On, and on lys-wm Mirror to… and Make Primary; every change reverts on its own unless it is kept.",
           "type": "string"
         },
         {
@@ -12416,6 +12443,7 @@
             "carddav-username": "",
             "folder": ""
           },
+          "content-roots": [],
           "currency-rates": true,
           "fallbacks": [
             "web"
@@ -12432,6 +12460,8 @@
             "window-positions",
             "workspaces",
             "files",
+            "file-contents",
+            "screenshot-text",
             "contacts",
             "mail",
             "calendar",
@@ -12462,6 +12492,7 @@
             "caffeinate",
             "brightness",
             "night-light",
+            "displays",
             "appearance",
             "power",
             "battery",
