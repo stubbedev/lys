@@ -45,6 +45,8 @@ func NewWorkspaces(backend modes.WorkspaceBackend) *Workspaces {
 // Spec implements Provider.
 func (*Workspaces) Spec() Spec { return Spec{Section: SectionWorkspaces, Weight: 6} }
 
+func (*Workspaces) prefixes() []string { return []string{"ws"} }
+
 // openWorkspace is a listed workspace's row data.
 type openWorkspace struct{ ws modes.WorkspaceInfo }
 

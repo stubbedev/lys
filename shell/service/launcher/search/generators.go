@@ -42,6 +42,8 @@ func NewGenerators(random io.Reader) *Generators { return &Generators{random: ra
 // Spec implements Provider.
 func (*Generators) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*Generators) prefixes() []string { return []string{"uuid", "password"} }
+
 // Answer implements Answerer.
 func (g *Generators) Answer(query string) []Entry {
 	_, isUUID := typedArg(query, uuidWord)

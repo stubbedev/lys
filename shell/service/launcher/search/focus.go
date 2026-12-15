@@ -81,6 +81,8 @@ func NewFocusAnswer(sessions FocusSessions, profiles []focus.Profile, now func()
 // Spec implements Provider.
 func (*FocusAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*FocusAnswer) prefixes() []string { return []string{"focus"} }
+
 // focusStart is an answer's data: the profile and the span.
 type focusStart struct {
 	profile focus.Profile

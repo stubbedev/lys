@@ -40,6 +40,8 @@ func NewTimestamps(now func() time.Time) *Timestamps { return &Timestamps{now: n
 // Spec implements Provider.
 func (*Timestamps) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*Timestamps) prefixes() []string { return []string{"unix"} }
+
 // Answer implements Answerer.
 func (t *Timestamps) Answer(query string) []Entry {
 	q := strings.TrimSpace(query)

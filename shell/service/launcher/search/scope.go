@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -37,6 +39,61 @@ func typedScope(scopes []Scope, query string) (*Scope, string, bool) {
 		}
 	}
 	return nil, "", false
+}
+
+type prefixed interface {
+	prefixes() []string
+}
+
+func prefixesOf(providers []Provider) []string {
+	var out []string
+	for _, p := range providers {
+		pr, ok := providerAs[prefixed](p)
+		if !ok {
+			continue
+		}
+		for _, prefix := range pr.prefixes() {
+			if prefix != "" && !slices.Contains(out, prefix) {
+				out = append(out, prefix)
+			}
+		}
+	}
+	return out
+}
+
+func prefixMatch(query, prefix string) bool {
+	if prefix == "" || len(query) < len(prefix) || !strings.EqualFold(query[:len(prefix)], prefix) {
+		return false
+	}
+	if len(query) == len(prefix) {
+		return true
+	}
+	last, _ := utf8.DecodeLastRuneInString(prefix)
+	return !wordRune(last) || query[len(prefix)] == ' '
+}
+
+func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+func (st *levelState) prefixScope(query string) *Scope {
+	if sc := prefixedScope(st.level.prefixScopes, query); sc != nil {
+		return sc
+	}
+	return prefixedScope(st.level.Scopes, query)
+}
+
+func prefixedScope(scopes []Scope, query string) *Scope {
+	for i := range scopes {
+		prefixes := scopes[i].prefixes
+		if prefixes == nil {
+			prefixes = prefixesOf(scopes[i].Providers)
+		}
+		for _, prefix := range prefixes {
+			if prefixMatch(query, prefix) {
+				return &scopes[i]
+			}
+		}
+	}
+	return nil
 }
 
 // scopeOf is the scope of source among scopes, nil for none.

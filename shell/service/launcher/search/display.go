@@ -83,6 +83,8 @@ func (*BrightnessAnswer) Spec() Spec {
 	return Spec{Section: SectionAnswer, MinQuery: len(strings.TrimSpace(brightPrefix))}
 }
 
+func (*BrightnessAnswer) prefixes() []string { return []string{"bright", "brightness"} }
+
 // brightnessArg is what follows `bright` or `brightness` in query.
 func brightnessArg(query string) (string, bool) {
 	if arg, ok := typedArg(query, brightnessPrefix); ok {
@@ -308,6 +310,8 @@ func NewNightLight(light NightLight) *NightLightRows { return &NightLightRows{li
 
 // Spec implements Provider.
 func (*NightLightRows) Spec() Spec { return Spec{Section: SectionCommands, MinQuery: 2} }
+
+func (*NightLightRows) prefixes() []string { return []string{"night"} }
 
 // nightLightSwitch is the row turning the night light on or off.
 type nightLightSwitch struct{ on bool }

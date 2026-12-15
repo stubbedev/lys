@@ -44,6 +44,8 @@ func NewSpelling(spellers Spellers) *Spelling { return &Spelling{spellers: spell
 // Spec implements Provider.
 func (*Spelling) Spec() Spec { return Spec{Section: SectionAnswer, MinQuery: len(spellWord) - 1} }
 
+func (*Spelling) prefixes() []string { return []string{"spell"} }
+
 // Asks implements Selective: a word after `spell`.
 func (*Spelling) Asks(query string) bool {
 	text, ok := typedArg(query, spellWord)

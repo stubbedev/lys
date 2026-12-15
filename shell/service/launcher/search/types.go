@@ -484,7 +484,8 @@ type Level struct {
 	Query string
 	// Scopes narrow the level's search to one source each: a leading
 	// `/word` naming it, or Ctrl+1…9 for the first nine.
-	Scopes []Scope
+	Scopes       []Scope
+	prefixScopes []Scope
 	// Shortcuts are the rows the user named, by the sources of Scopes:
 	// their aliases and the favourites; nil names none.
 	Shortcuts *Shortcuts
@@ -497,6 +498,7 @@ type Scope struct {
 	Source    config.LauncherSearchProvider
 	Title     string
 	Providers []Provider
+	prefixes  []string
 }
 
 // The icons rows of more than one provider share.

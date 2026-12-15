@@ -105,6 +105,8 @@ func NewCaffeinateAnswer(inhibitor Inhibitor, now func() time.Time) *CaffeinateA
 // Spec implements Provider.
 func (*CaffeinateAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*CaffeinateAnswer) prefixes() []string { return []string{"caffeinate", "awake"} }
+
 // awakeFor is the answer's data: the span to keep awake.
 type awakeFor struct{ span span }
 
@@ -178,6 +180,8 @@ func NewDNDAnswer(dnd DNDTimer, now func() time.Time) *DNDAnswer {
 
 // Spec implements Provider.
 func (*DNDAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
+
+func (*DNDAnswer) prefixes() []string { return []string{"dnd"} }
 
 // dndFor is the answer's data: the span to stay quiet for.
 type dndFor struct{ span span }

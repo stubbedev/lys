@@ -115,6 +115,53 @@ func TestTheRootsScopesFollowTheConfiguredOrderAndSkipAnswers(t *testing.T) {
 	if want := []config.LauncherSearchProvider{config.SearchLinks, config.SearchSystem}; !slices.Equal(got, want) {
 		t.Errorf("scopes %v, want %v: the calculator and the shell only answer", got, want)
 	}
+	if sc := prefixedScope(root.prefixScopes, ">ls"); sc == nil || sc.Source != config.SearchShell {
+		t.Errorf("the shell's prefix names %v, want the shell", sc)
+	}
+}
+
+type prefixedFake struct {
+	fakeProvider
+	list []string
+}
+
+func (p *prefixedFake) prefixes() []string { return p.list }
+
+func TestASourcePrefixNarrowsTheSearch(t *testing.T) {
+	apps := &fakeProvider{spec: Spec{Section: SectionApps}, entries: []Entry{entry("ws 3 app")}}
+	work := &prefixedFake{fakeProvider: fakeProvider{spec: Spec{Section: SectionWorkspaces}, entries: []Entry{entry("ws 3"), entry("Workspace 2")}}, list: []string{"ws"}}
+	level := &Level{Providers: []Provider{apps, work}, Scopes: []Scope{
+		{Source: config.SearchApps, Title: "Applications", Providers: []Provider{apps}},
+		{Source: config.SearchWorkspaces, Title: "Workspaces", Providers: []Provider{work}},
+	}}
+	s := &sink{}
+	e := startLevel(t, s, level, nil)
+	e.SetQuery("ws 3", 1)
+	waittest.Until(t, func() bool {
+		f := s.last()
+		return f.Scope == "Workspaces" && f.Query == "ws 3" && slices.Equal(titles(f), []string{"ws 3"})
+	}, "the workspace source alone with its prefix kept")
+	e.SetQuery("", 2)
+	until(t, s, "ws 3", "Workspace 2")
+	e.Widen()
+	waittest.Until(t, func() bool { return s.last().Scope == "" }, "the scope gone")
+}
+
+func TestAPrefixNamesItsSourceOnlyAsAWholeWordAtTheStart(t *testing.T) {
+	scopes := []Scope{{Source: config.SearchTimers, Title: "Timers", prefixes: []string{"timer"}}, {Source: config.SearchShell, Title: "Shell", prefixes: []string{">"}}}
+	for query, want := range map[string]config.LauncherSearchProvider{
+		"timer 5": config.SearchTimers, "TIMER": config.SearchTimers, ">ls": config.SearchShell, ">": config.SearchShell,
+	} {
+		sc := prefixedScope(scopes, query)
+		if sc == nil || sc.Source != want {
+			t.Errorf("%q names %v, want %s", query, sc, want)
+		}
+	}
+	for _, query := range []string{"x timer ", "timer5", "timer-", "ls >", "", "time"} {
+		if sc := prefixedScope(scopes, query); sc != nil {
+			t.Errorf("%q names the scope %s, want none", query, sc.Source)
+		}
+	}
 }
 
 // takesQuery is a row that takes an argument.

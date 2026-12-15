@@ -43,6 +43,8 @@ func NewDefinitions(books DefinitionBooks) *Definitions { return &Definitions{bo
 // Spec implements Provider.
 func (*Definitions) Spec() Spec { return Spec{Section: SectionAnswer, MinQuery: len(defineWord) - 1} }
 
+func (*Definitions) prefixes() []string { return []string{"define"} }
+
 // Asks implements Selective: a word after `define`.
 func (*Definitions) Asks(query string) bool {
 	word, ok := typedArg(query, defineWord)

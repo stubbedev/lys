@@ -54,6 +54,8 @@ func NewHashes() *Hashes { return &Hashes{} }
 // Spec implements Provider.
 func (*Hashes) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*Hashes) prefixes() []string { return []string{"sha256", "sha512", "sha1", "md5"} }
+
 // Answer implements Answerer.
 func (*Hashes) Answer(query string) []Entry {
 	for _, d := range digests {

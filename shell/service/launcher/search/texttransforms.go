@@ -87,6 +87,10 @@ func NewTextTransforms(clipboard ClipboardText) *TextTransforms {
 // Spec implements Provider.
 func (*TextTransforms) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*TextTransforms) prefixes() []string {
+	return []string{"upper", "lower", "title", "snake", "kebab", "camel", "json", "minify", "trim", "sort"}
+}
+
 // Answer implements Answerer.
 func (t *TextTransforms) Answer(query string) []Entry {
 	for _, tr := range transforms {

@@ -47,6 +47,8 @@ func NewNoteAnswer(store NoteStore) *NoteAnswer { return &NoteAnswer{store: stor
 // Spec implements Provider.
 func (*NoteAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*NoteAnswer) prefixes() []string { return []string{"note"} }
+
 // newNote is an answer's data: the text to save.
 type newNote struct{ text string }
 

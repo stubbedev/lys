@@ -370,6 +370,9 @@ var cmdKinds = [...]cmdKindOf{
 				e.frame(frameOpts{setField: true})
 				return
 			}
+			if sc := st.prefixScope(c.text); sc != nil && st.scope == nil {
+				st.narrow(sc)
+			}
 			st.query = c.text
 			e.ask(st, loads)
 			e.frame(frameOpts{})

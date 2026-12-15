@@ -500,7 +500,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if pickers := NewPickers(clipboard, levels); len(pickers.items) > 0 {
 		r.level.Providers = append(r.level.Providers, pickers)
 	}
-	r.level.Scopes = r.scopes(cfg.Providers)
+	r.level.Scopes, r.level.prefixScopes = r.scopes(cfg.Providers)
 	r.level.Shortcuts = NewShortcuts(cfg, d.Config, func() { d.Env.Spawn(settingspage.Setting{Path: HotkeysPath}.Argv()) })
 	if has(config.SearchWeb) {
 		fc := FallbacksConfig{
@@ -568,19 +568,26 @@ func (r *rootBuilder) add(source config.LauncherSearchProvider, providers ...Pro
 	r.from[source] = append(r.from[source], providers...)
 }
 
-// scopes are the sources added with rows of their own, in order, each
-// titled as the settings name it: one that only answers (the
-// calculator) has nothing to narrow to.
-func (r *rootBuilder) scopes(order []config.LauncherSearchProvider) []Scope {
-	var out []Scope
+// scopes are the sources added with rows of their own and those with a
+// prefix of their own, in order, each titled as the settings name it.
+func (r *rootBuilder) scopes(order []config.LauncherSearchProvider) ([]Scope, []Scope) {
+	var rows, prefixed []Scope
 	for _, source := range order {
 		providers := r.from[source]
-		if !slices.ContainsFunc(providers, listsRows) {
+		prefixes := prefixesOf(providers)
+		lists := slices.ContainsFunc(providers, listsRows)
+		if !lists && len(prefixes) == 0 {
 			continue
 		}
-		out = append(out, Scope{Source: source, Title: SourceTitle(source), Providers: providers})
+		sc := Scope{Source: source, Title: SourceTitle(source), Providers: providers, prefixes: prefixes}
+		if lists {
+			rows = append(rows, sc)
+		}
+		if len(prefixes) > 0 {
+			prefixed = append(prefixed, sc)
+		}
 	}
-	return out
+	return rows, prefixed
 }
 
 // listsRows reports a provider with rows under a heading of their own.

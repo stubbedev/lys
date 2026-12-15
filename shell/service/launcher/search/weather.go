@@ -63,6 +63,8 @@ func (*WeatherAnswer) Spec() Spec {
 	return Spec{Section: SectionAnswer, MinQuery: len(weatherWord) - 1}
 }
 
+func (*WeatherAnswer) prefixes() []string { return []string{"weather"} }
+
 // Asks implements Selective.
 func (*WeatherAnswer) Asks(query string) bool {
 	_, ok := typedArg(query, weatherWord)

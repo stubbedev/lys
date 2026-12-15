@@ -29,6 +29,8 @@ func NewTranslateAnswer(t Translator) *TranslateAnswer { return &TranslateAnswer
 // Spec implements Provider.
 func (*TranslateAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*TranslateAnswer) prefixes() []string { return []string{"tr"} }
+
 // translateAsk is a translation row's data: the text and the language
 // it goes into.
 type translateAsk struct {

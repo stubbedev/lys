@@ -76,6 +76,8 @@ func NewEncoding() *Encoding { return &Encoding{} }
 // Spec implements Provider.
 func (*Encoding) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*Encoding) prefixes() []string { return []string{"base64", "url", "hex", "jwt"} }
+
 // Answer implements Answerer.
 func (*Encoding) Answer(query string) []Entry {
 	if token, ok := typedArg(query, jwtWord); ok && token != "" {

@@ -238,6 +238,8 @@ func NewVolumeAnswer(mixer Mixer) *VolumeAnswer { return &VolumeAnswer{mixer: mi
 // Spec implements Provider.
 func (*VolumeAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*VolumeAnswer) prefixes() []string { return []string{"vol"} }
+
 // The answers' data: the output's volume, and a volume to set it to.
 type (
 	outputVolume struct{ muted bool }

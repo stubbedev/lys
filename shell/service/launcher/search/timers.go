@@ -50,6 +50,8 @@ func NewTimerAnswer(t Timers, now func() time.Time) *TimerAnswer {
 // Spec implements Provider.
 func (*TimerAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*TimerAnswer) prefixes() []string { return []string{"timer", "stopwatch", "remind"} }
+
 // startRun is an answer's data: the run to start, ending after length
 // or at the time of day, or at at for a reminder on a day named,
 // labelled label.

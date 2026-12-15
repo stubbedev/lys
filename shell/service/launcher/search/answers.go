@@ -302,6 +302,8 @@ func NewShell(env Env) *Shell { return &Shell{env: env} }
 // Spec implements Provider.
 func (*Shell) Spec() Spec { return Spec{Section: SectionAnswer} }
 
+func (*Shell) prefixes() []string { return []string{">"} }
+
 // Answer implements Answerer.
 func (*Shell) Answer(query string) []Entry {
 	cmd, ok := strings.CutPrefix(strings.TrimSpace(query), ">")
