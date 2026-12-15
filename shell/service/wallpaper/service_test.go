@@ -369,28 +369,24 @@ func TestTimerAdvancesTheCycle(t *testing.T) {
 func TestDirectoryChangeRefreshesThePool(t *testing.T) {
 	dir := imageDir(t, "a.png")
 	s := newTestService("DP-1")
-	ctx := t.Context()
-	go s.Run(ctx)
+	watched, stop := s.Watched()
+	defer stop()
+	go s.Run(t.Context())
 	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
 		t.Fatal(err)
 	}
-	// The watcher is set up asynchronously by Run.
-	added := filepath.Join(dir, "b.png")
-	waittest.Until(t, func() bool {
-		if s.CyclingConfig().ImageCount() == 2 {
-			return true
-		}
-		_ = os.Remove(added)
-		if err := os.WriteFile(added, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return false
-	}, "the pool to take the added image")
-	// A new subdirectory is not a file change.
+	waittest.For(t, watched, "the watch on the cycling directory")
+	if err := os.WriteFile(filepath.Join(dir, "b.png"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, watched, "the new file's events to be handled")
+	if n := s.CyclingConfig().ImageCount(); n != 2 {
+		t.Fatalf("a new file refreshed the pool to %d, want 2", n)
+	}
 	if err := os.Mkdir(filepath.Join(dir, "sub.png"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(quietWindow)
+	waittest.For(t, watched, "the new directory's events to be handled")
 	if n := s.CyclingConfig().ImageCount(); n != 2 {
 		t.Errorf("a new directory refreshed the pool to %d", n)
 	}

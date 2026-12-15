@@ -7,13 +7,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// dirWatcher reports file-level changes in one cycling directory on
-// events: a file created or deleted, any entry renamed in or out, or
-// events the kernel lost. Data writes and subdirectory creation do not
-// count.
+// dirWatcher watches one cycling directory: changed ticks per burst of
+// events, and take reports whether they changed its files, a file
+// created or deleted, any entry renamed in or out, or events the
+// kernel lost. Data writes and subdirectory creation do not count.
 type dirWatcher struct {
-	w      *fswatch.Watcher
-	events chan struct{}
+	w *fswatch.Watcher
 }
 
 const watchMask = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO
@@ -31,22 +30,21 @@ func watchDirectory(dir string) *dirWatcher {
 		log.Printf("wallpaper: cannot watch directory %s: %v", dir, err)
 		return nil
 	}
-	d := &dirWatcher{w: w, events: make(chan struct{}, 1)}
-	go d.read()
-	return d
+	return &dirWatcher{w: w}
 }
 
-func (d *dirWatcher) read() {
-	for range d.w.Changed() {
-		if !filesChanged(d.w.Take()) {
-			continue
-		}
-		select {
-		case d.events <- struct{}{}:
-		default:
-		}
+// changed ticks once per burst of events and closes when the watch
+// stops; nil-safe, a nil watcher never ticks.
+func (d *dirWatcher) changed() <-chan struct{} {
+	if d == nil {
+		return nil
 	}
+	return d.w.Changed()
 }
+
+// take hands over the events since the last take and reports whether
+// they changed the directory's files.
+func (d *dirWatcher) take() bool { return filesChanged(d.w.Take()) }
 
 // filesChanged reports whether b changes a directory's files: it lost
 // events, or one of them is fileEvent.

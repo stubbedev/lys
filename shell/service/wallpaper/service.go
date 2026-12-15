@@ -70,6 +70,7 @@ type Service struct {
 
 	changes   feed.Tick // monitors
 	extracted feed.Tick // an extraction finished (or had nothing to do)
+	watched   feed.Tick // the cycling directory's watch started or handled a burst
 
 	cycleKick   chan struct{} // cycling config changed: re-render, restart the timer
 	extractKick chan extraction
@@ -101,6 +102,12 @@ func (s *Service) Changes() (<-chan struct{}, func()) { return s.changes.Subscri
 // that found nothing new to extract: theme providers
 // re-read the palette cache on it.
 func (s *Service) Extracted() (<-chan struct{}, func()) { return s.extracted.Subscribe() }
+
+// Watched ticks once the cycling directory's watch is up and after
+// each burst of its events is handled, whether the burst rescanned the
+// pool or changed no files: a change made to the directory after the
+// watch is up is in the pool by the tick that handles it.
+func (s *Service) Watched() (<-chan struct{}, func()) { return s.watched.Subscribe() }
 
 // Monitors snapshots the per-monitor state as shown: a monitor
 // previewing an image (SetPreview) shows that image.
@@ -604,10 +611,6 @@ func (s *Service) runCycling(ctx context.Context) {
 	// A cycle started before Run needs its timer too.
 	kick(s.cycleKick)
 	for {
-		var dirEvents <-chan struct{}
-		if watcher != nil {
-			dirEvents = watcher.events
-		}
 		select {
 		case <-ctx.Done():
 			return
@@ -624,14 +627,26 @@ func (s *Service) runCycling(ctx context.Context) {
 				watcher.close()
 				watcher = watchDirectory(cfg.Directory)
 				watched = cfg.Directory
+				if watcher != nil {
+					feed.Notify(&s.watched)
+				}
 			}
 		case <-fire:
 			timer, fire = nil, nil
 			if next, ok := s.tick(); ok {
 				schedule(next)
 			}
-		case <-dirEvents:
-			s.refreshCycling(watched)
+		case _, ok := <-watcher.changed():
+			if !ok {
+				log.Printf("wallpaper: the watch on %s stopped; cycling goes on without rescans", watched)
+				watcher.close()
+				watcher = nil
+				continue
+			}
+			if watcher.take() {
+				s.refreshCycling(watched)
+			}
+			feed.Notify(&s.watched)
 		}
 	}
 }
