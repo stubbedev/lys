@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/media/alac/alactest"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/prores"
 	"github.com/stubbedev/lys/lib/media/prores/prorestest"
 )
@@ -59,20 +59,17 @@ func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := alactest.Stream{FrameLength: 1024, BitDepth: 16, Channels: 1, SampleRate: 8000}
-	packet, err := alactest.Encode(s, alactest.Coding{Verbatim: true}, make([]int32, 960))
-	if err != nil {
-		t.Fatal(err)
+	for _, codec := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+		logged.Reset()
+		sound := demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: 8000, Channels: 1, Samples: make([]float64, 960)}
+		clip := demuxtest.MOV(demuxtest.Video{Codec: "apch", Width: w, Height: ht, Frames: [][]byte{frame}, Duration: 1, Timescale: 25}, sound)
+		showIn(t, h, v, "clip.mov", clip)
+		if v.Renderer() != Video || v.Stream() == nil || v.Stream().HasAudio() {
+			t.Errorf("%s clip of sound with no decoder shows as %v saying %q", codec, v.Renderer(), v.message.Text())
+		}
+		if !strings.Contains(logged.String(), "plays without sound") || !strings.Contains(logged.String(), codec) {
+			t.Errorf("the log for %s says %q, want why the clip is silent", codec, logged.String())
+		}
+		v.Close()
 	}
-	sound := demuxtest.Packets{Cookie: alactest.Cookie(s), Rate: 8000, Channels: 1, FramesPerPacket: 1024, Frames: 960, Packets: [][]byte{packet}}
-	clip := demuxtest.MOV(demuxtest.Video{Codec: "apch", Width: w, Height: ht, Frames: [][]byte{frame}, Duration: 1, Timescale: 25}, sound)
-	copy(clip[bytes.Index(clip, []byte("alac")):], "samr")
-	showIn(t, h, v, "clip.mp4", clip)
-	if v.Renderer() != Video || v.Stream() == nil || v.Stream().HasAudio() {
-		t.Errorf("a clip of sound with no decoder shows as %v saying %q", v.Renderer(), v.message.Text())
-	}
-	if !strings.Contains(logged.String(), "plays without sound") || !strings.Contains(logged.String(), "samr") {
-		t.Errorf("the log says %q, want why the clip is silent", logged.String())
-	}
-	v.Close()
 }

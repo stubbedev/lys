@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/internal/isobmff"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
 // mp4TopLevel are box types an MP4 file starts with.
@@ -44,6 +45,7 @@ type mp4Track struct {
 	// timestamp, and delay its leading empty edit.
 	shift   int64
 	delay   time.Duration
+	enabled bool
 	trex    mp4Defaults
 	samples []mp4Sample
 	nextDTS int64
@@ -173,8 +175,18 @@ func openMP4(src *source) (*mp4File, error) {
 			return nil, fmt.Errorf("moof at offset %d: %w", f.off, err)
 		}
 	}
+	enabled := make([]*mp4Track, 0, len(m.trs))
+	for _, t := range m.trs {
+		if t.enabled {
+			enabled = append(enabled, t)
+		}
+	}
+	if len(enabled) > 0 {
+		m.trs = enabled
+	}
 	m.infos = make([]Track, len(m.trs))
 	for i, t := range m.trs {
+		t.info.Index = i
 		if t.info.Duration == 0 && len(t.samples) > 0 {
 			last := &t.samples[len(t.samples)-1]
 			t.info.Duration = t.time(last.pts() + int64(last.dur))
@@ -278,7 +290,7 @@ func parseTrak(trak []byte, movieScale uint64) (*mp4Track, error) {
 		case "tkhd":
 			f := fields{b: x.payload}
 			v := f.u8()
-			f.skip(3)
+			flags := uint32(f.u8())<<16 | uint32(f.u8())<<8 | uint32(f.u8())
 			if v == 1 {
 				f.skip(16)
 			} else {
@@ -288,6 +300,22 @@ func parseTrak(trak []byte, movieScale uint64) (*mp4Track, error) {
 			if f.short {
 				return fmt.Errorf("tkhd: %w", ErrMalformed)
 			}
+			t.enabled = flags&1 != 0
+			f.skip(4)
+			if v == 1 {
+				f.skip(8)
+			} else {
+				f.skip(4)
+			}
+			f.skip(16)
+			var matrix [9]int32
+			for i := range matrix {
+				matrix[i] = intconv.Int32Bits(f.u32())
+			}
+			if f.short {
+				return fmt.Errorf("tkhd: %w", ErrMalformed)
+			}
+			t.info.Rotation = trackRotation(matrix)
 		case "edts":
 			elst, err := child(x.payload, "elst")
 			if err != nil || elst == nil {
@@ -420,7 +448,7 @@ func mp4Codec(sampleEntry string) Codec {
 	switch sampleEntry {
 	case "avc1", "avc3":
 		return H264
-	case "hvc1", "hev1":
+	case "hvc1", "hev1", "dvh1", "dvhe":
 		return H265
 	case "av01":
 		return AV1
@@ -452,10 +480,23 @@ const (
 	fullBoxHeader    = 4
 )
 
+type audioSampleLayout struct {
+	format         string
+	version        uint16
+	bits           int
+	flags          uint32
+	bytesPerSample int
+	little         bool
+}
+
 func (t *mp4Track) parseSampleEntry(x box) error {
 	t.info.CodecName = x.typ
 	t.info.Codec = mp4Codec(x.typ)
 	var kids []byte
+	layout := audioSampleLayout{format: x.typ}
+	var paspX, paspY uint32
+	var clapW, clapH [2]uint64
+	hasPasp, hasClap := false, false
 	//exhaustive:enforce
 	switch t.info.Kind {
 	case Video:
@@ -471,9 +512,10 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 		f.skip(8)
 		version := f.u16()
 		f.skip(6)
-		t.info.Channels = int(f.u16())
-		f.skip(6)
-		t.info.SampleRate = int(f.u32() >> 16)
+		channels := int(f.u16())
+		bits := int(f.u16())
+		f.skip(4)
+		rate := int(f.u32() >> 16)
 		extra := 0
 		switch version {
 		case 1:
@@ -484,14 +526,41 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 		if f.short || len(x.payload) < audioEntryBytes+extra {
 			return fmt.Errorf("audio sample entry %q of %d bytes: %w", x.typ, len(x.payload), ErrMalformed)
 		}
-		kids = x.payload[audioEntryBytes+extra:]
+		if version == 2 {
+			e := fields{b: x.payload[audioEntryBytes:]}
+			e.skip(4)
+			rateF := math.Float64frombits(e.u64())
+			channels = int(e.u32())
+			e.skip(4)
+			bits = int(e.u32())
+			flags := e.u32()
+			bytesPerPacket := e.u32()
+			framesPerPacket := e.u32()
+			if e.short {
+				return fmt.Errorf("audio sample entry %q of %d bytes: %w", x.typ, len(x.payload), ErrMalformed)
+			}
+			if rateF >= 1 && rateF <= maxPCMRate {
+				rate = int(math.Round(rateF))
+			}
+			layout.version, layout.bits, layout.flags = 2, bits, flags
+			if framesPerPacket > 0 && channels > 0 && bytesPerPacket%framesPerPacket == 0 {
+				bytesPerFrame := bytesPerPacket / framesPerPacket
+				if bytesPerFrame%uint32(channels) == 0 { //nolint:gosec // channels > 0
+					layout.bytesPerSample = int(bytesPerFrame / uint32(channels)) //nolint:gosec // channels > 0
+				}
+			}
+		} else {
+			layout.version, layout.bits = version, bits
+		}
+		t.info.Channels, t.info.SampleRate = channels, rate
 		if t.info.SampleRate == 0 {
 			t.info.SampleRate = int(min(t.timescale, math.MaxInt32))
 		}
+		kids = x.payload[audioEntryBytes+extra:]
 	case Other, Subtitle:
 		return nil
 	}
-	return eachBox(trimQuickTimeEnd(kids), func(y box) error {
+	err := eachBox(trimQuickTimeEnd(kids), func(y box) error {
 		switch {
 		case y.typ == "avcC" && t.info.Codec == H264,
 			y.typ == "hvcC" && t.info.Codec == H265,
@@ -517,15 +586,218 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 			return t.parseESDS(y.payload)
 		case y.typ == "alac" && t.info.Codec == ALAC:
 			return t.parseALAC(y.payload)
-		case y.typ == "wave" && t.info.Codec == ALAC:
-			alac, err := child(y.payload, "alac")
-			if err != nil || alac == nil {
-				return err
+		case y.typ == "wave":
+			return eachBox(trimQuickTimeEnd(y.payload), func(z box) error {
+				switch z.typ {
+				case "enda":
+					if len(z.payload) >= 2 {
+						layout.little = binary.BigEndian.Uint16(z.payload) == 1
+					}
+				case "frma":
+					if len(z.payload) >= 4 {
+						layout.format = string(z.payload[:4])
+					}
+				case "alac":
+					if t.info.Codec == ALAC {
+						return t.parseALAC(z.payload)
+					}
+				}
+				return nil
+			})
+		case y.typ == "enda":
+			if len(y.payload) >= 2 {
+				layout.little = binary.BigEndian.Uint16(y.payload) == 1
 			}
-			return t.parseALAC(alac)
+		case y.typ == "frma":
+			if len(y.payload) >= 4 {
+				layout.format = string(y.payload[:4])
+			}
+		case y.typ == "pasp" && t.info.Kind == Video:
+			if len(y.payload) < 8 {
+				return fmt.Errorf("pasp of %d bytes: %w", len(y.payload), ErrMalformed)
+			}
+			paspX, paspY = binary.BigEndian.Uint32(y.payload), binary.BigEndian.Uint32(y.payload[4:])
+			hasPasp = paspX > 0 && paspY > 0
+		case y.typ == "clap" && t.info.Kind == Video:
+			if len(y.payload) < 32 {
+				return fmt.Errorf("clap of %d bytes: %w", len(y.payload), ErrMalformed)
+			}
+			wN, wD := uint64(binary.BigEndian.Uint32(y.payload)), uint64(binary.BigEndian.Uint32(y.payload[4:]))
+			hN, hD := uint64(binary.BigEndian.Uint32(y.payload[8:])), uint64(binary.BigEndian.Uint32(y.payload[12:]))
+			if wN > 0 && wD > 0 && hN > 0 && hD > 0 {
+				clapW, clapH, hasClap = [2]uint64{wN, wD}, [2]uint64{hN, hD}, true
+			}
+		case y.typ == "colr" && t.info.Kind == Video:
+			if len(y.payload) >= 10 {
+				kind := string(y.payload[:4])
+				if kind == "nclc" || kind == "nclx" {
+					t.info.ColorPrimaries = binary.BigEndian.Uint16(y.payload[4:])
+					t.info.TransferCharacteristics = binary.BigEndian.Uint16(y.payload[6:])
+					t.info.MatrixCoefficients = binary.BigEndian.Uint16(y.payload[8:])
+					if kind == "nclx" && len(y.payload) >= 11 {
+						t.info.FullRange = y.payload[10]&0x80 != 0
+					}
+				}
+			}
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if t.info.Kind == Audio && t.info.Codec == Unknown {
+		if sample := mp4SoundCoding(layout); sample.Valid() {
+			t.info.Codec, t.info.Sample = PCM, sample
+		}
+	}
+	if t.info.Kind == Video && (hasPasp || hasClap) {
+		t.setAspect(paspX, paspY, hasPasp, clapW, clapH, hasClap)
+	}
+	return nil
+}
+
+func mp4SoundCoding(l audioSampleLayout) lpcm.Format {
+	size := (l.bits + 7) / 8
+	switch l.format {
+	case "lpcm":
+		if l.version == 2 {
+			if l.bits <= 0 || (l.bytesPerSample > 0 && l.bytesPerSample != size) {
+				return 0
+			}
+			if l.flags&1 != 0 {
+				switch {
+				case l.bits == 32 && l.flags&2 != 0:
+					return lpcm.F32BE
+				case l.bits == 32:
+					return lpcm.F32LE
+				case l.bits == 64 && l.flags&2 != 0:
+					return lpcm.F64BE
+				case l.bits == 64:
+					return lpcm.F64LE
+				}
+				return 0
+			}
+			if l.bits%8 != 0 || (l.flags&8 == 0 && l.bits != 8*size) {
+				return 0
+			}
+			if l.flags&4 != 0 {
+				if l.flags&2 != 0 {
+					return aiffInteger(size, lpcm.S8, lpcm.S16BE, lpcm.S24BE, lpcm.S32BE)
+				}
+				return aiffInteger(size, lpcm.S8, lpcm.S16LE, lpcm.S24LE, lpcm.S32LE)
+			}
+			if size == 1 {
+				return lpcm.U8
+			}
+			return 0
+		}
+		if l.bits <= 0 {
+			return 0
+		}
+		size = (l.bits + 7) / 8
+		if l.little {
+			return aiffInteger(size, lpcm.S8, lpcm.S16LE, lpcm.S24LE, lpcm.S32LE)
+		}
+		return aiffInteger(size, lpcm.S8, lpcm.S16BE, lpcm.S24BE, lpcm.S32BE)
+	case "sowt":
+		if l.bits <= 0 {
+			l.bits = 16
+		}
+		return aiffInteger((l.bits+7)/8, lpcm.S8, lpcm.S16LE, lpcm.S24LE, lpcm.S32LE)
+	case "twos":
+		if l.bits <= 0 {
+			l.bits = 16
+		}
+		return aiffInteger((l.bits+7)/8, lpcm.S8, lpcm.S16BE, lpcm.S24BE, lpcm.S32BE)
+	case "raw ":
+		return lpcm.U8
+	case "in24":
+		if l.little {
+			return lpcm.S24LE
+		}
+		return lpcm.S24BE
+	case "in32":
+		if l.little {
+			return lpcm.S32LE
+		}
+		return lpcm.S32BE
+	case "fl32", "FL32":
+		if l.little {
+			return lpcm.F32LE
+		}
+		return lpcm.F32BE
+	case "fl64", "FL64":
+		if l.little {
+			return lpcm.F64LE
+		}
+		return lpcm.F64BE
+	case "ulaw", "ULAW":
+		return lpcm.ULaw
+	case "alaw", "ALAW":
+		return lpcm.ALaw
+	}
+	return 0
+}
+
+func trackRotation(m [9]int32) int {
+	if m[0] == 0 && m[1] == 0 {
+		return 0
+	}
+	deg := int(math.Round(math.Atan2(float64(m[1]), float64(m[0])) * 180 / math.Pi))
+	return ((deg % 360) + 360) % 360
+}
+
+func (t *mp4Track) setAspect(paspX, paspY uint32, hasPasp bool, clapW, clapH [2]uint64, hasClap bool) {
+	if !hasPasp {
+		paspX, paspY = 1, 1
+	}
+	var wN, wD, hN, hD uint64
+	if hasClap {
+		wN, wD, hN, hD = clapW[0], clapW[1], clapH[0], clapH[1]
+	} else {
+		if t.info.Width <= 0 || t.info.Height <= 0 {
+			return
+		}
+		wN, wD, hN, hD = uint64(t.info.Width), 1, uint64(t.info.Height), 1
+	}
+	g := gcd(wN, wD)
+	wN, wD = wN/g, wD/g
+	g = gcd(hN, hD)
+	hN, hD = hN/g, hD/g
+	x, ok := mulUint64(uint64(paspX), hD)
+	if !ok {
+		return
+	}
+	if x, ok = mulUint64(x, wN); !ok {
+		return
+	}
+	y, ok := mulUint64(uint64(paspY), wD)
+	if !ok {
+		return
+	}
+	if y, ok = mulUint64(y, hN); !ok {
+		return
+	}
+	g = gcd(x, y)
+	x, y = x/g, y/g
+	if x > uint64(math.MaxInt) || y > uint64(math.MaxInt) {
+		return
+	}
+	t.info.AspectX, t.info.AspectY = int(x), int(y)
+}
+
+func gcd(a, b uint64) uint64 {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
+}
+
+func mulUint64(a, b uint64) (uint64, bool) {
+	if b != 0 && a > math.MaxUint64/b {
+		return 0, false
+	}
+	return a * b, true
 }
 
 // parseALAC takes the magic cookie of an alac box, a full box holding
@@ -1158,13 +1430,26 @@ func (m *mp4File) next(selected []bool, buf []byte) (Packet, error) {
 	if s.size > maxPacketBytes {
 		return Packet{}, fmt.Errorf("track %d sample %d of %d bytes is past the %d-byte bound: %w", t.info.Index, t.cursor-1, s.size, maxPacketBytes, ErrMalformed)
 	}
-	data, err := m.src.appendAt(buf, s.off, int64(s.size))
+	total, ticks := uint64(s.size), int64(s.dur)
+	if frame := t.info.Sample.Size() * t.info.Channels; t.info.Codec == PCM && frame > 0 && int(s.size)%frame == 0 {
+		for t.cursor < len(t.samples) {
+			n := &t.samples[t.cursor]
+			if n.off != s.off+int64(total) || n.pts() != s.pts()+ticks || n.cts != s.cts || !n.key || int(n.size)%frame != 0 ||
+				total+uint64(n.size) > maxPacketBytes || (total+uint64(n.size))/uint64(frame) > pcmPacketFrames {
+				break
+			}
+			total += uint64(n.size)
+			ticks += int64(n.dur)
+			t.cursor++
+		}
+	}
+	data, err := m.src.appendAt(buf, s.off, int64(total))
 	if err != nil {
 		return Packet{}, fmt.Errorf("track %d sample %d: %w", t.info.Index, t.cursor-1, err)
 	}
 	return Packet{
 		Track: t.info.Index, PTS: t.time(s.pts()),
-		Duration: ticksToTime(int64(s.dur), t.timescale), Key: s.key, Data: data,
+		Duration: ticksToTime(ticks, t.timescale), Key: s.key, Data: data,
 	}, nil
 }
 

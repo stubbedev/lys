@@ -184,6 +184,18 @@ type Track struct {
 	Config []byte
 	// Width and Height are a video track's coded frame size.
 	Width, Height int
+	// Rotation is a video track's display rotation in degrees
+	// clockwise from its coded picture, from the track header's matrix.
+	Rotation int
+	// AspectX and AspectY are a video track's display aspect ratio in
+	// reduced form, from its pixel aspect (pasp) and clean aperture
+	// (clap) boxes; zero when the track names none.
+	AspectX, AspectY int
+	// ColorPrimaries, TransferCharacteristics and MatrixCoefficients
+	// are a video track's colr codes (ISO/IEC 23091-2), zero when it
+	// names none; FullRange is its full-range flag.
+	ColorPrimaries, TransferCharacteristics, MatrixCoefficients uint16
+	FullRange                                                   bool
 	// SampleRate and Channels describe an audio track.
 	SampleRate, Channels int
 	// Sample is how a PCM track codes its samples, interleaved a

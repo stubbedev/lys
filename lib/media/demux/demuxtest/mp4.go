@@ -8,15 +8,50 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// mp4Track is the one track of an MP4 file to build: its handler, its
-// sample entry box, its timescale, and its packets with the ticks each
-// lasts.
+// Edit is one entry of a track's edit list: its duration in the
+// movie's timescale and the media time it starts at, -1 for an empty
+// edit.
+type Edit struct {
+	Duration  uint32
+	MediaTime int32
+}
+
+// Track is one track of a MOV file to build: its handler, its sample
+// entry box, its timescale, its packets with the ticks each lasts, its
+// track header's flags and matrix, and its edit list. Flags is zero for
+// enabled in the movie; Matrix is zero for the identity.
+type Track struct {
+	Handler   string
+	Entry     []byte
+	Timescale uint32
+	Durations []uint32
+	Packets   [][]byte
+	Flags     uint32
+	Matrix    [9]uint32
+	Edits     []Edit
+}
+
+// MOVTracks is a QuickTime file of tracks.
+func MOVTracks(tracks ...Track) []byte {
+	trs := make([]mp4Track, len(tracks))
+	for i, t := range tracks {
+		trs[i] = mp4Track{handler: t.Handler, entry: t.Entry, timescale: t.Timescale, durations: t.Durations, packets: t.Packets, flags: t.Flags, matrix: t.Matrix, edits: t.Edits}
+	}
+	return mp4File("qt  ", trs, nil)
+}
+
+// mp4Track is one track of an MP4 file to build: its handler, its
+// sample entry box, its timescale, its packets with the ticks each
+// lasts, its track header's flags and matrix, and its edit list.
 type mp4Track struct {
 	handler   string
 	entry     []byte
 	timescale uint32
 	durations []uint32
 	packets   [][]byte
+	flags     uint32
+	matrix    [9]uint32
+	edits     []Edit
 }
 
 // mp4File is an ISO BMFF file of brand holding tracks, each track's
@@ -71,7 +106,38 @@ func (t mp4Track) trak(id uint32, offset int) ([]byte, time.Duration) {
 		return fullBox(typ, binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(make([]byte, 8), t.timescale), total), make([]byte, rest))
 	}
 	mdhd := header("mdhd", 4)
-	tkhd := fullBox("tkhd", make([]byte, 8), binary.BigEndian.AppendUint32(nil, id), make([]byte, 72))
+	flags := t.flags
+	if flags == 0 {
+		flags = 3
+	}
+	matrix := t.matrix
+	if matrix == ([9]uint32{}) {
+		matrix = [9]uint32{0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000}
+	}
+	var mat []byte
+	for _, v := range matrix {
+		mat = binary.BigEndian.AppendUint32(mat, v)
+	}
+	tkhd := box("tkhd", bytes.Join([][]byte{
+		[]byte{0, byte(flags >> 16), byte(flags >> 8), byte(flags)},
+		make([]byte, 8),
+		binary.BigEndian.AppendUint32(nil, id),
+		make([]byte, 8),
+		make([]byte, 8),
+		make([]byte, 8),
+		mat,
+		make([]byte, 8),
+	}, nil))
+	var edts []byte
+	if len(t.edits) > 0 {
+		elst := binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](len(t.edits)))
+		for _, e := range t.edits {
+			elst = binary.BigEndian.AppendUint32(elst, e.Duration)
+			elst = binary.BigEndian.AppendUint32(elst, uint32(e.MediaTime))
+			elst = binary.BigEndian.AppendUint32(elst, 0x00010000)
+		}
+		edts = box("edts", fullBox("elst", elst))
+	}
 	hdlr := fullBox("hdlr", make([]byte, 4), []byte(t.handler), make([]byte, 13))
 	n := intconv.Must[uint32](len(t.packets))
 	stbl := box("stbl", bytes.Join([][]byte{
@@ -82,5 +148,5 @@ func (t mp4Track) trak(id uint32, offset int) ([]byte, time.Duration) {
 		fullBox("stco", []byte{0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](offset))),
 	}, nil))
 	mdia := box("mdia", bytes.Join([][]byte{mdhd, hdlr, box("minf", stbl)}, nil))
-	return box("trak", append(tkhd, mdia...)), time.Duration(total) * time.Second / time.Duration(t.timescale)
+	return box("trak", bytes.Join([][]byte{tkhd, edts, mdia}, nil)), time.Duration(total) * time.Second / time.Duration(t.timescale)
 }

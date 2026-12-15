@@ -653,6 +653,48 @@ func TestASoundFilePlays(t *testing.T) {
 	v.Close()
 }
 
+// A QuickTime file of uncompressed sound plays.
+func TestAQuickTimePCMMOVPlays(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: "sowt", Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()})
+	showIn(t, h, v, "tone.mov", clip)
+	if v.Renderer() != Video || v.Stream() == nil || !v.Stream().HasAudio() || len(treetest.All[*widget.Video](v.Root())) != 1 {
+		t.Errorf("tone.mov shows as %v with a stream of %v", v.Renderer(), v.Stream())
+	}
+	v.Close()
+}
+
+// A QuickTime video codec lys cannot play says so instead of showing a
+// blank.
+func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	for _, codec := range []string{"mp4v", "dvc ", "dvcp", "rle ", "png ", "raw ", "2vuy", "yuv2", "v210", "h263"} {
+		clip := demuxtest.MOV(demuxtest.Video{Codec: codec, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+		showIn(t, h, v, "clip.mov", clip)
+		h.until("the failed "+codec, func() bool { return v.Renderer() == Failed })
+		if v.Renderer() != Failed || v.message.Text() != message(Unsupported) {
+			t.Errorf("%s shows as %v saying %q, want %q", codec, v.Renderer(), v.message.Text(), message(Unsupported))
+		}
+	}
+	v.Close()
+}
+
+// A QuickTime sound file in a codec lys cannot decode says so.
+func TestAQuickTimeUnsupportedSoundCodecSaysWhy(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	for _, codec := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+		showIn(t, h, v, "clip.mov", clip)
+		if v.Renderer() != Failed || v.shown.failure != Unsupported || v.message.Text() != message(Unsupported) {
+			t.Errorf("%s shows as %v (%v) saying %q, want %q", codec, v.Renderer(), v.shown.failure, v.message.Text(), message(Unsupported))
+		}
+	}
+	v.Close()
+}
+
 // soundFile is a file of the media fixtures' tone, coded as coding in
 // the container build writes, naming tags.
 func soundFile(t *testing.T, build func(demuxtest.Sound) ([]byte, error), coding lpcm.Format, tags demux.Tags) []byte {

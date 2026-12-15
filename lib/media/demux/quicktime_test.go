@@ -4,15 +4,30 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
 func avcC(config []byte) []byte {
-	b := binary.BigEndian.AppendUint32(nil, uint32(8+len(config)))
-	return append(append(b, "avcC"...), config...)
+	return qtBox("avcC", config)
+}
+
+func qtBox(typ string, payload []byte) []byte {
+	b := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+	return append(append(b, typ...), payload...)
+}
+
+func qtU32(v ...uint32) []byte {
+	var b []byte
+	for _, x := range v {
+		b = binary.BigEndian.AppendUint32(b, x)
+	}
+	return b
 }
 
 func h264MOV(extensions []byte) []byte {
@@ -44,5 +59,243 @@ func TestSampleEntryTrailerOtherThanTerminatorIsMalformed(t *testing.T) {
 		if _, err := demux.Open(bytes.NewReader(b), int64(len(b)), name); !errors.Is(err, demux.ErrMalformed) {
 			t.Errorf("%s: %v, want ErrMalformed", name, err)
 		}
+	}
+}
+
+// QuickTime's uncompressed and companded sound sample entries map to
+// PCM, their endianness and layout from the entry, wave/enda and a
+// version 2 sound description's flags.
+func TestReadsQuickTimeSoundSampleEntries(t *testing.T) {
+	type c struct {
+		name     string
+		entry    string
+		version  int
+		flags    uint32
+		little   bool
+		coding   lpcm.Format
+		channels int
+		rate     int
+	}
+	rate := demuxtest.ToneRate
+	cases := []c{
+		{"sowt", "sowt", 0, 0, false, lpcm.S16LE, 1, rate},
+		{"twos", "twos", 0, 0, false, lpcm.S16BE, 1, rate},
+		{"raw", "raw ", 0, 0, false, lpcm.U8, 1, rate},
+		{"in24 big endian", "in24", 0, 0, false, lpcm.S24BE, 1, rate},
+		{"in24 little endian", "in24", 1, 0, true, lpcm.S24LE, 1, rate},
+		{"in32 big endian", "in32", 0, 0, false, lpcm.S32BE, 1, rate},
+		{"in32 little endian", "in32", 1, 0, true, lpcm.S32LE, 1, rate},
+		{"fl32 big endian", "fl32", 1, 0, false, lpcm.F32BE, 1, rate},
+		{"fl32 little endian", "fl32", 1, 0, true, lpcm.F32LE, 1, rate},
+		{"fl64 big endian", "fl64", 1, 0, false, lpcm.F64BE, 1, rate},
+		{"fl64 little endian", "fl64", 1, 0, true, lpcm.F64LE, 1, rate},
+		{"ulaw", "ulaw", 0, 0, false, lpcm.ULaw, 1, rate},
+		{"alaw", "alaw", 0, 0, false, lpcm.ALaw, 1, rate},
+		{"lpcm signed little endian", "lpcm", 2, 4, false, lpcm.S16LE, 2, 48000},
+		{"lpcm signed big endian", "lpcm", 2, 4 | 2, false, lpcm.S16BE, 1, rate},
+		{"lpcm signed packed 24", "lpcm", 2, 4 | 8, false, lpcm.S24LE, 1, rate},
+		{"lpcm float little endian", "lpcm", 2, 1, false, lpcm.F32LE, 1, rate},
+		{"lpcm float big endian", "lpcm", 2, 1 | 2, false, lpcm.F32BE, 1, rate},
+		{"lpcm float64 little endian", "lpcm", 2, 1, false, lpcm.F64LE, 1, rate},
+		{"lpcm unsigned 8", "lpcm", 2, 0, false, lpcm.U8, 1, rate},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			const frames = 64
+			samples := make([]float64, frames*tc.channels)
+			tone := demuxtest.Tone()
+			for i := range samples {
+				samples[i] = tone[i%len(tone)]
+			}
+			data := demuxtest.MOVAudio(demuxtest.Audio{
+				Entry: tc.entry, Coding: tc.coding, Rate: tc.rate, Channels: tc.channels, Samples: samples,
+				Version: tc.version, Flags: tc.flags, LittleEndian: tc.little,
+			})
+			f := open(t, data, tc.name+".mov")
+			tr := f.Tracks()
+			wantDur := time.Duration(frames) * time.Second / time.Duration(tc.rate)
+			if len(tr) != 1 || tr[0].Kind != demux.Audio || tr[0].Codec != demux.PCM || tr[0].CodecName != tc.entry || tr[0].Sample != tc.coding || tr[0].SampleRate != tc.rate || tr[0].Channels != tc.channels || tr[0].Duration != wantDur {
+				t.Fatalf("tracks %+v, want PCM %v at %d Hz with %d channels", tr, tc.coding, tc.rate, tc.channels)
+			}
+			got := packets(t, f)
+			if len(got) != 1 {
+				t.Fatalf("got %d packets, want one", len(got))
+			}
+			if !bytes.Equal(got[0].Data, demuxtest.Encode(tc.coding, samples)) || got[0].PTS != 0 || got[0].Duration != wantDur || !got[0].Key {
+				t.Errorf("first packet at %v lasting %v, want one packet of the encoded frames at 0", got[0].PTS, got[0].Duration)
+			}
+		})
+	}
+}
+
+// A PCM track's one-frame samples come out as whole packets of frames.
+func TestQuickTimePCMCoalescesFrames(t *testing.T) {
+	samples := demuxtest.Tone()
+	data := demuxtest.MOVAudio(demuxtest.Audio{Entry: "sowt", Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: samples})
+	f := open(t, data, "tone.mov")
+	got := packets(t, f)
+	if len(got) != 2 || len(got[0].Data) != 2*4096 || len(got[1].Data) != 2*(len(samples)-4096) {
+		t.Fatalf("got %d packets of %d and %d bytes, want 4096 frames then the rest", len(got), len(got[0].Data), len(got[len(got)-1].Data))
+	}
+	if got[1].PTS != time.Duration(4096)*time.Second/demuxtest.ToneRate || !bytes.Equal(append(append([]byte{}, got[0].Data...), got[1].Data...), demuxtest.Encode(lpcm.S16LE, samples)) {
+		t.Errorf("second packet at %v, packets do not hold the samples in order", got[1].PTS)
+	}
+}
+
+// Sound codecs no decoder reads stay unknown and say so.
+func TestUnsupportedQuickTimeSoundCodecsStayUnknown(t *testing.T) {
+	for _, entry := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+		data := demuxtest.MOVAudio(demuxtest.Audio{Entry: entry, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+		f := open(t, data, entry+".mov")
+		tr := f.Tracks()
+		if len(tr) != 1 || tr[0].Kind != demux.Audio || tr[0].Codec != demux.Unknown || tr[0].CodecName != entry || tr[0].Sample.Valid() {
+			t.Errorf("%s: tracks %+v, want an unknown sound codec", entry, tr)
+		}
+		var unsupported *demux.UnsupportedCodecError
+		if err := f.Unsupported(0); !errors.As(err, &unsupported) || unsupported.Codec != entry {
+			t.Errorf("%s: Unsupported is %v, want %s", entry, err, entry)
+		}
+	}
+}
+
+// Video codecs no decoder reads stay unknown and say so.
+func TestUnsupportedQuickTimeVideoCodecsStayUnknown(t *testing.T) {
+	for _, entry := range []string{"mp4v", "dvc ", "dvcp", "rle ", "png ", "raw ", "2vuy", "yuv2", "v210", "h263"} {
+		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+		f := open(t, data, entry+".mov")
+		tr := f.Tracks()
+		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != demux.Unknown || tr[0].CodecName != entry {
+			t.Errorf("%s: tracks %+v, want an unknown video codec", entry, tr)
+		}
+		var unsupported *demux.UnsupportedCodecError
+		if err := f.Unsupported(0); !errors.As(err, &unsupported) || unsupported.Codec != entry {
+			t.Errorf("%s: Unsupported is %v, want %s", entry, err, entry)
+		}
+	}
+}
+
+// Dolby Vision HEVC sample entries decode as their H.265 base layer.
+func TestDolbyVisionHEVCPlaysItsBaseLayer(t *testing.T) {
+	config := []byte{1, 2, 3}
+	for _, entry := range []string{"dvh1", "dvhe"} {
+		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Extensions: qtBox("hvcC", config)})
+		tr := open(t, data, entry+".mov").Tracks()
+		if len(tr) != 1 || tr[0].Codec != demux.H265 || tr[0].CodecName != entry || !bytes.Equal(tr[0].Config, config) {
+			t.Errorf("%s: tracks %+v, want H.265 configured by %x", entry, tr, config)
+		}
+	}
+}
+
+// pasp and clap give a video track's display aspect, nclc and nclx its
+// colour, and the track header's matrix its rotation.
+func TestQuickTimeAspectColorAndRotation(t *testing.T) {
+	video := func(exts []byte, matrix [9]uint32) demux.Track {
+		return open(t, demuxtest.MOV(demuxtest.Video{Codec: "apcn", Width: 64, Height: 32, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Matrix: matrix, Extensions: exts}), "clip.mov").Tracks()[0]
+	}
+	plain := video(nil, [9]uint32{})
+	if plain.Rotation != 0 || plain.AspectX != 0 || plain.AspectY != 0 || plain.ColorPrimaries != 0 || plain.FullRange {
+		t.Errorf("plain track %+v names a rotation, aspect or colour", plain)
+	}
+	pasp := video(qtBox("pasp", qtU32(2, 1)), [9]uint32{})
+	if pasp.AspectX != 4 || pasp.AspectY != 1 {
+		t.Errorf("pasp 2:1 on 64x32 gives aspect %d:%d, want 4:1", pasp.AspectX, pasp.AspectY)
+	}
+	clap := video(qtBox("clap", qtU32(1920, 1, 1080, 1, 0, 1, 0, 1)), [9]uint32{})
+	if clap.AspectX != 16 || clap.AspectY != 9 {
+		t.Errorf("clap 1920x1080 gives aspect %d:%d, want 16:9", clap.AspectX, clap.AspectY)
+	}
+	both := video(append(qtBox("clap", qtU32(100, 1, 100, 1, 0, 1, 0, 1)), qtBox("pasp", qtU32(2, 1))...), [9]uint32{})
+	if both.AspectX != 2 || both.AspectY != 1 {
+		t.Errorf("clap 100x100 with pasp 2:1 gives aspect %d:%d, want 2:1", both.AspectX, both.AspectY)
+	}
+	nclx := append([]byte("nclx"), binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(nil, 9), 16), 9)...)
+	nclx = append(nclx, 0x80)
+	col := video(qtBox("colr", nclx), [9]uint32{})
+	if col.ColorPrimaries != 9 || col.TransferCharacteristics != 16 || col.MatrixCoefficients != 9 || !col.FullRange {
+		t.Errorf("nclx track colour %+v", col)
+	}
+	nclc := video(qtBox("colr", append([]byte("nclc"), binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(nil, 1), 1), 1)...)), [9]uint32{})
+	if nclc.ColorPrimaries != 1 || nclc.FullRange {
+		t.Errorf("nclc track colour %+v", nclc)
+	}
+	for deg, m := range map[int][9]uint32{
+		0:   {0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000},
+		90:  {0, 0x10000, 0, 0xffff0000, 0, 0, 0, 0, 0x40000000},
+		180: {0xffff0000, 0, 0, 0, 0xffff0000, 0, 0, 0, 0x40000000},
+		270: {0, 0xffff0000, 0, 0x10000, 0, 0, 0, 0, 0x40000000},
+	} {
+		if got := video(nil, m).Rotation; got != deg {
+			t.Errorf("matrix %v gives rotation %d, want %d", m, got, deg)
+		}
+	}
+}
+
+// A short pasp or clap box leaves the file malformed.
+func TestMalformedQuickTimeAspectIsMalformed(t *testing.T) {
+	for name, ext := range map[string][]byte{
+		"pasp": qtBox("pasp", qtU32(1)),
+		"clap": qtBox("clap", qtU32(1, 1, 1, 1)),
+	} {
+		data := demuxtest.MOV(demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Extensions: ext})
+		if _, err := demux.Open(bytes.NewReader(data), int64(len(data)), name); !errors.Is(err, demux.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
+}
+
+// Timecode and chapter tracks are not the video track.
+func TestTimecodeAndChapterTracksAreNotVideo(t *testing.T) {
+	video := demuxtest.VideoTrack(demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+	tmcd := demuxtest.Track{Handler: "tmcd", Entry: qtBox("tmcd", nil), Timescale: 1, Durations: []uint32{1}, Packets: [][]byte{{0}}, Flags: 3}
+	chapter := demuxtest.Track{Handler: "text", Entry: qtBox("text", nil), Timescale: 1, Durations: []uint32{1}, Packets: [][]byte{{0}}, Flags: 3}
+	f := open(t, demuxtest.MOVTracks(tmcd, chapter, video), "clip.mov")
+	tr := f.Tracks()
+	if len(tr) != 3 || tr[0].Kind == demux.Video || tr[1].Kind == demux.Video || tr[2].Kind != demux.Video {
+		t.Fatalf("tracks %+v, want timecode and chapter tracks not video", tr)
+	}
+	if vi := slices.IndexFunc(tr, func(t demux.Track) bool { return t.Kind == demux.Video }); vi != 2 || tr[vi].CodecName != "apcn" {
+		t.Errorf("video track is %d %+v, want track 2 apcn", vi, tr[vi])
+	}
+}
+
+// Disabled video and sound tracks are left out, so the enabled ones play.
+func TestQuickTimePlaysEnabledTracks(t *testing.T) {
+	disabledVideo := demuxtest.VideoTrack(demuxtest.Video{Codec: "apcx", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+	disabledVideo.Flags = 2
+	enabledVideo := demuxtest.VideoTrack(demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+	enabledVideo.Flags = 3
+	disabledAudio := demuxtest.AudioTrack(demuxtest.Audio{Entry: "twos", Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+	disabledAudio.Flags = 2
+	enabledAudio := demuxtest.AudioTrack(demuxtest.Audio{Entry: "sowt", Coding: lpcm.S16LE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+	enabledAudio.Flags = 3
+	tr := open(t, demuxtest.MOVTracks(disabledVideo, enabledVideo, disabledAudio, enabledAudio), "clip.mov").Tracks()
+	if len(tr) != 2 || tr[0].Kind != demux.Video || tr[0].CodecName != "apcn" || tr[1].Kind != demux.Audio || tr[1].CodecName != "sowt" {
+		t.Errorf("tracks %+v, want the enabled apcn video and sowt sound", tr)
+	}
+}
+
+// An edit list's empty and media-time entries offset and trim a track's
+// start.
+func TestQuickTimeEditListTrimsAndOffsetsStart(t *testing.T) {
+	v := demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}, {1}, {2}}, Duration: 1000, Timescale: 1000}
+	offset := v
+	offset.Edits = []demuxtest.Edit{{Duration: 500_000, MediaTime: -1}, {Duration: 3_000_000, MediaTime: 0}}
+	f := open(t, demuxtest.MOV(offset), "offset.mov")
+	if tr := f.Tracks()[0]; tr.CodecDelay != 0 {
+		t.Errorf("offset track delay %v, want 0", tr.CodecDelay)
+	}
+	got := packets(t, f)
+	if len(got) != 3 || got[0].PTS != 500*time.Millisecond || got[1].PTS != 1500*time.Millisecond || got[2].PTS != 2500*time.Millisecond {
+		t.Errorf("offset packets at %v, %v, %v, want 0.5s, 1.5s, 2.5s", got[0].PTS, got[1].PTS, got[2].PTS)
+	}
+	trim := v
+	trim.Edits = []demuxtest.Edit{{Duration: 2_000_000, MediaTime: 1000}}
+	f = open(t, demuxtest.MOV(trim), "trim.mov")
+	if tr := f.Tracks()[0]; tr.CodecDelay != time.Second {
+		t.Errorf("trim track delay %v, want 1s", tr.CodecDelay)
+	}
+	got = packets(t, f)
+	if len(got) != 3 || got[0].PTS != -time.Second || got[1].PTS != 0 || got[2].PTS != time.Second {
+		t.Errorf("trim packets at %v, %v, %v, want -1s, 0, 1s", got[0].PTS, got[1].PTS, got[2].PTS)
 	}
 }
