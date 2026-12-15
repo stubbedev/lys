@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/mailapi"
 
@@ -75,7 +76,7 @@ func (p *panel) shownBallots() []string {
 // markableRows opens a panel of opts on two files, report-a.txt and
 // report-b.txt, and a folder, report-dir, under the returned root, with
 // client as lys-mail-client.
-func markableRows(t *testing.T, h *panelHarness, opts launcheripc.SessionOptions, client search.MailClient) (*panel, <-chan launcheripc.ServerFrame, string) {
+func markableRows(t *testing.T, h *panelHarness, opts launcheripc.SessionOptions, client search.MailClient, tweaks ...func(*search.Deps)) (*panel, <-chan launcheripc.ServerFrame, string) {
 	t.Helper()
 	root := t.TempDir()
 	for _, name := range []string{"report-a.txt", "report-b.txt"} {
@@ -97,6 +98,9 @@ func markableRows(t *testing.T, h *panelHarness, opts launcheripc.SessionOptions
 				}
 			},
 			Toast: func(string, func()) {},
+		}
+		for _, tweak := range tweaks {
+			tweak(&d)
 		}
 		return d
 	}
@@ -245,3 +249,56 @@ func TestTheFileBufferTakesFilesAndActsOnThemTogether(t *testing.T) {
 		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2))
 	})
 }
+
+// The buffer strip under the field lists the buffered files, and an
+// action that leaves the panel open clears it.
+func TestTheBufferStripListsTheFilesAndAnActionThatStaysClearsIt(t *testing.T) {
+	h := newPanelHarness(t)
+	ops := &keepOpenOps{}
+	p, _, _ := markableRows(t, h, searchOptions(), &markClient{}, func(d *search.Deps) { d.FileOps = ops })
+	p.selectTitled(t, "report-b.txt")
+	h.key("Alt+Up")
+	p.selectTitled(t, "report-a.txt")
+	h.key("Alt+Up")
+	if !p.v.Buffer.Visible() {
+		t.Fatal("the buffer strip is hidden with files buffered")
+	}
+	if got := strings.Join(treetest.Labels(p.v.Buffer), " "); !strings.Contains(got, "report-a.txt") || !strings.Contains(got, "report-b.txt") {
+		t.Errorf("the buffer strip reads %q, want both buffered files", got)
+	}
+	if !h.key("Alt+Right") {
+		t.Fatal("Alt+Right with files in the buffer was not taken")
+	}
+	h.until("the buffer's actions", func() bool {
+		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2))
+	})
+	if len(p.marks) != 2 || !p.v.Buffer.Visible() {
+		t.Fatalf("opening the actions panel cleared %d buffered files", len(p.marks))
+	}
+	i := slices.Index(p.rowTitles(), i18n.T("launcher-files-move-to"))
+	if i < 0 {
+		t.Fatalf("no Move To… action among %q", p.rowTitles())
+	}
+	for range i {
+		h.key("Down")
+	}
+	h.key("Return")
+	h.until("the folder prompt", func() bool {
+		return p.depth == 2 && p.frame.Placeholder == i18n.T("launcher-files-folder-placeholder")
+	})
+	if len(p.marks) != 0 || p.v.Buffer.Visible() {
+		t.Errorf("an action that kept the panel open left %d buffered files and strip visible", len(p.marks))
+	}
+	if strings.Contains(p.v.Hints.Markup(), "Alt+Right") {
+		t.Errorf("the footer %q still offers the buffer after it was cleared", p.v.Hints.Markup())
+	}
+}
+
+// keepOpenOps is FileOps whose actions ask for a folder, leaving the
+// panel open while they do.
+type keepOpenOps struct{}
+
+func (*keepOpenOps) Move(context.Context, []string, string) error       { return nil }
+func (*keepOpenOps) Copy(context.Context, []string, string) error       { return nil }
+func (*keepOpenOps) Trash(context.Context, []string) error              { return nil }
+func (*keepOpenOps) Compress(context.Context, []string) (string, error) { return "", nil }

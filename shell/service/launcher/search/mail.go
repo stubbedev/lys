@@ -71,6 +71,12 @@ type MailClient interface {
 	Compose(ctx context.Context, to, paths []string, token string) error
 }
 
+// TextMailClient is a MailClient whose compose takes a body, one that
+// can send selected text by mail.
+type TextMailClient interface {
+	ComposeText(ctx context.Context, to []string, body, token string) error
+}
+
 // MailShelf keeps what lys-mail shows as files the preview shows
 // (mail.Shelver).
 type MailShelf interface {
@@ -602,6 +608,21 @@ func composeAction(m Mail, title string, to, paths []string) Action {
 	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
 		return CloseThen{Run: func() {
 			m.Raise(func(ctx context.Context, token string) error { return m.Client.Compose(ctx, to, paths, token) })
+		}}
+	}}
+}
+
+// sendTextAction closes the panel and opens a new message in
+// lys-mail-client with text as its body.
+func sendTextAction(m Mail, title, text string) Action {
+	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+		return CloseThen{Run: func() {
+			m.Raise(func(ctx context.Context, token string) error {
+				if c, ok := m.Client.(TextMailClient); ok {
+					return c.ComposeText(ctx, nil, text, token)
+				}
+				return m.Client.Compose(ctx, nil, nil, token)
+			})
 		}}
 	}}
 }

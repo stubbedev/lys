@@ -2,12 +2,14 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +37,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/files/internal/filemanager1"
@@ -379,12 +382,13 @@ type host struct {
 	// spawner starts the apps it opens files in, start a detached
 	// program (spawner.Detached); getenv reads the environment the
 	// terminal is found in.
-	apps     *opener.Index
-	activate func(done func(token string, err error))
-	spawner  *spawn.Spawner
-	start    func(cmd *exec.Cmd, name string) error
-	getenv   func(string) string
-	work     sync.WaitGroup
+	apps      *opener.Index
+	selection *app.SelectionClaim
+	activate  func(done func(token string, err error))
+	spawner   *spawn.Spawner
+	start     func(cmd *exec.Cmd, name string) error
+	getenv    func(string) string
+	work      sync.WaitGroup
 }
 
 func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
@@ -412,6 +416,39 @@ func (h *host) Clipboard() (Clipboard, error) {
 		return c, nil
 	}
 	return nil, app.ErrClipboardUnavailable
+}
+
+// SetSelection claims the seat's primary selection with the local files
+// at paths as a uri list, releasing the previous claim.
+func (h *host) SetSelection(paths []string) {
+	if h.selection != nil {
+		h.selection.Release()
+		h.selection = nil
+	}
+	if len(paths) == 0 {
+		return
+	}
+	dc, err := h.app.DataControl()
+	if err != nil {
+		if !errors.Is(err, app.ErrDataControlUnavailable) {
+			log.Printf("files: primary selection: %v", err)
+		}
+		return
+	}
+	var list strings.Builder
+	for _, p := range paths {
+		list.WriteString(vfs.URI(p))
+		list.WriteString("\r\n")
+	}
+	claim, err := dc.SetSelection(app.SelectionPrimary, app.SelectionSource{
+		Mimes: []string{transfer.MimeURIList},
+		Data:  func(string) []byte { return []byte(list.String()) },
+	})
+	if err != nil {
+		log.Printf("files: primary selection: %v", err)
+		return
+	}
+	h.selection = claim
 }
 
 func (h *host) Ask(q Question) (dismiss func()) {

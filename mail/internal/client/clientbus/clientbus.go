@@ -23,6 +23,7 @@ type Incoming struct {
 
 type Composition struct {
 	To    []mailapi.Address
+	Body  string
 	Files []Incoming
 }
 
@@ -60,6 +61,14 @@ func addresses(to []string) ([]mailapi.Address, *dbus.Error) {
 }
 
 func (m methods) Compose(to []string, files []mailapi.File, token string) *dbus.Error {
+	return m.compose(to, "", files, token)
+}
+
+func (m methods) ComposeWithBody(to []string, body string, files []mailapi.File, token string) *dbus.Error {
+	return m.compose(to, body, files, token)
+}
+
+func (m methods) compose(to []string, body string, files []mailapi.File, token string) *dbus.Error {
 	received, err := mailapi.Receive(files)
 	if err != nil {
 		return dbusx.InvalidArgs(err.Error())
@@ -76,7 +85,7 @@ func (m methods) Compose(to []string, files []mailapi.File, token string) *dbus.
 	for i, f := range files {
 		incoming[i] = Incoming{Name: f.Name, Type: f.Type, Data: received[i]}
 	}
-	if err := m.host.Compose(Composition{To: list, Files: incoming}, token); err != nil {
+	if err := m.host.Compose(Composition{To: list, Body: body, Files: incoming}, token); err != nil {
 		return dbusx.Failed(fmt.Sprintf("compose to %q with %d files: %v", to, len(files), err))
 	}
 	return nil

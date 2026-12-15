@@ -86,7 +86,7 @@ func (f *Files) insertTab(at int, dir string) *tab {
 		OnDrop:         f.drop,
 		DragActions:    dragActions,
 		OnDir:          func(string) { f.dirShown(t) },
-		OnSelection:    func(sel []filebrowser.Entry) { t.showStatus(sel) },
+		OnSelection:    func(sel []filebrowser.Entry) { t.showStatus(sel); f.claimSelection(sel) },
 		OnOpenInNewTab: func(e filebrowser.Entry) { f.openBehind(e.Path) },
 	})
 	content := widget.NewBox(widget.Column, 0, 0)

@@ -59,6 +59,7 @@ func NewSession(spec Spec) *Session {
 
 	s.Content = widget.NewBox(widget.Column, 0, 0)
 	s.Content.Append(s.Input, false)
+	s.Content.Append(s.Buffer, false)
 	s.Content.Append(s.Message, false)
 	s.Content.Append(s.Sep, false)
 	s.Content.Append(body, true)

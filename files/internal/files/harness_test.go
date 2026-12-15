@@ -71,6 +71,8 @@ type harness struct {
 	trash string
 	clip  *clip
 	mods  app.Mods
+	// claimed are the local files last offered as the primary selection.
+	claimed []string
 	// what the host was asked.
 	focus     widget.Widget
 	title     string
@@ -198,6 +200,8 @@ func (hs *harness) Close() { hs.closed = true }
 func (hs *harness) HeldMods() app.Mods { return hs.mods }
 
 func (hs *harness) Clipboard() (Clipboard, error) { return hs.clip, nil }
+
+func (hs *harness) SetSelection(paths []string) { hs.claimed = slices.Clone(paths) }
 
 func (hs *harness) Ask(q Question) func() {
 	a := &asked{Question: q, open: true}

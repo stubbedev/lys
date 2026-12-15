@@ -55,6 +55,9 @@ func (h *host) Compose(c Composition, token string) error {
 		files[i] = fmt.Sprintf("%s(%s)=%s", f.Name, f.Type, data)
 	}
 	entry := fmt.Sprintf("%v %s", c.To, token)
+	if c.Body != "" {
+		entry += " body=" + c.Body
+	}
 	if len(files) > 0 {
 		entry += fmt.Sprintf(" %v", files)
 	}
@@ -162,6 +165,33 @@ func TestComposeOpensAMessageToItsAddressesAndRefusesWhatIsNone(t *testing.T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if want := []string{"[{Ada ada@example.org} { grace@navy.example}] tok", "[] "}; fmt.Sprint(h.composed) != fmt.Sprint(want) {
+		t.Fatalf("composed %q, want %q", h.composed, want)
+	}
+}
+
+func TestComposeWithBodyCarriesTheBodyAndOldComposeLeavesItEmpty(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &host{}
+	release, err := Serve(bus.Conn(t), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	app := mailapi.NewApp(bus.Conn(t))
+	ctx := context.Background()
+	if err := app.ComposeWithBody(ctx, []string{"ada@example.org"}, "hello\nthere", nil, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Compose(ctx, []string{"ada@example.org"}, nil, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ComposeWithBody(ctx, []string{"ada"}, "hello", nil, ""); errorName(err) != dbusx.ErrInvalidArgs {
+		t.Errorf("body to no address: %v", err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	want := []string{"[{ ada@example.org}] tok body=hello\nthere", "[{ ada@example.org}] tok"}
+	if fmt.Sprint(h.composed) != fmt.Sprint(want) {
 		t.Fatalf("composed %q, want %q", h.composed, want)
 	}
 }

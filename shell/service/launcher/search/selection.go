@@ -199,6 +199,9 @@ func (s *Selection) textActions(d selText) []Action {
 			return saveNote(s.d.Notes, d.text)
 		}})
 	}
+	if s.d.Mail != nil {
+		out = append(out, sendTextAction(*s.d.Mail, i18n.T("launcher-action-send-by-mail"), d.text))
+	}
 	for _, sc := range d.scripts {
 		out = append(out, Action{Title: sc.Title, Icon: "ld-terminal-symbolic", Run: func(ctx context.Context) Outcome {
 			return s.d.Scripts.withValues(ctx, sc, []string{d.text})

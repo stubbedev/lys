@@ -218,6 +218,13 @@ func (k panelSink) Notice(m string) {
 	}
 }
 
+// ActionKept implements search.KeptSink: an action left the panel open.
+func (k panelSink) ActionKept() {
+	if k.live() {
+		k.p.clearBuffer()
+	}
+}
+
 // results shows a new list: the field if the level changed, the
 // selection where it belongs, the height to spring to.
 func (p *panel) results(f search.Frame) {
@@ -587,6 +594,9 @@ func (p *panel) toggleMark() {
 		p.marks = append(p.marks, mark)
 	}
 	p.v.list.InvalidateLayout()
+	p.v.setBuffer(p)
+	p.v.setFooter(p)
+	p.v.retarget(p)
 	p.move(1)
 }
 
@@ -600,8 +610,23 @@ func (p *panel) addToBuffer() {
 	if mark, ok := row.Mark(); ok {
 		p.marks = append(p.marks, mark)
 		p.v.list.InvalidateLayout()
+		p.v.setBuffer(p)
 		p.v.setFooter(p)
+		p.v.retarget(p)
 	}
+}
+
+// clearBuffer empties the file buffer after an action that kept the
+// panel open.
+func (p *panel) clearBuffer() {
+	if len(p.marks) == 0 {
+		return
+	}
+	p.marks = nil
+	p.v.list.InvalidateLayout()
+	p.v.setBuffer(p)
+	p.v.setFooter(p)
+	p.v.retarget(p)
 }
 
 // marked reports whether row is marked.

@@ -20,11 +20,13 @@ type Chrome struct {
 	SearchIcon *AsyncIcon
 	Chip       *widget.Label
 	Entry      *widget.Entry
+	Buffer     *widget.Box
 	Message    *widget.RichLabel
 	Sep        *widget.Box
 	Footer     *widget.Box
 	Notice     *widget.Label
 	Hints      *widget.RichLabel
+	font       render.Font
 	markup     []byte
 }
 
@@ -34,7 +36,7 @@ type Chrome struct {
 func NewChrome(font render.Font, variants widget.VariantFunc, cfg *config.Config, changed func(string)) *Chrome {
 	px := ScaledPx(cfg)
 	body := FontPx()
-	c := &Chrome{}
+	c := &Chrome{font: font}
 	c.Input = widget.NewBox(widget.Row, px(10), 0)
 	c.Input.AddClass("launcher-search-input")
 	c.Input.SetSizeRequest(0, px(InputRowHeight))
@@ -49,6 +51,11 @@ func NewChrome(font render.Font, variants widget.VariantFunc, cfg *config.Config
 	c.Entry.AddClass("launcher-search-entry")
 	c.Entry.OnChanged = changed
 	c.Input.AppendAligned(c.Entry, true, widget.AlignCenter)
+
+	c.Buffer = widget.NewBox(widget.Row, px(8), 0)
+	c.Buffer.AddClass("launcher-buffer")
+	c.Buffer.SetMargin(render.Insets{Left: px(18), Right: px(18), Bottom: px(8)})
+	c.Buffer.SetVisible(false)
 
 	c.Message = widget.NewRichLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	c.Message.AddClass("launcher-search-message", css.DimLabel)
@@ -100,6 +107,23 @@ func (c *Chrome) ShowHints(hints ...FooterHint) {
 	if string(b) != c.Hints.Markup() {
 		c.Hints.SetMarkup(string(b))
 	}
+}
+
+// SetBuffer lists the items buffered under the field, hidden while
+// the buffer is empty.
+func (c *Chrome) SetBuffer(items []string) {
+	c.Buffer.Clear()
+	if len(items) == 0 {
+		c.Buffer.SetVisible(false)
+		return
+	}
+	for _, item := range items {
+		l := widget.NewLabel(widget.TextFace{Font: c.font, Px: SmallPx()}, item, 0)
+		l.AddClass("launcher-buffer-item", css.DimLabel)
+		l.SetEllipsize(widget.EllipsizeEnd)
+		c.Buffer.Append(l, false)
+	}
+	c.Buffer.SetVisible(true)
 }
 
 // SetMessage shows the message, Pango markup, hidden without one.

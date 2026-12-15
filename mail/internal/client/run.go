@@ -256,7 +256,9 @@ func (a appHost) Compose(c clientbus.Composition, token string) error {
 	if err != nil {
 		return err
 	}
-	a.w.app.Invoke(func() { a.w.composeFor(NewMessageWith(mailto.Mail{To: c.To}, files), token) })
+	a.w.app.Invoke(func() {
+		a.w.composeFor(NewMessageWith(mailto.Mail{To: c.To, Body: mailto.PlainLines(c.Body)}, files), token)
+	})
 	return nil
 }
 

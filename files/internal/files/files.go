@@ -48,6 +48,9 @@ type Host interface {
 	HeldMods() app.Mods
 	// Clipboard is the seat's clipboard.
 	Clipboard() (Clipboard, error)
+	// SetSelection claims the seat's primary selection as the local
+	// files at paths, or lets go of it when there are none.
+	SetSelection(paths []string)
 	// Ask shows q as a dialog over the window until it is answered or
 	// dismissed, which it returns.
 	Ask(q Question) (dismiss func())
@@ -120,6 +123,9 @@ type Files struct {
 	asking bool
 	// work is what runs off the loop for the file manager itself.
 	work sync.WaitGroup
+	// claimed are the local files the primary selection was claimed
+	// with, in the order selected.
+	claimed []string
 }
 
 // New builds the window's tree with no tab yet; Open adds them.
@@ -209,6 +215,7 @@ func (f *Files) OnPress(button uint32, _ widget.Widget) {
 // running are cancelled, the copies opened from network locations are
 // no longer followed, and every browse ends.
 func (f *Files) Close() {
+	f.claimSelection(nil)
 	f.jobs.cancelAll()
 	f.jobs.wait()
 	f.work.Wait()
@@ -261,9 +268,26 @@ func (f *Files) selected() {
 		return
 	}
 	f.cfg.Host.SetTitle(t.title())
+	f.claimSelection(t.b.Selected())
 	if err := f.cfg.Host.Focus(t.b.FileView()); err != nil && !errors.Is(err, widget.ErrNotInTree) {
 		log.Printf("files: focus the tab on %s: %v", t.b.Dir(), err)
 	}
+}
+
+// claimSelection offers the local files selected as the seat's primary
+// selection, so the launcher can act on them, and lets go when none is.
+func (f *Files) claimSelection(entries []filebrowser.Entry) {
+	paths := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !vfs.IsRemote(e.Path) {
+			paths = append(paths, e.Path)
+		}
+	}
+	if slices.Equal(paths, f.claimed) {
+		return
+	}
+	f.claimed = paths
+	f.cfg.Host.SetSelection(paths)
 }
 
 // closedTab is a tab closed: the folder it showed and where it sat.

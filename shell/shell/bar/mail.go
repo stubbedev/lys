@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"path/filepath"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -42,7 +44,7 @@ func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)
-	box, err := openMailbox(bus)
+	box, err := openMailbox(bus, conn)
 	if err != nil {
 		log.Printf("mail: %v: the launcher and Quick Look show no messages", err)
 		return cancel
@@ -72,6 +74,7 @@ func mailNotifier(notifs *notifications.Service, sender *desktopnotify.Sender, p
 // own, where the messages and attachments it shows are kept as files.
 type mailbox struct {
 	bus     mail.Bus
+	app     mailapi.App
 	shelf   *shelf.Shelf
 	shelver mail.Shelver
 }
@@ -79,7 +82,7 @@ type mailbox struct {
 // mailShelfDir is the shelf's parent under the shell's runtime directory.
 const mailShelfDir = "mail"
 
-func openMailbox(bus mail.Bus) (*mailbox, error) {
+func openMailbox(bus mail.Bus, conn *dbus.Conn) (*mailbox, error) {
 	dir, ok := xdg.OS.RuntimeDir(identity.Name)
 	if !ok {
 		return nil, errors.New("XDG_RUNTIME_DIR is not an absolute path")
@@ -88,7 +91,36 @@ func openMailbox(bus mail.Bus) (*mailbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &mailbox{bus: bus, shelf: s, shelver: mail.NewShelver(bus, s)}, nil
+	return &mailbox{bus: bus, app: mailapi.NewApp(conn), shelf: s, shelver: mail.NewShelver(bus, s)}, nil
+}
+
+// launcherMailClient is the launcher's view of lys-mail-client over bus
+// and app: files keep their compose, and text goes as a body.
+type launcherMailClient struct {
+	bus mail.Bus
+	app mailapi.App
+}
+
+func (c launcherMailClient) Open(ctx context.Context, id int64, token string) error {
+	return c.bus.Open(ctx, id, token)
+}
+
+func (c launcherMailClient) Answer(ctx context.Context, how mailapi.Answer, id int64, token string) error {
+	return c.bus.Answer(ctx, how, id, token)
+}
+
+func (c launcherMailClient) Compose(ctx context.Context, to, paths []string, token string) error {
+	return c.bus.Compose(ctx, to, paths, token)
+}
+
+func (c launcherMailClient) ComposeText(ctx context.Context, to []string, body, token string) error {
+	if err := c.app.ComposeWithBody(ctx, to, body, nil, token); err != nil {
+		if dbusx.Unowned(err) {
+			return fmt.Errorf("%w: %w", mail.ErrNoClient, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func (m *mailbox) close() error { return m.shelf.Close() }
@@ -100,7 +132,7 @@ const mailToastLife = 5 * time.Second
 // through ctx's application.
 func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
 	return &search.Mail{
-		Store: m.bus, Client: m.bus, Shelf: m.shelver, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
+		Store: m.bus, Client: launcherMailClient{bus: m.bus, app: m.app}, Shelf: m.shelver, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
 		Raise: func(call func(context.Context, string) error) {
 			notifyui.WithActivationToken(notifyui.Minter(ctx.App), func(token string) {
 				ctx.Go(func() {

@@ -67,6 +67,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 
 	content := widget.NewBox(widget.Column, 0, 0)
 	content.Append(v.Input, false)
+	content.Append(v.Buffer, false)
 	content.Append(v.Message, false)
 	content.Append(v.Sep, false)
 	content.Append(v.body, true)
@@ -104,6 +105,7 @@ func (v *panelViews) bind(p *panel, spawn, invoke func(func())) {
 	v.hl.Set("")
 	v.setField("")
 	v.SetChip("")
+	v.SetBuffer(nil)
 	v.SetMessage("")
 	v.Sep.SetVisible(false)
 	v.Notice.SetText("")
@@ -128,6 +130,14 @@ func (v *panelViews) fieldH() int { return int(math.Round(launcherview.InputRowH
 
 func (v *panelViews) footerH() int { return int(math.Round(launcherview.FooterHeight * v.scale)) }
 
+// bufferH is the buffer strip's height at the panel's width.
+func (v *panelViews) bufferH() int {
+	if !v.Buffer.Visible() {
+		return 0
+	}
+	return v.Buffer.Measure(widget.Column, v.baseW).Nat
+}
+
 // messageH is the message's height at the panel's width.
 func (v *panelViews) messageH() int {
 	if !v.Message.Visible() {
@@ -138,7 +148,7 @@ func (v *panelViews) messageH() int {
 
 // targetH is the height the panel springs to for what it now shows.
 func (v *panelViews) targetH() int {
-	h := v.fieldH() + v.messageH()
+	h := v.fieldH() + v.bufferH() + v.messageH()
 	listH := v.list.contentH()
 	if listH == 0 {
 		if v.Notice.Text() != "" {
@@ -203,6 +213,15 @@ func (v *panelViews) setHasPreview(on bool, p *panel) {
 	}
 	v.withPreview = on
 	v.pane.box.SetVisible(on)
+}
+
+// setBuffer lists the buffered rows under the field.
+func (v *panelViews) setBuffer(p *panel) {
+	items := make([]string, len(p.marks))
+	for i, m := range p.marks {
+		items[i] = m.Title()
+	}
+	v.SetBuffer(items)
 }
 
 // setFooter shows the hints, or a failure said out loud.

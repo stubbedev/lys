@@ -38,6 +38,53 @@ func TestClicksSelectAsAFileManagersDo(t *testing.T) {
 	}
 }
 
+// Selecting files in both views offers them as the primary selection,
+// clearing the selection lets go of it, and an empty browse offers
+// nothing.
+func TestSelectingFilesClaimsThePrimarySelectionAndClearingReleasesIt(t *testing.T) {
+	hs := newHarness(t)
+	hs.open(hs.root)
+	if len(hs.claimed) != 0 {
+		t.Fatalf("an empty browse claimed %v", hs.claimed)
+	}
+	for _, grid := range []bool{false, true} {
+		hs.do(func() { hs.f.active().b.SetGrid(grid) })
+		hs.pick(t, "docs", "b.txt")
+		if got, want := hs.claimed, []string{hs.path("docs"), hs.path("b.txt")}; !slices.Equal(got, want) {
+			t.Errorf("grid %v: selected files claimed %v, want %v", grid, got, want)
+		}
+		hs.do(func() { hs.f.active().b.SelectNone() })
+		if len(hs.claimed) != 0 {
+			t.Errorf("grid %v: clearing the selection left %v claimed", grid, hs.claimed)
+		}
+	}
+	hs.pick(t, "a.png")
+	hs.do(func() { hs.f.active().b.SelectAll() })
+	if got, want := hs.claimed, []string{hs.path("docs"), hs.path("pics"), hs.path("a.png"), hs.path("b.txt")}; !slices.Equal(got, want) {
+		t.Errorf("Select All claimed %v, want %v", got, want)
+	}
+}
+
+// A network location's files are not offered as local files: moving to
+// it lets go of the local selection and selecting there claims nothing.
+func TestANetworkLocationSelectionIsNotClaimedAsLocalFiles(t *testing.T) {
+	hs := newHarness(t)
+	hs.connect(t)
+	hs.open(hs.root)
+	hs.pick(t, "a.png", "b.txt")
+	if got, want := hs.claimed, []string{hs.path("a.png"), hs.path("b.txt")}; !slices.Equal(got, want) {
+		t.Fatalf("local selection claimed %v, want %v", got, want)
+	}
+	hs.goTo("sftp://bob@nas/share")
+	if len(hs.claimed) != 0 {
+		t.Fatalf("leaving the local tab left %v claimed", hs.claimed)
+	}
+	hs.pick(t, "remote.txt")
+	if len(hs.claimed) != 0 {
+		t.Errorf("a network selection claimed %v as local files", hs.claimed)
+	}
+}
+
 // A click on the file view where no file is clears the selection; with
 // Ctrl held it keeps it, so a Ctrl+click that misses takes nothing away.
 func TestAClickOnEmptySpaceClearsTheSelection(t *testing.T) {

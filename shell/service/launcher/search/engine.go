@@ -123,6 +123,11 @@ type Sink interface {
 	Notice(message string)
 }
 
+// KeptSink hears an action that left the panel open.
+type KeptSink interface {
+	ActionKept()
+}
+
 // cmdKind is a panel -> engine command's kind.
 type cmdKind uint8
 
@@ -384,7 +389,7 @@ var cmdKinds = [...]cmdKindOf{
 	cmdActivate: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) { e.activate(ctx, c, loads) }},
 	cmdSubmit: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
 		if s := e.top().level.Submit; s != nil {
-			e.apply(ctx, s(ctx, c.text), loads)
+			e.applyAction(ctx, s(ctx, c.text), loads)
 		}
 	}},
 	cmdActions: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
@@ -414,7 +419,7 @@ var cmdKinds = [...]cmdKindOf{
 			return
 		}
 		e.record(row.Entry.Learn, e.top().query)
-		e.apply(ctx, taker.PassQuery(ctx, *row.Entry, e.top().query), loads)
+		e.applyAction(ctx, taker.PassQuery(ctx, *row.Entry, e.top().query), loads)
 	}},
 	cmdPublish: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
@@ -606,7 +611,7 @@ func (e *Engine) activate(ctx context.Context, c *engineCmd, loads *sync.WaitGro
 		return
 	}
 	e.record(row.Entry.Learn, e.top().query)
-	e.apply(ctx, actions[c.action].Run(ctx), loads)
+	e.applyAction(ctx, actions[c.action].Run(ctx), loads)
 }
 
 // actionsProvider lists a row's actions as rows of their own.
@@ -699,6 +704,21 @@ func (e *Engine) pushActionsPanel(ctx context.Context, title string, actions []A
 	}, loads)
 	e.top().actions = true
 	e.frame(frameOpts{setField: true})
+}
+
+// applyAction does what an action asked, telling a sink that keeps the
+// panel open when the action did not end it.
+func (e *Engine) applyAction(ctx context.Context, o Outcome, loads *sync.WaitGroup) {
+	if o != nil {
+		if _, ending := o.(Ending); !ending {
+			e.deliver(func() {
+				if k, ok := e.sink.(KeptSink); ok {
+					k.ActionKept()
+				}
+			})
+		}
+	}
+	e.apply(ctx, o, loads)
 }
 
 // apply does what an action asked; nil, an action that gave up once its

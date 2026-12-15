@@ -47,23 +47,43 @@ func (p primarySelection) read(ctx context.Context) (search.Selected, error) {
 			done <- result{err: err}
 			return
 		}
-		mime := transfer.Pick(append([]string{transfer.MimeURIList}, transfer.TextMimes()...), func(m string) bool {
-			return slices.Contains(offer.Mimes(), m)
-		})
-		if mime == "" {
-			done <- result{err: search.ErrNoSelection}
+		send := func(sel search.Selected, err error) { done <- result{sel: sel, err: err} }
+		has := func(m string) bool { return slices.Contains(offer.Mimes(), m) }
+		readText := func() {
+			mime := transfer.Pick(transfer.TextMimes(), has)
+			if mime == "" {
+				send(nil, search.ErrNoSelection)
+				return
+			}
+			var buf bytes.Buffer
+			if err := offer.ReadTo(mime, primarySelectionMaxBytes, &buf, func(_ int64, err error) {
+				if err != nil {
+					send(nil, fmt.Errorf("read the primary selection as %s: %w", mime, err))
+					return
+				}
+				sel, err := parsePrimaryText(mime, buf.Bytes())
+				send(sel, err)
+			}); err != nil {
+				send(nil, fmt.Errorf("read the primary selection as %s: %w", mime, err))
+			}
+		}
+		if !has(transfer.MimeURIList) {
+			readText()
 			return
 		}
 		var buf bytes.Buffer
-		if err := offer.ReadTo(mime, primarySelectionMaxBytes, &buf, func(_ int64, err error) {
+		if err := offer.ReadTo(transfer.MimeURIList, primarySelectionMaxBytes, &buf, func(_ int64, err error) {
 			if err != nil {
-				done <- result{err: fmt.Errorf("read the primary selection as %s: %w", mime, err)}
+				send(nil, fmt.Errorf("read the primary selection as %s: %w", transfer.MimeURIList, err))
 				return
 			}
-			sel, err := parsePrimary(mime, buf.Bytes())
-			done <- result{sel: sel, err: err}
+			if sel, ok := parsePrimaryFiles(buf.Bytes()); ok {
+				send(sel, nil)
+				return
+			}
+			readText()
 		}); err != nil {
-			done <- result{err: fmt.Errorf("read the primary selection as %s: %w", mime, err)}
+			send(nil, fmt.Errorf("read the primary selection as %s: %w", transfer.MimeURIList, err))
 		}
 	})
 	select {
@@ -74,21 +94,23 @@ func (p primarySelection) read(ctx context.Context) (search.Selected, error) {
 	}
 }
 
-// parsePrimary reads the primary selection's bytes under mime: a
-// uri-list of local files only is those files, anything else UTF-8 text;
-// a selection of neither is search.ErrNoSelection.
-func parsePrimary(mime string, data []byte) (search.Selected, error) {
-	if mime == transfer.MimeURIList {
-		uris := transfer.ParseURIList(data)
-		paths := transfer.FilePaths(uris)
-		if len(paths) == 0 || len(paths) != len(uris) {
-			return nil, search.ErrNoSelection
-		}
-		for i, p := range paths {
-			paths[i] = filepath.Clean(p)
-		}
-		return search.SelectedFiles(paths), nil
+// parsePrimaryFiles reads a uri-list of local files only as those files,
+// reporting false when it names none or a non-local URI.
+func parsePrimaryFiles(data []byte) (search.Selected, bool) {
+	uris := transfer.ParseURIList(data)
+	paths := transfer.FilePaths(uris)
+	if len(paths) == 0 || len(paths) != len(uris) {
+		return nil, false
 	}
+	for i, p := range paths {
+		paths[i] = filepath.Clean(p)
+	}
+	return search.SelectedFiles(paths), true
+}
+
+// parsePrimaryText reads the primary selection's bytes under mime as
+// UTF-8 text; blank text is search.ErrNoSelection.
+func parsePrimaryText(mime string, data []byte) (search.Selected, error) {
 	text := bytes.TrimSpace(data)
 	if len(text) == 0 {
 		return nil, search.ErrNoSelection

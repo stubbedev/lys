@@ -55,3 +55,21 @@ func TestTheChromeShowsWhatItIsGivenAndHidesWhatIsEmpty(t *testing.T) {
 		t.Error("an unmasked entry hides its text")
 	}
 }
+
+func TestTheBufferStripListsItsItemsAndHidesWhenEmpty(t *testing.T) {
+	c := NewChrome(treetest.Font(t), nil, config.Defaults(), nil)
+	if c.Buffer.Visible() {
+		t.Error("a fresh chrome shows a buffer strip")
+	}
+	c.SetBuffer([]string{"report-a.txt", "report-b.txt"})
+	if !c.Buffer.Visible() {
+		t.Fatal("a buffer with files hides its strip")
+	}
+	if got := treetest.Labels(c.Buffer); !strings.Contains(strings.Join(got, " "), "report-a.txt") || !strings.Contains(strings.Join(got, " "), "report-b.txt") {
+		t.Errorf("the strip lists %q, want both files", got)
+	}
+	c.SetBuffer(nil)
+	if c.Buffer.Visible() {
+		t.Error("an emptied buffer still shows its strip")
+	}
+}

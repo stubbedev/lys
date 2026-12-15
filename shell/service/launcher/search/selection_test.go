@@ -78,6 +78,21 @@ func TestSelectedTextOffersWhatCanBeDoneWithText(t *testing.T) {
 	}
 }
 
+func TestSelectedTextCanBeSentByMailWithItsBodyAndOffersNothingWithoutMail(t *testing.T) {
+	f := newFakeMail(t)
+	m := mailOf(f, new([]string))
+	s := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil), Mail: &m})
+	actions := s.Actions(loaded(t, s)[0])
+	runEnding(t, actionTitled(t, actions, i18n.T("launcher-action-send-by-mail")).Run(context.Background()))
+	if got := f.noted(); !slices.Equal(got, []string{`composeText [] "the plan" tok`}) {
+		t.Errorf("calls %q, want the text as the message's body", got)
+	}
+	off := NewSelection(SelectionDeps{Read: selecting(SelectedText("the plan"), nil)})
+	if slices.ContainsFunc(off.Actions(loaded(t, off)[0]), func(a Action) bool { return a.Title == i18n.T("launcher-action-send-by-mail") }) {
+		t.Error("selected text offers Send by Mail without mail")
+	}
+}
+
 func TestSelectedTextTranslatesDefinesAndRunsTheScriptsTakingIt(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "shout")

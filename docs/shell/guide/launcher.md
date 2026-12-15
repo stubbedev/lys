@@ -216,11 +216,11 @@ Snippets do not expand as their keyword is typed in other windows: that needs th
 
 ## The selection
 
-`lys-shell launcher -show selection`, bound to a key, opens the panel on the primary selection (the text last selected anywhere), read once as it opens, or on the files it names when the window that owns it offers them as a `text/uri-list`. It lists what can be done with it, each row's actions in its actions panel:
+`lys-shell launcher -show selection`, bound to a key, opens the panel on the primary selection (the text last selected anywhere), read once as it opens, or on the files it names when the window that owns it offers them as a `text/uri-list`; a `text/uri-list` naming no local file falls back to the selection's text when it offers one. Selecting files in lys-files offers their absolute local paths as the primary selection's `text/uri-list`. It lists what can be done with it, each row's actions in its actions panel:
 
 | Selected | Actions |
 | --- | --- |
-| Text | The web search of `web-engine`, **Copy Transformed…** (the [text transforms](#developer-and-text-tools) of the text), **Translate** into the session's language, **Define** (a single word), **Save Note**, each script command taking the selection, **Copy**; `Ctrl+L` shows it in Large Type |
+| Text | The web search of `web-engine`, **Copy Transformed…** (the [text transforms](#developer-and-text-tools) of the text), **Translate** into the session's language, **Define** (a single word), **Save Note**, **Send by Mail**, each script command taking the selection, **Copy**; `Ctrl+L` shows it in Large Type |
 | A link | **Open Copied Link**, **Open With…**, **Copy as Markdown**, then the text's row |
 | An address | **Write to …**, then the text's row |
 | A path | **Open …**, **Reveal in Files**, then the text's row |
@@ -230,7 +230,7 @@ Each action draws on its source: no web search without `web`, no **Translate** w
 
 A script command takes the selection with an argument of kind `selection` as its first: `@lys.argument text selection`. It is offered among the text's actions and run with the selected text.
 
-**File buffer:** on any file row of the search panel, `Alt+Up` puts the file in the buffer and `Alt+Right` opens the actions for every file in it: the same **Move To…**, **Copy To…**, **Move to Trash**, **Compress** and **Send by Mail**. The footer says how many files it holds; the buffer is the panel's own and is gone once it closes.
+**File buffer:** on any file row of the search panel, `Alt+Up` puts the file in the buffer and `Alt+Right` opens the actions for every file in it: the same **Move To…**, **Copy To…**, **Move to Trash**, **Compress** and **Send by Mail** (and **Send File with Bitwarden** for one file when that source is on). A strip under the field lists the buffered files and the footer says how many it holds; the buffer is cleared after an action that keeps the panel open, and is gone once the panel closes.
 
 ## Timers and reminders
 

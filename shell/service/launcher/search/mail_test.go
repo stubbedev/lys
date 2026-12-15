@@ -198,6 +198,14 @@ func (f *fakeMail) Compose(_ context.Context, to, paths []string, token string) 
 	return nil
 }
 
+func (f *fakeMail) ComposeText(_ context.Context, to []string, body, token string) error {
+	if f.client != nil {
+		return f.client
+	}
+	f.note("composeText %q %q %s", to, body, token)
+	return nil
+}
+
 func (f *fakeMail) Show(_ context.Context, id int64, subject string, p mail.Pictures) (mail.Shown, error) {
 	if err := f.gone(id); err != nil {
 		return mail.Shown{}, err

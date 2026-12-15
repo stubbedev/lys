@@ -108,3 +108,22 @@ func TestAStillRestsThePanelWhereItsLookPutsIt(t *testing.T) {
 		t.Errorf("a panel wider than its output rests %d wide, want %d", wide.W, WidthIn(out, 5000))
 	}
 }
+
+func TestASessionShowsTheBufferStripUnderTheField(t *testing.T) {
+	s := testSession(t, Look{Width: 500, Lines: 3})
+	out := render.Rect{W: 1600, H: 1000}
+	_, empty := s.TargetIn(out, 0)
+	if s.Buffer.Visible() {
+		t.Error("a session with an empty buffer shows its strip")
+	}
+	s.SetBuffer([]string{"report-a.txt", "report-b.txt"})
+	if !s.Buffer.Visible() {
+		t.Fatal("a session with buffered files hides its strip")
+	}
+	if got := treetest.Labels(s.Buffer); !slices.Contains(got, "report-a.txt") || !slices.Contains(got, "report-b.txt") {
+		t.Errorf("the buffer strip lists %q, want both files", got)
+	}
+	if _, tall := s.TargetIn(out, 0); tall <= empty {
+		t.Errorf("the buffer strip leaves the panel at %d tall, same as empty %d", tall, empty)
+	}
+}

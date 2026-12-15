@@ -51,6 +51,20 @@ func TestThePrimarySelectionIsItsFilesOrItsText(t *testing.T) {
 	if text != search.SelectedText("hello") || err != nil {
 		t.Errorf("text read as %#v, %v", text, err)
 	}
+	fallback, err := readPrimary(fakeOffer{
+		mimes: []string{transfer.MimeURIList, transfer.MimeText},
+		data:  map[string]string{transfer.MimeURIList: "https://example.org/\n", transfer.MimeText: "the selected words"},
+	}, nil)
+	if fallback != search.SelectedText("the selected words") || err != nil {
+		t.Errorf("non-local uris with text read as %#v, %v", fallback, err)
+	}
+	mixed, err := readPrimary(fakeOffer{
+		mimes: []string{transfer.MimeURIList, transfer.MimeText},
+		data:  map[string]string{transfer.MimeURIList: "file:///tmp/a\r\nhttps://example.org/\r\n", transfer.MimeText: "mixed text"},
+	}, nil)
+	if mixed != search.SelectedText("mixed text") || err != nil {
+		t.Errorf("mixed uris with text read as %#v, %v", mixed, err)
+	}
 }
 
 func TestAPrimarySelectionOfNothingToActOnIsNoSelection(t *testing.T) {

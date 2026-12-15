@@ -335,6 +335,9 @@ type Mark struct {
 	entry  Entry
 }
 
+// Title is the marked row's title.
+func (m Mark) Title() string { return m.entry.Title }
+
 // standIn is a provider standing for another, as a kept source does.
 type standIn interface{ standsFor() Provider }
 
