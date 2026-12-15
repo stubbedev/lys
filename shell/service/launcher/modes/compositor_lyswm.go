@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 
@@ -199,4 +200,19 @@ func (lysWMBackend) PlaceFocused(_ context.Context, p WindowPosition) error {
 		action = tiled
 	}
 	return lyswm.Dispatch(action)
+}
+
+func (lysWMBackend) KeyboardLayouts(context.Context) (KeyboardLayouts, error) {
+	layouts, err := lyswm.KeyboardLayouts()
+	if err != nil {
+		return KeyboardLayouts{}, err
+	}
+	return KeyboardLayouts{Names: layouts.Names, Current: int(layouts.Active)}, nil
+}
+
+func (lysWMBackend) SwitchKeyboardLayout(_ context.Context, index int) error {
+	if index < 0 || index > math.MaxUint32 {
+		return fmt.Errorf("lys-wm: no keyboard layout %d", index)
+	}
+	return lyswm.SwitchLayout(uint32(index))
 }

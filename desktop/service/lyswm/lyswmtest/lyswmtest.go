@@ -40,8 +40,8 @@ type WM struct {
 }
 
 // Start serves the fake and advertises it. It answers a lys-wm with no
-// windows, the default binds, the English (US) layout and every lock key
-// off.
+// windows, the default binds, the one English (US) layout and every lock
+// key off.
 func Start(t *testing.T) *WM {
 	t.Helper()
 	path := filepath.Join(sockdir.Dir(t), "wayland-1.sock")
@@ -63,13 +63,13 @@ func Start(t *testing.T) *WM {
 		"outputs":       `[]`,
 		"activewindow":  `null`,
 		"submap":        `""`,
-		"layout":        `{"index":0,"name":"English (US)"}`,
 		"locks":         `{"caps":false,"num":false,"scroll":false}`,
 		"reducedmotion": `false`,
 		"binds":         `[]`,
 	} {
 		w.Result(request, result)
 	}
+	w.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)"}})
 	w.Answer("dispatch", ack)
 	w.Answer("watch", ack)
 	done := make(chan struct{})
@@ -92,6 +92,19 @@ func (w *WM) Answer(request, response string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.answers[request] = response
+}
+
+// KeyboardLayouts answers the keyboardlayouts query with layouts and the
+// layout query with the active one.
+func (w *WM) KeyboardLayouts(t *testing.T, layouts wmipc.KeyboardLayouts) {
+	t.Helper()
+	for kind, result := range map[wmipc.Kind]any{wmipc.KindKeyboardLayouts: layouts, wmipc.KindLayout: layouts.Layout()} {
+		line, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("lyswmtest: encode the %s result %+v: %v", kind, result, err)
+		}
+		w.Result(string(kind), string(line))
+	}
 }
 
 // Result answers a request with the given JSON result.

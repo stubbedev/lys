@@ -24,7 +24,7 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 		moves, floats, minimizes, layouts   bool
 		positions                           bool
 	}{
-		{compositor.LysWM, true, true, true, true, true, true, true, false, true},
+		{compositor.LysWM, true, true, true, true, true, true, true, true, true},
 		{compositor.Hyprland, true, true, true, false, true, true, false, true, false},
 		{compositor.Sway, true, true, false, false, true, true, false, true, false},
 		{compositor.Niri, true, true, false, false, true, true, false, true, false},
@@ -308,6 +308,40 @@ func firstKey(m map[string]any) string {
 		return k
 	}
 	return ""
+}
+
+func TestLysWMListsItsKeyboardLayoutsAndSwitchesToOneByIndex(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)", "German"}, Active: 1})
+	b := lysWMBackend{}
+	ctx := context.Background()
+	got, err := b.KeyboardLayouts(ctx)
+	if err != nil || !reflect.DeepEqual(got, KeyboardLayouts{Names: []string{"English (US)", "German"}, Current: 1}) {
+		t.Fatalf("layouts = %+v, %v", got, err)
+	}
+	if err := b.SwitchKeyboardLayout(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.ExpectDispatch(t, "switchlayout 0")
+}
+
+func TestLysWMSwitchesToNoLayoutOutsideItsIndexes(t *testing.T) {
+	f := lyswmtest.Start(t)
+	b := lysWMBackend{}
+	ctx := context.Background()
+	if err := b.SwitchKeyboardLayout(ctx, -1); err == nil {
+		t.Error("a negative layout index was switched to")
+	}
+	f.ExpectNoDispatch(t)
+	f.Answer("dispatch", `{"version":1,"error":"compositor: switchlayout 2: xkb: no layout 2: the keymap has 2"}`)
+	var rejected *lyswm.RejectedError
+	if err := b.SwitchKeyboardLayout(ctx, 2); !errors.As(err, &rejected) {
+		t.Errorf("a layout past the last: %v, want lys-wm's rejection", err)
+	}
+	f.Answer("keyboardlayouts", `{"version":1,"error":"unknown request"}`)
+	if _, err := b.KeyboardLayouts(ctx); !errors.As(err, &rejected) {
+		t.Errorf("layouts from a lys-wm without the query: %v, want the rejection", err)
+	}
 }
 
 func TestHyprlandLayoutsAreTheMainKeyboardsWithNoneCurrent(t *testing.T) {

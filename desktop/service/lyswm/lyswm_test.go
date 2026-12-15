@@ -546,3 +546,44 @@ func TestBindsWithoutLysWM(t *testing.T) {
 		t.Fatalf("Binds err = %v", err)
 	}
 }
+
+func TestKeyboardLayoutsDecodeAndSwitchLayoutDispatchesTheIndex(t *testing.T) {
+	f := lyswmtest.Start(t)
+	if got, err := lyswm.KeyboardLayouts(); err != nil || !slices.Equal(got.Names, []string{"English (US)"}) || got.Active != 0 {
+		t.Fatalf("the fake's default keyboard layouts = %+v, %v", got, err)
+	}
+	f.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)", "German"}, Active: 1})
+	got, err := lyswm.KeyboardLayouts()
+	if err != nil || !slices.Equal(got.Names, []string{"English (US)", "German"}) || got.Active != 1 {
+		t.Fatalf("KeyboardLayouts = %+v, %v", got, err)
+	}
+	w, err := lyswm.WatchState(lyswm.LayoutState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	if layout := w.Value(); layout != (wmipc.Layout{Index: 1, Name: "German"}) {
+		t.Fatalf("the layout beside them = %+v", layout)
+	}
+	if err := lyswm.SwitchLayout(1); err != nil {
+		t.Fatal(err)
+	}
+	f.ExpectDispatch(t, "switchlayout 1")
+}
+
+func TestKeyboardLayoutsAndSwitchLayoutRefused(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Answer("keyboardlayouts", `{"version":1,"error":"unknown request"}`)
+	f.Answer("dispatch", `{"version":1,"error":"compositor: switchlayout 2: xkb: no layout 2: the keymap has 2"}`)
+	var rejected *lyswm.RejectedError
+	if _, err := lyswm.KeyboardLayouts(); !errors.As(err, &rejected) || rejected.Request != "keyboardlayouts" {
+		t.Fatalf("KeyboardLayouts from a lys-wm without the query: %v, want the rejection", err)
+	}
+	if err := lyswm.SwitchLayout(2); !errors.As(err, &rejected) || !strings.Contains(rejected.Message, "no layout 2") {
+		t.Fatalf("SwitchLayout past the last: %v, want the rejection", err)
+	}
+	f.Answer("keyboardlayouts", `{"version":1}`)
+	if _, err := lyswm.KeyboardLayouts(); err == nil || !strings.Contains(err.Error(), "keyboardlayouts answered no result") {
+		t.Fatalf("KeyboardLayouts without a result: %v", err)
+	}
+}

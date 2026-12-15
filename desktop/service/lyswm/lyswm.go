@@ -178,6 +178,18 @@ func DispatchBatch(actions ...string) error {
 	return call(request{Request: string(wmipc.KindDispatch), Actions: actions}, nil)
 }
 
+// KeyboardLayouts are the keyboard's layouts in keymap order and the
+// index of the active one.
+func KeyboardLayouts() (wmipc.KeyboardLayouts, error) {
+	return result[wmipc.KeyboardLayouts](string(wmipc.KindKeyboardLayouts))
+}
+
+// SwitchLayout switches the keyboard to its layout at index, as
+// KeyboardLayouts orders them; lys-wm rejects an index past the last.
+func SwitchLayout(index uint32) error {
+	return Dispatch("switchlayout " + strconv.FormatUint(uint64(index), 10))
+}
+
 // Binds lists every bind of the loaded config, in config order.
 func Binds() ([]wmipc.Bind, error) {
 	var out []wmipc.Bind
