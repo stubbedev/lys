@@ -86,7 +86,7 @@ func openBatteryEnergy(t *testing.T, src *fakeEnergy, windows ...wmipc.Window) *
 	ctx := newTestContext(t, config.Defaults())
 	ctx.AppEnergy = src
 	if windows != nil {
-		ctx.Tasks = newTaskHub(&fakeToplevels{}, func(fn func()) { fn() }, nil)
+		ctx.Tasks = newTaskHub(&fakeToplevels{}, ctx.Invoke, nil)
 		ctx.Tasks.geom = staticGeometry(windows)
 	}
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
@@ -192,6 +192,10 @@ func TestAnAppWithAWindowCanBeShownAndIsNamedForIt(t *testing.T) {
 	src := &fakeEnergy{}
 	src.set(busyReport(energy.SourcePackage), true)
 	v := openBatteryEnergy(t, src, wmipc.Window{ID: 5, AppID: "org.mozilla.firefox", PID: 41}, wmipc.Window{ID: 6, AppID: "foot", PID: 7})
+	waitHeadless(t, v.ctx.loop, "the window's app to be looked up on the loop", func() bool {
+		_, known := v.ctx.Tasks.apps.known["org.mozilla.firefox"]
+		return known
+	})
 	shows := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-show") })
 	if len(shows) != 1 {
 		t.Errorf("%d show buttons, want firefox's alone: mysqld has no window", len(shows))
