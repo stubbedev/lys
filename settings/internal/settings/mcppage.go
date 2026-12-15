@@ -56,17 +56,17 @@ func mcpPage(*config.Config) pageSpec {
 		sections: []sectionSpec{
 			{title: "settings-section-mcp-tools", preview: mcpToolsPreview},
 			{title: "settings-section-mcp-deny", rows: []rowSpec{
-				field(mcpDenyGroups, mcpGroupsRow, mcpPatternVet("group")),
-				field(mcpDenyTools, mcpToolsRow, mcpPatternVet("tool")),
-				field(mcpAppsDeny, mcpAppsRow, mcpPatternVet("app")),
-				field(mcpFilesPaths, mcpPathsRow, mcpPatternVet("path")),
+				field(mcpDenyGroups, withKey("settings-mcp-deny-groups"), mcpGroupsRow, mcpPatternVet("group")),
+				field(mcpDenyTools, withKey("settings-mcp-deny-tools"), mcpToolsRow, mcpPatternVet("tool")),
+				field(mcpAppsDeny, withKey("settings-mcp-apps"), mcpAppsRow, mcpPatternVet("app")),
+				field(mcpFilesPaths, withKey("settings-mcp-deny-paths"), mcpPathsRow, mcpPatternVet("path")),
 			}},
 			{title: "settings-section-mcp-mail", rows: []rowSpec{
-				field(mcpMailAccounts, mcpAccountsRow, mcpPatternVet("account")),
-				field(mcpMailFolders, mcpFoldersRow, mcpPatternVet("folder")),
+				field(mcpMailAccounts, withKey("settings-mcp-deny-accounts"), mcpAccountsRow, mcpPatternVet("account")),
+				field(mcpMailFolders, withKey("settings-mcp-deny-folders"), mcpFoldersRow, mcpPatternVet("folder")),
 			}},
 			{title: "settings-section-mcp-confirm", rows: []rowSpec{
-				field(mcpConfirmPath, mcpConfirmRow, mcpPatternVet("confirm")),
+				field(mcpConfirmPath, withKey("settings-mcp-confirm"), mcpConfirmRow, mcpPatternVet("confirm")),
 			}},
 		},
 	}

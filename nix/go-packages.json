@@ -14315,6 +14315,7 @@
       "lib/xdg",
       "mail/mailapi",
       "mail/mailto",
+      "mcp",
       "power/charge",
       "secrets/client",
       "secrets/vault",
