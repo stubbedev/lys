@@ -17,6 +17,7 @@
         gopls
         golangci-lint
         just
+        "${inputs.lys-ci}"
       ];
       CGO_ENABLED = "0";
       GOTOOLCHAIN = "local";

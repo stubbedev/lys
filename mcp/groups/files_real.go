@@ -71,34 +71,20 @@ func (r *RealFiles) Search(ctx context.Context, query string, limit int) ([]File
 		return nil, err
 	}
 	snap := index.Snapshot()
-	if !snap.Ready {
-		deadline := time.NewTimer(2 * time.Second)
-		defer deadline.Stop()
-		for !snap.Ready {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-deadline.C:
-				break
-			default:
-				time.Sleep(10 * time.Millisecond)
-				snap = index.Snapshot()
-			}
-			if snap.Ready {
-				break
-			}
-			select {
-			case <-deadline.C:
-				snap = index.Snapshot()
-				if snap.Ready {
-					break
-				}
-				goto ready
-			default:
-			}
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	timedOut := false
+	for !snap.Ready && !timedOut {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-deadline.C:
+			timedOut = true
+		default:
+			time.Sleep(10 * time.Millisecond)
+			snap = index.Snapshot()
 		}
 	}
-ready:
 	hits, err := fileindex.Search(ctx, snap, fileindex.ParseQuery(query, 0), limit)
 	if err != nil {
 		return nil, err
@@ -130,10 +116,10 @@ func (r *RealFiles) Write(ctx context.Context, path string, data []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(path, data, 0o600)
 }
 
 func (r *RealFiles) List(ctx context.Context, dir string) ([]FileEntry, error) {

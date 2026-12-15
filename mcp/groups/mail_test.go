@@ -136,12 +136,9 @@ func TestMailEndToEndOverStdio(t *testing.T) {
 	settings.Deny.Tools = []string{"mail.delete"}
 	confirmed := &allowConfirmer{}
 	reg := mcp.NewRegistry([]mcp.Group{NewMailGroup(backend)}, settings, confirmed, nil)
-	policy := func() mcp.Policy {
-		return mcp.Policy{Settings: settings, Home: t.TempDir()}
-	}
 	settings.Mail.Accounts.Deny = []string{"private"}
 	settings.Mail.Folders.Deny = []string{"[Gmail]/Spam"}
-	policy = func() mcp.Policy {
+	policy := func() mcp.Policy {
 		return mcp.Policy{Settings: settings, Home: t.TempDir()}
 	}
 	srv := mcp.NewServer(reg, policy)

@@ -3,7 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -100,14 +100,14 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		dispatchTool("windows.focus", "Focus a window by id.", func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
-				return "", fmt.Errorf("id is required")
+				return "", errors.New("id is required")
 			}
 			return "focuswindow " + id, nil
 		}),
 		dispatchTool("windows.close", "Ask a window to close by id.", func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
-				return "", fmt.Errorf("id is required")
+				return "", errors.New("id is required")
 			}
 			return "closewindow " + id, nil
 		}),
@@ -145,7 +145,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		dispatchTool("windows.switch_workspace", "Switch to a workspace.", func(raw json.RawMessage) (string, error) {
 			w := argString(raw, "workspace")
 			if w == "" {
-				return "", fmt.Errorf("workspace is required")
+				return "", errors.New("workspace is required")
 			}
 			return "workspace " + w, nil
 		}),
@@ -178,7 +178,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		dispatchTool("windows.dispatch", "Run any lys-wm dispatch action.", func(raw json.RawMessage) (string, error) {
 			a := argString(raw, "action")
 			if a == "" {
-				return "", fmt.Errorf("action is required")
+				return "", errors.New("action is required")
 			}
 			return a, nil
 		}),

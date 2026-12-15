@@ -171,7 +171,7 @@ func (r *RealLauncher) Search(ctx context.Context, query string, limit int) ([]L
 			if seen && q == query && seq >= 1 {
 				return trimRows(rows, limit), nil
 			}
-			return nil, fmt.Errorf("launcher: search timed out")
+			return nil, errors.New("launcher: search timed out")
 		case <-sink.changed:
 			if !settle.Stop() {
 				select {

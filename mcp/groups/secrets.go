@@ -33,7 +33,7 @@ type VaultStatus struct {
 	State    string    `json:"state"`
 	Email    string    `json:"email,omitempty"`
 	Syncing  bool      `json:"syncing"`
-	LastSync time.Time `json:"last_sync,omitempty"`
+	LastSync time.Time `json:"last_sync,omitzero"`
 	Items    int       `json:"items"`
 	Error    string    `json:"error,omitempty"`
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -183,7 +182,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return map[string]any{"contents": []any{contents}}, nil
 	default:
-		return nil, &rpcError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+		return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
 	}
 }
 

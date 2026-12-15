@@ -90,13 +90,7 @@ func DecodeSettings(data []byte) (Settings, error) {
 	if err := target.Decode(&raw); err != nil {
 		return DefaultSettings(), err
 	}
-	return Settings{
-		Deny:    raw.Deny,
-		Mail:    raw.Mail,
-		Files:   raw.Files,
-		Apps:    raw.Apps,
-		Confirm: raw.Confirm,
-	}, nil
+	return Settings(raw), nil
 }
 
 func ConfigDir(getenv func(string) string) string {

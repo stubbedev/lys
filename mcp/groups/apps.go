@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -185,7 +186,7 @@ func (r *RealApps) RunCommand(ctx context.Context, command string) error {
 		return err
 	}
 	if command == "" {
-		return fmt.Errorf("apps: empty command")
+		return errors.New("apps: empty command")
 	}
 	return r.spawner.Detached(execCommand(command), "sh")
 }

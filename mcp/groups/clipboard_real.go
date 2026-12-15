@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -22,7 +23,7 @@ func NewRealClipboard(conn *dbus.Conn) *RealClipboard {
 func (r *RealClipboard) History(context.Context) ([]ClipboardEntry, error) {
 	dir, ok := xdg.OS.DataDir("lys-shell")
 	if !ok {
-		return nil, fmt.Errorf("clipboard: no data directory")
+		return nil, errors.New("clipboard: no data directory")
 	}
 	var out []ClipboardEntry
 	add := func(store *clipboard.Store, pinned bool, prefix string) {
@@ -69,7 +70,7 @@ func clipboardKind(mime string) string {
 
 func (r *RealClipboard) CopyText(ctx context.Context, text string) error {
 	if text == "" {
-		return fmt.Errorf("clipboard: no text to copy")
+		return errors.New("clipboard: no text to copy")
 	}
 	return r.conn.Object(clipboardipc.ServiceName, clipboardipc.ServicePath).CallWithContext(ctx, clipboardipc.ServiceName+".CopyText", 0, text).Err
 }
@@ -77,7 +78,7 @@ func (r *RealClipboard) CopyText(ctx context.Context, text string) error {
 func (r *RealClipboard) CopyEntry(ctx context.Context, id string) error {
 	dir, ok := xdg.OS.DataDir("lys-shell")
 	if !ok {
-		return fmt.Errorf("clipboard: no data directory")
+		return errors.New("clipboard: no data directory")
 	}
 	pinned := strings.HasPrefix(id, "p:")
 	digest := strings.TrimPrefix(strings.TrimPrefix(id, "p:"), "h:")

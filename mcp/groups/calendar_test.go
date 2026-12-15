@@ -12,12 +12,11 @@ import (
 )
 
 type fakeCalendar struct {
-	items   []calendar.Occurrence
-	err     error
-	from    time.Time
-	until   time.Time
-	calls   int
-	startAt time.Time
+	items []calendar.Occurrence
+	err   error
+	from  time.Time
+	until time.Time
+	calls int
 }
 
 func (f *fakeCalendar) Between(_ context.Context, from, until time.Time) ([]calendar.Occurrence, error) {

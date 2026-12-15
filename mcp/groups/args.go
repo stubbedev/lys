@@ -2,6 +2,7 @@ package groups
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 )
@@ -29,7 +30,7 @@ func capped(limit, def, max uint32) uint32 {
 
 func mustID(id int64) error {
 	if id == 0 {
-		return fmt.Errorf("id is required")
+		return errors.New("id is required")
 	}
 	return nil
 }

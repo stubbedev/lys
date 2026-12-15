@@ -20,7 +20,7 @@ type fakeConfirmer struct {
 func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (bool, error) {
 	f.calls++
 	f.tool, f.act = tool, action
-	if f.err == context.DeadlineExceeded {
+	if errors.Is(f.err, context.DeadlineExceeded) {
 		<-ctx.Done()
 		return false, ctx.Err()
 	}

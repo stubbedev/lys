@@ -49,7 +49,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 				if path == "" {
 					return mcp.Result{Data: map[string]any{"cancelled": true}}, nil
 				}
-				data, err := os.ReadFile(path)
+				data, err := os.ReadFile(path) //nolint:gosec
 				if err != nil {
 					return mcp.Result{}, err
 				}

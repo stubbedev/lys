@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -97,10 +98,10 @@ func (g *CalendarGroup) Tools() []mcp.Tool {
 					until = t
 				}
 				if !until.After(from) {
-					return mcp.Result{}, fmt.Errorf("until must be after from")
+					return mcp.Result{}, errors.New("until must be after from")
 				}
 				if until.Sub(from) > maxCalendarRange {
-					return mcp.Result{}, fmt.Errorf("time range must be at most 366 days")
+					return mcp.Result{}, errors.New("time range must be at most 366 days")
 				}
 				limit := capped(a.Limit, 50, 200)
 				items, err := g.svc.Between(ctx, from, until)

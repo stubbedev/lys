@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strconv"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -53,9 +54,7 @@ func (g *MediaGroup) Resources() []mcp.Resource { return nil }
 func (g *MediaGroup) Tools() []mcp.Tool {
 	playerSchema := func(extra map[string]any, req ...string) map[string]any {
 		props := map[string]any{"player": mcp.Str("Player bus name; active when empty")}
-		for k, v := range extra {
-			props[k] = v
-		}
+		maps.Copy(props, extra)
 		return mcp.Schema(props, req...)
 	}
 	playerCall := func(name, desc string, extra map[string]any, fn func(ctx context.Context, player string, raw json.RawMessage) error) mcp.Tool {

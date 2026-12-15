@@ -3,7 +3,7 @@ package groups
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/mcp"
@@ -217,7 +217,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.SSID == "" {
-					return mcp.Result{}, fmt.Errorf("ssid is required")
+					return mcp.Result{}, errors.New("ssid is required")
 				}
 				if err := g.svc.ConnectWifi(ctx, a.SSID, a.Password); err != nil {
 					return mcp.Result{}, err
@@ -246,7 +246,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.SSID == "" {
-					return mcp.Result{}, fmt.Errorf("ssid is required")
+					return mcp.Result{}, errors.New("ssid is required")
 				}
 				if err := g.svc.ForgetWifi(ctx, a.SSID); err != nil {
 					return mcp.Result{}, err
@@ -309,7 +309,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.UUID == "" {
-					return mcp.Result{}, fmt.Errorf("uuid is required")
+					return mcp.Result{}, errors.New("uuid is required")
 				}
 				if err := g.svc.ConnectVPN(ctx, a.UUID); err != nil {
 					return mcp.Result{}, err
@@ -328,7 +328,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.UUID == "" {
-					return mcp.Result{}, fmt.Errorf("uuid is required")
+					return mcp.Result{}, errors.New("uuid is required")
 				}
 				if err := g.svc.DisconnectVPN(ctx, a.UUID); err != nil {
 					return mcp.Result{}, err

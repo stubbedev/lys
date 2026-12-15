@@ -58,7 +58,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 						continue
 					}
 					out = append(out, e)
-					if uint32(len(out)) >= limit {
+					if len(out) >= int(limit) {
 						break
 					}
 				}

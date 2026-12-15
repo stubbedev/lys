@@ -137,7 +137,7 @@ func openDraftFiles(paths []string) ([]*os.File, []mailapi.DraftFile, error) {
 			typ = "application/octet-stream"
 		}
 		out = append(out, mailapi.DraftFile{
-			File: mailapi.File{Name: filepath.Base(path), Type: typ, Data: dbus.UnixFD(int32(f.Fd()))},
+			Name: filepath.Base(path), Type: typ, Data: dbus.UnixFD(int32(f.Fd())), //nolint:gosec
 		})
 	}
 	return files, out, nil

@@ -3,7 +3,9 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -156,9 +158,7 @@ func findHead(v outputs.View, name string) (outputs.Head, bool) {
 func (g *DisplaysGroup) Tools() []mcp.Tool {
 	editTool := func(name, desc string, extra map[string]any, build func(outputs.View, json.RawMessage) (string, outputs.Edit, error)) mcp.Tool {
 		props := map[string]any{"output": mcp.Str("Output connector name")}
-		for k, v := range extra {
-			props[k] = v
-		}
+		maps.Copy(props, extra)
 		return mcp.Tool{
 			Name: name, Description: desc, InputSchema: mcp.Schema(props, "output"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -202,7 +202,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 				return "", nil, err
 			}
 			if a.Output == "" || a.Width <= 0 || a.Height <= 0 {
-				return "", nil, fmt.Errorf("output, width and height are required")
+				return "", nil, errors.New("output, width and height are required")
 			}
 			head, ok := findHead(v, a.Output)
 			if !ok {
@@ -232,10 +232,10 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 				return "", nil, err
 			}
 			if a.Output == "" {
-				return "", nil, fmt.Errorf("output is required")
+				return "", nil, errors.New("output is required")
 			}
 			if a.Scale <= 0 || a.Scale > 4 {
-				return "", nil, fmt.Errorf("scale must be greater than 0 and at most 4")
+				return "", nil, errors.New("scale must be greater than 0 and at most 4")
 			}
 			return a.Output, outputs.Scale(a.Scale), nil
 		}),
@@ -250,7 +250,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 				return "", nil, err
 			}
 			if a.Output == "" {
-				return "", nil, fmt.Errorf("output is required")
+				return "", nil, errors.New("output is required")
 			}
 			transform, err := parseTransform(a.Rotation)
 			if err != nil {
@@ -269,7 +269,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 				return "", nil, err
 			}
 			if a.Output == "" {
-				return "", nil, fmt.Errorf("output is required")
+				return "", nil, errors.New("output is required")
 			}
 			if a.Enabled {
 				return a.Output, outputs.TurnOn(), nil
@@ -288,7 +288,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.Output == "" || a.Source == "" {
-					return mcp.Result{}, fmt.Errorf("output and source are required")
+					return mcp.Result{}, errors.New("output and source are required")
 				}
 				if err := g.svc.Mirror(ctx, a.Output, a.Source); err != nil {
 					return mcp.Result{}, err
@@ -307,7 +307,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				if a.Output == "" {
-					return mcp.Result{}, fmt.Errorf("output is required")
+					return mcp.Result{}, errors.New("output is required")
 				}
 				if err := g.svc.Unmirror(ctx, a.Output); err != nil {
 					return mcp.Result{}, err

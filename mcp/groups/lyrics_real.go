@@ -2,7 +2,7 @@ package groups
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/identity"
@@ -31,7 +31,7 @@ func (r *RealLyrics) Lyrics(ctx context.Context, artist, title, album string, le
 		return "", err
 	}
 	if !l.Found() {
-		return "", fmt.Errorf("no lyrics found")
+		return "", errors.New("no lyrics found")
 	}
 	var b strings.Builder
 	for _, line := range l.Lines {

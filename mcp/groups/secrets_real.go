@@ -3,7 +3,6 @@ package groups
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
@@ -81,7 +80,7 @@ func (r *RealSecrets) Items(ctx context.Context) ([]SecretItem, error) {
 
 func (r *RealSecrets) Read(ctx context.Context, item string) (string, error) {
 	if item == "" {
-		return "", fmt.Errorf("secrets: no item path")
+		return "", errors.New("secrets: no item path")
 	}
 	var value []byte
 	err := r.keyring(ctx, func(c *client.Client) error {
@@ -107,7 +106,7 @@ func (r *RealSecrets) Store(ctx context.Context, label string, attrs map[string]
 
 func (r *RealSecrets) Delete(ctx context.Context, item string) error {
 	if item == "" {
-		return fmt.Errorf("secrets: no item path")
+		return errors.New("secrets: no item path")
 	}
 	return r.keyring(ctx, func(c *client.Client) error {
 		return c.DeleteItem(ctx, dbus.ObjectPath(item))

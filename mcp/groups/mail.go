@@ -988,7 +988,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				}
 				var out []draftRow
 				for _, acc := range accounts {
-					if !p.AccountAllowed(acc.ID) || uint32(len(out)) >= limit {
+					if !p.AccountAllowed(acc.ID) || len(out) >= int(limit) {
 						continue
 					}
 					folders, err := g.backend.Folders(ctx, acc.ID)
@@ -1004,7 +1004,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 							continue
 						}
 						for _, m := range msgs {
-							if uint32(len(out)) >= limit {
+							if len(out) >= int(limit) {
 								break
 							}
 							out = append(out, draftRow{Account: acc.ID, Folder: f.Name, Summary: m})

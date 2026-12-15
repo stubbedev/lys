@@ -3,7 +3,6 @@ package groups
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/stubbedev/lys/mcp"
@@ -37,7 +36,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 			Name: name, Description: desc,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Summary: func(json.RawMessage) string {
-				return fmt.Sprintf("power action: %s", action)
+				return "power action: " + action
 			},
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.PowerAction(ctx, action); err != nil {
