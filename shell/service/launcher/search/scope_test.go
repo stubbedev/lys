@@ -44,9 +44,10 @@ func TestALeadingWordNarrowsTheSearchToItsSource(t *testing.T) {
 }
 
 func TestAScopeWordMatchesANameOrAPartOfIt(t *testing.T) {
-	scopes := []Scope{{Source: config.SearchApps}, {Source: config.SearchBrowserTabs}, {Source: config.SearchBookmarks}}
+	scopes := []Scope{{Source: config.SearchApps}, {Source: config.SearchBrowserTabs}, {Source: config.SearchBookmarks}, {Source: config.SearchScreenshotText}}
 	for query, want := range map[string]config.LauncherSearchProvider{
 		"/ap x": config.SearchApps, "/tabs x": config.SearchBrowserTabs, "/browser x": config.SearchBrowserTabs, "/book ": config.SearchBookmarks,
+		"/screenshot x": config.SearchScreenshotText, "/text x": config.SearchScreenshotText, "/shots x": config.SearchScreenshotText, "/shot ": config.SearchScreenshotText,
 	} {
 		sc, _, ok := typedScope(scopes, query)
 		if !ok || sc.Source != want {
@@ -57,6 +58,9 @@ func TestAScopeWordMatchesANameOrAPartOfIt(t *testing.T) {
 		if sc, _, ok := typedScope(scopes, query); ok {
 			t.Errorf("%q names the scope %s, want none", query, sc.Source)
 		}
+	}
+	if sc, _, ok := typedScope([]Scope{{Source: config.SearchApps}}, "/shots x"); ok {
+		t.Errorf("/shots names the scope %s without screenshot-text, want none", sc.Source)
 	}
 }
 

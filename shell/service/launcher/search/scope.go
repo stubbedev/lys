@@ -30,15 +30,24 @@ func typedScope(scopes []Scope, query string) (*Scope, string, bool) {
 	if !ok || word == "" {
 		return nil, "", false
 	}
-	for _, named := range []func(name string) bool{
-		func(name string) bool { return strings.HasPrefix(name, word) },
-		func(name string) bool { return strings.Contains(name, "-"+word) },
+	for _, named := range []func(s Scope) bool{
+		func(s Scope) bool {
+			return strings.HasPrefix(string(s.Source), word) || slices.ContainsFunc(scopeAliases(s.Source), func(alias string) bool { return strings.HasPrefix(alias, word) })
+		},
+		func(s Scope) bool { return strings.Contains(string(s.Source), "-"+word) },
 	} {
-		if i := slices.IndexFunc(scopes, func(s Scope) bool { return named(string(s.Source)) }); i >= 0 {
+		if i := slices.IndexFunc(scopes, named); i >= 0 {
 			return &scopes[i], rest, true
 		}
 	}
 	return nil, "", false
+}
+
+func scopeAliases(source config.LauncherSearchProvider) []string {
+	if source == config.SearchScreenshotText {
+		return []string{"shots"}
+	}
+	return nil
 }
 
 type prefixed interface {
