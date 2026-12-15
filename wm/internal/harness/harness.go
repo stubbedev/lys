@@ -273,7 +273,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 		t.Fatalf("harness: %v", err)
 	}
 	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), func(err error) {
-		if _, handover := errors.AsType[compositor.Handover](err); handover {
+		if _, outcome := errors.AsType[compositor.Outcome](err); outcome {
 			t.Logf("compositor reported: %v", err)
 			return
 		}

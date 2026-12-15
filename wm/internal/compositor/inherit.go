@@ -75,6 +75,8 @@ func (h Handover) Unwrap() error {
 	return h.Cut
 }
 
+func (Handover) outcome() {}
+
 type inheritHold struct {
 	timeout, grace, settle *loop.Timer
 	picture                render.Texture

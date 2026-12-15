@@ -22,6 +22,56 @@ const (
 	AbandonedColour = render.Color(0xff600000)
 )
 
+const LockFadesIn = "the lock fades in over the desktop"
+
+const LockCoversAtOnce = "the lock covers the desktop at once"
+
+const LockFadesOut = "the lock fades out over the desktop"
+
+const LockLeavesAtOnce = "the lock leaves the desktop at once"
+
+type Outcome interface {
+	error
+	outcome()
+}
+
+type LockEdge uint8
+
+const (
+	LockArrives LockEdge = iota
+	LockLeaves
+)
+
+var lockEdgePhrases = [...]struct{ fades, cuts string }{
+	LockArrives: {LockFadesIn, LockCoversAtOnce},
+	LockLeaves:  {LockFadesOut, LockLeavesAtOnce},
+}
+
+var (
+	ErrFadeOutOff  = errors.New("its fade_out animation is off")
+	errNoOutputLit = errors.New("no output is lit")
+	errNoLockShot  = errors.New("no output kept a picture of the lock")
+)
+
+type LockFade struct {
+	Edge LockEdge
+	Cut  error
+}
+
+func (f LockFade) Error() string {
+	phrases := lockEdgePhrases[f.Edge]
+	if f.Cut != nil {
+		return fmt.Sprintf("compositor: %s: %v", phrases.cuts, f.Cut)
+	}
+	return "compositor: " + phrases.fades
+}
+
+func (f LockFade) Unwrap() error {
+	return f.Cut
+}
+
+func (LockFade) outcome() {}
+
 func (c *Compositor) LockChanged() error {
 	if !c.shell.LockConfirmed() {
 		clear(c.blanked)
@@ -148,6 +198,7 @@ func (c *Compositor) fadeLock() error {
 	if len(c.lockSnapshots) == 0 {
 		c.lockFade.Jump(0)
 		c.lockBegins = false
+		c.report(LockFade{Edge: LockLeaves, Cut: c.unlockCut()})
 		return c.endLockWait()
 	}
 	c.beginLockFade()
@@ -160,8 +211,9 @@ func (c *Compositor) awaitLockPictures() error {
 		from = 1
 	}
 	c.lockBegins = false
-	if c.lockFadeCurve(true) == anim.Instant || !c.anyOutputLit() {
+	if cut := c.lockCut(); cut != nil {
 		c.lockFade.Jump(1)
+		c.report(LockFade{Edge: LockArrives, Cut: cut})
 		return c.dropLockSnapshots()
 	}
 	c.lockFade.Jump(from)
@@ -174,6 +226,23 @@ func (c *Compositor) awaitLockPictures() error {
 	}
 	c.lockWait = t
 	return c.lockPictured()
+}
+
+func (c *Compositor) lockCut() error {
+	switch {
+	case c.lockFadeCurve(true) == anim.Instant:
+		return ErrFadeOff
+	case !c.anyOutputLit():
+		return errNoOutputLit
+	}
+	return nil
+}
+
+func (c *Compositor) unlockCut() error {
+	if c.lockFadeCurve(false) == anim.Instant {
+		return ErrFadeOutOff
+	}
+	return errNoLockShot
 }
 
 func (c *Compositor) anyOutputLit() bool {
@@ -231,8 +300,10 @@ func (c *Compositor) startLockFade() error {
 	}
 	c.lockFade.Set(target, dissolveStart(c.lockAsked, c.frameTime), c.lockFadeCurve(locked))
 	if locked {
+		c.report(LockFade{Edge: LockArrives})
 		return c.dropLockSnapshots()
 	}
+	c.report(LockFade{Edge: LockLeaves})
 	return nil
 }
 

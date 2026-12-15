@@ -584,7 +584,12 @@ renderer is pixel-compared against the software renderer by
   unlock dissolves a snapshot of the lock out over the desktop on `fade_out`.
   Both start on the frame that first draws them, or at the request when no
   frame comes within 100 ms (an output asleep). With the animation off, or
-  with no output lit, the lock covers at once.
+  with no output lit, the lock covers at once. Each edge logs its outcome
+  once, as a `compositor.LockFade`: `LockFadesIn` or `LockFadesOut` when its
+  fade starts, `LockCoversAtOnce` or `LockLeavesAtOnce` with the reason it
+  cuts (the animation off, no output lit, no picture of the lock kept). The
+  VM checks wait on those lines, read from the Go source by
+  `wm/nix/lock-log.nix`.
 
 ### Cursor
 

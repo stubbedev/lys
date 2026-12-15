@@ -19,6 +19,7 @@ var (
 
 type lockFadeRig struct {
 	*inputRig
+	said *reports
 }
 
 func lockFades(t *testing.T, d time.Duration) anim.Table {
@@ -37,16 +38,18 @@ func lockFades(t *testing.T, d time.Duration) anim.Table {
 
 func startLockFade(t *testing.T, table anim.Table) *lockFadeRig {
 	t.Helper()
+	said := &reports{}
 	h := StartWith(t, func(cfg *compositor.Config) {
 		cfg.Decor = compositor.PlainDecor()
 		cfg.Animations = table
+		cfg.Report = said.report
 	}, small)
 	c := testclient.Connect(t, h.Socket())
 	seat, in := c.Seat()
 	w := c.Window("win", testclient.Fill(lockDesktop[2], lockDesktop[1], lockDesktop[0]))
 	in.Name(w.Surface, "win")
 	w.AwaitMapped("the window to map")
-	r := &lockFadeRig{inputRig: &inputRig{t: t, h: h, c: c, seat: seat, in: in, w: w}}
+	r := &lockFadeRig{inputRig: &inputRig{t: t, h: h, c: c, seat: seat, in: in, w: w}, said: said}
 	r.h.Eventually("the window faded in", showing(10, 10, lockDesktop))
 	r.h.holdQuiet()
 	return r
@@ -74,6 +77,20 @@ func (r *lockFadeRig) unlock(l *locker) {
 	}
 }
 
+func (r *lockFadeRig) edges(want ...compositor.LockFade) {
+	r.t.Helper()
+	got := r.said.take()
+	if len(got) != len(want) {
+		r.t.Fatalf("the lock's edges reported %q, want %v", got, want)
+	}
+	for i, err := range got {
+		fade, ok := errors.AsType[compositor.LockFade](err)
+		if !ok || fade != want[i] {
+			r.t.Fatalf("the lock's edges reported %q, want %v", got, want)
+		}
+	}
+}
+
 func TestTheLockFadesInOverTheDesktopBeforeItIsConfirmed(t *testing.T) {
 	t.Parallel()
 	r := startLockFade(t, lockFades(t, time.Second))
@@ -92,6 +109,7 @@ func TestTheLockFadesInOverTheDesktopBeforeItIsConfirmed(t *testing.T) {
 	r.h.Advance(500*time.Millisecond + small.Interval())
 	l.seen("locked")
 	r.h.Eventually("the lock opaque", showing(10, 10, lockCover))
+	r.edges(compositor.LockFade{Edge: compositor.LockArrives})
 }
 
 func TestNoInputReachesTheSessionWhileTheLockFadesIn(t *testing.T) {
@@ -113,6 +131,7 @@ func TestNoInputReachesTheSessionWhileTheLockFadesIn(t *testing.T) {
 	if slices.Contains(l.log, "locked") {
 		t.Fatalf("locked was sent mid fade: %v", l.log)
 	}
+	r.edges(compositor.LockFade{Edge: compositor.LockArrives})
 }
 
 func TestTheUnlockFadesASnapshotOfTheLockOutOverTheDesktop(t *testing.T) {
@@ -135,6 +154,7 @@ func TestTheUnlockFadesASnapshotOfTheLockOutOverTheDesktop(t *testing.T) {
 	r.h.Eventually("the snapshot fading after the locker left", halfUnlocked)
 	r.h.Advance(500*time.Millisecond + small.Interval())
 	r.h.Eventually("the desktop back", showing(10, 10, lockDesktop))
+	r.edges(compositor.LockFade{Edge: compositor.LockArrives}, compositor.LockFade{Edge: compositor.LockLeaves})
 }
 
 func TestARelockDuringTheFadeOutStartsWhereItWas(t *testing.T) {
@@ -154,6 +174,8 @@ func TestARelockDuringTheFadeOutStartsWhereItWas(t *testing.T) {
 	r.h.Advance(time.Second + small.Interval())
 	again.seen("locked")
 	r.h.Eventually("the new lock opaque", showing(10, 10, lockCover))
+	arrives := compositor.LockFade{Edge: compositor.LockArrives}
+	r.edges(arrives, compositor.LockFade{Edge: compositor.LockLeaves}, arrives)
 }
 
 func TestWithAnimationsOffTheLockAndUnlockAreInstant(t *testing.T) {
@@ -171,4 +193,5 @@ func TestWithAnimationsOffTheLockAndUnlockAreInstant(t *testing.T) {
 	r.unlock(l)
 	r.h.Advance(2 * small.Interval())
 	r.h.Eventually("the desktop on the next refresh", showing(10, 10, lockDesktop))
+	r.edges(compositor.LockFade{Edge: compositor.LockArrives, Cut: compositor.ErrFadeOff}, compositor.LockFade{Edge: compositor.LockLeaves, Cut: compositor.ErrFadeOutOff})
 }

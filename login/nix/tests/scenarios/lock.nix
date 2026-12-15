@@ -158,6 +158,7 @@
     exec ${sessionAgent}
   '';
 
+  lockLog = import ../../../../wm/nix/lock-log.nix pkgs.lib;
 in {
   name = "lock";
   sessions.${user} = vm.lysWmSession {
@@ -167,8 +168,8 @@ in {
       layout = "de,us";
       options = "grp:caps_toggle";
     };
-    # Long enough that a screendump lands part-way through both of the lock's
-    # edges, and linear so that a frame between them is unmistakably between.
+    # Linear, so that every frame of either of the lock's edges is a blend of
+    # its two ends at one weight.
     config.animations = {
       enabled = true;
       events.fade_in = {
@@ -196,7 +197,10 @@ in {
     };
   };
   script = _: ''
+    import shlex
     import time
+    ${lockLog.python}
+    DESKTOP = (0x${builtins.substring 1 2 desktopColour}, 0x${builtins.substring 3 2 desktopColour}, 0x${builtins.substring 5 2 desktopColour})
 
     def lock_log():
         return machine.succeed("cat /tmp/lys-login/lock.err")
@@ -236,38 +240,77 @@ in {
         picked = [(x, y) for y in range(0, a.height, step) for x in range(0, a.width, step)]
         return sum(a.pixel(x, y) != b.pixel(x, y) for x, y in picked) / len(picked)
 
-    def dissolve(what, trigger, settled, after=0, timeout=60):
-        """Dump frames across an edge and insist one of them is neither end."""
+    def blend(frame, before, after, step=8):
+        """How far frame is from before to after, and the share of what the edge changes that no single weight explains."""
+        changed = []
+        for y in range(0, frame.height, step):
+            for x in range(0, frame.width, step):
+                b, a = before.pixel(x, y), after.pixel(x, y)
+                span = tuple(ai - bi for ai, bi in zip(a, b))
+                reach = sum(c * c for c in span)
+                if reach >= 48 * 48:
+                    changed.append((b, span, reach, frame.pixel(x, y)))
+        weights = sorted(sum((fi - bi) * si for fi, bi, si in zip(f, b, span)) / reach for b, span, reach, f in changed)
+        weight = weights[len(weights) // 2]
+        stray = sum(max(abs(fi - (bi + weight * si)) for fi, bi, si in zip(f, b, span)) > 24 for b, span, reach, f in changed)
+        return weight, stray / len(changed)
+
+    def since(cursor):
+        return f"journalctl --after-cursor={shlex.quote(cursor)} -o cat --no-pager"
+
+    def journal_cursor():
+        return machine.succeed("journalctl -q -n 1 --show-cursor -o cat").strip().splitlines()[-1].removeprefix("-- cursor: ")
+
+    def dissolve(what, trigger, settled, fades, cuts, timeout=60):
+        """Dump frames across an edge lys-wm says it fades, and insist each is a blend of its two ends that never steps back."""
         slug = "".join(c if c.isalnum() else "-" for c in what)
         before = Screendump(machine, f"lock-{slug}-before")
+        cursor = journal_cursor()
         trigger()
         end, frames = time.monotonic() + timeout, []
         while True:
-            frames.append(Screendump(machine, f"lock-{slug}-{len(frames)}"))
-            if settled():
+            frame = Screendump(machine, f"lock-{slug}-{len(frames)}")
+            frames.append(frame)
+            if settled(frame):
                 break
             if time.monotonic() >= end:
                 raise Exception(f"{what}: the screen never settled, {len(frames)} screendumps after it began")
             time.sleep(0.05)
-        # The edge can begin after what the settle check waits for: the lock's
-        # own process exits before the compositor draws the frame it fades out,
-        # so keep dumping past it or the fade is never in the sequence at all.
-        for _ in range(after):
-            frames.append(Screendump(machine, f"lock-{slug}-{len(frames)}"))
-        after_frame = frames[-1]
-        ends = differing(before, after_frame)
+        machine.wait_until_succeeds(f"{since(cursor)} | grep -qF -e {shlex.quote(fades)} -e {shlex.quote(cuts)}", timeout=30)
+        said = machine.succeed(since(cursor)).splitlines()
+        cut = [line for line in said if cuts in line]
+        if cut:
+            raise Exception(f"{what}: lys-wm cut instead of fading:\n" + "\n".join(cut))
+        if not any(fades in line for line in said):
+            raise Exception(f"{what}: lys-wm did not say {fades!r}")
+        after = frames[-1]
+        ends = differing(before, after)
         if ends < 0.5:
             raise Exception(f"{what}: the frame before it and the one it settles on differ over only {ends:.0%} of the screen, so no check of the fade between them could mean anything")
-        between = [i for i, f in enumerate(frames[:-1]) if differing(f, before) > 0.2 and differing(f, after_frame) > 0.2]
-        if not between:
-            raise Exception(f"{what}: nothing of {len(frames)} screendumps is between the frame before it and the one it settles on, so it cuts")
-        print(f"{what}: {len(frames)} screendumps, {len(between)} of them between the two frames")
+        shown = [blend(f, before, after) for f in frames]
+        strays = [(i, f"{off:.0%}") for i, (_, off) in enumerate(shown) if off > 0.15]
+        if strays:
+            raise Exception(f"{what}: screendumps {strays[:8]} are no blend of the frame before it and the one it settles on")
+        weights = [round(w, 2) for w, _ in shown]
+        back = [i for i in range(1, len(weights)) if weights[i] < weights[i - 1] - 0.05]
+        if back:
+            raise Exception(f"{what}: screendumps {back[:8]} step back toward the frame before it: {weights}")
+        between = sum(1 for w in weights if 0.05 < w < 0.95)
+        print(f"{what}: {len(frames)} screendumps, {between} of them between the two frames, the worst {max(off for _, off in shown):.0%} no blend")
 
-    def locked_yet():
+    def locked_yet(_):
         return machine.execute("grep -q 'lock: session locked' /tmp/lys-login/lock.err 2>/dev/null")[0] == 0
 
-    def unlocked():
-        return machine.execute("test -e /tmp/lys-login/lock.rc")[0] == 0
+    def desktop_shown(frame, step=8):
+        picked = [(x, y) for y in range(0, frame.height, step) for x in range(0, frame.width, step)]
+        return sum(max(abs(c - d) for c, d in zip(frame.pixel(x, y), DESKTOP)) <= 4 for x, y in picked) / len(picked) > 0.98
+
+    def await_desktop():
+        end = time.monotonic() + 60
+        while not desktop_shown(Screendump(machine, "lock-desktop")):
+            if time.monotonic() >= end:
+                raise Exception("the desktop's colour never filled the screen before the lock")
+            time.sleep(0.2)
 
     def await_unlocked(what):
         machine.wait_until_succeeds("test -e /tmp/lys-login/lock.rc", timeout=60)
@@ -283,7 +326,8 @@ in {
     machine.wait_until_succeeds("test -e /tmp/lys-login/session-ready", timeout=90)
     machine.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) busctl --user status org.mpris.MediaPlayer2.fake'", timeout=30)
 
-    dissolve("the lock's arrival", start_lock, locked_yet)
+    await_desktop()
+    dissolve("the lock's arrival", start_lock, locked_yet, LOCK_FADES_IN, LOCK_COVERS_AT_ONCE)
     locked()
     machine.screenshot("lock-01-locked")
     await_lock_log('lock: now playing from "org.mpris.MediaPlayer2.fake"', "the player")
@@ -299,13 +343,13 @@ in {
     machine.fail("test -e /tmp/lys-login/lock.rc")
     machine.screenshot("lock-03-no-match")
 
-    dissolve("the unlock", lambda: scan("verify-match"), unlocked, after=10)
+    dissolve("the unlock", lambda: scan("verify-match"), desktop_shown, LOCK_FADES_OUT, LOCK_LEAVES_AT_ONCE)
     await_unlocked("the fingerprint match")
     await_fprintd(["scan verify-match", "stop", "release"], "the match's stop and release")
     if "lock: authentication succeeded" in lock_log():
         raise Exception("the match ran a password conversation:\n" + lock_log())
 
-    dissolve("the second lock", start_lock, locked_yet)
+    dissolve("the second lock", start_lock, locked_yet, LOCK_FADES_IN, LOCK_COVERS_AT_ONCE)
     locked()
     machine.send_chars("${password}\n")
     await_unlocked("the password")
