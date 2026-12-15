@@ -260,6 +260,8 @@ settings-launcher-search-quicklinks = Ligações rápidas
 
 settings-launcher-search-snippets = Excertos
     .description = Texto a copiar pelo nome ou palavra-chave
+settings-launcher-search-aliases = Aliases
+settings-launcher-search-favourites = Favoritos
 
 settings-launcher-search-contacts = Livro de endereços
     .description = A pasta vCard e o livro CardDAV que a fonte Contactos pesquisa e de onde as notificações de correio novo tiram o nome do remetente
@@ -278,6 +280,7 @@ settings-launcher-contacts-carddav-password = Palavra-passe CardDAV
 
 enum-launcher-search-provider-apps = Aplicações
 enum-launcher-search-provider-windows = Janelas abertas
+enum-launcher-search-provider-window-positions = Posições de janela
 enum-launcher-search-provider-workspaces = Áreas de trabalho
 enum-launcher-search-provider-keybindings = Atalhos de teclado
 enum-launcher-search-provider-compositor = Comandos do compositor
@@ -319,6 +322,7 @@ enum-launcher-search-provider-timestamps = Marcas temporais
 enum-launcher-search-provider-colors = Cores
 enum-launcher-search-provider-text-transforms = Transformações de texto
 enum-launcher-search-provider-timers = Temporizadores e lembretes
+enum-launcher-search-provider-notes = Notas
 enum-launcher-search-provider-calculator-history = Histórico da calculadora
 enum-launcher-search-provider-media = Controlos multimédia
 enum-launcher-search-provider-capture = Capturas de ecrã e gravação
@@ -400,3 +404,5 @@ settings-launcher-quicklink-url-placeholder-query = As palavras escritas depois 
 settings-launcher-snippet-name = Nome
 settings-launcher-snippet-text = Texto
 settings-launcher-snippet-keyword = Palavra-chave
+settings-launcher-alias-alias = Alias
+settings-launcher-alias-row = Linha

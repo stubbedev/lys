@@ -268,6 +268,23 @@ type LauncherSearchConfig struct {
 	// The address book the Contacts source searches and new-mail
 	// notifications name senders from.
 	Contacts LauncherContactsConfig `cfg:"contacts"`
+	// Words that put a row first when typed exactly, each set from the
+	// row's actions panel (**Set Alias…**).
+	Aliases []LauncherAlias `cfg:"aliases"`
+	// Rows listed first, in this order, before anything is typed, each
+	// pinned from the row's actions panel (**Add to Favourites**), as
+	// `<source>/<row>`.
+	Favourites []string `cfg:"favourites"`
+}
+
+// LauncherAlias is a [launcher] schema type.
+//
+// A word that puts a row of the search panel first.
+type LauncherAlias struct {
+	// What is typed.
+	Alias string `cfg:"alias"`
+	// The row it puts first, as `<source>/<row>`.
+	Row string `cfg:"row"`
 }
 
 // LauncherContactsConfig is a [launcher] schema type.
@@ -326,6 +343,8 @@ const (
 	SearchApps LauncherSearchProvider = "apps"
 	// Open windows to jump to, move, float, fullscreen, minimize and restore.
 	SearchWindows LauncherSearchProvider = "windows"
+	// Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout.
+	SearchWindowPositions LauncherSearchProvider = "window-positions"
 	// Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named.
 	SearchWorkspaces LauncherSearchProvider = "workspaces"
 	// The compositor's keybindings, found by chord or action: Enter runs the action.
@@ -414,8 +433,10 @@ const (
 	SearchColors LauncherSearchProvider = "colors"
 	// Case, JSON and line transforms of the query or the clipboard's newest text.
 	SearchTextTransforms LauncherSearchProvider = "text-transforms"
-	// `timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel.
+	// `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart.
 	SearchTimers LauncherSearchProvider = "timers"
+	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.
+	SearchNotes LauncherSearchProvider = "notes"
 	// The calculator's answers copied or pasted, to copy again or calculate on.
 	SearchCalculatorHistory LauncherSearchProvider = "calculator-history"
 	// Play, pause and skip on the active media player.
@@ -613,14 +634,14 @@ var (
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
-	SearchApps, SearchWindows, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
+	SearchApps, SearchWindows, SearchWindowPositions, SearchWorkspaces, SearchFiles, SearchContacts, SearchMail, SearchCalendar, SearchCalculator, SearchWeather, SearchWorldClock,
 	SearchSystem, SearchSystemInfo, SearchCompositor, SearchKeybindings, SearchSettings,
 	SearchClipboard, SearchEmoji, SearchCharacters, SearchVault, SearchPasswords, SearchVerificationCodes, SearchPasswordGenerator, SearchBitwardenSend,
 	SearchLinks, SearchBookmarks, SearchVisited, SearchBrowserTabs, SearchToggles,
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
-	SearchTextTransforms, SearchTimers, SearchCalculatorHistory,
+	SearchTextTransforms, SearchTimers, SearchNotes, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 
@@ -703,6 +724,8 @@ func DefaultsLauncher() LauncherConfig {
 			FileExclude:   []string{},
 			Quicklinks:    []LauncherQuicklink{},
 			Snippets:      []LauncherSnippet{},
+			Aliases:       []LauncherAlias{},
+			Favourites:    []string{},
 		},
 	}
 }

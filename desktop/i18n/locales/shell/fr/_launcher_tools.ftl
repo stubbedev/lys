@@ -36,6 +36,7 @@ launcher-timer-start-timer = Lancer un minuteur de { $span }
 launcher-timer-start-stopwatch = Lancer un chronomètre
 launcher-timer-remind-in = Me rappeler dans { $span }
 launcher-timer-remind-at = Me rappeler à { $time }
+launcher-timer-remind-on = Me le rappeler { $time }
 launcher-timer-kind-timer = Minuteur
 launcher-timer-kind-reminder = Rappel
 launcher-timer-kind-stopwatch = Chronomètre

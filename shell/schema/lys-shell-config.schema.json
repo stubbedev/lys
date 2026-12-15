@@ -450,6 +450,12 @@
       },
       "type": "array"
     },
+    "Array_of_LauncherAlias": {
+      "items": {
+        "$ref": "#/$defs/LauncherAlias"
+      },
+      "type": "array"
+    },
     "Array_of_LauncherDrunField": {
       "items": {
         "$ref": "#/$defs/LauncherDrunField"
@@ -4017,6 +4023,22 @@
         }
       ]
     },
+    "LauncherAlias": {
+      "description": "A word that puts a row of the search panel first.",
+      "properties": {
+        "alias": {
+          "default": "",
+          "description": "What is typed.",
+          "type": "string"
+        },
+        "row": {
+          "default": "",
+          "description": "The row it puts first, as `<source>/<row>`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "LauncherCase": {
       "description": "Case handling (collapses rofi `-case-sensitive`/`-case-smart`).",
       "oneOf": [
@@ -4242,6 +4264,7 @@
         "search": {
           "$ref": "#/$defs/LauncherSearchConfig",
           "default": {
+            "aliases": [],
             "commands-dir": "",
             "contacts": {
               "carddav-password": "",
@@ -4253,12 +4276,14 @@
             "fallbacks": [
               "web"
             ],
+            "favourites": [],
             "file-exclude": [],
             "file-roots": [],
             "previews": true,
             "providers": [
               "apps",
               "windows",
+              "window-positions",
               "workspaces",
               "files",
               "contacts",
@@ -4309,6 +4334,7 @@
               "colors",
               "text-transforms",
               "timers",
+              "notes",
               "calculator-history",
               "media",
               "capture",
@@ -4800,6 +4826,11 @@
     "LauncherSearchConfig": {
       "description": "The search panel: one ranked list over apps, windows, files and more.",
       "properties": {
+        "aliases": {
+          "$ref": "#/$defs/Array_of_LauncherAlias",
+          "default": [],
+          "description": "Words that put a row first when typed exactly, each set from the\nrow's actions panel (**Set Alias…**)."
+        },
         "commands-dir": {
           "$ref": "#/$defs/Directory",
           "default": "",
@@ -4827,6 +4858,11 @@
           ],
           "description": "What the list ends with to search elsewhere, in this order: every\none when nothing else matches or the query is long, else the first."
         },
+        "favourites": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "Rows listed first, in this order, before anything is typed, each\npinned from the row's actions panel (**Add to Favourites**), as\n`<source>/<row>`."
+        },
         "file-exclude": {
           "$ref": "#/$defs/Array_of_string",
           "default": [],
@@ -4847,6 +4883,7 @@
           "default": [
             "apps",
             "windows",
+            "window-positions",
             "workspaces",
             "files",
             "contacts",
@@ -4897,6 +4934,7 @@
             "colors",
             "text-transforms",
             "timers",
+            "notes",
             "calculator-history",
             "media",
             "capture",
@@ -4943,6 +4981,11 @@
         {
           "const": "windows",
           "description": "Open windows to jump to, move, float, fullscreen, minimize and restore.",
+          "type": "string"
+        },
+        {
+          "const": "window-positions",
+          "description": "Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout.",
           "type": "string"
         },
         {
@@ -5192,7 +5235,12 @@
         },
         {
           "const": "timers",
-          "description": "`timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel.",
+          "description": "`timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart.",
+          "type": "string"
+        },
+        {
+          "const": "notes",
+          "description": "Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.",
           "type": "string"
         },
         {
@@ -12225,6 +12273,7 @@
         },
         "scripts": {},
         "search": {
+          "aliases": [],
           "commands-dir": "",
           "contacts": {
             "carddav-password": "",
@@ -12236,12 +12285,14 @@
           "fallbacks": [
             "web"
           ],
+          "favourites": [],
           "file-exclude": [],
           "file-roots": [],
           "previews": true,
           "providers": [
             "apps",
             "windows",
+            "window-positions",
             "workspaces",
             "files",
             "contacts",
@@ -12292,6 +12343,7 @@
             "colors",
             "text-transforms",
             "timers",
+            "notes",
             "calculator-history",
             "media",
             "capture",

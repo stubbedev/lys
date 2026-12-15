@@ -260,6 +260,8 @@ settings-launcher-search-quicklinks = Snelkoppelingen
 
 settings-launcher-search-snippets = Fragmenten
     .description = Tekst om op naam of trefwoord te kopiëren
+settings-launcher-search-aliases = Aliassen
+settings-launcher-search-favourites = Favorieten
 
 settings-launcher-search-contacts = Adresboek
     .description = De vCard-map en het CardDAV-adresboek die de bron Contacten doorzoekt en waaruit meldingen van nieuwe e-mail de naam van de afzender halen
@@ -278,6 +280,7 @@ settings-launcher-contacts-carddav-password = CardDAV-wachtwoord
 
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters
+enum-launcher-search-provider-window-positions = Vensterposities
 enum-launcher-search-provider-workspaces = Werkbladen
 enum-launcher-search-provider-keybindings = Sneltoetsen
 enum-launcher-search-provider-compositor = Compositoropdrachten
@@ -319,6 +322,7 @@ enum-launcher-search-provider-timestamps = Tijdstempels
 enum-launcher-search-provider-colors = Kleuren
 enum-launcher-search-provider-text-transforms = Teksttransformaties
 enum-launcher-search-provider-timers = Timers en herinneringen
+enum-launcher-search-provider-notes = Notities
 enum-launcher-search-provider-calculator-history = Rekenmachinegeschiedenis
 enum-launcher-search-provider-media = Mediabediening
 enum-launcher-search-provider-capture = Schermafdrukken en opnemen
@@ -400,3 +404,5 @@ settings-launcher-quicklink-url-placeholder-query = De woorden getypt na het tre
 settings-launcher-snippet-name = Naam
 settings-launcher-snippet-text = Tekst
 settings-launcher-snippet-keyword = Trefwoord
+settings-launcher-alias-alias = Alias
+settings-launcher-alias-row = Rij

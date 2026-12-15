@@ -7,6 +7,7 @@ package timers
 
 import (
 	"cmp"
+	"log"
 	"slices"
 	"sync"
 	"time"
@@ -54,17 +55,27 @@ type Clock interface {
 // Notifier posts the notification a run ends in.
 type Notifier interface {
 	Notify(summary, body string)
+	// Remind posts a reminder's notification with Done and Snooze:
+	// snooze runs when Snooze is pressed.
+	Remind(summary, body string, snooze func())
 }
+
+// SnoozeLength is how long Snooze puts a reminder off.
+const SnoozeLength = 10 * time.Minute
 
 // Service holds the runs.
 type Service struct {
 	clock  Clock
 	notify Notifier
+	store  ReminderStore
 
 	mu      sync.Mutex
 	last    ID
 	running map[ID]*run
 	changes *feed.Tick
+	// saving orders the saves of the reminders, each of the runs as they
+	// are when it writes.
+	saving sync.Mutex
 }
 
 type run struct {
@@ -72,9 +83,25 @@ type run struct {
 	stop func() bool
 }
 
-// New is a service timing by clock and notifying through notify.
-func New(clock Clock, notify Notifier) *Service {
-	return &Service{clock: clock, notify: notify, running: map[ID]*run{}, changes: feed.NewTick()}
+// New is a service timing by clock and notifying through notify, its
+// reminders kept in store (nil keeps none past the shell's lifetime):
+// those it holds start again, and one whose time passed while the shell
+// was not running fires at once.
+func New(clock Clock, notify Notifier, store ReminderStore) *Service {
+	s := &Service{clock: clock, notify: notify, store: store, running: map[ID]*run{}, changes: feed.NewTick()}
+	if store == nil {
+		return s
+	}
+	saved, err := store.Load()
+	if err != nil {
+		log.Printf("timers: the saved reminders are not restored, and none are saved: %v", err)
+		s.store = nil
+		return s
+	}
+	for _, r := range saved {
+		s.arm(Run{Kind: KindReminder, Label: r.Label, Started: r.Started, Ends: r.At})
+	}
+	return s
 }
 
 // StartTimer starts a timer of length d, labelled label ("" for none).
@@ -94,6 +121,13 @@ func (s *Service) StartStopwatch(label string) Run {
 }
 
 func (s *Service) start(r Run) Run {
+	r = s.arm(r)
+	s.changed(r.Kind)
+	return r
+}
+
+// arm adds r to the runs, numbered, and arms its end.
+func (s *Service) arm(r Run) Run {
 	s.mu.Lock()
 	s.last++
 	r.ID = s.last
@@ -103,17 +137,55 @@ func (s *Service) start(r Run) Run {
 		entry.stop = s.clock.At(r.Ends, func() { s.fire(r.ID) })
 	}
 	s.mu.Unlock()
-	feed.Notify(s.changes)
 	return r
 }
 
-// fire ends run id with its notification, unless it was cancelled.
+// changed tells the runs' watchers, and saves the reminders after one
+// of them started or ended.
+func (s *Service) changed(k Kind) {
+	if k == KindReminder {
+		s.save()
+	}
+	feed.Notify(s.changes)
+}
+
+// save writes the reminders running to the store, logging a failure:
+// they still fire while the shell runs.
+func (s *Service) save() {
+	if s.store == nil {
+		return
+	}
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	if err := s.store.Save(s.reminders()); err != nil {
+		log.Printf("timers: %v", err)
+	}
+}
+
+// reminders are the reminders running, soonest first.
+func (s *Service) reminders() []SavedReminder {
+	var out []SavedReminder
+	for _, r := range s.Running() {
+		if r.Kind == KindReminder {
+			out = append(out, SavedReminder{Label: r.Label, Started: r.Started, At: r.Ends})
+		}
+	}
+	return out
+}
+
+// fire ends run id with its notification, unless it was cancelled; a
+// reminder's offers Snooze.
 func (s *Service) fire(id ID) {
 	r, ok := s.take(id)
 	if !ok {
 		return
 	}
 	summary, body := endedText(r.Run, s.clock.Now())
+	if r.Kind == KindReminder {
+		label := r.Label
+		s.notify.Remind(summary, body, func() { s.StartReminder(s.clock.Now().Add(SnoozeLength), label) })
+		return
+	}
 	s.notify.Notify(summary, body)
 }
 
@@ -124,7 +196,7 @@ func (s *Service) take(id ID) (*run, bool) {
 	delete(s.running, id)
 	s.mu.Unlock()
 	if ok {
-		feed.Notify(s.changes)
+		s.changed(r.Kind)
 	}
 	return r, ok
 }

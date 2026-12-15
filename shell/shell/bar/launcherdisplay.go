@@ -101,13 +101,30 @@ func (a launcherAppearance) Styling() config.StylingConfig { return a.current().
 
 func (a launcherAppearance) Themes() []config.ThemeEntry { return a.themes() }
 
-// Write queues every write and waits until each is saved or refused.
+// Write implements search.Appearance through writeConfig.
 func (a launcherAppearance) Write(ctx context.Context, writes []config.Write) error {
+	return writeConfig(ctx, a.set, writes)
+}
+
+// launcherConfig is the config service's writes as the launcher's
+// aliases and favourites are saved through them.
+type launcherConfig struct {
+	set func(path string, value any, done func(error))
+}
+
+// Write implements search.ConfigWriter through writeConfig.
+func (c launcherConfig) Write(ctx context.Context, writes []config.Write) error {
+	return writeConfig(ctx, c.set, writes)
+}
+
+// writeConfig queues every write through set and waits until each is
+// saved or refused, at most launcherLoopTimeout.
+func writeConfig(ctx context.Context, set func(path string, value any, done func(error)), writes []config.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, launcherLoopTimeout)
 	defer cancel()
 	saved := make(chan error, len(writes))
 	for _, w := range writes {
-		a.set(w.Path, w.Value, func(err error) { saved <- err })
+		set(w.Path, w.Value, func(err error) { saved <- err })
 	}
 	errs := make([]error, 0, len(writes))
 	for range writes {

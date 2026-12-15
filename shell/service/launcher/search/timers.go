@@ -51,11 +51,21 @@ func NewTimerAnswer(t Timers, now func() time.Time) *TimerAnswer {
 func (*TimerAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
 
 // startRun is an answer's data: the run to start, ending after length
-// or at the time of day, labelled label.
+// or at the time of day, or at at for a reminder on a day named,
+// labelled label.
 type startRun struct {
 	kind  timers.Kind
 	span  span
+	at    time.Time
 	label string
+}
+
+// end is when a reminder started at now fires.
+func (r startRun) end(now time.Time) time.Time {
+	if !r.at.IsZero() {
+		return r.at
+	}
+	return r.span.End(now)
 }
 
 // Answer implements Answerer.
@@ -73,15 +83,87 @@ func (a *TimerAnswer) Answer(query string) []Entry {
 		return []Entry{a.entry(run, i18n.T("launcher-timer-start-timer", i18n.Str("span", length)))}
 	}
 	if rest, ok := typedArg(query, remindWord); ok && rest != "" {
-		when, label, _ := strings.Cut(rest, " ")
-		s, ok := reminderSpan(when)
+		return a.reminder(rest)
+	}
+	return nil
+}
+
+// reminder answers what follows `remind `: a length or a time of day, or
+// a day and a time of day on it, then the label.
+func (a *TimerAnswer) reminder(rest string) []Entry {
+	when, label, _ := strings.Cut(rest, " ")
+	if day, ok := parseReminderDay(when); ok {
+		clockText, dayLabel, _ := strings.Cut(strings.TrimSpace(label), " ")
+		clock, ok := parseTimeOfDay(clockText)
 		if !ok {
 			return nil
 		}
-		run := startRun{kind: timers.KindReminder, span: s, label: strings.TrimSpace(label)}
-		return []Entry{a.entry(run, s.title("launcher-timer-remind-in", "launcher-timer-remind-at"))}
+		at, ok := day.at(clock, a.now())
+		if !ok {
+			return nil
+		}
+		run := startRun{kind: timers.KindReminder, at: at, label: strings.TrimSpace(dayLabel)}
+		return []Entry{a.entry(run, i18n.T("launcher-timer-remind-on", i18n.Str("time", i18n.Shell().DateTime(at))))}
 	}
-	return nil
+	s, ok := reminderSpan(when)
+	if !ok {
+		return nil
+	}
+	run := startRun{kind: timers.KindReminder, span: s, label: strings.TrimSpace(label)}
+	return []Entry{a.entry(run, s.title("launcher-timer-remind-in", "launcher-timer-remind-at"))}
+}
+
+// reminderDay is the day a reminder's time of day falls on, as typed:
+// today, tomorrow, or the next of a weekday.
+type reminderDay struct {
+	// after is how many days after today it falls; for a weekday, the
+	// weekday instead.
+	after   int
+	weekday time.Weekday
+	named   bool
+}
+
+// The words naming a reminder's day.
+const (
+	dayToday    = "today"
+	dayTomorrow = "tomorrow"
+)
+
+// weekdayWords name each weekday, in full or by its first three letters.
+var weekdayWords = map[string]time.Weekday{
+	"sunday": time.Sunday, "monday": time.Monday, "tuesday": time.Tuesday, "wednesday": time.Wednesday,
+	"thursday": time.Thursday, "friday": time.Friday, "saturday": time.Saturday,
+	"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
+	"thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday,
+}
+
+// parseReminderDay reads word as a reminder's day.
+func parseReminderDay(word string) (reminderDay, bool) {
+	word = strings.ToLower(word)
+	switch word {
+	case dayToday:
+		return reminderDay{}, true
+	case dayTomorrow:
+		return reminderDay{after: 1}, true
+	}
+	wd, ok := weekdayWords[word]
+	return reminderDay{weekday: wd, named: true}, ok
+}
+
+// at is when clock falls on the day, read at now in now's location: a
+// weekday's next one still ahead, false for a time today already
+// passed.
+func (d reminderDay) at(clock timeOfDay, now time.Time) (time.Time, bool) {
+	y, mo, day := now.Date()
+	after := d.after
+	if d.named {
+		after = (int(d.weekday) - int(now.Weekday()) + 7) % 7
+	}
+	at := time.Date(y, mo, day+after, clock.hour, clock.minute, 0, 0, now.Location())
+	if d.named && !at.After(now) {
+		at = at.AddDate(0, 0, 7)
+	}
+	return at, at.After(now)
 }
 
 // reminderSpan reads a reminder's 24-hour time of day, or a length.
@@ -108,7 +190,7 @@ func (a *TimerAnswer) Actions(e Entry) []Action {
 		case timers.KindStopwatch:
 			a.timers.StartStopwatch(d.label)
 		case timers.KindReminder:
-			a.timers.StartReminder(d.span.End(a.now()), d.label)
+			a.timers.StartReminder(d.end(a.now()), d.label)
 		case timers.KindTimer:
 			a.timers.StartTimer(d.span.length, d.label)
 		}
@@ -157,7 +239,7 @@ func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
 		case timers.KindStopwatch:
 			subtitle = i18n.T("launcher-timer-running-for", i18n.Str("time", timers.FormatDuration(timers.Elapsed(run, now))))
 		case timers.KindReminder:
-			subtitle = i18n.T("launcher-timer-reminds-at", i18n.Str("time", i18n.Shell().Time(run.Ends.In(now.Location()))))
+			subtitle = i18n.T("launcher-timer-reminds-at", i18n.Str("time", reminderTime(run.Ends.In(now.Location()), now)))
 		case timers.KindTimer:
 			subtitle = i18n.T("launcher-timer-left", i18n.Str("time", timers.FormatDuration(timers.Left(run, now))))
 		}
@@ -167,6 +249,15 @@ func (r *RunningTimers) Load(_ context.Context, publish func([]Entry)) {
 		})
 	}
 	publish(out)
+}
+
+// reminderTime is when a reminder fires, as its row says it: the time
+// of day today, else the day and time.
+func reminderTime(at, now time.Time) string {
+	if y, m, d := at.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
+		return i18n.Shell().Time(at)
+	}
+	return i18n.Shell().DateTime(at)
 }
 
 // errRunGone is a run that ended or was cancelled since it was listed.

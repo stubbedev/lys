@@ -91,6 +91,30 @@ func TestTimersStartWhenChosen(t *testing.T) {
 	}
 }
 
+func TestARemindersDayIsNamedBeforeItsTime(t *testing.T) {
+	if r := startedBy(t, "remind tomorrow 9:00 call bank"); r.Kind != timers.KindReminder || r.Label != "call bank" || !r.Ends.Equal(time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)) {
+		t.Errorf("remind tomorrow 9:00 call bank started %+v", r)
+	}
+	if r := startedBy(t, "remind Today 23:30"); r.Label != "" || !r.Ends.Equal(time.Date(2026, 3, 1, 23, 30, 0, 0, time.UTC)) {
+		t.Errorf("remind today 23:30 started %+v", r)
+	}
+	if r := startedBy(t, "remind fri 8:15 standup"); !r.Ends.Equal(time.Date(2026, 3, 6, 8, 15, 0, 0, time.UTC)) {
+		t.Errorf("remind fri 8:15 started %+v, want the coming Friday", r)
+	}
+	if r := startedBy(t, "remind sunday 08:00 run"); !r.Ends.Equal(time.Date(2026, 3, 8, 8, 0, 0, 0, time.UTC)) {
+		t.Errorf("remind sunday 08:00 on a Sunday past 08:00 reminds %v, want next Sunday", r.Ends)
+	}
+}
+
+func TestARemindersDayWithoutATimeOrPastStartsNothing(t *testing.T) {
+	a := NewTimerAnswer(&fakeTimers{}, func() time.Time { return timerClock })
+	for _, q := range []string{"remind tomorrow", "remind tomorrow call", "remind tomorrow 25:00", "remind today 08:00 run", "remind someday 9:00"} {
+		if rows := a.Answer(q); rows != nil {
+			t.Errorf("%q answered %q", q, answerTitles(rows))
+		}
+	}
+}
+
 func TestWhatIsNoTimerStartsNothing(t *testing.T) {
 	a := NewTimerAnswer(&fakeTimers{}, func() time.Time { return timerClock })
 	for _, q := range []string{"timer", "timer tea", "timer 0m", "remind", "remind noon call", "remind 25:00", "timers 10m", "stopwatches"} {

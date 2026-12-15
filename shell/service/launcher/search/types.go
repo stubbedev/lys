@@ -23,10 +23,14 @@ type Section uint8
 // The sections. Their order breaks ties between sections of equal rank.
 const (
 	SectionAnswer Section = iota
+	// SectionFavourites leads an empty query: the rows pinned, in their
+	// order.
+	SectionFavourites
 	// SectionRecent is what an empty query shows: what gets used.
 	SectionRecent
 	SectionApps
 	SectionWindows
+	SectionPositions
 	SectionWorkspaces
 	SectionCommands
 	SectionAudio
@@ -35,6 +39,7 @@ const (
 	SectionNotifications
 	SectionTray
 	SectionTimers
+	SectionNotes
 	SectionCalendar
 	SectionDrives
 	SectionCaptures
@@ -62,11 +67,11 @@ const (
 )
 
 var sectionKeys = [sectionCount]string{
-	SectionAnswer: "launcher-section-answer", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
-	SectionWindows: "launcher-section-windows", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
+	SectionAnswer: "launcher-section-answer", SectionFavourites: "launcher-section-favourites", SectionRecent: "launcher-section-recent", SectionApps: "launcher-section-apps",
+	SectionWindows: "launcher-section-windows", SectionPositions: "launcher-section-positions", SectionWorkspaces: "launcher-section-workspaces", SectionCommands: "launcher-section-commands",
 	SectionAudio: "launcher-section-audio", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
 	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
-	SectionTimers: "launcher-section-timers", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
+	SectionTimers: "launcher-section-timers", SectionNotes: "launcher-section-notes", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
 	SectionCaptures: "launcher-section-captures", SectionServices: "launcher-section-services", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
@@ -77,7 +82,7 @@ var sectionKeys = [sectionCount]string{
 // sectionCaps bound what a section shows, whichever providers fill it; a
 // section without one is bound only by flatRowCap.
 var sectionCaps = [sectionCount]int{
-	SectionApps: 6, SectionWindows: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
+	SectionApps: 6, SectionWindows: 5, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
 	SectionPasswords: 5, SectionTabs: 6,
 }
@@ -461,6 +466,9 @@ type Level struct {
 	// Scopes narrow the level's search to one source each: a leading
 	// `/word` naming it, or Ctrl+1…9 for the first nine.
 	Scopes []Scope
+	// Shortcuts are the rows the user named, by the sources of Scopes:
+	// their aliases and the favourites; nil names none.
+	Shortcuts *Shortcuts
 }
 
 // Scope is one source the search can be narrowed to: its name in

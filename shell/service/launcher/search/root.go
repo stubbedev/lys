@@ -93,6 +93,8 @@ type Deps struct {
 	// Timers runs the timers, stopwatches and reminders; nil offers
 	// none.
 	Timers Timers
+	// Notes keeps the Markdown notes; nil offers none.
+	Notes NoteStore
 	// Calendar is the configured calendars' events; nil offers none.
 	Calendar CalendarEvents
 	// Captures is where screenshots and recordings are saved; no
@@ -130,6 +132,9 @@ type Deps struct {
 	// Bitwarden Send draw on; a nil Secrets offers none of them, nor the
 	// keyring's passwords.
 	Bitwarden BitwardenDeps
+	// Config saves the aliases and favourites set from a row's actions
+	// panel; nil offers none to set.
+	Config ConfigWriter
 	// ApplicationDirs are the applications directories the apps source
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
@@ -203,6 +208,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchTimers) && d.Timers != nil {
 		r.add(config.SearchTimers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
 	}
+	if has(config.SearchNotes) && d.Notes != nil {
+		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env))
+	}
 	var send SendByMail
 	if has(config.SearchMail) && d.Mail != nil {
 		send = NewSendByMail(*d.Mail)
@@ -230,6 +238,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		})
 	}
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Compositor.Windows) })
+	if has(config.SearchWindowPositions) && d.Compositor.Positions != nil {
+		r.add(config.SearchWindowPositions, NewWindowPositions(d.Compositor.Positions))
+	}
 	add(config.SearchWorkspaces, func() Provider { return NewWorkspaces(d.Compositor.Workspaces) })
 	add(config.SearchKeybindings, func() Provider { return NewKeybindings(d.Compositor.Keybindings) })
 	add(config.SearchCompositor, func() Provider { return NewCompositorCommands(d.Compositor.Commands) })
@@ -391,6 +402,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.level.Providers = append(r.level.Providers, pickers)
 	}
 	r.level.Scopes = r.scopes(cfg.Providers)
+	r.level.Shortcuts = NewShortcuts(cfg.Aliases, cfg.Favourites, d.Config)
 	if has(config.SearchWeb) {
 		fc := FallbacksConfig{
 			Env: d.Env, Order: cfg.Fallbacks, Web: NewWeb(cfg.WebEngine, cfg.WebURL), Quicklinks: cfg.Quicklinks,

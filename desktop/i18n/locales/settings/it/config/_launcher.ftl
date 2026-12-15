@@ -268,6 +268,8 @@ settings-launcher-search-quicklinks = Link rapidi
 
 settings-launcher-search-snippets = Frammenti
     .description = Testo da copiare per nome o parola chiave
+settings-launcher-search-aliases = Alias
+settings-launcher-search-favourites = Preferiti
 
 settings-launcher-search-contacts = Rubrica
     .description = La cartella vCard e la rubrica CardDAV in cui cerca la sorgente Contatti e da cui le notifiche di nuova posta prendono il nome del mittente
@@ -286,6 +288,7 @@ settings-launcher-contacts-carddav-password = Password CardDAV
 
 enum-launcher-search-provider-apps = Applicazioni
 enum-launcher-search-provider-windows = Finestre aperte
+enum-launcher-search-provider-window-positions = Posizioni finestra
 enum-launcher-search-provider-workspaces = Aree di lavoro
 enum-launcher-search-provider-keybindings = Scorciatoie da tastiera
 enum-launcher-search-provider-compositor = Comandi del compositor
@@ -327,6 +330,7 @@ enum-launcher-search-provider-timestamps = Timestamp
 enum-launcher-search-provider-colors = Colori
 enum-launcher-search-provider-text-transforms = Trasformazioni del testo
 enum-launcher-search-provider-timers = Timer e promemoria
+enum-launcher-search-provider-notes = Note
 enum-launcher-search-provider-calculator-history = Cronologia della calcolatrice
 enum-launcher-search-provider-media = Controlli multimediali
 enum-launcher-search-provider-capture = Schermate e registrazione
@@ -411,3 +415,5 @@ settings-launcher-quicklink-url-placeholder-query = Le parole digitate dopo la p
 settings-launcher-snippet-name = Nome
 settings-launcher-snippet-text = Testo
 settings-launcher-snippet-keyword = Parola chiave
+settings-launcher-alias-alias = Alias
+settings-launcher-alias-row = Riga

@@ -139,6 +139,7 @@ launcher:
     providers:
       - apps
       - windows
+      - window-positions
       - workspaces
       - files
       - contacts
@@ -189,6 +190,7 @@ launcher:
       - colors
       - text-transforms
       - timers
+      - notes
       - calculator-history
       - media
       - capture
@@ -214,6 +216,8 @@ launcher:
       carddav-url: ""
       carddav-username: ""
       carddav-password: ""
+    aliases: []
+    favourites: []
   emoji:
     skin-tone: none
 ```

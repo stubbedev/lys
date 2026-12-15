@@ -1,0 +1,177 @@
+package search
+
+import (
+	"context"
+	"errors"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+
+	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/notes"
+)
+
+// NoteStore keeps the Markdown notes (*notes.Store): a note no longer on
+// disk is notes.ErrGone.
+type NoteStore interface {
+	List() ([]notes.Note, error)
+	Read(path string) (notes.Note, error)
+	Create(text string) (notes.Note, error)
+	Delete(path string) error
+}
+
+// noteWord starts a note: `note call the bank`.
+const noteWord = "note "
+
+// noteKeywordsMax bounds how much of a note's text its row is searched
+// by, so a long note costs each keystroke no more than a short one.
+const noteKeywordsMax = 1024
+
+var iconNote launcher.Icon = launcher.IconName("ld-file-text-symbolic")
+
+// NoteAnswer answers `note …` with saving it. Any other query costs one
+// comparison.
+type NoteAnswer struct {
+	store NoteStore
+}
+
+// NewNoteAnswer saves notes in store.
+func NewNoteAnswer(store NoteStore) *NoteAnswer { return &NoteAnswer{store: store} }
+
+// Spec implements Provider.
+func (*NoteAnswer) Spec() Spec { return Spec{Section: SectionAnswer} }
+
+// newNote is an answer's data: the text to save.
+type newNote struct{ text string }
+
+// Answer implements Answerer.
+func (*NoteAnswer) Answer(query string) []Entry {
+	text, ok := typedArg(query, noteWord)
+	if !ok || text == "" {
+		return nil
+	}
+	return []Entry{{ID: "note-save", Title: i18n.T("launcher-note-save"), Subtitle: text, Icon: iconNote, Data: newNote{text: text}}}
+}
+
+// Actions implements Provider: Save Note.
+func (a *NoteAnswer) Actions(e Entry) []Action {
+	n, ok := e.Data.(newNote)
+	if !ok {
+		return nil
+	}
+	return []Action{{Title: e.Title, Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+		return saveNote(a.store, n.text)
+	}}}
+}
+
+// saveNote saves text as a new note and closes the panel.
+func saveNote(store NoteStore, text string) Outcome {
+	if _, err := store.Create(text); err != nil {
+		return failed(i18n.T("launcher-note-save"), err)
+	}
+	return Close{}
+}
+
+// Notes lists the notes from two typed letters, found by their text and
+// laid out in the preview, with New Note to write one: Open, Copy Text
+// and Delete. It reads the notes once as the panel opens.
+type Notes struct {
+	store NoteStore
+	env   Env
+}
+
+// NewNotes lists store's notes, opened through env.
+func NewNotes(store NoteStore, env Env) *Notes { return &Notes{store: store, env: env} }
+
+// Spec implements Provider.
+func (*Notes) Spec() Spec { return Spec{Section: SectionNotes, MinQuery: 2} }
+
+// noteCommand is the New Note row's data.
+type noteCommand struct{}
+
+// Load implements Loader: New Note, then each note; no notes when the
+// directory cannot be read, which is logged.
+func (n *Notes) Load(ctx context.Context, publish func([]Entry)) {
+	newRow := Entry{
+		ID: "note-new", Learn: "note-new", Title: i18n.T("launcher-note-new"), Keywords: i18n.T("launcher-note-keywords"),
+		Icon: iconNote, Data: noteCommand{},
+	}
+	list, err := n.store.List()
+	if err != nil {
+		logRead(ctx, "the notes", err)
+		publish([]Entry{newRow})
+		return
+	}
+	entries := make([]Entry, 0, len(list)+1)
+	entries = append(entries, newRow)
+	shell := i18n.Shell()
+	for _, note := range list {
+		keywords := note.Text
+		if len(keywords) > noteKeywordsMax {
+			keywords = keywords[:noteKeywordsMax]
+		}
+		id := "note:" + note.Path
+		title := note.Title
+		if title == "" {
+			title = i18n.T("launcher-note-untitled")
+		}
+		entries = append(entries, Entry{
+			ID: id, Learn: id, Title: title, Subtitle: shell.DateTime(note.Modified), Keywords: keywords,
+			Icon: iconNote, Preview: launcher.Preview{Path: note.Path}, LargeType: largeType(note.Text), Data: note,
+		})
+	}
+	publish(entries)
+}
+
+// Actions implements Provider.
+func (n *Notes) Actions(e Entry) []Action {
+	switch d := e.Data.(type) {
+	case noteCommand:
+		return []Action{{Title: i18n.T("launcher-note-new"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+			return Push{Level: n.newNoteLevel()}
+		}}}
+	case notes.Note:
+		return n.noteActions(d)
+	}
+	return nil
+}
+
+// newNoteLevel takes a note's text as typed: Enter saves it.
+func (n *Notes) newNoteLevel() *Level {
+	return &Level{
+		Title: i18n.T("launcher-note-new"), Placeholder: i18n.T("launcher-note-placeholder"), SubmitTitle: i18n.T("launcher-note-save"),
+		Submit: func(_ context.Context, text string) Outcome { return saveNote(n.store, text) },
+	}
+}
+
+// noteFailed is what a note's action failing with err says: that the
+// note is no longer there, or what failed.
+func noteFailed(note notes.Note, err error) Outcome {
+	if errors.Is(err, notes.ErrGone) {
+		return Failed{Summary: i18n.T("launcher-note-gone", i18n.Str("note", note.Title)), Err: err}
+	}
+	return failed(note.Title, err)
+}
+
+func (n *Notes) noteActions(note notes.Note) []Action {
+	return []Action{
+		{Title: i18n.T("launcher-action-open"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+			if _, err := n.store.Read(note.Path); err != nil {
+				return noteFailed(note, err)
+			}
+			return n.env.open(note.Title, note.Path)
+		}},
+		{Title: i18n.T("launcher-action-copy-text"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+			current, err := n.store.Read(note.Path)
+			if err != nil {
+				return noteFailed(note, err)
+			}
+			return Copy{Text: current.Text}
+		}},
+		{Title: i18n.T("launcher-action-delete-note"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+			if err := n.store.Delete(note.Path); err != nil {
+				return noteFailed(note, err)
+			}
+			return Reload{}
+		}},
+	}
+}

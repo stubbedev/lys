@@ -26,6 +26,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | --- | --- |
 | Applications | Desktop entries; desktop actions are in the actions panel |
 | Windows | lys-wm, Hyprland, Sway, Niri and Mango; minimized windows too. See [Windows and workspaces](#windows-and-workspaces) |
+| Window positions | From two typed letters, halves, quarters, thirds, **Center**, **Almost Maximize**, **Maximize**, **Next Display** and **Restore Position** for the focused window, on lys-wm. See [Window positions](#window-positions) |
 | Workspaces | `ws 3`, or a workspace's name, goes to it. See [Windows and workspaces](#windows-and-workspaces) |
 | Files | Recent files and the [file index](#file-index); a query starting with `/` or `~` lists that folder. The actions panel offers **Reveal in Files** and, on a file, **Open With…**. See [Drives, trash and projects](#drives-trash-and-projects) |
 | Contacts | From two typed letters, the people of the [address book](#contacts) and those [lys-mail](/mail/) knows. See [Contacts](#contacts) |
@@ -41,7 +42,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Timestamps | A Unix time (ten digits, or thirteen in milliseconds, or `unix …`; `unix` alone for now) or an ISO date with a time, shown in the other forms in UTC and the local zone |
 | Colors | `#ff8800`, `rgb(255, 136, 0)` or `oklch(73% 0.18 56)` in Hex, RGB, HSL and OKLCH, a swatch and the contrast against the theme's background in the pane |
 | Text transforms | `upper`, `lower`, `title`, `snake`, `kebab`, `camel`, `json`, `minify`, `trim` and `sort` of the text after the word, or alone of the clipboard's newest text |
-| Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
+| Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
+| Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text and laid out in the preview. See [Notes](#notes) |
 | System | Lock, **Switch User**, sleep, log out, restart, shut down, through the [`power`](/shell/config/modules/power) commands. Ending the session asks for a second Enter |
 | System information | `system`, `cpu`, `memory`, `disk` or `uptime`: the machine's load in the pane, and **Kill Process…**. See [Weather, world clock and system](#weather-world-clock-and-system) |
 | Compositor commands | From two typed letters, lys-wm's **Overview**, **Overview of All Workspaces**, **Overview of This App**, **Zoom In**, **Zoom Out** and **Reset Zoom** |
@@ -178,7 +180,20 @@ Each tool answers only when the query starts with its word, computed in the shel
 
 ## Timers and reminders
 
-`timer 10m tea` (lengths in `h`, `m` and `s`, as `1h30m` or `90s`), `stopwatch` and `remind 17:00 call` (a 24-hour time, the next one to come, or a length as `remind 45m stretch`) start when chosen. A timer and a reminder end in a notification; a stopwatch runs until **Stop**, whose notification says how long it ran. From two typed letters, the running ones are listed with the time left or run: **Cancel** (`Ctrl+Backspace`) ends one without a notification, and one that ended meanwhile says so. They are timed by the wall clock, so a reminder fires on time across a suspend, and they last as long as the shell does.
+`timer 10m tea` (lengths in `h`, `m` and `s`, as `1h30m` or `90s`), `stopwatch` and `remind 17:00 call` (a 24-hour time, the next one to come, or a length as `remind 45m stretch`) start when chosen. A reminder's time can follow a day: `remind tomorrow 9:00 call bank`, `remind today 18:30`, or a weekday (`remind fri 8:15 standup`, the next one to come); a time today that has passed starts nothing. A timer ends in a notification; a reminder's offers **Done** and **Snooze**, which reminds again ten minutes later. A stopwatch runs until **Stop**, whose notification says how long it ran. From two typed letters, the running ones are listed with the time left or run: **Cancel** (`Ctrl+Backspace`) ends one without a notification, and one that ended meanwhile says so. They are timed by the wall clock, so a reminder fires on time across a suspend. Timers and stopwatches last as long as the shell does; reminders outlive a restart, kept in `$XDG_DATA_HOME/lys-shell/reminders.json`, a plain file replaced atomically, and one whose time passed while the shell was not running fires as it starts.
+
+## Notes
+
+`note call the bank about the card` saves a note; **New Note** (from two typed letters) takes one typed in its own level and saves it on Enter. Each note is a Markdown file in `$XDG_DATA_HOME/lys-shell/notes/`, named by when it was made and written atomically, so the folder can be synced or edited elsewhere. From two typed letters the notes are listed, the one changed last first, titled by their first line and found by their text; the preview lays a note out as Markdown. The actions panel offers **Open** (in the default app for Markdown), **Copy Text** and **Delete Note** (`Ctrl+Backspace`). A note deleted or moved since it was listed says so.
+
+## Aliases and favourites
+
+Every row of a source has these in its actions panel (`Ctrl+K`), saved to the config:
+
+- **Set Alias…** takes a word: typing it whole, in any case, puts the row first under its heading. A word another row had moves to this one. **Remove Alias** drops it. Aliases are [`launcher.search.aliases`](/shell/config/types#launcher-search-config).
+- **Add to Favourites** lists the row first, before anything is typed; **Move Up in Favourites**, **Move Down in Favourites** and **Remove from Favourites** order and drop it. Favourites are [`launcher.search.favourites`](/shell/config/types#launcher-search-config), each as `<source>/<row>`.
+
+A favourite or an alias whose row is gone (an app uninstalled, a source switched off) lists nothing.
 
 ## Preview pane
 
@@ -228,6 +243,10 @@ A window row's actions panel (`Ctrl+K`) offers, after **Switch to Window**, what
 An action a compositor cannot do is left out. **Move to Workspace…** lists the other workspaces; Enter with a typed number moves the window to that workspace, open or not. **Move to Output…** lists the outputs. Moving leaves the focus where it was. A minimized window is listed as minimized and offers **Restore** where the compositor minimizes. A window closed after it was listed says so instead of being acted on.
 
 The Workspaces source lists the open workspaces of lys-wm, Hyprland, Sway and Niri, by number or name, with their output and how many windows they hold; the focused one is left out, and an empty one too unless it is named. `ws 3` goes to workspace 3 whether it is open or not. A workspace that closed after it was listed says so.
+
+## Window positions
+
+From two typed letters the Window Positions source offers, for the focused window: **Left Half**, **Right Half**, **Top Half**, **Bottom Half**, the four quarters, **Left Third**, **Center Third**, **Right Third**, **Left Two Thirds**, **Right Two Thirds**, **Center**, **Almost Maximize** (nine tenths of the output, centered), **Maximize**, **Next Display** and **Restore Position**. A floating window is placed inside the gaps with lys-wm's [`place`](/wm/actions) and moved with `movetooutput next`. A tiled window moves in its layout where lys-wm has a move for it: the halves `move` it, **Center** centers its column, **Almost Maximize** and **Maximize** maximize it; the quarters and thirds float it there, and **Restore Position** puts it back in the layout. With no window focused, the row says so. The source is offered on lys-wm only: the other compositors' IPC moves no window to a fraction of the output.
 
 ## Keybindings
 

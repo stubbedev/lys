@@ -1,0 +1,11 @@
+launcher-section-favourites = Favoritos
+launcher-action-set-alias = Definir alias…
+launcher-action-remove-alias = Remover o alias «{ $alias }»
+launcher-action-add-favourite = Adicionar aos favoritos
+launcher-action-remove-favourite = Remover dos favoritos
+launcher-action-favourite-up = Subir nos favoritos
+launcher-action-favourite-down = Descer nos favoritos
+launcher-alias-title = Alias de { $row }
+launcher-alias-placeholder = Escreva uma palavra que encontre esta linha primeiro
+launcher-alias-empty = Um alias precisa de uma palavra
+launcher-favourites-save = Guardar favoritos

@@ -140,7 +140,8 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji, now: ui.clock.Now,
 		radios: rfkill.New(rfkill.DevicePath), public: newPublicAddressLookup(),
 		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
-		timers: newLauncherTimers(ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
+		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
+		notes:      newNotes(xdg.Env(ctx.Getenv), ui.clock.Now),
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 	}
@@ -213,6 +214,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.SetSkinTone = func(tone modes.SkinTone, saved func(error)) {
 				set(skinTonePath, string(search.SkinToneName(tone)), saved)
 			}
+			d.Config = launcherConfig{set: set}
 		}
 		if cfg.Launcher.Search.CurrencyRates && extras.rates != nil {
 			d.Rates = extras.rates
@@ -236,6 +238,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		}
 		d.Network = networkDepsOf(ctx, extras.public)
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
+		d.Notes = extras.notes
 		if ctx.Bluetooth != nil {
 			d.Bluetooth = launcherBluetooth{src: ctx.Bluetooth}
 		}
@@ -292,7 +295,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // picker (nil without one), the kill switches Airplane Mode flips, the
 // public address lookup and the trash (each nil without one), the
 // launcher's timers, the calculator history (nil without a state
-// directory), Switch User (nil without lys-login), the machine the
+// directory), the notes (nil without a data directory), Switch User (nil without lys-login), the machine the
 // System answer reads, and the keyring and the vault the passwords and
 // codes are read from (nil without a session bus).
 type panelExtras struct {
@@ -309,6 +312,7 @@ type panelExtras struct {
 	trash          search.Trash
 	timers         *timers.Service
 	calculations   search.CalculatorHistory
+	notes          search.NoteStore
 	switchUser     func(ctx context.Context) error
 	machine        *search.Machine
 	keyring        search.Keyring

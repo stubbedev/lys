@@ -200,6 +200,9 @@ type Engine struct {
 	secBuf    [sectionCount][]ranked
 	boosts    map[string]int
 	emptyCand []ranked
+	// favs are the favourites an empty query listed, so nothing lists
+	// them twice.
+	favs []*Entry
 }
 
 // EngineDeps is what an engine runs over and through: Spawn starts the
@@ -603,7 +606,13 @@ func (e *Engine) pushActions(ctx context.Context, id string, loads *sync.WaitGro
 	if !ok {
 		return
 	}
-	e.pushActionsPanel(ctx, row.Entry.Title, row.Actions(), []string{row.Entry.Learn}, loads)
+	actions := row.Actions()
+	if st := e.top(); st.level.Shortcuts != nil {
+		if rid, ok := st.rowID(row); ok {
+			actions = append(slices.Clip(actions), st.level.Shortcuts.actions(rid, row.Entry.Title)...)
+		}
+	}
+	e.pushActionsPanel(ctx, row.Entry.Title, actions, []string{row.Entry.Learn}, loads)
 }
 
 // pushMarkedActions enters the actions panel of marks: each marking
@@ -894,8 +903,12 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 			sec.rows = insertTop(sec.rows, ranked{corpus: c, index: h.index, score: score}, limit)
 		}
 	}
+	lead, hasLead := st.aliasedRow()
 	kept := e.sections[:0]
 	for _, s := range e.sections {
+		if hasLead {
+			s.rows = slices.DeleteFunc(s.rows, func(r ranked) bool { return r.entry() == lead.Entry })
+		}
 		if len(s.rows) > 0 {
 			kept = append(kept, s)
 		}
@@ -904,6 +917,9 @@ func (e *Engine) compute(st *levelState, late bool, rows []Row) []Row {
 	e.fallBack(st, len(e.sections) == 0 || queryLen >= fallbackAllQuery)
 	st.sections = orderSections(e.sections, st.sections, late)
 	flat := len(e.sections) == 1 && (e.sections[0].section == SectionNone || !st.isRoot() || st.scope != nil)
+	if hasLead {
+		rows = append(rows, Row{Header: lead.prov.Spec().Section.Title()}, lead)
+	}
 	for i := range e.sections {
 		sec := &e.sections[i]
 		if !flat && sec.section != SectionNone {
@@ -991,7 +1007,8 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 	cands := e.emptyCand[:0]
 	root := st.isRoot() && st.scope == nil
 	if root {
-		rows = suggested(st, rows)
+		rows, e.favs = st.favouriteRows(rows, e.favs[:0])
+		rows = suggested(st, rows, e.favs)
 	}
 	for _, c := range st.corpora {
 		if c.outOfScope || st.minQuery(c) > 0 && !root {
@@ -1010,7 +1027,7 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 		}
 		suggester, suggests := providerAs[Suggester](c.prov)
 		for i := range c.entries {
-			if root && (c.boost[i] == 0 || suggests && suggester.Suggests(&c.entries[i])) {
+			if root && (c.boost[i] == 0 || suggests && suggester.Suggests(&c.entries[i]) || slices.Contains(e.favs, &c.entries[i])) {
 				continue
 			}
 			cands = append(cands, ranked{corpus: c, index: intconv.Clamp[int32](i), score: c.boost[i]})
@@ -1037,8 +1054,8 @@ func (e *Engine) emptyRows(st *levelState, rows []Row) []Row {
 }
 
 // suggested appends the rows st's Suggesters suggest, each provider's
-// under its section's heading.
-func suggested(st *levelState, rows []Row) []Row {
+// under its section's heading, but for those listed as favourites.
+func suggested(st *levelState, rows []Row, favs []*Entry) []Row {
 	for _, c := range st.corpora {
 		s, ok := providerAs[Suggester](c.prov)
 		if !ok {
@@ -1046,7 +1063,7 @@ func suggested(st *levelState, rows []Row) []Row {
 		}
 		headed := false
 		for i := range c.entries {
-			if !s.Suggests(&c.entries[i]) {
+			if !s.Suggests(&c.entries[i]) || slices.Contains(favs, &c.entries[i]) {
 				continue
 			}
 			if !headed {
@@ -1057,4 +1074,74 @@ func suggested(st *levelState, rows []Row) []Row {
 		}
 	}
 	return rows
+}
+
+// rowID is row's RowID at st, a level with shortcuts: the source of the
+// scope its provider belongs to, and its entry's ID.
+func (st *levelState) rowID(row Row) (RowID, bool) {
+	if row.Entry == nil || row.Entry.ID == "" {
+		return "", false
+	}
+	for _, sc := range st.level.Scopes {
+		if slices.Contains(sc.Providers, row.prov) {
+			return NewRowID(sc.Source, row.Entry.ID), true
+		}
+	}
+	return "", false
+}
+
+// rowOfID is the row id names among st's rows loaded so far.
+func (st *levelState) rowOfID(id RowID) (Row, bool) {
+	source, entry, ok := id.parts()
+	if !ok {
+		return Row{}, false
+	}
+	sc := scopeOf(st.level.Scopes, source)
+	if sc == nil {
+		return Row{}, false
+	}
+	for _, c := range st.corpora {
+		if !slices.Contains(sc.Providers, c.prov) {
+			continue
+		}
+		for i := range c.entries {
+			if c.entries[i].ID == entry {
+				return rowOf(ranked{corpus: c, index: intconv.Clamp[int32](i)}), true
+			}
+		}
+	}
+	return Row{}, false
+}
+
+// aliasedRow is the row st's query names by its alias, at a root
+// searching every source.
+func (st *levelState) aliasedRow() (Row, bool) {
+	if st.level.Shortcuts == nil || st.scope != nil {
+		return Row{}, false
+	}
+	id, ok := st.level.Shortcuts.aliased(st.query)
+	if !ok {
+		return Row{}, false
+	}
+	return st.rowOfID(id)
+}
+
+// favouriteRows appends st's favourites loaded so far, in their order
+// under their heading, and to favs their entries.
+func (st *levelState) favouriteRows(rows []Row, favs []*Entry) ([]Row, []*Entry) {
+	if st.level.Shortcuts == nil {
+		return rows, favs
+	}
+	for _, id := range st.level.Shortcuts.favourites {
+		row, ok := st.rowOfID(id)
+		if !ok {
+			continue
+		}
+		if len(favs) == 0 {
+			rows = append(rows, Row{Header: SectionFavourites.Title()})
+		}
+		rows = append(rows, row)
+		favs = append(favs, row.Entry)
+	}
+	return rows, favs
 }

@@ -726,6 +726,15 @@ What identifies each workspace's label.
 | `"name-only"` | Show only the name; unnamed workspaces show nothing. |
 | `"index-and-name"` | Show both, joined as `"1: web"`. Unnamed workspaces show the index alone. |
 
+## LauncherAlias {#launcher-alias}
+
+A word that puts a row of the search panel first.
+
+| Field | Description |
+|---|---|
+| `alias` | What is typed. |
+| `row` | The row it puts first, as `<source>/<row>`. |
+
 ## LauncherCase {#launcher-case}
 
 Case handling (collapses rofi `-case-sensitive`/`-case-smart`).
@@ -903,6 +912,8 @@ The search panel: one ranked list over apps, windows, files and more.
 | `quicklinks` | Links to open by name or keyword. |
 | `snippets` | Text to copy by name or keyword. |
 | `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
+| `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
+| `favourites` | Rows listed first, in this order, before anything is typed, each pinned from the row's actions panel (**Add to Favourites**), as `<source>/<row>`. |
 
 ## LauncherSearchProvider {#launcher-search-provider}
 
@@ -912,6 +923,7 @@ A source of rows in the search panel.
 |---|---|
 | `"apps"` | Desktop entries, with their actions. |
 | `"windows"` | Open windows to jump to, move, float, fullscreen, minimize and restore. |
+| `"window-positions"` | Put the focused window on a half, quarter or third, center it, almost or fully maximize it, or move it to the next display; on lys-wm, a tiled window moves in its layout. |
 | `"workspaces"` | Workspaces to switch to: `ws 3`, or a workspace's name; empty ones only when named. |
 | `"files"` | Recent files and the file index. |
 | `"contacts"` | People of the address book and those lys-mail knows: write to them, copy their addresses and phone numbers, show their mail. |
@@ -961,7 +973,8 @@ A source of rows in the search panel.
 | `"timestamps"` | A Unix time or an ISO date, each shown as the other in UTC and the local zone. |
 | `"colors"` | `#ff8800`, `rgb(…)` and `oklch(…)` converted, with a swatch and the contrast against the theme's background. |
 | `"text-transforms"` | Case, JSON and line transforms of the query or the clipboard's newest text. |
-| `"timers"` | `timer 10m tea`, `stopwatch` and `remind 17:00 call`, each ending in a notification, and the running ones to cancel. |
+| `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
+| `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview. |
 | `"calculator-history"` | The calculator's answers copied or pasted, to copy again or calculate on. |
 | `"media"` | Play, pause and skip on the active media player. |
 | `"capture"` | Screenshots, screen recording (with the microphone or the webcam), saving the instant replay, and the color picker. |
