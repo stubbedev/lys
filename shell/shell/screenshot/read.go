@@ -1,12 +1,15 @@
 package screenshot
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"log"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -16,7 +19,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/ocr"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 )
@@ -34,7 +36,7 @@ var (
 // code in it. Nothing is saved. Text lands on the clipboard and in a
 // toast; a code is announced with buttons to copy it or, for a URL, open
 // it. "" is a cancelled selection. A region with no text in it fails
-// with ocr.ErrNoText, and Dismiss with the caller's handle stops a
+// with dochelper.ErrNoText, and Dismiss with the caller's handle stops a
 // running text reading.
 func (h *Host) Read(c portaldialogs.Caller, kind config.ScreenReading) (string, error) {
 	img, ok, err := h.captureRegion(c, capture.CursorHidden)
@@ -72,15 +74,24 @@ func (h *Host) readText(c portaldialogs.Caller, img *image.RGBA) (string, error)
 }
 
 func (h *Host) recognize(ctx context.Context, img *image.RGBA) (string, error) {
-	faces, err := h.Faces()
+	f, err := os.CreateTemp("", "lys-ocr-")
 	if err != nil {
-		return "", fmt.Errorf("cannot load the fonts to read the text in: %w", err)
+		return "", fmt.Errorf("cannot make a file for the text reading: %w", err)
 	}
-	r, err := ocr.New(faces...)
+	path := f.Name()
+	defer func() { _ = os.Remove(path) }()
+	bw := bufio.NewWriter(f)
+	err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(bw, img)
+	if err == nil {
+		err = bw.Flush()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("cannot write the picture to read: %w", err)
 	}
-	return r.Read(ctx, img)
+	return h.Text(ctx, path)
 }
 
 func (h *Host) readCode(img *image.RGBA) (string, error) {

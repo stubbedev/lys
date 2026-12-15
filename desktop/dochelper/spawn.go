@@ -76,8 +76,28 @@ func FontDirs() []string {
 // child process with an empty environment, in a process group of its
 // own killed whole when ctx ends, and killed when its parent dies.
 func Command(ctx context.Context, path string, args []string) *exec.Cmd {
+	return command(ctx, path, args, nil)
+}
+
+func ocrCommand(ctx context.Context, path string, args []string) *exec.Cmd {
+	env := make([]string, 0, len(fontEnv))
+	for _, key := range fontEnv {
+		if v, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+v)
+		}
+	}
+	return command(ctx, path, args, env)
+}
+
+var fontEnv = []string{"HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CACHE_HOME", "FONTCONFIG_FILE", "FONTCONFIG_PATH", "FONTCONFIG_SYSROOT"}
+
+func command(ctx context.Context, path string, args, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // lys-docthumb, the one program lys runs to read documents
-	cmd.Env = []string{}
+	if env == nil {
+		cmd.Env = []string{}
+	} else {
+		cmd.Env = env
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	cmd.Cancel = func() error { return killGroup(cmd) }
 	cmd.WaitDelay = waitDelay

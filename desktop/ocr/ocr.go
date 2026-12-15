@@ -11,22 +11,18 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/render"
 )
 
 var (
-	// ErrNoText answers a reading that found no text.
-	ErrNoText = errors.New("no text found")
-	// ErrBlank answers a reading of a region with nothing drawn in it.
-	ErrBlank = fmt.Errorf("%w: the region is blank", ErrNoText)
-	// ErrNotText answers a reading of a region whose marks match none
-	// of the fonts' glyphs.
-	ErrNotText = fmt.Errorf("%w: nothing in the region reads as text", ErrNoText)
+	ErrNoText  = dochelper.ErrNoText
+	ErrBlank   = dochelper.ErrBlank
+	ErrNotText = dochelper.ErrNotText
 )
 
 const (

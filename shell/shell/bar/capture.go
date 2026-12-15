@@ -8,8 +8,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/ocr"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/hyprland"
@@ -85,7 +85,7 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 		Toast:    toast,
 		Copy:     awaitLoop(application, copyImage),
 		CopyText: copyTextOffLoop(application, clip),
-		Faces:    app.UnsharedFonts,
+		Text:     dochelper.OCROpener(""),
 		Now:      ui.clock.Now,
 		Forget: func(ids []render.ImageID) {
 			application.Invoke(func() {
@@ -233,9 +233,9 @@ func putOnClipboard(application *app.Application, clip *clipboard.Clipboard, con
 // readFailure is what a toast says of a screen reading that failed.
 func readFailure(err error) string {
 	switch {
-	case errors.Is(err, ocr.ErrBlank):
+	case errors.Is(err, dochelper.ErrBlank):
 		return i18n.T("screenshot-read-blank")
-	case errors.Is(err, ocr.ErrNotText):
+	case errors.Is(err, dochelper.ErrNotText):
 		return i18n.T("screenshot-read-no-text")
 	case errors.Is(err, screenshot.ErrNoCode):
 		return i18n.T("screenshot-read-no-code")

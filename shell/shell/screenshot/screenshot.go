@@ -88,10 +88,8 @@ type Host struct {
 	// decoded link in the browser.
 	Toast   func(text, icon string)
 	OpenURL func(string)
-	// Faces are the typefaces Read recognises text in, fresh for each
-	// reading and shared with nothing else: a reading runs off the UI
-	// loop, on the caller's goroutine.
-	Faces func() ([]*render.Typeface, error)
+	// Text reads the text in the picture at the given path.
+	Text func(context.Context, string) (string, error)
 	// Working shows that text is being read, with a way for the user
 	// to cancel it; finished takes that down.
 	Working func(cancel func()) (finished func())

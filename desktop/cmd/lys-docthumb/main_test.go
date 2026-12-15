@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/draw"
@@ -12,9 +14,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -514,4 +519,121 @@ func TestAMessageThatDoesNotReadOrIsTooLargeFails(t *testing.T) {
 	requireHelperFails(t, request(t, damaged, 128, thumbnail.DocumentMemory), dochelper.ErrDamaged)
 	large := head + "Content-Type: text/plain\r\n\r\n" + strings.Repeat("x", body.MaxMessage)
 	requireHelperFails(t, request(t, writeMessage(t, "large.eml", []byte(large)), 128, thumbnail.DocumentMemory), dochelper.ErrTooLarge)
+}
+
+func ocrFixture(name string) string {
+	return filepath.Join("..", "..", "ocr", "testdata", "corpus", name)
+}
+
+func TestTheHelperReadsScreenshotsTextInItsProcess(t *testing.T) {
+	c := dochelper.NewOCRClient(dochelper.OCRStarter(helperPath, dochelper.OCRServing{Memory: dochelper.OCRMemory}), dochelper.OCRTimeout)
+	t.Cleanup(func() { _ = c.Close() })
+	got, err := c.Text(context.Background(), ocrFixture("ui-geist-1x.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Settings", "Disk quota exceeded", "Connected to home-5G"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the helper read %q, lacking %q", got, want)
+		}
+	}
+}
+
+func oversizedPNG(t *testing.T) string {
+	t.Helper()
+	var b bytes.Buffer
+	b.WriteString("\x89PNG\r\n\x1a\n")
+	chunk := func(typ string, data []byte) {
+		var n [4]byte
+		binary.BigEndian.PutUint32(n[:], uint32(len(data)))
+		b.Write(n[:])
+		b.WriteString(typ)
+		b.Write(data)
+		crc := crc32.NewIEEE()
+		_, _ = crc.Write([]byte(typ))
+		_, _ = crc.Write(data)
+		binary.BigEndian.PutUint32(n[:], crc.Sum32())
+		b.Write(n[:])
+	}
+	ihdr := make([]byte, 13)
+	const side = 1 << 14
+	binary.BigEndian.PutUint32(ihdr[0:], side)
+	binary.BigEndian.PutUint32(ihdr[4:], side)
+	ihdr[8], ihdr[9] = 8, 6
+	chunk("IHDR", ihdr)
+	chunk("IEND", nil)
+	path := filepath.Join(t.TempDir(), "oversized.png")
+	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestTheHelperRefusesAnOversizedScreenshotAndReadsTheNext(t *testing.T) {
+	c := dochelper.NewOCRClient(dochelper.OCRStarter(helperPath, dochelper.OCRServing{Memory: dochelper.OCRMemory}), dochelper.OCRTimeout)
+	t.Cleanup(func() { _ = c.Close() })
+	if _, err := c.Text(context.Background(), oversizedPNG(t)); !errors.Is(err, dochelper.ErrTooLarge) {
+		t.Fatalf("an oversized image = %v, want ErrTooLarge", err)
+	}
+	if _, err := c.Text(context.Background(), ocrFixture("ui-geist-1x.png")); err != nil {
+		t.Fatalf("the reading after an oversized image: %v", err)
+	}
+}
+
+func lowestPriority(pid int) bool {
+	entries, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	if err != nil || len(entries) == 0 {
+		return false
+	}
+	for _, e := range entries {
+		tid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			return false
+		}
+		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/stat", pid, tid))
+		if err != nil {
+			return false
+		}
+		i := strings.LastIndexByte(string(stat), ')')
+		if i < 0 {
+			return false
+		}
+		f := strings.Fields(string(stat[i+1:]))
+		if len(f) < 17 {
+			return false
+		}
+		nice, err := strconv.Atoi(f[16])
+		if err != nil || nice != 19 {
+			return false
+		}
+		prio, _, errno := unix.Syscall(unix.SYS_IOPRIO_GET, 1, uintptr(tid), 0)
+		if errno != 0 || prio>>13 != 3 {
+			return false
+		}
+	}
+	return true
+}
+
+func TestTheOCRHelperRunsAtTheLowestPriority(t *testing.T) {
+	args := dochelper.OCRServing{Memory: dochelper.OCRMemory}.Args()
+	cmd := exec.Command(helperPath, args...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = in.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for !lowestPriority(cmd.Process.Pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the helper at %d never ran at nice 19 and idle I/O", cmd.Process.Pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

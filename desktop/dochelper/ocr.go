@@ -1,0 +1,254 @@
+package dochelper
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const OCRCommand = "ocr"
+
+var OCRMemory = Memory{Hard: 512 << 20, Soft: 192 << 20}
+
+const OCRTimeout = 30 * time.Second
+
+const MaxImagePixels = 1 << 25
+
+type OCRServing struct {
+	Memory Memory
+}
+
+func (s OCRServing) Args() []string {
+	return []string{OCRCommand, "-" + memoryFlag, strconv.FormatInt(s.Memory.Hard, 10), "-" + softMemoryFlag, strconv.FormatInt(s.Memory.Soft, 10)}
+}
+
+func ParseOCRServing(args []string) (OCRServing, bool, error) {
+	if len(args) == 0 || args[0] != OCRCommand {
+		return OCRServing{}, false, nil
+	}
+	var s OCRServing
+	fs := flag.NewFlagSet(Program+" "+OCRCommand, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Int64Var(&s.Memory.Hard, memoryFlag, 0, "")
+	fs.Int64Var(&s.Memory.Soft, softMemoryFlag, 0, "")
+	if err := fs.Parse(args[1:]); err != nil {
+		return OCRServing{}, true, fmt.Errorf("%s: %w", Program, err)
+	}
+	if fs.NArg() != 0 {
+		return OCRServing{}, true, fmt.Errorf("%s %s: unexpected arguments %q", Program, OCRCommand, fs.Args())
+	}
+	if err := s.Memory.validate(); err != nil {
+		return OCRServing{}, true, err
+	}
+	return s, true, nil
+}
+
+type ImageTextRequest struct {
+	Input string
+}
+
+type ImageText struct {
+	Text string
+}
+
+type OCRHandler interface {
+	Text(path string) (string, error)
+}
+
+func ServeOCR(r io.Reader, w io.Writer, h OCRHandler) error {
+	br := bufio.NewReader(r)
+	bw := bufio.NewWriter(w)
+	for {
+		k, body, err := readFrame(br)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch k {
+		case kindImageText:
+			var req ImageTextRequest
+			if err := readJSON(k, body, &req); err != nil {
+				return err
+			}
+			if req.Input == "" {
+				if err := writeFrame(bw, kindFailed, failureBody(fmt.Errorf("%s: an empty image path", Program))); err != nil {
+					return err
+				}
+				continue
+			}
+			text, err := h.Text(req.Input)
+			if err != nil {
+				if err := writeFrame(bw, kindFailed, failureBody(err)); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := writeJSON(bw, k, ImageText{Text: text}); err != nil {
+				return err
+			}
+		case kindClose:
+			if len(body) != 0 {
+				return fmt.Errorf("%w: a close request of %d bytes", errProtocol, len(body))
+			}
+			return writeFrame(bw, k)
+		default:
+			return fmt.Errorf("%w: a %v request", errProtocol, k)
+		}
+	}
+}
+
+type OCRClient struct {
+	start   func() (*Process, error)
+	timeout time.Duration
+
+	mu     sync.Mutex
+	proc   *Process
+	closed bool
+}
+
+func NewOCRClient(start func() (*Process, error), timeout time.Duration) *OCRClient {
+	return &OCRClient{start: start, timeout: timeout}
+}
+
+func OCRStarter(path string, s OCRServing) func() (*Process, error) {
+	return func() (*Process, error) {
+		return StartProcess(ocrCommand(context.Background(), path, s.Args()))
+	}
+}
+
+func OCROpener(path string) func(context.Context, string) (string, error) {
+	helper, err := Locate(path)
+	if err != nil {
+		log.Printf("%s: screenshots cannot be read: %v", Program, err)
+		return func(context.Context, string) (string, error) { return "", err }
+	}
+	c := NewOCRClient(OCRStarter(helper, OCRServing{Memory: OCRMemory}), OCRTimeout)
+	return c.Text
+}
+
+var errOCRClosed = errors.New(Program + ": the helper is closed")
+
+func (c *OCRClient) Text(ctx context.Context, path string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", context.Cause(ctx)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", context.Cause(ctx)
+	}
+	if c.closed {
+		return "", errOCRClosed
+	}
+	if c.proc == nil {
+		p, err := c.start()
+		if err != nil {
+			return "", err
+		}
+		c.proc = p
+	}
+	body, err := json.Marshal(ImageTextRequest{Input: path})
+	if err != nil {
+		return "", fmt.Errorf("%s: encoding an image text request: %w", Program, err)
+	}
+	reply, err := c.exchange(ctx, kindImageText, body)
+	if err != nil {
+		return "", err
+	}
+	var out ImageText
+	if err := readJSON(kindImageText, reply, &out); err != nil {
+		return "", errors.Join(err, c.discard())
+	}
+	return out.Text, nil
+}
+
+func (c *OCRClient) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	if c.proc == nil {
+		return nil
+	}
+	p := c.proc
+	_, err := c.exchange(context.Background(), kindClose, nil)
+	if c.proc == nil {
+		return err
+	}
+	c.proc = nil
+	return errors.Join(err, p.Wait())
+}
+
+func (c *OCRClient) exchange(ctx context.Context, k kind, body []byte) ([]byte, error) {
+	p := c.proc
+	var timedOut atomic.Bool
+	timer := time.AfterFunc(c.timeout, func() {
+		timedOut.Store(true)
+		p.Kill()
+	})
+	stop := context.AfterFunc(ctx, p.Kill)
+	defer stop()
+	var parts [][]byte
+	if body != nil {
+		parts = [][]byte{body}
+	}
+	err := writeFrame(p.w, k, parts...)
+	var rk kind
+	var reply []byte
+	if err == nil {
+		rk, reply, err = readFrame(p.r)
+	}
+	ctxDone := !stop()
+	if !timer.Stop() || timedOut.Load() {
+		if ctx.Err() != nil {
+			return nil, errors.Join(context.Cause(ctx), c.discard())
+		}
+		return nil, errors.Join(fmt.Errorf("%w: a %v request over %v", ErrTimeout, k, c.timeout), c.discard())
+	}
+	if ctxDone || ctx.Err() != nil {
+		return nil, errors.Join(context.Cause(ctx), c.discard())
+	}
+	if err == nil && rk != k && rk != kindFailed {
+		err = fmt.Errorf("%w: a %v reply to a %v request", errProtocol, rk, k)
+	}
+	if errors.Is(err, errProtocol) {
+		return nil, errors.Join(fmt.Errorf("a %v request: %w", k, err), c.discard())
+	}
+	if err != nil {
+		if exit := c.reap(); exit != nil {
+			return nil, fmt.Errorf("%w: a %v request: %w", ErrHelperDied, k, exit)
+		}
+		return nil, fmt.Errorf("a %v request: %w", k, err)
+	}
+	if rk == kindFailed {
+		return nil, readFailure(reply)
+	}
+	return reply, nil
+}
+
+func (c *OCRClient) reap() error {
+	p := c.proc
+	c.proc = nil
+	p.Kill()
+	return p.Wait()
+}
+
+func (c *OCRClient) discard() error {
+	p := c.proc
+	if p == nil {
+		return nil
+	}
+	c.proc = nil
+	p.Kill()
+	return p.Wait()
+}

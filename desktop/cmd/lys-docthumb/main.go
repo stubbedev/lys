@@ -16,9 +16,11 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/png"
 	"io"
 	"log"
@@ -29,7 +31,10 @@ import (
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/model"
+	"github.com/stubbedev/lys/desktop/ocr"
+	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
 func main() {
@@ -57,6 +62,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		if err == nil {
 			err = answerPicture(req, stdout)
+		}
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+		}
+		return dochelper.ExitCode(err)
+	}
+	if s, ok, err := dochelper.ParseOCRServing(args); ok {
+		if err == nil {
+			err = serveOCR(s, stdin, stdout)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
@@ -170,4 +184,71 @@ func writePNG(path string, img image.Image) error {
 		return fmt.Errorf("%s: writing %s: %w", dochelper.Program, path, err)
 	}
 	return nil
+}
+
+type ocrHandler struct {
+	reader *ocr.Reader
+}
+
+func (h *ocrHandler) Text(path string) (string, error) {
+	img, err := openImage(path)
+	if err != nil {
+		return "", err
+	}
+	if h.reader == nil {
+		faces, err := fontfiles.UnsharedFonts()
+		if err != nil {
+			return "", fmt.Errorf("%s: loading fonts: %w", dochelper.Program, err)
+		}
+		if h.reader, err = ocr.New(faces...); err != nil {
+			return "", fmt.Errorf("%s: %w", dochelper.Program, err)
+		}
+	}
+	return h.reader.Read(context.Background(), img)
+}
+
+func openImage(path string) (*image.RGBA, error) {
+	if err := checkImageSize(path); err != nil {
+		return nil, err
+	}
+	img, err := helped.Open(path)
+	if err != nil {
+		if errors.Is(err, dochelper.ErrDamaged) || errors.Is(err, dochelper.ErrTooLarge) || errors.Is(err, dochelper.ErrUnsupported) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: %w", dochelper.ErrDamaged, err)
+	}
+	b := img.Bounds()
+	if b.Dx() <= 0 || b.Dy() <= 0 || b.Dx() > dochelper.MaxImagePixels/b.Dy() {
+		return nil, fmt.Errorf("%w: %s is %dx%d pixels", dochelper.ErrTooLarge, path, b.Dx(), b.Dy())
+	}
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(out, out.Rect, img, b.Min, draw.Src)
+	return out, nil
+}
+
+func checkImageSize(path string) error {
+	f, err := os.Open(path) //nolint:gosec // the input the helper was asked to read
+	if err != nil {
+		return fmt.Errorf("%w: %w", dochelper.ErrDamaged, err)
+	}
+	defer func() { _ = f.Close() }()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return nil
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > dochelper.MaxImagePixels/cfg.Height {
+		return fmt.Errorf("%w: %s is %dx%d pixels", dochelper.ErrTooLarge, path, cfg.Width, cfg.Height)
+	}
+	return nil
+}
+
+func serveOCR(s dochelper.OCRServing, stdin io.Reader, stdout io.Writer) error {
+	if err := lowerPriority(); err != nil {
+		log.Printf("%s: %v", dochelper.Program, err)
+	}
+	if err := s.Memory.Limit(); err != nil {
+		return err
+	}
+	return dochelper.ServeOCR(stdin, stdout, &ocrHandler{})
 }

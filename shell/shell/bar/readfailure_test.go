@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/ocr"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )
 
@@ -16,8 +16,8 @@ func TestAFailedReadingToastsWhatWentWrong(t *testing.T) {
 		err error
 		id  string
 	}{
-		{fmt.Errorf("read: %w", ocr.ErrBlank), "screenshot-read-blank"},
-		{ocr.ErrNotText, "screenshot-read-no-text"},
+		{fmt.Errorf("read: %w", dochelper.ErrBlank), "screenshot-read-blank"},
+		{dochelper.ErrNotText, "screenshot-read-no-text"},
 		{screenshot.ErrNoCode, "screenshot-read-no-code"},
 		{errors.New("cannot copy the text"), "screenshot-read-failed"},
 	} {

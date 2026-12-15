@@ -4,32 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
-	"image/draw"
 	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/ocr"
-	"github.com/stubbedev/lys/lib/render"
 )
 
 // unreadableDocuments are the helper's failures that say the document
 // has no text to give, rather than that reading went wrong.
 var unreadableDocuments = []error{dochelper.ErrDamaged, dochelper.ErrEncrypted, dochelper.ErrTooLarge, dochelper.ErrUnsupported, dochelper.ErrTimeout}
 
-// Readers reads documents through lys-docthumb, the confined process
-// Quick Look reads them through, and pictures through OCR. It is used
-// from one goroutine at a time: its OCR reader keeps its glyphs.
+// Readers reads documents and pictures through lys-docthumb, the
+// confined process Quick Look reads documents through.
 type Readers struct {
-	// Open opens a document in a helper of its own (dochelper.Opener).
 	Open func(dochelper.Opening) *dochelper.Client
-	// Faces are the typefaces OCR recognises text in.
-	Faces func() ([]*render.Typeface, error)
-
-	ocr *ocr.Reader
+	Text func(context.Context, string) (string, error)
 }
 
 // Document implements Reader: each page's lines, a line a line and a
@@ -74,36 +64,17 @@ func pagesText(ctx context.Context, c *dochelper.Client, limit int) (string, err
 // Picture implements Reader: a picture that does not decode, or shows
 // no text, is unreadable.
 func (r *Readers) Picture(ctx context.Context, path string) (string, error) {
-	img, err := helped.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("%w: decode %s: %w", ErrUnreadable, path, err)
+	if r.Text == nil {
+		return "", fmt.Errorf("read %s: no OCR helper", path)
 	}
-	if r.ocr == nil {
-		faces, err := r.Faces()
-		if err != nil {
-			return "", fmt.Errorf("load the fonts to read %s in: %w", path, err)
-		}
-		if r.ocr, err = ocr.New(faces...); err != nil {
-			return "", fmt.Errorf("read %s: %w", path, err)
-		}
-	}
-	text, err := r.ocr.Read(ctx, rgba(img))
-	if errors.Is(err, ocr.ErrNoText) {
+	text, err := r.Text(ctx, path)
+	if errors.Is(err, dochelper.ErrNoText) || errors.Is(err, dochelper.ErrDamaged) || errors.Is(err, dochelper.ErrUnsupported) || errors.Is(err, dochelper.ErrTooLarge) {
 		return "", fmt.Errorf("%w: %s: %w", ErrUnreadable, path, err)
 	}
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	return text, nil
-}
-
-func rgba(img image.Image) *image.RGBA {
-	if out, ok := img.(*image.RGBA); ok {
-		return out
-	}
-	out := image.NewRGBA(img.Bounds())
-	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-	return out
 }
 
 // FormatsOf reads a file's format from its name as db types it: text

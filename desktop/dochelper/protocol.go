@@ -32,6 +32,7 @@ const (
 	kindLinks
 	kindClose
 	kindFailed
+	kindImageText
 )
 
 func (k kind) String() string {
@@ -48,6 +49,8 @@ func (k kind) String() string {
 		return "close"
 	case kindFailed:
 		return "failed"
+	case kindImageText:
+		return "image text"
 	}
 	return "kind(" + strconv.Itoa(int(k)) + ")"
 }
@@ -324,7 +327,7 @@ func readFrame(r *bufio.Reader) (kind, []byte, error) {
 	if n < 1 || n > maxFrame {
 		return 0, nil, fmt.Errorf("%w: a %v frame of %d bytes", errProtocol, k, n)
 	}
-	if k < kindOpen || k > kindFailed {
+	if k < kindOpen || k > kindImageText {
 		return 0, nil, fmt.Errorf("%w: a frame of %v", errProtocol, k)
 	}
 	body := make([]byte, n-1)

@@ -58,24 +58,63 @@ func TestMain(m *testing.M) {
 
 func fakeHelper(args []string) int {
 	s, ok, err := ParseServing(args)
-	if !ok || err != nil {
+	if !ok {
+		if o, ok, oerr := ParseOCRServing(args); ok {
+			if oerr == nil {
+				oerr = recordStart()
+			}
+			if oerr == nil {
+				oerr = ServeOCR(os.Stdin, os.Stdout, &fakeOCR{memory: o.Memory.Hard})
+			}
+			if oerr != nil {
+				fmt.Fprintln(os.Stderr, oerr)
+				return ExitCode(oerr)
+			}
+			return 0
+		}
 		fmt.Fprintln(os.Stderr, "fake helper:", ok, err)
 		return 1
 	}
-	starts, err := os.OpenFile(filepath.Join(filepath.Dir(os.Args[0]), startsFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
-		_, err = fmt.Fprintln(starts, os.Getpid())
-		err = errors.Join(err, starts.Close())
+		err = recordStart()
+	}
+	if err == nil {
+		err = Serve(os.Stdin, os.Stdout, &fake{memory: s.Memory.Hard})
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	if err := Serve(os.Stdin, os.Stdout, &fake{memory: s.Memory.Hard}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return ExitCode(err)
 	}
 	return 0
+}
+
+func recordStart() error {
+	starts, err := os.OpenFile(filepath.Join(filepath.Dir(os.Args[0]), startsFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(starts, os.Getpid())
+	return errors.Join(err, starts.Close())
+}
+
+type fakeOCR struct{ memory int64 }
+
+func (f *fakeOCR) Text(path string) (string, error) {
+	switch filepath.Base(path) {
+	case "hang.png":
+		time.Sleep(time.Hour)
+	case "crash.png":
+		os.Exit(1)
+	case "grow.png":
+		req := Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: f.memory, Now: reading}
+		hog := filepath.Join(filepath.Dir(os.Args[0]), hogFile)
+		return "", syscall.Exec(hog, append([]string{hog}, req.Args()...), nil)
+	case "blank.png":
+		return "", ErrBlank
+	case "junk.png":
+		return "", ErrNotText
+	}
+	return "page text", nil
 }
 
 // fake is a document of fakePages square pages, each drawn in a grey
@@ -286,7 +325,7 @@ func TestAMalformedFrameEndsTheServing(t *testing.T) {
 		"an empty frame":   frame(0, kindOpen, ""),
 		"an oversize one":  frame(maxFrame+1, kindOpen, ""),
 		"no kind":          frame(1, 0, ""),
-		"an unknown kind":  frame(1, kindFailed+1, ""),
+		"an unknown kind":  frame(1, kindImageText+1, ""),
 		"a failure":        append(open, frame(2, kindFailed, "\x01")...),
 		"not JSON":         frame(4, kindOpen, "{{{"),
 		"an unknown field": frame(uint32(1+len(`{"Path":"/d","Mode":1}`)), kindOpen, `{"Path":"/d","Mode":1}`),

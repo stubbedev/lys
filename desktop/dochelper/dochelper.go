@@ -40,6 +40,10 @@ var (
 	ErrTooLarge    = errors.New("document: too large to render")
 	ErrUnsupported = errors.New("document: unsupported")
 	ErrTimeout     = errors.New("document: took too long to render")
+	ErrNoText      = errors.New("no text found")
+	ErrBlank       = fmt.Errorf("%w: the region is blank", ErrNoText)
+	ErrNotText     = fmt.Errorf("%w: nothing in the region reads as text", ErrNoText)
+	ErrHelperDied  = errors.New("helper: died")
 )
 
 // ErrGreenTea is Memory's Limit in a program built with Go's Green Tea
@@ -66,6 +70,8 @@ var exits = []struct {
 	{4, ErrEncrypted},
 	{5, ErrTooLarge},
 	{6, ErrUnsupported},
+	{7, ErrBlank},
+	{8, ErrNotText},
 }
 
 // ExitCode is the status the helper exits with after err: 0 for none.

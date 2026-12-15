@@ -19,7 +19,7 @@ import (
 // Every error the helper exits after is told again by its status, and a
 // status no error has tells none.
 func TestExitStatusesTellTheErrors(t *testing.T) {
-	for _, want := range []error{ErrDamaged, ErrEncrypted, ErrTooLarge, ErrUnsupported} {
+	for _, want := range []error{ErrDamaged, ErrEncrypted, ErrTooLarge, ErrUnsupported, ErrBlank, ErrNotText} {
 		code := ExitCode(fmt.Errorf("opening x: %w", want))
 		if code <= exitRuntime {
 			t.Errorf("%v exits %d, a status of its own is past %d", want, code, exitRuntime)

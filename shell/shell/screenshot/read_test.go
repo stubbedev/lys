@@ -3,9 +3,11 @@ package screenshot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +18,8 @@ import (
 	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/ocr"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -91,10 +93,6 @@ func readHost(t *testing.T, frame *image.RGBA) (*Host, *readRecord, *[]Notice, *
 	cfg := h.Config()
 	cfg.OutputDirectory = out
 	h.Config = fixed(cfg)
-	h.Faces = func() ([]*render.Typeface, error) {
-		face, err := render.NewFixtureTypeface()
-		return []*render.Typeface{face}, err
-	}
 	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) {
 		return []frozenOutput{offHeap(t, h, "DP-1", frame)}, nil
 	}
@@ -198,6 +196,7 @@ func textFrame(t *testing.T, lines ...string) *image.RGBA {
 
 func TestReadTextCopiesWhatItReadOnceAndToastsTheFirstLine(t *testing.T) {
 	h, rec, _, _ := readHost(t, textFrame(t, "Error 42", "Disk full"))
+	h.Text = func(context.Context, string) (string, error) { return "Error 42\nDisk full", nil }
 	got, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText)
 	if err != nil || got != "Error 42\nDisk full" {
 		t.Fatalf("Read = %q, %v", got, err)
@@ -209,7 +208,8 @@ func TestReadTextCopiesWhatItReadOnceAndToastsTheFirstLine(t *testing.T) {
 
 func TestReadTextOfABlankRegionCopiesNothing(t *testing.T) {
 	h, rec, _, _ := readHost(t, solid(200, 100, color.RGBA{255, 255, 255, 255}))
-	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText); !errors.Is(err, ocr.ErrBlank) {
+	h.Text = func(context.Context, string) (string, error) { return "", dochelper.ErrBlank }
+	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText); !errors.Is(err, dochelper.ErrBlank) {
 		t.Fatalf("Read = %v, want ErrBlank", err)
 	}
 	if len(rec.copied)+len(rec.toasts) != 0 {
@@ -219,7 +219,8 @@ func TestReadTextOfABlankRegionCopiesNothing(t *testing.T) {
 
 func TestReadTextOfACodeIsNotText(t *testing.T) {
 	h, rec, _, _ := readHost(t, onWhite(200, 100, qrImage(t, "https://example.org/qr", 96), image.Pt(52, 2)))
-	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText); !errors.Is(err, ocr.ErrNotText) {
+	h.Text = func(context.Context, string) (string, error) { return "", dochelper.ErrNotText }
+	if _, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText); !errors.Is(err, dochelper.ErrNotText) {
 		t.Fatalf("Read = %v, want ErrNotText", err)
 	}
 	if len(rec.copied)+len(rec.toasts) != 0 {
@@ -227,13 +228,13 @@ func TestReadTextOfACodeIsNotText(t *testing.T) {
 	}
 }
 
-func TestReadTextWithoutItsFontsNamesThem(t *testing.T) {
+func TestReadTextWithAFailedHelperCopiesNothing(t *testing.T) {
 	h, rec, _, _ := readHost(t, textFrame(t, "Error 42"))
-	missing := errors.New("no sans-serif face found")
-	h.Faces = func() ([]*render.Typeface, error) { return nil, missing }
+	missing := errors.New("the helper died")
+	h.Text = func(context.Context, string) (string, error) { return "", missing }
 	_, err := h.Read(portaldialogs.Caller{}, config.ScreenReadText)
-	if !errors.Is(err, missing) || !strings.Contains(err.Error(), "cannot load the fonts to read the text in") {
-		t.Fatalf("Read = %v, want the fonts named", err)
+	if !errors.Is(err, missing) {
+		t.Fatalf("Read = %v, want the helper error", err)
 	}
 	if len(rec.copied) != 0 {
 		t.Fatalf("copied %v", rec.copied)
@@ -242,6 +243,7 @@ func TestReadTextWithoutItsFontsNamesThem(t *testing.T) {
 
 func TestCancellingTheReadingStopsIt(t *testing.T) {
 	h, rec, _, _ := readHost(t, textFrame(t, "Error 42"))
+	h.Text = func(ctx context.Context, _ string) (string, error) { <-ctx.Done(); return "", context.Cause(ctx) }
 	h.Working = func(cancel func()) func() {
 		rec.working++
 		cancel()
@@ -257,6 +259,7 @@ func TestCancellingTheReadingStopsIt(t *testing.T) {
 
 func TestDismissStopsTheReading(t *testing.T) {
 	h, rec, _, _ := readHost(t, textFrame(t, "Error 42"))
+	h.Text = func(ctx context.Context, _ string) (string, error) { <-ctx.Done(); return "", context.Cause(ctx) }
 	h.Working = func(func()) func() {
 		h.Dismiss("/req/3")
 		h.Dismiss("/req/2")
@@ -272,6 +275,7 @@ func TestDismissStopsTheReading(t *testing.T) {
 
 func TestDismissingAnotherRequestLeavesTheReading(t *testing.T) {
 	h, rec, _, _ := readHost(t, textFrame(t, "Error 42"))
+	h.Text = func(context.Context, string) (string, error) { return "Error 42", nil }
 	h.Working = func(func()) func() {
 		h.Dismiss("/req/3")
 		return func() {}
@@ -286,6 +290,7 @@ func TestDismissingAnotherRequestLeavesTheReading(t *testing.T) {
 
 func TestRecognizeEndsWithTheCauseItsContextWasStoppedWith(t *testing.T) {
 	h, _, _, _ := readHost(t, textFrame(t, "Error 42"))
+	h.Text = func(ctx context.Context, _ string) (string, error) { return "", context.Cause(ctx) }
 	ctx, stop := context.WithCancelCause(t.Context())
 	stop(errOCRTimeout)
 	_, err := h.recognize(ctx, textFrame(t, "Error 42"))
@@ -294,11 +299,34 @@ func TestRecognizeEndsWithTheCauseItsContextWasStoppedWith(t *testing.T) {
 	}
 }
 
-func TestRecognizeReadsTheFixtureLine(t *testing.T) {
+func TestRecognizeSendsThePictureAndRemovesIt(t *testing.T) {
 	h, _, _, _ := readHost(t, textFrame(t))
-	got, err := h.recognize(t.Context(), textImage(t, 360, 60, 28, "Disk quota exceeded"))
+	var sent string
+	h.Text = func(_ context.Context, path string) (string, error) {
+		sent = path
+		f, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = f.Close() }()
+		cfg, err := png.DecodeConfig(f)
+		if err != nil {
+			return "", err
+		}
+		if cfg.Width != 200 || cfg.Height != 100 {
+			return "", fmt.Errorf("sent %dx%d, want 200x100", cfg.Width, cfg.Height)
+		}
+		return "Disk quota exceeded", nil
+	}
+	got, err := h.recognize(t.Context(), textFrame(t))
 	if err != nil || got != "Disk quota exceeded" {
 		t.Fatalf("recognize read %q, %v", got, err)
+	}
+	if sent == "" {
+		t.Fatal("recognize sent no picture")
+	}
+	if _, err := os.Stat(sent); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the sent picture remains at %s: %v", sent, err)
 	}
 }
 
