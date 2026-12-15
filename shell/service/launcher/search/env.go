@@ -102,6 +102,17 @@ func (env Env) open(what, target string) Outcome {
 	return Close{}
 }
 
+// openPathAction opens path with its default app, titled title; a path
+// gone by then says so.
+func (env Env) openPathAction(title, path string) Action {
+	return Action{Title: title, Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
+		if gone := pathGone(path); gone != nil {
+			return gone
+		}
+		return env.open(title, path)
+	}}
+}
+
 // pathGone is a file or folder chosen after it left the disk, said
 // rather than failed over; nil while it is still there.
 func pathGone(path string) Outcome {

@@ -4342,6 +4342,10 @@
               "timestamps",
               "colors",
               "text-transforms",
+              "spelling",
+              "dictionary",
+              "translate",
+              "selection",
               "timers",
               "notes",
               "focus",
@@ -4357,6 +4361,11 @@
             ],
             "quicklinks": [],
             "snippets": [],
+            "spelling-languages": [],
+            "translate": {
+              "api-key": "",
+              "url": ""
+            },
             "web-engine": "DuckDuckGo",
             "web-url": "https://duckduckgo.com/?q={query}"
           },
@@ -4985,6 +4994,10 @@
             "timestamps",
             "colors",
             "text-transforms",
+            "spelling",
+            "dictionary",
+            "translate",
+            "selection",
             "timers",
             "notes",
             "focus",
@@ -5008,7 +5021,20 @@
         "snippets": {
           "$ref": "#/$defs/Array_of_LauncherSnippet",
           "default": [],
-          "description": "Text to copy by name or keyword."
+          "description": "Text to paste or copy by name, keyword or folder, its placeholders\nfilled as it is used."
+        },
+        "spelling-languages": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "The installed Hunspell dictionaries `spell` checks against, by\nname (`en_US`). Empty takes those of the session's languages."
+        },
+        "translate": {
+          "$ref": "#/$defs/LauncherTranslateConfig",
+          "default": {
+            "api-key": "",
+            "url": ""
+          },
+          "description": "The translation server `tr de hello` asks, on Enter only."
         },
         "web-engine": {
           "$ref": "#/$defs/string",
@@ -5158,7 +5184,7 @@
         },
         {
           "const": "links",
-          "description": "Quick links and snippets.",
+          "description": "Quick links and snippets, a snippet's placeholders filled as it is pasted or copied.",
           "type": "string"
         },
         {
@@ -5297,6 +5323,26 @@
           "type": "string"
         },
         {
+          "const": "spelling",
+          "description": "`spell speling` suggests corrections from the installed Hunspell dictionaries of `spelling-languages`: Enter copies one.",
+          "type": "string"
+        },
+        {
+          "const": "dictionary",
+          "description": "`define word` shows the word's definitions from the installed dictd and StarDict dictionaries; nothing is fetched.",
+          "type": "string"
+        },
+        {
+          "const": "translate",
+          "description": "`tr de hello` translates through the `translate` server, the text sent only on Enter.",
+          "type": "string"
+        },
+        {
+          "const": "selection",
+          "description": "What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.",
+          "type": "string"
+        },
+        {
           "const": "timers",
           "description": "`timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart.",
           "type": "string"
@@ -5394,8 +5440,13 @@
       ]
     },
     "LauncherSnippet": {
-      "description": "A piece of text in the search panel.",
+      "description": "A piece of text in the search panel. Its text may hold placeholders,\nfilled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,\n`{date:%Y-%m-%d}` (strftime, local zone) with an offset such as\n`{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and\n`{argument:name}`, asked for in turn.",
       "properties": {
+        "folder": {
+          "default": "",
+          "description": "The folder it is filed under, shown beside it and searched.",
+          "type": "string"
+        },
         "keyword": {
           "default": "",
           "description": "Extra word it is found by.",
@@ -5408,7 +5459,7 @@
         },
         "text": {
           "default": "",
-          "description": "The text Enter copies.",
+          "description": "The text Enter pastes into the window the panel leaves focused.",
           "type": "string"
         }
       },
@@ -5471,6 +5522,22 @@
           "$ref": "#/$defs/boolean",
           "default": true,
           "description": "Include hosts from `~/.ssh/known_hosts`."
+        }
+      },
+      "type": "object"
+    },
+    "LauncherTranslateConfig": {
+      "description": "The LibreTranslate server the search panel translates through. Nothing\nis sent until a translation is asked for with Enter.",
+      "properties": {
+        "api-key": {
+          "$ref": "#/$defs/Secret",
+          "default": "",
+          "description": "The server's API key, empty for a server that asks for none.\nSupports `$VAR_NAME` syntax to reference environment variables from\n`.*.env` files in the config directory."
+        },
+        "url": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "The server's address: `https://`, or `http://` for a server on this\nmachine. Empty leaves translation off."
         }
       },
       "type": "object"
@@ -12413,6 +12480,10 @@
             "timestamps",
             "colors",
             "text-transforms",
+            "spelling",
+            "dictionary",
+            "translate",
+            "selection",
             "timers",
             "notes",
             "focus",
@@ -12428,6 +12499,11 @@
           ],
           "quicklinks": [],
           "snippets": [],
+          "spelling-languages": [],
+          "translate": {
+            "api-key": "",
+            "url": ""
+          },
           "web-engine": "DuckDuckGo",
           "web-url": "https://duckduckgo.com/?q={query}"
         },

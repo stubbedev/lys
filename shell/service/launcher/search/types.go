@@ -217,7 +217,7 @@ type Ender interface {
 	Cancel()
 	CloseThen(run func())
 	Copy(text string)
-	Type(text string)
+	Type(t Type)
 	Paste()
 }
 
@@ -231,8 +231,12 @@ type (
 	CloseThen struct{ Run func() }
 	// Copy puts Text on the clipboard and ends the session.
 	Copy struct{ Text string }
-	// Type ends the session and enters Text in the window it leaves focused.
-	Type struct{ Text string }
+	// Type ends the session and enters Text in the window it leaves
+	// focused, the caret left CaretBack characters before its end.
+	Type struct {
+		Text      string
+		CaretBack int
+	}
 	// Paste ends the session and pastes the clipboard into the window it
 	// leaves focused.
 	Paste struct{}
@@ -283,7 +287,7 @@ func (Cancel) End(e Ender) { e.Cancel() }
 func (o Copy) End(e Ender) { e.Copy(o.Text) }
 
 // End implements Ending.
-func (o Type) End(e Ender) { e.Type(o.Text) }
+func (o Type) End(e Ender) { e.Type(o) }
 
 // End implements Ending.
 func (Paste) End(e Ender) { e.Paste() }

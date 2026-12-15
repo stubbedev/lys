@@ -428,7 +428,7 @@ func TestLargeTypeIsTheTextARowStandsFor(t *testing.T) {
 	}
 	snippet := config.LauncherSnippet{Name: "Address", Text: "1 Road\nTown"}
 	var snippets []Entry
-	NewLinks(Env{}, nil, []config.LauncherSnippet{snippet}, false).Load(context.Background(), func(e []Entry) { snippets = e })
+	NewSnippets(SnippetsDeps{Snippets: []config.LauncherSnippet{snippet}}).Load(context.Background(), func(e []Entry) { snippets = e })
 	if snippets[0].LargeType != snippet.Text {
 		t.Errorf("a snippet's Large Type %q", snippets[0].LargeType)
 	}

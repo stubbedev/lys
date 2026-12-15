@@ -26,6 +26,8 @@ USAGE:
     lys-shell launcher                    open the search panel: apps, windows,
                                           files, sums, commands and more
     lys-shell launcher -show <mode>       open a mode (search, drun, run, window, ssh, ...)
+    lys-shell launcher -show selection    act on the primary selection: text, a link,
+                                          an address, a path or files
     lys-shell launcher -dmenu [...]       dmenu mode: rows from stdin, selection to stdout
     lys-shell launcher -e <message>       message dialog
 

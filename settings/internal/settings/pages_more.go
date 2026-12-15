@@ -223,6 +223,9 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.contacts.carddav-url"),
 			field("launcher.search.contacts.carddav-username"),
 			field("launcher.search.contacts.carddav-password"),
+			field("launcher.search.spelling-languages", spellDictionariesRow),
+			field("launcher.search.translate.url"),
+			field("launcher.search.translate.api-key"),
 		}},
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
 			field(launcherScriptsPath, scriptsRow),

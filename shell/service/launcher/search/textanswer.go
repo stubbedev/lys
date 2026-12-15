@@ -30,3 +30,19 @@ func textActions(e Entry) []Action {
 		{Title: i18n.T("launcher-action-type"), Icon: "ld-keyboard-symbolic", Run: func(context.Context) Outcome { return Type{Text: d.text} }},
 	}
 }
+
+// textRows is a level's rows, each a textResult: Copy, then Insert.
+type textRows struct{ entries []Entry }
+
+// textLevel is a level titled title listing entries, each a textResult.
+func textLevel(title string, entries []Entry) *Level {
+	return &Level{Title: title, Placeholder: i18n.T("launcher-placeholder-filter"), Providers: []Provider{&textRows{entries: entries}}}
+}
+
+func (*textRows) Spec() Spec { return Spec{Section: SectionNone} }
+
+func (*textRows) Immediate() {}
+
+func (p *textRows) Load(_ context.Context, publish func([]Entry)) { publish(p.entries) }
+
+func (*textRows) Actions(e Entry) []Action { return textActions(e) }

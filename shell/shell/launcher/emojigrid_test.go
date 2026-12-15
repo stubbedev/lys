@@ -42,7 +42,7 @@ func newGridHarness(t *testing.T, tone config.LauncherSkinTone) *gridHarness {
 	h := &gridHarness{harness: newHarness(t)}
 	h.cfg.Launcher.Emoji.SkinTone = tone
 	h.s.d.Emoji = gridEmoji
-	h.s.d.Type = func(text string) error {
+	h.s.d.Type = func(text string, _ int) error {
 		h.s.d.Invoke(func() { h.typed = append(h.typed, text) })
 		return nil
 	}

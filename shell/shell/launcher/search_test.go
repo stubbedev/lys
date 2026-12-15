@@ -1132,7 +1132,7 @@ func emojiPanel(t *testing.T) (*panelHarness, *panel, <-chan launcheripc.ServerF
 	h := newPanelHarness(t)
 	h.cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchEmoji}
 	var typed, copied []string
-	h.s.d.Type = func(text string) error {
+	h.s.d.Type = func(text string, _ int) error {
 		h.s.d.Invoke(func() { typed = append(typed, text) })
 		return nil
 	}
@@ -1178,7 +1178,7 @@ func TestCtrlEnterCopiesTheEmojiInstead(t *testing.T) {
 // A compositor that cannot take the keys keeps the pick on the clipboard.
 func TestAFailedTypeCopiesThePick(t *testing.T) {
 	h, _, reply, _, copied := emojiPanel(t)
-	h.s.d.Type = func(string) error { return errors.New("no virtual keyboard") }
+	h.s.d.Type = func(string, int) error { return errors.New("no virtual keyboard") }
 	win := h.harness.windows[len(h.harness.windows)-1]
 	h.key("Return")
 	h.frame(reply)

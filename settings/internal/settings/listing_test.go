@@ -172,6 +172,17 @@ func TestTheSSHClientsAreTheInstalledOnes(t *testing.T) {
 	}
 }
 
+func TestTheSpellingDictionariesAreTheInstalledHunspellOnes(t *testing.T) {
+	data := t.TempDir()
+	h := fakeHost(t, map[string]string{"XDG_DATA_HOME": data, "XDG_DATA_DIRS": filepath.Join(t.TempDir(), "none")})
+	for _, name := range []string{"de_DE.aff", "de_DE.dic", "en_US.aff", "en_US.dic", "fr_FR.dic"} {
+		put(t, filepath.Join(data, "hunspell", name), "")
+	}
+	if got := values(h.spellDictionaries()); !slices.Equal(got, []string{"de_DE", "en_US"}) {
+		t.Fatalf("dictionaries %q, want those with both files", got)
+	}
+}
+
 func TestTheKeyboardListsComeFromTheXKBRegistry(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
 	h := fakeHost(t, map[string]string{"HOME": home, "XKB_CONFIG_ROOT": root, "XKB_CONFIG_EXTRA_PATH": filepath.Join(home, "none")})

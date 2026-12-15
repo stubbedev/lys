@@ -271,7 +271,7 @@ settings-launcher-search-quicklinks = Quick Links
     .description = Links to open by name or keyword
 
 settings-launcher-search-snippets = Snippets
-    .description = Text to copy by name or keyword
+    .description = Text to paste or copy by name, keyword or folder, its placeholders filled as it is used
 settings-launcher-search-aliases = Aliases
 settings-launcher-search-favourites = Favourites
 
@@ -289,6 +289,18 @@ settings-launcher-contacts-carddav-username = CardDAV User Name
 
 settings-launcher-contacts-carddav-password = CardDAV Password
     .description = The password for the CardDAV server, or $NAME to read it from the environment
+
+settings-launcher-search-spelling-languages = Spelling Dictionaries
+    .description = The installed Hunspell dictionaries spell checks against; empty takes those of the session's languages
+
+settings-launcher-search-translate = Translation
+    .description = The LibreTranslate server tr asks, and only on Enter
+
+settings-launcher-translate-url = Translation Server
+    .description = https:// address of a LibreTranslate server, or http:// for a server on this machine; empty leaves translation off
+
+settings-launcher-translate-api-key = Translation API Key
+    .description = The server's API key, or $NAME to read it from the environment; empty for a server that asks for none
 
 enum-launcher-search-provider-apps = Applications
 enum-launcher-search-provider-windows = Open Windows
@@ -333,6 +345,10 @@ enum-launcher-search-provider-generators = UUID and Password Generators
 enum-launcher-search-provider-timestamps = Timestamps
 enum-launcher-search-provider-colors = Colors
 enum-launcher-search-provider-text-transforms = Text Transforms
+enum-launcher-search-provider-spelling = Spelling
+enum-launcher-search-provider-dictionary = Dictionary
+enum-launcher-search-provider-translate = Translation
+enum-launcher-search-provider-selection = Selection Actions
 enum-launcher-search-provider-timers = Timers and Reminders
 enum-launcher-search-provider-notes = Notes
 enum-launcher-search-provider-calculator-history = Calculator History
@@ -421,6 +437,7 @@ settings-launcher-quicklink-url-placeholder-query = The words typed after the ke
 settings-launcher-snippet-name = Name
 settings-launcher-snippet-text = Text
 settings-launcher-snippet-keyword = Keyword
+settings-launcher-snippet-folder = Folder
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Row
 

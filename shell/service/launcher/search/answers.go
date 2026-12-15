@@ -259,18 +259,25 @@ func NewWeb(name, template string) *Web { return &Web{name: name, template: temp
 // Answer is the row searching for query, none for a blank query or a
 // template without {query}.
 func (w *Web) Answer(query string) []Entry {
-	q := strings.TrimSpace(query)
-	if q == "" {
-		return nil
-	}
-	target, ok := config.FillQueryURL(w.template, q)
+	title, target, ok := w.search(query)
 	if !ok {
 		return nil
 	}
-	return []Entry{{
-		ID: "web", Title: i18n.T("launcher-web-search", i18n.Str("engine", w.name), i18n.Str("query", q)),
-		Icon: iconWeb, Data: webSearch{target: target},
-	}}
+	return []Entry{{ID: "web", Title: title, Icon: iconWeb, Data: webSearch{target: target}}}
+}
+
+// search is the title and the URL of a search for query, false for a
+// blank query or a template without {query}.
+func (w *Web) search(query string) (title, target string, ok bool) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return "", "", false
+	}
+	target, ok = config.FillQueryURL(w.template, q)
+	if !ok {
+		return "", "", false
+	}
+	return i18n.T("launcher-web-search", i18n.Str("engine", w.name), i18n.Str("query", q)), target, true
 }
 
 // webSearch is a search on the web: its URL.

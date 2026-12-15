@@ -62,6 +62,7 @@ var snippetCards = cardSpec{
 	fields: []cardField{
 		filled(snippetForm.with("text", newLiveTextArea)),
 		snippetForm.with("keyword", liveTextEditor),
+		snippetForm.with("folder", liveTextEditor),
 	},
 	blank:      func() map[string]any { return map[string]any{"name": ""} },
 	keep:       keyed("name"),

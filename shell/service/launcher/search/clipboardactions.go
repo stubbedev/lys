@@ -98,30 +98,15 @@ var clipKinds = []*clipKind{
 		name: "address", match: matchAddress, icon: "ld-send-symbolic",
 		title: func(addr string) string { return i18n.T("launcher-clip-write-to", i18n.Str("address", addr)) },
 		actions: func(c *ClipboardActions, addr string) []Action {
-			title := i18n.T("launcher-clip-write-to", i18n.Str("address", addr))
-			if c.d.Mail != nil {
-				return []Action{composeAction(*c.d.Mail, title, []string{addr}, nil)}
-			}
-			return []Action{{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
-				return c.d.Env.open(title, (&url.URL{Scheme: "mailto", Opaque: addr}).String())
-			}}}
+			return []Action{writeToAction(c.d.Env, c.d.Mail, addr)}
 		},
 	},
 	{
-		name: "path", match: (*ClipboardActions).matchPath, icon: "ld-folder-open-symbolic",
+		name: "path", match: func(c *ClipboardActions, text string) (string, bool) { return matchPath(c.d.Home, text) }, icon: "ld-folder-open-symbolic",
 		title: func(path string) string {
 			return i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path)))
 		},
-		actions: func(c *ClipboardActions, path string) []Action {
-			title := i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path)))
-			open := Action{Title: title, Icon: "ld-folder-open-symbolic", Run: func(context.Context) Outcome {
-				if gone := pathGone(path); gone != nil {
-					return gone
-				}
-				return c.d.Env.open(title, path)
-			}}
-			return append([]Action{open}, c.d.Env.revealAction(path)...)
-		},
+		actions: func(c *ClipboardActions, path string) []Action { return pathActions(c.d.Env, path) },
 	},
 	{
 		name: "convert", match: (*ClipboardActions).matchConverted, icon: "ld-arrow-left-right-symbolic",
@@ -225,11 +210,11 @@ func matchPhone(_ *ClipboardActions, text string) (string, bool) {
 
 // matchPath reads text as an absolute path, or one under home, that is
 // on the disk as the panel opens.
-func (c *ClipboardActions) matchPath(text string) (string, bool) {
+func matchPath(home, text string) (string, bool) {
 	if !strings.HasPrefix(text, "/") && !strings.HasPrefix(text, "~/") {
 		return "", false
 	}
-	path := filepath.Clean(xdg.ExpandHome(text, c.d.Home))
+	path := filepath.Clean(xdg.ExpandHome(text, home))
 	if _, err := os.Stat(path); err != nil {
 		return "", false
 	}
@@ -245,4 +230,23 @@ func (c *ClipboardActions) matchConverted(text string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// writeToAction writes to addr in lys-mail-client, or through the
+// mailto: handler without mail.
+func writeToAction(env Env, m *Mail, addr string) Action {
+	title := i18n.T("launcher-clip-write-to", i18n.Str("address", addr))
+	if m != nil {
+		return composeAction(*m, title, []string{addr}, nil)
+	}
+	return Action{Title: title, Icon: "ld-send-symbolic", Run: func(context.Context) Outcome {
+		return env.open(title, (&url.URL{Scheme: "mailto", Opaque: addr}).String())
+	}}
+}
+
+// pathActions open the file or folder at path, and reveal it in Files.
+func pathActions(env Env, path string) []Action {
+	open := env.openPathAction(i18n.T("launcher-clip-open-path", i18n.Str("name", filepath.Base(path))), path)
+	open.Icon = "ld-folder-open-symbolic"
+	return append([]Action{open}, env.revealAction(path)...)
 }

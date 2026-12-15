@@ -104,6 +104,20 @@ type Deps struct {
 	// Timers runs the timers, stopwatches and reminders; nil offers
 	// none.
 	Timers Timers
+	// Spellers are the spelling dictionaries; nil offers no spelling.
+	Spellers Spellers
+	// Definitions are the offline dictionaries; nil offers no
+	// definitions.
+	Definitions DefinitionBooks
+	// Translator is the configured translation server; nil offers no
+	// translation.
+	Translator Translator
+	// Selection reads the primary selection; nil offers nothing to do
+	// with it.
+	Selection PrimarySelection
+	// FileOps moves, copies, trashes and compresses files; nil offers
+	// none of it for the file buffer or selected files.
+	FileOps FileOps
 	// Notes keeps the Markdown notes; nil offers none.
 	Notes NoteStore
 	// Calendar is the configured calendars' events; nil offers none.
@@ -231,12 +245,21 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchGenerators) && d.Random != nil {
 		r.add(config.SearchGenerators, NewGenerators(d.Random))
 	}
+	var newestText ClipboardText
+	if d.Clipboard != nil {
+		newestText = NewestClipboardText(d.Clipboard)
+	}
 	if has(config.SearchTextTransforms) {
-		var newest ClipboardText
-		if d.Clipboard != nil {
-			newest = NewestClipboardText(d.Clipboard)
-		}
-		r.add(config.SearchTextTransforms, NewTextTransforms(newest))
+		r.add(config.SearchTextTransforms, NewTextTransforms(newestText))
+	}
+	if has(config.SearchSpelling) && d.Spellers != nil {
+		r.add(config.SearchSpelling, NewSpelling(d.Spellers))
+	}
+	if has(config.SearchDictionary) && d.Definitions != nil {
+		r.add(config.SearchDictionary, NewDefinitions(d.Definitions))
+	}
+	if has(config.SearchTranslate) && d.Translator != nil {
+		r.add(config.SearchTranslate, NewTranslateAnswer(d.Translator))
 	}
 	if has(config.SearchTimers) && d.Timers != nil {
 		r.add(config.SearchTimers, NewTimerAnswer(d.Timers, d.Now), NewRunningTimers(d.Timers, d.Now))
@@ -355,7 +378,11 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 			r.add(config.SearchBitwardenSend, NewBitwardenSend(b))
 		}
 	}
-	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
+	if has(config.SearchLinks) {
+		r.add(config.SearchLinks, NewLinks(d.Env, cfg.Quicklinks), NewSnippets(SnippetsDeps{
+			Snippets: cfg.Snippets, Previews: cfg.Previews, Clipboard: newestText, Now: d.Now, Random: d.Random,
+		}))
+	}
 	var scripts *Scripts
 	if has(config.SearchScripts) || slices.Contains(cfg.Fallbacks, config.FallbackScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, env); err != nil {
@@ -377,11 +404,11 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchSettings, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
 	}
 	if has(config.SearchFiles) && d.Files != nil {
-		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send}
+		fc := FilesConfig{Index: d.Files, Home: home, Previews: cfg.Previews, Send: send, Ops: d.FileOps}
 		if has(config.SearchHashes) {
 			fc.Hash = FileHashActions
 		}
-		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil)
+		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil, d.FileOps != nil)
 		r.add(config.SearchFiles, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
 	}
 	var clipboard *Clipboard
@@ -392,7 +419,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	if has(config.SearchClipboardActions) && d.Clipboard != nil {
 		r.add(config.SearchClipboardActions, NewClipboardActions(ClipboardActionsDeps{
-			Newest: NewestClipboardText(d.Clipboard), Home: home, Env: d.Env, Mail: d.Mail, Converts: converts,
+			Newest: newestText, Home: home, Env: d.Env, Mail: d.Mail, Converts: converts,
 		}))
 	}
 	add(config.SearchEmoji, func() Provider {
@@ -463,6 +490,41 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		d.Sources.retain(keys)
 	}
 	return r.level
+}
+
+// NewSelectionRoot builds the level `lys-shell launcher -show selection`
+// opens on from the configuration: the selection's rows, their actions
+// drawn from the sources enabled, or a message while the selection
+// source is not.
+func NewSelectionRoot(cfg config.LauncherSearchConfig, d Deps, home string) *Level {
+	has := func(p config.LauncherSearchProvider) bool { return slices.Contains(cfg.Providers, p) }
+	if !has(config.SearchSelection) || d.Selection == nil {
+		return SelectionLevel(nil)
+	}
+	sd := SelectionDeps{Read: d.Selection, Env: d.Env, Home: home, Files: FileSet{Env: d.Env, Home: home, Ops: d.FileOps}}
+	if has(config.SearchWeb) {
+		sd.Web = NewWeb(cfg.WebEngine, cfg.WebURL)
+	}
+	if has(config.SearchTranslate) {
+		sd.Translator = d.Translator
+	}
+	if has(config.SearchDictionary) {
+		sd.Definitions = d.Definitions
+	}
+	if has(config.SearchNotes) {
+		sd.Notes = d.Notes
+	}
+	if has(config.SearchMail) && d.Mail != nil {
+		sd.Mail, sd.Files.Send = d.Mail, NewSendByMail(*d.Mail)
+	}
+	if has(config.SearchScripts) {
+		if dir, err := commandsDir(cfg.CommandsDir, home, rootEnv(d.Getenv, home)); err != nil {
+			log.Printf("launcher: no scripts for the selection: %v", err)
+		} else {
+			sd.Scripts = NewScripts(ScriptsDeps{Env: d.Env, Dir: dir, Home: home, After: d.After, Now: d.Now})
+		}
+	}
+	return SelectionLevel(NewSelection(sd))
 }
 
 // rootBuilder collects the root's providers and the source each came

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/lib/xkb/registry"
+	"github.com/stubbedev/lys/shell/service/spell"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -291,6 +293,24 @@ const terminalCategory = "TerminalEmulator"
 func (h host) browsers() []choice { return h.appsIn("WebBrowser") }
 
 func (h host) fileManagers() []choice { return h.appsIn("FileManager") }
+
+// listSpellDictionaries lists the installed Hunspell dictionaries.
+const listSpellDictionaries = "spell-dictionary"
+
+// spellDictionaries are the Hunspell dictionaries installed where the
+// launcher's spelling looks; a folder that cannot be read is said in the
+// log and left out.
+func (h host) spellDictionaries() []choice {
+	installed, err := spell.List(spell.SearchDirs(h.env))
+	if err != nil {
+		log.Printf("settings: spelling dictionaries: %v", err)
+	}
+	out := make([]choice, len(installed))
+	for i, d := range installed {
+		out[i] = choice{value: d.Name, label: d.Name}
+	}
+	return out
+}
 
 var sshClientNames = []string{"ssh", "mosh", "autossh", "et", "dbclient", "tsh"}
 

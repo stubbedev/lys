@@ -71,7 +71,7 @@ func TestASnippetKeepsItsLinesAndIsEditedInAnArea(t *testing.T) {
 		t.Fatalf("the text is a %T holding %q", c.cards[0].controls[0], area.Text())
 	}
 	area.SetText("Best,\nAda")
-	want := []any{map[string]any{"name": "Sign-off", "text": "Best,\nAda", "keyword": ""}}
+	want := []any{map[string]any{"name": "Sign-off", "text": "Best,\nAda", "keyword": "", "folder": ""}}
 	if got := k.store.value(snippetsPath); !reflect.DeepEqual(got, want) {
 		t.Errorf("stored %v, want %v", got, want)
 	}

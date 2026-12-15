@@ -135,10 +135,14 @@ type argField struct {
 }
 
 // argFields hold an argField for every ScriptArgKind.
+// editTyped edits argument i as text typed.
+func editTyped(f *scriptForm, i int) Outcome {
+	return Push{Level: f.typed(i, false, f.values[i], f.set)}
+}
+
 var argFields = [...]argField{
-	ArgText: {show: shownAsIs, kindKey: "launcher-script-kind-text", icon: "ld-type-symbolic", actionKey: "launcher-action-edit", edit: func(f *scriptForm, i int) Outcome {
-		return Push{Level: f.typed(i, false, f.values[i], f.set)}
-	}},
+	ArgText:      {show: shownAsIs, kindKey: "launcher-script-kind-text", icon: "ld-type-symbolic", actionKey: "launcher-action-edit", edit: editTyped},
+	ArgSelection: {show: shownAsIs, kindKey: "launcher-script-kind-selection", icon: "ld-type-symbolic", actionKey: "launcher-action-edit", edit: editTyped},
 	ArgPassword: {show: shownMasked, kindKey: "launcher-script-kind-password", icon: "ld-key-round-symbolic", actionKey: "launcher-action-edit", edit: func(f *scriptForm, i int) Outcome {
 		return Push{Level: f.typed(i, true, "", f.set)}
 	}},

@@ -63,6 +63,9 @@ const (
 	ArgFile
 	ArgDate
 	ArgCheckbox
+	// ArgSelection is text, given the primary selection when the script
+	// runs from `lys-shell launcher -show selection`.
+	ArgSelection
 )
 
 // scriptModes, scriptOutputs and scriptArgKinds are each directive's
@@ -71,7 +74,7 @@ var (
 	scriptModes    = []named[ScriptMode]{{"command", ScriptCommand}, {"list", ScriptList}, {"inline", ScriptInline}}
 	scriptOutputs  = []named[ScriptOutput]{{"silent", ScriptSilent}, {"terminal", ScriptTerminal}, {"copy", ScriptCopy}, {"detail", ScriptDetail}}
 	scriptArgKinds = []named[ScriptArgKind]{
-		{"text", ArgText}, {"password", ArgPassword}, {"dropdown", ArgDropdown}, {"file", ArgFile}, {"date", ArgDate}, {"checkbox", ArgCheckbox},
+		{"text", ArgText}, {"password", ArgPassword}, {"dropdown", ArgDropdown}, {"file", ArgFile}, {"date", ArgDate}, {"checkbox", ArgCheckbox}, {"selection", ArgSelection},
 	}
 )
 

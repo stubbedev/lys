@@ -271,7 +271,7 @@ settings-launcher-search-quicklinks = Schnelllinks
     .description = Links, die nach Name oder Schlüsselwort geöffnet werden
 
 settings-launcher-search-snippets = Textbausteine
-    .description = Text, der nach Name oder Schlüsselwort kopiert wird
+    .description = Text, der nach Name, Stichwort oder Ordner eingefügt oder kopiert wird, Platzhalter beim Einsetzen ausgefüllt
 settings-launcher-search-aliases = Aliasse
 settings-launcher-search-favourites = Favoriten
 
@@ -289,6 +289,18 @@ settings-launcher-contacts-carddav-username = CardDAV-Benutzername
 
 settings-launcher-contacts-carddav-password = CardDAV-Passwort
     .description = Das Passwort für den CardDAV-Server, oder $NAME, um es aus der Umgebung zu lesen
+
+settings-launcher-search-spelling-languages = Rechtschreibwörterbücher
+    .description = Die installierten Hunspell-Wörterbücher, gegen die spell prüft; leer nimmt die der Sitzungssprachen
+
+settings-launcher-search-translate = Übersetzung
+    .description = Der LibreTranslate-Server, den tr fragt, und nur bei Eingabe
+
+settings-launcher-translate-url = Übersetzungsserver
+    .description = https://-Adresse eines LibreTranslate-Servers, oder http:// für einen Server auf diesem Rechner; leer lässt die Übersetzung aus
+
+settings-launcher-translate-api-key = Übersetzungs-API-Schlüssel
+    .description = Der API-Schlüssel des Servers, oder $NAME, um ihn aus der Umgebung zu lesen; leer für einen Server, der keinen verlangt
 
 enum-launcher-search-provider-apps = Anwendungen
 enum-launcher-search-provider-windows = Offene Fenster
@@ -333,6 +345,10 @@ enum-launcher-search-provider-generators = UUID- und Passwortgeneratoren
 enum-launcher-search-provider-timestamps = Zeitstempel
 enum-launcher-search-provider-colors = Farben
 enum-launcher-search-provider-text-transforms = Textumwandlungen
+enum-launcher-search-provider-spelling = Rechtschreibung
+enum-launcher-search-provider-dictionary = Wörterbuch
+enum-launcher-search-provider-translate = Übersetzung
+enum-launcher-search-provider-selection = Aktionen für die Auswahl
 enum-launcher-search-provider-timers = Timer und Erinnerungen
 enum-launcher-search-provider-notes = Notizen
 enum-launcher-search-provider-calculator-history = Rechnerverlauf
@@ -421,6 +437,7 @@ settings-launcher-quicklink-url-placeholder-query = Die nach dem Stichwort getip
 settings-launcher-snippet-name = Name
 settings-launcher-snippet-text = Text
 settings-launcher-snippet-keyword = Stichwort
+settings-launcher-snippet-folder = Ordner
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Zeile
 

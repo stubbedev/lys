@@ -267,7 +267,7 @@ settings-launcher-search-quicklinks = Link rapidi
     .description = Link da aprire per nome o parola chiave
 
 settings-launcher-search-snippets = Frammenti
-    .description = Testo da copiare per nome o parola chiave
+    .description = Testo da incollare o copiare per nome, parola chiave o cartella, con i segnaposto compilati all’uso
 settings-launcher-search-aliases = Alias
 settings-launcher-search-favourites = Preferiti
 
@@ -285,6 +285,18 @@ settings-launcher-contacts-carddav-username = Nome utente CardDAV
 
 settings-launcher-contacts-carddav-password = Password CardDAV
     .description = La password del server CardDAV, o $NAME per leggerla dall’ambiente
+
+settings-launcher-search-spelling-languages = Dizionari ortografici
+    .description = I dizionari Hunspell installati su cui controlla spell; vuoto prende quelli delle lingue della sessione
+
+settings-launcher-search-translate = Traduzione
+    .description = Il server LibreTranslate che tr interroga, e solo con Invio
+
+settings-launcher-translate-url = Server di traduzione
+    .description = Indirizzo https:// di un server LibreTranslate, o http:// per un server su questo computer; vuoto lascia la traduzione spenta
+
+settings-launcher-translate-api-key = Chiave API di traduzione
+    .description = La chiave API del server, o $NAME per leggerla dall’ambiente; vuoto per un server che non ne chiede
 
 enum-launcher-search-provider-apps = Applicazioni
 enum-launcher-search-provider-windows = Finestre aperte
@@ -329,6 +341,10 @@ enum-launcher-search-provider-generators = Generatori di UUID e password
 enum-launcher-search-provider-timestamps = Timestamp
 enum-launcher-search-provider-colors = Colori
 enum-launcher-search-provider-text-transforms = Trasformazioni del testo
+enum-launcher-search-provider-spelling = Ortografia
+enum-launcher-search-provider-dictionary = Dizionario
+enum-launcher-search-provider-translate = Traduzione
+enum-launcher-search-provider-selection = Azioni sulla selezione
 enum-launcher-search-provider-timers = Timer e promemoria
 enum-launcher-search-provider-notes = Note
 enum-launcher-search-provider-calculator-history = Cronologia della calcolatrice
@@ -415,6 +431,7 @@ settings-launcher-quicklink-url-placeholder-query = Le parole digitate dopo la p
 settings-launcher-snippet-name = Nome
 settings-launcher-snippet-text = Testo
 settings-launcher-snippet-keyword = Parola chiave
+settings-launcher-snippet-folder = Cartella
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Riga
 

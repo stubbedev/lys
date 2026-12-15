@@ -259,7 +259,7 @@ settings-launcher-search-quicklinks = Snelkoppelingen
     .description = Links om op naam of trefwoord te openen
 
 settings-launcher-search-snippets = Fragmenten
-    .description = Tekst om op naam of trefwoord te kopiëren
+    .description = Tekst om op naam, trefwoord of map te plakken of te kopiëren, met de plaatshouders ingevuld bij gebruik
 settings-launcher-search-aliases = Aliassen
 settings-launcher-search-favourites = Favorieten
 
@@ -277,6 +277,18 @@ settings-launcher-contacts-carddav-username = CardDAV-gebruikersnaam
 
 settings-launcher-contacts-carddav-password = CardDAV-wachtwoord
     .description = Het wachtwoord van de CardDAV-server, of $NAME om het uit de omgeving te lezen
+
+settings-launcher-search-spelling-languages = Spellingwoordenboeken
+    .description = De geïnstalleerde Hunspell-woordenboeken waartegen spell controleert; leeg neemt die van de talen van de sessie
+
+settings-launcher-search-translate = Vertaling
+    .description = De LibreTranslate-server die tr vraagt, en alleen bij Enter
+
+settings-launcher-translate-url = Vertaalserver
+    .description = https://-adres van een LibreTranslate-server, of http:// voor een server op deze computer; leeg laat vertalen uit
+
+settings-launcher-translate-api-key = Vertaal-API-sleutel
+    .description = De API-sleutel van de server, of $NAME om hem uit de omgeving te lezen; leeg voor een server die er geen vraagt
 
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters
@@ -321,6 +333,10 @@ enum-launcher-search-provider-generators = UUID- en wachtwoordgeneratoren
 enum-launcher-search-provider-timestamps = Tijdstempels
 enum-launcher-search-provider-colors = Kleuren
 enum-launcher-search-provider-text-transforms = Teksttransformaties
+enum-launcher-search-provider-spelling = Spelling
+enum-launcher-search-provider-dictionary = Woordenboek
+enum-launcher-search-provider-translate = Vertaling
+enum-launcher-search-provider-selection = Acties voor de selectie
 enum-launcher-search-provider-timers = Timers en herinneringen
 enum-launcher-search-provider-notes = Notities
 enum-launcher-search-provider-calculator-history = Rekenmachinegeschiedenis
@@ -404,6 +420,7 @@ settings-launcher-quicklink-url-placeholder-query = De woorden getypt na het tre
 settings-launcher-snippet-name = Naam
 settings-launcher-snippet-text = Tekst
 settings-launcher-snippet-keyword = Trefwoord
+settings-launcher-snippet-folder = Map
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Rij
 

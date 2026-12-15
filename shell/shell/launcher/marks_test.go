@@ -215,3 +215,33 @@ func TestMarkedRowsShowTheSessionsBallot(t *testing.T) {
 		})
 	}
 }
+
+// Alt+Up puts a file in the buffer, and again leaves it there; Alt+Right
+// acts on every file in it, and on none while it is empty.
+func TestTheFileBufferTakesFilesAndActsOnThemTogether(t *testing.T) {
+	h := newPanelHarness(t)
+	p, _, _ := markableRows(t, h, searchOptions(), &markClient{})
+
+	if h.key("Alt+Right") {
+		t.Fatal("Alt+Right with an empty buffer was taken")
+	}
+	p.selectTitled(t, "report-dir")
+	h.key("Alt+Up")
+	p.selectTitled(t, "report-a.txt")
+	h.key("Alt+Up")
+	h.key("Alt+Up")
+	p.selectTitled(t, "report-b.txt")
+	h.key("Alt+Up")
+	if len(p.marks) != 2 || p.selectedTitle() != "report-b.txt" {
+		t.Fatalf("the buffer holds %d files and the selection moved to %q, want both files and the selection kept", len(p.marks), p.selectedTitle())
+	}
+	if !strings.Contains(p.v.Hints.Markup(), "<b>Alt+Right</b> "+i18n.T("launcher-footer-buffer", i18n.Int("count", 2))) {
+		t.Errorf("the footer %q does not offer the buffer", p.v.Hints.Markup())
+	}
+	if !h.key("Alt+Right") {
+		t.Fatal("Alt+Right with files in the buffer was not taken")
+	}
+	h.until("the buffer's actions", func() bool {
+		return p.frame.Title == i18n.T("launcher-marked-title", i18n.Int("count", 2))
+	})
+}

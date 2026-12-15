@@ -10,19 +10,17 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-// Links offers the configured quick links and snippets. A link whose URL
-// takes {query} completes to its keyword: "gh rust" answers with the
-// filled URL.
+// Links offers the configured quick links. A link whose URL takes
+// {query} completes to its keyword: "gh rust" answers with the filled
+// URL.
 type Links struct {
-	env      Env
-	links    []config.LauncherQuicklink
-	snippets []config.LauncherSnippet
-	previews bool
+	env   Env
+	links []config.LauncherQuicklink
 }
 
-// NewLinks offers links and snippets.
-func NewLinks(env Env, links []config.LauncherQuicklink, snippets []config.LauncherSnippet, previews bool) *Links {
-	return &Links{env: env, links: links, snippets: snippets, previews: previews}
+// NewLinks offers links.
+func NewLinks(env Env, links []config.LauncherQuicklink) *Links {
+	return &Links{env: env, links: links}
 }
 
 // Spec implements Provider.
@@ -37,21 +35,12 @@ func linkIcon(raw string) launcher.Icon {
 
 // Load implements Provider.
 func (l *Links) Load(_ context.Context, publish func([]Entry)) {
-	entries := make([]Entry, 0, len(l.links)+len(l.snippets))
+	entries := make([]Entry, 0, len(l.links))
 	for _, q := range l.links {
 		id := "quicklink:" + q.Name
 		e := Entry{ID: id, Learn: id, Title: q.Name, Subtitle: q.URL, Keywords: q.Keyword, Icon: linkIcon(q.Icon), Data: q}
 		if strings.Contains(q.URL, config.QueryToken) && q.Keyword != "" {
 			e.Completion = q.Keyword + " "
-		}
-		entries = append(entries, e)
-	}
-	for _, s := range l.snippets {
-		id := "snippet:" + s.Name
-		first, _, _ := strings.Cut(s.Text, "\n")
-		e := Entry{ID: id, Learn: id, Title: s.Name, Subtitle: first, Keywords: s.Keyword, Icon: launcher.IconName("ld-file-text-symbolic"), LargeType: largeType(s.Text), Data: s}
-		if l.previews {
-			e.Preview = launcher.Preview{Text: s.Text}
 		}
 		entries = append(entries, e)
 	}
@@ -101,8 +90,6 @@ func (l *Links) Actions(e Entry) []Action {
 			}
 			return Push{Level: l.queryLevel(d)}
 		}}}
-	case config.LauncherSnippet:
-		return []Action{copyAction(i18n.T("launcher-action-copy"), d.Text)}
 	}
 	return nil
 }

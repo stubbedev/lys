@@ -36,6 +36,9 @@ type FilesConfig struct {
 	Previews bool
 	// Send sends a file by mail; nil offers no Send by Mail.
 	Send SendByMail
+	// Ops moves, copies, trashes and compresses the files of the buffer;
+	// nil offers none of them.
+	Ops FileOps
 	// Hash is the actions copying a file's hashes (FileHashActions); nil
 	// offers none.
 	Hash func(path string) []Action
@@ -245,12 +248,7 @@ func (f *Files) Actions(e Entry) []Action {
 	if !ok {
 		return nil
 	}
-	open := Action{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
-		if gone := pathGone(d.path); gone != nil {
-			return gone
-		}
-		return f.env.open(i18n.T("launcher-action-open"), d.path)
-	}}
+	open := f.env.openPathAction(i18n.T("launcher-action-open"), d.path)
 	terminalAt := filepath.Dir(d.path)
 	if d.dir {
 		terminalAt = d.path
@@ -260,7 +258,7 @@ func (f *Files) Actions(e Entry) []Action {
 	}}
 	actions := append([]Action{open}, f.env.revealAction(d.path)...)
 	if f.env.FileApps != nil && !d.dir {
-		actions = append(actions, f.openWith(d.path))
+		actions = append(actions, f.env.openWith(d.path))
 	}
 	actions = append(actions,
 		terminal,
@@ -278,14 +276,14 @@ func (f *Files) Actions(e Entry) []Action {
 
 // openWith is Open With…: a level of the apps that open path, read as
 // it opens.
-func (f *Files) openWith(path string) Action {
+func (env Env) openWith(path string) Action {
 	title := i18n.T("launcher-action-open-with")
 	there := func() Outcome { return pathGone(path) }
 	return Action{Title: title, Icon: "ld-app-window-symbolic", Run: func(context.Context) Outcome {
 		if gone := there(); gone != nil {
 			return gone
 		}
-		apps, err := f.env.FileApps(path)
+		apps, err := env.FileApps(path)
 		if err != nil {
 			return failed(title, err)
 		}
@@ -317,15 +315,20 @@ func appsLevel(title, name string, apps []FileApp, gone func() Outcome) Outcome 
 	return Push{Level: &Level{Title: name, Placeholder: title, Providers: []Provider{&fixedProvider{entries: entries}}}}
 }
 
-// Markable implements Marker: a file, not a folder, while files can be
-// sent by mail.
-func (f *Files) Markable(e Entry) bool {
-	d, ok := e.Data.(*fileData)
-	return ok && !d.dir && f.cfg.Send != nil
+// fileSet acts on the files of the buffer.
+func (f *Files) fileSet() FileSet {
+	return FileSet{Env: f.env, Home: f.cfg.Home, Ops: f.cfg.Ops, Send: f.cfg.Send}
 }
 
-// MarkedActions implements Marker: Send by Mail with every marked file
-// attached.
+// Markable implements Marker: a file, not a folder, into the file buffer
+// while there is something to do with the files in it.
+func (f *Files) Markable(e Entry) bool {
+	d, ok := e.Data.(*fileData)
+	return ok && !d.dir && f.fileSet().acts()
+}
+
+// MarkedActions implements Marker: what the file buffer's files can be
+// moved, copied, trashed, compressed or sent by mail with, together.
 func (f *Files) MarkedActions(marked []Entry) []Action {
 	paths := make([]string, 0, len(marked))
 	for _, e := range marked {
@@ -333,5 +336,5 @@ func (f *Files) MarkedActions(marked []Entry) []Action {
 			paths = append(paths, d.path)
 		}
 	}
-	return []Action{f.cfg.Send(paths)}
+	return f.fileSet().Actions(paths)
 }

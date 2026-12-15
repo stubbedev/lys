@@ -263,8 +263,14 @@ type LauncherSearchConfig struct {
 	Previews bool `cfg:"previews"`
 	// Links to open by name or keyword.
 	Quicklinks []LauncherQuicklink `cfg:"quicklinks"`
-	// Text to copy by name or keyword.
+	// Text to paste or copy by name, keyword or folder, its placeholders
+	// filled as it is used.
 	Snippets []LauncherSnippet `cfg:"snippets"`
+	// The installed Hunspell dictionaries `spell` checks against, by
+	// name (`en_US`). Empty takes those of the session's languages.
+	SpellingLanguages []string `cfg:"spelling-languages"`
+	// The translation server `tr de hello` asks, on Enter only.
+	Translate LauncherTranslateConfig `cfg:"translate"`
 	// What a Focus session blocks and lets through, one profile per kind
 	// of work (`focus 45m deep work`); a session without a profile named
 	// takes the first.
@@ -310,6 +316,20 @@ type LauncherContactsConfig struct {
 	CarddavPassword string `cfg:"carddav-password,type=Secret"`
 }
 
+// LauncherTranslateConfig is a [launcher] schema type.
+//
+// The LibreTranslate server the search panel translates through. Nothing
+// is sent until a translation is asked for with Enter.
+type LauncherTranslateConfig struct {
+	// The server's address: `https://`, or `http://` for a server on this
+	// machine. Empty leaves translation off.
+	URL string `cfg:"url"`
+	// The server's API key, empty for a server that asks for none.
+	// Supports `$VAR_NAME` syntax to reference environment variables from
+	// `.*.env` files in the config directory.
+	APIKey string `cfg:"api-key,type=Secret"`
+}
+
 // LauncherQuicklink is a [launcher] schema type.
 //
 // A link in the search panel.
@@ -341,14 +361,20 @@ type LauncherFocusProfile struct {
 
 // LauncherSnippet is a [launcher] schema type.
 //
-// A piece of text in the search panel.
+// A piece of text in the search panel. Its text may hold placeholders,
+// filled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,
+// `{date:%Y-%m-%d}` (strftime, local zone) with an offset such as
+// `{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and
+// `{argument:name}`, asked for in turn.
 type LauncherSnippet struct {
 	// Name shown and searched.
 	Name string `cfg:"name"`
-	// The text Enter copies.
+	// The text Enter pastes into the window the panel leaves focused.
 	Text string `cfg:"text"`
 	// Extra word it is found by.
 	Keyword string `cfg:"keyword"`
+	// The folder it is filed under, shown beside it and searched.
+	Folder string `cfg:"folder"`
 }
 
 // LauncherSearchProvider is a [launcher] schema type.
@@ -402,7 +428,7 @@ const (
 	SearchCharacters LauncherSearchProvider = "characters"
 	// The Bitwarden vault.
 	SearchVault LauncherSearchProvider = "vault"
-	// Quick links and snippets.
+	// Quick links and snippets, a snippet's placeholders filled as it is pasted or copied.
 	SearchLinks LauncherSearchProvider = "links"
 	// Bookmarks of the installed browsers (Firefox and Chromium families).
 	SearchBookmarks LauncherSearchProvider = "browser-bookmarks"
@@ -458,6 +484,14 @@ const (
 	SearchTextTransforms LauncherSearchProvider = "text-transforms"
 	// `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart.
 	SearchTimers LauncherSearchProvider = "timers"
+	// `spell speling` suggests corrections from the installed Hunspell dictionaries of `spelling-languages`: Enter copies one.
+	SearchSpelling LauncherSearchProvider = "spelling"
+	// `define word` shows the word's definitions from the installed dictd and StarDict dictionaries; nothing is fetched.
+	SearchDictionary LauncherSearchProvider = "dictionary"
+	// `tr de hello` translates through the `translate` server, the text sent only on Enter.
+	SearchTranslate LauncherSearchProvider = "translate"
+	// What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.
+	SearchSelection LauncherSearchProvider = "selection"
 	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview.
 	SearchNotes LauncherSearchProvider = "notes"
 	// Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early.
@@ -666,7 +700,7 @@ var searchProviders = []LauncherSearchProvider{
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
-	SearchTextTransforms, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
+	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchSelection, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 
@@ -739,19 +773,20 @@ func DefaultsLauncher() LauncherConfig {
 			Files:         true,
 		},
 		Search: LauncherSearchConfig{
-			Providers:     slices.Clone(searchProviders),
-			WebEngine:     "DuckDuckGo",
-			WebURL:        "https://duckduckgo.com/?q={query}",
-			Fallbacks:     []LauncherFallback{FallbackWeb},
-			Previews:      true,
-			CurrencyRates: true,
-			FileRoots:     []string{},
-			FileExclude:   []string{},
-			Quicklinks:    []LauncherQuicklink{},
-			Snippets:      []LauncherSnippet{},
-			FocusProfiles: []LauncherFocusProfile{},
-			Aliases:       []LauncherAlias{},
-			Favourites:    []string{},
+			Providers:         slices.Clone(searchProviders),
+			WebEngine:         "DuckDuckGo",
+			WebURL:            "https://duckduckgo.com/?q={query}",
+			Fallbacks:         []LauncherFallback{FallbackWeb},
+			Previews:          true,
+			CurrencyRates:     true,
+			FileRoots:         []string{},
+			FileExclude:       []string{},
+			Quicklinks:        []LauncherQuicklink{},
+			Snippets:          []LauncherSnippet{},
+			SpellingLanguages: []string{},
+			FocusProfiles:     []LauncherFocusProfile{},
+			Aliases:           []LauncherAlias{},
+			Favourites:        []string{},
 		},
 	}
 }

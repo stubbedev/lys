@@ -20,29 +20,53 @@ const keycodeOffset = 8
 // maxKeys is how many evdev codes fit below xkb's largest keycode.
 const maxKeys = 255 - keycodeOffset
 
+// controlKeys are the characters a keymap binds to the key that enters
+// them, where a character's own keysym enters nothing.
+var controlKeys = map[rune]string{'\n': "Return", '\t': "Tab"}
+
+// caretKey is the key that steps the caret back over one character.
+const caretKey = "Left"
+
 // Keymap is xkb_v1 text binding one key to each of the distinct
-// characters of text, and those keys' evdev codes in text's order. It
-// spells out every section: it includes nothing a client's xkb would
-// have to find.
-func Keymap(text string) (keymap []byte, codes []uint32, err error) {
-	var distinct []rune
-	for _, r := range text {
-		at := slices.Index(distinct, r)
-		if at < 0 {
-			at = len(distinct)
-			distinct = append(distinct, r)
-		}
-		codes = append(codes, uint32(at)+1) //nolint:gosec // at is below maxKeys once checked, and small either way
-	}
-	if len(distinct) == 0 {
+// characters of text, and a Left key when caretBack is above zero, and
+// the evdev codes that enter text and then step the caret back
+// caretBack characters. It spells out every section: it includes
+// nothing a client's xkb would have to find.
+func Keymap(text string, caretBack int) (keymap []byte, codes []uint32, err error) {
+	if text == "" {
 		return nil, nil, errors.New("typetext: no text to enter")
 	}
-	if len(distinct) > maxKeys {
-		return nil, nil, fmt.Errorf("typetext: %d distinct characters do not fit a keymap's %d keys", len(distinct), maxKeys)
+	if caretBack < 0 {
+		return nil, nil, fmt.Errorf("typetext: the caret cannot step %d characters back", caretBack)
 	}
-	keys := make([]key, len(distinct))
-	for i, r := range distinct {
-		keys[i] = key{code: uint32(i) + 1, sym: fmt.Sprintf("U%04X", r)}
+	var syms []string
+	code := func(sym string) uint32 {
+		at := slices.Index(syms, sym)
+		if at < 0 {
+			at = len(syms)
+			syms = append(syms, sym)
+		}
+		return uint32(at) + 1 //nolint:gosec // at is below maxKeys once checked, and small either way
+	}
+	for _, r := range text {
+		sym, ok := controlKeys[r]
+		if !ok {
+			sym = fmt.Sprintf("U%04X", r)
+		}
+		codes = append(codes, code(sym))
+	}
+	if caretBack > 0 {
+		left := code(caretKey)
+		for range caretBack {
+			codes = append(codes, left)
+		}
+	}
+	if len(syms) > maxKeys {
+		return nil, nil, fmt.Errorf("typetext: %d distinct characters do not fit a keymap's %d keys", len(syms), maxKeys)
+	}
+	keys := make([]key, len(syms))
+	for i, sym := range syms {
+		keys[i] = key{code: uint32(i) + 1, sym: sym}
 	}
 	return keymapOf(keys), codes, nil
 }
@@ -122,9 +146,10 @@ func Paste() error {
 }
 
 // Type enters text in the focused window, each character a key press and
-// release, the compositor having taken them all when it returns.
-func Type(text string) error {
-	keymap, codes, err := Keymap(text)
+// release, then steps the caret back caretBack characters, the
+// compositor having taken every key when it returns.
+func Type(text string, caretBack int) error {
+	keymap, codes, err := Keymap(text, caretBack)
 	if err != nil {
 		return err
 	}

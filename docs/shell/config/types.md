@@ -922,7 +922,9 @@ The search panel: one ranked list over apps, windows, files and more.
 | `currency-rates` | Fetch the European Central Bank's daily reference rates (at most once a day, cached) for currency answers such as `100 usd in eur`. |
 | `previews` | Show the side pane for files, snippets, windows and clipboard entries, in the search panel and the window and clipboard modes. |
 | `quicklinks` | Links to open by name or keyword. |
-| `snippets` | Text to copy by name or keyword. |
+| `snippets` | Text to paste or copy by name, keyword or folder, its placeholders filled as it is used. |
+| `spelling-languages` | The installed Hunspell dictionaries `spell` checks against, by name (`en_US`). Empty takes those of the session's languages. |
+| `translate` | The translation server `tr de hello` asks, on Enter only. |
 | `focus-profiles` | What a Focus session blocks and lets through, one profile per kind of work (`focus 45m deep work`); a session without a profile named takes the first. |
 | `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 | `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
@@ -960,7 +962,7 @@ A source of rows in the search panel.
 | `"verification-codes"` | The Bitwarden vault's verification codes, copied with the seconds they have left. |
 | `"password-generator"` | The Bitwarden password generator's presets: copy a fresh password or passphrase. |
 | `"bitwarden-send"` | Send text with Bitwarden Send and copy its link. |
-| `"links"` | Quick links and snippets. |
+| `"links"` | Quick links and snippets, a snippet's placeholders filled as it is pasted or copied. |
 | `"browser-bookmarks"` | Bookmarks of the installed browsers (Firefox and Chromium families). |
 | `"browser-history"` | The most visited pages in the installed browsers' history. |
 | `"browser-tabs"` | The open tabs of Firefox- and Chromium-family browsers: show the browser, copy the URL or open it in another browser. |
@@ -988,6 +990,10 @@ A source of rows in the search panel.
 | `"timestamps"` | A Unix time or an ISO date, each shown as the other in UTC and the local zone. |
 | `"colors"` | `#ff8800`, `rgb(…)` and `oklch(…)` converted, with a swatch and the contrast against the theme's background. |
 | `"text-transforms"` | Case, JSON and line transforms of the query or the clipboard's newest text. |
+| `"spelling"` | `spell speling` suggests corrections from the installed Hunspell dictionaries of `spelling-languages`: Enter copies one. |
+| `"dictionary"` | `define word` shows the word's definitions from the installed dictd and StarDict dictionaries; nothing is fetched. |
+| `"translate"` | `tr de hello` translates through the `translate` server, the text sent only on Enter. |
+| `"selection"` | What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
 | `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview. |
 | `"focus"` | Focus sessions: `focus 45m` or `focus until 12:00` turns on do not disturb and hides and blocks a profile's apps until it ends, and End Focus stops it early. |
@@ -1016,13 +1022,18 @@ A skin tone for person and hand emoji.
 
 ## LauncherSnippet {#launcher-snippet}
 
-A piece of text in the search panel.
+A piece of text in the search panel. Its text may hold placeholders,
+filled as it is pasted or copied: `{clipboard}`, `{date}`, `{time}`,
+`{date:%Y-%m-%d}` (strftime, local zone) with an offset such as
+`{date +3d}`, `{uuid}`, `{cursor}` where the caret is left, and
+`{argument:name}`, asked for in turn.
 
 | Field | Description |
 |---|---|
 | `name` | Name shown and searched. |
-| `text` | The text Enter copies. |
+| `text` | The text Enter pastes into the window the panel leaves focused. |
 | `keyword` | Extra word it is found by. |
+| `folder` | The folder it is filed under, shown beside it and searched. |
 
 ## LauncherSorting {#launcher-sorting}
 
@@ -1043,6 +1054,16 @@ ssh mode settings.
 | `command` | Connect template (`{terminal}`, `{ssh-client}`, `{host}`). |
 | `parse-hosts` | Include hosts from `/etc/hosts`. |
 | `parse-known-hosts` | Include hosts from `~/.ssh/known_hosts`. |
+
+## LauncherTranslateConfig {#launcher-translate-config}
+
+The LibreTranslate server the search panel translates through. Nothing
+is sent until a translation is asked for with Enter.
+
+| Field | Description |
+|---|---|
+| `url` | The server's address: `https://`, or `http://` for a server on this machine. Empty leaves translation off. |
+| `api-key` | The server's API key, empty for a server that asks for none. Supports `$VAR_NAME` syntax to reference environment variables from `.*.env` files in the config directory. |
 
 ## LauncherWindowConfig {#launcher-window-config}
 

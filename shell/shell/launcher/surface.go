@@ -97,7 +97,7 @@ type Deps struct {
 	// Copy puts calc's result on the clipboard.
 	Copy func(text string)
 	// Type enters text in the focused window (typetext.Type).
-	Type func(text string) error
+	Type func(text string, caretBack int) error
 	// Paste pastes the clipboard into the focused window
 	// (typetext.Paste).
 	Paste func() error
@@ -553,7 +553,7 @@ func (s *Surface) onAction(act engine.Action) {
 		}
 		s.end(launcheripc.Result(v.Code, sel, filter))
 	case engine.ActionType:
-		s.cur.afterClose = func() { s.typeOnceClosed(v.Text) }
+		s.cur.afterClose = func() { s.typeOnceClosed(v.Text, 0) }
 		s.end(launcheripc.Result(0, []launcheripc.Selected{{Index: 0, Text: v.Text}}, filter))
 	case engine.ActionPaste:
 		s.cur.afterClose = s.pasteOnceClosed
@@ -1006,14 +1006,15 @@ func (s *Surface) endWith(answer func(*launcheripc.Session)) {
 }
 
 // typeOnceClosed enters text in the window the closed surface leaves
-// focused. A failure copies it instead, so the pick is not lost.
-func (s *Surface) typeOnceClosed(text string) {
+// focused, the caret left caretBack characters before its end. A failure
+// copies it instead, so the pick is not lost.
+func (s *Surface) typeOnceClosed(text string, caretBack int) {
 	if s.d.Type == nil {
 		return
 	}
 	s.d.After(typeSettle, func() {
 		s.work.Go(func() {
-			err := s.d.Type(text)
+			err := s.d.Type(text, caretBack)
 			if err == nil {
 				return
 			}

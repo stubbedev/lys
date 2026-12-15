@@ -28,9 +28,13 @@ const SearchMode = "search"
 // Unicode character.
 const UnicodeMode = "unicode"
 
+// SelectionMode is the mode name that opens the search panel on what can
+// be done with the primary selection.
+const SelectionMode = "selection"
+
 // wantsSearch reports a session asking for the panel.
 func wantsSearch(o launcheripc.SessionOptions) bool {
-	return !o.Dmenu && o.ErrorMessage == nil && o.Mode != nil && (*o.Mode == SearchMode || *o.Mode == UnicodeMode)
+	return !o.Dmenu && o.ErrorMessage == nil && o.Mode != nil && (*o.Mode == SearchMode || *o.Mode == UnicodeMode || *o.Mode == SelectionMode)
 }
 
 // panel is one search session on the UI loop: the widgets, the frame
@@ -126,9 +130,12 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 		return
 	}
 	var root *search.Level
-	if *sess.Options.Mode == UnicodeMode {
+	switch *sess.Options.Mode {
+	case UnicodeMode:
 		root = search.CharactersLevel(charnames.Shared)
-	} else {
+	case SelectionMode:
+		root = search.NewSelectionRoot(cfg.Launcher.Search, s.d.Search(), s.d.Home)
+	default:
 		deps := s.d.Search()
 		deps.Sources = s.sources
 		if slices.ContainsFunc(cfg.Launcher.Search.Providers, readsFileIndex) {
@@ -475,6 +482,13 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		}
 	case panelMark:
 		p.toggleMark()
+	case panelBufferAdd:
+		p.addToBuffer()
+	case panelBufferAct:
+		if len(p.marks) == 0 {
+			return false
+		}
+		p.eng.ShowMarkedActions(p.marks)
 	case panelLargeType:
 		return p.showLargeType()
 	case panelBack:
@@ -556,6 +570,20 @@ func (p *panel) toggleMark() {
 	}
 	p.v.list.InvalidateLayout()
 	p.move(1)
+}
+
+// addToBuffer puts the selected row in the file buffer, the rows marked,
+// unless it is there already or cannot be.
+func (p *panel) addToBuffer() {
+	row, ok := p.selected()
+	if !ok || p.marked(row) {
+		return
+	}
+	if mark, ok := row.Mark(); ok {
+		p.marks = append(p.marks, mark)
+		p.v.list.InvalidateLayout()
+		p.v.setFooter(p)
+	}
 }
 
 // marked reports whether row is marked.
@@ -674,9 +702,9 @@ func (e *panelEnding) Copy(text string) {
 }
 
 // Type implements search.Ender.
-func (e *panelEnding) Type(text string) {
-	e.afterClose = func() { e.s.typeOnceClosed(text) }
-	e.selected(text)
+func (e *panelEnding) Type(t search.Type) {
+	e.afterClose = func() { e.s.typeOnceClosed(t.Text, t.CaretBack) }
+	e.selected(t.Text)
 }
 
 // Paste implements search.Ender.
@@ -750,6 +778,8 @@ const (
 	panelNumber
 	panelScope
 	panelMark
+	panelBufferAdd
+	panelBufferAct
 	panelLargeType
 )
 
@@ -773,6 +803,8 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"BackSpace":         {do: panelBackspace},
 		"Control+BackSpace": {do: panelDelete},
 		"Shift+Return":      {do: panelMark},
+		"Alt+Up":            {do: panelBufferAdd},
+		"Alt+Right":         {do: panelBufferAct},
 		"Control+l":         {do: panelLargeType},
 	}
 	for i := 1; i <= 9; i++ {
@@ -823,6 +855,9 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		}
 	case !ok && p.frame.CanSubmit && p.frame.SubmitTitle != "":
 		hints = append(hints, launcherview.FooterHint{Key: "Enter", Does: p.frame.SubmitTitle})
+	}
+	if len(p.marks) > 0 {
+		hints = append(hints, launcherview.FooterHint{Key: "Alt+Right", Does: i18n.T("launcher-footer-buffer", i18n.Int("count", int64(len(p.marks))))})
 	}
 	if p.depth > 0 {
 		return append(hints, launcherview.FooterHint{Key: "Esc", Does: i18n.T("launcher-footer-back")})

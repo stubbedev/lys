@@ -191,6 +191,10 @@ launcher:
       - timestamps
       - colors
       - text-transforms
+      - spelling
+      - dictionary
+      - translate
+      - selection
       - timers
       - notes
       - focus
@@ -214,6 +218,10 @@ launcher:
     previews: true
     quicklinks: []
     snippets: []
+    spelling-languages: []
+    translate:
+      url: ""
+      api-key: ""
     focus-profiles: []
     contacts:
       folder: ""

@@ -43,6 +43,10 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Timestamps | A Unix time (ten digits, or thirteen in milliseconds, or `unix …`; `unix` alone for now) or an ISO date with a time, shown in the other forms in UTC and the local zone |
 | Colors | `#ff8800`, `rgb(255, 136, 0)` or `oklch(73% 0.18 56)` in Hex, RGB, HSL and OKLCH, a swatch and the contrast against the theme's background in the pane |
 | Text transforms | `upper`, `lower`, `title`, `snake`, `kebab`, `camel`, `json`, `minify`, `trim` and `sort` of the text after the word, or alone of the clipboard's newest text |
+| Spelling | `spell speling` suggests corrections from the installed Hunspell dictionaries; `Enter` copies one. See [Spelling, definitions and translation](#spelling-definitions-and-translation) |
+| Dictionary | `define serendipity` shows the word's definitions from the installed dictd and StarDict dictionaries in the preview; nothing is fetched |
+| Translation | `tr de hello` translates through the configured LibreTranslate server on `Enter`, never while typing. Off until `launcher.search.translate.url` is set |
+| Selection | What `lys-shell launcher -show selection` offers for the primary selection. See [The selection](#the-selection) |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
 | Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text and laid out in the preview. See [Notes](#notes) |
 | Focus | `focus 45m` or `focus until 12:00`, optionally followed by a profile's name, starts a Focus session; from two typed letters, each profile's **Start Focus**, and **End Focus** while one runs. See [Focus](#focus) |
@@ -60,7 +64,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Verification codes | From two typed letters, the vault's items with a verification code: `Enter` copies the code and says how many seconds it has left. See [Passwords and the vault](#passwords-and-the-vault) |
 | Password generator | From two typed letters, the [Bitwarden](/shell/config/modules/bitwarden) generator's presets: `Enter` copies a fresh password or passphrase |
 | Bitwarden Send | From two typed letters, **Send Text with Bitwarden**: the text becomes a Send deleted after a week and its link is copied |
-| Quick links, snippets | From `launcher.search` |
+| Quick links, snippets | From `launcher.search`. A snippet pastes into the window the panel leaves focused, its placeholders filled. See [Snippets](#snippets) |
 | Browser bookmarks, history | Firefox and Chromium families. Bookmarks from two letters, history from three; `Browser Bookmarks` and `Most Visited Sites` list all |
 | Browser tabs | From two typed letters, the open tabs of the Firefox- and Chromium-family browsers with a window open. See [Browser tabs](#browser-tabs) |
 | Quick toggles | Do not disturb, and `dnd 1h` or `dnd until 17:00` for a time; Wi-Fi, Bluetooth, Airplane Mode, audio output, Choose Wallpaper. See [Audio, keyboard and staying awake](#audio-keyboard-and-staying-awake) |
@@ -104,6 +108,8 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 | `Ctrl+Enter` | The row's second action |
 | `Ctrl+K` | Actions panel: everything the row can do, searchable; with rows marked, what can be done with all of them |
 | `Shift+Enter` | Mark the selected file, or unmark it, and move on |
+| `Alt+Up` | Put the selected file in the file buffer. See [The selection](#the-selection) |
+| `Alt+Right` | Act on every file in the buffer: the actions panel of what can be done with them together |
 | `Tab` | Complete a path or link keyword; on a script command that takes an argument, or **Send Text with Bitwarden**, hand it the query; otherwise the actions panel |
 | `Ctrl+1` … `Ctrl+9` | Narrow the search to that source. See [Scopes and fallbacks](#scopes-and-fallbacks) |
 | `Alt+1` … `Alt+9` | Take that visible row |
@@ -180,6 +186,48 @@ Each tool answers only when the query starts with its word, computed in the shel
 - `password` draws every character class, 20 characters unless a length from 5 to 128 follows. The value stays the same while the query does.
 - A color's pane shows its swatch, whether sRGB holds an `oklch()` color (one outside is shown clipped), and its WCAG 2.x contrast against the theme's background with the level it meets: AAA from 7:1, AA from 4.5:1, AA for large text from 3:1.
 - A transform word alone works on the clipboard's newest entry when it is text, up to 64 KiB.
+
+## Snippets
+
+A snippet's text may hold placeholders, filled each time it is used:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{clipboard}` | The clipboard's newest text; with none the snippet says so rather than pasting a hole |
+| `{date}`, `{time}` | Today's date and the time, as the session's language writes them |
+| `{date:%Y-%m-%d}` | The date in a strftime format, in the local zone; `{time:%H:%M}` likewise |
+| `{date +3d}` | Moved by an offset: `m`inutes, `h`ours, `d`ays, `w`eeks, `M`onths or `y`ears, `+` or `-`, after the format if there is one (`{date:%d %b -1w}`) |
+| `{uuid}` | A fresh random version 4 UUID |
+| `{cursor}` | Nothing: the caret is left there once the snippet is pasted. At most one |
+| `{argument:name}` | What is typed for `name`: each argument is asked for in turn before the snippet is used, and one named twice is asked once |
+
+A brace that opens no placeholder's name stays as it is, so code keeps its braces; a placeholder written wrongly (`{date:%Q}`, `{date 3d}`) is logged, and the snippet says it cannot be filled when used. `Enter` pastes the snippet: it is entered in the window the panel leaves focused through a virtual keyboard, lines and tabs included, with the caret stepped back to `{cursor}`. The actions panel's **Copy** puts it on the clipboard instead. Snippets are filed under a `folder`, shown beside them and searched, and edited on the Launcher Modes page of lys-settings.
+
+Snippets do not expand as their keyword is typed in other windows: that needs the shell to be the seat's input method, which lys-wm grants one client at a time.
+
+## Spelling, definitions and translation
+
+- `spell speling` checks each word after the word against the Hunspell dictionaries of `launcher.search.spelling-languages`, or those of the session's languages when it is empty, read from `hunspell` under each XDG data directory, `/usr/share/hunspell` and `/usr/share/myspell`. A word spelled right says so and by which dictionary; one that is not lists the corrections, `Enter` copying one. The dictionaries are read on the first spelling query and kept; affixes, REP, KEY and TRY suggestions are read, compound words are not.
+- `define serendipity` looks the word up, case aside, in every dictd (`.index` with `.dict` or `.dict.dz`) and StarDict (`.ifo`, `.idx`, `.dict` or `.dict.dz`) dictionary under `dictd` and `stardict/dic` of each XDG data directory and `~/.stardict/dic`, and lays each definition out in the preview. `Enter` copies it. Nothing is fetched: what is not installed is not found.
+- `tr de hello` makes a row that sends `hello` to the [LibreTranslate](https://libretranslate.com) server of `launcher.search.translate.url` on `Enter`, the source language detected by the server, and shows the translation to copy or insert. Only an `https://` server is taken, or `http://` on this machine; `launcher.search.translate.api-key` is sent when set. While no server is configured there is no row, and nothing is ever sent while typing.
+
+## The selection
+
+`lys-shell launcher -show selection`, bound to a key, opens the panel on the primary selection (the text last selected anywhere), read once as it opens, or on the files it names when the window that owns it offers them as a `text/uri-list`. It lists what can be done with it, each row's actions in its actions panel:
+
+| Selected | Actions |
+| --- | --- |
+| Text | The web search of `web-engine`, **Copy Transformed…** (the [text transforms](#developer-and-text-tools) of the text), **Translate** into the session's language, **Define** (a single word), **Save Note**, each script command taking the selection, **Copy**; `Ctrl+L` shows it in Large Type |
+| A link | **Open Copied Link**, **Open With…**, **Copy as Markdown**, then the text's row |
+| An address | **Write to …**, then the text's row |
+| A path | **Open …**, **Reveal in Files**, then the text's row |
+| Files | **Open With…** (one file), **Move To…**, **Copy To…** (into a folder typed, `~` for home), **Move to Trash**, **Compress** (a zip beside them, under a free name), **Send by Mail**; `Shift+Space` Quick Looks the first |
+
+Each action draws on its source: no web search without `web`, no **Translate** without `translate` and a server, no **Define** without `dictionary`, no note without `notes`, no mail without `mail`. A file moved or deleted by the time an action runs says so. With the `selection` source left out of `launcher.search.providers` the panel says so and reads nothing.
+
+A script command takes the selection with an argument of kind `selection` as its first: `@lys.argument text selection`. It is offered among the text's actions and run with the selected text.
+
+**File buffer:** on any file row of the search panel, `Alt+Up` puts the file in the buffer and `Alt+Right` opens the actions for every file in it: the same **Move To…**, **Copy To…**, **Move to Trash**, **Compress** and **Send by Mail**. The footer says how many files it holds; the buffer is the panel's own and is gone once it closes.
 
 ## Timers and reminders
 
@@ -455,7 +503,12 @@ launcher:
       - {name: GitHub, url: "https://github.com/search?q={query}", keyword: gh}
       - {name: Calendar, url: "https://calendar.example.com"}
     snippets:
-      - {name: Signature, text: "Regards,\nAlex", keyword: sig}
+      - {name: Signature, text: "Regards,\nAlex{cursor}", keyword: sig, folder: Mail}
+      - {name: Due date, text: "Due {date:%Y-%m-%d +14d}", folder: Work}
+    spelling-languages: [en_US, de_DE]
+    translate:
+      url: https://translate.example.org
+      api-key: $LIBRETRANSLATE_KEY
 ```
 
 With a `keyword`, `gh rust` opens the link with `rust` as the query. Panel animation follows [`animations`](/shell/config/animations), with `animations.launcher` as an override.
@@ -483,7 +536,7 @@ exec shorten "$1" "$2"
 | `@lys.mode` | `command` (default) runs it when chosen, `list` lists the rows it prints, `inline` shows the first line it prints as its row's subtitle |
 | `@lys.output` | A command's: `silent` (default) runs detached, `terminal` in a terminal, `copy` copies stdout, `detail` shows stdout in the preview pane as Markdown |
 | `@lys.refresh LENGTH` | An inline script's: how often it runs again (`10m`, `1h30m`; at least `10s`) |
-| `@lys.argument NAME [KIND] [optional]` | A command's argument, passed as the next argv element. `KIND` is `text` (default), `password`, `dropdown`, `file`, `date` or `checkbox` |
+| `@lys.argument NAME [KIND] [optional]` | A command's argument, passed as the next argv element. `KIND` is `text` (default), `password`, `dropdown`, `file`, `date`, `checkbox` or `selection` ([the selection](#the-selection)) |
 | `@lys.option NAME VALUE` | One option of the dropdown argument `NAME`, declared above it; the rest of the line is the value |
 
 Scripts are always run as an argv, never through a shell, with `LYS_SCRIPT_CALL` in their environment saying why: `command`, `list`, `inline` or `action`. A run whose output is read (`copy`, `detail`, a list, an inline script, a row's `run`) is ended after 30 s, and with everything it started when the panel closes or the query changes; stdout over 1 MiB is refused. A file with an invalid directive, or directives that do not go together (`@lys.output` or `@lys.argument` on a list or inline script, an inline script without `@lys.refresh`, a dropdown without options), is left out and logged with its line.

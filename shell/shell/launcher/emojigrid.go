@@ -215,7 +215,7 @@ func (g *emojiGrid) typeIn(glyph string) {
 	if !g.close() {
 		return
 	}
-	g.afterClose = func() { g.s.typeOnceClosed(glyph) }
+	g.afterClose = func() { g.s.typeOnceClosed(glyph, 0) }
 	g.teardown()
 	g.sess.Reply(chosenFrame(glyph))
 }

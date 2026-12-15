@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
+	"net/http"
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
@@ -142,6 +143,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		trash:  launcherTrash{dirs: filebrowser.SystemTrashDirs(ui.home, filebrowser.CurrentUser())},
 		timers: newLauncherTimers(xdg.Env(ctx.Getenv), ui.clock), calculations: newCalculations(xdg.Env(ctx.Getenv), ui.clock.Now),
 		notes: newNotes(xdg.Env(ctx.Getenv), ui.clock.Now), scriptLines: search.NewScriptLines(),
+		languages: &languageShelves{env: xdg.Env(ctx.Getenv), home: ui.home}, translation: &http.Client{},
 		switchUser: switchUser(exec.LookPath),
 		machine:    &search.Machine{Kernel: ctx.Kernel, Disk: ui.home, Sample: waitOn(ui.clock, cpuSampleSpan)},
 	}
@@ -239,6 +241,11 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d.Network = networkDepsOf(ctx, extras.public)
 		d.Timers, d.Random, d.Background, d.Calculations = extras.timers, rand.Reader, themeBackground(ctx.Style), extras.calculations
 		d.Notes = extras.notes
+		d.Spellers = extras.languages.spellersFor(cfg.Launcher.Search.SpellingLanguages, ctx.Getenv)
+		d.Definitions = extras.languages.definitionBooks
+		if t := translatorFor(cfg.Launcher.Search.Translate, extras.translation); t != nil {
+			d.Translator = t
+		}
 		d.After, d.ScriptLines = search.Wait, extras.scriptLines
 		if ctx.Bluetooth != nil {
 			d.Bluetooth = launcherBluetooth{src: ctx.Bluetooth}
@@ -281,6 +288,10 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 				Presets: launcherPresets(ctx.Bitwarden), SendLifetime: bwSendLifetimes[bwSendDefaultLifetime], Now: extras.now,
 			}
 		}
+		d.FileOps = launcherFileOps{bin: fileops.SystemBin}
+		if ctx.App != nil {
+			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
+		}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -322,6 +333,8 @@ type panelExtras struct {
 	keyring        search.Keyring
 	scriptLines    *search.ScriptLines
 	bitwardenVault search.Vault
+	languages      *languageShelves
+	translation    *http.Client
 }
 
 // worldClockZones are the zones the world clock's format names, those
