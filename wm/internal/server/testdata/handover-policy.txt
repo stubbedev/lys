@@ -5,18 +5,18 @@ ext_background_effect_surface_v1 = journal retire=
 ext_background_effect_surface_v1.destroy = destructor
 ext_background_effect_surface_v1.set_blur_region = latest
 ext_data_control_device_v1 = journal retire=selection,primary_selection
-ext_data_control_device_v1.set_selection = dropped
+ext_data_control_device_v1.set_selection = latest
 ext_data_control_device_v1.destroy = destructor
-ext_data_control_device_v1.set_primary_selection = dropped
+ext_data_control_device_v1.set_primary_selection = latest
 ext_data_control_manager_v1 = journal retire=
-ext_data_control_manager_v1.create_data_source = dropped
+ext_data_control_manager_v1.create_data_source = create
 ext_data_control_manager_v1.get_data_device = create
 ext_data_control_manager_v1.destroy = destructor
 ext_data_control_offer_v1 = inert retire=
 ext_data_control_offer_v1.receive = latest
 ext_data_control_offer_v1.destroy = destructor
-ext_data_control_source_v1 = inert retire=cancelled
-ext_data_control_source_v1.offer = latest
+ext_data_control_source_v1 = journal retire=
+ext_data_control_source_v1.offer = append
 ext_data_control_source_v1.destroy = destructor
 ext_foreign_toplevel_handle_v1 = inert retire=closed
 ext_foreign_toplevel_handle_v1.destroy = destructor
@@ -150,10 +150,10 @@ wl_compositor.create_region = create
 wl_compositor.release = destructor
 wl_data_device = journal retire=selection
 wl_data_device.start_drag = dropped
-wl_data_device.set_selection = dropped
+wl_data_device.set_selection = latest
 wl_data_device.release = destructor
 wl_data_device_manager = journal retire=
-wl_data_device_manager.create_data_source = dropped
+wl_data_device_manager.create_data_source = create
 wl_data_device_manager.get_data_device = create
 wl_data_device_manager.release = destructor
 wl_data_offer = inert retire=
@@ -162,8 +162,8 @@ wl_data_offer.receive = latest
 wl_data_offer.destroy = destructor
 wl_data_offer.finish = latest
 wl_data_offer.set_actions = latest
-wl_data_source = inert retire=cancelled
-wl_data_source.offer = latest
+wl_data_source = journal retire=
+wl_data_source.offer = append
 wl_data_source.destroy = destructor
 wl_data_source.set_actions = latest
 wl_display = journal retire=
@@ -461,18 +461,18 @@ xx_hotkey_v1.set_key_trigger = latest
 xx_hotkey_v1.set_button_trigger = latest
 xx_hotkey_v1.commit = latest
 zwlr_data_control_device_v1 = journal retire=selection,primary_selection
-zwlr_data_control_device_v1.set_selection = dropped
+zwlr_data_control_device_v1.set_selection = latest
 zwlr_data_control_device_v1.destroy = destructor
-zwlr_data_control_device_v1.set_primary_selection = dropped
+zwlr_data_control_device_v1.set_primary_selection = latest
 zwlr_data_control_manager_v1 = journal retire=
-zwlr_data_control_manager_v1.create_data_source = dropped
+zwlr_data_control_manager_v1.create_data_source = create
 zwlr_data_control_manager_v1.get_data_device = create
 zwlr_data_control_manager_v1.destroy = destructor
 zwlr_data_control_offer_v1 = inert retire=
 zwlr_data_control_offer_v1.receive = latest
 zwlr_data_control_offer_v1.destroy = destructor
-zwlr_data_control_source_v1 = inert retire=cancelled
-zwlr_data_control_source_v1.offer = latest
+zwlr_data_control_source_v1 = journal retire=
+zwlr_data_control_source_v1.offer = append
 zwlr_data_control_source_v1.destroy = destructor
 zwlr_foreign_toplevel_handle_v1 = inert retire=closed
 zwlr_foreign_toplevel_handle_v1.set_maximized = latest
@@ -616,17 +616,17 @@ zwp_pointer_gestures_v1.get_pinch_gesture = create
 zwp_pointer_gestures_v1.release = destructor
 zwp_pointer_gestures_v1.get_hold_gesture = create
 zwp_primary_selection_device_manager_v1 = journal retire=
-zwp_primary_selection_device_manager_v1.create_source = dropped
+zwp_primary_selection_device_manager_v1.create_source = create
 zwp_primary_selection_device_manager_v1.get_device = create
 zwp_primary_selection_device_manager_v1.destroy = destructor
 zwp_primary_selection_device_v1 = journal retire=selection
-zwp_primary_selection_device_v1.set_selection = dropped
+zwp_primary_selection_device_v1.set_selection = latest
 zwp_primary_selection_device_v1.destroy = destructor
 zwp_primary_selection_offer_v1 = inert retire=
 zwp_primary_selection_offer_v1.receive = latest
 zwp_primary_selection_offer_v1.destroy = destructor
-zwp_primary_selection_source_v1 = inert retire=cancelled
-zwp_primary_selection_source_v1.offer = latest
+zwp_primary_selection_source_v1 = journal retire=
+zwp_primary_selection_source_v1.offer = append
 zwp_primary_selection_source_v1.destroy = destructor
 zwp_relative_pointer_manager_v1 = journal retire=
 zwp_relative_pointer_manager_v1.destroy = destructor

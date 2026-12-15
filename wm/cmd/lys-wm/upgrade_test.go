@@ -506,6 +506,10 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 	w := c.Window("main", testclient.Fill(0xff, 0, 0))
 	c.DispatchUntil("the window on screen", w.Shown)
 	c.Sync()
+	if err := errors.Join(clipboard.Device.SetSelection(source.Data, 0), c.Display.Flush()); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the clipboard on offer", func() bool { return clipboard.Selection != nil })
 	bar := c.Layer(testclient.LayerSpec{Anchor: cwlr.ZwlrLayerSurfaceV1AnchorTop | cwlr.ZwlrLayerSurfaceV1AnchorLeft | cwlr.ZwlrLayerSurfaceV1AnchorRight, Size: image.Pt(0, 30), ExclusiveZone: 30}, testclient.Fill(0, 0xff, 0))
 	c.DispatchUntil("the bar on screen", bar.Shown)
 	c.Sync()
@@ -569,7 +573,9 @@ func TestUpgradeKeepsEveryRoleAClientHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Sync()
-	c.DispatchUntil("the clipboard source to be cancelled", func() bool { return slices.Contains(source.Log, "cancelled") })
+	if slices.Contains(source.Log, "cancelled") {
+		t.Fatalf("the clipboard source was cancelled by the upgrade: %v", source.Log)
+	}
 	if clipboard.Device == nil || in == nil {
 		t.Fatal("the seat objects went away")
 	}

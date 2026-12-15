@@ -201,6 +201,7 @@ func (m *wm) selectionOwned(atom xproto.Atom, owner xproto.Window, at xproto.Tim
 		return m.selectionEvents.SetSelection(sel.kind, nil)
 	}
 	sel.owned = false
+	sel.wayland, sel.targets = nil, nil
 	if m.focused == 0 {
 		return nil
 	}
@@ -358,13 +359,23 @@ func (m *wm) selectionChanged(k data.Kind, src data.Source) error {
 	if _, ours := src.(*xSource); ours {
 		return nil
 	}
-	sel.wayland, sel.targets = src, nil
+	if src == nil {
+		sel.wayland, sel.targets = nil, nil
+		if sel.owned {
+			sel.owned = false
+			xproto.SetSelectionOwner(m.x, 0, sel.atom, xproto.TimeCurrentTime)
+		}
+		return nil
+	}
+	if sel.owned && sel.wayland == nil && len(sel.targets) > 0 {
+		sel.wayland, sel.x = src, nil
+		xproto.SetSelectionOwner(m.x, m.sel, sel.atom, xproto.TimeCurrentTime)
+		return nil
+	}
+	sel.wayland, sel.targets, sel.x = src, nil, nil
 	if sel.owned {
 		sel.owned = false
 		xproto.SetSelectionOwner(m.x, 0, sel.atom, xproto.TimeCurrentTime)
-	}
-	if src == nil {
-		return nil
 	}
 	names := map[string]string{}
 	for _, mime := range src.Mimes() {

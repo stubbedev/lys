@@ -171,7 +171,7 @@ func (d dataDevice) SetSelection(obj *sw.WlDataDevice, res *sw.WlDataSource, _ u
 	default:
 		s.use(sourceSelected)
 	}
-	if d.c != d.m.focus {
+	if d.c != d.m.focus && !d.c.Restoring() {
 		if s != nil {
 			return s.Cancel()
 		}

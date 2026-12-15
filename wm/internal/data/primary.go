@@ -71,7 +71,7 @@ func (d primaryDevice) SetSelection(_ *sps.ZwpPrimarySelectionDeviceV1, res *sps
 			return fmt.Errorf("data: zwp_primary_selection_source_v1@%d has handler %T", res.Base().ID(), res.Handler())
 		}
 	}
-	if d.c != d.m.focus {
+	if d.c != d.m.focus && !d.c.Restoring() {
 		if s != nil {
 			return s.Cancel()
 		}

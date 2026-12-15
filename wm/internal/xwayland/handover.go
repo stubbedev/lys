@@ -123,7 +123,19 @@ func (m *wm) handoverState() *WMState {
 			continue
 		}
 		ss := SelectionState{Kind: sel.kind, Owned: sel.owned}
-		if sel.x != nil {
+		switch {
+		case sel.owned && (sel.wayland != nil || len(sel.targets) > 0):
+			ss.Source = &SourceState{Atoms: make(map[string]uint32, len(sel.targets))}
+			if sel.wayland != nil {
+				ss.Source.Mimes = slices.Clone(sel.wayland.Mimes())
+			}
+			for a, mime := range sel.targets {
+				ss.Source.Atoms[mime] = uint32(a)
+			}
+			if len(ss.Source.Mimes) == 0 && len(ss.Source.Atoms) > 0 {
+				ss.Source.Mimes = slices.Sorted(maps.Keys(ss.Source.Atoms))
+			}
+		case !sel.owned && sel.x != nil:
 			ss.Source = &SourceState{Mimes: slices.Clone(sel.x.mimes), Atoms: make(map[string]uint32, len(sel.x.atoms))}
 			for mime, a := range sel.x.atoms {
 				ss.Source.Atoms[mime] = uint32(a)
@@ -282,10 +294,17 @@ func (m *wm) restoreSelections(st *WMState) error {
 			continue
 		}
 		sel := m.selections[ss.Kind]
-		if ss.Source == nil {
-			if ss.Owned {
-				sel.owned = true
+		if ss.Owned {
+			sel.owned = true
+			if ss.Source != nil {
+				sel.targets = make(map[xproto.Atom]string, len(ss.Source.Atoms))
+				for mime, a := range ss.Source.Atoms {
+					sel.targets[xproto.Atom(a)] = mime
+				}
 			}
+			continue
+		}
+		if ss.Source == nil {
 			continue
 		}
 		atoms := make(map[string]xproto.Atom, len(ss.Source.Atoms))

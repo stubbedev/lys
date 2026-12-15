@@ -700,14 +700,8 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		} else {
 			m.setWorkArea(s.opts.Listener.WorkArea())
 		}
-		if !restored || st == nil {
-			for _, k := range []data.Kind{data.Clipboard, data.Primary} {
-				errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
-			}
-		} else {
-			for _, k := range []data.Kind{data.Clipboard, data.Primary} {
-				errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
-			}
+		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
+			errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
 		}
 		return errors.Join(errs...)
 	})

@@ -89,7 +89,7 @@ urgency.
 Only things a compositor may do at any time:
 
 - Popups and menus close.
-- Wayland clipboard and primary selection sources are cleared; clipboard managers set them again. X11 selection owners stay and their selections remain available to Wayland and X11 clients.
+- Wayland clipboard and primary selection sources stay, including a source that owns a selection, so Wayland and X11 clients keep pasting from it. X11 selection owners stay and their selections remain available to Wayland and X11 clients.
 - Keyboard and pointer focus leave and return.
 - Screen captures and screencasts stop; a screencast must be restarted. Gamma
   and output power controls fail, so night-light tools reapply.

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/data"
+	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -58,5 +59,134 @@ func TestBusyReportsATransferInFlight(t *testing.T) {
 	p.wm.incoming = []*incoming{{}}
 	if why := s.Busy(); why == "" {
 		t.Fatal("a selection transfer in flight is not reported busy")
+	}
+	p.wm.incoming = nil
+	p.wm.outgoing = map[outKey]*outgoing{{requestor: 1, property: 2}: {done: true}}
+	if why := s.Busy(); why != "" {
+		t.Fatalf("a finished selection transfer reports %q busy", why)
+	}
+	p.wm.outgoing = map[outKey]*outgoing{{requestor: 1, property: 2}: {}}
+	if why := s.Busy(); why == "" {
+		t.Fatal("an incremental selection transfer in flight is not reported busy")
+	}
+	p.wm.outgoing = nil
+	p.wm.reading = 1
+	if why := s.Busy(); why == "" {
+		t.Fatal("a selection transfer being read is not reported busy")
+	}
+}
+
+type handoverSource struct{ mimes []string }
+
+func (*handoverSource) Client() *server.Client { return nil }
+func (s *handoverSource) Mimes() []string      { return s.mimes }
+func (*handoverSource) Send(string, int) error { return nil }
+func (*handoverSource) Cancel() error          { return nil }
+
+type selectionRecorder struct {
+	current data.Source
+	set     map[data.Kind]data.Source
+	calls   int
+}
+
+func (r *selectionRecorder) CurrentSelection(k data.Kind) data.Source {
+	if r.current != nil {
+		return r.current
+	}
+	return r.set[k]
+}
+
+func (r *selectionRecorder) SetSelection(k data.Kind, src data.Source) error {
+	r.calls++
+	if r.set == nil {
+		r.set = map[data.Kind]data.Source{}
+	}
+	r.set[k] = src
+	return nil
+}
+
+func TestHandoverStateCarriesWaylandSelectionTargets(t *testing.T) {
+	src := &handoverSource{mimes: []string{"text/html", "text/plain"}}
+	m := &wm{}
+	m.selections[data.Clipboard] = &selection{
+		kind: data.Clipboard, atom: 9, owned: true, wayland: src,
+		targets: map[xproto.Atom]string{10: "text/plain", 11: "text/html"},
+		x:       &xSource{m: m, mimes: []string{"text/plain"}, atoms: map[string]xproto.Atom{"text/plain": 12}},
+	}
+	st := m.handoverState()
+	if len(st.Selections) != 1 {
+		t.Fatalf("selections %+v", st.Selections)
+	}
+	ss := st.Selections[0]
+	if !ss.Owned || ss.Source == nil {
+		t.Fatalf("a Wayland-owned selection lost its ownership or targets: %+v", ss)
+	}
+	if !slices.Equal(ss.Source.Mimes, []string{"text/html", "text/plain"}) {
+		t.Fatalf("mimes %v", ss.Source.Mimes)
+	}
+	if ss.Source.Atoms["text/plain"] != 10 || ss.Source.Atoms["text/html"] != 11 {
+		t.Fatalf("targets %v, want the Wayland selection's atoms and not the stale X source", ss.Source.Atoms)
+	}
+}
+
+func TestRestoreSelectionsRestoresBothOwners(t *testing.T) {
+	rec := &selectionRecorder{}
+	m := &wm{selectionEvents: rec}
+	m.selections[data.Clipboard] = &selection{kind: data.Clipboard, atom: 9}
+	m.selections[data.Primary] = &selection{kind: data.Primary, atom: 12}
+	err := m.restoreSelections(&WMState{Selections: []SelectionState{
+		{Kind: data.Clipboard, Owned: true, Source: &SourceState{Mimes: []string{"text/plain"}, Atoms: map[string]uint32{"text/plain": 10}}},
+		{Kind: data.Primary, Source: &SourceState{Mimes: []string{"text/plain"}, Atoms: map[string]uint32{"text/plain": 11}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clip := m.selections[data.Clipboard]
+	if !clip.owned || clip.targets[10] != "text/plain" || clip.wayland != nil || clip.x != nil {
+		t.Fatalf("restored clipboard %+v", clip)
+	}
+	if rec.set[data.Clipboard] != nil {
+		t.Fatalf("a Wayland-owned selection was offered to Wayland clients as an X source: %#v", rec.set[data.Clipboard])
+	}
+	prim := m.selections[data.Primary]
+	if prim.owned || prim.x == nil || !slices.Equal(prim.x.mimes, []string{"text/plain"}) || prim.x.atoms["text/plain"] != 11 {
+		t.Fatalf("restored primary %+v", prim)
+	}
+	if rec.calls != 1 || rec.set[data.Primary] != prim.x {
+		t.Fatalf("restored X selection offered %d times, last %#v", rec.calls, rec.set[data.Primary])
+	}
+}
+
+func TestRestoredWaylandSelectionKeepsTheNewOwner(t *testing.T) {
+	r := newTrayRig(t)
+	sel := &selection{kind: data.Clipboard, atom: r.m.atoms[atomClipboard], owned: true, targets: map[xproto.Atom]string{1005: "text/plain"}}
+	r.m.selections[data.Clipboard] = sel
+	r.m.sel = testWMBase | 0x60
+	if err := r.m.selectionChanged(data.Clipboard, &handoverSource{mimes: []string{"text/plain"}}); err != nil {
+		t.Fatal(err)
+	}
+	reqs := r.x.take()
+	set, ok := find(reqs, opSetSelectionOwner, on(r.m.sel))
+	if !ok || set.word(1) != uint32(sel.atom) {
+		t.Fatalf("the restored Wayland selection did not stay owned by the new X window manager: %+v", reqs)
+	}
+	if cleared, ok := find(reqs, opSetSelectionOwner, func(r xRequest) bool { return r.word(0) == 0 }); ok {
+		t.Fatalf("the restored Wayland selection was cleared first: %+v", cleared)
+	}
+	if sel.wayland == nil || len(sel.targets) != 1 {
+		t.Fatalf("the restored selection became %+v", sel)
+	}
+}
+
+func TestRestoreSelectionsLeavesAnUnownedSelectionAlone(t *testing.T) {
+	rec := &selectionRecorder{}
+	m := &wm{selectionEvents: rec}
+	m.selections[data.Clipboard] = &selection{kind: data.Clipboard, atom: 9}
+	if err := m.restoreSelections(&WMState{Selections: []SelectionState{{Kind: data.Clipboard}}}); err != nil {
+		t.Fatal(err)
+	}
+	sel := m.selections[data.Clipboard]
+	if sel.owned || sel.x != nil || sel.wayland != nil || rec.calls != 0 {
+		t.Fatalf("an unowned selection was restored as %+v with %d offers", sel, rec.calls)
 	}
 }

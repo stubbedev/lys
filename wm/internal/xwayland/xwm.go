@@ -632,7 +632,16 @@ func (m *wm) remapping(id xproto.Window) error {
 }
 
 func (m *wm) busy() error {
-	if len(m.incoming) > 0 || len(m.outgoing) > 0 || m.reading > 0 {
+	active := len(m.incoming) > 0 || m.reading > 0
+	if !active {
+		for _, o := range m.outgoing {
+			if !o.done || o.reading {
+				active = true
+				break
+			}
+		}
+	}
+	if active {
 		return errors.New("xwayland: a selection transfer between X11 and Wayland is under way")
 	}
 	return nil

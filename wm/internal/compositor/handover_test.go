@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/handover"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
+	cps "github.com/stubbedev/lys/wm/internal/protocol/client/primaryselection"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
 	cxo "github.com/stubbedev/lys/wm/internal/protocol/client/xdgoutput"
@@ -395,6 +396,195 @@ func TestAnUpgradeHandsOutTheNextServerIDTheClientExpects(t *testing.T) {
 	}
 	if first, second := seen.offers[0].Base().ID(), seen.offers[1].Base().ID(); second != first+1 {
 		t.Fatalf("the offer after the upgrade has id %#x, want %#x right after the one before", uint32(second), uint32(first+1))
+	}
+}
+
+type dataSourceSink struct {
+	cw.WlDataSourceHandler
+	cancelled bool
+}
+
+func (s *dataSourceSink) Cancelled(*cw.WlDataSource) error {
+	s.cancelled = true
+	return nil
+}
+
+type dataOfferSink struct{ cw.WlDataOfferHandler }
+
+func (*dataOfferSink) Offer(*cw.WlDataOffer, string) error { return nil }
+
+type dataDeviceSink struct {
+	cw.WlDataDeviceHandler
+	selection bool
+}
+
+func (d *dataDeviceSink) DataOffer(*cw.WlDataDevice, *cw.WlDataOffer) (cw.WlDataOfferHandler, error) {
+	return &dataOfferSink{}, nil
+}
+
+func (d *dataDeviceSink) Selection(_ *cw.WlDataDevice, o *cw.WlDataOffer) error {
+	d.selection = o != nil
+	return nil
+}
+
+type primarySourceSink struct {
+	cps.ZwpPrimarySelectionSourceV1Handler
+	cancelled bool
+}
+
+func (s *primarySourceSink) Cancelled(*cps.ZwpPrimarySelectionSourceV1) error {
+	s.cancelled = true
+	return nil
+}
+
+type primaryOfferSink struct {
+	cps.ZwpPrimarySelectionOfferV1Handler
+}
+
+func (*primaryOfferSink) Offer(*cps.ZwpPrimarySelectionOfferV1, string) error { return nil }
+
+type primaryDeviceSink struct {
+	cps.ZwpPrimarySelectionDeviceV1Handler
+	selection bool
+}
+
+func (d *primaryDeviceSink) DataOffer(*cps.ZwpPrimarySelectionDeviceV1, *cps.ZwpPrimarySelectionOfferV1) (cps.ZwpPrimarySelectionOfferV1Handler, error) {
+	return &primaryOfferSink{}, nil
+}
+
+func (d *primaryDeviceSink) Selection(_ *cps.ZwpPrimarySelectionDeviceV1, o *cps.ZwpPrimarySelectionOfferV1) error {
+	d.selection = o != nil
+	return nil
+}
+
+type controlSourceSink struct{ cancelled bool }
+
+func (*controlSourceSink) Send(_ *cwdc.ZwlrDataControlSourceV1, _ string, fd int) error {
+	return unix.Close(fd)
+}
+
+func (s *controlSourceSink) Cancelled(*cwdc.ZwlrDataControlSourceV1) error {
+	s.cancelled = true
+	return nil
+}
+
+func handoverBoot(t *testing.T) *rig {
+	t.Helper()
+	dir := testenv.SocketDir(t)
+	r := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	r.on(func() { r.comp.display.KeepHandoverJournal() })
+	r.connect()
+	return r
+}
+
+func TestAnUpgradeKeepsASelectionSetThroughADataDevice(t *testing.T) {
+	old := handoverBoot(t)
+	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
+	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	manager, err := cw.NewWlDataDeviceManager(old.client, 3)
+	must(t, err, old.registry.Bind(old.globals["wl_data_device_manager"], manager))
+	device, err := manager.GetDataDevice(&dataDeviceSink{}, seat)
+	must(t, err)
+	primary, err := cps.NewZwpPrimarySelectionDeviceManagerV1(old.client, 1)
+	must(t, err, old.registry.Bind(old.globals["zwp_primary_selection_device_manager_v1"], primary))
+	primaryDevice, err := primary.GetDevice(&primaryDeviceSink{}, seat)
+	must(t, err)
+	sourceSink := &dataSourceSink{}
+	source, err := manager.CreateDataSource(sourceSink)
+	must(t, err, source.Offer("text/plain"), source.Offer("text/html"))
+	primarySink := &primarySourceSink{}
+	primarySource, err := primary.CreateSource(primarySink)
+	must(t, err, primarySource.Offer("text/plain"))
+	old.on(func() {
+		err = old.comp.data.SetFocus(old.comp.display.Clients()[0])
+	})
+	must(t, err, device.SetSelection(source, 0), primaryDevice.SetSelection(primarySource, 0))
+	old.roundtrip()
+
+	next := old.handOver()
+	old.roundtrip()
+	var clipboard, primaryMimes []string
+	next.on(func() {
+		if src := next.comp.CurrentSelection(data.Clipboard); src != nil {
+			clipboard = src.Mimes()
+		}
+		if src := next.comp.CurrentSelection(data.Primary); src != nil {
+			primaryMimes = src.Mimes()
+		}
+	})
+	if !slices.Equal(clipboard, []string{"text/plain", "text/html"}) || !slices.Equal(primaryMimes, []string{"text/plain"}) {
+		t.Fatalf("after the upgrade the clipboard offers %v and the primary %v", clipboard, primaryMimes)
+	}
+	if sourceSink.cancelled || primarySink.cancelled {
+		t.Fatalf("the surviving selection sources were cancelled: clipboard %v, primary %v", sourceSink.cancelled, primarySink.cancelled)
+	}
+}
+
+func TestAnUpgradeKeepsASelectionSetThroughDataControl(t *testing.T) {
+	old := handoverBoot(t)
+	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
+	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
+	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	seen := &controlOffers{}
+	device, err := manager.GetDataDevice(seen, seat)
+	must(t, err)
+	sink, primarySink := &controlSourceSink{}, &controlSourceSink{}
+	source, err := manager.CreateDataSource(sink)
+	must(t, err, source.Offer("text/plain"), source.Offer("text/html"))
+	primarySource, err := manager.CreateDataSource(primarySink)
+	must(t, err, primarySource.Offer("text/plain"), primarySource.Offer("text/html"))
+	must(t, device.SetSelection(source), device.SetPrimarySelection(primarySource))
+	old.roundtrip()
+
+	next := old.handOver()
+	old.roundtrip()
+	var clipboard, primaryMimes []string
+	next.on(func() {
+		if src := next.comp.CurrentSelection(data.Clipboard); src != nil {
+			clipboard = src.Mimes()
+		}
+		if src := next.comp.CurrentSelection(data.Primary); src != nil {
+			primaryMimes = src.Mimes()
+		}
+	})
+	if !slices.Equal(clipboard, []string{"text/plain", "text/html"}) || !slices.Equal(primaryMimes, []string{"text/plain", "text/html"}) {
+		t.Fatalf("after the upgrade the clipboard offers %v and the primary %v", clipboard, primaryMimes)
+	}
+	if sink.cancelled || primarySink.cancelled {
+		t.Fatalf("the surviving data control sources were cancelled: clipboard %v, primary %v", sink.cancelled, primarySink.cancelled)
+	}
+}
+
+func TestAnUpgradeDoesNotResurrectADestroyedSelection(t *testing.T) {
+	old := handoverBoot(t)
+	seat, err := cw.NewWlSeat(old.client, 9, &seatLog{})
+	must(t, err, old.registry.Bind(old.globals["wl_seat"], seat))
+	manager, err := cwdc.NewZwlrDataControlManagerV1(old.client, 2)
+	must(t, err, old.registry.Bind(old.globals["zwlr_data_control_manager_v1"], manager))
+	seen := &controlOffers{}
+	device, err := manager.GetDataDevice(seen, seat)
+	must(t, err)
+	source, err := manager.CreateDataSource(&controlSourceSink{})
+	must(t, err, source.Offer("text/plain"), device.SetSelection(source))
+	old.roundtrip()
+	must(t, source.Destroy())
+	old.roundtrip()
+	var before data.Source
+	old.on(func() { before = old.comp.CurrentSelection(data.Clipboard) })
+	if before != nil {
+		t.Fatal("the destroyed selection is still set before the upgrade")
+	}
+
+	next := old.handOver()
+	old.roundtrip()
+	var after data.Source
+	next.on(func() { after = next.comp.CurrentSelection(data.Clipboard) })
+	if after != nil {
+		t.Fatalf("the upgrade resurrected a destroyed selection: %v", after.Mimes())
 	}
 }
 

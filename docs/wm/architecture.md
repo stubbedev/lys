@@ -1040,6 +1040,9 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   X11 window's `WL_SURFACE_SERIAL` and surface, its managed or override-redirect
   role, frame, stacking, transient-for, ICCCM and EWMH properties and last
   configure, the root properties it owns and its selections and XEmbed icons.
+  A Wayland selection source is rebuilt by the journal and stays reachable to
+  X11 clients; the new window manager takes over its X selection without
+  clearing the owner first, and an X11 owner stays in place.
   Before the commit the new process builds the windows from that state and
   gives them to the compositor; after the commit it connects to Xwayland's
   display, redirects the root, checks the carried windows against the root tree
