@@ -640,8 +640,13 @@ func TestTheDockRefusesToLaunchAnAppAFocusSessionBlocks(t *testing.T) {
 // loadedTaskApp is the app id's entry, named name, as the dock finds it.
 func loadedTaskApp(t *testing.T, id, name string) taskApp {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), id+".desktop")
-	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nName="+name+"\nExec="+id+"\n"), 0o600); err != nil {
+	dir := t.TempDir()
+	program := filepath.Join(dir, id)
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, id+".desktop")
+	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nName="+name+"\nExec="+program+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	entry, ok := desktopentry.LoadApp(id+".desktop", path, nil)
