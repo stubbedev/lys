@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
+
+	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
 // addressBookQuery asks a CardDAV address book for every card's data
@@ -39,25 +39,10 @@ type multistatus struct {
 // Check refuses an address book that is no URL, or one the password
 // would cross the network to in the clear.
 func (c *CardDAV) Check() error {
-	u, err := url.Parse(c.URL)
-	if err != nil {
-		return fmt.Errorf("address book %q: %w", c.URL, err)
+	if _, err := endpoint.Parse(c.URL); err != nil {
+		return fmt.Errorf("address book: %w", err)
 	}
-	switch {
-	case u.Scheme == "https":
-		return nil
-	case u.Scheme == "http" && loopback(u.Hostname()):
-		return nil
-	}
-	return fmt.Errorf("address book %q: want an https:// URL (http:// only for this machine)", c.URL)
-}
-
-func loopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return nil
 }
 
 // Contacts implements Source.

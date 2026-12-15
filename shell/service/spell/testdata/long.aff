@@ -1,0 +1,5 @@
+FLAG long
+SFX Aa Y 1
+SFX Aa 0 s .
+PFX Bb Y 1
+PFX Bb 0 re .

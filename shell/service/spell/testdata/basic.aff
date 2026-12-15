@@ -1,0 +1,31 @@
+# A small English-like dictionary exercising the affix file's options.
+SET UTF-8
+TRY esianrtolcdugmphbyfvkwz
+KEY qwertyuiop|asdfghjkl|zxcvbnm
+IGNORE ­
+
+REP 2
+REP f ph
+REP ^alot$ a_lot
+
+FORBIDDENWORD !
+NEEDAFFIX ~
+KEEPCASE K
+NOSUGGEST N
+ONLYINCOMPOUND O
+
+PFX A Y 1
+PFX A 0 re .
+
+PFX U N 1
+PFX U 0 un .
+
+SFX B Y 2
+SFX B 0 ed [^y]
+SFX B y ied y
+
+SFX S Y 1
+SFX S 0 s .
+
+SFX X Y 1
+SFX X 0 able/S .

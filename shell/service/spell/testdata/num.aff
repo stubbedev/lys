@@ -1,0 +1,8 @@
+FLAG num
+AF 2
+AF 101,202
+AF 101
+SFX 101 Y 1
+SFX 101 0 s .
+SFX 202 Y 1
+SFX 202 0 ing/2 .
