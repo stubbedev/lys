@@ -435,11 +435,13 @@
       "lib/vaultserver",
       "lib/xdg",
       "mail/mailapi",
-      "power/profile"
+      "power/profile",
+      "secrets/client"
     ],
     "external": [
       "bufio",
       "bytes",
+      "context",
       "encoding/json",
       "errors",
       "fmt",
@@ -12257,12 +12259,14 @@
       "ui/widget/css"
     ],
     "external": [
+      "bufio",
       "bytes",
       "cmp",
       "context",
       "crypto/rand",
       "embed",
       "encoding/binary",
+      "encoding/json",
       "errors",
       "fmt",
       "github.com/stubbedev/memory-go",
@@ -12278,6 +12282,7 @@
       "log",
       "maps",
       "math",
+      "net/http",
       "os",
       "os/exec",
       "path/filepath",
@@ -12327,7 +12332,6 @@
       "ui/transfer"
     ],
     "testExternal": [
-      "encoding/json",
       "go/ast",
       "go/parser",
       "go/token",
@@ -12337,6 +12341,7 @@
       "golang.org/x/sys/unix",
       "image/color",
       "net",
+      "net/http/httptest",
       "path",
       "runtime",
       "syscall",
