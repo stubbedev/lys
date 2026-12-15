@@ -2,6 +2,7 @@ package lyswm_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -585,5 +586,48 @@ func TestKeyboardLayoutsAndSwitchLayoutRefused(t *testing.T) {
 	f.Answer("keyboardlayouts", `{"version":1}`)
 	if _, err := lyswm.KeyboardLayouts(); err == nil || !strings.Contains(err.Error(), "keyboardlayouts answered no result") {
 		t.Fatalf("KeyboardLayouts without a result: %v", err)
+	}
+}
+
+func TestOutputRolesDispatchTheirActions(t *testing.T) {
+	f := lyswmtest.Start(t)
+	for _, tc := range []struct {
+		call func() error
+		want string
+	}{
+		{func() error { return lyswm.Mirror("HDMI-A-1", "eDP-1") }, "mirror HDMI-A-1 eDP-1"},
+		{func() error { return lyswm.Unmirror("HDMI-A-1") }, "unmirror HDMI-A-1"},
+		{func() error { return lyswm.SetPrimaryOutput("DP-1") }, "primaryoutput DP-1"},
+		{lyswm.ClearPrimaryOutput, "clearprimaryoutput"},
+	} {
+		if err := tc.call(); err != nil {
+			t.Fatalf("%s: %v", tc.want, err)
+		}
+		f.ExpectDispatch(t, tc.want)
+	}
+}
+
+func TestOutputRoleRefusalsAreTold(t *testing.T) {
+	f := lyswmtest.Start(t)
+	f.Reject(t, "dispatch", fmt.Errorf("compositor: mirror eDP-1 HDMI-A-1: %w", wmipc.ErrNoOutputLit))
+	err := lyswm.Mirror("eDP-1", "HDMI-A-1")
+	var rejected *lyswm.RejectedError
+	if !errors.Is(err, wmipc.ErrNoOutputLit) || !errors.As(err, &rejected) {
+		t.Fatalf("a mirror leaving no output lit: %v, want wmipc.ErrNoOutputLit over the rejection", err)
+	}
+	f.Reject(t, "dispatch", errors.New(`compositor: primaryoutput DP-9: no output "DP-9"`))
+	err = lyswm.SetPrimaryOutput("DP-9")
+	if errors.Is(err, wmipc.ErrNoOutputLit) || !errors.As(err, &rejected) || !strings.Contains(rejected.Message, `no output "DP-9"`) {
+		t.Fatalf("a primary output that is not there: %v, want only the rejection", err)
+	}
+}
+
+func TestOutputsDecodeMirrorsAndThePrimary(t *testing.T) {
+	f := lyswmtest.Start(t)
+	want := []wmipc.Output{{Name: "eDP-1", Primary: true}, {Name: "HDMI-A-1", MirrorOf: "eDP-1"}}
+	f.Outputs(t, want)
+	got, err := lyswm.Outputs()
+	if err != nil || len(got) != 2 || got[0].Name != "eDP-1" || !got[0].Primary || got[1].MirrorOf != "eDP-1" || got[0].MirrorOf != "" {
+		t.Fatalf("Outputs = %+v, %v, want %+v", got, err, want)
 	}
 }

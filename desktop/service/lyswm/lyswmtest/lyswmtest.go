@@ -107,6 +107,26 @@ func (w *WM) KeyboardLayouts(t *testing.T, layouts wmipc.KeyboardLayouts) {
 	}
 }
 
+// Outputs answers the outputs query with outputs.
+func (w *WM) Outputs(t *testing.T, outputs []wmipc.Output) {
+	t.Helper()
+	line, err := json.Marshal(outputs)
+	if err != nil {
+		t.Fatalf("lyswmtest: encode the outputs %+v: %v", outputs, err)
+	}
+	w.Result(string(wmipc.KindOutputs), string(line))
+}
+
+// Reject answers a request with err, as lys-wm refusing it does.
+func (w *WM) Reject(t *testing.T, request string, err error) {
+	t.Helper()
+	line, merr := json.Marshal(wmipc.Response{Version: wmipc.Version, Error: err.Error()})
+	if merr != nil {
+		t.Fatalf("lyswmtest: encode the refusal %v: %v", err, merr)
+	}
+	w.Answer(request, string(line))
+}
+
 // Result answers a request with the given JSON result.
 func (w *WM) Result(request, result string) {
 	w.Answer(request, `{"version":1,"result":`+result+`}`)

@@ -444,3 +444,37 @@ func OffersVirtualOutputs() (bool, error) {
 	}
 	return !strings.Contains(rejected.Message, "unknown request"), nil
 }
+
+// dispatchOutputChange runs an action that changes the outputs, telling
+// a refusal for leaving no output lit apart as wmipc.ErrNoOutputLit.
+func dispatchOutputChange(action string) error {
+	err := Dispatch(action)
+	if rejected, ok := errors.AsType[*RejectedError](err); ok && strings.Contains(rejected.Message, wmipc.ErrNoOutputLit.Error()) {
+		return fmt.Errorf("%w: %w", wmipc.ErrNoOutputLit, err)
+	}
+	return err
+}
+
+// Mirror makes output show source until lys-wm's next reload; lys-wm
+// refuses it with wmipc.ErrNoOutputLit when no output would show the
+// desktop.
+func Mirror(output, source string) error {
+	return dispatchOutputChange(wmipc.ActionMirror + " " + output + " " + source)
+}
+
+// Unmirror gives output its own workspaces again until lys-wm's next
+// reload; an output that mirrors nothing stays as it is.
+func Unmirror(output string) error {
+	return dispatchOutputChange(wmipc.ActionUnmirror + " " + output)
+}
+
+// SetPrimaryOutput makes output the primary one until lys-wm's next
+// reload; lys-wm refuses an output that is off or a mirror.
+func SetPrimaryOutput(output string) error {
+	return dispatchOutputChange(wmipc.ActionPrimaryOutput + " " + output)
+}
+
+// ClearPrimaryOutput leaves no output primary until lys-wm's next reload.
+func ClearPrimaryOutput() error {
+	return dispatchOutputChange(wmipc.ActionClearPrimaryOutput)
+}
