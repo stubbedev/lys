@@ -13968,6 +13968,7 @@
       "shell/service/launcher/modes",
       "shell/service/mail",
       "shell/service/nightlight",
+      "shell/service/notes",
       "shell/service/notifications",
       "shell/service/sni",
       "shell/service/sysinfo",
@@ -14221,6 +14222,27 @@
       "syscall",
       "testing",
       "time/tzdata"
+    ]
+  },
+  "shell/service/notes": {
+    "imports": [
+      "lib/atomicfile"
+    ],
+    "external": [
+      "cmp",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "shell/service/notifications": {
@@ -14663,10 +14685,18 @@
     "imports": [
       "desktop/feed",
       "desktop/i18n",
+      "lib/atomicfile",
       "shell/service/idleinhibit"
     ],
     "external": [
       "cmp",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "log",
+      "os",
+      "path/filepath",
       "slices",
       "sync",
       "time"
@@ -14988,6 +15018,7 @@
       "shell/service/mail",
       "shell/service/mango",
       "shell/service/nightlight",
+      "shell/service/notes",
       "shell/service/notifications",
       "shell/service/pausedunits",
       "shell/service/privacy",
