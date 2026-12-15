@@ -1,7 +1,4 @@
-// Package displays reads and applies the compositor's output layout over
-// wlr-output-management, and arranges outputs on a plane: the logical
-// rectangles the Displays page drags, snaps and normalizes.
-package displays
+package outputs
 
 import (
 	"cmp"
@@ -22,61 +19,6 @@ const (
 	managerVersion = 4
 	answerTimeout  = 5 * time.Second
 )
-
-// ErrNoOutputManagement is a compositor without wlr-output-management.
-var ErrNoOutputManagement = errors.New("displays: the compositor offers no " + managerIface)
-
-// ErrRefused is a configuration the compositor would not take.
-var ErrRefused = errors.New("displays: the compositor refused the layout")
-
-// ErrSuperseded is a configuration the compositor cancelled because the
-// outputs changed while it was being made.
-var ErrSuperseded = errors.New("displays: the outputs changed before the layout was applied")
-
-// Mode is one mode a head offers.
-type Mode struct {
-	Width, Height int
-	RefreshMHz    int
-	Preferred     bool
-}
-
-// Head is one output as the compositor describes it.
-type Head struct {
-	Name, Description   string
-	Make, Model, Serial string
-	Enabled             bool
-	Modes               []Mode
-	Current             int
-	X, Y                int
-	Scale               float64
-}
-
-// CurrentMode is the head's current mode, false while it has none.
-func (h Head) CurrentMode() (Mode, bool) {
-	if h.Current < 0 || h.Current >= len(h.Modes) {
-		return Mode{}, false
-	}
-	return h.Modes[h.Current], true
-}
-
-// Setting is what a configuration asks of one head.
-type Setting struct {
-	Name    string
-	Enabled bool
-	Mode    Mode
-	X, Y    int
-	Scale   float64
-}
-
-// Settings is the layout the heads have now.
-func Settings(heads []Head) []Setting {
-	out := make([]Setting, len(heads))
-	for i, h := range heads {
-		mode, _ := h.CurrentMode()
-		out[i] = Setting{Name: h.Name, Enabled: h.Enabled, Mode: mode, X: h.X, Y: h.Y, Scale: h.Scale}
-	}
-	return out
-}
 
 type mode struct {
 	m    *Manager
@@ -116,17 +58,17 @@ type Manager struct {
 func Connect(onHeads func([]Head)) (*Manager, error) {
 	display, err := wl.Connect("")
 	if err != nil {
-		return nil, fmt.Errorf("displays: connect: %w", err)
+		return nil, fmt.Errorf("outputs: connect: %w", err)
 	}
 	m := &Manager{ctx: display.Context(), display: display, onHeads: onHeads, ended: make(chan struct{})}
 	if m.reg, err = display.GetRegistry(); err != nil {
 		_ = m.ctx.Close()
-		return nil, fmt.Errorf("displays: registry: %w", err)
+		return nil, fmt.Errorf("outputs: registry: %w", err)
 	}
 	wlclient.RegistryAddListener(m.reg, m)
 	if err := m.roundtrip(); err != nil {
 		_ = m.ctx.Close()
-		return nil, fmt.Errorf("displays: initial roundtrip: %w", err)
+		return nil, fmt.Errorf("outputs: initial roundtrip: %w", err)
 	}
 	if m.manager == nil {
 		_ = m.ctx.Close()
@@ -134,7 +76,7 @@ func Connect(onHeads func([]Head)) (*Manager, error) {
 	}
 	if err := m.roundtrip(); err != nil {
 		_ = m.ctx.Close()
-		return nil, fmt.Errorf("displays: read the heads: %w", err)
+		return nil, fmt.Errorf("outputs: read the heads: %w", err)
 	}
 	go m.dispatch()
 	return m, nil
@@ -208,6 +150,7 @@ func (m *Manager) HandleZwlrOutputManagerV1Head(ev wlr.ZwlrOutputManagerV1HeadEv
 	o.AddCurrentModeHandler(h)
 	o.AddPositionHandler(h)
 	o.AddScaleHandler(h)
+	o.AddTransformHandler(h)
 	o.AddFinishedHandler(h)
 	o.AddMakeHandler(h)
 	o.AddModelHandler(h)
@@ -281,6 +224,10 @@ func (h *head) HandleZwlrOutputHeadV1Position(ev wlr.ZwlrOutputHeadV1PositionEve
 
 func (h *head) HandleZwlrOutputHeadV1Scale(ev wlr.ZwlrOutputHeadV1ScaleEvent) {
 	h.set(func(i *Head) { i.Scale = float64(ev.Scale) })
+}
+
+func (h *head) HandleZwlrOutputHeadV1Transform(ev wlr.ZwlrOutputHeadV1TransformEvent) {
+	h.set(func(i *Head) { i.Transform = Transform(ev.Transform) })
 }
 
 func (h *head) set(fn func(*Head)) {
@@ -385,7 +332,7 @@ func (m *Manager) configure(settings []Setting, send func(*wlr.ZwlrOutputConfigu
 	cfg, err := m.manager.CreateConfiguration(m.serial)
 	if err != nil {
 		m.mu.Unlock()
-		return fmt.Errorf("displays: create a configuration: %w", err)
+		return fmt.Errorf("outputs: create a configuration: %w", err)
 	}
 	o := outcome{result: make(chan error, 1)}
 	cfg.AddSucceededHandler(o)
@@ -405,9 +352,9 @@ func (m *Manager) configure(settings []Setting, send func(*wlr.ZwlrOutputConfigu
 	case err := <-o.result:
 		return err
 	case <-time.After(answerTimeout):
-		return fmt.Errorf("displays: the compositor did not answer the configuration in %s", answerTimeout)
+		return fmt.Errorf("outputs: the compositor did not answer the configuration in %s", answerTimeout)
 	case <-m.ended:
-		return errors.New("displays: the compositor connection ended")
+		return errors.New("outputs: the compositor connection ended")
 	}
 }
 
@@ -415,30 +362,30 @@ func (m *Manager) fillLocked(cfg *wlr.ZwlrOutputConfigurationV1, settings []Sett
 	for _, s := range settings {
 		i := slices.IndexFunc(m.heads, func(h *head) bool { return h.info.Name == s.Name })
 		if i < 0 {
-			return fmt.Errorf("displays: no output %s", s.Name)
+			return fmt.Errorf("outputs: no output %s", s.Name)
 		}
 		h := m.heads[i]
 		if !s.Enabled {
 			if err := cfg.DisableHead(h.obj); err != nil {
-				return fmt.Errorf("displays: disable %s: %w", s.Name, err)
+				return fmt.Errorf("outputs: disable %s: %w", s.Name, err)
 			}
 			continue
 		}
 		j := slices.IndexFunc(h.modes, func(md *mode) bool { return md.mode == s.Mode })
 		if j < 0 {
-			return fmt.Errorf("displays: %s has no mode %dx%d@%d", s.Name, s.Mode.Width, s.Mode.Height, s.Mode.RefreshMHz)
+			return fmt.Errorf("outputs: %s has no mode %dx%d@%d", s.Name, s.Mode.Width, s.Mode.Height, s.Mode.RefreshMHz)
 		}
 		ch, err := cfg.EnableHead(h.obj)
 		if err != nil {
-			return fmt.Errorf("displays: enable %s: %w", s.Name, err)
+			return fmt.Errorf("outputs: enable %s: %w", s.Name, err)
 		}
 		x, errX := intconv.Exact[int32](s.X)
 		y, errY := intconv.Exact[int32](s.Y)
 		if err := errors.Join(errX, errY); err != nil {
-			return fmt.Errorf("displays: position %s: %w", s.Name, err)
+			return fmt.Errorf("outputs: position %s: %w", s.Name, err)
 		}
-		if err := errors.Join(ch.SetMode(h.modes[j].obj), ch.SetPosition(x, y), ch.SetScale(float32(s.Scale))); err != nil {
-			return fmt.Errorf("displays: configure %s: %w", s.Name, err)
+		if err := errors.Join(ch.SetMode(h.modes[j].obj), ch.SetPosition(x, y), ch.SetScale(float32(s.Scale)), ch.SetTransform(int32(s.Transform))); err != nil {
+			return fmt.Errorf("outputs: configure %s: %w", s.Name, err)
 		}
 	}
 	return nil

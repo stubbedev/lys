@@ -5,15 +5,15 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/ui/widget"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func TestTheOsdDisplayIsThePrimaryOrATileChosen(t *testing.T) {
 	k := testKit(t, "")
-	mgr := fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	mgr := fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c, ok := fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).(*monitorChoice)
 	if !ok {
 		t.Fatal("osd.monitor is no display picker")
@@ -44,7 +44,7 @@ func TestTheOsdDisplayIsThePrimaryOrATileChosen(t *testing.T) {
 
 func TestADisplayChosenButNotConnectedIsSaid(t *testing.T) {
 	k := testKit(t, "modules:\n  notifications:\n    popup-monitor: DP-9\n")
-	fakeHeads(k, []displays.Head{head("DP-1", 0)}, nil)
+	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
 	c := fieldControl(k, k.store, pageRow(t, "notifications", "modules.notifications.popup-monitor")).(*monitorChoice)
 	want := locale.T().Get("settings-monitor-away", i18n.Str("name", "DP-9"))
 	if c.follow.On() || !c.note.Visible() || c.note.kind != stateUnavailable || c.note.Text() != want || c.picker.isSelected("DP-1") {
@@ -58,7 +58,7 @@ func TestADisplayChosenButNotConnectedIsSaid(t *testing.T) {
 
 func TestTheLauncherFollowsTheFocusedDisplayUntilOneIsNamed(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(k, []displays.Head{head("eDP-1", 0)}, nil)
+	fakeHeads(k, []outputs.Head{head("eDP-1", 0)}, nil)
 	c := fieldControl(k, k.store, pageRow(t, "launcher", "launcher.monitor")).(*monitorChoice)
 	if !c.follow.On() || c.follow.AccessibleName() != locale.T().Get("settings-monitor-focused") {
 		t.Fatalf("the launcher follows %v under %q", c.follow.On(), c.follow.AccessibleName())
@@ -95,7 +95,7 @@ func TestADisplayFieldRefusesAFollowValueItDoesNotTake(t *testing.T) {
 
 func TestThemingFollowsTheFirstDisplayUntilOneIsNamed(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(k, []displays.Head{head("eDP-1", 0), head("DP-1", 1920)}, nil)
+	fakeHeads(k, []outputs.Head{head("eDP-1", 0), head("DP-1", 1920)}, nil)
 	c := fieldControl(k, k.store, pageRow(t, "theme", "styling.theming-monitor")).(*monitorChoice)
 	if !c.follow.On() || c.follow.AccessibleName() != locale.T().Get("settings-monitor-first") {
 		t.Fatalf("theming follows %v under %q", c.follow.On(), c.follow.AccessibleName())

@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -61,9 +61,9 @@ func TestAVirtualDisplayIsAddedToTheArrangementSizedAndRemoved(t *testing.T) {
 	r := startDisplays(t)
 	r.p.addVirtual.OnClick()
 	r.l.until("lys-wm to add the virtual display", func() bool {
-		return slices.ContainsFunc(r.p.heads, func(h displays.Head) bool { return h.Name == "VIRT-1" })
+		return slices.ContainsFunc(r.p.heads, func(h outputs.Head) bool { return h.Name == "VIRT-1" })
 	})
-	at := slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == "VIRT-1" })
+	at := slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == "VIRT-1" })
 	mark := locale.T().Get("settings-displays-virtual-mark")
 	for i, h := range r.p.canvas.handles {
 		marked := strings.Contains(h.AccessibleName(), ", "+mark)
@@ -84,12 +84,12 @@ func TestAVirtualDisplayIsAddedToTheArrangementSizedAndRemoved(t *testing.T) {
 		o, ok := r.outputs(t)["VIRT-1"]
 		return ok && o.Rect.Width == 1280
 	})
-	others := slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == secondOutput })
+	others := slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == secondOutput })
 	r.p.selectOutput(others)
 	if len(extraButtons(r.p, tr.Get("settings-displays-virtual-remove"))) != 0 {
 		t.Error("a real display offers to be removed as a virtual one")
 	}
-	r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == "VIRT-1" }))
+	r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == "VIRT-1" }))
 	var removes []widget.Widget
 	for _, row := range r.p.extra {
 		removes = append(removes, treetest.WithClass(row, css.DestructiveAction)...)
@@ -100,7 +100,7 @@ func TestAVirtualDisplayIsAddedToTheArrangementSizedAndRemoved(t *testing.T) {
 	shown := undoToasts(r.k)
 	removes[0].(*widget.Button).OnClick()
 	r.l.until("lys-wm to remove the virtual display", func() bool {
-		return !slices.ContainsFunc(r.p.heads, func(h displays.Head) bool { return h.Name == "VIRT-1" })
+		return !slices.ContainsFunc(r.p.heads, func(h outputs.Head) bool { return h.Name == "VIRT-1" })
 	})
 	if strings.Contains(string(r.config(t)), virtualOutputsPath) {
 		t.Errorf("the config still holds %s:\n%s", virtualOutputsPath, r.config(t))

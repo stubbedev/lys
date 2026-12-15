@@ -3,6 +3,8 @@ package displays
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/service/outputs"
 )
 
 func TestDraggingTheSecondOutputLeftPutsItBesideTheFirstAtTheOrigin(t *testing.T) {
@@ -67,8 +69,23 @@ func TestNextEdgeStepsToTheNextAlignment(t *testing.T) {
 }
 
 func TestLogicalDividesTheModeByTheScale(t *testing.T) {
-	s := Setting{X: 5, Y: 6, Scale: 1.5, Mode: Mode{Width: 3840, Height: 2160}}
+	s := outputs.Setting{X: 5, Y: 6, Scale: 1.5, Mode: outputs.Mode{Width: 3840, Height: 2160}}
 	if got := Logical(s); got != (Rect{5, 6, 2560, 1440}) {
 		t.Fatalf("logical %v", got)
+	}
+}
+
+func TestLogicalTurnsAQuarterTurnedOutputOnItsSide(t *testing.T) {
+	for _, tr := range []outputs.Transform{outputs.Rotate90, outputs.Rotate270, outputs.Flipped90, outputs.Flipped270} {
+		s := outputs.Setting{Scale: 2, Mode: outputs.Mode{Width: 3840, Height: 2160}, Transform: tr}
+		if got := Logical(s); got != (Rect{0, 0, 1080, 1920}) {
+			t.Errorf("transform %d: logical %v, want 1080x1920", tr, got)
+		}
+	}
+	for _, tr := range []outputs.Transform{outputs.Normal, outputs.Rotate180, outputs.Flipped, outputs.Flipped180} {
+		s := outputs.Setting{Scale: 2, Mode: outputs.Mode{Width: 3840, Height: 2160}, Transform: tr}
+		if got := Logical(s); got != (Rect{0, 0, 1920, 1080}) {
+			t.Errorf("transform %d: logical %v, want 1920x1080", tr, got)
+		}
 	}
 }

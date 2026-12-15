@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -17,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -63,7 +63,7 @@ func (f *fakeBrightness) close() error {
 func lightPanel(t *testing.T, f brightnessControl, err error) *displaysPanel {
 	t.Helper()
 	k := testKit(t, "")
-	fakeHeads(k, []displays.Head{head("eDP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	fakeHeads(k, []outputs.Head{head("eDP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	k.brightness = func() (brightnessControl, error) { return f, err }
 	p := displaysLead(k).(*displaysPanel)
 	t.Cleanup(p.close)

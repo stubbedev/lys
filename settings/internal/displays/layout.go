@@ -1,8 +1,13 @@
+// Package displays arranges outputs on a plane, the logical rectangles the
+// Displays page drags, snaps and normalizes, and writes the arrangement as
+// lys-wm's outputs rules.
 package displays
 
 import (
 	"math"
 	"slices"
+
+	"github.com/stubbedev/lys/desktop/service/outputs"
 )
 
 // Rect is an output's logical rectangle on the plane.
@@ -25,16 +30,21 @@ func (r Rect) touches(o Rect) bool {
 }
 
 // Logical is the rectangle an enabled setting covers: its mode in
-// logical pixels at its position.
-func Logical(s Setting) Rect {
+// logical pixels at its position, turned on its side by a transform that
+// rotates it a quarter turn.
+func Logical(s outputs.Setting) Rect {
 	scale := s.Scale
 	if scale <= 0 {
 		scale = 1
 	}
+	w, h := s.Mode.Width, s.Mode.Height
+	if s.Transform.Sideways() {
+		w, h = h, w
+	}
 	return Rect{
 		X: s.X, Y: s.Y,
-		W: int(math.Round(float64(s.Mode.Width) / scale)),
-		H: int(math.Round(float64(s.Mode.Height) / scale)),
+		W: int(math.Round(float64(w) / scale)),
+		H: int(math.Round(float64(h) / scale)),
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/widget"
@@ -30,7 +31,6 @@ const (
 	identifyFor    = 2 * time.Second
 	minCustomScale = 0.25
 	maxCustomScale = 10
-	revertAfter    = 15 * time.Second
 )
 
 var (
@@ -38,13 +38,13 @@ var (
 	arrangedKeys = []string{"match", "mode", "position", "scale", "disabled"}
 )
 
-func connectOutputs(onHeads func([]displays.Head)) (displayManager, error) {
-	return displays.Connect(onHeads)
+func connectOutputs(onHeads func([]outputs.Head)) (displayManager, error) {
+	return outputs.Connect(onHeads)
 }
 
 type displayManager interface {
-	Test(settings []displays.Setting) error
-	Apply(settings []displays.Setting) error
+	Test(settings []outputs.Setting) error
+	Apply(settings []outputs.Setting) error
 	Close()
 }
 
@@ -65,8 +65,8 @@ type displaysPanel struct {
 	*widget.Box
 	k           *kit
 	mgr         displayManager
-	heads       []displays.Head
-	draft       []displays.Setting
+	heads       []outputs.Head
+	draft       []outputs.Setting
 	selected    int
 	offTray     *widget.Box
 	canvas      *displaysCanvas
@@ -80,7 +80,7 @@ type displaysPanel struct {
 	resolution  *widget.Dropdown
 	sizes       [][2]int
 	refresh     *widget.Dropdown
-	rates       []displays.Mode
+	rates       []outputs.Mode
 	scale       *presetPicker[float64]
 	rows        *widget.ItemGroup
 	extra       []*settingRow
@@ -104,11 +104,10 @@ type displaysPanel struct {
 }
 
 type confirmation struct {
-	previous []displays.Setting
-	applied  []displays.Setting
-	heads    []displays.Head
-	deadline time.Time
-	stop     func() bool
+	previous []outputs.Setting
+	applied  []outputs.Setting
+	heads    []outputs.Head
+	pending  *outputs.Confirmation
 	boxes    []*confirmBox
 	overlays []func()
 }
@@ -192,7 +191,7 @@ func (p *displaysPanel) buildControls() {
 	p.refresh.SetAccessibleName(t.Get("settings-displays-refresh"))
 	p.refresh.OnSelect = func(i int) {
 		if !p.syncing && i < len(p.rates) {
-			p.edit(func(s *displays.Setting) { s.Mode = p.rates[i] }, false)
+			p.edit(func(s *outputs.Setting) { s.Mode = p.rates[i] }, false)
 		}
 	}
 	rows.Append(k.row(t.Get("settings-displays-refresh"), "").withControl(p.refresh))
@@ -223,7 +222,7 @@ func (p *displaysPanel) addExtra(row *settingRow) {
 
 func (p *displaysPanel) connect() {
 	asyncAlways(p.k, func() displaysConnection {
-		mgr, err := p.k.connectDisplays(func(heads []displays.Head) { p.k.invoke(func() { p.showHeads(heads) }) })
+		mgr, err := p.k.connectDisplays(func(heads []outputs.Head) { p.k.invoke(func() { p.showHeads(heads) }) })
 		return displaysConnection{mgr, err}
 	}, func(c displaysConnection) {
 		if p.closed {
@@ -263,7 +262,7 @@ func (p *displaysPanel) fail(key string, err error) {
 	p.status.Error(locale.T().Get(key), err, nil)
 }
 
-func (p *displaysPanel) showHeads(heads []displays.Head) {
+func (p *displaysPanel) showHeads(heads []outputs.Head) {
 	if p.closed {
 		return
 	}
@@ -271,7 +270,7 @@ func (p *displaysPanel) showHeads(heads []displays.Head) {
 	if p.confirm != nil {
 		return
 	}
-	p.draft = displays.Settings(heads)
+	p.draft = outputs.Settings(heads)
 	p.selected = min(max(p.selected, 0), max(len(heads)-1, 0))
 	p.render()
 	p.showExtraRows()
@@ -311,7 +310,7 @@ func (p *displaysPanel) enabledNames() []string {
 }
 
 func (p *displaysPanel) dirty() bool {
-	return !slices.Equal(p.draft, displays.Settings(p.heads))
+	return !slices.Equal(p.draft, outputs.Settings(p.heads))
 }
 
 func (p *displaysPanel) render() {
@@ -369,7 +368,7 @@ func (p *displaysPanel) render() {
 			p.rates = append(p.rates, m)
 		}
 	}
-	slices.SortFunc(p.rates, func(a, b displays.Mode) int { return cmp.Compare(b.RefreshMHz, a.RefreshMHz) })
+	slices.SortFunc(p.rates, func(a, b outputs.Mode) int { return cmp.Compare(b.RefreshMHz, a.RefreshMHz) })
 	rateNames := make([]string, len(p.rates))
 	for i, m := range p.rates {
 		rate := strconv.FormatFloat(float64(m.RefreshMHz)/1000, 'f', 2, 64)
@@ -399,7 +398,7 @@ func (p *displaysPanel) selectOutput(i int) {
 	}
 }
 
-func (p *displaysPanel) edit(change func(*displays.Setting), relayout bool) {
+func (p *displaysPanel) edit(change func(*outputs.Setting), relayout bool) {
 	change(&p.draft[p.selected])
 	if relayout {
 		p.settle(p.selected)
@@ -409,15 +408,11 @@ func (p *displaysPanel) edit(change func(*displays.Setting), relayout bool) {
 }
 
 func (p *displaysPanel) setEnabled(on bool) {
-	p.edit(func(s *displays.Setting) {
-		s.Enabled = on
-		if !on || s.Mode.Width > 0 {
-			return
-		}
-		h := p.heads[p.selected]
-		s.Mode = h.Modes[max(0, slices.IndexFunc(h.Modes, func(m displays.Mode) bool { return m.Preferred }))]
-		s.Scale = cmp.Or(s.Scale, 1)
-	}, true)
+	edit := outputs.TurnOff()
+	if on {
+		edit = outputs.TurnOn()
+	}
+	p.edit(func(s *outputs.Setting) { *s = edit(p.heads[p.selected], *s) }, true)
 }
 
 func (p *displaysPanel) makePrimary() {
@@ -447,7 +442,7 @@ func (p *displaysPanel) setSize(size [2]int) {
 	if best < 0 {
 		return
 	}
-	p.edit(func(s *displays.Setting) { s.Mode = h.Modes[best] }, true)
+	p.edit(func(s *outputs.Setting) { s.Mode = h.Modes[best] }, true)
 }
 
 // displayScalePicker picks a display's scale from s: the preset
@@ -479,7 +474,7 @@ func (p *displaysPanel) scaleSlot() slot {
 }
 
 func (p *displaysPanel) setScale(v float64) {
-	p.edit(func(s *displays.Setting) { s.Scale = v }, true)
+	p.edit(func(s *outputs.Setting) { s.Scale = v }, true)
 }
 
 func (p *displaysPanel) settle(moved int) {
@@ -537,7 +532,7 @@ func (p *displaysPanel) applyLayout() {
 	}
 	t := locale.T()
 	mgr, settings := p.mgr, slices.Clone(p.draft)
-	previous, heads := displays.Settings(p.heads), slices.Clone(p.heads)
+	previous, heads := outputs.Settings(p.heads), slices.Clone(p.heads)
 	p.apply.SetEnabled(false)
 	p.status.Loading(t.Get("settings-displays-testing"))
 	async(p.k, func() error {
@@ -548,7 +543,7 @@ func (p *displaysPanel) applyLayout() {
 	}, func(err error) {
 		switch {
 		case p.closed:
-		case errors.Is(err, displays.ErrRefused):
+		case errors.Is(err, outputs.ErrRefused):
 			p.fail("settings-displays-refused", err)
 			p.render()
 		case err != nil:
@@ -561,8 +556,8 @@ func (p *displaysPanel) applyLayout() {
 	})
 }
 
-func (p *displaysPanel) startConfirm(previous, applied []displays.Setting, heads []displays.Head) {
-	c := &confirmation{previous: previous, applied: applied, heads: heads, deadline: p.k.clock.Now().Add(revertAfter)}
+func (p *displaysPanel) startConfirm(previous, applied []outputs.Setting, heads []outputs.Head) {
+	c := &confirmation{previous: previous, applied: applied, heads: heads}
 	p.confirm = c
 	inline := p.newConfirmBox()
 	c.boxes = append(c.boxes, inline)
@@ -582,7 +577,7 @@ func (p *displaysPanel) startConfirm(previous, applied []displays.Setting, heads
 			c.overlays = append(c.overlays, done)
 		}
 	}
-	p.tick()
+	c.pending = outputs.Countdown{Clock: p.k.clock, Invoke: p.k.invoke, Show: p.showCountdown, Revert: p.revertLayout}.Start()
 	p.render()
 }
 
@@ -595,28 +590,25 @@ func (p *displaysPanel) newConfirmBox() *confirmBox {
 	b.countdown = k.label("", css.DimLabel)
 	b.Append(b.countdown, false)
 	buttons := gapBox(widget.Row)
-	buttons.Append(k.secondaryButton(t.Get("settings-displays-revert"), p.revertLayout), false)
+	buttons.Append(k.secondaryButton(t.Get("settings-displays-revert"), p.revertNow), false)
 	buttons.Append(k.primaryButton(t.Get("settings-displays-keep"), p.keepLayout), false)
 	b.Append(buttons, false)
 	return b
 }
 
-func (p *displaysPanel) tick() {
-	c := p.confirm
-	if c == nil {
-		return
-	}
-	left := c.deadline.Sub(p.k.clock.Now())
-	if left <= 0 {
-		p.revertLayout()
-		return
-	}
-	seconds := int64((left + time.Second - 1) / time.Second)
+// showCountdown shows the whole seconds left before the applied layout
+// reverts on every confirmation box.
+func (p *displaysPanel) showCountdown(seconds int64) {
 	text := locale.T().Get("settings-displays-reverting", i18n.Int("seconds", seconds))
-	for _, b := range c.boxes {
+	for _, b := range p.confirm.boxes {
 		b.countdown.SetText(text)
 	}
-	c.stop = p.k.clock.AfterFunc(min(left, time.Second), func() { p.k.invoke(p.tick) })
+}
+
+func (p *displaysPanel) revertNow() {
+	if p.confirm != nil {
+		p.confirm.pending.Revert()
+	}
 }
 
 func (p *displaysPanel) endConfirm() *confirmation {
@@ -625,9 +617,7 @@ func (p *displaysPanel) endConfirm() *confirmation {
 		return nil
 	}
 	p.confirm = nil
-	if c.stop != nil {
-		c.stop()
-	}
+	c.pending.Abandon()
 	for _, done := range c.overlays {
 		done()
 	}
@@ -636,10 +626,10 @@ func (p *displaysPanel) endConfirm() *confirmation {
 }
 
 func (p *displaysPanel) keepLayout() {
-	c := p.endConfirm()
-	if c == nil {
+	if p.confirm == nil || !p.confirm.pending.Keep() {
 		return
 	}
+	c := p.endConfirm()
 	w, err := p.k.wmBackend()
 	if err != nil {
 		p.fail("settings-wm-unreadable", err)
@@ -790,7 +780,7 @@ func arranged(f cardField) bool {
 	return slices.ContainsFunc(arrangedKeys, func(key string) bool { return f.label == wmKey(outputsPath+"."+key) })
 }
 
-func outputRuleSlot(w *wmBackend, h displays.Head) slot {
+func outputRuleSlot(w *wmBackend, h outputs.Head) slot {
 	match := displays.Match(h)
 	find := func(rules []any) int {
 		return slices.IndexFunc(rules, func(r any) bool {

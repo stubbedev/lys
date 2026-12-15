@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/ui/widget"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -338,7 +338,7 @@ func TestABarLayoutsRemovalsAreUndoneInPlace(t *testing.T) {
 func TestADockDisplayRemovalIsUndoneInPlace(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-9, DP-1]\n")
 	shown := undoToasts(k)
-	fakeHeads(k, []displays.Head{head("DP-1", 0)}, nil)
+	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	treetest.First[*widget.Button](t, c.away).OnClick()
 	if got := storedNames(t, k, "dock.monitors"); !slices.Equal(got, []string{"DP-1"}) {
@@ -357,7 +357,7 @@ func TestADockDisplayRemovalIsUndoneInPlace(t *testing.T) {
 func TestADisplayWallpaperRemovalIsUndoneWithItsEntry(t *testing.T) {
 	k := testKit(t, "wallpaper:\n  monitors:\n    - {name: DP-9, wallpaper: /walls/old.png, fit-mode: fit}\n")
 	shown := undoToasts(k)
-	fakeHeads(k, []displays.Head{head("DP-1", 0)}, nil)
+	fakeHeads(k, []outputs.Head{head("DP-1", 0)}, nil)
 	c := fieldControl(k, k.store, field("wallpaper.monitors", monitorWallpaperRow)).(*monitorWallpapers)
 	before := k.store.value("wallpaper.monitors")
 	treetest.First[*widget.Button](t, c.away).OnClick()

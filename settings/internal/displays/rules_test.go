@@ -3,10 +3,12 @@ package displays
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/service/outputs"
 )
 
 func TestRulesUpdateTheNamingRuleKeepTheRestAndAddOneForANewHead(t *testing.T) {
-	heads := []Head{
+	heads := []outputs.Head{
 		{Name: "DP-1", Description: "Dell Inc. U2720Q ABC123"},
 		{Name: "HDMI-A-1", Description: "HDMI-A-1"},
 	}
@@ -14,9 +16,9 @@ func TestRulesUpdateTheNamingRuleKeepTheRestAndAddOneForANewHead(t *testing.T) {
 		map[string]any{"match": "desc:Dell Inc. U2720Q", "vrr": "on", "position": "0x0"},
 		map[string]any{"match": "eDP-1", "scale": 2.0},
 	}
-	settings := []Setting{
-		{Name: "DP-1", Enabled: true, Mode: Mode{Width: 3840, Height: 2160, RefreshMHz: 59997}, X: 1280, Scale: 1.5},
-		{Name: "HDMI-A-1", Enabled: false, Mode: Mode{Width: 1280, Height: 720, RefreshMHz: 60000}, Scale: 1},
+	settings := []outputs.Setting{
+		{Name: "DP-1", Enabled: true, Mode: outputs.Mode{Width: 3840, Height: 2160, RefreshMHz: 59997}, X: 1280, Scale: 1.5},
+		{Name: "HDMI-A-1", Enabled: false, Mode: outputs.Mode{Width: 1280, Height: 720, RefreshMHz: 60000}, Scale: 1},
 	}
 	got := Rules(existing, heads, settings)
 	want := []any{
@@ -33,7 +35,7 @@ func TestRulesUpdateTheNamingRuleKeepTheRestAndAddOneForANewHead(t *testing.T) {
 }
 
 func TestPrimaryIsTheFirstEnabledHeadTheTextNames(t *testing.T) {
-	heads := []Head{
+	heads := []outputs.Head{
 		{Name: "DP-1", Description: "Dell Inc. U2720Q ABC123", Enabled: false},
 		{Name: "DP-2", Description: "Dell Inc. U2720Q DEF456", Enabled: true},
 		{Name: "HDMI-A-1", Description: "HDMI-A-1", Enabled: true},

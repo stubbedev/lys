@@ -3,10 +3,10 @@ package settings
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -15,8 +15,8 @@ import (
 // the border a card's edge has; the selected tile is the accent's fill.
 func TestAnUnselectedDisplayTileHasAnEdge(t *testing.T) {
 	k := testKit(t, "")
-	mode := displays.Mode{Width: 1920, Height: 1080}
-	p := &displaysPanel{k: k, draft: []displays.Setting{
+	mode := outputs.Mode{Width: 1920, Height: 1080}
+	p := &displaysPanel{k: k, draft: []outputs.Setting{
 		{Name: "HEADLESS-1", Enabled: true, Mode: mode, Scale: 1},
 		{Name: "VIRT-1", Enabled: true, Mode: mode, X: 1920, Scale: 1},
 	}}

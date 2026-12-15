@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -47,7 +48,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -109,7 +109,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		iconNames:         installedIconNames,
 		themes:            loadThemes,
 		grants:            func() (grantStore, func(), error) { return nil, nil, errors.New("no permission store in the tests") },
-		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
+		connectDisplays: func(func([]outputs.Head)) (displayManager, error) {
 			return nil, errors.New("no output manager in the tests")
 		},
 		scanApps:  desktopentry.AllApps,

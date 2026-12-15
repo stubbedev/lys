@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -127,7 +128,7 @@ func tileCenter(c *displaysCanvas, i int) widget.Point {
 func (r *displaysRig) dragSecondLeft(t *testing.T) []int {
 	t.Helper()
 	c := r.p.canvas
-	i := slices.Index(c.index, slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == secondOutput }))
+	i := slices.Index(c.index, slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == secondOutput }))
 	widget.CollectDamage(r.p)
 	from := tileCenter(c, i)
 	c.PressAt(from)
@@ -168,7 +169,7 @@ func TestDraggingTheSecondOutputLeftAndKeepingWritesPositionsLysWMTakes(t *testi
 	if string(r.config(t)) != string(before) {
 		t.Fatal("dragging wrote the config")
 	}
-	first := slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name != secondOutput })
+	first := slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name != secondOutput })
 	second := 1 - first
 	if r.p.draft[second].X != 0 || r.p.draft[first].X != displays.Logical(r.p.draft[second]).W {
 		t.Fatalf("the draft is %+v", r.p.draft)
@@ -212,7 +213,7 @@ func TestATimeoutWithoutKeepRestoresThePositionsAndWritesNothing(t *testing.T) {
 		t.Fatalf("no confirmation: %s", r.p.status.Text())
 	}
 	waittest.UntilSlow(t, func() bool { return r.outputs(t)[secondOutput].Rect.X == 0 }, "the applied layout")
-	for range revertAfter/time.Second - 1 {
+	for range outputs.RevertAfter/time.Second - 1 {
 		r.clock.Advance(time.Second)
 		r.l.settle()
 	}
@@ -348,7 +349,7 @@ func TestAnOutputTurnedOffWaitsInTheOffRowToBeChosen(t *testing.T) {
 	if r.p.offTray.Visible() {
 		t.Fatal("the off row shows with every output on")
 	}
-	second := slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == secondOutput })
+	second := slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == secondOutput })
 	r.p.selectOutput(second)
 	r.p.enabled.OnChanged(false)
 	if !r.p.offTray.Visible() {
@@ -377,7 +378,7 @@ func TestTheSelectedDisplayOffersOnlyWhatItCanDo(t *testing.T) {
 	tr := locale.T()
 	vrr, depth, shader := tr.Get(wmKey(outputsPath+".vrr")), tr.Get(wmKey(outputsPath+".bitdepth")), tr.Get(wmKey(outputsPath+".shader"))
 	for name, deep := range map[string]bool{"HEADLESS-1": true, secondOutput: false} {
-		r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == name }))
+		r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == name }))
 		labels := extraLabels(r.p)
 		if slices.Contains(labels, vrr) {
 			t.Errorf("%s, which has no adaptive sync, offers it: %v", name, labels)
@@ -419,7 +420,7 @@ func TestMakingTheSelectedDisplayPrimaryWritesTheOneKeyLysWMReports(t *testing.T
 	}
 	mark := locale.T().Get("settings-displays-primary-mark")
 	for _, name := range []string{secondOutput, "HEADLESS-1"} {
-		at := slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == name })
+		at := slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == name })
 		r.p.selectOutput(at)
 		r.p.primary.OnChanged(true)
 		if r.p.primaryAt != at || !r.p.primary.On() || r.p.primary.Enabled() {
@@ -441,7 +442,7 @@ func TestMakingTheSelectedDisplayPrimaryWritesTheOneKeyLysWMReports(t *testing.T
 func TestADisplayTurnedOffCannotBeMadePrimary(t *testing.T) {
 	r := startDisplays(t)
 	before := r.config(t)
-	r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s displays.Setting) bool { return s.Name == secondOutput }))
+	r.p.selectOutput(slices.IndexFunc(r.p.draft, func(s outputs.Setting) bool { return s.Name == secondOutput }))
 	r.p.enabled.OnChanged(false)
 	if r.p.primary.Enabled() {
 		t.Fatal("a display turned off offers to become primary")

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/region"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -26,7 +27,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/accounts"
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -112,7 +112,7 @@ type kit struct {
 	keyring           func(ctx context.Context) (*client.Client, func(), error)
 	userManager       func() (userManager, func(), error)
 	fingers           func() (int, error)
-	connectDisplays   func(onHeads func([]displays.Head)) (displayManager, error)
+	connectDisplays   func(onHeads func([]outputs.Head)) (displayManager, error)
 	greeter           greeterTarget
 	host              host
 	lists             map[string]lister

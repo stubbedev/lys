@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -15,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
-	"github.com/stubbedev/lys/settings/internal/displays"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
@@ -288,7 +288,7 @@ func styledLayOut(k *kit, root *widget.Box, w int) {
 // scale picker takes its row's width under the text instead.
 func TestDisplaysDropdownsHoldTheColumnWhenEmpty(t *testing.T) {
 	k := testKit(t, "")
-	fakeHeads(k, []displays.Head{{Name: "DP-1", Enabled: true, Scale: 1}}, nil)
+	fakeHeads(k, []outputs.Head{{Name: "DP-1", Enabled: true, Scale: 1}}, nil)
 	p := displaysLead(k).(*displaysPanel)
 	t.Cleanup(p.close)
 	box := widget.NewBox(widget.Column, 0, 0)

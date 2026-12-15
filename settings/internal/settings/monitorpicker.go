@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -23,7 +24,7 @@ type monitorTile struct {
 
 var builtInConnectors = []string{"eDP", "LVDS", "DSI"}
 
-func headLabel(h displays.Head) string {
+func headLabel(h outputs.Head) string {
 	if slices.ContainsFunc(builtInConnectors, func(prefix string) bool { return strings.HasPrefix(h.Name, prefix) }) {
 		return locale.T().Get("settings-displays-built-in")
 	}
@@ -33,7 +34,7 @@ func headLabel(h displays.Head) string {
 	return cmp.Or(h.Description, h.Name)
 }
 
-func headLabels(heads []displays.Head) map[string]string {
+func headLabels(heads []outputs.Head) map[string]string {
 	out := make(map[string]string, len(heads))
 	for _, h := range heads {
 		out[h.Name] = headLabel(h)
@@ -41,10 +42,10 @@ func headLabels(heads []displays.Head) map[string]string {
 	return out
 }
 
-func monitorTiles(heads []displays.Head) []monitorTile {
+func monitorTiles(heads []outputs.Head) []monitorTile {
 	var out []monitorTile
 	labels := headLabels(heads)
-	for _, s := range displays.Settings(heads) {
+	for _, s := range outputs.Settings(heads) {
 		if s.Enabled {
 			out = append(out, monitorTile{name: s.Name, label: labels[s.Name], rect: displays.Logical(s)})
 		}
@@ -196,7 +197,7 @@ type tileFeed struct {
 func watchTiles(k *kit, show func([]monitorTile)) *tileFeed {
 	f := &tileFeed{}
 	asyncAlways(k, func() displaysConnection {
-		mgr, err := k.connectDisplays(func(heads []displays.Head) {
+		mgr, err := k.connectDisplays(func(heads []outputs.Head) {
 			k.invoke(func() {
 				if !f.closed {
 					show(monitorTiles(heads))

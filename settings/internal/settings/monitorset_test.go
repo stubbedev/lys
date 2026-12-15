@@ -5,10 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/displays"
 )
 
 func storedNames(t *testing.T, k *kit, path string) []string {
@@ -29,7 +28,7 @@ func storedNames(t *testing.T, k *kit, path string) []string {
 
 func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: ['*']\n")
-	mgr := fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	mgr := fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	if !c.all.On() || c.picker.Visible() {
 		t.Fatalf("with * the switch is on %v and the tiles show %v", c.all.On(), c.picker.Visible())
@@ -61,7 +60,7 @@ func TestTheDockDisplaysAreAllOrTheTilesChosen(t *testing.T) {
 
 func TestADockDisplayNotConnectedIsKeptUntilRemoved(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1, DP-9]\n")
-	fakeHeads(k, []displays.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
+	fakeHeads(k, []outputs.Head{head("DP-1", 0), head("HDMI-A-1", 1920)}, nil)
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	if c.picker.isSelected("DP-9") || !c.picker.isSelected("DP-1") {
 		t.Fatalf("chosen tiles %v", c.picker.selected)
