@@ -106,7 +106,7 @@ func (c *Compositor) outputsNamed(name string) ([]*output.Output, error) {
 		}
 	}
 	if len(targets) == 0 {
-		return nil, fmt.Errorf("no output %q", name)
+		return nil, errNoOutput(name)
 	}
 	return targets, nil
 }

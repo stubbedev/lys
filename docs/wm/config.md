@@ -142,8 +142,10 @@ A list of rules. Each output takes the first rule that matches, else the
 | `hot_corners` | `false` turns every [hot corner](#hot_corners) off here; a mapping of corners replaces those corners here | |
 
 Changes from wlr-output-management tools (wlr-randr, kanshi, wdisplays)
-replace these rules until the next reload. Rotation, unsupported VRR, unlisted
-modes and turning every output off are refused. While the lid is closed and
+replace these rules until the next reload, as the `mirror` and `unmirror`
+[actions](./actions) replace a rule's `mirror`. Unsupported VRR,
+unlisted modes and leaving no output that shows the desktop, every one off or
+mirroring another, are refused. While the lid is closed and
 another output is on and displaying, `eDP-*` panels are off and their
 workspaces move to the other outputs; with no other output they stay on. An
 output displays while it is on and its commits take: one whose every commit

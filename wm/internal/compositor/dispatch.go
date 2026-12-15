@@ -99,6 +99,15 @@ func (c *Compositor) perform(e wm.Effect, trigger binds.Trigger) error {
 		return c.beginDrag(e.Mode, trigger)
 	case wm.DPMSAction:
 		return c.dpms(e)
+	case wm.MirrorAction:
+		return c.mirror(e)
+	case wm.UnmirrorAction:
+		return c.unmirror(e)
+	case wm.PrimaryOutputAction:
+		return c.makePrimary(e)
+	case wm.ClearPrimaryOutputAction:
+		c.setPrimary(nil)
+		return nil
 	case wm.ZoomAction:
 		return c.applyZoom(e)
 	case wm.DebugOverlayAction:

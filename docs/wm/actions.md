@@ -21,6 +21,10 @@ Every keybind, every `gestures` entry with an `action` and `lys-wmctl dispatch` 
 | `overview` | `[toggle\|show\|hide] [workspace\|output\|app]` | Open or close the overview on every output, under a strip of each output's workspaces: the windows of the workspace shown (workspace, the default), every window of the output grouped by workspace (output), or the focused window's app across every workspace and output, on the focused output (app). Without a mode, toggle. |
 | `closewindow` | `<id>` | Ask the window with this IPC ID to close. |
 | `dpms` | `<on\|off\|toggle> [output]` | Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on. |
+| `mirror` | `<output> <output>` | Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would. |
+| `unmirror` | `<output>` | Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing. |
+| `primaryoutput` | `<output>` | Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another. |
+| `clearprimaryoutput` |  | Leave no output primary, whatever `primary_output` names, until the next reload. |
 | `reload` |  | Read the config file again; a bad file keeps the running config and reports the error. |
 | `dismissconfignotice` |  | Hide the notice on screen about config problems and a failed `lys-wmctl upgrade --notice`; `lys-wmctl configproblems` still lists the config problems, and the next reload shows what it finds. |
 | `exit` |  | End the session: lys-wm closes its clients, Xwayland and IPC socket and exits, as on SIGTERM. |

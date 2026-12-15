@@ -834,6 +834,10 @@ wm-action-dpms = { $first ->
         [off] Turn displays off
        *[other] Turn displays on or off
     }
+wm-action-mirror = Show display { $rest } on display { $first }
+wm-action-unmirror = Stop mirroring on display { $args }
+wm-action-primaryoutput = Make display { $args } the main display
+wm-action-clearprimaryoutput = Make no display the main display
 wm-action-reload = Reload the configuration
 wm-action-dismissconfignotice = Dismiss the configuration notice
 wm-action-exit = End the session

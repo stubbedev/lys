@@ -830,6 +830,10 @@ wm-action-dpms = { $first ->
         [off] Beeldschermen uitzetten
        *[other] Beeldschermen aan- of uitzetten
     }
+wm-action-mirror = Beeldscherm { $rest } spiegelen op beeldscherm { $first }
+wm-action-unmirror = Spiegelen op beeldscherm { $args } stoppen
+wm-action-primaryoutput = Beeldscherm { $args } het hoofdscherm maken
+wm-action-clearprimaryoutput = Geen beeldscherm het hoofdscherm maken
 wm-action-reload = De configuratie herladen
 wm-action-dismissconfignotice = De configuratiemelding sluiten
 wm-action-exit = De sessie beëindigen

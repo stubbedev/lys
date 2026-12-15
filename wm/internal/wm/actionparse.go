@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 type ActionSpec struct {
@@ -254,6 +256,26 @@ var Actions = []ActionSpec{
 			}
 			return a, nil
 		},
+	},
+	{
+		Name: wmipc.ActionMirror, Args: "<output> <output>",
+		Summary: "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would.",
+		parse:   parseMirror,
+	},
+	{
+		Name: wmipc.ActionUnmirror, Args: "<output>",
+		Summary: "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing.",
+		parse:   outputNamed(func(name string) Action { return UnmirrorAction{Output: name} }),
+	},
+	{
+		Name: wmipc.ActionPrimaryOutput, Args: "<output>",
+		Summary: "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another.",
+		parse:   outputNamed(func(name string) Action { return PrimaryOutputAction{Output: name} }),
+	},
+	{
+		Name:    wmipc.ActionClearPrimaryOutput,
+		Summary: "Leave no output primary, whatever `primary_output` names, until the next reload.",
+		parse:   bare(ClearPrimaryOutputAction{}),
 	},
 	{
 		Name:    "reload",

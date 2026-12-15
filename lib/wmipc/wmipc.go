@@ -5,7 +5,10 @@
 // sends, so that a list of windows does not decode every window's icon.
 package wmipc
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
 
 // SocketEnv is the variable lys-wm exports its socket path in.
 const SocketEnv = "LYS_WM_SOCKET"
@@ -51,6 +54,22 @@ const (
 	KindFlips           Kind = "flips"
 	KindBinary          Kind = "binary"
 )
+
+// The actions that change the outputs' roles at runtime, until the next
+// reload: ActionMirror takes the output and the output it shows,
+// ActionUnmirror and ActionPrimaryOutput the output, and
+// ActionClearPrimaryOutput nothing.
+const (
+	ActionMirror             = "mirror"
+	ActionUnmirror           = "unmirror"
+	ActionPrimaryOutput      = "primaryoutput"
+	ActionClearPrimaryOutput = "clearprimaryoutput"
+)
+
+// ErrNoOutputLit is a change of the outputs refused because it would
+// leave none showing the desktop: every output off, or every one left
+// mirroring another. lys-wm's error answer carries its text.
+var ErrNoOutputLit = errors.New("the change would leave no output showing the desktop")
 
 // OutputChange is what an output event says happened to its output.
 type OutputChange string
@@ -208,8 +227,9 @@ type OutputCapabilities struct {
 
 // Output is a client's view of one entry of the outputs result.
 // Capabilities is nil from a lys-wm that predates them. Primary marks the
-// output primary_output names; none is primary when it is unset or names
-// no connected output.
+// output primary_output or ActionPrimaryOutput names; none is primary when
+// neither names a connected output. MirrorOf is the output a mirror shows,
+// "" on every other output.
 type Output struct {
 	Name         string              `json:"name"`
 	Description  string              `json:"description"`
@@ -221,6 +241,7 @@ type Output struct {
 	Powered      bool                `json:"powered"`
 	Capabilities *OutputCapabilities `json:"capabilities,omitempty"`
 	Primary      bool                `json:"primary,omitempty"`
+	MirrorOf     string              `json:"mirror_of,omitempty"`
 }
 
 // Capability is one kind of input an input device sends.

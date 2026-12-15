@@ -831,6 +831,10 @@ wm-action-dpms = { $first ->
         [off] Desligar os ecrãs
        *[other] Ligar ou desligar os ecrãs
     }
+wm-action-mirror = Espelhar o ecrã { $rest } no ecrã { $first }
+wm-action-unmirror = Deixar de espelhar no ecrã { $args }
+wm-action-primaryoutput = Tornar o ecrã { $args } o principal
+wm-action-clearprimaryoutput = Não ter nenhum ecrã principal
 wm-action-reload = Recarregar a configuração
 wm-action-dismissconfignotice = Dispensar o aviso de configuração
 wm-action-exit = Terminar a sessão

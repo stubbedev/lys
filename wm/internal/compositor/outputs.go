@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"maps"
 	"slices"
 	"strings"
 
@@ -81,7 +80,11 @@ func internalPanel(b backend.Output) bool {
 }
 
 func (c *Compositor) configuredRule(b backend.Output) OutputRule {
-	if rule, ok := c.outputOverrides[b.Name()]; ok {
+	return c.configuredRuleIn(c.outputOverrides, b)
+}
+
+func (c *Compositor) configuredRuleIn(overrides map[string]OutputRule, b backend.Output) OutputRule {
+	if rule, ok := overrides[b.Name()]; ok {
 		return rule
 	}
 	rule := c.outputRules.For(b)
@@ -539,11 +542,7 @@ func (c *Compositor) Heads() []outputmanagement.Head {
 }
 
 func (c *Compositor) Configure(heads []outputmanagement.HeadConfig, commit outputmanagement.Commit) error {
-	overrides := maps.Clone(c.outputOverrides)
-	if overrides == nil {
-		overrides = map[string]OutputRule{}
-	}
-	lit := false
+	overrides := c.overridesToChange()
 	for _, h := range heads {
 		b := h.Output
 		rule := c.configuredRule(b)
@@ -572,24 +571,17 @@ func (c *Compositor) Configure(heads []outputmanagement.HeadConfig, commit outpu
 		if !h.Enabled {
 			continue
 		}
-		lit = true
 		if _, err := rule.mode().choose(b.Modes(), b.State().Mode); err != nil {
 			return fmt.Errorf("%w: output %s: %w", outputmanagement.ErrRefused, b.Name(), err)
 		}
 	}
-	if !lit {
-		return fmt.Errorf("%w: a configuration that turns off every output would leave nothing on screen", outputmanagement.ErrRefused)
+	if err := c.keepsAnOutputLit(overrides); err != nil {
+		return fmt.Errorf("%w: %w", outputmanagement.ErrRefused, err)
 	}
 	if commit == outputmanagement.Test {
 		return nil
 	}
-	previous := c.outputOverrides
-	c.outputOverrides = overrides
-	if err := c.applyOutputRules(); err != nil {
-		c.outputOverrides = previous
-		return errors.Join(err, c.applyOutputRules())
-	}
-	return nil
+	return c.applyOverrides(overrides)
 }
 
 func (c *Compositor) OutputDamaged(b backend.Output) error {

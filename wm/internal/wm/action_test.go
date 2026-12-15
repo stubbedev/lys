@@ -74,6 +74,10 @@ var everyAction = []Action{
 	ZoomAction{Mode: ZoomIn, Factor: DefaultZoomStep},
 	ZoomAction{Mode: ZoomSet, Factor: 3.5},
 	DPMSAction{Mode: SwitchToggle, Output: "DP-1"},
+	MirrorAction{Output: "HDMI-A-1", Source: "eDP-1"},
+	UnmirrorAction{Output: "HDMI-A-1"},
+	PrimaryOutputAction{Output: "DP-1"},
+	ClearPrimaryOutputAction{},
 	ExecAction{Command: "foot -e sh -c 'echo hi'"},
 	CopyPrimaryAction{},
 	SummonAction{AppID: regexp.MustCompile(`^dev\.stubbe\.mail$`), Command: "ghostty --class=dev.stubbe.mail -e nvim -c Email"},
@@ -207,6 +211,12 @@ func TestBadActionsFailPrecisely(t *testing.T) {
 		"focustab next twice":       `"twice" after "next" is not wrap`,
 		"focustab first":            `"first" is not prev, next or a tab number from 1`,
 		"focustab next wrap now":    "takes a tab and an optional wrap, not 3 arguments",
+		"mirror DP-1":               "mirror <output> <output>: takes 2 argument(s), got 1",
+		"mirror DP-1 DP-1":          `mirror <output> <output>: "DP-1" cannot mirror itself`,
+		"mirror DP-1 DP-2 DP-3":     "mirror <output> <output>: takes 2 argument(s), got 3",
+		"unmirror":                  "unmirror <output>: takes 1 argument(s), got 0",
+		"primaryoutput DP-1 DP-2":   "primaryoutput <output>: takes 1 argument(s), got 2",
+		"clearprimaryoutput DP-1":   "clearprimaryoutput: takes 0 argument(s), got 1",
 	}
 	for text, want := range cases {
 		_, err := ParseAction(text)

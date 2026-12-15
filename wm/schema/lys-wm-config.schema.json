@@ -381,6 +381,25 @@
                 "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
               },
               {
+                "name": "mirror",
+                "args": "<output> <output>",
+                "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+              },
+              {
+                "name": "unmirror",
+                "args": "<output>",
+                "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+              },
+              {
+                "name": "primaryoutput",
+                "args": "<output>",
+                "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+              },
+              {
+                "name": "clearprimaryoutput",
+                "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+              },
+              {
                 "name": "reload",
                 "summary": "Read the config file again; a bad file keeps the running config and reports the error."
               },
@@ -1182,6 +1201,25 @@
                     "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                   },
                   {
+                    "name": "mirror",
+                    "args": "<output> <output>",
+                    "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                  },
+                  {
+                    "name": "unmirror",
+                    "args": "<output>",
+                    "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                  },
+                  {
+                    "name": "primaryoutput",
+                    "args": "<output>",
+                    "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                  },
+                  {
+                    "name": "clearprimaryoutput",
+                    "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                  },
+                  {
                     "name": "reload",
                     "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                   },
@@ -1511,6 +1549,25 @@
                     "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                   },
                   {
+                    "name": "mirror",
+                    "args": "<output> <output>",
+                    "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                  },
+                  {
+                    "name": "unmirror",
+                    "args": "<output>",
+                    "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                  },
+                  {
+                    "name": "primaryoutput",
+                    "args": "<output>",
+                    "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                  },
+                  {
+                    "name": "clearprimaryoutput",
+                    "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                  },
+                  {
                     "name": "reload",
                     "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                   },
@@ -1838,6 +1895,25 @@
                     "name": "dpms",
                     "args": "<on|off|toggle> [output]",
                     "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                  },
+                  {
+                    "name": "mirror",
+                    "args": "<output> <output>",
+                    "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                  },
+                  {
+                    "name": "unmirror",
+                    "args": "<output>",
+                    "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                  },
+                  {
+                    "name": "primaryoutput",
+                    "args": "<output>",
+                    "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                  },
+                  {
+                    "name": "clearprimaryoutput",
+                    "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                   },
                   {
                     "name": "reload",
@@ -2172,6 +2248,25 @@
                     "name": "dpms",
                     "args": "<on|off|toggle> [output]",
                     "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                  },
+                  {
+                    "name": "mirror",
+                    "args": "<output> <output>",
+                    "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                  },
+                  {
+                    "name": "unmirror",
+                    "args": "<output>",
+                    "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                  },
+                  {
+                    "name": "primaryoutput",
+                    "args": "<output>",
+                    "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                  },
+                  {
+                    "name": "clearprimaryoutput",
+                    "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                   },
                   {
                     "name": "reload",
@@ -2550,6 +2645,25 @@
                       "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                     },
                     {
+                      "name": "mirror",
+                      "args": "<output> <output>",
+                      "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                    },
+                    {
+                      "name": "unmirror",
+                      "args": "<output>",
+                      "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                    },
+                    {
+                      "name": "primaryoutput",
+                      "args": "<output>",
+                      "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                    },
+                    {
+                      "name": "clearprimaryoutput",
+                      "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                    },
+                    {
                       "name": "reload",
                       "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                     },
@@ -2873,6 +2987,25 @@
                       "name": "dpms",
                       "args": "<on|off|toggle> [output]",
                       "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                    },
+                    {
+                      "name": "mirror",
+                      "args": "<output> <output>",
+                      "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                    },
+                    {
+                      "name": "unmirror",
+                      "args": "<output>",
+                      "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                    },
+                    {
+                      "name": "primaryoutput",
+                      "args": "<output>",
+                      "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                    },
+                    {
+                      "name": "clearprimaryoutput",
+                      "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                     },
                     {
                       "name": "reload",
@@ -3209,6 +3342,25 @@
                       "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                     },
                     {
+                      "name": "mirror",
+                      "args": "<output> <output>",
+                      "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                    },
+                    {
+                      "name": "unmirror",
+                      "args": "<output>",
+                      "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                    },
+                    {
+                      "name": "primaryoutput",
+                      "args": "<output>",
+                      "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                    },
+                    {
+                      "name": "clearprimaryoutput",
+                      "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                    },
+                    {
                       "name": "reload",
                       "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                     },
@@ -3532,6 +3684,25 @@
                       "name": "dpms",
                       "args": "<on|off|toggle> [output]",
                       "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                    },
+                    {
+                      "name": "mirror",
+                      "args": "<output> <output>",
+                      "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                    },
+                    {
+                      "name": "unmirror",
+                      "args": "<output>",
+                      "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                    },
+                    {
+                      "name": "primaryoutput",
+                      "args": "<output>",
+                      "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                    },
+                    {
+                      "name": "clearprimaryoutput",
+                      "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                     },
                     {
                       "name": "reload",
@@ -4539,6 +4710,25 @@
                                 "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                               },
                               {
+                                "name": "mirror",
+                                "args": "<output> <output>",
+                                "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                              },
+                              {
+                                "name": "unmirror",
+                                "args": "<output>",
+                                "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                              },
+                              {
+                                "name": "primaryoutput",
+                                "args": "<output>",
+                                "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                              },
+                              {
+                                "name": "clearprimaryoutput",
+                                "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                              },
+                              {
                                 "name": "reload",
                                 "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                               },
@@ -4861,6 +5051,25 @@
                                 "name": "dpms",
                                 "args": "<on|off|toggle> [output]",
                                 "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                              },
+                              {
+                                "name": "mirror",
+                                "args": "<output> <output>",
+                                "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                              },
+                              {
+                                "name": "unmirror",
+                                "args": "<output>",
+                                "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                              },
+                              {
+                                "name": "primaryoutput",
+                                "args": "<output>",
+                                "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                              },
+                              {
+                                "name": "clearprimaryoutput",
+                                "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                               },
                               {
                                 "name": "reload",
@@ -5187,6 +5396,25 @@
                                 "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
                               },
                               {
+                                "name": "mirror",
+                                "args": "<output> <output>",
+                                "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                              },
+                              {
+                                "name": "unmirror",
+                                "args": "<output>",
+                                "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                              },
+                              {
+                                "name": "primaryoutput",
+                                "args": "<output>",
+                                "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                              },
+                              {
+                                "name": "clearprimaryoutput",
+                                "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
+                              },
+                              {
                                 "name": "reload",
                                 "summary": "Read the config file again; a bad file keeps the running config and reports the error."
                               },
@@ -5509,6 +5737,25 @@
                                 "name": "dpms",
                                 "args": "<on|off|toggle> [output]",
                                 "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                              },
+                              {
+                                "name": "mirror",
+                                "args": "<output> <output>",
+                                "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                              },
+                              {
+                                "name": "unmirror",
+                                "args": "<output>",
+                                "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                              },
+                              {
+                                "name": "primaryoutput",
+                                "args": "<output>",
+                                "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                              },
+                              {
+                                "name": "clearprimaryoutput",
+                                "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                               },
                               {
                                 "name": "reload",
@@ -6337,6 +6584,25 @@
                   "name": "dpms",
                   "args": "<on|off|toggle> [output]",
                   "summary": "Turn outputs on or off, or one output by name; off outputs keep their windows and wake only on dpms on."
+                },
+                {
+                  "name": "mirror",
+                  "args": "<output> <output>",
+                  "summary": "Make the first output show the second, as an outputs rule's mirror does, turning it on if it is off, until the next reload. Refused when the second would not show the desktop, or when no output would."
+                },
+                {
+                  "name": "unmirror",
+                  "args": "<output>",
+                  "summary": "Give an output that mirrors another its own workspaces again, until the next reload; on any other output it does nothing."
+                },
+                {
+                  "name": "primaryoutput",
+                  "args": "<output>",
+                  "summary": "Make the output the primary one in place of what `primary_output` names, until the next reload. Refused for an output that is off or mirrors another."
+                },
+                {
+                  "name": "clearprimaryoutput",
+                  "summary": "Leave no output primary, whatever `primary_output` names, until the next reload."
                 },
                 {
                   "name": "reload",

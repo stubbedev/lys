@@ -834,6 +834,10 @@ wm-action-dpms = { $first ->
         [off] Spegni gli schermi
        *[other] Accendi o spegni gli schermi
     }
+wm-action-mirror = Duplica lo schermo { $rest } sullo schermo { $first }
+wm-action-unmirror = Interrompi la duplicazione sullo schermo { $args }
+wm-action-primaryoutput = Rendi lo schermo { $args } quello principale
+wm-action-clearprimaryoutput = Non avere alcuno schermo principale
 wm-action-reload = Ricarica la configurazione
 wm-action-dismissconfignotice = Chiudi l’avviso di configurazione
 wm-action-exit = Termina la sessione
