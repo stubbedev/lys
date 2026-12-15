@@ -40,7 +40,8 @@ The message list shows the newest first and loads more as it is scrolled to
 its end, a page at a time. It groups the messages of a conversation in one row,
 under its newest message with the number of messages; **Ctrl+T**, or the button
 over the list, shows them one by one instead. New mail in the folder shown
-appears at the top as it arrives.
+appears at the top as it arrives. Opening the client or a folder picks the
+newest message and shows it in the reading pane.
 
 A message picked shows in the reading pane, laid out the way Quick Look shows
 a message, in lys-docthumb, never in the client's own process. lys-mail-body

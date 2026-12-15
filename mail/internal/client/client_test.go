@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -53,7 +54,7 @@ func TestTheSidebarListsEveryInboxThenEachAccountWithItsFoldersAndUnreadCounts(t
 	if name != "home, Offline, One unread" {
 		t.Errorf("the offline account reads %q", name)
 	}
-	if hs.title != "All Inboxes" {
+	if hs.title != "Re: Compilers" {
 		t.Errorf("title %q", hs.title)
 	}
 }
@@ -248,7 +249,7 @@ func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 		t.Fatalf("a vanished message: reader %q, toasts %v, title %q", labels, hs.toasts, hs.title)
 	}
 	hs.mail.set(func() { hs.mail.err = errors.New("lys-mail: offline") })
-	hs.pickMessage(t, "Re: Compilers")
+	hs.pickMessage(t, "Kernel")
 	var failure []string
 	hs.run(func() {
 		if hs.c.reader.failure.Visible() {
@@ -310,8 +311,10 @@ func TestCountsAndNewMailFollowTheService(t *testing.T) {
 func TestOpeningAMessageThatIsGoneShowsSoInPlaceOfTheMessage(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
-	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"No message selected"}) {
-		t.Fatalf("before a message: reader %q", labels)
+	var first int64
+	hs.run(func() { first = hs.c.reader.current })
+	if first != 3 {
+		t.Fatalf("before a message: the reader shows %d, want the first message", first)
 	}
 	hs.do(func() { hs.c.Reveal(mailapi.Envelope{ID: 5, Account: "work", Folder: "Lists", Subject: "Digest"}) })
 	hs.do(hs.c.Gone)
@@ -342,6 +345,27 @@ func TestRevealOpensTheMessagesFolderAndShowsIt(t *testing.T) {
 	if src != FolderOf("work", "Lists") || selected != 5 || !shown {
 		t.Fatalf("revealed in %+v, selected %d, showing it %v", src, selected, shown)
 	}
+}
+
+func TestOpeningMailSelectsTheFirstMessageAndRendersIt(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	wait := func(want int64) {
+		t.Helper()
+		waittest.Until(t, func() bool {
+			var selected, current int64
+			var rendered bool
+			hs.run(func() {
+				selected = hs.c.messages.selectedID()
+				current = hs.c.reader.current
+				rendered = hs.c.reader.view.Document() != nil
+			})
+			return selected == want && current == want && rendered
+		}, "the first message selected and rendered")
+	}
+	wait(3)
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	wait(5)
 }
 
 func TestF5ChecksEveryAccountOfTheUnifiedInboxAndF6MovesBetweenTheLists(t *testing.T) {
@@ -418,6 +442,7 @@ func TestTheInboxLoadsOnceTheServiceSaysItExists(t *testing.T) {
 			hs.mail.set(func() {
 				hs.mail.folders["gmail"] = []mailapi.Folder{{Name: mailapi.Inbox, Role: mailapi.RoleInbox, Unread: 1}}
 				hs.mail.lists[FolderOf("gmail", mailapi.Inbox)] = []mailapi.Summary{summary(1, 1, 0, "Grace", "Welcome")}
+				hs.mail.shown[1] = shownMail{raw: "Subject: Welcome\r\n\r\nhi"}
 			})
 			hs.do(func() { appear(hs.c) })
 			if got := hs.messageSubjects(); !slices.Equal(got, []string{"Welcome"}) {

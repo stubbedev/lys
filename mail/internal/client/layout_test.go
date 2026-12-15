@@ -182,7 +182,7 @@ func TestAFirstStartHidesTheSidebarAndOpensOnAllInboxes(t *testing.T) {
 	if lb := hs.bounds(hs.c.messages.root); lb.X != 0 {
 		t.Errorf("the list starts %d px in, want the hidden sidebar's room", lb.X)
 	}
-	if want := locale.T().Get("mail-unified-inbox"); hs.title != want {
+	if want := "Re: Compilers"; hs.title != want {
 		t.Errorf("the window is titled %q, want %q", hs.title, want)
 	}
 }

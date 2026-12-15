@@ -93,22 +93,23 @@ func TestHoveringTheSidebarOpensNothingAndAClickOpensTheFolder(t *testing.T) {
 }
 
 func TestHoveringAMessageShowsAndReadsNothingAndAClickShowsIt(t *testing.T) {
-	hs := newHarness(t, twoAccounts(t))
+	f := twoAccounts(t)
+	f.shown[4] = shownMail{raw: "Subject: Dinner\r\n\r\nsoup"}
+	hs := newHarness(t, f)
 	hs.start()
+	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
+		t.Fatalf("opening mail showed %v and marked %v, want its first message", shown, read)
+	}
 	list := hs.c.messages.list
 	p := hs.pointer()
 	p.hover(t, list, 0)
 	p.hover(t, list, 1)
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); len(shown) != 0 || len(read) != 0 {
+	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); len(shown) != 2 || len(read) != 1 {
 		t.Fatalf("hovering messages showed %v and marked %v", shown, read)
 	}
-	p.click(t, list, 0)
-	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3"}) || !slices.Equal(read, []string{"MarkRead [3] true"}) {
-		t.Fatalf("clicking the first message showed %v and marked %v", shown, read)
-	}
-	p.key(t, list, widget.KeyDown)
-	if shown := hs.mail.called("Display"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || hs.c.messages.selectedID() != 4 {
-		t.Fatalf("Down showed %v, selected %d", shown, hs.c.messages.selectedID())
+	p.click(t, list, 1)
+	if shown, read := hs.mail.called("Display"), hs.mail.called("MarkRead"); !slices.Equal(shown, []string{"Display 3", "DisplayWithRemote 3", "Display 4"}) || !slices.Equal(read, []string{"MarkRead [3] true", "MarkRead [4] true"}) {
+		t.Fatalf("clicking the second message showed %v and marked %v", shown, read)
 	}
 	p.key(t, list, widget.KeyUp)
 	var current int64

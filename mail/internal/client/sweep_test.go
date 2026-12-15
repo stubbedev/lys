@@ -50,7 +50,9 @@ func TestQuestionMarkOpensASheetListingEveryShortcut(t *testing.T) {
 }
 
 func TestToolbarButtonsNameTheirShortcutInTheTooltip(t *testing.T) {
-	hs := newHarness(t, twoAccounts(t))
+	f := twoAccounts(t)
+	f.lists = map[Source][]mailapi.Summary{}
+	hs := newHarness(t, f)
 	hs.start()
 	hs.run(func() {
 		for _, name := range []string{"Archive (Ctrl+E)", "Move to Trash (Delete)", "Check for New Mail (F5)"} {

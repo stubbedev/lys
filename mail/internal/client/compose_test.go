@@ -713,7 +713,9 @@ func TestDiscardingAMessageDeletesItsDraft(t *testing.T) {
 }
 
 func TestWithoutAnAccountNoMessageCanBeWritten(t *testing.T) {
-	hs := newHarness(t, twoAccounts(t))
+	f := twoAccounts(t)
+	f.lists = map[Source][]mailapi.Summary{}
+	hs := newHarness(t, f)
 	hs.start()
 	hs.key(nil, 'n', app.ModCtrl)
 	if hs.c.composer != nil || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-no-account") {

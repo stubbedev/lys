@@ -244,7 +244,11 @@ func (m *messageList) relist() {
 	m.rows = m.cur.rows(m.view)
 	m.list.Refresh()
 	m.settle()
-	if at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == keep }); at >= 0 {
+	at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == keep })
+	if at < 0 && m.want == 0 && len(m.rows) > 0 {
+		at = 0
+	}
+	if at >= 0 && at < len(m.rows) {
 		m.want = 0
 		if at != m.list.Selected() {
 			m.list.Select(at)

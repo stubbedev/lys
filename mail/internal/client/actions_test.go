@@ -86,7 +86,7 @@ func TestReadAndFlagToggleOnTheServerAndCtrlZUndoesTheLast(t *testing.T) {
 	hs.key(nil, 'k', app.ModCtrl)
 	hs.key(nil, 'z', app.ModCtrl)
 	r, _ := hs.rowOf("Dinner")
-	want := []string{"MarkRead [4] true", "Flag [4] true", "Flag [4] false"}
+	want := []string{"MarkRead [3] true", "MarkRead [4] true", "Flag [4] true", "Flag [4] false"}
 	got := append(hs.mail.called("MarkRead"), hs.mail.called("Flag")...)
 	if !slices.Equal(got, want) || slices.Contains(r.Flags, mailapi.FlagFlagged) || r.unread {
 		t.Fatalf("calls %v, want %v; flags %v", got, want, r.Flags)
@@ -170,7 +170,7 @@ func TestMarkingUnreadTogglesBackAndItsUndoRestoresIt(t *testing.T) {
 	if r, _ := hs.rowOf("Kernel"); r.unread {
 		t.Fatal("the undo left it unread")
 	}
-	if got := hs.mail.called("MarkRead"); !slices.Equal(got, []string{"MarkRead [2] false", "MarkRead [2] true"}) {
+	if got := hs.mail.called("MarkRead"); !slices.Equal(got, []string{"MarkRead [3] true", "MarkRead [2] false", "MarkRead [2] true"}) {
 		t.Fatalf("calls %v", got)
 	}
 }
