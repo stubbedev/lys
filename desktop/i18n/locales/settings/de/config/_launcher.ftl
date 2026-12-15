@@ -462,3 +462,17 @@ settings-launcher-search-focus-profiles = Fokus-Profile
 enum-launcher-search-provider-ai = AI
 enum-launcher-search-provider-ai-commands = AI Commands
 enum-launcher-fallback-ai = Ask AI
+
+# AI
+
+settings-launcher-ai-command-name = Name
+settings-launcher-ai-command-prompt = Prompt
+settings-launcher-ai-command-keyword = Stichwort
+settings-launcher-ai-model-id = Modell-ID
+settings-launcher-ai-model-context-limit = Kontextgrenze
+settings-launcher-ai-model-capabilities = Fähigkeiten
+
+enum-launcher-provider-type-anthropic = Anthropic
+enum-launcher-provider-type-openai = OpenAI
+enum-launcher-provider-type-openai-compat = OpenAI-kompatibel
+enum-launcher-provider-type-ollama = Ollama

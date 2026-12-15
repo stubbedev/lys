@@ -219,25 +219,36 @@ Snippets do not expand as their keyword is typed in other windows: that needs th
 
 ## AI
 
-AI is configured in [`launcher.search.ai`](/shell/config/types#launcher-a-i-config): nothing is compiled in, and while no provider is configured the `ai` and `ai-commands` sources list nothing, `Tab` does not ask AI and the `ai` fallback offers nothing.
+AI is configured in [`launcher.search.ai`](/shell/config/types#launcher-a-i-config): nothing is compiled in, and while no provider is configured the `ai` and `ai-commands` sources list nothing, `Tab` does not ask AI and the `ai` fallback offers nothing. The AI page of [lys-settings](/settings/) edits the provider registry, tests a provider, discovers and picks its models, and stores its API key in the Secret Service.
 
 ```yaml
 launcher:
   search:
     ai:
       provider: claude
+      default-model: claude/claude-3-5-sonnet
+      recent-models:
+        - claude/claude-3-5-sonnet
+        - gpt/gpt-4o-mini
       providers:
-        - name: claude
-          kind: anthropic
-          model: claude-3-5-sonnet
-        - name: gpt
-          kind: openai
-          url: https://api.openai.com/v1
-          model: gpt-4o-mini
-        - name: local
-          kind: ollama
-          url: http://127.0.0.1:11434
-          model: llama3.2
+        claude:
+          type: anthropic
+          default-model: claude-3-5-sonnet
+          models:
+            - id: claude-3-5-sonnet
+              context-limit: 200000
+              capabilities: [tools, vision]
+        gpt:
+          type: openai
+          base-url: https://api.openai.com/v1
+          models:
+            - id: gpt-4o-mini
+        local:
+          type: ollama
+          base-url: http://127.0.0.1:11434
+          discover-models: true
+          models:
+            - id: llama3.2
       timeout-seconds: 60
       commands:
         - name: Fix Spelling
@@ -251,9 +262,11 @@ launcher:
           prompt: "Translate to {argument}: {selection}"
 ```
 
-Each provider has a `name`, a `kind` (`anthropic`, `openai` or `ollama`), a `model`, an optional base `url` and an optional `timeout-seconds`. `url` defaults to `https://api.anthropic.com` for `anthropic`, `https://api.openai.com/v1` for `openai` (the endpoint is `url/chat/completions`) and `http://127.0.0.1:11434` for `ollama` (the endpoint is `url/api/chat`); an `http://` URL is accepted only for a server on this machine. Every request uses Go's HTTP client with the configured timeout. Anthropic speaks the Messages streaming API, OpenAI-compatible endpoints the Chat Completions streaming API, and Ollama `/api/chat`.
+Providers are keyed by id under `providers`. Each has a `type` — `anthropic`, `openai`, an OpenAI-compatible endpoint (`openai-compat`) or `ollama` — an optional base `base-url`, extra `headers`, optional `discover-models`, its `models` (each with an `id`, an optional `context-limit` in tokens and `capabilities`), an optional `default-model` and `recent-models` of its own. `base-url` defaults to `https://api.anthropic.com` for `anthropic`, `https://api.openai.com/v1` for `openai` (the endpoint is `url/chat/completions`) and `http://127.0.0.1:11434` for `ollama` (the endpoint is `url/api/chat`); `openai-compat` needs one. An `http://` URL is accepted only for a server on this machine. Every request uses Go's HTTP client with the configured timeout; a provider's `timeout-seconds` overrides the shared one. Anthropic speaks the Messages streaming API, OpenAI and OpenAI-compatible endpoints the Chat Completions streaming API, and Ollama `/api/chat`.
 
-API keys are never in the config file. They are read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<name>`:
+`provider` chooses the default provider's id, `default-model` the model asked by default (`provider/model`, or a model id of the default provider), and `recent-models` the models picked recently, newest first. The model id may contain slashes. The former list shape of `providers` (`name`, `kind`, `url`, `model`) is migrated when the config loads: `name` becomes the key, `kind` becomes `type`, `url` becomes `base-url` and `model` becomes a one-model `default-model` list.
+
+API keys are never in the config file and no config value is shell-expanded. Keys are read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`:
 
 ```sh
 secret-tool store --label='lys-shell AI: claude' xdg:schema dev.stubbe.lys.Launcher.AI provider claude

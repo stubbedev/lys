@@ -9,6 +9,10 @@ outline: [2, 3]
 
 Named types referenced across the config. Every field in the [config reference](/shell/config/) that shows a type like `Color` or `ClickAction` links here.
 
+## AIProviderList {#a-i-provider-list}
+
+See the schema for valid values.
+
 ## ActiveIndicator {#active-indicator}
 
 Visual indicator style for the active workspace.
@@ -744,22 +748,39 @@ provider is configured and the user asks.
 
 | Field | Description |
 |---|---|
-| `provider` | Provider asked by default; empty asks the first configured provider. |
-| `providers` | Providers the launcher can ask, each a name and a kind. |
+| `provider` | Provider asked by default, by its id; empty asks the first configured provider. |
+| `default-model` | Default model: `provider/model`, or a model id of the default provider. Empty asks the provider's default model. |
+| `recent-models` | Recently used models, newest first, each as `provider/model`. |
+| `providers` | Providers the launcher can ask, keyed by id. |
 | `commands` | Saved AI commands, each a prompt with placeholders. |
 | `timeout-seconds` | Timeout in seconds for each AI request; zero uses 60. |
 
-## LauncherAIProvider {#launcher-a-i-provider}
+## LauncherAIModel {#launcher-a-i-model}
 
-One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible
-endpoint (`openai`) or local Ollama (`ollama`).
+One model an AI provider offers.
 
 | Field | Description |
 |---|---|
-| `name` | Name shown and chosen in `launcher.search.ai.provider`. |
-| `kind` | Kind: `anthropic`, `openai` or `ollama`. |
-| `url` | Base URL of the endpoint; empty uses the kind's default. |
-| `model` | Model name sent in each request. |
+| `id` | Model id sent in each request. |
+| `context-limit` | Context window in tokens; zero leaves it unknown. |
+| `capabilities` | What the model can do (for example `tools`, `vision`, `reasoning`). |
+
+## LauncherAIProvider {#launcher-a-i-provider}
+
+One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.
+Its API key is no part of the config: it is kept in the Secret Service
+under `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`, and
+config text is never shell-expanded.
+
+| Field | Description |
+|---|---|
+| `type` | Type: `anthropic`, `openai`, an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
+| `base-url` | Base URL of the endpoint; empty uses the type's default, except `openai-compat`, which needs one. |
+| `headers` | Extra HTTP headers sent with every request. |
+| `discover-models` | Discover the provider's models when models are listed. |
+| `models` | Models known for this provider. |
+| `default-model` | Default model id for this provider; empty uses the first. |
+| `recent-models` | Recently used model ids for this provider, newest first. |
 | `timeout-seconds` | Timeout in seconds for requests to this provider; zero uses the shared timeout. |
 
 ## LauncherAlias {#launcher-alias}
@@ -929,6 +950,17 @@ Matching method (rofi `-matching`).
 | `"glob"` | Glob patterns per token. |
 | `"fuzzy"` | fzf-style fuzzy matching. |
 | `"prefix"` | Tokenized prefix matching. |
+
+## LauncherProviderType {#launcher-provider-type}
+
+The protocol an AI provider speaks.
+
+| Value | Meaning |
+|---|---|
+| `"anthropic"` | Anthropic's Messages API. |
+| `"openai"` | OpenAI's Chat Completions API. |
+| `"openai-compat"` | An OpenAI-compatible Chat Completions endpoint. |
+| `"ollama"` | A local Ollama server. |
 
 ## LauncherQuicklink {#launcher-quicklink}
 

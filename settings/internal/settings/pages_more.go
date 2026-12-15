@@ -232,7 +232,7 @@ func launcherModesPage(*config.Config) pageSpec {
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
 			field(launcherScriptsPath, scriptsRow),
 		}},
-	}, related: linksTo(pageLink{"launcher-sources", "settings-launcher-link-sources"})}
+	}, related: linksTo(pageLink{"launcher-sources", "settings-launcher-link-sources"}, pageLink{launcherAIPageID, "settings-launcher-link-ai"})}
 }
 
 // launcherSourcesPage is the search panel's sources, each switched on

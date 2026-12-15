@@ -1,9 +1,12 @@
 package config
 
-import "log"
+import (
+	"log"
+	"strings"
+)
 
 func migrate(tree any) any {
-	return migrateMovedKeys(migrateNightlightCoordinates(migrateLogin(tree)))
+	return migrateMovedKeys(migrateNightlightCoordinates(migrateLogin(migrateAIProviders(tree))))
 }
 
 const nightlightPath = "modules.nightlight"
@@ -47,5 +50,79 @@ func migrateNightlightCoordinates(tree any) any {
 	}
 	out := plainCopy(tree)
 	setPlain(out, nightlightPath, moved)
+	return out
+}
+
+const aiProvidersPath = "launcher.search.ai.providers"
+
+// migrateAIProviders turns the former list shape of
+// launcher.search.ai.providers into the registry keyed by provider id:
+// name becomes the key, kind becomes type, url becomes base-url and model
+// becomes default-model plus a one-model list. A providers already keyed by
+// id is left as it is; the tree is copied, never changed in place.
+func migrateAIProviders(tree any) any {
+	providers, ok := PathValue(tree, aiProvidersPath)
+	if !ok {
+		return tree
+	}
+	list, ok := providers.([]any)
+	if !ok {
+		if _, _, isTable := tableEntries(providers); isTable {
+			return tree
+		}
+		return tree
+	}
+	registry := make(map[string]any, len(list))
+	changed := false
+	for i, item := range list {
+		entry := plainCopy(item)
+		name, _ := entry["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			log.Printf("config: %s[%d] has no name and is dropped", aiProvidersPath, i)
+			changed = true
+			continue
+		}
+		if _, duplicate := registry[name]; duplicate {
+			log.Printf("config: %s[%d] repeats provider %q and is dropped", aiProvidersPath, i, name)
+			changed = true
+			continue
+		}
+		delete(entry, "name")
+		if kind, ok := entry["kind"]; ok {
+			delete(entry, "kind")
+			if _, has := entry["type"]; !has {
+				entry["type"] = kind
+			}
+		}
+		if u, ok := entry["url"]; ok {
+			delete(entry, "url")
+			if _, has := entry["base-url"]; !has {
+				entry["base-url"] = u
+			}
+		}
+		if raw, ok := entry["model"]; ok {
+			delete(entry, "model")
+			if model, ok := raw.(string); ok {
+				model = strings.TrimSpace(model)
+				if model != "" {
+					if _, has := entry["default-model"]; !has {
+						entry["default-model"] = model
+					}
+					if _, has := entry["models"]; !has {
+						entry["models"] = []any{map[string]any{"id": model}}
+					}
+				}
+			}
+		}
+		registry[name] = entry
+		changed = true
+	}
+	if !changed {
+		return tree
+	}
+	out := plainCopy(tree)
+	setPlain(out, aiProvidersPath, registry)
+	log.Printf("config: %s was a list; it is now keyed by provider id", aiProvidersPath)
 	return out
 }

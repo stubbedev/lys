@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "AIProviderList": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LauncherAIProvider"
+      },
+      "type": "object"
+    },
     "ActiveIndicator": {
       "description": "Visual indicator style for the active workspace.",
       "oneOf": [
@@ -453,12 +459,6 @@
     "Array_of_LauncherAICommand": {
       "items": {
         "$ref": "#/$defs/LauncherAICommand"
-      },
-      "type": "array"
-    },
-    "Array_of_LauncherAIProvider": {
-      "items": {
-        "$ref": "#/$defs/LauncherAIProvider"
       },
       "type": "array"
     },
@@ -4182,15 +4182,25 @@
           "default": [],
           "description": "Saved AI commands, each a prompt with placeholders."
         },
+        "default-model": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Default model: `provider/model`, or a model id of the default\nprovider. Empty asks the provider's default model."
+        },
         "provider": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Provider asked by default; empty asks the first configured provider."
+          "description": "Provider asked by default, by its id; empty asks the first configured\nprovider."
         },
         "providers": {
-          "$ref": "#/$defs/Array_of_LauncherAIProvider",
+          "$ref": "#/$defs/AIProviderList",
+          "default": {},
+          "description": "Providers the launcher can ask, keyed by id."
+        },
+        "recent-models": {
+          "$ref": "#/$defs/Array_of_string",
           "default": [],
-          "description": "Providers the launcher can ask, each a name and a kind."
+          "description": "Recently used models, newest first, each as `provider/model`."
         },
         "timeout-seconds": {
           "$ref": "#/$defs/uint32",
@@ -4200,35 +4210,85 @@
       },
       "type": "object"
     },
-    "LauncherAIProvider": {
-      "description": "One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible\nendpoint (`openai`) or local Ollama (`ollama`).",
+    "LauncherAIModel": {
+      "description": "One model an AI provider offers.",
       "properties": {
-        "kind": {
-          "default": "",
-          "description": "Kind: `anthropic`, `openai` or `ollama`.",
-          "type": "string"
+        "capabilities": {
+          "default": [],
+          "description": "What the model can do (for example `tools`, `vision`, `reasoning`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
-        "model": {
-          "default": "",
-          "description": "Model name sent in each request.",
-          "type": "string"
-        },
-        "name": {
-          "default": "",
-          "description": "Name shown and chosen in `launcher.search.ai.provider`.",
-          "type": "string"
-        },
-        "timeout-seconds": {
+        "context-limit": {
           "default": 0,
-          "description": "Timeout in seconds for requests to this provider; zero uses the shared timeout.",
+          "description": "Context window in tokens; zero leaves it unknown.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
-        "url": {
+        "id": {
           "default": "",
-          "description": "Base URL of the endpoint; empty uses the kind's default.",
+          "description": "Model id sent in each request.",
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "LauncherAIProvider": {
+      "description": "One AI provider to ask, keyed in `launcher.search.ai.providers` by its id.\nIts API key is no part of the config: it is kept in the Secret Service\nunder `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<id>`, and\nconfig text is never shell-expanded.",
+      "properties": {
+        "base-url": {
+          "default": "",
+          "description": "Base URL of the endpoint; empty uses the type's default, except\n`openai-compat`, which needs one.",
+          "type": "string"
+        },
+        "default-model": {
+          "default": "",
+          "description": "Default model id for this provider; empty uses the first.",
+          "type": "string"
+        },
+        "discover-models": {
+          "default": false,
+          "description": "Discover the provider's models when models are listed.",
+          "type": "boolean"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Extra HTTP headers sent with every request.",
+          "type": "object"
+        },
+        "models": {
+          "default": [],
+          "description": "Models known for this provider.",
+          "items": {
+            "$ref": "#/$defs/LauncherAIModel"
+          },
+          "type": "array"
+        },
+        "recent-models": {
+          "default": [],
+          "description": "Recently used model ids for this provider, newest first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "timeout-seconds": {
+          "default": 0,
+          "description": "Timeout in seconds for requests to this provider; zero uses the\nshared timeout.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "$ref": "#/$defs/LauncherProviderType",
+          "default": "",
+          "description": "Type: `anthropic`, `openai`, an OpenAI-compatible endpoint\n(`openai-compat`) or local Ollama (`ollama`)."
         }
       },
       "type": "object"
@@ -4476,8 +4536,10 @@
           "default": {
             "ai": {
               "commands": [],
+              "default-model": "",
               "provider": "",
-              "providers": [],
+              "providers": {},
+              "recent-models": [],
               "timeout-seconds": 60
             },
             "aliases": [],
@@ -5033,6 +5095,31 @@
         }
       ]
     },
+    "LauncherProviderType": {
+      "description": "The protocol an AI provider speaks.",
+      "oneOf": [
+        {
+          "const": "anthropic",
+          "description": "Anthropic's Messages API.",
+          "type": "string"
+        },
+        {
+          "const": "openai",
+          "description": "OpenAI's Chat Completions API.",
+          "type": "string"
+        },
+        {
+          "const": "openai-compat",
+          "description": "An OpenAI-compatible Chat Completions endpoint.",
+          "type": "string"
+        },
+        {
+          "const": "ollama",
+          "description": "A local Ollama server.",
+          "type": "string"
+        }
+      ]
+    },
     "LauncherQuicklink": {
       "description": "A link in the search panel.",
       "properties": {
@@ -5117,8 +5204,10 @@
           "$ref": "#/$defs/LauncherAIConfig",
           "default": {
             "commands": [],
+            "default-model": "",
             "provider": "",
-            "providers": [],
+            "providers": {},
+            "recent-models": [],
             "timeout-seconds": 60
           },
           "description": "AI providers, saved AI commands and tool calling."
@@ -12832,8 +12921,10 @@
         "search": {
           "ai": {
             "commands": [],
+            "default-model": "",
             "provider": "",
-            "providers": [],
+            "providers": {},
+            "recent-models": [],
             "timeout-seconds": 60
           },
           "aliases": [],

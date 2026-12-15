@@ -349,51 +349,6 @@ type LauncherTranslateConfig struct {
 	APIKey string `cfg:"api-key,type=Secret"`
 }
 
-// LauncherAIConfig is a [launcher] schema type.
-//
-// AI providers, saved AI commands and tool calling. Nothing is sent until a
-// provider is configured and the user asks.
-type LauncherAIConfig struct {
-	// Provider asked by default; empty asks the first configured provider.
-	Provider string `cfg:"provider"`
-	// Providers the launcher can ask, each a name and a kind.
-	Providers []LauncherAIProvider `cfg:"providers"`
-	// Saved AI commands, each a prompt with placeholders.
-	Commands []LauncherAICommand `cfg:"commands"`
-	// Timeout in seconds for each AI request; zero uses 60.
-	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
-}
-
-// LauncherAIProvider is a [launcher] schema type.
-//
-// One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible
-// endpoint (`openai`) or local Ollama (`ollama`).
-type LauncherAIProvider struct {
-	// Name shown and chosen in `launcher.search.ai.provider`.
-	Name string `cfg:"name"`
-	// Kind: `anthropic`, `openai` or `ollama`.
-	Kind string `cfg:"kind"`
-	// Base URL of the endpoint; empty uses the kind's default.
-	URL string `cfg:"url"`
-	// Model name sent in each request.
-	Model string `cfg:"model"`
-	// Timeout in seconds for requests to this provider; zero uses the shared timeout.
-	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
-}
-
-// LauncherAICommand is a [launcher] schema type.
-//
-// A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or
-// `{argument:name}`) are filled when it runs.
-type LauncherAICommand struct {
-	// Name shown and searched.
-	Name string `cfg:"name"`
-	// Prompt sent to the provider.
-	Prompt string `cfg:"prompt"`
-	// Extra word it is found by.
-	Keyword string `cfg:"keyword"`
-}
-
 // LauncherQuicklink is a [launcher] schema type.
 //
 // A link in the search panel.
@@ -871,8 +826,9 @@ func DefaultsLauncher() LauncherConfig {
 			Favourites:        []string{},
 			Hotkeys:           []LauncherHotkey{},
 			AI: LauncherAIConfig{
-				Providers:      []LauncherAIProvider{},
+				Providers:      AIProviderList{},
 				Commands:       []LauncherAICommand{},
+				RecentModels:   []string{},
 				TimeoutSeconds: 60,
 			},
 		},

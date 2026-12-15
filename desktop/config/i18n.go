@@ -53,6 +53,8 @@ var i18nPrefixes = map[string]string{
 	"LauncherQuicklink":         "settings-launcher-quicklink",
 	"LauncherSnippet":           "settings-launcher-snippet",
 	"LauncherTranslateConfig":   "settings-launcher-translate",
+	"LauncherAICommand":         "settings-launcher-ai-command",
+	"LauncherAIModel":           "settings-launcher-ai-model",
 	"LauncherFocusProfile":      "settings-launcher-focus-profile",
 	"LauncherAlias":             "settings-launcher-alias",
 	"LauncherHotkey":            "settings-launcher-hotkey",

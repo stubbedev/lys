@@ -1,0 +1,268 @@
+package settings
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/settings/internal/locale"
+)
+
+func aiProvidersControl(t *testing.T, k *kit) *aiProviders {
+	t.Helper()
+	p, ok := pageByID(layout(config.Defaults(), bothParts), launcherAIPageID)
+	if !ok {
+		t.Fatalf("no %s page", launcherAIPageID)
+	}
+	var spec rowSpec
+	for _, sec := range p.sections {
+		for _, r := range sec.flatRows() {
+			if r.path == launcherAIProvidersPath {
+				spec = r
+			}
+		}
+	}
+	if spec.path == "" {
+		t.Fatalf("no row holding %s on page %s", launcherAIProvidersPath, launcherAIPageID)
+	}
+	c, ok := fieldControl(k, k.store, spec).(*aiProviders)
+	if !ok {
+		t.Fatalf("%s is not edited as providers", launcherAIProvidersPath)
+	}
+	return c
+}
+
+func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
+	k := testKit(t, "")
+	a := aiProvidersControl(t, k)
+	if len(a.providers()) != 0 {
+		t.Fatalf("providers before adding = %v", a.providers())
+	}
+
+	f := newAIProviderForm(a, "", nil)
+	f.id.SetText("claude")
+	f.kind.show(slices.Index(f.kinds, config.ProviderAnthropic))
+	f.baseURL.SetText("https://proxy.example/v1")
+	f.headers.SetText("X-Title: lys\nHTTP-Referer: https://example.org\n")
+	f.discover.SetOn(true)
+	f.addModel(config.LauncherAIModel{ID: "sonnet", ContextLimit: 200000, Capabilities: []string{"tools", "vision"}})
+	f.addModel(config.LauncherAIModel{ID: "opus", ContextLimit: 200000, Capabilities: []string{"tools", "vision", "reasoning"}})
+	f.defaultM = "sonnet"
+	f.syncDefaultChoices()
+	f.recent.SetText("opus")
+	f.timeout.SetText("30")
+	closed := false
+	f.submit(func() { closed = true })
+	if !closed {
+		t.Fatalf("the form did not close; problem: %s", f.messages.Text())
+	}
+	got := k.store.value(launcherAIProvidersPath)
+	m, ok := got.(map[string]any)
+	if !ok {
+		t.Fatalf("stored providers = %#v", got)
+	}
+	raw, _ := json.Marshal(m)
+	for _, want := range []string{`"claude"`, `"type":"anthropic"`, `"base-url":"https://proxy.example/v1"`, `"X-Title":"lys"`, `"discover-models":true`, `"default-model":"sonnet"`, `"recent-models":["opus"]`, `"timeout-seconds":30`, `"context-limit":200000`, `"capabilities":["tools","vision"]`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("stored providers %s lacks %s", raw, want)
+		}
+	}
+	if got := k.store.value(launcherAIDefaultModel); got != "claude/sonnet" {
+		t.Errorf("default model after adding = %v, want claude/sonnet", got)
+	}
+	recent, _ := k.store.value(launcherAIRecentModels).([]any)
+	if !slices.Equal(recent, []any{"claude/sonnet"}) {
+		t.Errorf("recent models after adding = %v", recent)
+	}
+	a.refresh()
+	if len(a.providers()) != 1 || a.providers()["claude"].Type != config.ProviderAnthropic {
+		t.Fatalf("the row did not reload the provider: %+v", a.providers())
+	}
+
+	// Editing changes the provider in place and records the newly picked
+	// default model as recently used.
+	p := a.providers()["claude"]
+	edit := newAIProviderForm(a, "claude", &p)
+	if edit.id.Text() != "claude" || edit.kind.Selected() != 0 || edit.baseURL.Text() != "https://proxy.example/v1" || len(edit.entries) != 2 {
+		t.Fatalf("edit form filled %q %d %q %d", edit.id.Text(), edit.kind.Selected(), edit.baseURL.Text(), len(edit.entries))
+	}
+	edit.defaultM = "opus"
+	edit.syncDefaultChoices()
+	edit.submit(func() {})
+	a.refresh()
+	p = a.providers()["claude"]
+	if p.DefaultModel != "opus" || len(p.Models) != 2 || p.Models[1].ID != "opus" || p.TimeoutSeconds != 30 {
+		t.Errorf("edited provider = %+v", p)
+	}
+	if got := k.store.value(launcherAIDefaultModel); got != "claude/opus" {
+		t.Errorf("recently used model did not become default: %v", got)
+	}
+	recent, _ = k.store.value(launcherAIRecentModels).([]any)
+	if len(recent) != 2 || recent[0] != "claude/opus" || recent[1] != "claude/sonnet" {
+		t.Errorf("recent models after edit = %v", recent)
+	}
+}
+
+func TestAIProviderHeaderAndModelValidationShowProblems(t *testing.T) {
+	k := testKit(t, "")
+	a := aiProvidersControl(t, k)
+	f := newAIProviderForm(a, "", nil)
+	f.id.SetText("custom")
+	f.kind.show(slices.Index(f.kinds, config.ProviderOpenAICompat))
+	f.baseURL.SetText("https://compat.example/v1")
+	f.headers.SetText("Not a header line")
+	f.submit(func() {})
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-bad-headers")) {
+		t.Errorf("bad headers message = %q", f.messages.Text())
+	}
+	if len(a.providers()) != 0 {
+		t.Fatalf("a bad provider was written: %+v", a.providers())
+	}
+	f.headers.SetText("X-Title: lys")
+	f.addModel(config.LauncherAIModel{ID: "m"})
+	f.entries[0].context.SetText("lots")
+	f.submit(func() {})
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-bad-context")) {
+		t.Errorf("bad context message = %q", f.messages.Text())
+	}
+	f.entries[0].context.SetText("")
+	// openai-compat without a base URL is refused by config validation.
+	f.baseURL.SetText("")
+	f.submit(func() {})
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-provider-invalid")) {
+		t.Errorf("invalid provider message = %q", f.messages.Text())
+	}
+}
+
+func TestAIProviderKeyIsKeptInTheSecretServiceAndRemovedWithItsProvider(t *testing.T) {
+	k, _, conn := carddavPasswordKit(t)
+	a := aiProvidersControl(t, k)
+	f := newAIProviderForm(a, "", nil)
+	f.id.SetText("claude")
+	f.kind.show(slices.Index(f.kinds, config.ProviderAnthropic))
+	f.addModel(config.LauncherAIModel{ID: "sonnet"})
+	f.defaultM = "sonnet"
+	f.syncDefaultChoices()
+	f.key.SetText("sk-secret")
+	closed := false
+	f.submit(func() { closed = true })
+	if !closed {
+		t.Fatalf("the form did not close: %s", f.messages.Text())
+	}
+	if f.key.Text() != "" {
+		t.Error("the API key entry was not cleared after storing")
+	}
+	if _, ok := a.providers()["claude"]; !ok {
+		t.Fatal("the provider was not saved")
+	}
+	key, err := client.Password(context.Background(), client.NewKeychain(conn), config.AIProviderKeyAttributes("claude"))
+	if err != nil || string(key) != "sk-secret" {
+		t.Fatalf("stored key = %q, %v", key, err)
+	}
+	a.remove("claude")
+	if len(a.providers()) != 0 {
+		t.Fatalf("provider survived removal: %+v", a.providers())
+	}
+	if _, err := client.Password(context.Background(), client.NewKeychain(conn), config.AIProviderKeyAttributes("claude")); !errors.Is(err, client.ErrNoPassword) {
+		t.Errorf("key after removing the provider: %v", err)
+	}
+}
+
+func TestParsingAndFormattingAIHeaders(t *testing.T) {
+	headers, err := parseAIHeaders("# comment\nX-Title: lys\n\nHTTP-Referer:https://example.org\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(headers) != 2 || headers["X-Title"] != "lys" || headers["HTTP-Referer"] != "https://example.org" {
+		t.Errorf("headers = %v", headers)
+	}
+	formatted := formatAIHeaders(headers)
+	if !strings.Contains(formatted, "HTTP-Referer: https://example.org") || !strings.Contains(formatted, "X-Title: lys") {
+		t.Errorf("formatted = %q", formatted)
+	}
+	if _, err := parseAIHeaders("no colon"); err == nil {
+		t.Error("a line without a colon was accepted")
+	}
+	if _, err := parseAIHeaders(": value"); err == nil {
+		t.Error("an empty header name was accepted")
+	}
+}
+
+func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T) {
+	k, _, _ := carddavPasswordKit(t)
+	if err := k.storeAIProviderKey("claude", []byte("sk-ant")); err != nil {
+		t.Fatal(err)
+	}
+	var gotPath, gotKey, gotTitle string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotKey, gotTitle = r.URL.Path, r.Header.Get("x-api-key"), r.Header.Get("X-Title")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "claude-a"}, map[string]any{"id": "claude-b"}}})
+	}))
+	defer srv.Close()
+	p := config.LauncherAIProvider{Type: config.ProviderAnthropic, BaseURL: srv.URL, Headers: map[string]string{"X-Title": "lys"}}
+	models, err := fetchAIProviderModels(context.Background(), k, "claude", p, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(models, []string{"claude-a", "claude-b"}) {
+		t.Errorf("models = %v", models)
+	}
+	if gotPath != "/v1/models" || gotKey != "sk-ant" || gotTitle != "lys" {
+		t.Errorf("request path %q key %q title %q", gotPath, gotKey, gotTitle)
+	}
+	// A missing key is reported precisely, without making a request.
+	p.BaseURL = "http://127.0.0.1:1"
+	if _, err := fetchAIProviderModels(context.Background(), k, "other", p, time.Second); !errors.Is(err, client.ErrNoPassword) {
+		t.Errorf("missing key error = %v, want ErrNoPassword", err)
+	}
+}
+
+func TestTheProviderTestListsOllamaModelsWithoutAKeyAndReportsHTTPErrors(t *testing.T) {
+	k, _, _ := carddavPasswordKit(t)
+	k.keyring = func(context.Context) (*client.Client, func(), error) {
+		return nil, nil, errors.New("no Secret Service needed")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			t.Errorf("ollama path = %q", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"models": []any{map[string]any{"name": "llama3.2"}}})
+	}))
+	defer srv.Close()
+	p := config.LauncherAIProvider{Type: config.ProviderOllama, BaseURL: srv.URL}
+	models, err := fetchAIProviderModels(context.Background(), k, "local", p, time.Second)
+	if err != nil || !slices.Equal(models, []string{"llama3.2"}) {
+		t.Fatalf("ollama models = %v, %v", models, err)
+	}
+
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not allowed", http.StatusUnauthorized)
+	})
+	if _, err := fetchAIProviderModels(context.Background(), k, "local", p, time.Second); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Errorf("401 error = %v", err)
+	}
+}
+
+func TestModelDiscoveryMergesNewModelsIntoTheForm(t *testing.T) {
+	k := testKit(t, "")
+	a := aiProvidersControl(t, k)
+	f := newAIProviderForm(a, "", nil)
+	f.id.SetText("local")
+	f.kind.show(slices.Index(f.kinds, config.ProviderOllama))
+	f.addModel(config.LauncherAIModel{ID: "llama3.2"})
+	f.mergeModels([]string{"llama3.2", "qwen2.5"})
+	if len(f.entries) != 2 || f.entries[1].id.Text() != "qwen2.5" {
+		t.Fatalf("merged models = %d %+v", len(f.entries), f.entries)
+	}
+	if labels := f.pick.Items(); !slices.Contains(labels, "qwen2.5") || !slices.Contains(labels, "llama3.2") {
+		t.Errorf("default model choices = %v", labels)
+	}
+}

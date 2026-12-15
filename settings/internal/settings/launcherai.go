@@ -1,0 +1,825 @@
+package settings
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+)
+
+const (
+	launcherAIPageID          = "launcher-ai"
+	launcherAIProvidersPath   = "launcher.search.ai.providers"
+	launcherAIProviderPath    = "launcher.search.ai.provider"
+	launcherAIDefaultModel    = "launcher.search.ai.default-model"
+	launcherAIRecentModels    = "launcher.search.ai.recent-models"
+	launcherAITimeoutPath     = "launcher.search.ai.timeout-seconds"
+	launcherAICommandsPath    = "launcher.search.ai.commands"
+	launcherAIModelUseLimit   = 12
+	aiProviderTestTimeout     = 15 * time.Second
+	aiProviderMaxReplyBytes   = 1 << 20
+	aiProviderKeyInputTimeout = 20 * time.Second
+)
+
+func launcherAIPage(*config.Config) pageSpec {
+	return pageSpec{
+		id: launcherAIPageID, navKey: "settings-nav-launcher-ai-page", icon: "ld-message-circle-symbolic",
+		header: "settings-page-launcher-ai",
+		sections: []sectionSpec{
+			{title: "settings-section-launcher-ai-providers", rows: []rowSpec{
+				launcherAIProvidersRow(),
+				field(launcherAIProviderPath, withKey("settings-launcher-ai-default-provider"), hinted(func() string {
+					return locale.T().Get("settings-launcher-ai-default-provider-placeholder")
+				})),
+				field(launcherAIDefaultModel, withKey("settings-launcher-ai-default-model"), hinted(func() string {
+					return locale.T().Get("settings-launcher-ai-default-model-placeholder")
+				})),
+				field(launcherAIRecentModels, withKey("settings-launcher-ai-recent-models"), hintedList("settings-launcher-ai-model-ref-placeholder")),
+				field(launcherAITimeoutPath, withKey("settings-launcher-ai-timeout")),
+			}},
+			{title: "settings-section-launcher-ai-commands", rows: []rowSpec{
+				field(launcherAICommandsPath, withKey("settings-launcher-ai-commands"), cardRow(aiCommandCards)),
+			}},
+		},
+		related: linksTo(
+			pageLink{"launcher-modes", "settings-launcher-link-modes"},
+			pageLink{"launcher-sources", "settings-launcher-link-sources"},
+		),
+	}
+}
+
+func launcherAIProvidersRow() rowSpec {
+	return field(launcherAIProvidersPath, withKey("settings-launcher-ai-providers"), func(r *rowSpec) {
+		r.fullWidth, r.action = true, true
+		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newAIProviders(k, s) }
+	})
+}
+
+var aiCommandForm = formOf(config.LauncherAICommand{})
+
+var aiCommandCards = cardSpec{
+	identity: aiCommandForm.identity("name"),
+	fields: []cardField{
+		filled(aiCommandForm.with("prompt", newLiveTextArea)),
+		aiCommandForm.with("keyword", liveTextEditor),
+	},
+	blank:      func() map[string]any { return map[string]any{"name": ""} },
+	keep:       keyed("name"),
+	addKey:     "settings-launcher-ai-command-add",
+	searchable: true,
+}
+
+// aiProviders is the provider registry editor: one row per provider, with
+// add, edit, test and remove.
+type aiProviders struct {
+	*widget.Box
+	k       *kit
+	slot    slot
+	rows    *widget.ItemGroup
+	state   *cardState
+	add     *widget.Button
+	outcome *inlineState
+}
+
+func newAIProviders(k *kit, s slot) *aiProviders {
+	a := &aiProviders{Box: gapBox(widget.Column), k: k, slot: s, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState()}
+	a.AddClass("ai-providers")
+	a.add = k.listAddButton("settings-launcher-ai-provider-add", func() { a.openForm("", nil) })
+	a.Append(a.rows, false)
+	a.Append(a.outcome, false)
+	a.AppendAligned(a.add, false, widget.AlignStart)
+	a.show()
+	return a
+}
+
+func (a *aiProviders) refresh() { a.show() }
+
+func (a *aiProviders) providers() map[string]config.LauncherAIProvider {
+	return maps.Clone(a.k.store.svc.Config().Launcher.Search.AI.ProviderMap())
+}
+
+func (a *aiProviders) show() {
+	t := locale.T()
+	a.rows.Clear()
+	providers := a.providers()
+	if len(providers) == 0 {
+		a.rows.Append(a.state)
+		a.state.Empty("ld-message-circle-symbolic", t.Get("settings-launcher-ai-providers-empty"))
+		return
+	}
+	for _, id := range slices.Sorted(maps.Keys(providers)) {
+		a.rows.Append(a.providerRow(id, providers[id]))
+	}
+}
+
+func (a *aiProviders) providerRow(id string, p config.LauncherAIProvider) *settingRow {
+	t := locale.T()
+	detail := string(p.Type)
+	if base := p.BaseURLOrDefault(); base != "" {
+		detail += " · " + base
+	}
+	if model := p.DefaultModelID(); model != "" {
+		detail += " · " + model
+	}
+	row := a.k.row(id, detail)
+	row.AddClass("ai-provider")
+	row.SetMedia(a.k.icon("ld-message-circle-symbolic"), widget.MediaTile)
+	row.withActions(
+		a.k.secondaryButton(t.Get("settings-launcher-ai-test"), func() { a.test(id, p) }),
+		a.k.iconButton("ld-pencil-symbolic", "settings-launcher-ai-provider-edit", func() { a.openForm(id, &p) }),
+	)
+	row.withControl(a.k.removeButton("settings-launcher-ai-provider-remove", func() { a.askRemove(id) }))
+	return row
+}
+
+func (a *aiProviders) openForm(editing string, p *config.LauncherAIProvider) {
+	t := locale.T()
+	f := newAIProviderForm(a, editing, p)
+	title := t.Get("settings-launcher-ai-provider-add-title")
+	if editing != "" {
+		title = t.Get("settings-launcher-ai-provider-edit-title", i18n.Str("name", editing))
+	}
+	_, err := a.k.openDialog("set up an AI provider", dialogSpec{
+		title:    title,
+		width:    passwordDialogWidth + 80,
+		content:  f,
+		focus:    f.id,
+		apply:    t.Get("settings-launcher-ai-provider-save"),
+		submit:   func(closeDialog func()) { f.submit(closeDialog) },
+		onClosed: f.forgetKey,
+	})
+	if err != nil {
+		a.outcome.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
+	}
+}
+
+func (a *aiProviders) askRemove(id string) {
+	err := a.k.confirm("remove an AI provider", "settings-launcher-ai-provider-remove", func() { a.remove(id) }, i18n.Str("name", id))
+	if err != nil {
+		a.outcome.Error(locale.T().Get("settings-launcher-ai-provider-remove-failed"), err, nil)
+	}
+}
+
+func (a *aiProviders) remove(id string) {
+	providers := a.providers()
+	delete(providers, id)
+	if err := a.slot.set(config.Encode(providers)); err != nil {
+		a.outcome.Error(locale.T().Get("settings-launcher-ai-provider-remove-failed"), err, nil)
+		return
+	}
+	a.outcome.Clear()
+	a.show()
+	async(a.k, func() error { return a.k.deleteAIProviderKey(id) }, func(err error) {
+		if err != nil {
+			a.outcome.Error(locale.T().Get("settings-launcher-ai-key-remove-failed"), err, nil)
+		}
+	})
+}
+
+func (a *aiProviders) test(id string, p config.LauncherAIProvider) {
+	if err := p.Validate(id); err != nil {
+		a.outcome.Error(locale.T().Get("settings-launcher-ai-provider-invalid"), err, nil)
+		return
+	}
+	a.outcome.Loading(locale.T().Get("settings-launcher-ai-testing"))
+	timeout := a.k.aiProviderTimeout(p)
+	async(a.k, func() aiModelsResult {
+		models, err := fetchAIProviderModels(context.Background(), a.k, id, p, timeout)
+		return aiModelsResult{models: models, err: err}
+	}, func(r aiModelsResult) {
+		if r.err != nil {
+			a.outcome.Error(locale.T().Get("settings-launcher-ai-test-failed"), r.err, nil)
+			return
+		}
+		a.outcome.Empty("", locale.T().Get("settings-launcher-ai-test-ok", i18n.Int("count", int64(len(r.models)))))
+	})
+}
+
+func (a *aiProviders) commitProvider(oldID, id string, p config.LauncherAIProvider, closeDialog func()) error {
+	providers := a.providers()
+	old, hadOld := providers[oldID]
+	if oldID != "" && oldID != id {
+		delete(providers, oldID)
+	}
+	providers[id] = p
+	if err := a.slot.set(config.Encode(providers)); err != nil {
+		return err
+	}
+	if p.DefaultModel != "" && (!hadOld || oldID != id || old.DefaultModel != p.DefaultModel) {
+		a.k.recordAIModelUse(id, p.DefaultModel)
+	}
+	a.outcome.Clear()
+	a.show()
+	if closeDialog != nil {
+		closeDialog()
+	}
+	return nil
+}
+
+type aiModelsResult struct {
+	models []string
+	err    error
+}
+
+func (k *kit) aiProviderTimeout(p config.LauncherAIProvider) time.Duration {
+	if p.TimeoutSeconds > 0 {
+		return time.Duration(p.TimeoutSeconds) * time.Second
+	}
+	cfg := k.store.svc.Config()
+	if cfg.Launcher.Search.AI.TimeoutSeconds > 0 {
+		return time.Duration(cfg.Launcher.Search.AI.TimeoutSeconds) * time.Second
+	}
+	return 60 * time.Second
+}
+
+// recordAIModelUse puts provider/model first in the recently used models,
+// keeping at most launcherAIModelUseLimit, and fills the default model
+// when it is empty.
+func (k *kit) recordAIModelUse(providerID, modelID string) {
+	ref := config.AIModelRef(providerID, modelID)
+	if ref == "" {
+		return
+	}
+	recent := stringsOf(k.store.value(launcherAIRecentModels))
+	recent = slices.DeleteFunc(recent, func(s string) bool { return s == ref })
+	recent = append([]string{ref}, recent...)
+	if len(recent) > launcherAIModelUseLimit {
+		recent = recent[:launcherAIModelUseLimit]
+	}
+	values := make([]any, len(recent))
+	for i, s := range recent {
+		values[i] = s
+	}
+	_ = k.store.set(launcherAIRecentModels, values)
+	cur, _ := k.store.value(launcherAIDefaultModel).(string)
+	cur = strings.TrimSpace(cur)
+	_, curModel, split := config.SplitAIModelRef(cur)
+	if cur == "" || (split && strings.HasPrefix(cur, providerID+"/") && curModel != "") {
+		_ = k.store.set(launcherAIDefaultModel, ref)
+	}
+}
+
+// aiModelEntry is one model row of the provider form.
+type aiModelEntry struct {
+	row                       *widget.Box
+	id, context, capabilities *widget.Entry
+}
+
+// aiProviderForm edits one provider: id, type, base URL, headers, model
+// discovery, its models and the picked default model, timeout and API key.
+type aiProviderForm struct {
+	*widget.Box
+	owner    *aiProviders
+	k        *kit
+	editing  string
+	id       *widget.Entry
+	kind     *choicePick
+	kinds    []config.LauncherProviderType
+	baseURL  *widget.Entry
+	headers  *widget.TextArea
+	discover *widget.Switch
+	models   *widget.Box
+	entries  []*aiModelEntry
+	pick     *choicePick
+	defaultM string
+	recent   *widget.Entry
+	timeout  *widget.Entry
+	key      *widget.Entry
+	testBtn  *widget.Button
+	messages *inlineState
+	busy     bool
+}
+
+func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIProvider) *aiProviderForm {
+	t := locale.T()
+	k := owner.k
+	f := &aiProviderForm{
+		Box: gapBox(widget.Column), owner: owner, k: k, editing: editing,
+		kinds: []config.LauncherProviderType{config.ProviderAnthropic, config.ProviderOpenAI, config.ProviderOpenAICompat, config.ProviderOllama},
+	}
+	f.AddClass("ai-provider-form")
+	rows := widget.NewItemGroup()
+	text := func(labelKey, value string) *widget.Entry {
+		e := k.entry()
+		e.SetAccessibleName(t.Get(labelKey))
+		e.SetText(value)
+		rows.Append(dialogField(k.row(t.Get(labelKey), ""), e))
+		return e
+	}
+	f.id = text("settings-launcher-ai-provider-id", editing)
+	if editing != "" {
+		f.id.SetPlaceholder(editing)
+	}
+	kindLabels := make([]string, len(f.kinds))
+	for i, typ := range f.kinds {
+		kindLabels[i] = t.Get(config.EnumLabelKey("LauncherProviderType", string(typ)))
+	}
+	selected := 0
+	if p != nil {
+		if i := slices.Index(f.kinds, p.Type); i >= 0 {
+			selected = i
+		}
+	}
+	f.kind = newDropdownPick(k, kindLabels, selected)
+	f.kind.SetAccessibleName(t.Get("settings-launcher-ai-provider-type"))
+	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-provider-type"), ""), f.kind))
+
+	base := ""
+	if p != nil {
+		base = p.BaseURL
+	}
+	f.baseURL = text("settings-launcher-ai-base-url", base)
+	f.baseURL.SetPlaceholder(t.Get("settings-launcher-ai-base-url-placeholder"))
+
+	f.headers = widget.NewTextArea(widget.TextFace{Font: k.face, Px: k.textPx()}, 0)
+	f.headers.SetWrap(false)
+	f.headers.AddClass(css.Monospace)
+	f.headers.SetAccessibleName(t.Get("settings-launcher-ai-headers"))
+	f.headers.SetPlaceholder(t.Get("settings-launcher-ai-headers-placeholder"))
+	if p != nil {
+		f.headers.SetText(formatAIHeaders(p.Headers))
+	}
+	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-headers"), ""), f.headers))
+
+	f.discover = widget.NewSwitch(false)
+	f.discover.SetAccessibleName(t.Get("settings-launcher-ai-discover-models"))
+	if p != nil {
+		f.discover.SetOn(p.DiscoverModels)
+	}
+	rows.Append(dialogField(k.row(t.Get("settings-launcher-ai-discover-models"), ""), f.discover))
+
+	f.models = gapBox(widget.Column)
+	f.models.AddClass("ai-provider-models")
+	modelHead := gapBox(widget.Row)
+	modelHead.AppendAligned(k.label(t.Get("settings-launcher-ai-models"), itemTitle), true, widget.AlignCenter)
+	modelHead.AppendAligned(k.secondaryButton(t.Get("settings-launcher-ai-model-add"), func() { f.addModel(config.LauncherAIModel{}) }), false, widget.AlignCenter)
+	f.Append(rows, false)
+	f.Append(modelHead, false)
+	f.Append(f.models, false)
+
+	defaultRow := widget.NewItemGroup()
+	f.pick = newDropdownPick(k, []string{t.Get("settings-launcher-ai-default-model-first")}, 0)
+	f.pick.SetAccessibleName(t.Get("settings-launcher-ai-default-model"))
+	f.pick.OnSelect = func(i int) {
+		items := f.pick.Items()
+		if i <= 0 || i >= len(items) {
+			f.defaultM = ""
+		} else {
+			f.defaultM = items[i]
+		}
+	}
+	defaultRow.Append(dialogField(k.row(t.Get("settings-launcher-ai-default-model"), ""), f.pick))
+	f.Append(defaultRow, false)
+
+	recent := ""
+	if p != nil {
+		recent = strings.Join(p.RecentModels, ", ")
+	}
+	f.recent = text("settings-launcher-ai-recent-models", recent)
+
+	timeout := ""
+	if p != nil && p.TimeoutSeconds > 0 {
+		timeout = strconv.FormatUint(uint64(p.TimeoutSeconds), 10)
+	}
+	f.timeout = text("settings-launcher-ai-timeout", timeout)
+	f.timeout.SetPlaceholder("60")
+
+	key := k.passwordEntry("settings-launcher-ai-api-key")
+	if editing != "" {
+		key.SetPlaceholder(t.Get("settings-launcher-ai-api-key-kept"))
+	}
+	rows2 := widget.NewItemGroup()
+	rows2.Append(dialogField(k.row(t.Get("settings-launcher-ai-api-key"), ""), key).withTrailing(k.revealButton(key)))
+	f.key = key
+	f.Append(rows2, false)
+
+	f.testBtn = k.secondaryButton(t.Get("settings-launcher-ai-test"), f.test)
+	actions := gapBox(widget.Row)
+	actions.AppendAligned(f.testBtn, false, widget.AlignCenter)
+	f.Append(actions, false)
+	f.messages = k.inlineState()
+	f.Append(f.messages, false)
+
+	if p != nil {
+		f.defaultM = p.DefaultModel
+		for _, m := range p.Models {
+			f.appendModel(m)
+		}
+	}
+	f.syncDefaultChoices()
+	return f
+}
+
+func (f *aiProviderForm) forgetKey() { f.key.SetText("") }
+
+func (f *aiProviderForm) appendModel(m config.LauncherAIModel) {
+	t := locale.T()
+	e := &aiModelEntry{id: f.k.entry(), context: f.k.entry(), capabilities: f.k.entry()}
+	e.id.SetAccessibleName(t.Get("settings-launcher-ai-model-id"))
+	e.id.SetPlaceholder(t.Get("settings-launcher-ai-model-id"))
+	e.id.SetText(m.ID)
+	e.id.OnChanged = func(string) { f.syncDefaultChoices() }
+	e.context.SetAccessibleName(t.Get("settings-launcher-ai-model-context-limit"))
+	e.context.SetPlaceholder(t.Get("settings-launcher-ai-model-context-limit"))
+	if m.ContextLimit > 0 {
+		e.context.SetText(strconv.FormatUint(uint64(m.ContextLimit), 10))
+	}
+	e.capabilities.SetAccessibleName(t.Get("settings-launcher-ai-model-capabilities"))
+	e.capabilities.SetPlaceholder(t.Get("settings-launcher-ai-model-capabilities"))
+	e.capabilities.SetText(strings.Join(m.Capabilities, ", "))
+	row := gapBox(widget.Column)
+	e.row = row
+	row.AddClass("ai-provider-model")
+	fields := widget.NewItemGroup()
+	fields.Append(dialogField(f.k.row(t.Get("settings-launcher-ai-model-id"), ""), e.id))
+	fields.Append(dialogField(f.k.row(t.Get("settings-launcher-ai-model-context-limit"), ""), e.context))
+	fields.Append(dialogField(f.k.row(t.Get("settings-launcher-ai-model-capabilities"), ""), e.capabilities))
+	row.Append(fields, false)
+	row.AppendAligned(f.k.removeButton("settings-launcher-ai-model-remove", func() { f.removeModel(e) }), false, widget.AlignEnd)
+	f.entries = append(f.entries, e)
+	f.models.Append(row, false)
+}
+
+func (f *aiProviderForm) addModel(m config.LauncherAIModel) {
+	f.appendModel(m)
+	f.syncDefaultChoices()
+}
+
+func (f *aiProviderForm) removeModel(target *aiModelEntry) {
+	i := slices.Index(f.entries, target)
+	if i < 0 {
+		return
+	}
+	f.entries = slices.Delete(f.entries, i, i+1)
+	f.models.Remove(target.row)
+	f.syncDefaultChoices()
+}
+
+func (f *aiProviderForm) syncDefaultChoices() {
+	labels := []string{locale.T().Get("settings-launcher-ai-default-model-first")}
+	for _, e := range f.entries {
+		if id := strings.TrimSpace(e.id.Text()); id != "" {
+			labels = append(labels, id)
+		}
+	}
+	selected := 0
+	if f.defaultM != "" {
+		if i := slices.Index(labels, f.defaultM); i >= 0 {
+			selected = i
+		}
+	}
+	f.pick.setLabels(labels, selected)
+}
+
+func (f *aiProviderForm) mergeModels(ids []string) {
+	known := map[string]bool{}
+	for _, e := range f.entries {
+		known[strings.TrimSpace(e.id.Text())] = true
+	}
+	changed := false
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || known[id] {
+			continue
+		}
+		known[id] = true
+		f.appendModel(config.LauncherAIModel{ID: id})
+		changed = true
+	}
+	if changed {
+		f.syncDefaultChoices()
+	}
+}
+
+func (f *aiProviderForm) kindValue() config.LauncherProviderType {
+	i := f.kind.Selected()
+	if i < 0 || i >= len(f.kinds) {
+		return config.ProviderAnthropic
+	}
+	return f.kinds[i]
+}
+
+func (f *aiProviderForm) collectModels() ([]config.LauncherAIModel, formProblem, error) {
+	out := make([]config.LauncherAIModel, 0, len(f.entries))
+	for _, e := range f.entries {
+		id := strings.TrimSpace(e.id.Text())
+		contextText := strings.TrimSpace(e.context.Text())
+		var contextLimit uint32
+		if contextText != "" {
+			n, err := strconv.ParseUint(contextText, 10, 32)
+			if err != nil {
+				return nil, "settings-launcher-ai-bad-context", fmt.Errorf("model %q: context limit %q is not a whole number", id, contextText)
+			}
+			contextLimit = uint32(n)
+		}
+		var caps []string
+		for _, c := range strings.Split(e.capabilities.Text(), ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				caps = append(caps, c)
+			}
+		}
+		out = append(out, config.LauncherAIModel{ID: id, ContextLimit: contextLimit, Capabilities: caps})
+	}
+	return out, "", nil
+}
+
+func (f *aiProviderForm) input() (string, config.LauncherAIProvider, formProblem, error) {
+	id := strings.TrimSpace(f.id.Text())
+	if id == "" {
+		return "", config.LauncherAIProvider{}, "settings-launcher-ai-provider-no-id", nil
+	}
+	headers, err := parseAIHeaders(f.headers.Text())
+	if err != nil {
+		return "", config.LauncherAIProvider{}, "settings-launcher-ai-bad-headers", err
+	}
+	models, problem, err := f.collectModels()
+	if problem != "" {
+		return "", config.LauncherAIProvider{}, problem, err
+	}
+	var timeout uint32
+	if s := strings.TrimSpace(f.timeout.Text()); s != "" {
+		n, err := strconv.ParseUint(s, 10, 32)
+		if err != nil {
+			return "", config.LauncherAIProvider{}, "settings-launcher-ai-bad-timeout", fmt.Errorf("timeout %q is not a whole number of seconds", s)
+		}
+		timeout = uint32(n)
+	}
+	var recent []string
+	for _, r := range strings.Split(f.recent.Text(), ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			recent = append(recent, r)
+		}
+	}
+	p := config.LauncherAIProvider{
+		Type:           f.kindValue(),
+		BaseURL:        strings.TrimSpace(f.baseURL.Text()),
+		Headers:        headers,
+		DiscoverModels: f.discover.On(),
+		Models:         models,
+		DefaultModel:   f.defaultM,
+		RecentModels:   recent,
+		TimeoutSeconds: timeout,
+	}
+	if err := p.Validate(id); err != nil {
+		return "", config.LauncherAIProvider{}, "settings-launcher-ai-provider-invalid", err
+	}
+	return id, p, "", nil
+}
+
+func (f *aiProviderForm) showProblem(problem formProblem, err error) {
+	t := locale.T()
+	if problem != "" {
+		f.messages.Error(t.Get(string(problem)), err, nil)
+		return
+	}
+	f.messages.Error(t.Get("settings-launcher-ai-provider-invalid"), err, nil)
+}
+
+func (f *aiProviderForm) test() {
+	if f.busy {
+		return
+	}
+	id, p, problem, err := f.input()
+	if problem != "" || err != nil {
+		f.showProblem(problem, err)
+		return
+	}
+	t := locale.T()
+	f.busy = true
+	f.testBtn.SetEnabled(false)
+	f.messages.Loading(t.Get("settings-launcher-ai-testing"))
+	timeout := f.k.aiProviderTimeout(p)
+	async(f.k, func() aiModelsResult {
+		models, err := fetchAIProviderModels(context.Background(), f.k, id, p, timeout)
+		return aiModelsResult{models: models, err: err}
+	}, func(r aiModelsResult) {
+		f.busy = false
+		f.testBtn.SetEnabled(true)
+		if r.err != nil {
+			f.messages.Error(t.Get("settings-launcher-ai-test-failed"), r.err, nil)
+			return
+		}
+		f.messages.Empty("", t.Get("settings-launcher-ai-test-ok", i18n.Int("count", int64(len(r.models)))))
+		if p.DiscoverModels {
+			f.mergeModels(r.models)
+		}
+	})
+}
+
+func (f *aiProviderForm) submit(closeDialog func()) {
+	if f.busy {
+		return
+	}
+	id, p, problem, err := f.input()
+	if problem != "" || err != nil {
+		f.showProblem(problem, err)
+		return
+	}
+	t := locale.T()
+	key := []byte(f.key.Text())
+	if len(key) == 0 {
+		if err := f.owner.commitProvider(f.editing, id, p, closeDialog); err != nil {
+			f.messages.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
+		}
+		return
+	}
+	f.busy = true
+	f.testBtn.SetEnabled(false)
+	f.messages.Loading(t.Get("settings-launcher-ai-saving"))
+	async(f.k, func() error {
+		defer clear(key)
+		return f.k.storeAIProviderKey(id, key)
+	}, func(err error) {
+		f.busy = false
+		f.testBtn.SetEnabled(true)
+		if err != nil {
+			f.messages.Error(t.Get("settings-launcher-ai-key-save-failed"), err, nil)
+			return
+		}
+		f.key.SetText("")
+		if err := f.owner.commitProvider(f.editing, id, p, closeDialog); err != nil {
+			f.messages.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
+			return
+		}
+		f.messages.Clear()
+	})
+}
+
+// parseAIHeaders reads "Name: value" lines.
+func parseAIHeaders(text string) (map[string]string, error) {
+	out := map[string]string{}
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	line := 0
+	for scanner.Scan() {
+		line++
+		raw := strings.TrimSpace(scanner.Text())
+		if raw == "" || strings.HasPrefix(raw, "#") {
+			continue
+		}
+		name, value, ok := strings.Cut(raw, ":")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" {
+			return nil, fmt.Errorf("line %d: expected Name: value", line)
+		}
+		out[name] = strings.TrimSpace(value)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// formatAIHeaders writes headers sorted, one "Name: value" a line.
+func formatAIHeaders(headers map[string]string) string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		b.WriteString(name)
+		b.WriteString(": ")
+		b.WriteString(headers[name])
+		b.WriteByte('\n')
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func (k *kit) storeAIProviderKey(id string, key []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), aiProviderKeyInputTimeout)
+	defer cancel()
+	c, release, err := k.keyring(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return c.Store(ctx, config.AIProviderKeyLabel(id), config.AIProviderKeyAttributes(id), key)
+}
+
+func (k *kit) deleteAIProviderKey(id string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), aiProviderKeyInputTimeout)
+	defer cancel()
+	c, release, err := k.keyring(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return c.Delete(ctx, config.AIProviderKeyAttributes(id))
+}
+
+// fetchAIProviderModels asks the provider for its model list, testing its
+// address, headers and Secret Service API key. It never includes the key in
+// an error.
+func fetchAIProviderModels(ctx context.Context, k *kit, id string, p config.LauncherAIProvider, timeout time.Duration) ([]string, error) {
+	if p.Type != config.ProviderAnthropic && p.Type != config.ProviderOpenAI && p.Type != config.ProviderOpenAICompat && p.Type != config.ProviderOllama {
+		return nil, fmt.Errorf("provider %q: unknown type %q", id, p.Type)
+	}
+	base := strings.TrimRight(p.BaseURLOrDefault(), "/")
+	if base == "" {
+		return nil, fmt.Errorf("provider %q: no base URL configured", id)
+	}
+	var target string
+	switch p.Type {
+	case config.ProviderAnthropic:
+		target = base + "/v1/models"
+	case config.ProviderOpenAI, config.ProviderOpenAICompat:
+		target = base + "/models"
+	case config.ProviderOllama:
+		target = base + "/api/tags"
+	}
+	if timeout <= 0 {
+		timeout = aiProviderTestTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var key string
+	if p.Type != config.ProviderOllama {
+		kr, release, err := k.keyring(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("provider %q: cannot open the Secret Service: %w", id, err)
+		}
+		key, err = config.LookupAIProviderKey(ctx, kr, id)
+		release()
+		if err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	for name, value := range p.Headers {
+		req.Header.Set(name, value)
+	}
+	switch p.Type {
+	case config.ProviderAnthropic:
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2023-06-01")
+	case config.ProviderOpenAI, config.ProviderOpenAICompat:
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, aiProviderMaxReplyBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg := strings.TrimSpace(string(body))
+		if msg == "" {
+			msg = http.StatusText(resp.StatusCode)
+		}
+		return nil, fmt.Errorf("provider %q answered %d: %s", id, resp.StatusCode, msg)
+	}
+	var ids []string
+	switch p.Type {
+	case config.ProviderAnthropic, config.ProviderOpenAI, config.ProviderOpenAICompat:
+		var parsed struct {
+			Data []struct {
+				ID string `json:"id"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("provider %q: read the model list: %w", id, err)
+		}
+		for _, m := range parsed.Data {
+			ids = append(ids, m.ID)
+		}
+	case config.ProviderOllama:
+		var parsed struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&parsed); err != nil {
+			return nil, fmt.Errorf("provider %q: read the model list: %w", id, err)
+		}
+		for _, m := range parsed.Models {
+			ids = append(ids, m.Name)
+		}
+	}
+	out := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
