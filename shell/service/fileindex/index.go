@@ -41,6 +41,35 @@ type Config struct {
 	RecentPath string
 	// Max caps the entries; 0 is DefaultMax.
 	Max int
+	// Touched, when set, hears on the index's goroutine what each update
+	// read after its Snapshot was published, a file written in place
+	// counting as a change of its directory: the whole tree after the
+	// first walk and after events were lost, else the directories that
+	// changed. It must not block.
+	Touched func(Touched)
+}
+
+// Touched is what one update of the index read: every directory (All),
+// or Dirs.
+type Touched struct {
+	Dirs []string
+	All  bool
+}
+
+// mask is the events the index watches for: names changing, and with
+// Touched files written in place.
+func (c Config) mask() uint32 {
+	if c.Touched == nil {
+		return watchedChanges
+	}
+	return watchedChanges | unix.IN_CLOSE_WRITE
+}
+
+// touched tells Touched, when set, of what an update read.
+func (c Config) touched(t Touched) {
+	if c.Touched != nil {
+		c.Touched(t)
+	}
 }
 
 // File is one indexed name.
@@ -111,7 +140,7 @@ func open(cfg Config, d disk) (*Index, error) {
 	if cfg.Max <= 0 {
 		cfg.Max = DefaultMax
 	}
-	w, err := fswatch.New(watchedChanges, fswatch.Flat)
+	w, err := fswatch.New(cfg.mask(), fswatch.Flat)
 	if err != nil {
 		return nil, fmt.Errorf("fileindex: watch %v: %w", cfg.Roots, err)
 	}
@@ -156,6 +185,7 @@ func (ix *Index) run(ctx context.Context, t *tree) {
 		return
 	}
 	ix.publish(t.snapshot())
+	t.cfg.touched(Touched{All: true})
 	timer := time.NewTimer(0)
 	<-timer.C
 	pending := false
@@ -174,9 +204,11 @@ func (ix *Index) run(ctx context.Context, t *tree) {
 			}
 		case <-timer.C:
 			pending = false
-			if t.update(ctx, ix.watcher.Take()) {
+			b := ix.watcher.Take()
+			if t.update(ctx, b) {
 				ix.publish(t.snapshot())
 			}
+			t.cfg.touched(Touched{Dirs: b.Dirs, All: b.Rescan})
 		}
 	}
 }

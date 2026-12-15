@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/waittest"
+	"golang.org/x/sys/unix"
 )
 
 func touch(t *testing.T, root string, paths ...string) {
@@ -465,5 +466,46 @@ func TestANewerQueryCancelsASearch(t *testing.T) {
 	cancel()
 	if hits, err := Search(ctx, s, ParseQuery("txt", 0), 10); !errors.Is(err, context.Canceled) || hits != nil {
 		t.Errorf("a cancelled search = %v, %v; want context.Canceled and no hits", hits, err)
+	}
+}
+
+// touches collects what an index's Touched hears.
+type touches struct {
+	mu  sync.Mutex
+	got []Touched
+}
+
+func (r *touches) hear(t Touched) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.got = append(r.got, t)
+}
+
+func (r *touches) heard(want func(Touched) bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(r.got, want)
+}
+
+func TestTouchedHearsTheFirstWalkAndAFileWrittenInPlace(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "sub/notes.txt")
+	r := &touches{}
+	openIndex(t, Config{Roots: []string{root}, Touched: r.hear})
+	waittest.Until(t, func() bool { return r.heard(func(t Touched) bool { return t.All }) }, "the whole tree after the first walk")
+	if err := os.WriteFile(filepath.Join(root, "sub", "notes.txt"), []byte("rewritten in place"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool {
+		return r.heard(func(t Touched) bool { return slices.Contains(t.Dirs, filepath.Join(root, "sub")) })
+	}, "the directory of the file written")
+}
+
+func TestWithoutTouchedAWriteInPlaceIsNoChange(t *testing.T) {
+	if got := (Config{}).mask(); got&unix.IN_CLOSE_WRITE != 0 {
+		t.Errorf("an index nothing listens to watches writes: mask %#x", got)
+	}
+	if got := (Config{Touched: func(Touched) {}}).mask(); got&unix.IN_CLOSE_WRITE == 0 || got&watchedChanges != watchedChanges {
+		t.Errorf("an index Touched listens to misses writes or names: mask %#x", got)
 	}
 }
