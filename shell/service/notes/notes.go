@@ -160,6 +160,33 @@ func (s *Store) Create(text string) (Note, error) {
 	}
 }
 
+// Write replaces the text of the note at path with text, atomically;
+// ErrGone when it is no longer there, so a note deleted elsewhere is not
+// made again.
+func (s *Store) Write(path, text string) error {
+	name, err := s.name(path)
+	if err != nil {
+		return fmt.Errorf("write the note: %w", err)
+	}
+	root, err := os.OpenRoot(s.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("write the note %s: %w", path, ErrGone)
+	}
+	if err != nil {
+		return fmt.Errorf("write the note %s: %w", path, err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("write the note %s: %w", path, ErrGone)
+	} else if err != nil {
+		return fmt.Errorf("write the note %s: %w", path, err)
+	}
+	if err := atomicfile.WriteFile(path, []byte(text), filePerm); err != nil {
+		return fmt.Errorf("write the note %s: %w", path, err)
+	}
+	return nil
+}
+
 // Delete removes the note at path; ErrGone when it is no longer there.
 func (s *Store) Delete(path string) error {
 	name, err := s.name(path)

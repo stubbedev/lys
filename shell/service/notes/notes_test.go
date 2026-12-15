@@ -104,6 +104,37 @@ func TestANoteGoneIsSaidSo(t *testing.T) {
 	if _, err := s.Read(n.Path); !errors.Is(err, ErrGone) {
 		t.Errorf("reading it: %v, want ErrGone", err)
 	}
+	if err := s.Write(n.Path, "back again"); !errors.Is(err, ErrGone) {
+		t.Errorf("writing it: %v, want ErrGone", err)
+	}
+	if _, err := os.Stat(n.Path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("writing a note gone made it again: %v", err)
+	}
+}
+
+func TestWriteReplacesTheNotesTextInPlace(t *testing.T) {
+	s := newStore(t)
+	n, err := s.Create("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(n.Path, "# Second\n\n- [ ] item"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Read(n.Path)
+	if err != nil || got.Text != "# Second\n\n- [ ] item" || got.Title != "Second" {
+		t.Errorf("after Write read %+v, %v", got, err)
+	}
+	if err := s.Write(n.Path, ""); err != nil {
+		t.Errorf("emptying the note: %v", err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].Text != "" {
+		t.Errorf("after emptying it the notes are %+v, %v", list, err)
+	}
+	entries, err := os.ReadDir(s.Dir())
+	if err != nil || len(entries) != 1 {
+		t.Errorf("the directory holds %v, %v; a write leaves no file behind", entries, err)
+	}
 }
 
 func TestAPathOutsideTheNotesIsRefused(t *testing.T) {
@@ -121,6 +152,9 @@ func TestAPathOutsideTheNotesIsRefused(t *testing.T) {
 		}
 		if err := s.Delete(path); !errors.Is(err, ErrNotANote) {
 			t.Errorf("deleting %s: %v, want ErrNotANote", path, err)
+		}
+		if err := s.Write(path, "overwritten"); !errors.Is(err, ErrNotANote) {
+			t.Errorf("writing %s: %v, want ErrNotANote", path, err)
 		}
 	}
 	if _, err := os.Stat(outside); err != nil {
