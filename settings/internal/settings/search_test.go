@@ -255,9 +255,20 @@ func TestEveryLauncherSearchKeyHasALabelledRow(t *testing.T) {
 }
 
 var unlistedShellKeys = map[string]string{
-	"imports":                    "which files the config is assembled from, edited in the file itself",
-	"launcher.search.aliases":    "set from a launcher row's actions panel, where the row is chosen rather than named",
-	"launcher.search.favourites": "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
+	"imports":                            "which files the config is assembled from, edited in the file itself",
+	"launcher.search.aliases":            "set from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.favourites":         "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.ai.provider":        "the AI providers and commands are edited in the config file; a Settings page is tracked in #970",
+	"launcher.search.ai.providers":       "the AI providers and commands are edited in the config file; a Settings page is tracked in #970",
+	"launcher.search.ai.commands":        "the AI providers and commands are edited in the config file; a Settings page is tracked in #970",
+	"launcher.search.ai.timeout-seconds": "the AI providers and commands are edited in the config file; a Settings page is tracked in #970",
+	"mcp.deny.groups":                    "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.deny.tools":                     "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.mail.accounts.deny":             "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.mail.folders.deny":              "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.files.paths.deny":               "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.apps.deny":                      "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
+	"mcp.confirm":                        "the MCP access policy is edited in the config file; a Settings page is tracked in #969",
 }
 
 func shellRowPaths() map[string]bool {
