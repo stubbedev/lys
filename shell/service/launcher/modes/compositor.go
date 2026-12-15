@@ -143,6 +143,7 @@ type Compositor struct {
 	Keybindings KeybindingBackend
 	Commands    CommandBackend
 	Layouts     LayoutBackend
+	Positions   WindowPlacer
 }
 
 // CompositorOn is what the launcher asks of the compositor k.
@@ -153,5 +154,6 @@ func CompositorOn(k compositor.Kind) Compositor {
 	c.Keybindings, _ = w.(KeybindingBackend)
 	c.Commands, _ = w.(CommandBackend)
 	c.Layouts, _ = w.(LayoutBackend)
+	c.Positions, _ = w.(WindowPlacer)
 	return c
 }

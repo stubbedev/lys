@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
@@ -141,4 +142,61 @@ func (lysWMBackend) RunCommand(_ context.Context, c CompositorCommand) error {
 		}
 	}
 	return fmt.Errorf("lys-wm: no command %d", c)
+}
+
+// lysWMPosition is a position lys-wm offers and the actions putting the
+// focused window there: floating, and tiled where the layout has a move
+// of its own ("" places it floating as well).
+type lysWMPosition struct {
+	position        WindowPosition
+	floating, tiled string
+}
+
+// lysWMPositions are the positions lys-wm offers, in order.
+var lysWMPositions = []lysWMPosition{
+	{PositionLeftHalf, "place left", "move left"},
+	{PositionRightHalf, "place right", "move right"},
+	{PositionTopHalf, "place top", "move up"},
+	{PositionBottomHalf, "place bottom", "move down"},
+	{PositionTopLeftQuarter, "place topleft", ""},
+	{PositionTopRightQuarter, "place topright", ""},
+	{PositionBottomLeftQuarter, "place bottomleft", ""},
+	{PositionBottomRightQuarter, "place bottomright", ""},
+	{PositionLeftThird, "place leftthird", ""},
+	{PositionCenterThird, "place centerthird", ""},
+	{PositionRightThird, "place rightthird", ""},
+	{PositionLeftTwoThirds, "place lefttwothirds", ""},
+	{PositionRightTwoThirds, "place righttwothirds", ""},
+	{PositionCenter, "place center", "center"},
+	{PositionAlmostMaximize, "place almostfill", "maximize on"},
+	{PositionMaximize, "place fill", "maximize on"},
+	{PositionNextDisplay, "movetooutput next", "movetooutput next"},
+	{PositionRestore, "place restore", "place restore"},
+}
+
+func (lysWMBackend) Positions() []WindowPosition {
+	out := make([]WindowPosition, len(lysWMPositions))
+	for i, p := range lysWMPositions {
+		out[i] = p.position
+	}
+	return out
+}
+
+func (lysWMBackend) PlaceFocused(_ context.Context, p WindowPosition) error {
+	i := slices.IndexFunc(lysWMPositions, func(known lysWMPosition) bool { return known.position == p })
+	if i < 0 {
+		return fmt.Errorf("lys-wm: no position %d", p)
+	}
+	active, ok, err := lyswm.ActiveWindow()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNoFocusedWindow
+	}
+	action := lysWMPositions[i].floating
+	if tiled := lysWMPositions[i].tiled; !active.Floating && tiled != "" {
+		action = tiled
+	}
+	return lyswm.Dispatch(action)
 }

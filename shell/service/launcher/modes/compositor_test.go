@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -21,13 +22,14 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 		kind                                compositor.Kind
 		windows, workspaces, binds, actions bool
 		moves, floats, minimizes, layouts   bool
+		positions                           bool
 	}{
-		{compositor.LysWM, true, true, true, true, true, true, true, false},
-		{compositor.Hyprland, true, true, true, false, true, true, false, true},
-		{compositor.Sway, true, true, false, false, true, true, false, true},
-		{compositor.Niri, true, true, false, false, true, true, false, true},
-		{compositor.Mango, true, false, false, false, false, false, false, false},
-		{compositor.Unknown, false, false, false, false, false, false, false, false},
+		{compositor.LysWM, true, true, true, true, true, true, true, false, true},
+		{compositor.Hyprland, true, true, true, false, true, true, false, true, false},
+		{compositor.Sway, true, true, false, false, true, true, false, true, false},
+		{compositor.Niri, true, true, false, false, true, true, false, true, false},
+		{compositor.Mango, true, false, false, false, false, false, false, false, false},
+		{compositor.Unknown, false, false, false, false, false, false, false, false, false},
 	} {
 		c := CompositorOn(tc.kind)
 		_, moves := c.Windows.(WindowWorkspaceMover)
@@ -35,8 +37,8 @@ func TestEachCompositorOffersWhatItsIPCCanDo(t *testing.T) {
 		_, floats := c.Windows.(WindowFloatToggler)
 		_, fullscreens := c.Windows.(WindowFullscreenToggler)
 		_, minimizes := c.Windows.(WindowMinimizer)
-		got := []bool{c.Windows != nil, c.Workspaces != nil, c.Keybindings != nil, c.Commands != nil, moves && outputs, floats && fullscreens, minimizes, c.Layouts != nil}
-		want := []bool{tc.windows, tc.workspaces, tc.binds, tc.actions, tc.moves, tc.floats, tc.minimizes, tc.layouts}
+		got := []bool{c.Windows != nil, c.Workspaces != nil, c.Keybindings != nil, c.Commands != nil, moves && outputs, floats && fullscreens, minimizes, c.Layouts != nil, c.Positions != nil}
+		want := []bool{tc.windows, tc.workspaces, tc.binds, tc.actions, tc.moves, tc.floats, tc.minimizes, tc.layouts, tc.positions}
 		if !slices.Equal(got, want) {
 			t.Errorf("%v offers %v, want %v", tc.kind, got, want)
 		}
@@ -125,6 +127,50 @@ func TestLysWMWindowActionsAndCommands(t *testing.T) {
 	if got := b.Commands(); len(got) != len(lysWMCommands) || got[0] != CommandOverview {
 		t.Errorf("commands %v", got)
 	}
+}
+
+func TestLysWMPlacesAFloatingWindowAndMovesATiledOneInItsLayout(t *testing.T) {
+	f := lyswmtest.Start(t)
+	b := lysWMBackend{}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		floating bool
+		position WindowPosition
+		want     string
+	}{
+		{true, PositionLeftHalf, "place left"},
+		{false, PositionLeftHalf, "move left"},
+		{true, PositionLeftThird, "place leftthird"},
+		{false, PositionRightTwoThirds, "place righttwothirds"},
+		{true, PositionAlmostMaximize, "place almostfill"},
+		{false, PositionAlmostMaximize, "maximize on"},
+		{false, PositionCenter, "center"},
+		{true, PositionNextDisplay, "movetooutput next"},
+		{false, PositionRestore, "place restore"},
+	} {
+		f.Result("activewindow", fmt.Sprintf(`{"id":2,"app_id":"foot","floating":%t,"focused":true}`, tc.floating))
+		if err := b.PlaceFocused(ctx, tc.position); err != nil {
+			t.Fatal(err)
+		}
+		f.ExpectDispatch(t, tc.want)
+	}
+	if got := b.Positions(); len(got) != len(lysWMPositions) || got[0] != PositionLeftHalf {
+		t.Errorf("positions %v", got)
+	}
+}
+
+func TestLysWMPlacesNothingWithoutAFocusedWindowOrAKnownPosition(t *testing.T) {
+	f := lyswmtest.Start(t)
+	b := lysWMBackend{}
+	ctx := context.Background()
+	f.Result("activewindow", `null`)
+	if err := b.PlaceFocused(ctx, PositionLeftHalf); !errors.Is(err, ErrNoFocusedWindow) {
+		t.Errorf("placing with no window focused: %v, want ErrNoFocusedWindow", err)
+	}
+	if err := b.PlaceFocused(ctx, WindowPosition(200)); err == nil {
+		t.Error("a position lys-wm does not offer was placed")
+	}
+	f.ExpectNoDispatch(t)
 }
 
 func TestLysWMListsWorkspacesBindsAndMinimizedWindows(t *testing.T) {
