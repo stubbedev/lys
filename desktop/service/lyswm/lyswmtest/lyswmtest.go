@@ -34,6 +34,7 @@ type WM struct {
 	holds    map[string]chan struct{}
 
 	dispatched chan string
+	layouts    chan wmipc.WorkspaceLayout
 	watching   chan struct{}
 	Events     chan string
 	capture    *captureFake
@@ -54,6 +55,7 @@ func Start(t *testing.T) *WM {
 		answers:    map[string]string{},
 		holds:      map[string]chan struct{}{},
 		dispatched: make(chan string, 16),
+		layouts:    make(chan wmipc.WorkspaceLayout, 16),
 		watching:   make(chan struct{}, 16),
 		Events:     make(chan string, 16),
 	}
@@ -66,11 +68,14 @@ func Start(t *testing.T) *WM {
 		"locks":         `{"caps":false,"num":false,"scroll":false}`,
 		"reducedmotion": `false`,
 		"binds":         `[]`,
+
+		string(wmipc.KindWorkspaceLayouts): `[]`,
 	} {
 		w.Result(request, result)
 	}
 	w.KeyboardLayouts(t, wmipc.KeyboardLayouts{Names: []string{"English (US)"}})
 	w.Answer("dispatch", ack)
+	w.Answer(string(wmipc.KindSetWorkspaceLayout), ack)
 	w.Answer("watch", ack)
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
@@ -115,6 +120,36 @@ func (w *WM) Outputs(t *testing.T, outputs []wmipc.Output) {
 		t.Fatalf("lyswmtest: encode the outputs %+v: %v", outputs, err)
 	}
 	w.Result(string(wmipc.KindOutputs), string(line))
+}
+
+// WorkspaceLayouts answers the workspacelayouts query with layouts.
+func (w *WM) WorkspaceLayouts(t *testing.T, layouts []wmipc.WorkspaceLayout) {
+	t.Helper()
+	line, err := json.Marshal(layouts)
+	if err != nil {
+		t.Fatalf("lyswmtest: encode the workspace layouts %+v: %v", layouts, err)
+	}
+	w.Result(string(wmipc.KindWorkspaceLayouts), string(line))
+}
+
+// ExpectWorkspaceLayout waits for the next setworkspacelayout request
+// and returns the layout it sent.
+func (w *WM) ExpectWorkspaceLayout(t *testing.T) wmipc.WorkspaceLayout {
+	t.Helper()
+	return waittest.For(t, w.layouts, "a setworkspacelayout request")
+}
+
+// Open streams the open event of win to a watch connection.
+func (w *WM) Open(t *testing.T, win wmipc.Window) {
+	t.Helper()
+	line, err := json.Marshal(struct {
+		Event  wmipc.EventKind `json:"event"`
+		Window wmipc.Window    `json:"window"`
+	}{wmipc.EventOpen, win})
+	if err != nil {
+		t.Fatalf("lyswmtest: encode the open event of %+v: %v", win, err)
+	}
+	w.Events <- string(line)
 }
 
 // Reject answers a request with err, as lys-wm refusing it does.
@@ -162,9 +197,10 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 		return
 	}
 	var req struct {
-		Request string   `json:"request"`
-		Action  string   `json:"action"`
-		Actions []string `json:"actions"`
+		Request         string                 `json:"request"`
+		Action          string                 `json:"action"`
+		Actions         []string               `json:"actions"`
+		WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout"`
 	}
 	if err := json.Unmarshal(line, &req); err != nil {
 		return
@@ -190,6 +226,9 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 				w.dispatched <- action
 			}
 		}
+	}
+	if req.WorkspaceLayout != nil {
+		w.layouts <- *req.WorkspaceLayout
 	}
 	if _, err := conn.Write([]byte(answer + "\n")); err != nil {
 		return

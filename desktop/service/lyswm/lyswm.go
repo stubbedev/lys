@@ -48,6 +48,8 @@ type request struct {
 	Name    string      `json:"name,omitempty"`
 	Mode    *wmipc.Mode `json:"mode,omitempty"`
 	Scale   float64     `json:"scale,omitempty"`
+
+	WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout,omitempty"`
 }
 
 func open(req request) (net.Conn, *bufio.Reader, error) {
@@ -448,9 +450,21 @@ func OffersVirtualOutputs() (bool, error) {
 // dispatchOutputChange runs an action that changes the outputs, telling
 // a refusal for leaving no output lit apart as wmipc.ErrNoOutputLit.
 func dispatchOutputChange(action string) error {
-	err := Dispatch(action)
-	if rejected, ok := errors.AsType[*RejectedError](err); ok && strings.Contains(rejected.Message, wmipc.ErrNoOutputLit.Error()) {
-		return fmt.Errorf("%w: %w", wmipc.ErrNoOutputLit, err)
+	return refusedFor(Dispatch(action), wmipc.ErrNoOutputLit)
+}
+
+// refusedFor tells a refusal apart as the first of reasons whose text
+// lys-wm's answer carries, wrapping err; any other err is returned as it
+// is.
+func refusedFor(err error, reasons ...error) error {
+	rejected, ok := errors.AsType[*RejectedError](err)
+	if !ok {
+		return err
+	}
+	for _, reason := range reasons {
+		if strings.Contains(rejected.Message, reason.Error()) {
+			return fmt.Errorf("%w: %w", reason, err)
+		}
 	}
 	return err
 }
