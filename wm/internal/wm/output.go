@@ -27,9 +27,33 @@ func (d Direction) outputFrom(s State) (string, bool, error) {
 	return name, ok, nil
 }
 
+type OutputNext struct{}
+
+const outputNextName = "next"
+
+func (OutputNext) String() string { return outputNextName }
+
+func (OutputNext) outputFrom(s State) (string, bool, error) {
+	if len(s.outputs) < 2 {
+		return "", false, nil
+	}
+	ordered := slices.Clone(s.outputs)
+	slices.SortStableFunc(ordered, func(a, b Output) int {
+		if a.Area.Min.X != b.Area.Min.X {
+			return a.Area.Min.X - b.Area.Min.X
+		}
+		return a.Area.Min.Y - b.Area.Min.Y
+	})
+	i := slices.IndexFunc(ordered, func(o Output) bool { return o.Name == s.focused })
+	return ordered[(i+1)%len(ordered)].Name, true, nil
+}
+
 func parseOutputTarget(text string) OutputTarget {
 	if d, ok := parseDirection(text); ok {
 		return d
+	}
+	if text == outputNextName {
+		return OutputNext{}
 	}
 	return OutputName(text)
 }

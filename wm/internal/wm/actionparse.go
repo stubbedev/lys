@@ -178,17 +178,17 @@ var Actions = []ActionSpec{
 		parse:   parseMoveToWorkspace,
 	},
 	{
-		Name: "focusoutput", Args: "<left|right|up|down|name>",
+		Name: "focusoutput", Args: "<left|right|up|down|next|name>",
 		Summary: "Focus the neighbouring output in that direction, or the output with that name, and the window focused there.",
 		parse:   outputTargeted(func(o OutputTarget) Action { return FocusOutputAction{Target: o} }),
 	},
 	{
-		Name: "movetooutput", Args: "<left|right|up|down|name>",
-		Summary: "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output.",
+		Name: "movetooutput", Args: "<left|right|up|down|next|name>",
+		Summary: "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output.",
 		parse:   outputTargeted(func(o OutputTarget) Action { return MoveToOutputAction{Target: o} }),
 	},
 	{
-		Name: "moveworkspacetooutput", Args: "<left|right|up|down|name>",
+		Name: "moveworkspacetooutput", Args: "<left|right|up|down|next|name>",
 		Summary: "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area.",
 		parse:   outputTargeted(func(o OutputTarget) Action { return MoveWorkspaceToOutputAction{Target: o} }),
 	},
@@ -442,8 +442,8 @@ var Actions = []ActionSpec{
 		parse:   bare(FloatAction{}),
 	},
 	{
-		Name: "place", Args: "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-		Summary: "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap.",
+		Name: "place", Args: "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+		Summary: "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap.",
 		parse:   parsePlace,
 	},
 	{

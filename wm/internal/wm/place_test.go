@@ -190,3 +190,60 @@ func TestAMinimizedFloatingWindowKeepsItsFloatingRectAndIsNotPlaced(t *testing.T
 		t.Error("a minimized tiled window has a floating rect")
 	}
 }
+
+func TestThirdsAndAlmostFillSplitTheUsableArea(t *testing.T) {
+	for _, tc := range []struct {
+		place Placing
+		want  image.Rectangle
+	}{
+		{PlaceLeftThird, image.Rect(5, 5, 635, 1075)},
+		{PlaceCenterThird, image.Rect(645, 5, 1275, 1075)},
+		{PlaceRightThird, image.Rect(1285, 5, 1915, 1075)},
+		{PlaceLeftTwoThirds, image.Rect(5, 5, 1275, 1075)},
+		{PlaceRightTwoThirds, image.Rect(645, 5, 1915, 1075)},
+		{PlaceAlmostFill, image.Rect(100, 58, 1819, 1021)},
+	} {
+		s := floatingAt(t, image.Rect(100, 100, 300, 300))
+		s = runWith(t, s, "place "+tc.place.String(), placeSettings())
+		if got := rectOf(t, s, 2); got != tc.want {
+			t.Errorf("place %s gave %v, want %v", tc.place, got, tc.want)
+		}
+	}
+}
+
+func TestPlaceThirdOnATiledWindowFloatsItAndRestoreTilesItAgain(t *testing.T) {
+	s := floatingAt(t, image.Rect(100, 100, 300, 300))
+	s = ok(t)(s.FocusWindow(1, Raise))
+	s = runWith(t, s, "place leftthird", placeSettings())
+	if got := rectOf(t, s, 1); got != image.Rect(5, 5, 635, 1075) {
+		t.Fatalf("a tiled window placed on the left third floats at %v", got)
+	}
+	s = runWith(t, s, "place restore", placeSettings())
+	if s.Floats(1) {
+		t.Fatal("restore after placing a tiled window left it floating")
+	}
+}
+
+func TestAnUnknownPlaceIsRefused(t *testing.T) {
+	for _, text := range []string{"place third", "place leftthirds", "place"} {
+		if _, err := ParseAction(text); err == nil {
+			t.Errorf("%q parsed, want it refused", text)
+		}
+	}
+}
+
+func TestMoveToOutputNextCyclesThroughTheOutputsLeftToRight(t *testing.T) {
+	s := twoOutputs(t)
+	s = ok(t)(s.MapWindow(1, Autotile{}))
+	s = run(t, s, "movetooutput next")
+	focusedIs(t, s, "DP-2", 1)
+	s = run(t, s, "movetooutput next")
+	focusedIs(t, s, "DP-1", 1)
+}
+
+func TestMoveToOutputNextWithOneOutputLeavesTheWindow(t *testing.T) {
+	s := ok(t)(State{}.AddOutput("DP-1", left, left))
+	s = ok(t)(s.MapWindow(1, Autotile{}))
+	s = run(t, s, "movetooutput next")
+	focusedIs(t, s, "DP-1", 1)
+}

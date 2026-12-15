@@ -318,17 +318,17 @@
               },
               {
                 "name": "focusoutput",
-                "args": "<left|right|up|down|name>",
+                "args": "<left|right|up|down|next|name>",
                 "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
               },
               {
                 "name": "movetooutput",
-                "args": "<left|right|up|down|name>",
-                "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                "args": "<left|right|up|down|next|name>",
+                "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
               },
               {
                 "name": "moveworkspacetooutput",
-                "args": "<left|right|up|down|name>",
+                "args": "<left|right|up|down|next|name>",
                 "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
               },
               {
@@ -506,8 +506,8 @@
               },
               {
                 "name": "place",
-                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
               },
               {
                 "name": "focusfloating",
@@ -1114,17 +1114,17 @@
                   },
                   {
                     "name": "focusoutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                   },
                   {
                     "name": "movetooutput",
-                    "args": "<left|right|up|down|name>",
-                    "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                    "args": "<left|right|up|down|next|name>",
+                    "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                   },
                   {
                     "name": "moveworkspacetooutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                   },
                   {
@@ -1302,8 +1302,8 @@
                   },
                   {
                     "name": "place",
-                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                   },
                   {
                     "name": "focusfloating",
@@ -1438,17 +1438,17 @@
                   },
                   {
                     "name": "focusoutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                   },
                   {
                     "name": "movetooutput",
-                    "args": "<left|right|up|down|name>",
-                    "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                    "args": "<left|right|up|down|next|name>",
+                    "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                   },
                   {
                     "name": "moveworkspacetooutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                   },
                   {
@@ -1626,8 +1626,8 @@
                   },
                   {
                     "name": "place",
-                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                   },
                   {
                     "name": "focusfloating",
@@ -1762,17 +1762,17 @@
                   },
                   {
                     "name": "focusoutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                   },
                   {
                     "name": "movetooutput",
-                    "args": "<left|right|up|down|name>",
-                    "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                    "args": "<left|right|up|down|next|name>",
+                    "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                   },
                   {
                     "name": "moveworkspacetooutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                   },
                   {
@@ -1950,8 +1950,8 @@
                   },
                   {
                     "name": "place",
-                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                   },
                   {
                     "name": "focusfloating",
@@ -2091,17 +2091,17 @@
                   },
                   {
                     "name": "focusoutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                   },
                   {
                     "name": "movetooutput",
-                    "args": "<left|right|up|down|name>",
-                    "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                    "args": "<left|right|up|down|next|name>",
+                    "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                   },
                   {
                     "name": "moveworkspacetooutput",
-                    "args": "<left|right|up|down|name>",
+                    "args": "<left|right|up|down|next|name>",
                     "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                   },
                   {
@@ -2279,8 +2279,8 @@
                   },
                   {
                     "name": "place",
-                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                    "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                    "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                   },
                   {
                     "name": "focusfloating",
@@ -2462,17 +2462,17 @@
                     },
                     {
                       "name": "focusoutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                     },
                     {
                       "name": "movetooutput",
-                      "args": "<left|right|up|down|name>",
-                      "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                      "args": "<left|right|up|down|next|name>",
+                      "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                     },
                     {
                       "name": "moveworkspacetooutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                     },
                     {
@@ -2650,8 +2650,8 @@
                     },
                     {
                       "name": "place",
-                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                     },
                     {
                       "name": "focusfloating",
@@ -2782,17 +2782,17 @@
                     },
                     {
                       "name": "focusoutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                     },
                     {
                       "name": "movetooutput",
-                      "args": "<left|right|up|down|name>",
-                      "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                      "args": "<left|right|up|down|next|name>",
+                      "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                     },
                     {
                       "name": "moveworkspacetooutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                     },
                     {
@@ -2970,8 +2970,8 @@
                     },
                     {
                       "name": "place",
-                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                     },
                     {
                       "name": "focusfloating",
@@ -3111,17 +3111,17 @@
                     },
                     {
                       "name": "focusoutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                     },
                     {
                       "name": "movetooutput",
-                      "args": "<left|right|up|down|name>",
-                      "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                      "args": "<left|right|up|down|next|name>",
+                      "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                     },
                     {
                       "name": "moveworkspacetooutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                     },
                     {
@@ -3299,8 +3299,8 @@
                     },
                     {
                       "name": "place",
-                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                     },
                     {
                       "name": "focusfloating",
@@ -3431,17 +3431,17 @@
                     },
                     {
                       "name": "focusoutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                     },
                     {
                       "name": "movetooutput",
-                      "args": "<left|right|up|down|name>",
-                      "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                      "args": "<left|right|up|down|next|name>",
+                      "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                     },
                     {
                       "name": "moveworkspacetooutput",
-                      "args": "<left|right|up|down|name>",
+                      "args": "<left|right|up|down|next|name>",
                       "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                     },
                     {
@@ -3619,8 +3619,8 @@
                     },
                     {
                       "name": "place",
-                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                      "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                      "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                     },
                     {
                       "name": "focusfloating",
@@ -4431,17 +4431,17 @@
                               },
                               {
                                 "name": "focusoutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                               },
                               {
                                 "name": "movetooutput",
-                                "args": "<left|right|up|down|name>",
-                                "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                                "args": "<left|right|up|down|next|name>",
+                                "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                               },
                               {
                                 "name": "moveworkspacetooutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                               },
                               {
@@ -4619,8 +4619,8 @@
                               },
                               {
                                 "name": "place",
-                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                               },
                               {
                                 "name": "focusfloating",
@@ -4750,17 +4750,17 @@
                               },
                               {
                                 "name": "focusoutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                               },
                               {
                                 "name": "movetooutput",
-                                "args": "<left|right|up|down|name>",
-                                "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                                "args": "<left|right|up|down|next|name>",
+                                "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                               },
                               {
                                 "name": "moveworkspacetooutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                               },
                               {
@@ -4938,8 +4938,8 @@
                               },
                               {
                                 "name": "place",
-                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                               },
                               {
                                 "name": "focusfloating",
@@ -5069,17 +5069,17 @@
                               },
                               {
                                 "name": "focusoutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                               },
                               {
                                 "name": "movetooutput",
-                                "args": "<left|right|up|down|name>",
-                                "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                                "args": "<left|right|up|down|next|name>",
+                                "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                               },
                               {
                                 "name": "moveworkspacetooutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                               },
                               {
@@ -5257,8 +5257,8 @@
                               },
                               {
                                 "name": "place",
-                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                               },
                               {
                                 "name": "focusfloating",
@@ -5388,17 +5388,17 @@
                               },
                               {
                                 "name": "focusoutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                               },
                               {
                                 "name": "movetooutput",
-                                "args": "<left|right|up|down|name>",
-                                "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                                "args": "<left|right|up|down|next|name>",
+                                "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                               },
                               {
                                 "name": "moveworkspacetooutput",
-                                "args": "<left|right|up|down|name>",
+                                "args": "<left|right|up|down|next|name>",
                                 "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                               },
                               {
@@ -5576,8 +5576,8 @@
                               },
                               {
                                 "name": "place",
-                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                                "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                                "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                               },
                               {
                                 "name": "focusfloating",
@@ -6211,17 +6211,17 @@
                 },
                 {
                   "name": "focusoutput",
-                  "args": "<left|right|up|down|name>",
+                  "args": "<left|right|up|down|next|name>",
                   "summary": "Focus the neighbouring output in that direction, or the output with that name, and the window focused there."
                 },
                 {
                   "name": "movetooutput",
-                  "args": "<left|right|up|down|name>",
-                  "summary": "Move the focused window onto the workspace that output shows and focus it there; a floating window keeps its place relative to the output."
+                  "args": "<left|right|up|down|next|name>",
+                  "summary": "Move the focused window onto the workspace that output shows and focus it there; next is the output after the focused one, left to right, wrapping; a floating window keeps its place relative to the output."
                 },
                 {
                   "name": "moveworkspacetooutput",
-                  "args": "<left|right|up|down|name>",
+                  "args": "<left|right|up|down|next|name>",
                   "summary": "Move the focused workspace with its windows, layout and focus to that output and show it there; floating windows keep their place relative to the output, inside its area."
                 },
                 {
@@ -6399,8 +6399,8 @@
                 },
                 {
                   "name": "place",
-                  "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore>",
-                  "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; restore returns it to where it was, floating or tiled, before the last place or drag snap."
+                  "args": "<left|right|top|bottom|topleft|topright|bottomleft|bottomright|fill|center|restore|leftthird|centerthird|rightthird|lefttwothirds|righttwothirds|almostfill>",
+                  "summary": "Float the focused window onto that half, quarter or the whole usable area, inside the gaps and its size limits, the same rect a drag to that edge snaps to, or centre it; the thirds and two thirds are columns of the usable area split in three, almostfill is nine tenths of it centred; restore returns it to where it was, floating or tiled, before the last place or drag snap."
                 },
                 {
                   "name": "focusfloating",

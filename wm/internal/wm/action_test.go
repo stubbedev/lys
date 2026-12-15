@@ -200,7 +200,7 @@ func TestBadActionsFailPrecisely(t *testing.T) {
 		"movetoworkspace 3 quickly": `unknown option "quickly"`,
 		"workspace m+0":             `unknown workspace "m+0"`,
 		"swapworkspaces DP-1":       "swapworkspaces <output> <output>: takes 2 argument(s), got 1",
-		"focusoutput":               "focusoutput <left|right|up|down|name>: takes 1 argument(s), got 0",
+		"focusoutput":               "focusoutput <left|right|up|down|next|name>: takes 1 argument(s), got 0",
 		"focustab 2 wrap":           `"wrap" after tab 2 is not wrap after prev or next`,
 		"focustab next twice":       `"twice" after "next" is not wrap`,
 		"focustab first":            `"first" is not prev, next or a tab number from 1`,

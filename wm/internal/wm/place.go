@@ -27,18 +27,57 @@ const (
 	PlaceFill
 	PlaceCenter
 	PlaceRestore
+	PlaceLeftThird
+	PlaceCenterThird
+	PlaceRightThird
+	PlaceLeftTwoThirds
+	PlaceRightTwoThirds
+	PlaceAlmostFill
 )
 
 var placings = []string{
 	PlaceLeft: "left", PlaceRight: "right", PlaceTop: "top", PlaceBottom: "bottom",
 	PlaceTopLeft: "topleft", PlaceTopRight: "topright", PlaceBottomLeft: "bottomleft", PlaceBottomRight: "bottomright",
 	PlaceFill: "fill", PlaceCenter: "center", PlaceRestore: "restore",
+	PlaceLeftThird: "leftthird", PlaceCenterThird: "centerthird", PlaceRightThird: "rightthird",
+	PlaceLeftTwoThirds: "lefttwothirds", PlaceRightTwoThirds: "righttwothirds", PlaceAlmostFill: "almostfill",
 }
 
-var placingSides = [...][2]side{
-	PlaceLeft: {sideLow, sideWhole}, PlaceRight: {sideHigh, sideWhole}, PlaceTop: {sideWhole, sideLow}, PlaceBottom: {sideWhole, sideHigh},
-	PlaceTopLeft: {sideLow, sideLow}, PlaceTopRight: {sideHigh, sideLow}, PlaceBottomLeft: {sideLow, sideHigh}, PlaceBottomRight: {sideHigh, sideHigh},
-	PlaceFill: {sideWhole, sideWhole},
+type placingArea func(area image.Rectangle, gaps Gaps) image.Rectangle
+
+func halves(x, y side) placingArea {
+	return func(area image.Rectangle, gaps Gaps) image.Rectangle { return halfRect(area, gaps, x, y) }
+}
+
+func thirds(from, span int) placingArea {
+	return func(area image.Rectangle, gaps Gaps) image.Rectangle { return thirdRect(area, gaps, from, span) }
+}
+
+const almostFillPercent = 90
+
+func almostFill(area image.Rectangle, gaps Gaps) image.Rectangle {
+	r := gaps.Outer.shrink(area)
+	return Centered(r, r.Size().Mul(almostFillPercent).Div(100))
+}
+
+var placingAreas = [...]placingArea{
+	PlaceLeft: halves(sideLow, sideWhole), PlaceRight: halves(sideHigh, sideWhole), PlaceTop: halves(sideWhole, sideLow), PlaceBottom: halves(sideWhole, sideHigh),
+	PlaceTopLeft: halves(sideLow, sideLow), PlaceTopRight: halves(sideHigh, sideLow), PlaceBottomLeft: halves(sideLow, sideHigh), PlaceBottomRight: halves(sideHigh, sideHigh),
+	PlaceFill:      halves(sideWhole, sideWhole),
+	PlaceLeftThird: thirds(0, 1), PlaceCenterThird: thirds(1, 1), PlaceRightThird: thirds(2, 1),
+	PlaceLeftTwoThirds: thirds(0, 2), PlaceRightTwoThirds: thirds(1, 2),
+	PlaceAlmostFill: almostFill,
+}
+
+func thirdRect(area image.Rectangle, gaps Gaps, from, span int) image.Rectangle {
+	r := gaps.Outer.shrink(area)
+	column := (r.Dx() - 2*gaps.Inner) / 3
+	if column <= 0 {
+		return r
+	}
+	r.Min.X += from * (column + gaps.Inner)
+	r.Max.X = r.Min.X + span*column + (span-1)*gaps.Inner
+	return r
 }
 
 func (p Placing) String() string { return enumName(placings, p, "Placing") }
@@ -84,8 +123,7 @@ func (s State) Place(id WindowID, p Placing, settings Settings) (State, error) {
 		}
 		rect = Centered(o.Area, size)
 	} else {
-		sides := placingSides[p]
-		rect = fit.fitRect(halfRect(o.Area, settings.Gaps, sides[0], sides[1]), 0)
+		rect = fit.fitRect(placingAreas[p](o.Area, settings.Gaps), 0)
 	}
 	var next State
 	var err error
