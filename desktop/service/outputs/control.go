@@ -79,7 +79,7 @@ func NewControl(layout Layout, roles Roles) Control {
 // Edit makes edit to the head named name, testing the layout before it
 // applies it; the Undo applies the layout the heads had.
 func (c Control) Edit(v View, name string, edit Edit) (Undo, error) {
-	next, err := Edited(v.Heads, name, edit)
+	next, err := v.Edited(name, edit)
 	if err != nil {
 		return nil, err
 	}
