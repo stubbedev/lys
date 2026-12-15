@@ -14190,6 +14190,7 @@
       "shell/service/launcher/charnames",
       "shell/service/launcher/modes",
       "shell/service/launcher/rowid",
+      "shell/service/layouts",
       "shell/service/mail",
       "shell/service/nightlight",
       "shell/service/notes",
@@ -15329,6 +15330,7 @@
       "shell/service/launcher/rowid",
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
+      "shell/service/layouts",
       "shell/service/lyrics",
       "shell/service/mail",
       "shell/service/mango",
@@ -15361,6 +15363,7 @@
       "shell/shell/launcher",
       "shell/shell/layering",
       "shell/shell/markup",
+      "shell/shell/notewindow",
       "shell/shell/notifyui",
       "shell/shell/osd",
       "shell/shell/popups",
@@ -15911,6 +15914,38 @@
       "runtime",
       "testing",
       "weak"
+    ]
+  },
+  "shell/shell/notewindow": {
+    "imports": [
+      "desktop/i18n",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "lib/render",
+      "lib/wmipc",
+      "shell/service/notes",
+      "ui/app",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "log",
+      "regexp",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "shell/internal/apptest"
+    ],
+    "testExternal": [
+      "os",
+      "path/filepath",
+      "slices",
+      "testing"
     ]
   },
   "shell/shell/notifyui": {
