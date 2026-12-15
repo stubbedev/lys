@@ -2333,6 +2333,34 @@
       "testing"
     ]
   },
+  "desktop/service/outputs": {
+    "imports": [
+      "desktop/service/lyswm",
+      "lib/intconv",
+      "lib/third_party/wayland/wl",
+      "lib/third_party/wayland/wlclient",
+      "lib/wlr",
+      "lib/wmipc"
+    ],
+    "external": [
+      "cmp",
+      "errors",
+      "fmt",
+      "slices",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "desktop/fakeclock",
+      "desktop/service/lyswm/lyswmtest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
+    ]
+  },
   "desktop/service/powerprofiles": {
     "imports": [
       "lib/dbusx",
@@ -8507,7 +8535,8 @@
   },
   "lib/wmipc": {
     "external": [
-      "encoding/json"
+      "encoding/json",
+      "errors"
     ],
     "testExternal": [
       "testing"
@@ -11828,22 +11857,14 @@
   },
   "settings/internal/displays": {
     "imports": [
-      "lib/intconv",
-      "lib/third_party/wayland/wl",
-      "lib/third_party/wayland/wlclient",
-      "lib/wlr"
+      "desktop/service/outputs"
     ],
     "external": [
-      "cmp",
-      "errors",
-      "fmt",
       "maps",
       "math",
       "slices",
       "strconv",
-      "strings",
-      "sync",
-      "time"
+      "strings"
     ],
     "testExternal": [
       "reflect",
@@ -11992,6 +12013,7 @@
       "desktop/service/network/eaptext",
       "desktop/service/network/vpntext",
       "desktop/service/notifications/notifymodel",
+      "desktop/service/outputs",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
       "desktop/service/pulse",
@@ -21463,6 +21485,7 @@
   },
   "wm/internal/wm": {
     "imports": [
+      "lib/wmipc",
       "wm/internal/anim",
       "wm/internal/render"
     ],
