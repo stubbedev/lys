@@ -71,12 +71,21 @@ func (win *frameWindow) settle(t *testing.T, what string, cond func() bool) {
 // directory.
 func (win *frameWindow) shot(t *testing.T, name string, r render.Rect) {
 	t.Helper()
-	dir := os.Getenv(shotDir)
-	if dir == "" {
+	if os.Getenv(shotDir) == "" {
 		return
 	}
 	var img *image.RGBA
 	win.hs.run(func() { img = win.d.Shown(t, r) })
+	saveShot(t, name, img)
+}
+
+// saveShot saves img as name, when shotDir names a directory.
+func saveShot(t *testing.T, name string, img image.Image) {
+	t.Helper()
+	dir := os.Getenv(shotDir)
+	if dir == "" {
+		return
+	}
 	f, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)

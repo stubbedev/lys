@@ -114,10 +114,6 @@ window.mail-client {
   background-color: var(--accent-subtle);
 }
 
-.mail-recipient-suggestions {
-  background-color: transparent;
-}
-
 .mail-recipient-suggestion .heading {
   font-weight: var(--weight-semibold);
 }
