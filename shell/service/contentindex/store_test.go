@@ -1,0 +1,225 @@
+package contentindex
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
+)
+
+func openStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := OpenStore(filepath.Join(t.TempDir(), "cache", fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func TestAStoreOpensAtTheLatestSchemaAndRefusesALaterOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fileName)
+	s, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var version int
+	if err := s.write.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
+		t.Fatalf("schema version %d (%v), want %d", version, err, len(migrations))
+	}
+	if _, err := s.write.Exec(`PRAGMA user_version = 99`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := OpenStore(path); err == nil || !strings.Contains(err.Error(), "version 99") {
+		if s != nil {
+			_ = s.Close()
+		}
+		t.Errorf("a schema from a later lys-shell opened: %v", err)
+	}
+}
+
+func TestPutReplacesTextAndTheTotalFollows(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	if err := s.Put(ctx, Files, "/docs", "a.md", Stamp{Mtime: 1, Size: 5}, "first invoice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(ctx, Files, "/docs", "a.md", Stamp{Mtime: 2, Size: 6}, "second receipt"); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := s.Search(ctx, Files, ParseQuery("invoice"), 10); err != nil || len(hits) != 0 {
+		t.Errorf("the replaced text still matches: %v, %v", hits, err)
+	}
+	hits, err := s.Search(ctx, Files, ParseQuery("rece"), 10)
+	if err != nil || len(hits) != 1 || hits[0].Path != "/docs/a.md" {
+		t.Fatalf("a word's start finds %v, %v", hits, err)
+	}
+	if total, err := s.Total(ctx); err != nil || total != int64(len("second receipt")) {
+		t.Errorf("total %d (%v)", total, err)
+	}
+	if hits, _ := s.Search(ctx, Shots, ParseQuery("receipt"), 10); len(hits) != 0 {
+		t.Errorf("a file's text matched a screenshot search: %v", hits)
+	}
+	if err := s.DropTree(ctx, Files, "/docs"); err != nil {
+		t.Fatal(err)
+	}
+	if total, _ := s.Total(ctx); total != 0 {
+		t.Errorf("after forgetting the tree the total is %d", total)
+	}
+	if text, err := s.Text(ctx, hits[0].ID); err != nil || text != "" {
+		t.Errorf("a forgotten document's text %q, %v", text, err)
+	}
+}
+
+func TestDropTreeKeepsItsNeighbours(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	for _, folder := range []string{"/a/docs", "/a/docs/sub", "/a/docs-old", "/a/docs.bak", "/a"} {
+		if err := s.Put(ctx, Files, folder, "x.txt", Stamp{}, "word"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DropTree(ctx, Files, "/a/docs"); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, d := range mustPage(t, s, Files) {
+		left = append(left, d.Folder)
+	}
+	if want := []string{"/a", "/a/docs-old", "/a/docs.bak"}; strings.Join(left, ",") != strings.Join(want, ",") {
+		t.Errorf("left %v, want %v", left, want)
+	}
+	for _, tc := range []struct {
+		dir  string
+		want bool
+	}{{"/a", true}, {"/a/docs", false}, {"/a/docs-old", true}, {"/b", false}} {
+		if got, err := s.HasTree(ctx, Files, tc.dir); err != nil || got != tc.want {
+			t.Errorf("HasTree(%s) = %v (%v), want %v", tc.dir, got, err, tc.want)
+		}
+	}
+}
+
+func mustPage(t *testing.T, s *Store, kind Kind) []Doc {
+	t.Helper()
+	docs, err := s.Page(context.Background(), kind, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return docs
+}
+
+func TestASweepPagesThroughEveryDocumentOnce(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	const n = pageRows*2 + 7
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO documents (kind, folder, name, mtime, size, bytes) SELECT ?, '/f' || (i % 13), 'n' || i, 0, 0, 0 FROM n`, n, Files); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	folder, name := "", ""
+	for {
+		docs, err := s.Page(ctx, Files, folder, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range docs {
+			if seen[d.Path()] {
+				t.Fatalf("%s paged twice", d.Path())
+			}
+			seen[d.Path()] = true
+		}
+		if len(docs) < pageRows {
+			break
+		}
+		folder, name = docs[len(docs)-1].Folder, docs[len(docs)-1].Name
+	}
+	if len(seen) != n {
+		t.Errorf("paged %d documents, want %d", len(seen), n)
+	}
+}
+
+// planDocuments is how many documents the plans are read against: a
+// home directory's worth of text files.
+const planDocuments = 50_000
+
+func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.Query(`EXPLAIN QUERY PLAN `+query, args...)
+	if err != nil {
+		t.Fatalf("explain %s: %v", query, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestEveryQueryUsesItsIndexAtAHomesSize(t *testing.T) {
+	if testbuild.Race {
+		t.Skip("seeding the index runs SQLite under the race detector for minutes, and the plans share no memory between goroutines; the test gate checks them")
+	}
+	s := openStore(t)
+	if _, err := s.write.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO documents (kind, folder, name, mtime, size, bytes) SELECT 1 + (i % 50 = 0), '/home/u/d' || (i % 997), 'f' || i || '.md', i, i, 20 FROM n`, planDocuments); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`INSERT INTO document_text (rowid, body) SELECT id, 'invoice number ' || id || ' due' FROM documents`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.Exec(`ANALYZE`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, query string
+		args        []any
+		want        []string
+	}{
+		{"put", putSQL, []any{Files, "/x", "y", 1, 1, 1}, nil},
+		{"text drop", textDropSQL, []any{1}, []string{"SCAN document_text VIRTUAL TABLE INDEX"}},
+		{"text", textSQL, []any{1}, []string{"SCAN document_text VIRTUAL TABLE INDEX"}},
+		{"total", totalSQL, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"folder", folderSQL, []any{Files, "/home/u/d7", 100}, []string{"SEARCH documents USING INDEX documents_by_path (kind=? AND folder=?)"}},
+		{"in folder", inFolderSQL, []any{Files, "/home/u/d7"}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder=?)"}},
+		{"under", underSQL, []any{Files, "/home/u/", "/home/u0"}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder>? AND folder<?)"}},
+		{"page", pageSQL, []any{Files, "/home/u/d7", "f7.md", pageRows}, []string{"SEARCH documents USING INDEX documents_by_path (kind=? AND (folder,name)>(?,?))"}},
+		{"drop", dropSQL, []any{`[1,2]`}, []string{"SEARCH documents USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"drop folder", dropFolderSQL, []any{Files, "/home/u/d7", dropBatch}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder=?)"}},
+		{"drop under", dropUnderSQL, []any{Files, "/home/u/", "/home/u0", dropBatch}, []string{"SEARCH documents USING COVERING INDEX documents_by_path (kind=? AND folder>? AND folder<?)"}},
+		{"search", searchSQL, []any{ParseQuery("invoice 12").match(), Files, 20}, []string{"SCAN document_text VIRTUAL TABLE INDEX", "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"total trigger", `UPDATE totals SET bytes = bytes + 1 WHERE id = 1`, nil, []string{"SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)"}},
+	} {
+		plan := queryPlan(t, s.write, tc.query, tc.args...)
+		t.Logf("%s:\n%s", tc.name, plan)
+		for _, want := range tc.want {
+			if !strings.Contains(plan, want) {
+				t.Errorf("%s plan lacks %q:\n%s", tc.name, want, plan)
+			}
+		}
+		if strings.Contains(plan, "TEMP B-TREE") {
+			t.Errorf("%s plan sorts:\n%s", tc.name, plan)
+		}
+		for line := range strings.SplitSeq(plan, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "SCAN ") && !strings.Contains(line, "INDEX") && !strings.HasPrefix(line, "SCAN json_each") {
+				t.Errorf("%s plan scans a table:\n%s", tc.name, plan)
+			}
+		}
+	}
+}
