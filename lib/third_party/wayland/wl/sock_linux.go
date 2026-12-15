@@ -126,6 +126,24 @@ func (ctx *Context) recvOnce(fd uintptr) bool {
 
 func (ctx *Context) tryRecv(fd uintptr) { ctx.sock.tried = ctx.recvOnce(fd) }
 
+// readable reports whether fd has data or a hangup waiting now. Go's
+// poller reports a socket once per arrival, so a wait asks the socket
+// itself first: data that came before the wait began, its arrival already
+// reported, is still there to read.
+func readable(fd uintptr) bool { return pollNow(fd, unix.POLLIN) }
+
+// writable reports whether fd has room for a write, or an error, now.
+func writable(fd uintptr) bool { return pollNow(fd, unix.POLLOUT) }
+
+// pollNow reports whether fd has any of events, or an error, now; a poll
+// that fails reports true, for the read or write it lets through to fail
+// with the cause.
+func pollNow(fd uintptr, events int16) bool {
+	ready := [1]unix.PollFd{{Fd: int32(fd), Events: events}}
+	n, err := unix.Poll(ready[:], 0)
+	return err != nil || n > 0
+}
+
 // socketRecv reads into b and control, with recvWait waiting in Go's poller
 // under the read deadline, with recvNow in one recvmsg, without the address
 // net.UnixConn's ReadMsgUnix allocates.

@@ -144,23 +144,17 @@ const (
 // errNothingToRead is a recvNow read of a socket with no data waiting.
 var errNothingToRead = errors.New("wl: nothing to read")
 
-// WaitReadable blocks until the socket may have data or is closed; a
-// wakeup with nothing to read is possible. It is the one call that may
-// run alongside the context's others, so a caller can wait for events
-// without holding the lock that serializes them, and needs ReadReady to
-// have been called once. Close on another goroutine wakes it with
-// ErrContextClosed.
+// WaitReadable blocks until the socket has data or is closed; a wakeup
+// with nothing to read is possible. It is the one call that may run
+// alongside the context's others, so a caller can wait for events without
+// holding the lock that serializes them. Close on another goroutine wakes
+// it with ErrContextClosed.
 func (ctx *Context) WaitReadable() error {
 	if err := ctx.unusable(); err != nil {
 		return err
 	}
 	ctx.flushBeforeRead()
-	polled := false
-	err := ctx.sock.raw.Read(func(uintptr) bool {
-		done := polled
-		polled = true
-		return done
-	})
+	err := ctx.sock.raw.Read(readable)
 	if err != nil {
 		return fmt.Errorf("wl: wait for the socket: %w", ctx.closedOr(err))
 	}

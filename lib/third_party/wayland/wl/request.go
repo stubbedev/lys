@@ -8,8 +8,6 @@ import (
 	"syscall"
 	"unsafe"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/lib/third_party/wayland/os"
 )
 
@@ -285,11 +283,7 @@ func (ctx *Context) WaitWritable() error {
 	if err := ctx.unusable(); err != nil {
 		return err
 	}
-	err := ctx.sock.raw.Write(func(fd uintptr) bool {
-		ready := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
-		n, err := unix.Poll(ready, 0)
-		return err != nil || n > 0
-	})
+	err := ctx.sock.raw.Write(writable)
 	if err != nil {
 		return fmt.Errorf("wl: wait for room in the socket: %w", ctx.closedOr(err))
 	}

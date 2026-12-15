@@ -3,10 +3,14 @@ package wl
 import (
 	"encoding/binary"
 	"errors"
+	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func BenchmarkRunPointerMotion(b *testing.B) {
@@ -155,4 +159,64 @@ func TestADeadlineWakeAllocatesNothing(t *testing.T) {
 	if n := testing.AllocsPerRun(20, wake); n != 0 {
 		t.Errorf("a deadline wake allocates %v times, want none", n)
 	}
+}
+
+// A wait that starts after an event arrived returns at once, even when
+// Go's poller already took the socket's edge for it before the wait: the
+// poller reports a socket once per arrival, and a wait that only listens
+// for the next one sleeps through what is already in.
+func TestWaitingForEventsSeesOneThatArrivedBeforeTheWait(t *testing.T) {
+	ctx, sock := newSocketContext(t)
+	if ready, err := ctx.ReadReady(); err != nil || ready {
+		t.Fatalf("an empty socket read ready %v (%v)", ready, err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close(); _ = w.Close() })
+	read := make(chan error, 1)
+	go readOnePipeByte(r, read)
+	waittest.Until(t, func() bool { return parkedInThePoller("wl.readOnePipeByte(") }, "the pipe's reader parked in the poller")
+	if _, err := syscall.Write(sock, []byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := waittest.For(t, read, "the poller to wake the pipe's reader"); err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan error, 1)
+	go func() { waited <- ctx.WaitReadable() }()
+	if err := waittest.For(t, waited, "the wait for the event already in the socket"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readOnePipeByte reads one byte of r, which Go's poller wakes it for
+// once the pipe is written, and sends the read's error.
+func readOnePipeByte(r *os.File, read chan<- error) {
+	_, err := r.Read(make([]byte, 1))
+	read <- err
+}
+
+// parkedInThePoller reports whether a goroutine running fn waits in Go's
+// poller for its descriptor.
+func parkedInThePoller(fn string) bool {
+	buf := make([]byte, 1<<16)
+	for {
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			buf = buf[:n]
+			break
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+	for g := range strings.SplitSeq(string(buf), "\n\n") {
+		if strings.Contains(g, "[IO wait") && strings.Contains(g, fn) {
+			return true
+		}
+	}
+	return false
 }
