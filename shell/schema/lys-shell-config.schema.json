@@ -5328,7 +5328,7 @@
         },
         {
           "const": "bitwarden-send",
-          "description": "Send text with Bitwarden Send and copy its link.",
+          "description": "Send text or a file with Bitwarden Send and copy its link.",
           "type": "string"
         },
         {

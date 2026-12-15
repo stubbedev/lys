@@ -17,3 +17,7 @@ launcher-send-text-subtitle = Copia un link al testo, eliminato dopo una settima
 launcher-send-text-placeholder = Testo da inviare
 launcher-send-create = Crea Send
 launcher-send-text-required = Scrivi il testo da inviare
+launcher-send-file = Invia file con Bitwarden
+launcher-action-send-file = Invia file con Bitwarden
+launcher-action-send-with-bitwarden = Invia file con Bitwarden
+launcher-action-send-bitwarden = Invia file con Bitwarden

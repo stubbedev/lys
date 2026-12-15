@@ -91,6 +91,15 @@ func (v launcherVault) CreateTextSend(ctx context.Context, s vault.NewTextSend) 
 	return c.CreateTextSend(ctx, s)
 }
 
+// CreateFileSend implements search.FileVault.
+func (v launcherVault) CreateFileSend(ctx context.Context, s vault.NewFileSend) (vault.CreatedSend, error) {
+	c, err := v.host.client()
+	if err != nil {
+		return vault.CreatedSend{}, err
+	}
+	return c.CreateFileSend(ctx, s)
+}
+
 // launcherPresets are the generator's presets as the launcher offers
 // them, drawing from the host's randomness.
 func launcherPresets(host *bitwardenHost) func() []search.PasswordPreset {

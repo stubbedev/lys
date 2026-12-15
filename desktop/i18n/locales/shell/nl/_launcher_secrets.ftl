@@ -17,3 +17,7 @@ launcher-send-text-subtitle = Kopieert een link naar de tekst, na een week verwi
 launcher-send-text-placeholder = Te versturen tekst
 launcher-send-create = Send maken
 launcher-send-text-required = Typ de te versturen tekst
+launcher-send-file = Bestand versturen met Bitwarden
+launcher-action-send-file = Bestand versturen met Bitwarden
+launcher-action-send-with-bitwarden = Bestand versturen met Bitwarden
+launcher-action-send-bitwarden = Bestand versturen met Bitwarden

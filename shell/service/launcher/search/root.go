@@ -423,14 +423,20 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	if has(config.SearchSettings) && d.SettingsPages != nil {
 		r.add(config.SearchSettings, keep("settings", wholeSource(NewSettings(d.Env, d.SettingsPages)), keepSpec{}))
 	}
-	filesCfg := FilesConfig{Home: home, Previews: cfg.Previews, Send: send, Ops: d.FileOps}
+	var sendFile FileSend
+	if has(config.SearchBitwardenSend) && d.Bitwarden.Secrets != nil && d.Bitwarden.Vault != nil {
+		if _, ok := d.Bitwarden.Vault.(FileVault); ok {
+			sendFile = NewBitwardenFileSend(d.Bitwarden)
+		}
+	}
+	filesCfg := FilesConfig{Home: home, Previews: cfg.Previews, Send: send, SendFile: sendFile, Ops: d.FileOps}
 	if has(config.SearchHashes) {
 		filesCfg.Hash = FileHashActions
 	}
 	if has(config.SearchFiles) && d.Files != nil {
 		fc := filesCfg
 		fc.Index = d.Files
-		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil, d.FileOps != nil)
+		key := fmt.Sprintf("files\x00%p\x00%s\x00%t\x00%t\x00%t\x00%t", d.Files, home, cfg.Previews, send != nil, sendFile != nil, d.FileOps != nil)
 		r.add(config.SearchFiles, keep(key, stagedSource(NewFiles(d.Env, fc)), keepSpec{changes: d.Files.Changes}))
 	}
 	if d.Contents != nil && has(config.SearchFileContents) {
@@ -544,6 +550,11 @@ func NewSelectionRoot(cfg config.LauncherSearchConfig, d Deps, home string) *Lev
 	}
 	if has(config.SearchMail) && d.Mail != nil {
 		sd.Mail, sd.Files.Send = d.Mail, NewSendByMail(*d.Mail)
+	}
+	if has(config.SearchBitwardenSend) && d.Bitwarden.Secrets != nil && d.Bitwarden.Vault != nil {
+		if _, ok := d.Bitwarden.Vault.(FileVault); ok {
+			sd.Files.SendFile = NewBitwardenFileSend(d.Bitwarden)
+		}
 	}
 	if has(config.SearchScripts) {
 		if dir, err := commandsDir(cfg.CommandsDir, home, rootEnv(d.Getenv, home)); err != nil {

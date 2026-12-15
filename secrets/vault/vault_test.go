@@ -35,9 +35,12 @@ type fakeHost struct {
 	created  []NewLogin
 	found    Item
 	findErr  error
-	sends    []Send
-	newSends []NewTextSend
-	deleted  []SendID
+	sends        []Send
+	newSends     []NewTextSend
+	newFileSends []NewFileSend
+	fileSends    []NewFileSend
+	fileSendErr  error
+	deleted      []SendID
 
 	logoutErr error
 }
@@ -155,6 +158,17 @@ func (h *fakeHost) CreateTextSend(_ context.Context, s NewTextSend) (CreatedSend
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.newSends = append(h.newSends, s)
+	return CreatedSend{ID: "s-new", URL: "https://send.example/#/send/acc/key"}, nil
+}
+
+func (h *fakeHost) CreateFileSend(_ context.Context, s NewFileSend) (CreatedSend, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.fileSendErr != nil {
+		return CreatedSend{}, h.fileSendErr
+	}
+	h.newFileSends = append(h.newFileSends, s)
+	h.fileSends = append(h.fileSends, s)
 	return CreatedSend{ID: "s-new", URL: "https://send.example/#/send/acc/key"}, nil
 }
 

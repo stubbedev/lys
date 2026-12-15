@@ -533,7 +533,7 @@ const (
 	SearchVerificationCodes LauncherSearchProvider = "verification-codes"
 	// The Bitwarden password generator's presets: copy a fresh password or passphrase.
 	SearchPasswordGenerator LauncherSearchProvider = "password-generator"
-	// Send text with Bitwarden Send and copy its link.
+	// Send text or a file with Bitwarden Send and copy its link.
 	SearchBitwardenSend LauncherSearchProvider = "bitwarden-send"
 	// The open tabs of Firefox- and Chromium-family browsers: show the browser, copy the URL or open it in another browser.
 	SearchBrowserTabs LauncherSearchProvider = "browser-tabs"

@@ -2,7 +2,9 @@ package vault
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -394,6 +396,31 @@ func (m methods) CreateTextSend(sender dbus.Sender, name, text string, deletion 
 		}
 		var err error
 		created, err = m.d.host.CreateTextSend(m.d.life, s)
+		return err
+	})
+	return string(created.ID), created.URL, derr
+}
+
+func (m methods) CreateFileSend(sender dbus.Sender, name, file string, deletion int64, maxAccessCount uint32, password string) (string, string, *dbus.Error) {
+	s := NewFileSend{Name: name, Deletion: time.Unix(deletion, 0), MaxAccessCount: maxAccessCount, Password: password}
+	if strings.HasPrefix(file, filePathPrefix) {
+		s.Path = strings.TrimPrefix(file, filePathPrefix)
+	} else {
+		s.File = file
+	}
+	var created CreatedSend
+	derr := m.run(sender, func() error {
+		if err := s.Validate(m.d.now()); err != nil {
+			return fmt.Errorf("CreateFileSend: %w", err)
+		}
+		h, ok := m.d.host.(interface {
+			CreateFileSend(context.Context, NewFileSend) (CreatedSend, error)
+		})
+		if !ok {
+			return errors.New("CreateFileSend: the vault cannot send files")
+		}
+		var err error
+		created, err = h.CreateFileSend(m.d.life, s)
 		return err
 	})
 	return string(created.ID), created.URL, derr

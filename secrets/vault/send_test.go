@@ -138,3 +138,80 @@ func TestTheDaemonJudgesADeletionDateByItsOwnClock(t *testing.T) {
 		t.Errorf("a deletion years past the daemon's now = %v, want ErrInvalidInput", err)
 	}
 }
+
+func TestCreateFileSend(t *testing.T) {
+	host := &fakeHost{}
+	_, c, conn := serve(t, host)
+	deletion := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second)
+	created, err := c.CreateFileSend(ctx(t), NewFileSend{Name: "Plan.pdf", File: "/home/x/Plan.pdf", Deletion: deletion, MaxAccessCount: 3, Password: "pw"})
+	if err != nil || created.ID != "s-new" || created.URL != "https://send.example/#/send/acc/key" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	host.with(func() {
+		if len(host.newFileSends) != 1 || host.newFileSends[0] != (NewFileSend{Name: "Plan.pdf", File: "/home/x/Plan.pdf", Deletion: deletion, MaxAccessCount: 3, Password: "pw"}) {
+			t.Errorf("the host got %+v", host.newFileSends)
+		}
+	})
+	if _, err := c.CreateFileSend(ctx(t), NewFileSend{Name: "Plan.pdf", Path: "/home/x/Plan.pdf", Deletion: deletion}); err != nil {
+		t.Errorf("a Send named by path = %v", err)
+	}
+	host.with(func() {
+		if len(host.newFileSends) != 2 || host.newFileSends[1] != (NewFileSend{Name: "Plan.pdf", Path: "/home/x/Plan.pdf", Deletion: deletion}) {
+			t.Errorf("the host got %+v", host.newFileSends)
+		}
+	})
+	obj := conn.Object(ServiceName, ServicePath)
+	for what, args := range map[string][]any{
+		"past deletion":   {"Plan.pdf", "/home/x/Plan.pdf", time.Now().Add(-time.Hour).Unix(), uint32(0), ""},
+		"far deletion":    {"Plan.pdf", "/home/x/Plan.pdf", time.Now().Add(32 * 24 * time.Hour).Unix(), uint32(0), ""},
+		"empty file":      {"Plan.pdf", "", deletion.Unix(), uint32(0), ""},
+		"empty name":      {"", "/home/x/Plan.pdf", deletion.Unix(), uint32(0), ""},
+		"long file":       {"Plan.pdf", strings.Repeat("f", 688), deletion.Unix(), uint32(0), ""},
+		"huge access cap": {"Plan.pdf", "/home/x/Plan.pdf", deletion.Unix(), uint32(math.MaxUint32), ""},
+	} {
+		err := decodeError(obj.CallWithContext(ctx(t), iface+".CreateFileSend", 0, args...).Err)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, err := c.CreateFileSend(ctx(t), NewFileSend{Name: "Plan.pdf", File: "/home/x/Plan.pdf"}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("the client sent a file Send without a deletion date: %v", err)
+	}
+	host.with(func() {
+		if len(host.newFileSends) != 2 {
+			t.Errorf("a refused file Send reached the host: %+v", host.newFileSends)
+		}
+	})
+}
+
+func TestNewFileSendValidate(t *testing.T) {
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	ok := NewFileSend{Name: strings.Repeat("n", 687), File: strings.Repeat("f", 687), Deletion: now.Add(MaxSendLifetime), MaxAccessCount: math.MaxInt32, Password: "pw"}
+	if err := ok.Validate(now); err != nil {
+		t.Errorf("the largest file Send is refused: %v", err)
+	}
+	for what, mutate := range map[string]func(*NewFileSend){
+		"deletion now":       func(s *NewFileSend) { s.Deletion = now },
+		"deletion in 1m":     func(s *NewFileSend) { s.Deletion = now.Add(MinSendLifetime) },
+		"deletion past 31d":  func(s *NewFileSend) { s.Deletion = now.Add(MaxSendLifetime + time.Second) },
+		"blank name":         func(s *NewFileSend) { s.Name = " " },
+		"long name":          func(s *NewFileSend) { s.Name = strings.Repeat("n", 688) },
+		"blank file":         func(s *NewFileSend) { s.File = "\n" },
+		"long file":          func(s *NewFileSend) { s.File = strings.Repeat("f", 688) },
+		"access past int32":  func(s *NewFileSend) { s.MaxAccessCount = math.MaxInt32 + 1 },
+		"password not UTF-8": func(s *NewFileSend) { s.Password = "\xff" },
+	} {
+		s := NewFileSend{Name: "Plan.pdf", File: "/home/x/secret-plan.pdf", Deletion: ok.Deletion, MaxAccessCount: ok.MaxAccessCount, Password: "pw"}
+		mutate(&s)
+		err := s.Validate(now)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: %v", what, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "secret-plan") || strings.Contains(err.Error(), "pw")) {
+			t.Errorf("%s: the error holds a value: %v", what, err)
+		}
+	}
+	if err := (NewFileSend{Name: "Plan.pdf", Path: "/home/x/Plan.pdf", Deletion: ok.Deletion}).Validate(now); err != nil {
+		t.Errorf("a file Send named by path = %v", err)
+	}
+}

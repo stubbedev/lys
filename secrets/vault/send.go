@@ -40,6 +40,15 @@ type NewTextSend struct {
 	Password       string
 }
 
+type NewFileSend struct {
+	Name           string
+	File           string
+	Path           string
+	Deletion       time.Time
+	MaxAccessCount uint32
+	Password       string
+}
+
 type CreatedSend struct {
 	ID  SendID
 	URL string
@@ -52,16 +61,20 @@ const (
 	MaxSendLifetime      = 31 * 24 * time.Hour
 )
 
+func validDeletion(deletion, now time.Time) error {
+	if !deletion.After(now.Add(MinSendLifetime)) || deletion.After(now.Add(MaxSendLifetime)) {
+		return fmt.Errorf("%w: the deletion date %s is not within %s and %s from now", ErrInvalidInput, deletion.UTC().Format(time.RFC3339), MinSendLifetime, MaxSendLifetime)
+	}
+	return nil
+}
+
 // Validate checks the Send's content and that its deletion date lies within
 // MinSendLifetime and MaxSendLifetime of now.
 func (s NewTextSend) Validate(now time.Time) error {
 	if err := s.validContent(); err != nil {
 		return err
 	}
-	if !s.Deletion.After(now.Add(MinSendLifetime)) || s.Deletion.After(now.Add(MaxSendLifetime)) {
-		return fmt.Errorf("%w: the deletion date %s is not within %s and %s from now", ErrInvalidInput, s.Deletion.UTC().Format(time.RFC3339), MinSendLifetime, MaxSendLifetime)
-	}
-	return nil
+	return validDeletion(s.Deletion, now)
 }
 
 // validContent checks what of the Send holds whatever the time: its name,
@@ -80,6 +93,38 @@ func (s NewTextSend) validContent() error {
 		return fmt.Errorf("%w: a maximum access count of %d exceeds %d", ErrInvalidInput, s.MaxAccessCount, math.MaxInt32)
 	}
 	return nil
+}
+
+const filePathPrefix = "\x1fpath:"
+
+func (s NewFileSend) filePath() string {
+	if s.File != "" {
+		return s.File
+	}
+	return s.Path
+}
+
+func (s NewFileSend) validContent() error {
+	if err := validName("name", s.Name, maxEncryptedSendName); err != nil {
+		return err
+	}
+	if err := validName("file", s.filePath(), maxEncryptedSendName); err != nil {
+		return err
+	}
+	if !utf8.ValidString(s.Password) {
+		return fmt.Errorf("%w: the password is not UTF-8", ErrInvalidInput)
+	}
+	if s.MaxAccessCount > math.MaxInt32 {
+		return fmt.Errorf("%w: a maximum access count of %d exceeds %d", ErrInvalidInput, s.MaxAccessCount, math.MaxInt32)
+	}
+	return nil
+}
+
+func (s NewFileSend) Validate(now time.Time) error {
+	if err := s.validContent(); err != nil {
+		return err
+	}
+	return validDeletion(s.Deletion, now)
 }
 
 func (id SendID) validate() error {

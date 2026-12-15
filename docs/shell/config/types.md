@@ -973,7 +973,7 @@ A source of rows in the search panel.
 | `"passwords"` | The logins of the Secret Service's login collection: copy the password or the username. |
 | `"verification-codes"` | The Bitwarden vault's verification codes, copied with the seconds they have left. |
 | `"password-generator"` | The Bitwarden password generator's presets: copy a fresh password or passphrase. |
-| `"bitwarden-send"` | Send text with Bitwarden Send and copy its link. |
+| `"bitwarden-send"` | Send text or a file with Bitwarden Send and copy its link. |
 | `"links"` | Quick links and snippets, a snippet's placeholders filled as it is pasted or copied. |
 | `"browser-bookmarks"` | Bookmarks of the installed browsers (Firefox and Chromium families). |
 | `"browser-history"` | The most visited pages in the installed browsers' history. |

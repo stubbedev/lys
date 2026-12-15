@@ -65,7 +65,7 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Passwords | From two typed letters, the logins of the Secret Service's login collection (the [Passwords](/settings/) page's): **Copy Password** and **Copy Username**. See [Passwords and the vault](#passwords-and-the-vault) |
 | Verification codes | From two typed letters, the vault's items with a verification code: `Enter` copies the code and says how many seconds it has left. See [Passwords and the vault](#passwords-and-the-vault) |
 | Password generator | From two typed letters, the [Bitwarden](/shell/config/modules/bitwarden) generator's presets: `Enter` copies a fresh password or passphrase |
-| Bitwarden Send | From two typed letters, **Send Text with Bitwarden**: the text becomes a Send deleted after a week and its link is copied |
+| Bitwarden Send | From two typed letters, **Send Text with Bitwarden**: the text becomes a Send deleted after a week and its link is copied; **Send File with Bitwarden** on a file row sends the file and copies its link |
 | Quick links, snippets | From `launcher.search`. A snippet pastes into the window the panel leaves focused, its placeholders filled. See [Snippets](#snippets) |
 | Browser bookmarks, history | Firefox and Chromium families. Bookmarks from two letters, history from three; `Browser Bookmarks` and `Most Visited Sites` list all |
 | Browser tabs | From two typed letters, the open tabs of the Firefox- and Chromium-family browsers with a window open. See [Browser tabs](#browser-tabs) |
@@ -149,7 +149,7 @@ launcher:
 
 ## Passwords and the vault
 
-The Passwords source lists the logins of the Secret Service's login collection, lys-secrets' or gnome-keyring's, by label, account and service. **Copy Password** reads the secret only then, unlocking the collection through the provider's prompt when it is locked; **Copy Username** copies the account. The Verification Codes source lists the [Bitwarden](/shell/config/modules/bitwarden) vault's items that hold a verification code while the vault is open; an item behind the master password reprompt asks for it first. A code is copied with the seconds it has left said in the footer, and cleared from the clipboard when it expires. The Password Generator lists the generator's presets, and Bitwarden Send creates a text Send deleted after a week, copying its link.
+The Passwords source lists the logins of the Secret Service's login collection, lys-secrets' or gnome-keyring's, by label, account and service. **Copy Password** reads the secret only then, unlocking the collection through the provider's prompt when it is locked; **Copy Username** copies the account. The Verification Codes source lists the [Bitwarden](/shell/config/modules/bitwarden) vault's items that hold a verification code while the vault is open; an item behind the master password reprompt asks for it first. A code is copied with the seconds it has left said in the footer, and cleared from the clipboard when it expires. The Password Generator lists the generator's presets, and Bitwarden Send creates a text or file Send deleted after a week, copying its link; on a file row, **Send File with Bitwarden** sends the file.
 
 A password, a code, a generated value and a Send's link are copied marked secret, so the clipboard history keeps none, and cleared after the vault's `clipboard-clear`. No secret is shown in a row, the preview pane or Large Type, logged, or remembered beyond the item's id. Neither the Secret Service nor lys-secrets is started to list them: one that is not running lists nothing. An item gone since it was listed says so.
 
@@ -378,7 +378,7 @@ The actions panel (`Ctrl+K`) on a message offers **Open in Mail**, **Reply**, **
 
 lys-mail-client's **To**, **Cc** and **Bcc** fields complete the same way: the address being typed after the last comma lists the matching addresses under the field.
 
-A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑, or the session's `-ballot-selected-str`), across as many searches as it takes, and the footer offers it as **Mark** or **Unmark** on every row it marks. The actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
+A file row, and a copied file in the clipboard history, offer **Send by Mail** in the actions panel: a new message in lys-mail-client with the file attached, and **Send File with Bitwarden** when the Bitwarden Send source is on. A copied set of files goes as one message with every file. Several files go in one message too: `Shift+Enter` marks a file row with a ballot (☑, or the session's `-ballot-selected-str`), across as many searches as it takes, and the footer offers it as **Mark** or **Unmark** on every row it marks. The actions panel (`Ctrl+K`) then offers **Send by Mail** with every marked file attached, in the order they were marked. The launcher opens each file and hands lys-mail-client the descriptor, never the path.
 
 ## Contacts
 

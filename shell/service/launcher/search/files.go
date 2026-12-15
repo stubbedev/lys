@@ -36,6 +36,7 @@ type FilesConfig struct {
 	Previews bool
 	// Send sends a file by mail; nil offers no Send by Mail.
 	Send SendByMail
+	SendFile FileSend
 	// Ops moves, copies, trashes and compresses the files of the buffer;
 	// nil offers none of them.
 	Ops FileOps
@@ -271,6 +272,9 @@ func (f *Files) Actions(e Entry) []Action {
 	if f.cfg.Send != nil && !d.dir {
 		actions = append(actions, f.cfg.Send([]string{d.path}))
 	}
+	if f.cfg.SendFile != nil && !d.dir {
+		actions = append(actions, f.cfg.SendFile(d.path))
+	}
 	return actions
 }
 
@@ -317,7 +321,7 @@ func appsLevel(title, name string, apps []FileApp, gone func() Outcome) Outcome 
 
 // fileSet acts on the files of the buffer.
 func (f *Files) fileSet() FileSet {
-	return FileSet{Env: f.env, Home: f.cfg.Home, Ops: f.cfg.Ops, Send: f.cfg.Send}
+	return FileSet{Env: f.env, Home: f.cfg.Home, Ops: f.cfg.Ops, Send: f.cfg.Send, SendFile: f.cfg.SendFile}
 }
 
 // Markable implements Marker: a file, not a folder, into the file buffer

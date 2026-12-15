@@ -20,9 +20,13 @@ type fakeVault struct {
 	items   []vault.Item
 	err     error
 	expires time.Time
-	reads   []string
-	sends   []vault.NewTextSend
-	sendErr error
+	reads        []string
+	sends        []vault.NewTextSend
+	fileSends    []vault.NewFileSend
+	newFileSends []vault.NewFileSend
+	sendErr      error
+	fileSendErr  error
+	sendFileErr  error
 }
 
 func (v *fakeVault) Items(context.Context) ([]vault.Item, error) { return v.items, v.err }
@@ -46,6 +50,22 @@ func (v *fakeVault) CreateTextSend(_ context.Context, s vault.NewTextSend) (vaul
 		return vault.CreatedSend{}, v.sendErr
 	}
 	v.sends = append(v.sends, s)
+	return vault.CreatedSend{ID: "s1", URL: "https://send.example/#/s1/key"}, nil
+}
+
+func (v *fakeVault) CreateFileSend(_ context.Context, s vault.NewFileSend) (vault.CreatedSend, error) {
+	err := v.fileSendErr
+	if err == nil {
+		err = v.sendFileErr
+	}
+	if err == nil {
+		err = v.sendErr
+	}
+	if err != nil {
+		return vault.CreatedSend{}, err
+	}
+	v.fileSends = append(v.fileSends, s)
+	v.newFileSends = append(v.newFileSends, s)
 	return vault.CreatedSend{ID: "s1", URL: "https://send.example/#/s1/key"}, nil
 }
 
@@ -174,5 +194,37 @@ func TestSendTextCreatesASendAndCopiesItsLinkAsASecret(t *testing.T) {
 	}
 	if p.TakesQuery(Entry{Data: "other"}) {
 		t.Error("another row takes the query")
+	}
+}
+
+func TestSendFileCreatesAFileSendAndCopiesItsLinkAsASecret(t *testing.T) {
+	v, secrets := &fakeVault{}, &fakeSecrets{}
+	d := vaultDeps(v, secrets)
+	send := NewBitwardenFileSend(d)
+	files := NewFiles(Env{}, FilesConfig{SendFile: send})
+	file := Entry{Data: &fileData{path: "/home/x/plan.txt"}}
+	action := actionTitled(t, files.Actions(file), i18n.T("launcher-send-file"))
+	closes(t, action.Run(context.Background()))
+	want := vault.NewFileSend{Name: "plan.txt", File: "/home/x/plan.txt", Deletion: vaultNow.Add(7 * 24 * time.Hour)}
+	if !slices.Equal(v.fileSends, []vault.NewFileSend{want}) || !slices.Equal(secrets.copied, []string{"https://send.example/#/s1/key"}) || secrets.expires[0] != 0 {
+		t.Errorf("sent %+v, copied %q expiring %v", v.fileSends, secrets.copied, secrets.expires)
+	}
+	dir := Entry{Data: &fileData{path: "/home/x", dir: true}}
+	if slices.ContainsFunc(files.Actions(dir), func(a Action) bool { return a.Title == i18n.T("launcher-send-file") }) {
+		t.Error("a folder offers Send File with Bitwarden")
+	}
+	if plain := NewFiles(Env{}, FilesConfig{}).Actions(file); slices.ContainsFunc(plain, func(a Action) bool { return a.Title == i18n.T("launcher-send-file") }) {
+		t.Error("a file offers Send File with Bitwarden without the source")
+	}
+	p := NewBitwardenSend(d)
+	if got := actionTitled(t, files.Actions(file), i18n.T("launcher-send-file")); got.Title == "" {
+		t.Error("the Bitwarden Send source does not offer the file action")
+	}
+	if got := p.FileSend()("/home/x/plan.txt"); got.Title != action.Title {
+		t.Errorf("BitwardenSend.FileSend title = %q, want %q", got.Title, action.Title)
+	}
+	v.fileSendErr = fmt.Errorf("%w: file too large", vault.ErrInvalidInput)
+	if _, ok := action.Run(context.Background()).(Failed); !ok || len(secrets.copied) != 1 {
+		t.Error("a file Send refused closed the panel or copied")
 	}
 }

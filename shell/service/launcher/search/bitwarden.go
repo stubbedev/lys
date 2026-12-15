@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,10 @@ type Vault interface {
 	Items(ctx context.Context) ([]vault.Item, error)
 	Field(ctx context.Context, id string, f vault.Field, password string) (vault.Value, error)
 	CreateTextSend(ctx context.Context, s vault.NewTextSend) (vault.CreatedSend, error)
+}
+
+type FileVault interface {
+	CreateFileSend(ctx context.Context, s vault.NewFileSend) (vault.CreatedSend, error)
 }
 
 // BitwardenDeps is what the vault sources draw on: the vault, the
@@ -252,6 +257,31 @@ func (s *BitwardenSend) textLevel(text string) *Level {
 		},
 	}
 }
+
+type FileSend func(path string) Action
+
+func NewBitwardenFileSend(d BitwardenDeps) FileSend {
+	return func(path string) Action {
+		title := i18n.T("launcher-send-file")
+		return Action{Title: title, Icon: "ld-send-symbolic", Run: func(ctx context.Context) Outcome {
+			fv, ok := d.Vault.(FileVault)
+			if !ok {
+				return failed(title, errors.New("the vault cannot send files"))
+			}
+			created, err := fv.CreateFileSend(ctx, vault.NewFileSend{Name: filepath.Base(path), File: path, Deletion: d.Now().Add(d.SendLifetime)})
+			if err != nil {
+				return failed(title, err)
+			}
+			return copySecret(ctx, d.Secrets, title, created.URL, 0)
+		}}
+	}
+}
+
+func (s *BitwardenSend) FileSend() FileSend { return NewBitwardenFileSend(s.d) }
+
+func (s *BitwardenSend) SendFile(path string) Action { return NewBitwardenFileSend(s.d)(path) }
+
+func (s *BitwardenSend) FileAction(path string) Action { return NewBitwardenFileSend(s.d)(path) }
 
 // sendName is a Send's name: its text's first line, cut to
 // sendNameRunes.

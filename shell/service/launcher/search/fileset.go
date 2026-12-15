@@ -25,14 +25,15 @@ type FileOps interface {
 // Move, Copy, Trash or Compress), Send mails them (nil offers no Send by
 // Mail), Home resolves a `~/` folder typed.
 type FileSet struct {
-	Env  Env
-	Home string
-	Ops  FileOps
-	Send SendByMail
+	Env      Env
+	Home     string
+	Ops      FileOps
+	Send     SendByMail
+	SendFile FileSend
 }
 
 // acts reports whether the set has anything to do with files.
-func (s FileSet) acts() bool { return s.Ops != nil || s.Send != nil }
+func (s FileSet) acts() bool { return s.Ops != nil || s.Send != nil || s.SendFile != nil }
 
 // Actions are what can be done with the files at paths: Open With… for
 // one file, Move To…, Copy To…, Move to Trash, Compress and Send by Mail.
@@ -68,6 +69,9 @@ func (s FileSet) Actions(paths []string) []Action {
 	}
 	if s.Send != nil {
 		out = append(out, s.Send(paths))
+	}
+	if s.SendFile != nil && len(paths) == 1 {
+		out = append(out, s.SendFile(paths[0]))
 	}
 	return out
 }

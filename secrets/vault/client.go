@@ -268,6 +268,24 @@ func (c *Client) CreateTextSend(ctx context.Context, s NewTextSend) (CreatedSend
 	return CreatedSend{ID: SendID(id), URL: link}, nil
 }
 
+func (c *Client) CreateFileSend(ctx context.Context, s NewFileSend) (CreatedSend, error) {
+	if err := s.validContent(); err != nil {
+		return CreatedSend{}, fmt.Errorf("vault: CreateFileSend: %w", err)
+	}
+	file := s.File
+	if file == "" {
+		file = filePathPrefix + s.Path
+	}
+	var id, link string
+	if err := c.call(ctx, "CreateFileSend", s.Name, file, s.Deletion.Unix(), s.MaxAccessCount, s.Password).Store(&id, &link); err != nil {
+		return CreatedSend{}, decodeError(err)
+	}
+	if id == "" || link == "" {
+		return CreatedSend{}, errors.New("vault: CreateFileSend answered no id or URL")
+	}
+	return CreatedSend{ID: SendID(id), URL: link}, nil
+}
+
 func (c *Client) DeleteSend(ctx context.Context, id SendID) error {
 	if err := id.validate(); err != nil {
 		return fmt.Errorf("vault: DeleteSend: %w", err)
