@@ -1,6 +1,11 @@
 launcher-script-search = { $script } doorzoeken
 launcher-script-no-output = Geen uitvoer
 launcher-script-failed = { $script } is mislukt
+launcher-script-failed-rows = Het script gaf regels die de starter niet kan lezen
+launcher-script-failed-too-long = Het script gaf meer uit dan de starter leest
+launcher-script-failed-timeout = Het script deed er langer dan { $seconds } seconden over
+launcher-script-failed-status = Het script stopte met status { $status }
+launcher-script-failed-run = Het script kon niet worden uitgevoerd
 launcher-script-field-required = Verplicht
 launcher-script-field-optional = Optioneel
 launcher-script-field-current = Huidig

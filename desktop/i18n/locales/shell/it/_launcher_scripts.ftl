@@ -1,6 +1,11 @@
 launcher-script-search = Cerca in { $script }
 launcher-script-no-output = Nessun output
 launcher-script-failed = { $script } non è riuscito
+launcher-script-failed-rows = Lo script ha stampato righe che il launcher non sa leggere
+launcher-script-failed-too-long = Lo script ha stampato più di quanto legge il launcher
+launcher-script-failed-timeout = Lo script ha impiegato più di { $seconds } secondi
+launcher-script-failed-status = Lo script è uscito con lo stato { $status }
+launcher-script-failed-run = Impossibile eseguire lo script
 launcher-script-field-required = Obbligatorio
 launcher-script-field-optional = Facoltativo
 launcher-script-field-current = Attuale

@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 
@@ -61,24 +64,48 @@ func (f *scriptFilter) Query(ctx context.Context, query string, publish func([]E
 			publish(rows)
 			return
 		}
+		err = fmt.Errorf("%w: %w", errScriptRows, err)
 	}
+	log.Printf("launcher: script %s: %v", f.sc.Title, err)
 	publish([]Entry{scriptFailureEntry(f.sc, err, run.stderr)})
 }
+
+// errScriptRows is a list script's output that is no rows the launcher
+// can read.
+var errScriptRows = errors.New("the script printed no rows the launcher reads")
 
 // scriptFailure is a failure row's data: what it says.
 type scriptFailure struct{ text string }
 
-// scriptFailureEntry is the row saying sc failed with err, its stderr in
-// the pane.
+// scriptFailureEntry is the row saying sc failed, with what went wrong
+// in the launcher's words as its subtitle and, in the pane, that and the
+// script's own stderr; the error itself goes to the log.
 func scriptFailureEntry(sc Script, err error, stderr string) Entry {
-	text := err.Error()
-	if stderr != "" && !strings.Contains(text, stderr) {
+	summary := scriptFailureSummary(err)
+	text := summary
+	if stderr != "" {
 		text += "\n\n" + stderr
 	}
 	return Entry{
-		ID: "script-failure", Title: i18n.T("launcher-script-failed", i18n.Str("script", sc.Title)), Subtitle: firstLine(err.Error()),
+		ID: "script-failure", Title: i18n.T("launcher-script-failed", i18n.Str("script", sc.Title)), Subtitle: summary,
 		Icon: launcher.IconName("ld-alert-triangle-symbolic"), Preview: launcher.Preview{Text: text}, Data: scriptFailure{text: text},
 	}
+}
+
+// scriptFailureSummary says what kind of failure err is.
+func scriptFailureSummary(err error) string {
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(err, errScriptRows):
+		return i18n.T("launcher-script-failed-rows")
+	case errors.Is(err, errScriptOutputTooLong):
+		return i18n.T("launcher-script-failed-too-long")
+	case errors.Is(err, context.DeadlineExceeded):
+		return i18n.T("launcher-script-failed-timeout", i18n.Int("seconds", int64(scriptRunTimeout/time.Second)))
+	case errors.As(err, &exit) && exit.ExitCode() >= 0:
+		return i18n.T("launcher-script-failed-status", i18n.Int("status", int64(exit.ExitCode())))
+	}
+	return i18n.T("launcher-script-failed-run")
 }
 
 // firstLine is text up to its first line break.

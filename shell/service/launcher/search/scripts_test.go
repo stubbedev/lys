@@ -286,6 +286,16 @@ func TestAListScriptThatPrintsNoValidRowsShowsWhyWithItsStderr(t *testing.T) {
 		if !strings.Contains(rows[0].Preview.Text, want) {
 			t.Errorf("%s: the pane says %q, want the stderr %q", name, rows[0].Preview.Text, want)
 		}
+		summary := map[string]string{
+			"junk":   i18n.T("launcher-script-failed-rows"),
+			"failed": i18n.T("launcher-script-failed-status", i18n.Int("status", 3)),
+		}[name]
+		if rows[0].Subtitle != summary || !strings.HasPrefix(rows[0].Preview.Text, summary) {
+			t.Errorf("%s: the row says %q over %q, want the summary %q", name, rows[0].Subtitle, rows[0].Preview.Text, summary)
+		}
+		if strings.Contains(rows[0].Preview.Text, "exit status") || strings.Contains(rows[0].Preview.Text, "invalid character") {
+			t.Errorf("%s: the pane shows the error's own text: %q", name, rows[0].Preview.Text)
+		}
 		if o := f.Actions(rows[0])[0].Run(context.Background()); o != (Copy{Text: rows[0].Preview.Text}) {
 			t.Errorf("%s: Copy Error gave %#v", name, o)
 		}
