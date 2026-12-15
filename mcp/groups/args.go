@@ -3,6 +3,7 @@ package groups
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 )
 
 func decode[T any](raw json.RawMessage) (T, error) {
@@ -31,4 +32,24 @@ func mustID(id int64) error {
 		return fmt.Errorf("id is required")
 	}
 	return nil
+}
+
+func pageSlice[T any](items []T, limit uint32, cursor string) ([]T, string, error) {
+	offset := 0
+	if cursor != "" {
+		n, err := strconv.Atoi(cursor)
+		if err != nil || n < 0 {
+			return nil, "", fmt.Errorf("invalid cursor: %s", cursor)
+		}
+		offset = n
+	}
+	if offset >= len(items) {
+		return []T{}, "", nil
+	}
+	end := min(offset+int(limit), len(items))
+	next := ""
+	if end < len(items) {
+		next = strconv.Itoa(end)
+	}
+	return items[offset:end], next, nil
 }

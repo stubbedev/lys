@@ -129,6 +129,7 @@ func docSpecs() []docSpec {
 		top("launcher", docStandard(), func(c *Config) any { return &c.Launcher }),
 		top("passwords", docStandard(), func(c *Config) any { return &c.Passwords }),
 		top("login", docStandard(), func(c *Config) any { return &c.Login }),
+		top("mcp", docStandard(), func(c *Config) any { return &c.MCP }),
 		top("osd", docStandard(), func(c *Config) any { return &c.Osd }),
 		top("portal", []DocGroup{docStandalone("Lockdown", "lockdown"), docStandalone("Dynamic launcher", "dynamic-launcher"), docStandalone("Screen cast", "screen-cast")}, func(c *Config) any { return &c.Portal }),
 		top("share-picker", docStandard(), func(c *Config) any { return &c.SharePicker }),

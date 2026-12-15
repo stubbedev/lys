@@ -32,6 +32,7 @@ func main() {
 	if conn, err := logind.Dial(context.Background()); err == nil {
 		system = conn
 	}
+	secrets := groups.NewRealSecrets(session)
 	groupsList := []mcp.Group{
 		groups.NewMailGroup(groups.NewRealMail(session)),
 		groups.NewWindowsGroup(groups.RealWMImpl{}),
@@ -44,6 +45,13 @@ func main() {
 		groups.NewPowerGroup(groups.NewRealPower(system)),
 		groups.NewCaptureGroup(groups.NewRealCapture(session)),
 		groups.NewTrayGroup(groups.NewRealTray(session)),
+		groups.NewCalendarGroup(groups.NewRealCalendar()),
+		groups.NewDisplaysGroup(groups.NewRealDisplays()),
+		groups.NewNetworkGroup(groups.NewRealNetwork(system)),
+		groups.NewSecretsGroup(secrets, secrets),
+		groups.NewSettingsGroup(groups.NewRealSettings()),
+		groups.NewSystemGroup(groups.NewRealSystem()),
+		groups.NewLauncherGroup(groups.NewRealLauncher(session)),
 	}
 	var confirmer mcp.Confirmer
 	if session != nil {

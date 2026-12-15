@@ -27,7 +27,8 @@ mcp:
 Patterns are exact names or `group.*`. Denied means absent: denied groups,
 tools and resources are not listed, denied accounts, folders, paths and apps
 are absent from results, and calling one fails as unknown rather than
-forbidden. File path rules resolve symlinks.
+forbidden. File path rules resolve symlinks. The same section is part of
+the lys-shell configuration schema (`mcp` in `desktop/config`).
 
 `confirm` defaults to `mail.send`, `mail.delete`, `power.shutdown`,
 `power.reboot`, `power.logout`, `power.suspend`, `secrets.read` and
@@ -50,9 +51,21 @@ the action; denial, timeout or no shell fails with the reason.
 | power | `power.status`, `power.set_profile`, `power.charge`, `power.set_charge_limit`, `power.charge_full`, `power.sleep_report`, `power.lock`, `power.suspend`, `power.logout`, `power.reboot`, `power.shutdown` |
 | capture | `capture.output`, `capture.region`, `capture.window`, `capture.ocr`, `capture.qr`, `capture.pick_color`, `capture.record_start`, `capture.record_stop`, `capture.record_pause`, `capture.record_resume`, `capture.replay_start`, `capture.replay_stop`, `capture.replay_save` |
 | tray | `tray.items`, `tray.activate`, `tray.menus`, `tray.invoke_menu` |
+| calendar | `calendar.events` |
+| displays | `displays.list`, `displays.set_mode`, `displays.set_scale`, `displays.set_rotation`, `displays.set_enabled`, `displays.mirror`, `displays.unmirror`, `displays.set_primary` |
+| network | `network.status`, `network.wifi_list`, `network.wifi_scan`, `network.wifi_enable`, `network.wifi_connect`, `network.wifi_disconnect`, `network.wifi_forget`, `network.profiles`, `network.vpns`, `network.vpn_connect`, `network.vpn_disconnect` |
+| secrets | `secrets.collections`, `secrets.list`, `secrets.read`, `secrets.store`, `secrets.delete`, `secrets.vault_status`, `secrets.vault_items`, `secrets.vault_field`, `secrets.vault_lock`, `secrets.vault_sync` |
+| settings | `settings.sections`, `settings.get`, `settings.default`, `settings.set`, `settings.reset`, `settings.reset_all` |
+| system | `system.info`, `system.cpu`, `system.memory`, `system.disks` |
+| launcher | `launcher.search`, `launcher.run`, `launcher.history`, `launcher.clear_history` |
 
-Groups not yet implemented: calendar, displays, network, secrets, settings,
-system, launcher.
+`calendar` reads the vdir calendars configured in `modules.clock.calendars`;
+`displays` uses wlr-output-management and lys-wm's output roles; `network` reads
+and controls NetworkManager; `secrets` reads the Secret Service keyring and the
+Bitwarden vault, with `secrets.read` and `secrets.vault_field` confirmed;
+`settings` reads and writes lys-shell's runtime config overrides; `system`
+reads the kernel counters; and `launcher` searches the configured launcher
+sources and runs rows by `<source>/<row>` id.
 
 ## Resources
 

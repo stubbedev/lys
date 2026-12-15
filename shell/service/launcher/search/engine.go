@@ -63,6 +63,19 @@ func (r Row) Actions() []Action {
 	return r.prov.Actions(*r.Entry)
 }
 
+// RowID is r's ID at a level with scopes: its source and entry ID.
+func (r Row) RowID(level *Level) (rowid.ID, bool) {
+	if level == nil || r.Entry == nil || r.Entry.ID == "" {
+		return "", false
+	}
+	for _, sc := range level.Scopes {
+		if slices.Contains(sc.Providers, r.prov) {
+			return rowid.New(sc.Source, r.Entry.ID), true
+		}
+	}
+	return "", false
+}
+
 // TakesQuery reports whether Tab hands the row the query typed, as an
 // argument it takes.
 func (r Row) TakesQuery() bool {

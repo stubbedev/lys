@@ -5570,6 +5570,7 @@
       "lib/intconv",
       "lib/internal/matroska",
       "lib/media/demux",
+      "lib/media/internal/ima",
       "lib/media/lpcm",
       "lib/third_party/gomath"
     ],
@@ -5634,6 +5635,7 @@
       "testing"
     ]
   },
+  "lib/media/internal/ima": {},
   "lib/media/internal/mp4audio": {
     "external": [
       "slices"
@@ -5697,6 +5699,7 @@
   },
   "lib/media/lpcm": {
     "imports": [
+      "lib/media/internal/ima",
       "lib/media/internal/pcm"
     ],
     "external": [
@@ -10155,6 +10158,7 @@
   },
   "mcp/groups": {
     "imports": [
+      "desktop/compositor",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/fileops",
@@ -10163,7 +10167,10 @@
       "desktop/opener",
       "desktop/service/clipboard",
       "desktop/service/lyswm",
+      "desktop/service/network",
+      "desktop/service/outputs",
       "desktop/service/pulse",
+      "desktop/settingspage",
       "desktop/spawn",
       "desktop/terminal",
       "lib/dbusx",
@@ -10179,12 +10186,21 @@
       "power/charge",
       "power/profile",
       "power/sleep",
+      "secrets/client",
+      "secrets/vault",
+      "shell/service/calendar",
       "shell/service/clipboardipc",
       "shell/service/fileindex",
+      "shell/service/launcher",
+      "shell/service/launcher/modes",
+      "shell/service/launcher/rowid",
+      "shell/service/launcher/search",
+      "shell/service/launcher/typetext",
       "shell/service/lyrics",
       "shell/service/recorder",
       "shell/service/sessionctl",
       "shell/service/sni",
+      "shell/service/sysinfo",
       "shell/service/udisks",
       "shell/shell/screenshot"
     ],
@@ -10202,6 +10218,7 @@
       "os/exec",
       "path/filepath",
       "slices",
+      "sort",
       "strconv",
       "strings",
       "sync",
@@ -19598,6 +19615,7 @@
       "wm/internal/protocol/client/kdeserverdecoration",
       "wm/internal/protocol/client/linuxdmabuf",
       "wm/internal/protocol/client/linuxdrmsyncobj",
+      "wm/internal/protocol/client/primaryselection",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/client/wlrdatacontrol",
       "wm/internal/protocol/client/xdgdecoration",

@@ -6205,6 +6205,122 @@
       },
       "type": "object"
     },
+    "MCPConfig": {
+      "description": "MCP server access policy: denied groups and tools, per-area denies,\nand the tools that ask the shell before running.",
+      "properties": {
+        "apps": {
+          "$ref": "#/$defs/MCPListDeny",
+          "default": {
+            "deny": []
+          },
+          "description": "Denied desktop applications."
+        },
+        "confirm": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [
+            "mail.send",
+            "mail.delete",
+            "power.shutdown",
+            "power.reboot",
+            "power.logout",
+            "power.suspend",
+            "secrets.read",
+            "secrets.vault_field"
+          ],
+          "description": "Tool patterns that require confirmation in a shell dialog."
+        },
+        "deny": {
+          "$ref": "#/$defs/MCPDenyConfig",
+          "default": {
+            "groups": [],
+            "tools": []
+          },
+          "description": "Denied groups and tools."
+        },
+        "files": {
+          "$ref": "#/$defs/MCPFilesConfig",
+          "default": {
+            "paths": {
+              "deny": []
+            }
+          },
+          "description": "Denied file paths."
+        },
+        "mail": {
+          "$ref": "#/$defs/MCPMailConfig",
+          "default": {
+            "accounts": {
+              "deny": []
+            },
+            "folders": {
+              "deny": []
+            }
+          },
+          "description": "Denied mail accounts and folders."
+        }
+      },
+      "type": "object"
+    },
+    "MCPDenyConfig": {
+      "description": "Denied groups and tools.",
+      "properties": {
+        "groups": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "Denied group names or `group.*` patterns."
+        },
+        "tools": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "Denied tool names or `group.*` patterns."
+        }
+      },
+      "type": "object"
+    },
+    "MCPFilesConfig": {
+      "description": "File paths kept invisible to the server.",
+      "properties": {
+        "paths": {
+          "$ref": "#/$defs/MCPListDeny",
+          "default": {
+            "deny": []
+          },
+          "description": "Denied paths or patterns, with `~/` expanded."
+        }
+      },
+      "type": "object"
+    },
+    "MCPListDeny": {
+      "description": "Names kept off the server.",
+      "properties": {
+        "deny": {
+          "$ref": "#/$defs/Array_of_string",
+          "default": [],
+          "description": "Denied names or `name.*` patterns."
+        }
+      },
+      "type": "object"
+    },
+    "MCPMailConfig": {
+      "description": "Mail accounts and folders kept invisible to the server.",
+      "properties": {
+        "accounts": {
+          "$ref": "#/$defs/MCPListDeny",
+          "default": {
+            "deny": []
+          },
+          "description": "Denied account ids or patterns."
+        },
+        "folders": {
+          "$ref": "#/$defs/MCPListDeny",
+          "default": {
+            "deny": []
+          },
+          "description": "Denied folder names or patterns."
+        }
+      },
+      "type": "object"
+    },
     "MailAccount": {
       "description": "One lys-mail account the mail module counts, by the id lys-mail's\naccounts file gives it.\n\nThe dropdown shows each account under the name lys-mail has for it, with\nthe unread messages of its folders; the bar shows their sum.\n\n## Example\n\n```yaml\nmodules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}]}}\n```",
       "properties": {
@@ -12886,6 +13002,42 @@
         "show-failed-attempts": true
       },
       "description": "Login screen settings: the greeter and the lock screen."
+    },
+    "mcp": {
+      "$ref": "#/$defs/MCPConfig",
+      "default": {
+        "apps": {
+          "deny": []
+        },
+        "confirm": [
+          "mail.send",
+          "mail.delete",
+          "power.shutdown",
+          "power.reboot",
+          "power.logout",
+          "power.suspend",
+          "secrets.read",
+          "secrets.vault_field"
+        ],
+        "deny": {
+          "groups": [],
+          "tools": []
+        },
+        "files": {
+          "paths": {
+            "deny": []
+          }
+        },
+        "mail": {
+          "accounts": {
+            "deny": []
+          },
+          "folders": {
+            "deny": []
+          }
+        }
+      },
+      "description": "MCP server access policy."
     },
     "modules": {
       "$ref": "#/$defs/ModulesConfig",

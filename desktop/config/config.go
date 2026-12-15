@@ -71,6 +71,8 @@ type Config struct {
 	Passwords PasswordsConfig `cfg:"passwords"`
 	// Removable drives: mounting them as they are plugged in.
 	Drives DrivesConfig `cfg:"drives"`
+	// MCP server access policy.
+	MCP MCPConfig `cfg:"mcp"`
 }
 
 // Defaults returns the schema defaults for every section.
@@ -96,6 +98,7 @@ func Defaults() *Config {
 		Idle:          DefaultsIdle(),
 		Passwords:     DefaultsPasswords(),
 		Drives:        DefaultsDrives(),
+		MCP:           DefaultsMCP(),
 	}
 }
 
