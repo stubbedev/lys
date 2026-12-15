@@ -268,9 +268,8 @@ type searchList struct {
 	scale render.DeviceScale
 	// waiting are the icons shown once decoded.
 	waiting []*launcherview.AsyncIcon
-	// openTag is the highlight's markup, for the theme's accent.
-	openTag   string
-	openColor render.Color
+	// mark is the highlight's markup, for the theme's accent.
+	mark accentMark
 }
 
 // newSearchList is v's list, its rows sized at v's scale.
@@ -663,15 +662,23 @@ func iconSource(icon engine.Icon, types *mime.Database) string {
 	return icon.Source(types)
 }
 
-// highlightTag is the highlight's markup for the theme's accent, built
-// when the accent changes rather than per row.
-func (l *searchList) highlightTag() string {
+// highlightTag is the highlight's markup for the theme's accent.
+func (l *searchList) highlightTag() string { return l.mark.open() }
+
+// accentMark is the markup a highlight opens with, in the theme's
+// accent, built when the accent changes rather than per row.
+type accentMark struct {
+	tag   string
+	color render.Color
+}
+
+func (m *accentMark) open() string {
 	accent := widget.Current().Accent
-	if l.openTag == "" || accent != l.openColor {
-		l.openColor = accent
-		l.openTag = "<span weight=\"700\" foreground=\"" + widgets.HexColor(accent) + "\">"
+	if m.tag == "" || accent != m.color {
+		m.color = accent
+		m.tag = "<span weight=\"700\" foreground=\"" + widgets.HexColor(accent) + "\">"
 	}
-	return l.openTag
+	return m.tag
 }
 
 // bindAsync makes a show name: at once when its raster is decoded (the

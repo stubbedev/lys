@@ -50,6 +50,7 @@ type previewPane struct {
 	file    *preview.View
 	image   *widget.Image
 	code    *widgets.CodeView
+	lines   *matchedLines
 	facts   *widget.Box
 	rows    []factRow
 	summary *rowSummary
@@ -116,12 +117,14 @@ func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
 	p.image.SetScale(widget.ImageFit)
 	p.image.AddClass("launcher-preview-image")
 	p.code = widgets.NewCodeView(font, launcherview.SmallPx())
+	p.lines = newMatchedLines(font, px)
 	p.facts = widget.NewBox(widget.Column, px(4), 0)
 	p.facts.AddClass("launcher-preview-facts")
 	p.summary = newRowSummary(font, px)
 	p.box.Append(p.file.Root(), false)
 	p.box.Append(p.image, true)
 	p.box.Append(p.code, true)
+	p.box.Append(p.lines.box, false)
 	p.box.Append(p.facts, false)
 	p.box.Append(p.summary.box, false)
 	p.show(nil, engine.PreviewContent{}, nil)
@@ -136,14 +139,15 @@ func (p *previewPane) showFile(path string, sources preview.Sources) {
 	p.showLevel(nil)
 	p.image.SetVisible(false)
 	p.code.SetVisible(false)
+	p.lines.show(nil)
 	p.showFacts(nil)
 	p.summary.box.SetVisible(false)
 	p.file.Root().SetVisible(true)
 	p.file.Show(path)
 }
 
-// show binds a row's facts and loaded content; err shows the facts
-// alone. It reports whether the pane shows anything, so the caller can
+// show binds a row's facts and loaded content: an image, text, or the
+// lines of a document that matched; err shows the facts alone. It reports whether the pane shows anything, so the caller can
 // fall back to the row's summary.
 func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, err error) bool {
 	if p.file.Root().Visible() {
@@ -152,8 +156,9 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 	}
 	var img image.Image
 	text := ""
+	var lines []engine.PreviewLine
 	if err == nil {
-		img, text = c.Image, c.Text
+		img, text, lines = c.Image, c.Text, c.Lines
 	}
 	p.image.SetVisible(img != nil)
 	if img != nil && img != p.shown {
@@ -164,10 +169,11 @@ func (p *previewPane) show(facts []engine.PreviewFact, c engine.PreviewContent, 
 	if text != "" && text != p.code.Text() {
 		p.code.SetText(text, "")
 	}
+	shown := p.lines.show(lines)
 	p.showFacts(facts)
 	p.showLevel(nil)
 	p.summary.box.SetVisible(false)
-	return img != nil || text != "" || len(facts) > 0
+	return img != nil || text != "" || shown || len(facts) > 0
 }
 
 // showLevel shows level as a slider under the facts, or hides the slider

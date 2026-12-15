@@ -75,3 +75,24 @@ func TestFactsAloneHaveNothingToLoad(t *testing.T) {
 		t.Errorf("zero preview: %v", err)
 	}
 }
+
+func TestMatchedLinesLoadAsLinesAndNoneIsNoPreview(t *testing.T) {
+	lines := []PreviewLine{{Number: 3, Text: "the invoice total", Marks: []PreviewMark{{From: 4, To: 11}}}}
+	p := Preview{Lines: func(context.Context) ([]PreviewLine, error) { return lines, nil }}
+	if !p.Any() {
+		t.Error("a preview of matched lines previews nothing")
+	}
+	got, err := LoadPreview(context.Background(), p)
+	if err != nil || len(got.Lines) != 1 || got.Lines[0].Text != "the invoice total" {
+		t.Errorf("loaded %+v, %v", got, err)
+	}
+	none := Preview{Lines: func(context.Context) ([]PreviewLine, error) { return nil, nil }}
+	if _, err := LoadPreview(context.Background(), none); !errors.Is(err, ErrNoPreview) {
+		t.Errorf("no lines: %v, want ErrNoPreview", err)
+	}
+	gone := errors.New("the index is closed")
+	failing := Preview{Lines: func(context.Context) ([]PreviewLine, error) { return nil, gone }}
+	if _, err := LoadPreview(context.Background(), failing); !errors.Is(err, gone) {
+		t.Errorf("a failing load: %v", err)
+	}
+}

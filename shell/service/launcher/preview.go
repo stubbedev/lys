@@ -44,7 +44,23 @@ type Preview struct {
 	// Level is a level the pane shows as a slider the pointer drags: an
 	// output's volume, a backlight's brightness. Nil shows none.
 	Level *PreviewLevel
+	// Lines loads the lines of a document that hold what was searched
+	// for, off the UI loop and only when the row is selected; the pane
+	// shows them with what matched marked.
+	Lines func(ctx context.Context) ([]PreviewLine, error)
 }
+
+// PreviewLine is one line of a document that matched: its number from
+// one, its text, and the byte ranges of Text that matched, in order and
+// apart.
+type PreviewLine struct {
+	Number int
+	Text   string
+	Marks  []PreviewMark
+}
+
+// PreviewMark is the bytes From up to To of a line's text.
+type PreviewMark struct{ From, To int }
 
 // PreviewLevel is a percentage the pane's slider shows and sets.
 type PreviewLevel struct {
@@ -68,13 +84,15 @@ type PreviewFact struct{ Label, Value string }
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil
+	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil
 }
 
-// PreviewContent is a loaded preview: an image or text.
+// PreviewContent is a loaded preview: an image, text, or the lines of
+// a document that matched.
 type PreviewContent struct {
 	Image image.Image
 	Text  string
+	Lines []PreviewLine
 }
 
 // LoadPreview loads a preview that is not a file's, off the UI loop.
@@ -104,6 +122,15 @@ func LoadPreview(ctx context.Context, p Preview) (PreviewContent, error) {
 			return PreviewContent{}, fmt.Errorf("preview: decode: %w", err)
 		}
 		return PreviewContent{Image: img}, nil
+	case p.Lines != nil:
+		lines, err := p.Lines(ctx)
+		if err != nil {
+			return PreviewContent{}, err
+		}
+		if len(lines) == 0 {
+			return PreviewContent{}, ErrNoPreview
+		}
+		return PreviewContent{Lines: lines}, nil
 	case p.Text != "":
 		return PreviewContent{Text: p.Text}, nil
 	}
