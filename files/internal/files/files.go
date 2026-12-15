@@ -6,9 +6,9 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"log"
-	"path/filepath"
 	"slices"
 	"sync"
 
@@ -92,6 +92,7 @@ type Config struct {
 	Sheet     *widget.Stylesheet
 	FetchDir  string
 	BrowseDir string
+	OpenMTP   func(ctx context.Context, server vfs.Server) (vfs.Conn, error)
 }
 
 // Files is the file manager's window: its tabs, the operations
@@ -429,7 +430,7 @@ func (f *Files) Open(paths []string) {
 		f.newTab("", nil)
 		return
 	}
-	offLoop(f, func() []location { return locate(paths) }, func(found []location) {
+	offLoop(f, func() []location { return f.openLocations(paths) }, func(found []location) {
 		for _, l := range found {
 			switch {
 			case l.err != nil:
@@ -438,7 +439,7 @@ func (f *Files) Open(paths []string) {
 			case l.isDir:
 				f.newTab(l.path, nil)
 			default:
-				f.newTab(filepath.Dir(l.path), []string{l.path})
+				f.newTab(vfs.Dir(l.path), []string{l.path})
 			}
 		}
 		if f.view.NPages() == 0 {
@@ -453,7 +454,19 @@ func (f *Files) ShowFolders(paths []string) { f.Open(paths) }
 // ShowItems opens the folder of each group of files in a tab with
 // them selected (FileManager1.ShowItems).
 func (f *Files) ShowItems(paths []string) {
-	for _, g := range byFolder(paths) {
+	var rest []string
+	for _, p := range paths {
+		if isTrashArg(p) {
+			f.newTab(filebrowser.TrashLocation, nil)
+			continue
+		}
+		if isMTPArg(p) {
+			f.Open([]string{p})
+			continue
+		}
+		rest = append(rest, p)
+	}
+	for _, g := range byFolder(rest) {
 		f.newTab(g.dir, g.paths)
 	}
 }
@@ -478,7 +491,7 @@ type group struct {
 func byFolder(paths []string) []group {
 	var groups []group
 	for _, p := range paths {
-		dir := filepath.Dir(p)
+		dir := vfs.Dir(p)
 		i := slices.IndexFunc(groups, func(g group) bool { return g.dir == dir })
 		if i < 0 {
 			groups = append(groups, group{dir: dir})

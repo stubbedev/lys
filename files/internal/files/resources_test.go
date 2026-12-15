@@ -33,8 +33,8 @@ func resource(t *testing.T, name string) *desktopentry.KeyFile {
 // the folders' URIs and matched to the window by its app id.
 func TestTheDesktopFileClaimsFolders(t *testing.T) {
 	kf := resource(t, AppID+".desktop")
-	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{"inode/directory"}) {
-		t.Errorf("MimeType= lists %v, want inode/directory alone", got)
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{"inode/directory", "x-scheme-handler/mtp", "x-scheme-handler/trash"}) {
+		t.Errorf("MimeType= lists %v, want folders and the mtp and trash schemes", got)
 	}
 	for key, want := range map[string]string{"StartupWMClass": AppID, "Icon": "lys-files", "Exec": "lys-files %U", "Type": "Application"} {
 		if got, _ := kf.String(desktopentry.DesktopGroup, key); got != want {

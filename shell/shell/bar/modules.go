@@ -41,6 +41,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/recorder"
@@ -124,6 +125,7 @@ type ModuleContext struct {
 	// Drives is UDisks2 on the system bus, which the launcher's drives
 	// source mounts and ejects through; nil without a system bus.
 	Drives *udisks.Client
+	MTP    *mtp.Client
 	// btShown counts the open bluetooth dropdowns, which the pairing
 	// notifier stays quiet for.
 	btShown       *btShown

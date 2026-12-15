@@ -300,8 +300,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.SNI != nil && ctx.Tray != nil {
 			d.Tray = launcherTray{store: ctx.SNI, tray: ctx.Tray}
 		}
-		if ctx.Drives != nil {
-			d.Drives = launcherDrives{client: ctx.Drives, proc: udisks.ProcRoot}
+		if ctx.Drives != nil || ctx.MTP != nil {
+			d.Drives = launcherDrives{client: ctx.Drives, proc: udisks.ProcRoot, mtp: ctx.MTP}
 		}
 		d.Trash = extras.trash
 		if ctx.Calendar != nil && ctx.Calendar.Configured() {

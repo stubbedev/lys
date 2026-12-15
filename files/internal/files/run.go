@@ -30,6 +30,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -132,6 +133,13 @@ func Run(paths []string, mode Mode) error {
 	defer h.work.Wait()
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}
+	phones := devices(w.shown, mtpfs.USB)
+	openMTP := openMTPDirect
+	if session != nil {
+		client := mtp.NewClient(session)
+		phones = serviceDevices{client: client}
+		openMTP = func(ctx context.Context, server vfs.Server) (vfs.Conn, error) { return client.Open(ctx, server.Host) }
+	}
 	w.cfg = Config{
 		Host: h, Bin: bin, KeySym: application.KeySym, Sheet: theme.Sheet, FetchDir: cacheDir("network"), BrowseDir: cacheDir("archives"),
 		Browser: filebrowser.Deps{
@@ -159,9 +167,10 @@ func Run(paths []string, mode Mode) error {
 			Documents:     dochelper.Opener(""),
 			Mounts:        mounts,
 			Network:       network,
-			Devices:       devices(w.shown, mtpfs.USB),
+			Devices:       phones,
 			Copies:        copies(),
 		},
+		OpenMTP: openMTP,
 	}
 	defer w.close()
 

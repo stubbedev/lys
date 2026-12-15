@@ -3,7 +3,8 @@
 lys-files is the lys desktop's file manager and the default app for folders: a
 window of tabs, each a folder, with copy, move, rename, trash and undo behind
 its context menu, its keys, the clipboard and drag and drop. Other apps' "show
-in folder" opens it through `org.freedesktop.FileManager1`.
+in folder" opens it through `org.freedesktop.FileManager1`, which also takes
+`trash:///` and `mtp://` URIs.
 
 ## Archives
 
@@ -64,8 +65,11 @@ written until the right one is given.
 lys-files [--service] [PATH]...
 ```
 
-Each path, folder, file or `file://` URI, opens in a tab of its own: a file
-shows selected in its folder, and no path shows the home folder.
+Each path, folder, file, `file://`, `trash:///` or `mtp://` URI, opens in a
+tab of its own: a file shows selected in its folder, a `trash:///` URI the
+trash and an `mtp://` URI a phone or camera plugged in over USB (sharing the
+shell's MTP session when its service runs), and no path shows the home
+folder.
 `lys-files --service` is how D-Bus activation starts it: it serves
 `org.freedesktop.FileManager1` and opens a window once asked to show
 something. Run `lys-files --version` for the release it was built from.

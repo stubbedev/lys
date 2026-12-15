@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -67,5 +68,54 @@ func TestAnEmptyOrUnreadableTrashOffersNothing(t *testing.T) {
 		e := start(t, s, nil, NewTrash(f))
 		e.SetQuery("trash", 1)
 		until(t, s)
+	}
+}
+
+func TestTheTrashOffersToOpenInFiles(t *testing.T) {
+	ran := &spawned{}
+	p := NewTrashWithEnv(&fakeTrash{count: 3}, ran.env())
+	s := &sink{}
+	e := start(t, s, nil, p)
+	e.SetQuery("trash", 1)
+	openTitle := i18n.T("launcher-action-open-in-files")
+	openRowTitle := i18n.T("file-chooser-place-trash")
+	untilHas(t, s, openRowTitle, i18n.T("launcher-trash-empty"))
+	openRow := *rowTitled(t, s.last(), openRowTitle).Entry
+	emptyRow := *rowTitled(t, s.last(), i18n.T("launcher-trash-empty")).Entry
+	if got := actionTitles(p.Actions(openRow)); !slices.Equal(got, []string{openTitle}) {
+		t.Errorf("the trash row's actions %q, want %q", got, openTitle)
+	}
+	if got := actionTitles(p.Actions(emptyRow)); !slices.Equal(got, []string{i18n.T("launcher-trash-empty"), openTitle}) {
+		t.Errorf("Empty Trash's actions %q", got)
+	}
+	if o := p.Actions(openRow)[0].Run(context.Background()); o != (Close{}) {
+		t.Fatalf("open trash: %#v", o)
+	}
+	if !slices.Equal(ran.opened, []string{"trash:///"}) {
+		t.Errorf("opened %q, want trash:///", ran.opened)
+	}
+	run := p.Actions(emptyRow)[1].Run(context.Background())
+	if run != (Close{}) {
+		t.Errorf("open trash from Empty Trash: %#v", run)
+	}
+	if !slices.Equal(ran.opened, []string{"trash:///", "trash:///"}) {
+		t.Errorf("opened %q, want trash:/// twice", ran.opened)
+	}
+}
+
+func TestAnEmptyTrashStillOpensInFiles(t *testing.T) {
+	ran := &spawned{}
+	p := NewTrashWithEnv(&fakeTrash{}, ran.env())
+	s := &sink{}
+	e := start(t, s, nil, p)
+	e.SetQuery("trash", 1)
+	title := i18n.T("file-chooser-place-trash")
+	untilHas(t, s, title)
+	row := *rowTitled(t, s.last(), title).Entry
+	if o := p.Actions(row)[0].Run(context.Background()); o != (Close{}) {
+		t.Fatalf("open empty trash: %#v", o)
+	}
+	if !slices.Equal(ran.opened, []string{"trash:///"}) {
+		t.Errorf("opened %q", ran.opened)
 	}
 }

@@ -14,11 +14,11 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 // A request's URIs are local paths, decoded and cleaned; none, or one
 // that names no local file, refuses the request.
 func TestPaths(t *testing.T) {
-	got, err := Paths([]string{"file:///a/b%20c/", "file://localhost/d/../e"})
-	if want := []string{"/a/b c", "/e"}; err != nil || !slices.Equal(got, want) {
+	got, err := Paths([]string{"file:///a/b%20c/", "file://localhost/d/../e", "trash:///", "mtp://1-3/Internal%20shared%20storage"})
+	if want := []string{"/a/b c", "/e", "trash:///", "mtp://1-3/Internal shared storage"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("Paths = %v %v, want %v", got, err, want)
 	}
-	for _, uris := range [][]string{nil, {"https://example.org/x"}, {"file:///a", "file://host/b"}, {"/a"}} {
+	for _, uris := range [][]string{nil, {"https://example.org/x"}, {"file:///a", "file://host/b"}, {"/a"}, {"mtp://"}} {
 		if got, err := Paths(uris); err == nil {
 			t.Errorf("Paths(%q) = %v, want an error", uris, got)
 		}

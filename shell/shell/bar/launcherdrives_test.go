@@ -9,9 +9,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mtp/usb"
+	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
+	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	mtpservice "github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
 )
@@ -155,5 +159,105 @@ func TestTheDrivesSourceFollowsUDisks2IntoTheNextSession(t *testing.T) {
 	ctx.Drives = udisks.New(u.Client(t))
 	if deps().Drives == nil {
 		t.Error("UDisks2 started, the session offers no drives")
+	}
+}
+
+type fakePhones struct {
+	devices []mtpservice.Device
+	err     error
+	calls   []string
+}
+
+func (f *fakePhones) Devices(context.Context) ([]mtpservice.Device, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return slices.Clone(f.devices), nil
+}
+
+func (f *fakePhones) Mount(_ context.Context, name string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.calls = append(f.calls, "mount "+name)
+	return nil
+}
+
+func (f *fakePhones) Unmount(_ context.Context, name string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.calls = append(f.calls, "unmount "+name)
+	return nil
+}
+
+func (f *fakePhones) Eject(_ context.Context, name string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.calls = append(f.calls, "eject "+name)
+	return nil
+}
+
+func TestTheLauncherDrivesSourceOffersMTPPhones(t *testing.T) {
+	f := &fakePhones{devices: []mtpservice.Device{
+		{Name: "1-3", Label: "Google Pixel 7"},
+		{Name: "1-2", Label: "Canon Digital Camera", Camera: true, Mounted: true},
+	}}
+	l := launcherDrives{mtp: f}
+	ctx := context.Background()
+	phones, err := l.Phones(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(phones) != 2 || phones[0].Key != "mtp:1-3" || phones[0].Icon != "ld-smartphone-symbolic" || phones[0].MountPoint != "" ||
+		phones[1].Key != "mtp:1-2" || phones[1].Icon != "ld-camera-symbolic" || phones[1].MountPoint != "mtp://1-2/" {
+		t.Fatalf("phones %+v", phones)
+	}
+	at, err := l.Mount(ctx, "mtp:1-3")
+	if err != nil || at != "mtp://1-3/" {
+		t.Fatalf("mount = %q, %v", at, err)
+	}
+	if err := l.Unmount(ctx, "mtp:1-3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Eject(ctx, "mtp:1-2"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"mount 1-3", "unmount 1-3", "eject 1-2"}; !slices.Equal(f.calls, want) {
+		t.Errorf("calls %q, want %q", f.calls, want)
+	}
+	f.err = mtpservice.ErrGone
+	if _, err := l.Mount(ctx, "mtp:1-3"); !errors.Is(err, search.ErrDriveGone) {
+		t.Errorf("mounting an unplugged phone = %v, want ErrDriveGone", err)
+	}
+	if err := l.Unmount(ctx, "mtp:1-3"); !errors.Is(err, search.ErrDriveGone) {
+		t.Errorf("unmounting an unplugged phone = %v, want ErrDriveGone", err)
+	}
+	if err := l.Eject(ctx, "mtp:1-3"); !errors.Is(err, search.ErrDriveGone) {
+		t.Errorf("ejecting an unplugged phone = %v, want ErrDriveGone", err)
+	}
+}
+
+func TestTheLauncherOffersMTPPhonesWithoutUDisks2(t *testing.T) {
+	bus := dbustest.Start(t)
+	mtpBus := mtpfstest.New()
+	mtpBus.Plug(mtpfstest.Device{USB: usb.Device{Name: "1-3", Manufacturer: "Google", Product: "Pixel 7"}})
+	release, err := mtpservice.NewDaemon(mtpBus.Source()).Export(bus.Conn(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	var ctx ModuleContext
+	ctx.MTP = mtpservice.NewClient(bus.Conn(t))
+	cfg := config.Defaults()
+	deps := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})
+	d := deps()
+	if d.Drives == nil {
+		t.Fatal("a shell with MTP and no UDisks2 offers no drives")
+	}
+	phones, err := d.Drives.(search.Phones).Phones(context.Background())
+	if err != nil || len(phones) != 1 || phones[0].Label != "Google Pixel 7" || phones[0].Key != "mtp:1-3" {
+		t.Fatalf("phones %+v, %v", phones, err)
 	}
 }

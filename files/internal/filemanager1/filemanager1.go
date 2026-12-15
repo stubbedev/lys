@@ -6,7 +6,9 @@ package filemanager1
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
+	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -73,6 +75,18 @@ func Paths(uris []string) ([]string, error) {
 	}
 	paths := make([]string, 0, len(uris))
 	for _, u := range uris {
+		if isTrashURI(u) {
+			paths = append(paths, "trash:///")
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(u), "mtp://") {
+			loc, ok := vfs.FromURI(u)
+			if !ok {
+				return nil, fmt.Errorf("%s: %q is not an mtp location", iface, u)
+			}
+			paths = append(paths, loc)
+			continue
+		}
 		p, ok := transfer.URIPath(u)
 		if !ok {
 			return nil, fmt.Errorf("%s: %q is not a local file", iface, u)
@@ -80,4 +94,12 @@ func Paths(uris []string) ([]string, error) {
 		paths = append(paths, filepath.Clean(p))
 	}
 	return paths, nil
+}
+
+func isTrashURI(u string) bool {
+	switch strings.ToLower(strings.TrimSuffix(u, "/")) {
+	case "trash:", "trash:/", "trash://", "trash:///":
+		return true
+	}
+	return false
 }

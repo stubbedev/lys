@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -12,13 +13,15 @@ import (
 
 // fakeDrives is the removable drives, recording what was asked.
 type fakeDrives struct {
-	mu      sync.Mutex
-	drives  []Drive
-	err     error
-	reads   int
-	holders []string
-	busy    bool
-	calls   []string
+	mu        sync.Mutex
+	drives    []Drive
+	phones    []Drive
+	err       error
+	phonesErr error
+	reads     int
+	holders   []string
+	busy      bool
+	calls     []string
 }
 
 func (f *fakeDrives) Drives(context.Context) ([]Drive, error) {
@@ -28,10 +31,19 @@ func (f *fakeDrives) Drives(context.Context) ([]Drive, error) {
 	return slices.Clone(f.drives), f.err
 }
 
+func (f *fakeDrives) Phones(context.Context) ([]Drive, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.phonesErr != nil {
+		return nil, f.phonesErr
+	}
+	return slices.Clone(f.phones), nil
+}
+
 func (f *fakeDrives) do(what, key string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !slices.ContainsFunc(f.drives, func(d Drive) bool { return d.Key == key }) {
+	if !slices.ContainsFunc(append(slices.Clone(f.drives), f.phones...), func(d Drive) bool { return d.Key == key }) {
 		return ErrDriveGone
 	}
 	if f.busy && what != "mount" {
@@ -44,6 +56,9 @@ func (f *fakeDrives) do(what, key string) error {
 func (f *fakeDrives) Mount(_ context.Context, key string) (string, error) {
 	if err := f.do("mount", key); err != nil {
 		return "", err
+	}
+	if name, ok := strings.CutPrefix(key, "mtp:"); ok {
+		return "mtp://" + name + "/", nil
 	}
 	return "/run/media/me/" + key, nil
 }
@@ -153,4 +168,58 @@ func TestDrivesThatCannotBeReadOfferNothing(t *testing.T) {
 	e = start(t, s, nil, NewDrives(&fakeDrives{}, Env{}))
 	e.SetQuery("drive", 1)
 	until(t, s)
+}
+
+func TestTheDrivesSourceOffersMTPPhones(t *testing.T) {
+	phone := Drive{Key: "mtp:1-3", Label: "Google Pixel 7", Icon: "ld-smartphone-symbolic"}
+	camera := Drive{Key: "mtp:1-2", Label: "Canon Digital Camera", Icon: "ld-camera-symbolic", MountPoint: "mtp://1-2/"}
+	f := &fakeDrives{phones: []Drive{phone, camera}}
+	ran := &spawned{}
+	p, s := driveRows(t, f, ran.env(), "Google Pixel 7", "Canon Digital Camera")
+	unmounted := *rowTitled(t, s.last(), "Google Pixel 7").Entry
+	mounted := *rowTitled(t, s.last(), "Canon Digital Camera").Entry
+	if unmounted.Subtitle != i18n.T("launcher-drive-not-mounted") {
+		t.Errorf("an unmounted phone's subtitle %q", unmounted.Subtitle)
+	}
+	open, eject := i18n.T("launcher-action-open-in-files"), i18n.T("launcher-action-eject")
+	if got, want := actionTitles(p.Actions(unmounted)), []string{open, i18n.T("launcher-action-mount"), eject}; !slices.Equal(got, want) {
+		t.Errorf("an unmounted phone's actions %q, want %q", got, want)
+	}
+	if got, want := actionTitles(p.Actions(mounted)), []string{open, i18n.T("launcher-action-unmount"), eject}; !slices.Equal(got, want) {
+		t.Errorf("a mounted phone's actions %q, want %q", got, want)
+	}
+	if o := p.Actions(unmounted)[0].Run(context.Background()); o != (Close{}) {
+		t.Fatalf("open: %#v", o)
+	}
+	if o := p.Actions(mounted)[0].Run(context.Background()); o != (Close{}) {
+		t.Fatalf("open mounted: %#v", o)
+	}
+	if want := []string{"mtp://1-3/", "mtp://1-2/"}; !slices.Equal(ran.opened, want) {
+		t.Errorf("opened %q, want %q", ran.opened, want)
+	}
+	if want := []string{"mount mtp:1-3"}; !slices.Equal(f.calls, want) {
+		t.Errorf("asked %q, want only the unmounted phone mounted", f.calls)
+	}
+	for _, a := range []Action{p.Actions(mounted)[1], p.Actions(unmounted)[2]} {
+		if o := a.Run(context.Background()); o != (Close{}) {
+			t.Errorf("%s: %#v", a.Title, o)
+		}
+	}
+	if want := []string{"mount mtp:1-3", "unmount mtp:1-2", "eject mtp:1-3"}; !slices.Equal(f.calls, want) {
+		t.Errorf("asked %q, want %q", f.calls, want)
+	}
+}
+
+func TestAPhoneUnpluggedSinceItWasListedSaysSo(t *testing.T) {
+	f := &fakeDrives{phones: []Drive{{Key: "mtp:1-3", Label: "Google Pixel 7"}}}
+	ran := &spawned{}
+	p, s := driveRows(t, f, ran.env(), "Google Pixel 7")
+	row := *rowTitled(t, s.last(), "Google Pixel 7").Entry
+	f.phones = nil
+	for _, a := range p.Actions(row) {
+		o, ok := a.Run(context.Background()).(Failed)
+		if !ok || !errors.Is(o.Err, ErrDriveGone) || o.Summary != i18n.T("launcher-drive-gone", i18n.Str("drive", "Google Pixel 7")) {
+			t.Errorf("%s on an unplugged phone = %#v", a.Title, o)
+		}
+	}
 }

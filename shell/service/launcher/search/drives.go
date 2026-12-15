@@ -71,14 +71,28 @@ func (*DrivesSource) Spec() Spec { return Spec{Section: SectionDrives, MinQuery:
 
 // Load implements Loader: no rows when the drives cannot be read,
 // which is logged.
+type Phones interface {
+	Phones(ctx context.Context) ([]Drive, error)
+}
+
 func (s *DrivesSource) Load(ctx context.Context, publish func([]Entry)) {
-	drives, err := s.drives.Drives(ctx)
-	if err != nil {
-		logRead(ctx, "the drives", err)
-		return
+	var all []Drive
+	drives, derr := s.drives.Drives(ctx)
+	if derr != nil {
+		logRead(ctx, "the drives", derr)
+	} else {
+		all = append(all, drives...)
 	}
-	entries := make([]Entry, len(drives))
-	for i, d := range drives {
+	if phones, ok := s.drives.(Phones); ok {
+		found, perr := phones.Phones(ctx)
+		if perr != nil {
+			logRead(ctx, "the phones", perr)
+		} else {
+			all = append(all, found...)
+		}
+	}
+	entries := make([]Entry, len(all))
+	for i, d := range all {
 		key := "drive:" + d.Key
 		subtitle := d.MountPoint
 		if subtitle == "" {
@@ -92,7 +106,7 @@ func (s *DrivesSource) Load(ctx context.Context, publish func([]Entry)) {
 			icon = "ld-usb-symbolic"
 		}
 		entries[i] = Entry{
-			ID: key, Learn: key, Title: d.Label, Subtitle: subtitle, Keywords: "drive disk usb volume mount eject removable",
+			ID: key, Learn: key, Title: d.Label, Subtitle: subtitle, Keywords: "drive disk usb volume mount eject removable phone mtp",
 			Icon: launcher.IconName(icon), Data: d,
 		}
 	}

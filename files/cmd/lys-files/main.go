@@ -2,6 +2,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 
@@ -16,8 +17,9 @@ const usage = `Browse and manage files
 Usage: lys-files [OPTIONS] [PATH]...
 
 Arguments:
-  [PATH]...  Folders, files or file:// URIs to show, each in a tab: a file
-             shows selected in its folder; none shows the home folder
+  [PATH]...  Folders, files, file://, trash:/// or mtp:// URIs to show, each in
+             a tab: a file shows selected in its folder; none shows the home
+             folder
 
 Options:
       --service  Serve org.freedesktop.FileManager1 and open a window once
@@ -37,9 +39,13 @@ func run(args []string, stdout, stderr io.Writer, show func(paths []string, mode
 	if status, done := cmd.Parse(args); done {
 		return status
 	}
-	paths, status, ok := cmd.Paths()
-	if !ok {
-		return status
+	cwd, err := os.Getwd()
+	if err != nil {
+		return cmd.Report(fmt.Errorf("find the working directory: %w", err))
+	}
+	paths, err := files.ParsePaths(cmd.Flags.Args(), cwd)
+	if err != nil {
+		return cmd.Misuse(err)
 	}
 	mode := files.Window
 	if *service {

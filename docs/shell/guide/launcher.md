@@ -446,9 +446,9 @@ Each source reads its service once as the panel opens, and the tray's menus agai
 
 ## Drives, trash and projects
 
-The Drives source lists the filesystems on removable drives that UDisks2 sees, mounted or not, with their size and where they are mounted. `Enter` opens one in Files, mounting it first; the actions panel offers **Mount** or **Unmount**, and **Eject**, which unmounts it and powers the drive off so it can be unplugged. A drive that cannot be unmounted because a program holds files on it says which programs, by the command names of the processes whose working directory or open files are on it. A locked encrypted drive is unlocked from Files.
+The Drives source lists the filesystems on removable drives that UDisks2 sees and the phones and cameras plugged in over USB (MTP), mounted or not, with their size and where they are mounted. `Enter` opens one in Files, mounting it first; the actions panel offers **Mount** or **Unmount**, and **Eject**, which unmounts it and powers the drive off so it can be unplugged. A drive that cannot be unmounted because a program holds files on it says which programs, by the command names of the processes whose working directory or open files are on it. A phone's MTP session is held by the shell, shared with lys-files; a locked phone says to unlock it and allow access. A locked encrypted drive is unlocked from Files.
 
-The Trash source offers **Empty Trash** while the trash, in the home folder and on every mounted drive, holds anything, with how many items; it asks for a second Enter, and says so when the trash was emptied meanwhile.
+The Trash source offers **Open in Files** to show the trash in lys-files, and **Empty Trash** while the trash, in the home folder and on every mounted drive, holds anything, with how many items; it asks for a second Enter, and says so when the trash was emptied meanwhile.
 
 The Projects source lists the folders of the [file index](#file-index) that hold a git repository (a `.git` folder, or the `.git` file of a worktree or submodule), each under the folder it is in. `Enter` opens a terminal in the project; the actions panel offers **Open in Editor**, which runs `$VISUAL`, else `$EDITOR`, on the project in the terminal and says so when neither is set, **Open in Files** and **Copy Path**. The projects are found again only once the index changes.
 

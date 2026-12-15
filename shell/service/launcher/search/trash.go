@@ -17,16 +17,30 @@ type Trash interface {
 // TrashSource offers Empty Trash from two typed letters while the trash
 // holds anything, asking for a second Enter. It counts the trash once
 // as the panel opens.
-type TrashSource struct{ trash Trash }
+type TrashSource struct {
+	trash Trash
+	env   Env
+}
 
-// NewTrash offers trash.
 func NewTrash(trash Trash) *TrashSource { return &TrashSource{trash: trash} }
+
+func NewTrashWithEnv(trash Trash, env Env) *TrashSource {
+	return &TrashSource{trash: trash, env: env}
+}
 
 // Spec implements Provider.
 func (*TrashSource) Spec() Spec { return Spec{Section: SectionCommands, MinQuery: 2} }
 
 // emptyTrashRow is the Empty Trash row.
 type emptyTrashRow struct{}
+
+type openTrashRow struct{}
+
+func (t *TrashSource) openAction(title string) Action {
+	return Action{Title: title, Icon: "ld-folder-open-symbolic", Run: func(context.Context) Outcome {
+		return t.env.open(title, "trash:///")
+	}}
+}
 
 // Load implements Loader: no row for an empty trash, or one that cannot
 // be read, which is logged.
@@ -36,34 +50,51 @@ func (t *TrashSource) Load(ctx context.Context, publish func([]Entry)) {
 		logRead(ctx, "the trash", err)
 		return
 	}
-	if n == 0 {
-		publish(nil)
-		return
+	var entries []Entry
+	if t.env.Open != nil {
+		entries = append(entries, Entry{
+			ID: "trash:open", Learn: "trash:open", Title: i18n.T("file-chooser-place-trash"),
+			Subtitle: i18n.T("launcher-action-open-in-files"), Keywords: "trash bin wastebasket",
+			Icon: launcher.IconName("ld-folder-open-symbolic"), Data: openTrashRow{},
+		})
 	}
-	publish([]Entry{{
-		ID: "trash:empty", Learn: "trash:empty", Title: i18n.T("launcher-trash-empty"),
-		Subtitle: i18n.T("launcher-trash-items", i18n.Int("count", int64(n))), Keywords: "trash bin wastebasket delete",
-		Icon: launcher.IconName("ld-trash-2-symbolic"), Data: emptyTrashRow{},
-	}})
+	if n > 0 {
+		entries = append(entries, Entry{
+			ID: "trash:empty", Learn: "trash:empty", Title: i18n.T("launcher-trash-empty"),
+			Subtitle: i18n.T("launcher-trash-items", i18n.Int("count", int64(n))), Keywords: "trash bin wastebasket delete",
+			Icon: launcher.IconName("ld-trash-2-symbolic"), Data: emptyTrashRow{},
+		})
+	}
+	publish(entries)
 }
 
 // Actions implements Provider: Empty Trash behind a confirmation; a
 // trash emptied since it was counted says so.
 func (t *TrashSource) Actions(e Entry) []Action {
-	if _, ok := e.Data.(emptyTrashRow); !ok {
-		return nil
+	switch e.Data.(type) {
+	case openTrashRow:
+		if t.env.Open == nil {
+			return nil
+		}
+		return []Action{t.openAction(i18n.T("launcher-action-open-in-files"))}
+	case emptyTrashRow:
+		actions := []Action{confirmed(Action{Title: e.Title, Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
+			n, err := t.trash.Count(ctx)
+			if err != nil {
+				return failed(e.Title, err)
+			}
+			if n == 0 {
+				return Stay{Message: i18n.T("launcher-trash-already-empty")}
+			}
+			if err := t.trash.Empty(ctx); err != nil {
+				return failed(e.Title, err)
+			}
+			return Close{}
+		}})}
+		if t.env.Open != nil {
+			actions = append(actions, t.openAction(i18n.T("launcher-action-open-in-files")))
+		}
+		return actions
 	}
-	return []Action{confirmed(Action{Title: e.Title, Icon: "ld-trash-2-symbolic", Run: func(ctx context.Context) Outcome {
-		n, err := t.trash.Count(ctx)
-		if err != nil {
-			return failed(e.Title, err)
-		}
-		if n == 0 {
-			return Stay{Message: i18n.T("launcher-trash-already-empty")}
-		}
-		if err := t.trash.Empty(ctx); err != nil {
-			return failed(e.Title, err)
-		}
-		return Close{}
-	}})}
+	return nil
 }

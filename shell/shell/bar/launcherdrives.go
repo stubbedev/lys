@@ -3,13 +3,16 @@ package bar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )
 
@@ -25,12 +28,23 @@ type driveClient interface {
 // launcherDrives is the removable drives' unlocked volumes as the
 // launcher's drives source reads them: a busy one names the processes
 // in the table at proc that hold it.
+type mtpPhoneSource interface {
+	Devices(ctx context.Context) ([]mtp.Device, error)
+	Mount(ctx context.Context, name string) error
+	Unmount(ctx context.Context, name string) error
+	Eject(ctx context.Context, name string) error
+}
+
 type launcherDrives struct {
 	client driveClient
 	proc   string
+	mtp    mtpPhoneSource
 }
 
 func (l launcherDrives) Drives(ctx context.Context) ([]search.Drive, error) {
+	if l.client == nil {
+		return nil, nil
+	}
 	vols, err := l.client.Volumes(ctx)
 	if err != nil {
 		return nil, err
@@ -66,7 +80,45 @@ func (l launcherDrives) volume(ctx context.Context, key string) (udisks.Volume, 
 	return vols[i], nil
 }
 
+func (l launcherDrives) Phones(ctx context.Context) ([]search.Drive, error) {
+	if l.mtp == nil {
+		return nil, nil
+	}
+	devs, err := l.mtp.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]search.Drive, 0, len(devs))
+	for _, d := range devs {
+		dr := search.Drive{Key: "mtp:" + d.Name, Label: d.Label, Icon: "ld-smartphone-symbolic"}
+		if d.Camera {
+			dr.Icon = "ld-camera-symbolic"
+		}
+		if d.Mounted {
+			dr.MountPoint = "mtp://" + d.Name + "/"
+		}
+		out = append(out, dr)
+	}
+	return out, nil
+}
+
+func mtpDriveError(err error) error {
+	if errors.Is(err, mtp.ErrGone) {
+		return fmt.Errorf("%w: %w", search.ErrDriveGone, err)
+	}
+	return err
+}
+
 func (l launcherDrives) Mount(ctx context.Context, key string) (string, error) {
+	if name, ok := strings.CutPrefix(key, "mtp:"); ok {
+		if l.mtp == nil {
+			return "", search.ErrDriveGone
+		}
+		if err := l.mtp.Mount(ctx, name); err != nil {
+			return "", mtpDriveError(err)
+		}
+		return "mtp://" + name + "/", nil
+	}
 	v, err := l.volume(ctx, key)
 	if err != nil {
 		return "", err
@@ -78,6 +130,12 @@ func (l launcherDrives) Mount(ctx context.Context, key string) (string, error) {
 }
 
 func (l launcherDrives) Unmount(ctx context.Context, key string) error {
+	if name, ok := strings.CutPrefix(key, "mtp:"); ok {
+		if l.mtp == nil {
+			return search.ErrDriveGone
+		}
+		return mtpDriveError(l.mtp.Unmount(ctx, name))
+	}
 	v, err := l.volume(ctx, key)
 	if err != nil {
 		return err
@@ -86,6 +144,12 @@ func (l launcherDrives) Unmount(ctx context.Context, key string) error {
 }
 
 func (l launcherDrives) Eject(ctx context.Context, key string) error {
+	if name, ok := strings.CutPrefix(key, "mtp:"); ok {
+		if l.mtp == nil {
+			return search.ErrDriveGone
+		}
+		return mtpDriveError(l.mtp.Eject(ctx, name))
+	}
 	v, err := l.volume(ctx, key)
 	if err != nil {
 		return err

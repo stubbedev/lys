@@ -610,6 +610,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		log.Printf("systray: host: %v", err)
 	}
 	s.down.add(serveCLIDaemons(s.session, s.ctx, s.media, sniHost))
+	stopMTP, mtpClient := startMTP(s.session)
+	s.down.add(stopMTP)
+	s.ctx.MTP = mtpClient
 	s.customUpd = newCustomUpdates()
 	s.ctx.CustomUpdates = s.customUpd
 	s.ctx.Attachers = &[]interface{ Attach(app.Host) }{}

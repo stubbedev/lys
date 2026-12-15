@@ -46,7 +46,7 @@ func TestHelpAndVersionShowNothing(t *testing.T) {
 }
 
 func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{{"--bogus"}, {"https://example.org/"}, {"docs", ""}} {
+	for _, args := range [][]string{{"--bogus"}, {"https://example.org/"}, {"mtp://"}, {"trash://host/x"}, {"docs", ""}} {
 		stdout, stderr, code, runs := runCaptured(t, args...)
 		if code != appcli.Misused || stdout != "" || !strings.HasPrefix(stderr, "error: ") || runs != nil {
 			t.Errorf("lys-files %q: code %d stdout %q stderr %q runs %v", args, code, stdout, stderr, runs)
@@ -70,6 +70,13 @@ func TestThePathsShowAbsoluteAndTheServiceWaits(t *testing.T) {
 	_, _, code, runs = runCaptured(t)
 	if code != appcli.OK || len(runs) != 1 || len(runs[0].paths) != 0 || runs[0].mode != files.Window {
 		t.Errorf("no argument: code %d ran %v, want a window on home", code, runs)
+	}
+}
+
+func TestTrashAndMTPURIsAreTakenAsLocations(t *testing.T) {
+	_, stderr, code, runs := runCaptured(t, "trash:///", "mtp://1-3/Internal%20shared%20storage/DCIM")
+	if want := []string{"trash:///", "mtp://1-3/Internal shared storage/DCIM"}; code != appcli.OK || stderr != "" || len(runs) != 1 || !slices.Equal(runs[0].paths, want) {
+		t.Errorf("code %d stderr %q ran %v, want %v", code, stderr, runs, want)
 	}
 }
 

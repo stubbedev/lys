@@ -370,7 +370,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.add(config.SearchDrives, NewDrives(d.Drives, d.Env))
 	}
 	if has(config.SearchTrash) && d.Trash != nil {
-		r.add(config.SearchTrash, NewTrash(d.Trash))
+		r.add(config.SearchTrash, NewTrashWithEnv(d.Trash, d.Env))
 	}
 	if has(config.SearchProjects) && d.Files != nil {
 		key := fmt.Sprintf("projects\x00%p\x00%s", d.Files, home)
