@@ -270,6 +270,28 @@ func TestNextLayoutWithOneLayoutChangesNothing(t *testing.T) {
 	}
 }
 
+func TestSwitchLayoutLocksTheLayoutAtItsIndex(t *testing.T) {
+	st := state(t)
+	for _, c := range []struct {
+		index   uint32
+		changed bool
+	}{{2, true}, {2, false}, {0, true}} {
+		changed, err := st.SwitchLayout(c.index)
+		if err != nil || changed != c.changed || st.Modifiers().Group != c.index {
+			t.Fatalf("SwitchLayout(%d) = %v, %v and group %d; want %v and group %d", c.index, changed, err, st.Modifiers().Group, c.changed, c.index)
+		}
+	}
+}
+
+func TestSwitchLayoutPastTheLastIsRefused(t *testing.T) {
+	st := state(t)
+	st.NextLayout()
+	changed, err := st.SwitchLayout(3)
+	if !errors.Is(err, xkb.ErrNoLayout) || changed || st.Modifiers().Group != 1 {
+		t.Fatalf("SwitchLayout(3) on three layouts = %v, %v and group %d; want ErrNoLayout and group 1", changed, err, st.Modifiers().Group)
+	}
+}
+
 func TestUnshiftedKeysymsComeFromTheFirstLevelOfAnyLayout(t *testing.T) {
 	km := compile(t)
 	const keySemicolon, keyB = 39, 48

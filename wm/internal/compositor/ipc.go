@@ -44,12 +44,12 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 	focusedOutput := s.FocusedOutput()
 	locks := c.seat.Locks()
 	snap := ipc.Snapshot{
-		Submap:         c.submap,
-		Overview:       c.overviewHolds(),
-		Layout:         c.keyboardLayout(),
-		Locks:          wmipc.Locks{Caps: locks.Caps, Num: locks.Num, Scroll: locks.Scroll},
-		ReducedMotion:  c.animations.Reduced(),
-		ConfigProblems: ipc.ConfigProblems(c.configProblems),
+		Submap:          c.submap,
+		Overview:        c.overviewHolds(),
+		KeyboardLayouts: c.keyboardLayouts(),
+		Locks:           wmipc.Locks{Caps: locks.Caps, Num: locks.Num, Scroll: locks.Scroll},
+		ReducedMotion:   c.animations.Reduced(),
+		ConfigProblems:  ipc.ConfigProblems(c.configProblems),
 	}
 	primary := c.primary()
 	for _, o := range c.outputs {
@@ -219,11 +219,11 @@ func ipcDeviceClass(d backend.Device) wmipc.DeviceClass {
 
 func (c *Compositor) ipcDevices() []ipc.Device {
 	out := make([]ipc.Device, 0, len(c.devices))
+	layout := c.keyboardLayouts().Layout()
 	for _, d := range c.devices {
 		dev := ipc.Device{Name: d.Name(), Capabilities: []wmipc.Capability{}, Class: ipcDeviceClass(d)}
 		caps := d.Capabilities()
 		if caps.Has(backend.Keyboard) {
-			layout := c.keyboardLayout()
 			dev.Capabilities, dev.Layout = append(dev.Capabilities, wmipc.CapKeyboard), &layout
 		}
 		if caps.Has(backend.Pointer) {
@@ -288,13 +288,8 @@ func (c *Compositor) Icon(id wm.WindowID, size int) (*image.RGBA, int, error) {
 	return img.Image, img.Scale, nil
 }
 
-func (c *Compositor) keyboardLayout() wmipc.Layout {
-	group := c.seat.Layout()
-	l := wmipc.Layout{Index: group}
-	if names := c.seat.Keymap().Layouts(); int(group) < len(names) {
-		l.Name = names[group]
-	}
-	return l
+func (c *Compositor) keyboardLayouts() wmipc.KeyboardLayouts {
+	return wmipc.KeyboardLayouts{Names: c.seat.Keymap().Layouts(), Active: c.seat.Layout()}
 }
 
 func (c *Compositor) OnStateChange(f func()) {

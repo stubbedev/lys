@@ -30,6 +30,8 @@ func TestParseArgs(t *testing.T) {
 		"activewindow":               {Request: wmipc.KindActiveWindow},
 		"submap":                     {Request: wmipc.KindSubmap},
 		"layout":                     {Request: wmipc.KindLayout},
+		"keyboardlayouts":            {Request: wmipc.KindKeyboardLayouts},
+		"dispatch switchlayout 1":    {Request: wmipc.KindDispatch, Action: "switchlayout 1"},
 		"locks":                      {Request: wmipc.KindLocks},
 		"reducedmotion":              {Request: wmipc.KindReducedMotion},
 		"configproblems":             {Request: wmipc.KindConfigProblems},
@@ -47,7 +49,7 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)
 		}
 	}
-	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm"} {
+	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "keyboardlayouts 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm"} {
 		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
 			t.Errorf("%q: %v", args, err)
 		}

@@ -129,6 +129,8 @@ func (c *Compositor) perform(e wm.Effect, trigger binds.Trigger) error {
 		return nil
 	case wm.NextLayoutAction:
 		return c.seat.NextLayout()
+	case wm.SwitchLayoutAction:
+		return c.seat.SwitchLayout(e.Index)
 	case wm.StickyKeysAction:
 		c.seatConfig.StickyKeys = e.On
 		c.seat.SetStickyKeys(e.On)

@@ -14,7 +14,7 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
 | `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
 | `upgrade [--drop-x11] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
-| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `version` | Print that [query](#results) as JSON |
+| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `keyboardlayouts`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `version` | Print that [query](#results) as JSON |
 | `pickwindow` | Wait for a click and print the window's ID, or `null`; Escape cancels |
 | `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
 | `icon <window> <size>` | Print the window's icon buffer closest to `size` pixels |
@@ -147,6 +147,14 @@ written; `flags` lists any of `locked`, `repeating`, `release`, `pass`,
 ```json
 {"submap":"","chord":"SUPER","action":"global shell:launcher","description":"Open the launcher","flags":["release"],"cooldown_ms":150}
 ```
+
+**`keyboardlayouts`**: the keyboard's layouts in keymap order, named as
+the `layout` query names them, and the index of the active one:
+`{"names":["English (US)","Danish"],"active":1}`. The
+[`switchlayout <n>`](./actions) action switches to one by that index,
+and refuses an index past the last with an error naming `xkb: no layout`,
+changing nothing. No event reports a change of the list itself; the
+`layout` event reports a change of the active layout.
 
 **State queries**, each matching an [event](#events) of the same name:
 

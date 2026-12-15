@@ -838,6 +838,7 @@ wm-action-reload = Recargar la configuración
 wm-action-dismissconfignotice = Descartar el aviso de configuración
 wm-action-exit = Terminar la sesión
 wm-action-nextlayout = Cambiar a la siguiente distribución de teclado
+wm-action-switchlayout = Cambiar a la distribución de teclado { $args }
 wm-action-stickykeys = { $first ->
         [on] Activar las teclas especiales persistentes
         [off] Desactivar las teclas especiales persistentes

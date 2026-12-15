@@ -23,32 +23,33 @@ type Kind string
 
 // The requests.
 const (
-	KindVersion        Kind = "version"
-	KindOutputs        Kind = "outputs"
-	KindWorkspaces     Kind = "workspaces"
-	KindWindows        Kind = "windows"
-	KindActiveWindow   Kind = "activewindow"
-	KindSubmap         Kind = "submap"
-	KindLayout         Kind = "layout"
-	KindLocks          Kind = "locks"
-	KindReducedMotion  Kind = "reducedmotion"
-	KindDispatch       Kind = "dispatch"
-	KindWatch          Kind = "watch"
-	KindIcon           Kind = "icon"
-	KindOverview       Kind = "overview"
-	KindScratchpads    Kind = "scratchpads"
-	KindConfigProblems Kind = "configproblems"
-	KindUpgrade        Kind = "upgrade"
-	KindCreateOutput   Kind = "createoutput"
-	KindRemoveOutput   Kind = "removeoutput"
-	KindCapture        Kind = "capture"
-	KindLayers         Kind = "layers"
-	KindDevices        Kind = "devices"
-	KindPickWindow     Kind = "pickwindow"
-	KindCastTarget     Kind = "casttarget"
-	KindBinds          Kind = "binds"
-	KindFlips          Kind = "flips"
-	KindBinary         Kind = "binary"
+	KindVersion         Kind = "version"
+	KindOutputs         Kind = "outputs"
+	KindWorkspaces      Kind = "workspaces"
+	KindWindows         Kind = "windows"
+	KindActiveWindow    Kind = "activewindow"
+	KindSubmap          Kind = "submap"
+	KindLayout          Kind = "layout"
+	KindKeyboardLayouts Kind = "keyboardlayouts"
+	KindLocks           Kind = "locks"
+	KindReducedMotion   Kind = "reducedmotion"
+	KindDispatch        Kind = "dispatch"
+	KindWatch           Kind = "watch"
+	KindIcon            Kind = "icon"
+	KindOverview        Kind = "overview"
+	KindScratchpads     Kind = "scratchpads"
+	KindConfigProblems  Kind = "configproblems"
+	KindUpgrade         Kind = "upgrade"
+	KindCreateOutput    Kind = "createoutput"
+	KindRemoveOutput    Kind = "removeoutput"
+	KindCapture         Kind = "capture"
+	KindLayers          Kind = "layers"
+	KindDevices         Kind = "devices"
+	KindPickWindow      Kind = "pickwindow"
+	KindCastTarget      Kind = "casttarget"
+	KindBinds           Kind = "binds"
+	KindFlips           Kind = "flips"
+	KindBinary          Kind = "binary"
 )
 
 // OutputChange is what an output event says happened to its output.
@@ -153,6 +154,23 @@ type Mode struct {
 type Layout struct {
 	Index uint32 `json:"index"`
 	Name  string `json:"name"`
+}
+
+// KeyboardLayouts are the keyboard's layouts in keymap order, named as
+// xkb names them, and the index of the active one.
+type KeyboardLayouts struct {
+	Names  []string `json:"names"`
+	Active uint32   `json:"active"`
+}
+
+// Layout is the active layout, named "" where Names has no entry at
+// Active.
+func (k KeyboardLayouts) Layout() Layout {
+	l := Layout{Index: k.Active}
+	if int(k.Active) < len(k.Names) {
+		l.Name = k.Names[k.Active]
+	}
+	return l
 }
 
 // Locks is the lock keys' state as the keymap's LEDs show it.

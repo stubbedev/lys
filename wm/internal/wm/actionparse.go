@@ -276,6 +276,20 @@ var Actions = []ActionSpec{
 		parse:   bare(NextLayoutAction{}),
 	},
 	{
+		Name: "switchlayout", Args: "<n>",
+		Summary: "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing.",
+		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {
+			if err := exactly(spec, args, 1); err != nil {
+				return nil, err
+			}
+			i, err := strconv.ParseUint(args[0], 10, 32)
+			if err != nil {
+				return nil, badArgs(spec, "%q is not a layout index from 0", args[0])
+			}
+			return SwitchLayoutAction{Index: uint32(i)}, nil
+		},
+	},
+	{
 		Name: "stickykeys", Args: "<on|off>",
 		Summary: "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again.",
 		parse: func(spec ActionSpec, args []string, _ string) (Action, error) {

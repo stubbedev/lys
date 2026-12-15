@@ -121,7 +121,10 @@ var requestKinds = []requestKind{
 		return nil
 	}),
 	query(wmipc.KindSubmap, func(s Snapshot) any { return s.Submap }),
-	query(wmipc.KindLayout, func(s Snapshot) any { return s.Layout }),
+	query(wmipc.KindLayout, func(s Snapshot) any { return s.KeyboardLayouts.Layout() }),
+	query(wmipc.KindKeyboardLayouts, func(s Snapshot) any {
+		return wmipc.KeyboardLayouts{Names: nonNil(s.KeyboardLayouts.Names), Active: s.KeyboardLayouts.Active}
+	}),
 	query(wmipc.KindLocks, func(s Snapshot) any { return s.Locks }),
 	query(wmipc.KindReducedMotion, func(s Snapshot) any { return s.ReducedMotion }),
 	{wmipc.KindDispatch, parseDispatch},
@@ -389,24 +392,24 @@ type IconImage struct {
 }
 
 type Snapshot struct {
-	Outputs        []Output
-	Workspaces     []Workspace
-	Scratchpads    []Scratchpad
-	ShowDesktop    []string
-	Windows        []Window
-	Layers         []Layer
-	CastTarget     CastTarget
-	Devices        []Device
-	Binds          []Bind
-	Flips          []OutputFlips
-	MRU            []wm.WindowID
-	Switcher       *Switcher
-	Submap         string
-	Layout         wmipc.Layout
-	Locks          wmipc.Locks
-	ReducedMotion  bool
-	Overview       bool
-	ConfigProblems ConfigProblems
+	Outputs         []Output
+	Workspaces      []Workspace
+	Scratchpads     []Scratchpad
+	ShowDesktop     []string
+	Windows         []Window
+	Layers          []Layer
+	CastTarget      CastTarget
+	Devices         []Device
+	Binds           []Bind
+	Flips           []OutputFlips
+	MRU             []wm.WindowID
+	Switcher        *Switcher
+	Submap          string
+	KeyboardLayouts wmipc.KeyboardLayouts
+	Locks           wmipc.Locks
+	ReducedMotion   bool
+	Overview        bool
+	ConfigProblems  ConfigProblems
 }
 
 type OutputFlips struct {

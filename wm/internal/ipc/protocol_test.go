@@ -17,7 +17,7 @@ func TestParseRequest(t *testing.T) {
 	if d, ok := r.(dispatchRequest); err != nil || !ok || !slices.Equal(d.actions, []wm.Action{wm.WorkspaceAction{Target: wm.WorkspaceID(3)}}) {
 		t.Fatalf("dispatch parsed to %+v, %v", r, err)
 	}
-	for _, kind := range []wmipc.Kind{wmipc.KindWindows, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview} {
+	for _, kind := range []wmipc.Kind{wmipc.KindWindows, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindKeyboardLayouts, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview} {
 		if r, err := parseRequest([]byte(`{"request":"` + string(kind) + `"}` + "\n")); err != nil || r.(queryRequest).kind != kind {
 			t.Fatalf("%s parsed to %+v, %v", kind, r, err)
 		}
@@ -35,31 +35,32 @@ func TestParseRequest(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
-		`{"request":"submap","action":"resize"}`:   "only dispatch takes an action",
-		`{"request":"teleport"}`:                   `unknown request "teleport" (known: version, outputs,`,
-		`{"request":"windows","action":"kill"}`:    "only dispatch takes an action",
-		`{"request":"dispatch"}`:                   "only dispatch takes an action",
-		`{"request":"dispatch","action":"fly up"}`: `unknown action "fly"`,
-		`{"request":"windows","verbose":true}`:     `unknown field "verbose"`,
-		`{"request":"icon","window":7}`:            "only icon takes a window and a size",
-		`{"request":"icon","window":7,"size":-1}`:  "only icon takes a window and a size",
-		`{"request":"icon","size":32}`:             "only icon takes a window and a size",
-		`{"request":"windows","window":7}`:         "only icon takes a window and a size",
-		`{"request":"windows","size":7}`:           "only icon takes a window and a size",
-		`{"request":"createoutput"}`:               "createoutput needs a mode",
+		`{"request":"submap","action":"resize"}`:                                                      "only dispatch takes an action",
+		`{"request":"teleport"}`:                                                                      `unknown request "teleport" (known: version, outputs,`,
+		`{"request":"windows","action":"kill"}`:                                                       "only dispatch takes an action",
+		`{"request":"keyboardlayouts","action":"switchlayout 1"}`:                                     "only dispatch takes an action",
+		`{"request":"dispatch"}`:                                                                      "only dispatch takes an action",
+		`{"request":"dispatch","action":"fly up"}`:                                                    `unknown action "fly"`,
+		`{"request":"windows","verbose":true}`:                                                        `unknown field "verbose"`,
+		`{"request":"icon","window":7}`:                                                               "only icon takes a window and a size",
+		`{"request":"icon","window":7,"size":-1}`:                                                     "only icon takes a window and a size",
+		`{"request":"icon","size":32}`:                                                                "only icon takes a window and a size",
+		`{"request":"windows","window":7}`:                                                            "only icon takes a window and a size",
+		`{"request":"windows","size":7}`:                                                              "only icon takes a window and a size",
+		`{"request":"createoutput"}`:                                                                  "createoutput needs a mode",
 		`{"request":"createoutput","mode":{"width":16385,"height":600,"refresh_mhz":60000}}`:          "createoutput: mode 16385x600@60000mHz is beyond",
 		`{"request":"createoutput","mode":{"width":800,"height":600,"refresh_mhz":1000001}}`:          "createoutput: mode 800x600@1000001mHz is beyond",
 		`{"request":"createoutput","mode":{"width":800,"height":600}}`:                                "createoutput needs a mode",
 		`{"request":"createoutput","mode":{"width":0,"height":600,"refresh_mhz":60000}}`:              "createoutput needs a mode",
 		`{"request":"createoutput","mode":{"width":800,"height":600,"refresh_mhz":60000},"scale":-1}`: "scale -1 is negative",
-		`{"request":"removeoutput"}`:                                          "removeoutput takes the name",
-		`{"request":"removeoutput","name":"VIRT-1","scale":2}`:                "removeoutput takes the name",
-		`{"request":"outputs","name":"VIRT-1"}`:                               "only createoutput and removeoutput take a name",
-		`{"request":"outputs","mode":{"width":1,"height":1,"refresh_mhz":1}}`: "only createoutput and removeoutput take a name",
-		`{"request":"upgrade","notice":true}`:                                 "only upgrade takes a binary",
-		`{"request":"windows","notice":true}`:                                 "only upgrade takes drop_x11 and notice",
-		`{"request":"windows","drop_x11":true}`:                               "only upgrade takes drop_x11 and notice",
-		`{"request":"binary","binary":"/run/lys-wm"}`:                         "only upgrade takes a binary",
+		`{"request":"removeoutput"}`:                                                                  "removeoutput takes the name",
+		`{"request":"removeoutput","name":"VIRT-1","scale":2}`:                                        "removeoutput takes the name",
+		`{"request":"outputs","name":"VIRT-1"}`:                                                       "only createoutput and removeoutput take a name",
+		`{"request":"outputs","mode":{"width":1,"height":1,"refresh_mhz":1}}`:                         "only createoutput and removeoutput take a name",
+		`{"request":"upgrade","notice":true}`:                                                         "only upgrade takes a binary",
+		`{"request":"windows","notice":true}`:                                                         "only upgrade takes drop_x11 and notice",
+		`{"request":"windows","drop_x11":true}`:                                                       "only upgrade takes drop_x11 and notice",
+		`{"request":"binary","binary":"/run/lys-wm"}`:                                                 "only upgrade takes a binary",
 		`not json`: "invalid character",
 	} {
 		_, err := parseRequest([]byte(text))
@@ -102,9 +103,14 @@ func TestDiff(t *testing.T) {
 	hdmi := Output{Name: "HDMI-A-1", Rect: wmipc.Rect{X: 100, Width: 100, Height: 50}, Scale: 1, Workspace: 2}
 	a := Window{ID: 1, AppID: "foot", Title: "a", Workspace: 1, Output: "DP-1", Focused: true}
 	b := Window{ID: 2, AppID: "foot", Title: "b", Workspace: 2, Output: "HDMI-A-1"}
-	prev := Snapshot{Outputs: []Output{dp1, hdmi}, Windows: []Window{a, b}, Layout: wmipc.Layout{Name: "English (US)"}}
+	prev := Snapshot{Outputs: []Output{dp1, hdmi}, Windows: []Window{a, b}, KeyboardLayouts: wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}}}
 	if got := Diff(prev, prev); len(got) != 0 {
 		t.Fatalf("an unchanged snapshot gave %v", names(got))
+	}
+	added := prev
+	added.KeyboardLayouts.Names = append(slices.Clone(prev.KeyboardLayouts.Names), "German")
+	if got := Diff(prev, added); len(got) != 0 {
+		t.Fatalf("a layout added beside the active one gave %v", names(got))
 	}
 
 	next := prev
@@ -120,7 +126,7 @@ func TestDiff(t *testing.T) {
 	c := Window{ID: 3, AppID: "mpv", Workspace: 3, Output: "HDMI-A-1", Focused: true}
 	next.Windows = []Window{b2, a2, c}
 	next.Submap = "resize"
-	next.Layout = wmipc.Layout{Index: 1, Name: "Danish"}
+	next.KeyboardLayouts = wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}, Active: 1}
 	next.Locks = wmipc.Locks{Caps: true}
 	next.ReducedMotion = true
 	next.Overview = true

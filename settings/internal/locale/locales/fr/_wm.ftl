@@ -838,6 +838,7 @@ wm-action-reload = Recharger la configuration
 wm-action-dismissconfignotice = Fermer l’avis de configuration
 wm-action-exit = Terminer la session
 wm-action-nextlayout = Passer à la disposition de clavier suivante
+wm-action-switchlayout = Passer à la disposition de clavier { $args }
 wm-action-stickykeys = { $first ->
         [on] Activer les touches rémanentes
         [off] Désactiver les touches rémanentes

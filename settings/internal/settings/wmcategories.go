@@ -54,7 +54,7 @@ var actionCategories = map[string]bindCategory{
 	"casttarget": categoryScreenshots,
 
 	"dpms": categorySystem, "reload": categorySystem, "dismissconfignotice": categorySystem, "exit": categorySystem,
-	"nextlayout": categorySystem, "stickykeys": categorySystem, "slowkeys": categorySystem, "submap": categorySystem,
+	"nextlayout": categorySystem, "switchlayout": categorySystem, "stickykeys": categorySystem, "slowkeys": categorySystem, "submap": categorySystem,
 	"zoom": categorySystem, "debug": categorySystem,
 }
 

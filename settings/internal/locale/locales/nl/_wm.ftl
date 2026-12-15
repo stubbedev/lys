@@ -834,6 +834,7 @@ wm-action-reload = De configuratie herladen
 wm-action-dismissconfignotice = De configuratiemelding sluiten
 wm-action-exit = De sessie beëindigen
 wm-action-nextlayout = Naar de volgende toetsenbordindeling schakelen
+wm-action-switchlayout = Naar toetsenbordindeling { $args } schakelen
 wm-action-stickykeys = { $first ->
         [on] Plaktoetsen aanzetten
         [off] Plaktoetsen uitzetten

@@ -835,6 +835,7 @@ wm-action-reload = Recarregar a configuração
 wm-action-dismissconfignotice = Dispensar o aviso de configuração
 wm-action-exit = Terminar a sessão
 wm-action-nextlayout = Mudar para a disposição de teclado seguinte
+wm-action-switchlayout = Mudar para a disposição de teclado { $args }
 wm-action-stickykeys = { $first ->
         [on] Ligar as teclas de aderência
         [off] Desligar as teclas de aderência

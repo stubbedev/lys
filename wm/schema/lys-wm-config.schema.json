@@ -397,6 +397,11 @@
                 "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
               },
               {
+                "name": "switchlayout",
+                "args": "<n>",
+                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+              },
+              {
                 "name": "stickykeys",
                 "args": "<on|off>",
                 "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -1193,6 +1198,11 @@
                     "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                   },
                   {
+                    "name": "switchlayout",
+                    "args": "<n>",
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                  },
+                  {
                     "name": "stickykeys",
                     "args": "<on|off>",
                     "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -1517,6 +1527,11 @@
                     "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                   },
                   {
+                    "name": "switchlayout",
+                    "args": "<n>",
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                  },
+                  {
                     "name": "stickykeys",
                     "args": "<on|off>",
                     "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -1839,6 +1854,11 @@
                   {
                     "name": "nextlayout",
                     "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                  },
+                  {
+                    "name": "switchlayout",
+                    "args": "<n>",
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -2168,6 +2188,11 @@
                   {
                     "name": "nextlayout",
                     "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                  },
+                  {
+                    "name": "switchlayout",
+                    "args": "<n>",
+                    "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                   },
                   {
                     "name": "stickykeys",
@@ -2541,6 +2566,11 @@
                       "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                     },
                     {
+                      "name": "switchlayout",
+                      "args": "<n>",
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    },
+                    {
                       "name": "stickykeys",
                       "args": "<on|off>",
                       "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -2859,6 +2889,11 @@
                     {
                       "name": "nextlayout",
                       "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                    },
+                    {
+                      "name": "switchlayout",
+                      "args": "<n>",
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -3190,6 +3225,11 @@
                       "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                     },
                     {
+                      "name": "switchlayout",
+                      "args": "<n>",
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                    },
+                    {
                       "name": "stickykeys",
                       "args": "<on|off>",
                       "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -3508,6 +3548,11 @@
                     {
                       "name": "nextlayout",
                       "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                    },
+                    {
+                      "name": "switchlayout",
+                      "args": "<n>",
+                      "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                     },
                     {
                       "name": "stickykeys",
@@ -4510,6 +4555,11 @@
                                 "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                               },
                               {
+                                "name": "switchlayout",
+                                "args": "<n>",
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                              },
+                              {
                                 "name": "stickykeys",
                                 "args": "<on|off>",
                                 "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -4827,6 +4877,11 @@
                               {
                                 "name": "nextlayout",
                                 "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                              },
+                              {
+                                "name": "switchlayout",
+                                "args": "<n>",
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -5148,6 +5203,11 @@
                                 "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
                               },
                               {
+                                "name": "switchlayout",
+                                "args": "<n>",
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
+                              },
+                              {
                                 "name": "stickykeys",
                                 "args": "<on|off>",
                                 "summary": "Turn sticky keys on or off: a modifier pressed and released alone applies to the next key, pressed twice it stays on until pressed again."
@@ -5465,6 +5525,11 @@
                               {
                                 "name": "nextlayout",
                                 "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                              },
+                              {
+                                "name": "switchlayout",
+                                "args": "<n>",
+                                "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                               },
                               {
                                 "name": "stickykeys",
@@ -6288,6 +6353,11 @@
                 {
                   "name": "nextlayout",
                   "summary": "Switch the keyboard to its next layout, wrapping after the last. With one layout it does nothing."
+                },
+                {
+                  "name": "switchlayout",
+                  "args": "<n>",
+                  "summary": "Switch the keyboard to its layout n, counting from 0 in the order the `keyboardlayouts` query lists them; an n past the last layout is refused and changes nothing."
                 },
                 {
                   "name": "stickykeys",

@@ -838,6 +838,7 @@ wm-action-reload = Ricarica la configurazione
 wm-action-dismissconfignotice = Chiudi l’avviso di configurazione
 wm-action-exit = Termina la sessione
 wm-action-nextlayout = Passa alla disposizione di tastiera successiva
+wm-action-switchlayout = Passa alla disposizione di tastiera { $args }
 wm-action-stickykeys = { $first ->
         [on] Attiva i tasti permanenti
         [off] Disattiva i tasti permanenti

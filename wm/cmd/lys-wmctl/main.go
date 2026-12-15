@@ -42,6 +42,7 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
   activewindow                 print the focused window as JSON, or null
   submap                       print the bind submap as JSON, "" for the default binds
   layout                       print the keyboard layout group as JSON
+  keyboardlayouts              print the keyboard's layouts and the active one's index as JSON
   locks                        print the Caps, Num and Scroll Lock state as JSON
   reducedmotion                print whether animations.reduced_motion is on as JSON
   version                      print the IPC protocol version
@@ -96,7 +97,7 @@ func main() {
 
 var errUsage = errors.New("bad usage")
 
-var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary}
+var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindKeyboardLayouts, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary}
 
 func parseArgs(args []string) (ipc.Request, error) {
 	if len(args) == 0 {

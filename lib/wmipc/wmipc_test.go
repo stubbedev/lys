@@ -1,0 +1,20 @@
+package wmipc
+
+import "testing"
+
+func TestKeyboardLayoutsNameTheActiveLayout(t *testing.T) {
+	names := []string{"English (US)", "Danish"}
+	for _, tc := range []struct {
+		layouts KeyboardLayouts
+		want    Layout
+	}{
+		{KeyboardLayouts{Names: names}, Layout{Name: "English (US)"}},
+		{KeyboardLayouts{Names: names, Active: 1}, Layout{Index: 1, Name: "Danish"}},
+		{KeyboardLayouts{Names: names, Active: 2}, Layout{Index: 2}},
+		{KeyboardLayouts{}, Layout{}},
+	} {
+		if got := tc.layouts.Layout(); got != tc.want {
+			t.Errorf("%+v names the active layout %+v, want %+v", tc.layouts, got, tc.want)
+		}
+	}
+}

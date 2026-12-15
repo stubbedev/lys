@@ -114,7 +114,7 @@ func TestEveryActionThroughIPC(t *testing.T) {
 	actions := []string{
 		"focus left", "move right", "makegroup tab ephemeral", "togglefloating", "togglefloating",
 		"minimize", "restore", "fullscreen", "fullscreen", "maximize", "maximize off", "fullscreen on fake", "fullscreen fake", "pin", "pin off", "showdesktop on", "showdesktop all", "setprop 1 opacity 0.5", "movetoscratchpad notes", "scratchpad toggle notes", "scratchpad hide", "scratchpad toggle notes", "movetoworkspace 1", "resizeactive 10 0", "submap resize", "submap reset", "zoom in", "zoom set 2", "zoom out 1.2", "zoom reset", "debug damage on", "debug damage off", "casttarget output", "casttarget window", "casttarget clear", "overview toggle", "overview hide", "overview show", "overview hide",
-		"movetoworkspace 3", "workspace 3", "workspace e-1", "workspace m+1", "workspace empty", "workspace previous", "changegroup v", "changegroup toggletab", "changegroup toggletab", "focustab next wrap", "focustab 1", "focusparent", "focuschild", "swap right", "swap left", "place topleft", "place restore", "focusfloating", "focusfloating off", "swallow", "swallow off", "setlayout scroll", "columnwidth preset next", "columnwidth 50%", "consume left", "expel", "center", "columndisplay tab", "columndisplay stack", "setlayout tree", "moveout", "equalize", "equalize all", "locktab", "locktab off", "movetoworkspace m-1 follow", "movetoworkspace 3 follow", "workspace m-1", "focusoutput right", "focusoutput HEADLESS-1", "movetooutput HEADLESS-1", "moveworkspacetooutput HEADLESS-1", "swapworkspaces HEADLESS-1 HEADLESS-1", "focuslast", "focusurgent", "cycle next", "cycle prev app", "switcher next", "switcher prev app", "summon ^lys-wm.testclient$ true", "exec true", "nextlayout", "stickykeys on", "stickykeys off", "slowkeys 300", "slowkeys 0", "global voice:ptt", "reload", "dismissconfignotice", "exit", "dpms off", "dpms toggle HEADLESS-1", "kill",
+		"movetoworkspace 3", "workspace 3", "workspace e-1", "workspace m+1", "workspace empty", "workspace previous", "changegroup v", "changegroup toggletab", "changegroup toggletab", "focustab next wrap", "focustab 1", "focusparent", "focuschild", "swap right", "swap left", "place topleft", "place restore", "focusfloating", "focusfloating off", "swallow", "swallow off", "setlayout scroll", "columnwidth preset next", "columnwidth 50%", "consume left", "expel", "center", "columndisplay tab", "columndisplay stack", "setlayout tree", "moveout", "equalize", "equalize all", "locktab", "locktab off", "movetoworkspace m-1 follow", "movetoworkspace 3 follow", "workspace m-1", "focusoutput right", "focusoutput HEADLESS-1", "movetooutput HEADLESS-1", "moveworkspacetooutput HEADLESS-1", "swapworkspaces HEADLESS-1 HEADLESS-1", "focuslast", "focusurgent", "cycle next", "cycle prev app", "switcher next", "switcher prev app", "summon ^lys-wm.testclient$ true", "exec true", "nextlayout", "switchlayout 0", "stickykeys on", "stickykeys off", "slowkeys 300", "slowkeys 0", "global voice:ptt", "reload", "dismissconfignotice", "exit", "dpms off", "dpms toggle HEADLESS-1", "kill",
 	}
 	mouseOnly := []string{"movewindow", "resizewindow"}
 	byID := []string{"focuswindow", "closewindow"}
@@ -220,7 +220,7 @@ func TestSubmapAndLayoutAreQueriedWithoutWaitingForAChange(t *testing.T) {
 	}
 }
 
-func TestNextLayoutCyclesThroughIPC(t *testing.T) {
+func TestKeyboardLayoutsAreListedAndSwitchedThroughIPC(t *testing.T) {
 	t.Parallel()
 	two, err := testenv.XKBCompiler(t).Compile(xkb.Names{Layout: "us,dk"})
 	if err != nil {
@@ -236,23 +236,64 @@ func TestNextLayoutCyclesThroughIPC(t *testing.T) {
 		comp = c
 		return nil
 	})
-	dispatch := func(a string) {
+	dispatch := func(a string) error {
+		_, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a})
+		return err
+	}
+	expect := func(when string, want wmipc.KeyboardLayouts) {
 		t.Helper()
-		if _, err := ipc.Do(h.IPCSocket(), ipc.Request{Request: wmipc.KindDispatch, Action: a}); err != nil {
+		if got := query[wmipc.KeyboardLayouts](h, wmipc.KindKeyboardLayouts); !slices.Equal(got.Names, want.Names) || got.Active != want.Active {
+			t.Fatalf("%s the keyboard layouts are %+v, want %+v", when, got, want)
+		}
+		if got := query[wmipc.Layout](h, wmipc.KindLayout); got != want.Layout() {
+			t.Fatalf("%s the layout is %+v, want %+v", when, got, want.Layout())
+		}
+	}
+	one := wmipc.KeyboardLayouts{Names: []string{"English (US)"}}
+	for _, a := range []string{"nextlayout", "switchlayout 0"} {
+		if err := dispatch(a); err != nil {
 			t.Fatalf("%s: %v", a, err)
 		}
+		expect("after "+a+" on a keymap of one layout", one)
 	}
-	dispatch("nextlayout")
-	if got := query[wmipc.Layout](h, wmipc.KindLayout); got.Index != 0 {
-		t.Fatalf("a keymap of one layout moved to %+v", got)
+	if err := dispatch("switchlayout 1"); err == nil || !strings.Contains(err.Error(), xkb.ErrNoLayout.Error()) {
+		t.Fatalf("switchlayout 1 on a keymap of one layout: %v, want %v", err, xkb.ErrNoLayout)
 	}
-	dispatch("reload")
-	for _, want := range []wmipc.Layout{{Index: 1, Name: "Danish"}, {Index: 0, Name: "English (US)"}} {
-		dispatch("nextlayout")
-		if got := query[wmipc.Layout](h, wmipc.KindLayout); got != want {
-			t.Fatalf("after nextlayout the layout is %+v, want %+v", got, want)
+	expect("after a refused switchlayout", one)
+	if err := dispatch("reload"); err != nil {
+		t.Fatal(err)
+	}
+	lines := h.watch()
+	us := wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}}
+	expect("after reloading us,dk", us)
+	dk := us
+	dk.Active = 1
+	for _, step := range []struct {
+		action string
+		want   wmipc.KeyboardLayouts
+	}{{"nextlayout", dk}, {"nextlayout", us}, {"switchlayout 1", dk}, {"switchlayout 0", us}} {
+		if err := dispatch(step.action); err != nil {
+			t.Fatalf("%s: %v", step.action, err)
+		}
+		layout, err := json.Marshal(step.want.Layout())
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectEvent(t, lines, `{"event":"layout","layout":`+string(layout)+`}`)
+		expect("after "+step.action, step.want)
+	}
+	if err := dispatch("switchlayout 2"); err == nil || !strings.Contains(err.Error(), xkb.ErrNoLayout.Error()) {
+		t.Fatalf("switchlayout 2 on two layouts: %v, want %v", err, xkb.ErrNoLayout)
+	}
+	if err := dispatch("switchlayout 0"); err != nil {
+		t.Fatal(err)
+	}
+	for line, last := "", `{"event":"dispatch","action":"switchlayout 0"}`; line != last; {
+		if line = nextEvent(t, lines, last); strings.HasPrefix(line, `{"event":"layout"`) {
+			t.Fatalf("a refused switchlayout and one to the active layout sent %s", line)
 		}
 	}
+	expect("after a refused switchlayout and one to the active layout", us)
 }
 
 func TestFocusAndCloseAWindowByIDThroughIPC(t *testing.T) {

@@ -409,7 +409,21 @@ func (s *Seat) Layout() uint32 {
 // NextLayout moves the seat to its next layout and tells whoever holds the
 // keyboard; a keymap of one layout changes nothing.
 func (s *Seat) NextLayout() error {
-	if !s.state.NextLayout() {
+	return s.layoutChanged(s.state.NextLayout())
+}
+
+// SwitchLayout moves the seat to its layout i and tells whoever holds the
+// keyboard; an i past the keymap's layouts is xkb.ErrNoLayout.
+func (s *Seat) SwitchLayout(i uint32) error {
+	changed, err := s.state.SwitchLayout(i)
+	if err != nil {
+		return err
+	}
+	return s.layoutChanged(changed)
+}
+
+func (s *Seat) layoutChanged(changed bool) error {
+	if !changed {
 		return nil
 	}
 	s.listener.KeyboardStateChanged()

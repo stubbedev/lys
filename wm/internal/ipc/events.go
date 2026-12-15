@@ -353,8 +353,8 @@ func Diff(prev, next Snapshot) []Event {
 	if prev.Submap != next.Submap {
 		out = append(out, SubmapEvent{Submap: next.Submap})
 	}
-	if prev.Layout != next.Layout {
-		out = append(out, LayoutEvent{Layout: next.Layout})
+	if layout := next.KeyboardLayouts.Layout(); prev.KeyboardLayouts.Layout() != layout {
+		out = append(out, LayoutEvent{Layout: layout})
 	}
 	if prev.Locks != next.Locks {
 		out = append(out, LocksEvent{Locks: next.Locks})

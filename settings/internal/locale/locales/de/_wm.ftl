@@ -837,6 +837,7 @@ wm-action-reload = Die Konfiguration neu laden
 wm-action-dismissconfignotice = Den Konfigurationshinweis schließen
 wm-action-exit = Die Sitzung beenden
 wm-action-nextlayout = Zur nächsten Tastaturbelegung wechseln
+wm-action-switchlayout = Zur Tastaturbelegung { $args } wechseln
 wm-action-stickykeys = { $first ->
         [on] Einrastfunktion einschalten
         [off] Einrastfunktion ausschalten

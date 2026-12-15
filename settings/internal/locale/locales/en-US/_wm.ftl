@@ -838,6 +838,7 @@ wm-action-reload = Reload the configuration
 wm-action-dismissconfignotice = Dismiss the configuration notice
 wm-action-exit = End the session
 wm-action-nextlayout = Switch to the next keyboard layout
+wm-action-switchlayout = Switch to keyboard layout { $args }
 wm-action-stickykeys = { $first ->
         [on] Turn sticky keys on
         [off] Turn sticky keys off

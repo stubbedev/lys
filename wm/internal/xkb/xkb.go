@@ -108,6 +108,7 @@ var (
 	ErrUnknownKeysym   = errors.New("xkb: unknown keysym")
 	ErrKeysymNotMapped = errors.New("xkb: keysym not on the first layout")
 	ErrUnknownModifier = errors.New("xkb: unknown modifier")
+	ErrNoLayout        = errors.New("xkb: no layout")
 )
 
 func (k *Keymap) Keycode(keysym string) (uint32, error) {
@@ -194,6 +195,10 @@ func (s *State) Key(evdev uint32, pressed bool) bool {
 	return s.state.UpdateKey(lxkb.Keycode(evdev+evdevOffset), dir)&reportedChanges != 0
 }
 
+func (s *State) lockLayout(i uint32) bool {
+	return s.state.UpdateLatchedLocked(0, 0, false, 0, 0, 0, true, int32(i))&reportedChanges != 0 //nolint:gosec // below the keymap's layout count
+}
+
 // NextLayout locks the keymap's next layout, wrapping after the last, and
 // reports whether the layout changed: a keymap of one layout has no other.
 func (s *State) NextLayout() bool {
@@ -201,8 +206,17 @@ func (s *State) NextLayout() bool {
 	if n < 2 {
 		return false
 	}
-	locked := (s.state.SerializeLayout(lxkb.StateLayoutLocked) + 1) % n
-	return s.state.UpdateLatchedLocked(0, 0, false, 0, 0, 0, true, int32(locked))&reportedChanges != 0 //nolint:gosec // below the keymap's layout count
+	return s.lockLayout((s.state.SerializeLayout(lxkb.StateLayoutLocked) + 1) % n)
+}
+
+// SwitchLayout locks the keymap's layout i and reports whether the layout
+// changed; an i past the keymap's layouts is ErrNoLayout and changes
+// nothing.
+func (s *State) SwitchLayout(i uint32) (bool, error) {
+	if n := s.keymap.keymap.NumLayouts(); i >= n {
+		return false, fmt.Errorf("%w %d: the keymap has %d", ErrNoLayout, i, n)
+	}
+	return s.lockLayout(i), nil
 }
 
 const numLockModifier = "Mod2"

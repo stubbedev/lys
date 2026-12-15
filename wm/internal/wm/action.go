@@ -84,6 +84,7 @@ func (ReloadAction) isEffect()              {}
 func (DismissConfigNoticeAction) isEffect() {}
 func (ExitAction) isEffect()                {}
 func (NextLayoutAction) isEffect()          {}
+func (SwitchLayoutAction) isEffect()        {}
 func (StickyKeysAction) isEffect()          {}
 func (SlowKeysAction) isEffect()            {}
 func (GlobalAction) isEffect()              {}
@@ -191,6 +192,7 @@ type (
 	DismissConfigNoticeAction struct{}
 	ExitAction                struct{}
 	NextLayoutAction          struct{}
+	SwitchLayoutAction        struct{ Index uint32 }
 	StickyKeysAction          struct{ On bool }
 	SlowKeysAction            struct{ Delay time.Duration }
 	GlobalAction              struct{ AppID, ID string }
@@ -314,6 +316,14 @@ func (a ExitAction) apply(s State, _ Settings) (State, []Effect, error) {
 func (NextLayoutAction) String() string { return "nextlayout" }
 
 func (a NextLayoutAction) apply(s State, _ Settings) (State, []Effect, error) {
+	return emit(s, a)
+}
+
+func (a SwitchLayoutAction) String() string {
+	return "switchlayout " + strconv.FormatUint(uint64(a.Index), 10)
+}
+
+func (a SwitchLayoutAction) apply(s State, _ Settings) (State, []Effect, error) {
 	return emit(s, a)
 }
 

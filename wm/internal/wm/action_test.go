@@ -53,6 +53,8 @@ var everyAction = []Action{
 	DismissConfigNoticeAction{},
 	ExitAction{},
 	NextLayoutAction{},
+	SwitchLayoutAction{},
+	SwitchLayoutAction{Index: 2},
 	StickyKeysAction{On: true},
 	StickyKeysAction{},
 	SlowKeysAction{Delay: 300 * time.Millisecond},
@@ -257,6 +259,9 @@ func TestDispatch(t *testing.T) {
 	if effects := run("nextlayout"); !slices.Equal(effects, []Effect{NextLayoutAction{}}) {
 		t.Fatalf("nextlayout gave %v", effects)
 	}
+	if effects := run("switchlayout 1"); !slices.Equal(effects, []Effect{SwitchLayoutAction{Index: 1}}) {
+		t.Fatalf("switchlayout gave %v", effects)
+	}
 	if effects := run("exit"); !slices.Equal(effects, []Effect{ExitAction{}}) {
 		t.Fatalf("exit gave %v", effects)
 	}
@@ -386,7 +391,7 @@ func TestEnumArgumentsParseByName(t *testing.T) {
 			t.Errorf("%q parsed to %v (%v), want %v", tc.in, got, err, tc.want)
 		}
 	}
-	for _, in := range []string{"focus x", "focus ", "move le", "makegroup q", "makegroup", "dpms maybe", "dpms ", "zoom", "zoom sideways", "zoom set", "zoom set 0.5", "zoom set 17", "zoom in NaN", "zoom reset 2", "zoom in 2 3", "stickykeys", "stickykeys maybe", "slowkeys", "slowkeys -1", "slowkeys 70000", "cycle", "cycle sideways", "cycle next everywhere", "switcher next workspace", "switcher next app now", "focuslast 3"} {
+	for _, in := range []string{"focus x", "focus ", "move le", "makegroup q", "makegroup", "dpms maybe", "dpms ", "zoom", "zoom sideways", "zoom set", "zoom set 0.5", "zoom set 17", "zoom in NaN", "zoom reset 2", "zoom in 2 3", "stickykeys", "stickykeys maybe", "slowkeys", "slowkeys -1", "slowkeys 70000", "switchlayout", "switchlayout -1", "switchlayout x", "switchlayout 4294967296", "switchlayout 1 2", "cycle", "cycle sideways", "cycle next everywhere", "switcher next workspace", "switcher next app now", "focuslast 3"} {
 		if a, err := ParseAction(in); !errors.Is(err, ErrBadAction) {
 			t.Errorf("%q parsed to %v, %v; want a bad action", in, a, err)
 		}

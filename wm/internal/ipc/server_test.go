@@ -293,21 +293,21 @@ func TestBinaryAnswersTheFileThisProcessRuns(t *testing.T) {
 	}
 }
 
-func TestSubmapLayoutAndLocksAreQueries(t *testing.T) {
+func TestSubmapLayoutsAndLocksAreQueries(t *testing.T) {
 	r := start(t)
-	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `""`, wmipc.KindLayout: `{"index":0,"name":""}`, wmipc.KindLocks: `{"caps":false,"num":false,"scroll":false}`, wmipc.KindReducedMotion: `false`, wmipc.KindOverview: `false`} {
+	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `""`, wmipc.KindLayout: `{"index":0,"name":""}`, wmipc.KindKeyboardLayouts: `{"names":[],"active":0}`, wmipc.KindLocks: `{"caps":false,"num":false,"scroll":false}`, wmipc.KindReducedMotion: `false`, wmipc.KindOverview: `false`} {
 		if got, err := Do(r.path, Request{Request: kind}); err != nil || string(got) != want {
 			t.Fatalf("%s before any change: %s, %v; want %s", kind, got, err, want)
 		}
 	}
 	r.do(func(f *fake) {
 		f.snap.Submap = "resize"
-		f.snap.Layout = wmipc.Layout{Index: 1, Name: "Danish"}
+		f.snap.KeyboardLayouts = wmipc.KeyboardLayouts{Names: []string{"English (US)", "Danish"}, Active: 1}
 		f.snap.Locks = wmipc.Locks{Num: true}
 		f.snap.ReducedMotion = true
 		f.snap.Overview = true
 	})
-	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `"resize"`, wmipc.KindLayout: `{"index":1,"name":"Danish"}`, wmipc.KindLocks: `{"caps":false,"num":true,"scroll":false}`, wmipc.KindReducedMotion: `true`, wmipc.KindOverview: `true`} {
+	for kind, want := range map[wmipc.Kind]string{wmipc.KindSubmap: `"resize"`, wmipc.KindLayout: `{"index":1,"name":"Danish"}`, wmipc.KindKeyboardLayouts: `{"names":["English (US)","Danish"],"active":1}`, wmipc.KindLocks: `{"caps":false,"num":true,"scroll":false}`, wmipc.KindReducedMotion: `true`, wmipc.KindOverview: `true`} {
 		if got, err := Do(r.path, Request{Request: kind}); err != nil || string(got) != want {
 			t.Fatalf("%s: %s, %v; want %s", kind, got, err, want)
 		}
