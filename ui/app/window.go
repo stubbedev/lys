@@ -1160,6 +1160,7 @@ func (w *hostWindow) draw() bool {
 		move := w.layer.gutter - gutter
 		w.arrange(render.Rect{X: layout.X, Y: layout.Y, W: layout.W - 2*move, H: layout.H - 2*move})
 		w.moveGutter(layout, bufBounds, move)
+		w.input.shift(move)
 	} else {
 		w.arrange(layout)
 	}

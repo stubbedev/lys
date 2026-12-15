@@ -733,6 +733,16 @@ func (r *Router) hitAt(p Point) Widget {
 	return nil
 }
 
+// Shift moves where the pointer rests, and where a press in progress
+// began, by d in root coordinates, routing nothing: the root's content
+// moved by d under a pointer that stayed on the same point of it (a
+// surface moving its content within itself as it moves on screen). A
+// Rehover then finds what the pointer hovered.
+func (r *Router) Shift(d Point) {
+	r.pointer = Point{X: r.pointer.X + d.X, Y: r.pointer.Y + d.Y}
+	r.pressAt = Point{X: r.pressAt.X + d.X, Y: r.pressAt.Y + d.Y}
+}
+
 // Rehover re-picks the hovered widget under the resting pointer after
 // a layout moved the tree beneath it (a scroll, a reflow, a removal):
 // hover follows what is under the pointer now, not what was there when

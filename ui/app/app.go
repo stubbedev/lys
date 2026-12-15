@@ -229,6 +229,22 @@ func (in *surfaceInput) TouchCancel() {
 	in.request()
 }
 
+// shift moves the pointer's position on the surface by d on both axes,
+// where the content moved within the surface as the surface moved the
+// other way on screen (a layer's paint gutter): the pointer rests on the
+// same point of the screen and of the content, and the rehover that
+// follows finds there what it hovered, not what the move brought under
+// its old surface position, until the compositor's next motion says
+// where it is. The positions its presses started at move with it, so a
+// drag or a double click measures from the same point of the content.
+func (in *surfaceInput) shift(d int) {
+	f := float64(d)
+	in.x, in.y = in.x+f, in.y+f
+	in.pressX, in.pressY = in.pressX+f, in.pressY+f
+	in.lastPressX, in.lastPressY = in.lastPressX+f, in.lastPressY+f
+	in.router.Shift(widget.Point{X: d, Y: d})
+}
+
 // rehover re-picks the hovered widget after a frame's layout moved
 // the tree under a resting pointer, and the cursor shape with it.
 func (in *surfaceInput) rehover() {

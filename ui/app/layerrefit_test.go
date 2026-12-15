@@ -510,3 +510,54 @@ func TestACPULayerInATransitionReusesBuffers(t *testing.T) {
 		t.Errorf("at rest the surface crops %v, want the whole buffer", got)
 	}
 }
+
+// A pointer resting on a layer whose refit moves the paint gutter stays
+// on what it hovered: the content moved within the surface as the
+// surface moved the other way on screen, so the pointer rests on the
+// same point of both, and the frame's rehover finds the widget there.
+// Before, the rehover read the pointer's old surface position against
+// the moved content: resting by the head's top left corner as the
+// gutter grew, or by its bottom right corner as it shrank, the pointer
+// left the head for the gutter or the body until the compositor's next
+// motion, and a notification stack hovered that way folded under a
+// still pointer and unfolded again. A pointer resting mid-head keeps it
+// as well.
+func TestAMovedGutterKeepsTheRestingPointersHover(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{}, 400)
+	h.wnd.input.request = func() {}
+	head := h.wnd.styleRoot.(*widget.Box).Children()[0]
+	h.warm(nil, 4)
+	h.configure()
+	h.warm(nil, 2)
+	spots := map[string]func(render.Rect) (float64, float64){
+		"top left":     func(b render.Rect) (float64, float64) { return float64(b.X), float64(b.Y) },
+		"bottom right": func(b render.Rect) (float64, float64) { return float64(b.X + b.W - 1), float64(b.Y + b.H - 1) },
+		"middle":       func(b render.Rect) (float64, float64) { return float64(b.X + b.W/2), float64(b.Y + b.H/2) },
+	}
+	for _, name := range []string{"top left", "bottom right", "middle"} {
+		for _, bodyH := range []int{500, 400, 600, 400} {
+			b := head.(widget.Boundser).Bounds()
+			x, y := spots[name](b)
+			h.wnd.input.HandlePointerMotion(x, y)
+			h.frame()
+			if h.wnd.router.Hovered() != head {
+				t.Fatalf("%s, body %d: the pointer at %v,%v hovers %T, want the head at %v", name, bodyH, x, y, h.wnd.router.Hovered(), b)
+			}
+			was := h.wnd.layer.gutter
+			h.body.SetContentSize(200, bodyH)
+			h.frame()
+			moved := h.wnd.layer.gutter - was
+			if moved == 0 {
+				t.Fatalf("%s, body %d: the gutter stayed %d, want it moved", name, bodyH, was)
+			}
+			if got := h.wnd.router.Hovered(); got != head {
+				t.Errorf("%s, body %d: the gutter moved by %d and the resting pointer hovers %T, want the head it rested on", name, bodyH, moved, got)
+			}
+			if h.wnd.input.x != x+float64(moved) || h.wnd.input.y != y+float64(moved) {
+				t.Errorf("%s, body %d: the pointer rests at %v,%v of the surface, want %v,%v: where it was, moved with the content by %d", name, bodyH, h.wnd.input.x, h.wnd.input.y, x+float64(moved), y+float64(moved), moved)
+			}
+			h.configure()
+			h.frame()
+		}
+	}
+}
