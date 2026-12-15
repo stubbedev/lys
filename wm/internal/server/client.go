@@ -283,7 +283,7 @@ func (c *Client) dispatch() error {
 			continue
 		}
 		if c.display.journaling {
-			if err := c.journal.observe(r, m); err != nil {
+			if err := c.journal.observe(r, m, c.objects); err != nil {
 				return c.fail(err)
 			}
 		}

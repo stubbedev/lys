@@ -31,8 +31,8 @@ type keptFile struct {
 }
 
 type bareArg struct {
-	id    wire.ObjectID
-	iface string
+	id  wire.ObjectID
+	res wire.Resource
 }
 
 type argRef struct {
@@ -65,7 +65,7 @@ func (j *journal) policy(iface *wire.Interface) *objectPolicy {
 	return p
 }
 
-func (j *journal) observe(r wire.Resource, m *wire.Message) error {
+func (j *journal) observe(r wire.Resource, m *wire.Message, objects map[wire.ObjectID]wire.Resource) error {
 	id := r.Base().ID()
 	rec := j.records[id]
 	iface := r.Base().Interface()
@@ -81,10 +81,10 @@ func (j *journal) observe(r wire.Resource, m *wire.Message) error {
 	if class == requestDropped {
 		return nil
 	}
-	return j.keep(rec, class, iface.Requests[m.Opcode], m)
+	return j.keep(rec, class, iface.Requests[m.Opcode], m, objects)
 }
 
-func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m *wire.Message) error {
+func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m *wire.Message, objects map[wire.ObjectID]wire.Resource) error {
 	data := m.Raw()
 	nfds := 0
 	var newID wire.ObjectID
@@ -99,7 +99,7 @@ func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m
 				if dep := j.records[target]; dep != nil {
 					msg.refs = append(msg.refs, argRef{off, dep})
 				} else {
-					msg.bare = append(msg.bare, bareArg{target, a.Interface})
+					msg.bare = append(msg.bare, bareArg{target, objects[target]})
 				}
 			}
 		case wire.ArgNewID:

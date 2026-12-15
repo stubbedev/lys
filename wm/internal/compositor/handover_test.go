@@ -18,10 +18,13 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cwdc "github.com/stubbedev/lys/wm/internal/protocol/client/wlrdatacontrol"
 	cxo "github.com/stubbedev/lys/wm/internal/protocol/client/xdgoutput"
+	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
+	cxti "github.com/stubbedev/lys/wm/internal/protocol/client/xdgtoplevelicon"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/testenv"
+	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
@@ -489,4 +492,61 @@ func TestAnUpgradeRebuildsASurfaceShowingABufferItsClientDestroyedOnceItWasRelea
 	fresh, err := again.CreateBuffer(&releases{}, 0, side, side, stride, cw.WlShmFormatArgb8888)
 	must(t, err, s.Attach(fresh, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
 	old.roundtrip()
+}
+
+type iconSizesIgnored struct{}
+
+func (iconSizesIgnored) IconSize(*cxti.XdgToplevelIconManagerV1, int32) error { return nil }
+func (iconSizesIgnored) Done(*cxti.XdgToplevelIconManagerV1) error            { return nil }
+
+func TestAnUpgradeRebuildsAnIconWhoseDestroyedBufferIDNowNamesAnotherBuffer(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	base, err := cxdg.NewXdgWmBase(old.client, 6, pongs{})
+	must(t, err, old.registry.Bind(old.globals["xdg_wm_base"], base))
+	icons, err := cxti.NewXdgToplevelIconManagerV1(old.client, 1, iconSizesIgnored{})
+	must(t, err, old.registry.Bind(old.globals["xdg_toplevel_icon_manager_v1"], icons))
+	s, err := old.wlComp.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err)
+	seen := &configures{}
+	xs, err := base.GetXdgSurface(acks{seen}, s)
+	must(t, err)
+	top, err := xs.GetToplevel(seen)
+	must(t, err, s.Commit())
+	const side, stride = 4, 4 * 4
+	_, pool := old.pool(side * stride)
+	square, err := pool.CreateBuffer(&releases{}, 0, side, side, stride, cw.WlShmFormatArgb8888)
+	must(t, err)
+	icon, err := icons.CreateIcon()
+	must(t, err, icon.AddBuffer(square, 1), icons.SetIcon(top, icon), icon.Destroy(), square.Destroy())
+	old.roundtrip()
+	var named []wire.ObjectID
+	for !slices.Contains(named, square.Base().ID()) {
+		if len(named) == 4 {
+			t.Fatalf("the client named its new buffers %v, never the destroyed icon buffer's %d", named, square.Base().ID())
+		}
+		wide, err := pool.CreateBuffer(&releases{}, 0, side, side/2, stride, cw.WlShmFormatArgb8888)
+		must(t, err)
+		named = append(named, wide.Base().ID())
+	}
+	old.roundtrip()
+
+	next := old.handOver()
+	old.roundtrip()
+	var toplevels int
+	next.on(func() {
+		for _, o := range next.comp.display.Clients()[0].Objects() {
+			if o.Base().Interface().Name == "xdg_toplevel" {
+				toplevels++
+			}
+		}
+	})
+	if toplevels != 1 {
+		t.Fatalf("the next compositor rebuilt %d xdg_toplevels, want the one with the icon", toplevels)
+	}
 }

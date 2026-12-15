@@ -312,8 +312,7 @@ func (s *Stream) journal() error {
 
 func (s *Stream) message(m *retained) error {
 	for _, b := range m.bare {
-		r, live := s.c.objects[b.id]
-		if !live || b.iface != "" && r.Base().Interface().Name != b.iface {
+		if r, live := s.c.objects[b.id]; !live || r != b.res {
 			return nil
 		}
 	}
