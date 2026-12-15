@@ -10,11 +10,20 @@ import (
 )
 
 var builtinRules = []wm.Rule{{
-	Match:       wm.Match{AppID: regexp.MustCompile("^" + regexp.QuoteMeta(wmipc.QuickLookAppID) + "$")},
+	Match:       appIDIs(wmipc.QuickLookAppID),
 	Mode:        wm.RuleFloat,
 	Remember:    new(true),
 	AboveLayers: new(true),
+}, {
+	Match:    appIDIs(wmipc.NoteAppID),
+	Mode:     wm.RuleFloat,
+	Pin:      new(true),
+	Remember: new(true),
 }}
+
+func appIDIs(id string) wm.Match {
+	return wm.Match{AppID: regexp.MustCompile("^" + regexp.QuoteMeta(id) + "$")}
+}
 
 type remembered struct {
 	output string

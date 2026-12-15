@@ -18,6 +18,11 @@ const SocketEnv = "LYS_WM_SOCKET"
 // reopens where the last one closed.
 const QuickLookAppID = "dev.stubbe.lys.QuickLook"
 
+// NoteAppID is the app id of lys's note windows, which lys-wm floats,
+// pins to every workspace of their output, and opens where the last one
+// closed.
+const NoteAppID = "dev.stubbe.lys.Note"
+
 // Version is the protocol version every Response carries.
 const Version = 1
 

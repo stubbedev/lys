@@ -1009,7 +1009,10 @@ window opens centred over that first window, clamped to its output, at the
 size it chooses: a window geometry set before its first buffer is no size.
 `floating.popup_windows: false` turns this off; a `tile` rule tiles one. lys's Quick Look (app ID
 `dev.stubbe.lys.QuickLook`) floats with `remember` and `above_layers`, so it
-shows over the launcher it opens from; a rule of the config overrides either. An `xdg_dialog_v1` counts only on a window
+shows over the launcher it opens from; lys's note windows (app ID
+`dev.stubbe.lys.Note`) float with `pin` and `remember`, so a note stays on
+every workspace of its output and opens where the last one closed. A rule of
+the config overrides any of these. An `xdg_dialog_v1` counts only on a window
 with a parent, as the protocol defines; GTK 4 attaches one to every window.
 
 ## env and autostart
