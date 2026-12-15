@@ -1,0 +1,22 @@
+{
+  inputs,
+  self,
+  ...
+}: {
+  perSystem = {
+    pkgs,
+    self',
+    ...
+  }: {
+    devShells.mcp = pkgs.mkShell {
+      inputsFrom = [self'.packages.lys-mcp];
+      packages = with pkgs; [
+        gopls
+        golangci-lint
+        just
+      ];
+      CGO_ENABLED = "0";
+      GOTOOLCHAIN = "local";
+    };
+  };
+}

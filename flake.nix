@@ -85,6 +85,9 @@
         ./mail/nix/shell.nix
         ./mail/nix/modules.nix
         (checks "mail" ./mail/nix/checks.nix)
+        ./mcp/nix/package.nix
+        ./mcp/nix/shell.nix
+        ./mcp/nix/modules.nix
         ./splash/nix/package.nix
         ./splash/nix/shell.nix
         ./splash/nix/module.nix

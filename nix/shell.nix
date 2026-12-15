@@ -28,7 +28,7 @@
       then throw "repository-gpu-test-shells: the dev shells of ${toString lackingGpuTestEnv}, whose tests reach lib/gputest, lack lib/nix/gpu-drivers.nix's testEnv (${toString (lib.attrNames gpuTestEnv)})"
       else pkgs.writeText "repository-gpu-test-shells" (lib.concatLines gpuTesting);
     devShells.default = pkgs.mkShell {
-      inputsFrom = map (c: self'.devShells.${c}) ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "mail" "splash"];
+      inputsFrom = map (c: self'.devShells.${c}) ["lib" "ui" "desktop" "wm" "shell" "login" "settings" "viewer" "files" "polkit" "power" "secrets" "mail" "splash" "mcp"];
       packages = map withPinnedGo [
         pkgs.gopls
         pkgs.delve

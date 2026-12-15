@@ -979,6 +979,13 @@
       "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true
     },
+    "mcp": {
+      "depends": ["mail", "desktop", "shell", "power", "lib", "packaging"],
+      "paths": ["docs/mcp/"],
+      "package": true,
+      "gates": ["vet", "lint", "no-fused", "test", "build"],
+      "race": true
+    },
     "splash": {
       "depends": ["wm", "login"],
       "gates": ["vet", "lint", "no-fused", "test", "build"],
@@ -1061,6 +1068,7 @@
     {"title": "Picture, video and document viewer (lys-viewer)", "label": "component:viewer", "components": ["viewer"]},
     {"title": "File manager (lys-files)", "label": "component:files", "components": ["files"]},
     {"title": "Mail service and mail client (lys-mail)", "label": "component:mail", "components": ["mail"]},
+    {"title": "MCP server (lys-mcp)", "label": "component:mcp", "components": ["mcp"]},
     {"title": "Polkit agent (lys-polkit)", "label": "component:polkit", "components": ["polkit"]},
     {"title": "Battery and power profiles (lys-power)", "label": "component:power", "components": ["power"]},
     {"title": "Secret Service and vault (lys-secrets)", "label": "component:secrets", "components": ["secrets"]},

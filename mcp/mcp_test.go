@@ -1,0 +1,184 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type fakeConfirmer struct {
+	allow bool
+	err   error
+	calls int
+	tool  string
+	act   string
+}
+
+func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (bool, error) {
+	f.calls++
+	f.tool, f.act = tool, action
+	if f.err == context.DeadlineExceeded {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	return f.allow, f.err
+}
+
+func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Deny.Groups = []string{"secrets"}
+	settings.Deny.Tools = []string{"mail.delete", "power.*"}
+	reg := NewRegistry([]Group{
+		testGroup("mail", "mail.list", "mail.delete"),
+		testGroup("secrets", "secrets.read"),
+		testGroup("power", "power.shutdown"),
+	}, settings, nil, nil)
+	tools := reg.Tools()
+	if len(tools) != 1 || tools[0].Name != "mail.list" {
+		t.Fatalf("tools = %+v", tools)
+	}
+	for _, name := range []string{"secrets.read", "mail.delete", "power.shutdown"} {
+		_, _, err := reg.Call(context.Background(), name, nil)
+		if !errors.Is(err, ErrUnknownTool) {
+			t.Errorf("%s err = %v, want unknown tool", name, err)
+		}
+	}
+}
+
+func TestConfirmAllowDenyTimeoutNoShellAndEmptyList(t *testing.T) {
+	cases := []struct {
+		name        string
+		confirm     []string
+		conf        Confirmer
+		ctx         func() context.Context
+		wantErr     bool
+		wantConfirm int
+		wantCalled  int
+	}{
+		{"allow", []string{"mail.send"}, &fakeConfirmer{allow: true}, context.Background, false, 1, 1},
+		{"deny", []string{"mail.send"}, &fakeConfirmer{allow: false}, context.Background, true, 1, 0},
+		{"timeout", []string{"mail.send"}, &fakeConfirmer{err: context.DeadlineExceeded}, func() context.Context {
+			ctx, cancel := context.WithTimeout(context.Background(), 1)
+			_ = cancel
+			return ctx
+		}, true, 1, 0},
+		{"no shell", []string{"mail.send"}, nil, context.Background, true, 0, 0},
+		{"removed", []string{}, &fakeConfirmer{allow: false}, context.Background, false, 0, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := DefaultSettings()
+			c := tc.confirm
+			settings.Confirm = &c
+			var called bool
+			g := testGroupWith("mail", Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+				called = true
+				return Result{Text: "sent"}, nil
+			}})
+			reg := NewRegistry([]Group{g}, settings, tc.conf, nil)
+			ctx := tc.ctx()
+			_, _, err := reg.Call(ctx, "mail.send", []byte(`{"to":["a@b"]}`))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr = %t", err, tc.wantErr)
+			}
+			if called != (tc.wantCalled == 1) {
+				t.Errorf("called = %t, want %t", called, tc.wantCalled == 1)
+			}
+			if fc, ok := tc.conf.(*fakeConfirmer); ok {
+				if fc.calls != tc.wantConfirm {
+					t.Errorf("confirmer calls = %d, want %d", fc.calls, tc.wantConfirm)
+				}
+				if tc.wantConfirm == 1 && fc.act == "" {
+					t.Error("confirmer saw no action summary")
+				}
+			}
+		})
+	}
+}
+
+func TestSettingsChangeUpdatesTools(t *testing.T) {
+	reg := NewRegistry([]Group{testGroup("mail", "mail.list", "mail.delete")}, DefaultSettings(), nil, nil)
+	if len(reg.Tools()) != 2 {
+		t.Fatal("initial tools")
+	}
+	s := DefaultSettings()
+	s.Deny.Groups = []string{"mail"}
+	reg.SetSettings(s)
+	if len(reg.Tools()) != 0 {
+		t.Fatal("denied group still listed")
+	}
+}
+
+func TestRedactArgsHidesBodiesAndSecrets(t *testing.T) {
+	got := RedactArgs("mail.send", []byte(`{"to":["a@b"],"body":"secret body","text":"hello"}`))
+	if contains(got, "secret body") || contains(got, "hello") {
+		t.Fatalf("logs leaked body: %s", got)
+	}
+	if !contains(got, "a@b") {
+		t.Fatalf("recipient missing: %s", got)
+	}
+	got = RedactArgs("secrets.read", []byte(`{"item":"x","value":"topsecret"}`))
+	if contains(got, "topsecret") || contains(got, "x") {
+		t.Fatalf("secrets arguments leaked: %s", got)
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
+
+func testGroup(group string, names ...string) Group {
+	tools := make([]Tool, len(names))
+	for i, n := range names {
+		tools[i] = Tool{Name: n, Call: func(context.Context, json.RawMessage) (Result, error) { return Result{}, nil }}
+	}
+	return testGroupWith(group, tools...)
+}
+
+func testGroupWith(group string, tools ...Tool) Group {
+	return &fakeGroup{name: group, tools: tools}
+}
+
+type fakeGroup struct {
+	name  string
+	tools []Tool
+}
+
+func (g *fakeGroup) Name() string          { return g.name }
+func (g *fakeGroup) Tools() []Tool         { return g.tools }
+func (g *fakeGroup) Resources() []Resource { return nil }
+
+func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
+	s, err := DecodeSettings([]byte("mcp:\n  deny:\n    groups: [secrets]\n    tools: [mail.delete]\n  confirm: []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.GroupAllowed("secrets") || s.ToolAllowed("mail.delete") || len(s.ConfirmPatterns()) != 0 {
+		t.Fatalf("decoded wrong: %+v", s)
+	}
+	if !s.ToolAllowed("mail.send") {
+		t.Fatal("unrelated tool denied")
+	}
+	home := t.TempDir()
+	ssh := home + "/.ssh"
+	if err := os.MkdirAll(ssh, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(home, "link")
+	if err := os.Symlink(ssh, link); err != nil {
+		t.Fatal(err)
+	}
+	p := Policy{Settings: DefaultSettings(), Home: home}
+	p.Settings.Files.Paths.Deny = []string{"~/.ssh"}
+	if p.PathAllowed(link + "/id_rsa") {
+		t.Fatal("symlink to denied path was allowed")
+	}
+}
