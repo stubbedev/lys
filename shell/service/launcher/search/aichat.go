@@ -1,0 +1,759 @@
+package search
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
+
+	"github.com/stubbedev/lys/shell/service/launcher"
+)
+
+var iconAI launcher.Icon = launcher.IconName("ld-message-circle-symbolic")
+
+const (
+	aiChatFileVersion = 1
+	aiChatKeywordsMax = 1024
+	aiChatTitleMax    = 80
+	aiMaxToolRounds   = 8
+)
+
+var errAIChatGone = errors.New("the AI chat is no longer stored")
+
+const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
+
+func AIKeyAttributes(provider string) map[string]string {
+	return map[string]string{"xdg:schema": aiKeySchema, "provider": provider}
+}
+
+type AIChatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type AIChat struct {
+	ID       string          `json:"id"`
+	Title    string          `json:"title"`
+	Provider string          `json:"provider,omitempty"`
+	Created  time.Time       `json:"created"`
+	Updated  time.Time       `json:"updated"`
+	Messages []AIChatMessage `json:"messages"`
+}
+
+type AIChatStore interface {
+	List() ([]AIChat, error)
+	Get(id string) (AIChat, bool, error)
+	Save(chat AIChat) error
+	Delete(id string) error
+}
+
+type fileAIChat struct {
+	Version int      `json:"version"`
+	Chats   []AIChat `json:"chats"`
+}
+
+type FileAIChatStore struct {
+	mu     sync.Mutex
+	path   string
+	now    func() time.Time
+	loaded bool
+	chats  []AIChat
+}
+
+func AIChatsPath(env xdg.Env) (string, bool) {
+	dir, ok := env.DataDir(identity.Name)
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(dir, "launcher-ai-chats.json"), true
+}
+
+func NewAIChatStore(path string, now func() time.Time) *FileAIChatStore {
+	if now == nil {
+		now = time.Now
+	}
+	return &FileAIChatStore{path: path, now: now}
+}
+
+func (s *FileAIChatStore) loadLocked() error {
+	if s.loaded {
+		return nil
+	}
+	if s.path == "" {
+		s.loaded = true
+		return nil
+	}
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		s.loaded = true
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("AI chats: read %s: %w", s.path, err)
+	}
+	var file fileAIChat
+	if err := json.Unmarshal(data, &file); err != nil {
+		return fmt.Errorf("AI chats: parse %s: %w", s.path, err)
+	}
+	if file.Version != aiChatFileVersion {
+		return fmt.Errorf("AI chats: %s has version %d, want %d", s.path, file.Version, aiChatFileVersion)
+	}
+	s.chats, s.loaded = file.Chats, true
+	return nil
+}
+
+func (s *FileAIChatStore) saveLocked() error {
+	if s.path == "" {
+		return nil
+	}
+	data, err := json.Marshal(fileAIChat{Version: aiChatFileVersion, Chats: s.chats})
+	if err != nil {
+		return fmt.Errorf("AI chats: encode: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return fmt.Errorf("AI chats: create the data directory: %w", err)
+	}
+	if err := atomicfile.WriteFile(s.path, data, 0o600); err != nil {
+		return fmt.Errorf("AI chats: write %s: %w", s.path, err)
+	}
+	return nil
+}
+
+func cloneChat(chat AIChat) AIChat {
+	chat.Messages = slices.Clone(chat.Messages)
+	return chat
+}
+
+func (s *FileAIChatStore) List() ([]AIChat, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.loadLocked(); err != nil {
+		return nil, err
+	}
+	out := make([]AIChat, len(s.chats))
+	for i := range s.chats {
+		out[i] = cloneChat(s.chats[i])
+	}
+	slices.SortStableFunc(out, func(a, b AIChat) int {
+		if a.Updated.After(b.Updated) {
+			return -1
+		}
+		if a.Updated.Before(b.Updated) {
+			return 1
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (s *FileAIChatStore) Get(id string) (AIChat, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.loadLocked(); err != nil {
+		return AIChat{}, false, err
+	}
+	for _, chat := range s.chats {
+		if chat.ID == id {
+			return cloneChat(chat), true, nil
+		}
+	}
+	return AIChat{}, false, nil
+}
+
+func (s *FileAIChatStore) Save(chat AIChat) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.loadLocked(); err != nil {
+		return err
+	}
+	chat = cloneChat(chat)
+	at := slices.IndexFunc(s.chats, func(c AIChat) bool { return c.ID == chat.ID })
+	if at < 0 {
+		s.chats = append(s.chats, chat)
+	} else {
+		s.chats[at] = chat
+	}
+	return s.saveLocked()
+}
+
+func (s *FileAIChatStore) Delete(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.loadLocked(); err != nil {
+		return err
+	}
+	at := slices.IndexFunc(s.chats, func(c AIChat) bool { return c.ID == id })
+	if at < 0 {
+		return errAIChatGone
+	}
+	s.chats = slices.Delete(s.chats, at, at+1)
+	return s.saveLocked()
+}
+
+type AIDeps struct {
+	Secrets         client.Keyring
+	Chats           AIChatStore
+	Tools           AITools
+	Selection       PrimarySelection
+	Clipboard       ClipboardText
+	Now             func() time.Time
+	providerFactory func(cfg config.LauncherAIProvider, key func(context.Context) (string, error), timeout time.Duration) (aiProvider, error)
+}
+
+type aiProviderEntry struct {
+	name, model string
+	p           aiProvider
+}
+
+type AI struct {
+	providers   []*aiProviderEntry
+	defaultName string
+	chats       AIChatStore
+	tools       AITools
+	selection   PrimarySelection
+	clipboard   ClipboardText
+	now         func() time.Time
+	seq         atomic.Uint64
+}
+
+func aiKeyLookup(secrets client.Keyring, provider string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if secrets == nil {
+			return "", errors.New("no session bus to read the AI provider's API key from the Secret Service")
+		}
+		value, err := client.Password(ctx, secrets, AIKeyAttributes(provider))
+		if err != nil {
+			return "", err
+		}
+		defer clear(value)
+		return strings.TrimSpace(string(value)), nil
+	}
+}
+
+func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
+	if cfg.TimeoutSeconds == 0 {
+		timeout = aiDefaultTimeout
+	}
+	factory := d.providerFactory
+	if factory == nil {
+		factory = func(c config.LauncherAIProvider, key func(context.Context) (string, error), t time.Duration) (aiProvider, error) {
+			return newHTTPAIProvider(c, t, key)
+		}
+	}
+	var entries []*aiProviderEntry
+	for _, pc := range cfg.Providers {
+		name := strings.TrimSpace(pc.Name)
+		if name == "" {
+			log.Print("launcher: AI provider without a name is ignored")
+			continue
+		}
+		kind := strings.ToLower(strings.TrimSpace(pc.Kind))
+		var key func(context.Context) (string, error)
+		if kind == "anthropic" || kind == "openai" {
+			key = aiKeyLookup(d.Secrets, name)
+		}
+		pt := timeout
+		if pc.TimeoutSeconds > 0 {
+			pt = time.Duration(pc.TimeoutSeconds) * time.Second
+		}
+		p, err := factory(pc, key, pt)
+		if err != nil {
+			log.Printf("launcher: AI provider %q: %v", name, err)
+			continue
+		}
+		entries = append(entries, &aiProviderEntry{name: name, model: strings.TrimSpace(pc.Model), p: p})
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	defaultName := strings.TrimSpace(cfg.Provider)
+	if defaultName != "" && !slices.ContainsFunc(entries, func(e *aiProviderEntry) bool { return e.name == defaultName }) {
+		log.Printf("launcher: AI provider %q is not configured; using %q", defaultName, entries[0].name)
+		defaultName = ""
+	}
+	if defaultName == "" {
+		defaultName = entries[0].name
+	}
+	chats := d.Chats
+	if chats == nil {
+		chats = NewAIChatStore("", now)
+	}
+	return &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, now: now}
+}
+
+func (a *AI) provider(name string) *aiProviderEntry {
+	for _, p := range a.providers {
+		if p.name == name {
+			return p
+		}
+	}
+	for _, p := range a.providers {
+		if p.name == a.defaultName {
+			return p
+		}
+	}
+	if len(a.providers) > 0 {
+		return a.providers[0]
+	}
+	return nil
+}
+
+func (a *AI) defaultProvider() *aiProviderEntry { return a.provider(a.defaultName) }
+
+func (a *AI) defaultProviderName() string {
+	if p := a.defaultProvider(); p != nil {
+		return p.name
+	}
+	return ""
+}
+
+func chatTitle(text string) string {
+	line := strings.TrimSpace(text)
+	if at := strings.IndexByte(line, '\n'); at >= 0 {
+		line = strings.TrimSpace(line[:at])
+	}
+	runes := []rune(line)
+	if len(runes) > aiChatTitleMax {
+		line = string(runes[:aiChatTitleMax]) + "…"
+	}
+	return line
+}
+
+func renderTranscript(chat AIChat, pending string) string {
+	var b strings.Builder
+	for _, m := range chat.Messages {
+		role := m.Role
+		switch role {
+		case "user":
+			role = i18n.T("launcher-ai-role-you")
+		case "assistant":
+			role = i18n.T("launcher-ai-role-ai")
+		}
+		fmt.Fprintf(&b, "%s: %s\n\n", role, m.Content)
+	}
+	if pending != "" {
+		fmt.Fprintf(&b, "%s: %s", i18n.T("launcher-ai-role-ai"), pending)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func chatMessages(chat AIChat) []AIMessage {
+	out := make([]AIMessage, len(chat.Messages))
+	for i, m := range chat.Messages {
+		out[i] = AIMessage{Role: m.Role, Content: m.Content}
+	}
+	return out
+}
+
+func lastAssistant(chat AIChat) string {
+	for i := len(chat.Messages) - 1; i >= 0; i-- {
+		if chat.Messages[i].Role == "assistant" {
+			return chat.Messages[i].Content
+		}
+	}
+	return ""
+}
+
+func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMessage, emit func(string)) (string, error) {
+	if p == nil || p.p == nil {
+		return "", errors.New("no AI provider is configured")
+	}
+	msgs := slices.Clone(messages)
+	var sess AIToolSession
+	if a.tools != nil {
+		s, err := a.tools.Open(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Printf("launcher: AI tools: %v", err)
+			}
+		} else if s != nil {
+			sess = s
+			defer sess.Close()
+		}
+	}
+	var tools []AITool
+	if sess != nil {
+		tools = sess.Tools()
+	}
+	var answer strings.Builder
+	for round := 0; round <= aiMaxToolRounds; round++ {
+		var delta strings.Builder
+		resp, err := p.p.stream(ctx, msgs, tools, func(text string) {
+			delta.WriteString(text)
+			if emit != nil {
+				emit(answer.String() + delta.String())
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+		content := delta.String()
+		if content == "" {
+			content = resp.Content
+		}
+		if content != "" {
+			if answer.Len() > 0 && !strings.HasSuffix(answer.String(), "\n\n") {
+				answer.WriteString("\n\n")
+			}
+			answer.WriteString(content)
+		}
+		if len(resp.ToolCalls) == 0 {
+			return strings.TrimSpace(answer.String()), nil
+		}
+		calls := make([]AIToolCall, len(resp.ToolCalls))
+		for i, c := range resp.ToolCalls {
+			calls[i] = c
+			if calls[i].ID == "" {
+				calls[i].ID = fmt.Sprintf("call-%d-%d", round, i)
+			}
+			if len(calls[i].Arguments) == 0 {
+				calls[i].Arguments = json.RawMessage("{}")
+			}
+		}
+		msgs = append(msgs, AIMessage{Role: "assistant", Content: strings.TrimSpace(content), ToolCalls: calls})
+		for _, c := range calls {
+			result := ""
+			if sess == nil {
+				result = i18n.T("launcher-ai-tools-unavailable")
+			} else if text, err := sess.Call(ctx, c.Name, c.Arguments); err != nil {
+				result = "error: " + err.Error()
+			} else {
+				result = text
+			}
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			msgs = append(msgs, AIMessage{Role: "tool", Content: result, ToolCallID: c.ID, Name: c.Name})
+		}
+	}
+	return "", errors.New("too many AI tool calls")
+}
+
+type aiChatSession struct {
+	ai       *AI
+	provider *aiProviderEntry
+	mu       sync.Mutex
+	chat     AIChat
+	running  bool
+	wait     chan struct{}
+}
+
+func (s *aiChatSession) providerLabel() string {
+	if s.provider == nil {
+		return i18n.T("launcher-ai-unknown-provider")
+	}
+	if s.provider.model == "" {
+		return s.provider.name
+	}
+	return s.provider.name + " · " + s.provider.model
+}
+
+func (s *aiChatSession) pendingLocked() bool {
+	if len(s.chat.Messages) == 0 {
+		return false
+	}
+	return s.chat.Messages[len(s.chat.Messages)-1].Role == "user"
+}
+
+func (s *aiChatSession) snapshot() AIChat {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cloneChat(s.chat)
+}
+
+func (s *aiChatSession) ask(text string) Outcome {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return Stay{}
+	}
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return Stay{Message: i18n.T("launcher-ai-busy")}
+	}
+	s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "user", Content: text})
+	if s.chat.Title == "" {
+		s.chat.Title = chatTitle(text)
+	}
+	s.chat.Updated = s.ai.now().UTC()
+	chat := cloneChat(s.chat)
+	s.mu.Unlock()
+	if err := s.ai.chats.Save(chat); err != nil {
+		log.Printf("launcher: save AI chat: %v", err)
+	}
+	return Replace{Level: s.level()}
+}
+
+func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
+	for {
+		s.mu.Lock()
+		if !s.pendingLocked() {
+			text := renderTranscript(s.chat, "")
+			s.mu.Unlock()
+			if show != nil {
+				show(text)
+			}
+			return nil
+		}
+		if s.running {
+			wait := s.wait
+			s.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		snap := cloneChat(s.chat)
+		wait := make(chan struct{})
+		s.running, s.wait = true, wait
+		s.mu.Unlock()
+
+		result, err := s.ai.converse(ctx, s.provider, chatMessages(snap), func(answer string) {
+			if show != nil {
+				show(renderTranscript(snap, answer))
+			}
+		})
+
+		s.mu.Lock()
+		if s.running && s.wait == wait {
+			s.running, s.wait = false, nil
+			close(wait)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				s.mu.Unlock()
+				return ctx.Err()
+			}
+			current := renderTranscript(s.chat, "")
+			s.mu.Unlock()
+			if show != nil {
+				show(current + "\n\n" + i18n.T("launcher-ai-request-failed") + "\n" + err.Error())
+			}
+			return err
+		}
+		if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
+			s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "assistant", Content: result})
+			s.chat.Updated = s.ai.now().UTC()
+		}
+		chat := cloneChat(s.chat)
+		final := renderTranscript(s.chat, "")
+		s.mu.Unlock()
+		if serr := s.ai.chats.Save(chat); serr != nil {
+			log.Printf("launcher: save AI chat: %v", serr)
+		}
+		if show != nil {
+			show(final)
+		}
+		return nil
+	}
+}
+
+func (s *aiChatSession) previewStream(ctx context.Context, show func(launcher.PreviewContent)) error {
+	err := s.generate(ctx, func(text string) { show(launcher.PreviewContent{Text: text}) })
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return nil
+}
+
+func (s *aiChatSession) answer(ctx context.Context) (string, error) {
+	if err := s.generate(ctx, nil); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return lastAssistant(s.chat), nil
+}
+
+func (s *aiChatSession) level() *Level {
+	return &Level{
+		Title:       i18n.T("launcher-ai-chat-title"),
+		Placeholder: i18n.T("launcher-ai-chat-placeholder"),
+		SubmitTitle: i18n.T("launcher-action-send"),
+		SubmitTyped: true,
+		Submit: func(_ context.Context, text string) Outcome {
+			return s.ask(text)
+		},
+		Providers: []Provider{&aiChatLevel{s: s}},
+	}
+}
+
+type aiChatLevel struct{ s *aiChatSession }
+
+type aiAnswerRow struct{ s *aiChatSession }
+
+func (*aiChatLevel) Spec() Spec { return Spec{Section: SectionNone} }
+
+func (*aiChatLevel) Immediate() {}
+
+func (p *aiChatLevel) Load(_ context.Context, publish func([]Entry)) {
+	chat := p.s.snapshot()
+	title := chat.Title
+	if title == "" {
+		title = i18n.T("launcher-ai-untitled")
+	}
+	id := fmt.Sprintf("ai-answer:%s:%d", chat.ID, len(chat.Messages))
+	publish([]Entry{{
+		ID: id, Title: title, Subtitle: p.s.providerLabel(), Icon: iconAI,
+		Preview: launcher.Preview{Stream: func(ctx context.Context, show func(launcher.PreviewContent)) error {
+			return p.s.previewStream(ctx, show)
+		}},
+		Data: aiAnswerRow{s: p.s},
+	}})
+}
+
+func (*aiChatLevel) Actions(e Entry) []Action {
+	d, ok := e.Data.(aiAnswerRow)
+	if !ok {
+		return nil
+	}
+	s := d.s
+	answer := func(ctx context.Context) (string, error) { return s.answer(ctx) }
+	failure := func(err error) Outcome {
+		return Failed{Summary: i18n.T("launcher-ai-request-failed"), Err: err}
+	}
+	return []Action{
+		{Title: i18n.T("launcher-action-paste"), Icon: "ld-clipboard-symbolic", Run: func(ctx context.Context) Outcome {
+			text, err := answer(ctx)
+			if err != nil {
+				return failure(err)
+			}
+			return Type{Text: text}
+		}},
+		{Title: i18n.T("launcher-action-replace-selection"), Icon: "ld-corner-down-left-symbolic", Run: func(ctx context.Context) Outcome {
+			text, err := answer(ctx)
+			if err != nil {
+				return failure(err)
+			}
+			return Type{Text: text}
+		}},
+		{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(ctx context.Context) Outcome {
+			text, err := answer(ctx)
+			if err != nil {
+				return failure(err)
+			}
+			return Copy{Text: text}
+		}},
+	}
+}
+
+func (a *AI) Ask(query string) Outcome {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return Stay{}
+	}
+	p := a.defaultProvider()
+	if p == nil {
+		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errors.New("no AI provider is configured")}
+	}
+	now := a.now().UTC()
+	chat := AIChat{
+		ID: fmt.Sprintf("chat-%d-%d", now.UnixNano(), a.seq.Add(1)), Title: chatTitle(query), Provider: p.name,
+		Created: now, Updated: now, Messages: []AIChatMessage{{Role: "user", Content: query}},
+	}
+	if err := a.chats.Save(chat); err != nil {
+		log.Printf("launcher: save AI chat: %v", err)
+	}
+	s := &aiChatSession{ai: a, provider: p, chat: chat}
+	return Push{Level: s.level()}
+}
+
+func (a *AI) Spec() Spec { return Spec{Section: SectionAI, MinQuery: 2} }
+
+func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
+	chats, err := a.chats.List()
+	if err != nil {
+		logRead(ctx, "the AI chats", err)
+		return
+	}
+	entries := make([]Entry, 0, len(chats))
+	for _, chat := range chats {
+		title := chat.Title
+		if title == "" {
+			title = i18n.T("launcher-ai-untitled")
+		}
+		var text strings.Builder
+		for _, m := range chat.Messages {
+			if text.Len() >= aiChatKeywordsMax {
+				break
+			}
+			text.WriteString(m.Content)
+			text.WriteByte(' ')
+		}
+		keywords := text.String()
+		if len(keywords) > aiChatKeywordsMax {
+			keywords = keywords[:aiChatKeywordsMax]
+		}
+		id := "ai-chat:" + chat.ID
+		subtitle := chat.Provider
+		if subtitle == "" {
+			subtitle = i18n.T("launcher-ai-chat-subtitle")
+		}
+		entries = append(entries, Entry{
+			ID: id, Learn: id, Title: title, Subtitle: subtitle, Keywords: keywords, Icon: iconAI,
+			Preview: launcher.Preview{Text: renderTranscript(chat, "")}, Data: chat,
+		})
+	}
+	publish(entries)
+}
+
+func (a *AI) Actions(e Entry) []Action {
+	chat, ok := e.Data.(AIChat)
+	if !ok {
+		return nil
+	}
+	title := chat.Title
+	if title == "" {
+		title = i18n.T("launcher-ai-untitled")
+	}
+	actions := []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(ctx context.Context) Outcome {
+		current, found, err := a.chats.Get(chat.ID)
+		if err != nil {
+			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+		}
+		if !found {
+			return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+		}
+		s := &aiChatSession{ai: a, provider: a.provider(current.Provider), chat: current}
+		return Push{Level: s.level()}
+	}}}
+	if answer := lastAssistant(chat); answer != "" {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-copy"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+			return Copy{Text: answer}
+		}})
+	}
+	return append(actions, Action{Title: i18n.T("launcher-action-delete-chat"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
+		if _, found, err := a.chats.Get(chat.ID); err != nil {
+			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
+		} else if !found {
+			return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+		}
+		if err := a.chats.Delete(chat.ID); err != nil {
+			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
+		}
+		return Reload{}
+	}})
+}

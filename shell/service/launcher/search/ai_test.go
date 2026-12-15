@@ -1,0 +1,549 @@
+package search
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
+
+	"github.com/stubbedev/lys/shell/service/launcher"
+)
+
+const aiTestNow = "2026-12-15T09:30:00Z"
+
+func aiNow() time.Time {
+	t, _ := time.Parse(time.RFC3339, aiTestNow)
+	return t
+}
+
+type fakeAIProvider struct {
+	mu    sync.Mutex
+	calls []aiProviderCall
+	run   func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
+}
+
+type aiProviderCall struct {
+	messages []AIMessage
+	tools    []AITool
+}
+
+func (f *fakeAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
+	f.mu.Lock()
+	idx := len(f.calls)
+	f.calls = append(f.calls, aiProviderCall{messages: slices.Clone(messages), tools: slices.Clone(tools)})
+	run := f.run
+	f.mu.Unlock()
+	if run != nil {
+		return run(idx, messages, tools, emit)
+	}
+	emit("answer")
+	return AIMessage{Role: "assistant", Content: "answer"}, nil
+}
+
+func (f *fakeAIProvider) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
+func testAI(t *testing.T, cfg config.LauncherAIConfig, provider aiProvider, d AIDeps) *AI {
+	t.Helper()
+	if len(cfg.Providers) == 0 {
+		cfg.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "model-1"}}
+	}
+	if cfg.Provider == "" {
+		cfg.Provider = cfg.Providers[0].Name
+	}
+	if d.Now == nil {
+		d.Now = aiNow
+	}
+	if d.providerFactory == nil {
+		d.providerFactory = func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+			return provider, nil
+		}
+	}
+	ai := NewAI(cfg, d)
+	if ai == nil {
+		t.Fatal("NewAI returned nil")
+	}
+	return ai
+}
+
+type fakeAIKeyring struct {
+	mu      sync.Mutex
+	keys    map[string][]byte
+	lookups int
+	err     error
+}
+
+func (k *fakeAIKeyring) Lookup(_ context.Context, attrs map[string]string) ([]byte, bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.lookups++
+	if k.err != nil {
+		return nil, false, k.err
+	}
+	value, ok := k.keys[attrs["provider"]]
+	return value, ok, nil
+}
+
+func (k *fakeAIKeyring) count() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.lookups
+}
+
+func previewUpdates(t *testing.T, e Entry) []string {
+	t.Helper()
+	var updates []string
+	err := e.Preview.Stream(context.Background(), func(c launcher.PreviewContent) {
+		updates = append(updates, c.Text)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updates
+}
+
+type fakeToolSession struct {
+	tools  []AITool
+	calls  []string
+	args   []json.RawMessage
+	result string
+	err    error
+	closed bool
+}
+
+func (s *fakeToolSession) Tools() []AITool { return s.tools }
+func (s *fakeToolSession) Call(_ context.Context, name string, args json.RawMessage) (string, error) {
+	s.calls = append(s.calls, name)
+	s.args = append(s.args, slices.Clone(args))
+	if s.err != nil {
+		return "", s.err
+	}
+	return s.result, nil
+}
+func (s *fakeToolSession) Close() { s.closed = true }
+
+type fakeAITools struct {
+	session *fakeToolSession
+	opens   int
+}
+
+func (f *fakeAITools) Open(context.Context) (AIToolSession, error) {
+	f.opens++
+	return f.session, nil
+}
+
+func TestAIChatStreamsInPreviewIsSearchableAndIsDeletedWithItsRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chats.json")
+	store := NewAIChatStore(path, aiNow)
+	provider := &fakeAIProvider{run: func(_ int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+		emit("hello ")
+		emit("world")
+		return AIMessage{Role: "assistant", Content: "hello world"}, nil
+	}}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store})
+	push, ok := ai.Ask("hi there").(Push)
+	if !ok || push.Level == nil {
+		t.Fatalf("Ask = %#v, want a chat level", ai.Ask("hi there"))
+	}
+	rows := loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})
+	if len(rows) != 1 || rows[0].Title != "hi there" {
+		t.Fatalf("chat rows %+v", rows)
+	}
+	updates := previewUpdates(t, rows[0])
+	if len(updates) < 2 || !strings.Contains(updates[0], "AI: hello") || !strings.Contains(updates[len(updates)-1], "AI: hello world") {
+		t.Errorf("streamed preview updates %q", updates)
+	}
+	if provider.callCount() != 1 {
+		t.Errorf("provider called %d times, want once", provider.callCount())
+	}
+	if got := actionTitled(t, push.Level.Providers[0].(*aiChatLevel).Actions(rows[0]), i18n.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "hello world"}) {
+		t.Errorf("Copy = %#v", got)
+	}
+
+	reopened := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: NewAIChatStore(path, aiNow)})
+	chatRows := loaded(t, reopened)
+	if len(chatRows) != 1 || chatRows[0].Title != "hi there" || !strings.Contains(chatRows[0].Keywords, "hello world") {
+		t.Fatalf("persisted chat rows %+v", chatRows)
+	}
+	if len(loaded(t, &aiChatLevel{s: push.Level.Providers[0].(*aiChatLevel).s})) != 1 {
+		t.Error("the level lost its answer row")
+	}
+	open := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open"))
+	if _, ok := open.Run(context.Background()).(Push); !ok {
+		t.Errorf("Open = %#v, want a chat level", open.Run(context.Background()))
+	}
+	del := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-delete-chat"))
+	if del.Key != ActionKeyDelete {
+		t.Error("Delete Chat is not on Ctrl+Backspace")
+	}
+	if _, ok := del.Run(context.Background()).(Reload); !ok {
+		t.Fatal("Delete Chat did not reload")
+	}
+	if rows := loaded(t, reopened); len(rows) != 0 {
+		t.Errorf("rows after Delete Chat %+v", rows)
+	}
+	gone := actionTitled(t, reopened.Actions(chatRows[0]), i18n.T("launcher-action-open")).Run(context.Background())
+	if f, ok := gone.(Failed); !ok || f.Summary != i18n.T("launcher-ai-chat-gone", i18n.Str("title", "hi there")) || !errors.Is(f.Err, errAIChatGone) {
+		t.Errorf("Open on a deleted chat = %#v, want it said gone", gone)
+	}
+}
+
+func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
+	store := NewAIChatStore("", aiNow)
+	toolSession := &fakeToolSession{
+		tools:  []AITool{{Name: "mail.archive", Description: "Archive mail", InputSchema: map[string]any{"type": "object"}}},
+		result: "archived 3 messages",
+	}
+	tools := &fakeAITools{session: toolSession}
+	provider := &fakeAIProvider{run: func(call int, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
+		switch call {
+		case 0:
+			if len(tools) != 1 || tools[0].Name != "mail.archive" {
+				t.Errorf("tools offered = %+v", tools)
+			}
+			if len(messages) != 1 || messages[0].Content != "archive today" {
+				t.Errorf("messages = %+v", messages)
+			}
+			return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: "mail.archive", Arguments: json.RawMessage(`{"query":"today"}`)}}}, nil
+		case 1:
+			if len(messages) != 3 || messages[2].Role != "tool" || messages[2].Content != "archived 3 messages" || messages[2].ToolCallID != "c1" {
+				t.Errorf("messages after tool = %+v", messages)
+			}
+			emit("Archived.")
+			return AIMessage{Role: "assistant", Content: "Archived."}, nil
+		default:
+			if len(messages) != 3 || messages[0].Content != "archive today" || messages[1].Content != "Archived." || messages[2].Role != "user" || messages[2].Content != "and yesterday" {
+				t.Errorf("follow-up messages = %+v", messages)
+			}
+			emit("Done.")
+			return AIMessage{Role: "assistant", Content: "Done."}, nil
+		}
+	}}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: tools})
+	push := ai.Ask("archive today").(Push)
+	providerInLevel := push.Level.Providers[0].(*aiChatLevel)
+	row := loaded(t, providerInLevel)[0]
+	updates := previewUpdates(t, row)
+	if len(updates) == 0 || !strings.Contains(updates[len(updates)-1], "Archived.") {
+		t.Fatalf("streamed preview %q", updates)
+	}
+	if !slices.Equal(toolSession.calls, []string{"mail.archive"}) || string(toolSession.args[0]) != `{"query":"today"}` || !toolSession.closed {
+		t.Errorf("tool calls %q, args %q, closed %v", toolSession.calls, toolSession.args, toolSession.closed)
+	}
+	if tools.opens != 1 {
+		t.Errorf("tool session opened %d times, want once", tools.opens)
+	}
+	if rep, ok := push.Level.Submit(context.Background(), "and yesterday").(Replace); !ok || rep.Level == nil {
+		t.Fatal("a follow-up did not replace the chat level")
+	}
+	row = loaded(t, providerInLevel)[0]
+	previewUpdates(t, row)
+	if provider.callCount() != 3 {
+		t.Errorf("provider called %d times, want two rounds and the follow-up", provider.callCount())
+	}
+	chats, err := store.List()
+	if err != nil || len(chats) != 1 || len(chats[0].Messages) != 4 || chats[0].Messages[1].Content != "Archived." || chats[0].Messages[3].Content != "Done." {
+		t.Fatalf("saved chat %+v, %v", chats, err)
+	}
+}
+
+func TestAIProviderHTTPFakes(t *testing.T) {
+	t.Run("anthropic streams and reads its key from the Secret Service only when asked", func(t *testing.T) {
+		keys := &fakeAIKeyring{keys: map[string][]byte{"claude": []byte("sk-ant")}}
+		var requests int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant" || r.Header.Get("anthropic-version") == "" {
+				t.Errorf("request path %q headers %v", r.URL.Path, r.Header)
+			}
+			var body struct {
+				Model    string `json:"model"`
+				Stream   bool   `json:"stream"`
+				Messages []struct {
+					Role string `json:"role"`
+				} `json:"messages"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != "claude-test" || !body.Stream || len(body.Messages) != 1 || body.Messages[0].Role != "user" {
+				t.Errorf("anthropic body %+v, %v", body, err)
+			}
+			_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi \"}}\n\n")
+			_, _ = io.WriteString(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"there\"}}\n\n")
+		}))
+		defer srv.Close()
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: "anthropic", URL: srv.URL, Model: "claude-test"}}, TimeoutSeconds: 5}
+		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		if ai == nil || keys.count() != 0 || requests != 0 {
+			t.Fatalf("creating AI read %d keys and sent %d requests", keys.count(), requests)
+		}
+		push := ai.Ask("hello").(Push)
+		if keys.count() != 0 || requests != 0 {
+			t.Fatalf("asking before the answer streamed read %d keys and sent %d requests", keys.count(), requests)
+		}
+		row := loaded(t, push.Level.Providers[0].(*aiChatLevel))[0]
+		updates := previewUpdates(t, row)
+		if len(updates) < 2 || !strings.Contains(updates[len(updates)-1], "Hi there") {
+			t.Errorf("anthropic preview %q", updates)
+		}
+		if keys.count() != 1 || requests != 1 {
+			t.Errorf("key lookups %d, requests %d, want one each", keys.count(), requests)
+		}
+	})
+
+	t.Run("openai-compatible streams with bearer auth", func(t *testing.T) {
+		keys := &fakeAIKeyring{keys: map[string][]byte{"gpt": []byte("sk-openai")}}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer sk-openai" {
+				t.Errorf("request path %q headers %v", r.URL.Path, r.Header)
+			}
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["model"] != "gpt-test" || body["stream"] != true {
+				t.Errorf("openai body %+v, %v", body, err)
+			}
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n")
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n")
+		}))
+		defer srv.Close()
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Kind: "openai", URL: srv.URL + "/v1", Model: "gpt-test"}}}
+		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		push := ai.Ask("hello").(Push)
+		updates := previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
+		if len(updates) < 2 || !strings.Contains(updates[len(updates)-1], "Hello") {
+			t.Errorf("openai preview %q", updates)
+		}
+		if keys.count() != 1 {
+			t.Errorf("key lookups %d, want 1", keys.count())
+		}
+	})
+
+	t.Run("ollama streams locally without a key", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" {
+				t.Errorf("request path %q headers %v", r.URL.Path, r.Header)
+			}
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["model"] != "llama" || body["stream"] != true {
+				t.Errorf("ollama body %+v, %v", body, err)
+			}
+			_, _ = io.WriteString(w, "{\"message\":{\"role\":\"assistant\",\"content\":\"Yo\"},\"done\":false}\n")
+			_, _ = io.WriteString(w, "{\"message\":{\"role\":\"assistant\",\"content\":\"!\"},\"done\":true}\n")
+		}))
+		defer srv.Close()
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "local", Kind: "ollama", URL: srv.URL, Model: "llama"}}}
+		ai := NewAI(cfg, AIDeps{Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		push := ai.Ask("hello").(Push)
+		updates := previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
+		if len(updates) < 2 || !strings.Contains(updates[len(updates)-1], "Yo!") {
+			t.Errorf("ollama preview %q", updates)
+		}
+	})
+
+	t.Run("a missing key sends nothing and a failed request says so", func(t *testing.T) {
+		var requests int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			http.Error(w, "nope", http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Kind: "anthropic", URL: srv.URL, Model: "m"}}}
+		ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		push := ai.Ask("hello").(Push)
+		rows := loaded(t, push.Level.Providers[0].(*aiChatLevel))
+		updates := previewUpdates(t, rows[0])
+		if requests != 0 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], i18n.T("launcher-ai-request-failed")) {
+			t.Errorf("missing key: %d requests, preview %q", requests, updates)
+		}
+		ai = NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"claude": []byte("k")}}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		push = ai.Ask("hello").(Push)
+		updates = previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
+		if requests != 1 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], i18n.T("launcher-ai-request-failed")) {
+			t.Errorf("failed request: %d requests, preview %q", requests, updates)
+		}
+	})
+}
+
+func TestAIProviderRejectsUnknownKindAndCleartextRemote(t *testing.T) {
+	if ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "bad", Kind: "nope", Model: "m"}}}, AIDeps{Now: aiNow}); ai != nil {
+		t.Error("an unknown provider kind made an AI")
+	}
+	if ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "remote", Kind: "ollama", URL: "http://example.org:11434", Model: "m"}}}, AIDeps{Chats: NewAIChatStore("", aiNow), Now: aiNow}); ai != nil {
+		t.Error("a cleartext remote Ollama URL made an AI")
+	}
+}
+
+func TestAICommandsFillPlaceholdersAndSayWhatTheySend(t *testing.T) {
+	selectionReads := 0
+	clipboardReads := 0
+	provider := &fakeAIProvider{run: func(_ int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+		if len(messages) != 1 {
+			t.Errorf("messages = %+v", messages)
+		}
+		emit("fixed")
+		return AIMessage{Role: "assistant", Content: "fixed"}, nil
+	}}
+	cmds := []config.LauncherAICommand{
+		{Name: "Fix Spelling", Prompt: "Fix: {selection}", Keyword: "fix"},
+		{Name: "Summarise Clipboard", Prompt: "Summarise: {clipboard}"},
+		{Name: "Translate", Prompt: "Translate to {argument}: {selection}", Keyword: "tr"},
+		{Name: "Bad", Prompt: "Fix: {selection:oops}"},
+	}
+	ai := testAI(t, config.LauncherAIConfig{Commands: cmds}, provider, AIDeps{
+		Selection: func(context.Context) (Selected, error) {
+			selectionReads++
+			return SelectedText("teh cat"), nil
+		},
+		Clipboard: func() (string, bool) {
+			clipboardReads++
+			return "clipboard words", true
+		},
+	})
+	commands := NewAICommands(cmds, ai)
+	rows := loaded(t, commands)
+	if len(rows) != 4 {
+		t.Fatalf("command rows %+v", rows)
+	}
+	if selectionReads != 0 || clipboardReads != 0 || provider.callCount() != 0 {
+		t.Fatalf("loading commands read selection %d, clipboard %d and called AI %d times", selectionReads, clipboardReads, provider.callCount())
+	}
+	if !strings.Contains(rows[0].Subtitle, "selection") || !strings.Contains(rows[0].Subtitle, "fake") {
+		t.Errorf("selection command subtitle %q", rows[0].Subtitle)
+	}
+	if !strings.Contains(rows[1].Subtitle, "clipboard") || !strings.Contains(rows[1].Subtitle, "fake") {
+		t.Errorf("clipboard command subtitle %q", rows[1].Subtitle)
+	}
+
+	run := actionTitled(t, commands.Actions(rows[0]), i18n.T("launcher-action-run"))
+	push, ok := run.Run(context.Background()).(Push)
+	if !ok || push.Level == nil {
+		t.Fatalf("Fix Spelling = %#v", run.Run(context.Background()))
+	}
+	if selectionReads != 1 || provider.callCount() != 0 {
+		t.Errorf("run read selection %d, called AI %d; want one read and no call until streamed", selectionReads, provider.callCount())
+	}
+	answerRow := loaded(t, push.Level.Providers[0].(*aiCommandLevel))[0]
+	updates := previewUpdates(t, answerRow)
+	if len(updates) == 0 || updates[len(updates)-1] != "fixed" {
+		t.Errorf("command preview %q", updates)
+	}
+	if provider.calls[0].messages[0].Content != "Fix: teh cat" {
+		t.Errorf("selection prompt %q", provider.calls[0].messages[0].Content)
+	}
+	actions := push.Level.Providers[0].(*aiCommandLevel).Actions(answerRow)
+	if got := actionTitled(t, actions, i18n.T("launcher-action-paste")).Run(context.Background()); got != (Type{Text: "fixed"}) {
+		t.Errorf("Paste = %#v", got)
+	}
+	if got := actionTitled(t, actions, i18n.T("launcher-action-replace-selection")).Run(context.Background()); got != (Type{Text: "fixed"}) {
+		t.Errorf("Replace Selection = %#v", got)
+	}
+	if got := actionTitled(t, actions, i18n.T("launcher-action-copy")).Run(context.Background()); got != (Copy{Text: "fixed"}) {
+		t.Errorf("Copy = %#v", got)
+	}
+	if provider.callCount() != 1 {
+		t.Errorf("provider called %d times, want the answer reused", provider.callCount())
+	}
+
+	clipRun := actionTitled(t, commands.Actions(rows[1]), i18n.T("launcher-action-run")).Run(context.Background())
+	clipPush, ok := clipRun.(Push)
+	if !ok {
+		t.Fatalf("Summarise Clipboard = %#v", clipRun)
+	}
+	clipRow := loaded(t, clipPush.Level.Providers[0].(*aiCommandLevel))[0]
+	previewUpdates(t, clipRow)
+	if clipboardReads != 1 || provider.calls[1].messages[0].Content != "Summarise: clipboard words" {
+		t.Errorf("clipboard reads %d, prompt %q", clipboardReads, provider.calls[1].messages[0].Content)
+	}
+
+	trRun := actionTitled(t, commands.Actions(rows[2]), i18n.T("launcher-action-run")).Run(context.Background())
+	trPush, ok := trRun.(Push)
+	if !ok || trPush.Level.Submit == nil {
+		t.Fatalf("Translate = %#v, want its argument form", trRun)
+	}
+	trResult := trPush.Level.Submit(context.Background(), "German")
+	trPush2, ok := trResult.(Push)
+	if !ok {
+		t.Fatalf("Translate argument = %#v", trResult)
+	}
+	previewUpdates(t, loaded(t, trPush2.Level.Providers[0].(*aiCommandLevel))[0])
+	if provider.calls[2].messages[0].Content != "Translate to German: teh cat" {
+		t.Errorf("argument prompt %q", provider.calls[2].messages[0].Content)
+	}
+
+	bad := actionTitled(t, commands.Actions(rows[3]), i18n.T("launcher-action-run")).Run(context.Background())
+	if f, ok := bad.(Failed); !ok || f.Summary != i18n.T("launcher-ai-command-unusable", i18n.Str("name", "Bad")) {
+		t.Errorf("malformed command = %#v, want unusable", bad)
+	}
+}
+
+func TestAICommandsWithMissingSelectionOrClipboardSendNothing(t *testing.T) {
+	provider := &fakeAIProvider{}
+	ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{
+		Selection: func(context.Context) (Selected, error) { return nil, ErrNoSelection },
+		Clipboard: func() (string, bool) { return "", false },
+	})
+	commands := NewAICommands([]config.LauncherAICommand{
+		{Name: "Sel", Prompt: "Fix {selection}"},
+		{Name: "Clip", Prompt: "Use {clipboard}"},
+	}, ai)
+	rows := loaded(t, commands)
+	for i, row := range rows {
+		o := actionTitled(t, commands.Actions(row), i18n.T("launcher-action-run")).Run(context.Background())
+		if f, ok := o.(Failed); !ok || !strings.Contains(f.Summary, row.Title) || f.Err == nil {
+			t.Errorf("row %d with nothing to read = %#v, want Failed naming it", i, o)
+		}
+	}
+	if provider.callCount() != 0 {
+		t.Errorf("provider called %d times with nothing to send", provider.callCount())
+	}
+}
+
+func TestAIAndItsCommandsAreOnlySourcesWhenAProviderIsConfigured(t *testing.T) {
+	cfg := config.DefaultsLauncher().Search
+	cfg.Providers = []config.LauncherSearchProvider{config.SearchAI, config.SearchAICommands}
+	cfg.AI.Commands = []config.LauncherAICommand{{Name: "Fix", Prompt: "Fix {selection}"}}
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: noEnv, Now: aiNow}, t.TempDir()); len(root.Providers) != 0 || root.QuickAI != nil {
+		t.Errorf("without an AI provider: %d providers, QuickAI %v", len(root.Providers), root.QuickAI != nil)
+	}
+	provider := &fakeAIProvider{}
+	deps := Deps{Getenv: noEnv, Now: aiNow, AI: AIDeps{
+		Now: aiNow,
+		providerFactory: func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+			return provider, nil
+		},
+	}}
+	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Kind: "ollama", Model: "m"}}
+	root := NewRoot(cfg, config.DefaultsPower(), deps, t.TempDir())
+	if len(root.Providers) != 2 || root.QuickAI == nil {
+		t.Fatalf("with an AI provider: %d providers, QuickAI %v", len(root.Providers), root.QuickAI != nil)
+	}
+	if push, ok := root.QuickAI(context.Background(), "what is this?").(Push); !ok || push.Level == nil {
+		t.Errorf("QuickAI = %#v, want a chat level", root.QuickAI(context.Background(), "what is this?"))
+	}
+
+	cfg.Providers = []config.LauncherSearchProvider{config.SearchWeb}
+	cfg.Fallbacks = []config.LauncherFallback{config.FallbackAI}
+	fallbacks := NewFallbacks(FallbacksConfig{Order: cfg.Fallbacks, AskAI: func(context.Context, string) Outcome { return Close{} }})
+	rows := fallbacks.Fallbacks("explain this", nil, true)
+	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-fallback-ai", i18n.Str("query", "explain this")) {
+		t.Fatalf("Ask AI fallback rows %+v", rows)
+	}
+	if got := actionTitled(t, fallbacks.Actions(rows[0]), i18n.T("launcher-action-ask-ai")).Run(context.Background()); got != (Close{}) {
+		t.Errorf("Ask AI fallback action = %#v", got)
+	}
+	noAI := NewFallbacks(FallbacksConfig{Order: []config.LauncherFallback{config.FallbackAI}})
+	if rows := noAI.Fallbacks("explain this", nil, true); len(rows) != 0 {
+		t.Errorf("Ask AI fallback without AI offered %+v", rows)
+	}
+}

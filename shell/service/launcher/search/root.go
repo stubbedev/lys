@@ -175,6 +175,8 @@ type Deps struct {
 	// reads, in XDG search order (desktopentry.ApplicationDirs); none
 	// leaves the source out.
 	ApplicationDirs []string
+	// AI is what the AI sources, chat and commands read and act through.
+	AI AIDeps
 }
 
 // frecencyFileName is where the session remembers uses, under the state
@@ -280,6 +282,20 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	}
 	if has(config.SearchNotes) && d.Notes != nil {
 		r.add(config.SearchNotes, NewNoteAnswer(d.Notes), NewNotes(d.Notes, d.Env, d.NoteWindows))
+	}
+	aiDeps := d.AI
+	aiDeps.Selection = d.Selection
+	aiDeps.Clipboard = newestText
+	aiDeps.Now = d.Now
+	ai := NewAI(cfg.AI, aiDeps)
+	if ai != nil {
+		if has(config.SearchAI) {
+			r.add(config.SearchAI, ai)
+			r.level.QuickAI = func(_ context.Context, query string) Outcome { return ai.Ask(query) }
+		}
+		if has(config.SearchAICommands) {
+			r.add(config.SearchAICommands, NewAICommands(cfg.AI.Commands, ai))
+		}
 	}
 	var send SendByMail
 	if has(config.SearchMail) && d.Mail != nil {
@@ -512,6 +528,9 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		fc := FallbacksConfig{
 			Env: d.Env, Order: cfg.Fallbacks, Web: NewWeb(cfg.WebEngine, cfg.WebURL), Quicklinks: cfg.Quicklinks,
 			Narrows: func(source config.LauncherSearchProvider) bool { return scopeOf(r.level.Scopes, source) != nil },
+		}
+		if ai != nil && slices.Contains(cfg.Fallbacks, config.FallbackAI) {
+			fc.AskAI = func(_ context.Context, query string) Outcome { return ai.Ask(query) }
 		}
 		var fallbacks Provider = NewFallbacks(fc)
 		if slices.Contains(cfg.Fallbacks, config.FallbackScripts) && scripts != nil {

@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -94,6 +95,8 @@ type Frame struct {
 	Scope string
 	// CanSubmit is Enter accepting the typed text with no row selected.
 	CanSubmit bool
+	// SubmitTyped makes Enter call Submit with the typed text.
+	SubmitTyped bool
 	// Query is the text these rows answer.
 	Query string
 	// QuerySeq is the last edit of the field the engine had seen. A panel
@@ -110,6 +113,8 @@ type Frame struct {
 	// Rows are the list. They stay the receiver's until it hands them
 	// back with Engine.Recycle.
 	Rows []Row
+	// QuickAI reports whether Tab asks AI the typed query.
+	QuickAI bool
 }
 
 // Sink receives the engine's results; both run through deliver, on the
@@ -141,6 +146,7 @@ const (
 	cmdMarkedActions
 	cmdScope
 	cmdPassQuery
+	cmdAskAI
 )
 
 // engineCmd is one command, a plain value, so sending one per keystroke
@@ -297,6 +303,9 @@ func (e *Engine) Widen() { e.send(engineCmd{kind: cmdScope}) }
 // an argument, as Tab does.
 func (e *Engine) PassQuery(id string) { e.send(engineCmd{kind: cmdPassQuery, id: id}) }
 
+// AskAI asks the level's Quick AI the query typed.
+func (e *Engine) AskAI() { e.send(engineCmd{kind: cmdAskAI}) }
+
 // Back leaves the current level; at the root it finishes with Cancel.
 func (e *Engine) Back() { e.send(engineCmd{kind: cmdBack}) }
 
@@ -420,6 +429,17 @@ var cmdKinds = [...]cmdKindOf{
 		}
 		e.record(row.Entry.Learn, e.top().query)
 		e.applyAction(ctx, taker.PassQuery(ctx, *row.Entry, e.top().query), loads)
+	}},
+	cmdAskAI: {run: func(e *Engine, ctx context.Context, _ *engineCmd, loads *sync.WaitGroup) {
+		st := e.top()
+		if st.level.QuickAI == nil {
+			return
+		}
+		query := strings.TrimSpace(st.query)
+		if query == "" {
+			return
+		}
+		e.applyAction(ctx, st.level.QuickAI(ctx, query), loads)
 	}},
 	cmdPublish: {
 		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
@@ -871,6 +891,7 @@ func (e *Engine) frame(o frameOpts) {
 	box.frame = Frame{
 		Depth: len(e.stack) - 1, Title: st.level.Title, Scope: st.scopeTitle(), Placeholder: st.level.Placeholder, Message: st.level.Message,
 		Mask: st.level.Mask, SubmitTitle: st.level.SubmitTitle, CanSubmit: st.level.Submit != nil,
+		SubmitTyped: st.level.SubmitTyped, QuickAI: st.level.QuickAI != nil,
 		Query: st.query, QuerySeq: e.seq, SetField: o.setField, Field: st.query, Late: o.late, Rows: rows,
 	}
 	e.deliver(box.run)

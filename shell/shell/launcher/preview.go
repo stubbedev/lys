@@ -419,6 +419,21 @@ func (l *previewLoader) fetch(ctx context.Context, pane *previewPane, p engine.P
 		l.makeFile(ctx, pane, p, done)
 		return
 	}
+	if p.Stream != nil {
+		l.spawn(func() {
+			err := p.Stream(ctx, func(c engine.PreviewContent) {
+				l.invoke(func() {
+					if ctx.Err() == nil {
+						done(c, nil)
+					}
+				})
+			})
+			if err != nil && !errors.Is(err, engine.ErrNoPreview) && !errors.Is(err, context.Canceled) {
+				log.Printf("launcher: preview: %v", err)
+			}
+		})
+		return
+	}
 	l.spawn(func() {
 		content, err := engine.LoadPreview(ctx, p)
 		l.invoke(func() {

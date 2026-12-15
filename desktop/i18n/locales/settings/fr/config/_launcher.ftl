@@ -446,3 +446,7 @@ settings-launcher-focus-profile-allow-people = Messages de
 
 settings-launcher-search-focus-profiles = Profils de Concentration
     .description = Ce qu’une session de Concentration bloque et laisse passer, un profil par type de travail
+
+enum-launcher-search-provider-ai = AI
+enum-launcher-search-provider-ai-commands = AI Commands
+enum-launcher-fallback-ai = Ask AI

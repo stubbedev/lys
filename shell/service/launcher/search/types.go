@@ -48,6 +48,7 @@ const (
 	SectionDrives
 	SectionCaptures
 	SectionServices
+	SectionAI
 	SectionProjects
 	SectionKeybindings
 	SectionLinks
@@ -78,7 +79,7 @@ var sectionKeys = [sectionCount]string{
 	SectionAudio: "launcher-section-audio", SectionDisplays: "launcher-section-displays", SectionNetwork: "launcher-section-network", SectionBluetooth: "launcher-section-bluetooth",
 	SectionNotifications: "launcher-section-notifications", SectionTray: "launcher-section-tray",
 	SectionTimers: "launcher-section-timers", SectionNotes: "launcher-section-notes", SectionCalendar: "launcher-section-calendar", SectionDrives: "launcher-section-drives",
-	SectionCaptures: "launcher-section-captures", SectionServices: "launcher-section-services", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
+	SectionCaptures: "launcher-section-captures", SectionServices: "launcher-section-services", SectionAI: "launcher-section-ai", SectionProjects: "launcher-section-projects", SectionKeybindings: "launcher-section-keybindings",
 	SectionLinks: "launcher-section-links", SectionBrowser: "launcher-section-browser", SectionSettings: "launcher-section-settings",
 	SectionContacts: "launcher-section-contacts", SectionFiles: "launcher-section-files", SectionContents: "launcher-section-contents", SectionScreenshotText: "launcher-section-screenshot-text", SectionMail: "launcher-section-mail", SectionClipboard: "launcher-section-clipboard",
 	SectionEmoji: "launcher-section-emoji", SectionCharacters: "launcher-section-characters", SectionVault: "launcher-section-vault",
@@ -90,6 +91,7 @@ var sectionKeys = [sectionCount]string{
 var sectionCaps = [sectionCount]int{
 	SectionApps: 6, SectionWindows: 5, SectionFocusedApp: 6, SectionPositions: 5, SectionWorkspaces: 5, SectionCommands: 5, SectionAudio: 6, SectionDisplays: 5, SectionNetwork: 6, SectionBluetooth: 5, SectionNotifications: 5, SectionTray: 6, SectionTimers: 5, SectionNotes: 5, SectionCalendar: 5, SectionDrives: 5, SectionCaptures: 5, SectionServices: 6, SectionProjects: 5, SectionKeybindings: 5, SectionLinks: 6, SectionBrowser: 6,
 	SectionSettings: 4, SectionContacts: 4, SectionFiles: 6, SectionContents: 6, SectionScreenshotText: 4, SectionMail: 6, SectionClipboard: 3, SectionEmoji: 4, SectionCharacters: 4,
+	SectionAI:        5,
 	SectionPasswords: 5, SectionTabs: 6,
 }
 
@@ -483,6 +485,11 @@ type Level struct {
 	Submit func(ctx context.Context, text string) Outcome
 	// SubmitTitle names Submit in the footer.
 	SubmitTitle string
+	// SubmitTyped makes Enter with typed text call Submit even while a
+	// row is selected.
+	SubmitTyped bool
+	// QuickAI answers the typed query in a chat level; nil offers none.
+	QuickAI func(ctx context.Context, query string) Outcome
 	// Query is what the field starts with.
 	Query string
 	// Scopes narrow the level's search to one source each: a leading

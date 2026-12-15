@@ -441,3 +441,7 @@ settings-launcher-focus-profile-allow-people = Berichten van
 
 settings-launcher-search-focus-profiles = Focusprofielen
     .description = Wat een focussessie blokkeert en doorlaat, één profiel per soort werk
+
+enum-launcher-search-provider-ai = AI
+enum-launcher-search-provider-ai-commands = AI Commands
+enum-launcher-fallback-ai = Ask AI

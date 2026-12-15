@@ -23,6 +23,7 @@ import (
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 
@@ -158,10 +159,12 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		outputs:    &launcherOutputs{compositor: ctx.Compositor}, displayChanges: search.NewDisplayChanges(ui.clock),
 		content: &launcherContent{}, home: ui.home,
 		layouts: newLauncherLayouts(ctx.Compositor, xdg.Env(ctx.Getenv), ui.clock),
+		aiTools: launcherAITools{}, aiChats: newLauncherAIChats(xdg.Env(ctx.Getenv), ui.clock.Now),
 	}
 	deps.FilesTouched = extras.content.Touched
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
+		extras.aiSecrets = client.NewKeychain(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
@@ -332,6 +335,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.App != nil {
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
+		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -383,6 +387,9 @@ type panelExtras struct {
 	content        *launcherContent
 	home           string
 	layouts        *launcherLayouts
+	aiTools        search.AITools
+	aiChats        search.AIChatStore
+	aiSecrets      client.Keyring
 }
 
 // close lets go of the connections and the index the panel kept.

@@ -450,6 +450,18 @@
       },
       "type": "array"
     },
+    "Array_of_LauncherAICommand": {
+      "items": {
+        "$ref": "#/$defs/LauncherAICommand"
+      },
+      "type": "array"
+    },
+    "Array_of_LauncherAIProvider": {
+      "items": {
+        "$ref": "#/$defs/LauncherAIProvider"
+      },
+      "type": "array"
+    },
     "Array_of_LauncherAlias": {
       "items": {
         "$ref": "#/$defs/LauncherAlias"
@@ -4141,6 +4153,86 @@
         }
       ]
     },
+    "LauncherAICommand": {
+      "description": "A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or\n`{argument:name}`) are filled when it runs.",
+      "properties": {
+        "keyword": {
+          "default": "",
+          "description": "Extra word it is found by.",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "Name shown and searched.",
+          "type": "string"
+        },
+        "prompt": {
+          "default": "",
+          "description": "Prompt sent to the provider.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "LauncherAIConfig": {
+      "description": "AI providers, saved AI commands and tool calling. Nothing is sent until a\nprovider is configured and the user asks.",
+      "properties": {
+        "commands": {
+          "$ref": "#/$defs/Array_of_LauncherAICommand",
+          "default": [],
+          "description": "Saved AI commands, each a prompt with placeholders."
+        },
+        "provider": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Provider asked by default; empty asks the first configured provider."
+        },
+        "providers": {
+          "$ref": "#/$defs/Array_of_LauncherAIProvider",
+          "default": [],
+          "description": "Providers the launcher can ask, each a name and a kind."
+        },
+        "timeout-seconds": {
+          "$ref": "#/$defs/uint32",
+          "default": 60,
+          "description": "Timeout in seconds for each AI request; zero uses 60."
+        }
+      },
+      "type": "object"
+    },
+    "LauncherAIProvider": {
+      "description": "One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible\nendpoint (`openai`) or local Ollama (`ollama`).",
+      "properties": {
+        "kind": {
+          "default": "",
+          "description": "Kind: `anthropic`, `openai` or `ollama`.",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "description": "Model name sent in each request.",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "Name shown and chosen in `launcher.search.ai.provider`.",
+          "type": "string"
+        },
+        "timeout-seconds": {
+          "default": 0,
+          "description": "Timeout in seconds for requests to this provider; zero uses the shared timeout.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "url": {
+          "default": "",
+          "description": "Base URL of the endpoint; empty uses the kind's default.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "LauncherAlias": {
       "description": "A word that puts a row of the search panel first.",
       "properties": {
@@ -4382,6 +4474,12 @@
         "search": {
           "$ref": "#/$defs/LauncherSearchConfig",
           "default": {
+            "ai": {
+              "commands": [],
+              "provider": "",
+              "providers": [],
+              "timeout-seconds": 60
+            },
             "aliases": [],
             "commands-dir": "",
             "contacts": {
@@ -4392,7 +4490,8 @@
             "content-roots": [],
             "currency-rates": true,
             "fallbacks": [
-              "web"
+              "web",
+              "ai"
             ],
             "favourites": [],
             "file-exclude": [],
@@ -4461,6 +4560,8 @@
               "spelling",
               "dictionary",
               "translate",
+              "ai",
+              "ai-commands",
               "selection",
               "timers",
               "notes",
@@ -4720,6 +4821,11 @@
         {
           "const": "scripts",
           "description": "Run each script command that takes an argument with the query.",
+          "type": "string"
+        },
+        {
+          "const": "ai",
+          "description": "Ask AI the query.",
           "type": "string"
         }
       ]
@@ -5007,6 +5113,16 @@
     "LauncherSearchConfig": {
       "description": "The search panel: one ranked list over apps, windows, files and more.",
       "properties": {
+        "ai": {
+          "$ref": "#/$defs/LauncherAIConfig",
+          "default": {
+            "commands": [],
+            "provider": "",
+            "providers": [],
+            "timeout-seconds": 60
+          },
+          "description": "AI providers, saved AI commands and tool calling."
+        },
         "aliases": {
           "$ref": "#/$defs/Array_of_LauncherAlias",
           "default": [],
@@ -5039,7 +5155,8 @@
         "fallbacks": {
           "$ref": "#/$defs/Array_of_LauncherFallback",
           "default": [
-            "web"
+            "web",
+            "ai"
           ],
           "description": "What the list ends with to search elsewhere, in this order: every\none when nothing else matches or the query is long, else the first."
         },
@@ -5136,6 +5253,8 @@
             "spelling",
             "dictionary",
             "translate",
+            "ai",
+            "ai-commands",
             "selection",
             "timers",
             "notes",
@@ -5489,6 +5608,16 @@
         {
           "const": "translate",
           "description": "`tr de hello` translates through the `translate` server, the text sent only on Enter.",
+          "type": "string"
+        },
+        {
+          "const": "ai",
+          "description": "AI chats, searchable by their text, each opened to continue or deleted.",
+          "type": "string"
+        },
+        {
+          "const": "ai-commands",
+          "description": "Saved AI commands, run on the selection or the clipboard and optionally given an argument.",
           "type": "string"
         },
         {
@@ -12585,6 +12714,12 @@
         },
         "scripts": {},
         "search": {
+          "ai": {
+            "commands": [],
+            "provider": "",
+            "providers": [],
+            "timeout-seconds": 60
+          },
           "aliases": [],
           "commands-dir": "",
           "contacts": {
@@ -12595,7 +12730,8 @@
           "content-roots": [],
           "currency-rates": true,
           "fallbacks": [
-            "web"
+            "web",
+            "ai"
           ],
           "favourites": [],
           "file-exclude": [],
@@ -12664,6 +12800,8 @@
             "spelling",
             "dictionary",
             "translate",
+            "ai",
+            "ai-commands",
             "selection",
             "timers",
             "notes",

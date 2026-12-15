@@ -197,6 +197,8 @@ launcher:
       - spelling
       - dictionary
       - translate
+      - ai
+      - ai-commands
       - selection
       - timers
       - notes
@@ -214,6 +216,7 @@ launcher:
     web-url: https://duckduckgo.com/?q={query}
     fallbacks:
       - web
+      - ai
     file-roots: []
     file-exclude: []
     content-roots: []
@@ -226,6 +229,11 @@ launcher:
     translate:
       url: ""
       api-key: ""
+    ai:
+      provider: ""
+      providers: []
+      commands: []
+      timeout-seconds: 60
     focus-profiles: []
     contacts:
       folder: ""

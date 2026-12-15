@@ -5,6 +5,7 @@ import (
 	"log"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/rivo/uniseg"
 	"github.com/stubbedev/lys/desktop/config"
@@ -433,6 +434,10 @@ func (p *panel) activate(action int) {
 		return
 	}
 	row, ok := p.selected()
+	if p.frame.SubmitTyped && action == 0 && strings.TrimSpace(p.v.Entry.Text()) != "" {
+		p.eng.Submit(p.v.Entry.Text())
+		return
+	}
 	if !ok {
 		if action == 0 && p.frame.CanSubmit {
 			p.eng.Submit(p.v.Entry.Text())
@@ -445,21 +450,26 @@ func (p *panel) activate(action int) {
 }
 
 // tab completes the selected row, hands it the query when it takes one,
-// or opens its actions.
+// asks AI the query when available, or opens its actions.
 func (p *panel) tab() {
 	row, ok := p.selected()
-	if !ok {
+	if ok {
+		if c := row.Entry.Completion; c != "" {
+			p.v.Entry.SetText(c)
+			return
+		}
+		if row.TakesQuery() {
+			p.eng.PassQuery(row.Entry.ID)
+			return
+		}
+	}
+	if p.frame.QuickAI && strings.TrimSpace(p.v.Entry.Text()) != "" {
+		p.eng.AskAI()
 		return
 	}
-	if c := row.Entry.Completion; c != "" {
-		p.v.Entry.SetText(c)
-		return
+	if ok {
+		p.eng.ShowActions(row.Entry.ID)
 	}
-	if row.TakesQuery() {
-		p.eng.PassQuery(row.Entry.ID)
-		return
-	}
-	p.eng.ShowActions(row.Entry.ID)
 }
 
 // keyCaptured is the panel's keyboard: navigation here, everything else
@@ -886,6 +896,8 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-complete")})
 		case row.TakesQuery():
 			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-pass-query")})
+		case p.frame.QuickAI && strings.TrimSpace(p.v.Entry.Text()) != "":
+			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: i18n.T("launcher-footer-ask-ai")})
 		}
 		if len(p.quickLook) > 0 && quickLookable(row.Entry.Preview) {
 			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: i18n.T("launcher-footer-quick-look")})

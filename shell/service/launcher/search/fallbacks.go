@@ -20,6 +20,7 @@ type FallbacksConfig struct {
 	Web        *Web
 	Quicklinks []config.LauncherQuicklink
 	Scripts    *Scripts
+	AskAI      func(ctx context.Context, query string) Outcome
 	Narrows    func(source config.LauncherSearchProvider) bool
 }
 
@@ -43,6 +44,7 @@ var fallbackKinds = map[config.LauncherFallback]fallbackKind{
 	config.FallbackFiles:      narrowTo(config.SearchFiles, "launcher-fallback-files", iconFolder),
 	config.FallbackMail:       narrowTo(config.SearchMail, "launcher-fallback-mail", launcher.IconName("ld-mail-symbolic")),
 	config.FallbackScripts:    (*Fallbacks).scripts,
+	config.FallbackAI:         (*Fallbacks).ai,
 }
 
 // NewFallbacks offers c's fallbacks; one it cannot offer (Mail without a
@@ -97,6 +99,28 @@ func (f *Fallbacks) Actions(e Entry) []Action {
 }
 
 func (r webSearch) actions(f *Fallbacks) []Action { return webActions(f.c.Env, r.target) }
+
+func (f *Fallbacks) ai(query string, _ []Entry) []Entry {
+	if f.c.AskAI == nil {
+		return nil
+	}
+	return []Entry{aiFallback{query: query}.entry()}
+}
+
+type aiFallback struct{ query string }
+
+func (r aiFallback) entry() Entry {
+	return Entry{
+		ID: "fallback:ai", Title: i18n.T("launcher-fallback-ai", i18n.Str("query", r.query)),
+		Icon: launcher.IconName("ld-message-circle-symbolic"), Data: r,
+	}
+}
+
+func (r aiFallback) actions(f *Fallbacks) []Action {
+	return []Action{{Title: i18n.T("launcher-action-ask-ai"), Icon: "ld-message-circle-symbolic", Run: func(ctx context.Context) Outcome {
+		return f.c.AskAI(ctx, r.query)
+	}}}
+}
 
 func (f *Fallbacks) web(query string, _ []Entry) []Entry {
 	if f.c.Web == nil {

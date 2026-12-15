@@ -48,6 +48,9 @@ type Preview struct {
 	// for, off the UI loop and only when the row is selected; the pane
 	// shows them with what matched marked.
 	Lines func(ctx context.Context) ([]PreviewLine, error)
+	// Stream produces text in growing pieces off the UI loop and only
+	// when the row is selected; each call replaces what the pane shows.
+	Stream func(ctx context.Context, show func(PreviewContent)) error
 }
 
 // PreviewLine is one line of a document that matched: its number from
@@ -84,7 +87,7 @@ type PreviewFact struct{ Label, Value string }
 
 // Any reports whether there is anything to preview.
 func (p Preview) Any() bool {
-	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil
+	return p.Path != "" || p.Text != "" || p.Load != nil || p.Image != nil || p.File != nil || len(p.Facts) > 0 || p.Level != nil || p.Lines != nil || p.Stream != nil
 }
 
 // PreviewContent is a loaded preview: an image, text, or the lines of
@@ -99,6 +102,13 @@ type PreviewContent struct {
 // Facts alone have nothing to load: ErrNoPreview.
 func LoadPreview(ctx context.Context, p Preview) (PreviewContent, error) {
 	switch {
+	case p.Stream != nil:
+		var last PreviewContent
+		err := p.Stream(ctx, func(c PreviewContent) { last = c })
+		if err != nil {
+			return PreviewContent{}, err
+		}
+		return last, nil
 	case p.Image != nil:
 		img, err := p.Image(ctx)
 		if err != nil {

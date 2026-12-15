@@ -726,6 +726,42 @@ What identifies each workspace's label.
 | `"name-only"` | Show only the name; unnamed workspaces show nothing. |
 | `"index-and-name"` | Show both, joined as `"1: web"`. Unnamed workspaces show the index alone. |
 
+## LauncherAICommand {#launcher-a-i-command}
+
+A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or
+`{argument:name}`) are filled when it runs.
+
+| Field | Description |
+|---|---|
+| `name` | Name shown and searched. |
+| `prompt` | Prompt sent to the provider. |
+| `keyword` | Extra word it is found by. |
+
+## LauncherAIConfig {#launcher-a-i-config}
+
+AI providers, saved AI commands and tool calling. Nothing is sent until a
+provider is configured and the user asks.
+
+| Field | Description |
+|---|---|
+| `provider` | Provider asked by default; empty asks the first configured provider. |
+| `providers` | Providers the launcher can ask, each a name and a kind. |
+| `commands` | Saved AI commands, each a prompt with placeholders. |
+| `timeout-seconds` | Timeout in seconds for each AI request; zero uses 60. |
+
+## LauncherAIProvider {#launcher-a-i-provider}
+
+One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible
+endpoint (`openai`) or local Ollama (`ollama`).
+
+| Field | Description |
+|---|---|
+| `name` | Name shown and chosen in `launcher.search.ai.provider`. |
+| `kind` | Kind: `anthropic`, `openai` or `ollama`. |
+| `url` | Base URL of the endpoint; empty uses the kind's default. |
+| `model` | Model name sent in each request. |
+| `timeout-seconds` | Timeout in seconds for requests to this provider; zero uses the shared timeout. |
+
 ## LauncherAlias {#launcher-alias}
 
 A word that puts a row of the search panel first.
@@ -811,6 +847,7 @@ A way to search elsewhere that ends the search panel's list.
 | `"files"` | Search the file index, the list narrowed to files. |
 | `"mail"` | Search lys-mail, the list narrowed to mail. |
 | `"scripts"` | Run each script command that takes an argument with the query. |
+| `"ai"` | Ask AI the query. |
 
 ## LauncherFileSort {#launcher-file-sort}
 
@@ -934,6 +971,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `snippets` | Text to paste or copy by name, keyword or folder, its placeholders filled as it is used. |
 | `spelling-languages` | The installed Hunspell dictionaries `spell` checks against, by name (`en_US`). Empty takes those of the session's languages. |
 | `translate` | The translation server `tr de hello` asks, on Enter only. |
+| `ai` | AI providers, saved AI commands and tool calling. |
 | `focus-profiles` | What a Focus session blocks and lets through, one profile per kind of work (`focus 45m deep work`); a session without a profile named takes the first. |
 | `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 | `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
@@ -1006,6 +1044,8 @@ A source of rows in the search panel.
 | `"spelling"` | `spell speling` suggests corrections from the installed Hunspell dictionaries of `spelling-languages`: Enter copies one. |
 | `"dictionary"` | `define word` shows the word's definitions from the installed dictd and StarDict dictionaries; nothing is fetched. |
 | `"translate"` | `tr de hello` translates through the `translate` server, the text sent only on Enter. |
+| `"ai"` | AI chats, searchable by their text, each opened to continue or deleted. |
+| `"ai-commands"` | Saved AI commands, run on the selection or the clipboard and optionally given an argument. |
 | `"selection"` | What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files. |
 | `"timers"` | `timer 10m tea`, `stopwatch`, `remind 17:00 call` and `remind tomorrow 9:00 call bank`, each ending in a notification, and the running ones to cancel; reminders outlive a restart. |
 | `"notes"` | Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place. |

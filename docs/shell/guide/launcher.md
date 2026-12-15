@@ -48,6 +48,8 @@ hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("lys-shell launcher"))
 | Spelling | `spell speling` suggests corrections from the installed Hunspell dictionaries; `Enter` copies one. See [Spelling, definitions and translation](#spelling-definitions-and-translation) |
 | Dictionary | `define serendipity` shows the word's definitions from the installed dictd and StarDict dictionaries in the preview; nothing is fetched |
 | Translation | `tr de hello` translates through the configured LibreTranslate server on `Enter`, never while typing. Off until `launcher.search.translate.url` is set |
+| AI | From two typed letters, saved chats found by their title and messages: **Open** continues the chat, **Copy** copies its last answer, **Delete Chat** (`Ctrl+Backspace`) removes it. `Tab` on a query asks AI when a provider is configured, and the `ai` fallback offers **Ask AI**. See [AI](#ai) |
+| AI commands | Saved prompts with `{selection}`, `{clipboard}` and `{argument}` placeholders, run on the selection or the clipboard. See [AI](#ai) |
 | Selection | What `lys-shell launcher -show selection` offers for the primary selection. See [The selection](#the-selection) |
 | Timers | `timer 10m tea`, `stopwatch`, `remind 17:00 call`, `remind tomorrow 9:00 call bank`; from two typed letters, the running ones with **Cancel**. See [Timers and reminders](#timers-and-reminders) |
 | Notes | `note …` saves a Markdown note; from two typed letters, **New Note** and the notes, found by their text, laid out in the preview and opened in a floating window. See [Notes](#notes) |
@@ -113,7 +115,7 @@ What runs in a terminal (a `Terminal=true` app, a file or link whose default app
 | `Shift+Enter` | Mark the selected file, or unmark it, and move on |
 | `Alt+Up` | Put the selected file in the file buffer. See [The selection](#the-selection) |
 | `Alt+Right` | Act on every file in the buffer: the actions panel of what can be done with them together |
-| `Tab` | Complete a path or link keyword; on a script command that takes an argument, or **Send Text with Bitwarden**, hand it the query; otherwise the actions panel |
+| `Tab` | Complete a path or link keyword; on a script command that takes an argument, or **Send Text with Bitwarden**, hand it the query; with an AI provider configured, ask AI the query; otherwise the actions panel |
 | `Ctrl+1` … `Ctrl+9` | Narrow the search to that source. See [Scopes and fallbacks](#scopes-and-fallbacks) |
 | `Alt+1` … `Alt+9` | Take that visible row |
 | `Esc` | Back one level, then close |
@@ -135,16 +137,17 @@ The list ends with the fallbacks [`launcher.search.fallbacks`](/shell/config/typ
 
 | Fallback | Row |
 | --- | --- |
-| `web` | Search the web with `web-engine` (the default) |
+| `web` | Search the web with `web-engine` (the default first) |
 | `quicklinks` | Search with each quick link whose URL takes `{query}` |
 | `files` | Search the files: the list narrowed to them, with the query |
 | `mail` | Search the mail: the list narrowed to it, with the query |
 | `scripts` | Each script command that takes an argument, run with the query as its first |
+| `ai` | **Ask AI** the query, when an AI provider is configured. See [AI](#ai) |
 
 ```yaml
 launcher:
   search:
-    fallbacks: [web, quicklinks, files, scripts]
+    fallbacks: [web, quicklinks, files, scripts, ai]
 ```
 
 ## Passwords and the vault
@@ -213,6 +216,58 @@ Snippets do not expand as their keyword is typed in other windows: that needs th
 - `spell speling` checks each word after the word against the Hunspell dictionaries of `launcher.search.spelling-languages`, or those of the session's languages when it is empty, read from `hunspell` under each XDG data directory, `/usr/share/hunspell` and `/usr/share/myspell`. A word spelled right says so and by which dictionary; one that is not lists the corrections, `Enter` copying one. The dictionaries are read on the first spelling query and kept; affixes, REP, KEY and TRY suggestions are read, compound words are not.
 - `define serendipity` looks the word up, case aside, in every dictd (`.index` with `.dict` or `.dict.dz`) and StarDict (`.ifo`, `.idx`, `.dict` or `.dict.dz`) dictionary under `dictd` and `stardict/dic` of each XDG data directory and `~/.stardict/dic`, and lays each definition out in the preview. `Enter` copies it. Nothing is fetched: what is not installed is not found.
 - `tr de hello` makes a row that sends `hello` to the [LibreTranslate](https://libretranslate.com) server of `launcher.search.translate.url` on `Enter`, the source language detected by the server, and shows the translation to copy or insert. Only an `https://` server is taken, or `http://` on this machine; `launcher.search.translate.api-key` is sent when set. While no server is configured there is no row, and nothing is ever sent while typing.
+
+## AI
+
+AI is configured in [`launcher.search.ai`](/shell/config/types#launcher-a-i-config): nothing is compiled in, and while no provider is configured the `ai` and `ai-commands` sources list nothing, `Tab` does not ask AI and the `ai` fallback offers nothing.
+
+```yaml
+launcher:
+  search:
+    ai:
+      provider: claude
+      providers:
+        - name: claude
+          kind: anthropic
+          model: claude-3-5-sonnet
+        - name: gpt
+          kind: openai
+          url: https://api.openai.com/v1
+          model: gpt-4o-mini
+        - name: local
+          kind: ollama
+          url: http://127.0.0.1:11434
+          model: llama3.2
+      timeout-seconds: 60
+      commands:
+        - name: Fix Spelling
+          keyword: spell
+          prompt: "Fix the spelling and grammar of: {selection}"
+        - name: Summarise Clipboard
+          keyword: sum
+          prompt: "Summarise this: {clipboard}"
+        - name: Translate
+          keyword: tr
+          prompt: "Translate to {argument}: {selection}"
+```
+
+Each provider has a `name`, a `kind` (`anthropic`, `openai` or `ollama`), a `model`, an optional base `url` and an optional `timeout-seconds`. `url` defaults to `https://api.anthropic.com` for `anthropic`, `https://api.openai.com/v1` for `openai` (the endpoint is `url/chat/completions`) and `http://127.0.0.1:11434` for `ollama` (the endpoint is `url/api/chat`); an `http://` URL is accepted only for a server on this machine. Every request uses Go's HTTP client with the configured timeout. Anthropic speaks the Messages streaming API, OpenAI-compatible endpoints the Chat Completions streaming API, and Ollama `/api/chat`.
+
+API keys are never in the config file. They are read from the Secret Service when a request is made, under the attributes `xdg:schema=dev.stubbe.lys.Launcher.AI` and `provider=<name>`:
+
+```sh
+secret-tool store --label='lys-shell AI: claude' xdg:schema dev.stubbe.lys.Launcher.AI provider claude
+```
+
+Ollama needs no key. A missing key or a failed request shows that the request failed and sends nothing more; no key is read and no network request is made while typing or listing rows.
+
+**Quick AI:** with the `ai` source enabled and a provider configured, `Tab` on any query (unless the row completes a path or link or takes the query as an argument) opens a chat level on it, and the `ai` fallback offers **Ask AI**. The answer streams into the preview pane; type a follow-up and press `Enter` to continue the chat, or press `Esc` to leave. A chat's actions panel (`Ctrl+K`) has **Paste** (insert the answer into the window the panel leaves), **Replace Selection** and **Copy**. Chats are kept in `$XDG_DATA_HOME/lys-shell/launcher-ai-chats.json`, replaced atomically, until deleted; the `ai` source lists them from two typed letters, searches their titles and messages, opens one to continue, or deletes it with **Delete Chat** (`Ctrl+Backspace`). A chat deleted since it was listed says so rather than opening nothing.
+
+**AI commands:** the `ai-commands` source lists the saved prompts of `launcher.search.ai.commands`, found by name and `keyword`. A prompt's placeholders are filled only when the command runs: `{selection}` is the primary selection's text (read through the same source as [the selection](#the-selection)), `{clipboard}` is the newest clipboard text, and `{argument}` (or `{argument:name}`) asks for a value in a form, one argument at a time before running. The row says whether it will send the selection or the clipboard to the named provider, and only when run: listing and searching commands reads neither and sends nothing. A command needing a missing selection or clipboard text says so and sends nothing; a malformed placeholder is logged and the row says it cannot be used. The answer streams into the preview pane, and its actions panel offers **Paste**, **Copy** and **Replace Selection** (with **Paste** on `Enter`).
+
+**Tools:** when `lys-mcp` is installed on `$PATH`, a chat or AI command offers its tools to the model while answering: the shell starts `lys-mcp`, lists its tools and calls those the model asks for. The same deny and confirm settings apply as for any MCP client (`$XDG_CONFIG_HOME/lys-mcp/config.yaml`, or the `mcp:` section of the shell's config): denied groups and tools are not listed or callable, and tools under `confirm` ask for permission through the shell's dialog before running. Nothing is started or called until an answer is asked for; with `lys-mcp` not installed, no tools are offered and the chat still answers. A failed tool call comes back to the model as a tool result. A tool's own failure or denial is said as its answer.
+
+The selection and clipboard are sent only for an AI command run that uses them; Quick AI and chats send only what is typed in the conversation and any tool results the model asks for. Chats, command previews, keys and tool results stay on this machine except for the provider request the user asked for.
 
 ## The selection
 

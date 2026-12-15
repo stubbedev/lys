@@ -458,3 +458,7 @@ settings-launcher-focus-profile-allow-people = Messages From
 
 settings-launcher-search-focus-profiles = Focus Profiles
     .description = What a Focus session blocks and lets through, one profile per kind of work
+
+enum-launcher-search-provider-ai = AI
+enum-launcher-search-provider-ai-commands = AI Commands
+enum-launcher-fallback-ai = Ask AI

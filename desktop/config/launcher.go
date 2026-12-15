@@ -276,6 +276,8 @@ type LauncherSearchConfig struct {
 	SpellingLanguages []string `cfg:"spelling-languages"`
 	// The translation server `tr de hello` asks, on Enter only.
 	Translate LauncherTranslateConfig `cfg:"translate"`
+	// AI providers, saved AI commands and tool calling.
+	AI LauncherAIConfig `cfg:"ai,noi18n"`
 	// What a Focus session blocks and lets through, one profile per kind
 	// of work (`focus 45m deep work`); a session without a profile named
 	// takes the first.
@@ -345,6 +347,51 @@ type LauncherTranslateConfig struct {
 	// Supports `$VAR_NAME` syntax to reference environment variables from
 	// `.*.env` files in the config directory.
 	APIKey string `cfg:"api-key,type=Secret"`
+}
+
+// LauncherAIConfig is a [launcher] schema type.
+//
+// AI providers, saved AI commands and tool calling. Nothing is sent until a
+// provider is configured and the user asks.
+type LauncherAIConfig struct {
+	// Provider asked by default; empty asks the first configured provider.
+	Provider string `cfg:"provider"`
+	// Providers the launcher can ask, each a name and a kind.
+	Providers []LauncherAIProvider `cfg:"providers"`
+	// Saved AI commands, each a prompt with placeholders.
+	Commands []LauncherAICommand `cfg:"commands"`
+	// Timeout in seconds for each AI request; zero uses 60.
+	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
+}
+
+// LauncherAIProvider is a [launcher] schema type.
+//
+// One AI provider to ask: Anthropic (`anthropic`), an OpenAI-compatible
+// endpoint (`openai`) or local Ollama (`ollama`).
+type LauncherAIProvider struct {
+	// Name shown and chosen in `launcher.search.ai.provider`.
+	Name string `cfg:"name"`
+	// Kind: `anthropic`, `openai` or `ollama`.
+	Kind string `cfg:"kind"`
+	// Base URL of the endpoint; empty uses the kind's default.
+	URL string `cfg:"url"`
+	// Model name sent in each request.
+	Model string `cfg:"model"`
+	// Timeout in seconds for requests to this provider; zero uses the shared timeout.
+	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
+}
+
+// LauncherAICommand is a [launcher] schema type.
+//
+// A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or
+// `{argument:name}`) are filled when it runs.
+type LauncherAICommand struct {
+	// Name shown and searched.
+	Name string `cfg:"name"`
+	// Prompt sent to the provider.
+	Prompt string `cfg:"prompt"`
+	// Extra word it is found by.
+	Keyword string `cfg:"keyword"`
 }
 
 // LauncherQuicklink is a [launcher] schema type.
@@ -513,6 +560,10 @@ const (
 	SearchDictionary LauncherSearchProvider = "dictionary"
 	// `tr de hello` translates through the `translate` server, the text sent only on Enter.
 	SearchTranslate LauncherSearchProvider = "translate"
+	// AI chats, searchable by their text, each opened to continue or deleted.
+	SearchAI LauncherSearchProvider = "ai"
+	// Saved AI commands, run on the selection or the clipboard and optionally given an argument.
+	SearchAICommands LauncherSearchProvider = "ai-commands"
 	// What `lys-shell launcher -show selection` offers for the primary selection: text, a link, an address, a path or files.
 	SearchSelection LauncherSearchProvider = "selection"
 	// Markdown notes: `note …` saves one, and the notes are searched by their text, each laid out in the preview and opened in a floating window to edit in place.
@@ -566,6 +617,8 @@ const (
 	FallbackMail LauncherFallback = "mail"
 	// Run each script command that takes an argument with the query.
 	FallbackScripts LauncherFallback = "scripts"
+	// Ask AI the query.
+	FallbackAI LauncherFallback = "ai"
 )
 
 // LauncherLocation is part of the launcher configuration.
@@ -710,7 +763,7 @@ var (
 	_ = registerEnum(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
 	_ = registerEnum(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
 	_ = registerEnum(searchProviders...)
-	_ = registerEnum(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts)
+	_ = registerEnum(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts, FallbackAI)
 )
 
 // ParseLauncherSearchProvider reads s as a source of the search panel.
@@ -728,7 +781,7 @@ var searchProviders = []LauncherSearchProvider{
 	SearchAudio, SearchKeyboardLayouts, SearchCaffeinate, SearchBrightness, SearchNightLight, SearchDisplays, SearchAppearance, SearchPower, SearchBattery,
 	SearchWifi, SearchVPN, SearchBluetooth, SearchIPAddress, SearchNotifications, SearchTray,
 	SearchDrives, SearchTrash, SearchProjects, SearchEncoding, SearchHashes, SearchGenerators, SearchTimestamps, SearchColors,
-	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchSelection, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
+	SearchTextTransforms, SearchSpelling, SearchDictionary, SearchTranslate, SearchAI, SearchAICommands, SearchSelection, SearchTimers, SearchNotes, SearchFocus, SearchCalculatorHistory,
 	SearchMedia, SearchCapture, SearchCaptures, SearchProcesses, SearchUserServices, SearchScripts, SearchShell, SearchWeb,
 }
 
@@ -804,7 +857,7 @@ func DefaultsLauncher() LauncherConfig {
 			Providers:         slices.Clone(searchProviders),
 			WebEngine:         "DuckDuckGo",
 			WebURL:            "https://duckduckgo.com/?q={query}",
-			Fallbacks:         []LauncherFallback{FallbackWeb},
+			Fallbacks:         []LauncherFallback{FallbackWeb, FallbackAI},
 			Previews:          true,
 			CurrencyRates:     true,
 			FileRoots:         []string{},
@@ -817,6 +870,11 @@ func DefaultsLauncher() LauncherConfig {
 			Aliases:           []LauncherAlias{},
 			Favourites:        []string{},
 			Hotkeys:           []LauncherHotkey{},
+			AI: LauncherAIConfig{
+				Providers:      []LauncherAIProvider{},
+				Commands:       []LauncherAICommand{},
+				TimeoutSeconds: 60,
+			},
 		},
 	}
 }
