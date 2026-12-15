@@ -1,5 +1,6 @@
 {
   perSystem = {
+    lib,
     lysGo,
     ...
   }: {
@@ -12,7 +13,7 @@
         homepage = "https://github.com/stubbedev/lys/tree/main/mcp";
         license = "MIT";
         mainProgram = "lys-mcp";
-        platforms = ["linux"];
+        platforms = lib.platforms.unix;
       };
     };
   };

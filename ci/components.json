@@ -21,7 +21,7 @@
           "runners": ["x86_64"],
           "run": "nix develop .#lib -c go run ./ci/licenses -check",
           "shells": ["lib"],
-          "covers": ["desktop", "files", "lib", "login", "mail", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+          "covers": ["desktop", "files", "lib", "login", "mail", "mcp", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
     },
@@ -1033,7 +1033,7 @@
       ["settings/2:race"],
       ["wm:gates"],
       ["settings/4:race", "settings/5:race"],
-      ["splash", "polkit"],
+      ["mcp", "splash", "polkit"],
       ["secrets", "settings:gates"],
       ["settings/1:race"],
       ["shell/2:race"],
@@ -1051,7 +1051,7 @@
     ],
     "aarch64": [
       ["wm"],
-      ["lib", "polkit", "splash"],
+      ["lib", "polkit", "splash", "mcp"],
       ["ui"],
       ["settings", "login", "secrets", "power", "desktop", "viewer", "files", "mail"],
       ["shell"]
