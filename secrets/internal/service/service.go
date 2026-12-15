@@ -252,7 +252,7 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 func (s *Service) serveLocked() error {
 	off, err := dbusx.Export(s.conn, secretbus.ServicePath, dbusx.Interface{
 		Name: secretbus.ServiceInterface, Methods: serviceMethods{s},
-		Properties: dbusx.Getters{"Collections": s.collectionPathsLocked},
+		Properties: dbusx.Getters{"Collections": s.locked(s.collectionPathsLocked)},
 		Signals:    []dbusx.SignalDecl{secretbus.CollectionCreated, secretbus.CollectionDeleted, secretbus.CollectionChanged},
 	})
 	if err != nil {
