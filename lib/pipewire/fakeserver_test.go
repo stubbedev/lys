@@ -141,8 +141,89 @@ func (s *fakeServer) createNode() {
 	if s.nodeProps = f.dict(); f.err != nil {
 		s.t.Fatalf("create_object properties: %v", f.err)
 	}
-	s.expect(firstObjectID, nodeMethodUpdate)
-	s.expect(firstObjectID, nodeMethodPortUpdate)
+	s.nodeUpdate()
+	s.portUpdate()
+}
+
+// infoUpdate is the info a node or port update carries: what it marks
+// changed, its properties and its param ids with their flags.
+type infoUpdate struct {
+	mask   uint64
+	props  []dictItem
+	params []portParam
+}
+
+// carriesWhatItMarks fails the test unless u marks its properties and
+// its params changed exactly when it carries some, which libpipewire's
+// pw_node_info_merge and pw_port_info_merge rely on.
+func (s *fakeServer) carriesWhatItMarks(what string, u infoUpdate, propsBit, paramsBit uint64) {
+	s.t.Helper()
+	if marked, carried := u.mask&propsBit != 0, len(u.props) > 0; marked != carried {
+		s.t.Errorf("%s marks its properties changed %v with %d of them", what, marked, len(u.props))
+	}
+	if marked, carried := u.mask&paramsBit != 0, len(u.params) > 0; marked != carried {
+		s.t.Errorf("%s marks its params changed %v with %d of them", what, marked, len(u.params))
+	}
+}
+
+// readInfo is an info with change mask, read on from its inline dict
+// through the param infos that close it.
+func readInfo(info *podIter, mask uint64) infoUpdate {
+	u := infoUpdate{mask: mask}
+	for range info.int() {
+		u.props = append(u.props, dictItem{info.string(), info.string()})
+	}
+	for range info.int() {
+		u.params = append(u.params, portParam{id: info.id(), flags: info.uint()})
+	}
+	return u
+}
+
+// nodeUpdate reads the node's update and checks its info carries what
+// it marks changed.
+func (s *fakeServer) nodeUpdate() infoUpdate {
+	s.t.Helper()
+	f := structFields(s.expect(firstObjectID, nodeMethodUpdate).body)
+	f.int()
+	for range f.int() {
+		f.object()
+	}
+	info := f.strct()
+	info.int()
+	info.int()
+	mask := uint64(info.long())
+	info.long()
+	u := readInfo(&info, mask)
+	if f.err != nil || info.err != nil {
+		s.t.Fatalf("update: %v / %v", f.err, info.err)
+	}
+	s.carriesWhatItMarks("the node's update", u, nodeChangeMaskProps, nodeChangeMaskParams)
+	return u
+}
+
+// portUpdate reads a port update, its param pods and its info, and
+// checks the info carries what it marks changed.
+func (s *fakeServer) portUpdate() ([][]byte, infoUpdate) {
+	s.t.Helper()
+	f := structFields(s.expect(firstObjectID, nodeMethodPortUpdate).body)
+	f.int()
+	f.int()
+	f.int()
+	var pods [][]byte
+	for range f.int() {
+		pods = append(pods, f.object())
+	}
+	info := f.strct()
+	mask := uint64(info.long())
+	info.long()
+	info.int()
+	info.int()
+	u := readInfo(&info, mask)
+	if f.err != nil || info.err != nil {
+		s.t.Fatalf("port_update: %v / %v", f.err, info.err)
+	}
+	s.carriesWhatItMarks("the port's update", u, 0, portChangeMaskParams)
+	return pods, u
 }
 
 // exportNode registers the node and hands over its transport: an
@@ -278,26 +359,10 @@ func TestAFormatNotOfferedIsRefusedOnTheWire(t *testing.T) {
 
 	offered := formatObject(paramFormat, 64, 32, 30, VideoBGRx, nil)
 	setFormat(offered)
-	f = structFields(s.expect(firstObjectID, nodeMethodPortUpdate).body)
-	f.int()
-	f.int()
-	f.int()
-	var params [][]byte
-	for range f.int() {
-		params = append(params, f.object())
-	}
-	info := f.strct()
-	info.long()
-	info.long()
-	info.int()
-	info.int()
-	info.int()
+	params, info := s.portUpdate()
 	flags := map[uint32]uint32{}
-	for range info.int() {
-		flags[info.id()] = info.uint()
-	}
-	if f.err != nil || info.err != nil {
-		t.Fatalf("port_update: %v / %v", f.err, info.err)
+	for _, p := range info.params {
+		flags[p.id] = p.flags
 	}
 	var carried bool
 	for _, p := range params {
@@ -305,6 +370,25 @@ func TestAFormatNotOfferedIsRefusedOnTheWire(t *testing.T) {
 	}
 	if !carried || flags[paramFormat]&(paramInfoRead|paramInfoWrite) != paramInfoRead|paramInfoWrite || flags[paramBuffers]&paramInfoRead == 0 {
 		t.Errorf("the port does not carry the taken format: format %v, flags %v", carried, flags)
+	}
+}
+
+// Every info update the node sends, its own and its port's before and
+// after a format is taken, marks its properties and its params changed
+// only with some of them in it: a params change with none makes
+// libpipewire free a client's params twice.
+func TestEveryInfoUpdateMarksChangedOnlyWhatItCarries(t *testing.T) {
+	s, r := startAgainst(t, func(s *fakeServer) {
+		s.handshake("1.6.9")
+		s.createNode()
+		s.exportNode()
+	})
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	s.event(firstObjectID, nodeEventPortSetParam, podStruct(podInt(directionOutput), podInt(0), podID(paramFormat), podInt(0), podRaw(formatObject(paramFormat, 64, 32, 30, VideoBGRx, nil))))
+	if _, info := s.portUpdate(); len(info.params) == 0 {
+		t.Error("the port's update after the format carries no params")
 	}
 }
 

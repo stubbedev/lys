@@ -238,14 +238,35 @@ func (n *node) update() error {
 	}
 	info := []pod{
 		podInt(maxIn), podInt(maxOut),
-		podLong(nodeChangeMaskFlags | nodeChangeMaskProps | nodeChangeMaskParams),
+		podULong(nodeChangeMaskFlags | carried(nodeChangeMaskProps, len(n.props))),
 		podLong(nodeFlagRT | nodeFlagAsync),
 	}
 	info = appendInlineDict(info, n.props)
-	info = append(info, podInt(0))
+	info = appendParamInfos(info, nil)
 	body := podStruct(podInt(nodeUpdateParams|nodeUpdateInfo), podInt(0), podStruct(info...))
 	_, err := n.k.c.send(n.id, nodeMethodUpdate, body.bytes(), nil)
 	return err
+}
+
+// carried is bit when the info carries n of what bit marks changed, and
+// no bit when it carries none: libpipewire's pw_node_info_merge and
+// pw_port_info_merge free the params a client holds twice when a params
+// change comes with none.
+func carried(bit uint64, n int) uint64 {
+	if n == 0 {
+		return 0
+	}
+	return bit
+}
+
+// appendParamInfos is the param ids and flags an info carries, after
+// their count.
+func appendParamInfos(fields []pod, params []portParam) []pod {
+	fields = append(fields, podCount(len(params)))
+	for _, p := range params {
+		fields = append(fields, podID(p.id), podUint(p.flags))
+	}
+	return fields
 }
 
 // appendInlineDict is a dict as the node and port infos carry it: the
@@ -282,15 +303,12 @@ func (n *node) updatePort() error {
 	fields = append(fields, podCount(len(pods)))
 	fields = append(fields, pods...)
 	info := []pod{
-		podLong(portChangeMaskFlags | portChangeMaskRate | portChangeMaskParams),
+		podULong(portChangeMaskFlags | portChangeMaskRate | carried(portChangeMaskParams, len(params))),
 		podULong(n.portFlags),
 		podInt(0), podInt(1),
 	}
 	info = appendInlineDict(info, nil)
-	info = append(info, podCount(len(params)))
-	for _, p := range params {
-		info = append(info, podID(p.id), podUint(p.flags))
-	}
+	info = appendParamInfos(info, params)
 	fields = append(fields, podStruct(info...))
 	_, err := n.k.c.send(n.id, nodeMethodPortUpdate, podStruct(fields...).bytes(), nil)
 	return err
