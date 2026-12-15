@@ -9,7 +9,7 @@ import (
 )
 
 // Audio is a sound track of a MOV file to build: its sample entry type
-// and layout version, its PCM coding, rate, channels and samples, the
+// and layout version, its sample coding, rate, channels and samples, the
 // format flags of a version 2 sound description, whether it ends in a
 // wave atom naming an endian and any further child atoms.
 type Audio struct {
@@ -33,8 +33,16 @@ func (a Audio) track() mp4Track {
 	if !coding.Valid() {
 		coding = lpcm.S16BE
 	}
+	ima4 := entryType == "ima4"
+	if ima4 {
+		coding = lpcm.IMA4
+	}
 	version := a.Version
 	channels := max(a.Channels, 1)
+	bits := 8 * coding.Size()
+	if ima4 {
+		bits = 16
+	}
 	entry := make([]byte, 0, 96)
 	entry = append(entry, make([]byte, 6)...)
 	entry = binary.BigEndian.AppendUint16(entry, 1)
@@ -42,11 +50,14 @@ func (a Audio) track() mp4Track {
 	entry = binary.BigEndian.AppendUint16(entry, 0)
 	entry = binary.BigEndian.AppendUint32(entry, 0)
 	entry = binary.BigEndian.AppendUint16(entry, intconv.Must[uint16](channels))
-	entry = binary.BigEndian.AppendUint16(entry, intconv.Must[uint16](8*coding.Size()))
+	entry = binary.BigEndian.AppendUint16(entry, intconv.Must[uint16](bits))
 	entry = binary.BigEndian.AppendUint16(entry, 0)
 	entry = binary.BigEndian.AppendUint16(entry, 0)
 	entry = binary.BigEndian.AppendUint32(entry, intconv.Must[uint32](min(a.Rate, 0xffff)<<16))
 	bytesPerFrame := coding.Size() * channels
+	if ima4 {
+		bytesPerFrame = 34 * channels
+	}
 	switch version {
 	case 1:
 		entry = binary.BigEndian.AppendUint32(entry, 1)
@@ -58,7 +69,7 @@ func (a Audio) track() mp4Track {
 		entry = binary.BigEndian.AppendUint64(entry, math.Float64bits(float64(a.Rate)))
 		entry = binary.BigEndian.AppendUint32(entry, intconv.Must[uint32](channels))
 		entry = binary.BigEndian.AppendUint32(entry, 0x7f000000)
-		entry = binary.BigEndian.AppendUint32(entry, intconv.Must[uint32](8*coding.Size()))
+		entry = binary.BigEndian.AppendUint32(entry, intconv.Must[uint32](bits))
 		entry = binary.BigEndian.AppendUint32(entry, a.Flags)
 		entry = binary.BigEndian.AppendUint32(entry, intconv.Must[uint32](bytesPerFrame))
 		entry = binary.BigEndian.AppendUint32(entry, 1)
@@ -68,14 +79,20 @@ func (a Audio) track() mp4Track {
 		entry = append(entry, box("wave", wave)...)
 	}
 	entry = append(entry, a.Extensions...)
-	frameBytes := coding.Size() * channels
-	encoded := Encode(coding, a.Samples)
-	n := len(encoded) / frameBytes
-	packets := make([][]byte, n)
-	durations := make([]uint32, n)
-	for i := range packets {
-		packets[i] = encoded[i*frameBytes : (i+1)*frameBytes]
-		durations[i] = 1
+	var packets [][]byte
+	var durations []uint32
+	if ima4 {
+		packets, durations = encodeIMA4(a.Samples, channels)
+	} else {
+		frameBytes := coding.Size() * channels
+		encoded := Encode(coding, a.Samples)
+		n := len(encoded) / frameBytes
+		packets = make([][]byte, n)
+		durations = make([]uint32, n)
+		for i := range packets {
+			packets[i] = encoded[i*frameBytes : (i+1)*frameBytes]
+			durations[i] = 1
+		}
 	}
 	return mp4Track{handler: "soun", entry: box(entryType, entry), timescale: intconv.Must[uint32](a.Rate), durations: durations, packets: packets}
 }

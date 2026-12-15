@@ -665,6 +665,18 @@ func TestAQuickTimePCMMOVPlays(t *testing.T) {
 	v.Close()
 }
 
+// A QuickTime file of IMA ADPCM sound plays.
+func TestAQuickTimeIMA4MOVPlays(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: "ima4", Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()})
+	showIn(t, h, v, "tone.mov", clip)
+	if v.Renderer() != Video || v.Stream() == nil || !v.Stream().HasAudio() || len(treetest.All[*widget.Video](v.Root())) != 1 {
+		t.Errorf("tone.mov shows as %v with a stream of %v", v.Renderer(), v.Stream())
+	}
+	v.Close()
+}
+
 // A QuickTime video codec lys cannot play says so instead of showing a
 // blank.
 func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
@@ -685,7 +697,7 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 func TestAQuickTimeUnsupportedSoundCodecSaysWhy(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
-	for _, codec := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+	for _, codec := range []string{"ac-3", "ec-3", "samr"} {
 		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
 		showIn(t, h, v, "clip.mov", clip)
 		if v.Renderer() != Failed || v.shown.failure != Unsupported || v.message.Text() != message(Unsupported) {

@@ -107,13 +107,133 @@ func TestNewDecoderRejectsWhatItCannotDecode(t *testing.T) {
 	for _, c := range []struct {
 		format   Format
 		channels int
-	}{{0, 1}, {ALaw + 1, 1}, {S16LE, 0}, {S16LE, -2}} {
+	}{{0, 1}, {IMA4 + 1, 1}, {S16LE, 0}, {S16LE, -2}} {
 		if _, err := NewDecoder(c.format, c.channels); err == nil {
 			t.Errorf("a decoder of %v in %d channels", c.format, c.channels)
 		}
 	}
 	if Format(0).Size() != 0 || Format(0).Valid() || Format(200).String() != "Format(200)" {
 		t.Error("an invalid coding has a size, is valid or has a name")
+	}
+}
+
+func ima4Block(hdr uint16, fill byte) []byte {
+	b := make([]byte, 34)
+	b[0], b[1] = byte(hdr>>8), byte(hdr)
+	for i := range b[2:] {
+		b[2+i] = fill
+	}
+	return b
+}
+
+// IMA4 decodes 34-byte blocks of a channel's initial predictor and
+// step index and 64 nibbles low first to 64 samples, one block after
+// another per channel, interleaved.
+func TestIMA4DecodesPackets(t *testing.T) {
+	packet := []byte{
+		0x00, 0x00, 0x77, 0x77, 0x77, 0x77, 0x85, 0x00, 0x08, 0x88, 0x80, 0x00, 0x08, 0x88, 0x00, 0x88, 0x80,
+		0x00, 0x08, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88,
+	}
+	want := []int16{
+		11, 41, 104, 240, 533, 1164, 2521, 5431, 10004, 9396, 9949, 10452, 9995, 10410, 10032, 9689,
+		10001, 9717, 9975, 10209, 9996, 10190, 10014, 9854, 9999, 10131, 10011, 9902, 10001, 9911, 9993, 10067,
+		9999, 10060, 10004, 9953, 9999, 10041, 10003, 9969, 10000, 10028, 10002, 9979, 10000, 10019, 10002, 9986,
+		10000, 10013, 10001, 9990, 10000, 10009, 10001, 9994, 10000, 10006, 10001, 9996, 10000, 10004, 10001, 9998,
+	}
+	d, err := NewDecoder(IMA4, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.Decode([]int16{7}, packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, append([]int16{7}, want...)) {
+		t.Errorf("decoded %v, want %v", got, append([]int16{7}, want...))
+	}
+}
+
+// IMA4 carries a channel's predictor and step index across packets,
+// keeping the exact predictor when the header names the same step
+// index and its truncated predictor is near.
+func TestIMA4CarriesStateAcrossPackets(t *testing.T) {
+	first := []byte{
+		0x00, 0x00, 0x77, 0x77, 0x77, 0x77, 0x85, 0x00, 0x08, 0x88, 0x80, 0x00, 0x08, 0x88, 0x00, 0x88, 0x80,
+		0x00, 0x08, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88, 0x00, 0x88,
+	}
+	second := []byte{
+		0x27, 0x0d, 0x80, 0x80, 0x80, 0x00, 0x08, 0x08, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	}
+	d, err := NewDecoder(IMA4, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.Decode(nil, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[63] != 9998 {
+		t.Fatalf("first packet ends at %d, want 9998", got[63])
+	}
+	got, err = d.Decode(got, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[64] != 10001 {
+		t.Errorf("second packet starts at %d, want 10001 from the predictor the first left", got[64])
+	}
+	d.Reset()
+	got, err = d.Decode(nil, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 64 || got[0] != 9987 {
+		t.Errorf("after Reset the second packet is %d samples starting at %d, want 64 starting at 9987", len(got), got[0])
+	}
+}
+
+// A stereo IMA4 packet holds each channel's 34-byte block in turn
+// and interleaves their samples.
+func TestIMA4InterleavesChannels(t *testing.T) {
+	d, err := NewDecoder(IMA4, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packet := append(ima4Block(0x1400, 0), ima4Block(0xec00, 0)...)
+	got, err := d.Decode(nil, packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 128 {
+		t.Fatalf("decoded %d samples, want 128", len(got))
+	}
+	for i := range 64 {
+		if got[2*i] != 5120 || got[2*i+1] != -5120 {
+			t.Fatalf("frame %d is %d, %d, want 5120, -5120", i, got[2*i], got[2*i+1])
+		}
+	}
+}
+
+// An IMA4 packet of part of a block or naming a step index past the
+// table fails without decoding anything.
+func TestIMA4RejectsBrokenPackets(t *testing.T) {
+	for name, c := range map[string]struct {
+		packet []byte
+		want   error
+	}{
+		"partial block":  {ima4Block(0, 0)[:33], ErrPartialFrame},
+		"bad step index": {ima4Block(89, 0), ErrInvalidPacket},
+		"max step index": {ima4Block(0x007f, 0), ErrInvalidPacket},
+	} {
+		d, err := NewDecoder(IMA4, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := d.Decode([]int16{9}, c.packet)
+		if !errors.Is(err, c.want) || !slices.Equal(got, []int16{9}) {
+			t.Errorf("%s: %v, %v, want %v and nothing decoded", name, got, err, c.want)
+		}
 	}
 }
 

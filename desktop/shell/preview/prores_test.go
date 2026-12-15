@@ -59,7 +59,7 @@ func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, codec := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+	for _, codec := range []string{"ac-3", "ec-3", "samr"} {
 		logged.Reset()
 		sound := demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: 8000, Channels: 1, Samples: make([]float64, 960)}
 		clip := demuxtest.MOV(demuxtest.Video{Codec: "apch", Width: w, Height: ht, Frames: [][]byte{frame}, Duration: 1, Timescale: 25}, sound)

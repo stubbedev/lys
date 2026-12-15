@@ -142,9 +142,47 @@ func TestQuickTimePCMCoalescesFrames(t *testing.T) {
 	}
 }
 
+// A QuickTime IMA ADPCM sound track is a PCM track coded ima4, whose
+// packets each last 64 frames and hold 34 bytes a channel.
+func TestReadsQuickTimeIMA4(t *testing.T) {
+	const frames = 64 * 3
+	tone := make([]float64, frames*2)
+	source := demuxtest.Tone()
+	for i := range frames {
+		tone[2*i] = source[i]
+		tone[2*i+1] = -source[i]
+	}
+	for _, c := range []struct {
+		channels int
+		samples  []float64
+	}{
+		{1, tone[:frames]},
+		{2, tone},
+	} {
+		data := demuxtest.MOVAudio(demuxtest.Audio{Entry: "ima4", Rate: demuxtest.ToneRate, Channels: c.channels, Samples: c.samples})
+		f := open(t, data, "tone.mov")
+		tr := f.Tracks()
+		wantDur := time.Duration(frames) * time.Second / demuxtest.ToneRate
+		if len(tr) != 1 || tr[0].Kind != demux.Audio || tr[0].Codec != demux.PCM || tr[0].CodecName != "ima4" || tr[0].Sample != lpcm.IMA4 || tr[0].SampleRate != demuxtest.ToneRate || tr[0].Channels != c.channels || tr[0].Duration != wantDur {
+			t.Fatalf("%d channels: tracks %+v, want PCM ima4 lasting %v", c.channels, tr, wantDur)
+		}
+		got := packets(t, f)
+		if len(got) != 3 {
+			t.Fatalf("%d channels: %d packets, want 3", c.channels, len(got))
+		}
+		for i, p := range got {
+			wantPTS := time.Duration(i*64) * time.Second / demuxtest.ToneRate
+			wantPacketDur := 64 * time.Second / demuxtest.ToneRate
+			if len(p.Data) != 34*c.channels || !p.Key || p.PTS != wantPTS || p.Duration != wantPacketDur {
+				t.Errorf("%d channels: packet %d of %d bytes at %v lasting %v (key %v), want %d bytes at %v lasting %v", c.channels, i, len(p.Data), p.PTS, p.Duration, p.Key, 34*c.channels, wantPTS, wantPacketDur)
+			}
+		}
+	}
+}
+
 // Sound codecs no decoder reads stay unknown and say so.
 func TestUnsupportedQuickTimeSoundCodecsStayUnknown(t *testing.T) {
-	for _, entry := range []string{"ima4", "ac-3", "ec-3", "samr"} {
+	for _, entry := range []string{"ac-3", "ec-3", "samr"} {
 		data := demuxtest.MOVAudio(demuxtest.Audio{Entry: entry, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
 		f := open(t, data, entry+".mov")
 		tr := f.Tracks()

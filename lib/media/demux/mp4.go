@@ -735,6 +735,8 @@ func mp4SoundCoding(l audioSampleLayout) lpcm.Format {
 		return lpcm.ULaw
 	case "alaw", "ALAW":
 		return lpcm.ALaw
+	case "ima4":
+		return lpcm.IMA4
 	}
 	return 0
 }
