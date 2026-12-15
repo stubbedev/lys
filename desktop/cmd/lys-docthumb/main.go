@@ -1,16 +1,17 @@
-// Command lys-docthumb writes the first page of a document, a picture
-// of a format decoded only here (imagedecode/confined), or a 3D model
-// drawn (package model), as a PNG thumbnail, for the thumbnailer that
-// runs it as a child process of its own; run with
-// dochelper.ServeCommand, serves one document, or a font file's
-// specimen, to a reader over the protocol of dochelper on its standard
-// input and output; and run with dochelper.PictureCommand, writes such
-// a picture's pixels, or a 3D model's drawn, for a viewer. It parses
-// untrusted input with folio, lys's font parser and the model readers,
-// so it caps its own memory before it opens the file and leaves its
-// deadlines to the program running it, which kills its process group
-// whole. Its command lines, protocol, memory caps and exit statuses are
-// dochelper's.
+// Command lys-docthumb writes the first page of a document, the top of
+// an Internet message laid out as lys-mail shows it (mail/bodyview, set
+// in the desktop's default fonts), a picture of a format decoded only
+// here (imagedecode/confined), or a 3D model drawn (package model), as
+// a PNG thumbnail, for the thumbnailer that runs it as a child process
+// of its own; run with dochelper.ServeCommand, serves one document, or
+// a font file's specimen, to a reader over the protocol of dochelper on
+// its standard input and output; and run with dochelper.PictureCommand,
+// writes such a picture's pixels, or a 3D model's drawn, for a viewer.
+// It parses untrusted input with folio, lys's font parser, the model
+// readers and lys-mail's message parser and HTML layout, so it caps its
+// own memory before it opens the file and leaves its deadlines to the
+// program running it, which kills its process group whole. Its command
+// lines, protocol, memory caps and exit statuses are dochelper's.
 package main
 
 import (
@@ -23,8 +24,10 @@ import (
 	"log"
 	"os"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 	"github.com/stubbedev/lys/desktop/model"
 )
@@ -107,6 +110,16 @@ func makeThumbnail(args []string) (left, err error) {
 			return nil, err
 		}
 		return nil, confined.Thumbnail(req)
+	}
+	if message, err := docrender.IsMessage(req.Input); err != nil || message {
+		if err != nil {
+			return nil, err
+		}
+		img, err := docrender.MessageThumbnail(req.Input, req.Size, htmlview.DesktopFonts(config.DefaultsGeneral, log.Default()))
+		if err != nil {
+			return nil, err
+		}
+		return nil, writePNG(req.Output, img)
 	}
 	doc, err := docrender.Open(req.Input, o)
 	if err != nil {

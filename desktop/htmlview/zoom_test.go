@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 )
 
-const wideDoc = `<body style="margin:0"><div style="width:400px;height:40px;background:#f00"></div><a href="https://example.com/far" style="display:block;margin-left:300px;width:100px;height:40px;background:#00f"></a>`
+const wideDoc = htmlviewtest.Wide
 
 func TestContentWiderThanTheViewIsZoomedOutToFitItNotClipped(t *testing.T) {
 	d := prepare(t, wideDoc, nil, Viewport{Width: 200, DPR: 2})
@@ -22,21 +22,6 @@ func TestContentWiderThanTheViewIsZoomedOutToFitItNotClipped(t *testing.T) {
 	}
 	if got := pixel(t, d, 10, 60); got != webPaper.rgba() {
 		t.Errorf("left of the link reads %v, want the paper", got)
-	}
-}
-
-func TestAPointInAZoomedDocumentFindsWhatIsDrawnThere(t *testing.T) {
-	h := &host{}
-	v := newView(t, h, 1)
-	shown(t, v, wideDoc, 200)
-	v.PressAt(widget.Point{X: 190, Y: 30})
-	v.PressEnd()
-	v.ClickAt(widget.Point{X: 190, Y: 30})
-	v.PressAt(widget.Point{X: 100, Y: 30})
-	v.PressEnd()
-	v.ClickAt(widget.Point{X: 100, Y: 30})
-	if len(h.links) != 1 || h.links[0] != "https://example.com/far" {
-		t.Errorf("clicks on the drawn link and beside it opened %q, want the link once", h.links)
 	}
 }
 

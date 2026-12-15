@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -321,8 +320,5 @@ func TestASpecimenTileDrawsItsRows(t *testing.T) {
 	}
 	if links, err := r.Links(0); err != nil || len(links) != 0 {
 		t.Errorf("a specimen leads to %v, %v", links, err)
-	}
-	if _, err := r.Attachment("a/b"); err == nil || !strings.Contains(err.Error(), "no attachment") {
-		t.Errorf("a specimen hands over an attachment: %v", err)
 	}
 }

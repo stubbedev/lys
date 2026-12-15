@@ -10,10 +10,7 @@ import (
 	"image"
 	"io"
 	"math"
-	"path"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -24,8 +21,8 @@ import (
 // counting what follows), a kind byte and the kind's body. A request is
 // answered by a frame of its own kind or by kindFailed. Bodies are JSON
 // but for a rendered tile's (its width, height and note length as
-// big-endian uint32s, the note, then its RGBA rows), an attachment's
-// (its bytes) and a failure's (its exit status, then its message).
+// big-endian uint32s, the note, then its RGBA rows) and a failure's (its
+// exit status, then its message).
 type kind uint8
 
 const (
@@ -33,7 +30,6 @@ const (
 	kindRender
 	kindText
 	kindLinks
-	kindAttachment
 	kindClose
 	kindFailed
 )
@@ -48,8 +44,6 @@ func (k kind) String() string {
 		return "text"
 	case kindLinks:
 		return "links"
-	case kindAttachment:
-		return "attachment"
 	case kindClose:
 		return "close"
 	case kindFailed:
@@ -67,10 +61,6 @@ const (
 	maxNote     = 4 << 10
 	maxFrame    = 1 + tileHeader + maxNote + 4*MaxSize*MaxSize
 )
-
-// MaxAttachment is the most bytes of an attachment the helper hands
-// over, as much as a frame holds.
-const MaxAttachment = maxFrame - 1
 
 // The limits a document's description is held to: its pages, a page's
 // side in points, how deep and how long its outline runs, and the
@@ -123,9 +113,7 @@ type Outline struct {
 
 // Layout is how a document's pages make it up, which a reader moves
 // through them by: pages of running text, the sheets of a workbook (its
-// outline's entries, a tab each), the slides of a presentation, or one
-// column laid out at the width it was opened with, its pages stretches
-// of it read back to back.
+// outline's entries, a tab each), or the slides of a presentation.
 type Layout uint8
 
 // The layouts.
@@ -133,7 +121,6 @@ const (
 	Paged Layout = iota
 	Sheets
 	Slides
-	Reflow
 )
 
 // Info is what an open document says of itself: the size of each of
@@ -203,7 +190,7 @@ func (i Info) validate() error {
 			return fmt.Errorf("%w: page %d is %gx%g points", errProtocol, p+1, s.W, s.H)
 		}
 	}
-	if i.Layout > Reflow {
+	if i.Layout > Slides {
 		return fmt.Errorf("%w: layout %d", errProtocol, i.Layout)
 	}
 	if len(i.Labels) != 0 && len(i.Labels) != n {
@@ -255,57 +242,25 @@ func (t Text) validate() error {
 }
 
 // Link is an area of a page that leads somewhere: to Page (from zero)
-// of the document, or, Page -1, out of it to URI or to the file the
-// document carries at Attachment (Client.Attachment), the one of them
-// not "".
+// of the document, or, Page -1, out of it to URI, the one of them set.
 type Link struct {
-	Box        Box
-	Page       int
-	URI        string
-	Attachment string `json:",omitempty"`
+	Box  Box
+	Page int
+	URI  string
 }
 
 func validateLinks(links []Link, pages int) error {
 	for _, l := range links {
-		targets := 0
-		for _, set := range []bool{l.Page != -1, l.URI != "", l.Attachment != ""} {
-			if set {
-				targets++
-			}
-		}
-		if !l.Box.finite() || l.Page < -1 || l.Page >= pages || targets != 1 {
+		if !l.Box.finite() || l.Page < -1 || l.Page >= pages || (l.Page != -1) == (l.URI != "") {
 			return fmt.Errorf("%w: link %+v of a %d page document", errProtocol, l, pages)
-		}
-		if l.Attachment != "" {
-			if _, err := AttachmentName(l.Attachment); err != nil {
-				return fmt.Errorf("%w: link %+v: %w", errProtocol, l, err)
-			}
 		}
 	}
 	return nil
 }
 
-// maxAttachmentPath bounds the bytes of an attachment's path.
-const maxAttachmentPath = 1 << 10
-
-// AttachmentName is the file name of the attachment at path, the last
-// element of a clean relative path of slash-separated names: what a
-// file of it is called. A path that is not one, or that is longer than
-// maxAttachmentPath bytes, is refused.
-func AttachmentName(attachment string) (string, error) {
-	if len(attachment) > maxAttachmentPath || !utf8.ValidString(attachment) || path.Clean(attachment) != attachment ||
-		attachment == "." || !filepath.IsLocal(attachment) || strings.ContainsAny(attachment, "\\\x00") {
-		return "", fmt.Errorf("%s: %q is no attachment's path", Program, attachment)
-	}
-	return path.Base(attachment), nil
-}
-
-// Opening is a document to open: the file at Path, and the width in CSS
-// pixels, 96 to the inch, a document that reflows (a message) lays its
-// column out at, its Layout then Reflow; 0 lays it out on its own pages.
+// Opening is a document to open: the file at Path.
 type Opening struct {
-	Path   string
-	Column int
+	Path string
 }
 
 // openRequest opens the document Opening names, read at the moment Now,
@@ -314,8 +269,6 @@ type openRequest struct {
 	Opening
 	Now time.Time
 }
-
-type attachmentRequest struct{ Path string }
 
 type pageRequest struct{ Page int }
 

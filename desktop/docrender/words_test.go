@@ -48,7 +48,7 @@ func TestARecurrenceIsSaidInTheReadersLanguage(t *testing.T) {
 	if got := say("fr").Label(html.LabelAttendees); got != "Participants :" {
 		t.Errorf("fr labels the attendees %q", got)
 	}
-	for l := html.LabelFrom; l <= html.LabelNotYetValid; l++ {
+	for l := html.LabelWhen; l <= html.LabelNotYetValid; l++ {
 		if got := say("de").Label(l); got == "" || strings.Contains(got, "No localization") {
 			t.Errorf("de labels %d %q", l, got)
 		}

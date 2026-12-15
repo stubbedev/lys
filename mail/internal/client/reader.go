@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -70,7 +71,7 @@ type reader struct {
 	title    *widget.Label
 	about    *widget.Box
 	files    *widget.Box
-	view     *htmlview.View
+	view     *htmlwidget.View
 	page     *widget.Scroll
 	empty    *widget.Box
 	failure  *widget.Box
@@ -87,7 +88,7 @@ type reader struct {
 func newReader(c *Client) *reader {
 	r := &reader{c: c, stop: func() {}}
 	cfg := c.cfg
-	r.view = htmlview.New(htmlview.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Log: cfg.Log})
+	r.view = htmlwidget.New(htmlwidget.Config{Scale: func() float64 { return cfg.Scale }, OnLink: c.follow, Log: cfg.Log})
 	r.view.AddClass("mail-reader-view")
 	r.page = widget.NewScroll(widget.NewClamp(cfg.space(measure), r.view))
 	r.page.VerticalOnly, r.page.FillY = true, true
@@ -198,7 +199,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlview.LookOf(widget.Current(), r.c.cfg.Scale), Fonts: r.c.cfg.Fonts, At: r.viewport(),
+		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Fonts: r.c.cfg.Fonts, At: r.viewport(),
 	}}
 	if o, ok := r.shown.get(id); ok {
 		r.land(at, o)

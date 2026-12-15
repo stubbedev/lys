@@ -7,16 +7,20 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -433,4 +437,82 @@ func helperConfig() thumbnail.Config {
 	cfg := thumbnail.Defaults(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
 	cfg.DocumentHelper = helperPath
 	return cfg
+}
+
+// writeMessage writes a message file named name holding data.
+func writeMessage(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// inked counts the pixels of img within box that pass is.
+func inked(img image.Image, box image.Rectangle, is func(r, g, b uint8) bool) int {
+	n := 0
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		for x := box.Min.X; x < box.Max.X; x++ {
+			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if is(c.R, c.G, c.B) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func red(r, g, b uint8) bool  { return r > 200 && g < 60 && b < 60 }
+func dark(r, g, b uint8) bool { return r < 128 && g < 128 && b < 128 }
+
+// The thumbnailer has the helper, run as it ships with an empty
+// environment, draw a message's top on a white portrait page as lys-mail
+// shows it: an HTML message's picture named by Content-ID drawn, a
+// plain message's text inked, and nothing past its few lines.
+func TestTheThumbnailerRunsTheHelperForAMessage(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	th := thumbnail.New(helperConfig())
+	var pic bytes.Buffer
+	square := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	draw.Draw(square, square.Rect, image.NewUniform(color.RGBA{R: 0xff, A: 0xff}), image.Point{}, draw.Src)
+	if err := png.Encode(&pic, square); err != nil {
+		t.Fatal(err)
+	}
+	const size = 256
+	html, err := th.Image(context.Background(), writeMessage(t, "menu.eml", bodytest.Sample(pic.Bytes())), dochelper.MessageType, size)
+	if err != nil {
+		t.Fatalf("the thumbnail of an HTML message: %v", err)
+	}
+	if got := html.Bounds().Size(); got.Y != size || got.X >= size {
+		t.Fatalf("the thumbnail of a message is %v, want a portrait page %d px tall", got, size)
+	}
+	if n := inked(html, html.Bounds(), red); n < 100 {
+		t.Errorf("the message's picture drew %d red pixels, want its 40 px square", n)
+	}
+	plain, err := th.Image(context.Background(), writeMessage(t, "notes.eml", bodytest.Attaching("notes.txt", "text/plain", []byte("x"))), dochelper.MessageType, size)
+	if err != nil {
+		t.Fatalf("the thumbnail of a plain message: %v", err)
+	}
+	b := plain.Bounds()
+	top, rest := image.Rect(b.Min.X, b.Min.Y, b.Max.X, b.Min.Y+b.Dy()/8), image.Rect(b.Min.X, b.Min.Y+b.Dy()/4, b.Max.X, b.Max.Y)
+	if n := inked(plain, top, dark); n == 0 {
+		t.Error("the plain message's text drew no ink at the top of its page")
+	}
+	if n := inked(plain, rest, dark); n != 0 {
+		t.Errorf("the plain message of one line inked %d pixels below its top", n)
+	}
+	if n := inked(plain, b, red); n != 0 {
+		t.Errorf("the plain message drew %d red pixels", n)
+	}
+}
+
+// A message whose MIME does not read is ErrDamaged and one past the
+// largest message mail reads is ErrTooLarge, each writing nothing.
+func TestAMessageThatDoesNotReadOrIsTooLargeFails(t *testing.T) {
+	head := "Message-ID: <1@example.com>\r\nFrom: a@example.com\r\nSubject: Broken\r\n"
+	damaged := writeMessage(t, "damaged.eml", []byte(head+"Content-Type: multipart/mixed\r\n\r\nno boundary\r\n"))
+	requireHelperFails(t, request(t, damaged, 128, thumbnail.DocumentMemory), dochelper.ErrDamaged)
+	large := head + "Content-Type: text/plain\r\n\r\n" + strings.Repeat("x", body.MaxMessage)
+	requireHelperFails(t, request(t, writeMessage(t, "large.eml", []byte(large)), 128, thumbnail.DocumentMemory), dochelper.ErrTooLarge)
 }

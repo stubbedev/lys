@@ -62,12 +62,12 @@ func (p *Pictures) Held() int64 { return p.budget.Held() }
 // Sources are what loading reads files through: the MIME database
 // that types them, the thumbnailer that makes a document's thumbnail
 // (nil makes none, so such a file shows its icon), the fonts a message
-// file is laid out with (nil lays none out, so it shows as other
-// documents do), the pictures' budget, what opens a document whole for a request for its pages and
-// a font for its specimen, in the helper (nil opens none, so a document
-// shows its thumbnail and a font its icon), and what makes a file or
-// folder on a network location readable (nil reads none, so such a
-// file is Unreadable).
+// file is laid out with (nil lays none out, so it shows its thumbnail),
+// the pictures' budget, what opens a document whole for a request for
+// its pages and a font for its specimen, in the helper (nil opens none,
+// so a document shows its thumbnail and a font its icon), and what
+// makes a file or folder on a network location readable (nil reads
+// none, so such a file is Unreadable).
 type Sources struct {
 	MIME       *mime.Database
 	Thumbnails *thumbnail.Thumbnailer
@@ -85,16 +85,13 @@ var errNoRemote = errors.New("preview: no network location is reached")
 // Path is ""), the box in pixels a thumbnail is made to fit, whether a
 // document loads its pages rather than its thumbnail, which page (from
 // zero) of a picture of several pages, a TIFF's or an MPO's, loads, the
-// view a 3D model is drawn in, the width in pixels a document that
-// reflows lays its column out at (dochelper.Opening's Column), and how
-// a message file is laid out, the zero MessageLayout for a view at no
-// scale, which shows it as other documents.
+// view a 3D model is drawn in, and how a message file is laid out, the
+// zero MessageLayout for a view at no scale, which shows its thumbnail.
 type Request struct {
 	Path    string
 	Memory  *Memory
 	Fit     image.Point
 	Pages   bool
-	Column  int
 	Page    int
 	View    dochelper.ModelView
 	Message MessageLayout
@@ -290,10 +287,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	if dochelper.ModelFile(src.MIME, req.Path, info.Type) {
 		return loadModel(ctx, src, shownFile{path: req.Path, info: info}, req.View)
 	}
-	if c, ok := loadMessage(ctx, src, req, info); ok {
-		return c
-	}
-	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
+	if req.Pages && src.Documents != nil && dochelper.ServesFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)
 	}
 	return presentationOf(RendererFor(src.MIME, info.Type)).load(ctx, src, req, info)
@@ -385,10 +379,10 @@ func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Read
 // says of itself. One that does not open shows its thumbnail, else its
 // icon, saying why; the helper it started is closed.
 func loadPages(ctx context.Context, src Sources, req Request, info Info, r Renderer) Content {
-	client := src.Documents(dochelper.Opening{Path: req.Path, Column: req.Column})
+	client := src.Documents(dochelper.Opening{Path: req.Path})
 	pages, err := client.Info()
 	if err == nil && ctx.Err() == nil {
-		return Content{info: info, renderer: r, document: document{client: client, info: pages, column: req.Column}}
+		return Content{info: info, renderer: r, document: document{client: client, info: pages}}
 	}
 	if cerr := client.Close(); cerr != nil {
 		log.Printf("preview: closing %s: %v", req.Path, cerr)

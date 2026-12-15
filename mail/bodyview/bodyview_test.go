@@ -12,10 +12,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/ui/fontfiles"
 
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 )
 
 var look = htmlview.Look{Paper: htmlview.RGB{R: 1}, TextPx: 14}
@@ -72,7 +72,7 @@ func TestAMessageFileIsMadeSafeAndLaidOut(t *testing.T) {
 }
 
 func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
-	eml := mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
 	m, err := File(context.Background(), bytes.NewReader(eml), layout())
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
 }
 
 func TestAnAttachmentTheMessageDoesNotHoldIsRefused(t *testing.T) {
-	eml := mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
+	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
 	if _, err := Attachment(context.Background(), bytes.NewReader(eml), "9"); !errors.Is(err, body.ErrNoPart) {
 		t.Errorf("a part the message does not hold: %v, want ErrNoPart", err)
 	}

@@ -1,4 +1,4 @@
-package htmlview
+package htmlwidget
 
 import (
 	"fmt"
@@ -32,7 +32,7 @@ func TestAViewDrawsItsDocumentWhereItLies(t *testing.T) {
 				row := widget.NewBox(widget.Row, 0, 0)
 				row.Append(widget.NewSpacer(gutter, 1), false)
 				row.Append(v, true)
-				v.Show(prepare(t, `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`, nil, v.Viewport(width-gutter)))
+				v.Show(prepare(t, `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`, v.Viewport(width-gutter)))
 				d := treetest.NewFrames(mode)
 				treetest.Loop.Lock()
 				defer treetest.Loop.Unlock()
@@ -73,7 +73,7 @@ func TestAShortDocumentsPaperFillsTheViewportAsItGrowsAndShrinks(t *testing.T) {
 			v := newView(t, &host{}, 1)
 			page := widget.NewScroll(v)
 			page.VerticalOnly, page.FillY = true, true
-			v.Show(prepare(t, `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`, nil, v.Viewport(width)))
+			v.Show(prepare(t, `<body style="margin:0"><div style="height:40px;width:20px;background:#f00"></div>`, v.Viewport(width)))
 			d := treetest.NewFrames(mode)
 			treetest.Loop.Lock()
 			defer treetest.Loop.Unlock()

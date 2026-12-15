@@ -1,10 +1,8 @@
 package preview
 
 import (
-	"errors"
 	"image"
 	"image/color"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/certtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
@@ -713,55 +710,6 @@ func TestAWebArchiveShowsItsSavedPage(t *testing.T) {
 	}
 }
 
-// A message shows as its page: its header and its body read, its
-// addresses and its links followed out; a plain text file that begins
-// like a header but is no message still shows as its text.
-func TestAMessageShowsItsPage(t *testing.T) {
-	pic := pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))
-	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), mailtest.Sample(pic)))
-	p := f.v.pages
-	if f.v.Renderer() != Document || p.Pages() != 1 {
-		t.Fatalf("the message shows as %v of %d pages, want its page", f.v.Renderer(), p.Pages())
-	}
-	first, ok := p.read[0]
-	if !ok {
-		t.Fatal("the page drew without its text")
-	}
-	for _, want := range []string{"Café menu", "André", "menu.pdf"} {
-		if found := first.text.Find(want); len(found) != 1 {
-			t.Errorf("the page's text finds %d of %q, want one", len(found), want)
-		}
-	}
-	out := map[string]bool{}
-	for _, l := range first.links {
-		out[l.URI] = true
-	}
-	if !out["https://example.com/menu"] || !out["mailto:andre@example.com"] {
-		t.Errorf("the page leads %+v, want out to its link and its sender", first.links)
-	}
-	note := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "note.txt"), []byte("Notes: buy milk\nFrom: me\n\nHi\n")))
-	if note.v.Renderer() != Text {
-		t.Errorf("a note shows as %v, want its text", note.v.Renderer())
-	}
-}
-
-// A message's page says what it composes in the desktop's language,
-// which the document helper is started with: its header labels in
-// German for a German desktop.
-func TestAMessageSpeaksTheDesktopsLanguage(t *testing.T) {
-	t.Setenv("LANGUAGE", "de")
-	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), mailtest.Sample(nil)))
-	first, ok := f.v.pages.read[0]
-	if !ok {
-		t.Fatal("the page drew without its text")
-	}
-	for label, want := range map[string]int{"Von:": 1, "Betreff:": 1, "From:": 0} {
-		if found := first.text.Find(label); len(found) != want {
-			t.Errorf("the page's text finds %d of %q, want %d", len(found), label, want)
-		}
-	}
-}
-
 // A calendar shows as its page of events, in the desktop's language:
 // each event's summary, when it is, how it repeats, its people's links.
 func TestACalendarShowsItsEvents(t *testing.T) {
@@ -902,95 +850,6 @@ func TestAPropertyListShowsAsItsXML(t *testing.T) {
 				t.Errorf("%s's text finds no %q", name, want)
 			}
 		}
-	}
-}
-
-// A message's attachment opens in its place, followed from its link:
-// shown as its file is, under its name, with no Open button, as it
-// lives in a private directory of its own. Escape goes back to the
-// message and removes the directory; so does the host showing another
-// file.
-func TestAMessagesAttachmentOpensInItsPlace(t *testing.T) {
-	dir := t.TempDir()
-	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
-	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], eml, func(c *Config) { c.Open = func(string) {} })
-	follow := func() string {
-		t.Helper()
-		first, ok := f.v.pages.read[0]
-		if !ok {
-			t.Fatal("the message drew without its links")
-		}
-		for _, l := range first.links {
-			if l.Attachment != "" {
-				if label := f.v.pages.linkLabel(l); label != "notes.txt" {
-					t.Errorf("the attachment's link says %q, want notes.txt", label)
-				}
-				f.v.pages.follow(l)
-				f.settle(t)
-				return filepath.Dir(f.v.Path())
-			}
-		}
-		t.Fatalf("the message links %+v, want its attachment", first.links)
-		return ""
-	}
-	at := follow()
-	if f.v.Renderer() != Text || f.v.Name() != "notes.txt" || filepath.Base(f.v.Path()) != "notes.txt" {
-		t.Fatalf("the attachment shows as %v named %q at %s, want notes.txt's text", f.v.Renderer(), f.v.Name(), f.v.Path())
-	}
-	if data, err := os.ReadFile(f.v.Path()); err != nil || string(data) != "Attached notes" {
-		t.Errorf("the attachment's file holds %q, %v", data, err)
-	}
-	if f.v.open.Visible() {
-		t.Error("an attachment shows the Open button")
-	}
-	if !f.v.Key(xkb.KeyEscape) {
-		t.Fatal("Escape did nothing on the attachment")
-	}
-	f.settle(t)
-	if f.v.Renderer() != Document || f.v.Path() != eml || !f.v.open.Visible() {
-		t.Errorf("after Escape the view shows %v of %s, want the message", f.v.Renderer(), f.v.Path())
-	}
-	if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the attachment's directory %s is still there: %v", at, err)
-	}
-	at = follow()
-	f.v.Show(writeFile(t, filepath.Join(dir, "other.txt"), []byte("other")))
-	f.settle(t)
-	if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the attachment's directory %s outlived another file shown: %v", at, err)
-	}
-}
-
-// An attachment that cannot be opened (here as no directory can be made
-// for it) is said over the message, in the user's language, naming it;
-// the message stays, and the notice goes with it when another file
-// shows.
-func TestAnAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
-	dir := t.TempDir()
-	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
-	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], eml)
-	t.Setenv("TMPDIR", filepath.Join(dir, "missing"))
-	first := f.v.pages.read[0]
-	i := slices.IndexFunc(first.links, func(l dochelper.Link) bool { return l.Attachment != "" })
-	if i < 0 {
-		t.Fatalf("the message links %+v, want its attachment", first.links)
-	}
-	if f.v.pages.notice.Visible() {
-		t.Fatal("a notice shows before anything failed")
-	}
-	f.v.pages.follow(first.links[i])
-	f.settle(t)
-	want := i18n.T("preview-attachment-failed", i18n.Str("name", "notes.txt"))
-	if f.v.Renderer() != Document || f.v.Path() != eml {
-		t.Fatalf("after the failed attachment the view shows %v of %s, want the message", f.v.Renderer(), f.v.Path())
-	}
-	if !f.v.pages.notice.Visible() || f.v.pages.notice.Text() != want {
-		t.Errorf("the notice shows %v reading %q, want %q", f.v.pages.notice.Visible(), f.v.pages.notice.Text(), want)
-	}
-	f.v.Show(writeFile(t, filepath.Join(dir, "other.eml"), mailtest.Attaching("other.txt", "text/plain", []byte("x"))))
-	f.settle(t)
-	if f.v.pages.notice.Visible() {
-		t.Error("the notice outlived its message")
 	}
 }
 

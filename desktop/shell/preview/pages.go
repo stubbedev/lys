@@ -32,25 +32,10 @@ const pageOverlapPx = 32
 var paper = render.RGBA(255, 255, 255, 255)
 
 // document is an open document a load found: the client reading it,
-// the view's to close, what it says of itself, and the column it was
-// opened at (dochelper.Opening).
+// the view's to close, and what it says of itself.
 type document struct {
 	client *dochelper.Client
 	info   dochelper.Info
-	column int
-}
-
-// reflowed reports a document laid out as one column at its column,
-// whose pages read back to back.
-func (d document) reflowed() bool { return d.info.Layout == dochelper.Reflow }
-
-// gap is the space between two of d's pages: none between the
-// stretches of one column.
-func (d document) gap() int {
-	if d.reflowed() {
-		return 0
-	}
-	return pageGapPx
 }
 
 // pageRead is what the helper read off a page besides its pixels: its
@@ -66,28 +51,23 @@ type pageRead struct {
 // let go once it scrolls far away, one page drawing at a time. A page
 // drawn has its text and links read with it: a drag over it selects
 // its text, which the window copies as any selection, a click on a
-// link follows it (to its page, out of the document through openURI,
-// or to a file it carries through openAttachment), and a search finds
-// and marks words on every page.
+// link follows it (to its page, or out of the document through
+// openURI), and a search finds and marks words on every page.
 type pages struct {
-	invoke, spawn  func(func())
-	openURI        func(uri string)
-	openAttachment func(client *dochelper.Client, path string)
-	root           *widget.Overlay
-	scroll         *widget.Scroll
-	column         *widget.Box
-	slots          []*pageSlot
-	doc            document
-	find           *finder
-	sheets         *sheetTabs
-	strip          *slideStrip
+	invoke, spawn func(func())
+	openURI       func(uri string)
+	root          *widget.Overlay
+	scroll        *widget.Scroll
+	column        *widget.Box
+	slots         []*pageSlot
+	doc           document
+	find          *finder
+	sheets        *sheetTabs
+	strip         *slideStrip
 	// indicator says which page of how many the viewport's middle shows,
 	// for a document of more than one page that is no workbook or
 	// presentation.
 	indicator *widget.Label
-	// notice says what went wrong following a link, such as an
-	// attachment that could not be opened, until the document goes.
-	notice *widget.Label
 	// outer is the scroll's width in logical pixels, kept what of it
 	// the scroll keeps for itself (its bar's gutter) as its last layout
 	// gave it, and width the width pages show at, outer less kept, so a
@@ -117,8 +97,8 @@ type pages struct {
 	pressed   int
 }
 
-func newPages(font render.Font, invoke, spawn func(func()), openURI func(string), openAttachment func(*dochelper.Client, string)) *pages {
-	p := &pages{invoke: invoke, spawn: spawn, openURI: openURI, openAttachment: openAttachment}
+func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)) *pages {
+	p := &pages{invoke: invoke, spawn: spawn, openURI: openURI}
 	p.scroll = widget.NewScroll(nil)
 	p.scroll.AddClass("preview-pages")
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
@@ -129,14 +109,12 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.strip.bar.WatchRange(p.refresh)
 	p.indicator = newPageIndicator(font)
 	p.indicator.SetVisible(false)
-	p.notice = newNotice(font)
 	p.root = widget.NewOverlay()
 	p.root.Append(p.scroll)
 	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
 	p.root.AppendAligned(p.sheets.bar, widget.AlignStart, widget.AlignEnd)
 	p.root.AppendAligned(p.strip.bar, widget.AlignCenter, widget.AlignEnd)
 	p.root.AppendAligned(p.indicator, widget.AlignEnd, widget.AlignEnd)
-	p.root.AppendAligned(p.notice, widget.AlignCenter, widget.AlignStart)
 	p.clear()
 	return p
 }
@@ -165,12 +143,10 @@ func pageOf(label string, pages int) string {
 }
 
 // show shows d's pages fitted into box: as wide as the box lets the
-// first page show whole, at most the box's width; a reflowed column as
-// wide as the box.
+// first page show whole, at most the box's width.
 func (p *pages) show(d document, box image.Point) {
 	p.clear()
 	p.doc = d
-	p.column.SetSpacing(d.gap())
 	p.slots = make([]*pageSlot, d.info.Pages())
 	for i := range p.slots {
 		p.slots[i] = newPageSlot(p, i)
@@ -189,10 +165,7 @@ func (p *pages) fit(box image.Point) {
 	}
 	first := p.doc.info.Sizes[0]
 	p.box = box
-	p.outer = max(1, box.X)
-	if !p.doc.reflowed() {
-		p.outer = max(1, min(box.X, int(math.Round(float64(float64(box.Y)*first.W)/first.H))))
-	}
+	p.outer = max(1, min(box.X, int(math.Round(float64(float64(box.Y)*first.W)/first.H))))
 	if width := max(1, p.outer-p.kept); width != p.width {
 		p.width = width
 		clear(p.drawn)
@@ -225,7 +198,6 @@ func (p *pages) clear() {
 	p.sheets.show(dochelper.Info{}, nil)
 	p.strip.show(dochelper.Info{}, nil)
 	p.indicator.SetVisible(false)
-	p.notice.SetVisible(false)
 	if !replace {
 		return
 	}
@@ -251,13 +223,6 @@ func (p *pages) page(delta int) bool {
 	}
 	p.scroll.SetAxisOffset(widget.Column, to)
 	return true
-}
-
-// say shows text over the pages, until the document goes or another
-// notice replaces it.
-func (p *pages) say(text string) {
-	p.notice.SetText(text)
-	p.notice.SetVisible(true)
 }
 
 // Pages is how many pages show, and Drawn whether page (from zero)
@@ -440,7 +405,7 @@ func pageHeight(size dochelper.Size, width int) int {
 // viewport: widened to it as a gutter goes, they would bring the gutter
 // back, so they keep the width it left them.
 func (p *pages) overflows(width int) bool {
-	total := (len(p.slots) - 1) * p.doc.gap()
+	total := (len(p.slots) - 1) * pageGapPx
 	for _, size := range p.doc.info.Sizes {
 		total += pageHeight(size, width)
 	}
@@ -450,7 +415,7 @@ func (p *pages) overflows(width int) bool {
 // top is how far below the column's top page starts, in logical
 // pixels.
 func (p *pages) top(page int) int {
-	y := page * p.doc.gap()
+	y := page * pageGapPx
 	for i := range page {
 		y += p.height(i)
 	}
@@ -471,7 +436,7 @@ func (p *pages) middlePage() int {
 func (p *pages) pageAt(at int) int {
 	y := 0
 	for i := range p.slots {
-		if y += p.height(i) + p.doc.gap(); y > at {
+		if y += p.height(i) + pageGapPx; y > at {
 			return i
 		}
 	}
@@ -558,17 +523,13 @@ func (p *pages) showAt(page int, y float64) {
 	p.scroll.SetOffset(0, at)
 }
 
-// follow goes where l leads: to its page, to the file the document
-// carries, or out of the document.
+// follow goes where l leads: to its page, or out of the document.
 func (p *pages) follow(l dochelper.Link) {
-	switch {
-	case l.Page >= 0:
+	if l.Page >= 0 {
 		p.showAt(l.Page, 0)
-	case l.Attachment != "":
-		p.openAttachment(p.doc.client, l.Attachment)
-	default:
-		p.openURI(l.URI)
+		return
 	}
+	p.openURI(l.URI)
 }
 
 // press starts a gesture on page at the logical point at, the page
@@ -634,16 +595,8 @@ func (p *pages) marks(page int) pagetext.Marks {
 	return m
 }
 
-// linkLabel is what a link says it leads to: its URI, the file the
-// document carries, or the page.
+// linkLabel is what a link says it leads to: its URI, or the page.
 func (p *pages) linkLabel(l dochelper.Link) string {
-	if l.Attachment != "" {
-		name, err := dochelper.AttachmentName(l.Attachment)
-		if err != nil {
-			return l.Attachment
-		}
-		return name
-	}
 	if l.Page < 0 {
 		return l.URI
 	}

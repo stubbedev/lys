@@ -171,13 +171,8 @@ func (v *View) refitText(textual widget.Widget) {
 	v.fit(textual, v.boxes.text)
 }
 
-// refitPages fits the pages into the Image box, loading a reflowed
-// document again for a box of another width, laid out at that width.
+// refitPages fits the pages into the Image box.
 func (v *View) refitPages() {
-	if d := v.pages.doc; d.reflowed() && d.column != v.request().Column {
-		v.load(v.path, v.memory, v.name.Text())
-		return
-	}
 	v.pages.fit(v.boxes.image)
 	v.fit(v.pages.root, v.pagesSize())
 }

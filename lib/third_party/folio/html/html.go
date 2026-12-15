@@ -73,7 +73,6 @@ const (
 	KindODP
 	KindODG
 	KindWebArchive
-	KindMail
 	KindCalendar
 	KindContacts
 	KindLink
@@ -125,8 +124,6 @@ func (k Kind) String() string {
 		return "ODG"
 	case KindWebArchive:
 		return "web archive"
-	case KindMail:
-		return "mail"
 	case KindCalendar:
 		return "calendar"
 	case KindContacts:
@@ -216,8 +213,6 @@ type Document struct {
 	types     map[string]string
 	sheetMu   sync.Mutex
 	sheets    map[string]*Stylesheet
-	// attached are the paths of the files the document carries.
-	attached map[string]bool
 	// filepos are the byte offsets of each part a MOBI names places by.
 	filepos map[string][]int
 	// chmHome is the page a CHM opens at.
@@ -275,7 +270,7 @@ func NewReader(r io.ReaderAt, size int64) (*Document, error) {
 }
 
 // NewReaderWith reads a book from a reader, what it composes rather than
-// reads, such as a message's header labels and date, as o says.
+// reads, such as a calendar's labels and dates, as o says.
 func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	if o.Zone == nil || o.Words == nil {
 		return nil, fmt.Errorf("html: options %+v without a zone or words", o)
@@ -299,8 +294,6 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return openLinkFile(r, size, o)
 	case IsCertificate(head[:n]):
 		return openCertificates(r, size, o)
-	case IsMessage(head[:n]):
-		return openMail(r, size, o)
 	case isCalendar(head[:n]):
 		return openCalendar(r, size, o)
 	case isContact(head[:n]):

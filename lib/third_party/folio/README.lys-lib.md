@@ -774,33 +774,6 @@ axis keeps its place there. `html/layout.go`: a box of a set height
 whose top margin was still collapsing when it was placed keeps its whole
 height below that margin.
 
-### Messages
-
-`html/mail.go`, `html/words.go`, `html/html.go`, `doc/kind.go`,
-`doc/doc.go`: an Internet message (an `.eml` file, `IsMessage` reading
-its head) is `KindMail`: one page of its header (From, To and Cc as
-`mailto:` links, Subject, Date) decoded from its encoded words, over its
-body: the HTML alternative over the plain one, in its charset and
-transfer encoding, its style elements kept, its pictures named by
-Content-ID served from the message; plain text with its flowed lines
-joined and the links it writes out made links; pictures it carries
-otherwise drawn after it; and its attachments listed with their sizes.
-Its labels, date and sizes are said by the `html.Options` (`Zone`,
-`Words`) `html.NewReaderWith` and `doc.Open` are given; `NewReader` and
-`Load` use `html.Plain` (UTC, the fields' own names, RFC 3339 dates).
-Nothing is fetched. Parts are bounded in number and depth; a part
-damaged in its encoding shows what of it decodes, a cut message the
-parts before the cut.
-
-### Attachments
-
-`html/mail.go`, `doc/doc.go`, `doc/adapt.go`: a message's attachments
-are served under their names (made file names: no separators, control
-characters, `#` or `?`, bounded) and listed as links to them.
-`html.Document.Attached` and `Attachment`, and `doc.Document.Attachment`
-with `Link.Attachment`, hand a carried file over by such a link's path;
-a PDF and a drawing carry none (`doc.ErrNoAttachment`).
-
 ### Calendars
 
 `html/ics.go`, `html/directory.go`, `html/words.go`: an iCalendar file (`.ics`) is
@@ -813,8 +786,14 @@ reader's zone, never the process's own), where, how it repeats (an RRULE
 read into `html.Recurrence`, said by the reader's `Words`, a rule it
 cannot say a custom schedule), its organizer and attendees as `mailto:`
 links, its description with its escapes undone and its links made links,
-and its URL. Components are bounded in number and depth. Mail's header
-labels went from `Field` to the shared `Label`.
+and its URL. Components are bounded in number and depth. Its labels and
+dates are said by the `html.Options` (`Zone`, `Words`)
+`html.NewReaderWith` and `doc.Open` are given; `NewReader` and `Load`
+use `html.Plain` (UTC, the properties' own names, RFC 3339 dates).
+`html/composed.go` holds what the pages folio composes rather than
+reads (a calendar's, a contact's, a certificate's, a shortcut's) share:
+the style of their boxes, plain text with its links made links, and a
+body undone from its transfer encoding.
 
 ### Contacts
 

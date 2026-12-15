@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"log"
-	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,7 +21,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -83,13 +82,12 @@ type Config struct {
 	// document lead anywhere.
 	OpenURI func(uri string)
 	// Pages shows a document whole, its pages scrolled one under
-	// another in the Image box, through the host's Sources.Documents, a
-	// document that reflows as one column as wide as the box; a
+	// another in the Image box, through the host's Sources.Documents; a
 	// document otherwise shows its thumbnail.
 	Pages bool
-	// Scale is the desktop scale a document's pages are read at: a
-	// reflowing document lays its column out at the box's width over it,
-	// so its text reads at the desktop's size. A view of Pages needs it.
+	// Scale is the desktop scale a message file is laid out at, so its
+	// text reads at the desktop's size; nil lays none out, so a message
+	// file shows its thumbnail.
 	Scale func() float64
 	// Frame is what the view shows around what it shows.
 	Frame Frame
@@ -152,8 +150,6 @@ func (cfg Config) check() error {
 		return fmt.Errorf("preview: a boxed view %q with an image box of %v shows nothing", cfg.Class, cfg.Image)
 	case cfg.Sizing != Boxed && given:
 		return fmt.Errorf("preview: view %q takes its boxes from %s, not the image box %v and text box %v it was given", cfg.Class, cfg.Sizing.source(), cfg.Image, cfg.Text)
-	case cfg.Pages && cfg.Scale == nil:
-		return fmt.Errorf("preview: view %q shows pages at no scale", cfg.Class)
 	}
 	return nil
 }
@@ -199,8 +195,8 @@ type View struct {
 	picture  *widget.ImageView
 	video    *widget.Video
 	pages    *pages
-	// mail shows a message; nil for a view at no scale, which shows no
-	// message.
+	// mail shows a message; nil for a view at no scale, which shows a
+	// message file's thumbnail.
 	mail *messageView
 	// pageIndicator says which page of a picture of several pages shows,
 	// under it.
@@ -266,7 +262,7 @@ func New(cfg Config) (*View, error) {
 	v.picture.AddClass("preview-picture")
 	v.video = widget.NewVideo(widget.TextFace{Font: cfg.Font, Px: small}, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
-	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openPagesAttachment)
+	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI)
 	v.pages.scroll.FillY = cfg.Sizing.fromTop()
 	v.pageIndicator = newPageIndicator(cfg.Font)
 	if cfg.Scale != nil {
@@ -439,14 +435,13 @@ func (v *View) Picture() *widget.ImageView { return v.picture }
 // document's pages show.
 func (v *View) Pages() int { return v.pages.Pages() }
 
-// Opened is the document whose pages show, as the view opened it:
-// its path and the column it was laid out at; zero while no document's
-// pages show.
+// Opened is the document whose pages show, as the view opened it;
+// zero while no document's pages show.
 func (v *View) Opened() dochelper.Opening {
 	if !v.paged() {
 		return dochelper.Opening{}
 	}
-	return dochelper.Opening{Path: v.shownPath, Column: v.pages.doc.column}
+	return dochelper.Opening{Path: v.shownPath}
 }
 
 // PageDrawn reports whether page (from zero) of the document shown
@@ -529,11 +524,8 @@ func (v *View) guessedType() string {
 // request is what loading what the view shows asks for.
 func (v *View) request() Request {
 	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
-	if v.cfg.Pages {
-		r.Column = int(math.Round(float64(v.boxes.image.X) / v.cfg.Scale()))
-	}
 	if v.mail != nil && v.boxes.text.X > 0 {
-		r.Message = MessageLayout{Look: htmlview.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.doc.Viewport(v.boxes.text.X)}
+		r.Message = MessageLayout{Look: htmlwidget.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.doc.Viewport(v.boxes.text.X)}
 	}
 	return r
 }
@@ -1071,18 +1063,6 @@ func (v *View) discard(c Content, path string) {
 			render.Retire(free)
 		}
 	}
-}
-
-// openPagesAttachment shows the file the document whose pages show
-// carries at path, as client hands it over, through openAttachment,
-// named as the document names it and said over its pages.
-func (v *View) openPagesAttachment(client *dochelper.Client, path string) {
-	name, err := dochelper.AttachmentName(path)
-	if err != nil {
-		attachmentFailed(path, v.path, err, v.pages.say)
-		return
-	}
-	v.openAttachment(name, func() ([]byte, error) { return client.Attachment(path) }, v.pages.say)
 }
 
 // openAttachment shows the file named name that what shows carries, as

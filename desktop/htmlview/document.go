@@ -127,7 +127,7 @@ func (d *Document) layout(ctx context.Context) error {
 			return err
 		}
 	}
-	d.drop()
+	d.Drop()
 	return d.measure()
 }
 
@@ -276,7 +276,11 @@ func (d *Document) Fit(at Viewport) error {
 	return d.layout(context.Background())
 }
 
-func (d *Document) drop() { clear(d.tiles) }
+// Drop lets go of every tile drawn of the document.
+func (d *Document) Drop() { clear(d.tiles) }
+
+// Tiles is how many tiles of the document are held drawn.
+func (d *Document) Tiles() int { return len(d.tiles) }
 
 // tileSpan is the first and last tile device rows [from, to) of the
 // document lie in.
@@ -310,6 +314,25 @@ func (d *Document) Tile(k int) (*image.RGBA, error) {
 		d.tiles[k] = img
 	}
 	return &image.RGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}, nil
+}
+
+// Draw draws device rows [from, to) of the document tile by tile
+// through draw, which is given each tile and the device row its top
+// lies at, and lets go of the tiles far from those rows. A tile that
+// does not draw is left out, its error joined to those returned.
+func (d *Document) Draw(from, to int, draw func(tile *image.RGBA, top int)) error {
+	first, last := tileSpan(from, to)
+	var errs []error
+	for k := first; k <= last; k++ {
+		img, err := d.Tile(k)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		draw(img, k*tileRows)
+	}
+	d.keep(first, last)
+	return errors.Join(errs...)
 }
 
 // draw paints the region of tile k's image from the page scrolled to it.

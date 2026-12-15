@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 )
 
 // askedFiles hands out Geist for every family and notes which families
@@ -24,7 +25,7 @@ func (a *askedFiles) Family(name string) ([][]byte, error) {
 	a.mu.Lock()
 	a.families = append(a.families, name)
 	a.mu.Unlock()
-	return geist{}.Family(family)
+	return htmlviewtest.Geist{}.Family(htmlviewtest.Family)
 }
 
 func (a *askedFiles) Fallback(rune) ([]byte, error) { return nil, nil }

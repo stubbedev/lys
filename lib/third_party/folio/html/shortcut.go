@@ -102,7 +102,7 @@ func linkDocument(name, target string) (*Document, error) {
 	if title == "" {
 		title = target
 	}
-	page := []byte(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>` + xhtml.EscapeString(title) + `</title></head><body><div style="` + mailBox + `">` +
+	page := []byte(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>` + xhtml.EscapeString(title) + `</title></head><body><div style="` + composedBox + `">` +
 		`<div style="font-size:17px;font-weight:bold;margin-bottom:6px">` + xhtml.EscapeString(title) + `</div>` +
 		`<a href="` + xhtml.EscapeString(target) + `">` + xhtml.EscapeString(target) + `</a></div></body></html>`)
 	item := Item{Path: htmlPath, Type: "text/html", Linear: true}

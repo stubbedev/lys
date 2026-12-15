@@ -12,7 +12,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -185,11 +186,11 @@ func newReader(t *testing.T, zone *time.Location, langs []i18n.LangID) *Reader {
 	return r
 }
 
-// A Reader shows a document's times in its time zone: a message sent
-// at 09:30 +0100 reads 13:30 to a reader five hours east of UTC.
+// A Reader shows a document's times in its time zone: an event at
+// 09:30 +0100 reads 13:30 to a reader five hours east of UTC.
 func TestAReaderShowsTimesInItsZone(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "menu.eml")
-	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "work.ics")
+	if err := os.WriteFile(path, icstest.Sample(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.FixedZone("UTC+5", 5*60*60), nil)
@@ -206,16 +207,16 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 		said.WriteString(lineText(l) + "\n")
 	}
 	if !strings.Contains(said.String(), " 1:30 PM") || strings.Contains(said.String(), "9:30 AM") {
-		t.Errorf("the message reads %q, want its date at 1:30 PM", said.String())
+		t.Errorf("the calendar reads %q, want its meeting at 1:30 PM", said.String())
 	}
 }
 
 // A Reader with the Options of a language says what a document composes
-// in it: a message's header labels and date in German; of no language,
-// in English.
+// in it: a calendar's labels and dates in German; of no language, in
+// English.
 func TestAReaderSpeaksItsLanguage(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "menu.eml")
-	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "work.ics")
+	if err := os.WriteFile(path, icstest.Sample(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, []i18n.LangID{i18n.MustLangID("de")})
@@ -231,47 +232,17 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 	for _, l := range text.Lines {
 		said.WriteString(lineText(l) + "\n")
 	}
-	for _, want := range []string{"Von:", "Betreff:", "Datum: Montag, 02.03.2026, 08:30", "menu.pdf (1,2 kB)"} {
+	for _, want := range []string{"Wann:", "Ort:", "Montag, 02.03.2026, 08:30"} {
 		if !strings.Contains(said.String(), want) {
-			t.Errorf("the message reads %q, want %q in it", said.String(), want)
+			t.Errorf("the calendar reads %q, want %q in it", said.String(), want)
 		}
 	}
-	if strings.Contains(said.String(), "From:") {
-		t.Errorf("the message reads %q, in English", said.String())
+	if strings.Contains(said.String(), "When:") {
+		t.Errorf("the calendar reads %q, in English", said.String())
 	}
 	english, err := Options(time.UTC, nil)
-	if err != nil || english.Words.Label(html.LabelFrom) != "From:" {
-		t.Errorf("of no language, the sender is labelled %q, %v, want English", english.Words.Label(html.LabelFrom), err)
-	}
-}
-
-// A Reader's links lead to the files a document carries, which it hands
-// over by the link's path; a path naming none fails.
-func TestAReaderHandsOverAnAttachment(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notes.eml")
-	if err := os.WriteFile(path, mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r := newReader(t, time.UTC, nil)
-	if _, err := r.Open(dochelper.Opening{Path: path}, reading); err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	links, err := r.Links(0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var to string
-	for _, l := range links {
-		if l.Attachment != "" {
-			to = l.Attachment
-		}
-	}
-	if data, err := r.Attachment(to); err != nil || string(data) != "Attached notes" {
-		t.Fatalf("the attachment at %q of %+v holds %q, %v", to, links, data, err)
-	}
-	if _, err := r.Attachment("mail/9/other.txt"); err == nil {
-		t.Error("a path naming no attachment was handed over")
+	if err != nil || english.Words.Label(html.LabelWhen) != "When:" {
+		t.Errorf("of no language, an event's time is labelled %q, %v, want English", english.Words.Label(html.LabelWhen), err)
 	}
 }
 
@@ -317,27 +288,22 @@ func TestAnIWorkDocumentSaysHowItsPagesMakeItUp(t *testing.T) {
 	}
 }
 
-func TestAReaderOpeningAMessageShowsItsHeadingOverItsBody(t *testing.T) {
+// A Reader refuses a message as unsupported, which a reader shows as
+// lys-mail does rather than as pages, and goes on to open a document.
+func TestAReaderRefusesAMessage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "menu.eml")
-	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+	if err := os.WriteFile(path, bodytest.Sample(nil), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(t, time.UTC, nil)
-	if _, err := r.Open(dochelper.Opening{Path: path}, reading); err != nil {
-		t.Fatal(err)
+	if _, err := r.Open(dochelper.Opening{Path: path}, reading); !errors.Is(err, dochelper.ErrUnsupported) {
+		t.Fatalf("opening a message = %v, want ErrUnsupported", err)
 	}
-	text, err := r.Text(0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var said strings.Builder
-	for _, l := range text.Lines {
-		said.WriteString(lineText(l) + "\n")
+	info, err := r.Open(dochelper.Opening{Path: filepath.Join("testdata", "jbig2.pdf")}, reading)
+	if err != nil || info.Pages() != 3 {
+		t.Errorf("after the message, opening jbig2.pdf = %+v, %v, want 3 pages", info, err)
 	}
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
-	}
-	if !strings.Contains(said.String(), "Subject:") || !strings.Contains(said.String(), "the menu") {
-		t.Errorf("the message reads %q, want its Subject line and its body", said.String())
 	}
 }

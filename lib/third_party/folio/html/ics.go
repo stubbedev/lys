@@ -468,7 +468,7 @@ func calendarPage(title string, events []event, o Options) []byte {
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>` + xhtml.EscapeString(title) + `</title></head><body>`)
 	for i, ev := range events {
-		style := mailBox
+		style := composedBox
 		if i > 0 {
 			style += ";border-top:1px solid #c8c8c8;padding-top:12px;margin-top:12px"
 		}

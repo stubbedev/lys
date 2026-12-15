@@ -14,7 +14,7 @@ import (
 )
 
 // Options are what a document composes rather than reads, such as a
-// message's header labels and date, said in the first of langs the
+// calendar's labels and dates, said in the first of langs the
 // shell's catalogues have, English without one, with its times in zone;
 // the moment it is read at (html.Options.Now) is the caller's to set.
 func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
@@ -55,15 +55,10 @@ func (w words) say(id string, args ...i18n.Arg) string {
 	return i18n.Unisolated(w.l.Get(id, args...))
 }
 
-// labelMessages are the messages labelling a message's header lines, an
-// event's, a contact's and a certificate's, and naming what a
-// certificate file holds besides certificates.
+// labelMessages are the messages labelling an event's lines, a
+// contact's and a certificate's, and naming what a certificate file
+// holds besides certificates.
 var labelMessages = map[html.Label]string{
-	html.LabelFrom:        "preview-mail-from",
-	html.LabelTo:          "preview-mail-to",
-	html.LabelCc:          "preview-mail-cc",
-	html.LabelSubject:     "preview-mail-subject",
-	html.LabelDate:        "preview-mail-date",
 	html.LabelWhen:        "preview-event-when",
 	html.LabelLocation:    "preview-event-location",
 	html.LabelRepeats:     "preview-event-repeats",
@@ -130,8 +125,6 @@ func (w words) DateTime(t time.Time) string { return w.l.WeekdayDateTime(t) }
 func (w words) Date(t time.Time) string { return w.l.WeekdayDate(t) }
 
 func (w words) Time(t time.Time) string { return w.l.Time(t) }
-
-func (w words) Size(n int) string { return w.l.DecimalByteSize(uint64(max(n, 0))) }
 
 // everyMessages are the messages of each frequency an event repeats at.
 var everyMessages = map[html.Frequency]string{

@@ -452,13 +452,18 @@ func bundle(path string) bool {
 	})
 }
 
+// MessageType is an Internet message's type, a .eml file's: the helper
+// thumbnails one, and never serves its pages (ServesFile), for a reader
+// shows a message as lys-mail does, through mail/bodyview.
+const MessageType = "message/rfc822"
+
 // openedElsewhere are the types the helper reads too, for previews and
 // thumbnails, that another application opens rather than a document
 // viewer: web pages and Internet shortcuts a web browser, messages a
 // mail client, calendars a calendar, contacts an address book,
 // certificates and keys a certificate viewer.
 var openedElsewhere = []string{
-	"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard",
+	"text/html", "application/xhtml+xml", "application/x-mswinurl", MessageType, "text/calendar", "text/vcard",
 	"application/pkix-cert", "application/x-x509-ca-cert", "application/x-pkcs7-certificates", "application/pkcs7-mime",
 	"application/pkcs12", "application/pkcs10", "application/pkcs8", "application/pkcs8-encrypted",
 }
@@ -611,6 +616,13 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path))) || PictureFile(path, mimeType)
 	}
 	return false
+}
+
+// ServesFile reports whether the helper serves the pages of the file at
+// path of mimeType to a reader: every file it reads (ReadsFile) but a
+// message (MessageType), which it only thumbnails.
+func ServesFile(db *mime.Database, path, mimeType string) bool {
+	return ReadsFile(db, path, mimeType) && !db.IsA(mimeType, MessageType)
 }
 
 // desktopLink reports whether the file at path is a desktop entry of the

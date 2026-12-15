@@ -4,7 +4,8 @@
 // the document says of itself (page sizes, labels, outline), and a
 // page's text with the box of every character and its links. A font
 // file (TTF, OTF, a collection, WOFF, WOFF2) it reads as its specimen's
-// pages. It parses untrusted input with no deadline of its own, so only
+// pages. An Internet message it draws as lys-mail shows it, through
+// mail/bodyview. It parses untrusted input with no deadline of its own, so only
 // lys-docthumb links it, in a sandboxed process lys kills when it runs
 // too long or past its memory; no long-running lys process imports it.
 // Its failures are dochelper's errors.
@@ -24,6 +25,8 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 	"github.com/stubbedev/lys/lib/third_party/folio/svg"
 	"github.com/stubbedev/lys/lib/woff2"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/bodyview"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )
@@ -50,9 +53,17 @@ type Document struct {
 // Open opens the document at path, whatever its format, what it
 // composes rather than reads as o says (Options): a file folio does not
 // read is ErrUnsupported, one it cannot make sense of ErrDamaged, and
-// one that needs a password ErrEncrypted.
+// one that needs a password ErrEncrypted. A message is ErrUnsupported:
+// it is drawn as lys-mail shows it (MessageThumbnail), never as pages.
 func Open(path string, o html.Options) (_ *Document, err error) {
 	defer recovered(&err, "opening "+path)
+	message, err := IsMessage(path)
+	if err != nil {
+		return nil, classify("opening "+path, err)
+	}
+	if message {
+		return nil, fmt.Errorf("%w: opening %s: a message is drawn as lys-mail shows it, not as pages", dochelper.ErrUnsupported, path)
+	}
 	d, err := doc.Open(path, o)
 	if err != nil {
 		return nil, classify("opening "+path, err)
@@ -143,10 +154,11 @@ func (d *Document) Close() error {
 	return nil
 }
 
-// failures are folio's errors by the dochelper error each one is.
+// failures are the errors of folio and of a message's showing by the
+// dochelper error each one is.
 var failures = []struct {
-	folio error
-	is    error
+	from error
+	is   error
 }{
 	{pdf.ErrPassword, dochelper.ErrEncrypted},
 	{pdf.ErrInvalid, dochelper.ErrDamaged},
@@ -160,13 +172,16 @@ var failures = []struct {
 	{svg.ErrUnsupported, dochelper.ErrUnsupported},
 	{woff2.ErrMalformed, dochelper.ErrDamaged},
 	{woff2.ErrUnsupported, dochelper.ErrUnsupported},
+	{body.ErrTooLarge, dochelper.ErrTooLarge},
+	{body.ErrDamaged, dochelper.ErrDamaged},
+	{bodyview.ErrPanicked, dochelper.ErrDamaged},
 }
 
 // classify is err from doing what, as the dochelper error it is when it
-// is one of folio's.
+// is one of failures.
 func classify(what string, err error) error {
 	for _, f := range failures {
-		if errors.Is(err, f.folio) {
+		if errors.Is(err, f.from) {
 			return fmt.Errorf("%w: %s: %w", f.is, what, err)
 		}
 	}

@@ -321,13 +321,5 @@ func (s *specimen) Text(page int) (_ dochelper.Text, err error) {
 // Links are none: a specimen leads nowhere.
 func (s *specimen) Links(int) ([]dochelper.Link, error) { return nil, nil }
 
-// Attachment fails: a specimen carries no file.
-func (s *specimen) Attachment(path string) ([]byte, error) {
-	return nil, fmt.Errorf("docrender: the specimen of %s carries no attachment %s", s.path, path)
-}
-
-// reflow leaves the specimen on its pages: it does not reflow.
-func (s *specimen) reflow(int) error { return nil }
-
 // Close lets the specimen go.
 func (s *specimen) Close() error { return nil }

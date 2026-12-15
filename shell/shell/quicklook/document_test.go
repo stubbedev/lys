@@ -4,22 +4,25 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -259,28 +262,20 @@ func TestQuicklookFindsInADocument(t *testing.T) {
 // the message, titled with its name again, and only a second Escape
 // closes Quick Look.
 func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
-	h := documentHarness(t)
-	eml := h.write("notes.eml", mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	h := newHarness(t, options{pages: true, fonts: htmlview.DesktopFonts(config.DefaultsGeneral, log.New(&logtest.Log{}, "", 0))})
+	eml := h.write("notes.eml", bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
 	w := h.open(eml)
 	d := drawn(t, w, treetest.DrawRaster)
 	h.settle(d)
-	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), h.q.View().Opened(), dochelper.RequestTimeout, time.Now)
-	defer c.Close()
-	info, err := c.Info()
-	if err != nil {
-		t.Fatal(err)
+	if got := h.q.View().Renderer(); got != preview.Message {
+		t.Fatalf("the message shows as %v, want %v", got, preview.Message)
 	}
-	links, err := c.Links(0)
-	if err != nil {
-		t.Fatal(err)
+	buttons := treetest.WithClass(w.cfg.Root, "preview-attachment")
+	if len(buttons) != 1 {
+		t.Fatalf("the message lists %d attachments, want 1", len(buttons))
 	}
-	i := slices.IndexFunc(links, func(l dochelper.Link) bool { return l.Attachment != "" })
-	if i < 0 {
-		t.Fatalf("the message links %+v, want its attachment", links)
-	}
-	slot := treetest.WithClass(w.cfg.Root, "preview-page")[0].(widget.Boundser)
-	b, box, size := slot.Bounds(), links[i].Box, info.Sizes[0]
-	at := widget.Point{X: b.X + int((box.X0+box.X1)/2*float64(b.W)/size.W), Y: b.Y + int((box.Y0+box.Y1)/2*float64(b.H)/size.H)}
+	b := buttons[0].(widget.Boundser).Bounds()
+	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	w.router.Move(at)
 	w.router.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
 	w.router.Release(widget.BTNLeft, at, widget.NoInputTime)

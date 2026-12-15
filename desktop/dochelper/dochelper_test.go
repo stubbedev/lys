@@ -214,7 +214,7 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
-	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard", "application/pkix-cert", "application/pkcs12"} {
+	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", MessageType, "text/calendar", "text/vcard", "application/pkix-cert", "application/pkcs12"} {
 		if !Reads(db, elsewhere) {
 			t.Errorf("the web page, message, calendar or contacts type %s is not the helper's", elsewhere)
 		}
@@ -273,6 +273,28 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 	} {
 		if got := ReadsFile(db, c.path, c.mimeType); got != c.want {
 			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)
+		}
+	}
+}
+
+// The helper serves the pages of every file it reads but a message,
+// which it only thumbnails; a file it does not read it serves neither.
+func TestTheHelperServesThePagesOfWhatItReadsButAMessage(t *testing.T) {
+	db := mime.Load([]string{t.TempDir()})
+	for _, c := range []struct {
+		path, mimeType string
+		reads, serves  bool
+	}{
+		{"paper.pdf", "application/pdf", true, true},
+		{"page.html", "text/html", true, true},
+		{"note.eml", MessageType, true, false},
+		{"notes.txt", "text/plain", false, false},
+	} {
+		if got := ReadsFile(db, c.path, c.mimeType); got != c.reads {
+			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.reads)
+		}
+		if got := ServesFile(db, c.path, c.mimeType); got != c.serves {
+			t.Errorf("ServesFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.serves)
 		}
 	}
 }

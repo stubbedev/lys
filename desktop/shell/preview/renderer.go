@@ -113,7 +113,7 @@ func RendererFor(db *mime.Database, mimeType string) Renderer {
 		return Archive
 	case slices.ContainsFunc(fontTypes, func(t string) bool { return db.IsA(mimeType, t) }):
 		return Font
-	case db.IsA(mimeType, messageType):
+	case db.IsA(mimeType, dochelper.MessageType):
 		return Message
 	case db.IsA(mimeType, mime.PlainText):
 		return Text

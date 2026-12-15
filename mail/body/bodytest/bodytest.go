@@ -1,5 +1,5 @@
-// Package mailtest writes Internet messages (.eml files) for tests.
-package mailtest
+// Package bodytest writes Internet messages (.eml files) for tests.
+package bodytest
 
 import (
 	"encoding/base64"

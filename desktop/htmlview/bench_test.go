@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 )
 
 func newsletter() []byte {
@@ -19,7 +21,7 @@ func newsletter() []byte {
 
 func BenchmarkOpenToFirstTile(b *testing.B) {
 	src := Source{HTML: newsletter(), Look: darkTheme}
-	fonts := NewFonts(geist{}, geistDesktop, nil)
+	fonts := NewFonts(htmlviewtest.Geist{}, geistDesktop, nil)
 	for b.Loop() {
 		d, err := Prepare(context.Background(), src, fonts, Viewport{Width: 700, DPR: 2})
 		if err != nil {
@@ -32,7 +34,7 @@ func BenchmarkOpenToFirstTile(b *testing.B) {
 }
 
 func BenchmarkReflowToANewWidth(b *testing.B) {
-	d, err := Prepare(context.Background(), Source{HTML: newsletter(), Look: darkTheme}, NewFonts(geist{}, geistDesktop, nil), Viewport{Width: 700, DPR: 2})
+	d, err := Prepare(context.Background(), Source{HTML: newsletter(), Look: darkTheme}, NewFonts(htmlviewtest.Geist{}, geistDesktop, nil), Viewport{Width: 700, DPR: 2})
 	if err != nil {
 		b.Fatal(err)
 	}

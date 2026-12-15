@@ -289,7 +289,7 @@ func certificatesPage(items []certItem, o Options) []byte {
 	}
 	b.WriteString(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>` + xhtml.EscapeString(title) + `</title></head><body>`)
 	for i, it := range items {
-		style := mailBox
+		style := composedBox
 		if i > 0 {
 			style += ";border-top:1px solid #c8c8c8;padding-top:12px;margin-top:12px"
 		}

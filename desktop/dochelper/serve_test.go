@@ -147,24 +147,7 @@ func (f *fake) Links(page int) ([]Link, error) {
 	if page != pagePlain {
 		return nil, nil
 	}
-	return []Link{{Box: Box{0, 0, 50, 10}, Page: pageLeft}, {Box: Box{0, 50, 50, 60}, Page: -1, URI: "https://example.org/"}, {Box: Box{0, 70, 50, 80}, Page: -1, Attachment: notesPath}}, nil
-}
-
-// notesPath is the fake document's one attachment, which says notes,
-// and hugePath one past MaxAttachment bytes.
-const (
-	notesPath = "files/notes.txt"
-	hugePath  = "files/huge.bin"
-)
-
-func (f *fake) Attachment(path string) ([]byte, error) {
-	switch path {
-	case notesPath:
-		return []byte("notes"), nil
-	case hugePath:
-		return make([]byte, MaxAttachment+1), nil
-	}
-	return nil, fmt.Errorf("fake helper: no attachment at %s", path)
+	return []Link{{Box: Box{0, 0, 50, 10}, Page: pageLeft}, {Box: Box{0, 50, 50, 60}, Page: -1, URI: "https://example.org/"}}, nil
 }
 
 func (f *fake) Close() error { return nil }
@@ -245,7 +228,7 @@ func TestServingRoundTripsEveryMessage(t *testing.T) {
 		t.Errorf("page 3 says %+v, %v", text, err)
 	}
 	var links []Link
-	if err := readJSON(kindLinks, bodies[3], &links); err != nil || validateLinks(links, fakePages) != nil || len(links) != 3 || links[2].Attachment != notesPath {
+	if err := readJSON(kindLinks, bodies[3], &links); err != nil || validateLinks(links, fakePages) != nil || len(links) != 2 || links[1].URI != "https://example.org/" {
 		t.Errorf("page 1 leads %+v, %v", links, err)
 	}
 	if err := readFailure(bodies[4]); err == nil || !strings.Contains(err.Error(), "not one of") {
@@ -367,13 +350,13 @@ func TestAMalformedReplyIsRefused(t *testing.T) {
 		"labels":        {Sizes: []Size{{1, 1}}, Labels: []string{"a", "b"}},
 		"an outline":    {Sizes: []Size{{1, 1}}, Outline: []Outline{{Title: "x", Page: 1}}},
 		"a deep one":    {Sizes: []Size{{1, 1}}, Outline: deep},
-		"a layout":      {Sizes: []Size{{1, 1}}, Layout: Reflow + 1},
+		"a layout":      {Sizes: []Size{{1, 1}}, Layout: Slides + 1},
 	} {
 		if err := info.validate(); !errors.Is(err, errProtocol) {
 			t.Errorf("%s: %v, want errProtocol", name, err)
 		}
 	}
-	for _, l := range []Layout{Paged, Sheets, Slides, Reflow} {
+	for _, l := range []Layout{Paged, Sheets, Slides} {
 		if err := (Info{Sizes: []Size{{1, 1}}, Layout: l}).validate(); err != nil {
 			t.Errorf("layout %d: %v", l, err)
 		}
@@ -386,15 +369,6 @@ func TestAMalformedReplyIsRefused(t *testing.T) {
 		{Page: 1, URI: "x"},
 		{Page: 5},
 		{Page: -2, URI: "x"},
-		{Page: 1, Attachment: "a"},
-		{Page: -1, URI: "x", Attachment: "a"},
-		{Page: -1, Attachment: "../a"},
-		{Page: -1, Attachment: "/a"},
-		{Page: -1, Attachment: "a/./b"},
-		{Page: -1, Attachment: "."},
-		{Page: -1, Attachment: "a\\b"},
-		{Page: -1, Attachment: "a\x00"},
-		{Page: -1, Attachment: strings.Repeat("a", maxAttachmentPath+1)},
 	} {
 		if err := validateLinks([]Link{l}, 2); !errors.Is(err, errProtocol) {
 			t.Errorf("link %+v = %v, want errProtocol", l, err)
@@ -526,28 +500,6 @@ func fakeClient(t *testing.T, timeout time.Duration) (*Client, string) {
 
 func plainTile(page int) Tile { return Tile{Page: page, Scale: 1, Rect: image.Rect(0, 0, 10, 10)} }
 
-// A client hands over the file the document carries at a link's path,
-// and the helper goes on serving after a path that names none, or one
-// past MaxAttachment bytes; a path that is no attachment's is refused
-// before it is asked for.
-func TestAClientHandsOverAnAttachment(t *testing.T) {
-	c, _ := fakeClient(t, RequestTimeout)
-	if data, err := c.Attachment(notesPath); err != nil || string(data) != "notes" {
-		t.Fatalf("the attachment holds %q, %v, want notes", data, err)
-	}
-	for _, path := range []string{"files/missing", hugePath} {
-		if _, err := c.Attachment(path); err == nil {
-			t.Errorf("the attachment %s was handed over", path)
-		}
-	}
-	if _, err := c.Attachment("../notes.txt"); err == nil || !strings.Contains(err.Error(), "no attachment's path") {
-		t.Errorf("a path out of the document = %v, want refused", err)
-	}
-	if text, err := c.Text(pagePlain); err != nil || len(text.Lines) != 1 {
-		t.Errorf("after the failed attachments the page says %+v, %v", text, err)
-	}
-}
-
 // A client starts its helper on the first request, reads the document
 // through it, and once closed has it exit and refuses what follows.
 func TestAClientReadsTheDocumentThroughItsHelper(t *testing.T) {
@@ -570,7 +522,7 @@ func TestAClientReadsTheDocumentThroughItsHelper(t *testing.T) {
 	if text, err := c.Text(1); err != nil || len(text.Lines) != 1 {
 		t.Errorf("page 2 says %+v, %v", text, err)
 	}
-	if links, err := c.Links(pagePlain); err != nil || len(links) != 3 || links[0].Page != pageLeft || links[2].Attachment != notesPath {
+	if links, err := c.Links(pagePlain); err != nil || len(links) != 2 || links[0].Page != pageLeft || links[1].URI != "https://example.org/" {
 		t.Errorf("page 1 leads %+v, %v", links, err)
 	}
 	if _, err := c.Text(fakePages); err == nil {

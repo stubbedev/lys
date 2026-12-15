@@ -13,14 +13,12 @@ import (
 // the one o names, read at the moment now, and says what it holds, before any of the
 // others; Render draws a
 // tile CheckTile allowed (a tile drawn in part is returned with the
-// error saying what was left out); Text and Links read a page of it;
-// Attachment reads a file it carries, which a Link names.
+// error saying what was left out); Text and Links read a page of it.
 type Handler interface {
 	Open(o Opening, now time.Time) (Info, error)
 	Render(t Tile) (*image.RGBA, error)
 	Text(page int) (Text, error)
 	Links(page int) ([]Link, error)
-	Attachment(path string) ([]byte, error)
 	Close() error
 }
 
@@ -81,9 +79,6 @@ func (s *server) answer(k kind, body []byte) error {
 		if req.Now.IsZero() {
 			return s.fail(fmt.Errorf("%s: an open request of no moment", Program))
 		}
-		if req.Column < 0 {
-			return s.fail(fmt.Errorf("%s: an open request for a column %d wide", Program, req.Column))
-		}
 		info, err := s.h.Open(req.Opening, req.Now)
 		if err == nil {
 			err = info.validate()
@@ -119,12 +114,6 @@ func (s *server) answer(k kind, body []byte) error {
 			return s.fail(err)
 		}
 		return writeJSON(s.w, k, links)
-	case kindAttachment:
-		var req attachmentRequest
-		if err := readJSON(k, body, &req); err != nil {
-			return err
-		}
-		return s.attachment(req.Path)
 	case kindClose:
 		if len(body) != 0 {
 			return fmt.Errorf("%w: a close request of %d bytes", errProtocol, len(body))
@@ -145,21 +134,6 @@ func (s *server) page(k kind, body []byte) (int, error) {
 		return -1, s.fail(err)
 	}
 	return req.Page, nil
-}
-
-// attachment answers an attachment request for the file at path.
-func (s *server) attachment(path string) error {
-	if _, err := AttachmentName(path); err != nil {
-		return s.fail(err)
-	}
-	data, err := s.h.Attachment(path)
-	if err != nil {
-		return s.fail(err)
-	}
-	if len(data) > MaxAttachment {
-		return s.fail(fmt.Errorf("%s: the attachment %s of %d bytes is over %d", Program, path, len(data), MaxAttachment))
-	}
-	return writeFrame(s.w, kindAttachment, data)
 }
 
 // render answers a render request for t.

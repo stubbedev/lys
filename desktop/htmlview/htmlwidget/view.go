@@ -1,12 +1,17 @@
-package htmlview
+// Package htmlwidget shows an htmlview Document in place as a widget,
+// in the desktop's look.
+package htmlwidget
 
 import (
+	"image"
 	"log"
 	"math"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"recursiveai.org/go/onerender"
+
+	"github.com/stubbedev/lys/desktop/htmlview"
 )
 
 // dragSlop is how far, in logical pixels, a press moves before it is a
@@ -36,7 +41,7 @@ type Config struct {
 type View struct {
 	*widget.DrawingArea
 	cfg    Config
-	doc    *Document
+	doc    *htmlview.Document
 	device float64
 	hover  widget.Point
 	press  widget.Point
@@ -52,22 +57,22 @@ func New(cfg Config) *View {
 
 // Show puts doc in the view, nil for none, and lets go of the tiles
 // drawn of the document it showed.
-func (v *View) Show(doc *Document) {
+func (v *View) Show(doc *htmlview.Document) {
 	if v.doc != nil && v.doc != doc {
-		v.doc.drop()
+		v.doc.Drop()
 	}
 	v.doc = doc
 	v.InvalidateLayout()
 }
 
 // Document is the document shown, nil for none.
-func (v *View) Document() *Document { return v.doc }
+func (v *View) Document() *htmlview.Document { return v.doc }
 
 // Viewport is what a document laid out for width logical pixels of the
 // view, at its current device scale, is laid out at.
-func (v *View) Viewport(width int) Viewport {
+func (v *View) Viewport(width int) htmlview.Viewport {
 	scale := v.cfg.Scale()
-	return Viewport{Width: float64(width) / scale, DPR: scale * v.device}
+	return htmlview.Viewport{Width: float64(width) / scale, DPR: scale * v.device}
 }
 
 func (v *View) fit(width int) {
@@ -75,7 +80,7 @@ func (v *View) fit(width int) {
 		return
 	}
 	if err := v.doc.Fit(v.Viewport(width)); err != nil {
-		v.cfg.Log.Printf("htmlview: %v", err)
+		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 }
 
@@ -121,16 +126,9 @@ func (v *View) Paint(cv *render.Canvas) {
 	if to <= from {
 		return
 	}
-	first, last := tileSpan(from, to)
-	for k := first; k <= last; k++ {
-		img, err := v.doc.Tile(k)
-		if err != nil {
-			v.cfg.Log.Printf("htmlview: %v", err)
-			continue
-		}
-		cv.DrawImageDevice(img, at.X, at.Y+k*tileRows)
+	if err := v.doc.Draw(from, to, func(tile *image.RGBA, top int) { cv.DrawImageDevice(tile, at.X, at.Y+top) }); err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
-	v.doc.keep(first, last)
 }
 
 // local is p, in root coordinates, as a document point in CSS px.
@@ -145,7 +143,7 @@ func (v *View) pointer(action onerender.PointerAction, p widget.Point) {
 	}
 	x, y := v.local(p)
 	if err := v.doc.Pointer(action, x, y); err != nil {
-		v.cfg.Log.Printf("htmlview: %v", err)
+		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 	v.Invalidate()
 }

@@ -75,33 +75,6 @@ func formatOf(d doc.Document) format {
 
 func noLabels() []string { return nil }
 
-// reflowStrip is the most CSS pixels of a reflowed column one page
-// holds: at twice the scale, a strip stays within a tile of
-// dochelper.MaxSize.
-const reflowStrip = 1024
-
-// reflows reports a book of kind laid out to the reader's width rather
-// than on pages of its own: a message.
-func reflows(kind html.Kind) bool { return kind == html.KindMail }
-
-// reflow lays a document that reflows out as one column column CSS
-// pixels wide, its pages back-to-back stretches of it (dochelper.Reflow);
-// any other document keeps its pages. What of it cannot be laid out
-// (a picture that does not decode) is left out, as when it is laid out
-// on its own pages; one that lays out to no page at all fails.
-func (d *Document) reflow(column int) error {
-	u, ok := d.d.Underlying().(*html.Document)
-	if !ok || !reflows(u.Kind()) {
-		return nil
-	}
-	n, err := u.Layout(&html.LayoutOptions{Width: float32(column), Height: reflowStrip, Continuous: true})
-	if n == 0 {
-		return classify(fmt.Sprintf("laying %s out %d wide", d.path, column), errors.Join(errors.New("no page"), err))
-	}
-	d.format.layout = dochelper.Reflow
-	return nil
-}
-
 // layoutOf is how the pages of a book of kind make it up: a
 // workbook's are its sheets, a presentation's its slides.
 func layoutOf(kind html.Kind) dochelper.Layout {
@@ -235,25 +208,11 @@ func (d *Document) Links(i int) (_ []dochelper.Link, err error) {
 		case !ok:
 		case l.URI != "":
 			links = append(links, dochelper.Link{Box: bx, Page: -1, URI: l.URI})
-		case l.Attachment != "":
-			links = append(links, dochelper.Link{Box: bx, Page: -1, Attachment: l.Attachment})
 		case l.Page >= 0 && l.Page < n:
 			links = append(links, dochelper.Link{Box: bx, Page: l.Page})
 		}
 	}
 	return links, nil
-}
-
-// Attachment is the file the document carries at path, which a link of
-// it names.
-func (d *Document) Attachment(path string) (_ []byte, err error) {
-	what := "reading the attachment " + path + " of " + d.path
-	defer recovered(&err, what)
-	b, err := d.d.Attachment(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
-	}
-	return b, nil
 }
 
 // opened is what a Reader serves the pages of: a document, or a font
@@ -263,8 +222,6 @@ type opened interface {
 	RenderTile(t dochelper.Tile) (*image.RGBA, error)
 	Text(page int) (dochelper.Text, error)
 	Links(page int) ([]dochelper.Link, error)
-	Attachment(path string) ([]byte, error)
-	reflow(column int) error
 	Close() error
 }
 
@@ -297,8 +254,7 @@ func NewReader(zone *time.Location, langs []i18n.LangID) (*Reader, error) {
 var _ dochelper.Handler = (*Reader)(nil)
 
 // Open opens the document o names, read at the moment now, and is
-// what it holds: one that reflows laid out as one column at o's
-// column, given one.
+// what it holds.
 func (r *Reader) Open(o dochelper.Opening, now time.Time) (dochelper.Info, error) {
 	path := o.Path
 	if r.d != nil {
@@ -307,11 +263,6 @@ func (r *Reader) Open(o dochelper.Opening, now time.Time) (dochelper.Info, error
 	d, err := r.open(o, now)
 	if err != nil {
 		return dochelper.Info{}, err
-	}
-	if o.Column > 0 {
-		if err := d.reflow(o.Column); err != nil {
-			return dochelper.Info{}, errors.Join(err, d.Close())
-		}
 	}
 	info, err := d.Info()
 	if err != nil {
@@ -340,9 +291,6 @@ func (r *Reader) Text(page int) (dochelper.Text, error) { return r.d.Text(page) 
 
 // Links are where a page leads.
 func (r *Reader) Links(page int) ([]dochelper.Link, error) { return r.d.Links(page) }
-
-// Attachment is the file the document carries at path.
-func (r *Reader) Attachment(path string) ([]byte, error) { return r.d.Attachment(path) }
 
 // Close closes the document.
 func (r *Reader) Close() error {

@@ -18,10 +18,10 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 
+	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
@@ -96,7 +96,7 @@ func readingAccounts(t *testing.T) (*fakeMail, *harness) {
 }
 
 func readingMessages(f *fakeMail) *fakeMail {
-	sample := string(mailtest.Sample(pngOf(4, 4)))
+	sample := string(bodytest.Sample(pngOf(4, 4)))
 	f.shown[3] = shownMail{raw: sample, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
 	f.shown[5] = shownMail{raw: sample}
 	return f

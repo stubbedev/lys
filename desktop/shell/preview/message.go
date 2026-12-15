@@ -12,17 +12,14 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 )
-
-// messageType is a message file's type, which a view shows as lys-mail
-// shows the messages it holds.
-const messageType = "message/rfc822"
 
 // messageView shows a message: laid out in doc, scrolled in page, the
 // attachments it carries listed in files under it, and notice saying
 // one that would not open, until the next message shows.
 type messageView struct {
-	doc    *htmlview.View
+	doc    *htmlwidget.View
 	page   *widget.Scroll
 	files  *widget.Box
 	notice *widget.Label
@@ -35,7 +32,7 @@ func newMessageView(font render.Font, scale func() float64, openURI func(string)
 	if openURI == nil {
 		openURI = func(href string) { log.Printf("preview: a message's link %q leads nowhere here", href) }
 	}
-	m := &messageView{doc: htmlview.New(htmlview.Config{Scale: scale, OnLink: openURI, Log: log.Default()})}
+	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Log: log.Default()})}
 	m.page = widget.NewScroll(m.doc)
 	m.page.VerticalOnly, m.page.FillY = true, true
 	m.page.AddClass("preview-message-page")
@@ -64,11 +61,10 @@ func (m *messageView) clear() {
 }
 
 // loadMessage lays out the message file of a request that names a
-// viewport, through src.Fonts; ok is false for any other file, and for
-// a host without fonts or a view at no scale, whose message files show
-// as other documents do.
+// viewport, through src.Fonts, as lys-mail shows the messages it holds;
+// ok is false in a host without fonts and in a view at no scale.
 func loadMessage(ctx context.Context, src Sources, req Request, info Info) (Content, bool) {
-	if !src.MIME.IsA(info.Type, messageType) || src.Fonts == nil || !req.Message.laid() {
+	if src.Fonts == nil || !req.Message.laid() {
 		return Content{}, false
 	}
 	f, err := os.Open(req.Path)
@@ -83,6 +79,10 @@ func loadMessage(ctx context.Context, src Sources, req Request, info Info) (Cont
 	return Content{info: info, renderer: Message, message: msg}, true
 }
 
+// loadMessageOr is the message file laid out, else, in a host without
+// fonts or a view at no scale, its thumbnail, which lys-docthumb draws
+// as lys-mail shows it too, else its icon. A message never shows as
+// pages (dochelper.ServesFile).
 func loadMessageOr(ctx context.Context, src Sources, req Request, info Info) Content {
 	if c, ok := loadMessage(ctx, src, req, info); ok {
 		return c

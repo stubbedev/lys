@@ -9,12 +9,14 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/body/bodytest"
 	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -44,23 +46,30 @@ func TestAMessageFileShowsLaidOutAsLysMailShowsMail(t *testing.T) {
 	}
 }
 
-func TestAMessageFileShowsAsAnyDocumentWithoutFontsOrAScale(t *testing.T) {
+// A message file in a host without fonts, or in a view at no scale,
+// shows its thumbnail, which lys-docthumb draws as lys-mail shows it,
+// else its icon; never pages from the helper, nor a failure.
+func TestAMessageFileShowsItsThumbnailWithoutFontsOrAScale(t *testing.T) {
 	for name, c := range map[string]struct {
 		fonts bool
 		edit  func(*Config)
 	}{
-		"no fonts": {false, nil},
-		"no scale": {true, func(c *Config) { c.Scale, c.Pages = nil, false }},
+		"no fonts": {false, func(c *Config) { c.Pages = true }},
+		"no scale": {true, func(c *Config) { c.Scale, c.Pages = nil, true }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
+			h.src.Documents = dochelper.Opener(dochelpertest.Installed(t))
 			if c.fonts {
 				h.src.Fonts = messageFonts(t)
 			}
 			v := h.view(c.edit)
 			h.show(v, writeFile(t, filepath.Join(t.TempDir(), "digest.eml"), []byte(emlMessage)))
-			if got := v.Renderer(); got == Message || got == Failed {
-				t.Errorf("the message file shows as %v, want it shown as other documents", got)
+			if got := v.Renderer(); got != Icon {
+				t.Errorf("the message file shows as %v, want its thumbnail, else its icon", got)
+			}
+			if got := v.Opened(); got != (dochelper.Opening{}) {
+				t.Errorf("the message file opened %+v in the helper, want none", got)
 			}
 		})
 	}
@@ -71,13 +80,13 @@ func attachmentButtons(v *View) []*widget.Button {
 }
 
 // A message file lists each attachment it carries under it, by name and
-// size; one opens in its place, as an attachment of a document's pages
-// does, and Escape goes back to the message, removing its file.
+// size; one opens in its place, and Escape goes back to the message,
+// removing its file.
 func TestAMessageFilesAttachmentsListUnderItAndOpenInItsPlace(t *testing.T) {
 	h := newHarness(t)
 	h.src.Fonts = messageFonts(t)
 	v := h.view(nil)
-	eml := writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	eml := writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
 	h.show(v, eml)
 	if got := v.Renderer(); got != Message {
 		t.Fatalf("the message file shows as %v, want %v", got, Message)
@@ -113,7 +122,7 @@ func TestAMessageFileOfNoAttachmentsListsNone(t *testing.T) {
 	h := newHarness(t)
 	h.src.Fonts = messageFonts(t)
 	v := h.view(nil)
-	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("x"))))
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "notes.eml"), bodytest.Attaching("notes.txt", "text/plain", []byte("x"))))
 	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "digest.eml"), []byte(emlMessage)))
 	if v.Renderer() != Message || v.mail.files.Visible() || len(attachmentButtons(v)) != 0 {
 		t.Errorf("a message of no attachments shows %v, its row %v with %d buttons, want none", v.Renderer(), v.mail.files.Visible(), len(attachmentButtons(v)))
@@ -129,7 +138,7 @@ func TestAMessageFilesAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
 	h.src.Fonts = messageFonts(t)
 	v := h.view(nil)
 	dir := t.TempDir()
-	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	eml := writeFile(t, filepath.Join(dir, "notes.eml"), bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
 	h.show(v, eml)
 	buttons := attachmentButtons(v)
 	if len(buttons) != 1 {
@@ -142,7 +151,7 @@ func TestAMessageFilesAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
 	if v.mail.notice.Text() != want || v.Renderer() != Message || v.Path() != eml {
 		t.Fatalf("the notice reads %q over %v of %s, want %q over the message", v.mail.notice.Text(), v.Renderer(), v.Path(), want)
 	}
-	h.show(v, writeFile(t, filepath.Join(dir, "other.eml"), mailtest.Attaching("other.txt", "text/plain", []byte("x"))))
+	h.show(v, writeFile(t, filepath.Join(dir, "other.eml"), bodytest.Attaching("other.txt", "text/plain", []byte("x"))))
 	if v.mail.notice.Visible() {
 		t.Error("the notice outlived its message")
 	}
