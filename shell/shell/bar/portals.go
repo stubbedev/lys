@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
 	"github.com/stubbedev/lys/shell/service/udisks"
+	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
@@ -75,8 +76,8 @@ const printerRefresh = 3 * time.Second
 // servePortalHosts hosts the shell's halves of the portal backend on
 // the shell's session bus connection: dev.stubbe.lys.PortalDialogs1 (access,
 // account, app chooser, dynamic launcher and the wallpaper preview),
-// dev.stubbe.lys.FileChooser1 and dev.stubbe.lys.Print1 (spooling over
-// CUPS' IPP). Without a bus the portal answers those requests
+// dev.stubbe.lys.DialogQueue1 (confirmations), dev.stubbe.lys.FileChooser1
+// and dev.stubbe.lys.Print1 (spooling over CUPS' IPP). Without a bus the portal answers those requests
 // "other". The file chooser is handed to saves once it is up. The
 // returned stop ends the hosts once the loop has ended, freeing what
 // the file chooser still holds.
@@ -160,6 +161,9 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 	})
 	if _, err := portaldialogs.NewDaemon(dialogs).Export(conn); err != nil {
 		log.Printf("portal dialogs: daemon: %v", err)
+	}
+	if _, err := dialogqueue.ServeConfirm(conn, dialogs); err != nil {
+		log.Printf("dialog queue: confirm: %v", err)
 	}
 	cups := ipp.NewClient(ipp.DefaultServer())
 	printer := printdialog.New(printdialog.Deps{
