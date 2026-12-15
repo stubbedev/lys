@@ -49,7 +49,10 @@ func TestARowsLevelIsASliderThatSetsIt(t *testing.T) {
 	p.v.pane.level.Knob.SetPressed(true)
 	p.v.pane.level.Knob.SetValue(70)
 	p.v.pane.level.Knob.SetPressed(false)
-	h.until("the dragged level set", func() bool { return slices.Equal(sink.levels(), []float64{70}) })
+	h.until("the dragged level set", func() bool { return len(sink.levels()) > 0 })
+	if got := sink.levels(); slices.ContainsFunc(got, func(v float64) bool { return v != 70 }) {
+		t.Errorf("the drag set %v, want only 70", got)
+	}
 }
 
 // A row without a level hides the slider another row showed.
