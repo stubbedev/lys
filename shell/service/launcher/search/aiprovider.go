@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -23,11 +24,34 @@ type AITool struct {
 	InputSchema map[string]any
 }
 
+// AIResource is a resource an MCP server offers to a chat.
+type AIResource struct {
+	URI      string
+	Name     string
+	MimeType string
+}
+
 // AIToolSession is an open tool session for one AI chat.
 type AIToolSession interface {
 	Tools() []AITool
 	Call(ctx context.Context, name string, args json.RawMessage) (string, error)
 	Close()
+}
+
+// AIToolResourceSession is a tool session that exposes MCP resources.
+type AIToolResourceSession interface {
+	Resources() []AIResource
+	ReadResource(ctx context.Context, uri string) (string, error)
+}
+
+// AIToolRefresher is a tool session that reloads its tools and resources.
+type AIToolRefresher interface {
+	Refresh(ctx context.Context) error
+}
+
+// AIToolSessionAlive reports whether a tool session's server is still running.
+type AIToolSessionAlive interface {
+	Alive() bool
 }
 
 // AITools opens the tool session a chat calls through.
@@ -55,12 +79,17 @@ type aiProvider interface {
 	stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error)
 }
 
+type aiResourceProvider interface {
+	streamWithResources(ctx context.Context, messages []AIMessage, tools []AITool, resources []AIResource, emit func(string)) (AIMessage, error)
+}
+
 type httpAIProvider struct {
-	kind  string
-	url   string
-	model string
-	http  *http.Client
-	key   func(context.Context) (string, error)
+	kind    string
+	url     string
+	model   string
+	headers map[string]string
+	http    *http.Client
+	key     func(context.Context) (string, error)
 }
 
 const (
@@ -76,6 +105,9 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 		return nil, errors.New("no model configured")
 	}
 	address := strings.TrimSpace(cfg.URL)
+	if address == "" {
+		address = strings.TrimSpace(cfg.BaseURL)
+	}
 	switch kind {
 	case "anthropic":
 		if address == "" {
@@ -84,8 +116,11 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 		if key == nil {
 			return nil, errors.New("no Secret Service to read the API key from")
 		}
-	case "openai":
+	case "openai", "openai-compat":
 		if address == "" {
+			if kind == "openai-compat" {
+				return nil, errors.New("openai-compat needs a base URL")
+			}
 			address = "https://api.openai.com/v1"
 		}
 		if key == nil {
@@ -106,7 +141,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	switch kind {
 	case "anthropic":
 		target += "/v1/messages"
-	case "openai":
+	case "openai", "openai-compat":
 		target += "/chat/completions"
 	case "ollama":
 		target += "/api/chat"
@@ -114,14 +149,18 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	if timeout <= 0 {
 		timeout = aiDefaultTimeout
 	}
-	return &httpAIProvider{kind: kind, url: target, model: model, http: &http.Client{Timeout: timeout}, key: key}, nil
+	headers := maps.Clone(cfg.Headers)
+	if headers == nil {
+		headers = map[string]string{}
+	}
+	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, http: &http.Client{Timeout: timeout}, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
 	switch p.kind {
 	case "anthropic":
 		return p.anthropic(ctx, messages, tools, emit)
-	case "openai":
+	case "openai", "openai-compat":
 		return p.openai(ctx, messages, tools, emit)
 	case "ollama":
 		return p.ollama(ctx, messages, tools, emit)
@@ -140,6 +179,9 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	for k, v := range p.headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := p.http.Do(req)

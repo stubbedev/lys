@@ -1,0 +1,250 @@
+package search
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/mcp"
+)
+
+// ErrAIToolsMissing is when lys-mcp is not on PATH or cannot be started.
+var ErrAIToolsMissing = errors.New("the MCP tool server is not installed")
+
+const (
+	aiToolTimeout    = 2 * time.Minute
+	aiToolOutputMax  = 8 << 10
+	aiToolErrorMax   = 1 << 10
+	aiToolStatusRun  = "running"
+	aiToolStatusOK   = "succeeded"
+	aiToolStatusFail = "failed"
+)
+
+type aiConverseResult struct {
+	Answer string
+	Steps  []AIChatMessage
+}
+
+type aiToolRunner struct {
+	tools   AITools
+	timeout time.Duration
+
+	mu      sync.Mutex
+	session AIToolSession
+	closed  bool
+}
+
+func newAIToolRunner(tools AITools, timeout time.Duration) *aiToolRunner {
+	if timeout <= 0 {
+		timeout = aiToolTimeout
+	}
+	return &aiToolRunner{tools: tools, timeout: timeout}
+}
+
+func (r *aiToolRunner) ensure(ctx context.Context) (AIToolSession, string) {
+	if r == nil || r.tools == nil {
+		return nil, ""
+	}
+	crashed := false
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return nil, ""
+	}
+	if r.session != nil {
+		sess := r.session
+		if a, ok := sess.(AIToolSessionAlive); ok && !a.Alive() {
+			r.session = nil
+			r.mu.Unlock()
+			sess.Close()
+			crashed = true
+		} else {
+			r.mu.Unlock()
+			return sess, ""
+		}
+	} else {
+		r.mu.Unlock()
+	}
+	sess, err := r.tools.Open(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ""
+		}
+		if errors.Is(err, ErrAIToolsMissing) {
+			return nil, i18n.T("launcher-ai-tools-missing")
+		}
+		log.Printf("launcher: AI tools: %s", boundedText(err.Error(), aiToolErrorMax))
+		if crashed {
+			return nil, i18n.T("launcher-ai-tools-crashed")
+		}
+		return nil, i18n.T("launcher-ai-tools-failed")
+	}
+	if sess == nil {
+		if crashed {
+			return nil, i18n.T("launcher-ai-tools-crashed")
+		}
+		return nil, i18n.T("launcher-ai-tools-missing")
+	}
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		sess.Close()
+		return nil, ""
+	}
+	r.session = sess
+	r.mu.Unlock()
+	return sess, ""
+}
+
+func (r *aiToolRunner) drop() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	sess := r.session
+	r.session = nil
+	r.mu.Unlock()
+	if sess != nil {
+		sess.Close()
+	}
+}
+
+func (r *aiToolRunner) close() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.closed = true
+	sess := r.session
+	r.session = nil
+	r.mu.Unlock()
+	if sess != nil {
+		sess.Close()
+	}
+}
+
+func (r *aiToolRunner) call(ctx context.Context, sess AIToolSession, name string, args json.RawMessage) (string, error) {
+	timeout := r.timeout
+	if timeout <= 0 {
+		timeout = aiToolTimeout
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	text, err := sess.Call(callCtx, name, args)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+			return "", context.DeadlineExceeded
+		}
+		return "", err
+	}
+	if callCtx.Err() == context.DeadlineExceeded {
+		return "", context.DeadlineExceeded
+	}
+	return text, nil
+}
+
+func toolSessionCrashed(sess AIToolSession) bool {
+	a, ok := sess.(AIToolSessionAlive)
+	return ok && !a.Alive()
+}
+
+func toolStatusLabel(status string) string {
+	switch status {
+	case aiToolStatusRun:
+		return i18n.T("launcher-ai-tool-status-running")
+	case aiToolStatusOK:
+		return i18n.T("launcher-ai-tool-status-succeeded")
+	case aiToolStatusFail:
+		return i18n.T("launcher-ai-tool-status-failed")
+	default:
+		return status
+	}
+}
+
+func toolArgsForDisplay(call AIToolCall) string {
+	args := mcp.RedactArgs(call.Name, call.Arguments)
+	if args == "" {
+		return "{}"
+	}
+	return args
+}
+
+func toolOutputForDisplay(tool, text string) string {
+	if mcp.IsSecretTool(tool) {
+		if strings.TrimSpace(text) == "" {
+			return ""
+		}
+		return i18n.T("launcher-ai-tool-redacted")
+	}
+	return boundedText(text, aiToolOutputMax)
+}
+
+func toolErrorDisplay(tool string, err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return i18n.T("launcher-ai-tool-timed-out")
+	}
+	msg := boundedText(err.Error(), aiToolOutputMax)
+	if mcp.IsSecretTool(tool) && !isToolPolicyError(msg) {
+		return i18n.T("launcher-ai-tool-redacted")
+	}
+	return msg
+}
+
+func isToolPolicyError(msg string) bool {
+	lower := strings.ToLower(msg)
+	for _, part := range []string{
+		"denied by user", "confirmation timed out", "confirmation unavailable", "no shell dialog",
+		"unknown tool", "unknown resource", "unknown account", "unknown folder", "unknown path",
+		"unknown app", "timed out", "not found",
+	} {
+		if strings.Contains(lower, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func toolErrorLog(tool string, err error) string {
+	if err == nil {
+		return ""
+	}
+	if mcp.IsSecretTool(tool) {
+		return i18n.T("launcher-ai-tool-redacted")
+	}
+	return boundedText(err.Error(), aiToolErrorMax)
+}
+
+func boundedText(text string, max int) string {
+	if max <= 0 || len(text) <= max {
+		return text
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "\n" + i18n.T("launcher-ai-tool-truncated")
+}
+
+func cloneMessages(messages []AIChatMessage) []AIChatMessage {
+	out := make([]AIChatMessage, len(messages))
+	for i, m := range messages {
+		m.ToolCalls = append([]AIChatToolCall(nil), m.ToolCalls...)
+		for j := range m.ToolCalls {
+			m.ToolCalls[j].Arguments = append(json.RawMessage(nil), m.ToolCalls[j].Arguments...)
+		}
+		out[i] = m
+	}
+	return out
+}

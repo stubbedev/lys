@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -16,22 +15,121 @@ type ClientTool struct {
 	InputSchema map[string]any
 }
 
+type ClientResource struct {
+	URI      string
+	Name     string
+	MimeType string
+}
+
+type clientReply struct {
+	result json.RawMessage
+	err    error
+}
+
 type Client struct {
-	mu   sync.Mutex
-	r    *bufio.Reader
-	w    io.Writer
-	next int64
+	r       *bufio.Reader
+	w       io.Writer
+	writeMu sync.Mutex
+	mu      sync.Mutex
+	next    int64
+	pending map[int64]chan clientReply
+	notify  func(string)
+	done    chan struct{}
+	readErr error
 }
 
 func NewClient(r io.Reader, w io.Writer) *Client {
-	return &Client{r: bufio.NewReaderSize(r, 1<<20), w: w}
+	c := &Client{
+		r:       bufio.NewReaderSize(r, 1<<20),
+		w:       w,
+		pending: map[int64]chan clientReply{},
+		done:    make(chan struct{}),
+	}
+	go c.readLoop()
+	return c
+}
+
+func (c *Client) OnNotification(fn func(method string)) {
+	c.mu.Lock()
+	c.notify = fn
+	c.mu.Unlock()
+}
+
+func (c *Client) readLoop() {
+	defer close(c.done)
+	for {
+		line, err := c.r.ReadBytes('\n')
+		if len(line) > 0 {
+			if herr := c.handleLine(line); herr != nil {
+				c.fail(herr)
+				return
+			}
+		}
+		if err != nil {
+			c.fail(err)
+			return
+		}
+	}
+}
+
+func (c *Client) handleLine(line []byte) error {
+	var msg struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Result json.RawMessage `json:"result"`
+		Error  *rpcError       `json:"error"`
+	}
+	if err := json.Unmarshal(line, &msg); err != nil {
+		return err
+	}
+	if len(msg.ID) == 0 || string(msg.ID) == "null" {
+		if msg.Method == "" {
+			return nil
+		}
+		c.mu.Lock()
+		fn := c.notify
+		c.mu.Unlock()
+		if fn != nil {
+			go fn(msg.Method)
+		}
+		return nil
+	}
+	var id int64
+	if err := json.Unmarshal(msg.ID, &id); err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	ch := c.pending[id]
+	delete(c.pending, id)
+	c.mu.Unlock()
+	if ch == nil {
+		return nil
+	}
+	reply := clientReply{result: msg.Result}
+	if msg.Error != nil {
+		reply.err = errors.New(msg.Error.Message)
+	}
+	ch <- reply
+	return nil
+}
+
+func (c *Client) fail(err error) {
+	if err == nil {
+		err = io.EOF
+	}
+	c.mu.Lock()
+	c.readErr = err
+	for id, ch := range c.pending {
+		ch <- clientReply{err: err}
+		delete(c.pending, id)
+	}
+	c.mu.Unlock()
 }
 
 func (c *Client) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.next++
-	id := c.next
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var rawParams json.RawMessage
 	if params != nil {
 		b, err := json.Marshal(params)
@@ -40,67 +138,62 @@ func (c *Client) request(ctx context.Context, method string, params any) (json.R
 		}
 		rawParams = b
 	}
+	c.mu.Lock()
+	select {
+	case <-c.done:
+		err := c.readErr
+		c.mu.Unlock()
+		if err == nil {
+			err = io.EOF
+		}
+		return nil, err
+	default:
+	}
+	c.next++
+	id := c.next
+	ch := make(chan clientReply, 1)
+	c.pending[id] = ch
+	c.mu.Unlock()
+
 	line, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": rawParams})
 	if err != nil {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
 		return nil, err
 	}
-	if _, err := c.w.Write(append(line, '\n')); err != nil {
+	c.writeMu.Lock()
+	_, err = c.w.Write(append(line, '\n'))
+	c.writeMu.Unlock()
+	if err != nil {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
 		return nil, err
 	}
-	type readResult struct {
-		line []byte
-		err  error
-	}
-	for {
-		done := make(chan readResult, 1)
-		go func() {
-			b, err := c.r.ReadBytes('\n')
-			done <- readResult{b, err}
-		}()
-		var res readResult
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case res = <-done:
+	select {
+	case <-ctx.Done():
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		return nil, ctx.Err()
+	case reply := <-ch:
+		if reply.err != nil {
+			return nil, reply.err
 		}
-		if res.err != nil && len(res.line) == 0 {
-			return nil, res.err
-		}
-		var probe struct {
-			ID     *int64 `json:"id"`
-			Method string `json:"method"`
-		}
-		if err := json.Unmarshal(res.line, &probe); err != nil {
-			return nil, err
-		}
-		if probe.ID == nil && probe.Method != "" {
-			continue
-		}
-		var resp struct {
-			ID     int64           `json:"id"`
-			Result json.RawMessage `json:"result"`
-			Error  *rpcError       `json:"error"`
-		}
-		if err := json.Unmarshal(res.line, &resp); err != nil {
-			return nil, err
-		}
-		if resp.ID != id {
-			return nil, fmt.Errorf("mcp: reply to request %d, want %d", resp.ID, id)
-		}
-		if resp.Error != nil {
-			return nil, errors.New(resp.Error.Message)
-		}
-		return resp.Result, nil
+		return reply.result, nil
 	}
 }
 
 func (c *Client) Initialize(ctx context.Context) error {
-	_, err := c.request(ctx, "initialize", map[string]any{
+	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "lys-shell", "version": "0.1.0"},
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (c *Client) ListTools(ctx context.Context) ([]ClientTool, error) {
@@ -123,6 +216,54 @@ func (c *Client) ListTools(ctx context.Context) ([]ClientTool, error) {
 		tools[i] = ClientTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
 	}
 	return tools, nil
+}
+
+func (c *Client) ListResources(ctx context.Context) ([]ClientResource, error) {
+	raw, err := c.request(ctx, "resources/list", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Resources []struct {
+			URI      string `json:"uri"`
+			Name     string `json:"name"`
+			MimeType string `json:"mimeType"`
+		} `json:"resources"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	resources := make([]ClientResource, len(out.Resources))
+	for i, r := range out.Resources {
+		resources[i] = ClientResource{URI: r.URI, Name: r.Name, MimeType: r.MimeType}
+	}
+	return resources, nil
+}
+
+func (c *Client) ReadResource(ctx context.Context, uri string) (string, error) {
+	raw, err := c.request(ctx, "resources/read", map[string]any{"uri": uri})
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Contents []struct {
+			URI  string `json:"uri"`
+			Text string `json:"text"`
+			Blob string `json:"blob"`
+		} `json:"contents"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", err
+	}
+	for _, content := range out.Contents {
+		if content.Text != "" {
+			return content.Text, nil
+		}
+		if content.Blob != "" {
+			return content.Blob, nil
+		}
+	}
+	return "", nil
 }
 
 func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {

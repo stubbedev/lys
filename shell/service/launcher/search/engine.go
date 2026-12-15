@@ -602,7 +602,14 @@ func (e *Engine) ask(st *levelState, loads *sync.WaitGroup) {
 
 func (e *Engine) leaveAll() {
 	for _, st := range e.stack {
-		st.cancel()
+		st.leave()
+	}
+}
+
+func (st *levelState) leave() {
+	st.cancel()
+	if st.level.Leave != nil {
+		st.level.Leave()
 	}
 }
 
@@ -611,7 +618,7 @@ func (e *Engine) back() {
 		e.deliver(func() { e.sink.Finish(Cancel{}) })
 		return
 	}
-	e.top().cancel()
+	e.top().leave()
 	e.stack = e.stack[:len(e.stack)-1]
 	e.frame(frameOpts{setField: true})
 }
@@ -778,7 +785,7 @@ func (o Paste) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)     { e.fi
 // in an actions panel belongs to that panel.
 func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
 	for len(e.stack) > 1 && e.top().actions {
-		e.top().cancel()
+		e.top().leave()
 		e.stack = e.stack[:len(e.stack)-1]
 	}
 	e.top().query = o.Text
@@ -805,7 +812,7 @@ func (o Narrow) apply(e *Engine, _ context.Context, loads *sync.WaitGroup) {
 // toRoot leaves every level above the root.
 func (e *Engine) toRoot() {
 	for len(e.stack) > 1 {
-		e.top().cancel()
+		e.top().leave()
 		e.stack = e.stack[:len(e.stack)-1]
 	}
 }
@@ -816,7 +823,11 @@ func (o Push) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 }
 
 func (o Replace) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
-	e.top().cancel()
+	old := e.top()
+	old.cancel()
+	if old.level != o.Level && old.level.Leave != nil {
+		old.level.Leave()
+	}
 	e.stack[len(e.stack)-1] = e.enter(ctx, o.Level, loads)
 	e.frame(frameOpts{setField: true})
 }
@@ -835,7 +846,7 @@ func (Reload) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 
 func (Return) apply(e *Engine, ctx context.Context, loads *sync.WaitGroup) {
 	if len(e.stack) > 1 {
-		e.top().cancel()
+		e.top().leave()
 		e.stack = e.stack[:len(e.stack)-1]
 	}
 	Reload{}.apply(e, ctx, loads)

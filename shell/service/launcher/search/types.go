@@ -504,6 +504,9 @@ type Level struct {
 	// Shortcuts are the rows the user named, by the sources of Scopes:
 	// their aliases and the favourites; nil names none.
 	Shortcuts *Shortcuts
+	// Leave ends what the level holds when it is left, replaced or the
+	// session ends; nil holds nothing.
+	Leave func()
 }
 
 // Scope is one source the search can be narrowed to: its name in

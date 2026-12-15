@@ -338,11 +338,13 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 		s.running, s.wait = true, wait
 		s.mu.Unlock()
 
-		result, err := s.ai.converse(ctx, s.provider, []AIMessage{{Role: "user", Content: s.prompt}}, func(answer string) {
+		runner := newAIToolRunner(s.ai.tools, s.ai.toolTimeout)
+		result, err := s.ai.converse(ctx, s.provider, []AIMessage{{Role: "user", Content: s.prompt}}, runner, func(answer string) {
 			if show != nil {
 				show(answer)
 			}
-		})
+		}, nil)
+		runner.close()
 
 		s.mu.Lock()
 		if s.running && s.wait == wait {
@@ -353,7 +355,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 			s.mu.Unlock()
 			return ctx.Err()
 		}
-		s.done, s.answer, s.err = true, result, err
+		s.done, s.answer, s.err = true, result.Answer, err
 		s.mu.Unlock()
 		if err != nil {
 			if show != nil {
@@ -362,7 +364,7 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 			return err
 		}
 		if show != nil {
-			show(result)
+			show(result.Answer)
 		}
 		return nil
 	}

@@ -182,3 +182,58 @@ func TestSettingsDecodeAndPathSymlinkDenial(t *testing.T) {
 		t.Fatal("symlink to denied path was allowed")
 	}
 }
+
+type fakeResourceGroup struct {
+	name      string
+	resources []Resource
+}
+
+func (g *fakeResourceGroup) Name() string          { return g.name }
+func (g *fakeResourceGroup) Tools() []Tool         { return nil }
+func (g *fakeResourceGroup) Resources() []Resource { return g.resources }
+
+func readText(text string) func(context.Context) (Result, error) {
+	return func(context.Context) (Result, error) { return Result{Text: text}, nil }
+}
+
+func TestDeniedResourcesAreAbsentAndUnknown(t *testing.T) {
+	home := t.TempDir()
+	settings := DefaultSettings()
+	settings.Deny.Groups = []string{"secrets"}
+	settings.Mail.Accounts.Deny = []string{"private"}
+	settings.Files.Paths.Deny = []string{"~/.ssh"}
+	settings.Apps.Deny = []string{"org.gnome.Terminal"}
+	reg := NewRegistry([]Group{
+		&fakeResourceGroup{name: "secrets", resources: []Resource{{URI: "secrets://all", Name: "all"}}},
+		&fakeResourceGroup{name: "mail", resources: []Resource{
+			{URI: "mail://account/private", Name: "private", Account: "private", Read: readText("private")},
+			{URI: "mail://account/work", Name: "work", Account: "work", Read: readText("work")},
+			{URI: "mail://folder/work/Spam", Name: "spam", Account: "work", Folder: "Spam", Read: readText("spam")},
+		}},
+		&fakeResourceGroup{name: "files", resources: []Resource{{URI: "file://ssh", Name: "ssh", Path: home + "/.ssh/id_rsa"}, {URI: "file://doc", Name: "doc", Path: home + "/doc"}}},
+		&fakeResourceGroup{name: "apps", resources: []Resource{{URI: "app://terminal", Name: "terminal", App: "org.gnome.Terminal"}, {URI: "app://files", Name: "files", App: "org.gnome.Nautilus"}}},
+	}, settings, nil, nil)
+	ctx := WithPolicy(context.Background(), Policy{Settings: settings, Home: home})
+	resources := reg.Resources(ctx, Policy{Settings: settings, Home: home})
+	var uris []string
+	for _, r := range resources {
+		uris = append(uris, r.URI)
+	}
+	want := []string{"mail://account/work", "mail://folder/work/Spam", "file://doc", "app://files"}
+	if len(uris) != len(want) {
+		t.Fatalf("resources = %q, want %q", uris, want)
+	}
+	for i := range want {
+		if uris[i] != want[i] {
+			t.Fatalf("resources = %q, want %q", uris, want)
+		}
+	}
+	for _, uri := range []string{"secrets://all", "mail://account/private", "file://ssh", "app://terminal"} {
+		if _, _, err := reg.ReadResource(ctx, uri); err == nil {
+			t.Errorf("denied resource %s was readable", uri)
+		}
+	}
+	if res, _, err := reg.ReadResource(ctx, "mail://account/work"); err != nil || res.Text != "work" {
+		t.Errorf("allowed resource = %+v, %v", res, err)
+	}
+}
