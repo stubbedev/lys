@@ -39,7 +39,7 @@ func (hs *harness) showPopover(t *testing.T, p *shownPopover) shownCard {
 		widget.SetStyleAnchor(card, widget.AnchorWidget(p.anchor))
 		anchor := p.anchor.Bounds()
 		size := widget.SizeWithinAsChild(card, widget.Size{W: anchor.W * 4, H: anchor.H * 40})
-		shown.at = render.Rect{X: anchor.X, Y: anchor.Y + anchor.H + widget.PopoverGap, W: size.W, H: size.H}
+		shown.at = render.Rect{X: anchor.X, Y: anchor.Y + anchor.H + widget.PopoverGap(), W: size.W, H: size.H}
 		widget.ArrangeAsChild(card, render.Rect{W: size.W, H: size.H})
 		buf := make([]byte, render.Stride(size.W)*size.H)
 		widget.PaintRoot(render.NewScaled(buf, render.Stride(size.W), size.W, size.H, render.DeviceScale{Num: 120, Denom: 120}), card)
