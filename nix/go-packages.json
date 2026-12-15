@@ -320,8 +320,10 @@
   },
   "desktop/cmd/lys-docthumb": {
     "imports": [
+      "desktop/config",
       "desktop/dochelper",
       "desktop/docrender",
+      "desktop/htmlview",
       "desktop/imagedecode/confined",
       "desktop/model"
     ],
@@ -341,14 +343,18 @@
       "desktop/thumbnail",
       "lib/buildtest",
       "lib/testhome",
-      "lib/xdg"
+      "lib/xdg",
+      "mail/body",
+      "mail/body/bodytest"
     ],
     "testExternal": [
       "bytes",
       "context",
       "image/color",
+      "image/draw",
       "os/exec",
       "path/filepath",
+      "strings",
       "testing",
       "time"
     ]
@@ -564,7 +570,6 @@
       "math",
       "os",
       "os/exec",
-      "path",
       "path/filepath",
       "runtime/debug",
       "slices",
@@ -660,6 +665,7 @@
     "imports": [
       "desktop/desktopentry",
       "desktop/dochelper",
+      "desktop/htmlview",
       "desktop/i18n",
       "desktop/i18n/locales/shell",
       "lib/i18n",
@@ -675,15 +681,19 @@
       "lib/third_party/folio/raster",
       "lib/third_party/folio/svg",
       "lib/third_party/typesetting/font/opentype",
-      "lib/woff2"
+      "lib/woff2",
+      "mail/body",
+      "mail/bodyview"
     ],
     "external": [
       "bytes",
       "cmp",
+      "context",
       "encoding/binary",
       "errors",
       "fmt",
       "image",
+      "image/draw",
       "io",
       "math",
       "os",
@@ -697,9 +707,10 @@
       "desktop/docrender/specimentest",
       "lib/iwa/iwatest",
       "lib/render/fonttest",
-      "lib/third_party/folio/html/mailtest",
+      "lib/third_party/folio/html/icstest",
       "lib/third_party/typesetting/font",
-      "lib/third_party/typesetting/font/cff"
+      "lib/third_party/typesetting/font/cff",
+      "mail/body/bodytest"
     ],
     "testExternal": [
       "image/png",
@@ -852,11 +863,7 @@
   "desktop/htmlview": {
     "imports": [
       "desktop/config",
-      "desktop/shell/widgets",
-      "desktop/styling",
-      "lib/render",
-      "ui/fontfiles",
-      "ui/widget"
+      "ui/fontfiles"
     ],
     "external": [
       "context",
@@ -875,13 +882,48 @@
       "sync"
     ],
     "testImports": [
-      "desktop/shell/treetest",
-      "lib/gputest",
+      "desktop/htmlview/htmlviewtest",
       "lib/logtest"
     ],
     "testExternal": [
       "bytes",
       "image/png",
+      "testing"
+    ]
+  },
+  "desktop/htmlview/htmlviewtest": {
+    "imports": [
+      "ui/fontfiles"
+    ],
+    "external": [
+      "image/color"
+    ]
+  },
+  "desktop/htmlview/htmlwidget": {
+    "imports": [
+      "desktop/htmlview",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "lib/render",
+      "ui/widget"
+    ],
+    "external": [
+      "image",
+      "log",
+      "math",
+      "recursiveai.org/go/onerender"
+    ],
+    "testImports": [
+      "desktop/htmlview/htmlviewtest",
+      "desktop/shell/treetest",
+      "lib/gputest",
+      "lib/logtest"
+    ],
+    "testExternal": [
+      "context",
+      "fmt",
+      "image/color",
+      "strings",
       "testing"
     ]
   },
@@ -2865,6 +2907,7 @@
       "desktop/dochelper",
       "desktop/dochelper/pagetext",
       "desktop/htmlview",
+      "desktop/htmlview/htmlwidget",
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/mime",
@@ -2948,7 +2991,6 @@
       "lib/third_party/folio/doc/epstest",
       "lib/third_party/folio/html/certtest",
       "lib/third_party/folio/html/icstest",
-      "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
@@ -2961,6 +3003,7 @@
       "lib/third_party/folio/html/xlstest",
       "lib/waittest",
       "lib/xdg",
+      "mail/body/bodytest",
       "ui/fontfiles"
     ],
     "testExternal": [
@@ -7060,8 +7103,7 @@
     "testImports": [
       "lib/iwa/iwatest",
       "lib/metafile/metafiletest",
-      "lib/third_party/folio/doc/epstest",
-      "lib/third_party/folio/html/mailtest"
+      "lib/third_party/folio/doc/epstest"
     ],
     "testExternal": [
       "testing"
@@ -7150,8 +7192,6 @@
     "imports": [
       "lib/cfb",
       "lib/iwa",
-      "lib/mailheader",
-      "lib/mailpart",
       "lib/metafile",
       "lib/plist",
       "lib/third_party/folio/font",
@@ -7188,10 +7228,7 @@
       "io",
       "maps",
       "math",
-      "mime",
       "mime/quotedprintable",
-      "net/mail",
-      "net/textproto",
       "net/url",
       "os",
       "path",
@@ -7219,7 +7256,6 @@
       "lib/plist/plisttest",
       "lib/third_party/folio/html/certtest",
       "lib/third_party/folio/html/icstest",
-      "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
@@ -7255,12 +7291,6 @@
   },
   "lib/third_party/folio/html/icstest": {
     "external": [
-      "strings"
-    ]
-  },
-  "lib/third_party/folio/html/mailtest": {
-    "external": [
-      "encoding/base64",
       "strings"
     ]
   },
@@ -9320,6 +9350,12 @@
       "testing"
     ]
   },
+  "mail/body/bodytest": {
+    "external": [
+      "encoding/base64",
+      "strings"
+    ]
+  },
   "mail/bodyview": {
     "imports": [
       "desktop/htmlview",
@@ -9335,7 +9371,7 @@
     ],
     "testImports": [
       "desktop/config",
-      "lib/third_party/folio/html/mailtest",
+      "mail/body/bodytest",
       "ui/fontfiles"
     ],
     "testExternal": [
@@ -9587,6 +9623,7 @@
       "desktop/config",
       "desktop/dochelper",
       "desktop/htmlview",
+      "desktop/htmlview/htmlwidget",
       "desktop/i18n",
       "desktop/mime",
       "desktop/opener",
@@ -9654,8 +9691,8 @@
       "lib/gputest",
       "lib/logtest",
       "lib/testhome",
-      "lib/third_party/folio/html/mailtest",
       "lib/waittest",
+      "mail/body/bodytest",
       "shell/shell/filebrowser/browsertest",
       "ui/fontfiles"
     ],
@@ -15929,9 +15966,9 @@
       "lib/gputest",
       "lib/logtest",
       "lib/testhome",
-      "lib/third_party/folio/html/mailtest",
       "lib/vinput",
       "lib/waittest",
+      "mail/body/bodytest",
       "mail/shelf",
       "shell/internal/apptest",
       "shell/shell/filebrowser/browsertest"
