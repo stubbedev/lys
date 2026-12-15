@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/nap"
+	"github.com/stubbedev/lys/shell/service/brightness"
 )
 
 // ErrNoEfficiencyCores is the efficiency-cores level on a machine without them.
@@ -31,9 +32,20 @@ type Systemd struct {
 	Efficiency func() ([]byte, error)
 }
 
-// NewSystemd is the user's systemd on the session bus, finding the
-// efficiency cores under sys.
+// NewSystemd is the user's systemd on the session bus when the session
+// is the login session, finding the efficiency cores under sys.
 func NewSystemd(session *dbus.Conn, slack Slacker, sys string) Systemd {
+	if sys == "/sys" {
+		sys = brightness.SessionPath(sys)
+	}
+	if session == nil || brightness.SessionRoot() != "/" {
+		return Systemd{Efficiency: func() ([]byte, error) { return EfficiencyMask(sys) }}
+	}
+	return NewSystemdOn(session, slack, sys)
+}
+
+// NewSystemdOn is Systemd on an already discovered session connection.
+func NewSystemdOn(session *dbus.Conn, slack Slacker, sys string) Systemd {
 	return Systemd{
 		Manager:    systemd1.Manager(session),
 		Slack:      slack,
@@ -49,6 +61,9 @@ type property struct {
 // Apply makes one change, thawing first and freezing last; a unit that
 // is gone needs nothing.
 func (s Systemd) Apply(ctx context.Context, c Change) error {
+	if s.Manager == nil {
+		return nil
+	}
 	err := s.apply(ctx, c)
 	if dbusErr, ok := errors.AsType[dbus.Error](err); ok && dbusErr.Name == systemd1.ErrNoSuchUnit {
 		return nil

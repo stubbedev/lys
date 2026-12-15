@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -87,14 +88,15 @@ func (s slacker) SetTimerSlack(_ context.Context, unit nap.Unit, slack nap.Slack
 	return nil
 }
 
-func systemd(t *testing.T, units ...string) (*appnap.Napper, *journal) {
+func serveSystemd(t *testing.T, units ...string) (*journal, *dbus.Conn) {
 	t.Helper()
 	bus := dbustest.Start(t)
 	j := &journal{units: map[string]bool{}}
 	for _, u := range units {
 		j.units[u] = true
 	}
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{
+	conn := bus.Conn(t)
+	release, err := dbusx.Serve(conn, dbusx.Service{
 		Name:      "org.freedesktop.systemd1",
 		Path:      "/org/freedesktop/systemd1",
 		Interface: "org.freedesktop.systemd1.Manager",
@@ -104,9 +106,98 @@ func systemd(t *testing.T, units ...string) (*appnap.Napper, *journal) {
 		t.Fatal(err)
 	}
 	t.Cleanup(release)
-	s := appnap.NewSystemd(bus.Conn(t), slacker{j}, t.TempDir())
+	return j, conn
+}
+
+func systemd(t *testing.T, units ...string) (*appnap.Napper, *journal) {
+	t.Helper()
+	j, conn := serveSystemd(t, units...)
+	s := appnap.NewSystemdOn(conn, slacker{j}, t.TempDir())
 	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
 	return appnap.NewNapper(s), j
+}
+
+func TestAppNapIsInertOutsideTheLoginSession(t *testing.T) {
+	j, conn := serveSystemd(t, string(chrome))
+	t.Setenv("LYS_SHELL_ROOT", "")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	s := appnap.NewSystemd(conn, slacker{j}, t.TempDir())
+	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
+	n := appnap.NewNapper(s)
+	if err := n.Reconcile(context.Background(), appnap.Plan(hiddenChrome())); err != nil {
+		t.Fatalf("napping in a private session: %v", err)
+	}
+	if got := j.take(); len(got) != 0 {
+		t.Errorf("a private session called systemd: %q", got)
+	}
+}
+
+func TestAppNapUsesTheSessionsSystemdInTheLoginSession(t *testing.T) {
+	j, conn := serveSystemd(t, string(chrome))
+	t.Setenv("LYS_SHELL_ROOT", "")
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+	s := appnap.NewSystemd(conn, slacker{j}, t.TempDir())
+	s.Efficiency = func() ([]byte, error) { return []byte{0xf0}, nil }
+	n := appnap.NewNapper(s)
+	if err := n.Reconcile(context.Background(), appnap.Plan(hiddenChrome())); err != nil {
+		t.Fatal(err)
+	}
+	if got := j.take(); !slices.Contains(got, fmt.Sprintf("set %s CPUWeight=20 runtime=true", chrome)) {
+		t.Errorf("the login session's systemd was not asked to nap Chrome: %q", got)
+	}
+}
+
+func TestSourcesReadUnitsFromTheSessionsProcRoot(t *testing.T) {
+	root := t.TempDir()
+	proc := filepath.Join(root, "proc")
+	pid := "999999999"
+	if err := os.MkdirAll(filepath.Join(proc, pid), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proc, pid, "cgroup"), []byte("0::/user.slice/user-1000.slice/user@1000.service/app.slice/"+string(chrome)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var want int32 = 999999999
+	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: want, Asleep: true}}
+	src := appnap.Sources{
+		Windows:   func() []wmipc.Window { return windows },
+		Streams:   func() []int32 { return nil },
+		Holds:     func(context.Context) ([]appnap.Hold, error) { return nil, nil },
+		OnBattery: func(context.Context) (bool, error) { return true, nil },
+		Levels:    func() (map[string]nap.Level, error) { return nil, nil },
+		Proc:      "/proc",
+	}
+	t.Setenv("LYS_SHELL_ROOT", root)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	in, err := src.Inputs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := in.Units[want]; got != chrome {
+		t.Errorf("unit of %d = %q, want %q", want, got, chrome)
+	}
+}
+
+func TestSourcesInAPrivateRuntimeFindNoHostUnits(t *testing.T) {
+	const pid int32 = 999999998
+	windows := []wmipc.Window{{ID: 1, AppID: "google-chrome", PID: pid, Asleep: true}}
+	src := appnap.Sources{
+		Windows:   func() []wmipc.Window { return windows },
+		Streams:   func() []int32 { return nil },
+		Holds:     func(context.Context) ([]appnap.Hold, error) { return nil, nil },
+		OnBattery: func(context.Context) (bool, error) { return true, nil },
+		Levels:    func() (map[string]nap.Level, error) { return nil, nil },
+		Proc:      "/proc",
+	}
+	t.Setenv("LYS_SHELL_ROOT", "")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	in, err := src.Inputs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Units) != 0 {
+		t.Errorf("a private runtime found host units: %v", in.Units)
+	}
 }
 
 func TestNappingLowersWeightsAndSlackAndFocusRestoresThemAtOnce(t *testing.T) {

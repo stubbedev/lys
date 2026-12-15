@@ -77,11 +77,10 @@ func startShellProcess(t *testing.T, wallpaper string, env ...string) *startedSh
 
 func startShellWithWallpapers(t *testing.T, wallpaper string, monitors []monitorWallpaper, env ...string) *startedShell {
 	t.Helper()
-	dir := t.TempDir()
-	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-shell")
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	return startShellWithConfig(t, shellConfig(wallpaper, monitors, false), env...)
+}
+
+func shellConfig(wallpaper string, monitors []monitorWallpaper, external bool) string {
 	var config strings.Builder
 	fmt.Fprintf(&config, "wallpaper:\n  wallpaper: %s\n", strconv.Quote(wallpaper))
 	if len(monitors) > 0 {
@@ -90,8 +89,18 @@ func startShellWithWallpapers(t *testing.T, wallpaper string, monitors []monitor
 	for _, m := range monitors {
 		fmt.Fprintf(&config, "    - name: %s\n      wallpaper: %s\n", strconv.Quote(m.monitor), strconv.Quote(m.path))
 	}
-	config.WriteString("osd:\n  enabled: false\nmodules:\n  brightness:\n    enable-external: false\n")
-	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte(config.String()), 0o600); err != nil {
+	fmt.Fprintf(&config, "osd:\n  enabled: false\nmodules:\n  brightness:\n    enable-external: %t\n", external)
+	return config.String()
+}
+
+func startShellWithConfig(t *testing.T, config string, env ...string) *startedShell {
+	t.Helper()
+	dir := t.TempDir()
+	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-shell")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	logPath := filepath.Join(dir, "shell.log")

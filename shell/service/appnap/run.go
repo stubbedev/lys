@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/nap"
+	"github.com/stubbedev/lys/shell/service/brightness"
 )
 
 const wakeTimeout = 5 * time.Second
@@ -85,7 +86,11 @@ func (s Sources) Inputs(ctx context.Context) (Inputs, error) {
 	for _, h := range in.Holds {
 		pids = append(pids, h.PID)
 	}
-	in.Units, err = UnitsOf(s.Proc, pids)
+	proc := s.Proc
+	if proc == "/proc" {
+		proc = brightness.SessionPath(proc)
+	}
+	in.Units, err = UnitsOf(proc, pids)
 	return in, err
 }
 

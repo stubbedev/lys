@@ -42,15 +42,24 @@ type hardware struct {
 	listen        func(subsystems []string) (*udevmonitor.Listener, error)
 }
 
-func linuxHardware() hardware {
+func linuxHardware(root string) hardware {
 	return hardware{
-		devDir:        "/dev",
-		drmDir:        drmconn.Dir,
-		i2cAdapterDir: "/sys/bus/i2c/devices",
+		devDir:        sessionPath(root, "/dev"),
+		drmDir:        sessionPath(root, drmconn.Dir),
+		i2cAdapterDir: sessionPath(root, "/sys/bus/i2c/devices"),
 		openBus:       openI2C,
 		sleep:         time.Sleep,
 		now:           time.Now,
-		listen:        udevmonitor.Listen,
+		listen:        udevListener(root),
+	}
+}
+
+func udevListener(root string) func(subsystems []string) (*udevmonitor.Listener, error) {
+	if root == "/" {
+		return udevmonitor.Listen
+	}
+	return func([]string) (*udevmonitor.Listener, error) {
+		return nil, errors.New("no udev socket in a private session root")
 	}
 }
 
@@ -87,7 +96,14 @@ type System struct {
 // writes through sysfs. A missing udev socket degrades to no DDC
 // hotplug instead of failing.
 func NewSystem(class backlight.Class, bus *dbus.Conn, external bool) *System {
-	return newSystem(class, bus, linuxHardware(), external)
+	root := SessionRoot()
+	if class == backlight.System {
+		class = backlight.Class(sessionPath(root, string(class)))
+	}
+	if root != "/" {
+		bus = nil
+	}
+	return newSystem(class, bus, linuxHardware(root), external)
 }
 
 func newSystem(class backlight.Class, bus *dbus.Conn, hw hardware, external bool) *System {
