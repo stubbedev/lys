@@ -313,12 +313,9 @@ type LauncherContactsConfig struct {
 	// CardDAV address book URL: `https://`, or `http://` for a server on
 	// this machine. Empty reads no address book on the network.
 	CarddavURL string `cfg:"carddav-url"`
-	// User name the CardDAV server signs in with.
+	// User name the CardDAV server signs in with. Its password is kept in
+	// the Secret Service, set from Settings. Empty signs in as nobody.
 	CarddavUsername string `cfg:"carddav-username"`
-	// Password for the CardDAV server. Supports `$VAR_NAME` syntax to
-	// reference environment variables from `.*.env` files in the config
-	// directory.
-	CarddavPassword string `cfg:"carddav-password,type=Secret"`
 }
 
 // LauncherTranslateConfig is a [launcher] schema type.

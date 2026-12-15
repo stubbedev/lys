@@ -586,7 +586,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			log.Printf("audio: daemon: %v", err)
 		}
 	}
-	s.ctx.Contacts = newContactBooks(s.current.Load, s.home, s.ctx.Clock.Now)
+	s.ctx.Contacts = newContactBooks(s.current.Load, s.home, s.ctx.Clock.Now, contactsKeyring(s.session))
 	s.down.add(startMail(&s.ctx, s.session))
 	s.down.add(startBackgroundApps(&s.ctx, s.session))
 	s.down.add(startAutoBrightness(&s.ctx, s.session, s.idle.keyboardLight()))

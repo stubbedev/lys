@@ -4273,7 +4273,6 @@
             "aliases": [],
             "commands-dir": "",
             "contacts": {
-              "carddav-password": "",
               "carddav-url": "",
               "carddav-username": "",
               "folder": ""
@@ -4444,11 +4443,6 @@
     "LauncherContactsConfig": {
       "description": "The address book: the vCard files of a folder and a CardDAV address\nbook, both read-only.",
       "properties": {
-        "carddav-password": {
-          "$ref": "#/$defs/Secret",
-          "default": "",
-          "description": "Password for the CardDAV server. Supports `$VAR_NAME` syntax to\nreference environment variables from `.*.env` files in the config\ndirectory."
-        },
         "carddav-url": {
           "$ref": "#/$defs/string",
           "default": "",
@@ -4457,7 +4451,7 @@
         "carddav-username": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "User name the CardDAV server signs in with."
+          "description": "User name the CardDAV server signs in with. Its password is kept in\nthe Secret Service, set from Settings. Empty signs in as nobody."
         },
         "folder": {
           "$ref": "#/$defs/Directory",
@@ -4897,7 +4891,6 @@
         "contacts": {
           "$ref": "#/$defs/LauncherContactsConfig",
           "default": {
-            "carddav-password": "",
             "carddav-url": "",
             "carddav-username": "",
             "folder": ""
@@ -12438,7 +12431,6 @@
           "aliases": [],
           "commands-dir": "",
           "contacts": {
-            "carddav-password": "",
             "carddav-url": "",
             "carddav-username": "",
             "folder": ""

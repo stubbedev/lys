@@ -13,6 +13,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/stubbedev/lys/secrets/client"
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -206,7 +207,7 @@ func (e *Engine) Run(ctx context.Context) {
 		}
 		attempt++
 		signIn := errors.Is(err, oauth.ErrSignIn)
-		terminal := signIn || errors.Is(err, ErrAuth) || errors.Is(err, account.ErrNoPassword)
+		terminal := signIn || errors.Is(err, ErrAuth) || errors.Is(err, client.ErrNoPassword)
 		if terminal || attempt > e.cfg.Backoff.Attempts {
 			if !terminal {
 				err = fmt.Errorf("%w after %d attempts: %w", ErrGaveUp, e.cfg.Backoff.Attempts, err)

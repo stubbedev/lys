@@ -28,7 +28,7 @@ func TestTheContactBookReadsTheConfiguredFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "contacts", "work", "ada.vcf"), []byte(card), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	books := newContactBooks(contactsConfig(config.LauncherContactsConfig{Folder: "~/contacts"}), home, time.Now)
+	books := newContactBooks(contactsConfig(config.LauncherContactsConfig{Folder: "~/contacts"}), home, time.Now, nil)
 	name, ok, err := books.NameOf(context.Background(), "ADA@example.org")
 	if err != nil || !ok || name != "Ada Lovelace" {
 		t.Fatalf("NameOf = %q %v %v, want Ada from the folder", name, ok, err)
@@ -37,7 +37,7 @@ func TestTheContactBookReadsTheConfiguredFolder(t *testing.T) {
 		t.Fatal("named an address no card holds")
 	}
 
-	none := newContactBooks(contactsConfig(config.LauncherContactsConfig{}), home, time.Now)
+	none := newContactBooks(contactsConfig(config.LauncherContactsConfig{}), home, time.Now, nil)
 	if none.current() != nil {
 		t.Fatal("a book without a source")
 	}
@@ -48,11 +48,12 @@ func TestTheContactBookReadsTheConfiguredFolder(t *testing.T) {
 
 // A change of the configuration builds the book again; the same one
 // keeps it, and a CardDAV URL that would send the password in the
-// clear is left out.
+// clear, or a user name with no session bus to read its password from,
+// is left out.
 func TestTheContactBookFollowsTheConfiguration(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Launcher.Search.Contacts.Folder = t.TempDir()
-	books := newContactBooks(func() *config.Config { return cfg }, t.TempDir(), time.Now)
+	books := newContactBooks(func() *config.Config { return cfg }, t.TempDir(), time.Now, nil)
 	first := books.current()
 	if first == nil || books.current() != first {
 		t.Fatal("the same configuration built another book")
@@ -66,5 +67,9 @@ func TestTheContactBookFollowsTheConfiguration(t *testing.T) {
 	next.Launcher.Search.Contacts.CarddavURL = "https://contacts.example/ada/"
 	if b := books.current(); b == nil || b == first {
 		t.Fatal("a new address book was not built")
+	}
+	next.Launcher.Search.Contacts.CarddavUsername = "ada"
+	if books.current() != nil {
+		t.Fatal("an address book signed in to without a Secret Service to read the password from was read")
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -541,19 +542,10 @@ func Attributes(id ID, p Protocol) map[string]string {
 	return map[string]string{"xdg:schema": Schema, "account": string(id), "protocol": string(p)}
 }
 
-type Keyring interface {
-	Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error)
-}
-
-var ErrNoPassword = errors.New("no password in the Secret Service")
-
-func Password(ctx context.Context, k Keyring, id ID, p Protocol) ([]byte, error) {
-	value, found, err := k.Lookup(ctx, Attributes(id, p))
+func Password(ctx context.Context, k client.Keyring, id ID, p Protocol) ([]byte, error) {
+	value, err := client.Password(ctx, k, Attributes(id, p))
 	if err != nil {
-		return nil, fmt.Errorf("account %s: read the %s password: %w", id, p, err)
-	}
-	if !found {
-		return nil, fmt.Errorf("account %s: the %s password: %w (store one under %s account=%s protocol=%s)", id, p, ErrNoPassword, Schema, id, p)
+		return nil, fmt.Errorf("account %s: the %s password: %w", id, p, err)
 	}
 	return value, nil
 }

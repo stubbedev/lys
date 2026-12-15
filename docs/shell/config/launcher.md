@@ -231,7 +231,6 @@ launcher:
       folder: ""
       carddav-url: ""
       carddav-username: ""
-      carddav-password: ""
     aliases: []
     favourites: []
   emoji:

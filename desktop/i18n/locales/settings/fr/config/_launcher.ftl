@@ -278,9 +278,6 @@ settings-launcher-contacts-carddav-url = Carnet CardDAV
 settings-launcher-contacts-carddav-username = Utilisateur CardDAV
     .description = Le nom d’utilisateur pour se connecter au serveur CardDAV
 
-settings-launcher-contacts-carddav-password = Mot de passe CardDAV
-    .description = Le mot de passe du serveur CardDAV, ou $NAME pour le lire dans l’environnement
-
 settings-launcher-search-spelling-languages = Dictionnaires orthographiques
     .description = Les dictionnaires Hunspell installés que spell consulte ; vide prend ceux des langues de la session
 

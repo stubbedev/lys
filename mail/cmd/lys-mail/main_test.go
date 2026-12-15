@@ -62,10 +62,10 @@ func TestThePasswordComesFromTheSecretService(t *testing.T) {
 	if err != nil || string(got) != "hunter2" {
 		t.Fatalf("the stored password: %q %v", got, err)
 	}
-	if _, err := account.Password(ctx, keyring, "work", account.SMTP); !errors.Is(err, account.ErrNoPassword) {
+	if _, err := account.Password(ctx, keyring, "work", account.SMTP); !errors.Is(err, client.ErrNoPassword) {
 		t.Fatalf("a password never stored: %v", err)
 	}
-	if _, err := account.Password(ctx, keyring, "home", account.IMAP); !errors.Is(err, account.ErrNoPassword) {
+	if _, err := account.Password(ctx, keyring, "home", account.IMAP); !errors.Is(err, client.ErrNoPassword) {
 		t.Fatalf("another account's password: %v", err)
 	}
 }

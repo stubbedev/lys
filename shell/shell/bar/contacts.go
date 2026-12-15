@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/secrets/client"
 
 	"github.com/stubbedev/lys/shell/service/contacts"
 )
@@ -27,10 +29,11 @@ const (
 // again once launcher.search.contacts changes: the launcher searches
 // it, and new-mail notifications name senders from it.
 type contactBooks struct {
-	config func() *config.Config
-	home   string
-	now    func() time.Time
-	client *http.Client
+	config  func() *config.Config
+	home    string
+	now     func() time.Time
+	client  *http.Client
+	keyring client.Keyring
 
 	mu      sync.Mutex
 	sources contactSources
@@ -38,13 +41,23 @@ type contactBooks struct {
 	read    bool
 }
 
-// contactSources are the sources a book reads, its password resolved.
+// contactSources are the sources a book reads.
 type contactSources struct {
-	folder, url, username, password string
+	folder, url, username string
 }
 
-func newContactBooks(cfg func() *config.Config, home string, now func() time.Time) *contactBooks {
-	return &contactBooks{config: cfg, home: home, now: now, client: &http.Client{Timeout: carddavTimeout}}
+// newContactBooks reads the CardDAV password from keyring, nil without
+// a session bus.
+func newContactBooks(cfg func() *config.Config, home string, now func() time.Time, keyring client.Keyring) *contactBooks {
+	return &contactBooks{config: cfg, home: home, now: now, client: &http.Client{Timeout: carddavTimeout}, keyring: keyring}
+}
+
+// contactsKeyring is the Secret Service on session, nil without one.
+func contactsKeyring(session *dbus.Conn) client.Keyring {
+	if session == nil {
+		return nil
+	}
+	return client.NewKeychain(session)
 }
 
 // current is the book of the configuration in force, nil while it names
@@ -59,16 +72,13 @@ func (b *contactBooks) current() *contacts.Book {
 	return b.book
 }
 
-// contactSourcesOf is what cfg names, the password read from the
-// environment where it says "$NAME".
+// contactSourcesOf is what cfg names.
 func contactSourcesOf(cfg config.LauncherContactsConfig) contactSources {
-	s := contactSources{folder: cfg.Folder, url: cfg.CarddavURL, username: cfg.CarddavUsername}
-	s.password, _ = config.ResolveSecret(cfg.CarddavPassword)
-	return s
+	return contactSources{folder: cfg.Folder, url: cfg.CarddavURL, username: cfg.CarddavUsername}
 }
 
-// build is the book of s, nil for none. An address book refused for
-// its URL is left out, and logged.
+// build is the book of s, nil for none. An address book Check refuses
+// is left out, and logged.
 func (b *contactBooks) build(s contactSources) *contacts.Book {
 	var folder *contacts.Folder
 	if s.folder != "" {
@@ -77,7 +87,7 @@ func (b *contactBooks) build(s contactSources) *contacts.Book {
 	}
 	var others []contacts.Source
 	if s.url != "" {
-		dav := &contacts.CardDAV{URL: s.url, Username: s.username, Password: s.password, Client: b.client}
+		dav := &contacts.CardDAV{URL: s.url, Username: s.username, Keyring: b.keyring, Client: b.client}
 		if err := dav.Check(); err != nil {
 			log.Printf("contacts: %v", err)
 		} else {

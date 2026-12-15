@@ -12,6 +12,7 @@ import (
 
 	"github.com/emersion/go-smtp"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/secrets/client"
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
@@ -56,8 +57,8 @@ func TestAPasswordTheServerRefusesIsALoginErrorAndNothingIsSent(t *testing.T) {
 
 func TestAMissingPasswordIsNoLoginAttempt(t *testing.T) {
 	srv := smtptest.Start(t, 0)
-	missing := Password(func(context.Context) ([]byte, error) { return nil, account.ErrNoPassword })
-	if err := sender(srv, missing).Send(context.Background(), to, msg); !errors.Is(err, account.ErrNoPassword) || errors.Is(err, ErrAuth) {
+	missing := Password(func(context.Context) ([]byte, error) { return nil, client.ErrNoPassword })
+	if err := sender(srv, missing).Send(context.Background(), to, msg); !errors.Is(err, client.ErrNoPassword) || errors.Is(err, ErrAuth) {
 		t.Fatalf("no password: %v", err)
 	}
 }

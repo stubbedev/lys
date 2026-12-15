@@ -8,9 +8,14 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/secrets/secretstest"
 )
 
 const ada = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nORG:Analytical Engines;Research\r\n" +
@@ -109,6 +114,42 @@ func (c *counting) Contacts(context.Context) ([]Contact, error) {
 	return []Contact{{Name: "x"}}, nil
 }
 
+// A failing source is read again only once stale too, and its failure
+// is returned by the reading that failed alone; one ended by its
+// context is read again at once.
+func TestACachedSourceThatFailedIsReadAgainOnlyOnceStale(t *testing.T) {
+	now := time.Unix(1000, 0)
+	src := &flaky{}
+	c := &Cached{Source: src, TTL: time.Minute, Now: func() time.Time { return now }}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.Contacts(ctx); err == nil || src.n != 1 {
+		t.Fatalf("a cancelled reading: %v, read %d", err, src.n)
+	}
+	if _, err := c.Contacts(context.Background()); err == nil || src.n != 2 {
+		t.Fatalf("after a cancelled reading: %v, read %d", err, src.n)
+	}
+	for range 3 {
+		if _, err := c.Contacts(context.Background()); err != nil {
+			t.Fatalf("the failure was returned again: %v", err)
+		}
+	}
+	if src.n != 2 {
+		t.Fatalf("read %d times within the TTL of a failure", src.n)
+	}
+	now = now.Add(time.Minute)
+	if _, err := c.Contacts(context.Background()); err == nil || src.n != 3 {
+		t.Fatalf("once stale: %v, read %d", err, src.n)
+	}
+}
+
+type flaky struct{ n int }
+
+func (f *flaky) Contacts(context.Context) ([]Contact, error) {
+	f.n++
+	return nil, errors.New("down")
+}
+
 func TestACachedSourceIsReadAgainOnlyOnceStale(t *testing.T) {
 	now := time.Unix(1000, 0)
 	src := &counting{}
@@ -127,20 +168,47 @@ func TestACachedSourceIsReadAgainOnlyOnceStale(t *testing.T) {
 	}
 }
 
-func davServer(t *testing.T, status int, body string) *httptest.Server {
+// davServer answers a REPORT signed in as ada with "secret" with status
+// and body, one signed in otherwise with 401, counting the requests.
+func davServer(t *testing.T, status int, body string) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
+	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, pass, _ := r.BasicAuth()
+		asked.Add(1)
 		got, _ := io.ReadAll(r.Body)
-		if r.Method != "REPORT" || r.Header.Get("Depth") != "1" || user != "ada" || pass != "secret" || !strings.Contains(string(got), "address-data") {
+		if r.Method != "REPORT" || r.Header.Get("Depth") != "1" || !strings.Contains(string(got), "address-data") {
 			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if user, pass, _ := r.BasicAuth(); user != "ada" || pass != "secret" {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, &asked
+}
+
+// secretService is lys-secrets' Secret Service on a private bus, holding
+// password, when not "", for ada at url.
+func secretService(t *testing.T, url, password string) client.Keyring {
+	t.Helper()
+	bus := dbustest.Start(t)
+	secretstest.Start(t, bus.Conn(t), "login")
+	conn := bus.Conn(t)
+	if password != "" {
+		c, err := client.Open(context.Background(), conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if err := c.StoreLogin(context.Background(), "lys-shell CardDAV", Attributes(url, "ada"), []byte(password)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return client.NewKeychain(conn)
 }
 
 const multistatusBody = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">
@@ -152,20 +220,83 @@ END:VCARD
 <d:response><d:href>/b.vcf</d:href><d:propstat><d:prop><card:address-data/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>
 </d:multistatus>`
 
-func TestACardDAVAddressBookIsReadWithOneReport(t *testing.T) {
-	srv := davServer(t, http.StatusMultiStatus, multistatusBody)
-	dav := &CardDAV{URL: srv.URL + "/book/", Username: "ada", Password: "secret", Client: srv.Client()}
+func TestACardDAVAddressBookIsReadWithOneReportSignedInWithTheStoredPassword(t *testing.T) {
+	srv, _ := davServer(t, http.StatusMultiStatus, multistatusBody)
+	url := srv.URL + "/book/"
+	dav := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "secret"), Client: srv.Client()}
 	list, err := dav.Contacts(context.Background())
 	if err != nil || len(list) != 1 || list[0].Name != "Grace" || list[0].File != "" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	dav.Password = "wrong"
-	if _, err := dav.Contacts(context.Background()); err == nil || !strings.Contains(err.Error(), "400") {
-		t.Fatalf("a refused sign-in: %v", err)
-	}
-	broken := davServer(t, http.StatusMultiStatus, "<not xml")
-	if _, err := (&CardDAV{URL: broken.URL, Username: "ada", Password: "secret", Client: broken.Client()}).Contacts(context.Background()); err == nil {
+	broken, _ := davServer(t, http.StatusMultiStatus, "<not xml")
+	if _, err := (&CardDAV{URL: broken.URL, Username: "ada", Keyring: secretService(t, broken.URL, "secret"), Client: broken.Client()}).Contacts(context.Background()); err == nil {
 		t.Fatal("a response that is no XML was read")
+	}
+}
+
+// A password the Secret Service does not hold fails before the server is
+// asked, naming where to store it, and a Cached book says so once:
+// further uses within the TTL neither ask again nor fail again.
+func TestAMissingCardDAVPasswordFailsOnceAndPrecisely(t *testing.T) {
+	srv, asked := davServer(t, http.StatusMultiStatus, multistatusBody)
+	url := srv.URL + "/book/"
+	now := time.Unix(1000, 0)
+	book := NewBook(nil, &Cached{
+		Source: &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, ""), Client: srv.Client()},
+		TTL:    time.Minute, Now: func() time.Time { return now },
+	})
+	_, err := book.Contacts(context.Background())
+	want := "address book " + url + ": the password of ada: no password in the Secret Service (store one under url=" + url + " username=ada xdg:schema=" + Schema + ")"
+	if !errors.Is(err, client.ErrNoPassword) || errors.Is(err, ErrUnauthorized) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("a missing password: %v, want %q", err, want)
+	}
+	for range 3 {
+		if list, err := book.Contacts(context.Background()); err != nil || len(list) != 0 {
+			t.Fatalf("a use after the failure: %+v %v", list, err)
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("the server was asked %d times without a password", n)
+	}
+	now = now.Add(time.Minute)
+	if _, err := book.Contacts(context.Background()); !errors.Is(err, client.ErrNoPassword) {
+		t.Fatalf("once stale the password is not looked up again: %v", err)
+	}
+}
+
+// A password the server refuses is ErrUnauthorized, not a missing one.
+func TestAWrongCardDAVPasswordFailsAsRefused(t *testing.T) {
+	srv, asked := davServer(t, http.StatusMultiStatus, multistatusBody)
+	url := srv.URL + "/book/"
+	dav := &CardDAV{URL: url, Username: "ada", Keyring: secretService(t, url, "wrong"), Client: srv.Client()}
+	_, err := dav.Contacts(context.Background())
+	if !errors.Is(err, ErrUnauthorized) || errors.Is(err, client.ErrNoPassword) || !strings.Contains(err.Error(), "address book "+url) || strings.Contains(err.Error(), "wrong") {
+		t.Fatalf("a refused password: %v", err)
+	}
+	if n := asked.Load(); n != 1 {
+		t.Fatalf("the server was asked %d times, want 1", n)
+	}
+}
+
+func TestWithoutAUserNameNoPasswordIsSent(t *testing.T) {
+	var auth atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _, ok := r.BasicAuth()
+		auth.Store(ok)
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = io.WriteString(w, multistatusBody)
+	}))
+	t.Cleanup(srv.Close)
+	list, err := (&CardDAV{URL: srv.URL, Client: srv.Client()}).Contacts(context.Background())
+	if err != nil || len(list) != 1 || auth.Load() {
+		t.Fatalf("%+v %v, signed in %v", list, err, auth.Load())
+	}
+}
+
+func TestAUserNameWithoutASecretServiceIsRefused(t *testing.T) {
+	err := (&CardDAV{URL: "https://dav.example.org/book", Username: "ada"}).Check()
+	if err == nil || !strings.Contains(err.Error(), "no session bus to read the password of ada") {
+		t.Fatalf("%v", err)
 	}
 }
 

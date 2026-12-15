@@ -356,7 +356,7 @@ A file row, and a copied file in the clipboard history, offer **Send by Mail** i
 
 ## Contacts
 
-The Contacts source lists the people of an address book, read-only: the vCard files of a folder and the folders under it, as vdirsyncer keeps one, and a CardDAV address book, set under [`launcher.search.contacts`](/shell/config/launcher). The address book on the network is asked over HTTPS (plain HTTP only to a server on this machine) and read again at most every fifteen minutes; its password may be `$NAME`, read from the environment or a `.env` file in the config directory. A row shows the person's name over their first address, phone number or organisation, is found by any of them, and the pane lists them all.
+The Contacts source lists the people of an address book, read-only: the vCard files of a folder and the folders under it, as vdirsyncer keeps one, and a CardDAV address book, set under [`launcher.search.contacts`](/shell/config/launcher). The address book on the network is asked over HTTPS (plain HTTP only to a server on this machine) and read again at most every fifteen minutes, a failed reading too, which is logged once. With a user name, its password is the one the Secret Service keeps for that address book and user name (schema `dev.stubbe.lys.Contacts.CardDAV`, attributes `url` and `username`), set from the Launcher Modes page of Settings; a missing password and one the server refuses each say so in the log. A row shows the person's name over their first address, phone number or organisation, is found by any of them, and the pane lists them all.
 
 While [lys-mail](/mail/) runs, the people it holds addresses of join the list once the query has stood still for a moment, after the cards it finds, unless a card already lists their address.
 

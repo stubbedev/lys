@@ -290,9 +290,6 @@ settings-launcher-contacts-carddav-url = CardDAV Address Book
 settings-launcher-contacts-carddav-username = CardDAV User Name
     .description = The user name the CardDAV server signs in with
 
-settings-launcher-contacts-carddav-password = CardDAV Password
-    .description = The password for the CardDAV server, or $NAME to read it from the environment
-
 settings-launcher-search-spelling-languages = Spelling Dictionaries
     .description = The installed Hunspell dictionaries spell checks against; empty takes those of the session's languages
 

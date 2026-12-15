@@ -764,8 +764,7 @@ book, both read-only.
 |---|---|
 | `folder` | Folder of vCard files, read with the folders under it, as vdirsyncer keeps an address book (`~` allowed). Empty reads no folder. |
 | `carddav-url` | CardDAV address book URL: `https://`, or `http://` for a server on this machine. Empty reads no address book on the network. |
-| `carddav-username` | User name the CardDAV server signs in with. |
-| `carddav-password` | Password for the CardDAV server. Supports `$VAR_NAME` syntax to reference environment variables from `.*.env` files in the config directory. |
+| `carddav-username` | User name the CardDAV server signs in with. Its password is kept in the Secret Service, set from Settings. Empty signs in as nobody. |
 
 ## LauncherDrunConfig {#launcher-drun-config}
 

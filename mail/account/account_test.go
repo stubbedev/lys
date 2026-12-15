@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/secrets/client"
+
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
 )
@@ -185,10 +187,10 @@ func TestPasswordReadsTheAccountsItemAndNamesWhatIsMissing(t *testing.T) {
 		t.Fatalf("password %q %v", got, err)
 	}
 	_, err = Password(context.Background(), k, "work", SMTP)
-	if !errors.Is(err, ErrNoPassword) || !strings.Contains(err.Error(), "work") || !strings.Contains(err.Error(), "smtp") {
+	if !errors.Is(err, client.ErrNoPassword) || !strings.Contains(err.Error(), "work") || !strings.Contains(err.Error(), "smtp") {
 		t.Fatalf("a missing password: %v", err)
 	}
-	if _, err := Password(context.Background(), k, "broken", IMAP); err == nil || errors.Is(err, ErrNoPassword) || !strings.Contains(err.Error(), "bus down") {
+	if _, err := Password(context.Background(), k, "broken", IMAP); err == nil || errors.Is(err, client.ErrNoPassword) || !strings.Contains(err.Error(), "bus down") {
 		t.Fatalf("a failing keyring: %v", err)
 	}
 }

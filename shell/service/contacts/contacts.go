@@ -89,8 +89,10 @@ func (b *Book) Holds(c Contact) (bool, error) {
 	return b.folder.holds(c)
 }
 
-// Cached is a source read again only once its last reading is older
-// than TTL, and never twice at once.
+// Cached is a source read again only once its last reading, or its
+// last failure, is older than TTL, and never twice at once. A failure
+// is returned by the reading that failed alone: until the next, the
+// contacts last read stand in.
 type Cached struct {
 	Source Source
 	TTL    time.Duration
@@ -111,6 +113,9 @@ func (c *Cached) Contacts(ctx context.Context) ([]Contact, error) {
 	}
 	list, err := c.Source.Contacts(ctx)
 	if err != nil {
+		if ctx.Err() == nil {
+			c.at, c.read = c.Now(), true
+		}
 		return c.kept, fmt.Errorf("read the contacts again: %w", err)
 	}
 	c.kept, c.at, c.read = list, c.Now(), true
