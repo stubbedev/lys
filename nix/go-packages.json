@@ -9301,7 +9301,8 @@
       "lib/xdg",
       "mail/mailapi",
       "mail/oauth",
-      "mail/security"
+      "mail/security",
+      "secrets/client"
     ],
     "external": [
       "bytes",
@@ -9571,7 +9572,8 @@
       "mail/mailapi",
       "mail/oauth",
       "mail/rawcache",
-      "mail/store"
+      "mail/store",
+      "secrets/client"
     ],
     "external": [
       "bytes",
@@ -10068,7 +10070,8 @@
       "lib/intconv",
       "mail/oauth/oauthtest",
       "mail/security",
-      "mail/submit/smtptest"
+      "mail/submit/smtptest",
+      "secrets/client"
     ],
     "testExternal": [
       "bytes",
@@ -11293,6 +11296,9 @@
       "crypto/rand",
       "errors",
       "fmt",
+      "maps",
+      "slices",
+      "strings",
       "time"
     ],
     "testImports": [
@@ -11306,8 +11312,6 @@
       "math/big",
       "os",
       "path/filepath",
-      "slices",
-      "strings",
       "testing"
     ]
   },
@@ -12089,6 +12093,7 @@
       "shell/service/batterysource",
       "shell/service/brightness",
       "shell/service/chargestate",
+      "shell/service/contacts",
       "shell/service/launcher",
       "shell/service/nightlight",
       "shell/service/notifications",
@@ -13580,6 +13585,7 @@
   },
   "shell/service/contacts": {
     "imports": [
+      "secrets/client",
       "shell/internal/contentline",
       "shell/service/endpoint"
     ],
@@ -13599,8 +13605,14 @@
       "sync",
       "time"
     ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "secrets/secretstest"
+    ],
     "testExternal": [
       "net/http/httptest",
+      "sync/atomic",
       "testing",
       "testing/fstest"
     ]
@@ -13767,6 +13779,7 @@
       "desktop/config",
       "desktop/feed",
       "desktop/glob",
+      "desktop/i18n",
       "lib/atomicfile",
       "shell/internal/clock",
       "shell/service/notifications"
@@ -14732,7 +14745,8 @@
       "io",
       "slices",
       "sort",
-      "sync"
+      "sync",
+      "time"
     ],
     "testImports": [
       "lib/dbustest",
