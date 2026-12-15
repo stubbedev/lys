@@ -140,3 +140,61 @@ func TestASlidesShapesDrawShadowsAndReflections(t *testing.T) {
 	}
 	golden.Check(t, "testdata", "pptx-shadows", pageImage(t, d, 0), golden.Tolerance{})
 }
+
+func shadowTextDeck(t *testing.T) []byte {
+	t.Helper()
+	body := `<p:txBody><a:bodyPr/><a:lstStyle/><a:p>` +
+		`<a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="1F4E79"/></a:solidFill><a:effectLst><a:outerShdw blurRad="38100" dist="38100" dir="2700000"><a:srgbClr val="000000"><a:alpha val="50000"/></a:srgbClr></a:outerShdw></a:effectLst></a:rPr><a:t>Shadowed</a:t></a:r>` +
+		`<a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr><a:t> plain</a:t></a:r></a:p></p:txBody>`
+	shape := `<p:sp><p:nvSpPr><p:cNvPr id="2" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` + xfrm(40, 40, 300, 100) +
+		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></p:spPr>` + body + `</p:sp>`
+	return slideDeck(t, shape, "", nil)
+}
+
+func TestASlidesTextCastsItsRunsShadow(t *testing.T) {
+	d, err := Load(shadowTextDeck(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("slide1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	if n := strings.Count(page, "text-shadow"); n != 1 {
+		t.Fatalf("the slide writes %d text shadows, want the one shadowed run's:\n%s", n, page)
+	}
+	for _, want := range []string{"text-shadow:2.83px 2.83px 4px rgba(0,0,0,0.5)"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the slide's shadowed run does not hold %s:\n%s", want, page)
+		}
+	}
+	golden.Check(t, "testdata", "pptx-text-shadows", pageImage(t, d, 0), golden.Tolerance{})
+}
+
+func TestTextShadowCSSReadsAndRejects(t *testing.T) {
+	parse := func(css string) (Style, bool) {
+		s := initialStyle()
+		parent := initialStyle()
+		ok := applyProp(&s, "text-shadow", value{toks: tokensOf(css), em: 20, rm: 20, medium: 20, parent: &parent})
+		return s, ok
+	}
+	s, ok := parse("1px -2px 4px red, #0008 0 0")
+	if !ok || len(s.TextShadow) != 2 {
+		t.Fatalf("text-shadow read as %v, %v; want two shadows", s.TextShadow, ok)
+	}
+	if sh := s.TextShadow[0]; sh.X != 1 || sh.Y != -2 || sh.Blur != 4 || sh.Color != (Color{255, 0, 0, 255}) {
+		t.Errorf("the first shadow reads %+v", sh)
+	}
+	if sh := s.TextShadow[1]; sh.X != 0 || sh.Y != 0 || sh.Blur != 0 || sh.Color != (Color{0, 0, 0, 0x88}) {
+		t.Errorf("the second shadow reads %+v", sh)
+	}
+	if s, ok := parse("none"); !ok || s.TextShadow != nil {
+		t.Errorf("text-shadow none reads %v, %v", s.TextShadow, ok)
+	}
+	for _, bad := range []string{"1px", "1px 2px -3px", "1px 2px 3px 4px", "1px 2px nope", "1px 2px red blue", "1px red", "50% 2px"} {
+		if got, ok := parse(bad); !ok || got.TextShadow != nil {
+			t.Errorf("text-shadow %q read as %v, %v; want rejected", bad, got.TextShadow, ok)
+		}
+	}
+}

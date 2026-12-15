@@ -189,10 +189,7 @@ func mirrorText(s string, rtl bool) string {
 	return string(r)
 }
 
-func (p *painter) text(s string, f face, st *Style, x, y, mid, extra float32, rtl bool) {
-	if s == "" || f.prog == nil {
-		return
-	}
+func (p *painter) glyphText(s string, f face, x, y, mid, extra float32, rtl bool) (*gfx.Text, float32, float32) {
 	prog := substFont(f.prog)
 	var spans []gfx.TextSpan
 	span := gfx.TextSpan{Font: prog, Trm: raster.Matrix{A: f.size, D: -f.size}}
@@ -210,15 +207,10 @@ func (p *painter) text(s string, f face, st *Style, x, y, mid, extra float32, rt
 			}
 			x += adv
 		}
-		if len(span.Items) > 0 {
-			t := &gfx.Text{Spans: []gfx.TextSpan{span}}
-			col, alpha := colorOf(st.Color)
-			p.dev.FillText(t, p.ctm, gfx.DeviceRGB, col, alpha, gfx.ColorParams{})
+		if len(span.Items) == 0 {
+			return nil, start, x
 		}
-		if st.Decoration != 0 {
-			p.decorate(st, f, start, x, y)
-		}
-		return
+		return &gfx.Text{Spans: []gfx.TextSpan{span}}, start, x
 	}
 	for _, r := range visualText(s, rtl) {
 		adv := f.advance(r)
@@ -249,13 +241,75 @@ func (p *painter) text(s string, f face, st *Style, x, y, mid, extra float32, rt
 	if len(span.Items) > 0 {
 		spans = append(spans, span)
 	}
-	if len(spans) > 0 {
-		t := &gfx.Text{Spans: spans}
-		col, alpha := colorOf(st.Color)
-		p.dev.FillText(t, p.ctm, gfx.DeviceRGB, col, alpha, gfx.ColorParams{})
+	if len(spans) == 0 {
+		return nil, start, x
 	}
+	return &gfx.Text{Spans: spans}, start, x
+}
+
+func (p *painter) text(s string, f face, st *Style, x, y, mid, extra float32, rtl bool) {
+	if s == "" || f.prog == nil {
+		return
+	}
+	t, start, end := p.glyphText(s, f, x, y, mid, extra, rtl)
+	if t == nil {
+		return
+	}
+	if len(st.TextShadow) > 0 {
+		p.textShadow(t, st, f, start, end, y)
+	}
+	col, alpha := colorOf(st.Color)
+	p.dev.FillText(t, p.ctm, gfx.DeviceRGB, col, alpha, gfx.ColorParams{})
 	if st.Decoration != 0 {
-		p.decorate(st, f, start, x, y)
+		p.decorate(st, f, start, end, y)
+	}
+}
+
+type maskImage struct{ px *raster.Pixmap }
+
+func (m maskImage) Size() (int, int)            { return m.px.W, m.px.H }
+func (m maskImage) ColorSpace() *gfx.ColorSpace { return gfx.DeviceGray }
+func (m maskImage) Stencil() bool               { return true }
+func (m maskImage) Smooth() bool                { return true }
+func (m maskImage) Pixels(*gfx.ColorSpace, int) (*raster.Pixmap, error) {
+	return m.px, nil
+}
+
+const maxTextShadowMask = 1 << 24
+
+func (p *painter) textShadow(t *gfx.Text, st *Style, f face, start, end, y float32) {
+	if _, ok := p.dev.(*gfx.TextDevice); ok {
+		return
+	}
+	for i := len(st.TextShadow) - 1; i >= 0; i-- {
+		sh := st.TextShadow[i]
+		if sh.Color.A == 0 {
+			continue
+		}
+		pad := sh.Blur*1.5 + 2
+		minX, maxX := start+min(0, sh.X)-pad, end+max(0, sh.X)+pad
+		minY, maxY := y-f.ascent()+min(0, sh.Y)-pad, y+f.descent()+max(0, sh.Y)+pad
+		dev := p.ctm.ApplyRect(raster.Rect{X0: minX, Y0: minY, X1: maxX, Y1: maxY})
+		x0, y0, x1, y1 := dev.Outer()
+		w, h := x1-x0, y1-y0
+		if w <= 0 || h <= 0 || int64(w)*int64(h) > maxTextShadowMask {
+			continue
+		}
+		px := raster.NewMask(w, h)
+		if px == nil {
+			continue
+		}
+		devOff := gfx.NewDrawDevice(px)
+		m := p.ctm
+		m.E += float32(p.ctm.A*sh.X+p.ctm.C*sh.Y) - float32(x0)
+		m.F += float32(p.ctm.B*sh.X+p.ctm.D*sh.Y) - float32(y0)
+		devOff.FillText(t, m, gfx.DeviceRGB, []float32{0, 0, 0}, float32(float32(sh.Color.A)/255), gfx.ColorParams{})
+		if sh.Blur > 0 {
+			sigma := sh.Blur / 2 * p.ctm.Expansion()
+			raster.Blur(px, sigma, sigma)
+		}
+		col := []float32{float32(float32(sh.Color.R) / 255), float32(float32(sh.Color.G) / 255), float32(float32(sh.Color.B) / 255)}
+		p.dev.FillImageMask(maskImage{px}, raster.Matrix{A: float32(w), D: float32(h), E: float32(x0), F: float32(y0)}, gfx.DeviceRGB, col, 1, gfx.ColorParams{})
 	}
 }
 

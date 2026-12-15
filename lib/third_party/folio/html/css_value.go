@@ -243,6 +243,13 @@ const (
 	LineThrough
 )
 
+// TextShadow is one shadow a run of text casts: its offset and blur in
+// CSS pixels and its colour.
+type TextShadow struct {
+	X, Y, Blur float32
+	Color      Color
+}
+
 // BorderStyle is how an edge of a box is drawn.
 type BorderStyle uint8
 
@@ -346,6 +353,7 @@ type Style struct {
 
 	Color      Color
 	Background Color
+	TextShadow []TextShadow
 	// BackgroundImage is the picture painted over the colour, with where in
 	// the box it sits, how big it is drawn and how it is tiled.
 	BackgroundImage          string
@@ -442,6 +450,7 @@ func (s *Style) inherit() Style {
 	c.LineHeight = s.LineHeight
 	c.SmallCaps = s.SmallCaps
 	c.Color = s.Color
+	c.TextShadow = s.TextShadow
 	c.TextAlign = s.TextAlign
 	c.TextIndent = s.TextIndent
 	c.TextTransform = s.TextTransform
@@ -1090,6 +1099,7 @@ func clamp255(v float64) uint8 {
 // nothing sets them, and what unset means for each.
 var inheritedProps = map[string]bool{
 	"color":                true,
+	"text-shadow":          true,
 	"font-family":          true,
 	"font-size":            true,
 	"font-style":           true,
@@ -1303,6 +1313,10 @@ func applyProp(s *Style, name string, v value) bool {
 	case "text-decoration-line":
 		if d, ok := v.decoration(); ok {
 			s.Decoration = d
+		}
+	case "text-shadow":
+		if sh, ok := v.textShadow(s.Color); ok {
+			s.TextShadow = sh
 		}
 	case "-lys-tab-stops":
 		if stops, ok := v.tabStops(); ok {
@@ -1554,6 +1568,8 @@ func copyProp(dst, src *Style, name string) bool {
 		dst.TextAlign = src.TextAlign
 	case "text-decoration-line":
 		dst.Decoration = src.Decoration
+	case "text-shadow":
+		dst.TextShadow = src.TextShadow
 	case "white-space":
 		dst.WhiteSpace = src.WhiteSpace
 	case "-lys-tab-stops":
@@ -1679,6 +1695,58 @@ func (v value) display() (Display, bool) {
 		return DisplayNone, true
 	}
 	return DisplayBlock, true
+}
+
+func (v value) textShadow(current Color) ([]TextShadow, bool) {
+	if v.ident() == "none" {
+		return nil, true
+	}
+	var out []TextShadow
+	for _, part := range splitCommas(v.toks) {
+		words := splitSpace(skipSpace(part))
+		if len(words) < 2 || len(words) > 4 {
+			return nil, false
+		}
+		sh := TextShadow{Color: current}
+		lengths, hasColor := 0, false
+		for _, w := range words {
+			if l, ok := (value{toks: w, em: v.em, rm: v.rm}).length(); ok && l.Unit == UnitPx {
+				switch lengths {
+				case 0:
+					sh.X = l.Value
+				case 1:
+					sh.Y = l.Value
+				case 2:
+					if l.Value < 0 {
+						return nil, false
+					}
+					sh.Blur = l.Value
+				default:
+					return nil, false
+				}
+				lengths++
+				continue
+			}
+			if hasColor {
+				return nil, false
+			}
+			wv := value{toks: w}
+			if wv.ident() == "currentcolor" {
+				sh.Color, hasColor = current, true
+				continue
+			}
+			c, ok := wv.color()
+			if !ok {
+				return nil, false
+			}
+			sh.Color, hasColor = c, true
+		}
+		if lengths < 2 {
+			return nil, false
+		}
+		out = append(out, sh)
+	}
+	return out, true
 }
 
 func (v value) decoration() (Decoration, bool) {

@@ -242,6 +242,14 @@ scheme. `html/box.go`: a picture set `display: block` lays out as a
 block, without the line's descent under it, which had pushed a shape at
 a slide's foot onto a page of its own.
 
+### Slide text casts its shadows
+
+`html/pptxtext.go`, `html/dmleffect.go`, `html/css_value.go`,
+`html/draw.go`: a run's outer or preset shadow (`a:effectLst`) is
+carried onto its text as CSS `text-shadow`, its offset, blur and colour,
+and drawn behind the run's glyphs as a blurred coverage mask so text
+extraction keeps only the run once.
+
 ### The font search can leave the machine's fonts out
 
 `font/system.go`: `SearchSystemDirs` replaces the directories the font

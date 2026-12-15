@@ -130,6 +130,30 @@ func (t ooxmlTheme) shadowOf(s *xnode) dmlShadow {
 	return dmlShadow{x: x, y: y, blur: effectReach(s, "blurRad"), color: col, alpha: alpha}
 }
 
+func (t ooxmlTheme) runShadow(rp pptxLevel) dmlShadow {
+	for _, n := range rp {
+		lst := n.child("effectLst")
+		for _, name := range [...]string{"outerShdw", "prstShdw"} {
+			if s := lst.child(name); s != nil {
+				if sh := t.shadowOf(s); sh.color != "" {
+					return sh
+				}
+			}
+		}
+	}
+	return dmlShadow{}
+}
+
+func textShadowCSS(sh dmlShadow) string {
+	r, g, b, _ := rgbOf(sh.color)
+	c := func(v float64) int {
+		return int(math.Round(float64(math.Max(0, math.Min(1, v)) * 255)))
+	}
+	return "text-shadow:" + px(round2(sh.x)) + "px " + px(round2(sh.y)) + "px " + px(round2(sh.blur)) + "px rgba(" +
+		strconv.Itoa(c(r)) + "," + strconv.Itoa(c(g)) + "," + strconv.Itoa(c(b)) + "," +
+		strconv.FormatFloat(round2(sh.alpha), 'f', -1, 64) + ")"
+}
+
 // offsetAt is the offset dist pixels away in direction dir (60000ths of
 // a degree clockwise from the right, 0 for one that is no number).
 func offsetAt(dist float64, dir string) (float64, float64) {

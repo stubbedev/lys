@@ -577,6 +577,9 @@ func (t *pptxText) runStyle(rp pptxLevel) []string {
 	if col, _ := t.c.th.drawingColor(rp.child("solidFill")); col != "" {
 		style = append(style, "color:"+col)
 	}
+	if sh := t.c.th.runShadow(rp); sh.color != "" {
+		style = append(style, textShadowCSS(sh))
+	}
 	if f := rp.child("latin").at("typeface"); f != "" {
 		style = append(style, "font-family:"+t.c.th.family(f))
 	}
