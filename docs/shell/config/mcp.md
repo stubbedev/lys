@@ -1,0 +1,52 @@
+---
+title: mcp
+outline: [2, 3]
+---
+
+# mcp
+
+<div v-pre>
+
+MCP server access policy: denied groups and tools, per-area denies,
+and the tools that ask the shell before running.
+
+## General
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `deny` | [`MCPDenyConfig`](/shell/config/types#m-c-p-deny-config) | `{...}` | Denied groups and tools. |
+| `mail` | [`MCPMailConfig`](/shell/config/types#m-c-p-mail-config) | `{...}` | Denied mail accounts and folders. |
+| `files` | [`MCPFilesConfig`](/shell/config/types#m-c-p-files-config) | `{...}` | Denied file paths. |
+| `apps` | [`MCPListDeny`](/shell/config/types#m-c-p-list-deny) | `{...}` | Denied desktop applications. |
+| `confirm` | array of string | `[...]` | Tool patterns that require confirmation in a shell dialog. |
+
+## Default configuration
+
+```yaml
+mcp:
+  deny:
+    groups: []
+    tools: []
+  mail:
+    accounts:
+      deny: []
+    folders:
+      deny: []
+  files:
+    paths:
+      deny: []
+  apps:
+    deny: []
+  confirm:
+    - mail.send
+    - mail.delete
+    - power.shutdown
+    - power.reboot
+    - power.logout
+    - power.suspend
+    - secrets.read
+    - secrets.vault_field
+```
+
+
+</div>

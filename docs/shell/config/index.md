@@ -29,6 +29,7 @@ Editor intellisense via JSON Schema. Install the [YAML extension](https://market
 | [`launcher`](/shell/config/launcher) | Application launcher / dmenu (rofi replacement). |
 | [`login`](/shell/config/login) | Login screen: the greeter and the lock screen, one screen in two modes. |
 | [`mail-account`](/shell/config/mail-account) | One lys-mail account the mail module counts, by the id lys-mail's accounts file gives it. |
+| [`mcp`](/shell/config/mcp) | MCP server access policy: denied groups and tools, per-area denies, and the tools that ask the shell before running. |
 | [`osd`](/shell/config/osd) | On-screen display overlay for transient events like volume and brightness. |
 | [`passwords`](/shell/config/passwords) | The Passwords page over the keyring. |
 | [`portal`](/shell/config/portal) | Desktop-portal policy for sandboxed apps. |

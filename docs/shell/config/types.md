@@ -1230,6 +1230,40 @@ crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 | `fingerprint` | Accept an enrolled fingerprint (fprintd) alongside the password: whichever succeeds first unlocks, and a fingerprint that does not match counts as a failed attempt. Nothing changes without fprintd or an enrolled finger. |
 | `show-switch-user` | Offer "Switch user" under the password when the machine has more than one account to log in to: lys-login's display manager starts a greeter on a free VT and keeps this session running, locked. |
 
+## MCPDenyConfig {#m-c-p-deny-config}
+
+Denied groups and tools.
+
+| Field | Description |
+|---|---|
+| `groups` | Denied group names or `group.*` patterns. |
+| `tools` | Denied tool names or `group.*` patterns. |
+
+## MCPFilesConfig {#m-c-p-files-config}
+
+File paths kept invisible to the server.
+
+| Field | Description |
+|---|---|
+| `paths` | Denied paths or patterns, with `~/` expanded. |
+
+## MCPListDeny {#m-c-p-list-deny}
+
+Names kept off the server.
+
+| Field | Description |
+|---|---|
+| `deny` | Denied names or `name.*` patterns. |
+
+## MCPMailConfig {#m-c-p-mail-config}
+
+Mail accounts and folders kept invisible to the server.
+
+| Field | Description |
+|---|---|
+| `accounts` | Denied account ids or patterns. |
+| `folders` | Denied folder names or patterns. |
+
 ## MailAccount {#mail-account}
 
 One lys-mail account the mail module counts, by the id lys-mail's
