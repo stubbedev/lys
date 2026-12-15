@@ -163,6 +163,10 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 	return snap
 }
 
+func (c *Compositor) WorkspaceLayouts() []wm.WorkspaceLayout {
+	return c.wm.WorkspaceLayouts()
+}
+
 func ipcGroup(ws wm.Workspace, id wm.WindowID) *ipc.Group {
 	m, ok := ws.Tree.MembershipOf(id)
 	if !ok {

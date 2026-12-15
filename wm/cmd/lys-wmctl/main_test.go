@@ -44,12 +44,17 @@ func TestParseArgs(t *testing.T) {
 		"binds":                      {Request: wmipc.KindBinds},
 		"binary":                     {Request: wmipc.KindBinary},
 		"icon 7 64":                  {Request: wmipc.KindIcon, Window: 7, Size: 64},
+		"workspacelayouts":           {Request: wmipc.KindWorkspaceLayouts},
+		`setworkspacelayout {"workspace":2,"output":"DP-1","floating":[{"window":3,"rect":{"x":1,"y":2,"width":30,"height":40}}]}`: {
+			Request:         wmipc.KindSetWorkspaceLayout,
+			WorkspaceLayout: &wmipc.WorkspaceLayout{Workspace: 2, Output: "DP-1", Floating: []wmipc.FloatingWindow{{Window: 3, Rect: wmipc.Rect{X: 1, Y: 2, Width: 30, Height: 40}}}},
+		},
 	} {
 		if got, err := parseArgs(splitArgs(args)); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)
 		}
 	}
-	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "keyboardlayouts 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm"} {
+	for _, args := range []string{"", "dispatch", "windows 2", "submap resize", "layout 1", "keyboardlayouts 1", "reload now", "teleport", "icon", "icon 7", "icon 0 64", "icon 7 0", "icon x 64", "icon 7 64 1", "batch", "watch --all", "pickwindow 3", "binary /run/lys-wm", "setworkspacelayout", `setworkspacelayout {"window":1}`, "setworkspacelayout {} {}", "workspacelayouts 1"} {
 		if _, err := parseArgs(strings.Fields(args)); !errors.Is(err, errUsage) {
 			t.Errorf("%q: %v", args, err)
 		}
@@ -89,6 +94,10 @@ func (h *handler) Snapshot() ipc.Snapshot {
 }
 
 func (h *handler) PrepareDispatch(wm.Action) func() error { return nil }
+
+func (h *handler) WorkspaceLayouts() []wm.WorkspaceLayout {
+	return []wm.WorkspaceLayout{{Workspace: 1, Output: "DP-1", Tiled: &wm.Group{Layout: wm.SplitH, Children: []wm.Child{{Node: wm.Window{ID: 3}, Ratio: 1}}}}}
+}
 
 func (h *handler) DispatchPrepared(a wm.Action, _ func() error) error { return h.Dispatch(a) }
 
@@ -157,6 +166,14 @@ func TestRunAgainstASocket(t *testing.T) {
 		t.Fatalf("binds printed %q, %v", out.String(), err)
 	}
 	out.Reset()
+	if err := run([]string{"workspacelayouts"}, getenv, &out, io.Discard); err != nil || !strings.Contains(out.String(), `"layout": "h"`) || !strings.Contains(out.String(), `"window": 3`) {
+		t.Fatalf("workspacelayouts printed %q, %v", out.String(), err)
+	}
+	out.Reset()
+	if err := run([]string{"setworkspacelayout", `{"workspace":1,"output":"DP-1","tiled":{"layout":"v","children":[{"ratio":1,"window":3}]}}`}, getenv, &out, io.Discard); err != nil || out.Len() != 0 {
+		t.Fatalf("setworkspacelayout: %q, %v", out.String(), err)
+	}
+	out.Reset()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +190,10 @@ func TestRunAgainstASocket(t *testing.T) {
 		t.Fatalf("reload warned %q, want %q", warnings.String(), want)
 	}
 	if err := l.Post(func() error {
-		if len(h.dispatched) != 1 || h.dispatched[0] != (wm.ReloadAction{}) {
+		if len(h.dispatched) != 2 || h.dispatched[1] != (wm.ReloadAction{}) {
+			t.Errorf("dispatched %v", h.dispatched)
+		}
+		if set, ok := h.dispatched[0].(wm.SetWorkspaceLayoutAction); !ok || set.Layout.Workspace != 1 || set.Layout.Tiled.Layout != wm.SplitV {
 			t.Errorf("dispatched %v", h.dispatched)
 		}
 		return nil

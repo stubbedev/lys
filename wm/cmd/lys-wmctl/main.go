@@ -63,6 +63,11 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
                                print its name as JSON
   output remove <name>         remove a virtual output; its workspaces move as
                                when a monitor is unplugged
+  workspacelayouts             print each workspace's tiled tree and floating windows
+                               as JSON
+  setworkspacelayout <json>    build one workspace's layout as workspacelayouts prints
+                               it: its windows move there, its tree is rebuilt and its
+                               floating windows take their rects
 
 The socket is --socket, else $LYS_WM_SOCKET, else the only socket in
 $XDG_RUNTIME_DIR/lys-wm. The exit status is 3 when no lys-wm answers there,
@@ -97,7 +102,7 @@ func main() {
 
 var errUsage = errors.New("bad usage")
 
-var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindKeyboardLayouts, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary}
+var queries = []wmipc.Kind{wmipc.KindOutputs, wmipc.KindWorkspaces, wmipc.KindWindows, wmipc.KindActiveWindow, wmipc.KindSubmap, wmipc.KindLayout, wmipc.KindKeyboardLayouts, wmipc.KindLocks, wmipc.KindReducedMotion, wmipc.KindOverview, wmipc.KindScratchpads, wmipc.KindConfigProblems, wmipc.KindVersion, wmipc.KindLayers, wmipc.KindDevices, wmipc.KindPickWindow, wmipc.KindBinds, wmipc.KindCastTarget, wmipc.KindFlips, wmipc.KindBinary, wmipc.KindWorkspaceLayouts}
 
 func parseArgs(args []string) (ipc.Request, error) {
 	if len(args) == 0 {
@@ -130,6 +135,8 @@ func parseArgs(args []string) (ipc.Request, error) {
 		return parseUpgrade(rest)
 	case cmd == "output":
 		return parseOutput(rest)
+	case kind == wmipc.KindSetWorkspaceLayout:
+		return parseSetWorkspaceLayout(rest)
 	case cmd == "reload":
 		req = ipc.Request{Request: wmipc.KindDispatch, Action: wm.ReloadAction{}.String()}
 	case slices.Contains(queries, kind):
@@ -141,6 +148,19 @@ func parseArgs(args []string) (ipc.Request, error) {
 		return ipc.Request{}, fmt.Errorf("%w: %s takes no arguments", errUsage, cmd)
 	}
 	return req, nil
+}
+
+func parseSetWorkspaceLayout(args []string) (ipc.Request, error) {
+	if len(args) != 1 {
+		return ipc.Request{}, fmt.Errorf("%w: setworkspacelayout takes the layout as one JSON argument", errUsage)
+	}
+	var l wmipc.WorkspaceLayout
+	dec := json.NewDecoder(strings.NewReader(args[0]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&l); err != nil {
+		return ipc.Request{}, fmt.Errorf("%w: setworkspacelayout: %w", errUsage, err)
+	}
+	return ipc.Request{Request: wmipc.KindSetWorkspaceLayout, WorkspaceLayout: &l}, nil
 }
 
 func parseOutput(args []string) (ipc.Request, error) {
@@ -284,7 +304,7 @@ func run(args []string, getenv func(string) string, out, warnings io.Writer) err
 	if req.Action == (wm.ReloadAction{}).String() {
 		return printWarnings(path, warnings)
 	}
-	if req.Request == wmipc.KindDispatch || req.Request == wmipc.KindRemoveOutput {
+	if req.Request == wmipc.KindDispatch || req.Request == wmipc.KindRemoveOutput || req.Request == wmipc.KindSetWorkspaceLayout {
 		return nil
 	}
 	if req.Request == wmipc.KindUpgrade {

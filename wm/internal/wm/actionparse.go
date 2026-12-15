@@ -76,8 +76,12 @@ func ValidWorkspaceName(s string) bool {
 }
 
 func ParseLayout(s string) (Layout, bool) {
-	l, ok := parseEnum[Layout](layoutNames, s)
+	l, ok := ParseGroupLayout(s)
 	return l, ok && l != Scrolled
+}
+
+func ParseGroupLayout(s string) (Layout, bool) {
+	return parseEnum[Layout](layoutNames, s)
 }
 
 func exactly(spec ActionSpec, args []string, n int) error {

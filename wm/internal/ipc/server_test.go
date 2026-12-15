@@ -38,7 +38,10 @@ type fake struct {
 	captures   []*fakeCapture
 	pick       func(*wm.WindowID, error)
 	cancelled  int
+	layouts    []wm.WorkspaceLayout
 }
+
+func (f *fake) WorkspaceLayouts() []wm.WorkspaceLayout { return f.layouts }
 
 func (f *fake) CreateOutput(spec OutputSpec) (CreatedOutput, error) {
 	f.created = append(f.created, spec)

@@ -1,6 +1,9 @@
 package wmipc
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestKeyboardLayoutsNameTheActiveLayout(t *testing.T) {
 	names := []string{"English (US)", "Danish"}
@@ -16,5 +19,21 @@ func TestKeyboardLayoutsNameTheActiveLayout(t *testing.T) {
 		if got := tc.layouts.Layout(); got != tc.want {
 			t.Errorf("%+v names the active layout %+v, want %+v", tc.layouts, got, tc.want)
 		}
+	}
+}
+
+func TestAWorkspaceLayoutNamesItsTreeDepthFirstThenItsFloatingWindows(t *testing.T) {
+	l := WorkspaceLayout{
+		Tiled: &TreeGroup{Layout: "h", Children: []TreeChild{
+			{Ratio: 1, Group: &TreeGroup{Layout: "v", Children: []TreeChild{{Ratio: 1, Window: 3}, {Ratio: 1, Window: 1}}}},
+			{Ratio: 1, Window: 2},
+		}},
+		Floating: []FloatingWindow{{Window: 9}},
+	}
+	if got := l.Windows(); !slices.Equal(got, []uint64{3, 1, 2, 9}) {
+		t.Fatalf("Windows = %v", got)
+	}
+	if got := (WorkspaceLayout{}).Windows(); len(got) != 0 {
+		t.Fatalf("an empty layout names %v", got)
 	}
 }

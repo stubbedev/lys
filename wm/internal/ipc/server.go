@@ -49,6 +49,7 @@ type Handler interface {
 	RemoveOutput(name string) error
 	Capture(send func(Event)) (CaptureSession, error)
 	PickWindow(answer func(*wm.WindowID, error)) (cancel func(), err error)
+	WorkspaceLayouts() []wm.WorkspaceLayout
 }
 
 type Upgrader func(req UpgradeRequest, conn *os.File, done func(UpgradeResult, error))

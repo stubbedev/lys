@@ -36,6 +36,8 @@ type Request struct {
 	Name     string      `json:"name,omitempty"`
 	Mode     *wmipc.Mode `json:"mode,omitempty"`
 	Scale    float64     `json:"scale,omitempty"`
+
+	WorkspaceLayout *wmipc.WorkspaceLayout `json:"workspace_layout,omitempty"`
 }
 
 type OutputSpec struct {
@@ -148,6 +150,8 @@ var requestKinds = []requestKind{
 	query(wmipc.KindCastTarget, func(s Snapshot) any { return s.CastTarget }),
 	query(wmipc.KindFlips, func(s Snapshot) any { return nonNil(s.Flips) }),
 	plain(wmipc.KindBinary, binaryRequest{}),
+	plain(wmipc.KindWorkspaceLayouts, workspaceLayoutsRequest{}),
+	{wmipc.KindSetWorkspaceLayout, parseSetWorkspaceLayout},
 }
 
 func parseRequest(line []byte) (request, error) {
@@ -179,6 +183,9 @@ func parseRequest(line []byte) (request, error) {
 	}
 	if raw.Request != wmipc.KindCreateOutput && raw.Request != wmipc.KindRemoveOutput && (raw.Name != "" || raw.Mode != nil || raw.Scale != 0) {
 		return nil, fmt.Errorf("%w: only createoutput and removeoutput take a name, and only createoutput a mode and a scale", ErrBadRequest)
+	}
+	if (raw.Request == wmipc.KindSetWorkspaceLayout) != (raw.WorkspaceLayout != nil) {
+		return nil, fmt.Errorf("%w: only setworkspacelayout takes a workspace_layout, and it needs one", ErrBadRequest)
 	}
 	return requestKinds[i].parse(raw)
 }

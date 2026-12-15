@@ -14,12 +14,13 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
 | `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
 | `upgrade [--drop-x11] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
-| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `keyboardlayouts`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `version` | Print that [query](#results) as JSON |
+| `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `keyboardlayouts`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `workspacelayouts`, `version` | Print that [query](#results) as JSON |
 | `pickwindow` | Wait for a click and print the window's ID, or `null`; Escape cancels |
 | `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
 | `icon <window> <size>` | Print the window's icon buffer closest to `size` pixels |
 | `output create [--name <name>] [--scale <s>] <w>x<h>[@<hz>]` | Add a [virtual output](#virtual-outputs), 60 Hz by default; prints `{"name":...}` |
 | `output remove <name>` | Remove a virtual output |
+| `setworkspacelayout <json>` | Build one [workspace layout](#workspace-layouts), given as one JSON argument |
 
 Exit status: 0 on success, 3 when no lys-wm answers on the socket, 1 for any
 other failure (the error goes to stderr).
@@ -42,6 +43,7 @@ response line, and the server closes the connection (except `watch` and
 | `upgrade` | `binary` (absolute path), optional `drop_x11` and `notice` |
 | `createoutput` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
 | `removeoutput` | `name` |
+| `setworkspacelayout` | `workspace_layout`; see [Workspace layouts](#workspace-layouts) |
 | `watch` | optional `snapshot` |
 | `capture` | none; see [Input capture](#input-capture) |
 | every query | none |
@@ -207,6 +209,10 @@ strings: `[[ $path -ef /run/current-system/sw/bin/lys-wm ]]` follows symlinks
 and matches what `upgrade` treats as the same binary. A lys-wm older than this
 query answers `unknown request "binary"`.
 
+**`workspacelayouts`**: every numbered workspace that holds a tiled or
+floating window, in ID order, as `setworkspacelayout` takes it; see
+[Workspace layouts](#workspace-layouts).
+
 **`version`**: `1`.
 
 ### Batches
@@ -219,6 +225,44 @@ once. It stops at the first failure with `action <index> (<text>): ...`
 ```json
 {"request":"dispatch","actions":["workspace 2","exec foot","togglefloating"]}
 ```
+
+### Workspace layouts
+
+`workspacelayouts` reads where each workspace's windows are, and
+`setworkspacelayout` builds one workspace that way, to save a desktop's
+layout and restore it:
+
+```json
+{"request":"setworkspacelayout","workspace_layout":{"workspace":2,"output":"DP-1",
+ "tiled":{"layout":"h","children":[{"ratio":1,"window":7},
+  {"ratio":1,"group":{"layout":"tab","children":[{"ratio":1,"window":8},{"ratio":1,"window":9}]}}]},
+ "floating":[{"window":12,"rect":{"x":100,"y":80,"width":640,"height":480}}]}}
+{"version":1}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `workspace`, `output` | The workspace and the output it goes on; it opens there, or moves there with its windows |
+| `tiled` | The tiled tree, absent for none: a group's `layout` (`h`, `v`, `tab`, or `scroll` for the root of a [scrolling](./config#layout-and-scroll) workspace) and its `children`, each exactly one of a `window` (ID) and a `group` |
+| `ratio` | A child's share of its group, relative to its siblings' (lys-wm scales them to sum to the number of children); on a scrolling root, a column's share of the output's width |
+| `fixed` | A scrolling root's column width in pixels; absent elsewhere |
+| `floating` | Floating windows bottom to top, each at its `rect` in layout coordinates, fitted to its size limits |
+
+Every window named moves to the workspace, tiled where the tree puts it or
+floating at its rect; a minimized one comes back. The workspace's tiled
+windows the tree does not name stay, after the tree's children in its root;
+its other floating windows stay as they are. The focused window keeps the
+focus. Nothing else moves: the workspace shown and the focused output stay.
+
+The request is refused, changing nothing, with an error that contains
+`the layout names a window or an output that is gone` when a window ID is
+not mapped or the output is not connected, and with one that contains
+`the layout cannot be built` when the workspace is below 1, nothing is named,
+a window is named twice or is swallowed, a group is empty or of an unknown
+layout, a ratio is not above 0, `fixed` is set outside a scrolling root, the
+root is `scroll` on a tree workspace or not on a scrolling one, a scrolling
+column is not windows stacked (`v`) or tabbed, or a floating rect is empty or
+off its output.
 
 ### Virtual outputs
 
