@@ -26,7 +26,7 @@ func (s *Service) Verdict(n *Notification) Verdict {
 }
 
 func (s *Service) verdictLocked(n *Notification) Verdict {
-	if !s.focusLocked().On || allows(s.focus.rules, n) {
+	if !s.focusLocked().On || s.focus.allows(s.clock.Now(), n) {
 		return Popup
 	}
 	return HistoryOnly
@@ -85,6 +85,35 @@ func (s *Service) SetDNDUntil(until time.Time) error {
 	return nil
 }
 
+// HoldFocus turns do-not-disturb on for a Focus session, until its end,
+// letting through what it allows; a time the service clock has reached
+// is ErrUntilPassed and changes nothing. A session held replaces the
+// one held before.
+func (s *Service) HoldFocus(sess FocusSession) error {
+	s.mu.Lock()
+	if !sess.Until.After(s.clock.Now()) {
+		s.mu.Unlock()
+		return ErrUntilPassed
+	}
+	s.focus.session = &sess
+	s.refocusAnnounceUnlock()
+	return nil
+}
+
+// ReleaseFocus ends the Focus session's hold: the rules and the manual
+// state apply again, and a choice made by hand during it that lasted
+// until they changed ends with it.
+func (s *Service) ReleaseFocus() {
+	s.mu.Lock()
+	if s.focus.session == nil {
+		s.mu.Unlock()
+		return
+	}
+	s.focus.session = nil
+	s.endOpenOverrideLocked()
+	s.refocusAnnounceUnlock()
+}
+
 // ErrUntilPassed is a do-not-disturb end time the clock has reached.
 var ErrUntilPassed = errors.New("do-not-disturb until a time that has passed")
 
@@ -136,8 +165,13 @@ func (s *Service) endOpenOverrideLocked() {
 
 func (s *Service) focusWake() {
 	s.mu.Lock()
-	if o := s.focus.override; o != nil && !o.until.IsZero() && !s.clock.Now().Before(o.until) {
+	now := s.clock.Now()
+	if o := s.focus.override; o != nil && !o.until.IsZero() && !now.Before(o.until) {
 		s.focus.override = nil
+	}
+	if sess := s.focus.session; sess != nil && !now.Before(sess.Until) {
+		s.focus.session = nil
+		s.endOpenOverrideLocked()
 	}
 	s.focusStop = nil
 	s.refocusUnlock()

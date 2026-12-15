@@ -1,0 +1,9 @@
+package focus
+
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/lib/testhome"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }

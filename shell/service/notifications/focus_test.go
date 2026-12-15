@@ -335,3 +335,64 @@ func TestAHandSetDoNotDisturbIsAnnouncedEvenUnchangedAndARuleChangeOnlyWhenItCha
 		t.Fatalf("event = %+v, want the dnd event", ev)
 	}
 }
+
+func TestAFocusSessionHoldsDoNotDisturbUntilItEnds(t *testing.T) {
+	s := newTestService(t)
+	s.SetFocusRules(notifypolicy.FocusRules{})
+	if err := s.HoldFocus(FocusSession{Until: testClock(s).Now()}); !errors.Is(err, ErrUntilPassed) || s.DND() {
+		t.Fatalf("a session already over gave %v and do-not-disturb %v, want it refused", err, s.DND())
+	}
+	until := testClock(s).Now().Add(45 * time.Minute)
+	if err := s.HoldFocus(FocusSession{Until: until}); err != nil {
+		t.Fatal(err)
+	}
+	if f := s.Focus(); !f.On || f.Reason != FocusUntil || !f.Until.Equal(until) {
+		t.Fatalf("session focus = %+v, want on until its end", f)
+	}
+	advance(s, 45*time.Minute)
+	if s.DND() {
+		t.Fatal("do-not-disturb still on once the session ended")
+	}
+}
+
+func TestReleasingAFocusSessionEndsItsHoldAndAChoiceMadeDuringIt(t *testing.T) {
+	s := newTestService(t)
+	s.SetFocusRules(notifypolicy.FocusRules{})
+	if err := s.HoldFocus(FocusSession{Until: testClock(s).Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetDND(false)
+	if s.DND() {
+		t.Fatal("turning do-not-disturb off by hand during a session left it on")
+	}
+	s.ReleaseFocus()
+	if f := s.Focus(); f.On || f.Reason != FocusOff {
+		t.Fatalf("after the session focus = %+v, want off with nothing holding it", f)
+	}
+	s.ReleaseFocus()
+	if s.DND() {
+		t.Fatal("releasing no session turned do-not-disturb on")
+	}
+}
+
+func TestAFocusSessionLetsItsAppsAndPeopleThroughAndNothingElse(t *testing.T) {
+	s := newTestService(t)
+	s.SetFocusRules(notifypolicy.FocusRules{})
+	if err := s.HoldFocus(FocusSession{Until: testClock(s).Now().Add(time.Hour), AllowApps: []string{"calendar*"}, AllowPeople: []string{"Ada*"}}); err != nil {
+		t.Fatal(err)
+	}
+	meeting := s.Receive(Request{AppName: "calendar-app", Summary: "Standup in 5 minutes"})
+	ada := s.Receive(Request{AppName: "chat", Summary: "Ada Lovelace"})
+	other := s.Receive(Request{AppName: "chat", Summary: "Charles Babbage"})
+	if !popped(s, meeting) || !popped(s, ada) {
+		t.Errorf("an allowed app popped up %v, an allowed person %v; want both", popped(s, meeting), popped(s, ada))
+	}
+	if popped(s, other) {
+		t.Error("a sender the session does not allow popped up")
+	}
+	s.ReleaseFocus()
+	s.SetDND(true)
+	if later := s.Receive(Request{AppName: "chat", Summary: "Ada Lovelace"}); popped(s, later) {
+		t.Error("a person the ended session allowed still passed do-not-disturb")
+	}
+}
