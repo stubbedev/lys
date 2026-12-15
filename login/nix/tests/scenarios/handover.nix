@@ -26,6 +26,8 @@
     };
   };
 
+  handoverLog = import ../../../../wm/nix/handover-log.nix pkgs.lib;
+
   rgb = hex: "(0x${builtins.substring 0 2 hex}, 0x${builtins.substring 2 2 hex}, 0x${builtins.substring 4 2 hex})";
 in {
   name = "handover";
@@ -37,8 +39,9 @@ in {
     };
   };
   script = _: ''
+    import shlex
     import time
-
+    ${handoverLog.python}
     GREETER = ${rgb greeterColour}
     SESSION = ${rgb sessionColour}
     SEGMENT = tuple(s - g for s, g in zip(SESSION, GREETER))
@@ -75,6 +78,7 @@ in {
         time.sleep(0.5)
     machine.screenshot("handover-01-greeter")
 
+    login = machine.succeed("journalctl -q -n 1 --show-cursor -o cat").strip().splitlines()[-1].removeprefix("-- cursor: ")
     machine.send_chars("${user}\n${password}")
     machine.send_key("ret")
     shown = []
@@ -106,9 +110,14 @@ in {
     for want in ("greeter: the session dissolves in over the greeter's frame on 1 outputs", "dm: unbound the framebuffer console", "dm: the compositor of the greeter stopped"):
         if want not in log:
             raise Exception(f"the journal lacks {want!r}:\n" + log[-4000:])
-    cuts = machine.execute("scenario-journal -o cat --no-pager --grep 'shows its desktop at once|the desktop shows at once'")[1].strip()
+    since_login = f"journalctl --after-cursor={shlex.quote(login)} -o cat --no-pager"
+    machine.wait_until_succeeds(f"{since_login} | grep -qF -e {shlex.quote(HANDOVER_FADES)} -e {shlex.quote(HANDOVER_CUTS)}", timeout=30)
+    said = machine.succeed(since_login).splitlines()
+    cuts = [line for line in said if HANDOVER_CUTS in line]
     if cuts:
-        raise Exception("the session's lys-wm cut from the greeter's frame instead of fading from it:\n" + cuts)
+        raise Exception("the session's lys-wm cut from the greeter's frame instead of fading from it:\n" + "\n".join(cuts))
+    if not any(HANDOVER_FADES in line for line in said):
+        raise Exception(f"the session's lys-wm did not say it {HANDOVER_FADES}")
     between = sum(1 for t in shown if 0.05 < t < 0.95)
     print(f"the login: {len(shown)} screendumps from the greeter's frame to the session's, {between} of them between the two")
   '';

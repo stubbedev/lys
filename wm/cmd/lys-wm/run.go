@@ -208,9 +208,9 @@ func (r *startup) prepare() error {
 	r.cfg.Hooks.ParseProp = config.ParseProp
 	r.cfg.Hooks.Spawner = r.spawner
 	r.cfg.Hooks.Notify = notify
-	if r.incoming == nil {
-		r.cfg.Splash = func() *splashframe.GreeterFrame {
-			return greeterFrame(splashframe.GreeterFramePath, r.started, r.cfg.Report)
+	if r.incoming == nil && r.kind == drmBackend {
+		r.cfg.Splash = func() (splashframe.GreeterFrame, error) {
+			return splashframe.LoadGreeterFrame(splashframe.GreeterFramePath, r.started)
 		}
 	}
 	for _, kv := range r.first.env {

@@ -105,7 +105,7 @@ type Config struct {
 	PowerSaverRate    int
 	HDRHold           time.Duration
 	HoldOpening       bool
-	Splash            func() *splashframe.GreeterFrame
+	Splash            func() (splashframe.GreeterFrame, error)
 	Animations        anim.Table
 	LayerRules        []wm.LayerRule
 	WorkspaceRules    []WorkspaceRule
@@ -305,9 +305,8 @@ type Compositor struct {
 	dropped            map[backend.Output]int
 	inherited          map[*output.Output]*inheritHold
 	inheritFades       map[*output.Output]*inheritedFade
-	splash             func() *splashframe.GreeterFrame
+	splash             func() (splashframe.GreeterFrame, error)
 	powerFades         map[*output.Output]*powerFade
-	splashSaid         bool
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
 	inheritSettle      time.Duration

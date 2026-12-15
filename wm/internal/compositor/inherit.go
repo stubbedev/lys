@@ -6,6 +6,7 @@ import (
 	"image"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"golang.org/x/sys/unix"
@@ -42,6 +43,38 @@ const DefaultInheritSettle = 150 * time.Millisecond
 
 const DefaultInheritColorGrace = 5 * time.Second
 
+const HandoverFades = "fades its desktop in over the frame handed to it"
+
+const HandoverCuts = "shows its desktop at once"
+
+const (
+	fromScreen  = "the frame its screen showed"
+	fromGreeter = "the greeter's frame in " + splashframe.GreeterFramePath
+)
+
+var (
+	errNoHandover = errors.New("no frame was handed over")
+	ErrFadeOff    = errors.New("its fade_in animation is off")
+	errFrameLeft  = errors.New("the frame handed to it left its screen")
+)
+
+type Handover struct {
+	Output string
+	From   string
+	Cut    error
+}
+
+func (h Handover) Error() string {
+	if h.Cut != nil {
+		return fmt.Sprintf("compositor: %s %s: %v", h.Output, HandoverCuts, h.Cut)
+	}
+	return fmt.Sprintf("compositor: %s %s, %s", h.Output, HandoverFades, h.From)
+}
+
+func (h Handover) Unwrap() error {
+	return h.Cut
+}
+
 type inheritHold struct {
 	timeout, grace, settle *loop.Timer
 	picture                render.Texture
@@ -62,9 +95,15 @@ func (c *Compositor) holeRule(o *output.Output) holeRule {
 func (c *Compositor) keepInherited(o *output.Output) error {
 	h := &inheritHold{}
 	if !showsInherited(o) {
-		if h.picture = c.greeterTexture(o); h.picture == nil {
+		tex, err := c.greeterTexture(o)
+		switch {
+		case errors.Is(err, errNoHandover):
+			return nil
+		case err != nil:
+			c.cutsIn(o, err)
 			return nil
 		}
+		h.picture = tex
 	}
 	t, err := c.inheritTimer(o, c.inheritTimeout, func() error { return c.inheritTimedOut(o) })
 	if err != nil {
@@ -102,6 +141,7 @@ func (c *Compositor) holdsInherited(o *output.Output, content, covered bool) (bo
 		return false, nil
 	}
 	if h.picture == nil && !showsInherited(o) {
+		c.cutsIn(o, errFrameLeft)
 		return false, c.endInherited(o)
 	}
 	settled, err := c.awaitDesktop(o, h, content, covered)
@@ -109,6 +149,7 @@ func (c *Compositor) holdsInherited(o *output.Output, content, covered bool) (bo
 		return false, err
 	}
 	if settled {
+		c.fadeFromInherited(o)
 		return false, c.endInherited(o)
 	}
 	return h.picture == nil, nil
@@ -183,42 +224,64 @@ func (f *frame) clientsCover(bounds image.Rectangle, covered *region.Set) bool {
 
 func (c *Compositor) fadeFromInherited(o *output.Output) {
 	h := c.inherited[o]
+	if h == nil {
+		return
+	}
 	curve := c.animations.Curve(anim.FadeIn)
-	if h == nil || curve == anim.Instant {
+	if curve == anim.Instant {
+		c.cutsIn(o, ErrFadeOff)
 		return
 	}
 	f := &inheritedFade{curve: curve, alpha: anim.NewTween(1.0, anim.Lerp)}
-	if h.picture == nil {
-		if f.frame, f.tex = c.inheritedPicture(o); f.tex == nil {
-			f.tex = c.greeterTexture(o)
-		} else {
-			f.transform = o.Transform().Invert()
-		}
-	} else {
-		f.tex, h.picture = h.picture, nil
-	}
-	if f.tex == nil {
+	from, err := c.handedOver(o, h, f)
+	if err != nil {
+		c.cutsIn(o, err)
 		return
 	}
 	c.inheritFades[o] = f
+	c.report(Handover{Output: o.Backend().Name(), From: from})
 }
 
-func (c *Compositor) inheritedPicture(o *output.Output) (*gpu.Buffer, render.Texture) {
+func (c *Compositor) cutsIn(o *output.Output, why error) {
+	c.report(Handover{Output: o.Backend().Name(), Cut: why})
+}
+
+func (c *Compositor) handedOver(o *output.Output, h *inheritHold, f *inheritedFade) (string, error) {
+	if h.picture != nil {
+		f.tex, h.picture = h.picture, nil
+		return fromGreeter, nil
+	}
+	frame, tex, err := c.inheritedPicture(o)
+	if err == nil {
+		f.frame, f.tex, f.transform = frame, tex, o.Transform().Invert()
+		return fromScreen, nil
+	}
+	tex, greeter := c.greeterTexture(o)
+	switch {
+	case errors.Is(greeter, errNoHandover):
+		return "", err
+	case greeter != nil:
+		return "", fmt.Errorf("%w; %w", err, greeter)
+	}
+	c.report(fmt.Errorf("compositor: %w", err))
+	f.tex = tex
+	return fromGreeter, nil
+}
+
+func (c *Compositor) inheritedPicture(o *output.Output) (*gpu.Buffer, render.Texture, error) {
 	in, ok := o.Backend().(backend.Inheriting)
 	if !ok || !in.Inherited() {
-		return nil, nil
+		return nil, nil, errFrameLeft
 	}
 	frame, err := in.InheritedFrame()
 	if err != nil {
-		c.report(fmt.Errorf("compositor: %w; lys-wm does not fade from the frame %s inherited itself", err, o.Backend().Name()))
-		return nil, nil
+		return nil, nil, err
 	}
 	tex, err := c.inheritedTexture(frame.DMABUF)
 	if err != nil {
-		c.report(errors.Join(fmt.Errorf("compositor: read the frame %s inherited: %w; lys-wm does not fade from it itself", o.Backend().Name(), err), frame.Close()))
-		return nil, nil
+		return nil, nil, errors.Join(fmt.Errorf("read the frame %s inherited: %w", o.Backend().Name(), err), frame.Close())
 	}
-	return frame, tex
+	return frame, tex, nil
 }
 
 func (c *Compositor) inheritedTexture(frame gpu.DMABUF) (render.Texture, error) {

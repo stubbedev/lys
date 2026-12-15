@@ -1,5 +1,6 @@
 import json
 import re
+import shlex
 from datetime import timedelta
 
 marker = "splash-handover: lit "
@@ -28,8 +29,16 @@ def background_only(output):
     assert pixels == ["1e 1e 2e"], f"{output} shows {pixels[:4]}"
 
 
+def handed_over(output):
+    said = [f"compositor: {output} {HANDOVER_FADES}", f"compositor: {output} {HANDOVER_CUTS}"]
+    patterns = " ".join(f"-e {shlex.quote(line)}" for line in said)
+    machine.wait_until_succeeds(f"journalctl -b --no-pager -t lys-wm -o cat | grep -qF {patterns}", timeout=timedelta(seconds=60))
+    cuts = [line for line in machine.succeed("journalctl -b --no-pager -t lys-wm -o cat").splitlines() if said[1] in line]
+    assert not cuts, f"lys-wm cut from the frame {output} inherited instead of fading from it: {cuts}"
+
+
 for output in ["Virtual-1", "Virtual-2"]:
-    machine.wait_until_succeeds(f"journalctl -b --no-pager -t lys-wm | grep -q 'no client drew on {output} within 30s'", timeout=timedelta(seconds=60))
+    handed_over(output)
 vkms = vkms_after_marker()
 print("\n".join(vkms[:80]))
 commits = [line for line in vkms if "] committing " in line]
@@ -37,8 +46,6 @@ assert commits, "lys-wm committed nothing on vkms"
 assert commits[0].endswith(" nonblocking"), f"something but lys-wm committed on vkms first: {commits[0]}"
 modesets = [line for line in vkms if modeset.search(line)]
 assert not modesets, f"the hand-over modeset vkms: {modesets[:8]}"
-cut = machine.execute("journalctl -b --no-pager -t lys-wm | grep 'instead of fading'")
-assert cut[0] != 0, f"lys-wm cut from the frame it inherited instead of fading from it: {cut[1]}"
 
 machine.succeed("systemctl stop greetd.service")
 machine.wait_until_fails("pgrep -x lys-wm", timeout=timedelta(seconds=60))

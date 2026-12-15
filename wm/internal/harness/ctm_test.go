@@ -233,7 +233,7 @@ func startOverATintedPicture(t *testing.T, grace time.Duration) *Harness {
 		cfg.InheritSettle = time.Second
 		cfg.InheritGrace = time.Hour
 		cfg.InheritColorGrace = grace
-		cfg.Splash = func() *splashframe.GreeterFrame { return frame }
+		cfg.Splash = func() (splashframe.GreeterFrame, error) { return frame, nil }
 	}, beforeRun: func(b *headless.Backend, _ *compositor.Compositor) error {
 		o := b.Outputs()[0]
 		o.EnableColorTransform()

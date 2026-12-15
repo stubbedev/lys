@@ -13,47 +13,39 @@ import (
 	"github.com/stubbedev/lys/wm/internal/render"
 )
 
-func (c *Compositor) prepareSplash(read func() *splashframe.GreeterFrame) {
+func (c *Compositor) prepareSplash(read func() (splashframe.GreeterFrame, error)) {
 	if read != nil {
-		c.splash = sync.OnceValue(read)
+		c.splash = sync.OnceValues(read)
 	}
 }
 
-func (c *Compositor) greeterTexture(o *output.Output) render.Texture {
-	if c.splash == nil || c.animations.Curve(anim.FadeIn) == anim.Instant {
-		return nil
+func (c *Compositor) greeterTexture(o *output.Output) (render.Texture, error) {
+	if c.splash == nil {
+		return nil, errNoHandover
 	}
-	f := c.splash()
-	if f == nil {
-		return nil
+	if c.animations.Curve(anim.FadeIn) == anim.Instant {
+		return nil, ErrFadeOff
+	}
+	f, err := c.splash()
+	if err != nil {
+		return nil, err
 	}
 	name := o.Backend().Name()
 	p, ok := greeterPicture(f, name)
 	switch {
 	case !ok:
-		c.missedSplash(name + " (the greeter drew nothing on it)")
-		return nil
+		return nil, fmt.Errorf("%s has no picture of %s", fromGreeter, name)
 	case p.Size != o.PixelSize():
-		c.missedSplash(fmt.Sprintf("%s (the greeter drew %dx%d there, the output is %dx%d)", name, p.Size.X, p.Size.Y, o.PixelSize().X, o.PixelSize().Y))
-		return nil
+		return nil, fmt.Errorf("%s is %dx%d on %s, the output is %dx%d", fromGreeter, p.Size.X, p.Size.Y, name, o.PixelSize().X, o.PixelSize().Y)
 	}
 	tex, err := c.splashTexture(p.Picture)
 	if err != nil {
-		c.missedSplash(fmt.Sprintf("%s (%v)", name, err))
-		return nil
+		return nil, fmt.Errorf("%s on %s: %w", fromGreeter, name, err)
 	}
-	return tex
+	return tex, nil
 }
 
-func (c *Compositor) missedSplash(why string) {
-	if c.splashSaid {
-		return
-	}
-	c.splashSaid = true
-	c.report(fmt.Errorf("compositor: the greeter's frame in %s does not cover %s, which shows its desktop at once", splashframe.GreeterFramePath, why))
-}
-
-func greeterPicture(f *splashframe.GreeterFrame, name string) (splashframe.GreeterOutput, bool) {
+func greeterPicture(f splashframe.GreeterFrame, name string) (splashframe.GreeterOutput, bool) {
 	for _, o := range f.Outputs {
 		if o.Name == name {
 			return o, true

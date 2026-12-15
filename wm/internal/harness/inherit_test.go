@@ -94,8 +94,8 @@ func TestAnInheritedFrameGivesWayWhenNoClientDraws(t *testing.T) {
 	if bg := compositor.Background; first != [3]byte{bg.R(), bg.G(), bg.B()} {
 		t.Fatalf("the frame drawn after the timeout shows %v, not the background", first)
 	}
-	if got := r.take(); len(got) != 1 || !strings.Contains(got[0].Error(), "no client drew on HEADLESS-1 within "+timeout.String()) {
-		t.Fatalf("the timeout reported %q", got)
+	if got := r.take(); len(got) != 2 || !strings.Contains(got[0].Error(), "no client drew on HEADLESS-1 within "+timeout.String()) || !errors.Is(got[1], compositor.ErrFadeOff) {
+		t.Fatalf("the timeout reported %q, want that no client drew and that the desktop shows at once with fade_in off", got)
 	}
 }
 
@@ -161,8 +161,8 @@ func testTheFirstFrameOverAnInheritedOneFadesFromIt(t *testing.T, start func(*te
 	h.Eventually("the client's frame alone", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return near(pixel(snapshot(b.Outputs()[0]), 1, 1), red)
 	})
-	if got := r.take(); len(got) != 0 {
-		t.Fatalf("the fade reported %q", got)
+	if got := r.take(); len(got) != 1 || !handedOver(got[0]) {
+		t.Fatalf("the fade reported %q, want only that it %s", got, compositor.HandoverFades)
 	}
 }
 
@@ -269,8 +269,8 @@ func TestAnInheritedFrameGivesWayAGraceAfterClientsDrew(t *testing.T) {
 	h.Eventually("the frame that replaces the inherited one after the grace", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
-	if got := r.take(); len(got) != 0 {
-		t.Fatalf("the grace ending reported %q", got)
+	if got := r.take(); len(got) != 1 || !errors.Is(got[0], compositor.ErrFadeOff) {
+		t.Fatalf("the grace ending reported %q, want only that the desktop shows at once with fade_in off", got)
 	}
 }
 
@@ -308,15 +308,15 @@ func TestAnInheritedFrameStaysUntilTheDesktopHasSettled(t *testing.T) {
 
 var greeterBlue = [3]byte{0x20, 0x60, 0xd0}
 
-func greeterFrameOn(name string, size image.Point) *splashframe.GreeterFrame {
+func greeterFrameOn(name string, size image.Point) splashframe.GreeterFrame {
 	img := image.NewRGBA(image.Rectangle{Max: size})
 	for i := 0; i < len(img.Pix); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = greeterBlue[0], greeterBlue[1], greeterBlue[2], 0xff
 	}
-	return &splashframe.GreeterFrame{Written: time.Now(), Outputs: []splashframe.GreeterOutput{{Name: name, Size: size, Scale: 1, Picture: img}}}
+	return splashframe.GreeterFrame{Written: time.Now(), Outputs: []splashframe.GreeterOutput{{Name: name, Size: size, Scale: 1, Picture: img}}}
 }
 
-func startOverGreetersPicture(t *testing.T, d, settle time.Duration, frame *splashframe.GreeterFrame, r *reports) (*Harness, *int) {
+func startOverGreetersPicture(t *testing.T, d, settle time.Duration, frame splashframe.GreeterFrame, r *reports) (*Harness, *int) {
 	t.Helper()
 	off, on := false, true
 	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
@@ -329,9 +329,9 @@ func startOverGreetersPicture(t *testing.T, d, settle time.Duration, frame *spla
 		cfg.InheritSettle = settle
 		cfg.InheritGrace = time.Hour
 		cfg.Report = r.report
-		cfg.Splash = func() *splashframe.GreeterFrame {
+		cfg.Splash = func() (splashframe.GreeterFrame, error) {
 			*reads++
-			return frame
+			return frame, nil
 		}
 	}, small), reads
 }
@@ -365,8 +365,8 @@ func TestAnOutputWithoutTheGreetersFramebufferHoldsItsPictureAndDissolvesFromIt(
 	if got := h.sampleAt(began + d + small.Interval()); got != green {
 		t.Fatalf("after the dissolve the screen shows %v, not the desktop's %v", got, green)
 	}
-	if got := r.take(); len(got) != 0 {
-		t.Fatalf("the hand-over reported %q", got)
+	if got := r.take(); len(got) != 1 || !handedOver(got[0]) {
+		t.Fatalf("the hand-over reported %q, not one line saying it %s", got, compositor.HandoverFades)
 	}
 }
 
@@ -379,8 +379,8 @@ func TestAGreetersPictureOfAnotherSizeLeavesTheDesktopOnTheFirstFrame(t *testing
 	if got := h.sampleAt(started + small.Interval()); got != bg {
 		t.Fatalf("the first frame shows %v, not the desktop's %v", got, bg)
 	}
-	if got := r.take(); len(got) != 1 || !strings.Contains(got[0].Error(), "does not cover") || !strings.Contains(got[0].Error(), "32x24") {
-		t.Fatalf("the session said %q, not one line saying the frame does not cover the output", got)
+	if got := r.take(); len(got) != 1 || !cutOver(got[0]) || !strings.Contains(got[0].Error(), "32x24") {
+		t.Fatalf("the session said %q, not one line saying it %s as the greeter's frame is 32x24", got, compositor.HandoverCuts)
 	}
 }
 
@@ -388,9 +388,9 @@ func TestAnOutputThatInheritedTheGreetersFramebufferNeverReadsItsPicture(t *test
 	t.Parallel()
 	reads := new(int)
 	h := StartInherited(t, func(cfg *compositor.Config) {
-		cfg.Splash = func() *splashframe.GreeterFrame {
+		cfg.Splash = func() (splashframe.GreeterFrame, error) {
 			*reads++
-			return greeterFrameOn("HEADLESS-1", small.Size)
+			return greeterFrameOn("HEADLESS-1", small.Size), nil
 		}
 	}, small)
 	c := testclient.Connect(t, h.Socket())
@@ -418,4 +418,14 @@ func TestWithAnimationsOffAnInheritedFrameGivesWayTheMomentClientsCoverTheOutput
 	h.Eventually("the frame that replaces the inherited one with nothing to dissolve", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
+}
+
+func handedOver(err error) bool {
+	h, ok := errors.AsType[compositor.Handover](err)
+	return ok && h.Cut == nil
+}
+
+func cutOver(err error) bool {
+	h, ok := errors.AsType[compositor.Handover](err)
+	return ok && h.Cut != nil
 }

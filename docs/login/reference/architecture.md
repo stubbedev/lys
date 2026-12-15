@@ -121,9 +121,11 @@ would have from the framebuffer. An output that still shows the greeter's own
 framebuffer never reads it. A record is this login's when it was written no
 more than 30 s before the session started: the greeter writes before it gives
 up the seat, so every real frame precedes the compositor it is for. A missing,
-stale, wrong-sized or unreadable record gives the desktop on the first frame
-with one log line at most, and with animations off no record is read - the
-hand-over never delays a login.
+stale, wrong-sized or unreadable record gives the desktop on the first frame,
+and with animations off no record is read - the hand-over never delays a
+login. Either way lys-wm logs one line per output: that it "fades its desktop
+in over the frame handed to it", naming the frame, or that it "shows its
+desktop at once" and why.
 
 The frame's directory is the greeter user's, 0755: the greeter runs
 unprivileged and the session's own user reads what it leaves. The session

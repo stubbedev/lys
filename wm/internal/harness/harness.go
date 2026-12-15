@@ -272,7 +272,13 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 	if h.spawner, err = spawn.Start(); err != nil {
 		t.Fatalf("harness: %v", err)
 	}
-	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), func(err error) { t.Errorf("compositor reported: %v", err) })
+	cfg := compositor.PlainConfig(testenv.Keymap(t), testenv.Font(t), func(err error) {
+		if _, handover := errors.AsType[compositor.Handover](err); handover {
+			t.Logf("compositor reported: %v", err)
+			return
+		}
+		t.Errorf("compositor reported: %v", err)
+	})
 	cfg.Hooks.Spawner = h.spawner
 	cfg.Decor.BorderWidth = 0
 	cfg.SleepGrace = defaultSleepGrace

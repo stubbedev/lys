@@ -559,7 +559,12 @@ renderer is pixel-compared against the software renderer by
   same way. With `fade_in` off (the greeter's kiosk turns animations off)
   nothing waits for the desktop to settle and the first frame that covers the
   output replaces it in one cut; a frame that cannot be read is reported and
-  cut. Windows and layer surfaces that map while the taken-over frame
+  cut. Every output a frame was handed to logs its outcome once, from
+  `compositor.HandoverFades` and `compositor.HandoverCuts`: the fade and the
+  frame it starts from, or the cut and its reason (no record, an unreadable
+  or wrong-sized one, `fade_in` off, the frame gone from the screen). The VM
+  checks wait on those lines, read from the Go source by
+  `wm/nix/handover-log.nix`. Windows and layer surfaces that map while the taken-over frame
   holds or fades skip their own entrance, so the fade is a blend of the two
   frames alone, and the pointer stays hidden until the first pointer event.
 - **A colour transform across a hand-over**: a compositor that is leaving

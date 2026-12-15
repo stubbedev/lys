@@ -5,6 +5,7 @@ pkgs: let
     libraries = [pkgs.libdrm pkgs.systemd];
     modules = ["libdrm" "libsystemd"];
   };
+  handoverLog = import ./handover-log.nix pkgs.lib;
 in {
   name = "splash-handover";
   outputs = ["Virtual-1" "Virtual-2"];
@@ -24,5 +25,5 @@ in {
       };
     };
   };
-  scripts = [./splash-handover.py];
+  scripts = [(pkgs.writeText "splash-handover.py" (handoverLog.python + builtins.readFile ./splash-handover.py))];
 }

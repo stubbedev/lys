@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,21 +45,30 @@ func (r importingRenderer) ImportTexture(b gpu.DMABUF) (render.Texture, error) {
 
 type reports struct {
 	mu   sync.Mutex
-	errs []string
+	errs []error
 }
 
 func (r *reports) add(err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.errs = append(r.errs, err.Error())
+	r.errs = append(r.errs, err)
 }
 
 func (r *reports) take() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	got := r.errs
+	got := make([]string, len(r.errs))
+	for i, err := range r.errs {
+		got[i] = err.Error()
+	}
 	r.errs = nil
 	return got
+}
+
+func (r *reports) said() []error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.errs)
 }
 
 type noDmabufEvents struct{}
