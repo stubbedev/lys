@@ -461,10 +461,10 @@ func TestTheDisplayScaleIsAPresetOrAClampedNumber(t *testing.T) {
 	k := testKit(t, "")
 	var stored any = 1.25
 	p := displayScalePicker(k, memorySlot(&stored, nil))
-	if got := chipLabels(p); len(got) != len(scalePresets) || got[0] != scalePercent(1) || got[len(got)-1] != scalePercent(3) {
+	if got := chipLabels(p); len(got) != len(outputs.ScalePresets) || got[0] != scalePercent(1) || got[len(got)-1] != scalePercent(3) {
 		t.Fatalf("the scale chips read %q", got)
 	}
-	if !slices.Equal(p.Checked(), []int{slices.Index(scalePresets, 1.25)}) || p.typed.Visible() {
+	if !slices.Equal(p.Checked(), []int{slices.Index(outputs.ScalePresets, 1.25)}) || p.typed.Visible() {
 		t.Fatalf("1.25 checks %v with the input shown %v", p.Checked(), p.typed.Visible())
 	}
 	if entries := treetest.All[*widget.Entry](p); len(entries) != 0 {
@@ -472,7 +472,7 @@ func TestTheDisplayScaleIsAPresetOrAClampedNumber(t *testing.T) {
 	}
 	stored = 1.33
 	p.refresh()
-	if !slices.Equal(p.Checked(), []int{len(scalePresets)}) || !p.typed.Visible() || p.custom.Value() != 1.33 {
+	if !slices.Equal(p.Checked(), []int{len(outputs.ScalePresets)}) || !p.typed.Visible() || p.custom.Value() != 1.33 {
 		t.Fatalf("1.33 checks %v, the input shown %v at %v", p.Checked(), p.typed.Visible(), p.custom.Value())
 	}
 	for _, tc := range []struct {
@@ -489,7 +489,7 @@ func TestTheDisplayScaleIsAPresetOrAClampedNumber(t *testing.T) {
 		}
 	}
 	pressChip(p.ChoiceChips, 0)
-	if stored != scalePresets[0] || p.typed.Visible() || !slices.Equal(p.Checked(), []int{0}) {
+	if stored != outputs.ScalePresets[0] || p.typed.Visible() || !slices.Equal(p.Checked(), []int{0}) {
 		t.Errorf("the first chip stored %v, the input shown %v, %v checked", stored, p.typed.Visible(), p.Checked())
 	}
 }
