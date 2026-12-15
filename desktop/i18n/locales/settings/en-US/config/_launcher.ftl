@@ -277,6 +277,8 @@ settings-launcher-search-snippets = Snippets
     .description = Text to paste or copy by name, keyword or folder, its placeholders filled as it is used
 settings-launcher-search-aliases = Aliases
 settings-launcher-search-favourites = Favourites
+settings-launcher-search-hotkeys = Hotkeys
+    .description = Rows a key runs from anywhere, each recorded as a lys-wm bind
 
 settings-launcher-search-contacts = Address Book
     .description = The vCard folder and CardDAV address book the Contacts source searches and new-mail notifications name senders from
@@ -443,6 +445,8 @@ settings-launcher-snippet-keyword = Keyword
 settings-launcher-snippet-folder = Folder
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Row
+settings-launcher-hotkey-row = Row
+settings-launcher-hotkey-title = Title
 
 enum-launcher-search-provider-focused-app = Current App
 enum-launcher-search-provider-clipboard-actions = Clipboard Actions

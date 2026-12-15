@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"maps"
 	"math"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
@@ -242,4 +244,59 @@ func (f *Frecency) QueryBoostsInto(into map[string]int, query string) bool {
 		}
 	}
 	return found
+}
+
+// QuickKeys are, by key, the shortest start of a query it was picked
+// for that starts no query any other key was picked for: typed, the
+// query boost goes to that key alone. Of two equally short, the first
+// in byte order; a key with none is left out. It reads every query
+// once, so a session asks it as it opens, not as it is typed in.
+func (f *Frecency) QuickKeys() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	owner := map[string]string{}
+	for key, r := range f.entries {
+		for q := range r.Queries {
+			for p := range queryPrefixes(q) {
+				if o, seen := owner[p]; !seen {
+					owner[p] = key
+				} else if o != key {
+					owner[p] = ""
+				}
+			}
+		}
+	}
+	out := map[string]string{}
+	for key, r := range f.entries {
+		best := ""
+		for q := range r.Queries {
+			for p := range queryPrefixes(q) {
+				if owner[p] != key {
+					continue
+				}
+				if best == "" || len(p) < len(best) || len(p) == len(best) && p < best {
+					best = p
+				}
+				break
+			}
+		}
+		if best != "" {
+			out[key] = best
+		}
+	}
+	return out
+}
+
+// queryPrefixes yields q's starts, shortest first, each ending on a
+// character.
+func queryPrefixes(q string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for i := 0; i < len(q); {
+			_, size := utf8.DecodeRuneInString(q[i:])
+			i += size
+			if !yield(q[:i]) {
+				return
+			}
+		}
+	}
 }

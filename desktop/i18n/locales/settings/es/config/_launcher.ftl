@@ -273,6 +273,8 @@ settings-launcher-search-snippets = Fragmentos
     .description = Texto que pegar o copiar por nombre, palabra clave o carpeta, con sus marcadores rellenados al usarlo
 settings-launcher-search-aliases = Alias
 settings-launcher-search-favourites = Favoritos
+settings-launcher-search-hotkeys = Atajos de teclado
+    .description = Filas que una tecla ejecuta desde cualquier lugar, cada una grabada como un atajo de lys-wm
 
 settings-launcher-search-contacts = Libreta de direcciones
     .description = La carpeta vCard y la libreta CardDAV que busca la fuente Contactos y de las que las notificaciones de correo nuevo toman el nombre del remitente
@@ -437,6 +439,8 @@ settings-launcher-snippet-keyword = Palabra clave
 settings-launcher-snippet-folder = Carpeta
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Fila
+settings-launcher-hotkey-row = Fila
+settings-launcher-hotkey-title = Título
 
 enum-launcher-search-provider-focused-app = App actual
 enum-launcher-search-provider-clipboard-actions = Acciones del portapapeles

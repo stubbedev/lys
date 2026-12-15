@@ -45,6 +45,8 @@ type corpus struct {
 	titles  [][]rune
 	full    [][]rune
 	boost   []int32
+	// quick is each row's hint saying its quick key, "" for none.
+	quick []string
 	// hits are every match of lastQuery with its match score, so a query
 	// extending it rescans only them. Scores carry no query boost, so
 	// they stay valid while the query narrows.
@@ -78,13 +80,21 @@ func (c *corpus) forget() {
 	c.scanned, c.lastQuery = false, ""
 }
 
-// set replaces the rows.
-func (c *corpus) set(entries []Entry, boost func(string) int) {
+// learning is what a corpus reads of what was learned as its rows land:
+// a key's boost and the hint saying its quick key, "" for none.
+type learning interface {
+	boost(key string) int
+	quickHint(key string) string
+}
+
+// set replaces the rows, each read in learned.
+func (c *corpus) set(entries []Entry, learned learning) {
 	c.entries = entries
 	c.scanned, c.lastQuery = false, ""
 	c.titles = slices.Grow(c.titles[:0], len(entries))[:len(entries)]
 	c.full = slices.Grow(c.full[:0], len(entries))[:len(entries)]
 	c.boost = slices.Grow(c.boost[:0], len(entries))[:len(entries)]
+	c.quick = slices.Grow(c.quick[:0], len(entries))[:len(entries)]
 	size := 0
 	for i := range entries {
 		e := &entries[i]
@@ -106,7 +116,8 @@ func (c *corpus) set(entries []Entry, boost func(string) int) {
 		}
 		c.titles[i] = arena[start:titleEnd:titleEnd]
 		c.full[i] = arena[start:len(arena):len(arena)]
-		c.boost[i] = intconv.Clamp[int32](boost(e.Learn))
+		c.boost[i] = intconv.Clamp[int32](learned.boost(e.Learn))
+		c.quick[i] = learned.quickHint(e.Learn)
 	}
 }
 

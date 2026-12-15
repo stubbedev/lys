@@ -85,9 +85,46 @@ type panel struct {
 	afterClose func()
 }
 
-// openPanel starts a search session.
+// openPanel starts a search session on the level its mode opens.
 func (s *Surface) openPanel(sess *launcheripc.Session) {
 	cfg := s.d.Config()
+	s.showPanel(sess, cfg, s.panelRoot(sess.Options, cfg), nil)
+}
+
+// panelRoot is the level a session asking for o opens on, its field
+// and placeholder as o asks.
+func (s *Surface) panelRoot(o launcheripc.SessionOptions, cfg *config.Config) *search.Level {
+	var root *search.Level
+	switch *o.Mode {
+	case UnicodeMode:
+		root = search.CharactersLevel(charnames.Shared)
+	case SelectionMode:
+		root = search.NewSelectionRoot(cfg.Launcher.Search, s.d.Search(), s.d.Home)
+	default:
+		root = s.searchRoot(cfg)
+	}
+	if o.Filter != nil {
+		root.Query = *o.Filter
+	}
+	if o.Prompt != nil {
+		root.Placeholder = *o.Prompt
+	}
+	return root
+}
+
+// searchRoot is the search panel's root as cfg builds it.
+func (s *Surface) searchRoot(cfg *config.Config) *search.Level {
+	deps := s.d.Search()
+	deps.Sources = s.sources
+	if slices.ContainsFunc(cfg.Launcher.Search.Providers, readsFileIndex) {
+		deps.Files = s.files.get(cfg.Launcher.Search)
+	}
+	return search.NewRoot(cfg.Launcher.Search, cfg.Power, deps, s.d.Home)
+}
+
+// showPanel shows the search panel for sess on root, then does what then
+// asks (nil: nothing).
+func (s *Surface) showPanel(sess *launcheripc.Session, cfg *config.Config, root *search.Level, then search.Outcome) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &panel{
 		s: s, sess: sess, ctx: ctx, cancel: cancel, sel: -1,
@@ -129,32 +166,12 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 		p.dismiss()
 		return
 	}
-	var root *search.Level
-	switch *sess.Options.Mode {
-	case UnicodeMode:
-		root = search.CharactersLevel(charnames.Shared)
-	case SelectionMode:
-		root = search.NewSelectionRoot(cfg.Launcher.Search, s.d.Search(), s.d.Home)
-	default:
-		deps := s.d.Search()
-		deps.Sources = s.sources
-		if slices.ContainsFunc(cfg.Launcher.Search.Providers, readsFileIndex) {
-			deps.Files = s.files.get(cfg.Launcher.Search)
-		}
-		root = search.NewRoot(cfg.Launcher.Search, cfg.Power, deps, s.d.Home)
-	}
-	if sess.Options.Filter != nil {
-		root.Query = *sess.Options.Filter
-	}
-	if sess.Options.Prompt != nil {
-		root.Placeholder = *sess.Options.Prompt
-	}
 	var openFrecency func() (*search.Frecency, error)
 	if cfg.Launcher.History.Enable && s.d.OpenFrecency != nil {
 		openFrecency = s.openFrecency
 	}
 	p.v.Entry.SetPlaceholder(root.Placeholder)
-	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, OpenFrecency: openFrecency, Sink: panelSink{p}, Deliver: s.d.Invoke})
+	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, Then: then, OpenFrecency: openFrecency, Sink: panelSink{p}, Deliver: s.d.Invoke})
 	p.v.motion.open(cfg.Animations)
 }
 

@@ -290,6 +290,21 @@ type LauncherSearchConfig struct {
 	// pinned from the row's actions panel (**Add to Favourites**), as
 	// `<source>/<row>`.
 	Favourites []string `cfg:"favourites"`
+	// Rows a key runs from anywhere, without the panel open, each added
+	// from the row's actions panel (**Set Hotkey…**) and its key recorded
+	// in Settings, which binds it in lys-wm as
+	// `global dev.stubbe.lys.shell:<source>/<row>`.
+	Hotkeys []LauncherHotkey `cfg:"hotkeys"`
+}
+
+// LauncherHotkey is a [launcher] schema type.
+//
+// A row of the search panel a key runs.
+type LauncherHotkey struct {
+	// The row it runs, as `<source>/<row>`.
+	Row string `cfg:"row"`
+	// The row's title when the hotkey was set, as Settings lists it.
+	Title string `cfg:"title"`
 }
 
 // LauncherAlias is a [launcher] schema type.
@@ -698,6 +713,11 @@ var (
 	_ = registerEnum(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts)
 )
 
+// ParseLauncherSearchProvider reads s as a source of the search panel.
+func ParseLauncherSearchProvider(s string) (LauncherSearchProvider, error) {
+	return parseVariant("search source", searchProviders, s)
+}
+
 // searchProviders are every source of the search panel, in the order
 // its default list names them.
 var searchProviders = []LauncherSearchProvider{
@@ -796,6 +816,7 @@ func DefaultsLauncher() LauncherConfig {
 			FocusProfiles:     []LauncherFocusProfile{},
 			Aliases:           []LauncherAlias{},
 			Favourites:        []string{},
+			Hotkeys:           []LauncherHotkey{},
 		},
 	}
 }

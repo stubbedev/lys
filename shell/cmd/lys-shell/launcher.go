@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 const launcherHelp = `lys-shell launcher — rofi-compatible application launcher / dmenu
@@ -28,6 +29,8 @@ USAGE:
     lys-shell launcher -show <mode>       open a mode (search, drun, run, window, ssh, ...)
     lys-shell launcher -show selection    act on the primary selection: text, a link,
                                           an address, a path or files
+    lys-shell launcher run <row>          run a search panel row, <source>/<row> or a
+                                          lys-launcher://run/ link, without the panel
     lys-shell launcher -dmenu [...]       dmenu mode: rows from stdin, selection to stdout
     lys-shell launcher -e <message>       message dialog
 
@@ -85,6 +88,9 @@ const launcherDumpTheme = `# lys-shell does not use rasi themes; the launcher is
 func runLauncher(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		args = []string{"-show", "search"}
+	}
+	if args[0] == launcherRun {
+		return runLauncherRow(args[1:], stdin, stdout, stderr)
 	}
 	inv, err := parseLauncherArgs(args, stderr)
 	if err == nil && inv.local != localNone {
@@ -220,6 +226,14 @@ func runLauncherSession(inv launcherInvocation, stdin io.Reader, stdout, stderr 
 			return f.Code
 		case launcheripc.FrameCancelled:
 			return f.Code
+		case launcheripc.FrameNoRow:
+			why, ok := noRowMessages[f.Reason]
+			if !ok || inv.options.Run == nil {
+				fmt.Fprintf(stderr, "lys-shell launcher: launcher socket protocol error: no-row %q to a session that ran none or for no known reason\n", f.Reason)
+				return 1
+			}
+			fmt.Fprintf(stderr, "lys-shell launcher: row %s: %s\n", *inv.options.Run, why)
+			return f.Code
 		case launcheripc.FrameDump:
 			for _, item := range f.Items {
 				fmt.Fprintln(stdout, item)
@@ -230,6 +244,41 @@ func runLauncherSession(inv launcherInvocation, stdin io.Reader, stdout, stderr 
 			return 1
 		}
 	}
+}
+
+// launcherRun is `lys-shell launcher run <row>`.
+const launcherRun = "run"
+
+// runLauncherRow runs the one row args name, as an ID or a link, the
+// way a hotkey does: a row that asks for more opens the panel on it.
+func runLauncherRow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	id, err := parseRunTarget(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return 1
+	}
+	row := string(id)
+	return runLauncherSession(launcherInvocation{options: launcheripc.SessionOptions{Run: &row}, format: "s"}, stdin, stdout, stderr)
+}
+
+// parseRunTarget is the row args name: one `<source>/<row>`, or a
+// lys-launcher://run/ link.
+func parseRunTarget(args []string) (rowid.ID, error) {
+	if len(args) != 1 {
+		return "", errors.New("run takes one row: <source>/<row> or " + rowid.Scheme + "://run/<source>/<row>")
+	}
+	if strings.HasPrefix(args[0], rowid.Scheme+":") {
+		return rowid.ParseURL(args[0])
+	}
+	return rowid.Parse(args[0])
+}
+
+// noRowMessages say why a row did not run, by the shell's reason.
+var noRowMessages = map[launcheripc.NoRowReason]string{
+	launcheripc.NoRowMalformed:    "the shell read no row",
+	launcheripc.NoRowSourceOff:    "its source is not in launcher.search.providers",
+	launcheripc.NoRowGone:         "its source no longer lists it",
+	launcheripc.NoRowNothingToRun: "it has nothing to run",
 }
 
 type frameOrErr struct {

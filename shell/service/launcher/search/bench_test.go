@@ -30,7 +30,7 @@ func benchEngine(n int) (*Engine, *levelState) {
 	e := newEngine()
 	st := &levelState{level: &Level{}}
 	c := newCorpus(&fakeProvider{spec: Spec{Section: SectionFiles}})
-	c.set(benchEntries(n), func(string) int { return 0 })
+	c.set(benchEntries(n), noLearning{})
 	st.corpora = []*corpus{c}
 	e.stack = []*levelState{st}
 	return e, st
@@ -78,7 +78,7 @@ func BenchmarkPublish(b *testing.B) {
 	c := newCorpus(&fakeProvider{spec: Spec{Section: SectionFiles}})
 	b.ReportAllocs()
 	for b.Loop() {
-		c.set(entries, func(string) int { return 0 })
+		c.set(entries, noLearning{})
 	}
 }
 
@@ -202,3 +202,9 @@ func TestTypingRescansOnlyWhatMatched(t *testing.T) {
 		t.Errorf("a shorter query tested %d rows, want all 5000: its matches are not a subset", back)
 	}
 }
+
+// noLearning is a store that learned nothing.
+type noLearning struct{}
+
+func (noLearning) boost(string) int        { return 0 }
+func (noLearning) quickHint(string) string { return "" }

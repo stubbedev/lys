@@ -280,6 +280,18 @@ Every row of a source has these in its actions panel (`Ctrl+K`), saved to the co
 
 A favourite or an alias whose row is gone (an app uninstalled, a source switched off) lists nothing.
 
+## Hotkeys, links and quick keys
+
+A row runs without the panel open, by its `<source>/<row>`, the same name favourites keep:
+
+- **Set Hotkey…** in its actions panel (**Change Hotkey…** once it has one) keeps the row in [`launcher.search.hotkeys`](/shell/config/types#launcher-search-config) and opens [lys-settings](/settings/) on its hotkeys, where the key is recorded. Settings binds it in lys-wm as `global dev.stubbe.lys.shell:<source>/<row>` (the row's ID escaped as a link path, so `files//home/me/a b.txt` is `files/%2Fhome%2Fme%2Fa%20b.txt`), and the shell registers that shortcut for every hotkey it holds. Removing a hotkey there drops the bind with it.
+- `lys-shell launcher run <source>/<row>` runs it from a script or another bind.
+- A `lys-launcher://run/<source>/<row>` link runs it from anywhere a link opens: lys-shell's `dev.stubbe.lys.launcher-link.desktop` handles the `lys-launcher` scheme. A link with anything else (a query, a fragment, another host) is refused.
+
+Each runs the row's first action. One that ends what the panel would (opening, copying, typing) does so with no panel shown; one that asks for more (a query, a choice, a confirmation) opens the panel on that question, in place of whatever session was showing. A row whose source is not searched, or that its source no longer lists, runs nothing and says why on the command line.
+
+As the panel opens it reads, from what you picked and what you had typed to find it, the shortest start of a query that picked a row and no other one: the row shows it as a hint (“ff”), so typing it next time finds the row with nothing else lifted beside it.
+
 ## Preview pane
 
 Once the selection rests, a pane beside the list previews it:

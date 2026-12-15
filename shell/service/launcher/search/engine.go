@@ -14,11 +14,12 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 // Row is one line of the list: a section heading (Header set) or an
 // entry. It points at its entry rather than copying it, and a row of the
-// list is 64 bytes, so a frame costs little whatever an entry holds.
+// list is 80 bytes, so a frame costs little whatever an entry holds.
 type Row struct {
 	// Header is a heading's text; "" for an entry.
 	Header string
@@ -30,7 +31,14 @@ type Row struct {
 	// title is the title as the matcher read it; nil for an answer, whose
 	// text is the answer rather than a match.
 	title []rune
+	// quick is the hint saying the row's quick key, "" for none.
+	quick string
 }
+
+// QuickHint says the row's quick key: the shortest start of a query
+// that picks it on its own, learned from what it was picked for; "" for
+// none.
+func (r Row) QuickHint() string { return r.quick }
 
 // Mark is the row as marked, to act on with others (a Marker's), and
 // whether it can be.
@@ -206,16 +214,22 @@ type Engine struct {
 	// favs are the favourites an empty query listed, so nothing lists
 	// them twice.
 	favs []*Entry
+	// quick are the quick keys learned, by key, read as the session
+	// opened.
+	quick map[string]string
 }
 
 // EngineDeps is what an engine runs over and through: Spawn starts the
 // goroutine it works on, which ends once the engine and its providers
-// have all returned; Root is the level it answers; OpenFrecency runs on
-// that goroutine, as it reads the disk, and nil learns nothing; Sink
-// takes its frames, which Deliver hops onto the UI loop.
+// have all returned; Root is the level it answers, and Then, nil for
+// nothing, what it does once the root's first frame is out (what a row
+// RunRow ran asks of the panel); OpenFrecency runs on that goroutine,
+// as it reads the disk, and nil learns nothing; Sink takes its frames,
+// which Deliver hops onto the UI loop.
 type EngineDeps struct {
 	Spawn        func(func())
 	Root         *Level
+	Then         Outcome
 	OpenFrecency func() (*Frecency, error)
 	Sink         Sink
 	Deliver      func(func())
@@ -226,7 +240,7 @@ func Start(d EngineDeps) *Engine {
 	ctx, cancel := context.WithCancel(context.Background())
 	e := newEngine()
 	e.sink, e.deliver, e.cancel = d.Sink, d.Deliver, cancel
-	d.Spawn(func() { e.run(ctx, d.Root, d.OpenFrecency) })
+	d.Spawn(func() { e.run(ctx, d.Root, d.Then, d.OpenFrecency) })
 	return e
 }
 
@@ -404,7 +418,7 @@ var cmdKinds = [...]cmdKindOf{
 			if c.load != c.state.load || c.ask != c.corpus.ask {
 				return
 			}
-			c.corpus.set(c.entries, e.boost)
+			c.corpus.set(c.entries, e)
 			if c.state == e.top() {
 				e.frame(frameOpts{late: true})
 			}
@@ -420,7 +434,7 @@ var cmdKinds = [...]cmdKindOf{
 	},
 }
 
-func (e *Engine) run(ctx context.Context, root *Level, openFrecency func() (*Frecency, error)) {
+func (e *Engine) run(ctx context.Context, root *Level, then Outcome, openFrecency func() (*Frecency, error)) {
 	defer close(e.done)
 	if openFrecency != nil {
 		f, err := openFrecency()
@@ -428,12 +442,16 @@ func (e *Engine) run(ctx context.Context, root *Level, openFrecency func() (*Fre
 			log.Printf("launcher: %v", err)
 		}
 		e.freq = f
+		if f != nil {
+			e.quick = f.QuickKeys()
+		}
 	}
 	var loads sync.WaitGroup
 	defer loads.Wait()
 	defer e.leaveAll()
 	e.push(ctx, root, &loads)
 	e.frame(frameOpts{setField: true})
+	e.apply(ctx, then, &loads)
 	for {
 		c, ok := e.next(ctx)
 		if !ok {
@@ -450,6 +468,15 @@ func (e *Engine) boost(key string) int {
 		return 0
 	}
 	return e.freq.Boost(key)
+}
+
+// quickHint is the hint saying key's quick key, "" for none.
+func (e *Engine) quickHint(key string) string {
+	quick, ok := e.quick[key]
+	if !ok {
+		return ""
+	}
+	return i18n.T("launcher-quick-key", i18n.Str("keys", quick))
 }
 
 // push enters a level and starts its providers.
@@ -479,13 +506,13 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 		}
 		c := st.corpora[i]
 		if _, now := p.(Immediate); now {
-			l.Load(ctx, func(entries []Entry) { c.set(entries, e.boost) })
+			l.Load(ctx, func(entries []Entry) { c.set(entries, e) })
 			continue
 		}
 		if k, ok := p.(rowsKeeper); ok {
 			entries, has, fresh := k.keptRows()
 			if has {
-				c.set(entries, e.boost)
+				c.set(entries, e)
 			}
 			if fresh {
 				continue
@@ -999,7 +1026,7 @@ func (e *Engine) searched(c *corpus, found []Found, limit int) {
 func rowOf(r ranked) Row {
 	row := Row{Entry: r.entry(), prov: r.corpus.prov, title: r.title}
 	if r.answer == nil {
-		row.title = r.corpus.titles[r.index]
+		row.title, row.quick = r.corpus.titles[r.index], r.corpus.quick[r.index]
 	}
 	return row
 }
@@ -1103,23 +1130,23 @@ func (e *Engine) suggested(st *levelState, rows []Row) []Row {
 	return rows
 }
 
-// rowID is row's RowID at st, a level with shortcuts: the source of the
+// rowID is row's ID at st, a level with shortcuts: the source of the
 // scope its provider belongs to, and its entry's ID.
-func (st *levelState) rowID(row Row) (RowID, bool) {
+func (st *levelState) rowID(row Row) (rowid.ID, bool) {
 	if row.Entry == nil || row.Entry.ID == "" {
 		return "", false
 	}
 	for _, sc := range st.level.Scopes {
 		if slices.Contains(sc.Providers, row.prov) {
-			return NewRowID(sc.Source, row.Entry.ID), true
+			return rowid.New(sc.Source, row.Entry.ID), true
 		}
 	}
 	return "", false
 }
 
 // rowOfID is the row id names among st's rows loaded so far.
-func (st *levelState) rowOfID(id RowID) (Row, bool) {
-	source, entry, ok := id.parts()
+func (st *levelState) rowOfID(id rowid.ID) (Row, bool) {
+	source, entry, ok := id.Split()
 	if !ok {
 		return Row{}, false
 	}

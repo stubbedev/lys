@@ -68,6 +68,8 @@ lysGo.build {
     # Handler for the globalprotectcallback: URI scheme (GlobalProtect
     # SAML sign-in answers).
     install -Dm0644 shell/resources/dev.stubbe.lys.vpn-sso-callback.desktop -t $out/share/applications
+    # Handler for lys-launcher://run/ links: they run a launcher row.
+    install -Dm0644 shell/resources/dev.stubbe.lys.launcher-link.desktop -t $out/share/applications
     go tool install-icons $out/share/icons/hicolor/scalable/actions
     # Reference copy of the systemd user unit; the modules define their own.
     install -Dm0644 shell/resources/lys-shell.service shell/resources/session-component.conf -t $out/share/lys-shell

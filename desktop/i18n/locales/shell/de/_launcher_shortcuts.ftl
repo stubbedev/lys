@@ -9,3 +9,7 @@ launcher-alias-title = Alias für { $row }
 launcher-alias-placeholder = Ein Wort eingeben, das diese Zeile zuerst findet
 launcher-alias-empty = Ein Alias braucht ein Wort
 launcher-favourites-save = Favoriten speichern
+launcher-action-set-hotkey = Tastenkürzel festlegen…
+launcher-action-change-hotkey = Tastenkürzel ändern…
+launcher-hotkeys-save = Tastenkürzel speichern
+launcher-quick-key = „{ $keys }“

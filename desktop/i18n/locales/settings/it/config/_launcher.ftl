@@ -273,6 +273,8 @@ settings-launcher-search-snippets = Frammenti
     .description = Testo da incollare o copiare per nome, parola chiave o cartella, con i segnaposto compilati all’uso
 settings-launcher-search-aliases = Alias
 settings-launcher-search-favourites = Preferiti
+settings-launcher-search-hotkeys = Scorciatoie da tastiera
+    .description = Righe che un tasto esegue da qualsiasi punto, ognuna registrata come scorciatoia di lys-wm
 
 settings-launcher-search-contacts = Rubrica
     .description = La cartella vCard e la rubrica CardDAV in cui cerca la sorgente Contatti e da cui le notifiche di nuova posta prendono il nome del mittente
@@ -437,6 +439,8 @@ settings-launcher-snippet-keyword = Parola chiave
 settings-launcher-snippet-folder = Cartella
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Riga
+settings-launcher-hotkey-row = Riga
+settings-launcher-hotkey-title = Titolo
 
 enum-launcher-search-provider-focused-app = App attuale
 enum-launcher-search-provider-clipboard-actions = Azioni degli appunti

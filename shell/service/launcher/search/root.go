@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/settingspage"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -488,7 +489,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		r.level.Providers = append(r.level.Providers, pickers)
 	}
 	r.level.Scopes = r.scopes(cfg.Providers)
-	r.level.Shortcuts = NewShortcuts(cfg.Aliases, cfg.Favourites, d.Config)
+	r.level.Shortcuts = NewShortcuts(cfg, d.Config, func() { d.Env.Spawn(settingspage.Setting{Path: HotkeysPath}.Argv()) })
 	if has(config.SearchWeb) {
 		fc := FallbacksConfig{
 			Env: d.Env, Order: cfg.Fallbacks, Web: NewWeb(cfg.WebEngine, cfg.WebURL), Quicklinks: cfg.Quicklinks,

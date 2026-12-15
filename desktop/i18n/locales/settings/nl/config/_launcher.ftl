@@ -265,6 +265,8 @@ settings-launcher-search-snippets = Fragmenten
     .description = Tekst om op naam, trefwoord of map te plakken of te kopiëren, met de plaatshouders ingevuld bij gebruik
 settings-launcher-search-aliases = Aliassen
 settings-launcher-search-favourites = Favorieten
+settings-launcher-search-hotkeys = Sneltoetsen
+    .description = Rijen die een toets overal uitvoert, elk opgenomen als sneltoets van lys-wm
 
 settings-launcher-search-contacts = Adresboek
     .description = De vCard-map en het CardDAV-adresboek die de bron Contacten doorzoekt en waaruit meldingen van nieuwe e-mail de naam van de afzender halen
@@ -426,6 +428,8 @@ settings-launcher-snippet-keyword = Trefwoord
 settings-launcher-snippet-folder = Map
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Rij
+settings-launcher-hotkey-row = Rij
+settings-launcher-hotkey-title = Titel
 
 enum-launcher-search-provider-focused-app = Huidige app
 enum-launcher-search-provider-clipboard-actions = Klembordacties

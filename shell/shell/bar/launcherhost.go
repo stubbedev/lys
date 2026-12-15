@@ -31,6 +31,7 @@ import (
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/launcher/typetext"
 	"github.com/stubbedev/lys/shell/service/timers"
@@ -42,12 +43,6 @@ import (
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
-// startLauncher serves the launcher socket from the shell: `lys-shell
-// launcher` sessions open the
-// surface on the UI loop, which reads the live config on every session
-// (so a reload reaches the next one). The returned stop closes the
-// socket; open toggles the search panel in process, as a bare
-// `lys-shell launcher` does.
 // launcherShell is what the launcher draws on beyond the module context:
 // the wallpaper picker's service (nil without one), the compositor's
 // focused output and the session bus.
@@ -59,7 +54,18 @@ type launcherShell struct {
 	session *dbus.Conn
 }
 
-func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (stop, open func()) {
+// launcherHost is the launcher started in process: stop closes the
+// socket, open toggles the search panel, as a bare `lys-shell launcher`
+// does, and run runs a row, as `lys-shell launcher run` does.
+type launcherHost struct {
+	stop, open func()
+	run        func(rowid.ID)
+}
+
+// startLauncher serves the launcher socket from the shell: `lys-shell
+// launcher` sessions open the surface on the UI loop, which reads the
+// live config on every session (so a reload reaches the next one).
+func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) launcherHost {
 	application, outputs, current, font := ui.app, ui.outputs, ui.config, ui.font
 	ctx := live()
 	compositor := modes.CompositorOn(ctx.Compositor)
@@ -161,24 +167,32 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	}
 	deps.Search = panelDeps(current, live, extras)
 	surface = launcher.New(deps)
-	open = func() { surface.Open(sessions.open(launcher.SearchMode)) }
+	host := launcherHost{
+		stop: extras.close,
+		open: func() { surface.Open(sessions.open(launcher.SearchMode)) },
+		run:  func(id rowid.ID) { surface.Open(launcher.RunSession(sessions.next(), id)) },
+	}
 	stopSocket, err := launcheripc.NewServer(surface).Listen()
 	if err != nil {
 		log.Printf("launcher: the launcher socket is unavailable: %v", err)
-		return extras.close, open
+		return host
 	}
-	return func() {
+	host.stop = func() {
 		stopSocket()
 		extras.close()
-	}, open
+	}
+	return host
 }
 
 // inProcessSessions numbers the sessions the shell opens itself.
 type inProcessSessions struct{ last atomic.Uint64 }
 
+// next is the id of the next session the shell opens itself.
+func (s *inProcessSessions) next() uint64 { return 1<<63 | s.last.Add(1) }
+
 // open is a session the shell opens itself, in mode.
 func (s *inProcessSessions) open(mode string) *launcheripc.Session {
-	sess, _ := launcheripc.NewSession(1<<63|s.last.Add(1), launcheripc.SessionOptions{Mode: &mode}, false, nil)
+	sess, _ := launcheripc.NewSession(s.next(), launcheripc.SessionOptions{Mode: &mode}, false, nil)
 	return sess
 }
 

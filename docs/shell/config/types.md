@@ -856,6 +856,15 @@ Launch history / frecency settings.
 | `enable` | Record launches and rank frequently used entries first. |
 | `max-size` | Maximum remembered entries per mode. |
 
+## LauncherHotkey {#launcher-hotkey}
+
+A row of the search panel a key runs.
+
+| Field | Description |
+|---|---|
+| `row` | The row it runs, as `<source>/<row>`. |
+| `title` | The row's title when the hotkey was set, as Settings lists it. |
+
 ## LauncherLocation {#launcher-location}
 
 Launcher surface position (rofi `-location` 0-8 grid).
@@ -929,6 +938,7 @@ The search panel: one ranked list over apps, windows, files and more.
 | `contacts` | The address book the Contacts source searches and new-mail notifications name senders from. |
 | `aliases` | Words that put a row first when typed exactly, each set from the row's actions panel (**Set Alias…**). |
 | `favourites` | Rows listed first, in this order, before anything is typed, each pinned from the row's actions panel (**Add to Favourites**), as `<source>/<row>`. |
+| `hotkeys` | Rows a key runs from anywhere, without the panel open, each added from the row's actions panel (**Set Hotkey…**) and its key recorded in Settings, which binds it in lys-wm as `global dev.stubbe.lys.shell:<source>/<row>`. |
 
 ## LauncherSearchProvider {#launcher-search-provider}
 

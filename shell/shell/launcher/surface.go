@@ -355,6 +355,10 @@ func chosenFrame(text string) launcheripc.ServerFrame {
 
 // openSession shows sess, replacing or refusing the current one.
 func (s *Surface) openSession(sess *launcheripc.Session) {
+	if sess.Options.Run != nil {
+		s.runRow(sess)
+		return
+	}
 	for _, v := range s.liveViews() {
 		// The bind that opened a view closes it; anything else asking
 		// for the screen takes it only when it says -replace.

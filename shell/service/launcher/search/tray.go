@@ -42,6 +42,9 @@ type Tray struct{ tray TrayMenus }
 // NewTray offers tray's items and menus.
 func NewTray(tray TrayMenus) *Tray { return &Tray{tray: tray} }
 
+// Live implements Live: Load publishes again as menus change.
+func (*Tray) Live() {}
+
 // Spec implements Provider.
 func (*Tray) Spec() Spec { return Spec{Section: SectionTray, MinQuery: 2} }
 

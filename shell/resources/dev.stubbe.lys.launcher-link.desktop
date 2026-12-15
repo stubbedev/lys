@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=lys-shell Launcher Link
+Comment=Runs the launcher row a lys-launcher://run/ link names
+Exec=lys-shell launcher run %u
+Icon=system-search
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+MimeType=x-scheme-handler/lys-launcher;
+Categories=Utility;

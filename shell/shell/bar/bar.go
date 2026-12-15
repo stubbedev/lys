@@ -1062,16 +1062,24 @@ func (s *shellStart) mount() {
 	if s.wall != nil && baseCtx.SetConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke), baseCtx.MIME)
 	}
-	stopLauncher, openLauncher := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
-	s.down.add(stopLauncher)
+	launcherHost := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused, session: s.session})
+	s.down.add(launcherHost.stop)
 	if sess.GlobalShortcutsManager() != nil {
-		s.down.add(registerShellShortcuts(application.RegisterGlobalShortcut, shellShortcuts(openLauncher, func() {
+		s.down.add(registerShellShortcuts(application.RegisterGlobalShortcut, shellShortcuts(launcherHost.open, func() {
 			s.ctx.Go(func() {
 				if err := toggleDashboardOnLoop(application, rt, "", focused); err != nil {
 					log.Printf("dashboard: %v", err)
 				}
 			})
 		}, visibility)))
+		hotkeys := newLauncherHotkeys(application.RegisterGlobalShortcut, launcherHost.run)
+		hotkeys.configure(current.Load().Launcher.Search.Hotkeys)
+		s.down.add(hotkeys.stop)
+		if svc != nil {
+			s.down.add(svc.Subscribe(func(_, next *config.Config) {
+				application.Invoke(func() { hotkeys.configure(next.Launcher.Search.Hotkeys) })
+			}))
+		}
 	}
 	// The widget socket carries out-of-process pushes (`lys-shell toast`).
 	widgetSrv := widgetipc.NewServer()

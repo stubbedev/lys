@@ -61,6 +61,8 @@ install -m 0644 dev.stubbe.lys.*.service %{buildroot}%{_datadir}/dbus-1/services
 install -d %{buildroot}%{_datadir}/applications
 install -m 0644 dev.stubbe.lys.vpn-sso-callback.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.vpn-sso-callback.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.vpn-sso-callback.desktop
+install -m 0644 dev.stubbe.lys.launcher-link.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
 
 install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
 
@@ -94,6 +96,7 @@ install -m 0644 completions/lys-shell.fish %{buildroot}%{_datadir}/fish/vendor_c
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.lys.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.*.service
 %{_datadir}/applications/dev.stubbe.lys.vpn-sso-callback.desktop
+%{_datadir}/applications/dev.stubbe.lys.launcher-link.desktop
 %{_datadir}/icons/hicolor/scalable/actions/*.svg
 %{_datadir}/bash-completion/completions/lys-shell
 %{_datadir}/zsh/site-functions/_lys-shell

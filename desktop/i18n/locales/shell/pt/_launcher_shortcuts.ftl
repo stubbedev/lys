@@ -9,3 +9,7 @@ launcher-alias-title = Alias de { $row }
 launcher-alias-placeholder = Escreva uma palavra que encontre esta linha primeiro
 launcher-alias-empty = Um alias precisa de uma palavra
 launcher-favourites-save = Guardar favoritos
+launcher-action-set-hotkey = Definir tecla de atalho…
+launcher-action-change-hotkey = Alterar tecla de atalho…
+launcher-hotkeys-save = Guardar teclas de atalho
+launcher-quick-key = «{ $keys }»

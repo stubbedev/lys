@@ -233,6 +233,7 @@ launcher:
       carddav-username: ""
     aliases: []
     favourites: []
+    hotkeys: []
   emoji:
     skin-tone: none
 ```

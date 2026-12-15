@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 // fakeConfig records the config writes saved; err refuses every one.
@@ -55,7 +56,7 @@ func shortcutRoot(sc *Shortcuts) *Level {
 
 func TestAnAliasTypedWholePutsItsRowFirstAndNowhereElse(t *testing.T) {
 	s := &sink{}
-	sc := NewShortcuts([]config.LauncherAlias{{Alias: "fo", Row: "links/Forum"}}, nil, nil)
+	sc := NewShortcuts(config.LauncherSearchConfig{Aliases: []config.LauncherAlias{{Alias: "fo", Row: "links/Forum"}}}, nil, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	for i, q := range []string{"fo", "FO "} {
 		e.SetQuery(q, uint64(i+1))
@@ -88,7 +89,7 @@ func countOf(rows []string, title string) int {
 
 func TestAnAliasOfARowGoneRanksNothing(t *testing.T) {
 	s := &sink{}
-	sc := NewShortcuts([]config.LauncherAlias{{Alias: "q", Row: "links/Gone"}, {Alias: "z", Row: "nosuch"}}, nil, nil)
+	sc := NewShortcuts(config.LauncherSearchConfig{Aliases: []config.LauncherAlias{{Alias: "q", Row: "links/Gone"}, {Alias: "z", Row: "nosuch"}}}, nil, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	for i, q := range []string{"q", "z"} {
 		e.SetQuery(q, uint64(i+1))
@@ -100,14 +101,14 @@ func TestAnAliasOfARowGoneRanksNothing(t *testing.T) {
 
 func TestFavouritesLeadAnEmptyQueryInTheirOrder(t *testing.T) {
 	s := &sink{}
-	sc := NewShortcuts(nil, []string{"links/Forum", "apps/Gone", "apps/Foot"}, nil)
+	sc := NewShortcuts(config.LauncherSearchConfig{Favourites: []string{"links/Forum", "apps/Gone", "apps/Foot"}}, nil, nil)
 	startLevel(t, s, shortcutRoot(sc), nil)
 	until(t, s, "#"+SectionFavourites.Title(), "Forum", "Foot")
 }
 
 func TestNoFavouritesListNoHeading(t *testing.T) {
 	s := &sink{}
-	e := startLevel(t, s, shortcutRoot(NewShortcuts(nil, []string{"apps/Gone"}, nil)), nil)
+	e := startLevel(t, s, shortcutRoot(NewShortcuts(config.LauncherSearchConfig{Favourites: []string{"apps/Gone"}}, nil, nil)), nil)
 	e.SetQuery("fire", 1)
 	until(t, s, "#"+SectionApps.Title(), "Firefox")
 	e.SetQuery("", 2)
@@ -139,7 +140,7 @@ func equalWrites(a, b []config.Write) bool { return reflect.DeepEqual(a, b) }
 func TestARowsActionsSetItsAliasAndFavourite(t *testing.T) {
 	s := &sink{}
 	cfg := &fakeConfig{}
-	sc := NewShortcuts([]config.LauncherAlias{{Alias: "ff", Row: "apps/Firefox"}}, []string{"apps/Foot", "apps/Files"}, cfg)
+	sc := NewShortcuts(config.LauncherSearchConfig{Aliases: []config.LauncherAlias{{Alias: "ff", Row: "apps/Firefox"}}, Favourites: []string{"apps/Foot", "apps/Files"}}, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "fire", "Firefox")
 	want := []string{
@@ -164,7 +165,7 @@ func TestARowsActionsSetItsAliasAndFavourite(t *testing.T) {
 func TestFavouritesMoveAndLeaveThroughTheActions(t *testing.T) {
 	s := &sink{}
 	cfg := &fakeConfig{}
-	sc := NewShortcuts(nil, []string{"apps/Foot", "apps/Files"}, cfg)
+	sc := NewShortcuts(config.LauncherSearchConfig{Favourites: []string{"apps/Foot", "apps/Files"}}, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	got := actionsOf(t, s, e, "files", "Files")
 	want := []string{i18n.T("launcher-action-set-alias"), i18n.T("launcher-action-remove-favourite"), i18n.T("launcher-action-favourite-up")}
@@ -183,7 +184,7 @@ func TestFavouritesMoveAndLeaveThroughTheActions(t *testing.T) {
 func TestAShortcutTheConfigRefusesIsSaidAndKeptAsItWas(t *testing.T) {
 	s := &sink{}
 	cfg := &fakeConfig{err: errors.New("config: read-only")}
-	sc := NewShortcuts(nil, nil, cfg)
+	sc := NewShortcuts(config.LauncherSearchConfig{}, cfg, nil)
 	e := startLevel(t, s, shortcutRoot(sc), nil)
 	actionsOf(t, s, e, "foot", "Foot")
 	e.Activate("1", 0)
@@ -199,18 +200,18 @@ func TestAShortcutTheConfigRefusesIsSaidAndKeptAsItWas(t *testing.T) {
 }
 
 func TestWithoutAConfigRowsOfferNoShortcuts(t *testing.T) {
-	if got := NewShortcuts(nil, nil, nil).actions(NewRowID(config.SearchApps, "Foot"), "Foot"); len(got) != 0 {
+	if got := NewShortcuts(config.LauncherSearchConfig{}, nil, nil).actions(rowid.New(config.SearchApps, "Foot"), "Foot"); len(got) != 0 {
 		t.Errorf("actions %d without a config to save to", len(got))
 	}
 }
 
 func TestARowOfALevelWithoutScopesHasNoRowID(t *testing.T) {
-	st := &levelState{level: &Level{Shortcuts: NewShortcuts(nil, nil, nil)}}
+	st := &levelState{level: &Level{Shortcuts: NewShortcuts(config.LauncherSearchConfig{}, nil, nil)}}
 	if _, ok := st.rowID(Row{Entry: &Entry{ID: "x"}}); ok {
-		t.Error("a row of no source has a RowID")
+		t.Error("a row of no source has a row ID")
 	}
-	if _, _, ok := RowID("apps").parts(); ok {
-		t.Error("a RowID without an entry parted")
+	if _, _, ok := rowid.ID("apps").Split(); ok {
+		t.Error("a row ID without an entry parted")
 	}
 }
 
@@ -222,9 +223,10 @@ func TestShortcutsCostAKeystrokeNoAllocation(t *testing.T) {
 	prov := st.corpora[0].prov
 	st.level.Scopes = []Scope{{Source: config.SearchFiles, Providers: []Provider{prov}}}
 	first := st.corpora[0].entries[0].ID
-	st.level.Shortcuts = NewShortcuts(
-		[]config.LauncherAlias{{Alias: "rep", Row: string(NewRowID(config.SearchFiles, first))}},
-		[]string{string(NewRowID(config.SearchFiles, st.corpora[0].entries[7].ID)), "files/gone"}, nil)
+	st.level.Shortcuts = NewShortcuts(config.LauncherSearchConfig{
+		Aliases:    []config.LauncherAlias{{Alias: "rep", Row: string(rowid.New(config.SearchFiles, first))}},
+		Favourites: []string{string(rowid.New(config.SearchFiles, st.corpora[0].entries[7].ID)), "files/gone"},
+	}, nil, nil)
 	rows := make([]Row, 0, 64)
 	queries := []string{"r", "re", "rep", "repo", "", "rep"}
 	warm := func() {
@@ -242,5 +244,65 @@ func TestShortcutsCostAKeystrokeNoAllocation(t *testing.T) {
 	rows = e.compute(st, false, rows[:0])
 	if len(rows) < 2 || rows[1].Entry == nil || rows[1].Entry.ID != first {
 		t.Errorf("the alias did not lead the rows")
+	}
+}
+
+func TestSetHotkeyKeepsTheRowAndOpensTheHotkeysOnce(t *testing.T) {
+	s := &sink{}
+	cfg := &fakeConfig{}
+	opened := make(chan struct{}, 2)
+	sc := NewShortcuts(config.LauncherSearchConfig{}, cfg, func() { opened <- struct{}{} })
+	e := startLevel(t, s, shortcutRoot(sc), nil)
+	got := actionsOf(t, s, e, "foot", "Foot")
+	if last := got[len(got)-1]; last != i18n.T("launcher-action-set-hotkey") {
+		t.Fatalf("actions %q end with %q, want Set Hotkey…", got, last)
+	}
+	e.Activate("2", 0)
+	var then CloseThen
+	waittest.Until(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if len(s.finished) != 1 {
+			return false
+		}
+		then, _ = s.finished[0].(CloseThen)
+		return then.Run != nil
+	}, "the panel closed to open Settings")
+	then.Run()
+	waittest.For(t, opened, "Settings opened")
+	want := []config.Write{{Path: HotkeysPath, Value: []any{map[string]any{"row": "apps/Foot", "title": "Foot"}}}}
+	if got := cfg.saved(); !equalWrites(got, want) {
+		t.Fatalf("saved %#v, want %#v", got, want)
+	}
+	if acts := sc.actions(rowid.New(config.SearchApps, "Foot"), "Foot"); acts[len(acts)-1].Title != i18n.T("launcher-action-change-hotkey") {
+		t.Errorf("a row with a hotkey offers %q", acts[len(acts)-1].Title)
+	}
+	if o := sc.keepHotkey(t.Context(), rowid.New(config.SearchApps, "Foot"), "Foot"); o == nil {
+		t.Fatal("Change Hotkey… did nothing")
+	}
+	if got := cfg.saved(); len(got) != 1 {
+		t.Errorf("a row with a hotkey saved again: %#v", got)
+	}
+}
+
+func TestAHotkeyTheConfigRefusesIsSaidAndOpensNothing(t *testing.T) {
+	cfg := &fakeConfig{err: errors.New("config: read-only")}
+	sc := NewShortcuts(config.LauncherSearchConfig{}, cfg, func() { t.Error("Settings opened for a refused hotkey") })
+	o := sc.keepHotkey(t.Context(), rowid.New(config.SearchApps, "Foot"), "Foot")
+	f, ok := o.(Failed)
+	if !ok || f.Summary != modes.RanFailed(i18n.T("launcher-hotkeys-save"), cfg.err) {
+		t.Errorf("a refused hotkey: %#v", o)
+	}
+	if len(sc.hotkeys) != 0 {
+		t.Errorf("a refused save kept %v", sc.hotkeys)
+	}
+}
+
+func TestWithoutSettingsNoRowOffersAHotkey(t *testing.T) {
+	sc := NewShortcuts(config.LauncherSearchConfig{}, &fakeConfig{}, nil)
+	for _, a := range sc.actions(rowid.New(config.SearchApps, "Foot"), "Foot") {
+		if a.Title == i18n.T("launcher-action-set-hotkey") {
+			t.Error("Set Hotkey… offered with no Settings to record it in")
+		}
 	}
 }

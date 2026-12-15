@@ -41,7 +41,7 @@ func TestNoRuntimeDirIsAnError(t *testing.T) {
 
 func TestOpenFrameRoundTrips(t *testing.T) {
 	opts := SessionOptions{
-		Mode: new("drun"), Prompt: new("apps"), MultiSelect: true, Urgent: []uint32{0, 3},
+		Run: new("apps/foot.desktop"), Mode: new("drun"), Prompt: new("apps"), MultiSelect: true, Urgent: []uint32{0, 3},
 		Width: &Width{Unit: WidthPercent, Value: 60}, KbOverrides: map[string]string{"cancel": "Control+q"},
 	}
 	encoded, err := json.Marshal(ClientFrame{Type: FrameOpen, Options: &opts, Replace: true})
@@ -96,6 +96,7 @@ func TestServerFramesMatchTheWireFormat(t *testing.T) {
 		new(Result(10, []Selected{{Index: -1, Text: "custom text"}}, "quer")): `{"type":"result","code":10,"selected":[{"index":-1,"text":"custom text"}],"filter":"quer"}`,
 		new(Result(0, nil, "")): `{"type":"result","code":0,"selected":[],"filter":""}`,
 		new(Dump(nil)):          `{"type":"dump","items":[]}`,
+		new(NoRow(NoRowGone)):   `{"type":"no-row","code":1,"reason":"gone"}`,
 	} {
 		got, err := json.Marshal(*f)
 		if err != nil || string(got) != want {
@@ -106,6 +107,10 @@ func TestServerFramesMatchTheWireFormat(t *testing.T) {
 	_ = json.Unmarshal([]byte(`{"type":"result","code":10,"selected":[{"index":-1,"text":"x"}],"filter":"q"}`), &back)
 	if back.Code != 10 || back.Selected[0].Index != -1 || back.Filter != "q" {
 		t.Errorf("decoded = %+v", back)
+	}
+	var noRow ServerFrame
+	if err := json.Unmarshal([]byte(`{"type":"no-row","code":1,"reason":"source-off"}`), &noRow); err != nil || !reflect.DeepEqual(noRow, NoRow(NoRowSourceOff)) {
+		t.Errorf("decoded no-row = %+v, %v", noRow, err)
 	}
 }
 

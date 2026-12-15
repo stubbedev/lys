@@ -265,6 +265,8 @@ settings-launcher-search-snippets = Excertos
     .description = Texto a colar ou copiar pelo nome, palavra-chave ou pasta, com os marcadores preenchidos ao usar
 settings-launcher-search-aliases = Aliases
 settings-launcher-search-favourites = Favoritos
+settings-launcher-search-hotkeys = Teclas de atalho
+    .description = Linhas que uma tecla executa em qualquer lado, cada uma gravada como atalho do lys-wm
 
 settings-launcher-search-contacts = Livro de endereços
     .description = A pasta vCard e o livro CardDAV que a fonte Contactos pesquisa e de onde as notificações de correio novo tiram o nome do remetente
@@ -426,6 +428,8 @@ settings-launcher-snippet-keyword = Palavra-chave
 settings-launcher-snippet-folder = Pasta
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Linha
+settings-launcher-hotkey-row = Linha
+settings-launcher-hotkey-title = Título
 
 enum-launcher-search-provider-focused-app = App atual
 enum-launcher-search-provider-clipboard-actions = Ações da área de transferência

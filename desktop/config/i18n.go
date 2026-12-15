@@ -55,6 +55,7 @@ var i18nPrefixes = map[string]string{
 	"LauncherTranslateConfig":   "settings-launcher-translate",
 	"LauncherFocusProfile":      "settings-launcher-focus-profile",
 	"LauncherAlias":             "settings-launcher-alias",
+	"LauncherHotkey":            "settings-launcher-hotkey",
 	"LauncherSshConfig":         "settings-launcher-ssh",
 	"LauncherWindowConfig":      "settings-launcher-window",
 	"LoginConfig":               "settings-login",

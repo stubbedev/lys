@@ -474,6 +474,12 @@
       },
       "type": "array"
     },
+    "Array_of_LauncherHotkey": {
+      "items": {
+        "$ref": "#/$defs/LauncherHotkey"
+      },
+      "type": "array"
+    },
     "Array_of_LauncherQuicklink": {
       "items": {
         "$ref": "#/$defs/LauncherQuicklink"
@@ -4392,6 +4398,7 @@
             "file-exclude": [],
             "file-roots": [],
             "focus-profiles": [],
+            "hotkeys": [],
             "previews": true,
             "providers": [
               "apps",
@@ -4824,6 +4831,22 @@
       },
       "type": "object"
     },
+    "LauncherHotkey": {
+      "description": "A row of the search panel a key runs.",
+      "properties": {
+        "row": {
+          "default": "",
+          "description": "The row it runs, as `<source>/<row>`.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "The row's title when the hotkey was set, as Settings lists it.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "LauncherLocation": {
       "description": "Launcher surface position (rofi `-location` 0-8 grid).",
       "oneOf": [
@@ -5039,6 +5062,11 @@
           "$ref": "#/$defs/Array_of_LauncherFocusProfile",
           "default": [],
           "description": "What a Focus session blocks and lets through, one profile per kind\nof work (`focus 45m deep work`); a session without a profile named\ntakes the first."
+        },
+        "hotkeys": {
+          "$ref": "#/$defs/Array_of_LauncherHotkey",
+          "default": [],
+          "description": "Rows a key runs from anywhere, without the panel open, each added\nfrom the row's actions panel (**Set Hotkey…**) and its key recorded\nin Settings, which binds it in lys-wm as\n`global dev.stubbe.lys.shell:<source>/<row>`."
         },
         "previews": {
           "$ref": "#/$defs/boolean",
@@ -12573,6 +12601,7 @@
           "file-exclude": [],
           "file-roots": [],
           "focus-profiles": [],
+          "hotkeys": [],
           "previews": true,
           "providers": [
             "apps",

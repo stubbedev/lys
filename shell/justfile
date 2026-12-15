@@ -191,6 +191,7 @@ archive version arch=arch() dist="dist":
     cp -R "{{ dist }}/icons/hicolor" "${staging}/icons/"
     cp resources/lys-shell.service \
         resources/dev.stubbe.lys.vpn-sso-callback.desktop \
+        resources/dev.stubbe.lys.launcher-link.desktop \
         resources/lys-shell.portal \
         resources/lys-shell-lys-wm.portal \
         resources/org.freedesktop.impl.portal.desktop.lys.service \

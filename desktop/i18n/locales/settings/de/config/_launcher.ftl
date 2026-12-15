@@ -277,6 +277,8 @@ settings-launcher-search-snippets = Textbausteine
     .description = Text, der nach Name, Stichwort oder Ordner eingefügt oder kopiert wird, Platzhalter beim Einsetzen ausgefüllt
 settings-launcher-search-aliases = Aliasse
 settings-launcher-search-favourites = Favoriten
+settings-launcher-search-hotkeys = Tastenkürzel
+    .description = Zeilen, die eine Taste von überall ausführt, jede als lys-wm-Tastenbelegung aufgezeichnet
 
 settings-launcher-search-contacts = Adressbuch
     .description = Der vCard-Ordner und das CardDAV-Adressbuch, die die Quelle Kontakte durchsucht und nach denen Benachrichtigungen über neue E-Mails Absender benennen
@@ -443,6 +445,8 @@ settings-launcher-snippet-keyword = Stichwort
 settings-launcher-snippet-folder = Ordner
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Zeile
+settings-launcher-hotkey-row = Zeile
+settings-launcher-hotkey-title = Titel
 
 enum-launcher-search-provider-focused-app = Aktuelle App
 enum-launcher-search-provider-clipboard-actions = Aktionen der Zwischenablage

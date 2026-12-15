@@ -115,6 +115,10 @@ func (w *Width) UnmarshalJSON(data []byte) error {
 // flag surface. Every field is optional; the shell merges the set ones
 // over [launcher].
 type SessionOptions struct {
+	// Run is the row, a rowid.ID, whose default action the session runs
+	// rather than showing a mode: the panel opens only on a row that
+	// asks for more.
+	Run          *string  `json:"run,omitempty"`
 	Mode         *string  `json:"mode,omitempty"`
 	Modes        []string `json:"modes,omitempty"`
 	Dmenu        bool     `json:"dmenu,omitempty"`
@@ -226,6 +230,23 @@ const (
 	FrameResult    = "result"
 	FrameCancelled = "cancelled"
 	FrameDump      = "dump"
+	FrameNoRow     = "no-row"
+)
+
+// NoRowReason is why a row a run session asked for did not run.
+type NoRowReason string
+
+// Why a row did not run.
+const (
+	// NoRowMalformed is a run that names no row.
+	NoRowMalformed NoRowReason = "malformed"
+	// NoRowSourceOff is a row of a source the search panel does not
+	// search.
+	NoRowSourceOff NoRowReason = "source-off"
+	// NoRowGone is a row its source no longer lists.
+	NoRowGone NoRowReason = "gone"
+	// NoRowNothingToRun is a row with no action.
+	NoRowNothingToRun NoRowReason = "nothing-to-run"
 )
 
 // ClientFrame is a CLI -> shell frame: open (Options, Replace), rows
@@ -271,7 +292,8 @@ func (f ClientFrame) MarshalJSON() ([]byte, error) {
 }
 
 // ServerFrame is a shell -> CLI frame: opened, busy, result (Code,
-// Selected, Filter), cancelled (Code), or dump (Items).
+// Selected, Filter), cancelled (Code), dump (Items), or no-row (Code,
+// Reason).
 type ServerFrame struct {
 	Type string `json:"type"`
 	// Code is the rofi exit code: 0 accept, 1 cancel, 10..28
@@ -281,6 +303,8 @@ type ServerFrame struct {
 	// Filter is the query at accept time (rofi -format f/F).
 	Filter string   `json:"filter"`
 	Items  []string `json:"items,omitempty"`
+	// Reason is the no-row frame's.
+	Reason NoRowReason `json:"reason,omitempty"`
 }
 
 // MarshalJSON writes only the fields the frame's variant carries.
@@ -306,6 +330,12 @@ func (f ServerFrame) MarshalJSON() ([]byte, error) {
 			Type string `json:"type"`
 			Code int    `json:"code"`
 		}{f.Type, f.Code})
+	case FrameNoRow:
+		return json.Marshal(struct {
+			Type   string      `json:"type"`
+			Code   int         `json:"code"`
+			Reason NoRowReason `json:"reason"`
+		}{f.Type, f.Code, f.Reason})
 	case FrameDump:
 		items := f.Items
 		if items == nil {
@@ -333,3 +363,9 @@ func Busy() ServerFrame { return ServerFrame{Type: FrameBusy} }
 
 // Dump is the -dump reply: the filtered rows in display order.
 func Dump(items []string) ServerFrame { return ServerFrame{Type: FrameDump, Items: items} }
+
+// NoRow is the reply to a run session whose row did not run, with
+// rofi's code 1.
+func NoRow(reason NoRowReason) ServerFrame {
+	return ServerFrame{Type: FrameNoRow, Code: 1, Reason: reason}
+}

@@ -265,6 +265,8 @@ settings-launcher-search-snippets = Extraits
     .description = Texte à coller ou copier par nom, mot-clé ou dossier, ses espaces réservés remplis à l’usage
 settings-launcher-search-aliases = Alias
 settings-launcher-search-favourites = Favoris
+settings-launcher-search-hotkeys = Raccourcis clavier
+    .description = Lignes qu'une touche exécute depuis n'importe où, chacune enregistrée comme raccourci de lys-wm
 
 settings-launcher-search-contacts = Carnet d’adresses
     .description = Le dossier vCard et le carnet CardDAV que la source Contacts parcourt et d’où les notifications de nouveau courriel tirent le nom de l’expéditeur
@@ -431,6 +433,8 @@ settings-launcher-snippet-keyword = Mot-clé
 settings-launcher-snippet-folder = Dossier
 settings-launcher-alias-alias = Alias
 settings-launcher-alias-row = Ligne
+settings-launcher-hotkey-row = Ligne
+settings-launcher-hotkey-title = Titre
 
 enum-launcher-search-provider-focused-app = App actuelle
 enum-launcher-search-provider-clipboard-actions = Actions du presse-papiers

@@ -220,6 +220,7 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.quicklinks", cardRow(quicklinkCards)),
 			field("launcher.search.snippets", cardRow(snippetCards)),
 			field("launcher.search.focus-profiles", cardRow(focusProfileCards)),
+			field(launcherHotkeysPath, launcherHotkeysRow, shownWhen(launcherHotkeysPath, holdsItems)),
 			field("launcher.search.contacts.folder"),
 			field(carddavURLPath),
 			field(carddavUsernamePath),

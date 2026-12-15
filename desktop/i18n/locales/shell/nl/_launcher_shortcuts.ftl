@@ -9,3 +9,7 @@ launcher-alias-title = Alias voor { $row }
 launcher-alias-placeholder = Typ een woord dat deze rij als eerste vindt
 launcher-alias-empty = Een alias heeft een woord nodig
 launcher-favourites-save = Favorieten opslaan
+launcher-action-set-hotkey = Sneltoets instellen…
+launcher-action-change-hotkey = Sneltoets wijzigen…
+launcher-hotkeys-save = Sneltoetsen opslaan
+launcher-quick-key = ‘{ $keys }’

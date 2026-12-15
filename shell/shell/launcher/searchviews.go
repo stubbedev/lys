@@ -636,6 +636,9 @@ func (r *searchRow) bind(i int, row search.Row, st rowState) {
 	}
 	r.subtitle.SetText(e.Subtitle)
 	hint := e.Hint
+	if hint == "" {
+		hint = row.QuickHint()
+	}
 	if hint == "" && st.number >= 1 && st.number <= 9 {
 		hint = numberHints[st.number-1]
 	}
