@@ -9557,6 +9557,7 @@
       "mail/oauth/oauthtest"
     ],
     "external": [
+      "bytes",
       "context",
       "errors",
       "fmt",
@@ -9568,11 +9569,17 @@
       "io",
       "log",
       "net",
+      "regexp",
+      "slices",
+      "strconv",
       "strings",
       "sync",
       "sync/atomic",
       "testing",
       "time"
+    ],
+    "testExternal": [
+      "bufio"
     ]
   },
   "mail/internal/client": {
