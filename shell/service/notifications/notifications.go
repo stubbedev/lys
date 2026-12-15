@@ -694,6 +694,29 @@ func (s *Service) Dismiss(ids []uint32) {
 	s.close(ids, Dismissed)
 }
 
+// DismissRef closes the notifications whose sender reference is ref,
+// as a press on their own action does.
+func (s *Service) DismissRef(ref string) {
+	if ref == "" {
+		return
+	}
+	s.mu.Lock()
+	seen := map[uint32]bool{}
+	var ids []uint32
+	for _, list := range [][]*Notification{s.recent, s.popups} {
+		for _, n := range list {
+			if n.Ref == ref && !seen[n.ID] {
+				seen[n.ID] = true
+				ids = append(ids, n.ID)
+			}
+		}
+	}
+	s.mu.Unlock()
+	if len(ids) > 0 {
+		s.Dismiss(ids)
+	}
+}
+
 func (s *Service) close(ids []uint32, reason ClosedReason) {
 	s.mu.Lock()
 	c := s.forgetLocked(ids, reason)

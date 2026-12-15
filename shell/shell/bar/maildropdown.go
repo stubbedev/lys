@@ -42,6 +42,7 @@ type mailView struct {
 	errorText *widget.Label
 
 	*openFollow
+	popoverHook
 }
 
 // mailSection is one account's accordion item and what its body shows.
@@ -307,14 +308,19 @@ func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
 				archive.SetEnabled(true)
 				if err != nil {
 					toastFailure(v.ctx.Toast, "mail", failed, err)
+					return
 				}
+				v.dismissNotice(m.ID)
 			})
 		}
 	}
 	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	actions.AddClass("mail-message-actions")
 	if look != nil {
-		actions.Append(v.messageAction(mailLookIcon, i18n.T("mail-notification-look"), look, "mail-look"), false)
+		actions.Append(v.messageAction(mailLookIcon, i18n.T("mail-notification-look"), func() {
+			v.dismissNotice(m.ID)
+			look()
+		}, "mail-look"), false)
 	}
 	markRead = v.messageAction(mailMarkReadIcon, i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
 	archive = v.messageAction(mailArchiveIcon, i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
@@ -335,15 +341,25 @@ func (v *mailView) messageAction(icon, label string, onClick func(), class strin
 // openMessage shows message id in lys-mail-client, raised with a token minted
 // from the click, and toasts why it could not.
 func (v *mailView) openMessage(id int64) {
+	v.popdown()
 	notifyui.WithActivationToken(notifyui.Minter(v.ctx.App), func(token string) {
 		v.ctx.Go(func() {
 			err := v.ctx.Mail.Open(v.ctx.Life(), id, token)
 			if err == nil {
+				v.ctx.Invoke(func() { v.dismissNotice(id) })
 				return
 			}
 			v.ctx.Invoke(func() { toastFailure(v.ctx.Toast, "mail", openFailure(err), err) })
 		})
 	})
+}
+
+// dismissNotice closes the new-mail notifications about message id, as
+// pressing an action on one does.
+func (v *mailView) dismissNotice(id int64) {
+	if v.ctx.Notifications != nil {
+		v.ctx.Notifications.DismissRef(mail.RefOf(id))
+	}
 }
 
 func openFailure(err error) string {

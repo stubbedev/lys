@@ -42,7 +42,7 @@ func mailActions() []string {
 
 func TestOfferingPostsTheMailActionsAndTheMessageWithoutWaiting(t *testing.T) {
 	n, d := notifierPressing(t)
-	if err := n.Offer(context.Background(), Note{Summary: "Ada", Body: "Lunch", Ref: refOf(7)}); err != nil {
+	if err := n.Offer(context.Background(), Note{Summary: "Ada", Body: "Lunch", Ref: RefOf(7)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := offeredActions(d); len(got) != 1 || !slices.Equal(got[0], mailActions()) {
@@ -68,12 +68,12 @@ func TestAWaitingNotifierHandsThePressToTheService(t *testing.T) {
 			n, _ := notifierPressing(t, c.press...)
 			var got []press
 			w := WaitingNotifier{DesktopNotifier: n, Pressed: func(ref, key, token string) {
-				if ref != refOf(7) {
+				if ref != RefOf(7) {
 					t.Errorf("pressed on %q, want message 7", ref)
 				}
 				got = append(got, press{key, token})
 			}}
-			if err := w.Offer(context.Background(), Note{Summary: "Ada", Ref: refOf(7)}); err != nil {
+			if err := w.Offer(context.Background(), Note{Summary: "Ada", Ref: RefOf(7)}); err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(got, c.want) {

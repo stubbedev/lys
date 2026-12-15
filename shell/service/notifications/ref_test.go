@@ -21,6 +21,37 @@ func referring(ref string) Request {
 	return Request{AppName: "lys-shell", Summary: "New mail", Actions: []string{notifymodel.DefaultActionID, "Open", notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{notifymodel.RefHint: dbus.MakeVariant(ref)}}
 }
 
+func TestDismissRefClosesOnlyNotificationsAboutThatReference(t *testing.T) {
+	s := newTestService(t)
+	first := s.Receive(referring("lys-mail:message:7"))
+	second := s.Receive(referring("lys-mail:message:8"))
+	other := s.Receive(Request{AppName: "app", Summary: "unrelated"})
+	s.DismissRef("lys-mail:message:7")
+	settle(s)
+	got := notifyIDs(t, s)
+	if got[first] || !got[second] || !got[other] {
+		t.Fatalf("after DismissRef the history holds %v, want only %d and %d", got, second, other)
+	}
+	s.DismissRef("lys-mail:message:404")
+	s.DismissRef("")
+	if got := notifyIDs(t, s); len(got) != 2 || !got[second] || !got[other] {
+		t.Fatalf("an unmatched DismissRef changed the history: %v", got)
+	}
+}
+
+func notifyIDs(t *testing.T, s *Service) map[uint32]bool {
+	t.Helper()
+	page, err := s.Page(nil, MaxPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[uint32]bool, len(page))
+	for _, n := range page {
+		out[n.ID] = true
+	}
+	return out
+}
+
 func TestAnActionOnANotificationWithAReferenceIsAnsweredFromIt(t *testing.T) {
 	s := newTestService(t)
 	got := answering(s)

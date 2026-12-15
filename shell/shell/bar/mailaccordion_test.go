@@ -10,12 +10,15 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -290,6 +293,62 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[0]) }, "the row's actions enabled again after a refusal")
 }
 
+func peekNotice(svc *notifications.Service, id int64) uint32 {
+	return svc.Receive(notifications.Request{AppName: "lys-shell", Summary: "New mail", Hints: map[string]dbus.Variant{notifymodel.RefHint: dbus.MakeVariant(mail.RefOf(id))}})
+}
+
+func noticePresent(svc *notifications.Service, id uint32) bool {
+	page, err := svc.Page(nil, notifications.MaxPage)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(page, func(n *notifications.Notification) bool { return n.ID == id })
+}
+
+func TestMailMessageActionsDismissTheirNotifications(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	svc := newNotifTestService(t)
+	ctx.Notifications = svc
+	first, second := peekNotice(svc, 1), peekNotice(svc, 2)
+	other := peekNotice(svc, 99)
+	looked := make(chan struct{}, 1)
+	ctx.MailLook = func([]quicklook.Message, int) { looked <- struct{}{} }
+	third := peekNotice(svc, 3)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	rows := messageRows(sectionNamed(t, v, "Work"))
+
+	pressMail(ctx, rows[0], "mail-mark-read")
+	waittest.For(t, backend.acted, "mark read")
+	waittest.Until(t, func() bool { return !noticePresent(svc, first) }, "the mark-read notification dismissed")
+
+	pressMail(ctx, rows[1], "mail-archive")
+	waittest.For(t, backend.acted, "archive")
+	waittest.Until(t, func() bool { return !noticePresent(svc, second) }, "the archive notification dismissed")
+
+	pressMail(ctx, rows[2], "mail-look")
+	waittest.For(t, looked, "Quick Look")
+	waittest.Until(t, func() bool { return !noticePresent(svc, third) }, "the Quick Look notification dismissed")
+	if !noticePresent(svc, other) {
+		t.Error("an unrelated notification was dismissed")
+	}
+}
+
+func TestARefusedMailActionKeepsItsNotification(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	svc := newNotifTestService(t)
+	ctx.Notifications = svc
+	toasts := make(chan string, 1)
+	ctx.Toast = func(label, _ string) { toasts <- label }
+	notice := peekNotice(svc, 1)
+	backend.set(func(st *staticMail) { st.actErr = errors.New("dev.stubbe.lys.Mail1.Error.Offline") })
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	pressMail(ctx, messageRows(sectionNamed(t, v, "Work"))[0], "mail-mark-read")
+	waittest.For(t, toasts, "the failure")
+	if !noticePresent(svc, notice) {
+		t.Error("a refused action dismissed its notification")
+	}
+}
+
 func TestMailMessageOpensInTheClient(t *testing.T) {
 	ctx, backend := mailContext(t, peekedMail)
 	toasts := make(chan string, 1)
@@ -307,6 +366,24 @@ func TestMailMessageOpensInTheClient(t *testing.T) {
 	case got := <-toasts:
 		t.Errorf("a message that opened toasted %q", got)
 	default:
+	}
+}
+
+func TestMailMessageOpenClosesDropdownAndDismissesItsNotification(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	svc := newNotifTestService(t)
+	ctx.Notifications = svc
+	notice := peekNotice(svc, 3)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	pop := &fakePopover{}
+	doOnLoopOf(ctx, func() { v.attachPopover(pop) })
+	doOnLoopOf(ctx, func() { messageRows(sectionNamed(t, v, "Work"))[2].ClickAt(widget.Point{}) })
+	if got := waittest.For(t, backend.acted, "the open"); got != `open 3 ""` {
+		t.Errorf("clicking the message asked %q", got)
+	}
+	waittest.Until(t, func() bool { return !noticePresent(svc, notice) }, "the opened message's notification dismissed")
+	if pop.dismissed != 1 {
+		t.Errorf("opening a message closed the dropdown %d times, want 1", pop.dismissed)
 	}
 }
 

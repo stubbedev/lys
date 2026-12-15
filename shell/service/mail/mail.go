@@ -87,7 +87,7 @@ type Note struct {
 	Summary string
 	Body    string
 	Icon    string
-	// Ref names the message an offered note is about (refOf), which
+	// Ref names the message an offered note is about (RefOf), which
 	// every press on it is answered from.
 	Ref string
 	// Lookable offers to show the message in Quick Look.
@@ -508,7 +508,7 @@ func (s *Service) notify(ctx context.Context, ev Arrived) {
 			go s.tell(ctx, n)
 			continue
 		}
-		n.Lookable, n.Ref = lookable, refOf(item.message)
+		n.Lookable, n.Ref = lookable, RefOf(item.message)
 		go s.offer(ctx, n)
 	}
 }
@@ -543,7 +543,8 @@ func (s *Service) burstOf(id int64) ([]mailapi.Summary, int, bool) {
 // refPrefix starts the Ref of a note about a message, its id following.
 const refPrefix = "lys-mail:message:"
 
-func refOf(id int64) string { return refPrefix + strconv.FormatInt(id, 10) }
+// RefOf is the notification reference of message id.
+func RefOf(id int64) string { return refPrefix + strconv.FormatInt(id, 10) }
 
 func messageOf(ref string) (int64, error) {
 	digits, ok := strings.CutPrefix(ref, refPrefix)
