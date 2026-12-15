@@ -44,7 +44,7 @@ func (c *Browser) openViewMenu() {
 	b := c.ui.viewMenu
 	b.SetState(widget.StateChecked, true)
 	widget.OpenMenu(b, b, widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, c.viewMenu(), widget.MenuOptions{
-		Gap: widget.PopoverGap, OnClosed: func() { b.SetState(widget.StateChecked, false) },
+		Gap: widget.PopoverGap(), OnClosed: func() { b.SetState(widget.StateChecked, false) },
 	})
 }
 

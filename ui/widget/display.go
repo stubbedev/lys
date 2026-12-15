@@ -45,9 +45,9 @@ const (
 // NewBadge returns a default-variant badge reading text.
 func NewBadge(face render.Font, text string) *Badge {
 	face = requireFace("widget.NewBadge", face)
-	th := Current()
+	th := lengths()
 	b := &Badge{row: NewBox(Row, th.Px(badgeGap), 0)}
-	b.label = NewLabel(TextFace{Font: face, Px: float64(th.Px(badgeTextPx))}, text, 0)
+	b.label = NewLabel(TextFace{Font: face, Px: th.PxF(badgeTextPx)}, text, 0)
 	// A row short of room narrows the badge down to the ellipsis.
 	b.label.SetEllipsize(EllipsizeEnd)
 	b.row.AppendAligned(b.label, false, AlignCenter)
@@ -91,9 +91,16 @@ func (b *Badge) SetIcon(w Widget) {
 	b.InvalidateLayout()
 }
 
+// kbdTextPx is a keycap's text size and kbdGap the gap between the
+// keycaps of a combination, at scale 1.
+const (
+	kbdTextPx = 12
+	kbdGap    = 3
+)
+
 // NewKbd draws one key as a keycap: a .keycap label.
 func NewKbd(face render.Font, key string) *Label {
-	l := NewLabel(TextFace{Font: requireFace("widget.NewKbd", face), Px: 12}, key, 0)
+	l := NewLabel(TextFace{Font: requireFace("widget.NewKbd", face), Px: lengths().PxF(kbdTextPx)}, key, 0)
 	l.AddClass(css.Keycap)
 	l.SetAlignment(render.AlignCenter)
 	return l
@@ -102,7 +109,7 @@ func NewKbd(face render.Font, key string) *Label {
 // NewKbdGroup draws a key combination as keycaps side by side:
 // NewKbdGroup(face, "Ctrl", "Shift", "P").
 func NewKbdGroup(face render.Font, keys ...string) *Box {
-	row := NewBox(Row, 3, 0)
+	row := NewBox(Row, atScale(kbdGap), 0)
 	for _, k := range keys {
 		row.AppendAligned(NewKbd(face, k), false, AlignCenter)
 	}
@@ -119,15 +126,23 @@ func NewSkeleton(width, height int) *Box {
 	return b
 }
 
+// bulletListGap is the gap between a bullet list's items and
+// bulletGap between a bullet and its text, at scale 1.
+const (
+	bulletListGap = 6
+	bulletGap     = 10
+)
+
 // NewBulletList is a typography list: each item a wrapped label behind
 // a bullet, indented.
 func NewBulletList(tf TextFace, items ...string) *Box {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewBulletList", face)
-	list := NewBox(Column, 6, 0)
+	th := lengths()
+	list := NewBox(Column, th.Px(bulletListGap), 0)
 	list.SetElement("bullets")
 	for _, it := range items {
-		row := NewBox(Row, 10, 0)
+		row := NewBox(Row, th.Px(bulletGap), 0)
 		row.AppendAligned(NewLabel(TextFace{Font: face, Px: sizePx}, "•", 0), false, AlignStart)
 		item := NewLabel(TextFace{Font: face, Px: sizePx}, it, 0)
 		item.SetWrap(true)

@@ -522,8 +522,14 @@ func TestSidebarDragIsClampedToTheScaledLimit(t *testing.T) {
 	if got := w.sidebarLimit(); got != 800 {
 		t.Fatalf("limit = %d, want 25rem at scale 2 (800)", got)
 	}
-	if got := w.sidebar.Width(); got != defaultSidebarWidth {
-		t.Errorf("opens %d wide, want %d", got, defaultSidebarWidth)
+	if got := k.px(windowWidth); got != 2*windowWidth {
+		t.Errorf("window width = %d at scale 2, want %d", got, 2*windowWidth)
+	}
+	if got := k.px(windowHeight); got != 2*windowHeight {
+		t.Errorf("window height = %d at scale 2, want %d", got, 2*windowHeight)
+	}
+	if got := w.sidebar.Width(); got != 2*defaultSidebarWidth {
+		t.Errorf("opens %d wide, want %d", got, 2*defaultSidebarWidth)
 	}
 	w.sidebar.SetWidth(600)
 	w.refresh()
@@ -1510,8 +1516,8 @@ func TestEntriesKeepTheirGtkWidth(t *testing.T) {
 	con := widget.Size{W: 2000, H: 100}
 	file := newFileEditor(k, pathSlot(k.store, "login.background-image"))
 	live := newLiveText(k, pathSlot(k.store, "wallpaper.wallpaper"), "")
-	if empty := widget.SizeWithin(live, con).W; empty < widget.GTKTextWidth {
-		t.Errorf("an empty live entry measures %d, want GTK's %d text width", empty, widget.GTKTextWidth)
+	if empty := widget.SizeWithin(live, con).W; empty < widget.GTKTextWidth() {
+		t.Errorf("an empty live entry measures %d, want GTK's %d text width", empty, widget.GTKTextWidth())
 	}
 	for name, e := range map[string]*widget.Entry{"file": file.entry.Entry, "live": live.Entry} {
 		empty := widget.SizeWithin(e, con).W
@@ -2484,8 +2490,8 @@ func TestPickerPopoverGap(t *testing.T) {
 	focus := widget.NewEntry(widget.TextFace{Font: treetest.Font(t), Px: 14}, 0)
 	content.Append(focus, false)
 	pc := pickerPopoverConfig(anchor, content, focus)
-	if pc.Gap != widget.PopoverGap || pc.Anchor != widget.Boundser(anchor) || pc.Content != widget.Widget(content) || pc.Focus != widget.Widget(focus) {
-		t.Errorf("popover %+v, want the editor's content at gap %d, its entry focused", pc, widget.PopoverGap)
+	if pc.Gap != widget.PopoverGap() || pc.Anchor != widget.Boundser(anchor) || pc.Content != widget.Widget(content) || pc.Focus != widget.Widget(focus) {
+		t.Errorf("popover %+v, want the editor's content at gap %d, its entry focused", pc, widget.PopoverGap())
 	}
 }
 

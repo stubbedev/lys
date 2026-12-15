@@ -99,7 +99,7 @@ func (f *frameDropdown) fit(t *testing.T) {
 	t.Helper()
 	doOnLoopOf(f.ctx, func() {
 		size := widget.SizeWithinAsChild(f.host, popoverMonitor)
-		f.d.Resize(size.W+2*widget.PopoverGap, size.H+2*widget.PopoverGap)
+		f.d.Resize(size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap())
 	})
 	f.idle = onLoopOf(f.ctx, func() bool { return f.d.SettleIdle(t, settleLimit) })
 	f.settle(t, 2)

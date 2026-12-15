@@ -93,7 +93,7 @@ func wmDispatch() func(action string) {
 }
 
 func openPopover(from *widget.Button, content, focus widget.Widget, onClosed func()) func() {
-	return widget.OpenPopover(from, from, content, widget.PopoverOptions{Focus: focus, Gap: widget.PopoverGap, Side: widget.PopoverAbove, OnClosed: onClosed})
+	return widget.OpenPopover(from, from, content, widget.PopoverOptions{Focus: focus, Gap: widget.PopoverGap(), Side: widget.PopoverAbove, OnClosed: onClosed})
 }
 
 func screenReaderPath(name string) (string, bool) {

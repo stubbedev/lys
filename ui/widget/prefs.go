@@ -25,29 +25,48 @@ type PreferencesGroup struct {
 	rows   *Box
 }
 
+// The preferences metrics at scale 1: a group header's text sits
+// prefsHeadStep under the rows' with prefsHeadGap between its parts and
+// prefsGroupGap above the card, whose corners round by prefsRadius and
+// whose hairlines keep prefsRuleInset from its sides; a page spaces its
+// groups prefsPageGap apart inside prefsPagePad, at most prefsPageWidth
+// wide.
+const (
+	prefsHeadStep  = 1
+	prefsHeadGap   = 8
+	prefsGroupGap  = 6
+	prefsRadius    = 12
+	prefsRuleInset = 8
+	prefsPageGap   = 24
+	prefsPagePad   = 12
+	prefsPageWidth = 600
+)
+
 // NewPreferencesGroup returns an empty group; title empty skips the
 // header line.
 func NewPreferencesGroup(tf TextFace, title string) *PreferencesGroup {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewPreferencesGroup", face)
+	th := lengths()
 	g := &PreferencesGroup{}
-	g.title = NewLabel(TextFace{Font: face, Px: sizePx - 1}, title, 0)
+	head := TextFace{Font: face, Px: sizePx - th.PxF(prefsHeadStep)}
+	g.title = NewLabel(head, title, 0)
 	g.title.AddClass(css.DimLabel)
-	g.suffix = NewLabel(TextFace{Font: face, Px: sizePx - 1}, "", 0)
+	g.suffix = NewLabel(head, "", 0)
 	g.suffix.AddClass(css.Accent)
-	g.head = NewBox(Row, 8, 0)
+	g.head = NewBox(Row, th.Px(prefsHeadGap), 0)
 	g.head.Append(NewSpacer(0, 0), true)
 	g.head.Append(g.suffix, false)
 	g.head.InsertAt(0, g.title, false)
 	g.rows = NewBox(Column, 0, 0)
-	column := NewBox(Column, 6, 0)
+	column := NewBox(Column, th.Px(prefsGroupGap), 0)
 	if title != "" {
 		column.Append(g.head, false)
 	}
 	column.Append(g.rows, false)
 	g.initComposite(g, column)
 	g.SetHExpand(true)
-	g.surfaceRadius = 12
+	g.surfaceRadius = th.Px(prefsRadius)
 	return g
 }
 
@@ -75,7 +94,8 @@ func (g *PreferencesGroup) Paint(cv *render.Canvas) {
 	for i, row := range g.rows.Children() {
 		if child, ok := row.(Boundser); ok && i > 0 {
 			b := child.Bounds()
-			cv.FillRect(render.Rect{X: g.rows.Bounds().X + 8, Y: b.Y, W: g.rows.Bounds().W - 16, H: 1}, th.Border)
+			in := th.Px(prefsRuleInset)
+			cv.FillRect(render.Rect{X: g.rows.Bounds().X + in, Y: b.Y, W: g.rows.Bounds().W - 2*in, H: th.Px(sepThickness)}, th.Border)
 		}
 	}
 }
@@ -121,11 +141,12 @@ func (p *PreferencesPage) Arrange(r render.Rect) {
 // NewPreferencesPage returns an empty page.
 func NewPreferencesPage() *PreferencesPage {
 	p := &PreferencesPage{}
-	p.column = NewBox(Column, 24, 12)
+	th := lengths()
+	p.column = NewBox(Column, th.Px(prefsPageGap), th.Px(prefsPagePad))
 	// The page scrolls vertically only, so the groups lay out at the
 	// viewport's width, clamped readable (adw's clamp), and asks for
 	// its groups' height, as adw's page does: a dialog sizes to it.
-	p.scroll = NewScroll(NewClamp(600, p.column))
+	p.scroll = NewScroll(NewClamp(th.Px(prefsPageWidth), p.column))
 	p.scroll.VerticalOnly = true
 	p.scroll.PropagateNaturalHeight = true
 	p.initComposite(p, p.scroll)

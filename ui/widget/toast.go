@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/surfx"
 )
 
+// The toast's metrics at scale 1.
 const (
 	// toastSlide is the entrance rise in pixels, masked to the card's
 	// own bounds so the motion stays inside its damage rect. The
@@ -122,7 +123,7 @@ func (t *Toast) SetDescription(desc string) {
 func (t *Toast) textHeight() int {
 	h := t.face.Shape(t.text, t.sizePx).LineHeight()
 	if t.desc != "" {
-		h += toastLineGap + t.face.Shape(t.desc, t.sizePx).LineHeight()
+		h += atScale(toastLineGap) + t.face.Shape(t.desc, t.sizePx).LineHeight()
 	}
 	return h
 }
@@ -294,7 +295,7 @@ func (t *Toast) slideExtent() render.Rect {
 	if ring.Empty() {
 		return t.bounds
 	}
-	dy := int((1 - math01(t.progress)) * toastSlide)
+	dy := int((1 - math01(t.progress)) * float64(atScale(toastSlide)))
 	ext := expandRect(ring, max(dy, t.lastDy))
 	t.lastDy = dy
 	return ext
@@ -311,7 +312,7 @@ func (t *Toast) paintExtent() render.Rect {
 	if ring.Empty() {
 		return t.bounds
 	}
-	return expandRect(ring, toastSlide)
+	return expandRect(ring, atScale(toastSlide))
 }
 
 // Arrange records the rect. The first visible arrangement starts the
@@ -332,7 +333,7 @@ func (t *Toast) Arrange(r render.Rect) {
 		t.stopSlide()
 		t.stopTimer()
 		t.progress = 0
-		t.lastDy = toastSlide
+		t.lastDy = atScale(toastSlide)
 		t.cancelSlide = surfx.Rise(t, t.plan().Enter, 0, func(p float64) {
 			t.progress = min(p, 1)
 			t.invalidateFrame()
@@ -344,7 +345,7 @@ func (t *Toast) Arrange(r render.Rect) {
 		t.stopTimer()
 		t.leaving = false
 		t.progress = 0
-		t.lastDy = toastSlide
+		t.lastDy = atScale(toastSlide)
 	}
 	t.layoutAction()
 }
@@ -355,9 +356,9 @@ func (t *Toast) layoutAction() {
 	if t.action == "" || t.bounds.Empty() || t.face == nil {
 		return
 	}
-	h := min(t.bounds.H, t.face.Shape("lg", t.sizePx).LineHeight()+2*toastBtnPadY)
+	h := min(t.bounds.H, t.face.Shape("lg", t.sizePx).LineHeight()+2*atScale(toastBtnPadY))
 	t.actionRect = render.Rect{
-		X: t.bounds.X + t.bounds.W - toastPadX - t.actionWidth(),
+		X: t.bounds.X + t.bounds.W - atScale(toastPadX) - t.actionWidth(),
 		Y: t.bounds.Y + max(0, (t.bounds.H-h)/2),
 		W: t.actionWidth(),
 		H: h,
@@ -369,7 +370,7 @@ func (t *Toast) actionWidth() int {
 	if t.face == nil {
 		return 0
 	}
-	return 2*toastBtnPadX + int(t.face.Shape(t.action, t.sizePx).Advance()+0.5)
+	return 2*atScale(toastBtnPadX) + int(t.face.Shape(t.action, t.sizePx).Advance()+0.5)
 }
 
 // Measure wants the text plus the action at the theme text size,
@@ -379,16 +380,16 @@ func (t *Toast) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := t.measureHit(axis, forSize); ok {
 		return sz
 	}
-	w, text := 2*toastPadX, 0
-	h := 2 * toastPadY
+	w, text := 2*atScale(toastPadX), 0
+	h := 2 * atScale(toastPadY)
 	if t.face != nil {
 		text = int(max(t.face.Shape(t.text, t.sizePx).Advance(), t.face.Shape(t.desc, t.sizePx).Advance()) + 0.5)
 		h += t.textHeight()
 	}
 	if t.action != "" {
-		w += toastGap + t.actionWidth()
+		w += atScale(toastGap) + t.actionWidth()
 		if t.face != nil {
-			h = max(h, t.face.Shape("lg", t.sizePx).LineHeight()+2*toastBtnPadY+2*toastPadY)
+			h = max(h, t.face.Shape("lg", t.sizePx).LineHeight()+2*atScale(toastBtnPadY)+2*atScale(toastPadY))
 		}
 	}
 	if axis == Column {
@@ -418,7 +419,7 @@ func (t *Toast) Paint(cv *render.Canvas) {
 	prev := cv.PushClip(t.paintExtent())
 	defer cv.PopClip(prev)
 	defer cv.PopAlpha(cv.PushAlpha(p))
-	dy := int((1 - p) * toastSlide)
+	dy := int((1 - p) * float64(atScale(toastSlide)))
 	card := t.bounds
 	card.Y += dy
 	if blur > 0 {
@@ -430,11 +431,11 @@ func (t *Toast) Paint(cv *render.Canvas) {
 	}
 	sh := t.face.Shape(t.text, t.sizePx)
 	top := card.Y + (card.H-t.textHeight())/2
-	t.face.Draw(cv, sh, card.X+toastPadX, top+int(sh.Ascent()+0.5), pickc(0, v, style.PropColor, th.Text))
+	t.face.Draw(cv, sh, card.X+atScale(toastPadX), top+int(sh.Ascent()+0.5), pickc(0, v, style.PropColor, th.Text))
 	if t.desc != "" {
-		top += sh.LineHeight() + toastLineGap
+		top += sh.LineHeight() + atScale(toastLineGap)
 		sh = t.face.Shape(t.desc, t.sizePx)
-		t.face.Draw(cv, sh, card.X+toastPadX, top+int(sh.Ascent()+0.5), th.TextMuted)
+		t.face.Draw(cv, sh, card.X+atScale(toastPadX), top+int(sh.Ascent()+0.5), th.TextMuted)
 	}
 	if t.action == "" {
 		return
@@ -445,10 +446,10 @@ func (t *Toast) Paint(cv *render.Canvas) {
 	if t.hovered && rect.Contains(t.hoverPt.X, t.hoverPt.Y) {
 		fill = scaleAlpha(fill, 0.9)
 	}
-	cv.RoundedRect(rect, toastBtnRadius, fill)
+	cv.RoundedRect(rect, atScale(toastBtnRadius), fill)
 	sh = t.face.Shape(t.action, t.sizePx)
 	baseline := rect.Y + (rect.H-sh.LineHeight())/2 + int(sh.Ascent()+0.5)
-	t.face.Draw(cv, sh, rect.X+toastBtnPadX, baseline, th.OnAccent)
+	t.face.Draw(cv, sh, rect.X+atScale(toastBtnPadX), baseline, th.OnAccent)
 }
 
 // HitTest returns the toast when p is inside its bounds; the toast

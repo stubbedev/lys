@@ -33,15 +33,19 @@ type Alert struct {
 	variant AlertVariant
 }
 
+// alertTextPx is an alert's text size at scale 1.
+const alertTextPx = 14
+
 // NewAlert returns a default-variant alert; an empty description
 // shows the title alone.
 func NewAlert(face render.Font, title, description string) *Alert {
 	face = requireFace("widget.NewAlert", face)
-	a := &Alert{row: NewBox(Row, 12, 0), text: NewBox(Column, 4, 0)}
-	a.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
+	th := lengths()
+	a := &Alert{row: NewBox(Row, th.Px(12), 0), text: NewBox(Column, th.Px(4), 0)}
+	a.title = NewLabel(TextFace{Font: face, Px: th.PxF(alertTextPx)}, title, 0)
 	a.title.AddClass("title")
 	a.title.SetWrap(true)
-	a.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
+	a.desc = NewLabel(TextFace{Font: face, Px: th.PxF(alertTextPx)}, description, 0)
 	a.desc.AddClass("description")
 	a.desc.SetWrap(true)
 	a.text.Append(a.title, false)

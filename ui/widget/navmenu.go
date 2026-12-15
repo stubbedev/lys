@@ -30,11 +30,20 @@ const (
 	navMenuCloseDelay = 300 * time.Millisecond
 )
 
-// navLinkWidth is a panel link's width; its description wraps in it.
+// navLinkWidth is a panel link's width; its description wraps in it,
+// at scale 1.
 const navLinkWidth = 240
 
-// navMenuIndicator is the caret's half width under the open trigger.
-const navMenuIndicator = 6
+// navMenuIndicator is the caret's half width under the open trigger,
+// navMenuTextPx a trigger's and a link's text size, navMenuGap the gap
+// between a trigger's parts and a link's lines and navLinksGap the gap
+// between links, at scale 1.
+const (
+	navMenuIndicator = 6
+	navMenuTextPx    = 14
+	navMenuGap       = 4
+	navLinksGap      = 8
+)
 
 // NavigationMenu is a site's top navigation: a row of triggers whose
 // panels open in one shared viewport under the menu, so moving between
@@ -82,16 +91,17 @@ func (v *navMenuViewport) hoverWithin(on bool) {
 
 // NewNavigationMenu returns a menu of items.
 func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *NavigationMenu {
-	m := &NavigationMenu{face: requireFace("widget.NewNavigationMenu", face), row: NewBox(Row, 4, 0), items: items, active: -1, pending: -1}
+	th := lengths()
+	m := &NavigationMenu{face: requireFace("widget.NewNavigationMenu", face), row: NewBox(Row, th.Px(navMenuGap), 0), items: items, active: -1, pending: -1}
 	m.viewport = &navMenuViewport{Box: NewBox(Column, 0, 0), m: m}
 	m.viewport.AddClass("viewport")
 	for i, it := range items {
-		line := NewBox(Row, 4, 0)
-		line.AppendAligned(NewLabel(TextFace{Font: m.face, Px: 14}, it.Label, 0), false, AlignCenter)
+		line := NewBox(Row, th.Px(navMenuGap), 0)
+		line.AppendAligned(NewLabel(TextFace{Font: m.face, Px: th.PxF(navMenuTextPx)}, it.Label, 0), false, AlignCenter)
 		chevron := NewBox(Column, 0, 0)
 		if it.Content != nil {
 			chevron.AddClass("chevron")
-			chevron.Append(NewSymbol(SymbolChevronDown, Current().Px(12)), true)
+			chevron.Append(NewSymbol(SymbolChevronDown, th.Px(12)), true)
 			line.AppendAligned(chevron, false, AlignCenter)
 		}
 		b := NewButton(line, 0, 0)
@@ -217,7 +227,7 @@ func (m *NavigationMenu) show(i int, keyboard bool) {
 	if m.close != nil {
 		m.close()
 	}
-	opts := PopoverOptions{NoGrab: !keyboard, Gap: PopoverGap, OnClosed: m.closed}
+	opts := PopoverOptions{NoGrab: !keyboard, Gap: PopoverGap(), OnClosed: m.closed}
 	if keyboard {
 		opts.Focus = firstFocusable(m.items[i].Content)
 	}
@@ -297,11 +307,12 @@ func (m *NavigationMenu) Paint(cv *render.Canvas) {
 	th := Current()
 	x := m.at[0]
 	y := float64(m.bounds.Y + m.bounds.H)
-	h := float64(float64(navMenuIndicator) * m.at[1])
+	ind := float64(th.Px(navMenuIndicator))
+	h := float64(ind * m.at[1])
 	p := &render.Path{}
-	p.MoveTo(x-navMenuIndicator, y)
+	p.MoveTo(x-ind, y)
 	p.LineTo(x, y-h)
-	p.LineTo(x+navMenuIndicator, y)
+	p.LineTo(x+ind, y)
 	p.Close()
 	cv.FillPath(p, th.Border)
 }
@@ -310,19 +321,20 @@ func (m *NavigationMenu) Paint(cv *render.Canvas) {
 // links, each its title over a muted description.
 func NewNavigationLinks(face render.Font, cols int, links ...NavigationLink) *Grid {
 	face = requireFace("widget.NewNavigationLinks", face)
-	g := NewGrid(8, 8)
+	th := lengths()
+	g := NewGrid(th.Px(navLinksGap), th.Px(navLinksGap))
 	for i, l := range links {
-		col := NewBox(Column, 4, 0)
-		title := NewLabel(TextFace{Font: face, Px: 14}, l.Title, 0)
+		col := NewBox(Column, th.Px(navMenuGap), 0)
+		title := NewLabel(TextFace{Font: face, Px: th.PxF(navMenuTextPx)}, l.Title, 0)
 		title.AddClass(css.Heading)
-		desc := NewLabel(TextFace{Font: face, Px: 14}, l.Description, 0)
+		desc := NewLabel(TextFace{Font: face, Px: th.PxF(navMenuTextPx)}, l.Description, 0)
 		desc.AddClass(css.Muted)
 		desc.SetWrap(true)
 		col.Append(title, false).Append(desc, false)
 		b := NewButton(col, 0, 0)
 		b.AddClass("link")
 		b.OnClick = l.OnActivate
-		g.Attach(newSizedCell(b, navLinkWidth), i%max(cols, 1), i/max(cols, 1), 1, 1)
+		g.Attach(newSizedCell(b, th.Px(navLinkWidth)), i%max(cols, 1), i/max(cols, 1), 1, 1)
 	}
 	return g
 }

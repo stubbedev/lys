@@ -473,7 +473,7 @@ func anchoredWidth(w Widget) (edge int, ok bool) {
 	case *Stack:
 		return 0, !v.Switching()
 	case *Scroll:
-		return gutter + 2*barInset, true
+		return atScale(gutter) + 2*atScale(barInset), true
 	case onlyChildrenPainter:
 		return 0, v.paintsOnlyChildren()
 	}
@@ -535,7 +535,7 @@ func (n *node) coverBox() render.Rect {
 	case n.inkClosed:
 		return n.solidBox
 	case n.focusWithin > 0:
-		return focusInk.Grow(n.ink.Grow(n.bounds))
+		return focusInk().Grow(n.ink.Grow(n.bounds))
 	}
 	return n.ink.Grow(n.bounds)
 }

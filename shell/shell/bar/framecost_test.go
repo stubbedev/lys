@@ -66,7 +66,7 @@ func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode,
 	})
 	doOnLoopOf(ctx, func() {
 		size := widget.SizeWithinAsChild(host, widget.Size{W: 1920, H: 1000})
-		f.d.Start(t, host, size.W+2*widget.PopoverGap, size.H+2*widget.PopoverGap, num, render.Color(0))
+		f.d.Start(t, host, size.W+2*widget.PopoverGap(), size.H+2*widget.PopoverGap(), num, render.Color(0))
 	})
 	f.settle(t, 8)
 	if c, ok := f.content.(dropdownCloser); ok {

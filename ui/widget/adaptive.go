@@ -428,10 +428,14 @@ func NewStackSwitcher(tf TextFace, stack *Stack, titles map[string]string) *Stac
 }
 
 // carouselNav is the previous and next buttons' size and their inset
-// from the carousel's sides.
+// from the carousel's sides, carouselDot an indicator dot's side and
+// carouselDotGap the room between two dots beyond their own, at scale
+// 1.
 const (
 	carouselNav      = 32
 	carouselNavInset = 8
+	carouselDot      = 5
+	carouselDotGap   = 4
 )
 
 // Carousel is a horizontal swipeable page strip: pages side by side at
@@ -463,7 +467,7 @@ func NewCarousel(tf TextFace) *Carousel {
 	face, sizePx := tf.Font, tf.Px
 	c := &Carousel{face: requireFace("widget.NewCarousel", face), sizePx: sizePx}
 	for i, kind := range [2]SymbolKind{SymbolArrowLeft, SymbolArrowRight} {
-		b := NewButton(NewSymbol(kind, Current().Px(16)), 0, 0)
+		b := NewButton(NewSymbol(kind, lengths().Px(16)), 0, 0)
 		b.AddClass(css.Outline)
 		b.AddClass("nav")
 		b.SetSizeRequest(carouselNav, carouselNav)
@@ -564,9 +568,11 @@ func (c *Carousel) Arrange(r render.Rect) {
 		arrangeChild(p, render.Rect{X: x, Y: r.Y, W: r.W, H: r.H})
 		x += r.W
 	}
-	y := r.Y + (r.H-carouselNav)/2
-	ArrangeOwn(c.nav[0], render.Rect{X: r.X + carouselNavInset, Y: y, W: carouselNav, H: carouselNav})
-	ArrangeOwn(c.nav[1], render.Rect{X: r.X + r.W - carouselNavInset - carouselNav, Y: y, W: carouselNav, H: carouselNav})
+	th := lengths()
+	nav, inset := th.Px(carouselNav), th.Px(carouselNavInset)
+	y := r.Y + (r.H-nav)/2
+	ArrangeOwn(c.nav[0], render.Rect{X: r.X + inset, Y: y, W: nav, H: nav})
+	ArrangeOwn(c.nav[1], render.Rect{X: r.X + r.W - inset - nav, Y: y, W: nav, H: nav})
 }
 
 // Paint draws, clipped to the carousel, the visible pages, then the
@@ -580,8 +586,8 @@ func (c *Carousel) Paint(cv *render.Canvas) {
 		}
 	}
 	if n := len(c.pages); n > 1 {
-		dot := 5
-		total := n * (dot*2 + 4)
+		dot, gap := th.Px(carouselDot), th.Px(carouselDotGap)
+		total := n * (dot*2 + gap)
 		x := c.bounds.X + (c.bounds.W-total)/2
 		y := c.bounds.Y + c.bounds.H - dot*3
 		for i := range n {
@@ -590,7 +596,7 @@ func (c *Carousel) Paint(cv *render.Canvas) {
 				col = th.Accent
 			}
 			cv.RoundedRect(render.Rect{X: x + dot, Y: y, W: dot, H: dot}, dot, col)
-			x += dot*2 + 4
+			x += dot*2 + gap
 		}
 	}
 	for _, b := range c.nav {

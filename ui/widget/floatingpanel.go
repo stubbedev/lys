@@ -37,8 +37,15 @@ func InputRegionOf(root Widget) ([]render.Rect, bool) {
 	return nil, false
 }
 
-// panelGripPx is the side of a floating panel's corner resize grip.
-const panelGripPx = 16
+// panelGripPx is the side of a floating panel's corner resize grip,
+// panelGripInset how far its strokes sit from the mark's corner, and
+// panelGripStrokes the lengths of its two strokes, at scale 1.
+const (
+	panelGripPx    = 16
+	panelGripInset = 4
+)
+
+var panelGripStrokes = [...]int{4, 8}
 
 // FloatingPanel is a movable, resizable panel over an area, an overlay
 // or layer surface: a card centered until moved, dragged by its header
@@ -159,7 +166,8 @@ func (f *FloatingPanel) Arrange(r render.Rect) {
 	f.rect = render.Rect{X: r.X + f.offset.X, Y: r.Y + f.offset.Y, W: sz.W, H: sz.H}
 	ArrangeAsChild(f.panel, f.rect)
 	f.grip.mark = f.gripRect()
-	corner := render.Rect{X: f.rect.X + f.rect.W - panelGripPx, Y: f.rect.Y + f.rect.H - panelGripPx, W: panelGripPx, H: panelGripPx}
+	grip := atScale(panelGripPx)
+	corner := render.Rect{X: f.rect.X + f.rect.W - grip, Y: f.rect.Y + f.rect.H - grip, W: grip, H: grip}
 	ArrangeOwn(f.grip, corner.Union(f.grip.mark))
 	setParents(f, f.grip)
 	if f.settling {
@@ -180,7 +188,8 @@ func (f *FloatingPanel) gripRect() render.Rect {
 	inner := bw.Shrink(f.rect)
 	r := insetCorners(radiusOr(v, 0), bw).BottomRight
 	in := r - int(float64(r)/math.Sqrt2)
-	return render.Rect{X: inner.X + inner.W - in - panelGripPx, Y: inner.Y + inner.H - in - panelGripPx, W: panelGripPx, H: panelGripPx}
+	grip := atScale(panelGripPx)
+	return render.Rect{X: inner.X + inner.W - in - grip, Y: inner.Y + inner.H - in - grip, W: grip, H: grip}
 }
 
 // Paint draws the panel, then its grip.
@@ -361,16 +370,17 @@ type panelGrip struct {
 }
 
 func (g *panelGrip) Measure(axis Axis, forSize int) Sizes {
-	return FixedSizes(panelGripPx)
+	return FixedSizes(atScale(panelGripPx))
 }
 
 // Paint draws two short diagonal strokes in the mark's corner.
 func (g *panelGrip) Paint(cv *render.Canvas) {
 	b := g.mark
-	col := Current().TextMuted
-	for _, n := range []int{4, 8} {
+	th := Current()
+	col, dot := th.TextMuted, th.Px(1)
+	for _, n := range panelGripStrokes {
 		for i := range n {
-			cv.FillRect(render.Rect{X: b.X + b.W - 4 - i, Y: b.Y + b.H - 4 - n + i, W: 1, H: 1}, col)
+			cv.FillRect(render.Rect{X: b.X + b.W - th.Px(panelGripInset+i), Y: b.Y + b.H - th.Px(panelGripInset+n-i), W: dot, H: dot}, col)
 		}
 	}
 }

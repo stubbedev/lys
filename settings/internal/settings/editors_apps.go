@@ -23,7 +23,7 @@ const (
 // appIconRow is a dropdown row's theme icon at the app icon size, every
 // such row's icon sizing alike.
 func appIconRow(icon string) widget.DropdownIcon {
-	return widget.NewDropdownIcon("app-icon", func() widget.Widget { return widget.NewThemeIcon(icon, appIconPx) })
+	return widget.NewDropdownIcon("app-icon", func() widget.Widget { return widget.NewThemeIcon(icon, widget.Current().Px(appIconPx)) })
 }
 
 type installedApps struct {
@@ -141,7 +141,7 @@ func byDisplayName(a, b desktopentry.App) int {
 func appFace(k *kit, icon, name, tooltip string) *widget.Box {
 	row := gapBox(widget.Row)
 	row.SetTooltip(tooltip)
-	row.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, appFallbackIcon), appIconPx), false, widget.AlignCenter)
+	row.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, appFallbackIcon), k.px(appIconPx)), false, widget.AlignCenter)
 	label := k.label(name)
 	label.SetEllipsize(widget.EllipsizeEnd)
 	row.AppendAligned(label, true, widget.AlignCenter)

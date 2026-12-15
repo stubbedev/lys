@@ -13,7 +13,7 @@ import (
 // Pile defaults: the cards peeking behind the front, the step each
 // shows past the previous one, the scale and opacity each level of
 // depth keeps of the card in front of it, and the gap between cards
-// expanded.
+// expanded, the step and the gap at scale 1.
 const (
 	pilePeek        = 2
 	pilePeekOffset  = 8
@@ -58,7 +58,7 @@ type Pile struct {
 // NewPile returns an empty, collapsed pile peeking two cards past its
 // bottom edge.
 func NewPile() *Pile {
-	return &Pile{peek: pilePeek, offset: pilePeekOffset, scale: pilePeekScale, opacity: pilePeekOpacity, spacing: pileSpacing, edge: EdgeBottom}
+	return &Pile{peek: pilePeek, offset: atScale(pilePeekOffset), scale: pilePeekScale, opacity: pilePeekOpacity, spacing: atScale(pileSpacing), edge: EdgeBottom}
 }
 
 func (p *Pile) elementName() (Widget, string) { return p, "pile" }

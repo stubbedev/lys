@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/lib/logutil"
@@ -95,8 +96,8 @@ type Theme struct {
 	// Scale is the desktop's interface scale, which the toolkit's own
 	// sizes follow: every length of the theme layer and the chrome a
 	// widget draws at a size of its own, a chip's dismiss cross among
-	// them (Px). Radius, Spacing, Padding and TextSize are taken as
-	// given, already at the scale. Leave it unset for 1.
+	// them (Px). Radius, Spacing, Padding, TextSize and ShadowBlur are
+	// at the scale: WithScale scales them. Leave it unset for 1.
 	Scale float64
 	// MotionShort, MotionMedium and MotionLong are the motion tokens:
 	// the durations of a state change (hover, press), a surface opening
@@ -393,13 +394,21 @@ func (t *Theme) WithMotion(short, medium, long time.Duration) *Theme {
 	return t.with(func(n *Theme) { n.MotionShort, n.MotionMedium, n.MotionLong = short, medium, long })
 }
 
-// WithScale returns a copy at the interface scale s; s must be
-// positive.
+// WithScale returns a copy of a theme at scale 1 at the interface
+// scale s, its Radius, Spacing, Padding, TextSize and ShadowBlur
+// scaled; s must be positive and t not scaled yet.
 func (t *Theme) WithScale(s float64) *Theme {
 	if !(s > 0) || math.IsInf(s, 0) {
 		panic(fmt.Sprintf("lys-ui: a theme at scale %v", s))
 	}
-	return t.with(func(n *Theme) { n.Scale = s })
+	if t.Scale != 0 {
+		panic(fmt.Sprintf("lys-ui: a theme at scale %v scaled again to %v", t.Scale, s))
+	}
+	return t.with(func(n *Theme) {
+		n.Scale = s
+		n.Radius, n.Spacing, n.Padding, n.ShadowBlur = n.Px(n.Radius), n.Px(n.Spacing), n.Px(n.Padding), n.Px(n.ShadowBlur)
+		n.TextSize = n.PxF(n.TextSize)
+	})
 }
 
 // ScaleFactor is the interface scale, 1 while Scale is unset.
@@ -412,7 +421,31 @@ func (t *Theme) ScaleFactor() float64 {
 
 // Px is n pixels at scale 1 as the theme's interface scale draws them,
 // rounded to the nearest pixel.
-func (t *Theme) Px(n int) int { return int(math.Round(float64(n) * t.ScaleFactor())) }
+func (t *Theme) Px(n int) int { return int(math.Round(t.PxF(float64(n)))) }
+
+// InsetsPx is in, lengths at scale 1, at the theme's interface scale.
+func (t *Theme) InsetsPx(in render.Insets) render.Insets {
+	return render.Insets{Top: t.Px(in.Top), Right: t.Px(in.Right), Bottom: t.Px(in.Bottom), Left: t.Px(in.Left)}
+}
+
+// PxF is a length of f pixels at scale 1, a text size among them, at
+// the theme's interface scale.
+func (t *Theme) PxF(f float64) float64 { return float64(f * t.ScaleFactor()) }
+
+// scaleGen bumps on every change of the theme's interface scale,
+// which stales every measure and repaints every widget (node's
+// measureScale and paintScale).
+var scaleGen atomic.Uint64
+
+// lengths is the current theme read for its interface scale alone:
+// it leaves the painting widget unmarked, as a scale change remeasures
+// and repaints every widget (scaleGen), so a color change owes no
+// repaint to a widget that read only lengths.
+func lengths() *Theme { return environ().theme }
+
+// atScale is n pixels at scale 1 at the current theme's interface
+// scale.
+func atScale(n int) int { return lengths().Px(n) }
 
 // titleStep is how far a title steps over the text size.
 const titleStep = 1.125

@@ -127,6 +127,7 @@ func newCurveEditor(k *kit, bezier, spring slot, builtIns []wmconfig.Curve) *cur
 	c.Append(head, false)
 
 	c.canvas = newBezierCanvas(c.writeBezier)
+	c.canvas.px = k.px
 	c.canvas.SetAccessibleName(t.Get("wm-curve-canvas"))
 	numbers := gapBox(widget.Row)
 	for i := range c.points {
@@ -283,6 +284,7 @@ type bezierCanvas struct {
 	points [4]float64
 	drag   int
 	set    func([4]float64)
+	px     func(int) int
 }
 
 func newBezierCanvas(set func([4]float64)) *bezierCanvas {
@@ -297,16 +299,26 @@ func (c *bezierCanvas) show(p [4]float64) {
 	c.Invalidate()
 }
 
-func (c *bezierCanvas) Measure(widget.Axis, int) widget.Sizes { return widget.FixedSizes(curvePlotPx) }
+func (c *bezierCanvas) Measure(widget.Axis, int) widget.Sizes {
+	return widget.FixedSizes(c.at(curvePlotPx))
+}
+
+func (c *bezierCanvas) at(n int) int {
+	if c.px != nil {
+		return c.px(n)
+	}
+	return widget.Current().Px(n)
+}
 
 func (c *bezierCanvas) Role() widget.Role { return widget.RoleChart }
 
 // unit is the side of the unit square on screen and its corner at (0, 0).
 func (c *bezierCanvas) unit() (side, x0, y0 float64) {
 	b := c.Bounds()
-	side = float64(float64(b.H-2*curvePad) / (curveYHi - curveYLo))
+	pad := c.at(curvePad)
+	side = float64(float64(b.H-2*pad) / (curveYHi - curveYLo))
 	x0 = float64(b.X) + float64((float64(b.W)-side)/2)
-	y0 = float64(b.Y+curvePad) + float64(curveYHi*side)
+	y0 = float64(b.Y+pad) + float64(curveYHi*side)
 	return side, x0, y0
 }
 
@@ -334,10 +346,11 @@ func (c *bezierCanvas) Paint(cv *render.Canvas) {
 	side, x0, y0 := c.unit()
 	square := render.Rect{X: int(math.Round(x0)), Y: int(math.Round(y0 - side)), W: int(math.Round(side)), H: int(math.Round(side))}
 	cv.RoundedRect(square, 0, th.CardColor())
+	stroke := c.at(curveStrokePx)
 	line := func(ax, ay, bx, by float64, col render.Color) {
 		pax, pay := c.toScreen(ax, ay)
 		pbx, pby := c.toScreen(bx, by)
-		cv.Line(int(math.Round(pax)), int(math.Round(pay)), int(math.Round(pbx)), int(math.Round(pby)), curveStrokePx, col)
+		cv.Line(int(math.Round(pax)), int(math.Round(pay)), int(math.Round(pbx)), int(math.Round(pby)), stroke, col)
 	}
 	line(0, 0, c.points[0], c.points[1], th.TextMuted)
 	line(1, 1, c.points[2], c.points[3], th.TextMuted)
@@ -347,16 +360,17 @@ func (c *bezierCanvas) Paint(cv *render.Canvas) {
 		line(px, py, x, y, th.Accent)
 		px, py = x, y
 	}
+	handle := c.at(handlePx)
 	for h := range 2 {
 		hx, hy := c.toScreen(c.points[2*h], c.points[2*h+1])
-		cv.RoundedRect(render.Rect{X: int(math.Round(hx)) - handlePx/2, Y: int(math.Round(hy)) - handlePx/2, W: handlePx, H: handlePx}, handlePx/2, th.Accent)
+		cv.RoundedRect(render.Rect{X: int(math.Round(hx)) - handle/2, Y: int(math.Round(hy)) - handle/2, W: handle, H: handle}, handle/2, th.Accent)
 	}
 }
 
 func (c *bezierCanvas) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(c, p) }
 
 func (c *bezierCanvas) PressAt(p widget.Point) {
-	best, bestD := -1, float64(handleGrabPx)
+	best, bestD := -1, float64(c.at(handleGrabPx))
 	for h := range 2 {
 		hx, hy := c.toScreen(c.points[2*h], c.points[2*h+1])
 		if d := math.Hypot(float64(p.X)-hx, float64(p.Y)-hy); d <= bestD {

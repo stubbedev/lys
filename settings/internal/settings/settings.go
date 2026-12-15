@@ -182,7 +182,7 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 	theme.Attach(w.root)
 	win, err = application.NewWindow(app.WindowConfig{
 		Title: locale.T().Get("settings-title"), AppID: appID,
-		Width: windowWidth, Height: windowHeight,
+		Width: uint32(k.px(windowWidth)), Height: uint32(k.px(windowHeight)), //nolint:gosec // sizes are positive and within an output
 		Root: w.root, Background: theme.RenderPalette().Surface,
 		OnPresented: w.presentedFirst,
 	})
@@ -343,7 +343,7 @@ func (p windowPickers) openFolder(fn func(path string)) {
 // pickerPopoverConfig is an editor's popover: it opens from the editor
 // at lys-ui's popover gap, focus inside it taking the keys.
 func pickerPopoverConfig(anchor widget.Boundser, content, focus widget.Widget) app.PopoverConfig {
-	return app.PopoverConfig{Anchor: anchor, Content: content, Focus: focus, Gap: widget.PopoverGap}
+	return app.PopoverConfig{Anchor: anchor, Content: content, Focus: focus, Gap: widget.PopoverGap()}
 }
 
 // overlayCornerMargin is how far a corner overlay sits in from its

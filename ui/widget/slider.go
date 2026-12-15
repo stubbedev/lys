@@ -137,9 +137,19 @@ func (s *Slider) SetHovered(on bool) {
 	}
 }
 
-// sliderPad is an unstyled trough's inset each side, room for the
-// knob at the extremes.
-const sliderPad = 4
+// The unstyled slider's metrics at scale 1: sliderPad is the trough's
+// inset each side, room for the knob at the extremes; sliderThick the
+// trough's thickness, sliderKnob the knob's side, sliderLength the
+// trough's length, and sliderLeast the least thickness across the axis
+// with sliderLine the trough's thickness it measures by.
+const (
+	sliderPad    = 4
+	sliderThick  = 6
+	sliderKnob   = 16
+	sliderLength = 200
+	sliderLeast  = 18
+	sliderLine   = 4
+)
 
 // troughProps are the trough's length and thickness properties along
 // the slider's axis.
@@ -166,7 +176,7 @@ func (s *Slider) troughRect() render.Rect {
 // unstyled.
 func (s *Slider) troughThickness() int {
 	_, thickProp := s.troughProps()
-	return picki(s.trough.style(&s.trough), thickProp, 6)
+	return picki(s.trough.style(&s.trough), thickProp, atScale(sliderThick))
 }
 
 // troughPad is the trough's inset each end inside the content box:
@@ -176,7 +186,7 @@ func (s *Slider) troughPad() int {
 	if _, thickProp := s.troughProps(); tv.Has(thickProp) || tv.Has(style.PropBackgroundColor) {
 		return 0
 	}
-	return sliderPad
+	return atScale(sliderPad)
 }
 
 // Overhang is how far the knob reaches past the slider's end edge at
@@ -211,7 +221,8 @@ func (s *Slider) along(tr render.Rect) (origin, span int) {
 // knobSize is the knob's min size (14px unstyled).
 func (s *Slider) knobSize() (w, h int) {
 	kv := s.trough.knob.style(&s.trough.knob)
-	return picki(kv, style.PropMinWidth, 16), picki(kv, style.PropMinHeight, 16)
+	side := atScale(sliderKnob)
+	return picki(kv, style.PropMinWidth, side), picki(kv, style.PropMinHeight, side)
 }
 
 // Value returns the current value.
@@ -284,10 +295,12 @@ func (s *Slider) Measure(axis Axis, forSize int) Sizes {
 	tv := s.trough.style(&s.trough)
 	kw, kh := s.knobSize()
 	lenProp, thickProp := s.troughProps()
-	length := picki(tv, lenProp, 200)
-	sz := Size{W: length, H: max(18, picki(tv, thickProp, 4), kh)}
+	th := lengths()
+	length := picki(tv, lenProp, th.Px(sliderLength))
+	across := max(th.Px(sliderLeast), picki(tv, thickProp, th.Px(sliderLine)))
+	sz := Size{W: length, H: max(across, kh)}
 	if s.axis == Column {
-		sz = Size{W: max(18, picki(tv, thickProp, 4), kw), H: length}
+		sz = Size{W: max(across, kw), H: length}
 	}
 	return s.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
 		return FixedSizes(sz.Along(axis))

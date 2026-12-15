@@ -18,9 +18,12 @@ type ContextMenu struct {
 	items  []MenuItem
 }
 
+// contextMenuTextPx is a context menu's text size at scale 1.
+const contextMenuTextPx = 14
+
 // NewContextMenu wraps child with a context menu of items.
 func NewContextMenu(face render.Font, child Widget, items ...MenuItem) *ContextMenu {
-	c := &ContextMenu{face: requireFace("widget.NewContextMenu", face), sizePx: 14, items: slices.Clone(items)}
+	c := &ContextMenu{face: requireFace("widget.NewContextMenu", face), sizePx: lengths().PxF(contextMenuTextPx), items: slices.Clone(items)}
 	c.initComposite(c, child)
 	c.boxed = true
 	return c

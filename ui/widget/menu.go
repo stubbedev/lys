@@ -186,8 +186,14 @@ type Menu struct {
 const menuDisabledAlpha = 0.5
 
 // menuIndicatorPx is a check or radio row's indicator, at the start of
-// the 18px column those rows keep.
-const menuIndicatorPx = 14
+// the menuIndicatorColumn those rows keep; menuIndicatorRadius rounds a
+// check's box and menuRadioInset insets a radio's dot, all at scale 1.
+const (
+	menuIndicatorPx     = 14
+	menuIndicatorColumn = 18
+	menuIndicatorRadius = 3
+	menuRadioInset      = 2
+)
 
 // paintMenuIndicator draws a check or radio row's indicator in box: a
 // ring of the muted ink around the surface while off, so an unchecked
@@ -196,7 +202,7 @@ const menuIndicatorPx = 14
 // tick or dot while on; faded when the row is disabled.
 func paintMenuIndicator(cv *render.Canvas, kind ItemKind, on, enabled bool, box render.Rect) {
 	t := Current()
-	radius := 3
+	radius := t.Px(menuIndicatorRadius)
 	if kind == ItemRadio {
 		radius = box.W / 2
 	}
@@ -208,12 +214,12 @@ func paintMenuIndicator(cv *render.Canvas, kind ItemKind, on, enabled bool, box 
 		fill, ring, mark = scaleAlpha(fill, menuDisabledAlpha), scaleAlpha(ring, menuDisabledAlpha), scaleAlpha(mark, menuDisabledAlpha)
 	}
 	cv.RoundedRect(box, radius, fill)
-	cv.RoundedBorder(box, render.UniformCorners(radius), render.UniformInsets(checkRing), ring)
+	cv.RoundedBorder(box, render.UniformCorners(radius), render.UniformInsets(t.Px(checkRing)), ring)
 	if !on {
 		return
 	}
 	if kind == ItemRadio {
-		d := max(box.W/2-2, 2)
+		d := max(box.W/2-t.Px(menuRadioInset), t.Px(menuRadioInset))
 		cv.RoundedRect(render.Rect{X: box.X + (box.W-d)/2, Y: box.Y + (box.H-d)/2, W: d, H: d}, d/2, mark)
 		return
 	}
@@ -248,7 +254,7 @@ func NewMenu(tf TextFace, items ...MenuItem) *Menu {
 		sizePx:    sizePx,
 		items:     items,
 		hovered:   -1,
-		itemH:     face.Shape("lg", sizePx).LineHeight() + 12,
+		itemH:     face.Shape("lg", sizePx).LineHeight() + atScale(menuRowLead),
 		mnemonics: rows,
 		mnemRunes: runes,
 	}
@@ -387,27 +393,28 @@ func (m *Menu) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := m.measureHit(axis, forSize); ok {
 		return sz
 	}
+	th := lengths()
 	w := 0
 	slot := m.iconSlot()
 	for i, it := range m.items {
 		rv := m.rows[i].style(&m.rows[i])
-		pad := boxOf(rv, menuRowPad).outer()
+		pad := boxOf(rv, menuRowPad(th)).outer()
 		row := m.face.Shape(it.Label, m.sizePx).Advance() + float64(slot)
 		if it.Kind == ItemCheck || it.Kind == ItemRadio {
-			row += 18
+			row += float64(th.Px(menuIndicatorColumn))
 		}
 		if acc := m.accelText(it); acc != "" {
-			row += m.accelShape(acc).Advance() + 16
+			row += m.accelShape(acc).Advance() + float64(th.Px(menuAccelGap))
 		}
 		if len(it.Items) > 0 {
-			row += 16
+			row += float64(th.Px(menuArrowW))
 		}
 		if adv := int(row+0.5) + pad.Left + pad.Right; adv > w {
 			w = adv
 		}
 	}
 	cv := m.contents.style(&m.contents)
-	co := boxOf(cv, menuContentsPad).outer()
+	co := boxOf(cv, menuContentsPad(th)).outer()
 	v := m.style(m)
 	rows := m.rowTop(len(m.items), m.bandH())
 	return m.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
@@ -416,36 +423,58 @@ func (m *Menu) Measure(axis Axis, forSize int) Sizes {
 	}))
 }
 
-// menuContentsPad is the unstyled row inset each side; menuRowPad the
-// unstyled label inset inside a row.
-var (
-	menuContentsPad = render.UniformInsets(4)
-	menuRowPad      = render.Insets{Top: 6, Right: 8, Bottom: 6, Left: 8}
-)
+// menuContentsPad is the unstyled row inset each side at t's scale.
+func menuContentsPad(t *Theme) render.Insets { return render.UniformInsets(t.Px(4)) }
+
+// menuRowPad is the unstyled label inset inside a row at t's scale.
+func menuRowPad(t *Theme) render.Insets {
+	return t.InsetsPx(render.Insets{Top: 6, Right: 8, Bottom: 6, Left: 8})
+}
 
 // menuRowText is a row's least text height, the 20px line box rows
-// lay out at.
-const menuRowText = 20
+// lay out at, and menuRowLead what a row's line band adds to its text's
+// line height, at scale 1.
+const (
+	menuRowText = 20
+	menuRowLead = 12
+)
 
 // menuRowGap is the gap below every row, none: the rows stack, each
 // hover filling its own band; menuSeparatorBand is a separator row's
-// band, its 1px rule centered 4px from the rows either side.
+// band, its 1px rule centered 4px from the rows either side, at scale
+// 1.
 const (
 	menuRowGap        = 0
 	menuSeparatorBand = 9
 )
 
+// menuAccelGap is the gap before a row's shortcut, menuArrowW the room
+// a submenu's arrow takes, menuEndPad the inset of a row's shortcut
+// from its end, menuArrowInset of the arrow's centre, menuArrowHalf the
+// arrow's half size and menuIconGap the gap after the icon slot, at
+// scale 1.
+const (
+	menuAccelGap   = 16
+	menuArrowW     = 16
+	menuEndPad     = 4
+	menuArrowInset = 8
+	menuArrowHalf  = 4
+	menuIconGap    = 8
+	menuUnderline  = 2
+)
+
 // bandH is the laid-out band of an item row: the styled modelbuttons'
 // floor (min-height plus vertical padding) over the theme's line band.
 func (m *Menu) bandH() int {
-	h := m.itemH - 2
+	th := lengths()
+	h := m.itemH - th.Px(2)
 	for i := range m.rows {
 		if m.items[i].Kind == ItemSeparator {
 			continue
 		}
 		rv := m.rows[i].style(&m.rows[i])
-		pad := boxOf(rv, menuRowPad).outer()
-		h = max(h, picki(rv, style.PropMinHeight, menuRowText)+pad.Top+pad.Bottom)
+		pad := boxOf(rv, menuRowPad(th)).outer()
+		h = max(h, picki(rv, style.PropMinHeight, th.Px(menuRowText))+pad.Top+pad.Bottom)
 	}
 	return h
 }
@@ -462,7 +491,7 @@ func (m *Menu) iconSlot() int {
 	if w == 0 {
 		return 0
 	}
-	return w + 8
+	return w + atScale(menuIconGap)
 }
 
 // selectable reports whether keyboard motion may land on row i.
@@ -502,7 +531,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 
 	cw := m.contents.style(&m.contents)
 	_, inside := boxRects(boxOf(v, render.Insets{}), m.bounds)
-	_, rowsRect := boxRects(boxOf(cw, menuContentsPad), inside)
+	_, rowsRect := boxRects(boxOf(cw, menuContentsPad(t)), inside)
 	ArrangeOwn(&m.contents, rowsRect)
 	cradii := radiusOr(cw, 0)
 	cfx := pushEffects(cv, cw, rowsRect, cradii)
@@ -519,7 +548,7 @@ func (m *Menu) Paint(cv *render.Canvas) {
 		y += band + menuRowGap
 		rp := &m.rows[i]
 		rv := rp.style(rp)
-		pad := boxOf(rv, menuRowPad)
+		pad := boxOf(rv, menuRowPad(t))
 		_, rowContent := boxRects(pad, slotRect)
 		row := pad.margin.Shrink(slotRect)
 		ArrangeOwn(rp, row)
@@ -533,13 +562,14 @@ func (m *Menu) Paint(cv *render.Canvas) {
 		rfx.pop()
 		if it.Kind == ItemSeparator {
 			y := row.Y + row.H/2
-			cv.Line(inside.X, y, inside.X+inside.W, y, 1, t.Border)
+			cv.Line(inside.X, y, inside.X+inside.W, y, t.Px(sepThickness), t.Border)
 			continue
 		}
 		x := rowContent.X
 		if it.Kind == ItemCheck || it.Kind == ItemRadio {
-			paintMenuIndicator(cv, it.Kind, it.IsChecked(), !it.inert() && IsEnabled(m), render.Rect{X: x, Y: row.Y + (row.H-menuIndicatorPx)/2, W: menuIndicatorPx, H: menuIndicatorPx})
-			x += 18
+			ind := t.Px(menuIndicatorPx)
+			paintMenuIndicator(cv, it.Kind, it.IsChecked(), !it.inert() && IsEnabled(m), render.Rect{X: x, Y: row.Y + (row.H-ind)/2, W: ind, H: ind})
+			x += t.Px(menuIndicatorColumn)
 		}
 		if it.Icon != nil {
 			// The icon hangs off the menu for invalidation (a theme
@@ -562,12 +592,12 @@ func (m *Menu) Paint(cv *render.Canvas) {
 		if text.RTL(it.Label, m.dir) {
 			// A right-to-left label reads from the row's right edge;
 			// keep clear of the accelerator and submenu arrow.
-			x = rowContent.X + rowContent.W - 4 - int(sh.Advance()+0.5)
+			x = rowContent.X + rowContent.W - t.Px(menuEndPad) - int(sh.Advance()+0.5)
 			if acc := m.accelText(it); acc != "" {
-				x -= int(m.accelShape(acc).Advance()+0.5) + 16
+				x -= int(m.accelShape(acc).Advance()+0.5) + t.Px(menuAccelGap)
 			}
 			if len(it.Items) > 0 {
-				x -= 16
+				x -= t.Px(menuArrowW)
 			}
 		}
 		m.face.Draw(cv, sh, x, baseline, col)
@@ -577,24 +607,27 @@ func (m *Menu) Paint(cv *render.Canvas) {
 			// use.
 			x0 := x + int(sh.CaretX(ri)+0.5)
 			x1 := x + int(sh.CaretX(ri+1)+0.5)
-			cv.FillRect(render.Rect{X: x0, Y: baseline + 2, W: max(x1-x0, 1), H: 2}, col)
+			cv.FillRect(render.Rect{X: x0, Y: baseline + t.Px(menuUnderline), W: max(x1-x0, 1), H: t.Px(menuUnderline)}, col)
 		}
 		if acc := m.accelText(it); acc != "" {
 			sh := m.accelShape(acc)
 			aw := int(sh.Advance() + 0.5)
-			m.face.Draw(cv, sh, rowContent.X+rowContent.W-4-aw, baseline, t.TextMuted)
+			m.face.Draw(cv, sh, rowContent.X+rowContent.W-t.Px(menuEndPad)-aw, baseline, t.TextMuted)
 		}
 		if len(it.Items) > 0 {
-			strokeChevron(cv, rowContent.X+rowContent.W-8, row.Y+row.H/2, 4, 0, t.TextMuted)
+			strokeChevron(cv, rowContent.X+rowContent.W-t.Px(menuArrowInset), row.Y+row.H/2, t.Px(menuArrowHalf), 0, t.TextMuted)
 		}
 	}
 }
 
-// menuAccelPx is a shortcut's text size, a step under the label's.
+// menuAccelPx is a shortcut's text size, a step under the label's, at
+// scale 1.
 const menuAccelPx = 12
 
 // accelShape is a row's shortcut, shaped at its smaller size.
-func (m *Menu) accelShape(acc string) *render.ShapedText { return m.face.Shape(acc, menuAccelPx) }
+func (m *Menu) accelShape(acc string) *render.ShapedText {
+	return m.face.Shape(acc, lengths().PxF(menuAccelPx))
+}
 
 // Role implements Roleer.
 func (m *Menu) Role() Role { return RoleMenu }
@@ -650,7 +683,7 @@ func (m *Menu) Items() []MenuItem { return m.items }
 // pad unstyled) - where Paint places the rows.
 func (m *Menu) contentsInset() render.Insets {
 	own := boxOf(m.style(m), render.Insets{}).outer()
-	in := boxOf(m.contents.style(&m.contents), menuContentsPad).outer()
+	in := boxOf(m.contents.style(&m.contents), menuContentsPad(lengths())).outer()
 	return render.Insets{Top: own.Top + in.Top, Right: own.Right + in.Right, Bottom: own.Bottom + in.Bottom, Left: own.Left + in.Left}
 }
 
@@ -658,7 +691,7 @@ func (m *Menu) contentsInset() render.Insets {
 // a separator.
 func (m *Menu) band(i, itemBand int) int {
 	if m.items[i].Kind == ItemSeparator {
-		return menuSeparatorBand
+		return atScale(menuSeparatorBand)
 	}
 	return itemBand
 }

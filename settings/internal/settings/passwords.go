@@ -463,7 +463,7 @@ func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
 	row.SetMedia(p.k.icon(itemIcon(it)), widget.MediaTile)
 	var more *widget.Button
 	more = p.k.iconButton("ld-ellipsis-symbolic", "settings-passwords-item-options", func() {
-		widget.OpenMenu(more, more, widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, p.itemMenu(it), widget.MenuOptions{Gap: widget.PopoverGap})
+		widget.OpenMenu(more, more, widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, p.itemMenu(it), widget.MenuOptions{Gap: widget.PopoverGap()})
 	})
 	more.SetAccessibleName(locale.T().Get("settings-passwords-item-options"))
 	row.AddAction(more)

@@ -782,7 +782,7 @@ func dropdownPopover(cfg *config.Config, anchor widget.Boundser, content widget.
 		Anchor:         anchor,
 		Gravity:        app.GravityOf(barview.Edge(cfg.Bar.Location).PopoverSide()),
 		Content:        content,
-		Gap:            widget.PopoverGap,
+		Gap:            widget.PopoverGap(),
 		Dismissal:      app.PopoverSticky,
 		BackgroundBlur: cfg.Styling.SurfaceOpacity(cfg.Bar.DropdownOpacity) < 100,
 		OwnMotion:      true,

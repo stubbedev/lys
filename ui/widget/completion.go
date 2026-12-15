@@ -18,7 +18,7 @@ import (
 const completionMax = 8
 
 // completionPadX pads the row text; completionGapY lifts the list off
-// the field's bottom edge.
+// the field's bottom edge; both at scale 1.
 const (
 	completionPadX = 8
 	completionGapY = 1
@@ -123,7 +123,7 @@ func (e *Entry) completionKeys(a KeyAction, mods Mods) bool {
 
 // completionRowH is one list row's height: the text line plus breathing.
 func (e *Entry) completionRowH() int {
-	return int(float64(e.font().Shape("lg", e.fontPx()).LineHeight())+0.5) + 8
+	return int(float64(e.font().Shape("lg", e.fontPx()).LineHeight())+0.5) + atScale(8)
 }
 
 // completionHeight is the open list's full height.
@@ -131,13 +131,13 @@ func (e *Entry) completionHeight() int {
 	if !e.completionOpen() {
 		return 0
 	}
-	return len(e.complete)*e.completionRowH() + completionGapY
+	return len(e.complete)*e.completionRowH() + atScale(completionGapY)
 }
 
 // completionListRect places the list under the arranged field.
 func (e *Entry) completionListRect() render.Rect {
 	return render.Rect{
-		X: e.bounds.X, Y: e.bounds.Y + e.bounds.H + completionGapY - 1,
+		X: e.bounds.X, Y: e.bounds.Y + e.bounds.H + atScale(completionGapY) - atScale(1),
 		W: e.bounds.W, H: e.completionHeight(),
 	}
 }
@@ -151,16 +151,16 @@ func (e *Entry) paintCompletion(cv *render.Canvas) {
 	th := Current()
 	r := e.completionListRect()
 	e.completeRect = r
-	cv.RoundedRect(r, 4, th.Surface)
-	cv.BorderRect(r, 4, th.Border)
-	rowH := e.completionRowH()
+	cv.RoundedRect(r, th.Px(4), th.Surface)
+	cv.BorderRect(r, th.Px(4), th.Border)
+	rowH, padX, inX, inY := e.completionRowH(), th.Px(completionPadX), th.Px(2), th.Px(1)
 	for i, match := range e.complete {
 		row := render.Rect{X: r.X, Y: r.Y + i*rowH, W: r.W, H: rowH}
 		if i == e.completeSel {
-			cv.RoundedRect(render.Rect{X: row.X + 2, Y: row.Y + 1, W: row.W - 4, H: row.H - 2}, 3, th.SurfaceHover)
+			cv.RoundedRect(render.Rect{X: row.X + inX, Y: row.Y + inY, W: row.W - 2*inX, H: row.H - 2*inY}, th.Px(3), th.SurfaceHover)
 		}
 		e.font().DrawAligned(cv, match, render.Rect{
-			X: row.X + completionPadX, Y: row.Y, W: row.W - 2*completionPadX, H: row.H,
+			X: row.X + padX, Y: row.Y, W: row.W - 2*padX, H: row.H,
 		}, e.fontPx(), th.Text, render.AlignStart)
 	}
 }

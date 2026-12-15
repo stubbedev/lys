@@ -8,11 +8,13 @@ package widget
 // offset is pure view state — never an undo entry, never layout.
 //
 // caretPad is the right margin the pan keeps past the caret: scrolling
-// stops with this much of the following text still on show.
+// stops with this much of the following text still on show, at scale
+// 1.
 const caretPad = 4
 
 // dragPanStep is how far one drag motion past the field's edge pans,
-// so a selection drag can walk through text outside the viewport.
+// so a selection drag can walk through text outside the viewport, at
+// scale 1.
 const dragPanStep = 8
 
 // edgePan returns the pan for a drag motion at x: one step outward
@@ -21,9 +23,9 @@ const dragPanStep = 8
 func edgePan(x, left, right, pan int) int {
 	switch {
 	case x >= right:
-		return pan + dragPanStep
+		return pan + atScale(dragPanStep)
 	case x < left:
-		return pan - dragPanStep
+		return pan - atScale(dragPanStep)
 	}
 	return pan
 }

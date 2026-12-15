@@ -24,14 +24,30 @@ const (
 	SheetBottom
 )
 
+// The sheet's metrics at scale 1.
 const (
 	// sheetHandle is a bottom sheet's drag strip at its top edge.
 	sheetHandle = 24
 	// sheetWidth caps a side sheet's width; it takes at most three
 	// quarters of the widget below that.
 	sheetWidth = 384
-	// sheetPad is the panel's padding.
+	// sheetPad is the panel's padding, and sheetGap the gap between
+	// the panel's parts and between the header and its close button.
 	sheetPad = 16
+	sheetGap = 16
+	// sheetRadius rounds the panel's corners facing the content.
+	sheetRadius = 12
+	// sheetHeadGap is the gap between the header's title and its
+	// description, and sheetTitlePx and sheetTextPx their sizes.
+	sheetHeadGap = 6
+	sheetTitlePx = 18
+	sheetTextPx  = 14
+	// sheetGripW, sheetGripH and sheetGripTop are a bottom sheet's
+	// grip, and sheetGripRadius its rounding.
+	sheetGripW      = 100
+	sheetGripH      = 6
+	sheetGripTop    = 10
+	sheetGripRadius = 3
 	// sheetDuration is the slide.
 	sheetDuration = 300 * time.Millisecond
 )
@@ -70,12 +86,13 @@ type Sheet struct {
 // NewSheet returns a closed sheet sliding body in from side over
 // content.
 func NewSheet(content, body Widget, side SheetSide) *Sheet {
-	s := &Sheet{side: side, body: body, panel: NewBox(Column, 16, 0), width: sheetWidth}
+	th := lengths()
+	s := &Sheet{side: side, body: body, panel: NewBox(Column, th.Px(sheetGap), 0), width: th.Px(sheetWidth)}
 	s.panel.AddClass("sheet-panel")
-	s.panel.SetPadding(render.UniformInsets(sheetPad))
+	s.panel.SetPadding(render.UniformInsets(th.Px(sheetPad)))
 	s.panel.Append(body, true)
 	s.initComposite(s, content)
-	s.surfaceRadius = 12
+	s.surfaceRadius = th.Px(sheetRadius)
 	return s
 }
 
@@ -92,26 +109,27 @@ func (s *Sheet) SetHeader(face render.Font, title, description string) {
 	if s.head != nil {
 		s.panel.Remove(s.head)
 	}
-	s.head = NewBox(Column, 6, 0)
+	th := lengths()
+	s.head = NewBox(Column, th.Px(sheetHeadGap), 0)
 	align := render.AlignStart
 	if s.side == SheetBottom {
 		align = render.AlignCenter
 	}
-	t := NewLabel(TextFace{Font: face, Px: 18}, title, 0)
+	t := NewLabel(TextFace{Font: face, Px: th.PxF(sheetTitlePx)}, title, 0)
 	t.AddClass("title")
 	t.SetAlignment(align)
 	s.head.Append(t, false)
 	if description != "" {
-		d := NewLabel(TextFace{Font: face, Px: 14}, description, 0)
+		d := NewLabel(TextFace{Font: face, Px: th.PxF(sheetTextPx)}, description, 0)
 		d.AddClass("description")
 		d.SetWrap(true)
 		d.SetAlignment(align)
 		s.head.Append(d, false)
 	}
-	row := NewBox(Row, 16, 0)
+	row := NewBox(Row, th.Px(sheetGap), 0)
 	row.Append(s.head, true)
 	if s.close == nil {
-		s.close = NewButton(NewSymbol(SymbolClose, Current().Px(16)), 0, 0)
+		s.close = NewButton(NewSymbol(SymbolClose, th.Px(16)), 0, 0)
 		s.close.AddClass("close")
 		s.close.SetAccessibleName(Tr("Close"))
 		s.close.OnClick = func() { s.SetOpen(false) }
@@ -187,7 +205,7 @@ func (s *Sheet) sheetRect() render.Rect {
 		h := min(nat, r.H*9/10)
 		return render.Rect{X: r.X, Y: r.Y - h + int(float64(h)*s.progress), W: r.W, H: h}
 	}
-	h := min(nat+sheetHandle, r.H*9/10)
+	h := min(nat+atScale(sheetHandle), r.H*9/10)
 	y := r.Y + r.H - int(float64(h)*s.progress) + s.dragDY
 	return render.Rect{X: r.X, Y: y, W: r.W, H: h}
 }
@@ -196,11 +214,12 @@ func (s *Sheet) sheetRect() render.Rect {
 // a bottom sheet's handle, the whole rect otherwise.
 func (s *Sheet) panelRect(rect render.Rect) render.Rect {
 	if s.side == SheetBottom {
-		rect.Y += sheetHandle
-		rect.H -= sheetHandle
+		th := Current()
+		rect.Y += th.Px(sheetHandle)
+		rect.H -= th.Px(sheetHandle)
 		// The content column is a side sheet's width at most,
 		// centered across the bottom edge.
-		if w := sheetWidth + 2*sheetPad; rect.W > w {
+		if w := th.Px(sheetWidth) + 2*th.Px(sheetPad); rect.W > w {
 			rect.X += (rect.W - w) / 2
 			rect.W = w
 		}
@@ -235,8 +254,9 @@ func (s *Sheet) Paint(cv *render.Canvas) {
 		cv.FillRect(edge, th.Border)
 	}
 	if s.side == SheetBottom {
-		grip := render.Rect{X: rect.X + rect.W/2 - 50, Y: rect.Y + 10, W: 100, H: 6}
-		cv.RoundedRect(grip, 3, th.MutedColor())
+		gw := th.Px(sheetGripW)
+		grip := render.Rect{X: rect.X + rect.W/2 - gw/2, Y: rect.Y + th.Px(sheetGripTop), W: gw, H: th.Px(sheetGripH)}
+		cv.RoundedRect(grip, th.Px(sheetGripRadius), th.MutedColor())
 	}
 	PaintChild(cv, s.panel)
 }
@@ -256,11 +276,12 @@ func (s *Sheet) corners() render.Corners {
 // innerEdge is the hairline along a side sheet's edge facing the
 // content.
 func (s *Sheet) innerEdge(rect render.Rect) (render.Rect, bool) {
+	w := atScale(sepThickness)
 	switch s.side {
 	case SheetRight:
-		return render.Rect{X: rect.X, Y: rect.Y, W: 1, H: rect.H}, true
+		return render.Rect{X: rect.X, Y: rect.Y, W: w, H: rect.H}, true
 	case SheetLeft:
-		return render.Rect{X: rect.X + rect.W - 1, Y: rect.Y, W: 1, H: rect.H}, true
+		return render.Rect{X: rect.X + rect.W - w, Y: rect.Y, W: w, H: rect.H}, true
 	}
 	return render.Rect{}, false
 }
@@ -286,7 +307,7 @@ func (s *Sheet) HitTest(p Point) Widget {
 // onHandle reports p on a bottom sheet's handle strip.
 func (s *Sheet) onHandle(p Point) bool {
 	rect := s.sheetRect()
-	return s.side == SheetBottom && rect.Contains(p.X, p.Y) && p.Y < rect.Y+sheetHandle
+	return s.side == SheetBottom && rect.Contains(p.X, p.Y) && p.Y < rect.Y+atScale(sheetHandle)
 }
 
 // PressAt begins a drag on a bottom sheet's handle strip.

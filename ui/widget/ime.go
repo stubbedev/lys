@@ -293,12 +293,19 @@ func (e *Entry) IMECursorRect() render.Rect {
 	}
 	x := e.caretX(e.shape(e.displayText()), caret)
 	y, h := e.caretBand()
-	return render.Rect{X: x, Y: y, W: 2, H: h}
+	return render.Rect{X: x, Y: y, W: atScale(caretBarW), H: h}
 }
+
+// caretBandInset is how far the text line's band sits inside a field's
+// top and bottom at scale 1.
+const caretBandInset = 6
 
 // caretBand is the vertical extent of the text line: the caret's, and
 // every character's.
-func (e *Entry) caretBand() (y, h int) { return e.bounds.Y + 6, max(e.bounds.H-12, 0) }
+func (e *Entry) caretBand() (y, h int) {
+	in := atScale(caretBandInset)
+	return e.bounds.Y + in, max(e.bounds.H-2*in, 0)
+}
 
 // IMEMultiline implements IMETracker.
 func (e *Entry) IMEMultiline() bool { return false }
@@ -438,7 +445,7 @@ func (t *TextArea) IMECursorRect() render.Rect {
 	return render.Rect{
 		X: t.caretX(caret.line, caret.col),
 		Y: t.textRect().Y + row*t.lineHeight(),
-		W: 2,
+		W: atScale(caretBarW),
 		H: t.lineHeight(),
 	}
 }

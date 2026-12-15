@@ -468,7 +468,7 @@ func (c *deviceControls) openMenu() {
 		deviceChoices{options: c.profiles, active: c.profile, choose: func(profile string) {
 			c.p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetCardProfile(ctx, card, profile) })
 		}})
-	widget.OpenMenu(c.more, c.more, widget.TextFace{Font: c.p.k.face, Px: c.p.k.textPx()}, items, widget.MenuOptions{Gap: widget.PopoverGap})
+	widget.OpenMenu(c.more, c.more, widget.TextFace{Font: c.p.k.face, Px: c.p.k.textPx()}, items, widget.MenuOptions{Gap: widget.PopoverGap()})
 }
 
 type deviceOption struct{ name, label string }
@@ -531,7 +531,7 @@ type appRow struct {
 
 func newAppRow(p *soundPanel, kind streamKind, key pulse.StreamKey) *appRow {
 	k := p.k
-	r := &appRow{kind: kind, icon: widget.NewThemeIconFallback(appFallbackIcon, appIconPx)}
+	r := &appRow{kind: kind, icon: widget.NewThemeIconFallback(appFallbackIcon, k.px(appIconPx))}
 	r.icon.AddClass("sound-app-icon")
 	r.route = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, 0)
 	r.route.OnSelect = func(i int) {

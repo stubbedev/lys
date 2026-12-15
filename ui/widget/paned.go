@@ -9,7 +9,7 @@ import (
 // panedHandleW is the divider's width along the paned's axis, a
 // one-pixel handle; panedHandleSlop is how far beyond it a
 // press still grabs, so the handle is easy to hit without being easy
-// to see.
+// to see; both at scale 1.
 const (
 	panedHandleW    = 1
 	panedHandleSlop = 6
@@ -108,7 +108,7 @@ func (p *Paned) sepSlot() int {
 		prop = style.PropMinHeight
 	}
 	m := marginOf(sv)
-	slot := picki(sv, prop, panedHandleW)
+	slot := picki(sv, prop, atScale(panedHandleW))
 	if p.axis == Column {
 		slot += m.Top + m.Bottom
 	} else {
@@ -319,9 +319,9 @@ func (p *Paned) sepRect() render.Rect {
 	sv := p.sep.style(&p.sep)
 	m := marginOf(sv)
 	if p.axis == Column {
-		return render.Rect{X: p.bounds.X, Y: p.bounds.Y + p.arranged + m.Top, W: p.bounds.W, H: picki(sv, style.PropMinHeight, panedHandleW)}
+		return render.Rect{X: p.bounds.X, Y: p.bounds.Y + p.arranged + m.Top, W: p.bounds.W, H: picki(sv, style.PropMinHeight, atScale(panedHandleW))}
 	}
-	return render.Rect{X: p.bounds.X + p.arranged + m.Left, Y: p.bounds.Y, W: picki(sv, style.PropMinWidth, panedHandleW), H: p.bounds.H}
+	return render.Rect{X: p.bounds.X + p.arranged + m.Left, Y: p.bounds.Y, W: picki(sv, style.PropMinWidth, atScale(panedHandleW)), H: p.bounds.H}
 }
 
 // handleRect is the divider's hit zone: the whole slot.
@@ -336,13 +336,13 @@ func (p *Paned) handleRect() render.Rect {
 // inHandle reports whether p sits inside the handle's hit zone: the
 // handle plus its slop, generously overlapping the panes' edges.
 func (p *Paned) inHandle(pt Point) bool {
-	h := p.handleRect()
+	h, slop := p.handleRect(), atScale(panedHandleSlop)
 	if p.axis == Column {
 		return pt.X >= h.X && pt.X < h.X+h.W &&
-			pt.Y >= h.Y-panedHandleSlop && pt.Y < h.Y+h.H+panedHandleSlop
+			pt.Y >= h.Y-slop && pt.Y < h.Y+h.H+slop
 	}
 	return pt.Y >= h.Y && pt.Y < h.Y+h.H &&
-		pt.X >= h.X-panedHandleSlop && pt.X < h.X+h.W+panedHandleSlop
+		pt.X >= h.X-slop && pt.X < h.X+h.W+slop
 }
 
 // Role implements Roleer.
@@ -422,7 +422,7 @@ func (p *Paned) DragMove(pt Point) {
 	} else {
 		main = pt.X - p.bounds.X
 	}
-	p.move(main-panedHandleW/2, p.bounds)
+	p.move(main-atScale(panedHandleW)/2, p.bounds)
 }
 
 // KeyAction implements KeyActionHandler: arrows nudge the divider

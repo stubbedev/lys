@@ -12,8 +12,17 @@ import (
 // dataTablePageSize is the default rows per page.
 const dataTablePageSize = 10
 
-// dataTableCheckWidth is the selection column's width.
-const dataTableCheckWidth = 40
+// dataTableCheckWidth is the selection column's width, dataTableTextPx
+// the table's text size, dataTableGap the gap between the toolbar, the
+// table and the footer and dataTableBarGap between a bar's parts, at
+// scale 1.
+const (
+	dataTableCheckWidth = 40
+	dataTableTextPx     = 14
+	dataTableGap        = 16
+	dataTableBarGap     = 8
+	dataTableColumnsGap = 6
+)
 
 // DataTable is a data table on a ColumnView: a text filter
 // over the rows, a Columns menu that hides and shows columns, sorting
@@ -51,6 +60,8 @@ type DataTable[T any] struct {
 // filter).
 func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableColumn[T], match func(row T, query string) bool) *DataTable[T] {
 	face = requireFace("widget.NewDataTable", face)
+	th := lengths()
+	text := TextFace{Font: face, Px: th.PxF(dataTableTextPx)}
 	t := &DataTable[T]{
 		face: face, cols: slices.Clone(cols), hidden: make([]bool, len(cols)),
 		match: match, pageSize: dataTablePageSize, page: 1, selected: map[int]bool{},
@@ -58,40 +69,40 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	t.headChk = NewCheckButton(false)
 	t.headChk.SetAccessibleName(Tr("Select all"))
 	t.headChk.OnChanged = t.selectPage
-	t.view = NewColumnView(TextFace{Font: face, Px: 14}, model, t.visibleColumns())
+	t.view = NewColumnView(text, model, t.visibleColumns())
 	t.view.List().SetSelectionMode(SelectionMultiple)
 	t.view.List().OnSelectionChanged = t.listSelected
 	t.view.onChanged = t.refresh
 	t.view.AddClass("table")
 
-	toolbar := NewBox(Row, 8, 0)
+	toolbar := NewBox(Row, th.Px(dataTableBarGap), 0)
 	toolbar.AddClass("toolbar")
 	if match != nil {
-		t.query = NewEntry(TextFace{Font: face, Px: 14}, 0)
+		t.query = NewEntry(text, 0)
 		t.query.SetPlaceholder(Tr("Filter..."))
 		t.query.SetWidthChars(24, 32)
 		t.query.OnChanged = func(q string) { t.filter(q) }
 		toolbar.AppendAligned(t.query, false, AlignCenter)
 	}
 	toolbar.Append(NewSpacer(0, 0), true)
-	cline := NewBox(Row, 6, 0)
-	cline.AppendAligned(NewLabel(TextFace{Font: face, Px: 14}, Tr("Columns"), 0), false, AlignCenter)
-	cline.AppendAligned(NewSymbol(SymbolChevronDown, Current().Px(14)), false, AlignCenter)
+	cline := NewBox(Row, th.Px(dataTableColumnsGap), 0)
+	cline.AppendAligned(NewLabel(text, Tr("Columns"), 0), false, AlignCenter)
+	cline.AppendAligned(NewSymbol(SymbolChevronDown, th.Px(dataTableTextPx)), false, AlignCenter)
 	t.columns = NewButton(cline, 0, 0)
 	t.columns.AddClass(css.Outline)
 	t.columns.OnClick = t.openColumns
 	toolbar.AppendAligned(t.columns, false, AlignCenter)
 
-	t.status = NewLabel(TextFace{Font: face, Px: 14}, "", 0)
+	t.status = NewLabel(text, "", 0)
 	t.status.AddClass(css.Muted)
 	t.pager = NewPagination(face, 1, 1)
 	t.pager.OnPageChanged = func(p int) { t.showPage(p) }
-	footer := NewBox(Row, 8, 0)
+	footer := NewBox(Row, th.Px(dataTableBarGap), 0)
 	footer.AddClass("footer")
 	footer.AppendAligned(t.status, true, AlignCenter)
 	footer.AppendAligned(t.pager, false, AlignCenter)
 
-	col := NewBox(Column, 16, 0)
+	col := NewBox(Column, th.Px(dataTableGap), 0)
 	col.Append(toolbar, false).Append(t.view, true).Append(footer, false)
 	t.initComposite(t, col)
 	t.SetHExpand(true)
@@ -105,7 +116,7 @@ func (t *DataTable[T]) elementName() (Widget, string) { return t, "datatable" }
 // visibleColumns is the check column and the shown data columns.
 func (t *DataTable[T]) visibleColumns() []TableColumn[T] {
 	out := []TableColumn[T]{{
-		Width: dataTableCheckWidth,
+		Width: atScale(dataTableCheckWidth),
 		Head:  t.headChk,
 		Cell:  func(T) Widget { return NewCheckButton(false) },
 	}}
@@ -251,5 +262,5 @@ func (t *DataTable[T]) openColumns() {
 			t.SetColumnVisible(i, t.hidden[i])
 		}})
 	}
-	OpenMenu(t, t.columns, TextFace{Font: t.face, Px: 14}, items, MenuOptions{Gap: PopoverGap})
+	OpenMenu(t, t.columns, TextFace{Font: t.face, Px: lengths().PxF(dataTableTextPx)}, items, MenuOptions{Gap: PopoverGap()})
 }

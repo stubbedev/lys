@@ -45,7 +45,7 @@ func NewChip(face render.Font, text string) *Chip {
 	face = requireFace("widget.NewChip", face)
 	th := Current()
 	c := &Chip{row: NewBox(Row, th.Spacing/2, 0)}
-	c.label = NewLabel(TextFace{Font: face, Px: float64(th.Px(badgeTextPx))}, text, 0)
+	c.label = NewLabel(TextFace{Font: face, Px: th.PxF(badgeTextPx)}, text, 0)
 	c.content = c.label
 	c.row.AppendAligned(c.label, false, AlignCenter)
 	c.dismiss = NewButton(NewSymbol(SymbolClose, th.Px(chipDismissPx)), 0, 0)

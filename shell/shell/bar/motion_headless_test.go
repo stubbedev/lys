@@ -37,7 +37,7 @@ func TestHeadlessAMenuShowsInTheFrameOfTheClick(t *testing.T) {
 		}
 		button.OnClick = func() {
 			menu := widget.NewMenu(widget.TextFace{Font: ctx.Font, Px: 14}, widget.MenuItem{Label: "Open"}, widget.MenuItem{Label: "Quit"})
-			opened, openErr = a.OpenPopover(layer, app.PopoverConfig{Anchor: button, Content: menu, Gap: widget.PopoverGap})
+			opened, openErr = a.OpenPopover(layer, app.PopoverConfig{Anchor: button, Content: menu, Gap: widget.PopoverGap()})
 		}
 		return nil
 	})

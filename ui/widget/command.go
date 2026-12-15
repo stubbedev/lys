@@ -58,8 +58,13 @@ func (r *commandRow) ClickAt(Point) {
 	}
 }
 
-// commandListHeight caps the list, cmdk's max-h-[300px].
-const commandListHeight = 300
+// commandListHeight caps the list, cmdk's max-h-[300px];
+// commandSmallPx is a group heading's and a shortcut's text size; both
+// at scale 1.
+const (
+	commandListHeight = 300
+	commandSmallPx    = 12
+)
 
 // Command is a searchable list of actions: a search entry over grouped
 // items that filters them fuzzily as the query is typed, ranking the
@@ -104,10 +109,11 @@ func NewCommand(tf TextFace, placeholder string, groups ...CommandGroup) *Comman
 	c.input = NewEntry(TextFace{Font: c.face, Px: sizePx}, 0)
 	c.input.SetPlaceholder(placeholder)
 	c.input.OnChanged = func(string) { c.filter() }
-	search := NewBox(Row, 8, 0)
+	th := lengths()
+	search := NewBox(Row, th.Px(8), 0)
 	search.AddClass("input")
-	search.SetPadding(render.Insets{Left: 12, Right: 12})
-	search.AppendAligned(NewSymbol(SymbolSearch, Current().Px(16)), false, AlignCenter)
+	search.SetPadding(render.Insets{Left: th.Px(12), Right: th.Px(12)})
+	search.AppendAligned(NewSymbol(SymbolSearch, th.Px(16)), false, AlignCenter)
 	search.Append(c.input, true)
 	c.build(search, groups)
 	return c
@@ -126,7 +132,8 @@ func NewCommandList(tf TextFace, groups ...CommandGroup) *Command {
 // build assembles the command under search, nil for none, over groups.
 func (c *Command) build(search *Box, groups []CommandGroup) {
 	c.typeAhead.bind(c)
-	c.column, c.list = NewBox(Column, 0, 0), NewBox(Column, 0, 4)
+	th := lengths()
+	c.column, c.list = NewBox(Column, 0, 0), NewBox(Column, 0, th.Px(4))
 	c.empty = NewLabel(TextFace{Font: c.face, Px: c.sizePx}, "No results found.", 0)
 	c.empty.AddClass("empty")
 	c.empty.SetAlignment(render.AlignCenter)
@@ -136,7 +143,7 @@ func (c *Command) build(search *Box, groups []CommandGroup) {
 	// as its rows, scrolling only where its popover is held shorter.
 	c.scroll.SetMaxContentHeight(0)
 	if search != nil {
-		c.scroll.SetMaxContentHeight(commandListHeight)
+		c.scroll.SetMaxContentHeight(th.Px(commandListHeight))
 		c.column.Append(search, false)
 	}
 	c.column.Append(c.scroll, true)
@@ -151,7 +158,7 @@ func (c *Command) elementName() (Widget, string) { return c, "command" }
 func (c *Command) SetGroups(groups ...CommandGroup) {
 	c.headings, c.rows = c.headings[:0], c.rows[:0]
 	for g, grp := range groups {
-		h := NewLabel(TextFace{Font: c.face, Px: 12}, grp.Heading, 0)
+		h := NewLabel(TextFace{Font: c.face, Px: lengths().PxF(commandSmallPx)}, grp.Heading, 0)
 		h.AddClass("heading")
 		c.headings = append(c.headings, h)
 		for _, it := range grp.Items {
@@ -166,16 +173,17 @@ func (c *Command) SetGroups(groups ...CommandGroup) {
 
 // newRow builds the row for item it of group g.
 func (c *Command) newRow(g int, it CommandItem) *commandRow {
-	r := &commandRow{Box: NewBox(Row, 8, 0), c: c, item: it, group: g}
+	th := lengths()
+	r := &commandRow{Box: NewBox(Row, th.Px(8), 0), c: c, item: it, group: g}
 	r.AddClass("item")
-	r.SetPadding(render.Insets{Left: 8, Right: 8, Top: 6, Bottom: 6})
+	r.SetPadding(render.Insets{Left: th.Px(8), Right: th.Px(8), Top: th.Px(6), Bottom: th.Px(6)})
 	r.SetFocusOnClick(false)
 	if it.Icon != nil {
 		r.AppendAligned(it.Icon, false, AlignCenter)
 	}
 	r.AppendAligned(NewLabel(TextFace{Font: c.face, Px: c.sizePx}, it.Label, 0), true, AlignCenter)
 	if it.Shortcut != "" {
-		sc := NewLabel(TextFace{Font: c.face, Px: 12}, it.Shortcut, 0)
+		sc := NewLabel(TextFace{Font: c.face, Px: th.PxF(commandSmallPx)}, it.Shortcut, 0)
 		sc.AddClass("shortcut")
 		r.AppendAligned(sc, false, AlignCenter)
 	}
@@ -430,11 +438,12 @@ func (c *Command) InsertRune(r rune) {
 // row takes the focus; with one, the entry holds it.
 func (c *Command) focusable() bool { return c.input == nil }
 
-// newCommandCheck returns an item's trailing check slot, 16px square,
-// holding a check when on.
+// newCommandCheck returns an item's trailing check slot, 16px square at
+// scale 1, holding a check when on.
 func newCommandCheck(on bool) *Box {
 	slot := NewBox(Column, 0, 0)
-	slot.SetSizeRequest(16, 16)
+	side := atScale(16)
+	slot.SetSizeRequest(side, side)
 	setCommandCheck(slot, on)
 	return slot
 }
@@ -443,6 +452,6 @@ func newCommandCheck(on bool) *Box {
 func setCommandCheck(slot *Box, on bool) {
 	slot.Clear()
 	if on {
-		slot.Append(NewSymbol(SymbolCheck, Current().Px(16)), true)
+		slot.Append(NewSymbol(SymbolCheck, lengths().Px(16)), true)
 	}
 }

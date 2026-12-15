@@ -54,6 +54,29 @@ func TestWidgetThemeIsThePalette(t *testing.T) {
 	if !th.Animations {
 		t.Error("animations off with the config's on")
 	}
+}
+
+// The theme is at styling.scale, the one place lys-ui's lengths take
+// it: at scale 1 every layout length is lys-ui's own, at scale 2 twice
+// it.
+func TestWidgetThemeIsAtTheStylingScale(t *testing.T) {
+	p := styling.Default()
+	cfg := config.Defaults()
+	base := widget.DarkTheme()
+	for _, scale := range []config.ScaleFactor{1, 2} {
+		cfg.Styling.Scale = scale
+		th := WidgetTheme(p, cfg)
+		k := int(scale)
+		if th.ScaleFactor() != float64(scale) {
+			t.Errorf("scale %v: the theme is at %v", scale, th.ScaleFactor())
+		}
+		if th.Spacing != k*base.Spacing || th.Padding != k*base.Padding || th.ShadowBlur != k*base.ShadowBlur || th.TextSize != float64(k)*base.TextSize {
+			t.Errorf("scale %v: spacing %d, padding %d, blur %d, text %v; want %d times lys-ui's %d, %d, %d, %v", scale, th.Spacing, th.Padding, th.ShadowBlur, th.TextSize, k, base.Spacing, base.Padding, base.ShadowBlur, base.TextSize)
+		}
+		if th.Radius != styling.RoundingRadiusPx(cfg.Styling.Rounding, float64(scale)) {
+			t.Errorf("scale %v: radius %d scaled again, want the rounding's %d", scale, th.Radius, styling.RoundingRadiusPx(cfg.Styling.Rounding, float64(scale)))
+		}
+	}
 	cfg.Animations.Enabled = false
 	if WidgetTheme(p, cfg).Animations {
 		t.Error("animations on with the config's off")

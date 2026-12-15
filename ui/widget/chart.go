@@ -166,7 +166,7 @@ func (c *Chart) cartesian() bool {
 
 // The chart's text and spacing, and its natural size: the narrowest
 // plot that still reads, which a filling or expanding slot widens to
-// the slot's width.
+// the slot's width; every length at scale 1.
 const (
 	chartText   = 12
 	chartLegend = 28
@@ -180,7 +180,8 @@ func (c *Chart) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := c.measureHit(axis, forSize); ok {
 		return sz
 	}
-	return c.measureStore(axis, forSize, FixedSizes(Size{W: chartWidth, H: chartHeight}.Along(axis)))
+	th := lengths()
+	return c.measureStore(axis, forSize, FixedSizes(Size{W: th.Px(chartWidth), H: th.Px(chartHeight)}.Along(axis)))
 }
 
 // niceMax is the axis top for a largest value v: chartTicks steps of
@@ -223,9 +224,10 @@ func (c *Chart) top() float64 {
 // strip and, for the cartesian kinds, the value axis and the category
 // labels.
 func (c *Chart) plot() render.Rect {
-	b := c.bounds
+	th := lengths()
+	b, text := c.bounds, th.PxF(chartText)
 	if c.legend && c.kind != ChartRadial {
-		b.H -= chartLegend
+		b.H -= th.Px(chartLegend)
 	}
 	if !c.cartesian() {
 		return b
@@ -233,11 +235,11 @@ func (c *Chart) plot() render.Rect {
 	axisW := 0
 	scale := niceMax(c.top())
 	for k := 0; k <= chartTicks; k++ {
-		w := int(c.face.Shape(tickLabel(scale*float64(k)/chartTicks), chartText).Advance() + 0.5)
-		axisW = max(axisW, w+8)
+		w := int(c.face.Shape(tickLabel(scale*float64(k)/chartTicks), text).Advance() + 0.5)
+		axisW = max(axisW, w+th.Px(8))
 	}
-	labelH := c.face.Shape("lg", chartText).LineHeight() + 6
-	return render.Rect{X: b.X + axisW, Y: b.Y + 6, W: max(0, b.W-axisW), H: max(0, b.H-labelH-6)}
+	labelH := c.face.Shape("lg", text).LineHeight() + th.Px(6)
+	return render.Rect{X: b.X + axisW, Y: b.Y + th.Px(6), W: max(0, b.W-axisW), H: max(0, b.H-labelH-th.Px(6))}
 }
 
 // tickLabel writes an axis tick compactly.
@@ -285,19 +287,20 @@ func yOf(plot render.Rect, v, scale float64) float64 {
 // and the bars, areas or lines.
 func (c *Chart) paintCartesian(cv *render.Canvas, plot render.Rect) {
 	th := Current()
+	text := th.PxF(chartText)
 	scale := niceMax(c.top())
 	for k := 0; k <= chartTicks; k++ {
 		v := scale * float64(k) / chartTicks
 		y := int(yOf(plot, v, scale) + 0.5)
-		cv.FillRect(render.Rect{X: plot.X, Y: y, W: plot.W, H: 1}, th.Border)
+		cv.FillRect(render.Rect{X: plot.X, Y: y, W: plot.W, H: th.Px(1)}, th.Border)
 		label := tickLabel(v)
-		lh := c.face.Shape("lg", chartText).LineHeight()
-		c.face.DrawAligned(cv, label, render.Rect{X: c.bounds.X, Y: y - lh/2, W: plot.X - c.bounds.X - 8, H: lh}, chartText, th.TextMuted, render.AlignEnd)
+		lh := c.face.Shape("lg", text).LineHeight()
+		c.face.DrawAligned(cv, label, render.Rect{X: c.bounds.X, Y: y - lh/2, W: plot.X - c.bounds.X - th.Px(8), H: lh}, text, th.TextMuted, render.AlignEnd)
 	}
-	labelY := plot.Y + plot.H + 6
+	labelY := plot.Y + plot.H + th.Px(6)
 	for i, l := range c.labels {
 		x, w := c.slot(plot, i)
-		c.face.DrawAligned(cv, l, render.Rect{X: int(x), Y: labelY, W: int(w), H: c.face.Shape("lg", chartText).LineHeight()}, chartText, th.TextMuted, render.AlignCenter)
+		c.face.DrawAligned(cv, l, render.Rect{X: int(x), Y: labelY, W: int(w), H: c.face.Shape("lg", text).LineHeight()}, text, th.TextMuted, render.AlignCenter)
 	}
 	if c.hover >= 0 && c.kind == ChartBar {
 		x, w := c.slot(plot, c.hover)
@@ -314,6 +317,7 @@ func (c *Chart) paintCartesian(cv *render.Canvas, plot render.Rect) {
 // paintBars draws the bars: side by side in a category's band, or one
 // stack per category.
 func (c *Chart) paintBars(cv *render.Canvas, plot render.Rect, scale float64) {
+	th := lengths()
 	n := len(c.series)
 	for i := range c.labels {
 		x, w := c.slot(plot, i)
@@ -332,8 +336,9 @@ func (c *Chart) paintBars(cv *render.Canvas, plot render.Rect, scale float64) {
 			if c.stacked {
 				base += v
 			}
-			r := render.Rect{X: int(bx + 1), Y: int(top + 0.5), W: max(1, int(bw-2)), H: max(0, int(bottom-top+0.5))}
-			radius := 4
+			inset := th.PxF(1)
+			r := render.Rect{X: int(bx + inset), Y: int(top + 0.5), W: max(th.Px(1), int(bw-2*inset)), H: max(0, int(bottom-top+0.5))}
+			radius := th.Px(4)
 			if c.stacked && s < n-1 {
 				radius = 0
 			}
@@ -361,6 +366,7 @@ func (c *Chart) points(plot render.Rect, scale float64, s int) (line, below []fl
 
 // paintLines draws the areas or lines.
 func (c *Chart) paintLines(cv *render.Canvas, plot render.Rect, scale float64) {
+	stroke := lengths().PxF(2)
 	for s := range c.series {
 		line, below := c.points(plot, scale, s)
 		if len(line) < 4 {
@@ -379,7 +385,7 @@ func (c *Chart) paintLines(cv *render.Canvas, plot render.Rect, scale float64) {
 			p.Close()
 			cv.FillPath(p, scaleAlpha(col, 0.4))
 		}
-		strokePolyline(cv, line, 2, col)
+		strokePolyline(cv, line, stroke, col)
 	}
 }
 
@@ -442,7 +448,7 @@ func arcPath(cx, cy, outer, inner, a0, a1 float64) *render.Path {
 
 // roundCenter is a round chart's middle and radius and size in the plot.
 func roundCenter(plot render.Rect) (cx, cy, r float64) {
-	return float64(plot.X) + float64(float64(plot.W)/2), float64(plot.Y) + float64(float64(plot.H)/2), float64(float64(min(plot.W, plot.H))/2) - 8
+	return float64(plot.X) + float64(float64(plot.W)/2), float64(plot.Y) + float64(float64(plot.H)/2), float64(float64(min(plot.W, plot.H))/2) - lengths().PxF(8)
 }
 
 // paintPie draws the first series as wedges.
@@ -464,7 +470,7 @@ func (c *Chart) paintPie(cv *render.Canvas, plot render.Rect) {
 		da := float64(c.value(0, i) / total * 2 * math.Pi)
 		grow := 0.0
 		if i == c.hover {
-			grow = 6
+			grow = lengths().PxF(6)
 		}
 		cv.FillPath(arcPath(cx, cy, r+grow, inner, a, a+da), c.color(i))
 		a += da
@@ -474,8 +480,9 @@ func (c *Chart) paintPie(cv *render.Canvas, plot render.Rect) {
 // paintRadar draws the spoke grid and each series' polygon.
 func (c *Chart) paintRadar(cv *render.Canvas, plot render.Rect) {
 	th := Current()
+	text := th.PxF(chartText)
 	cx, cy, r := roundCenter(plot)
-	r -= float64(c.face.Shape("lg", chartText).LineHeight())
+	r -= float64(c.face.Shape("lg", text).LineHeight())
 	n := len(c.labels)
 	if n < 3 {
 		return
@@ -490,12 +497,12 @@ func (c *Chart) paintRadar(cv *render.Canvas, plot render.Rect) {
 			x, y := at(i%n, float64(ring)/chartTicks)
 			pts = append(pts, x, y)
 		}
-		strokePolyline(cv, pts, 1, th.Border)
+		strokePolyline(cv, pts, th.PxF(1), th.Border)
 	}
-	lh := c.face.Shape("lg", chartText).LineHeight()
+	lh := c.face.Shape("lg", text).LineHeight()
 	for i, l := range c.labels {
 		x, y := at(i, 1.12)
-		c.face.DrawAligned(cv, l, render.Rect{X: int(x) - 40, Y: int(y) - lh/2, W: 80, H: lh}, chartText, th.TextMuted, render.AlignCenter)
+		c.face.DrawAligned(cv, l, render.Rect{X: int(x) - th.Px(40), Y: int(y) - lh/2, W: th.Px(80), H: lh}, text, th.TextMuted, render.AlignCenter)
 	}
 	scale := niceMax(c.top())
 	for s := range c.series {
@@ -512,7 +519,7 @@ func (c *Chart) paintRadar(cv *render.Canvas, plot render.Rect) {
 		}
 		p.Close()
 		cv.FillPath(p, scaleAlpha(c.color(s), 0.5))
-		strokePolyline(cv, pts, 2, c.color(s))
+		strokePolyline(cv, pts, th.PxF(2), c.color(s))
 	}
 }
 
@@ -551,19 +558,20 @@ func (c *Chart) legendEntries() []string {
 // plot.
 func (c *Chart) paintLegend(cv *render.Canvas) {
 	th := Current()
+	text, swatch := th.PxF(chartText), th.Px(10)
 	entries := c.legendEntries()
 	widths := make([]int, len(entries))
 	total := 0
 	for i, e := range entries {
-		widths[i] = 10 + 6 + int(c.face.Shape(e, chartText).Advance()+0.5) + 16
+		widths[i] = swatch + th.Px(6) + int(c.face.Shape(e, text).Advance()+0.5) + th.Px(16)
 		total += widths[i]
 	}
 	x := c.bounds.X + (c.bounds.W-total)/2
-	y := c.bounds.Y + c.bounds.H - chartLegend/2
-	lh := c.face.Shape("lg", chartText).LineHeight()
+	y := c.bounds.Y + c.bounds.H - th.Px(chartLegend)/2
+	lh := c.face.Shape("lg", text).LineHeight()
 	for i, e := range entries {
-		cv.RoundedRect(render.Rect{X: x, Y: y - 5, W: 10, H: 10}, 2, c.color(i))
-		c.face.DrawAligned(cv, e, render.Rect{X: x + 16, Y: y - lh/2, W: widths[i], H: lh}, chartText, th.Text, render.AlignStart)
+		cv.RoundedRect(render.Rect{X: x, Y: y - swatch/2, W: swatch, H: swatch}, th.Px(2), c.color(i))
+		c.face.DrawAligned(cv, e, render.Rect{X: x + th.Px(16), Y: y - lh/2, W: widths[i], H: lh}, text, th.Text, render.AlignStart)
 		x += widths[i]
 	}
 }
@@ -572,7 +580,8 @@ func (c *Chart) paintLegend(cv *render.Canvas) {
 // series' value, beside the pointer's category.
 func (c *Chart) paintTooltip(cv *render.Canvas, plot render.Rect) {
 	th := Current()
-	lh := c.face.Shape("lg", chartText).LineHeight()
+	text, swatch, gap, pad := th.PxF(chartText), th.Px(10), th.Px(4), th.Px(8)
+	lh := c.face.Shape("lg", text).LineHeight()
 	type row struct {
 		name, value string
 		col         render.Color
@@ -585,32 +594,33 @@ func (c *Chart) paintTooltip(cv *render.Canvas, plot render.Rect) {
 			rows = append(rows, row{sr.Name, formatValue(c.value(s, c.hover)), c.color(s)})
 		}
 	}
-	w := 120
+	w := th.Px(120)
 	for _, r := range rows {
-		w = max(w, 28+int(c.face.Shape(r.name, chartText).Advance()+c.face.Shape(r.value, chartText).Advance()+0.5)+24)
+		w = max(w, th.Px(28)+int(c.face.Shape(r.name, text).Advance()+c.face.Shape(r.value, text).Advance()+0.5)+th.Px(24))
 	}
-	h := 12 + lh + 4 + len(rows)*(lh+4) + 8
+	h := th.Px(12) + lh + gap + len(rows)*(lh+gap) + pad
 	x, slotW := c.slot(plot, c.hover)
-	card := render.Rect{X: int(x+slotW) + 8, Y: plot.Y + 8, W: w, H: h}
+	card := render.Rect{X: int(x+slotW) + pad, Y: plot.Y + pad, W: w, H: h}
 	if card.X+card.W > c.bounds.X+c.bounds.W {
-		card.X = int(x) - w - 8
+		card.X = int(x) - w - pad
 	}
 	if !c.cartesian() {
-		card.X, card.Y = c.bounds.X+8, c.bounds.Y+8
+		card.X, card.Y = c.bounds.X+pad, c.bounds.Y+pad
 	}
-	cv.BoxShadow(card, render.UniformCorners(8), render.BoxShadow{Y: 2, Blur: 8, Color: render.RGBA(0, 0, 0, 40)})
-	cv.RoundedRect(card, 8, th.PopoverColor())
-	cv.RoundedBorder(card, render.UniformCorners(8), render.UniformInsets(1), th.Border)
-	y := card.Y + 8
+	cv.BoxShadow(card, render.UniformCorners(pad), render.BoxShadow{Y: th.Px(2), Blur: pad, Color: render.RGBA(0, 0, 0, 40)})
+	cv.RoundedRect(card, pad, th.PopoverColor())
+	cv.RoundedBorder(card, render.UniformCorners(pad), render.UniformInsets(th.Px(1)), th.Border)
+	y := card.Y + pad
+	inset, textX := th.Px(10), th.Px(26)
 	if c.cartesian() || c.kind == ChartRadar {
-		c.face.DrawAligned(cv, c.labels[c.hover], render.Rect{X: card.X + 10, Y: y, W: w - 20, H: lh}, chartText, th.Text, render.AlignStart)
-		y += lh + 4
+		c.face.DrawAligned(cv, c.labels[c.hover], render.Rect{X: card.X + inset, Y: y, W: w - 2*inset, H: lh}, text, th.Text, render.AlignStart)
+		y += lh + gap
 	}
 	for _, r := range rows {
-		cv.RoundedRect(render.Rect{X: card.X + 10, Y: y + lh/2 - 5, W: 10, H: 10}, 2, r.col)
-		c.face.DrawAligned(cv, r.name, render.Rect{X: card.X + 26, Y: y, W: w - 36, H: lh}, chartText, th.TextMuted, render.AlignStart)
-		c.face.DrawAligned(cv, r.value, render.Rect{X: card.X + 26, Y: y, W: w - 36, H: lh}, chartText, th.Text, render.AlignEnd)
-		y += lh + 4
+		cv.RoundedRect(render.Rect{X: card.X + inset, Y: y + lh/2 - swatch/2, W: swatch, H: swatch}, th.Px(2), r.col)
+		c.face.DrawAligned(cv, r.name, render.Rect{X: card.X + textX, Y: y, W: w - textX - inset, H: lh}, text, th.TextMuted, render.AlignStart)
+		c.face.DrawAligned(cv, r.value, render.Rect{X: card.X + textX, Y: y, W: w - textX - inset, H: lh}, text, th.Text, render.AlignEnd)
+		y += lh + gap
 	}
 }
 

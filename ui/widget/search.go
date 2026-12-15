@@ -100,7 +100,7 @@ func NewSearchBar(tf TextFace) *SearchBar {
 	face = requireFace("widget.NewSearchBar", face)
 	b := &SearchBar{}
 	b.entry = NewSearchEntry(TextFace{Font: face, Px: sizePx}, "")
-	inner := NewBox(Row, 0, 8)
+	inner := NewBox(Row, 0, atScale(8))
 	inner.Append(NewSpacer(0, 0), true)
 	inner.AppendAligned(b.entry, false, AlignCenter)
 	inner.Append(NewSpacer(0, 0), true)

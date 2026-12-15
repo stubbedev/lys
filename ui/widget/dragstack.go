@@ -8,8 +8,18 @@ import (
 	"github.com/stubbedev/lys/ui/internal/sysfont"
 )
 
-// dragStackOffset is how far each card behind the front one shows.
-const dragStackOffset = 4
+// dragStackOffset is how far each card behind the front one shows,
+// dragStackRing a card's border, and the count badge's inset from the
+// front's corner, size, radius and text size, all at scale 1.
+const (
+	dragStackOffset = 4
+	dragStackRing   = 1
+	dragBadgeInset  = 2
+	dragBadgeW      = 20
+	dragBadgeH      = 18
+	dragBadgeRadius = 9
+	dragBadgeTextPx = 11
+)
 
 // dragStack is the drag icon of several items: the front item over two
 // cards offset behind it, and a count badge on its corner.
@@ -26,10 +36,11 @@ func newDragStack(front Widget, count int) *dragStack {
 
 // Measure is the front item's size plus the offset of the two cards.
 func (s *dragStack) Measure(axis Axis, forSize int) Sizes {
+	off := atScale(dragStackOffset)
 	if forSize != Unknown {
-		forSize = max(0, forSize-2*dragStackOffset)
+		forSize = max(0, forSize-2*off)
 	}
-	return s.front.Measure(axis, forSize).grow(2 * dragStackOffset)
+	return s.front.Measure(axis, forSize).grow(2 * off)
 }
 
 // Arrange records the rect; Paint lays the front item out.
@@ -41,13 +52,14 @@ func (s *dragStack) Arrange(r render.Rect) { s.node.Arrange(r) }
 func (s *dragStack) Paint(cv *render.Canvas) {
 	th := Current()
 	b := s.bounds
-	front := render.Rect{X: b.X, Y: b.Y, W: b.W - 2*dragStackOffset, H: b.H - 2*dragStackOffset}
+	off := th.Px(dragStackOffset)
+	front := render.Rect{X: b.X, Y: b.Y, W: b.W - 2*off, H: b.H - 2*off}
 	for i := 2; i >= 1; i-- {
 		card := front
-		card.X += i * dragStackOffset
-		card.Y += i * dragStackOffset
+		card.X += i * off
+		card.Y += i * off
 		cv.RoundedRect(card, th.Radius, th.CardColor())
-		cv.RoundedBorder(card, render.UniformCorners(th.Radius), render.UniformInsets(1), th.Border)
+		cv.RoundedBorder(card, render.UniformCorners(th.Radius), render.UniformInsets(th.Px(dragStackRing)), th.Border)
 	}
 	cv.RoundedRect(front, th.Radius, th.CardColor())
 	if fb, ok := s.front.(Boundser); ok {
@@ -56,10 +68,11 @@ func (s *dragStack) Paint(cv *render.Canvas) {
 		PaintChild(cv, s.front)
 		ArrangeOwn(s.front, was)
 	}
-	badge := render.Rect{X: front.X + front.W - 22, Y: front.Y + 2, W: 20, H: 18}
-	cv.RoundedRect(badge, 9, th.Accent)
+	inset, bw := th.Px(dragBadgeInset), th.Px(dragBadgeW)
+	badge := render.Rect{X: front.X + front.W - bw - inset, Y: front.Y + inset, W: bw, H: th.Px(dragBadgeH)}
+	cv.RoundedRect(badge, th.Px(dragBadgeRadius), th.Accent)
 	if face, err := sysfont.UI(); err == nil {
-		face.DrawAligned(cv, s.count, badge, 11, th.OnAccent, render.AlignCenter)
+		face.DrawAligned(cv, s.count, badge, th.PxF(dragBadgeTextPx), th.OnAccent, render.AlignCenter)
 	}
 }
 

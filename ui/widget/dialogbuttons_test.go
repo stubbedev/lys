@@ -18,7 +18,7 @@ func TestColorButtonOpensAPickerAndChooses(t *testing.T) {
 	var set []render.Color
 	b.OnColorSet = func(c render.Color) { set = append(set, c) }
 	b.OnClick()
-	if len(host.popovers) != 1 || host.opts[0].Gap != PopoverGap {
+	if len(host.popovers) != 1 || host.opts[0].Gap != PopoverGap() {
 		t.Fatalf("%d popovers with %+v, want one picker at the popover gap", len(host.popovers), host.opts)
 	}
 	p := host.popovers[0].(*Box).Children()[0].(*SwatchPicker)

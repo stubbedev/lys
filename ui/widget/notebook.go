@@ -47,16 +47,22 @@ type Notebook struct {
 	Reorderable bool
 }
 
-// The tab bar's metrics: an overflow arrow's width, a closable tab's
-// close box at its right edge, the painted name's size, and the floor
-// of a tab whose stylesheet sets no min-width or min-height (the arrows
-// and the wheel also step by tabWidth).
+// The tab bar's metrics at scale 1: an overflow arrow's width and its
+// chevron's size, a closable tab's close box at its right edge and its
+// cross's inset from that edge and half size, the painted name's size,
+// the selected tab's underline, and the floor of a tab whose stylesheet
+// sets no min-width or min-height (the arrows and the wheel also step
+// by tabWidth).
 const (
-	tabArrowW    = 20
-	tabCloseW    = 20
-	tabTextPx    = 14
-	tabWidth     = 96
-	tabBarHeight = 26
+	tabArrowW     = 20
+	tabArrowPx    = 14
+	tabCloseW     = 20
+	tabCrossInset = 13
+	tabCrossHalf  = 4
+	tabTextPx     = 14
+	tabUnderline  = 3
+	tabWidth      = 96
+	tabBarHeight  = 26
 )
 
 // notebookHeader is the tab bar's node tree (`notebook > header >
@@ -130,7 +136,8 @@ type notebookStrip struct {
 // panics here (see requireFace) instead of failing later, in shaping.
 func NewNotebook(face render.Font) *Notebook {
 	n := &Notebook{face: requireFace("widget.NewNotebook", face)}
-	n.arrows = [2]*Symbol{NewSymbol(SymbolChevronLeft, 14), NewSymbol(SymbolChevronRight, 14)}
+	arrow := atScale(tabArrowPx)
+	n.arrows = [2]*Symbol{NewSymbol(SymbolChevronLeft, arrow), NewSymbol(SymbolChevronRight, arrow)}
 	n.header.SetElement("header")
 	n.header.tabs.SetElement("tabs")
 	n.syncTabs()
@@ -226,7 +233,7 @@ func (n *Notebook) TabLabel(name string) Widget {
 func (n *Notebook) stripRange() ScrollRange {
 	total, page := n.strip.total, n.strip.row.W
 	if total > page {
-		page -= 2 * tabArrowW
+		page -= 2 * atScale(tabArrowW)
 	}
 	return ScrollRange{Offset: n.scroll, Page: max(page, 0), Total: total}
 }
@@ -236,8 +243,9 @@ func (n *Notebook) stripRange() ScrollRange {
 func (n *Notebook) tabViewport() render.Rect {
 	r := n.strip.row
 	if n.stripRange().Overflows() {
-		r.X += tabArrowW
-		r.W -= 2 * tabArrowW
+		aw := atScale(tabArrowW)
+		r.X += aw
+		r.W -= 2 * aw
 	}
 	return r
 }
@@ -453,10 +461,10 @@ func (n *Notebook) layoutStrip(r render.Rect) notebookStrip {
 			return measureBox(tv, b, axis, forSize, func(axis Axis, forSize int) Sizes { return n.tabContent(t, axis, forSize) })
 		}, Size{W: math.MaxInt, H: math.MaxInt})
 		if !tv.Has(style.PropMinWidth) {
-			sz.W = max(sz.W, tabWidth+b.margin.Left+b.margin.Right)
+			sz.W = max(sz.W, atScale(tabWidth)+b.margin.Left+b.margin.Right)
 		}
 		if !tv.Has(style.PropMinHeight) {
-			sz.H = max(sz.H, tabBarHeight+b.margin.Top+b.margin.Bottom)
+			sz.H = max(sz.H, atScale(tabBarHeight)+b.margin.Top+b.margin.Bottom)
 		}
 		s.tabX[i], s.tabW[i] = s.total, sz.W
 		s.total += sz.W
@@ -535,12 +543,13 @@ func (n *Notebook) tabIndex(name string) int {
 // tabContent is a tab's content request: its label widget's, else its
 // painted name's, beside the close box when Closable.
 func (n *Notebook) tabContent(t notebookTab, axis Axis, forSize int) Sizes {
+	th := lengths()
 	close := 0
 	if n.Closable {
-		close = tabCloseW
+		close = th.Px(tabCloseW)
 	}
 	if t.part.label == nil {
-		sh := n.face.Shape(t.name, tabTextPx)
+		sh := n.face.Shape(t.name, th.PxF(tabTextPx))
 		if axis == Column {
 			return FixedSizes(sh.LineHeight())
 		}
@@ -570,7 +579,7 @@ func (n *Notebook) tabLabelRect(i int, border render.Rect) render.Rect {
 	tv := part.style(part)
 	r := paddingOr(tv, render.Insets{}).Shrink(borderOf(tv).Shrink(border))
 	if n.Closable {
-		r.W = max(0, r.W-tabCloseW)
+		r.W = max(0, r.W-atScale(tabCloseW))
 	}
 	return r
 }
@@ -593,10 +602,10 @@ func (n *Notebook) arrowRects() [2]render.Rect {
 	if !n.stripRange().Overflows() {
 		return [2]render.Rect{}
 	}
-	row := n.strip.row
+	row, aw := n.strip.row, atScale(tabArrowW)
 	return [2]render.Rect{
-		{X: row.X, Y: row.Y, W: tabArrowW, H: row.H},
-		{X: row.X + row.W - tabArrowW, Y: row.Y, W: tabArrowW, H: row.H},
+		{X: row.X, Y: row.Y, W: aw, H: row.H},
+		{X: row.X + row.W - aw, Y: row.Y, W: aw, H: row.H},
 	}
 }
 
@@ -630,7 +639,8 @@ func (n *Notebook) Paint(cv *render.Canvas) {
 		}
 		paintPart(cv, tv, rect, fill)
 		if i == n.selected && !tv.Has(style.PropBoxShadow) && !tv.Has(style.PropBackgroundColor) {
-			cv.FillRect(render.Rect{X: rect.X, Y: rect.Y + rect.H - 3, W: rect.W, H: 3}, th.Accent)
+			u := th.Px(tabUnderline)
+			cv.FillRect(render.Rect{X: rect.X, Y: rect.Y + rect.H - u, W: rect.W, H: u}, th.Accent)
 		}
 		label := n.tabLabelRect(i, rect)
 		if tp.label != nil {
@@ -641,10 +651,10 @@ func (n *Notebook) Paint(cv *render.Canvas) {
 			if i == n.selected {
 				color = th.Text
 			}
-			n.face.DrawAligned(cv, t.name, label, tabTextPx, pickc(0, tv, style.PropColor, color), render.AlignCenter)
+			n.face.DrawAligned(cv, t.name, label, th.PxF(tabTextPx), pickc(0, tv, style.PropColor, color), render.AlignCenter)
 		}
 		if n.Closable {
-			strokeCross(cv, rect.X+rect.W-13, rect.Y+rect.H/2, 4, th.TextMuted)
+			strokeCross(cv, rect.X+rect.W-th.Px(tabCrossInset), rect.Y+rect.H/2, th.Px(tabCrossHalf), th.TextMuted)
 		}
 	}
 	cv.PopClip(strip)
@@ -698,17 +708,17 @@ func (n *Notebook) ClickAt(p Point) {
 	arrows := n.arrowRects()
 	switch {
 	case arrows[0].Contains(p.X, p.Y):
-		n.scrollStrip(n.scroll - tabWidth)
+		n.scrollStrip(n.scroll - atScale(tabWidth))
 		return
 	case arrows[1].Contains(p.X, p.Y):
-		n.scrollStrip(n.scroll + tabWidth)
+		n.scrollStrip(n.scroll + atScale(tabWidth))
 		return
 	}
 	i := n.tabAt(p)
 	if i < 0 {
 		return
 	}
-	if rect := n.tabRect(i); n.Closable && p.X > rect.X+rect.W-20 {
+	if rect := n.tabRect(i); n.Closable && p.X > rect.X+rect.W-atScale(tabCloseW) {
 		if n.OnTabClose != nil {
 			n.OnTabClose(n.tabs[i].name)
 		}
@@ -796,7 +806,7 @@ func (n *Notebook) claimScroll(e ScrollEvent) bool {
 	if !n.overHeader || !n.stripRange().Overflows() {
 		return false
 	}
-	n.scrollStrip(n.scroll + e.DY*tabWidth/3)
+	n.scrollStrip(n.scroll + e.DY*atScale(tabWidth)/3)
 	return true
 }
 

@@ -148,7 +148,7 @@ func (s *SpinButton) stepperClick(p Point) {
 // newSpinSteppers is the stacked up/down chevron pair, sized to the
 // text's line.
 func newSpinSteppers(sizePx float64) Widget {
-	px := max(int(sizePx*0.7), 8)
+	px := max(int(sizePx*0.7), atScale(8))
 	col := NewBox(Column, 0, 0)
 	col.Append(NewSymbol(SymbolChevronUp, px), false)
 	col.Append(NewSymbol(SymbolChevronDown, px), false)

@@ -57,7 +57,7 @@ func (g *ToggleGroup) Append(content Widget) {
 		n.SetHAlign(AlignCenter)
 		n.SetVAlign(AlignCenter)
 	}
-	t := NewToggleButton(content, 6, 999)
+	t := NewToggleButton(content, atScale(6), 999)
 	t.joinGroup(&g.group)
 	t.segmentOf = g
 	t.OnToggled = func(on bool) {
@@ -162,7 +162,7 @@ func NewButtonContent(tf TextFace, iconName, label string) *ButtonContent {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewButtonContent", face)
 	c := &ButtonContent{face: face, size: sizePx}
-	c.row = NewBox(Row, 6, 0)
+	c.row = NewBox(Row, atScale(6), 0)
 	c.initComposite(c, c.row)
 	c.label = NewLabel(TextFace{Font: face, Px: sizePx}, label, 0)
 	c.SetIconName(iconName)
@@ -211,36 +211,45 @@ type StatusPage struct {
 	content *Box
 }
 
-// statusPageWidth is the column's widest.
-const statusPageWidth = 384
+// statusPageWidth is the column's widest, statusPageMedia the icon's
+// slot, statusPageIcon the icon and statusPageTitlePx and
+// statusPageTextPx the title's and description's sizes, at scale 1.
+const (
+	statusPageWidth   = 384
+	statusPageMedia   = 40
+	statusPageIcon    = 24
+	statusPageTitlePx = 18
+	statusPageTextPx  = 14
+)
 
 // NewStatusPage returns the page; empty icon or description drops it.
 func NewStatusPage(face render.Font, iconName, title, description string) *StatusPage {
 	face = requireFace("widget.NewStatusPage", face)
+	th := lengths()
 	p := &StatusPage{}
-	p.column = NewBox(Column, 8, 24)
+	p.column = NewBox(Column, th.Px(8), th.Px(24))
 	p.column.Append(NewSpacer(0, 0), true)
 	p.media = NewBox(Column, 0, 0)
 	p.media.AddClass("icon")
-	p.media.SetSizeRequest(40, 40)
-	p.title = NewLabel(TextFace{Font: face, Px: 18}, title, 0)
+	p.media.SetSizeRequest(th.Px(statusPageMedia), th.Px(statusPageMedia))
+	p.title = NewLabel(TextFace{Font: face, Px: th.PxF(statusPageTitlePx)}, title, 0)
 	p.title.AddClass("title")
 	p.title.SetAlignment(render.AlignCenter)
 	p.column.AppendAligned(p.title, false, AlignCenter)
-	p.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
+	p.desc = NewLabel(TextFace{Font: face, Px: th.PxF(statusPageTextPx)}, description, 0)
 	p.desc.AddClass("description")
 	p.desc.SetWrap(true)
 	p.desc.SetAlignment(render.AlignCenter)
 	if description != "" {
 		p.column.AppendAligned(p.desc, false, AlignFill)
 	}
-	p.content = NewBox(Column, 16, 0)
-	p.content.SetPadding(render.Insets{Top: 16})
+	p.content = NewBox(Column, th.Px(16), 0)
+	p.content.SetPadding(render.Insets{Top: th.Px(16)})
 	p.column.Append(NewSpacer(0, 0), true)
 	if iconName != "" {
-		p.SetIcon(NewThemeIcon(iconName, 24))
+		p.SetIcon(NewThemeIcon(iconName, th.Px(statusPageIcon)))
 	}
-	p.initComposite(p, NewClamp(statusPageWidth, p.column))
+	p.initComposite(p, NewClamp(th.Px(statusPageWidth), p.column))
 	p.boxed = true
 	return p
 }
@@ -308,11 +317,11 @@ func NewBanner(tf TextFace, title, buttonLabel string) *Banner {
 	face = requireFace("widget.NewBanner", face)
 	b := &Banner{}
 	b.title = NewLabel(TextFace{Font: face, Px: sizePx}, title, 0)
-	row := NewBox(Row, 12, 6)
+	row := NewBox(Row, atScale(12), atScale(6))
 	row.Append(NewSpacer(0, 0), true)
 	row.AppendAligned(b.title, false, AlignCenter)
 	if buttonLabel != "" {
-		b.button = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, buttonLabel, 0), 6, 4)
+		b.button = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, buttonLabel, 0), atScale(6), atScale(4))
 		b.button.OnClick = func() {
 			if b.OnButton != nil {
 				b.OnButton()
@@ -439,19 +448,19 @@ type SplitButton struct {
 // ButtonContent).
 func NewSplitButton(content Widget, sizePx float64) *SplitButton {
 	s := &SplitButton{}
-	s.main = NewButton(content, 6, 4)
+	s.main = NewButton(content, atScale(6), atScale(4))
 	s.main.OnClick = func() {
 		if s.OnClick != nil {
 			s.OnClick()
 		}
 	}
-	s.arrow = NewButton(NewSymbol(SymbolChevronDown, int(sizePx)), 4, 4)
+	s.arrow = NewButton(NewSymbol(SymbolChevronDown, int(sizePx)), atScale(4), atScale(4))
 	s.arrow.OnClick = func() {
 		if s.OnMenu != nil {
 			s.OnMenu(s.arrow)
 		}
 	}
-	row := NewBox(Row, 1, 0)
+	row := NewBox(Row, atScale(1), 0)
 	row.AppendAligned(s.main, false, AlignFill)
 	row.AppendAligned(s.arrow, false, AlignFill)
 	s.initComposite(s, row)

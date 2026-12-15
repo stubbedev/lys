@@ -56,7 +56,7 @@ func (b *ColorButton) open() {
 		}
 	}
 	p.OnEdited = b.Choose
-	b.close = OpenPopover(b, b, p, PopoverOptions{Gap: PopoverGap, OnClosed: func() { b.close = nil }})
+	b.close = OpenPopover(b, b, p, PopoverOptions{Gap: PopoverGap(), OnClosed: func() { b.close = nil }})
 }
 
 // Color returns the shown color.
@@ -107,10 +107,14 @@ type FontButton struct {
 	OnFontSet func(f FontChoice)
 }
 
+// fontButtonPad is a font button's padding at scale 1.
+const fontButtonPad = 6
+
 // NewFontButton returns a button naming initial, its label in tf.
 func NewFontButton(tf TextFace, initial FontChoice) *FontButton {
 	label := NewLabel(tf, initial.String(), 0)
-	b := &FontButton{Button: *NewButton(label, 6, 6), label: label, choice: initial}
+	pad := atScale(fontButtonPad)
+	b := &FontButton{Button: *NewButton(label, pad, pad), label: label, choice: initial}
 	b.SetElement("fontbutton")
 	b.OnClick = func() {
 		if b.OnOpen != nil {

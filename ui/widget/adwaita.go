@@ -55,6 +55,9 @@ func installTheme(p *PreparedTheme) {
 	switch next := environ(); {
 	case prev.dark != next.dark:
 		bumpStyleGen("theme polarity")
+	case prev.theme.ScaleFactor() != next.theme.ScaleFactor():
+		scaleGen.Add(1)
+		bumpStyleGen("interface scale")
 	case prev.system != next.system:
 		oweVars(style.SystemColorsVar)
 	}

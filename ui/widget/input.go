@@ -368,9 +368,13 @@ type ScrollEnder interface {
 	ScrollEnd()
 }
 
-// scrollStepPx is one wheel step in pixels, the factor every built-in
-// ScrollHandler applies to ScrollBy's steps.
+// scrollStepPx is one wheel step in pixels at scale 1.
 const scrollStepPx = 40
+
+// scrollStep is one wheel step in pixels at the theme's interface
+// scale, the factor every built-in ScrollHandler applies to ScrollBy's
+// steps.
+func scrollStep() int { return atScale(scrollStepPx) }
 
 // AxisPixels routes exact scroll deltas like Axis routes steps: to the
 // nearest scrolling widget under the pointer, which takes the pixels
@@ -451,9 +455,10 @@ func (r *Router) pixelSteps(dx, dy float64) [2]int {
 	r.pxRemainder[0] += dx
 	r.pxRemainder[1] += dy
 	var out [2]int
+	step := scrollStep()
 	for i := range out {
-		out[i] = int(r.pxRemainder[i] / scrollStepPx)
-		r.pxRemainder[i] -= float64(out[i] * scrollStepPx)
+		out[i] = int(r.pxRemainder[i] / float64(step))
+		r.pxRemainder[i] -= float64(out[i] * step)
 	}
 	return out
 }

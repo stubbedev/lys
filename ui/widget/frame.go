@@ -6,11 +6,15 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-// frameRadius and framePad are the Adwaita frame outline's corner and
-// inner padding.
+// frameRadius, framePad and frameRing are the Adwaita frame outline's
+// corner, inner padding and border width, frameGap the gap under the
+// label and frameTextPx the label's size, at scale 1.
 const (
 	frameRadius = 8
 	framePad    = 8
+	frameRing   = 1
+	frameGap    = 6
+	frameTextPx = 14
 )
 
 // Frame is a labeled outline around a child (GTK Frame): the optional
@@ -33,13 +37,14 @@ type frameBorder struct{ composite }
 // the label painted with face.
 func NewFrame(face render.Font, label string, child Widget) *Frame {
 	face = requireFace("widget.NewFrame", face)
-	f := &Frame{column: NewBox(Column, 6, 0), inner: NewBox(Column, 0, framePad)}
-	f.label = NewLabel(TextFace{Font: face, Px: 14}, label, 0)
+	th := lengths()
+	f := &Frame{column: NewBox(Column, th.Px(frameGap), 0), inner: NewBox(Column, 0, th.Px(framePad))}
+	f.label = NewLabel(TextFace{Font: face, Px: th.PxF(frameTextPx)}, label, 0)
 	f.label.AddClass(css.Heading)
 	f.border = &frameBorder{}
 	f.border.SetElement("border")
 	f.border.initComposite(f.border, f.inner)
-	f.border.surface, f.border.surfaceRadius, f.border.surfaceRing = surfaceNone, frameRadius, 1
+	f.border.surface, f.border.surfaceRadius, f.border.surfaceRing = surfaceNone, th.Px(frameRadius), th.Px(frameRing)
 	f.SetChild(child)
 	f.SetLabel(label)
 	f.initComposite(f, f.column)

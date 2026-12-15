@@ -161,11 +161,13 @@ type List struct {
 	DragContent func(rows []int) *DragContent
 }
 
-// Edge bands that engage auto-scroll during a drag, and the time one
-// rubber-band auto-scroll step takes per row.
+// Edge bands that engage auto-scroll during a drag at scale 1, the
+// time one rubber-band auto-scroll step takes per row, and a list's
+// natural width without a cell width at scale 1.
 const (
 	listEdgeScroll = 24
 	listScrollStep = 90 * time.Millisecond
+	listNaturalW   = 120
 )
 
 // listModel erases the model's type parameter; the List only needs
@@ -550,7 +552,7 @@ func (l *List) Measure(axis Axis, forSize int) Sizes {
 	}
 	v := l.style(l)
 	return l.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, func(axis Axis, forSize int) Sizes {
-		w := 120
+		w := atScale(listNaturalW)
 		if l.cellW > 0 {
 			w = l.cellW
 		}
@@ -707,10 +709,10 @@ func (l *List) Paint(cv *render.Canvas) {
 	for _, r := range l.realized() {
 		PaintChild(cv, r)
 		if l.cursorRinged(r.idx) {
-			r.ring(cv, 1)
+			r.ring(cv, th.Px(cursorRingW))
 		}
 		if r.idx == l.dropRow {
-			r.ring(cv, dropRingW)
+			r.ring(cv, th.Px(dropRingW))
 		}
 	}
 	l.noteEscapes(cv, l.view, prev, deferred)
@@ -724,8 +726,12 @@ func (r *listRow) ring(cv *render.Canvas, w int) {
 }
 
 // dropRingW is the width of the ring around the item a drag would drop
-// into, GTK's :drop(active) outline.
-const dropRingW = 2
+// into, GTK's :drop(active) outline, and cursorRingW of the ring around
+// the keyboard cursor's row, at scale 1.
+const (
+	dropRingW   = 2
+	cursorRingW = 1
+)
 
 // SetDropRow rings item i as the one a drag hovering the list would
 // drop into, the way GTK marks a drop target; -1 rings none. Reset
@@ -751,14 +757,14 @@ func (l *List) invalidateRing(i int) {
 func (l *List) DropRow() int { return l.dropRow }
 
 // cardListPad is a card-framed list's (listview.card) padding inside
-// its 1px card border.
+// its 1px card border, at scale 1.
 const cardListPad = 6
 
 // CardListRowInset is the start padding a row of a card-framed list
-// gives its text: past the card's border and padding it starts where
-// an entry's text does, so a list under a search field reads in line
-// with the field's text.
-const CardListRowInset = entryPadX - cardListPad - 1
+// gives its text at the theme's interface scale: past the card's
+// border and padding it starts where an entry's text does, so a list
+// under a search field reads in line with the field's text.
+func CardListRowInset() int { return atScale(entryPadX - cardListPad - 1) }
 
 // rowFill is the theme's band tint behind a hovered or selected row,
 // the fallback under a stylesheet's `row:hover` / `row:selected`
@@ -774,6 +780,10 @@ func (l *List) rowFill(i int) render.Color {
 	}
 	return 0
 }
+
+// selectedRadius rounds a selected item's tint (a list box row, a flow
+// box child) where no stylesheet names a radius, at scale 1.
+const selectedRadius = 6
 
 // selectedTint is the theme's translucent accent behind a selected
 // item (a list row, a flow box child) where no stylesheet names one.
@@ -996,11 +1006,11 @@ func (l *List) updateAutoScroll() {
 		l.stopAutoScroll()
 		return
 	}
-	dir := 0
+	dir, edge := 0, atScale(listEdgeScroll)
 	switch {
-	case l.dragPoint.Y < l.view.Y+listEdgeScroll:
+	case l.dragPoint.Y < l.view.Y+edge:
 		dir = -1
-	case l.dragPoint.Y >= l.view.Y+l.view.H-listEdgeScroll:
+	case l.dragPoint.Y >= l.view.Y+l.view.H-edge:
 		dir = 1
 	}
 	row := l.pitch()
@@ -1054,7 +1064,7 @@ func (l *List) ScrollBy(dx, dy int) {
 		return
 	}
 	l.kin.stop()
-	l.setOffset(l.offY + dy*scrollStepPx)
+	l.setOffset(l.offY + dy*scrollStep())
 }
 
 // ClickAt applies a press-and-release on the list itself: a row hit

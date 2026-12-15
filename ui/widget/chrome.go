@@ -74,18 +74,19 @@ type HeaderBar struct {
 func NewHeaderBar(tf TextFace) *HeaderBar {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewHeaderBar", face)
+	th := lengths()
 	h := &HeaderBar{face: face, sizePx: sizePx}
 	h.title = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
-	h.sub = NewLabel(TextFace{Font: face, Px: sizePx - 3}, "", 0)
+	h.sub = NewLabel(TextFace{Font: face, Px: sizePx - th.PxF(subtitleStep)}, "", 0)
 	h.sub.AddClass(css.DimLabel)
 	h.title.SetElement("title")
 	h.sub.SetElement("subtitle")
-	h.center = NewBox(Column, 1, 0)
+	h.center = NewBox(Column, th.Px(1), 0)
 	h.center.Append(h.title, false)
 	h.center.Append(h.sub, false)
-	h.initPacks(h, 6)
+	h.initPacks(h, th.Px(6))
 	h.controlSlot = NewBox(Row, 0, 0)
-	h.row = NewBox(Row, 8, 6)
+	h.row = NewBox(Row, th.Px(8), th.Px(6))
 	h.row.Append(h.start, false)
 	h.row.Append(NewSpacer(0, 0), true)
 	h.row.AppendAligned(h.center, false, AlignCenter)
@@ -94,7 +95,7 @@ func NewHeaderBar(tf TextFace) *HeaderBar {
 	h.row.AppendAligned(h.controlSlot, false, AlignCenter)
 	h.initComposite(h, h.row)
 	h.SetHExpand(true)
-	h.minHeight = int(sizePx) + 22
+	h.minHeight = int(sizePx) + th.Px(22)
 	h.surface = surfaceFill
 	return h
 }
@@ -179,7 +180,7 @@ func NewWindowControls(tf TextFace) *WindowControls {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewWindowControls", face)
 	c := &WindowControls{face: face, sizePx: sizePx}
-	c.row = NewBox(Row, 4, 0)
+	c.row = NewBox(Row, atScale(4), 0)
 	c.initComposite(c, c.row)
 	return c
 }
@@ -217,7 +218,7 @@ func (c *WindowControls) toggle(slot **Button, glyph SymbolKind, hook *func(), o
 		c.InvalidateLayout()
 		return
 	}
-	btn := NewButton(NewSymbol(glyph, int(c.sizePx)), 6, 3)
+	btn := NewButton(NewSymbol(glyph, int(c.sizePx)), atScale(6), atScale(3))
 	btn.OnClick = func() {
 		if *hook != nil {
 			(*hook)()
@@ -260,8 +261,8 @@ type ActionBar struct {
 // NewActionBar returns an empty bottom bar.
 func NewActionBar() *ActionBar {
 	a := &ActionBar{}
-	a.initPacks(a, 6)
-	row := NewBox(Row, 8, 6)
+	a.initPacks(a, atScale(6))
+	row := NewBox(Row, atScale(8), atScale(6))
 	row.Append(a.start, false)
 	row.Append(NewSpacer(0, 0), true)
 	row.Append(a.end, false)

@@ -24,11 +24,23 @@ const (
 )
 
 // fieldResponsiveMin is where a responsive field turns horizontal: a
-// 448px container.
+// 448px container at scale 1.
 const fieldResponsiveMin = 448
 
-// fieldTextSize is the label and help text size.
-const fieldTextSize = 14
+// fieldTextSize is the label and help text size, fieldGap the gap
+// between a field's label and its content and fieldContentGap within
+// the content, fieldSetGap the gap under a set's legend, fieldLegendPx
+// the legend's text size and fieldSetPad the room above the set's
+// fields, and fieldGroupGap the gap between fields, at scale 1.
+const (
+	fieldTextSize   = 14
+	fieldGap        = 12
+	fieldContentGap = 6
+	fieldSetGap     = 8
+	fieldLegendPx   = 16
+	fieldSetPad     = 16
+	fieldGroupGap   = 28
+)
 
 // Field is a labeled form control: a label, the
 // control, an optional description and an error message, which turns
@@ -59,17 +71,19 @@ type Field struct {
 // NewField returns a vertical field labeled label around control.
 func NewField(face render.Font, label string, control Widget) *Field {
 	face = requireFace("widget.NewField", face)
-	f := &Field{box: NewBox(Column, 12, 0), content: NewBox(Column, 6, 0), control: control}
-	f.title = NewLabel(TextFace{Font: face, Px: fieldTextSize}, label, 0)
+	th := lengths()
+	text := TextFace{Font: face, Px: th.PxF(fieldTextSize)}
+	f := &Field{box: NewBox(Column, th.Px(fieldGap), 0), content: NewBox(Column, th.Px(fieldContentGap), 0), control: control}
+	f.title = NewLabel(text, label, 0)
 	f.title.AddClass("title")
 	f.title.SetWrap(true)
-	f.desc = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
+	f.desc = NewLabel(text, "", 0)
 	f.desc.AddClass("description")
 	f.desc.SetWrap(true)
-	f.err = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
+	f.err = NewLabel(text, "", 0)
 	f.err.AddClass(css.Error)
 	f.err.SetWrap(true)
-	f.bps.add(Breakpoint{Min: fieldResponsiveMin, Apply: func() { f.setWide(true) }, Unapply: func() { f.setWide(false) }})
+	f.bps.add(Breakpoint{Min: th.Px(fieldResponsiveMin), Apply: func() { f.setWide(true) }, Unapply: func() { f.setWide(false) }})
 	f.initComposite(f, f.box)
 	f.SetHExpand(true)
 	f.boxed = true
@@ -202,13 +216,14 @@ type FieldSet struct {
 // NewFieldSet returns an empty set under legend.
 func NewFieldSet(face render.Font, legend string) *FieldSet {
 	face = requireFace("widget.NewFieldSet", face)
-	s := &FieldSet{box: NewBox(Column, 8, 0), fields: NewFieldGroup()}
-	title := NewLabel(TextFace{Font: face, Px: 16}, legend, 0)
+	th := lengths()
+	s := &FieldSet{box: NewBox(Column, th.Px(fieldSetGap), 0), fields: NewFieldGroup()}
+	title := NewLabel(TextFace{Font: face, Px: th.PxF(fieldLegendPx)}, legend, 0)
 	title.AddClass("legend")
-	s.desc = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
+	s.desc = NewLabel(TextFace{Font: face, Px: th.PxF(fieldTextSize)}, "", 0)
 	s.desc.AddClass("description")
 	s.desc.SetWrap(true)
-	s.fields.SetPadding(render.Insets{Top: 16})
+	s.fields.SetPadding(render.Insets{Top: th.Px(fieldSetPad)})
 	s.box.Append(title, false).Append(s.fields, false)
 	s.initComposite(s, s.box)
 	s.SetHExpand(true)
@@ -234,7 +249,7 @@ func (s *FieldSet) Add(w Widget) { s.fields.Append(w, false) }
 // NewFieldGroup returns the column fields stack in, styled as the
 // `fieldgroup` element.
 func NewFieldGroup() *Box {
-	g := NewBox(Column, 28, 0)
+	g := NewBox(Column, atScale(fieldGroupGap), 0)
 	g.SetElement("fieldgroup")
 	return g
 }

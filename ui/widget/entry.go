@@ -260,7 +260,7 @@ func (e *Entry) trailingRect() render.Rect {
 	sz := e.slotSize(e.trailing)
 	in := e.textInsets()
 	return render.Rect{
-		X: e.bounds.X + e.bounds.W - in.Right + entryTrailingGap,
+		X: e.bounds.X + e.bounds.W - in.Right + atScale(entryTrailingGap),
 		Y: e.bounds.Y + (e.bounds.H-sz.H)/2,
 		W: sz.W, H: sz.H,
 	}
@@ -272,7 +272,7 @@ func (e *Entry) trailingWidth() int {
 		return 0
 	}
 	sz := e.slotSize(e.trailing)
-	return sz.W + entryTrailingGap
+	return sz.W + atScale(entryTrailingGap)
 }
 
 // leadingRect is the primary icon's rect: the content height, at the
@@ -304,7 +304,8 @@ func (e *Entry) slotSize(w Widget) Size {
 	return SizeWithin(w, Size{W: math.MaxInt, H: h})
 }
 
-// entryTrailingGap is the space between the text and the trailing icon.
+// entryTrailingGap is the space between the text and the trailing
+// icon at scale 1.
 const entryTrailingGap = 4
 
 // leadingWidth is the text area the leading icon takes from the start.
@@ -313,7 +314,7 @@ func (e *Entry) leadingWidth() int {
 		return 0
 	}
 	sz := e.slotSize(e.leading)
-	return sz.W + entryTrailingGap
+	return sz.W + atScale(entryTrailingGap)
 }
 
 // appendStyleKids is the text node and any icons (styleKids).
@@ -329,13 +330,21 @@ func (e *Entry) appendStyleKids(buf []Widget) []Widget {
 }
 
 // entryPad is an unstyled field's padding, and entryMinHeight its
-// least height: 36px, the text 12px from either side.
+// least height, at scale 1: 36px, the text 12px from either side.
 var entryPad = render.Insets{Top: 4, Right: entryPadX, Bottom: 4, Left: entryPadX}
 
-// entryPadX is an unstyled field's padding at either end.
+// entryPadX is an unstyled field's padding at either end at scale 1.
 const entryPadX = 12
 
 const entryMinHeight = 36
+
+// entryLeastMaxWidth is the narrowest MaxWidth caps a field at, and
+// entryMarkPx the thickness of the composing underline and of the
+// selection band's overhang each way, at scale 1.
+const (
+	entryLeastMaxWidth = 16
+	entryMarkPx        = 2
+)
 
 // textInsets are the text area's insets inside the field's bounds:
 // the field's border and padding (entryPad where unstyled) and the
@@ -343,7 +352,7 @@ const entryMinHeight = 36
 // the ends.
 func (e *Entry) textInsets() render.Insets {
 	v := e.style(e)
-	b, p := borderOf(v), paddingOr(v, entryPad)
+	b, p := borderOf(v), paddingOr(v, lengths().InsetsPx(entryPad))
 	t := boxOf(e.text.style(&e.text), render.Insets{}).outer()
 	in := render.Insets{
 		Top:    b.Top + p.Top + t.Top,
@@ -1044,8 +1053,8 @@ func (e *Entry) panToCaret() {
 	switch {
 	case cx < e.scrollX:
 		e.scrollX = cx
-	case cx > e.scrollX+avail-caretPad:
-		e.scrollX = cx - avail + caretPad
+	case cx > e.scrollX+avail-atScale(caretPad):
+		e.scrollX = cx - avail + atScale(caretPad)
 	}
 	e.clampPanTo(int(sh.Advance()+0.5), avail)
 	key.scrollX = e.scrollX
@@ -1069,17 +1078,21 @@ func (e *Entry) clampPanTo(textW, avail int) {
 		e.scrollX = 0
 		return
 	}
-	e.scrollX = min(max(e.scrollX, 0), max(0, textW+caretPad-avail))
+	e.scrollX = min(max(e.scrollX, 0), max(0, textW+atScale(caretPad)-avail))
 }
 
 // ScrollX returns the horizontal pan: the display-space x of the first
 // on-show pixel.
 func (e *Entry) ScrollX() int { return e.scrollX }
 
-// GTKTextWidth is a GtkEntry's text width without width-chars
-// (GtkText's MIN_TEXT_WIDTH): pass it to SetTextWidth for a field
-// sized the way GTK sizes one.
-const GTKTextWidth = 150
+// gtkTextWidth is a GtkEntry's text width without width-chars
+// (GtkText's MIN_TEXT_WIDTH) at scale 1.
+const gtkTextWidth = 150
+
+// GTKTextWidth is a GtkEntry's text width without width-chars at the
+// theme's interface scale: pass it to SetTextWidth for a field sized
+// the way GTK sizes one.
+func GTKTextWidth() int { return atScale(gtkTextWidth) }
 
 // SetTextWidth fixes the text area's natural width at px, padding
 // aside, the way GtkEntry sizes a field: what is typed pans inside it
@@ -1141,11 +1154,11 @@ func (e *Entry) charsText() (natural, floor int, ok bool) {
 	if e.widthChars == 0 && e.maxWidthChars == 0 {
 		return 0, 0, false
 	}
-	cp := e.charPx()
-	floor = e.widthChars*cp + caretPad
-	natural = GTKTextWidth
+	cp, pad := e.charPx(), atScale(caretPad)
+	floor = e.widthChars*cp + pad
+	natural = GTKTextWidth()
 	if e.maxWidthChars > 0 {
-		natural = e.maxWidthChars*cp + caretPad
+		natural = e.maxWidthChars*cp + pad
 	}
 	return max(natural, floor), floor, true
 }
@@ -1170,7 +1183,7 @@ func (e *Entry) Measure(axis Axis, forSize int) Sizes {
 	if axis == Column {
 		lg := e.font().Shape("lg", e.fontPx())
 		line := max(int(lg.Ascent()+lg.Descent()+0.5), picki(e.text.style(&e.text), style.PropMinHeight, 0))
-		h := max(line+in.Top+in.Bottom, picki(v, style.PropMinHeight, entryMinHeight))
+		h := max(line+in.Top+in.Bottom, picki(v, style.PropMinHeight, atScale(entryMinHeight)))
 		return e.measureStore(axis, forSize, FixedSizes(h+m.Top+m.Bottom+e.completionHeight()))
 	}
 	text := e.displayText()
@@ -1183,7 +1196,7 @@ func (e *Entry) Measure(axis Axis, forSize int) Sizes {
 	case byChars:
 		w += chars
 	case e.widthText != "":
-		w += int(e.font().Shape(e.widthText, e.fontPx()).Advance()+0.5) + caretPad
+		w += int(e.font().Shape(e.widthText, e.fontPx()).Advance()+0.5) + atScale(caretPad)
 	case e.textWidth > 0:
 		w += e.textWidth
 	case text != "":
@@ -1192,11 +1205,11 @@ func (e *Entry) Measure(axis Axis, forSize int) Sizes {
 			// Room for the margin the pan keeps past a trailing
 			// caret, so a field at its natural width shows its text
 			// from the first rune.
-			w += caretPad
+			w += atScale(caretPad)
 		}
 	}
 	if e.MaxWidth > 0 {
-		w = min(w, max(e.MaxWidth, 16))
+		w = min(w, max(e.MaxWidth, atScale(entryLeastMaxWidth)))
 	}
 	floor := picki(v, style.PropMinWidth, 0)
 	req := Sizes{Min: max(in.Left+in.Right+least, floor), Nat: max(w, floor)}
@@ -1305,10 +1318,11 @@ func (e *Entry) Paint(cv *render.Canvas) {
 	if e.composing() {
 		// Accent underline under the composing range.
 		a := t.Accent
+		mark := t.Px(entryMarkPx)
 		for _, band := range sh.AppendCaretBands(e.bands[:0], e.peAt, e.peAt+len(e.peText)) {
 			cv.FillRect(render.Rect{
-				X: lx + int(band[0]+0.5), Y: c.Y + c.H - 2,
-				W: max(int(band[1]+0.5)-int(band[0]+0.5), 2), H: 2,
+				X: lx + int(band[0]+0.5), Y: c.Y + c.H - mark,
+				W: max(int(band[1]+0.5)-int(band[0]+0.5), mark), H: mark,
 			}, render.RGBA(a.R(), a.G(), a.B(), 200))
 		}
 	}
@@ -1331,7 +1345,7 @@ func (e *Entry) placeholderShown() bool {
 }
 
 // placeholderCaretGap is the space between a caret at a field's start
-// edge and the placeholder beside it.
+// edge and the placeholder beside it at scale 1.
 const placeholderCaretGap = 1
 
 // paintPlaceholder draws the placeholder on the text's baseline at the
@@ -1352,7 +1366,7 @@ func (e *Entry) paintPlaceholder(cv *render.Canvas, c render.Rect, enabled bool,
 	ph := e.font().ShapeDir(e.placeholder, e.fontPx(), e.effDir())
 	clear := 0
 	if r, ok := e.caretRect(e.shape(e.displayText())); ok {
-		clear = r.W + placeholderCaretGap
+		clear = r.W + atScale(placeholderCaretGap)
 	}
 	x := c.X + clear
 	if text.RTL(e.placeholder, e.effDir()) {
@@ -1418,11 +1432,12 @@ func (e *Entry) baseline(sh *render.ShapedText, c render.Rect) int {
 }
 
 // bandRect is a selection band's rect: the band's run across the
-// text area, 2px taller each way, within the field.
+// text area, entryMarkPx taller each way, within the field.
 func (e *Entry) bandRect(lx int, band [2]float64, c render.Rect) render.Rect {
+	over := atScale(entryMarkPx)
 	return render.Rect{
-		X: lx + int(band[0]+0.5), Y: c.Y - 2,
-		W: int(band[1]+0.5) - int(band[0]+0.5), H: c.H + 4,
+		X: lx + int(band[0]+0.5), Y: c.Y - over,
+		W: int(band[1]+0.5) - int(band[0]+0.5), H: c.H + 2*over,
 	}.Intersect(e.bounds)
 }
 

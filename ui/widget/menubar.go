@@ -34,7 +34,7 @@ func NewMenuBar(tf TextFace, menus ...MenuBarMenu) *MenuBar {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewMenuBar", face)
 	m := &MenuBar{face: face, sizePx: sizePx, menus: menus}
-	row := NewBox(Row, 4, 0)
+	row := NewBox(Row, atScale(4), 0)
 	for i, menu := range menus {
 		which := i
 		btn := NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, menu.Label, 0), 0, 0)
@@ -71,7 +71,7 @@ func (m *MenuBar) SetFocused(on bool) {
 func (m *MenuBar) fire(i int) {
 	root := m.buttons[i]
 	root.SetState(StateChecked, true)
-	OpenMenu(m, barSpan{bar: m, item: root}, TextFace{Font: m.face, Px: m.sizePx}, m.menus[i].Items, MenuOptions{Gap: PopoverGap, OnClosed: func() { root.SetState(StateChecked, false) }})
+	OpenMenu(m, barSpan{bar: m, item: root}, TextFace{Font: m.face, Px: m.sizePx}, m.menus[i].Items, MenuOptions{Gap: PopoverGap(), OnClosed: func() { root.SetState(StateChecked, false) }})
 }
 
 // barSpan is a menu's anchor: its item's columns across the bar's

@@ -117,9 +117,13 @@ const (
 	PopoverLeft
 )
 
+// popoverGap is the distance a popover or menu keeps from the trigger
+// that opened it at scale 1.
+const popoverGap = 4
+
 // PopoverGap is the distance a popover or menu keeps from the trigger
-// that opened it.
-const PopoverGap = 4
+// that opened it at the theme's interface scale.
+func PopoverGap() int { return atScale(popoverGap) }
 
 // OpenPopover opens content in a popover beside anchor through the
 // host of from's tree, and returns what closes it. The popover's own

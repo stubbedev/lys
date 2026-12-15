@@ -35,11 +35,12 @@ type PreferencesView struct {
 // NewPreferencesView returns an empty preferences view.
 func NewPreferencesView(tf TextFace) *PreferencesView {
 	face, sizePx := tf.Font, tf.Px
-	v := &PreferencesView{face: requireFace("widget.NewPreferencesView", face), sizePx: sizePx, stack: NewStack(), switcher: NewBox(Row, 0, 0), results: NewBox(Column, 4, 12)}
+	th := lengths()
+	v := &PreferencesView{face: requireFace("widget.NewPreferencesView", face), sizePx: sizePx, stack: NewStack(), switcher: NewBox(Row, 0, 0), results: NewBox(Column, th.Px(4), th.Px(prefsPagePad))}
 	v.search = NewSearchEntry(tf, Tr("Search preferences"))
 	v.search.OnSearchChanged = v.filter
-	v.stack.Add("search", NewScroll(NewClamp(600, v.results)))
-	header := NewBox(Column, 6, 6)
+	v.stack.Add("search", NewScroll(NewClamp(th.Px(prefsPageWidth), v.results)))
+	header := NewBox(Column, th.Px(6), th.Px(6))
 	header.Append(v.switcher, false)
 	header.Append(v.search, false)
 	body := NewBox(Column, 0, 0)

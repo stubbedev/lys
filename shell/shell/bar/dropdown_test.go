@@ -500,15 +500,15 @@ func TestPopoverGaps(t *testing.T) {
 	anchor := widget.NewBox(widget.Row, 0, 0)
 	closed := 0
 	tray := trayMenuConfig(anchor, testFont(t), 14, nil, func() { closed++ })
-	if tray.Gap != widget.PopoverGap || tray.Anchor != widget.Boundser(anchor) {
-		t.Errorf("tray menu gap %d, want %d from its button", tray.Gap, widget.PopoverGap)
+	if tray.Gap != widget.PopoverGap() || tray.Anchor != widget.Boundser(anchor) {
+		t.Errorf("tray menu gap %d, want %d from its button", tray.Gap, widget.PopoverGap())
 	}
 	tray.OnClosed()
 	if closed != 1 {
 		t.Error("the tray menu's OnClosed is not the one given")
 	}
-	if pc := dropdownPopover(config.Defaults(), anchor, anchor, widget.Size{H: 1000}); pc.Gap != widget.PopoverGap {
-		t.Errorf("dropdown gap %d, want %d from its button", pc.Gap, widget.PopoverGap)
+	if pc := dropdownPopover(config.Defaults(), anchor, anchor, widget.Size{H: 1000}); pc.Gap != widget.PopoverGap() {
+		t.Errorf("dropdown gap %d, want %d from its button", pc.Gap, widget.PopoverGap())
 	}
 }
 

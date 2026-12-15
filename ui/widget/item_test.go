@@ -412,8 +412,8 @@ func TestItemColumnFloorsAndFollowsItsGroup(t *testing.T) {
 	alone := NewItem(face, "Device", "")
 	alone.SetControl(empty, ItemControlColumn)
 	layOutItems(alone, 600)
-	if w := empty.Bounds().W; w != ItemColumnWidth {
-		t.Errorf("a lone empty dropdown is %dpx wide, want the column's %d", w, ItemColumnWidth)
+	if w := empty.Bounds().W; w != ItemColumnWidth() {
+		t.Errorf("a lone empty dropdown is %dpx wide, want the column's %d", w, ItemColumnWidth())
 	}
 	small := NewDropdown(TextFace{Font: face, Px: 14}, nil, 0)
 	big := NewDropdown(TextFace{Font: face, Px: 14}, []string{"A choice far wider than the narrowest column is"}, 0)
@@ -424,13 +424,13 @@ func TestItemColumnFloorsAndFollowsItsGroup(t *testing.T) {
 	g.Append(a)
 	g.Append(b)
 	layOutItems(g, 900)
-	if small.Bounds().W != big.Bounds().W || small.Bounds().W <= ItemColumnWidth {
+	if small.Bounds().W != big.Bounds().W || small.Bounds().W <= ItemColumnWidth() {
 		t.Fatalf("widths %d and %d, want both the wide dropdown's", small.Bounds().W, big.Bounds().W)
 	}
 	g.Remove(b)
 	layOutItems(g, 900)
-	if w := small.Bounds().W; w != ItemColumnWidth {
-		t.Errorf("after the wide row left, the column is %dpx, want %d", w, ItemColumnWidth)
+	if w := small.Bounds().W; w != ItemColumnWidth() {
+		t.Errorf("after the wide row left, the column is %dpx, want %d", w, ItemColumnWidth())
 	}
 }
 

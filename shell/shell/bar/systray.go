@@ -1129,7 +1129,7 @@ func trayMenuConfig(anchor widget.Boundser, font render.Font, px float64, rows [
 		Face:     font,
 		SizePx:   px,
 		Items:    rows,
-		Gap:      widget.PopoverGap,
+		Gap:      widget.PopoverGap(),
 		OnClosed: onClosed,
 	}
 }

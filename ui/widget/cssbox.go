@@ -154,9 +154,9 @@ func paintOutline(cv *render.Canvas, v *style.Values, border render.Rect, radii 
 	cv.RoundedBorder(r, outer, render.UniformInsets(w), outlineColor(v))
 }
 
-// FocusRingWidth is the width of the keyboard focus ring: the window's
-// ring around the focused widget, and an outline-style: auto outline
-// that declares no width of its own.
+// FocusRingWidth is the width of the keyboard focus ring at scale 1:
+// the window's ring around the focused widget, and an outline-style:
+// auto outline that declares no width of its own.
 const FocusRingWidth = 3
 
 // focusRingAlpha is the opacity of the focus ring over the theme's
@@ -192,7 +192,7 @@ func FocusRingRect(w Widget) render.Rect {
 	if b.W <= 0 || b.H <= 0 {
 		return render.Rect{}
 	}
-	return render.UniformInsets(FocusRingWidth).Grow(b)
+	return render.UniformInsets(atScale(FocusRingWidth)).Grow(b)
 }
 
 // CornerRadii is w's border-box corner rounding as its stylesheet sets
@@ -287,12 +287,13 @@ func PaintFocusRing(cv *render.Canvas, w Widget) {
 	if r.Empty() {
 		return
 	}
-	radii := CornerRadii(w)
+	th := Current()
+	radii, ring := CornerRadii(w), th.Px(FocusRingWidth)
 	outer := render.Corners{
-		TopLeft: radii.TopLeft + FocusRingWidth, TopRight: radii.TopRight + FocusRingWidth,
-		BottomRight: radii.BottomRight + FocusRingWidth, BottomLeft: radii.BottomLeft + FocusRingWidth,
+		TopLeft: radii.TopLeft + ring, TopRight: radii.TopRight + ring,
+		BottomRight: radii.BottomRight + ring, BottomLeft: radii.BottomLeft + ring,
 	}
-	cv.RoundedBorder(r, outer, render.UniformInsets(FocusRingWidth), scaleAlpha(Current().RingColor(), focusRingAlpha))
+	cv.RoundedBorder(r, outer, render.UniformInsets(ring), scaleAlpha(th.RingColor(), focusRingAlpha))
 }
 
 // outlineWidth is the used outline width: zero without a visible
@@ -300,7 +301,7 @@ func PaintFocusRing(cv *render.Canvas, w Widget) {
 func outlineWidth(v *style.Values) int {
 	w := v.EffOutline()
 	if w == 0 && v.OutlineStyle == style.BorderAuto {
-		return FocusRingWidth
+		return atScale(FocusRingWidth)
 	}
 	return w
 }

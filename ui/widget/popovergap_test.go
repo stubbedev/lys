@@ -4,7 +4,7 @@ import "testing"
 
 // A widget's popover sat flush against its trigger, its border on the
 // trigger's: the combobox, the date picker, the dropdown, the hover
-// card and the navigation menu keep PopoverGap from what opened them
+// card and the navigation menu keep PopoverGap() from what opened them
 // (#281, #294).
 func TestWidgetPopoversKeepTheirGap(t *testing.T) {
 	combobox, comboboxHost := newTestCombobox(t)
@@ -23,13 +23,13 @@ func TestWidgetPopoversKeepTheirGap(t *testing.T) {
 		name string
 		host *fakeSurfaceHost
 	}{{"combobox", comboboxHost}, {"date picker", pickerHost}, {"dropdown", dropdownHost}, {"hover card", cardHost}, {"navigation menu", navHost}} {
-		if len(opened.host.opts) != 1 || opened.host.opts[0].Gap != PopoverGap {
-			t.Errorf("the %s's popover options %+v, want one popover %dpx from its trigger", opened.name, opened.host.opts, PopoverGap)
+		if len(opened.host.opts) != 1 || opened.host.opts[0].Gap != PopoverGap() {
+			t.Errorf("the %s's popover options %+v, want one popover %dpx from its trigger", opened.name, opened.host.opts, PopoverGap())
 		}
 	}
 }
 
-// A menu opened from a trigger keeps PopoverGap from it, as a popover
+// A menu opened from a trigger keeps PopoverGap() from it, as a popover
 // does; a context menu opens at the pointer itself, with none. A
 // menubar's menu keeps the gap from the bar's edge under its root: from
 // the root, inside the bar's padding, it overlapped the bar (#294).
@@ -41,8 +41,8 @@ func TestMenusKeepTheirGapFromATrigger(t *testing.T) {
 	SetSurfaceHost(bar, barHost)
 	arrangeTree(t, bar, 400, 60)
 	bar.buttons[1].OnClick()
-	if len(barHost.menuOpts) != 1 || barHost.menuOpts[0].Gap != PopoverGap {
-		t.Fatalf("the menubar's menu options %+v, want one menu %dpx from its root", barHost.menuOpts, PopoverGap)
+	if len(barHost.menuOpts) != 1 || barHost.menuOpts[0].Gap != PopoverGap() {
+		t.Fatalf("the menubar's menu options %+v, want one menu %dpx from its root", barHost.menuOpts, PopoverGap())
 	}
 	if w := AnchorWidget(barHost.menuAnchorers[0]); w != Widget(bar.buttons[1]) {
 		t.Errorf("the menu styles under %v, want its root", w)

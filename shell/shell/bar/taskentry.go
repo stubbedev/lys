@@ -94,7 +94,7 @@ func openTaskMenu(ctx ModuleContext, host app.Host, anchor widget.Boundser, item
 		return
 	}
 	font, px := dropdownFont(ctx)
-	if _, err := ctx.App.OpenMenuPopover(host, app.MenuPopoverConfig{Anchor: anchor, Face: font, SizePx: px, Items: items, Gap: widget.PopoverGap}); err != nil {
+	if _, err := ctx.App.OpenMenuPopover(host, app.MenuPopoverConfig{Anchor: anchor, Face: font, SizePx: px, Items: items, Gap: widget.PopoverGap()}); err != nil {
 		log.Printf("task menu: %v", err)
 	}
 }

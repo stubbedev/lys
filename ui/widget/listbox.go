@@ -439,6 +439,13 @@ func (l *ListBox) Arrange(r render.Rect) {
 	l.revealArranged(l.item)
 }
 
+// listBoxSeparatorInset is how far a row separator stays clear of the
+// box's sides and listBoxSeparatorW its thickness, at scale 1.
+const (
+	listBoxSeparatorInset = 8
+	listBoxSeparatorW     = 1
+)
+
 // Paint draws the box background, the row separators, and the
 // visible rows in order.
 func (l *ListBox) Paint(cv *render.Canvas) {
@@ -452,7 +459,8 @@ func (l *ListBox) Paint(cv *render.Canvas) {
 		}
 		if prev && (r.header == nil || !IsVisible(r.header)) {
 			b := r.bounds
-			cv.FillRect(render.Rect{X: b.X + 8, Y: b.Y, W: b.W - 16, H: 1}, th.Border)
+			in := th.Px(listBoxSeparatorInset)
+			cv.FillRect(render.Rect{X: b.X + in, Y: b.Y, W: b.W - 2*in, H: th.Px(listBoxSeparatorW)}, th.Border)
 		}
 		prev = true
 		PaintChild(cv, r)
@@ -576,7 +584,7 @@ func (r *ListBoxRow) Arrange(rct render.Rect) {
 func (r *ListBoxRow) Paint(cv *render.Canvas) {
 	v := r.style(r)
 	if r.HasState(StateSelected) && !v.Declares(style.PropBackgroundColor) {
-		cv.RoundedRect(r.bounds, radiusOr(v, 6).TopLeft, selectedTint())
+		cv.RoundedRect(r.bounds, radiusOr(v, atScale(selectedRadius)).TopLeft, selectedTint())
 	}
 	paintCSSBox(cv, v, r.bounds)
 	if r.headH > 0 {

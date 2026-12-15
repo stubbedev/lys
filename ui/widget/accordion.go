@@ -120,18 +120,27 @@ func (a *Accordion) NavigateFocus(target Widget, k KeyAction) Widget {
 	return MoveFocusAmong(triggers, target, move)
 }
 
+// accordionTextPx is an item's title size, accordionChevronPx its
+// chevron's side and accordionGap the gap between them, at scale 1.
+const (
+	accordionTextPx    = 14
+	accordionChevronPx = 16
+	accordionGap       = 16
+)
+
 // NewAccordionItem returns a closed item titled title over content,
 // for Accordion.Append.
 func NewAccordionItem(face render.Font, title string, content Widget) *AccordionItem {
 	face = requireFace("widget.NewAccordionItem", face)
+	th := lengths()
 	it := &AccordionItem{column: NewBox(Column, 0, 0)}
 	it.AddClass("item")
-	it.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
+	it.title = NewLabel(TextFace{Font: face, Px: th.PxF(accordionTextPx)}, title, 0)
 	it.title.AddClass("title")
 	chevron := NewBox(Column, 0, 0)
 	chevron.AddClass("chevron")
-	chevron.Append(NewSymbol(SymbolChevronDown, Current().Px(16)), true)
-	it.row = NewBox(Row, 16, 0)
+	chevron.Append(NewSymbol(SymbolChevronDown, th.Px(accordionChevronPx)), true)
+	it.row = NewBox(Row, th.Px(accordionGap), 0)
 	it.row.AppendAligned(it.title, true, AlignCenter)
 	it.row.AppendAligned(chevron, false, AlignCenter)
 	it.trigger = NewButton(it.row, 0, 0)

@@ -96,7 +96,7 @@ func (s *Switch) Toggle() {
 	s.SetOn(!s.on)
 }
 
-// Measure wants the 32x18 pill, floored by the stylesheet's min size,
+// Measure wants the pill, floored by the stylesheet's min size,
 // inside its CSS box.
 func (s *Switch) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := s.measureHit(axis, forSize); ok {
@@ -108,13 +108,22 @@ func (s *Switch) Measure(axis Axis, forSize int) Sizes {
 	}))
 }
 
-// pill is the track's content size: the 32x18 pill, or none under the
-// stylesheet's min size, which then floors it.
+// switchPillW and switchPillH are the unstyled track's content size,
+// and switchKnobInset the unstyled knob's margins, at scale 1.
+const (
+	switchPillW     = 32
+	switchPillH     = 18
+	switchKnobInset = 1
+)
+
+// pill is the track's content size: the 32x18 pill at the theme's
+// scale, or none under the stylesheet's min size, which then floors it.
 func (s *Switch) pill(v *style.Values) Size {
 	if v.HasAny(style.PropMinWidth, style.PropMinHeight) {
 		return Size{}
 	}
-	return Size{W: 32, H: 18}
+	th := lengths()
+	return Size{W: th.Px(switchPillW), H: th.Px(switchPillH)}
 }
 
 // Arrange keeps the border box inside the margins, at the track's
@@ -149,7 +158,7 @@ func (s *Switch) placeKnob() {
 	v := s.style(s)
 	content := boxOf(v, render.Insets{}).padding.Shrink(borderOf(v).Shrink(s.bounds))
 	kv := s.knob.style(&s.knob)
-	m := render.UniformInsets(1)
+	m := render.UniformInsets(atScale(switchKnobInset))
 	if kv.HasAny(style.PropMarginTop, style.PropMarginRight, style.PropMarginBottom, style.PropMarginLeft) {
 		m = marginOf(kv)
 	}
@@ -331,7 +340,8 @@ func (c *CheckButton) Inconsistent() bool { return c.HasState(StateIndeterminate
 // 20x20 unstyled.
 func (c *CheckButton) indicatorSize() Size {
 	kv := c.check.style(&c.check)
-	return Size{W: picki(kv, style.PropMinWidth, 16), H: picki(kv, style.PropMinHeight, 16)}
+	side := atScale(checkSize)
+	return Size{W: picki(kv, style.PropMinWidth, side), H: picki(kv, style.PropMinHeight, side)}
 }
 
 // Measure sizes the indicator and the child after it, inside the
@@ -374,8 +384,18 @@ func (c *CheckButton) Arrange(r render.Rect) {
 	arrangeChild(c.child, render.Rect{X: content.X + ind.W, Y: content.Y, W: content.W - ind.W, H: content.H})
 }
 
-// checkRing is the unstyled indicator's border width.
-const checkRing = 2
+// checkSize is the unstyled indicator's side, checkRing its border
+// width, checkRadius its rounding, checkDotMin the least radio dot and
+// checkMarkMin the least themed mark and checkStrokeMin the least
+// stroke of a painted one, at scale 1.
+const (
+	checkSize      = 16
+	checkRing      = 2
+	checkRadius    = 4
+	checkDotMin    = 2
+	checkMarkMin   = 8
+	checkStrokeMin = 2
+)
 
 // Paint draws the indicator through the check node: the box layers
 // (background, border, radius) it resolves, the tick or minus bar in
@@ -405,12 +425,12 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 	} else {
 		fill = t.Bg
 	}
-	ring := ringOr(kv, checkRing)
+	ring := ringOr(kv, t.Px(checkRing))
 	cols := borderColors(kv)
 	if !kv.HasAny(style.PropBorderTopWidth, style.PropBorderRightWidth, style.PropBorderBottomWidth, style.PropBorderLeftWidth) && !IsEnabled(c) {
 		cols = [4]render.Color{t.DisabledText(), t.DisabledText(), t.DisabledText(), t.DisabledText()}
 	}
-	radii := radiusOr(kv, 4)
+	radii := radiusOr(kv, t.Px(checkRadius))
 	if c.group != nil {
 		radii = radiusOr(kv, box.W/2)
 	}
@@ -429,7 +449,7 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 		c.drawThemedMark(cv, src, box, tint)
 	} else if c.group != nil && c.checked {
 		// The radio's mark: a dot half the indicator.
-		d := max(box.W/2, 2)
+		d := max(box.W/2, t.Px(checkDotMin))
 		cv.RoundedRect(render.Rect{X: box.X + (box.W-d)/2, Y: box.Y + (box.H-d)/2, W: d, H: d}, d/2, tick)
 	} else if c.checked || c.Inconsistent() {
 		drawCheckMark(cv, box, c.Inconsistent(), tick)
@@ -444,7 +464,8 @@ func (c *CheckButton) Paint(cv *render.Canvas) {
 // in the indicator, re-tinted when the color moved on.
 func (c *CheckButton) drawThemedMark(cv *render.Canvas, name string, box render.Rect, tint render.Color) {
 	if c.mark == nil || c.markName != name || c.markTint != tint {
-		size := max(8, min(box.W, box.H)-2*checkRing)
+		th := Current()
+		size := max(th.Px(checkMarkMin), min(box.W, box.H)-2*th.Px(checkRing))
 		c.mark = NewThemeIcon(name, size)
 		c.mark.SetTint(tint)
 		c.markName, c.markTint = name, tint
@@ -459,7 +480,7 @@ func (c *CheckButton) drawThemedMark(cv *render.Canvas, name string, box render.
 // the minus bar when indeterminate.
 func drawCheckMark(cv *render.Canvas, box render.Rect, minus bool, col render.Color) {
 	bw, bh := float64(box.W), float64(box.H)
-	stroke := max(2, box.W/7)
+	stroke := max(atScale(checkStrokeMin), box.W/7)
 	if minus {
 		y := box.Y + box.H/2
 		cv.Line(box.X+int(0.26*bw), y, box.X+int(0.74*bw), y, stroke, col)

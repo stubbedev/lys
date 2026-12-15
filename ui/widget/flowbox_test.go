@@ -194,7 +194,7 @@ func TestFlowBoxWrapsInATightRow(t *testing.T) {
 	}
 	face := entryFace(t)
 	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
-	e.SetTextWidth(GTKTextWidth)
+	e.SetTextWidth(GTKTextWidth())
 	row2 := NewBox(Row, 0, 0)
 	row2.Append(e, false)
 	SizeWithin(row2, Size{W: 100, H: 100})

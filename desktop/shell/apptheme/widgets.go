@@ -15,18 +15,20 @@ import (
 // shell's stylesheet: the palette's own slots where lys-ui has one, the
 // design tokens where the shell derives the role (hover and pressed
 // fills, elevated surfaces, borders), the status colors, the global
-// rounding at the global scale, and the animation switch. What the
-// palette does not cover (chart series, shadows) comes from lys-ui's
-// dark or light theme, whichever the background is.
+// rounding, the interface scale (styling.scale), which sizes every
+// lys-ui length, and the animation switch. What the palette does not
+// cover (chart series, shadows) comes from lys-ui's dark or light
+// theme, whichever the background is.
 func WidgetTheme(p *styling.Palette, cfg *config.Config) *widget.Theme {
 	token := func(t config.CssToken) widget.Color {
 		c, _ := p.Token(t)
 		return c
 	}
-	t := widget.DarkTheme()
+	base := widget.DarkTheme()
 	if isLight(p.Bg) {
-		t = widget.LightTheme()
+		base = widget.LightTheme()
 	}
+	t := base.WithScale(float64(cfg.Styling.Scale))
 	t.Bg = p.Bg
 	t.Surface = p.Surface
 	t.SurfaceHover = token(config.TokenBgHover)

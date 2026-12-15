@@ -12,7 +12,7 @@ const (
 	Vertical
 )
 
-// sepThickness is the rule's width in pixels.
+// sepThickness is the rule's width in pixels at scale 1.
 const sepThickness = 1
 
 // Separator is the standalone one-pixel theme rule: horizontal between
@@ -34,12 +34,12 @@ func NewSeparator(orientation Orientation) *Separator {
 // Orientation returns the axis the rule runs along.
 func (s *Separator) Orientation() Orientation { return s.orientation }
 
-// Measure wants one pixel; allocation decides the rest.
+// Measure wants the rule's width; allocation decides the rest.
 func (s *Separator) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := s.measureHit(axis, forSize); ok {
 		return sz
 	}
-	return s.measureStore(axis, forSize, FixedSizes(sepThickness))
+	return s.measureStore(axis, forSize, FixedSizes(atScale(sepThickness)))
 }
 
 // Paint draws the rule centered in the allocated rect, in the theme
@@ -49,12 +49,13 @@ func (s *Separator) Paint(cv *render.Canvas) {
 	if b.Empty() {
 		return
 	}
-	col := Current().Border
+	th := Current()
+	col, w := th.Border, th.Px(sepThickness)
 	if s.orientation == Horizontal {
-		cv.FillRect(render.Rect{X: b.X, Y: b.Y + max(0, (b.H-sepThickness)/2), W: b.W, H: min(sepThickness, b.H)}, col)
+		cv.FillRect(render.Rect{X: b.X, Y: b.Y + max(0, (b.H-w)/2), W: b.W, H: min(w, b.H)}, col)
 		return
 	}
-	cv.FillRect(render.Rect{X: b.X + max(0, (b.W-sepThickness)/2), Y: b.Y, W: min(sepThickness, b.W), H: b.H}, col)
+	cv.FillRect(render.Rect{X: b.X + max(0, (b.W-w)/2), Y: b.Y, W: min(w, b.W), H: b.H}, col)
 }
 
 // HitTest returns the separator when p is inside its bounds.

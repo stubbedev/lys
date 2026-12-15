@@ -336,7 +336,7 @@ func (d *Dropdown) Open() {
 	d.list = list
 	d.resettleInk()
 	d.closeList = OpenPopover(d, d, list, PopoverOptions{
-		Focus: list, Gap: PopoverGap, Align: PopoverHang, MinWidth: d.bounds.W,
+		Focus: list, Gap: PopoverGap(), Align: PopoverHang, MinWidth: d.bounds.W,
 		OnClosed: func() { d.listClosed(list) },
 	})
 	d.Invalidate()
@@ -375,24 +375,27 @@ func (d *Dropdown) pick(i int) {
 // Dropdown face geometry, an entry's: the label starts where an
 // entry's text does, and the chevron, dropdownArrowSize across, ends
 // where an entry's trailing icon does, keeping dropdownChevronW clear
-// at the right edge. A combobox's chevron is the same symbol.
+// at the right edge; dropdownFacePadY is the room above and below the
+// face's line. All at scale 1. A combobox's chevron is the same symbol.
 const (
 	dropdownArrowSize = 12
 	dropdownChevronW  = entryTrailingGap + dropdownArrowSize + 12
 	dropdownMinW      = 80
+	dropdownFacePadY  = 12
 )
 
-// dropdownLabelX is where the face's label starts, an entry's text inset.
+// dropdownLabelX is where the face's label starts at scale 1, an
+// entry's text inset.
 var dropdownLabelX = entryPad.Left
 
 // newDropdownArrow is the chevron a combobox's field ends in, the one a
 // dropdown's face paints.
-func newDropdownArrow() *Symbol { return NewSymbol(SymbolChevronDown, dropdownArrowSize) }
+func newDropdownArrow() *Symbol { return NewSymbol(SymbolChevronDown, atScale(dropdownArrowSize)) }
 
 // Measure wants the widest item, its own icon before it if it has one,
 // plus arrow and padding, and one row height; the closed face keeps its width whatever the selection, so a
-// change never relayouts the surrounding tree. 80px is the width
-// floor. It needs the label start, the icon slot, an ellipsis and the
+// change never relayouts the surrounding tree. dropdownMinW is the
+// width floor. It needs the label start, the icon slot, an ellipsis and the
 // chevron, the selection ellipsizing into what is left.
 func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := d.measureHit(axis, forSize); ok {
@@ -401,10 +404,10 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 	if axis == Column {
 		// The face button's min-height floors the height, as it does a
 		// button's: 36px unstyled, an entry's height.
-		h := max(d.face.Shape("lg", d.sizePx).LineHeight()+12, picki(d.faceBtn.style(&d.faceBtn), style.PropMinHeight, entryMinHeight))
+		h := max(d.face.Shape("lg", d.sizePx).LineHeight()+atScale(dropdownFacePadY), picki(d.faceBtn.style(&d.faceBtn), style.PropMinHeight, atScale(entryMinHeight)))
 		return d.measureStore(axis, forSize, FixedSizes(h))
 	}
-	w := dropdownMinW
+	w := atScale(dropdownMinW)
 	for i := range d.items {
 		w = max(w, d.itemWidth(i))
 	}
@@ -416,14 +419,16 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 // its icon, its label's advance rounded up, so the face's label span
 // holds it unellipsized, and the chevron.
 func (d *Dropdown) itemWidth(i int) int {
-	return dropdownLabelX + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.items[i], d.sizePx).Advance())) + dropdownChevronW
+	th := lengths()
+	return th.Px(dropdownLabelX) + d.iconWidth(i) + int(math.Ceil(d.face.Shape(d.items[i], d.sizePx).Advance())) + th.Px(dropdownChevronW)
 }
 
 // leastWidth is the face's least width: the label start, the icon slot,
-// an ellipsis and the chevron, never under the 80px floor.
+// an ellipsis and the chevron, never under the dropdownMinW floor.
 func (d *Dropdown) leastWidth() int {
+	th := lengths()
 	ell := int(math.Ceil(d.face.Shape(render.Ellipsis, d.sizePx).Advance()))
-	return max(dropdownMinW, dropdownLabelX+d.iconSlot()+ell+dropdownChevronW)
+	return max(th.Px(dropdownMinW), th.Px(dropdownLabelX)+d.iconSlot()+ell+th.Px(dropdownChevronW))
 }
 
 // SelectionWidth is the width the face needs to show its selection
@@ -482,8 +487,9 @@ func (d *Dropdown) Paint(cv *render.Canvas) {
 		chev = col
 	}
 	chev = pickc(0, d.faceArrow.style(&d.faceArrow), style.PropColor, chev)
-	slot := d.bounds.X + d.bounds.W - (dropdownChevronW - entryTrailingGap)
-	paintSymbol(cv, SymbolChevronDown, render.Rect{X: slot, Y: d.bounds.Y, W: dropdownArrowSize, H: d.bounds.H}, dropdownArrowSize, chev)
+	slot := d.bounds.X + d.bounds.W - t.Px(dropdownChevronW-entryTrailingGap)
+	arrow := t.Px(dropdownArrowSize)
+	paintSymbol(cv, SymbolChevronDown, render.Rect{X: slot, Y: d.bounds.Y, W: arrow, H: d.bounds.H}, arrow, chev)
 }
 
 // Arrange places the face and its parts: the button node over it and
@@ -502,18 +508,19 @@ func (d *Dropdown) arrangeFace() {
 		return
 	}
 	sz := SizeWithin(ic, Size{W: d.bounds.W, H: d.bounds.H})
-	ArrangeOwn(ic, render.Rect{X: d.bounds.X + dropdownLabelX, Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
+	ArrangeOwn(ic, render.Rect{X: d.bounds.X + atScale(dropdownLabelX), Y: d.bounds.Y + (d.bounds.H-sz.H)/2, W: sz.W, H: sz.H})
 }
 
 // faceLayout returns the face's icon, nil without one, with the
 // label's start and end and the selection ellipsized into the span
 // between them, before the chevron, which always shows whole.
 func (d *Dropdown) faceLayout() (ic Widget, lx, end int, label string) {
-	lx = d.bounds.X + dropdownLabelX
+	th := lengths()
+	lx = d.bounds.X + th.Px(dropdownLabelX)
 	if ic = d.selectedIcon(); ic != nil {
-		lx += boundsOf(ic).W + dropdownIconGap
+		lx += boundsOf(ic).W + th.Px(dropdownIconGap)
 	}
-	end = d.bounds.X + d.bounds.W - dropdownChevronW
+	end = d.bounds.X + d.bounds.W - th.Px(dropdownChevronW)
 	label = render.EllipsizeText(d.face, d.Selection(), render.EllipsizeEnd, float64(end-lx), d.sizePx)
 	return ic, lx, end, label
 }
@@ -630,7 +637,8 @@ func (d *DropdownOf[T]) Value() T {
 	return d.values[i]
 }
 
-// dropdownIconGap separates a row's icon from its label on the face.
+// dropdownIconGap separates a row's icon from its label on the face at
+// scale 1.
 const dropdownIconGap = 6
 
 // selectedIcon is the face's icon, the selected row's; nil for a row
@@ -704,7 +712,7 @@ func (d *Dropdown) iconWidth(i int) int {
 	if !lead.Set() {
 		return 0
 	}
-	return d.rowIcon(d.shapeRow(lead.shape)).Measure(Row, Unknown).Nat + dropdownIconGap
+	return d.rowIcon(d.shapeRow(lead.shape)).Measure(Row, Unknown).Nat + atScale(dropdownIconGap)
 }
 
 // iconSlot is the widest row icon plus the gap, 0 without icons: the
@@ -721,7 +729,7 @@ func (d *Dropdown) iconSlot() int {
 // reserves it on every row, so the labels of rows with and without an
 // icon line up.
 func (d *Dropdown) leadingColumn() int {
-	return max(d.iconSlot()-dropdownIconGap, 0)
+	return max(d.iconSlot()-atScale(dropdownIconGap), 0)
 }
 
 // appendStyleKids is the button (its arrow below) and the rows' icons

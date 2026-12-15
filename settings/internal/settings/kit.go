@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"log"
+	"math"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -210,6 +211,11 @@ func (k *kit) textPx() float64 {
 	return widgets.TextPx(styling.Body, float64(k.store.svc.Config().Styling.Scale))
 }
 
+// px is n logical pixels at the styling scale.
+func (k *kit) px(n int) int {
+	return int(math.Round(float64(n) * float64(k.store.svc.Config().Styling.Scale)))
+}
+
 // label is a styled label; color, size and weight come from the
 // stylesheet.
 func (k *kit) label(text string, classes ...string) *widget.Label {
@@ -235,7 +241,7 @@ func (k *kit) captioned(text string, body widget.Widget) *widget.Box {
 // the text pans inside, whatever it holds.
 func (k *kit) entry() *widget.Entry {
 	e := widget.NewEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, 0)
-	e.SetTextWidth(widget.GTKTextWidth)
+	e.SetTextWidth(widget.GTKTextWidth())
 	return e
 }
 
@@ -254,7 +260,7 @@ func (k *kit) searchField(placeholder string, onChange func(query string)) *widg
 
 // icon is a theme icon the stylesheet sizes and tints (an image node).
 func (k *kit) icon(name string, classes ...string) *widget.Icon {
-	ic := widget.NewThemeIcon(name, 16)
+	ic := widget.NewThemeIcon(name, k.px(16))
 	ic.AddClass(classes...)
 	return ic
 }

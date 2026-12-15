@@ -50,6 +50,10 @@ func (r *ActionRow) searchTerms() (title, subtitle string, ok bool) {
 	return r.Title(), r.Subtitle(), !r.unsearched
 }
 
+// subtitleStep is how much smaller a row's or a header bar's subtitle
+// is than its title, at scale 1.
+const subtitleStep = 3
+
 // NewActionRow returns a row with a title and an optional subtitle
 // (empty hides the line).
 func NewActionRow(tf TextFace, title, subtitle string) *ActionRow {
@@ -60,14 +64,14 @@ func NewActionRow(tf TextFace, title, subtitle string) *ActionRow {
 	th := Current()
 	r.title = NewRichLabel(TextFace{Font: face, Px: sizePx}, title, th.Text)
 	r.title.SetEllipsize(EllipsizeMiddle)
-	r.subtitle = NewRichLabel(TextFace{Font: face, Px: sizePx - 3}, subtitle, th.TextMuted)
+	r.subtitle = NewRichLabel(TextFace{Font: face, Px: sizePx - th.PxF(subtitleStep)}, subtitle, th.TextMuted)
 	r.subtitle.SetEllipsize(EllipsizeMiddle)
 	r.subtitle.SetVisible(subtitle != "")
-	r.middle = NewBox(Column, 1, 0)
+	r.middle = NewBox(Column, th.Px(1), 0)
 	r.middle.Append(r.title, false)
 	r.middle.Append(r.subtitle, false)
-	r.initPacks(r, 6)
-	r.line = NewBox(Row, 10, 6)
+	r.initPacks(r, th.Px(6))
+	r.line = NewBox(Row, th.Px(10), th.Px(6))
 	r.line.Append(r.start, false)
 	r.line.AppendAligned(r.middle, true, AlignCenter)
 	r.line.Append(r.end, false)
@@ -75,7 +79,7 @@ func NewActionRow(tf TextFace, title, subtitle string) *ActionRow {
 	r.column.Append(r.line, false)
 	r.initComposite(r, r.column)
 	r.SetHExpand(true)
-	r.surfaceRadius = 4
+	r.surfaceRadius = th.Px(4)
 	return r
 }
 

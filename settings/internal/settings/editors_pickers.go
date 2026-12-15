@@ -252,7 +252,7 @@ func newSearchPicker(k *kit, names []string, spec pickerSpec, pick func(string))
 		se := widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get(spec.placeholder))
 		// The stylesheet inks it, as k.entry's.
 		se.SetColor(0)
-		se.SetTextWidth(widget.GTKTextWidth)
+		se.SetTextWidth(widget.GTKTextWidth())
 		se.OnSearchChanged = p.filter
 		p.search, p.field = se.Entry, se
 	} else {

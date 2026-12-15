@@ -421,7 +421,8 @@ func (m *fontRowModel) Len() int { return len(m.fams) }
 
 func (m *fontRowModel) Row(i int) widget.Widget {
 	row := widget.NewBox(widget.Row, 0, 0)
-	row.SetPadding(render.Insets{Left: widget.CardListRowInset, Right: widget.CardListRowInset})
+	inset := widget.CardListRowInset()
+	row.SetPadding(render.Insets{Left: inset, Right: inset})
 	return row.Append(widget.NewLabel(widget.TextFace{Font: m.face, Px: 13}, sysfont.FamilyDisplay(m.fams[i]), 0), true)
 }
 

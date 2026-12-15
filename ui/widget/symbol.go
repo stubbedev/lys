@@ -123,6 +123,7 @@ func (s *Symbol) Paint(cv *render.Canvas) {
 func paintSymbol(cv *render.Canvas, kind SymbolKind, b render.Rect, size int, col render.Color) {
 	cx, cy := b.X+b.W/2, b.Y+b.H/2
 	r := min(b.W, b.H, size) / 3
+	w := atScale(symbolStroke)
 	if ang, ok := chevronAngle[kind]; ok {
 		strokeChevron(cv, cx, cy, r, ang, col)
 		return
@@ -138,63 +139,63 @@ func paintSymbol(cv *render.Canvas, kind SymbolKind, b render.Rect, size int, co
 	case SymbolClose:
 		strokeCross(cv, cx, cy, r, col)
 	case SymbolMinimize:
-		cv.Line(cx-r, cy+r, cx+r, cy+r, 1, col)
+		cv.Line(cx-r, cy+r, cx+r, cy+r, w, col)
 	case SymbolMaximize:
-		cv.Line(cx-r, cy-r, cx+r, cy-r, 1, col)
-		cv.Line(cx+r, cy-r, cx+r, cy+r, 1, col)
-		cv.Line(cx+r, cy+r, cx-r, cy+r, 1, col)
-		cv.Line(cx-r, cy+r, cx-r, cy-r, 1, col)
+		cv.Line(cx-r, cy-r, cx+r, cy-r, w, col)
+		cv.Line(cx+r, cy-r, cx+r, cy+r, w, col)
+		cv.Line(cx+r, cy+r, cx-r, cy+r, w, col)
+		cv.Line(cx-r, cy+r, cx-r, cy-r, w, col)
 	case SymbolCrosshair:
-		cv.Line(cx-r, cy, cx+r, cy, 1, col)
-		cv.Line(cx, cy-r, cx, cy+r, 1, col)
+		cv.Line(cx-r, cy, cx+r, cy, w, col)
+		cv.Line(cx, cy-r, cx, cy+r, w, col)
 	case SymbolCheck:
 		strokeCheck(cv, cx, cy, r, col)
 	case SymbolSearch:
 		d := r * 3 / 2
 		lens := render.Rect{X: cx - r, Y: cy - r, W: d, H: d}
-		cv.RoundedBorder(lens, render.UniformCorners(d/2), render.UniformInsets(1), col)
-		cv.Line(cx-r+d-1, cy-r+d-1, cx+r, cy+r, 1, col)
+		cv.RoundedBorder(lens, render.UniformCorners(d/2), render.UniformInsets(w), col)
+		cv.Line(cx-r+d-1, cy-r+d-1, cx+r, cy+r, w, col)
 	case SymbolCalendar:
 		page := render.Rect{X: cx - r, Y: cy - r + r/3, W: 2 * r, H: 2*r - r/3}
-		cv.RoundedBorder(page, render.UniformCorners(2), render.UniformInsets(1), col)
-		cv.Line(cx-r, cy-r/3+r/3, cx+r, cy-r/3+r/3, 1, col)
-		cv.Line(cx-r/2, cy-r, cx-r/2, cy-r+2*r/3, 1, col)
-		cv.Line(cx+r/2, cy-r, cx+r/2, cy-r+2*r/3, 1, col)
+		cv.RoundedBorder(page, render.UniformCorners(atScale(symbolCorner)), render.UniformInsets(w), col)
+		cv.Line(cx-r, cy-r/3+r/3, cx+r, cy-r/3+r/3, w, col)
+		cv.Line(cx-r/2, cy-r, cx-r/2, cy-r+2*r/3, w, col)
+		cv.Line(cx+r/2, cy-r, cx+r/2, cy-r+2*r/3, w, col)
 	case SymbolPanelLeft:
 		frame := render.Rect{X: cx - r, Y: cy - r, W: 2 * r, H: 2 * r}
-		cv.RoundedBorder(frame, render.UniformCorners(2), render.UniformInsets(1), col)
-		cv.Line(cx-r/3, cy-r, cx-r/3, cy+r, 1, col)
+		cv.RoundedBorder(frame, render.UniformCorners(atScale(symbolCorner)), render.UniformInsets(w), col)
+		cv.Line(cx-r/3, cy-r, cx-r/3, cy+r, w, col)
 	case SymbolMinus:
-		cv.Line(cx-r, cy, cx+r, cy, 1, col)
+		cv.Line(cx-r, cy, cx+r, cy, w, col)
 	case SymbolArrowLeft, SymbolArrowRight:
 		tip, back := cx+r, -1
 		if kind == SymbolArrowLeft {
 			tip, back = cx-r, 1
 		}
-		cv.Line(cx-r, cy, cx+r, cy, 1, col)
-		cv.Line(tip, cy, tip+back*2*r/3, cy-2*r/3, 1, col)
-		cv.Line(tip, cy, tip+back*2*r/3, cy+2*r/3, 1, col)
+		cv.Line(cx-r, cy, cx+r, cy, w, col)
+		cv.Line(tip, cy, tip+back*2*r/3, cy-2*r/3, w, col)
+		cv.Line(tip, cy, tip+back*2*r/3, cy+2*r/3, w, col)
 	case SymbolFile:
 		left, right, top, bottom, fold := cx-2*r/3-1, cx+2*r/3+1, cy-r, cy+r, r/2+1
-		cv.Line(left, top, right-fold, top, 1, col)
-		cv.Line(right-fold, top, right, top+fold, 1, col)
-		cv.Line(right, top+fold, right, bottom, 1, col)
-		cv.Line(right, bottom, left, bottom, 1, col)
-		cv.Line(left, bottom, left, top, 1, col)
-		cv.Line(right-fold, top, right-fold, top+fold, 1, col)
-		cv.Line(right-fold, top+fold, right, top+fold, 1, col)
+		cv.Line(left, top, right-fold, top, w, col)
+		cv.Line(right-fold, top, right, top+fold, w, col)
+		cv.Line(right, top+fold, right, bottom, w, col)
+		cv.Line(right, bottom, left, bottom, w, col)
+		cv.Line(left, bottom, left, top, w, col)
+		cv.Line(right-fold, top, right-fold, top+fold, w, col)
+		cv.Line(right-fold, top+fold, right, top+fold, w, col)
 	case SymbolFolder:
 		top := cy - r/2
-		cv.RoundedBorder(render.Rect{X: cx - r, Y: top, W: 2 * r, H: r + r/2 + 1}, render.UniformCorners(2), render.UniformInsets(1), col)
-		cv.Line(cx-r, top, cx-r, cy-r, 1, col)
-		cv.Line(cx-r, cy-r, cx-r/4, cy-r, 1, col)
-		cv.Line(cx-r/4, cy-r, cx, top, 1, col)
+		cv.RoundedBorder(render.Rect{X: cx - r, Y: top, W: 2 * r, H: r + r/2 + 1}, render.UniformCorners(atScale(symbolCorner)), render.UniformInsets(w), col)
+		cv.Line(cx-r, top, cx-r, cy-r, w, col)
+		cv.Line(cx-r, cy-r, cx-r/4, cy-r, w, col)
+		cv.Line(cx-r/4, cy-r, cx, top, w, col)
 	case SymbolUser:
 		fx, fy, fr := float64(cx), float64(cy), float64(r)
-		cv.Arc(fx, fy-float64(fr/2), fr/2, 1, 0, 2*math.Pi, col)
-		cv.Arc(fx, fy+float64(1.2*fr), 0.95*fr, 1, math.Pi, math.Pi, col)
+		cv.Arc(fx, fy-float64(fr/2), fr/2, float64(w), 0, 2*math.Pi, col)
+		cv.Arc(fx, fy+float64(1.2*fr), 0.95*fr, float64(w), math.Pi, math.Pi, col)
 	case SymbolEllipsis:
-		d := max(2, size/8)
+		d := max(atScale(symbolDotMin), size/8)
 		for _, x := range [...]int{cx - r, cx, cx + r} {
 			cv.RoundedRect(render.Rect{X: x - d/2, Y: cy - d/2, W: d, H: d}, d, col)
 		}
@@ -207,15 +208,17 @@ func (s *Symbol) HitTest(p Point) Widget { return s.HitLeaf(s, p) }
 // strokeCross draws a diagonal cross of half-span r centered on
 // (cx, cy): the close glyph Symbol and the notebook's tab close share.
 func strokeCross(cv *render.Canvas, cx, cy, r int, col render.Color) {
-	cv.Line(cx-r, cy-r, cx+r, cy+r, 1, col)
-	cv.Line(cx-r, cy+r, cx+r, cy-r, 1, col)
+	w := atScale(symbolStroke)
+	cv.Line(cx-r, cy-r, cx+r, cy+r, w, col)
+	cv.Line(cx-r, cy+r, cx+r, cy-r, w, col)
 }
 
 // strokeCheck draws a check mark of half-span r centered on (cx, cy):
 // SymbolCheck and a menu's checked row share it.
 func strokeCheck(cv *render.Canvas, cx, cy, r int, col render.Color) {
-	cv.Line(cx-r, cy, cx-r/3, cy+2*r/3, 1, col)
-	cv.Line(cx-r/3, cy+2*r/3, cx+r, cy-2*r/3, 1, col)
+	w := atScale(symbolStroke)
+	cv.Line(cx-r, cy, cx-r/3, cy+2*r/3, w, col)
+	cv.Line(cx-r/3, cy+2*r/3, cx+r, cy-2*r/3, w, col)
 }
 
 // strokeChevron draws a v-shaped chevron centered on (cx, cy) with arm
@@ -241,14 +244,24 @@ func chevronAt(cx, cy, r int, ang float64) chevronPoints {
 }
 
 func strokeChevronAt(cv *render.Canvas, p chevronPoints, col render.Color) {
-	cv.Line(p.ax, p.ay, p.tx, p.ty, 1, col)
-	cv.Line(p.tx, p.ty, p.bx, p.by, 1, col)
+	w := atScale(symbolStroke)
+	cv.Line(p.ax, p.ay, p.tx, p.ty, w, col)
+	cv.Line(p.tx, p.ty, p.bx, p.by, w, col)
 }
 
 func (p chevronPoints) ink() render.Rect {
 	x0, x1 := min(p.ax, p.tx, p.bx), max(p.ax, p.tx, p.bx)
 	y0, y1 := min(p.ay, p.ty, p.by), max(p.ay, p.ty, p.by)
-	return render.UniformInsets(chevronInkReach).Grow(render.Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1})
+	return render.UniformInsets(atScale(chevronInkReach)).Grow(render.Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1})
 }
 
-const chevronInkReach = 2
+// chevronInkReach is how far a chevron's stroke reaches past its
+// points, symbolStroke a symbol's stroke width, symbolCorner a framed
+// symbol's rounding and symbolDotMin the ellipsis's least dot, at scale
+// 1.
+const (
+	chevronInkReach = 2
+	symbolStroke    = 1
+	symbolCorner    = 2
+	symbolDotMin    = 2
+)

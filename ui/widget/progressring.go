@@ -11,10 +11,10 @@ import (
 
 const (
 	// progressRingSize is the ring's diameter when min-width and
-	// min-height leave it unset.
+	// min-height leave it unset, at scale 1.
 	progressRingSize = 32
 	// progressRingStroke is the stroke when the trough's min-height
-	// leaves it unset.
+	// leaves it unset, at scale 1.
 	progressRingStroke = 4
 )
 
@@ -115,7 +115,7 @@ func (r *ProgressRing) AppendChildren(buf []Widget) []Widget { return appendNonN
 func (r *ProgressRing) diameter() int {
 	v := r.style(r)
 	if !v.Has(style.PropMinWidth) && !v.Has(style.PropMinHeight) {
-		return progressRingSize
+		return atScale(progressRingSize)
 	}
 	return max(picki(v, style.PropMinWidth, 0), picki(v, style.PropMinHeight, 0))
 }
@@ -153,7 +153,7 @@ func (r *ProgressRing) Paint(cv *render.Canvas) {
 	sq := r.trough.bounds
 	tv := r.trough.style(&r.trough)
 	fv := r.trough.fill.style(&r.trough.fill)
-	stroke := float64(picki(tv, style.PropMinHeight, progressRingStroke))
+	stroke := float64(picki(tv, style.PropMinHeight, atScale(progressRingStroke)))
 	radius := float64(float64(sq.W)/2) - float64(stroke/2)
 	if radius > 0 {
 		fill := pickc(0, fv, style.PropBackgroundColor, accentOf(r.style(r), Current().Accent))

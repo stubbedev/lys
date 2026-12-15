@@ -54,8 +54,16 @@ type InputOTP struct {
 	OnComplete func(code string)
 }
 
-// otpSlotSize is a slot's side.
-const otpSlotSize = 36
+// otpSlotSize is a slot's side, otpTextPx its text size, otpGap the
+// gap between groups, otpSeparatorPx the separator's side and otpCaretW
+// the caret's width, at scale 1.
+const (
+	otpCaretW      = 1
+	otpSlotSize    = 36
+	otpTextPx      = 14
+	otpGap         = 8
+	otpSeparatorPx = 24
+)
 
 // NewInputOTP returns an empty code input of the groups' slot counts:
 // NewInputOTP(face, OTPDigits, 3, 3) is two groups of three. Every
@@ -65,21 +73,22 @@ func NewInputOTP(face render.Font, charset OTPCharset, groups ...int) *InputOTP 
 	if len(groups) == 0 || slices.ContainsFunc(groups, func(n int) bool { return n < 1 }) {
 		panic(fmt.Sprintf("widget: NewInputOTP: groups %v, want one or more of at least one slot", groups))
 	}
-	o := &InputOTP{row: NewBox(Row, 8, 0), charset: charset}
+	th := lengths()
+	o := &InputOTP{row: NewBox(Row, th.Px(otpGap), 0), charset: charset}
 	o.blink.Bind(o, o.repaintCaret)
 	for g, n := range groups {
 		if g > 0 {
-			sep := NewSymbol(SymbolMinus, Current().Px(24))
+			sep := NewSymbol(SymbolMinus, th.Px(otpSeparatorPx))
 			sep.AddClass("separator")
 			o.row.AppendAligned(sep, false, AlignCenter)
 		}
 		group := NewBox(Row, 0, 0)
 		for range n {
-			label := NewLabel(TextFace{Font: face, Px: 14}, "", 0)
+			label := NewLabel(TextFace{Font: face, Px: th.PxF(otpTextPx)}, "", 0)
 			label.SetAlignment(render.AlignCenter)
 			slot := NewBox(Column, 0, 0)
 			slot.AddClass("slot")
-			slot.SetSizeRequest(otpSlotSize, otpSlotSize)
+			slot.SetSizeRequest(th.Px(otpSlotSize), th.Px(otpSlotSize))
 			slot.Append(NewSpacer(0, 0), true).Append(label, false).Append(NewSpacer(0, 0), true)
 			group.Append(slot, false)
 			o.slots = append(o.slots, slot)
@@ -249,7 +258,7 @@ func (o *InputOTP) caretRect() (render.Rect, bool) {
 	}
 	b := o.slots[o.active()].Bounds()
 	h := b.H * 4 / 9
-	return render.Rect{X: b.X + b.W/2, Y: b.Y + (b.H-h)/2, W: 1, H: h}, true
+	return render.Rect{X: b.X + b.W/2, Y: b.Y + (b.H-h)/2, W: atScale(otpCaretW), H: h}, true
 }
 
 func (o *InputOTP) repaintCaret() {

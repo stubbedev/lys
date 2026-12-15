@@ -138,11 +138,17 @@ func (f *FlatTree[T]) Toggle(i int) {
 	f.reflatten()
 }
 
-// indentStep is one depth level's horizontal inset, and the guide line
-// the level draws.
+// indentStep is one depth level's horizontal inset and guideX the
+// guide line the level draws; treeGap spaces a row's parts, a leaf
+// keeps treeLeafGap where a branch has its toggle, and the toggle has
+// treeTogglePad padding and treeToggleRadius rounding; all at scale 1.
 const (
-	indentStep = 16
-	guideX     = 6
+	indentStep       = 16
+	guideX           = 6
+	treeGap          = 2
+	treeLeafGap      = 18
+	treeTogglePad    = 4
+	treeToggleRadius = 2
 )
 
 // TreeCell builds the expander column's Cell: indent guides for every
@@ -152,14 +158,15 @@ const (
 // owning List; pass your own when the tree feeds something else.
 func TreeCell[T any](tree *FlatTree[T], sizePx float64, cell func(T) Widget) func(FlatRow[T]) Widget {
 	return func(row FlatRow[T]) Widget {
-		out := NewBox(Row, 2, 0)
+		th := Current()
+		out := NewBox(Row, th.Px(treeGap), 0)
 		out.Append(&indentGuides{depth: row.Depth}, false)
 		if !row.Leaf {
 			arrow := SymbolChevronRight
 			if row.Expanded {
 				arrow = SymbolChevronDown
 			}
-			toggle := NewButton(NewSymbol(arrow, int(sizePx)), 4, 2)
+			toggle := NewButton(NewSymbol(arrow, int(sizePx)), th.Px(treeTogglePad), th.Px(treeToggleRadius))
 			which := row.Index
 			toggle.OnClick = func() {
 				tree.Toggle(which)
@@ -167,7 +174,7 @@ func TreeCell[T any](tree *FlatTree[T], sizePx float64, cell func(T) Widget) fun
 			}
 			out.Append(toggle, false)
 		} else {
-			out.Append(NewSpacer(18, 0), false)
+			out.Append(NewSpacer(th.Px(treeLeafGap), 0), false)
 		}
 		if cell != nil {
 			out.Append(cell(row.Value), false)
@@ -196,7 +203,7 @@ type indentGuides struct {
 }
 
 func (g *indentGuides) Measure(axis Axis, forSize int) Sizes {
-	return FixedSizes(Size{W: indentStep * g.depth, H: 1}.Along(axis))
+	return FixedSizes(Size{W: atScale(indentStep) * g.depth, H: 1}.Along(axis))
 }
 
 func (g *indentGuides) Arrange(r render.Rect) { g.node.Arrange(r) }
@@ -205,8 +212,8 @@ func (g *indentGuides) Paint(cv *render.Canvas) {
 	th := Current()
 	b := g.Bounds()
 	for d := range g.depth {
-		x := b.X + d*indentStep + guideX
-		cv.FillRect(render.Rect{X: x, Y: b.Y, W: 1, H: b.H}, th.Border)
+		x := b.X + d*th.Px(indentStep) + th.Px(guideX)
+		cv.FillRect(render.Rect{X: x, Y: b.Y, W: th.Px(sepThickness), H: b.H}, th.Border)
 	}
 }
 

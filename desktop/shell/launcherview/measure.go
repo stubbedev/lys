@@ -61,8 +61,8 @@ func RowMargin(px func(int) int) render.Insets {
 // NewRowBox is a list row's box, in any session.
 func NewRowBox() *widget.Box {
 	th := widget.Current()
-	r := widget.NewBox(widget.Row, th.Spacing+4, 0)
-	r.SetPadding(render.Insets{Left: th.Padding + 6, Right: th.Padding + 6})
+	r := widget.NewBox(widget.Row, th.Spacing+th.Px(4), 0)
+	r.SetPadding(render.Insets{Left: th.Padding + th.Px(6), Right: th.Padding + th.Px(6)})
 	r.AddClass("launcher-search-row")
 	return r
 }

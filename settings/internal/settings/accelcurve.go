@@ -143,6 +143,7 @@ func newAccelCurveEditor(k *kit, sc wmScope, s slot, class string) *accelCurveEd
 	c.Append(c.start, false)
 
 	c.canvas = newAccelCanvas(c.bounds, c.reshape)
+	c.canvas.px = k.px
 	c.canvas.SetAccessibleName(t.Get("wm-accel-curve-canvas"))
 	controls := gapBox(widget.Row)
 	stepName := t.Get("wm-accel-curve-step")
@@ -255,6 +256,7 @@ type accelCanvas struct {
 	top    float64
 	drag   int
 	set    func([]float64)
+	px     func(int) int
 }
 
 func newAccelCanvas(bounds accelBounds, set func([]float64)) *accelCanvas {
@@ -272,16 +274,24 @@ func (c *accelCanvas) show(curve accelCurve) {
 
 func (c *accelCanvas) Measure(axis widget.Axis, _ int) widget.Sizes {
 	if axis == widget.Row {
-		return widget.FixedSizes(accelPlotW)
+		return widget.FixedSizes(c.at(accelPlotW))
 	}
-	return widget.FixedSizes(accelPlotH)
+	return widget.FixedSizes(c.at(accelPlotH))
+}
+
+func (c *accelCanvas) at(n int) int {
+	if c.px != nil {
+		return c.px(n)
+	}
+	return widget.Current().Px(n)
 }
 
 func (c *accelCanvas) Role() widget.Role { return widget.RoleChart }
 
 func (c *accelCanvas) plot() render.Rect {
 	b := c.Bounds()
-	return render.Rect{X: b.X + curvePad, Y: b.Y + curvePad, W: b.W - 2*curvePad, H: b.H - 2*curvePad}
+	pad := c.at(curvePad)
+	return render.Rect{X: b.X + pad, Y: b.Y + pad, W: b.W - 2*pad, H: b.H - 2*pad}
 }
 
 func (c *accelCanvas) span() float64 { return float64(len(c.curve.points)-1) * c.curve.step }
@@ -300,26 +310,28 @@ func (c *accelCanvas) Paint(cv *render.Canvas) {
 	th := widget.Current()
 	cv.RoundedRect(c.Bounds(), tileRadius, th.MutedColor())
 	cv.RoundedRect(c.plot(), 0, th.CardColor())
+	stroke := c.at(curveStrokePx)
 	line := func(ax, ay, bx, by float64, col render.Color) {
 		pax, pay := c.toScreen(ax, ay)
 		pbx, pby := c.toScreen(bx, by)
-		cv.Line(int(math.Round(pax)), int(math.Round(pay)), int(math.Round(pbx)), int(math.Round(pby)), curveStrokePx, col)
+		cv.Line(int(math.Round(pax)), int(math.Round(pay)), int(math.Round(pbx)), int(math.Round(pby)), stroke, col)
 	}
 	reach := min(c.span(), c.top)
 	line(0, 0, reach, reach, th.TextMuted)
 	for i := 1; i < len(c.curve.points); i++ {
 		line(float64(i-1)*c.curve.step, c.curve.points[i-1], float64(i)*c.curve.step, c.curve.points[i], th.Accent)
 	}
+	handle := c.at(handlePx)
 	for i, v := range c.curve.points {
 		hx, hy := c.toScreen(float64(i)*c.curve.step, v)
-		cv.RoundedRect(render.Rect{X: int(math.Round(hx)) - handlePx/2, Y: int(math.Round(hy)) - handlePx/2, W: handlePx, H: handlePx}, handlePx/2, th.Accent)
+		cv.RoundedRect(render.Rect{X: int(math.Round(hx)) - handle/2, Y: int(math.Round(hy)) - handle/2, W: handle, H: handle}, handle/2, th.Accent)
 	}
 }
 
 func (c *accelCanvas) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(c, p) }
 
 func (c *accelCanvas) PressAt(p widget.Point) {
-	best, bestD := -1, float64(handleGrabPx)
+	best, bestD := -1, float64(c.at(handleGrabPx))
 	for i, v := range c.curve.points {
 		hx, hy := c.toScreen(float64(i)*c.curve.step, v)
 		if d := math.Hypot(float64(p.X)-hx, float64(p.Y)-hy); d <= bestD {

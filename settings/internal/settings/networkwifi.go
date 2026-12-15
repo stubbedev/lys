@@ -45,7 +45,8 @@ const signalArcs = 3
 // shape and reads apart from the next; its percentage is its name.
 func signalIcon(strength uint8) *widget.DrawingArea {
 	lit := config.SignalIndex(strength, signalArcs+1)
-	fan := widget.NewDrawingArea(appIconPx, appIconPx)
+	px := widget.Current().Px(appIconPx)
+	fan := widget.NewDrawingArea(px, px)
 	fan.SetAccessibleName(locale.T().Get("settings-wifi-signal", i18n.Int("percent", int64(strength))))
 	fan.OnDraw = func(cv *render.Canvas, r render.Rect) {
 		th := widget.Current()
@@ -140,7 +141,7 @@ func (p *networkPanel) networkRow(ap network.AccessPoint) widget.Widget {
 	signal := signalIcon(ap.Strength)
 	var controls []widget.Widget
 	if ap.Security != network.SecurityNone {
-		controls = append(controls, widget.NewThemeIcon("ld-lock-symbolic", appIconPx))
+		controls = append(controls, widget.NewThemeIcon("ld-lock-symbolic", p.k.px(appIconPx)))
 	}
 	if known {
 		controls = append(controls, p.k.destructiveButton(t.Get("settings-wifi-forget"), func() {

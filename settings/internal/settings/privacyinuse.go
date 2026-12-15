@@ -197,7 +197,7 @@ func (s *inUseStrip) render() {
 	if svc := s.src.svc; svc != nil {
 		for _, u := range privacy.MicUsers(svc.RecordingStreams(), svc.InputDevices(), intconv.Clamp[uint32](os.Getpid())) {
 			row := k.row(u.Name, t.Get("settings-privacy-in-use-microphone", i18n.Str("source", u.Source)))
-			row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, appFallbackIcon), appIconPx), widget.MediaBare)
+			row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, appFallbackIcon), k.px(appIconPx)), widget.MediaBare)
 			key := u.Stream
 			mute := newMuteToggle(k, micGlyphs, func(on bool) { s.mute(svc, key, on) })
 			mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", u.Name)))
@@ -219,7 +219,7 @@ func (s *inUseStrip) render() {
 		for _, sh := range shares.List() {
 			title := s.l.appTitle(sh.App)
 			row := k.row(title, t.Get("settings-privacy-in-use-screen"))
-			row.SetMedia(widget.NewThemeIcon(s.l.appIcon(sh.App), appIconPx), widget.MediaBare)
+			row.SetMedia(widget.NewThemeIcon(s.l.appIcon(sh.App), k.px(appIconPx)), widget.MediaBare)
 			session := sh.Session
 			var stop *widget.Button
 			stop, _ = k.contentButton(roleSecondary, "ld-x-symbolic", t.Get("settings-privacy-in-use-stop"), func() {

@@ -295,8 +295,8 @@ func TestDisplaysDropdownsHoldTheColumnWhenEmpty(t *testing.T) {
 	box.Append(p, false)
 	styledLayOut(k, box, 900)
 	columnEdges{"resolution": p.resolution.Bounds(), "refresh rate": p.refresh.Bounds()}.shareEdges(t, "displays")
-	if w := p.resolution.Bounds().W; w < widget.ItemColumnWidth || w <= p.resolution.Measure(widget.Row, widget.Unknown).Nat {
-		t.Errorf("the empty resolution dropdown is %dpx wide, want the column's, at least %d, past its content's %d", w, widget.ItemColumnWidth, p.resolution.Measure(widget.Row, widget.Unknown).Nat)
+	if w := p.resolution.Bounds().W; w < widget.ItemColumnWidth() || w <= p.resolution.Measure(widget.Row, widget.Unknown).Nat {
+		t.Errorf("the empty resolution dropdown is %dpx wide, want the column's, at least %d, past its content's %d", w, widget.ItemColumnWidth(), p.resolution.Measure(widget.Row, widget.Unknown).Nat)
 	}
 	if s, r := p.scale.Bounds(), p.resolution.Bounds(); s.W <= r.W || s.X >= r.X {
 		t.Errorf("the scale picker at %v did not take its row's width beside the column at %v", s, r)
@@ -310,8 +310,8 @@ func TestAnEmptySoundDeviceDropdownHoldsTheColumn(t *testing.T) {
 	c := newDeviceControls(&soundPanel{k: k}, pulse.DeviceOutput)
 	c.show(nil, pulse.Device{}, true, nil)
 	styledLayOut(k, c.body, 900)
-	if w := c.devices.Bounds().W; w != widget.ItemColumnWidth || w <= c.devices.Measure(widget.Row, widget.Unknown).Nat {
-		t.Errorf("the empty device dropdown is %dpx wide, want the column's %d", w, widget.ItemColumnWidth)
+	if w := c.devices.Bounds().W; w != widget.ItemColumnWidth() || w <= c.devices.Measure(widget.Row, widget.Unknown).Nat {
+		t.Errorf("the empty device dropdown is %dpx wide, want the column's %d", w, widget.ItemColumnWidth())
 	}
 }
 

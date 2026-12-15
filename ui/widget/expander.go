@@ -13,14 +13,14 @@ import (
 const (
 	// expanderDuration is the reveal/collapse tween length.
 	expanderDuration = 180 * time.Millisecond
-	// headerPadX/headerPadY inset the header row's content.
+	// headerPadX/headerPadY inset the header row's content at scale 1.
 	headerPadX = 8
 	headerPadY = 5
 	// chevronSize is the rotate glyph's box; headerGap spaces the
-	// title from it.
+	// title from it; both at scale 1.
 	chevronSize = 12
 	headerGap   = 6
-	// bodyPadX insets the child from the expander's sides.
+	// bodyPadX insets the child from the expander's sides at scale 1.
 	bodyPadX = 2
 )
 
@@ -179,7 +179,7 @@ type expanderFrame struct {
 func (e *Expander) frame() expanderFrame {
 	f := expanderFrame{chevron: e.chevron()}
 	if e.child != nil {
-		f.body = e.shownBody(measureChild(e, e.child, Column, max(0, e.bounds.W-2*bodyPadX)))
+		f.body = e.shownBody(measureChild(e, e.child, Column, max(0, e.bounds.W-2*atScale(bodyPadX))))
 	}
 	return f
 }
@@ -203,9 +203,11 @@ func (e *Expander) shownBody(body Sizes) Sizes {
 
 func (e *Expander) chevron() chevronPoints {
 	head := e.headerRect()
-	cx := head.X + head.W - headerPadX - chevronSize/2
+	th := lengths()
+	size := th.Px(chevronSize)
+	cx := head.X + head.W - th.Px(headerPadX) - size/2
 	cy := head.Y + head.H/2
-	return chevronAt(cx, cy, chevronSize/3, math.Pi/2+float64(math.Pi*math01(e.progress)))
+	return chevronAt(cx, cy, size/3, math.Pi/2+float64(math.Pi*math01(e.progress)))
 }
 
 // target is the progress the open state asks for.
@@ -247,9 +249,9 @@ func (e *Expander) arrangeChild(r render.Rect) {
 		return
 	}
 	e.childRect = render.Rect{
-		X: r.X + bodyPadX,
+		X: r.X + atScale(bodyPadX),
 		Y: r.Y + e.headerH(),
-		W: max(0, r.W-2*bodyPadX),
+		W: max(0, r.W-2*atScale(bodyPadX)),
 		H: h,
 	}
 	setParents(e, e.child)
@@ -261,9 +263,9 @@ func (e *Expander) damageClip() (render.Rect, bool, bool) { return e.childRect, 
 // headerH is the header row's height.
 func (e *Expander) headerH() int {
 	if e.face == nil {
-		return 2 * headerPadY
+		return 2 * atScale(headerPadY)
 	}
-	return e.face.Shape("lg", e.sizePx).LineHeight() + 2*headerPadY
+	return e.face.Shape("lg", e.sizePx).LineHeight() + 2*atScale(headerPadY)
 }
 
 // bodyH maps the animated progress onto pixels of child height.
@@ -271,7 +273,7 @@ func (e *Expander) bodyH(r render.Rect) int {
 	if e.child == nil || e.progress <= 0 {
 		return 0
 	}
-	nat := measureChild(e, e.child, Column, max(0, r.W-2*bodyPadX)).Nat
+	nat := measureChild(e, e.child, Column, max(0, r.W-2*atScale(bodyPadX))).Nat
 	return min(max(0, r.H-e.headerH()), int(float64(float64(nat)*e.progress)+0.5))
 }
 
@@ -286,13 +288,13 @@ func (e *Expander) Measure(axis Axis, forSize int) Sizes {
 		return sz
 	}
 	if axis == Row {
-		head := 2*headerPadX + chevronSize + headerGap
+		head := 2*atScale(headerPadX) + atScale(chevronSize) + atScale(headerGap)
 		if e.face != nil {
 			head += int(e.face.Shape(e.title, e.sizePx).Advance() + 0.5)
 		}
 		req := FixedSizes(head)
 		if e.child != nil {
-			req = req.widest(measureChild(e, e.child, Row, Unknown).grow(2 * bodyPadX))
+			req = req.widest(measureChild(e, e.child, Row, Unknown).grow(2 * atScale(bodyPadX)))
 		}
 		return e.measureStore(axis, forSize, req)
 	}
@@ -300,7 +302,7 @@ func (e *Expander) Measure(axis Axis, forSize int) Sizes {
 	if e.child != nil {
 		width := forSize
 		if width != Unknown {
-			width = max(0, width-2*bodyPadX)
+			width = max(0, width-2*atScale(bodyPadX))
 		}
 		req = req.plus(e.shownBody(measureChild(e, e.child, Column, width)))
 	}
@@ -328,7 +330,7 @@ func (e *Expander) Paint(cv *render.Canvas) {
 			col = th.TextMuted
 		}
 		col = pickc(0, e.titleNode.style(&e.titleNode), style.PropColor, col)
-		e.face.Draw(cv, sh, head.X+headerPadX, baseline, col)
+		e.face.Draw(cv, sh, head.X+atScale(headerPadX), baseline, col)
 	}
 	if e.progress > 0 && e.child != nil && !e.childRect.Empty() {
 		prev := cv.PushClip(e.childRect)

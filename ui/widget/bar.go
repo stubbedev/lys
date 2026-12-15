@@ -287,7 +287,7 @@ func (b *BarButton) toggle() {
 		b.close()
 	default:
 		b.SetState(StateChecked, true)
-		b.close = OpenPopover(b, b, b.popover(), PopoverOptions{Gap: PopoverGap, Side: barEdgeOf(b).PopoverSide(), OnClosed: func() {
+		b.close = OpenPopover(b, b, b.popover(), PopoverOptions{Gap: PopoverGap(), Side: barEdgeOf(b).PopoverSide(), OnClosed: func() {
 			b.close = nil
 			b.SetState(StateChecked, false)
 		}})
@@ -340,7 +340,7 @@ func (s *BarSeparator) rule() (thick, length int) {
 	if s.orientation == Horizontal {
 		thickProp, lengthProp = lengthProp, thickProp
 	}
-	return max(1, picki(v, thickProp, sepThickness)), picki(v, lengthProp, 0)
+	return max(1, picki(v, thickProp, atScale(sepThickness))), picki(v, lengthProp, 0)
 }
 
 // Measure turns the rule across the bar, then wants its thickness by

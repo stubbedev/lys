@@ -136,6 +136,11 @@ type node struct {
 	// paint read it (Current under PaintChild or PaintRoot).
 	themeSeen uint64
 	themeRead atomic.Bool
+	// measureScale and paintScale stamp the scale generation this
+	// widget's measure cache and its last paint were made at: a change
+	// of the theme's interface scale moves lengths no style holds, so
+	// every measure is stale and every widget repaints once.
+	measureScale, paintScale uint64
 	// faceMissed reports that a line this widget's measure, arrange or
 	// paint shaped missed a fallback face still on its way
 	// (fontfallback.go).
@@ -974,7 +979,7 @@ func (n *node) measureHit(axis Axis, forSize int) (Sizes, bool) {
 // measuresStale reports a measure cache none of whose entries may
 // answer: dropped, or stamped before the cascade moved.
 func (n *node) measuresStale() bool {
-	return !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load()
+	return !n.measureFresh || n.measureDirty || n.styleDirty || n.styleSeen != styleGen.Load() || n.measureScale != scaleGen.Load()
 }
 
 // measuredAlongBoth reports a fresh measure cache holding an entry
@@ -1068,6 +1073,7 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 	n.measureDirty = false
 	n.subStyle = false
 	n.styleSeen = n.measureGen
+	n.measureScale = scaleGen.Load()
 	return s
 }
 
@@ -1078,9 +1084,9 @@ func (n *node) measureStore(axis Axis, forSize int, s Sizes) Sizes {
 // strips beside a viewport, say - do not drag the whole bounds in. The
 // damage collector calls it walking down the tree.
 func (n *node) takeDamage() (bounds render.Rect, extra []render.Rect, dirty bool) {
-	style, theme := styleGen.Load(), themeGen.Load()
-	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme && n.paintsTheme() || n.styleDmg != style
-	n.styleDmg = style
+	style, theme, scale := styleGen.Load(), themeGen.Load(), scaleGen.Load()
+	boundsDirty := n.invalid || n.subInvalid || n.themeSeen != theme && n.paintsTheme() || n.styleDmg != style || n.paintScale != scale
+	n.styleDmg, n.paintScale = style, scale
 	n.invalid = false
 	n.subInvalid = false
 	n.themeSeen = theme

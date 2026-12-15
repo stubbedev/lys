@@ -114,8 +114,8 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	content := widget.NewOverlay().Append(w.stack).AppendAligned(closeBtn, widget.AlignEnd, widget.AlignStart)
 
 	w.sidebar = w.newSidebar(first, content)
-	w.sidebar.SetWidth(defaultSidebarWidth)
-	w.sidebar.SetResizable(minSidebarWidth, w.sidebarLimit())
+	w.sidebar.SetWidth(k.px(defaultSidebarWidth))
+	w.sidebar.SetResizable(k.px(minSidebarWidth), w.sidebarLimit())
 	w.root = widget.NewBox(widget.Column, 0, 0)
 	w.root.SetElement("window")
 	w.root.AddClass("settings-window")
@@ -129,7 +129,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 // sidebarLimit is setup_paned_clamp's bound on the sidebar's width:
 // 25rem at the current styling scale.
 func (w *window) sidebarLimit() int {
-	return int(float64(maxSidebarRem*basePxPerRem*float64(w.k.store.svc.Config().Styling.Scale)) + 0.5)
+	return w.k.px(int(maxSidebarRem * basePxPerRem))
 }
 
 // builtPage is a page the window keeps, with what it was built for.
@@ -423,7 +423,7 @@ func (w *window) focusPage() {
 // kept hidden reads the change once it shows again.
 func (w *window) refresh() {
 	limit := w.sidebarLimit()
-	w.sidebar.SetResizable(minSidebarWidth, limit)
+	w.sidebar.SetResizable(w.k.px(minSidebarWidth), limit)
 	if w.sidebar.Width() > limit {
 		w.sidebar.SetWidth(limit)
 	}

@@ -24,7 +24,7 @@ type ShortcutItem struct {
 // ("Ctrl+bracketleft" draws Ctrl and [), the steps of a chord set apart.
 func NewShortcutLabel(face render.Font, keys string) *Box {
 	face = requireFace("widget.NewShortcutLabel", face)
-	row := NewBox(Row, 10, 0)
+	row := NewBox(Row, atScale(10), 0)
 	for step := range strings.FieldsSeq(keys) {
 		row.AppendAligned(NewKbdGroup(face, accelKeyLabels(step)...), false, AlignCenter)
 	}
@@ -40,15 +40,19 @@ type ShortcutsView struct {
 	*PreferencesPage
 }
 
+// shortcutsTextPx is the overview's text size at scale 1.
+const shortcutsTextPx = 14
+
 // NewShortcutsView builds the overview of sections.
 func NewShortcutsView(face render.Font, sections []ShortcutSection) *ShortcutsView {
 	face = requireFace("widget.NewShortcutsView", face)
 	v := &ShortcutsView{PreferencesPage: NewPreferencesPage()}
 	v.SetElement("shortcuts")
+	tf := TextFace{Font: face, Px: lengths().PxF(shortcutsTextPx)}
 	for _, sec := range sections {
-		g := NewPreferencesGroup(TextFace{Font: face, Px: 14}, sec.Title)
+		g := NewPreferencesGroup(tf, sec.Title)
 		for _, it := range sec.Items {
-			row := NewActionRow(TextFace{Font: face, Px: 14}, it.Title, "")
+			row := NewActionRow(tf, it.Title, "")
 			row.PackEnd(NewShortcutLabel(face, it.Keys))
 			g.Add(row)
 		}

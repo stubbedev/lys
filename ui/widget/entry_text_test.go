@@ -165,8 +165,8 @@ func TestEntriesShrinkInATightRow(t *testing.T) {
 	loadCSS(t, `entry.floor { min-width: 120px; }`)
 	face := entryFace(t)
 	a, b := NewEntry(TextFace{Font: face, Px: 14}, 0), NewEntry(TextFace{Font: face, Px: 14}, 0)
-	a.SetTextWidth(GTKTextWidth)
-	b.SetTextWidth(GTKTextWidth)
+	a.SetTextWidth(GTKTextWidth())
+	b.SetTextWidth(GTKTextWidth())
 	row := NewBox(Row, 0, 0)
 	row.Append(a, true)
 	row.Append(b, true)
@@ -217,7 +217,7 @@ func TestEntryWidthChars(t *testing.T) {
 	}
 	// Min alone: the GTK natural width, at least min.
 	e.SetWidthChars(30, 0)
-	if w := SizeWithin(e, con).W; w != pad+max(GTKTextWidth, 30*cp+caretPad) {
+	if w := SizeWithin(e, con).W; w != pad+max(GTKTextWidth(), 30*cp+caretPad) {
 		t.Errorf("min only: %d", w)
 	}
 	e.SetWidthChars(0, 0)

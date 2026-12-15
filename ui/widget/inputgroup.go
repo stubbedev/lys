@@ -13,11 +13,19 @@ type InputGroup struct {
 	row *Box
 }
 
+// inputGroupGap is the gap between an input group's parts and
+// inputGroupPadX its padding at either end, at scale 1.
+const (
+	inputGroupGap  = 8
+	inputGroupPadX = 12
+)
+
 // NewInputGroup returns a group around input with no addons yet.
 func NewInputGroup(input Widget) *InputGroup {
-	g := &InputGroup{row: NewBox(Row, 8, 0)}
+	th := lengths()
+	g := &InputGroup{row: NewBox(Row, th.Px(inputGroupGap), 0)}
 	g.SetElement("inputgroup")
-	g.row.SetPadding(render.Insets{Left: 12, Right: 12})
+	g.row.SetPadding(render.Insets{Left: th.Px(inputGroupPadX), Right: th.Px(inputGroupPadX)})
 	g.row.Append(input, true)
 	g.initComposite(g, g.row)
 	g.boxed = true

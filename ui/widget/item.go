@@ -88,19 +88,30 @@ const (
 	ItemControlWide
 )
 
-// ItemColumnWidth is the narrowest control column, an entry's text
-// width: a lone or empty dropdown keeps it.
-const ItemColumnWidth = GTKTextWidth
+// ItemColumnWidth is the narrowest control column at the theme's
+// interface scale, an entry's text width: a lone or empty dropdown
+// keeps it.
+func ItemColumnWidth() int { return GTKTextWidth() }
 
-// itemGap is the gap between an item's line and its wide control.
+// itemGap is the gap between an item's line and its wide control at
+// scale 1.
 const itemGap = 8
 
-// itemLineGap is the gap between an item's media, text and actions, and
-// itemTextGap the one between its title, description and details.
+// itemLineGap is the gap between an item's media, text and actions,
+// itemTextGap the one between its title, description and details,
+// itemActionGap the one between its actions, itemTextPx its text size
+// and itemMediaTile a tile-framed media's side, at scale 1.
 const (
-	itemLineGap = 16
-	itemTextGap = 4
+	itemLineGap   = 16
+	itemTextGap   = 4
+	itemActionGap = 8
+	itemTextPx    = 14
+	itemMediaTile = 32
 )
+
+// buttonGroupNestGap is the gap that sets nested button groups apart at
+// scale 1.
+const buttonGroupNestGap = 8
 
 // itemLine lays out an item's line: the media, the title over the
 // description and the details, then the actions. The media and the
@@ -175,7 +186,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	if mw := l.shownWidth(media); mw > 0 {
 		mediaH = measureChild(l, media, Column, mw).Nat
 		b.media = render.Rect{W: mw, H: mediaH}
-		x = mw + itemLineGap
+		x = mw + atScale(itemLineGap)
 	}
 	aw, place := l.actionsWidth(w-x, mediaH)
 	under := place != actionsBeside
@@ -186,7 +197,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	besideH := 0
 	if aw > 0 && !under {
 		b.actions = render.Rect{X: w - aw, W: aw, H: actH}
-		end = w - aw - itemLineGap
+		end = w - aw - atScale(itemLineGap)
 		besideH = actH
 	}
 	textW, fullW := max(0, end-x), max(0, w-x)
@@ -198,7 +209,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	b.title = render.Rect{X: x, Y: h.headY - (h.lineH-h.titleH)/2, W: textW, H: h.lineH}
 	y := h.headY + h.titleH
 	if descOn {
-		y += itemTextGap
+		y += atScale(itemTextGap)
 		b.flow = h.flow
 		it.desc.setFlow(b.flow)
 		dh := measureChild(l, it.desc, Column, fullW).Nat
@@ -206,7 +217,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 		y += dh
 	}
 	if l.shownWidth(it.details) > 0 {
-		y += itemTextGap
+		y += atScale(itemTextGap)
 		dw := textW
 		if y >= actBottom {
 			dw = fullW
@@ -216,7 +227,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 		y += dh
 	}
 	if under {
-		y += itemGap
+		y += atScale(itemGap)
 		b.actions = render.Rect{X: x, Y: y, W: aw, H: actH}
 		if place == actionsUnderAtEnd {
 			b.actions.X = w - aw
@@ -250,12 +261,12 @@ func (l *itemLine) headAt(textW, fullW, besideH, mediaH int) itemHead {
 	descOn := IsVisible(it.desc)
 	if descOn {
 		it.desc.setFlow(labelFlow{})
-		head += itemTextGap + measureChild(l, it.desc, Column, textW).Nat
+		head += atScale(itemTextGap) + measureChild(l, it.desc, Column, textW).Nat
 	}
 	h.rowH = max(head, besideH, mediaH)
 	h.headY = (h.rowH - head) / 2
 	actBottom := (h.rowH-besideH)/2 + besideH
-	if beside := actBottom - (h.headY + h.titleH + itemTextGap); descOn && besideH > 0 && beside > 0 {
+	if beside := actBottom - (h.headY + h.titleH + atScale(itemTextGap)); descOn && besideH > 0 && beside > 0 {
 		lh := max(it.desc.lineBox(it.desc.style(it.desc)), 1)
 		h.flow = labelFlow{cut: fullW - textW, rows: (beside + lh - 1) / lh}
 	}
@@ -313,7 +324,7 @@ func (l *itemLine) actionsWidth(avail, mediaH int) (int, actionsPlace) {
 		return 0, actionsBeside
 	}
 	text := l.textSizes()
-	beside := avail - itemLineGap - max(text.Min, l.titleWhole())
+	beside := avail - atScale(itemLineGap) - max(text.Min, l.titleWhole())
 	if s.Min > beside {
 		return max(s.Min, min(s.Nat, avail)), actionsUnder
 	}
@@ -328,7 +339,7 @@ func (l *itemLine) actionsWidth(avail, mediaH int) (int, actionsPlace) {
 // around them as the layout runs it (headAt), centred on the head, it
 // wraps into more than one row more than on the whole line.
 func (l *itemLine) squeezes(nat, avail, mediaH int, text Sizes) bool {
-	room := avail - itemLineGap - nat
+	room := avail - atScale(itemLineGap) - nat
 	desc := l.it.desc
 	if !IsVisible(desc) || room >= text.Nat || room <= 0 {
 		return false
@@ -398,12 +409,12 @@ func (l *itemLine) Measure(axis Axis, forSize int) Sizes {
 	req := l.textSizes()
 	if IsVisible(l.it.actions) {
 		if s := measureChild(l, l.it.actions, Row, Unknown); s.Nat > 0 {
-			req = Sizes{Min: max(req.Min, s.Min), Nat: req.Nat + s.Nat + itemLineGap}
+			req = Sizes{Min: max(req.Min, s.Min), Nat: req.Nat + s.Nat + atScale(itemLineGap)}
 		}
 	}
 	if l.it.media != nil && IsVisible(l.it.media) {
 		if s := measureChild(l, l.it.media, Row, Unknown); s.Nat > 0 {
-			req = Sizes{Min: req.Min + s.Min + itemLineGap, Nat: req.Nat + s.Nat + itemLineGap}
+			req = Sizes{Min: req.Min + s.Min + atScale(itemLineGap), Nat: req.Nat + s.Nat + atScale(itemLineGap)}
 		}
 	}
 	return l.measureStore(axis, forSize, req)
@@ -454,13 +465,15 @@ func (l *itemLine) HitTest(p Point) Widget {
 // title alone.
 func NewItem(face render.Font, title, description string) *Item {
 	face = requireFace("widget.NewItem", face)
-	it := &Item{stack: NewBox(Column, itemGap, 0), details: NewBox(Column, itemTextGap, 0), actions: NewBox(Row, 8, 0)}
+	th := lengths()
+	text := TextFace{Font: face, Px: th.PxF(itemTextPx)}
+	it := &Item{stack: NewBox(Column, th.Px(itemGap), 0), details: NewBox(Column, th.Px(itemTextGap), 0), actions: NewBox(Row, th.Px(itemActionGap), 0)}
 	it.SetElement("item")
-	it.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
+	it.title = NewLabel(text, title, 0)
 	it.title.AddClass("title")
 	it.title.SetWrap(true)
 	it.title.SetPrettyWrap(true)
-	it.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
+	it.desc = NewLabel(text, description, 0)
 	it.desc.AddClass("description")
 	it.desc.SetWrap(true)
 	it.desc.SetPrettyWrap(true)
@@ -496,7 +509,8 @@ func (it *Item) SetMedia(w Widget, frame MediaFrame) {
 	it.media = NewBox(Column, 0, 0)
 	if frame == MediaTile {
 		it.media.AddClass("media")
-		it.media.SetSizeRequest(32, 32)
+		tile := atScale(itemMediaTile)
+		it.media.SetSizeRequest(tile, tile)
 	}
 	it.media.Append(NewSpacer(0, 0), true).AppendAligned(w, false, AlignCenter).Append(NewSpacer(0, 0), true)
 	it.line.InvalidateLayout()
@@ -558,7 +572,7 @@ func (it *Item) SetTitleClass(name string, on bool) { it.title.SetClass(name, on
 // the title and what was added before it.
 func (it *Item) AddTitleSuffix(w Widget) {
 	if it.titleLine == nil {
-		it.titleLine = NewBox(Row, 8, 0)
+		it.titleLine = NewBox(Row, atScale(itemActionGap), 0)
 		it.titleLine.AppendAligned(it.title, false, AlignCenter)
 		it.line.InvalidateLayout()
 	}
@@ -716,7 +730,7 @@ func NewItemValue(w Widget) *ItemValue {
 func (s *itemSlot) width() Sizes {
 	var req Sizes
 	if s.kind == slotColumn {
-		req.Nat = ItemColumnWidth
+		req.Nat = ItemColumnWidth()
 	}
 	s.item.eachPeer(s.kind, func(o *itemSlot) { req = req.widest(o.natural()) })
 	return req.grow(s.pad())
@@ -963,7 +977,7 @@ func (g *ButtonGroup) SetVertical(on bool) {
 // Nested groups sit apart.
 func (g *ButtonGroup) Append(w Widget) {
 	if _, ok := w.(*ButtonGroup); ok {
-		g.box.SetSpacing(8)
+		g.box.SetSpacing(atScale(buttonGroupNestGap))
 	}
 	g.box.Append(w, false)
 }

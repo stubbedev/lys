@@ -119,7 +119,8 @@ type recorderButton struct {
 func NewShortcutRecorder(tf TextFace, accel string) *ShortcutRecorder {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewShortcutRecorder", face)
-	r := &ShortcutRecorder{face: face, sizePx: sizePx, box: NewBox(Column, 4, 0), row: NewBox(Row, 6, 0), display: NewBox(Row, 0, 0), value: accel, clearable: true}
+	th := lengths()
+	r := &ShortcutRecorder{face: face, sizePx: sizePx, box: NewBox(Column, th.Px(4), 0), row: NewBox(Row, th.Px(6), 0), display: NewBox(Row, 0, 0), value: accel, clearable: true}
 	r.button = &recorderButton{Button: NewButton(r.display, 0, 0), r: r}
 	r.button.SetElement("button")
 	r.button.AddClass(css.Outline)
@@ -130,7 +131,7 @@ func NewShortcutRecorder(tf TextFace, accel string) *ShortcutRecorder {
 			r.cancel()
 		}
 	})
-	r.clear = NewButton(NewThemeIcon("edit-clear-symbolic", 16), 6, 4)
+	r.clear = NewButton(NewThemeIcon("edit-clear-symbolic", th.Px(16)), th.Px(6), th.Px(4))
 	r.clear.SetAccessibleName(Tr("Clear shortcut"))
 	r.clear.OnClick = func() {
 		r.stop("")

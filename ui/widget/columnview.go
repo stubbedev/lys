@@ -257,15 +257,17 @@ func (v *ColumnView[T]) EnableRowDrag(on bool) {
 // column's width so rows and headers line up.
 func (v *ColumnView[T]) buildHeader() {
 	v.header.Clear()
+	th := lengths()
+	inset := th.Px(headerInset)
 	for i, col := range v.cols {
 		if col.Head != nil {
 			head := NewBox(Row, 0, 0)
-			head.Append(NewSpacer(headerInset, 0), false)
+			head.Append(NewSpacer(inset, 0), false)
 			head.AppendAligned(col.Head, false, AlignCenter)
 			v.header.AppendAligned(newSizedCell(head, col.Width), col.Expand, AlignFill)
 			continue
 		}
-		title := NewBox(Row, 4, 0)
+		title := NewBox(Row, th.Px(4), 0)
 		name := NewLabel(TextFace{Font: v.face, Px: v.sizePx}, col.Title, 0)
 		title.AppendAligned(name, false, AlignCenter)
 		if i == v.sortBy {
@@ -275,7 +277,7 @@ func (v *ColumnView[T]) buildHeader() {
 			}
 			title.AppendAligned(NewSymbol(arrow, int(v.sizePx)), false, AlignCenter)
 		}
-		btn := NewButton(title, headerInset, 2)
+		btn := NewButton(title, inset, th.Px(2))
 		if col.Sort != nil {
 			which := i
 			btn.OnClick = func() { v.cycleSort(which) }
@@ -354,6 +356,7 @@ func (r *columnRows[T]) set() { r.built = r.built[:0] }
 // held by the same spacer trick the header uses, draggable rows
 // wrapped in the reorder source.
 func (v *ColumnView[T]) buildRow(i int) Widget {
+	th := lengths()
 	val := v.Row(i)
 	row := NewBox(Row, 0, 0)
 	for _, col := range v.cols {
@@ -364,8 +367,8 @@ func (v *ColumnView[T]) buildRow(i int) Widget {
 		// The inset matches the header button's padding, so a cell's
 		// content starts under its column title.
 		inner := NewBox(Row, 0, 0)
-		inner.SetPadding(render.Insets{Top: cellInsetY, Bottom: cellInsetY})
-		inner.Append(NewSpacer(headerInset, 0), false)
+		inner.SetPadding(render.Insets{Top: th.Px(cellInsetY), Bottom: th.Px(cellInsetY)})
+		inner.Append(NewSpacer(th.Px(headerInset), 0), false)
 		inner.AppendAligned(cell, false, AlignCenter)
 		row.AppendAligned(newSizedCell(inner, col.Width), col.Expand, AlignFill)
 	}
@@ -376,7 +379,7 @@ func (v *ColumnView[T]) buildRow(i int) Widget {
 }
 
 // headerInset is the header buttons' padding and the row cells' inset;
-// cellInsetY pads a cell above and below its content.
+// cellInsetY pads a cell above and below its content; both at scale 1.
 const (
 	headerInset = 8
 	cellInsetY  = 8

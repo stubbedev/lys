@@ -24,8 +24,26 @@ type DatePreset struct {
 	From, To Date
 }
 
-// datePickerWidth is the trigger's width.
-const datePickerWidth = 240
+// datePickerWidth is the trigger's width, datePickerTextPx the text
+// size, datePickerIconPx the trigger's calendar symbol, datePickerGap
+// the gap between a row's parts, datePickerBodyGap and
+// datePickerBodyPad the popover's gap between the presets and the
+// calendar and its padding, and datePickerPresetGap the gap between
+// presets, at scale 1.
+const (
+	datePickerWidth     = 240
+	datePickerTextPx    = 14
+	datePickerIconPx    = 16
+	datePickerGap       = 8
+	datePickerBodyGap   = 16
+	datePickerBodyPad   = 12
+	datePickerPresetGap = 2
+)
+
+// textFace is the picker's text face at the theme's scale.
+func (p *DatePicker) textFace() TextFace {
+	return TextFace{Font: p.face, Px: lengths().PxF(datePickerTextPx)}
+}
 
 // DatePicker is a date field: an outline
 // button showing the picked date - or range - formatted for the
@@ -64,13 +82,14 @@ type DatePicker struct {
 func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 	face = requireFace("widget.NewDatePicker", face)
 	p := &DatePicker{face: face, placeholder: placeholder}
-	p.text = NewLabel(TextFace{Font: face, Px: 14}, "", 0)
-	row := NewBox(Row, 8, 0)
-	row.AppendAligned(NewSymbol(SymbolCalendar, Current().Px(16)), false, AlignCenter)
+	th := lengths()
+	p.text = NewLabel(p.textFace(), "", 0)
+	row := NewBox(Row, th.Px(datePickerGap), 0)
+	row.AppendAligned(NewSymbol(SymbolCalendar, th.Px(datePickerIconPx)), false, AlignCenter)
 	row.AppendAligned(p.text, true, AlignCenter)
 	p.trigger = NewButton(row, 0, 0)
 	p.trigger.AddClass(css.Outline)
-	p.trigger.SetSizeRequest(datePickerWidth, 0)
+	p.trigger.SetSizeRequest(th.Px(datePickerWidth), 0)
 	p.trigger.OnClick = p.open
 	p.initComposite(p, p.trigger)
 	p.boxed = true
@@ -189,7 +208,8 @@ func (p *DatePicker) today() Date {
 // content builds the popover: the presets, and the calendar with the
 // time input under it.
 func (p *DatePicker) content() (Widget, *Calendar) {
-	cal := NewCalendar(TextFace{Font: p.face, Px: 14}, p.today(), Date{})
+	th := lengths()
+	cal := NewCalendar(p.textFace(), p.today(), Date{})
 	cal.SetNames(p.names)
 	switch p.mode {
 	case CalendarSingle:
@@ -203,16 +223,16 @@ func (p *DatePicker) content() (Widget, *Calendar) {
 		cal.SetRange(p.from, p.to)
 		cal.OnRangeSelect = p.pickRange
 	}
-	side := NewBox(Column, 8, 0)
+	side := NewBox(Column, th.Px(datePickerGap), 0)
 	side.Append(cal, false)
 	if p.withTime {
 		side.Append(p.timeRow(), false)
 	}
-	body := NewBox(Row, 16, 12)
+	body := NewBox(Row, th.Px(datePickerBodyGap), th.Px(datePickerBodyPad))
 	if len(p.presets) > 0 {
-		list := NewBox(Column, 2, 0)
+		list := NewBox(Column, th.Px(datePickerPresetGap), 0)
 		for _, pr := range p.presets {
-			b := NewButton(NewLabel(TextFace{Font: p.face, Px: 14}, pr.Label, 0), 0, 0)
+			b := NewButton(NewLabel(p.textFace(), pr.Label, 0), 0, 0)
 			b.AddClass(css.Ghost, css.Small)
 			b.OnClick = func() { p.pickPreset(pr) }
 			list.Append(b, false)
@@ -225,9 +245,10 @@ func (p *DatePicker) content() (Widget, *Calendar) {
 
 // timeRow is the hour and minute input.
 func (p *DatePicker) timeRow() Widget {
-	hour := NewSpinButton(TextFace{Font: p.face, Px: 14}, 0, 0, 23, 1, 0)
+	text := p.textFace()
+	hour := NewSpinButton(text, 0, 0, 23, 1, 0)
 	hour.SetValue(float64(p.time.Hour))
-	minute := NewSpinButton(TextFace{Font: p.face, Px: 14}, 0, 0, 59, 1, 0)
+	minute := NewSpinButton(text, 0, 0, 59, 1, 0)
 	minute.SetValue(float64(p.time.Minute))
 	set := func() {
 		p.time = TimeOfDay{int(hour.Value()), int(minute.Value())}
@@ -238,10 +259,10 @@ func (p *DatePicker) timeRow() Widget {
 	}
 	hour.OnValueChanged = func(float64) { set() }
 	minute.OnValueChanged = func(float64) { set() }
-	row := NewBox(Row, 8, 0)
-	row.AppendAligned(NewLabel(TextFace{Font: p.face, Px: 14}, Tr("Time"), 0), true, AlignCenter)
+	row := NewBox(Row, atScale(datePickerGap), 0)
+	row.AppendAligned(NewLabel(text, Tr("Time"), 0), true, AlignCenter)
 	row.AppendAligned(hour, false, AlignCenter)
-	row.AppendAligned(NewLabel(TextFace{Font: p.face, Px: 14}, ":", 0), false, AlignCenter)
+	row.AppendAligned(NewLabel(text, ":", 0), false, AlignCenter)
 	row.AppendAligned(minute, false, AlignCenter)
 	return row
 }
@@ -249,7 +270,7 @@ func (p *DatePicker) timeRow() Widget {
 // open shows the calendar in a popover under the trigger.
 func (p *DatePicker) open() {
 	body, cal := p.content()
-	p.close = OpenPopover(p, p.trigger, body, PopoverOptions{Focus: cal, Gap: PopoverGap})
+	p.close = OpenPopover(p, p.trigger, body, PopoverOptions{Focus: cal, Gap: PopoverGap()})
 }
 
 // dismiss closes the open popover.

@@ -359,7 +359,7 @@ func specialsByLabel(s slot, specials []string) slot {
 
 func newChoiceEditor(k *kit, s slot, spec choiceSpec) *choiceEditor {
 	c := &choiceEditor{Box: gapBox(widget.Row), k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()}), unknown: k.unknownBadge()}
-	c.combo.Entry().SetTextWidth(widget.GTKTextWidth)
+	c.combo.Entry().SetTextWidth(widget.GTKTextWidth())
 	c.combo.SetSearchPlaceholder(locale.T().Get("settings-choice-search"))
 	c.combo.OnPick = c.pick
 	c.entry = bindText(k, c.combo.Entry(), specialsByLabel(s, spec.special), spec.unset != unsetRefused)

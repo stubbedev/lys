@@ -91,7 +91,7 @@ func newWindowPreview(ctx ModuleContext, hold func() func()) *windowPreview {
 		p.after, p.invoke = loopAfter(ctx.App), ctx.App.Invoke
 		p.open = func(host app.Host, anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
 			pop, err := ctx.App.OpenPopover(host, app.PopoverConfig{
-				Anchor: anchor, Content: content, Gap: widget.PopoverGap,
+				Anchor: anchor, Content: content, Gap: widget.PopoverGap(),
 				Dismissal: app.PopoverPassive, OnClosed: closed,
 			})
 			if err != nil {

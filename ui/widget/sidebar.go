@@ -21,6 +21,7 @@ const (
 	SidebarNone
 )
 
+// The sidebar's metrics at scale 1.
 const (
 	// sidebarWidth, sidebarRail and sidebarMobile are the docked,
 	// the icon-rail and the off-canvas widths.
@@ -28,8 +29,22 @@ const (
 	sidebarRail   = 48
 	sidebarMobile = 288
 	// sidebarNarrow is the width below which the sidebar is
-	// off-canvas.
+	// off-canvas: a wider interface needs more room before it docks.
 	sidebarNarrow = 768
+	// sidebarGap spaces the panel's sections and an item's parts, and
+	// sidebarRowGap the rows of a group.
+	sidebarGap    = 8
+	sidebarRowGap = 2
+	// sidebarTextPx is an item's text size and sidebarSmallPx a group
+	// label's and a badge's.
+	sidebarTextPx  = 14
+	sidebarSmallPx = 12
+	// sidebarChevronPx is a collapsible group's chevron, and
+	// sidebarTriggerPx and sidebarTriggerSide the toggle's icon and
+	// side.
+	sidebarChevronPx   = 12
+	sidebarTriggerPx   = 16
+	sidebarTriggerSide = 28
 	// sidebarSlide is the expand and collapse.
 	sidebarSlide = 200 * time.Millisecond
 )
@@ -88,7 +103,7 @@ func (r *sidebarRow) highlight(hover, on bool, tell func(bool)) {
 }
 
 // sidebarHandle is the resize handle's half width either side of the
-// panel's edge.
+// panel's edge at scale 1.
 const sidebarHandle = 3
 
 // Sidebar is an application sidebar beside
@@ -137,23 +152,24 @@ type Sidebar struct {
 // NewSidebar returns an expanded sidebar beside content, collapsing off
 // canvas.
 func NewSidebar(face render.Font, content Widget) *Sidebar {
-	s := &Sidebar{face: requireFace("widget.NewSidebar", face), expanded: true, width: sidebarWidth, openWidth: sidebarWidth}
-	s.header = NewBox(Column, 8, 0)
-	s.groups = NewBox(Column, 8, 0)
-	s.footer = NewBox(Column, 8, 0)
+	th := lengths()
+	s := &Sidebar{face: requireFace("widget.NewSidebar", face), expanded: true, width: float64(th.Px(sidebarWidth)), openWidth: th.Px(sidebarWidth)}
+	s.header = NewBox(Column, th.Px(sidebarGap), 0)
+	s.groups = NewBox(Column, th.Px(sidebarGap), 0)
+	s.footer = NewBox(Column, th.Px(sidebarGap), 0)
 	scroll := NewScroll(s.groups)
 	scroll.VerticalOnly = true
 	scroll.FillY = true
-	s.panel = NewBox(Column, 8, 8)
+	s.panel = NewBox(Column, th.Px(sidebarGap), th.Px(sidebarGap))
 	s.panel.AddClass("panel")
 	s.panel.Append(s.header, false).Append(scroll, true).Append(s.footer, false)
-	s.dock = newSizedCell(s.panel, sidebarWidth)
+	s.dock = newSizedCell(s.panel, th.Px(sidebarWidth))
 	row := NewBox(Row, 0, 0)
 	row.Append(s.dock, false).Append(content, true)
 	s.sheetIn = NewBox(Column, 0, 0)
 	s.sheet = NewSheet(row, s.sheetIn, SheetLeft)
-	s.sheet.SetWidth(sidebarMobile)
-	s.bps.add(Breakpoint{Max: sidebarNarrow - 1, Apply: func() { s.setNarrow(true) }, Unapply: func() { s.setNarrow(false) }})
+	s.sheet.SetWidth(th.Px(sidebarMobile))
+	s.bps.add(Breakpoint{Max: th.Px(sidebarNarrow) - 1, Apply: func() { s.setNarrow(true) }, Unapply: func() { s.setNarrow(false) }})
 	s.initComposite(s, s.sheet)
 	s.boxed = true
 	return s
@@ -175,9 +191,10 @@ func (s *Sidebar) SetFooter(w Widget) {
 
 // AddGroup appends a group of items under label ("" for none).
 func (s *Sidebar) AddGroup(label string, items ...SidebarItem) {
-	g := NewBox(Column, 2, 0)
+	th := lengths()
+	g := NewBox(Column, th.Px(sidebarRowGap), 0)
 	if label != "" {
-		l := NewLabel(TextFace{Font: s.face, Px: 12}, label, 0)
+		l := NewLabel(TextFace{Font: s.face, Px: th.PxF(sidebarSmallPx)}, label, 0)
 		l.AddClass("group-label")
 		g.Append(l, false)
 		s.labels = append(s.labels, l)
@@ -194,7 +211,8 @@ func (s *Sidebar) AddGroup(label string, items ...SidebarItem) {
 // chevron, shows and hides them, open to start with when open. icon
 // leads the label; nil shows none.
 func (s *Sidebar) AddCollapsibleGroup(label string, icon Widget, open bool, items ...SidebarItem) {
-	body := NewBox(Column, 2, 0)
+	th := lengths()
+	body := NewBox(Column, th.Px(sidebarRowGap), 0)
 	first := len(s.rows)
 	for _, it := range items {
 		body.Append(s.item(it, nil), false)
@@ -203,15 +221,15 @@ func (s *Sidebar) AddCollapsibleGroup(label string, icon Widget, open bool, item
 		r.group = body
 	}
 	body.SetVisible(open)
-	chevron := NewSymbol(SymbolChevronRight, Current().Px(12))
+	chevron := NewSymbol(SymbolChevronRight, th.Px(sidebarChevronPx))
 	if open {
 		chevron.SetKind(SymbolChevronDown)
 	}
-	line := NewBox(Row, 8, 0)
+	line := NewBox(Row, th.Px(sidebarGap), 0)
 	if icon != nil {
 		line.AppendAligned(icon, false, AlignCenter)
 	}
-	line.AppendAligned(NewLabel(TextFace{Font: s.face, Px: 12}, label, 0), true, AlignCenter)
+	line.AppendAligned(NewLabel(TextFace{Font: s.face, Px: th.PxF(sidebarSmallPx)}, label, 0), true, AlignCenter)
 	line.AppendAligned(chevron, false, AlignCenter)
 	head := NewButton(line, 0, 0)
 	head.AddClass("group-label")
@@ -224,7 +242,7 @@ func (s *Sidebar) AddCollapsibleGroup(label string, icon Widget, open bool, item
 			chevron.SetKind(SymbolChevronRight)
 		}
 	}
-	g := NewBox(Column, 2, 0)
+	g := NewBox(Column, th.Px(sidebarRowGap), 0)
 	g.Append(head, false).Append(body, false)
 	s.groups.Append(g, false)
 	s.labels = append(s.labels, head)
@@ -238,14 +256,15 @@ func (s *Sidebar) item(it SidebarItem, parent *Box) Widget {
 	if id == "" {
 		id = it.Label
 	}
-	r := &sidebarRow{id: id, label: NewLabel(TextFace{Font: s.face, Px: 14}, it.Label, 0), parent: parent}
-	line := NewBox(Row, 8, 0)
+	th := lengths()
+	r := &sidebarRow{id: id, label: NewLabel(TextFace{Font: s.face, Px: th.PxF(sidebarTextPx)}, it.Label, 0), parent: parent}
+	line := NewBox(Row, th.Px(sidebarGap), 0)
 	if it.Icon != nil {
 		line.AppendAligned(it.Icon, false, AlignCenter)
 	}
 	line.AppendAligned(r.label, true, AlignCenter)
 	if it.Badge != "" {
-		r.badge = NewLabel(TextFace{Font: s.face, Px: 12}, it.Badge, 0)
+		r.badge = NewLabel(TextFace{Font: s.face, Px: th.PxF(sidebarSmallPx)}, it.Badge, 0)
 		r.badge.AddClass("badge")
 		line.AppendAligned(r.badge, false, AlignCenter)
 	}
@@ -263,14 +282,14 @@ func (s *Sidebar) item(it SidebarItem, parent *Box) Widget {
 		}
 		return r.button
 	}
-	r.sub = NewBox(Column, 2, 0)
+	r.sub = NewBox(Column, th.Px(sidebarRowGap), 0)
 	r.sub.AddClass("sub")
 	for _, child := range it.Items {
 		r.sub.Append(s.item(child, r.sub), false)
 	}
 	r.sub.SetVisible(it.Active)
 	r.button.OnClick = func() { r.sub.SetVisible(!r.sub.Visible()) }
-	col := NewBox(Column, 2, 0)
+	col := NewBox(Column, th.Px(sidebarRowGap), 0)
 	col.Append(r.button, false).Append(r.sub, false)
 	return col
 }
@@ -314,9 +333,10 @@ func (s *Sidebar) SetActive(id string) bool {
 	return true
 }
 
-// SetWidth sets the expanded width, 256px by default.
+// SetWidth sets the expanded width, 256px at the theme's scale by
+// default.
 func (s *Sidebar) SetWidth(px int) {
-	s.openWidth = max(sidebarRail, px)
+	s.openWidth = max(atScale(sidebarRail), px)
 	if s.expanded && s.slide == nil {
 		s.width = float64(s.openWidth)
 		s.dock.fixedWidth = s.openWidth
@@ -342,7 +362,8 @@ func (s *Sidebar) onHandle(p Point) bool {
 	}
 	edge := s.dock.Bounds().X + s.dock.Bounds().W
 	b := s.dock.Bounds()
-	return p.Y >= b.Y && p.Y < b.Y+b.H && p.X >= edge-sidebarHandle && p.X < edge+sidebarHandle
+	h := atScale(sidebarHandle)
+	return p.Y >= b.Y && p.Y < b.Y+b.H && p.X >= edge-h && p.X < edge+h
 }
 
 // HitTest takes the resize handle itself, and otherwise the panel and
@@ -401,7 +422,7 @@ func (s *Sidebar) SetExpanded(on bool) {
 	switch {
 	case on:
 	case s.collapse == SidebarIcon:
-		target = sidebarRail
+		target = float64(atScale(sidebarRail))
 	default:
 		target = 0
 	}
@@ -463,10 +484,11 @@ func (s *Sidebar) ToggleAction() Activatable { return NewAction("sidebar.toggle"
 // content's header.
 func (s *Sidebar) Trigger() *Button {
 	if s.trigger == nil {
-		s.trigger = NewButton(NewSymbol(SymbolPanelLeft, Current().Px(16)), 0, 0)
+		th := Current()
+		s.trigger = NewButton(NewSymbol(SymbolPanelLeft, th.Px(sidebarTriggerPx)), 0, 0)
 		s.trigger.AddClass("trigger")
 		s.trigger.SetAccessibleName(Tr("Toggle sidebar"))
-		s.trigger.SetSizeRequest(28, 28)
+		s.trigger.SetSizeRequest(th.Px(sidebarTriggerSide), th.Px(sidebarTriggerSide))
 		s.trigger.OnClick = s.Toggle
 	}
 	return s.trigger

@@ -580,8 +580,8 @@ func TestFileChooserRowsInsetTheirKindAndName(t *testing.T) {
 		row.Arrange(render.Rect{W: 300, H: 28})
 		kids := row.Children()
 		sym, name := kids[0].(*Symbol), kids[1].(*Label)
-		if got := sym.Bounds().X - row.Bounds().X; got != CardListRowInset {
-			t.Errorf("%s: the symbol starts %dpx into its row, want %d", e.Name, got, CardListRowInset)
+		if got := sym.Bounds().X - row.Bounds().X; got != CardListRowInset() {
+			t.Errorf("%s: the symbol starts %dpx into its row, want %d", e.Name, got, CardListRowInset())
 		}
 		want := SymbolFile
 		if e.Dir {

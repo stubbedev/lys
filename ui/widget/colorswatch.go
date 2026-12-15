@@ -13,12 +13,12 @@ import (
 
 const (
 	// swatchSize is a swatch's side when min-width and min-height
-	// leave it unset.
+	// leave it unset, at scale 1.
 	swatchSize = 24
 	// swatchColumns is how many presets a SwatchPicker row holds.
 	swatchColumns = 8
 	// checkerTile is the side of one checkerboard square under a
-	// translucent swatch.
+	// translucent swatch, at scale 1.
 	checkerTile = 4
 )
 
@@ -57,8 +57,8 @@ func (s *ColorSwatch) Selected() bool { return s.HasState(StateSelected) }
 
 // Measure wants the min-width by min-height border box.
 func (s *ColorSwatch) Measure(axis Axis, forSize int) Sizes {
-	v := s.style(s)
-	return FixedSizes(Size{W: picki(v, style.PropMinWidth, swatchSize), H: picki(v, style.PropMinHeight, swatchSize)}.Along(axis))
+	v, side := s.style(s), atScale(swatchSize)
+	return FixedSizes(Size{W: picki(v, style.PropMinWidth, side), H: picki(v, style.PropMinHeight, side)}.Along(axis))
 }
 
 // Paint draws the box, then the color over a checkerboard inside the
@@ -77,8 +77,9 @@ func (s *ColorSwatch) Paint(cv *render.Canvas) {
 // paintChecker fills r's rounded outline with the transparency
 // checkerboard.
 func paintChecker(cv *render.Canvas, r render.Rect, radii render.Corners) {
+	tile := lengths().PxF(2 * checkerTile)
 	cv.PaintImageTiles(checkerboard(), render.Tile{
-		X: float64(r.X), Y: float64(r.Y), W: 2 * checkerTile, H: 2 * checkerTile, RepeatX: true, RepeatY: true,
+		X: float64(r.X), Y: float64(r.Y), W: tile, H: tile, RepeatX: true, RepeatY: true,
 	}, r, radii)
 }
 

@@ -48,18 +48,18 @@ func TestTextAreaLineNumbers(t *testing.T) {
 	ta.SetHighlighter(nil, TextScheme{"line-numbers": {Color: numCol}})
 	data, stride := areaShot(ta, 300, 100)
 	g := ta.gutterWidth()
-	if g < 2*gutterPad+10 || ta.textRect().X != ta.bounds.X+textPad.Left+g || plain.X == ta.textRect().X {
+	if g < 2*gutterPad+10 || ta.textRect().X != ta.bounds.X+textPad(Current()).Left+g || plain.X == ta.textRect().X {
 		t.Fatalf("gutter %d, text at %d (plain %d)", g, ta.textRect().X, plain.X)
 	}
-	gutter := render.Rect{X: textPad.Left, Y: 0, W: g, H: 100}
+	gutter := render.Rect{X: textPad(Current()).Left, Y: 0, W: g, H: 100}
 	lineH := ta.lineHeight()
 	for l := range 3 {
-		row := render.Rect{X: gutter.X, Y: textPad.Top + l*lineH, W: g, H: lineH}
+		row := render.Rect{X: gutter.X, Y: textPad(Current()).Top + l*lineH, W: g, H: lineH}
 		if inkIn(data, stride, row, numCol) == 0 {
 			t.Errorf("line %d has no number in the gutter", l+1)
 		}
 	}
-	if inkIn(data, stride, render.Rect{X: gutter.X, Y: textPad.Top + 3*lineH, W: g, H: lineH}, numCol) != 0 {
+	if inkIn(data, stride, render.Rect{X: gutter.X, Y: textPad(Current()).Top + 3*lineH, W: g, H: lineH}, numCol) != 0 {
 		t.Error("a number past the last line")
 	}
 	// A wrapped line numbers its first row only.
@@ -68,7 +68,7 @@ func TestTextAreaLineNumbers(t *testing.T) {
 	if len(ta.rows) < 2 {
 		t.Fatalf("premise: %d rows", len(ta.rows))
 	}
-	if inkIn(data, stride, render.Rect{X: gutter.X, Y: textPad.Top + lineH, W: g, H: lineH}, numCol) != 0 {
+	if inkIn(data, stride, render.Rect{X: gutter.X, Y: textPad(Current()).Top + lineH, W: g, H: lineH}, numCol) != 0 {
 		t.Error("a wrapped row repeated the line number")
 	}
 	// The gutter widens for a three-digit line count.

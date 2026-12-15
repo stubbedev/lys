@@ -22,10 +22,11 @@ type ComboboxOption[T comparable] struct {
 	Group  string
 }
 
-// comboboxWidth is the trigger's and list's least width.
+// comboboxWidth is the trigger's and list's least width at scale 1.
 const comboboxWidth = 200
 
-// comboboxTextSize is a Combobox's trigger and list text size.
+// comboboxTextSize is a Combobox's trigger and list text size at scale
+// 1.
 const comboboxTextSize = 14
 
 // comboboxSearch is the list's search placeholder until one is set.
@@ -57,7 +58,7 @@ func openComboboxList[T comparable](l *comboboxList, from Widget, anchor Boundse
 		if o.Detail != "" {
 			detail := NewLabel(TextFace{Font: l.face, Px: l.sizePx}, o.Detail, 0)
 			detail.AddClass("detail")
-			trailing := NewBox(Row, 8, 0)
+			trailing := NewBox(Row, atScale(8), 0)
 			trailing.AppendAligned(detail, false, AlignCenter)
 			trailing.AppendAligned(check, false, AlignCenter)
 			item.Trailing, item.Keywords = trailing, []string{o.Detail}
@@ -71,7 +72,7 @@ func openComboboxList[T comparable](l *comboboxList, from Widget, anchor Boundse
 	}
 	list := NewCommand(TextFace{Font: l.face, Px: l.sizePx}, l.search, groups...)
 	l.close = OpenPopover(from, anchor, list, PopoverOptions{
-		Focus: list.FocusTarget(), Gap: PopoverGap, Align: PopoverHang, MinWidth: max(comboboxWidth, width),
+		Focus: list.FocusTarget(), Gap: PopoverGap(), Align: PopoverHang, MinWidth: max(atScale(comboboxWidth), width),
 		OnClosed: func() { l.close = nil },
 	})
 }
@@ -129,14 +130,16 @@ type Combobox[T comparable] struct {
 // placeholder while nothing is selected.
 func NewCombobox[T comparable](face render.Font, placeholder string, options ...ComboboxOption[T]) *Combobox[T] {
 	face = requireFace("widget.NewCombobox", face)
-	c := &Combobox[T]{placeholder: placeholder, options: slices.Clone(options), list: comboboxList{face: face, sizePx: comboboxTextSize, search: comboboxSearch}}
-	c.text = NewLabel(TextFace{Font: face, Px: comboboxTextSize}, "", 0)
-	row := NewBox(Row, 8, 0)
+	th := lengths()
+	text := th.PxF(comboboxTextSize)
+	c := &Combobox[T]{placeholder: placeholder, options: slices.Clone(options), list: comboboxList{face: face, sizePx: text, search: comboboxSearch}}
+	c.text = NewLabel(TextFace{Font: face, Px: text}, "", 0)
+	row := NewBox(Row, th.Px(8), 0)
 	row.AppendAligned(c.text, true, AlignCenter)
 	row.AppendAligned(newDropdownArrow(), false, AlignCenter)
 	c.trigger = NewButton(row, 0, 0)
 	c.trigger.AddClass(css.Outline)
-	c.trigger.SetSizeRequest(comboboxWidth, 0)
+	c.trigger.SetSizeRequest(th.Px(comboboxWidth), 0)
 	c.trigger.OnClick = c.open
 	c.initComposite(c, c.trigger)
 	c.boxed = true
@@ -258,7 +261,7 @@ func NewComboboxEntry(tf TextFace, options ...ComboboxOption[string]) *ComboboxE
 		c.Open()
 		return true
 	}
-	c.row = NewBox(Row, 8, 0)
+	c.row = NewBox(Row, atScale(8), 0)
 	c.row.AppendAligned(c.entry, true, AlignCenter)
 	c.initComposite(c, c.row)
 	c.boxed = true

@@ -543,7 +543,7 @@ func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
 		controls[i] = b
 	}
 	row := p.k.row(r.name, btDetail(r))
-	row.SetMedia(widget.NewThemeIcon(r.icon, appIconPx), widget.MediaBare)
+	row.SetMedia(widget.NewThemeIcon(r.icon, p.k.px(appIconPx)), widget.MediaBare)
 	if !r.renaming {
 		return row.withControls(controls...)
 	}

@@ -42,16 +42,17 @@ type MediaControls struct {
 func NewMediaControls(tf TextFace, stream *media.Stream) *MediaControls {
 	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewMediaControls", face)
-	m := &MediaControls{face: face, sizePx: sizePx, row: NewBox(Row, 6, 4)}
+	th := lengths()
+	m := &MediaControls{face: face, sizePx: sizePx, row: NewBox(Row, th.Px(6), th.Px(4))}
 	icon := int(sizePx)
 	m.playIcon = NewThemeIcon("media-playback-start-symbolic", icon)
-	m.play = NewButton(m.playIcon, 4, 4)
+	m.play = NewButton(m.playIcon, th.Px(4), th.Px(4))
 	m.play.AddClass("play")
 	m.play.OnClick = m.togglePlay
 	m.clock = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	m.clock.AddClass("time", css.DimLabel)
 	m.muteIcon = NewThemeIcon("audio-volume-high-symbolic", icon)
-	m.mute = NewButton(m.muteIcon, 4, 4)
+	m.mute = NewButton(m.muteIcon, th.Px(4), th.Px(4))
 	m.mute.AddClass("mute")
 	m.mute.OnClick = func() { m.stream.SetMuted(!m.stream.Muted()) }
 	m.volume = NewSlider(0, 1, 0.01, 1)

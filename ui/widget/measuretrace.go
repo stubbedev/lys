@@ -97,6 +97,9 @@ func damageReasons(n *node) string {
 	if n.styleDmg != styleGen.Load() {
 		why = append(why, "stylegen")
 	}
+	if n.paintScale != scaleGen.Load() {
+		why = append(why, "scale")
+	}
 	return strings.Join(why, "+")
 }
 

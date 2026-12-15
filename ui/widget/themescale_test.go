@@ -78,3 +78,25 @@ func TestAThemeRefusesAScaleThatIsNotPositive(t *testing.T) {
 	th.Scale = -2
 	PrepareTheme(th)
 }
+
+// A theme at scale 2 lays out twice as far apart, rounds twice as wide,
+// casts twice the shadow and writes twice as large as at scale 1, and
+// a theme already at a scale is not scaled a second time.
+func TestAThemeAtAScaleScalesItsLayoutTokensOnce(t *testing.T) {
+	one, two := DarkTheme(), DarkTheme().WithScale(2)
+	if two.Radius != 2*one.Radius || two.Spacing != 2*one.Spacing || two.Padding != 2*one.Padding || two.ShadowBlur != 2*one.ShadowBlur || two.TextSize != 2*one.TextSize {
+		t.Errorf("at scale 2: radius %d, spacing %d, padding %d, blur %d, text %v; want twice %d, %d, %d, %d, %v",
+			two.Radius, two.Spacing, two.Padding, two.ShadowBlur, two.TextSize, one.Radius, one.Spacing, one.Padding, one.ShadowBlur, one.TextSize)
+	}
+	same := *DarkTheme().WithScale(1)
+	same.Scale = 0
+	if same != *one {
+		t.Errorf("at scale 1 the theme is %+v, want lys-ui's own %+v", same, *one)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a theme at scale 2 was scaled again")
+		}
+	}()
+	two.WithScale(2)
+}

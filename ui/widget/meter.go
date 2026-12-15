@@ -63,11 +63,20 @@ func (m *meter) setValue(v float64) bool {
 	return true
 }
 
-// troughSize is the trough's border box: 160x10, floored by the
-// trough's min sizes, GTK's progressbar trough gadget.
+// meterTroughW and meterTroughH are the unstyled trough's border box at
+// scale 1.
+const (
+	meterTroughW = 160
+	meterTroughH = 8
+)
+
+// troughSize is the trough's border box: meterTroughW by meterTroughH
+// at the theme's scale, floored by the trough's min sizes, GTK's
+// progressbar trough gadget.
 func (m *meter) troughSize() Size {
 	tv := m.trough.style(&m.trough)
-	return Size{W: picki(tv, style.PropMinWidth, 160), H: picki(tv, style.PropMinHeight, 8)}
+	th := lengths()
+	return Size{W: picki(tv, style.PropMinWidth, th.Px(meterTroughW)), H: picki(tv, style.PropMinHeight, th.Px(meterTroughH))}
 }
 
 // measureMeter wants the trough inside self's CSS box.

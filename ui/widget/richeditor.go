@@ -89,6 +89,10 @@ type richRow struct {
 // is.
 const richMarkerChars = 3
 
+// richRuleMin is the least width of a quote's rule, a picked picture's
+// ring and the caret rectangle the input method reads, at scale 1.
+const richRuleMin = 2
+
 // richHeadingScale is how much larger a heading sets than the text.
 const richHeadingScale = 1.35
 
@@ -571,7 +575,7 @@ func (e *RichEditor) Paint(cv *render.Canvas) {
 			continue
 		}
 		m := r.marker.Bounds()
-		w := max(2, int(math.Round(e.face.Px/7)))
+		w := max(th.Px(richRuleMin), int(math.Round(e.face.Px/7)))
 		cv.FillRect(render.Rect{X: m.X + m.W - w, Y: r.box.Bounds().Y, W: w, H: r.box.Bounds().H}, th.Border)
 	}
 	start, end := e.Selection()
@@ -579,7 +583,7 @@ func (e *RichEditor) Paint(cv *render.Canvas) {
 		if r.picture == nil || (richtext.Pos{Block: i}).Before(start) || end.Before(richtext.Pos{Block: i, Offset: 1}) {
 			continue
 		}
-		ring := max(2, int(math.Round(e.face.Px/8)))
+		ring := max(th.Px(richRuleMin), int(math.Round(e.face.Px/8)))
 		cv.RoundedBorder(r.picture.drawn(), render.Corners{}, render.Insets{Left: ring, Top: ring, Right: ring, Bottom: ring}, th.Accent)
 	}
 	if rect, ok := e.caretRect(); ok && !e.blink.Hidden() {
@@ -1103,7 +1107,7 @@ func (e *RichEditor) IMESurrounding(limit int) (string, int, int) {
 // IMECursorRect implements IMETracker.
 func (e *RichEditor) IMECursorRect() render.Rect {
 	x, top, h := e.caretGeom(e.rows[e.caret.Block], e.caret.Offset)
-	return render.Rect{X: x, Y: top, W: 2, H: h}
+	return render.Rect{X: x, Y: top, W: atScale(richRuleMin), H: h}
 }
 
 // IMEMultiline implements IMETracker.

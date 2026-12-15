@@ -25,7 +25,7 @@ type Breadcrumb struct {
 	OnNavigate func(i int)
 }
 
-// breadcrumbSize is the text size.
+// breadcrumbSize is the text size at scale 1.
 const breadcrumbSize = 14
 
 // minCollapsed is the fewest items a collapsed path shows: the first
@@ -35,7 +35,7 @@ const minCollapsed = 3
 // NewBreadcrumb returns a breadcrumb over path, the root first and the
 // current page last.
 func NewBreadcrumb(face render.Font, path ...string) *Breadcrumb {
-	b := &Breadcrumb{row: NewBox(Row, 6, 0), face: requireFace("widget.NewBreadcrumb", face)}
+	b := &Breadcrumb{row: NewBox(Row, atScale(6), 0), face: requireFace("widget.NewBreadcrumb", face)}
 	b.initComposite(b, b.row)
 	b.boxed = true
 	b.SetPath(path...)
@@ -81,7 +81,7 @@ func (b *Breadcrumb) rebuild() {
 		case i > from && i < to:
 			continue
 		case i == len(b.path)-1:
-			page := NewLabel(TextFace{Font: b.face, Px: breadcrumbSize}, name, 0)
+			page := NewLabel(TextFace{Font: b.face, Px: lengths().PxF(breadcrumbSize)}, name, 0)
 			page.AddClass("page")
 			b.appendSeparated(page)
 		default:
@@ -94,7 +94,7 @@ func (b *Breadcrumb) rebuild() {
 // appendSeparated appends w, after a separator unless it is first.
 func (b *Breadcrumb) appendSeparated(w Widget) {
 	if len(b.row.Children()) > 0 {
-		sep := NewSymbol(SymbolChevronRight, Current().Px(14))
+		sep := NewSymbol(SymbolChevronRight, lengths().Px(14))
 		sep.AddClass("separator")
 		b.row.AppendAligned(sep, false, AlignCenter)
 	}
@@ -103,7 +103,7 @@ func (b *Breadcrumb) appendSeparated(w Widget) {
 
 // crumb is the link to path[i].
 func (b *Breadcrumb) crumb(i int, name string) *Button {
-	link := NewButton(NewLabel(TextFace{Font: b.face, Px: breadcrumbSize}, name, 0), 0, 0)
+	link := NewButton(NewLabel(TextFace{Font: b.face, Px: lengths().PxF(breadcrumbSize)}, name, 0), 0, 0)
 	link.AddClass("crumb")
 	link.OnClick = func() { b.navigate(i) }
 	return link
@@ -111,7 +111,7 @@ func (b *Breadcrumb) crumb(i int, name string) *Button {
 
 // ellipsis is the button that opens path[from:to] as a menu.
 func (b *Breadcrumb) ellipsis(from, to int) *Button {
-	more := NewButton(NewSymbol(SymbolEllipsis, Current().Px(16)), 0, 0)
+	more := NewButton(NewSymbol(SymbolEllipsis, lengths().Px(16)), 0, 0)
 	more.AddClass("ellipsis")
 	more.SetAccessibleName("Show more")
 	more.OnClick = func() {
@@ -119,7 +119,7 @@ func (b *Breadcrumb) ellipsis(from, to int) *Button {
 		for i := from; i < to; i++ {
 			items = append(items, MenuItem{Label: b.path[i], OnClick: func() { b.navigate(i) }})
 		}
-		OpenMenu(more, more, TextFace{Font: b.face, Px: breadcrumbSize}, items, MenuOptions{Gap: PopoverGap})
+		OpenMenu(more, more, TextFace{Font: b.face, Px: lengths().PxF(breadcrumbSize)}, items, MenuOptions{Gap: PopoverGap()})
 	}
 	return more
 }

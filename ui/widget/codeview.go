@@ -153,7 +153,7 @@ func (t *TextArea) SetVariants(v VariantFunc) {
 	t.Invalidate()
 }
 
-// gutterPad is the space each side of the line numbers.
+// gutterPad is the space each side of the line numbers, at scale 1.
 const gutterPad = 4
 
 // gutterWidth is the gutter's width: the widest line number and its
@@ -163,7 +163,7 @@ func (t *TextArea) gutterWidth() int {
 		return 0
 	}
 	digits := max(len(strconv.Itoa(len(t.lines))), 2)
-	return int(float64(float64(digits)*t.font().ShapeRune('0', t.px()).Advance())+0.5) + 2*gutterPad
+	return int(float64(float64(digits)*t.font().ShapeRune('0', t.px()).Advance())+0.5) + 2*atScale(gutterPad)
 }
 
 // paintGutter draws each line's number, right-aligned in the gutter
@@ -196,7 +196,7 @@ func (t *TextArea) paintGutter(cv *render.Canvas, c render.Rect, lineH int, fade
 		sh := t.font().Shape(strconv.Itoa(r.line+1), t.px())
 		y := c.Y + i*lineH
 		baseline := y + int(float64((float64(lineH)-float64(sh.LineHeight()))/2)+sh.Ascent()+0.5)
-		sh.Draw(cv, g.X+w-gutterPad-int(sh.Advance()+0.5), baseline, fade(col))
+		sh.Draw(cv, g.X+w-atScale(gutterPad)-int(sh.Advance()+0.5), baseline, fade(col))
 	}
 }
 
@@ -458,7 +458,8 @@ func (c *CodeText) appendLine(dst []rune, i int) []rune {
 // codeHeld caps the shaped lines a CodeLines keeps between paints.
 const codeHeld = 256
 
-// codePanStep is how far a wheel step pans a CodeLines sideways.
+// codePanStep is how far a wheel step pans a CodeLines sideways, at
+// scale 1.
 const codePanStep = 40
 
 // heldLine is one line a CodeLines shaped: its runes, the highlighter's
@@ -704,14 +705,16 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 		}.draw(cv)
 	}
 	if most := c.panMax(); c.hovered && most > 0 {
-		track := render.Rect{X: box.X, Y: box.Y + box.H - codeBarPx, W: box.W, H: codeBarPx}
-		thumbW := max(box.W*box.W/(box.W+most), codeBarPx*4)
+		bar := lengths().Px(codeBarPx)
+		track := render.Rect{X: box.X, Y: box.Y + box.H - bar, W: box.W, H: bar}
+		thumbW := max(box.W*box.W/(box.W+most), bar*4)
 		thumbX := track.X + (track.W-thumbW)*c.panX/most
-		cv.RoundedRect(render.Rect{X: thumbX, Y: track.Y, W: thumbW, H: track.H}, codeBarPx/2, scaleAlpha(color, codeBarAlpha))
+		cv.RoundedRect(render.Rect{X: thumbX, Y: track.Y, W: thumbW, H: track.H}, bar/2, scaleAlpha(color, codeBarAlpha))
 	}
 }
 
-// The pan bar: its thickness and how strongly it shows the text color.
+// The pan bar: its thickness at scale 1 and how strongly it shows the
+// text color.
 const (
 	codeBarPx    = 4
 	codeBarAlpha = 0.5
@@ -741,7 +744,7 @@ func (c *CodeLines) outer() Widget {
 // ScrollBy pans the lines by horizontal wheel steps and hands vertical
 // ones to what scrolls the block.
 func (c *CodeLines) ScrollBy(dx, dy int) {
-	c.panBy(dx * codePanStep)
+	c.panBy(dx * atScale(codePanStep))
 	if o, ok := c.outer().(ScrollHandler); ok && dy != 0 {
 		o.ScrollBy(0, dy)
 	}
@@ -761,7 +764,7 @@ func (c *CodeLines) ScrollPixels(dx, dy float64) {
 	case PixelScroller:
 		o.ScrollPixels(0, dy)
 	case ScrollHandler:
-		o.ScrollBy(0, int(dy/scrollStepPx))
+		o.ScrollBy(0, int(dy/float64(scrollStep())))
 	}
 }
 

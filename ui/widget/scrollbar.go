@@ -18,10 +18,17 @@ func (r ScrollRange) Max() int { return max(0, r.Total-r.Page) }
 // Overflows reports whether there is anything to scroll.
 func (r ScrollRange) Overflows() bool { return r.Max() > 0 && r.Page > 0 && r.Total > 0 }
 
+// thumbMin is the shortest a thumb gets and thinBar a thin bar's
+// painted thickness, at scale 1.
+const (
+	thumbMin = 24
+	thinBar  = 4
+)
+
 // thumb is the handle's start and length along a track of n pixels:
-// proportional to the visible page, never shorter than 24 px.
+// proportional to the visible page, never shorter than thumbMin.
 func (r ScrollRange) thumb(n int) (pos, length int) {
-	length = min(n, max(24, n*r.Page/max(1, r.Total)))
+	length = min(n, max(atScale(thumbMin), n*r.Page/max(1, r.Total)))
 	return (n - length) * r.Offset / max(1, r.Max()), length
 }
 
@@ -89,9 +96,9 @@ func barSpecOf(v *style.Values) barSpec {
 // thickness is the painted thickness of the bar's parts.
 func (b barSpec) thickness() int {
 	if b.width == style.BarWidthThin {
-		return 4
+		return atScale(thinBar)
 	}
-	return gutter
+	return atScale(gutter)
 }
 
 // paintScrollbar draws a track and its thumb at alpha (0..1): the one
@@ -172,9 +179,10 @@ func (b *Scrollbar) Axis() Axis { return b.axis }
 // takes what its parent stretches it to. scrollbar-width: none
 // collapses it, thin keeps the slot and paints slimmer.
 func (b *Scrollbar) Measure(axis Axis, forSize int) Sizes {
-	sz := Size{W: gutter}
+	g := atScale(gutter)
+	sz := Size{W: g}
 	if b.axis == Row {
-		sz = Size{H: gutter}
+		sz = Size{H: g}
 	}
 	if barSpecOf(b.style(b)).width == style.BarWidthNone {
 		sz = Size{}

@@ -323,15 +323,15 @@ func TestEntryTextWidthIsFixed(t *testing.T) {
 	if hug != pad {
 		t.Fatalf("empty content-hugging width = %d, want the padding %d", hug, pad)
 	}
-	e.SetTextWidth(GTKTextWidth)
-	if e.TextWidth() != GTKTextWidth {
+	e.SetTextWidth(GTKTextWidth())
+	if e.TextWidth() != GTKTextWidth() {
 		t.Errorf("TextWidth = %d", e.TextWidth())
 	}
-	if got := SizeWithin(e, con).W; got != GTKTextWidth+pad {
-		t.Errorf("empty fixed width = %d, want %d", got, GTKTextWidth+pad)
+	if got := SizeWithin(e, con).W; got != GTKTextWidth()+pad {
+		t.Errorf("empty fixed width = %d, want %d", got, GTKTextWidth()+pad)
 	}
 	e.SetText(strings.Repeat("M", 200))
-	if got := SizeWithin(e, con).W; got != GTKTextWidth+pad {
+	if got := SizeWithin(e, con).W; got != GTKTextWidth()+pad {
 		t.Errorf("a long text resized the fixed field to %d", got)
 	}
 	e.MaxWidth = 100
@@ -361,7 +361,7 @@ func TestEntryWidthTextShowsItsSampleWhole(t *testing.T) {
 	hugging.SetText(sample)
 	want := SizeWithin(hugging, con).W
 	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
-	e.SetTextWidth(GTKTextWidth)
+	e.SetTextWidth(GTKTextWidth())
 	e.SetWidthText(sample)
 	if e.WidthText() != sample {
 		t.Errorf("WidthText = %q", e.WidthText())
@@ -379,7 +379,7 @@ func TestEntryWidthTextShowsItsSampleWhole(t *testing.T) {
 		t.Errorf("the sample pans %dpx in a field of its width", e.scrollX)
 	}
 	e.SetWidthText("")
-	if got := SizeWithin(e, con).W; got != GTKTextWidth+e.textInsets().Left+e.textInsets().Right {
+	if got := SizeWithin(e, con).W; got != GTKTextWidth()+e.textInsets().Left+e.textInsets().Right {
 		t.Errorf("without a sample the field is %dpx, want SetTextWidth's", got)
 	}
 }

@@ -259,7 +259,7 @@ func (l *grantsList) appHeader(id string) *settingRow {
 	}
 	header := l.k.row(title, detail)
 	header.AddClass("settings-privacy-app")
-	header.SetMedia(widget.NewThemeIcon(l.appIcon(id), appIconPx), widget.MediaBare)
+	header.SetMedia(widget.NewThemeIcon(l.appIcon(id), l.k.px(appIconPx)), widget.MediaBare)
 	return header
 }
 
@@ -295,7 +295,7 @@ func (l *grantsList) renderByResource(group *widget.ItemGroup) {
 		}
 		for _, h := range held {
 			row := l.grantRow(h.app, h.grant, l.appTitle(h.app))
-			row.SetMedia(widget.NewThemeIcon(l.appIcon(h.app), appIconPx), widget.MediaBare)
+			row.SetMedia(widget.NewThemeIcon(l.appIcon(h.app), l.k.px(appIconPx)), widget.MediaBare)
 			group.Append(row)
 		}
 	}

@@ -15,9 +15,9 @@ import (
 const (
 	calendarCols = 7
 	calendarRows = 6
-	// calendarRowGap is the space between the week rows.
+	// calendarRowGap is the space between the week rows, at scale 1.
 	calendarRowGap = 8
-	// calendarMonthGap separates months shown side by side.
+	// calendarMonthGap separates months shown side by side, at scale 1.
 	calendarMonthGap = 16
 )
 
@@ -221,14 +221,15 @@ func NewCalendar(tf TextFace, today, initial Date) *Calendar {
 		shown = c.today
 	}
 	c.view, c.cursor = shown.FirstOfMonth(), shown
+	th := lengths()
 	lineH := face.Shape("lg", sizePx).LineHeight()
-	c.cell = max(32, lineH+12)
-	c.titleH = c.cell + 8
-	c.headerH = lineH + 8
+	c.cell = max(th.Px(32), lineH+th.Px(12))
+	c.titleH = c.cell + th.Px(8)
+	c.headerH = lineH + th.Px(8)
 	for i, kind := range [2]SymbolKind{SymbolChevronLeft, SymbolChevronRight} {
-		b := NewButton(NewSymbol(kind, Current().Px(20)), 0, 0)
+		b := NewButton(NewSymbol(kind, th.Px(20)), 0, 0)
 		b.AddClass("nav")
-		b.SetSizeRequest(c.cell-4, c.cell-4)
+		b.SetSizeRequest(c.cell-th.Px(4), c.cell-th.Px(4))
 		c.nav[i] = b
 	}
 	c.nav[0].SetAccessibleName("Previous month")
@@ -440,7 +441,7 @@ func (c *Calendar) monthWidth() int { return calendarCols * c.col() }
 
 // monthOrigin is the top-left of shown month i.
 func (c *Calendar) monthOrigin(i int) (int, int) {
-	return c.bounds.X + c.padX + i*(c.monthWidth()+calendarMonthGap), c.bounds.Y
+	return c.bounds.X + c.padX + i*(c.monthWidth()+atScale(calendarMonthGap)), c.bounds.Y
 }
 
 // dayGrid is the top-left of month i's day cells.
@@ -470,11 +471,11 @@ func (c *Calendar) dayShape(cell render.Rect) render.Rect {
 }
 
 // rowStride is a week row's height and the gap below it.
-func (c *Calendar) rowStride() int { return c.cell + calendarRowGap }
+func (c *Calendar) rowStride() int { return c.cell + atScale(calendarRowGap) }
 
 // gridHeight is the day grid's height: the week rows and the gaps
 // between them.
-func (c *Calendar) gridHeight() int { return calendarRows*c.rowStride() - calendarRowGap }
+func (c *Calendar) gridHeight() int { return calendarRows*c.rowStride() - atScale(calendarRowGap) }
 
 // dayRect is d's cell in the shown month holding it, and whether one
 // does.
@@ -496,7 +497,7 @@ func (c *Calendar) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := c.measureHit(axis, forSize); ok {
 		return sz
 	}
-	w := c.months*calendarCols*c.cell + (c.months-1)*calendarMonthGap
+	w := c.months*calendarCols*c.cell + (c.months-1)*atScale(calendarMonthGap)
 	h := c.titleH + c.headerH + c.gridHeight()
 	return c.measureStore(axis, forSize, FixedSizes(Size{W: w, H: h}.Along(axis)))
 }
@@ -506,10 +507,10 @@ func (c *Calendar) Measure(axis Axis, forSize int) Sizes {
 // next at the last month's right.
 func (c *Calendar) Arrange(r render.Rect) {
 	c.node.Arrange(r)
-	gaps := (c.months - 1) * calendarMonthGap
+	gaps := (c.months - 1) * atScale(calendarMonthGap)
 	c.colW = max(c.cell, (r.W-gaps)/(c.months*calendarCols))
 	c.padX = max(0, r.W-gaps-c.months*calendarCols*c.colW) / 2
-	side := c.cell - 4
+	side := c.cell - atScale(4)
 	y := r.Y + (c.titleH-side)/2
 	firstX, _ := c.monthOrigin(0)
 	ArrangeOwn(c.nav[0], render.Rect{X: firstX, Y: y, W: side, H: side})
@@ -544,7 +545,7 @@ func (c *Calendar) picked(d Date) bool {
 func (c *Calendar) Paint(cv *render.Canvas) {
 	th := Current()
 	names := c.namesOf()
-	radius := min(6, c.cell/4)
+	radius := min(th.Px(6), c.cell/4)
 	colW := c.col()
 	small := c.sizePx * 0.85
 	for i := range c.months {
@@ -612,11 +613,12 @@ func (c *Calendar) paintDay(cv *render.Canvas, m, d Date, cell render.Rect, radi
 	}
 	c.face.DrawAligned(cv, dayNumber(d.Day), cell, c.sizePx, col, render.AlignCenter)
 	if !outside && c.marks[d] {
-		dot := render.Rect{X: cell.X + cell.W/2 - 2, Y: cell.Y + cell.H - 7, W: 4, H: 4}
-		cv.RoundedRect(dot, 2, col)
+		side := th.Px(4)
+		dot := render.Rect{X: cell.X + cell.W/2 - side/2, Y: cell.Y + cell.H - th.Px(7), W: side, H: side}
+		cv.RoundedRect(dot, side/2, col)
 	}
 	if !outside && d == c.cursor && c.focused && c.focusVisible {
-		cv.RoundedBorder(c.dayShape(cell), render.UniformCorners(radius), render.UniformInsets(2), th.RingColor())
+		cv.RoundedBorder(c.dayShape(cell), render.UniformCorners(radius), render.UniformInsets(th.Px(2)), th.RingColor())
 	}
 }
 

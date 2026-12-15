@@ -180,7 +180,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 		header.Append(grid.row(formLabel(id.label), cd.identity, id.fill), true)
 	} else {
 		if c.spec.icon != nil {
-			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[i]), appIconPx)
+			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[i]), c.k.px(appIconPx))
 			header.AppendAligned(cd.icon, false, widget.AlignCenter)
 		}
 		cd.title = c.k.label("", look.title, itemTitle)

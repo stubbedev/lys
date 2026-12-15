@@ -74,7 +74,7 @@ func TestSoftWrap(t *testing.T) {
 		}
 		second := ta.rows[1]
 		lineH := ta.lineHeight()
-		p := Point{X: textPad.Left + 4, Y: textPad.Top + lineH + lineH/2}
+		p := Point{X: textPad(Current()).Left + 4, Y: textPad(Current()).Top + lineH + lineH/2}
 		got := ta.posAt(p)
 		if got.line != second.line {
 			t.Errorf("clicked line = %d, want %d", got.line, second.line)

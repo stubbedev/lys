@@ -32,14 +32,21 @@ type Pagination struct {
 	OnPageChanged func(page int)
 }
 
-// paginationSize is the text size.
-const paginationSize = 14
+// paginationSize is the text size, paginationGap the gap between the
+// row's parts, paginationGapSide an ellipsis gap's side and
+// paginationGlyphPx a chevron's and the ellipsis's size, at scale 1.
+const (
+	paginationSize    = 14
+	paginationGap     = 4
+	paginationGapSide = 36
+	paginationGlyphPx = 16
+)
 
 // NewPagination returns a pagination over count pages at page, with
 // one link on each side of the current page. count is at least 1 and
 // page within 1..count, or the call panics.
 func NewPagination(face render.Font, count, page int) *Pagination {
-	p := &Pagination{row: NewBox(Row, 4, 0), face: requireFace("widget.NewPagination", face), siblings: 1}
+	p := &Pagination{row: NewBox(Row, atScale(paginationGap), 0), face: requireFace("widget.NewPagination", face), siblings: 1}
 	p.initComposite(p, p.row)
 	p.boxed = true
 	p.SetCount(count, page)
@@ -152,17 +159,18 @@ func (p *Pagination) layout(items []int) {
 	p.row.Clear()
 	p.links = make([]*Button, len(items))
 	p.labels = make([]*Label, len(items))
+	th := lengths()
 	p.row.AppendAligned(p.prev, false, AlignCenter)
 	for i, n := range items {
 		if n == pageEllipsis {
 			gap := NewBox(Column, 0, 0)
 			gap.AddClass("ellipsis")
-			gap.SetSizeRequest(36, 36)
-			gap.Append(NewSymbol(SymbolEllipsis, Current().Px(16)), true)
+			gap.SetSizeRequest(th.Px(paginationGapSide), th.Px(paginationGapSide))
+			gap.Append(NewSymbol(SymbolEllipsis, th.Px(paginationGlyphPx)), true)
 			p.row.AppendAligned(gap, false, AlignCenter)
 			continue
 		}
-		p.labels[i] = NewLabel(TextFace{Font: p.face, Px: paginationSize}, "", 0)
+		p.labels[i] = NewLabel(TextFace{Font: p.face, Px: th.PxF(paginationSize)}, "", 0)
 		p.labels[i].SetAlignment(render.AlignCenter)
 		p.links[i] = NewButton(p.labels[i], 0, 0)
 		p.links[i].AddClass("page-link")
@@ -174,9 +182,10 @@ func (p *Pagination) layout(items []int) {
 
 // step builds the Previous or Next button, moving by delta.
 func (p *Pagination) step(class string, icon SymbolKind, text, name string, delta int) *Button {
-	row := NewBox(Row, 4, 0)
-	chevron := NewSymbol(icon, Current().Px(16))
-	label := NewLabel(TextFace{Font: p.face, Px: paginationSize}, text, 0)
+	th := lengths()
+	row := NewBox(Row, th.Px(paginationGap), 0)
+	chevron := NewSymbol(icon, th.Px(paginationGlyphPx))
+	label := NewLabel(TextFace{Font: p.face, Px: th.PxF(paginationSize)}, text, 0)
 	if delta < 0 {
 		row.AppendAligned(chevron, false, AlignCenter).AppendAligned(label, false, AlignCenter)
 	} else {

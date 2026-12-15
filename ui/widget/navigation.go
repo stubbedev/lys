@@ -48,10 +48,11 @@ func NewNavigationView(tf TextFace, root *NavigationPage) *NavigationView {
 	v := &NavigationView{face: face, sizePx: sizePx}
 	v.stack = NewStack()
 	v.stack.SetTransition(StackSlideLeftRight, navigationDuration)
-	v.back = NewButton(NewSymbol(SymbolChevronLeft, int(sizePx)), 8, 4)
+	th := lengths()
+	v.back = NewButton(NewSymbol(SymbolChevronLeft, int(sizePx)), th.Px(8), th.Px(4))
 	v.back.OnClick = func() { v.Pop() }
 	v.title = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
-	v.bar = NewBox(Row, 6, 6)
+	v.bar = NewBox(Row, th.Px(6), th.Px(6))
 	v.bar.Append(v.back, false)
 	v.bar.Append(v.title, false)
 	column := NewBox(Column, 0, 0)
@@ -153,11 +154,11 @@ const (
 )
 
 // init wires the core: self is the embedding widget (the parent the
-// layouts' children report), collapseWidth the breakpoint (420, the
-// adw default, when not positive).
+// layouts' children report), collapseWidth the breakpoint (420 at the
+// theme's scale, the adw default, when not positive).
 func (c *collapsingSplit) init(self, wide, narrow Widget, collapseWidth int, shared ...Widget) {
 	if collapseWidth <= 0 {
-		collapseWidth = 420
+		collapseWidth = atScale(420)
 	}
 	c.initSwitch(self, []Widget{splitWide: wide, splitNarrow: narrow}, shared)
 	c.bps.add(Breakpoint{

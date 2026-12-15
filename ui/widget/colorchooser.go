@@ -10,6 +10,20 @@ import (
 // square- or strip-width per 64 presses.
 const colorStep = 1.0 / 64
 
+// A ColorChooser's geometry at scale 1: the saturation-value square's
+// side, the gap around and between its parts, a strip's width, the
+// entry's and palette row's room over the line, a palette swatch's side
+// and its step, and the corner rounding.
+const (
+	ccSquare     = 160
+	ccGap        = 8
+	ccStrip      = 24
+	ccEntryPad   = 10
+	ccSwatch     = 18
+	ccSwatchStep = 24
+	ccRadius     = 4
+)
+
 // ColorChooser edits one color end to end: an SV square with a hue
 // strip and an alpha strip beside it, a hex entry, and two palette rows
 // (theme-derived presets and custom picks). OnChanged fires with the
@@ -66,7 +80,7 @@ func NewColorChooser(tf TextFace, initial render.Color) *ColorChooser {
 	c.hex = NewEntry(TextFace{Font: face, Px: sizePx}, th.Text)
 	c.hex.SetText(c.hexText())
 	c.hex.OnChanged = func(s string) { c.applyHex(s) }
-	c.addTo = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, "+", 0), 6, 4)
+	c.addTo = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, "+", 0), atScale(6), atScale(4))
 	return c
 }
 
@@ -85,7 +99,7 @@ func (c *ColorChooser) SetPaletteSource(colors func() []render.Color, add func(r
 func (c *ColorChooser) SetEyedropper(start func()) {
 	c.eyedrop = start
 	if start != nil && c.pickFrom == nil {
-		c.pickFrom = NewButton(NewSymbol(SymbolCrosshair, int(c.sizePx)), 6, 4)
+		c.pickFrom = NewButton(NewSymbol(SymbolCrosshair, int(c.sizePx)), atScale(6), atScale(4))
 		c.pickFrom.SetCursorName("crosshair")
 	}
 	c.InvalidateLayout()
@@ -216,32 +230,36 @@ func minf(a, b float64) float64 {
 	return b
 }
 
-// Measure wants the SV square (160) plus the strips (24 + gaps), the
-// entry row, and the two palette rows.
+// Measure wants the SV square (ccSquare) plus the strips (ccStrip and
+// gaps), the entry row, and the two palette rows.
 func (c *ColorChooser) Measure(axis Axis, forSize int) Sizes {
 	if sz, ok := c.measureHit(axis, forSize); ok {
 		return sz
 	}
+	th := lengths()
 	lineH := c.face.Shape("lg", c.sizePx).LineHeight()
-	w := 160 + 8 + 24 + 8 + 24 + 16
+	square, gap, strip := th.Px(ccSquare), th.Px(ccGap), th.Px(ccStrip)
+	w := square + gap + strip + gap + strip + 2*gap
 	if c.pickFrom != nil {
-		w += 8 + 24
+		w += gap + strip
 	}
-	h := 160 + 8 + lineH + 12 + 8 + (lineH+10)*2 + 12
+	h := square + gap + lineH + th.Px(12) + gap + (lineH+th.Px(ccEntryPad))*2 + th.Px(12)
 	return c.measureStore(axis, forSize, FixedSizes(Size{W: w, H: h}.Along(axis)))
 }
 
 // Arrange records the rect and places the hex entry and the + button.
 func (c *ColorChooser) Arrange(r render.Rect) {
 	c.node.Arrange(r)
+	th := lengths()
 	lineH := c.face.Shape("lg", c.sizePx).LineHeight()
-	c.sv = render.Rect{X: r.X + 8, Y: r.Y + 8, W: 160, H: 160}
-	c.hueStrip = render.Rect{X: c.sv.X + c.sv.W + 8, Y: c.sv.Y, W: 24, H: 160}
-	c.alphaStrip = render.Rect{X: c.hueStrip.X + c.hueStrip.W + 8, Y: c.sv.Y, W: 24, H: 160}
-	entryY := c.sv.Y + c.sv.H + 8
-	entryH := lineH + 10
-	ArrangeOwn(c.hex, render.Rect{X: c.sv.X, Y: entryY, W: 160 + 8 + 24, H: entryH})
-	btnX := c.hex.Bounds().X + c.hex.Bounds().W + 8
+	square, gap, strip := th.Px(ccSquare), th.Px(ccGap), th.Px(ccStrip)
+	c.sv = render.Rect{X: r.X + gap, Y: r.Y + gap, W: square, H: square}
+	c.hueStrip = render.Rect{X: c.sv.X + c.sv.W + gap, Y: c.sv.Y, W: strip, H: square}
+	c.alphaStrip = render.Rect{X: c.hueStrip.X + c.hueStrip.W + gap, Y: c.sv.Y, W: strip, H: square}
+	entryY := c.sv.Y + c.sv.H + gap
+	entryH := lineH + th.Px(ccEntryPad)
+	ArrangeOwn(c.hex, render.Rect{X: c.sv.X, Y: entryY, W: square + gap + strip, H: entryH})
+	btnX := c.hex.Bounds().X + c.hex.Bounds().W + gap
 	if c.custom != nil {
 		ArrangeOwn(c.addTo, render.Rect{X: btnX, Y: entryY, W: c.addTo.Measure(Row, Unknown).Nat, H: entryH})
 		c.addTo.OnClick = func() {
@@ -249,7 +267,7 @@ func (c *ColorChooser) Arrange(r render.Rect) {
 				c.addPick(c.Color())
 			}
 		}
-		btnX = c.addTo.Bounds().X + c.addTo.Bounds().W + 8
+		btnX = c.addTo.Bounds().X + c.addTo.Bounds().W + gap
 	}
 	if c.eyedrop != nil {
 		ArrangeOwn(c.pickFrom, render.Rect{X: btnX, Y: entryY, W: c.pickFrom.Measure(Row, Unknown).Nat, H: entryH})
@@ -296,21 +314,22 @@ func (c *ColorChooser) AppendChildren(buf []Widget) []Widget {
 func (c *ColorChooser) Paint(cv *render.Canvas) {
 	th := Current()
 
+	radius := th.Px(ccRadius)
 	hueCol := hsvColor(c.hue, 1, 1, 1)
-	cv.RoundedRect(c.sv, 4, th.Surface)
+	cv.RoundedRect(c.sv, radius, th.Surface)
 	cv.PaintGradient(c.sv, render.Corners{}, render.Linear(90, render.GradientStop{Pos: 0, Color: render.RGBA(255, 255, 255, 255)}, render.GradientStop{Pos: 1, Color: hueCol}))
 	cv.PaintGradient(c.sv, render.Corners{}, render.Linear(180, render.GradientStop{Pos: 0, Color: 0}, render.GradientStop{Pos: 1, Color: render.RGBA(0, 0, 0, 255)}))
 
 	// The hue strip: red through violet, top to bottom.
-	cv.RoundedRect(c.hueStrip, 4, th.Surface)
-	for i := range 160 {
-		col := hsvColor(float64(i)/160, 1, 1, 1)
+	cv.RoundedRect(c.hueStrip, radius, th.Surface)
+	for i := range c.hueStrip.H {
+		col := hsvColor(float64(i)/float64(c.hueStrip.H), 1, 1, 1)
 		cv.FillRect(render.Rect{X: c.hueStrip.X, Y: c.hueStrip.Y + i, W: c.hueStrip.W, H: 1}, col)
 	}
 
 	// The alpha strip: a checkerboard under the color-to-transparent
 	// gradient, the standard visualization.
-	paintChecker(cv, c.alphaStrip, render.UniformCorners(4))
+	paintChecker(cv, c.alphaStrip, render.UniformCorners(radius))
 	cv.PaintGradient(c.alphaStrip, render.Corners{}, render.Linear(180, render.GradientStop{Pos: 0, Color: hsvColor(c.hue, c.sat, c.val, 1)}, render.GradientStop{Pos: 1, Color: hsvColor(c.hue, c.sat, c.val, 0)}))
 
 	// Cursors: a ring on the square, bars on the strips.
@@ -327,22 +346,23 @@ func (c *ColorChooser) Paint(cv *render.Canvas) {
 
 	// Palette rows: theme presets, then the session's picks.
 	lineH := c.face.Shape("lg", c.sizePx).LineHeight()
-	rowY := c.hex.Bounds().Y + c.hex.Bounds().H + 8
+	rowY := c.hex.Bounds().Y + c.hex.Bounds().H + th.Px(ccGap)
 	c.paintSwatches(cv, c.presets, rowY)
 	if c.custom != nil {
-		c.paintSwatches(cv, c.custom(), rowY+lineH+10)
+		c.paintSwatches(cv, c.custom(), rowY+lineH+th.Px(ccEntryPad))
 	}
 }
 
 // paintSwatches draws one row of clickable swatches, recording their
 // rects for hit testing.
 func (c *ColorChooser) paintSwatches(cv *render.Canvas, colors []render.Color, y int) {
-	size := 18
+	th := Current()
+	size, step := th.Px(ccSwatch), th.Px(ccSwatchStep)
 	for i, col := range colors {
-		r := render.Rect{X: c.sv.X + i*(size+6), Y: y, W: size, H: size}
-		cv.RoundedRect(r, 4, col)
+		r := render.Rect{X: c.sv.X + i*step, Y: y, W: size, H: size}
+		cv.RoundedRect(r, th.Px(ccRadius), col)
 		if col == c.Color() {
-			cv.BorderRect(r, 2, Current().Accent)
+			cv.BorderRect(r, th.Px(2), th.Accent)
 		}
 	}
 }
@@ -350,29 +370,35 @@ func (c *ColorChooser) paintSwatches(cv *render.Canvas, colors []render.Color, y
 // cursorRing paints the SV square's cursor: a white ring with a dark
 // edge, visible over any color.
 func cursorRing(cv *render.Canvas, x, y int) {
-	cv.FillRect(render.Rect{X: x - 4, Y: y - 4, W: 8, H: 8}, render.RGBA(0, 0, 0, 160))
-	cv.BorderRect(render.Rect{X: x - 3, Y: y - 3, W: 6, H: 6}, 1, render.RGBA(255, 255, 255, 255))
+	th := lengths()
+	outer, inner := th.Px(8), th.Px(6)
+	cv.FillRect(render.Rect{X: x - outer/2, Y: y - outer/2, W: outer, H: outer}, render.RGBA(0, 0, 0, 160))
+	cv.BorderRect(render.Rect{X: x - inner/2, Y: y - inner/2, W: inner, H: inner}, th.Px(1), render.RGBA(255, 255, 255, 255))
 }
 
 // cursorBar paints a strip cursor: a horizontal marker line.
 func cursorBar(cv *render.Canvas, strip render.Rect, pos int, horizontal bool) {
 	_ = horizontal
-	cv.FillRect(render.Rect{X: strip.X - 2, Y: strip.Y + pos, W: strip.W + 4, H: 2}, render.RGBA(255, 255, 255, 255))
-	cv.FillRect(render.Rect{X: strip.X - 2, Y: strip.Y + pos - 1, W: strip.W + 4, H: 1}, render.RGBA(0, 0, 0, 160))
+	th := lengths()
+	reach, line := th.Px(2), th.Px(1)
+	cv.FillRect(render.Rect{X: strip.X - reach, Y: strip.Y + pos, W: strip.W + 2*reach, H: 2 * line}, render.RGBA(255, 255, 255, 255))
+	cv.FillRect(render.Rect{X: strip.X - reach, Y: strip.Y + pos - line, W: strip.W + 2*reach, H: line}, render.RGBA(0, 0, 0, 160))
 }
 
 // swatchAt maps p to a palette color, if one is under it.
 func (c *ColorChooser) swatchAt(p Point) (render.Color, bool) {
+	th := lengths()
 	lineH := c.face.Shape("lg", c.sizePx).LineHeight()
-	rowY := c.hex.Bounds().Y + c.hex.Bounds().H + 8
+	rowY := c.hex.Bounds().Y + c.hex.Bounds().H + th.Px(ccGap)
+	size, step := th.Px(ccSwatch), th.Px(ccSwatchStep)
 	rows := [][]render.Color{c.presets}
 	if c.custom != nil {
 		rows = append(rows, c.custom())
 	}
 	for ri, row := range rows {
-		y := rowY + ri*(lineH+10)
+		y := rowY + ri*(lineH+th.Px(ccEntryPad))
 		for i, col := range row {
-			if p.X >= c.sv.X+i*24 && p.X < c.sv.X+i*24+18 && p.Y >= y && p.Y < y+18 {
+			if p.X >= c.sv.X+i*step && p.X < c.sv.X+i*step+size && p.Y >= y && p.Y < y+size {
 				return col, true
 			}
 		}

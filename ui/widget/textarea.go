@@ -1041,7 +1041,7 @@ func (t *TextArea) clampPan(l, x int) int {
 		return 0
 	}
 	lineW := int(t.shapeLine(t.displayLine(l)).Advance() + 0.5)
-	return min(max(x, 0), max(0, lineW+caretPad-avail))
+	return min(max(x, 0), max(0, lineW+atScale(caretPad)-avail))
 }
 
 // caretX returns the caret bar's root-space x on line l: the caret's
@@ -1094,8 +1094,8 @@ func (t *TextArea) panToCaret() {
 	switch {
 	case cx < p:
 		t.setPan(l, cx)
-	case cx > p+avail-caretPad:
-		t.setPan(l, cx-avail+caretPad)
+	case cx > p+avail-atScale(caretPad):
+		t.setPan(l, cx-avail+atScale(caretPad))
 	}
 }
 
@@ -1145,18 +1145,19 @@ func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
 		return t.measureStore(axis, forSize, FixedSizes(h+m.Top+m.Bottom))
 	}
 	f, px := t.metricsFace()
-	w := 16
+	least := atScale(textAreaMinW)
+	w := least
 	for l := range t.lines {
 		w = max(w, int(math.Ceil(t.lineWidth(l, TextFace{Font: f, Px: px}))))
 	}
 	w += hIn
 	if t.MaxWidth > 0 {
-		w = min(w, max(t.MaxWidth, 16))
+		w = min(w, max(t.MaxWidth, least))
 	}
 	floor := picki(v, style.PropMinWidth, 0)
 	req := FixedSizes(max(w, floor))
 	if t.wrap {
-		req.Min = min(req.Nat, max(hIn+16, floor))
+		req.Min = min(req.Nat, max(hIn+least, floor))
 	}
 	return t.measureStore(axis, forSize, req.grow(m.Left+m.Right))
 }
@@ -1169,15 +1170,28 @@ func (t *TextArea) px() float64 { return fontPx(t.style(t), t.sizePx) }
 // by the cascade (letter-spacing, font-variation-settings, tnum).
 func (t *TextArea) font() render.Font { return styledFaceOf(t.face, t.style(t), 0, int(t.px())) }
 
-// textPad is an unstyled area's padding.
-var textPad = render.Insets{Top: 8, Right: 12, Bottom: 8, Left: 12}
+// textPad is an unstyled area's padding at t's scale.
+func textPad(t *Theme) render.Insets {
+	return t.InsetsPx(render.Insets{Top: 8, Right: 12, Bottom: 8, Left: 12})
+}
+
+// textAreaMinW is the least width of an area's text, textAreaEdge the
+// inset of the edges a drag pans past, and textUnderlineLift and
+// textUnderline the composing underline's lift above a line's bottom
+// and its thickness, at scale 1.
+const (
+	textAreaMinW      = 16
+	textAreaEdge      = 8
+	textUnderlineLift = 4
+	textUnderline     = 2
+)
 
 // textInsets are the text's insets inside the area's bounds: the
 // border and padding (textPad where unstyled), the line-number gutter,
 // and the text node's margin, border and padding.
 func (t *TextArea) textInsets() render.Insets {
 	v := t.style(t)
-	b, p := borderOf(v), paddingOr(v, textPad)
+	b, p := borderOf(v), paddingOr(v, textPad(lengths()))
 	tx := boxOf(t.text.style(&t.text), render.Insets{}).outer()
 	return render.Insets{
 		Top:    b.Top + p.Top + tx.Top,
@@ -1328,10 +1342,10 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 				rowX += c.W - int(sh.Advance()+0.5)
 			}
 			for _, band := range sh.AppendCaretBands(t.bands[:0], max(r.startCol, pb)-r.startCol, min(r.endCol, pe)-r.startCol) {
-				y := c.Y + i*lineH
+				y, u := c.Y+i*lineH, atScale(textUnderline)
 				cv.FillRect(render.Rect{
-					X: rowX + int(band[0]+0.5), Y: y + lineH - 4,
-					W: max(int(band[1]+0.5)-int(band[0]+0.5), 2), H: 2,
+					X: rowX + int(band[0]+0.5), Y: y + lineH - atScale(textUnderlineLift),
+					W: max(int(band[1]+0.5)-int(band[0]+0.5), u), H: u,
 				}, ul)
 			}
 		}
@@ -1539,7 +1553,8 @@ func (t *TextArea) repaintMove(cur, anc pos) {
 // autoPan pans the clicked line one drag step when p passes the
 // field's left or right edge.
 func (t *TextArea) autoPan(p Point) {
-	left, right := t.bounds.X+8, t.bounds.X+8+t.wrapWidth()
+	edge := atScale(textAreaEdge)
+	left, right := t.bounds.X+edge, t.bounds.X+edge+t.wrapWidth()
 	l := t.posAt(p).line
 	t.setPan(l, edgePan(p.X, left, right, t.linePan(l)))
 }

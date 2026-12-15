@@ -38,6 +38,32 @@ type TabBar struct {
 // tabMaxEm is the widest an unpinned tab gets, in text sizes.
 const tabMaxEm = 16
 
+// The tab bar's metrics at scale 1: tabBarGap spaces the tabs and
+// tabGap a tab's parts, inside tabPad padding rounded by tabRadius; a
+// tab's controls have tabControlPad padding, tabControlRadius rounding,
+// and its close cross sits tabCloseStep under the text size. An
+// overview spaces its thumbnails thumbGap apart, each snapshotted at
+// least thumbSnapW by thumbSnapH and shown at most thumbW wide with
+// thumbCardGap between its parts, thumbCardPad around them and
+// thumbPad and thumbRadius on its button.
+const (
+	tabBarGap        = 2
+	tabGap           = 6
+	tabPad           = 6
+	tabRadius        = 6
+	tabControlPad    = 2
+	tabControlRadius = 4
+	tabCloseStep     = 2
+	thumbGap         = 12
+	thumbSnapW       = 320
+	thumbSnapH       = 200
+	thumbW           = 200
+	thumbCardGap     = 4
+	thumbCardPad     = 4
+	thumbPad         = 4
+	thumbRadius      = 8
+)
+
 type tabWidget struct {
 	Button
 	bar  *TabBar
@@ -88,7 +114,8 @@ func (t *tabWidget) DragContent() *DragContent {
 // NewTabBar returns a bar presenting view's tabs.
 func NewTabBar(tf TextFace, view *TabView) *TabBar {
 	face, sizePx := tf.Font, tf.Px
-	b := &TabBar{view: view, face: requireFace("widget.NewTabBar", face), sizePx: sizePx, row: NewBox(Row, 2, 0), strip: NewBox(Row, 2, 0)}
+	gap := atScale(tabBarGap)
+	b := &TabBar{view: view, face: requireFace("widget.NewTabBar", face), sizePx: sizePx, row: NewBox(Row, gap, 0), strip: NewBox(Row, gap, 0)}
 	b.strip.SetHomogeneous(true)
 	b.initComposite(b, b.row)
 	b.SetHExpand(true)
@@ -149,7 +176,8 @@ func (b *TabBar) rebuild() {
 
 func (b *TabBar) newTab(p *TabPage) *tabWidget {
 	var controls []*Button
-	content := NewBox(Row, 6, 0)
+	th := lengths()
+	content := NewBox(Row, th.Px(tabGap), 0)
 	switch {
 	case p.loading:
 		s := NewSpinner(int(b.sizePx))
@@ -170,7 +198,7 @@ func (b *TabBar) newTab(p *TabPage) *tabWidget {
 		content.AppendAligned(dot, false, AlignCenter)
 	}
 	if p.indicator != "" {
-		ind := NewButton(NewThemeIcon(p.indicator, int(b.sizePx)), 2, 4)
+		ind := NewButton(NewThemeIcon(p.indicator, int(b.sizePx)), th.Px(tabControlPad), th.Px(tabControlRadius))
 		ind.AddClass("tab-indicator")
 		ind.OnClick = func() {
 			if p.OnIndicator != nil {
@@ -181,14 +209,14 @@ func (b *TabBar) newTab(p *TabPage) *tabWidget {
 		controls = append(controls, ind)
 	}
 	if !p.pinned {
-		closeBtn := NewButton(NewSymbol(SymbolClose, int(b.sizePx)-2), 2, 4)
+		closeBtn := NewButton(NewSymbol(SymbolClose, int(b.sizePx)-th.Px(tabCloseStep)), th.Px(tabControlPad), th.Px(tabControlRadius))
 		closeBtn.AddClass("tab-close-button")
 		closeBtn.SetTooltip(Tr("Close Tab"))
 		closeBtn.OnClick = func() { b.view.ClosePage(p) }
 		content.AppendAligned(closeBtn, false, AlignCenter)
 		controls = append(controls, closeBtn)
 	}
-	t := &tabWidget{Button: *NewButton(content, 6, 6), bar: b, page: p, look: lookOf(p), controls: controls}
+	t := &tabWidget{Button: *NewButton(content, th.Px(tabPad), th.Px(tabRadius)), bar: b, page: p, look: lookOf(p), controls: controls}
 	t.SetElement("tab")
 	t.OnClick = func() { b.view.Select(p) }
 	if !p.pinned {
@@ -271,7 +299,7 @@ type TabOverview struct {
 // window content holding the TabView).
 func NewTabOverview(tf TextFace, view *TabView, child Widget) *TabOverview {
 	face, sizePx := tf.Font, tf.Px
-	o := &TabOverview{view: view, face: requireFace("widget.NewTabOverview", face), sizePx: sizePx, child: child, stack: NewStack(), grid: NewFlowBox(12, 12)}
+	o := &TabOverview{view: view, face: requireFace("widget.NewTabOverview", face), sizePx: sizePx, child: child, stack: NewStack(), grid: NewFlowBox(atScale(thumbGap), atScale(thumbGap))}
 	o.grid.SetMaxChildrenPerLine(4)
 	o.stack.Add("content", child).Add("overview", NewScroll(o.grid))
 	o.initComposite(o, o.stack)
@@ -303,15 +331,16 @@ func (o *TabOverview) SetOpen(on bool) {
 
 func (o *TabOverview) fillGrid() {
 	o.grid.Clear()
+	th := lengths()
 	size := o.view.Bounds()
-	w, h := max(size.W, 320), max(size.H, 200)
+	w, h := max(size.W, th.Px(thumbSnapW)), max(size.H, th.Px(thumbSnapH))
 	for _, p := range o.view.pages {
 		thumb := NewImage(snapshot(p.child, w, h))
 		thumb.SetScale(ImageFit)
-		card := NewBox(Column, 4, 4)
-		card.Append(NewClamp(200, NewAspectFrame(thumb, float64(w)/float64(h))), false)
+		card := NewBox(Column, th.Px(thumbCardGap), th.Px(thumbCardPad))
+		card.Append(NewClamp(th.Px(thumbW), NewAspectFrame(thumb, float64(w)/float64(h))), false)
 		card.Append(NewLabel(TextFace{Font: o.face, Px: o.sizePx}, p.title, 0), false)
-		btn := NewButton(card, 4, 8)
+		btn := NewButton(card, th.Px(thumbPad), th.Px(thumbRadius))
 		btn.SetElement("tabthumbnail")
 		btn.SetState(StateSelected, p == o.view.selected)
 		btn.OnClick = func() {

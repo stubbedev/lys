@@ -796,16 +796,21 @@ type Scroll struct {
 	revealing  Widget
 }
 
-// gutter is the scrollbar strip width reserved inside the viewport.
+// gutter is the scrollbar strip width reserved inside the viewport, at
+// scale 1.
 const gutter = 8
 
 // scrollFloor is the least height a Scroll gives way to: room for the
-// bar to still read as one.
+// bar to still read as one, at scale 1.
 const scrollFloor = 4 * gutter
 
 // barInset keeps a bar's track off the viewport's outer edge and off
-// both ends of its axis.
-const barInset = 1
+// both ends of its axis, and barRoom is the least viewport extent that
+// gives a bar its strip, at scale 1.
+const (
+	barInset = 1
+	barRoom  = 40
+)
 
 // barDwell is how long the bars stay after the last scroll or hover;
 // barFade is the fade duration through the anim package.
@@ -1094,7 +1099,7 @@ func (s *Scroll) measureContent(axis Axis, forSize int) Sizes {
 		if s.maxH > 0 {
 			h = min(h, s.maxH)
 		}
-		return Sizes{Min: min(h, scrollFloor), Nat: h}
+		return Sizes{Min: min(h, atScale(scrollFloor)), Nat: h}
 	}
 	child := measureChild(s, s.child, Row, Unknown)
 	req := Sizes{Nat: child.Nat}
@@ -1107,7 +1112,7 @@ func (s *Scroll) measureContent(axis Axis, forSize int) Sizes {
 	if s.capOverflows(req.Nat) {
 		// Capped, the content overflows: the vertical bar's gutter
 		// comes on top of the content width, not out of it.
-		req = req.grow(gutter)
+		req = req.grow(atScale(gutter))
 	}
 	return req.grow(gutters)
 }
@@ -1119,9 +1124,9 @@ func (s *Scroll) stableGutters() int {
 	stable, both := s.gutterStable()
 	switch {
 	case both:
-		return 2 * gutter
+		return 2 * atScale(gutter)
 	case stable:
-		return gutter
+		return atScale(gutter)
 	}
 	return 0
 }
@@ -1188,30 +1193,30 @@ func (s *Scroll) Arrange(r render.Rect) {
 		s.nat = s.contentAt(r.W - s.stableGutters())
 	}
 	reserves := s.reservesBars()
-	gutterV, gutterH := 0, 0
-	if reserves && s.nat.H > r.H && r.H > 40 || stable {
-		gutterV = gutter
+	gutterV, gutterH, g := 0, 0, atScale(gutter)
+	if reserves && s.nat.H > r.H && r.H > atScale(barRoom) || stable {
+		gutterV = g
 	}
-	if reserves && s.nat.W > r.W && r.W > 40 {
-		gutterH = gutter
+	if reserves && s.nat.W > r.W && r.W > atScale(barRoom) {
+		gutterH = g
 	}
 	if s.VerticalOnly {
 		gutterV, gutterH = 0, 0
 		if stable {
-			gutterV = gutter
+			gutterV = g
 		}
 		if s.child != nil && gutterV == 0 && reserves && s.nat.H > r.H {
 			// Overflowing, the bar takes its column; the content keeps
 			// the narrower width even if it now fits, so the layout
 			// cannot flip back and forth.
-			gutterV = gutter
-			s.nat = s.contentAt(max(0, r.W-gutter))
+			gutterV = g
+			s.nat = s.contentAt(max(0, r.W-g))
 		}
 	}
 	s.viewW = r.W - gutterV
 	if both {
 		// both-edges: the matching empty column on the near edge.
-		s.viewW -= gutter
+		s.viewW -= g
 	}
 	s.viewH = r.H - gutterH
 	// A viewport that grew or content that shrank brings the offset
@@ -1376,7 +1381,8 @@ func (s *Scroll) vBarGeometry() (track, handle render.Rect) {
 	if !s.ShowBars || !r.Overflows() {
 		return track, handle
 	}
-	track = render.Rect{X: s.view.X + s.view.W - gutter, Y: s.view.Y + barInset, W: gutter - barInset, H: s.viewH - 2*barInset}
+	g, in := atScale(gutter), atScale(barInset)
+	track = render.Rect{X: s.view.X + s.view.W - g, Y: s.view.Y + in, W: g - in, H: s.viewH - 2*in}
 	return track, r.thumbRect(track, Column)
 }
 
@@ -1388,7 +1394,8 @@ func (s *Scroll) hBarGeometry() (track, handle render.Rect) {
 	if !s.ShowBars || !r.Overflows() {
 		return track, handle
 	}
-	track = render.Rect{X: s.view.X + barInset, Y: s.view.Y + s.view.H - gutter, W: s.viewW - 2*barInset, H: gutter - barInset}
+	g, in := atScale(gutter), atScale(barInset)
+	track = render.Rect{X: s.view.X + in, Y: s.view.Y + s.view.H - g, W: s.viewW - 2*in, H: g - in}
 	return track, r.thumbRect(track, Row)
 }
 
@@ -1412,7 +1419,7 @@ func (s *Scroll) ScrollBy(dx, dy int) {
 // wheelStep is one wheel notch's distance along an axis.
 func wheelStep(extent int) int {
 	if extent <= 0 {
-		return scrollStepPx
+		return scrollStep()
 	}
 	return max(1, int(gomath.Pow(float64(extent), 2.0/3.0)))
 }
@@ -1564,8 +1571,12 @@ func (s *Scroll) movePixels(dx, dy float64) bool {
 // beyond is how far v lies outside 0..limit, negative before 0.
 func beyond(v, limit int) int { return v - min(max(0, v), limit) }
 
-// glowSpan is the swallowed motion that fills the edge glow.
-const glowSpan = 160.0
+// glowSpan is the swallowed motion that fills the edge glow, and
+// glowDepth the glow's deepest band, at scale 1.
+const (
+	glowSpan  = 160.0
+	glowDepth = 32
+)
 
 // pushGlow grows the glow at the edge the swallowed motion points at.
 func (s *Scroll) pushGlow(axis int, lost float64) {
@@ -1577,7 +1588,7 @@ func (s *Scroll) pushGlow(axis int, lost float64) {
 	if (o < 0) != (lost < 0) {
 		o = 0 // the other edge: start over
 	}
-	s.overshoot[axis] = max(-1, min(1, o+lost/glowSpan))
+	s.overshoot[axis] = max(-1, min(1, o+lost/lengths().PxF(glowSpan)))
 	s.Invalidate()
 }
 
@@ -1600,9 +1611,10 @@ func (s *Scroll) paintGlow(cv *render.Canvas) {
 		if o == 0 {
 			continue
 		}
-		a := Current().Accent
+		th := Current()
+		a := th.Accent
 		mag := math.Abs(o)
-		depth := max(1, int(32*mag))
+		depth := max(1, int(float64(th.Px(glowDepth))*mag))
 		for k := range 4 {
 			alpha := uint8(110 * mag * float64(4-k) / 4)
 			band := depth * (k + 1) / 4

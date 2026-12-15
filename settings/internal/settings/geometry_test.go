@@ -371,16 +371,17 @@ func styledWindowOn(t *testing.T, d desktop, configYAML string) *window {
 // open one, built ahead once the window is idle.
 func styledWindowOf(k *kit) *window {
 	cfg := k.store.svc.Config()
+	theme := apptheme.New(cfg)
 	win := newWindow(k, cfg, func(_ time.Duration, fn func()) { fn() })
 	win.stack.SetTransition(widget.StackNone, 0)
-	apptheme.New(cfg).Attach(win.root)
+	theme.Attach(win.root)
 	return win
 }
 
 // layOut lays win out w pixels wide the way the window lays it out.
 func layOut(win *window, w int) {
 	for range 2 {
-		win.root.Arrange(render.Rect{W: w, H: windowHeight})
+		win.root.Arrange(render.Rect{W: w, H: win.k.px(windowHeight)})
 	}
 }
 
@@ -479,6 +480,7 @@ func TestAWidePageBuiltAheadLeavesANarrowOpenPageInsideTheWindow(t *testing.T) {
 func TestEveryPageFitsTheWindowAtStylingScaleTwo(t *testing.T) {
 	registerAppShortcuts(t, recorderShortcuts)
 	win := styledWindowOn(t, desktop{}, geometryYAML+"styling:\n  scale: 2\n")
+	width := win.k.px(windowWidth)
 	pages := 0
 	for _, sec := range win.sections {
 		for _, p := range sec.pages {
@@ -486,13 +488,13 @@ func TestEveryPageFitsTheWindowAtStylingScaleTwo(t *testing.T) {
 			for _, d := range win.page.advanced {
 				d.setOpen(true)
 			}
-			layOut(win, windowWidth)
+			layOut(win, width)
 			pages++
-			if need, room := win.page.Measure(widget.Row, widget.Unknown).Min, windowWidth-win.stack.Bounds().X; need > room {
+			if need, room := win.page.Measure(widget.Row, widget.Unknown).Min, width-win.stack.Bounds().X; need > room {
 				t.Errorf("%s needs %dpx at scale 2, past the %dpx the window gives its pages", p.id, need, room)
 			}
-			if past := overflow(t, win, windowWidth); len(past) > 0 {
-				t.Errorf("%s at %dpx: these reach past the window: %v", p.id, windowWidth, past)
+			if past := overflow(t, win, width); len(past) > 0 {
+				t.Errorf("%s at %dpx: these reach past the window: %v", p.id, width, past)
 			}
 		}
 	}

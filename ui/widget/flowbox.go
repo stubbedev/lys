@@ -523,7 +523,7 @@ func (c *FlowBoxChild) Arrange(r render.Rect) {
 func (c *FlowBoxChild) Paint(cv *render.Canvas) {
 	v := c.style(c)
 	if c.HasState(StateSelected) && !v.Declares(style.PropBackgroundColor) {
-		cv.RoundedRect(c.bounds, radiusOr(v, 6).TopLeft, selectedTint())
+		cv.RoundedRect(c.bounds, radiusOr(v, atScale(selectedRadius)).TopLeft, selectedTint())
 	}
 	paintCSSBox(cv, v, c.bounds)
 	PaintChild(cv, c.child)
