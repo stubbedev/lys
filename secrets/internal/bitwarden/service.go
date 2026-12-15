@@ -714,6 +714,72 @@ func (s *Service) CreateTextSend(ctx context.Context, n vault.NewTextSend) (vaul
 	return vault.CreatedSend{ID: vault.SendID(created.ID), URL: link}, nil
 }
 
+func (s *Service) CreateFileSend(ctx context.Context, n vault.NewFileSend) (vault.CreatedSend, error) {
+	if err := n.Validate(s.now()); err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: %w", err)
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	a, err := s.authorize(ctx)
+	if err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: %w", err)
+	}
+	path := n.File
+	if path == "" {
+		path = n.Path
+	}
+	content, err := os.ReadFile(path) //nolint:gosec // the user chose the file to send
+	if err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: read the file: %w", err)
+	}
+	defer wipe(content)
+	material := make([]byte, sendKeyLen)
+	if _, err := rand.Read(material); err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: %w", err)
+	}
+	defer wipe(material)
+	key, err := deriveSendKey(material)
+	if err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: %w", err)
+	}
+	defer key.Wipe()
+	encrypted, err := key.EncryptBytes(content)
+	if err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: encrypt the file: %w", err)
+	}
+	defer wipe(encrypted)
+	fileName := filepath.Base(path)
+	req, err := sealLocked(s, a.kr, func() (sendRequest, error) {
+		return encryptFileSend(a.kr.User, material, key, n, fileName, encrypted)
+	})
+	if err != nil {
+		return vault.CreatedSend{}, fmt.Errorf("bitwarden: create a Send: %w", err)
+	}
+	created, err := a.client.CreateSend(ctx, a.tok.AccessToken, req)
+	if err != nil {
+		return vault.CreatedSend{}, err
+	}
+	fileID := ""
+	if created.File != nil {
+		fileID = created.File.ID
+	}
+	if err := a.client.UploadSendFile(ctx, a.tok.AccessToken, vault.SendID(created.ID), fileID, req.File.FileName, encrypted); err != nil {
+		return vault.CreatedSend{}, err
+	}
+	link, err := a.client.sendURL(created.AccessID, material)
+	if err != nil {
+		return vault.CreatedSend{}, err
+	}
+	s.update(func() {
+		if s.kr != a.kr {
+			return
+		}
+		s.vault.Sends = append(slices.DeleteFunc(s.vault.Sends, func(x vault.Send) bool { return x.ID == vault.SendID(created.ID) }), decryptSend(a.kr.User, created))
+		sortSends(s.vault.Sends)
+	})
+	return vault.CreatedSend{ID: vault.SendID(created.ID), URL: link}, nil
+}
+
 func (s *Service) DeleteSend(ctx context.Context, id vault.SendID) error {
 	s.op.Lock()
 	defer s.op.Unlock()

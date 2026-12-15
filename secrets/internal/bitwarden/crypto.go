@@ -335,6 +335,36 @@ func (k SymmetricKey) EncryptString(s string) (string, error) {
 	return e.String(), nil
 }
 
+func (k SymmetricKey) EncryptBytes(plain []byte) ([]byte, error) {
+	e, err := k.Encrypt(plain)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 1+len(e.IV)+len(e.MAC)+len(e.Data))
+	out[0] = byte(e.Type)
+	n := 1
+	n += copy(out[n:], e.IV)
+	n += copy(out[n:], e.MAC)
+	copy(out[n:], e.Data)
+	return out, nil
+}
+
+func (k SymmetricKey) DecryptBytes(raw []byte) ([]byte, error) {
+	if len(raw) < 1+encStringIVLen+hmacLen+aes.BlockSize {
+		return nil, fmt.Errorf("bitwarden: encrypted bytes of %d bytes are too short", len(raw))
+	}
+	t := EncType(raw[0])
+	if t != EncAesCbc256HmacSha256B64 {
+		return nil, fmt.Errorf("%w %d", ErrUnsupportedEncType, t)
+	}
+	n := 1
+	iv := raw[n : n+encStringIVLen]
+	n += encStringIVLen
+	mac := raw[n : n+hmacLen]
+	n += hmacLen
+	return k.Decrypt(EncString{Type: t, IV: iv, Data: raw[n:], MAC: mac})
+}
+
 func (k SymmetricKey) encryptIV(plain, iv []byte) (EncString, error) {
 	if k.mac == nil {
 		return EncString{}, errors.New("bitwarden: refusing to encrypt under a key without a MAC key")

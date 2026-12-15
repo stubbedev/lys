@@ -473,6 +473,7 @@ type SyncSend struct {
 	Type           vault.SendType
 	Name           string
 	Key            string
+	File           *SyncSendFile
 	MaxAccessCount *uint32
 	AccessCount    uint32
 	Password       *string
@@ -480,6 +481,11 @@ type SyncSend struct {
 	Disabled       bool
 	DeletionDate   serverTime
 	ExpirationDate *serverTime
+}
+
+type SyncSendFile struct {
+	ID       string
+	FileName string
 }
 
 const (
@@ -559,7 +565,9 @@ type sendRequest struct {
 	Key            string         `json:"key"`
 	MaxAccessCount *uint32        `json:"maxAccessCount,omitempty"`
 	DeletionDate   string         `json:"deletionDate"`
-	Text           sendText       `json:"text"`
+	Text           *sendText      `json:"text,omitempty"`
+	File           *sendFile      `json:"file,omitempty"`
+	FileLength     int64          `json:"fileLength,omitempty"`
 	Password       string         `json:"password,omitempty"`
 	Disabled       bool           `json:"disabled"`
 	HideEmail      bool           `json:"hideEmail"`
@@ -570,31 +578,58 @@ type sendText struct {
 	Hidden bool   `json:"hidden"`
 }
 
+type sendFile struct {
+	FileName string `json:"fileName"`
+}
+
 func encryptTextSend(user SymmetricKey, material []byte, s vault.NewTextSend) (sendRequest, error) {
 	key, err := deriveSendKey(material)
 	if err != nil {
 		return sendRequest{}, err
 	}
 	defer key.Wipe()
+	req, err := newSendRequest(user, material, key, vault.SendText, s.Name, s.Deletion, s.MaxAccessCount, s.Password)
+	if err != nil {
+		return sendRequest{}, err
+	}
+	text, err := key.EncryptString(s.Text)
+	if err != nil {
+		return sendRequest{}, fmt.Errorf("bitwarden: encrypt the Send: %w", err)
+	}
+	req.Text = &sendText{Text: text}
+	return req, nil
+}
+
+func encryptFileSend(user SymmetricKey, material []byte, key SymmetricKey, s vault.NewFileSend, fileName string, encrypted []byte) (sendRequest, error) {
+	req, err := newSendRequest(user, material, key, vault.SendFile, s.Name, s.Deletion, s.MaxAccessCount, s.Password)
+	if err != nil {
+		return sendRequest{}, err
+	}
+	name, err := key.EncryptString(fileName)
+	if err != nil {
+		return sendRequest{}, fmt.Errorf("bitwarden: encrypt the Send: %w", err)
+	}
+	req.File = &sendFile{FileName: name}
+	req.FileLength = int64(len(encrypted))
+	return req, nil
+}
+
+func newSendRequest(user SymmetricKey, material []byte, key SymmetricKey, typ vault.SendType, name string, deletion time.Time, maxAccessCount uint32, password string) (sendRequest, error) {
 	wrapped, err := user.Encrypt(material)
 	if err != nil {
 		return sendRequest{}, fmt.Errorf("bitwarden: wrap the Send key: %w", err)
 	}
-	name, errN := key.EncryptString(s.Name)
-	text, errT := key.EncryptString(s.Text)
-	if err := errors.Join(errN, errT); err != nil {
+	encName, err := key.EncryptString(name)
+	if err != nil {
 		return sendRequest{}, fmt.Errorf("bitwarden: encrypt the Send: %w", err)
 	}
-	req := sendRequest{
-		Type: vault.SendText, AuthType: sendAuthNone, Name: name, Key: wrapped.String(),
-		DeletionDate: s.Deletion.UTC().Format(time.RFC3339), Text: sendText{Text: text},
-	}
-	if s.MaxAccessCount != 0 {
-		count := s.MaxAccessCount
+	req := sendRequest{Type: typ, AuthType: sendAuthNone, Name: encName, Key: wrapped.String(), DeletionDate: deletion.UTC().Format(time.RFC3339)}
+	if maxAccessCount != 0 {
+		count := maxAccessCount
 		req.MaxAccessCount = &count
 	}
-	if s.Password != "" {
-		if req.Password, err = sendPasswordHash(s.Password, material); err != nil {
+	if password != "" {
+		if req.Password, err = sendPasswordHash(password, material); err != nil {
 			return sendRequest{}, err
 		}
 		req.AuthType = sendAuthPassword

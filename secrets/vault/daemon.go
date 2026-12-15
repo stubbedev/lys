@@ -417,7 +417,7 @@ func (m methods) CreateFileSend(sender dbus.Sender, name, file string, deletion 
 			CreateFileSend(context.Context, NewFileSend) (CreatedSend, error)
 		})
 		if !ok {
-			return errors.New("CreateFileSend: the vault cannot send files")
+			return errors.New("CreateFileSend: the vault does not implement file sends")
 		}
 		var err error
 		created, err = h.CreateFileSend(m.d.life, s)

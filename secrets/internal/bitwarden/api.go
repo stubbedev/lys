@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"slices"
@@ -414,6 +415,40 @@ func (c *Client) CreateSend(ctx context.Context, accessToken string, req sendReq
 		return SyncSend{}, errors.New("bitwarden: create a Send: the answer has no id or access id")
 	}
 	return created, nil
+}
+
+func (c *Client) UploadSendFile(ctx context.Context, accessToken string, id vault.SendID, fileID, encryptedName string, data []byte) error {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("data", encryptedName)
+	if err != nil {
+		return fmt.Errorf("bitwarden: upload a Send file request: %w", err)
+	}
+	if _, err := part.Write(data); err != nil {
+		return fmt.Errorf("bitwarden: upload a Send file request: %w", err)
+	}
+	if err := mw.Close(); err != nil {
+		return fmt.Errorf("bitwarden: upload a Send file request: %w", err)
+	}
+	path := "/sends/" + url.PathEscape(string(id)) + "/file"
+	if fileID != "" {
+		path += "/" + url.PathEscape(fileID)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.server.API+path, &body)
+	if err != nil {
+		return fmt.Errorf("bitwarden: upload a Send file request: %w", err)
+	}
+	req.Header.Set(headerContentType, mw.FormDataContentType())
+	req.Header.Set(headerAuth, "Bearer "+accessToken)
+	req.Header.Set(headerAccept, jsonContentType)
+	status, raw, err := c.do(req, "upload a Send file")
+	if err != nil {
+		return err
+	}
+	if status/100 != 2 {
+		return apiError("upload a Send file", status, errorMessage(raw))
+	}
+	return nil
 }
 
 func (c *Client) DeleteSend(ctx context.Context, accessToken string, id vault.SendID) error {

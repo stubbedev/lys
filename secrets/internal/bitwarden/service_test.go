@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -29,21 +30,25 @@ const quietWindow = 50 * time.Millisecond
 // grants (checking the password hash, a second factor when asked, the
 // refresh token), and a sync with one organization item.
 type account struct {
-	t          *testing.T
-	mu         sync.Mutex
-	srv        *httptest.Server
-	mux        *http.ServeMux
-	wantHash   string
-	needTOTP   bool
-	refresh    string
-	rejectRefr bool
-	grants     []string
-	itemName   string
-	posted     []map[string]any
-	postStatus int
-	sends      []map[string]any
-	revoked    []url.Values
-	onRefresh  func()
+	t             *testing.T
+	mu            sync.Mutex
+	srv           *httptest.Server
+	mux           *http.ServeMux
+	wantHash      string
+	needTOTP      bool
+	refresh       string
+	rejectRefr    bool
+	grants        []string
+	itemName      string
+	posted        []map[string]any
+	postStatus    int
+	sends         []map[string]any
+	uploaded      [][]byte
+	uploadedNames []string
+	uploadedSends []string
+	uploadStatus  int
+	revoked       []url.Values
+	onRefresh     func()
 }
 
 // revocable makes the account answer the revocation endpoint with status;
@@ -77,6 +82,8 @@ func newAccount(t *testing.T) *account {
 	mux.HandleFunc("/identity/connect/token", a.token)
 	mux.HandleFunc("POST /api/ciphers", a.createCipher)
 	mux.HandleFunc("POST /api/sends", a.createSend)
+	mux.HandleFunc("POST /api/sends/{id}/file", a.uploadSendFile)
+	mux.HandleFunc("POST /api/sends/{id}/file/{fileId}", a.uploadSendFile)
 	mux.HandleFunc("DELETE /api/sends/{id}", a.deleteSend)
 	mux.HandleFunc("/api/sync", func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer at-") {
@@ -185,6 +192,37 @@ func (a *account) createSend(w http.ResponseWriter, r *http.Request) {
 	body["accessCount"] = 0
 	a.sends = append(a.sends, body)
 	writeJSON(w, 200, body)
+}
+
+func (a *account) uploadSendFile(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		a.t.Error(err)
+		writeJSON(w, 400, map[string]any{"message": "invalid form"})
+		return
+	}
+	f, h, err := r.FormFile("data")
+	if err != nil {
+		a.t.Error(err)
+		writeJSON(w, 400, map[string]any{"message": "no data"})
+		return
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		a.t.Error(err)
+		writeJSON(w, 400, map[string]any{"message": "unreadable data"})
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.uploadStatus != 0 {
+		writeJSON(w, a.uploadStatus, map[string]any{"message": "upload refused"})
+		return
+	}
+	a.uploaded = append(a.uploaded, data)
+	a.uploadedNames = append(a.uploadedNames, h.Filename)
+	a.uploadedSends = append(a.uploadedSends, r.PathValue("id"))
+	w.WriteHeader(http.StatusOK)
 }
 
 func (a *account) deleteSend(w http.ResponseWriter, r *http.Request) {
@@ -986,6 +1024,119 @@ func TestSendRefusals(t *testing.T) {
 	}
 	if err := s.DeleteSend(ctx, "s1"); !errors.Is(err, vault.ErrLocked) {
 		t.Errorf("delete locked = %v", err)
+	}
+}
+
+func TestFileSendLifecycle(t *testing.T) {
+	a := newAccount(t)
+	clock := time.Now()
+	s := openedWith(t, a, readingClock(&clock))
+	ctx := context.Background()
+	content := []byte("secret\x00file bytes\nwith more lines")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.bin")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deletion := clock.Add(7 * 24 * time.Hour).Truncate(time.Second)
+	changes := s.changes
+	created, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Report", File: path, Deletion: deletion, MaxAccessCount: 2, Password: "pw"})
+	if err != nil || created.ID != "s1" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	prefix := a.srv.URL + "/#/send/acc-1/"
+	if !strings.HasPrefix(created.URL, prefix) {
+		t.Fatalf("URL = %s, want under %s", created.URL, prefix)
+	}
+	material, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(created.URL, prefix))
+	if err != nil || len(material) != sendKeyLen {
+		t.Fatalf("URL key = %v, %v", material, err)
+	}
+	key, err := deriveSendKey(material)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer key.Wipe()
+	a.mu.Lock()
+	posted := a.sends[0]
+	uploaded := append([]byte(nil), a.uploaded[0]...)
+	uploadedName := a.uploadedNames[0]
+	uploadedSend := a.uploadedSends[0]
+	a.mu.Unlock()
+	if posted["type"] != float64(vault.SendFile) || posted["fileLength"] != float64(len(uploaded)) {
+		t.Errorf("posted = %v", posted)
+	}
+	fileMeta, ok := posted["file"].(map[string]any)
+	if !ok {
+		t.Fatalf("posted file = %v", posted["file"])
+	}
+	if name, err := key.DecryptString(fileMeta["fileName"].(string)); err != nil || name != "report.bin" {
+		t.Errorf("file name = %q, %v", name, err)
+	}
+	if name, err := key.DecryptString(posted["name"].(string)); err != nil || name != "Report" {
+		t.Errorf("name = %q, %v", name, err)
+	}
+	if uploadedSend != "s1" || uploadedName == "" || !strings.HasSuffix(fileMeta["fileName"].(string), uploadedName) {
+		t.Errorf("upload = %q %q", uploadedSend, uploadedName)
+	}
+	if got, err := key.DecryptBytes(uploaded); err != nil || string(got) != string(content) {
+		t.Errorf("uploaded bytes = %q, %v", got, err)
+	}
+	if h, _ := sendPasswordHash("pw", material); posted["password"] != h {
+		t.Errorf("password hash = %v, want %s", posted["password"], h)
+	}
+	sends, err := s.Sends()
+	if err != nil || len(sends) != 1 || sends[0].Name != "Report" || sends[0].Type != vault.SendFile || !sends[0].HasPassword || sends[0].MaxAccessCount != 2 || !sends[0].Deletion.Equal(deletion) || s.changes == changes {
+		t.Errorf("sends = %+v, %v, %d changes", sends, err, s.changes-changes)
+	}
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if sends, _ := s.Sends(); len(sends) != 1 || sends[0].Name != "Report" || sends[0].Undecryptable {
+		t.Errorf("synced sends = %+v", sends)
+	}
+}
+
+func TestFileSendRefusals(t *testing.T) {
+	a := newAccount(t)
+	s := opened(t, a)
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plan.txt")
+	if err := os.WriteFile(path, []byte("plan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deletion := time.Now().Add(24 * time.Hour)
+	if _, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Plan", File: path, Deletion: time.Now()}); !errors.Is(err, vault.ErrInvalidInput) {
+		t.Errorf("an expired Send = %v", err)
+	}
+	if _, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Plan", File: filepath.Join(dir, "missing.txt"), Deletion: deletion}); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a missing file = %v", err)
+	}
+	a.mu.Lock()
+	a.postStatus = 400
+	a.mu.Unlock()
+	var se *vault.ServerError
+	if _, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Plan", File: path, Deletion: deletion}); !errors.As(err, &se) || se.Status != 400 {
+		t.Errorf("a refusing server = %v", err)
+	}
+	a.mu.Lock()
+	a.postStatus = 0
+	a.uploadStatus = 500
+	a.mu.Unlock()
+	se = nil
+	if _, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Plan", File: path, Deletion: deletion}); !errors.As(err, &se) || se.Status != 500 {
+		t.Errorf("a refusing upload = %v", err)
+	}
+	if sends, _ := s.Sends(); len(sends) != 0 {
+		t.Errorf("a refused Send was listed: %+v", sends)
+	}
+	a.mu.Lock()
+	a.uploadStatus = 0
+	a.mu.Unlock()
+	s.Lock()
+	if _, err := s.CreateFileSend(ctx, vault.NewFileSend{Name: "Plan", File: path, Deletion: deletion}); !errors.Is(err, vault.ErrLocked) {
+		t.Errorf("create locked = %v", err)
 	}
 }
 
