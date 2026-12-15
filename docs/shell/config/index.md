@@ -57,6 +57,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 | [`custom`](/shell/config/modules/custom) | User-defined module that runs a shell command and renders the output in the bar. |
 | [`dashboard`](/shell/config/modules/dashboard) | Quick-access button with a distro icon; opens the dashboard dropdown. |
 | [`dropdown-dashboard-user-session`](/shell/config/modules/dropdown-dashboard-user-session) | Settings for user session the in dashboard |
+| [`focus`](/shell/config/modules/focus) | The Focus session running: the minutes it has left beside its icon, hidden while none runs. A click ends the session. |
 | [`idle-inhibit`](/shell/config/modules/idle-inhibit) | Toggle that prevents screen dim, lock, and suspend while active. |
 | [`keybind-mode`](/shell/config/modules/keybind-mode) | Current keybind-mode indicator for modal compositors. |
 | [`keyboard-input`](/shell/config/modules/keyboard-input) | Active keyboard layout indicator. |

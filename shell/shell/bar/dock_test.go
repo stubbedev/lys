@@ -9,12 +9,16 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/focus"
 )
 
 // fakeGeometry is lys-wm's window geometry as the test sets it.
@@ -594,4 +598,55 @@ func TestTheDockToastsAPinThatIsNotSavedEvenWhenItRemountedTheDock(t *testing.T)
 	if got := shown.list(); !slices.Equal(got, want) {
 		t.Errorf("toasts %q, want %q", got, want)
 	}
+}
+
+// A launch from the dock of an app a Focus session blocks is refused
+// with the time left, as the launcher's Applications refuses it, and
+// one it does not block goes through.
+func TestTheDockRefusesToLaunchAnAppAFocusSessionBlocks(t *testing.T) {
+	cfg := config.DefaultsDock()
+	cfg.Pinned = []string{"firefox", "slack"}
+	r := newDockRig(t, cfg)
+	r.d.hub.apps.known["firefox"] = loadedTaskApp(t, "firefox", "Firefox")
+	r.d.hub.apps.known["slack"] = loadedTaskApp(t, "slack", "Slack")
+	clock := fakeclock.At(focusStart)
+	r.d.ctx.Clock = fakeWall{clock}
+	sessions := focus.New(focus.Deps{Clock: clock, DND: heldNothing{}, Blocker: heldNothing{}})
+	r.d.ctx.Focus = sessions
+	shown := &toasts{}
+	r.d.ctx.Toast = shown.record
+
+	r.d.entries["slack"].ClickAt(widget.Point{})
+	if !slices.Equal(r.launched, []string{"Slack"}) || len(shown.list()) != 0 {
+		t.Fatalf("with no session: launched %v, toasts %q; want Slack launched", r.launched, shown.list())
+	}
+	if _, err := sessions.Start(focus.Profile{Name: "Deep Work", BlockApps: []string{"slack"}}, focusStart.Add(25*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	r.d.entries["slack"].ClickAt(widget.Point{})
+	refused := i18n.T("focus-blocked", i18n.Str("app", "Slack"), i18n.Int("minutes", 25))
+	if got := shown.list(); !slices.Equal(got, []string{refused}) {
+		t.Errorf("a blocked launch toasted %q, want %q", got, refused)
+	}
+	r.d.entries["firefox"].ClickAt(widget.Point{})
+	if !slices.Equal(r.launched, []string{"Slack", "Firefox"}) {
+		t.Errorf("launched %v, want Slack only before the session and Firefox during it", r.launched)
+	}
+	if len(shown.list()) != 1 {
+		t.Errorf("an app the session does not block toasted %q", shown.list())
+	}
+}
+
+// loadedTaskApp is the app id's entry, named name, as the dock finds it.
+func loadedTaskApp(t *testing.T, id, name string) taskApp {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), id+".desktop")
+	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nName="+name+"\nExec="+id+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := desktopentry.LoadApp(id+".desktop", path, nil)
+	if !ok {
+		t.Fatalf("the entry of %s did not load", id)
+	}
+	return taskApp{found: true, name: name, icon: id, entry: entry}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/shell/layering"
 )
 
@@ -374,8 +375,15 @@ func (d *dock) activate(a dockApp) {
 	d.start(app)
 }
 
-// start launches app, toasting a launch that fails.
+// start launches app, toasting a launch that fails, or toasts that a
+// Focus session blocks it.
 func (d *dock) start(app taskApp) {
+	if refusal, blocked := d.focusRefusal(app); blocked {
+		if d.ctx.Toast != nil {
+			d.ctx.Toast(refusal, config.FocusIcon)
+		}
+		return
+	}
 	d.launch(app, func(err error) {
 		toastFailure(d.ctx.Toast, "dock", i18n.T("dock-launch-failed", i18n.Str("app", app.name)), err)
 	})
@@ -410,6 +418,15 @@ func (d *dock) writePinned(pinned []any, failed, appID string) {
 			toastFailure(d.ctx.Toast, "dock", i18n.T(failed, i18n.Str("app", appID)), err)
 		}
 	})
+}
+
+// focusRefusal is what launching app says while a Focus session blocks
+// it, as the launcher's Applications says it; false while none does.
+func (d *dock) focusRefusal(app taskApp) (string, bool) {
+	if d.ctx.Focus == nil {
+		return "", false
+	}
+	return search.FocusRefusal(d.ctx.Focus, d.ctx.Clock.Now(), &app.entry)
 }
 
 // launchApp starts an app from its desktop entry off the loop, a

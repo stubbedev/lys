@@ -1171,6 +1171,64 @@ esac
     ;;
 esac
 ;;
+(focus)
+_arguments "${_arguments_options[@]}" : \
+'-h[Print help]' \
+'--help[Print help]' \
+":: :_lys-shell__focus_commands" \
+"*::: :->focus" \
+&& ret=0
+
+    case $state in
+    (focus)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:lys-shell-focus-command-$line[1]:"
+        case $line[1] in
+            (end)
+_arguments "${_arguments_options[@]}" : \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_lys-shell__focus__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:lys-shell-focus-help-command-$line[1]:"
+        case $line[1] in
+            (end)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (launcher)
 _arguments "${_arguments_options[@]}" : \
 '*::args -- Raw rofi-style args (single-dash long flags, e.g. `-show drun`):_default' \
@@ -2427,6 +2485,30 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(focus)
+_arguments "${_arguments_options[@]}" : \
+":: :_lys-shell__help__focus_commands" \
+"*::: :->focus" \
+&& ret=0
+
+    case $state in
+    (focus)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:lys-shell-help-focus-command-$line[1]:"
+        case $line[1] in
+            (end)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (launcher)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -2738,6 +2820,7 @@ _lys-shell_commands() {
 'systray:System tray commands' \
 'wallpaper:Wallpaper control commands' \
 'idle:Idle inhibit control commands' \
+'focus:Focus session commands' \
 'launcher:Application launcher / dmenu with rofi-compatible flags' \
 'lock:Lock the session via lys-shell'\''s lock screen' \
 'logout:Log out of the session through lys-wm or logind' \
@@ -2963,6 +3046,49 @@ _lys-shell__config__set_commands() {
     local commands; commands=()
     _describe -t commands 'lys-shell config set commands' commands "$@"
 }
+(( $+functions[_lys-shell__focus_commands] )) ||
+_lys-shell__focus_commands() {
+    local commands; commands=(
+'end:End the Focus session running' \
+'status:Show the Focus session running and the minutes it has left' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'lys-shell focus commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__end_commands] )) ||
+_lys-shell__focus__end_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell focus end commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__help_commands] )) ||
+_lys-shell__focus__help_commands() {
+    local commands; commands=(
+'end:End the Focus session running' \
+'status:Show the Focus session running and the minutes it has left' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'lys-shell focus help commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__help__end_commands] )) ||
+_lys-shell__focus__help__end_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell focus help end commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__help__help_commands] )) ||
+_lys-shell__focus__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell focus help help commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__help__status_commands] )) ||
+_lys-shell__focus__help__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell focus help status commands' commands "$@"
+}
+(( $+functions[_lys-shell__focus__status_commands] )) ||
+_lys-shell__focus__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell focus status commands' commands "$@"
+}
 (( $+functions[_lys-shell__help_commands] )) ||
 _lys-shell__help_commands() {
     local commands; commands=(
@@ -2977,6 +3103,7 @@ _lys-shell__help_commands() {
 'systray:System tray commands' \
 'wallpaper:Wallpaper control commands' \
 'idle:Idle inhibit control commands' \
+'focus:Focus session commands' \
 'launcher:Application launcher / dmenu with rofi-compatible flags' \
 'lock:Lock the session via lys-shell'\''s lock screen' \
 'logout:Log out of the session through lys-wm or logind' \
@@ -3097,6 +3224,24 @@ _lys-shell__help__config__schema_commands() {
 _lys-shell__help__config__set_commands() {
     local commands; commands=()
     _describe -t commands 'lys-shell help config set commands' commands "$@"
+}
+(( $+functions[_lys-shell__help__focus_commands] )) ||
+_lys-shell__help__focus_commands() {
+    local commands; commands=(
+'end:End the Focus session running' \
+'status:Show the Focus session running and the minutes it has left' \
+    )
+    _describe -t commands 'lys-shell help focus commands' commands "$@"
+}
+(( $+functions[_lys-shell__help__focus__end_commands] )) ||
+_lys-shell__help__focus__end_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell help focus end commands' commands "$@"
+}
+(( $+functions[_lys-shell__help__focus__status_commands] )) ||
+_lys-shell__help__focus__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'lys-shell help focus status commands' commands "$@"
 }
 (( $+functions[_lys-shell__help__help_commands] )) ||
 _lys-shell__help__help_commands() {

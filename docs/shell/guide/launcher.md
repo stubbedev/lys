@@ -255,8 +255,9 @@ Both are found by typing too, from two letters, and each row's actions are in it
 
 - do not disturb is on until it ends, letting through only the notifications of the profile's allowed apps and people (a person is matched against the notification's summary, where chat apps name the sender);
 - the windows of the profile's blocked apps are minimized, and minimized again when they open or come back;
-- launching a blocked app from the panel says it is blocked by Focus and for how many more minutes;
-- **End Focus** (suggested before anything is typed, and from two typed letters) stops it early.
+- launching a blocked app from the panel says it is blocked by Focus and for how many more minutes, and launching it from the [dock](/shell/config/dock) shows the same in a toast; one started from a terminal or by the current app's actions still starts, its windows minimized as they open;
+- the [`focus`](/shell/config/modules/focus) bar module shows the minutes left (hidden while no session runs), and a click on it ends the session;
+- **End Focus** (suggested before anything is typed, and from two typed letters) stops it early, as `lys-shell focus end` does; `lys-shell focus status` prints the profile and the minutes left.
 
 Its end, by time or by hand, turns do not disturb back to what the rules and your own choice say and brings the hidden windows back. The session is kept in `$XDG_STATE_HOME/lys-shell/focus-session.json`: a shell restarted during it takes it up again, and one restarted after it ended restores the windows of its blocked apps. Profiles are [`launcher.search.focus-profiles`](/shell/config/types#launcher-focus-profile), each with a `name`, the `block-apps` it hides (by app id or desktop id, `*` for any run of characters), and the `allow-apps` and `allow-people` whose notifications still show; edited on the [lys-settings](/settings/) launcher page. Without profiles a session is do not disturb alone.
 

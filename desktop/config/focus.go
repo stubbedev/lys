@@ -1,0 +1,81 @@
+package config
+
+// FocusIcon is the icon of Focus sessions: the focus module's default,
+// and every Focus row of the launcher.
+const FocusIcon = "ld-shield-check-symbolic"
+
+// FocusConfig configures the focus module.
+//
+// The Focus session running: the minutes it has left beside its icon,
+// hidden while none runs. A click ends the session.
+//
+// Controllable from the CLI: `lys-shell focus end|status`.
+type FocusConfig struct {
+	// Format string for the label.
+	//
+	// ## Examples
+	//
+	// - `"{{ minutes }}m"` - "25m"
+	// - `"{{ profile }} · {{ minutes }}m"` - "Deep Work · 25m"
+	Format string `cfg:"format"`
+	// Symbolic icon name.
+	IconName string `cfg:"icon-name"`
+	// Display border around button.
+	BorderShow bool `cfg:"border-show"`
+	// Border color token.
+	BorderColor ColorValue `cfg:"border-color"`
+	// Display module icon.
+	IconShow bool `cfg:"icon-show"`
+	// Show the module's state in a tooltip on hover.
+	Tooltip bool `cfg:"tooltip"`
+	// Icon foreground color. Auto selects based on variant for contrast.
+	IconColor ColorValue `cfg:"icon-color"`
+	// Icon container background color token.
+	IconBgColor ColorValue `cfg:"icon-bg-color"`
+	// Display text label.
+	LabelShow bool `cfg:"label-show"`
+	// Label text color token.
+	LabelColor ColorValue `cfg:"label-color"`
+	// Max label characters before truncation with ellipsis. Set to 0 to disable.
+	LabelMaxLength uint32 `cfg:"label-max-length"`
+	// Button background color token.
+	ButtonBgColor ColorValue `cfg:"button-bg-color"`
+	// Action on left click. Default ends the Focus session.
+	LeftClick ClickAction `cfg:"left-click"`
+	// Action on right click.
+	RightClick ClickAction `cfg:"right-click"`
+	// Action on middle click.
+	MiddleClick ClickAction `cfg:"middle-click"`
+	// Action on scroll up.
+	ScrollUp ClickAction `cfg:"scroll-up"`
+	// Action on scroll down.
+	ScrollDown ClickAction `cfg:"scroll-down"`
+}
+
+// DefaultsFocus returns the schema defaults.
+func DefaultsFocus() FocusConfig {
+	return FocusConfig{
+		Format:         "{{ minutes }}m",
+		IconName:       FocusIcon,
+		BorderShow:     false,
+		BorderColor:    mustColor("accent"),
+		IconShow:       true,
+		Tooltip:        true,
+		IconColor:      mustColor("auto"),
+		IconBgColor:    mustColor("accent"),
+		LabelShow:      true,
+		LabelColor:     mustColor("fg-default"),
+		LabelMaxLength: 0,
+		ButtonBgColor:  mustColor("bg-surface-elevated"),
+		LeftClick:      ParseClickAction(ShellBuiltinFocusEnd.String()),
+		RightClick:     ClickAction{},
+		MiddleClick:    ClickAction{},
+		ScrollUp:       ClickAction{},
+		ScrollDown:     ClickAction{},
+	}
+}
+
+// Clicks returns the five input bindings.
+func (c FocusConfig) Clicks() ClickConfig {
+	return ClickConfig{c.LeftClick, c.RightClick, c.MiddleClick, c.ScrollUp, c.ScrollDown}
+}

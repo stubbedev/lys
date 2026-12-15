@@ -1236,6 +1236,7 @@
             "control-center",
             "cpu",
             "dashboard",
+            "focus",
             "idle-inhibit",
             "keybind-mode",
             "keyboard-input",
@@ -3402,6 +3403,111 @@
           "type": "string"
         }
       ]
+    },
+    "FocusConfig": {
+      "description": "The Focus session running: the minutes it has left beside its icon,\nhidden while none runs. A click ends the session.\n\nControllable from the CLI: `lys-shell focus end|status`.",
+      "properties": {
+        "border-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "accent",
+          "description": "Border color token."
+        },
+        "border-show": {
+          "$ref": "#/$defs/boolean",
+          "default": false,
+          "description": "Display border around button."
+        },
+        "button-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "bg-surface-elevated",
+          "description": "Button background color token."
+        },
+        "format": {
+          "$ref": "#/$defs/string",
+          "default": "{{ minutes }}m",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ minutes }}` - Minutes the Focus session has left\n- `{{ profile }}` - Name of the Focus session's profile\n\n## Examples\n\n- `\"{{ minutes }}m\"` - \"25m\"\n- `\"{{ profile }} · {{ minutes }}m\"` - \"Deep Work · 25m\"",
+          "x-placeholders": [
+            {
+              "description": "Minutes the Focus session has left",
+              "name": "minutes",
+              "sample": "25",
+              "token": "{{ minutes }}"
+            },
+            {
+              "description": "Name of the Focus session's profile",
+              "name": "profile",
+              "sample": "Deep Work",
+              "token": "{{ profile }}"
+            }
+          ]
+        },
+        "icon-bg-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "accent",
+          "description": "Icon container background color token."
+        },
+        "icon-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "auto",
+          "description": "Icon foreground color. Auto selects based on variant for contrast."
+        },
+        "icon-name": {
+          "$ref": "#/$defs/string",
+          "default": "ld-shield-check-symbolic",
+          "description": "Symbolic icon name."
+        },
+        "icon-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display module icon."
+        },
+        "label-color": {
+          "$ref": "#/$defs/ColorValue",
+          "default": "fg-default",
+          "description": "Label text color token."
+        },
+        "label-max-length": {
+          "$ref": "#/$defs/uint32",
+          "default": 0,
+          "description": "Max label characters before truncation with ellipsis. Set to 0 to disable."
+        },
+        "label-show": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Display text label."
+        },
+        "left-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "lys-shell focus end",
+          "description": "Action on left click. Default ends the Focus session."
+        },
+        "middle-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on middle click."
+        },
+        "right-click": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on right click."
+        },
+        "scroll-down": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll down."
+        },
+        "scroll-up": {
+          "$ref": "#/$defs/ClickAction",
+          "default": "",
+          "description": "Action on scroll up."
+        },
+        "tooltip": {
+          "$ref": "#/$defs/boolean",
+          "default": true,
+          "description": "Show the module's state in a tooltip on hover."
+        }
+      },
+      "type": "object"
     },
     "FontWeightClass": {
       "description": "Font weight class for typography.\n\nMaps to CSS classes like `.weight-normal`, `.weight-bold`, etc.\nUses the existing `--weight-*` tokens defined in the stylesheet.",
@@ -6923,6 +7029,29 @@
             }
           },
           "description": "Dashboard module."
+        },
+        "focus": {
+          "$ref": "#/$defs/FocusConfig",
+          "default": {
+            "border-color": "accent",
+            "border-show": false,
+            "button-bg-color": "bg-surface-elevated",
+            "format": "{{ minutes }}m",
+            "icon-bg-color": "accent",
+            "icon-color": "auto",
+            "icon-name": "ld-shield-check-symbolic",
+            "icon-show": true,
+            "label-color": "fg-default",
+            "label-max-length": 0,
+            "label-show": true,
+            "left-click": "lys-shell focus end",
+            "middle-click": "",
+            "right-click": "",
+            "scroll-down": "",
+            "scroll-up": "",
+            "tooltip": true
+          },
+          "description": "Focus session module."
         },
         "idle-inhibit": {
           "$ref": "#/$defs/IdleInhibitConfig",
@@ -12864,6 +12993,25 @@
               "power-off"
             ]
           }
+        },
+        "focus": {
+          "border-color": "accent",
+          "border-show": false,
+          "button-bg-color": "bg-surface-elevated",
+          "format": "{{ minutes }}m",
+          "icon-bg-color": "accent",
+          "icon-color": "auto",
+          "icon-name": "ld-shield-check-symbolic",
+          "icon-show": true,
+          "label-color": "fg-default",
+          "label-max-length": 0,
+          "label-show": true,
+          "left-click": "lys-shell focus end",
+          "middle-click": "",
+          "right-click": "",
+          "scroll-down": "",
+          "scroll-up": "",
+          "tooltip": true
         },
         "idle-inhibit": {
           "border-color": "green",

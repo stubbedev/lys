@@ -27,6 +27,7 @@ func modulePages(cfg *config.Config, installed parts) []pageSpec {
 		cpuPage(cfg),
 		customPage(cfg),
 		dashboardPage(cfg),
+		focusPage(cfg),
 		nightlightPage(cfg),
 		idleInhibitPage(cfg),
 		keybindModePage(cfg),
@@ -65,6 +66,7 @@ var moduleLinks = map[config.BarModule][]pageLink{
 	config.ModuleBrightness:    {{displaysID, "settings-module-link-brightness-detail"}},
 	config.ModuleClock:         {{dateTimeID, "settings-module-link-date-time-detail"}},
 	config.ModuleDashboard:     {thresholdsLink},
+	config.ModuleFocus:         {{"launcher-modes", "settings-module-link-focus-profiles-detail"}},
 	config.ModuleIdleInhibit:   {{"idle", "settings-module-link-idle-detail"}},
 	config.ModuleKeybindMode:   {{wmBindsID, "settings-module-link-binds-detail"}},
 	config.ModuleKeyboardInput: {{"wm-keyboard", "settings-module-link-input-detail"}},
@@ -141,7 +143,7 @@ var barItemGroups = []struct {
 		"keyboard-input", "microphone", "netstat", "network", "nightlight", notificationBellID, "power", "power-profiles", "ram", "storage", "systray",
 	}},
 	{"settings-nav-bar-items-media", "ld-music-symbolic", []string{"cava", "media", "recorder", "screenshot"}},
-	{"settings-nav-bar-items-productivity", "", []string{"bitwarden", "clock", "custom", "mail", "separator", "treeman", "weather", "world-clock"}},
+	{"settings-nav-bar-items-productivity", "", []string{"bitwarden", "clock", "custom", focusSessionID, "mail", "separator", "treeman", "weather", "world-clock"}},
 	{"settings-nav-bar-items-windows", "ld-layers-symbolic", []string{"minimized-windows", "window-title", "workspaces"}},
 }
 
@@ -336,6 +338,18 @@ func idleInhibitPage(*config.Config) pageSpec {
 			field(m + ".format"),
 		}}},
 		icons: iconPerState(m+".icon-inactive", m+".icon-active"),
+	})
+}
+
+// focusSessionID is the focus module's page.
+const focusSessionID = "focus-session"
+
+// focusPage is pages/modules/focus.
+func focusPage(*config.Config) pageSpec {
+	const m = "modules.focus"
+	return barItemPage(config.ModuleFocus, pageSpec{id: focusSessionID, navKey: "settings-nav-focus", icon: config.FocusIcon, header: "settings-page-focus"}, barItemParts{
+		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format")}}},
+		icons:    iconPerState(m + ".icon-name"),
 	})
 }
 

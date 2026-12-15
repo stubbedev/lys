@@ -25,6 +25,9 @@ func (c BluetoothConfig) Icon() IconConfig {
 	return ChoiceIcon(c.IconShow, IconChoice{Name: c.DisconnectedIcon, State: BluetoothDisconnected}, c.IconColor)
 }
 
+// Icon is the focus module's icon.
+func (c FocusConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
+
 // Icon is the keybind-mode icon.
 func (c KeybindModeConfig) Icon() IconConfig { return IconWith(c.IconShow, c.IconName, c.IconColor) }
 
@@ -190,6 +193,7 @@ func (c *Config) ModuleIcon(m BarModule) (IconConfig, bool) {
 		ModuleControlCenter:  c.ControlCenter.Icon,
 		ModuleCPU:            c.CPU.Icon,
 		ModuleDashboard:      c.Dashboard.Icon,
+		ModuleFocus:          c.Focus.Icon,
 		ModuleIdleInhibit:    c.IdleInhibit.Icon,
 		ModuleKeybindMode:    c.KeybindMode.Icon,
 		ModuleKeyboardInput:  c.KeyboardInput.Icon,

@@ -430,6 +430,7 @@ func builtinFactories() map[string]Factory {
 		"power":             newPower,
 		"dashboard":         newDashboard,
 		"keybind-mode":      newKeybindMode,
+		"focus":             newFocusModule,
 		"power-profiles":    newPowerProfiles,
 		"nightlight":        newNightlight,
 		"idle-inhibit":      newIdleInhibit,

@@ -74,6 +74,12 @@ func KeybindModeVars(submap string) map[string]any {
 	return map[string]any{"mode": mode}
 }
 
+// FocusVars are focus's format variables: the session's profile, as it
+// is titled, and the minutes it has left.
+func FocusVars(profile string, minutes int64) map[string]any {
+	return map[string]any{"profile": profile, "minutes": minutes}
+}
+
 // KeyboardLayoutVars are keyboard-input's format variables on layout:
 // the layout and its alias, the layout itself while aliases gives it
 // none.
@@ -200,6 +206,7 @@ var moduleFormats = map[config.BarModule]func(*config.Config) string{
 	config.ModuleBitwarden:     func(c *config.Config) string { return c.Bitwarden.Format },
 	config.ModuleBrightness:    func(c *config.Config) string { return c.Brightness.Format },
 	config.ModuleCPU:           func(c *config.Config) string { return c.CPU.Format },
+	config.ModuleFocus:         func(c *config.Config) string { return c.Focus.Format },
 	config.ModuleIdleInhibit:   func(c *config.Config) string { return c.IdleInhibit.Format },
 	config.ModuleKeybindMode:   func(c *config.Config) string { return c.KeybindMode.Format },
 	config.ModuleKeyboardInput: func(c *config.Config) string { return c.KeyboardInput.Format },

@@ -3,6 +3,7 @@ package bar
 import (
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -11,6 +12,7 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
 // appWindows is the application's own foreign-toplevel list as Focus
@@ -44,4 +46,29 @@ func newFocus(application *app.Application, notifs *notifications.Service, clock
 		log.Print("focus: no state directory: a session ends with the shell")
 	}
 	return focus.New(d)
+}
+
+// focusIPC is the Focus sessions as Shell1 answers for them, timed by
+// now.
+type focusIPC struct {
+	sessions *focus.Service
+	now      func() time.Time
+}
+
+// shellFocus is sessions for Shell1, nil while the shell runs none.
+func shellFocus(sessions *focus.Service, now func() time.Time) shellipc.FocusSessions {
+	if sessions == nil {
+		return nil
+	}
+	return focusIPC{sessions: sessions, now: now}
+}
+
+func (f focusIPC) End() bool { return f.sessions.End() }
+
+func (f focusIPC) Status() (shellipc.FocusStatus, bool) {
+	sess, running := f.sessions.Current()
+	if !running {
+		return shellipc.FocusStatus{}, false
+	}
+	return shellipc.FocusStatus{Profile: sess.Profile.Name, Ends: sess.Ends, MinutesLeft: sess.MinutesLeft(f.now())}, true
 }

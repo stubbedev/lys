@@ -1,0 +1,6 @@
+End the Focus session running
+
+Usage: lys-shell focus end
+
+Options:
+  -h, --help  Print help

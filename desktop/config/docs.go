@@ -164,6 +164,7 @@ func docSpecs() []docSpec {
 		m("control-center", bar, func(c *Config) any { return &c.ControlCenter }),
 		m("cpu", bar, func(c *Config) any { return &c.CPU }),
 		m("dashboard", bar, func(c *Config) any { return &c.Dashboard }),
+		m("focus", bar, func(c *Config) any { return &c.Focus }),
 		m("nightlight", bar, func(c *Config) any { return &c.Nightlight }),
 		m("idle-inhibit", bar, func(c *Config) any { return &c.IdleInhibit }),
 		m("keybind-mode", bar, func(c *Config) any { return &c.KeybindMode }),

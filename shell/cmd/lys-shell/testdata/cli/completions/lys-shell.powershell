@@ -36,6 +36,7 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('systray', 'systray', [CompletionResultType]::ParameterValue, 'System tray commands')
             [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper control commands')
             [CompletionResult]::new('idle', 'idle', [CompletionResultType]::ParameterValue, 'Idle inhibit control commands')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus session commands')
             [CompletionResult]::new('launcher', 'launcher', [CompletionResultType]::ParameterValue, 'Application launcher / dmenu with rofi-compatible flags')
             [CompletionResult]::new('lock', 'lock', [CompletionResultType]::ParameterValue, 'Lock the session via lys-shell''s lock screen')
             [CompletionResult]::new('logout', 'logout', [CompletionResultType]::ParameterValue, 'Log out of the session through lys-wm or logind')
@@ -891,6 +892,39 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
         'lys-shell;idle;help;help' {
             break
         }
+        'lys-shell;focus' {
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('end', 'end', [CompletionResultType]::ParameterValue, 'End the Focus session running')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show the Focus session running and the minutes it has left')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'lys-shell;focus;end' {
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            break
+        }
+        'lys-shell;focus;status' {
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            break
+        }
+        'lys-shell;focus;help' {
+            [CompletionResult]::new('end', 'end', [CompletionResultType]::ParameterValue, 'End the Focus session running')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show the Focus session running and the minutes it has left')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'lys-shell;focus;help;end' {
+            break
+        }
+        'lys-shell;focus;help;status' {
+            break
+        }
+        'lys-shell;focus;help;help' {
+            break
+        }
         'lys-shell;launcher' {
             break
         }
@@ -1461,6 +1495,7 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             [CompletionResult]::new('systray', 'systray', [CompletionResultType]::ParameterValue, 'System tray commands')
             [CompletionResult]::new('wallpaper', 'wallpaper', [CompletionResultType]::ParameterValue, 'Wallpaper control commands')
             [CompletionResult]::new('idle', 'idle', [CompletionResultType]::ParameterValue, 'Idle inhibit control commands')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus session commands')
             [CompletionResult]::new('launcher', 'launcher', [CompletionResultType]::ParameterValue, 'Application launcher / dmenu with rofi-compatible flags')
             [CompletionResult]::new('lock', 'lock', [CompletionResultType]::ParameterValue, 'Lock the session via lys-shell''s lock screen')
             [CompletionResult]::new('logout', 'logout', [CompletionResultType]::ParameterValue, 'Log out of the session through lys-wm or logind')
@@ -1779,6 +1814,17 @@ Register-ArgumentCompleter -Native -CommandName 'lys-shell' -ScriptBlock {
             break
         }
         'lys-shell;help;idle;toggle' {
+            break
+        }
+        'lys-shell;help;focus' {
+            [CompletionResult]::new('end', 'end', [CompletionResultType]::ParameterValue, 'End the Focus session running')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show the Focus session running and the minutes it has left')
+            break
+        }
+        'lys-shell;help;focus;end' {
+            break
+        }
+        'lys-shell;help;focus;status' {
             break
         }
         'lys-shell;help;launcher' {

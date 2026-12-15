@@ -1,0 +1,6 @@
+Show the Focus session running and the minutes it has left
+
+Usage: lys-shell focus status
+
+Options:
+  -h, --help  Print help

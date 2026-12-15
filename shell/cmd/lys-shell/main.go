@@ -33,6 +33,7 @@ func rootCommand(icons iconManager) *cli.Command {
 			systrayCommand(),
 			wallpaperCommand(),
 			idleCommand(),
+			focusCommand(),
 			launcherCommand(),
 			lockCommand(),
 			logoutCommand(),

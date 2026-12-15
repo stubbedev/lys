@@ -1660,7 +1660,7 @@ func TestModulePagesFollowTheModuleOrder(t *testing.T) {
 		ids = append(ids, p.id)
 	}
 	want := []string{
-		"audio", "background-apps", "battery", "bitwarden", "bluetooth", "brightness", "cava", "clock", "control-center", "cpu", "custom", "dashboard",
+		"audio", "background-apps", "battery", "bitwarden", "bluetooth", "brightness", "cava", "clock", "control-center", "cpu", "custom", "dashboard", focusSessionID,
 		"nightlight", "idle-inhibit", "keybind-mode", "keyboard-input", "mail", "media", "microphone", "minimized-windows",
 		"netstat", "network", notificationBellID, "power", "power-profiles", "ram", "recorder", "screenshot",
 		"separator", "storage", "systray", "treeman", "weather", "window-title", "workspaces", "world-clock",

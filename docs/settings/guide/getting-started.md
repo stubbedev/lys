@@ -48,7 +48,7 @@ hidden, and a page left with nothing to show is gone; search, `--list-pages` and
 | Desktop | `bar` (with its buttons and dropdowns; each dropdown's size is on its bar item's page), `dock`, `thresholds` (the warning levels of CPU, memory, disk and battery), `wm-windows`, `wm-effects`, `wm-tiling`, `wm-session` |
 | Bar Items: Status | `audio`, `background-apps`, `battery`, `bluetooth`, `brightness`, `control-center`, `cpu`, `dashboard`, `idle-inhibit`, `keybind-mode`, `keyboard-input`, `microphone`, `netstat`, `network`, `nightlight`, `power`, `power-profiles`, `ram`, `storage`, `systray` |
 | Bar Items: Media | `cava`, `media`, `recorder`, `screenshot` |
-| Bar Items: Productivity | `bitwarden`, `clock`, `custom`, `mail`, `separator`, `treeman`, `weather`, `world-clock` |
+| Bar Items: Productivity | `bitwarden`, `clock`, `custom`, `focus-session`, `mail`, `separator`, `treeman`, `weather`, `world-clock` |
 | Bar Items: Workspaces & Windows | `minimized-windows`, `window-title`, `workspaces` (one page for every compositor, showing what the running one reads) |
 
 The `wm-` pages and `wm-outputs` are lys-wm's; see [lys-wm settings](./lys-wm).
@@ -56,8 +56,9 @@ The `wm-` pages and `wm-outputs` are lys-wm's; see [lys-wm settings](./lys-wm).
 A bar item page only sets how the item looks and acts in the bar. Where the
 feature itself has a page, a **Related** link at its foot opens it: Audio and Microphone open
 Sound, Battery opens Battery & Power Mode, Bluetooth the Bluetooth devices,
-Clock Date & Time, Keep awake Idle & Power, Keybind Mode Keys & Gestures, and
-Keyboard Input the lys-wm Input page. CPU, RAM, Storage, Battery and Dashboard
+Clock Date & Time, Keep awake Idle & Power, Keybind Mode Keys & Gestures,
+Focus the Launcher Modes page that holds the Focus profiles, and Keyboard
+Input the lys-wm Input page. CPU, RAM, Storage, Battery and Dashboard
 link to Warning Levels, which holds one threshold bar per resource that both
 the bar item and the dashboard show. A link to a page that is not installed is
 left out.

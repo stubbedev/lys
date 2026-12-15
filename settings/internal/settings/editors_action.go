@@ -232,6 +232,8 @@ func actionChoices(module config.BarModule) []actionChoice {
 		}
 	case "keyboard-input":
 		return []actionChoice{shell("settings-action-layout-next", config.KeyboardNextLayoutAction)}
+	case "focus":
+		return []actionChoice{shell("settings-action-focus-end", config.ShellBuiltinFocusEnd.String())}
 	case "idle-inhibit":
 		return []actionChoice{
 			shell("settings-action-keep-awake-toggle", "lys-shell idle toggle"),

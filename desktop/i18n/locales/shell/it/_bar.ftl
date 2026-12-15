@@ -95,6 +95,7 @@ bar-module-clock = Orologio
 bar-module-control-center = Centro di controllo
 bar-module-cpu = CPU
 bar-module-dashboard = Dashboard
+bar-module-focus = Concentrazione
 bar-module-idle-inhibit = Inibitore di inattività
 bar-module-keybind-mode = Modalità scorciatoie
 bar-module-keyboard-input = Disposizione tastiera

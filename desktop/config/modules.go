@@ -27,6 +27,8 @@ type ModulesConfig struct {
 	CPU CpuConfig `cfg:"cpu"`
 	// Dashboard module.
 	Dashboard DashboardConfig `cfg:"dashboard"`
+	// Focus session module.
+	Focus FocusConfig `cfg:"focus"`
 	// Night light (blue light filter) module.
 	Nightlight NightlightConfig `cfg:"nightlight,deprecated=hyprsunset"`
 	// Idle inhibitor module.
@@ -133,6 +135,7 @@ func DefaultsModules() ModulesConfig {
 		ControlCenter:    DefaultsControlCenter(),
 		CPU:              DefaultsCpu(),
 		Dashboard:        DefaultsDashboard(),
+		Focus:            DefaultsFocus(),
 		Nightlight:       DefaultsNightlight(),
 		IdleInhibit:      DefaultsIdleInhibit(),
 		KeybindMode:      DefaultsKeybindMode(),

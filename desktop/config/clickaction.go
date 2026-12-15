@@ -53,6 +53,7 @@ const (
 	ShellBuiltinRecorderStop
 	ShellBuiltinRecorderPause
 	ShellBuiltinRecorderResume
+	ShellBuiltinFocusEnd
 )
 
 var shellBuiltinCommands = [...]string{
@@ -64,6 +65,7 @@ var shellBuiltinCommands = [...]string{
 	ShellBuiltinRecorderStop:         "lys-shell recorder stop",
 	ShellBuiltinRecorderPause:        "lys-shell recorder pause",
 	ShellBuiltinRecorderResume:       "lys-shell recorder resume",
+	ShellBuiltinFocusEnd:             "lys-shell focus end",
 }
 
 // ShellBuiltins are every ShellBuiltin.

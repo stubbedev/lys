@@ -77,6 +77,7 @@ bar-module-clock = Klok
 bar-module-control-center = Bedieningscentrum
 bar-module-cpu = CPU
 bar-module-dashboard = Dashboard
+bar-module-focus = Focus
 bar-module-idle-inhibit = Inactiviteitsblokkering
 bar-module-keybind-mode = Sneltoetsmodus
 bar-module-keyboard-input = Toetsenbordindeling

@@ -14,6 +14,7 @@ Commands:
   systray      System tray commands
   wallpaper    Wallpaper control commands
   idle         Idle inhibit control commands
+  focus        Focus session commands
   launcher     Application launcher / dmenu with rofi-compatible flags
   lock         Lock the session via lys-shell's lock screen
   logout       Log out of the session through lys-wm or logind

@@ -71,6 +71,15 @@ lys-shell brightness auto
 | `idle remaining VALUE` | Adjust the running timer: `N`, `+N`, `-N` |
 | `idle status` | Print the state |
 
+## focus
+
+| Command | Does |
+| --- | --- |
+| `focus end` | End the Focus session running; says so when none was |
+| `focus status` | Print the session's profile, the minutes it has left and when it ends, or `Inactive` |
+
+Sessions are started from the launcher (see [Focus](/shell/guide/launcher#focus)); both commands fail while the shell runs no notification service, which a session holds do not disturb through. The [`focus`](/shell/config/modules/focus) module's default click is `focus end`, run in-process.
+
 ## power, notify, systray
 
 | Command | Does |

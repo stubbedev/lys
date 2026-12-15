@@ -47,6 +47,7 @@ func TestEveryModuleRendersExactlyItsDeclaredPlaceholders(t *testing.T) {
 		"modules.cpu.format":            renderedNames(cpuContext(sysinfo.CPU{})),
 		"modules.ram.format":            renderedNames(ramContext(sysinfo.Memory{})),
 		"modules.storage.format":        renderedNames(storageContext(sysinfo.Storage{})),
+		"modules.focus.format":          renderedNames(barview.FocusVars("", 0)),
 		"modules.idle-inhibit.format":   renderedNames(idleInhibitVars(false, inhibitduration.Duration{}, 0)),
 		"modules.keybind-mode.format":   renderedNames(barview.KeybindModeVars("")),
 		"modules.keyboard-input.format": renderedNames(barview.KeyboardLayoutVars("us", nil)),

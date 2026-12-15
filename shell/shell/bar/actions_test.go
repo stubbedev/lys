@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 
 	"github.com/stubbedev/lys/shell/internal/notifytest"
+	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
@@ -54,6 +55,7 @@ func servicedContext(t *testing.T, cfg *config.Config) ModuleContext {
 	ctx.Pulse = &fakePulseSource{err: errors.New("no sink"), ticks: make(chan struct{})}
 	ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
 	ctx.Notifications = notifytest.NewService(t)
+	ctx.Focus = focus.New(focus.Deps{Clock: ctx.Clock, DND: heldNothing{}, Blocker: heldNothing{}})
 	ctx.Recorder = recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
 	t.Cleanup(ctx.Recorder.Stop)
 	ctx.PowerProfiles = &fakePPSource{ticks: make(chan struct{})}
@@ -228,6 +230,25 @@ func TestTheRecorderBuiltinsDriveTheRecorder(t *testing.T) {
 	waittest.Until(t, func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusRecording }, "the toggle to start recording")
 	runBuiltin(ctx, config.ShellBuiltinRecorderToggle)
 	waittest.Until(t, func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle }, "the toggle to stop recording")
+}
+
+func TestTheFocusBuiltinEndsTheSessionRunning(t *testing.T) {
+	ctx := servicedContext(t, config.Defaults())
+	if _, err := ctx.Focus.Start(focus.Profile{Name: "Deep Work"}, ctx.Clock.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	spawned := spawns(&ctx.RunShell)
+	runClickAction(ctx, config.DefaultsFocus().LeftClick)
+	if _, running := ctx.Focus.Current(); running {
+		t.Error("the focus module's default click left the session running")
+	}
+	if got := spawned(); len(got) != 0 {
+		t.Errorf("ending the session started %v", got)
+	}
+	runClickAction(ctx, config.DefaultsFocus().LeftClick)
+	if _, running := ctx.Focus.Current(); running {
+		t.Error("a second click started a session")
+	}
 }
 
 func TestABuiltinWithoutItsServiceDoesNothing(t *testing.T) {

@@ -46,10 +46,7 @@ func NewApps(env Env, dirs, locales []string, focus FocusCheck) *Apps {
 }
 
 // refusal is what launching app says while a Focus session blocks it.
-func (a *Apps) refusal(app *desktopentry.App) Outcome {
-	class, _ := app.String("StartupWMClass")
-	return a.focus.refusal(app.DisplayName(), app.AppID(), class)
-}
+func (a *Apps) refusal(app *desktopentry.App) Outcome { return a.focus.refusal(app) }
 
 // Spec implements Provider.
 func (*Apps) Spec() Spec { return Spec{Section: SectionApps, Weight: appWeight} }

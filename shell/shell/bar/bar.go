@@ -1054,6 +1054,7 @@ func (s *shellStart) mount() {
 					return bars.walk(monitor, preferred)
 				})
 			},
+			Focus: shellFocus(baseCtx.Focus, baseCtx.Clock.Now),
 		})
 	})
 	// The launcher surface serves `lys-shell launcher` sessions.

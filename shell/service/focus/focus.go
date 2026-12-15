@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/glob"
+	"github.com/stubbedev/lys/desktop/i18n"
 
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -51,6 +52,14 @@ func (p Profile) Blocks(appID string) bool {
 // window's app id, its desktop id.
 func (p Profile) BlocksAny(ids ...string) bool { return slices.ContainsFunc(ids, p.Blocks) }
 
+// Title is p's name as a session shows it, Quiet for no name.
+func (p Profile) Title() string {
+	if p.Name == "" {
+		return i18n.T("focus-no-profile")
+	}
+	return p.Name
+}
+
 // Session is a Focus session: its profile, and when it started and
 // ends.
 type Session struct {
@@ -66,6 +75,20 @@ func (s Session) Left(now time.Time) time.Duration {
 		return 0
 	}
 	return (left + time.Minute - 1).Truncate(time.Minute)
+}
+
+// MinutesLeft is Left in minutes.
+func (s Session) MinutesLeft(now time.Time) int64 { return int64(s.Left(now) / time.Minute) }
+
+// LeftChanges is when Left next changes after now: the minute it shows
+// runs out.
+func (s Session) LeftChanges(now time.Time) time.Time {
+	return s.Ends.Add(time.Minute - s.Left(now))
+}
+
+// Summary says s's profile and the minutes it has left at now.
+func (s Session) Summary(now time.Time) string {
+	return i18n.T("focus-left", i18n.Str("profile", s.Profile.Title()), i18n.Int("minutes", s.MinutesLeft(now)))
 }
 
 // DND is do not disturb as a session holds it (notifications.Service).

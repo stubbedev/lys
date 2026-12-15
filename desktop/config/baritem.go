@@ -186,6 +186,7 @@ const (
 	ModuleControlCenter    BarModule = "control-center"
 	ModuleCPU              BarModule = "cpu"
 	ModuleDashboard        BarModule = "dashboard"
+	ModuleFocus            BarModule = "focus"
 	ModuleIdleInhibit      BarModule = "idle-inhibit"
 	ModuleKeybindMode      BarModule = "keybind-mode"
 	ModuleKeyboardInput    BarModule = "keyboard-input"
@@ -215,7 +216,7 @@ const (
 // BuiltinModules is the built-in module list in schema order.
 var BuiltinModules = []BarModule{
 	ModuleAudio, ModuleBackgroundApps, ModuleBattery, ModuleBitwarden, ModuleBluetooth, ModuleBrightness, ModuleCava, ModuleClock,
-	ModuleControlCenter, ModuleCPU, ModuleDashboard,
+	ModuleControlCenter, ModuleCPU, ModuleDashboard, ModuleFocus,
 	ModuleIdleInhibit, ModuleKeybindMode, ModuleKeyboardInput, ModuleMail,
 	ModuleMedia, ModuleMicrophone, ModuleMinimizedWindows, ModuleNetstat,
 	ModuleNetwork, ModuleNightlight, ModuleNotifications, ModulePower,

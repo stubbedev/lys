@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 
 	"github.com/stubbedev/lys/shell/service/focus"
@@ -30,7 +32,7 @@ type FocusSessions interface {
 const focusWord = "focus "
 
 // iconFocus leads every Focus row.
-const iconFocus = "ld-shield-check-symbolic"
+const iconFocus = config.FocusIcon
 
 // focusPresets are the lengths a profile's Start Focus offers.
 var focusPresets = []string{"25m", "45m", "1h", "2h"}
@@ -48,12 +50,7 @@ func focusProfiles(configured []focus.Profile) []focus.Profile {
 }
 
 // focusTitleArgs names p in a row's title.
-func focusTitleArgs(p focus.Profile) i18n.Arg {
-	if p.Name == "" {
-		return i18n.Str("profile", i18n.T("launcher-focus-no-profile"))
-	}
-	return i18n.Str("profile", p.Name)
-}
+func focusTitleArgs(p focus.Profile) i18n.Arg { return i18n.Str("profile", p.Title()) }
 
 // startFocus is the action starting a session of p for s.
 func startFocus(sessions FocusSessions, now func() time.Time, title string, p focus.Profile, s span) Action {
@@ -168,7 +165,7 @@ func (r *FocusRows) Load(_ context.Context, publish func([]Entry)) {
 	keywords := i18n.T("launcher-focus-keywords")
 	if sess, ok := r.sessions.Current(); ok {
 		publish([]Entry{{
-			ID: "focus-end", Learn: "focus-end", Title: i18n.T("launcher-focus-end"), Subtitle: focusLeft(sess, r.now()), Keywords: keywords,
+			ID: "focus-end", Learn: "focus-end", Title: i18n.T("launcher-focus-end"), Subtitle: sess.Summary(r.now()), Keywords: keywords,
 			Icon: launcher.IconName(iconFocus), Data: focusEnd{session: sess},
 		}})
 		return
@@ -182,11 +179,6 @@ func (r *FocusRows) Load(_ context.Context, publish func([]Entry)) {
 		}
 	}
 	publish(out)
-}
-
-// focusLeft says the session's profile and the time it has left.
-func focusLeft(sess focus.Session, now time.Time) string {
-	return i18n.T("launcher-focus-left", focusTitleArgs(sess.Profile), i18n.Int("minutes", int64(sess.Left(now)/time.Minute)))
 }
 
 // Suggests implements Suggester: End Focus.
@@ -248,15 +240,26 @@ type FocusCheck struct {
 	Now  func() time.Time
 }
 
-// refusal is what launching the app name, which ids name, says while a
-// session blocks it: nil while none does.
-func (c FocusCheck) refusal(name string, ids ...string) Outcome {
+// refusal is what launching app says while a session blocks it: nil
+// while none does.
+func (c FocusCheck) refusal(app *desktopentry.App) Outcome {
 	if c.Gate == nil {
 		return nil
 	}
-	sess, blocked := c.Gate.Blocked(ids...)
+	message, blocked := FocusRefusal(c.Gate, c.Now(), app)
 	if !blocked {
 		return nil
 	}
-	return Stay{Message: i18n.T("launcher-focus-blocked", i18n.Str("app", name), i18n.Int("minutes", int64(sess.Left(c.Now())/time.Minute)))}
+	return Stay{Message: message}
+}
+
+// FocusRefusal is what launching app says at now while gate's session
+// blocks it by its app id or its window class; false while none does.
+func FocusRefusal(gate FocusGate, now time.Time, app *desktopentry.App) (string, bool) {
+	class, _ := app.String("StartupWMClass")
+	sess, blocked := gate.Blocked(app.AppID(), class)
+	if !blocked {
+		return "", false
+	}
+	return i18n.T("focus-blocked", i18n.Str("app", app.DisplayName()), i18n.Int("minutes", sess.MinutesLeft(now))), true
 }

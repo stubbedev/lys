@@ -4,7 +4,9 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -248,5 +250,85 @@ func TestTheClaimingConnectionServesTheApplication(t *testing.T) {
 	defer release()
 	if claimed, err := Claim(dbustest.SessionConn(t)); err != nil || claimed {
 		t.Errorf("another connection's claim = %v %v, want refused", claimed, err)
+	}
+}
+
+// fakeFocus is a Focus session that runs until End.
+type fakeFocus struct {
+	mu      sync.Mutex
+	running bool
+	status  FocusStatus
+}
+
+func (f *fakeFocus) End() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ran := f.running
+	f.running = false
+	return ran
+}
+
+func (f *fakeFocus) Status() (FocusStatus, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.status, f.running
+}
+
+func TestShell1EndsAndReportsTheFocusSession(t *testing.T) {
+	dbustest.Session(t)
+	ends := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	f := &fakeFocus{running: true, status: FocusStatus{Profile: "Deep Work", Ends: ends, MinutesLeft: 25}}
+	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{Focus: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
+	status := func() (bool, string, int64, int64) {
+		t.Helper()
+		var running bool
+		var profile string
+		var at, left int64
+		if err := obj.Call(ServiceName+".FocusStatus", 0).Store(&running, &profile, &at, &left); err != nil {
+			t.Fatal(err)
+		}
+		return running, profile, at, left
+	}
+	if running, profile, at, left := status(); !running || profile != "Deep Work" || at != ends.Unix() || left != 25 {
+		t.Errorf("FocusStatus = %v %q %d %d, want the session running", running, profile, at, left)
+	}
+	end := func() bool {
+		t.Helper()
+		var ended bool
+		if err := obj.Call(ServiceName+".FocusEnd", 0).Store(&ended); err != nil {
+			t.Fatal(err)
+		}
+		return ended
+	}
+	if !end() {
+		t.Error("FocusEnd with a session running ended none")
+	}
+	if running, profile, at, left := status(); running || profile != "" || at != 0 || left != 0 {
+		t.Errorf("FocusStatus once ended = %v %q %d %d, want none", running, profile, at, left)
+	}
+	if end() {
+		t.Error("FocusEnd with no session running reported one ended")
+	}
+}
+
+func TestShell1FocusWithoutFocusSessionsFails(t *testing.T) {
+	dbustest.Session(t)
+	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
+	for _, method := range []string{"FocusEnd", "FocusStatus"} {
+		err := obj.Call(ServiceName+"."+method, 0).Err
+		de, ok := errors.AsType[dbus.Error](err)
+		if !ok || de.Name != dbusx.ErrFailed || de.Body[0] != errNoFocus {
+			t.Errorf("%s with no Focus sessions = %v, want %q", method, err, errNoFocus)
+		}
 	}
 }

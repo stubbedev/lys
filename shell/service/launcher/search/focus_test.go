@@ -93,7 +93,7 @@ func TestFocusAnswersALengthOrATimeWithEachProfileItNames(t *testing.T) {
 		}
 	}
 	quiet := NewFocusAnswer(f, nil, focusTime).Answer("focus for 1h")
-	if len(quiet) != 1 || quiet[0].Title != i18n.T("launcher-focus-for", i18n.Str("profile", i18n.T("launcher-focus-no-profile")), i18n.Str("span", "1h")) {
+	if len(quiet) != 1 || quiet[0].Title != i18n.T("launcher-focus-for", i18n.Str("profile", i18n.T("focus-no-profile")), i18n.Str("span", "1h")) {
 		t.Errorf("without profiles: %q", entryTitles(quiet))
 	}
 }
@@ -121,7 +121,7 @@ func TestFocusRowsOfferEndFocusWhileOneRunsAndSayWhenItAlreadyEnded(t *testing.T
 	if len(rows) != 1 || rows[0].Title != i18n.T("launcher-focus-end") || !r.Suggests(&rows[0]) {
 		t.Fatalf("while running: %q", entryTitles(rows))
 	}
-	if want := i18n.T("launcher-focus-left", i18n.Str("profile", "Deep Work"), i18n.Int("minutes", 45)); rows[0].Subtitle != want {
+	if want := i18n.T("focus-left", i18n.Str("profile", "Deep Work"), i18n.Int("minutes", 45)); rows[0].Subtitle != want {
 		t.Errorf("the row says %q, want %q", rows[0].Subtitle, want)
 	}
 	end := r.Actions(rows[0])[0]
@@ -133,36 +133,49 @@ func TestFocusRowsOfferEndFocusWhileOneRunsAndSayWhenItAlreadyEnded(t *testing.T
 	}
 }
 
+// loadApp is the desktop entry id with body's keys.
+func loadApp(t *testing.T, id, body string) *desktopentry.App {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), id)
+	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nExec=sh\n"+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app, ok := desktopentry.LoadApp(id, path, nil)
+	if !ok {
+		t.Fatalf("%s did not load", id)
+	}
+	return &app
+}
+
 func TestLaunchingAnAppAFocusSessionBlocksIsRefusedWithTheTimeLeft(t *testing.T) {
 	f := &fakeFocus{now: focusNow}
 	check := FocusCheck{Gate: f, Now: focusTime}
-	if o := check.refusal("Slack", "slack"); o != nil {
+	slack := loadApp(t, "slack.desktop", "Name=Slack\n")
+	byClass := loadApp(t, "com.example.Chat.desktop", "Name=Chat\nStartupWMClass=slack\n")
+	firefox := loadApp(t, "firefox.desktop", "Name=Firefox\n")
+	if o := check.refusal(slack); o != nil {
 		t.Fatalf("refused with no session: %#v", o)
 	}
 	if _, err := f.Start(deepWork, focusNow.Add(25*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	want := Stay{Message: i18n.T("launcher-focus-blocked", i18n.Str("app", "Slack"), i18n.Int("minutes", 25))}
-	if o := check.refusal("Slack", "com.slack.Slack", "slack"); o != want {
+	want := Stay{Message: i18n.T("focus-blocked", i18n.Str("app", "Slack"), i18n.Int("minutes", 25))}
+	if o := check.refusal(slack); o != want {
 		t.Errorf("launching Slack gave %#v, want %#v", o, want)
 	}
-	if o := check.refusal("Firefox", "firefox"); o != nil {
+	if o, ok := check.refusal(byClass).(Stay); !ok || o.Message != i18n.T("focus-blocked", i18n.Str("app", "Chat"), i18n.Int("minutes", 25)) {
+		t.Errorf("launching an app whose window class is blocked gave %#v", o)
+	}
+	if o := check.refusal(firefox); o != nil {
 		t.Errorf("launching an app the profile does not block gave %#v", o)
 	}
-	if o := (FocusCheck{}).refusal("Slack", "slack"); o != nil {
+	if o := (FocusCheck{}).refusal(slack); o != nil {
 		t.Errorf("no Focus service refused %#v", o)
 	}
 }
 
 func TestTheAppsSourceRefusesToLaunchABlockedApp(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "slack.desktop")
-	if err := os.WriteFile(path, []byte("[Desktop Entry]\nType=Application\nName=Slack\nExec=sh\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	app, ok := desktopentry.LoadApp("slack.desktop", path, nil)
-	if !ok {
-		t.Fatal("the entry did not load")
-	}
+	app := loadApp(t, "slack.desktop", "Name=Slack\n")
 	f := &fakeFocus{now: focusNow}
 	if _, err := f.Start(deepWork, focusNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -170,7 +183,7 @@ func TestTheAppsSourceRefusesToLaunchABlockedApp(t *testing.T) {
 	ran := &spawned{}
 	apps := NewApps(ran.env(), nil, nil, FocusCheck{Gate: f, Now: focusTime})
 	for _, title := range []string{i18n.T("launcher-action-open"), i18n.T("launcher-action-run-in-terminal")} {
-		if o, ok := runAction(t, apps.Actions(Entry{Data: appData{app: &app}}), title).(Stay); !ok || o.Message == "" {
+		if o, ok := runAction(t, apps.Actions(Entry{Data: appData{app: app}}), title).(Stay); !ok || o.Message == "" {
 			t.Errorf("%s on a blocked app gave %#v, want it refused", title, o)
 		}
 	}

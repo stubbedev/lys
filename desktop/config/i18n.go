@@ -27,6 +27,7 @@ var i18nPrefixes = map[string]string{
 	"DropdownsConfig":           "settings-dropdowns",
 	"GeneralConfig":             "settings-general",
 	"NightlightConfig":          "settings-modules-nightlight",
+	"FocusConfig":               "settings-modules-focus",
 	"IdleConfig":                "settings-idle",
 	"IdleInhibitConfig":         "settings-modules-idle-inhibit",
 	"IdleTimeouts":              "settings-idle-timeouts",

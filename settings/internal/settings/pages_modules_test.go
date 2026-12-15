@@ -125,7 +125,7 @@ func TestDeviceLikeModulePagesLinkToTheirDevicePages(t *testing.T) {
 	k.nav = layout(k.store.svc.Config(), bothParts)
 	for module, want := range map[string][]string{
 		"audio": {soundID, barPageID}, "microphone": {soundID}, "battery": {powerPageID, barPageID}, "bluetooth": {bluetoothPageID, barPageID}, "clock": {dateTimeID, barPageID},
-		"idle-inhibit": {"idle"}, "keybind-mode": {"wm-binds"}, "keyboard-input": {"wm-keyboard"},
+		"idle-inhibit": {"idle"}, "keybind-mode": {"wm-binds"}, focusSessionID: {"launcher-modes"}, "keyboard-input": {"wm-keyboard"},
 		"brightness": {displaysID, barPageID}, "nightlight": {displaysID}, "media": {barPageID},
 	} {
 		p, ok := pageByID(k.nav, module)

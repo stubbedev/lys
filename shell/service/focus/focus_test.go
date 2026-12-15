@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
+	"github.com/stubbedev/lys/desktop/i18n"
 
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
@@ -329,5 +330,44 @@ func TestAShellRestartedBeforeItsWindowsAreListedRestoresThemOnceTheyAre(t *test
 	slack.Minimize()
 	if !slack.minimized {
 		t.Error("a blocked window minimized by hand once the windows were listed was brought back")
+	}
+}
+
+func TestTheMinutesLeftChangeWhenTheMinuteShownRunsOut(t *testing.T) {
+	start := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	sess := Session{Started: start, Ends: start.Add(25 * time.Minute)}
+	for _, c := range []struct {
+		at      time.Duration
+		minutes int64
+		changes time.Duration
+	}{
+		{0, 25, time.Minute},
+		{30 * time.Second, 25, time.Minute},
+		{time.Minute, 24, 2 * time.Minute},
+		{24 * time.Minute, 1, 25 * time.Minute},
+		{24*time.Minute + time.Second, 1, 25 * time.Minute},
+	} {
+		now := start.Add(c.at)
+		if got := sess.MinutesLeft(now); got != c.minutes {
+			t.Errorf("%v in, %d minutes left, want %d", c.at, got, c.minutes)
+		}
+		if got := sess.LeftChanges(now); !got.Equal(start.Add(c.changes)) {
+			t.Errorf("%v in, the minutes left change at %v, want %v", c.at, got.Sub(start), c.changes)
+		}
+		if !sess.LeftChanges(now).After(now) {
+			t.Errorf("%v in, the minutes left change at %v, not after now", c.at, sess.LeftChanges(now).Sub(start))
+		}
+	}
+	if got := sess.MinutesLeft(start.Add(26 * time.Minute)); got != 0 {
+		t.Errorf("past its end the session has %d minutes left, want 0", got)
+	}
+}
+
+func TestAProfileWithoutANameIsTitledQuiet(t *testing.T) {
+	if got := (Profile{Name: "Deep Work"}).Title(); got != "Deep Work" {
+		t.Errorf("a named profile is titled %q", got)
+	}
+	if got, want := (Profile{}).Title(), i18n.T("focus-no-profile"); got != want || got == "" {
+		t.Errorf("a profile without a name is titled %q, want %q", got, want)
 	}
 }

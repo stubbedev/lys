@@ -67,6 +67,12 @@ func runBuiltin(ctx ModuleContext, b config.ShellBuiltin) {
 			return
 		}
 		ctx.Notifications.ToggleDND()
+	case config.ShellBuiltinFocusEnd:
+		if ctx.Focus == nil {
+			log.Printf("click: %s: no Focus sessions", b)
+			return
+		}
+		ctx.Focus.End()
 	default:
 		run, ok := recorderBuiltins[b]
 		if !ok {

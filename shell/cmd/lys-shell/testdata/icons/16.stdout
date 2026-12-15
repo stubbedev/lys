@@ -1,4 +1,4 @@
-Would install 41 icons:
+Would install 42 icons:
   cm-gone-symbolic (no auto-install: import manually)
   ld-activity-symbolic (bundled)
   ld-app-window-symbolic (bundled)
@@ -30,6 +30,7 @@ Would install 41 icons:
   ld-power-symbolic (bundled)
   ld-rocket-symbolic (bundled)
   ld-scale-symbolic (bundled)
+  ld-shield-check-symbolic (bundled)
   ld-sun-symbolic (bundled)
   ld-video-symbolic (bundled)
   ld-volume-animated-symbolic (bundled)

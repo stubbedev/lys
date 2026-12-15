@@ -31,6 +31,9 @@ _lys-shell() {
             lys__shell,config)
                 cmd="lys__shell__config"
                 ;;
+            lys__shell,focus)
+                cmd="lys__shell__focus"
+                ;;
             lys__shell,help)
                 cmd="lys__shell__help"
                 ;;
@@ -178,6 +181,24 @@ _lys-shell() {
             lys__shell__config__help,set)
                 cmd="lys__shell__config__help__set"
                 ;;
+            lys__shell__focus,end)
+                cmd="lys__shell__focus__end"
+                ;;
+            lys__shell__focus,help)
+                cmd="lys__shell__focus__help"
+                ;;
+            lys__shell__focus,status)
+                cmd="lys__shell__focus__status"
+                ;;
+            lys__shell__focus__help,end)
+                cmd="lys__shell__focus__help__end"
+                ;;
+            lys__shell__focus__help,help)
+                cmd="lys__shell__focus__help__help"
+                ;;
+            lys__shell__focus__help,status)
+                cmd="lys__shell__focus__help__status"
+                ;;
             lys__shell__help,audio)
                 cmd="lys__shell__help__audio"
                 ;;
@@ -192,6 +213,9 @@ _lys-shell() {
                 ;;
             lys__shell__help,config)
                 cmd="lys__shell__help__config"
+                ;;
+            lys__shell__help,focus)
+                cmd="lys__shell__help__focus"
                 ;;
             lys__shell__help,help)
                 cmd="lys__shell__help__help"
@@ -288,6 +312,12 @@ _lys-shell() {
                 ;;
             lys__shell__help__config,set)
                 cmd="lys__shell__help__config__set"
+                ;;
+            lys__shell__help__focus,end)
+                cmd="lys__shell__help__focus__end"
+                ;;
+            lys__shell__help__focus,status)
+                cmd="lys__shell__help__focus__status"
                 ;;
             lys__shell__help__icons,export)
                 cmd="lys__shell__help__icons__export"
@@ -1253,7 +1283,7 @@ _lys-shell() {
 
     case "${cmd}" in
         lys__shell)
-            opts="-h -V --help --version audio brightness config icons media notify panel power systray wallpaper idle launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
+            opts="-h -V --help --version audio brightness config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -1780,8 +1810,106 @@ _lys-shell() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
+        lys__shell__focus)
+            opts="-h --help end status help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__end)
+            opts="-h --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__help)
+            opts="end status help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__help__end)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__help__help)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__help__status)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__focus__status)
+            opts="-h --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
         lys__shell__help)
-            opts="audio brightness config icons media notify panel power systray wallpaper idle launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
+            opts="audio brightness config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -2033,6 +2161,48 @@ _lys-shell() {
             return 0
             ;;
         lys__shell__help__config__set)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__help__focus)
+            opts="end status"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__help__focus__end)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        lys__shell__help__focus__status)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )

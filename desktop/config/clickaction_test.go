@@ -29,6 +29,7 @@ func TestTheDefaultTogglesAreBuiltins(t *testing.T) {
 		{"idle-inhibit right-click", DefaultsIdleInhibit().RightClick, ShellBuiltinIdleToggle},
 		{"notifications right-click", DefaultsNotification().RightClick, ShellBuiltinDndToggle},
 		{"recorder left-click", DefaultsRecorder().LeftClick, ShellBuiltinRecorderToggle},
+		{"focus left-click", DefaultsFocus().LeftClick, ShellBuiltinFocusEnd},
 	} {
 		if c.got.Kind != ClickShellBuiltin || c.got.Builtin != c.want {
 			t.Errorf("%s = %+v, want the %s builtin", c.name, c.got, c.want)

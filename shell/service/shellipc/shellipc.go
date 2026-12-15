@@ -1,5 +1,5 @@
 // Package shellipc is the shell's own session-bus surface: the
-// dev.stubbe.lys.Shell1 control interface (bar visibility per monitor, the lock and VPN sign-in hooks) and the
+// dev.stubbe.lys.Shell1 control interface (bar visibility per monitor, the lock and VPN sign-in hooks, Focus sessions) and the
 // GApplication identity dev.stubbe.lys.shell with its org.gtk.Actions
 // (quit, inspector), which `lys-shell panel` and single-instance checks use.
 package shellipc
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -224,7 +225,29 @@ type Hooks struct {
 	BarReveal func(monitor string)
 	// BarFocus hands a bar ("" the focused output's) the keyboard.
 	BarFocus func(monitor string) error
+	// Focus runs the Focus sessions; nil while the shell runs none.
+	Focus FocusSessions
 }
+
+// FocusSessions are the shell's Focus sessions as Shell1 answers for
+// them.
+type FocusSessions interface {
+	// End ends the session running: false when none runs.
+	End() bool
+	// Status is the session running, false for none.
+	Status() (FocusStatus, bool)
+}
+
+// FocusStatus is a Focus session running: its profile's name, "" for
+// none, when it ends and the minutes it has left.
+type FocusStatus struct {
+	Profile     string
+	Ends        time.Time
+	MinutesLeft int64
+}
+
+// errNoFocus is a Focus call to a shell that runs no Focus sessions.
+const errNoFocus = "Focus sessions not running (they need the notification service)"
 
 // daemon is the dev.stubbe.lys.Shell1 object (ShellIpcDaemon).
 type daemon struct {
@@ -270,6 +293,28 @@ func (d *daemon) BarFocus(monitor string) *dbus.Error {
 		return dbusx.Failed(err.Error())
 	}
 	return nil
+}
+
+// FocusEnd ends the Focus session running, reporting whether one ran.
+func (d *daemon) FocusEnd() (bool, *dbus.Error) {
+	if d.hooks.Focus == nil {
+		return false, dbusx.Failed(errNoFocus)
+	}
+	return d.hooks.Focus.End(), nil
+}
+
+// FocusStatus is the Focus session running: whether one runs, its
+// profile's name, when it ends in Unix seconds and the minutes it has
+// left.
+func (d *daemon) FocusStatus() (running bool, profile string, ends int64, minutesLeft int64, err *dbus.Error) {
+	if d.hooks.Focus == nil {
+		return false, "", 0, 0, dbusx.Failed(errNoFocus)
+	}
+	status, ok := d.hooks.Focus.Status()
+	if !ok {
+		return false, "", 0, 0, nil
+	}
+	return true, status.Profile, status.Ends.Unix(), status.MinutesLeft, nil
 }
 
 // Lock asks for the lock screen.
