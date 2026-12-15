@@ -435,6 +435,10 @@ func (c *xconn) handle(ev xgb.Event) {
 		c.post(func(m *wm) error { return m.created(e.Window, rect, e.OverrideRedirect, raw) })
 	case xproto.ReparentNotifyEvent:
 		c.post(func(m *wm) error { return m.trayReparented(e.Window, e.Parent) })
+	case xproto.EnterNotifyEvent:
+		if e.Detail != xproto.NotifyDetailInferior {
+			c.post(func(m *wm) error { return m.trayEntered(e.Event) })
+		}
 	case xproto.LeaveNotifyEvent:
 		if e.Detail != xproto.NotifyDetailInferior {
 			c.post(func(m *wm) error { return m.trayLeft(e.Event) })

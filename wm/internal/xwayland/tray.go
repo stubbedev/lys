@@ -15,7 +15,7 @@ import (
 
 const trayIconSize = 32
 
-const containerEvents = xproto.EventMaskSubstructureNotify | xproto.EventMaskLeaveWindow
+const containerEvents = xproto.EventMaskSubstructureNotify | xproto.EventMaskEnterWindow | xproto.EventMaskLeaveWindow
 
 const (
 	trayRequestDock      = 0
@@ -353,17 +353,27 @@ func (m *wm) trayTap(raised error) error {
 		return nil
 	}
 	m.tray.presses[0].tapped = true
-	m.afterRoundTrip(m.trayTapped)
 	return nil
 }
 
-func (m *wm) trayTapped(processed error) error {
+func (m *wm) trayEntered(container xproto.Window) error {
+	t := m.tray
+	if t == nil || len(t.presses) == 0 || !t.presses[0].tapped {
+		return nil
+	}
+	if ti := m.dockedIcon(t.presses[0].icon); ti == nil || ti.container != container {
+		return nil
+	}
+	m.endTap()
+	return nil
+}
+
+func (m *wm) endTap() {
 	p := m.tray.presses[0]
-	if err := errors.Join(processed, m.trayTaps.XTrayTapDone()); err != nil {
+	if err := m.trayTaps.XTrayTapDone(); err != nil {
 		m.report(fmt.Errorf("xwayland: end the press of tray icon %#x with button %d: %w", p.icon, p.button, err))
 	}
 	m.nextPress()
-	return nil
 }
 
 func (m *wm) trayLeft(container xproto.Window) error {
@@ -399,6 +409,9 @@ func (m *wm) undock(id xproto.Window, ti *trayIcon, how undocking) {
 	xproto.DestroyWindow(m.x, ti.container)
 	if ti.colormap != 0 {
 		xproto.FreeColormap(m.x, ti.colormap)
+	}
+	if p := m.tray.presses; len(p) > 0 && p[0].icon == id && p[0].tapped {
+		m.endTap()
 	}
 }
 

@@ -432,9 +432,19 @@ func (r *trayRig) press(it *trayItemLog, b TrayButton) []xRequest {
 	reqs := r.x.take()
 	r.next("the tap once the container is raised")
 	if len(r.shown.taps) > 0 && r.shown.refuse == nil {
-		r.next("the end of the tap once Xwayland processed it")
+		r.entered(r.m.dockedIcon(testIcon).container)
 	}
 	return append(reqs, r.x.take()...)
+}
+
+func (r *trayRig) entered(container xproto.Window) {
+	r.t.Helper()
+	r.settled()
+	done := r.shown.done
+	r.do(r.m.trayEntered(container))
+	if r.shown.done != done+1 {
+		r.t.Fatalf("the pointer entering container %#x ended %d taps, want the one under way", container, r.shown.done-done)
+	}
 }
 
 func TestATrayPressRaisesTheContainerAndTapsItsSurfaceAtTheIconsCentreThenLowersItOnLeave(t *testing.T) {
@@ -459,7 +469,7 @@ func TestATrayPressRaisesTheContainerAndTapsItsSurfaceAtTheIconsCentreThenLowers
 			t.Errorf("button %d: tapped %+v, want %+v", b, r.shown.taps, want)
 		}
 		if r.shown.done != 1 {
-			t.Errorf("button %d: the tap was ended %d times, want once after its round trip", b, r.shown.done)
+			t.Errorf("button %d: the tap was ended %d times, want once when the pointer entered the container", b, r.shown.done)
 		}
 		r.shown.done = 0
 		r.do(r.m.trayLeft(container))
@@ -492,15 +502,60 @@ func TestTrayPressesInQuickSuccessionTapOneAfterTheOther(t *testing.T) {
 		t.Fatalf("two presses raised the container %v, want once for the first", got)
 	}
 	r.next("the first tap")
-	r.next("the first tap's end")
+	r.entered(container)
 	if len(r.shown.taps) != 1 || r.shown.done != 1 {
 		t.Fatalf("taps %+v ended %d, want the first tapped and ended before the second begins", r.shown.taps, r.shown.done)
 	}
 	r.next("the second tap")
-	r.next("the second tap's end")
+	r.entered(container)
 	r.settled()
 	if len(r.shown.taps) != 2 || r.shown.done != 2 || len(r.reports) != 0 {
 		t.Errorf("taps %+v ended %d reports %v, want both tapped and ended", r.shown.taps, r.shown.done, r.reports)
+	}
+}
+
+func TestATrayTapLastsUntilThePointerEntersItsContainer(t *testing.T) {
+	r := newTrayRig(t)
+	r.client(testIcon, wmClass("figma.exe", "Wine"))
+	container := r.embed(testIcon)
+	r.m.windows[container].surface = &surface.Surface{}
+	it := r.paint(testIcon)
+	it.press(TrayButtonLeft)
+	r.next("the press on the loop")
+	r.do(r.m.trayEntered(container))
+	r.next("the tap once the container is raised")
+	r.settled()
+	r.do(r.m.trayEntered(testRoot))
+	r.do(r.m.trayEntered(testIcon))
+	if len(r.shown.taps) != 1 || r.shown.done != 0 {
+		t.Fatalf("taps %+v ended %d, want the tap under way until the pointer enters its container", r.shown.taps, r.shown.done)
+	}
+	r.entered(container)
+	r.do(r.m.trayEntered(container))
+	if r.shown.done != 1 || len(r.reports) != 0 {
+		t.Errorf("a second entry ended %d taps and reported %v, want the one tap ended once", r.shown.done, r.reports)
+	}
+}
+
+func TestATrayTapUnderWayEndsWhenItsIconLeavesTheTray(t *testing.T) {
+	r := newTrayRig(t)
+	r.client(testIcon, wmClass("figma.exe", "Wine"))
+	container := r.embed(testIcon)
+	r.m.windows[container].surface = &surface.Surface{}
+	it := r.paint(testIcon)
+	it.press(TrayButtonLeft)
+	it.press(TrayButtonRight)
+	r.next("the first press")
+	r.next("the second press")
+	r.next("the tap once the container is raised")
+	r.do(r.m.destroyed(testIcon))
+	if r.shown.done != 1 || len(r.m.tray.presses) != 0 {
+		t.Fatalf("the icon leaving ended %d taps and left presses %+v, want its tap ended and its presses dropped", r.shown.done, r.m.tray.presses)
+	}
+	r.do(r.m.trayEntered(container))
+	r.settled()
+	if len(r.shown.taps) != 1 || r.shown.done != 1 || len(r.reports) != 0 {
+		t.Errorf("taps %+v ended %d reports %v, want the one tap ended once", r.shown.taps, r.shown.done, r.reports)
 	}
 }
 
