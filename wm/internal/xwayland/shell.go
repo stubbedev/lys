@@ -123,7 +123,7 @@ func (x *xsurface) HandoverPrelude(st *server.Stream, _ *sw.WlSurface) (bool, er
 	if err != nil {
 		return false, err
 	}
-	e.Uint(uint32(x.serial))
+	e.Uint(uint32(x.serial)) //nolint:gosec
 	e.Uint(uint32(x.serial >> 32))
 	return true, e.End()
 }

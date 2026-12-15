@@ -696,7 +696,10 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		p.wm = m
 		errs := []error{s.idle.Arm(s.opts.IdleGrace)}
 		if restored {
-			errs = append(errs, c.restoreWindows(m.windows), c.adoptMissing(m), m.restoreRoot(st), m.restoreSelections(st), m.restoreTray(st))
+			c.restoreWindows(m.windows)
+			errs = append(errs, c.adoptMissing(m))
+			m.restoreRoot(st)
+			errs = append(errs, m.restoreSelections(st), m.restoreTray(st))
 		} else {
 			m.setWorkArea(s.opts.Listener.WorkArea())
 		}

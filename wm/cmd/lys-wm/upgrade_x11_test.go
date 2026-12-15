@@ -294,6 +294,11 @@ func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 		}
 		return false
 	}, "the X window placed, floated, fullscreen and focused")
+	rootGeom, _ := x.geometry(x.root)
+	waittest.Until(t, func() bool {
+		g, mapped := x.geometry(win)
+		return mapped && g == rootGeom
+	}, "the X window fullscreen at the output's size")
 	before := s.windows()[0]
 	geom, mapped := x.geometry(win)
 	if !mapped {

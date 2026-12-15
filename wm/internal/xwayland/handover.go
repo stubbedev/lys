@@ -79,7 +79,7 @@ type ImageState struct {
 func atomIndex() map[string]atom {
 	out := make(map[string]atom, atomCount)
 	for a := range atomCount {
-		out[atomNames[a]] = atom(a)
+		out[atomNames[a]] = a
 	}
 	return out
 }
@@ -247,19 +247,18 @@ func (m *wm) restoreState(st *WMState, c *xconn, host Tray) error {
 	return nil
 }
 
-func (c *xconn) restoreWindows(windows map[xproto.Window]*Window) error {
+func (c *xconn) restoreWindows(windows map[xproto.Window]*Window) {
 	for _, id := range slices.Sorted(maps.Keys(windows)) {
 		if !c.ids.foreign(id) {
 			continue
 		}
 		xproto.ChangeWindowAttributes(c.x, id, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 	}
-	return nil
 }
 
-func (m *wm) restoreRoot(st *WMState) error {
+func (m *wm) restoreRoot(st *WMState) {
 	if st == nil {
-		return nil
+		return
 	}
 	keep := func(ids []xproto.Window) []xproto.Window {
 		if ids == nil {
@@ -281,7 +280,6 @@ func (m *wm) restoreRoot(st *WMState) error {
 	m.changeWindows(m.root, atomNetClientListStacking, m.stacking)
 	m.changeWindows(m.root, atomNetActiveWindow, []xproto.Window{m.focused})
 	m.setWorkArea(m.workArea)
-	return nil
 }
 
 func (m *wm) restoreSelections(st *WMState) error {
