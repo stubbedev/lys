@@ -26,6 +26,10 @@ type WMState struct {
 	Stacking   []xproto.Window
 	Focused    xproto.Window
 	WorkArea   image.Rectangle
+	Check      xproto.Window
+	Sel        xproto.Window
+	Proxy      xproto.Window
+	TrayWindow xproto.Window
 	Selections []SelectionState
 	Tray       *TrayState
 }
@@ -88,6 +92,7 @@ func (m *wm) handoverState() *WMState {
 	st := &WMState{
 		Root: m.root, RootVisual: m.rootVisual, IDBase: m.ids.base, IDMask: m.ids.mask,
 		Clients: slices.Clone(m.clients), Stacking: slices.Clone(m.stacking), Focused: m.focused, WorkArea: m.workArea,
+		Check: m.check, Sel: m.sel, Proxy: m.proxy, TrayWindow: m.trayWindow,
 	}
 	st.Atoms = make([]uint32, atomCount)
 	for i, a := range m.atoms {
@@ -231,7 +236,8 @@ func (s *Server) surfaceByID(c *server.Client, id uint32) *surface.Surface {
 }
 
 func (m *wm) restoreState(st *WMState, c *xconn, host Tray) error {
-	m.x, m.root, m.rootVisual, m.sel, m.proxy = c.x, c.root, c.visual, c.sel, c.proxy
+	m.x, m.root, m.rootVisual = c.x, c.root, c.visual
+	m.check, m.sel, m.proxy, m.trayWindow = c.check, c.sel, c.proxy, c.tray
 	m.atoms, m.ids = c.atoms, c.ids
 	m.tray = newTray(host, c.tray)
 	m.post = c.post
@@ -279,6 +285,9 @@ func (m *wm) restoreRoot(st *WMState) {
 	m.changeWindows(m.root, atomNetClientList, m.clients)
 	m.changeWindows(m.root, atomNetClientListStacking, m.stacking)
 	m.changeWindows(m.root, atomNetActiveWindow, []xproto.Window{m.focused})
+	if m.check != 0 {
+		m.changeWindows(m.root, atomNetSupportingWMCheck, []xproto.Window{m.check})
+	}
 	m.setWorkArea(m.workArea)
 }
 

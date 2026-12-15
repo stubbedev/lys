@@ -12,7 +12,8 @@ import (
 
 func TestHandoverStateCarriesX11WindowsPropsAndSelections(t *testing.T) {
 	m := &wm{
-		root: 0x100, rootVisual: 0x21, ids: idSpace{base: testWMBase, mask: testMask},
+		root: 0x100, rootVisual: 0x21, check: testWMBase | 0x10, sel: testWMBase | 0x20, proxy: testWMBase | 0x30, trayWindow: testWMBase | 0x40,
+		ids:     idSpace{base: testWMBase, mask: testMask},
 		windows: map[xproto.Window]*Window{}, clients: []xproto.Window{0x400001}, stacking: []xproto.Window{0x400001},
 		focused: 0x400001, workArea: image.Rect(0, 0, 100, 80),
 	}
@@ -43,6 +44,9 @@ func TestHandoverStateCarriesX11WindowsPropsAndSelections(t *testing.T) {
 	}
 	if !slices.Equal(st.Clients, []xproto.Window{0x400001}) || !slices.Equal(st.Stacking, []xproto.Window{0x400001}) || st.Focused != 0x400001 || st.WorkArea != image.Rect(0, 0, 100, 80) {
 		t.Fatalf("root state %+v", st)
+	}
+	if st.Check != testWMBase|0x10 || st.Sel != testWMBase|0x20 || st.Proxy != testWMBase|0x30 || st.TrayWindow != testWMBase|0x40 {
+		t.Fatalf("owned windows in root state %+v", st)
 	}
 	if len(st.Selections) != 1 || st.Selections[0].Kind != data.Clipboard || st.Selections[0].Source == nil || st.Selections[0].Source.Atoms["text/plain"] != 10 {
 		t.Fatalf("selections %+v", st.Selections)

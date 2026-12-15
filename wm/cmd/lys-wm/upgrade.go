@@ -608,10 +608,14 @@ func (u *upgrader) leave() error {
 	defer os.Exit(0)
 	defer func() { _ = recover() }()
 	u.display.HandOver()
-	if u.opened.native != nil {
-		return u.opened.native.retire()
+	var errs []error
+	if u.xw != nil {
+		errs = append(errs, u.xw.RetainHandover())
 	}
-	return nil
+	if u.opened.native != nil {
+		errs = append(errs, u.opened.native.retire())
+	}
+	return errors.Join(errs...)
 }
 
 func dialHolder(l *loop.Loop) (*session.Holder, error) {

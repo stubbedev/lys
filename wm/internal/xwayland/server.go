@@ -26,6 +26,8 @@ import (
 	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/xres"
+	"github.com/stubbedev/lys/wm/third_party/xgb/composite"
+	"github.com/stubbedev/lys/wm/third_party/xgb/xfixes"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -216,6 +218,26 @@ func (s *Server) GrabForHandover() error {
 		s.grab(p)
 	}
 	return nil
+}
+
+func (s *Server) RetainHandover() error {
+	p := s.proc
+	if p == nil || !p.kept || p.wm == nil {
+		return nil
+	}
+	m := p.wm
+	x := m.x
+	checks := []interface{ Check() error }{
+		composite.UnredirectSubwindowsChecked(x, m.root, composite.RedirectManual),
+		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomClipboard], 0),
+		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomPrimary], 0),
+		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomXdndSelection], 0),
+		xproto.SetCloseDownModeChecked(x, xproto.CloseDownRetainPermanent),
+	}
+	if m.trayWindow != 0 {
+		checks = append(checks, xfixes.SelectSelectionInputChecked(x, m.trayWindow, m.atoms[atomNetSystemTrayS0], 0))
+	}
+	return checkAll(checks)
 }
 
 func (s *Server) HandoverFailed() error {
@@ -617,12 +639,12 @@ func (s *Server) manage(p *process, conn net.Conn) {
 	}
 }
 
-func (s *Server) claimX(conn net.Conn) (*xconn, error) {
-	c, err := claim(conn)
+func (s *Server) claimX(conn net.Conn, reuse *WMState) (*xconn, error) {
+	c, err := claim(conn, reuse)
 	if err != nil || s.opts.Tray == nil {
 		return c, err
 	}
-	if err := c.ownTray(); err != nil {
+	if err := c.ownTray(reuse); err != nil {
 		c.x.Close()
 		return nil, err
 	}
@@ -630,7 +652,11 @@ func (s *Server) claimX(conn net.Conn) (*xconn, error) {
 }
 
 func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
-	c, err := s.claimX(conn)
+	var reuse *WMState
+	if s.restoring != nil {
+		reuse = s.handover
+	}
+	c, err := s.claimX(conn, reuse)
 	if err != nil {
 		_ = conn.Close()
 		s.loop.Hand("a failed X window manager claim", func() error {
@@ -660,7 +686,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		restored := m != nil
 		if m == nil {
 			m = &wm{
-				x: c.x, root: c.root, rootVisual: c.visual, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
+				x: c.x, root: c.root, rootVisual: c.visual, check: c.check, sel: c.sel, proxy: c.proxy, trayWindow: c.tray, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
 				windowEvents: s.opts.Listener, selectionEvents: s.opts.Listener, drags: s.opts.Listener, trayTaps: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
 				report: s.report, post: c.post, tray: newTray(s.opts.Tray, c.tray), transfer: s.opts.TransferTimeout,
 			}

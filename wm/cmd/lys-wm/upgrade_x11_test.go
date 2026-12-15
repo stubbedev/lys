@@ -77,6 +77,15 @@ func (c *xsession) wmCheck() xproto.Window {
 	return xproto.Window(xgb.Get32(r.Value))
 }
 
+func (c *xsession) checkWindowCurrent(win xproto.Window) bool {
+	c.t.Helper()
+	if c.wmCheck() != win {
+		return false
+	}
+	r, err := xproto.GetProperty(c.x, false, win, c.atoms["_NET_SUPPORTING_WM_CHECK"], xproto.AtomWindow, 0, 1).Reply()
+	return err == nil && r.ValueLen > 0 && xproto.Window(xgb.Get32(r.Value)) == win
+}
+
 func (c *xsession) managed() xproto.Window {
 	c.t.Helper()
 	var check xproto.Window
@@ -274,7 +283,7 @@ func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 	binary := buildLysWM(t)
 	s := startWithXwayland(t, binary, "")
 	x := s.xDial()
-	x.managed()
+	check := x.managed()
 	display := s.xDisplay()
 	pid := s.xwaylandPid(display)
 	win := x.send("XTerm", "kept across the upgrade", true)
@@ -312,6 +321,9 @@ func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 		}
 		if got := s.xwaylandPid(display); got != pid {
 			t.Fatalf("upgrade %d: Xwayland runs as pid %d, want %d kept", i, got, pid)
+		}
+		if !x.checkWindowCurrent(check) {
+			t.Fatalf("upgrade %d: the window manager's check window is %#x, want %#x retained\n%s", i, x.wmCheck(), check, s.log())
 		}
 		after := s.windows()
 		if len(after) != 1 || after[0].ID != before.ID || after[0].Workspace != before.Workspace || after[0].Rect != before.Rect || after[0].Floating != before.Floating || after[0].Fullscreen != before.Fullscreen || after[0].Focused != before.Focused || after[0].Title != before.Title {

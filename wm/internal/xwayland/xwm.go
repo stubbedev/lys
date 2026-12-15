@@ -178,6 +178,7 @@ type wm struct {
 	x               *xgb.Conn
 	root            xproto.Window
 	rootVisual      xproto.Visualid
+	check           xproto.Window
 	sel             xproto.Window
 	atoms           atoms
 	ids             idSpace
@@ -204,6 +205,7 @@ type wm struct {
 	dnd             *dndOut
 	dndStall        *loop.Timer
 	proxy           xproto.Window
+	trayWindow      xproto.Window
 	proxyShown      bool
 	xDragging       bool
 	in              *dndIn
