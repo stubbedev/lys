@@ -473,7 +473,7 @@ func (s *Server) start() error {
 	}
 	child, err := s.opts.Spawner.Spawn(spawn.Command{
 		Path: s.opts.Binary,
-		Args: []string{s.opts.Binary, s.Display(), "-rootless", "-core", "-listenfd", "3", "-listenfd", "4", "-displayfd", "5", "-wm", "6"},
+		Args: xwaylandArgs(s.opts.Binary, s.Display()),
 		Env: append(slices.DeleteFunc(slices.Clone(s.opts.Env), func(kv string) bool {
 			name, _, _ := strings.Cut(kv, "=")
 			return name == "WAYLAND_DISPLAY" || name == "WAYLAND_SOCKET" || name == "DISPLAY"
@@ -504,6 +504,10 @@ func (s *Server) start() error {
 		return errors.Join(err, s.kill(p))
 	}
 	return nil
+}
+
+func xwaylandArgs(binary, display string) []string {
+	return []string{binary, display, "-rootless", "-noreset", "-core", "-listenfd", "3", "-listenfd", "4", "-displayfd", "5", "-wm", "6"}
 }
 
 func (s *Server) watchExit(p *process) {
@@ -614,7 +618,7 @@ func (s *Server) exited(p *process, status error) error {
 		return nil
 	}
 	s.proc = nil
-	errs := []error{s.stopNotify(p), p.release()}
+	errs := []error{s.stopNotify(p), p.release(), s.clearRestoring()}
 	if s.closed {
 		return errors.Join(errs...)
 	}
@@ -663,7 +667,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 			if s.proc != p {
 				return nil
 			}
-			return s.killFor(p, err)
+			return errors.Join(s.clearRestoring(), s.killFor(p, err))
 		})
 		return nil
 	}
@@ -683,6 +687,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		}
 		st := s.handover
 		m := s.restoring
+		s.handover = nil
 		restored := m != nil
 		if m == nil {
 			m = &wm{
@@ -694,7 +699,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 			s.restoring = nil
 			if err := m.restoreState(st, c, s.opts.Tray); err != nil {
 				c.x.Close()
-				return err
+				return errors.Join(err, m.close())
 			}
 			m.client = s.clientOf(p)
 			m.loop = s.loop
@@ -794,7 +799,18 @@ func (s *Server) Close() error {
 		errs = append(errs, s.stopNotify(p), p.release())
 		s.proc = nil
 	}
+	errs = append(errs, s.clearRestoring())
 	return errors.Join(append(errs, s.shell.close(), s.socks.close())...)
+}
+
+func (s *Server) clearRestoring() error {
+	m := s.restoring
+	s.restoring = nil
+	s.handover = nil
+	if m == nil {
+		return nil
+	}
+	return m.close()
 }
 
 func (s *Server) running() *wm {

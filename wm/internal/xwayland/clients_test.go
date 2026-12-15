@@ -58,3 +58,17 @@ func TestEveryOtherClientIsListedWindowedOrNotNamedByWhatItsWindowsSay(t *testin
 		t.Fatalf("clients %+v, want %+v", got, want)
 	}
 }
+
+func TestRetainedWindowManagersAreNoClients(t *testing.T) {
+	m := withWindows(map[xproto.Window]props{})
+	m.retained = []uint32{0x800000}
+	got := m.foreignClients([]xres.Client{
+		{Base: 0},
+		{Base: testWMBase, Pid: 1},
+		{Base: 0x800000, Pid: 2},
+		{Base: 0xc00000, Pid: 3},
+	})
+	if want := []Client{{Pid: 3}}; !slices.Equal(got, want) {
+		t.Fatalf("clients %+v, want only %+v", got, want)
+	}
+}

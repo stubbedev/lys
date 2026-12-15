@@ -182,6 +182,7 @@ type wm struct {
 	sel             xproto.Window
 	atoms           atoms
 	ids             idSpace
+	retained        []uint32
 	windows         map[xproto.Window]*Window
 	shell           *Shell
 	windowEvents    WindowListener
@@ -884,7 +885,7 @@ func (m *wm) close() error {
 	clear(m.windows)
 	errs = append(errs, m.closeTray())
 	for _, sel := range m.selections {
-		if sel.x == nil {
+		if sel == nil || sel.x == nil {
 			continue
 		}
 		if m.selectionEvents.CurrentSelection(sel.kind) == data.Source(sel.x) {

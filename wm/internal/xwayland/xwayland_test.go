@@ -682,3 +682,11 @@ func TestXwaylandStartsFromTheSpawnerWithItsLogAndItsExit(t *testing.T) {
 		t.Fatalf("Xwayland is a child of this process, %d, not of the spawner", ppid)
 	}
 }
+
+func TestXwaylandStartsWithoutAServerReset(t *testing.T) {
+	got := xwaylandArgs("Xwayland", ":0")
+	want := []string{"Xwayland", ":0", "-rootless", "-noreset", "-core", "-listenfd", "3", "-listenfd", "4", "-displayfd", "5", "-wm", "6"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Xwayland args %v, want %v", got, want)
+	}
+}

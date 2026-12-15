@@ -56,7 +56,7 @@ func (m *wm) foreignClients(connected []xres.Client) []Client {
 	}
 	var out []Client
 	for _, x := range connected {
-		if x.Base == 0 || x.Base == m.ids.base {
+		if x.Base == 0 || x.Base == m.ids.base || slices.Contains(m.retained, x.Base) {
 			continue
 		}
 		c := Client{Pid: x.Pid}

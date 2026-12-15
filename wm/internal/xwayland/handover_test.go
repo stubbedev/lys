@@ -1,11 +1,14 @@
 package xwayland
 
 import (
+	"errors"
 	"image"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/wm/internal/data"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
@@ -47,6 +50,9 @@ func TestHandoverStateCarriesX11WindowsPropsAndSelections(t *testing.T) {
 	}
 	if st.Check != testWMBase|0x10 || st.Sel != testWMBase|0x20 || st.Proxy != testWMBase|0x30 || st.TrayWindow != testWMBase|0x40 {
 		t.Fatalf("owned windows in root state %+v", st)
+	}
+	if !slices.Equal(st.Retained, []uint32{testWMBase}) {
+		t.Fatalf("retained window managers %v, want this one", st.Retained)
 	}
 	if len(st.Selections) != 1 || st.Selections[0].Kind != data.Clipboard || st.Selections[0].Source == nil || st.Selections[0].Source.Atoms["text/plain"] != 10 {
 		t.Fatalf("selections %+v", st.Selections)
@@ -192,5 +198,76 @@ func TestRestoreSelectionsLeavesAnUnownedSelectionAlone(t *testing.T) {
 	sel := m.selections[data.Clipboard]
 	if sel.owned || sel.x != nil || sel.wayland != nil || rec.calls != 0 {
 		t.Fatalf("an unowned selection was restored as %+v with %d offers", sel, rec.calls)
+	}
+}
+
+func TestHandoverStateAccumulatesRetainedWindowManagerBases(t *testing.T) {
+	m := &wm{
+		ids:      idSpace{base: 0x400000, mask: testMask},
+		retained: []uint32{testWMBase},
+		windows:  map[xproto.Window]*Window{},
+	}
+	st := m.handoverState()
+	if !slices.Equal(st.Retained, []uint32{testWMBase, 0x400000}) {
+		t.Fatalf("retained window managers %v, want both", st.Retained)
+	}
+	fresh := &wm{ids: idSpace{base: testWMBase, mask: testMask}, windows: map[xproto.Window]*Window{}}
+	if got := fresh.handoverState().Retained; !slices.Equal(got, []uint32{testWMBase}) {
+		t.Fatalf("fresh window manager retained %v, want only itself", got)
+	}
+}
+
+type restoringListener struct {
+	quietListener
+	unmapped []xproto.Window
+}
+
+func (l *restoringListener) XWindowUnmapped(w *Window) error {
+	l.unmapped = append(l.unmapped, w.id)
+	return nil
+}
+
+func TestXwaylandExitDropsWindowsRestoredBeforeTheClaim(t *testing.T) {
+	l, err := loop.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	idle, err := l.AddTimer(func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &restoringListener{}
+	s := &Server{
+		loop:  l,
+		idle:  idle,
+		opts:  Options{Listener: list, Report: func(error) {}, TransferTimeout: time.Second},
+		watch: []*loop.Source{{}},
+	}
+	p := &process{notify: -1, restored: -1}
+	s.proc = p
+	s.closed = true
+	s.handover = &WMState{Atoms: make([]uint32, atomCount), Retained: []uint32{testWMBase}}
+	if err := s.RestoreHandover(); err != nil {
+		t.Fatal(err)
+	}
+	if s.restoring == nil || !slices.Equal(s.restoring.retained, []uint32{testWMBase}) {
+		t.Fatalf("restored window manager %+v, want the retained bases carried", s.restoring)
+	}
+	s.restoring.windows[0x400001] = &Window{wm: s.restoring, id: 0x400001, shown: true}
+	if err := s.exited(&process{notify: -1, restored: -1}, errors.New("another process")); err != nil {
+		t.Fatal(err)
+	}
+	if s.restoring == nil || len(list.unmapped) != 0 {
+		t.Fatalf("another process's exit dropped restoring %v and unmapped %v", s.restoring, list.unmapped)
+	}
+	if err := s.exited(p, errors.New("exit")); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(list.unmapped, []xproto.Window{0x400001}) {
+		t.Fatalf("unmapped windows %v, want the restored one", list.unmapped)
+	}
+	if s.restoring != nil || s.handover != nil {
+		t.Fatalf("after Xwayland left: restoring %+v, handover %+v", s.restoring, s.handover)
 	}
 }

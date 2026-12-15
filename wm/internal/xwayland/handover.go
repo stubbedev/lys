@@ -20,6 +20,7 @@ type WMState struct {
 	RootVisual xproto.Visualid
 	IDBase     uint32
 	IDMask     uint32
+	Retained   []uint32
 	Atoms      []uint32
 	Windows    []WindowState
 	Clients    []xproto.Window
@@ -89,8 +90,12 @@ func atomIndex() map[string]atom {
 }
 
 func (m *wm) handoverState() *WMState {
+	retained := slices.Clone(m.retained)
+	if m.ids.base != 0 && !slices.Contains(retained, m.ids.base) {
+		retained = append(retained, m.ids.base)
+	}
 	st := &WMState{
-		Root: m.root, RootVisual: m.rootVisual, IDBase: m.ids.base, IDMask: m.ids.mask,
+		Root: m.root, RootVisual: m.rootVisual, IDBase: m.ids.base, IDMask: m.ids.mask, Retained: retained,
 		Clients: slices.Clone(m.clients), Stacking: slices.Clone(m.stacking), Focused: m.focused, WorkArea: m.workArea,
 		Check: m.check, Sel: m.sel, Proxy: m.proxy, TrayWindow: m.trayWindow,
 	}
@@ -177,7 +182,7 @@ func (s *Server) RestoreHandover() error {
 	}
 	names := atomIndex()
 	m := &wm{
-		root: st.Root, rootVisual: st.RootVisual, atoms: a, ids: idSpace{base: st.IDBase, mask: st.IDMask},
+		root: st.Root, rootVisual: st.RootVisual, atoms: a, ids: idSpace{base: st.IDBase, mask: st.IDMask}, retained: slices.Clone(st.Retained),
 		windows: map[xproto.Window]*Window{}, shell: s.shell, windowEvents: s.opts.Listener, selectionEvents: s.opts.Listener,
 		drags: s.opts.Listener, trayTaps: s.opts.Listener, loop: s.loop, client: s.clientOf(p), report: s.report,
 		post: func(func(*wm) error) {}, transfer: s.opts.TransferTimeout, outgoing: map[outKey]*outgoing{},
