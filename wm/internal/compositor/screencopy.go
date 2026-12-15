@@ -288,6 +288,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 			f.since.damage.Subtract(area)
 			return nil
 		}
+		k.lost = func() { f.since.damage.Add(area) }
 	}
 	if waitForDamage {
 		k.waits = func(d *region.Set) bool {

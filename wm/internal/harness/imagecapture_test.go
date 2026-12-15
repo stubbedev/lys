@@ -636,6 +636,92 @@ func testAFrameDestroyedWhileItIsReadBackLeavesFullDamageToTheNext(t *testing.T,
 	}
 }
 
+type abandonedTarget struct {
+	name     string
+	start    gpuStarter
+	defers   func(render.Renderer) bool
+	copyable func(*copyFrame) bool
+	make     func(c *testclient.Client, view *captureView) (*cw.WlBuffer, func() []byte)
+}
+
+var abandonedTargets = []abandonedTarget{
+	{
+		name:  "shm",
+		start: StartVulkan,
+		defers: func(r render.Renderer) bool {
+			a, ok := r.(render.AsyncReader)
+			return ok && a.AsyncReads()
+		},
+		copyable: func(*copyFrame) bool { return true },
+		make: func(c *testclient.Client, view *captureView) (*cw.WlBuffer, func() []byte) {
+			wl, pix := c.Target(view.size)
+			return wl, func() []byte { return pix }
+		},
+	},
+	{
+		name:  "dmabuf",
+		start: startVulkanDMABUFs,
+		defers: func(r render.Renderer) bool {
+			f, ok := r.(interface{ NativeFences() bool })
+			return ok && f.NativeFences()
+		},
+		copyable: func(f *copyFrame) bool { return f.dmabuf != 0 },
+		make: func(c *testclient.Client, view *captureView) (*cw.WlBuffer, func() []byte) {
+			target := c.RenderTarget(view.size, view.modifiers)
+			return target.WL, target.Pixels
+		},
+	},
+}
+
+func TestAFrameDestroyedMidCaptureLeavesItsDamageToTheNextFrameOfAStillOutput(t *testing.T) {
+	t.Parallel()
+	for _, target := range abandonedTargets {
+		t.Run(target.name, func(t *testing.T) {
+			t.Parallel()
+			testAFrameDestroyedMidCaptureLeavesItsDamageToTheNextFrameOfAStillOutput(t, target)
+		})
+	}
+}
+
+func testAFrameDestroyedMidCaptureLeavesItsDamageToTheNextFrameOfAStillOutput(t *testing.T, target abandonedTarget) {
+	h := target.start(t, func(*compositor.Config) {}, small)
+	deferred := false
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		deferred = target.defers(b.Renderer())
+		return nil
+	})
+	if !deferred {
+		t.Skipf("this renderer finishes a capture into %s before it reads the next request", target.name)
+	}
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("captured", quadrants)
+	w.AwaitMapped("the window to map")
+	quiesce(t, h, c, w)
+	r := newCaptureRig(t, h, c)
+	session, view := r.outputSession(0)
+	r.first(session, view.size)
+	recolorCorner(t, c, w)
+	quiesce(t, h, c, w)
+
+	goneWL, _ := target.make(c, view)
+	gone, frame := requestCapture(t, session, goneWL, view.size)
+	if err := errors.Join(frame.Destroy(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	wl, pixels := target.make(c, view)
+	next, _ := captureInto(t, c, session, wl, view.size)
+	c.DispatchUntil("the next frame of the still output", func() bool { return next.ready || next.failed })
+	if next.failed || !image.Rect(0, 0, 4, 4).In(next.damage) {
+		t.Fatalf("the frame after an abandoned one %+v, want it ready with the abandoned frame's damage", *next)
+	}
+	if got := rgbAt(pixels(), view.size.X*4, 2, 2); got != [3]byte{0, 0xff, 0} {
+		t.Fatalf("the frame after an abandoned one shows %v where the window turned green", got)
+	}
+	if gone.ready || gone.failed {
+		t.Fatalf("a frame destroyed mid-capture was completed: %+v", *gone)
+	}
+}
+
 func TestAnImageCopyFrameCapturesOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

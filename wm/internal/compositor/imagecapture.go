@@ -607,12 +607,16 @@ func (f *captureFrame) run() error {
 		s.shown = s.cursorAt
 		return err
 	}
+	k.lost = func() { s.captured = false }
 	k.done = func(at time.Duration, err error) error {
 		if err == nil {
 			if w := s.c.resolved(s.source).capturedWindow(); w != nil {
 				return errors.Join(f.ready(at, damage), s.c.captured(w, at))
 			}
 			return f.ready(at, damage)
+		}
+		if f.state == frameGone {
+			return nil
 		}
 		s.captured = false
 		switch {

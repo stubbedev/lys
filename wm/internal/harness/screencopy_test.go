@@ -205,6 +205,77 @@ func TestADestroyedWaitingScreencopyIsNeverPainted(t *testing.T) {
 	}
 }
 
+func copyWithDamageInto(t *testing.T, c *testclient.Client, mgr *cwsc.ZwlrScreencopyManagerV1, wl *cw.WlBuffer) (*copyFrame, *cwsc.ZwlrScreencopyFrameV1) {
+	t.Helper()
+	f := &copyFrame{}
+	frame, err := mgr.CaptureOutput(f, 0, c.Outputs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("the buffer description", func() bool { return f.bufferDone })
+	if err := frame.CopyWithDamage(wl); err != nil {
+		t.Fatal(err)
+	}
+	return f, frame
+}
+
+func TestAScreencopyDestroyedMidCopyLeavesItsDamageToTheNextCopyOfAStillOutput(t *testing.T) {
+	t.Parallel()
+	for _, target := range abandonedTargets {
+		t.Run(target.name, func(t *testing.T) {
+			t.Parallel()
+			testAScreencopyDestroyedMidCopyLeavesItsDamageToTheNextCopyOfAStillOutput(t, target)
+		})
+	}
+}
+
+func testAScreencopyDestroyedMidCopyLeavesItsDamageToTheNextCopyOfAStillOutput(t *testing.T, target abandonedTarget) {
+	h := target.start(t, func(*compositor.Config) {}, small)
+	deferred := false
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		deferred = target.defers(b.Renderer())
+		return nil
+	})
+	if !deferred {
+		t.Skipf("this renderer finishes a copy into %s before it reads the next request", target.name)
+	}
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("shot", quadrants)
+	w.AwaitMapped("the window to map")
+	quiesce(t, h, c, w)
+	_, view := newCaptureRig(t, h, c).outputSession(0)
+	mgr, err := cwsc.NewZwlrScreencopyManagerV1(c.Display, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Bind(mgr)
+	first, _, _ := screenshot(t, c, mgr, image.Rectangle{}, false)
+	c.DispatchUntil("the first copy", func() bool { return first.ready || first.failed })
+	if !target.copyable(first) {
+		t.Skipf("the compositor offers no screencopy into %s", target.name)
+	}
+	recolorCorner(t, c, w)
+	quiesce(t, h, c, w)
+
+	goneWL, _ := target.make(c, view)
+	gone, frame := copyWithDamageInto(t, c, mgr, goneWL)
+	if err := errors.Join(frame.Destroy(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	wl, pixels := target.make(c, view)
+	next, _ := copyWithDamageInto(t, c, mgr, wl)
+	c.DispatchUntil("the next copy of the still output", func() bool { return next.ready || next.failed })
+	if next.failed || !image.Rect(0, 0, 4, 4).In(next.damage) {
+		t.Fatalf("the copy after an abandoned one %+v, want it ready with the abandoned copy's damage", *next)
+	}
+	if got := rgbAt(pixels(), view.size.X*4, 2, 2); got != [3]byte{0, 0xff, 0} {
+		t.Fatalf("the copy after an abandoned one shows %v where the window turned green", got)
+	}
+	if gone.ready || gone.failed {
+		t.Fatalf("a screencopy destroyed mid-copy was completed: %+v", *gone)
+	}
+}
+
 func TestAScreencopyOfARemovedOutputFails(t *testing.T) {
 	t.Parallel()
 	h := Start(t, small)

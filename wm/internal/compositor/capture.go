@@ -182,9 +182,11 @@ type capture struct {
 	target  captureTarget
 	waits   func(damage *region.Set) bool
 	painted func() error
+	lost    func()
 	done    func(at time.Duration, err error) error
 	read    *asyncRead
 	update  captureUpdate
+	ran     bool
 }
 
 type frameState uint8
@@ -304,6 +306,9 @@ func (c *Compositor) cancelCapture(k *capture) {
 	if k.read != nil {
 		k.read.cancel()
 	}
+	if k.ran && k.lost != nil {
+		k.lost()
+	}
 	pending := slices.DeleteFunc(c.captures[k.output], func(x *capture) bool { return x == k })
 	if len(pending) == 0 {
 		delete(c.captures, k.output)
@@ -314,6 +319,7 @@ func (c *Compositor) cancelCapture(k *capture) {
 
 func (c *Compositor) runCapture(k *capture) error {
 	at := c.clock()
+	k.ran = true
 	var err error
 	if k.painted != nil {
 		err = k.painted()
