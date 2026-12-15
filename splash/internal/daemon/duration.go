@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
-
 	"github.com/stubbedev/lys/splash/internal/theme"
 )
 

@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

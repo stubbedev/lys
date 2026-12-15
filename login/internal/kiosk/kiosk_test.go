@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
-	"go.yaml.in/yaml/v3"
-
 	"github.com/stubbedev/lys/login/internal/greeter"
 	"github.com/stubbedev/lys/login/internal/keyboard"
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"

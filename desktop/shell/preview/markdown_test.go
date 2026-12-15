@@ -10,13 +10,13 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/testbuild"
-	uidoc "github.com/stubbedev/lys/ui/document"
-	"github.com/stubbedev/lys/ui/widget"
 	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/testbuild"
+	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // in is inline content of plain text.

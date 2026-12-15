@@ -4,13 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func testSpawner(t *testing.T) *spawn.Spawner {

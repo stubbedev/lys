@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/power/autobrightness"
 	"github.com/stubbedev/lys/power/internal/ambient"
 )

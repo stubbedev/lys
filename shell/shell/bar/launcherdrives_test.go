@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	mtpservice "github.com/stubbedev/lys/shell/service/mtp"
 	"github.com/stubbedev/lys/shell/service/udisks"

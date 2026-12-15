@@ -6,10 +6,9 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	engine "github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // matchedLines shows the lines of a document that matched a search,

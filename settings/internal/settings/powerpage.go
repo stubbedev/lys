@@ -18,12 +18,11 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/chargestate"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 const (

@@ -9,8 +9,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 var ErrNoWiFi = errors.New("the kernel has no nl80211 family")

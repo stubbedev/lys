@@ -5,10 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // Every dialog leads with Cancel, which Esc answers; its actions follow

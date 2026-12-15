@@ -9,9 +9,10 @@ import (
 	"sync"
 	"time"
 
+	_ "modernc.org/sqlite" // the pure-Go sqlite driver
+
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
-	_ "modernc.org/sqlite" // the pure-Go sqlite driver
 )
 
 const day = 86_400

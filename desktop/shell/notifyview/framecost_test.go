@@ -3,16 +3,15 @@ package notifyview
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // framePopup is a notification popup surface as lys-shell's popups

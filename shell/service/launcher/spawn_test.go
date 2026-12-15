@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
 

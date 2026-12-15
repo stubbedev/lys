@@ -6,13 +6,12 @@ import (
 	"log"
 	"os"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/htmlview"
-	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 )
 
 // messageView shows a message: laid out in doc, scrolled in page, the

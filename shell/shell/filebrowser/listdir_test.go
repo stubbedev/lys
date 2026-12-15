@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 

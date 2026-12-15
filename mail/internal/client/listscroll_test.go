@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const longInbox = 3 * pageSize

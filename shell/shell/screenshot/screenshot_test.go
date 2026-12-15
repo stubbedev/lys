@@ -22,7 +22,6 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )

@@ -5,9 +5,8 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // unit is what a number counts: the message whose text is the unit

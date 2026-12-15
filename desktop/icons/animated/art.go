@@ -22,10 +22,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/desktop/icons"
 )
 
 // The art lys draws for its own animated icons is authored in Inkscape

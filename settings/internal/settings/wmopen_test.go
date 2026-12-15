@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
-
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 

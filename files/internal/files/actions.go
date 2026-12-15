@@ -11,12 +11,11 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/files/internal/locale"
 )
 
 // menu is the context menu for sel in t: what the place shown lets be

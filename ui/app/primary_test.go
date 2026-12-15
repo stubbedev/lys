@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/internal/clipboard"
 	"github.com/stubbedev/lys/ui/widget"
 )

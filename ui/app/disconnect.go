@@ -14,7 +14,6 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/lib/debug"
-
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 

@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/busauth"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
-
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
 	"github.com/stubbedev/lys/power/internal/config"

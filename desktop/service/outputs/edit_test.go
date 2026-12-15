@@ -5,9 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/desktop/service/outputs"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 var (

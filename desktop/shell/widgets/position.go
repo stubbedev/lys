@@ -3,9 +3,8 @@ package widgets
 import (
 	"fmt"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Placement is where p puts a surface on its output along each axis: a

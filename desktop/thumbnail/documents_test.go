@@ -16,14 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/icc/icctest"
-	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const epubType = "application/epub+zip"

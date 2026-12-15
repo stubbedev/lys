@@ -10,9 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/transfer"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // fakeOffer offers data under mimes, or fails a read with err.

@@ -12,10 +12,9 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 )
 
 // WallpaperMode is the mode name that opens the wallpaper picker rather

@@ -30,7 +30,6 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
-
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
 	"github.com/stubbedev/lys/ui/internal/animclock"

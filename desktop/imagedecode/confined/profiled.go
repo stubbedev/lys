@@ -8,11 +8,10 @@ import (
 	"image/draw"
 	"log"
 
+	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/icc"
 	"github.com/stubbedev/lys/lib/icc/lut"
 	"github.com/stubbedev/lys/lib/parallel"
-
-	"github.com/stubbedev/lys/desktop/imagedecode"
 )
 
 // isProfiled reports a picture of a format decoded in process that the

@@ -20,9 +20,8 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/lib/xkb/registry"
-	"github.com/stubbedev/lys/shell/service/spell"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/spell"
 )
 
 type choice struct {

@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/userdb"
-
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/pwfiles"
 )

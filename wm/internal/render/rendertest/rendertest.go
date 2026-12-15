@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"

@@ -12,12 +12,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -25,6 +19,11 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func lay(root widget.Widget) {

@@ -9,9 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 )
 
 // InstanceID is a Flatpak instance id: a decimal number, the name of the

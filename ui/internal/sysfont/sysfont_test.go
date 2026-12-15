@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/image/font/gofont/goregular"
+
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
-	"golang.org/x/image/font/gofont/goregular"
-
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 

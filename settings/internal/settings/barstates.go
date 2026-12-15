@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // barState is a real state a bar item preview shows, named for the chip

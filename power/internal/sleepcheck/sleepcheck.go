@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/power/sleep"
 )
 

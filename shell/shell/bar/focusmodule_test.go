@@ -8,9 +8,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/focus"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // fakeFocusSessions is the session a test starts and ends.

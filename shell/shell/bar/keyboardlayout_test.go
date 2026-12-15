@@ -18,9 +18,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mango"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestMainKeyboardLayoutPicksMainNonVirtual(t *testing.T) {

@@ -14,9 +14,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mango"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // unknownLayout is the layout shown

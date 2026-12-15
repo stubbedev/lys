@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
 	"github.com/stubbedev/lys/wm/internal/output"
 	sefl "github.com/stubbedev/lys/wm/internal/protocol/server/extforeigntoplevellist"
 	seis "github.com/stubbedev/lys/wm/internal/protocol/server/extimagecapturesource"

@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/login/internal/layouts"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 type layoutRig struct {

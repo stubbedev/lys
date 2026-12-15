@@ -13,10 +13,9 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/shell/osd"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/shell/osd"
 )
 
 type osdWindow struct{}

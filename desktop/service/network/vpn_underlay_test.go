@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestANetworkMissingForTheStallRunIsLostOnce(t *testing.T) {

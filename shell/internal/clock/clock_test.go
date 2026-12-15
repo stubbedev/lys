@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wallclock/wallclocktest"
-
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
 )
 

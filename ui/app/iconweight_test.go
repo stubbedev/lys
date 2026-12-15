@@ -11,7 +11,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 

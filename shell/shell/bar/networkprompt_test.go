@@ -10,11 +10,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/keytest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // fakePromptNotifier stands in for the notification daemon: it records

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/peercred"
-
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"

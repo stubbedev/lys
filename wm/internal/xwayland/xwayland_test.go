@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/fdtest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"

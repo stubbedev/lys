@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -33,8 +35,6 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/memory-go"
-
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"

@@ -6,13 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func previewConfig(edge config.DockEdge, zoom bool) *config.Config {

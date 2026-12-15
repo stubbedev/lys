@@ -10,9 +10,8 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // windowShareSource is the shared-memory source a window share streams

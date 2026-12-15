@@ -11,11 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/desktop/portal/permissions"
 )
 
 // Binary is xdg-permission-store, which ships in xdg-desktop-portal's

@@ -26,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/internal/gpuhost"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )

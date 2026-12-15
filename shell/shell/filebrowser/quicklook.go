@@ -10,9 +10,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/quicklook"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The preview pane's boxes in logical pixels, whose width the pane

@@ -9,11 +9,11 @@ import (
 	"os"
 	"sync/atomic"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 

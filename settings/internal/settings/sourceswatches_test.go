@@ -11,9 +11,8 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/styling/material"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestTheThemingWallpaperIsTheOneTheShellThemesFrom(t *testing.T) {

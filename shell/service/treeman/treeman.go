@@ -17,11 +17,12 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/ipcsock"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 )
 
 // Bucket is the coarse worktree state, mirroring treeman's bucket

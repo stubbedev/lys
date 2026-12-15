@@ -8,18 +8,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/mail/body/bodytest"
-	"github.com/stubbedev/lys/ui/fontfiles"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/body/bodytest"
+	"github.com/stubbedev/lys/ui/fontfiles"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const emlMessage = "From: a@example.com\r\nSubject: Digest\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +

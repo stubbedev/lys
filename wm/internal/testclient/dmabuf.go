@@ -7,11 +7,11 @@ import (
 	"os"
 	"slices"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/udmabuf"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	cld "github.com/stubbedev/lys/wm/internal/protocol/client/linuxdmabuf"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"

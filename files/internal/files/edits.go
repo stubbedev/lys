@@ -12,9 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/files/internal/locale"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // edit is a copy of a file on a network location opened in an app:

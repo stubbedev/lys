@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
+	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/networkmanager"
@@ -15,9 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/desktop/service/network/openconnect"
-	"github.com/stubbedev/lys/desktop/service/network/secrets"
 )
 
 var fastResume = resumeTiming{

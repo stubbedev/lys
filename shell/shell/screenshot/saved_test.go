@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 

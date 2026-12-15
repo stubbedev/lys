@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/devicepower"
 	"github.com/stubbedev/lys/power/internal/supply"

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
-
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
 	"github.com/stubbedev/lys/ui/transfer"
 )

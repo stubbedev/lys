@@ -15,7 +15,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/netfs"
-
 	"github.com/stubbedev/lys/shell/internal/statefile"
 )
 

@@ -3,9 +3,8 @@ package thumbnail
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/testhome"
-
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/testhome"
 )
 
 // TestMain runs the package against a scratch home; started as the

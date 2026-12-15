@@ -119,7 +119,7 @@ func (t mp4Track) trak(id uint32, offset int) ([]byte, time.Duration) {
 		mat = binary.BigEndian.AppendUint32(mat, v)
 	}
 	tkhd := box("tkhd", bytes.Join([][]byte{
-		[]byte{0, byte(flags >> 16), byte(flags >> 8), byte(flags)},
+		{0, byte(flags >> 16), byte(flags >> 8), byte(flags)},
 		make([]byte, 8),
 		binary.BigEndian.AppendUint32(nil, id),
 		make([]byte, 8),

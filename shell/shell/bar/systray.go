@@ -20,10 +20,9 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/service/sni"
 )
 
 // errSystrayNoStore guards the wiring: the module needs the shared

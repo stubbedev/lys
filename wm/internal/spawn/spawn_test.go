@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/rtkit/rtkittest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/rtkit/rtkittest"
 )
 
 const (

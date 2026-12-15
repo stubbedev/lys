@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // testDB is a shared-mime-info fixture with the types the tests show,

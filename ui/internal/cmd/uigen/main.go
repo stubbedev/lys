@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
-
 	"github.com/stubbedev/lys/ui/internal/uigen"
 )
 

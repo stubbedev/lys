@@ -14,7 +14,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/power/internal/sleepcheck"
 	"github.com/stubbedev/lys/power/sleep"
 )

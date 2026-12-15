@@ -7,9 +7,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func accelEditorOf(t *testing.T, p *settingsPage, class string) *accelCurveEditor {

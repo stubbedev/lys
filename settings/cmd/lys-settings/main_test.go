@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdtest"
-	"golang.org/x/sys/unix"
 )
 
 func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status) {

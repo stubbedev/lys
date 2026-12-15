@@ -12,9 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/desktop/mtp/ptp"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // MaxPacket is the bulk endpoints' packet size, a high-speed device's.

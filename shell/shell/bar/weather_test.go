@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-
 	"github.com/stubbedev/lys/shell/service/weather"
 )
 

@@ -13,8 +13,9 @@ import (
 	"testing/quick"
 	"time"
 
-	"github.com/stubbedev/lys/lib/fdtest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/fdtest"
 )
 
 func pair(t testing.TB) (*Conn, *Conn) {

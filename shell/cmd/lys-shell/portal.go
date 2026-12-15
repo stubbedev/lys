@@ -2,7 +2,6 @@ package main
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 

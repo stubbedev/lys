@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )

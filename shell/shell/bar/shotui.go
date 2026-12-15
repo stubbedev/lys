@@ -11,15 +11,14 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/shell/shell/markup"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/shotthumb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // shotSizes are the screenshot surfaces' measures at the configured

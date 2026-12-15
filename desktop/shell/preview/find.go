@@ -4,14 +4,13 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
-
 	"github.com/stubbedev/lys/desktop/dochelper/pagetext"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // The find bar's icons, their size, and how wide its field is.

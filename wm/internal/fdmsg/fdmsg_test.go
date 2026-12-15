@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/testhome"
-	"golang.org/x/sys/unix"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }

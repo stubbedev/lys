@@ -9,9 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestAClockTimeIsPickedAsHourAndMinute(t *testing.T) {

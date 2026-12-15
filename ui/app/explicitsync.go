@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"sync"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/logutil"
-	"golang.org/x/sys/unix"
 )
 
 type syncTimelines interface {

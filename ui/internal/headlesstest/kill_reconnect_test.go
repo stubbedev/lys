@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fdtest"
-
 	"github.com/stubbedev/lys/ui/clienttest"
 )
 

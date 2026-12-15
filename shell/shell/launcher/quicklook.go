@@ -7,10 +7,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/app"
-
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // quickLookable reports a row Quick Look shows: a file, or a picture

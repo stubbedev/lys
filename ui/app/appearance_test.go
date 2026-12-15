@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/appearance"
-
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
 	"github.com/stubbedev/lys/ui/internal/wlsession"

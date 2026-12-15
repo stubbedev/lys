@@ -6,11 +6,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 var twoTiles = wmipc.WorkspaceLayout{

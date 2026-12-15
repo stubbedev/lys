@@ -6,11 +6,10 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/ui/widget/richtext"
-
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 const signatureMark = "-- \n"

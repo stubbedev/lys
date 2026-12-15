@@ -16,7 +16,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/splash/internal/kms"
 )
 

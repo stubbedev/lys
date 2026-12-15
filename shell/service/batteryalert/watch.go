@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 

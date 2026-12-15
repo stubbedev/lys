@@ -9,9 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/files/internal/locale"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 func TestOpenShowsTheTrashFromItsURI(t *testing.T) {

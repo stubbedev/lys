@@ -10,9 +10,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/portal"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 var certificatePatterns = []string{"*.pem", "*.crt", "*.cer", "*.der", "*.key", "*.p12", "*.pfx"}

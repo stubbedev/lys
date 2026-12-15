@@ -7,8 +7,9 @@ package sharepreview
 import (
 	"image"
 
-	"github.com/stubbedev/lys/lib/capture"
 	xdraw "golang.org/x/image/draw"
+
+	"github.com/stubbedev/lys/lib/capture"
 )
 
 // FrameImage converts a captured frame to an image and applies the

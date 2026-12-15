@@ -13,9 +13,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestCommittedArtExportsAreStampedWithTheirSources(t *testing.T) {

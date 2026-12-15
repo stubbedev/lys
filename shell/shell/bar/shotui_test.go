@@ -17,13 +17,12 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/shotthumb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 func TestEditorSaveWritesAndCopiesWithoutStallingTheLoop(t *testing.T) {

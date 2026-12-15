@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestNextIsTheFollowingMultiple(t *testing.T) {

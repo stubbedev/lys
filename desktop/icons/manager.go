@@ -15,10 +15,9 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/atomicfile"
-
 	"github.com/stubbedev/lys/desktop/icons/usvg"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // This file installs icons from a CDN, removes, lists, and imports

@@ -11,9 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/golden"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/golden"
 )
 
 // goldenSide is the long side of the pictures goldens pin.

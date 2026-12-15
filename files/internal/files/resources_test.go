@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
-
 	"github.com/stubbedev/lys/files/internal/filemanager1"
 )
 

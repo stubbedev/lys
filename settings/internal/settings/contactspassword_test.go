@@ -9,9 +9,8 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
-	"github.com/stubbedev/lys/shell/service/contacts"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/contacts"
 )
 
 const (

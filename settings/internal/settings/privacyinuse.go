@@ -14,11 +14,10 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/privacy"
 	"github.com/stubbedev/lys/shell/service/screenshare"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 type cameraSource interface {

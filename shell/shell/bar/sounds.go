@@ -6,10 +6,9 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/gtksettings"
-
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/sounds"
+	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
 func startSounds(env xdg.Env, svc *notifications.Service, audio *pulse.Service, cfg config.NotificationConfig) (*sounds.Announcer, func()) {

@@ -13,9 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
-	"github.com/stubbedev/lys/ui/transfer"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 func TestCapturesAreReadFromTheScreenshotAndRecordingDirectories(t *testing.T) {

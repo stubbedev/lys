@@ -9,12 +9,11 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
-
-	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 // busyMailbox is a mailbox as one is used: three accounts, a provider's

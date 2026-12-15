@@ -12,11 +12,10 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/sounds"
 	"github.com/stubbedev/lys/ui/gtksettings"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func soundNameRow(r *rowSpec) {

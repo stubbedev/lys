@@ -35,9 +35,8 @@ fmt:
 
 # The formatting gate: fail, naming each product, when a float product reaches
 # an addition unrounded, naming the difference, when this component's
-# formatters in .golangci.yml differ from another component's beyond its own
-# import prefix (ci/formatters), and, showing the diff, when any source is not
-# formatted.
+# formatters in .golangci.yml differ from the root's or another component's
+# (ci/formatters), and, showing the diff, when any source is not formatted.
 fmt-check:
     go run ../ci/fusefix -check ./...
     go run ../ci/formatters

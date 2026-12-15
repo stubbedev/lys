@@ -7,10 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/glob"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // WorkspaceFlavor is the family a workspace strip's buttons follow:

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
-
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 )
 

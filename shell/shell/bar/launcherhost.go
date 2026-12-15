@@ -24,9 +24,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
-
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -44,6 +41,8 @@ import (
 	"github.com/stubbedev/lys/shell/shell/launcher"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // launcherShell is what the launcher draws on beyond the module context:

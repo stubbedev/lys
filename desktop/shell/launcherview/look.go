@@ -5,9 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // cssPriority puts a session's font and style CSS above the shell's own

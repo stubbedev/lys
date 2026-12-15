@@ -9,11 +9,12 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/memory-go"
 )
 
 // photo is a w x h opaque test picture with detail at every scale:

@@ -10,10 +10,9 @@ import (
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func searchFor(t *testing.T, s *widget.SearchEntry, text string) {

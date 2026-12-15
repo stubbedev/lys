@@ -10,12 +10,12 @@ import (
 	"testing"
 
 	"github.com/gen2brain/h265/heic"
-	"github.com/stubbedev/lys/lib/icc"
-	"github.com/stubbedev/lys/lib/icc/icctest"
-	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/icc"
+	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 // adobeColorants are Adobe RGB (1998)'s colorants, adapted to D50.

@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 

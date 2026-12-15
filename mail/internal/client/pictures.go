@@ -11,13 +11,12 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/richtext"
-
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 const (

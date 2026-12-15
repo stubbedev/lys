@@ -5,10 +5,9 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // The responses every dialog shares: Cancel's and the affirmative

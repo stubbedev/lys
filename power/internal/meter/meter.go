@@ -19,9 +19,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stubbedev/lys/lib/procstat"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )

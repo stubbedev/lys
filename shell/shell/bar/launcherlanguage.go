@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/service/dictionary"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/spell"

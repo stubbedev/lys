@@ -16,9 +16,8 @@ import (
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/power/charge"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakePower struct {

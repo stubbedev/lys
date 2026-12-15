@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/udevmonitor/udevmonitortest"
-
 	"github.com/stubbedev/lys/desktop/mtp/usb"
+	"github.com/stubbedev/lys/lib/udevmonitor/udevmonitortest"
 )
 
 const sysfs = "usb/testdata/devices"

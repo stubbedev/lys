@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"

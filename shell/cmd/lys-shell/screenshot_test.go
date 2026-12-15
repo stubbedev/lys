@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )

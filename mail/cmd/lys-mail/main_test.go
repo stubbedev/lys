@@ -10,10 +10,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
-
-	"github.com/stubbedev/lys/mail/account"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }

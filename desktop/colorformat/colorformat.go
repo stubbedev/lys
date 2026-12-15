@@ -8,10 +8,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // RGB is one 8-bit color.

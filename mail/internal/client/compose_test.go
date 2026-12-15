@@ -17,14 +17,13 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/transfer"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type sentFile struct {

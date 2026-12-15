@@ -10,13 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Button is a module's button: lys-ui's BarButton with the module's

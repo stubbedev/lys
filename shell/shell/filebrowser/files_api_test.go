@@ -5,9 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // SetGrid switches the layout as the header's toggle does, and setting

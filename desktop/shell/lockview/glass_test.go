@@ -6,8 +6,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
 	"golang.org/x/image/font/gofont/gobold"
 
@@ -15,6 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (

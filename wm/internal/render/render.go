@@ -14,7 +14,6 @@ import (
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	lrender "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/shader"
 )

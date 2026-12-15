@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/osdview"
-
 	"github.com/stubbedev/lys/shell/internal/widgetipc"
 	"github.com/stubbedev/lys/shell/service/keytoggles"
 )

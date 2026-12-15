@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
-
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 

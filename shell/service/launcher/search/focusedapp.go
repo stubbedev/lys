@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/sni"

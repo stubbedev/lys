@@ -6,9 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/procstat"
-	"golang.org/x/sys/unix"
 )
 
 // Disk is one mounted filesystem.

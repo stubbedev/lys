@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/text"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 

@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )

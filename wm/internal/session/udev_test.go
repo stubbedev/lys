@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/udevmonitor"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 

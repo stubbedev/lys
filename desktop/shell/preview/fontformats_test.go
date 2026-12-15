@@ -3,12 +3,11 @@ package preview
 import (
 	"testing"
 
-	lysinter "github.com/stubbedev/lys/lib/inter"
-	"github.com/stubbedev/lys/lib/render/fonttest"
-
 	"github.com/stubbedev/lys/desktop/docrender/specimentest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/render/fonttest"
 )
 
 // typeOne is a PostScript Type 1 font of one glyph, A, besides .notdef.

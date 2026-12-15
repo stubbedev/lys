@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/splashframe"
 	gtext "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"

@@ -7,10 +7,9 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/icc/icctest"
-
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/icc/icctest"
 )
 
 // samePixels fails unless got is want's pixels, each channel within tol,

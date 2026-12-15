@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/shell/service/mtp"
 )
 

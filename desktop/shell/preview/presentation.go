@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // presentation is how a view shows content of one renderer. name names

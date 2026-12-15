@@ -7,11 +7,11 @@ import (
 	"log"
 	"math"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	"recursiveai.org/go/onerender"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // dragSlop is how far, in logical pixels, a press moves before it is a

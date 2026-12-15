@@ -9,11 +9,10 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
 
 // The location entry completes the segment typed from its folder: Tab

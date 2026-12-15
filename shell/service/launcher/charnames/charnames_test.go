@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/launchermatch"
-
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 )
 

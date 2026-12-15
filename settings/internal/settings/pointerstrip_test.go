@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

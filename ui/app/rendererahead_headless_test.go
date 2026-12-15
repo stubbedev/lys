@@ -6,7 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/wltest"
-
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/internal/headlesstest/inproc"
 )

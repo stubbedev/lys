@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/logging"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/schema"
 	"github.com/stubbedev/lys/shell/service/shellipc"

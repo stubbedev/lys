@@ -19,13 +19,6 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	lysinter "github.com/stubbedev/lys/lib/inter"
-	"github.com/stubbedev/lys/lib/media/demux"
-	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
-	"github.com/stubbedev/lys/lib/media/lpcm"
-	"github.com/stubbedev/lys/lib/render/fonttest"
-	uidoc "github.com/stubbedev/lys/ui/document"
-	"github.com/stubbedev/lys/ui/widget"
 	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
 
@@ -34,6 +27,13 @@ import (
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
+	"github.com/stubbedev/lys/lib/render/fonttest"
+	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The richer types show as their own renderers, and only those types:

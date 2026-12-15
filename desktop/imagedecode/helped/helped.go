@@ -14,10 +14,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/stubbedev/lys/lib/exif"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/lib/exif"
 )
 
 // Open decodes the picture at path as imagedecode.Open does, or through

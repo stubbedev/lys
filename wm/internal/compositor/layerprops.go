@@ -2,7 +2,6 @@ package compositor
 
 import (
 	lgpu "github.com/stubbedev/lys/lib/gpu"
-
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/output"
 	"github.com/stubbedev/lys/wm/internal/render"

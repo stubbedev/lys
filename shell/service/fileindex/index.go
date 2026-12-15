@@ -11,9 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/fswatch"
-	"golang.org/x/sys/unix"
 )
 
 // DefaultMax is how many entries an index holds unless told otherwise:

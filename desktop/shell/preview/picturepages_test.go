@@ -9,11 +9,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // flatPage is a w x h page of one colour.

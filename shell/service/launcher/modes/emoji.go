@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	libi18n "github.com/stubbedev/lys/lib/i18n"
-
 	"github.com/stubbedev/lys/shell/internal/gvariant"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )

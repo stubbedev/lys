@@ -27,6 +27,8 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
+	"github.com/stubbedev/lys/files/internal/filemanager1"
+	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -39,9 +41,6 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/files/internal/filemanager1"
-	"github.com/stubbedev/lys/files/internal/locale"
 )
 
 const (

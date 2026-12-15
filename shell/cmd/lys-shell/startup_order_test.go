@@ -31,7 +31,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/service/shellipc"

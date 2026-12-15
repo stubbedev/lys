@@ -7,10 +7,9 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	engine "github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // keyAction is a surface action a key can trigger.

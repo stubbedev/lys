@@ -6,9 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // loopQueue is the loop: what is handed to it runs when drained.

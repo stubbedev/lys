@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // A HEIF image sequence is an animation: sized before it decodes,

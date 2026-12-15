@@ -18,7 +18,6 @@ import (
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/focus"

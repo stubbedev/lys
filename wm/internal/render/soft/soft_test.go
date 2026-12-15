@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
-
 	"github.com/stubbedev/lys/wm/internal/golden"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/rendertest"

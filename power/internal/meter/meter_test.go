@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/procstat"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
-
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"

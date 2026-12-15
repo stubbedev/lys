@@ -4,9 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // Parsed is a color read from text: the color, the form it was written

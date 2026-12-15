@@ -9,12 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 func write(t *testing.T, dir, rel, body string) string {

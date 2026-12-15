@@ -9,11 +9,12 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/memfd"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 	"github.com/stubbedev/lys/lib/wlr"
-	"golang.org/x/sys/unix"
 )
 
 // The protocols the filter drives, the colour transform matrix first:

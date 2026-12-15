@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gen2brain/h265/heic"
+
 	"github.com/stubbedev/lys/lib/bmff"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"

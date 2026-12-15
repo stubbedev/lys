@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/peercred"
 	"github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
-
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
 )

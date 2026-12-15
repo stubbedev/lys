@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
-
 	"github.com/stubbedev/lys/shell/shell/dialogsurface/surfacetest"
 )
 

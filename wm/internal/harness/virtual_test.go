@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/vinput"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	clvt "github.com/stubbedev/lys/wm/internal/protocol/client/lysvirtualtouch"
 	cvk "github.com/stubbedev/lys/wm/internal/protocol/client/virtualkeyboard"

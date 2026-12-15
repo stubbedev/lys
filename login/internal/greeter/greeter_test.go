@@ -20,9 +20,8 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func envOf(vars map[string]string) xdg.Env {

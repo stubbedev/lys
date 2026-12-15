@@ -4,9 +4,10 @@ import (
 	"image"
 	"math"
 
+	xdraw "golang.org/x/image/draw"
+
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-	xdraw "golang.org/x/image/draw"
 )
 
 const (

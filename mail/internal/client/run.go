@@ -27,15 +27,14 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/shell/quicklook"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/mail/shelf"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (

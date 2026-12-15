@@ -3,10 +3,11 @@ package wlsession
 import (
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/wlr"
-	"golang.org/x/sys/unix"
 )
 
 // presentClock maps wp_presentation timestamps onto the local clock. It

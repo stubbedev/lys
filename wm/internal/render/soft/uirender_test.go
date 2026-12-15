@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	lrender "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 )

@@ -10,9 +10,8 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const (

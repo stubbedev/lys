@@ -9,10 +9,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/stubbedev/lys/lib/avif"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/third_party/jpeg"
+	"github.com/stubbedev/lys/lib/avif"
 )
 
 // Scaled is a decode of a picture scaled down, as a stand-in shown

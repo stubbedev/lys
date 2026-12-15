@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
-
 	"github.com/stubbedev/lys/mail/body"
 )
 

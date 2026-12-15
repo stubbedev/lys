@@ -15,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/waittest"
-	"golang.org/x/sys/unix"
 )
 
 func TestParseProcStat(t *testing.T) {

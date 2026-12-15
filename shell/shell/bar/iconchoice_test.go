@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-
 	"github.com/stubbedev/lys/shell/service/brightness"
 )
 

@@ -20,10 +20,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 const (

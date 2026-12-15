@@ -11,7 +11,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/settings/internal/pwfiles"
 )
 

@@ -21,9 +21,8 @@ import (
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/gtksettings"
-
 	"github.com/stubbedev/lys/shell/service/wallpaper"
+	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
 // SettingsIface serves org.freedesktop.appearance from the live styling

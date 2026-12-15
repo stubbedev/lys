@@ -4,11 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logind"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/logind"
 )
 
 func TestTheGreeterListsUsersOnlyWhenAskedAndFew(t *testing.T) {

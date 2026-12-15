@@ -17,6 +17,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/iwa"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/font"
@@ -27,8 +28,6 @@ import (
 	"github.com/stubbedev/lys/lib/woff2"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/bodyview"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
 )
 
 // MaxPixels is the largest area a page renders into.

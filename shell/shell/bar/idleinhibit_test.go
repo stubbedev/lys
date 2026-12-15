@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func inhibitMinutes(t *testing.T, minutes int64) inhibitduration.Duration {

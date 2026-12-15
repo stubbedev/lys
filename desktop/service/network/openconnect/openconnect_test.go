@@ -9,10 +9,9 @@ import (
 	"testing"
 	"time"
 
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/desktop/service/network/openconnect/openconnecttest"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // connection is an NM connection dictionary as GetSecrets hands it.

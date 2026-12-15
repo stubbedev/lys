@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/testbuild"
-
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
 )

@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/colorspace"
 	"github.com/stubbedev/lys/wm/internal/dmabuf"

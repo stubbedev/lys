@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/splash/internal/kms"
 )
 

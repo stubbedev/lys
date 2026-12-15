@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/glob"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Mode is what the chooser is doing.

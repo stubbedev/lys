@@ -12,10 +12,9 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // brightnessNoDevice is NO_DEVICE_LABEL.

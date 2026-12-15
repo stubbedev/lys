@@ -10,8 +10,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/stubbedev/lys/lib/icc"
 	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/lib/icc"
 )
 
 // ErrNeedsHelper is a picture of a format decoded in process that only

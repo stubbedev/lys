@@ -10,10 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 )
 
 // renderNodes are the host's DRM render nodes.

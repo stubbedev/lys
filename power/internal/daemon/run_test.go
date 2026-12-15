@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/power/internal/daemon"
 )
 

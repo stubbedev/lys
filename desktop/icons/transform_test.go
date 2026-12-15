@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/icons/usvg"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // TestToSymbolicMatchesGoldens holds ToSymbolic and usvg.Parse to the

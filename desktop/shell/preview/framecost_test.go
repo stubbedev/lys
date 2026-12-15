@@ -10,13 +10,6 @@ import (
 	"testing"
 	"time"
 
-	lysinter "github.com/stubbedev/lys/lib/inter"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/lib/xkb"
-	uidoc "github.com/stubbedev/lys/ui/document"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
@@ -24,6 +17,12 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xkb"
+	uidoc "github.com/stubbedev/lys/ui/document"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // longPages is how many pages the frame cost document has.

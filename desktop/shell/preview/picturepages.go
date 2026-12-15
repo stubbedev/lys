@@ -7,9 +7,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/stubbedev/lys/lib/exif"
-
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/lib/exif"
 )
 
 // loadPictureFile decodes page req.Page of the picture file at

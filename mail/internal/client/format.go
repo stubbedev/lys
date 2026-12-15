@@ -3,11 +3,10 @@ package client
 import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 	"github.com/stubbedev/lys/ui/widget/richtext"
-
-	"github.com/stubbedev/lys/mail/internal/client/locale"
 )
 
 const (

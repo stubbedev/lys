@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"golang.org/x/sys/unix"
 
+	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/rendertest"

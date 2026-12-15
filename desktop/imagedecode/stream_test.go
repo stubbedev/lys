@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/icc"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/icc"
 )
 
 // fifo is a named pipe at a fresh path that writes data once, to the

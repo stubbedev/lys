@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/fileuri"
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/image/draw"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 const pdfType = "application/pdf"

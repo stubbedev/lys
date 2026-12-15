@@ -19,14 +19,13 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/vault"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // previewDirEnv names the directory TestDropdownPreviews writes each

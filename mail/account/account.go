@@ -21,15 +21,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/secrets/client"
-	"go.yaml.in/yaml/v3"
-
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 const (

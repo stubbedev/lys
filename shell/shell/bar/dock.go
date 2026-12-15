@@ -15,12 +15,11 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
-
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/shell/layering"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // dockPathPinned is the config path of the pinned apps the dock's menu

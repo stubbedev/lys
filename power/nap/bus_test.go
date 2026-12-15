@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-
 	"github.com/stubbedev/lys/power/nap"
 )
 

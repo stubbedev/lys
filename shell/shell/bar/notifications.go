@@ -6,9 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // notificationLabel is the count, and nothing when there is none, which

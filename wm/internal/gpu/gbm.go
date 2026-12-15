@@ -6,8 +6,9 @@ import (
 	"image"
 
 	"github.com/ebitengine/purego"
-	"github.com/stubbedev/lys/lib/fourcc"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/fourcc"
 )
 
 type Usage uint32

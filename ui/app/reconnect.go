@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xkb"
-
 	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
 	"github.com/stubbedev/lys/ui/internal/window"

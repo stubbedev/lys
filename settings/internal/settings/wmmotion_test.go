@@ -7,11 +7,10 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 	"github.com/stubbedev/lys/settings/internal/wmtest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func curveCards(t *testing.T, config string) (*cardList, *curveEditor, wmFiles) {

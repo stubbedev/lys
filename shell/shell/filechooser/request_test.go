@@ -5,10 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestOpenModeAndConfirmLabel(t *testing.T) {

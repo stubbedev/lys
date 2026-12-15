@@ -6,9 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestLevelIndexFloor(t *testing.T) {

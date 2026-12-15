@@ -15,10 +15,9 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/shell/service/batteryalert"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/service/batteryalert"
 )
 
 // batteryCharging reports whether power flows into the battery: a

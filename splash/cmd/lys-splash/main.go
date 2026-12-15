@@ -24,13 +24,13 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/vtconsole"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/splash/internal/asynclog"
 	"github.com/stubbedev/lys/splash/internal/client"
 	"github.com/stubbedev/lys/splash/internal/console"

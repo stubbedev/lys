@@ -118,7 +118,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/lib)
+        - localmodule
   exclusions:
     generated: lax
     paths:

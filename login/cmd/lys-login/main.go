@@ -64,7 +64,6 @@ import (
 	"github.com/stubbedev/lys/lib/uaccess"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/login/internal/auth"

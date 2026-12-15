@@ -22,7 +22,6 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/power/internal/pauser"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/pause"

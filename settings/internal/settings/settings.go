@@ -23,13 +23,12 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
-	"github.com/stubbedev/lys/shell/service/sysinfo"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // appID is the window's application id (dev.stubbe.lys.settings, the

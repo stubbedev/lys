@@ -11,11 +11,10 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/service/contentindex"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // launcherContent is the shell's content index, opened by the first

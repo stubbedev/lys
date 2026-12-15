@@ -9,9 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/service/notifications"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func TestIconString(t *testing.T) {

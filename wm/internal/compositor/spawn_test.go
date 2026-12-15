@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xcursor"
-
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 	"github.com/stubbedev/lys/wm/internal/testenv"

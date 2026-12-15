@@ -13,8 +13,9 @@ import (
 	"runtime/debug"
 	"strconv"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 const Program = "lys-mail-body"

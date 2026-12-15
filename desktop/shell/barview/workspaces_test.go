@@ -5,10 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func occupiedWS(id uint64, num int, output string) Workspace {

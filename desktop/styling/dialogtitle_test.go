@@ -3,12 +3,12 @@ package styling
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // A dialog's title stands a page heading above the fields under it:

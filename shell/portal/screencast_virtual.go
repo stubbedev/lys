@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 

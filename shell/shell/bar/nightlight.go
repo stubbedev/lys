@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func nightlightLabel(format string, live *nightlight.Setting, temp, gamma int) string {

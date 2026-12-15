@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/fdtest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/fdtest"
 	ccs "github.com/stubbedev/lys/wm/internal/protocol/client/cursorshape"
 	cfs "github.com/stubbedev/lys/wm/internal/protocol/client/fractionalscale"
 	cps "github.com/stubbedev/lys/wm/internal/protocol/client/primaryselection"

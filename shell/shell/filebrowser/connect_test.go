@@ -14,6 +14,10 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+	"golang.org/x/net/webdav"
+
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -21,9 +25,6 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
-	"golang.org/x/net/webdav"
 )
 
 // memKeyring is a keyring in memory.

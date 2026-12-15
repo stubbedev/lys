@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 )

@@ -1,9 +1,8 @@
 package settings
 
 import (
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // liveList is a list read from the system, read again on its reload

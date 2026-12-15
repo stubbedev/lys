@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/logutil"
-
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
 	"github.com/stubbedev/lys/ui/widget"

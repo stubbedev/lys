@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/settings/internal/pwfiles"
 )
 

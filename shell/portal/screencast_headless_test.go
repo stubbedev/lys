@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
-
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 

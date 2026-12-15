@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 	"github.com/stubbedev/lys/lib/wlr"
-
 	"github.com/stubbedev/lys/ui/internal/headlesstest"
 )
 

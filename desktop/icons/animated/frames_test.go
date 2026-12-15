@@ -8,10 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/golden"
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/desktop/config"
 )
 
 // keyTransitions are, per icon lys draws from its own art or marks with

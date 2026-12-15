@@ -7,10 +7,9 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // settingsPage is SettingsPage: the header and the sections in a

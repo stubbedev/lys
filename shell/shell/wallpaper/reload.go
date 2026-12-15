@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 

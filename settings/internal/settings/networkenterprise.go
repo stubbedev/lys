@@ -7,10 +7,9 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/eaptext"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // eapTarget is the network an enterprise sign-in joins: one in range or

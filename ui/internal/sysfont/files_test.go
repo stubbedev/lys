@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/assetfile"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 

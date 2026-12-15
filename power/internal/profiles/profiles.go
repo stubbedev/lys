@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
 )

@@ -10,10 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 )
 
 const (

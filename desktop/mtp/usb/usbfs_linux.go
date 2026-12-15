@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/mtp/ptp"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 const (

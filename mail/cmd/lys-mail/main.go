@@ -17,8 +17,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/secrets/client"
-
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
@@ -29,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/mail/remote"
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 const busTimeout = 5 * time.Second

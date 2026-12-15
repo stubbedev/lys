@@ -16,10 +16,9 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
+	"github.com/stubbedev/lys/shell/service/appenergy"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/service/appenergy"
 )
 
 type appEnergySource interface {

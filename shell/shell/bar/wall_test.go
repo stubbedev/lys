@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
-
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/clock/clocktest"
 )

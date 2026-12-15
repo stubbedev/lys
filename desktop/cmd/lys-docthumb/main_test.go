@@ -16,16 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/body/bodytest"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
-	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
 // helperPath is lys-docthumb built as it ships, which TestMain builds

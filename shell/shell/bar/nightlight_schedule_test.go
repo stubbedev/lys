@@ -19,12 +19,11 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/clockwatch"
 	"github.com/stubbedev/lys/shell/internal/polltest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // fakeSunset is a scripted sunsetEnv: a fake filter, a settable clock,

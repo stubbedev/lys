@@ -11,14 +11,14 @@ import (
 	"time"
 
 	"github.com/emersion/go-smtp"
-	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/secrets/client"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/mail/submit/smtptest"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 var msg = []byte("From: ada@example.org\r\nTo: grace@navy.example\r\nSubject: Engines\r\n\r\n.leading dot\r\nThe engine runs.\r\n")

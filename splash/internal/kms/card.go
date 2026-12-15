@@ -13,10 +13,11 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/intconv"
-	"golang.org/x/sys/unix"
 )
 
 const scanoutFormat = fourcc.XRGB8888

@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/fdtest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cwsc "github.com/stubbedev/lys/wm/internal/protocol/client/securitycontext"

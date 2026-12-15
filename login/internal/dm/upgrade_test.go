@@ -26,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/greeter"

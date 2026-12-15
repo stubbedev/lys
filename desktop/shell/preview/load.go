@@ -16,10 +16,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/media/demux"
-	"github.com/stubbedev/lys/mail/bodyview"
-	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -28,6 +24,10 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/mail/bodyview"
+	"github.com/stubbedev/lys/ui/media"
 )
 
 // What a preview reads: a text file's first TextBytes, a folder's

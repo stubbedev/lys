@@ -7,9 +7,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/walltimer"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // worldClockShown is one render of the format: its text, or why it has

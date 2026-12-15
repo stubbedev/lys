@@ -10,10 +10,9 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/pause"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/pausedunits"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type pausedUnitsSource interface {

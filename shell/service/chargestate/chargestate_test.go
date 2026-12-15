@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/power/charge"
-
 	"github.com/stubbedev/lys/shell/service/chargestate"
 )
 

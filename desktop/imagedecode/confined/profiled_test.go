@@ -13,15 +13,15 @@ import (
 	"testing"
 
 	"github.com/gen2brain/h265/heic"
-	"github.com/stubbedev/lys/lib/icc"
-	"github.com/stubbedev/lys/lib/icc/icctest"
-	"github.com/stubbedev/lys/lib/icc/lut"
-	"github.com/stubbedev/lys/lib/logtest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/icc"
+	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/icc/lut"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 func cmykProfile() []byte {

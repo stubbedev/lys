@@ -2,7 +2,6 @@ package app
 
 import (
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
 

@@ -6,12 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
+
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
-	"golang.org/x/text/language"
-	"golang.org/x/text/language/display"
 )
 
 func TestALocaleReadsAsItsLanguageAndCountry(t *testing.T) {

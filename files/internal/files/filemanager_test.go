@@ -5,12 +5,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/files/internal/filemanager1"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/transfer"
-
-	"github.com/stubbedev/lys/files/internal/filemanager1"
 )
 
 // serve exports FileManager1 for hs on a private bus and returns a

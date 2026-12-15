@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/motion"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 

@@ -9,9 +9,10 @@ import (
 	"slices"
 	"sync"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
-	"golang.org/x/sys/unix"
 )
 
 var enums = map[string]map[string]uint64{

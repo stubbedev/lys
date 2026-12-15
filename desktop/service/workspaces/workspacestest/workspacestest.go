@@ -15,10 +15,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/sockdir"
-
-	"github.com/stubbedev/lys/desktop/compositor"
 )
 
 const (

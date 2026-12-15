@@ -18,10 +18,11 @@ import (
 	"sync"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"golang.org/x/sys/unix"
 )
 
 // MicUser is one application recording a microphone.

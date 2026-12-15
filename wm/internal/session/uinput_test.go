@@ -12,9 +12,9 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"

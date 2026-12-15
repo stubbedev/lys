@@ -4,10 +4,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/shell/keys"
 )
 
 // Window is the window a Standalone maps the browser on.

@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )

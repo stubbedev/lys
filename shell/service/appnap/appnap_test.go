@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/nap"
-
 	"github.com/stubbedev/lys/shell/service/appnap"
 )
 

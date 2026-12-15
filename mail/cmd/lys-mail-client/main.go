@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
-
 	"github.com/stubbedev/lys/mail/internal/client"
 	"github.com/stubbedev/lys/mail/mailto"
 )

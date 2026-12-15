@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
-
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	clch "github.com/stubbedev/lys/wm/internal/protocol/client/lyscapturehint"

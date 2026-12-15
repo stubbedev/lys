@@ -13,11 +13,11 @@ import (
 	"slices"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/sdnotify"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/splash/internal/ask"
 	"github.com/stubbedev/lys/splash/internal/key"
 	"github.com/stubbedev/lys/splash/internal/kms"

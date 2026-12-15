@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"golang.org/x/sys/unix"
 
+	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 

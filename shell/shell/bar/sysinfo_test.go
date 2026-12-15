@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/styling"
-
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 

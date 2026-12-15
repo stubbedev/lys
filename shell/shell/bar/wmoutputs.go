@@ -5,9 +5,8 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/shell/layering"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // wmOutputs is lys-wm's view of the outputs, followed once its watch is

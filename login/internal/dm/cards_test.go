@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/drm"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/drm"
 )
 
 type fakeCard struct {

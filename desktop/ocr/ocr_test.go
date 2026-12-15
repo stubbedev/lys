@@ -15,6 +15,7 @@ import (
 
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
+
 	"github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/srcroot"

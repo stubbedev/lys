@@ -21,10 +21,9 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/service/mail"
 )
 
 // mailTimeout bounds each call Quick Look makes to lys-mail or its

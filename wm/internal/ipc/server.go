@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/wm"
 )

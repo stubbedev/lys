@@ -9,12 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testbuild"
-
-	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
 
 // A Photoshop document shows as a picture, its merged pixels decoded by

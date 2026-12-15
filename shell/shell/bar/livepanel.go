@@ -18,10 +18,9 @@ import (
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/service/brightness"
 )
 
 // panelRead is a service a live panel reads on each refresh, one bit

@@ -20,11 +20,10 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/vault"
+	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
 // vaultCallTimeout bounds a call the shell makes on its own: locking

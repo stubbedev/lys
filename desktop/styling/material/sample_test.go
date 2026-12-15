@@ -5,9 +5,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/testbuild"
-
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 func pattern(w, h int) *image.RGBA {

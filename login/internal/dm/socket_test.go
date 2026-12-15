@@ -12,7 +12,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/sockdir"
-
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
 )

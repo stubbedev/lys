@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/power/attention"
 	"github.com/stubbedev/lys/power/internal/closing"
 	"github.com/stubbedev/lys/power/internal/config"

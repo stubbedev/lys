@@ -7,9 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stubbedev/lys/lib/networkmanager"
-
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/lib/networkmanager"
 )
 
 // This file brings tunnels back after a suspend.

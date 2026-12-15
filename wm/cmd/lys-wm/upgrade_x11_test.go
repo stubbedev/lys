@@ -13,9 +13,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/third_party/xgb"

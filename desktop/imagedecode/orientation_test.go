@@ -6,9 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/exif"
-
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/exif"
 )
 
 // withOrientation is a JPEG of sample() whose EXIF block records o.

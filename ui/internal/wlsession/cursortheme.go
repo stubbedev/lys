@@ -9,13 +9,14 @@ import (
 	"slices"
 	"strconv"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	sys "github.com/stubbedev/lys/lib/third_party/wayland/os"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 )
 
 // The xcursor names of the shapes the toolkit asks for by name.

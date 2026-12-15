@@ -10,9 +10,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/stubbedev/lys/lib/buildinfo"
-
 	"github.com/stubbedev/lys/desktop/argpaths"
+	"github.com/stubbedev/lys/lib/buildinfo"
 )
 
 // Status is a command's exit status.

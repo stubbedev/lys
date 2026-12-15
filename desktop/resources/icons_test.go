@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/resources"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // brandIcons are the bundled logos Simple Icons lacks, which lys draws

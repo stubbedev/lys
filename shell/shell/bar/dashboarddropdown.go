@@ -15,11 +15,10 @@ import (
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/power/charge"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
 // dashboardPoll paces what has no change signal while the dashboard is

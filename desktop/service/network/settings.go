@@ -9,12 +9,11 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/desktop/feed"
 )
 
 // Profile is one saved NetworkManager connection, the fields the

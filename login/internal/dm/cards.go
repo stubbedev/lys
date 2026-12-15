@@ -8,8 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/drm"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/drm"
 )
 
 const cardGlob = "/dev/dri/card[0-9]*"

@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/logging"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // Session is a desktop app on the compositor: its application, its

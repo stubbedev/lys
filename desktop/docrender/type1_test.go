@@ -8,13 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	. "github.com/stubbedev/lys/desktop/docrender/specimentest"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/cff"
 	ot "github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	. "github.com/stubbedev/lys/desktop/docrender/specimentest"
 )
 
 // standardSubrs are Subrs 0 to 3 as the Type 1 format fixes them (flex

@@ -4,9 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The bar layout's zones were as wide as their chips, so CENTER, holding

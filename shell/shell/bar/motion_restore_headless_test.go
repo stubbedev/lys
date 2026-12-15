@@ -4,9 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/ui/anim"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 func TestHeadlessStoppedMotionLeavesNoReducedMotionBehind(t *testing.T) {

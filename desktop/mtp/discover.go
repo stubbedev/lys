@@ -9,9 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/udevmonitor"
-
 	"github.com/stubbedev/lys/desktop/mtp/usb"
+	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
 // Devices are the phones and cameras plugged in now, sorted by sysfs

@@ -17,7 +17,6 @@ import (
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/polkit/internal/helper"
 	"github.com/stubbedev/lys/polkit/internal/locale"
 	"github.com/stubbedev/lys/polkit/internal/polkit"

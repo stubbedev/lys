@@ -10,8 +10,8 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
-	"github.com/stubbedev/lys/lib/intconv"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/header"

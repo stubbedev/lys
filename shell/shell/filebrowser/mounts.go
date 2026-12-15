@@ -8,10 +8,11 @@ import (
 	"os"
 	"os/user"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 )
 
 // WatchMounts calls changed (off the loop) each time the mount table

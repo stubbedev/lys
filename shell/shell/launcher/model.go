@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/pango"
-
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 )
 

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	cam "github.com/stubbedev/lys/wm/internal/protocol/client/alphamodifier"

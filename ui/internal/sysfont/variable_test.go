@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
-
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 

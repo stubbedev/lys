@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 

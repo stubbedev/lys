@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

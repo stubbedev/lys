@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/threadprio/threadpriotest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/threadprio/threadpriotest"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/session"
 	"github.com/stubbedev/lys/wm/internal/testenv"

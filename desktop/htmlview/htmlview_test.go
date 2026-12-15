@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logtest"
 	"recursiveai.org/go/onerender"
 
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 func geistDesktop() Families { return Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family} }

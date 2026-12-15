@@ -6,7 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/i18ntest"
-
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 )
 

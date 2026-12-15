@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/security"

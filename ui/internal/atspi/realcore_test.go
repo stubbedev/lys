@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/ui/atspitest"
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 	"github.com/stubbedev/lys/ui/widget"

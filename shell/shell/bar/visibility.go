@@ -9,9 +9,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // surfaceSet tracks each output's surface of one kind, a bar or a dock,

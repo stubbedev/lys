@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
-
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/internal/framepace"

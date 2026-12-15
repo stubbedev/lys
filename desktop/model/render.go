@@ -5,10 +5,9 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
 )
 
 // The view a model is drawn in: seen from in front, to the right and

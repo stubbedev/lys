@@ -8,9 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/third_party/folio/html"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
 
 // fixture is a document under testdata, how many pages it has, and its

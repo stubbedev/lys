@@ -6,7 +6,6 @@ import (
 	"unique"
 
 	gtext "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"

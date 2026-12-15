@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

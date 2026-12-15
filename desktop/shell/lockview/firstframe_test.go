@@ -6,12 +6,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // firstFrameIcons names, to the traced runs, the icon theme they look

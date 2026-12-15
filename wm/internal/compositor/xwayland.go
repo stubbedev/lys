@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/wm/internal/output"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/seat"

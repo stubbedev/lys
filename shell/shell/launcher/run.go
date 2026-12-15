@@ -6,7 +6,6 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
-
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcher/search"

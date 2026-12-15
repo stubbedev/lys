@@ -5,11 +5,10 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // drawModes are the ways lys-ui draws a frame: on the CPU, recorded and

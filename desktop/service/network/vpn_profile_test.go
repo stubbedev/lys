@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 func dataOf(t *testing.T, dict ConnectionDict) map[string]string {

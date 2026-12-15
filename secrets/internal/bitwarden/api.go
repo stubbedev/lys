@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/vaultserver"
-
 	"github.com/stubbedev/lys/secrets/vault"
 )
 

@@ -8,8 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/sockdir"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/sockdir"
 )
 
 func TestXLockDisplay(t *testing.T) {

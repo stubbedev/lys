@@ -5,12 +5,12 @@ import (
 	"log"
 	"math"
 
-	"github.com/stubbedev/lys/desktop/imagedecode/helped"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	xdraw "golang.org/x/image/draw"
 
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const thumbWidth = 320

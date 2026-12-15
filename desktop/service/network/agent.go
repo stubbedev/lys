@@ -10,13 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/networkmanager"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/networkmanager"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // This file is lys-shell as NetworkManager's secret agent.

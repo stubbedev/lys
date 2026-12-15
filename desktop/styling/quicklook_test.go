@@ -3,11 +3,10 @@ package styling
 import (
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/desktop/config"
 )
 
 func cardInk(t *testing.T, sheet *widget.Stylesheet, classes ...string) render.Insets {

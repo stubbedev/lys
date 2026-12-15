@@ -3,8 +3,9 @@ package widget
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // rowFace builds the test font.

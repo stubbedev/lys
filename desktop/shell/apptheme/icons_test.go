@@ -7,11 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/icons"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // fakeIconSearch records what initIcons does to the icon search path.

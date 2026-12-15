@@ -4,9 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/ui/widget/richtext"
-
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/widget/richtext"
 )
 
 func TestSubjectsTakeOnePrefix(t *testing.T) {

@@ -19,8 +19,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // Changes is the event mask that counts as a change for a directory

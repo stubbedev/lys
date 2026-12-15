@@ -25,7 +25,6 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	xdgenv "github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
-
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/compose"
 	"github.com/stubbedev/lys/ui/internal/worker"

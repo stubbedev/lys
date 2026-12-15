@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/image/font/gofont/goregular"
+
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
-	"golang.org/x/image/font/gofont/goregular"
-
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/internal/wlsession"

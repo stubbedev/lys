@@ -16,12 +16,11 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
+	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/files/internal/locale"
 )
 
 // newArchiveHarness is a harness whose types are shared-mime-info's,

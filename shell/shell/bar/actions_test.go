@@ -18,8 +18,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -27,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/recorder/recordertest"
 	"github.com/stubbedev/lys/shell/service/sessionctl"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // spawns has run record what reaches the shell instead of starting it.

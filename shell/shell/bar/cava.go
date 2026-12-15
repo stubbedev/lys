@@ -13,9 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
-
 	analyzer "github.com/stubbedev/lys/shell/cava"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // cavaRate is the fixed capture rate the plan is built for.

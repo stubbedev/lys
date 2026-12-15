@@ -13,7 +13,6 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/shell/third_party/fourier"
 )
 

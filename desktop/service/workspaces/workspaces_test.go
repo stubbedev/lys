@@ -7,15 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/sockdir"
-	"github.com/stubbedev/lys/lib/testhome"
-
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/service/workspaces/workspacestest"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/testhome"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }

@@ -12,10 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 )
 
 // modelUSDA is a USDA layer of one red triangle, two units wide and one

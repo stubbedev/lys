@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xkb"
-
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 

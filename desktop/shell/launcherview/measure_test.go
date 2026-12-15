@@ -3,9 +3,8 @@ package launcherview
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // Centre is the search panel's place, whatever the panel's size; the rest

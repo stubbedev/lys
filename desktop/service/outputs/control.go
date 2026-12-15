@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/lib/wmipc"
 )
 
 // ErrOff is a change that needs the output on, asked of one that is off.

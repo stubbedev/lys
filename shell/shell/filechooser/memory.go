@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/lib/fileuri"
-
 	"github.com/stubbedev/lys/shell/internal/statefile"
 )
 

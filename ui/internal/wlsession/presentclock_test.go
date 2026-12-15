@@ -4,8 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/wlr"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/wlr"
 )
 
 func TestPresentationTimesOnCLOCK_MONOTONICLandOnTheLocalClock(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/edid"
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/colormanager"
 	"github.com/stubbedev/lys/wm/internal/colorspace"

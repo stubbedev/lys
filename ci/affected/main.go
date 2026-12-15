@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
-
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 

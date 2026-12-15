@@ -11,9 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/waittest"
-	"golang.org/x/sys/unix"
 )
 
 func touch(t *testing.T, root string, paths ...string) {

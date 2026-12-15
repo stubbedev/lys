@@ -7,10 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/media/demux"
-
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // detailSeparator joins the parts of a detail line.

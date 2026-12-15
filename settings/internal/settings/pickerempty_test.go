@@ -4,9 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // A picker with nothing to pick, or whose search matched nothing, showed

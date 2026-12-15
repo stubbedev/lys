@@ -6,13 +6,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/yuin/goldmark"
 	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	uidoc "github.com/stubbedev/lys/ui/document"
 )
 
 // mdHead is the head of a Markdown file as it shows: its blocks, whether

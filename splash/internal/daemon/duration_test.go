@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/splash/internal/protocol"
 	"github.com/stubbedev/lys/splash/internal/theme"
 )

@@ -9,11 +9,11 @@ import (
 	"image/draw"
 	"os"
 
-	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/third_party/jpeg"
+	"github.com/stubbedev/lys/lib/exif"
 )
 
 // Decoded is a decoded image whose pixels may live off the Go heap:

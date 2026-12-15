@@ -6,7 +6,6 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
-
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 )
 

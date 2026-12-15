@@ -16,9 +16,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/sway"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mango"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // windowTitleLabel renders the template over

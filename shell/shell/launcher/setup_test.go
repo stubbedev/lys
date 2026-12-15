@@ -6,7 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
-
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 )
 

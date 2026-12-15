@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/bmp"
 
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func checker() image.Image {

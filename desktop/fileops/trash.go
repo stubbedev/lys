@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/fileuri"
-	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // deletionDate is the trash spec's DeletionDate layout, in local time.

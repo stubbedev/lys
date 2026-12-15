@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/dbusx"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/logind"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	drmbackend "github.com/stubbedev/lys/wm/internal/backend/drm"
 	"github.com/stubbedev/lys/wm/internal/compositor"

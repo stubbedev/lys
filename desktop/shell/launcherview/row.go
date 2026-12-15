@@ -3,12 +3,11 @@ package launcherview
 import (
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/desktop/pango"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 // Icon is what a row shows beside its text: an IconName or an IconFile,

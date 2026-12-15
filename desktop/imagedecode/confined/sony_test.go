@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/third_party/libraw"
-
-	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
 
 // arwPattern is a test raw image of values below top, varying fast

@@ -66,6 +66,8 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/polkit)
+        - localmodule
   exclusions:
     generated: lax
+    paths:
+      - third_party/

@@ -8,9 +8,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
-	"github.com/stubbedev/lys/shell/cava"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/cava"
 )
 
 func levelledRow(t *testing.T, srv *pulsetest.Server, config, path string, opts ...rowOpt) (*levelledDevice, *kit, *loop) {

@@ -16,9 +16,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mango"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // On a real compositor, with window previews on, a workspace's hover

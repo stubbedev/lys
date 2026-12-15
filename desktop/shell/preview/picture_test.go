@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/kettek/apng"
-	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // gifOf is a w x h GIF of frames frames, 100 ms each, each a different

@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/power/profile"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 )
 

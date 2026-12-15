@@ -7,10 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/desktop/feed"
 )
 
 // This file watches the network a tunnel rides on.

@@ -17,14 +17,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/imagedecode"
-	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // What the richer renderers read: an SVG drawing of at most

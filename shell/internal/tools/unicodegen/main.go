@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/shell/service/launcher/charnames"
 )
 

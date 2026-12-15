@@ -7,10 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
-	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/mcp/groups"
 )

@@ -3,9 +3,8 @@ package pagetext
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func line(text string, y float64) dochelper.Line {

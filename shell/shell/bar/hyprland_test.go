@@ -20,9 +20,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/appicons"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func occupiedHypr(id int, monitor string) hyprland.Workspace {

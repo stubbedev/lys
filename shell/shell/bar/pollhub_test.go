@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 )
 

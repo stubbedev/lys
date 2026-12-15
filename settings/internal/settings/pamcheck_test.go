@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

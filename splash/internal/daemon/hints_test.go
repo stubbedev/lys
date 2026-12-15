@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/splash/internal/kms"
 	"github.com/stubbedev/lys/splash/internal/protocol"
 	"github.com/stubbedev/lys/splash/internal/theme"

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 

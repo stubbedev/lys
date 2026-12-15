@@ -6,12 +6,13 @@ import (
 	"log"
 	"strconv"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/rastercache"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/memory-go"
 )
 
 func openRasterCache() *rastercache.Cache {

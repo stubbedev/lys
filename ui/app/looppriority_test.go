@@ -10,10 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/threadprio"
 	"github.com/stubbedev/lys/lib/threadprio/threadpriotest"
-	"golang.org/x/sys/unix"
 )
 
 const statNiceField = 19

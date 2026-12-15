@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )

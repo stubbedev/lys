@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logind"
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/wm/internal/fdmsg"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"

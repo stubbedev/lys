@@ -7,9 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/atomicfile"
-
 	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // Hot reload over inotify: the config directory is watched recursively,

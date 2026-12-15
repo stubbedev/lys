@@ -10,9 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/memfd"
 	lxkb "github.com/stubbedev/lys/lib/xkb"
-	"golang.org/x/sys/unix"
 )
 
 const evdevOffset = 8

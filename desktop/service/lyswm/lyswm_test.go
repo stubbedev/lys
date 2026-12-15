@@ -8,12 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
-
-	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 )
 
 const quietWindow = 200 * time.Millisecond

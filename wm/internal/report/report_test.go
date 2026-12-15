@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/testhome"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/testhome"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }

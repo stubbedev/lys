@@ -12,10 +12,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
-	"github.com/stubbedev/lys/ui/fontfiles"
-
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/body/bodytest"
+	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
 var look = htmlview.Look{Paper: htmlview.RGB{R: 1}, TextPx: 14}

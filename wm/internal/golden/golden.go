@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/golden"
-
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 )
 

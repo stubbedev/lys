@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/cavaview"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	analyzer "github.com/stubbedev/lys/shell/cava"
 )
 

@@ -15,9 +15,8 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // staticMail is lys-mail's accounts, each inbox holding unread messages,

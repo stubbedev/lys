@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rivo/uniseg"
+
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/strftime"
 )

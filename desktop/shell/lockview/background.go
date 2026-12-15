@@ -14,16 +14,16 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/lib/parallel"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/desktop/rastercache"
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/parallel"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Placed is a widget whose arranged box can be read back.

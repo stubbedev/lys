@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -17,10 +19,8 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/memory-go"
-
 	"github.com/stubbedev/lys/login/internal/auth"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // jpegPhoto is a w x h picture as the JPEG decoder returns one, YCbCr

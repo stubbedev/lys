@@ -15,9 +15,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func icsEvent(uid, summary, start, end string) string {

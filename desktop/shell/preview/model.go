@@ -6,11 +6,10 @@ import (
 	"log"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
 )
 
 // shownModel is the 3D model a drawing is of: the file it is drawn

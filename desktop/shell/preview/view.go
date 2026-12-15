@@ -10,6 +10,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -19,14 +26,6 @@ import (
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
-	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/desktop/styling"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
 // folderIcon is a folder's glyph, and openIcon the bare frame's Open

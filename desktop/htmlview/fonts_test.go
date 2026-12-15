@@ -7,10 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logtest"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 // askedFiles hands out Geist for every family and notes which families

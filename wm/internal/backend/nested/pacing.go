@@ -3,9 +3,9 @@ package nested
 import (
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	clcd "github.com/stubbedev/lys/wm/internal/protocol/client/lyscommitdeadline"
 	cpt "github.com/stubbedev/lys/wm/internal/protocol/client/presentationtime"

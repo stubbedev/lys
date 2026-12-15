@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 

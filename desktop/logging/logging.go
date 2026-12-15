@@ -16,9 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // daysToKeep is how many daily log files are kept.

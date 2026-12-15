@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kettek/apng"
+
 	"github.com/stubbedev/lys/lib/render"
 )
 

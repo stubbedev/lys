@@ -23,9 +23,8 @@ import (
 	"github.com/stubbedev/lys/lib/glibclocale/glibclocaletest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakeSysCall struct {

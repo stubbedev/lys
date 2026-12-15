@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/ui/app"
 )
 

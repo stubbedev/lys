@@ -8,8 +8,9 @@ import (
 	"os"
 	"runtime/debug"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // Limit caps the data the calling process maps at m.Hard bytes past

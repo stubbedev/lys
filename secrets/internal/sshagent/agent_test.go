@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/dbustest"
-	"github.com/stubbedev/lys/lib/sockdir"
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/sockdir"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"

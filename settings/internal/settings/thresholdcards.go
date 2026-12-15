@@ -5,9 +5,8 @@ import (
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Threshold bounds (threshold_list: MAX_THRESHOLD, THRESHOLD_FALLBACK).

@@ -5,9 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // formatF32 prints a float32 as the shortest decimal that round-trips,

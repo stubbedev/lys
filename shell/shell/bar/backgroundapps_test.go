@@ -18,9 +18,8 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/backgroundapps"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // fakeMonitor is xdg-desktop-portal's org.freedesktop.background.Monitor.

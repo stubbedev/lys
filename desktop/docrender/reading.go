@@ -7,14 +7,13 @@ import (
 	"math"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // matrixed is what every kind of folio page maps its own space onto a

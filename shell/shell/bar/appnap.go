@@ -17,7 +17,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/power/nap"
-
 	"github.com/stubbedev/lys/shell/service/appnap"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 )

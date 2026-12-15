@@ -3,10 +3,11 @@ package settings
 import (
 	"testing"
 
+	"golang.org/x/image/font/gofont/gobold"
+
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-	"golang.org/x/image/font/gofont/gobold"
 )
 
 // The stylesheet named the sans family on `window` alone, so a dialog's

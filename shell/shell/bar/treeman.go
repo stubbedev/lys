@@ -7,9 +7,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/treeman"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // treemanLabel renders format by plain replacements of

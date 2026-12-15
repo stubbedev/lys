@@ -20,7 +20,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/secrets/vault"
 )
 

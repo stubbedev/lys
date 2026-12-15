@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	gtext "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/output"

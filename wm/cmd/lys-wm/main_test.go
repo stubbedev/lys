@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
 	"github.com/stubbedev/lys/wm/internal/ipc"

@@ -5,9 +5,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const appStripIconPx = 32

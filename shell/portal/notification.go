@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	xdraw "golang.org/x/image/draw"
+
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -21,8 +23,6 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	xdraw "golang.org/x/image/draw"
-
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 

@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/third_party/folio/html"
-
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
 
 // An event's recurrence is said in the reader's language: its frequency

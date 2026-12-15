@@ -17,11 +17,11 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/atomicfile"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (

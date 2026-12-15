@@ -13,9 +13,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/power/energy"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/appenergy"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakeEnergy struct {

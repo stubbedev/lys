@@ -13,7 +13,6 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
-	"github.com/stubbedev/lys/secrets/client"
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
@@ -22,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 type Status struct {

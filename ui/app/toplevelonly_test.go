@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/lib/wltest"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/wltest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )

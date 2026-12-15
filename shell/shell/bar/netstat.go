@@ -9,9 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/intconv"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/sysinfo"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // netstatLabel renders format over one interface's rates (kib at no

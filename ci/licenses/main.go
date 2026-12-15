@@ -30,7 +30,6 @@ import (
 
 	"github.com/stubbedev/lys/ci/internal/justfile"
 	"github.com/stubbedev/lys/ci/internal/nix"
-
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 )

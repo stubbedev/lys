@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 

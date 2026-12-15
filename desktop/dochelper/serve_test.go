@@ -19,9 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/testhome"
-
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/testhome"
 )
 
 // The pages of the fake document, by what asking for them does: Plain

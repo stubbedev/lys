@@ -6,8 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	kdrm "github.com/stubbedev/lys/lib/drm"
 	"golang.org/x/sys/unix"
+
+	kdrm "github.com/stubbedev/lys/lib/drm"
 )
 
 const sysDevChar = "/sys/dev/char"

@@ -16,9 +16,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/hyprland"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/internal/appicons"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // The workspaces module on Hyprland: the filter

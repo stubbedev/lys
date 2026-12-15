@@ -111,7 +111,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/wm)
+        - localmodule
   exclusions:
     generated: lax
     paths:

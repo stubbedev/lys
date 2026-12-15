@@ -21,20 +21,20 @@ import (
 
 // fakeHost records what the daemon asks and answers what the test set.
 type fakeHost struct {
-	mu       sync.Mutex
-	status   Status
-	items    []Item
-	itemsErr error
-	value    Value
-	fieldErr error
-	asked    []string
-	logins   []LoginRequest
-	apiKeys  []APIKeyRequest
-	loginErr error
-	network  NetworkLogin
-	created  []NewLogin
-	found    Item
-	findErr  error
+	mu           sync.Mutex
+	status       Status
+	items        []Item
+	itemsErr     error
+	value        Value
+	fieldErr     error
+	asked        []string
+	logins       []LoginRequest
+	apiKeys      []APIKeyRequest
+	loginErr     error
+	network      NetworkLogin
+	created      []NewLogin
+	found        Item
+	findErr      error
 	sends        []Send
 	newSends     []NewTextSend
 	newFileSends []NewFileSend

@@ -11,10 +11,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/exif"
 )
 
 func photoJPEG(t *testing.T, w, h int) []byte {

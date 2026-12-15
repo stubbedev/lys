@@ -3,8 +3,9 @@ package wallpaper
 import (
 	"log"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/desktop/fswatch"
 )
 
 // dirWatcher watches one cycling directory: changed ticks per burst of

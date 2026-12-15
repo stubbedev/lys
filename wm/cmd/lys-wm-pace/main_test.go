@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fdtest"
-
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 )

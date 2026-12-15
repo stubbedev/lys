@@ -8,14 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/service/backlight"
+	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor/udevmonitortest"
 	"github.com/stubbedev/lys/lib/waittest"
-
-	"github.com/stubbedev/lys/desktop/service/backlight"
-	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 )
 
 func newSysfs(t *testing.T, class backlight.Class, system *dbus.Conn, drift time.Duration) (*backlight.Sysfs, *udevmonitortest.Group) {

@@ -10,13 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
 	"github.com/stubbedev/lys/mail/body/bodytest"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // reading is the moment the tests' documents are read at.

@@ -6,7 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/identity"
-
 	"github.com/stubbedev/lys/shell/service/layouts"
 )
 

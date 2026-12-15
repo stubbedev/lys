@@ -8,11 +8,11 @@ import (
 	"math"
 	"sync/atomic"
 
+	memory "github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-	memory "github.com/stubbedev/memory-go"
-
 	"github.com/stubbedev/lys/ui/internal/imgcache"
 )
 

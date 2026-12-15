@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/logind"
-
 	drmbackend "github.com/stubbedev/lys/wm/internal/backend/drm"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/looptest"

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	chte "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandtoplevelexport"

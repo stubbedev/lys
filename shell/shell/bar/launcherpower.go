@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/profile"
 	"github.com/stubbedev/lys/power/sleep"
-
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/sleepreport"

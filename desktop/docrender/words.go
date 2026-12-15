@@ -5,12 +5,11 @@ import (
 	"strings"
 	"time"
 
-	libi18n "github.com/stubbedev/lys/lib/i18n"
-	"github.com/stubbedev/lys/lib/third_party/folio/html"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
 
 // Options are what a document composes rather than reads, such as a

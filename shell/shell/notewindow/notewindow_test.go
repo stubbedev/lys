@@ -11,10 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/shell/service/notes"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/service/notes"
 )
 
 // fakeWindow is a mapped note window: Close runs its OnClosed, as a

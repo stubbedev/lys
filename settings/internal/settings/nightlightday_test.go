@@ -8,9 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/shell/service/nightlight"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/nightlight"
 )
 
 const customNight = "modules:\n  clock:\n    format: \"%H:%M\"\n  nightlight:\n    auto-schedule: true\n    schedule: custom\n    custom-hours:\n      from: \"22:00\"\n      to: \"07:00\"\n    transition-duration: 0\n"

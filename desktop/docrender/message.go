@@ -10,10 +10,9 @@ import (
 	"math"
 	"os"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/bodyview"
-
-	"github.com/stubbedev/lys/desktop/htmlview"
 )
 
 // The page a message's thumbnail shows the top of: as wide in CSS px

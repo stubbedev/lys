@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/polkit/internal/polkit"
 	"github.com/stubbedev/lys/polkit/retained"
 )

@@ -13,9 +13,10 @@ import (
 	"sync"
 	"sync/atomic"
 
+	memory "github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/lib/lru"
 	"github.com/stubbedev/lys/lib/render"
-	memory "github.com/stubbedev/memory-go"
 )
 
 // DefaultByteLimit is the process-wide budget: 64 MiB of decoded and

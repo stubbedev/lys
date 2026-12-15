@@ -6,10 +6,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/service/notes"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func TestANoteWindowOnACompositorSavesWhatIsTypedAsItCloses(t *testing.T) {

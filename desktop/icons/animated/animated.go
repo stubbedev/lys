@@ -23,12 +23,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
-	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/resources"
 )
 
 // Transition is how a stroke comes and goes when the state changes.

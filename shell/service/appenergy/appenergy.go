@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/energy"
-
 	"github.com/stubbedev/lys/shell/service/powerprop"
 )
 

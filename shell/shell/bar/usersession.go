@@ -8,10 +8,9 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/useraccount"
+	"github.com/stubbedev/lys/shell/shell/powermenu"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/shell/shell/powermenu"
 )
 
 // avatarPx is the user avatar's logical box in the session row.

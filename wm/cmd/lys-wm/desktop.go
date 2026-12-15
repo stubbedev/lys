@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/appearance"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portalsettings"
-
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/render"
 )

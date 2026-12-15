@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
 	"github.com/stubbedev/lys/wm/internal/output"
 	shte "github.com/stubbedev/lys/wm/internal/protocol/server/hyprlandtoplevelexport"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"

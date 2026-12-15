@@ -4,11 +4,10 @@ import (
 	"context"
 	"sync"
 
-	"github.com/stubbedev/lys/ui/app"
-
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 type sharingSignals struct {

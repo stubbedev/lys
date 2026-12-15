@@ -9,12 +9,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/woff2"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // What a specimen reads: a font file of at most FontBytes, and its

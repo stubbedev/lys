@@ -7,9 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/shell/service/sysinfo"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
 func diskListWith(t *testing.T, yaml string, disks ...sysinfo.Disk) (*kit, *checklist) {

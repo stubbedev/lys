@@ -14,9 +14,8 @@ import (
 	"image"
 	"math"
 
-	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // ErrDamaged is a model whose bytes do not hold what they say,

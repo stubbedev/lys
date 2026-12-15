@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
-
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 )
 

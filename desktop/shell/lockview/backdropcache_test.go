@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/rastercache"
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 type countedDecodes struct {

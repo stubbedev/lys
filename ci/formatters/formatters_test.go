@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-const module = "example.com/repo"
-
-func formatterConfig(prefix, extra string) []byte {
+func formatterConfig(extra string) []byte {
 	return []byte(`version: "2"
 linters:
   default: standard
@@ -20,24 +18,24 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(` + prefix + `)
+        - localmodule
   exclusions:
     generated: lax
 ` + extra)
 }
 
-func TestComponentsWithTheirOwnPrefixAndUpstreamExclusionsAgree(t *testing.T) {
-	err := disagreement(module, map[string][]byte{
-		"a": formatterConfig(module+"/a", ""),
-		"b": formatterConfig(module+"/b", "    paths:\n      - third_party/\n"),
-		"c": formatterConfig(module+"/c", "    paths:\n      - third_party/fourier/\n"),
+func TestRootAndComponentsAgree(t *testing.T) {
+	err := disagreement(map[string][]byte{
+		".golangci.yml":   formatterConfig("    paths:\n      - third_party/\n"),
+		"a/.golangci.yml": formatterConfig("    paths:\n      - third_party/\n"),
+		"b/.golangci.yml": formatterConfig("    paths:\n      - third_party/\n"),
 	})
 	if err != nil {
 		t.Fatalf("disagreement = %v, want none", err)
 	}
 }
 
-func TestTheRepositorysComponentsAgree(t *testing.T) {
+func TestTheRepositorysConfigsAgree(t *testing.T) {
 	t.Chdir("..")
 	if err := run(); err != nil {
 		t.Fatal(err)
@@ -45,6 +43,7 @@ func TestTheRepositorysComponentsAgree(t *testing.T) {
 }
 
 func TestDisagreementsAreNamed(t *testing.T) {
+	base := formatterConfig("    paths:\n      - third_party/\n")
 	for _, tc := range []struct {
 		name    string
 		configs map[string][]byte
@@ -53,51 +52,60 @@ func TestDisagreementsAreNamed(t *testing.T) {
 		{
 			name: "a formatter one component enables",
 			configs: map[string][]byte{
-				"a": formatterConfig(module+"/a", ""),
-				"b": []byte(strings.Replace(string(formatterConfig(module+"/b", "")), "    - gci\n", "    - gci\n    - golines\n", 1)),
+				"a/.golangci.yml": base,
+				"b/.golangci.yml": []byte(strings.Replace(string(base), "    - gci\n", "    - gci\n    - golines\n", 1)),
 			},
 			want: []string{"b/.golangci.yml formats differently from a/.golangci.yml", "golines"},
 		},
 		{
 			name: "a formatter setting one component changes",
 			configs: map[string][]byte{
-				"a": formatterConfig(module+"/a", ""),
-				"b": []byte(strings.Replace(string(formatterConfig(module+"/b", "")), "generated: lax", "generated: strict", 1)),
+				"a/.golangci.yml": base,
+				"b/.golangci.yml": []byte(strings.Replace(string(base), "generated: lax", "generated: strict", 1)),
 			},
 			want: []string{"b/.golangci.yml formats differently from a/.golangci.yml", "strict"},
 		},
 		{
-			name: "another component's prefix",
+			name: "the root's gci sections",
 			configs: map[string][]byte{
-				"a": formatterConfig(module+"/a", ""),
-				"b": formatterConfig(module+"/a", ""),
+				".golangci.yml":   base,
+				"a/.golangci.yml": []byte(strings.Replace(string(base), "        - localmodule\n", "        - prefix(example.com/repo/a)\n", 1)),
 			},
-			want: []string{"b/.golangci.yml: gci's sections", "have no prefix(" + module + "/b)"},
+			want: []string{"a/.golangci.yml formats differently from .golangci.yml", "prefix(example.com/repo/a)"},
 		},
 		{
-			name: "an exclusion of the component's own code",
+			name: "an exclusion only one component makes",
 			configs: map[string][]byte{
-				"a": formatterConfig(module+"/a", ""),
-				"b": formatterConfig(module+"/b", "    paths:\n      - internal/\n"),
+				".golangci.yml":   base,
+				"a/.golangci.yml": []byte(strings.Replace(string(base), "      - third_party/\n", "      - internal/\n", 1)),
 			},
-			want: []string{"b/.golangci.yml: formatters exclude internal/, which is no upstream code under third_party/"},
+			want: []string{"a/.golangci.yml formats differently from .golangci.yml", "internal/"},
+		},
+		{
+			name: "the root disagrees with the components",
+			configs: map[string][]byte{
+				".golangci.yml":   []byte(strings.Replace(string(base), "generated: lax", "generated: strict", 1)),
+				"a/.golangci.yml": base,
+				"b/.golangci.yml": base,
+			},
+			want: []string{"a/.golangci.yml formats differently from .golangci.yml", "strict"},
 		},
 		{
 			name: "no formatters section",
 			configs: map[string][]byte{
-				"a": formatterConfig(module+"/a", ""),
-				"b": []byte("version: \"2\"\n"),
+				".golangci.yml":   base,
+				"a/.golangci.yml": []byte("version: \"2\"\n"),
 			},
-			want: []string{"b/.golangci.yml: has no formatters section"},
+			want: []string{"a/.golangci.yml: has no formatters section"},
 		},
 		{
-			name:    "no component",
+			name:    "no config",
 			configs: map[string][]byte{},
-			want:    []string{"no component carries a .golangci.yml"},
+			want:    []string{"no .golangci.yml"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := disagreement(module, tc.configs)
+			err := disagreement(tc.configs)
 			if err == nil {
 				t.Fatal("disagreement = nil, want an error")
 			}

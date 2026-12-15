@@ -11,9 +11,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/stubbedev/lys/lib/buildtest"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/buildtest"
 )
 
 // Allocate names, in hog's environment, the bytes it allocates, in

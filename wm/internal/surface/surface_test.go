@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cfs "github.com/stubbedev/lys/wm/internal/protocol/client/fractionalscale"
 	cvp "github.com/stubbedev/lys/wm/internal/protocol/client/viewporter"

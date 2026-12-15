@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
-	"github.com/stubbedev/lys/lib/v4l2"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/attention"
 	"github.com/stubbedev/lys/power/internal/facecam"
 )

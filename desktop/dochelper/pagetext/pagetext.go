@@ -11,9 +11,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // Page is a page's text in reading order: its characters, the line

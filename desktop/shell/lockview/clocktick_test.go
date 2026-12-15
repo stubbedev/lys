@@ -5,10 +5,9 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
 
 // tickFrames is the lock screen at the owner's laptop size, 1920x1200 at

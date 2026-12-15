@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/internal/ipp"
 )
 

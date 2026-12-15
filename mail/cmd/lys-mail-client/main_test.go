@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/lib/testhome"
-
 	"github.com/stubbedev/lys/mail/internal/client"
 )
 

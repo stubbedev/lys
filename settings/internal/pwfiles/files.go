@@ -10,8 +10,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stubbedev/lys/lib/atomicfile"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // LockName is the lock lckpwdf(3) takes in /etc, which useradd, passwd

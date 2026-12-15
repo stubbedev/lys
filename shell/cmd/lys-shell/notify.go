@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/service/notifications"
 )

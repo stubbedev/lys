@@ -11,10 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/secrets/client"
-
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/security"
+	"github.com/stubbedev/lys/secrets/client"
 )
 
 const full = `

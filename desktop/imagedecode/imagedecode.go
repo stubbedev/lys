@@ -23,12 +23,13 @@ import (
 
 	"github.com/gen2brain/h265/heic"
 	"github.com/gen2brain/jxl"
-	"github.com/stubbedev/lys/lib/avif"
-	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/parallel"
 	_ "golang.org/x/image/bmp"  // BMP decoder
 	_ "golang.org/x/image/tiff" // TIFF decoder
 	_ "golang.org/x/image/webp" // WebP decoder
+
+	"github.com/stubbedev/lys/lib/avif"
+	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/parallel"
 )
 
 func init() {

@@ -8,10 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/sockdir"
-
 	"github.com/stubbedev/lys/desktop/ipcsock"
 	"github.com/stubbedev/lys/desktop/ipcsock/ipcsocktest"
+	"github.com/stubbedev/lys/lib/sockdir"
 )
 
 const pastTheDeadline = 3 * time.Duration(ipcsocktest.Fast)

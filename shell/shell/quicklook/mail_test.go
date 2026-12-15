@@ -18,9 +18,8 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/mail"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 type fakeMail struct {

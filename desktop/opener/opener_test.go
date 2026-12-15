@@ -7,12 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 type fixture struct {

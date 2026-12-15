@@ -10,10 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/third_party/libraw"
-
-	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
 
 // pefValues is a w x h raw image of values within bits, varied fast.

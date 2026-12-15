@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs"
 	"github.com/stubbedev/lys/desktop/vfs/sftpfs/sftptest"
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // names lists the folder dir of fsys, sorted.

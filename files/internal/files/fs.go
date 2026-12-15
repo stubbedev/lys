@@ -3,8 +3,9 @@ package files
 import (
 	"slices"
 
-	"github.com/stubbedev/lys/desktop/vfs"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/desktop/vfs"
 )
 
 // sameVolume reports whether every one of paths lies where dir does: on

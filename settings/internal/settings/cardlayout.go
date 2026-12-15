@@ -7,10 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // applyFilter shows the cards with a value containing every word of the

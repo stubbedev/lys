@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
-
 	portalclient "github.com/stubbedev/lys/shell/internal/portal"
 )
 

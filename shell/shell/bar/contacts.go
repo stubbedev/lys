@@ -12,7 +12,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
-
 	"github.com/stubbedev/lys/shell/service/contacts"
 )
 

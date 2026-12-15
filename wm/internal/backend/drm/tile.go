@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 

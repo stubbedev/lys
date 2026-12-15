@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

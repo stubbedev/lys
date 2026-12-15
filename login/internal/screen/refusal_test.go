@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-
 	"github.com/stubbedev/lys/login/internal/auth"
 )
 

@@ -11,10 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/transfer"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/recorder"
+	"github.com/stubbedev/lys/ui/transfer"
 )
 
 // captureDirs are where cfg saves screenshots and recordings, the

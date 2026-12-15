@@ -7,8 +7,9 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/stubbedev/lys/lib/logind"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/logind"
 )
 
 const (

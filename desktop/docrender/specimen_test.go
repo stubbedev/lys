@@ -10,12 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/render/fonttest"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // fixtureFont reads a font of lib/render's or lib/woff2's test fonts.

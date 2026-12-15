@@ -12,7 +12,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 

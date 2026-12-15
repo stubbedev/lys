@@ -9,9 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/logtest"
-
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/lib/logtest"
 )
 
 // rw2Values is a w x h raw image of values within bits, varied fast,

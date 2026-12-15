@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
-
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 

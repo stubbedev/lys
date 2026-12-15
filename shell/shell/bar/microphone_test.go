@@ -10,10 +10,9 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/privacy"
 	"github.com/stubbedev/lys/shell/service/screenshare"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestTheMicrophoneFaceShowsTheInputsLevelAndMute(t *testing.T) {

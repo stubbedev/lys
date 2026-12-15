@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"

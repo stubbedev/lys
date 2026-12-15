@@ -12,10 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/desktop/mtp/ptp"
 	"github.com/stubbedev/lys/desktop/mtp/usb"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 const (

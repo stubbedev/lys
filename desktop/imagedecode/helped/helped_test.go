@@ -8,12 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/icc/lut"
-
-	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
 
 func TestMain(m *testing.M) {

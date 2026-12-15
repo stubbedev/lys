@@ -12,7 +12,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
 

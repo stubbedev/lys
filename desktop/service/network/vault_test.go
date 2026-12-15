@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // fakeVault holds entries by connection name.

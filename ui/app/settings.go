@@ -14,7 +14,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/debug"
-
 	"github.com/stubbedev/lys/ui/widget"
 )
 

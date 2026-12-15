@@ -8,9 +8,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/intconv"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // isPVR reports the head of a version 3 PowerVR texture.

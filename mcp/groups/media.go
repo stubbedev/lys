@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -334,18 +333,23 @@ func (r *RealMedia) PlayPause(ctx context.Context, player string) error {
 func (r *RealMedia) Stop(ctx context.Context, player string) error {
 	return r.call(ctx, "Stop", nil, player)
 }
+
 func (r *RealMedia) Next(ctx context.Context, player string) error {
 	return r.call(ctx, "Next", nil, player)
 }
+
 func (r *RealMedia) Previous(ctx context.Context, player string) error {
 	return r.call(ctx, "Previous", nil, player)
 }
+
 func (r *RealMedia) Seek(ctx context.Context, player string, positionUS int64) error {
 	return r.call(ctx, "Seek", nil, player, positionUS)
 }
+
 func (r *RealMedia) SetShuffle(ctx context.Context, player, state string) error {
 	return r.call(ctx, "SetShuffle", nil, player, state)
 }
+
 func (r *RealMedia) SetLoopStatus(ctx context.Context, player, mode string) error {
 	return r.call(ctx, "SetLoopStatus", nil, player, mode)
 }

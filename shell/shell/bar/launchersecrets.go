@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
-
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 

@@ -9,9 +9,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // filterFunc is one builtin filter: the value, then the arguments.

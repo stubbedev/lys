@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testhome"
-
 	"github.com/stubbedev/lys/polkit/internal/helper/helpertest"
 )
 

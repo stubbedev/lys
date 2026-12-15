@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	ld "github.com/stubbedev/lys/wm/internal/protocol/client/linuxdmabuf"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"

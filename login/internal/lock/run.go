@@ -15,6 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/logging"
@@ -27,15 +30,12 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/memory-go"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/dm"
 	"github.com/stubbedev/lys/login/internal/greeter"
 	"github.com/stubbedev/lys/login/internal/layouts"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // Errors Run ends with, which `lys-login lock` maps to lockclient's exit

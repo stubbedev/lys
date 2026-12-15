@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
-
 	"github.com/stubbedev/lys/polkit/internal/agent"
 	"github.com/stubbedev/lys/polkit/internal/helper"
 	"github.com/stubbedev/lys/polkit/internal/locale"

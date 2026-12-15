@@ -4,9 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func cacheEnv(cache string) xdg.Env {

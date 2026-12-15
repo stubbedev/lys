@@ -6,8 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/testhome"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/testhome"
 )
 
 const (

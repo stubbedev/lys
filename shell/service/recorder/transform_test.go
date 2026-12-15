@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/capture"
-
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 

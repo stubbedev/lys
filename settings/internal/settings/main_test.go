@@ -5,11 +5,11 @@ import (
 	"os"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/testhome"
-	"golang.org/x/sys/unix"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

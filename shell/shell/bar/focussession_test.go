@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
-
 	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/shellipc"

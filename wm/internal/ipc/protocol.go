@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/wmipc"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/virtual"
 	"github.com/stubbedev/lys/wm/internal/binds"

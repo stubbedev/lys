@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 

@@ -9,7 +9,6 @@ import (
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	lrender "github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/wm/internal/render"
 )
 

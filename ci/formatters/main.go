@@ -18,21 +18,26 @@ func main() {
 }
 
 func run() error {
-	root, module, err := srcroot.Module(".")
+	root, _, err := srcroot.Module(".")
 	if err != nil {
 		return err
 	}
-	paths, err := filepath.Glob(filepath.Join(root, "*", configName))
+	components, err := filepath.Glob(filepath.Join(root, "*", configName))
 	if err != nil {
 		return fmt.Errorf("list the components' %s: %w", configName, err)
 	}
+	paths := append([]string{filepath.Join(root, configName)}, components...)
 	configs := make(map[string][]byte, len(paths))
 	for _, path := range paths {
-		src, err := os.ReadFile(path) //nolint:gosec // a component's lint config below the module root
+		src, err := os.ReadFile(path) //nolint:gosec // a lint config below the module root
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		configs[filepath.Base(filepath.Dir(path))] = src
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			return fmt.Errorf("name %s: %w", path, err)
+		}
+		configs[name] = src
 	}
-	return disagreement(module, configs)
+	return disagreement(configs)
 }

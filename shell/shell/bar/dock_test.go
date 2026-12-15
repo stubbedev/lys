@@ -15,10 +15,9 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/shell/service/focus"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/service/focus"
 )
 
 // fakeGeometry is lys-wm's window geometry as the test sets it.

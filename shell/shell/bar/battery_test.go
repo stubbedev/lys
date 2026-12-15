@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
-
 	"github.com/stubbedev/lys/shell/service/batterysource"
 )
 

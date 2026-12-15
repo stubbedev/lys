@@ -19,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/lib/upower"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/login/internal/fprint"
 )
 

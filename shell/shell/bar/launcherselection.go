@@ -9,10 +9,9 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
-
-	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
 // primarySelectionMaxBytes bounds the primary selection read: a

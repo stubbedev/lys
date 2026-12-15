@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/power/autobrightness"
-
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 )
 

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/spawn"
-
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 

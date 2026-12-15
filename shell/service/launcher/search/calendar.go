@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
-
 	"github.com/stubbedev/lys/shell/service/calendar"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )

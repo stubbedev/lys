@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"github.com/jlaffaye/ftp"
-	"github.com/stubbedev/lys/lib/intconv"
 
 	"github.com/stubbedev/lys/desktop/vfs"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // maxConns bounds the control connections a location keeps.

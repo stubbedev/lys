@@ -47,6 +47,7 @@ func (f *fakeMail) Accounts(context.Context) ([]mailapi.Account, error) { return
 func (f *fakeMail) Folders(_ context.Context, a string) ([]mailapi.Folder, error) {
 	return f.folders[a], nil
 }
+
 func (f *fakeMail) Page(_ context.Context, a, folder string, _ mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
 	f.lastLimit = limit
 	m := f.msgs[a+"/"+folder]
@@ -56,22 +57,29 @@ func (f *fakeMail) Page(_ context.Context, a, folder string, _ mailapi.Cursor, l
 	}
 	return out, nil
 }
+
 func (f *fakeMail) Inboxes(_ context.Context, _ mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
 	return f.Page(context.Background(), "work", "INBOX", mailapi.Cursor{}, limit)
 }
+
 func (f *fakeMail) NewestUnread(ctx context.Context, a, folder string, limit uint32) ([]mailapi.Summary, error) {
 	return f.Page(ctx, a, folder, mailapi.Cursor{}, limit)
 }
+
 func (f *fakeMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
 	return f.env[id], nil
 }
+
 func (f *fakeMail) Body(_ context.Context, id int64) (mailapi.Body, error) { return f.body[id], nil }
+
 func (f *fakeMail) Display(_ context.Context, id int64, _ bool) ([]byte, error) {
 	return []byte("display"), nil
 }
+
 func (f *fakeMail) Thread(ctx context.Context, _ int64, limit uint32) ([]mailapi.Summary, error) {
 	return f.Page(ctx, "work", "INBOX", mailapi.Cursor{}, limit)
 }
+
 func (f *fakeMail) Search(ctx context.Context, _ string, _ int64, limit uint32) ([]mailapi.Summary, error) {
 	return f.Page(ctx, "work", "INBOX", mailapi.Cursor{}, limit)
 }
@@ -83,6 +91,7 @@ func (f *fakeMail) MarkRead(context.Context, []int64, bool) error               
 func (f *fakeMail) Flag(context.Context, []int64, bool) error                      { return nil }
 func (f *fakeMail) Archive(context.Context, []int64) error                         { return nil }
 func (f *fakeMail) Move(context.Context, []int64, string) ([]mailapi.Moved, error) { return nil, nil }
+
 func (f *fakeMail) MoveTo(context.Context, []int64, mailapi.Role) ([]mailapi.Moved, error) {
 	return nil, nil
 }
@@ -91,13 +100,16 @@ func (f *fakeMail) Sync(context.Context, string) error    { return nil }
 func (f *fakeMail) Identities(context.Context) ([]mailapi.Identity, error) {
 	return []mailapi.Identity{{Account: "work", Address: "me@example.org"}}, nil
 }
+
 func (f *fakeMail) SaveDraft(_ context.Context, d mailapi.Draft, files []string) (mailapi.Saved, error) {
 	f.drafts = append(f.drafts, d)
 	return mailapi.Saved{ID: 42}, nil
 }
+
 func (f *fakeMail) Draft(context.Context, int64) (mailapi.Resumed, error) {
 	return mailapi.Resumed{}, nil
 }
+
 func (f *fakeMail) Send(_ context.Context, d mailapi.Draft, files []string) ([]string, error) {
 	f.sent = append(f.sent, d)
 	f.sentFiles = append(f.sentFiles, files)

@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/logind"
-
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
+	"github.com/stubbedev/lys/lib/logind"
 )
 
 func TestIdleTimeoutParsesDurationsAndNever(t *testing.T) {

@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wlr"
-
 	"github.com/stubbedev/lys/ui/internal/buffer"
 )
 

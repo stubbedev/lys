@@ -90,6 +90,8 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/power)
+        - localmodule
   exclusions:
     generated: lax
+    paths:
+      - third_party/

@@ -3,8 +3,9 @@ package backend
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/lib/fdtest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/fdtest"
 )
 
 func TestNoFenceClosesNothing(t *testing.T) {

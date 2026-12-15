@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	spc "github.com/stubbedev/lys/wm/internal/protocol/server/pointerconstraints"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/region"

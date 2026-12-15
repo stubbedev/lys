@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 

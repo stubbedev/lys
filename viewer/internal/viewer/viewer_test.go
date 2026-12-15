@@ -20,7 +20,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
 

@@ -28,14 +28,13 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/fontfiles"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/mail/body"
-	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/mail/shelf"
 )
 
 func TestMain(m *testing.M) {

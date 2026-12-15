@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/secrets/client"
-
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 

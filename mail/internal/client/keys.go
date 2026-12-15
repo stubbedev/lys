@@ -8,12 +8,11 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/mail/internal/client/locale"
-	"github.com/stubbedev/lys/mail/mailto"
 )
 
 const heldMods = app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift

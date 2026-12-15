@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/ci/internal/nix"
-
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 

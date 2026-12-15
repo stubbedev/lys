@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/wltest"
-
 	"github.com/stubbedev/lys/ui/clienttest"
 )
 

@@ -2,9 +2,8 @@ package client
 
 import (
 	"github.com/stubbedev/lys/desktop/tokens"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const sidebarIcon = "ld-panel-left-symbolic"

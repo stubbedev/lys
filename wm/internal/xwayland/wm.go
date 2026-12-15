@@ -338,7 +338,6 @@ func checkAll(checks []interface{ Check() error }) error {
 	return errors.Join(errs...)
 }
 
-
 func rectOf(x, y int16, w, h uint16) image.Rectangle {
 	return image.Rect(int(x), int(y), int(x)+int(w), int(y)+int(h))
 }

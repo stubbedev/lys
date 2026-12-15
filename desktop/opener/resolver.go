@@ -9,11 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/i18n"
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/i18n"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Resolver is the one answer, for every lys component and lys's portal

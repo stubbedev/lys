@@ -52,10 +52,6 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/mailapi"
-	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/app"
-	"github.com/stubbedev/lys/ui/widget"
-
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/widgetipc"
@@ -87,6 +83,9 @@ import (
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 	wallpapershell "github.com/stubbedev/lys/shell/shell/wallpaper"
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Run hands the session's cursor to lys-login's display manager in

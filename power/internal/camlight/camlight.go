@@ -15,9 +15,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/lib/v4l2"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/v4l2"
 	"github.com/stubbedev/lys/power/internal/ambient"
 )
 

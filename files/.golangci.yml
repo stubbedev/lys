@@ -66,6 +66,8 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/files)
+        - localmodule
   exclusions:
     generated: lax
+    paths:
+      - third_party/

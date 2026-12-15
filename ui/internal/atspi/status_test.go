@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/ui/internal/atspi/proto"
 )
 

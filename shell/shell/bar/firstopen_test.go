@@ -9,9 +9,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wallclock"
-	"github.com/stubbedev/lys/ui/widget"
-
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // firstOpenBudgets are what each dropdown's first open may cost, from

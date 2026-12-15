@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stubbedev/lys/lib/glibclocale"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
+	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 

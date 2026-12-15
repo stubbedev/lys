@@ -7,9 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/lib/glibclocale"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 const clockTimeLayout = "15:04"

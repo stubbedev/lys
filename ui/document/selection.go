@@ -5,7 +5,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/ui/widget"
 )
 

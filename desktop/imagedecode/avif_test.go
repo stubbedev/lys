@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // An AVIF picture libheif wrote decodes from a file and from bytes, its

@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
 	"github.com/stubbedev/lys/shell/service/launcher"

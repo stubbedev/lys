@@ -12,10 +12,10 @@ import (
 	"math"
 	"slices"
 
-	"github.com/stubbedev/lys/lib/fourcc"
-	"github.com/stubbedev/lys/lib/memfd"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/memfd"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	sld "github.com/stubbedev/lys/wm/internal/protocol/server/linuxdmabuf"

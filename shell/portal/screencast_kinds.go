@@ -5,7 +5,6 @@ import (
 	"image"
 
 	"github.com/stubbedev/lys/lib/capture"
-
 	"github.com/stubbedev/lys/shell/service/screenshare"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )

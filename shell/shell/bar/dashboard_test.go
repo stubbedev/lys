@@ -14,9 +14,8 @@ import (
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/useraccount"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/shell/powermenu"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestParseOSRelease(t *testing.T) {

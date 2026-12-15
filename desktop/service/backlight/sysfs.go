@@ -8,12 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/logind"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/lib/udevmonitor"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/lib/logind"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
 // watching is what a Sysfs watches beside inotify: listen opens the

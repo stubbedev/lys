@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/sockdir"
-
 	"github.com/stubbedev/lys/login/greeterconfig"
 )
 

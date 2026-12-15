@@ -8,12 +8,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xkb"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/mail/compose"
 	"github.com/stubbedev/lys/mail/internal/client/clientbus"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 func incoming(t *testing.T, name, media string, data []byte) clientbus.Incoming {

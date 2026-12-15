@@ -65,6 +65,8 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/mcp)
+        - localmodule
   exclusions:
     generated: lax
+    paths:
+      - third_party/

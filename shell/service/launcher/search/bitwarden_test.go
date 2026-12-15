@@ -17,9 +17,9 @@ import (
 // fakeVault is an open vault whose codes expire at expires; an item it
 // does not list is gone, and a protected one opens with "master".
 type fakeVault struct {
-	items   []vault.Item
-	err     error
-	expires time.Time
+	items        []vault.Item
+	err          error
+	expires      time.Time
 	reads        []string
 	sends        []vault.NewTextSend
 	fileSends    []vault.NewFileSend

@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/sdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/attend"
 	"github.com/stubbedev/lys/power/internal/autobright"

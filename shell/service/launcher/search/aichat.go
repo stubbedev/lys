@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
-
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 

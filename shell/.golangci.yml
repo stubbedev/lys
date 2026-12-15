@@ -118,9 +118,8 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/stubbedev/lys/shell)
+        - localmodule
   exclusions:
-    # Upstream code carried close to verbatim (LYS_SHELL-PATCHES.md).
-    paths:
-      - third_party/fourier/
     generated: lax
+    paths:
+      - third_party/

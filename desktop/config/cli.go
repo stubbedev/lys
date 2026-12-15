@@ -9,8 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/atomicfile"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 // Helpers behind `lys-shell config`, kept here so the output forms live

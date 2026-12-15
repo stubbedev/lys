@@ -6,9 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/shell/service/focus"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // focusSessions are the Focus sessions as the focus module follows them

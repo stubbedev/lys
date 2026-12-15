@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // indexHang stops a test whose index never builds again; it bounds a

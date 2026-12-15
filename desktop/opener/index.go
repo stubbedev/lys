@@ -12,11 +12,10 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Index is the system's Resolver kept current off the caller's

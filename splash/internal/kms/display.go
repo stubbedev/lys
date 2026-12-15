@@ -12,9 +12,10 @@ import (
 	"slices"
 	"sync"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/udevmonitor"
-	"golang.org/x/sys/unix"
 )
 
 // firmwareDrivers are the platform drivers of the DRM drivers that show the

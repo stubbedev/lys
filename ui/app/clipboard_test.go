@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/ui/internal/clipboard"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
 	"github.com/stubbedev/lys/ui/internal/wlsession"

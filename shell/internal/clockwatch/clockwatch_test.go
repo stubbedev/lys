@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // vmEnv gates the tests that move the system clock and suspend the

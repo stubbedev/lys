@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	kdrm "github.com/stubbedev/lys/lib/drm"
-	"github.com/stubbedev/lys/lib/fourcc"
 	"golang.org/x/sys/unix"
 
+	kdrm "github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/render/soft"

@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs/vfstest"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/waittest"
-
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 )
 

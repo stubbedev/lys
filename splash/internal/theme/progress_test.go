@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/tokens"
-
 	"github.com/stubbedev/lys/splash/internal/protocol"
 )
 

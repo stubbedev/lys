@@ -12,12 +12,13 @@ import (
 	"strconv"
 	"time"
 
+	_ "modernc.org/sqlite" // the pure-Go sqlite driver
+
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
-	_ "modernc.org/sqlite" // the pure-Go sqlite driver
 )
 
 // deleteBatch is the most rows one retention or expiry DELETE removes,

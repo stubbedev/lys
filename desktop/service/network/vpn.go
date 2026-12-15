@@ -11,15 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
-
-	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/service/network/secrets"
 )
 
 // This file is VPN state and control with NetworkManager as the single

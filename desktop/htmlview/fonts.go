@@ -5,10 +5,10 @@ import (
 	"log"
 	"sync"
 
-	"github.com/stubbedev/lys/ui/fontfiles"
 	"recursiveai.org/go/onerender"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/ui/fontfiles"
 )
 
 // FontFiles hands out installed font files: by family, the face for a

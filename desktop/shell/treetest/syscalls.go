@@ -16,8 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // syscallsChild names the test a child of this binary runs traced.

@@ -7,11 +7,10 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/files/internal/locale"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
-
-	"github.com/stubbedev/lys/files/internal/locale"
 )
 
 // statusText is the status line of the tab showing.

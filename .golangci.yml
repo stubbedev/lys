@@ -1,0 +1,23 @@
+version: "2"
+
+run:
+  allow-parallel-runners: true
+  relative-path-mode: cfg
+
+linters:
+  default: standard
+
+formatters:
+  enable:
+    - gofumpt
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+  exclusions:
+    generated: lax
+    paths:
+      - third_party/

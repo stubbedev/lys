@@ -14,12 +14,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	uidoc "github.com/stubbedev/lys/ui/document"
-
-	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/imagedecode"
 )
 
 // Memory is a picture held in memory rather than in a file, as a copied

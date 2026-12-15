@@ -5,10 +5,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
+	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 type fakeWindow struct{ closed bool }

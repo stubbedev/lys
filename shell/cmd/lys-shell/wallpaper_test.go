@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/lib/dbustest"
-
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 

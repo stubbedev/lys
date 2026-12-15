@@ -13,12 +13,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/mailheader"
-	"github.com/stubbedev/lys/lib/mailpart"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/encoding/htmlindex"
 
+	"github.com/stubbedev/lys/lib/mailheader"
+	"github.com/stubbedev/lys/lib/mailpart"
 	"github.com/stubbedev/lys/mail/envelope"
 )
 

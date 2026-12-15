@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 func TestLoadFileAppliesStylingSection(t *testing.T) {

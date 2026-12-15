@@ -12,8 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/intconv"
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // DDC/CI over i2c-dev with raw VCP get/set. External

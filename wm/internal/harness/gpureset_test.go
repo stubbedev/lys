@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
-
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"

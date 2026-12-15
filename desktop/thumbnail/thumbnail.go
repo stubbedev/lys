@@ -20,10 +20,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/gpu"
-	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/memory-go"
 	"golang.org/x/image/draw"
 
@@ -31,6 +27,10 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/offheap"
+	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // maxSourceBytes skips raster images too large to decode for a

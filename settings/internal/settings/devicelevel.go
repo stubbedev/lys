@@ -6,10 +6,9 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/cava"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 // deviceLevel is the live level of an audio device: the Sound page's meter,

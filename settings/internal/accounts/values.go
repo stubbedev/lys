@@ -11,8 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/shacrypt"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/stubbedev/lys/lib/shacrypt"
 )
 
 // MaxLogin is the longest login name every system takes.

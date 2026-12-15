@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/sounds/soundpolicy"
 	"github.com/stubbedev/lys/lib/pulse/native"
-
 	"github.com/stubbedev/lys/shell/service/notifications"
 )
 

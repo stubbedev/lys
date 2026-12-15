@@ -7,12 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/desktop/htmlview"
-	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 )
 
 var (

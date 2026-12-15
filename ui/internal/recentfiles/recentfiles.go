@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
 

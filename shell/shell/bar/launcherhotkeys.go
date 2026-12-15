@@ -4,10 +4,9 @@ import (
 	"log"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/shellipc"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // launcherHotkeys keeps a global shortcut registered for each row of

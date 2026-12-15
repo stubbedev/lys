@@ -14,7 +14,6 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/service/idle/idlepolicy"
-
 	"github.com/stubbedev/lys/power/internal/facecam"
 	"github.com/stubbedev/lys/power/internal/presence"
 )

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
-
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/widget"
 )

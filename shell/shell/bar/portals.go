@@ -20,8 +20,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/ipp"
 	"github.com/stubbedev/lys/shell/service/dnssd"
@@ -32,6 +30,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/portaldialogs/dialoghost"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 // userPlaces are the file chooser's favorite places in home, logging a

@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
-
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -35,7 +34,7 @@ type FilesConfig struct {
 	// Previews asks for the side pane.
 	Previews bool
 	// Send sends a file by mail; nil offers no Send by Mail.
-	Send SendByMail
+	Send     SendByMail
 	SendFile FileSend
 	// Ops moves, copies, trashes and compresses the files of the buffer;
 	// nil offers none of them.

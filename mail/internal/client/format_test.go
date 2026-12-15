@@ -5,12 +5,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/richtext"
-
-	"github.com/stubbedev/lys/mail/internal/client/locale"
-	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 // writeTo starts a new message to Grace holding text, the signature

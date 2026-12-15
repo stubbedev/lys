@@ -1,9 +1,8 @@
 package settings
 
 import (
-	"github.com/stubbedev/lys/ui/widget"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // modeToggle switches an editor between two views of one value, its

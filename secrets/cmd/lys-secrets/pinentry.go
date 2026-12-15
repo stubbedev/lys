@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"golang.org/x/sys/unix"
 
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/internal/pinentry"
 	"github.com/stubbedev/lys/secrets/internal/prompt"

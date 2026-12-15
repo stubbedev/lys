@@ -5,9 +5,8 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/shell/lockview"
-	"github.com/stubbedev/lys/ui/app"
-
 	"github.com/stubbedev/lys/login/internal/layouts"
+	"github.com/stubbedev/lys/ui/app"
 )
 
 type LayoutDeps struct {

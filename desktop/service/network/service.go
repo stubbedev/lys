@@ -7,10 +7,9 @@ import (
 	"log"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
-
-	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 )
 
 // Service is the network service beyond the bar's status read:

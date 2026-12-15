@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/logind"
-
 	"github.com/stubbedev/lys/wm/internal/fdmsg"
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
