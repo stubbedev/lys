@@ -1330,27 +1330,3 @@ func TestAFailedUpgradeShowsOnScreenOnlyWhenAskedUntilTheSessionRunsTheBinary(t 
 	}
 	waittest.Until(t, shows(top, false), "the notice to go once the session runs the binary asked for")
 }
-
-func TestAnXwaylandRefusesTheUpgradeNamingEachClientWithAWindow(t *testing.T) {
-	if why := x11Refusal(nil, nil); why != "" {
-		t.Fatalf("no X11 client with a window: refusal %q, want none", why)
-	}
-	starting := errors.New("xwayland: Xwayland on :0 (pid 9) is starting, so the X11 clients it serves are not known yet")
-	if why := x11Refusal(nil, starting); !strings.HasPrefix(why, starting.Error()) || !strings.Contains(why, "--drop-x11") {
-		t.Fatalf("a starting Xwayland: refusal %q, want one that says why and offers --drop-x11", why)
-	}
-	one := []xwayland.Client{{Pid: 42, Window: true, Class: xwayland.Class{Instance: "xterm", Class: "XTerm"}}}
-	if why := x11Refusal(one, nil); !strings.HasPrefix(why, "the X11 client XTerm (pid 42) with a window is connected and cannot be kept; quit it") || !strings.Contains(why, "--drop-x11") {
-		t.Fatalf("one client with a window: refusal %q, want it named", why)
-	}
-	all := []xwayland.Client{
-		{Pid: 42, Window: true, Class: xwayland.Class{Instance: "xterm", Class: "XTerm"}},
-		{Window: true, Title: "editor"},
-		{Pid: 7, Window: true},
-		{Window: true},
-	}
-	want := `the X11 clients XTerm (pid 42) with a window, "editor" with a window, of pid 7 with an unnamed window, of unknown pid with an unnamed window are connected and cannot be kept; quit them and repeat, or repeat with --drop-x11`
-	if why := x11Refusal(all, nil); !strings.HasPrefix(why, want) {
-		t.Fatalf("every kind of client: refusal %q, want %q", why, want)
-	}
-}

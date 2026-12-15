@@ -854,7 +854,7 @@ commit to it fails with `EBUSY` (#436).
   connections waiting in the listening sockets stay there for the next
   Xwayland. X-Resource has no events, so lys-wm polls only while Xwayland
   runs. A client's windows are those whose ids carry its resource-id base,
-  which names it by `WM_CLASS` where the upgrade refuses.
+  which names it by `WM_CLASS`.
 - The window manager is an X client (`jezek/xgb`) on the `-wm` socket, or, on
   an Xwayland taken over in an upgrade, on its display socket. X requests
   block while Xwayland makes Wayland roundtrips to lys-wm, so it runs on its
@@ -889,8 +889,8 @@ Bridges:
   The container drops back under every window when the pointer leaves it.
   GTK3 and other XInput2 clients take only real input, which no synthetic
   event can give. Its pixels come from DAMAGE and GetImage. Another tray manager taking the selection gets the icons until it
-  leaves. A docked icon is a window of its client, so it refuses an upgrade
-  that would keep Xwayland: the save-set never hands it to the root.
+  leaves. A docked icon is a window of its client; an upgrade re-embeds it in
+  the new process's tray.
 
 ## IPC
 
@@ -981,7 +981,7 @@ surfaces.
 
 ## Upgrading a running session
 
-`lys-wmctl upgrade [--drop-x11] <path>` moves a session started with
+`lys-wmctl upgrade [--notice] <path>` moves a session started with
 `--holder` to another lys-wm binary, keeping its clients. Without `--holder`
 none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 
@@ -1024,28 +1024,27 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - What cannot be rebuilt is retired with an event any compositor may send
   (popup dismissed, head closed, source cancelled, capture failed). What cannot
   be retired refuses the upgrade up front, naming client and reason: a session
-  lock, a sandbox listener, an exported window, an X11 client with a window or
-  a selection transfer between X11 and Wayland unless `--drop-x11`. An
-  Xwayland no client is connected to is stopped before the session quiesces,
-  the same way the idle check stops it, and only its listening sockets move to
-  the new process. When the session is written out lys-wm checks again: an X
-  client that connected meanwhile started a new Xwayland, and the upgrade is
-  refused rather than lose it.
-- **Xwayland moves when its clients hold no window**: the check that finds
-  them takes a server grab and keeps it, so no X client acts until the old
-  process exits; a failed upgrade releases it. Xwayland's Wayland client is
-  kept like any other, and its pid and a pidfd move with the listening
-  sockets. Xwayland is spawned without a parent-death signal, so it outlives
-  the old process and its spawner, and it still exits when its Wayland
-  connection closes. The new process signals and watches it through the
-  pidfd, leaves it alone if the takeover fails before the commit, and after
-  the commit connects to its display as the new window manager: Xwayland
-  hands that role to whichever client redirects the root. The claim waits
-  behind the old grab. A window an X client maps between the old window
-  manager leaving and the new one claiming lost its `WL_SURFACE_SERIAL`, which
-  Xwayland sends only to a window manager, so the new one lists the root's
-  windows under its own grab, adopts each, and unmaps and maps again those
-  already mapped, which makes Xwayland send a new serial.
+  lock, a sandbox listener or an exported window. An Xwayland no client is
+  connected to is stopped before the session quiesces, the same way the idle
+  check stops it, and only its listening sockets move to the new process. When
+  the session is written out lys-wm checks again: an X client that connected
+  meanwhile started a new Xwayland, and the upgrade is refused rather than lose
+  it.
+- **Xwayland moves with its clients and windows**: the check that finds them
+  takes a server grab and keeps it until the old process exits, so no X client
+  acts while the state is written out; a failed upgrade releases it. Xwayland's
+  Wayland client is kept like any other, and its pid and a pidfd move with the
+  listening sockets. Xwayland is spawned without a parent-death signal, so it
+  outlives the old process and its spawner, and it still exits when its Wayland
+  connection closes. The window manager's state moves with the session: each
+  X11 window's `WL_SURFACE_SERIAL` and surface, its managed or override-redirect
+  role, frame, stacking, transient-for, ICCCM and EWMH properties and last
+  configure, the root properties it owns and its selections and XEmbed icons.
+  Before the commit the new process builds the windows from that state and
+  gives them to the compositor; after the commit it connects to Xwayland's
+  display, redirects the root, checks the carried windows against the root tree
+  under its own grab and adopts any window mapped in the gap. Kept windows are
+  never unmapped, mapped or reconfigured.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs

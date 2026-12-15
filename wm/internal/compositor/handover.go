@@ -13,11 +13,14 @@ import (
 	"github.com/stubbedev/lys/wm/internal/seat"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/wm"
+	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
 type windowPlan struct {
 	Client   int
 	Toplevel uint32
+	X11      bool
+	XWindow  xproto.Window
 	ID       wm.WindowID
 	Urgent   bool
 	Floated  bool
@@ -36,6 +39,8 @@ type HandoverState struct {
 type planKey struct {
 	client   int
 	toplevel uint32
+	x11      bool
+	xwindow  xproto.Window
 }
 
 type adoption struct {
@@ -107,7 +112,6 @@ func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bo
 	if err != nil {
 		return nil, nil, err
 	}
-	layout := c.wm
 	out := &HandoverState{Display: st, Seat: c.seat.HandoverState(), NextWindow: c.nextWindow, Cursor: c.cursor.pixel()}
 	for _, o := range c.outputs {
 		if !c.Powered(o) {
@@ -117,18 +121,16 @@ func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bo
 	for _, w := range c.windows {
 		k, ok := w.top.handedOverAs()
 		if !ok {
-			if layout, err = layout.UnmapWindow(w.id); err != nil {
-				return nil, nil, fmt.Errorf("compositor: leave out the X11 window %d: %w", w.id, err)
-			}
-			continue
+			return nil, nil, fmt.Errorf("compositor: window %d cannot be handed over", w.id)
 		}
 		i, ok := kept[k.client]
 		if !ok {
 			return nil, nil, fmt.Errorf("compositor: window %d belongs to a client that is not kept", w.id)
 		}
-		out.Windows = append(out.Windows, windowPlan{Client: i, Toplevel: k.toplevel, ID: w.id, Urgent: w.urgent, Floated: w.floated})
+		p := windowPlan{Client: i, Toplevel: k.toplevel, X11: k.x11, XWindow: k.xwindow, ID: w.id, Urgent: w.urgent, Floated: w.floated}
+		out.Windows = append(out.Windows, p)
 	}
-	if out.WM, err = layout.Save(); err != nil {
+	if out.WM, err = c.wm.Save(); err != nil {
 		return nil, nil, fmt.Errorf("compositor: save the layout: %w", err)
 	}
 	return out, kept, nil
@@ -138,7 +140,7 @@ func (c *Compositor) AdoptHandover(st *HandoverState, t *handover.FDs) (func() e
 	c.nextWindow = st.NextWindow
 	c.adopting = &adoption{plan: make(map[planKey]windowPlan, len(st.Windows)), windows: st.Windows, wm: st.WM, cursor: st.Cursor, off: st.Off, animations: c.animations, shown: map[*output.Output]bool{}}
 	for _, p := range st.Windows {
-		c.adopting.plan[planKey{p.Client, p.Toplevel}] = p
+		c.adopting.plan[planKey{client: p.Client, toplevel: p.Toplevel, x11: p.X11, xwindow: p.XWindow}] = p
 	}
 	c.animations = anim.Table{}
 	c.parked = false
@@ -160,7 +162,7 @@ func (c *Compositor) plannedWindow(t toplevel) (windowPlan, bool) {
 	if i < 0 {
 		return windowPlan{}, false
 	}
-	p, ok := c.adopting.plan[planKey{i, k.toplevel}]
+	p, ok := c.adopting.plan[planKey{client: i, toplevel: k.toplevel, x11: k.x11, xwindow: k.xwindow}]
 	return p, ok
 }
 

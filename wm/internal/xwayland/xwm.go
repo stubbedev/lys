@@ -210,10 +210,22 @@ type wm struct {
 	incoming        []*incoming
 	outgoing        map[outKey]*outgoing
 	reading         int
+	workArea        image.Rectangle
 }
 
 func (w *Window) Surface() *surface.Surface {
 	return w.surface
+}
+
+func (w *Window) XID() xproto.Window {
+	return w.id
+}
+
+func (w *Window) WaylandClient() *server.Client {
+	if w.wm == nil {
+		return nil
+	}
+	return w.wm.client
 }
 
 func (w *Window) Override() bool {
@@ -302,7 +314,7 @@ func (w *Window) Applied() State {
 }
 
 func (w *Window) Apply(s State) error {
-	if s == w.applied {
+	if s == w.applied || w.wm.x == nil {
 		return nil
 	}
 	prev := w.applied
@@ -342,6 +354,9 @@ func (w *Window) Apply(s State) error {
 }
 
 func (w *Window) requestSync() error {
+	if w.wm.x == nil {
+		return nil
+	}
 	counter := w.props.syncCounter
 	if counter == 0 || !w.has(w.props.protocols, atomNetWMSyncRequest) {
 		w.syncWanted = 0
@@ -424,7 +439,7 @@ func (m *wm) protocol(win xproto.Window, name atom, timestamp, detail uint32) {
 }
 
 func (w *Window) Ping(timeout time.Duration) error {
-	if w.ping != 0 || !w.has(w.props.protocols, atomNetWMPing) {
+	if w.ping != 0 || !w.has(w.props.protocols, atomNetWMPing) || w.wm.x == nil {
 		return nil
 	}
 	if w.timer == nil {
@@ -504,6 +519,7 @@ func (m *wm) changeWindows(win xproto.Window, prop atom, list []xproto.Window) {
 }
 
 func (m *wm) setWorkArea(r image.Rectangle) {
+	m.workArea = r
 	if r.Empty() {
 		xproto.DeleteProperty(m.x, m.root, m.atoms[atomNetWorkarea])
 		return

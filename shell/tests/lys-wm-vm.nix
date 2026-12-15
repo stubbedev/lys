@@ -924,35 +924,25 @@ in
 
         dispatch("exec ${pkgs.xterm}/bin/xterm")
         wait("the X11 window to open", lambda: any("xterm" in w["app_id"].lower() for w in windows()), tries=60)
+        with_xterm = layout()
         [xterm] = [w["pid"] for w in windows() if "xterm" in w["app_id"].lower()]
         code, out = machine.execute(switch.format("lys-shell") + " 2>&1")
         print(out)
         if code != 0:
-            raise Exception(f"the switch with a refused upgrade failed with status {code}")
+            raise Exception(f"the switch with an X11 window open failed with status {code}")
         if upgrade_unit() != "active":
-            raise Exception(f"the upgrade unit is {upgrade_unit()} after a refused upgrade")
-        def refusal():
-            return machine.succeed("journalctl -b -o cat --no-pager -t lys-wmctl")
-        named = f"refused, nothing changed: the X11 client XTerm (pid {xterm}) with a window is connected and cannot be kept; quit it and repeat, or repeat with --drop-x11"
-        try:
-            wait("lys-wmctl's journal to name the X11 window that refused the handover", lambda: named in refusal(), tries=30)
-        except Exception as e:
-            raise Exception(f"{e}:\n{refusal()}") from e
-        agree("${nextWM}", "${nextShell}", "the refused switch back", False)
+            raise Exception(f"the upgrade unit is {upgrade_unit()} after the switch with an X11 window")
+        agree("${packages.lys-wm}", "${packages.lys-shell}", "the switch back with an X11 window open", True)
         machine.succeed(f"kill -0 {xterm}")
-        wait("the notice of the refused upgrade", notice_shown, tries=30)
-        shot("20-refused-upgrade-notice")
+        if layout() != with_xterm:
+            raise Exception(f"the switch with an X11 window open changed the windows: {layout()}, were {with_xterm}")
+        if notice_shown():
+            raise Exception("a notice shows after the switch with an X11 window")
+        shot("20-switched-back-with-xterm")
         machine.succeed(f"kill {xterm}")
         wait("the X11 window to close", lambda: layout() == before, tries=30)
-
-        run("systemctl --user stop lys-wm-upgrade.service")
-        run("timeout 60 systemctl --user start lys-wm-session.target")
-        agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it", True)
-        machine.fail("pgrep -x -u ${user} Xwayland")
-        survived(before, "the retried upgrade")
-        if upgrade_unit() != "active":
-            raise Exception(f"the upgrade unit is {upgrade_unit()} after the retried handover")
-        wait("the notice to go with the compositor that showed it", lambda: not notice_shown(), tries=30)
+        machine.wait_until_fails("pgrep -x -u ${user} Xwayland", timeout=45)
+        survived(before, "the switch back with an X11 window")
         shot("21-switched-back")
 
     finally:

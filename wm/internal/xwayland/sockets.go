@@ -237,6 +237,7 @@ type HandoverState struct {
 	Path     string
 	FDs      [2]int
 	Process  *ProcessState
+	WM       *WMState
 }
 
 type ProcessState struct {
@@ -260,6 +261,9 @@ func (s *Server) HandoverState(t *handover.FDs, kept map[*server.Client]int) (Ha
 		return HandoverState{}, fmt.Errorf("xwayland: keep Xwayland on %s: %w", s.Display(), err)
 	}
 	st.Process = &ProcessState{Pid: p.child.Pid, PidFD: t.AddOwned([]int{pidfd})[0], Client: client}
+	if p.wm != nil {
+		st.WM = p.wm.handoverState()
+	}
 	return st, nil
 }
 
@@ -288,6 +292,7 @@ func Adopt(l *loop.Loop, d *server.Display, opts Options, st HandoverState, t *h
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
+	s.handover = st.WM
 	s.watchExit(&process{child: spawn.Adopt(st.Process.Pid, pidfd), restored: st.Process.Client, notify: -1, up: true, inherited: true})
 	return s, nil
 }

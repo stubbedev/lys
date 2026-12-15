@@ -31,7 +31,6 @@ type Request struct {
 	Window   wm.WindowID `json:"window,omitempty"`
 	Size     int         `json:"size,omitempty"`
 	Binary   string      `json:"binary,omitempty"`
-	DropX11  bool        `json:"drop_x11,omitempty"`
 	Notice   bool        `json:"notice,omitempty"`
 	Name     string      `json:"name,omitempty"`
 	Mode     *wmipc.Mode `json:"mode,omitempty"`
@@ -52,9 +51,8 @@ type CreatedOutput struct {
 }
 
 type UpgradeRequest struct {
-	Binary  string
-	DropX11 bool
-	Notice  bool
+	Binary string
+	Notice bool
 }
 
 type UpgradeResult struct {
@@ -138,7 +136,7 @@ var requestKinds = []requestKind{
 		return ConfigProblems{Rejected: s.ConfigProblems.Rejected, Messages: nonNil(s.ConfigProblems.Messages)}
 	}),
 	{wmipc.KindUpgrade, func(raw Request) (request, error) {
-		return upgradeRequest{Binary: raw.Binary, DropX11: raw.DropX11, Notice: raw.Notice}, nil
+		return upgradeRequest{Binary: raw.Binary, Notice: raw.Notice}, nil
 	}},
 	{wmipc.KindCreateOutput, parseCreateOutput},
 	{wmipc.KindRemoveOutput, parseRemoveOutput},
@@ -178,8 +176,8 @@ func parseRequest(line []byte) (request, error) {
 	if (raw.Request == wmipc.KindUpgrade) != (raw.Binary != "") {
 		return nil, fmt.Errorf("%w: only upgrade takes a binary, and it needs one", ErrBadRequest)
 	}
-	if raw.Request != wmipc.KindUpgrade && (raw.DropX11 || raw.Notice) {
-		return nil, fmt.Errorf("%w: only upgrade takes drop_x11 and notice", ErrBadRequest)
+	if raw.Request != wmipc.KindUpgrade && raw.Notice {
+		return nil, fmt.Errorf("%w: only upgrade takes notice", ErrBadRequest)
 	}
 	if raw.Request != wmipc.KindCreateOutput && raw.Request != wmipc.KindRemoveOutput && (raw.Name != "" || raw.Mode != nil || raw.Scale != 0) {
 		return nil, fmt.Errorf("%w: only createoutput and removeoutput take a name, and only createoutput a mode and a scale", ErrBadRequest)

@@ -67,10 +67,8 @@ func TestUpgradeArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for args, want := range map[string]ipc.Request{
-		"upgrade ":                     {Request: wmipc.KindUpgrade, Binary: binary},
-		"upgrade --drop-x11 ":          {Request: wmipc.KindUpgrade, Binary: binary, DropX11: true},
-		"upgrade --notice ":            {Request: wmipc.KindUpgrade, Binary: binary, Notice: true},
-		"upgrade --notice --drop-x11 ": {Request: wmipc.KindUpgrade, Binary: binary, DropX11: true, Notice: true},
+		"upgrade ":          {Request: wmipc.KindUpgrade, Binary: binary},
+		"upgrade --notice ": {Request: wmipc.KindUpgrade, Binary: binary, Notice: true},
 	} {
 		if got, err := parseArgs(strings.Fields(args + binary)); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: %+v, %v; want %+v", args, got, err, want)

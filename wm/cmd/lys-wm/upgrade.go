@@ -75,7 +75,8 @@ type upgrader struct {
 	held    []*os.File
 	running bool
 	spawned bool
-	dropX11 bool
+	x11Wait bool
+	x11Err  error
 }
 
 func preflight(spawner *spawn.Spawner, binary, configPath, runtime string) (preflightInfo, error) {
@@ -135,11 +136,14 @@ func (u *upgrader) blockers(x11 string) error {
 }
 
 func (u *upgrader) prepareX11(then func(x11 string) error) error {
-	if u.dropX11 || u.xw == nil {
+	if u.xw == nil {
 		return then("")
 	}
-	return u.xw.PrepareHandover(func(blocking []xwayland.Client, err error) error {
-		return then(x11Refusal(blocking, err))
+	return u.xw.PrepareHandover(func(_ []xwayland.Client, err error) error {
+		if err != nil {
+			return then(err.Error())
+		}
+		return then("")
 	})
 }
 
@@ -148,46 +152,6 @@ func (u *upgrader) releaseX11() error {
 		return nil
 	}
 	return u.xw.HandoverFailed()
-}
-
-func x11Refusal(clients []xwayland.Client, err error) string {
-	const flag = "repeat with --drop-x11, which ends Xwayland and every X11 client"
-	if err != nil {
-		return err.Error() + "; repeat in a moment, or " + flag
-	}
-	if len(clients) == 0 {
-		return ""
-	}
-	names := make([]string, len(clients))
-	for i, c := range clients {
-		names[i] = describeX11(c)
-	}
-	what := "the X11 client " + names[0] + " is connected and cannot be kept; quit it"
-	if len(names) > 1 {
-		what = "the X11 clients " + strings.Join(names, ", ") + " are connected and cannot be kept; quit them"
-	}
-	return what + " and repeat, or " + flag
-}
-
-func describeX11(c xwayland.Client) string {
-	pid := "of unknown pid"
-	if c.Pid > 0 {
-		pid = "of pid " + strconv.Itoa(int(c.Pid))
-	}
-	name := c.Class.Class
-	if name == "" {
-		name = c.Class.Instance
-	}
-	if name == "" && c.Title != "" {
-		name = strconv.Quote(c.Title)
-	}
-	switch {
-	case name == "":
-		return pid + " with an unnamed window"
-	case c.Pid > 0:
-		return name + " (pid " + strconv.Itoa(int(c.Pid)) + ") with a window"
-	}
-	return name + " with a window"
 }
 
 func (u *upgrader) skipClient(c *server.Client) bool {
@@ -221,7 +185,7 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 		done(ipc.UpgradeResult{}, errors.New("an upgrade is already running"))
 		return
 	}
-	u.running, u.dropX11 = true, req.DropX11
+	u.running = true
 	finish := func(err error) {
 		u.running = false
 		done(ipc.UpgradeResult{}, errors.Join(err, u.releaseX11()))
@@ -327,7 +291,38 @@ func (u *upgrader) quiesce(binary string, conn *os.File, finish func(error)) {
 			resume(fmt.Errorf("stop for the handover: %w", parkErr))
 			return timer.Remove()
 		}
+		if why == "" && u.xw != nil {
+			switch {
+			case u.xw.Unprepared():
+				if !u.x11Wait && u.x11Err == nil {
+					u.x11Wait = true
+					if err := u.xw.PrepareHandover(func(_ []xwayland.Client, err error) error {
+						u.x11Wait = false
+						u.x11Err = err
+						return nil
+					}); err != nil {
+						u.x11Wait = false
+						u.x11Err = err
+					}
+				}
+				if u.x11Err != nil {
+					why = u.x11Err.Error()
+				} else {
+					why = "Xwayland started again while the upgrade was under way"
+				}
+			case u.x11Err != nil:
+				why = u.x11Err.Error()
+			default:
+				why = u.xw.Busy()
+			}
+		}
 		if why == "" {
+			if u.xw != nil {
+				if err := u.xw.GrabForHandover(); err != nil {
+					resume(fmt.Errorf("stop for the handover: %w", err))
+					return timer.Remove()
+				}
+			}
 			if err := timer.Remove(); err != nil {
 				return err
 			}
@@ -377,8 +372,8 @@ func quiet(comp quiescent, devices []displayDevice) (string, error) {
 }
 
 func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error) {
-	if !u.dropX11 && u.xw != nil && u.xw.Unprepared() {
-		return nil, fmt.Errorf("%w: an X11 client started Xwayland again while the upgrade was under way; repeat to have it named", errRefused)
+	if u.xw != nil && u.xw.Unprepared() {
+		return nil, fmt.Errorf("%w: an X11 client started Xwayland again while the upgrade was under way; repeat the upgrade", errRefused)
 	}
 	cs, kept, err := u.comp.HandoverState(t, u.skipClient)
 	if err != nil {
@@ -697,6 +692,11 @@ func (a *adopted) begin() error {
 		return err
 	}
 	a.release = release
+	if a.xw != nil {
+		if err := a.xw.RestoreHandover(); err != nil {
+			return err
+		}
+	}
 	if a.reply, err = a.a.file(a.a.state.Reply, "upgrade-reply"); err != nil {
 		return err
 	}

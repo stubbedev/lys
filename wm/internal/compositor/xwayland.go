@@ -36,8 +36,8 @@ func (xToplevel) wraps(*shell.Toplevel) bool {
 	return false
 }
 
-func (xToplevel) handedOverAs() (handoverKey, bool) {
-	return handoverKey{}, false
+func (t xToplevel) handedOverAs() (handoverKey, bool) {
+	return handoverKey{client: t.WaylandClient(), x11: true, xwindow: t.XID()}, true
 }
 
 func (xToplevel) awaitingMap() bool {

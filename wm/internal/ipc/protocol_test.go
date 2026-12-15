@@ -28,7 +28,7 @@ func TestParseRequest(t *testing.T) {
 		`{"request":"watch","snapshot":true}`:     watchRequest{snapshot: true},
 		`{"request":"createoutput","mode":{"width":800,"height":600,"refresh_mhz":30000}}`: createOutputRequest{spec: OutputSpec{Size: image.Pt(800, 600), RefreshMHz: 30000}},
 		`{"request":"removeoutput","name":"VIRT-2"}`:                                       removeOutputRequest{name: "VIRT-2"},
-		`{"request":"upgrade","binary":"/run/lys-wm","drop_x11":true,"notice":true}`:       upgradeRequest{Binary: "/run/lys-wm", DropX11: true, Notice: true},
+		`{"request":"upgrade","binary":"/run/lys-wm","notice":true}`:                       upgradeRequest{Binary: "/run/lys-wm", Notice: true},
 	} {
 		if r, err := parseRequest([]byte(text)); err != nil || r != want {
 			t.Fatalf("%s parsed to %+v, %v; want %+v", text, r, err, want)
@@ -58,8 +58,7 @@ func TestParseRequest(t *testing.T) {
 		`{"request":"outputs","name":"VIRT-1"}`:                                                       "only createoutput and removeoutput take a name",
 		`{"request":"outputs","mode":{"width":1,"height":1,"refresh_mhz":1}}`:                         "only createoutput and removeoutput take a name",
 		`{"request":"upgrade","notice":true}`:                                                         "only upgrade takes a binary",
-		`{"request":"windows","notice":true}`:                                                         "only upgrade takes drop_x11 and notice",
-		`{"request":"windows","drop_x11":true}`:                                                       "only upgrade takes drop_x11 and notice",
+		`{"request":"windows","notice":true}`:                                                         "only upgrade takes notice",
 		`{"request":"binary","binary":"/run/lys-wm"}`:                                                 "only upgrade takes a binary",
 		`not json`: "invalid character",
 	} {

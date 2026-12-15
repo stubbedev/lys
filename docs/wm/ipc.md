@@ -13,7 +13,7 @@ then the only socket in `$XDG_RUNTIME_DIR/lys-wm`.
 | `dispatch <action> [args...]` | Run an [action](./actions) |
 | `batch <action>...` | Run each argument as an action, in order, as one [batch](#batches) |
 | `reload` | Same as `dispatch reload`; prints what the config did not apply as warnings |
-| `upgrade [--drop-x11] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
+| `upgrade [--notice] <path>` | Move the session to another lys-wm binary; see [Upgrading in place](./guide/upgrade) |
 | `outputs`, `workspaces`, `windows`, `activewindow`, `submap`, `layout`, `keyboardlayouts`, `locks`, `reducedmotion`, `overview`, `scratchpads`, `configproblems`, `layers`, `devices`, `binds`, `casttarget`, `flips`, `binary`, `workspacelayouts`, `version` | Print that [query](#results) as JSON |
 | `pickwindow` | Wait for a click and print the window's ID, or `null`; Escape cancels |
 | `watch [--snapshot]` | Print [events](#events) as JSON lines until lys-wm exits |
@@ -40,7 +40,7 @@ response line, and the server closes the connection (except `watch` and
 | --- | --- |
 | `dispatch` | `action` (a string) or `actions` (a list), exactly one |
 | `icon` | `window` (ID), `size` (pixels, above 0) |
-| `upgrade` | `binary` (absolute path), optional `drop_x11` and `notice` |
+| `upgrade` | `binary` (absolute path), optional `notice` |
 | `createoutput` | `mode` (`width`, `height`, `refresh_mhz`), optional `name`, `scale` |
 | `removeoutput` | `name` |
 | `setworkspacelayout` | `workspace_layout`; see [Workspace layouts](#workspace-layouts) |

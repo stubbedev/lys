@@ -57,16 +57,18 @@ type Options struct {
 }
 
 type Server struct {
-	loop    *loop.Loop
-	display *server.Display
-	opts    Options
-	socks   *sockets
-	watch   []*loop.Source
-	shell   *Shell
-	idle    *loop.Timer
-	proc    *process
-	ending  *process
-	closed  bool
+	loop      *loop.Loop
+	display   *server.Display
+	opts      Options
+	socks     *sockets
+	watch     []*loop.Source
+	shell     *Shell
+	idle      *loop.Timer
+	proc      *process
+	ending    *process
+	closed    bool
+	handover  *WMState
+	restoring *wm
 }
 
 type process struct {
@@ -168,29 +170,51 @@ func (s *Server) PrepareHandover(done func(blocking []Client, err error) error) 
 	case p == nil:
 		return done(nil, nil)
 	case p.wm == nil:
-		return done(nil, fmt.Errorf("xwayland: Xwayland on %s (pid %d) is starting, so the X11 clients it serves are not known yet", s.Display(), p.child.Pid))
+		p.kept = true
+		return errors.Join(s.idle.Disarm(), done(nil, nil))
 	}
 	s.grab(p)
 	s.query(p, func(clients []Client, err error) error {
 		if s.proc != p || p.stopping {
 			return s.PrepareHandover(done)
 		}
-		if err == nil && len(clients) == 0 {
+		if err != nil {
+			return errors.Join(s.ungrab(p), done(nil, err))
+		}
+		if len(clients) == 0 {
 			if err := s.stop(p); err != nil {
 				return errors.Join(err, done(nil, err))
 			}
 			return s.PrepareHandover(done)
 		}
-		if err == nil {
-			err = p.wm.busy()
-		}
-		blocking := slices.DeleteFunc(clients, func(c Client) bool { return !c.Window })
-		if err != nil || len(blocking) > 0 {
-			return errors.Join(s.ungrab(p), done(blocking, err))
-		}
 		p.kept = true
-		return errors.Join(s.idle.Disarm(), done(nil, nil))
+		return errors.Join(s.ungrab(p), s.idle.Disarm(), done(nil, nil))
 	})
+	return nil
+}
+
+func (s *Server) Busy() string {
+	p := s.proc
+	if p == nil || !p.kept {
+		return ""
+	}
+	if p.wm == nil {
+		return fmt.Sprintf("Xwayland on %s is still starting", s.Display())
+	}
+	if err := p.wm.busy(); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func (s *Server) GrabForHandover() error {
+	p := s.proc
+	if p == nil || !p.kept || p.wm == nil {
+		return nil
+	}
+	if p.grabs == 0 {
+		s.grab(p)
+	}
 	return nil
 }
 
@@ -200,7 +224,11 @@ func (s *Server) HandoverFailed() error {
 		return nil
 	}
 	p.kept = false
-	return errors.Join(s.ungrab(p), s.idle.Arm(s.opts.IdleGrace))
+	var err error
+	if p.grabs > 0 {
+		err = s.ungrab(p)
+	}
+	return errors.Join(err, s.idle.Arm(s.opts.IdleGrace))
 }
 
 func (s *Server) Unprepared() bool {
@@ -492,15 +520,6 @@ func (s *Server) takeOver(p *process) {
 	if c == nil {
 		return
 	}
-	if err := c.adoptWindows(); err != nil {
-		s.loop.Hand("a failed take-over of Xwayland's windows", func() error {
-			if s.proc != p {
-				return nil
-			}
-			return s.killFor(p, err)
-		})
-		return
-	}
 	s.serveWM(p, c)
 }
 
@@ -636,10 +655,28 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 			c.x.Close()
 			return nil
 		}
-		m := &wm{
-			x: c.x, root: c.root, rootVisual: c.visual, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
-			windowEvents: s.opts.Listener, selectionEvents: s.opts.Listener, drags: s.opts.Listener, trayTaps: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
-			report: s.report, post: c.post, tray: newTray(s.opts.Tray, c.tray), transfer: s.opts.TransferTimeout,
+		st := s.handover
+		m := s.restoring
+		restored := m != nil
+		if m == nil {
+			m = &wm{
+				x: c.x, root: c.root, rootVisual: c.visual, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
+				windowEvents: s.opts.Listener, selectionEvents: s.opts.Listener, drags: s.opts.Listener, trayTaps: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
+				report: s.report, post: c.post, tray: newTray(s.opts.Tray, c.tray), transfer: s.opts.TransferTimeout,
+			}
+		} else {
+			s.restoring = nil
+			if err := m.restoreState(st, c, s.opts.Tray); err != nil {
+				c.x.Close()
+				return err
+			}
+			m.client = s.clientOf(p)
+			m.loop = s.loop
+			m.shell = s.shell
+			m.windowEvents, m.selectionEvents, m.drags, m.trayTaps = s.opts.Listener, s.opts.Listener, s.opts.Listener, s.opts.Listener
+			m.transfer = s.opts.TransferTimeout
+			m.outgoing = map[outKey]*outgoing{}
+			m.focused = 0
 		}
 		var err error
 		if m.stall, err = s.loop.AddTimer(m.stalled); err != nil {
@@ -649,14 +686,28 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 			return errors.Join(err, m.stall.Remove())
 		}
 		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
-			m.selections[k] = &selection{kind: k, atom: c.atoms[[]atom{atomClipboard, atomPrimary}[k]]}
+			if m.selections[k] == nil {
+				m.selections[k] = &selection{kind: k, atom: c.atoms[[]atom{atomClipboard, atomPrimary}[k]]}
+			}
 		}
-		m.dndSel = &selection{atom: c.atoms[atomXdndSelection]}
+		if m.dndSel == nil {
+			m.dndSel = &selection{atom: c.atoms[atomXdndSelection]}
+		}
 		p.wm = m
-		m.setWorkArea(s.opts.Listener.WorkArea())
 		errs := []error{s.idle.Arm(s.opts.IdleGrace)}
-		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
-			errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
+		if restored {
+			errs = append(errs, c.restoreWindows(m.windows), c.adoptMissing(m), m.restoreRoot(st), m.restoreSelections(st), m.restoreTray(st))
+		} else {
+			m.setWorkArea(s.opts.Listener.WorkArea())
+		}
+		if !restored || st == nil {
+			for _, k := range []data.Kind{data.Clipboard, data.Primary} {
+				errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
+			}
+		} else {
+			for _, k := range []data.Kind{data.Clipboard, data.Primary} {
+				errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
+			}
 		}
 		return errors.Join(errs...)
 	})

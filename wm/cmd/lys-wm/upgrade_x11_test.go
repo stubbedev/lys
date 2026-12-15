@@ -1,9 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"image"
 	"maps"
 	"net"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,6 +14,9 @@ import (
 
 	"github.com/stubbedev/lys/lib/waittest"
 
+	"github.com/stubbedev/lys/lib/wmipc"
+
+	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
@@ -53,7 +57,7 @@ func (s *running) xDial() *xsession {
 	}
 	s.t.Cleanup(x.Close)
 	c := &xsession{t: s.t, x: x, root: xproto.Setup(x).DefaultScreen(x).Root, atoms: map[string]xproto.Atom{}}
-	for _, name := range []string{"_NET_SUPPORTING_WM_CHECK", "WM_CLASS", "WM_NAME"} {
+	for _, name := range []string{"_NET_SUPPORTING_WM_CHECK", "WM_CLASS", "WM_NAME", "WM_TRANSIENT_FOR"} {
 		r, err := xproto.InternAtom(x, false, uint16(len(name)), name).Reply()
 		if err != nil {
 			s.t.Fatal(err)
@@ -107,6 +111,96 @@ func (c *xsession) roundtrip() {
 	if _, err := xproto.GetInputFocus(c.x).Reply(); err != nil {
 		c.t.Fatalf("a round trip to Xwayland: %v", err)
 	}
+}
+
+func (c *xsession) watch(win xproto.Window) {
+	c.t.Helper()
+	if err := xproto.ChangeWindowAttributesChecked(c.x, win, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify}).Check(); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func (c *xsession) drain() []xgb.Event {
+	c.t.Helper()
+	c.roundtrip()
+	var out []xgb.Event
+	for {
+		ev, err := c.x.PollForEvent()
+		if ev == nil && err == nil {
+			return out
+		}
+		if ev != nil {
+			out = append(out, ev)
+		}
+	}
+}
+
+func structural(ev xgb.Event, win xproto.Window) string {
+	switch e := ev.(type) {
+	case xproto.MapNotifyEvent:
+		if e.Window == win {
+			return "MapNotify"
+		}
+	case xproto.UnmapNotifyEvent:
+		if e.Window == win {
+			return "UnmapNotify"
+		}
+	case xproto.ConfigureNotifyEvent:
+		if e.Window == win {
+			return fmt.Sprintf("ConfigureNotify %dx%d+%d+%d", e.Width, e.Height, e.X, e.Y)
+		}
+	}
+	return ""
+}
+
+func (c *xsession) geometry(win xproto.Window) (image.Rectangle, bool) {
+	c.t.Helper()
+	g, err := xproto.GetGeometry(c.x, xproto.Drawable(win)).Reply()
+	if err != nil {
+		c.t.Fatalf("read the geometry of window %#x: %v", win, err)
+	}
+	a, err := xproto.GetWindowAttributes(c.x, win).Reply()
+	if err != nil {
+		c.t.Fatalf("read the attributes of window %#x: %v", win, err)
+	}
+	return image.Rect(int(g.X), int(g.Y), int(g.X)+int(g.Width), int(g.Y)+int(g.Height)), a.MapState == xproto.MapStateViewable
+}
+
+func (c *xsession) order(want ...xproto.Window) []xproto.Window {
+	c.t.Helper()
+	tree, err := xproto.QueryTree(c.x, c.root).Reply()
+	if err != nil {
+		c.t.Fatalf("list the root's windows: %v", err)
+	}
+	var out []xproto.Window
+	for _, w := range tree.Children {
+		if slices.Contains(want, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (c *xsession) transient(win, parent xproto.Window) {
+	c.t.Helper()
+	b := make([]byte, 4)
+	xgb.Put32(b, uint32(parent))
+	xproto.ChangeProperty(c.x, xproto.PropModeReplace, win, c.atoms["WM_TRANSIENT_FOR"], xproto.AtomWindow, 32, 1, b)
+}
+
+func (c *xsession) override(class, title string) xproto.Window {
+	c.t.Helper()
+	win, err := xproto.NewWindowId(c.x)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	screen := xproto.Setup(c.x).DefaultScreen(c.x)
+	xproto.CreateWindow(c.x, screen.RootDepth, win, c.root, 10, 10, 30, 20, 0, xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel|xproto.CwOverrideRedirect, []uint32{0x0000ff, 1})
+	classes := []byte(class + "\x00" + class + "\x00")
+	xproto.ChangeProperty(c.x, xproto.PropModeReplace, win, c.atoms["WM_CLASS"], xproto.AtomString, 8, uint32(len(classes)), classes)
+	xproto.ChangeProperty(c.x, xproto.PropModeReplace, win, c.atoms["WM_NAME"], xproto.AtomString, 8, uint32(len(title)), []byte(title))
+	xproto.MapWindow(c.x, win)
+	return win
 }
 
 func (s *running) xwaylandPid(display string) int {
@@ -178,45 +272,155 @@ func TestUpgradeKeepsXwaylandAndItsWindowlessClients(t *testing.T) {
 	s.windowTitled("mapped after the upgrade")
 }
 
-func TestAnXClientWithAWindowRefusesTheUpgradeAloneAndXwaylandMovesOnceItLeaves(t *testing.T) {
+func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 	binary := buildLysWM(t)
 	s := startWithXwayland(t, binary, "")
-	bell := s.xDial()
-	bell.managed()
+	x := s.xDial()
+	x.managed()
 	display := s.xDisplay()
 	pid := s.xwaylandPid(display)
-	hiding := s.xDial()
-	hiding.send("Hidden", "hidden", false)
-	hiding.roundtrip()
-	next := buildCopy(t, binary)
-
-	result, err := s.upgrade(next)
-	if err != nil {
-		t.Fatalf("upgrade: %v\n%s", err, s.log())
+	win := x.send("XTerm", "kept across the upgrade", true)
+	s.windowTitled("kept across the upgrade")
+	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "movetoworkspace 2 follow"}); err != nil {
+		t.Fatal(err)
 	}
-	self := strconv.Itoa(os.Getpid())
-	if !strings.Contains(result.Refused, "the X11 client Hidden (pid "+self+") with a window is connected and cannot be kept") || strings.Contains(result.Refused, "without a window") {
-		t.Fatalf("an upgrade with a windowed and a windowless X client: %+v, want it refused naming only the windowed one", result)
+	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "togglefloating"}); err != nil {
+		t.Fatal(err)
 	}
-	bell.roundtrip()
-	bell.send("refused", "mapped after the refusal", true)
-	s.windowTitled("mapped after the refusal")
-
-	hiding.x.Close()
-	bell.x.Close()
-	moving := s.xDial()
+	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "fullscreen on"}); err != nil {
+		t.Fatal(err)
+	}
 	waittest.Until(t, func() bool {
-		result, err = s.upgrade(next)
-		return err != nil || result.Refused == ""
-	}, "an upgrade once the client with a window left")
-	if err != nil {
+		for _, w := range s.windows() {
+			return w.Title == "kept across the upgrade" && w.Workspace == 2 && w.Floating && w.Fullscreen && w.Focused
+		}
+		return false
+	}, "the X window placed, floated, fullscreen and focused")
+	before := s.windows()[0]
+	geom, mapped := x.geometry(win)
+	if !mapped {
+		t.Fatal("the X window is not mapped before the upgrade")
+	}
+	x.watch(win)
+	_ = x.drain()
+	for i := range 2 {
+		if _, err := s.upgrade(buildCopy(t, binary)); err != nil {
+			t.Fatalf("upgrade %d: %v\n%s", i, err, s.log())
+		}
+		if got := s.xwaylandPid(display); got != pid {
+			t.Fatalf("upgrade %d: Xwayland runs as pid %d, want %d kept", i, got, pid)
+		}
+		after := s.windows()
+		if len(after) != 1 || after[0].ID != before.ID || after[0].Workspace != before.Workspace || after[0].Rect != before.Rect || after[0].Floating != before.Floating || after[0].Fullscreen != before.Fullscreen || after[0].Focused != before.Focused || after[0].Title != before.Title {
+			t.Fatalf("upgrade %d: window %+v, was %+v\n%s", i, after, before, s.log())
+		}
+		gotGeom, gotMapped := x.geometry(win)
+		if !gotMapped || gotGeom != geom {
+			t.Fatalf("upgrade %d: X window is %v at %v, want mapped at %v", i, gotMapped, gotGeom, geom)
+		}
+		for _, ev := range x.drain() {
+			if what := structural(ev, win); what != "" {
+				t.Fatalf("upgrade %d: the X client saw %s", i, what)
+			}
+		}
+	}
+}
+
+func TestAnUpgradeKeepsSeveralXWindowsAndTheirStacking(t *testing.T) {
+	binary := buildLysWM(t)
+	s := startWithXwayland(t, binary, "")
+	x := s.xDial()
+	x.managed()
+	main := x.send("Main", "main window", true)
+	dialog := x.send("Dialog", "transient dialog", true)
+	x.transient(dialog, main)
+	s.windowTitled("main window")
+	s.windowTitled("transient dialog")
+	menu := x.override("Menu", "override menu")
+	waittest.Until(t, func() bool {
+		for _, w := range s.windows() {
+			if w.Title == "transient dialog" && w.Floating {
+				return true
+			}
+		}
+		return false
+	}, "the transient dialog floated")
+	for _, w := range []xproto.Window{main, dialog, menu} {
+		x.watch(w)
+	}
+	x.roundtrip()
+	x.geometry(menu)
+	_ = x.drain()
+	order := x.order(main, dialog, menu)
+	if _, err := s.upgrade(buildCopy(t, binary)); err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, s.log())
 	}
-	if got := s.xwaylandPid(display); got != pid {
-		t.Fatalf("Xwayland runs as pid %d after the upgrade, want %d kept", got, pid)
+	titles := map[string]bool{}
+	for _, w := range s.windows() {
+		titles[w.Title] = true
 	}
-	moving.send("moved", "mapped after the second upgrade", true)
-	s.windowTitled("mapped after the second upgrade")
+	for _, title := range []string{"main window", "transient dialog"} {
+		if !titles[title] {
+			t.Fatalf("the upgrade lost the window %q: %+v", title, s.windows())
+		}
+	}
+	if got := x.order(main, dialog, menu); !slices.Equal(got, order) {
+		t.Fatalf("the X windows stack as %v after the upgrade, were %v", got, order)
+	}
+	for _, w := range []xproto.Window{main, dialog, menu} {
+		if _, mapped := x.geometry(w); !mapped {
+			t.Fatalf("window %#x is unmapped after the upgrade", w)
+		}
+		for _, ev := range x.drain() {
+			if what := structural(ev, w); what != "" {
+				t.Fatalf("window %#x saw %s", w, what)
+			}
+		}
+	}
+}
+
+func TestAFailedUpgradeWithAnXWindowLeavesItAlone(t *testing.T) {
+	binary := buildLysWM(t)
+	s := startWithXwayland(t, binary, "")
+	x := s.xDial()
+	x.managed()
+	win := x.send("XTerm", "kept through a failed upgrade", true)
+	s.windowTitled("kept through a failed upgrade")
+	before := s.windows()[0]
+	geom, mapped := x.geometry(win)
+	if !mapped {
+		t.Fatal("the X window is not mapped before the failed upgrade")
+	}
+	x.watch(win)
+	_ = x.drain()
+	next := buildCopy(t, binary)
+	wrapper := script(t, `case "$1" in --handover-info) exec `+next+` "$@";; esac
+XDG_RUNTIME_DIR= exec `+next+` "$@"
+`)
+	if _, err := s.upgrade(wrapper); err == nil || !strings.Contains(err.Error(), "keeps running") {
+		t.Fatalf("a binary that fails after adopting the display: %v\n%s", err, s.log())
+	}
+	after := s.windows()
+	if len(after) != 1 || after[0].ID != before.ID || after[0].Rect != before.Rect || after[0].Workspace != before.Workspace {
+		t.Fatalf("after the failed upgrade the windows are %+v, were %+v\n%s", after, before, s.log())
+	}
+	gotGeom, gotMapped := x.geometry(win)
+	if !gotMapped || gotGeom != geom {
+		t.Fatalf("after the failed upgrade the X window is %v at %v, want mapped at %v", gotMapped, gotGeom, geom)
+	}
+	for _, ev := range x.drain() {
+		if what := structural(ev, win); what != "" {
+			t.Fatalf("the X client saw %s during the failed upgrade", what)
+		}
+	}
+	if _, err := s.upgrade(next); err != nil {
+		t.Fatalf("an upgrade after the failure: %v\n%s", err, s.log())
+	}
+	s.windowTitled("kept through a failed upgrade")
+	gotGeom, gotMapped = x.geometry(win)
+	if !gotMapped || gotGeom != geom {
+		t.Fatalf("after the later upgrade the X window is %v at %v, want mapped at %v", gotMapped, gotGeom, geom)
+	}
 }
 
 func TestAnXWindowMappedWhileTheSessionMovesIsManagedByTheNewLysWM(t *testing.T) {

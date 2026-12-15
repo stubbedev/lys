@@ -156,24 +156,16 @@ try:
     machine.succeed(wmctl("dispatch workspace 3"))
     machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['xterm']}"))
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
-    status, output = machine.execute(wmctl("upgrade /tmp/lys-wm-next") + " 2>&1")
-    print(output)
-    assert status == 4 and "refused, nothing changed: the X11 client XTerm (pid " in output and ") with a window is connected" in output and "drop-x11" in output, output
+    with_xterm = windows()
+    print(machine.succeed(wmctl("upgrade /tmp/lys-wm-next") + " 2>&1"))
+    machine.succeed("pgrep -x lys-wm-next")
+    check_kept(with_xterm, "the upgrade with an XTerm window open")
     machine.succeed("pgrep -u alice xterm")
-    wayland_only = [w for w in windows() if "xterm" not in w["app_id"].lower()]
-    print(machine.succeed(wmctl("upgrade --drop-x11 /tmp/lys-wm-next") + " 2>&1"))
-    machine.wait_until_fails("pgrep -u alice xterm", timeout=30)
-    kept = windows()
-    assert [(w["id"], w["app_id"], w["workspace"], w["rect"]) for w in kept] == [(w["id"], w["app_id"], w["workspace"], w["rect"]) for w in wayland_only], f"dropping Xwayland: {kept}, was {wayland_only}"
-    for w in wayland_only:
-        machine.succeed(f"kill -0 {w['pid']}")
-    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['xterm']}"))
-    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
+    machine.succeed("pkill -u alice xterm")
+    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 0'", timeout=30)
     machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['bell']}"))
     machine.wait_until_succeeds("pgrep -u alice -x xprop", timeout=30)
     bell = int(machine.succeed("pgrep -u alice -x xprop").strip())
-    machine.succeed("pkill -u alice xterm")
-    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 0'", timeout=30)
     xwayland = machine.succeed("pgrep -u alice -x Xwayland").strip()
     machine.sleep(25)
     assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland stopped while a client without a window was connected"

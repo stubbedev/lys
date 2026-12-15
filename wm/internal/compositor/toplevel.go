@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/shell"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wm"
+	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
 type want struct {
@@ -64,6 +65,8 @@ type toplevel interface {
 type handoverKey struct {
 	client   *server.Client
 	toplevel uint32
+	x11      bool
+	xwindow  xproto.Window
 }
 
 func (xdgToplevel) xwayland() bool {

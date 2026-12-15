@@ -79,19 +79,17 @@ did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
 
-The unit never passes `--drop-x11`. An X11 client with a window refuses the
-automatic upgrade, and the refusal names it. Quit it and run
-`systemctl --user restart lys-wm-upgrade`, or run
-`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm` to end it. X11
-clients without a window, such as a Wayland browser or shell whose Vulkan
-driver opened `DISPLAY`, move with the session: see below.
+X11 clients and their windows move with the session like Wayland clients:
+Xwayland and every X11 client stay, whether or not it holds a window, and
+each X11 window keeps its workspace, position, size, fullscreen, focus and
+urgency.
 
 ## What clients see
 
 Only things a compositor may do at any time:
 
 - Popups and menus close.
-- Clipboard and primary selection are cleared; clipboard managers set them again.
+- Wayland clipboard and primary selection sources are cleared; clipboard managers set them again. X11 selection owners stay and their selections remain available to Wayland and X11 clients.
 - Keyboard and pointer focus leave and return.
 - Screen captures and screencasts stop; a screencast must be restarted. Gamma
   and output power controls fail, so night-light tools reapply.
@@ -115,21 +113,14 @@ Each reason is reported and nothing changes:
   sandbox (security-context), or uses `wl_shell`.
 - A surface commit is still pending after 5 seconds, e.g. on a GPU fence that
   never signals.
-- An X11 client with a window, mapped or hidden, is connected. The refusal
-  names each by its `WM_CLASS` (or title) and pid. Quit them, or pass
-  `--drop-x11`, which ends Xwayland and every X11 client; the next X11 client
-  starts a new one on the same `DISPLAY`.
-- A selection transfer between X11 and Wayland is under way; repeat a moment
-  later.
-- Xwayland is still starting, so its X11 clients are not known yet; repeat a
-  moment later.
-- An X11 client connected while the upgrade was under way, after Xwayland
-  was stopped for it; repeat to have it named.
+- A selection transfer between X11 and Wayland is still under way after 5
+  seconds.
 
-Xwayland itself never refuses an upgrade. With no X11 client connected the
-upgrade stops it first, and the next X11 client starts a new one. With only
-clients that hold no window, the same Xwayland and its clients move to the new
-lys-wm, which becomes its window manager; a window an X11 client maps while
-the session moves is managed by the new lys-wm. lys-wm also stops Xwayland on
-its own 10 to 20 seconds after the last X11 client went, so an X11 program that
-has quit leaves nothing behind.
+Xwayland never refuses an upgrade. With no X11 client connected the upgrade
+stops it first, and the next X11 client starts a new one. Otherwise the same
+Xwayland and its clients move to the new lys-wm, which becomes its window
+manager and keeps their windows where they were; a window an X11 client maps
+while the session moves is managed by the new lys-wm. A selection transfer in
+flight waits for it to finish before the session moves. lys-wm also stops
+Xwayland on its own 10 to 20 seconds after the last X11 client went, so an X11
+program that has quit leaves nothing behind.

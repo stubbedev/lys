@@ -38,7 +38,6 @@ var refused = map[string]string{
 	"ext_session_lock_surface_v1": "it holds the session lock",
 	"wl_shell_surface":            "it uses wl_shell",
 	"wp_security_context_v1":      "it holds a sandbox listener",
-	"xwayland_surface_v1":         "it is Xwayland",
 	"zxdg_exported_v1":            "it exports a window across clients",
 	"zxdg_exported_v2":            "it exports a window across clients",
 	"zxdg_imported_v1":            "it imports a window across clients",
@@ -101,6 +100,7 @@ var retireAlways = map[string][]string{
 }
 
 var dropped = map[string][]string{
+	"xwayland_surface_v1":                      {"set_serial"},
 	"hyprland_toplevel_export_manager_v1":      {"capture_toplevel", "capture_toplevel_with_wlr_toplevel_handle"},
 	"ext_data_control_device_v1":               {"set_selection", "set_primary_selection"},
 	"ext_data_control_manager_v1":              {"create_data_source"},

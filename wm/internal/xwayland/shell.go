@@ -37,6 +37,12 @@ func (sh *Shell) Surface(serial uint64) (*surface.Surface, bool) {
 	return s, ok
 }
 
+func (sh *Shell) adopt(serial uint64, s *surface.Surface) {
+	if serial != 0 && s != nil {
+		sh.bySerial[serial] = s
+	}
+}
+
 func (sh *Shell) close() error {
 	return sh.global.Remove()
 }
@@ -71,6 +77,7 @@ func (r shellRequests) GetXwaylandSurface(obj *sxs.XwaylandShellV1, _ *sxs.Xwayl
 type xsurface struct {
 	sh              *Shell
 	s               *surface.Surface
+	resource        *sxs.XwaylandSurfaceV1
 	pending, serial uint64
 }
 
@@ -92,6 +99,7 @@ func (x *xsurface) Committed(*surface.Surface) error {
 }
 
 func (x *xsurface) SetSerial(obj *sxs.XwaylandSurfaceV1, lo, hi uint32) error {
+	x.resource = obj
 	serial := wire.Join(hi, lo)
 	switch {
 	case serial == 0:
@@ -105,6 +113,19 @@ func (x *xsurface) SetSerial(obj *sxs.XwaylandSurfaceV1, lo, hi uint32) error {
 
 func (*xsurface) Destroy(*sxs.XwaylandSurfaceV1) error {
 	return nil
+}
+
+func (x *xsurface) HandoverPrelude(st *server.Stream, _ *sw.WlSurface) (bool, error) {
+	if x.serial == 0 {
+		return false, nil
+	}
+	e, err := st.Request(x.resource.Base().ID(), sxs.XwaylandSurfaceV1Interface, "set_serial")
+	if err != nil {
+		return false, err
+	}
+	e.Uint(uint32(x.serial))
+	e.Uint(uint32(x.serial >> 32))
+	return true, e.End()
 }
 
 func (x *xsurface) forget() error {

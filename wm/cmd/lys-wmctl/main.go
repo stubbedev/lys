@@ -29,7 +29,7 @@ const usage = `usage: lys-wmctl [--socket <path>] <command>
   batch <action>...            run each argument as an action, in order and at once,
                                stopping at the first that fails
   reload                       read the config file again; prints what it did not apply
-  upgrade [--drop-x11] [--notice] <path>
+  upgrade [--notice] <path>
                                move this session to the lys-wm at path, keeping its clients;
                                refused and unchanged if any client cannot be kept, and
                                nothing to do if the session runs that file already; with
@@ -210,7 +210,6 @@ func parseUpgrade(args []string) (ipc.Request, error) {
 	req := ipc.Request{Request: wmipc.KindUpgrade}
 	flags := flag.NewFlagSet("upgrade", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.BoolVar(&req.DropX11, "drop-x11", false, "")
 	flags.BoolVar(&req.Notice, "notice", false, "")
 	if err := flags.Parse(args); err != nil {
 		return ipc.Request{}, fmt.Errorf("%w: upgrade: %w", errUsage, err)
