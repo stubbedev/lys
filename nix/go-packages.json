@@ -8095,9 +8095,11 @@
       "weak"
     ],
     "testImports": [
-      "lib/testbuild"
+      "lib/testbuild",
+      "lib/waittest"
     ],
     "testExternal": [
+      "runtime",
       "strings",
       "testing"
     ]
