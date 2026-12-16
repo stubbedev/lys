@@ -65,6 +65,7 @@
     "recursiveai.org/go/oneimage": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
     "recursiveai.org/go/onerender": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
 
+    "github.com/stubbedev/lys/lib/media/ac3": {"spdx": "MIT", "texts": ["lib/media/ac3/NOTICE"], "copyright": "The AC-3 tables are from ATSC A/52:2018; structure guided by oxideav-ac3 (MIT)"},
     "github.com/stubbedev/lys/lib/media/amrnb": {"spdx": "Apache-2.0", "texts": ["lib/media/amrnb/LICENSE", "lib/media/amrnb/NOTICE"], "copyright": "2026 The goamr-nb authors"},
     "github.com/stubbedev/lys/lib/media/mpeg4": {"spdx": "MIT", "texts": ["lib/media/mpeg4/LICENSE"], "copyright": "2026 gen2brain and Karpelès Lab Inc."},
 

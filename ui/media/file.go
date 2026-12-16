@@ -25,21 +25,19 @@ const y4mMagic = "YUV4MPEG2 "
 // it (a TextureSource), but for the codecs no GPU decodes, Apple ProRes,
 // Motion JPEG, MPEG-4 Part 2, H.263 and QuickTime's PNG, Animation and
 // uncompressed video, which decode in Go to RGBA (a FrameSource and Seeker), and its first
-// sound track in AAC-LC, Opus, Vorbis, FLAC, MP3,
-// Apple Lossless or uncompressed PCM, μ-law or A-law decodes in Go, so
-// the source is Audible when the file's sound plays. A file of sound
-// alone plays with its cover art for a picture, a neutral placeholder
-// when it embeds none, its Info carrying the tags it names; one whose
-// sound is all in other codecs is a demux.UnsupportedCodecError. A video
-// whose sound does not decode plays without it, Info.SoundError saying
-// why. AC-3 and E-AC-3 sound has no decoder in this tree and take the
-// defined silent fallback instead: the track still plays in time with
-// zero PCM, and Info.SoundError names the codec. A video codec no
-// decoder reads fails as a demux.UnsupportedCodecError naming the
-// codec. A file with neither video nor sound, or with a cover that does
-// not decode, is an error too; a video codec the device does not decode
-// fails when the Video first shows the stream. Seeking lands on the
-// keyframe before the target and decodes from there.
+// sound track in AAC-LC, Opus, Vorbis, FLAC, MP3, AC-3,
+// E-AC-3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
+// in Go, so the source is Audible when the file's sound plays. A file
+// of sound alone plays with its cover art for a picture, a neutral
+// placeholder when it embeds none, its Info carrying the tags it names;
+// one whose sound is all in other codecs is a demux.UnsupportedCodecError.
+// A video whose sound does not decode plays without it,
+// Info.SoundError saying why. A video codec no decoder reads fails as a
+// demux.UnsupportedCodecError naming the codec. A file with neither
+// video nor sound, or with a cover that does not decode, is an error
+// too; a video codec the device does not decode fails when the Video
+// first shows the stream. Seeking lands on the keyframe before the
+// target and decodes from there.
 func OpenFile(path string) (Source, error) {
 	fd, err := os.Open(path) //nolint:gosec // the media file the caller names
 	if err != nil {

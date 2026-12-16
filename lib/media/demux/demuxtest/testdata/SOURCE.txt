@@ -1,0 +1,8 @@
+tone-ac3.pkts and tone-eac3.pkts are eight 768-byte syncframes of a
+0.25 s 440 Hz stereo tone at 48 kHz, each packet prefixed by its
+little-endian uint32 length:
+
+	ffmpeg -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=0.25' \
+	       -ac 2 -c:a ac3 -b:a 192k -f ac3 tone_ac3.ac3
+	ffmpeg -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=0.25' \
+	       -ac 2 -c:a eac3 -b:a 192k -f eac3 tone_eac3.eac3

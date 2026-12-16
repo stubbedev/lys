@@ -22,6 +22,11 @@ type Audio struct {
 	Flags        uint32
 	LittleEndian bool
 	Extensions   []byte
+	// Packets, when non-empty, are pre-encoded syncframes of the
+	// track; Samples and Coding are ignored. Durations gives each
+	// packet's ticks, or nil infers them from an AC-3/E-AC-3 header.
+	Packets   [][]byte
+	Durations []uint32
 }
 
 func (a Audio) track() mp4Track {
@@ -81,7 +86,17 @@ func (a Audio) track() mp4Track {
 	entry = append(entry, a.Extensions...)
 	var packets [][]byte
 	var durations []uint32
-	if ima4 {
+	if len(a.Packets) > 0 {
+		packets = a.Packets
+		if a.Durations != nil {
+			durations = a.Durations
+		} else {
+			durations = make([]uint32, len(packets))
+			for i, p := range packets {
+				durations[i] = packetSamples(entryType, p)
+			}
+		}
+	} else if ima4 {
 		packets, durations = encodeIMA4(a.Samples, channels)
 	} else {
 		frameBytes := coding.Size() * channels
@@ -95,6 +110,20 @@ func (a Audio) track() mp4Track {
 		}
 	}
 	return mp4Track{handler: "soun", entry: box(entryType, entry), timescale: intconv.Must[uint32](a.Rate), durations: durations, packets: packets}
+}
+
+// packetSamples is the samples a pre-encoded packet of entryType
+// lasts: 1536 for AC-3, and 256 times an E-AC-3 header's blocks.
+func packetSamples(entryType string, packet []byte) uint32 {
+	if entryType == "ec-3" && len(packet) >= 5 {
+		fscod := packet[4] >> 6
+		if fscod == 3 {
+			return 1536
+		}
+		numblkscod := packet[4] >> 4 & 3
+		return uint32([4]int{256, 512, 768, 1536}[numblkscod])
+	}
+	return 1536
 }
 
 // AudioTrack is a as a track to compose into a file.

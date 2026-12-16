@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/aac"
+	"github.com/stubbedev/lys/lib/media/ac3"
 	"github.com/stubbedev/lys/lib/media/alac"
 	"github.com/stubbedev/lys/lib/media/amrnb"
 	"github.com/stubbedev/lys/lib/media/demux"
@@ -56,8 +57,7 @@ type soundCodec struct {
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3, ALAC, PCM or AMR-NB track, and the defined silent
-// fallback of an AC-3 or E-AC-3 track.
+// FLAC, MP3, AC-3, E-AC-3, ALAC, PCM or AMR-NB track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -140,7 +140,20 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		}
 		return soundCodec{codec: d, format: AudioFormat{Rate: amrnb.SampleRate, Layout: waveLayouts[1]}}, nil
 	case demux.AC3, demux.EAC3:
-		return silentSoundCodec(track)
+		d, err := ac3.NewDecoder()
+		if err != nil {
+			return soundCodec{}, err
+		}
+		channels := max(track.Channels, 1)
+		layout, err := waveLayout(channels)
+		if err != nil {
+			return soundCodec{}, err
+		}
+		rate := track.SampleRate
+		if rate <= 0 {
+			rate = 48000
+		}
+		return soundCodec{codec: d, format: AudioFormat{Rate: rate, Layout: layout}}, nil
 	}
 	return soundCodec{}, errNoSoundDecoder
 }

@@ -5493,6 +5493,23 @@
       "time"
     ]
   },
+  "lib/media/ac3": {
+    "external": [
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "sync"
+    ],
+    "testImports": [
+      "lib/media/demux/demuxtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
   "lib/media/alac": {
     "imports": [
       "lib/media/internal/alacconfig",
@@ -5595,12 +5612,17 @@
     ],
     "external": [
       "bytes",
+      "embed",
       "encoding/binary",
       "fmt",
       "math",
       "math/bits",
       "slices",
       "time"
+    ],
+    "embeds": [
+      "lib/media/demux/demuxtest/testdata/tone-ac3.pkts",
+      "lib/media/demux/demuxtest/testdata/tone-eac3.pkts"
     ]
   },
   "lib/media/flac": {
@@ -18664,6 +18686,7 @@
       "lib/gpu",
       "lib/intconv",
       "lib/media/aac",
+      "lib/media/ac3",
       "lib/media/alac",
       "lib/media/amrnb",
       "lib/media/demux",

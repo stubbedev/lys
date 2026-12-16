@@ -1,0 +1,4 @@
+The AC-3 and E-AC-3 decoder's tables are the numbered tables of
+ATSC A/52:2018. Its structure was guided by the MIT-licensed
+oxideav-ac3 reference implementation (https://github.com/OxideAV/oxideav-ac3),
+which is compatible with this repository's MIT licence.

@@ -2037,6 +2037,14 @@ License: OFL-1.1
  FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
  OTHER DEALINGS IN THE FONT SOFTWARE.
 
+Files: github.com/stubbedev/lys/lib/media/ac3/*
+Copyright: The AC-3 tables are from ATSC A/52:2018; structure guided by oxideav-ac3 (MIT)
+License: MIT
+ The AC-3 and E-AC-3 decoder's tables are the numbered tables of
+ ATSC A/52:2018. Its structure was guided by the MIT-licensed
+ oxideav-ac3 reference implementation (https://github.com/OxideAV/oxideav-ac3),
+ which is compatible with this repository's MIT licence.
+
 Files: github.com/stubbedev/lys/lib/media/amrnb/*
 Copyright: Copyright 2026 The goamr-nb authors
  Copyright (C) 2009 Martin Storsjo

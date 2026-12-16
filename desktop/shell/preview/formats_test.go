@@ -701,10 +701,9 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 	v.Close()
 }
 
-// A QuickTime sound file in AC-3 or E-AC-3 plays through the defined
-// silent fallback: the stream opens with a silent audio track and the
-// reason is logged naming the codec.
-func TestQuickTimeAC3AndEAC3PlaySilentFallback(t *testing.T) {
+// A QuickTime sound file in AC-3 or E-AC-3 plays its sound: the stream
+// opens Audible with real PCM and logs no silent fallback.
+func TestQuickTimeAC3AndEAC3Play(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
 	var logged bytes.Buffer
@@ -712,13 +711,13 @@ func TestQuickTimeAC3AndEAC3PlaySilentFallback(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	for _, codec := range []string{"ac-3", "ec-3"} {
 		logged.Reset()
-		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Rate: 48000, Channels: 2, Packets: demuxtest.TonePackets(codec)})
 		showIn(t, h, v, codec+".mov", clip)
 		if v.Renderer() != Video || v.Stream() == nil || !v.Stream().HasAudio() {
-			t.Errorf("%s shows as %v with stream %v, want playable video with silent sound", codec, v.Renderer(), v.Stream())
+			t.Errorf("%s shows as %v with stream %v, want playable video with sound", codec, v.Renderer(), v.Stream())
 		}
-		if !strings.Contains(logged.String(), "plays without sound") || !strings.Contains(logged.String(), codec) {
-			t.Errorf("%s fallback log says %q, want why it is silent", codec, logged.String())
+		if strings.Contains(logged.String(), "plays without sound") {
+			t.Errorf("%s logged a silent fallback: %q", codec, logged.String())
 		}
 		v.Close()
 	}
