@@ -111,6 +111,14 @@ type Client struct {
 	// arrived; every later call fails with it.
 	protoErr error
 	closed   bool
+	// yielders counts the callers parked in dispatchYielding with mu
+	// released, so another call that dispatches events wakes them;
+	// yieldWakePending says a Sync reply is already on its way.
+	yielders         int
+	yieldWakePending bool
+	// beforeYieldWait, when set by a test, runs after mu is released and
+	// before dispatchYielding waits on the socket.
+	beforeYieldWait func()
 }
 
 // Connect opens a capture connection to the compositor named by
@@ -331,18 +339,33 @@ func (c *Client) roundtrip() error {
 	if err != nil {
 		return err
 	}
-	return c.check(c.ctx.RunTill(cb))
+	err = c.check(c.ctx.RunTill(cb))
+	c.wakeYieldersLocked()
+	return err
 }
 
 // dispatchUntil dispatches events one at a time until done reports
 // true.
 func (c *Client) dispatchUntil(done func() bool) error {
+	defer c.wakeYieldersLocked()
 	for !done() {
 		if err := c.check(c.ctx.Run()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// wakeYieldersLocked has a reply wake callers parked in dispatchYielding:
+// another call holds mu and consumes the events they wait for, leaving
+// nothing on the socket for WaitReadable; a Sync reply is data for it.
+// mu is held.
+func (c *Client) wakeYieldersLocked() {
+	if c.yielders > 0 && !c.yieldWakePending {
+		if _, err := c.display.Sync(); err == nil {
+			c.yieldWakePending = true
+		}
+	}
 }
 
 // dispatchYielding is dispatchUntil for a wait of unbounded length: c.mu,
@@ -357,9 +380,18 @@ func (c *Client) dispatchYielding(done func() bool) error {
 				return c.check(err)
 			}
 			if !ready {
+				c.yielders++
+				hook := c.beforeYieldWait
 				c.mu.Unlock()
+				if hook != nil {
+					hook()
+				}
 				err = c.ctx.WaitReadable()
 				c.mu.Lock()
+				c.yielders--
+				if c.yielders == 0 {
+					c.yieldWakePending = false
+				}
 				if err != nil {
 					return c.check(err)
 				}
@@ -367,8 +399,10 @@ func (c *Client) dispatchYielding(done func() bool) error {
 			continue
 		}
 		if err := c.check(c.ctx.Run()); err != nil {
+			c.wakeYieldersLocked()
 			return err
 		}
+		c.wakeYieldersLocked()
 	}
 	return nil
 }

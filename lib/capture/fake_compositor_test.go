@@ -57,6 +57,8 @@ type fakeCompositor struct {
 	// a screen that never changes.
 	copyKinds []uint16
 	still     bool
+	// onSync runs before the compositor answers a wl_display.sync.
+	onSync func()
 	// session is the capture session opened last; sessions counts those
 	// opened, and sessionsEnded those destroyed.
 	session       uint32
@@ -265,6 +267,13 @@ func (f *fakeCompositor) land() {
 	f.send(w.id, 3)
 }
 
+// setOnSync sets the hook that runs before the compositor answers a sync.
+func (f *fakeCompositor) setOnSync(hook func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.onSync = hook
+}
+
 // gone answers a destructor request.
 func (f *fakeCompositor) gone(id uint32) {
 	delete(f.ifaces, id)
@@ -279,6 +288,12 @@ func (f *fakeCompositor) request(id uint32, opcode uint16, body []byte) {
 	case "wl_display":
 		switch opcode {
 		case 0: // sync
+			f.mu.Lock()
+			hook := f.onSync
+			f.mu.Unlock()
+			if hook != nil {
+				hook()
+			}
 			f.send(u32At(body, 0), 0, wireU32(0))
 			f.send(1, 1, wireU32(u32At(body, 0)))
 		case 1: // get_registry
@@ -617,6 +632,61 @@ func TestADmabufSessionWaitLeavesTheClientFree(t *testing.T) {
 	if err := waittest.For(t, waited, "Close to wake the Capture"); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Capture during Close = %v, want ErrClosed", err)
 	}
+}
+
+// A Capture whose frame event another call on its Client dispatches is woken:
+// that call consumed the socket's data, so nothing but a reply to the waiting
+// call itself will wake its WaitReadable.
+func TestACaptureWakesWhenAnotherCallDispatchesItsFrame(t *testing.T) {
+	f := startFakeCompositor(t)
+	c, err := Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	tops, err := c.Toplevels()
+	if err != nil || len(tops) != 1 {
+		t.Fatalf("toplevels %v, %v", tops, err)
+	}
+	s, err := c.OpenDmabufSession(tops[0], CursorHidden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	buf, err := c.ImportDmabuf(fakeDmabuf(t, 320, 200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Capture(buf); err != nil {
+		t.Fatalf("first frame: %v", err)
+	}
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	c.mu.Lock()
+	c.beforeYieldWait = func() {
+		close(entered)
+		<-proceed
+	}
+	c.mu.Unlock()
+	waited := make(chan error, 1)
+	go func() {
+		_, err := s.Capture(buf)
+		waited <- err
+	}()
+	waittest.Until(t, func() bool { return len(f.waitingNow()) > 0 }, "the frame waiting")
+	waittest.For(t, entered, "the Capture to park before waiting")
+	var once sync.Once
+	f.setOnSync(func() { once.Do(f.land) })
+	if err := c.Refresh(); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	f.setOnSync(nil)
+	close(proceed)
+	if err := waittest.For(t, waited, "the Capture to wake"); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	c.beforeYieldWait = nil
+	c.mu.Unlock()
 }
 
 // A buffer the source's resize left behind does not hide the source going
