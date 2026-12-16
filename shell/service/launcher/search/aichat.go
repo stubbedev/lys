@@ -5,21 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/lib/atomicfile"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -28,8 +23,7 @@ import (
 var iconAI launcher.Icon = launcher.IconName("ld-message-circle-symbolic")
 
 const (
-	aiChatFileVersion = 1
-	aiChatKeywordsMax = 1024
+	aiChatKeywordsMax = 64 << 10
 	aiChatTitleMax    = 80
 	aiMaxToolRounds   = 8
 	aiNewChatEntryID  = "ai-new-chat"
@@ -77,175 +71,10 @@ type AIChat struct {
 	Provider  string          `json:"provider,omitempty"`
 	Model     string          `json:"model,omitempty"`
 	SessionID string          `json:"session_id,omitempty"`
+	Pinned    bool            `json:"pinned,omitempty"`
 	Created   time.Time       `json:"created"`
 	Updated   time.Time       `json:"updated"`
 	Messages  []AIChatMessage `json:"messages"`
-}
-
-// AIChatStore keeps AI chats.
-type AIChatStore interface {
-	List() ([]AIChat, error)
-	Get(id string) (AIChat, bool, error)
-	Save(chat AIChat) error
-	Delete(id string) error
-}
-
-type fileAIChat struct {
-	Version int      `json:"version"`
-	Chats   []AIChat `json:"chats"`
-}
-
-// FileAIChatStore keeps AI chats in a JSON file.
-type FileAIChatStore struct {
-	mu     sync.Mutex
-	path   string
-	now    func() time.Time
-	loaded bool
-	chats  []AIChat
-}
-
-// AIChatsPath is the file the AI chats are stored in.
-func AIChatsPath(env xdg.Env) (string, bool) {
-	dir, ok := env.DataDir(identity.Name)
-	if !ok {
-		return "", false
-	}
-	return filepath.Join(dir, "launcher-ai-chats.json"), true
-}
-
-// NewAIChatStore keeps AI chats in path, timestamped by now.
-func NewAIChatStore(path string, now func() time.Time) *FileAIChatStore {
-	if now == nil {
-		now = time.Now
-	}
-	return &FileAIChatStore{path: path, now: now}
-}
-
-func (s *FileAIChatStore) loadLocked() error {
-	if s.loaded {
-		return nil
-	}
-	if s.path == "" {
-		s.loaded = true
-		return nil
-	}
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		s.loaded = true
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("AI chats: read %s: %w", s.path, err)
-	}
-	var file fileAIChat
-	if err := json.Unmarshal(data, &file); err != nil {
-		return fmt.Errorf("AI chats: parse %s: %w", s.path, err)
-	}
-	if file.Version != aiChatFileVersion {
-		return fmt.Errorf("AI chats: %s has version %d, want %d", s.path, file.Version, aiChatFileVersion)
-	}
-	s.chats, s.loaded = file.Chats, true
-	return nil
-}
-
-func (s *FileAIChatStore) saveLocked() error {
-	if s.path == "" {
-		return nil
-	}
-	data, err := json.Marshal(fileAIChat{Version: aiChatFileVersion, Chats: s.chats})
-	if err != nil {
-		return fmt.Errorf("AI chats: encode: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return fmt.Errorf("AI chats: create the data directory: %w", err)
-	}
-	if err := atomicfile.WriteFile(s.path, data, 0o600); err != nil {
-		return fmt.Errorf("AI chats: write %s: %w", s.path, err)
-	}
-	return nil
-}
-
-func cloneChat(chat AIChat) AIChat {
-	messages := chat.Messages
-	chat.Messages = make([]AIChatMessage, len(messages))
-	for i, m := range messages {
-		m.ToolCalls = slices.Clone(m.ToolCalls)
-		for j := range m.ToolCalls {
-			m.ToolCalls[j].Arguments = slices.Clone(m.ToolCalls[j].Arguments)
-		}
-		chat.Messages[i] = m
-	}
-	return chat
-}
-
-// List returns every stored chat, newest first.
-func (s *FileAIChatStore) List() ([]AIChat, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(); err != nil {
-		return nil, err
-	}
-	out := make([]AIChat, len(s.chats))
-	for i := range s.chats {
-		out[i] = cloneChat(s.chats[i])
-	}
-	slices.SortStableFunc(out, func(a, b AIChat) int {
-		if a.Updated.After(b.Updated) {
-			return -1
-		}
-		if a.Updated.Before(b.Updated) {
-			return 1
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-	return out, nil
-}
-
-// Get returns the chat with id, if one is stored.
-func (s *FileAIChatStore) Get(id string) (AIChat, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(); err != nil {
-		return AIChat{}, false, err
-	}
-	for _, chat := range s.chats {
-		if chat.ID == id {
-			return cloneChat(chat), true, nil
-		}
-	}
-	return AIChat{}, false, nil
-}
-
-// Save stores chat, replacing one with the same id.
-func (s *FileAIChatStore) Save(chat AIChat) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(); err != nil {
-		return err
-	}
-	chat = cloneChat(chat)
-	at := slices.IndexFunc(s.chats, func(c AIChat) bool { return c.ID == chat.ID })
-	if at < 0 {
-		s.chats = append(s.chats, chat)
-	} else {
-		s.chats[at] = chat
-	}
-	return s.saveLocked()
-}
-
-// Delete removes the chat with id.
-func (s *FileAIChatStore) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(); err != nil {
-		return err
-	}
-	at := slices.IndexFunc(s.chats, func(c AIChat) bool { return c.ID == id })
-	if at < 0 {
-		return errAIChatGone
-	}
-	s.chats = slices.Delete(s.chats, at, at+1)
-	return s.saveLocked()
 }
 
 // AIDeps is what the AI sources read and act through.
@@ -263,10 +92,11 @@ type AIDeps struct {
 }
 
 type aiProviderEntry struct {
-	name, model string
-	p           aiProvider
-	backend     ChatBackend
-	workingDir  string
+	name, model   string
+	p             aiProvider
+	backend       ChatBackend
+	workingDir    string
+	contextTokens int
 }
 
 // AI offers AI chats, answers and saved commands.
@@ -349,6 +179,10 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		if pc.TimeoutSeconds > 0 {
 			pt = time.Duration(pc.TimeoutSeconds) * time.Second
 		}
+		contextTokens := 0
+		if m, ok := pc.ModelByID(model); ok {
+			contextTokens = int(m.ContextLimit)
+		}
 		effective := pc
 		effective.Name, effective.Kind, effective.Model = name, kind, model
 		p, err := factory(effective, key, pt)
@@ -356,7 +190,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Printf("launcher: AI provider %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p})
+		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: contextTokens})
 	}
 	for _, bc := range cfg.Backends {
 		name := strings.TrimSpace(bc.Name)
@@ -825,7 +659,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 	for {
 		s.mu.Lock()
 		if !s.pendingLocked() {
-			text := renderTranscript(s.chat)
+			text := renderChatTranscript(s.chat, s.provider)
 			s.mu.Unlock()
 			if show != nil {
 				show(text)
@@ -855,21 +689,51 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 				return
 			}
 			messages := append(slices.Clone(snap.Messages), steps...)
-			show(renderTranscriptMessages(messages, streamed))
+			headerChat := snap
+			headerChat.Messages = messages
+			show(renderChatTranscriptMessages(headerChat, messages, streamed, s.provider))
 		}
 		var result ChatResult
-		sess, err := s.backendSession(turnCtx)
-		if err == nil {
-			result, err = sess.Send(turnCtx, ChatTurn{Messages: chatMessages(snap), Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
-				switch ev.Kind {
-				case ChatEventText:
-					streamed = ev.Text
-					showTurn()
-				case ChatEventSteps:
-					steps = ev.Steps
-					showTurn()
-				}
-			})
+		budget := aiInputBudget(s.provider.contextLimit())
+		fitted, _, fitErr := fitChatMessages(chatMessages(snap), budget)
+		var err error
+		if fitErr == nil {
+			var sess ChatSession
+			sess, err = s.backendSession(turnCtx)
+			if err == nil {
+				result, err = sess.Send(turnCtx, ChatTurn{Messages: fitted, Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
+					switch ev.Kind {
+					case ChatEventText:
+						streamed = ev.Text
+						showTurn()
+					case ChatEventSteps:
+						steps = ev.Steps
+						showTurn()
+					}
+				})
+			}
+		} else {
+			err = fitErr
+		}
+		if fitErr != nil {
+			cancel()
+			s.mu.Lock()
+			if s.running && s.wait == wait {
+				s.running, s.wait, s.cancel = false, nil, nil
+				close(wait)
+			}
+			if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
+				s.chat.Messages = append(s.chat.Messages, AIChatMessage{Role: "error", Content: aiChatErrorText(err)})
+				s.chat.Updated = s.ai.now().UTC()
+			}
+			chat := cloneChat(s.chat)
+			final := renderChatTranscript(s.chat, s.provider)
+			s.mu.Unlock()
+			s.save(chat)
+			if show != nil {
+				show(final)
+			}
+			return nil
 		}
 		cancel()
 
@@ -892,7 +756,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 		if err != nil && stopped {
 			s.finishPartialLocked(streamed, true)
 			chat := cloneChat(s.chat)
-			final := renderTranscript(s.chat)
+			final := renderChatTranscript(s.chat, s.provider)
 			s.mu.Unlock()
 			s.save(chat)
 			if show != nil {
@@ -910,7 +774,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 				s.chat.Updated = s.ai.now().UTC()
 			}
 			chat := cloneChat(s.chat)
-			final := renderTranscript(s.chat)
+			final := renderChatTranscript(s.chat, s.provider)
 			s.mu.Unlock()
 			s.save(chat)
 			if show != nil {
@@ -929,7 +793,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			s.chat.Updated = s.ai.now().UTC()
 		}
 		chat := cloneChat(s.chat)
-		final := renderTranscript(s.chat)
+		final := renderChatTranscript(s.chat, s.provider)
 		s.mu.Unlock()
 		s.save(chat)
 		if show != nil {
@@ -943,6 +807,12 @@ func aiChatErrorText(err error) string {
 	switch {
 	case errors.Is(err, errAINoProvider):
 		return i18n.T("launcher-ai-no-provider")
+	case errors.Is(err, errAIContextExhausted):
+		exhausted, ok := errors.AsType[*aiContextExhaustedError](err)
+		if !ok || exhausted.Empty {
+			return i18n.T("launcher-ai-context-exhausted-empty")
+		}
+		return i18n.T("launcher-ai-context-exhausted", i18n.Int("tokens", int64(exhausted.Tokens)), i18n.Int("budget", int64(exhausted.Budget)))
 	case errors.Is(err, context.DeadlineExceeded):
 		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-timeout")
 	case errors.Is(err, errAIKeyMissing):
@@ -1190,26 +1060,10 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 			if title == "" {
 				title = i18n.T("launcher-ai-untitled")
 			}
-			var text strings.Builder
-			for _, m := range chat.Messages {
-				if text.Len() >= aiChatKeywordsMax {
-					break
-				}
-				text.WriteString(m.Content)
-				text.WriteByte(' ')
-			}
-			keywords := text.String()
-			if len(keywords) > aiChatKeywordsMax {
-				keywords = keywords[:aiChatKeywordsMax]
-			}
 			id := "ai-chat:" + chat.ID
-			subtitle := chat.Provider
-			if subtitle == "" {
-				subtitle = i18n.T("launcher-ai-chat-subtitle")
-			}
 			entries = append(entries, Entry{
-				ID: id, Learn: id, Title: title, Subtitle: subtitle, Keywords: keywords, Icon: iconAI,
-				Preview: launcher.Preview{Text: renderTranscript(chat)}, Data: chat,
+				ID: id, Learn: id, Title: title, Subtitle: chatRowSubtitle(chat), Keywords: chatSearchKeywords(chat), Icon: iconAI,
+				Preview: launcher.Preview{Text: renderChatTranscript(chat, a.provider(chat.Provider))}, Data: chat,
 			})
 		}
 	}
@@ -1261,12 +1115,44 @@ func aiSessionSubtitle(info ChatSessionInfo) string {
 	return strings.Join(parts, " · ")
 }
 
-// Actions implements Actioner: open, copy and delete a stored chat, or start a new one.
+// chatSearchKeywords is the searchable text of a chat: its title and
+// every message and tool name, bounded.
+func chatSearchKeywords(chat AIChat) string {
+	var text strings.Builder
+	text.WriteString(chat.Title)
+	for _, m := range chat.Messages {
+		if text.Len() >= aiChatKeywordsMax {
+			break
+		}
+		text.WriteByte(' ')
+		text.WriteString(m.Content)
+		for _, c := range m.ToolCalls {
+			text.WriteByte(' ')
+			text.WriteString(c.Name)
+		}
+	}
+	keywords := text.String()
+	if len(keywords) > aiChatKeywordsMax {
+		cut := aiChatKeywordsMax
+		for cut > 0 && !utf8.RuneStart(keywords[cut]) {
+			cut--
+		}
+		keywords = keywords[:cut]
+	}
+	return keywords
+}
+
+// Actions implements Actioner: open, copy, export, rename, pin and delete a stored chat, or start a new one.
 func (a *AI) Actions(e Entry) []Action {
 	if _, ok := e.Data.(aiNewChatRow); ok {
-		return []Action{{Title: i18n.T("launcher-action-new-chat"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
-			return a.NewChat()
-		}}}
+		return []Action{
+			{Title: i18n.T("launcher-action-new-chat"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
+				return a.NewChat()
+			}},
+			{Title: i18n.T("launcher-action-clear-unpinned"), Icon: "ld-trash-2-symbolic", Run: func(context.Context) Outcome {
+				return a.clearUnpinnedChats()
+			}},
+		}
 	}
 	if row, ok := e.Data.(aiExternalSessionRow); ok {
 		return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
@@ -1281,13 +1167,16 @@ func (a *AI) Actions(e Entry) []Action {
 	if title == "" {
 		title = i18n.T("launcher-ai-untitled")
 	}
+	missing := func() Outcome {
+		return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+	}
 	actions := []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(ctx context.Context) Outcome {
 		current, found, err := a.chats.Get(chat.ID)
 		if err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
 		}
 		if !found {
-			return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+			return missing()
 		}
 		p := a.provider(current.Provider)
 		s := &aiChatSession{ai: a, provider: p, chat: current}
@@ -1298,15 +1187,131 @@ func (a *AI) Actions(e Entry) []Action {
 			return Copy{Text: answer}
 		}})
 	}
+	if len(chat.Messages) > 0 {
+		actions = append(actions,
+			Action{Title: i18n.T("launcher-action-copy-transcript"), Icon: "ld-copy-symbolic", Run: func(context.Context) Outcome {
+				current, found, err := a.chats.Get(chat.ID)
+				if err != nil {
+					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+				}
+				if !found {
+					return missing()
+				}
+				return Copy{Text: renderTranscript(current)}
+			}},
+			Action{Title: i18n.T("launcher-action-export-markdown"), Icon: "ld-file-text-symbolic", Run: func(context.Context) Outcome {
+				current, found, err := a.chats.Get(chat.ID)
+				if err != nil {
+					return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+				}
+				if !found {
+					return missing()
+				}
+				if exporter, ok := a.chats.(aiChatExporter); ok {
+					path, err := exporter.ExportMarkdown(current)
+					if err != nil {
+						return Failed{Summary: i18n.T("launcher-ai-export-failed"), Err: err}
+					}
+					return Stay{Message: i18n.T("launcher-ai-exported-to", i18n.Str("path", path))}
+				}
+				return Copy{Text: renderChatMarkdown(current)}
+			}},
+		)
+	}
+	actions = append(actions, Action{Title: i18n.T("launcher-action-rename"), Icon: "ld-pencil-symbolic", Run: func(context.Context) Outcome {
+		current, found, err := a.chats.Get(chat.ID)
+		if err != nil {
+			return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+		}
+		if !found {
+			return missing()
+		}
+		return Push{Level: a.renameChatLevel(current, title, missing)}
+	}})
+	if chat.Pinned {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-unpin"), Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
+			return a.setPinned(chat.ID, false, title, missing)
+		}})
+	} else {
+		actions = append(actions, Action{Title: i18n.T("launcher-action-pin"), Icon: "ld-bookmark-symbolic", Run: func(context.Context) Outcome {
+			return a.setPinned(chat.ID, true, title, missing)
+		}})
+	}
 	return append(actions, Action{Title: i18n.T("launcher-action-delete-chat"), Icon: "ld-trash-2-symbolic", Key: ActionKeyDelete, Run: func(context.Context) Outcome {
 		if _, found, err := a.chats.Get(chat.ID); err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
 		} else if !found {
-			return Failed{Summary: i18n.T("launcher-ai-chat-gone", i18n.Str("title", title)), Err: errAIChatGone}
+			return missing()
 		}
 		if err := a.chats.Delete(chat.ID); err != nil {
 			return Failed{Summary: i18n.T("launcher-ai-chat-delete-failed", i18n.Str("title", title)), Err: err}
 		}
 		return Reload{}
 	}})
+}
+
+type aiChatExporter interface {
+	ExportMarkdown(chat AIChat) (string, error)
+}
+
+func (a *AI) setPinned(id string, pinned bool, title string, missing func() Outcome) Outcome {
+	current, found, err := a.chats.Get(id)
+	if err != nil {
+		return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+	}
+	if !found {
+		return missing()
+	}
+	current.Pinned = pinned
+	if err := a.chats.Save(current); err != nil {
+		return Failed{Summary: i18n.T("launcher-ai-save-failed"), Err: err}
+	}
+	return Reload{}
+}
+
+func (a *AI) renameChatLevel(chat AIChat, title string, missing func() Outcome) *Level {
+	return &Level{
+		Title: i18n.T("launcher-ai-rename-title"), Placeholder: i18n.T("launcher-ai-rename-placeholder"), Query: chat.Title, SubmitTitle: i18n.T("launcher-action-rename"),
+		Submit: func(_ context.Context, text string) Outcome {
+			text = strings.TrimSpace(text)
+			if text == "" {
+				return Stay{Message: i18n.T("launcher-ai-rename-empty")}
+			}
+			current, found, err := a.chats.Get(chat.ID)
+			if err != nil {
+				return Failed{Summary: i18n.T("launcher-ai-chat-open-failed", i18n.Str("title", title)), Err: err}
+			}
+			if !found {
+				return missing()
+			}
+			current.Title = chatTitle(text)
+			current.Updated = a.now().UTC()
+			if err := a.chats.Save(current); err != nil {
+				return Failed{Summary: i18n.T("launcher-ai-rename-failed"), Err: err}
+			}
+			return Return{}
+		},
+	}
+}
+
+func (a *AI) clearUnpinnedChats() Outcome {
+	if bulk, ok := a.chats.(aiChatBulkStore); ok {
+		if err := bulk.DeleteAll(true); err != nil {
+			return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+		}
+		return Reload{}
+	}
+	chats, err := a.chats.List()
+	if err != nil {
+		return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+	}
+	for _, chat := range chats {
+		if chat.Pinned {
+			continue
+		}
+		if err := a.chats.Delete(chat.ID); err != nil && !errors.Is(err, errAIChatGone) {
+			return Failed{Summary: i18n.T("launcher-ai-clear-failed"), Err: err}
+		}
+	}
+	return Reload{}
 }
