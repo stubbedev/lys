@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -74,22 +75,21 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		{
 			Name: "notifications.history", Description: "List notification history newest first, keyset by stamp and id.",
 			InputSchema: mcp.Schema(map[string]any{
-				"limit": mcp.Int("Count"), "before_stamp": mcp.Int("Cursor stamp"), "before_id": mcp.Int("Cursor id"),
+				"limit": mcp.Int("Count"), "cursor": mcp.Str("nextCursor of the previous page"),
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
-					Limit       uint32 `json:"limit"`
-					BeforeStamp int64  `json:"before_stamp"`
-					BeforeID    uint32 `json:"before_id"`
+					Limit  uint32 `json:"limit"`
+					Cursor string `json:"cursor"`
 				}
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, 50, 200)
-				var before *NotificationKey
-				if a.BeforeID != 0 || a.BeforeStamp != 0 {
-					before = &NotificationKey{Stamp: a.BeforeStamp, ID: a.BeforeID}
+				before, err := notificationBefore(a.Cursor)
+				if err != nil {
+					return mcp.Result{}, err
 				}
+				limit := capped(a.Limit, 50, 200)
 				rows, err := g.svc.List(ctx, before, limit)
 				if err != nil {
 					return mcp.Result{}, err
@@ -97,12 +97,10 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 				if len(rows) > int(limit) {
 					rows = rows[:limit]
 				}
-				res := mcp.Result{Data: rows}
-				if len(rows) > 0 {
-					last := rows[len(rows)-1]
-					res.NextCursor = fmt.Sprintf("%d:%d", last.Stamp, last.ID)
-				}
-				return res, nil
+				return mcp.Result{Data: mcp.Page[NotificationRow]{
+					Items:      rows,
+					NextCursor: keysetNext(rows, limit, notificationKey),
+				}}, nil
 			},
 		},
 		{
@@ -413,4 +411,22 @@ func (r *RealNotifications) Post(ctx context.Context, post NotificationPost, wai
 			return postedID, "", false, ctx.Err()
 		}
 	}
+}
+
+func notificationKey(row NotificationRow) keyset {
+	return keyset{Major: row.Stamp, Minor: int64(row.ID)}
+}
+
+func notificationBefore(cursor string) (*NotificationKey, error) {
+	if cursor == "" {
+		return nil, nil
+	}
+	k, err := parseKeyset(cursor)
+	if err != nil {
+		return nil, err
+	}
+	if k.Minor < 0 || k.Minor > math.MaxUint32 {
+		return nil, fmt.Errorf("invalid cursor: %q", cursor)
+	}
+	return &NotificationKey{Stamp: k.Major, ID: uint32(k.Minor)}, nil
 }

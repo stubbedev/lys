@@ -135,11 +135,11 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				limit := capped(a.Limit, 50, 200)
-				page, next, err := pageSlice(networks, limit, a.Cursor)
+				page, err := pageSlice(networks, limit, a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"enabled": enabled, "networks": page}, NextCursor: next}, nil
+				return mcp.Result{Data: map[string]any{"enabled": enabled, "networks": page}}, nil
 			},
 		}
 	}
@@ -269,11 +269,11 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				page, next, err := pageSlice(profiles, capped(a.Limit, 50, 200), a.Cursor)
+				page, err := pageSlice(profiles, capped(a.Limit, 50, 200), a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 		{
@@ -291,11 +291,11 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				page, next, err := pageSlice(vpns, capped(a.Limit, 50, 200), a.Cursor)
+				page, err := pageSlice(vpns, capped(a.Limit, 50, 200), a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 		{

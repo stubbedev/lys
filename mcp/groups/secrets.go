@@ -210,11 +210,11 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 					}
 					filtered = append(filtered, it)
 				}
-				page, next, err := pageSlice(filtered, capped(a.Limit, 50, 200), a.Cursor)
+				page, err := pageSlice(filtered, capped(a.Limit, 50, 200), a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 		{
@@ -346,11 +346,11 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 					}
 					rows = append(rows, vaultItemRow(it))
 				}
-				page, next, err := pageSlice(rows, capped(a.Limit, 50, 200), a.Cursor)
+				page, err := pageSlice(rows, capped(a.Limit, 50, 200), a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 		{

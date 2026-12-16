@@ -12,15 +12,16 @@ import (
 )
 
 type fakeMail struct {
-	accounts  []mailapi.Account
-	folders   map[string][]mailapi.Folder
-	msgs      map[string][]mailapi.Summary
-	env       map[int64]mailapi.Envelope
-	body      map[int64]mailapi.Body
-	sent      []mailapi.Draft
-	sentFiles [][]string
-	drafts    []mailapi.Draft
-	lastLimit uint32
+	accounts   []mailapi.Account
+	folders    map[string][]mailapi.Folder
+	msgs       map[string][]mailapi.Summary
+	env        map[int64]mailapi.Envelope
+	body       map[int64]mailapi.Body
+	sent       []mailapi.Draft
+	sentFiles  [][]string
+	drafts     []mailapi.Draft
+	lastLimit  uint32
+	lastCursor mailapi.Cursor
 }
 
 func newFakeMail() *fakeMail {
@@ -58,8 +59,9 @@ func (f *fakeMail) Page(_ context.Context, a, folder string, _ mailapi.Cursor, l
 	return out, nil
 }
 
-func (f *fakeMail) Inboxes(_ context.Context, _ mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
-	return f.Page(context.Background(), "work", "INBOX", mailapi.Cursor{}, limit)
+func (f *fakeMail) Inboxes(_ context.Context, cursor mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
+	f.lastCursor = cursor
+	return f.Page(context.Background(), "work", "INBOX", cursor, limit)
 }
 
 func (f *fakeMail) NewestUnread(ctx context.Context, a, folder string, limit uint32) ([]mailapi.Summary, error) {
@@ -211,4 +213,26 @@ func TestMailEndToEndOverStdio(t *testing.T) {
 		t.Fatalf("result not marked untrusted: %s", lines[2])
 	}
 	srv.NotifyToolsChanged()
+}
+
+func TestMailInboxesPagesWithTheCursorItReturns(t *testing.T) {
+	backend := newFakeMail()
+	g := NewMailGroup(backend)
+	res, err := callTool(t, g, mcp.DefaultSettings(), nil, "mail.inboxes", `{"limit":3}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := res.Data.(mcp.Page[mailapi.Summary])
+	if len(page.Items) != 3 || page.NextCursor != "98:3" {
+		t.Fatalf("first page = %d items, cursor %q; want 3 and 98:3", len(page.Items), page.NextCursor)
+	}
+	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "mail.inboxes", `{"limit":3,"cursor":"`+page.NextCursor+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if backend.lastCursor != (mailapi.Cursor{Date: 98, ID: 3}) {
+		t.Fatalf("backend cursor = %+v, want the returned one", backend.lastCursor)
+	}
+	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "mail.inboxes", `{"cursor":"bogus"}`); err == nil {
+		t.Fatal("bogus cursor accepted")
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func serveOne(t *testing.T, srv *Server, request string) map[string]any {
@@ -220,5 +221,28 @@ func TestServerHoldsToolsChangedUntilInitialized(t *testing.T) {
 	}
 	if err := srv.NotifyToolsChanged(); err != nil || out.Len() != 0 {
 		t.Fatalf("notify before initialized = %v, output %q, want nothing sent", err, out.String())
+	}
+}
+
+func TestToolResultTruncatesOnARuneBoundaryAndDropsStructuredContent(t *testing.T) {
+	big := map[string]any{"text": strings.Repeat("é", maxResultBytes)}
+	result := callResult(t, dataServer(big))
+	text := result["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.HasSuffix(text, truncatedMarker) || !utf8.ValidString(text) || len(text) > maxResultBytes+len(truncatedMarker) {
+		t.Fatalf("text of %d bytes, valid %t, want a capped valid truncation", len(text), utf8.ValidString(text))
+	}
+	if _, present := result["structuredContent"]; present {
+		t.Fatal("structuredContent kept for a truncated result")
+	}
+}
+
+func TestToolResultWithOnlyAnImageHasNoEmptyText(t *testing.T) {
+	out, err := toolResult(Result{Image: []byte{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := out["content"].([]any)
+	if len(contents) != 1 || contents[0].(map[string]any)["type"] != "image" {
+		t.Fatalf("content = %+v, want the image alone", contents)
 	}
 }

@@ -50,9 +50,10 @@ func TestCalendarEventsFiltersPagesAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, ok := res.Data.([]CalendarEvent)
-	if !ok || len(events) != 2 || res.NextCursor != "2" {
-		t.Fatalf("page = %#v cursor=%q", res.Data, res.NextCursor)
+	page, ok := res.Data.(mcp.Page[CalendarEvent])
+	events := page.Items
+	if !ok || len(events) != 2 || page.NextCursor != "2" {
+		t.Fatalf("page = %#v", res.Data)
 	}
 	if events[0].UID != "ev-0" || events[0].Attendees[0].Addr != "ann@example.org" || events[0].Calendar != "Work" {
 		t.Fatalf("event = %+v", events[0])
@@ -65,17 +66,17 @@ func TestCalendarEventsFiltersPagesAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events = res.Data.([]CalendarEvent)
-	if len(events) != 200 || res.NextCursor != "200" {
-		t.Fatalf("over-cap page = %d cursor=%q, want 200 and 200", len(events), res.NextCursor)
+	page = res.Data.(mcp.Page[CalendarEvent])
+	if len(page.Items) != 200 || page.NextCursor != "200" {
+		t.Fatalf("over-cap page = %d cursor=%q, want 200 and 200", len(page.Items), page.NextCursor)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "calendar.events",
 		`{"from":"2026-10-20T00:00:00Z","until":"2026-10-21T00:00:00Z","cursor":"200"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events = res.Data.([]CalendarEvent); len(events) != 5 || res.NextCursor != "" {
-		t.Fatalf("last page = %d cursor=%q", len(events), res.NextCursor)
+	if page = res.Data.(mcp.Page[CalendarEvent]); len(page.Items) != 5 || page.NextCursor != "" {
+		t.Fatalf("last page = %d cursor=%q", len(page.Items), page.NextCursor)
 	}
 }
 
@@ -101,7 +102,7 @@ func TestCalendarEventsRefusesInvalidRangesAndServiceErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events, ok := res.Data.([]CalendarEvent); !ok || len(events) != 0 {
+	if page, ok := res.Data.(mcp.Page[CalendarEvent]); !ok || len(page.Items) != 0 {
 		t.Fatalf("empty service = %#v", res.Data)
 	}
 }

@@ -139,15 +139,15 @@ func TestSecretsKeyringToolsAndPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := res.Data.([]SecretItem)
-	if len(list) != 200 || res.NextCursor != "200" {
-		t.Fatalf("over-cap list = %d cursor=%q", len(list), res.NextCursor)
+	list := res.Data.(mcp.Page[SecretItem])
+	if len(list.Items) != 200 || list.NextCursor != "200" {
+		t.Fatalf("over-cap list = %d cursor=%q", len(list.Items), list.NextCursor)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), conf, "secrets.list", `{"collection":"/collection/other"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if list = res.Data.([]SecretItem); len(list) != 1 || list[0].Path != "/item/other" {
+	if list = res.Data.(mcp.Page[SecretItem]); len(list.Items) != 1 || list.Items[0].Path != "/item/other" {
 		t.Fatalf("collection filter = %+v", list)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), conf, "secrets.read", `{"item":"/item/0"}`)
@@ -190,9 +190,10 @@ func TestSecretsVaultToolsAndConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items := res.Data.([]VaultItem)
-	if len(items) != 200 || res.NextCursor != "200" || items[0].Type != "login" || len(items[0].Fields) != 2 {
-		t.Fatalf("vault items = %d cursor=%q first=%+v", len(items), res.NextCursor, items[0])
+	page := res.Data.(mcp.Page[VaultItem])
+	items := page.Items
+	if len(items) != 200 || page.NextCursor != "200" || items[0].Type != "login" || len(items[0].Fields) != 2 {
+		t.Fatalf("vault items = %d cursor=%q first=%+v", len(items), page.NextCursor, items[0])
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), conf, "secrets.vault_field", `{"id":"v-0","field":"totp","password":"master"}`)
 	if err != nil {

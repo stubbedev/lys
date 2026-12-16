@@ -11,6 +11,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"unicode/utf8"
 )
 
 type rpcRequest struct {
@@ -290,9 +291,9 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		contents := map[string]any{"uri": p.URI, "mimeType": mime}
 		if len(res.Blob) > 0 {
-			contents["blob"] = base64.StdEncoding.EncodeToString(res.Blob)
+			contents["blob"] = base64.StdEncoding.EncodeToString(truncateBlob(res.Blob))
 		} else {
-			contents["text"] = res.Text
+			contents["text"], _ = truncateText(res.Text)
 		}
 		return map[string]any{"contents": []any{contents}}, nil
 	case "resources/templates/list":
@@ -311,10 +312,36 @@ func resourceError(err error) *rpcError {
 
 func toolError(err error, outcome Outcome) map[string]any {
 	return map[string]any{
-		"content": []any{map[string]any{"type": "text", "text": err.Error(), "_meta": map[string]any{"lys.untrusted": true}}},
+		"content": []any{untrusted(map[string]any{"type": "text", "text": err.Error()})},
 		"isError": true,
 		"_meta":   map[string]any{"lys.untrusted": true, "lys.outcome": outcome},
 	}
+}
+
+// maxResultBytes caps the text and binary payload of one result, so a huge
+// listing or file cannot flood the client's context.
+const maxResultBytes = 256 << 10
+
+const truncatedMarker = "\n[truncated]"
+
+func truncateText(text string) (string, bool) {
+	if len(text) <= maxResultBytes {
+		return text, false
+	}
+	cut := maxResultBytes
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + truncatedMarker, true
+}
+
+func truncateBlob(blob []byte) []byte {
+	return blob[:min(len(blob), maxResultBytes)]
+}
+
+func untrusted(block map[string]any) map[string]any {
+	block["_meta"] = map[string]any{"lys.untrusted": true}
+	return block
 }
 
 func toolResult(res Result) (map[string]any, error) {
@@ -335,33 +362,29 @@ func toolResult(res Result) (map[string]any, error) {
 		text = indented.String()
 	}
 	if text == "" && len(res.Blob) > 0 {
-		text = base64.StdEncoding.EncodeToString(res.Blob)
+		text = base64.StdEncoding.EncodeToString(truncateBlob(res.Blob))
 	}
-	content := map[string]any{
-		"type": "text", "text": text,
-		"_meta": map[string]any{"lys.untrusted": true},
+	text, truncated := truncateText(text)
+	var contents []any
+	if text != "" || len(res.Image) == 0 {
+		contents = append(contents, untrusted(map[string]any{"type": "text", "text": text}))
 	}
-	contents := []any{content}
 	if len(res.Image) > 0 {
 		mime := res.ImageMime
 		if mime == "" {
 			mime = "image/png"
 		}
-		contents = append(contents, map[string]any{
+		contents = append(contents, untrusted(map[string]any{
 			"type": "image", "data": base64.StdEncoding.EncodeToString(res.Image), "mimeType": mime,
-			"_meta": map[string]any{"lys.untrusted": true},
-		})
+		}))
 	}
 	out := map[string]any{
 		"content": contents,
 		"_meta":   map[string]any{"lys.untrusted": true},
 		"isError": false,
 	}
-	if isJSONObject(data) {
+	if !truncated && isJSONObject(data) {
 		out["structuredContent"] = data
-	}
-	if res.NextCursor != "" {
-		out["nextCursor"] = res.NextCursor
 	}
 	return out, nil
 }

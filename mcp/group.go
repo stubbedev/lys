@@ -6,13 +6,19 @@ import (
 )
 
 type Result struct {
-	Text       string
-	Data       any
-	Blob       []byte
-	MimeType   string
-	Image      []byte
-	ImageMime  string
-	NextCursor string
+	Text      string
+	Data      any
+	Blob      []byte
+	MimeType  string
+	Image     []byte
+	ImageMime string
+}
+
+// Page is one page of a listing; NextCursor, passed back as the tool's
+// cursor argument, fetches the next page and is empty on the last.
+type Page[T any] struct {
+	Items      []T    `json:"items"`
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 type Tool struct {

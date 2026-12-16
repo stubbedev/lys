@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+
+	"github.com/stubbedev/lys/mcp"
 )
 
 func decode[T any](raw json.RawMessage) (T, error) {
@@ -35,22 +38,58 @@ func mustID(id int64) error {
 	return nil
 }
 
-func pageSlice[T any](items []T, limit uint32, cursor string) ([]T, string, error) {
+func pageSlice[T any](items []T, limit uint32, cursor string) (mcp.Page[T], error) {
 	offset := 0
 	if cursor != "" {
 		n, err := strconv.Atoi(cursor)
 		if err != nil || n < 0 {
-			return nil, "", fmt.Errorf("invalid cursor: %s", cursor)
+			return mcp.Page[T]{}, fmt.Errorf("invalid cursor: %q", cursor)
 		}
 		offset = n
 	}
 	if offset >= len(items) {
-		return []T{}, "", nil
+		return mcp.Page[T]{Items: []T{}}, nil
 	}
 	end := min(offset+int(limit), len(items))
-	next := ""
+	page := mcp.Page[T]{Items: items[offset:end]}
 	if end < len(items) {
-		next = strconv.Itoa(end)
+		page.NextCursor = strconv.Itoa(end)
 	}
-	return items[offset:end], next, nil
+	return page, nil
+}
+
+type keyset struct {
+	Major int64
+	Minor int64
+}
+
+const keysetSeparator = ":"
+
+func (k keyset) String() string {
+	return strconv.FormatInt(k.Major, 10) + keysetSeparator + strconv.FormatInt(k.Minor, 10)
+}
+
+func parseKeyset(cursor string) (keyset, error) {
+	if cursor == "" {
+		return keyset{}, nil
+	}
+	major, minor, ok := strings.Cut(cursor, keysetSeparator)
+	if !ok {
+		return keyset{}, fmt.Errorf("invalid cursor: %q", cursor)
+	}
+	a, errA := strconv.ParseInt(major, 10, 64)
+	b, errB := strconv.ParseInt(minor, 10, 64)
+	if errA != nil || errB != nil {
+		return keyset{}, fmt.Errorf("invalid cursor: %q", cursor)
+	}
+	return keyset{Major: a, Minor: b}, nil
+}
+
+// keysetNext is the cursor after a full page fetched newest first: the key
+// of its last row, or empty when the page came back short and so was the last.
+func keysetNext[T any](rows []T, limit uint32, key func(T) keyset) string {
+	if len(rows) == 0 || len(rows) < int(limit) {
+		return ""
+	}
+	return key(rows[len(rows)-1]).String()
 }

@@ -111,11 +111,11 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				page, next, err := pageSlice(items, capped(a.Limit, 50, 200), a.Cursor)
+				page, err := pageSlice(items, capped(a.Limit, 50, 200), a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 		{

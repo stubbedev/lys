@@ -109,11 +109,11 @@ func (g *CalendarGroup) Tools() []mcp.Tool {
 					return mcp.Result{}, err
 				}
 				events := calendarEvents(items)
-				page, next, err := pageSlice(events, limit, a.Cursor)
+				page, err := pageSlice(events, limit, a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: page, NextCursor: next}, nil
+				return mcp.Result{Data: page}, nil
 			},
 		},
 	}

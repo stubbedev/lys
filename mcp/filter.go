@@ -19,7 +19,6 @@ type Logger interface {
 }
 
 type registryOptions struct {
-	MaxResultBytes int
 	ConfirmTimeout time.Duration
 	Now            func() time.Time
 }
@@ -39,7 +38,7 @@ type Registry struct {
 func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger Logger) *Registry {
 	r := &Registry{
 		groups: groups, settings: settings, confirmer: confirmer, logger: logger,
-		opts:  registryOptions{MaxResultBytes: 256 << 10, ConfirmTimeout: 2 * time.Minute, Now: time.Now},
+		opts:  registryOptions{ConfirmTimeout: 2 * time.Minute, Now: time.Now},
 		tools: map[string]Tool{}, groupsByName: map[string]Group{},
 	}
 	r.rebuild()
@@ -212,23 +211,8 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 		r.logCall(tool, args, OutcomeError, err)
 		return Result{}, OutcomeError, err
 	}
-	res = r.limit(res)
 	r.logCall(tool, args, OutcomeOK, nil)
 	return res, OutcomeOK, nil
-}
-
-func (r *Registry) limit(res Result) Result {
-	limit := r.opts.MaxResultBytes
-	if limit <= 0 {
-		return res
-	}
-	if len(res.Blob) > limit {
-		res.Blob = res.Blob[:limit]
-	}
-	if len(res.Text) > limit {
-		res.Text = res.Text[:limit] + "\n[truncated]"
-	}
-	return res
 }
 
 func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
@@ -391,13 +375,13 @@ func (r *Registry) ReadResource(ctx context.Context, uri string) (Result, Outcom
 				if err != nil {
 					return Result{}, OutcomeError, err
 				}
-				return r.limit(result), OutcomeOK, nil
+				return result, OutcomeOK, nil
 			}
 		}
 		if reader, ok := g.(ResourceReader); ok {
 			result, err := reader.ReadResource(WithPolicy(ctx, policy), uri)
 			if err == nil {
-				return r.limit(result), OutcomeOK, nil
+				return result, OutcomeOK, nil
 			}
 			if !errors.Is(err, ErrNotFound) {
 				return Result{}, OutcomeError, err

@@ -140,9 +140,9 @@ func TestNetworkStatusWifiProfilesAndVPNs(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := res.Data.(map[string]any)
-	networks := list["networks"].([]NetworkWifi)
-	if len(networks) != 2 || res.NextCursor != "2" || list["enabled"] != true {
-		t.Fatalf("wifi page = %#v cursor=%q", list, res.NextCursor)
+	networks := list["networks"].(mcp.Page[NetworkWifi])
+	if len(networks.Items) != 2 || networks.NextCursor != "2" || list["enabled"] != true {
+		t.Fatalf("wifi page = %#v", list)
 	}
 	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "network.wifi_scan", `{"limit":1}`); err != nil {
 		t.Fatal(err)
@@ -175,15 +175,15 @@ func TestNetworkStatusWifiProfilesAndVPNs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles := res.Data.([]NetworkProfile)
-	if len(profiles) != 200 || res.NextCursor != "200" {
-		t.Fatalf("over-cap profiles = %d cursor=%q", len(profiles), res.NextCursor)
+	profiles := res.Data.(mcp.Page[NetworkProfile])
+	if len(profiles.Items) != 200 || profiles.NextCursor != "200" {
+		t.Fatalf("over-cap profiles = %d cursor=%q", len(profiles.Items), profiles.NextCursor)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "network.vpns", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if vpns := res.Data.([]NetworkVPN); len(vpns) != 1 || vpns[0].Name != "Work VPN" {
+	if vpns := res.Data.(mcp.Page[NetworkVPN]); len(vpns.Items) != 1 || vpns.Items[0].Name != "Work VPN" {
 		t.Fatalf("vpns = %+v", vpns)
 	}
 	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "network.vpn_connect", `{"uuid":"v1"}`); err != nil {

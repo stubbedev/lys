@@ -463,56 +463,54 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.list", Description: "List a page of messages in a folder, keyset by date and id.",
 			InputSchema: mcp.Schema(map[string]any{
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name"),
-				"after_date": mcp.Int("Cursor date"), "after_id": mcp.Int("Cursor id"), "limit": mcp.Int("Page size"),
+				"cursor": mcp.Str("nextCursor of the previous page"), "limit": mcp.Int("Page size"),
 			}, "account", "folder"),
 			ScopeArgs: map[string]string{"account": "account", "folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
-					Account   string `json:"account"`
-					Folder    string `json:"folder"`
-					AfterDate int64  `json:"after_date"`
-					AfterID   int64  `json:"after_id"`
-					Limit     uint32 `json:"limit"`
+					Account string `json:"account"`
+					Folder  string `json:"folder"`
+					Cursor  string `json:"cursor"`
+					Limit   uint32 `json:"limit"`
 				}
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
-				msgs, err := g.backend.Page(ctx, a.Account, a.Folder, mailapi.Cursor{Date: a.AfterDate, ID: a.AfterID}, limit)
+				after, err := parseKeyset(a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				msgs = filterSummaries(mcp.PolicyOf(ctx), msgs)
-				if len(msgs) > int(limit) {
-					msgs = msgs[:limit]
+				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				msgs, err := g.backend.Page(ctx, a.Account, a.Folder, mailCursor(after), limit)
+				if err != nil {
+					return mcp.Result{}, err
 				}
-				return pageResult(msgs), nil
+				return mcp.Result{Data: summaryPage(mcp.PolicyOf(ctx), msgs, limit)}, nil
 			},
 		},
 		{
 			Name: "mail.inboxes", Description: "List a page of messages across every inbox.",
 			InputSchema: mcp.Schema(map[string]any{
-				"after_date": mcp.Int("Cursor date"), "after_id": mcp.Int("Cursor id"), "limit": mcp.Int("Page size"),
+				"cursor": mcp.Str("nextCursor of the previous page"), "limit": mcp.Int("Page size"),
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
-					AfterDate int64  `json:"after_date"`
-					AfterID   int64  `json:"after_id"`
-					Limit     uint32 `json:"limit"`
+					Cursor string `json:"cursor"`
+					Limit  uint32 `json:"limit"`
 				}
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
-				msgs, err := g.backend.Inboxes(ctx, mailapi.Cursor{Date: a.AfterDate, ID: a.AfterID}, limit)
+				after, err := parseKeyset(a.Cursor)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				msgs = filterSummaries(mcp.PolicyOf(ctx), msgs)
-				if len(msgs) > int(limit) {
-					msgs = msgs[:limit]
+				limit := capped(a.Limit, mailDefaultLimit, mailMaxLimit)
+				msgs, err := g.backend.Inboxes(ctx, mailCursor(after), limit)
+				if err != nil {
+					return mcp.Result{}, err
 				}
-				return pageResult(msgs), nil
+				return mcp.Result{Data: summaryPage(mcp.PolicyOf(ctx), msgs, limit)}, nil
 			},
 		},
 		{
@@ -1031,13 +1029,20 @@ func decodeInto(raw json.RawMessage, v any) error {
 	return nil
 }
 
-func pageResult(msgs []mailapi.Summary) mcp.Result {
-	res := mcp.Result{Data: msgs}
-	if len(msgs) > 0 {
-		last := msgs[len(msgs)-1]
-		res.NextCursor = strconv.FormatInt(last.Date, 10) + ":" + strconv.FormatInt(last.ID, 10)
+func mailCursor(k keyset) mailapi.Cursor { return mailapi.Cursor{Date: k.Major, ID: k.Minor} }
+
+func summaryKey(m mailapi.Summary) keyset { return keyset{Major: m.Date, Minor: m.ID} }
+
+// summaryPage pages by the backend's rows, so the cursor still moves past
+// a page whose every message the policy hides.
+func summaryPage(p mcp.Policy, msgs []mailapi.Summary, limit uint32) mcp.Page[mailapi.Summary] {
+	if len(msgs) > int(limit) {
+		msgs = msgs[:limit]
 	}
-	return res
+	return mcp.Page[mailapi.Summary]{
+		Items:      filterSummaries(p, msgs),
+		NextCursor: keysetNext(msgs, limit, summaryKey),
+	}
 }
 
 func draftSchema(withAccount bool) map[string]any {

@@ -82,16 +82,16 @@ func TestLauncherSearchRunHistoryAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := res.Data.([]string)
-	if len(history) != 200 || res.NextCursor != "200" || fl.historyMode != "run" {
-		t.Fatalf("history = %d cursor=%q mode=%q", len(history), res.NextCursor, fl.historyMode)
+	history := res.Data.(mcp.Page[string])
+	if len(history.Items) != 200 || history.NextCursor != "200" || fl.historyMode != "run" {
+		t.Fatalf("history = %d cursor=%q mode=%q", len(history.Items), history.NextCursor, fl.historyMode)
 	}
 	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "launcher.history", `{"cursor":"200"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if history = res.Data.([]string); len(history) != 50 || fl.historyMode != "drun" {
-		t.Fatalf("history last page = %d mode=%q", len(history), fl.historyMode)
+	if history = res.Data.(mcp.Page[string]); len(history.Items) != 50 || history.NextCursor != "" || fl.historyMode != "drun" {
+		t.Fatalf("history last page = %d cursor=%q mode=%q", len(history.Items), history.NextCursor, fl.historyMode)
 	}
 	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.clear_history", ""); err != nil {
 		t.Fatal(err)
