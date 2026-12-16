@@ -22,14 +22,15 @@ func TestOpenShowsTheTrashFromItsURI(t *testing.T) {
 }
 
 func TestOpenMountsAnMTPLocationAndShowsItsFiles(t *testing.T) {
-	hs := newHarness(t)
 	mem := vfstest.NewMemFS()
 	mem.WriteFile("/Internal shared storage/DCIM/IMG_0001.JPG", []byte("jpeg"))
 	var opened []string
-	hs.f.cfg.OpenMTP = func(_ context.Context, server vfs.Server) (vfs.Conn, error) {
-		opened = append(opened, server.String())
-		return mem, nil
-	}
+	hs := newHarnessConfig(t, func(c *Config) {
+		c.OpenMTP = func(_ context.Context, server vfs.Server) (vfs.Conn, error) {
+			opened = append(opened, server.String())
+			return mem, nil
+		}
+	})
 	hs.do(func() { hs.f.Open([]string{"mtp://1-3/"}) })
 	if got := hs.tabs(); !slices.Equal(got, []string{"mtp://1-3/"}) {
 		t.Fatalf("tabs on %v, want the phone's root", got)
@@ -63,8 +64,9 @@ func TestOpenALockedOrMissingMTPLocationSaysSo(t *testing.T) {
 		"locked":  vfs.ErrLocked,
 		"missing": errors.New("mtp: gone"),
 	} {
-		hs := newHarness(t)
-		hs.f.cfg.OpenMTP = func(context.Context, vfs.Server) (vfs.Conn, error) { return nil, openErr }
+		hs := newHarnessConfig(t, func(c *Config) {
+			c.OpenMTP = func(context.Context, vfs.Server) (vfs.Conn, error) { return nil, openErr }
+		})
 		hs.do(func() { hs.f.Open([]string{"mtp://1-3/"}) })
 		if got := hs.tabs(); slices.Contains(got, "mtp://1-3/") {
 			t.Errorf("%s: opened %v", name, got)
@@ -77,7 +79,11 @@ func TestOpenALockedOrMissingMTPLocationSaysSo(t *testing.T) {
 }
 
 func TestFileManager1OpensTheTrashAndAnMTPLocation(t *testing.T) {
-	hs := newHarness(t)
+	mem := vfstest.NewMemFS()
+	mem.WriteFile("/Internal shared storage/a.txt", []byte("a"))
+	hs := newHarnessConfig(t, func(c *Config) {
+		c.OpenMTP = func(context.Context, vfs.Server) (vfs.Conn, error) { return mem, nil }
+	})
 	obj := hs.serve(t)
 	if err := obj.Call("org.freedesktop.FileManager1.ShowFolders", 0, []string{"trash:///"}, "").Err; err != nil {
 		t.Fatal(err)
@@ -86,9 +92,6 @@ func TestFileManager1OpensTheTrashAndAnMTPLocation(t *testing.T) {
 	if got := hs.tabs(); !slices.Equal(got, []string{"trash:"}) {
 		t.Errorf("ShowFolders trash:/// left tabs on %v", got)
 	}
-	mem := vfstest.NewMemFS()
-	mem.WriteFile("/Internal shared storage/a.txt", []byte("a"))
-	hs.f.cfg.OpenMTP = func(context.Context, vfs.Server) (vfs.Conn, error) { return mem, nil }
 	if err := obj.Call("org.freedesktop.FileManager1.ShowFolders", 0, []string{"mtp://1-3/"}, "").Err; err != nil {
 		t.Fatal(err)
 	}

@@ -92,12 +92,22 @@ type harness struct {
 	work      sync.WaitGroup
 	// mounts are the filesystems the tabs browse, the local disk and
 	// what a test connects.
-	mounts *vfs.Mounts
+	mounts      *vfs.Mounts
+	tweakConfig func(*Config)
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	return newHarnessWith(t, nil)
+}
+
+// newHarnessConfig is newHarness with the file manager's config as tweak changes it.
+func newHarnessConfig(t *testing.T, tweak func(*Config)) *harness {
+	t.Helper()
+	hs := newHost(t)
+	hs.tweakConfig = tweak
+	hs.start(nil)
+	return hs
 }
 
 // newHarnessWith is newHarness with the browser's deps tweak changes.
@@ -157,7 +167,11 @@ func (hs *harness) start(tweak func(*filebrowser.Deps)) {
 	if deps.MIME == nil {
 		deps.MIME = browsertest.MIME(hs.t)
 	}
-	hs.f = New(Config{Host: hs, Bin: hs.bin, KeySym: treetest.KeySym, Sheet: theme.Sheet, Browser: deps})
+	cfg := Config{Host: hs, Bin: hs.bin, KeySym: treetest.KeySym, Sheet: theme.Sheet, Browser: deps}
+	if hs.tweakConfig != nil {
+		hs.tweakConfig(&cfg)
+	}
+	hs.f = New(cfg)
 }
 
 func (hs *harness) end() {
