@@ -7,26 +7,28 @@ import (
 	"testing"
 )
 
-func TestAStateFileRemembersTheSidebarAndNothingBeforeItWasWritten(t *testing.T) {
+func TestAStateFileRemembersTheSidebarAndViewAndNothingBeforeItWasWritten(t *testing.T) {
 	f := StateIn(filepath.Join(t.TempDir(), "state", "lys-mail-client"))
 	got, err := f.Recall()
-	if err != nil || got != (Remembered{}) || got.Sidebar != SidebarHidden {
-		t.Fatalf("with no file the window remembers %+v, %v; want the sidebar hidden", got, err)
+	if err != nil || got != (Remembered{}) || got.Sidebar != SidebarHidden || got.View != Threaded {
+		t.Fatalf("with no file the window remembers %+v, %v; want the sidebar hidden and the view threaded", got, err)
 	}
 	for _, s := range []Sidebar{SidebarShown, SidebarHidden, SidebarShown} {
-		if err := f.Keep(Remembered{Sidebar: s}); err != nil {
-			t.Fatal(err)
-		}
-		got, err := f.Recall()
-		if err != nil || got.Sidebar != s {
-			t.Fatalf("kept the sidebar %v, recalled %+v, %v", s, got, err)
+		for _, v := range []View{Flat, Threaded, Flat} {
+			if err := f.Keep(Remembered{Sidebar: s, View: v}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := f.Recall()
+			if err != nil || got.Sidebar != s || got.View != v {
+				t.Fatalf("kept the sidebar %v and view %v, recalled %+v, %v", s, v, got, err)
+			}
 		}
 	}
 	data, err := os.ReadFile(f.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"sidebar":"shown"}`; string(data) != want {
+	if want := `{"sidebar":"shown","view":"flat"}`; string(data) != want {
 		t.Errorf("the file holds %s, want %s", data, want)
 	}
 	info, err := os.Stat(f.Path)
@@ -46,6 +48,7 @@ func TestAStateFileRefusesWhatItCannotRead(t *testing.T) {
 	for name, body := range map[string]string{
 		"not JSON":        "sidebar: shown",
 		"no such sidebar": `{"sidebar":"folded"}`,
+		"no such view":    `{"view":"folded"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := StateIn(t.TempDir())
@@ -59,6 +62,9 @@ func TestAStateFileRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if _, err := Sidebar(9).MarshalText(); err == nil {
 		t.Error("a sidebar state with no name was written")
+	}
+	if _, err := View(9).MarshalText(); err == nil {
+		t.Error("a view with no name was written")
 	}
 	f := StateFile{Path: filepath.Join(t.TempDir(), "file", stateName)}
 	if err := os.WriteFile(filepath.Dir(f.Path), nil, stateFileMode); err != nil {

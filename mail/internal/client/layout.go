@@ -170,9 +170,7 @@ func (p *panes) toggle(focused widget.Widget) {
 		return
 	}
 	p.sidebar = p.sidebar.flipped()
-	if err := p.c.cfg.Memory.Keep(Remembered{Sidebar: p.sidebar}); err != nil {
-		p.c.cfg.Log.Printf("mail: %v", err)
-	}
+	p.c.keep(func(r *Remembered) { r.Sidebar = p.sidebar })
 	if p.sidebar == SidebarHidden && focused != nil && widget.DescendsFrom(focused, p.c.side.root) {
 		p.c.focus(p.c.messages.list)
 	}

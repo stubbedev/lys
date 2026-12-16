@@ -23,20 +23,11 @@ const (
 var sidebarNames = [...]string{SidebarHidden: "hidden", SidebarShown: "shown"}
 
 func (s Sidebar) MarshalText() ([]byte, error) {
-	if int(s) >= len(sidebarNames) {
-		return nil, fmt.Errorf("mail: no name for the sidebar state %d", s)
-	}
-	return []byte(sidebarNames[s]), nil
+	return enumText(s, sidebarNames[:], "the sidebar state")
 }
 
 func (s *Sidebar) UnmarshalText(text []byte) error {
-	for v := range Sidebar(len(sidebarNames)) {
-		if sidebarNames[v] == string(text) {
-			*s = v
-			return nil
-		}
-	}
-	return fmt.Errorf("mail: the sidebar is %q, not one of %v", text, sidebarNames)
+	return parseEnum(text, sidebarNames[:], "the sidebar", s)
 }
 
 func (s Sidebar) flipped() Sidebar {
@@ -46,9 +37,53 @@ func (s Sidebar) flipped() Sidebar {
 	return SidebarShown
 }
 
+// View is whether the messages show grouped into threads, as the user
+// last chose; threaded until they choose.
+type View uint8
+
+const (
+	Threaded View = iota
+	Flat
+)
+
+var viewNames = [...]string{Threaded: "threaded", Flat: "flat"}
+
+func (v View) MarshalText() ([]byte, error) {
+	return enumText(v, viewNames[:], "the view")
+}
+
+func (v *View) UnmarshalText(text []byte) error {
+	return parseEnum(text, viewNames[:], "the view", v)
+}
+
+func (v View) flipped() View {
+	if v == Flat {
+		return Threaded
+	}
+	return Flat
+}
+
+func enumText[T ~uint8](v T, names []string, what string) ([]byte, error) {
+	if int(v) >= len(names) {
+		return nil, fmt.Errorf("mail: no name for %s %d", what, v)
+	}
+	return []byte(names[v]), nil
+}
+
+func parseEnum[T ~uint8](text []byte, names []string, what string, into *T) error {
+	for v := range T(len(names)) {
+		if names[v] == string(text) {
+			*into = v
+			return nil
+		}
+	}
+	return fmt.Errorf("mail: %s is %q, not one of %v", what, text, names)
+}
+
 // Remembered is what the window keeps across restarts.
 type Remembered struct {
 	Sidebar Sidebar `json:"sidebar"`
+	View    View    `json:"view"`
 }
 
 // Memory keeps what the window remembers.

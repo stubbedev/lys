@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -24,6 +25,28 @@ func TestShortcutsWaitWhileATextFieldHasTheKeys(t *testing.T) {
 	hs.key(hs.c.messages.list, 't', app.ModCtrl)
 	if got := hs.messageSubjects(); len(got) == threaded {
 		t.Fatalf("Ctrl+T in the message list left %q threaded", got)
+	}
+}
+
+func TestTheViewAndSidebarChoicesOutliveARestartWithoutForgettingEachOther(t *testing.T) {
+	memory := StateIn(t.TempDir())
+	hs := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	hs.start()
+	hs.key(nil, 't', app.ModCtrl)
+	flat := hs.messageSubjects()
+	if len(flat) != 4 {
+		t.Fatalf("Ctrl+T left %q threaded", flat)
+	}
+	hs.key(nil, xkb.KeyF9, 0)
+	again := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	again.start()
+	if got := again.messageSubjects(); !slices.Equal(got, flat) {
+		t.Fatalf("after a restart the list is %q, want the flat %q", got, flat)
+	}
+	var sidebar bool
+	again.run(func() { sidebar = again.c.panes.sidebar == SidebarShown })
+	if !sidebar {
+		t.Error("after a restart the sidebar shown before is hidden")
 	}
 }
 

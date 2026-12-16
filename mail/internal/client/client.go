@@ -121,6 +121,7 @@ type Client struct {
 	folders       map[string][]mailapi.Folder
 	undos         []*undoable
 	keymap        []keySection
+	remembered    Remembered
 }
 
 func New(cfg Config) *Client {
@@ -129,15 +130,16 @@ func New(cfg Config) *Client {
 	}
 	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}, keymap: keySections}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.side = newSidebar(c)
-	c.messages = newMessageList(c)
-	c.reader = newReader(c)
-	c.readerSlot = widget.NewBox(widget.Column, 0, 0)
-	c.readerSlot.Append(c.reader.root, true)
 	remembered, err := cfg.Memory.Recall()
 	if err != nil {
 		cfg.Log.Printf("mail: %v", err)
 	}
+	c.remembered = remembered
+	c.side = newSidebar(c)
+	c.messages = newMessageList(c, remembered.View)
+	c.reader = newReader(c)
+	c.readerSlot = widget.NewBox(widget.Column, 0, 0)
+	c.readerSlot.Append(c.reader.root, true)
 	c.panes = newPanes(c, remembered.Sidebar)
 	c.root = widget.NewBox(widget.Column, 0, 0)
 	c.root.SetElement("window")
@@ -147,6 +149,13 @@ func New(cfg Config) *Client {
 	}
 	c.root.Append(c.panes.adaptive, true)
 	return c
+}
+
+func (c *Client) keep(change func(*Remembered)) {
+	change(&c.remembered)
+	if err := c.cfg.Memory.Keep(c.remembered); err != nil {
+		c.cfg.Log.Printf("mail: %v", err)
+	}
 }
 
 func (c *Client) Root() widget.Widget { return c.root }

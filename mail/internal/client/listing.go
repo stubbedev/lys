@@ -12,13 +12,6 @@ const (
 	threadSize = 200
 )
 
-type View uint8
-
-const (
-	Flat View = iota
-	Threaded
-)
-
 func seen(m mailapi.Summary) bool { return slices.Contains(m.Flags, mailapi.FlagSeen) }
 
 type listing struct {

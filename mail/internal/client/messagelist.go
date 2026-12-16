@@ -68,8 +68,8 @@ func (m msgModel) Row(i int) widget.Widget {
 	return m.m.row(m.m.rows[i])
 }
 
-func newMessageList(c *Client) *messageList {
-	m := &messageList{c: c, cur: newListing(Unified()), view: Threaded}
+func newMessageList(c *Client, view View) *messageList {
+	m := &messageList{c: c, cur: newListing(Unified()), view: view}
 	m.list = widget.NewList(msgModel{m: m}, 0)
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
@@ -289,7 +289,8 @@ func (m *messageList) activated(i int) {
 }
 
 func (m *messageList) flip() {
-	m.view = 1 - m.view
+	m.view = m.view.flipped()
+	m.c.keep(func(r *Remembered) { r.View = m.view })
 	m.labelToggle()
 	m.relist()
 }
