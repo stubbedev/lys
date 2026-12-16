@@ -235,3 +235,30 @@ func TestTheLauncherPreviewShowsIconsTheAppShips(t *testing.T) {
 		t.Errorf("the launcher's field shows %s, which resources/icons.txt does not list", launcherview.SearchIconName)
 	}
 }
+
+// The preview's list links each row under itself before it is arranged,
+// so the rows and their parts style once under the panel's cascade, not
+// alone and again once linked (#577); a query lays its new rows out the
+// same way. A class change on a shown row still restyles it, so the
+// count is the work, not a blanket zero.
+func TestTheLauncherPreviewListStylesItsRowsOnce(t *testing.T) {
+	k := testKit(t, "")
+	p := buildPage(k, launcherPage(nil))
+	panel, _ := previewedLauncher(t, p)
+	list := treetest.First[*launcherview.List](t, panel)
+	if again := widget.RestyledAgainCount(list); again != 0 {
+		t.Errorf("the preview list styled its rows and parts again %d times, want each once", again)
+	}
+	previewQuery(t, p).SetText("term")
+	panel, _ = previewedLauncher(t, p)
+	list = treetest.First[*launcherview.List](t, panel)
+	if again := widget.RestyledAgainCount(list); again != 0 {
+		t.Errorf("the rows a query laid out styled again %d times, want each once", again)
+	}
+	row := treetest.First[*launcherview.RowView](t, panel)
+	row.AddClass("changed")
+	row.Measure(widget.Row, widget.Unknown)
+	if again := widget.RestyledAgainCount(list); again == 0 {
+		t.Error("a class added to a row restyled nothing again, want the row restyled")
+	}
+}

@@ -9,18 +9,16 @@ import (
 // layout reaches it: the page's content lays out the view and a little
 // past it, so the frame that shows the page builds only what that view
 // meets, the rest over the frames after it, from the top down, as the
-// columns holding it back lay it out. It measures empty before the page
-// lays it out, so a column holds it back by its reach as a child it
-// knows, not one it has never seen.
+// columns holding it back lay it out. It stays unmeasured until the
+// layout reaches it, so the column holds it back without a cascade and
+// it is styled once, under the page, when it fills.
 type pagePlace struct {
 	*widget.Box
 	build func(box *widget.Box)
 }
 
 func newPlace(build func(box *widget.Box)) *pagePlace {
-	place := &pagePlace{Box: widget.NewBox(widget.Column, 0, 0), build: build}
-	place.Box.Measure(widget.Column, widget.Unknown)
-	return place
+	return &pagePlace{Box: widget.NewBox(widget.Column, 0, 0), build: build}
 }
 
 // waiting reports whether the layout has yet to reach the place.

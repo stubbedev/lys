@@ -94,7 +94,14 @@ func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *l
 	var session *launcherview.Session
 	session = launcherview.NewSession(launcherview.Spec{
 		Font: font, Variants: variants, Config: cfg, Look: look,
-		Row: func(pos int) widget.Widget { return launcherview.NewRow(rows[pos], pos == 0, st) },
+		Row: func(pos int) widget.Widget {
+			row := launcherview.NewRow(rows[pos], pos == 0, st)
+			// List arranges a row before linking it under itself; link it
+			// here first so the row and its parts style once, under the
+			// panel's cascade, not alone and again once linked (#577).
+			widget.SetParents(session.List, row)
+			return row
+		},
 		OnQuery: func(query string) {
 			state.query = query
 			rows = launcherSampleRows(query, cfg.Launcher)

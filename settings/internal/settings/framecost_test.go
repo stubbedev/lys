@@ -435,15 +435,15 @@ const tallListShare = 45
 // nothing left to build once the window settles. A section's own list
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
-// the owner's laptop size, a percent past: 553 styled and 511 arranged
-// (wm-binds), 426 and 403 (bar), and a first frame may build at most
+// the owner's laptop size on 2026-12-16: 511 styled and 511 arranged
+// (wm-binds), 421 and 407 (bar), and a first frame may build at most
 // nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 558, 516}, {"bar", 430, 407}} {
+	}{{"wm-binds", 511, 511}, {"bar", 421, 407}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -482,26 +482,35 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // group's peer, a part measured as it was built), styled under no
 // ancestors and again once linked; what is left of those is the bar
 // preview's buttons, which measure their labels as they are built, and
-// each place's own box. The bounds are the counts measured at the
-// owner's laptop size on 2026-12-04, the measures a fifth past; a change
-// that lowers one tightens its bound in the same change.
+// the launcher preview's rich labels, which shape and style as they are
+// built. The launcher preview links each list row under the list before
+// it is arranged, and a page's own places stay unmeasured until the
+// layout reaches them, so both style once under their ancestors. The
+// bounds are the counts measured at the owner's laptop size on
+// 2026-12-16; a change that lowers one tightens its bound in the same
+// change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 453, 430, 13, 407, 1082, 1344},
-		{"thresholds", 344, 209, 1, 206, 620, 629},
-		{"motion", 187, 166, 6, 157, 350, 487},
-		{"wm-pointer", 444, 293, 1, 294, 746, 1126},
-		{"wm-keyboard", 296, 238, 6, 232, 701, 296},
-		{"wm-windows", 343, 244, 4, 209, 612, 898},
-		{"launcher-modes", 420, 341, 3, 335, 817, 943},
-		{"launcher-sources", 612, 554, 1, 551, 1182, 626},
-		{"wm-binds", 922, 515, 1, 513, 1262, 1847},
+		{"bar", 453, 421, 11, 407, 904, 1344},
+		{"thresholds", 327, 191, 0, 189, 387, 587},
+		{"motion", 175, 147, 0, 147, 267, 485},
+		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
+		{"wm-keyboard", 251, 196, 0, 196, 507, 294},
+		{"wm-windows", 341, 234, 0, 207, 502, 896},
+		{"launcher-modes", 420, 337, 2, 335, 677, 943},
+		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
+		{"wm-binds", 920, 511, 0, 511, 1050, 1845},
+		{"launcher", 421, 301, 4, 295, 624, 1900},
 	} {
 		settle(t, d)
+		if page.id == "launcher" {
+			win.navigate("bar")
+			settle(t, d)
+		}
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
 		d.frame(t)
@@ -524,8 +533,62 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		if whole := widget.CountWidgets(win.page); whole > page.whole {
 			t.Errorf("%s stands at %d widgets once the window settled, budget %d", page.id, whole, page.whole)
 		}
-		win.navigate("launcher")
-		settle(t, d)
+		if page.id != "launcher" {
+			win.navigate("launcher")
+			settle(t, d)
+		}
+	}
+}
+
+// ownRestyles is how often w's own node computed its style, past its
+// children's sums.
+func ownRestyles(w widget.Widget) int {
+	n := widget.RestyleCount(w)
+	var kids []widget.Widget
+	switch c := w.(type) {
+	case interface{ AppendChildren([]widget.Widget) []widget.Widget }:
+		kids = c.AppendChildren(nil)
+	case interface{ Children() []widget.Widget }:
+		kids = c.Children()
+	}
+	for _, k := range kids {
+		n -= widget.RestyleCount(k)
+	}
+	return n
+}
+
+// A page's places style their own boxes once, when the layout reaches
+// them: they are unmeasured until then, so the column holds them back
+// without a cascade, and once it lays one out the place is linked under
+// the page before it fills, so neither the box nor what it builds is
+// styled alone and again under its ancestors (#577). A class added to a
+// built place still restyles it, so the count is the work, not a blanket
+// zero.
+func TestAPagesPlacesAreStyledOnce(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	win.drop(barPageID)
+	d.input(func() { win.navigate(barPageID) })
+	d.frame(t)
+	settle(t, d)
+	placed := 0
+	for _, place := range win.page.places {
+		if place.waiting() {
+			t.Fatal("a place of the settled page still waits to build")
+		}
+		placed++
+		if got := ownRestyles(place); got != 1 {
+			t.Errorf("place %d styled its own box %d times, want once", placed, got)
+		}
+	}
+	if placed == 0 {
+		t.Fatal("the settled bar page holds no places")
+	}
+	next := win.page.places[0]
+	before := ownRestyles(next)
+	next.AddClass("settings-place-changed")
+	settle(t, d)
+	if got := ownRestyles(next); got <= before {
+		t.Errorf("a class added to a place styled its box %d times, want it restyled past %d", got, before)
 	}
 }
 
