@@ -1,0 +1,22 @@
+Source: lys-mcp
+Section: utils
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/mcp
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/mcp
+
+Package: lys-mcp
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Description: MCP stdio server for the lys desktop
+ lys-mcp exposes the lys desktop's services (mail, windows, audio, media,
+ notifications, clipboard, files, apps, power, capture, tray, calendar,
+ displays, network, secrets, settings, system and launcher) to MCP clients
+ over stdio, with deny and confirmation settings that bar parts of the
+ surface.

@@ -40,6 +40,39 @@ build:
 dist:
     just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-mcp
 
+# Pack the dist/ build into lys-mcp-<version>-<arch>-linux.tar.gz, the release
+# archive the packages are built from.
+[script("bash")]
+archive version arch=arch() dist="dist":
+    set -euo pipefail
+    staging="lys-mcp-{{ version }}-{{ arch }}-linux"
+    rm -rf "${staging}"
+    mkdir -p "${staging}"
+    cp "{{ dist }}/lys-mcp" LICENSE "${staging}/"
+    tar czf "${staging}.tar.gz" "${staging}"
+    rm -rf "${staging}"
+
+# Build the archive and the .deb and .rpm from dist/: `just mcp::package 0.5.0 deb`.
+package version format="": (archive version)
+    just --justfile ../packaging/justfile build mcp "{{ justfile_directory() }}/lys-mcp-{{ version }}-{{ arch() }}-linux.tar.gz" "{{ version }}" "{{ format }}"
+
+# Install a .deb or .rpm built by package (as root) and check it runs.
+[script("bash")]
+smoke-test package:
+    set -euo pipefail
+    just --justfile ../packaging/justfile install "$(readlink -f "{{ package }}")"
+    fail() {
+        echo "smoke test: $*" >&2
+        exit 1
+    }
+
+    [[ -x /usr/bin/lys-mcp ]] || fail "/usr/bin/lys-mcp is missing or not executable"
+    out="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":1}}}' | lys-mcp 2>/dev/null)" || fail "lys-mcp did not answer initialize: ${out@Q}"
+    [[ ${out} == *'"protocolVersion":"2025-06-18"'* ]] || fail "lys-mcp initialize answered ${out@Q}"
+    [[ ${out} == *'"name":"lys-mcp"'* ]] || fail "lys-mcp initialize answered ${out@Q}"
+
+    echo "smoke test: {{ package }} installs and runs"
+
 # Round every float product that reaches an addition or subtraction, as
 # no-fused requires (ci/fusefix), then format every Go source in place.
 fmt:

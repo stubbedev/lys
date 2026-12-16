@@ -1,0 +1,35 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-mcp
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        MCP stdio server for the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/mcp
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-mcp-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+%description
+lys-mcp exposes the lys desktop's services (mail, windows, audio, media,
+notifications, clipboard, files, apps, power, capture, tray, calendar,
+displays, network, secrets, settings, system and launcher) to MCP clients
+over stdio, with deny and confirmation settings that bar parts of the
+surface.
+
+%prep
+%setup -q -n lys-mcp-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -d %{buildroot}%{_bindir}
+install -m 0755 lys-mcp %{buildroot}%{_bindir}/
+
+%files
+%license LICENSE
+%{_bindir}/lys-mcp
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release
