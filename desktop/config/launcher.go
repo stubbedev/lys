@@ -827,6 +827,7 @@ func DefaultsLauncher() LauncherConfig {
 			Hotkeys:           []LauncherHotkey{},
 			AI: LauncherAIConfig{
 				Providers:      AIProviderList{},
+				Backends:       AIBackendList{},
 				Commands:       []LauncherAICommand{},
 				RecentModels:   []string{},
 				TimeoutSeconds: 60,

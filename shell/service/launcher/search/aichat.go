@@ -36,9 +36,13 @@ const (
 )
 
 var (
-	errAIChatGone   = errors.New("the AI chat is no longer stored")
-	errAINoProvider = errors.New("no AI provider is configured")
-	errAIKeyMissing = errors.New("the AI provider's API key is unavailable")
+	errAIChatGone            = errors.New("the AI chat is no longer stored")
+	errAINoProvider          = errors.New("no AI provider is configured")
+	errAIKeyMissing          = errors.New("the AI provider's API key is unavailable")
+	errAIBackendUnavailable  = errors.New("the chat backend is unavailable")
+	errAIBackendDisconnected = errors.New("the chat backend disconnected")
+	errAIBackendFailed       = errors.New("the chat backend failed")
+	errAIBackendUnsupported  = errors.New("the chat backend cannot resume sessions")
 )
 
 const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
@@ -68,13 +72,14 @@ type AIChatMessage struct {
 
 // AIChat is a stored AI chat: its title, the provider that answered and its messages.
 type AIChat struct {
-	ID       string          `json:"id"`
-	Title    string          `json:"title"`
-	Provider string          `json:"provider,omitempty"`
-	Model    string          `json:"model,omitempty"`
-	Created  time.Time       `json:"created"`
-	Updated  time.Time       `json:"updated"`
-	Messages []AIChatMessage `json:"messages"`
+	ID        string          `json:"id"`
+	Title     string          `json:"title"`
+	Provider  string          `json:"provider,omitempty"`
+	Model     string          `json:"model,omitempty"`
+	SessionID string          `json:"session_id,omitempty"`
+	Created   time.Time       `json:"created"`
+	Updated   time.Time       `json:"updated"`
+	Messages  []AIChatMessage `json:"messages"`
 }
 
 // AIChatStore keeps AI chats.
@@ -251,6 +256,8 @@ type AIDeps struct {
 	Selection       PrimarySelection
 	Clipboard       ClipboardText
 	ToolTimeout     time.Duration
+	Policy          *AIChatToolPolicy
+	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
 	Now             func() time.Time
 	providerFactory func(cfg config.LauncherAIProvider, key func(context.Context) (string, error), timeout time.Duration) (aiProvider, error)
 }
@@ -258,6 +265,7 @@ type AIDeps struct {
 type aiProviderEntry struct {
 	name, model string
 	p           aiProvider
+	backend     ChatBackend
 }
 
 // AI offers AI chats, answers and saved commands.
@@ -269,6 +277,7 @@ type AI struct {
 	selection   PrimarySelection
 	clipboard   ClipboardText
 	toolTimeout time.Duration
+	policy      *AIChatToolPolicy
 	now         func() time.Time
 	seq         atomic.Uint64
 }
@@ -301,6 +310,12 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	if factory == nil {
 		factory = func(c config.LauncherAIProvider, key func(context.Context) (string, error), t time.Duration) (aiProvider, error) {
 			return newHTTPAIProvider(c, t, key)
+		}
+	}
+	backendFactory := d.BackendFactory
+	if backendFactory == nil {
+		backendFactory = func(c config.LauncherAIBackend, t time.Duration) (ChatBackend, error) {
+			return newExternalChatBackend(c, t)
 		}
 	}
 	selectedProvider, selectedModel, hasSelected := cfg.SelectedModel()
@@ -342,10 +357,36 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		}
 		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p})
 	}
+	for _, bc := range cfg.Backends {
+		name := strings.TrimSpace(bc.Name)
+		if name == "" {
+			log.Print("launcher: AI backend without a name is ignored")
+			continue
+		}
+		if slices.ContainsFunc(entries, func(e *aiProviderEntry) bool { return e.name == name }) {
+			log.Printf("launcher: AI backend %q shares a provider id and is ignored", name)
+			continue
+		}
+		bt := timeout
+		if bc.TimeoutSeconds > 0 {
+			bt = time.Duration(bc.TimeoutSeconds) * time.Second
+		}
+		effective := bc
+		effective.Name = name
+		b, err := backendFactory(effective, bt)
+		if err != nil {
+			log.Printf("launcher: AI backend %q: %v", name, err)
+			continue
+		}
+		entries = append(entries, &aiProviderEntry{name: name, backend: b})
+	}
 	if len(entries) == 0 {
 		return nil
 	}
-	defaultName := strings.TrimSpace(cfg.Provider)
+	defaultName := strings.TrimSpace(cfg.Backend)
+	if defaultName == "" {
+		defaultName = strings.TrimSpace(cfg.Provider)
+	}
 	if defaultName == "" && hasSelected {
 		defaultName = selectedProvider
 	}
@@ -360,7 +401,13 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	if chats == nil {
 		chats = NewAIChatStore("", now)
 	}
-	return &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, now: now}
+	ai := &AI{providers: entries, defaultName: defaultName, chats: chats, tools: d.Tools, selection: d.Selection, clipboard: d.Clipboard, toolTimeout: d.ToolTimeout, policy: d.Policy, now: now}
+	for _, e := range entries {
+		if e.backend == nil && e.p != nil {
+			e.backend = &providerChatBackend{ai: ai, entry: e}
+		}
+	}
+	return ai
 }
 
 func (a *AI) provider(name string) *aiProviderEntry {
@@ -638,8 +685,52 @@ type aiChatSession struct {
 	wait     chan struct{}
 	cancel   context.CancelFunc
 	stopped  bool
-	runner   *aiToolRunner
+	session  ChatSession
 	lvl      *Level
+}
+
+func lastUserPrompt(chat AIChat) string {
+	for _, m := range slices.Backward(chat.Messages) {
+		if m.Role == "user" {
+			return m.Content
+		}
+	}
+	return ""
+}
+
+func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error) {
+	if s.provider == nil || s.provider.backend == nil {
+		return nil, errAINoProvider
+	}
+	s.mu.Lock()
+	if s.session != nil {
+		sess := s.session
+		s.mu.Unlock()
+		return sess, nil
+	}
+	chatID, sessionID := s.chat.ID, s.chat.SessionID
+	s.mu.Unlock()
+	req := ChatStart{ChatID: chatID, Model: s.provider.model, Policy: s.ai.policy}
+	var sess ChatSession
+	var err error
+	if sessionID != "" && s.provider.backend.Capabilities().SessionResume {
+		sess, err = s.provider.backend.Attach(ctx, sessionID, req)
+	} else {
+		sess, err = s.provider.backend.Start(ctx, req)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.session == nil {
+		s.session = sess
+		s.mu.Unlock()
+		return sess, nil
+	}
+	existing := s.session
+	s.mu.Unlock()
+	_ = sess.Close()
+	return existing, nil
 }
 
 func (s *aiChatSession) providerLabel() string {
@@ -742,10 +833,6 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			}
 		}
 		snap := cloneChat(s.chat)
-		if s.runner == nil {
-			s.runner = newAIToolRunner(s.ai.tools, s.ai.toolTimeout)
-		}
-		runner := s.runner
 		turnCtx, cancel := context.WithCancel(ctx)
 		wait := make(chan struct{})
 		s.running, s.wait, s.cancel, s.stopped = true, wait, cancel, false
@@ -760,13 +847,20 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			messages := append(slices.Clone(snap.Messages), steps...)
 			show(renderTranscriptMessages(messages, streamed))
 		}
-		result, err := s.ai.converse(turnCtx, s.provider, chatMessages(snap), runner, func(answer string) {
-			streamed = answer
-			showTurn()
-		}, func(next []AIChatMessage) {
-			steps = next
-			showTurn()
-		})
+		var result ChatResult
+		sess, err := s.backendSession(turnCtx)
+		if err == nil {
+			result, err = sess.Send(turnCtx, ChatTurn{Messages: chatMessages(snap), Prompt: lastUserPrompt(snap)}, func(ev ChatEvent) {
+				switch ev.Kind {
+				case ChatEventText:
+					streamed = ev.Text
+					showTurn()
+				case ChatEventSteps:
+					steps = ev.Steps
+					showTurn()
+				}
+			})
+		}
 		cancel()
 
 		s.mu.Lock()
@@ -815,6 +909,9 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			return nil
 		}
 		if len(s.chat.Messages) == len(snap.Messages) && s.pendingLocked() {
+			if result.SessionID != "" {
+				s.chat.SessionID = result.SessionID
+			}
 			if len(result.Steps) > 0 {
 				s.chat.Messages = append(s.chat.Messages, cloneMessages(result.Steps)...)
 			}
@@ -840,6 +937,12 @@ func aiChatErrorText(err error) string {
 		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-timeout")
 	case errors.Is(err, errAIKeyMissing):
 		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-key-missing")
+	case errors.Is(err, errAIBackendUnavailable):
+		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-unavailable")
+	case errors.Is(err, errAIBackendDisconnected):
+		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-disconnected")
+	case errors.Is(err, errAIBackendFailed):
+		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-backend-failed")
 	default:
 		return i18n.T("launcher-ai-request-failed")
 	}
@@ -849,8 +952,13 @@ func (s *aiChatSession) stop() Outcome {
 	s.mu.Lock()
 	if s.running && s.cancel != nil {
 		s.stopped = true
-		s.cancel()
+		cancel := s.cancel
+		sess := s.session
 		s.mu.Unlock()
+		cancel()
+		if sess != nil {
+			_ = sess.Cancel()
+		}
 		return Return{}
 	}
 	if s.pendingLocked() {
@@ -903,11 +1011,11 @@ func (s *aiChatSession) level() *Level {
 
 func (s *aiChatSession) closeTools() {
 	s.mu.Lock()
-	runner := s.runner
-	s.runner = nil
+	sess := s.session
+	s.session = nil
 	s.mu.Unlock()
-	if runner != nil {
-		runner.close()
+	if sess != nil {
+		_ = sess.Close()
 	}
 }
 

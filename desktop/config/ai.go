@@ -18,8 +18,12 @@ import (
 // provider is configured and the user asks.
 type LauncherAIConfig struct {
 	// Provider asked by default, by its id; empty asks the first configured
-	// provider.
+	// provider. An id of a configured backend selects that backend too when
+	// `backend` is empty.
 	Provider string `cfg:"provider"`
+	// External chat backend asked by default, by its id; empty uses
+	// `provider`.
+	Backend string `cfg:"backend"`
 	// Default model: `provider/model`, or a model id of the default
 	// provider. Empty asks the provider's default model.
 	DefaultModel string `cfg:"default-model"`
@@ -27,6 +31,8 @@ type LauncherAIConfig struct {
 	RecentModels []string `cfg:"recent-models"`
 	// Providers the launcher can ask, keyed by id.
 	Providers AIProviderList `cfg:"providers"`
+	// External chat backends the launcher can chat through, keyed by id.
+	Backends AIBackendList `cfg:"backends"`
 	// Saved AI commands, each a prompt with placeholders.
 	Commands []LauncherAICommand `cfg:"commands"`
 	// Timeout in seconds for each AI request; zero uses 60.
@@ -594,9 +600,23 @@ func (c LauncherAIConfig) Validate() error {
 			problems = append(problems, err)
 		}
 	}
+	backends := c.BackendMap()
+	for _, id := range c.BackendIDs() {
+		b := backends[id]
+		if err := b.Validate(id); err != nil {
+			problems = append(problems, err)
+		}
+	}
 	if def := strings.TrimSpace(c.Provider); def != "" {
 		if _, ok := providers[def]; !ok {
-			problems = append(problems, fmt.Errorf("default provider %q is not configured", def))
+			if _, isBackend := backends[def]; !isBackend || strings.TrimSpace(c.Backend) != "" {
+				problems = append(problems, fmt.Errorf("default provider %q is not configured", def))
+			}
+		}
+	}
+	if def := strings.TrimSpace(c.Backend); def != "" {
+		if _, ok := backends[def]; !ok {
+			problems = append(problems, fmt.Errorf("default backend %q is not configured", def))
 		}
 	}
 	if ref := strings.TrimSpace(c.DefaultModel); ref != "" {

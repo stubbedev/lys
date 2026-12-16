@@ -9,6 +9,10 @@ outline: [2, 3]
 
 Named types referenced across the config. Every field in the [config reference](/shell/config/) that shows a type like `Color` or `ClickAction` links here.
 
+## AIBackendList {#a-i-backend-list}
+
+See the schema for valid values.
+
 ## AIProviderList {#a-i-provider-list}
 
 See the schema for valid values.
@@ -730,6 +734,23 @@ What identifies each workspace's label.
 | `"name-only"` | Show only the name; unnamed workspaces show nothing. |
 | `"index-and-name"` | Show both, joined as `"1: web"`. Unnamed workspaces show the index alone. |
 
+## LauncherAIBackend {#launcher-a-i-backend}
+
+One external chat backend, keyed in `launcher.search.ai.backends` by its
+id. The harness keeps its own configuration and credentials; the shell
+adds no secret to the command line and runs nothing until a chat sends a
+turn.
+
+| Field | Description |
+|---|---|
+| `kind` | Connection kind: a child `command` on stdin/stdout, a Unix `socket`, or a `peer` file advertising one. |
+| `command` | Executable of a `command` backend, resolved on `$PATH` when a turn is sent. |
+| `args` | Arguments of a `command` backend, passed literally. |
+| `socket` | Unix socket of a `socket` backend, connected when a turn is sent. |
+| `peer` | Peer file of a `peer` backend; the file holds the socket path of a local harness peer. |
+| `working-dir` | Working directory of a `command` backend; empty uses the shell's. |
+| `timeout-seconds` | Timeout in seconds for one turn; zero uses the shared AI timeout. |
+
 ## LauncherAICommand {#launcher-a-i-command}
 
 A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or
@@ -748,10 +769,12 @@ provider is configured and the user asks.
 
 | Field | Description |
 |---|---|
-| `provider` | Provider asked by default, by its id; empty asks the first configured provider. |
+| `provider` | Provider asked by default, by its id; empty asks the first configured provider. An id of a configured backend selects that backend too when `backend` is empty. |
+| `backend` | External chat backend asked by default, by its id; empty uses `provider`. |
 | `default-model` | Default model: `provider/model`, or a model id of the default provider. Empty asks the provider's default model. |
 | `recent-models` | Recently used models, newest first, each as `provider/model`. |
 | `providers` | Providers the launcher can ask, keyed by id. |
+| `backends` | External chat backends the launcher can chat through, keyed by id. |
 | `commands` | Saved AI commands, each a prompt with placeholders. |
 | `timeout-seconds` | Timeout in seconds for each AI request; zero uses 60. |
 
@@ -791,6 +814,16 @@ A word that puts a row of the search panel first.
 |---|---|
 | `alias` | What is typed. |
 | `row` | The row it puts first, as `<source>/<row>`. |
+
+## LauncherBackendKind {#launcher-backend-kind}
+
+How an external chat backend is reached.
+
+| Value | Meaning |
+|---|---|
+| `"command"` | A child process speaking the line-delimited JSON protocol on its stdin and stdout. |
+| `"socket"` | A Unix socket speaking the same line-delimited JSON protocol. |
+| `"peer"` | A Unix socket named by a local harness peer file. |
 
 ## LauncherCase {#launcher-case}
 

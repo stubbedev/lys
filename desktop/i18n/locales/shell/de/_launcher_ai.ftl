@@ -54,3 +54,6 @@ launcher-ai-tool-denied = Der Tool-Aufruf wurde abgelehnt
 launcher-ai-tool-confirm-timed-out = Die Bestätigung hat zu lange gedauert
 launcher-ai-tool-confirm-unavailable = Kein Bestätigungsdialog verfügbar
 launcher-ai-tool-unknown = Das Tool ist nicht verfügbar
+launcher-ai-backend-unavailable = Das Chat-Backend ist nicht verfügbar
+launcher-ai-backend-disconnected = Die Verbindung zum Chat-Backend wurde getrennt
+launcher-ai-backend-failed = Das Chat-Backend ist fehlgeschlagen

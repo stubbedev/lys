@@ -23,6 +23,7 @@ import (
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
@@ -164,6 +165,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 	if sh.session != nil {
 		extras.keyring = launcherKeyring{conn: sh.session}
 		extras.aiSecrets = client.NewKeychain(sh.session)
+		extras.aiConfirmer = mcp.NewDBusConfirmer(sh.session)
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
@@ -334,7 +336,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.App != nil {
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
-		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools}
+		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools, Policy: launcherAIPolicy(cfg.MCP, ctx.Getenv, extras.aiConfirmer)}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -389,6 +391,7 @@ type panelExtras struct {
 	aiTools        search.AITools
 	aiChats        search.AIChatStore
 	aiSecrets      client.Keyring
+	aiConfirmer    mcp.Confirmer
 }
 
 // close lets go of the connections and the index the panel kept.

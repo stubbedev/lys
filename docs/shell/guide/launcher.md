@@ -274,6 +274,21 @@ secret-tool store --label='lys-shell AI: claude' xdg:schema dev.stubbe.lys.Launc
 
 Ollama needs no key. A missing key or a failed request shows that the request failed and sends nothing more; no key is read and no network request is made while typing or listing rows.
 
+**External chat backends:** besides an HTTP provider, [`launcher.search.ai.backends`](/shell/config/types#launcher-a-i-config) registers local chat backends keyed by id, and `backend` picks the default one (`provider` naming a backend selects it too when `backend` is empty):
+
+```yaml
+      backend: agent
+      backends:
+        agent:
+          kind: command
+          command: harness
+          args: [serve, --stdio]
+```
+
+Each backend's `kind` reaches it: `command` starts `command` with its literal `args` and speaks over its stdin and stdout, `socket` connects to a Unix `socket`, and `peer` reads a socket path from the `peer` file, or uses the file directly when it is a socket. A `command` backend may name a `working-dir`, and `timeout-seconds` overrides the shared timeout for one turn. Nothing is started or dialled, and no secret is put in argv, until a chat sends a turn; the harness keeps its own configuration and credentials.
+
+The protocol is one JSON object per line. A turn is `{"type":"turn","id":1,"session":"<id>","prompt":"..."}`, with `session` omitted for a new conversation and the chat's stored session id sent when it resumes one. The backend answers with events: `{"type":"text","text":"..."}` streams answer text, `{"type":"tool_call","id":"c1","name":"...","arguments":{...}}` asks to allow a tool call, `{"type":"tool_result","id":"c1","name":"...","content":"...","status":"ok"}` reports its result, `{"type":"done","session":"<id>"}` ends the turn, and `{"type":"error","message":"..."}` fails it. Each `tool_call` waits for `{"type":"tool_decision","id":"c1","allow":true,"reason":"..."}` from the launcher, where the reason is set when refused; the same deny and confirm settings decide, and confirmation asks through the shell's dialog. Any event may report the session id as `session` or `session_id`; a backend that resumes sessions receives it as `session` on the next turn. A missing command, closed socket, malformed event or unknown kind fails the turn inline with its defined error, isolated to that chat.
+
 **Chat:** with the `ai` source enabled and a provider configured, **New Chat** is suggested before anything is typed and listed first in the `ai` source, also reachable through its scope (`/ai ` or `Ctrl+N`). `Enter` enters a chat level: the transcript is in the preview pane, replies stream as they arrive, `Enter` sends a message and `Shift+Enter` adds a line. `Esc` leaves to the conversation list with the chat kept. The actions panel (`Ctrl+K`) has **Stop**, which cancels the turn and keeps the partial answer, **Paste** (insert the answer into the window the panel leaves), **Replace Selection** and **Copy**. Provider failures show an inline error in the transcript and leave the input usable; starting a chat without a configured provider says so without sending anything. Each chat has a stable ID and stores its messages' roles, tool calls and results, provider and model, so reopening a saved chat from the `ai` source resumes it. Chats are kept in `$XDG_DATA_HOME/lys-shell/launcher-ai-chats.json`, replaced atomically, until deleted; the `ai` source lists them from two typed letters, searches their titles and messages, opens one to continue, or deletes it with **Delete Chat** (`Ctrl+Backspace`). A chat deleted since it was listed says so rather than opening nothing.
 
 **Quick AI:** with the `ai` source enabled and a provider configured, `Tab` on any query (unless the row completes a path or link or takes the query as an argument) opens a chat level on it, and the `ai` fallback offers **Ask AI**. Quick AI uses the same chat level and toolbar as **New Chat**.

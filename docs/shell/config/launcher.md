@@ -231,9 +231,11 @@ launcher:
       api-key: ""
     ai:
       provider: ""
+      backend: ""
       default-model: ""
       recent-models: []
       providers: {}
+      backends: {}
       commands: []
       timeout-seconds: 60
     focus-profiles: []

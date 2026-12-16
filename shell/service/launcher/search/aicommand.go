@@ -338,13 +338,23 @@ func (s *aiCommandSession) generate(ctx context.Context, show func(string)) erro
 		s.running, s.wait = true, wait
 		s.mu.Unlock()
 
-		runner := newAIToolRunner(s.ai.tools, s.ai.toolTimeout)
-		result, err := s.ai.converse(ctx, s.provider, []AIMessage{{Role: "user", Content: s.prompt}}, runner, func(answer string) {
-			if show != nil {
-				show(answer)
+		var result ChatResult
+		var err error
+		if s.provider != nil && s.provider.backend != nil {
+			req := ChatStart{ChatID: "ai-command:" + s.command, Model: s.provider.model, Policy: s.ai.policy}
+			var sess ChatSession
+			sess, err = s.provider.backend.Start(ctx, req)
+			if err == nil {
+				result, err = sess.Send(ctx, ChatTurn{Messages: []AIMessage{{Role: "user", Content: s.prompt}}}, func(ev ChatEvent) {
+					if show != nil && ev.Kind == ChatEventText {
+						show(ev.Text)
+					}
+				})
+				_ = sess.Close()
 			}
-		}, nil)
-		runner.close()
+		} else {
+			err = errAINoProvider
+		}
 
 		s.mu.Lock()
 		if s.running && s.wait == wait {

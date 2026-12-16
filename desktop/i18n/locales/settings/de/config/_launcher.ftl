@@ -476,3 +476,6 @@ enum-launcher-provider-type-anthropic = Anthropic
 enum-launcher-provider-type-openai = OpenAI
 enum-launcher-provider-type-openai-compat = OpenAI-kompatibel
 enum-launcher-provider-type-ollama = Ollama
+enum-launcher-backend-kind-command = Befehl
+enum-launcher-backend-kind-socket = Socket
+enum-launcher-backend-kind-peer = Peer

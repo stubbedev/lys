@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "AIBackendList": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LauncherAIBackend"
+      },
+      "type": "object"
+    },
     "AIProviderList": {
       "additionalProperties": {
         "$ref": "#/$defs/LauncherAIProvider"
@@ -4153,6 +4159,52 @@
         }
       ]
     },
+    "LauncherAIBackend": {
+      "description": "One external chat backend, keyed in `launcher.search.ai.backends` by its\nid. The harness keeps its own configuration and credentials; the shell\nadds no secret to the command line and runs nothing until a chat sends a\nturn.",
+      "properties": {
+        "args": {
+          "default": [],
+          "description": "Arguments of a `command` backend, passed literally.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "$ref": "#/$defs/Program",
+          "default": "",
+          "description": "Executable of a `command` backend, resolved on `$PATH` when a turn is\nsent."
+        },
+        "kind": {
+          "$ref": "#/$defs/LauncherBackendKind",
+          "default": "",
+          "description": "Connection kind: a child `command` on stdin/stdout, a Unix `socket`,\nor a `peer` file advertising one."
+        },
+        "peer": {
+          "default": "",
+          "description": "Peer file of a `peer` backend; the file holds the socket path of a\nlocal harness peer.",
+          "type": "string"
+        },
+        "socket": {
+          "default": "",
+          "description": "Unix socket of a `socket` backend, connected when a turn is sent.",
+          "type": "string"
+        },
+        "timeout-seconds": {
+          "default": 0,
+          "description": "Timeout in seconds for one turn; zero uses the shared AI timeout.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "working-dir": {
+          "$ref": "#/$defs/Directory",
+          "default": "",
+          "description": "Working directory of a `command` backend; empty uses the shell's."
+        }
+      },
+      "type": "object"
+    },
     "LauncherAICommand": {
       "description": "A saved AI prompt. `{selection}`, `{clipboard}` and `{argument}` (or\n`{argument:name}`) are filled when it runs.",
       "properties": {
@@ -4177,6 +4229,16 @@
     "LauncherAIConfig": {
       "description": "AI providers, saved AI commands and tool calling. Nothing is sent until a\nprovider is configured and the user asks.",
       "properties": {
+        "backend": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "External chat backend asked by default, by its id; empty uses\n`provider`."
+        },
+        "backends": {
+          "$ref": "#/$defs/AIBackendList",
+          "default": {},
+          "description": "External chat backends the launcher can chat through, keyed by id."
+        },
         "commands": {
           "$ref": "#/$defs/Array_of_LauncherAICommand",
           "default": [],
@@ -4190,7 +4252,7 @@
         "provider": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Provider asked by default, by its id; empty asks the first configured\nprovider."
+          "description": "Provider asked by default, by its id; empty asks the first configured\nprovider. An id of a configured backend selects that backend too when\n`backend` is empty."
         },
         "providers": {
           "$ref": "#/$defs/AIProviderList",
@@ -4308,6 +4370,26 @@
         }
       },
       "type": "object"
+    },
+    "LauncherBackendKind": {
+      "description": "How an external chat backend is reached.",
+      "oneOf": [
+        {
+          "const": "command",
+          "description": "A child process speaking the line-delimited JSON protocol on its\nstdin and stdout.",
+          "type": "string"
+        },
+        {
+          "const": "socket",
+          "description": "A Unix socket speaking the same line-delimited JSON protocol.",
+          "type": "string"
+        },
+        {
+          "const": "peer",
+          "description": "A Unix socket named by a local harness peer file.",
+          "type": "string"
+        }
+      ]
     },
     "LauncherCase": {
       "description": "Case handling (collapses rofi `-case-sensitive`/`-case-smart`).",
@@ -4535,6 +4617,8 @@
           "$ref": "#/$defs/LauncherSearchConfig",
           "default": {
             "ai": {
+              "backend": "",
+              "backends": {},
               "commands": [],
               "default-model": "",
               "provider": "",
@@ -5203,6 +5287,8 @@
         "ai": {
           "$ref": "#/$defs/LauncherAIConfig",
           "default": {
+            "backend": "",
+            "backends": {},
             "commands": [],
             "default-model": "",
             "provider": "",
@@ -12920,6 +13006,8 @@
         "scripts": {},
         "search": {
           "ai": {
+            "backend": "",
+            "backends": {},
             "commands": [],
             "default-model": "",
             "provider": "",
