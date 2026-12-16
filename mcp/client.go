@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 )
@@ -116,7 +117,7 @@ func (c *Client) handleLine(line []byte) error {
 	}
 	reply := clientReply{result: msg.Result}
 	if msg.Error != nil {
-		reply.err = errors.New(msg.Error.Message)
+		reply.err = msg.Error
 	}
 	ch <- reply
 	return nil
@@ -164,17 +165,7 @@ func (c *Client) request(ctx context.Context, method string, params any) (json.R
 	c.pending[id] = ch
 	c.mu.Unlock()
 
-	line, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": rawParams})
-	if err != nil {
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-		return nil, err
-	}
-	c.writeMu.Lock()
-	_, err = c.w.Write(append(line, '\n'))
-	c.writeMu.Unlock()
-	if err != nil {
+	if err := c.write(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": rawParams}); err != nil {
 		c.mu.Lock()
 		delete(c.pending, id)
 		c.mu.Unlock()
@@ -185,6 +176,7 @@ func (c *Client) request(ctx context.Context, method string, params any) (json.R
 		c.mu.Lock()
 		delete(c.pending, id)
 		c.mu.Unlock()
+		_ = c.sendNotification("notifications/cancelled", map[string]any{"requestId": id, "reason": ctx.Err().Error()})
 		return nil, ctx.Err()
 	case reply := <-ch:
 		if reply.err != nil {
@@ -194,15 +186,32 @@ func (c *Client) request(ctx context.Context, method string, params any) (json.R
 	}
 }
 
+func (c *Client) write(msg map[string]any) error {
+	line, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("encode %v: %w", msg["method"], err)
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	if _, err := c.w.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("write %v: %w", msg["method"], err)
+	}
+	return nil
+}
+
+func (c *Client) sendNotification(method string, params any) error {
+	return c.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+}
+
 func (c *Client) Initialize(ctx context.Context) error {
 	if _, err := c.request(ctx, "initialize", map[string]any{
-		"protocolVersion": "2024-11-05",
+		"protocolVersion": latestProtocolVersion,
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "lys-shell", "version": "0.1.0"},
 	}); err != nil {
-		return err
+		return fmt.Errorf("initialize: %w", err)
 	}
-	return nil
+	return c.sendNotification("notifications/initialized", map[string]any{})
 }
 
 func (c *Client) ListTools(ctx context.Context) ([]ClientTool, error) {
@@ -295,6 +304,9 @@ func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage
 		params["chat"] = chatID
 	}
 	raw, err := c.request(ctx, "tools/call", params)
+	if rerr, ok := errors.AsType[*rpcError](err); ok {
+		return rerr.Message, OutcomeError, nil
+	}
 	if err != nil {
 		return "", OutcomeError, err
 	}

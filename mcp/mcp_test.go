@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 type fakeConfirmer struct {
@@ -242,5 +243,21 @@ func TestDeniedResourcesAreAbsentAndUnknown(t *testing.T) {
 	}
 	if res, _, err := reg.ReadResource(ctx, "mail://account/work"); err != nil || res.Text != "work" {
 		t.Errorf("allowed resource = %+v, %v", res, err)
+	}
+}
+
+func TestConfirmationTimesOutWithoutACallerDeadline(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Confirm = &[]string{"mail.send"}
+	called := false
+	g := testGroupWith("mail", Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+		called = true
+		return Result{}, nil
+	}})
+	reg := NewRegistry([]Group{g}, settings, &fakeConfirmer{err: context.DeadlineExceeded}, nil)
+	reg.opts.ConfirmTimeout = time.Millisecond
+	_, outcome, err := reg.Call(context.Background(), "mail.send", []byte(`{"to":["a@b"]}`))
+	if outcome != OutcomeTimeout || err == nil || called {
+		t.Fatalf("Call = %v, %v, called %t; want a timeout without calling the tool", outcome, err, called)
 	}
 }

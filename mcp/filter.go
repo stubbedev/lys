@@ -20,6 +20,7 @@ type Logger interface {
 
 type registryOptions struct {
 	MaxResultBytes int
+	ConfirmTimeout time.Duration
 	Now            func() time.Time
 }
 
@@ -38,7 +39,7 @@ type Registry struct {
 func NewRegistry(groups []Group, settings Settings, confirmer Confirmer, logger Logger) *Registry {
 	r := &Registry{
 		groups: groups, settings: settings, confirmer: confirmer, logger: logger,
-		opts:  registryOptions{MaxResultBytes: 256 << 10, Now: time.Now},
+		opts:  registryOptions{MaxResultBytes: 256 << 10, ConfirmTimeout: 2 * time.Minute, Now: time.Now},
 		tools: map[string]Tool{}, groupsByName: map[string]Group{},
 	}
 	r.rebuild()
@@ -178,9 +179,11 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 				r.logCall(tool, args, OutcomeDenied, err)
 				return Result{}, OutcomeDenied, err
 			}
-			decision, err := confirmer.Confirm(ctx, tool, action)
+			confirmCtx, cancel := context.WithTimeout(ctx, r.opts.ConfirmTimeout)
+			decision, err := confirmer.Confirm(confirmCtx, tool, action)
+			cancel()
 			if err != nil {
-				if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				if errors.Is(err, context.DeadlineExceeded) || errors.Is(confirmCtx.Err(), context.DeadlineExceeded) {
 					err = fmt.Errorf("confirmation timed out: %w", err)
 					policy.AuditDecision(tool, DecisionDeny, OutcomeTimeout, args)
 					r.logCall(tool, args, OutcomeTimeout, err)

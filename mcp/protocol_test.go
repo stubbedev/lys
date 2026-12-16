@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -78,5 +81,144 @@ func TestToolResultReportsUnencodableData(t *testing.T) {
 	result := resp["result"].(map[string]any)
 	if isErr, _ := result["isError"].(bool); !isErr {
 		t.Fatalf("tools/call result = %+v, want an error result", result)
+	}
+}
+
+func TestServerNegotiatesTheProtocolVersion(t *testing.T) {
+	for requested, want := range map[string]string{
+		"2024-11-05": "2024-11-05",
+		"2025-06-18": "2025-06-18",
+		"9999-01-01": latestProtocolVersion,
+		"":           latestProtocolVersion,
+	} {
+		resp := serveOne(t, dataServer(nil), `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"`+requested+`"}}`)
+		got := resp["result"].(map[string]any)["protocolVersion"]
+		if got != want {
+			t.Errorf("requested %q: protocolVersion = %v, want %q", requested, got, want)
+		}
+	}
+}
+
+func TestServerRejectsMalformedRequests(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		id   any
+		code float64
+	}{
+		{`not json`, nil, codeParseError},
+		{`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, nil, codeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":null,"method":"ping"}`, nil, codeInvalidRequest},
+		{`{"jsonrpc":"1.0","id":1,"method":"ping"}`, float64(1), codeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":1}`, float64(1), codeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":1,"method":"nope"}`, float64(1), codeMethodNotFound},
+		{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.nope"}}`, float64(1), codeInvalidParams},
+	} {
+		resp := serveOne(t, dataServer(nil), tc.line)
+		id, present := resp["id"]
+		if !present || id != tc.id {
+			t.Errorf("%s: id = %v (present %v), want %v", tc.line, id, present, tc.id)
+		}
+		rerr, _ := resp["error"].(map[string]any)
+		if rerr["code"] != tc.code {
+			t.Errorf("%s: error = %v, want code %v", tc.line, resp["error"], tc.code)
+		}
+	}
+}
+
+func TestServerIgnoresBlankLinesAndNotifications(t *testing.T) {
+	var out bytes.Buffer
+	in := "\r\n   \n" + `{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n"
+	if err := dataServer(nil).Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("output = %q, want none", out.String())
+	}
+}
+
+func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
+	settings := DefaultSettings()
+	cancelled := make(chan error, 1)
+	tool := Tool{Name: "mail.list", Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+		<-ctx.Done()
+		cancelled <- ctx.Err()
+		return Result{Text: "late"}, nil
+	}}
+	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil)
+	srv := NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	served := make(chan error, 1)
+	go func() {
+		served <- srv.Serve(context.Background(), inR, outW)
+		_ = outW.Close()
+	}()
+	write := func(line string) {
+		t.Helper()
+		if _, err := io.WriteString(inW, line+"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	responses := bufio.NewScanner(outR)
+	write(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail.list"}}`)
+	write(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
+	if !responses.Scan() || !strings.Contains(responses.Text(), `"id":2`) {
+		t.Fatalf("first response = %q, want the ping answered while the call waits", responses.Text())
+	}
+	write(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`)
+	if err := <-cancelled; !errors.Is(err, context.Canceled) {
+		t.Fatalf("tool context = %v, want cancelled", err)
+	}
+	_ = inW.Close()
+	if responses.Scan() {
+		t.Fatalf("response after cancellation = %q, want none", responses.Text())
+	}
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClientAndServerHandshakeAndReportUnknownToolsAsFailures(t *testing.T) {
+	srv := dataServer(map[string]any{"ok": true})
+	c2sR, c2sW := io.Pipe()
+	s2cR, s2cW := io.Pipe()
+	go func() {
+		_ = srv.Serve(context.Background(), c2sR, s2cW)
+		_ = s2cW.Close()
+	}()
+	c := NewClient(s2cR, c2sW)
+	changed := make(chan string, 1)
+	c.OnNotification(func(method string) { changed <- method })
+	ctx := context.Background()
+	if err := c.Initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ListTools(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.NotifyToolsChanged(); err != nil {
+		t.Fatal(err)
+	}
+	if method := <-changed; method != "notifications/tools/list_changed" {
+		t.Fatalf("notification = %q", method)
+	}
+	text, outcome, err := c.CallTool(ctx, "mail.nope", nil)
+	if err != nil || outcome != OutcomeError || !strings.Contains(text, "unknown tool") {
+		t.Fatalf("CallTool unknown = %q, %v, %v, want a failed call on a live session", text, outcome, err)
+	}
+	if _, outcome, err := c.CallTool(ctx, "mail.list", nil); err != nil || outcome != OutcomeOK {
+		t.Fatalf("CallTool after the failure = %v, %v", outcome, err)
+	}
+	_ = c2sW.Close()
+}
+
+func TestServerHoldsToolsChangedUntilInitialized(t *testing.T) {
+	srv := dataServer(nil)
+	var out bytes.Buffer
+	if err := srv.Serve(context.Background(), strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.NotifyToolsChanged(); err != nil || out.Len() != 0 {
+		t.Fatalf("notify before initialized = %v, output %q, want nothing sent", err, out.String())
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 )
 
@@ -21,7 +22,7 @@ type rpcRequest struct {
 
 type rpcResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id"`
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
 }
@@ -31,71 +32,178 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+func (e *rpcError) Error() string { return e.Message }
+
+const (
+	codeParseError       = -32700
+	codeInvalidRequest   = -32600
+	codeMethodNotFound   = -32601
+	codeInvalidParams    = -32602
+	codeInternalError    = -32603
+	codeResourceNotFound = -32002
+)
+
+const latestProtocolVersion = "2025-06-18"
+
+var supportedProtocolVersions = []string{latestProtocolVersion, "2025-03-26", "2024-11-05"}
+
+func negotiateProtocolVersion(requested string) string {
+	if slices.Contains(supportedProtocolVersions, requested) {
+		return requested
+	}
+	return latestProtocolVersion
+}
+
+var nullID = json.RawMessage("null")
+
 type Server struct {
 	reg    *Registry
 	policy func(chatID string) Policy
-	out    io.Writer
-	mu     sync.Mutex
+
+	mu          sync.Mutex
+	out         io.Writer
+	initialized bool
+	inflight    map[string]context.CancelFunc
+	writeErr    error
 }
 
 // NewServer serves reg; policy returns the policy for the chat named by a
 // tools/call request, or the server-wide policy when chatID is empty.
 func NewServer(reg *Registry, policy func(chatID string) Policy) *Server {
-	return &Server{reg: reg, policy: policy}
+	return &Server{reg: reg, policy: policy, inflight: map[string]context.CancelFunc{}}
 }
 
+// Serve answers each request on its own goroutine, so a call waiting on a
+// confirmation dialog holds up neither pings nor other calls, and returns
+// once in has ended and every request has been answered.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.mu.Lock()
 	s.out = out
 	s.mu.Unlock()
+	var wg sync.WaitGroup
 	reader := bufio.NewReaderSize(in, 1<<20)
+	var readErr error
 	for {
 		line, err := reader.ReadBytes('\n')
-		if len(line) > 0 {
-			if herr := s.handleLine(ctx, line); herr != nil {
-				return herr
-			}
+		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+			s.handleLine(ctx, &wg, trimmed)
 		}
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
+			if !errors.Is(err, io.EOF) {
+				readErr = fmt.Errorf("read request: %w", err)
 			}
-			return err
+			break
 		}
 	}
+	wg.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return errors.Join(readErr, s.writeErr)
 }
 
+// NotifyToolsChanged tells an initialized client that the tool list
+// changed; before the client has initialized there is nothing to tell.
 func (s *Server) NotifyToolsChanged() error {
+	s.mu.Lock()
+	initialized := s.initialized
+	s.mu.Unlock()
+	if !initialized {
+		return nil
+	}
 	return s.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
 }
 
 func (s *Server) send(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode message: %w", err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.out == nil {
 		return errors.New("mcp: server not running")
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
+	if _, err := s.out.Write(append(b, '\n')); err != nil {
+		err = fmt.Errorf("write message: %w", err)
+		s.writeErr = errors.Join(s.writeErr, err)
 		return err
 	}
-	_, err = s.out.Write(append(b, '\n'))
-	return err
+	return nil
 }
 
-func (s *Server) handleLine(ctx context.Context, line []byte) error {
+func (s *Server) sendError(id json.RawMessage, code int, message string) {
+	_ = s.send(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: code, Message: message}})
+}
+
+func (s *Server) handleLine(ctx context.Context, wg *sync.WaitGroup, line []byte) {
+	if line[0] == '[' {
+		s.sendError(nullID, codeInvalidRequest, "batch requests are not supported")
+		return
+	}
 	var req rpcRequest
 	if err := json.Unmarshal(line, &req); err != nil {
-		return s.send(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
+		s.sendError(nullID, codeParseError, "parse error: "+err.Error())
+		return
 	}
 	if req.ID == nil {
-		return nil
+		s.handleNotification(&req)
+		return
 	}
-	result, rerr := s.dispatch(ctx, &req)
-	if rerr != nil {
-		return s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
+	switch {
+	case bytes.Equal(req.ID, nullID):
+		s.sendError(nullID, codeInvalidRequest, "request id must not be null")
+		return
+	case req.JSONRPC != "2.0":
+		s.sendError(req.ID, codeInvalidRequest, `jsonrpc must be "2.0"`)
+		return
+	case req.Method == "":
+		s.sendError(req.ID, codeInvalidRequest, "method is missing")
+		return
 	}
-	return s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
+	key := string(req.ID)
+	callCtx, cancel := context.WithCancel(ctx)
+	s.mu.Lock()
+	s.inflight[key] = cancel
+	s.mu.Unlock()
+	wg.Go(func() {
+		defer cancel()
+		result, rerr := s.dispatch(callCtx, &req)
+		s.mu.Lock()
+		_, live := s.inflight[key]
+		delete(s.inflight, key)
+		s.mu.Unlock()
+		if !live {
+			return
+		}
+		if rerr != nil {
+			_ = s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
+			return
+		}
+		_ = s.send(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
+	})
+}
+
+func (s *Server) handleNotification(req *rpcRequest) {
+	switch req.Method {
+	case "notifications/initialized":
+		s.mu.Lock()
+		s.initialized = true
+		s.mu.Unlock()
+	case "notifications/cancelled":
+		var p struct {
+			RequestID json.RawMessage `json:"requestId"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil || p.RequestID == nil {
+			return
+		}
+		s.mu.Lock()
+		cancel, ok := s.inflight[string(p.RequestID)]
+		delete(s.inflight, string(p.RequestID))
+		s.mu.Unlock()
+		if ok {
+			cancel()
+		}
+	}
 }
 
 func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError) {
@@ -104,13 +212,11 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
-		_ = json.Unmarshal(req.Params, &p)
-		version := p.ProtocolVersion
-		if version == "" {
-			version = "2024-11-05"
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: "invalid initialize params: " + err.Error()}
 		}
 		return map[string]any{
-			"protocolVersion": version,
+			"protocolVersion": negotiateProtocolVersion(p.ProtocolVersion),
 			"capabilities": map[string]any{
 				"tools":     map[string]any{"listChanged": true},
 				"resources": map[string]any{"listChanged": false},
@@ -136,14 +242,17 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			Arguments json.RawMessage `json:"arguments"`
 			Chat      string          `json:"chat,omitempty"`
 		}
-		if err := json.Unmarshal(req.Params, &p); err != nil {
-			return nil, &rpcError{Code: -32602, Message: "invalid params"}
+		if err := json.Unmarshal(req.Params, &p); err != nil || p.Name == "" {
+			return nil, &rpcError{Code: codeInvalidParams, Message: "tools/call needs a tool name"}
 		}
 		if len(p.Arguments) == 0 {
 			p.Arguments = json.RawMessage("{}")
 		}
 		callCtx := WithPolicy(ctx, s.policy(p.Chat))
 		res, outcome, err := s.reg.Call(callCtx, p.Name, p.Arguments)
+		if errors.Is(err, ErrUnknownTool) {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
 		if err != nil {
 			return toolError(err, outcome), nil
 		}
@@ -168,12 +277,12 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			URI string `json:"uri"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.URI == "" {
-			return nil, &rpcError{Code: -32602, Message: "invalid params"}
+			return nil, &rpcError{Code: codeInvalidParams, Message: "resources/read needs a uri"}
 		}
 		callCtx := WithPolicy(ctx, s.policy(""))
 		res, _, err := s.reg.ReadResource(callCtx, p.URI)
 		if err != nil {
-			return nil, &rpcError{Code: -32002, Message: err.Error()}
+			return nil, resourceError(err)
 		}
 		mime := res.MimeType
 		if mime == "" {
@@ -186,9 +295,18 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			contents["text"] = res.Text
 		}
 		return map[string]any{"contents": []any{contents}}, nil
+	case "resources/templates/list":
+		return map[string]any{"resourceTemplates": []any{}}, nil
 	default:
-		return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
+		return nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
 	}
+}
+
+func resourceError(err error) *rpcError {
+	if _, unknown := errors.AsType[*UnknownError](err); unknown || errors.Is(err, ErrNotFound) {
+		return &rpcError{Code: codeResourceNotFound, Message: err.Error()}
+	}
+	return &rpcError{Code: codeInternalError, Message: err.Error()}
 }
 
 func toolError(err error, outcome Outcome) map[string]any {

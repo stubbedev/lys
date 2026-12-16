@@ -97,13 +97,8 @@ func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	}
 	settings.Deny.Tools = append(settings.Deny.Tools, "mail.send")
 	reg.SetSettings(settings)
-	res, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params})
-	if rerr != nil {
-		t.Fatal(rerr)
-	}
-	result := res.(map[string]any)
-	if isErr, _ := result["isError"].(bool); !isErr {
-		t.Fatalf("call after reload = %+v, want an error result", result)
+	if res, rerr := srv.dispatch(context.Background(), &rpcRequest{Method: "tools/call", Params: params}); rerr == nil || rerr.Code != codeInvalidParams {
+		t.Fatalf("call after reload = %+v, %+v, want an unknown-tool error", res, rerr)
 	}
 	if p := (Policy{Settings: settings, Chat: chats.For("chat-1"), Audit: audit}); p.ChatAllowed("mail.send") {
 		t.Fatal("a per-chat grant overrode the reloaded global deny")

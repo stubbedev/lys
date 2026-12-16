@@ -158,9 +158,22 @@ func TestMailEndToEndOverStdio(t *testing.T) {
 	if err := srv.Serve(context.Background(), strings.NewReader(input), &out); err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 10 {
-		t.Fatalf("responses = %d: %s", len(lines), out.String())
+	byID := map[int]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(out.String()), "\n") {
+		var resp struct {
+			ID int `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(line), &resp); err != nil {
+			t.Fatalf("decode %s: %v", line, err)
+		}
+		byID[resp.ID] = line
+	}
+	if len(byID) != 10 {
+		t.Fatalf("responses = %d: %s", len(byID), out.String())
+	}
+	lines := make([]string, 10)
+	for i := range lines {
+		lines[i] = byID[i+1]
 	}
 	var initResp map[string]any
 	_ = json.Unmarshal([]byte(lines[0]), &initResp)
@@ -185,7 +198,7 @@ func TestMailEndToEndOverStdio(t *testing.T) {
 	if len(backend.sent) != 1 || confirmed.calls != 1 || !strings.Contains(confirmed.act, "Hello") || !strings.Contains(confirmed.act, "a@b") {
 		t.Fatalf("send confirmation wrong calls=%d act=%q sent=%d", confirmed.calls, confirmed.act, len(backend.sent))
 	}
-	if !strings.Contains(lines[7], "isError") || !strings.Contains(lines[7], "unknown") {
+	if !strings.Contains(lines[7], `"code":-32602`) || !strings.Contains(lines[7], "unknown tool") {
 		t.Fatalf("denied tool not unknown: %s", lines[7])
 	}
 	if !strings.Contains(lines[8], "isError") {
