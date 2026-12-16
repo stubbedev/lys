@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/stubbedev/lys/mcp"
 )
@@ -36,7 +37,8 @@ func (p *AIChatToolPolicy) Authorize(ctx context.Context, tool string, args json
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return &mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}
 		}
-		return &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable: " + err.Error()}
+		log.Printf("launcher: AI tool confirmation for %s: %v", tool, err)
+		return &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "confirmation unavailable"}
 	}
 	if !ok {
 		return &mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by user"}

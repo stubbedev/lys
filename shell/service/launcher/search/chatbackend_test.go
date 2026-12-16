@@ -318,6 +318,16 @@ func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (b
 	return f.allow, nil
 }
 
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "lys-chat-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func startUnixBackend(t *testing.T, dir, address string, handler func(net.Conn)) (<-chan struct{}, string) {
 	t.Helper()
 	sock := filepath.Join(dir, address)
@@ -369,7 +379,7 @@ func writeExternalJSON(t *testing.T, w io.Writer, v any) {
 }
 
 func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortTempDir(t)
 	requests := make(chan externalRequest, 2)
 	decisions := make(chan struct {
 		Type   string `json:"type"`
@@ -475,7 +485,7 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 }
 
 func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortTempDir(t)
 	decisions := make(chan struct {
 		Allow  bool   `json:"allow"`
 		Reason string `json:"reason"`
@@ -567,7 +577,7 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 	})
 	t.Run("missing socket", func(t *testing.T) {
 		backend, err := newExternalChatBackend(config.LauncherAIBackend{
-			Name: "agent", Kind: config.BackendSocket, Socket: filepath.Join(t.TempDir(), "missing.sock"),
+			Name: "agent", Kind: config.BackendSocket, Socket: filepath.Join(shortTempDir(t), "missing.sock"),
 		}, time.Second)
 		if err != nil {
 			t.Fatal(err)
@@ -579,7 +589,7 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 		}
 	})
 	t.Run("empty and missing peer files", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := shortTempDir(t)
 		empty := filepath.Join(dir, "empty.peer")
 		if err := os.WriteFile(empty, []byte(" \n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -594,7 +604,7 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 		}
 	})
 	t.Run("socket closes before done", func(t *testing.T) {
-		done, sock := startUnixBackend(t, t.TempDir(), "agent.sock", func(conn net.Conn) {
+		done, sock := startUnixBackend(t, shortTempDir(t), "agent.sock", func(conn net.Conn) {
 			r := bufio.NewReader(conn)
 			var req externalRequest
 			readExternalJSON(t, r, &req)
@@ -619,7 +629,7 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 			"error":     `{"type":"error","message":"boom"}` + "\n",
 		} {
 			t.Run(name, func(t *testing.T) {
-				done, sock := startUnixBackend(t, t.TempDir(), "agent.sock", func(conn net.Conn) {
+				done, sock := startUnixBackend(t, shortTempDir(t), "agent.sock", func(conn net.Conn) {
 					r := bufio.NewReader(conn)
 					var req externalRequest
 					readExternalJSON(t, r, &req)
@@ -648,7 +658,7 @@ func TestExternalChatBackendFailsDefinedlyWhenUnavailableOrDisconnected(t *testi
 }
 
 func TestExternalChatBackendCancelDropsTheTurnAndReconnects(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortTempDir(t)
 	sock := filepath.Join(dir, "agent.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
