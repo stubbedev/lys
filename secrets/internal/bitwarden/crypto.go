@@ -341,7 +341,7 @@ func (k SymmetricKey) EncryptBytes(plain []byte) ([]byte, error) {
 		return nil, err
 	}
 	out := make([]byte, 1+len(e.IV)+len(e.MAC)+len(e.Data))
-	out[0] = byte(e.Type)
+	out[0] = byte(e.Type) //nolint:gosec // EncType names values 0, 2, 3 and 4
 	n := 1
 	n += copy(out[n:], e.IV)
 	n += copy(out[n:], e.MAC)

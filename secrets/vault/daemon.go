@@ -403,8 +403,8 @@ func (m methods) CreateTextSend(sender dbus.Sender, name, text string, deletion 
 
 func (m methods) CreateFileSend(sender dbus.Sender, name, file string, deletion int64, maxAccessCount uint32, password string) (string, string, *dbus.Error) {
 	s := NewFileSend{Name: name, Deletion: time.Unix(deletion, 0), MaxAccessCount: maxAccessCount, Password: password}
-	if strings.HasPrefix(file, filePathPrefix) {
-		s.Path = strings.TrimPrefix(file, filePathPrefix)
+	if rest, ok := strings.CutPrefix(file, filePathPrefix); ok {
+		s.Path = rest
 	} else {
 		s.File = file
 	}
