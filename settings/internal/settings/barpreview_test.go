@@ -251,3 +251,68 @@ func TestABarItemPreviewPaintsItsIconBackgroundWhereTheVariantDrawsOne(t *testin
 		t.Errorf("under basic the icon is painted %v behind", c)
 	}
 }
+
+// The bar preview's fitWidth styles once under the page: its scale is
+// drawn, not an inline declaration set in Arrange after its first style
+// (#577). A class added afterwards still restyles it, so the count is
+// the work, not a blanket zero.
+func TestTheBarPreviewFitWidthStylesOnce(t *testing.T) {
+	win := laidOutPage(t, "", barPageID, windowWidth)
+	fits := treetest.All[*fitWidth](win.page)
+	if len(fits) == 0 {
+		t.Fatal("the bar page shows no fitted preview")
+	}
+	for i, f := range fits {
+		if got := ownRestyles(f); got != 1 {
+			t.Errorf("fitWidth %d styled its box %d times, want once", i, got)
+		}
+		if got := widget.RestyledAgainCount(f); got != 0 {
+			t.Errorf("fitWidth %d styled again %d times, want none", i, got)
+		}
+		before := ownRestyles(f)
+		f.AddClass("settings-fit-changed")
+		f.Box.Measure(widget.Row, widget.Unknown)
+		if got := ownRestyles(f); got <= before {
+			t.Errorf("a class added to fitWidth %d styled its box %d times, want past %d", i, got, before)
+		}
+	}
+}
+
+// The fitWidth draws a child wider than its slot scaled down about the
+// slot's top left corner, and a child that fits at its natural size.
+func TestTheFitWidthPaintsAWideChildScaledDownAndANarrowOneWhole(t *testing.T) {
+	withTheme(t, widget.DarkTheme())
+	red := render.RGB(200, 40, 40)
+	draw := func(w, h int) *fitWidth {
+		child := widget.NewDrawingArea(w, h)
+		child.OnDraw = func(cv *render.Canvas, r render.Rect) { cv.FillRect(r, red) }
+		return newFitWidth(child)
+	}
+	const wide, tall = 120, 30
+	paint := func(f *fitWidth, r render.Rect) []byte {
+		stride := render.Stride(wide)
+		data := make([]byte, stride*tall)
+		f.Arrange(r)
+		f.Paint(render.New(data, stride, wide, tall))
+		return data
+	}
+	pixel := func(data []byte, x, y int) render.Color {
+		i := y*render.Stride(wide) + 4*x
+		return render.ColorFromBytes(data[i : i+4])
+	}
+	f := draw(100, 20)
+	data := paint(f, render.Rect{X: 0, Y: 0, W: 50, H: f.Measure(widget.Column, 50).Nat})
+	if got := pixel(data, 25, 5); got != red {
+		t.Errorf("the scaled child paints %08x at (25, 5), want %08x", uint32(got), uint32(red))
+	}
+	for _, at := range [][2]int{{75, 5}, {25, 15}} {
+		if got := pixel(data, at[0], at[1]); got != 0 {
+			t.Errorf("the scaled child paints %08x at %v, past its fitted size", uint32(got), at)
+		}
+	}
+	narrow := draw(100, 20)
+	data = paint(narrow, render.Rect{X: 0, Y: 0, W: 120, H: narrow.Measure(widget.Column, 120).Nat})
+	if got := pixel(data, 75, 15); got != red {
+		t.Errorf("a child that fits paints %08x at (75, 15), want %08x", uint32(got), uint32(red))
+	}
+}

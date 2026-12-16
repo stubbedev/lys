@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -84,10 +83,13 @@ func drawBarOnScreen(k *kit, cfg *config.Config, font render.Font, monitor strin
 type fitWidth struct {
 	*widget.Box
 	child widget.Widget
+	// scale is how far Paint scales the child down, as Arrange last
+	// measured it.
+	scale float64
 }
 
 func newFitWidth(child widget.Widget) *fitWidth {
-	f := &fitWidth{Box: widget.NewBox(widget.Column, 0, 0), child: child}
+	f := &fitWidth{Box: widget.NewBox(widget.Column, 0, 0), child: child, scale: 1}
 	f.Append(child, true)
 	return f
 }
@@ -113,12 +115,37 @@ func (f *fitWidth) Measure(axis widget.Axis, forSize int) widget.Sizes {
 }
 
 // Arrange lays itself and the child out at the child's natural width,
-// and scales the drawing down to r about its top left corner.
+// and records the scale Paint draws the child at about its top left
+// corner.
 func (f *fitWidth) Arrange(r render.Rect) {
 	s := f.scaleFor(r.W)
-	f.SetInlineStyle(fmt.Sprintf("transform-origin: 0 0; transform: scale(%.4f);", s))
+	if f.scale != s {
+		f.scale = s
+		f.Invalidate()
+	}
 	w := max(r.W, f.child.Measure(widget.Row, -1).Nat)
 	f.Box.Arrange(render.Rect{X: r.X, Y: r.Y, W: w, H: int(math.Round(float64(r.H) / s))})
+}
+
+// Paint draws the box, scaled down about its top left corner as Arrange
+// measured it, through an offscreen layer: the scale is part of the
+// drawing, so the widget styles once under the page with no inline
+// declaration to restyle it.
+func (f *fitWidth) Paint(cv *render.Canvas) {
+	if f.scale == 1 {
+		f.Box.Paint(cv)
+		return
+	}
+	b := f.Bounds()
+	m := render.Scale(f.scale, f.scale).About(float64(b.X), float64(b.Y))
+	region := m.MapBounds(b).Union(b)
+	sc := cv.DeviceScale()
+	k := float64(sc.Num) / float64(sc.Denom)
+	toDev, toLogical := render.Scale(k, k), render.Scale(1/k, 1/k)
+	l := cv.ScratchLayer(cv.MapRect(region))
+	defer l.Release()
+	f.Box.Paint(l.Canvas())
+	cv.Composite(l, l.Canvas().Rect(), toDev.Mul(m).Mul(toLogical), 1)
 }
 
 // wallpaperScreen is a small screen showing the backdrop, h pixels

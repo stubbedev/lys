@@ -436,14 +436,14 @@ const tallListShare = 45
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
 // the owner's laptop size on 2026-12-16: 511 styled and 511 arranged
-// (wm-binds), 411 and 407 (bar), and a first frame may build at most
+// (wm-binds), 410 and 407 (bar), and a first frame may build at most
 // nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 511, 511}, {"bar", 411, 407}} {
+	}{{"wm-binds", 511, 511}, {"bar", 410, 407}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -483,21 +483,20 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // ancestors and again once linked; the bar preview's numeric labels take
 // their width floor on their first measure under their button, and the
 // launcher preview's rich labels shape without a cascade until their
-// container links them. What is left on the bar page is its fitWidth,
-// which sets its inline transform in Arrange after its first style and
-// so restyles once. The launcher preview links each list row under the
-// list before it is arranged, and a page's own places stay unmeasured
-// until the layout reaches them, so both style once under their
-// ancestors. The bounds are the counts measured at the owner's laptop
-// size on 2026-12-16; a change that lowers one tightens its bound in the
-// same change.
+// container links them, and the bar preview's fitWidth draws its scale
+// itself instead of setting an inline style after its first style. The
+// launcher preview links each list row under the list before it is
+// arranged, and a page's own places stay unmeasured until the layout
+// reaches them, so all style once under their ancestors. The bounds are
+// the counts measured at the owner's laptop size on 2026-12-16; a change
+// that lowers one tightens its bound in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 453, 411, 1, 407, 902, 1344},
+		{"bar", 453, 410, 0, 407, 902, 1344},
 		{"thresholds", 327, 191, 0, 189, 387, 587},
 		{"motion", 175, 147, 0, 147, 267, 485},
 		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
