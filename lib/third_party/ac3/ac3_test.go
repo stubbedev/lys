@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/third_party/ac3"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/third_party/ac3"
 )
 
 // fixturePackets is the 440 Hz stereo tone in entry, eight 1536-sample

@@ -286,7 +286,7 @@ func (p *painter) textShadow(t *gfx.Text, st *Style, f face, start, end, y float
 		if sh.Color.A == 0 {
 			continue
 		}
-		pad := sh.Blur*1.5 + 2
+		pad := float32(sh.Blur*1.5) + 2
 		minX, maxX := start+min(0, sh.X)-pad, end+max(0, sh.X)+pad
 		minY, maxY := y-f.ascent()+min(0, sh.Y)-pad, y+f.descent()+max(0, sh.Y)+pad
 		dev := p.ctm.ApplyRect(raster.Rect{X0: minX, Y0: minY, X1: maxX, Y1: maxY})
@@ -301,8 +301,8 @@ func (p *painter) textShadow(t *gfx.Text, st *Style, f face, start, end, y float
 		}
 		devOff := gfx.NewDrawDevice(px)
 		m := p.ctm
-		m.E += float32(p.ctm.A*sh.X+p.ctm.C*sh.Y) - float32(x0)
-		m.F += float32(p.ctm.B*sh.X+p.ctm.D*sh.Y) - float32(y0)
+		m.E += float32(float32(p.ctm.A*sh.X)+float32(p.ctm.C*sh.Y)) - float32(x0)
+		m.F += float32(float32(p.ctm.B*sh.X)+float32(p.ctm.D*sh.Y)) - float32(y0)
 		devOff.FillText(t, m, gfx.DeviceRGB, []float32{0, 0, 0}, float32(float32(sh.Color.A)/255), gfx.ColorParams{})
 		if sh.Blur > 0 {
 			sigma := sh.Blur / 2 * p.ctm.Expansion()

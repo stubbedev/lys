@@ -503,7 +503,7 @@ func spxNoise(lfsr *uint32) float32 {
 	x ^= x >> 17
 	x ^= x << 5
 	*lfsr = x
-	return (float32(x)/float32(math.MaxUint32)*2 - 1) * 1.7320508
+	return (float32(float32(x)/float32(math.MaxUint32))*2 - 1) * 1.7320508
 }
 
 // applySpectralExtension regenerates each channel's spectral-extension
@@ -579,7 +579,7 @@ func (s *ac3State) applySpectralExtension(nfchans int) {
 			var accum float64
 			for bin := lo; bin < hi; bin++ {
 				v := float64(c.coeffs[bin])
-				accum += v * v
+				accum += float64(v * v)
 			}
 			rms := float32(0)
 			if bandsize > 0 && accum > 0 {
@@ -588,7 +588,7 @@ func (s *ac3State) applySpectralExtension(nfchans int) {
 			nblend, sblend := c.spxNBl[bnd], c.spxSBl[bnd]
 			nscale, coord := rms*nblend, c.spxCoord[bnd]
 			for bin := lo; bin < hi; bin++ {
-				blended := c.coeffs[bin]*sblend + spxNoise(&s.spxNoise)*nscale
+				blended := float32(c.coeffs[bin]*sblend) + float32(spxNoise(&s.spxNoise)*nscale)
 				c.coeffs[bin] = blended * coord * 32
 			}
 			spxmant += bandsize

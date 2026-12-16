@@ -26,11 +26,11 @@ func prepareTwiddles() {
 	twiddles.Do(func() {
 		const n = 512.0
 		for k := range longCos {
-			a := 2 * math.Pi * (8*float64(k) + 1) / (8 * n)
+			a := 2 * math.Pi * (float64(8*float64(k)) + 1) / (8 * n)
 			longCos[k], longSin[k] = float32(-gomath.Cos(a)), float32(-gomath.Sin(a))
 		}
 		for k := range shortCos {
-			a := 2 * math.Pi * (8*float64(k) + 1) / (4 * n)
+			a := 2 * math.Pi * (float64(8*float64(k)) + 1) / (4 * n)
 			shortCos[k], shortSin[k] = float32(-gomath.Cos(a)), float32(-gomath.Sin(a))
 		}
 	})
@@ -56,10 +56,10 @@ func ifft(buf []complex64) {
 			for j := range half {
 				a, b := buf[k+j], buf[k+j+half]
 				br, bi := real(b), imag(b)
-				tr, ti := wr*br-wi*bi, wr*bi+wi*br
+				tr, ti := float32(wr*br)-float32(wi*bi), float32(wr*bi)+float32(wi*br)
 				buf[k+j] = complex(real(a)+tr, imag(a)+ti)
 				buf[k+j+half] = complex(real(a)-tr, imag(a)-ti)
-				wr, wi = wr*wpr-wi*wpi, wr*wpi+wi*wpr
+				wr, wi = float32(wr*wpr)-float32(wi*wpi), float32(wr*wpi)+float32(wi*wpr)
 			}
 		}
 	}
@@ -72,14 +72,14 @@ func imdct512(x *[nCoeffs]float32, out *[512]float32) {
 	for k := range z {
 		a, b := x[256-2*k-1], x[2*k]
 		cr, ci := longCos[k], longSin[k]
-		z[k] = complex(a*cr-b*ci, b*cr+a*ci)
+		z[k] = complex(float32(a*cr)-float32(b*ci), float32(b*cr)+float32(a*ci))
 	}
 	ifft(z[:])
 	var yr, yi [128]float32
 	for n := range yr {
 		cr, ci := longCos[n], longSin[n]
 		zr, zi := real(z[n]), imag(z[n])
-		yr[n], yi[n] = zr*cr-zi*ci, zi*cr+zr*ci
+		yr[n], yi[n] = float32(zr*cr)-float32(zi*ci), float32(zi*cr)+float32(zr*ci)
 	}
 	for n := range 64 {
 		out[2*n] = -yi[64+n]
@@ -104,9 +104,9 @@ func imdct256Pair(x *[nCoeffs]float32, out *[512]float32) {
 	for k := range z1 {
 		cr, ci := shortCos[k], shortSin[k]
 		a, b := x1[128-2*k-1], x1[2*k]
-		z1[k] = complex(a*cr-b*ci, b*cr+a*ci)
+		z1[k] = complex(float32(a*cr)-float32(b*ci), float32(b*cr)+float32(a*ci))
 		a, b = x2[128-2*k-1], x2[2*k]
-		z2[k] = complex(a*cr-b*ci, b*cr+a*ci)
+		z2[k] = complex(float32(a*cr)-float32(b*ci), float32(b*cr)+float32(a*ci))
 	}
 	ifft(z1[:])
 	ifft(z2[:])
@@ -114,9 +114,9 @@ func imdct256Pair(x *[nCoeffs]float32, out *[512]float32) {
 	for n := range yr1 {
 		cr, ci := shortCos[n], shortSin[n]
 		zr, zi := real(z1[n]), imag(z1[n])
-		yr1[n], yi1[n] = zr*cr-zi*ci, zi*cr+zr*ci
+		yr1[n], yi1[n] = float32(zr*cr)-float32(zi*ci), float32(zi*cr)+float32(zr*ci)
 		zr, zi = real(z2[n]), imag(z2[n])
-		yr2[n], yi2[n] = zr*cr-zi*ci, zi*cr+zr*ci
+		yr2[n], yi2[n] = float32(zr*cr)-float32(zi*ci), float32(zi*cr)+float32(zr*ci)
 	}
 	for n := range 64 {
 		out[2*n] = -yi1[n]

@@ -524,13 +524,13 @@ func (d *Decoder) decodeEAC3Blocks(r *bitReader, bsi *eac3Bsi, aud *eac3Audfrm) 
 				}
 				spxblnd := float32(r.u(5))
 				mstr := int(r.u(2))
-				noffset := spxblnd / 32
+				noffset := float32(spxblnd / 32)
 				beginTC := float32(25 + 12*s.spxBegin)
 				endTC := float32(25 + 12*s.spxEnd)
 				spxmant := beginTC
 				for bnd := range s.spxNbnds {
 					bandsize := float32(s.spxBndsz[bnd])
-					nratio := (spxmant+0.5*bandsize)/endTC - noffset
+					nratio := (spxmant+float32(0.5*bandsize))/endTC - noffset
 					if nratio < 0 {
 						nratio = 0
 					} else if nratio > 1 {
