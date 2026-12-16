@@ -37,10 +37,8 @@ type harnessChatBackend struct {
 	timeout time.Duration
 	command string
 
-	mu       sync.Mutex
-	seq      uint64
-	inboxDir string
-	self     map[string]struct{}
+	mu   sync.Mutex
+	self map[string]struct{}
 }
 
 // harnessPeerSession is one live session published under the harness config
@@ -590,7 +588,7 @@ func (s *harnessChatSession) serveInbox(in *harnessInbox) {
 }
 
 func (s *harnessChatSession) readInbound(conn net.Conn) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	reader := bufio.NewReaderSize(conn, 64<<10)
 	for {
@@ -714,7 +712,7 @@ func (s *harnessChatSession) Send(ctx context.Context, turn ChatTurn, emit func(
 		_ = uc.CloseWrite()
 	}
 	go s.readInbound(conn)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()

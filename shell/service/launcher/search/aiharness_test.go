@@ -20,7 +20,7 @@ import (
 func writeFakeHarness(t *testing.T, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "harness")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil { //nolint:gosec // a test executable
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return path

@@ -57,10 +57,7 @@ func aiInputBudget(limit int) int {
 	if limit <= reserve*2 {
 		reserve = limit / 4
 	}
-	budget := limit - reserve
-	if budget < 1 {
-		budget = 1
-	}
+	budget := max(limit-reserve, 1)
 	return budget
 }
 
@@ -126,18 +123,25 @@ func summariseAIMessages(messages []AIMessage, maxChars int) string {
 				role = "Tool"
 			}
 		}
-		line := "\n" + role + ": " + m.Content
+		var line strings.Builder
+		line.WriteString("\n")
+		line.WriteString(role)
+		line.WriteString(": ")
+		line.WriteString(m.Content)
 		for _, c := range m.ToolCalls {
-			line += " [tool " + c.Name + "]"
+			line.WriteString(" [tool ")
+			line.WriteString(c.Name)
+			line.WriteByte(']')
 		}
-		if b.Len()+len(line) > maxChars {
+		text := line.String()
+		if b.Len()+len(text) > maxChars {
 			remaining := maxChars - b.Len()
 			if remaining <= 1 {
 				break
 			}
-			line = cutRunes(line, remaining-1) + "…"
+			text = cutRunes(text, remaining-1) + "…"
 		}
-		b.WriteString(line)
+		b.WriteString(text)
 	}
 	if b.Len() <= len(prefix) {
 		return ""

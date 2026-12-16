@@ -18,6 +18,7 @@ const (
 // allow the tool for this chat, or deny it.
 type Decision string
 
+// Decision values a confirmation can answer with.
 const (
 	DecisionAllowOnce Decision = "allow-once"
 	DecisionAllowChat Decision = "allow-chat"

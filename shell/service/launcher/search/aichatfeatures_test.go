@@ -393,17 +393,18 @@ func TestAIContextTrimsOldMessagesButKeepsRecentToolResults(t *testing.T) {
 	if !usage.Summarised || usage.Trimmed == 0 || usage.Used > budget {
 		t.Fatalf("usage = %+v", usage)
 	}
-	joined := ""
+	var joined strings.Builder
 	for _, m := range fitted {
-		joined += m.Content + "\n"
+		joined.WriteString(m.Content)
+		joined.WriteByte('\n')
 	}
-	if !strings.Contains(joined, "Earlier conversation summary") || !strings.Contains(joined, "latest question") {
+	if !strings.Contains(joined.String(), "Earlier conversation summary") || !strings.Contains(joined.String(), "latest question") {
 		t.Fatalf("fitted messages = %+v", fitted)
 	}
-	if !strings.Contains(joined, "recent tool result stays") {
+	if !strings.Contains(joined.String(), "recent tool result stays") {
 		t.Errorf("a recent tool result was dropped: %+v", fitted)
 	}
-	if strings.Contains(joined, "oldest tool result") {
+	if strings.Contains(joined.String(), "oldest tool result") {
 		t.Errorf("old tool result should have been summarised, got %+v", fitted)
 	}
 	if fitted[len(fitted)-1].Role != "user" || fitted[len(fitted)-1].Content != "latest question" {
@@ -503,17 +504,18 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 		t.Fatalf("provider called %d times, want once", provider.callCount())
 	}
 	sent := provider.calls[0].messages
-	joined := ""
+	var joined strings.Builder
 	for _, m := range sent {
-		joined += m.Content + "\n"
+		joined.WriteString(m.Content)
+		joined.WriteByte('\n')
 	}
-	if !strings.Contains(joined, "Earlier conversation summary") || !strings.Contains(joined, "latest question") {
+	if !strings.Contains(joined.String(), "Earlier conversation summary") || !strings.Contains(joined.String(), "latest question") {
 		t.Fatalf("sent messages %+v", sent)
 	}
-	if !strings.Contains(joined, "recent tool result kept") {
+	if !strings.Contains(joined.String(), "recent tool result kept") {
 		t.Errorf("recent tool result was not kept: %+v", sent)
 	}
-	if strings.Contains(joined, strings.Repeat("old history ", 150)) {
+	if strings.Contains(joined.String(), strings.Repeat("old history ", 150)) {
 		t.Errorf("old history was sent whole: %+v", sent)
 	}
 	last := updates[len(updates)-1]

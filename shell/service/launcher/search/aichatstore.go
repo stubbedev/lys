@@ -89,8 +89,8 @@ func NewAIChatStore(path string, now func() time.Time) *FileAIChatStore {
 	}
 	legacy, dir := path, ""
 	if path != "" {
-		if strings.HasSuffix(path, ".json") {
-			dir = strings.TrimSuffix(path, ".json")
+		if trimmed, found := strings.CutSuffix(path, ".json"); found {
+			dir = trimmed
 		} else {
 			dir = path
 			legacy = path + ".json"
@@ -125,7 +125,7 @@ func (s *FileAIChatStore) loadLocked() error {
 			continue
 		}
 		p := filepath.Join(s.dir, entry.Name())
-		data, err := os.ReadFile(p)
+		data, err := os.ReadFile(p) //nolint:gosec // p is a file named by the chat store's own directory
 		if err != nil {
 			return fmt.Errorf("AI chats: read %s: %w", p, err)
 		}
