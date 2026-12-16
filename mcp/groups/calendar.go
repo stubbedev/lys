@@ -70,7 +70,7 @@ func (g *CalendarGroup) Tools() []mcp.Tool {
 			InputSchema: mcp.Schema(map[string]any{
 				"from":  mcp.Str("Start time as RFC 3339; defaults to now"),
 				"until": mcp.Str("End time as RFC 3339; defaults to seven days after from"),
-				"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor"),
+				"limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

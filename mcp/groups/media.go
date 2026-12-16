@@ -16,9 +16,9 @@ const (
 )
 
 type MediaPlayerRow struct {
-	ID       string
-	Identity string
-	State    string
+	ID       string `json:"id"`
+	Identity string `json:"identity"`
+	State    string `json:"state"`
 }
 
 type MediaService interface {

@@ -112,7 +112,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 	wifiList := func(name, desc string, scan bool) mcp.Tool {
 		return mcp.Tool{
 			Name: name, Description: desc, Effect: mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor")}),
+			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Limit  uint32 `json:"limit"`
@@ -262,7 +262,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		{
 			Name: "network.profiles", Description: "List saved NetworkManager connection profiles.",
 			Effect:      mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor")}),
+			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Limit  uint32 `json:"limit"`
@@ -285,7 +285,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		{
 			Name: "network.vpns", Description: "List saved VPN profiles and their states.",
 			Effect:      mcp.EffectRead,
-			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor")}),
+			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Limit  uint32 `json:"limit"`

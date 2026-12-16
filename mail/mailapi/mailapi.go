@@ -82,66 +82,66 @@ const (
 )
 
 type Account struct {
-	ID      string
-	Name    string
-	Address string
-	State   State
-	Error   string
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	State   State  `json:"state"`
+	Error   string `json:"error"`
 }
 
 type Folder struct {
-	Name   string
-	Role   Role
-	Delim  string
-	Unread uint32
+	Name   string `json:"name"`
+	Role   Role   `json:"role"`
+	Delim  string `json:"delim"`
+	Unread uint32 `json:"unread"`
 }
 
 type Summary struct {
-	ID          int64
-	Thread      int64
-	Date        int64
-	Account     string
-	FromName    string
-	FromAddr    string
-	Subject     string
-	Snippet     string
-	Flags       []Flag
-	Attachments bool
+	ID          int64  `json:"id"`
+	Thread      int64  `json:"thread"`
+	Date        int64  `json:"date"`
+	Account     string `json:"account"`
+	FromName    string `json:"from_name"`
+	FromAddr    string `json:"from_addr"`
+	Subject     string `json:"subject"`
+	Snippet     string `json:"snippet"`
+	Flags       []Flag `json:"flags"`
+	Attachments bool   `json:"attachments"`
 }
 
 type Address struct {
-	Name string
-	Addr string
+	Name string `json:"name"`
+	Addr string `json:"addr"`
 }
 
 type Envelope struct {
-	ID        int64
-	Account   string
-	Folder    string
-	Thread    int64
-	MessageID string
-	InReplyTo string
-	Date      int64
-	Subject   string
-	From      Address
-	To        []Address
-	Cc        []Address
-	ReplyTo   []Address
-	Size      int64
-	Flags     []Flag
+	ID        int64     `json:"id"`
+	Account   string    `json:"account"`
+	Folder    string    `json:"folder"`
+	Thread    int64     `json:"thread"`
+	MessageID string    `json:"message_id"`
+	InReplyTo string    `json:"in_reply_to"`
+	Date      int64     `json:"date"`
+	Subject   string    `json:"subject"`
+	From      Address   `json:"from"`
+	To        []Address `json:"to"`
+	Cc        []Address `json:"cc"`
+	ReplyTo   []Address `json:"reply_to"`
+	Size      int64     `json:"size"`
+	Flags     []Flag    `json:"flags"`
 }
 
 type Attachment struct {
-	Part string
-	Type string
-	Name string
-	Size int64
+	Part string `json:"part"`
+	Type string `json:"type"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
 }
 
 type Body struct {
-	Text        string
-	HTML        string
-	Attachments []Attachment
+	Text        string       `json:"text"`
+	HTML        string       `json:"html"`
+	Attachments []Attachment `json:"attachments"`
 }
 
 type CountsEvent struct {

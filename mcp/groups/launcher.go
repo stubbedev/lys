@@ -95,7 +95,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 			Name: "launcher.history", Description: "List the recent launch history of a launcher mode.",
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
-				"mode": mcp.Str("Mode name, default drun"), "limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor"),
+				"mode": mcp.Str("Mode name, default drun"), "limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

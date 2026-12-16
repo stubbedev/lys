@@ -38,6 +38,8 @@ func mustID(id int64) error {
 	return nil
 }
 
+var cursorArg = mcp.Str("next_cursor of the previous page; omit for the first page")
+
 func pageSlice[T any](items []T, limit uint32, cursor string) (mcp.Page[T], error) {
 	offset := 0
 	if cursor != "" {

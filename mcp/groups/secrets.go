@@ -179,7 +179,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 			InputSchema: mcp.Schema(map[string]any{
 				"query":      mcp.Str("Text to match in labels, attributes or collections"),
 				"collection": mcp.Str("Collection path"),
-				"limit":      mcp.Int("Count"), "cursor": mcp.Str("Page cursor"),
+				"limit":      mcp.Int("Count"), "cursor": cursorArg,
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -331,7 +331,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"query": mcp.Str("Text to match in item names, usernames, folders and URIs"),
-				"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor"),
+				"limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

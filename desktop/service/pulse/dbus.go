@@ -190,9 +190,9 @@ func (o *audioObject) setDefault(key DeviceKey) *dbus.Error {
 // DeviceEntry is one ListSinks/ListSources row, (index, name,
 // description) on the wire.
 type DeviceEntry struct {
-	Index       uint32
-	Name        string
-	Description string
+	Index       uint32 `json:"index"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 }
 
 // ListSinks lists the outputs by index.

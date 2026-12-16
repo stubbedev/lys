@@ -25,11 +25,11 @@ type NotificationKey struct {
 }
 
 type NotificationRow struct {
-	ID      uint32
-	Stamp   int64
-	App     string
-	Summary string
-	Body    string
+	ID      uint32 `json:"id"`
+	Stamp   int64  `json:"stamp"`
+	App     string `json:"app"`
+	Summary string `json:"summary"`
+	Body    string `json:"body"`
 }
 
 type NotificationAction struct {
@@ -76,7 +76,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 			Name: "notifications.history", Description: "List notification history newest first, keyset by stamp and id.",
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
-				"limit": mcp.Int("Count"), "cursor": mcp.Str("nextCursor of the previous page"),
+				"limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

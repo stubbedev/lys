@@ -15,11 +15,11 @@ type Result struct {
 	MimeType string
 }
 
-// Page is one page of a listing; NextCursor, passed back as the tool's
+// Page is one page of a listing; next_cursor, passed back as the tool's
 // cursor argument, fetches the next page and is empty on the last.
 type Page[T any] struct {
 	Items      []T    `json:"items"`
-	NextCursor string `json:"nextCursor,omitempty"`
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 // Effect says what calling a tool does to the desktop, so clients can tell

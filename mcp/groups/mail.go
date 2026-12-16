@@ -466,7 +466,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name"),
-				"cursor": mcp.Str("nextCursor of the previous page"), "limit": mcp.Int("Page size"),
+				"cursor": cursorArg, "limit": mcp.Int("Page size"),
 			}, "account", "folder"),
 			ScopeArgs: map[string]string{"account": "account", "folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -495,7 +495,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.inboxes", Description: "List a page of messages across every inbox.",
 			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
-				"cursor": mcp.Str("nextCursor of the previous page"), "limit": mcp.Int("Page size"),
+				"cursor": cursorArg, "limit": mcp.Int("Page size"),
 			}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

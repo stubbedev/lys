@@ -14,48 +14,48 @@ const (
 )
 
 type Identity struct {
-	Account   string
-	Name      string
-	Address   string
-	Signature string
+	Account   string `json:"account"`
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	Signature string `json:"signature"`
 }
 
 // Part is a part of a stored message a draft carries: attached as a
 // file, or, under a ContentID, a picture its HTML shows by that id.
 type Part struct {
-	Message   int64
-	Part      string
-	ContentID string
+	Message   int64  `json:"message"`
+	Part      string `json:"part"`
+	ContentID string `json:"content_id"`
 }
 
 // File is a file handed over the bus: its name, its media type and a
 // descriptor it is read from once.
 type File struct {
-	Name string
-	Type string
-	Data dbus.UnixFD
+	Name string      `json:"name"`
+	Type string      `json:"type"`
+	Data dbus.UnixFD `json:"-"`
 }
 
 // DraftFile is a file a draft carries: attached, or, under a
 // ContentID, a picture its HTML shows by that id.
 type DraftFile struct {
 	File
-	ContentID string
+	ContentID string `json:"content_id"`
 }
 
 type Draft struct {
-	Account  string
-	From     string
-	To       []Address
-	Cc       []Address
-	Bcc      []Address
-	Subject  string
-	Text     string
-	HTML     string
-	Reply    int64
-	Replaces int64
-	Parts    []Part
-	Files    []DraftFile
+	Account  string      `json:"account"`
+	From     string      `json:"from"`
+	To       []Address   `json:"to"`
+	Cc       []Address   `json:"cc"`
+	Bcc      []Address   `json:"bcc"`
+	Subject  string      `json:"subject"`
+	Text     string      `json:"text"`
+	HTML     string      `json:"html"`
+	Reply    int64       `json:"reply"`
+	Replaces int64       `json:"replaces"`
+	Parts    []Part      `json:"parts"`
+	Files    []DraftFile `json:"files"`
 }
 
 // Handed are the files d carries, as the bus hands them over.
@@ -68,14 +68,14 @@ func (d Draft) Handed() []File {
 }
 
 type Saved struct {
-	ID       int64
-	Parts    []Part
-	Problems []string
+	ID       int64    `json:"id"`
+	Parts    []Part   `json:"parts"`
+	Problems []string `json:"problems"`
 }
 
 type Resumed struct {
-	Draft       Draft
-	Attachments []Attachment
+	Draft       Draft        `json:"draft"`
+	Attachments []Attachment `json:"attachments"`
 }
 
 func (c Client) Identities(ctx context.Context) ([]Identity, error) {

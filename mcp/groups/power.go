@@ -64,7 +64,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 				}
 				out := map[string]any{"profile": profile, "profiles": profiles}
 				if st, err := g.svc.ChargeState(ctx); err == nil {
-					out["charge"] = st
+					out["charge"] = chargeView(st)
 				}
 				return mcp.Result{Data: out}, nil
 			},
@@ -95,7 +95,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: st}, nil
+				return mcp.Result{Data: chargeView(st)}, nil
 			},
 		},
 		{
@@ -169,4 +169,19 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		actionTool("power.reboot", "reboot", "Reboot the system.", mcp.EffectDestructive),
 		actionTool("power.shutdown", "shutdown", "Shut the system down.", mcp.EffectDestructive),
 	}
+}
+
+type chargeRow struct {
+	Limit  int        `json:"limit"`
+	Reason string     `json:"reason"`
+	FullBy *time.Time `json:"full_by,omitempty"`
+	Dock   string     `json:"dock"`
+}
+
+func chargeView(st charge.State) chargeRow {
+	row := chargeRow{Limit: st.Limit.Percent(), Reason: st.Reason.String(), Dock: st.Dock.String()}
+	if !st.FullBy.IsZero() {
+		row.FullBy = &st.FullBy
+	}
+	return row
 }
