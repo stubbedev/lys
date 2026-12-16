@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 )
 
 // rleMOVFrame is one Apple Animation frame of w x h 24-bit pixels, each
@@ -61,5 +62,85 @@ func TestAQuickTimePNGRLEAndUncompressedVideoPlays(t *testing.T) {
 			t.Errorf("%s plays at %dx%d, on the GPU %v, seekable %v: %v", c.name, sw, sh, stream.DecodesOnGPU(), stream.Seekable(), stream.Err())
 		}
 		v.Close()
+	}
+}
+
+// A QuickTime MOV's track rotation and display aspect decide the size
+// Quick Look fits and the stream shows at.
+func TestQuickTimeRotatedClipSizesToDisplay(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	const w, ht = 32, 16
+	raw := make([]byte, w*3*ht)
+	clip := demuxtest.MOV(demuxtest.Video{
+		Codec: "raw ", Width: w, Height: ht, Depth: 24, Frames: [][]byte{raw}, Duration: 1, Timescale: 25,
+		Matrix: [9]uint32{0, 0x10000, 0, 0xffff0000, 0, 0, 0, 0, 0x40000000},
+	})
+	showIn(t, h, v, "rotated.mov", clip)
+	stream := v.Stream()
+	if stream == nil {
+		t.Fatal("the rotated MOV shows no stream")
+	}
+	if sw, sh := stream.Size(); sw != ht || sh != w {
+		t.Errorf("the rotated stream is %dx%d, want %dx%d", sw, sh, ht, w)
+	}
+	if sw, sh := stream.DisplaySize(); sw != ht || sh != w {
+		t.Errorf("the rotated stream displays at %dx%d, want %dx%d", sw, sh, ht, w)
+	}
+	v.Close()
+}
+
+// A QuickTime MOV holding sound in any uncompressed or IMA ADPCM sound
+// sample entry QuickTime writes plays with sound in Quick Look.
+func TestQuickTimeSoundEntriesAllPlay(t *testing.T) {
+	const rate = demuxtest.ToneRate
+	cases := []struct {
+		entry    string
+		version  int
+		flags    uint32
+		little   bool
+		coding   lpcm.Format
+		channels int
+	}{
+		{"sowt", 0, 0, false, lpcm.S16LE, 1},
+		{"twos", 0, 0, false, lpcm.S16BE, 1},
+		{"raw ", 0, 0, false, lpcm.U8, 1},
+		{"in24", 0, 0, false, lpcm.S24BE, 1},
+		{"in24", 0, 0, true, lpcm.S24LE, 1},
+		{"in32", 0, 0, false, lpcm.S32BE, 1},
+		{"in32", 0, 0, true, lpcm.S32LE, 1},
+		{"fl32", 1, 0, false, lpcm.F32BE, 1},
+		{"fl32", 1, 0, true, lpcm.F32LE, 1},
+		{"fl64", 1, 0, false, lpcm.F64BE, 1},
+		{"fl64", 1, 0, true, lpcm.F64LE, 1},
+		{"ulaw", 0, 0, false, lpcm.ULaw, 1},
+		{"alaw", 0, 0, false, lpcm.ALaw, 1},
+		{"lpcm", 2, 4, false, lpcm.S16LE, 2},
+		{"lpcm", 2, 4 | 2, false, lpcm.S16BE, 1},
+		{"lpcm", 2, 1, false, lpcm.F32LE, 1},
+		{"lpcm", 2, 0, false, lpcm.U8, 1},
+		{"ima4", 0, 0, false, lpcm.IMA4, 1},
+	}
+	tone := demuxtest.Tone()
+	frame := make([]byte, 2*3*2)
+	for _, c := range cases {
+		t.Run(c.entry, func(t *testing.T) {
+			h := newHarness(t)
+			v := h.view(nil)
+			samples := make([]float64, 64*c.channels)
+			for i := range samples {
+				samples[i] = tone[i%len(tone)]
+			}
+			clip := demuxtest.MOV(
+				demuxtest.Video{Codec: "raw ", Width: 2, Height: 2, Depth: 24, Frames: [][]byte{frame}, Duration: 1, Timescale: 25},
+				demuxtest.Audio{Entry: c.entry, Coding: c.coding, Rate: rate, Channels: c.channels, Samples: samples, Version: c.version, Flags: c.flags, LittleEndian: c.little},
+			)
+			showIn(t, h, v, c.entry+".mov", clip)
+			stream := v.Stream()
+			if v.Renderer() != Video || stream == nil || !stream.HasAudio() {
+				t.Errorf("%s shows as %v with stream %v, want playable video with sound", c.entry, v.Renderer(), stream)
+			}
+			v.Close()
+		})
 	}
 }

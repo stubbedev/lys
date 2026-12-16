@@ -108,6 +108,32 @@ func newStream(owner anim.Owner, src Source, name string, openOut openAudioFunc)
 // Size returns the frame size in pixels.
 func (s *Stream) Size() (w, h int) { return s.info.Width, s.info.Height }
 
+// DisplaySize returns the size the frames show at: their frame size
+// turned by the track's rotation and scaled to its display aspect
+// ratio, which a CPU-decoded source's frames already are.
+func (s *Stream) DisplaySize() (w, h int) {
+	if s.tex == nil {
+		return s.Size()
+	}
+	w, h, err := displaySize(s.info.Width, s.info.Height, s.info.Rotation, s.info.AspectX, s.info.AspectY)
+	if err != nil {
+		return s.Size()
+	}
+	return w, h
+}
+
+// Rotation returns the video's display rotation in degrees clockwise.
+func (s *Stream) Rotation() int { return s.info.Rotation }
+
+// Aspect returns the video's display aspect ratio in reduced form,
+// zero when the container names none.
+func (s *Stream) Aspect() (x, y int) { return s.info.AspectX, s.info.AspectY }
+
+// Color returns the video's colour signalling and its full-range flag.
+func (s *Stream) Color() (primaries, transfer, matrix uint16, fullRange bool) {
+	return s.info.ColorPrimaries, s.info.TransferCharacteristics, s.info.MatrixCoefficients, s.info.FullRange
+}
+
 // Duration returns the length, zero when unknown.
 func (s *Stream) Duration() time.Duration { return s.info.Duration }
 

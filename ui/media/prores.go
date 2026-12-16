@@ -36,14 +36,19 @@ func proresMatrix(code uint8) yuvMatrix {
 
 // proresCodec decodes ProRes up to the decoder's bounds.
 var proresCodec = cpuCodec{
-	open:      func(demux.Track) (packetDecoder, error) { return proresDecoder{prores.NewDecoder()}, nil },
+	open: func(t demux.Track) (packetDecoder, error) {
+		return proresDecoder{Decoder: prores.NewDecoder(), matrix: t.MatrixCoefficients}, nil
+	},
 	maxWidth:  prores.MaxWidth,
 	maxHeight: prores.MaxHeight,
 	maxPixels: prores.MaxPixels,
 }
 
 // proresDecoder decodes ProRes frames, every one a keyframe.
-type proresDecoder struct{ *prores.Decoder }
+type proresDecoder struct {
+	*prores.Decoder
+	matrix uint16
+}
 
 func (d proresDecoder) decode(dst *image.RGBA, packet []byte) error {
 	fr, err := d.Decode(packet)
@@ -53,15 +58,20 @@ func (d proresDecoder) decode(dst *image.RGBA, packet []byte) error {
 	if fr.Width != dst.Rect.Dx() || fr.Height != dst.Rect.Dy() {
 		return fmt.Errorf("a %dx%d frame in a %v track: %w", fr.Width, fr.Height, dst.Rect.Size(), prores.ErrInvalidFrame)
 	}
-	proresToRGBA(dst, fr)
+	proresToRGBA(dst, fr, d.matrix)
 	return nil
 }
 
 // proresToRGBA converts a decoded frame to dst, of its size: its matrix
-// applied, a 4:2:2 frame's chroma interpolated between the samples
+// applied, falling back to the track's colr matrix when the frame names
+// none; a 4:2:2 frame's chroma interpolated between the samples
 // co-sited with even pixels, and alpha premultiplied.
-func proresToRGBA(dst *image.RGBA, f *prores.Frame) {
-	m := proresMatrix(f.Matrix)
+func proresToRGBA(dst *image.RGBA, f *prores.Frame, trackMatrix uint16) {
+	code := f.Matrix
+	if code == 0 && trackMatrix <= 255 {
+		code = uint8(trackMatrix)
+	}
+	m := proresMatrix(code)
 	cw := f.ChromaWidth()
 	for y := range f.Height {
 		row := dst.Pix[y*dst.Stride : y*dst.Stride+4*f.Width]

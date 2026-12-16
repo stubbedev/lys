@@ -342,11 +342,14 @@ func (t *mp4Track) parseEditList(elst []byte, movieScale uint64) error {
 	v := f.u8()
 	f.skip(3)
 	n := f.u32()
+	if f.short || (v != 0 && v != 1) {
+		return fmt.Errorf("elst version %d of %d bytes: %w", v, len(elst), ErrMalformed)
+	}
 	entry := 12
 	if v == 1 {
 		entry = 20
 	}
-	if f.short || uint64(n)*uint64(entry) > uint64(len(f.b)) {
+	if uint64(n)*uint64(entry) > uint64(len(f.b)) {
 		return fmt.Errorf("elst of %d entries in %d bytes: %w", n, len(f.b), ErrMalformed)
 	}
 	var empty int64
@@ -647,15 +650,26 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 				clapW, clapH, hasClap = [2]uint64{wN, wD}, [2]uint64{hN, hD}, true
 			}
 		case y.typ == "colr" && t.info.Kind == Video:
-			if len(y.payload) >= 10 {
-				kind := string(y.payload[:4])
-				if kind == "nclc" || kind == "nclx" {
-					t.info.ColorPrimaries = binary.BigEndian.Uint16(y.payload[4:])
-					t.info.TransferCharacteristics = binary.BigEndian.Uint16(y.payload[6:])
-					t.info.MatrixCoefficients = binary.BigEndian.Uint16(y.payload[8:])
-					if kind == "nclx" && len(y.payload) >= 11 {
-						t.info.FullRange = y.payload[10]&0x80 != 0
-					}
+			if len(y.payload) < 4 {
+				return fmt.Errorf("colr of %d bytes: %w", len(y.payload), ErrMalformed)
+			}
+			kind := string(y.payload[:4])
+			switch kind {
+			case "nclc":
+				if len(y.payload) < 10 {
+					return fmt.Errorf("colr %s of %d bytes: %w", kind, len(y.payload), ErrMalformed)
+				}
+			case "nclx":
+				if len(y.payload) < 11 {
+					return fmt.Errorf("colr %s of %d bytes: %w", kind, len(y.payload), ErrMalformed)
+				}
+			}
+			if kind == "nclc" || kind == "nclx" {
+				t.info.ColorPrimaries = binary.BigEndian.Uint16(y.payload[4:])
+				t.info.TransferCharacteristics = binary.BigEndian.Uint16(y.payload[6:])
+				t.info.MatrixCoefficients = binary.BigEndian.Uint16(y.payload[8:])
+				if kind == "nclx" {
+					t.info.FullRange = y.payload[10]&0x80 != 0
 				}
 			}
 		}

@@ -953,7 +953,7 @@ func (v *View) notePages() {
 // fitVideo fits the video playing into the Image box, the tags of a
 // sound file under it.
 func (v *View) fitVideo() {
-	w, h := v.stream.Size()
+	w, h := v.stream.DisplaySize()
 	v.fit(v.video, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	if tags := tagLines(v.stream.Tags()); tags != "" {
 		v.message.SetText(tags)

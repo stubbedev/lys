@@ -303,16 +303,28 @@ func TestQuickTimeAspectColorAndRotation(t *testing.T) {
 	}
 }
 
-// A short pasp or clap box leaves the file malformed.
-func TestMalformedQuickTimeAspectIsMalformed(t *testing.T) {
+// A short pasp, clap or colr box, or an edit list of an unknown
+// version, leaves the file malformed.
+func TestMalformedQuickTimeAspectColorAndEditListAreMalformed(t *testing.T) {
 	for name, ext := range map[string][]byte{
-		"pasp": qtBox("pasp", qtU32(1)),
-		"clap": qtBox("clap", qtU32(1, 1, 1, 1)),
+		"pasp":       qtBox("pasp", qtU32(1)),
+		"clap":       qtBox("clap", qtU32(1, 1, 1, 1)),
+		"colr":       qtBox("colr", []byte("nclx\x00\x01")),
+		"short colr": qtBox("colr", nil),
 	} {
 		data := demuxtest.MOV(demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Extensions: ext})
 		if _, err := demux.Open(bytes.NewReader(data), int64(len(data)), name); !errors.Is(err, demux.ErrMalformed) {
 			t.Errorf("%s: %v, want ErrMalformed", name, err)
 		}
+	}
+	edit := demuxtest.MOV(demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Edits: []demuxtest.Edit{{Duration: 25, MediaTime: 0}}})
+	at := bytes.Index(edit, []byte("elst"))
+	if at < 0 {
+		t.Fatal("the built MOV has no elst box")
+	}
+	edit[at+4] = 2
+	if _, err := demux.Open(bytes.NewReader(edit), int64(len(edit)), "bad-edit.mov"); !errors.Is(err, demux.ErrMalformed) {
+		t.Errorf("an elst version 2: %v, want ErrMalformed", err)
 	}
 }
 

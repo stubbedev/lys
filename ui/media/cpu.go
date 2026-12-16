@@ -55,12 +55,19 @@ type cpuFile struct {
 // newCPUFile makes the source of video, of f, decoded by codec: a frame
 // size past the codec's bound is unsupported.
 func newCPUFile(path string, f *demux.File, video demux.Track, info Info, codec cpuCodec) (*cpuFile, error) {
-	if w, h := video.Width, video.Height; w < 1 || h < 1 || w > codec.maxWidth || h > codec.maxHeight || w*h > codec.maxPixels {
-		return nil, fmt.Errorf("media: %s: a %dx%d %s video, past the %dx%d of %d pixels it decodes: %w", path, w, h, video.Codec, codec.maxWidth, codec.maxHeight, codec.maxPixels, errors.ErrUnsupported)
+	for _, size := range []struct{ w, h int }{{video.Width, video.Height}, {info.Width, info.Height}} {
+		if w, h := size.w, size.h; w < 1 || h < 1 || w > codec.maxWidth || h > codec.maxHeight || w*h > codec.maxPixels {
+			return nil, fmt.Errorf("media: %s: a %dx%d %s video, past the %dx%d of %d pixels it decodes: %w", path, w, h, video.Codec, codec.maxWidth, codec.maxHeight, codec.maxPixels, errors.ErrUnsupported)
+		}
 	}
 	dec, err := codec.open(video)
 	if err != nil {
 		return nil, fmt.Errorf("media: %s: %w", path, err)
+	}
+	if info.Width != video.Width || info.Height != video.Height || ((video.Rotation%360)+360)%360 != 0 {
+		if dec, err = newTransformDecoder(dec, video.Width, video.Height, info.Width, info.Height, video.Rotation, video.AspectX, video.AspectY); err != nil {
+			return nil, fmt.Errorf("media: %s: %w", path, err)
+		}
 	}
 	return &cpuFile{path: path, demux: f, video: video, info: info, dec: dec}, nil
 }

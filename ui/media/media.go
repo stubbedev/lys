@@ -60,6 +60,18 @@ type Info struct {
 	// no decoder, or its decoder does not open. It is nil for a video
 	// whose sound plays or that has none.
 	SoundError error
+	// Rotation is a video's display rotation in degrees clockwise,
+	// from its container's track header.
+	Rotation int
+	// AspectX and AspectY are a video's display aspect ratio in
+	// reduced form, from its pixel aspect and clean aperture; zero
+	// when the container names none.
+	AspectX, AspectY int
+	// ColorPrimaries, TransferCharacteristics and MatrixCoefficients
+	// are a video's colour signalling codes (ISO/IEC 23091-2), zero
+	// when its container names none; FullRange is its full-range flag.
+	ColorPrimaries, TransferCharacteristics, MatrixCoefficients uint16
+	FullRange                                                   bool
 }
 
 // infoCloser is what every source of video has: its Info, and a Close

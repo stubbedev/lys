@@ -186,7 +186,7 @@ func pictureSize(v *View) image.Point {
 }
 
 func videoSize(v *View) image.Point {
-	w, h := v.stream.Size()
+	w, h := v.stream.DisplaySize()
 	return image.Pt(w, h)
 }
 

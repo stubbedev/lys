@@ -129,7 +129,20 @@ func newFile(path string, f *demux.File) (Source, error) {
 	if duration == 0 {
 		duration = video.Duration
 	}
-	info := Info{Width: video.Width, Height: video.Height, Duration: duration}
+	info := Info{
+		Width: video.Width, Height: video.Height, Duration: duration,
+		Rotation: video.Rotation, AspectX: video.AspectX, AspectY: video.AspectY,
+		ColorPrimaries: video.ColorPrimaries, TransferCharacteristics: video.TransferCharacteristics,
+		MatrixCoefficients: video.MatrixCoefficients, FullRange: video.FullRange,
+	}
+	codec, cpu := cpuCodecOf(video.Codec)
+	if cpu {
+		w, h, err := displaySize(video.Width, video.Height, video.Rotation, video.AspectX, video.AspectY)
+		if err != nil {
+			return nil, fmt.Errorf("media: %s: %w", path, err)
+		}
+		info.Width, info.Height = w, h
+	}
 	var snd *sound
 	if ai >= 0 {
 		audio, err := demux.OpenFile(path)
@@ -143,7 +156,7 @@ func newFile(path string, f *demux.File) (Source, error) {
 		}
 	}
 	info.SoundError = soundErr
-	if codec, ok := cpuCodecOf(video.Codec); ok {
+	if cpu {
 		src, err := newCPUFile(path, f, video, info, codec)
 		switch {
 		case err != nil && snd != nil:

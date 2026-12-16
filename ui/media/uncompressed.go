@@ -64,15 +64,36 @@ func uncompressedMatrix8(code uint16, full bool) yuvMatrix {
 	}
 }
 
-func uncompressedMatrix10(code uint16) yuvMatrix {
+var (
+	bt601Full10  = yuvMatrix{ky: 16336, yoff: 0, rv: 22970, gu: 5639, gv: 11701, bu: 29033}
+	bt709Full10  = yuvMatrix{ky: 16336, yoff: 0, rv: 25802, gu: 3069, gv: 7670, bu: 30402}
+	bt2020Full10 = yuvMatrix{ky: 16336, yoff: 0, rv: 24160, gu: 2696, gv: 9361, bu: 30825}
+)
+
+func uncompressedMatrix10(code uint16, full bool) yuvMatrix {
 	switch code {
 	case 1:
+		if full {
+			return bt709Full10
+		}
 		return bt709Limited10
 	case 9, 10:
+		if full {
+			return bt2020Full10
+		}
 		return bt2020Limited10
 	default:
+		if full {
+			return bt601Full10
+		}
 		return bt601Limited10
 	}
+}
+
+// trackColr reports whether a track's container named any colour
+// signalling.
+func trackColr(t demux.Track) bool {
+	return t.ColorPrimaries != 0 || t.TransferCharacteristics != 0 || t.MatrixCoefficients != 0 || t.FullRange
 }
 
 func newUncompressedDecoder(t demux.Track) (packetDecoder, error) {
@@ -97,20 +118,20 @@ func newUncompressedDecoder(t demux.Track) (packetDecoder, error) {
 			return nil, fmt.Errorf("media: %s width %d is not even: %w", t.CodecName, t.Width, errors.ErrUnsupported)
 		}
 		d.kind, d.rowBytes = raw2vuy, t.Width*2
-		d.matrix = uncompressedMatrix8(t.MatrixCoefficients, false)
+		d.matrix = uncompressedMatrix8(t.MatrixCoefficients, trackColr(t) && t.FullRange)
 	case "yuv2":
 		if t.Width%2 != 0 {
 			return nil, fmt.Errorf("media: %s width %d is not even: %w", t.CodecName, t.Width, errors.ErrUnsupported)
 		}
 		d.kind, d.rowBytes = rawYuv2, t.Width*2
-		d.matrix = uncompressedMatrix8(t.MatrixCoefficients, true)
+		d.matrix = uncompressedMatrix8(t.MatrixCoefficients, !trackColr(t) || t.FullRange)
 	case "v210":
 		if t.Width%2 != 0 {
 			return nil, fmt.Errorf("media: %s width %d is not even: %w", t.CodecName, t.Width, errors.ErrUnsupported)
 		}
 		d.kind = rawV210
 		d.rowBytes = ((t.Width + 47) / 48) * 128
-		d.matrix = uncompressedMatrix10(t.MatrixCoefficients)
+		d.matrix = uncompressedMatrix10(t.MatrixCoefficients, t.FullRange)
 	default:
 		return nil, fmt.Errorf("media: uncompressed video format %q is not supported: %w", t.CodecName, errors.ErrUnsupported)
 	}
