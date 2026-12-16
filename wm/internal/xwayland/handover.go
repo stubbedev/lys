@@ -12,6 +12,7 @@ import (
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/surface"
+	"github.com/stubbedev/lys/wm/internal/xdamage"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -69,6 +70,8 @@ type TrayState struct {
 
 type TrayIconState struct {
 	ID        xproto.Window
+	Container xproto.Window
+	Colormap  xproto.Colormap
 	Embedded  bool
 	Viewable  bool
 	OwnUnmaps int
@@ -103,30 +106,25 @@ func (m *wm) handoverState() *WMState {
 	for i, a := range m.atoms {
 		st.Atoms[i] = uint32(a)
 	}
+	seen := map[xproto.Window]bool{}
 	for _, id := range slices.Sorted(maps.Keys(m.windows)) {
-		if !m.ids.foreign(id) {
+		if !m.foreign(id) {
 			continue
 		}
-		w := m.windows[id]
-		ws := WindowState{
-			ID: w.id, Serial: w.serial, Override: w.override, Managed: w.managed, Mapped: w.mapped, Shown: w.shown,
-			Docked: w.docked, Remap: w.remap, Hung: w.hung, Rect: w.rect, Applied: w.applied,
-		}
-		if w.surface != nil {
-			ws.Surface = uint32(w.surface.Resource().Base().ID())
-		}
-		if len(w.raw) > 0 || len(w.props.states) > 0 {
-			ws.Props = make(map[string][]byte, len(w.raw)+1)
-			for a, v := range w.raw {
-				ws.Props[a.String()] = slices.Clone(v)
+		st.Windows = append(st.Windows, m.windowState(m.windows[id]))
+		seen[id] = true
+	}
+	if m.tray != nil {
+		for _, id := range slices.Sorted(maps.Keys(m.tray.icons)) {
+			container := m.tray.icons[id].container
+			if container == 0 || seen[container] {
+				continue
 			}
-			states := make([]byte, 0, 4*len(w.props.states))
-			for _, a := range w.props.states {
-				states = binary.LittleEndian.AppendUint32(states, uint32(a))
+			if w, ok := m.windows[container]; ok {
+				st.Windows = append(st.Windows, m.windowState(w))
+				seen[container] = true
 			}
-			ws.Props[atomNetWMState.String()] = states
 		}
-		st.Windows = append(st.Windows, ws)
 	}
 	for _, sel := range m.selections {
 		if sel == nil {
@@ -157,7 +155,7 @@ func (m *wm) handoverState() *WMState {
 		ts := &TrayState{Owned: m.tray.owned}
 		for _, id := range slices.Sorted(maps.Keys(m.tray.icons)) {
 			ti := m.tray.icons[id]
-			is := TrayIconState{ID: id, Embedded: ti.embedded, Viewable: ti.viewable, OwnUnmaps: ti.ownUnmaps}
+			is := TrayIconState{ID: id, Container: ti.container, Colormap: ti.colormap, Embedded: ti.embedded, Viewable: ti.viewable, OwnUnmaps: ti.ownUnmaps}
 			if ti.image != nil {
 				is.Image = &ImageState{Rect: ti.image.Rect, Stride: ti.image.Stride, Pix: slices.Clone(ti.image.Pix)}
 			}
@@ -166,6 +164,28 @@ func (m *wm) handoverState() *WMState {
 		st.Tray = ts
 	}
 	return st
+}
+
+func (m *wm) windowState(w *Window) WindowState {
+	ws := WindowState{
+		ID: w.id, Serial: w.serial, Override: w.override, Managed: w.managed, Mapped: w.mapped, Shown: w.shown,
+		Docked: w.docked, Remap: w.remap, Hung: w.hung, Rect: w.rect, Applied: w.applied,
+	}
+	if w.surface != nil {
+		ws.Surface = uint32(w.surface.Resource().Base().ID())
+	}
+	if len(w.raw) > 0 || len(w.props.states) > 0 {
+		ws.Props = make(map[string][]byte, len(w.raw)+1)
+		for a, v := range w.raw {
+			ws.Props[a.String()] = slices.Clone(v)
+		}
+		states := make([]byte, 0, 4*len(w.props.states))
+		for _, a := range w.props.states {
+			states = binary.LittleEndian.AppendUint32(states, uint32(a))
+		}
+		ws.Props[atomNetWMState.String()] = states
+	}
+	return ws
 }
 
 func (s *Server) RestoreHandover() error {
@@ -257,12 +277,12 @@ func (m *wm) restoreState(st *WMState, c *xconn, host Tray) {
 	}
 }
 
-func (c *xconn) restoreWindows(windows map[xproto.Window]*Window) {
-	for _, id := range slices.Sorted(maps.Keys(windows)) {
-		if !c.ids.foreign(id) {
+func (m *wm) restoreWindows() {
+	for _, id := range slices.Sorted(maps.Keys(m.windows)) {
+		if !m.foreign(id) {
 			continue
 		}
-		xproto.ChangeWindowAttributes(c.x, id, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
+		xproto.ChangeWindowAttributes(m.x, id, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 	}
 }
 
@@ -338,17 +358,19 @@ func (m *wm) restoreTray(st *WMState) error {
 	var errs []error
 	for _, is := range st.Tray.Icons {
 		w, ok := m.windows[is.ID]
-		if !ok || !m.ids.foreign(is.ID) || w.override {
+		if !ok || !m.foreign(is.ID) || w.override {
 			continue
 		}
-		look, err := m.iconLook(is.ID)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if err := m.dockRequested(is.ID, look); err != nil {
-			errs = append(errs, err)
-			continue
+		if err := m.reembedTray(is, w); err != nil {
+			look, lookErr := m.iconLook(is.ID)
+			if lookErr != nil {
+				errs = append(errs, lookErr)
+				continue
+			}
+			if err := m.dockRequested(is.ID, look); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		ti := m.tray.icons[is.ID]
 		if ti == nil {
@@ -367,6 +389,30 @@ func (m *wm) restoreTray(st *WMState) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (m *wm) reembedTray(is TrayIconState, w *Window) error {
+	if is.Container == 0 {
+		return errors.New("the handover has no tray container")
+	}
+	if err := xproto.ChangeWindowAttributesChecked(m.x, is.Container, xproto.CwEventMask, []uint32{containerEvents}).Check(); err != nil {
+		return err
+	}
+	damage, err := m.x.NewId()
+	if err != nil {
+		return fmt.Errorf("xwayland: allocate the damage object of tray icon %#x: %w", is.ID, err)
+	}
+	if err := m.hide(w); err != nil {
+		return err
+	}
+	ti := &trayIcon{container: is.Container, colormap: is.Colormap, damage: xdamage.Damage(damage)}
+	w.docked, w.managed, w.remap = true, false, false
+	m.tray.icons[is.ID] = ti
+	m.window(ti.container).docked = true
+	x := m.x
+	xproto.ChangeSaveSet(x, xproto.SetModeInsert, is.ID)
+	xdamage.Create(x, ti.damage, xproto.Drawable(is.ID), xdamage.ReportNonEmpty)
+	return nil
 }
 
 func (m *wm) iconLook(id xproto.Window) (iconLook, error) {
@@ -393,16 +439,27 @@ func (c *xconn) adoptMissing(m *wm) error {
 	for _, w := range tree.Children {
 		present[w] = true
 	}
+	var check []xproto.Window
 	for id := range m.windows {
-		if c.ids.foreign(id) && !present[id] {
-			if err := m.destroyed(id); err != nil {
-				return err
+		if m.foreign(id) && !present[id] {
+			check = append(check, id)
+		}
+	}
+	slices.Sort(check)
+	for _, id := range check {
+		if _, err := xproto.GetWindowAttributes(x, id).Reply(); err != nil {
+			if _, gone := errors.AsType[xproto.WindowError](err); gone {
+				if err := m.destroyed(id); err != nil {
+					return err
+				}
+				continue
 			}
+			return fmt.Errorf("check window %#x: %w", id, err)
 		}
 	}
 	var missing []xproto.Window
 	for _, w := range tree.Children {
-		if c.ids.foreign(w) {
+		if m.foreign(w) {
 			if _, ok := m.windows[w]; !ok {
 				missing = append(missing, w)
 			}

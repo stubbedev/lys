@@ -24,6 +24,13 @@ func (s idSpace) foreign(id xproto.Window) bool {
 	return owner != 0 && owner != s.base
 }
 
+// foreign reports a window another X client owns, leaving out the window
+// manager's own windows, including those retained from earlier lys-wm
+// processes.
+func (m *wm) foreign(id xproto.Window) bool {
+	return m.ids.foreign(id) && !slices.Contains(m.retained, m.ids.owner(id))
+}
+
 type Client struct {
 	Pid    int32
 	Window bool
@@ -34,7 +41,7 @@ type Client struct {
 func (m *wm) foreignClients(connected []xres.Client) []Client {
 	named := map[uint32]*Client{}
 	for _, id := range slices.Sorted(maps.Keys(m.windows)) {
-		if !m.ids.foreign(id) {
+		if !m.foreign(id) {
 			continue
 		}
 		owner := m.ids.owner(id)

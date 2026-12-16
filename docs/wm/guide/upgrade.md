@@ -82,7 +82,7 @@ and in, to move to the new lys-wm.
 X11 clients and their windows move with the session like Wayland clients:
 Xwayland and every X11 client stay, whether or not it holds a window, and
 each X11 window keeps its workspace, position, size, fullscreen, focus and
-urgency.
+urgency. A docked XEmbed tray icon keeps its container and stays clickable.
 
 ## What clients see
 
@@ -105,7 +105,7 @@ Only things a compositor may do at any time:
 Each reason is reported and nothing changes:
 
 - The session is locked.
-- A drag is in progress.
+- A drag is in progress, between Wayland clients too, or between X11 and Wayland.
 - The session is not on the active VT.
 - Any virtual output created with `lys-wmctl output create` exists.
 - A client exports or imports a window across clients (xdg-foreign, as portal

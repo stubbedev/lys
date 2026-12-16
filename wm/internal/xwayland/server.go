@@ -27,7 +27,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/xres"
 	"github.com/stubbedev/lys/wm/third_party/xgb/composite"
-	"github.com/stubbedev/lys/wm/third_party/xgb/xfixes"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -229,13 +228,12 @@ func (s *Server) RetainHandover() error {
 	x := m.x
 	checks := []interface{ Check() error }{
 		composite.UnredirectSubwindowsChecked(x, m.root, composite.RedirectManual),
-		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomClipboard], 0),
-		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomPrimary], 0),
-		xfixes.SelectSelectionInputChecked(x, m.sel, m.atoms[atomXdndSelection], 0),
 		xproto.SetCloseDownModeChecked(x, xproto.CloseDownRetainPermanent),
 	}
-	if m.trayWindow != 0 {
-		checks = append(checks, xfixes.SelectSelectionInputChecked(x, m.trayWindow, m.atoms[atomNetSystemTrayS0], 0))
+	for _, w := range []xproto.Window{m.sel, m.proxy, m.trayWindow} {
+		if w != 0 {
+			checks = append(checks, xproto.DestroyWindowChecked(x, w))
+		}
 	}
 	return checkAll(checks)
 }
@@ -724,7 +722,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		p.wm = m
 		errs := []error{s.idle.Arm(s.opts.IdleGrace)}
 		if restored {
-			c.restoreWindows(m.windows)
+			m.restoreWindows()
 			errs = append(errs, c.adoptMissing(m))
 			m.restoreRoot(st)
 			errs = append(errs, m.restoreSelections(st), m.restoreTray(st))

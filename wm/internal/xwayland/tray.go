@@ -153,7 +153,7 @@ func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
 		return nil
 	}
 	w, ok := m.windows[id]
-	if !ok || !m.ids.foreign(id) || w.override {
+	if !ok || !m.foreign(id) || w.override {
 		m.report(fmt.Errorf("xwayland: refuse to dock window %#x in the system tray: it is no client's top-level window", id))
 		return nil
 	}

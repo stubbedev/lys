@@ -905,3 +905,59 @@ func TestOnlyWindowDrawableAndMatchErrorsMeanAnIconIsGoneOrHidden(t *testing.T) 
 		t.Error("an allocation or connection failure reads as the icon gone")
 	}
 }
+
+func TestARestoredTrayIconStaysInItsContainerWithoutMoving(t *testing.T) {
+	r := newTrayRig(t)
+	r.client(testIcon, wmClass("figma.exe", "Wine"))
+	container := r.embed(testIcon)
+	r.m.windows[container].serial = 0x1234
+	r.paint(testIcon)
+	st := r.m.handoverState()
+	if len(st.Tray.Icons) != 1 || st.Tray.Icons[0].Container != container || st.Tray.Icons[0].Image == nil {
+		t.Fatalf("handover tray state %+v, want the container and pixels", st.Tray)
+	}
+	var containerState *WindowState
+	for i := range st.Windows {
+		if st.Windows[i].ID == container {
+			containerState = &st.Windows[i]
+		}
+	}
+	if containerState == nil || !containerState.Docked || containerState.Serial != 0x1234 {
+		t.Fatalf("handover windows %+v, want the tray container with its serial", st.Windows)
+	}
+	const colormap = 0x300002
+	st.Tray.Icons[0].Colormap = colormap
+
+	next := newTrayRig(t)
+	next.client(testIcon, wmClass("figma.exe", "Wine"))
+	next.m.windows[container] = &Window{wm: next.m, id: container, docked: true, serial: 0x1234}
+	next.do(next.m.restoreTray(st))
+	reqs := next.x.take()
+	for _, op := range []byte{opCreateWindow, opReparentWindow, opConfigureWindow, opUnmapWindow, opMapWindow} {
+		if q, ok := find(reqs, op, nil); ok {
+			t.Errorf("restoring the tray sent opcode %d: %+v", op, q)
+		}
+	}
+	if _, ok := find(reqs, opChangeWindowAttrs, on(container)); !ok {
+		t.Errorf("the restored tray container did not select its events: %+v", reqs)
+	}
+	if _, ok := find(reqs, opChangeSaveSet, on(testIcon)); !ok {
+		t.Error("the restored icon was not put back in the save-set")
+	}
+	if _, ok := find(reqs, damageOpcode, func(q xRequest) bool { return q.data == damageOpCreate && q.word(1) == uint32(testIcon) }); !ok {
+		t.Error("no damage object watches the restored icon")
+	}
+	ti := next.m.dockedIcon(testIcon)
+	if ti == nil || ti.container != container || ti.colormap != colormap || ti.damage == 0 {
+		t.Fatalf("restored tray icon %+v, want container %#x and colormap %#x", ti, container, colormap)
+	}
+	if got := next.m.windows[container]; got == nil || got.serial != 0x1234 || !got.docked {
+		t.Fatalf("restored tray container window %+v, want the carried window kept", got)
+	}
+	if len(next.host.items) != 1 {
+		t.Fatalf("the tray host got %d items, want the restored icon", len(next.host.items))
+	}
+	if got := next.host.items[0].icons[0]; got.ID != "figma.exe" || got.Title != "Wine" || got.Image == nil {
+		t.Fatalf("restored host icon %+v", got)
+	}
+}

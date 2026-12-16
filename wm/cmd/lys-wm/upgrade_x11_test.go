@@ -23,10 +23,12 @@ import (
 var xDisplayLine = regexp.MustCompile(`listening on \S+ and X display :(\d+) with`)
 
 type xsession struct {
-	t     *testing.T
-	x     *xgb.Conn
-	root  xproto.Window
-	atoms map[string]xproto.Atom
+	t        *testing.T
+	x        *xgb.Conn
+	root     xproto.Window
+	atoms    map[string]xproto.Atom
+	silent   bool
+	requests chan xproto.Atom
 }
 
 func (s *running) xDisplay() string {
@@ -251,7 +253,7 @@ func TestUpgradeKeepsXwaylandAndItsWindowlessClients(t *testing.T) {
 	binary := buildLysWM(t)
 	s := startWithXwayland(t, binary, "")
 	x := s.xDial()
-	x.managed()
+	check := x.managed()
 	display := s.xDisplay()
 	pid := s.xwaylandPid(display)
 	if pid == 0 {
@@ -274,6 +276,9 @@ func TestUpgradeKeepsXwaylandAndItsWindowlessClients(t *testing.T) {
 	x.roundtrip()
 	if got := s.xwaylandPid(display); got != pid {
 		t.Fatalf("Xwayland runs as pid %d after the upgrade, want %d kept", got, pid)
+	}
+	if !x.checkWindowCurrent(check) {
+		t.Fatalf("the window manager's check window is %#x after the upgrade, want %#x retained\n%s", x.wmCheck(), check, s.log())
 	}
 	x.send("after", "mapped after the upgrade", true)
 	s.windowTitled("mapped after the upgrade")

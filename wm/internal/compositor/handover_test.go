@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -466,6 +467,46 @@ func (*controlSourceSink) Send(_ *cwdc.ZwlrDataControlSourceV1, _ string, fd int
 func (s *controlSourceSink) Cancelled(*cwdc.ZwlrDataControlSourceV1) error {
 	s.cancelled = true
 	return nil
+}
+
+type handoverDrag struct{}
+
+func (*handoverDrag) Client() *server.Client   { return nil }
+func (*handoverDrag) Mimes() []string          { return []string{"text/plain"} }
+func (*handoverDrag) Send(string, int) error   { return nil }
+func (*handoverDrag) Cancel() error            { return nil }
+func (*handoverDrag) Actions() data.Action     { return sw.WlDataDeviceManagerDndActionCopy }
+func (*handoverDrag) Target(*string) error     { return nil }
+func (*handoverDrag) Action(data.Action) error { return nil }
+func (*handoverDrag) DropPerformed() error     { return nil }
+func (*handoverDrag) Finished() error          { return nil }
+
+func TestAnUpgradeIsRefusedWhileASelectionDragIsInFlight(t *testing.T) {
+	old := handoverBoot(t)
+	var drag *data.Drag
+	old.on(func() {
+		var err error
+		drag, err = old.comp.ForeignDrag(&handoverDrag{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	old.on(func() {
+		blockers := old.comp.UpgradeBlockers()
+		if len(blockers) != 1 || !strings.Contains(blockers[0], "a drag is in progress") {
+			t.Fatalf("blockers with a drag in flight %v, want the defined refusal", blockers)
+		}
+	})
+	old.on(func() {
+		if err := drag.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	old.on(func() {
+		if blockers := old.comp.UpgradeBlockers(); len(blockers) != 0 {
+			t.Fatalf("blockers after the drag ended %v, want none", blockers)
+		}
+	})
 }
 
 func handoverBoot(t *testing.T) *rig {
