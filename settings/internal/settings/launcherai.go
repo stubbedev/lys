@@ -527,7 +527,7 @@ func (f *aiProviderForm) collectModels() ([]config.LauncherAIModel, formProblem,
 			contextLimit = uint32(n)
 		}
 		var caps []string
-		for _, c := range strings.Split(e.capabilities.Text(), ",") {
+		for c := range strings.SplitSeq(e.capabilities.Text(), ",") {
 			if c = strings.TrimSpace(c); c != "" {
 				caps = append(caps, c)
 			}
@@ -559,7 +559,7 @@ func (f *aiProviderForm) input() (string, config.LauncherAIProvider, formProblem
 		timeout = uint32(n)
 	}
 	var recent []string
-	for _, r := range strings.Split(f.recent.Text(), ",") {
+	for r := range strings.SplitSeq(f.recent.Text(), ",") {
 		if r = strings.TrimSpace(r); r != "" {
 			recent = append(recent, r)
 		}

@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"reflect"
@@ -341,7 +342,7 @@ func AIProviderKeyLabel(id string) string { return "lys-shell AI: " + id }
 func LookupAIProviderKey(ctx context.Context, keyring client.Keyring, id string) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return "", fmt.Errorf("AI provider id is empty")
+		return "", errors.New("AI provider id is empty")
 	}
 	if keyring == nil {
 		return "", fmt.Errorf("no Secret Service to read the API key of provider %q from", id)
