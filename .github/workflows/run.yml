@@ -84,5 +84,5 @@ jobs:
           marked: ${{ steps.setup.outputs.go-cache-marked }}
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ steps.command.outcome == 'success' }}
-          restored: ${{ steps.setup.outputs.go-cache-restored }}
+          own: ${{ steps.setup.outputs.go-cache-own }}
           shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}

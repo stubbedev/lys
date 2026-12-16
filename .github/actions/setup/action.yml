@@ -14,6 +14,8 @@ description: >-
   entries first, the root's before the owner's, notes every file of them,
   and then its own entry over them: its own holds only what it compiled
   beyond theirs, which go-cache-save leaves out again.
+  Package jobs rest on the Go job running shell's dist gate, whose entry
+  holds the same dist-go compile, before their package base and own entry.
   Gives the runner KVM, unprivileged user namespaces or free disk when the
   job asks. A job that compiles Go gets /dev/udmabuf, the only
   dmabuf a runner without a GPU has: lavapipe exports and imports through it,
@@ -85,6 +87,9 @@ outputs:
   go-cache-restored:
     description: '"true" when the job restored an entry, its own, its fallback, its root or its base, "false" when it starts cold.'
     value: ${{ steps.go-cache.outputs.cache-matched-key != '' || steps.go-cache-root.outputs.cache-matched-key != '' || steps.go-cache-base.outputs.cache-matched-key != '' }}
+  go-cache-own:
+    description: '"true" when the job restored an entry of its own, not only its fallback, root or base.'
+    value: ${{ steps.go-cache.outputs.cache-matched-key != '' && startsWith(steps.go-cache.outputs.cache-matched-key, format('go-{0}-{1}-{2}-', runner.os, runner.arch, inputs.go-cache)) }}
   go-cache-save:
     description: Whether the job is to save the Go build cache, "true" when go-cache-save is and it did not restore that exact key.
     value: ${{ inputs.go-cache != '' && inputs.go-cache-save == 'true' && steps.go-cache.outputs.cache-hit != 'true' }}

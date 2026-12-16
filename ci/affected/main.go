@@ -107,6 +107,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	if c.PackageBases, err = cfg.packageCacheBases(graph); err != nil {
 		return err
 	}
+	c.PackageRoots = cfg.packageCacheRoots(c.PackageBases)
 	p.Jobs = withCaches(p.Jobs, c)
 	return writeGitHub(getenv("GITHUB_OUTPUT"), p, c, push)
 }
@@ -366,7 +367,7 @@ func writeGitHub(path string, p Plan, c CachePlan, push bool) error {
 	for _, entry := range []struct {
 		key string
 		v   any
-	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"package-cache-bases", c.PackageBases}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
+	}{{"components", p.Components}, {"caches", p.Caches}, {"shells", p.Shells}, {"builds", p.Builds}, {"jobs", p.Jobs}, {"lanes", p.Lanes}, {"packages", p.Packages}, {"package-cache-bases", c.PackageBases}, {"package-cache-roots", c.PackageRoots}, {"push-cache", push}, {"save-caches", c.Save}, {"stale-caches", c.Stale}} {
 		data, err := json.Marshal(entry.v)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", entry.key, err)

@@ -583,8 +583,10 @@ first runners. The jobs on the builds:
      owner's newest entry first, notes its files, restores its own over it,
      and before its save drops the owner's files again, so its entry holds
      only what it compiled beyond the owner's, and it takes no fallback. A
-     job whose Go work stopped early and that restored nothing saves
-     nothing: in run 49353943800 shell/1+3 race found no entry, failed at
+     job whose Go work stopped early without an entry of its own saves
+     nothing, whether it restored nothing or only a root, base or fallback,
+     since what it compiled beyond those is a fragment that would stand in
+     for one: in run 49353943800 shell/1+3 race found no entry, failed at
      the `go-packages` check and saved the 45 MB it had compiled, which the
      next run restored as its own instead of a fallback. The plan job also
      deletes every entry a newer entry of its job on the same ref replaces,
@@ -618,26 +620,32 @@ first runners. The jobs on the builds:
      restored 598 MiB in 12 s and saved as much in 12 s), so a root
      pays only when the job's entry shrinks by at least half the root:
      x86_64 names `desktop:gates`, which nearly every gates job imports,
-     and `lib:race`, which every race job imports, 357 and 138 MiB. The
-     race jobs move 3 to 228 MiB fewer per run (settings/4+5 and
-     shell/1+3, the eight-minute ones, the most), the gates jobs 4 to
-     124 MiB fewer, but for wm's gates, splash and polkit and shell/3's
-     dist, 150 to 223 MiB more, three to four and a half seconds; the
-     x86_64 Go job entries come to about 4070 MiB from 6269. aarch64
-     names none: its jobs run whole components, and resting them on ui's
-     (303 MiB), wm's or shell's entry would save under 300 MiB in all
-     while each job moved 40 to 450 MiB more. The package jobs share one
-     entry the same way: every `dist` compiles with dist-go, `-trimpath`
-     and without cgo, and lys-shell's, measured cold apart (152 s on
-     eight cores against 15 to 75 s warm), holds all but 1 to 37% of
-     what each other dist compiles. So the package job whose dist
+     `desktop:race`, which the race-only jobs importing desktop restore
+     before `lib:race` (desktop's race job itself rests on `lib:race`), and
+     `lib:race`, which every race job imports. The race jobs move 3 to
+     228 MiB fewer per run (settings/4+5 and shell/1+3, the eight-minute
+     ones, the most), the gates jobs 4 to 124 MiB fewer, but for wm's
+     gates, splash and polkit and shell/3's dist, 150 to 223 MiB more,
+     three to four and a half seconds; the x86_64 Go job entries come to
+     about 4070 MiB from 6269. aarch64 names `ui:gates`: every other
+     aarch64 job's components import ui, so they restore ui's entry and
+     leave its compiled packages out of their own, about 300 MiB each less
+     for shell and the settings group and about 100 MiB for wm. The package
+     jobs share entries the same way: every `dist` compiles with dist-go,
+     `-trimpath` and without cgo, and lys-shell's, measured cold apart
+     (152 s on eight cores against 15 to 75 s warm), holds all but 1 to
+     37% of what each other dist compiles. So the package job whose dist
      compiles the most packages of the graph, shell's, holds the full
-     entry, and every other one rests on it (the plan's
-     `package-cache-bases`, package.yml's `cache-base`): the package
-     entries come to about 567 MiB from 1374. With the 1603 MiB of the
-     aarch64 entries, the module cache's 171 MiB and the 488 MiB of the
-     component jobs and the docs' npm cache, a run leaves about 6899 MiB,
-     7.2e9 bytes.
+     package entry, and every other one rests on it (the plan's
+     `package-cache-bases`, package.yml's `cache-base`), and every package
+     job rests on the Go job running shell's dist gate (`package-cache-roots`,
+     package.yml's `cache-root`), whose entry holds the same dist-go compile:
+     shell's package job no longer saves that cache again, leaving the
+     package entries about 97 MiB beyond the Go entry, from 1374. With the
+     1603 MiB of the aarch64 entries, the module cache's 171 MiB and the
+     488 MiB of the component jobs and the docs' npm cache, a run leaves
+     about 6899 MiB, 7.2e9 bytes; the changes above bring the measured
+     ~9.5e9 listing down by another ~1.8e9 to about 7.7e9 bytes.
    - **package**: each packaged component's archive, `.deb` and `.rpm`, on
      the dev shells, for a component whose packages a change touches the
      inputs of: a path `package-inputs` names, `{component}` standing for

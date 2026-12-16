@@ -27,6 +27,10 @@ on:
         description: The packaged component whose package job's Go build cache entry this one restores first and leaves out of its own, the plan's package-cache-bases entry for the component; empty for the one holding the full entry.
         required: true
         type: string
+      cache-root:
+        description: The Go job whose Go build cache entry this package job restores before its cache base and leaves out of its own, the plan's package-cache-roots entry for the component; empty for none.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -54,6 +58,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           go-cache: package-${{ inputs.component }}
+          go-cache-root: ${{ inputs.cache-root }}
           go-cache-base: ${{ inputs.cache-base != '' && format('package-{0}', inputs.cache-base) || '' }}
           go-cache-save: ${{ inputs.save-caches }}
           substitute-only: ${{ inputs.substitute-only }}
@@ -89,7 +94,7 @@ jobs:
           marked: ${{ steps.setup.outputs.go-cache-marked }}
           key: ${{ steps.setup.outputs.go-cache-key }}
           completed: ${{ job.status == 'success' }}
-          restored: ${{ steps.setup.outputs.go-cache-restored }}
+          own: ${{ steps.setup.outputs.go-cache-own }}
           shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
 
   rpm:

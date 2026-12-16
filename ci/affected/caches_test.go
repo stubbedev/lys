@@ -254,11 +254,11 @@ func TestValidateRefusesARootNoGoJobRunsAlone(t *testing.T) {
 	}
 }
 
-// In ci/components.json the race jobs of components importing lib rest on
-// lib's race job, the gates jobs of components importing desktop, ui's
-// tests among them, on desktop's gates job, and the roots' own groups and
-// the aarch64 jobs, whose runner names no root, on none.
-func TestTheRepositorysJobsRestOnLibsRaceAndDesktopsGates(t *testing.T) {
+// In ci/components.json the race-only jobs of components importing desktop
+// rest on desktop's race job, the gates jobs on desktop's gates job, desktop's
+// race job on lib's race job, and every aarch64 job importing ui on ui's job;
+// the roots' own groups rest on none.
+func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
@@ -269,20 +269,24 @@ func TestTheRepositorysJobsRestOnLibsRaceAndDesktopsGates(t *testing.T) {
 	}
 	roots := cfg.cacheRoots(imports)
 	for id, want := range map[string]string{
-		"go-settings-1-race-x86-64":                 "go-lib-2-race-x86-64",
-		"go-settings-4-race-settings-5-race-x86-64": "go-lib-2-race-x86-64",
-		"go-shell-1-race-shell-3-race-x86-64":       "go-lib-2-race-x86-64",
-		"go-desktop-race-x86-64":                    "go-lib-2-race-x86-64",
-		"go-viewer-login-race-power-mail-x86-64":    "go-desktop-gates-x86-64",
-		"go-shell-4-gates-x86-64":                   "go-desktop-gates-x86-64",
-		"go-lib-gates-files-x86-64":                 "go-desktop-gates-x86-64",
-		"go-secrets-settings-gates-x86-64":          "go-desktop-gates-x86-64",
+		"go-settings-1-race-x86-64":                                         "go-desktop-race-x86-64",
+		"go-settings-4-race-settings-5-race-x86-64":                         "go-desktop-race-x86-64",
+		"go-shell-1-race-shell-3-race-x86-64":                               "go-desktop-race-x86-64",
+		"go-desktop-race-x86-64":                                            "go-lib-2-race-x86-64",
+		"go-viewer-login-race-power-mail-x86-64":                            "go-desktop-gates-x86-64",
+		"go-shell-4-gates-x86-64":                                           "go-desktop-gates-x86-64",
+		"go-lib-gates-files-x86-64":                                         "go-desktop-gates-x86-64",
+		"go-secrets-settings-gates-x86-64":                                  "go-desktop-gates-x86-64",
+		"go-wm-aarch64":                                                     "go-ui-aarch64",
+		"go-lib-polkit-splash-mcp-aarch64":                                  "go-ui-aarch64",
+		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64": "go-ui-aarch64",
+		"go-shell-aarch64":                                                  "go-ui-aarch64",
 	} {
 		if roots[id] != want {
 			t.Errorf("%s rests on the root %q, want %s", id, roots[id], want)
 		}
 	}
-	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-desktop-gates-x86-64", "go-shell-aarch64", "go-wm-aarch64"} {
+	for _, id := range []string{"go-lib-1-race-x86-64", "go-lib-2-race-x86-64", "go-desktop-gates-x86-64", "go-ui-aarch64"} {
 		if root, ok := roots[id]; ok {
 			t.Errorf("%s rests on the root %s, want none", id, root)
 		}
@@ -339,6 +343,39 @@ func TestThePackageJobsRestOnTheOneWhoseDistCompilesTheMost(t *testing.T) {
 	}
 }
 
+func TestThePackageJobsRestOnTheirOwnersDistGateJob(t *testing.T) {
+	cfg := Config{
+		Components: map[string]Component{
+			"a": {Package: true, Gates: []string{"vet", "test", "dist"}, Shards: [][]ShardEntry{packages("./cmd/a")}},
+			"b": {Package: true},
+		},
+		ShardedGates: []string{"test"},
+		StaticGates:  []string{"vet"},
+		GoJobs: map[Runner][][]Target{X86_64: {
+			{target("a/1:gates")},
+			{target("a/2:gates")},
+			{target("a/3:gates")},
+			{target("b")},
+		}},
+	}
+	bases, err := cfg.packageCacheBases(distGraph(t))
+	if err != nil || bases["a"] != "" {
+		t.Fatalf("package bases = %v, %v, want a holding the full entry", bases, err)
+	}
+	got := cfg.packageCacheRoots(bases)
+	want := map[string]string{"a": "go-a-2-gates-x86-64", "b": "go-a-2-gates-x86-64"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("package roots = %v, want %v: the dist gate runs in part 2, not part 3's static gates", got, want)
+	}
+	cfg.Components["a"] = Component{Package: true, Gates: []string{"test"}}
+	if got := cfg.packageCacheRoots(bases); len(got) != 0 {
+		t.Errorf("package roots without a dist gate = %v, want none", got)
+	}
+	if got := cfg.packageCacheRoots(nil); len(got) != 0 {
+		t.Errorf("package roots without package bases = %v, want none", got)
+	}
+}
+
 func TestTheRepositorysPackageJobsRestOnShells(t *testing.T) {
 	cfg, err := load(repository())
 	if err != nil {
@@ -352,6 +389,7 @@ func TestTheRepositorysPackageJobsRestOnShells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	roots := cfg.packageCacheRoots(got)
 	for name, c := range cfg.Components {
 		want, packaged := "shell", c.Package
 		if name == "shell" {
@@ -359,6 +397,10 @@ func TestTheRepositorysPackageJobsRestOnShells(t *testing.T) {
 		}
 		if base, ok := got[name]; ok != packaged || ok && base != want {
 			t.Errorf("%s's package job rests on %q (listed %v), want %q", name, base, ok, want)
+		}
+		wantRoot := "go-shell-3-gates-x86-64"
+		if root, ok := roots[name]; ok != packaged || ok && root != wantRoot {
+			t.Errorf("%s's package job rests on the Go job %q (listed %v), want %q", name, root, ok, wantRoot)
 		}
 	}
 }
@@ -708,5 +750,14 @@ func TestThePlanForGitHubNamesTheBaseOfEveryPackageJob(t *testing.T) {
 	}
 	if bases["shell"] != "" || bases["files"] != "shell" {
 		t.Errorf("package-cache-bases = %v, want shell's job holding the full entry and files' resting on it", bases)
+	}
+	var roots map[string]string
+	if err := json.Unmarshal([]byte(outputs["package-cache-roots"]), &roots); err != nil {
+		t.Fatalf("package-cache-roots = %q: %v", outputs["package-cache-roots"], err)
+	}
+	for _, name := range packages {
+		if roots[name] != "go-shell-3-gates-x86-64" {
+			t.Errorf("package-cache-roots = %v, want %s's package job resting on shell's dist gate job", roots, name)
+		}
 	}
 }

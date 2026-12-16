@@ -30,6 +30,10 @@ type CachePlan struct {
 	// PackageBases maps each packaged component to the one whose package
 	// job's entry its own package job rests on, "" for that one itself.
 	PackageBases map[string]string
+	// PackageRoots maps each packaged component to the Go job whose entry
+	// its package job rests on first, which holds the dist cache its
+	// owner's package job would compile again.
+	PackageRoots map[string]string
 	Stale        []CacheEntry
 }
 
@@ -301,6 +305,53 @@ func (cfg Config) packageCacheBases(g packageGraph) (map[string]string, error) {
 	}
 	bases[owner] = ""
 	return bases, nil
+}
+
+// packageCacheRoots maps each packaged component to the Go job on the
+// package runner whose entry holds its package owner's dist cache: the job
+// running the owner's gates part that runs dist. Every dist compiles the
+// same binaries with the same flags as the owner's dist gate, so resting
+// the package jobs on that entry keeps the package owner from saving the
+// same cache again; without such a job, they rest on their package bases
+// alone.
+func (cfg Config) packageCacheRoots(bases map[string]string) map[string]string {
+	roots := map[string]string{}
+	if len(bases) == 0 {
+		return roots
+	}
+	owner := ""
+	for _, name := range slices.Sorted(maps.Keys(bases)) {
+		if bases[name] == "" {
+			owner = name
+			break
+		}
+	}
+	comp, ok := cfg.Components[owner]
+	if !ok || !slices.Contains(comp.Gates, "dist") {
+		return roots
+	}
+	id := ""
+	for _, job := range cfg.GoJobs[packageRunner] {
+		for _, t := range job {
+			if t.Component != owner || !slices.Contains(cfg.targetSuites(t, packageRunner), GoGates) {
+				continue
+			}
+			gates := cfg.gates(comp, packageRunner)
+			if t.Part > 0 {
+				gates = cfg.partGates(comp, packageRunner, t.Part)
+			}
+			if slices.Contains(gates, "dist") {
+				id = goJobID(job, packageRunner)
+			}
+		}
+	}
+	if id == "" {
+		return roots
+	}
+	for _, name := range slices.Sorted(maps.Keys(bases)) {
+		roots[name] = id
+	}
+	return roots
 }
 
 // jobReach orders the jobs of one cache group by how much of it they

@@ -1,0 +1,155 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type trimCase struct {
+	completed, own string
+	files          map[string]time.Duration // relative file path to age
+	shared         []string
+}
+
+func runTrim(t *testing.T, c trimCase) (string, map[string]bool, error) {
+	t.Helper()
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "cache")
+	for name, age := range c.files {
+		path := filepath.Join(cache, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := time.Now().Add(-age)
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shared := filepath.Join(dir, "shared")
+	var listed []string
+	for _, name := range c.shared {
+		listed = append(listed, filepath.Join(cache, name))
+	}
+	if err := os.WriteFile(shared, []byte(strings.Join(listed, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "output")
+	if err := os.WriteFile(output, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", filepath.Join("..", "..", ".github", "actions", "go-cache-save", "trim"))
+	cmd.Env = append(os.Environ(),
+		"CACHED="+cache,
+		"MARKED="+cache,
+		"COMPLETED="+c.completed,
+		"OWN="+c.own,
+		"SHARED_FILES="+shared,
+		"GITHUB_OUTPUT="+output,
+	)
+	out, err := cmd.CombinedOutput()
+	data, readErr := os.ReadFile(output)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	kept := map[string]bool{}
+	for name := range c.files {
+		_, statErr := os.Stat(filepath.Join(cache, name))
+		kept[name] = statErr == nil
+	}
+	return string(out) + string(data), kept, err
+}
+
+// A job whose Go work stopped early without an entry of its own restores
+// nothing it can build on, so what it compiled is a fragment that must not
+// shadow its fallback, root or base next run.
+func TestTrimSavesNoFragmentFromAJobThatStoppedEarlyWithoutItsOwnEntry(t *testing.T) {
+	out, kept, err := runTrim(t, trimCase{
+		completed: "false", own: "false",
+		files: map[string]time.Duration{"aa/new": 0},
+	})
+	if err != nil {
+		t.Fatalf("trim failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "save=false") || !strings.Contains(out, "fragment") {
+		t.Errorf("trim = %q, want save=false naming the fragment", out)
+	}
+	if !kept["aa/new"] {
+		t.Error("trim deleted files of a job it saved nothing for")
+	}
+}
+
+// A job that restored its own entry and then failed or timed out keeps
+// every entry, the old ones included, so the next run still has them.
+func TestTrimKeepsEveryEntryOfAFailedJobThatRestoredItsOwn(t *testing.T) {
+	out, kept, err := runTrim(t, trimCase{
+		completed: "false", own: "true",
+		files:  map[string]time.Duration{"aa/old": 3 * time.Hour, "aa/new": 0, "bb/shared": 0},
+		shared: []string{"bb/shared"},
+	})
+	if err != nil {
+		t.Fatalf("trim failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "save=true") {
+		t.Errorf("trim = %q, want save=true", out)
+	}
+	for name, want := range map[string]bool{"aa/old": true, "aa/new": true, "bb/shared": false} {
+		if kept[name] != want {
+			t.Errorf("%s kept = %v, want %v", name, kept[name], want)
+		}
+	}
+}
+
+// A job that ran to its end saves only the entries it used, drops the root
+// and base files its shared list names, and keeps what it compiled now.
+func TestTrimDropsUnusedAndSharedEntriesOfAJobThatRanToItsEnd(t *testing.T) {
+	out, kept, err := runTrim(t, trimCase{
+		completed: "true", own: "true",
+		files:  map[string]time.Duration{"aa/unused": 3 * time.Hour, "aa/used": 0, "bb/shared": 0},
+		shared: []string{"bb/shared"},
+	})
+	if err != nil {
+		t.Fatalf("trim failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "save=true") {
+		t.Errorf("trim = %q, want save=true", out)
+	}
+	for name, want := range map[string]bool{"aa/unused": false, "aa/used": true, "bb/shared": false} {
+		if kept[name] != want {
+			t.Errorf("%s kept = %v, want %v", name, kept[name], want)
+		}
+	}
+}
+
+// A job that used no entry saves nothing, whatever it restored.
+func TestTrimSavesNothingWhenTheJobUsedNoEntry(t *testing.T) {
+	out, kept, err := runTrim(t, trimCase{
+		completed: "true", own: "true",
+		files: map[string]time.Duration{"aa/old": 3 * time.Hour},
+	})
+	if err != nil {
+		t.Fatalf("trim failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "save=false") || !strings.Contains(out, "used no entry") {
+		t.Errorf("trim = %q, want save=false saying it used no entry", out)
+	}
+	if !kept["aa/old"] {
+		t.Error("trim deleted entries when it saved nothing")
+	}
+}
+
+func TestTrimSavesNothingWithoutACacheDirectory(t *testing.T) {
+	out, _, err := runTrim(t, trimCase{completed: "true", own: "true"})
+	if err != nil {
+		t.Fatalf("trim failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "save=false") || !strings.Contains(out, "no build cache") {
+		t.Errorf("trim = %q, want save=false naming the missing build cache", out)
+	}
+}

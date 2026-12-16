@@ -1058,7 +1058,8 @@
     ]
   },
   "go-cache-roots": {
-    "x86_64": ["desktop:gates", "lib:race"]
+    "x86_64": ["desktop:gates", "desktop:race", "lib:race"],
+    "aarch64": ["ui:gates"]
   },
   "issue-areas": [
     {"title": "Shell: bar, dropdowns, notifications, OSD, launcher", "label": "component:shell", "components": ["shell"]},
