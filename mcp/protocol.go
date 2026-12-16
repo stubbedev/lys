@@ -2,10 +2,12 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 )
@@ -143,13 +145,13 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		callCtx := WithPolicy(ctx, s.policy(p.Chat))
 		res, outcome, err := s.reg.Call(callCtx, p.Name, p.Arguments)
 		if err != nil {
-			return map[string]any{
-				"content": []any{map[string]any{"type": "text", "text": err.Error(), "_meta": map[string]any{"lys.untrusted": true}}},
-				"isError": true,
-				"_meta":   map[string]any{"lys.untrusted": true, "lys.outcome": outcome},
-			}, nil
+			return toolError(err, outcome), nil
 		}
-		return toolResult(res), nil
+		out, err := toolResult(res)
+		if err != nil {
+			return toolError(fmt.Errorf("encode result of %s: %w", p.Name, err), outcome), nil
+		}
+		return out, nil
 	case "resources/list":
 		resources := s.reg.Resources(ctx, s.policy(""))
 		list := make([]map[string]any, 0, len(resources))
@@ -189,12 +191,30 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 	}
 }
 
-func toolResult(res Result) map[string]any {
-	text := res.Text
-	if text == "" && res.Data != nil {
-		if b, err := json.MarshalIndent(res.Data, "", "  "); err == nil {
-			text = string(b)
+func toolError(err error, outcome Outcome) map[string]any {
+	return map[string]any{
+		"content": []any{map[string]any{"type": "text", "text": err.Error(), "_meta": map[string]any{"lys.untrusted": true}}},
+		"isError": true,
+		"_meta":   map[string]any{"lys.untrusted": true, "lys.outcome": outcome},
+	}
+}
+
+func toolResult(res Result) (map[string]any, error) {
+	var data json.RawMessage
+	if res.Data != nil {
+		b, err := json.Marshal(res.Data)
+		if err != nil {
+			return nil, err
 		}
+		data = b
+	}
+	text := res.Text
+	if text == "" && data != nil {
+		var indented bytes.Buffer
+		if err := json.Indent(&indented, data, "", "  "); err != nil {
+			return nil, err
+		}
+		text = indented.String()
 	}
 	if text == "" && len(res.Blob) > 0 {
 		text = base64.StdEncoding.EncodeToString(res.Blob)
@@ -219,11 +239,16 @@ func toolResult(res Result) map[string]any {
 		"_meta":   map[string]any{"lys.untrusted": true},
 		"isError": false,
 	}
-	if res.Data != nil {
-		out["structuredContent"] = res.Data
+	if isJSONObject(data) {
+		out["structuredContent"] = data
 	}
 	if res.NextCursor != "" {
 		out["nextCursor"] = res.NextCursor
 	}
-	return out
+	return out, nil
+}
+
+func isJSONObject(data json.RawMessage) bool {
+	trimmed := bytes.TrimLeft(data, " \t\r\n")
+	return len(trimmed) > 0 && trimmed[0] == '{'
 }
