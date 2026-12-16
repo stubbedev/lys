@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"flag"
+	"fmt"
 	"log"
 	"os"
 	"sync"
@@ -19,6 +21,17 @@ type logger struct{ l *log.Logger }
 func (l logger) Logf(format string, args ...any) { l.l.Printf(format, args...) }
 
 func main() {
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s\n\n"+
+			"Serves the lys desktop to an MCP client as JSON-RPC over stdin and stdout.\n"+
+			"An MCP client starts it; it takes no arguments.\n", os.Args[0])
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() > 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	l := log.New(os.Stderr, "lys-mcp: ", log.LstdFlags)
 	settings, _, err := mcp.LoadSettings(os.Getenv)
 	if err != nil {
