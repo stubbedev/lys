@@ -20,8 +20,11 @@ import (
 )
 
 var (
-	ErrNoText  = dochelper.ErrNoText
-	ErrBlank   = dochelper.ErrBlank
+	// ErrNoText is when the image holds no text.
+	ErrNoText = dochelper.ErrNoText
+	// ErrBlank is when the image is blank.
+	ErrBlank = dochelper.ErrBlank
+	// ErrNotText is when the image is not readable as text.
 	ErrNotText = dochelper.ErrNotText
 )
 

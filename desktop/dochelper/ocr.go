@@ -15,22 +15,29 @@ import (
 	"time"
 )
 
+// OCRCommand is the helper's image-text subcommand.
 const OCRCommand = "ocr"
 
+// OCRMemory is the memory cap of the OCR helper.
 var OCRMemory = Memory{Hard: 512 << 20, Soft: 192 << 20}
 
+// OCRTimeout bounds one image's OCR request.
 const OCRTimeout = 30 * time.Second
 
+// MaxImagePixels is the largest screenshot OCR accepts.
 const MaxImagePixels = 1 << 25
 
+// OCRServing is the helper configuration for OCR.
 type OCRServing struct {
 	Memory Memory
 }
 
+// Args are the helper's serving arguments for OCR.
 func (s OCRServing) Args() []string {
 	return []string{OCRCommand, "-" + memoryFlag, strconv.FormatInt(s.Memory.Hard, 10), "-" + softMemoryFlag, strconv.FormatInt(s.Memory.Soft, 10)}
 }
 
+// ParseOCRServing reads the helper's OCR serving arguments, if they are its.
 func ParseOCRServing(args []string) (OCRServing, bool, error) {
 	if len(args) == 0 || args[0] != OCRCommand {
 		return OCRServing{}, false, nil
@@ -52,18 +59,22 @@ func ParseOCRServing(args []string) (OCRServing, bool, error) {
 	return s, true, nil
 }
 
+// ImageTextRequest asks the helper for the text in one image.
 type ImageTextRequest struct {
 	Input string
 }
 
+// ImageText is the helper's OCR answer.
 type ImageText struct {
 	Text string
 }
 
+// OCRHandler reads the text out of an image path.
 type OCRHandler interface {
 	Text(path string) (string, error)
 }
 
+// ServeOCR answers image-text requests until the stream closes.
 func ServeOCR(r io.Reader, w io.Writer, h OCRHandler) error {
 	br := bufio.NewReader(r)
 	bw := bufio.NewWriter(w)
@@ -108,6 +119,7 @@ func ServeOCR(r io.Reader, w io.Writer, h OCRHandler) error {
 	}
 }
 
+// OCRClient keeps one confined OCR helper for serial image-text requests.
 type OCRClient struct {
 	start   func() (*Process, error)
 	timeout time.Duration
@@ -117,16 +129,19 @@ type OCRClient struct {
 	closed bool
 }
 
+// NewOCRClient starts an OCR helper as needed, bounding each request by timeout.
 func NewOCRClient(start func() (*Process, error), timeout time.Duration) *OCRClient {
 	return &OCRClient{start: start, timeout: timeout}
 }
 
+// OCRStarter starts the OCR helper binary with its serving arguments.
 func OCRStarter(path string, s OCRServing) func() (*Process, error) {
 	return func() (*Process, error) {
 		return StartProcess(ocrCommand(context.Background(), path, s.Args()))
 	}
 }
 
+// OCROpener returns a reader for the text in an image through the helper at path.
 func OCROpener(path string) func(context.Context, string) (string, error) {
 	helper, err := Locate(path)
 	if err != nil {
@@ -139,6 +154,7 @@ func OCROpener(path string) func(context.Context, string) (string, error) {
 
 var errOCRClosed = errors.New(Program + ": the helper is closed")
 
+// Text returns the text the helper reads in the image at path.
 func (c *OCRClient) Text(ctx context.Context, path string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", context.Cause(ctx)
@@ -173,6 +189,7 @@ func (c *OCRClient) Text(ctx context.Context, path string) (string, error) {
 	return out.Text, nil
 }
 
+// Close stops the helper and refuses later requests.
 func (c *OCRClient) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/uifont"
 )
 
+// UnsharedFonts builds the UI and generic faces for a helper process that shares nothing with the shell.
 func UnsharedFonts() ([]*render.Typeface, error) {
 	geist, err := unsharedFonts.embedded(uifont.Family, uifont.Sans)
 	if err != nil {

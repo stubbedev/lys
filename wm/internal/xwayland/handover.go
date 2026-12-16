@@ -240,7 +240,7 @@ func (s *Server) surfaceByID(c *server.Client, id uint32) *surface.Surface {
 	return nil
 }
 
-func (m *wm) restoreState(st *WMState, c *xconn, host Tray) error {
+func (m *wm) restoreState(st *WMState, c *xconn, host Tray) {
 	m.x, m.root, m.rootVisual = c.x, c.root, c.visual
 	m.check, m.sel, m.proxy, m.trayWindow = c.check, c.sel, c.proxy, c.tray
 	m.atoms, m.ids = c.atoms, c.ids
@@ -255,7 +255,6 @@ func (m *wm) restoreState(st *WMState, c *xconn, host Tray) error {
 	if st != nil && st.Tray != nil && m.tray != nil {
 		m.tray.owned = st.Tray.Owned
 	}
-	return nil
 }
 
 func (c *xconn) restoreWindows(windows map[xproto.Window]*Window) {

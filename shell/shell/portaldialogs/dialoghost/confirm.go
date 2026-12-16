@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
+// Confirm asks the shell dialog queue to grant or deny r.
 func (h *Dialogs) Confirm(r dialogqueue.ConfirmRequest) bool {
 	ok, _ := h.ask(portaldialogs.Caller{}, func(answer func(bool, string)) *widget.Card {
 		return h.confirm(answer, nil, consentText{

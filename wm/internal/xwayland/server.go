@@ -697,10 +697,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 			}
 		} else {
 			s.restoring = nil
-			if err := m.restoreState(st, c, s.opts.Tray); err != nil {
-				c.x.Close()
-				return errors.Join(err, m.close())
-			}
+			m.restoreState(st, c, s.opts.Tray)
 			m.client = s.clientOf(p)
 			m.loop = s.loop
 			m.shell = s.shell
