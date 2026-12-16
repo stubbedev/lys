@@ -114,7 +114,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 			address = "https://api.anthropic.com"
 		}
 		if key == nil {
-			return nil, errors.New("no Secret Service to read the API key from")
+			return nil, fmt.Errorf("%w: no Secret Service to read the API key from", errAIKeyMissing)
 		}
 	case "openai", "openai-compat":
 		if address == "" {
@@ -124,7 +124,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 			address = "https://api.openai.com/v1"
 		}
 		if key == nil {
-			return nil, errors.New("no Secret Service to read the API key from")
+			return nil, fmt.Errorf("%w: no Secret Service to read the API key from", errAIKeyMissing)
 		}
 	case "ollama":
 		if address == "" {
@@ -205,14 +205,14 @@ func (p *httpAIProvider) apiKey(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	if p.key == nil {
-		return "", errors.New("no API key configured")
+		return "", errAIKeyMissing
 	}
 	key, err := p.key(ctx)
 	if err != nil {
 		return "", err
 	}
 	if key == "" {
-		return "", errors.New("no API key in the Secret Service")
+		return "", fmt.Errorf("%w: no key in the Secret Service", errAIKeyMissing)
 	}
 	return key, nil
 }

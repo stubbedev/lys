@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -899,7 +900,7 @@ func TestAIChatShapeKeepsRolesToolCallsAndModel(t *testing.T) {
 	if len(providerMsgs) != 4 || len(providerMsgs[1].ToolCalls) != 1 || providerMsgs[2].ToolCallID != "call-1" || providerMsgs[2].Name != "mail.archive" {
 		t.Errorf("provider messages %+v", providerMsgs)
 	}
-	transcript := renderTranscript(got, "")
+	transcript := renderTranscript(got)
 	if !strings.Contains(transcript, "→ mail.archive") || !strings.Contains(transcript, i18n.T("launcher-ai-role-tool-named", i18n.Str("name", "mail.archive"))) || !strings.Contains(transcript, i18n.T("launcher-ai-stopped")) {
 		t.Errorf("transcript %q", transcript)
 	}
@@ -1002,7 +1003,7 @@ func TestAIChatRendersToolStepsBoundedAndSecretFree(t *testing.T) {
 	if len(chat.Messages) != 4 || chat.Messages[2].Status != aiToolStatusOK || !strings.Contains(chat.Messages[2].Content, i18n.T("launcher-ai-tool-truncated")) {
 		t.Fatalf("stored tool step %+v", chat.Messages)
 	}
-	if strings.Contains(renderTranscript(chat, ""), "secret body text") {
+	if strings.Contains(renderTranscript(chat), "secret body text") {
 		t.Error("stored transcript leaked a redacted body")
 	}
 }
@@ -1034,7 +1035,7 @@ func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 		}
 	}
 	chat, _, _ := store.Get(session.snapshot().ID)
-	if strings.Contains(renderTranscript(chat, ""), "s3cr3t-value") || chat.Messages[2].Content != i18n.T("launcher-ai-tool-redacted") {
+	if strings.Contains(renderTranscript(chat), "s3cr3t-value") || chat.Messages[2].Content != i18n.T("launcher-ai-tool-redacted") {
 		t.Errorf("stored secret tool step %+v", chat.Messages[2])
 	}
 	if !strings.Contains(modelToolResult, "s3cr3t-value") {
@@ -1044,9 +1045,15 @@ func TestAIChatSecretToolResultNeverEntersTranscript(t *testing.T) {
 
 func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 	t.Run("denied and confirmation timeout reasons are inline", func(t *testing.T) {
-		for _, reason := range []string{"denied by user", "confirmation timed out: context deadline exceeded"} {
+		for _, c := range []struct {
+			failure  *mcp.ToolFailure
+			wantText string
+		}{
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeDenied, Detail: "denied by user"}, i18n.T("launcher-ai-tool-denied")},
+			{&mcp.ToolFailure{Outcome: mcp.OutcomeTimeout, Detail: "confirmation timed out: context deadline exceeded"}, i18n.T("launcher-ai-tool-confirm-timed-out")},
+		} {
 			store := NewAIChatStore("", aiNow)
-			toolSession := &fakeToolSession{tools: []AITool{{Name: "mail.send"}}, err: errors.New(reason)}
+			toolSession := &fakeToolSession{tools: []AITool{{Name: "mail.send"}}, err: c.failure}
 			tools := &fakeAITools{session: toolSession}
 			var modelResult string
 			provider := &fakeAIProvider{run: func(call int, messages []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
@@ -1064,15 +1071,15 @@ func TestAIChatToolFailureKeepsReasonAndTimesOutPerTool(t *testing.T) {
 			session := push.Level.Providers[0].(*aiChatLevel).s
 			updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 			last := updates[len(updates)-1]
-			if !strings.Contains(last, i18n.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, reason) {
-				t.Errorf("transcript for %q = %q", reason, last)
+			if !strings.Contains(last, i18n.T("launcher-ai-tool-status-failed")) || !strings.Contains(last, c.wantText) || strings.Contains(last, c.failure.Detail) {
+				t.Errorf("transcript for %q = %q", c.failure.Detail, last)
 			}
 			chat, _, _ := store.Get(session.snapshot().ID)
-			if chat.Messages[2].Status != aiToolStatusFail || !strings.Contains(chat.Messages[2].Content, reason) {
+			if chat.Messages[2].Status != aiToolStatusFail || chat.Messages[2].Content != c.wantText {
 				t.Errorf("stored failure %+v", chat.Messages[2])
 			}
-			if !strings.Contains(modelResult, reason) {
-				t.Errorf("model result = %q, want reason %q", modelResult, reason)
+			if !strings.Contains(modelResult, c.wantText) {
+				t.Errorf("model result = %q, want reason %q", modelResult, c.wantText)
 			}
 		}
 	})
@@ -1165,7 +1172,7 @@ func TestAIChatDegradesToPlainChatWhenToolsAreMissingOrCrash(t *testing.T) {
 		session := push.Level.Providers[0].(*aiChatLevel).s
 		updates := previewUpdates(t, loaded(t, &aiChatLevel{s: session})[0])
 		last := updates[len(updates)-1]
-		if !strings.Contains(last, i18n.T("launcher-ai-tools-crashed")) || !strings.Contains(last, "broken pipe") || !crashed.isClosed() {
+		if !strings.Contains(last, i18n.T("launcher-ai-tools-crashed")) || !strings.Contains(last, i18n.T("launcher-ai-tool-failed")) || strings.Contains(last, "broken pipe") || !crashed.isClosed() {
 			t.Errorf("crashed transcript = %q, closed %v", last, crashed.isClosed())
 		}
 		next, ok := push.Level.Submit(context.Background(), "again").(Replace)

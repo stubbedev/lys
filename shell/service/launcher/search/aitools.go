@@ -195,35 +195,27 @@ func toolErrorDisplay(tool string, err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return i18n.T("launcher-ai-tool-timed-out")
 	}
-	msg := boundedText(err.Error(), aiToolOutputMax)
-	if mcp.IsSecretTool(tool) && !isToolPolicyError(msg) {
-		return i18n.T("launcher-ai-tool-redacted")
+	failure, ok := errors.AsType[*mcp.ToolFailure](err)
+	if !ok {
+		return i18n.T("launcher-ai-tool-failed")
 	}
-	return msg
-}
-
-func isToolPolicyError(msg string) bool {
-	lower := strings.ToLower(msg)
-	for _, part := range []string{
-		"denied by user", "confirmation timed out", "confirmation unavailable", "no shell dialog",
-		"unknown tool", "unknown resource", "unknown account", "unknown folder", "unknown path",
-		"unknown app", "timed out", "not found",
-	} {
-		if strings.Contains(lower, part) {
-			return true
+	switch failure.Outcome {
+	case mcp.OutcomeDenied:
+		if strings.Contains(failure.Detail, "confirmation unavailable") || strings.Contains(failure.Detail, "no shell dialog") {
+			return i18n.T("launcher-ai-tool-confirm-unavailable")
 		}
-	}
-	return false
-}
-
-func toolErrorLog(tool string, err error) string {
-	if err == nil {
-		return ""
+		return i18n.T("launcher-ai-tool-denied")
+	case mcp.OutcomeTimeout:
+		return i18n.T("launcher-ai-tool-confirm-timed-out")
 	}
 	if mcp.IsSecretTool(tool) {
 		return i18n.T("launcher-ai-tool-redacted")
 	}
-	return boundedText(err.Error(), aiToolErrorMax)
+	lower := strings.ToLower(failure.Detail)
+	if strings.Contains(lower, "unknown tool") || strings.Contains(lower, "unknown resource") || strings.Contains(lower, "not found") {
+		return i18n.T("launcher-ai-tool-unknown")
+	}
+	return i18n.T("launcher-ai-tool-failed")
 }
 
 func boundedText(text string, max int) string {

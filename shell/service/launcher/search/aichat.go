@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -37,6 +38,7 @@ const (
 var (
 	errAIChatGone   = errors.New("the AI chat is no longer stored")
 	errAINoProvider = errors.New("no AI provider is configured")
+	errAIKeyMissing = errors.New("the AI provider's API key is unavailable")
 )
 
 const aiKeySchema = "dev.stubbe.lys.Launcher.AI"
@@ -274,11 +276,11 @@ type AI struct {
 func aiKeyLookup(secrets client.Keyring, provider string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if secrets == nil {
-			return "", errors.New("no session bus to read the AI provider's API key from the Secret Service")
+			return "", fmt.Errorf("%w: no session bus to read it from the Secret Service", errAIKeyMissing)
 		}
 		value, err := client.Password(ctx, secrets, AIKeyAttributes(provider))
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: %w", errAIKeyMissing, err)
 		}
 		defer clear(value)
 		return strings.TrimSpace(string(value)), nil
@@ -399,8 +401,8 @@ func chatTitle(text string) string {
 	return line
 }
 
-func renderTranscript(chat AIChat, pending string) string {
-	return renderTranscriptMessages(chat.Messages, pending)
+func renderTranscript(chat AIChat) string {
+	return renderTranscriptMessages(chat.Messages, "")
 }
 
 func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
@@ -488,7 +490,7 @@ func lastAssistant(chat AIChat) string {
 
 func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMessage, runner *aiToolRunner, emit func(string), onSteps func([]AIChatMessage)) (aiConverseResult, error) {
 	if p == nil || p.p == nil {
-		return aiConverseResult{}, errors.New("no AI provider is configured")
+		return aiConverseResult{}, errAINoProvider
 	}
 	msgs := slices.Clone(messages)
 	var steps []AIChatMessage
@@ -595,7 +597,11 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 				reason := toolErrorDisplay(c.Name, err)
 				output = reason
 				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + reason
-				log.Printf("launcher: AI tool %s %s failed: %s", c.Name, toolArgsForDisplay(c), toolErrorLog(c.Name, err))
+				if mcp.IsSecretTool(c.Name) {
+					log.Printf("launcher: AI tool %s failed", c.Name)
+				} else {
+					log.Printf("launcher: AI tool %s %s failed: %v", c.Name, toolArgsForDisplay(c), err)
+				}
 				if toolSessionCrashed(sess) {
 					runner.drop()
 					sess = nil
@@ -718,7 +724,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 	for {
 		s.mu.Lock()
 		if !s.pendingLocked() {
-			text := renderTranscript(s.chat, "")
+			text := renderTranscript(s.chat)
 			s.mu.Unlock()
 			if show != nil {
 				show(text)
@@ -782,7 +788,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 		if err != nil && stopped {
 			s.finishPartialLocked(streamed, true)
 			chat := cloneChat(s.chat)
-			final := renderTranscript(s.chat, "")
+			final := renderTranscript(s.chat)
 			s.mu.Unlock()
 			s.save(chat)
 			if show != nil {
@@ -800,7 +806,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 				s.chat.Updated = s.ai.now().UTC()
 			}
 			chat := cloneChat(s.chat)
-			final := renderTranscript(s.chat, "")
+			final := renderTranscript(s.chat)
 			s.mu.Unlock()
 			s.save(chat)
 			if show != nil {
@@ -816,7 +822,7 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 			s.chat.Updated = s.ai.now().UTC()
 		}
 		chat := cloneChat(s.chat)
-		final := renderTranscript(s.chat, "")
+		final := renderTranscript(s.chat)
 		s.mu.Unlock()
 		s.save(chat)
 		if show != nil {
@@ -827,13 +833,12 @@ func (s *aiChatSession) generate(ctx context.Context, show func(string)) error {
 }
 
 func aiChatErrorText(err error) string {
-	msg := err.Error()
 	switch {
-	case errors.Is(err, errAINoProvider), strings.Contains(strings.ToLower(msg), "no ai provider"):
+	case errors.Is(err, errAINoProvider):
 		return i18n.T("launcher-ai-no-provider")
 	case errors.Is(err, context.DeadlineExceeded):
 		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-timeout")
-	case strings.Contains(strings.ToLower(msg), "api key"), strings.Contains(strings.ToLower(msg), "secret service"):
+	case errors.Is(err, errAIKeyMissing):
 		return i18n.T("launcher-ai-request-failed") + " — " + i18n.T("launcher-ai-key-missing")
 	default:
 		return i18n.T("launcher-ai-request-failed")
@@ -1072,7 +1077,7 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 		}
 		entries = append(entries, Entry{
 			ID: id, Learn: id, Title: title, Subtitle: subtitle, Keywords: keywords, Icon: iconAI,
-			Preview: launcher.Preview{Text: renderTranscript(chat, "")}, Data: chat,
+			Preview: launcher.Preview{Text: renderTranscript(chat)}, Data: chat,
 		})
 	}
 	publish(entries)

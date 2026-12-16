@@ -135,7 +135,7 @@ func (s *launcherAIToolSession) Resources() []search.AIResource {
 }
 
 func (s *launcherAIToolSession) Call(ctx context.Context, name string, args json.RawMessage) (string, error) {
-	text, isError, err := s.client.CallTool(ctx, name, args)
+	text, outcome, err := s.client.CallTool(ctx, name, args)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.mu.Lock()
@@ -144,11 +144,8 @@ func (s *launcherAIToolSession) Call(ctx context.Context, name string, args json
 		}
 		return "", err
 	}
-	if isError {
-		if text == "" {
-			text = "the tool failed"
-		}
-		return "", errors.New(text)
+	if outcome != mcp.OutcomeOK {
+		return "", &mcp.ToolFailure{Outcome: outcome, Detail: text}
 	}
 	return text, nil
 }

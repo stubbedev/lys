@@ -266,23 +266,32 @@ func (c *Client) ReadResource(ctx context.Context, uri string) (string, error) {
 	return "", nil
 }
 
-func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
+// ToolFailure is a tool call the server reported as failed, denied or timed out.
+type ToolFailure struct {
+	Outcome Outcome
+	Detail  string
+}
+
+func (e *ToolFailure) Error() string { return e.Detail }
+
+func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage) (string, Outcome, error) {
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
 	raw, err := c.request(ctx, "tools/call", map[string]any{"name": name, "arguments": args})
 	if err != nil {
-		return "", false, err
+		return "", OutcomeError, err
 	}
 	var out struct {
 		Content []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
-		IsError bool `json:"isError"`
+		IsError bool           `json:"isError"`
+		Meta    map[string]any `json:"_meta"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", false, err
+		return "", OutcomeError, err
 	}
 	text := ""
 	for _, c := range out.Content {
@@ -293,5 +302,15 @@ func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage
 			text += c.Text
 		}
 	}
-	return text, out.IsError, nil
+	if !out.IsError {
+		return text, OutcomeOK, nil
+	}
+	outcome := OutcomeError
+	if v, ok := out.Meta["lys.outcome"].(string); ok {
+		switch Outcome(v) {
+		case OutcomeDenied, OutcomeTimeout:
+			outcome = Outcome(v)
+		}
+	}
+	return text, outcome, nil
 }

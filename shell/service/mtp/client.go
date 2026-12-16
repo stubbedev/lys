@@ -14,15 +14,18 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// Client calls the MTP daemon over D-Bus.
 type Client struct {
 	conn *dbus.Conn
 	obj  dbus.BusObject
 }
 
+// NewClient returns a client for the MTP service on conn.
 func NewClient(conn *dbus.Conn) *Client {
 	return &Client{conn: conn, obj: conn.Object(BusName, Path)}
 }
 
+// Devices lists the connected MTP devices.
 func (c *Client) Devices(ctx context.Context) ([]Device, error) {
 	var out []Device
 	if err := c.obj.CallWithContext(ctx, Interface+".Devices", 0).Store(&out); err != nil {
@@ -31,6 +34,7 @@ func (c *Client) Devices(ctx context.Context) ([]Device, error) {
 	return out, nil
 }
 
+// Mount mounts the named MTP device.
 func (c *Client) Mount(ctx context.Context, name string) error {
 	if err := c.obj.CallWithContext(ctx, Interface+".Mount", 0, name).Err; err != nil {
 		return clientError(err)
@@ -38,6 +42,7 @@ func (c *Client) Mount(ctx context.Context, name string) error {
 	return nil
 }
 
+// Unmount unmounts the named MTP device.
 func (c *Client) Unmount(ctx context.Context, name string) error {
 	if err := c.obj.CallWithContext(ctx, Interface+".Unmount", 0, name).Err; err != nil {
 		return clientError(err)
@@ -45,6 +50,7 @@ func (c *Client) Unmount(ctx context.Context, name string) error {
 	return nil
 }
 
+// Eject ejects the named MTP device.
 func (c *Client) Eject(ctx context.Context, name string) error {
 	if err := c.obj.CallWithContext(ctx, Interface+".Eject", 0, name).Err; err != nil {
 		return clientError(err)
@@ -52,6 +58,7 @@ func (c *Client) Eject(ctx context.Context, name string) error {
 	return nil
 }
 
+// Open mounts the named MTP device and returns its filesystem connection.
 func (c *Client) Open(ctx context.Context, name string) (vfs.Conn, error) {
 	if err := c.Mount(ctx, name); err != nil {
 		return nil, err
@@ -59,6 +66,7 @@ func (c *Client) Open(ctx context.Context, name string) (vfs.Conn, error) {
 	return &remoteConn{c: c, name: name}, nil
 }
 
+// Watch calls changed when the MTP device list changes until ctx ends.
 func (c *Client) Watch(ctx context.Context, changed func()) error {
 	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(BusName),
 		logutil.Logged("mtp"),
@@ -200,10 +208,7 @@ func (f *remoteFile) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	max := len(p)
-	if max > readChunk {
-		max = readChunk
-	}
+	max := min(len(p), readChunk)
 	var data []byte
 	var eof bool
 	call := f.c.obj.CallWithContext(f.ctx, Interface+".Read", 0, f.name, f.id, uint32(max))

@@ -15,6 +15,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+// The MTP D-Bus service's name, path and error names.
 const (
 	BusName   = "dev.stubbe.lys.MTP1"
 	Path      = dbus.ObjectPath("/dev/stubbe/lys/MTP")
@@ -34,10 +35,13 @@ const (
 	readChunk   = 256 << 10
 )
 
+// Changed is emitted when mounted devices or their contents change.
 var Changed = dbusx.NewSignal[struct{}](Interface, "Changed")
 
+// ErrGone is when the named MTP device is no longer plugged in.
 var ErrGone = errors.New("mtp: the device is no longer plugged in")
 
+// Device is one connected MTP device as the service reports it.
 type Device struct {
 	Name    string
 	Label   string
@@ -45,6 +49,7 @@ type Device struct {
 	Mounted bool
 }
 
+// Info is one entry of an MTP directory.
 type Info struct {
 	Name     string
 	IsDir    bool
@@ -81,6 +86,7 @@ func (s *session) close() error {
 	return errors.Join(errs...)
 }
 
+// Daemon is the MTP D-Bus service and its open sessions.
 type Daemon struct {
 	src      mtpfs.Source
 	mu       sync.Mutex
@@ -88,10 +94,12 @@ type Daemon struct {
 	conn     *dbus.Conn
 }
 
+// NewDaemon returns an MTP service reading devices from src.
 func NewDaemon(src mtpfs.Source) *Daemon {
 	return &Daemon{src: src, sessions: map[string]*session{}}
 }
 
+// Export serves the daemon on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 	release, err := dbusx.Serve(conn, dbusx.Service{
 		Name:      BusName,
@@ -230,6 +238,7 @@ func dbusErr(err error) *dbus.Error {
 	return dbusx.Failed(err.Error())
 }
 
+// Devices lists the connected MTP devices and whether each is mounted.
 func (d *Daemon) Devices() ([]Device, *dbus.Error) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
@@ -251,6 +260,7 @@ func (d *Daemon) Devices() ([]Device, *dbus.Error) {
 	return out, nil
 }
 
+// Mount mounts the named device and returns its URI.
 func (d *Daemon) Mount(name string) (string, *dbus.Error) {
 	d.mu.Lock()
 	if s := d.sessions[name]; s != nil {
@@ -283,6 +293,7 @@ func (d *Daemon) Mount(name string) (string, *dbus.Error) {
 	return serverURI(name), nil
 }
 
+// Unmount closes the named device's session.
 func (d *Daemon) Unmount(name string) *dbus.Error {
 	d.mu.Lock()
 	s := d.sessions[name]
@@ -306,6 +317,7 @@ func (d *Daemon) Unmount(name string) *dbus.Error {
 	return nil
 }
 
+// Eject unmounts the named device.
 func (d *Daemon) Eject(name string) *dbus.Error { return d.Unmount(name) }
 
 func infoOf(i vfs.Info) Info {
@@ -328,6 +340,7 @@ func opContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
+// ReadDir lists the named device's directory at dir.
 func (d *Daemon) ReadDir(name, dir string) ([]Info, *dbus.Error) {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -348,6 +361,7 @@ func (d *Daemon) ReadDir(name, dir string) ([]Info, *dbus.Error) {
 	return out, nil
 }
 
+// Stat returns the information of the path on the named device.
 func (d *Daemon) Stat(name, path string) (Info, *dbus.Error) {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -364,6 +378,7 @@ func (d *Daemon) Stat(name, path string) (Info, *dbus.Error) {
 	return infoOf(info), nil
 }
 
+// Open opens the path on the named device for reading and returns its handle.
 func (d *Daemon) Open(name, path string) (uint64, *dbus.Error) {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -384,6 +399,7 @@ func (d *Daemon) Open(name, path string) (uint64, *dbus.Error) {
 	return id, nil
 }
 
+// Read reads up to max bytes of the open handle on the named device.
 func (d *Daemon) Read(name string, id uint64, max uint32) ([]byte, bool, *dbus.Error) {
 	if max == 0 || max > readChunk {
 		max = readChunk
@@ -413,6 +429,7 @@ func (d *Daemon) Read(name string, id uint64, max uint32) ([]byte, bool, *dbus.E
 	return buf[:n], eof, nil
 }
 
+// CloseFile closes an open reading or writing handle on the named device.
 func (d *Daemon) CloseFile(name string, id uint64) *dbus.Error {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -437,6 +454,7 @@ func (d *Daemon) CloseFile(name string, id uint64) *dbus.Error {
 	return nil
 }
 
+// Create creates a file on the named device for writing and returns its handle.
 func (d *Daemon) Create(name, path string) (uint64, *dbus.Error) {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -457,6 +475,7 @@ func (d *Daemon) Create(name, path string) (uint64, *dbus.Error) {
 	return id, nil
 }
 
+// Write appends data to an open writing handle on the named device.
 func (d *Daemon) Write(name string, id uint64, data []byte) *dbus.Error {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -478,6 +497,7 @@ func (d *Daemon) Write(name string, id uint64, data []byte) *dbus.Error {
 	return nil
 }
 
+// Mkdir creates a directory on the named device.
 func (d *Daemon) Mkdir(name, path string) *dbus.Error {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -494,6 +514,7 @@ func (d *Daemon) Mkdir(name, path string) *dbus.Error {
 	return nil
 }
 
+// Rename moves from to to on the named device.
 func (d *Daemon) Rename(name, from, to string) *dbus.Error {
 	s, derr := d.lookup(name)
 	if derr != nil {
@@ -510,6 +531,7 @@ func (d *Daemon) Rename(name, from, to string) *dbus.Error {
 	return nil
 }
 
+// Remove deletes the path on the named device.
 func (d *Daemon) Remove(name, path string) *dbus.Error {
 	s, derr := d.lookup(name)
 	if derr != nil {

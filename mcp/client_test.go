@@ -42,7 +42,7 @@ func TestClientInitializesListsAndCallsToolsOverAStream(t *testing.T) {
 				if p.Name == "mail.list" {
 					_, _ = io.WriteString(s2cW, `{"jsonrpc":"2.0","id":`+strconv.FormatInt(req.ID, 10)+`,"result":{"content":[{"type":"text","text":"one message"}],"isError":false}}`+"\n")
 				} else {
-					_, _ = io.WriteString(s2cW, `{"jsonrpc":"2.0","id":`+strconv.FormatInt(req.ID, 10)+`,"result":{"content":[{"type":"text","text":"denied"}],"isError":true}}`+"\n")
+					_, _ = io.WriteString(s2cW, `{"jsonrpc":"2.0","id":`+strconv.FormatInt(req.ID, 10)+`,"result":{"content":[{"type":"text","text":"denied"}],"isError":true,"_meta":{"lys.outcome":"denied"}}}`+"\n")
 				}
 			}
 		}
@@ -56,13 +56,13 @@ func TestClientInitializesListsAndCallsToolsOverAStream(t *testing.T) {
 	if err != nil || len(tools) != 1 || tools[0].Name != "mail.list" || tools[0].InputSchema["type"] != "object" {
 		t.Fatalf("tools %+v, %v", tools, err)
 	}
-	text, isError, err := c.CallTool(ctx, "mail.list", json.RawMessage(`{}`))
-	if err != nil || isError || text != "one message" {
-		t.Errorf("CallTool = %q, %v, %v", text, isError, err)
+	text, outcome, err := c.CallTool(ctx, "mail.list", json.RawMessage(`{}`))
+	if err != nil || outcome != OutcomeOK || text != "one message" {
+		t.Errorf("CallTool = %q, %v, %v", text, outcome, err)
 	}
-	text, isError, err = c.CallTool(ctx, "secrets.read", nil)
-	if err != nil || !isError || text != "denied" {
-		t.Errorf("CallTool error result = %q, %v, %v", text, isError, err)
+	text, outcome, err = c.CallTool(ctx, "secrets.read", nil)
+	if err != nil || outcome != OutcomeDenied || text != "denied" {
+		t.Errorf("CallTool error result = %q, %v, %v", text, outcome, err)
 	}
 	_ = c2sW.Close()
 }

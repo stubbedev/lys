@@ -50,3 +50,7 @@ launcher-ai-tool-truncated = [truncated]
 launcher-ai-tools-missing = Tool calling is off: lys-mcp is not installed
 launcher-ai-tools-failed = Tool calling is off: lys-mcp could not start
 launcher-ai-tools-crashed = Tool calling stopped: lys-mcp exited
+launcher-ai-tool-denied = The tool call was denied
+launcher-ai-tool-confirm-timed-out = The confirmation timed out
+launcher-ai-tool-confirm-unavailable = No confirmation dialog is available
+launcher-ai-tool-unknown = The tool is not available
