@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,7 @@ const (
 	opMapWindow         = 8
 	opUnmapWindow       = 10
 	opConfigureWindow   = 12
+	opQueryTree         = 15
 	opSetSelectionOwner = 22
 	opSendEvent         = 25
 	opGetInputFocus     = 43
@@ -64,6 +66,7 @@ type fakeX struct {
 	x    *xgb.Conn
 	mu   sync.Mutex
 	reqs []xRequest
+	tree []xproto.Window
 }
 
 func pad4(n int) int { return (n + 3) &^ 3 }
@@ -126,6 +129,17 @@ func (f *fakeX) serve(conn net.Conn) {
 			reply[1] = 32
 		case opGetProperty:
 			reply = make([]byte, 32)
+		case opQueryTree:
+			f.mu.Lock()
+			children := slices.Clone(f.tree)
+			f.mu.Unlock()
+			reply = make([]byte, 32+4*len(children))
+			binary.LittleEndian.PutUint32(reply[4:], uint32(len(children)))
+			binary.LittleEndian.PutUint32(reply[8:], uint32(testRoot))
+			binary.LittleEndian.PutUint16(reply[16:], uint16(len(children)))
+			for i, w := range children {
+				binary.LittleEndian.PutUint32(reply[32+4*i:], uint32(w))
+			}
 		}
 		if reply != nil {
 			reply[0] = 1
@@ -134,7 +148,7 @@ func (f *fakeX) serve(conn net.Conn) {
 				return
 			}
 		}
-		if h[0] == opGetInputFocus {
+		if h[0] == opGetInputFocus || h[0] == opQueryTree {
 			continue
 		}
 		f.mu.Lock()

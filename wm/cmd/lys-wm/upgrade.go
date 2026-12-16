@@ -37,6 +37,7 @@ const (
 	stateReady     = "ready"
 	stateCommit    = "commit"
 	stateAck       = "ack"
+	stateRetired   = "retired"
 )
 
 var errRefused = errors.New("refused, nothing changed")
@@ -601,12 +602,19 @@ func (u *upgrader) drive(next successor, st *handoverState, t *handover.FDs) {
 		fail(fmt.Errorf("wait for it to take the commit: %q, %w", ack, err))
 		return
 	}
-	u.loop.Hand("the committed handover to "+binary, u.leave)
+	u.loop.Hand("the committed handover to "+binary, func() error {
+		defer os.Exit(0)
+		if err := u.leave(); err != nil {
+			fmt.Fprintf(os.Stderr, "lys-wm: %v\n", err)
+		}
+		if err := handover.Send(fd, stateRetired, nil); err != nil {
+			fmt.Fprintf(os.Stderr, "lys-wm: tell %s this session stood down: %v\n", binary, err)
+		}
+		return nil
+	})
 }
 
 func (u *upgrader) leave() error {
-	defer os.Exit(0)
-	defer func() { _ = recover() }()
 	u.display.HandOver()
 	var errs []error
 	if u.xw != nil {
@@ -783,6 +791,12 @@ func (a *adopted) handshake() {
 		abort(err)
 		return
 	}
+	var retired string
+	if _, err := handover.Receive(a.a.fd, &retired); err != nil || retired != stateRetired {
+		abort(fmt.Errorf("wait for the old lys-wm to stand down: %q, %w", retired, err))
+		return
+	}
+	time.Sleep(200 * time.Millisecond)
 	a.loop.Hand("the adoption commit", a.commit)
 }
 

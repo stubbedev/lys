@@ -27,6 +27,7 @@ type WMState struct {
 	Clients    []xproto.Window
 	Stacking   []xproto.Window
 	Focused    xproto.Window
+	Order      []xproto.Window
 	WorkArea   image.Rectangle
 	Check      xproto.Window
 	Sel        xproto.Window
@@ -286,9 +287,9 @@ func (m *wm) restoreWindows() {
 	}
 }
 
-func (m *wm) restoreRoot(st *WMState) {
+func (m *wm) restoreRoot(st *WMState) error {
 	if st == nil {
-		return
+		return nil
 	}
 	keep := func(ids []xproto.Window) []xproto.Window {
 		if ids == nil {
@@ -313,6 +314,41 @@ func (m *wm) restoreRoot(st *WMState) {
 		m.changeWindows(m.root, atomNetSupportingWMCheck, []xproto.Window{m.check})
 	}
 	m.setWorkArea(m.workArea)
+	return m.restoreStacking(keep(st.Order))
+}
+
+func (m *wm) rootOrder(keep func(xproto.Window) bool) ([]xproto.Window, error) {
+	if m.x == nil {
+		return nil, nil
+	}
+	tree, err := xproto.QueryTree(m.x, m.root).Reply()
+	if err != nil {
+		return nil, fmt.Errorf("xwayland: list the root's windows: %w", err)
+	}
+	out := make([]xproto.Window, 0, len(tree.Children))
+	for _, id := range tree.Children {
+		if keep(id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (m *wm) restoreStacking(order []xproto.Window) error {
+	cookies := make([]xproto.ConfigureWindowCookie, 0, len(order))
+	for _, id := range order {
+		cookies = append(cookies, xproto.ConfigureWindowChecked(m.x, id, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove}))
+	}
+	var errs []error
+	for _, c := range cookies {
+		if err := c.Check(); err != nil {
+			if _, gone := errors.AsType[xproto.WindowError](err); gone {
+				continue
+			}
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (m *wm) restoreSelections(st *WMState) error {

@@ -161,12 +161,13 @@ try:
     machine.succeed("pgrep -x lys-wm-next")
     check_kept(with_xterm, "the upgrade with an XTerm window open")
     machine.succeed("pgrep -u alice xterm")
+    xwayland = machine.succeed("pgrep -u alice -x Xwayland").strip()
     machine.succeed("pkill -u alice xterm")
     machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 0'", timeout=30)
     machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['bell']}"))
     machine.wait_until_succeeds("pgrep -u alice -x xprop", timeout=30)
     bell = int(machine.succeed("pgrep -u alice -x xprop").strip())
-    xwayland = machine.succeed("pgrep -u alice -x Xwayland").strip()
+    assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland died when the last X client closed after an upgrade"
     machine.sleep(25)
     assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland stopped while a client without a window was connected"
     machine.succeed(f"kill -0 {bell}")

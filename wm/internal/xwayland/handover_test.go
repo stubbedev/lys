@@ -271,3 +271,43 @@ func TestXwaylandExitDropsWindowsRestoredBeforeTheClaim(t *testing.T) {
 		t.Fatalf("after Xwayland left: restoring %+v, handover %+v", s.restoring, s.handover)
 	}
 }
+
+func TestHandoverCarriesAndRestoresTheRootStackingOrder(t *testing.T) {
+	r := newTrayRig(t)
+	ids := []xproto.Window{0x400001, 0x400002, 0x400003}
+	for _, id := range ids {
+		r.m.windows[id] = &Window{wm: r.m, id: id}
+	}
+	r.x.mu.Lock()
+	r.x.tree = []xproto.Window{ids[1], testWMBase | 0x20, ids[0], ids[2]}
+	r.x.mu.Unlock()
+	carried := map[xproto.Window]bool{}
+	for _, id := range ids {
+		carried[id] = true
+	}
+	order, err := r.m.rootOrder(func(id xproto.Window) bool { return carried[id] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []xproto.Window{ids[1], ids[0], ids[2]}) {
+		t.Fatalf("root order %v, want the carried windows in X's stacking order", order)
+	}
+
+	next := newTrayRig(t)
+	for _, id := range ids {
+		next.m.windows[id] = &Window{wm: next.m, id: id}
+	}
+	st := &WMState{Order: []xproto.Window{ids[2], ids[0], ids[1], 0x400009}}
+	if err := next.m.restoreRoot(st); err != nil {
+		t.Fatal(err)
+	}
+	var got []xproto.Window
+	for _, q := range next.x.take() {
+		if q.op == opConfigureWindow && q.word(1) == xproto.ConfigWindowStackMode && q.word(2) == xproto.StackModeAbove {
+			got = append(got, xproto.Window(q.word(0)))
+		}
+	}
+	if !slices.Equal(got, []xproto.Window{ids[2], ids[0], ids[1]}) {
+		t.Fatalf("restoring the order stacked %v, want %v", got, []xproto.Window{ids[2], ids[0], ids[1]})
+	}
+}

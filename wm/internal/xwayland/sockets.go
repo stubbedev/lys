@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/spawn"
+	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
 const maxDisplays = 32
@@ -263,6 +264,11 @@ func (s *Server) HandoverState(t *handover.FDs, kept map[*server.Client]int) (Ha
 	st.Process = &ProcessState{Pid: p.child.Pid, PidFD: t.AddOwned([]int{pidfd})[0], Client: client}
 	if p.wm != nil {
 		st.WM = p.wm.handoverState()
+		if st.WM.Order, err = p.wm.rootOrder(func(w xproto.Window) bool {
+			return p.wm.ids.foreign(w) || p.wm.windows[w] != nil
+		}); err != nil {
+			return HandoverState{}, err
+		}
 	}
 	return st, nil
 }
