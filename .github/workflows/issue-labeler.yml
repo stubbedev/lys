@@ -51,6 +51,7 @@ jobs:
                           "Documentation": "component:docs",
                           "File manager (lys-files)": "component:files",
                           "Login, greeter or lock screen (lys-login)": "component:login",
+                          "MCP server (lys-mcp)": "component:mcp",
                           "Mail service and mail client (lys-mail)": "component:mail",
                           "Packages and install": "component:packaging",
                           "Picture, video and document viewer (lys-viewer)": "component:viewer",

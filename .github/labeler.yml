@@ -38,6 +38,10 @@
     - changed-files:
           - any-glob-to-any-file: "mail/**"
 
+"component:mcp":
+    - changed-files:
+          - any-glob-to-any-file: "mcp/**"
+
 "component:polkit":
     - changed-files:
           - any-glob-to-any-file: "polkit/**"
