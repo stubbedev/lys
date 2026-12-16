@@ -637,6 +637,16 @@ func (s *Service) PlayPause(ctx context.Context, busName string) error {
 	return s.transport(ctx, busName, "PlayPause")
 }
 
+// Play starts or resumes playback; a player already playing stays so.
+func (s *Service) Play(ctx context.Context, busName string) error {
+	return s.transport(ctx, busName, "Play")
+}
+
+// Pause pauses playback; a player already paused stays so.
+func (s *Service) Pause(ctx context.Context, busName string) error {
+	return s.transport(ctx, busName, "Pause")
+}
+
 // Stop implements Source.
 func (s *Service) Stop(ctx context.Context, busName string) error {
 	return s.transport(ctx, busName, "Stop")

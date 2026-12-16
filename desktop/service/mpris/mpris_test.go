@@ -157,6 +157,8 @@ func (f *fakePlayer) record(call string) *dbus.Error {
 }
 
 func (f *fakePlayer) PlayPause() *dbus.Error { return f.record("PlayPause") }
+func (f *fakePlayer) Play() *dbus.Error      { return f.record("Play") }
+func (f *fakePlayer) Pause() *dbus.Error     { return f.record("Pause") }
 func (f *fakePlayer) Next() *dbus.Error      { return f.record("Next") }
 func (f *fakePlayer) Previous() *dbus.Error  { return f.record("Previous") }
 
@@ -263,7 +265,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 
 	// Controls reach the player.
 	ctx := context.Background()
-	for _, fn := range []func(context.Context, string) error{svc.PlayPause, svc.Next, svc.Previous, svc.Stop} {
+	for _, fn := range []func(context.Context, string) error{svc.PlayPause, svc.Play, svc.Pause, svc.Next, svc.Previous, svc.Stop} {
 		if err := fn(ctx, mpvName); err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +273,7 @@ func TestServiceFollowsPlayersOnABus(t *testing.T) {
 	if err := svc.SetPosition(ctx, mpvName, 30*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"PlayPause", "Next", "Previous", "Stop", "SetPosition /t/1 30s"}
+	want := []string{"PlayPause", "Play", "Pause", "Next", "Previous", "Stop", "SetPosition /t/1 30s"}
 	if got := mpv.Calls(); len(got) != len(want) {
 		t.Fatalf("calls = %v, want %v", got, want)
 	}

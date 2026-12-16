@@ -69,6 +69,16 @@ func (d *Daemon) PlayPause(player string) *dbus.Error {
 	return d.control(player, "play/pause", d.s.PlayPause)
 }
 
+// Play starts or resumes playback.
+func (d *Daemon) Play(player string) *dbus.Error {
+	return d.control(player, "play", d.s.Play)
+}
+
+// Pause pauses playback.
+func (d *Daemon) Pause(player string) *dbus.Error {
+	return d.control(player, "pause", d.s.Pause)
+}
+
 // Stop stops playback.
 func (d *Daemon) Stop(player string) *dbus.Error {
 	return d.control(player, "stop", d.s.Stop)

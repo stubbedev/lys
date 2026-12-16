@@ -27,6 +27,8 @@ type MediaService interface {
 	SetActivePlayer(context.Context, string) error
 	GetPlayerInfo(context.Context, string) (map[string]string, error)
 	PlayPause(context.Context, string) error
+	Play(context.Context, string) error
+	Pause(context.Context, string) error
 	Stop(context.Context, string) error
 	Next(context.Context, string) error
 	Previous(context.Context, string) error
@@ -145,7 +147,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "media.play", Description: "Play or pause is the player's transport; media.play toggles play/pause.",
+			Name: "media.play", Description: "Start or resume playback; a playing player keeps playing.",
 			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -155,11 +157,11 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.PlayPause(ctx, a.Player)
+				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Play(ctx, a.Player)
 			},
 		},
 		{
-			Name: "media.pause", Description: "Pause or resume is the player's transport; media.pause toggles play/pause.",
+			Name: "media.pause", Description: "Pause playback; a paused player stays paused.",
 			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -169,7 +171,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.PlayPause(ctx, a.Player)
+				return mcp.Result{Data: map[string]any{"ok": true}}, g.media.Pause(ctx, a.Player)
 			},
 		},
 		{
@@ -340,6 +342,14 @@ func (r *RealMedia) GetPlayerInfo(ctx context.Context, player string) (map[strin
 
 func (r *RealMedia) PlayPause(ctx context.Context, player string) error {
 	return r.call(ctx, "PlayPause", nil, player)
+}
+
+func (r *RealMedia) Play(ctx context.Context, player string) error {
+	return r.call(ctx, "Play", nil, player)
+}
+
+func (r *RealMedia) Pause(ctx context.Context, player string) error {
+	return r.call(ctx, "Pause", nil, player)
 }
 
 func (r *RealMedia) Stop(ctx context.Context, player string) error {
