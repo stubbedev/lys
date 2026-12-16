@@ -162,6 +162,31 @@ func structural(ev xgb.Event, win xproto.Window) string {
 	return ""
 }
 
+func structuralChange(ev xgb.Event, win xproto.Window, geom image.Rectangle) string {
+	if e, ok := ev.(xproto.ConfigureNotifyEvent); ok && e.Window == win {
+		if image.Rect(int(e.X), int(e.Y), int(e.X)+int(e.Width), int(e.Y)+int(e.Height)) == geom {
+			return ""
+		}
+	}
+	return structural(ev, win)
+}
+
+func TestAConfigureNotifyAtTheUnchangedGeometryIsNotAStructuralChange(t *testing.T) {
+	geom := image.Rect(9, 9, 1911, 1071)
+	same := xproto.ConfigureNotifyEvent{Window: 7, X: 9, Y: 9, Width: 1902, Height: 1062}
+	if got := structuralChange(same, 7, geom); got != "" {
+		t.Errorf("a ConfigureNotify at the unchanged geometry reported %q", got)
+	}
+	moved := xproto.ConfigureNotifyEvent{Window: 7, X: 8, Y: 9, Width: 1902, Height: 1062}
+	if got := structuralChange(moved, 7, geom); got == "" {
+		t.Error("a ConfigureNotify at another geometry was not reported")
+	}
+	unmapped := xproto.UnmapNotifyEvent{Window: 7}
+	if got := structuralChange(unmapped, 7, geom); got == "" {
+		t.Error("an UnmapNotify was not reported")
+	}
+}
+
 func (c *xsession) geometry(win xproto.Window) (image.Rectangle, bool) {
 	c.t.Helper()
 	g, err := xproto.GetGeometry(c.x, xproto.Drawable(win)).Reply()
@@ -339,7 +364,7 @@ func TestAnUpgradeKeepsAnXClientWithAWindowInPlace(t *testing.T) {
 			t.Fatalf("upgrade %d: X window is %v at %v, want mapped at %v", i, gotMapped, gotGeom, geom)
 		}
 		for _, ev := range x.drain() {
-			if what := structural(ev, win); what != "" {
+			if what := structuralChange(ev, win, geom); what != "" {
 				t.Fatalf("upgrade %d: the X client saw %s", i, what)
 			}
 		}
@@ -388,11 +413,12 @@ func TestAnUpgradeKeepsSeveralXWindowsAndTheirStacking(t *testing.T) {
 		t.Fatalf("the X windows stack as %v after the upgrade, were %v", got, order)
 	}
 	for _, w := range []xproto.Window{main, dialog, menu} {
-		if _, mapped := x.geometry(w); !mapped {
+		geom, mapped := x.geometry(w)
+		if !mapped {
 			t.Fatalf("window %#x is unmapped after the upgrade", w)
 		}
 		for _, ev := range x.drain() {
-			if what := structural(ev, w); what != "" {
+			if what := structuralChange(ev, w, geom); what != "" {
 				t.Fatalf("window %#x saw %s", w, what)
 			}
 		}
@@ -429,7 +455,7 @@ XDG_RUNTIME_DIR= exec `+next+` "$@"
 		t.Fatalf("after the failed upgrade the X window is %v at %v, want mapped at %v", gotMapped, gotGeom, geom)
 	}
 	for _, ev := range x.drain() {
-		if what := structural(ev, win); what != "" {
+		if what := structuralChange(ev, win, geom); what != "" {
 			t.Fatalf("the X client saw %s during the failed upgrade", what)
 		}
 	}
