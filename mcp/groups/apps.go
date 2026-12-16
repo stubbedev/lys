@@ -48,6 +48,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "apps.list", Description: "List desktop entries and their actions.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				apps, err := g.apps.List(ctx)
@@ -66,6 +67,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "apps.launch", Description: "Launch an app with files or URLs, or one of its actions.",
+			Effect: mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{
 				"app": mcp.Str("Desktop app id"), "targets": mcp.Strings("Files or URLs"),
 				"action": mcp.Str("Desktop action id"),
@@ -88,6 +90,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "apps.run", Description: "Run a command through the user's shell, detached.",
+			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{"command": mcp.Str("Shell command")}, "command"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

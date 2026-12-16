@@ -45,27 +45,7 @@ func main() {
 	if conn, err := logind.Dial(context.Background()); err == nil {
 		system = conn
 	}
-	secrets := groups.NewRealSecrets(session)
-	groupsList := []mcp.Group{
-		groups.NewMailGroup(groups.NewRealMail(session)),
-		groups.NewWindowsGroup(groups.RealWMImpl{}),
-		groups.NewAudioGroup(pulse.NewClient(session)),
-		groups.NewMediaGroup(groups.NewRealMedia(session), groups.NewRealLyrics()),
-		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
-		groups.NewClipboardGroup(groups.NewRealClipboard(session)),
-		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
-		groups.NewAppsGroup(groups.NewRealApps()),
-		groups.NewPowerGroup(groups.NewRealPower(system)),
-		groups.NewCaptureGroup(groups.NewRealCapture(session)),
-		groups.NewTrayGroup(groups.NewRealTray(session)),
-		groups.NewCalendarGroup(groups.NewRealCalendar()),
-		groups.NewDisplaysGroup(groups.NewRealDisplays()),
-		groups.NewNetworkGroup(groups.NewRealNetwork(system)),
-		groups.NewSecretsGroup(secrets, secrets),
-		groups.NewSettingsGroup(groups.NewRealSettings()),
-		groups.NewSystemGroup(groups.NewRealSystem()),
-		groups.NewLauncherGroup(groups.NewRealLauncher(session)),
-	}
+	groupsList := desktopGroups(session, system)
 	var confirmer mcp.Confirmer
 	if session != nil {
 		confirmer = mcp.NewDBusConfirmer(session)
@@ -100,5 +80,29 @@ func main() {
 	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		l.Printf("serve: %v", err)
 		os.Exit(1)
+	}
+}
+
+func desktopGroups(session, system *dbus.Conn) []mcp.Group {
+	secrets := groups.NewRealSecrets(session)
+	return []mcp.Group{
+		groups.NewMailGroup(groups.NewRealMail(session)),
+		groups.NewWindowsGroup(groups.RealWMImpl{}),
+		groups.NewAudioGroup(pulse.NewClient(session)),
+		groups.NewMediaGroup(groups.NewRealMedia(session), groups.NewRealLyrics()),
+		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
+		groups.NewClipboardGroup(groups.NewRealClipboard(session)),
+		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
+		groups.NewAppsGroup(groups.NewRealApps()),
+		groups.NewPowerGroup(groups.NewRealPower(system)),
+		groups.NewCaptureGroup(groups.NewRealCapture(session)),
+		groups.NewTrayGroup(groups.NewRealTray(session)),
+		groups.NewCalendarGroup(groups.NewRealCalendar()),
+		groups.NewDisplaysGroup(groups.NewRealDisplays()),
+		groups.NewNetworkGroup(groups.NewRealNetwork(system)),
+		groups.NewSecretsGroup(secrets, secrets),
+		groups.NewSettingsGroup(groups.NewRealSettings()),
+		groups.NewSystemGroup(groups.NewRealSystem()),
+		groups.NewLauncherGroup(groups.NewRealLauncher(session)),
 	}
 }

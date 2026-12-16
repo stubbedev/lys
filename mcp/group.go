@@ -21,9 +21,38 @@ type Page[T any] struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
+// Effect says what calling a tool does to the desktop, so clients can tell
+// a harmless lookup from a call they should confirm.
+type Effect int
+
+const (
+	// EffectRead only reads state.
+	EffectRead Effect = iota + 1
+	// EffectWrite changes state in a way that can be undone or redone.
+	EffectWrite
+	// EffectDestructive loses data, reaches the outside world for good or
+	// ends the session: deleting, sending, running commands, powering off.
+	EffectDestructive
+)
+
+// Annotations are the MCP tool annotations for the effect, nil for an
+// effect that is not one of the constants.
+func (e Effect) Annotations() map[string]any {
+	switch e {
+	case EffectRead:
+		return map[string]any{"readOnlyHint": true}
+	case EffectWrite:
+		return map[string]any{"readOnlyHint": false, "destructiveHint": false}
+	case EffectDestructive:
+		return map[string]any{"readOnlyHint": false, "destructiveHint": true}
+	}
+	return nil
+}
+
 type Tool struct {
 	Name        string
 	Description string
+	Effect      Effect
 	InputSchema map[string]any
 	ScopeArgs   map[string]string
 	Summary     func(json.RawMessage) string

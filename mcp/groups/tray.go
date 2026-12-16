@@ -46,6 +46,7 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "tray.items", Description: "List status notifier tray items.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				items, err := g.svc.Items(ctx)
@@ -57,6 +58,7 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "tray.activate", Description: "Activate a tray item by id.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Tray item id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -73,6 +75,7 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "tray.menus", Description: "Read a tray item's menu.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Tray item id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -90,6 +93,7 @@ func (g *TrayGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "tray.invoke_menu", Description: "Invoke a tray menu entry by item id and menu entry id.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Tray item id"), "entry": mcp.Int("Menu entry id")}, "id", "entry"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

@@ -246,3 +246,26 @@ func TestToolResultWithOnlyAnImageHasNoEmptyText(t *testing.T) {
 		t.Fatalf("content = %+v, want the image alone", contents)
 	}
 }
+
+func TestToolsListAnnotatesEachToolWithItsEffect(t *testing.T) {
+	settings := DefaultSettings()
+	reg := NewRegistry([]Group{testGroupWith("mail",
+		Tool{Name: "mail.list", Effect: EffectRead},
+		Tool{Name: "mail.delete", Effect: EffectDestructive},
+	)}, settings, nil, nil)
+	srv := NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
+	resp := serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	want := map[string]map[string]any{
+		"mail.list":   {"readOnlyHint": true},
+		"mail.delete": {"readOnlyHint": false, "destructiveHint": true},
+	}
+	for _, raw := range resp["result"].(map[string]any)["tools"].([]any) {
+		tool := raw.(map[string]any)
+		got, _ := tool["annotations"].(map[string]any)
+		for hint, value := range want[tool["name"].(string)] {
+			if got[hint] != value {
+				t.Errorf("%s annotations = %v, want %s=%v", tool["name"], got, hint, value)
+			}
+		}
+	}
+}

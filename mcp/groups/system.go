@@ -101,6 +101,7 @@ func (g *SystemGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "system.info", Description: "Read hostname, uptime, memory and mounted disks.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				host, err := g.svc.Hostname(ctx)
@@ -127,6 +128,7 @@ func (g *SystemGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "system.cpu", Description: "Read CPU usage, frequencies, temperature and per-core load.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				cpu, err := g.svc.CPU(ctx)
@@ -138,6 +140,7 @@ func (g *SystemGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "system.memory", Description: "Read memory and swap usage.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				mem, err := g.svc.Memory(ctx)
@@ -149,6 +152,7 @@ func (g *SystemGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "system.disks", Description: "List mounted filesystems with their capacity.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				disks, err := g.svc.Disks(ctx)

@@ -33,7 +33,7 @@ func (g *CaptureGroup) Resources() []mcp.Resource { return nil }
 func (g *CaptureGroup) Tools() []mcp.Tool {
 	captureTool := func(name, mode, desc string) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc,
+			Name: name, Description: desc, Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("Output name or window id")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -59,7 +59,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 	}
 	recordTool := func(name, action, desc string) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc,
+			Name: name, Description: desc, Effect: mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.Record(ctx, action); err != nil {
@@ -71,7 +71,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 	}
 	readTool := func(name, kind, desc string) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc,
+			Name: name, Description: desc, Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				text, err := g.svc.Read(ctx, kind)
@@ -90,6 +90,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 		readTool("capture.qr", "qr", "Scan a QR code from a dragged screen region."),
 		{
 			Name: "capture.pick_color", Description: "Pick a screen colour and return its formatted value.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				text, picked, err := g.svc.PickColor(ctx)
@@ -107,6 +108,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 		recordTool("capture.replay_stop", "replay_stop", "Disarm instant replay."),
 		{
 			Name: "capture.replay_save", Description: "Save the instant replay's last seconds to a file.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				path, err := g.svc.ReplaySave(ctx)

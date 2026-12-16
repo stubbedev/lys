@@ -66,6 +66,7 @@ func (g *CalendarGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "calendar.events", Description: "List calendar events overlapping a time range, expanded from the configured vdir calendars.",
+			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"from":  mcp.Str("Start time as RFC 3339; defaults to now"),
 				"until": mcp.Str("End time as RFC 3339; defaults to seven days after from"),

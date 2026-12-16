@@ -38,6 +38,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "clipboard.history", Description: "List remembered clipboard entries, pinned first, text, images and files.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "kind": mcp.Str("text, image, files or other")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -67,6 +68,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "clipboard.copy_text", Description: "Put text on the clipboard.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"text": mcp.Str("Text to copy")}, "text"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -83,6 +85,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "clipboard.copy_entry", Description: "Put a remembered text entry back on the clipboard.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Str("Entry id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

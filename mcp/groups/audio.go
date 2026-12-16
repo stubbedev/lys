@@ -46,6 +46,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "audio.status", Description: "Read default output and input volumes and device counts.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				outVol, err := g.audio.OutputVolume(ctx)
@@ -89,6 +90,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.outputs", Description: "List audio outputs (sinks).",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				sinks, err := g.audio.ListSinks(ctx)
@@ -100,6 +102,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.inputs", Description: "List audio inputs (sources).",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				inputs, err := g.audio.ListSources(ctx)
@@ -111,6 +114,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.default_output", Description: "Describe the default output.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				info, err := g.audio.GetDefaultSinkInfo(ctx)
@@ -122,6 +126,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.default_input", Description: "Describe the default input.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				info, err := g.audio.GetDefaultSourceInfo(ctx)
@@ -133,6 +138,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.set_volume", Description: "Set output or input volume percentage.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("output or input"), "percent": mcp.Int("0-100")}, "percent"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -152,6 +158,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.adjust_volume", Description: "Adjust output or input volume by percentage points.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("output or input"), "delta": mcp.Int("Percentage points")}, "delta"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -171,6 +178,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.set_mute", Description: "Set output or input mute.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("output or input"), "muted": mcp.Bool("Muted")}, "muted"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -188,6 +196,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.toggle_mute", Description: "Toggle output or input mute.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("output or input")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -214,6 +223,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.choose_output", Description: "Make a sink the default output by index.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"index": mcp.Int("Sink index")}, "index"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -230,6 +240,7 @@ func (g *AudioGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "audio.choose_input", Description: "Make a source the default input by index.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"index": mcp.Int("Source index")}, "index"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

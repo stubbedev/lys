@@ -31,9 +31,9 @@ func (g *PowerGroup) Name() string              { return "power" }
 func (g *PowerGroup) Resources() []mcp.Resource { return nil }
 
 func (g *PowerGroup) Tools() []mcp.Tool {
-	actionTool := func(name, action, desc string) mcp.Tool {
+	actionTool := func(name, action, desc string, effect mcp.Effect) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc,
+			Name: name, Description: desc, Effect: effect,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Summary: func(json.RawMessage) string {
 				return "power action: " + action
@@ -51,6 +51,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "power.status", Description: "Read power profile and charge policy.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				profile, err := g.svc.ActiveProfile(ctx)
@@ -70,6 +71,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "power.set_profile", Description: "Set the power profile: power-saver, balanced or performance.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"profile": mcp.Str("Profile")}, "profile"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -86,6 +88,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "power.charge", Description: "Read the charge policy.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				st, err := g.svc.ChargeState(ctx)
@@ -97,6 +100,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "power.set_charge_limit", Description: "Set the charge limit to 80, 85, 90, 95 or 100 percent.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Percent")}, "limit"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -113,6 +117,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "power.charge_full", Description: "Charge to full once until the next unplug.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.ChargeFull(ctx); err != nil {
@@ -123,6 +128,7 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "power.sleep_report", Description: "Read recent sleep reports.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -157,10 +163,10 @@ func (g *PowerGroup) Tools() []mcp.Tool {
 				return mcp.Result{Data: out}, nil
 			},
 		},
-		actionTool("power.lock", "lock", "Lock the session."),
-		actionTool("power.suspend", "suspend", "Suspend the system."),
-		actionTool("power.logout", "logout", "Log out of the session."),
-		actionTool("power.reboot", "reboot", "Reboot the system."),
-		actionTool("power.shutdown", "shutdown", "Shut the system down."),
+		actionTool("power.lock", "lock", "Lock the session.", mcp.EffectWrite),
+		actionTool("power.suspend", "suspend", "Suspend the system.", mcp.EffectDestructive),
+		actionTool("power.logout", "logout", "Log out of the session.", mcp.EffectDestructive),
+		actionTool("power.reboot", "reboot", "Reboot the system.", mcp.EffectDestructive),
+		actionTool("power.shutdown", "shutdown", "Shut the system down.", mcp.EffectDestructive),
 	}
 }

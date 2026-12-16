@@ -160,7 +160,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 		props := map[string]any{"output": mcp.Str("Output connector name")}
 		maps.Copy(props, extra)
 		return mcp.Tool{
-			Name: name, Description: desc, InputSchema: mcp.Schema(props, "output"),
+			Name: name, Description: desc, Effect: mcp.EffectWrite, InputSchema: mcp.Schema(props, "output"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				v, err := g.svc.View(ctx)
 				if err != nil {
@@ -180,6 +180,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "displays.list", Description: "List compositor outputs with their modes, scale, rotation and roles.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				v, err := g.svc.View(ctx)
@@ -278,6 +279,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 		}),
 		{
 			Name: "displays.mirror", Description: "Make one output mirror another on lys-wm.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Mirror output"), "source": mcp.Str("Source output")}, "output", "source"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -298,6 +300,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "displays.unmirror", Description: "Stop an output mirroring another on lys-wm.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Output")}, "output"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -317,6 +320,7 @@ func (g *DisplaysGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "displays.set_primary", Description: "Make an output primary on lys-wm, or clear the primary output when empty.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"output": mcp.Str("Output; empty clears primary")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

@@ -59,7 +59,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 	}
 	playerCall := func(name, desc string, extra map[string]any, fn func(ctx context.Context, player string, raw json.RawMessage) error) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc, InputSchema: playerSchema(extra),
+			Name: name, Description: desc, Effect: mcp.EffectWrite, InputSchema: playerSchema(extra),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Player string `json:"player"`
@@ -78,6 +78,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 	tools := []mcp.Tool{
 		{
 			Name: "media.players", Description: "List media players.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				rows, err := g.media.ListPlayers(ctx)
@@ -89,6 +90,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.active", Description: "Read or set the active player.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{"player": mcp.Str("Player bus name; empty reads")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -112,6 +114,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.now_playing", Description: "Read the active or named player's track and state.",
+			Effect:      mcp.EffectRead,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -129,6 +132,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.play_pause", Description: "Toggle play/pause.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -142,6 +146,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.play", Description: "Play or pause is the player's transport; media.play toggles play/pause.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -155,6 +160,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.pause", Description: "Pause or resume is the player's transport; media.pause toggles play/pause.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -168,6 +174,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.stop", Description: "Stop playback.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -181,6 +188,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.next", Description: "Skip to the next track.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -194,6 +202,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.previous", Description: "Skip to the previous track.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -207,6 +216,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.seek", Description: "Seek the current track to a position in microseconds.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(map[string]any{"position_us": mcp.Int("Position in microseconds")}, "position_us"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -221,6 +231,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.shuffle", Description: "Set shuffle on, off or toggle.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(map[string]any{"state": mcp.Str("on, off or toggle")}, "state"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -235,6 +246,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "media.loop", Description: "Set loop mode none, track or playlist.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: playerSchema(map[string]any{"mode": mcp.Str("none, track or playlist")}, "mode"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -251,6 +263,7 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 	if g.lyrics != nil {
 		tools = append(tools, mcp.Tool{
 			Name: "media.lyrics", Description: "Look up lyrics for the playing track from LRCLIB.",
+			Effect:      mcp.EffectRead,
 			InputSchema: playerSchema(nil),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

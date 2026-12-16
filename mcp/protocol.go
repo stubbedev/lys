@@ -234,7 +234,11 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 			if schema == nil {
 				schema = map[string]any{"type": "object", "properties": map[string]any{}}
 			}
-			list = append(list, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": schema})
+			entry := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": schema}
+			if annotations := t.Effect.Annotations(); annotations != nil {
+				entry["annotations"] = annotations
+			}
+			list = append(list, entry)
 		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":

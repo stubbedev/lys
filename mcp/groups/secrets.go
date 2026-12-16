@@ -163,6 +163,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "secrets.collections", Description: "List Secret Service keyring collections.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				collections, err := g.svc.Collections(ctx)
@@ -174,6 +175,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.list", Description: "List keyring items without their secret values.",
+			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"query":      mcp.Str("Text to match in labels, attributes or collections"),
 				"collection": mcp.Str("Collection path"),
@@ -219,6 +221,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.read", Description: "Read a keyring item's secret by item path.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{"item": mcp.Str("Secret Service item path")}, "item"),
 			Summary: func(raw json.RawMessage) string {
 				var a struct {
@@ -246,6 +249,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.store", Description: "Store a secret in the Secret Service keyring.",
+			Effect: mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{
 				"label":      mcp.Str("Item label"),
 				"attributes": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
@@ -281,6 +285,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.delete", Description: "Delete a keyring item by item path.",
+			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{"item": mcp.Str("Secret Service item path")}, "item"),
 			Summary: func(raw json.RawMessage) string {
 				var a struct {
@@ -307,6 +312,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.vault_status", Description: "Read the Bitwarden vault status.",
+			Effect:      mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				st, err := g.vault.Status(ctx)
@@ -322,6 +328,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.vault_items", Description: "List Bitwarden vault items without secret field values.",
+			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"query": mcp.Str("Text to match in item names, usernames, folders and URIs"),
 				"limit": mcp.Int("Count"), "cursor": mcp.Str("Page cursor"),
@@ -355,6 +362,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.vault_field", Description: "Read one field of a Bitwarden vault item by id.",
+			Effect: mcp.EffectRead,
 			InputSchema: mcp.Schema(map[string]any{
 				"id": mcp.Str("Vault item id"), "field": mcp.Str("username, password, totp, card_number, card_code, email or notes"),
 				"password": mcp.Str("Master password for an item behind reprompt"),
@@ -396,6 +404,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.vault_lock", Description: "Lock the Bitwarden vault.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.vault.Lock(ctx); err != nil {
@@ -406,6 +415,7 @@ func (g *SecretsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "secrets.vault_sync", Description: "Refetch the open Bitwarden vault.",
+			Effect:      mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.vault.Sync(ctx); err != nil {
