@@ -39,7 +39,8 @@ import (
 // frozen label keeps the text it shows.
 type Button struct {
 	*widget.BarButton
-	labelFloor int
+	labelFloor   int
+	labelPending bool
 
 	icon      *widget.Icon
 	iconShown bool
@@ -57,6 +58,7 @@ type Button struct {
 	// width reveals the label's slot beside the icon, opacity its ink:
 	// one transition each, run together.
 	width, opacity *widget.Revealer
+	slot           *widget.Box
 	open           bool
 }
 
@@ -99,6 +101,7 @@ func newButtonOf(cfg *config.Config, font render.Font, lead widget.Widget) *Butt
 // width whatever the label says.
 func (b *Button) holdLabel() {
 	slot := widget.NewBox(widget.Row, 0, 0)
+	b.slot = slot
 	slot.AddClass(ValueClass)
 	slot.AppendAligned(b.Label(), false, widget.AlignCenter)
 	b.opacity = widget.NewRevealer(slot)
@@ -285,6 +288,13 @@ func (b *Button) showLabel() {
 }
 
 func (b *Button) ratchetLabel(shown string) {
+	if b.Parent() == nil {
+		// Measuring a label before a container links it styles it alone
+		// and again under its ancestors (#577): wait for the first
+		// measure, when it is linked, to take the floor.
+		b.labelPending = true
+		return
+	}
 	if !strings.ContainsAny(shown, "0123456789") {
 		if b.labelFloor != 0 {
 			b.labelFloor = 0
@@ -297,6 +307,47 @@ func (b *Button) ratchetLabel(shown string) {
 		b.labelFloor = width
 		b.Label().SetSizeRequest(width, 0)
 	}
+}
+
+// settleLabelFloor links the label under the button and takes its floor
+// on the first measure or arrange, once its cascade is the one it will
+// paint with.
+func (b *Button) settleLabelFloor() {
+	if !b.labelPending {
+		return
+	}
+	b.labelPending = false
+	b.linkLabel()
+	b.ratchetLabel(b.Label().Text())
+}
+
+// linkLabel records the parent chain from the button down to its label,
+// so the label's first measure styles it under its ancestors.
+func (b *Button) linkLabel() {
+	kids := b.BarButton.AppendChildren(nil)
+	if len(kids) == 0 {
+		return
+	}
+	row := kids[0]
+	widget.SetParents(b, row)
+	widget.SetParents(row, b.width)
+	widget.SetParents(b.width, b.opacity)
+	widget.SetParents(b.opacity, b.slot)
+	widget.SetParents(b.slot, b.Label())
+}
+
+// Measure settles the label's floor once the button is linked, then
+// measures the button.
+func (b *Button) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	b.settleLabelFloor()
+	return b.BarButton.Measure(axis, forSize)
+}
+
+// Arrange settles the label's floor when the button is arranged without
+// a measure first, then arranges the button.
+func (b *Button) Arrange(r render.Rect) {
+	b.settleLabelFloor()
+	b.BarButton.Arrange(r)
 }
 
 // LabelFloor is the width a numeric label keeps: the widest it has

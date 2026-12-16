@@ -436,14 +436,14 @@ const tallListShare = 45
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
 // the owner's laptop size on 2026-12-16: 511 styled and 511 arranged
-// (wm-binds), 421 and 407 (bar), and a first frame may build at most
+// (wm-binds), 411 and 407 (bar), and a first frame may build at most
 // nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 511, 511}, {"bar", 421, 407}} {
+	}{{"wm-binds", 511, 511}, {"bar", 411, 407}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -480,31 +480,33 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // along, and the rest land over the frames after it. A widget styled
 // again is one a measure reached before its container linked it (a size
 // group's peer, a part measured as it was built), styled under no
-// ancestors and again once linked; what is left of those is the bar
-// preview's buttons, which measure their labels as they are built, and
-// the launcher preview's rich labels, which shape and style as they are
-// built. The launcher preview links each list row under the list before
-// it is arranged, and a page's own places stay unmeasured until the
-// layout reaches them, so both style once under their ancestors. The
-// bounds are the counts measured at the owner's laptop size on
-// 2026-12-16; a change that lowers one tightens its bound in the same
-// change.
+// ancestors and again once linked; the bar preview's numeric labels take
+// their width floor on their first measure under their button, and the
+// launcher preview's rich labels shape without a cascade until their
+// container links them. What is left on the bar page is its fitWidth,
+// which sets its inline transform in Arrange after its first style and
+// so restyles once. The launcher preview links each list row under the
+// list before it is arranged, and a page's own places stay unmeasured
+// until the layout reaches them, so both style once under their
+// ancestors. The bounds are the counts measured at the owner's laptop
+// size on 2026-12-16; a change that lowers one tightens its bound in the
+// same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                                              string
 		built, styled, again, arranged, measured, whole int
 	}{
-		{"bar", 453, 421, 11, 407, 904, 1344},
+		{"bar", 453, 411, 1, 407, 902, 1344},
 		{"thresholds", 327, 191, 0, 189, 387, 587},
 		{"motion", 175, 147, 0, 147, 267, 485},
 		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
 		{"wm-keyboard", 251, 196, 0, 196, 507, 294},
 		{"wm-windows", 341, 234, 0, 207, 502, 896},
-		{"launcher-modes", 420, 337, 2, 335, 677, 943},
+		{"launcher-modes", 420, 335, 0, 335, 677, 943},
 		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
 		{"wm-binds", 920, 511, 0, 511, 1050, 1845},
-		{"launcher", 421, 301, 4, 295, 624, 1900},
+		{"launcher", 421, 296, 0, 295, 620, 1900},
 	} {
 		settle(t, d)
 		if page.id == "launcher" {
@@ -546,7 +548,9 @@ func ownRestyles(w widget.Widget) int {
 	n := widget.RestyleCount(w)
 	var kids []widget.Widget
 	switch c := w.(type) {
-	case interface{ AppendChildren([]widget.Widget) []widget.Widget }:
+	case interface {
+		AppendChildren([]widget.Widget) []widget.Widget
+	}:
 		kids = c.AppendChildren(nil)
 	case interface{ Children() []widget.Widget }:
 		kids = c.Children()

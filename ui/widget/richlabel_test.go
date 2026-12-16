@@ -536,6 +536,36 @@ func TestRichLabelDecorationRuns(t *testing.T) {
 	}
 }
 
+// A RichLabel built and given its markup and shape before a container
+// links it computes no style until the layout reaches it, then styles
+// once under its ancestors (#577). A class added to the shown label
+// still restyles it, so the count is the work, not a blanket zero.
+func TestARichLabelStylesOnceWhenItsContainerReachesIt(t *testing.T) {
+	l := NewRichLabel(TextFace{Font: testFace(t), Px: 14}, "before <b>marked</b>", 0)
+	l.SetVariants(BaseVariants(testFace(t)))
+	l.SetMarkup("after <b>marked</b>")
+	l.SetEllipsize(EllipsizeEnd)
+	if got := RestyleCount(l); got != 0 {
+		t.Errorf("a rich label built and given its markup before linking styled %d times, want none", got)
+	}
+	root := NewBox(Row, 0, 0)
+	root.Append(l, true)
+	SizeWithin(root, Size{W: 300, H: 100})
+	root.Arrange(render.Rect{W: 300, H: 100})
+	if got := RestyleCount(l); got == 0 {
+		t.Error("the rich label's first layout styled nothing, want it styled under its container")
+	}
+	if got := RestyledAgainCount(l); got != 0 {
+		t.Errorf("the rich label's first layout styled %d times again, want once", got)
+	}
+	before := RestyleCount(l)
+	l.AddClass("changed")
+	l.Measure(Row, Unknown)
+	if got := RestyleCount(l); got <= before {
+		t.Errorf("a class added to the rich label restyled it %d times, want past %d", got, before)
+	}
+}
+
 // A RichLabel shapes at the cascade's font-size like a Label, and
 // without a rule keeps its constructor size (#256).
 func TestRichLabelFollowsTheCSSFontSize(t *testing.T) {

@@ -236,6 +236,31 @@ func TestTheLauncherPreviewShowsIconsTheAppShips(t *testing.T) {
 	}
 }
 
+// The preview's message and hint rich labels are built and given their
+// markup before the panel links them, so they style once under it (#577).
+// A class added to one afterwards still restyles it, so the count is the
+// work, not a blanket zero.
+func TestTheLauncherPreviewRichLabelsStyleOnce(t *testing.T) {
+	k := testKit(t, "")
+	p := buildPage(k, launcherPage(nil))
+	panel, _ := previewedLauncher(t, p)
+	labels := treetest.All[*widget.RichLabel](panel)
+	if len(labels) == 0 {
+		t.Fatal("the preview holds no rich label")
+	}
+	for _, l := range labels {
+		if again := widget.RestyledAgainCount(l); again != 0 {
+			t.Errorf("a preview rich label styled again %d times, want once", again)
+		}
+	}
+	before := widget.RestyleCount(labels[0])
+	labels[0].AddClass("changed")
+	labels[0].Measure(widget.Row, widget.Unknown)
+	if got := widget.RestyleCount(labels[0]); got <= before {
+		t.Errorf("a class added to a preview rich label restyled it %d times, want past %d", got, before)
+	}
+}
+
 // The preview's list links each row under itself before it is arranged,
 // so the rows and their parts style once under the panel's cascade, not
 // alone and again once linked (#577); a query lays its new rows out the

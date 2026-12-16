@@ -214,8 +214,10 @@ func (l *RichLabel) SetDirection(d Direction) {
 func (l *RichLabel) Direction() Direction { return l.dir }
 
 // px is the effective font size: the cascade's font-size, else the
-// constructor's.
-func (l *RichLabel) px() float64 { return fontPx(l.style(l), l.sizePx) }
+// constructor's. It reads the style the label last computed, so shaping
+// while a label is built, before any container links it, takes no
+// cascade: its first style lands with the layout that reaches it (#577).
+func (l *RichLabel) px() float64 { return fontPx(l.lastStyle(), l.sizePx) }
 
 // runPx is the size a run shapes at: its absolute size, else the
 // label's, times its scale.
@@ -240,7 +242,8 @@ func (l *RichLabel) faceFor(st TextStyle) render.Font {
 	f := l.base
 	family := false
 	name := st.Family
-	if v := l.style(l); name == "" && v.Has(style.PropFontFamily) {
+	v := l.lastStyle()
+	if name == "" && v.Has(style.PropFontFamily) {
 		name = v.FontFamily
 	}
 	if name != "" {
@@ -249,11 +252,11 @@ func (l *RichLabel) faceFor(st TextStyle) render.Font {
 		}
 	}
 	if !family && l.variants != nil && (st.Bold || st.Italic) {
-		if v := l.variants(st.Bold, st.Italic); v != nil {
-			f = v
+		if vf := l.variants(st.Bold, st.Italic); vf != nil {
+			f = vf
 		}
 	}
-	return runFace(styledFaceOf(f, l.style(l), st.Weight, int(l.runPx(st))), st)
+	return runFace(styledFaceOf(f, v, st.Weight, int(l.runPx(st))), st)
 }
 
 // runFace is f with a run's own letter spacing and OpenType features.
@@ -444,10 +447,11 @@ func (l *RichLabel) MaxWidthChars() int { return l.maxChars }
 // Arrange records the border box inside r, the margin box, and fits
 // the line to the content box's width.
 func (l *RichLabel) Arrange(r render.Rect) {
-	if l.epoch != faceEpoch.Load() {
+	v := l.style(l)
+	if l.px() != l.shapedPx || l.epoch != faceEpoch.Load() {
 		l.retext()
 	}
-	border, content := boxRects(boxOf(l.style(l), render.Insets{}), r)
+	border, content := boxRects(boxOf(v, render.Insets{}), r)
 	l.content = content
 	if l.wrap {
 		l.reflow(content.W)
@@ -730,10 +734,10 @@ func (l *RichLabel) Measure(axis Axis, forSize int) Sizes {
 	if s, ok := l.measureHit(axis, forSize); ok {
 		return s
 	}
+	v := l.style(l)
 	if l.px() != l.shapedPx || l.epoch != faceEpoch.Load() {
 		l.retext()
 	}
-	v := l.style(l)
 	return l.measureStore(axis, forSize, measureBox(v, boxOf(v, render.Insets{}), axis, forSize, l.measureText))
 }
 
@@ -818,6 +822,7 @@ func (l *RichLabel) widthCap() int {
 // CharsWithin is how many approximate character widths fit in px, the
 // max-width-chars that holds the label's natural width to px.
 func (l *RichLabel) CharsWithin(px int) int {
+	l.style(l)
 	if l.px() != l.shapedPx {
 		l.retext()
 	}
