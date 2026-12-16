@@ -302,20 +302,27 @@ func TestAIChatToolPolicyAppliesDenialsAndConfirmation(t *testing.T) {
 }
 
 type fakePolicyConfirmer struct {
-	allow  bool
-	err    error
-	calls  int
-	tool   string
-	action string
+	allow    bool
+	decision mcp.Decision
+	err      error
+	calls    int
+	tool     string
+	action   string
 }
 
-func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (bool, error) {
+func (f *fakePolicyConfirmer) Confirm(_ context.Context, tool, action string) (mcp.Decision, error) {
 	f.calls++
 	f.tool, f.action = tool, action
 	if f.err != nil {
-		return false, f.err
+		return mcp.DecisionDeny, f.err
 	}
-	return f.allow, nil
+	if f.decision != "" {
+		return f.decision, nil
+	}
+	if f.allow {
+		return mcp.DecisionAllowOnce, nil
+	}
+	return mcp.DecisionDeny, nil
 }
 
 func shortTempDir(t *testing.T) string {
@@ -487,8 +494,9 @@ func TestExternalChatBackendSpeaksTheLineProtocolWithToolDecisions(t *testing.T)
 func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 	dir := shortTempDir(t)
 	decisions := make(chan struct {
-		Allow  bool   `json:"allow"`
-		Reason string `json:"reason"`
+		Allow    bool   `json:"allow"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
 	}, 1)
 	done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
 		r := bufio.NewReader(conn)
@@ -500,8 +508,9 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 			"type": "tool_call", "id": "c1", "name": "mail.send", "arguments": map[string]any{"to": "a@b"},
 		})
 		var decision struct {
-			Allow  bool   `json:"allow"`
-			Reason string `json:"reason"`
+			Allow    bool   `json:"allow"`
+			Decision string `json:"decision"`
+			Reason   string `json:"reason"`
 		}
 		if !readExternalJSON(t, r, &decision) {
 			return
@@ -528,11 +537,79 @@ func TestExternalChatBackendDeniesAToolThroughThePolicy(t *testing.T) {
 	_ = sess.Close()
 	<-done
 	decision := <-decisions
-	if decision.Allow || !strings.Contains(decision.Reason, i18n.T("launcher-ai-tool-denied")) {
+	if decision.Allow || decision.Decision != string(mcp.DecisionDeny) || !strings.Contains(decision.Reason, i18n.T("launcher-ai-tool-denied")) {
 		t.Errorf("decision = %+v, want a denial naming the reason", decision)
 	}
 	if len(res.Steps) != 2 || res.Steps[1].Status != aiToolStatusFail || !strings.Contains(res.Steps[1].Content, i18n.T("launcher-ai-tool-denied")) {
 		t.Errorf("steps = %+v, want the denied tool step", res.Steps)
+	}
+}
+
+func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *testing.T) {
+	dir := shortTempDir(t)
+	decisions := make(chan struct {
+		ID       string `json:"id"`
+		Allow    bool   `json:"allow"`
+		Decision string `json:"decision"`
+	}, 2)
+	done, sock := startUnixBackend(t, dir, "agent.sock", func(conn net.Conn) {
+		r := bufio.NewReader(conn)
+		var req externalRequest
+		if !readExternalJSON(t, r, &req) {
+			return
+		}
+		for _, id := range []string{"c1", "c2"} {
+			writeExternalJSON(t, conn, map[string]any{
+				"type": "tool_call", "id": id, "name": "mail.send",
+				"arguments": map[string]any{"to": "a@b", "body": "secret body"},
+			})
+			var decision struct {
+				ID       string `json:"id"`
+				Allow    bool   `json:"allow"`
+				Decision string `json:"decision"`
+			}
+			if !readExternalJSON(t, r, &decision) {
+				return
+			}
+			decisions <- decision
+		}
+		writeExternalJSON(t, conn, map[string]any{"type": "done"})
+	})
+	backend, err := newExternalChatBackend(config.LauncherAIBackend{
+		Name: "agent", Kind: config.BackendSocket, Socket: sock,
+	}, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	confirmer := &fakePolicyConfirmer{decision: mcp.DecisionAllowChat}
+	audit := mcp.NewAuditLog()
+	root := &AIChatToolPolicy{Settings: mcp.DefaultSettings(), Confirmer: confirmer, Audit: audit}
+	sess, err := backend.Start(context.Background(), ChatStart{ChatID: "chat-1", Policy: root.ForChat("chat-1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.Send(context.Background(), ChatTurn{Prompt: "send twice"}, nil); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	_ = sess.Close()
+	<-done
+	if confirmer.calls != 1 {
+		t.Fatalf("confirmer calls = %d, want 1 for two calls in one chat", confirmer.calls)
+	}
+	for _, wantID := range []string{"c1", "c2"} {
+		decision := <-decisions
+		if decision.ID != wantID || !decision.Allow || decision.Decision != string(mcp.DecisionAllowChat) {
+			t.Errorf("decision = %+v, want %s allowed for chat", decision, wantID)
+		}
+	}
+	entries := audit.Entries()
+	if len(entries) != 2 {
+		t.Fatalf("audit entries = %+v, want 2", entries)
+	}
+	for _, entry := range entries {
+		if entry.ChatID != "chat-1" || entry.Decision != mcp.DecisionAllowChat || containsString(entry.Args, "secret body") {
+			t.Errorf("audit entry = %+v", entry)
+		}
 	}
 }
 

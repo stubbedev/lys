@@ -116,7 +116,7 @@ func (s *providerChatSession) toolRunner() (*aiToolRunner, error) {
 		return nil, errors.New("the provider session is closed")
 	}
 	if s.runner == nil {
-		s.runner = newAIToolRunner(s.ai.tools, s.ai.toolTimeout)
+		s.runner = newAIToolRunner(s.ai.tools, s.ai.toolTimeout, s.id)
 	}
 	return s.runner, nil
 }

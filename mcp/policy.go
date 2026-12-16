@@ -44,16 +44,27 @@ type AuditLog struct {
 	mu      sync.Mutex
 	entries []AuditEntry
 	now     func() time.Time
+	logger  Logger
 }
 
 func NewAuditLog() *AuditLog { return &AuditLog{now: time.Now} }
+
+// SetLogger makes Record also write each decision to logger. It is safe to
+// call before the log is shared with other goroutines.
+func (l *AuditLog) SetLogger(logger Logger) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.logger = logger
+	l.mu.Unlock()
+}
 
 func (l *AuditLog) Record(e AuditEntry) {
 	if l == nil {
 		return
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if e.Time.IsZero() {
 		if l.now != nil {
 			e.Time = l.now()
@@ -62,6 +73,11 @@ func (l *AuditLog) Record(e AuditEntry) {
 		}
 	}
 	l.entries = append(l.entries, e)
+	logger := l.logger
+	l.mu.Unlock()
+	if logger != nil {
+		logger.Logf("mcp decision chat=%q tool=%s decision=%s outcome=%s args=%s", e.ChatID, e.Tool, e.Decision, e.Outcome, e.Args)
+	}
 }
 
 func (l *AuditLog) Entries() []AuditEntry {
@@ -118,6 +134,36 @@ func (c *ChatPermissions) Forget(tool string) {
 	c.mu.Lock()
 	delete(c.allowed, tool)
 	c.mu.Unlock()
+}
+
+// ChatScopes keeps one ChatPermissions per chat id, shared across the
+// sessions of a running process.
+type ChatScopes struct {
+	mu    sync.Mutex
+	chats map[string]*ChatPermissions
+}
+
+func NewChatScopes() *ChatScopes {
+	return &ChatScopes{chats: map[string]*ChatPermissions{}}
+}
+
+// For returns the permissions of chatID, creating them on first use.
+// An empty chat id has no chat scope and returns nil.
+func (s *ChatScopes) For(chatID string) *ChatPermissions {
+	if s == nil || chatID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chats == nil {
+		s.chats = map[string]*ChatPermissions{}
+	}
+	c := s.chats[chatID]
+	if c == nil {
+		c = NewChatPermissions(chatID)
+		s.chats[chatID] = c
+	}
+	return c
 }
 
 type Policy struct {

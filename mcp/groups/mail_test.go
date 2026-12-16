@@ -123,10 +123,10 @@ type allowConfirmer struct {
 	act   string
 }
 
-func (a *allowConfirmer) Confirm(_ context.Context, _, action string) (bool, error) {
+func (a *allowConfirmer) Confirm(_ context.Context, _, action string) (mcp.Decision, error) {
 	a.calls++
 	a.act = action
-	return true, nil
+	return mcp.DecisionAllowOnce, nil
 }
 
 func TestMailEndToEndOverStdio(t *testing.T) {
@@ -138,7 +138,7 @@ func TestMailEndToEndOverStdio(t *testing.T) {
 	reg := mcp.NewRegistry([]mcp.Group{NewMailGroup(backend)}, settings, confirmed, nil)
 	settings.Mail.Accounts.Deny = []string{"private"}
 	settings.Mail.Folders.Deny = []string{"[Gmail]/Spam"}
-	policy := func() mcp.Policy {
+	policy := func(string) mcp.Policy {
 		return mcp.Policy{Settings: settings, Home: t.TempDir()}
 	}
 	srv := mcp.NewServer(reg, policy)

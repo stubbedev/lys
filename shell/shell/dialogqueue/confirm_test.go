@@ -20,6 +20,16 @@ func (h *fakeConfirmHost) Confirm(r ConfirmRequest) bool {
 	return h.yes.Load()
 }
 
+type fakeDeciderHost struct {
+	fakeConfirmHost
+	decision dbustest.Var[Decision]
+}
+
+func (h *fakeDeciderHost) Decide(r ConfirmRequest) Decision {
+	h.req.Store(r)
+	return h.decision.Load()
+}
+
 func TestConfirmRoundTrip(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeConfirmHost{}
@@ -77,6 +87,64 @@ func TestConfirmFailsWithoutTheServiceOrMethod(t *testing.T) {
 			t.Errorf("Confirm without the method err = %v, want UnknownMethod", err)
 		}
 	})
+}
+
+func TestConfirmDecisionRoundTrip(t *testing.T) {
+	bus := dbustest.Start(t)
+	host := &fakeDeciderHost{}
+	release, err := ServeConfirm(bus.Conn(t), host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	client := NewConfirmClient(bus.Conn(t))
+	req := ConfirmRequest{
+		Title: "Allow mail.send?", Body: "mail.send {}", GrantLabel: "Allow", DenyLabel: "Deny",
+		Tool: "mail.send", ChatID: "chat-1", AllowChatLabel: "Always for this chat",
+	}
+	for _, want := range []Decision{DecisionAllowOnce, DecisionAllowChat, DecisionDeny} {
+		host.decision.Store(want)
+		got, err := client.Decide(context.Background(), req)
+		if err != nil || got != want {
+			t.Errorf("Decide (want %v) = %v, %v", want, got, err)
+		}
+		if asked := host.req.Load(); asked != req {
+			t.Errorf("Decide asked %+v, want %+v", asked, req)
+		}
+	}
+}
+
+func TestConfirmDecisionLegacyHostOnlyAnswersOnceOrDeny(t *testing.T) {
+	bus := dbustest.Start(t)
+	host := &fakeConfirmHost{}
+	release, err := ServeConfirm(bus.Conn(t), host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	client := NewConfirmClient(bus.Conn(t))
+	for _, yes := range []bool{true, false} {
+		host.yes.Store(yes)
+		got, err := client.Decide(context.Background(), ConfirmRequest{Title: "Allow?"})
+		if err != nil {
+			t.Fatalf("Decide = %v", err)
+		}
+		want := DecisionDeny
+		if yes {
+			want = DecisionAllowOnce
+		}
+		if got != want {
+			t.Errorf("Decide (yes=%v) = %v, want %v", yes, got, want)
+		}
+	}
+	_, err = client.Decide(context.Background(), ConfirmRequest{Title: "Allow?", ChatID: "chat-1"})
+	if err == nil {
+		t.Fatal("a legacy host answered a per-chat decision instead of falling back")
+	}
+	de, ok := errors.AsType[dbus.Error](err)
+	if !ok || de.Name != "org.freedesktop.DBus.Error.UnknownMethod" {
+		t.Errorf("legacy chat Decide err = %v, want UnknownMethod", err)
+	}
 }
 
 type otherConfirm struct{}

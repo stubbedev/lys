@@ -59,12 +59,15 @@ func main() {
 	}
 	reg := mcp.NewRegistry(groupsList, settings, confirmer, logger{l})
 	home := os.Getenv("HOME")
+	chats := mcp.NewChatScopes()
+	audit := mcp.NewAuditLog()
+	audit.SetLogger(logger{l})
 	var mu sync.RWMutex
 	cur := settings
-	policy := func() mcp.Policy {
+	policy := func(chatID string) mcp.Policy {
 		mu.RLock()
 		defer mu.RUnlock()
-		return mcp.Policy{Settings: cur, Home: home}
+		return mcp.Policy{Settings: cur, Home: home, Chat: chats.For(chatID), Audit: audit}
 	}
 	srv := mcp.NewServer(reg, policy)
 	if paths := mcp.SettingsWatchPaths(os.Getenv); len(paths) > 0 {

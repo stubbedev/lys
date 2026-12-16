@@ -9,9 +9,16 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 )
 
+type auditLogger struct{}
+
+func (auditLogger) Logf(format string, args ...any) { log.Printf(format, args...) }
+
 func launcherAIPolicy(cfg config.MCPConfig, getenv func(string) string, confirmer mcp.Confirmer) *search.AIChatToolPolicy {
+	policy := &search.AIChatToolPolicy{Confirmer: confirmer, Audit: mcp.NewAuditLog()}
+	policy.Audit.SetLogger(auditLogger{})
 	if getenv == nil {
-		return &search.AIChatToolPolicy{Settings: mcpSettingsFromConfig(cfg), Confirmer: confirmer}
+		policy.Settings = mcpSettingsFromConfig(cfg)
+		return policy
 	}
 	settings, base, err := mcp.LoadSettings(getenv)
 	if err != nil {
@@ -20,7 +27,8 @@ func launcherAIPolicy(cfg config.MCPConfig, getenv func(string) string, confirme
 	} else if base == "" {
 		settings = mcpSettingsFromConfig(cfg)
 	}
-	return &search.AIChatToolPolicy{Settings: settings, Confirmer: confirmer}
+	policy.Settings = settings
+	return policy
 }
 
 func mcpSettingsFromConfig(c config.MCPConfig) mcp.Settings {

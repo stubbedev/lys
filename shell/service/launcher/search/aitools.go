@@ -34,17 +34,18 @@ type aiConverseResult struct {
 type aiToolRunner struct {
 	tools   AITools
 	timeout time.Duration
+	chatID  string
 
 	mu      sync.Mutex
 	session AIToolSession
 	closed  bool
 }
 
-func newAIToolRunner(tools AITools, timeout time.Duration) *aiToolRunner {
+func newAIToolRunner(tools AITools, timeout time.Duration, chatID string) *aiToolRunner {
 	if timeout <= 0 {
 		timeout = aiToolTimeout
 	}
-	return &aiToolRunner{tools: tools, timeout: timeout}
+	return &aiToolRunner{tools: tools, timeout: timeout, chatID: chatID}
 }
 
 func (r *aiToolRunner) ensure(ctx context.Context) (AIToolSession, string) {
@@ -71,7 +72,7 @@ func (r *aiToolRunner) ensure(ctx context.Context) (AIToolSession, string) {
 	} else {
 		r.mu.Unlock()
 	}
-	sess, err := r.tools.Open(ctx)
+	sess, err := r.tools.Open(WithAIChatID(ctx, r.chatID))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ""

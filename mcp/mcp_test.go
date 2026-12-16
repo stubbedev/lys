@@ -10,21 +10,28 @@ import (
 )
 
 type fakeConfirmer struct {
-	allow bool
-	err   error
-	calls int
-	tool  string
-	act   string
+	allow    bool
+	decision Decision
+	err      error
+	calls    int
+	tool     string
+	act      string
 }
 
-func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (bool, error) {
+func (f *fakeConfirmer) Confirm(ctx context.Context, tool, action string) (Decision, error) {
 	f.calls++
 	f.tool, f.act = tool, action
 	if errors.Is(f.err, context.DeadlineExceeded) {
 		<-ctx.Done()
-		return false, ctx.Err()
+		return DecisionDeny, ctx.Err()
 	}
-	return f.allow, f.err
+	if f.decision != "" {
+		return f.decision, f.err
+	}
+	if f.allow {
+		return DecisionAllowOnce, f.err
+	}
+	return DecisionDeny, f.err
 }
 
 func TestDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {

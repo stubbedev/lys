@@ -397,15 +397,15 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				toolSteps[ev.ID] = idx
 				status := aiToolStatusRun
 				content := ""
-				allow := true
-				if err := s.meta.Policy.Authorize(sendCtx, ev.Name, args); err != nil {
-					allow = false
+				decision, err := s.meta.Policy.Decide(sendCtx, ev.Name, args)
+				allow := err == nil
+				if !allow {
 					status = aiToolStatusFail
 					content = toolErrorDisplay(ev.Name, err)
 				}
 				steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: ev.ID, Name: ev.Name, Status: status, Content: content})
 				publishSteps()
-				if err := conn.writeJSON(map[string]any{"type": "tool_decision", "id": ev.ID, "allow": allow, "reason": content}); err != nil {
+				if err := conn.writeJSON(map[string]any{"type": "tool_decision", "id": ev.ID, "allow": allow, "decision": string(decision), "reason": content}); err != nil {
 					s.dropConn(conn)
 					return ChatResult{}, err
 				}

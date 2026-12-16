@@ -8,12 +8,16 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/mcp"
 )
 
 type policyTestConfirmer struct{ allow bool }
 
-func (c policyTestConfirmer) Confirm(context.Context, string, string) (bool, error) {
-	return c.allow, nil
+func (c policyTestConfirmer) Confirm(context.Context, string, string) (mcp.Decision, error) {
+	if c.allow {
+		return mcp.DecisionAllowOnce, nil
+	}
+	return mcp.DecisionDeny, nil
 }
 
 func TestLauncherAIPolicyFallsBackToTheShellConfigWithoutAnMCPFile(t *testing.T) {

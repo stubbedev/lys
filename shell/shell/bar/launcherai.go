@@ -47,6 +47,7 @@ func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
 		return nil, err
 	}
 	s := &launcherAIToolSession{cmd: cmd, stdin: stdin, client: mcp.NewClient(stdout, stdin), done: make(chan struct{})}
+	s.client.SetChatID(search.AIChatIDFromContext(ctx))
 	s.client.OnNotification(s.onNotification)
 	go func() {
 		s.mu.Lock()

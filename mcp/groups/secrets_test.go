@@ -88,10 +88,13 @@ type recordingConfirmer struct {
 	act   string
 }
 
-func (c *recordingConfirmer) Confirm(_ context.Context, _, action string) (bool, error) {
+func (c *recordingConfirmer) Confirm(_ context.Context, _, action string) (mcp.Decision, error) {
 	c.calls++
 	c.act = action
-	return c.allow, nil
+	if c.allow {
+		return mcp.DecisionAllowOnce, nil
+	}
+	return mcp.DecisionDeny, nil
 }
 
 func secretsFixture() (*fakeSecrets, *fakeVault) {

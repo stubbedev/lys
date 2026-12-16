@@ -20,43 +20,98 @@ func NewDBusConfirmer(conn *dbus.Conn) *DBusConfirmer {
 	return &DBusConfirmer{conn: conn}
 }
 
-func (c *DBusConfirmer) Confirm(ctx context.Context, tool, action string) (bool, error) {
+func (c *DBusConfirmer) Confirm(ctx context.Context, tool, action string) (Decision, error) {
 	if c.conn == nil {
-		return false, errors.New("no session bus")
+		return DecisionDeny, errors.New("no session bus")
 	}
+	chatID := PolicyOf(ctx).Chat.ChatID()
 	req := dialogqueue.ConfirmRequest{
-		Title:      "Allow " + tool + "?",
-		Body:       action,
-		GrantLabel: "Allow",
-		DenyLabel:  "Deny",
+		Title:          "Allow " + tool + "?",
+		Body:           action,
+		GrantLabel:     "Allow",
+		DenyLabel:      "Deny",
+		Tool:           tool,
+		ChatID:         chatID,
+		AllowChatLabel: "Always for this chat",
 	}
-	ok, err := dialogqueue.NewConfirmClient(c.conn).Confirm(ctx, req)
+	client := dialogqueue.NewConfirmClient(c.conn)
+	if chatID != "" {
+		decision, err := client.Decide(ctx, req)
+		if err == nil {
+			return decisionFromDialogQueue(decision), nil
+		}
+		if !isUnowned(err) {
+			return DecisionDeny, err
+		}
+		return c.portalAccess(ctx, tool, action, req, true)
+	}
+	ok, err := client.Confirm(ctx, req)
 	if err == nil {
-		return ok, nil
+		if ok {
+			return DecisionAllowOnce, nil
+		}
+		return DecisionDeny, nil
 	}
 	if !isUnowned(err) {
-		return false, err
+		return DecisionDeny, err
 	}
+	return c.portalAccess(ctx, tool, action, req, false)
+}
+
+func decisionFromDialogQueue(d dialogqueue.Decision) Decision {
+	switch d {
+	case dialogqueue.DecisionAllowChat:
+		return DecisionAllowChat
+	case dialogqueue.DecisionAllowOnce:
+		return DecisionAllowOnce
+	default:
+		return DecisionDeny
+	}
+}
+
+func (c *DBusConfirmer) portalAccess(ctx context.Context, tool, action string, req dialogqueue.ConfirmRequest, chatScoped bool) (Decision, error) {
 	n := c.seq.Add(1)
 	caller := portaldialogs.Caller{
 		Handle: fmt.Sprintf("/dev/stubbe/lys/mcp/confirm/%d", n),
 		AppID:  "dev.stubbe.lys.mcp",
 		Modal:  true,
 	}
-	granted, _, aerr := portaldialogs.NewClient(c.conn).Access(ctx, caller, portaldialogs.AccessRequest{
+	access := portaldialogs.AccessRequest{
 		Title:      req.Title,
 		Subtitle:   tool,
 		Body:       action,
 		GrantLabel: req.GrantLabel,
 		DenyLabel:  req.DenyLabel,
-	})
+	}
+	if chatScoped {
+		access.Choices = []portaldialogs.Choice{{
+			ID:    "decision",
+			Label: "Permission",
+			Options: []portaldialogs.Option{
+				{ID: string(DecisionAllowOnce), Label: "Allow once"},
+				{ID: string(DecisionAllowChat), Label: "Always for this chat"},
+			},
+			Initial: string(DecisionAllowOnce),
+		}}
+	}
+	granted, picked, aerr := portaldialogs.NewClient(c.conn).Access(ctx, caller, access)
 	if aerr != nil {
 		if isUnowned(aerr) {
-			return false, errors.New("no shell dialog")
+			return DecisionDeny, errors.New("no shell dialog")
 		}
-		return false, aerr
+		return DecisionDeny, aerr
 	}
-	return granted, nil
+	if !granted {
+		return DecisionDeny, nil
+	}
+	if chatScoped {
+		for _, selection := range picked {
+			if selection.ID == "decision" && selection.Value == string(DecisionAllowChat) {
+				return DecisionAllowChat, nil
+			}
+		}
+	}
+	return DecisionAllowOnce, nil
 }
 
 func isUnowned(err error) bool {

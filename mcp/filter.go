@@ -11,7 +11,7 @@ import (
 )
 
 type Confirmer interface {
-	Confirm(ctx context.Context, tool, action string) (bool, error)
+	Confirm(ctx context.Context, tool, action string) (Decision, error)
 }
 
 type Logger interface {
@@ -161,35 +161,49 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 		return Result{}, OutcomeError, err
 	}
 	policy := PolicyOf(ctx)
+	ctx = WithPolicy(ctx, policy)
 	if err := checkScopes(policy, t, args); err != nil {
+		policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
 		r.logCall(tool, args, OutcomeDenied, err)
 		return Result{}, OutcomeDenied, err
 	}
 	if settings.NeedsConfirm(tool) {
-		action := buildAction(t, args)
-		if confirmer == nil {
-			err := errors.New("confirmation unavailable: no shell dialog")
-			r.logCall(tool, args, OutcomeDenied, err)
-			return Result{}, OutcomeDenied, err
-		}
-		ok, err := confirmer.Confirm(ctx, tool, action)
-		if err != nil {
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				err = fmt.Errorf("confirmation timed out: %w", err)
-				r.logCall(tool, args, OutcomeTimeout, err)
-				return Result{}, OutcomeTimeout, err
+		if policy.ChatAllowed(tool) {
+			policy.AuditDecision(tool, DecisionAllowChat, OutcomeOK, args)
+		} else {
+			action := buildAction(t, args)
+			if confirmer == nil {
+				err := errors.New("confirmation unavailable: no shell dialog")
+				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+				r.logCall(tool, args, OutcomeDenied, err)
+				return Result{}, OutcomeDenied, err
 			}
-			err = fmt.Errorf("confirmation unavailable: %w", err)
-			r.logCall(tool, args, OutcomeDenied, err)
-			return Result{}, OutcomeDenied, err
+			decision, err := confirmer.Confirm(ctx, tool, action)
+			if err != nil {
+				if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					err = fmt.Errorf("confirmation timed out: %w", err)
+					policy.AuditDecision(tool, DecisionDeny, OutcomeTimeout, args)
+					r.logCall(tool, args, OutcomeTimeout, err)
+					return Result{}, OutcomeTimeout, err
+				}
+				err = fmt.Errorf("confirmation unavailable: %w", err)
+				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
+				r.logCall(tool, args, OutcomeDenied, err)
+				return Result{}, OutcomeDenied, err
+			}
+			if err := policy.RecordDecision(tool, decision, args); err != nil {
+				r.logCall(tool, args, OutcomeDenied, err)
+				return Result{}, OutcomeDenied, err
+			}
+			if decision == DecisionDeny {
+				err := errors.New("denied by user")
+				r.logCall(tool, args, OutcomeDenied, err)
+				return Result{}, OutcomeDenied, err
+			}
 		}
-		if !ok {
-			err := errors.New("denied by user")
-			r.logCall(tool, args, OutcomeDenied, err)
-			return Result{}, OutcomeDenied, err
-		}
+	} else {
+		policy.AuditDecision(tool, DecisionAllowOnce, OutcomeOK, args)
 	}
-	ctx = WithPolicy(ctx, policy)
 	res, err := t.Call(ctx, args)
 	if err != nil {
 		r.logCall(tool, args, OutcomeError, err)

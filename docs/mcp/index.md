@@ -46,15 +46,20 @@ tools read-only. Edits are written as runtime overrides; a running
 
 ## Per-chat permissions
 
-`mcp.Policy` carries `Chat` and `Audit` for chat sessions. A confirmation
-answers `DecisionAllowOnce`, `DecisionAllowChat` or `DecisionDeny`;
-Allow for this chat is remembered by `ChatPermissions`, while Allow once is
-not. The global deny lists in `Settings` remain a hard floor: neither Allow
-once nor Allow for this chat can grant a globally denied tool or group, and
-`GrantForChat`/`RecordDecision` refuse it with `ErrPolicyDenied`. Every
-decision is appended to the audit log with the tool, chat, decision and
-outcome; arguments pass through `RedactArgs`, so secrets and mail bodies are
-never recorded.
+`mcp.Policy` carries `Chat` and `Audit` for chat sessions. A `tools/call`
+request may name its chat (`chat`); a running `lys-mcp` keeps one
+`ChatPermissions` per chat id and passes it to the registry and confirmation
+dialog. A confirmation answers `DecisionAllowOnce`, `DecisionAllowChat` or
+`DecisionDeny`; Allow for this chat is remembered by `ChatPermissions`, while
+Allow once is not. The shell dialog offers Allow once, Always for this chat
+and Deny (through `DialogQueue1.Decide` when the host supports it, else
+`PortalDialogs1.Access` choices). The global deny lists in `Settings` remain
+a hard floor: neither Allow once nor Allow for this chat can grant a globally
+denied tool or group, and `GrantForChat`/`RecordDecision` refuse it with
+`ErrPolicyDenied`; a live reload that adds a deny also removes a previously
+chat-granted tool. Every decision is appended to the audit log and logged
+with the tool, chat, decision and outcome; arguments pass through
+`RedactArgs`, so secrets and mail bodies are never recorded.
 
 ## Tools
 

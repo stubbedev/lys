@@ -34,6 +34,7 @@ type Client struct {
 	next    int64
 	pending map[int64]chan clientReply
 	notify  func(string)
+	chatID  string
 	done    chan struct{}
 	readErr error
 }
@@ -52,6 +53,14 @@ func NewClient(r io.Reader, w io.Writer) *Client {
 func (c *Client) OnNotification(fn func(method string)) {
 	c.mu.Lock()
 	c.notify = fn
+	c.mu.Unlock()
+}
+
+// SetChatID names the chat whose per-chat permissions apply to this
+// client's tool calls.
+func (c *Client) SetChatID(chatID string) {
+	c.mu.Lock()
+	c.chatID = chatID
 	c.mu.Unlock()
 }
 
@@ -278,7 +287,14 @@ func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	raw, err := c.request(ctx, "tools/call", map[string]any{"name": name, "arguments": args})
+	c.mu.Lock()
+	chatID := c.chatID
+	c.mu.Unlock()
+	params := map[string]any{"name": name, "arguments": args}
+	if chatID != "" {
+		params["chat"] = chatID
+	}
+	raw, err := c.request(ctx, "tools/call", params)
 	if err != nil {
 		return "", OutcomeError, err
 	}

@@ -31,12 +31,14 @@ type rpcError struct {
 
 type Server struct {
 	reg    *Registry
-	policy func() Policy
+	policy func(chatID string) Policy
 	out    io.Writer
 	mu     sync.Mutex
 }
 
-func NewServer(reg *Registry, policy func() Policy) *Server {
+// NewServer serves reg; policy returns the policy for the chat named by a
+// tools/call request, or the server-wide policy when chatID is empty.
+func NewServer(reg *Registry, policy func(chatID string) Policy) *Server {
 	return &Server{reg: reg, policy: policy}
 }
 
@@ -130,6 +132,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		var p struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
+			Chat      string          `json:"chat,omitempty"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return nil, &rpcError{Code: -32602, Message: "invalid params"}
@@ -137,7 +140,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		if len(p.Arguments) == 0 {
 			p.Arguments = json.RawMessage("{}")
 		}
-		callCtx := WithPolicy(ctx, s.policy())
+		callCtx := WithPolicy(ctx, s.policy(p.Chat))
 		res, outcome, err := s.reg.Call(callCtx, p.Name, p.Arguments)
 		if err != nil {
 			return map[string]any{
@@ -148,7 +151,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		}
 		return toolResult(res), nil
 	case "resources/list":
-		resources := s.reg.Resources(ctx, s.policy())
+		resources := s.reg.Resources(ctx, s.policy(""))
 		list := make([]map[string]any, 0, len(resources))
 		for _, r := range resources {
 			item := map[string]any{"uri": r.URI, "name": r.Name}
@@ -165,7 +168,7 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.URI == "" {
 			return nil, &rpcError{Code: -32602, Message: "invalid params"}
 		}
-		callCtx := WithPolicy(ctx, s.policy())
+		callCtx := WithPolicy(ctx, s.policy(""))
 		res, _, err := s.reg.ReadResource(callCtx, p.URI)
 		if err != nil {
 			return nil, &rpcError{Code: -32002, Message: err.Error()}
