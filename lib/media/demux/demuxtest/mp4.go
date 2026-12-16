@@ -29,13 +29,16 @@ type Track struct {
 	Flags     uint32
 	Matrix    [9]uint32
 	Edits     []Edit
+	// Keyframes marks the packets a decoder can start at; nil marks
+	// every packet a keyframe.
+	Keyframes []bool
 }
 
 // MOVTracks is a QuickTime file of tracks.
 func MOVTracks(tracks ...Track) []byte {
 	trs := make([]mp4Track, len(tracks))
 	for i, t := range tracks {
-		trs[i] = mp4Track{handler: t.Handler, entry: t.Entry, timescale: t.Timescale, durations: t.Durations, packets: t.Packets, flags: t.Flags, matrix: t.Matrix, edits: t.Edits}
+		trs[i] = mp4Track{handler: t.Handler, entry: t.Entry, timescale: t.Timescale, durations: t.Durations, packets: t.Packets, flags: t.Flags, matrix: t.Matrix, edits: t.Edits, keyframes: t.Keyframes}
 	}
 	return mp4File("qt  ", trs, nil)
 }
@@ -52,6 +55,7 @@ type mp4Track struct {
 	flags     uint32
 	matrix    [9]uint32
 	edits     []Edit
+	keyframes []bool
 }
 
 // mp4File is an ISO BMFF file of brand holding tracks, each track's
@@ -140,13 +144,25 @@ func (t mp4Track) trak(id uint32, offset int) ([]byte, time.Duration) {
 	}
 	hdlr := fullBox("hdlr", make([]byte, 4), []byte(t.handler), make([]byte, 13))
 	n := intconv.Must[uint32](len(t.packets))
-	stbl := box("stbl", bytes.Join([][]byte{
+	tables := [][]byte{
 		fullBox("stsd", []byte{0, 0, 0, 1}, t.entry),
 		fullBox("stts", binary.BigEndian.AppendUint32(nil, runs), stts),
 		fullBox("stsc", []byte{0, 0, 0, 1, 0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, n), []byte{0, 0, 0, 1}),
 		fullBox("stsz", sampleSizes(t.packets)),
 		fullBox("stco", []byte{0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](offset))),
-	}, nil))
+	}
+	if t.keyframes != nil {
+		var stss []byte
+		count := uint32(0)
+		for i, k := range t.keyframes {
+			if k {
+				stss = binary.BigEndian.AppendUint32(stss, uint32(i+1))
+				count++
+			}
+		}
+		tables = append(tables, fullBox("stss", binary.BigEndian.AppendUint32(nil, count), stss))
+	}
+	stbl := box("stbl", bytes.Join(tables, nil))
 	mdia := box("mdia", bytes.Join([][]byte{mdhd, hdlr, box("minf", stbl)}, nil))
 	return box("trak", bytes.Join([][]byte{tkhd, edts, mdia}, nil)), time.Duration(total) * time.Second / time.Duration(t.timescale)
 }

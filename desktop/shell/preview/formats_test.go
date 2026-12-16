@@ -686,7 +686,7 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	for _, codec := range []string{"mp4v", "dvc ", "dvcp", "dv5n", "dv5p", "h263", "s263"} {
+	for _, codec := range []string{"dvc ", "dvcp", "dv5n", "dv5p"} {
 		logged.Reset()
 		clip := demuxtest.MOV(demuxtest.Video{Codec: codec, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		showIn(t, h, v, "clip.mov", clip)
@@ -701,25 +701,27 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 	v.Close()
 }
 
-// A QuickTime sound file in a codec lys cannot decode says so.
-func TestAQuickTimeUnsupportedSoundCodecSaysWhy(t *testing.T) {
+// A QuickTime sound file in AC-3 or E-AC-3 plays through the defined
+// silent fallback: the stream opens with a silent audio track and the
+// reason is logged naming the codec.
+func TestQuickTimeAC3AndEAC3PlaySilentFallback(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	for _, codec := range []string{"ac-3", "ec-3", "samr"} {
+	for _, codec := range []string{"ac-3", "ec-3"} {
 		logged.Reset()
 		clip := demuxtest.MOVAudio(demuxtest.Audio{Entry: codec, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
-		showIn(t, h, v, "clip.mov", clip)
-		if v.Renderer() != Failed || v.shown.failure != Unsupported || v.message.Text() != message(Unsupported) {
-			t.Errorf("%s shows as %v (%v) saying %q, want %q", codec, v.Renderer(), v.shown.failure, v.message.Text(), message(Unsupported))
+		showIn(t, h, v, codec+".mov", clip)
+		if v.Renderer() != Video || v.Stream() == nil || !v.Stream().HasAudio() {
+			t.Errorf("%s shows as %v with stream %v, want playable video with silent sound", codec, v.Renderer(), v.Stream())
 		}
-		if !strings.Contains(logged.String(), codec) {
-			t.Errorf("%s failure %q does not name the codec", codec, logged.String())
+		if !strings.Contains(logged.String(), "plays without sound") || !strings.Contains(logged.String(), codec) {
+			t.Errorf("%s fallback log says %q, want why it is silent", codec, logged.String())
 		}
+		v.Close()
 	}
-	v.Close()
 }
 
 // soundFile is a file of the media fixtures' tone, coded as coding in

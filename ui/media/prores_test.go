@@ -231,7 +231,7 @@ func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
 	sound := demuxtest.Packets{Cookie: alactest.Cookie(s), Rate: 8000, Channels: 1, FramesPerPacket: 1024, Frames: 960, Packets: [][]byte{packet}}
 	v := demuxtest.Video{Codec: "apcn", Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
 	unknown := demuxtest.MOV(v, sound)
-	copy(unknown[bytes.Index(unknown, []byte("alac")):], "samr")
+	copy(unknown[bytes.Index(unknown, []byte("alac")):], "zzzz")
 	jpegs := [][]byte{proresClipJPEG(t), proresClipJPEG(t)}
 	nine := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 9, Samples: make([]float64, 9*800)}
 	avi := demuxtest.AVI(demuxtest.Video{Codec: "MJPG", Width: 48, Height: 32, Frames: jpegs, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{Sound: nine})
@@ -240,7 +240,7 @@ func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
 		data []byte
 		why  func(error) bool
 	}{
-		"a codec with no decoder": {unknown, func(err error) bool { return errors.As(err, &unsupported) && unsupported.Codec == "samr" }},
+		"a codec with no decoder": {unknown, func(err error) bool { return errors.As(err, &unsupported) && unsupported.Codec == "zzzz" }},
 		"a decoder that does not open": {avi, func(err error) bool {
 			return err != nil && strings.Contains(err.Error(), "no speaker layout for 9 channels")
 		}},

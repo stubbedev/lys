@@ -3018,6 +3018,7 @@
       "lib/iwa/iwatest",
       "lib/logtest",
       "lib/media/alac/alactest",
+      "lib/media/amrnb",
       "lib/media/demux/demuxtest",
       "lib/media/lpcm",
       "lib/media/prores",
@@ -5525,6 +5526,14 @@
       "math/bits"
     ]
   },
+  "lib/media/amrnb": {
+    "external": [
+      "bufio",
+      "bytes",
+      "errors",
+      "io"
+    ]
+  },
   "lib/media/demux": {
     "imports": [
       "lib/intconv",
@@ -5793,6 +5802,19 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "lib/media/mpeg4": {
+    "external": [
+      "bytes",
+      "container/heap",
+      "encoding/binary",
+      "errors",
+      "io",
+      "math/bits",
+      "strconv",
+      "strings",
+      "time"
     ]
   },
   "lib/media/mux": {
@@ -14351,6 +14373,7 @@
       "cmp",
       "context",
       "crypto/md5",
+      "crypto/rand",
       "crypto/sha1",
       "crypto/sha256",
       "crypto/sha512",
@@ -18642,11 +18665,13 @@
       "lib/intconv",
       "lib/media/aac",
       "lib/media/alac",
+      "lib/media/amrnb",
       "lib/media/demux",
       "lib/media/flac",
       "lib/media/lpcm",
       "lib/media/mjpeg",
       "lib/media/mp3",
+      "lib/media/mpeg4",
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/vorbis",
@@ -18660,6 +18685,7 @@
     "external": [
       "bufio",
       "bytes",
+      "container/heap",
       "context",
       "encoding/binary",
       "errors",

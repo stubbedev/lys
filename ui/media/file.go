@@ -13,7 +13,7 @@ import (
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
-var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.ALAC, demux.PCM}
+var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.ALAC, demux.PCM, demux.AMR, demux.AC3, demux.EAC3}
 
 // y4mMagic opens a YUV4MPEG2 stream.
 const y4mMagic = "YUV4MPEG2 "
@@ -23,8 +23,8 @@ const y4mMagic = "YUV4MPEG2 "
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF, CAF
 // or AVI. Its first video track decodes on the GPU of the Video showing
 // it (a TextureSource), but for the codecs no GPU decodes, Apple ProRes,
-// Motion JPEG and QuickTime's PNG, Animation and uncompressed video,
-// which decode in Go to RGBA (a FrameSource and Seeker), and its first
+// Motion JPEG, MPEG-4 Part 2, H.263 and QuickTime's PNG, Animation and
+// uncompressed video, which decode in Go to RGBA (a FrameSource and Seeker), and its first
 // sound track in AAC-LC, Opus, Vorbis, FLAC, MP3,
 // Apple Lossless or uncompressed PCM, μ-law or A-law decodes in Go, so
 // the source is Audible when the file's sound plays. A file of sound
@@ -32,8 +32,11 @@ const y4mMagic = "YUV4MPEG2 "
 // when it embeds none, its Info carrying the tags it names; one whose
 // sound is all in other codecs is a demux.UnsupportedCodecError. A video
 // whose sound does not decode plays without it, Info.SoundError saying
-// why. A video codec no decoder reads fails as a demux.UnsupportedCodecError
-// naming the codec. A file with neither video nor sound, or with a cover that does
+// why. AC-3 and E-AC-3 sound has no decoder in this tree and take the
+// defined silent fallback instead: the track still plays in time with
+// zero PCM, and Info.SoundError names the codec. A video codec no
+// decoder reads fails as a demux.UnsupportedCodecError naming the
+// codec. A file with neither video nor sound, or with a cover that does
 // not decode, is an error too; a video codec the device does not decode
 // fails when the Video first shows the stream. Seeking lands on the
 // keyframe before the target and decodes from there.
@@ -136,6 +139,10 @@ func newFile(path string, f *demux.File) (Source, error) {
 		MatrixCoefficients: video.MatrixCoefficients, FullRange: video.FullRange,
 	}
 	codec, cpu := cpuCodecOf(video.Codec)
+	mpeg4 := video.Codec == demux.MPEG4 || video.Codec == demux.H263
+	if mpeg4 {
+		codec, cpu = mpeg4Codec, true
+	}
 	if cpu {
 		w, h, err := displaySize(video.Width, video.Height, video.Rotation, video.AspectX, video.AspectY)
 		if err != nil {
@@ -153,9 +160,23 @@ func newFile(path string, f *demux.File) (Source, error) {
 			if err := audio.Close(); err != nil {
 				return nil, fmt.Errorf("media: close the sound of %s: %w", path, err)
 			}
+		} else if snd.fallback != nil {
+			soundErr = snd.fallback
 		}
 	}
 	info.SoundError = soundErr
+	if mpeg4 {
+		src, err := newMPEG4File(path, f, video, info)
+		switch {
+		case err != nil && snd != nil:
+			return nil, errors.Join(err, snd.close())
+		case err != nil:
+			return nil, err
+		case snd == nil:
+			return Frames(src), nil
+		}
+		return Frames(&audibleMPEG4{mpeg4File: src, sound: snd}), nil
+	}
 	if cpu {
 		src, err := newCPUFile(path, f, video, info, codec)
 		switch {

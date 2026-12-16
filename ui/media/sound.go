@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/media/aac"
 	"github.com/stubbedev/lys/lib/media/alac"
+	"github.com/stubbedev/lys/lib/media/amrnb"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/flac"
 	"github.com/stubbedev/lys/lib/media/lpcm"
@@ -48,12 +49,15 @@ type soundCodec struct {
 	// preRoll is how far before a seek target decoding starts to
 	// converge, beyond what the container says.
 	preRoll time.Duration
+	// fallback says why a codec with no decoder plays silence.
+	fallback error
 }
 
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3, ALAC or PCM track.
+// FLAC, MP3, ALAC, PCM or AMR-NB track, and the defined silent
+// fallback of an AC-3 or E-AC-3 track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -129,6 +133,14 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		}
 		layout, err := speakerLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
+	case demux.AMR:
+		d, err := newAMRDecoder()
+		if err != nil {
+			return soundCodec{}, err
+		}
+		return soundCodec{codec: d, format: AudioFormat{Rate: amrnb.SampleRate, Layout: waveLayouts[1]}}, nil
+	case demux.AC3, demux.EAC3:
+		return silentSoundCodec(track)
 	}
 	return soundCodec{}, errNoSoundDecoder
 }
@@ -269,14 +281,15 @@ func auxLayout(n int) native.ChannelMap {
 // own, which every PCM reader OpenAudio returns shares, the newest
 // one reading and the ones before it closed.
 type sound struct {
-	path    string
-	track   demux.Track
-	codec   soundCodec
-	mu      sync.Mutex
-	file    *demux.File
-	samples []int16
-	reader  *pcmReader
-	closed  bool
+	path     string
+	track    demux.Track
+	codec    soundCodec
+	fallback error
+	mu       sync.Mutex
+	file     *demux.File
+	samples  []int16
+	reader   *pcmReader
+	closed   bool
 }
 
 // openSound decodes track of the file at path, read through file,
@@ -289,7 +302,7 @@ func openSound(path string, file *demux.File, track demux.Track) (*sound, error)
 	if err := file.Select(track.Index); err != nil {
 		return nil, fmt.Errorf("media: %w", err)
 	}
-	return &sound{path: path, track: track, codec: codec, file: file}, nil
+	return &sound{path: path, track: track, codec: codec, fallback: codec.fallback, file: file}, nil
 }
 
 // AudioFormat is the layout of the PCM the sound decodes to.

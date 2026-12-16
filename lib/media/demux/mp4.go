@@ -37,6 +37,21 @@ type mp4Defaults struct {
 	dur, size, flags uint32
 }
 
+// mp4Edit is one entry of a track's edit list (ISO/IEC 14496-12
+// 8.6.6): a media segment, or an empty edit that leaves a gap in the
+// presentation timeline.
+type mp4Edit struct {
+	// presStart and dur are the entry's position and length in the
+	// presentation timeline.
+	presStart time.Duration
+	dur       time.Duration
+	// mediaStart and mediaDur are the segment's first media tick and
+	// its length in media ticks; -1 for an unbounded segment.
+	mediaStart int64
+	mediaDur   int64
+	empty      bool
+}
+
 type mp4Track struct {
 	info      Track
 	id        uint32
@@ -45,6 +60,7 @@ type mp4Track struct {
 	// timestamp, and delay its leading empty edit.
 	shift   int64
 	delay   time.Duration
+	edits   []mp4Edit
 	enabled bool
 	trex    mp4Defaults
 	samples []mp4Sample
@@ -54,7 +70,32 @@ type mp4Track struct {
 }
 
 func (t *mp4Track) time(ticks int64) time.Duration {
-	return ticksToTime(ticks-t.shift, t.timescale) + t.delay
+	if len(t.edits) == 0 {
+		return ticksToTime(ticks-t.shift, t.timescale) + t.delay
+	}
+	var first, last *mp4Edit
+	for i := range t.edits {
+		e := &t.edits[i]
+		if e.empty {
+			continue
+		}
+		if first == nil {
+			first = e
+		}
+		last = e
+		if ticks >= e.mediaStart && (e.mediaDur < 0 || ticks < e.mediaStart+e.mediaDur) {
+			return e.presStart + ticksToTime(ticks-e.mediaStart, t.timescale)
+		}
+	}
+	if first == nil {
+		return t.delay
+	}
+	if ticks < first.mediaStart {
+		// Encoder priming before the first edit's media time keeps its
+		// negative presentation time, as CodecDelay states it.
+		return first.presStart + ticksToTime(ticks-first.mediaStart, t.timescale)
+	}
+	return last.presStart + ticksToTime(ticks-last.mediaStart, t.timescale)
 }
 
 type mp4File struct {
@@ -174,6 +215,9 @@ func openMP4(src *source) (*mp4File, error) {
 		if err := m.parseMoof(f.off, f.b); err != nil {
 			return nil, fmt.Errorf("moof at offset %d: %w", f.off, err)
 		}
+	}
+	for _, t := range m.trs {
+		t.applyEditList()
 	}
 	enabled := make([]*mp4Track, 0, len(m.trs))
 	for _, t := range m.trs {
@@ -333,6 +377,7 @@ func parseTrak(trak []byte, movieScale uint64) (*mp4Track, error) {
 	if t.timescale == 0 {
 		return nil, fmt.Errorf("no mdhd: %w", ErrMalformed)
 	}
+	t.prepareEdits()
 	t.info.CodecDelay = ticksToTime(t.shift, t.timescale)
 	return t, nil
 }
@@ -352,7 +397,8 @@ func (t *mp4Track) parseEditList(elst []byte, movieScale uint64) error {
 	if uint64(n)*uint64(entry) > uint64(len(f.b)) {
 		return fmt.Errorf("elst of %d entries in %d bytes: %w", n, len(f.b), ErrMalformed)
 	}
-	var empty int64
+	var pres time.Duration
+	mediaSeen := false
 	for range n {
 		var dur uint64
 		var media int64
@@ -362,15 +408,107 @@ func (t *mp4Track) parseEditList(elst []byte, movieScale uint64) error {
 			dur, media = uint64(f.u32()), int64(intconv.Int32Bits(f.u32()))
 		}
 		f.skip(4)
-		if media == -1 {
-			empty += intconv.Clamp[int64](dur)
+		if dur > math.MaxInt64 {
+			return fmt.Errorf("elst entry duration %d: %w", dur, ErrMalformed)
+		}
+		if media < -1 {
+			return fmt.Errorf("elst entry media time %d: %w", media, ErrMalformed)
+		}
+		d := ticksToTime(intconv.Clamp[int64](dur), movieScale)
+		if d > math.MaxInt64-pres {
+			return fmt.Errorf("elst entries past %v: %w", pres, ErrMalformed)
+		}
+		e := mp4Edit{presStart: pres, dur: d, mediaStart: media, mediaDur: -1, empty: media == -1}
+		if e.empty {
+			if !mediaSeen {
+				t.delay += d
+			}
+		} else if !mediaSeen {
+			mediaSeen = true
+			t.shift = media
+		}
+		t.edits = append(t.edits, e)
+		pres += d
+	}
+	return nil
+}
+
+// prepareEdits finishes the edit list once the media timescale is known.
+func (t *mp4Track) prepareEdits() {
+	for i := range t.edits {
+		e := &t.edits[i]
+		if e.empty {
 			continue
 		}
-		t.shift = media
-		break
+		if e.dur == 0 {
+			e.mediaDur = -1
+			continue
+		}
+		m := timeToTicks(e.dur, t.timescale)
+		if m == 0 {
+			m = 1
+		}
+		if m > math.MaxInt64 {
+			e.mediaDur = math.MaxInt64
+		} else {
+			e.mediaDur = int64(m)
+		}
 	}
-	t.delay = ticksToTime(empty, movieScale)
-	return nil
+}
+
+// applyEditList trims the samples an edit list leaves out of the
+// presentation, keeping encoder priming before the first media edit,
+// and sets the track's presentation duration.
+func (t *mp4Track) applyEditList() {
+	if len(t.edits) == 0 {
+		return
+	}
+	var first *mp4Edit
+	for i := range t.edits {
+		if !t.edits[i].empty {
+			first = &t.edits[i]
+			break
+		}
+	}
+	if first == nil {
+		t.samples = nil
+		return
+	}
+	kept := t.samples[:0]
+	for i := range t.samples {
+		s := &t.samples[i]
+		pts := s.pts()
+		if pts < first.mediaStart {
+			kept = append(kept, *s)
+			continue
+		}
+		for j := range t.edits {
+			e := &t.edits[j]
+			if e.empty {
+				continue
+			}
+			if pts >= e.mediaStart && (e.mediaDur < 0 || pts < e.mediaStart+e.mediaDur) {
+				kept = append(kept, *s)
+				break
+			}
+		}
+	}
+	t.samples = kept
+	last := &t.edits[len(t.edits)-1]
+	if last.dur > 0 {
+		t.info.Duration = last.presStart + last.dur
+	} else if t.info.Duration > 0 || len(t.samples) > 0 {
+		// An unbounded final edit presents the rest of the media.
+		for i := len(t.edits) - 1; i >= 0; i-- {
+			if e := &t.edits[i]; !e.empty && e.mediaDur < 0 {
+				if len(t.samples) > 0 {
+					end := &t.samples[len(t.samples)-1]
+					t.info.Duration = t.time(end.pts() + int64(end.dur))
+				}
+				break
+			}
+		}
+	}
 }
 
 func (t *mp4Track) parseMdia(mdia []byte) error {
@@ -461,6 +599,12 @@ func mp4Codec(kind Kind, sampleEntry string) Codec {
 			return MP3
 		case "alac":
 			return ALAC
+		case "ac-3":
+			return AC3
+		case "ec-3":
+			return EAC3
+		case "samr":
+			return AMR
 		}
 		return Unknown
 	case Video:
@@ -491,6 +635,10 @@ func mp4VideoCodec(sampleEntry string) Codec {
 		return RLE
 	case "raw ", "2vuy", "yuv2", "v210":
 		return Raw
+	case "mp4v":
+		return MPEG4
+	case "h263", "s263":
+		return H263
 	}
 	return Unknown
 }
@@ -540,10 +688,13 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 		rate := int(f.u32() >> 16)
 		extra := 0
 		switch version {
+		case 0:
 		case 1:
 			extra = 16
 		case 2:
 			extra = 36
+		default:
+			return fmt.Errorf("audio sample entry %q version %d: %w", x.typ, version, ErrMalformed)
 		}
 		if f.short || len(x.payload) < audioEntryBytes+extra {
 			return fmt.Errorf("audio sample entry %q of %d bytes: %w", x.typ, len(x.payload), ErrMalformed)
@@ -604,7 +755,7 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 			t.info.Config = info
 		case y.typ == "dOps" && t.info.Codec == Opus:
 			return t.parseDOps(y.payload)
-		case y.typ == "esds" && t.info.Codec == AAC:
+		case y.typ == "esds" && (t.info.Codec == AAC || t.info.Codec == MPEG4):
 			return t.parseESDS(y.payload)
 		case y.typ == "alac" && t.info.Codec == ALAC:
 			return t.parseALAC(y.payload)
@@ -1018,6 +1169,14 @@ func (t *mp4Track) parseESDS(b []byte) error {
 	d.skip(12)
 	if d.short {
 		return fmt.Errorf("esds: decoder config of %d bytes: %w", len(dc), ErrMalformed)
+	}
+	if t.info.Codec == MPEG4 {
+		if len(d.b) > 0 {
+			if tag, info := descriptor(&d); !d.short && tag == tagDecoderInfo {
+				t.info.Config = info
+			}
+		}
+		return nil
 	}
 	t.info.Codec = mp4ObjectTypeCodec(oti)
 	if t.info.Codec == Unknown {

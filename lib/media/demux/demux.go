@@ -141,6 +141,16 @@ const (
 	// Raw is uncompressed video, its pixel layout named by CodecName
 	// ("raw ", "2vuy", "yuv2", "v210") and Depth.
 	Raw
+	// AC3 is Dolby Digital (AC-3) and EAC3 its Enhanced extension.
+	AC3
+	EAC3
+	// AMR is Adaptive Multi-Rate narrowband speech (AMR-NB).
+	AMR
+	// MPEG4 is MPEG-4 Part 2 Visual (ISO/IEC 14496-2).
+	MPEG4
+	// H263 is ITU-T H.263 baseline video, which QuickTime's h263 and
+	// s263 sample entries carry.
+	H263
 )
 
 var codecNames = [...]string{
@@ -162,6 +172,11 @@ var codecNames = [...]string{
 	PNG:     "PNG",
 	RLE:     "QuickTime Animation",
 	Raw:     "uncompressed video",
+	AC3:     "AC-3",
+	EAC3:    "E-AC-3",
+	AMR:     "AMR-NB",
+	MPEG4:   "MPEG-4 Part 2",
+	H263:    "H.263",
 }
 
 func (c Codec) String() string {

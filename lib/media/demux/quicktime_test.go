@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,25 +181,62 @@ func TestReadsQuickTimeIMA4(t *testing.T) {
 	}
 }
 
-// Sound codecs no decoder reads stay unknown and say so.
-func TestUnsupportedQuickTimeSoundCodecsStayUnknown(t *testing.T) {
-	for _, entry := range []string{"ac-3", "ec-3", "samr"} {
-		data := demuxtest.MOVAudio(demuxtest.Audio{Entry: entry, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
-		f := open(t, data, entry+".mov")
+// QuickTime's AC-3, E-AC-3 and AMR-NB sample entries name their codecs;
+// the demuxer leaves decoding to media and Unsupported still names the
+// sample entry.
+func TestReadsQuickTimeCompressedSoundEntries(t *testing.T) {
+	for _, c := range []struct {
+		entry string
+		codec demux.Codec
+	}{
+		{"ac-3", demux.AC3},
+		{"ec-3", demux.EAC3},
+		{"samr", demux.AMR},
+	} {
+		data := demuxtest.MOVAudio(demuxtest.Audio{Entry: c.entry, Coding: lpcm.S16BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()[:16]})
+		f := open(t, data, c.entry+".mov")
 		tr := f.Tracks()
-		if len(tr) != 1 || tr[0].Kind != demux.Audio || tr[0].Codec != demux.Unknown || tr[0].CodecName != entry || tr[0].Sample.Valid() {
-			t.Errorf("%s: tracks %+v, want an unknown sound codec", entry, tr)
+		if len(tr) != 1 || tr[0].Kind != demux.Audio || tr[0].Codec != c.codec || tr[0].CodecName != c.entry || tr[0].Sample.Valid() {
+			t.Errorf("%s: tracks %+v, want %v sound codec", c.entry, tr, c.codec)
 		}
 		var unsupported *demux.UnsupportedCodecError
-		if err := f.Unsupported(0); !errors.As(err, &unsupported) || unsupported.Codec != entry {
-			t.Errorf("%s: Unsupported is %v, want %s", entry, err, entry)
+		if err := f.Unsupported(0); !errors.As(err, &unsupported) || !strings.Contains(unsupported.Codec, c.entry) {
+			t.Errorf("%s: Unsupported is %v, want a name holding %s", c.entry, err, c.entry)
 		}
 	}
 }
 
-// Video codecs no decoder reads stay unknown and say so.
+// QuickTime's MPEG-4 Part 2 and H.263 sample entries name their codecs;
+// their esds carries MPEG-4 Part 2's VOL configuration.
+func TestReadsQuickTimeMPEG4AndH263Video(t *testing.T) {
+	// esds: ES_Descriptor tag 3, length 12; ES_ID, flags; DecoderConfig
+	// tag 4, length 13, OTI 0x20 and buffer fields; DecoderSpecificInfo
+	// tag 5, length len(vol).
+	esds := func(oti byte, cfg []byte) []byte {
+		es := []byte{0, 1, 0, 4, byte(15 + len(cfg)), oti, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, byte(len(cfg))}
+		b := append([]byte{0, 0, 0, 0, 3, byte(len(es) + len(cfg))}, es...)
+		return append(b, cfg...)
+	}
+	vol := []byte{0, 0, 1, 0x20, 0x11}
+	data := demuxtest.MOV(demuxtest.Video{Codec: "mp4v", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25, Extensions: qtBox("esds", esds(0x20, vol))})
+	f := open(t, data, "mpeg4.mov")
+	tr := f.Tracks()
+	if len(tr) != 1 || tr[0].Codec != demux.MPEG4 || tr[0].CodecName != "mp4v" || !bytes.Equal(tr[0].Config, vol) {
+		t.Errorf("mp4v: tracks %+v, want MPEG-4 Part 2 configured by %x", tr, vol)
+	}
+	for _, entry := range []string{"h263", "s263"} {
+		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
+		tr := open(t, data, entry+".mov").Tracks()
+		if len(tr) != 1 || tr[0].Codec != demux.H263 || tr[0].CodecName != entry {
+			t.Errorf("%s: tracks %+v, want H.263", entry, tr)
+		}
+	}
+}
+
+// QuickTime DV sample entries have no decoder and stay unknown, their
+// failure naming the entry.
 func TestUnsupportedQuickTimeVideoCodecsStayUnknown(t *testing.T) {
-	for _, entry := range []string{"mp4v", "dvc ", "dvcp", "dv5n", "dv5p", "h263", "s263"} {
+	for _, entry := range []string{"dvc ", "dvcp", "dv5n", "dv5p"} {
 		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		f := open(t, data, entry+".mov")
 		tr := f.Tracks()
@@ -382,5 +420,109 @@ func TestQuickTimeEditListTrimsAndOffsetsStart(t *testing.T) {
 	got = packets(t, f)
 	if len(got) != 3 || got[0].PTS != -time.Second || got[1].PTS != 0 || got[2].PTS != time.Second {
 		t.Errorf("trim packets at %v, %v, %v, want -1s, 0, 1s", got[0].PTS, got[1].PTS, got[2].PTS)
+	}
+}
+
+// A multi-segment edit list drops media between segments and past the
+// last edit's end, mapping each segment's media time onto the
+// presentation timeline across the gaps.
+func TestQuickTimeEditListMultiSegmentAndEndTrim(t *testing.T) {
+	v := demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}, {1}, {2}, {3}, {4}, {5}}, Duration: 1000, Timescale: 1000}
+	v.Edits = []demuxtest.Edit{
+		{Duration: 1_000_000, MediaTime: 0},    // 0..1s at 0s
+		{Duration: 1_000_000, MediaTime: -1},   // 1s..2s empty
+		{Duration: 2_000_000, MediaTime: 2000}, // 2s..4s at 2s..3s
+		{Duration: 1_000_000, MediaTime: -1},   // trailing 1s empty
+	}
+	f := open(t, demuxtest.MOV(v), "segments.mov")
+	if tr := f.Tracks()[0]; tr.Duration != 5*time.Second {
+		t.Errorf("duration %v, want 5s", tr.Duration)
+	}
+	got := packets(t, f)
+	if len(got) != 3 {
+		t.Fatalf("%d packets, want 3 (media 0, 2 and 3)", len(got))
+	}
+	for i, want := range []struct {
+		data []byte
+		pts  time.Duration
+	}{{[]byte{0}, 0}, {[]byte{2}, 2 * time.Second}, {[]byte{3}, 3 * time.Second}} {
+		if !bytes.Equal(got[i].Data, want.data) || got[i].PTS != want.pts {
+			t.Errorf("packet %d is %v at %v, want %v at %v", i, got[i].Data, got[i].PTS, want.data, want.pts)
+		}
+	}
+}
+
+// An edit list of only empty edits presents no media.
+func TestQuickTimeEditListAllEmptyDropsSamples(t *testing.T) {
+	v := demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}, {1}}, Duration: 1000, Timescale: 1000}
+	v.Edits = []demuxtest.Edit{{Duration: 1_000_000, MediaTime: -1}, {Duration: 1_000_000, MediaTime: -1}}
+	f := open(t, demuxtest.MOV(v), "empty.mov")
+	if got := packets(t, f); len(got) != 0 {
+		t.Errorf("%d packets, want none", len(got))
+	}
+}
+
+// An edit list entry with a negative media time other than -1, a
+// truncated table or an entry count past the box is malformed.
+func TestMalformedEditListEntriesAreMalformed(t *testing.T) {
+	v := demuxtest.Video{Codec: "apcn", Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1000, Timescale: 1000}
+	for name, edits := range map[string][]demuxtest.Edit{
+		"media time -2":  {{Duration: 1_000_000, MediaTime: -2}},
+		"media time min": {{Duration: 1_000_000, MediaTime: -1 << 31}},
+	} {
+		data := demuxtest.MOV(func() demuxtest.Video { x := v; x.Edits = edits; return x }())
+		if _, err := demux.Open(bytes.NewReader(data), int64(len(data)), name); !errors.Is(err, demux.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
+	data := demuxtest.MOV(func() demuxtest.Video {
+		x := v
+		x.Edits = []demuxtest.Edit{{Duration: 1_000_000, MediaTime: 0}, {Duration: 1_000_000, MediaTime: 1000}}
+		return x
+	}())
+	at := bytes.Index(data, []byte("elst"))
+	if at < 0 {
+		t.Fatal("the built MOV has no elst box")
+	}
+	// The entry count follows the version and flags.
+	truncated := bytes.Clone(data)
+	binary.BigEndian.PutUint32(truncated[at+8:], 3)
+	if _, err := demux.Open(bytes.NewReader(truncated), int64(len(truncated)), "edit count"); !errors.Is(err, demux.ErrMalformed) {
+		t.Errorf("an elst claiming 3 entries in 2: %v, want ErrMalformed", err)
+	}
+}
+
+// A sound sample entry of an unknown layout version or shorter than
+// its version's fixed fields is malformed.
+func TestMalformedSoundSampleEntriesAreMalformed(t *testing.T) {
+	entry := func(version uint16, size int) []byte {
+		payload := make([]byte, size)
+		if size >= 10 {
+			binary.BigEndian.PutUint16(payload[8:], version)
+		}
+		if size >= 20 {
+			binary.BigEndian.PutUint16(payload[16:], 1)  // channels
+			binary.BigEndian.PutUint16(payload[18:], 16) // bits
+		}
+		if size >= 28 {
+			binary.BigEndian.PutUint32(payload[24:], 8000<<16)
+		}
+		b := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+		b = append(b, "sowt"...)
+		return append(b, payload...)
+	}
+	for name, e := range map[string][]byte{
+		"version 3":  entry(3, 28),
+		"short v1":   entry(1, 28),
+		"short v2":   entry(2, 28),
+		"short base": entry(0, 20),
+	} {
+		data := demuxtest.MOVTracks(demuxtest.Track{
+			Handler: "soun", Entry: e, Timescale: 8000,
+			Durations: []uint32{1}, Packets: [][]byte{{0, 0}},
+		})
+		if _, err := demux.Open(bytes.NewReader(data), int64(len(data)), name); !errors.Is(err, demux.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
 	}
 }
