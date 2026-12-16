@@ -324,7 +324,7 @@ func (b *Button) settleLabelFloor() {
 // linkLabel records the parent chain from the button down to its label,
 // so the label's first measure styles it under its ancestors.
 func (b *Button) linkLabel() {
-	kids := b.BarButton.AppendChildren(nil)
+	kids := b.AppendChildren(nil)
 	if len(kids) == 0 {
 		return
 	}
