@@ -25,6 +25,7 @@ const (
 	launcherAIPageID          = "launcher-ai"
 	launcherAIProvidersPath   = "launcher.search.ai.providers"
 	launcherAIProviderPath    = "launcher.search.ai.provider"
+	launcherAIBackendPath     = "launcher.search.ai.backend"
 	launcherAIDefaultModel    = "launcher.search.ai.default-model"
 	launcherAIRecentModels    = "launcher.search.ai.recent-models"
 	launcherAITimeoutPath     = "launcher.search.ai.timeout-seconds"
@@ -44,6 +45,9 @@ func launcherAIPage(*config.Config) pageSpec {
 				launcherAIProvidersRow(),
 				field(launcherAIProviderPath, withKey("settings-launcher-ai-default-provider"), hinted(func() string {
 					return locale.T().Get("settings-launcher-ai-default-provider-placeholder")
+				})),
+				field(launcherAIBackendPath, withKey("settings-launcher-ai-default-backend"), hinted(func() string {
+					return locale.T().Get("settings-launcher-ai-default-backend-placeholder")
 				})),
 				field(launcherAIDefaultModel, withKey("settings-launcher-ai-default-model"), hinted(func() string {
 					return locale.T().Get("settings-launcher-ai-default-model-placeholder")

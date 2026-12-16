@@ -255,9 +255,10 @@ func TestEveryLauncherSearchKeyHasALabelledRow(t *testing.T) {
 }
 
 var unlistedShellKeys = map[string]string{
-	"imports":                    "which files the config is assembled from, edited in the file itself",
-	"launcher.search.aliases":    "set from a launcher row's actions panel, where the row is chosen rather than named",
-	"launcher.search.favourites": "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
+	"imports":                     "which files the config is assembled from, edited in the file itself",
+	"launcher.search.aliases":     "set from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.favourites":  "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.ai.backends": "external chat backends are edited in the config file",
 }
 
 func shellRowPaths() map[string]bool {
