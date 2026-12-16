@@ -2080,6 +2080,7 @@ settings-launcher-ai-default-provider = Fournisseur par défaut
     .description = Fournisseur interrogé quand aucun modèle n’en nomme un
 settings-launcher-ai-default-provider-placeholder = ID du fournisseur à interroger en premier
 settings-launcher-ai-default-backend = Backend par défaut
+    .description = Backend interrogé par défaut pour discuter
 settings-launcher-ai-default-backend-placeholder = ID du backend avec lequel discuter en premier
 settings-launcher-ai-default-model = Modèle par défaut
     .description = Modèle interrogé par défaut, ou vide pour celui du fournisseur

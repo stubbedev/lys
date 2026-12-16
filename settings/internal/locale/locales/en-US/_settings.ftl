@@ -2077,6 +2077,7 @@ settings-launcher-ai-default-provider = Default Provider
     .description = Provider asked when no model names one
 settings-launcher-ai-default-provider-placeholder = Provider id to ask first
 settings-launcher-ai-default-backend = Default Backend
+    .description = Backend asked by default for chats
 settings-launcher-ai-default-backend-placeholder = Backend id to chat with first
 settings-launcher-ai-default-model = Default Model
     .description = Model asked by default, or empty for the provider default

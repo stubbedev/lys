@@ -2068,6 +2068,7 @@ settings-launcher-ai-default-provider = Fornecedor predefinido
     .description = Fornecedor consultado quando nenhum modelo indica um
 settings-launcher-ai-default-provider-placeholder = ID do fornecedor a consultar primeiro
 settings-launcher-ai-default-backend = Backend predefinido
+    .description = Backend consultado por predefinição para conversar
 settings-launcher-ai-default-backend-placeholder = ID do backend com que conversar primeiro
 settings-launcher-ai-default-model = Modelo predefinido
     .description = Modelo consultado por predefinição, ou vazio para o do fornecedor
