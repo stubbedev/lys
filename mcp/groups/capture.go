@@ -53,7 +53,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"path": path}, Image: data, ImageMime: "image/png"}, nil
+				return mcp.Result{Data: map[string]any{"path": path}, Blob: data, MimeType: "image/png"}, nil
 			},
 		}
 	}

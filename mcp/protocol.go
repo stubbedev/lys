@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"unicode/utf8"
 )
@@ -365,22 +366,17 @@ func toolResult(res Result) (map[string]any, error) {
 		}
 		text = indented.String()
 	}
-	if text == "" && len(res.Blob) > 0 {
-		text = base64.StdEncoding.EncodeToString(truncateBlob(res.Blob))
-	}
 	text, truncated := truncateText(text)
 	var contents []any
-	if text != "" || len(res.Image) == 0 {
+	if text != "" || len(res.Blob) == 0 {
 		contents = append(contents, untrusted(map[string]any{"type": "text", "text": text}))
 	}
-	if len(res.Image) > 0 {
-		mime := res.ImageMime
-		if mime == "" {
-			mime = "image/png"
+	if len(res.Blob) > 0 {
+		block, err := binaryBlock(res.Blob, res.MimeType)
+		if err != nil {
+			return nil, err
 		}
-		contents = append(contents, untrusted(map[string]any{
-			"type": "image", "data": base64.StdEncoding.EncodeToString(res.Image), "mimeType": mime,
-		}))
+		contents = append(contents, block)
 	}
 	out := map[string]any{
 		"content": contents,
@@ -391,6 +387,18 @@ func toolResult(res Result) (map[string]any, error) {
 		out["structuredContent"] = data
 	}
 	return out, nil
+}
+
+// binaryBlock is the image or audio content block for a binary tool
+// result; MCP gives other binary content no block of its own.
+func binaryBlock(blob []byte, mime string) (map[string]any, error) {
+	kind, _, _ := strings.Cut(mime, "/")
+	if kind != "image" && kind != "audio" {
+		return nil, fmt.Errorf("binary result of type %q is neither an image nor audio", mime)
+	}
+	return untrusted(map[string]any{
+		"type": kind, "data": base64.StdEncoding.EncodeToString(blob), "mimeType": mime,
+	}), nil
 }
 
 func isJSONObject(data json.RawMessage) bool {

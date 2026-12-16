@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 )
 
+// Result is what a tool or resource returns. Blob is binary content of
+// type MimeType: a tool may return an image or audio blob, which reaches
+// the client as an image or audio block beside the text.
 type Result struct {
-	Text      string
-	Data      any
-	Blob      []byte
-	MimeType  string
-	Image     []byte
-	ImageMime string
+	Text     string
+	Data     any
+	Blob     []byte
+	MimeType string
 }
 
 // Page is one page of a listing; NextCursor, passed back as the tool's

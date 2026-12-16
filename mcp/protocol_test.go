@@ -237,13 +237,30 @@ func TestToolResultTruncatesOnARuneBoundaryAndDropsStructuredContent(t *testing.
 }
 
 func TestToolResultWithOnlyAnImageHasNoEmptyText(t *testing.T) {
-	out, err := toolResult(Result{Image: []byte{1}})
+	out, err := toolResult(Result{Blob: []byte{1}, MimeType: "image/png"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	contents := out["content"].([]any)
 	if len(contents) != 1 || contents[0].(map[string]any)["type"] != "image" {
 		t.Fatalf("content = %+v, want the image alone", contents)
+	}
+}
+
+func TestToolResultSendsAudioAsAnAudioBlockBesideItsText(t *testing.T) {
+	out, err := toolResult(Result{Text: "clip", Blob: []byte{1, 2}, MimeType: "audio/ogg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := out["content"].([]any)
+	if len(contents) != 2 || contents[1].(map[string]any)["type"] != "audio" || contents[1].(map[string]any)["data"] != "AQI=" {
+		t.Fatalf("content = %+v, want the text and an audio block", contents)
+	}
+}
+
+func TestToolResultRefusesBinaryWithoutAContentBlock(t *testing.T) {
+	if _, err := toolResult(Result{Blob: []byte{1}, MimeType: "application/octet-stream"}); err == nil {
+		t.Fatal("octet-stream blob accepted, want an error instead of base64 text")
 	}
 }
 

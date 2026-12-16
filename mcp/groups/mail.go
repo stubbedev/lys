@@ -640,7 +640,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 					if err != nil {
 						return mcp.Result{}, err
 					}
-					return mcp.Result{Blob: data, MimeType: "message/rfc822", Text: string(data)}, nil
+					return mcp.Result{Text: string(data), MimeType: "message/rfc822"}, nil
 				}
 				body, err := g.backend.Body(ctx, a.ID)
 				if err != nil {
