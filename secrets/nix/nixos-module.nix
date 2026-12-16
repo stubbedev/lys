@@ -38,6 +38,7 @@ in {
     systemd.packages = [cfg.package];
     systemd.user.services.lys-secrets = {
       wantedBy = ["graphical-session.target"];
+      restartIfChanged = false;
       serviceConfig.ExecStart = ["" (import ./exec.nix cfg)];
     };
   };

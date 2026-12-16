@@ -29,6 +29,10 @@ in {
         ExecStart=
         ExecStart=${import ./exec.nix cfg}
       '';
+      "systemd/user/lys-secrets.service.d/restart.conf".text = ''
+        [Unit]
+        X-RestartIfChanged=false
+      '';
     };
   };
 }

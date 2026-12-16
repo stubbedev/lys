@@ -89,6 +89,8 @@
         == "${pkg}/lib/systemd/user/lys-secrets.service"
         && home.xdg.configFile."systemd/user/lys-secrets.service.d/vault.conf".text
         == "[Service]\nExecStart=\nExecStart=${pkg}/bin/lys-secrets --vault-lock-after=5m --vault-sync-interval=30m --vault-collection-folder=\"Desk top\" --collection-lock-after=10m --collection-lock-on-screen-lock --confirm-foreign-reads --ssh-agent\n"
+        && home.xdg.configFile."systemd/user/lys-secrets.service.d/restart.conf".text
+        == "[Unit]\nX-RestartIfChanged=false\n"
       );
 
       # NixOS hands the package to D-Bus and systemd and starts the unit
@@ -97,6 +99,7 @@
         lib.elem pkg nixos.services.dbus.packages
         && lib.elem pkg nixos.systemd.packages
         && lib.elem "graphical-session.target" nixos.systemd.user.services.lys-secrets.wantedBy
+        && !nixos.systemd.user.services.lys-secrets.restartIfChanged
         && nixos.systemd.user.services.lys-secrets.serviceConfig.ExecStart
         == ["" "${pkg}/bin/lys-secrets --vault-lock-after=15m --vault-sync-interval=30m"]
         && !(lib.hasInfix "lys-secrets/ssh" nixos.environment.extraInit)

@@ -62,6 +62,10 @@ Under `services.lys-secrets`, for both the NixOS and home-manager module:
 | `vault.syncInterval` | `30` (minutes) | `--vault-sync-interval` |
 | `vault.collectionFolder` | `""` | `--vault-collection-folder` |
 
+A NixOS or home-manager switch leaves a running lys-secrets alone, so unlocked
+collections stay unlocked; a changed build or setting starts with the next
+graphical session. `systemctl --user restart lys-secrets` still restarts it.
+
 ## The `bitwarden` collection
 
 With a folder set, libsecret clients see its logins while the vault is open:
