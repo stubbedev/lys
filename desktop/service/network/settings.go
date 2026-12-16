@@ -37,7 +37,8 @@ type Profile struct {
 // Settings is the live list of saved profiles (core/settings), kept
 // current by NM's NewConnection / ConnectionRemoved signals and each
 // profile's Updated signal (a rename lands without a rebuild of
-// anything else).
+// anything else), and read again whole when NM comes back: a new NM
+// numbers its profiles afresh and announces none of them.
 type Settings struct {
 	nm nm
 	// owner is whose the VPN profiles made here are, "" when the passwd
@@ -204,6 +205,13 @@ func (s *Settings) routes(ctx context.Context, loaded <-chan struct{}) []dbusx.R
 			s.mu.Unlock()
 			feed.Notify(&s.changes)
 			return nil
+		}),
+		dbusx.OnOwnerChange(networkmanager.BusName, func(_, newOwner string, _ dbus.Sequence) error {
+			<-loaded
+			if newOwner == "" {
+				return nil
+			}
+			return s.reload(ctx)
 		}),
 		dbusx.OnUnder(connectionUpdated, settingsPath, func(path dbus.ObjectPath, _ struct{}, _ dbus.Sequence) error {
 			<-loaded

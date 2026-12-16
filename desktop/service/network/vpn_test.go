@@ -129,6 +129,49 @@ func TestTheVPNListIsWhateverNetworkManagerHolds(t *testing.T) {
 	}
 }
 
+func TestTheVPNListOutlivesANetworkManagerRestartThatRenumbersItsProfiles(t *testing.T) {
+	fx := startService(t, withProfiles(
+		gpConnection("work"),
+		wgConnection("tunnel", "Tunnel"),
+		wifiConnection("home-wifi", "Home", []byte("home")),
+	))
+	workBefore := fx.nm.pathOf("work")
+	fx.nm.restart()
+	if fx.nm.pathOf("home-wifi") != workBefore {
+		t.Fatalf("the restart must hand the wifi the VPN's old object for this test to mean anything")
+	}
+
+	touched, _ := fx.nm.profile(fx.nm.pathOf("home-wifi"))
+	if err := (fakeConnection{f: fx.nm, path: fx.nm.pathOf("home-wifi")}).Update(touched); err != nil {
+		t.Fatal(err)
+	}
+	if err := (fakeConnection{f: fx.nm, path: fx.nm.pathOf("tunnel")}).Update(wgConnection("tunnel", "Renamed")); err != nil {
+		t.Fatal(err)
+	}
+	fx.waitRow(t, "tunnel", "the rename after the restart", func(r VPN) bool { return r.Name == "Renamed" })
+
+	rows := fx.svc.VPN.Entries()
+	if len(rows) != 2 || !slices.ContainsFunc(rows, func(r VPN) bool { return r.UUID == "work" }) {
+		t.Fatalf("rows = %+v; the restart and the wifi's write must leave both VPNs listed", rows)
+	}
+	must(t, fx.svc.VPN.Connect(t.Context(), "work"))
+	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{fx.nm.pathOf("work")}) {
+		t.Errorf("activations = %v; connecting must reach the object NM holds the VPN at now", got)
+	}
+}
+
+func TestAProfileDeletedWhileNetworkManagerWasAwayIsGoneOnceItIsBack(t *testing.T) {
+	fx := startService(t, withProfiles(gpConnection("work"), gpConnection("gone")))
+	fx.nm.stop()
+	fx.nm.forget(fx.nm.pathOf("gone"))
+	fx.nm.startAgain()
+
+	waittest.Until(t, func() bool { _, ok := fx.svc.VPN.Get("gone"); return !ok }, "the deleted profile to go")
+	if _, ok := fx.svc.VPN.Get("work"); !ok {
+		t.Errorf("rows = %+v; the profile still on disk must stay listed", fx.svc.VPN.Entries())
+	}
+}
+
 func TestARenameLandsOnTheRow(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
 	renamed := gpConnection("work")
@@ -529,10 +572,10 @@ func TestTunnelsNetworkManagerTookWithItComeBackAndTurnedOffOnesStayOff(t *testi
 
 	fx.nm.stop()
 	fx.waitRow(t, "work", "down with NM", func(r VPN) bool { return r.State == VPNDisconnected })
-	fx.nm.own()
+	fx.nm.startAgain()
 	waittest.Until(t, func() bool { return len(fx.activations()) == 1 }, "the restore")
 	time.Sleep(quietWindow)
-	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{settingPath(1)}) {
+	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{fx.nm.pathOf("work")}) {
 		t.Errorf("activations = %v; only the tunnel NM took", got)
 	}
 }
@@ -547,11 +590,10 @@ func TestATunnelWhoseStateASweepCouldNotReadIsBroughtBackAfterAnNMRestart(t *tes
 	fx.nm.hideActiveState(idle)
 	fx.waitRow(t, "work", "the sweep that could not read its state", func(r VPN) bool { return r.State == VPNDisconnected })
 
-	fx.nm.stop()
-	fx.nm.own()
+	fx.nm.restart()
 	waittest.Until(t, func() bool { return len(fx.activations()) == 1 }, "the restore")
 	time.Sleep(quietWindow)
-	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{settingPath(1)}) {
+	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{fx.nm.pathOf("work")}) {
 		t.Errorf("activations = %v; only the tunnel that was up, not the one that never was", got)
 	}
 }
@@ -583,11 +625,10 @@ func TestATunnelASweepSawGoingDownIsBroughtBackAfterAnNMRestart(t *testing.T) {
 	fx.nm.moveActiveUnannounced(up, ActiveDeactivating)
 	fx.waitRow(t, "work", "the sweep that saw it going down", func(r VPN) bool { return r.State == VPNDisconnected })
 
-	fx.nm.stop()
-	fx.nm.own()
+	fx.nm.restart()
 	waittest.Until(t, func() bool { return len(fx.activations()) == 1 }, "the restore")
 	time.Sleep(quietWindow)
-	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{settingPath(1)}) {
+	if got := fx.activations(); !slices.Equal(got, []dbus.ObjectPath{fx.nm.pathOf("work")}) {
 		t.Errorf("activations = %v; only the tunnel NM took, not the one turned off", got)
 	}
 }

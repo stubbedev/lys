@@ -221,8 +221,7 @@ func TestAgentRegistersWithItsIdentifierAndVPNHints(t *testing.T) {
 
 func TestAgentReregistersWhenNetworkManagerComesBack(t *testing.T) {
 	fx := serveFixture(t, RequestBudget)
-	fx.nm.stop()
-	fx.nm.own()
+	fx.nm.restart()
 	// A registration on the new NM, which started with none.
 	got := fx.nm.registered(t)
 	if got.id != AgentID {

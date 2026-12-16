@@ -187,6 +187,47 @@ func (f *fakeNM) stop() {
 	must(f.t, f.conn.Close())
 }
 
+// restart is NM stopping and starting again.
+func (f *fakeNM) restart() {
+	f.t.Helper()
+	f.stop()
+	f.startAgain()
+}
+
+// startAgain is a stopped NM's next process: it loads the same profiles
+// but numbers their objects afresh, in the order it reads them, and
+// announces none of them, since nobody could have watched it before it
+// took its name.
+func (f *fakeNM) startAgain() {
+	f.t.Helper()
+	f.mu.Lock()
+	order := make([]dbus.ObjectPath, 0, len(f.order))
+	profiles := make(map[dbus.ObjectPath]ConnectionDict, len(f.profiles))
+	for _, old := range slices.Backward(f.order) {
+		path := settingPath(len(order) + 1)
+		order = append(order, path)
+		profiles[path] = f.profiles[old]
+	}
+	f.order, f.profiles, f.nextProfile = order, profiles, len(order)
+	f.mu.Unlock()
+	f.own()
+}
+
+// pathOf is the object NM holds the profile with uuid at now.
+func (f *fakeNM) pathOf(uuid string) dbus.ObjectPath {
+	f.t.Helper()
+	f.mu.Lock()
+	order := slices.Clone(f.order)
+	f.mu.Unlock()
+	for _, path := range order {
+		if f.uuidOf(path) == uuid {
+			return path
+		}
+	}
+	f.t.Fatalf("fake NM holds no profile %s", uuid)
+	return ""
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -212,12 +253,18 @@ func (f *fakeNM) addProfile(dict ConnectionDict) dbus.ObjectPath {
 
 // removeProfile deletes a connection and announces it.
 func (f *fakeNM) removeProfile(path dbus.ObjectPath) {
-	f.mu.Lock()
-	delete(f.profiles, path)
-	f.order = slices.DeleteFunc(f.order, func(p dbus.ObjectPath) bool { return p == path })
-	f.mu.Unlock()
+	f.forget(path)
 	_ = f.conn.Export(nil, path, connectionIface)
 	must(f.t, f.conn.Emit(settingsPath, settingsIface+".ConnectionRemoved", path))
+}
+
+// forget deletes a profile without a word, as its file going while NM
+// is not running does.
+func (f *fakeNM) forget(path dbus.ObjectPath) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.profiles, path)
+	f.order = slices.DeleteFunc(f.order, func(p dbus.ObjectPath) bool { return p == path })
 }
 
 func (f *fakeNM) profile(path dbus.ObjectPath) (ConnectionDict, bool) {

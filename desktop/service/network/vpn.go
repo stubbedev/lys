@@ -91,7 +91,6 @@ type VPN struct {
 // row, and anything waiting on it, untouched.
 type vpnEntry struct {
 	uuid      string
-	path      dbus.ObjectPath
 	name      string
 	wireguard bool
 	state     VPNState
@@ -372,13 +371,17 @@ func (s *VPNService) activate(ctx context.Context, uuid string, how activation) 
 	if err != nil {
 		return err
 	}
+	profile, ok := s.settings.byUUID(uuid)
+	if !ok {
+		return errNoProfile(uuid)
+	}
 	e.toggle.Lock()
 	defer e.toggle.Unlock()
 	// Whatever an earlier restore said about this profile's next
 	// sign-in, this activation decides it.
 	s.agent.ExpectAttended(uuid)
 	s.mu.Lock()
-	up, path := e.state.IsConnected(), e.path
+	up := e.state.IsConnected()
 	s.mu.Unlock()
 	if up {
 		if !how.reestablish {
@@ -394,7 +397,7 @@ func (s *VPNService) activate(ctx context.Context, uuid string, how activation) 
 	if how.attendance == secrets.Unattended {
 		s.agent.ExpectUnattended(uuid)
 	}
-	active, err := s.nm.activate(ctx, path, rootPath, rootPath)
+	active, err := s.nm.activate(ctx, profile.Path, rootPath, rootPath)
 	if err != nil {
 		// Refused outright, so no sign-in is coming to use the mark.
 		s.agent.ExpectAttended(uuid)
@@ -524,7 +527,7 @@ func (s *VPNService) rebuild() {
 		if i >= 0 {
 			e = previous[i]
 		}
-		e.path, e.name, e.wireguard = p.Path, p.ID, p.Type == WireGuard
+		e.name, e.wireguard = p.ID, p.Type == WireGuard
 		next = append(next, e)
 	}
 	s.entries = next
