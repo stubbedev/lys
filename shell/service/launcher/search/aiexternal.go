@@ -26,9 +26,12 @@ type externalChatBackend struct {
 	timeout time.Duration
 }
 
-func newExternalChatBackend(cfg config.LauncherAIBackend, timeout time.Duration) (*externalChatBackend, error) {
+func newExternalChatBackend(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error) {
 	if err := cfg.Validate(cfg.Name); err != nil {
 		return nil, err
+	}
+	if cfg.Kind == config.BackendHarness {
+		return newHarnessChatBackend(cfg, timeout)
 	}
 	return &externalChatBackend{cfg: cfg, timeout: timeout}, nil
 }

@@ -15,10 +15,10 @@ import (
 // turn.
 type LauncherAIBackend struct {
 	// Connection kind: a child `command` on stdin/stdout, a Unix `socket`,
-	// or a `peer` file advertising one.
+	// a `peer` file advertising one, or the local `harness` peer sessions.
 	Kind LauncherBackendKind `cfg:"kind"`
-	// Executable of a `command` backend, resolved on `$PATH` when a turn is
-	// sent.
+	// Executable of a `command` backend, or the harness executable of a
+	// `harness` backend, resolved on `$PATH` when the backend is used.
 	Command string `cfg:"command,type=Program"`
 	// Arguments of a `command` backend, passed literally.
 	Args []string `cfg:"args"`
@@ -27,7 +27,8 @@ type LauncherAIBackend struct {
 	// Peer file of a `peer` backend; the file holds the socket path of a
 	// local harness peer.
 	Peer string `cfg:"peer"`
-	// Working directory of a `command` backend; empty uses the shell's.
+	// Working directory of a `command` backend or a new `harness` session;
+	// empty uses the shell's.
 	WorkingDir string `cfg:"working-dir,type=Directory"`
 	// Timeout in seconds for one turn; zero uses the shared AI timeout.
 	TimeoutSeconds uint32 `cfg:"timeout-seconds"`
@@ -134,9 +135,32 @@ const (
 	BackendSocket LauncherBackendKind = "socket"
 	// A Unix socket named by a local harness peer file.
 	BackendPeer LauncherBackendKind = "peer"
+	// The local harness and Claude Code peer sessions, discovered from their
+	// session records and messaged over their inbox sockets.
+	BackendHarness LauncherBackendKind = "harness"
 )
 
 var _ = registerEnum(BackendCommand, BackendSocket, BackendPeer)
+
+// UnmarshalConfig implements Unmarshaler, accepting the four connection
+// kinds including `harness` even though its label has no settings editor
+// entry yet.
+func (k *LauncherBackendKind) UnmarshalConfig(v any) error {
+	variants := []string{string(BackendCommand), string(BackendSocket), string(BackendPeer), string(BackendHarness)}
+	s, err := decodeEnum(variants, v)
+	if err != nil {
+		return err
+	}
+	*k = LauncherBackendKind(s)
+	return nil
+}
+
+// configSchema documents every backend kind, including `harness`.
+func (LauncherBackendKind) configSchema(g *schemaGen) Schema {
+	return g.enumSchema(reflect.TypeFor[LauncherBackendKind](), []string{
+		string(BackendCommand), string(BackendSocket), string(BackendPeer), string(BackendHarness),
+	})
+}
 
 // BackendMap is the backend registry keyed by backend id.
 func (c LauncherAIConfig) BackendMap() map[string]LauncherAIBackend {
@@ -195,10 +219,13 @@ func (b LauncherAIBackend) Validate(id string) error {
 		if strings.TrimSpace(b.Peer) == "" {
 			add("backend %q: kind `peer` needs a peer file", id)
 		}
+	case BackendHarness:
+		// The harness executable and its session records are resolved when
+		// the backend is used; nothing else is required here.
 	case "":
 		add("backend %q: kind is missing", id)
 	default:
-		add("backend %q: unknown kind %q (expected `command`, `socket` or `peer`)", id, b.Kind)
+		add("backend %q: unknown kind %q (expected `command`, `socket`, `peer` or `harness`)", id, b.Kind)
 	}
 	for i, arg := range b.Args {
 		if strings.ContainsAny(arg, "\x00\r\n") {

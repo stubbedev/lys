@@ -266,6 +266,7 @@ type aiProviderEntry struct {
 	name, model string
 	p           aiProvider
 	backend     ChatBackend
+	workingDir  string
 }
 
 // AI offers AI chats, answers and saved commands.
@@ -378,7 +379,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Printf("launcher: AI backend %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, backend: b})
+		entries = append(entries, &aiProviderEntry{name: name, backend: b, workingDir: bc.WorkingDir})
 	}
 	if len(entries) == 0 {
 		return nil
@@ -408,6 +409,15 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		}
 	}
 	return ai
+}
+
+func (a *AI) providerEntry(name string) *aiProviderEntry {
+	for _, p := range a.providers {
+		if p.name == name {
+			return p
+		}
+	}
+	return nil
 }
 
 func (a *AI) provider(name string) *aiProviderEntry {
@@ -710,7 +720,7 @@ func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error)
 	}
 	chatID, sessionID := s.chat.ID, s.chat.SessionID
 	s.mu.Unlock()
-	req := ChatStart{ChatID: chatID, Model: s.provider.model, Policy: s.ai.policy}
+	req := ChatStart{ChatID: chatID, Model: s.provider.model, Policy: s.ai.policy, WorkingDir: s.provider.workingDir}
 	var sess ChatSession
 	var err error
 	if sessionID != "" && s.provider.backend.Capabilities().SessionResume {
@@ -1090,6 +1100,21 @@ func (*aiChatLevel) Actions(e Entry) []Action {
 	)
 }
 
+// openExternalSession opens a chat level attached to a live external session.
+func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
+	p := a.providerEntry(row.provider)
+	if p == nil {
+		return Failed{Summary: i18n.T("launcher-ai-no-provider"), Err: errAINoProvider}
+	}
+	now := a.now().UTC()
+	chat := AIChat{
+		ID: a.newChatID(now), Title: row.session.Name, Provider: p.name, Model: p.model,
+		SessionID: row.session.ID, Created: now, Updated: now,
+	}
+	s := &aiChatSession{ai: a, provider: p, chat: chat}
+	return Push{Level: s.level()}
+}
+
 // NewChat starts a chat level with a new stable chat ID.
 func (a *AI) NewChat() Outcome {
 	p := a.defaultProvider()
@@ -1151,44 +1176,89 @@ func aiNewChatEntry(a *AI) Entry {
 
 type aiNewChatRow struct{}
 
-// Load implements Loader: New Chat and stored chats matching the query.
+// Load implements Loader: New Chat, live external sessions and stored chats
+// matching the query.
 func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	entries := []Entry{aiNewChatEntry(a)}
 	chats, err := a.chats.List()
 	if err != nil {
 		logRead(ctx, "the AI chats", err)
-		publish(entries)
-		return
-	}
-	entries = slices.Grow(entries, len(chats))
-	for _, chat := range chats {
-		title := chat.Title
-		if title == "" {
-			title = i18n.T("launcher-ai-untitled")
-		}
-		var text strings.Builder
-		for _, m := range chat.Messages {
-			if text.Len() >= aiChatKeywordsMax {
-				break
+	} else {
+		entries = slices.Grow(entries, len(chats))
+		for _, chat := range chats {
+			title := chat.Title
+			if title == "" {
+				title = i18n.T("launcher-ai-untitled")
 			}
-			text.WriteString(m.Content)
-			text.WriteByte(' ')
+			var text strings.Builder
+			for _, m := range chat.Messages {
+				if text.Len() >= aiChatKeywordsMax {
+					break
+				}
+				text.WriteString(m.Content)
+				text.WriteByte(' ')
+			}
+			keywords := text.String()
+			if len(keywords) > aiChatKeywordsMax {
+				keywords = keywords[:aiChatKeywordsMax]
+			}
+			id := "ai-chat:" + chat.ID
+			subtitle := chat.Provider
+			if subtitle == "" {
+				subtitle = i18n.T("launcher-ai-chat-subtitle")
+			}
+			entries = append(entries, Entry{
+				ID: id, Learn: id, Title: title, Subtitle: subtitle, Keywords: keywords, Icon: iconAI,
+				Preview: launcher.Preview{Text: renderTranscript(chat)}, Data: chat,
+			})
 		}
-		keywords := text.String()
-		if len(keywords) > aiChatKeywordsMax {
-			keywords = keywords[:aiChatKeywordsMax]
+	}
+	for _, p := range a.providers {
+		lister, ok := p.backend.(ChatSessionLister)
+		if !ok {
+			continue
 		}
-		id := "ai-chat:" + chat.ID
-		subtitle := chat.Provider
-		if subtitle == "" {
-			subtitle = i18n.T("launcher-ai-chat-subtitle")
+		sessions, err := lister.ListSessions(ctx)
+		if err != nil {
+			logRead(ctx, "the external chat sessions", err)
+			continue
 		}
-		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: title, Subtitle: subtitle, Keywords: keywords, Icon: iconAI,
-			Preview: launcher.Preview{Text: renderTranscript(chat)}, Data: chat,
-		})
+		for _, info := range sessions {
+			subtitle := aiSessionSubtitle(info)
+			id := "ai-session:" + p.name + ":" + info.ID
+			keywords := strings.Join([]string{info.Name, info.Kind, info.Agent, info.Status, info.WorkingDir}, " ")
+			entries = append(entries, Entry{
+				ID: id, Learn: id, Title: info.Name, Subtitle: subtitle,
+				Keywords: keywords, Icon: iconAI, Data: aiExternalSessionRow{provider: p.name, session: info},
+			})
+		}
 	}
 	publish(entries)
+}
+
+type aiExternalSessionRow struct {
+	provider string
+	session  ChatSessionInfo
+}
+
+func aiSessionSubtitle(info ChatSessionInfo) string {
+	var parts []string
+	if info.Agent != "" {
+		parts = append(parts, info.Agent)
+	}
+	if info.Kind != "" && info.Kind != info.Agent {
+		parts = append(parts, info.Kind)
+	}
+	if info.Status != "" {
+		parts = append(parts, info.Status)
+	}
+	if info.WorkingDir != "" {
+		parts = append(parts, info.WorkingDir)
+	}
+	if !info.LastActivity.IsZero() {
+		parts = append(parts, info.LastActivity.Local().Format("2006-01-02 15:04"))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // Actions implements Actioner: open, copy and delete a stored chat, or start a new one.
@@ -1196,6 +1266,11 @@ func (a *AI) Actions(e Entry) []Action {
 	if _, ok := e.Data.(aiNewChatRow); ok {
 		return []Action{{Title: i18n.T("launcher-action-new-chat"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
 			return a.NewChat()
+		}}}
+	}
+	if row, ok := e.Data.(aiExternalSessionRow); ok {
+		return []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-message-circle-symbolic", Run: func(context.Context) Outcome {
+			return a.openExternalSession(row)
 		}}}
 	}
 	chat, ok := e.Data.(AIChat)

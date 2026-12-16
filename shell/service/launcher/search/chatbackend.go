@@ -20,9 +20,10 @@ type ChatCapabilities struct {
 
 // ChatStart is what a chat backend is asked to open.
 type ChatStart struct {
-	ChatID string
-	Model  string
-	Policy *AIChatToolPolicy
+	ChatID     string
+	Model      string
+	Policy     *AIChatToolPolicy
+	WorkingDir string
 }
 
 // ChatTurn is one prompt sent to a chat session.

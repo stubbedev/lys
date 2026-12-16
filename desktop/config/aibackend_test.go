@@ -99,6 +99,9 @@ func TestAIBackendValidationChecksEveryConnectionDetail(t *testing.T) {
 	if err := valid.Validate(valid.Name); err != nil {
 		t.Fatalf("valid backend refused: %v", err)
 	}
+	if err := (LauncherAIBackend{Name: "harness", Kind: BackendHarness}).Validate("harness"); err != nil {
+		t.Errorf("harness backend refused: %v", err)
+	}
 	for name, tc := range cases {
 		if err := tc.b.Validate(tc.id); err == nil {
 			t.Errorf("%s accepted", name)
@@ -127,6 +130,25 @@ func TestAIConfigValidationChecksBackendsAndDefaults(t *testing.T) {
 	cfg = LauncherAIConfig{Provider: "missing"}
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "default provider") {
 		t.Errorf("missing default provider err = %v, want it named", err)
+	}
+}
+
+func TestAIBackendHarnessKindDecodes(t *testing.T) {
+	cfg := loadAIConfig(t, `launcher:
+  search:
+    ai:
+      backend: harness
+      backends:
+        harness:
+          kind: harness
+          working-dir: /tmp
+`)
+	backend, ok := cfg.Launcher.Search.AI.BackendByID("harness")
+	if !ok || backend.Kind != BackendHarness || backend.WorkingDir != "/tmp" {
+		t.Fatalf("harness backend = %+v %v", backend, ok)
+	}
+	if err := cfg.Launcher.Search.AI.Validate(); err != nil {
+		t.Errorf("harness config refused: %v", err)
 	}
 }
 
@@ -162,7 +184,7 @@ func TestAIBackendConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	enum := defs["LauncherBackendKind"].(map[string]any)
 	raw, _ := json.Marshal(enum)
-	for _, want := range []string{`"command"`, `"socket"`, `"peer"`} {
+	for _, want := range []string{`"command"`, `"socket"`, `"peer"`, `"harness"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("backend kind schema %s lacks %s", raw, want)
 		}

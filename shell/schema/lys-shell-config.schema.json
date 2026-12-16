@@ -4173,12 +4173,12 @@
         "command": {
           "$ref": "#/$defs/Program",
           "default": "",
-          "description": "Executable of a `command` backend, resolved on `$PATH` when a turn is\nsent."
+          "description": "Executable of a `command` backend, or the harness executable of a\n`harness` backend, resolved on `$PATH` when the backend is used."
         },
         "kind": {
           "$ref": "#/$defs/LauncherBackendKind",
           "default": "",
-          "description": "Connection kind: a child `command` on stdin/stdout, a Unix `socket`,\nor a `peer` file advertising one."
+          "description": "Connection kind: a child `command` on stdin/stdout, a Unix `socket`,\na `peer` file advertising one, or the local `harness` peer sessions."
         },
         "peer": {
           "default": "",
@@ -4200,7 +4200,7 @@
         "working-dir": {
           "$ref": "#/$defs/Directory",
           "default": "",
-          "description": "Working directory of a `command` backend; empty uses the shell's."
+          "description": "Working directory of a `command` backend or a new `harness` session;\nempty uses the shell's."
         }
       },
       "type": "object"
@@ -4387,6 +4387,11 @@
         {
           "const": "peer",
           "description": "A Unix socket named by a local harness peer file.",
+          "type": "string"
+        },
+        {
+          "const": "harness",
+          "description": "The local harness and Claude Code peer sessions, discovered from their\nsession records and messaged over their inbox sockets.",
           "type": "string"
         }
       ]
