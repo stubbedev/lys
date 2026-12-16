@@ -64,8 +64,6 @@ type MCPFilesConfig struct {
 	Paths MCPListDeny `cfg:"paths"`
 }
 
-// DefaultsMCP returns the schema defaults: nothing denied, and the
-// mutating or secret-reading tools confirmed.
 // Validate checks every pattern in the section: groups, tools, mail
 // accounts and folders, apps, file paths and confirmation patterns.
 func (c MCPConfig) Validate() error {
@@ -122,6 +120,8 @@ func ValidateMCPPattern(kind, entry string) error {
 	return nil
 }
 
+// DefaultsMCP returns the schema defaults: nothing denied, and the
+// mutating or secret-reading tools confirmed.
 func DefaultsMCP() MCPConfig {
 	return MCPConfig{
 		Deny: MCPDenyConfig{Groups: []string{}, Tools: []string{}},
