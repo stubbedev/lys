@@ -3018,7 +3018,6 @@
       "lib/iwa/iwatest",
       "lib/logtest",
       "lib/media/alac/alactest",
-      "lib/media/amrnb",
       "lib/media/demux/demuxtest",
       "lib/media/lpcm",
       "lib/media/prores",
@@ -3028,6 +3027,7 @@
       "lib/render/fonttest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/amrnb",
       "lib/third_party/folio/doc/epstest",
       "lib/third_party/folio/html/certtest",
       "lib/third_party/folio/html/icstest",
@@ -5493,23 +5493,6 @@
       "time"
     ]
   },
-  "lib/media/ac3": {
-    "external": [
-      "errors",
-      "fmt",
-      "math",
-      "math/bits",
-      "sync"
-    ],
-    "testImports": [
-      "lib/media/demux/demuxtest",
-      "lib/testbuild"
-    ],
-    "testExternal": [
-      "slices",
-      "testing"
-    ]
-  },
   "lib/media/alac": {
     "imports": [
       "lib/media/internal/alacconfig",
@@ -5543,14 +5526,6 @@
       "math/bits"
     ]
   },
-  "lib/media/amrnb": {
-    "external": [
-      "bufio",
-      "bytes",
-      "errors",
-      "io"
-    ]
-  },
   "lib/media/demux": {
     "imports": [
       "lib/intconv",
@@ -5562,7 +5537,8 @@
       "lib/media/internal/mpa",
       "lib/media/internal/ogg",
       "lib/media/internal/opustoc",
-      "lib/media/lpcm"
+      "lib/media/lpcm",
+      "lib/third_party/gomath"
     ],
     "external": [
       "bytes",
@@ -5824,19 +5800,6 @@
     ],
     "testExternal": [
       "testing"
-    ]
-  },
-  "lib/media/mpeg4": {
-    "external": [
-      "bytes",
-      "container/heap",
-      "encoding/binary",
-      "errors",
-      "io",
-      "math/bits",
-      "strconv",
-      "strings",
-      "time"
     ]
   },
   "lib/media/mux": {
@@ -6903,6 +6866,34 @@
       "testing"
     ]
   },
+  "lib/third_party/ac3": {
+    "imports": [
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "math",
+      "math/bits",
+      "sync"
+    ],
+    "testImports": [
+      "lib/media/demux/demuxtest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
+  "lib/third_party/amrnb": {
+    "external": [
+      "bufio",
+      "bytes",
+      "errors",
+      "io"
+    ]
+  },
   "lib/third_party/dav1d": {
     "imports": [
       "lib/third_party/dav1d/internal/decode",
@@ -7689,6 +7680,19 @@
     "testExternal": [
       "reflect",
       "testing"
+    ]
+  },
+  "lib/third_party/mpeg4": {
+    "external": [
+      "bytes",
+      "container/heap",
+      "encoding/binary",
+      "errors",
+      "io",
+      "math/bits",
+      "strconv",
+      "strings",
+      "time"
     ]
   },
   "lib/third_party/oksvg": {
@@ -18686,21 +18690,21 @@
       "lib/gpu",
       "lib/intconv",
       "lib/media/aac",
-      "lib/media/ac3",
       "lib/media/alac",
-      "lib/media/amrnb",
       "lib/media/demux",
       "lib/media/flac",
       "lib/media/lpcm",
       "lib/media/mjpeg",
       "lib/media/mp3",
-      "lib/media/mpeg4",
       "lib/media/opus",
       "lib/media/prores",
       "lib/media/vorbis",
       "lib/pulse/native",
       "lib/render",
+      "lib/third_party/ac3",
+      "lib/third_party/amrnb",
       "lib/third_party/gomath",
+      "lib/third_party/mpeg4",
       "lib/xdg",
       "ui/anim",
       "ui/internal/worker"

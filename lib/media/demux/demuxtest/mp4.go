@@ -137,7 +137,7 @@ func (t mp4Track) trak(id uint32, offset int) ([]byte, time.Duration) {
 		elst := binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](len(t.edits)))
 		for _, e := range t.edits {
 			elst = binary.BigEndian.AppendUint32(elst, e.Duration)
-			elst = binary.BigEndian.AppendUint32(elst, uint32(e.MediaTime))
+			elst = binary.BigEndian.AppendUint32(elst, uint32(e.MediaTime)) //nolint:gosec // edit times are non-negative and fit the box
 			elst = binary.BigEndian.AppendUint32(elst, 0x00010000)
 		}
 		edts = box("edts", fullBox("elst", elst))

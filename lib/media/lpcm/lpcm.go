@@ -174,7 +174,7 @@ type imaState struct {
 }
 
 func (s *imaState) start(hdr uint16) {
-	predictor := int32(int16(hdr) &^ 0x7f)
+	predictor := int32(int16(hdr) &^ 0x7f) //nolint:gosec // the IMA header packs a signed predictor
 	stepIndex := int(hdr & 0x7f)
 	if s.stepIndex == stepIndex {
 		diff := predictor - s.predictor
@@ -201,9 +201,9 @@ func (s *imaState) expand(nibble byte) int16 {
 		diff += step >> 2
 	}
 	if nibble&8 != 0 {
-		s.predictor -= int32(diff)
+		s.predictor -= int32(diff) //nolint:gosec // diff is bounded by the IMA step table
 	} else {
-		s.predictor += int32(diff)
+		s.predictor += int32(diff) //nolint:gosec // diff is bounded by the IMA step table
 	}
 	if s.predictor > math.MaxInt16 {
 		s.predictor = math.MaxInt16
@@ -216,7 +216,7 @@ func (s *imaState) expand(nibble byte) int16 {
 	} else if s.stepIndex >= len(ima.Step) {
 		s.stepIndex = len(ima.Step) - 1
 	}
-	return int16(s.predictor)
+	return int16(s.predictor) //nolint:gosec // the predictor is clamped to the int16 range above
 }
 
 func (d *Decoder) sample(b []byte) int16 {

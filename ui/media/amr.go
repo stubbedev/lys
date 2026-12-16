@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/stubbedev/lys/lib/media/amrnb"
+	"github.com/stubbedev/lys/lib/third_party/amrnb"
 )
 
 // maxAMRSampleBytes bounds one AMR-NB sample entry packet before the
@@ -23,9 +23,9 @@ type amrDecoder struct {
 	buf []byte
 }
 
-func newAMRDecoder() (*amrDecoder, error) {
+func newAMRDecoder() *amrDecoder {
 	d := amrnb.NewDecoder(amrnb.DecoderConfig{OctetAligned: true})
-	return &amrDecoder{d: d}, nil
+	return &amrDecoder{d: d}
 }
 
 // Decode appends the sample's PCM, 160 samples per 20 ms frame, to dst.

@@ -121,7 +121,7 @@ func packetSamples(entryType string, packet []byte) uint32 {
 			return 1536
 		}
 		numblkscod := packet[4] >> 4 & 3
-		return uint32([4]int{256, 512, 768, 1536}[numblkscod])
+		return uint32([4]int{256, 512, 768, 1536}[numblkscod]) //nolint:gosec // the block count is at most 1536
 	}
 	return 1536
 }

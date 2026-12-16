@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/demux"
-	"github.com/stubbedev/lys/lib/media/mpeg4"
+	"github.com/stubbedev/lys/lib/third_party/mpeg4"
 )
 
 // mpeg4Codec is the decoder bounds of MPEG-4 Part 2 and H.263 video.
@@ -56,7 +56,14 @@ type timeHeap []time.Duration
 func (h timeHeap) Len() int           { return len(h) }
 func (h timeHeap) Less(i, j int) bool { return h[i] < h[j] }
 func (h timeHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *timeHeap) Push(x any)        { *h = append(*h, x.(time.Duration)) }
+func (h *timeHeap) Push(x any) {
+	v, ok := x.(time.Duration)
+	if !ok {
+		panic("timeHeap: not a duration")
+	}
+	*h = append(*h, v)
+}
+
 func (h *timeHeap) Pop() any {
 	old := *h
 	x := old[len(old)-1]
@@ -84,7 +91,6 @@ type mpeg4File struct {
 	times   timeHeap
 	queue   []mpeg4Frame
 	done    bool
-	buf     []byte
 }
 
 func newMPEG4File(path string, f *demux.File, video demux.Track, info Info) (*mpeg4File, error) {
@@ -138,7 +144,8 @@ func (m *mpeg4File) nextTime() time.Duration {
 	if len(m.times) == 0 {
 		return 0
 	}
-	return heap.Pop(&m.times).(time.Duration)
+	v, _ := heap.Pop(&m.times).(time.Duration)
+	return v
 }
 
 func (m *mpeg4File) enqueue(pics []*mpeg4.Picture) error {

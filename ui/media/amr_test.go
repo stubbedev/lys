@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/media/amrnb"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/third_party/amrnb"
 )
 
 // amrSampleEntry is a QuickTime samr sound sample entry of 8 kHz mono.
@@ -103,10 +103,7 @@ func TestMalformedAMRSamplesFail(t *testing.T) {
 		"truncated": good[:len(good)/3],
 		"oversized": bytes.Repeat([]byte{0x3c}, maxAMRSampleBytes+1),
 	} {
-		d, err := newAMRDecoder()
-		if err != nil {
-			t.Fatal(err)
-		}
+		d := newAMRDecoder()
 		if _, err := d.Decode(nil, packet); err == nil {
 			t.Errorf("%s: decoded without error", name)
 		}

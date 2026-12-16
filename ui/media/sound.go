@@ -9,9 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/aac"
-	"github.com/stubbedev/lys/lib/media/ac3"
 	"github.com/stubbedev/lys/lib/media/alac"
-	"github.com/stubbedev/lys/lib/media/amrnb"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/flac"
 	"github.com/stubbedev/lys/lib/media/lpcm"
@@ -19,6 +17,8 @@ import (
 	"github.com/stubbedev/lys/lib/media/opus"
 	"github.com/stubbedev/lys/lib/media/vorbis"
 	"github.com/stubbedev/lys/lib/pulse/native"
+	"github.com/stubbedev/lys/lib/third_party/ac3"
+	"github.com/stubbedev/lys/lib/third_party/amrnb"
 )
 
 const (
@@ -134,10 +134,7 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		layout, err := speakerLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
 	case demux.AMR:
-		d, err := newAMRDecoder()
-		if err != nil {
-			return soundCodec{}, err
-		}
+		d := newAMRDecoder()
 		return soundCodec{codec: d, format: AudioFormat{Rate: amrnb.SampleRate, Layout: waveLayouts[1]}}, nil
 	case demux.AC3, demux.EAC3:
 		d, err := ac3.NewDecoder()

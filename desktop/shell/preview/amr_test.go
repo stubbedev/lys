@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/media/amrnb"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/third_party/amrnb"
 )
 
 // amrSoundTrack is one AMR-NB frame in a QuickTime samr sample entry.

@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/lib/media/ac3"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/third_party/ac3"
 )
 
 // movSound is a QuickTime sound track of the 440 Hz stereo tone fixture

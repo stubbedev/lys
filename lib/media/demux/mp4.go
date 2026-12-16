@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/internal/isobmff"
 	"github.com/stubbedev/lys/lib/media/lpcm"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // mp4TopLevel are box types an MP4 file starts with.
@@ -929,7 +930,7 @@ func trackRotation(m [9]int32) int {
 	if m[0] == 0 && m[1] == 0 {
 		return 0
 	}
-	deg := int(math.Round(math.Atan2(float64(m[1]), float64(m[0])) * 180 / math.Pi))
+	deg := int(math.Round(gomath.Atan2(float64(m[1]), float64(m[0])) * 180 / math.Pi))
 	return ((deg % 360) + 360) % 360
 }
 

@@ -12,7 +12,7 @@ type imaEncoder struct {
 }
 
 func (e *imaEncoder) start() uint16 {
-	return uint16(int16(e.predictor))&0xff80 | uint16(e.stepIndex&0x7f)
+	return uint16(int16(e.predictor))&0xff80 | uint16(e.stepIndex&0x7f) //nolint:gosec // the IMA header packs a 9-bit predictor and 7-bit index
 }
 
 func (e *imaEncoder) nibble(sample int16) byte {
@@ -63,10 +63,10 @@ func encodeIMA4(samples []float64, channels int) ([][]byte, []uint32) {
 			for i := range ima.Samples / 2 {
 				var lo, hi byte
 				if f := off + 2*i; f < frames {
-					lo = e.nibble(int16(integer(samples[f*channels+ch], 16)))
+					lo = e.nibble(int16(integer(samples[f*channels+ch], 16))) //nolint:gosec // the encoder works in 16-bit samples
 				}
 				if f := off + 2*i + 1; f < frames {
-					hi = e.nibble(int16(integer(samples[f*channels+ch], 16)))
+					hi = e.nibble(int16(integer(samples[f*channels+ch], 16))) //nolint:gosec // the encoder works in 16-bit samples
 				}
 				block[2+i] = lo | hi<<4
 			}

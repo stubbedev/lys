@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/bits"
 	"sync"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // Twiddles for the long (512-point) and short (256-point pair) inverse
@@ -25,11 +27,11 @@ func prepareTwiddles() {
 		const n = 512.0
 		for k := range longCos {
 			a := 2 * math.Pi * (8*float64(k) + 1) / (8 * n)
-			longCos[k], longSin[k] = float32(-math.Cos(a)), float32(-math.Sin(a))
+			longCos[k], longSin[k] = float32(-gomath.Cos(a)), float32(-gomath.Sin(a))
 		}
 		for k := range shortCos {
 			a := 2 * math.Pi * (8*float64(k) + 1) / (4 * n)
-			shortCos[k], shortSin[k] = float32(-math.Cos(a)), float32(-math.Sin(a))
+			shortCos[k], shortSin[k] = float32(-gomath.Cos(a)), float32(-gomath.Sin(a))
 		}
 	})
 }
@@ -47,7 +49,7 @@ func ifft(buf []complex64) {
 	}
 	for half := 1; half < n; half <<= 1 {
 		theta := math.Pi / float64(half)
-		wpr, wpi := float32(math.Cos(theta)), float32(math.Sin(theta))
+		wpr, wpi := float32(gomath.Cos(theta)), float32(gomath.Sin(theta))
 		step := 2 * half
 		for k := 0; k < n; k += step {
 			wr, wi := float32(1), float32(0)

@@ -352,9 +352,11 @@ func TestAIChatExportMarkdownAndCopyTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := string(data)
-	for _, want := range []string{"# Trip / plan", "- Provider: fake", "- Model: model-1", "- Pinned: yes",
+	for _, want := range []string{
+		"# Trip / plan", "- Provider: fake", "- Model: model-1", "- Pinned: yes",
 		"- Created: " + now.Add(-time.Minute).Format(time.RFC3339), "- Updated: " + now.Format(time.RFC3339),
-		"### You", "hello", "Tool call", "mail.send", "### AI", "Done", i18n.T("launcher-ai-stopped")} {
+		"### You", "hello", "Tool call", "mail.send", "### AI", "Done", i18n.T("launcher-ai-stopped"),
+	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("export lacks %q:\n%s", want, md)
 		}

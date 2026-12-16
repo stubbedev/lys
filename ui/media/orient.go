@@ -41,11 +41,11 @@ func displaySize(width, height, rotation, aspectX, aspectY int) (int, int, error
 // scaledWidth is height scaled by the aspect ratio aspectX:aspectY,
 // rounded down, false when it overflows or is past qtMaxWidth.
 func scaledWidth(height, aspectX, aspectY int) (int, bool) {
-	hi, lo := bits.Mul64(uint64(height), uint64(aspectX))
-	if hi >= uint64(aspectY) {
+	hi, lo := bits.Mul64(uint64(height), uint64(aspectX)) //nolint:gosec // height and aspectX are positive and bounded by displaySize
+	if hi >= uint64(aspectY) {                            //nolint:gosec // aspectY is positive
 		return 0, false
 	}
-	q, _ := bits.Div64(hi, lo, uint64(aspectY))
+	q, _ := bits.Div64(hi, lo, uint64(aspectY)) //nolint:gosec // aspectY is positive
 	if q > uint64(qtMaxWidth) {
 		return 0, false
 	}

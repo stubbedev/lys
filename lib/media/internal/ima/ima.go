@@ -3,10 +3,13 @@
 package ima
 
 const (
-	Block   = 34
+	// Block is the byte size of one IMA4 packet per channel.
+	Block = 34
+	// Samples is the number of samples one IMA4 packet decodes to.
 	Samples = 64
 )
 
+// Step is the IMA ADPCM quantizer step table.
 var Step = [89]int{
 	7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
 	34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
@@ -16,4 +19,5 @@ var Step = [89]int{
 	15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 }
 
+// Index is the IMA ADPCM step index adjustment table.
 var Index = [8]int{-1, -1, -1, -1, 2, 4, 6, 8}

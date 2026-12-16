@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/media/ac3"
+	"github.com/stubbedev/lys/lib/third_party/ac3"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
 )
 
