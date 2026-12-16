@@ -169,6 +169,31 @@ func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
 			t.Errorf("%s owns its group but rests on %s", owner, got)
 		}
 	}
+	for id, want := range map[string]string{
+		"go-shell-4-gates-x86-64": "go-shell-3-gates-x86-64",
+		"go-ui-3-gates-x86-64":    "go-ui-2-gates-x86-64",
+	} {
+		if got := bases[id]; got != want {
+			t.Errorf("%s rests on %q, want the tests of its group %s", id, got, want)
+		}
+	}
+}
+
+// A part that runs only static gates compiles over the packages its group's
+// tests already built, so it rests on them rather than owning the group.
+func TestAStaticGatesPartRestsOnItsGroupsTests(t *testing.T) {
+	cfg := Config{
+		ShardedGates: []string{"test"},
+		StaticGates:  []string{"vet", "lint", "no-fused"},
+		Components: map[string]Component{
+			"shell": {Gates: []string{"vet", "lint", "no-fused", "test"}, Shards: [][]ShardEntry{packages("./a"), packages("./b")}},
+		},
+		GoJobs: map[Runner][][]Target{X86_64: {{target("shell/3:gates")}, {target("shell/4:gates")}}},
+	}
+	got := cfg.cacheBases()
+	if want := map[string]string{"go-shell-4-gates-x86-64": "go-shell-3-gates-x86-64"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("bases = %v, want %v", got, want)
+	}
 }
 
 var rootedConfig = Config{

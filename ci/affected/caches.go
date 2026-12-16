@@ -192,7 +192,7 @@ func (cfg Config) groupOwners() map[string]string {
 			id := goJobID(job, r)
 			group := cfg.cacheGroup(job, r)
 			groups[group] = append(groups[group], id)
-			reach[id] = jobReach(job)
+			reach[id] = cfg.jobReach(job, r)
 		}
 		for _, ids := range groups {
 			owner := slices.MaxFunc(ids, func(a, b string) int { return cmp.Or(cmp.Compare(reach[a], reach[b]), strings.Compare(b, a)) })
@@ -355,13 +355,18 @@ func (cfg Config) packageCacheRoots(bases map[string]string) map[string]string {
 }
 
 // jobReach orders the jobs of one cache group by how much of it they
-// compile: a whole component reaches all of it, and a component's last part
-// every package its shards leave.
-func jobReach(job []Target) int {
+// compile: a whole component reaches all of it, a component's tests-and-build
+// part every package its shards leave, and a part running only static gates
+// compiles nothing beyond the packages the others already built.
+func (cfg Config) jobReach(job []Target, r Runner) int {
 	reach := 0
 	for _, t := range job {
 		if t.Part == 0 {
 			return math.MaxInt
+		}
+		gates := cfg.partGates(cfg.Components[t.Component], r, t.Part)
+		if len(gates) > 0 && !slices.ContainsFunc(gates, func(g string) bool { return !cfg.static(g) }) {
+			continue
 		}
 		reach = max(reach, t.Part)
 	}
