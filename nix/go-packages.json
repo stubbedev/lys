@@ -15253,26 +15253,30 @@
       "context",
       "encoding/json",
       "errors",
+      "fmt",
       "golang.org/x/sys/unix",
       "io/fs",
+      "iter",
       "log",
       "net",
       "os",
       "os/exec",
       "path/filepath",
       "reflect",
+      "slices",
       "strings",
       "sync",
       "time"
     ],
     "testImports": [
       "lib/fdtest",
+      "lib/logtest",
       "lib/sockdir",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
-      "fmt",
+      "maps",
       "testing"
     ]
   },

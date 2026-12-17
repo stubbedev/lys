@@ -2,7 +2,9 @@ package treeman
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -271,18 +274,119 @@ func TestRunActionReportsStderr(t *testing.T) {
 	}
 }
 
-func TestParseBucketAndFindWorktree(t *testing.T) {
-	for s, want := range map[string]Bucket{"up": BucketUp, "down": BucketDown, "failed": BucketFailed, "stable": BucketStable, "?": BucketStable} {
-		if got := ParseBucket(s); got != want {
-			t.Errorf("ParseBucket(%q) = %v", s, got)
-		}
-	}
+func TestFindWorktree(t *testing.T) {
 	st := Status{Repos: []Repo{{Repo: "a", Worktrees: []Worktree{{Path: "/a/1"}}}, {Repo: "b", Worktrees: []Worktree{{Path: "/b/1", Branch: "x"}}}}}
 	if r, wt, ok := st.FindWorktree("/b/1"); !ok || r.Repo != "b" || wt.Branch != "x" {
 		t.Errorf("find = %v %v %v", r, wt, ok)
 	}
 	if _, _, ok := st.FindWorktree("/gone"); ok {
 		t.Error("found a missing worktree")
+	}
+}
+
+// decodeStatus reads the treeman 3 `status --json` payload in
+// testdata/name.
+func decodeStatus(t *testing.T, name string) Status {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st Status
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return st
+}
+
+// Payloads treeman 3 printed while worktrees were set up and torn
+// down, and one built from its StatusWorktree type for the states that
+// could not be caught live, decode into every state and bucket as
+// treeman names them; names this client does not know are kept as sent
+// and logged, never read as a known one.
+func TestTreeman3StatusDecodes(t *testing.T) {
+	type decoded struct {
+		state  State
+		bucket Bucket
+	}
+	logged := logtest.Capture(t)
+	got := map[string]decoded{}
+	var setUpAt time.Time
+	for _, name := range []string{"status-setting-up.json", "status-tearing-down.json", "status-crafted.json"} {
+		logged.Reset()
+		st := decodeStatus(t, name)
+		for _, wt := range st.Worktrees() {
+			got[name+" "+filepath.Base(wt.Path)] = decoded{wt.State, wt.Bucket}
+			if wt.Path == "/tmp/tmlys/.worktrees/tm-lys-c" {
+				setUpAt = wt.StateChangedAt
+			}
+			if filepath.Base(wt.Path) == "detached" && (wt.Branch != "" || !wt.StateChangedAt.IsZero()) {
+				t.Errorf("detached: branch %q changed at %v, want both null", wt.Branch, wt.StateChangedAt)
+			}
+		}
+		wantLog := ""
+		if name == "status-crafted.json" {
+			wantLog = "treeman: unknown worktree state \"frobnicating\"\ntreeman: unknown worktree bucket \"sideways\"\n"
+		}
+		if logged.String() != wantLog {
+			t.Errorf("%s logged %q, want %q", name, logged.String(), wantLog)
+		}
+	}
+	want := map[string]decoded{
+		"status-setting-up.json tm-lys-c":       {StateReady, BucketStable},
+		"status-setting-up.json tm-lys-d":       {StateDormant, BucketStable},
+		"status-setting-up.json tm-lys-e":       {StateReady, BucketStable},
+		"status-setting-up.json tm-lys-f":       {StateQueued, BucketUp},
+		"status-setting-up.json tm-lys-g":       {StatePreparing, BucketUp},
+		"status-setting-up.json tm-lys-h":       {StatePreparing, BucketUp},
+		"status-setting-up.json tm-lys-i":       {StateQueued, BucketUp},
+		"status-setting-up.json tm-lys-j":       {StateQueued, BucketUp},
+		"status-setting-up.json tm-lys-k":       {StateQueued, BucketUp},
+		"status-tearing-down.json tm-lys-c":     {StateReady, BucketStable},
+		"status-tearing-down.json tm-lys-d":     {StateDormant, BucketStable},
+		"status-tearing-down.json tm-lys-e":     {StateReady, BucketStable},
+		"status-tearing-down.json tm-lys-f":     {StateTeardown, BucketDown},
+		"status-tearing-down.json tm-lys-g":     {StateReady, BucketStable},
+		"status-tearing-down.json tm-lys-h":     {StateReady, BucketStable},
+		"status-tearing-down.json tm-lys-i":     {StateTeardown, BucketDown},
+		"status-tearing-down.json tm-lys-j":     {StateTeardown, BucketDown},
+		"status-tearing-down.json tm-lys-k":     {StateTeardown, BucketDown},
+		"status-crafted.json tm-lys-error":      {StateError, BucketFailed},
+		"status-crafted.json tm-lys-deferred":   {StateDeferred, BucketStable},
+		"status-crafted.json tm-lys-leaving":    {StateQueued, BucketDown},
+		"status-crafted.json detached":          {StateReady, BucketStable},
+		"status-crafted.json tm-lys-new-state":  {"frobnicating", BucketUp},
+		"status-crafted.json tm-lys-new-bucket": {StateReady, "sideways"},
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("decoded %v\nwant    %v", got, want)
+	}
+	for _, s := range States {
+		if !s.Known() {
+			t.Errorf("state %q is not known", s)
+		}
+	}
+	for _, b := range Buckets {
+		if !b.Known() {
+			t.Errorf("bucket %q is not known", b)
+		}
+	}
+	for _, unknown := range []decoded{{"frobnicating", "sideways"}, {"", ""}} {
+		if unknown.state.Known() || unknown.bucket.Known() {
+			t.Errorf("%+v reads as known", unknown)
+		}
+	}
+	if want := time.Date(2026, 12, 17, 18, 4, 42, 43e6, time.UTC); !setUpAt.Equal(want) {
+		t.Errorf("state_changed_at = %v, want %v", setUpAt, want)
+	}
+}
+
+// A name that is not a JSON string fails the decode with what it was.
+func TestANonStringStateFailsTheDecode(t *testing.T) {
+	var wt Worktree
+	err := json.Unmarshal([]byte(`{"state":7}`), &wt)
+	if err == nil || !strings.Contains(err.Error(), "treeman worktree state 7") {
+		t.Errorf("err = %v, want the state named", err)
 	}
 }
 
@@ -320,12 +424,13 @@ func TestTheDaemonSocketAppearingIsSeenAtOnce(t *testing.T) {
 // refuses to prepare one whose setup has not succeeded since it failed.
 // Every other bucket prepares.
 func TestPreparingAFailedWorktreeFinalizesIt(t *testing.T) {
-	for bucket, want := range map[string]Action{
-		"failed": ActionFinalize,
-		"stable": ActionPrepare,
-		"up":     ActionPrepare,
-		"down":   ActionPrepare,
-		"":       ActionPrepare,
+	for bucket, want := range map[Bucket]Action{
+		BucketFailed: ActionFinalize,
+		BucketStable: ActionPrepare,
+		BucketUp:     ActionPrepare,
+		BucketDown:   ActionPrepare,
+		"sideways":   ActionPrepare,
+		"":           ActionPrepare,
 	} {
 		if got := (Worktree{Bucket: bucket}).PrepareAction(); got != want {
 			t.Errorf("bucket %q prepares with %v, want %v", bucket, got, want)

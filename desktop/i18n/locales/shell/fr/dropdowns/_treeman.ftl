@@ -5,6 +5,7 @@ dropdown-treeman-search = Rechercher des arbres de travail
 
 ## Lignes d'arbre de travail
 dropdown-treeman-main = principal
+dropdown-treeman-detached = (détaché)
 
 ## Actions
 dropdown-treeman-action-info = Détails
@@ -24,6 +25,17 @@ dropdown-treeman-bucket-stable = prêt
 dropdown-treeman-bucket-up = préparation
 dropdown-treeman-bucket-down = démontage
 dropdown-treeman-bucket-failed = échec
+dropdown-treeman-bucket-unknown = inconnu : { $name }
+
+## State names (worktree badges)
+dropdown-treeman-state-ready = prêt
+dropdown-treeman-state-dormant = en sommeil
+dropdown-treeman-state-deferred = différé
+dropdown-treeman-state-queued = en file
+dropdown-treeman-state-preparing = préparation
+dropdown-treeman-state-teardown = démontage
+dropdown-treeman-state-error = erreur
+dropdown-treeman-state-unknown = inconnu : { $name }
 
 ## État vide
 dropdown-treeman-empty-title = Aucun arbre de travail

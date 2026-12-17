@@ -7,12 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"iter"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,30 +28,74 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// Bucket is the coarse worktree state, mirroring treeman's bucket
-// strings.
-type Bucket int
+// Bucket is treeman 3's bucket of a worktree state; up and down are in
+// progress. A name outside Buckets is kept as treeman sent it.
+type Bucket string
 
-// Buckets, most severe last.
+// The buckets treeman 3 reports.
 const (
-	BucketStable Bucket = iota
-	BucketUp
-	BucketDown
-	BucketFailed
+	BucketStable Bucket = "stable"
+	BucketUp     Bucket = "up"
+	BucketDown   Bucket = "down"
+	BucketFailed Bucket = "failed"
 )
 
-// Worktree is one active worktree.
+// Buckets are the buckets treeman 3 reports, most severe last.
+var Buckets = []Bucket{BucketStable, BucketUp, BucketDown, BucketFailed}
+
+// Known is whether b is one of Buckets.
+func (b Bucket) Known() bool { return slices.Contains(Buckets, b) }
+
+// UnmarshalJSON reads a bucket, logging one outside Buckets.
+func (b *Bucket) UnmarshalJSON(data []byte) error { return unmarshalName(data, "bucket", Buckets, b) }
+
+// State is treeman 3's lifecycle state of a worktree. A name outside
+// States is kept as treeman sent it.
+type State string
+
+// The states treeman 3 reports.
+const (
+	StateReady     State = "ready"
+	StateDormant   State = "dormant"
+	StateDeferred  State = "deferred"
+	StateQueued    State = "queued"
+	StatePreparing State = "preparing"
+	StateTeardown  State = "teardown"
+	StateError     State = "error"
+)
+
+// States are the states treeman 3 reports.
+var States = []State{StateReady, StateDormant, StateDeferred, StateQueued, StatePreparing, StateTeardown, StateError}
+
+// Known is whether s is one of States.
+func (s State) Known() bool { return slices.Contains(States, s) }
+
+// UnmarshalJSON reads a state, logging one outside States.
+func (s *State) UnmarshalJSON(data []byte) error { return unmarshalName(data, "state", States, s) }
+
+func unmarshalName[T ~string](data []byte, kind string, known []T, out *T) error {
+	var raw string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("treeman worktree %s %s: %w", kind, data, err)
+	}
+	name := T(raw)
+	if !slices.Contains(known, name) {
+		log.Printf("treeman: unknown worktree %s %q", kind, name)
+	}
+	*out = name
+	return nil
+}
+
+// Worktree is one active worktree, treeman 3's StatusWorktree; Branch
+// is "" when detached.
 type Worktree struct {
-	// Branch is the branch name ("-" when detached or unknown).
-	Branch string `json:"branch"`
-	Slug   string `json:"slug"`
-	// State is the fine lifecycle state (ready, preparing, error, …);
-	// Bucket the coarse one it maps to.
-	State  string `json:"state"`
-	Bucket string `json:"bucket"`
-	IsMain bool   `json:"is_main"`
-	// Path is the absolute worktree path.
-	Path string `json:"path"`
+	Branch         string    `json:"branch"`
+	Slug           string    `json:"slug"`
+	State          State     `json:"state"`
+	Bucket         Bucket    `json:"bucket"`
+	IsMain         bool      `json:"is_main"`
+	Path           string    `json:"path"`
+	StateChangedAt time.Time `json:"state_changed_at"`
 }
 
 // Repo is one registered repo and its active worktrees.
@@ -58,37 +105,35 @@ type Repo struct {
 	Worktrees []Worktree `json:"worktrees"`
 }
 
-// ParseBucket reads a bucket name: up, down, failed, anything else stable.
-func ParseBucket(s string) Bucket {
-	switch s {
-	case "up":
-		return BucketUp
-	case "down":
-		return BucketDown
-	case "failed":
-		return BucketFailed
-	}
-	return BucketStable
-}
-
 // PrepareAction is what preparing the worktree runs: the prepare
 // pipeline, or for a failed worktree, its setup, which runs
 // before preparing it again, since the daemon refuses to prepare a
 // worktree whose setup has not succeeded since it failed.
 func (w Worktree) PrepareAction() Action {
-	if ParseBucket(w.Bucket) == BucketFailed {
+	if w.Bucket == BucketFailed {
 		return ActionFinalize
 	}
 	return ActionPrepare
 }
 
+// Worktrees are every repo's worktrees, each with its repo.
+func (s Status) Worktrees() iter.Seq2[Repo, Worktree] {
+	return func(yield func(Repo, Worktree) bool) {
+		for _, r := range s.Repos {
+			for _, wt := range r.Worktrees {
+				if !yield(r, wt) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // FindWorktree is the worktree at path and its repo.
 func (s Status) FindWorktree(path string) (Repo, Worktree, bool) {
-	for _, r := range s.Repos {
-		for _, wt := range r.Worktrees {
-			if wt.Path == path {
-				return r, wt, true
-			}
+	for r, wt := range s.Worktrees() {
+		if wt.Path == path {
+			return r, wt, true
 		}
 	}
 	return Repo{}, Worktree{}, false

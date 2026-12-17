@@ -2,13 +2,17 @@ package bar
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -97,6 +101,107 @@ func TestLoadFileAppliesTreeman(t *testing.T) {
 	}
 }
 
+// treemanStatusOf is a status of one repo with a worktree in each of
+// buckets, its state the one treeman pairs with the bucket.
+func treemanStatusOf(buckets ...treeman.Bucket) *treeman.Status {
+	states := map[treeman.Bucket]treeman.State{
+		treeman.BucketStable: treeman.StateReady, treeman.BucketUp: treeman.StatePreparing,
+		treeman.BucketDown: treeman.StateTeardown, treeman.BucketFailed: treeman.StateError,
+	}
+	repo := treeman.Repo{Repo: "r", Total: uint32(len(buckets))}
+	for i, b := range buckets {
+		state, ok := states[b]
+		if !ok {
+			state = treeman.StateReady
+		}
+		repo.Worktrees = append(repo.Worktrees, treeman.Worktree{Branch: string(b), State: state, Bucket: b, Path: "/w/" + strconv.Itoa(i)})
+	}
+	return &treeman.Status{Total: repo.Total, Repos: []treeman.Repo{repo}}
+}
+
+// decodeTreemanStatus reads a treeman 3 `status --json` payload the
+// service's tests keep.
+func decodeTreemanStatus(t *testing.T, name string) *treeman.Status {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "service", "treeman", "testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st treeman.Status
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return &st
+}
+
+// Every worktree treeman 3 reports in progress animates the icon, by
+// its bucket and whatever its state is named, set up on the icon's
+// right branch and torn down on its left; resting and failed ones do
+// not. A bucket this client does not know is neither read as resting
+// nor guessed at: it adds nothing to the icon and marks the module
+// unknown.
+func TestTreeman3StatesAnimate(t *testing.T) {
+	logtest.Capture(t)
+	setUp := config.TreemanActivity{Preparing: true}
+	tornDown := config.TreemanActivity{Ending: config.TreemanEndingTearingDown}
+	want := map[string]struct {
+		activity config.TreemanActivity
+		busy     bool
+	}{
+		"ready":           {config.TreemanActivity{}, false},
+		"dormant":         {config.TreemanActivity{}, false},
+		"deferred":        {config.TreemanActivity{}, false},
+		"queued up":       {setUp, true},
+		"preparing":       {setUp, true},
+		"queued down":     {tornDown, true},
+		"teardown":        {tornDown, true},
+		"error":           {config.TreemanActivity{Ending: config.TreemanEndingFailed}, false},
+		"frobnicating up": {setUp, true},
+		"ready sideways":  {config.TreemanActivity{}, false},
+	}
+	seen := map[string]bool{}
+	for _, name := range []string{"status-setting-up.json", "status-tearing-down.json", "status-crafted.json"} {
+		for _, wt := range decodeTreemanStatus(t, name).Worktrees() {
+			key := string(wt.State)
+			if wt.State == treeman.StateQueued || !wt.State.Known() {
+				key += " " + string(wt.Bucket)
+			}
+			if !wt.Bucket.Known() {
+				key = string(wt.State) + " " + string(wt.Bucket)
+			}
+			w, ok := want[key]
+			if !ok {
+				t.Errorf("%s: no expectation for %s", name, key)
+				continue
+			}
+			seen[key] = true
+			single := &treeman.Status{Total: 1, Repos: []treeman.Repo{{Repo: "r", Total: 1, Worktrees: []treeman.Worktree{wt}}}}
+			got := treemanDisplay(config.DefaultsTreeman(), single)
+			busy := got.activity.Preparing || got.activity.Ending == config.TreemanEndingTearingDown
+			if got.activity != w.activity || busy != w.busy {
+				t.Errorf("%s %s: activity %+v busy %v, want %+v busy %v", name, key, got.activity, busy, w.activity, w.busy)
+			}
+			if known := wt.Bucket.Known() && wt.State.Known(); got.unknown == known {
+				t.Errorf("%s %s: unknown %v", name, key, got.unknown)
+			}
+		}
+	}
+	for key := range want {
+		if !seen[key] {
+			t.Errorf("no payload has %s", key)
+		}
+	}
+
+	busy := decodeTreemanStatus(t, "status-setting-up.json")
+	if got := treemanDisplay(config.DefaultsTreeman(), busy).activity.State(); got != config.TreemanPreparing {
+		t.Errorf("the live setup payload puts the icon in %q, want %q", got, config.TreemanPreparing)
+	}
+	down := decodeTreemanStatus(t, "status-tearing-down.json")
+	if got := treemanDisplay(config.DefaultsTreeman(), down).activity.State(); got != config.TreemanTearingDown {
+		t.Errorf("the live teardown payload puts the icon in %q, want %q", got, config.TreemanTearingDown)
+	}
+}
+
 // The watcher's update: the icon follows the worst bucket, the classes
 // name the ending and a setup apart so both show at once, hide-if-empty collapses the module root on an empty daemon
 // and only then, and a missing treeman reads "--".
@@ -118,29 +223,31 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 	}
 	cfg.Treeman.IconPreparing, cfg.Treeman.IconTearingDown, cfg.Treeman.IconFailed = "tb-loader-symbolic", "tb-trash-symbolic", "tb-x-symbolic"
 	for _, tc := range []struct {
-		status   treeman.Status
+		buckets  []treeman.Bucket
 		icon     string
 		activity config.TreemanActivity
 		on       []string
 	}{
-		{treeman.Status{Total: 2, Stable: 1, Up: 1}, cfg.Treeman.IconPreparing, config.TreemanActivity{Preparing: true}, []string{"preparing"}},
-		{treeman.Status{Total: 1, Down: 1}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown}, []string{"tearing-down"}},
-		{treeman.Status{Total: 2, Up: 1, Down: 1}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown, Preparing: true}, []string{"tearing-down", "preparing"}},
-		{treeman.Status{Total: 2, Stable: 1, Failed: 1}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed}, []string{"failed"}},
-		{treeman.Status{Total: 3, Up: 1, Down: 1, Failed: 1}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed, Preparing: true}, []string{"failed", "preparing"}},
-		{treeman.Status{Total: 1, Stable: 1}, cfg.Treeman.IconName, config.TreemanActivity{}, nil},
+		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketUp}, cfg.Treeman.IconPreparing, config.TreemanActivity{Preparing: true}, []string{"preparing"}},
+		{[]treeman.Bucket{treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown}, []string{"tearing-down"}},
+		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown, Preparing: true}, []string{"tearing-down", "preparing"}},
+		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed}, []string{"failed"}},
+		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed, Preparing: true}, []string{"failed", "preparing"}},
+		{[]treeman.Bucket{treeman.BucketStable}, cfg.Treeman.IconName, config.TreemanActivity{}, nil},
+		{[]treeman.Bucket{treeman.BucketStable, "sideways"}, cfg.Treeman.IconName, config.TreemanActivity{}, []string{"unknown"}},
 	} {
-		src.status = &tc.status
+		status := treemanStatusOf(tc.buckets...)
+		src.status = status
 		tm.refresh()
 		if tm.icon.Name() != tc.icon {
-			t.Errorf("%+v: icon %q, want %q", tc.status, tm.icon.Name(), tc.icon)
+			t.Errorf("%v: icon %q, want %q", tc.buckets, tm.icon.Name(), tc.icon)
 		}
-		if got := treemanDisplay(cfg.Treeman, &tc.status).activity; got != tc.activity {
-			t.Errorf("%+v: activity %+v, want %+v", tc.status, got, tc.activity)
+		if got := treemanDisplay(cfg.Treeman, status).activity; got != tc.activity {
+			t.Errorf("%v: activity %+v, want %+v", tc.buckets, got, tc.activity)
 		}
-		for _, class := range []string{"preparing", "tearing-down", "failed"} {
+		for _, class := range []string{"preparing", "tearing-down", "failed", "unknown"} {
 			if want := slices.Contains(tc.on, class); widget.HasClass(chrome, class) != want {
-				t.Errorf("%+v: .%s on %v, want %v (classes %v)", tc.status, class, !want, want, chrome.Classes())
+				t.Errorf("%v: .%s on %v, want %v (classes %v)", tc.buckets, class, !want, want, chrome.Classes())
 			}
 		}
 	}

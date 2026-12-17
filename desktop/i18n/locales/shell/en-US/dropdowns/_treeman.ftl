@@ -5,6 +5,7 @@ dropdown-treeman-search = Search worktrees
 
 ## Worktree rows
 dropdown-treeman-main = main
+dropdown-treeman-detached = (detached)
 
 ## Row actions
 dropdown-treeman-action-info = Details
@@ -24,6 +25,17 @@ dropdown-treeman-bucket-stable = ready
 dropdown-treeman-bucket-up = preparing
 dropdown-treeman-bucket-down = tearing down
 dropdown-treeman-bucket-failed = failed
+dropdown-treeman-bucket-unknown = unknown: { $name }
+
+## State names (worktree badges)
+dropdown-treeman-state-ready = ready
+dropdown-treeman-state-dormant = dormant
+dropdown-treeman-state-deferred = deferred
+dropdown-treeman-state-queued = queued
+dropdown-treeman-state-preparing = preparing
+dropdown-treeman-state-teardown = tearing down
+dropdown-treeman-state-error = error
+dropdown-treeman-state-unknown = unknown: { $name }
 
 ## Empty state
 dropdown-treeman-empty-title = No worktrees

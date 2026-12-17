@@ -2,14 +2,17 @@ package bar
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/ui/widget"
@@ -18,25 +21,49 @@ import (
 func treemanFixture() *treeman.Status {
 	return &treeman.Status{Total: 3, Stable: 2, Failed: 1, Repos: []treeman.Repo{
 		{Repo: "lys-shell", Total: 2, Worktrees: []treeman.Worktree{
-			{Branch: "master", Slug: "lys-shell-master", State: "ready", Bucket: "stable", IsMain: true, Path: "/w/lys-shell"},
-			{Branch: "feat", Slug: "lys-shell-feat", State: "error", Bucket: "failed", Path: "/w/feat"},
+			{Branch: "master", Slug: "lys-shell-master", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/lys-shell"},
+			{Branch: "feat", Slug: "lys-shell-feat", State: treeman.StateError, Bucket: treeman.BucketFailed, Path: "/w/feat"},
 		}},
 		{Repo: "lys-ui", Total: 1, Worktrees: []treeman.Worktree{
-			{Branch: "main", State: "ready", Bucket: "stable", IsMain: true, Path: "/w/lys-ui"},
+			{Branch: "main", State: treeman.StateReady, Bucket: treeman.BucketStable, IsMain: true, Path: "/w/lys-ui"},
 		}},
 	}}
 }
 
-func TestTreemanBucketHelpers(t *testing.T) {
+// Every bucket and state treeman 3 reports has its color and its own
+// name; one it does not know keeps no status color and reads as
+// unknown, naming what treeman sent, never as one it knows.
+func TestTreemanBucketAndStateTerms(t *testing.T) {
 	for b, want := range map[treeman.Bucket]string{
-		treeman.BucketStable: "success", treeman.BucketUp: "info", treeman.BucketDown: "warning", treeman.BucketFailed: "error",
+		treeman.BucketStable: "success", treeman.BucketUp: "info", treeman.BucketDown: "warning", treeman.BucketFailed: "error", "sideways": "",
 	} {
 		if got := treemanLookOf(b).variant; got != want {
-			t.Errorf("variant(%v) = %q", b, got)
+			t.Errorf("variant(%q) = %q, want %q", b, got, want)
 		}
 	}
-	if i18n.T(treemanLookOf(treeman.BucketDown).label) != i18n.T("dropdown-treeman-bucket-down") {
-		t.Error("bucket label")
+	if got := treemanTerm("bucket", treeman.BucketDown); got != i18n.T("dropdown-treeman-bucket-down") {
+		t.Errorf("down reads %q", got)
+	}
+	names := map[string]bool{}
+	for _, b := range treeman.Buckets {
+		names[treemanTerm("bucket", b)] = true
+	}
+	for _, s := range treeman.States {
+		names[treemanTerm("state", s)] = true
+		if got := treemanTerm("state", s); strings.HasPrefix(got, "dropdown-treeman-") {
+			t.Errorf("state %q has no message: %q", s, got)
+		}
+	}
+	for _, unknown := range []string{treemanTerm("bucket", treeman.Bucket("sideways")), treemanTerm("state", treeman.State("frobnicating"))} {
+		if names[unknown] || strings.HasPrefix(unknown, "dropdown-treeman-") {
+			t.Errorf("an unknown name reads %q, like a known one or no message", unknown)
+		}
+	}
+	if got, want := treemanTerm("state", treeman.State("frobnicating")), i18n.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")); got != want || !strings.Contains(got, "frobnicating") {
+		t.Errorf("an unknown state reads %q, want %q naming it", got, want)
+	}
+	if got := treemanBranch(treeman.Worktree{}); got != i18n.T("dropdown-treeman-detached") {
+		t.Errorf("a detached worktree is titled %q", got)
 	}
 }
 
@@ -102,8 +129,8 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 	// rebuilds only the worktree that changed.
 	rows := treetest.WithClass(card, "treeman-wt")
 	next := treemanFixture()
-	next.Repos[0].Worktrees[1].State = "preparing"
-	next.Repos[0].Worktrees[1].Bucket = "up"
+	next.Repos[0].Worktrees[1].State = treeman.StatePreparing
+	next.Repos[0].Worktrees[1].Bucket = treeman.BucketUp
 	src.setStatus(next)
 	src.ticks <- struct{}{}
 	waitHeadless(t, ctx.loop, "the refresh", func() bool { return treetest.WithClass(card, "treeman-wt")[1] != rows[1] })
@@ -362,24 +389,24 @@ func TestTreemanFilter(t *testing.T) {
 	for _, tc := range []struct {
 		name, query string
 		repos       []shownRepo
-		counts      [treeman.BucketFailed + 1]uint32
+		counts      map[treeman.Bucket]uint32
 	}{
-		{"none", "", []shownRepo{{"lys-shell", []string{"master", "feat"}, 2}, {"lys-ui", []string{"main"}, 1}}, [...]uint32{2, 0, 0, 1}},
-		{"branch", "feat", []shownRepo{{"lys-shell", []string{"feat"}, 1}}, [...]uint32{0, 0, 0, 1}},
-		{"branch alone", "master", []shownRepo{{"lys-shell", []string{"master"}, 1}}, [...]uint32{1, 0, 0, 0}},
-		{"repo, any case", treemanQuery(" LYS-UI "), []shownRepo{{"lys-ui", []string{"main"}, 1}}, [...]uint32{1, 0, 0, 0}},
-		{"path", "w/lys", []shownRepo{{"lys-shell", []string{"master"}, 1}, {"lys-ui", []string{"main"}, 1}}, [...]uint32{2, 0, 0, 0}},
-		{"nothing", "nope", nil, [treeman.BucketFailed + 1]uint32{}},
+		{"none", "", []shownRepo{{"lys-shell", []string{"master", "feat"}, 2}, {"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2, treeman.BucketFailed: 1}},
+		{"branch", "feat", []shownRepo{{"lys-shell", []string{"feat"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketFailed: 1}},
+		{"branch alone", "master", []shownRepo{{"lys-shell", []string{"master"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
+		{"repo, any case", treemanQuery(" LYS-UI "), []shownRepo{{"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 1}},
+		{"path", "w/lys", []shownRepo{{"lys-shell", []string{"master"}, 1}, {"lys-ui", []string{"main"}, 1}}, map[treeman.Bucket]uint32{treeman.BucketStable: 2}},
+		{"nothing", "nope", nil, map[treeman.Bucket]uint32{}},
 	} {
 		shown := treemanFilter(s, tc.query)
 		if got := summarize(shown); !reflect.DeepEqual(got, tc.repos) {
 			t.Errorf("%s: shows %+v, want %+v", tc.name, got, tc.repos)
 		}
-		if shown.counts != tc.counts {
+		if !maps.Equal(shown.counts, tc.counts) {
 			t.Errorf("%s: counts %v, want %v", tc.name, shown.counts, tc.counts)
 		}
 	}
-	if shown := treemanFilter(nil, "feat"); shown.repos != nil || shown.counts != [treeman.BucketFailed + 1]uint32{} {
+	if shown := treemanFilter(nil, "feat"); shown.repos != nil || len(shown.counts) != 0 {
 		t.Errorf("no status shows %+v", shown)
 	}
 }
@@ -440,7 +467,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 
 	feat := treetest.WithClass(shell, "treeman-wt")[0]
 	next := treemanFixture()
-	next.Repos[1].Worktrees[0].State = "preparing"
+	next.Repos[1].Worktrees[0].State = treeman.StatePreparing
 	src.setStatus(next)
 	src.ticks <- struct{}{}
 	waitHeadless(t, v.ctx.loop, "the refresh", func() bool { return v.status == next })
@@ -533,5 +560,53 @@ func TestTreemanSearchEnterOpensTheFirstMatch(t *testing.T) {
 	doOnLoopOf(ctx, func() { v.search.SetText("feat"); v.search.OnActivate("feat") })
 	if v.pages.Visible() != "detail" || v.detail != "/w/feat" {
 		t.Errorf("Enter on feat opened %q for %q, want feat's details", v.pages.Visible(), v.detail)
+	}
+}
+
+// The dropdown shows treeman 3's payload as it reads: the summary
+// counts every bucket in treeman's order, then the one it does not
+// know, named; each row's badge names its state, an unknown one as
+// unknown with what treeman sent and without a status color; a
+// detached worktree is titled as detached.
+func TestTreemanDropdownShowsTreeman3Names(t *testing.T) {
+	logtest.Capture(t)
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = &fakeTreeman{status: decodeTreemanStatus(t, "status-crafted.json")}
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	var chips []string
+	for _, chip := range treetest.WithClass(v.list, "treeman-stat") {
+		chips = append(chips, treetest.All[*widget.Label](chip)[0].Text())
+	}
+	wantChips := []string{
+		"2 " + treemanTerm("bucket", treeman.BucketStable),
+		"1 " + treemanTerm("bucket", treeman.BucketUp),
+		"1 " + treemanTerm("bucket", treeman.BucketDown),
+		"1 " + treemanTerm("bucket", treeman.BucketFailed),
+		"1 " + i18n.T("dropdown-treeman-bucket-unknown", i18n.Str("name", "sideways")),
+	}
+	if !slices.Equal(chips, wantChips) {
+		t.Errorf("chips %q, want %q", chips, wantChips)
+	}
+	badges := map[string]*widget.Badge{}
+	for _, row := range treetest.WithClass(v.list, "treeman-wt") {
+		badges[row.(*revealItem).Title()] = treetest.All[*widget.Badge](row)[0]
+	}
+	for title, want := range map[string]string{
+		"tm-lys-error":                      i18n.T("dropdown-treeman-state-error"),
+		"tm-lys-leaving":                    i18n.T("dropdown-treeman-state-queued"),
+		i18n.T("dropdown-treeman-detached"): i18n.T("dropdown-treeman-state-ready"),
+		"tm-lys-new-state":                  i18n.T("dropdown-treeman-state-unknown", i18n.Str("name", "frobnicating")),
+	} {
+		b, ok := badges[title]
+		if !ok {
+			t.Errorf("no row titled %q in %v", title, slices.Collect(maps.Keys(badges)))
+			continue
+		}
+		if b.Text() != want {
+			t.Errorf("%s: badge %q, want %q", title, b.Text(), want)
+		}
+	}
+	if b := badges["tm-lys-new-bucket"]; b == nil || b.Variant() != widget.BadgeSecondary {
+		t.Errorf("a worktree in an unknown bucket has a status-colored badge")
 	}
 }

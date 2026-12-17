@@ -1,11 +1,14 @@
 package bar
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -14,22 +17,37 @@ import (
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
-// treemanLook is how a bucket shows: its name and the status-dot and
-// badge color class.
+// treemanLook is how a bucket shows: the status-dot and badge color
+// class, and what it puts on the module's icon.
 type treemanLook struct {
-	label, variant string
+	variant  string
+	activity config.TreemanActivity
 }
 
-func treemanLookOf(b treeman.Bucket) treemanLook {
-	switch b {
-	case treeman.BucketUp:
-		return treemanLook{label: "dropdown-treeman-bucket-up", variant: "info"}
-	case treeman.BucketDown:
-		return treemanLook{label: "dropdown-treeman-bucket-down", variant: "warning"}
-	case treeman.BucketFailed:
-		return treemanLook{label: "dropdown-treeman-bucket-failed", variant: "error"}
+var treemanLooks = map[treeman.Bucket]treemanLook{
+	treeman.BucketStable: {variant: "success"},
+	treeman.BucketUp:     {variant: "info", activity: config.TreemanActivity{Preparing: true}},
+	treeman.BucketDown:   {variant: "warning", activity: config.TreemanActivity{Ending: config.TreemanEndingTearingDown}},
+	treeman.BucketFailed: {variant: "error", activity: config.TreemanActivity{Ending: config.TreemanEndingFailed}},
+}
+
+func treemanLookOf(b treeman.Bucket) treemanLook { return treemanLooks[b] }
+
+func treemanTerm[T interface {
+	~string
+	Known() bool
+}](kind string, name T) string {
+	if name.Known() {
+		return i18n.T("dropdown-treeman-" + kind + "-" + string(name))
 	}
-	return treemanLook{label: "dropdown-treeman-bucket-stable", variant: "success"}
+	return i18n.T("dropdown-treeman-"+kind+"-unknown", i18n.Str("name", string(name)))
+}
+
+func treemanBranch(wt treeman.Worktree) string {
+	if wt.Branch == "" {
+		return i18n.T("dropdown-treeman-detached")
+	}
+	return wt.Branch
 }
 
 // treemanShown is a status as a query shows it: the repos with a
@@ -37,7 +55,7 @@ func treemanLookOf(b treeman.Bucket) treemanLook {
 // counts of what shows.
 type treemanShown struct {
 	repos  []treemanRepoShown
-	counts [treeman.BucketFailed + 1]uint32
+	counts map[treeman.Bucket]uint32
 }
 
 // treemanRepoShown is one repo's card as a query shows it: its matching
@@ -52,30 +70,23 @@ type treemanRepoShown struct {
 // "" for none.
 func treemanQuery(text string) string { return strings.ToLower(strings.TrimSpace(text)) }
 
-// treemanFilter is what query shows of s: without a query every repo,
-// worktree and count as the daemon reported them; with one, the
-// worktrees whose repository, branch or path contains it (case
-// insensitive), the repos holding one, and the counts tallied over them.
+// treemanFilter is what query shows of s: without a query every
+// worktree; with one, the worktrees whose repository, branch or path
+// contains it (case insensitive); the repos holding one, and the counts
+// per bucket tallied over them.
 func treemanFilter(s *treeman.Status, query string) treemanShown {
-	var shown treemanShown
+	shown := treemanShown{counts: map[treeman.Bucket]uint32{}}
 	if s == nil {
 		return shown
 	}
-	if query == "" {
-		shown.counts = [...]uint32{s.Stable, s.Up, s.Down, s.Failed}
-		for _, repo := range s.Repos {
-			shown.repos = append(shown.repos, treemanRepoShown{repo: repo, worktrees: repo.Worktrees, total: repo.Total})
-		}
-		return shown
-	}
 	for _, repo := range s.Repos {
-		repoMatches := strings.Contains(strings.ToLower(repo.Repo), query)
+		repoMatches := query == "" || strings.Contains(strings.ToLower(repo.Repo), query)
 		r := treemanRepoShown{repo: repo}
 		for _, wt := range repo.Worktrees {
 			if repoMatches || strings.Contains(strings.ToLower(wt.Branch), query) || strings.Contains(strings.ToLower(wt.Path), query) {
 				r.worktrees = append(r.worktrees, wt)
 				r.total++
-				shown.counts[treeman.ParseBucket(wt.Bucket)]++
+				shown.counts[wt.Bucket]++
 			}
 		}
 		if r.total > 0 {
@@ -232,7 +243,7 @@ func (v *treemanView) openDetail(path string) {
 func (v *treemanView) syncPage() {
 	if v.detail != "" && v.status != nil {
 		if repo, wt, ok := v.status.FindWorktree(v.detail); ok {
-			v.title.SetTitle(wt.Branch)
+			v.title.SetTitle(treemanBranch(wt))
 			v.back.SetVisible(true)
 			v.search.SetVisible(false)
 			v.renderDetail(repo, wt)
@@ -259,6 +270,10 @@ func (v *treemanView) badge(text, variant string) *widget.Badge {
 	return b
 }
 
+func (v *treemanView) stateBadge(wt treeman.Worktree) *widget.Badge {
+	return v.badge(treemanTerm("state", wt.State), treemanLookOf(wt.Bucket).variant)
+}
+
 // mainBadge marks the repository's main worktree: lys-ui's outline
 // badge.
 func (v *treemanView) mainBadge() *widget.Badge {
@@ -272,11 +287,10 @@ func (v *treemanView) mainBadge() *widget.Badge {
 // bare media, its branch as the one-line title, the main badge when it
 // is the main worktree.
 func (v *treemanView) worktreeItem(wt treeman.Worktree) *widget.Item {
-	bucket := treeman.ParseBucket(wt.Bucket)
-	it := widget.NewItem(v.font, wt.Branch, "")
+	it := widget.NewItem(v.font, treemanBranch(wt), "")
 	it.SetSmall(true)
 	it.SetEllipsize(true)
-	it.SetMedia(statusDot(treemanLookOf(bucket).variant), widget.MediaBare)
+	it.SetMedia(statusDot(treemanLookOf(wt.Bucket).variant), widget.MediaBare)
 	if wt.IsMain {
 		it.AddAction(v.mainBadge())
 	}
@@ -333,23 +347,32 @@ func (v *treemanView) syncCards(repos []treeman.Repo) {
 	}
 }
 
-// renderSummary is the per-bucket chip row; empty buckets are left out.
-func (v *treemanView) renderSummary(counts [treeman.BucketFailed + 1]uint32) {
+// renderSummary is the per-bucket chip row, treeman's buckets in their
+// order, then any it reported that this client does not know.
+func (v *treemanView) renderSummary(counts map[treeman.Bucket]uint32) {
 	th := widget.Current()
 	v.summary.Clear()
-	for b, n := range counts {
-		if n == 0 {
-			continue
-		}
-		bucket := treeman.Bucket(b)
+	for _, bucket := range treemanBucketOrder(counts) {
 		chip := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		chip.AddClass("treeman-stat")
 		chip.AppendAligned(statusDot(treemanLookOf(bucket).variant), false, widget.AlignCenter)
-		label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, strconv.FormatUint(uint64(n), 10)+" "+i18n.T(treemanLookOf(bucket).label), 0)
+		label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, strconv.FormatUint(uint64(counts[bucket]), 10)+" "+treemanTerm("bucket", bucket), 0)
 		label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
 		chip.AppendAligned(label, false, widget.AlignCenter)
 		v.summary.Append(chip, false)
 	}
+}
+
+func treemanBucketOrder(counts map[treeman.Bucket]uint32) []treeman.Bucket {
+	rank := func(b treeman.Bucket) int {
+		if i := slices.Index(treeman.Buckets, b); i >= 0 {
+			return i
+		}
+		return len(treeman.Buckets)
+	}
+	order := slices.Collect(maps.Keys(counts))
+	slices.SortFunc(order, func(a, b treeman.Bucket) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a, b)) })
+	return order
 }
 
 // treemanCard is a repo's card: lys-ui's card whose header Item (the
@@ -446,11 +469,10 @@ func treemanChevron(expanded bool) string {
 // state badge at rest and, while hovered or focused, its action cluster
 // in the badge's place; activating the row opens its details.
 func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
-	bucket := treeman.ParseBucket(wt.Bucket)
 	row := v.worktreeItem(wt)
 	row.AddClass("treeman-wt")
 	row.SetTooltip(wt.Path)
-	state := v.badge(wt.State, treemanLookOf(bucket).variant)
+	state := v.stateBadge(wt)
 	if wt.Path == "" {
 		row.AddAction(state)
 		return row
@@ -523,15 +545,14 @@ func (v *treemanView) confirmReset(path string) {
 // actions under it at the end.
 func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 	v.details.Clear()
-	bucket := treeman.ParseBucket(wt.Bucket)
 	card, group := itemCard()
 	card.AddClass("treeman-detail-fields")
 	head := v.worktreeItem(wt)
 	head.AddClass("treeman-detail-head")
-	head.AddAction(v.badge(wt.State, treemanLookOf(bucket).variant))
+	head.AddAction(v.stateBadge(wt))
 	group.Append(head)
 	group.Append(v.field(i18n.T("dropdown-treeman-detail-repo"), repo.Repo))
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), i18n.T(treemanLookOf(bucket).label)))
+	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), treemanTerm("bucket", wt.Bucket)))
 	if wt.Slug != "" {
 		group.Append(v.field(i18n.T("dropdown-treeman-detail-slug"), wt.Slug))
 	}

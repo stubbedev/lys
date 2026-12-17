@@ -2,6 +2,7 @@ dropdown-treeman-title = Treeman
 dropdown-treeman-search = Worktrees zoeken
 
 dropdown-treeman-main = main
+dropdown-treeman-detached = (ontkoppeld)
 
 dropdown-treeman-action-info = Details
 dropdown-treeman-action-prepare = Voorbereiden
@@ -18,6 +19,15 @@ dropdown-treeman-bucket-stable = gereed
 dropdown-treeman-bucket-up = voorbereiden
 dropdown-treeman-bucket-down = afbreken
 dropdown-treeman-bucket-failed = mislukt
+dropdown-treeman-bucket-unknown = onbekend: { $name }
+dropdown-treeman-state-ready = gereed
+dropdown-treeman-state-dormant = slapend
+dropdown-treeman-state-deferred = uitgesteld
+dropdown-treeman-state-queued = in wachtrij
+dropdown-treeman-state-preparing = voorbereiden
+dropdown-treeman-state-teardown = afbreken
+dropdown-treeman-state-error = fout
+dropdown-treeman-state-unknown = onbekend: { $name }
 
 dropdown-treeman-empty-title = Geen worktrees
 dropdown-treeman-empty-desc = Er zijn geen door treeman beheerde worktrees geregistreerd, of de treeman-daemon draait niet.
