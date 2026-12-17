@@ -37,6 +37,8 @@ const (
 	opSendEvent         = 25
 	opGetInputFocus     = 43
 	damageOpcode        = 200
+	compositeOpcode     = 201
+	opSetCloseDownMode  = 112
 	damageOpCreate      = 1
 	damageOpDestroy     = 2
 )
@@ -61,12 +63,24 @@ type xRequest struct {
 
 func (r xRequest) word(i int) uint32 { return binary.LittleEndian.Uint32(r.body[4*i:]) }
 
+type xOp struct{ major, minor byte }
+
 type fakeX struct {
-	t    *testing.T
-	x    *xgb.Conn
-	mu   sync.Mutex
-	reqs []xRequest
-	tree []xproto.Window
+	t       *testing.T
+	x       *xgb.Conn
+	mu      sync.Mutex
+	reqs    []xRequest
+	tree    []xproto.Window
+	refused map[xOp]byte
+}
+
+func (f *fakeX) refuse(op xOp, code byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refused == nil {
+		f.refused = map[xOp]byte{}
+	}
+	f.refused[op] = code
 }
 
 func pad4(n int) int { return (n + 3) &^ 3 }
@@ -116,6 +130,18 @@ func (f *fakeX) serve(conn net.Conn) {
 			return
 		}
 		seq++
+		f.mu.Lock()
+		code, refused := f.refused[xOp{h[0], h[1]}]
+		f.mu.Unlock()
+		if refused {
+			failure := make([]byte, 32)
+			failure[1] = code
+			binary.LittleEndian.PutUint16(failure[2:], seq)
+			failure[8], failure[10] = h[1], h[0]
+			if _, err := conn.Write(failure); err != nil {
+				return
+			}
+		}
 		var reply []byte
 		switch h[0] {
 		case opGetInputFocus:

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/data"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/server"
+	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -309,5 +310,57 @@ func TestHandoverCarriesAndRestoresTheRootStackingOrder(t *testing.T) {
 	}
 	if !slices.Equal(got, []xproto.Window{ids[2], ids[0], ids[1]}) {
 		t.Fatalf("restoring the order stacked %v, want %v", got, []xproto.Window{ids[2], ids[0], ids[1]})
+	}
+}
+
+const (
+	compositeOpRedirectSubwindows   = 2
+	compositeOpUnredirectSubwindows = 4
+	badAccess                       = 10
+)
+
+func TestTheRetiringWindowManagerLeavesItsClientsRedirected(t *testing.T) {
+	r := newTrayRig(t)
+	xgb.RegisterExtension(r.x.x, "Composite", compositeOpcode, 0, 0)
+	s := &Server{proc: &process{kept: true, wm: r.m}}
+	if err := s.RetainHandover(); err != nil {
+		t.Fatal(err)
+	}
+	reqs := r.x.take()
+	if _, ok := find(reqs, compositeOpcode, func(q xRequest) bool { return q.data == compositeOpUnredirectSubwindows }); ok {
+		t.Fatal("the retiring window manager unredirected the root's subwindows, leaving Xwayland's windows without a pixmap until the next one redirects them")
+	}
+	if _, ok := find(reqs, opSetCloseDownMode, func(q xRequest) bool { return q.data == xproto.CloseDownRetainPermanent }); !ok {
+		t.Fatal("the retiring window manager did not retain its resources, its redirect among them")
+	}
+}
+
+func TestTheAdoptingWindowManagerAcceptsOnlyTheRetainedRedirect(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		taken   bool
+		reuse   *WMState
+		refused bool
+	}{
+		{name: "fresh, free", reuse: nil},
+		{name: "adopting, retained", taken: true, reuse: &WMState{}},
+		{name: "adopting, free", reuse: &WMState{}},
+		{name: "fresh, another window manager", taken: true, reuse: nil, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startFakeX(t)
+			xgb.RegisterExtension(f.x, "Composite", compositeOpcode, 0, 0)
+			if tc.taken {
+				f.refuse(xOp{compositeOpcode, compositeOpRedirectSubwindows}, badAccess)
+			}
+			err := redirectSubwindows(f.x, testRoot, tc.reuse).Check()
+			_, access := errors.AsType[xproto.AccessError](err)
+			switch {
+			case tc.refused && !access:
+				t.Fatalf("redirect = %v, want the BadAccess of another window manager's redirect", err)
+			case !tc.refused && err != nil:
+				t.Fatalf("redirect = %v, want it accepted", err)
+			}
+		})
 	}
 }

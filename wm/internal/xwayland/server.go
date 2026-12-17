@@ -26,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/xres"
-	"github.com/stubbedev/lys/wm/third_party/xgb/composite"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
@@ -227,7 +226,6 @@ func (s *Server) RetainHandover() error {
 	m := p.wm
 	x := m.x
 	checks := []interface{ Check() error }{
-		composite.UnredirectSubwindowsChecked(x, m.root, composite.RedirectManual),
 		xproto.SetCloseDownModeChecked(x, xproto.CloseDownRetainPermanent),
 	}
 	for _, w := range []xproto.Window{m.sel, m.proxy, m.trayWindow} {

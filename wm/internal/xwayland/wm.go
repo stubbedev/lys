@@ -287,7 +287,7 @@ func (c *xconn) own(reuse *WMState) error {
 	events := uint32(xproto.EventMaskSubstructureRedirect | xproto.EventMaskSubstructureNotify | xproto.EventMaskPropertyChange)
 	checks := []interface{ Check() error }{
 		xproto.ChangeWindowAttributesChecked(x, c.root, xproto.CwEventMask, []uint32{events}),
-		composite.RedirectSubwindowsChecked(x, c.root, composite.RedirectManual),
+		redirectSubwindows(x, c.root, reuse),
 	}
 	if freshCheck {
 		checks = append(checks, xproto.CreateWindowChecked(x, 0, c.check, c.root, -100, -100, 1, 1, 0, xproto.WindowClassInputOutput, screen.RootVisual, 0, nil))
@@ -337,6 +337,23 @@ func (c *xconn) ownTray(*WMState) error {
 	}
 	claimTray(x, c.root, c.tray, &c.atoms)
 	return nil
+}
+
+type subwindowRedirect struct {
+	cookie   composite.RedirectSubwindowsCookie
+	retained bool
+}
+
+func redirectSubwindows(x *xgb.Conn, root xproto.Window, reuse *WMState) subwindowRedirect {
+	return subwindowRedirect{cookie: composite.RedirectSubwindowsChecked(x, root, composite.RedirectManual), retained: reuse != nil}
+}
+
+func (r subwindowRedirect) Check() error {
+	err := r.cookie.Check()
+	if _, taken := errors.AsType[xproto.AccessError](err); taken && r.retained {
+		return nil
+	}
+	return err
 }
 
 func checkAll(checks []interface{ Check() error }) error {
