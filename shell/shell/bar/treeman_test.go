@@ -143,7 +143,7 @@ func decodeTreemanStatus(t *testing.T, name string) *treeman.Status {
 func TestTreeman3StatesAnimate(t *testing.T) {
 	logtest.Capture(t)
 	setUp := config.TreemanActivity{Preparing: true}
-	tornDown := config.TreemanActivity{Ending: config.TreemanEndingTearingDown}
+	tornDown := config.TreemanActivity{TearingDown: true}
 	want := map[string]struct {
 		activity config.TreemanActivity
 		busy     bool
@@ -155,7 +155,7 @@ func TestTreeman3StatesAnimate(t *testing.T) {
 		"preparing":       {setUp, true},
 		"queued down":     {tornDown, true},
 		"teardown":        {tornDown, true},
-		"error":           {config.TreemanActivity{Ending: config.TreemanEndingFailed}, false},
+		"error":           {config.TreemanActivity{Failed: true}, false},
 		"frobnicating up": {setUp, true},
 		"ready sideways":  {config.TreemanActivity{}, false},
 	}
@@ -177,7 +177,7 @@ func TestTreeman3StatesAnimate(t *testing.T) {
 			seen[key] = true
 			single := &treeman.Status{Total: 1, Repos: []treeman.Repo{{Repo: "r", Total: 1, Worktrees: []treeman.Worktree{wt}}}}
 			got := treemanDisplay(config.DefaultsTreeman(), single)
-			busy := got.activity.Preparing || got.activity.Ending == config.TreemanEndingTearingDown
+			busy := got.activity.Preparing || got.activity.TearingDown
 			if got.activity != w.activity || busy != w.busy {
 				t.Errorf("%s %s: activity %+v busy %v, want %+v busy %v", name, key, got.activity, busy, w.activity, w.busy)
 			}
@@ -203,8 +203,9 @@ func TestTreeman3StatesAnimate(t *testing.T) {
 }
 
 // The watcher's update: the icon follows the worst bucket, the classes
-// name the ending and a setup apart so both show at once, hide-if-empty collapses the module root on an empty daemon
-// and only then, and a missing treeman reads "--".
+// name a failure, a teardown and a setup apart so all show at once,
+// hide-if-empty collapses the module root on an empty daemon and only
+// then, and a missing treeman reads "--".
 func TestTreemanModuleFollowsBuckets(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
@@ -229,10 +230,11 @@ func TestTreemanModuleFollowsBuckets(t *testing.T) {
 		on       []string
 	}{
 		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketUp}, cfg.Treeman.IconPreparing, config.TreemanActivity{Preparing: true}, []string{"preparing"}},
-		{[]treeman.Bucket{treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown}, []string{"tearing-down"}},
-		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{Ending: config.TreemanEndingTearingDown, Preparing: true}, []string{"tearing-down", "preparing"}},
-		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed}, []string{"failed"}},
-		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Ending: config.TreemanEndingFailed, Preparing: true}, []string{"failed", "preparing"}},
+		{[]treeman.Bucket{treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{TearingDown: true}, []string{"tearing-down"}},
+		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown}, cfg.Treeman.IconTearingDown, config.TreemanActivity{TearingDown: true, Preparing: true}, []string{"tearing-down", "preparing"}},
+		{[]treeman.Bucket{treeman.BucketStable, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true}, []string{"failed"}},
+		{[]treeman.Bucket{treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true}, []string{"failed", "tearing-down"}},
+		{[]treeman.Bucket{treeman.BucketUp, treeman.BucketDown, treeman.BucketFailed}, cfg.Treeman.IconFailed, config.TreemanActivity{Failed: true, TearingDown: true, Preparing: true}, []string{"failed", "tearing-down", "preparing"}},
 		{[]treeman.Bucket{treeman.BucketStable}, cfg.Treeman.IconName, config.TreemanActivity{}, nil},
 		{[]treeman.Bucket{treeman.BucketStable, "sideways"}, cfg.Treeman.IconName, config.TreemanActivity{}, []string{"unknown"}},
 	} {

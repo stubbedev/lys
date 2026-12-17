@@ -22,8 +22,9 @@ type TreemanConfig struct {
 	// while another is being prepared.
 	IconTearingDown string `cfg:"icon-tearing-down"`
 	// Icon shown when any worktree's last finalize errored, put in the
-	// `failed` state, or `failed-preparing` while another is being
-	// prepared.
+	// `failed` state, or `failed-preparing`, `failed-tearing-down` or
+	// `failed-tearing-down-preparing` while others are being prepared or
+	// torn down.
 	IconFailed string `cfg:"icon-failed"`
 	// Collapse the module entirely when there are no active worktrees.
 	HideIfEmpty bool `cfg:"hide-if-empty"`

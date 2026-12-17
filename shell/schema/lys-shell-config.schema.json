@@ -11457,7 +11457,7 @@
         "icon-failed": {
           "$ref": "#/$defs/string",
           "default": "lys-treeman-animated-symbolic",
-          "description": "Icon shown when any worktree's last finalize errored, put in the\n`failed` state, or `failed-preparing` while another is being\nprepared."
+          "description": "Icon shown when any worktree's last finalize errored, put in the\n`failed` state, or `failed-preparing`, `failed-tearing-down` or\n`failed-tearing-down-preparing` while others are being prepared or\ntorn down."
         },
         "icon-name": {
           "$ref": "#/$defs/string",

@@ -27,8 +27,8 @@ type treemanLook struct {
 var treemanLooks = map[treeman.Bucket]treemanLook{
 	treeman.BucketStable: {variant: "success"},
 	treeman.BucketUp:     {variant: "info", activity: config.TreemanActivity{Preparing: true}},
-	treeman.BucketDown:   {variant: "warning", activity: config.TreemanActivity{Ending: config.TreemanEndingTearingDown}},
-	treeman.BucketFailed: {variant: "error", activity: config.TreemanActivity{Ending: config.TreemanEndingFailed}},
+	treeman.BucketDown:   {variant: "warning", activity: config.TreemanActivity{TearingDown: true}},
+	treeman.BucketFailed: {variant: "error", activity: config.TreemanActivity{Failed: true}},
 }
 
 func treemanLookOf(b treeman.Bucket) treemanLook { return treemanLooks[b] }

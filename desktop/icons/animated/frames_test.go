@@ -32,6 +32,8 @@ var keyTransitions = map[string][][2]config.IconState{
 		{config.TreemanReady, config.TreemanTearingDownPreparing},
 		{config.TreemanPreparing, config.TreemanFailedPreparing},
 		{config.TreemanFailedPreparing, config.TreemanFailed},
+		{config.TreemanTearingDown, config.TreemanReady},
+		{config.TreemanReady, config.TreemanFailedTearingDownPreparing},
 	},
 	config.WifiAnimatedIcon: {
 		{config.WifiHigh, config.WifiHigh.MarkedBy(config.VpnMarkConnecting)},

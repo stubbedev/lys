@@ -1715,7 +1715,7 @@ var schemaDocs = map[string]string{
 	"TreemanConfig.HideIfEmpty":                      "Collapse the module entirely when there are no active worktrees.",
 	"TreemanConfig.IconBgColor":                      "Icon container background color token.",
 	"TreemanConfig.IconColor":                        "Icon foreground color. Auto selects based on variant for contrast.",
-	"TreemanConfig.IconFailed":                       "Icon shown when any worktree's last finalize errored, put in the\n`failed` state, or `failed-preparing` while another is being\nprepared.",
+	"TreemanConfig.IconFailed":                       "Icon shown when any worktree's last finalize errored, put in the\n`failed` state, or `failed-preparing`, `failed-tearing-down` or\n`failed-tearing-down-preparing` while others are being prepared or\ntorn down.",
 	"TreemanConfig.IconName":                         "Module icon (shown when every worktree is resting-ready), put in\nthe `ready` state.",
 	"TreemanConfig.IconPreparing":                    "Icon shown while any worktree is being prepared and none is being\ntorn down or has failed, put in the `preparing` state.",
 	"TreemanConfig.IconShow":                         "Display module icon.",

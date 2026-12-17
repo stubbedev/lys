@@ -76,14 +76,14 @@ func (c TreemanConfig) Icon() IconConfig {
 }
 
 // ActivityIcon is the icon showing what the worktrees are doing, put in
-// its state: the icon for the worst ending, else for preparing, else
-// the resting one. An animated icon shows both sides at once.
+// its state: the icon for a failure, else for a teardown, else for a
+// setup, else the resting one. An animated icon shows them all at once.
 func (c TreemanConfig) ActivityIcon(a TreemanActivity) IconChoice {
 	name := c.IconName
 	switch {
-	case a.Ending == TreemanEndingFailed:
+	case a.Failed:
 		name = c.IconFailed
-	case a.Ending == TreemanEndingTearingDown:
+	case a.TearingDown:
 		name = c.IconTearingDown
 	case a.Preparing:
 		name = c.IconPreparing

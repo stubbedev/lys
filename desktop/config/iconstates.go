@@ -153,57 +153,57 @@ const (
 	ControlCenterOpen   IconState = "open"
 )
 
-// The treeman icon's states, one per TreemanActivity: its left branch
-// shows the worktrees ending, its right branch those being set up, so
-// both show while they happen together.
+// The treeman icon's states, one per TreemanActivity: each leaf of its
+// tree shows one thing the worktrees are doing, so all of them show while
+// they happen together.
 const (
-	TreemanReady                IconState = "ready"
-	TreemanPreparing            IconState = "preparing"
-	TreemanTearingDown          IconState = "tearing-down"
-	TreemanFailed               IconState = "failed"
-	TreemanTearingDownPreparing IconState = "tearing-down-preparing"
-	TreemanFailedPreparing      IconState = "failed-preparing"
+	TreemanReady                      IconState = "ready"
+	TreemanPreparing                  IconState = "preparing"
+	TreemanTearingDown                IconState = "tearing-down"
+	TreemanTearingDownPreparing       IconState = "tearing-down-preparing"
+	TreemanFailed                     IconState = "failed"
+	TreemanFailedPreparing            IconState = "failed-preparing"
+	TreemanFailedTearingDown          IconState = "failed-tearing-down"
+	TreemanFailedTearingDownPreparing IconState = "failed-tearing-down-preparing"
 )
 
-// TreemanEnding is the worst of how the worktrees end: none, one being
-// torn down, or one whose setup or prepare failed.
-type TreemanEnding uint8
-
-// TreemanEnding values, the worse last.
-const (
-	TreemanEndingNone TreemanEnding = iota
-	TreemanEndingTearingDown
-	TreemanEndingFailed
-)
-
-// TreemanActivity is what the worktrees are doing: the worst ending,
-// on the icon's left branch, and whether any is being set up, on its
-// right.
+// TreemanActivity is what the worktrees are doing: whether any one's
+// setup or prepare failed, whether any is being torn down, and whether
+// any is being set up.
 type TreemanActivity struct {
-	Ending    TreemanEnding
-	Preparing bool
+	Failed      bool
+	TearingDown bool
+	Preparing   bool
 }
 
-// treemanStates are the icon states by ending, then by preparing.
-var treemanStates = [...][2]IconState{
-	TreemanEndingNone:        {TreemanReady, TreemanPreparing},
-	TreemanEndingTearingDown: {TreemanTearingDown, TreemanTearingDownPreparing},
-	TreemanEndingFailed:      {TreemanFailed, TreemanFailedPreparing},
+var treemanStates = map[TreemanActivity]IconState{
+	{}:                                   TreemanReady,
+	{Preparing: true}:                    TreemanPreparing,
+	{TearingDown: true}:                  TreemanTearingDown,
+	{TearingDown: true, Preparing: true}: TreemanTearingDownPreparing,
+	{Failed: true}:                       TreemanFailed,
+	{Failed: true, Preparing: true}:      TreemanFailedPreparing,
+	{Failed: true, TearingDown: true}:    TreemanFailedTearingDown,
+	{Failed: true, TearingDown: true, Preparing: true}: TreemanFailedTearingDownPreparing,
 }
 
 // State is the icon state showing a.
-func (a TreemanActivity) State() IconState {
-	if a.Preparing {
-		return treemanStates[a.Ending][1]
-	}
-	return treemanStates[a.Ending][0]
+func (a TreemanActivity) State() IconState { return treemanStates[a] }
+
+// With is what the worktrees are doing when they do both a and b.
+func (a TreemanActivity) With(b TreemanActivity) TreemanActivity {
+	return TreemanActivity{Failed: a.Failed || b.Failed, TearingDown: a.TearingDown || b.TearingDown, Preparing: a.Preparing || b.Preparing}
 }
 
 // TreemanActivities are every activity, at rest first.
 func TreemanActivities() []TreemanActivity {
-	out := make([]TreemanActivity, 0, 2*len(treemanStates))
-	for ending := range TreemanEnding(len(treemanStates)) {
-		out = append(out, TreemanActivity{Ending: ending}, TreemanActivity{Ending: ending, Preparing: true})
+	out := make([]TreemanActivity, 0, len(treemanStates))
+	for _, failed := range []bool{false, true} {
+		for _, tearingDown := range []bool{false, true} {
+			for _, preparing := range []bool{false, true} {
+				out = append(out, TreemanActivity{Failed: failed, TearingDown: tearingDown, Preparing: preparing})
+			}
+		}
 	}
 	return out
 }

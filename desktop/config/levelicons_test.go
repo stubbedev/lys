@@ -324,7 +324,7 @@ func TestTheBundledAnimatedIconsDeclareTheirVocabulary(t *testing.T) {
 		NotificationAnimatedIcon:  {NotificationIdle, NotificationUnread, NotificationDnd},
 		IdleInhibitAnimatedIcon:   {IdleInhibitActive, IdleInhibitInactive},
 		ControlCenterAnimatedIcon: {ControlCenterClosed, ControlCenterOpen},
-		TreemanAnimatedIcon:       {TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanFailed, TreemanTearingDownPreparing, TreemanFailedPreparing},
+		TreemanAnimatedIcon:       {TreemanReady, TreemanPreparing, TreemanTearingDown, TreemanTearingDownPreparing, TreemanFailed, TreemanFailedPreparing, TreemanFailedTearingDown, TreemanFailedTearingDownPreparing},
 	} {
 		svg, err := fs.ReadFile(resources.Icons, path.Join(resources.IconsDir, icon+".svg"))
 		if err != nil {
@@ -437,8 +437,8 @@ func TestEverySampleIconIsItsSampledStatesIcon(t *testing.T) {
 	}
 }
 
-// Each activity has its own state, and the fixed icons fall back from
-// the worst ending to a setup to rest.
+// Each activity has its own state, and the fixed icons fall back from a
+// failure to a teardown to a setup to rest.
 func TestTreemanActivityPicksItsStateAndIcon(t *testing.T) {
 	c := TreemanConfig{IconName: "rest", IconPreparing: "up", IconTearingDown: "down", IconFailed: "x"}
 	for _, tc := range []struct {
@@ -448,10 +448,12 @@ func TestTreemanActivityPicksItsStateAndIcon(t *testing.T) {
 	}{
 		{TreemanActivity{}, TreemanReady, "rest"},
 		{TreemanActivity{Preparing: true}, TreemanPreparing, "up"},
-		{TreemanActivity{Ending: TreemanEndingTearingDown}, TreemanTearingDown, "down"},
-		{TreemanActivity{Ending: TreemanEndingTearingDown, Preparing: true}, TreemanTearingDownPreparing, "down"},
-		{TreemanActivity{Ending: TreemanEndingFailed}, TreemanFailed, "x"},
-		{TreemanActivity{Ending: TreemanEndingFailed, Preparing: true}, TreemanFailedPreparing, "x"},
+		{TreemanActivity{TearingDown: true}, TreemanTearingDown, "down"},
+		{TreemanActivity{TearingDown: true, Preparing: true}, TreemanTearingDownPreparing, "down"},
+		{TreemanActivity{Failed: true}, TreemanFailed, "x"},
+		{TreemanActivity{Failed: true, Preparing: true}, TreemanFailedPreparing, "x"},
+		{TreemanActivity{Failed: true, TearingDown: true}, TreemanFailedTearingDown, "x"},
+		{TreemanActivity{Failed: true, TearingDown: true, Preparing: true}, TreemanFailedTearingDownPreparing, "x"},
 	} {
 		if got := c.ActivityIcon(tc.activity); got != (IconChoice{Name: tc.icon, State: tc.state}) {
 			t.Errorf("%+v: %+v, want %s in %s", tc.activity, got, tc.icon, tc.state)
@@ -464,7 +466,7 @@ func TestTreemanActivityPicksItsStateAndIcon(t *testing.T) {
 		}
 		seen[a.State()] = a
 	}
-	if len(seen) != 6 {
-		t.Errorf("%d activities, want all six", len(seen))
+	if len(seen) != 8 {
+		t.Errorf("%d activities, want all eight", len(seen))
 	}
 }

@@ -44,9 +44,7 @@ func treemanDisplay(cfg config.TreemanConfig, status *treeman.Status) treemanBut
 	v.label = treemanLabel(cfg.Format, status)
 	v.visible = !cfg.HideIfEmpty || status.Total > 0
 	for _, wt := range status.Worktrees() {
-		look := treemanLookOf(wt.Bucket)
-		v.activity.Ending = max(v.activity.Ending, look.activity.Ending)
-		v.activity.Preparing = v.activity.Preparing || look.activity.Preparing
+		v.activity = v.activity.With(treemanLookOf(wt.Bucket).activity)
 		v.unknown = v.unknown || !wt.Bucket.Known() || !wt.State.Known()
 	}
 	return v
@@ -105,8 +103,8 @@ func (m *treemanModule) show(v treemanButton) {
 		return
 	}
 	m.chrome.SetVisible(v.visible)
-	setClass(m.chrome, "tearing-down", v.activity.Ending == config.TreemanEndingTearingDown)
-	setClass(m.chrome, "failed", v.activity.Ending == config.TreemanEndingFailed)
+	setClass(m.chrome, "tearing-down", v.activity.TearingDown)
+	setClass(m.chrome, "failed", v.activity.Failed)
 	setClass(m.chrome, "preparing", v.activity.Preparing)
 	setClass(m.chrome, "unknown", v.unknown)
 }
