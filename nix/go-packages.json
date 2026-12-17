@@ -10173,6 +10173,7 @@
     ],
     "external": [
       "bufio",
+      "bytes",
       "context",
       "encoding/base64",
       "encoding/json",
@@ -10186,7 +10187,8 @@
       "strings",
       "sync",
       "sync/atomic",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/dbustest",
@@ -10208,10 +10210,15 @@
     ],
     "external": [
       "context",
+      "flag",
+      "fmt",
       "log",
       "os",
       "sync",
       "time"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "mcp/groups": {
@@ -10270,6 +10277,7 @@
       "fmt",
       "io",
       "maps",
+      "math",
       "mime",
       "net/mail",
       "net/url",
@@ -10286,6 +10294,8 @@
     ],
     "testExternal": [
       "bytes",
+      "reflect",
+      "regexp",
       "testing"
     ]
   },
