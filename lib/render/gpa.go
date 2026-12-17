@@ -111,6 +111,7 @@ type gpaPath struct {
 	attach     *gpaAttachment
 	weight     gpaWeight
 	pose       *gpaPose
+	opaque     bool
 }
 
 type gpaAttachment struct {
@@ -517,6 +518,9 @@ func (doc *gpaDoc) readPath(attrs []xml.Attr) (gpaPath, *gpaPendingAttachment, e
 	}
 	if p.pose != nil && attach != nil {
 		return gpaPath{}, nil, errors.New("a posed shape cannot ride another")
+	}
+	if p.opaque && attach != nil {
+		return gpaPath{}, nil, errors.New("an opaque shape cannot ride another")
 	}
 	return p, attach, nil
 }

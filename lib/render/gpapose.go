@@ -123,6 +123,7 @@ func (doc *gpaDoc) readLys(attrs []xml.Attr, p *gpaPath) error {
 		p.weight = gpaWeight{only: true, weight: w}
 		return nil
 	})
+	read("opaque", func(v string) (e error) { p.opaque, e = strconv.ParseBool(v); return e })
 	pose := gpaPose{trim: gpaWhole}
 	posed := false
 	read("pose-states", func(v string) (e error) { posed = true; pose.states, e = doc.states(v); return e })

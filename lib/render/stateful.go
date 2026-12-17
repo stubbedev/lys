@@ -28,6 +28,7 @@ type StatefulIcon struct {
 	transition [][][]*image.Alpha
 	animation  [][]*image.Alpha
 	tween      [][]*image.Alpha
+	paint      []uint32
 }
 
 type pathRaster struct {
@@ -74,6 +75,12 @@ func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 		transition: make([][][]*image.Alpha, len(paths)),
 		animation:  make([][]*image.Alpha, len(paths)),
 		tween:      make([][]*image.Alpha, len(paths)),
+		paint:      make([]uint32, len(paths)),
+	}
+	for i := range paths {
+		if gdoc.paths[i].opaque {
+			s.paint[i] = liftPaint(&paths[i])
+		}
 	}
 	local := make([]pathTrack, len(paths))
 	for i := range paths {
@@ -95,6 +102,15 @@ func LoadStatefulSVG(data []byte, w, h int, weight StrokeWeight) (*Icon, error) 
 	ic := stillIcon(img, DeviceScale{})
 	ic.states = s
 	return ic, nil
+}
+
+func liftPaint(p *oksvg.SvgPath) uint32 {
+	opacity := p.FillOpacity
+	if p.Stroked() {
+		opacity = p.LineOpacity
+	}
+	p.FillOpacity, p.LineOpacity = 1, 1
+	return uint32(math.Round(opacity * 255))
 }
 
 func (s *StatefulIcon) raster(local []pathTrack, i int) (pathRaster, error) {
@@ -309,12 +325,15 @@ func (p *IconPlayer) Draw(icon *StatefulIcon, dst *image.RGBA, now time.Duration
 			continue
 		}
 		opacity := uint32(math.Round(f.opacity * 255))
-		if path.attach == nil {
+		switch {
+		case path.attach != nil:
+			x, y, angle := p.placement(icon, path.attach, now)
+			icon.blendPlaced(dst, icon.maskFor(i, f), opacity, x, y, angle)
+		case path.opaque:
+			coverWith(dst, icon.maskFor(i, f), opacity, icon.paint[i])
+		default:
 			blendCoverage(dst, icon.maskFor(i, f), opacity)
-			continue
 		}
-		x, y, angle := p.placement(icon, path.attach, now)
-		icon.blendPlaced(dst, icon.maskFor(i, f), opacity, x, y, angle)
 	}
 	TintInto(dst, dst, tint)
 	return moving
@@ -380,6 +399,21 @@ func blendCoverage(dst *image.RGBA, mask *image.Alpha, opacity uint32) {
 				continue
 			}
 			row[4*x+3] = over(row[4*x+3], uint32(m)*opacity/255)
+		}
+	}
+}
+
+func coverWith(dst *image.RGBA, footprint *image.Alpha, opacity, paint uint32) {
+	w, h := footprint.Rect.Dx(), footprint.Rect.Dy()
+	for y := range h {
+		src := footprint.Pix[y*footprint.Stride:][:w]
+		row := dst.Pix[y*dst.Stride:][:4*w]
+		for x, m := range src {
+			if m == 0 {
+				continue
+			}
+			c := uint32(m) * opacity / 255
+			row[4*x+3] = uint8(min((uint32(row[4*x+3])*(255-c)+c*paint+127)/255, 255))
 		}
 	}
 }

@@ -272,7 +272,7 @@ func (p *IconPlayer) frame(path gpaPath, i int, now time.Duration) (gpaPathFrame
 		if !shown {
 			return gpaPathFrame{}, false
 		}
-		return gpaPathFrame{opacity: 1, pose: pose}, false
+		return path.rest(pose), false
 	}
 	switch {
 	case !shown && !was:
@@ -357,6 +357,18 @@ func (p gpaPath) tween(t time.Duration, to int) (gpaPathFrame, bool) {
 		step = gpaSteps - step
 	}
 	return gpaPathFrame{opacity: 1, kind: gpaMaskTween, step: step, pose: to}, moving
+}
+
+func (p gpaPath) rest(pose int) gpaPathFrame {
+	f := gpaPathFrame{opacity: 1, pose: pose}
+	if p.animates() && p.animation.direction.chases() {
+		f.kind = gpaMaskAnimation
+	}
+	return f
+}
+
+func (d gpaDirection) chases() bool {
+	return d == gpaDirectionSegment || d == gpaDirectionSegmentAlternate
 }
 
 func (p gpaPath) animate(t time.Duration) (gpaPathFrame, bool) {

@@ -160,11 +160,14 @@ type Pose struct {
 
 // Layer is a stroke placed in some of a family's states. A dimmed layer
 // is drawn in the tone the set draws what is not lit: a track, or a
-// fill under a stroke.
+// fill under a stroke. An opaque layer covers the layers before it
+// where it lies, so a dimmed one shows its own tone over them rather
+// than letting them through.
 type Layer struct {
 	Stroke Stroke
 	States []config.IconState
 	Dim    bool
+	Opaque bool
 	Motion Motion
 	Loop   *Loop
 	Pose   *Pose
@@ -357,6 +360,9 @@ func (l Layer) writeAt(b *bytes.Buffer, src *Sources, w render.StrokeWeight, tag
 	b.WriteString(" gpa:states='" + joinStates(l.States) + "'")
 	if tagged {
 		b.WriteString(" lys:weight='" + w.String() + "'")
+	}
+	if l.Opaque {
+		b.WriteString(" lys:opaque='true'")
 	}
 	if m := l.Motion; m.Transition != Cut {
 		origin, err := m.Origin.along(s.d)

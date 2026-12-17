@@ -196,6 +196,28 @@ func TestRenderWritesTheRecipe(t *testing.T) {
 	}
 }
 
+func TestRenderWritesOpaqueOnlyOnOpaqueLayers(t *testing.T) {
+	on := []config.IconState{"on"}
+	f := Family{
+		Name: "ld-test-animated-symbolic", States: on, Initial: "on",
+		Layers: []Layer{
+			cut(s("ray", 0), on),
+			{Stroke: s("ray", 1), States: on, Dim: true, Opaque: true},
+		},
+	}
+	got, err := f.Render(testSources(map[string]string{"ray": testSource}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := strings.Split(string(got), "<path ")[1:]
+	if len(paths) != 2 || strings.Contains(paths[0], "lys:opaque") || !strings.Contains(paths[1], "stroke-opacity='0.35'\n        gpa:stroke='foreground' gpa:states='on' lys:opaque='true'") {
+		t.Fatalf("want only the second path opaque:\n%s", got)
+	}
+	if _, err := render.LoadStatefulSVG(got, 16, 16, render.StrokeRegular); err != nil {
+		t.Fatalf("the output does not load: %v", err)
+	}
+}
+
 func TestRenderRejects(t *testing.T) {
 	on := []config.IconState{"on"}
 	src := testSources(map[string]string{"ray": testSource, "filled": strings.Replace(testSource, " stroke-width='1.33'", "", 1)})

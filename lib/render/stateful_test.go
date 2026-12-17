@@ -333,9 +333,99 @@ func TestIconPlayerSettled(t *testing.T) {
 		t.Fatal("a settled player is moving")
 	}
 	for i, want := range []float64{0, 0, 0, 0, 1} {
-		if frames[i].opacity != want || frames[i].kind != gpaMaskFull {
-			t.Fatalf("settled path %d = %+v, want opacity %v whole", i, frames[i], want)
+		if frames[i].opacity != want {
+			t.Fatalf("settled path %d = %+v, want opacity %v", i, frames[i], want)
 		}
+	}
+	if f := frames[wifiSweep]; f.kind != gpaMaskAnimation || f.step != 0 {
+		t.Fatalf("settled sweep = %+v, want its segment held at the start", f)
+	}
+}
+
+func TestSettledLoopsRest(t *testing.T) {
+	for _, tc := range []struct {
+		direction string
+		want      gpaMaskKind
+	}{
+		{"segment", gpaMaskAnimation},
+		{"segment-alternate", gpaMaskAnimation},
+		{"normal", gpaMaskFull},
+		{"in-out", gpaMaskFull},
+	} {
+		t.Run(tc.direction, func(t *testing.T) {
+			svg := `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' gpa:version='1' gpa:state-names='busy' width='16' height='16' viewBox='0 0 16 16'>
+  <path d='M2 8L14 8' fill='none' stroke='black' stroke-width='2' gpa:animation-direction='` + tc.direction + `' gpa:animation-duration='1s'/>
+</svg>`
+			icon := mustPosed(t, svg, 16, StrokeRegular)
+			p := NewIconPlayer(icon, 0)
+			p.SetSettled(true)
+			f, moving := p.frame(icon.doc.paths[0], 0, time.Second/3)
+			if moving || f.kind != tc.want || f.step != 0 || f.opacity != 1 {
+				t.Fatalf("held still = %+v moving=%v, want kind %v at step 0", f, moving, tc.want)
+			}
+			dst := image.NewRGBA(image.Rect(0, 0, 16, 16))
+			p.Draw(icon, dst, 0, RGBA(255, 255, 255, 255))
+			whole := 0
+			for _, v := range icon.full[0][0].Pix {
+				whole += int(v)
+			}
+			if tc.want == gpaMaskFull && alphaSum(dst) != whole {
+				t.Fatalf("a loop that does not chase rests on %d of ink, want the whole path's %d", alphaSum(dst), whole)
+			}
+			if lo, hi := inkColumns(dst); tc.want == gpaMaskAnimation && (lo > 2 || hi > 8) {
+				t.Fatalf("a chasing segment rests on columns %d to %d, want a piece at the path's start", lo, hi)
+			}
+		})
+	}
+}
+
+const opaqueSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon' gpa:version='1' gpa:state-names='on' width='16' height='16' viewBox='0 0 16 16'>
+  <path d='M8 1L8 15' fill='none' stroke='black' stroke-width='2'/>
+  <path d='M1 8L15 8' fill='none' stroke='black' stroke-width='2' stroke-opacity='0.35' lys:opaque='OPAQUE'/>
+  <path d='M12 1L12 15' fill='none' stroke='black' stroke-width='2'/>
+</svg>`
+
+func TestOpaqueShapeCoversWhatIsUnderIt(t *testing.T) {
+	const dim = 89
+	for _, tc := range []struct {
+		opaque              string
+		under, beside, over uint8
+	}{
+		{"true", dim, dim, 255},
+		{"false", 255, dim, 255},
+	} {
+		t.Run("opaque="+tc.opaque, func(t *testing.T) {
+			icon := mustPosed(t, strings.Replace(opaqueSVG, "OPAQUE", tc.opaque, 1), 16, StrokeRegular)
+			p := NewIconPlayer(icon, 0)
+			p.SetSettled(true)
+			dst := image.NewRGBA(image.Rect(0, 0, 16, 16))
+			p.Draw(icon, dst, 0, RGBA(255, 255, 255, 255))
+			alpha := func(x, y int) uint8 { return dst.Pix[y*dst.Stride+4*x+3] }
+			if got := alpha(8, 8); got != tc.under {
+				t.Errorf("where the dim stroke crosses the one drawn before it: alpha %d, want %d", got, tc.under)
+			}
+			if got := alpha(4, 8); got != tc.beside {
+				t.Errorf("the dim stroke alone: alpha %d, want %d", got, tc.beside)
+			}
+			if got := alpha(12, 8); got != tc.over {
+				t.Errorf("where the stroke drawn after it crosses: alpha %d, want %d", got, tc.over)
+			}
+		})
+	}
+}
+
+func TestParseOpaqueRejects(t *testing.T) {
+	head := `<svg xmlns:gpa='https://www.gtk.org/grappa' xmlns:lys='https://github.com/stubbedev/lys/icon' gpa:version='1' gpa:state-names='on' viewBox='0 0 16 16'>`
+	for _, tc := range []struct{ name, paths, want string }{
+		{"not a boolean", `<path d='M0 0h4' stroke='black' lys:opaque='mostly'/>`, `lys:opaque="mostly"`},
+		{"riding another", `<path id='t' d='M0 0h4' stroke='black'/><path d='M0 0h1' stroke='black' lys:opaque='true' gpa:attach-to='t'/>`, "an opaque shape cannot ride another"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseGPA([]byte(head + tc.paths + `</svg>`))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+		})
 	}
 }
 
