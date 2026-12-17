@@ -72,8 +72,8 @@ func ParseBucket(s string) Bucket {
 }
 
 // PrepareAction is what preparing the worktree runs: the prepare
-// pipeline, or for a failed worktree finalize, which runs its setup
-// again before preparing it, since the daemon refuses to prepare a
+// pipeline, or for a failed worktree, its setup, which runs
+// before preparing it again, since the daemon refuses to prepare a
 // worktree whose setup has not succeeded since it failed.
 func (w Worktree) PrepareAction() Action {
 	if ParseBucket(w.Bucket) == BucketFailed {
@@ -118,10 +118,14 @@ func (a Action) Args(path string) []string {
 	case ActionTeardown:
 		return []string{"worktree", "delete", path, "--yes"}
 	case ActionFinalize:
-		return []string{"worktree", "finalize", path}
+		return []string{"worktree", "setup", path}
 	}
-	return []string{"prepare", "--worktree", path}
+	return []string{"db", "prepare", path}
 }
+
+// statusArgs are the treeman CLI arguments that print the status as
+// JSON.
+var statusArgs = []string{"status", "--json"}
 
 // Status is the aggregated worktree health across every registered
 // repo (treeman status's JSON).
@@ -230,9 +234,9 @@ const (
 	fetchUnavailable
 )
 
-// fetch runs `treeman status --format json` and classifies the run.
+// fetch runs `treeman status --json` and classifies the run.
 func (s *System) fetch(ctx context.Context) (*Status, fetchOutcome) {
-	out, err := exec.CommandContext(ctx, s.binary, "status", "--format", "json").Output() //nolint:gosec // the binary name is the client's own
+	out, err := exec.CommandContext(ctx, s.binary, statusArgs...).Output() //nolint:gosec // the binary name is the client's own
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		return nil, fetchUnavailable
 	}

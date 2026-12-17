@@ -199,7 +199,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 	})
 	waitHeadless(t, ctx.loop, "the actions", func() bool { return len(src.ran()) == 2 })
 	// Each action runs on its own goroutine: the order is not theirs.
-	if got := slices.Sorted(slices.Values(src.ran())); !slices.Equal(got, []string{"db reset /w/feat", "prepare --worktree /w/feat"}) {
+	if got := slices.Sorted(slices.Values(src.ran())); !slices.Equal(got, []string{"db prepare /w/feat", "db reset /w/feat"}) {
 		t.Errorf("ran = %q", got)
 	}
 
@@ -316,8 +316,8 @@ func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
 	ctx.Treeman = src
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
 	for _, tc := range []struct{ path, label, ran string }{
-		{"/w/feat", i18n.T("dropdown-treeman-action-finalize"), "worktree finalize /w/feat"},
-		{"/w/lys-ui", i18n.T("dropdown-treeman-action-prepare"), "prepare --worktree /w/lys-ui"},
+		{"/w/feat", i18n.T("dropdown-treeman-action-finalize"), "worktree setup /w/feat"},
+		{"/w/lys-ui", i18n.T("dropdown-treeman-action-prepare"), "db prepare /w/lys-ui"},
 	} {
 		before := len(src.ran())
 		doOnLoopOf(ctx, func() {

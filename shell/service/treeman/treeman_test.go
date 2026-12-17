@@ -67,10 +67,10 @@ func TestSocketPathIgnoresRelativeXDGDirectories(t *testing.T) {
 	}
 }
 
-// fakeTreemanBin writes a treeman that answers only `status --format
-// json`, printing the JSON lines of the file at lines in turn (one per
-// run, the last repeating); a line "FAIL" exits non-zero. Any other
-// arguments exit 2.
+// fakeTreemanBin writes a treeman that answers only `status --json`,
+// printing the JSON lines of the file at lines in turn (one per run, the
+// last repeating); a line "FAIL" exits non-zero. Any other arguments,
+// such as the `status --format json` treeman 3 rejects, exit 2.
 func fakeTreemanBin(t *testing.T, outputs ...string) string {
 	t.Helper()
 	dir := sockdir.Dir(t)
@@ -81,7 +81,7 @@ func fakeTreemanBin(t *testing.T, outputs ...string) string {
 	count := filepath.Join(dir, "count")
 	bin := filepath.Join(dir, "treeman")
 	script := `#!/bin/sh
-[ "$*" = "status --format json" ] || exit 2
+[ "$*" = "` + strings.Join(statusArgs, " ") + `" ] || exit 2
 n=$(cat "` + count + `" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "` + count + `"
 total=$(wc -l < "` + lines + `")
 [ $n -gt $total ] && n=$total
@@ -238,10 +238,10 @@ func TestEverySubscriberTicksAndStopClosesThem(t *testing.T) {
 
 func TestActionArgs(t *testing.T) {
 	for a, want := range map[Action]string{
-		ActionPrepare:  "prepare --worktree /w/x",
+		ActionPrepare:  "db prepare /w/x",
 		ActionReset:    "db reset /w/x",
 		ActionTeardown: "worktree delete /w/x --yes",
-		ActionFinalize: "worktree finalize /w/x",
+		ActionFinalize: "worktree setup /w/x",
 	} {
 		if got := strings.Join(a.Args("/w/x"), " "); got != want {
 			t.Errorf("%v args = %q, want %q", a, got, want)
@@ -253,13 +253,13 @@ func TestRunActionReportsStderr(t *testing.T) {
 	dir := sockdir.Dir(t)
 	log := filepath.Join(dir, "args")
 	bin := filepath.Join(dir, "treeman")
-	script := "#!/bin/sh\necho \"$@\" > " + log + "\nif [ \"$1\" = db ]; then echo 'no such worktree' >&2; exit 3; fi\n"
+	script := "#!/bin/sh\necho \"$@\" > " + log + "\nif [ \"$2\" = reset ]; then echo 'no such worktree' >&2; exit 3; fi\n"
 	fdtest.WriteExecutable(t, bin, []byte(script))
 	s := New(bin, envOf(nil))
 	if err := s.RunAction(context.Background(), ActionPrepare, "/w/x"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != "prepare --worktree /w/x" {
+	if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != "db prepare /w/x" {
 		t.Errorf("args = %q", got)
 	}
 	err := s.RunAction(context.Background(), ActionReset, "/w/x")
