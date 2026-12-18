@@ -408,7 +408,7 @@ func messageIDs(t testing.TB, f *followed, id string) []store.MessageID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := f.store.Page(ctx, inbox.ID, nil, store.MaxPage)
+	page, err := f.store.Page(ctx, inbox.ID, store.Filter{}, nil, store.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}

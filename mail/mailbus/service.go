@@ -400,7 +400,7 @@ func (m methods) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summar
 	if derr != nil {
 		return nil, derr
 	}
-	list, err := m.s.store.NewestUnread(ctx, f.ID, int(limit))
+	list, err := m.s.store.Page(ctx, f.ID, store.Filter{Read: mailapi.ReadUnread}, nil, int(limit))
 	if err != nil {
 		return nil, failed(fmt.Errorf("account %s: %w", id, err))
 	}

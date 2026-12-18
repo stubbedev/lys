@@ -120,8 +120,28 @@ func newest(a, b mailapi.Summary) int {
 	return cmp.Or(cmp.Compare(b.Date, a.Date), cmp.Compare(b.ID, a.ID))
 }
 
-func pageOf(list []mailapi.Summary, after mailapi.Cursor, limit uint32) []mailapi.Summary {
-	list = slices.SortedFunc(slices.Values(list), newest)
+func passes(only mailapi.Filter, m mailapi.Summary) bool {
+	seen := slices.Contains(m.Flags, mailapi.FlagSeen)
+	switch {
+	case only.Read == mailapi.ReadUnread && seen, only.Read == mailapi.ReadSeen && !seen:
+		return false
+	case only.Flagged && !slices.Contains(m.Flags, mailapi.FlagFlagged), only.Attachments && !m.Attachments:
+		return false
+	case only.Since != 0 && m.Date < only.Since, only.Before != 0 && m.Date >= only.Before:
+		return false
+	}
+	return true
+}
+
+func filtered(only mailapi.Filter) string {
+	if only == (mailapi.Filter{}) {
+		return ""
+	}
+	return fmt.Sprintf(" %+v", only)
+}
+
+func pageOf(list []mailapi.Summary, only mailapi.Filter, after mailapi.Cursor, limit uint32) []mailapi.Summary {
+	list = slices.DeleteFunc(slices.SortedFunc(slices.Values(list), newest), func(m mailapi.Summary) bool { return !passes(only, m) })
 	start := 0
 	if !after.First() {
 		start = len(list)
@@ -135,8 +155,8 @@ func pageOf(list []mailapi.Summary, after mailapi.Cursor, limit uint32) []mailap
 	return slices.Clone(list[start:min(len(list), start+int(limit))])
 }
 
-func (f *fakeMail) Page(_ context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
-	if err := f.record("Page %s %s %d", account, folder, after.ID); err != nil {
+func (f *fakeMail) Page(_ context.Context, account, folder string, only mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Page %s %s %d%s", account, folder, after.ID, filtered(only)); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
@@ -147,11 +167,11 @@ func (f *fakeMail) Page(_ context.Context, account, folder string, after mailapi
 	case !slices.ContainsFunc(own, func(fo mailapi.Folder) bool { return fo.Name == folder }):
 		return nil, fmt.Errorf("a page of %s %q: %w", account, folder, dbus.Error{Name: mailapi.ErrNoFolder, Body: []any{"not found"}})
 	}
-	return pageOf(f.lists[FolderOf(account, folder)], after, limit), nil
+	return pageOf(f.lists[FolderOf(account, folder)], only, after, limit), nil
 }
 
-func (f *fakeMail) Inboxes(_ context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
-	if err := f.record("Inboxes %d", after.ID); err != nil {
+func (f *fakeMail) Inboxes(_ context.Context, only mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Inboxes %d%s", after.ID, filtered(only)); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
@@ -162,7 +182,7 @@ func (f *fakeMail) Inboxes(_ context.Context, after mailapi.Cursor, limit uint32
 			all = append(all, list...)
 		}
 	}
-	return pageOf(all, after, limit), nil
+	return pageOf(all, only, after, limit), nil
 }
 
 func (f *fakeMail) Thread(_ context.Context, thread int64, _ uint32) ([]mailapi.Summary, error) {
@@ -546,8 +566,8 @@ func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 	return nil
 }
 
-func (f *fakeMail) Search(_ context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error) {
-	if err := f.record("Search %s %d", terms, before); err != nil {
+func (f *fakeMail) Search(_ context.Context, terms string, only mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Search %s %d%s", terms, before, filtered(only)); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
@@ -555,7 +575,7 @@ func (f *fakeMail) Search(_ context.Context, terms string, before int64, limit u
 	var all []mailapi.Summary
 	for _, list := range f.lists {
 		for _, m := range list {
-			if strings.Contains(strings.ToLower(m.Subject), strings.ToLower(terms)) && (before == 0 || m.ID < before) {
+			if strings.Contains(strings.ToLower(m.Subject), strings.ToLower(terms)) && (before == 0 || m.ID < before) && passes(only, m) {
 				all = append(all, m)
 			}
 		}

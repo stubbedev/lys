@@ -53,7 +53,7 @@ func TestAFoldedAccountKeepsItsHeaderAndInboxCountButHidesItsFolders(t *testing.
 }
 
 func TestAListingGroupsByThreadInTheOrderOfItsNewestMessage(t *testing.T) {
-	l := newListing(Unified())
+	l := newListing(Unified(), mailapi.Filter{})
 	l.add([]mailapi.Summary{summary(9, 1, 0, "A", "a3", "seen"), summary(8, 2, 1, "B", "b2"), summary(7, 1, 2, "A", "a2"), summary(6, 3, 3, "C", "c1", "seen")})
 	if !l.done || l.cursor() != (mailapi.Cursor{Date: now.Add(-3 * 3600e9).Unix(), ID: 6}) {
 		t.Fatalf("done %v cursor %+v", l.done, l.cursor())
@@ -70,7 +70,7 @@ func TestAListingGroupsByThreadInTheOrderOfItsNewestMessage(t *testing.T) {
 	if flat := l.rows(Flat); len(flat) != 4 || flat[2].ID != 7 || flat[2].child {
 		t.Fatalf("flat rows %+v", flat)
 	}
-	full := newListing(Unified())
+	full := newListing(Unified(), mailapi.Filter{})
 	page := make([]mailapi.Summary, pageSize)
 	full.add(page)
 	if full.done {

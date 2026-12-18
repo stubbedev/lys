@@ -207,7 +207,7 @@ func TestPagesVisitEveryMessageOnceNewestFirst(t *testing.T) {
 	var seen []MessageID
 	var after *Cursor
 	for {
-		page, err := s.Page(ctx, f.ID, after, 5)
+		page, err := s.Page(ctx, f.ID, Filter{}, after, 5)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestPagesVisitEveryMessageOnceNewestFirst(t *testing.T) {
 		t.Fatalf("pages visited %d messages, %d distinct", len(seen), len(slices.Compact(sorted)))
 	}
 	for _, limit := range []int{0, MaxPage + 1} {
-		if _, err := s.Page(ctx, f.ID, nil, limit); err == nil {
+		if _, err := s.Page(ctx, f.ID, Filter{}, nil, limit); err == nil {
 			t.Errorf("a page of %d was served", limit)
 		}
 	}
@@ -238,7 +238,7 @@ func TestNewestUnreadSkipsReadMessages(t *testing.T) {
 	s := openStore(t)
 	f := folderOf(t, s, "work", "INBOX")
 	add(t, s, f, message(1, 0, ""), message(2, FlagSeen, ""), message(3, 0, ""), message(4, FlagSeen, ""))
-	got, err := s.NewestUnread(context.Background(), f.ID, 10)
+	got, err := s.Page(context.Background(), f.ID, Filter{Read: mailapi.ReadUnread}, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 		{`numbers" OR "hopper`, nil},
 		{"NEAR(numbers", nil},
 	} {
-		got, err := s.Search(ctx, tc.terms, 0, 10)
+		got, err := s.Search(ctx, tc.terms, Filter{}, 0, 10)
 		if err != nil {
 			t.Fatalf("search %q: %v", tc.terms, err)
 		}
@@ -286,13 +286,13 @@ func TestSearchFindsSenderSubjectAndText(t *testing.T) {
 			t.Errorf("search %q: %v, want %v", tc.terms, gotIDs, tc.want)
 		}
 	}
-	if _, err := s.Search(ctx, "   ", 0, 10); err == nil {
+	if _, err := s.Search(ctx, "   ", Filter{}, 0, 10); err == nil {
 		t.Error("an empty search was served")
 	}
 	if err := s.RemoveUIDs(ctx, f.ID, []UID{1}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Search(ctx, "quarterly", 0, 10); err != nil || len(got) != 0 {
+	if got, err := s.Search(ctx, "quarterly", Filter{}, 0, 10); err != nil || len(got) != 0 {
 		t.Fatalf("a removed message is still found: %v %v", got, err)
 	}
 }
@@ -321,14 +321,14 @@ func TestFromListsASendersNewestFirstUpToTheLimitAndPagesOn(t *testing.T) {
 		}
 		return out
 	}
-	first, err := s.From(ctx, " GRACE@navy.example ", nil, 5)
+	first, err := s.From(ctx, " GRACE@navy.example ", Filter{}, nil, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := uids(first), []int64{9, 8, 7, 4, 3}; !slices.Equal(got, want) {
 		t.Fatalf("the first page from grace is %v, want %v", got, want)
 	}
-	rest, err := s.From(ctx, "grace@navy.example", &Cursor{Date: first[4].Date, ID: first[4].ID}, 5)
+	rest, err := s.From(ctx, "grace@navy.example", Filter{}, &Cursor{Date: first[4].Date, ID: first[4].ID}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,19 +336,19 @@ func TestFromListsASendersNewestFirstUpToTheLimitAndPagesOn(t *testing.T) {
 		t.Fatalf("the page after it is %v, want %v", got, want)
 	}
 	for _, addr := range []string{"ada@lovelace.example", "alan@navy.example", "nobody@example.org"} {
-		if got, err := s.From(ctx, addr, nil, 5); err != nil || len(got) != 0 {
+		if got, err := s.From(ctx, addr, Filter{}, nil, 5); err != nil || len(got) != 0 {
 			t.Errorf("from %q: %v (%v), want nothing", addr, uids(got), err)
 		}
 	}
-	if got, err := s.From(ctx, "alan@example.net", nil, 5); err != nil || !slices.Equal(uids(got), []int64{5}) {
+	if got, err := s.From(ctx, "alan@example.net", Filter{}, nil, 5); err != nil || !slices.Equal(uids(got), []int64{5}) {
 		t.Errorf("from alan: %v (%v), want the one he sent", uids(got), err)
 	}
 	for _, addr := range []string{"", "  ", "grace"} {
-		if _, err := s.From(ctx, addr, nil, 5); err == nil {
+		if _, err := s.From(ctx, addr, Filter{}, nil, 5); err == nil {
 			t.Errorf("from %q was served", addr)
 		}
 	}
-	if _, err := s.From(ctx, "grace@navy.example", nil, MaxPage+1); err == nil {
+	if _, err := s.From(ctx, "grace@navy.example", Filter{}, nil, MaxPage+1); err == nil {
 		t.Error("a page past the most was served")
 	}
 }
@@ -538,6 +538,12 @@ func queryPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
 	return strings.Join(lines, "\n")
 }
 
+type planCase struct {
+	name, query string
+	args        []any
+	want        []string
+}
+
 func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 	if testbuild.Race {
 		t.Skip("seeding the mailbox runs SQLite under the race detector for minutes, and the plans share no memory between goroutines; the test gate checks them")
@@ -561,11 +567,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		t.Fatalf("seeded %d messages (%v)", count, err)
 	}
 	refs := `["id1","id2"]`
-	for _, tc := range []struct {
-		name, query string
-		args        []any
-		want        []string
-	}{
+	cases := []planCase{
 		{"account add", accountAddSQL, []any{"x"}, nil},
 		{"account by name", accountByNameSQL, []any{"x"}, []string{"SEARCH accounts USING COVERING INDEX accounts_by_name (name=?)"}},
 		{"accounts", accountsSQL, nil, []string{"SCAN accounts USING COVERING INDEX accounts_by_name"}},
@@ -594,13 +596,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"flags by uid", uidFlagsSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=?)"}},
 		{"lowest uid", uidMinSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
 		{"highest uid", uidMaxSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
-		{"newest unread", newestUnreadSQL, []any{1, 10}, []string{"SEARCH m USING INDEX messages_unread (folder=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"page", pageSQL, []any{1, 50}, []string{"SEARCH m USING INDEX messages_by_date (folder=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"page after", pageAfterSQL, []any{1, int64(1700000000), 5, 50}, []string{"SEARCH m USING INDEX messages_by_date (folder=? AND date<?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"thread", threadSQL, []any{1, 50}, []string{"SEARCH m USING INDEX messages_by_thread (thread=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"search", searchSQL, []any{`"subject"`, int64(1 << 62), 50}, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"from", fromSQL, []any{"s7@x", 50}, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
-		{"from after", fromAfterSQL, []any{"s7@x", int64(1700000000), 5, 50}, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=? AND date<?)", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"message", messageSQL, []any{1}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"locations", locationsSQL, []any{`[1,2]`}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"by message id", byMessageIDSQL, []any{"id7"}, []string{"SEARCH messages USING COVERING INDEX messages_by_message_id (message_id=?)"}},
@@ -619,7 +615,36 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"address uses by account", `DELETE FROM address_uses WHERE account = 1`, nil, []string{"SEARCH address_uses USING INDEX address_uses_by_account (account=?)"}},
 		{"unread trigger", `UPDATE folders SET unread = unread + 1 WHERE id = 1`, nil, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"text trigger", `DELETE FROM message_text WHERE rowid = 1`, nil, []string{"SCAN message_text VIRTUAL TABLE INDEX"}},
+	}
+	day, cursor := time.Unix(1700000000, 0), &Cursor{Date: time.Unix(1700000000, 0), ID: 5}
+	byDate := "SEARCH m USING INDEX messages_by_date (folder=?)"
+	for _, l := range []struct {
+		name  string
+		f     Filter
+		after *Cursor
+		index string
+	}{
+		{"page", Filter{}, nil, byDate},
+		{"page after", Filter{}, cursor, "SEARCH m USING INDEX messages_by_date (folder=? AND date<?)"},
+		{"page unread", Filter{Read: mailapi.ReadUnread}, nil, "SEARCH m USING INDEX messages_unread (folder=?)"},
+		{"page unread after", Filter{Read: mailapi.ReadUnread}, cursor, "SEARCH m USING INDEX messages_unread (folder=? AND date<?)"},
+		{"page read", Filter{Read: mailapi.ReadSeen}, nil, byDate},
+		{"page flagged", Filter{Flagged: true}, nil, "SEARCH m USING INDEX messages_flagged (folder=?)"},
+		{"page with attachments", Filter{Attachments: true}, cursor, "SEARCH m USING INDEX messages_attached (folder=? AND date<?)"},
+		{"page since", Filter{Since: day}, nil, "SEARCH m USING INDEX messages_by_date (folder=? AND date>?)"},
+		{"page before", Filter{Before: day}, nil, "SEARCH m USING INDEX messages_by_date (folder=? AND date<?)"},
+		{"page unread flagged today", Filter{Read: mailapi.ReadUnread, Flagged: true, Since: day}, cursor, "SEARCH m USING INDEX messages_"},
 	} {
+		q, args := listQuery(pageSQL, []any{1}, l.f, l.after, newestOrder, 50)
+		cases = append(cases, planCase{l.name, q, args, []string{l.index, "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}})
+	}
+	q, args := listQuery(searchSQL, []any{`"subject"`, int64(1 << 62)}, Filter{Read: mailapi.ReadUnread}, nil, searchOrder, 50)
+	cases = append(cases, planCase{"search unread", q, args, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}})
+	for _, after := range []*Cursor{nil, cursor} {
+		q, args := listQuery(fromSQL, []any{"s7@x"}, Filter{Flagged: true}, after, newestOrder, 50)
+		cases = append(cases, planCase{"from flagged", q, args, []string{"SEARCH m USING INDEX messages_by_sender (sender_addr=?", "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"}})
+	}
+	for _, tc := range cases {
 		plan := queryPlan(t, s.write, tc.query, tc.args...)
 		t.Logf("%s:\n%s", tc.name, plan)
 		for _, want := range tc.want {
@@ -858,7 +883,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	addresses := slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.schema, "CREATE TABLE addresses") })
-	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
+	for _, q := range []string{`DROP INDEX messages_flagged`, `DROP INDEX messages_attached`, `ALTER TABLE messages DROP COLUMN flagged`, `DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -899,11 +924,11 @@ func TestASummarySaysWhetherItsMessageCarriesAttachments(t *testing.T) {
 	with.Attachments = true
 	ids := add(t, s, inbox, with, message(2, 0, "without@x"))
 	want := map[MessageID]bool{ids[0]: true, ids[1]: false}
-	page, err := s.Page(ctx, inbox.ID, nil, 10)
+	page, err := s.Page(ctx, inbox.ID, Filter{}, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, err := s.Search(ctx, "body", 0, 10)
+	found, err := s.Search(ctx, "body", Filter{}, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -989,5 +1014,72 @@ func TestAFlagChangedHereWaitsForTheServerAndOutlivesItsOldFlags(t *testing.T) {
 	}
 	if got := pendingOf(t, s, f.Account); len(got) != 1 {
 		t.Fatalf("another account's change is listed with this one's: %+v", got)
+	}
+}
+
+func subjects(list []Summary) []string {
+	out := make([]string, len(list))
+	for i, m := range list {
+		out[i] = m.Subject
+	}
+	return out
+}
+
+func TestAFilterListsTheMessagesItHoldsAndNoOthers(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	inbox := folderOf(t, s, "work", "INBOX")
+	other := folderOf(t, s, "home", "INBOX")
+	attached := message(4, FlagSeen, "d")
+	attached.Attachments = true
+	add(t, s, inbox, message(1, 0, "a"), message(2, FlagSeen|FlagFlagged, "b"), message(3, FlagFlagged, "c"), attached)
+	add(t, s, other, message(5, 0, "e"))
+	third := epoch.Add(3 * time.Minute)
+	for _, tc := range []struct {
+		name  string
+		f     Filter
+		want  []string
+		fifth bool
+	}{
+		{"nothing", Filter{}, []string{"subject 4", "subject 3", "subject 2", "subject 1"}, true},
+		{"unread", Filter{Read: mailapi.ReadUnread}, []string{"subject 3", "subject 1"}, true},
+		{"read", Filter{Read: mailapi.ReadSeen}, []string{"subject 4", "subject 2"}, false},
+		{"flagged", Filter{Flagged: true}, []string{"subject 3", "subject 2"}, false},
+		{"unread and flagged", Filter{Read: mailapi.ReadUnread, Flagged: true}, []string{"subject 3"}, false},
+		{"with attachments", Filter{Attachments: true}, []string{"subject 4"}, false},
+		{"since the third", Filter{Since: third}, []string{"subject 4", "subject 3"}, true},
+		{"before the third", Filter{Before: third}, []string{"subject 2", "subject 1"}, false},
+		{"read with attachments before the third", Filter{Read: mailapi.ReadSeen, Attachments: true, Before: third}, nil, false},
+	} {
+		page, err := s.Page(ctx, inbox.ID, tc.f, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := subjects(page); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: the page lists %q, want %q", tc.name, got, tc.want)
+		}
+		every := tc.want
+		if tc.fifth {
+			every = append([]string{"subject 5"}, every...)
+		}
+		merged, err := s.Merged(ctx, []FolderID{inbox.ID, other.ID}, tc.f, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := s.Search(ctx, "body", tc.f, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, err := s.From(ctx, "ada@example.org", tc.f, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(subjects(merged), every) || !slices.Equal(subjects(found), every) || !slices.Equal(subjects(from), every) {
+			t.Errorf("%s: every inbox lists %q, the search %q and the sender %q, want %q", tc.name, subjects(merged), subjects(found), subjects(from), every)
+		}
+	}
+	page, err := s.Page(ctx, inbox.ID, Filter{Read: mailapi.ReadUnread}, &Cursor{Date: third}, 10)
+	if err != nil || !slices.Equal(subjects(page), []string{"subject 1"}) {
+		t.Fatalf("the unread page after the third: %q %v", subjects(page), err)
 	}
 }

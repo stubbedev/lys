@@ -51,6 +51,7 @@ type messageList struct {
 	search        *widget.SearchEntry
 	compose       *widget.Button
 	icon          *widget.Icon
+	filters       *filterBar
 	cur           *listing
 	view          View
 	rows          []msgRow
@@ -70,7 +71,8 @@ func (m msgModel) Row(i int) widget.Widget {
 }
 
 func newMessageList(c *Client, view View) *messageList {
-	m := &messageList{c: c, cur: newListing(Unified()), view: view}
+	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view}
+	m.filters = newFilterBar(c.cfg, func(listFilter) { m.reload() })
 	m.list = widget.NewList(msgModel{m: m}, 0)
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
@@ -93,6 +95,7 @@ func newMessageList(c *Client, view View) *messageList {
 	searchRow.AddClass("mail-search-row")
 	searchRow.Append(m.search, true)
 	searchRow.AppendAligned(m.compose, false, widget.AlignCenter)
+	searchRow.AppendAligned(m.filters.toggle, false, widget.AlignCenter)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)
@@ -103,6 +106,7 @@ func newMessageList(c *Client, view View) *messageList {
 		[]*widget.Button{m.toggle, c.actionButton(syncAction)},
 	), false)
 	m.root.Append(searchRow, false)
+	m.root.Append(m.filters.root, false)
 	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
 	m.root.Append(m.scroll, true)
 	m.root.Append(m.empty, true)
@@ -149,6 +153,8 @@ func (m *messageList) emptyText() (title, detail string) {
 		return t.Get("mail-unavailable"), t.Get("mail-unavailable-detail")
 	case len(m.c.accounts) == 0:
 		return t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail")
+	case m.filters.cur.on():
+		return t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail")
 	default:
 		return t.Get("mail-empty-folder"), ""
 	}
@@ -161,7 +167,7 @@ func (m *messageList) unavailable() {
 
 func (m *messageList) load(s Source) {
 	m.gen++
-	m.cur = newListing(s)
+	m.cur = newListing(s, m.filters.cur.at(m.c.cfg.Now().In(m.c.cfg.Zone)))
 	m.rows = nil
 	m.loading = false
 	m.state = listLoading
@@ -185,12 +191,12 @@ func (m *messageList) syncing() bool { return m.state == listSyncing }
 func (m *messageList) fetch(ctx context.Context, l *listing) ([]mailapi.Summary, error) {
 	mail := m.c.cfg.Mail
 	if terms, ok := l.source.Terms(); ok {
-		return mail.Search(ctx, terms, l.before(), pageSize)
+		return mail.Search(ctx, terms, l.only, l.before(), pageSize)
 	}
 	if l.source.Unified() {
-		return mail.Inboxes(ctx, l.cursor(), pageSize)
+		return mail.Inboxes(ctx, l.only, l.cursor(), pageSize)
 	}
-	return mail.Page(ctx, l.source.Account(), l.source.Folder(), l.cursor(), pageSize)
+	return mail.Page(ctx, l.source.Account(), l.source.Folder(), l.only, l.cursor(), pageSize)
 }
 
 func (m *messageList) more() {
@@ -365,13 +371,20 @@ const (
 	dotPx    = 8
 )
 
-func when(t, now time.Time) string {
+type days struct{ today, week time.Time }
+
+func daysOf(now time.Time) days {
 	y, mo, d := now.Date()
 	today := time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
+	return days{today: today, week: today.AddDate(0, 0, 1-weekDays)}
+}
+
+func when(t, now time.Time) string {
+	d := daysOf(now)
 	switch {
-	case !t.Before(today) && t.Before(today.AddDate(0, 0, 1)):
+	case !t.Before(d.today) && t.Before(d.today.AddDate(0, 0, 1)):
 		return i18n.Shell().Time(t)
-	case !t.Before(today.AddDate(0, 0, 1-weekDays)) && t.Before(today):
+	case !t.Before(d.week) && t.Before(d.today):
 		return i18n.Shell().Weekday(t)
 	default:
 		return i18n.Shell().Date(t)

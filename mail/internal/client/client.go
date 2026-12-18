@@ -30,8 +30,8 @@ const (
 type Mail interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
-	Page(ctx context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
-	Inboxes(ctx context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
+	Page(ctx context.Context, account, folder string, f mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
+	Inboxes(ctx context.Context, f mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
 	Thread(ctx context.Context, thread int64, limit uint32) ([]mailapi.Summary, error)
 	Display(ctx context.Context, id int64) (mailapi.Shown, error)
 	DisplayWithRemote(ctx context.Context, id int64) (mailapi.Shown, error)
@@ -39,7 +39,7 @@ type Mail interface {
 	Source(ctx context.Context, id int64) (*os.File, error)
 	Sync(ctx context.Context, account string) error
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
-	Search(ctx context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error)
+	Search(ctx context.Context, terms string, f mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, error)
 	MarkRead(ctx context.Context, ids []int64, read bool) error
 	Flag(ctx context.Context, ids []int64, flagged bool) error
 	Move(ctx context.Context, ids []int64, folder string) ([]mailapi.Moved, error)

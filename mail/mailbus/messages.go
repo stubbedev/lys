@@ -38,7 +38,21 @@ func cursor(c mailapi.Cursor) (*store.Cursor, *dbus.Error) {
 	}
 }
 
-func (m methods) Page(id, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+func instant(unix int64) time.Time {
+	if unix == 0 {
+		return time.Time{}
+	}
+	return time.Unix(unix, 0).UTC()
+}
+
+func filter(f mailapi.Filter) (store.Filter, *dbus.Error) {
+	if err := f.Valid(); err != nil {
+		return store.Filter{}, dbusx.InvalidArgs(fmt.Sprintf("a filter %+v: %v", f, err))
+	}
+	return store.Filter{Read: f.Read, Flagged: f.Flagged, Attachments: f.Attachments, Since: instant(f.Since), Before: instant(f.Before)}, nil
+}
+
+func (m methods) Page(id, folder string, which mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	e, derr := m.s.find(id)
 	if derr != nil {
 		return nil, derr
@@ -50,24 +64,32 @@ func (m methods) Page(id, folder string, after mailapi.Cursor, limit uint32) ([]
 	if derr != nil {
 		return nil, derr
 	}
+	only, derr := filter(which)
+	if derr != nil {
+		return nil, derr
+	}
 	ctx, cancel := callContext()
 	defer cancel()
 	f, derr := m.folder(ctx, e, folder)
 	if derr != nil {
 		return nil, derr
 	}
-	list, err := m.s.store.Page(ctx, f.ID, at, int(limit))
+	list, err := m.s.store.Page(ctx, f.ID, only, at, int(limit))
 	if err != nil {
 		return nil, failed(fmt.Errorf("account %s: %w", id, err))
 	}
 	return summaries(list), nil
 }
 
-func (m methods) Inboxes(after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+func (m methods) Inboxes(which mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	if derr := pageLimit(limit); derr != nil {
 		return nil, derr
 	}
 	at, derr := cursor(after)
+	if derr != nil {
+		return nil, derr
+	}
+	only, derr := filter(which)
 	if derr != nil {
 		return nil, derr
 	}
@@ -85,7 +107,7 @@ func (m methods) Inboxes(after mailapi.Cursor, limit uint32) ([]mailapi.Summary,
 		}
 		folders = append(folders, f.ID)
 	}
-	list, err := m.s.store.Merged(ctx, folders, at, int(limit))
+	list, err := m.s.store.Merged(ctx, folders, only, at, int(limit))
 	if err != nil {
 		return nil, failed(fmt.Errorf("every inbox: %w", err))
 	}
@@ -239,23 +261,27 @@ func (m methods) MoveTo(ids []int64, role string) ([]mailapi.Moved, *dbus.Error)
 	return m.move(ids, imapsync.ToRole(r))
 }
 
-func (m methods) Search(terms string, before int64, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+func (m methods) Search(terms string, which mailapi.Filter, before int64, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	if derr := pageLimit(limit); derr != nil {
 		return nil, derr
 	}
 	if strings.TrimSpace(terms) == "" {
 		return nil, dbusx.InvalidArgs("an empty search")
 	}
+	only, derr := filter(which)
+	if derr != nil {
+		return nil, derr
+	}
 	ctx, cancel := callContext()
 	defer cancel()
-	list, err := m.s.store.Search(ctx, terms, store.MessageID(before), int(limit))
+	list, err := m.s.store.Search(ctx, terms, only, store.MessageID(before), int(limit))
 	if err != nil {
 		return nil, failed(err)
 	}
 	return summaries(list), nil
 }
 
-func (m methods) From(addr string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+func (m methods) From(addr string, which mailapi.Filter, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	if derr := pageLimit(limit); derr != nil {
 		return nil, derr
 	}
@@ -263,9 +289,13 @@ func (m methods) From(addr string, after mailapi.Cursor, limit uint32) ([]mailap
 	if derr != nil {
 		return nil, derr
 	}
+	only, derr := filter(which)
+	if derr != nil {
+		return nil, derr
+	}
 	ctx, cancel := callContext()
 	defer cancel()
-	list, err := m.s.store.From(ctx, addr, at, int(limit))
+	list, err := m.s.store.From(ctx, addr, only, at, int(limit))
 	if err != nil {
 		return nil, failed(err)
 	}

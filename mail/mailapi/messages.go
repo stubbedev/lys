@@ -8,6 +8,34 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
+type ReadState uint8
+
+const (
+	ReadAny ReadState = iota
+	ReadUnread
+	ReadSeen
+)
+
+type Filter struct {
+	Read        ReadState
+	Flagged     bool
+	Attachments bool
+	Since       int64
+	Before      int64
+}
+
+func (f Filter) Valid() error {
+	switch {
+	case f.Read > ReadSeen:
+		return fmt.Errorf("the read state %d is not one of %d to %d", f.Read, ReadAny, ReadSeen)
+	case f.Since < 0 || f.Before < 0:
+		return fmt.Errorf("the dates %d to %d are not both zero or later", f.Since, f.Before)
+	case f.Since > 0 && f.Before > 0 && f.Since >= f.Before:
+		return fmt.Errorf("the dates %d to %d are not a range", f.Since, f.Before)
+	}
+	return nil
+}
+
 type Cursor struct {
 	Date int64
 	ID   int64
@@ -31,12 +59,12 @@ func (c Client) summaries(ctx context.Context, what, method string, args ...any)
 	return out, nil
 }
 
-func (c Client) Page(ctx context.Context, account, folder string, after Cursor, limit uint32) ([]Summary, error) {
-	return c.summaries(ctx, fmt.Sprintf("a page of %d of account %s folder %q after %+v", limit, account, folder, after), "Page", account, folder, after, limit)
+func (c Client) Page(ctx context.Context, account, folder string, f Filter, after Cursor, limit uint32) ([]Summary, error) {
+	return c.summaries(ctx, fmt.Sprintf("a page of %d of account %s folder %q with %+v after %+v", limit, account, folder, f, after), "Page", account, folder, f, after, limit)
 }
 
-func (c Client) Inboxes(ctx context.Context, after Cursor, limit uint32) ([]Summary, error) {
-	return c.summaries(ctx, fmt.Sprintf("a page of %d of every inbox after %+v", limit, after), "Inboxes", after, limit)
+func (c Client) Inboxes(ctx context.Context, f Filter, after Cursor, limit uint32) ([]Summary, error) {
+	return c.summaries(ctx, fmt.Sprintf("a page of %d of every inbox with %+v after %+v", limit, f, after), "Inboxes", f, after, limit)
 }
 
 func (c Client) Thread(ctx context.Context, thread int64, limit uint32) ([]Summary, error) {
@@ -124,12 +152,12 @@ func (c Client) MoveTo(ctx context.Context, ids []int64, role Role) ([]Moved, er
 	return c.moved(ctx, fmt.Sprintf("move messages %v to the %s folder", ids, role), "MoveTo", ids, role)
 }
 
-func (c Client) Search(ctx context.Context, terms string, before int64, limit uint32) ([]Summary, error) {
-	return c.summaries(ctx, fmt.Sprintf("search %q before message %d", terms, before), "Search", terms, before, limit)
+func (c Client) Search(ctx context.Context, terms string, f Filter, before int64, limit uint32) ([]Summary, error) {
+	return c.summaries(ctx, fmt.Sprintf("search %q with %+v before message %d", terms, f, before), "Search", terms, f, before, limit)
 }
 
-func (c Client) From(ctx context.Context, addr string, after Cursor, limit uint32) ([]Summary, error) {
-	return c.summaries(ctx, fmt.Sprintf("a page of %d from %s after %+v", limit, addr, after), "From", addr, after, limit)
+func (c Client) From(ctx context.Context, addr string, f Filter, after Cursor, limit uint32) ([]Summary, error) {
+	return c.summaries(ctx, fmt.Sprintf("a page of %d from %s with %+v after %+v", limit, addr, f, after), "From", addr, f, after, limit)
 }
 
 func (c Client) Addresses(ctx context.Context, terms string, limit uint32) ([]Address, error) {

@@ -69,23 +69,17 @@ const (
 	uidMinSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
 	uidMaxSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
-	summaryColumns  = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
-	summaryAccount  = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
-	summaryFrom     = ` FROM messages m` + summaryAccount
-	newestUnreadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ? AND m.seen = 0
-		ORDER BY m.date DESC, m.id DESC LIMIT ?`
-	pageSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ?
-		ORDER BY m.date DESC, m.id DESC LIMIT ?`
-	pageAfterSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ? AND (m.date, m.id) < (?, ?)
-		ORDER BY m.date DESC, m.id DESC LIMIT ?`
-	threadSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.thread = ? ORDER BY m.date, m.id LIMIT ?`
-	searchSQL = `SELECT ` + summaryColumns + ` FROM message_text JOIN messages m ON m.id = message_text.rowid` + summaryAccount + `
-		WHERE message_text MATCH ? AND message_text.rowid < ? ORDER BY message_text.rowid DESC LIMIT ?`
-	fromSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE
-		ORDER BY m.date DESC, m.id DESC LIMIT ?`
-	fromAfterSQL = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE AND (m.date, m.id) < (?, ?)
-		ORDER BY m.date DESC, m.id DESC LIMIT ?`
-	messageSQL = `SELECT ` + summaryColumns + `,
+	summaryColumns = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
+	summaryAccount = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
+	summaryFrom    = ` FROM messages m` + summaryAccount
+	pageSQL        = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.folder = ?`
+	threadSQL      = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.thread = ? ORDER BY m.date, m.id LIMIT ?`
+	searchSQL      = `SELECT ` + summaryColumns + ` FROM message_text JOIN messages m ON m.id = message_text.rowid` + summaryAccount + `
+		WHERE message_text MATCH ? AND message_text.rowid < ?`
+	searchOrder = ` ORDER BY message_text.rowid DESC LIMIT ?`
+	fromSQL     = `SELECT ` + summaryColumns + summaryFrom + ` WHERE m.sender_addr = ? COLLATE NOCASE`
+	newestOrder = ` ORDER BY m.date DESC, m.id DESC LIMIT ?`
+	messageSQL  = `SELECT ` + summaryColumns + `,
 		f.account, m.folder, f.name, m.uid, m.message_id, m.in_reply_to, m.size, m.recipients` + summaryFrom + ` WHERE m.id = ?`
 	byMessageIDSQL = `SELECT id FROM messages WHERE message_id = ? ORDER BY id LIMIT 1`
 	locationsSQL   = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
@@ -649,22 +643,44 @@ func checkLimit(limit int) error {
 	return nil
 }
 
-func (s *Store) NewestUnread(ctx context.Context, folder FolderID, limit int) ([]Summary, error) {
-	if err := checkLimit(limit); err != nil {
-		return nil, err
+func listQuery(base string, args []any, f Filter, after *Cursor, order string, limit int) (string, []any) {
+	var q strings.Builder
+	q.WriteString(base)
+	switch f.Read {
+	case mailapi.ReadAny:
+	case mailapi.ReadUnread:
+		q.WriteString(` AND m.seen = 0`)
+	case mailapi.ReadSeen:
+		q.WriteString(` AND m.seen = 1`)
 	}
-	return s.summaries(ctx, fmt.Sprintf("the newest unread of folder %d", folder), newestUnreadSQL, folder, limit)
+	if f.Flagged {
+		q.WriteString(` AND m.flagged = 1`)
+	}
+	if f.Attachments {
+		q.WriteString(` AND m.attachments = 1`)
+	}
+	if !f.Since.IsZero() {
+		q.WriteString(` AND m.date >= ?`)
+		args = append(args, f.Since.Unix())
+	}
+	if !f.Before.IsZero() {
+		q.WriteString(` AND m.date < ?`)
+		args = append(args, f.Before.Unix())
+	}
+	if after != nil {
+		q.WriteString(` AND (m.date, m.id) < (?, ?)`)
+		args = append(args, after.Date.Unix(), after.ID)
+	}
+	q.WriteString(order)
+	return q.String(), append(args, limit)
 }
 
-func (s *Store) Page(ctx context.Context, folder FolderID, after *Cursor, limit int) ([]Summary, error) {
+func (s *Store) Page(ctx context.Context, folder FolderID, f Filter, after *Cursor, limit int) ([]Summary, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
-	what := fmt.Sprintf("a page of folder %d", folder)
-	if after == nil {
-		return s.summaries(ctx, what, pageSQL, folder, limit)
-	}
-	return s.summaries(ctx, what, pageAfterSQL, folder, after.Date.Unix(), after.ID, limit)
+	q, args := listQuery(pageSQL, []any{folder}, f, after, newestOrder, limit)
+	return s.summaries(ctx, fmt.Sprintf("a page of folder %d with %+v", folder, f), q, args...)
 }
 
 func (s *Store) Thread(ctx context.Context, thread ThreadID, limit int) ([]Summary, error) {
@@ -686,7 +702,7 @@ func ftsQuery(terms string) (string, error) {
 	return strings.Join(quoted, " "), nil
 }
 
-func (s *Store) Search(ctx context.Context, terms string, before MessageID, limit int) ([]Summary, error) {
+func (s *Store) Search(ctx context.Context, terms string, f Filter, before MessageID, limit int) ([]Summary, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
@@ -697,10 +713,11 @@ func (s *Store) Search(ctx context.Context, terms string, before MessageID, limi
 	if before <= 0 {
 		before = MessageID(1<<63 - 1)
 	}
-	return s.summaries(ctx, fmt.Sprintf("search %q", terms), searchSQL, q, before, limit)
+	query, args := listQuery(searchSQL, []any{q, before}, f, nil, searchOrder, limit)
+	return s.summaries(ctx, fmt.Sprintf("search %q with %+v", terms, f), query, args...)
 }
 
-func (s *Store) From(ctx context.Context, addr string, after *Cursor, limit int) ([]Summary, error) {
+func (s *Store) From(ctx context.Context, addr string, f Filter, after *Cursor, limit int) ([]Summary, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
@@ -708,11 +725,8 @@ func (s *Store) From(ctx context.Context, addr string, after *Cursor, limit int)
 	if !ok {
 		return nil, fmt.Errorf("the messages from %q: %w", addr, ErrNoAddress)
 	}
-	what := "the messages from " + a.Addr
-	if after == nil {
-		return s.summaries(ctx, what, fromSQL, a.Addr, limit)
-	}
-	return s.summaries(ctx, what, fromAfterSQL, a.Addr, after.Date.Unix(), after.ID, limit)
+	q, args := listQuery(fromSQL, []any{a.Addr}, f, after, newestOrder, limit)
+	return s.summaries(ctx, fmt.Sprintf("the messages from %s with %+v", a.Addr, f), q, args...)
 }
 
 func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
@@ -809,7 +823,7 @@ func newestOf(lists [][]Summary, limit int) []Summary {
 	return out[:min(len(out), limit)]
 }
 
-func (s *Store) Merged(ctx context.Context, folders []FolderID, after *Cursor, limit int) ([]Summary, error) {
+func (s *Store) Merged(ctx context.Context, folders []FolderID, f Filter, after *Cursor, limit int) ([]Summary, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, err
 	}
@@ -817,8 +831,8 @@ func (s *Store) Merged(ctx context.Context, folders []FolderID, after *Cursor, l
 		return nil, fmt.Errorf("a page of %d folders, past %d", len(folders), MaxMerged)
 	}
 	lists := make([][]Summary, 0, len(folders))
-	for _, f := range folders {
-		page, err := s.Page(ctx, f, after, limit)
+	for _, folder := range folders {
+		page, err := s.Page(ctx, folder, f, after, limit)
 		if err != nil {
 			return nil, err
 		}

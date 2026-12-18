@@ -66,6 +66,12 @@ Deleting for good, from the trash or with Shift+Delete, asks first and cannot
 be undone. The search field finds mail in every account by sender, subject and
 text, newest first; clearing it goes back to the folder.
 
+**Filters**, beside the search field, or Ctrl+Shift+F, shows a row of filters
+over the list: unread or read, flagged, with attachments, and today, the last 7
+days or older. They combine, one of each kind, and hold for every folder and
+for a search until the row is closed, which turns them off. A message read
+while the list is filtered to unread stays in it until the list loads again.
+
 Its attachments are listed over it, each with its size: a click opens one in
 its default app, and the eye beside it shows it in Quick Look. An attachment
 and the message shown are copied, while they are needed, into a folder of the
@@ -80,6 +86,7 @@ closes.
 | Space, Shift+Space | page the message shown down and up |
 | Ctrl+T | conversations, or messages one by one |
 | Ctrl+F | search every account's mail |
+| Ctrl+Shift+F | show or hide the filters |
 | Ctrl+E | archive the message or conversation picked |
 | Delete | move it to the trash; in the trash, delete it for good, once asked |
 | Shift+Delete | delete it for good, once asked |

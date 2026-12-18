@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -120,7 +121,7 @@ func (c *conn) prefetch(ctx context.Context, folder store.FolderID) error {
 	if err != nil {
 		return e.fail("", "read the folder to prefetch", err)
 	}
-	unread, err := e.cfg.Store.NewestUnread(ctx, folder, budget.Messages)
+	unread, err := e.cfg.Store.Page(ctx, folder, store.Filter{Read: mailapi.ReadUnread}, nil, budget.Messages)
 	if err != nil {
 		return e.fail(f.Name, "list the messages to prefetch", err)
 	}

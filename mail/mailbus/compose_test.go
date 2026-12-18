@@ -50,7 +50,7 @@ func startComposing(t *testing.T, change func(*account.Account)) *composing {
 
 func (c *composing) page(t *testing.T, folder string) []mailapi.Summary {
 	t.Helper()
-	page, err := c.client.Page(context.Background(), "work", folder, mailapi.Cursor{}, 50)
+	page, err := c.client.Page(context.Background(), "work", folder, mailapi.Filter{}, mailapi.Cursor{}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func (c *composing) inbox(t *testing.T) mailapi.Summary {
 	t.Helper()
 	var got []mailapi.Summary
 	waittest.Until(t, func() bool {
-		page, err := c.client.Page(context.Background(), "work", account.Inbox, mailapi.Cursor{}, 50)
+		page, err := c.client.Page(context.Background(), "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 50)
 		got = page
 		accounts, aerr := c.client.Accounts(context.Background())
 		return err == nil && aerr == nil && len(page) == 1 && len(accounts) == 1 && accounts[0].State == mailapi.StateOnline

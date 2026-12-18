@@ -161,7 +161,7 @@ func (f *fixture) folder(t testing.TB, name string) store.Folder {
 
 func (f *fixture) subjects(t testing.TB, name string) []string {
 	t.Helper()
-	page, err := f.store.Page(context.Background(), f.folder(t, name).ID, nil, store.MaxPage)
+	page, err := f.store.Page(context.Background(), f.folder(t, name).ID, store.Filter{}, nil, store.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,14 +211,14 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 	if f.folder(t, "Archive").Role != mailapi.RoleArchive || f.folder(t, "Trash").Role != mailapi.RoleTrash {
 		t.Fatal("the configured archive and trash have no roles")
 	}
-	unread, err := f.store.NewestUnread(context.Background(), inbox.ID, 10)
+	unread, err := f.store.Page(context.Background(), inbox.ID, store.Filter{Read: mailapi.ReadUnread}, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(unread) != 3 || unread[0].From != (envelope.Address{Name: "Grace", Addr: "grace@navy.example"}) || unread[0].Snippet != "text of 3" {
 		t.Fatalf("newest unread %+v", unread)
 	}
-	found, err := f.store.Search(context.Background(), "text 22", 0, 10)
+	found, err := f.store.Search(context.Background(), "text 22", store.Filter{}, 0, 10)
 	if err != nil || len(found) != 1 || found[0].Subject != "inbox 22" {
 		t.Fatalf("search for a message's text: %+v %v", found, err)
 	}
@@ -436,7 +436,7 @@ func byUID(t testing.TB, f *fixture, folder string) []store.Location {
 
 func idsOf(t testing.TB, f *fixture, folder string) []store.MessageID {
 	t.Helper()
-	page, err := f.store.Page(context.Background(), f.folder(t, folder).ID, nil, store.MaxPage)
+	page, err := f.store.Page(context.Background(), f.folder(t, folder).ID, store.Filter{}, nil, store.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +697,7 @@ func TestASyncedMessageSaysWhetherItCarriesFiles(t *testing.T) {
 	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	page, err := f.store.Page(context.Background(), f.folder(t, account.Inbox).ID, nil, store.MaxPage)
+	page, err := f.store.Page(context.Background(), f.folder(t, account.Inbox).ID, store.Filter{}, nil, store.MaxPage)
 	if err != nil {
 		t.Fatal(err)
 	}

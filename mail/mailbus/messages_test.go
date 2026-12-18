@@ -47,24 +47,32 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
-	first, err := c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 3)
+	first, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"subject 4", "subject 3", "subject 2"}; !slices.Equal(subjects(first), want) {
 		t.Fatalf("first page %v, want %v", subjects(first), want)
 	}
-	rest, err := c.Page(ctx, "work", account.Inbox, mailapi.After(first[2]), 3)
+	rest, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.After(first[2]), 3)
 	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
 		t.Fatalf("second page %v %v", subjects(rest), err)
 	}
-	all, err := c.Inboxes(ctx, mailapi.Cursor{}, 10)
+	all, err := c.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{}, 10)
 	if err != nil || !slices.Equal(subjects(all), []string{"subject 4", "subject 3", "subject 2", "subject 1"}) {
 		t.Fatalf("every inbox %v %v", subjects(all), err)
 	}
-	after, err := c.Inboxes(ctx, mailapi.After(all[1]), 10)
+	after, err := c.Inboxes(ctx, mailapi.Filter{}, mailapi.After(all[1]), 10)
 	if err != nil || !slices.Equal(subjects(after), []string{"subject 2", "subject 1"}) {
 		t.Fatalf("every inbox after the second %v %v", subjects(after), err)
+	}
+	unread, err := c.Inboxes(ctx, mailapi.Filter{Read: mailapi.ReadUnread}, mailapi.Cursor{}, 10)
+	if err != nil || !slices.Equal(subjects(unread), []string{"subject 3", "subject 1"}) {
+		t.Fatalf("every inbox unread %v %v", subjects(unread), err)
+	}
+	attached, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{Attachments: true, Since: first[1].Date}, mailapi.Cursor{}, 10)
+	if err != nil || !slices.Equal(subjects(attached), []string{"subject 3"}) {
+		t.Fatalf("the inbox with attachments since the third %v %v", subjects(attached), err)
 	}
 	thread, err := c.Thread(ctx, first[0].Thread, 10)
 	if err != nil || !slices.Equal(subjects(thread), []string{"subject 4"}) {
@@ -75,19 +83,25 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 		t.Fatalf("envelope %+v %v", env, err)
 	}
 	for name, call := range map[string]func() error{
-		"no limit":     func() error { _, err := c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 0); return err },
-		"too many":     func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{}, store.MaxPage+1); return err },
-		"bad cursor":   func() error { _, err := c.Inboxes(ctx, mailapi.Cursor{ID: -1}, 5); return err },
+		"no limit": func() error {
+			_, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 0)
+			return err
+		},
+		"too many": func() error {
+			_, err := c.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{}, store.MaxPage+1)
+			return err
+		},
+		"bad cursor":   func() error { _, err := c.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{ID: -1}, 5); return err },
 		"thread limit": func() error { _, err := c.Thread(ctx, 1, 0); return err },
 	} {
 		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
 		}
 	}
-	if _, err := c.Page(ctx, "work", "Nope", mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoFolder || mailapi.NotSynced(err) || !strings.Contains(err.Error(), `"Nope"`) {
+	if _, err := c.Page(ctx, "work", "Nope", mailapi.Filter{}, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoFolder || mailapi.NotSynced(err) || !strings.Contains(err.Error(), `"Nope"`) {
 		t.Fatalf("a page of a folder the account does not have: %v", err)
 	}
-	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "account home") {
+	if _, err := c.Page(ctx, "home", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5); errorName(err) != mailapi.ErrNoSuchAccount || !strings.Contains(err.Error(), "account home") {
 		t.Fatalf("a page of an unknown account: %v", err)
 	}
 	if _, err := c.Envelope(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
@@ -108,7 +122,7 @@ func TestAPageBeforeTheFirstSyncListedTheFoldersIsNotSyncedYet(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = c.Page(ctx, "work", account.Inbox, mailapi.Cursor{}, 5)
+	_, err = c.Page(ctx, "work", account.Inbox, mailapi.Filter{}, mailapi.Cursor{}, 5)
 	if errorName(err) != mailapi.ErrNotSynced || !mailapi.NotSynced(err) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("a page of an account that has listed no folder yet: %v", err)
 	}
@@ -264,15 +278,34 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		t.Fatalf("engine calls %+v, want %+v", calls, want)
 	}
 	for name, call := range map[string]func() error{
-		"no role":            func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, ""); return err },
-		"bad role":           func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, "spam"); return err },
-		"no folder":          func() error { _, err := c.Move(ctx, []int64{int64(f.ids[0])}, ""); return err },
-		"no messages":        func() error { return c.Flag(ctx, nil, true) },
-		"empty search":       func() error { _, err := c.Search(ctx, "  ", 0, 5); return err },
-		"search limit":       func() error { _, err := c.Search(ctx, "x", 0, 0); return err },
-		"from no address":    func() error { _, err := c.From(ctx, "grace", mailapi.Cursor{}, 5); return err },
-		"from limit":         func() error { _, err := c.From(ctx, "grace@navy.example", mailapi.Cursor{}, 0); return err },
-		"from bad cursor":    func() error { _, err := c.From(ctx, "grace@navy.example", mailapi.Cursor{ID: -1}, 5); return err },
+		"no role":         func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"bad role":        func() error { _, err := c.MoveTo(ctx, []int64{int64(f.ids[0])}, "spam"); return err },
+		"no folder":       func() error { _, err := c.Move(ctx, []int64{int64(f.ids[0])}, ""); return err },
+		"no messages":     func() error { return c.Flag(ctx, nil, true) },
+		"empty search":    func() error { _, err := c.Search(ctx, "  ", mailapi.Filter{}, 0, 5); return err },
+		"search limit":    func() error { _, err := c.Search(ctx, "x", mailapi.Filter{}, 0, 0); return err },
+		"from no address": func() error { _, err := c.From(ctx, "grace", mailapi.Filter{}, mailapi.Cursor{}, 5); return err },
+		"from limit": func() error {
+			_, err := c.From(ctx, "grace@navy.example", mailapi.Filter{}, mailapi.Cursor{}, 0)
+			return err
+		},
+		"from bad cursor": func() error {
+			_, err := c.From(ctx, "grace@navy.example", mailapi.Filter{}, mailapi.Cursor{ID: -1}, 5)
+			return err
+		},
+		"no read state": func() error {
+			_, err := c.Inboxes(ctx, mailapi.Filter{Read: mailapi.ReadSeen + 1}, mailapi.Cursor{}, 5)
+			return err
+		},
+		"negative since": func() error {
+			_, err := c.Page(ctx, "work", account.Inbox, mailapi.Filter{Since: -1}, mailapi.Cursor{}, 5)
+			return err
+		},
+		"backwards dates": func() error { _, err := c.Search(ctx, "x", mailapi.Filter{Since: 20, Before: 10}, 0, 5); return err },
+		"empty date range": func() error {
+			_, err := c.From(ctx, "grace@navy.example", mailapi.Filter{Since: 10, Before: 10}, mailapi.Cursor{}, 5)
+			return err
+		},
 		"no message id":      func() error { _, err := c.ByMessageID(ctx, "<>"); return err },
 		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
 		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
@@ -290,15 +323,15 @@ func TestSearchFindsMessagesNewestFirstAndPagesBeforeAnID(t *testing.T) {
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
-	got, err := c.Search(ctx, "grace", 0, 3)
+	got, err := c.Search(ctx, "grace", mailapi.Filter{}, 0, 3)
 	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) || got[0].Account != "work" {
 		t.Fatalf("search %v %v", subjects(got), err)
 	}
-	rest, err := c.Search(ctx, "grace", got[2].ID, 3)
+	rest, err := c.Search(ctx, "grace", mailapi.Filter{}, got[2].ID, 3)
 	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
 		t.Fatalf("search before %d: %v %v", got[2].ID, subjects(rest), err)
 	}
-	if none, err := c.Search(ctx, "absent", 0, 3); err != nil || len(none) != 0 {
+	if none, err := c.Search(ctx, "absent", mailapi.Filter{}, 0, 3); err != nil || len(none) != 0 {
 		t.Fatalf("a search that finds nothing: %v %v", none, err)
 	}
 }
@@ -307,15 +340,15 @@ func TestFromListsASendersMessagesNewestFirstAndPagesAfterACursor(t *testing.T) 
 	f := newFixture(t)
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
-	got, err := c.From(ctx, "Grace@Navy.example", mailapi.Cursor{}, 3)
+	got, err := c.From(ctx, "Grace@Navy.example", mailapi.Filter{}, mailapi.Cursor{}, 3)
 	if err != nil || !slices.Equal(subjects(got), []string{"subject 4", "subject 3", "subject 2"}) || got[0].Account != "work" {
 		t.Fatalf("from grace: %v %v", subjects(got), err)
 	}
-	rest, err := c.From(ctx, "grace@navy.example", mailapi.After(got[2]), 3)
+	rest, err := c.From(ctx, "grace@navy.example", mailapi.Filter{}, mailapi.After(got[2]), 3)
 	if err != nil || !slices.Equal(subjects(rest), []string{"subject 1"}) {
 		t.Fatalf("from grace after %+v: %v %v", mailapi.After(got[2]), subjects(rest), err)
 	}
-	if none, err := c.From(ctx, "absent@navy.example", mailapi.Cursor{}, 3); err != nil || len(none) != 0 {
+	if none, err := c.From(ctx, "absent@navy.example", mailapi.Filter{}, mailapi.Cursor{}, 3); err != nil || len(none) != 0 {
 		t.Fatalf("from an address that sent nothing: %v %v", subjects(none), err)
 	}
 }

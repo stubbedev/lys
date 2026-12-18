@@ -16,13 +16,14 @@ func seen(m mailapi.Summary) bool { return slices.Contains(m.Flags, mailapi.Flag
 
 type listing struct {
 	source   Source
+	only     mailapi.Filter
 	items    []mailapi.Summary
 	done     bool
 	expanded map[int64][]mailapi.Summary
 }
 
-func newListing(s Source) *listing {
-	return &listing{source: s, expanded: map[int64][]mailapi.Summary{}}
+func newListing(s Source, only mailapi.Filter) *listing {
+	return &listing{source: s, only: only, expanded: map[int64][]mailapi.Summary{}}
 }
 
 func (l *listing) before() int64 {

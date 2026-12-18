@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/stubbedev/lys/mail/envelope"
@@ -34,6 +35,8 @@ const (
 const flagsMask = FlagSeen | FlagAnswered | FlagFlagged | FlagDraft | FlagDeleted
 
 func (f Flags) Seen() bool { return f&FlagSeen != 0 }
+
+func (f Flags) literal() string { return strconv.Itoa(int(f)) }
 
 func (f Flags) With(flag Flags, set bool) Flags {
 	if set {
@@ -113,6 +116,14 @@ type Location struct {
 type Pending struct {
 	Location
 	Changed Flags
+}
+
+type Filter struct {
+	Read        mailapi.ReadState
+	Flagged     bool
+	Attachments bool
+	Since       time.Time
+	Before      time.Time
 }
 
 type Cursor struct {

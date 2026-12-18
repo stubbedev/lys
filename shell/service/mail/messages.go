@@ -50,13 +50,13 @@ func clientError(err error) error {
 // Search lists at most limit of the messages matching terms, newest
 // first.
 func (b Bus) Search(ctx context.Context, terms string, limit uint32) ([]mailapi.Summary, error) {
-	out, err := b.client.Search(ctx, terms, 0, limit)
+	out, err := b.client.Search(ctx, terms, mailapi.Filter{}, 0, limit)
 	return out, mailError(err)
 }
 
 // From lists at most limit of the messages addr sent, newest first.
 func (b Bus) From(ctx context.Context, addr string, limit uint32) ([]mailapi.Summary, error) {
-	out, err := b.client.From(ctx, addr, mailapi.Cursor{}, limit)
+	out, err := b.client.From(ctx, addr, mailapi.Filter{}, mailapi.Cursor{}, limit)
 	return out, mailError(err)
 }
 

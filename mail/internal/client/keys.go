@@ -107,16 +107,21 @@ var (
 	replyAllAction = action{"mail-reply-all", replyAllIcon, []chord{ctrlShift('r')}, on(func(c *Client) { c.answer(ReplyAll) })}
 	forwardAction  = action{"mail-forward", forwardIcon, []chord{ctrl('l')}, on(func(c *Client) { c.answer(Forward) })}
 	searchAction   = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) })}
-	viewAction     = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() })}
-	syncAction     = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync)}
-	sidebarAction  = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
-	sidebarClose   = action{"mail-sidebar-close", "", []chord{plain(xkb.KeyEscape)}, on(func(c *Client) { c.panes.close() })}
-	paneAction     = action{"mail-next-pane", "", []chord{plain(xkb.KeyF6), shift(xkb.KeyF6)}, func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
-	openAction     = action{"mail-open-row", "", []chord{plain(xkb.KeyRight)}, func(c *Client, at widget.Widget) { c.unfold(at, true) }}
-	closeAction    = action{"mail-close-row", "", []chord{plain(xkb.KeyLeft)}, func(c *Client, at widget.Widget) { c.unfold(at, false) }}
-	pageAction     = action{"mail-page-down", "", []chord{plain(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(1) })}
-	pageUpAction   = action{"mail-page-up", "", []chord{shift(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(-1) })}
-	helpAction     = action{"mail-shortcuts", "", []chord{plain('?')}, on((*Client).shortcuts)}
+	filterAction   = action{"mail-filters-toggle", "", []chord{ctrlShift('f')}, on(func(c *Client) {
+		if first, open := c.messages.filters.flip(); open {
+			c.focus(first)
+		}
+	})}
+	viewAction    = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() })}
+	syncAction    = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync)}
+	sidebarAction = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
+	sidebarClose  = action{"mail-sidebar-close", "", []chord{plain(xkb.KeyEscape)}, on(func(c *Client) { c.panes.close() })}
+	paneAction    = action{"mail-next-pane", "", []chord{plain(xkb.KeyF6), shift(xkb.KeyF6)}, func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
+	openAction    = action{"mail-open-row", "", []chord{plain(xkb.KeyRight)}, func(c *Client, at widget.Widget) { c.unfold(at, true) }}
+	closeAction   = action{"mail-close-row", "", []chord{plain(xkb.KeyLeft)}, func(c *Client, at widget.Widget) { c.unfold(at, false) }}
+	pageAction    = action{"mail-page-down", "", []chord{plain(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(1) })}
+	pageUpAction  = action{"mail-page-up", "", []chord{shift(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(-1) })}
+	helpAction    = action{"mail-shortcuts", "", []chord{plain('?')}, on((*Client).shortcuts)}
 )
 
 type keySection struct {
@@ -127,7 +132,7 @@ type keySection struct {
 var keySections = []keySection{
 	{"mail-keys-messages", []action{archiveAction, trashAction, deleteAction, readAction, flagAction, moveAction, undoAction}},
 	{"mail-keys-writing", []action{composeAction, replyAction, replyAllAction, forwardAction}},
-	{"mail-keys-navigation", []action{searchAction, viewAction, sidebarAction, sidebarClose, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
+	{"mail-keys-navigation", []action{searchAction, filterAction, viewAction, sidebarAction, sidebarClose, syncAction, paneAction, openAction, closeAction, pageAction, pageUpAction, helpAction}},
 }
 
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {

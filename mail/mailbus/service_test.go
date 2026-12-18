@@ -479,8 +479,8 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"NewestUnread":      "ssu->a(xxxsssssasb)",
 		"Envelope":          "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
 		"Body":              "x->(ssa(sssx))",
-		"Page":              "ss(xx)u->a(xxxsssssasb)",
-		"Inboxes":           "(xx)u->a(xxxsssssasb)",
+		"Page":              "ss(ybbxx)(xx)u->a(xxxsssssasb)",
+		"Inboxes":           "(ybbxx)(xx)u->a(xxxsssssasb)",
 		"Thread":            "xu->a(xxxsssssasb)",
 		"Display":           "x->hasa(sssx)",
 		"DisplayWithRemote": "x->hasa(sssx)",
@@ -489,8 +489,8 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Flag":              "axb->",
 		"Move":              "axs->a(xs)",
 		"MoveTo":            "axs->a(xs)",
-		"Search":            "sxu->a(xxxsssssasb)",
-		"From":              "s(xx)u->a(xxxsssssasb)",
+		"Search":            "s(ybbxx)xu->a(xxxsssssasb)",
+		"From":              "s(ybbxx)(xx)u->a(xxxsssssasb)",
 		"Addresses":         "su->a(ss)",
 		"ByMessageID":       "s->x",
 		"MarkRead":          "axb->",
@@ -563,7 +563,7 @@ func TestAHiddenFolderIsLeftOutOfTheFolders(t *testing.T) {
 		t.Fatalf("with Archive hidden the folders are %+v", folders)
 	}
 	var page []mailapi.Summary
-	if err := f.call("Page", "work", "Archive", mailapi.Cursor{}, uint32(5)).Store(&page); err != nil {
+	if err := f.call("Page", "work", "Archive", mailapi.Filter{}, mailapi.Cursor{}, uint32(5)).Store(&page); err != nil {
 		t.Fatalf("a hidden folder that is stored still pages: %v", err)
 	}
 }

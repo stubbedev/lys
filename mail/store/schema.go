@@ -141,6 +141,9 @@ var migrations = []migration{
 	{schema: `CREATE INDEX messages_by_sender ON messages (sender_addr COLLATE NOCASE, date, id);`},
 	{schema: `ALTER TABLE messages ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
 	CREATE INDEX messages_pending ON messages (folder, uid) WHERE pending != 0;`},
+	{schema: `ALTER TABLE messages ADD COLUMN flagged INTEGER NOT NULL GENERATED ALWAYS AS ((flags & ` + FlagFlagged.literal() + `) != 0) VIRTUAL;
+	CREATE INDEX messages_flagged ON messages (folder, date, id) WHERE flagged = 1;
+	CREATE INDEX messages_attached ON messages (folder, date, id) WHERE attachments = 1;`},
 }
 
 func (m migration) apply(tx *sql.Tx) error {

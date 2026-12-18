@@ -22,7 +22,7 @@ func TestMergedPagesVisitEveryMessageOfTheFoldersOnceNewestFirst(t *testing.T) {
 	var seen []MessageID
 	var after *Cursor
 	for range 10 {
-		page, err := s.Merged(ctx, []FolderID{work.ID, home.ID}, after, 3)
+		page, err := s.Merged(ctx, []FolderID{work.ID, home.ID}, Filter{}, after, 3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -41,13 +41,13 @@ func TestMergedPagesVisitEveryMessageOfTheFoldersOnceNewestFirst(t *testing.T) {
 	if got := slices.Sorted(slices.Values(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) || len(seen) != len(want) {
 		t.Fatalf("merged pages visited %v, want each of %v once", seen, want)
 	}
-	if none, err := s.Merged(ctx, nil, nil, 5); err != nil || len(none) != 0 {
+	if none, err := s.Merged(ctx, nil, Filter{}, nil, 5); err != nil || len(none) != 0 {
 		t.Fatalf("no folders: %v %v", none, err)
 	}
-	if _, err := s.Merged(ctx, make([]FolderID, MaxMerged+1), nil, 5); err == nil {
+	if _, err := s.Merged(ctx, make([]FolderID, MaxMerged+1), Filter{}, nil, 5); err == nil {
 		t.Fatal("a page of too many folders was served")
 	}
-	if _, err := s.Merged(ctx, []FolderID{work.ID}, nil, MaxPage+1); err == nil {
+	if _, err := s.Merged(ctx, []FolderID{work.ID}, Filter{}, nil, MaxPage+1); err == nil {
 		t.Fatal("a page past the limit was served")
 	}
 }
