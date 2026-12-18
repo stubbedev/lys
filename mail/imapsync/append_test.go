@@ -7,12 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emersion/go-imap/v2"
-
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 func composing(t *testing.T) *fixture {

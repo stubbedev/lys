@@ -18,8 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -37,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/mail/store"
 	"github.com/stubbedev/lys/mail/submit"
 	"github.com/stubbedev/lys/mail/submit/smtptest"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 type logBuffer struct {

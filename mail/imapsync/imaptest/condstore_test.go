@@ -10,10 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 type rawConn struct {

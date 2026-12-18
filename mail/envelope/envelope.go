@@ -10,10 +10,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/emersion/go-imap/v2"
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/stubbedev/lys/mail/header"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 const (

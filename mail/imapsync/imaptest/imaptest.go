@@ -14,14 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapclient"
-	"github.com/emersion/go-imap/v2/imapserver"
-	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
-
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver/imapmemserver"
 )
 
 const (

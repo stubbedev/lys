@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 var (

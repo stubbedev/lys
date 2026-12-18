@@ -6,11 +6,10 @@ import (
 	"net"
 	"time"
 
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
 	"github.com/stubbedev/lys/mail/internal/tlsdial"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 type Dialer func(ctx context.Context, opts *imapclient.Options) (*imapclient.Client, *greeting.Conn, error)

@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/emersion/go-imap/v2"
-
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 func imapFlagList(f store.Flags) []imap.Flag {

@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 )
 
 type OAuth oauth.SASL

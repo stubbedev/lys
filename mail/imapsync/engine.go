@@ -11,9 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapclient"
-
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/imapsync/greeting"
@@ -21,6 +18,8 @@ import (
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/rawcache"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapclient"
 	"github.com/stubbedev/lys/secrets/client"
 )
 

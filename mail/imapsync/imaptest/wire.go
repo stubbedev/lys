@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/emersion/go-imap/v2/imapserver"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver"
 )
 
 type Command struct {

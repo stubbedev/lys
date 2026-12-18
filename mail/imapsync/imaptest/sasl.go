@@ -1,11 +1,11 @@
 package imaptest
 
 import (
-	"github.com/emersion/go-imap/v2"
-	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/emersion/go-sasl"
 
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
+	"github.com/stubbedev/lys/mail/third_party/goimap/imapserver"
 )
 
 func (s *Server) AcceptTokens(valid func(user, token string) bool) {

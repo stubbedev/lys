@@ -9597,11 +9597,11 @@
   },
   "mail/envelope": {
     "imports": [
-      "mail/header"
+      "mail/header",
+      "mail/third_party/goimap"
     ],
     "external": [
       "fmt",
-      "github.com/emersion/go-imap/v2",
       "golang.org/x/text/encoding/htmlindex",
       "io",
       "mime",
@@ -9640,6 +9640,8 @@
       "mail/oauth",
       "mail/rawcache",
       "mail/store",
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/imapclient",
       "secrets/client"
     ],
     "external": [
@@ -9649,8 +9651,6 @@
       "crypto/tls",
       "errors",
       "fmt",
-      "github.com/emersion/go-imap/v2",
-      "github.com/emersion/go-imap/v2/imapclient",
       "log",
       "net",
       "slices",
@@ -9690,17 +9690,17 @@
       "lib/intconv",
       "lib/waittest",
       "mail/imapsync/greeting",
-      "mail/oauth/oauthtest"
+      "mail/oauth/oauthtest",
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/imapclient",
+      "mail/third_party/goimap/imapserver",
+      "mail/third_party/goimap/imapserver/imapmemserver"
     ],
     "external": [
       "bytes",
       "context",
       "errors",
       "fmt",
-      "github.com/emersion/go-imap/v2",
-      "github.com/emersion/go-imap/v2/imapclient",
-      "github.com/emersion/go-imap/v2/imapserver",
-      "github.com/emersion/go-imap/v2/imapserver/imapmemserver",
       "github.com/emersion/go-sasl",
       "io",
       "log",
@@ -9926,14 +9926,14 @@
       "lib/waittest",
       "mail/imapsync/imaptest",
       "mail/oauth/oauthtest",
-      "mail/submit/smtptest"
+      "mail/submit/smtptest",
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/imapclient"
     ],
     "testExternal": [
       "bytes",
       "crypto/rand",
       "encoding/xml",
-      "github.com/emersion/go-imap/v2",
-      "github.com/emersion/go-imap/v2/imapclient",
       "io/fs",
       "net/http",
       "path/filepath",
@@ -10164,6 +10164,141 @@
       "slices",
       "sync",
       "testing"
+    ]
+  },
+  "mail/third_party/goimap": {
+    "imports": [
+      "mail/third_party/goimap/internal/imapnum"
+    ],
+    "external": [
+      "fmt",
+      "io",
+      "reflect",
+      "strconv",
+      "strings",
+      "time",
+      "unsafe"
+    ]
+  },
+  "mail/third_party/goimap/imapclient": {
+    "imports": [
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/internal",
+      "mail/third_party/goimap/internal/imapwire"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "crypto/tls",
+      "errors",
+      "fmt",
+      "github.com/emersion/go-message/mail",
+      "github.com/emersion/go-sasl",
+      "io",
+      "mime",
+      "net",
+      "net/mail",
+      "runtime/debug",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ]
+  },
+  "mail/third_party/goimap/imapserver": {
+    "imports": [
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/internal",
+      "mail/third_party/goimap/internal/imapwire",
+      "mail/third_party/goimap/internal/utf7"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "crypto/tls",
+      "errors",
+      "fmt",
+      "github.com/emersion/go-message",
+      "github.com/emersion/go-message/mail",
+      "github.com/emersion/go-message/textproto",
+      "github.com/emersion/go-sasl",
+      "io",
+      "log",
+      "mime",
+      "net",
+      "runtime/debug",
+      "sort",
+      "strings",
+      "sync",
+      "time"
+    ]
+  },
+  "mail/third_party/goimap/imapserver/imapmemserver": {
+    "imports": [
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/imapserver"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "crypto/subtle",
+      "fmt",
+      "github.com/emersion/go-message",
+      "github.com/emersion/go-message/mail",
+      "github.com/emersion/go-message/textproto",
+      "io",
+      "sort",
+      "strings",
+      "sync",
+      "time"
+    ]
+  },
+  "mail/third_party/goimap/internal": {
+    "imports": [
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/internal/imapwire"
+    ],
+    "external": [
+      "encoding/base64",
+      "fmt",
+      "strings",
+      "sync",
+      "time"
+    ]
+  },
+  "mail/third_party/goimap/internal/imapnum": {
+    "external": [
+      "fmt",
+      "strconv",
+      "strings"
+    ]
+  },
+  "mail/third_party/goimap/internal/imapwire": {
+    "imports": [
+      "mail/third_party/goimap",
+      "mail/third_party/goimap/internal/imapnum",
+      "mail/third_party/goimap/internal/utf7"
+    ],
+    "external": [
+      "bufio",
+      "fmt",
+      "io",
+      "strconv",
+      "strings",
+      "unicode",
+      "unsafe"
+    ]
+  },
+  "mail/third_party/goimap/internal/utf7": {
+    "external": [
+      "encoding/base64",
+      "errors",
+      "strings",
+      "unicode/utf16",
+      "unicode/utf8"
     ]
   },
   "mcp": {

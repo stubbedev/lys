@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/emersion/go-imap/v2"
+	"github.com/stubbedev/lys/mail/third_party/goimap"
 )
 
 func TestAddressListReadsAFieldsAddresses(t *testing.T) {
