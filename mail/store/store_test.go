@@ -587,6 +587,9 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"ids by uid", idsByUIDSQL, []any{1, `[5,6]`}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=? AND uid=?)"}},
 		{"message by uid", messageByUIDSQL, []any{1, 5}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=? AND uid=?)"}},
 		{"message flags", messageFlagsSQL, []any{0, 1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
+		{"flags change", flagsChangeSQL, []any{1, 1, `[1,2]`}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"flags pushed", flagsPushedSQL, []any{1, 1, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"pending", pendingSQL, []any{1}, []string{"SEARCH f USING COVERING INDEX folders_by_name (account=?)", "SEARCH m USING INDEX messages_pending (folder=?)"}},
 		{"message drop", messageDropSQL, []any{1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
 		{"flags by uid", uidFlagsSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=?)"}},
 		{"lowest uid", uidMinSQL, []any{1}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=?)"}},
@@ -855,7 +858,7 @@ func TestOpeningAnOlderStoreRecordsItsAddresses(t *testing.T) {
 	sent := folderWithRole(t, s, "work", "Sent", mailapi.RoleSent)
 	add(t, s, sent, written(1, "a", envelope.Address{Addr: "me@example.org"}, envelope.Address{Name: "Ada Lovelace", Addr: "ada@example.org"}))
 	addresses := slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.schema, "CREATE TABLE addresses") })
-	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
+	for _, q := range []string{`DROP TABLE address_keys`, `DROP TABLE address_uses`, `DROP TABLE addresses`, `ALTER TABLE messages DROP COLUMN attachments`, `DROP INDEX messages_by_sender`, `DROP INDEX messages_pending`, `ALTER TABLE messages DROP COLUMN pending`, fmt.Sprintf(`PRAGMA user_version = %d`, addresses)} {
 		if _, err := s.write.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -922,5 +925,69 @@ func TestASummarySaysWhetherItsMessageCarriesAttachments(t *testing.T) {
 		if m.Attachments != w {
 			t.Errorf("message %d carries attachments: %v, want %v", id, m.Attachments, w)
 		}
+	}
+}
+
+func pendingOf(t *testing.T, s *Store, account AccountID) map[MessageID]Pending {
+	t.Helper()
+	list, err := s.Pending(context.Background(), account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[MessageID]Pending, len(list))
+	for _, p := range list {
+		out[p.ID] = p
+	}
+	return out
+}
+
+func TestAFlagChangedHereWaitsForTheServerAndOutlivesItsOldFlags(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	f := folderOf(t, s, "work", "INBOX")
+	ids := add(t, s, f, message(1, 0, "a"), message(2, FlagFlagged, "b"), message(3, 0, "c"))
+	if err := s.ChangeFlags(ctx, ids[:2], FlagSeen, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread(t, s, f); got != 1 {
+		t.Fatalf("unread %d after reading two of three here", got)
+	}
+	pending := pendingOf(t, s, f.Account)
+	if len(pending) != 2 || pending[ids[0]].Changed != FlagSeen || pending[ids[1]].Flags != FlagSeen|FlagFlagged || pending[ids[1]].Name != "INBOX" {
+		t.Fatalf("pending %+v", pending)
+	}
+	if err := s.SetFlags(ctx, f.ID, []FlagUpdate{{UID: 1, Flags: FlagAnswered}, {UID: 3, Flags: FlagSeen}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pendingOf(t, s, f.Account)[ids[0]].Flags; got != FlagSeen|FlagAnswered {
+		t.Fatalf("the server's old flags undid the change waiting for it: %b", got)
+	}
+	if got := unread(t, s, f); got != 0 {
+		t.Fatalf("unread %d after the server read the third", got)
+	}
+	sent := pendingOf(t, s, f.Account)
+	if err := s.ChangeFlags(ctx, ids[1:2], FlagSeen, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Pushed(ctx, []Pending{sent[ids[0]], sent[ids[1]]}); err != nil {
+		t.Fatal(err)
+	}
+	after := pendingOf(t, s, f.Account)
+	if _, ok := after[ids[0]]; ok || len(after) != 1 || after[ids[1]].Flags.Seen() {
+		t.Fatalf("after the server took the first change and the second was undone here: %+v", after)
+	}
+	if err := s.SetFlags(ctx, f.ID, []FlagUpdate{{UID: 1, Flags: 0}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread(t, s, f); got != 2 {
+		t.Fatalf("unread %d: a pushed change still overrides the server", got)
+	}
+	other := folderOf(t, s, "home", "INBOX")
+	more := add(t, s, other, message(1, 0, "d"))
+	if err := s.ChangeFlags(ctx, more, FlagFlagged, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := pendingOf(t, s, f.Account); len(got) != 1 {
+		t.Fatalf("another account's change is listed with this one's: %+v", got)
 	}
 }

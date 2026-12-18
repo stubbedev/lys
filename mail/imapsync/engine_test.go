@@ -240,7 +240,7 @@ func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 	if got := f.engine.Status(); got.State != mailapi.StateFailed {
 		t.Fatalf("status %+v", got)
 	}
-	if err := f.engine.SetSeen(context.Background(), nil, true); !errors.Is(err, ErrOffline) || !errors.Is(err, ErrAuth) {
+	if err := f.engine.Delete(context.Background(), nil); !errors.Is(err, ErrOffline) || !errors.Is(err, ErrAuth) {
 		t.Fatalf("an operation on a failed account: %v", err)
 	}
 }
@@ -341,12 +341,10 @@ func TestFlagChangesFlowBothWays(t *testing.T) {
 	if err := f.engine.SetSeen(context.Background(), locs[1:], true); err != nil {
 		t.Fatal(err)
 	}
-	if got := uidFlags(t, admin, account.Inbox)[2]; !slices.Contains(got, imap.FlagSeen) {
-		t.Fatalf("the server's flags of uid 2 after marking it read here: %v", got)
-	}
 	if got := f.folder(t, account.Inbox).Unread; got != 0 {
 		t.Fatalf("unread %d after reading both", got)
 	}
+	serverHas(t, admin, account.Inbox, 2, imap.FlagSeen, true)
 	foreign := locs[0]
 	foreign.Account++
 	foreign.Flags = 0
@@ -356,6 +354,74 @@ func TestFlagChangesFlowBothWays(t *testing.T) {
 	if got := uidFlags(t, admin, account.Inbox)[1]; !slices.Contains(got, imap.FlagSeen) {
 		t.Fatalf("a refused change reached the server: %v", got)
 	}
+}
+
+func serverHas(t *testing.T, admin *imapclient.Client, folder string, uid imap.UID, flag imap.Flag, want bool) {
+	t.Helper()
+	waittest.UntilShowing(t, func() bool { return slices.Contains(uidFlags(t, admin, folder)[uid], flag) == want },
+		fmt.Sprintf("the server's uid %d in %s to have %s %v", uid, folder, flag, want),
+		func() string { return fmt.Sprint(uidFlags(t, admin, folder)[uid]) })
+}
+
+func TestAFlagChangedOfflineIsKeptAndReachesTheServerOnceBack(t *testing.T) {
+	srv := imaptest.Start(t)
+	admin := srv.Admin()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("two", "2@x", "", "b"))
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 2})
+	f.start(t)
+	f.events.online(t)
+	srv.SetDown(true)
+	srv.Drop()
+	f.events.waitFor(t, "the account to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateFailed })
+	ctx := context.Background()
+	locs := byUID(t, f, account.Inbox)
+	if err := f.engine.SetSeen(ctx, locs[:1], true); err != nil {
+		t.Fatalf("marking read offline: %v", err)
+	}
+	if err := f.engine.SetFlagged(ctx, locs[1:], true); err != nil {
+		t.Fatalf("flagging offline: %v", err)
+	}
+	f.events.waitFor(t, "the unread count of the change made offline", func(ev event) bool { return ev.kind == "counts" && ev.unread == 1 })
+	if got := uidFlags(t, admin, account.Inbox); slices.Contains(got[1], imap.FlagSeen) || slices.Contains(got[2], imap.FlagFlagged) {
+		t.Fatalf("an offline change reached the server: %v", got)
+	}
+	srv.SetDown(false)
+	f.engine.Kick()
+	f.events.online(t)
+	serverHas(t, admin, account.Inbox, 1, imap.FlagSeen, true)
+	serverHas(t, admin, account.Inbox, 2, imap.FlagFlagged, true)
+	if got := byUID(t, f, account.Inbox); !got[0].Flags.Seen() || got[1].Flags&store.FlagFlagged == 0 {
+		t.Fatalf("the sync after reconnecting undid the offline change: %+v", got)
+	}
+	if pending, err := f.store.Pending(ctx, f.engine.AccountID()); err != nil || len(pending) != 0 {
+		t.Fatalf("changes still waiting after the server took them: %+v %v", pending, err)
+	}
+}
+
+func TestAFlagChangeTheServerRefusesTurnsBackToTheServersFlags(t *testing.T) {
+	srv := imaptest.Start(t)
+	admin := srv.Admin()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f.start(t)
+	f.events.online(t)
+	srv.RefuseStores(true)
+	if err := f.engine.SetSeen(context.Background(), byUID(t, f, account.Inbox), true); err != nil {
+		t.Fatal(err)
+	}
+	f.events.waitFor(t, "the unread count to come back", func(ev event) bool { return ev.kind == "counts" && ev.unread == 1 })
+	if got := byUID(t, f, account.Inbox)[0].Flags; got.Seen() {
+		t.Fatalf("the store keeps a change the server refused: %b", got)
+	}
+	if got := uidFlags(t, admin, account.Inbox)[1]; slices.Contains(got, imap.FlagSeen) {
+		t.Fatalf("the server's flags %v", got)
+	}
+	srv.RefuseStores(false)
+	if err := f.engine.SetSeen(context.Background(), byUID(t, f, account.Inbox), true); err != nil {
+		t.Fatal(err)
+	}
+	serverHas(t, admin, account.Inbox, 1, imap.FlagSeen, true)
 }
 
 func byUID(t testing.TB, f *fixture, folder string) []store.Location {
@@ -595,7 +661,7 @@ func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
 	f.engine.Run(ctx)
 	f.engine.status.Store(&Status{State: mailapi.StateOnline})
 	done := make(chan error, 1)
-	go func() { done <- f.engine.SetSeen(context.Background(), nil, true) }()
+	go func() { done <- f.engine.Delete(context.Background(), nil) }()
 	if err := waittest.For(t, done, "an operation on a stopped engine"); !errors.Is(err, ErrOffline) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("an operation on a stopped engine: %v", err)
 	}

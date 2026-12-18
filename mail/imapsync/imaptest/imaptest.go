@@ -44,6 +44,8 @@ type Server struct {
 	served   int
 	commands []Command
 	tokens   func(user, token string) bool
+
+	refuseStores atomic.Bool
 }
 
 func (s *Server) idles(c *serverConn) {
@@ -127,7 +129,7 @@ func start(t testing.TB, offered func(*imapmemserver.User) offer, folders []stri
 			if !ok {
 				return nil, nil, errors.New("imapmemserver's session lost its IMAP4rev2 methods")
 			}
-			return &tokenSession{SessionIMAP4rev2: &idleSession{SessionIMAP4rev2: sc.ext.session(sess), changes: changed}, s: s}, nil, nil
+			return &tokenSession{SessionIMAP4rev2: &idleSession{SessionIMAP4rev2: sc.ext.session(sess), changes: changed, s: s}, s: s}, nil, nil
 		},
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
 		InsecureAuth: true,
@@ -144,6 +146,8 @@ func start(t testing.TB, offered func(*imapmemserver.User) offer, folders []stri
 }
 
 func (s *Server) User() *imapmemserver.User { return s.user }
+
+func (s *Server) RefuseStores(on bool) { s.refuseStores.Store(on) }
 
 func (s *Server) Port() uint16 {
 	addr, ok := s.ln.Addr().(*net.TCPAddr)

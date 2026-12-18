@@ -30,6 +30,7 @@ func (c *changes) changed() {
 type idleSession struct {
 	imapserver.SessionIMAP4rev2
 	changes *changes
+	s       *Server
 }
 
 func (s *idleSession) Idle(w *imapserver.UpdateWriter, stop <-chan struct{}) error {
@@ -62,6 +63,9 @@ func (s *idleSession) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, optio
 }
 
 func (s *idleSession) Store(w *imapserver.FetchWriter, numSet imap.NumSet, flags *imap.StoreFlags, options *imap.StoreOptions) error {
+	if s.s.refuseStores.Load() {
+		return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "the mailbox is read-only"}
+	}
 	defer s.changes.changed()
 	return s.SessionIMAP4rev2.Store(w, numSet, flags, options)
 }

@@ -140,6 +140,7 @@ type Engine struct {
 	id       store.AccountID
 	requests chan request
 	kick     chan struct{}
+	dirty    chan struct{}
 	stopped  chan struct{}
 	status   atomic.Pointer[Status]
 }
@@ -165,7 +166,7 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 		return nil, &Error{Account: cfg.Account.ID, Op: "open the store", Err: err}
 	}
 	cfg.Events = shown{Events: cfg.Events, account: cfg.Account}
-	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), stopped: make(chan struct{})}
+	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), dirty: make(chan struct{}, 1), stopped: make(chan struct{})}
 	e.status.Store(&Status{State: mailapi.StateOffline})
 	return e, nil
 }
@@ -179,9 +180,11 @@ func (e *Engine) setStatus(s Status) {
 	e.cfg.Events.Status(e.cfg.Account.ID, s)
 }
 
-func (e *Engine) Kick() {
+func (e *Engine) Kick() { signal(e.kick) }
+
+func signal(ch chan struct{}) {
 	select {
-	case e.kick <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }
@@ -254,12 +257,7 @@ type conn struct {
 
 func (e *Engine) connect(ctx context.Context) (*conn, error) {
 	changed := make(chan struct{}, 1)
-	notify := func() {
-		select {
-		case changed <- struct{}{}:
-		default:
-		}
-	}
+	notify := func() { signal(changed) }
 	opts := &imapclient.Options{
 		WordDecoder: envelope.NewWordDecoder(),
 		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
@@ -433,6 +431,9 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	if err := main.push(ctx); err != nil {
+		return false, err
+	}
 	var inbox store.Folder
 	var watched, polled []store.Folder
 	for _, f := range folders {
@@ -502,6 +503,9 @@ func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.F
 		if err != nil {
 			return err
 		}
+		if err := c.push(ctx); err != nil {
+			return err
+		}
 		if req != nil {
 			req.done <- req.do(ctx, c)
 		}
@@ -518,9 +522,9 @@ func (c *conn) serve(ctx context.Context, inbox store.FolderID, polled []store.F
 func (c *conn) idle(ctx context.Context, folder store.FolderID, poll <-chan time.Time, watchers <-chan error) (*request, bool, error) {
 	e := c.e
 	var requests chan request
-	var kick chan struct{}
+	var kick, dirty chan struct{}
 	if poll != nil {
-		requests, kick = e.requests, e.kick
+		requests, kick, dirty = e.requests, e.kick, e.dirty
 	}
 	f, err := e.cfg.Store.Folder(ctx, folder)
 	if err != nil {
@@ -550,6 +554,7 @@ func (c *conn) idle(ctx context.Context, folder store.FolderID, poll <-chan time
 		polling = true
 	case <-kick:
 		polling = true
+	case <-dirty:
 	case werr := <-watchers:
 		waitErr = werr
 	}

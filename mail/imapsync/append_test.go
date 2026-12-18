@@ -108,9 +108,7 @@ func TestAReplyMarksTheMessageAnsweredOnTheServer(t *testing.T) {
 	if err := f.engine.SetAnswered(context.Background(), locs); err != nil {
 		t.Fatal(err)
 	}
-	if got := uidFlags(t, admin, account.Inbox)[imap.UID(locs[0].UID)]; !slices.Contains(got, imap.FlagAnswered) {
-		t.Fatalf("the server's flags %v", got)
-	}
+	serverHas(t, admin, account.Inbox, imap.UID(locs[0].UID), imap.FlagAnswered, true)
 	if got := byUID(t, f, account.Inbox)[0].Flags; got&store.FlagAnswered == 0 {
 		t.Fatalf("the stored flags %v", got)
 	}

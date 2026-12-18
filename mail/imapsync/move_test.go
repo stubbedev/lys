@@ -81,18 +81,15 @@ func TestFlaggingReachesTheServerAndTheStore(t *testing.T) {
 	if err := f.engine.SetFlagged(ctx, locs, true); err != nil {
 		t.Fatal(err)
 	}
-	for uid, flags := range uidFlags(t, admin, account.Inbox) {
-		if !slices.Contains(flags, imap.FlagFlagged) {
-			t.Fatalf("uid %d on the server: %v", uid, flags)
-		}
-	}
 	if got := byUID(t, f, account.Inbox)[0].Flags; got&store.FlagFlagged == 0 {
 		t.Fatalf("stored flags %b", got)
 	}
+	serverHas(t, admin, account.Inbox, 1, imap.FlagFlagged, true)
 	if err := f.engine.SetFlagged(ctx, byUID(t, f, account.Inbox), false); err != nil {
 		t.Fatal(err)
 	}
 	if got := byUID(t, f, account.Inbox)[0].Flags; got&store.FlagFlagged != 0 {
 		t.Fatalf("stored flags after unflagging %b", got)
 	}
+	serverHas(t, admin, account.Inbox, 1, imap.FlagFlagged, false)
 }

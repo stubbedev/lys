@@ -94,32 +94,112 @@ func (e *Engine) setFlag(ctx context.Context, locs []store.Location, ch flagChan
 	if err != nil {
 		return err
 	}
-	op := imap.StoreFlagsDel
-	if ch.set {
-		op = imap.StoreFlagsAdd
+	ids := make([]store.MessageID, len(locs))
+	for i, l := range locs {
+		ids[i] = l.ID
 	}
-	flags := &imap.StoreFlags{Op: op, Silent: true, Flags: imapFlagList(ch.flag)}
-	return e.do(ctx, ch.what, func(ctx context.Context, c *conn) error {
-		for _, g := range groups {
-			if _, err := c.selectFolder(g.name); err != nil {
-				return err
-			}
-			if err := c.c.Store(g.uids(), flags, nil).Close(); err != nil {
-				return e.fail(g.name, ch.what, err)
-			}
-			updates := make([]store.FlagUpdate, len(g.locs))
-			for i, l := range g.locs {
-				updates[i] = store.FlagUpdate{UID: l.UID, Flags: l.Flags.With(ch.flag, ch.set)}
-			}
-			if err := e.cfg.Store.SetFlags(ctx, g.folder, updates); err != nil {
-				return e.fail(g.name, ch.what, err)
-			}
-			if err := e.counts(ctx, g.folder); err != nil {
-				return err
-			}
+	if err := e.cfg.Store.ChangeFlags(ctx, ids, ch.flag, ch.set); err != nil {
+		return e.fail("", ch.what, err)
+	}
+	for _, g := range groups {
+		if err := e.counts(ctx, g.folder); err != nil {
+			return err
+		}
+	}
+	signal(e.dirty)
+	return nil
+}
+
+func (c *conn) push(ctx context.Context) error {
+	e := c.e
+	pending, err := e.cfg.Store.Pending(ctx, e.id)
+	if err != nil {
+		return e.fail("", "read the flag changes the server has yet to hear", err)
+	}
+	for len(pending) > 0 {
+		n := 1
+		for n < len(pending) && pending[n].Folder == pending[0].Folder {
+			n++
+		}
+		if err := c.pushFolder(ctx, pending[:n]); err != nil {
+			return err
+		}
+		pending = pending[n:]
+	}
+	return nil
+}
+
+func (c *conn) pushFolder(ctx context.Context, pending []store.Pending) error {
+	e := c.e
+	name, folder := pending[0].Name, pending[0].Folder
+	const what = "send the flags changed here"
+	refused := func(err error) error {
+		e.cfg.Log.Printf("lys-mail: %v; the server keeps its flags", err)
+		if err := e.cfg.Store.Pushed(ctx, pending); err != nil {
+			return e.fail(name, what, err)
 		}
 		return nil
-	})
+	}
+	if _, err := c.selectFolder(name); err != nil {
+		if _, ok := errors.AsType[*imap.Error](err); ok {
+			return refused(err)
+		}
+		return err
+	}
+	for _, m := range imapFlags {
+		var add, del imap.UIDSet
+		for _, p := range pending {
+			switch {
+			case p.Changed&m.store == 0:
+			case p.Flags&m.store != 0:
+				add.AddNum(imap.UID(p.UID))
+			default:
+				del.AddNum(imap.UID(p.UID))
+			}
+		}
+		for _, change := range []struct {
+			uids imap.UIDSet
+			op   imap.StoreFlagsOp
+		}{{add, imap.StoreFlagsAdd}, {del, imap.StoreFlagsDel}} {
+			if len(change.uids) == 0 {
+				continue
+			}
+			err := c.c.Store(change.uids, &imap.StoreFlags{Op: change.op, Silent: true, Flags: []imap.Flag{m.imap}}, nil).Close()
+			if _, ok := errors.AsType[*imap.Error](err); ok {
+				if err := refused(e.fail(name, what, err)); err != nil {
+					return err
+				}
+				return c.retake(ctx, folder, name, pending)
+			}
+			if err != nil {
+				return e.fail(name, what, err)
+			}
+		}
+	}
+	if err := e.cfg.Store.Pushed(ctx, pending); err != nil {
+		return e.fail(name, what, err)
+	}
+	return nil
+}
+
+func (c *conn) retake(ctx context.Context, folder store.FolderID, name string, pending []store.Pending) error {
+	e := c.e
+	var uids imap.UIDSet
+	for _, p := range pending {
+		uids.AddNum(imap.UID(p.UID))
+	}
+	bufs, err := c.c.Fetch(uids, &imap.FetchOptions{UID: true, Flags: true}).Collect()
+	if err != nil {
+		return e.fail(name, "fetch the flags the server kept", err)
+	}
+	updates := make([]store.FlagUpdate, len(bufs))
+	for i, b := range bufs {
+		updates[i] = store.FlagUpdate{UID: store.UID(b.UID), Flags: flagsOf(b.Flags)}
+	}
+	if err := e.cfg.Store.SetFlags(ctx, folder, updates); err != nil {
+		return e.fail(name, "store the flags the server kept", err)
+	}
+	return e.counts(ctx, folder)
 }
 
 func (e *Engine) folderWithRole(ctx context.Context, role mailapi.Role) (store.Folder, bool, error) {

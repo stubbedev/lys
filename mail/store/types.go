@@ -110,6 +110,11 @@ type Location struct {
 	Flags   Flags
 }
 
+type Pending struct {
+	Location
+	Changed Flags
+}
+
 type Cursor struct {
 	Date time.Time
 	ID   MessageID

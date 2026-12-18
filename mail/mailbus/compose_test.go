@@ -3,6 +3,7 @@ package mailbus_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,9 +142,10 @@ func TestAReplyIsSentSavedToSentAndMarksItsMessageAnswered(t *testing.T) {
 	if got := c.server(t, "Sent"); len(got) != 1 || !slices.Contains(got[0], imap.FlagSeen) {
 		t.Fatalf("the server's sent folder %v", got)
 	}
-	if got := c.server(t, account.Inbox); len(got) != 1 || !slices.Contains(got[0], imap.FlagAnswered) {
-		t.Fatalf("the replied-to message's flags %v", got)
-	}
+	waittest.UntilShowing(t, func() bool {
+		got := c.server(t, account.Inbox)
+		return len(got) == 1 && slices.Contains(got[0], imap.FlagAnswered)
+	}, "the replied-to message to be answered on the server", func() string { return fmt.Sprint(c.server(t, account.Inbox)) })
 	if got := c.page(t, "Sent"); len(got) != 1 || got[0].Subject != "Re: Engines" {
 		t.Fatalf("the stored sent folder %+v", got)
 	}

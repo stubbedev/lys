@@ -139,6 +139,8 @@ var migrations = []migration{
 	END;`, fill: fillAddresses},
 	{schema: `ALTER TABLE messages ADD COLUMN attachments INTEGER NOT NULL DEFAULT 0 CHECK (attachments IN (0, 1));`},
 	{schema: `CREATE INDEX messages_by_sender ON messages (sender_addr COLLATE NOCASE, date, id);`},
+	{schema: `ALTER TABLE messages ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
+	CREATE INDEX messages_pending ON messages (folder, uid) WHERE pending != 0;`},
 }
 
 func (m migration) apply(tx *sql.Tx) error {

@@ -60,11 +60,14 @@ const (
 	messageAddSQL   = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
 		subject, recipients, snippet, size, flags, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	messageTextSQL  = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
-	messageFlagsSQL = `UPDATE messages SET flags = ? WHERE folder = ? AND uid = ?`
-	messageDropSQL  = `DELETE FROM messages WHERE folder = ? AND uid = ?`
-	uidFlagsSQL     = `SELECT uid, flags FROM messages WHERE folder = ? ORDER BY uid`
-	uidMinSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
-	uidMaxSQL       = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
+	messageFlagsSQL = `UPDATE messages SET flags = (?1 & ~pending) | (flags & pending) WHERE folder = ?2 AND uid = ?3`
+	flagsChangeSQL  = `UPDATE messages SET flags = (flags & ~?1) | ?2, pending = pending | ?1
+		WHERE id IN (SELECT value FROM json_each(?3))`
+	flagsPushedSQL = `UPDATE messages SET pending = pending & ~(?1 & ~((flags | ?2) & ~(flags & ?2))) WHERE id = ?3`
+	messageDropSQL = `DELETE FROM messages WHERE folder = ? AND uid = ?`
+	uidFlagsSQL    = `SELECT uid, flags FROM messages WHERE folder = ? ORDER BY uid`
+	uidMinSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid LIMIT 1`
+	uidMaxSQL      = `SELECT uid FROM messages WHERE folder = ? ORDER BY uid DESC LIMIT 1`
 
 	summaryColumns  = `m.id, m.thread, m.date, a.name, m.sender_name, m.sender_addr, m.subject, m.snippet, m.flags, m.attachments`
 	summaryAccount  = ` JOIN folders f ON f.id = m.folder JOIN accounts a ON a.id = f.account`
@@ -88,6 +91,9 @@ const (
 	locationsSQL   = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
 		WHERE m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id`
+	pendingSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags, m.pending
+		FROM folders f JOIN messages m ON m.folder = f.id AND m.pending != 0
+		WHERE f.account = ? ORDER BY f.name, m.uid`
 	copiesSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
 		WHERE m.message_id = ? AND f.account = ? ORDER BY m.id LIMIT ?`
@@ -502,6 +508,52 @@ func (s *Store) SetFlags(ctx context.Context, folder FolderID, updates []FlagUpd
 		for _, u := range updates {
 			if _, err := tx.ExecContext(ctx, messageFlagsSQL, uint8(u.Flags&flagsMask), folder, uint32(u.UID)); err != nil {
 				return fmt.Errorf("uid %d: %w", u.UID, err)
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) ChangeFlags(ctx context.Context, ids []MessageID, flag Flags, set bool) error {
+	list, err := jsonList(ids)
+	if err != nil {
+		return fmt.Errorf("change flags %b of messages %v: %w", flag, ids, err)
+	}
+	if _, err := s.write.ExecContext(ctx, flagsChangeSQL, uint8(flag&flagsMask), uint8(Flags(0).With(flag, set)&flagsMask), list); err != nil {
+		return fmt.Errorf("change flags %b of messages %v: %w", flag, ids, err)
+	}
+	return nil
+}
+
+func (s *Store) Pending(ctx context.Context, account AccountID) ([]Pending, error) {
+	what := fmt.Sprintf("the flag changes of account %d the server has yet to hear", account)
+	rows, err := s.read.QueryContext(ctx, pendingSQL, account)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Pending
+	for rows.Next() {
+		var p Pending
+		var uid uint32
+		var flags, changed uint8
+		if err := rows.Scan(&p.ID, &p.Account, &p.Folder, &p.Name, &uid, &flags, &changed); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		p.UID, p.Flags, p.Changed = UID(uid), Flags(flags), Flags(changed)
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
+}
+
+func (s *Store) Pushed(ctx context.Context, done []Pending) error {
+	return s.inTx(ctx, fmt.Sprintf("record %d flag changes the server has", len(done)), func(tx *sql.Tx) error {
+		for _, p := range done {
+			if _, err := tx.ExecContext(ctx, flagsPushedSQL, uint8(p.Changed), uint8(p.Flags), p.ID); err != nil {
+				return fmt.Errorf("message %d: %w", p.ID, err)
 			}
 		}
 		return nil
