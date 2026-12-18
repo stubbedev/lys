@@ -50,9 +50,7 @@ func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
 	s.client.SetChatID(search.AIChatIDFromContext(ctx))
 	s.client.OnNotification(s.onNotification)
 	go func() {
-		s.mu.Lock()
-		s.waitErr = cmd.Wait()
-		s.mu.Unlock()
+		_ = cmd.Wait()
 		close(s.done)
 	}()
 	if err := s.client.Initialize(ctx); err != nil {
@@ -76,7 +74,6 @@ type launcherAIToolSession struct {
 	refreshMu sync.Mutex
 	tools     []search.AITool
 	resources []search.AIResource
-	waitErr   error
 	broken    bool
 	once      sync.Once
 }
