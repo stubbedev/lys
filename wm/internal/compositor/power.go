@@ -60,7 +60,12 @@ func (c *Compositor) commitPower(o *output.Output, on bool) error {
 	}
 	st.Power = want
 	if err := b.Commit(st); err != nil {
-		return fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
+		if on || backend.Fatal(err) {
+			return fmt.Errorf("compositor: power %s on=%v: %w", b.Name(), on, err)
+		}
+		c.report(fmt.Errorf("compositor: power %s off: %w; it stays on", b.Name(), err))
+		c.sceneOf(o).invalidate()
+		return errors.Join(c.power.Changed(o), c.schedule(o))
 	}
 	c.stateChanged()
 	if on {

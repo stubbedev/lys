@@ -1,10 +1,13 @@
 package compositor
 
 import (
+	"errors"
 	"image"
 	"math"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -48,7 +51,7 @@ func (s heldShape) Timed(time.Duration) (anim.Curve, error) { return s.c, nil }
 
 func (s heldShape) Inherit(time.Duration) (anim.Curve, error) { return s.c, nil }
 
-func powerRig(t *testing.T, out, in anim.Shape) (*rig, *headless.Output) {
+func powerRig(t *testing.T, out, in anim.Shape, configure ...func(*Config)) (*rig, *headless.Output) {
 	t.Helper()
 	var b *headless.Backend
 	r := setupWith(t, func(l *loop.Loop, _ *spyRenderer) backend.Backend {
@@ -57,7 +60,12 @@ func powerRig(t *testing.T, out, in anim.Shape) (*rig, *headless.Output) {
 			t.Fatal(err)
 		}
 		return b
-	}, func(cfg *Config) { cfg.Animations = powerAnimations(t, out, in) })
+	}, func(cfg *Config) {
+		cfg.Animations = powerAnimations(t, out, in)
+		for _, f := range configure {
+			f(cfg)
+		}
+	})
 	o := b.Outputs()[0]
 	r.until("the first frame to be presented", func() bool { return o.Presents() > 0 })
 	return r, o
@@ -90,11 +98,11 @@ func blend(from, to [3]byte, p float64) [3]byte {
 
 func setPower(t *testing.T, r *rig, on bool) {
 	t.Helper()
-	r.on(func() {
-		if err := r.comp.SetPower(r.comp.Outputs()[0], on); err != nil {
-			t.Fatal(err)
-		}
-	})
+	var err error
+	r.on(func() { err = r.comp.SetPower(r.comp.Outputs()[0], on) })
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func halfway() anim.Shape { return heldShape{heldCurve{d: time.Minute, spent: 0.5}} }
@@ -194,5 +202,38 @@ func TestWithoutAnimationsPowerSwitchesAtOnce(t *testing.T) {
 	})
 	if got, want := shownSince(t, r, o, presents), rgbOf(Background); got != want {
 		t.Errorf("the first frame after power on shows %v, want the desktop's %v", got, want)
+	}
+}
+
+func TestAPowerOffTheKernelRefusesLeavesTheOutputOnAndTheCompositorRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		out  anim.Shape
+	}{{"after its fade", quick()}, {"at once", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reported []error
+			r, o := powerRig(t, tc.out, nil, func(cfg *Config) { cfg.Report = func(err error) { reported = append(reported, err) } })
+			r.on(func() { o.FailCommits(unix.EINVAL) })
+			presents := presented(r, o)
+			var err error
+			r.on(func() { err = r.comp.SetPower(r.comp.Outputs()[0], false) })
+			if err != nil {
+				t.Fatalf("a refused power off ended the compositor: %v", err)
+			}
+			r.until("the refused power off to be reported", func() bool { return len(reported) > 0 })
+			r.on(func() {
+				if !errors.Is(reported[0], unix.EINVAL) || o.State().Power != backend.PoweredOn || !r.comp.Powered(r.comp.Outputs()[0]) {
+					t.Errorf("after a refused power off: reported %v, state %+v, powered %v", reported, o.State(), r.comp.Powered(r.comp.Outputs()[0]))
+				}
+			})
+			r.until("a frame after the refusal", func() bool { return o.Presents() > presents })
+			r.until("the desktop to show again", func() bool {
+				b, err := o.Primary()
+				return err == nil && takeoverPixel(b, 1, 1) == rgbOf(Background)
+			})
+			r.on(func() { o.FailCommits(nil) })
+			setPower(t, r, false)
+			r.until("the next power off to take", func() bool { return o.State().Power == backend.PoweredOff })
+		})
 	}
 }
