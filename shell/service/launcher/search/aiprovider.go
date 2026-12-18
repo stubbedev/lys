@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,13 +86,12 @@ type aiResourceProvider interface {
 }
 
 type httpAIProvider struct {
-	kind          string
-	url           string
-	model         string
-	headers       map[string]string
-	sessionHeader string
-	http          *http.Client
-	key           func(context.Context) (string, error)
+	kind    string
+	url     string
+	model   string
+	headers map[string]string
+	http    *http.Client
+	key     func(context.Context) (string, error)
 }
 
 const (
@@ -154,7 +155,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	if headers == nil {
 		headers = map[string]string{}
 	}
-	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, sessionHeader: strings.TrimSpace(cfg.SessionHeader), http: &http.Client{Timeout: timeout}, key: key}, nil
+	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, http: &http.Client{Timeout: timeout}, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
@@ -182,11 +183,13 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	if chatID := AIChatIDFromContext(ctx); chatID != "" {
+		for _, name := range aiSessionHeaders {
+			req.Header.Set(name, aiSessionKey(chatID))
+		}
+	}
 	for k, v := range p.headers {
 		req.Header.Set(k, v)
-	}
-	if chatID := AIChatIDFromContext(ctx); p.sessionHeader != "" && chatID != "" {
-		req.Header.Set(p.sessionHeader, chatID)
 	}
 	resp, err := p.http.Do(req)
 	if err != nil {
@@ -202,6 +205,15 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 		return nil, fmt.Errorf("%s: %d: %s", p.kind, resp.StatusCode, msg)
 	}
 	return resp, nil
+}
+
+// aiSessionHeaders name a chat's conversation to the providers that route
+// or cache by it; OpenCode Go refuses a chat completion without its own.
+var aiSessionHeaders = []string{"x-session-id", "x-session-affinity", "x-opencode-session"}
+
+func aiSessionKey(chatID string) string {
+	sum := sha256.Sum256([]byte(chatID))
+	return hex.EncodeToString(sum[:16])
 }
 
 func (p *httpAIProvider) apiKey(ctx context.Context) (string, error) {

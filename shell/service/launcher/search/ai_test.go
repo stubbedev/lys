@@ -370,36 +370,39 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	}
 }
 
-func TestAIProviderSessionHeaderCarriesTheChatID(t *testing.T) {
+func TestAIProviderNamesTheChatInItsSessionHeaders(t *testing.T) {
 	for _, tc := range []struct {
-		name, header string
-		wantSent     bool
+		name, chatID string
 	}{
-		{"configured", "x-opencode-session", true},
-		{"not configured", "", false},
+		{"a chat's request", "chat-1"},
+		{"a request outside a chat", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var got []string
+			var got http.Header
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				got = append(got, r.Header.Get("x-opencode-session"))
+				got = r.Header.Clone()
 				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n")
 			}))
 			defer srv.Close()
-			cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "go", Kind: "openai-compat", URL: srv.URL + "/v1", Model: "m", SessionHeader: tc.header}}}
-			store := NewAIChatStore("", aiNow)
-			ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"go": []byte("k")}}, Chats: store, Now: aiNow})
-			push := ai.Ask("hello").(Push)
-			previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
-			chats, err := store.List()
-			if err != nil || len(chats) != 1 || chats[0].ID == "" {
-				t.Fatalf("saved chats %+v, %v", chats, err)
+			cfg := config.LauncherAIProvider{Name: "go", Kind: "openai-compat", URL: srv.URL + "/v1", Model: "m"}
+			p, err := newHTTPAIProvider(cfg, time.Second, func(context.Context) (string, error) { return "k", nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.stream(WithAIChatID(context.Background(), tc.chatID), []AIMessage{{Role: "user", Content: "hello"}}, nil, nil); err != nil {
+				t.Fatal(err)
 			}
 			want := ""
-			if tc.wantSent {
-				want = chats[0].ID
+			if tc.chatID != "" {
+				want = aiSessionKey(tc.chatID)
 			}
-			if len(got) != 1 || got[0] != want {
-				t.Errorf("session headers %q, want one request carrying %q", got, want)
+			for _, name := range aiSessionHeaders {
+				if got.Get(name) != want {
+					t.Errorf("%s = %q, want %q", name, got.Get(name), want)
+				}
+			}
+			if tc.chatID != "" && strings.Contains(want, tc.chatID) {
+				t.Errorf("the session key %q shows the chat id", want)
 			}
 		})
 	}

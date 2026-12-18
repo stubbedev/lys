@@ -4340,11 +4340,6 @@
           },
           "type": "array"
         },
-        "session-header": {
-          "default": "",
-          "description": "HTTP header that carries the chat's id with each of its requests,\nfor a provider that routes or caches a conversation by it\n(OpenCode Go: `x-opencode-session`); empty sends none.",
-          "type": "string"
-        },
         "timeout-seconds": {
           "default": 0,
           "description": "Timeout in seconds for requests to this provider; zero uses the\nshared timeout.",

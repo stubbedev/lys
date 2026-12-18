@@ -741,7 +741,6 @@ var schemaDocs = map[string]string{
 	"LauncherAIProvider.Models":                      "Models known for this provider.",
 	"LauncherAIProvider.Name":                        "Name is the provider id, kept for the launcher's former list shape\nand code that still reads it. It is not a config file key: the id is\nthe key in `launcher.search.ai.providers`.",
 	"LauncherAIProvider.RecentModels":                "Recently used model ids for this provider, newest first.",
-	"LauncherAIProvider.SessionHeader":               "HTTP header that carries the chat's id with each of its requests,\nfor a provider that routes or caches a conversation by it\n(OpenCode Go: `x-opencode-session`); empty sends none.",
 	"LauncherAIProvider.TimeoutSeconds":              "Timeout in seconds for requests to this provider; zero uses the\nshared timeout.",
 	"LauncherAIProvider.Type":                        "Type: `anthropic`, `openai`, an OpenAI-compatible endpoint\n(`openai-compat`) or local Ollama (`ollama`).",
 	"LauncherAlias":                                  "A word that puts a row of the search panel first.",
