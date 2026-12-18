@@ -121,6 +121,8 @@ type rig struct {
 	wlComp    *cw.WlCompositor
 	registry  *cw.WlRegistry
 	globals   registry
+	ended     chan struct{}
+	endErr    error
 }
 
 func setup(t *testing.T) *rig {
@@ -155,12 +157,20 @@ func boot(t *testing.T, open func(*loop.Loop, server.Options) (*server.Display, 
 	if r.comp, err = New(l, disp, back(l, r.renderer), cfg); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- l.Run() }()
+	r.ended = make(chan struct{})
+	go func() {
+		r.endErr = l.Run()
+		close(r.ended)
+	}()
 	t.Cleanup(func() {
-		r.on(func() { l.Stop() })
-		if err := <-done; err != nil {
-			t.Errorf("Run: %v", err)
+		select {
+		case <-r.ended:
+		default:
+			r.on(func() { l.Stop() })
+			<-r.ended
+		}
+		if r.endErr != nil {
+			t.Errorf("Run: %v", r.endErr)
 		}
 		if err := disp.Close(); err != nil {
 			t.Error(err)
@@ -207,7 +217,11 @@ func (r *rig) on(f func()) {
 	}); err != nil {
 		r.t.Fatal(err)
 	}
-	<-ran
+	select {
+	case <-ran:
+	case <-r.ended:
+		r.t.Fatalf("the compositor's loop ended: %v", r.endErr)
+	}
 }
 
 func (r *rig) until(what string, cond func() bool) {
