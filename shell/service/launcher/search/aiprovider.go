@@ -84,12 +84,13 @@ type aiResourceProvider interface {
 }
 
 type httpAIProvider struct {
-	kind    string
-	url     string
-	model   string
-	headers map[string]string
-	http    *http.Client
-	key     func(context.Context) (string, error)
+	kind          string
+	url           string
+	model         string
+	headers       map[string]string
+	sessionHeader string
+	http          *http.Client
+	key           func(context.Context) (string, error)
 }
 
 const (
@@ -153,7 +154,7 @@ func newHTTPAIProvider(cfg config.LauncherAIProvider, timeout time.Duration, key
 	if headers == nil {
 		headers = map[string]string{}
 	}
-	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, http: &http.Client{Timeout: timeout}, key: key}, nil
+	return &httpAIProvider{kind: kind, url: target, model: model, headers: headers, sessionHeader: strings.TrimSpace(cfg.SessionHeader), http: &http.Client{Timeout: timeout}, key: key}, nil
 }
 
 func (p *httpAIProvider) stream(ctx context.Context, messages []AIMessage, tools []AITool, emit func(string)) (AIMessage, error) {
@@ -183,6 +184,9 @@ func (p *httpAIProvider) post(ctx context.Context, body any, headers map[string]
 	}
 	for k, v := range p.headers {
 		req.Header.Set(k, v)
+	}
+	if chatID := AIChatIDFromContext(ctx); p.sessionHeader != "" && chatID != "" {
+		req.Header.Set(p.sessionHeader, chatID)
 	}
 	resp, err := p.http.Do(req)
 	if err != nil {

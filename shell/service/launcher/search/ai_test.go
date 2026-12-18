@@ -370,6 +370,41 @@ func TestAIFollowUpKeepsTheConversationAndCallsTools(t *testing.T) {
 	}
 }
 
+func TestAIProviderSessionHeaderCarriesTheChatID(t *testing.T) {
+	for _, tc := range []struct {
+		name, header string
+		wantSent     bool
+	}{
+		{"configured", "x-opencode-session", true},
+		{"not configured", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = append(got, r.Header.Get("x-opencode-session"))
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n")
+			}))
+			defer srv.Close()
+			cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "go", Kind: "openai-compat", URL: srv.URL + "/v1", Model: "m", SessionHeader: tc.header}}}
+			store := NewAIChatStore("", aiNow)
+			ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"go": []byte("k")}}, Chats: store, Now: aiNow})
+			push := ai.Ask("hello").(Push)
+			previewUpdates(t, loaded(t, push.Level.Providers[0].(*aiChatLevel))[0])
+			chats, err := store.List()
+			if err != nil || len(chats) != 1 || chats[0].ID == "" {
+				t.Fatalf("saved chats %+v, %v", chats, err)
+			}
+			want := ""
+			if tc.wantSent {
+				want = chats[0].ID
+			}
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("session headers %q, want one request carrying %q", got, want)
+			}
+		})
+	}
+}
+
 func TestAIProviderHTTPFakes(t *testing.T) {
 	t.Run("anthropic streams and reads its key from the Secret Service only when asked", func(t *testing.T) {
 		keys := &fakeAIKeyring{keys: map[string][]byte{"claude": []byte("sk-ant")}}

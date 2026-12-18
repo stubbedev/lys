@@ -127,7 +127,7 @@ func (s *providerChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 	if err != nil {
 		return ChatResult{}, err
 	}
-	result, err := s.ai.converse(ctx, s.entry, turn.Messages, runner, func(text string) {
+	result, err := s.ai.converse(WithAIChatID(ctx, s.id), s.entry, turn.Messages, runner, func(text string) {
 		if emit != nil {
 			emit(ChatEvent{Kind: ChatEventText, Text: text})
 		}

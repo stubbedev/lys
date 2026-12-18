@@ -54,6 +54,10 @@ type LauncherAIProvider struct {
 	BaseURL string `cfg:"base-url"`
 	// Extra HTTP headers sent with every request.
 	Headers map[string]string `cfg:"headers"`
+	// HTTP header that carries the chat's id with each of its requests,
+	// for a provider that routes or caches a conversation by it
+	// (OpenCode Go: `x-opencode-session`); empty sends none.
+	SessionHeader string `cfg:"session-header"`
 	// Discover the provider's models when models are listed.
 	DiscoverModels bool `cfg:"discover-models"`
 	// Models known for this provider.
