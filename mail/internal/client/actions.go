@@ -85,6 +85,7 @@ func states(m *messageList, ids []int64, flag mailapi.Flag) (on, off []int64) {
 
 func (c *Client) setFlag(ids []int64, flag mailapi.Flag, set bool, then func()) {
 	mail := c.cfg.Mail
+	c.messages.showFlag(ids, flag, set)
 	off(c, func(ctx context.Context) (struct{}, error) {
 		if flag == mailapi.FlagSeen {
 			return struct{}{}, mail.MarkRead(ctx, ids, set)
@@ -92,11 +93,10 @@ func (c *Client) setFlag(ids []int64, flag mailapi.Flag, set bool, then func()) 
 		return struct{}{}, mail.Flag(ctx, ids, set)
 	}, func(_ struct{}, err error) {
 		if err != nil {
+			c.messages.showFlag(ids, flag, !set)
 			c.fail(locale.T().Get("mail-action-failed"), err)
 			return
 		}
-		c.messages.cur.setFlag(ids, flag, set)
-		c.messages.relist()
 		if then != nil {
 			then()
 		}

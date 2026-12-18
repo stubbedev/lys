@@ -64,6 +64,7 @@ type fakeMail struct {
 	failing       map[int64]error
 	failingRemote error
 	err           error
+	hold          chan struct{}
 	calls         []string
 	composing     *composeMail
 }
@@ -573,6 +574,12 @@ func (f *fakeMail) setFlag(ids []int64, flag mailapi.Flag, set bool) error {
 }
 
 func (f *fakeMail) MarkRead(_ context.Context, ids []int64, read bool) error {
+	f.mu.Lock()
+	hold := f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	if err := f.record("MarkRead %v %t", ids, read); err != nil {
 		return err
 	}

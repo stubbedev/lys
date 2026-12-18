@@ -256,6 +256,11 @@ func (m *messageList) relist() {
 	}
 }
 
+func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
+	m.cur.setFlag(ids, flag, set)
+	m.relist()
+}
+
 func (m *messageList) selected(i int) {
 	if i < 0 || i >= len(m.rows) {
 		return

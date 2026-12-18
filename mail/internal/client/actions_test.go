@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -172,5 +173,29 @@ func TestMarkingUnreadTogglesBackAndItsUndoRestoresIt(t *testing.T) {
 	}
 	if got := hs.mail.called("MarkRead"); !slices.Equal(got, []string{"MarkRead [3] true", "MarkRead [2] false", "MarkRead [2] true"}) {
 		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestMarkingReadShowsBeforeTheServiceAnswersAndAFailureTurnsItBack(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.pickMessage(t, "Kernel")
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	hs.mail.set(func() { hs.mail.hold = hold })
+	hs.run(hs.c.toggleRead)
+	if r, _ := hs.rowOf("Kernel"); !r.unread {
+		t.Fatal("the row waited for the service before it turned unread")
+	}
+	release()
+	hs.settle()
+	if r, _ := hs.rowOf("Kernel"); !r.unread || hs.toasts[len(hs.toasts)-1] == locale.T().Get("mail-action-failed") {
+		t.Fatalf("after the service agreed: unread %v, toasts %q", r.unread, hs.toasts)
+	}
+	hs.mail.set(func() { hs.mail.hold, hs.mail.err = nil, errors.New("lys-mail: account work: the store is read-only") })
+	hs.key(nil, 'u', app.ModCtrl)
+	if r, _ := hs.rowOf("Kernel"); !r.unread || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-action-failed") {
+		t.Fatalf("after a failed mark read: unread %v, toasts %q", r.unread, hs.toasts)
 	}
 }
