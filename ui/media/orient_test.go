@@ -150,7 +150,10 @@ func TestQuickTimeColrSignallingOnStream(t *testing.T) {
 	nclx := append([]byte("nclx"), binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(nil, 9), 16), 9)...)
 	nclx = append(nclx, 0x80)
 	v.Extensions = movBox("colr", nclx)
-	src := openMOV(t, "hdr.mov", v)
+	src, err := OpenFile(writeSound(t, "hdr.mov", demuxtest.MOV(v), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := newStream(anim.NewClock(time.Now), src, "test", noAudio)
 	defer s.Close()
 	p, tr, m, full := s.Color()
