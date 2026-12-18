@@ -630,6 +630,9 @@ func (f *fakeDevice) Commit(r *kdrm.Request, flags uint32, userData uint64) erro
 			return err
 		}
 	}
+	if f.leavesACRTCWithoutItsPrimary(c) {
+		return unix.EINVAL
+	}
 	if flags&kdrm.AtomicTestOnly == 0 && f.failCommits != nil {
 		return f.failCommits
 	}
@@ -648,6 +651,18 @@ func (f *fakeDevice) Commit(r *kdrm.Request, flags uint32, userData uint64) erro
 		}
 	}
 	return nil
+}
+
+func (f *fakeDevice) leavesACRTCWithoutItsPrimary(c commit) bool {
+	for _, crtc := range []struct{ id, primary uint32 }{{10, 40}, {11, 41}} {
+		fb, detaches := c.values[[2]uint32{crtc.primary, propFB}]
+		mode, setsMode := c.values[[2]uint32{crtc.id, propModeID}]
+		enabled := setsMode && mode != 0 || !setsMode && f.active[crtc.id]
+		if detaches && fb == 0 && enabled {
+			return true
+		}
+	}
+	return false
 }
 
 func overlaysOn(c commit) int {

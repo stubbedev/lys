@@ -1717,9 +1717,11 @@ func (o *Output) powerOff() error {
 	if o.lit {
 		r := &o.b.req
 		r.Reset()
-		o.crtc.set(&o.b.req, "ACTIVE", 0)
+		o.connector.set(r, "CRTC_ID", 0)
+		o.crtc.set(r, "ACTIVE", 0)
+		o.crtc.set(r, "MODE_ID", 0)
 		o.detach()
-		o.detachTiles(r)
+		o.disableTiles(r)
 		err := o.b.dev.Commit(r, kdrm.AtomicAllowModeset|kdrm.AtomicNonblock, 0)
 		if errors.Is(err, unix.EBUSY) && o.b.flipsPending() {
 			o.power, o.busy = offAfterBusy, nil
