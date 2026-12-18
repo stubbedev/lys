@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -763,6 +764,41 @@ func (b *Backend) scanning(p *plane) (uint32, error) {
 		return 0, nil
 	}
 	return uint32(props["CRTC_ID"].Value), nil //nolint:gosec // KMS object IDs are 32-bit
+}
+
+func (b *Backend) describe(r *kdrm.Request) string {
+	objects := make(map[uint32]kmsObject, len(b.crtcs)+len(b.planes))
+	for _, c := range b.crtcs {
+		objects[c.id] = c.kmsObject
+	}
+	for _, p := range b.planes {
+		objects[p.id] = p.kmsObject
+	}
+	var parts []string
+	r.Each(func(object, property uint32, value uint64) {
+		name := strconv.FormatUint(uint64(property), 10)
+		for n, p := range objects[object].props {
+			if p.ID == property {
+				name = n
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%d %s=%d", object, name, value))
+	})
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+func (b *Backend) planesOn(crtc uint32) string {
+	var on []string
+	for _, p := range b.planes {
+		at, err := b.scanning(p)
+		if err != nil {
+			return fmt.Sprintf("whose planes could not be read: %v", err)
+		}
+		if at == crtc {
+			on = append(on, strconv.FormatUint(uint64(p.id), 10))
+		}
+	}
+	return fmt.Sprintf("%d that scans out planes [%s]", crtc, strings.Join(on, " "))
 }
 
 func (b *Backend) inherits(o *Output, routed uint32) (bool, error) {
@@ -1691,7 +1727,7 @@ func (o *Output) powerOff() error {
 			return nil
 		}
 		if err := o.b.modesetBlockingIfBusy(r, err); err != nil {
-			return fmt.Errorf("drm: power off %s: %w", o.Name(), err)
+			return fmt.Errorf("drm: power off %s, asking %s of a CRTC %s: %w", o.Name(), o.b.describe(r), o.b.planesOn(o.crtc.id), err)
 		}
 	}
 	o.power, o.busy = poweredOff, nil

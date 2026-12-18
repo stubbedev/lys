@@ -1953,8 +1953,14 @@ func TestAFailedPowerOffLeavesTheOutputOn(t *testing.T) {
 	r.dev.refusePowerOff = true
 	st := o.State()
 	st.Power = backend.PoweredOff
-	if err := o.Commit(st); err == nil {
+	err := o.Commit(st)
+	if err == nil {
 		t.Fatal("a refused power off succeeded")
+	}
+	for _, want := range []string{"10 ACTIVE=0", "FB_ID=0", "CRTC_ID=0", "a CRTC 10 that scans out planes ["} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q does not name %q", err, want)
+		}
 	}
 	if o.State().Power == backend.PoweredOff {
 		t.Fatal("a refused power off left the output marked off")
