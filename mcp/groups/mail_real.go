@@ -30,11 +30,11 @@ func (r *RealMail) Folders(ctx context.Context, account string) ([]mailapi.Folde
 }
 
 func (r *RealMail) Page(ctx context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
-	return r.client.Page(ctx, account, folder, after, limit)
+	return r.client.Page(ctx, account, folder, mailapi.Filter{}, after, limit)
 }
 
 func (r *RealMail) Inboxes(ctx context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
-	return r.client.Inboxes(ctx, after, limit)
+	return r.client.Inboxes(ctx, mailapi.Filter{}, after, limit)
 }
 
 func (r *RealMail) NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error) {
@@ -69,7 +69,7 @@ func (r *RealMail) Thread(ctx context.Context, thread int64, limit uint32) ([]ma
 }
 
 func (r *RealMail) Search(ctx context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error) {
-	return r.client.Search(ctx, terms, before, limit)
+	return r.client.Search(ctx, terms, mailapi.Filter{}, before, limit)
 }
 
 func (r *RealMail) Source(ctx context.Context, id int64) ([]byte, error) {
