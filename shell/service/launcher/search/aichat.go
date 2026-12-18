@@ -87,6 +87,7 @@ type AIDeps struct {
 	ToolTimeout     time.Duration
 	Policy          *AIChatToolPolicy
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
+	Harness         string
 	Now             func() time.Time
 	providerFactory func(cfg config.LauncherAIProvider, key func(context.Context) (string, error), timeout time.Duration) (aiProvider, error)
 }
@@ -192,7 +193,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		}
 		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: contextTokens})
 	}
-	for _, bc := range cfg.Backends {
+	for _, bc := range withHarness(cfg.Backends, d.Harness) {
 		name := strings.TrimSpace(bc.Name)
 		if name == "" {
 			log.Print("launcher: AI backend without a name is ignored")

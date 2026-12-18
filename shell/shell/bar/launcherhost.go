@@ -336,7 +336,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if ctx.App != nil {
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
-		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools, Policy: launcherAIPolicy(cfg.MCP, ctx.Getenv, extras.aiConfirmer)}
+		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: extras.aiTools, Policy: launcherAIPolicy(cfg.MCP, ctx.Getenv, extras.aiConfirmer), Harness: harnessExecutable()}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{

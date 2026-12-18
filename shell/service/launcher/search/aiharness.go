@@ -41,6 +41,17 @@ type harnessChatBackend struct {
 	self map[string]struct{}
 }
 
+var errHarnessNoLiveSession = fmt.Errorf("%w: no live session matches", errAIBackendUnavailable)
+
+const harnessBackendName = "harness"
+
+func withHarness(backends config.AIBackendList, harness string) config.AIBackendList {
+	if harness == "" || slices.ContainsFunc(backends, func(b config.LauncherAIBackend) bool { return b.Kind == config.BackendHarness }) {
+		return backends
+	}
+	return append(slices.Clone(backends), config.LauncherAIBackend{Name: harnessBackendName, Kind: config.BackendHarness, Command: harness})
+}
+
 // harnessPeerSession is one live session published under the harness config
 // directory's sessions folder.
 type harnessPeerSession struct {
@@ -180,12 +191,15 @@ func (b *harnessChatBackend) Start(_ context.Context, req ChatStart) (ChatSessio
 // Attach implements ChatBackend for a live peer session, named by its
 // session id, name, PID or inbox socket path.
 func (b *harnessChatBackend) Attach(_ context.Context, sessionID string, req ChatStart) (ChatSession, error) {
-	sess, err := b.findSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
 	if req.WorkingDir == "" {
 		req.WorkingDir = b.cfg.WorkingDir
+	}
+	sess, err := b.findSession(sessionID)
+	if errors.Is(err, errHarnessNoLiveSession) {
+		return &harnessChatSession{backend: b, meta: req, id: sessionID}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	return &harnessChatSession{backend: b, meta: req, id: sessionID, target: &sess}, nil
 }
@@ -261,7 +275,7 @@ func (b *harnessChatBackend) findSession(identifier string) (harnessPeerSession,
 			return s, nil
 		}
 	}
-	return harnessPeerSession{}, fmt.Errorf("%w: no live session matches %q", errAIBackendUnavailable, identifier)
+	return harnessPeerSession{}, fmt.Errorf("%w: %q", errHarnessNoLiveSession, identifier)
 }
 
 // harnessSessionsDir is the sessions folder inside the Claude/harness config
@@ -791,8 +805,16 @@ func harnessSessionGone(session harnessPeerSession) bool {
 	return err != nil || info.Mode()&os.ModeSocket == 0
 }
 
+type harnessRunEvent struct {
+	Type      string `json:"type"`
+	SessionID string `json:"session_id"`
+	Text      string `json:"text"`
+}
+
+const harnessRunErrorMax = 4 << 10
+
 func (s *harnessChatSession) runNew(ctx context.Context, prompt string, emit func(ChatEvent)) (ChatResult, error) {
-	args := []string{"run", "--quiet"}
+	args := []string{"run", "--json", "--quiet"}
 	workingDir := firstNonEmpty(s.meta.WorkingDir, s.backend.cfg.WorkingDir)
 	if workingDir != "" {
 		args = append(args, "--cwd", workingDir)
@@ -803,24 +825,69 @@ func (s *harnessChatSession) runNew(ctx context.Context, prompt string, emit fun
 	cmd := exec.CommandContext(ctx, s.backend.command, args...) //nolint:gosec // the user configured the harness command
 	cmd.Dir = workingDir
 	cmd.Stdin = strings.NewReader(prompt)
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = io.Discard
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		return ChatResult{}, ctx.Err()
-	}
+	var stderr boundedBuffer
+	stderr.limit = harnessRunErrorMax
+	cmd.Stderr = &stderr
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		return ChatResult{}, backendFailure("%v", err)
+	}
+	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return ChatResult{}, fmt.Errorf("%w: %s: %w", errAIBackendUnavailable, s.backend.command, err)
 		}
 		return ChatResult{}, backendFailure("%v", err)
 	}
-	answer := strings.TrimSpace(stdout.String())
-	if emit != nil && answer != "" {
-		emit(ChatEvent{Kind: ChatEventText, Text: answer})
+	var answer strings.Builder
+	readErr := s.readRunEvents(stdout, func(text string) {
+		answer.WriteString(text)
+		if emit != nil {
+			emit(ChatEvent{Kind: ChatEventText, Text: strings.TrimSpace(answer.String())})
+		}
+	})
+	waitErr := cmd.Wait()
+	if ctx.Err() != nil {
+		return ChatResult{}, ctx.Err()
 	}
-	return ChatResult{Answer: answer, SessionID: s.SessionID()}, nil
+	if waitErr != nil {
+		return ChatResult{}, backendFailure("harness run: %v: %s", waitErr, strings.TrimSpace(stderr.String()))
+	}
+	if readErr != nil {
+		return ChatResult{}, backendFailure("harness run output: %v", readErr)
+	}
+	return ChatResult{Answer: strings.TrimSpace(answer.String()), SessionID: s.SessionID()}, nil
+}
+
+func (s *harnessChatSession) readRunEvents(r io.Reader, text func(string)) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), aiMaxReplyBytes)
+	for sc.Scan() {
+		var ev harnessRunEvent
+		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
+			return fmt.Errorf("decode %q: %w", boundedText(sc.Text(), aiToolErrorMax), err)
+		}
+		switch ev.Type {
+		case "session":
+			s.mu.Lock()
+			s.id = ev.SessionID
+			s.mu.Unlock()
+		case "text":
+			text(ev.Text)
+		}
+	}
+	return sc.Err()
+}
+
+type boundedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *boundedBuffer) Write(p []byte) (int, error) {
+	if room := b.limit - b.Len(); room > 0 {
+		b.Buffer.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
 }
 
 // Cancel implements ChatSession: the waiting turn stops, and the launcher's

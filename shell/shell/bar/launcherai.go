@@ -24,6 +24,14 @@ func newLauncherAIChats(env xdg.Env, now func() time.Time) search.AIChatStore {
 	return search.NewAIChatStore(path, now)
 }
 
+func harnessExecutable() string {
+	path, err := exec.LookPath("harness")
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
 type launcherAITools struct{}
 
 func (launcherAITools) Open(ctx context.Context) (search.AIToolSession, error) {
