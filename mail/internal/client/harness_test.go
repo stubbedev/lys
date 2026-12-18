@@ -64,6 +64,7 @@ type fakeMail struct {
 	failing       map[int64]error
 	failingRemote error
 	err           error
+	refused       map[string]error
 	hold          chan struct{}
 	calls         []string
 	composing     *composeMail
@@ -77,6 +78,9 @@ func (f *fakeMail) record(format string, args ...any) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, fmt.Sprintf(format, args...))
+	if err, ok := f.refused[strings.Fields(format)[0]]; ok {
+		return err
+	}
 	return f.err
 }
 
@@ -593,13 +597,17 @@ func (f *fakeMail) setFlag(ids []int64, flag mailapi.Flag, set bool) error {
 	})
 }
 
-func (f *fakeMail) MarkRead(_ context.Context, ids []int64, read bool) error {
+func (f *fakeMail) held() {
 	f.mu.Lock()
 	hold := f.hold
 	f.mu.Unlock()
 	if hold != nil {
 		<-hold
 	}
+}
+
+func (f *fakeMail) MarkRead(_ context.Context, ids []int64, read bool) error {
+	f.held()
 	if err := f.record("MarkRead %v %t", ids, read); err != nil {
 		return err
 	}
@@ -646,6 +654,7 @@ func (f *fakeMail) Move(_ context.Context, ids []int64, folder string) ([]mailap
 }
 
 func (f *fakeMail) MoveTo(_ context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error) {
+	f.held()
 	if err := f.record("MoveTo %v %s", ids, role); err != nil {
 		return nil, err
 	}
@@ -659,6 +668,7 @@ func (f *fakeMail) MoveTo(_ context.Context, ids []int64, role mailapi.Role) ([]
 }
 
 func (f *fakeMail) Delete(_ context.Context, ids []int64) error {
+	f.held()
 	if err := f.record("Delete %v", ids); err != nil {
 		return err
 	}

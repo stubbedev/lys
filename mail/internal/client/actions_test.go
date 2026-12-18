@@ -136,7 +136,7 @@ func TestAnActionThatFailsKeepsTheMessageAndSaysSo(t *testing.T) {
 	hs := newHarness(t, withArchive(t))
 	hs.start()
 	hs.pickMessage(t, "Kernel")
-	hs.mail.set(func() { hs.mail.err = errors.New("lys-mail: account work: offline") })
+	hs.mail.set(func() { hs.mail.refused = map[string]error{"MoveTo": errors.New("lys-mail: account work: offline")} })
 	hs.key(nil, 'e', app.ModCtrl)
 	if _, ok := hs.rowOf("Kernel"); !ok || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-action-failed") {
 		t.Fatalf("after a failed archive: rows %q, toasts %q", hs.messageSubjects(), hs.toasts)
@@ -197,5 +197,48 @@ func TestMarkingReadShowsBeforeTheServiceAnswersAndAFailureTurnsItBack(t *testin
 	hs.key(nil, 'u', app.ModCtrl)
 	if r, _ := hs.rowOf("Kernel"); !r.unread || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-action-failed") {
 		t.Fatalf("after a failed mark read: unread %v, toasts %q", r.unread, hs.toasts)
+	}
+}
+
+func TestArchivingAndDeletingTakeTheRowAtOnceAndAFailureBringsItBack(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(hs *harness)
+		call string
+	}{
+		{"archive", func(hs *harness) { hs.run(hs.c.archive) }, "MoveTo"},
+		{"delete", func(hs *harness) {
+			hs.run(hs.c.deleteForever)
+			hs.run(hs.asked[len(hs.asked)-1].Yes)
+		}, "Delete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hs := newHarness(t, withArchive(t))
+			hs.start()
+			hs.key(nil, 't', app.ModCtrl)
+			hs.pickMessage(t, "Kernel")
+			hold := make(chan struct{})
+			release := sync.OnceFunc(func() { close(hold) })
+			t.Cleanup(release)
+			hs.mail.set(func() { hs.mail.hold = hold })
+			tc.do(hs)
+			if _, ok := hs.rowOf("Kernel"); ok {
+				t.Fatalf("the row waited for the service's %s", tc.call)
+			}
+			release()
+			hs.settle()
+			if _, ok := hs.rowOf("Kernel"); ok || len(hs.mail.called(tc.call)) != 1 {
+				t.Fatalf("after the service agreed: listed %v, calls %q", ok, hs.mail.called(tc.call))
+			}
+			hs.mail.set(func() {
+				hs.mail.hold, hs.mail.refused = nil, map[string]error{tc.call: errors.New("lys-mail: account work: offline")}
+			})
+			hs.pickMessage(t, "Re: Compilers")
+			tc.do(hs)
+			hs.settle()
+			if _, ok := hs.rowOf("Re: Compilers"); !ok || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-action-failed") {
+				t.Fatalf("after a failed %s: rows %q, toasts %q", tc.call, hs.messageSubjects(), hs.toasts)
+			}
+		})
 	}
 }
