@@ -408,6 +408,18 @@ func (l *List) changed() {
 	l.InvalidateLayout()
 }
 
+// RowsChanged is Refresh for a caller that knows which rows changed:
+// the length is re-queried, and of the cached row widgets those stale
+// reports are asked for again while the others are kept.
+func (l *List) RowsChanged(stale func(i int) bool) {
+	for i := range l.rows {
+		if stale(i) {
+			l.evict(i)
+		}
+	}
+	l.changed()
+}
+
 // Refresh re-queries the length and every row widget, keeping the
 // selection and the scroll: rows were inserted, removed, reordered or
 // changed in place, so no cached widget is known to still show the row

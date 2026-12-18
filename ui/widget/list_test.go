@@ -2,6 +2,7 @@ package widget
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -194,6 +195,27 @@ func TestListRefreshRequeriesRowsKeepingState(t *testing.T) {
 	}
 	if l.Selected() != 3 || l.offY != 40 {
 		t.Errorf("Refresh dropped state: selected %d, offset %d", l.Selected(), l.offY)
+	}
+}
+
+// TestListRowsChangedRequeriesOnlyTheStaleRows pins RowsChanged: the
+// rows reported stale are asked for again, the other cached rows are
+// kept, and the selection stays.
+func TestListRowsChangedRequeriesOnlyTheStaleRows(t *testing.T) {
+	l, model := paintedList(t, SelectionSingle)
+	l.Select(2)
+	before := maps.Clone(model.called)
+	kept := l.rows[0]
+	l.RowsChanged(func(i int) bool { return i == 1 })
+	l.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 60})
+	if model.called[1] != before[1]+1 {
+		t.Errorf("stale row 1 asked %d times, want %d", model.called[1], before[1]+1)
+	}
+	if model.called[0] != before[0] || model.called[2] != before[2] || l.rows[0] != kept {
+		t.Error("RowsChanged rebuilt a row it was not told about")
+	}
+	if l.Selected() != 2 {
+		t.Errorf("RowsChanged moved the selection to %d", l.Selected())
 	}
 }
 
