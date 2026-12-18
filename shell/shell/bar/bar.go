@@ -1241,14 +1241,15 @@ func (h *barHost) context(output *app.Output) ModuleContext {
 func (h *barHost) open(output *app.Output, layout config.BarLayout) (surfaceLayer[config.BarLayout], error) {
 	ctx := h.context(output)
 	bc := barConfigFor(ctx, layout, output)
-	bc.OnPresented = func() { h.presented(output.Name) }
+	w := &barWindow{host: h, output: output, bar: bc.Bar, gen: ctx.gen, layerKind: bc.Layer}
+	bc.OnPresented = w.presented
 	window, err := h.app.NewBar(bc)
 	if err != nil {
 		ctx.gen.retire()
 		return nil, err
 	}
 	window.SetBackgroundBlur(barBlur(ctx.Config))
-	w := &barWindow{host: h, output: output, layer: window, bar: bc.Bar, gen: ctx.gen, layerKind: bc.Layer}
+	w.layer = window
 	w.startAutoHide(ctx, layout, loopAfter(h.app))
 	w.attach(ctx)
 	if h.holder != nil {
@@ -1274,6 +1275,13 @@ type barWindow struct {
 	// thickness is the bar's size across its edge while it last showed,
 	// which a hidden bar keeps for what would cover it.
 	thickness int
+	closed    bool
+}
+
+func (w *barWindow) presented() {
+	if !w.closed {
+		w.host.presented(w.output.Name)
+	}
 }
 
 // attach hands the window to what ctx's modules and the dropdowns
@@ -1331,6 +1339,7 @@ func (w *barWindow) Close() {
 	}
 	w.layer.Close()
 	w.gen.retire()
+	w.closed = true
 }
 
 func startBluetooth(ctx context.Context, system *dbus.Conn) (*bluetooth.Service, error) {
