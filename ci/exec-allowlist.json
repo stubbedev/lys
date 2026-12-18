@@ -44,6 +44,7 @@
     {"package": "shell/service/launcher", "function": "RunArgv", "program": "dynamic", "class": "integration", "reason": "Runs the user's configured launcher argv and the terminal for ssh and run-in-terminal."},
     {"package": "shell/service/treeman", "function": "System.fetch", "program": "dynamic", "class": "integration", "reason": "The treeman module reads treeman status."},
     {"package": "shell/service/treeman", "function": "System.RunAction", "program": "dynamic", "class": "integration", "reason": "The treeman module runs the treeman action the user picked."},
+    {"package": "shell/shell/bar", "function": "harnessExecutable", "program": "harness", "class": "integration", "reason": "Finds an installed stubbedev/harness on PATH to offer it as the launcher's chat backend with no configuration."},
     {"package": "shell/shell/bar", "function": "lysLogin", "program": "lys-login", "class": "own", "reason": "Runs lys-login record-cursor, handing the cursor theme to the next greeter, and lys-login switch-user for the launcher's Switch User."},
     {"package": "shell/shell/bar", "function": "launcherAITools.Open", "program": "lys-mcp", "class": "own", "reason": "Finds lys-mcp, lys's own MCP server, on PATH to offer launcher chats its tools."},
     {"package": "shell/shell/bar", "function": "launcherAITools.Open", "program": "dynamic", "class": "own", "reason": "Starts lys-mcp (the binary found on PATH) over stdio for a launcher chat's tools."},
