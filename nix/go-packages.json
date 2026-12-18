@@ -15340,6 +15340,14 @@
       "slices",
       "sync",
       "testing"
+    ],
+    "testImports": [
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt"
     ]
   },
   "shell/service/userunits": {
