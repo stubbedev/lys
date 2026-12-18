@@ -116,3 +116,29 @@ func TestAMessageWithAttachmentsIsMarkedOnItsRow(t *testing.T) {
 		}
 	})
 }
+
+func TestMarkingOneMessageReadRebuildsItsRowAlone(t *testing.T) {
+	hs := newHarness(t, withArchive(t))
+	hs.start()
+	hs.pickSource(t, FolderOf("work", mailapi.Inbox))
+	hs.key(nil, 't', app.ModCtrl)
+	hs.pickMessage(t, "Kernel")
+	var before []widget.Widget
+	hs.run(func() {
+		hs.layout()
+		before = hs.c.messages.list.Children()
+	})
+	hs.key(nil, 'u', app.ModCtrl)
+	shown := hs.showsOwnMessages(t, "after marking one message unread")
+	var after []widget.Widget
+	hs.run(func() { after = hs.c.messages.list.Children() })
+	if len(after) != len(before) {
+		t.Fatalf("%d rows before, %d after", len(before), len(after))
+	}
+	for i := range after {
+		changed := strings.Contains(shown[i], "Kernel")
+		if rebuilt := after[i] != before[i]; rebuilt != changed {
+			t.Errorf("row %d %q rebuilt %v, want %v", i, shown[i], rebuilt, changed)
+		}
+	}
+}

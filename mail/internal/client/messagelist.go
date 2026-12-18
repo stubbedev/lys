@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -241,9 +242,7 @@ func (m *messageList) relist() {
 	if m.want != 0 {
 		keep = m.want
 	}
-	m.rows = m.cur.rows(m.view)
-	m.list.Refresh()
-	m.settle()
+	m.show()
 	at := slices.IndexFunc(m.rows, func(r msgRow) bool { return r.ID == keep })
 	if at < 0 && m.want == 0 && len(m.rows) > 0 {
 		at = 0
@@ -254,6 +253,17 @@ func (m *messageList) relist() {
 			m.list.Select(at)
 		}
 	}
+}
+
+func (m *messageList) show() {
+	old := m.rows
+	m.rows = m.cur.rows(m.view)
+	rowsChanged(m.list, old, m.rows)
+	m.settle()
+}
+
+func rowsChanged[R any](l *widget.List, old, now []R) {
+	l.RowsChanged(func(i int) bool { return i >= len(old) || i >= len(now) || !reflect.DeepEqual(old[i], now[i]) })
 }
 
 func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
@@ -273,9 +283,7 @@ func (m *messageList) selected(i int) {
 func (m *messageList) away(ids []int64) {
 	at := m.list.Selected()
 	m.cur.drop(ids)
-	m.rows = m.cur.rows(m.view)
-	m.list.Refresh()
-	m.settle()
+	m.show()
 	if len(m.rows) > 0 {
 		m.list.Select(min(max(at, 0), len(m.rows)-1))
 	}

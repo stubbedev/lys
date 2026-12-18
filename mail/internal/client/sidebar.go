@@ -235,8 +235,9 @@ func (s *sidebar) unfold(open bool) {
 func joinA11y(parts []string) string { return strings.Join(parts, ", ") }
 
 func (s *sidebar) refresh() {
+	old := s.rows
 	s.rows = sideRows(s.c.accounts, s.c.folders, s.folded)
-	s.list.Refresh()
+	rowsChanged(s.list, old, s.rows)
 	at := rowOf(s.rows, s.cur)
 	switch {
 	case at < 0 && s.list.Selected() >= 0:
