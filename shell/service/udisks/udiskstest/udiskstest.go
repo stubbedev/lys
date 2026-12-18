@@ -162,8 +162,9 @@ func (u *UDisks) add(t *testing.T, path dbus.ObjectPath, ifaces map[string]map[s
 func (u *UDisks) export(path dbus.ObjectPath, ifaces map[string]map[string]dbus.Variant) error {
 	u.mu.Lock()
 	u.objs[path] = ifaces
+	announced := cloneInterfaces(ifaces)
 	u.mu.Unlock()
-	for name := range ifaces {
+	for name := range announced {
 		var methods any
 		switch name {
 		case udisks.FilesystemIface:
@@ -179,7 +180,15 @@ func (u *UDisks) export(path dbus.ObjectPath, ifaces map[string]map[string]dbus.
 			return err
 		}
 	}
-	return dbusx.InterfacesAdded.Emit(u.conn, udisks.ManagerPath, dbusx.AddedInterfaces{Object: path, Interfaces: ifaces})
+	return dbusx.InterfacesAdded.Emit(u.conn, udisks.ManagerPath, dbusx.AddedInterfaces{Object: path, Interfaces: announced})
+}
+
+func cloneInterfaces(ifaces map[string]map[string]dbus.Variant) map[string]map[string]dbus.Variant {
+	copied := make(map[string]map[string]dbus.Variant, len(ifaces))
+	for name, props := range ifaces {
+		copied[name] = maps.Clone(props)
+	}
+	return copied
 }
 
 func (u *UDisks) record(call string, path dbus.ObjectPath) {
@@ -211,11 +220,7 @@ func (m manager) GetManagedObjects() (map[dbus.ObjectPath]map[string]map[string]
 	defer m.u.mu.Unlock()
 	out := make(map[dbus.ObjectPath]map[string]map[string]dbus.Variant, len(m.u.objs))
 	for path, ifaces := range m.u.objs {
-		copied := make(map[string]map[string]dbus.Variant, len(ifaces))
-		for name, props := range ifaces {
-			copied[name] = maps.Clone(props)
-		}
-		out[path] = copied
+		out[path] = cloneInterfaces(ifaces)
 	}
 	return out, nil
 }
