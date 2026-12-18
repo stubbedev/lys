@@ -9704,6 +9704,7 @@
       "github.com/emersion/go-sasl",
       "io",
       "log",
+      "maps",
       "net",
       "regexp",
       "slices",
@@ -10206,6 +10207,10 @@
       "time",
       "unicode",
       "unicode/utf8"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
     ]
   },
   "mail/third_party/goimap/imapserver": {

@@ -3,7 +3,27 @@ package imap
 // SelectOptions contains options for the SELECT or EXAMINE command.
 type SelectOptions struct {
 	ReadOnly  bool
-	CondStore bool // requires CONDSTORE
+	CondStore bool           // requires CONDSTORE
+	QResync   *SelectQResync // requires QRESYNC, enabled
+}
+
+// SelectQResync is what the client knew of a mailbox when it last held it
+// open (RFC 7162 section 3.2.5): the server reports the messages expunged
+// since ModSeq as SelectData.Vanished and those changed as
+// SelectData.Changed.
+type SelectQResync struct {
+	UIDValidity uint32
+	ModSeq      uint64
+	// KnownUIDs, when not empty, narrows the expunges reported to these.
+	KnownUIDs UIDSet
+}
+
+// SelectChange is a message whose flags changed since the ModSeq a QRESYNC
+// selection named.
+type SelectChange struct {
+	UID    UID
+	Flags  []Flag
+	ModSeq uint64
 }
 
 // SelectData is the data returned by a SELECT command.
@@ -28,6 +48,10 @@ type SelectData struct {
 	List *ListData // requires IMAP4rev2
 
 	HighestModSeq uint64 // requires CONDSTORE
+
+	// Vanished and Changed answer SelectOptions.QResync.
+	Vanished UIDSet
+	Changed  []SelectChange
 
 	// ReadOnly indicates that the mailbox is read-only.
 	ReadOnly bool

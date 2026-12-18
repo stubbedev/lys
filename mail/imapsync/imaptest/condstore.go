@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 const (
 	firstModSeq      = 1
 	condStoreParam   = "CONDSTORE"
+	qresyncParam     = "QRESYNC"
 	modSeqItem       = "MODSEQ"
 	highestModSeq    = "HIGHESTMODSEQ"
 	changedSinceItem = "CHANGEDSINCE"
@@ -25,6 +27,7 @@ const (
 
 type condStore struct {
 	user     *imapmemserver.User
+	qresync  bool
 	changing sync.RWMutex
 	mu       sync.Mutex
 	boxes    map[string]*modSeqs
@@ -35,10 +38,22 @@ type modSeqs struct {
 	highest  uint64
 	flags    map[imap.UID]string
 	of       map[imap.UID]uint64
+	gone     map[imap.UID]uint64
 }
 
 func newCondStore(u *imapmemserver.User) *condStore {
 	return &condStore{user: u, boxes: map[string]*modSeqs{}}
+}
+
+func newQResync(u *imapmemserver.User) *condStore {
+	return &condStore{user: u, qresync: true, boxes: map[string]*modSeqs{}}
+}
+
+func (cs *condStore) offered() []string {
+	if cs.qresync {
+		return []string{condStoreParam, qresyncParam}
+	}
+	return []string{condStoreParam}
 }
 
 func (cs *condStore) connection() extension { return &condStoreConn{store: cs} }
@@ -56,6 +71,7 @@ func (m *modSeqs) apply(now map[imap.UID]string) {
 		if _, ok := now[uid]; !ok {
 			delete(m.flags, uid)
 			delete(m.of, uid)
+			m.gone[uid] = next
 			changed = true
 		}
 	}
@@ -73,7 +89,7 @@ func (cs *condStore) refresh(name string) error {
 	defer cs.mu.Unlock()
 	m := cs.boxes[name]
 	if m == nil || m.validity != validity {
-		m = &modSeqs{validity: validity, highest: firstModSeq, flags: map[imap.UID]string{}, of: map[imap.UID]uint64{}}
+		m = &modSeqs{validity: validity, highest: firstModSeq, flags: map[imap.UID]string{}, of: map[imap.UID]uint64{}, gone: map[imap.UID]uint64{}}
 		cs.boxes[name] = m
 	}
 	m.apply(flags)
@@ -117,6 +133,32 @@ func (cs *condStore) changedSince(name string, uids []imap.UID, since uint64) (i
 		}
 	}
 	return changed, nil
+}
+
+func (cs *condStore) resync(name string, q *imap.SelectQResync) []byte {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	m := cs.boxes[name]
+	if m == nil || m.validity != q.UIDValidity {
+		return nil
+	}
+	var vanished imap.UIDSet
+	for uid, at := range m.gone {
+		if at > q.ModSeq && (len(q.KnownUIDs) == 0 || q.KnownUIDs.Contains(uid)) {
+			vanished.AddNum(uid)
+		}
+	}
+	var out []byte
+	if len(vanished) > 0 {
+		out = fmt.Appendf(out, "* VANISHED (EARLIER) %s\r\n", vanished)
+	}
+	present := slices.Sorted(maps.Keys(m.flags))
+	for i, uid := range present {
+		if m.of[uid] > q.ModSeq {
+			out = fmt.Appendf(out, "* %d FETCH (UID %d FLAGS (%s) %s (%d))\r\n", i+1, uid, strings.TrimSpace(m.flags[uid]), modSeqItem, m.of[uid])
+		}
+	}
+	return out
 }
 
 func snapshot(u *imapmemserver.User, name string) (uint32, map[imap.UID]string, error) {
@@ -163,8 +205,10 @@ type condStoreConn struct {
 	running  command
 	since    uint64
 	status   bool
-	enable   bool
+	enable   []string
 	highest  uint64
+	resync   *imap.SelectQResync
+	resynced []byte
 }
 
 func (c *condStoreConn) session(s imapserver.SessionIMAP4rev2) imapserver.SessionIMAP4rev2 {
@@ -174,21 +218,21 @@ func (c *condStoreConn) session(s imapserver.SessionIMAP4rev2) imapserver.Sessio
 func (c *condStoreConn) rewrite(cmd command, final []byte) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.running, c.since, c.status, c.enable, c.highest = cmd, 0, false, false, 0
+	c.running, c.since, c.status, c.enable, c.highest, c.resync, c.resynced = cmd, 0, false, nil, 0, nil, nil
 	line := bytes.TrimSuffix(final, crlf)
 	var out []byte
 	enabling := false
 	switch cmd.name {
 	case "SELECT", "EXAMINE":
-		out, enabling = withoutSelectCondStore(line)
+		out, c.resync, enabling = withoutSelectParams(line, c.store.qresync)
 	case "STATUS":
 		out, c.status = withoutStatusItem(line)
 		enabling = c.status
 	case "FETCH", "UID FETCH":
 		out, c.since, enabling = withoutFetchModSeq(line, cmd)
 	case "ENABLE":
-		out, c.enable = withoutEnable(line)
-		enabling = c.enable
+		out, c.enable = withoutEnable(line, c.store.offered())
+		enabling = len(c.enable) > 0
 	default:
 		return final
 	}
@@ -215,12 +259,46 @@ func trailingList(line []byte) (int, []string, bool) {
 	return 0, nil, false
 }
 
-func withoutSelectCondStore(line []byte) ([]byte, bool) {
+func withoutSelectParams(line []byte, qresync bool) ([]byte, *imap.SelectQResync, bool) {
 	open, params, ok := trailingList(line)
-	if !ok || len(params) != 1 || !strings.EqualFold(params[0], condStoreParam) {
-		return bytes.Clone(line), false
+	switch {
+	case ok && len(params) == 1 && strings.EqualFold(params[0], condStoreParam):
+		return bytes.Clone(bytes.TrimRight(line[:open], " ")), nil, true
+	case ok && qresync && len(params) > 0 && strings.EqualFold(params[0], qresyncParam):
+		q, valid := qresyncParams(strings.Join(params[1:], " "))
+		if !valid {
+			return bytes.Clone(line), nil, false
+		}
+		return bytes.Clone(bytes.TrimRight(line[:open], " ")), q, true
 	}
-	return bytes.Clone(bytes.TrimRight(line[:open], " ")), true
+	return bytes.Clone(line), nil, false
+}
+
+func qresyncParams(list string) (*imap.SelectQResync, bool) {
+	if !strings.HasPrefix(list, "(") || !strings.HasSuffix(list, ")") {
+		return nil, false
+	}
+	fields := strings.Fields(list[1 : len(list)-1])
+	if len(fields) < 2 || len(fields) > 3 {
+		return nil, false
+	}
+	validity, err := strconv.ParseUint(fields[0], 10, 32)
+	if err != nil {
+		return nil, false
+	}
+	modSeq, err := strconv.ParseUint(fields[1], 10, 63)
+	if err != nil {
+		return nil, false
+	}
+	q := &imap.SelectQResync{UIDValidity: uint32(validity), ModSeq: modSeq}
+	if len(fields) == 3 {
+		known, ok := uidSet(fields[2])
+		if !ok {
+			return nil, false
+		}
+		q.KnownUIDs = known
+	}
+	return q, true
 }
 
 func withoutStatusItem(line []byte) ([]byte, bool) {
@@ -237,16 +315,42 @@ func withoutStatusItem(line []byte) ([]byte, bool) {
 	return out, true
 }
 
-func withoutEnable(line []byte) ([]byte, bool) {
+func uidSet(text string) (imap.UIDSet, bool) {
+	var set imap.UIDSet
+	for part := range strings.SplitSeq(text, ",") {
+		lo, hi, isRange := strings.Cut(part, ":")
+		start, err := strconv.ParseUint(lo, 10, 32)
+		if err != nil || start == 0 {
+			return nil, false
+		}
+		stop := start
+		if isRange {
+			if stop, err = strconv.ParseUint(hi, 10, 32); err != nil || stop == 0 {
+				return nil, false
+			}
+		}
+		set.AddRange(imap.UID(min(start, stop)), imap.UID(max(start, stop)))
+	}
+	return set, true
+}
+
+func withoutEnable(line []byte, offered []string) ([]byte, []string) {
 	fields := strings.Fields(string(line))
 	if len(fields) < 2 {
-		return bytes.Clone(line), false
+		return bytes.Clone(line), nil
 	}
-	caps := slices.DeleteFunc(slices.Clone(fields[2:]), func(c string) bool { return strings.EqualFold(c, condStoreParam) })
-	if len(caps) == len(fields)-2 {
-		return bytes.Clone(line), false
+	var ours []string
+	caps := slices.DeleteFunc(slices.Clone(fields[2:]), func(c string) bool {
+		at := slices.IndexFunc(offered, func(o string) bool { return strings.EqualFold(o, c) })
+		if at >= 0 {
+			ours = append(ours, offered[at])
+		}
+		return at >= 0
+	})
+	if len(ours) == 0 {
+		return bytes.Clone(line), nil
 	}
-	return []byte(strings.Join(append(fields[:2:2], caps...), " ")), true
+	return []byte(strings.Join(append(fields[:2:2], caps...), " ")), ours
 }
 
 func withoutFetchModSeq(line []byte, cmd command) ([]byte, uint64, bool) {
@@ -353,10 +457,9 @@ var (
 	okAfterTag  = regexp.MustCompile(`^\S+ OK`)
 	capsCode    = regexp.MustCompile(`\[CAPABILITY [^\]]*`)
 	capsData    = regexp.MustCompile(`^\* CAPABILITY .*`)
-	offered     = []byte(" " + condStoreParam)
 )
 
-func withCondStoreOffered(line []byte) []byte {
+func withOffered(line []byte, offered []string) []byte {
 	at := capsCode.FindIndex(line)
 	if at == nil {
 		at = capsData.FindIndex(bytes.TrimSuffix(line, crlf))
@@ -364,25 +467,25 @@ func withCondStoreOffered(line []byte) []byte {
 	if at == nil {
 		return line
 	}
-	return slices.Concat(line[:at[1]], offered, line[at[1]:])
+	return slices.Concat(line[:at[1]], []byte(" "+strings.Join(offered, " ")), line[at[1]:])
 }
 
 func (c *condStoreConn) respond(seg segment) ([]byte, error) {
 	c.mu.Lock()
-	enabled, selected, running, status, enable, highest := c.enabled, c.selected, c.running, c.status, c.enable, c.highest
+	enabled, selected, running, status, enable, highest, resynced := c.enabled, c.selected, c.running, c.status, c.enable, c.highest, c.resynced
 	c.mu.Unlock()
 	if seg.first {
-		seg.line = withCondStoreOffered(seg.line)
+		seg.line = withOffered(seg.line, c.store.offered())
 	}
 	switch {
 	case seg.kind == untagged && seg.first && enabled && fetchHead.Match(seg.line):
 		return c.withModSeq(seg.line, selected)
 	case seg.kind == untagged && seg.final && status && bytes.HasPrefix(seg.head, statusHead):
 		return withStatusModSeq(seg.line, highest)
-	case seg.kind == untagged && enable && enabledHead.Match(seg.line):
-		return slices.Concat(bytes.TrimSuffix(seg.line, crlf), []byte(" "+condStoreParam), crlf), nil
+	case seg.kind == untagged && len(enable) > 0 && enabledHead.Match(seg.line):
+		return slices.Concat(bytes.TrimSuffix(seg.line, crlf), []byte(" "+strings.Join(enable, " ")), crlf), nil
 	case seg.kind == completion && (running.name == "SELECT" || running.name == "EXAMINE") && highest > 0 && okAfterTag.Match(seg.line):
-		return slices.Concat(fmt.Appendf(nil, "* OK [%s %d] Highest\r\n", highestModSeq, highest), seg.line), nil
+		return slices.Concat(fmt.Appendf(nil, "* OK [%s %d] Highest\r\n", highestModSeq, highest), resynced, seg.line), nil
 	}
 	return seg.line, nil
 }
@@ -425,6 +528,9 @@ func (c *condStoreConn) entered(name string, highest uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.selected, c.highest = name, highest
+	if name != "" && c.resync != nil {
+		c.resynced = c.store.resync(name, c.resync)
+	}
 }
 
 func (c *condStoreConn) asksStatusModSeq() bool {

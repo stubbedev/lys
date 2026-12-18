@@ -106,6 +106,11 @@ func StartCondStore(t testing.TB, folders ...string) *Server {
 	return start(t, func(u *imapmemserver.User) offer { return newCondStore(u) }, folders)
 }
 
+func StartQResync(t testing.TB, folders ...string) *Server {
+	t.Helper()
+	return start(t, func(u *imapmemserver.User) offer { return newQResync(u) }, folders)
+}
+
 func start(t testing.TB, offered func(*imapmemserver.User) offer, folders []string) *Server {
 	t.Helper()
 	var s *Server

@@ -73,6 +73,17 @@ func (c *conn) examine(name string) (*imap.SelectData, error) {
 	return c.enter(name, imap.SelectOptions{ReadOnly: true})
 }
 
+func (c *conn) resumes(f store.Folder) bool {
+	return c.qresync && f.State.UIDValidity != 0 && f.State.HighestModSeq > 0
+}
+
+func (c *conn) resume(f store.Folder) (*imap.SelectData, error) {
+	if !c.resumes(f) {
+		return c.selectFolder(f.Name)
+	}
+	return c.enter(f.Name, imap.SelectOptions{QResync: &imap.SelectQResync{UIDValidity: f.State.UIDValidity, ModSeq: f.State.HighestModSeq}})
+}
+
 func (c *conn) enter(name string, opts imap.SelectOptions) (*imap.SelectData, error) {
 	c.mailbox = ""
 	opts.CondStore = c.caps().Has(imap.CapCondStore)
@@ -101,7 +112,7 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 	if err != nil {
 		return store.Folder{}, nil, e.fail("", "read the folder", err)
 	}
-	sel, err := c.selectFolder(f.Name)
+	sel, err := c.resume(f)
 	if err != nil {
 		return store.Folder{}, nil, err
 	}
@@ -262,45 +273,47 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 	if err != nil {
 		return e.fail(f.Name, "read the stored flags", err)
 	}
-	var uids imap.UIDSet
-	uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
-	condstore := c.caps().Has(imap.CapCondStore) && f.State.HighestModSeq > 0 && sel.HighestModSeq > 0
-	if !condstore || sel.HighestModSeq != f.State.HighestModSeq {
-		opts := &imap.FetchOptions{UID: true, Flags: true}
-		if condstore {
-			opts.ChangedSince = f.State.HighestModSeq
+	var seen []imapFlagsOf
+	var expunged func(uid imap.UID) bool
+	if c.resumes(f) {
+		for _, ch := range sel.Changed {
+			seen = append(seen, imapFlagsOf{uid: ch.UID, flags: ch.Flags})
 		}
-		bufs, err := c.c.Fetch(uids, opts).Collect()
+		expunged = sel.Vanished.Contains
+	} else {
+		if seen, err = c.changedFlags(f, sel, span); err != nil {
+			return err
+		}
+		var uids imap.UIDSet
+		uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
+		present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{uids}})
 		if err != nil {
-			return e.fail(f.Name, "fetch the flags", err)
+			return err
 		}
-		var changed []store.FlagUpdate
-		for _, b := range bufs {
-			i, found := slices.BinarySearchFunc(local, store.UID(b.UID), func(u store.FlagUpdate, uid store.UID) int { return cmp.Compare(u.UID, uid) })
-			if !found {
-				continue
-			}
-			if flags := flagsOf(b.Flags); flags != local[i].Flags {
-				changed = append(changed, store.FlagUpdate{UID: local[i].UID, Flags: flags})
-			}
-		}
-		if len(changed) > 0 {
-			if err := e.cfg.Store.SetFlags(ctx, f.ID, changed); err != nil {
-				return e.fail(f.Name, "store the flags", err)
-			}
+		slices.Sort(present)
+		expunged = func(uid imap.UID) bool {
+			_, found := slices.BinarySearch(present, uid)
+			return !found
 		}
 	}
-	present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{uids}})
-	if err != nil {
-		return err
-	}
-	slices.Sort(present)
-	var gone []store.UID
-	for _, l := range local {
-		if !span.Holds(l.UID) {
+	var changed []store.FlagUpdate
+	for _, s := range seen {
+		i, found := slices.BinarySearchFunc(local, store.UID(s.uid), func(u store.FlagUpdate, uid store.UID) int { return cmp.Compare(u.UID, uid) })
+		if !found {
 			continue
 		}
-		if _, found := slices.BinarySearch(present, imap.UID(l.UID)); !found {
+		if flags := flagsOf(s.flags); flags != local[i].Flags {
+			changed = append(changed, store.FlagUpdate{UID: local[i].UID, Flags: flags})
+		}
+	}
+	if len(changed) > 0 {
+		if err := e.cfg.Store.SetFlags(ctx, f.ID, changed); err != nil {
+			return e.fail(f.Name, "store the flags", err)
+		}
+	}
+	var gone []store.UID
+	for _, l := range local {
+		if span.Holds(l.UID) && expunged(imap.UID(l.UID)) {
 			gone = append(gone, l.UID)
 		}
 	}
@@ -327,6 +340,33 @@ func isFile(p *imap.BodyStructureSinglePart) bool {
 		return true
 	}
 	return !strings.EqualFold(p.Type, "text") && p.ID == ""
+}
+
+type imapFlagsOf struct {
+	uid   imap.UID
+	flags []imap.Flag
+}
+
+func (c *conn) changedFlags(f store.Folder, sel *imap.SelectData, span store.UIDSpan) ([]imapFlagsOf, error) {
+	condstore := c.caps().Has(imap.CapCondStore) && f.State.HighestModSeq > 0 && sel.HighestModSeq > 0
+	if condstore && sel.HighestModSeq == f.State.HighestModSeq {
+		return nil, nil
+	}
+	opts := &imap.FetchOptions{UID: true, Flags: true}
+	if condstore {
+		opts.ChangedSince = f.State.HighestModSeq
+	}
+	var uids imap.UIDSet
+	uids.AddRange(imap.UID(span.Low), imap.UID(span.High))
+	bufs, err := c.c.Fetch(uids, opts).Collect()
+	if err != nil {
+		return nil, c.e.fail(f.Name, "fetch the flags", err)
+	}
+	out := make([]imapFlagsOf, len(bufs))
+	for i, b := range bufs {
+		out[i] = imapFlagsOf{uid: b.UID, flags: b.Flags}
+	}
+	return out, nil
 }
 
 func excerptInput(head, text []byte) []byte {

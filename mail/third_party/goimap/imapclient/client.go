@@ -997,6 +997,11 @@ func (c *Client) readResponseData(typ string) error {
 		return c.handleFetch(num)
 	case "EXPUNGE":
 		return c.handleExpunge(num)
+	case "VANISHED":
+		if !c.dec.ExpectSP() {
+			return c.dec.Err()
+		}
+		return c.handleVanished()
 	case "SEARCH":
 		return c.handleSearch()
 	case "ESEARCH":
@@ -1210,8 +1215,12 @@ type UnilateralDataMailbox struct {
 // See Options.UnilateralDataHandler.
 type UnilateralDataHandler struct {
 	Expunge func(seqNum uint32)
-	Mailbox func(data *UnilateralDataMailbox)
-	Fetch   func(msg *FetchMessageData)
+	// Vanished hears the UIDs a server that has QRESYNC enabled reports
+	// expunged in place of EXPUNGE, and those it reports expunged earlier
+	// outside a QRESYNC selection.
+	Vanished func(uids imap.UIDSet, earlier bool)
+	Mailbox  func(data *UnilateralDataMailbox)
+	Fetch    func(msg *FetchMessageData)
 
 	// Requires ENABLE METADATA or ENABLE SERVER-METADATA.
 	Metadata func(mailbox string, entries []string)

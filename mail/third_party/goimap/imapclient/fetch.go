@@ -632,6 +632,8 @@ func (c *Client) handleFetch(seqNum uint32) error {
 		if cmd != nil {
 			cmd := cmd.(*FetchCommand)
 			cmd.msgs <- msg
+		} else if sel := findPendingCmdByType[*SelectCommand](c); sel != nil {
+			sel.changed(msg)
 		} else if handler := c.options.unilateralDataHandler().Fetch; handler != nil {
 			go handler(msg)
 		} else {

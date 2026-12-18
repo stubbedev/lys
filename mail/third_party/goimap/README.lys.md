@@ -20,3 +20,19 @@ Drop the copy once upstream carries every change below.
 
 - `imapserver/message.go`, `imapserver/imapmemserver/message.go`: the
   go-message header literals name their field, as go vet asks.
+- `imapclient/enable.go`: `Enable` takes CONDSTORE and QRESYNC, whose
+  responses the client parses.
+- `select.go`, `imapclient/select.go`: `SelectOptions.QResync` sends
+  `(QRESYNC (uidvalidity modseq [known-uids]))` (RFC 7162 section 3.2.5).
+  The `VANISHED (EARLIER)` that answers it lands in `SelectData.Vanished`,
+  and the FETCH of each message changed since the modseq (routed there
+  by `imapclient/fetch.go`) in `SelectData.Changed`.
+- `imapclient/client.go`, `handleVanished` in `imapclient/select.go`: an
+  untagged `VANISHED` is parsed, not an unsupported response that closes
+  the client. Outside a QRESYNC selection it goes to the new
+  `UnilateralDataHandler.Vanished`, and the selected mailbox's message
+  count drops by the UIDs it names.
+
+Pinned by `imapclient/lys_qresync_test.go` and, end to end against the
+test server, by lys-mail's
+`TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone`.

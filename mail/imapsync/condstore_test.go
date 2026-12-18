@@ -1,6 +1,7 @@
 package imapsync
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -82,6 +83,11 @@ func TestACondStoreResyncFetchesOnlyTheFlagsChangedSinceTheStoredModSeq(t *testi
 			t.Fatalf("a resync selected without CONDSTORE: %q", sel)
 		}
 	}
+	if slices.ContainsFunc(srv.Commands(), func(c imaptest.Command) bool {
+		return strings.HasPrefix(c.Line, "ENABLE") || strings.Contains(c.Line, "QRESYNC")
+	}) {
+		t.Fatal("the engine asked for QRESYNC on a server offering only CONDSTORE")
+	}
 	if now := r.f.folder(t, polled).State.HighestModSeq; now <= r.stored {
 		t.Fatalf("HIGHESTMODSEQ stored after the resync %d, before %d", now, r.stored)
 	}
@@ -102,5 +108,65 @@ func TestWithoutCondStoreAResyncFetchesTheFlagsOfEveryStoredMessage(t *testing.T
 	}
 	if sel := r.lines(func(l string) bool { return isSelect(l) && strings.Contains(l, "CONDSTORE") }); sel != nil {
 		t.Fatalf("selected with CONDSTORE on a server without it: %q", sel)
+	}
+}
+
+func TestAQResyncResyncTakesExpungesAndFlagsFromTheSelectAlone(t *testing.T) {
+	srv := imaptest.StartQResync(t, polled, "Trash")
+	admin := srv.Admin()
+	for i := 1; i <= 3; i++ {
+		imaptest.Append(t, admin, polled, imaptest.RFC822(fmt.Sprintf("archived %d", i), fmt.Sprintf("a%d@x", i), "", "kept"))
+	}
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
+	f.start(t)
+	f.events.online(t)
+	srv.WaitIdling(t, 1)
+	stored := f.folder(t, polled)
+	if stored.State.HighestModSeq == 0 {
+		t.Fatal("the first sync stored no HIGHESTMODSEQ from a server offering QRESYNC")
+	}
+	if _, err := admin.Select(polled, nil).Wait(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []*imap.StoreFlags{
+		{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}},
+		{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}},
+	} {
+		uid := imap.UID(2)
+		if slices.Contains(change.Flags, imap.FlagDeleted) {
+			uid = 3
+		}
+		if err := admin.Store(imap.UIDSetNum(uid), change, nil).Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := admin.UIDExpunge(imap.UIDSetNum(3)).Close(); err != nil {
+		t.Fatal(err)
+	}
+	since := len(srv.Commands())
+	f.engine.Kick()
+	waittest.Until(t, func() bool {
+		flags, err := f.store.FlagsByUID(context.Background(), stored.ID)
+		return err == nil && len(flags) == 2 && flags[1].Flags.Seen()
+	}, "the expunge and the read flag made elsewhere to arrive")
+	r := resync{f: f, commands: srv.Commands()[since:]}
+	want := fmt.Sprintf("SELECT %q (QRESYNC (%d %d))", polled, stored.State.UIDValidity, stored.State.HighestModSeq)
+	if got := r.lines(func(l string) bool { return strings.HasPrefix(l, fmt.Sprintf("SELECT %q", polled)) }); len(got) == 0 || got[0] != want {
+		t.Fatalf("the resync selected %q, want %q", got, want)
+	}
+	if got := r.lines(func(l string) bool { return isFetch(l) || strings.Contains(l, "SEARCH") }); len(got) != 0 {
+		t.Fatalf("the resync asked %q, where the QRESYNC select answered both", got)
+	}
+	if locs := byUID(t, f, polled); locs[0].Flags.Seen() || locs[0].UID != 1 || locs[1].UID != 2 {
+		t.Fatalf("stored after the resync: %+v", locs)
+	}
+	enables := 0
+	for _, c := range srv.Commands() {
+		if c.Line == "ENABLE QRESYNC" {
+			enables++
+		}
+	}
+	if enables == 0 {
+		t.Fatal("the engine never enabled QRESYNC on a server offering it")
 	}
 }

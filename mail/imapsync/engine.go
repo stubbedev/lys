@@ -252,6 +252,7 @@ type conn struct {
 	changed  chan struct{}
 	stop     func() bool
 	mailbox  string
+	qresync  bool
 }
 
 func (e *Engine) connect(ctx context.Context) (*conn, error) {
@@ -260,8 +261,9 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 	opts := &imapclient.Options{
 		WordDecoder: envelope.NewWordDecoder(),
 		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
-			Expunge: func(uint32) { notify() },
-			Mailbox: func(*imapclient.UnilateralDataMailbox) { notify() },
+			Expunge:  func(uint32) { notify() },
+			Vanished: func(imap.UIDSet, bool) { notify() },
+			Mailbox:  func(*imapclient.UnilateralDataMailbox) { notify() },
 			Fetch: func(m *imapclient.FetchMessageData) {
 				_, _ = m.Collect()
 				notify()
@@ -280,6 +282,13 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 			return nil, e.fail("", "log in as "+e.cfg.Account.IMAP.Username, fmt.Errorf("%w: %w", ErrAuth, err))
 		}
 		return nil, e.fail("", "log in as "+e.cfg.Account.IMAP.Username, err)
+	}
+	if c.Caps().Has(imap.CapQResync) {
+		if _, err := c.Enable(imap.CapQResync).Wait(); err != nil {
+			cn.close()
+			return nil, e.fail("", "enable QRESYNC", err)
+		}
+		cn.qresync = true
 	}
 	return cn, nil
 }
