@@ -58,6 +58,12 @@ var bothParts = parts{shell: true, wm: true}
 func testKit(t *testing.T, configYAML string) *kit {
 	t.Helper()
 	lyswmtest.OnPath(t)
+	theme := widget.Current()
+	t.Cleanup(func() {
+		if widget.Current() != theme {
+			widget.SetTheme(theme)
+		}
+	})
 	s := testStore(t, configYAML)
 	face := treetest.Font(t)
 	k := &kit{
@@ -131,6 +137,22 @@ func testKit(t *testing.T, configYAML string) *kit {
 	}
 	k.fingers = func() (int, error) { return fingersEnrolled(k.systemBus) }
 	return k
+}
+
+// A test's kit puts back the widget theme the test found, so the scale
+// a test styled its window at does not size the next test's widgets.
+func TestAKitsStyledThemeEndsWithItsTest(t *testing.T) {
+	before := widget.Current()
+	t.Run("styled at scale two", func(t *testing.T) {
+		k := testKit(t, "styling:\n  scale: 2\n")
+		apptheme.New(k.store.svc.Config())
+		if widget.Current() == before || widget.Current().Scale != 2 {
+			t.Fatalf("the theme of a kit at scale 2 is at scale %v", widget.Current().Scale)
+		}
+	})
+	if widget.Current() != before {
+		t.Errorf("after a test styled at scale 2 the widget theme is at scale %v, want the %v it found", widget.Current().Scale, before.Scale)
+	}
 }
 
 // holdAsync keeps the kit's work off the loop until the returned run
