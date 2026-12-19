@@ -395,7 +395,7 @@ func TestAPictureLandingAfterTheWindowsFirstLayoutKeepsItsSize(t *testing.T) {
 	waittest.Until(t, func() bool { h.pump(); return len(h.windows) == 1 }, "the window at the header's size")
 	w := h.windows[0]
 	opened := size(w)
-	h.q.view.Root().Arrange(render.Rect{W: opened.X, H: opened.Y})
+	h.q.root.Arrange(render.Rect{W: opened.X, H: opened.Y})
 	close(release)
 	waittest.Until(t, func() bool { h.pump(); return h.q.view.Renderer() == preview.Image }, "the picture to land")
 	if len(w.sizes) != 0 {

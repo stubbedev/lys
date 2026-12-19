@@ -381,6 +381,7 @@ func New(d Deps) *QuickLook {
 	if d.Windows.Sheet != nil {
 		q.root.AttachStylesheet(d.Windows.Sheet)
 	}
+	widget.LinkBelow(q.root)
 	return q
 }
 
