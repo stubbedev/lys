@@ -142,6 +142,15 @@ func dropdownFixtures() []dropdownFixture {
 			return openView(t, *ctx, brightnessDropdown)
 		}},
 		{"calendar", "calendar", func(t *testing.T, ctx *ModuleContext) widget.Widget { return openView(t, *ctx, calendarDropdown) }},
+		{"calendar-agenda", "calendar", func(t *testing.T, ctx *ModuleContext) widget.Widget {
+			_, ctx.Calendar = calendarOf(t, map[string]string{
+				"standup.ics": icsEventAt("standup", "Standup", calendarCallLink, "20270310T090000", "20270310T091500"),
+				"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
+			})
+			v := openView(t, *ctx, calendarDropdown).(*calendarView)
+			doOnLoopOf(*ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10}) })
+			return v
+		}},
 		{"dashboard", "dashboard", func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			ctx.Notifications = notifytest.NewService(t)
 			ctx.IdleInhibit = idleinhibit.NewState(inhibitduration.Duration{})
