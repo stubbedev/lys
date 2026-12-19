@@ -142,7 +142,7 @@ func (c *enumSet) rebuild() {
 		row.AppendAligned(up, false, widget.AlignCenter)
 		row.AppendAligned(down, false, widget.AlignCenter)
 		row.AppendAligned(sw, false, widget.AlignCenter)
-		c.Append(row, false)
+		c.Append(c.k.commandBox(row), false)
 	}
 }
 

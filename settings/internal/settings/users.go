@@ -586,10 +586,14 @@ func (p *usersPanel) showAdmin(l otherUsersListing) {
 	}
 	for _, u := range l.users {
 		if p.self != nil && u.UID == p.self.UID {
-			rows.Append(p.k.row(u.DisplayName(), accountIdentity(u)))
+			row := p.k.row(u.DisplayName(), accountIdentity(u))
+			row.offers(keyEntry("settings-users-password-change", p.openPasswordDialog))
+			rows.Append(row)
 			continue
 		}
-		rows.Append(p.k.chevronRow(u.DisplayName(), accountIdentity(u), "settings-users-edit", func() { p.openUserSheet(u) }))
+		row := p.k.chevronRow(u.DisplayName(), accountIdentity(u), "settings-users-edit", func() { p.openUserSheet(u) })
+		row.offers(keyEntry("settings-users-edit-remove", func() { p.confirmRemove(u) }))
+		rows.Append(row)
 	}
 	add := p.k.listAddButton("settings-users-add-open", p.openAddUserDialog)
 	rows.Append(newInsetAction(add))

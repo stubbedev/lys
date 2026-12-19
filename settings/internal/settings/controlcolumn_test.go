@@ -62,7 +62,7 @@ func TestATrailingGlyphButtonEndsOnTheControlEdge(t *testing.T) {
 			if !shown(b) || !b.HasClass(css.Ghost) || len(ics) != 1 || ics[0].Name() != icon {
 				continue
 			}
-			if p, ok := b.Parent().(*widget.Box); ok && p.Children()[len(p.Children())-1] == widget.Widget(b) {
+			if p, ok := b.Parent().(interface{ Children() []widget.Widget }); ok && p.Children()[len(p.Children())-1] == widget.Widget(b) {
 				out = append(out, b)
 			}
 		}

@@ -59,11 +59,17 @@ func cellGridRow(key string, columns []string, rows ...gridRow) rowSpec {
 // fields, capped as theirs are.
 type cellGrid struct {
 	*widget.Box
-	cells []control
+	k     *kit
+	cells []cellOfGrid
+}
+
+type cellOfGrid struct {
+	ctl  control
+	spec rowSpec
 }
 
 func newCellGrid(k *kit, columns []string, rows []gridRow) *cellGrid {
-	g := &cellGrid{Box: widget.NewBox(widget.Column, choiceCardGap, 0)}
+	g := &cellGrid{Box: widget.NewBox(widget.Column, choiceCardGap, 0), k: k}
 	g.AddClass("cell-grid")
 	if slices.ContainsFunc(rows, gridRow.withHeader) {
 		g.table(k, columns, rows)
@@ -82,7 +88,7 @@ func columnHeading(k *kit, key string) *widget.Label {
 func (g *cellGrid) control(k *kit, spec rowSpec) control {
 	cell := fieldControl(k, k.store, spec)
 	k.spinOf(cell)
-	g.cells = append(g.cells, cell)
+	g.cells = append(g.cells, cellOfGrid{cell, spec})
 	return cell
 }
 
@@ -190,6 +196,30 @@ func rowHeading(k *kit, text string) *widget.Label {
 
 func (g *cellGrid) refresh() {
 	for _, c := range g.cells {
-		c.refresh()
+		c.ctl.refresh()
 	}
+}
+
+func (g *cellGrid) OpenContextMenu(at widget.Point) {
+	widget.OpenContextMenuAt(g, g.k.face, at, g.itemsAt(at))
+}
+
+func (g *cellGrid) Gesture(gesture widget.Gesture) bool {
+	return openOnLongPress(g, g.k, gesture, func() []widget.MenuItem { return g.itemsAt(gesture.At) })
+}
+
+func (g *cellGrid) itemsAt(at widget.Point) []widget.MenuItem {
+	i := slices.IndexFunc(g.cells, func(c cellOfGrid) bool { return c.ctl.HitTest(at) != nil })
+	if i < 0 {
+		return nil
+	}
+	c := g.cells[i]
+	var items []widget.MenuItem
+	if e, ok := commandEntry(c.ctl, func() string { return locale.T().Get(c.spec.labelKey()) }); ok {
+		if it, ok := e(); ok {
+			items = append(items, it)
+		}
+	}
+	reset := widget.MenuItem{Label: locale.T().Get("settings-reset-setting"), OnClick: func() { g.k.store.reset(c.spec.path) }, Disabled: !g.k.store.source(c.spec.path).reset}
+	return append(items, reset)
 }

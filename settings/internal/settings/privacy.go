@@ -283,7 +283,7 @@ func (l *grantsList) renderByResource(group *widget.ItemGroup) {
 		if len(held) == 0 {
 			continue
 		}
-		l.k.rowDisclosure(header.Item, l.opened[r], func(open bool) {
+		l.k.rowDisclosure(header, l.opened[r], func(open bool) {
 			if open != l.opened[r] {
 				l.opened[r] = open
 				l.render()

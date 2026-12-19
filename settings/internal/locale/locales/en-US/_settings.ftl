@@ -2042,6 +2042,7 @@ settings-check-timed-out = Not saved: the check did not finish within { $seconds
 settings-row-not-saved = This setting was not saved
 settings-row-not-copied = This value was not copied
 settings-copy-value = Copy Value
+settings-row-open = Open
 settings-cameras-not-listed = The cameras could not be listed
 settings-row-not-reset = This setting was not reset
 settings-card-retry = Try again

@@ -243,7 +243,7 @@ func TestDisclosureTriggersReportTheirExpansion(t *testing.T) {
 			return k.headerDisclosure(head, open, func(bool) {})
 		}, func(d *disclosure) widget.Widget { return d.button }},
 		{"chevron", func(open bool) *disclosure { return k.chevronDisclosure(open, func(bool) {}) }, func(d *disclosure) widget.Widget { return d.button }},
-		{"row", func(open bool) *disclosure { return k.rowDisclosure(k.row("Row", "").Item, open, func(bool) {}) }, func(d *disclosure) widget.Widget { return d.trigger.(widget.Widget) }},
+		{"row", func(open bool) *disclosure { return k.rowDisclosure(k.row("Row", ""), open, func(bool) {}) }, func(d *disclosure) widget.Widget { return d.trigger.(widget.Widget) }},
 	}
 	for _, kind := range kinds {
 		t.Run(kind.name, func(t *testing.T) {
@@ -270,7 +270,7 @@ func TestDisclosureTriggersReportTheirExpansion(t *testing.T) {
 	if got := widget.Describe(head).Expansion; got != widget.ExpansionNone {
 		t.Errorf("the header's title reports %v, want ExpansionNone", got)
 	}
-	k.rowDisclosure(row.Item, false, func(bool) {})
+	k.rowDisclosure(row, false, func(bool) {})
 	if got := widget.Describe(action).Expansion; got != widget.ExpansionNone {
 		t.Errorf("an action beside a row trigger reports %v, want ExpansionNone", got)
 	}

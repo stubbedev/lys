@@ -104,13 +104,31 @@ func TestAFieldRowsCopyThatFailsSaysSoUnderTheRow(t *testing.T) {
 	}
 }
 
-func TestASwitchRowsMenuOffersNoCopy(t *testing.T) {
+func TestASwitchRowsMenuFlipsItsSwitchAndOffersNoCopy(t *testing.T) {
+	const path = "bar.dropdown-shadow"
 	k := testKit(t, "bar:\n  dropdown-shadow: false\n")
-	row := newFieldRow(k, k.store, field("bar.dropdown-shadow"))
+	row := newFieldRow(k, k.store, field(path))
 	root, host := rowGroup(row)
 	rightClick(root, row.Item)
-	if got, want := menuEntries(lastMenu(t, host, 1)), []menuEntry{{locale.T().Get("settings-reset-setting"), true}}; !slices.Equal(got, want) {
-		t.Errorf("a switch row opens %v, want %v", got, want)
+	items := lastMenu(t, host, 1)
+	if got, want := menuEntries(items), []menuEntry{{row.Title(), true}, {locale.T().Get("settings-reset-setting"), true}}; !slices.Equal(got, want) {
+		t.Fatalf("a switch row opens %v, want %v", got, want)
+	}
+	if it := items[0]; it.Kind != widget.ItemCheck || it.Checked {
+		t.Fatalf("the switch's entry is kind %v checked %v, want an unchecked check entry", it.Kind, it.Checked)
+	}
+	items[0].OnClick()
+	if v := k.store.value(path); v != true {
+		t.Fatalf("choosing the switch's entry stored %v, want true", v)
+	}
+	rightClick(root, row.Item)
+	if it := lastMenu(t, host, 2)[0]; !it.Checked {
+		t.Error("the switch's entry does not show the switch on")
+	}
+	row.ctl.(*toggle).SetEnabled(false)
+	rightClick(root, row.Item)
+	if it := lastMenu(t, host, 3)[0]; !it.Disabled {
+		t.Error("a disabled switch's entry is enabled")
 	}
 }
 

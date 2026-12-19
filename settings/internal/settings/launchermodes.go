@@ -277,7 +277,7 @@ func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]any, on
 	if e.value == c.selected {
 		row.SetVariant(widget.ItemMuted)
 	}
-	row.SetOnActivate(func() {
+	row.opens(func() {
 		c.selected = e.value
 		c.refresh()
 	})

@@ -2032,6 +2032,7 @@ settings-check-timed-out = Niet opgeslagen: de controle was niet binnen { $secon
 settings-row-not-saved = Deze instelling is niet opgeslagen
 settings-row-not-copied = Deze waarde is niet gekopieerd
 settings-copy-value = Waarde kopiëren
+settings-row-open = Openen
 settings-cameras-not-listed = De camera's konden niet worden opgesomd
 settings-row-not-reset = Deze instelling is niet teruggezet
 settings-card-retry = Opnieuw proberen

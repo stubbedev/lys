@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -32,13 +33,15 @@ type settingRow struct {
 	k *kit
 	// problem says why the row did not do what it was last asked, nil
 	// until it first has to.
-	problem  *inlineState
-	commands []*widget.Button
+	problem    *inlineState
+	entries    []rowEntry
+	menuGroups []func() []widget.MenuItem
 }
 
 // row is a row titled title, described by description ("" for none).
 func (k *kit) row(title, description string) *settingRow {
 	r := &settingRow{Item: widget.NewItem(k.face, title, description), k: k}
+	r.menuGroups = []func() []widget.MenuItem{r.commandItems}
 	r.SetSmall(true)
 	r.SetLines(1, rowDescriptionLines)
 	return r
@@ -249,6 +252,11 @@ func newFieldRow(k *kit, be backend, spec rowSpec) *fieldRow {
 // control on the title's line, which the reset stands next to.
 func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 	r := &fieldRow{settingRow: k.keyRow(spec.labelKey()), k: k, be: be, path: spec.path, ctl: ctl, action: spec.action}
+	if c, ok := ctl.(interface{ choiceItems() []widget.MenuItem }); ok {
+		r.menuGroups = slices.Insert(r.menuGroups, 0, c.choiceItems)
+	}
+	r.menuGroups = append(r.menuGroups, r.copyItems)
+	r.command(ctl)
 	r.badge = k.badge("")
 	r.AddTitleSuffix(r.badge)
 	if d, ok := ctl.(interface{ dirtyBadge() *widget.Badge }); ok {

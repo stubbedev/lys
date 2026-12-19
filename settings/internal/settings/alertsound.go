@@ -129,7 +129,9 @@ func (e *alertSoundList) build(names []string) {
 		play.SetAccessibleName(locale.T().Get("settings-sound-alert-play") + ": " + label)
 		row := e.k.row(label, "").withControl(play)
 		row.SetMedia(radio, widget.MediaBare)
-		row.SetOnActivate(func() { radio.SetChecked(true) })
+		row.activates(func() widget.MenuItem {
+			return widget.MenuItem{Label: label, Kind: widget.ItemRadio, Checked: radio.Checked(), OnClick: func() { radio.SetChecked(true) }}
+		})
 		e.rows.Append(row)
 		e.sounds = append(e.sounds, alertSound{name: name, radio: radio, play: play})
 	}

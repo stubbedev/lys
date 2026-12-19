@@ -2043,6 +2043,7 @@ settings-check-timed-out = No guardado: la comprobación no terminó en { $secon
 settings-row-not-saved = Este ajuste no se ha guardado
 settings-row-not-copied = Este valor no se ha copiado
 settings-copy-value = Copiar el valor
+settings-row-open = Abrir
 settings-cameras-not-listed = No se han podido listar las cámaras
 settings-row-not-reset = Este ajuste no se ha restablecido
 settings-card-retry = Reintentar

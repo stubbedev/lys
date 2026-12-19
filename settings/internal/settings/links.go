@@ -132,7 +132,7 @@ func (k *kit) pageButton(text, id string) (*widget.Button, bool) {
 func (k *kit) chevronRow(title, detail, tooltipKey string, open func()) *settingRow {
 	r := k.row(title, detail)
 	r.SetTooltip(locale.T().Get(tooltipKey))
-	r.SetOnActivate(open)
+	r.opens(open)
 	return r.withControl(k.icon("ld-chevron-right-symbolic", "row-chevron"))
 }
 

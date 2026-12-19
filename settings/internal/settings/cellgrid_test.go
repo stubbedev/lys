@@ -41,9 +41,9 @@ func TestTheNetworkIconsAreAGridOfConnectionsByState(t *testing.T) {
 	if slices.Contains(labels, tr.Get("settings-vpn-section")) {
 		t.Errorf("the grid has a VPN column, though a VPN marks the link's icon: %q", labels)
 	}
-	wired, ok := g.cells[1+slices.Index(want, m+".wired-connected-icon")].(*iconEditor)
+	wired, ok := g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl.(*iconEditor)
 	if !ok {
-		t.Fatalf("the wired connected cell is a %T", g.cells[1+slices.Index(want, m+".wired-connected-icon")])
+		t.Fatalf("the wired connected cell is a %T", g.cells[1+slices.Index(want, m+".wired-connected-icon")].ctl)
 	}
 	if err := wired.slot.set("ld-lock-symbolic"); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestACellGridsColumnsAreEvenWhateverTheirHeadingsRead(t *testing.T) {
 		}
 		var xs []int
 		for _, c := range grids[0].cells {
-			xs = append(xs, c.(widget.Boundser).Bounds().X)
+			xs = append(xs, c.ctl.(widget.Boundser).Bounds().X)
 		}
 		return xs
 	}
@@ -131,13 +131,13 @@ func TestATablesCellsArePackedAtTheEndInColumns(t *testing.T) {
 	}
 	bounds := func(c control) render.Rect { return c.(widget.Boundser).Bounds() }
 	end := g.Bounds().X + g.Bounds().W
-	firstWidth, firstHeight := bounds(g.cells[0]), bounds(g.cells[1])
+	firstWidth, firstHeight := bounds(g.cells[0].ctl), bounds(g.cells[1].ctl)
 	for i := 0; i+1 < len(g.cells); i += 2 {
-		width, height := bounds(g.cells[i]), bounds(g.cells[i+1])
+		width, height := bounds(g.cells[i].ctl), bounds(g.cells[i+1].ctl)
 		if width.X != firstWidth.X || height.X != firstHeight.X {
 			t.Fatalf("row %d's cells start at %d and %d, the first row's at %d and %d", i/2, width.X, height.X, firstWidth.X, firstHeight.X)
 		}
-		if gap := height.X - inkEnd(g.cells[i]); gap > choiceCardGap*4 {
+		if gap := height.X - inkEnd(g.cells[i].ctl); gap > choiceCardGap*4 {
 			t.Errorf("row %d leaves %dpx between its width and its height", i/2, gap)
 		}
 		if right := end - (height.X + height.W); right > 0 {
@@ -176,7 +176,7 @@ func TestATablesHeadingsAreCentredOverTheirColumns(t *testing.T) {
 	if g == nil {
 		t.Fatal("the network page has no icon table")
 	}
-	tile := g.cells[len(g.cells)-1].(widget.Boundser).Bounds()
+	tile := g.cells[len(g.cells)-1].ctl.(widget.Boundser).Bounds()
 	for _, l := range treetest.All[*widget.Label](g) {
 		if l.Text() != tr.Get("settings-network-link") {
 			continue

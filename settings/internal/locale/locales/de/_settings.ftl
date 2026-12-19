@@ -2042,6 +2042,7 @@ settings-check-timed-out = Nicht gespeichert: Die Prüfung wurde nicht innerhalb
 settings-row-not-saved = Diese Einstellung wurde nicht gespeichert
 settings-row-not-copied = Dieser Wert wurde nicht kopiert
 settings-copy-value = Wert kopieren
+settings-row-open = Öffnen
 settings-cameras-not-listed = Die Kameras konnten nicht aufgelistet werden
 settings-row-not-reset = Diese Einstellung wurde nicht zurückgesetzt
 settings-card-retry = Erneut versuchen

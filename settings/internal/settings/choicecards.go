@@ -120,6 +120,14 @@ func (c *choiceCards) refresh() {
 	}
 }
 
+func (c *choiceCards) choiceItems() []widget.MenuItem {
+	items := make([]widget.MenuItem, len(c.cards))
+	for i, card := range c.cards {
+		items[i] = widget.MenuItem{Label: card.label, Kind: widget.ItemRadio, Checked: card.value == c.current, OnClick: card.activate}
+	}
+	return items
+}
+
 func (c *choiceCards) choose(value string) {
 	if err := c.slot.set(value); err != nil {
 		return

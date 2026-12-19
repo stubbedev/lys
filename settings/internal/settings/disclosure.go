@@ -71,11 +71,11 @@ func (k *kit) chevronDisclosure(open bool, shows func(open bool)) *disclosure {
 
 // rowDisclosure is a disclosure whose trigger is the whole of row, but
 // for the actions and control on it, with the chevron at its end.
-func (k *kit) rowDisclosure(row *widget.Item, open bool, shows func(open bool)) *disclosure {
+func (k *kit) rowDisclosure(row *settingRow, open bool, shows func(open bool)) *disclosure {
 	d := k.newDisclosure(shows)
-	row.AddTrailing(d.chevron)
-	row.SetOnActivate(d.toggle)
-	d.trigger = row
+	row.Item.AddTrailing(d.chevron)
+	row.activates(d.entry)
+	d.trigger = row.Item
 	d.apply(open)
 	return d
 }
@@ -99,11 +99,18 @@ func (d *disclosure) apply(open bool) {
 	d.chevron.SetState(widget.StateChecked, open)
 	d.trigger.SetAccessibleExpansion(widget.ExpansionOf(open))
 	if d.tooltips {
-		key := "settings-card-expand"
-		if open {
-			key = "settings-card-collapse"
-		}
-		d.button.SetTooltip(locale.T().Get(key))
+		d.button.SetTooltip(d.verb())
 	}
 	d.shows(open)
+}
+
+func (d *disclosure) verb() string {
+	if d.open {
+		return locale.T().Get("settings-card-collapse")
+	}
+	return locale.T().Get("settings-card-expand")
+}
+
+func (d *disclosure) entry() widget.MenuItem {
+	return widget.MenuItem{Label: d.verb(), OnClick: d.toggle}
 }

@@ -466,7 +466,7 @@ func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
 	})
 	more.SetAccessibleName(locale.T().Get("settings-passwords-item-options"))
 	row.AddAction(more)
-	p.k.rowDisclosure(row.Item, it.Path == p.expanded, func(open bool) {
+	p.k.rowDisclosure(row, it.Path == p.expanded, func(open bool) {
 		if open != (it.Path == p.expanded) {
 			p.toggleDetail(it)
 		}

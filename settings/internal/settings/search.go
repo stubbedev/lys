@@ -390,7 +390,7 @@ func (r *searchResults) newRow(i int) *resultRow {
 	row.detail = r.k.label("", css.Caption, css.DimLabel)
 	row.detail.SetEllipsize(widget.EllipsizeEnd)
 	row.AddDetail(row.detail)
-	row.SetOnActivate(func() { r.open(r.hits[i]) })
+	row.opens(func() { r.open(r.hits[i]) })
 	return row
 }
 

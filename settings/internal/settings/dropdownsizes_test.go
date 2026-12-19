@@ -43,9 +43,9 @@ func TestTheBarPageSizesEveryDropdownInOneTable(t *testing.T) {
 			t.Errorf("the table lacks %q: %q", tr.Get(key), labels)
 		}
 	}
-	field, ok := g.cells[3].(*unitNumber)
+	field, ok := g.cells[3].ctl.(*unitNumber)
 	if !ok || !slices.Contains(treetest.Labels(field), unitPixels.addon()) {
-		t.Fatalf("the second dropdown's height is a %T reading %q, want a field in pixels", g.cells[3], treetest.Labels(g.cells[3]))
+		t.Fatalf("the second dropdown's height is a %T reading %q, want a field in pixels", g.cells[3].ctl, treetest.Labels(g.cells[3].ctl))
 	}
 	height, ok := field.number.(*optionalNumber)
 	if !ok {
@@ -110,7 +110,7 @@ func TestPanelSizesFieldsAreOneWidthUnderTheirHeadings(t *testing.T) {
 	}
 	widths := map[int]bool{}
 	for _, c := range g.cells {
-		switch f := c.(type) {
+		switch f := c.ctl.(type) {
 		case *sizeEditor:
 			field, mode, head := f.field.Bounds(), f.mode.Bounds(), width.Bounds()
 			widths[field.W] = true

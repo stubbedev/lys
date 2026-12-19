@@ -2043,6 +2043,7 @@ settings-check-timed-out = Non salvato: la verifica non è terminata entro { $se
 settings-row-not-saved = Questa impostazione non è stata salvata
 settings-row-not-copied = Questo valore non è stato copiato
 settings-copy-value = Copia il valore
+settings-row-open = Apri
 settings-cameras-not-listed = Non è stato possibile elencare le videocamere
 settings-row-not-reset = Questa impostazione non è stata ripristinata
 settings-card-retry = Riprova

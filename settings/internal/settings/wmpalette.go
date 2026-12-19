@@ -120,7 +120,7 @@ func (p *paletteGrid) rebuild(names []string) {
 		swatch := gapBox(widget.Row)
 		swatch.AppendAligned(p.tiles[i], true, widget.AlignCenter)
 		swatch.AppendAligned(p.resets[i].Button, false, widget.AlignCenter)
-		tile := &paletteTile{captionTile(caption, swatch)}
+		tile := &paletteTile{captionTile(caption, p.k.commandBox(swatch))}
 		tile.AddClass("wm-palette-tile")
 		p.grid.Append(tile)
 	}

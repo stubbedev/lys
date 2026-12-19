@@ -2033,6 +2033,7 @@ settings-check-timed-out = Não guardado: a verificação não terminou em { $se
 settings-row-not-saved = Esta definição não foi guardada
 settings-row-not-copied = Este valor não foi copiado
 settings-copy-value = Copiar o valor
+settings-row-open = Abrir
 settings-cameras-not-listed = Não foi possível listar as câmaras
 settings-row-not-reset = Esta definição não foi reposta
 settings-card-retry = Tentar de novo

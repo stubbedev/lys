@@ -226,7 +226,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	if !c.spec.collapsed {
 		header.AppendAligned(remove, false, widget.AlignCenter)
 		fill()
-		cd.root, _ = sectionCard(header, body, look.card)
+		cd.root, _ = c.k.sectionCard(header, body, look.card)
 		c.addClash(cd, i)
 		return cd.root
 	}
@@ -241,14 +241,14 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 // sectionCard is a list's card: lys-ui's card, header over body split
 // by sep, each inset a padding from the card's edges and two from its
 // sides.
-func sectionCard(header, body *widget.Box, class string) (root *widget.Box, sep *widget.Separator) {
+func (k *kit) sectionCard(header, body *widget.Box, class string) (root *widget.Box, sep *widget.Separator) {
 	band := cardInsets()
 	header.SetPadding(band)
 	body.SetPadding(band)
 	root = widget.NewBox(widget.Column, 0, 0)
 	root.AddClass(css.Card, class)
 	sep = widget.NewSeparator(widget.Horizontal)
-	root.Append(header, false)
+	root.Append(k.commandBox(header), false)
 	root.Append(sep, false)
 	root.Append(body, false)
 	return root, sep
@@ -259,7 +259,7 @@ func sectionCard(header, body *widget.Box, class string) (root *widget.Box, sep 
 // body show only while open, fill building body before it first shows,
 // so a long list builds only the cards opened.
 func (k *kit) foldedCard(header, body *widget.Box, class string, fill func()) (*widget.Box, *disclosure) {
-	root, sep := sectionCard(header, body, class)
+	root, sep := k.sectionCard(header, body, class)
 	filled := false
 	d := k.chevronDisclosure(false, func(open bool) {
 		if open && !filled {
