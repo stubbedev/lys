@@ -10,16 +10,7 @@ func TestAncestorStateSubjectsAreTheRulesSubjects(t *testing.T) {
 		.row:focus { color: #ff0000; }
 		.pane:is(.win:focus *) .note { color: #ff0000; }
 	`)
-	bit := func(st State) *Subjects {
-		for b := range stateBits {
-			if st == 1<<b {
-				return &s.Sensitivity().AncestorStateSubjects[b]
-			}
-		}
-		t.Fatalf("state %v is no single bit", st)
-		return nil
-	}
-	focus := bit(Focus)
+	subjects := &s.Sensitivity().AncestorStateSubjects
 	for _, c := range []struct {
 		element, id string
 		classes     []string
@@ -32,20 +23,17 @@ func TestAncestorStateSubjectsAreTheRulesSubjects(t *testing.T) {
 		{"label", "", nil, false},
 		{"box", "", []string{"pane"}, false},
 	} {
-		if got := focus.Has(c.element, c.id, c.classes); got != c.want {
+		if got := subjects.Of(Focus, c.element, c.id, c.classes) != 0; got != c.want {
 			t.Errorf(":focus on an ancestor restyles %s#%s%v: %v, want %v", c.element, c.id, c.classes, got, c.want)
 		}
 	}
-	if focus.All {
-		t.Error(":focus on an ancestor restyles every node, though no rule reading it there files under the universal bucket")
-	}
-	if within := bit(FocusWithin); !within.Has("label", "", nil) || within.Has("box", "", nil) {
+	if subjects.Of(FocusWithin, "label", "", nil) == 0 || subjects.Of(FocusWithin, "box", "", nil) != 0 {
 		t.Error(":focus-within on an ancestor restyles other than the labels")
 	}
-	if !bit(Hover).All {
+	if subjects.Of(Hover, "box", "", nil) == 0 {
 		t.Error(":hover on an ancestor with a universal subject does not restyle every node")
 	}
-	if bit(Checked).Has("label", "", []string{"title"}) {
+	if subjects.Of(Checked, "label", "", []string{"title"}) != 0 {
 		t.Error("a state no rule reads on an ancestor restyles a subject")
 	}
 }

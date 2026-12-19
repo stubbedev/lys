@@ -19,7 +19,6 @@ package style
 import (
 	"fmt"
 	"math"
-	"math/bits"
 	"slices"
 	"strings"
 
@@ -1753,36 +1752,46 @@ func (s *Subjects) Union(o *Subjects) {
 }
 
 // StateSubjects are, per state bit, the nodes a fact about the bit
-// concerns.
-type StateSubjects [stateBits]Subjects
+// concerns: all are the bits every node is a subject of, and nodes the
+// bits of the nodes filed under each id, class and element.
+type StateSubjects struct {
+	all   State
+	nodes map[bucketKey]State
+}
 
 // add records the nodes filed under k for each bit of st.
 func (s *StateSubjects) add(st State, k bucketKey) {
-	for b := range s {
-		if st&(1<<b) != 0 {
-			s[b].add(k)
+	switch {
+	case st == 0:
+	case k.kind == bucketUniversal:
+		s.all |= st
+	default:
+		if s.nodes == nil {
+			s.nodes = make(map[bucketKey]State)
 		}
+		s.nodes[k] |= st
 	}
 }
 
 // Union adds o's subjects to s, bit by bit.
 func (s *StateSubjects) Union(o *StateSubjects) {
-	for b := range s {
-		s[b].Union(&o[b])
+	s.all |= o.all
+	for k, st := range o.nodes {
+		s.add(st, k)
 	}
 }
 
 // Of returns the bits of st whose subjects hold a node of element, id
 // and classes.
 func (s *StateSubjects) Of(st State, element, id string, classes []string) State {
-	var of State
-	for rest := st; rest != 0; rest &= rest - 1 {
-		bit := rest & -rest
-		if s[bits.TrailingZeros16(uint16(bit))].Has(element, id, classes) {
-			of |= bit
-		}
+	of := s.all | s.nodes[bucketKey{kind: bucketElement, name: element}]
+	if id != "" {
+		of |= s.nodes[bucketKey{kind: bucketID, name: id}]
 	}
-	return of
+	for _, c := range classes {
+		of |= s.nodes[bucketKey{kind: bucketClass, name: c}]
+	}
+	return st & of
 }
 
 // Empty reports whether no node is a subject.
