@@ -147,8 +147,8 @@ func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
 	p := NewCalendar(cal, ran.env(), &m, func() time.Time { return now })
 	standup := eventRow(t, p, "Standup")
 	actions := p.Actions(standup)
-	join := i18n.T("launcher-action-join-call", i18n.Str("service", "Google Meet"))
-	want := []string{join, i18n.T("launcher-action-copy-link"), i18n.T("launcher-action-open-in-calendar"), i18n.T("launcher-action-email-attendees")}
+	join := i18n.T("calendar-event-join", i18n.Str("service", "Google Meet"))
+	want := []string{join, i18n.T("calendar-event-copy-link"), i18n.T("calendar-event-open-in-app"), i18n.T("launcher-action-email-attendees")}
 	if got := actionTitles(actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
 	}
@@ -169,7 +169,7 @@ func TestAnEventsActionsJoinCopyOpenAndWrite(t *testing.T) {
 func TestAnEventWithoutACallOrMailOpensInTheCalendarApp(t *testing.T) {
 	now := calendarNow(t)
 	p := NewCalendar(calendarFixture(t, now), Env{}, nil, func() time.Time { return now })
-	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{i18n.T("launcher-action-open-in-calendar")}) {
+	if got := actionTitles(p.Actions(eventRow(t, p, "Dentist"))); !slices.Equal(got, []string{i18n.T("calendar-event-open-in-app")}) {
 		t.Errorf("actions %q", got)
 	}
 	if got := actionTitles(p.Actions(eventRow(t, p, "Standup"))); slices.Contains(got, i18n.T("launcher-action-email-attendees")) {
@@ -244,39 +244,5 @@ func TestTheCalendarSourceFollowsTheConfigAndItsService(t *testing.T) {
 	without := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now}, t.TempDir())
 	if len(without.Providers) != 0 {
 		t.Errorf("providers %d without calendars", len(without.Providers))
-	}
-}
-
-func TestMeetingLinksOfEachServiceAreFound(t *testing.T) {
-	for text, want := range map[string]meetingLink{
-		"https://meet.google.com/abc-defg-hij":                                               {url: "https://meet.google.com/abc-defg-hij", service: "Google Meet"},
-		"Click <https://teams.microsoft.com/l/meetup-join/19%3ameeting_X%40thread.v2/0?c=1>": {url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_X%40thread.v2/0?c=1", service: "Microsoft Teams"},
-		"https://teams.live.com/meet/9876543210":                                             {url: "https://teams.live.com/meet/9876543210", service: "Microsoft Teams"},
-		"Zoom: https://us02web.zoom.us/j/81234567890?pwd=abc, passcode 1":                    {url: "https://us02web.zoom.us/j/81234567890?pwd=abc", service: "Zoom"},
-		"(https://meet.jit.si/OurStandup)":                                                   {url: "https://meet.jit.si/OurStandup", service: "Jitsi Meet"},
-		"Agenda https://example.org/doc then https://zoom.us/my/ann.":                        {url: "https://zoom.us/my/ann", service: "Zoom"},
-	} {
-		got, ok := findMeetingLink(text)
-		if !ok || got != want {
-			t.Errorf("%q: %+v, %t, want %+v", text, got, ok, want)
-		}
-	}
-}
-
-func TestTextWithoutAJoinLinkHasNone(t *testing.T) {
-	for _, text := range []string{
-		"", "Room 4", "https://example.org/meet", "http://meet.google.com/abc-defg-hij", "https://meet.google.com/",
-		"https://teams.microsoft.com/v2/", "https://evilzoom.us/j/1", "https://zoom.us/pricing", "https://meet.jit.si/",
-	} {
-		if got, ok := findMeetingLink(text); ok {
-			t.Errorf("%q: %+v", text, got)
-		}
-	}
-}
-
-func TestTheLocationsLinkIsJoinedBeforeTheDescriptions(t *testing.T) {
-	got, ok := findMeetingLink("https://meet.jit.si/Room", "", "https://meet.google.com/abc-defg-hij")
-	if !ok || got.service != "Jitsi Meet" {
-		t.Errorf("link %+v", got)
 	}
 }

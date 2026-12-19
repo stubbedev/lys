@@ -1,4 +1,4 @@
-package search
+package calendar
 
 import (
 	"net/url"
@@ -39,9 +39,15 @@ func hostUnder(host, domain string) bool {
 	return host == domain || strings.HasSuffix(host, "."+domain)
 }
 
-// meetingLink is a join link and the service it joins.
-type meetingLink struct {
-	url, service string
+// MeetingLink is a join link and the service it joins.
+type MeetingLink struct {
+	URL, Service string
+}
+
+// MeetingLinkOf is o's join link: the first of a known service in its
+// location, its URL, then its description.
+func MeetingLinkOf(o Occurrence) (MeetingLink, bool) {
+	return findMeetingLink(o.Location, o.URL, o.Description)
 }
 
 // linkEnds are what ends a link written in prose: space, and the marks
@@ -50,7 +56,7 @@ const linkEnds = " \t\r\n<>\"'()[]"
 
 // findMeetingLink is the first join link of a known service in texts,
 // read in order: an event's location, its URL, its description.
-func findMeetingLink(texts ...string) (meetingLink, bool) {
+func findMeetingLink(texts ...string) (MeetingLink, bool) {
 	for _, text := range texts {
 		for rest := text; ; {
 			at := strings.Index(rest, "https://")
@@ -69,20 +75,20 @@ func findMeetingLink(texts ...string) (meetingLink, bool) {
 			}
 		}
 	}
-	return meetingLink{}, false
+	return MeetingLink{}, false
 }
 
 // meetingLinkOf is raw as a join link, when a known service's.
-func meetingLinkOf(raw string) (meetingLink, bool) {
+func meetingLinkOf(raw string) (MeetingLink, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" {
-		return meetingLink{}, false
+		return MeetingLink{}, false
 	}
 	host := strings.ToLower(u.Hostname())
 	for _, s := range meetingServices {
 		if s.joins(host, u.Path) {
-			return meetingLink{url: raw, service: s.name}, true
+			return MeetingLink{URL: raw, Service: s.name}, true
 		}
 	}
-	return meetingLink{}, false
+	return MeetingLink{}, false
 }

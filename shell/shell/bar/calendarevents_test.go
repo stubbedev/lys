@@ -20,17 +20,26 @@ import (
 )
 
 func icsEvent(uid, summary, start, end string) string {
-	return "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nSUMMARY:" + summary + "\r\nLOCATION:Room 2\r\nDTSTART:" + start + "\r\nDTEND:" + end + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	return icsEventAt(uid, summary, "Room 2", start, end)
+}
+
+func icsEventAt(uid, summary, location, start, end string) string {
+	return "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nSUMMARY:" + summary + "\r\nLOCATION:" + location + "\r\nDTSTART:" + start + "\r\nDTEND:" + end + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 }
 
 func calendarFixture(t *testing.T) (string, *calendar.Store) {
 	t.Helper()
-	dir := t.TempDir()
-	for name, body := range map[string]string{
+	return calendarOf(t, map[string]string{
 		"standup.ics": icsEvent("standup", "Standup", "20270310T090000", "20270310T091500"),
 		"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
 		"offsite.ics": icsEvent("offsite", "Offsite", "20270322", "20270324"),
-	} {
+	})
+}
+
+func calendarOf(t *testing.T, files map[string]string) (string, *calendar.Store) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -45,12 +54,16 @@ func calendarFixture(t *testing.T) (string, *calendar.Store) {
 
 func calendarViewWith(t *testing.T, store *calendar.Store) *calendarView {
 	t.Helper()
+	return openView(t, calendarContext(t, store), calendarDropdown).(*calendarView)
+}
+
+func calendarContext(t *testing.T, store *calendar.Store) ModuleContext {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Clock.Format = mustStrftimeFormat(t, "%H:%M")
 	ctx := newTestContext(t, cfg)
 	ctx.Calendar = store
-	v := openView(t, ctx, calendarDropdown).(*calendarView)
-	return v
+	return ctx
 }
 
 func TestCalendarDropdownMarksDaysAndListsTheAgenda(t *testing.T) {

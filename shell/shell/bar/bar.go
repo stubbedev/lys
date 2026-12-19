@@ -85,6 +85,7 @@ import (
 	wallpapershell "github.com/stubbedev/lys/shell/shell/wallpaper"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -355,6 +356,11 @@ type launches struct {
 	mime    *mime.Database
 }
 
+// openTarget opens target in its default app, raised with token.
+func (l launches) openTarget(target, token string) error {
+	return l.apps.Wait().Open(target, engine.AppContext(l.spawner, engine.FindTerminal("", os.Getenv), token))
+}
+
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, l launches) *shellStart {
 	shown := newBtShown()
 	s := &shellStart{
@@ -365,7 +371,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		ctx: ModuleContext{
 			Config: cfg, App: application, loop: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))), FileIcons: widgets.NewFileIcons(application.Invoke),
-			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, MIME: l.mime, btShown: shown,
+			Spawner: l.spawner, RunShell: l.spawner.Quiet, OpenTarget: l.openTarget, Apps: l.apps, MIME: l.mime, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
 		forecasts: weather.Public(),
@@ -733,6 +739,11 @@ func (s *shellStart) mount() {
 		if !errors.Is(err, clipboard.ErrNoDataControl) {
 			log.Printf("bar: clipboard history: %v", err)
 		}
+	}
+	clip := baseCtx.Clipboard
+	baseCtx.CopyText = func(text string) error {
+		_, err := putOnClipboard(application, clip, transfer.Text(text))
+		return err
 	}
 	// One inhibitor, held on a bar surface while the user's toggle or an
 	// app's portal hold asks for it.

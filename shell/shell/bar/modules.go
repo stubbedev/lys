@@ -108,6 +108,12 @@ type ModuleContext struct {
 	// RunShell runs a user's shell command line, detached and quiet
 	// (Spawner.Quiet; a test records it instead).
 	RunShell func(line string)
+	// OpenTarget hands a path or a URI to its default app, raised with
+	// token; a test records it instead.
+	OpenTarget func(target, token string) error
+	// CopyText copies text on the loop, through the clipboard history
+	// when the shell keeps one; a test records it instead.
+	CopyText func(text string) error
 	// Region is the session locale's units and clock, which settings
 	// left to follow the region take.
 	Region region.Prefs

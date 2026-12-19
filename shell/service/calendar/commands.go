@@ -1,0 +1,48 @@
+package calendar
+
+import "github.com/stubbedev/lys/desktop/i18n"
+
+// The icons an event, its call and its copied link show as.
+const (
+	EventIcon   = "ld-calendar-symbolic"
+	MeetingIcon = "ld-video-symbolic"
+	copyIcon    = "ld-copy-symbolic"
+)
+
+// Effect is what running a Command does with its target.
+type Effect int
+
+// The effects: OpenTarget hands the target, a link or the event's file,
+// to its default app; CopyTarget copies it.
+const (
+	OpenTarget Effect = iota
+	CopyTarget
+)
+
+// Command is one thing an event offers, in the launcher and the
+// calendar dropdown alike.
+type Command struct {
+	Label, Icon string
+	Effect      Effect
+	Target      string
+}
+
+// Commands are what o offers: Join and Copy Link when it has a call,
+// then Open in Calendar App.
+func Commands(o Occurrence) []Command {
+	open := OpenInApp(o)
+	link, ok := MeetingLinkOf(o)
+	if !ok {
+		return []Command{open}
+	}
+	return []Command{
+		{Label: i18n.T("calendar-event-join", i18n.Str("service", link.Service)), Icon: MeetingIcon, Effect: OpenTarget, Target: link.URL},
+		{Label: i18n.T("calendar-event-copy-link"), Icon: copyIcon, Effect: CopyTarget, Target: link.URL},
+		open,
+	}
+}
+
+// OpenInApp opens o's file in the calendar app.
+func OpenInApp(o Occurrence) Command {
+	return Command{Label: i18n.T("calendar-event-open-in-app"), Icon: EventIcon, Effect: OpenTarget, Target: o.Path}
+}

@@ -19,7 +19,4 @@ launcher-calendar-fact-call = Llamada
 launcher-calendar-fact-attendees = Asistentes
 launcher-calendar-event-gone = «{ $event }» ya no está en su calendario
 launcher-action-show-agenda = Mostrar agenda
-launcher-action-join-call = Unirse en { $service }
-launcher-action-copy-link = Copiar enlace
-launcher-action-open-in-calendar = Abrir en la aplicación de calendario
 launcher-action-email-attendees = Escribir a los asistentes

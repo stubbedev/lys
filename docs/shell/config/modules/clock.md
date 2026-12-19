@@ -30,7 +30,7 @@ bar:
 | `label-show` | bool | `true` | Display text label. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
 | `calendar-weekday-start` | [`WeekStart`](/shell/config/types#week-start) | `"auto"` | First day of the week in the calendar dropdown. |
-| `calendars` | array of [`CalendarSource`](/shell/config/types#calendar-source) | `[]` | vdir calendars whose events the calendar dropdown shows: directories of .ics files, one per event, as vdirsyncer and khal keep them (`~/` is the home directory). Edits show without a restart; syncing stays with vdirsyncer, the shell never goes online for them. The bar label shows the next event through a `{{ next_event }}` placeholder in `format`, and event reminders (VALARM) become notifications. |
+| `calendars` | array of [`CalendarSource`](/shell/config/types#calendar-source) | `[]` | vdir calendars whose events the calendar dropdown shows: directories of .ics files, one per event, as vdirsyncer and khal keep them (`~/` is the home directory). Edits show without a restart; syncing stays with vdirsyncer, the shell never goes online for them. Clicking an event in the dropdown's agenda opens its `.ics` file in the calendar app; its context menu (right click, Menu or Shift+F10) offers **Join** and **Copy Link** when it has a call link, as the launcher's [Calendar](/shell/guide/launcher#calendar) source finds one, and **Open in Calendar App**. The bar label shows the next event through a `{{ next_event }}` placeholder in `format`, and event reminders (VALARM) become notifications. |
 
 ::: details More about `format`
 

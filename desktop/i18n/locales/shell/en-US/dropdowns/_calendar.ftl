@@ -3,6 +3,8 @@
 dropdown-calendar-title = Calendar
 dropdown-calendar-all-day = All day
 dropdown-calendar-no-events = No events
+dropdown-calendar-open-failed = The event could not be opened
+dropdown-calendar-copy-failed = The link could not be copied
 
 ## Clock Display
 

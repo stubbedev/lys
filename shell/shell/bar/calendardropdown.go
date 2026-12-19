@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/calendar"
+	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -104,6 +105,7 @@ type calendarView struct {
 	today widget.Date
 
 	*openFollow
+	popoverHook
 }
 
 func calendarDropdown(ctx ModuleContext) widget.Widget {
@@ -118,7 +120,7 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	content.Append(v.calendar(), false)
 	v.agendaRule = widget.NewSeparator(widget.Horizontal)
-	v.agenda = newCalendarAgenda(font, px)
+	v.agenda = newCalendarAgenda(font, px, v.run)
 	content.Append(v.agendaRule, false)
 	content.Append(v.agenda, false)
 	v.Append(content, false)
@@ -308,3 +310,24 @@ func (v *calendarView) showAgenda() {
 }
 
 func (v *calendarView) dayDetail(d widget.Date) string { return dayDetail(v.day(d)) }
+
+// run runs an event's command: a copy at once, an open off the loop
+// with a token from the press, the dropdown closed; each toasts why it
+// failed.
+func (v *calendarView) run(c calendar.Command) {
+	switch c.Effect {
+	case calendar.CopyTarget:
+		if err := v.ctx.CopyText(c.Target); err != nil {
+			toastFailure(v.ctx.Toast, "calendar", i18n.T("dropdown-calendar-copy-failed"), err)
+		}
+	case calendar.OpenTarget:
+		v.popdown()
+		notifyui.WithActivationToken(notifyui.Minter(v.ctx.App), func(token string) {
+			mountOffLoop(v.ctx, func() {
+				if err := v.ctx.OpenTarget(c.Target, token); err != nil {
+					returnToLoop(v.ctx, func() { toastFailure(v.ctx.Toast, "calendar", i18n.T("dropdown-calendar-open-failed"), err) })
+				}
+			})
+		})
+	}
+}

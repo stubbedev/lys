@@ -19,7 +19,4 @@ launcher-calendar-fact-call = Call
 launcher-calendar-fact-attendees = Attendees
 launcher-calendar-event-gone = “{ $event }” is no longer in its calendar
 launcher-action-show-agenda = Show Agenda
-launcher-action-join-call = Join on { $service }
-launcher-action-copy-link = Copy Link
-launcher-action-open-in-calendar = Open in Calendar App
 launcher-action-email-attendees = Email Attendees

@@ -1,6 +1,8 @@
 dropdown-calendar-title = Agenda
 dropdown-calendar-all-day = Hele dag
 dropdown-calendar-no-events = Geen afspraken
+dropdown-calendar-open-failed = De afspraak kon niet worden geopend
+dropdown-calendar-copy-failed = De link kon niet worden gekopieerd
 
 cal-day-sunday = zondag
 cal-day-monday = maandag

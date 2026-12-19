@@ -36,7 +36,7 @@ func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk ti
 	store.RunReminders(func(r calendar.Reminder) {
 		desktopnotify.Notify(desktopnotify.Notice{
 			AppName: i18n.T("dropdown-calendar-title"), Summary: r.Summary,
-			Body: reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), Icon: "ld-calendar-symbolic",
+			Body: reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), Icon: calendar.EventIcon,
 		})
 	})
 	changes, stop := clk.Changes()
@@ -118,14 +118,17 @@ func clockLabel(cfg config.ClockConfig, store *calendar.Store, now time.Time, na
 	})
 }
 
+// calendarAgenda lists a day's events; each opens in the calendar app
+// and offers its calendar.Commands in a context menu, run through run.
 type calendarAgenda struct {
 	*widget.Box
 	font render.Font
 	px   float64
+	run  func(calendar.Command)
 }
 
-func newCalendarAgenda(font render.Font, px float64) *calendarAgenda {
-	a := &calendarAgenda{Box: widget.NewBox(widget.Column, widget.Current().Spacing, 0), font: font, px: px}
+func newCalendarAgenda(font render.Font, px float64, run func(calendar.Command)) *calendarAgenda {
+	a := &calendarAgenda{Box: widget.NewBox(widget.Column, widget.Current().Spacing, 0), font: font, px: px, run: run}
 	a.AddClass("cal-agenda")
 	return a
 }
@@ -162,8 +165,18 @@ func (a *calendarAgenda) show(events []calendar.Occurrence, clock clockTimes, na
 		}
 		row.Append(stripe, false)
 		row.Append(text, true)
-		a.Append(row, false)
+		a.Append(a.eventRow(o, row), false)
 	}
+}
+
+func (a *calendarAgenda) eventRow(o calendar.Occurrence, row *widget.Box) widget.Widget {
+	commands := calendar.Commands(o)
+	items := make([]widget.MenuItem, len(commands))
+	for i, c := range commands {
+		items[i] = widget.MenuItem{Label: c.Label, OnClick: func() { a.run(c) }}
+	}
+	open := calendar.OpenInApp(o)
+	return widget.NewContextMenu(a.font, dropdownButton(row, func() { a.run(open) }, "cal-event-button", css.Ghost), items...)
 }
 
 func dayDetail(events []calendar.Occurrence) string {

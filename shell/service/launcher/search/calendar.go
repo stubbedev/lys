@@ -31,15 +31,9 @@ const (
 	meetingGrace = 5 * time.Minute
 )
 
-// The calendar's icons.
-const (
-	calendarIconName = "ld-calendar-symbolic"
-	meetingIconName  = "ld-video-symbolic"
-)
-
 var (
-	iconCalendar launcher.Icon = launcher.IconName(calendarIconName)
-	iconMeeting  launcher.Icon = launcher.IconName(meetingIconName)
+	iconCalendar launcher.Icon = launcher.IconName(calendar.EventIcon)
+	iconMeeting  launcher.Icon = launcher.IconName(calendar.MeetingIcon)
 )
 
 // CalendarSource offers the calendars' events from two typed letters,
@@ -71,7 +65,7 @@ func (*CalendarSource) Immediate() {}
 // when it has one, and whether it is a call about to start.
 type calendarEvent struct {
 	calendar.Occurrence
-	link      meetingLink
+	link      calendar.MeetingLink
 	hasLink   bool
 	suggested bool
 }
@@ -117,7 +111,7 @@ func agendaEntry(events []Entry) Entry {
 // eventEntry is o's row as of now.
 func (c *CalendarSource) eventEntry(o calendar.Occurrence, now time.Time) Entry {
 	ev := calendarEvent{Occurrence: o}
-	ev.link, ev.hasLink = findMeetingLink(o.Location, o.URL, o.Description)
+	ev.link, ev.hasLink = calendar.MeetingLinkOf(o)
 	ev.suggested = ev.hasLink && !o.AllDay && !now.Before(o.Start.Add(-meetingLead)) && now.Before(o.Start.Add(meetingGrace))
 	when := eventWhen(o, now)
 	parts := []string{when}
@@ -191,7 +185,7 @@ func eventPreview(ev calendarEvent, when string) launcher.Preview {
 	add("launcher-calendar-fact-calendar", ev.Calendar)
 	add("launcher-calendar-fact-location", ev.Location)
 	if ev.hasLink {
-		add("launcher-calendar-fact-call", ev.link.service)
+		add("launcher-calendar-fact-call", ev.link.Service)
 	}
 	if len(ev.Attendees) > 0 {
 		names := make([]string, len(ev.Attendees))
@@ -228,7 +222,7 @@ func (c *CalendarSource) Actions(e Entry) []Action {
 // showAgenda lists the agenda's events in a level of their own.
 func (c *CalendarSource) showAgenda(a agenda) Action {
 	title := i18n.T("launcher-calendar-agenda")
-	return Action{Title: i18n.T("launcher-action-show-agenda"), Icon: calendarIconName, Run: func(context.Context) Outcome {
+	return Action{Title: i18n.T("launcher-action-show-agenda"), Icon: calendar.EventIcon, Run: func(context.Context) Outcome {
 		if len(a.events) == 0 {
 			return Stay{Message: i18n.T("launcher-calendar-agenda-empty")}
 		}
@@ -251,19 +245,13 @@ func (l *agendaLevel) Load(_ context.Context, publish func([]Entry)) { publish(l
 
 func (l *agendaLevel) Actions(e Entry) []Action { return l.c.Actions(e) }
 
+// eventActions are ev's calendar.Commands, then Email Attendees.
 func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
-	var out []Action
-	if ev.hasLink {
-		join := i18n.T("launcher-action-join-call", i18n.Str("service", ev.link.service))
-		out = append(out,
-			held(ev, Action{Title: join, Icon: meetingIconName, Run: func(context.Context) Outcome { return c.env.open(join, ev.link.url) }}),
-			held(ev, copyAction(i18n.T("launcher-action-copy-link"), ev.link.url)),
-		)
+	commands := calendar.Commands(ev.Occurrence)
+	out := make([]Action, 0, len(commands)+1)
+	for _, cmd := range commands {
+		out = append(out, held(ev, c.commandAction(cmd)))
 	}
-	openApp := i18n.T("launcher-action-open-in-calendar")
-	out = append(out, held(ev, Action{Title: openApp, Icon: calendarIconName, Run: func(context.Context) Outcome {
-		return c.env.open(openApp, ev.Path)
-	}}))
 	if c.mail != nil && len(ev.Attendees) > 0 {
 		to := make([]string, len(ev.Attendees))
 		for i, a := range ev.Attendees {
@@ -272,6 +260,19 @@ func (c *CalendarSource) eventActions(ev calendarEvent) []Action {
 		out = append(out, held(ev, composeAction(*c.mail, i18n.T("launcher-action-email-attendees"), to, nil)))
 	}
 	return out
+}
+
+// commandAction runs cmd: an open through the environment, a copy as
+// the session's outcome.
+func (c *CalendarSource) commandAction(cmd calendar.Command) Action {
+	a := Action{Title: cmd.Label, Icon: cmd.Icon}
+	switch cmd.Effect {
+	case calendar.OpenTarget:
+		a.Run = func(context.Context) Outcome { return c.env.open(cmd.Label, cmd.Target) }
+	case calendar.CopyTarget:
+		a.Run = func(context.Context) Outcome { return Copy{Text: cmd.Target} }
+	}
+	return a
 }
 
 // held is a, run only while ev's file is still in its calendar: an event

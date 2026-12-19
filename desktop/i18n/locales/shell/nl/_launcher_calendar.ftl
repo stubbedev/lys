@@ -19,7 +19,4 @@ launcher-calendar-fact-call = Gesprek
 launcher-calendar-fact-attendees = Deelnemers
 launcher-calendar-event-gone = ‘{ $event }’ staat niet meer in de agenda
 launcher-action-show-agenda = Agenda tonen
-launcher-action-join-call = Deelnemen via { $service }
-launcher-action-copy-link = Link kopiëren
-launcher-action-open-in-calendar = Openen in de agenda-app
 launcher-action-email-attendees = Deelnemers mailen

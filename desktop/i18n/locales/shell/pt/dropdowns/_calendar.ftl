@@ -1,6 +1,8 @@
 dropdown-calendar-title = Calendário
 dropdown-calendar-all-day = Todo o dia
 dropdown-calendar-no-events = Sem eventos
+dropdown-calendar-open-failed = Não foi possível abrir o evento
+dropdown-calendar-copy-failed = Não foi possível copiar a ligação
 
 cal-day-sunday = domingo
 cal-day-monday = segunda-feira
