@@ -55,11 +55,12 @@ type DmabufSession struct {
 // (SharedFill).
 //
 // A window takes one session at a time: while the session is open,
-// CaptureToplevel and another OpenDmabufSession on the same window and
-// Client fail with ErrToplevelBusy, as wlroots compositors (sway) would
-// copy the joining session's first frame only once the window's content
-// next changes. A session on the window from another Client or process
-// cannot be detected here and has that wait.
+// another OpenDmabufSession on it in this process fails with
+// ErrSourceClaimed and CaptureToplevel on the same window and Client with
+// ErrToplevelBusy, as wlroots compositors (sway) would copy the joining
+// session's first frame only once the window's content next changes. A
+// session on the window from another process cannot be detected here and
+// has that wait.
 func (c *Client) OpenDmabufSession(src Source, cursor CursorMode) (*DmabufSession, error) {
 	key := src.claimKey(c.socket)
 	c.mu.Lock()

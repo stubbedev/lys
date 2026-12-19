@@ -214,9 +214,10 @@ func TestHeadlessToplevelDmabufSession(t *testing.T) {
 
 	t.Run("Close wakes a capture of a static window", func(t *testing.T) {
 		other := captureClient(t)
-		parked, _ := openDmabufSession(t, other, findToplevel(t, other, appID))
-		buf := allocate(t, other, formats)
-		if err := captureRepainting(t, parked, buf.imported, win); err != nil {
+		still, target := showWindow(t, other, appID+".still", 320, 200)
+		parked, stillFormats := openSettledSession(t, other, target, still)
+		buf := allocate(t, other, stillFormats)
+		if err := captureRepainting(t, parked, buf.imported, still); err != nil {
 			t.Fatalf("first frame: %v", err)
 		}
 		err := awaitCapture(t, parked, buf.imported, func(<-chan struct{}) {
@@ -297,11 +298,11 @@ func TestHeadlessToplevelDmabufSession(t *testing.T) {
 }
 
 // TestHeadlessToplevelSessionOverlap pins that a window takes one
-// capture session at a time on a Client (#45): while a DmabufSession
-// is open on a static window, CaptureToplevel and a second session on
-// it fail at once with ErrToplevelBusy instead of waiting for a change
-// of the window that never comes, and the window captures again once
-// the session closed.
+// capture session at a time (#45, #804): while a DmabufSession is open
+// on a static window, CaptureToplevel on its Client fails at once with
+// ErrToplevelBusy and a second session on it with ErrSourceClaimed,
+// instead of waiting for a change of the window that never comes, and
+// the window captures again once the session closed.
 func TestHeadlessToplevelSessionOverlap(t *testing.T) {
 	wltest.Require(t)
 	c := captureClient(t)
@@ -316,8 +317,8 @@ func TestHeadlessToplevelSessionOverlap(t *testing.T) {
 			t.Fatalf("CaptureToplevel %d during the session = %v, want ErrToplevelBusy", i+1, err)
 		}
 	}
-	if _, err := c.OpenDmabufSession(target, capture.CursorHidden); !errors.Is(err, capture.ErrToplevelBusy) {
-		t.Fatalf("a second session on the window = %v, want ErrToplevelBusy", err)
+	if _, err := c.OpenDmabufSession(target, capture.CursorHidden); !errors.Is(err, capture.ErrSourceClaimed) {
+		t.Fatalf("a second session on the window = %v, want ErrSourceClaimed", err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
