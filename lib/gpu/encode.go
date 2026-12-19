@@ -138,6 +138,12 @@ type Packet struct {
 // the frame before still encodes.
 const encodeSlots = 2
 
+// streamInitQP is the initial quantiser every stream's picture
+// parameter set states, pic_init_qp_minus26 0, which each slice's QP
+// is a delta from. radeonsi's VCN firmware writes slice_qp_delta
+// against 26 whatever the parameter sets it is handed say.
+const streamInitQP = 26
+
 // evenUp rounds n up to even: 4:2:0 crops in pairs of pixels, so an odd
 // size shows its last row or column twice.
 func evenUp(n int) int { return n + n&1 }

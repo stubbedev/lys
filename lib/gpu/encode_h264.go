@@ -60,14 +60,15 @@ func h264Level(mbs, fps int, limit vk.StdVideoH264LevelIdc) (vk.StdVideoH264Leve
 // frames only, one reference picture, picture order count type 2
 // (output order is decode order), cropped back to the even size
 // around the frame, the entropy coder and 8x8 transform as given, and
-// initQP the pictures' initial quantiser. Both backends build from it.
-func h264Header(cfg EncoderConfig, coded [2]int, profile vk.StdVideoH264ProfileIdc, level vk.StdVideoH264LevelIdc, cabac, transform8x8 bool, initQP int) nal.H264 {
+// streamInitQP the pictures' initial quantiser. Both backends build
+// from it.
+func h264Header(cfg EncoderConfig, coded [2]int, profile vk.StdVideoH264ProfileIdc, level vk.StdVideoH264LevelIdc, cabac, transform8x8 bool) nal.H264 {
 	return nal.H264{
 		ProfileIdc: intconv.Must[uint8](profile), LevelIdc: intconv.Must[uint8](h264Levels[level].idc),
 		WidthMbs: coded[0] / 16, HeightMbs: coded[1] / 16,
 		CropRight: (coded[0] - evenUp(cfg.Width)) / 2, CropBottom: (coded[1] - evenUp(cfg.Height)) / 2,
 		Log2MaxFrameNum: log2MaxFrameNum(cfg.KeyInterval), MaxNumRefFrames: 1,
-		CABAC: cabac, Transform8x8: transform8x8 && profile == vk.StdVideoH264ProfileIdcHigh, InitQP: initQP,
+		CABAC: cabac, Transform8x8: transform8x8 && profile == vk.StdVideoH264ProfileIdcHigh, InitQP: streamInitQP,
 	}
 }
 
@@ -221,7 +222,7 @@ func (c *h264Codec) parameters(cfg EncoderConfig, coded [2]int) (create, get uns
 	syntax := c.capsInfo.StdSyntaxFlags
 	c.header = h264Header(cfg, coded, c.profileInfo.StdProfileIdc, level,
 		syntax&vk.VideoEncodeH264StdFlagsKHR(vk.VideoEncodeH264StdEntropyCodingModeFlagSetBitKhr) != 0,
-		syntax&vk.VideoEncodeH264StdFlagsKHR(vk.VideoEncodeH264StdTransform8x8ModeFlagSetBitKhr) != 0, 26)
+		syntax&vk.VideoEncodeH264StdFlagsKHR(vk.VideoEncodeH264StdTransform8x8ModeFlagSetBitKhr) != 0)
 	c.params = newH264Params(c.header, level)
 	c.add = vk.VideoEncodeH264SessionParametersAddInfoKHR{
 		SType:       vk.StructureTypeVideoEncodeH264SessionParametersAddInfoKhr,

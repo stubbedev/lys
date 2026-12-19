@@ -11,9 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/internal/va"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -250,62 +247,6 @@ func vaEncodedCodecs(t *testing.T, d *Device) []Codec {
 	return codecs
 }
 
-type cpuBuffer struct {
-	buf *Buffer
-	fd  int
-	pix []byte
-}
-
-func newCPUBuffer(t *testing.T, d *Device, w, h int) *cpuBuffer {
-	t.Helper()
-	mods, err := d.ExportModifiers(fourcc.XRGB8888)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(mods, fourcc.Linear) {
-		t.Skipf("%s exports no linear XRGB8888 buffer for the CPU to write", d.Name())
-	}
-	buf, err := d.NewBuffer(w, h, fourcc.XRGB8888, []fourcc.Modifier{fourcc.Linear})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(buf.Close)
-	plane := buf.Dmabuf().Planes[0]
-	pix, err := unix.Mmap(plane.FD, 0, int(plane.Offset)+int(plane.Stride)*h, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
-	if err != nil {
-		t.Fatalf("map the %dx%d linear buffer: %v", w, h, err)
-	}
-	t.Cleanup(func() {
-		if err := unix.Munmap(pix); err != nil {
-			t.Errorf("unmap the %dx%d linear buffer: %v", w, h, err)
-		}
-	})
-	return &cpuBuffer{buf: buf, fd: plane.FD, pix: pix}
-}
-
-func (b *cpuBuffer) put(img *image.RGBA) {
-	plane := b.buf.Dmabuf().Planes[0]
-	r := img.Rect
-	for y := range r.Dy() {
-		row := b.pix[int(plane.Offset)+y*int(plane.Stride):]
-		for x := range r.Dx() {
-			p := img.Pix[y*img.Stride+x*4:]
-			row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = p[2], p[1], p[0], 0xff
-		}
-	}
-}
-
-func (b *cpuBuffer) write(t *testing.T, img *image.RGBA) {
-	t.Helper()
-	if err := dmabuf.BeginCPUWrite(b.fd); err != nil {
-		t.Fatal(err)
-	}
-	b.put(img)
-	if err := dmabuf.EndCPUWrite(b.fd); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestVAEncodeLeavesItsSourceFreeToRefill(t *testing.T) {
 	d := exportingDevice(t)
 	ffmpeg, err := exec.LookPath("ffmpeg")
@@ -433,5 +374,104 @@ func TestVACloseWaitsForThePictureInFlight(t *testing.T) {
 				t.Errorf("the picture the Close gave up on does not finish within %v on the display it left open: %v", limit, err)
 			}
 		})
+	}
+}
+
+// radeonsiSliceQPBase is the initial QP radeonsi's VCN firmware writes
+// every slice_qp_delta against, whatever picture parameter set it is
+// handed.
+const radeonsiSliceQPBase = 26
+
+// At every QP a VA encoder codes a slice at, the picture parameter set
+// it hands the driver states the initial QP that a driver writing its
+// own slice_qp_delta against 26 (radeonsi) codes against, so the slice
+// decodes at the QP asked for, and the picture and slice parameters
+// name the same QP.
+func TestVASliceQPDecodesAsAsked(t *testing.T) {
+	t.Parallel()
+	cfg := EncoderConfig{Width: 640, Height: 360, FrameRate: 30, KeyInterval: 15}
+	for _, codec := range []Codec{H264, H265} {
+		for qp := range 52 {
+			cfg.Codec, cfg.QP = codec, qp
+			var initQP, picInitQP, sliceDelta int
+			//exhaustive:enforce
+			switch codec {
+			case H264:
+				c, err := newH264VA(cfg, [2]int{640, 368}, vaProfile{stdProfile: vk.StdVideoH264ProfileIdcHigh}, qp, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var read h264Codec
+				if err := read.adopt(c.parameterSets()); err != nil {
+					t.Fatal(err)
+				}
+				c.params(1, 0, 0, 1, 0)
+				initQP, picInitQP, sliceDelta = read.header.InitQP, int(c.pic.PicInitQp), int(c.slice.SliceQpDelta)
+			case H265:
+				c, err := newHEVCVA(cfg, [2]int{640, 368}, vaHEVCBlocks(va.AttribNotSupported), vaProfile{}, true, qp, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var read h265Codec
+				if err := read.adopt(c.parameterSets()); err != nil {
+					t.Fatal(err)
+				}
+				c.params(1, 0, 0, 1, 0)
+				initQP, picInitQP, sliceDelta = read.header.InitQP, int(c.pic.PicInitQp), int(c.slice.SliceQpDelta)
+			}
+			if got := initQP + qp - radeonsiSliceQPBase; got != qp {
+				t.Errorf("%s at QP %d: the PPS states initial QP %d, so a slice_qp_delta against %d decodes at QP %d", codec, qp, initQP, radeonsiSliceQPBase, got)
+			}
+			if picInitQP != initQP || picInitQP+sliceDelta != qp {
+				t.Errorf("%s at QP %d: picture parameters say initial QP %d and the slice a delta of %d from it, the PPS %d", codec, qp, picInitQP, sliceDelta, initQP)
+			}
+		}
+	}
+}
+
+// The coded size is the frame's in whole units of the codec's block and
+// of the alignment the driver codes pictures in, which radeonsi's VCN
+// pads H.265 to (16 rows), and at least the driver's smallest picture.
+func TestVACodedSizeKeepsTheDriversAlignment(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name       string
+		w, h, unit int
+		lim        va.SurfaceLimits
+		want       [2]int
+	}{
+		{"8x8 blocks, no alignment", 640, 360, 8, va.SurfaceLimits{Align: [2]int{1, 1}}, [2]int{640, 360}},
+		{"8x8 blocks, 64x16 alignment", 640, 360, 8, va.SurfaceLimits{Align: [2]int{64, 16}}, [2]int{640, 368}},
+		{"macroblocks finer than the alignment", 1366, 768, 16, va.SurfaceLimits{Align: [2]int{32, 1}}, [2]int{1376, 768}},
+		{"odd size", 333, 201, 8, va.SurfaceLimits{Align: [2]int{1, 1}}, [2]int{336, 208}},
+		{"under the smallest picture", 100, 50, 8, va.SurfaceLimits{Min: [2]int{128, 128}, Align: [2]int{16, 16}}, [2]int{128, 128}},
+	} {
+		if got := vaCodedSize(EncoderConfig{Width: c.w, Height: c.h}, c.unit, c.lim); got != c.want {
+			t.Errorf("%s: %dx%d codes at %v, want %v", c.name, c.w, c.h, got, c.want)
+		}
+	}
+}
+
+// The transform tree reaches from the coding tree down to the smallest
+// transform, as deep as a driver allows where it states a bound; a
+// driver that leaves both bounds 0 (radeonsi, whose VCN codes the full
+// tree) states none.
+func TestVAHEVCBlocksTransformDepth(t *testing.T) {
+	t.Parallel()
+	sizes := va.HEVCBlockLog2MaxCodingTreeBlockSizeMinus3.Put(3) | va.HEVCBlockLog2MaxLumaTransformBlockSizeMinus2.Put(3)
+	for _, c := range []struct {
+		name         string
+		inter, intra uint32
+		want         int
+	}{
+		{"no bound stated", 0, 0, 4},
+		{"bounded at 2 and 3", 2, 3, 2},
+		{"bounded at 3", 3, 3, 3},
+	} {
+		attr := sizes | va.HEVCBlockMaxMaxTransformHierarchyDepthInter.Put(c.inter) | va.HEVCBlockMaxMaxTransformHierarchyDepthIntra.Put(c.intra)
+		b := vaHEVCBlocks(attr)
+		if b.ctb != 6 || b.minTB != 2 || b.depth != c.want {
+			t.Errorf("%s: blocks %+v, want a 64x64 coding tree, 4x4 transforms and a tree %d deep", c.name, b, c.want)
+		}
 	}
 }

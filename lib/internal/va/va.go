@@ -339,31 +339,41 @@ func (d *Display) ImportSurface(desc *DRMPRIMESurfaceDescriptor) (uint32, error)
 	return d.id, err
 }
 
-// SurfaceSizes are the smallest and largest surfaces config takes,
-// zero where the driver does not say.
-func (d *Display) SurfaceSizes(config uint32) (minW, minH, maxW, maxH int, err error) {
+// SurfaceLimits are the surfaces a configuration takes: the smallest
+// and largest width and height, zero where the driver does not say, and
+// the multiples each is coded in, one where it does not say.
+type SurfaceLimits struct {
+	Min, Max, Align [2]int
+}
+
+// SurfaceLimits are the surfaces config takes.
+func (d *Display) SurfaceLimits(config uint32) (SurfaceLimits, error) {
 	var n uint32
 	if err := check("vaQuerySurfaceAttributes", status(d.call4(lib.querySurfAttribs, d.dpy, uintptr(config), 0, uintptr(unsafe.Pointer(&n))))); err != nil {
-		return 0, 0, 0, 0, err
+		return SurfaceLimits{}, err
 	}
 	attribs := make([]SurfaceAttrib, max(n, 1))
 	if err := check("vaQuerySurfaceAttributes", status(d.call4(lib.querySurfAttribs, d.dpy, uintptr(config), uintptr(unsafe.Pointer(&attribs[0])), uintptr(unsafe.Pointer(&n))))); err != nil {
-		return 0, 0, 0, 0, err
+		return SurfaceLimits{}, err
 	}
+	l := SurfaceLimits{Align: [2]int{1, 1}}
 	for _, a := range attribs[:n] {
-		v := int(a.Value.integer())
+		v := a.Value.integer()
 		switch a.Type {
 		case SurfaceAttribMinWidth:
-			minW = v
+			l.Min[0] = int(v)
 		case SurfaceAttribMinHeight:
-			minH = v
+			l.Min[1] = int(v)
 		case SurfaceAttribMaxWidth:
-			maxW = v
+			l.Max[0] = int(v)
 		case SurfaceAttribMaxHeight:
-			maxH = v
+			l.Max[1] = int(v)
+		case SurfaceAttribAlignmentSize:
+			u := intconv.Uint32Bits(v)
+			l.Align = [2]int{1 << SurfaceAlignmentLog2Width.Get(u), 1 << SurfaceAlignmentLog2Height.Get(u)}
 		}
 	}
-	return minW, minH, maxW, maxH, nil
+	return l, nil
 }
 
 // ExportSurface describes a surface as a PRIME 2 dmabuf, composed in

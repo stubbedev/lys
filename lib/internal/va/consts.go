@@ -44,6 +44,7 @@ const (
 	SurfaceAttribMaxHeight                int32  = 5
 	SurfaceAttribMemoryType               int32  = 6
 	SurfaceAttribExternalBufferDescriptor int32  = 7
+	SurfaceAttribAlignmentSize            int32  = 10
 	SurfaceAttribMemTypeDRMPrime2         uint32 = 1073741824
 	SurfaceAttribSettable                 uint32 = 2
 	ExportSurfaceReadOnly                 uint32 = 1
@@ -74,6 +75,8 @@ func (b Bits) Get(u uint32) uint32 { return u >> b.shift & (1<<b.width - 1) }
 // The union bitfields encoding sets, as libva 2.24's headers place
 // them.
 var (
+	SurfaceAlignmentLog2Width                       = Bits{0, 4}
+	SurfaceAlignmentLog2Height                      = Bits{4, 4}
 	H264SeqChromaFormatIdc                          = Bits{0, 2}
 	H264SeqFrameMbsOnlyFlag                         = Bits{2, 1}
 	H264SeqMbAdaptiveFrameFieldFlag                 = Bits{3, 1}

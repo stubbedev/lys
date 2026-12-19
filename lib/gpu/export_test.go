@@ -3,10 +3,13 @@ package gpu
 import (
 	"errors"
 	"fmt"
+	"image"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
 )
 
@@ -91,5 +94,84 @@ func TestExportedPlanesCloseOnExec(t *testing.T) {
 	}
 	if exported == 0 {
 		t.Skipf("%s exports no NV12 pictures", d.Name())
+	}
+}
+
+// cpuBuffer is a linear XRGB8888 Buffer mapped for the CPU to write.
+type cpuBuffer struct {
+	buf *Buffer
+	fd  int
+	pix []byte
+}
+
+func newCPUBuffer(t *testing.T, d *Device, w, h int) *cpuBuffer {
+	t.Helper()
+	mods, err := d.ExportModifiers(fourcc.XRGB8888)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(mods, fourcc.Linear) {
+		t.Skipf("%s exports no linear XRGB8888 buffer for the CPU to write", d.Name())
+	}
+	buf, err := d.NewBuffer(w, h, fourcc.XRGB8888, []fourcc.Modifier{fourcc.Linear})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(buf.Close)
+	plane := buf.Dmabuf().Planes[0]
+	pix, err := unix.Mmap(plane.FD, 0, int(plane.Offset)+int(plane.Stride)*h, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	if err != nil {
+		t.Fatalf("map the %dx%d linear buffer: %v", w, h, err)
+	}
+	t.Cleanup(func() {
+		if err := unix.Munmap(pix); err != nil {
+			t.Errorf("unmap the %dx%d linear buffer: %v", w, h, err)
+		}
+	})
+	return &cpuBuffer{buf: buf, fd: plane.FD, pix: pix}
+}
+
+func (b *cpuBuffer) put(img *image.RGBA) {
+	plane := b.buf.Dmabuf().Planes[0]
+	r := img.Rect
+	for y := range r.Dy() {
+		row := b.pix[int(plane.Offset)+y*int(plane.Stride):]
+		for x := range r.Dx() {
+			p := img.Pix[y*img.Stride+x*4:]
+			row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = p[2], p[1], p[0], 0xff
+		}
+	}
+}
+
+func (b *cpuBuffer) write(t *testing.T, img *image.RGBA) {
+	t.Helper()
+	if err := dmabuf.BeginCPUWrite(b.fd); err != nil {
+		t.Fatal(err)
+	}
+	b.put(img)
+	if err := dmabuf.EndCPUWrite(b.fd); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A linear Buffer maps for the CPU, as a consumer that reads or writes
+// a linear dmabuf through mmap maps it, and what the CPU writes there
+// is what the device reads back.
+func TestLinearBuffersMapForTheCPU(t *testing.T) {
+	d := exportingDevice(t)
+	const w, h = 64, 48
+	cpu := newCPUBuffer(t, d, w, h)
+	want := encodeFrame(w, h, 3)
+	cpu.write(t, want)
+	got, err := cpu.buf.ReadPixels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := range h {
+		for x := range w {
+			if g, s := got.RGBAAt(x, y), want.RGBAAt(x, y); g != s {
+				t.Fatalf("pixel (%d, %d) reads back as %v, the CPU wrote %v", x, y, g, s)
+			}
+		}
 	}
 }

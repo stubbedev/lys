@@ -88,14 +88,15 @@ func newH265Blocks(ctbs vk.VideoEncodeH265CtbSizeFlagsKHR, tbs vk.VideoEncodeH26
 // range, one temporal layer, one reference picture named by a single
 // short-term reference set (the picture before), cropped back to the
 // even size around the frame, in blocks, with the tools as given and
-// initQP the pictures' initial quantiser. Both backends build from it.
-func h265Header(cfg EncoderConfig, coded [2]int, level vk.StdVideoH265LevelIdc, blocks h265Blocks, amp, sao, temporalMVP, cuQPDelta bool, initQP int) nal.HEVC {
+// streamInitQP the pictures' initial quantiser. Both backends build
+// from it.
+func h265Header(cfg EncoderConfig, coded [2]int, level vk.StdVideoH265LevelIdc, blocks h265Blocks, amp, sao, temporalMVP, cuQPDelta bool) nal.HEVC {
 	return nal.HEVC{
 		LevelIdc: intconv.Must[uint8](h265Levels[level].idc), Width: coded[0], Height: coded[1],
 		ConfRight: (coded[0] - evenUp(cfg.Width)) / 2, ConfBottom: (coded[1] - evenUp(cfg.Height)) / 2,
 		Log2MaxPocLsb: min(max(4, bits.Len(uint(cfg.KeyInterval))+1), 16),
 		Log2MinCb:     blocks.minCB, Log2Ctb: blocks.ctb, Log2MinTb: blocks.minTB, Log2MaxTb: blocks.maxTB, TransformDepth: blocks.depth,
-		AMP: amp, SAO: sao, TemporalMVP: temporalMVP, InitQP: initQP, CuQPDelta: cuQPDelta,
+		AMP: amp, SAO: sao, TemporalMVP: temporalMVP, InitQP: streamInitQP, CuQPDelta: cuQPDelta,
 	}
 }
 
@@ -257,7 +258,7 @@ func (c *h265Codec) parameters(cfg EncoderConfig, coded [2]int) (create, get uns
 		return nil, nil, 0, err
 	}
 	sao := c.capsInfo.StdSyntaxFlags&vk.VideoEncodeH265StdFlagsKHR(vk.VideoEncodeH265StdSampleAdaptiveOffsetEnabledFlagSetBitKhr) != 0
-	c.header = h265Header(cfg, coded, level, blocks, true, sao, false, false, 26)
+	c.header = h265Header(cfg, coded, level, blocks, true, sao, false, false)
 	c.params = newH265Params(c.header, level)
 	c.add = vk.VideoEncodeH265SessionParametersAddInfoKHR{
 		SType:       vk.StructureTypeVideoEncodeH265SessionParametersAddInfoKhr,

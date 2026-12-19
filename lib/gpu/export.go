@@ -199,6 +199,11 @@ func (e *exported) create(d *Device, width, height int, vf vk.Format, planes int
 	if r != vk.Success {
 		return fmt.Errorf("gpu: vkCreateImage %dx%d in %d modifiers: %w", width, height, len(mods), resultError(r))
 	}
+	mod := vk.ImageDrmFormatModifierPropertiesEXT{SType: vk.StructureTypeImageDrmFormatModifierPropertiesExt}
+	if r := d.cmds.GetImageDrmFormatModifierPropertiesEXT(d.device, e.image, &mod); r != vk.Success {
+		return fmt.Errorf("gpu: vkGetImageDrmFormatModifierPropertiesEXT: %w", resultError(r))
+	}
+	modifier := fourcc.Modifier(mod.DrmFormatModifier)
 	var req vk.MemoryRequirements
 	d.cmds.GetImageMemoryRequirements(d.device, e.image, &req)
 	ded := vk.MemoryDedicatedAllocateInfo{SType: vk.StructureTypeMemoryDedicatedAllocateInfo, Image: e.image}
@@ -206,11 +211,17 @@ func (e *exported) create(d *Device, width, height int, vf vk.Format, planes int
 		SType: vk.StructureTypeExportMemoryAllocateInfo, PNext: (*uintptr)(unsafe.Pointer(&ded)),
 		HandleTypes: vk.ExternalMemoryHandleTypeFlags(vk.ExternalMemoryHandleTypeDmaBufBitExt),
 	}
-	mem, err := d.allocate(req, vk.MemoryPropertyDeviceLocalBit, unsafe.Pointer(&exp))
+	var mem vk.DeviceMemory
+	var err error
+	for _, want := range exportMemory(modifier) {
+		if mem, err = d.allocate(req, want, unsafe.Pointer(&exp)); !errors.Is(err, errNoMemoryType) {
+			break
+		}
+	}
 	runtime.KeepAlive(&ded)
 	runtime.KeepAlive(&exp)
 	if err != nil {
-		return err
+		return fmt.Errorf("gpu: memory for a %dx%d modifier %s image: %w", width, height, modifier, err)
 	}
 	e.memory = mem
 	if r := d.cmds.BindImageMemory(d.device, e.image, e.memory, 0); r != vk.Success {
@@ -225,12 +236,7 @@ func (e *exported) create(d *Device, width, height int, vf vk.Format, planes int
 		_ = unix.Close(int(fd))
 		return err
 	}
-	mod := vk.ImageDrmFormatModifierPropertiesEXT{SType: vk.StructureTypeImageDrmFormatModifierPropertiesExt}
-	if r := d.cmds.GetImageDrmFormatModifierPropertiesEXT(d.device, e.image, &mod); r != vk.Success {
-		_ = unix.Close(int(fd))
-		return fmt.Errorf("gpu: vkGetImageDrmFormatModifierPropertiesEXT: %w", resultError(r))
-	}
-	e.buf = dmabuf.Buffer{Width: width, Height: height, Modifier: fourcc.Modifier(mod.DrmFormatModifier)}
+	e.buf = dmabuf.Buffer{Width: width, Height: height, Modifier: modifier}
 	var end vk.DeviceSize
 	for i := range planes {
 		sub := vk.ImageSubresource{AspectMask: vk.ImageAspectFlags(vk.ImageAspectMemoryPlane0BitExt << i)}
@@ -260,6 +266,24 @@ func (e *exported) create(d *Device, width, height int, vf vk.Format, planes int
 	}
 	return nil
 }
+
+// exportMemory are the memory properties an image exported in mod is
+// allocated with, best first. A linear image goes where the CPU can map
+// it, device-local first: a consumer may read or write a linear dmabuf
+// through mmap (a pixman compositor, a PipeWire client that maps its
+// buffers), and radv backs device-local memory the CPU cannot see with
+// buffer objects whose mmap the kernel refuses (EPERM).
+func exportMemory(mod fourcc.Modifier) []vk.MemoryPropertyFlagBits {
+	if mod == fourcc.Linear {
+		return linearExportMemory
+	}
+	return tiledExportMemory
+}
+
+var (
+	linearExportMemory = []vk.MemoryPropertyFlagBits{vk.MemoryPropertyDeviceLocalBit | vk.MemoryPropertyHostVisibleBit, vk.MemoryPropertyHostVisibleBit, vk.MemoryPropertyDeviceLocalBit}
+	tiledExportMemory  = []vk.MemoryPropertyFlagBits{vk.MemoryPropertyDeviceLocalBit}
+)
 
 // closeOnExec keeps a descriptor a driver handed over out of the
 // processes this one starts: Vulkan leaves the flag to the driver, and

@@ -331,41 +331,47 @@ func (vb *vaBackend) packedHeaders() uint32 {
 	return va.EncPackedHeaderSequence
 }
 
-// vaCodedSize is cfg's even frame size in whole units of unit, padded
-// up to the driver's smallest picture.
-func vaCodedSize(cfg EncoderConfig, unit, minW, minH int) [2]int {
-	return [2]int{alignUp(max(evenUp(cfg.Width), minW), unit), alignUp(max(evenUp(cfg.Height), minH), unit)}
+// vaCodedSize is cfg's even frame size in whole units of unit and of
+// the driver's alignment, padded up to the driver's smallest picture.
+// A driver codes the picture padded to its alignment (radeonsi's VCN
+// HEVC to 16 rows), so a smaller size in the parameter sets cuts off
+// the bottom of what it coded.
+func vaCodedSize(cfg EncoderConfig, unit int, lim va.SurfaceLimits) [2]int {
+	return [2]int{
+		alignUp(max(evenUp(cfg.Width), lim.Min[0]), max(unit, lim.Align[0])),
+		alignUp(max(evenUp(cfg.Height), lim.Min[1]), max(unit, lim.Align[1])),
+	}
 }
 
 // layout lays out the stream within the sizes the configuration takes:
 // the coded size, the rate and the codec's parameters, which code at
 // the configured QP or the driver's finest, whichever is coarser.
 func (vb *vaBackend) layout() error {
-	minW, minH, maxW, maxH, err := vb.dpy.SurfaceSizes(vb.config)
+	lim, err := vb.dpy.SurfaceLimits(vb.config)
 	if err != nil {
 		return err
 	}
 	cqp := vb.prof.rc == va.RCCQP
 	vb.bitrate = uint32(min(desktopBitrate(vb.cfg), 1<<32-1))
-	qp := 26
+	qp := streamInitQP
 	if cqp {
 		qp = max(vb.cfg.QP, vb.prof.minQP)
 	}
 	//exhaustive:enforce
 	switch vb.cfg.Codec {
 	case H264:
-		vb.coded = vaCodedSize(vb.cfg, 16, minW, minH)
+		vb.coded = vaCodedSize(vb.cfg, 16, lim)
 		vb.codec, err = newH264VA(vb.cfg, vb.coded, vb.prof, qp, vb.bitrate)
 	case H265:
 		blocks := vaHEVCBlocks(vb.prof.hevcBlocks)
-		vb.coded = vaCodedSize(vb.cfg, 1<<blocks.minCB, minW, minH)
+		vb.coded = vaCodedSize(vb.cfg, 1<<blocks.minCB, lim)
 		vb.codec, err = newHEVCVA(vb.cfg, vb.coded, blocks, vb.prof, cqp, qp, vb.bitrate)
 	}
 	if err != nil {
 		return err
 	}
 	vb.headers = nal.AnnexB(vb.codec.parameterSets()...)
-	if maxW > 0 && maxH > 0 && (vb.coded[0] > maxW || vb.coded[1] > maxH) {
+	if maxW, maxH := lim.Max[0], lim.Max[1]; maxW > 0 && maxH > 0 && (vb.coded[0] > maxW || vb.coded[1] > maxH) {
 		return fmt.Errorf("gpu: %s encodes up to %dx%d, not %dx%d", vb.dpy.Vendor(), maxW, maxH, vb.coded[0], vb.coded[1])
 	}
 	return nil
@@ -697,7 +703,7 @@ func newH264VA(cfg EncoderConfig, coded [2]int, prof vaProfile, qp int, bitrate 
 	if err != nil {
 		return nil, err
 	}
-	c := &h264VA{header: h264Header(cfg, coded, prof.stdProfile, level, true, true, qp), qp: qp}
+	c := &h264VA{header: h264Header(cfg, coded, prof.stdProfile, level, true, true), qp: qp}
 	h := &c.header
 	c.seq = va.EncSequenceParameterBufferH264{
 		LevelIdc: h.LevelIdc, IntraPeriod: intconv.Must[uint32](cfg.KeyInterval), IntraIdrPeriod: intconv.Must[uint32](cfg.KeyInterval), IpPeriod: 1,
@@ -791,7 +797,11 @@ func vaHEVCBlocks(attr uint32) h265Blocks {
 		minTB: 2 + int(va.HEVCBlockLog2MinLumaTransformBlockSizeMinus2.Get(attr)),
 		maxTB: 2 + int(va.HEVCBlockLog2MaxLumaTransformBlockSizeMinus2.Get(attr)),
 	}
-	b.depth = min(int(va.HEVCBlockMaxMaxTransformHierarchyDepthInter.Get(attr)), int(va.HEVCBlockMaxMaxTransformHierarchyDepthIntra.Get(attr)), b.ctb-b.minTB)
+	b.depth = b.ctb - b.minTB
+	inter, intra := int(va.HEVCBlockMaxMaxTransformHierarchyDepthInter.Get(attr)), int(va.HEVCBlockMaxMaxTransformHierarchyDepthIntra.Get(attr))
+	if inter != 0 || intra != 0 {
+		b.depth = min(inter, intra, b.depth)
+	}
 	return b
 }
 
@@ -824,7 +834,7 @@ func newHEVCVA(cfg EncoderConfig, coded [2]int, blocks h265Blocks, prof vaProfil
 	cuQPDelta := !cqp && vaHEVCFeature(f, va.HEVCFeatureCuQpDelta, true)
 	ctb := 1 << blocks.ctb
 	c := &hevcVA{
-		header: h265Header(cfg, coded, level, blocks, amp, sao, tmvp, cuQPDelta, qp), qp: qp, gpb: prof.gpb,
+		header: h265Header(cfg, coded, level, blocks, amp, sao, tmvp, cuQPDelta), qp: qp, gpb: prof.gpb,
 		ctus: (coded[0] + ctb - 1) / ctb * ((coded[1] + ctb - 1) / ctb),
 	}
 	h := &c.header
