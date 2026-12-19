@@ -99,8 +99,28 @@ const (
 	submapsKey = "submaps"
 )
 
-// bindOwners are the chords of binds, each held by what its bind does,
-// in mode when they are a submap's.
+// clashOwner is a chord held outside a card list by a bind, in mode
+// when the bind is a submap's. It is named only when a clash shows it:
+// a list checks its chords against every other bind's on each refresh,
+// and naming a bind reads its action's label.
+type clashOwner struct {
+	value string
+	bind  map[string]any
+	names *bindNames
+	mode  string
+}
+
+// owner is what holds the chord: what its bind does, in its mode.
+func (o clashOwner) owner() string {
+	label := o.names.bindLabel(o.bind)
+	if o.mode == "" {
+		return label
+	}
+	return locale.T().Get("wm-binds-clash-mode", i18n.Str("label", label), i18n.Str("mode", o.mode))
+}
+
+// bindOwners are the chords of binds, each held by its bind, in mode
+// when they are a submap's.
 func bindOwners(items any, names *bindNames, mode string) []clashOwner {
 	list, _ := items.([]any)
 	out := make([]clashOwner, 0, len(list))
@@ -110,11 +130,7 @@ func bindOwners(items any, names *bindNames, mode string) []clashOwner {
 		if strings.TrimSpace(chord) == "" {
 			continue
 		}
-		owner := names.bindLabel(m)
-		if mode != "" {
-			owner = locale.T().Get("wm-binds-clash-mode", i18n.Str("label", owner), i18n.Str("mode", mode))
-		}
-		out = append(out, clashOwner{value: chord, owner: owner})
+		out = append(out, clashOwner{value: chord, bind: m, names: names, mode: mode})
 	}
 	return out
 }
@@ -122,7 +138,7 @@ func bindOwners(items any, names *bindNames, mode string) []clashOwner {
 // submapOwners are the chords every submap binds, the submaps in name
 // order.
 func submapOwners(w *wmBackend, names *bindNames) []clashOwner {
-	submaps, _ := w.value(submapsKey).(map[string]any)
+	submaps, _ := w.held(submapsKey).(map[string]any)
 	var out []clashOwner
 	for _, mode := range slices.Sorted(maps.Keys(submaps)) {
 		out = append(out, bindOwners(submaps[mode], names, mode)...)

@@ -289,7 +289,7 @@ func (tb *shortcutTable) addMode(text, chord string) {
 		return
 	}
 	if owner, clashes := clashWith(chord, tb.owners()); clashes {
-		tb.adding.fail(clashText(chord, owner.owner))
+		tb.adding.fail(clashText(chord, owner.owner()))
 		return
 	}
 	tb.apply(now.withMode(name, chord), tb.adding.problem, func() { tb.showAdding(false) })

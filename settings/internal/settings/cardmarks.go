@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"slices"
-
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -46,10 +44,9 @@ func (c *cardList) keyCount(key, value string) int {
 	return n
 }
 
+// addClash builds card i's clash row, last in the card, the first time
+// its value clashes.
 func (c *cardList) addClash(cd *card, i int) {
-	if c.spec.clashKey == "" {
-		return
-	}
 	cd.clash = gapBox(widget.Row)
 	cd.clash.AddClass("card-clash")
 	cd.clash.SetPadding(cardInsets())
@@ -58,28 +55,39 @@ func (c *cardList) addClash(cd *card, i int) {
 	cd.clash.AppendAligned(cd.clashMsg, true, widget.AlignCenter)
 	cd.clashFix = c.k.secondaryButton(locale.T().Get("settings-clash-replace"), func() { c.replace(i) })
 	cd.clash.AppendAligned(cd.clashFix, false, widget.AlignCenter)
-	cd.clash.SetVisible(false)
 	cd.root.Append(cd.clash, false)
 }
 
 // markClashes marks the cards whose clashKey value another card, or a
-// value outside the list, holds.
+// value outside the list, holds. The clashes are found when a built
+// card first asks for them, so a list none of whose cards is built yet
+// reads no chord.
 func (c *cardList) markClashes() {
 	if c.spec.clashKey == "" {
 		return
 	}
-	values := make([]string, len(c.local))
-	for i, m := range c.local {
-		values[i], _ = m[c.spec.clashKey].(string)
+	c.partners = nil
+	for i, cd := range c.cards {
+		c.markClash(i, cd)
 	}
-	all := slices.Clone(values)
+}
+
+// clashPartners is, for each item, the index of the value its clashKey
+// value clashes with, the list's items first and the values outside it
+// after, or -1.
+func (c *cardList) clashPartners() []int {
+	if c.partners != nil {
+		return c.partners
+	}
+	all := make([]string, len(c.local))
+	for i, m := range c.local {
+		all[i], _ = m[c.spec.clashKey].(string)
+	}
 	for _, o := range c.clashOwners() {
 		all = append(all, o.value)
 	}
 	c.partners = chordClashes(all, identifyChord)
-	for i, cd := range c.cards {
-		c.markClash(i, cd)
-	}
+	return c.partners
 }
 
 // clashOwners are the values outside the list a card's clashKey value
@@ -92,16 +100,27 @@ func (c *cardList) clashOwners() []clashOwner {
 }
 
 // markClash marks card i with the clash its clashKey value makes, and
-// the card or value it clashes with.
+// the card or value it clashes with. A card built and never clashing
+// builds no clash row.
 func (c *cardList) markClash(i int, cd *card) {
-	if c.spec.clashKey == "" || cd.clash == nil || i >= len(c.local) || i >= len(c.partners) {
+	if c.spec.clashKey == "" || cd.root == nil || i >= len(c.local) {
 		return
 	}
-	p := c.partners[i]
-	cd.clash.SetVisible(p >= 0)
+	partners := c.clashPartners()
+	if i >= len(partners) {
+		return
+	}
+	p := partners[i]
 	if p < 0 {
+		if cd.clash != nil {
+			cd.clash.SetVisible(false)
+		}
 		return
 	}
+	if cd.clash == nil {
+		c.addClash(cd, i)
+	}
+	cd.clash.SetVisible(true)
 	values := len(c.local)
 	inside := p < values
 	cd.clashFix.SetVisible(inside)
@@ -109,7 +128,7 @@ func (c *cardList) markClash(i int, cd *card) {
 	if inside {
 		other = c.spec.title(c.local[p], p+1)
 	} else {
-		other = c.clashOwners()[p-values].owner
+		other = c.clashOwners()[p-values].owner()
 	}
 	value, _ := c.local[i][c.spec.clashKey].(string)
 	cd.clashMsg.SetText(clashText(value, other))
@@ -151,10 +170,11 @@ func (c *cardList) resetItem(i int) {
 }
 
 func (c *cardList) replace(i int) {
-	if i >= len(c.partners) || c.partners[i] < 0 || c.partners[i] >= len(c.local) {
+	partners := c.clashPartners()
+	if i >= len(partners) || partners[i] < 0 || partners[i] >= len(c.local) {
 		return
 	}
-	p := c.partners[i]
+	p := partners[i]
 	delete(c.local[p], c.spec.clashKey)
 	if p < len(c.cards) {
 		for _, ctl := range c.cards[p].controls {

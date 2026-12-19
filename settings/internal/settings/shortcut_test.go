@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -107,15 +108,20 @@ func openCard(c *cardList, i int) {
 	treetest.WithClass(c.cards[i].root, "card-disclose")[0].(*widget.Button).ClickAt(widget.Point{})
 }
 
+// clashShown reports whether cd shows a clash.
+func clashShown(cd *card) bool { return cd.clash != nil && cd.clash.Visible() }
+
+// A clash marks both binds, and a card that never clashed builds no
+// clash row: a long list's cards build none until one clashes (#577).
 func TestAClashMarksBothBindsAndReplaceLeavesOne(t *testing.T) {
 	c, files := bindCards(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + Return, action: exec foot}\n")
-	if c.cards[0].clash.Visible() || c.cards[1].clash.Visible() {
-		t.Fatal("distinct chords clash")
+	if c.cards[0].clash != nil || c.cards[1].clash != nil {
+		t.Fatal("cards with distinct chords built a clash row")
 	}
 	if err := c.fieldSlot(1, "chord").set("super + q"); err != nil {
 		t.Fatal(err)
 	}
-	if !c.cards[0].clash.Visible() || !c.cards[1].clash.Visible() {
+	if !clashShown(c.cards[0]) || !clashShown(c.cards[1]) {
 		t.Fatal("a chord used twice is not marked on both binds")
 	}
 	if !strings.Contains(c.cards[1].clashMsg.Text(), "Close window") {
@@ -126,11 +132,33 @@ func TestAClashMarksBothBindsAndReplaceLeavesOne(t *testing.T) {
 	if strings.Count(strings.ToLower(got), "super + q") != 1 || strings.Contains(got, "kill") {
 		t.Fatalf("after Replace the overrides are %q, want one bind on the chord, the replacing one", got)
 	}
-	if c.cards[0].clash.Visible() || c.cards[1].clash.Visible() {
+	if clashShown(c.cards[0]) || clashShown(c.cards[1]) {
 		t.Fatal("the clash stays after Replace")
 	}
 	if len(c.cards) != 2 || c.local[0]["chord"] != nil {
 		t.Fatalf("the replaced bind is kept to record a new chord: %d cards, %v", len(c.cards), c.local[0])
+	}
+}
+
+// A list finds its clashes when a built card asks for them: a bind list
+// none of whose cards a layout has built reads no other bind's chord,
+// and once one is built the list reads them to mark it (#577).
+func TestABindListReadsOtherChordsOnlyForABuiltCard(t *testing.T) {
+	k, w, _, _ := wmKit(t, "binds:\n  - {chord: SUPER + Q, action: kill}\n  - {chord: SUPER + Return, action: exec foot}\n")
+	c := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable).main
+	reads := 0
+	others := c.spec.clashOthers
+	c.spec.clashOthers = func() []clashOwner {
+		reads++
+		return others()
+	}
+	c.validate()
+	if reads != 0 {
+		t.Fatalf("a list with no card built read the other chords %d times", reads)
+	}
+	layOutCards(c)
+	if reads == 0 {
+		t.Fatal("building the list's cards read no other chord to mark them")
 	}
 }
 
@@ -357,5 +385,33 @@ func TestALauncherKeyRecordsNoTap(t *testing.T) {
 	rec.RecordPress(xkb.Keysym('w'), widget.ModCtrl)
 	if got, _ := k.store.value(path).(map[string]any); got["cancel"] != "Control+w" {
 		t.Fatalf("a key after the refused tap wrote %v", got)
+	}
+}
+
+// An action's white space collapses to single spaces with none at either
+// end, and one that reads so already comes back as it is, unallocated:
+// a bind list compares every bind's action with the built-in ones' each
+// time it marks its cards (#577).
+func TestAnActionsWhiteSpaceCollapses(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                      "",
+		"exec foot":             "exec foot",
+		"  exec   foot ":        "exec foot",
+		"exec\tfoot":            "exec foot",
+		"exec\u00a0foot":        "exec foot",
+		" ":                     "",
+		"workspace 2":           "workspace 2",
+		"exec foot\n":           "exec foot",
+		"exec  foot --title  x": "exec foot --title x",
+	} {
+		if got := collapseSpaces(in); got != want {
+			t.Errorf("collapseSpaces(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if !testbuild.AllocBudgetsHold {
+		return
+	}
+	if n := testing.AllocsPerRun(100, func() { collapseSpaces("exec foot --title x") }); n != 0 {
+		t.Errorf("a collapsed action allocated %v times, want none", n)
 	}
 }

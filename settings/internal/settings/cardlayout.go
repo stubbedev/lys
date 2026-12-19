@@ -227,13 +227,11 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 		header.AppendAligned(remove, false, widget.AlignCenter)
 		fill()
 		cd.root, _ = c.k.sectionCard(header, body, look.card)
-		c.addClash(cd, i)
 		return cd.root
 	}
 	var disclose *disclosure
 	cd.root, disclose = c.k.foldedCard(header, body, look.card, fill)
 	cd.disclose = disclose
-	c.addClash(cd, i)
 	header.AppendAligned(remove, false, widget.AlignCenter)
 	return cd.root
 }

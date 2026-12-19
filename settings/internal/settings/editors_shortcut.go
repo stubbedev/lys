@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -321,7 +322,25 @@ func heldChord(sc appShortcut) string {
 func bindAction(item any) string {
 	m, _ := item.(map[string]any)
 	a, _ := m[actionKey].(string)
-	return strings.Join(strings.Fields(a), " ")
+	return collapseSpaces(a)
+}
+
+// collapseSpaces is s with each run of white space one space and none at
+// either end: s itself when it reads so already, as an action written
+// by hand or by settings does.
+func collapseSpaces(s string) string {
+	space := true
+	for _, r := range s {
+		white := unicode.IsSpace(r)
+		if white && (space || r != ' ') {
+			return strings.Join(strings.Fields(s), " ")
+		}
+		space = white
+	}
+	if space && s != "" {
+		return strings.Join(strings.Fields(s), " ")
+	}
+	return s
 }
 
 // actionChord is the chord one bind action is pressed with, a recorder
@@ -392,7 +411,7 @@ func (c *actionChord) refresh(binds slot) {
 	owner, clashes := clashWith(chord, append(bindOwners(rest, c.names, ""), submapOwners(c.k.wm, c.names)...))
 	c.clash.SetVisible(clashes)
 	if clashes {
-		c.clash.SetText(clashText(chord, owner.owner))
+		c.clash.SetText(clashText(chord, owner.owner()))
 	}
 	if c.recorder == nil || c.recorder.Recording() {
 		return

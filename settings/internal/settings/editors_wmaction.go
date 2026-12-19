@@ -212,7 +212,7 @@ func (e *wmActionEditor) argsText() slot {
 		get: func() any { return splitAction(e.slot.text()).argText() },
 		set: func(v any) error {
 			s, _ := v.(string)
-			e.write(strings.TrimSpace(e.name + " " + strings.Join(strings.Fields(s), " ")))
+			e.write(strings.TrimSpace(e.name + " " + collapseSpaces(s)))
 			return nil
 		},
 		unset: func() { e.write(e.name) },

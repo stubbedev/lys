@@ -234,9 +234,6 @@ type card struct {
 	disclose *disclosure
 }
 
-// clashOwner is a value held outside a card list, and what holds it.
-type clashOwner struct{ value, owner string }
-
 func newCardList(k *kit, s slot, spec cardSpec) *cardList {
 	c := &cardList{Box: gapBox(widget.Column), k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
 	c.AddClass(append([]string{spec.look().editor}, spec.classes...)...)

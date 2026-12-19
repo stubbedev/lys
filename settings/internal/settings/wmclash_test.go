@@ -14,7 +14,7 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 	table := fieldControl(k, w, wmShortcutsRow()).(*shortcutTable)
 	binds := table.main
 	layOutCards(binds)
-	if !binds.cards[0].clash.Visible() {
+	if !clashShown(binds.cards[0]) {
 		t.Fatal("a bind whose chord a mode binds too is not marked")
 	}
 	if got := i18n.Unisolated(binds.cards[0].clashMsg.Text()); !strings.Contains(got, "Close window in mode resize") {
@@ -23,7 +23,7 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 	if binds.cards[0].clashFix.Visible() {
 		t.Fatal("Replace is offered for a bind in another list")
 	}
-	if binds.cards[1].clash.Visible() {
+	if clashShown(binds.cards[1]) {
 		t.Fatal("a bind no mode shares is marked")
 	}
 
@@ -32,8 +32,8 @@ func TestABindClashingWithAModeIsMarkedOnBoth(t *testing.T) {
 	}
 	inner := []*cardList{table.group[0].list}
 	layOutCards(inner[0])
-	if !inner[0].cards[0].clash.Visible() || inner[0].cards[1].clash.Visible() {
-		t.Fatalf("in the mode, the shared chord marked %v, its own one %v", inner[0].cards[0].clash.Visible(), inner[0].cards[1].clash.Visible())
+	if !clashShown(inner[0].cards[0]) || clashShown(inner[0].cards[1]) {
+		t.Fatalf("in the mode, the shared chord marked %v, its own one %v", clashShown(inner[0].cards[0]), clashShown(inner[0].cards[1]))
 	}
 	if got := i18n.Unisolated(inner[0].cards[0].clashMsg.Text()); !strings.Contains(got, "is also bound by Close window") {
 		t.Fatalf("the mode's clash reads %q", got)

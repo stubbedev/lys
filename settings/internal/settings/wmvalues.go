@@ -183,8 +183,15 @@ func (w *wmBackend) baseAt(keys []string) any {
 func (w *wmBackend) value(path string) any { return w.valueAt(wmPath(path)) }
 
 // valueAt is the key at keys as lys-wm reads it once the edits still
-// queued land.
-func (w *wmBackend) valueAt(keys []string) any {
+// queued land, the caller's own to change.
+func (w *wmBackend) valueAt(keys []string) any { return wmconfig.Copy(w.heldAt(keys)) }
+
+// held is the key's value as value reads it, shared with the backend's
+// cache: a reader that only compares or reads it takes it uncopied, and
+// never writes it.
+func (w *wmBackend) held(path string) any { return w.heldAt(wmPath(path)) }
+
+func (w *wmBackend) heldAt(keys []string) any {
 	for _, e := range slices.Backward(w.pending) {
 		if slices.Equal(e.Path, keys) {
 			if !e.Unset {
@@ -198,12 +205,12 @@ func (w *wmBackend) valueAt(keys []string) any {
 	}
 	key := strings.Join(keys, ".")
 	if v, ok := w.normals[key]; ok {
-		return wmconfig.Copy(v)
+		return v
 	}
 	if v, ok := wmconfig.Lookup(w.merged, keys); ok {
 		n := w.normal(keys, v)
 		w.normals[key] = n
-		return wmconfig.Copy(n)
+		return n
 	}
 	return w.fallback(keys)
 }
@@ -347,9 +354,9 @@ func (w *wmBackend) normalDefault(keys []string) (any, bool) {
 func (w *wmBackend) isDefault(path string) bool {
 	d, ok := w.normalDefault(wmPath(path))
 	if !ok {
-		return w.value(path) == nil
+		return w.held(path) == nil
 	}
-	return reflect.DeepEqual(w.value(path), d)
+	return reflect.DeepEqual(w.held(path), d)
 }
 
 func (k *kit) resetAll() {
