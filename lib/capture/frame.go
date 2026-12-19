@@ -182,6 +182,11 @@ type Rect struct {
 	X, Y, Width, Height int
 }
 
+// Rectangle is r as an image.Rectangle.
+func (r Rect) Rectangle() image.Rectangle {
+	return image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
+}
+
 // Frame is one captured image, copied out of the shared memory buffer
 // the compositor wrote: Height rows of Stride bytes in Format.
 type Frame struct {

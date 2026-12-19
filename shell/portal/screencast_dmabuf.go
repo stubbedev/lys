@@ -849,7 +849,7 @@ func (s *gpuSource) upload(b *streamBuffer) (capture.FrameInfo, error) {
 	}
 	rects := make([]image.Rectangle, len(filled))
 	for i, r := range filled {
-		rects[i] = image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
+		rects[i] = r.Rectangle()
 	}
 	if err := b.alloc.Upload(rects, stride, b.staging); err != nil {
 		return capture.FrameInfo{}, err
