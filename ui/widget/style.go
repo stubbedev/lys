@@ -1586,12 +1586,17 @@ func (s *styleTargeter) point(n *node, w Widget) {
 
 // forget drops the widgets the shared adapter chain points at once a
 // compute is done, keeping the adapters for the next one: a closed
-// window's tree must not stay reachable through the last restyle.
+// window's tree must not stay reachable through the last restyle. An
+// adapter the compute did not point is where its walk stopped, so
+// nothing past it points at a widget either.
 func (s *styleTargeter) forget() {
-	if s == nil {
+	if s == nil || s.n == nil {
 		return
 	}
-	s.n, s.w, s.filled, s.target = nil, nil, false, style.Target{}
+	s.n, s.w = nil, nil
+	if s.filled {
+		s.filled, s.target = false, style.Target{}
+	}
 	s.anc.forget()
 	s.prev.forget()
 }

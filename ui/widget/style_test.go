@@ -296,6 +296,46 @@ func TestInheritanceThroughTheTree(t *testing.T) {
 	}
 }
 
+// A restyle leaves the shared adapters it walked the cascade through,
+// up its ancestors and back along their siblings, pointing at no
+// widget: the work keeps them for the next compute, which must not hold
+// a tree that is gone (#577).
+func TestARestyleLeavesItsAdaptersPointingAtNoWidget(t *testing.T) {
+	loadCSS(t, `.outer .before + .after box { color: #ff0000; }`)
+	before, after, leaf := NewBox(Row, 0, 0), NewBox(Row, 0, 0), NewBox(Row, 0, 0)
+	before.AddClass("before")
+	after.AddClass("after")
+	after.Append(leaf, false)
+	root := NewBox(Column, 0, 0).Append(NewBox(Column, 0, 0).Append(before, false).Append(after, false), false)
+	root.AddClass("outer")
+	arrangeTree(t, root, 100, 100)
+	leaf.AddClass("restyled")
+	if got := leaf.style(leaf).Color; got != render.RGB(0xff, 0, 0) {
+		t.Fatalf("the leaf's color is %08x, want the rule matched through its ancestors and their sibling", uint32(got))
+	}
+	work := nodeOf(leaf).scratch().work
+	if work == nil {
+		t.Fatal("the tree keeps no style work after its restyles")
+	}
+	adapters := 0
+	var walk func(s *styleTargeter)
+	walk = func(s *styleTargeter) {
+		if s == nil {
+			return
+		}
+		adapters++
+		if s.n != nil || s.w != nil || s.filled {
+			t.Errorf("an adapter still points at %T once the restyle ended", s.w)
+		}
+		walk(s.anc)
+		walk(s.prev)
+	}
+	walk(&work.self)
+	if adapters < 4 {
+		t.Errorf("the restyle walked %d adapters, want the leaf's, its ancestors' and a sibling's", adapters)
+	}
+}
+
 func TestClassToggleInvalidatesSmallestSubtree(t *testing.T) {
 	face := goldenFace(t)
 	// Non-inherited change: the box repaints, the label does not.
