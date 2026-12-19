@@ -12,7 +12,7 @@ func (c *Client) iconButton(a action, icon *widget.Icon) *widget.Button {
 	b.AddClass(css.Ghost, css.Icon, css.Small)
 	b.SetTooltip(a.tooltip())
 	b.SetAccessibleName(a.tooltip())
-	b.OnClick = func() { a.do(c, b) }
+	b.OnClick = func() { a.run(c, b) }
 	return b
 }
 
@@ -22,7 +22,7 @@ func (c *Client) labelledButton(a action) *widget.Button {
 	b := widget.NewButton(widget.NewButtonContent(c.cfg.face(styling.Body), a.icon, a.title()), 0, 0)
 	b.SetTooltip(a.tooltip())
 	b.SetAccessibleName(a.title())
-	b.OnClick = func() { a.do(c, b) }
+	b.OnClick = func() { a.run(c, b) }
 	return b
 }
 

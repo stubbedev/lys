@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/fontfiles"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -314,6 +315,8 @@ type harness struct {
 	chose        func(paths []string)
 	popovers     []*shownPopover
 	windowClosed bool
+	copied       []transfer.Content
+	copyFails    error
 	// autosaves are the autosaves due once elapse lets the time pass.
 	autosaves []func()
 }
@@ -325,7 +328,24 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 
 func newHarnessStyled(t *testing.T, mail *fakeMail, style func(*config.StylingConfig)) *harness {
 	t.Helper()
-	return newHarnessRemembering(t, mail, style, StateIn(t.TempDir()))
+	return newHarnessRemembering(t, mail, style, remembering(t, Remembered{}))
+}
+
+// newHarnessIn is a harness in the default style whose window
+// remembers in memory.
+func newHarnessIn(t *testing.T, mail *fakeMail, memory Memory) *harness {
+	t.Helper()
+	return newHarnessRemembering(t, mail, func(*config.StylingConfig) {}, memory)
+}
+
+// remembering is a state file remembering r.
+func remembering(t *testing.T, r Remembered) StateFile {
+	t.Helper()
+	m := StateIn(t.TempDir())
+	if err := m.Keep(r); err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 // newHarnessRemembering is a harness whose window remembers in memory.
@@ -473,7 +493,7 @@ func (hs *harness) do(fn func()) {
 }
 
 func (hs *harness) start() {
-	hs.do(func() { hs.c.Start(Unified()) })
+	hs.do(hs.c.Start)
 }
 
 func (hs *harness) messageSubjects() []string {

@@ -110,16 +110,18 @@ func (f *recipientField) add(a mailapi.Address) {
 	chip := widget.NewChip(f.cfg.Font, label)
 	chip.AddClass("mail-recipient")
 	chip.SetTooltip(mailto.Format([]mailapi.Address{a}))
-	chip.SetDismiss(func(text string) string {
-		return locale.T().Get("mail-compose-remove", i18n.Str("name", text))
-	}, func() { f.remove(chip) })
-	f.root.Insert(len(f.chosen), chip)
+	removeLabel := func(text string) string { return locale.T().Get("mail-compose-remove", i18n.Str("name", text)) }
+	var item *widget.ContextMenu
+	removing := widget.NewAction("mail-compose-remove", func() { f.remove(item) })
+	chip.SetDismiss(removeLabel, removing.Activate)
+	item = widget.NewContextMenu(f.cfg.Font, chip, f.cfg.copyAddressItem(a), widget.ActionItem(removeLabel(label), removing))
+	f.root.Insert(len(f.chosen), item)
 	f.chosen = append(f.chosen, a)
 }
 
-func (f *recipientField) remove(chip *widget.Chip) {
+func (f *recipientField) remove(item widget.Widget) {
 	for i := range f.chosen {
-		if f.root.ChildAt(i).Child() == widget.Widget(chip) {
+		if f.root.ChildAt(i).Child() == item {
 			f.drop(i)
 			return
 		}

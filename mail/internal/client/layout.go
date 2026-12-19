@@ -1,6 +1,8 @@
 package client
 
 import (
+	"cmp"
+
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -90,10 +92,34 @@ func (s *scrim) HitTest(at widget.Point) widget.Widget {
 
 func (s *scrim) ClickAt(widget.Point) { s.click() }
 
-func split(axis widget.Axis, start, end widget.Widget, at int) *widget.Paned {
-	p := widget.NewPaned(axis, start, end)
-	p.SetPosition(at)
-	return p
+type divider struct {
+	*widget.Paned
+	moved func(at int)
+}
+
+func (p *panes) divider(axis widget.Axis, start, end widget.Widget, size func(*Panes) *int, initial int) *divider {
+	cfg := p.c.cfg
+	d := &divider{Paned: widget.NewPaned(axis, start, end)}
+	d.SetPosition(cfg.px(cmp.Or(*size(&p.c.remembered.Panes), initial)))
+	d.moved = func(at int) { p.c.keep(func(r *Remembered) { *size(&r.Panes) = cfg.unscaled(at) }) }
+	return d
+}
+
+func (d *divider) HitTest(at widget.Point) widget.Widget {
+	if hit := d.Paned.HitTest(at); hit != widget.Widget(d.Paned) {
+		return hit
+	}
+	return d
+}
+
+func (d *divider) DragMove(at widget.Point) {
+	d.Paned.DragMove(at)
+	d.moved(d.Position())
+}
+
+func (d *divider) KeyAction(a widget.KeyAction, mods widget.Mods) {
+	d.Paned.KeyAction(a, mods)
+	d.moved(d.Position())
 }
 
 func newPanes(c *Client, sidebar Sidebar) *panes {
@@ -109,13 +135,18 @@ func newPanes(c *Client, sidebar Sidebar) *panes {
 	p.overlay.Append(side, true)
 	p.scrim = &scrim{Box: widget.NewBox(widget.Column, 0, 0), click: p.close}
 	p.scrim.AddClass("mail-sidebar-scrim")
+	beside := p.divider(widget.Row, list, floor, func(s *Panes) *int { return &s.WideList }, listW)
+	above := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.StackedList }, stackedListH)
+	narrowAbove := p.divider(widget.Column, list, read, func(s *Panes) *int { return &s.NarrowList }, stackedListH)
+	wideSide := p.divider(widget.Row, side, beside, func(s *Panes) *int { return &s.WideSidebar }, sidebarW)
+	stackedSide := p.divider(widget.Row, side, above, func(s *Panes) *int { return &s.StackedSidebar }, sidebarW)
 	narrow := widget.NewOverlay()
-	narrow.Append(split(widget.Column, list, read, cfg.px(stackedListH)))
+	narrow.Append(narrowAbove)
 	narrow.Append(p.scrim)
 	narrow.AppendAligned(p.overlay, widget.AlignStart, widget.AlignFill)
 	p.adaptive = widget.NewAdaptive(p.choose, []widget.Widget{
-		wideLayout:    split(widget.Row, side, split(widget.Row, list, floor, cfg.px(listW)), cfg.px(sidebarW)),
-		stackedLayout: split(widget.Row, side, split(widget.Column, list, read, cfg.px(stackedListH)), cfg.px(sidebarW)),
+		wideLayout:    wideSide,
+		stackedLayout: stackedSide,
 		narrowLayout:  narrow,
 	}, side, list, read)
 	p.adaptive.SetMinimumWidth(cfg.px(listW / 2))

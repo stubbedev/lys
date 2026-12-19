@@ -1,14 +1,25 @@
 package client
 
 import (
+	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
+)
+
+const (
+	unreadIcon     = readIcon
+	seenIcon       = "ld-mail-open-symbolic"
+	todayIcon      = "ld-clock-symbolic"
+	weekIcon       = "ld-calendar-symbolic"
+	olderIcon      = "ld-history-symbolic"
+	clearIcon      = "ld-x-symbolic"
+	filteringClass = "filtering"
 )
 
 type period uint8
@@ -20,19 +31,39 @@ const (
 	older
 )
 
+var periodNames = [...]string{anyTime: "any", today: "today", lastWeek: "week", older: "older"}
+
+func (p period) MarshalText() ([]byte, error) { return enumText(p, periodNames[:], "the period") }
+
+func (p *period) UnmarshalText(text []byte) error {
+	return parseEnum(text, periodNames[:], "the period", p)
+}
+
+type readFilter mailapi.ReadState
+
+var readNames = [...]string{mailapi.ReadAny: "any", mailapi.ReadUnread: "unread", mailapi.ReadSeen: "read"}
+
+func (r readFilter) MarshalText() ([]byte, error) {
+	return enumText(r, readNames[:], "the read state")
+}
+
+func (r *readFilter) UnmarshalText(text []byte) error {
+	return parseEnum(text, readNames[:], "the read state", r)
+}
+
 type listFilter struct {
-	read        mailapi.ReadState
-	flagged     bool
-	attachments bool
-	period      period
+	Read        readFilter `json:"read"`
+	Flagged     bool       `json:"flagged"`
+	Attachments bool       `json:"attachments"`
+	Period      period     `json:"period"`
 }
 
 func (f listFilter) on() bool { return f != listFilter{} }
 
 func (f listFilter) at(now time.Time) mailapi.Filter {
-	out := mailapi.Filter{Read: f.read, Flagged: f.flagged, Attachments: f.attachments}
+	out := mailapi.Filter{Read: mailapi.ReadState(f.Read), Flagged: f.Flagged, Attachments: f.Attachments}
 	d := daysOf(now)
-	switch f.period {
+	switch f.Period {
 	case anyTime:
 	case today:
 		out.Since = d.today.Unix()
@@ -45,100 +76,112 @@ func (f listFilter) at(now time.Time) mailapi.Filter {
 }
 
 type filterChoice struct {
-	name  string
-	holds func(f listFilter) bool
-	set   func(f listFilter, on bool) listFilter
+	name, icon string
+	holds      func(f listFilter) bool
+	set        func(f listFilter, on bool) listFilter
 }
 
-func readChoice(name string, state mailapi.ReadState) filterChoice {
+func readChoice(name, icon string, state mailapi.ReadState) filterChoice {
 	return filterChoice{
-		name:  name,
-		holds: func(f listFilter) bool { return f.read == state },
+		name: name, icon: icon,
+		holds: func(f listFilter) bool { return f.Read == readFilter(state) },
 		set: func(f listFilter, on bool) listFilter {
-			f.read = mailapi.ReadAny
+			f.Read = readFilter(mailapi.ReadAny)
 			if on {
-				f.read = state
+				f.Read = readFilter(state)
 			}
 			return f
 		},
 	}
 }
 
-func periodChoice(name string, p period) filterChoice {
+func periodChoice(name, icon string, p period) filterChoice {
 	return filterChoice{
-		name:  name,
-		holds: func(f listFilter) bool { return f.period == p },
+		name: name, icon: icon,
+		holds: func(f listFilter) bool { return f.Period == p },
 		set: func(f listFilter, on bool) listFilter {
-			f.period = anyTime
+			f.Period = anyTime
 			if on {
-				f.period = p
+				f.Period = p
 			}
 			return f
 		},
 	}
 }
 
-var filterChoices = []filterChoice{
-	readChoice("mail-filter-unread", mailapi.ReadUnread),
-	readChoice("mail-filter-read", mailapi.ReadSeen),
-	{"mail-filter-flagged", func(f listFilter) bool { return f.flagged }, func(f listFilter, on bool) listFilter { f.flagged = on; return f }},
-	{"mail-filter-attachments", func(f listFilter) bool { return f.attachments }, func(f listFilter, on bool) listFilter { f.attachments = on; return f }},
-	periodChoice("mail-filter-today", today),
-	periodChoice("mail-filter-week", lastWeek),
-	periodChoice("mail-filter-older", older),
+var filterGroups = [][]filterChoice{
+	{readChoice("mail-filter-unread", unreadIcon, mailapi.ReadUnread), readChoice("mail-filter-read", seenIcon, mailapi.ReadSeen)},
+	{
+		{"mail-filter-flagged", flagIcon, func(f listFilter) bool { return f.Flagged }, func(f listFilter, on bool) listFilter { f.Flagged = on; return f }},
+		{"mail-filter-attachments", attachIcon, func(f listFilter) bool { return f.Attachments }, func(f listFilter, on bool) listFilter { f.Attachments = on; return f }},
+	},
+	{periodChoice("mail-filter-today", todayIcon, today), periodChoice("mail-filter-week", weekIcon, lastWeek), periodChoice("mail-filter-older", olderIcon, older)},
 }
+
+var filterChoices = slices.Concat(filterGroups...)
 
 type filterBar struct {
-	root    *widget.FlowBox
-	toggle  *widget.ToggleButton
-	choices []*widget.ToggleButton
+	root    *widget.Box
+	toggles []*widget.ToggleButton
+	clear   *widget.Button
 	cur     listFilter
 	changed func(f listFilter)
 }
 
-func newFilterBar(cfg Config, changed func(f listFilter)) *filterBar {
-	b := &filterBar{changed: changed}
-	t := locale.T()
-	b.toggle = widget.NewToggleButton(widget.NewLabel(cfg.face(styling.Body), t.Get("mail-filters"), 0), 0, 0)
-	b.toggle.AddClass("mail-filter-toggle", css.Flat)
-	b.toggle.SetTooltip(filterAction.tooltip())
-	b.toggle.SetAccessibleName(filterAction.title())
-	b.toggle.OnToggled = b.shown
-	b.root = widget.NewFlowBox(cfg.space(tokens.Space2XS), cfg.space(tokens.Space2XS))
+func newFilterBar(c *Client, cur listFilter, changed func(f listFilter)) *filterBar {
+	cfg := c.cfg
+	b := &filterBar{cur: cur, changed: changed, toggles: make([]*widget.ToggleButton, 0, len(filterChoices))}
+	flow := widget.NewWrapBox(cfg.space(tokens.SpaceSM), cfg.space(tokens.Space2XS), widget.JustifyStart)
+	b.root = widget.NewBox(widget.Column, 0, 0)
 	b.root.AddClass("mail-filters")
-	b.root.SetAccessibleName(t.Get("mail-filters"))
-	b.root.SetVisible(false)
-	for _, c := range filterChoices {
-		chip := widget.NewToggleButton(widget.NewLabel(cfg.face(styling.Caption), t.Get(c.name), 0), 0, 0)
-		chip.AddClass("mail-filter", css.Small)
-		chip.SetAccessibleName(t.Get(c.name))
-		chip.OnToggled = func(on bool) {
-			if on != c.holds(b.cur) {
-				b.set(c.set(b.cur, on))
-			}
+	b.root.SetAccessibleName(locale.T().Get("mail-filters"))
+	b.root.SetPadding(render.Insets{Left: cfg.space(tokens.SpaceSM), Right: cfg.space(tokens.SpaceSM), Bottom: cfg.space(tokens.SpaceXS)})
+	b.root.Append(flow, false)
+	for _, g := range filterGroups {
+		group := widget.NewBox(widget.Row, cfg.space(tokens.Space2XS), 0)
+		group.AddClass("mail-filter-group")
+		for _, ch := range g {
+			t := b.toggle(cfg, ch)
+			b.toggles = append(b.toggles, t)
+			group.AppendAligned(t, false, widget.AlignCenter)
 		}
-		b.choices = append(b.choices, chip)
-		b.root.Append(chip)
+		flow.Append(group)
 	}
+	b.clear = c.actionButton(clearAction)
+	flow.Append(b.clear)
+	b.show()
 	return b
+}
+
+func (b *filterBar) toggle(cfg Config, ch filterChoice) *widget.ToggleButton {
+	t := widget.NewToggleButton(cfg.icon(ch.icon), 0, 0)
+	t.AddClass(css.Ghost, css.Icon, css.Small, "mail-filter")
+	name := locale.T().Get(ch.name)
+	t.SetTooltip(name)
+	t.SetAccessibleName(name)
+	t.SetActive(ch.holds(b.cur))
+	t.OnToggled = func(on bool) {
+		if on != ch.holds(b.cur) {
+			b.set(ch.set(b.cur, on))
+		}
+	}
+	return t
 }
 
 func (b *filterBar) set(f listFilter) {
 	b.cur = f
-	for i, c := range filterChoices {
-		b.choices[i].SetActive(c.holds(f))
-	}
+	b.show()
 	b.changed(f)
 }
 
-func (b *filterBar) shown(on bool) {
-	b.root.SetVisible(on)
-	if !on && b.cur.on() {
-		b.set(listFilter{})
+func (b *filterBar) show() {
+	for i, ch := range filterChoices {
+		b.toggles[i].SetActive(ch.holds(b.cur))
 	}
-}
-
-func (b *filterBar) flip() (first widget.Widget, open bool) {
-	b.toggle.SetActive(!b.toggle.Active())
-	return b.choices[0], b.toggle.Active()
+	b.clear.SetVisible(b.cur.on())
+	if b.cur.on() {
+		b.root.AddClass(filteringClass)
+	} else {
+		b.root.RemoveClass(filteringClass)
+	}
 }

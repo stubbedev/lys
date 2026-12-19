@@ -83,16 +83,6 @@ const readingSubject = "[Kontainer-Dam-and-Pim/nginx_cache_purge] Run failed: Bu
 const runReport = "The Build, Test & Release workflow run for the dev/4.1/93-shared-memory-key-index branch failed at the integration step, " +
 	"after the shared memory zone was resized and the cache key index rebuilt; the purge requests that followed found no entry to remove.\r\n\r\n"
 
-// shownSidebar is a Memory remembering the sidebar shown.
-func shownSidebar(t *testing.T) Memory {
-	t.Helper()
-	m := StateIn(t.TempDir())
-	if err := m.Keep(Remembered{Sidebar: SidebarShown}); err != nil {
-		t.Fatal(err)
-	}
-	return m
-}
-
 // The window takes the layout its width holds after it was laid out
 // too narrow for it, as a tiling window manager's first configure
 // does, the panes keeping the widths they were given; with
@@ -108,7 +98,7 @@ func TestTheWindowTakesItsLayoutAfterANarrowFirstLayoutAndShowsReadingAndWriting
 			t.Run(fmt.Sprintf("%s-%dx%d", l.name, size.W, size.H), func(t *testing.T) {
 				f := busyMailbox(t)
 				f.compose().identities = []mailapi.Identity{{Account: "work", Name: "Alexander Bugge Stage", Address: "abs@kontainer.example", Signature: "Alexander"}}
-				hs := newHarnessRemembering(t, f, func(s *config.StylingConfig) { l.style(s) }, shownSidebar(t))
+				hs := newHarnessRemembering(t, f, func(s *config.StylingConfig) { l.style(s) }, remembering(t, Remembered{Sidebar: SidebarShown}))
 				hs.start()
 				hs.pickMessage(t, readingSubject)
 				win := newFrameWindow(t, hs, 400, 300)

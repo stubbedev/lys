@@ -47,10 +47,10 @@ func TestEveryPaneLaysOutInsideItsBoundsInLightAndDarkAtTwoScales(t *testing.T) 
 					ID: 3, Account: "work", Folder: mailapi.Inbox, Date: now.Unix(), Subject: "Re: Compilers",
 					From: mailapi.Address{Name: "Grace", Addr: "grace@example.org"}, To: []mailapi.Address{{Name: "Ada", Addr: "ada@work.example"}},
 				}
-				hs := newHarnessStyled(t, f, func(s *config.StylingConfig) {
+				hs := newHarnessRemembering(t, f, func(s *config.StylingConfig) {
 					l.style(s)
 					s.Scale = scale
-				})
+				}, remembering(t, Remembered{Sidebar: SidebarShown, Filter: listFilter{Period: lastWeek}}))
 				hs.start()
 				hs.pickMessage(t, "Re: Compilers")
 				w, h := int(1280*scale), int(800*scale)

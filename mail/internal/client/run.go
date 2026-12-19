@@ -34,6 +34,7 @@ import (
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -103,6 +104,7 @@ func Run(mode Mode, uri string) error {
 	}
 	defer started.Close()
 	application, theme, typeface := started.App, started.Theme, started.Face
+	application.SetClipboard(app.NewClipboard(application.Session()))
 	stop := theme.Follow(svc.Subscribe, application.Invoke)
 	defer stop()
 	conn, err := dbusx.DialSession(context.Background(), busTimeout)
@@ -188,7 +190,7 @@ func (w *window) show(do func(*Client), token string) error {
 		}
 		win.SetCloseRequest(c.Closing)
 		w.host.win, w.client = win, c
-		c.Start(Unified())
+		c.Start()
 		w.opened()
 	}
 	do(w.client)
@@ -448,6 +450,14 @@ func (h *host) ChooseFiles(title string, chose func(paths []string)) {
 }
 
 func (h *host) CloseWindow() { h.win.Close() }
+
+func (h *host) Copy(content transfer.Content) error {
+	clip := h.app.Clipboard()
+	if clip == nil {
+		return app.ErrClipboardUnavailable
+	}
+	return clip.Write(content)
+}
 
 func (h *host) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {
 	pop, err := h.app.OpenPopover(h.win, app.PopoverConfig{

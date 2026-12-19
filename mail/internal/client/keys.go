@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
@@ -75,6 +76,38 @@ type action struct {
 	name, icon string
 	keys       []chord
 	do         func(c *Client, focused widget.Widget)
+	applies    func(c *Client, focused widget.Widget) bool
+}
+
+func (a action) appliesTo(c *Client, focused widget.Widget) bool {
+	return a.applies == nil || a.applies(c, focused)
+}
+
+func (a action) run(c *Client, focused widget.Widget) {
+	if a.appliesTo(c, focused) {
+		a.do(c, focused)
+	}
+}
+
+func picking(c *Client, _ widget.Widget) bool {
+	_, ok := c.picked()
+	return ok
+}
+
+func pickingOutside(role mailapi.Role) func(c *Client, _ widget.Widget) bool {
+	return func(c *Client, _ widget.Widget) bool {
+		p, ok := c.picked()
+		return ok && c.folderRole(p.account, p.folder) != role
+	}
+}
+
+func syncing(c *Client, _ widget.Widget) bool { return len(c.accounts) > 0 }
+
+func accountFolded(folded bool) func(c *Client, _ widget.Widget) bool {
+	return func(c *Client, _ widget.Widget) bool {
+		row, ok := c.side.picked()
+		return ok && row.kind == sideAccount && row.folded == folded
+	}
 }
 
 func on(do func(c *Client)) func(c *Client, focused widget.Widget) {
@@ -95,33 +128,33 @@ var (
 )
 
 var (
-	archiveAction  = action{"mail-archive", archiveIcon, []chord{ctrl('e')}, on((*Client).archive)}
-	trashAction    = action{"mail-trash", trashIcon, []chord{plain(xkb.KeyDelete)}, on((*Client).trash)}
-	deleteAction   = action{"mail-delete-forever", trashIcon, []chord{shift(xkb.KeyDelete)}, on((*Client).deleteForever)}
-	readAction     = action{"mail-toggle-read", readIcon, []chord{ctrl('u')}, on((*Client).toggleRead)}
-	flagAction     = action{"mail-toggle-flag", flagIcon, []chord{ctrl('k')}, on((*Client).toggleFlag)}
-	moveAction     = action{"mail-move", moveIcon, []chord{ctrl('m')}, on((*Client).moveTo)}
-	undoAction     = action{"mail-undo", "", []chord{ctrl('z')}, on((*Client).undo)}
-	composeAction  = action{"mail-compose-new", composeIcon, []chord{ctrl('n')}, on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) })}
-	replyAction    = action{"mail-reply", replyIcon, []chord{ctrl('r')}, on(func(c *Client) { c.answer(Reply) })}
-	replyAllAction = action{"mail-reply-all", replyAllIcon, []chord{ctrlShift('r')}, on(func(c *Client) { c.answer(ReplyAll) })}
-	forwardAction  = action{"mail-forward", forwardIcon, []chord{ctrl('l')}, on(func(c *Client) { c.answer(Forward) })}
-	searchAction   = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) })}
-	filterAction   = action{"mail-filters-toggle", "", []chord{ctrlShift('f')}, on(func(c *Client) {
-		if first, open := c.messages.filters.flip(); open {
-			c.focus(first)
-		}
-	})}
-	viewAction    = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() })}
-	syncAction    = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync)}
-	sidebarAction = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }}
-	sidebarClose  = action{"mail-sidebar-close", "", []chord{plain(xkb.KeyEscape)}, on(func(c *Client) { c.panes.close() })}
-	paneAction    = action{"mail-next-pane", "", []chord{plain(xkb.KeyF6), shift(xkb.KeyF6)}, func(c *Client, at widget.Widget) { c.cycleFocus(at) }}
-	openAction    = action{"mail-open-row", "", []chord{plain(xkb.KeyRight)}, func(c *Client, at widget.Widget) { c.unfold(at, true) }}
-	closeAction   = action{"mail-close-row", "", []chord{plain(xkb.KeyLeft)}, func(c *Client, at widget.Widget) { c.unfold(at, false) }}
-	pageAction    = action{"mail-page-down", "", []chord{plain(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(1) })}
-	pageUpAction  = action{"mail-page-up", "", []chord{shift(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(-1) })}
-	helpAction    = action{"mail-shortcuts", "", []chord{plain('?')}, on((*Client).shortcuts)}
+	archiveAction     = action{"mail-archive", archiveIcon, []chord{ctrl('e')}, on((*Client).archive), pickingOutside(mailapi.RoleArchive)}
+	trashAction       = action{"mail-trash", trashIcon, []chord{plain(xkb.KeyDelete)}, on((*Client).trash), picking}
+	deleteAction      = action{"mail-delete-forever", trashIcon, []chord{shift(xkb.KeyDelete)}, on((*Client).deleteForever), picking}
+	readAction        = action{"mail-toggle-read", readIcon, []chord{ctrl('u')}, on((*Client).toggleRead), picking}
+	flagAction        = action{"mail-toggle-flag", flagIcon, []chord{ctrl('k')}, on((*Client).toggleFlag), picking}
+	moveAction        = action{"mail-move", moveIcon, []chord{ctrl('m')}, on((*Client).moveTo), picking}
+	undoAction        = action{"mail-undo", "", []chord{ctrl('z')}, on((*Client).undo), nil}
+	composeAction     = action{"mail-compose-new", composeIcon, []chord{ctrl('n')}, on(func(c *Client) { c.compose(NewMessage(mailto.Mail{})) }), nil}
+	showAction        = action{"mail-show-message", "", nil, on(func(c *Client) { c.messages.activated(c.messages.list.Selected()) }), picking}
+	replyAction       = action{"mail-reply", replyIcon, []chord{ctrl('r')}, on(func(c *Client) { c.answer(Reply) }), picking}
+	replyAllAction    = action{"mail-reply-all", replyAllIcon, []chord{ctrlShift('r')}, on(func(c *Client) { c.answer(ReplyAll) }), picking}
+	forwardAction     = action{"mail-forward", forwardIcon, []chord{ctrl('l')}, on(func(c *Client) { c.answer(Forward) }), picking}
+	searchAction      = action{"mail-search", "", []chord{ctrl('f')}, on(func(c *Client) { c.focus(c.messages.search) }), nil}
+	filterAction      = action{"mail-filters-focus", "", []chord{ctrlShift('f')}, on(func(c *Client) { c.focus(c.messages.filters.toggles[0]) }), nil}
+	clearAction       = action{"mail-filters-clear", clearIcon, nil, on(func(c *Client) { c.messages.filters.set(listFilter{}) }), nil}
+	viewAction        = action{"mail-view-toggle", threadedIcon, viewKeys, on(func(c *Client) { c.messages.flip() }), nil}
+	syncAction        = action{"mail-sync", syncIcon, []chord{plain(xkb.KeyF5)}, on((*Client).sync), syncing}
+	sidebarAction     = action{"mail-sidebar-toggle", sidebarIcon, sidebarKeys, func(c *Client, at widget.Widget) { c.panes.toggle(at) }, nil}
+	sidebarClose      = action{"mail-sidebar-close", "", []chord{plain(xkb.KeyEscape)}, on(func(c *Client) { c.panes.close() }), nil}
+	paneAction        = action{"mail-next-pane", "", []chord{plain(xkb.KeyF6), shift(xkb.KeyF6)}, func(c *Client, at widget.Widget) { c.cycleFocus(at) }, nil}
+	openAction        = action{"mail-open-row", "", []chord{plain(xkb.KeyRight)}, func(c *Client, at widget.Widget) { c.unfold(at, true) }, nil}
+	closeAction       = action{"mail-close-row", "", []chord{plain(xkb.KeyLeft)}, func(c *Client, at widget.Widget) { c.unfold(at, false) }, nil}
+	showFoldersAction = action{"mail-account-unfold", foldedIcon, nil, on(func(c *Client) { c.side.unfold(true) }), accountFolded(true)}
+	hideFoldersAction = action{"mail-account-fold", unfoldedIcon, nil, on(func(c *Client) { c.side.unfold(false) }), accountFolded(false)}
+	pageAction        = action{"mail-page-down", "", []chord{plain(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(1) }), nil}
+	pageUpAction      = action{"mail-page-up", "", []chord{shift(xkb.KeySpace)}, on(func(c *Client) { c.reader.turn(-1) }), nil}
+	helpAction        = action{"mail-shortcuts", "", []chord{plain('?')}, on((*Client).shortcuts), nil}
 )
 
 type keySection struct {
@@ -151,7 +184,7 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	for _, s := range c.keymap {
 		for _, a := range s.actions {
 			if matching(a.keys, sym, mods) {
-				a.do(c, focused)
+				a.run(c, focused)
 				return
 			}
 		}

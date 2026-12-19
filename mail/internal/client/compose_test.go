@@ -157,6 +157,14 @@ func (hs *harness) ChooseFiles(_ string, chose func(paths []string)) { hs.chose 
 
 func (hs *harness) CloseWindow() { hs.windowClosed = true }
 
+func (hs *harness) Copy(content transfer.Content) error {
+	if hs.copyFails != nil {
+		return hs.copyFails
+	}
+	hs.copied = append(hs.copied, content)
+	return nil
+}
+
 // shownPopover is a popover the client opened.
 type shownPopover struct {
 	anchor  widget.Boundser

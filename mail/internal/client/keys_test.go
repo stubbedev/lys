@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -29,8 +28,8 @@ func TestShortcutsWaitWhileATextFieldHasTheKeys(t *testing.T) {
 }
 
 func TestTheViewAndSidebarChoicesOutliveARestartWithoutForgettingEachOther(t *testing.T) {
-	memory := StateIn(t.TempDir())
-	hs := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	memory := remembering(t, Remembered{})
+	hs := newHarnessIn(t, twoAccounts(t), memory)
 	hs.start()
 	hs.key(nil, 't', app.ModCtrl)
 	flat := hs.messageSubjects()
@@ -38,7 +37,7 @@ func TestTheViewAndSidebarChoicesOutliveARestartWithoutForgettingEachOther(t *te
 		t.Fatalf("Ctrl+T left %q threaded", flat)
 	}
 	hs.key(nil, xkb.KeyF9, 0)
-	again := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	again := newHarnessIn(t, twoAccounts(t), memory)
 	again.start()
 	if got := again.messageSubjects(); !slices.Equal(got, flat) {
 		t.Fatalf("after a restart the list is %q, want the flat %q", got, flat)

@@ -408,8 +408,8 @@ func (hs *harness) emptyLabels() []string {
 }
 
 func TestAnInboxBeforeTheFirstSyncShowsSyncingAndLogsNothing(t *testing.T) {
-	hs := newHarness(t, syncingAccount(t))
-	hs.do(func() { hs.c.Start(FolderOf("gmail", mailapi.Inbox)) })
+	hs := newHarnessIn(t, syncingAccount(t), remembering(t, Remembered{Opened: place{Account: "gmail", Folder: mailapi.Inbox}}))
+	hs.start()
 	if labels := hs.emptyLabels(); !slices.Contains(labels, "Syncing…") {
 		t.Fatalf("an inbox not synced yet shows %q", labels)
 	}
@@ -433,8 +433,8 @@ func TestTheInboxLoadsOnceTheServiceSaysItExists(t *testing.T) {
 		"account": func(c *Client) { c.AccountChanged(mailapi.AccountEvent{Account: "gmail", State: mailapi.StateOnline}) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			hs := newHarness(t, syncingAccount(t))
-			hs.do(func() { hs.c.Start(FolderOf("gmail", mailapi.Inbox)) })
+			hs := newHarnessIn(t, syncingAccount(t), remembering(t, Remembered{Opened: place{Account: "gmail", Folder: mailapi.Inbox}}))
+			hs.start()
 			hs.do(func() { hs.c.CountsChanged(mailapi.CountsEvent{Account: "gmail", Folder: "Lists"}) })
 			if pages := hs.mail.called("Page"); len(pages) != 1 {
 				t.Fatalf("another folder's count reloaded the inbox not synced yet: %v", pages)

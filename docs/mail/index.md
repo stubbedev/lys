@@ -15,10 +15,13 @@ through it.
 
 ## The mail client
 
-The window opens on **All Inboxes**, every account's inbox in one list, with
-the sidebar of folders hidden. **F9**, or the sidebar button at the left of the
-toolbar, shows it, and hides it again; the choice is kept across restarts, in
-`$XDG_STATE_HOME/lys-mail-client/window.json`.
+The window first opens on **All Inboxes**, every account's inbox in one list,
+with the sidebar of folders hidden. **F9**, or the sidebar button at the left of
+the toolbar, shows it, and hides it again. The window reopens as it was left:
+the sidebar shown or hidden, the folder open, the accounts folded, conversations
+or messages one by one, the filters and where each divider was dragged, kept in
+`$XDG_STATE_HOME/lys-mail-client/window.json`. A file it cannot read, or none,
+opens it as the first time, and the log says why.
 
 The window lays its panes out by its width. Wide enough for the list and a
 reading pane at a readable measure (and the sidebar, when it shows), the reading
@@ -66,14 +69,25 @@ Deleting for good, from the trash or with Shift+Delete, asks first and cannot
 be undone. The search field finds mail in every account by sender, subject and
 text, newest first; clearing it goes back to the folder.
 
-**Filters**, beside the search field, or Ctrl+Shift+F, shows a row of filters
-over the list: unread or read, flagged, with attachments, and today, the last 7
-days or older. They combine, one of each kind, and hold for every folder and
-for a search until the row is closed, which turns them off. A message read
+Under the search field a row of icon toggles filters the list: unread or
+read, flagged, with attachments, and today, the last 7 days or older; each
+names itself in its tooltip, and Ctrl+Shift+F moves the keyboard to them. They
+combine, one of each kind, and hold for every folder and for a search; while
+any is on, the clear button beside them turns them all off. A message read
 while the list is filtered to unread stays in it until the list loads again.
 
+A right click on a message, or the Menu key or Shift+F10 on the list, picks it
+and opens a menu of the same actions: open, reply, reply all, forward, mark
+read or unread, flag, move, archive, move to the trash and delete for good,
+each greyed out where it does not apply. A folder's or an account's menu checks
+it for new mail, starts a new message, and shows or hides an account's folders.
+The sender's and the recipients' addresses over a message copy an address or
+start a message to it, and a recipient of a message being written copies its
+address or removes it.
+
 Its attachments are listed over it, each with its size: a click opens one in
-its default app, and the eye beside it shows it in Quick Look. An attachment
+its default app, and the eye beside it shows it in Quick Look; its menu also
+copies it to the clipboard. An attachment
 and the message shown are copied, while they are needed, into a folder of the
 client's own under `$XDG_RUNTIME_DIR/lys-mail-client`, removed when the client
 closes.
@@ -86,7 +100,7 @@ closes.
 | Space, Shift+Space | page the message shown down and up |
 | Ctrl+T | conversations, or messages one by one |
 | Ctrl+F | search every account's mail |
-| Ctrl+Shift+F | show or hide the filters |
+| Ctrl+Shift+F | move the keyboard to the filters |
 | Ctrl+E | archive the message or conversation picked |
 | Delete | move it to the trash; in the trash, delete it for good, once asked |
 | Shift+Delete | delete it for good, once asked |

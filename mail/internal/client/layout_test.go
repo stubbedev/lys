@@ -2,13 +2,13 @@ package client
 
 import (
 	"fmt"
+	"maps"
 	"os"
-	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -75,9 +75,9 @@ func (hs *harness) resize(w, h int) layout {
 }
 
 // dividers are the split panes of the layout showing, outermost first.
-func (hs *harness) dividers() []*widget.Paned {
-	var out []*widget.Paned
-	hs.run(func() { out = treetest.All[*widget.Paned](hs.c.panes.adaptive) })
+func (hs *harness) dividers() []*divider {
+	var out []*divider
+	hs.run(func() { out = treetest.All[*divider](hs.c.panes.adaptive) })
 	return out
 }
 
@@ -148,7 +148,7 @@ func TestTheWindowStacksTheReaderUnderTheListWhenNarrowAndSwitchesBackKeepingEac
 	for _, step := range []struct {
 		w     int
 		want  layout
-		split *widget.Paned
+		split *divider
 		at    int
 	}{
 		{1440, wideLayout, wideList, hs.c.cfg.px(listW) + 60},
@@ -204,8 +204,8 @@ func recalled(t *testing.T, m Memory) Sidebar {
 }
 
 func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T) {
-	memory := StateIn(t.TempDir())
-	hs := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	memory := remembering(t, Remembered{})
+	hs := newHarnessIn(t, twoAccounts(t), memory)
 	hs.start()
 	shown := func() bool {
 		var on bool
@@ -239,7 +239,7 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 
 	hs.resize(1440, 900)
 	hs.key(nil, xkb.KeyF9, 0)
-	again := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	again := newHarnessIn(t, twoAccounts(t), memory)
 	again.start()
 	again.resize(1440, 900)
 	var visible bool
@@ -252,8 +252,8 @@ func TestTheSidebarTogglesBesideTheListAndTheChoiceOutlivesARestart(t *testing.T
 }
 
 func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t *testing.T) {
-	memory := StateIn(t.TempDir())
-	hs := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
+	memory := remembering(t, Remembered{})
+	hs := newHarnessIn(t, twoAccounts(t), memory)
 	hs.start()
 	overlaid := func() bool {
 		var on bool
@@ -317,18 +317,108 @@ func TestTheNarrowWindowOpensTheSidebarOverTheListAndClosesItOnEscapeOrAFolder(t
 	}
 }
 
-func TestAStateTheWindowCannotReadIsLoggedAndTheSidebarStartsHidden(t *testing.T) {
-	memory := StateIn(t.TempDir())
-	if err := os.WriteFile(memory.Path, []byte("{"), stateFileMode); err != nil {
+func TestAStateTheWindowCannotReadStartsItAsTheFirstTimeAndLogsWhy(t *testing.T) {
+	for _, c := range []struct {
+		name, why string
+		write     func(path string) error
+	}{
+		{"missing", "no such file or directory", func(string) error { return nil }},
+		{"not JSON", "unexpected end of JSON input", func(path string) error { return os.WriteFile(path, []byte("{"), stateFileMode) }},
+		{"no such period", `"tomorrow"`, func(path string) error {
+			return os.WriteFile(path, []byte(`{"sidebar":"shown","filter":{"period":"tomorrow"}}`), stateFileMode)
+		}},
+		{"a directory", "is a directory", func(path string) error { return os.Mkdir(path, stateDirMode) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			memory := StateIn(t.TempDir())
+			if err := c.write(memory.Path); err != nil {
+				t.Fatal(err)
+			}
+			hs := newHarnessIn(t, twoAccounts(t), memory)
+			hs.start()
+			hs.resize(1440, 900)
+			var visible bool
+			var first Remembered
+			hs.run(func() {
+				visible = widget.IsVisible(hs.c.side.root)
+				first = Remembered{View: hs.c.messages.view, Filter: hs.c.messages.filters.cur, Opened: placeOf(hs.c.side.cur), Folded: slices.Sorted(maps.Keys(hs.c.side.folded))}
+			})
+			if visible || !reflect.DeepEqual(first, Remembered{Opened: placeOf(Unified())}) || len(hs.chosen()) != 0 {
+				t.Errorf("the window starts with the sidebar shown %t, %+v and the filters %q chosen; want it as the first time", visible, first, hs.chosen())
+			}
+			if at, want := hs.dividers()[1].Position(), hs.c.cfg.px(listW); at != want {
+				t.Errorf("the list divider stands at %d, want %d", at, want)
+			}
+			logged := hs.logged.String()
+			for _, want := range []string{"the window opens as it did the first time", memory.Path, c.why} {
+				if !strings.Contains(logged, want) {
+					t.Errorf("logged %q, want %q in it", logged, want)
+				}
+			}
+		})
+	}
+}
+
+func TestTheWindowReopensOnTheFolderTheFoldedAccountsAndTheDividersTheUserLeft(t *testing.T) {
+	memory := remembering(t, Remembered{Sidebar: SidebarShown})
+	hs := newHarnessIn(t, twoAccounts(t), memory)
+	hs.start()
+	hs.do(func() { hs.c.side.fold("work", true) })
+	home := FolderOf("home", mailapi.Inbox)
+	hs.pickSource(t, home)
+	hs.resize(1440, 900)
+	moved := make([]int, 0, 2)
+	for _, d := range hs.dividers() {
+		b, from := hs.bounds(d), 0
+		hs.run(func() { from = d.Position() })
+		hs.do(func() {
+			r := &widget.Router{Root: hs.c.Root()}
+			at := widget.Point{X: b.X + from + 1, Y: b.Y + b.H/2}
+			to := widget.Point{X: at.X + 60, Y: at.Y}
+			r.Move(at)
+			r.Press(widget.BTNLeft, at, 0, 0)
+			r.Move(to)
+			r.Release(widget.BTNLeft, to, 0)
+		})
+		var at int
+		hs.run(func() { at = d.Position() })
+		if at == from {
+			t.Fatalf("a drag left the divider at %d", from)
+		}
+		moved = append(moved, at)
+	}
+	hs.resize(400, 300)
+	hs.resize(1440, 900)
+	got, err := memory.Recall()
+	if err != nil {
 		t.Fatal(err)
 	}
-	hs := newHarnessRemembering(t, twoAccounts(t), func(*config.StylingConfig) {}, memory)
-	hs.start()
-	hs.resize(1440, 900)
-	var visible bool
-	hs.run(func() { visible = widget.IsVisible(hs.c.side.root) })
-	if visible || !strings.Contains(hs.logged.String(), filepath.Base(memory.Path)) {
-		t.Errorf("an unreadable state showed the sidebar %t and logged %q", visible, hs.logged.String())
+	want := Remembered{Sidebar: SidebarShown, Opened: placeOf(home), Folded: []string{"work"}, Panes: Panes{WideSidebar: moved[0], WideList: moved[1]}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("the window remembers %+v, want %+v", got, want)
+	}
+
+	again := newHarnessIn(t, twoAccounts(t), memory)
+	again.start()
+	again.resize(1440, 900)
+	var src Source
+	var unfolded bool
+	again.run(func() {
+		src = again.c.messages.source()
+		unfolded = slices.ContainsFunc(again.c.side.rows, func(r sideRow) bool { return r.kind == sideFolder && r.account.ID == "work" })
+	})
+	if src != home || unfolded {
+		t.Errorf("after a restart the list shows %+v and the folded account its folders %t; want %+v and the account folded", src, unfolded, home)
+	}
+	for i, d := range again.dividers() {
+		var at int
+		again.run(func() { at = d.Position() })
+		if at != moved[i] {
+			t.Errorf("after a restart divider %d stands at %d, want the %d it was dragged to", i, at, moved[i])
+		}
+	}
+	if strings.Contains(again.logged.String(), "first time") {
+		t.Errorf("a window reopened on what it remembers logged %q", again.logged.String())
 	}
 }
 

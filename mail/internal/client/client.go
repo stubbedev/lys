@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailto"
 	"github.com/stubbedev/lys/mail/shelf"
 	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -75,6 +76,7 @@ type Host interface {
 	// is, until dismiss or anything else closes it; closed hears that.
 	Popover(anchor widget.Boundser, content widget.Widget, closed func()) (dismiss func(), err error)
 	CloseWindow()
+	Copy(content transfer.Content) error
 }
 
 type Config struct {
@@ -122,6 +124,7 @@ type Client struct {
 	undos         []*undoable
 	keymap        []keySection
 	remembered    Remembered
+	unkept        func()
 }
 
 func New(cfg Config) *Client {
@@ -132,11 +135,11 @@ func New(cfg Config) *Client {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	remembered, err := cfg.Memory.Recall()
 	if err != nil {
-		cfg.Log.Printf("mail: %v", err)
+		cfg.Log.Printf("mail: the window opens as it did the first time: %v", err)
 	}
 	c.remembered = remembered
-	c.side = newSidebar(c)
-	c.messages = newMessageList(c, remembered.View)
+	c.side = newSidebar(c, remembered.Folded)
+	c.messages = newMessageList(c, remembered.View, remembered.Filter)
 	c.reader = newReader(c)
 	c.readerSlot = widget.NewBox(widget.Column, 0, 0)
 	c.readerSlot.Append(c.reader.root, true)
@@ -151,13 +154,6 @@ func New(cfg Config) *Client {
 	return c
 }
 
-func (c *Client) keep(change func(*Remembered)) {
-	change(&c.remembered)
-	if err := c.cfg.Memory.Keep(c.remembered); err != nil {
-		c.cfg.Log.Printf("mail: %v", err)
-	}
-}
-
 func (c *Client) Root() widget.Widget { return c.root }
 
 func (c *Client) Close() {
@@ -168,6 +164,7 @@ func (c *Client) Close() {
 	}
 	c.cancel()
 	c.reader.close()
+	c.flush()
 }
 
 // Closing lets the window close once the message being written is
@@ -267,7 +264,8 @@ type mailbox struct {
 	folders  map[string][]mailapi.Folder
 }
 
-func (c *Client) Start(open Source) {
+// Start opens the folder the window showed when it last closed.
+func (c *Client) Start() {
 	c.focus(c.messages.list)
 	off(c, func(ctx context.Context) (mailbox, error) {
 		accounts, err := c.cfg.Mail.Accounts(ctx)
@@ -289,17 +287,19 @@ func (c *Client) Start(open Source) {
 		}
 		c.accounts, c.folders = m.accounts, m.folders
 		c.side.refresh()
-		c.show(open)
+		c.show(c.remembered.Opened.source())
 	})
 }
 
 func (c *Client) show(s Source) {
 	if !c.side.choose(s) {
+		c.cfg.Log.Printf("mail: no folder %q in the account %q to show, so the window shows all inboxes", s.Folder(), s.Account())
 		c.side.choose(Unified())
 	}
 }
 
 func (c *Client) open(s Source) {
+	c.keep(func(r *Remembered) { r.Opened = placeOf(s) })
 	c.messages.load(s)
 	c.cfg.Host.SetTitle(c.side.title(s))
 }
@@ -432,8 +432,8 @@ func (c *Client) composed(text string) {
 }
 
 func (c *Client) answer(seed func(id int64) Seed) {
-	if c.reader.current != 0 {
-		c.compose(seed(c.reader.current))
+	if id := c.messages.selectedID(); id != 0 {
+		c.compose(seed(id))
 	}
 }
 

@@ -14,11 +14,13 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mail/bodyview"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/shelf"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -109,7 +111,8 @@ func newReader(c *Client) *reader {
 	r.header.AddClass("mail-reader-header")
 	r.header.Append(r.title, false)
 	r.header.Append(byline, false)
-	r.files = widget.NewBox(widget.Row, cfg.space(tokens.SpaceSM), cfg.space(tokens.SpaceSM))
+	r.files = widget.NewBox(widget.Row, cfg.space(tokens.SpaceSM), 0)
+	r.files.SetPadding(render.Insets{Top: cfg.space(tokens.SpaceSM), Right: cfg.space(tokens.SpaceMD), Bottom: cfg.space(tokens.SpaceSM), Left: cfg.space(tokens.SpaceMD)})
 	r.files.AddClass("mail-attachments")
 	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
 	r.empty = widget.NewBox(widget.Column, 0, 0)
@@ -363,25 +366,22 @@ func (r *reader) head(env mailapi.Envelope) {
 	}
 	sender := widget.NewLabel(cfg.face(styling.Body), from, 0)
 	sender.SetEllipsize(widget.EllipsizeEnd)
-	lines.Append(sender, false)
-	for _, l := range []string{
-		t.Get("mail-envelope-to", i18n.Str("who", names(env.To))),
-		t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", r.accountName(env.Account))),
-	} {
-		label := widget.NewLabel(cfg.face(styling.Caption), l, 0)
-		label.SetEllipsize(widget.EllipsizeEnd)
-		label.AddClass(css.Caption, css.DimLabel)
-		lines.Append(label, false)
-	}
+	lines.Append(r.addressMenu(sender, []mailapi.Address{env.From}), false)
+	lines.Append(r.addressMenu(r.detail(t.Get("mail-envelope-to", i18n.Str("who", names(env.To)))), env.To), false)
+	lines.Append(r.detail(t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", r.accountName(env.Account)))), false)
 	if len(env.Cc) > 0 {
-		cc := widget.NewLabel(cfg.face(styling.Caption), t.Get("mail-header-cc", i18n.Str("who", names(env.Cc))), 0)
-		cc.SetEllipsize(widget.EllipsizeEnd)
-		cc.AddClass(css.Caption, css.DimLabel)
-		lines.Append(cc, false)
+		lines.Append(r.addressMenu(r.detail(t.Get("mail-header-cc", i18n.Str("who", names(env.Cc)))), env.Cc), false)
 	}
 	r.about.Append(lines, true)
 	r.header.SetAccessibleName(t.Get("mail-header-reading", i18n.Str("who", who), i18n.Str("subject", subject(env.Subject)), i18n.Str("when", sentAt(env, cfg.Zone))))
 	r.header.SetVisible(true)
+}
+
+func (r *reader) detail(text string) *widget.Label {
+	label := widget.NewLabel(r.c.cfg.face(styling.Caption), text, 0)
+	label.SetEllipsize(widget.EllipsizeEnd)
+	label.AddClass(css.Caption, css.DimLabel)
+	return label
 }
 
 func (r *reader) envelopeLines(env mailapi.Envelope, snippet string) []string {
@@ -443,19 +443,30 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 		text.SetEllipsize(widget.EllipsizeMiddle)
 		text.SetMaxWidthChars(nameChars / 2)
 		label.AppendAligned(text, false, widget.AlignCenter)
+		openLabel := locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size))
+		lookLabel := locale.T().Get("mail-attachment-look", i18n.Str("name", name))
+		opening := widget.NewAction("mail-attachment-open", func() { r.fetch(id, a, cfg.Host.OpenFile) })
+		looking := widget.NewAction("mail-attachment-look", func() { r.fetch(id, a, cfg.Host.QuickLook) })
+		copying := widget.NewAction("mail-attachment-copy", func() {
+			r.fetch(id, a, func(path string) { cfg.copy(transfer.Files(path)) })
+		})
 		open := widget.NewButton(label, 0, 0)
 		open.AddClass("mail-attachment", css.Flat)
-		open.SetAccessibleName(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
-		open.SetTooltip(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
-		open.OnClick = func() { r.fetch(id, a, r.c.cfg.Host.OpenFile) }
+		open.SetAccessibleName(openLabel)
+		open.SetTooltip(openLabel)
+		open.BindAction(opening)
 		look := widget.NewButton(cfg.icon(quickLookIcon), 0, 0)
 		look.AddClass(css.Ghost, css.Icon, css.Small)
-		look.SetAccessibleName(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))
-		look.SetTooltip(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))
-		look.OnClick = func() { r.fetch(id, a, r.c.cfg.Host.QuickLook) }
+		look.SetAccessibleName(lookLabel)
+		look.SetTooltip(lookLabel)
+		look.BindAction(looking)
 		row.AppendAligned(open, false, widget.AlignCenter)
 		row.AppendAligned(look, false, widget.AlignCenter)
-		r.files.AppendAligned(row, false, widget.AlignCenter)
+		r.files.AppendAligned(widget.NewContextMenu(cfg.Font, row,
+			widget.ActionItem(openLabel, opening),
+			widget.ActionItem(lookLabel, looking),
+			widget.ActionItem(locale.T().Get("mail-attachment-copy", i18n.Str("name", name)), copying),
+		), false, widget.AlignCenter)
 	}
 }
 

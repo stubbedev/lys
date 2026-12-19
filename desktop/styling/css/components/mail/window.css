@@ -101,7 +101,8 @@ window.mail-client {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.mail-compose-tool:checked {
+.mail-compose-tool:checked,
+.mail-filter:checked {
   background-color: var(--accent-subtle);
   color: var(--accent);
 }

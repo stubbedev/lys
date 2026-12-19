@@ -1,6 +1,8 @@
 package client
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -63,8 +65,11 @@ func (m sideModel) Len() int { return len(m.s.rows) }
 
 func (m sideModel) Row(i int) widget.Widget { return m.s.row(m.s.rows[i]) }
 
-func newSidebar(c *Client) *sidebar {
-	s := &sidebar{c: c, folded: map[string]bool{}, explained: map[string]bool{}}
+func newSidebar(c *Client, folded []string) *sidebar {
+	s := &sidebar{c: c, folded: make(map[string]bool, len(folded)), explained: map[string]bool{}}
+	for _, account := range folded {
+		s.folded[account] = true
+	}
 	s.list = widget.NewList(sideModel{s: s}, 0)
 	s.list.AddClass("mail-folders")
 	s.list.SetAccessibleName(locale.T().Get("mail-folders"))
@@ -83,7 +88,11 @@ func newSidebar(c *Client) *sidebar {
 	s.root = widget.NewBox(widget.Column, 0, 0)
 	s.root.AddClass("mail-sidebar")
 	s.root.SetSizeRequest(c.cfg.px(sidebarW/2), 0)
-	s.root.Append(scrolledList(s.list), true)
+	s.root.SetPadding(render.Insets{Top: c.cfg.space(tokens.SpaceXS), Bottom: c.cfg.space(tokens.SpaceXS)})
+	s.root.Append(scrolledList(s.list, c.rowMenu(s.list,
+		[]action{syncAction, composeAction},
+		[]action{showFoldersAction, hideFoldersAction},
+	)), true)
 	return s
 }
 
@@ -190,14 +199,22 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 }
 
 func (s *sidebar) folder(row sideRow) *widget.Icon {
-	key, icon := "mail-account-fold", unfoldedIcon
+	a := hideFoldersAction
 	if row.folded {
-		key, icon = "mail-account-unfold", foldedIcon
+		a = showFoldersAction
 	}
-	i := s.c.cfg.icon(icon)
+	i := s.c.cfg.icon(a.icon)
 	i.AddClass("mail-account-folder")
-	i.SetTooltip(locale.T().Get(key))
+	i.SetTooltip(a.title())
 	return i
+}
+
+func (s *sidebar) picked() (sideRow, bool) {
+	i := s.list.Selected()
+	if i < 0 || i >= len(s.rows) {
+		return sideRow{}, false
+	}
+	return s.rows[i], true
 }
 
 func (s *sidebar) state(a mailapi.Account, state accountState) *widget.Icon {
@@ -216,7 +233,12 @@ func (s *sidebar) fold(account string, folded bool) {
 	if s.folded[account] == folded {
 		return
 	}
-	s.folded[account] = folded
+	if folded {
+		s.folded[account] = true
+	} else {
+		delete(s.folded, account)
+	}
+	s.c.keep(func(r *Remembered) { r.Folded = slices.Sorted(maps.Keys(s.folded)) })
 	if folded && s.cur.Account() == account && s.cur != FolderOf(account, mailapi.Inbox) {
 		s.cur = FolderOf(account, mailapi.Inbox)
 		s.c.open(s.cur)
@@ -225,11 +247,9 @@ func (s *sidebar) fold(account string, folded bool) {
 }
 
 func (s *sidebar) unfold(open bool) {
-	i := s.list.Selected()
-	if i < 0 || i >= len(s.rows) || s.rows[i].kind != sideAccount {
-		return
+	if row, ok := s.picked(); ok && row.kind == sideAccount {
+		s.fold(row.account.ID, !open)
 	}
-	s.fold(s.rows[i].account.ID, !open)
 }
 
 func joinA11y(parts []string) string { return strings.Join(parts, ", ") }

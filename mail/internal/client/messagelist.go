@@ -70,16 +70,23 @@ func (m msgModel) Row(i int) widget.Widget {
 	return m.m.row(m.m.rows[i])
 }
 
-func newMessageList(c *Client, view View) *messageList {
+func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view}
-	m.filters = newFilterBar(c.cfg, func(listFilter) { m.reload() })
+	m.filters = newFilterBar(c, filter, func(f listFilter) {
+		c.keep(func(r *Remembered) { r.Filter = f })
+		m.reload()
+	})
 	m.list = widget.NewList(msgModel{m: m}, 0)
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(locale.T().Get("mail-messages"))
 	m.list.SetSelectionMode(widget.SelectionBrowse)
 	m.list.OnSelect = m.selected
 	m.list.OnActivate = m.activated
-	m.scroll = scrolledList(m.list)
+	m.scroll = scrolledList(m.list, c.rowMenu(m.list,
+		[]action{showAction, replyAction, replyAllAction, forwardAction},
+		[]action{readAction, flagAction},
+		[]action{moveAction, archiveAction, trashAction, deleteAction},
+	))
 	m.empty = widget.NewBox(widget.Column, 0, 0)
 	m.search = widget.NewSearchEntry(c.cfg.face(styling.Body), locale.T().Get("mail-search"))
 	m.search.AddClass("mail-search")
@@ -91,11 +98,11 @@ func newMessageList(c *Client, view View) *messageList {
 	m.sidebarToggle = c.actionButton(sidebarAction)
 	m.compose = c.actionButton(composeAction)
 	m.compose.SetAccessibleName(composeAction.title())
-	searchRow := widget.NewBox(widget.Row, c.cfg.space(tokens.SpaceSM), c.cfg.space(tokens.SpaceSM))
+	searchRow := widget.NewBox(widget.Row, c.cfg.space(tokens.SpaceSM), 0)
 	searchRow.AddClass("mail-search-row")
+	searchRow.SetPadding(render.Insets{Top: c.cfg.space(tokens.SpaceSM), Right: c.cfg.space(tokens.SpaceSM), Bottom: c.cfg.space(tokens.SpaceXS), Left: c.cfg.space(tokens.SpaceSM)})
 	searchRow.Append(m.search, true)
 	searchRow.AppendAligned(m.compose, false, widget.AlignCenter)
-	searchRow.AppendAligned(m.filters.toggle, false, widget.AlignCenter)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.AddClass("mail-list")
 	m.root.SetSizeRequest(c.cfg.px(listW/2), 0)

@@ -30,4 +30,6 @@ func (cfg Config) space(r tokens.Rem) int {
 
 func (cfg Config) px(n int) int { return int(math.Round(float64(n) * cfg.Scale)) }
 
+func (cfg Config) unscaled(px int) int { return int(math.Round(float64(px) / cfg.Scale)) }
+
 func (cfg Config) icon(name string) *widget.Icon { return widget.NewThemeIcon(name, cfg.px(iconPx)) }
