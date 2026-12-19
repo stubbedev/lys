@@ -320,3 +320,36 @@ func TestARuleReadingAnAncestorsStateRestylesItsSubjectAsTheStateFlips(t *testin
 		})
 	}
 }
+
+// A stylesheet attached to a subtree of another tree and released again
+// rebuilds the cascade but styles nothing of these rows, so rows added
+// after it share the styles their classes kept (#577); installing a
+// sheet changes what every row matches, so they cascade anew.
+func TestKeptStylesOutliveASheetAttachedElsewhere(t *testing.T) {
+	face := entryFace(t)
+	col := sharingRows(t, 4)
+	laidOutRows(t, col)
+	added := func(i int) int {
+		row := sharingRow(face, i)
+		col.Append(row, false)
+		relayOut(col)
+		return CascadeCount(row)
+	}
+	elsewhere := NewBox(Column, 0, 0)
+	scoped := NewStylesheet(`.row { padding: 11px; }`, StylePriorityApplication)
+	elsewhere.AttachStylesheet(scoped)
+	if got := added(4); got != 0 {
+		t.Errorf("a row added while a sheet styles another tree ran the cascade %d times, want its class's kept style", got)
+	}
+	elsewhere.DetachStylesheet(scoped)
+	if got := added(5); got != 0 {
+		t.Errorf("a row added after a sheet styling another tree was released ran the cascade %d times, want its class's kept style", got)
+	}
+	installed := AddStylesheet(`.size { letter-spacing: 1px; }`, StylePriorityApplication)
+	t.Cleanup(installed.Remove)
+	before := CascadeCount(col)
+	relayOut(col)
+	if CascadeCount(col) == before {
+		t.Error("the rows ran no cascade after a sheet was installed, want them matched against it")
+	}
+}

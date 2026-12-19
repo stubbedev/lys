@@ -10,9 +10,9 @@ import (
 // facts (element, id, classes, state, role, text, inline style), equal
 // revalidated rules (style.Revalidate) and, recursively, a parent of
 // the same class. Nodes of one class under the same parent style, the
-// same cascade and the same environment compute the same style, so the
-// first one's is kept for the rest, as a browser's style sharing hands
-// one row's style to its identical siblings and cousins.
+// same stylesheets and the same environment compute the same style, so
+// the first one's is kept for the rest, as a browser's style sharing
+// hands one row's style to its identical siblings and cousins.
 type matchClass struct {
 	key matchKey
 	// own marks a class no other node joins: one whose facts the key
@@ -27,12 +27,17 @@ type matchClass struct {
 }
 
 // sharedInputs is what a style computes from besides the matched rules.
+// The installed stylesheets are gen and vars: a load, an install or a
+// removal bumps one. The sheets attached in a node's chain are its
+// class's: a node holding sheets has an own class, under which the
+// classes of its subtree key. A sheet attached or released elsewhere
+// rebuilds the cascade and changes neither, so styles kept in every
+// tree outlive it.
 type sharedInputs struct {
-	parent  *style.Values
-	cascade *cascade
-	env     style.Env
-	gen     uint64
-	vars    uint64
+	parent *style.Values
+	env    style.Env
+	gen    uint64
+	vars   uint64
 }
 
 // matchKey is a matchClass's identity. Its state is the node's state

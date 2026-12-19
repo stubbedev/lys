@@ -2080,7 +2080,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	if layers := t.layersFor(c, n); len(layers) > 0 || n.inline != nil || inherits {
 		work.self.caches = true
 		work.self.point(n, w)
-		in = sharedInputs{cascade: c, env: envFor(n, gen), gen: gen, vars: varGen.Load()}
+		in = sharedInputs{env: envFor(n, gen), gen: gen, vars: varGen.Load()}
 		if pn != nil {
 			in.parent = pn.settled
 		}
