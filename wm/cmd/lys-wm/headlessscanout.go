@@ -10,7 +10,7 @@ import (
 )
 
 type scanoutRenderer interface {
-	MainDevice() (uint64, error)
+	MainDevice() (uint64, bool)
 	DMABUFFormats() ([]gpu.FormatModifier, error)
 }
 
@@ -23,9 +23,9 @@ func allowHeadlessScanout(b backend.Backend) error {
 	if !ok {
 		return errors.New("-headless-scanout needs a GPU renderer, which imports the dmabufs it scans out")
 	}
-	dev, err := r.MainDevice()
-	if err != nil {
-		return fmt.Errorf("-headless-scanout: the renderer's device: %w", err)
+	dev, ok := r.MainDevice()
+	if !ok {
+		return errors.New("-headless-scanout needs a renderer on a DRM device, whose dmabufs a plane could scan out")
 	}
 	formats, err := r.DMABUFFormats()
 	if err != nil {
