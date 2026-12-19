@@ -3034,6 +3034,7 @@
       "lib/logtest",
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
+      "lib/media/dv/dvtest",
       "lib/media/lpcm",
       "lib/media/prores",
       "lib/media/prores/prorestest",
@@ -5618,6 +5619,42 @@
       "lib/media/demux/demuxtest/testdata/tone-eac3.pkts"
     ]
   },
+  "lib/media/dv": {
+    "imports": [
+      "lib/media/internal/dct"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "image",
+      "runtime",
+      "sync",
+      "sync/atomic"
+    ],
+    "testImports": [
+      "lib/media/dv/dvtest"
+    ],
+    "testExternal": [
+      "bytes",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/media/dv/dvtest": {
+    "imports": [
+      "lib/intconv",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "fmt",
+      "image",
+      "math"
+    ]
+  },
   "lib/media/flac": {
     "imports": [
       "lib/media/internal/flacstream",
@@ -5656,6 +5693,7 @@
       "testing"
     ]
   },
+  "lib/media/internal/dct": {},
   "lib/media/internal/flacstream": {
     "external": [
       "encoding/binary",
@@ -5888,6 +5926,7 @@
   },
   "lib/media/prores": {
     "imports": [
+      "lib/media/internal/dct",
       "lib/media/internal/msb"
     ],
     "external": [
@@ -13565,6 +13604,34 @@
       "testing"
     ]
   },
+  "shell/internal/thumbset": {
+    "imports": [
+      "desktop/shell/widgets",
+      "desktop/thumbnail",
+      "lib/lru",
+      "lib/render",
+      "shell/internal/handoff",
+      "ui/widget"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "log",
+      "slices"
+    ],
+    "testImports": [
+      "desktop/mime",
+      "lib/xdg"
+    ],
+    "testExternal": [
+      "image",
+      "image/png",
+      "os",
+      "path/filepath",
+      "sync",
+      "testing"
+    ]
+  },
   "shell/internal/tools/distcheck": {
     "external": [
       "debug/elf",
@@ -16213,7 +16280,6 @@
       "lib/atomicfile",
       "lib/fileuri",
       "lib/intconv",
-      "lib/lru",
       "lib/procstat",
       "lib/recentfiles",
       "lib/render",
@@ -16223,6 +16289,7 @@
       "lib/xkb",
       "shell/internal/handoff",
       "shell/internal/statefile",
+      "shell/internal/thumbset",
       "shell/service/udisks",
       "shell/shell/keys",
       "shell/shell/quicklook",
@@ -16842,6 +16909,8 @@
       "lib/xkb",
       "mail/header",
       "mail/mailapi",
+      "shell/internal/handoff",
+      "shell/internal/thumbset",
       "shell/service/mail",
       "shell/shell/keys",
       "ui/app",
@@ -16875,6 +16944,7 @@
       "lib/testhome",
       "lib/vinput",
       "lib/waittest",
+      "lib/xdg",
       "mail/body/bodytest",
       "mail/shelf",
       "shell/internal/apptest",
@@ -19056,6 +19126,7 @@
       "lib/media/aac",
       "lib/media/alac",
       "lib/media/demux",
+      "lib/media/dv",
       "lib/media/flac",
       "lib/media/lpcm",
       "lib/media/mjpeg",
@@ -19102,6 +19173,7 @@
       "lib/gputest",
       "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
+      "lib/media/dv/dvtest",
       "lib/media/prores/prorestest",
       "lib/pulse/pulsetest",
       "lib/testbuild",
@@ -19509,6 +19581,7 @@
       "wm/internal/protocol/client/wlrlayershell",
       "wm/internal/protocol/client/wlrscreencopy",
       "wm/internal/protocol/client/xdgshell",
+      "wm/internal/render/vulkan",
       "wm/internal/testclient",
       "wm/internal/testenv",
       "wm/third_party/xgb",
