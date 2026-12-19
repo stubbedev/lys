@@ -178,7 +178,7 @@ func (a *calendarAgenda) eventRow(o calendar.Occurrence, row *widget.Box) widget
 		items[i] = widget.MenuItem{Label: c.Label, OnClick: func() { a.run(c) }}
 	}
 	open := calendar.OpenInApp(o)
-	return widget.NewContextMenu(a.font, dropdownButton(row, func() { a.run(open) }, calEventButtonClass, css.Ghost, css.Icon), items...)
+	return widget.NewContextMenu(a.font, dropdownButton(row, func() { a.run(open) }, calEventButtonClass, css.Activatable), items...)
 }
 
 func dayDetail(events []calendar.Occurrence) string {

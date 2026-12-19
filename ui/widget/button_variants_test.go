@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -93,6 +94,56 @@ func TestGhostDestructiveButtonTintsItsContent(t *testing.T) {
 		filled, _ := build(css.DestructiveAction)
 		if got := StyleBackground(filled); got.A() == 0 {
 			t.Errorf("dark %v: the destructive variant has no fill", th.IsDark())
+		}
+	}
+}
+
+// A button carrying the activatable class is a row clickable as a
+// whole: its content sits flush whatever padding it was built with, it
+// rests on what is behind it, and under the pointer it takes an
+// activatable item's hover fill. A plain button keeps its padding and
+// the theme's surface.
+func TestAnActivatableButtonIsAWholeRowThatHoversAsAnActivatableItemDoes(t *testing.T) {
+	prev := Current()
+	t.Cleanup(func() { SetTheme(prev) })
+	for _, th := range []*Theme{DarkTheme(), LightTheme()} {
+		SetTheme(th)
+		item := NewItem(testFace(t), "Row", "")
+		item.SetOnActivate(func() {})
+		arrangeTree(t, item, 200, 80)
+		setHoverChain(nil, item)
+		itemHover := item.style(item).Background
+		if itemHover.A() == 0 {
+			t.Fatalf("a hovered activatable item has no fill")
+		}
+		build := func(classes ...string) *Button {
+			content := NewBox(Row, 0, 0)
+			content.SetSizeRequest(40, 20)
+			b := NewButton(content, 8, 0)
+			b.AddClass(classes...)
+			host := NewBox(Row, 0, 0)
+			host.AppendAligned(b, false, AlignStart)
+			arrangeTree(t, host, 300, 100)
+			return b
+		}
+		row := build(css.Activatable)
+		if r := row.Bounds(); r.W != 40 || r.H != 20 {
+			t.Errorf("an activatable button is %dx%d around 40x20 content, want it flush", r.W, r.H)
+		}
+		if v := row.style(row); !v.Has(style.PropBackgroundColor) || v.Background.A() != 0 {
+			t.Errorf("an activatable button rests on fill %#x, want transparent", uint32(v.Background))
+		}
+		row.SetHovered(true)
+		if got := row.style(row).Background; got != itemHover {
+			t.Errorf("a hovered activatable button fills %#x, want the activatable item's %#x", uint32(got), uint32(itemHover))
+		}
+		plain := build()
+		if w := plain.Bounds().W; w != 56 {
+			t.Errorf("a plain button is %d wide around 40px content, want its 8px padding each side", w)
+		}
+		plain.SetHovered(true)
+		if plain.style(plain).Has(style.PropBackgroundColor) {
+			t.Errorf("a hovered plain button takes a stylesheet fill, want the theme's surface")
 		}
 	}
 }
