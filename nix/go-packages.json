@@ -7891,6 +7891,9 @@
       "unicode",
       "unicode/utf16",
       "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/third_party/onerender/raster": {
