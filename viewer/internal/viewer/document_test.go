@@ -55,7 +55,7 @@ func TestADocumentOpensAtItsFirstPageInTheDocumentView(t *testing.T) {
 	h, v := openDocument(t, "reading.pdf")
 	h.settled(v)
 	d := v.doc
-	if d.root.Visible() == false || v.view.Root().Visible() {
+	if d.root.Visible() == false || v.canvas.Visible() {
 		t.Fatal("the document shows in the preview, not the document view")
 	}
 	if d.info.Pages() != 3 || d.page != 0 || d.pageEntry.Text() != "i" {
@@ -80,7 +80,7 @@ func TestADocumentOpensAtItsFirstPageInTheDocumentView(t *testing.T) {
 	}
 	h.press(v, "Home")
 	h.press(v, "Left")
-	if current(t, v) != "a.png" || d.active() || !v.view.Root().Visible() {
+	if current(t, v) != "a.png" || d.active() || !v.canvas.Visible() {
 		t.Errorf("Left at the first page shows %s, want the file before, in the preview", current(t, v))
 	}
 }

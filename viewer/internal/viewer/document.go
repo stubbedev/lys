@@ -48,6 +48,13 @@ type document struct {
 	previousPage  *widget.Button
 	nextPage      *widget.Button
 	searchBar     *widget.Box
+	canvas        *widget.ContextMenu
+	showOutline   *widget.StateAction[bool]
+	toPrevious    *widget.Action
+	toNext        *widget.Action
+	copyText      *widget.Action
+	find          *widget.Action
+	zooms         zoomActions
 	searchEntry   *widget.Entry
 	searchStatus  *widget.Label
 	message       *widget.Label
@@ -94,11 +101,17 @@ func newDocument(font render.Font, host documentHost, open func(dochelper.Openin
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
 
+	d.showOutline = widget.NewStateAction("outline", false, func(on bool) { d.outline.SetVisible(on) })
+	d.toPrevious = widget.NewAction("previous-page", func() { d.pageStep(-1) })
+	d.toNext = widget.NewAction("next-page", func() { d.pageStep(1) })
+	d.copyText = widget.NewAction("copy-text", func() { d.copySelection() })
+	d.find = widget.NewAction("find", func() { d.startSearch() })
+	d.zooms = newZoomActions(d.zoom)
 	d.outlineToggle = widget.NewToggleButton(widget.NewThemeIcon(outlineIcon, toolbarIconPx), 0, 0)
 	label(d.outlineToggle, "viewer-outline")
-	d.outlineToggle.OnToggled = func(on bool) { d.outline.SetVisible(on) }
-	d.previousPage = toolButton(previousPageIcon, "viewer-previous-page", func() { d.pageStep(-1) })
-	d.nextPage = toolButton(nextPageIcon, "viewer-next-page", func() { d.pageStep(1) })
+	d.outlineToggle.BindAction(widget.Toggle(d.showOutline))
+	d.previousPage = boundButton(previousPageIcon, "viewer-previous-page", d.toPrevious)
+	d.nextPage = boundButton(nextPageIcon, "viewer-next-page", d.toNext)
 	d.pageEntry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
 	d.pageEntry.SetWidthChars(pageEntryChars, pageEntryChars)
 	d.pageEntry.SetAccessibleName(locale.T().Get("viewer-page"))
@@ -106,7 +119,7 @@ func newDocument(font render.Font, host documentHost, open func(dochelper.Openin
 	d.typed(d.pageEntry)
 	d.pageCount = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	d.pageCount.AddClass(css.DimLabel)
-	search := toolButton(searchIcon, "viewer-search", func() { d.startSearch() })
+	search := boundButton(searchIcon, "viewer-search", d.find)
 
 	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	bar.AddClass(css.Toolbar)
@@ -152,12 +165,37 @@ func newDocument(font render.Font, host documentHost, open func(dochelper.Openin
 	pages.Append(bar, false)
 	pages.Append(d.searchBar, false)
 	pages.Append(d.message, false)
-	pages.Append(d.area, true)
+	d.canvas = widget.NewContextMenu(font, d.area)
+	pages.Append(d.canvas, true)
 	d.root = widget.NewBox(widget.Row, 0, 0)
 	d.root.Append(d.outline, false)
 	d.root.Append(pages, true)
 	d.root.SetVisible(false)
+	d.sync()
 	return d
+}
+
+func (d *document) items() []widget.MenuItem {
+	items := []widget.MenuItem{
+		keyedItem("viewer-copy-text", d.copyText, copyKey),
+		keyedItem("viewer-search", d.find, findKey),
+		checkItem("viewer-outline", d.showOutline, outlineKey),
+		widget.MenuSeparator(),
+		actionItem("viewer-previous-page", d.toPrevious),
+		actionItem("viewer-next-page", d.toNext),
+		widget.MenuSeparator(),
+	}
+	return append(items, d.zooms.items()...)
+}
+
+func (d *document) sync() {
+	active := d.active()
+	d.toPrevious.SetEnabled(active && d.page > 0)
+	d.toNext.SetEnabled(active && d.page < d.info.Pages()-1)
+	d.copyText.SetEnabled(active && !d.selection.Empty())
+	d.find.SetEnabled(active)
+	d.showOutline.SetEnabled(active && len(d.info.Outline) > 0)
+	d.zooms.setEnabled(active)
 }
 
 func (d *document) typed(e *widget.Entry) {
@@ -196,6 +234,7 @@ func (d *document) opened(gen uint64, info dochelper.Info, err error) {
 		log.Printf("viewer: %v", err)
 		d.say(failureMessage(err))
 		d.area.SetVisible(false)
+		d.sync()
 		return
 	}
 	d.info = info
@@ -227,6 +266,7 @@ func (d *document) Close() {
 	d.outlineList.Clear()
 	d.endSearch()
 	d.root.SetVisible(false)
+	d.sync()
 }
 
 func (d *document) say(text string) {
@@ -278,17 +318,16 @@ func (d *document) fillOutline() {
 		}
 	}
 	add(d.info.Outline, 0)
-	d.outlineToggle.SetEnabled(len(d.info.Outline) > 0)
 	if len(d.info.Outline) == 0 {
-		d.outlineToggle.SetActive(false)
+		d.showOutline.SetState(false)
 	}
 }
 
 func (d *document) toggleOutline() bool {
-	if !d.active() || len(d.info.Outline) == 0 {
+	if !d.showOutline.Enabled() {
 		return false
 	}
-	d.outlineToggle.SetActive(!d.outlineToggle.Active())
+	widget.Toggle(d.showOutline).Activate()
 	return true
 }
 
@@ -308,8 +347,7 @@ func (d *document) turnTo(page int, view pageView) {
 	d.page, d.view = page, view
 	d.selection, d.gesture, d.matches, d.match = pagetext.Span{}, pagetext.Gesture{}, nil, -1
 	d.pageEntry.SetText(d.info.Label(page))
-	d.previousPage.SetEnabled(page > 0)
-	d.nextPage.SetEnabled(page < d.info.Pages()-1)
+	d.sync()
 	d.fetchPage(page)
 	d.refresh()
 	d.area.Invalidate()
@@ -557,6 +595,7 @@ func (d *document) pressAt(p widget.Point) {
 	if !d.selection.Empty() {
 		d.selection = pagetext.Span{}
 		d.area.Invalidate()
+		d.sync()
 	}
 }
 
@@ -570,6 +609,7 @@ func (d *document) dragTo(p widget.Point) {
 	}
 	d.selection = pagetext.Between(d.gesture.Anchor(), d.text.CharAt(x, y))
 	d.area.Invalidate()
+	d.sync()
 }
 
 func (d *document) clickAt(p widget.Point) {

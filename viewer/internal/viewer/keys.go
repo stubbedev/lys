@@ -19,14 +19,16 @@ func (v *Viewer) Key(a app.Accel) bool {
 	return ok && act()
 }
 
-var whileTyping = []string{"Escape", "F3", "shift+F3", "ctrl+f", "ctrl+g", "ctrl+shift+g", "F9", "F11"}
+var whileTyping = []string{"Escape", "F3", "shift+F3", findKey, "ctrl+g", "ctrl+shift+g", outlineKey, fullscreenKey}
+
+type binding struct {
+	keys []string
+	act  func() bool
+}
 
 func (v *Viewer) bindings() map[app.Accel]func() bool {
 	d := v.doc
-	table := []struct {
-		keys []string
-		act  func() bool
-	}{
+	table := []binding{
 		{[]string{"Left"}, func() bool { return d.scrollKey(-1, 0) || v.pan(widget.KeyLeft) || v.step(-1) }},
 		{[]string{"Right"}, func() bool { return d.scrollKey(1, 0) || v.pan(widget.KeyRight) || v.step(1) }},
 		{[]string{"Up"}, func() bool { return d.scrollKey(0, -1) || v.pan(widget.KeyUp) || v.volume(volumeStep) }},
@@ -40,25 +42,25 @@ func (v *Viewer) bindings() map[app.Accel]func() bool {
 		{[]string{"shift+Left"}, func() bool { return v.seek(-seekStep) }},
 		{[]string{"shift+Right"}, func() bool { return v.seek(seekStep) }},
 		{[]string{"m"}, v.mute},
-		{[]string{"l"}, v.toggleLoop},
-		{[]string{"F11"}, v.toggleFullscreen},
+		{[]string{loopKey}, v.toggleLoop},
+		{[]string{fullscreenKey}, v.toggleFullscreen},
 		{[]string{"Escape"}, func() bool { return d.endSearch() || v.leaveFullscreen() }},
-		{[]string{"Delete"}, func() bool { v.trashCurrent(); return true }},
+		{[]string{trashKey}, func() bool { v.trashCurrent(); return true }},
 		{[]string{"ctrl+z"}, v.undoTrash},
-		{[]string{"ctrl+c"}, func() bool {
+		{menuKeys, v.openMenu},
+		{[]string{copyKey}, func() bool {
 			if !d.copySelection() {
 				v.copyPicture()
 			}
 			return true
 		}},
-		{[]string{"ctrl+f"}, d.startSearch},
+		{[]string{findKey}, d.startSearch},
 		{[]string{"F3", "ctrl+g"}, func() bool { return d.findNext(1) }},
 		{[]string{"shift+F3", "ctrl+shift+g"}, func() bool { return d.findNext(-1) }},
-		{[]string{"F9"}, d.toggleOutline},
-		{[]string{"plus", "shift+plus", "equal", "KP_Add"}, func() bool { return d.zoom(zoomIn) || v.zoom(zoomIn) }},
-		{[]string{"minus", "KP_Subtract"}, func() bool { return d.zoom(zoomOut) || v.zoom(zoomOut) }},
-		{[]string{"0", "KP_0"}, func() bool { return d.zoom(zoomFit) || v.zoom(zoomFit) }},
-		{[]string{"1", "KP_1"}, func() bool { return d.zoom(zoomActual) || v.zoom(zoomActual) }},
+		{[]string{outlineKey}, d.toggleOutline},
+	}
+	for k, names := range zoomKeys {
+		table = append(table, binding{names, func() bool { return d.zoom(zoomKey(k)) || v.zoom(zoomKey(k)) }})
 	}
 	keys := make(map[app.Accel]func() bool, 2*len(table))
 	for _, b := range table {
@@ -153,13 +155,13 @@ func (v *Viewer) seek(delta time.Duration) bool {
 }
 
 func (v *Viewer) toggleLoop() bool {
-	return v.playing(func(*media.Stream) { v.loop.SetActive(!v.loop.Active()) })
+	return v.playing(func(*media.Stream) { widget.Toggle(v.cmd.loop).Activate() })
 }
 
 func (v *Viewer) leaveFullscreen() bool {
-	if !v.fullscreen {
+	if !v.cmd.fullscreen.State() {
 		return false
 	}
-	v.setFullscreen(false)
+	v.cmd.fullscreen.SetState(false)
 	return true
 }

@@ -69,12 +69,21 @@ type trashed struct {
 	undo *fileops.Undo
 }
 
+type commands struct {
+	previous, next, openWith, copy, trash *widget.Action
+	loop, fullscreen                      *widget.StateAction[bool]
+	zooms                                 zoomActions
+}
+
 type Viewer struct {
 	host        Host
 	bin         fileops.Bin
 	opens       opens
 	view        *preview.View
+	canvas      *widget.ContextMenu
+	pictureMenu []widget.MenuItem
 	doc         *document
+	cmd         commands
 	root        *widget.Box
 	bar         *widget.Box
 	previous    *widget.Button
@@ -87,7 +96,6 @@ type Viewer struct {
 	listing     *listing
 	trashed     []trashed
 	trashing    map[string]bool
-	fullscreen  bool
 	keys        map[app.Accel]func() bool
 	whileTyping map[app.Accel]bool
 }
@@ -103,17 +111,28 @@ func New(cfg Config) *Viewer {
 		panic(err)
 	}
 	v.view = view
+	v.canvas = widget.NewContextMenu(cfg.Font, view.Root())
+	v.cmd = commands{
+		previous:   widget.NewAction("previous", func() { v.step(-1) }),
+		next:       widget.NewAction("next", func() { v.step(1) }),
+		openWith:   widget.NewAction("open-with", v.openWithApps),
+		copy:       widget.NewAction("copy", v.copyPicture),
+		trash:      widget.NewAction("trash", v.trashCurrent),
+		loop:       widget.NewStateAction("loop", false, v.looped),
+		fullscreen: widget.NewStateAction("fullscreen", false, v.setFullscreen),
+		zooms:      newZoomActions(v.zoom),
+	}
 	th := widget.Current()
 	v.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	v.bar.AddClass(css.Toolbar)
-	v.previous = toolButton(previousIcon, "viewer-previous", func() { v.step(-1) })
-	v.next = toolButton(nextIcon, "viewer-next", func() { v.step(1) })
+	v.previous = boundButton(previousIcon, "viewer-previous", v.cmd.previous)
+	v.next = boundButton(nextIcon, "viewer-next", v.cmd.next)
 	v.loop = widget.NewToggleButton(widget.NewThemeIcon(loopIcon, toolbarIconPx), 0, 0)
 	label(v.loop, "viewer-loop")
-	v.loop.OnToggled = v.looped
-	v.openWith = toolButton(openWithIcon, "viewer-open-with", v.openWithApps)
-	v.copy = toolButton(copyIcon, "viewer-copy", v.copyPicture)
-	v.trash = toolButton(trashIcon, "viewer-trash", v.trashCurrent)
+	v.loop.BindAction(widget.Toggle(v.cmd.loop))
+	v.openWith = boundButton(openWithIcon, "viewer-open-with", v.cmd.openWith)
+	v.copy = boundButton(copyIcon, "viewer-copy", v.cmd.copy)
+	v.trash = boundButton(trashIcon, "viewer-trash", v.cmd.trash)
 	v.bar.Append(v.previous, false)
 	v.bar.Append(v.next, false)
 	v.bar.Append(widget.NewSpacer(0, 0), true)
@@ -123,11 +142,66 @@ func New(cfg Config) *Viewer {
 	v.bar.Append(v.trash, false)
 	v.doc = newDocument(cfg.Font, cfg.Host, cfg.Documents)
 	v.root = widget.NewBox(widget.Column, 0, 0)
-	v.root.Append(v.view.Root(), true)
+	v.doc.canvas.SetItems(v.documentItems()...)
+	v.pictureMenu = v.pictureItems()
+	v.root.Append(v.canvas, true)
 	v.root.Append(v.doc.root, true)
 	v.root.Append(v.bar, false)
 	v.keys = v.bindings()
+	v.sync()
 	return v
+}
+
+func (v *Viewer) fileItems() []widget.MenuItem {
+	return []widget.MenuItem{
+		actionItem("viewer-previous", v.cmd.previous),
+		actionItem("viewer-next", v.cmd.next),
+		widget.MenuSeparator(),
+		checkItem("viewer-fullscreen", v.cmd.fullscreen, fullscreenKey),
+		widget.MenuSeparator(),
+		keyedItem("viewer-trash", v.cmd.trash, trashKey),
+	}
+}
+
+func (v *Viewer) pictureItems() []widget.MenuItem {
+	items := []widget.MenuItem{
+		keyedItem("viewer-copy", v.cmd.copy, copyKey),
+		actionItem("viewer-open-with", v.cmd.openWith),
+		widget.MenuSeparator(),
+	}
+	items = append(items, v.cmd.zooms.items()...)
+	items = append(items, widget.MenuSeparator(), checkItem("viewer-loop", v.cmd.loop, loopKey), widget.MenuSeparator())
+	return append(items, v.fileItems()...)
+}
+
+func (v *Viewer) documentItems() []widget.MenuItem {
+	items := append(v.doc.items(), widget.MenuSeparator(), actionItem("viewer-open-with", v.cmd.openWith), widget.MenuSeparator())
+	return append(items, v.fileItems()...)
+}
+
+func (v *Viewer) sync() {
+	path, ok := v.files.Current()
+	v.cmd.previous.SetEnabled(ok && !v.files.First())
+	v.cmd.next.SetEnabled(ok && !v.files.Last())
+	v.cmd.openWith.SetEnabled(ok)
+	v.cmd.trash.SetEnabled(ok)
+	v.cmd.copy.SetEnabled(ok && path == v.view.Path() && v.view.Renderer() == preview.Image)
+	v.cmd.loop.SetEnabled(v.view.Stream() != nil)
+	v.cmd.zooms.setEnabled(v.picture() != nil)
+	if !ok {
+		v.canvas.SetItems()
+		return
+	}
+	v.canvas.SetItems(v.pictureMenu...)
+}
+
+func (v *Viewer) openMenu() bool {
+	c := v.canvas
+	if v.doc.root.Visible() {
+		c = v.doc.canvas
+	}
+	c.OpenContextMenu(centre(c))
+	return true
 }
 
 type labelled interface {
@@ -147,6 +221,12 @@ func toolButton(icon, id string, click func()) *widget.Button {
 	b := widget.NewButton(widget.NewThemeIcon(icon, toolbarIconPx), 0, 0)
 	label(b, id)
 	b.OnClick = click
+	return b
+}
+
+func boundButton(icon, id string, a widget.Activatable) *widget.Button {
+	b := toolButton(icon, id, nil)
+	b.BindAction(a)
 	return b
 }
 
@@ -202,11 +282,10 @@ func (v *Viewer) Close() {
 func (v *Viewer) show() {
 	path, ok := v.files.Current()
 	if path != v.view.Path() || !ok {
-		v.copy.SetEnabled(false)
 		v.loop.SetVisible(false)
 	}
 	reading := ok && v.opens.document(path)
-	v.view.Root().SetVisible(!reading)
+	v.canvas.SetVisible(!reading)
 	switch {
 	case reading:
 		v.view.Close()
@@ -221,19 +300,16 @@ func (v *Viewer) show() {
 		v.view.Close()
 		v.host.SetTitle(locale.T().Get("viewer-empty"))
 	}
-	v.previous.SetEnabled(ok && !v.files.First())
-	v.next.SetEnabled(ok && !v.files.Last())
-	v.openWith.SetEnabled(ok)
-	v.trash.SetEnabled(ok)
+	v.sync()
 }
 
-func (v *Viewer) rendered(r preview.Renderer) {
-	v.copy.SetEnabled(r == preview.Image)
+func (v *Viewer) rendered(preview.Renderer) {
 	stream := v.view.Stream()
 	v.loop.SetVisible(stream != nil)
 	if stream != nil {
-		stream.SetLoop(v.loop.Active())
+		stream.SetLoop(v.cmd.loop.State())
 	}
+	v.sync()
 }
 
 func (v *Viewer) step(delta int) bool {
@@ -266,12 +342,11 @@ func (v *Viewer) openWithApps() {
 }
 
 func (v *Viewer) toggleFullscreen() bool {
-	v.setFullscreen(!v.fullscreen)
+	widget.Toggle(v.cmd.fullscreen).Activate()
 	return true
 }
 
 func (v *Viewer) setFullscreen(on bool) {
-	v.fullscreen = on
 	v.bar.SetVisible(!on)
 	v.host.SetFullscreen(on)
 }
