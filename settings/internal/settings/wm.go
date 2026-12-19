@@ -40,7 +40,8 @@ type wmBackend struct {
 	normals map[string]any
 	// baseNormals are the keys' values under the overrides, and
 	// defaults their defaults, as their editors expect them: the one kept
-	// until the files change, the other for good.
+	// until the files change, the other for good, normalised as the
+	// backend opens, off the loop, so no page's first frame pays for it.
 	baseNormals map[string]any
 	defaults    map[string]any
 	read        wmconfig.Stamp
@@ -146,6 +147,9 @@ func openWM(k *kit, run wmconfig.Runner) (*wmBackend, error) {
 		return nil, fmt.Errorf("lys-wm's built-in config: %w", err)
 	}
 	w := &wmBackend{k: k, file: file, run: run, schema: schema, builtIn: builtIn, normals: map[string]any{}, baseNormals: map[string]any{}, defaults: map[string]any{}}
+	for _, keys := range schema.Leaves() {
+		w.normalDefault(keys)
+	}
 	w.take(readWM(file, w.read, w.readOK))
 	return w, nil
 }

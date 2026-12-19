@@ -2,12 +2,14 @@ package settings
 
 import (
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
@@ -421,11 +423,11 @@ const firstViewShare = 90
 
 // tallSectionShare is the most of a page one tall section dominates the
 // first frame of a switch to it builds, in hundredths.
-const tallSectionShare = 55
+const tallSectionShare = 40
 
 // tallListShare is the most of the tall list's own rows the first frame
 // of a switch to its page builds, in hundredths.
-const tallListShare = 45
+const tallListShare = 30
 
 // The first frame of a switch to a page built for it styles and
 // arranges what its view shows, not the whole page (#523), and builds
@@ -435,15 +437,15 @@ const tallListShare = 45
 // nothing left to build once the window settles. A section's own list
 // lands a row at a time the same way, so a page one tall section
 // dominates builds that much less. The bounds are the counts measured at
-// the owner's laptop size on 2026-12-16: 511 styled and 511 arranged
-// (wm-binds), 410 and 407 (bar), and a first frame may build at most
-// nine tenths of the page's widgets.
+// the owner's laptop size, on 2026-12-19 for wm-binds (327 styled and 327
+// arranged) and on 2026-12-16 for bar (410 and 407), and a first frame
+// may build at most nine tenths of the page's widgets.
 func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
 		id                 string
 		restyles, arranges int
-	}{{"wm-binds", 511, 511}, {"bar", 410, 407}} {
+	}{{"wm-binds", 327, 327}, {"bar", 410, 407}} {
 		settle(t, d)
 		win.drop(page.id)
 		d.input(func() { win.navigate(page.id) })
@@ -488,10 +490,13 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // launcher preview links each list row under the list before it is
 // arranged, and a page's own places stay unmeasured until the layout
 // reaches them, so all style once under their ancestors. A bind card
-// builds its clash row on its first clash, not with the card. The bounds
-// are the counts measured at the owner's laptop size on 2026-12-16,
-// wm-binds' on 2026-12-19; a change that lowers one tightens its bound
-// in the same change.
+// builds its clash row on its first clash, not with the card, and a
+// group of cards holds back the cards past the view like the list
+// around it, which reaches from the scroll's top through every column
+// above it. The bounds are the counts measured at the owner's laptop
+// size on 2026-12-16, wm-binds', wm-windows' and the launcher's on
+// 2026-12-19; a change that lowers one tightens its bound in the same
+// change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
@@ -503,11 +508,11 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		{"motion", 175, 147, 0, 147, 267, 485},
 		{"wm-pointer", 442, 285, 0, 292, 632, 1124},
 		{"wm-keyboard", 251, 196, 0, 196, 507, 294},
-		{"wm-windows", 341, 234, 0, 207, 502, 896},
+		{"wm-windows", 341, 225, 0, 190, 470, 896},
 		{"launcher-modes", 420, 335, 0, 335, 677, 943},
 		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
-		{"wm-binds", 800, 511, 0, 511, 1050, 1577},
-		{"launcher", 421, 296, 0, 295, 620, 1900},
+		{"wm-binds", 564, 327, 0, 327, 682, 1577},
+		{"launcher", 421, 226, 0, 220, 461, 1900},
 	} {
 		settle(t, d)
 		if page.id == "launcher" {
@@ -550,7 +555,8 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 // interned one, rare state stays unallocated for the zero values the
 // ink and expansion setters write, a card's clash row and the names of
 // the binds it might clash with wait for a clash, and a bind's action
-// is compared as written when it is already collapsed. The page was
+// is compared as written when it is already collapsed, and the cards
+// and rows past the view are neither built nor styled. The page was
 // shown once before, so the process's shaping and style caches hold
 // what a session's would. The bounds are the counts measured at the
 // owner's laptop size on 2026-12-19, plus a tenth; a change that lowers
@@ -569,11 +575,11 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 		{"motion", 1943},
 		{"wm-pointer", 4000},
 		{"wm-keyboard", 2490},
-		{"wm-windows", 3511},
+		{"wm-windows", 3471},
 		{"launcher-modes", 4858},
 		{"launcher-sources", 6014},
-		{"wm-binds", 8136},
-		{"launcher", 4093},
+		{"wm-binds", 6623},
+		{"launcher", 3827},
 	} {
 		away := "launcher"
 		if page.id == away {
@@ -593,6 +599,33 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 			t.Errorf("the first frame of a fresh switch to %s allocated nothing, want the view it builds", page.id)
 		}
 		settle(t, d)
+	}
+}
+
+// The first switch to a lys-wm page in a window allocates for its view
+// as a later one does: the window normalised lys-wm's defaults as its
+// config opened, off the loop, not in the first frame whose rows compare
+// a key with its default (#577). The bound is the count measured at the
+// owner's laptop size on 2026-12-19 in a process that drew none of the
+// page's glyphs before, plus a tenth.
+func TestTheFirstSwitchToAWMPageAllocatesForItsView(t *testing.T) {
+	if !testbuild.AllocBudgetsHold {
+		t.Skip("allocations count only in a build whose instrumentation does not allocate")
+	}
+	const budget = 12322
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "osd")
+	win.k.openWM()
+	settle(t, d)
+	if win.k.wm == nil {
+		t.Fatal("the window has not opened lys-wm's config before the switch")
+	}
+	d.input(func() { win.navigate("wm-binds") })
+	got := d.frame(t).Allocs
+	if got > budget {
+		t.Errorf("the first switch to wm-binds in the window allocated %d times, budget %d", got, budget)
+	}
+	if got == 0 {
+		t.Error("the first switch to wm-binds in the window allocated nothing, want the view it builds")
 	}
 }
 
@@ -861,6 +894,15 @@ func TestTheFirstFrameOfATallSectionBuildsOnlyItsView(t *testing.T) {
 	}
 	if limit := rows * tallListShare / 100; built > limit {
 		t.Errorf("the first frame built %d of the %d binds, want at most %d, the ones its view meets", built, rows, limit)
+	}
+	view := win.page.Bounds()
+	for i, cd := range binds.cards {
+		if cd.root == nil {
+			continue
+		}
+		if b := cd.root.Bounds(); b.Y >= view.Y+view.H+2*b.H {
+			t.Errorf("the first frame built bind %d at %+v, past the view %+v and the card below it", i, b, view)
+		}
 	}
 	settle(t, d)
 	whole := widget.CountWidgets(win.page)
@@ -1228,10 +1270,20 @@ func pageOps(t *testing.T, d *frames, win *window) int {
 // click too quick for the rest on its row to build it ahead, at
 // the owner's laptop size and at 1920x1080, on the CPU renderer and on
 // Vulkan when LYS_TEST_GPU names a device (the numbers
-// ui/bench/baseline.md records). It runs only when LYS_FRAMECOST is set:
-// the times are for reading, not for gating.
+// ui/bench/baseline.md records), under the collector setting lys-settings
+// runs with (gcpolicy), whose cycles the frames share the CPU with. It
+// runs only when LYS_FRAMECOST is set: the times are for reading, not
+// for gating.
 func TestFrameCostReport(t *testing.T) {
 	treetest.RequireFrameCost(t)
+	percent := debug.SetGCPercent(-1)
+	debug.SetGCPercent(percent)
+	limit := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() {
+		debug.SetGCPercent(percent)
+		debug.SetMemoryLimit(limit)
+	})
+	gcpolicy.Apply(gcpolicy.Application)
 	for _, mode := range treetest.ReportModes() {
 		for _, size := range treetest.ReportSizes {
 			d, win := frameWindow(t, mode, size, "launcher")

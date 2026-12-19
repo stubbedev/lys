@@ -477,6 +477,66 @@ allocations: its first view is about thirty bind cards, 511 widgets
 styled and arranged, and what is left is the per-widget cascade and
 measure the earlier profiles found flat.
 
+Measured again for #577 on the same RX 9070 desktop, the report at load
+3.5-4.8. What the first view built was more than the view:
+
+- A lazy column's reach was moved only by the lazy columns above it, so
+  a list nested under plain columns (a card group under its title, a
+  section's rows under its header) reached a view further down than its
+  scroll shows. A column now moves the reach to where each child
+  starts, lazy or not (`widget.TestANestedLazyColumnReachesTheViewFromTheScrollsTop`).
+- wm-binds' bind cards sit in one group per mode, whose list was not
+  lazy, so the first group built every card it held, down to 1.8k px on
+  a 1.2k px view. A group's list now holds back like the list around it.
+- The first switch to a lys-wm page in a window normalised the defaults
+  of the keys its rows compared, a YAML round trip of each, 3.0k
+  allocations for wm-binds' bind list. The window normalises every
+  default as lys-wm's config opens, off the loop
+  (`settings.TestTheFirstSwitchToAWMPageAllocatesForItsView`).
+- Each restyle cleared the whole chain of style adapters its work keeps,
+  used or not: 3% of a fresh switch's layout. It stops at the first one
+  the compute did not use.
+
+wm-binds' first frame builds 564 widgets instead of 800 and styles and
+arranges 327 instead of 511, 16 of its 61 binds; wm-windows styles 225
+instead of 234 and the launcher 226 instead of 296. The recorded
+renderer at 2880x1800, fresh switches in one window: wm-binds' layout
+5.6-6.0 ms to 4.4-4.7 ms with the reach and the groups (10 a run), and
+its median of 60 4.5 ms to 4.2 ms with the adapters, bar's 5.7 ms to
+5.5 ms.
+
+The report itself ran under `go test`'s collector setting, GOGC 100,
+while lys-settings runs with `gcpolicy.Application`'s 400 and a 768 MiB
+soft limit. Under 100 a collection overlapped most fresh frames of the
+report's process, whose heap holds four windows, and its mark slowed
+the layout 1.5-2x: wm-binds' first frame laid out in 8.5 ms in the
+report and in 4.6 ms in a loop of the same switch. With `GOGC=off` the
+report's layouts matched the loop's. The report now applies the app's
+policy. Host GPU, first frame, total CPU, every page of `reportPages`:
+
+| switch | 2880x1800 at 1.5 | 1920x1080 |
+|---|---|---|
+| fresh, from osd | 3.9-6.0 ms, bar 9.6 ms | 3.5-6.2 ms, bar 7.2 ms |
+| quick click | 3.4-7.9 ms | 3.4-6.7 ms |
+| launcher -> wm-binds, the first in the window | 7.2 ms | 7.0 ms |
+
+Record and submit together are 0.9-2.0 ms of each, the whole window
+painted for the cross-fade.
+
+What misses is bar's fresh switch, and its layout (8.0 ms) is a cold
+cascade rather than more work: it builds, styles and arranges what its
+other switches do (410 styled), but 170 of its widgets find no match
+class to share and cascade anew, 540 allocations and about 2 ms more.
+A match class is keyed by its parent's class, and the parent's by its
+state: resting the pointer on a sidebar row and moving it away left the
+window's root, sidebar and stack `:hover`, so every class built under
+them before missed. The same cost is the first switch to a page in a
+new window (bar: 6.6k allocations and 7.7-8.2 ms of layout against 4.7k
+and 5.5 ms). Sharing across an ancestor's state needs the key to drop
+the state bits no selector reads on that ancestor; the cascade knows
+the bits read on some ancestor (hover is among them, `button:hover >
+image`), not on which ancestors, so that index is the next step.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -504,7 +564,10 @@ in `just check` through `go test`.
 | a fresh switch's first frame, per page: widgets built, styled, arranged, measured past their caches | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
 | widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
 | device memory allocations of a page switch's frame after the first, a scratch layer's first aside | 0 | 0 | `gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft` |
-| a fresh switch's first frame, per page, the page shown once before: allocations | the counts in `framecost_test.go`, 1.8k-7.4k | 1.1x each | `settings.TestAFreshSwitchsFirstFrameAllocatesForItsView` |
+| a fresh switch's first frame, per page, the page shown once before: allocations | the counts in `framecost_test.go`, 1.8k-6.0k | 1.1x each | `settings.TestAFreshSwitchsFirstFrameAllocatesForItsView` |
+| the first switch to wm-binds in a window, its glyphs never drawn: allocations | 11.2k | 1.1x | `settings.TestTheFirstSwitchToAWMPageAllocatesForItsView` |
+| wm-binds' cards a fresh switch's first frame builds past the view and the card below it | 0 | 0 | `settings.TestTheFirstFrameOfATallSectionBuildsOnlyItsView` |
+| rows a nested lazy column lays out past its scroll's view | 0 | 0 | `widget.TestANestedLazyColumnReachesTheViewFromTheScrollsTop` |
 | shapes a finite wrap asks of its font, per hard line | 1 | 1 | `render.TestAFiniteWrapShapesEachHardLineOnce` |
 | a fresh switch's first frame, per page: widgets styled a second time | the counts in `framecost_test.go`, 1-13 | held at the count | `settings.TestAFreshSwitchBuildsItsView` |
 | widgets a deferred place's build styles a second time, a size group across it | 0 | 0 | `widget.TestADeferredPlaceStylesWhatItBuildsOnce` |

@@ -68,6 +68,7 @@ func (c *cardList) place(i int) {
 	if !ok {
 		g = &cardGroup{root: gapBox(widget.Column), list: gapBox(widget.Column)}
 		g.root.AddClass("card-group")
+		g.list.SetLazy(true)
 		g.title = c.k.label(key.label, "card-group-title", css.Heading)
 		g.title.SetHAlign(widget.AlignStart)
 		g.root.Append(g.title, false)
