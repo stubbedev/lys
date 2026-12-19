@@ -371,6 +371,9 @@ func (r *Revealer) setProgress(p float64) {
 	if r.progress == p {
 		return
 	}
+	if (r.progress > 0) != (p > 0) || (r.progress < 1) != (p < 1) {
+		shapeGen.Add(1)
+	}
 	r.progress = p
 	r.resettleInk()
 	if !r.shown.moved(r.frame()) {
@@ -421,7 +424,10 @@ func (r *Revealer) BackdropRegion() []render.Rect {
 	if r.child == nil || !r.shows() {
 		return nil
 	}
-	rest := BackdropRegion(r.child)
+	return r.carried(BackdropRegion(r.child))
+}
+
+func (r *Revealer) carried(rest []render.Rect) []render.Rect {
 	if r.progress >= 1 || r.shownTransition() == RevealFade || r.shownTransition() == RevealNone {
 		return rest
 	}
@@ -434,6 +440,24 @@ func (r *Revealer) BackdropRegion() []render.Rect {
 		return clipRegion(shown, r.bounds)
 	}
 	return shown
+}
+
+func (r *Revealer) fadesApart() bool {
+	return r.child != nil && r.progress > 0 && r.progress < 1 && !r.surfaceAlpha && r.fadesThroughSurface() && len(r.childGlass()) > 0
+}
+
+func (r *Revealer) fadingFrost() FadingFrost {
+	_, alpha, _ := r.transform(r.bounds)
+	return FadingFrost{Shape: r.carried(r.childGlass()), Alpha: alpha}
+}
+
+func (r *Revealer) childGlass() []render.Rect {
+	c := r.ensureBackdrop()
+	at := backdropStamp{shapeGen.Load(), styleGen.Load(), themeGen.Load()}
+	if !c.ok || c.at != at {
+		c.split, c.at, c.ok = backdropShape(r.child, 0), at, true
+	}
+	return c.split.glass
 }
 
 // clipRegion is region cut to clip.

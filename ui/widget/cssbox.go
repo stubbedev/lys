@@ -232,34 +232,60 @@ type BackdropRegioner interface {
 // the rounded border boxes, at the rects they show at, of the shown
 // widgets whose style blurs their backdrop (backdrop-filter, the glass
 // family) or that carry css.BlurBehind, glass whose blur the compositor
-// alone draws. A glass root is the whole region. A tree without any is the
-// root's own box, a window blurred behind as a whole.
+// alone draws. Glass under a hidden Revealer is no part of it. A glass
+// root is the whole region. A tree without any is the root's own box, a
+// window blurred behind as a whole.
 //
 // The answer is kept on root until a widget moved, restyled, or the tree
 // changed (shapeGen), so a frame that changed none of it walks nothing.
 // The slice stays root's: the caller reads it and copies what it keeps.
 func BackdropRegion(root Widget) []render.Rect {
+	rest, _ := BackdropLayers(root, 0)
+	return rest
+}
+
+// FadingFrost is the frost behind a subtree that fades on its own: a
+// Revealer below its surface's root, mid-transition. Shape is its glass
+// where the transition draws it, and Alpha the opacity it draws it at.
+type FadingFrost struct {
+	Shape []render.Rect
+	Alpha float64
+}
+
+// BackdropLayers is BackdropRegion for a surface that can give up to
+// apart fading subtrees a frost of their own, which the compositor then
+// fades with them: the region at the surface's own strength, which
+// leaves those subtrees out, and their frosts, at most apart of them,
+// in tree order. A root that is a BackdropRegioner says its own region
+// and has no fading frosts. Both slices stay root's until the next
+// call.
+func BackdropLayers(root Widget, apart int) (rest []render.Rect, fading []FadingFrost) {
 	if r, ok := root.(BackdropRegioner); ok {
-		return r.BackdropRegion()
+		return r.BackdropRegion(), nil
 	}
 	n := nodeOf(root)
 	if n == nil {
-		return backdropShape(root)
+		split := backdropShape(root, apart)
+		return split.restOr(root), split.frosts(nil)
 	}
 	c := n.ensureBackdrop()
 	at := backdropStamp{shapeGen.Load(), styleGen.Load(), themeGen.Load()}
-	if c.ok && c.at == at {
-		return c.rects
+	if !c.ok || c.at != at || c.apart != apart {
+		c.split = backdropShape(root, apart)
+		c.rest = c.split.restOr(root)
+		c.at, c.apart, c.ok = at, apart, true
 	}
-	c.rects = backdropShape(root)
-	c.at, c.ok = at, true
-	return c.rects
+	c.fading = c.split.frosts(c.fading)
+	return c.rest, c.fading
 }
 
 type backdropCache struct {
-	rects []render.Rect
-	at    backdropStamp
-	ok    bool
+	split  backdropSplit
+	rest   []render.Rect
+	fading []FadingFrost
+	at     backdropStamp
+	apart  int
+	ok     bool
 }
 
 type backdropStamp struct{ shape, style, theme uint64 }
@@ -272,10 +298,39 @@ var backdropWalks atomic.Int64
 // to pin that a frame changing no shape walks nothing.
 func BackdropWalks() int { return int(backdropWalks.Load()) }
 
-func backdropShape(root Widget) []render.Rect {
+type backdropSplit struct {
+	glass  []render.Rect
+	fading []*Revealer
+}
+
+func (s backdropSplit) restOr(root Widget) []render.Rect {
+	if s.glass != nil || s.fading != nil {
+		return s.glass
+	}
+	return render.RoundedRectRegion(ShownRect(root), CornerRadii(root))
+}
+
+func (s backdropSplit) frosts(into []FadingFrost) []FadingFrost {
+	into = into[:0]
+	for _, r := range s.fading {
+		into = append(into, r.fadingFrost())
+	}
+	return into
+}
+
+func backdropShape(root Widget, apart int) backdropSplit {
 	backdropWalks.Add(1)
-	var shape []render.Rect
+	var s backdropSplit
 	walkWidgets(root, func(w Widget) bool {
+		if r, ok := w.(*Revealer); ok {
+			if !r.shows() {
+				return false
+			}
+			if len(s.fading) < apart && r.fadesApart() {
+				s.fading = append(s.fading, r)
+				return false
+			}
+		}
 		n := nodeOf(w)
 		if n == nil || !IsVisible(w) || !shown(w) {
 			return n == nil
@@ -283,13 +338,10 @@ func backdropShape(root Widget) []render.Rect {
 		if v := n.style(w); !n.hasClass(css.BlurBehind) && (!v.Has(style.PropBackdropFilter) || v.Backdrop.Empty()) {
 			return true
 		}
-		shape = append(shape, render.RoundedRectRegion(ShownRect(w), CornerRadii(w))...)
+		s.glass = append(s.glass, render.RoundedRectRegion(ShownRect(w), CornerRadii(w))...)
 		return false
 	})
-	if shape != nil {
-		return shape
-	}
-	return render.RoundedRectRegion(ShownRect(root), CornerRadii(root))
+	return s
 }
 
 // PaintFocusRing draws the keyboard focus ring of a focused w around

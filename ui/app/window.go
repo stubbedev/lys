@@ -228,7 +228,8 @@ type hostWindow struct {
 	// holes too.
 	video []*videoOutput
 	// blur is the compositor blur behind the window's style root.
-	blur blursync.Sync
+	blur  blursync.Sync
+	frost fadingFrosts
 }
 
 // windowHooks are the app-visible callbacks one window carries.
@@ -291,6 +292,7 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 		return nil, fmt.Errorf("app: window: %w", err)
 	}
 	w.surf = wireSurface{wl: host.HostSurface(), comp: sess.Compositor(), sess: sess, sync: &w.surfSync}
+	w.frost.open = a.frostPlanes(host.HostSurface())
 	w.pacing.OnShown(w.notePresented)
 	w.pacing.Follow(sess, host.HostSurface())
 	// Animated kinds (layer overlays, dialogs) wrap their tree in a
@@ -482,6 +484,9 @@ func (w *hostWindow) release(reclaimed func()) {
 	}
 	if err := w.surfSync.Close(); err != nil {
 		debug.Log("frame", "destroy the explicit sync object: %v", err)
+	}
+	if err := w.frost.close(); err != nil {
+		debug.Log("frame", "destroy the frost planes: %v", err)
 	}
 	w.host.DestroySurface()
 	if w.pool == nil {
@@ -1097,21 +1102,44 @@ func (w *hostWindow) syncOpaque(bw, bh int) {
 	debug.Log("frame", "opaque region %dx%d less %d holes", bw, bh, len(holes))
 }
 
-// syncBlur publishes the compositor blur region (widget.BackdropRegion:
+// syncBlur publishes the compositor blur region (widget.BackdropLayers:
 // the glass widgets' rounded boxes, or the style root's) while the
-// window asks for blur (blursync.Sync.Update). It runs before the
-// damage drain, so a class flip repaints this frame.
-func (w *hostWindow) syncBlur() {
+// window asks for blur (blursync.Sync.Update), and the frost of each
+// subtree fading on its own on a plane the compositor fades with it.
+// It runs before the damage drain, so a class flip repaints this frame.
+func (w *hostWindow) syncBlur() error {
 	root := w.styleRoot
 	if root == nil {
 		root = w.router.Root
 	}
-	w.blur.Update(w.surf, w.cfg.blur, root, func() []render.Rect { return widget.BackdropRegion(root) })
+	var fading []widget.FadingFrost
+	w.blur.Update(w.surf, w.cfg.blur, root, func() []render.Rect {
+		rest, apart := widget.BackdropLayers(root, w.frost.capacity())
+		fading = apart
+		return rest
+	})
+	changed, err := w.frost.show(fading, w.opacity())
+	if changed {
+		w.stateOwed = true
+	}
+	return err
+}
+
+func (w *hostWindow) opacity() float64 {
+	var o surfaceOpacity
+	switch {
+	case w.win != nil:
+		o = w.win.opacity
+	case w.layer != nil:
+		o = w.layer.opacity
+	}
+	v, _ := o.value()
+	return v
 }
 
 // blurActive reports whether the compositor blurs behind the window:
-// a region is out and non-empty.
-func (w *hostWindow) blurActive() bool { return w.blur.Active() }
+// a region is out and non-empty, or a fading frost shows.
+func (w *hostWindow) blurActive() bool { return w.blur.Active() || w.frost.showing() }
 
 // draw paints one frame: resize check, acquire, cached measure, arrange,
 // damage collection, region-clipped paint, commit, and frame-callback
@@ -1176,7 +1204,10 @@ func (w *hostWindow) draw() bool {
 	// the size and the GPUArea holes this layout placed, and goes out
 	// when either changed, before the commit that applies it.
 	w.syncOpaque(bw, bh)
-	w.syncBlur()
+	if err := w.syncBlur(); err != nil {
+		w.drawErr = err
+		return false
+	}
 
 	// Drain invalidations into the owed region, which is what lets a
 	// frame with nothing paintable skip the buffer entirely.

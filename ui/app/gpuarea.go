@@ -60,7 +60,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 		return nil, ErrNoSubsurfaces
 	}
 	parent := hw.host.HostSurface()
-	ss, err := a.newSubsurface(sub, parent)
+	ss, err := a.newSubsurface(sub, parent, subsurfaceDesync)
 	if err != nil {
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}

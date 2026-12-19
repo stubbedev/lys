@@ -234,7 +234,7 @@ type videoOutput struct {
 
 func (o *videoOutput) open(a *Application, hw *hostWindow, subc *wl.Subcompositor, wake func()) error {
 	parent := hw.host.HostSurface()
-	ss, err := a.newSubsurface(subc, parent)
+	ss, err := a.newSubsurface(subc, parent, subsurfaceDesync)
 	if err != nil {
 		return fmt.Errorf("app: video: %w", err)
 	}

@@ -24,12 +24,16 @@ const headlessConfig = "xwayland:\n  enabled: false\nanimations:\n  enabled: fal
 // bus, and points WAYLAND_DISPLAY, XDG_RUNTIME_DIR and the lys-wm socket
 // at it for the test. Its log is shown when the test fails. lys-wm is
 // the one Binaries builds.
-func Headless(t *testing.T) {
+func Headless(t *testing.T) { HeadlessWith(t, "") }
+
+// HeadlessWith is Headless with config, more top-level keys of lys-wm's
+// configuration, after its own.
+func HeadlessWith(t *testing.T, config string) {
 	t.Helper()
 	wm := filepath.Join(Binaries(t), "lys-wm")
 	dir := sockdir.Dir(t)
-	config := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(config, []byte(headlessConfig), 0o600); err != nil {
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte(headlessConfig+config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var (
@@ -41,7 +45,7 @@ func Headless(t *testing.T) {
 		defer mu.Unlock()
 		return logs.Write(p)
 	})
-	cmd := exec.Command(wm, "-backend", "headless", "-renderer", "soft", "-config", config) //nolint:gosec // the lys-wm Binaries built, for a test
+	cmd := exec.Command(wm, "-backend", "headless", "-renderer", "soft", "-config", path) //nolint:gosec // the lys-wm Binaries built, for a test
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Env = append(testhome.WithoutSession(os.Environ()), "XDG_RUNTIME_DIR="+dir, "DBUS_SESSION_BUS_ADDRESS=unix:path="+filepath.Join(dir, "no-bus"))
 	if err := cmd.Start(); err != nil {

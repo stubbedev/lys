@@ -1023,7 +1023,7 @@ func (s *Session) keyboardFocusMoved() {
 func (s *Session) SetSurfaceInput(surf *wl.Surface, h SurfacePointerHandler) {
 	if h == nil {
 		s.releaseConstraint(surf)
-		s.releaseSurfaceHints(surf)
+		s.ReleaseSurfaceHints(surf)
 		delete(s.surfaceHandlers, surf)
 		s.forgetFocus(surf)
 		return

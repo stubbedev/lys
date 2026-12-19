@@ -172,8 +172,9 @@ func (s *Session) Bell(surf *wl.Surface) error {
 	return s.bell.Ring(surf)
 }
 
-// releaseSurfaceHints destroys surf's hint objects with its input.
-func (s *Session) releaseSurfaceHints(surf *wl.Surface) {
+// ReleaseSurfaceHints destroys surf's hint objects: with its input, or
+// before a surface that never took input is destroyed.
+func (s *Session) ReleaseSurfaceHints(surf *wl.Surface) {
 	if obj := s.contentTypes[surf]; obj != nil {
 		_ = obj.Destroy()
 		delete(s.contentTypes, surf)

@@ -42,5 +42,5 @@ func TestSurfaceHintsUnavailable(t *testing.T) {
 		t.Error("blur still available after the compositor withdrew it")
 	}
 	s.blurMgr = nil
-	s.releaseSurfaceHints(nil) // nothing bound: a no-op
+	s.ReleaseSurfaceHints(nil) // nothing bound: a no-op
 }
