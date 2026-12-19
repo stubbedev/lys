@@ -12,40 +12,78 @@ import (
 	"github.com/stubbedev/lys/desktop/service/outputs"
 )
 
+// connectOutputs connects to the compositor's output management, calling
+// onHeads with every set of heads it announces, the first ones before it
+// returns: outputs.Connect.
+type connectOutputs func(onHeads func([]outputs.Head)) (*outputs.Manager, error)
+
 type RealDisplays struct {
-	kind compositor.Kind
+	kind    compositor.Kind
+	connect connectOutputs
 
 	mu      sync.Mutex
 	manager *outputs.Manager
 	heads   []outputs.Head
+	// dialing is closed once the connection being made is made or failed,
+	// with dialErr its failure; nil while none is being made.
+	dialing chan struct{}
+	dialErr error
 }
 
 func NewRealDisplays() *RealDisplays {
-	return &RealDisplays{kind: compositor.Detect(os.Getenv)}
+	return &RealDisplays{kind: compositor.Detect(os.Getenv), connect: outputs.Connect}
 }
 
-func (r *RealDisplays) connected() (*outputs.Manager, []outputs.Head, error) {
+// connected is the output manager and the heads it last announced,
+// connecting first if no connection is made. The connection is made off
+// the caller's goroutine and without r.mu held, as Connect announces its
+// first heads through the callback before it returns; ctx ends the wait
+// for it.
+func (r *RealDisplays) connected(ctx context.Context) (*outputs.Manager, []outputs.Head, error) {
+	r.mu.Lock()
+	if r.manager != nil {
+		defer r.mu.Unlock()
+		return r.manager, slices.Clone(r.heads), nil
+	}
+	if r.dialing == nil {
+		r.dialing = make(chan struct{})
+		go r.dial(r.dialing)
+	}
+	done := r.dialing
+	r.mu.Unlock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.manager == nil {
-		m, err := outputs.Connect(func(heads []outputs.Head) {
-			r.mu.Lock()
-			r.heads = heads
-			r.mu.Unlock()
-		})
-		if err != nil {
-			return nil, nil, err
+		if r.dialing == done {
+			r.dialing = nil
 		}
-		r.manager = m
+		return nil, nil, r.dialErr
 	}
 	return r.manager, slices.Clone(r.heads), nil
+}
+
+func (r *RealDisplays) dial(done chan struct{}) {
+	m, err := r.connect(func(heads []outputs.Head) {
+		r.mu.Lock()
+		r.heads = heads
+		r.mu.Unlock()
+	})
+	r.mu.Lock()
+	r.manager, r.dialErr = m, err
+	r.mu.Unlock()
+	close(done)
 }
 
 func (r *RealDisplays) View(ctx context.Context) (outputs.View, error) {
 	if err := ctx.Err(); err != nil {
 		return outputs.View{}, err
 	}
-	_, heads, err := r.connected()
+	_, heads, err := r.connected(ctx)
 	if err != nil {
 		return outputs.View{}, err
 	}
@@ -56,8 +94,8 @@ func (r *RealDisplays) View(ctx context.Context) (outputs.View, error) {
 	return v, err
 }
 
-func (r *RealDisplays) control() outputs.Control {
-	return outputs.NewControl(realLayout{r}, outputs.LysWM{})
+func (r *RealDisplays) control(ctx context.Context) outputs.Control {
+	return outputs.NewControl(realLayout{d: r, ctx: ctx}, outputs.LysWM{})
 }
 
 func (r *RealDisplays) Edit(ctx context.Context, name string, edit outputs.Edit) error {
@@ -65,7 +103,7 @@ func (r *RealDisplays) Edit(ctx context.Context, name string, edit outputs.Edit)
 	if err != nil {
 		return err
 	}
-	_, err = r.control().Edit(v, name, edit)
+	_, err = r.control(ctx).Edit(v, name, edit)
 	return err
 }
 
@@ -74,7 +112,7 @@ func (r *RealDisplays) Mirror(ctx context.Context, output, source string) error 
 	if err != nil {
 		return err
 	}
-	_, err = r.control().Mirror(v, output, source)
+	_, err = r.control(ctx).Mirror(v, output, source)
 	return err
 }
 
@@ -83,7 +121,7 @@ func (r *RealDisplays) Unmirror(ctx context.Context, output string) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.control().Unmirror(v, output)
+	_, err = r.control(ctx).Unmirror(v, output)
 	return err
 }
 
@@ -92,7 +130,7 @@ func (r *RealDisplays) MakePrimary(ctx context.Context, output string) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.control().MakePrimary(v, output)
+	_, err = r.control(ctx).MakePrimary(v, output)
 	return err
 }
 
@@ -103,10 +141,13 @@ func (r *RealDisplays) ClearPrimary(ctx context.Context) error {
 	return outputs.LysWM{}.ClearPrimaryOutput()
 }
 
-type realLayout struct{ d *RealDisplays }
+type realLayout struct {
+	d   *RealDisplays
+	ctx context.Context
+}
 
 func (l realLayout) Test(settings []outputs.Setting) error {
-	m, _, err := l.d.connected()
+	m, _, err := l.d.connected(l.ctx)
 	if err != nil {
 		return err
 	}
@@ -114,7 +155,7 @@ func (l realLayout) Test(settings []outputs.Setting) error {
 }
 
 func (l realLayout) Apply(settings []outputs.Setting) error {
-	m, _, err := l.d.connected()
+	m, _, err := l.d.connected(l.ctx)
 	if err != nil {
 		return err
 	}
