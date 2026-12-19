@@ -250,6 +250,7 @@ const sections = [
           { text: 'gomath', link: '/third-party/gomath' },
           { text: 'libraw', link: '/third-party/libraw' },
           { text: 'oksvg', link: '/third-party/oksvg' },
+          { text: 'onehtml', link: '/third-party/onehtml' },
           { text: 'onerender', link: '/third-party/onerender' },
           { text: 'rasterx', link: '/third-party/rasterx' },
           { text: 'typesetting', link: '/third-party/typesetting' },

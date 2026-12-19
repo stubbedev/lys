@@ -1,7 +1,7 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // maxContainerPasses bounds the layout, measure, restyle, layout loop of

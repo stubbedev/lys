@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // minLogicalFontSize is the smallest size browsers give a font-size that was

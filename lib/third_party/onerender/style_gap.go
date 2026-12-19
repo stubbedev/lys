@@ -1,8 +1,8 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // CSS Gap Decorations 1: the column-rule-* and row-rule-* properties, their

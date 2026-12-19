@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Custom properties in keyframes (CSS Properties and Values API 1 section 5,

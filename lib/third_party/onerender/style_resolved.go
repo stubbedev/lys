@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // resolvedValue is ResolvedValue (without the CSSOM rewrites) with the computed style and typed style to

@@ -3,7 +3,7 @@ package onerender
 import (
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // fixMathFontSize gives font-size its value when the cascade drops a math

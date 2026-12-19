@@ -1,6 +1,6 @@
 package onerender
 
-import css "recursiveai.org/go/onehtml/css"
+import css "github.com/stubbedev/lys/lib/third_party/onehtml/css"
 
 // parseCSSColor reads one CSS colour through the cascade's parser. The parser
 // has no length context, so a font- or viewport-relative length inside a

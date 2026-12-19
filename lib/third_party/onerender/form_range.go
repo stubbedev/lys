@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // The parts of a range input. Browsers build a slider from a container, a

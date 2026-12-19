@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // How a run ends. Every public operation finishes with well-formed output,

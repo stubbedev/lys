@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 	"recursiveai.org/go/onefont"
-	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onehtml/css"
 )
 
 // docFace is one @font-face rule of the document. Its font loads the first

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"sort"
 
-	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // The animation engine: CSS Transitions 1 and CSS Animations 1 on the host's

@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // featureValue is one named value of an @font-feature-values block.

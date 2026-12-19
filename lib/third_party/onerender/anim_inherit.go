@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // inheritedAnimProps are the animatable properties whose animated value

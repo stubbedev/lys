@@ -60,7 +60,6 @@
     "modernc.org/memory": {"spdx": "BSD-3-Clause", "texts": ["LICENSE", "LICENSE-GO", "LICENSE-MMAP-GO"]},
     "modernc.org/sqlite": {"spdx": "BSD-3-Clause AND blessing", "texts": ["LICENSE", "LICENSE-SQLITE"]},
     "recursiveai.org/go/onefont": {"spdx": "(MIT OR Apache-2.0) AND Unicode-3.0 AND BSD-2-Clause", "texts": ["LICENSE-MIT", "LICENSE-APACHE", "LICENSE-UNICODE", "THIRD-PARTY-NOTICES.md"]},
-    "recursiveai.org/go/onehtml": {"spdx": "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND W3C-20150513", "texts": ["LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY-NOTICES.md"]},
     "recursiveai.org/go/oneimage": {"spdx": "MIT OR Apache-2.0", "texts": ["LICENSE-MIT", "LICENSE-APACHE"]},
 
     "github.com/stubbedev/lys/lib/third_party/ac3": {"spdx": "MIT", "texts": ["lib/third_party/ac3/NOTICE"], "copyright": "The AC-3 tables are from ATSC A/52:2018; structure guided by oxideav-ac3 (MIT)"},
@@ -74,6 +73,7 @@
     "github.com/stubbedev/lys/lib/third_party/godbus": {"spdx": "BSD-2-Clause", "texts": ["lib/third_party/godbus/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/gomath": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/gomath/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/libraw": {"spdx": "CDDL-1.0", "texts": ["lib/third_party/libraw/LICENSE"], "copyright": "2008-2025 LibRaw LLC"},
+    "github.com/stubbedev/lys/lib/third_party/onehtml": {"spdx": "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND W3C-20150513", "texts": ["lib/third_party/onehtml/LICENSE-MIT", "lib/third_party/onehtml/LICENSE-APACHE", "lib/third_party/onehtml/THIRD-PARTY-NOTICES.md"]},
     "github.com/stubbedev/lys/lib/third_party/onerender": {"spdx": "MIT OR Apache-2.0", "texts": ["lib/third_party/onerender/LICENSE-MIT", "lib/third_party/onerender/LICENSE-APACHE"]},
     "github.com/stubbedev/lys/lib/third_party/oksvg": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/oksvg/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/rasterx": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/rasterx/LICENSE"]},

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // Paint-related computed values. They live in [Style.Paint] and are parsed

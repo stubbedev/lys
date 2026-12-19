@@ -1,7 +1,7 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // ObjectFit is the computed object-fit (CSS Images 3 section 5.5).

@@ -4,7 +4,7 @@ import (
 	"iter"
 	"slices"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // scanNodes iterates over the descendants of root, then, when the document

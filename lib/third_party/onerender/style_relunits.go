@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // fixRelativeUnits reads again the properties whose computed text the cascade
 // leaves in font-relative, root-relative or viewport units (CSS Values 4

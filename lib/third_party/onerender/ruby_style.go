@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // fixRubyDisplay settles the display of the internal ruby elements. The
 // default style gives rb and rtc their ruby display only inside a ruby

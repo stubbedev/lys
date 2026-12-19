@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"recursiveai.org/go/onefont"
-	"recursiveai.org/go/onehtml"
 )
 
 // palRule is one @font-palette-values rule for one family (CSS Fonts 4

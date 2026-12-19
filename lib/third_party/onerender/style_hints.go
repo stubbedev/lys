@@ -1,7 +1,7 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Presentational attributes that HTML maps to style (HTML Standard section

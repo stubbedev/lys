@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Nested documents (HTML Standard sections 4.8.5 to 4.8.7 and 15.4.1): an

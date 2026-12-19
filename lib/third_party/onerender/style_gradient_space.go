@@ -3,7 +3,7 @@ package onerender
 import (
 	"math"
 
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // gradientSteps is how many pieces a colour-stop interval is cut into when a

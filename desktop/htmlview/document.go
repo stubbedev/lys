@@ -11,8 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
-
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
 )

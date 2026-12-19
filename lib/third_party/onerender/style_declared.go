@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // The cascade reports computed values only, and a few of them lose

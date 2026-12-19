@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // parseComputed fills st from the values onehtml's cascade computed. Values

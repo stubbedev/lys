@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"recursiveai.org/go/oneimage"
 )
 

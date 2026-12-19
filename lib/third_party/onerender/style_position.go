@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // ScrollbarWidth is the computed scrollbar-width (CSS Scrollbars 1 section
 // 2.1).

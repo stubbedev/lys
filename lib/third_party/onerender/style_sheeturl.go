@@ -3,7 +3,7 @@ package onerender
 import (
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // sheetRelative wraps a computed-style getter so that a relative url() in an

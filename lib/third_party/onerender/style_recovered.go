@@ -3,7 +3,7 @@ package onerender
 import (
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // The cascade drops a clip rectangle that writes a zero without a unit, which

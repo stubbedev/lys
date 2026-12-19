@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Margin boxes (CSS Paged Media 3 section 5). Each box's content is laid out

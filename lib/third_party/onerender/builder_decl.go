@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // A Declaration is an ordered list of CSS property declarations: the style a

@@ -5,8 +5,9 @@ A copy of recursiveai.org/go/onerender v1.5.0 (MIT or Apache License
 package and of `raster`, carried as packages of the lys module and
 imported as `github.com/stubbedev/lys/lib/third_party/onerender` and
 `.../onerender/raster`. `desktop/htmlview` lays out and draws HTML mail
-and previews through them. Its sibling modules, onefont, onehtml and
-oneimage, stay ordinary requirements in go.mod.
+and previews through them. Its sibling onehtml is
+`third_party/onehtml`; onefont and oneimage stay ordinary requirements
+in go.mod.
 
 ## Why it lives inside the module
 

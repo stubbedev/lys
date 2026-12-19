@@ -3,7 +3,7 @@ package onerender
 import (
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // fixCtx is what the resolved-value fixups know about the element.

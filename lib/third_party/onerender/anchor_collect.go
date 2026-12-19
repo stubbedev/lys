@@ -3,7 +3,7 @@ package onerender
 import (
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Anchor functions and @position-try rules come from the cascade: the

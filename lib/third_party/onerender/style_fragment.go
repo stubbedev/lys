@@ -3,7 +3,7 @@ package onerender
 import (
 	"strconv"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // BreakValue is a computed break-before, break-after or break-inside value

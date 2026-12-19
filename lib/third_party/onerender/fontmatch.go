@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 	"recursiveai.org/go/onefont"
-	"recursiveai.org/go/onehtml/css"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"

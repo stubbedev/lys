@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // Edge names a side of a box, and is the index into the four-sided arrays of
 // [Style] (margin, padding, border, inset), in CSS order: top, right, bottom,

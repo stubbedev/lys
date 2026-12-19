@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // @page rules (CSS Paged Media 3 section 4 and 7): selectors, the cascade

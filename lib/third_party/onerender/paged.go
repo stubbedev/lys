@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml/css"
+	"github.com/stubbedev/lys/lib/third_party/onehtml/css"
 )
 
 // Paged media (CSS Paged Media 3, CSS Fragmentation 3). A document is laid

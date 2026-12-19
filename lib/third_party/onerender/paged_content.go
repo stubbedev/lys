@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Content of margin boxes and string-set (CSS Paged Media 3 section 5.4,

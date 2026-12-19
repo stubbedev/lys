@@ -6,7 +6,7 @@ import (
 	"image"
 	"math"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Options configure a [Page].

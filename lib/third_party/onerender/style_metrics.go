@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // fontMetrics answers the cascade's questions about the font-relative units
 // ex, ch, cap and ic (CSS Values 4 section 6.1.1) from the faces the page

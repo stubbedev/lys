@@ -3,7 +3,7 @@ package onerender
 import (
 	"math"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // The basic appearance of form controls (CSS Forms 1, section 2 and the

@@ -34,7 +34,6 @@ require (
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.63.0
 	recursiveai.org/go/onefont v1.2.0
-	recursiveai.org/go/onehtml v1.6.0
 	recursiveai.org/go/oneimage v1.0.0
 )
 

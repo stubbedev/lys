@@ -1,7 +1,7 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Scroll markers (CSS Overflow 5 section 4): a scroll container whose

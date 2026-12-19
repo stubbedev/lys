@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // An auto outline takes the accent colour when its outline-color is auto
 // (CSS UI 4 section 3.2). The cascade turns an inherited auto into the colour

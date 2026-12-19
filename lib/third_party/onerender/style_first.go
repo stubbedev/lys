@@ -1,6 +1,6 @@
 package onerender
 
-import "recursiveai.org/go/onehtml"
+import "github.com/stubbedev/lys/lib/third_party/onehtml"
 
 // firstStyles holds the ::first-line and ::first-letter styles that apply
 // to the first formatted line of a block container. A block hands the pair

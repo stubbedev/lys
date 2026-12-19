@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // formsState is what a page keeps for its form controls and the user's

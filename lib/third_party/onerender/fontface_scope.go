@@ -3,7 +3,7 @@ package onerender
 import (
 	"strconv"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Tree-scoped @font-face (CSS Shadow 1 section 4.2): a rule in the style sheet

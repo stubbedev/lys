@@ -4,7 +4,7 @@ import (
 	"math"
 	"sort"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Clipboard is the host's clipboard. The page reads and writes it only for

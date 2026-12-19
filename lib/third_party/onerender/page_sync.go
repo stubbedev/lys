@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Keeping the styled tree in step with a document. A load builds every node;

@@ -1,7 +1,7 @@
 package onerender
 
 import (
-	"recursiveai.org/go/onehtml"
+	"github.com/stubbedev/lys/lib/third_party/onehtml"
 )
 
 // Scroll buttons (CSS Overflow 5 section 3.2): ::scroll-button(direction)
