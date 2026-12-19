@@ -67,7 +67,7 @@ func TestEntryTextNodeInsetsAndColorsTheText(t *testing.T) {
 		t.Errorf("text ink in the text node's red from x=%d (%d px), want from the 16px inset", first, n)
 	}
 	if !slices.Contains(styleKids(e), Widget(&e.text)) || parentOf(&e.text) != Widget(e) ||
-		parentOf(&e.text.placeholder) != Widget(&e.text) || !slices.Contains(styleKids(&e.text), Widget(&e.text.selection)) {
+		parentOf(&e.text.placeholder) != Widget(&e.text) || !slices.Contains(styleKids(&e.text), Widget(e.text.selection)) {
 		t.Error("the text node tree is not parented and walked")
 	}
 

@@ -66,7 +66,7 @@ func TestCSSPartPseudoElements(t *testing.T) {
 	if got, want := ph.Color, render.RGB(0x33, 0x33, 0x09); got != want {
 		t.Errorf("::placeholder color: %v want %v", got, want)
 	}
-	sel := e.text.selection.style(&e.text.selection)
+	sel := e.text.selection.style(e.text.selection)
 	if got, want := sel.Background, render.RGB(0x09, 0x33, 0x33); got != want {
 		t.Errorf("::selection background: %v want %v", got, want)
 	}

@@ -152,9 +152,9 @@ func NewEntry(tf TextFace, color render.Color) *Entry {
 	e.blink.Bind(e, e.repaintCaret)
 	e.text.SetElement("text")
 	e.text.placeholder.SetElement("placeholder")
-	e.text.selection.SetElement("selection")
 	setParents(e, &e.text)
-	setParents(&e.text, &e.text.placeholder, &e.text.selection)
+	setParents(&e.text, &e.text.placeholder)
+	e.text.selection = NewTextSelection(&e.text)
 	return e
 }
 
@@ -181,11 +181,12 @@ func (e *Entry) Color() render.Color { return e.color }
 // and paints them; they are never laid out on their own.
 type entryText struct {
 	stylePart
-	placeholder, selection stylePart
+	placeholder stylePart
+	selection   *TextSelection
 }
 
 func (t *entryText) appendStyleKids(buf []Widget) []Widget {
-	return append(buf, &t.placeholder, &t.selection)
+	return append(buf, &t.placeholder, t.selection)
 }
 
 // SetTrailingIcon shows a themed icon at the entry's end — the
@@ -1289,15 +1290,8 @@ func (e *Entry) Paint(cv *render.Canvas) {
 	start, end, selecting := e.Selection()
 	var selFg render.Color
 	if selecting {
-		a := t.Accent
-		fill := render.RGBA(a.R(), a.G(), a.B(), 90)
-		sv := e.text.selection.style(&e.text.selection)
-		if sv.Declares(style.PropBackgroundColor) {
-			fill = sv.Background
-		}
-		if sv.Declares(style.PropColor) {
-			selFg = sv.Color
-		}
+		var fill render.Color
+		fill, selFg = e.text.selection.Colors()
 		for _, band := range sh.AppendCaretBands(e.bands[:0], start, end) {
 			cv.FillRect(e.bandRect(lx, band, c), fill)
 		}

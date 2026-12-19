@@ -593,7 +593,7 @@ var confSelectors = []confCase{
 			}, selGreen),
 			wantProbe("::selection background", func(f *confFixture) any {
 				e := f.get("e").(*Entry)
-				return e.text.selection.style(&e.text.selection).Background
+				return e.text.selection.style(e.text.selection).Background
 			}, selGreen),
 		},
 	},

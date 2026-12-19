@@ -264,9 +264,9 @@ func NewTextArea(tf TextFace, color render.Color) *TextArea {
 	t.blink.Bind(t, t.repaintCaret)
 	t.text.SetElement("text")
 	t.text.placeholder.SetElement("placeholder")
-	t.text.selection.SetElement("selection")
 	setParents(t, &t.text)
-	setParents(&t.text, &t.text.placeholder, &t.text.selection)
+	setParents(&t.text, &t.text.placeholder)
+	t.text.selection = NewTextSelection(&t.text)
 	return t
 }
 
@@ -1433,16 +1433,7 @@ func bandAt(rowX int, band [2]float64, y, lineH int) render.Rect {
 // selection style, else the text node's selection rules, else the
 // translucent accent over the text's own color (0).
 func (t *TextArea) selectionStyle() (fill, fg render.Color) {
-	a := Current().Accent
-	fill = render.RGBA(a.R(), a.G(), a.B(), 90)
-	if sv := t.text.selection.style(&t.text.selection); sv != nil {
-		if sv.Declares(style.PropBackgroundColor) {
-			fill = sv.Background
-		}
-		if sv.Declares(style.PropColor) {
-			fg = sv.Color
-		}
-	}
+	fill, fg = t.text.selection.Colors()
 	if st, ok := t.scheme["selection"]; ok {
 		if st.Background != 0 {
 			fill = st.Background

@@ -35,6 +35,9 @@ func BaseVariants(base *render.Typeface) VariantFunc {
 // OnLinkClick makes them clickable with a hand cursor.
 type RichLabel struct {
 	node
+	// sel is the `selection` node whose background fills the selected
+	// runs.
+	sel *TextSelection
 	// runsInk is what Paint draws for the runs as Arrange last laid them
 	// out (inkExtent), for the label's ink.
 	runsInk  render.Rect
@@ -137,6 +140,7 @@ type richRun struct {
 func NewRichLabel(tf TextFace, markup string, color render.Color) *RichLabel {
 	face, sizePx := tf.Font, tf.Px
 	l := &RichLabel{base: requireFace("widget.NewRichLabel", face), markup: markup, sizePx: sizePx, color: color, fitW: -1}
+	l.sel = NewTextSelection(l)
 	l.retext()
 	return l
 }
@@ -892,6 +896,9 @@ func (l *RichLabel) rowStack() (top, lineH int, baseline float64) {
 	return l.content.Y + max(0, (l.content.H-len(l.lines)*lineH)/2), lineH, baseline
 }
 
+// appendStyleKids is the selection node (styleKids).
+func (l *RichLabel) appendStyleKids(buf []Widget) []Widget { return append(buf, l.sel) }
+
 // Paint draws the selection highlight, then each run: its background,
 // its variant face off its baseline shift, its color (a span color wins
 // over the label color, faded by its alpha), and an underline for link
@@ -903,8 +910,7 @@ func (l *RichLabel) Paint(cv *render.Canvas) {
 	}
 	ink, css := textInk(l.color, v), cssDecoration(v)
 	if start, end, on := l.selection(); on {
-		a := Current().Accent
-		hl := render.RGBA(a.R(), a.G(), a.B(), 90)
+		hl, _ := l.sel.Colors()
 		for _, b := range l.SelectionBands(start, end) {
 			cv.FillRect(b, hl)
 		}
