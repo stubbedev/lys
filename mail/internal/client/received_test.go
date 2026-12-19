@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -54,6 +55,45 @@ func TestFilesHandedToComposeAreAttachedSentAndLeaveTheShelfWithTheMessage(t *te
 	for _, f := range files {
 		if _, err := os.Stat(f.Path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s stays on the shelf after the message was sent: %v", f.Path, err)
+		}
+	}
+}
+
+func awaitFinalizers() {
+	for range 2 {
+		ran := make(chan struct{})
+		runtime.SetFinalizer(&struct{ p *int }{}, func(*struct{ p *int }) { close(ran) })
+		runtime.GC()
+		<-ran
+	}
+}
+
+func TestSendingLeavesTheDescriptorsOfItsFilesToTheComposerThatOpenedThem(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.start()
+	in := []clientbus.Incoming{incoming(t, "a.txt", "", []byte("a")), incoming(t, "b.txt", "", []byte("b"))}
+	files, err := Receive(hs.shelf, OSFiles{MIME: hs.mime}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs.do(func() {
+		hs.c.compose(NewMessageWith(mailto.Mail{To: []mailapi.Address{{Addr: "grace@navy.example"}}}, files))
+	})
+	hs.composeKey(hs.composing(t), xkb.KeyReturn, app.ModCtrl)
+	hs.settle()
+	if sent := hs.mail.compose().sent; len(sent) != 1 || len(sent[0].files) != len(files) {
+		t.Fatalf("sent %+v", sent)
+	}
+	probes := make([]*os.File, 8)
+	for i := range probes {
+		if probes[i], err = os.Open(in[0].Data.Name()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	awaitFinalizers()
+	for _, p := range probes {
+		if err := p.Close(); err != nil {
+			t.Errorf("a descriptor opened after the send was closed behind its owner: %v", err)
 		}
 	}
 }

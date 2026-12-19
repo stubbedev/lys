@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -82,17 +85,23 @@ func (f *fakeMail) Body(_ context.Context, id int64) (mailapi.Body, error) {
 func readFiles(d mailapi.Draft) ([]sentFile, error) {
 	out := make([]sentFile, len(d.Files))
 	for i, file := range d.Files {
-		f := os.NewFile(uintptr(file.Data), file.Name)
-		data, err := io.ReadAll(f)
+		data, err := readBorrowed(file)
 		if err != nil {
-			return nil, err
-		}
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return nil, err
 		}
 		out[i] = sentFile{name: file.Name, media: file.Type, data: string(data)}
 	}
 	return out, nil
+}
+
+func readBorrowed(file mailapi.DraftFile) ([]byte, error) {
+	fd, err := unix.Dup(int(file.Data))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", file.Name, err)
+	}
+	f := os.NewFile(uintptr(fd), file.Name)
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.NewSectionReader(f, 0, math.MaxInt64))
 }
 
 func (f *fakeMail) Send(_ context.Context, d mailapi.Draft) ([]string, error) {
