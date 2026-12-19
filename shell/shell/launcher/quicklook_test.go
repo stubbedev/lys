@@ -240,7 +240,7 @@ func TestQuickLookOpensTheFileThroughTheOpener(t *testing.T) {
 		h.until("the copied file selected", func() bool { return isFile(path)(p.selectedRow()) })
 		h.key("Shift+space")
 		lookShowsFile(h.harness, p.v.ql, path)
-		buttons := treetest.All[*widget.Button](p.v.ql.look.View().Root())
+		buttons := shownButtons(p.v.ql.look.View().Root())
 		if !opener {
 			if len(buttons) != 0 {
 				t.Errorf("without an opener Quick Look offers %d buttons", len(buttons))
@@ -352,7 +352,7 @@ func TestARofiModesQuickLookOpensTheFile(t *testing.T) {
 	q := h.s.cur.views.ql
 	h.key("Shift+space")
 	lookShowsFile(h, q, path)
-	buttons := treetest.All[*widget.Button](q.look.View().Root())
+	buttons := shownButtons(q.look.View().Root())
 	if len(buttons) != 1 {
 		t.Fatalf("Quick Look offers %d buttons, want Open", len(buttons))
 	}
@@ -563,4 +563,10 @@ func TestAMailRowShowsItsMessageInQuickLookOnlyWithMail(t *testing.T) {
 	}
 	h.until("the message shown", func() bool { return filepath.Base(with.look.View().Path()) == "7.txt" })
 	with.close()
+}
+
+// shownButtons are the buttons Quick Look offers: those of its view that
+// show, without the index sheet's toggle a single item hides.
+func shownButtons(root widget.Widget) []*widget.Button {
+	return slices.DeleteFunc(treetest.All[*widget.Button](root), func(b *widget.Button) bool { return !b.Visible() })
 }

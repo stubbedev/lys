@@ -93,9 +93,10 @@ func headlessChooser(t *testing.T, a *app.Application, home string) *Chooser {
 			Places: func() []filebrowser.Place {
 				return []filebrowser.Place{{Label: "Home", Path: home, Icon: "user-home-symbolic"}}
 			},
-			Locations: func() []filebrowser.Place { return nil },
-			QuickLook: quicklook.Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return nil }),
-			Mounts:    vfs.NewMounts(),
+			Locations:   func() []filebrowser.Place { return nil },
+			QuickLook:   quicklook.Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return nil }),
+			Mounts:      vfs.NewMounts(),
+			ForgetImage: a.ForgetImage,
 		},
 	})
 }
