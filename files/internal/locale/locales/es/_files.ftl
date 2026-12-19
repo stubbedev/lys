@@ -136,3 +136,5 @@ files-status-selected = { $total ->
     }
 }
 files-status-size = { $selection } ({ $size })
+files-reopen-tab = Reabrir pestaña cerrada
+files-close-tab = Cerrar pestaña

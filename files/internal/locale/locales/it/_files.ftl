@@ -136,3 +136,5 @@ files-status-selected = { $total ->
     }
 }
 files-status-size = { $selection } ({ $size })
+files-reopen-tab = Riapri scheda chiusa
+files-close-tab = Chiudi scheda

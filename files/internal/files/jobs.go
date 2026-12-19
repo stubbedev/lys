@@ -131,6 +131,7 @@ type job struct {
 	js       *jobs
 	j        task
 	row      *widget.Box
+	entry    *widget.ContextMenu
 	label    *widget.Label
 	bar      *widget.ProgressBar
 	stop     chan struct{}
@@ -156,16 +157,19 @@ func (js *jobs) run(w work) {
 	jb.label = widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, jb.kind.progress(jb.name, fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
 	jb.bar = widget.NewProgressBar(0)
-	cancel := widget.NewButton(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("files-cancel"), 0), 0, 0)
-	cancel.AddClass("files-job-cancel", css.Ghost)
-	cancel.OnClick = func() {
+	stop := widget.NewAction("cancel", func() {
 		jb.closeDialog()
 		jb.cancel()
-	}
+	})
+	cancelLabel := locale.T().Get("files-cancel")
+	cancel := widget.NewButton(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, cancelLabel, 0), 0, 0)
+	cancel.AddClass("files-job-cancel", css.Ghost)
+	cancel.BindAction(stop)
 	jb.row.AppendAligned(jb.label, true, widget.AlignCenter)
 	jb.row.AppendAligned(jb.bar, true, widget.AlignCenter)
 	jb.row.AppendAligned(cancel, false, widget.AlignCenter)
-	js.panel.Append(jb.row, false)
+	jb.entry = widget.NewContextMenu(f.cfg.Browser.Font, jb.row, widget.ActionItem(cancelLabel, stop))
+	js.panel.Append(jb.entry, false)
 	js.panel.SetVisible(true)
 	js.running = append(js.running, jb)
 	jb.j = jb.begin(jb)
@@ -179,7 +183,7 @@ func (js *jobs) run(w work) {
 // was no cancel says so, and what can be undone is kept.
 func (js *jobs) finish(jb *job, undo *fileops.Undo, err error) {
 	jb.closeDialog()
-	js.panel.Remove(jb.row)
+	js.panel.Remove(jb.entry)
 	js.running = slices.DeleteFunc(js.running, func(r *job) bool { return r == jb })
 	js.panel.SetVisible(len(js.running) > 0)
 	if err != nil && !errors.Is(err, context.Canceled) && (jb.handled == nil || !jb.handled(err)) {

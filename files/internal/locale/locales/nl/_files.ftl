@@ -136,3 +136,5 @@ files-status-selected = { $total ->
     }
 }
 files-status-size = { $selection } ({ $size })
+files-reopen-tab = Gesloten tabblad heropenen
+files-close-tab = Tabblad sluiten

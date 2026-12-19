@@ -109,6 +109,7 @@ type Files struct {
 	// reopen are the tabs closed that Ctrl+Shift+T reopens, the last
 	// closed last, at most reopenKept.
 	reopen []closedTab
+	cmd    tabCommands
 	jobs   *jobs
 	undos  []*fileops.Undo
 	// browsed are the private folders of the archives browsed, removed
@@ -136,13 +137,20 @@ func New(cfg Config) *Files {
 	f.view.OnSelect = func(*widget.TabPage) { f.selected() }
 	f.view.OnPageDetached = f.detached
 	f.view.OnClosePage = f.closing
-	bar := widget.NewTabBar(widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, f.view)
+	f.cmd = tabCommands{
+		newTab:   widget.NewAction("new-tab", f.newTabHere),
+		reopen:   widget.NewAction("reopen-tab", f.reopenClosed),
+		closeTab: widget.NewParamAction("close-tab", func(p *widget.TabPage) { f.view.ClosePage(p) }),
+	}
+	f.cmd.reopen.SetEnabled(false)
+	face := widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}
+	bar := widget.NewTabBar(face, f.view)
 	add := widget.NewButton(widgets.Center(widget.NewThemeIcon("ld-plus-symbolic", tabIconPx)), 0, 0)
 	add.AddClass("files-new-tab", css.Ghost, css.Icon, css.Small)
 	add.SetTooltip(locale.T().Get("files-new-tab"))
-	add.OnClick = func() { f.newTabHere() }
+	add.BindAction(f.cmd.newTab)
 	tabRow := filebrowser.Section(widget.Row, "files-tabs")
-	tabRow.AppendAligned(bar, true, widget.AlignCenter)
+	tabRow.AppendAligned(newTabMenu(bar, face, f.tabItems), true, widget.AlignCenter)
 	tabRow.AppendAligned(add, false, widget.AlignCenter)
 	f.root = widget.NewBox(widget.Column, 0, 0)
 	f.root.SetElement("window")
@@ -308,6 +316,7 @@ func (f *Files) closing(p *widget.TabPage) bool {
 	if len(f.reopen) > reopenKept {
 		f.reopen = slices.Delete(f.reopen, 0, len(f.reopen)-reopenKept)
 	}
+	f.cmd.reopen.SetEnabled(true)
 	return true
 }
 
@@ -319,6 +328,7 @@ func (f *Files) reopenClosed() {
 	}
 	c := f.reopen[len(f.reopen)-1]
 	f.reopen = f.reopen[:len(f.reopen)-1]
+	f.cmd.reopen.SetEnabled(len(f.reopen) > 0)
 	t := f.insertTab(c.at, c.dir)
 	f.view.Select(t.page)
 	f.selected()
@@ -410,9 +420,9 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	ctrl, ctrlShift := held == app.ModCtrl, held == app.ModCtrl|app.ModShift
 	switch {
 	case ctrl && sym == 't':
-		f.newTabHere()
+		f.cmd.newTab.Activate()
 	case ctrl && sym == 'w':
-		f.view.ClosePage(t.page)
+		f.cmd.closeTab.ActivateWith(t.page)
 	case ctrl && (sym == xkb.KeyTab || sym == xkb.KeyPageDown):
 		f.view.SelectNext()
 	case ctrlShift && (sym == xkb.KeyTab || sym == xkb.KeyISOLeftTab), ctrl && sym == xkb.KeyPageUp:
@@ -421,7 +431,7 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case widget.Editable(r.Focused()):
 		t.b.Key(r, sym, mods)
 	case ctrlShift && sym == 't':
-		f.reopenClosed()
+		f.cmd.reopen.Activate()
 	case ctrl && sym == 'x':
 		f.clip(t, transfer.ActionMove)
 	case ctrl && sym == 'c':
