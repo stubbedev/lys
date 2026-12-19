@@ -239,9 +239,9 @@ func skipRowSpaces(runes []rune, from int, o WrapOptions) int {
 // closed so far and the widths they fill, the first row narrower by
 // the text indent.
 type rowFill struct {
-	s            textShaper
-	runes        []rune
-	px           float64
+	runes []rune
+	// ends is the line's logicalEnds: what runes before each index take.
+	ends         []fixed.Int26_6
 	o            WrapOptions
 	first, width float64
 	lines        []string
@@ -264,7 +264,7 @@ func (f *rowFill) fits(a, b int) bool {
 			b--
 		}
 	}
-	return f.s.Shape(string(f.runes[a:b]), f.px).Advance() <= f.rowWidth()
+	return f64(f.ends[b]-f.ends[a]) <= f.rowWidth()
 }
 
 // emit closes the row runes[a:b].

@@ -1122,6 +1122,27 @@ func runeOffset(s string, i int) int {
 	return off
 }
 
+// logicalEnds is, for each i in 0..n, the advance of the glyphs whose
+// clusters start at a rune before i, in the line's logical order: the
+// width of runes [a, b) of the line is ends[b] - ends[a] whatever the
+// direction of their runs.
+func (s *ShapedText) logicalEnds(n int) []fixed.Int26_6 {
+	ends := make([]fixed.Int26_6, n+1)
+	for i := range s.runs {
+		r := &s.runs[i]
+		for j := range r.out.Glyphs {
+			g := &r.out.Glyphs[j]
+			if ti := r.start + g.TextIndex(); ti < n {
+				ends[ti+1] += g.Advance
+			}
+		}
+	}
+	for i := 1; i <= n; i++ {
+		ends[i] += ends[i-1]
+	}
+	return ends
+}
+
 // runeSpanAdvance sums the advances of the glyphs whose clusters start
 // at a rune in [lo, hi), in either direction.
 func (s *ShapedText) runeSpanAdvance(lo, hi int) float64 {
@@ -1547,7 +1568,10 @@ func wrapLines(s textShaper, txt string, maxWidth, px float64, o WrapOptions) []
 // an unbreakable token - is accepted whole and overflows rather than
 // disappearing, unless BreakWords splits it between clusters. At an
 // unlimited width every candidate fits, so the line is one row,
-// neither segmented nor shaped (see unwrapped).
+// neither segmented nor shaped (see unwrapped). A candidate row's
+// width is its runes' advances in the line shaped whole, so the line
+// shapes once however many candidates it has, and a line that fits
+// its first row whole is that row, never segmented.
 func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions) []string {
 	if math.IsInf(first, 1) && math.IsInf(width, 1) {
 		return []string{unwrapped(line, o)}
@@ -1556,7 +1580,10 @@ func wrapSoft(s textShaper, line string, first, width, px float64, o WrapOptions
 	if len(runes) == 0 {
 		return []string{""}
 	}
-	f := &rowFill{s: s, runes: runes, px: px, o: o, first: first, width: width}
+	f := &rowFill{runes: runes, ends: s.Shape(line, px).logicalEnds(len(runes)), o: o, first: first, width: width}
+	if f.fits(skipRowSpaces(runes, 0, o), len(runes)) {
+		return []string{unwrapped(line, o)}
+	}
 	if o.Break == WrapWordBreakAll || o.Anywhere {
 		return f.graphemes()
 	}

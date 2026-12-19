@@ -153,6 +153,41 @@ func TestWrapUnlimitedShapesNothing(t *testing.T) {
 	}
 }
 
+// A finite wrap measures its candidate rows in the line shaped whole, so
+// it shapes each hard line once however many break opportunities the
+// line has (#577), and the rows it fills are the greedy ones: each row
+// that holds a break fits the width when shaped alone, and the next
+// row's first word would not have fit after it.
+func TestAFiniteWrapShapesEachHardLineOnce(t *testing.T) {
+	label := strings.Repeat("the quick brown fox jumps over the lazy dog ", 8)
+	txt := label + "\n" + label + "\r\n" + label
+	f := fixtureFace(t)
+	const width = 120.0
+	for _, o := range []WrapOptions{{}, {Break: WrapWordBreakAll}, {Break: WrapWordKeepAll}, {Spaces: SpacesBreak}, {BreakWords: true}} {
+		c := &countingShaper{textShaper: f}
+		rows := wrapLines(c, txt, width, 12, o)
+		if c.shapes != 3 {
+			t.Errorf("%+v: a wrap of 3 hard lines into %d rows shaped %d times, want once a hard line", o, len(rows), c.shapes)
+		}
+		if len(rows) < 6 {
+			t.Errorf("%+v: %d rows, want each hard line broken", o, len(rows))
+		}
+	}
+	rows := wrapLines(f, label, width, 12, WrapOptions{})
+	for i, row := range rows {
+		if adv := f.Shape(row, 12).Advance(); adv > width {
+			t.Errorf("row %d %q is %.2f px wide, over the %.0f px width", i, row, adv, width)
+		}
+		if i+1 == len(rows) {
+			continue
+		}
+		next, _, _ := strings.Cut(rows[i+1], " ")
+		if adv := f.Shape(row+" "+next, 12).Advance(); adv <= width {
+			t.Errorf("row %d %q closed before %q, which fits after it at %.2f px", i, row, next, adv)
+		}
+	}
+}
+
 func TestWrapUnlimitedMatchesWideWrap(t *testing.T) {
 	texts := []string{
 		"", " ", "   ", "one", "  lead and trail  ", "one two  three",
