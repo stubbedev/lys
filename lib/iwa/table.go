@@ -20,14 +20,16 @@ const (
 	typeTile         = 6002
 	typeDataList     = 6005
 	typeHeaders      = 6006
+	typeMergeRegions = 6144
 )
 
-// The bounds of a table read: its rows and columns, and the cells it
-// holds in all.
+// The bounds of a table read: its rows and columns, the cells it holds
+// in all, and its merged ranges.
 const (
-	MaxTableRows  = 1 << 16
-	MaxTableCols  = 1 << 10
-	MaxTableCells = 1 << 22
+	MaxTableRows   = 1 << 16
+	MaxTableCols   = 1 << 10
+	MaxTableCells  = 1 << 22
+	MaxTableMerges = 1 << 12
 )
 
 // numbers reads a Numbers document: each sheet (field 1) its name and
@@ -85,6 +87,10 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 	t := Table{Rows: int(rows), Cols: int(cols)}
 	t.Name, _ = d.str(tm, 8)
 	grid, ok := d.sub(tm, 4)
+	t.Merges = mergesWithin(d.formulaMerges(tm), t.Rows, t.Cols)
+	if len(t.Merges) == 0 {
+		t.Merges = mergesWithin(d.regionMerges(grid), t.Rows, t.Cols)
+	}
 	if !ok {
 		return t, true
 	}
@@ -142,6 +148,137 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 		d.gridLines(&t, lines, cells)
 	}
 	return t, true
+}
+
+// span is a run of rows or columns, its first and its last.
+type span struct{ first, last uint64 }
+
+// mergeRange is a merged range as a document names it, unchecked.
+type mergeRange struct{ rows, cols span }
+
+// astColonTract is the kind of formula node that names a range.
+const astColonTract = 67
+
+// formulaMerges are the ranges the table model tm's merge owner (field
+// 47) names in its formula store (2): each formula (3) whose formula
+// (2) has a range for its first node (field 1 of its node array, 1), a
+// node of kind astColonTract (field 1) whose range (40) runs over its
+// first absolute rows (4) and columns (3).
+func (d *docReading) formulaMerges(tm Msg) []mergeRange {
+	owner, ok := d.sub(tm, 47)
+	if !ok {
+		return nil
+	}
+	store, ok := d.sub(owner, 2)
+	if !ok {
+		return nil
+	}
+	var out []mergeRange
+	for _, pair := range d.subs(store, 3) {
+		formula, ok := d.sub(pair, 2)
+		if !ok {
+			continue
+		}
+		nodes, ok := d.sub(formula, 1)
+		if !ok {
+			continue
+		}
+		node, ok := d.first(nodes, 1)
+		if kind, _ := d.uint(node, 1); !ok || kind != astColonTract {
+			continue
+		}
+		tract, ok := d.sub(node, 40)
+		if !ok {
+			continue
+		}
+		rows, rok := d.tractSpan(tract, 4)
+		cols, cok := d.tractSpan(tract, 3)
+		if rok && cok {
+			out = append(out, mergeRange{rows: rows, cols: cols})
+		}
+	}
+	return out
+}
+
+// tractSpan is the first of a range node's runs field n holds: its
+// first (field 1) and its last (2), the first where it has none.
+func (d *docReading) tractSpan(tract Msg, n int) (span, bool) {
+	run, ok := d.first(tract, n)
+	if !ok {
+		return span{}, false
+	}
+	first, ok := d.uint(run, 1)
+	if !ok {
+		return span{}, false
+	}
+	last, ok := d.uint(run, 2)
+	if !ok {
+		last = first
+	}
+	return span{first, last}, true
+}
+
+// regionMerges are the ranges the merge region map of the data store
+// grid (field 13) lists (1), each its first cell (1) and its size (2),
+// both packed.
+func (d *docReading) regionMerges(grid Msg) []mergeRange {
+	id, ok := d.ref(grid, 13)
+	if !ok {
+		return nil
+	}
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeMergeRegions {
+		return nil
+	}
+	var out []mergeRange
+	for _, r := range d.subs(Msg(m.Data), 1) {
+		col, row, ook := d.packed(r, 1)
+		cols, rows, sok := d.packed(r, 2)
+		if ook && sok && cols > 0 && rows > 0 {
+			out = append(out, mergeRange{rows: span{row, row + rows - 1}, cols: span{col, col + cols - 1}})
+		}
+	}
+	return out
+}
+
+// packed is the pair the message field n holds packs in its field 1, a
+// 32-bit word: its high 16 bits, a column or a count of columns, and its
+// low 16, a row or a count of rows.
+func (d *docReading) packed(m Msg, n int) (uint64, uint64, bool) {
+	sub, ok := d.sub(m, n)
+	if !ok {
+		return 0, 0, false
+	}
+	v, ok := d.fixed32(sub, 1)
+	return uint64(v >> 16), uint64(v & 0xffff), ok
+}
+
+// mergesWithin are the first MaxTableMerges ranges, those of two cells
+// or more within a table of rows by cols that overlap no range kept
+// before them.
+func mergesWithin(ranges []mergeRange, rows, cols int) []Merge {
+	ranges = ranges[:min(len(ranges), MaxTableMerges)]
+	var out []Merge
+	for _, r := range ranges {
+		if r.rows.first > r.rows.last || r.cols.first > r.cols.last ||
+			r.rows.last >= intconv.Clamp[uint64](rows) || r.cols.last >= intconv.Clamp[uint64](cols) ||
+			r.rows.first == r.rows.last && r.cols.first == r.cols.last {
+			continue
+		}
+		m := Merge{
+			Row: intconv.Clamp[int](r.rows.first), Col: intconv.Clamp[int](r.cols.first),
+			Rows: intconv.Clamp[int](r.rows.last - r.rows.first + 1), Cols: intconv.Clamp[int](r.cols.last - r.cols.first + 1),
+		}
+		if !slices.ContainsFunc(out, m.overlaps) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// overlaps reports whether m and o share a cell.
+func (m Merge) overlaps(o Merge) bool {
+	return m.Row < o.Row+o.Rows && o.Row < m.Row+m.Rows && m.Col < o.Col+o.Cols && o.Col < m.Col+m.Cols
 }
 
 // The objects a table's cell styles and grid lines are kept in.

@@ -14,8 +14,13 @@
 // IWAObjectIndex.cpp, IWAParser.cpp, IWAText.cpp, PAG5Parser.cpp,
 // NUM3Parser.cpp and KEY6Parser.cpp), which reverse engineered them
 // from documents; the package was written from those facts, and no
-// code of libetonyek is copied into it. Its tests' documents are
-// written by package iwatest from the same facts.
+// code of libetonyek is copied into it. Where a table's cells are
+// merged (its merge owner's formulas, its merge region map) is a fact
+// recorded in numbers-parser 4.24.0
+// (https://github.com/masaccio/numbers-parser, MIT; src/numbers_parser/
+// model.py and the message definitions in src/protos), from which no
+// code is copied either. Its tests' documents are written by package
+// iwatest from the same facts.
 package iwa
 
 import (

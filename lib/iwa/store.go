@@ -236,13 +236,22 @@ func (r *reading) boolean(m Msg, n int) (bool, bool) {
 	return v != 0, ok
 }
 
-// float is the 32-bit float field n, false for none or one not finite.
-func (r *reading) float(m Msg, n int) (float32, bool) {
+// fixed32 is the 32-bit field n.
+func (r *reading) fixed32(m Msg, n int) (uint32, bool) {
 	f, ok := r.last(m, n)
 	if !ok || f.Wire != Fixed32 {
 		return 0, false
 	}
-	v := math.Float32frombits(uint32(f.Value)) //nolint:gosec // a fixed32 field's bits
+	return uint32(f.Value), true //nolint:gosec // a fixed32 field's bits
+}
+
+// float is the 32-bit float field n, false for none or one not finite.
+func (r *reading) float(m Msg, n int) (float32, bool) {
+	bits, ok := r.fixed32(m, n)
+	if !ok {
+		return 0, false
+	}
+	v := math.Float32frombits(bits)
 	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 		return 0, false
 	}
@@ -282,6 +291,16 @@ func (r *reading) subs(m Msg, n int) []Msg {
 		}
 	}
 	return out
+}
+
+// first is the first message the repeated field n holds.
+func (r *reading) first(m Msg, n int) (Msg, bool) {
+	for _, f := range r.fields(m, n) {
+		if f.Wire == Bytes {
+			return Msg(f.Data), true
+		}
+	}
+	return nil, false
 }
 
 // ref is the identifier the reference field n holds: a message whose

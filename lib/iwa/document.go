@@ -113,14 +113,24 @@ type Sheet struct {
 }
 
 // Table is a table: its name, its rows and columns, the cells that hold
-// something, and the widths of its columns and heights of its rows in
-// points (0 for the default).
+// something, the widths of its columns and heights of its rows in
+// points (0 for the default), and its merged ranges, none overlapping
+// another.
 type Table struct {
 	Name       string
 	Rows, Cols int
 	Cells      []Cell
 	ColWidths  []float32
 	RowHeights []float32
+	Merges     []Merge
+}
+
+// Merge is a range of a table's cells shown as one, its first: its
+// first row and column and the rows and columns it spans, two cells or
+// more, within the table. The cells it covers past its first are not
+// shown.
+type Merge struct {
+	Row, Col, Rows, Cols int
 }
 
 // Cell is a cell of a table: where it is, the text it shows, formatted

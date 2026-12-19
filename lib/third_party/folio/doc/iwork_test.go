@@ -201,3 +201,44 @@ func TestAnIWorkDocumentShowsItsStyling(t *testing.T) {
 		t.Errorf("the turned and flipped shapes draw %q", drawn)
 	}
 }
+
+// A Numbers table's merged ranges show as one cell each, spanning their
+// columns and rows, the cells they cover not shown and every other cell
+// in its place; ranges past the table's edge or overlapping another are
+// dropped and the table shows still.
+func TestANumbersTablesMergedCellsSpan(t *testing.T) {
+	across, down, block := iwatest.Range{Row0: 0, Col0: 0, Row1: 0, Col1: 1}, iwatest.Range{Row0: 1, Col0: 3, Row1: 2, Col1: 3}, iwatest.Range{Row0: 2, Col0: 0, Row1: 3, Col1: 1}
+	covered := []iwatest.Range{{Row0: 0, Col0: 1, Row1: 0, Col1: 1}, {Row0: 2, Col0: 3, Row1: 2, Col1: 3}, {Row0: 2, Col0: 1, Row1: 2, Col1: 1}, {Row0: 3, Col0: 0, Row1: 3, Col1: 0}, {Row0: 3, Col0: 1, Row1: 3, Col1: 1}}
+	for name, merges := range map[string][]iwatest.Range{
+		"spans":   {across, down, block},
+		"dropped": {across, down, block, {Row0: 3, Col0: 2, Row1: 4, Col1: 2}, {Row0: 0, Col0: 1, Row1: 1, Col1: 2}},
+	} {
+		d, err := Load(iwatest.Zip(iwatest.Document(iwatest.MergedTable{Rows: 4, Cols: 4, Source: iwatest.MergeRegionMap, Merges: merges}.Objects(), nil)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		book := d.Underlying().(*html.Document)
+		part, err := book.Read(book.Spine()[0].Path)
+		d.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		page := string(part)
+		for _, span := range []string{`<td colspan="2" style`, `<td rowspan="2" style`, `<td colspan="2" rowspan="2" style`} {
+			if strings.Count(page, span) != 1 {
+				t.Errorf("%s: the sheet holds %d of %s, want one:\n%s", name, strings.Count(page, span), span, page)
+			}
+		}
+		hidden := func(row, col uint32) bool {
+			return slices.ContainsFunc(covered, func(r iwatest.Range) bool { return r.Row0 == row && r.Col0 == col })
+		}
+		for row := range uint32(4) {
+			for col := range uint32(4) {
+				text := ">" + iwatest.MergedCellText(row, col) + "<"
+				if shown := strings.Contains(page, text); shown == hidden(row, col) {
+					t.Errorf("%s: cell %s shown %v", name, text, shown)
+				}
+			}
+		}
+	}
+}

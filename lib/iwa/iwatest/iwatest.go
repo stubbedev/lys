@@ -43,9 +43,11 @@ func Bytes(number int, b []byte) []byte {
 }
 
 // Float is a field of a 32-bit float.
-func Float(number int, v float32) []byte {
-	key := binary.AppendUvarint(nil, intconv.Must[uint64](number)<<3|5)
-	return binary.LittleEndian.AppendUint32(key, math.Float32bits(v))
+func Float(number int, v float32) []byte { return Fixed32(number, math.Float32bits(v)) }
+
+// Fixed32 is a field of 32 bits.
+func Fixed32(number int, v uint32) []byte {
+	return binary.LittleEndian.AppendUint32(binary.AppendUvarint(nil, intconv.Must[uint64](number)<<3|5), v)
 }
 
 // Ref is a field of a reference to the object id.
@@ -342,6 +344,75 @@ func ListObjects() []Object {
 		Obj(10, 2001, Msg(Bytes(3, []byte(text)), levels, AttrTable(7, [2]uint64{0, 40}))),
 		Obj(40, 2023, Msg(Bytes(11, []byte{3, 2}), Varint(15, 0), Varint(15, 0), Bytes(16, []byte("1")), Bytes(16, []byte("–")))),
 	}
+}
+
+// MergeSource is where a Numbers table keeps its merged ranges.
+type MergeSource uint8
+
+// The places a table keeps its merged ranges: its merge owner's
+// formulas, each a range, and its data store's merge region map.
+const (
+	MergeFormulas MergeSource = iota
+	MergeRegionMap
+)
+
+// Range is a range of cells: its first and last rows and columns.
+type Range struct{ Row0, Col0, Row1, Col1 uint32 }
+
+// MergedTable is a Numbers table of rows by cols cells, each cell's
+// text its row and column ("r1c2"), and its merged ranges, kept where
+// Source says.
+type MergedTable struct {
+	Rows, Cols uint32
+	Source     MergeSource
+	Merges     []Range
+}
+
+// Objects are a Numbers document of one sheet of the table.
+func (t MergedTable) Objects() []Object {
+	var texts, rows []byte
+	for r := range t.Rows {
+		cells := make([][]byte, t.Cols)
+		for c := range t.Cols {
+			i := r*t.Cols + c
+			texts = append(texts, Bytes(3, Msg(Varint(1, uint64(i)), Bytes(3, []byte(MergedCellText(r, c)))))...)
+			cells[c] = cellRecord(3, 8, u32(i))
+		}
+		rows = append(rows, tileRow(uint64(r), true, cells...)...)
+	}
+	grid := Msg(Ref(4, 13), Bytes(3, Bytes(1, Msg(Varint(1, 0), Ref(2, 14)))))
+	model := Msg(Varint(6, uint64(t.Rows)), Varint(7, uint64(t.Cols)))
+	objects := []Object{
+		Obj(1, 1, Ref(1, 10)),
+		Obj(10, 2, Msg(Bytes(1, []byte("Merged")), Ref(2, 11))),
+		Obj(11, 6000, Ref(2, 12)),
+		Obj(13, 6005, Msg(Varint(1, 1), texts)),
+		Obj(14, 6002, rows),
+	}
+	switch t.Source {
+	case MergeFormulas:
+		var formulas []byte
+		for i, m := range t.Merges {
+			tract := Msg(Bytes(3, Msg(Varint(1, uint64(m.Col0)), Varint(2, uint64(m.Col1)))), Bytes(4, Msg(Varint(1, uint64(m.Row0)), Varint(2, uint64(m.Row1)))))
+			node := Msg(Varint(1, 67), Bytes(40, tract))
+			formulas = append(formulas, Bytes(3, Msg(Varint(1, uint64(i)), Bytes(2, Bytes(1, Bytes(1, node)))))...)
+		}
+		model = Msg(model, Bytes(47, Bytes(2, Msg(Varint(2, uint64(len(t.Merges))), formulas))))
+	case MergeRegionMap:
+		var regions []byte
+		for _, m := range t.Merges {
+			size := (m.Col1-m.Col0+1)<<16 | (m.Row1 - m.Row0 + 1)
+			regions = append(regions, Bytes(1, Msg(Bytes(1, Fixed32(1, m.Col0<<16|m.Row0)), Bytes(2, Fixed32(1, size))))...)
+		}
+		grid = Msg(grid, Ref(13, 15))
+		objects = append(objects, Obj(15, 6144, regions))
+	}
+	return append(objects, Obj(12, 6001, Msg(model, Bytes(4, grid))))
+}
+
+// MergedCellText is the text of a MergedTable's cell.
+func MergedCellText(row, col uint32) string {
+	return "r" + strconv.FormatUint(uint64(row), 10) + "c" + strconv.FormatUint(uint64(col), 10)
 }
 
 // StyledTableObjects are a Numbers document of a table of two rows and

@@ -167,7 +167,7 @@ func iworkPages(d *iwa.Document) (*Document, error) {
 // iworkNumbers lays out a Numbers document's tables as the worksheets
 // of a workbook: each a worksheet named for its sheet (and its table,
 // where a sheet holds more than one), its cells' text, numbers aligned
-// right, its columns' widths and rows' heights.
+// right, its columns' widths and rows' heights, its merged ranges.
 func iworkNumbers(d *iwa.Document) (*Document, error) {
 	parts := map[string][]byte{}
 	styles := &iworkStyles{at: map[string]int{}}
@@ -223,6 +223,9 @@ func iworkWorksheet(t iwa.Table, styles *iworkStyles) string {
 			cell.kind, cell.value = "inlineStr", "<is><t>"+xmlText(c.Text)+"</t></is>"
 		}
 		g.put(c.Row, cell)
+	}
+	for _, m := range t.Merges {
+		g.merge(m.Row, m.Row+m.Rows-1, m.Col, m.Col+m.Cols-1)
 	}
 	return g.part()
 }
