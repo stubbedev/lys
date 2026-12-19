@@ -25,7 +25,7 @@ func (h *host) Focus(widget.Widget) error { return nil }
 
 func arranged(root widget.Widget, size widget.Size) *widget.Router {
 	widget.SizeWithin(root, size)
-	root.Arrange(render.Rect{W: size.W, H: size.H})
+	widget.ArrangeOwn(root, render.Rect{W: size.W, H: size.H})
 	return &widget.Router{Root: root}
 }
 
