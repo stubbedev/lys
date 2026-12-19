@@ -75,10 +75,12 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 		tile.Append(widget.NewThemeIcon("ld-user-symbolic", avatarPx), false)
 	}
 	row.SetMedia(tile, widget.MediaBare)
-	for _, action := range cfg.UserSession.Actions {
+	buttons := make([]*widget.Button, len(cfg.UserSession.Actions))
+	for i, action := range cfg.UserSession.Actions {
 		power := sessionPowerAction(action)
-		row.AddAction(ghostIconButton(widget.NewThemeIcon(power.Icon(), itemIconPx), power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn"))
+		buttons[i] = ghostIconButton(widget.NewThemeIcon(power.Icon(), itemIconPx), power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn")
+		row.AddAction(buttons[i])
 	}
-	card.Append(row, false)
+	card.Append(widgets.NewContextMenu(font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), false)
 	return card
 }

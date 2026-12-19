@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -68,24 +69,26 @@ const (
 // vpnLook is how a VPN state shows: its row's icon (the dropdown's own,
 // not the bar icon the user themes), caption and class, and the mark it
 // puts on the link's icon. A failed attempt reads as not connected; the
-// reason is the row's second line.
+// reason is the row's second line. toggle names what activating the
+// row does in that state.
 type vpnLook struct {
 	icon    string
 	caption string
 	class   string
 	mark    config.VpnMark
+	toggle  string
 }
 
 func vpnLookOf(state network.VPNState) vpnLook {
 	switch state {
 	case network.VPNConnected:
-		return vpnLook{icon: "ld-lock-symbolic", caption: "dropdown-network-vpn-connected", class: "connected", mark: config.VpnMarkConnected}
+		return vpnLook{icon: "ld-lock-symbolic", caption: "dropdown-network-vpn-connected", class: "connected", mark: config.VpnMarkConnected, toggle: "dropdown-network-disconnect"}
 	case network.VPNConnecting:
-		return vpnLook{icon: "ld-refresh-cw-symbolic", caption: "dropdown-network-vpn-connecting", class: "connecting", mark: config.VpnMarkConnecting}
+		return vpnLook{icon: "ld-refresh-cw-symbolic", caption: "dropdown-network-vpn-connecting", class: "connecting", mark: config.VpnMarkConnecting, toggle: "dropdown-network-disconnect"}
 	case network.VPNFailed:
-		return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-failed", mark: config.VpnUnmarked}
+		return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-failed", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
 	}
-	return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked}
+	return vpnLook{icon: "ld-unplug-symbolic", caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
 }
 
 // vpnRowCaption is the row's second line: the failure reason as a
@@ -145,7 +148,7 @@ func (s *netVPNs) apply(rows []network.VPN) {
 	s.listed = slices.Clone(rows)
 	s.rows.Clear()
 	for _, row := range rows {
-		s.rows.Append(s.row(row))
+		s.rows.Append(s.menuRow(row))
 	}
 	s.rows.Append(s.add)
 }
@@ -173,10 +176,22 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 		row.AddClass("failed")
 		row.SetTooltip(r.Detail)
 	}
+	edit := vpnEditItem(v, uuid)
 	gear := widget.NewThemeIcon("ld-settings-symbolic", int(v.px))
-	edit := iconButton(gear, i18n.T("dropdown-network-vpn-edit"), func() { v.vpnEdit(uuid) }, "network-vpn-edit", css.Ghost, css.Icon, css.Small)
-	row.AddAction(edit)
+	row.AddAction(iconButton(gear, edit.Label, edit.OnClick, "network-vpn-edit", css.Ghost, css.Icon, css.Small))
 	return row
+}
+
+// menuRow is r's row with its context menu: toggling the tunnel and
+// editing the profile, as the row and its edit button do.
+func (s *netVPNs) menuRow(r network.VPN) widget.Widget {
+	v, uuid := s.v, r.UUID
+	toggle := widget.MenuItem{Label: i18n.T(vpnLookOf(r.State).toggle), OnClick: func() { v.vpnToggle(uuid) }}
+	return widgets.NewContextMenu(v.font, s.row(r), func() []widget.MenuItem { return []widget.MenuItem{toggle, vpnEditItem(v, uuid)} })
+}
+
+func vpnEditItem(v *networkView, uuid string) widget.MenuItem {
+	return widget.MenuItem{Label: i18n.T("dropdown-network-vpn-edit"), OnClick: func() { v.vpnEdit(uuid) }}
 }
 
 // vpnEntry is a typed box and the key it fills.

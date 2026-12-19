@@ -14,3 +14,4 @@ dropdown-audio-mute = Dempen
 dropdown-audio-unmute = Dempen opheffen
 dropdown-audio-back = Terug
 dropdown-audio-write-failed = Kan de audio niet wijzigen
+dropdown-audio-set-default = Als standaard instellen

@@ -16,3 +16,4 @@ dropdown-audio-mute = Stummschalten
 dropdown-audio-unmute = Stummschaltung aufheben
 dropdown-audio-back = Zurück
 dropdown-audio-write-failed = Audio konnte nicht geändert werden
+dropdown-audio-set-default = Als Standard festlegen

@@ -130,17 +130,12 @@ func (c *Browser) deviceRows(devices []Device) []widget.Widget {
 	rows := make([]widget.Widget, 0, len(devices))
 	for _, d := range devices {
 		home := d.root()
-		b := c.placeButton(Place{Label: d.Label, Path: home, Icon: deviceIcon(d)}, func() { c.openDevice(d) })
+		p, open := Place{Label: d.Label, Path: home, Icon: deviceIcon(d)}, func() { c.openDevice(d) }
 		if !c.mounts.Mounted(d.Server) {
-			rows = append(rows, b)
+			rows = append(rows, c.placeRow(p, open))
 			continue
 		}
-		row := widget.NewBox(widget.Row, 0, 0)
-		row.Append(b, true)
-		row.AppendAligned(c.iconButton("ld-eject-symbolic", i18n.T("file-chooser-eject", i18n.Str("volume", d.Label)), func() {
-			c.ejectDevice(d, home)
-		}), false, widget.AlignCenter)
-		rows = append(rows, row)
+		rows = append(rows, c.placeRow(p, open, placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
 	}
 	return rows
 }

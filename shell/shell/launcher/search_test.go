@@ -670,7 +670,7 @@ func TestHighlightMarkup(t *testing.T) {
 }
 
 func TestEveryPanelKeyParsesAndDigitsStayOut(t *testing.T) {
-	for _, spec := range []string{"Down", "Up", "Control+n", "Control+p", "Return", "Tab", "Escape", "Control+k", "Control+1", "Control+9", "Alt+1", "Alt+9", "Page_Down", "Control+BackSpace", "Shift+Return", "Control+l"} {
+	for _, spec := range []string{"Down", "Up", "Control+n", "Control+p", "Return", "Tab", "Escape", "Control+k", "Menu", "Shift+F10", "Control+1", "Control+9", "Alt+1", "Alt+9", "Page_Down", "Control+BackSpace", "Shift+Return", "Control+l"} {
 		accel, err := app.ParseAccel(spec)
 		if err != nil {
 			t.Fatal(err)

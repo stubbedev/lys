@@ -409,12 +409,14 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	if ap.stale {
 		row.AddClass("stale")
 	}
-	row.SetOnActivate(func() { v.selectNetwork(ssid) })
+	connect := widget.MenuItem{Label: i18n.T("dropdown-network-connect"), OnClick: func() { v.selectNetwork(ssid) }}
+	row.SetOnActivate(connect.OnClick)
 	row.SetMedia(newGlyphRing("ld-wifi-symbolic", ap.strength), widget.MediaBare)
 	if !ap.known {
-		return row
+		return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return []widget.MenuItem{connect} })
 	}
-	forgetBtn := v.ghostText(i18n.T("dropdown-network-forget"), "network-item-forget", func() { v.askForget(ssid, v.forget) })
+	forget := widget.MenuItem{Label: i18n.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
+	forgetBtn := v.ghostText(forget.Label, "network-item-forget", forget.OnClick)
 	trailing := widget.NewStack()
 	trailing.AddClass("network-item-trailing")
 	trailing.SetTransition(widget.StackCrossfade, hoverTransition)
@@ -422,7 +424,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	trailing.Add("actions", forgetBtn)
 	trailing.Show("idle")
 	row.AddAction(trailing)
-	return newRevealSlot(row, trailing, "idle", "actions")
+	return widgets.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), func() []widget.MenuItem { return []widget.MenuItem{connect, forget} })
 }
 
 // find is the cached entry for ssid.
@@ -696,6 +698,7 @@ type netActive struct {
 	label              *widget.Label
 	wired              *widget.Item
 	wifi               *revealItem
+	wifiRow            *widgets.ContextMenu
 	wifiSignal         *glyphRing
 	wifiStatus         *widget.Label
 	badge              *widget.Badge
@@ -741,13 +744,27 @@ func newNetActive(v *networkView) *netActive {
 	a.badge.AddClass("network-connection-status")
 	status.AppendAligned(a.badge, false, widget.AlignCenter)
 	a.trailing.Add("status", status)
+	connected := []widget.MenuItem{
+		{Label: i18n.T("dropdown-network-disconnect"), OnClick: a.disconnect},
+		{Label: i18n.T("dropdown-network-forget"), OnClick: a.forget},
+	}
+	failed := []widget.MenuItem{{Label: i18n.T("dropdown-network-dismiss"), OnClick: a.dismiss}}
 	actions := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
-	actions.Append(v.ghostText(i18n.T("dropdown-network-disconnect"), "network-action-disconnect", a.disconnect), false)
-	actions.Append(v.ghostText(i18n.T("dropdown-network-forget"), "network-action-forget", a.forget), false)
+	actions.Append(v.ghostText(connected[0].Label, "network-action-disconnect", connected[0].OnClick), false)
+	actions.Append(v.ghostText(connected[1].Label, "network-action-forget", connected[1].OnClick), false)
 	a.trailing.Add("actions", actions)
-	a.trailing.Add("error-actions", v.ghostText(i18n.T("dropdown-network-dismiss"), "network-action-dismiss", a.dismiss))
+	a.trailing.Add("error-actions", v.ghostText(failed[0].Label, "network-action-dismiss", failed[0].OnClick))
 	a.wifi.AddAction(a.trailing)
-	group.Append(a.wifi)
+	a.wifiRow = widgets.NewContextMenu(v.font, a.wifi, func() []widget.MenuItem {
+		switch {
+		case a.connected:
+			return connected
+		case a.wifiErr:
+			return failed
+		}
+		return nil
+	})
+	group.Append(a.wifiRow)
 	return a
 }
 
@@ -810,7 +827,7 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	}
 	a.wired.SetDescription(speed)
 
-	a.wifi.SetVisible(s.Wifi == network.StatusConnected || connecting || p.err != "")
+	a.wifiRow.SetVisible(s.Wifi == network.StatusConnected || connecting || p.err != "")
 	if a.wifiErr {
 		// The row swaps wifi for error, it never wears both.
 		a.wifiSignal.glyph.SetThemeName("ld-wifi-off-symbolic")

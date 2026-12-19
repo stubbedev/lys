@@ -113,7 +113,7 @@ func (c *Browser) fillLocations(l locations) {
 	for _, p := range l.places {
 		v, ok := byMount[p.Path]
 		if !ok {
-			list.Append(c.placeButton(p, func() { c.goTo(p.Path) }), false)
+			list.Append(c.placeRow(p, func() { c.goTo(p.Path) }), false)
 			continue
 		}
 		shown[v.Object] = true
@@ -163,14 +163,10 @@ func (c *Browser) volumeRow(v udisks.Volume, p Place) widget.Widget {
 	default:
 		open = func() { c.mountVolume(v.Object, v.Label) }
 	}
-	b := c.placeButton(p, open)
 	if !v.Mounted() || !v.Removable {
-		return b
+		return c.placeRow(p, open)
 	}
-	row := widget.NewBox(widget.Row, 0, 0)
-	row.Append(b, true)
-	row.AppendAligned(c.iconButton("ld-eject-symbolic", i18n.T("file-chooser-eject", i18n.Str("volume", p.Label)), func() { c.ejectVolume(v, p.Label) }), false, widget.AlignCenter)
-	return row
+	return c.placeRow(p, open, placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
 }
 
 // mountVolume mounts the filesystem on object off the loop and opens

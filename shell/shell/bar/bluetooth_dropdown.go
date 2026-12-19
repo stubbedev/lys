@@ -302,7 +302,8 @@ func (d *btDropdown) rebuildList(list *widget.ItemGroup, snaps []deviceSnapshot,
 	}
 	list.Clear()
 	for _, s := range snaps {
-		list.Append(d.buildRow(s))
+		row := d.buildRow(s)
+		list.Append(widgets.NewContextMenu(d.font, row, func() []widget.MenuItem { return row.menu }))
 	}
 	list.InvalidateLayout()
 	return keys
@@ -344,7 +345,14 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 	if pending != 0 {
 		row.AddClass("pending")
 	}
-	row.onClick = func() { d.onDeviceClick(s) }
+	toggleKey, toggleIcon := "dropdown-bluetooth-connect", "ld-plug-zap-symbolic"
+	if s.connected {
+		toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", "ld-unplug-symbolic"
+	}
+	toggle := widget.MenuItem{Label: btText(toggleKey), OnClick: func() { d.onDeviceClick(s) }, Disabled: pending != 0}
+	forget := widget.MenuItem{Label: btText("dropdown-bluetooth-forget"), OnClick: func() { d.onForget(s) }, Disabled: pending != 0}
+	row.menu = []widget.MenuItem{toggle}
+	row.onClick = toggle.OnClick
 	row.SetOnActivate(func() { row.onClick() })
 	if s.connected && s.battery != nil {
 		ring := newGlyphRing(s.icon, *s.battery)
@@ -370,16 +378,15 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		// Icon buttons named by their tooltips: the slot reserves the
 		// actions' width beside the status, so text buttons would cost
 		// the device's name and detail that width on every row.
-		toggleKey, toggleIcon := "dropdown-bluetooth-connect", "ld-plug-zap-symbolic"
-		if s.connected {
-			toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", "ld-unplug-symbolic"
+		row.menu = append(row.menu, forget)
+		for _, a := range []struct {
+			item        widget.MenuItem
+			icon, class string
+		}{{toggle, toggleIcon, "bluetooth-action-toggle"}, {forget, "ld-trash-2-symbolic", "bluetooth-forget"}} {
+			b := ghostIconButton(widget.NewThemeIcon(a.icon, int(px)), a.item.Label, a.item.OnClick, a.class)
+			b.SetEnabled(a.item.Enabled())
+			actions.Append(b, false)
 		}
-		toggle := ghostIconButton(widget.NewThemeIcon(toggleIcon, int(px)), btText(toggleKey), func() { d.onDeviceClick(s) }, "bluetooth-action-toggle")
-		forget := ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", int(px)), btText("dropdown-bluetooth-forget"), func() { d.onForget(s) }, "bluetooth-forget")
-		toggle.SetEnabled(pending == 0)
-		forget.SetEnabled(pending == 0)
-		actions.Append(toggle, false)
-		actions.Append(forget, false)
 		row.actions = actions
 		// The hover stack crossfades between them,
 		// as wide as the wider page so hovering never shifts the row.

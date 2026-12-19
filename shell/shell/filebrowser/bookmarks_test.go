@@ -6,7 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
@@ -106,21 +108,30 @@ func TestBookmarksAreEditable(t *testing.T) {
 	if got := read(); got != want+fileuri.FromPath(pics)+"\n" {
 		t.Errorf("a folder dropped on the sidebar left %q", got)
 	}
-	var menus []*widget.ContextMenu
-	hs.run(func() { menus = treetest.All[*widget.ContextMenu](hs.c.ui.favorites) })
+	removals := func() []widget.MenuItem {
+		var out []widget.MenuItem
+		hs.run(func() {
+			for _, m := range treetest.All[*widgets.ContextMenu](hs.c.ui.favorites) {
+				if i := slices.IndexFunc(m.Items(), func(it widget.MenuItem) bool { return it.Label == i18n.T("file-chooser-remove-bookmark") }); i >= 0 {
+					out = append(out, m.Items()[i])
+				}
+			}
+		})
+		return out
+	}
+	menus := removals()
 	if len(menus) != 2 {
-		t.Fatalf("%d bookmark rows have a menu, want 2", len(menus))
+		t.Fatalf("%d bookmark rows offer their removal, want 2", len(menus))
 	}
 	for _, m := range menus {
-		hs.do(m.Items()[0].OnClick)
+		hs.do(m.OnClick)
 	}
 	if got := read(); got != original {
 		t.Errorf("after removing both the file reads %q, want %q", got, original)
 	}
 	hs.flush()
-	hs.run(func() { menus = treetest.All[*widget.ContextMenu](hs.c.ui.favorites) })
-	if len(menus) != 0 {
-		t.Errorf("%d bookmark rows left after removing them", len(menus))
+	if n := len(removals()); n != 0 {
+		t.Errorf("%d bookmark rows left after removing them", n)
 	}
 	hs.hide()
 }

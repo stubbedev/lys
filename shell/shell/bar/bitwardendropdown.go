@@ -825,11 +825,12 @@ func (v *bitwardenView) row(it vault.Item) widget.Widget {
 	if len(it.Fields) > 0 {
 		row.SetOnActivate(func() { v.copyField(it, it.Fields[0]) })
 	}
-	for _, f := range it.Fields {
-		b := ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
-		row.AddAction(b)
+	buttons := make([]*widget.Button, len(it.Fields))
+	for i, f := range it.Fields {
+		buttons[i] = ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
+		row.AddAction(buttons[i])
 	}
-	return row
+	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
 }
 
 // copyField copies one field, asking for the master password first when

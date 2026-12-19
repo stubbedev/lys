@@ -441,13 +441,11 @@ func (c *Browser) networkRows(mounted []vfs.Mount) []widget.Widget {
 		if m.Server.Scheme == vfs.MTP {
 			continue
 		}
-		row := widget.NewBox(widget.Row, 0, 0)
-		row.Append(c.placeButton(Place{Label: m.Label, Path: m.Home, Icon: "ld-server-symbolic"}, func() { c.goTo(m.Home) }), true)
-		row.AppendAligned(c.iconButton("ld-eject-symbolic", i18n.T("file-chooser-disconnect", i18n.Str("server", m.Label)), func() { c.disconnect(m) }), false, widget.AlignCenter)
-		rows = append(rows, row)
+		rows = append(rows, c.placeRow(Place{Label: m.Label, Path: m.Home, Icon: "ld-server-symbolic"}, func() { c.goTo(m.Home) },
+			placeAction{icon: "ld-eject-symbolic", item: widget.MenuItem{Label: i18n.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
 	}
 	if c.d.Network != nil {
-		rows = append(rows, c.placeButton(Place{Label: i18n.T("file-chooser-connect-server"), Icon: "ld-globe-symbolic"}, func() { c.ShowConnect("") }))
+		rows = append(rows, c.placeRow(Place{Label: i18n.T("file-chooser-connect-server"), Icon: "ld-globe-symbolic"}, func() { c.ShowConnect("") }))
 	}
 	return rows
 }

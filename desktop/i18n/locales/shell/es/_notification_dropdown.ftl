@@ -33,3 +33,5 @@ notification-source-mail = Correo
 notification-source-system = Sistema
 notification-dropdown-item-dismiss = Descartar
 notification-dropdown-time-days-ago = hace { $days } d
+notification-open = Abrir
+notification-look = Quick Look

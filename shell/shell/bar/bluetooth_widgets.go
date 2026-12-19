@@ -20,6 +20,9 @@ type btDeviceRow struct {
 	pending    bool
 
 	onClick func()
+	// menu is the row's context menu: what activating it and its action
+	// buttons do.
+	menu []widget.MenuItem
 }
 
 // syncSlot shows the actions while revealed and idle, else the status.

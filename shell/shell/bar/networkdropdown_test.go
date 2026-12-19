@@ -309,7 +309,7 @@ func TestNetworkDropdownWithoutWifi(t *testing.T) {
 	if detail := itemText(v.active.wired, "description"); !v.active.Visible() || !v.active.wired.Visible() || detail != "10.0.0.5 - 1 Gbps" {
 		t.Errorf("wired card: visible %v detail %q", v.active.wired.Visible(), detail)
 	}
-	if v.active.wifi.Visible() || v.active.label.Text() != i18n.T("dropdown-network-active-connection") {
+	if v.active.wifiRow.Visible() || v.active.label.Text() != i18n.T("dropdown-network-active-connection") {
 		t.Error("wifi card shows without wifi, or the label is plural")
 	}
 }
@@ -403,7 +403,7 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 			t.Errorf("hovered error card shows %q", v.active.trailing.Visible())
 		}
 		v.active.dismiss()
-		if v.progress.err != "" || v.active.wifi.Visible() {
+		if v.progress.err != "" || v.active.wifiRow.Visible() {
 			t.Error("dismiss kept the error")
 		}
 		return true

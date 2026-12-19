@@ -428,6 +428,19 @@ func iconButton(icon *widget.Icon, label string, onClick func(), classes ...stri
 	return b
 }
 
+// buttonItems are the context menu entries of buttons, in order: each
+// named as the button is and running its click, a hidden button left
+// out and a disabled one disabled.
+func buttonItems(buttons ...*widget.Button) []widget.MenuItem {
+	items := make([]widget.MenuItem, 0, len(buttons))
+	for _, b := range buttons {
+		if b.Visible() {
+			items = append(items, widget.MenuItem{Label: widget.Describe(b).Name, OnClick: b.OnClick, Disabled: !b.Enabled()})
+		}
+	}
+	return items
+}
+
 // ghostIconButton is a row action: a small ghost button of icon, whose
 // tooltip and accessible name are label.
 func ghostIconButton(icon *widget.Icon, label string, onClick func(), classes ...string) *widget.Button {

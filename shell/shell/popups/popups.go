@@ -563,13 +563,19 @@ func (st *stack) liveIDs() []uint32 {
 }
 
 // newCard builds one card: notifyview's card for n, its parts acting
-// on the popup.
+// on the popup, inside the context menu offering what they do.
 func (p *Popups) newCard(n *notifications.Notification) *card {
 	c := &card{id: n.ID, shown: n}
 	id := n.ID
+	cmd := notifyui.Commands{
+		Open:         func() { p.invokeDefault(id) },
+		Action:       func(key string) { p.invokeAction(id, key) },
+		Dismiss:      func() { p.closeCard(id) },
+		DismissLabel: i18n.T("notification-popup-close"),
+	}
 	h := notifyview.Handlers{
-		Close:  func() { p.closeCard(id) },
-		Action: func(i int) { p.invokeAction(id, notifyui.VisibleActions(c.shown)[i].ID) },
+		Close:  cmd.Dismiss,
+		Action: func(i int) { cmd.Action(notifyui.VisibleActions(c.shown)[i].ID) },
 		Reply:  func(text string) { p.change(func() { p.svc.Reply(id, text) }) },
 		ReplyFocus: func(focused bool) {
 			if focused {
@@ -583,10 +589,17 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 		Look:  notifyview.Looker("notification popups", p.look),
 	}
 	if _, ok := n.DefaultAction(); ok {
-		h.Open = func() { p.invokeDefault(id) }
+		h.Open = cmd.Open
 	}
 	c.Card = notifyview.NewCard(notifyview.Env{Config: p.cfg, Font: p.font, Now: p.now()}, p.content(n), h)
-	c.rev = widget.NewRevealer(c.Root)
+	menu := widgets.NewContextMenu(p.font, c.Root, func() []widget.MenuItem {
+		shown := cmd
+		if path := p.content(c.shown).Attachment; path != "" && h.Look != nil {
+			shown.Look = func() { h.Look(path) }
+		}
+		return notifyui.Menu(c.shown, shown)
+	})
+	c.rev = widget.NewRevealer(menu)
 	c.rev.SetGenieEdge(reveal.GenieEdge(popupAtTop(p.cfg.Notification.PopupPosition)))
 	c.swipe = widget.NewSwipeDismiss(c.rev)
 	c.swipe.OnDismiss = func(int) { p.closeCard(id) }

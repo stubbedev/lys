@@ -319,7 +319,10 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	body.AppendAligned(controls, false, widget.AlignCenter)
 	v.failed = writeAlert(font, "media-failed")
 	body.Append(v.failed, false)
-	v.player.Append(body, true)
+	sources := widget.MenuItem{Label: i18n.T("dropdown-media-sources"), OnClick: v.showPicker}
+	v.player.Append(widgets.NewContextMenu(font, body, func() []widget.MenuItem {
+		return append(buttonItems(v.playPause, v.previous, v.next, v.shuffle, v.loop, v.lyricsButton), widget.MenuSeparator(), sources)
+	}), true)
 }
 
 // fire runs one transport command off the loop under the module's

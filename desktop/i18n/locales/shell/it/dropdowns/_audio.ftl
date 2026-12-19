@@ -16,3 +16,4 @@ dropdown-audio-mute = Disattiva audio
 dropdown-audio-unmute = Riattiva audio
 dropdown-audio-back = Indietro
 dropdown-audio-write-failed = Impossibile modificare l'audio
+dropdown-audio-set-default = Imposta come predefinito

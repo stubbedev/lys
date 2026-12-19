@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
@@ -86,6 +87,35 @@ func VisibleActions(n *notifications.Notification) []notifications.Action {
 		}
 	}
 	return out
+}
+
+// Commands are what a surface runs on one notification: its click, its
+// action buttons, its look button and its close button. Look is nil
+// where the surface shows nothing to look at.
+type Commands struct {
+	Open    func()
+	Action  func(id string)
+	Look    func()
+	Dismiss func()
+	// DismissLabel names Dismiss as the surface's close button does.
+	DismissLabel string
+}
+
+// Menu is n's context menu: the default action, n's own actions, Quick
+// Look and the close button, each running the command c gives it and
+// disabled when it does not apply to n.
+func Menu(n *notifications.Notification, c Commands) []widget.MenuItem {
+	_, opens := n.DefaultAction()
+	items := []widget.MenuItem{{Label: i18n.T("notification-open"), OnClick: c.Open, Disabled: !opens}}
+	for _, a := range VisibleActions(n) {
+		id := a.ID
+		items = append(items, widget.MenuItem{Label: a.Label, OnClick: func() { c.Action(id) }})
+	}
+	return append(items,
+		widget.MenuItem{Label: i18n.T("notification-look"), OnClick: c.Look, Disabled: c.Look == nil},
+		widget.MenuSeparator(),
+		widget.MenuItem{Label: c.DismissLabel, OnClick: c.Dismiss},
+	)
 }
 
 // Group is notifications sharing a key, newest first.

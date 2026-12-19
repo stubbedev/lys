@@ -16,3 +16,4 @@ dropdown-audio-mute = Mute
 dropdown-audio-unmute = Unmute
 dropdown-audio-back = Back
 dropdown-audio-write-failed = Couldn't change the audio
+dropdown-audio-set-default = Set as Default

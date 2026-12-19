@@ -33,3 +33,5 @@ notification-source-mail = Posta
 notification-source-system = Sistema
 notification-dropdown-item-dismiss = Ignora
 notification-dropdown-time-days-ago = { $days } g fa
+notification-open = Apri
+notification-look = Quick Look

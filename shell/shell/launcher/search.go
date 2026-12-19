@@ -858,6 +858,8 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"Control+Return":    {do: panelAcceptSecond},
 		"Tab":               {do: panelTab},
 		"Control+k":         {do: panelActions},
+		"Menu":              {do: panelActions},
+		"Shift+F10":         {do: panelActions},
 		"Escape":            {do: panelBack},
 		"BackSpace":         {do: panelBackspace},
 		"Control+BackSpace": {do: panelDelete},

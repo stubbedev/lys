@@ -429,11 +429,12 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.count.SetVariant(widget.BadgeSecondary)
 	g.count.AddClass("notification-dropdown-group-count")
 	g.head.AddAction(g.count)
-	clearLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("notification-dropdown-group-clear"), 0)
-	g.head.AddAction(dropdownButton(clearLabel, g.clear, "notification-dropdown-group-clear", css.Ghost, css.Small))
+	clear := widget.MenuItem{Label: i18n.T("notification-dropdown-group-clear"), OnClick: g.clear}
+	clearLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, clear.Label, 0)
+	g.head.AddAction(dropdownButton(clearLabel, clear.OnClick, "notification-dropdown-group-clear", css.Ghost, css.Small))
 	g.chevron = widget.NewThemeIcon("ld-chevron-up-symbolic", itemIconPx)
 	g.head.AddAction(g.chevron)
-	g.Append(g.head, false)
+	g.Append(widgets.NewContextMenu(v.font, g.head, func() []widget.MenuItem { return []widget.MenuItem{clear} }), false)
 
 	g.itemsBox = widget.NewBox(widget.Column, 0, 0)
 	g.itemsBox.AddClass("notification-dropdown-group-items")
@@ -552,6 +553,8 @@ type notifItem struct {
 	n    *notifications.Notification
 	main *widget.Item
 	time *widget.Label
+	// look shows the attachment in Quick Look, nil without one.
+	look func()
 }
 
 // itemIcon builds the item's icon: an unloadable file picture falls
@@ -592,12 +595,16 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	it.time = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	it.time.AddClass("notification-dropdown-item-time", css.Caption, css.DimLabel)
 	it.main.AddAction(it.time)
-	if look := notifyview.LookButton(notifyview.Attachment(icon, n.ImagePath), notifyview.Looker("notification dropdown", v.ctx.NotificationLook), itemIconPx); look != nil {
+	attachment, looker := notifyview.Attachment(icon, n.ImagePath), notifyview.Looker("notification dropdown", v.ctx.NotificationLook)
+	if look := notifyview.LookButton(attachment, looker, itemIconPx); look != nil {
 		it.main.AddAction(look)
+		it.look = look.OnClick
 	}
 	id := n.ID
-	dismiss := ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", itemIconPx), i18n.T("notification-dropdown-item-dismiss"), func() { v.dismiss(id) }, "notification-dropdown-item-dismiss")
-	it.main.AddAction(dismiss)
+	commands := notifyui.Commands{Open: it.invokeDefault, Action: it.invoke, Look: it.look, Dismiss: func() { v.dismiss(id) }, DismissLabel: i18n.T("notification-dropdown-item-dismiss")}
+	it.main.AddAction(ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", itemIconPx), commands.DismissLabel, commands.Dismiss, "notification-dropdown-item-dismiss"))
+	content := widget.NewBox(widget.Column, 0, 0)
+	it.Append(widgets.NewContextMenu(v.font, content, func() []widget.MenuItem { return notifyui.Menu(it.n, commands) }), false)
 	// A default action makes the item open on a click anywhere its
 	// buttons and body links do not take, and on the title row's
 	// keyboard activation.
@@ -607,7 +614,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		it.main.SetOnActivate(it.invokeDefault)
 		it.SetOnClickWithin(it.invokeDefault)
 	}
-	it.Append(it.main, false)
+	content.Append(it.main, false)
 
 	body := itemBody()
 	if n.Body != "" {
@@ -629,7 +636,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		body.Append(actions, false)
 	}
 	if len(body.Children()) > 0 {
-		it.Append(body, false)
+		content.Append(body, false)
 	}
 	it.refreshTime()
 	return it

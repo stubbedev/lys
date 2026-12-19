@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -154,13 +155,14 @@ func (s *energySection) apply() {
 	s.pages.Show("apps")
 }
 
-func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Window) *widget.Item {
+func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Window) widget.Widget {
 	v := s.view
 	name, w, shown := appEnergyName(s.ctx.Tasks, windows, a)
 	row := widget.NewItem(v.font, name, appEnergyUsage(r, a))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("battery-energy-app")
+	var buttons []*widget.Button
 	if shown {
 		id := strconv.FormatUint(w.ID, 10)
 		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-energy-show"), 0), func() {
@@ -171,14 +173,17 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 			})
 		}, "battery-energy-show", css.Small)
 		row.AddAction(show)
+		buttons = append(buttons, show)
 	}
 	src := s.ctx.AppEnergy
 	if target, ok := src.Quittable(a); ok {
-		row.AddAction(s.quits.button(i18n.T("dropdown-battery-energy-quit"), target,
+		quit := s.quits.button(i18n.T("dropdown-battery-energy-quit"), target,
 			i18n.T("dropdown-battery-energy-quit-failed", i18n.Str("app", name)),
-			func(ctx context.Context) error { return src.Quit(ctx, target) }))
+			func(ctx context.Context) error { return src.Quit(ctx, target) })
+		row.AddAction(quit)
+		buttons = append(buttons, quit)
 	}
-	return row
+	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
 }
 
 func (s *energySection) follow(life context.Context) {

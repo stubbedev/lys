@@ -177,9 +177,9 @@ func TestUserSessionSectionRendersConfiguredActions(t *testing.T) {
 	if !ok || !card.HasClass("card") || !card.HasClass("dashboard-card") {
 		t.Fatal("section is not the card dashboard-card")
 	}
-	row, ok := card.Children()[0].(*widget.Item)
-	if !ok || !row.HasClass("dashboard-user-session") {
-		t.Fatalf("the card holds %T, want the session Item", card.Children()[0])
+	row, ok := findByClass(card, "dashboard-user-session").(*widget.Item)
+	if !ok {
+		t.Fatal("the card holds no session Item")
 	}
 	// The Item: the avatar tile as its bare media, the username as its
 	// title, and the configured actions as its buttons.

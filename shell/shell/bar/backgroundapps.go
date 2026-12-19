@@ -112,7 +112,7 @@ func (v *backgroundAppsView) rebuild() {
 }
 
 // row is one app: its icon, its name over its status message, and Stop.
-func (v *backgroundAppsView) row(a backgroundapps.App) *widget.Item {
+func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
 	row := widget.NewItem(v.font, a.Name, a.Message)
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -127,7 +127,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) *widget.Item {
 		i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
-	return row
+	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(stop) })
 }
 
 func (v *backgroundAppsView) follow(life context.Context) {

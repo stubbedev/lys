@@ -14,3 +14,4 @@ dropdown-audio-mute = Silenciar
 dropdown-audio-unmute = Reativar som
 dropdown-audio-back = Voltar
 dropdown-audio-write-failed = Não foi possível alterar o áudio
+dropdown-audio-set-default = Definir como padrão

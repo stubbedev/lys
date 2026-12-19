@@ -1151,13 +1151,36 @@ func placeIcon(p Place) *widget.Icon {
 func (c *Browser) fillPlaces(list *widget.Box, places []Place) {
 	list.Clear()
 	for _, p := range places {
-		b := c.placeButton(p, func() { c.goTo(p.Path) })
-		if !p.Bookmark || c.d.BookmarksFile == "" {
-			list.Append(b, false)
-			continue
+		var actions []placeAction
+		if p.Bookmark && c.d.BookmarksFile != "" {
+			actions = append(actions, placeAction{item: widget.MenuItem{Label: i18n.T("file-chooser-remove-bookmark"), OnClick: func() { c.unbookmark(p.Path) }}})
 		}
-		list.Append(widget.NewContextMenu(c.d.Font, b, widget.MenuItem{Label: i18n.T("file-chooser-remove-bookmark"), OnClick: func() { c.unbookmark(p.Path) }}), false)
+		list.Append(c.placeRow(p, func() { c.goTo(p.Path) }, actions...), false)
 	}
+}
+
+// placeAction is what a sidebar row offers besides opening its place:
+// its context menu entry and, with an icon, the button after the row
+// running it.
+type placeAction struct {
+	icon string
+	item widget.MenuItem
+}
+
+// placeRow is a sidebar row: the place's button and a button per action
+// with an icon, under a context menu offering to open the place and
+// every action.
+func (c *Browser) placeRow(p Place, open func(), actions ...placeAction) widget.Widget {
+	items := []widget.MenuItem{{Label: i18n.T("file-chooser-button-open"), OnClick: open}}
+	row := widget.NewBox(widget.Row, 0, 0)
+	row.Append(c.placeButton(p, open), true)
+	for _, a := range actions {
+		items = append(items, a.item)
+		if a.icon != "" {
+			row.AppendAligned(c.iconButton(a.icon, a.item.Label, a.item.OnClick), false, widget.AlignCenter)
+		}
+	}
+	return widgets.NewContextMenu(c.d.Font, row, func() []widget.MenuItem { return items })
 }
 
 // placeButton is a sidebar row: the place's icon and label, open on a
