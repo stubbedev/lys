@@ -702,6 +702,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "image",
       "image/draw",
       "io",
@@ -873,8 +874,10 @@
   "desktop/htmlview": {
     "imports": [
       "desktop/config",
+      "desktop/offheap",
       "lib/render",
       "lib/text",
+      "lib/third_party/onehtml",
       "lib/third_party/onerender",
       "lib/third_party/onerender/raster",
       "ui/fontfiles"
@@ -883,11 +886,11 @@
       "context",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "image",
       "image/color",
       "log",
       "math",
-      "recursiveai.org/go/onehtml",
       "slices",
       "strconv",
       "strings",
@@ -898,6 +901,7 @@
     "testImports": [
       "desktop/htmlview/htmlviewtest",
       "lib/logtest",
+      "lib/testbuild",
       "lib/third_party/typesetting/font"
     ],
     "testExternal": [
@@ -938,6 +942,7 @@
     "testExternal": [
       "context",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "image/color",
       "maps",
       "slices",
@@ -7734,10 +7739,131 @@
       "testing"
     ]
   },
+  "lib/third_party/onehtml": {
+    "imports": [
+      "lib/third_party/onehtml/css",
+      "lib/third_party/onehtml/internal/atom",
+      "lib/third_party/onehtml/internal/cond",
+      "lib/third_party/onehtml/internal/css",
+      "lib/third_party/onehtml/internal/encoding",
+      "lib/third_party/onehtml/internal/entities",
+      "lib/third_party/onehtml/internal/limit",
+      "lib/third_party/onehtml/internal/selector",
+      "lib/third_party/onehtml/internal/style",
+      "lib/third_party/onehtml/internal/ua"
+    ],
+    "external": [
+      "bytes",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "iter",
+      "maps",
+      "math",
+      "net/url",
+      "regexp",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/third_party/onehtml/css": {
+    "imports": [
+      "lib/third_party/onehtml/internal/cond",
+      "lib/third_party/onehtml/internal/css",
+      "lib/third_party/onehtml/internal/limit",
+      "lib/third_party/onehtml/internal/selector",
+      "lib/third_party/onehtml/internal/style"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "image/color",
+      "iter",
+      "math",
+      "strings"
+    ]
+  },
+  "lib/third_party/onehtml/internal/atom": {},
+  "lib/third_party/onehtml/internal/cond": {
+    "imports": [
+      "lib/third_party/onehtml/internal/css",
+      "lib/third_party/onehtml/internal/style"
+    ],
+    "external": [
+      "math",
+      "strings"
+    ]
+  },
+  "lib/third_party/onehtml/internal/css": {
+    "imports": [
+      "lib/third_party/onehtml/internal/encoding"
+    ],
+    "external": [
+      "fmt",
+      "iter",
+      "strconv",
+      "unicode/utf8"
+    ]
+  },
+  "lib/third_party/onehtml/internal/encoding": {
+    "external": [
+      "strconv",
+      "sync",
+      "unicode/utf8"
+    ]
+  },
+  "lib/third_party/onehtml/internal/entities": {},
+  "lib/third_party/onehtml/internal/limit": {
+    "external": [
+      "errors"
+    ]
+  },
+  "lib/third_party/onehtml/internal/selector": {
+    "imports": [
+      "lib/third_party/onehtml/internal/css"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "strconv"
+    ]
+  },
+  "lib/third_party/onehtml/internal/style": {
+    "imports": [
+      "lib/third_party/gomath",
+      "lib/third_party/onehtml/internal/css"
+    ],
+    "external": [
+      "encoding/binary",
+      "maps",
+      "math",
+      "reflect",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic"
+    ]
+  },
+  "lib/third_party/onehtml/internal/ua": {},
   "lib/third_party/onerender": {
     "imports": [
       "lib/render",
-      "lib/third_party/gomath"
+      "lib/third_party/gomath",
+      "lib/third_party/onehtml",
+      "lib/third_party/onehtml/css"
     ],
     "external": [
       "bytes",
@@ -7753,8 +7879,6 @@
       "math/bits",
       "net/url",
       "recursiveai.org/go/onefont",
-      "recursiveai.org/go/onehtml",
-      "recursiveai.org/go/onehtml/css",
       "recursiveai.org/go/oneimage",
       "recursiveai.org/go/oneimage/svg",
       "reflect",
@@ -9548,6 +9672,7 @@
     "testExternal": [
       "bytes",
       "encoding/base64",
+      "github.com/stubbedev/memory-go",
       "image",
       "image/color",
       "image/png",
@@ -9838,6 +9963,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/stubbedev/memory-go",
       "image",
       "io",
       "log",
