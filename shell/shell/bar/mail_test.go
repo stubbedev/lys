@@ -29,6 +29,7 @@ type staticMail struct {
 	newest   map[string][]mailapi.Summary
 	peekErr  error
 	actErr   error
+	actHold  <-chan struct{}
 	openErr  error
 }
 
@@ -88,12 +89,22 @@ func (m *liveMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, erro
 	return mailapi.Envelope{}, fmt.Errorf("envelope %d: %w", id, mail.ErrMessageGone)
 }
 
-func (m *liveMail) act(what string) error {
+// act tells acted of what, then, with an actHold, replies only once
+// the test lets it go.
+func (m *liveMail) act(ctx context.Context, what string) error {
 	m.mu.Lock()
-	err := m.st.actErr
+	err, hold := m.st.actErr, m.st.actHold
 	m.mu.Unlock()
 	m.acted <- what
-	return err
+	if hold == nil {
+		return err
+	}
+	select {
+	case <-hold:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (m *liveMail) Open(_ context.Context, id int64, token string) error {
@@ -104,12 +115,12 @@ func (m *liveMail) Open(_ context.Context, id int64, token string) error {
 	return err
 }
 
-func (m *liveMail) MarkRead(_ context.Context, ids []int64) error {
-	return m.act(fmt.Sprintf("read %v", ids))
+func (m *liveMail) MarkRead(ctx context.Context, ids []int64) error {
+	return m.act(ctx, fmt.Sprintf("read %v", ids))
 }
 
-func (m *liveMail) Archive(_ context.Context, ids []int64) error {
-	return m.act(fmt.Sprintf("archive %v", ids))
+func (m *liveMail) Archive(ctx context.Context, ids []int64) error {
+	return m.act(ctx, fmt.Sprintf("archive %v", ids))
 }
 
 func (m *liveMail) Watch(_ context.Context, events chan<- mail.Event) (func() error, error) {

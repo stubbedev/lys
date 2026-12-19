@@ -264,10 +264,19 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 	ctx.Toast = func(label, _ string) { toasts <- label }
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	rows := messageRows(sectionNamed(t, v, "Work"))
+	reply := make(chan struct{})
+	backend.set(func(st *staticMail) { st.actHold = reply })
 	pressMail(ctx, rows[0], "mail-mark-read")
 	if got := waittest.For(t, backend.acted, "mark read"); got != "read [1]" {
 		t.Errorf("mark read asked lys-mail %q, want message 1", got)
 	}
+	if actionsEnabled(ctx, rows[0]) {
+		t.Error("the row's actions are enabled while its mark read runs")
+	}
+	pressMail(ctx, rows[0], "mail-archive")
+	backend.set(func(st *staticMail) { st.actHold = nil })
+	reply <- struct{}{}
+	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[0]) }, "the mark read's end")
 	pressMail(ctx, rows[1], "mail-archive")
 	if got := waittest.For(t, backend.acted, "archive"); got != "archive [2]" {
 		t.Errorf("archive asked lys-mail %q, want message 2", got)
