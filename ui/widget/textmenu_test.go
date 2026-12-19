@@ -2,6 +2,7 @@ package widget
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -326,5 +327,105 @@ func TestTextMenuCutKeepsTheTextWhenTheCopyFails(t *testing.T) {
 				t.Errorf("a Cut the clipboard refused left %q", e.Text())
 			}
 		})
+	}
+}
+
+func TestAMaskedEntryGivesNoTextOut(t *testing.T) {
+	dots := strings.Repeat(passwordDot, len("secret"))
+	for _, tc := range []struct {
+		name     string
+		echo     Echo
+		reveal   bool
+		selected string
+		copyable bool
+		enabled  []string
+		a11yText string
+		a11ySel  [2]int
+	}{
+		{
+			name: "plain", echo: EchoNormal, selected: "secret", copyable: true,
+			enabled:  []string{"Cut", "Copy", "Paste", "Delete", "Select All"},
+			a11yText: "secret", a11ySel: [2]int{0, 6},
+		},
+		{
+			name: "password", echo: EchoPassword,
+			enabled:  []string{"Paste", "Delete", "Select All"},
+			a11yText: dots, a11ySel: [2]int{0, 6},
+		},
+		{
+			name: "invisible", echo: EchoNone,
+			enabled:  []string{"Paste", "Delete", "Select All"},
+			a11yText: "", a11ySel: [2]int{0, 0},
+		},
+		{
+			name: "password revealed", echo: EchoPassword, reveal: true, selected: "secret", copyable: true,
+			enabled:  []string{"Cut", "Copy", "Paste", "Delete", "Select All"},
+			a11yText: "secret", a11ySel: [2]int{0, 6},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := NewEntry(TextFace{Font: testFace(t), Px: 14}, 0)
+			host := &clipboardHost{present: true, held: "x"}
+			hostMenuEditor(t, e, host)
+			e.SetEcho(tc.echo)
+			e.EchoReveal(tc.reveal)
+			e.SetText("secret")
+			e.SelectAll()
+
+			if got, ok := e.SelectedText(); got != tc.selected || ok != tc.copyable {
+				t.Errorf("SelectedText = %q, %v; want %q, %v", got, ok, tc.selected, tc.copyable)
+			}
+			st := Describe(e)
+			if st.Text != tc.a11yText || st.SelStart != tc.a11ySel[0] || st.SelEnd != tc.a11ySel[1] || st.HasSelection != (tc.a11ySel[0] != tc.a11ySel[1]) {
+				t.Errorf("accessible text %q selected %d..%d (%v), want %q %d..%d", st.Text, st.SelStart, st.SelEnd, st.HasSelection, tc.a11yText, tc.a11ySel[0], tc.a11ySel[1])
+			}
+			if st.Caret > len([]rune(st.Text)) {
+				t.Errorf("accessible caret %d past the %d runes of its text", st.Caret, len([]rune(st.Text)))
+			}
+
+			e.OpenContextMenu(Point{X: 4, Y: 4})
+			items := lastMenu(t, &host.fakeSurfaceHost)
+			if got := enabledRows(items); !slices.Equal(got, tc.enabled) {
+				t.Errorf("enabled %q, want %q", got, tc.enabled)
+			}
+			for _, label := range []string{"Copy", "Cut"} {
+				if row := menuRowLabelled(t, items, label); row.Enabled() {
+					row.Run()()
+				}
+			}
+			if tc.copyable != (len(host.copied) > 0) || slices.ContainsFunc(host.copied, func(s string) bool { return s != "secret" }) {
+				t.Errorf("the clipboard took %q", host.copied)
+			}
+		})
+	}
+}
+
+func TestAPasswordEntryStillSelectsPastesTypesAndDeletes(t *testing.T) {
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, 0)
+	host := &clipboardHost{present: true, held: "pass"}
+	hostMenuEditor(t, e, host)
+	e.SetEcho(EchoPassword)
+	e.SetText("old")
+	choose := func(label string) {
+		t.Helper()
+		e.OpenContextMenu(Point{X: 4, Y: 4})
+		row := menuRowLabelled(t, lastMenu(t, &host.fakeSurfaceHost), label)
+		if !row.Enabled() {
+			t.Fatalf("%s is disabled", label)
+		}
+		row.Run()()
+	}
+	choose("Select All")
+	if start, end, active := e.Selection(); !active || start != 0 || end != 3 {
+		t.Fatalf("Select All selected %d..%d (%v)", start, end, active)
+	}
+	choose("Delete")
+	if e.Text() != "" {
+		t.Fatalf("Delete left %q", e.Text())
+	}
+	choose("Paste")
+	e.InsertRune('1')
+	if e.Text() != "pass1" || len(host.copied) != 0 {
+		t.Errorf("paste and typing left %q and copied %q", e.Text(), host.copied)
 	}
 }

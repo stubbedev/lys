@@ -39,6 +39,7 @@ type textEditor interface {
 	Undoer
 	Delete()
 	editable() bool
+	selectionActive() bool
 	undoPending() (undo, redo bool)
 }
 
@@ -56,10 +57,10 @@ func OpenTextMenu(t TextMenuTarget, face render.Font, at Point) {
 }
 
 func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
-	selected, hasSelection := t.SelectedText()
+	selected, copyable := t.SelectedText()
 	copyItem := MenuItem{
 		Label: Tr("Copy"), Accel: EditCopy.accel(),
-		Disabled: !hasSelection || clip == nil, OnClick: func() { clip.CopyText(selected) },
+		Disabled: !copyable || clip == nil, OnClick: func() { clip.CopyText(selected) },
 	}
 	selectAll := MenuItem{
 		Label: Tr("Select All"), Accel: EditSelectAll.accel(),
@@ -95,7 +96,7 @@ func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
 		},
 		{
 			Label: Tr("Delete"), Accel: AccelLabel(keySymOf(KeyDelete), 0),
-			Disabled: !hasSelection, OnClick: ed.Delete,
+			Disabled: !ed.selectionActive(), OnClick: ed.Delete,
 		},
 		MenuSeparator(),
 		selectAll,

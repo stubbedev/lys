@@ -1223,10 +1223,12 @@ type FocusNavigator interface {
 	NavigateFocus(target Widget, a KeyAction) Widget
 }
 
-// SelectedTexter exposes the widget's active selection.
+// SelectedTexter exposes the widget's active selection as it may leave
+// the widget: the clipboard's copy and cut, the primary selection.
 type SelectedTexter interface {
 	// SelectedText returns the selected text and whether a non-empty
-	// selection exists.
+	// selection exists that the widget gives out; a masked Entry (a
+	// password) gives none.
 	SelectedText() (string, bool)
 }
 

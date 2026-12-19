@@ -50,6 +50,21 @@ func (e *Entry) EchoReveal(on bool) {
 // Revealing reports whether the reveal override is on.
 func (e *Entry) Revealing() bool { return e.reveal }
 
+// masked reports whether the entry hides its contents: a password or
+// invisible echo that no reveal overrides. A masked entry keeps its
+// runes inside: they show as the mask, reach assistive technology as
+// the mask, and no copy, cut or primary selection carries them out.
+func (e *Entry) masked() bool { return e.echo != EchoNormal && !e.reveal }
+
+// mask is what a masked entry shows for n runes: one dot per rune
+// under EchoPassword, nothing under EchoNone.
+func (e *Entry) mask(n int) string {
+	if e.echo == EchoNone {
+		return ""
+	}
+	return strings.Repeat(passwordDot, n)
+}
+
 // displayText is the string on show: the display runes (contents with
 // any composing text spliced in) with echo masking applied. Masked
 // modes keep the rune count — one dot per rune, or none — so caret,
@@ -59,14 +74,11 @@ func (e *Entry) Revealing() bool { return e.reveal }
 func (e *Entry) displayText() string {
 	rs := e.displayRunes()
 	switch {
-	case e.echo == EchoNormal || e.reveal:
-		if !e.composing() {
-			return e.disp
-		}
+	case e.masked():
+		return e.mask(len(rs))
+	case e.composing():
 		return e.peDispStr
-	case e.echo == EchoNone:
-		return ""
 	default:
-		return strings.Repeat(passwordDot, len(rs))
+		return e.disp
 	}
 }

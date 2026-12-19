@@ -496,7 +496,8 @@ func (e *Entry) SetPlaceholder(s string) {
 //     not cleared: flipping read-only back off resumes backing out the
 //     very same edits.
 //   - still working: selection (click, drag, double-click,
-//     SelectAll), copy through SelectedText, caret motion, and pan.
+//     SelectAll), copy through SelectedText (unless masked), caret
+//     motion, and pan.
 //   - visual: the text keeps its normal color; only the caret fades
 //     to the disabled fade. A disabled entry is the mirror image —
 //     muted text — so the two states never look alike.
@@ -640,10 +641,11 @@ func (e *Entry) setRunes(rs []rune) {
 	}
 }
 
-// SelectedText implements SelectedTexter.
+// SelectedText implements SelectedTexter. A masked entry (a password)
+// gives nothing out, as GTK refuses to copy or cut a hidden text.
 func (e *Entry) SelectedText() (string, bool) {
 	start, end, active := e.Selection()
-	if !active {
+	if !active || e.masked() {
 		return "", false
 	}
 	return string(e.runes[start:end]), true
@@ -683,6 +685,8 @@ func (e *Entry) Selection() (start, end int, active bool) {
 	}
 	return start, end, start != end
 }
+
+func (e *Entry) selectionActive() bool { return e.cursor != e.anchor }
 
 // collapse drops any selection: the selected runes are removed and the
 // cursor rests at their start. Without a selection it only resets the

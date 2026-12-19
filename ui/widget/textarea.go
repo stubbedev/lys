@@ -528,6 +528,8 @@ func (t *TextArea) Selection() (start, end pos, active bool) {
 	return start, end, start != end
 }
 
+func (t *TextArea) selectionActive() bool { return t.cursor != t.anchor }
+
 // SelectedText implements SelectedTexter.
 func (t *TextArea) SelectedText() (string, bool) {
 	start, end, active := t.Selection()

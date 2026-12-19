@@ -6,6 +6,7 @@ package widget
 
 import (
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -336,6 +337,12 @@ func (e *Entry) a11yContent(st A11yState) A11yState {
 	st.Text = e.Text()
 	st.Caret = e.Cursor()
 	st.SelStart, st.SelEnd, st.HasSelection = e.Selection()
+	if e.masked() {
+		st.Text = e.mask(len(e.runes))
+		n := utf8.RuneCountInString(st.Text)
+		st.Caret, st.SelStart, st.SelEnd = min(st.Caret, n), min(st.SelStart, n), min(st.SelEnd, n)
+		st.HasSelection = st.SelStart != st.SelEnd
+	}
 	return st
 }
 

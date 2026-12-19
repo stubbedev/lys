@@ -166,3 +166,46 @@ func TestTextMenuReachesTheApplicationClipboard(t *testing.T) {
 		t.Errorf("Paste left %q", e.Text())
 	}
 }
+
+func TestEditKeysCopyAndCutNothingOutOfAPasswordEntry(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		echo    widget.Echo
+		written []string
+		left    string
+	}{
+		{"plain", widget.EchoNormal, []string{"secret", "secret"}, ""},
+		{"password", widget.EchoPassword, nil, "secret"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, e := newPrimaryEntry(t)
+			e.SetEcho(tc.echo)
+			e.SetText("secret")
+			src := &fakeTextSource{}
+			clip := &editClipboard{clip: src, report: func(err error) { t.Errorf("reported %v", err) }}
+			for _, cmd := range []widget.EditCommand{widget.EditSelectAll, widget.EditCopy, widget.EditCut} {
+				if !runEdit(r, clip, cmd, widget.ModCtrl) {
+					t.Fatalf("edit %d left the press unspent", cmd)
+				}
+			}
+			if !slices.Equal(src.written, tc.written) || e.Text() != tc.left {
+				t.Errorf("copy and cut wrote %q and left %q, want %q and %q", src.written, e.Text(), tc.written, tc.left)
+			}
+		})
+	}
+}
+
+func TestEditKeysStillSelectAndPasteIntoAPasswordEntry(t *testing.T) {
+	r, e := newPrimaryEntry(t)
+	e.SetEcho(widget.EchoPassword)
+	e.SetText("old")
+	clip := &editClipboard{clip: &fakeTextSource{held: "pass"}, report: func(err error) { t.Errorf("reported %v", err) }}
+	for _, cmd := range []widget.EditCommand{widget.EditSelectAll, widget.EditPaste} {
+		if !runEdit(r, clip, cmd, widget.ModCtrl) {
+			t.Fatalf("edit %d left the press unspent", cmd)
+		}
+	}
+	if e.Text() != "pass" {
+		t.Errorf("select all and paste left %q", e.Text())
+	}
+}

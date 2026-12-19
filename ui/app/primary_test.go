@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -276,5 +277,29 @@ func TestSurfaceInputReleaseDrivesCopyOnSelect(t *testing.T) {
 	}
 	if got := src.claims[0]; got != (primaryClaim{text: "hello", serial: 9}) {
 		t.Errorf("claim = %+v, want the selection with the release serial 9", got)
+	}
+}
+
+func TestCopyOnSelectClaimsNothingFromAPasswordEntry(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		echo   widget.Echo
+		claims []primaryClaim
+	}{
+		{"plain", widget.EchoNormal, []primaryClaim{{text: "sec", serial: 9}}},
+		{"password", widget.EchoPassword, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, e := newPrimaryEntry(t)
+			e.SetEcho(tc.echo)
+			e.SetText("secret")
+			e.MoveHome()
+			e.MoveCursorExtending(3)
+			src := &fakePrimarySource{}
+			(&primarySelection{src: src, copyOnSelect: true}).copyAfterRelease(r, 9)
+			if !slices.Equal(src.claims, tc.claims) {
+				t.Errorf("claims = %+v, want %+v", src.claims, tc.claims)
+			}
+		})
 	}
 }
