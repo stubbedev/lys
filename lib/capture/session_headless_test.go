@@ -163,14 +163,24 @@ func awaitCapture(t *testing.T, s *capture.DmabufSession, buf *capture.DmabufBuf
 // captures in device pixels does, and names a device and modifiers.
 func wantWindowSize(t *testing.T, c *capture.Client, formats []capture.DmabufFormat, win *wltest.Window) {
 	t.Helper()
+	if !fitWindow(c, formats, win) {
+		w, h := win.Size()
+		t.Fatalf("session formats %+v for a %dx%d window on a scale %d output", formats, w, h, c.Outputs()[0].Scale)
+	}
+}
+
+// fitWindow reports whether every one of a session's formats is the
+// window's size, in logical or buffer pixels, on a device with modifiers.
+func fitWindow(c *capture.Client, formats []capture.DmabufFormat, win *wltest.Window) bool {
 	w, h := win.Size()
 	scale := c.Outputs()[0].Scale
 	for _, f := range formats {
 		fits := (f.Width == int(w) && f.Height == int(h)) || (f.Width == int(w*scale) && f.Height == int(h*scale))
 		if !fits || f.Device == 0 || len(f.Modifiers) == 0 {
-			t.Fatalf("session format %+v for a %dx%d window on a scale %d output", f, w, h, scale)
+			return false
 		}
 	}
+	return true
 }
 
 // resizeWindow has the compositor change the window's size, which is its to
@@ -477,18 +487,20 @@ func TestHeadlessRegionDmabuf(t *testing.T) {
 }
 
 // openSettledSession opens a session on a window once the compositor has
-// stopped resizing it: a tiling compositor may lay a new window out after a
-// session opens, and a session whose constraints changed reports every
-// misfit as ErrReconfigured, so the session kept is one that opened settled.
+// stopped resizing it: a tiling compositor lays a new window out after it
+// maps, possibly after a session opened on its first buffer, and a session
+// whose constraints changed reports every misfit as ErrReconfigured. The
+// session kept is one that took a frame and whose constraints are the
+// window's size by then.
 func openSettledSession(t *testing.T, c *capture.Client, src capture.Source, win *wltest.Window) (*capture.DmabufSession, []capture.DmabufFormat) {
 	t.Helper()
 	for range 5 {
 		s, formats := openDmabufSession(t, c, src)
 		err := captureRepainting(t, s, allocate(t, c, formats).imported, win)
-		if err == nil {
+		if err == nil && fitWindow(c, formats, win) {
 			return s, formats
 		}
-		if !errors.Is(err, capture.ErrReconfigured) {
+		if err != nil && !errors.Is(err, capture.ErrReconfigured) {
 			t.Fatalf("first frame: %v", err)
 		}
 		if err := s.Close(); err != nil {
