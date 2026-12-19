@@ -1047,7 +1047,9 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   gives them to the compositor; after the commit it connects to Xwayland's
   display, redirects the root, checks the carried windows against the root tree
   under its own grab and adopts any window mapped in the gap. Kept windows are
-  never unmapped, mapped or reconfigured.
+  never unmapped, mapped or reconfigured. The upgrade answers its caller only
+  once that window manager is restored, or Xwayland was stopped for failing
+  it, so what the caller reads afterwards is the restored X state.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs

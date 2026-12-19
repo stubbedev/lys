@@ -518,27 +518,28 @@ func (s *Server) OwnDisplay() error {
 	return s.socks.own()
 }
 
-func (s *Server) TakeOver() {
+func (s *Server) TakeOver(settled func() error) error {
 	p := s.proc
 	if p == nil || !p.inherited {
-		return
+		return settled()
 	}
 	p.inherited = false
-	go s.takeOver(p)
+	go s.takeOver(p, settled)
+	return nil
 }
 
-func (s *Server) takeOver(p *process) {
+func (s *Server) takeOver(p *process, settled func() error) {
 	conn, err := net.DialTimeout("unix", s.socks.path, dialLimit)
 	if err != nil {
 		s.loop.Hand("a failed connection to the Xwayland taken over", func() error {
 			if s.proc != p {
-				return nil
+				return settled()
 			}
-			return s.killFor(p, fmt.Errorf("its window manager could not connect to %s: %w", s.socks.path, err))
+			return errors.Join(s.killFor(p, fmt.Errorf("its window manager could not connect to %s: %w", s.socks.path, err)), settled())
 		})
 		return
 	}
-	c := s.claimWM(p, conn)
+	c := s.claimWM(p, conn, settled)
 	if c == nil {
 		return
 	}
@@ -634,7 +635,7 @@ func (s *Server) exited(p *process, status error) error {
 }
 
 func (s *Server) manage(p *process, conn net.Conn) {
-	if c := s.claimWM(p, conn); c != nil {
+	if c := s.claimWM(p, conn, func() error { return nil }); c != nil {
 		s.serveWM(p, c)
 	}
 }
@@ -651,7 +652,7 @@ func (s *Server) claimX(conn net.Conn, reuse *WMState) (*xconn, error) {
 	return c, nil
 }
 
-func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
+func (s *Server) claimWM(p *process, conn net.Conn, settled func() error) *xconn {
 	var reuse *WMState
 	if s.restoring != nil {
 		reuse = s.handover
@@ -661,9 +662,9 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		_ = conn.Close()
 		s.loop.Hand("a failed X window manager claim", func() error {
 			if s.proc != p {
-				return nil
+				return settled()
 			}
-			return errors.Join(s.clearRestoring(), s.killFor(p, err))
+			return errors.Join(s.clearRestoring(), s.killFor(p, err), settled())
 		})
 		return nil
 	}
@@ -679,7 +680,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 	s.loop.Hand("the claimed X window manager", func() error {
 		if s.proc != p {
 			c.x.Close()
-			return nil
+			return settled()
 		}
 		st := s.handover
 		m := s.restoring
@@ -704,10 +705,10 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		}
 		var err error
 		if m.stall, err = s.loop.AddTimer(m.stalled); err != nil {
-			return err
+			return errors.Join(err, settled())
 		}
 		if m.reap, err = s.loop.AddTimer(m.reaped); err != nil {
-			return errors.Join(err, m.stall.Remove())
+			return errors.Join(err, m.stall.Remove(), settled())
 		}
 		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
 			if m.selections[k] == nil {
@@ -730,7 +731,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		for _, k := range []data.Kind{data.Clipboard, data.Primary} {
 			errs = append(errs, m.selectionChanged(k, s.opts.Listener.CurrentSelection(k)))
 		}
-		return errors.Join(errs...)
+		return errors.Join(append(errs, settled())...)
 	})
 	return c
 }

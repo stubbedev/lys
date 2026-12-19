@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/testenv"
+	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
@@ -57,7 +58,7 @@ func (s *running) xDial() *xsession {
 	}
 	s.t.Cleanup(x.Close)
 	c := &xsession{t: s.t, x: x, root: xproto.Setup(x).DefaultScreen(x).Root, atoms: map[string]xproto.Atom{}}
-	for _, name := range []string{"_NET_SUPPORTING_WM_CHECK", "WM_CLASS", "WM_NAME", "WM_TRANSIENT_FOR"} {
+	for _, name := range []string{"_NET_SUPPORTING_WM_CHECK", "_NET_ACTIVE_WINDOW", "WM_CLASS", "WM_NAME", "WM_TRANSIENT_FOR"} {
 		r, err := xproto.InternAtom(x, false, uint16(len(name)), name).Reply()
 		if err != nil {
 			s.t.Fatal(err)
@@ -86,6 +87,17 @@ func (c *xsession) checkWindowCurrent(win xproto.Window) bool {
 	}
 	r, err := xproto.GetProperty(c.x, false, win, c.atoms["_NET_SUPPORTING_WM_CHECK"], xproto.AtomWindow, 0, 1).Reply()
 	return err == nil && r.ValueLen > 0 && xproto.Window(xgb.Get32(r.Value)) == win
+}
+
+func (c *xsession) awaitActive(win xproto.Window) {
+	c.t.Helper()
+	waittest.Until(c.t, func() bool {
+		r, err := xproto.GetProperty(c.x, false, c.root, c.atoms["_NET_ACTIVE_WINDOW"], xproto.AtomWindow, 0, 1).Reply()
+		if err != nil {
+			c.t.Fatalf("read the active window: %v", err)
+		}
+		return r.ValueLen > 0 && xproto.Window(xgb.Get32(r.Value)) == win
+	}, fmt.Sprintf("the window manager to activate X window %#x", win))
 }
 
 func (c *xsession) managed() xproto.Window {
@@ -381,22 +393,34 @@ func TestAnUpgradeKeepsSeveralXWindowsAndTheirStacking(t *testing.T) {
 	x.transient(dialog, main)
 	s.windowTitled("main window")
 	s.windowTitled("transient dialog")
-	menu := x.override("Menu", "override menu")
+	var mainID wm.WindowID
 	waittest.Until(t, func() bool {
+		floated := false
 		for _, w := range s.windows() {
-			if w.Title == "transient dialog" && w.Floating {
-				return true
+			switch w.Title {
+			case "main window":
+				mainID = w.ID
+			case "transient dialog":
+				floated = w.Floating
 			}
 		}
-		return false
+		return floated && mainID != 0
 	}, "the transient dialog floated")
+	x.awaitActive(dialog)
+	menu := x.override("Menu", "override menu")
+	x.roundtrip()
+	if _, err := ipc.Do(s.socket, ipc.Request{Request: wmipc.KindDispatch, Action: wm.FocusWindowAction{ID: mainID}.String()}); err != nil {
+		t.Fatalf("focus the main window: %v", err)
+	}
+	x.awaitActive(main)
+	order := x.order(main, dialog, menu)
+	if want := []xproto.Window{dialog, menu, main}; !slices.Equal(order, want) {
+		t.Fatalf("the X windows stack as %v before the upgrade, want %v: the main window raised over the menu mapped after it", order, want)
+	}
 	for _, w := range []xproto.Window{main, dialog, menu} {
 		x.watch(w)
 	}
-	x.roundtrip()
-	x.geometry(menu)
 	_ = x.drain()
-	order := x.order(main, dialog, menu)
 	if _, err := s.upgrade(buildCopy(t, binary)); err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, s.log())
 	}

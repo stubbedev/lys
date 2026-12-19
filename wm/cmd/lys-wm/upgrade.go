@@ -803,9 +803,6 @@ func (a *adopted) handshake() {
 func (a *adopted) commit() error {
 	*a.committed = true
 	a.comp.Display().TakeOver()
-	if a.xw != nil {
-		a.xw.TakeOver()
-	}
 	if err := a.release(); err != nil {
 		return fmt.Errorf("release the clients: %w", err)
 	}
@@ -822,6 +819,13 @@ func (a *adopted) commit() error {
 			return err
 		}
 	}
+	if a.xw == nil {
+		return a.replyUpgrade()
+	}
+	return a.xw.TakeOver(a.replyUpgrade)
+}
+
+func (a *adopted) replyUpgrade() error {
 	snap := a.comp.Snapshot()
 	err := ipc.ReplyUpgrade(a.reply, ipc.UpgradeResult{PID: os.Getpid(), Binary: a.binary, Clients: len(a.a.state.Compositor.Display.Clients), Windows: len(snap.Windows)})
 	return errors.Join(err, a.reply.Close(), unix.Close(a.a.fd))
