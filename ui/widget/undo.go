@@ -153,6 +153,11 @@ func (u *undoStack[E]) redo(apply func(E)) bool {
 	return true
 }
 
+// pending reports whether undo and redo each have an entry to take.
+func (u *undoStack[E]) pending() (undo, redo bool) {
+	return len(u.done) > 0, len(u.undone) > 0
+}
+
 // reset drops the whole history: an app-driven SetText is not an edit
 // the user can back out of.
 func (u *undoStack[E]) reset() {

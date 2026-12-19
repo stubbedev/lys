@@ -20,6 +20,15 @@ type surfaceHost struct {
 // Focus implements widget.SurfaceHost.
 func (p surfaceHost) Focus(w widget.Widget) error { return p.router.SetFocus(w) }
 
+// Clipboard implements widget.ClipboardHost: the application's, once
+// SetClipboard installed one.
+func (p surfaceHost) Clipboard() (widget.TextClipboard, bool) {
+	if p.a.editClip == nil {
+		return nil, false
+	}
+	return p.a.editClip, true
+}
+
 // OpenMenu implements widget.SurfaceHost.
 func (p surfaceHost) OpenMenu(anchor widget.Boundser, tf widget.TextFace, items []widget.MenuItem, opts widget.MenuOptions) {
 	face, sizePx := tf.Font, tf.Px

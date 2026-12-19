@@ -1692,4 +1692,10 @@ func (t *TextArea) hasTextContent() bool {
 	return len(t.lines) > 1 || len(t.lines) == 1 && len(t.lines[0]) > 0
 }
 
+// OpenContextMenu implements ContextMenuOpener with the standard text
+// menu.
+func (t *TextArea) OpenContextMenu(at Point) { OpenTextMenu(t, t.face, at) }
+
+func (t *TextArea) undoPending() (undo, redo bool) { return t.hist.pending() }
+
 func (t *TextArea) elementName() (Widget, string) { return t, "textview" }

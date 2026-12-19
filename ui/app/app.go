@@ -12,6 +12,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
 	"github.com/stubbedev/lys/ui/internal/touchinput"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -537,15 +539,6 @@ func buttonStateName(state uint32) string {
 // ctrl reports whether ctrl is held.
 func ctrl(m wlsession.Mods) bool { return m&wlsession.ModCtrl != 0 }
 
-// pastes reports whether sym under mods is a paste: ctrl+v, or
-// shift+Insert, the paste chord terminals share with toolkits.
-func pastes(sym xkb.Keysym, mods wlsession.Mods) bool {
-	if ctrl(mods) {
-		return mods&wlsession.ModShift == 0 && (sym == xkb.Keysym('v') || sym == xkb.Keysym('V'))
-	}
-	return mods&(wlsession.ModShift|wlsession.ModAlt|wlsession.ModSuper) == wlsession.ModShift && sym == xkb.KeyInsert
-}
-
 // keyTranslator is the keymap-facing slice of the session.
 type keyTranslator interface {
 	KeyUTF8(code uint32) string
@@ -593,7 +586,7 @@ type keyPress struct {
 // the clipboard's built-in combos, the accelerators, and extra, which
 // observes every press. Each may be nil.
 type keyBindings struct {
-	clip   *keyClipboard
+	clip   *editClipboard
 	accels *accelTable
 	extra  func(*widget.Router, uint32, wlsession.Mods)
 }
@@ -602,12 +595,11 @@ type keyBindings struct {
 // compositor's keymap, then gives the app the raw event for any custom
 // bindings. The precedence is fixed:
 //
-//  1. built-in widget handling: clipboard (ctrl+c/x/v, shift+Insert
-//     pastes too), select-all
-//     (ctrl+a), undo/redo (ctrl+z, ctrl+shift+z or ctrl+y), and Tab
-//     focus movement — with shift held these stand down, so ctrl+shift
-//     combos stay free for accelerators (ctrl+shift+z is the one
-//     exception, and only while an undoable widget holds focus);
+//  1. built-in widget handling: the edits widget.EditCommandFor binds
+//     (clipboard, select-all, undo/redo), each chord matched exactly so
+//     every other combo stays free for accelerators — clipboard edits
+//     only with a clipboard, undo and redo only while an undoable
+//     widget holds focus — and Tab focus movement;
 //  2. accelerators, per-widget for the focused widget first, then
 //     app-wide; a fired accelerator consumes the event;
 //  3. text routing: typed characters and remaining editing keysyms
@@ -622,36 +614,12 @@ func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBin
 	clip, accels, extra := to.clip, to.accels, to.extra
 	sym := sess.KeySym(keycode)
 	isCtrl := ctrl(mods)
-	// shift re-keys letters and keeps shift+combo free for accels, so
-	// the built-ins below only claim plain ctrl combos.
 	noShift := mods&wlsession.ModShift == 0
 	handled := false
+	edit, isEdit := widget.EditCommandFor(sym, widget.Mods(mods))
 	switch {
-	case isCtrl && noShift && clip != nil && (sym == xkb.Keysym('c') || sym == xkb.Keysym('C')):
-		copySelection(router, clip.clip)
-		handled = true
-	case isCtrl && noShift && clip != nil && (sym == xkb.Keysym('x') || sym == xkb.Keysym('X')):
-		if copySelection(router, clip.clip) {
-			router.KeyAction(widget.KeyDelete, widget.Mods(mods))
-		}
-		handled = true
-	case clip != nil && pastes(sym, mods):
-		clip.paste(router)
-		handled = true
-	case isCtrl && noShift && (sym == xkb.Keysym('a') || sym == xkb.Keysym('A')):
-		router.SelectAll()
-		handled = true
-	case isCtrl && (sym == xkb.Keysym('z') || sym == xkb.Keysym('Z')):
-		// Undo history is built-in widget handling; shift turns it into
-		// redo. Either press is consumed only when an undoable widget
-		// holds focus, leaving the combos free everywhere else.
-		if noShift {
-			handled = undoFocused(router)
-		} else {
-			handled = redoFocused(router)
-		}
-	case isCtrl && noShift && (sym == xkb.Keysym('y') || sym == xkb.Keysym('Y')):
-		handled = redoFocused(router)
+	case isEdit:
+		handled = runEdit(router, clip, edit, widget.Mods(mods))
 	case !isCtrl && !noShift && sym == xkb.KeyF10:
 		// Shift+F10 opens the focused widget's context menu, as the
 		// Menu key does (GTK's binding).
@@ -710,14 +678,47 @@ func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBin
 	}
 }
 
-// copySelection puts the focused widget's selection on the clipboard
-// and reports whether there was one.
-func copySelection(router *widget.Router, clip *clipboard.Clipboard) bool {
-	text, ok := focusedSelection(router)
-	if !ok {
-		return false
+// runEdit runs the built-in edit cmd on the focused widget and reports
+// whether the press is spent: a clipboard edit without a clipboard, or
+// an undo or redo nothing focused takes, leaves it to accelerators.
+func runEdit(router *widget.Router, clip *editClipboard, cmd widget.EditCommand, mods widget.Mods) bool {
+	switch cmd {
+	case widget.EditCopy:
+		if clip == nil {
+			return false
+		}
+		copySelection(router, clip)
+		return true
+	case widget.EditCut:
+		if clip == nil {
+			return false
+		}
+		if copySelection(router, clip) {
+			router.KeyAction(widget.KeyDelete, mods)
+		}
+		return true
+	case widget.EditPaste:
+		if clip == nil {
+			return false
+		}
+		clip.paste(router)
+		return true
+	case widget.EditSelectAll:
+		router.SelectAll()
+		return true
+	case widget.EditUndo:
+		return undoFocused(router)
+	case widget.EditRedo:
+		return redoFocused(router)
 	}
-	return clip.WriteText(text) == nil
+	panic(fmt.Sprintf("app: edit command %d has no handling", cmd))
+}
+
+// copySelection puts the focused widget's selection on the clipboard
+// and reports whether it landed there.
+func copySelection(router *widget.Router, clip *editClipboard) bool {
+	text, ok := focusedSelection(router)
+	return ok && clip.CopyText(text)
 }
 
 // copySelectionPrimary claims the primary selection with the focused
@@ -745,11 +746,46 @@ func focusedSelection(router *widget.Router) (string, bool) {
 	return sel.SelectedText()
 }
 
-// keyClipboard is the clipboard the key path copies to and pastes from,
-// with where a failed paste is told.
-type keyClipboard struct {
-	clip   *clipboard.Clipboard
+// textSource is the slice of the seat's clipboard the built-in edits
+// use. *clipboard.Clipboard implements it; tests stub it.
+type textSource interface {
+	WriteText(s string) error
+	ReadText(done func(string, error))
+	Read(prefs []string, done func(data []byte, mime string, err error))
+	Offers(mime string) bool
+}
+
+// editClipboard is the clipboard the built-in edit keys and the text
+// menu (widget.TextClipboard) copy to and paste from, with where a
+// failed transfer is told.
+type editClipboard struct {
+	clip   textSource
 	report func(error)
+}
+
+// CopyText implements widget.TextClipboard.
+func (k *editClipboard) CopyText(s string) bool {
+	if err := k.clip.WriteText(s); err != nil {
+		k.report(fmt.Errorf("app: copy text to the clipboard: %w", err))
+		return false
+	}
+	return true
+}
+
+// PasteText implements widget.TextClipboard.
+func (k *editClipboard) PasteText(paste func(string)) {
+	k.clip.ReadText(func(text string, err error) {
+		if err != nil {
+			k.report(err)
+			return
+		}
+		paste(text)
+	})
+}
+
+// HoldsText implements widget.TextClipboard.
+func (k *editClipboard) HoldsText() bool {
+	return slices.ContainsFunc(transfer.TextMimes(), k.clip.Offers)
 }
 
 // paste starts putting the clipboard payload where the focused widget
@@ -766,7 +802,7 @@ type keyClipboard struct {
 // the transfer deadline, a broken pipe - goes to report
 // (Application.OnTransferError); an empty selection pastes nothing
 // quietly.
-func (k *keyClipboard) paste(router *widget.Router) {
+func (k *editClipboard) paste(router *widget.Router) {
 	focused := router.Focused()
 	if paster, ok := focused.(widget.ContentPaster); ok {
 		k.clip.Read(paster.PasteMimes(), func(data []byte, mime string, err error) {
@@ -778,11 +814,7 @@ func (k *keyClipboard) paste(router *widget.Router) {
 		})
 		return
 	}
-	k.clip.ReadText(func(text string, err error) {
-		if err != nil {
-			k.report(err)
-			return
-		}
+	k.PasteText(func(text string) {
 		if ins, ok := focused.(widget.TextInserter); ok {
 			ins.Insert(text)
 			return

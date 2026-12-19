@@ -103,7 +103,7 @@ type Application struct {
 	// primary-selection behavior (middle-click paste, copy-on-select).
 	// SetClipboard fills both from one clipboard.
 	clip     *clipboard.Clipboard
-	keyClip  *keyClipboard
+	editClip *editClipboard
 	stopClip func()
 	primary  *primarySelection
 	// dnd drives drag-and-drop for every window on this application;
@@ -383,11 +383,11 @@ func (a *Application) SetClipboard(c *clipboard.Clipboard) {
 	}
 	a.clip = c
 	a.primary.src = c
-	a.keyClip = nil
+	a.editClip = nil
 	if c == nil {
 		return
 	}
-	a.keyClip = &keyClipboard{clip: c, report: a.reportTransfer}
+	a.editClip = &editClipboard{clip: c, report: a.reportTransfer}
 	c.SetScheduler(func(d time.Duration, fn func()) { time.AfterFunc(d, func() { a.Invoke(fn) }) }, a.Invoke)
 	a.stopClip = a.OnStop(c.Stop)
 }
@@ -1477,7 +1477,7 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 	}
 	settle := a.settlePress(target.router)
 	defer settle()
-	routeKey(tr, target.router, keyPress{code: keycode, mods: mods}, keyBindings{clip: a.keyClip, accels: a.accels, extra: extra})
+	routeKey(tr, target.router, keyPress{code: keycode, mods: mods}, keyBindings{clip: a.editClip, accels: a.accels, extra: extra})
 }
 
 // settlePress reports the check to run after a press is routed through
@@ -1505,7 +1505,7 @@ func recordKey(router *widget.Router, sym xkb.Keysym, mods wlsession.Mods) bool 
 	if !ok {
 		return false
 	}
-	rec.RecordPress(normalizeSym(sym), widget.Mods(mods&^wlsession.ModCapsLock))
+	rec.RecordPress(widget.AccelKeysym(sym), widget.Mods(mods&^wlsession.ModCapsLock))
 	return true
 }
 
@@ -1527,7 +1527,7 @@ func (a *Application) keyUp(tr keyTranslator, keycode uint32) {
 	if !ok {
 		return
 	}
-	rec.RecordRelease(normalizeSym(tr.KeySym(keycode)))
+	rec.RecordRelease(widget.AccelKeysym(tr.KeySym(keycode)))
 	if op := a.keyPopover(); op != nil {
 		op.pop.MarkFrame()
 	}

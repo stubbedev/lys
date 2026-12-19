@@ -514,37 +514,45 @@ const (
 // Popup hosts use it to route seat keyboard events into popup-local
 // widget trees without importing the app package.
 func KeyActionForSym(sym xkb.Keysym) (KeyAction, bool) {
-	switch sym {
-	case xkb.KeyBackSpace:
-		return KeyBackspace, true
-	case xkb.KeyDelete:
-		return KeyDelete, true
-	case xkb.KeyLeft:
-		return KeyLeft, true
-	case xkb.KeyRight:
-		return KeyRight, true
-	case xkb.KeyUp:
-		return KeyUp, true
-	case xkb.KeyDown:
-		return KeyDown, true
-	case xkb.KeyHome:
-		return KeyHome, true
-	case xkb.KeyEnd:
-		return KeyEnd, true
-	case xkb.KeyReturn, xkb.KeyKPEnter:
-		return KeyEnter, true
-	case xkb.KeyPrior:
-		return KeyPriorPage, true
-	case xkb.KeyNext:
-		return KeyNextPage, true
-	case xkb.KeyEscape:
-		return KeyDismiss, true
-	case xkb.KeySpace, xkb.KeyKPSpace:
-		return KeySpace, true
-	case xkb.KeyMenu:
-		return KeyContextMenu, true
+	for _, k := range keyActionSyms {
+		if k.sym == sym {
+			return k.action, true
+		}
 	}
 	return 0, false
+}
+
+// keySymOf is the first keysym KeyActionForSym maps onto a.
+func keySymOf(a KeyAction) xkb.Keysym {
+	for _, k := range keyActionSyms {
+		if k.action == a {
+			return k.sym
+		}
+	}
+	panic(fmt.Sprintf("widget: no keysym runs key action %d", a))
+}
+
+// keyActionSyms are the keysyms the actions run from.
+var keyActionSyms = [...]struct {
+	sym    xkb.Keysym
+	action KeyAction
+}{
+	{xkb.KeyBackSpace, KeyBackspace},
+	{xkb.KeyDelete, KeyDelete},
+	{xkb.KeyLeft, KeyLeft},
+	{xkb.KeyRight, KeyRight},
+	{xkb.KeyUp, KeyUp},
+	{xkb.KeyDown, KeyDown},
+	{xkb.KeyHome, KeyHome},
+	{xkb.KeyEnd, KeyEnd},
+	{xkb.KeyReturn, KeyEnter},
+	{xkb.KeyKPEnter, KeyEnter},
+	{xkb.KeyPrior, KeyPriorPage},
+	{xkb.KeyNext, KeyNextPage},
+	{xkb.KeyEscape, KeyDismiss},
+	{xkb.KeySpace, KeySpace},
+	{xkb.KeyKPSpace, KeySpace},
+	{xkb.KeyMenu, KeyContextMenu},
 }
 
 // KeyActionHandler receives editing and activation actions with the

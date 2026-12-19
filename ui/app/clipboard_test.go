@@ -49,7 +49,7 @@ func TestTransferErrorHandler(t *testing.T) {
 
 	clip := &clipboard.Clipboard{}
 	clip.SetScheduler(nil, func(fn func()) { fn() })
-	keys := &keyClipboard{clip: clip, report: a.reportTransfer}
+	keys := &editClipboard{clip: clip, report: a.reportTransfer}
 	face := testFace(t)
 	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	r := &widget.Router{Root: entry}

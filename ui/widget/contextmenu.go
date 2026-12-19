@@ -13,9 +13,8 @@ import (
 // renders them. It styles as the `contextmenu` element.
 type ContextMenu struct {
 	composite
-	face   render.Font
-	sizePx float64
-	items  []MenuItem
+	face  render.Font
+	items []MenuItem
 }
 
 // contextMenuTextPx is a context menu's text size at scale 1.
@@ -23,7 +22,7 @@ const contextMenuTextPx = 14
 
 // NewContextMenu wraps child with a context menu of items.
 func NewContextMenu(face render.Font, child Widget, items ...MenuItem) *ContextMenu {
-	c := &ContextMenu{face: requireFace("widget.NewContextMenu", face), sizePx: lengths().PxF(contextMenuTextPx), items: slices.Clone(items)}
+	c := &ContextMenu{face: requireFace("widget.NewContextMenu", face), items: slices.Clone(items)}
 	c.initComposite(c, child)
 	c.boxed = true
 	return c
@@ -42,7 +41,11 @@ func (c *ContextMenu) OpenContextMenu(at Point) {
 	if len(c.items) == 0 {
 		return
 	}
-	OpenMenu(c, pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, TextFace{Font: c.face, Px: c.sizePx}, c.items, MenuOptions{})
+	openContextMenuAt(c, c.face, at, c.items)
+}
+
+func openContextMenuAt(from Widget, face render.Font, at Point, items []MenuItem) {
+	OpenMenu(from, pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, TextFace{Font: face, Px: lengths().PxF(contextMenuTextPx)}, items, MenuOptions{})
 }
 
 // Gesture implements GestureHandler: a long press opens the menu where

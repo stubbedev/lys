@@ -1674,4 +1674,10 @@ func (e *Entry) KeyAction(a KeyAction, mods Mods) {
 
 func (e *Entry) hasTextContent() bool { return len(e.runes) > 0 }
 
+// OpenContextMenu implements ContextMenuOpener with the standard text
+// menu.
+func (e *Entry) OpenContextMenu(at Point) { OpenTextMenu(e, e.face, at) }
+
+func (e *Entry) undoPending() (undo, redo bool) { return e.hist.pending() }
+
 func (e *Entry) elementName() (Widget, string) { return e, "entry" }

@@ -24,6 +24,20 @@ func AccelKeyName(sym xkb.Keysym) string {
 	return name
 }
 
+// AccelKeysym folds sym onto the key an accelerator names: an
+// uppercase ASCII letter onto its lowercase letter, so a binding names
+// the same key whether the user wrote "p", "P", or pressed it with
+// shift held, and ISO_Left_Tab onto the Tab key it is shifted from.
+func AccelKeysym(sym xkb.Keysym) xkb.Keysym {
+	if sym >= 0x41 && sym <= 0x5a {
+		return sym + 0x20
+	}
+	if sym == xkb.KeyISOLeftTab {
+		return xkb.KeyTab
+	}
+	return sym
+}
+
 // accelModifiers are the modifiers an accelerator holds, in label
 // order, by their label names.
 var accelModifiers = [...]struct {

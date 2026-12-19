@@ -50,7 +50,7 @@ func newAccel(sym xkb.Keysym, mods wlsession.Mods) Accel {
 	if sym == xkb.KeyISOLeftTab {
 		mods |= wlsession.ModShift
 	}
-	return Accel{Sym: normalizeSym(sym), Mods: mods}
+	return Accel{Sym: widget.AccelKeysym(sym), Mods: mods}
 }
 
 // String renders the canonical menu-label form: "Ctrl+Shift+P",
@@ -130,20 +130,6 @@ func accelSym(name string) (xkb.Keysym, error) {
 		return 0, fmt.Errorf("app: accel: unknown key %q", name)
 	}
 	return sym, nil
-}
-
-// normalizeSym folds uppercase ASCII letter keysyms onto their
-// lowercase letter, so a binding names the same key whether the user
-// wrote "p", "P", or pressed it with shift held, and ISO_Left_Tab onto
-// the Tab key it is shifted from.
-func normalizeSym(sym xkb.Keysym) xkb.Keysym {
-	if sym >= 0x41 && sym <= 0x5a {
-		return sym + 0x20
-	}
-	if sym == xkb.KeyISOLeftTab {
-		return xkb.KeyTab
-	}
-	return sym
 }
 
 // Shortcut is a key sequence: one Accel, or a chord of several pressed

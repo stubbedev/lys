@@ -23,7 +23,7 @@ type primarySelection struct {
 // pasteAt starts reading the primary selection into the text widget
 // under the pointer — else the keyboard-focused one — inserting at its
 // caret when the transfer lands, off the loop like every paste
-// (keyClipboard.paste). Reports whether a read started; report hears its
+// (editClipboard.paste). Reports whether a read started; report hears its
 // failure.
 //
 // Every error rejects the paste, the same contract as the keyboard

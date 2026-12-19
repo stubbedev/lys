@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // inspectAction is what an inspector chord asks for.
@@ -34,7 +35,7 @@ func inspectKey(sym xkb.Keysym, mods wlsession.Mods) (inspectAction, bool) {
 	if mods&wlsession.ModCtrl == 0 || mods&wlsession.ModShift == 0 || mods&wlsession.ModAlt != 0 {
 		return 0, false
 	}
-	switch normalizeSym(sym) {
+	switch widget.AccelKeysym(sym) {
 	case xkb.Keysym('i'):
 		return inspectToggle, true
 	case xkb.Keysym('d'):

@@ -1,0 +1,108 @@
+package widget
+
+import "github.com/stubbedev/lys/lib/render"
+
+// ClipboardHost is a SurfaceHost that reaches the seat's clipboard: the
+// text menu's Cut, Copy and Paste act through it, and stay disabled
+// under a host that is no ClipboardHost or reports no clipboard.
+type ClipboardHost interface {
+	Clipboard() (TextClipboard, bool)
+}
+
+// TextClipboard is the seat's clipboard as the text menu reaches it.
+type TextClipboard interface {
+	// CopyText puts s on the clipboard and reports whether it landed;
+	// a failure goes to the host's error report.
+	CopyText(s string) bool
+	// PasteText reads the clipboard's text and hands it to paste on the
+	// loop goroutine; a read that fails goes to the host's error report
+	// and never to paste.
+	PasteText(paste func(string))
+	// HoldsText reports whether the clipboard offers text.
+	HoldsText() bool
+}
+
+// TextMenuTarget is a text surface the standard text menu acts on: its
+// selected text and select-all. A view gets Copy and Select All; an
+// editable Entry or TextArea gets Undo, Redo, Cut, Paste and Delete
+// too. A surface takes the menu by implementing ContextMenuOpener with
+// OpenTextMenu.
+type TextMenuTarget interface {
+	Widget
+	SelectedTexter
+	SelectAller
+}
+
+type textEditor interface {
+	TextMenuTarget
+	TextInserter
+	Undoer
+	Delete()
+	editable() bool
+	undoPending() (undo, redo bool)
+}
+
+// OpenTextMenu opens t's standard text menu at the pointer's pixel at,
+// labelled in face: Cut, Copy and Paste through the host's clipboard,
+// each row enabled exactly when its command applies.
+func OpenTextMenu(t TextMenuTarget, face render.Font, at Point) {
+	var clip TextClipboard
+	if h, ok := hostOf(t, "widget.OpenTextMenu").(ClipboardHost); ok {
+		if c, ok := h.Clipboard(); ok {
+			clip = c
+		}
+	}
+	openContextMenuAt(t, face, at, textMenuItems(t, clip))
+}
+
+func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {
+	selected, hasSelection := t.SelectedText()
+	copyItem := MenuItem{
+		Label: Tr("Copy"), Accel: EditCopy.accel(),
+		Disabled: !hasSelection || clip == nil, OnClick: func() { clip.CopyText(selected) },
+	}
+	selectAll := MenuItem{
+		Label: Tr("Select All"), Accel: EditSelectAll.accel(),
+		Disabled: holdsNoText(t), OnClick: t.SelectAll,
+	}
+	ed, ok := t.(textEditor)
+	if !ok || !ed.editable() {
+		return []MenuItem{copyItem, selectAll}
+	}
+	undo, redo := ed.undoPending()
+	return []MenuItem{
+		{
+			Label: Tr("Undo"), Accel: EditUndo.accel(),
+			Disabled: !undo, OnClick: func() { ed.Undo() },
+		},
+		{
+			Label: Tr("Redo"), Accel: EditRedo.accel(),
+			Disabled: !redo, OnClick: func() { ed.Redo() },
+		},
+		MenuSeparator(),
+		{
+			Label: Tr("Cut"), Accel: EditCut.accel(),
+			Disabled: copyItem.Disabled, OnClick: func() {
+				if clip.CopyText(selected) {
+					ed.Delete()
+				}
+			},
+		},
+		copyItem,
+		{
+			Label: Tr("Paste"), Accel: EditPaste.accel(),
+			Disabled: clip == nil || !clip.HoldsText(), OnClick: func() { clip.PasteText(ed.Insert) },
+		},
+		{
+			Label: Tr("Delete"), Accel: AccelLabel(keySymOf(KeyDelete), 0),
+			Disabled: !hasSelection, OnClick: ed.Delete,
+		},
+		MenuSeparator(),
+		selectAll,
+	}
+}
+
+func holdsNoText(w Widget) bool {
+	t, ok := w.(textHolder)
+	return ok && !t.hasTextContent()
+}
