@@ -55,7 +55,7 @@ uvec4 unpack(uint c) {
 
 uvec4 texel(ivec2 at) {
     vec4 t = texelFetch(tex, at - ivec2(frame.texOrigin), 0);
-    uvec4 c = uvec4(floor(t * 255.0 + 0.5));
+    uvec4 c = unormBytes(t);
     return uvec4(c.a, c.r, c.g, c.b);
 }
 
@@ -67,16 +67,12 @@ uvec4 imageTexel(Prim p, ivec2 at) {
 
 uvec4 texel2(ivec2 at) {
     vec4 t = texelFetch(tex2, at - ivec2(frame.tex2Origin), 0);
-    uvec4 c = uvec4(floor(t * 255.0 + 0.5));
+    uvec4 c = unormBytes(t);
     return uvec4(c.a, c.r, c.g, c.b);
 }
 
 // masked is render's layer masking: full coverage keeps the pixel, none
 // clears it, the rest scales it.
-uvec4 coverageScale(uvec4 c, uint cov) {
-    return (c * cov + 127u) / 255u;
-}
-
 uvec4 masked(uvec4 c, uint cov) {
     if (cov == 255u) {
         return c;
@@ -123,8 +119,6 @@ uint borderSide(vec2 p, vec4 b, vec4 inv) {
     return best;
 }
 
-// cov255 is render's: coverage quantized to 0..255, rounding half up,
-// the product rounded before the half is added.
 // grainNoise is render's grainNoise: a hashed byte for a pixel offset.
 uint grainNoise(ivec2 at) {
     uint h = uint(at.x) * 0x27d4eb2du ^ uint(at.y) * 0x165667b1u;
@@ -132,12 +126,6 @@ uint grainNoise(ivec2 at) {
     h *= 0x85ebca6bu;
     h ^= h >> 13;
     return h & 255u;
-}
-
-uint cov255(float cov) {
-    precise float q = cov * 255.0;
-    precise float r = q + 0.5;
-    return uint(floor(r));
 }
 
 // covered applies render.Canvas.blendCov's coverage step.

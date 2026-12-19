@@ -210,7 +210,7 @@ func (d *Device) colorGradPipeline(ct *compTarget) (vk.Pipeline, error) {
 	}
 	cs := &d.comp.color
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{d.comp.vert, cs.frags[colorFragGradient]}, cs.layout, ct.pass, blendOver)
+		return d.compPipeline(ct, cs.frags[colorFragGradient], cs.layout, blendOver)
 	}
 	return d.lazyPipeline(pipelineKey{owner: ct, which: 6}, 0, build, func(p vk.Pipeline) { ct.colorGrad = p })
 }
@@ -221,7 +221,7 @@ func (d *Device) colorGlassPipeline(ct *compTarget) (vk.Pipeline, error) {
 	}
 	cs := &d.comp.color
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{d.comp.vert, cs.frags[colorFragGlass]}, cs.layout, ct.pass, blendOver)
+		return d.compPipeline(ct, cs.frags[colorFragGlass], cs.layout, blendOver)
 	}
 	return d.lazyPipeline(pipelineKey{owner: ct, which: 7}, 0, build, func(p vk.Pipeline) { ct.colorGlass = p })
 }
@@ -243,7 +243,7 @@ func (d *Device) colorTexturePipeline(t *Texture, ct *compTarget, target vk.Form
 func (kind *ycbcrKind) coloredPipeline(d *Device, ct *compTarget, target vk.Format) (vk.Pipeline, vk.PipelineLayout, error) {
 	cs := &d.comp.color
 	return kind.colored.get(d, target, kind.sets.layout, func(layout vk.PipelineLayout) (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{d.comp.vert, cs.frags[colorFragTexture]}, layout, ct.pass, blendOver)
+		return d.compPipeline(ct, cs.frags[colorFragTexture], layout, blendOver)
 	})
 }
 
@@ -263,7 +263,7 @@ func (kind *planesKind) coloredPipeline(d *Device, ct *compTarget, target vk.For
 
 func (d *Device) colorPlainPipeline(cs *colorState, ct *compTarget) (vk.Pipeline, vk.PipelineLayout, error) {
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{d.comp.vert, cs.frags[colorFragTexture]}, cs.layout, ct.pass, blendOver)
+		return d.compPipeline(ct, cs.frags[colorFragTexture], cs.layout, blendOver)
 	}
 	p, err := d.lazyPipeline(pipelineKey{owner: ct, which: 8}, ct.colorTex, build, func(p vk.Pipeline) { ct.colorTex = p })
 	return p, cs.layout, err

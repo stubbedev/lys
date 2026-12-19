@@ -1078,7 +1078,11 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - Unit tests for the pure core and every package with logic of its own.
 - Golden images, byte-exact, from the software renderer (`golden`).
 - `render/rendertest`: every GPU renderer is pixel-compared against the
-  software renderer, including `ColorParity` for colour transforms.
+  software renderer, including `ColorParity` for colour transforms. Into an
+  8-bit target the compositing shaders round a draw's colour and coverage to
+  bytes before the blend, as the software renderer does, so a GPU that blends
+  at a higher precision does not drift a byte per overlapping edge (#995);
+  10-bit and float targets blend unrounded.
 - `harness` boots the same compositor `cmd/lys-wm` runs on the headless
   backend, in process, with a private `XDG_RUNTIME_DIR`, and drives real
   clients from the dev shell. `just test` sets `LYS_WM_HEADLESS=1`, turning a

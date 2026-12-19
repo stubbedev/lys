@@ -309,7 +309,7 @@ func (d *Device) cutPipeline(ct *compTarget, frag int, layout vk.PipelineLayout)
 	}
 	cs := &d.comp.cut
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{d.comp.vert, cs.frags[frag]}, layout, ct.pass, blendOver)
+		return d.compPipeline(ct, cs.frags[frag], layout, blendOver)
 	}
 	return d.lazyPipeline(pipelineKey{owner: ct, which: 16 + frag}, 0, build, func(p vk.Pipeline) { ct.cut[frag] = p })
 }

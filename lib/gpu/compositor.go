@@ -3,6 +3,7 @@ package gpu
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -37,6 +38,9 @@ const (
 )
 
 type compTarget struct {
+	// unorm8 is the shaders' unorm8 constant: whether the target's
+	// channels are bytes.
+	unorm8                              vk.Bool32
 	pass, discard                       vk.RenderPass
 	tex, fill, grad, kawase, goo, glass vk.Pipeline
 	colorTex, colorGrad, colorGlass     vk.Pipeline
@@ -126,6 +130,9 @@ func (d *Device) compTargetOf(format vk.Format) (*compTarget, error) {
 		return ct, nil
 	}
 	ct := &compTarget{}
+	if format == vk.FormatB8g8r8a8Unorm || format == vk.FormatR8g8b8a8Unorm {
+		ct.unorm8 = vk.True
+	}
 	var err error
 	if ct.pass, err = d.renderPass(format, vk.AttachmentLoadOpLoad); err != nil {
 		ct.destroy(d)
@@ -136,11 +143,11 @@ func (d *Device) compTargetOf(format vk.Format) (*compTarget, error) {
 		return nil, err
 	}
 	for i, slot := range [5]*vk.Pipeline{&ct.tex, &ct.fill, &ct.grad, &ct.kawase, &ct.goo} {
-		modules, blend := [2]vk.ShaderModule{c.vert, c.frags[i]}, blendOver
+		frag, blend := c.frags[i], blendOver
 		if slot == &ct.kawase {
 			blend = blendNone
 		}
-		build := func() (vk.Pipeline, error) { return d.graphicsPipeline(modules, c.layout, ct.pass, blend) }
+		build := func() (vk.Pipeline, error) { return d.compPipeline(ct, frag, c.layout, blend) }
 		if _, err := d.lazyPipeline(pipelineKey{owner: ct, target: format, which: i}, 0, build, func(p vk.Pipeline) { *slot = p }); err != nil {
 			ct.destroy(d)
 			return nil, err
@@ -148,6 +155,19 @@ func (d *Device) compTargetOf(format vk.Format) (*compTarget, error) {
 	}
 	c.targets[format] = ct
 	return ct, nil
+}
+
+// unorm8Constant is the constant_id of comp.glsl's unorm8.
+const unorm8Constant = 8
+
+// compPipeline is a compositing pipeline of frag into ct's target, its
+// unorm8 constant the target's.
+func (d *Device) compPipeline(ct *compTarget, frag vk.ShaderModule, layout vk.PipelineLayout, blend vk.PipelineColorBlendAttachmentState) (vk.Pipeline, error) {
+	entry := vk.SpecializationMapEntry{ConstantID: unorm8Constant, Size: unsafe.Sizeof(ct.unorm8)}
+	spec := vk.SpecializationInfo{MapEntryCount: 1, PMapEntries: &entry, DataSize: unsafe.Sizeof(ct.unorm8), PData: (*uintptr)(unsafe.Pointer(&ct.unorm8))}
+	p, err := d.specializedPipeline([2]vk.ShaderModule{d.comp.vert, frag}, layout, ct.pass, blend, &spec)
+	runtime.KeepAlive(ct)
+	return p, err
 }
 
 // glassPipeline is DrawGlass's pipeline, built at its first use on a
@@ -165,7 +185,7 @@ func (d *Device) glassPipeline(ct *compTarget) (vk.Pipeline, error) {
 		c.glass = m
 	}
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{c.vert, c.glass}, c.layout, ct.pass, blendOver)
+		return d.compPipeline(ct, c.glass, c.layout, blendOver)
 	}
 	return d.lazyPipeline(pipelineKey{owner: ct, which: 5}, 0, build, func(p vk.Pipeline) { ct.glass = p })
 }
@@ -191,7 +211,7 @@ func (d *Device) opaquePipeline(ct *compTarget, kind opaqueKind) (pipe vk.Pipeli
 		return *slot, true, nil
 	}
 	build := func() (vk.Pipeline, error) {
-		return d.graphicsPipeline([2]vk.ShaderModule{c.vert, frag}, c.layout, ct.pass, blendNone)
+		return d.compPipeline(ct, frag, c.layout, blendNone)
 	}
 	p, err := d.lazyPipeline(pipelineKey{owner: ct, which: 9 + int(kind)}, 0, build, func(p vk.Pipeline) { *slot = p })
 	if err != nil || p == 0 {

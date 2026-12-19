@@ -88,6 +88,20 @@ func TestTenBitTexturesDrawUnrounded(t *testing.T) {
 	}
 }
 
+func TestTenBitTargetsBlendATranslucentDrawUnrounded(t *testing.T) {
+	d := exportingDevice(t)
+	px := pack1010102(3, 1021, 4, 400)
+	tx := newTexture(t, d, fourcc.ARGB2101010, 1, 1, [][4]byte{px})
+	tg := tenBitTarget(t, d, fourcc.ARGB2101010, 1, 1)
+	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
+		p.Clear(render.Color(0))
+		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 0.25, Mask{})
+	})
+	if got, want := [4]byte(targetBytes(t, tg)), pack1010102(1, 255, 1, 100); got != want {
+		t.Errorf("a quarter of %#x is %#x, want %#x", binary.LittleEndian.Uint32(px[:]), binary.LittleEndian.Uint32(got[:]), binary.LittleEndian.Uint32(want[:]))
+	}
+}
+
 func TestTenBitImportedTexture(t *testing.T) {
 	d := exportingDevice(t)
 	linearOrSkip(t, d, d.TextureModifiers, fourcc.ABGR2101010)

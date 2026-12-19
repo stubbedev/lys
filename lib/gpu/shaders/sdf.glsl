@@ -24,3 +24,22 @@ float edgeCoverage(float d) {
     precise float c = clamp(0.5 - d, 0.0, 1.0);
     return c;
 }
+
+// cov255 is render.CoverageByte: coverage quantized to 0..255, rounding
+// half up, the product rounded before the half is added.
+uint cov255(float cov) {
+    precise float q = cov * 255.0;
+    precise float r = q + 0.5;
+    return uint(floor(r));
+}
+
+// coverageScale is unorm.Mul of each byte of c by cov.
+uvec4 coverageScale(uvec4 c, uint cov) {
+    return (c * cov + 127u) / 255u;
+}
+
+// unormBytes is c in 0..255, rounded to nearest, as an 8-bit target
+// stores it.
+uvec4 unormBytes(vec4 c) {
+    return uvec4(floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5));
+}

@@ -45,6 +45,11 @@ func TestParityWithTheSoftwareRenderer(t *testing.T) {
 	rendertest.Parity(t, r, target(t, r, rendertest.Size))
 }
 
+func TestEdgesOverNothingHoldTheSoftwareRenderersBytes(t *testing.T) {
+	r := testenv.Vulkan(t)
+	rendertest.EdgesOverNothing(t, r, target(t, r, rendertest.Size))
+}
+
 func TestGPUWaitsCountTheDevicesWaitsAndNothingElse(t *testing.T) {
 	r := testenv.Vulkan(t)
 	rendertest.GPUWaitsCountOnlyWaits(t, r, target(t, r, rendertest.Size))
@@ -327,6 +332,11 @@ func hardware(t testing.TB) (*vulkan.Renderer, string) {
 func TestParityOnHardware(t *testing.T) {
 	r, _ := hardware(t)
 	rendertest.Parity(t, r, target(t, r, rendertest.Size))
+}
+
+func TestEdgesOverNothingHoldTheSoftwareRenderersBytesOnHardware(t *testing.T) {
+	r, _ := hardware(t)
+	rendertest.EdgesOverNothing(t, r, target(t, r, rendertest.Size))
 }
 
 func TestDMABUFTexturesOnHardware(t *testing.T) {

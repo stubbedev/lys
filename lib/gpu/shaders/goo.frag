@@ -5,5 +5,5 @@
 layout(location = 0) out vec4 color;
 
 void main() {
-    color = draw.extra[0] * gooCoverage(gl_FragCoord.xy, draw.keep, draw.merge, draw.radii.xyz);
+    color = byteCovered(draw.extra[0], gooCoverage(gl_FragCoord.xy, draw.keep, draw.merge, draw.radii.xyz));
 }
