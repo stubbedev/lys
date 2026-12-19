@@ -647,7 +647,9 @@ func (e *Encoder) collect(i int) (Packet, error) {
 // convert submits the NV12 conversion of src into slot's planes, and
 // what the backend does with them on the graphics queue, and hands src
 // back to its writer: behind the conversion's fence, or the conversion
-// finished.
+// finished. The submissions before it that have finished hand their
+// semaphores and fences back first, for it to take rather than make
+// new ones: nothing else reaps them in a loop that only encodes.
 func (e *Encoder) convert(src *Buffer, origin image.Point, slot int) error {
 	view, err := src.view()
 	if err != nil {
@@ -660,6 +662,7 @@ func (e *Encoder) convert(src *Buffer, origin image.Point, slot int) error {
 		}
 		e.strayConversion = false
 	}
+	d.reapFinished()
 	c.images = [2]vk.DescriptorImageInfo{
 		{Sampler: d.sampler, ImageView: view, ImageLayout: vk.ImageLayoutGeneral},
 		{Sampler: e.linear, ImageView: view, ImageLayout: vk.ImageLayoutGeneral},
