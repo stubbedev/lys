@@ -10,6 +10,7 @@ dropdown-mail-no-unread = Nessuna email non letta
 dropdown-mail-peek-error = Impossibile leggere le nuove email
 mail-mark-read = Segna come letto
 mail-archive = Archivia
+mail-open = Apri in Posta
 dropdown-mail-mark-read-failed = Impossibile segnare il messaggio come letto
 dropdown-mail-archive-failed = Impossibile archiviare il messaggio
 dropdown-mail-open-failed = Impossibile aprire il messaggio

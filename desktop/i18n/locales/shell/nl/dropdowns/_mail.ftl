@@ -8,6 +8,7 @@ dropdown-mail-no-unread = Geen ongelezen e-mail
 dropdown-mail-peek-error = Nieuwe e-mail kon niet worden gelezen
 mail-mark-read = Markeren als gelezen
 mail-archive = Archiveren
+mail-open = Openen in Mail
 dropdown-mail-mark-read-failed = Het bericht kon niet als gelezen worden gemarkeerd
 dropdown-mail-archive-failed = Het bericht kon niet worden gearchiveerd
 dropdown-mail-open-failed = Het bericht kon niet worden geopend

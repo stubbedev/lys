@@ -534,18 +534,11 @@ func TestMailAccordionFollowsAccountsChanged(t *testing.T) {
 }
 
 func TestMailMessageShowsInQuickLookAmongItsAccountsPeek(t *testing.T) {
-	ctx, _ := mailContext(t, peekedMail)
-	looked := make(chan string, 1)
-	ctx.MailLook = func(messages []quicklook.Message, at int) {
-		ids := make([]int64, len(messages))
-		for i, m := range messages {
-			ids[i] = m.ID
-		}
-		looked <- fmt.Sprintf("%v at %d", ids, at)
-	}
+	ctx, backend := mailContext(t, peekedMail)
+	lookInto(&ctx, backend.acted)
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	pressMail(ctx, messageRows(sectionNamed(t, v, "Work"))[1], "mail-look")
-	if got := waittest.For(t, looked, "the Quick Look"); got != "[1 2 3] at 1" {
+	if got := waittest.For(t, backend.acted, "the Quick Look"); got != "look [1 2 3] at 1" {
 		t.Errorf("Quick Look showed %s, want the peek at its second message", got)
 	}
 }
@@ -555,5 +548,148 @@ func TestWithoutQuickLookAMailMessageOffersNone(t *testing.T) {
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	if got := onLoopOf(ctx, func() int { return len(treetest.WithClass(messageRows(sectionNamed(t, v, "Work"))[0], "mail-look")) }); got != 0 {
 		t.Errorf("%d Quick Look buttons without Quick Look", got)
+	}
+}
+
+// messageMenus are the context menus of the rows of section it, in the
+// rows' order.
+func messageMenus(it *widget.AccordionItem) []*widget.ContextMenu {
+	return treetest.All[*widget.ContextMenu](it)
+}
+
+// menuHost records the menus a tree opens.
+type menuHost struct {
+	focusHost
+	opened [][]widget.MenuItem
+}
+
+func (h *menuHost) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
+	h.opened = append(h.opened, items)
+}
+
+// routedMessage lays the message menu wraps out alone, hosted by host,
+// for a Router over it: the real input path.
+func routedMessage(menu *widget.ContextMenu, host widget.SurfaceHost) *widget.Router {
+	widget.SetSurfaceHost(menu, host)
+	size := widget.SizeWithin(menu, widget.Size{W: 400, H: 400})
+	menu.Arrange(render.Rect{W: size.W, H: size.H})
+	return &widget.Router{Root: menu}
+}
+
+func clickCenter(router *widget.Router, w widget.Boundser, button uint32) {
+	b := w.Bounds()
+	p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	router.Move(p)
+	router.Press(button, p, 0, widget.NoInputTime)
+	router.Release(button, p, widget.NoInputTime)
+}
+
+func entryLabels(items []widget.MenuItem) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.Label
+	}
+	return out
+}
+
+// lookInto gives ctx a MailLook that says on looked what it was asked
+// to show: "look", the messages' ids and the one at.
+func lookInto(ctx *ModuleContext, looked chan<- string) {
+	ctx.MailLook = func(messages []quicklook.Message, at int) {
+		ids := make([]int64, len(messages))
+		for i, m := range messages {
+			ids[i] = m.ID
+		}
+		looked <- fmt.Sprintf("look %v at %d", ids, at)
+	}
+}
+
+func TestMailMessageActionsClickedRunThemselvesNotTheOpen(t *testing.T) {
+	for _, tc := range []struct{ class, want string }{
+		{"mail-look", "look [1 2 3] at 1"},
+		{"mail-mark-read", "read [2]"},
+		{"mail-archive", "archive [2]"},
+	} {
+		t.Run(tc.class, func(t *testing.T) {
+			ctx, backend := mailContext(t, peekedMail)
+			lookInto(&ctx, backend.acted)
+			v := openView(t, ctx, mailDropdown).(*mailView)
+			doOnLoopOf(ctx, func() {
+				menu := messageMenus(sectionNamed(t, v, "Work"))[1]
+				clickCenter(routedMessage(menu, &menuHost{}), treetest.WithClass(menu, tc.class)[0].(*widget.Button), widget.BTNLeft)
+			})
+			if got := waittest.For(t, backend.acted, "the click's action"); got != tc.want {
+				t.Errorf("clicking %s did %q, want %q", tc.class, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMailMessageContextMenuOffersTheRowsActions(t *testing.T) {
+	open, look, markRead, archive := i18n.T("mail-open"), i18n.T("mail-notification-look"), i18n.T("mail-mark-read"), i18n.T("mail-archive")
+	for name, tc := range map[string]struct {
+		quickLook bool
+		want      []string
+	}{
+		"with Quick Look":    {true, []string{open, look, markRead, archive}},
+		"without Quick Look": {false, []string{open, markRead, archive}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, backend := mailContext(t, peekedMail)
+			if tc.quickLook {
+				lookInto(&ctx, backend.acted)
+			}
+			v := openView(t, ctx, mailDropdown).(*mailView)
+			host := &menuHost{}
+			doOnLoopOf(ctx, func() {
+				menu := messageMenus(sectionNamed(t, v, "Work"))[1]
+				router := routedMessage(menu, host)
+				row := messageRows(sectionNamed(t, v, "Work"))[1]
+				clickCenter(router, row, widget.BTNRight)
+				if err := router.SetFocus(row); err != nil {
+					t.Fatal(err)
+				}
+				router.KeyAction(widget.KeyContextMenu, 0)
+			})
+			if len(host.opened) != 2 {
+				t.Fatalf("a right click and the Menu key opened %d menus, want 2", len(host.opened))
+			}
+			for _, items := range host.opened {
+				if got := entryLabels(items); !slices.Equal(got, tc.want) {
+					t.Errorf("the menu offers %q, want %q", got, tc.want)
+				}
+			}
+			select {
+			case got := <-backend.acted:
+				t.Errorf("opening the menu asked %q of the service", got)
+			default:
+			}
+		})
+	}
+}
+
+func TestMailMessageContextMenuEntriesRunTheRowsActions(t *testing.T) {
+	for _, tc := range []struct{ entry, want string }{
+		{"mail-open", `open 2 ""`},
+		{"mail-notification-look", "look [1 2 3] at 1"},
+		{"mail-mark-read", "read [2]"},
+		{"mail-archive", "archive [2]"},
+	} {
+		t.Run(tc.entry, func(t *testing.T) {
+			ctx, backend := mailContext(t, peekedMail)
+			lookInto(&ctx, backend.acted)
+			v := openView(t, ctx, mailDropdown).(*mailView)
+			doOnLoopOf(ctx, func() {
+				items := messageMenus(sectionNamed(t, v, "Work"))[1].Items()
+				i := slices.IndexFunc(items, func(it widget.MenuItem) bool { return it.Label == i18n.T(tc.entry) })
+				if i < 0 {
+					t.Fatalf("no %q among %q", i18n.T(tc.entry), entryLabels(items))
+				}
+				items[i].Run()()
+			})
+			if got := waittest.For(t, backend.acted, "the entry's action"); got != tc.want {
+				t.Errorf("choosing %s did %q, want %q", tc.entry, got, tc.want)
+			}
+		})
 	}
 }

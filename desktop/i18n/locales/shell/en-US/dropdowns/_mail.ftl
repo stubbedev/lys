@@ -10,6 +10,7 @@ dropdown-mail-no-unread = No unread mail
 dropdown-mail-peek-error = New mail could not be read
 mail-mark-read = Mark as read
 mail-archive = Archive
+mail-open = Open in Mail
 dropdown-mail-mark-read-failed = The message could not be marked as read
 dropdown-mail-archive-failed = The message could not be archived
 dropdown-mail-open-failed = The message could not be opened

@@ -283,8 +283,9 @@ func (v *mailView) looker(peek []mailapi.Summary, at int) func() {
 // messageRow is a peeked message: its sender and time over its subject
 // and a line of its text, then a line of labelled actions under the
 // text, Quick Look (look, nil for none), mark read and archive; it
-// opens the message in lys-mail-client.
-func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
+// opens the message in lys-mail-client, and its context menu offers
+// that and its actions.
+func (v *mailView) messageRow(m mailapi.Summary, look func()) widget.Widget {
 	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -298,44 +299,69 @@ func (v *mailView) messageRow(m mailapi.Summary, look func()) *widget.Item {
 		snippet.SetEllipsize(widget.EllipsizeEnd)
 		row.AddDetail(snippet)
 	}
-	var markRead, archive *widget.Button
+	open := widget.NewAction("mail-open", func() { v.openMessage(m.ID) })
+	row.SetOnActivate(open.Activate)
+	menu := []widget.MenuItem{widget.ActionItem(i18n.T("mail-open"), open)}
+	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	actions.AddClass("mail-message-actions")
+	for _, c := range v.messageCommands(m.ID, look) {
+		actions.Append(v.messageButton(c), false)
+		menu = append(menu, widget.ActionItem(c.label, c.action))
+	}
+	row.AddBelow(actions)
+	return widget.NewContextMenu(v.font, row, menu...)
+}
+
+// messageCommand is one of a message row's actions: a button under its
+// text, styled as class, and an entry of its context menu, both running
+// action, named class.
+type messageCommand struct {
+	icon, label, class string
+	action             *widget.Action
+}
+
+func newMessageCommand(icon, label, class string, run func()) messageCommand {
+	return messageCommand{icon: icon, label: label, class: class, action: widget.NewAction(class, run)}
+}
+
+// messageCommands are message id's actions: Quick Look (look, nil for
+// none), mark read and archive, the last two disabled while either
+// runs.
+func (v *mailView) messageCommands(id int64, look func()) []messageCommand {
+	var markRead, archive messageCommand
 	act := func(do func(context.Context, int64) error, failed string) func() {
 		return func() {
-			markRead.SetEnabled(false)
-			archive.SetEnabled(false)
-			serviceWrite(v.ctx, func(c context.Context) error { return do(c, m.ID) }, func(err error) {
-				markRead.SetEnabled(true)
-				archive.SetEnabled(true)
+			markRead.action.SetEnabled(false)
+			archive.action.SetEnabled(false)
+			serviceWrite(v.ctx, func(c context.Context) error { return do(c, id) }, func(err error) {
+				markRead.action.SetEnabled(true)
+				archive.action.SetEnabled(true)
 				if err != nil {
 					toastFailure(v.ctx.Toast, "mail", failed, err)
 					return
 				}
-				v.dismissNotice(m.ID)
+				v.dismissNotice(id)
 			})
 		}
 	}
-	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
-	actions.AddClass("mail-message-actions")
-	if look != nil {
-		actions.Append(v.messageAction(mailLookIcon, i18n.T("mail-notification-look"), func() {
-			v.dismissNotice(m.ID)
-			look()
-		}, "mail-look"), false)
+	markRead = newMessageCommand(mailMarkReadIcon, i18n.T("mail-mark-read"), "mail-mark-read", act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")))
+	archive = newMessageCommand(mailArchiveIcon, i18n.T("mail-archive"), "mail-archive", act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")))
+	if look == nil {
+		return []messageCommand{markRead, archive}
 	}
-	markRead = v.messageAction(mailMarkReadIcon, i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
-	archive = v.messageAction(mailArchiveIcon, i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
-	actions.Append(markRead, false)
-	actions.Append(archive, false)
-	row.AddBelow(actions)
-	row.SetOnActivate(func() { v.openMessage(m.ID) })
-	return row
+	return []messageCommand{newMessageCommand(mailLookIcon, i18n.T("mail-notification-look"), "mail-look", func() {
+		v.dismissNotice(id)
+		look()
+	}), markRead, archive}
 }
 
-// messageAction is one of a message row's actions: a small outlined
-// button showing its icon and its label.
-func (v *mailView) messageAction(icon, label string, onClick func(), class string) *widget.Button {
-	face := widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, icon, label)
-	return dropdownButton(face, onClick, class, css.Outline, css.Small)
+// messageButton is c's button under a message row's text: a small
+// outlined button showing its icon and its label.
+func (v *mailView) messageButton(c messageCommand) *widget.Button {
+	face := widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, c.icon, c.label)
+	b := dropdownButton(face, nil, c.class, css.Outline, css.Small)
+	b.BindAction(c.action)
+	return b
 }
 
 // openMessage shows message id in lys-mail-client, raised with a token minted
