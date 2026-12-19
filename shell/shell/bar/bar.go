@@ -209,11 +209,6 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	defer followMotion(application, cfg, svc)()
 	application.Hold()
 	defer logOutputWait(sess)()
-	// Programmatic copies (the screenshot host) and the ctrl+c/v keys
-	// share one clipboard.
-	if application.Clipboard() == nil {
-		application.SetClipboard(app.NewClipboard(sess))
-	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("bar: %w", err)

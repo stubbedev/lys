@@ -213,7 +213,7 @@ func (hs *harness) Close() { hs.closed = true }
 
 func (hs *harness) HeldMods() app.Mods { return hs.mods }
 
-func (hs *harness) Clipboard() (Clipboard, error) { return hs.clip, nil }
+func (hs *harness) Clipboard() Clipboard { return hs.clip }
 
 func (hs *harness) SetSelection(paths []string) { hs.claimed = slices.Clone(paths) }
 

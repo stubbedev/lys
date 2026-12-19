@@ -49,9 +49,7 @@ func newSelectionPeer(t *testing.T) (*selectionPeer, *app.Application, *app.Clip
 	if p.device.Load() == 0 {
 		t.Fatal("the session never asked for a data device")
 	}
-	clip := app.NewClipboard(a.Session())
-	a.SetClipboard(clip)
-	return p, a, clip
+	return p, a, a.Clipboard()
 }
 
 func (p *selectionPeer) request(iface string, _, opcode uint32, body []byte) {

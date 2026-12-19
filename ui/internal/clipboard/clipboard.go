@@ -27,7 +27,7 @@ import (
 // format we can read.
 var ErrUnavailable = errors.New("clipboard: no selection available")
 
-var errNoScheduler = errors.New("clipboard: reads deliver on an event loop (Application.SetClipboard)")
+var errNoScheduler = errors.New("clipboard: reads deliver on an event loop (an Application's clipboard)")
 
 // Clipboard tracks the seat's selections and claims them on behalf of
 // the app. Create one after connecting; call it on the event loop
@@ -353,7 +353,7 @@ func (c *Clipboard) Write(content transfer.Content) error {
 // SetScheduler installs how the clipboard reaches its event loop: after
 // runs fn on the loop goroutine once d passed, and invoke runs fn there
 // as soon as it can, from any goroutine. An Application installs its own
-// (Application.SetClipboard); reads and WriteExpiring need one.
+// on its clipboard; reads and WriteExpiring need one.
 func (c *Clipboard) SetScheduler(after func(d time.Duration, fn func()), invoke func(fn func())) {
 	c.after, c.invoke = after, invoke
 }
@@ -365,7 +365,7 @@ func (c *Clipboard) SetScheduler(after func(d time.Duration, fn func()), invoke 
 // replaced claim is left alone, so a later, unrelated copy survives.
 func (c *Clipboard) WriteExpiring(content transfer.Content, ttl time.Duration) error {
 	if c.after == nil {
-		return errors.New("clipboard: WriteExpiring needs a scheduler (Application.SetClipboard)")
+		return errors.New("clipboard: WriteExpiring needs a scheduler (an Application's clipboard)")
 	}
 	source, err := c.claim(content)
 	if err != nil {

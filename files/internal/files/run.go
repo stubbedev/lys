@@ -410,12 +410,7 @@ func (h *host) Close() { h.win.Close() }
 
 func (h *host) HeldMods() app.Mods { return h.app.HeldMods() }
 
-func (h *host) Clipboard() (Clipboard, error) {
-	if c := h.app.Clipboard(); c != nil {
-		return c, nil
-	}
-	return nil, app.ErrClipboardUnavailable
-}
+func (h *host) Clipboard() Clipboard { return h.app.Clipboard() }
 
 // SetSelection claims the seat's primary selection with the local files
 // at paths as a uri list, releasing the previous claim.

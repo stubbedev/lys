@@ -202,26 +202,10 @@ func openSettingsWindow(application *app.Application, outputs func() []*app.Outp
 	k.overlays = func(output string, content widget.Widget, at overlayPlacement) (func(), error) {
 		return outputOverlays{app: application, outputs: outputs(), theme: theme}.open(output, content, at)
 	}
-	clip := func() (*app.Clipboard, error) {
-		if c := application.Clipboard(); c != nil {
-			return c, nil
-		}
-		return nil, app.ErrClipboardUnavailable
-	}
 	k.copySecret = func(text string) error {
-		c, err := clip()
-		if err != nil {
-			return err
-		}
-		return c.WriteExpiring(clipboard.SecretContent(text), copiedSecretLife)
+		return application.Clipboard().WriteExpiring(clipboard.SecretContent(text), copiedSecretLife)
 	}
-	k.copyText = func(text string) error {
-		c, err := clip()
-		if err != nil {
-			return err
-		}
-		return c.WriteText(text)
-	}
+	k.copyText = func(text string) error { return application.Clipboard().WriteText(text) }
 	w.onResetAll = func() { confirmResetAll(application, win, k) }
 	stop = k.store.svc.Subscribe(func(_, next *config.Config) {
 		theme.Precompile(next)

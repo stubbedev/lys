@@ -132,11 +132,7 @@ func (h *host) Toast(text string, undo func()) {
 }
 
 func (h *host) Copy(content transfer.Content) error {
-	clip := h.app.Clipboard()
-	if clip == nil {
-		return app.ErrClipboardUnavailable
-	}
-	return clip.Write(content)
+	return h.app.Clipboard().Write(content)
 }
 
 func (h *host) SetFullscreen(on bool) {

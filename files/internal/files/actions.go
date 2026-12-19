@@ -183,17 +183,6 @@ func (f *Files) sharedType(sel []filebrowser.Entry) string {
 	return shared
 }
 
-// clipboard is the seat's clipboard; without one it says so.
-func (f *Files) clipboard() (Clipboard, bool) {
-	c, err := f.cfg.Host.Clipboard()
-	if err != nil {
-		log.Printf("files: clipboard: %v", err)
-		f.cfg.Host.Toast(locale.T().Get("files-clipboard-failed"), nil)
-		return nil, false
-	}
-	return c, true
-}
-
 // clip puts the files selected in t on the clipboard, cut to move where
 // they are pasted, or copied.
 func (f *Files) clip(t *tab, action transfer.Action) {
@@ -208,11 +197,7 @@ func (f *Files) clip(t *tab, action transfer.Action) {
 func (f *Files) copyPaths(paths []string) { f.write(transfer.Text(strings.Join(paths, "\n"))) }
 
 func (f *Files) write(content transfer.Content) {
-	c, ok := f.clipboard()
-	if !ok {
-		return
-	}
-	if err := c.Write(content); err != nil {
+	if err := f.cfg.Host.Clipboard().Write(content); err != nil {
 		log.Printf("files: write the clipboard: %v", err)
 		f.cfg.Host.Toast(locale.T().Get("files-clipboard-failed"), nil)
 	}
@@ -266,12 +251,8 @@ func (f *Files) paste(t *tab) {
 	if t.virtual() {
 		return
 	}
-	c, ok := f.clipboard()
-	if !ok {
-		return
-	}
 	dir := t.b.Dir()
-	c.Read(pasteMimes, func(data []byte, mime string, err error) {
+	f.cfg.Host.Clipboard().Read(pasteMimes, func(data []byte, mime string, err error) {
 		f.cfg.Host.Invoke(func() {
 			if err == nil {
 				var got clipped

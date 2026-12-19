@@ -104,7 +104,6 @@ func Run(mode Mode, uri string) error {
 	}
 	defer started.Close()
 	application, theme, typeface := started.App, started.Theme, started.Face
-	application.SetClipboard(app.NewClipboard(application.Session()))
 	stop := theme.Follow(svc.Subscribe, application.Invoke)
 	defer stop()
 	conn, err := dbusx.DialSession(context.Background(), busTimeout)
@@ -452,11 +451,7 @@ func (h *host) ChooseFiles(title string, chose func(paths []string)) {
 func (h *host) CloseWindow() { h.win.Close() }
 
 func (h *host) Copy(content transfer.Content) error {
-	clip := h.app.Clipboard()
-	if clip == nil {
-		return app.ErrClipboardUnavailable
-	}
-	return clip.Write(content)
+	return h.app.Clipboard().Write(content)
 }
 
 func (h *host) Popover(anchor widget.Boundser, content widget.Widget, closed func()) (func(), error) {

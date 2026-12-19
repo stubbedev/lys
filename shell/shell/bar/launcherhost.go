@@ -111,10 +111,8 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 			return 0
 		},
 		Copy: func(text string) {
-			if c := application.Clipboard(); c != nil {
-				if err := c.WriteText(text); err != nil {
-					log.Printf("launcher: copy: %v", err)
-				}
+			if err := application.Clipboard().WriteText(text); err != nil {
+				log.Printf("launcher: copy: %v", err)
 			}
 		},
 		Type:          typetext.Type,

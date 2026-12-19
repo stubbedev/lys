@@ -181,9 +181,6 @@ func newBitwardenHost(life context.Context, application *app.Application, curren
 	}
 	h.copy = func(content transfer.Content, ttl time.Duration) error {
 		clip := application.Clipboard()
-		if clip == nil {
-			return app.ErrClipboardUnavailable
-		}
 		if ttl == 0 {
 			return clip.Write(content)
 		}

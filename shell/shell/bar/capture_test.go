@@ -79,7 +79,6 @@ func TestHeadlessScreenshotOverDBusLandsOnTheClipboardWithoutInput(t *testing.T)
 	}
 	t.Cleanup(sess.Close)
 	application := app.NewApplication(sess)
-	application.SetClipboard(app.NewClipboard(sess))
 	history, err := clipboard.DefaultHistory(historybudget.DefaultBudget(), historybudget.DefaultPinnedBudget())
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +175,6 @@ func TestHeadlessScreenshotCopyFailureReachesTheNotification(t *testing.T) {
 	}
 	t.Cleanup(sess.Close)
 	application := app.NewApplication(sess)
-	application.SetClipboard(app.NewClipboard(sess))
 	cfg := config.Defaults()
 	cfg.Screenshot.OutputDirectory = t.TempDir()
 	ctx := styledContext(t, cfg)

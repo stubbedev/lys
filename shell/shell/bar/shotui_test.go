@@ -35,7 +35,6 @@ func TestEditorSaveWritesAndCopiesWithoutStallingTheLoop(t *testing.T) {
 	}
 	var clip *clipboard.Clipboard
 	if err := apptest.On(a, func() error {
-		a.SetClipboard(app.NewClipboard(a.Session()))
 		var err error
 		clip, err = clipboard.Start(a, history, clipboard.Stores{})
 		return err

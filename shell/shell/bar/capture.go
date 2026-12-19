@@ -223,11 +223,7 @@ func putOnClipboard(application *app.Application, clip *clipboard.Clipboard, con
 	if clip != nil {
 		return clip.Put(content)
 	}
-	device := application.Clipboard()
-	if device == nil {
-		return nil, app.ErrClipboardUnavailable
-	}
-	return nil, device.Write(content)
+	return nil, application.Clipboard().Write(content)
 }
 
 // readFailure is what a toast says of a screen reading that failed.

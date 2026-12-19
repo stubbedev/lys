@@ -109,7 +109,6 @@ func run() error {
 	}
 	application := app.NewApplication(sess)
 	defer application.Close()
-	application.SetClipboard(app.NewClipboard(sess))
 	if _, _, err := component.Layer(application, app.LayerConfig{
 		Output:        outputs[0],
 		Layer:         app.LayerTop,

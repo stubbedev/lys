@@ -46,7 +46,7 @@ type Host interface {
 	// HeldMods are the modifiers held on the window's seat.
 	HeldMods() app.Mods
 	// Clipboard is the seat's clipboard.
-	Clipboard() (Clipboard, error)
+	Clipboard() Clipboard
 	// SetSelection claims the seat's primary selection as the local
 	// files at paths, or lets go of it when there are none.
 	SetSelection(paths []string)

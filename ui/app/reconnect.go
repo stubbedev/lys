@@ -156,9 +156,7 @@ func (a *Application) adoptSession(sess *wlsession.Session) {
 	a.ime = newIMEController(sess)
 	a.rep = newKeyRepeater(a.anim.Now, sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync)
 	a.frameClock = animclock.FrameClock{}
-	if a.clip != nil {
-		a.clip.Reset(sess)
-	}
+	a.clip.Reset(sess)
 	a.dataControl = nil
 	a.sessionLock = nil
 	a.eyedropChecked = false

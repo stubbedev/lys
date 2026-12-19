@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -92,6 +93,33 @@ type menuRecordingHost struct {
 
 func (h *menuRecordingHost) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
 	h.menus = append(h.menus, items)
+}
+
+// An application offers Copy and Cut in an entry's text menu while
+// text is selected, with no clipboard set up by the app, and neither
+// while none is; with nothing on the clipboard Paste stays disabled.
+func TestAnApplicationsTextMenuCopiesWithoutSetup(t *testing.T) {
+	a := NewTestApplication(t, wlsession.Unconnected())
+	host := &menuRecordingHost{surfaceHost: surfaceHost{a: a}}
+	e := widget.NewEntry(widget.TextFace{Font: testFace(t), Px: 14}, 0)
+	widget.SetSurfaceHost(e, host)
+	e.SetText("hello")
+	open := func() map[string]widget.MenuItem {
+		t.Helper()
+		e.OpenContextMenu(widget.Point{X: 2, Y: 2})
+		rows := map[string]widget.MenuItem{}
+		for _, it := range host.menus[len(host.menus)-1] {
+			rows[it.Label] = it
+		}
+		return rows
+	}
+	if rows := open(); rows["Copy"].Enabled() || rows["Cut"].Enabled() {
+		t.Errorf("with nothing selected: copy %v, cut %v", rows["Copy"].Enabled(), rows["Cut"].Enabled())
+	}
+	e.SelectAll()
+	if rows := open(); !rows["Copy"].Enabled() || !rows["Cut"].Enabled() || rows["Paste"].Enabled() {
+		t.Errorf("with text selected: copy %v, cut %v, paste %v", rows["Copy"].Enabled(), rows["Cut"].Enabled(), rows["Paste"].Enabled())
+	}
 }
 
 func TestTextMenuReachesTheApplicationClipboard(t *testing.T) {

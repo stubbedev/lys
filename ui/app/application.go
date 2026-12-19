@@ -99,12 +99,11 @@ type Application struct {
 	noAnim     bool
 	ownReduced bool
 	surfaces   surfx.Profile
-	// clip enables ctrl+c/x/v via routeKey; primary carries the
+	// clip is the seat's clipboard: ctrl+c/x/v via routeKey and the
+	// text menu reach it through editClip, and primary carries the
 	// primary-selection behavior (middle-click paste, copy-on-select).
-	// SetClipboard fills both from one clipboard.
 	clip     *clipboard.Clipboard
 	editClip *editClipboard
-	stopClip func()
 	primary  *primarySelection
 	// dnd drives drag-and-drop for every window on this application;
 	// inert when the compositor lacks a data device.
@@ -283,6 +282,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a.launchState = launcher{openURI: a.portalOpenURI}
 	a.dnd = dragdrop.New(sess, a.Invoke)
 	a.OnStop(func() { a.dnd.Stop() })
+	a.installClipboard(sess)
 	a.widgetHooks = append(a.bindLoopHooks(),
 		// Stylesheet files hot-reload through an inotify watch on the loop:
 		// the widget package cannot reach it, so the app lends it one, and
@@ -365,36 +365,29 @@ func (a *Application) bindLoopHooks() []func() {
 	}
 }
 
-// Clipboard returns the clipboard SetClipboard installed, nil before.
-// Its methods touch the Wayland connection: call them on the loop
-// goroutine (inside Invoke from elsewhere).
+// Clipboard returns the seat's clipboard. Its methods touch the
+// Wayland connection: call them on the loop goroutine (inside Invoke
+// from elsewhere).
 func (a *Application) Clipboard() *Clipboard { return a.clip }
 
-// SetClipboard enables ctrl+c/x/v on every window's focused widget,
-// plus the primary-selection behavior (middle-click paste, and
-// copy-on-select once SetCopyOnSelect turns it on), and gives the
-// clipboard the application's loop: its reads deliver there, it expires
-// claims there (Clipboard.WriteExpiring), and its transfers end with it.
-func (a *Application) SetClipboard(c *clipboard.Clipboard) {
-	if a.stopClip != nil {
-		a.stopClip()
-		a.stopClip = nil
-		a.clip.Stop()
-	}
+// installClipboard wires the session's clipboard to every window's
+// ctrl+c/x/v and text menu, plus the primary-selection behavior
+// (middle-click paste, and copy-on-select once SetCopyOnSelect turns it
+// on), and gives it the application's loop: its reads deliver there, it
+// expires claims there (Clipboard.WriteExpiring), and its transfers end
+// with it.
+func (a *Application) installClipboard(sess *wlsession.Session) {
+	c := clipboard.New(sess)
 	a.clip = c
 	a.primary.src = c
-	a.editClip = nil
-	if c == nil {
-		return
-	}
 	a.editClip = &editClipboard{clip: c, report: a.reportTransfer}
 	c.SetScheduler(func(d time.Duration, fn func()) { time.AfterFunc(d, func() { a.Invoke(fn) }) }, a.Invoke)
-	a.stopClip = a.OnStop(c.Stop)
+	a.OnStop(c.Stop)
 }
 
 // SetCopyOnSelect turns X11-style copy-on-select on or off; a finished
 // selection claims the primary selection, so a middle click pastes it.
-// Default off. Needs a configured clipboard.
+// Default off.
 func (a *Application) SetCopyOnSelect(on bool) { a.primary.copyOnSelect = on }
 
 // SetTooltipFace sets the face hover tooltips render with; nil is the
