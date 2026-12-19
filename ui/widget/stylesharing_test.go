@@ -26,26 +26,31 @@ const sharingCSS = `
 .size { font-size: 0.9em; }
 `
 
-// sharingRows is a column of n rows alike: a box of a name, a size and
-// a badge, the way a file list or a settings page builds them.
+// sharingRows is a column of n rows alike, the way a file list or a
+// settings page builds them.
 func sharingRows(t *testing.T, n int) *Box {
 	t.Helper()
 	face := entryFace(t)
 	col := NewBox(Column, 0, 0)
 	col.AddClass("rows")
 	for i := range n {
-		row := NewBox(Row, 4, 4)
-		row.AddClass("row")
-		name := NewLabel(TextFace{Font: face, Px: 13}, fmt.Sprintf("entry %d", i), 0)
-		name.AddClass("name")
-		size := NewLabel(TextFace{Font: face, Px: 13}, "4 kB", 0)
-		size.AddClass("size")
-		row.Append(name, true)
-		row.Append(size, false)
-		row.Append(NewBadge(face, "new"), false)
-		col.Append(row, false)
+		col.Append(sharingRow(face, i), false)
 	}
 	return col
+}
+
+// sharingRow is a row of a name, a size and a badge.
+func sharingRow(face *render.Typeface, i int) *Box {
+	row := NewBox(Row, 4, 4)
+	row.AddClass("row")
+	name := NewLabel(TextFace{Font: face, Px: 13}, fmt.Sprintf("entry %d", i), 0)
+	name.AddClass("name")
+	size := NewLabel(TextFace{Font: face, Px: 13}, "4 kB", 0)
+	size.AddClass("size")
+	row.Append(name, true)
+	row.Append(size, false)
+	row.Append(NewBadge(face, "new"), false)
+	return row
 }
 
 // laidOutRows hosts rows under the sharing sheet and lays them out.
@@ -198,5 +203,120 @@ func TestSharedRowsKeepTheirOwnPseudoElements(t *testing.T) {
 		if got := PseudoContent(r, "after"); got != "row" {
 			t.Errorf("row %d ::after %q, want %q", i+1, got, "row")
 		}
+	}
+}
+
+// hoverRows hosts a column of n sharing rows inside an outer box that
+// holds the sharing sheet and css, and lays them out.
+func hoverRows(t *testing.T, css string, n int) (outer, col *Box) {
+	t.Helper()
+	col = sharingRows(t, n)
+	outer = NewBox(Column, 0, 0)
+	outer.Append(col, false)
+	attachSheet(t, outer, NewStylesheet(sharingCSS+css, StylePriorityApplication))
+	t.Cleanup(Host(outer, anim.NewClock(time.Now)))
+	relayOut(outer)
+	return outer, col
+}
+
+func relayOut(w Widget) {
+	SizeWithin(w, Size{W: 600, H: 4000})
+	w.Arrange(render.Rect{W: 600, H: 4000})
+}
+
+func TestRowsAddedUnderAHoverNoRuleReadsThereShareAsUnhovered(t *testing.T) {
+	face := entryFace(t)
+	type work struct {
+		cascades int
+		mallocs  uint64
+	}
+	added := func(hovered bool) work {
+		outer, col := hoverRows(t, `.row:hover { background: #00ff00; }`, 4)
+		if hovered {
+			setHoverChain(nil, col)
+			relayOut(outer)
+		}
+		before := CascadeCount(outer)
+		runtime.GC()
+		mallocs := testbuild.Mallocs(func() {
+			for i := range 8 {
+				col.Append(sharingRow(face, 4+i), false)
+			}
+			relayOut(outer)
+		})
+		return work{CascadeCount(outer) - before, mallocs}
+	}
+	added(true)
+	plain, under := added(false), added(true)
+	if under.cascades != plain.cascades {
+		t.Errorf("8 rows added under a hovered column ran the cascade %d times, %d unhovered: a :hover no rule reads on the column must not keep its rows from sharing", under.cascades, plain.cascades)
+	}
+	if !testbuild.AllocBudgetsHold {
+		return
+	}
+	const slack = 32
+	if under.mallocs > plain.mallocs+slack {
+		t.Errorf("8 rows added under a hovered column allocated %d times, %d unhovered (slack %d)", under.mallocs, plain.mallocs, slack)
+	}
+}
+
+func TestARuleReadingAnAncestorsStateRestylesItsSubjectAsTheStateFlips(t *testing.T) {
+	nameOf := func(w Widget) Widget {
+		if w == nil {
+			return nil
+		}
+		return w.(*Box).Children()[0]
+	}
+	hoverName := func(old, new Widget) { setHoverChain(nameOf(old), nameOf(new)) }
+	disable := func(old, new Widget) {
+		if old != nil {
+			old.(*Box).SetEnabled(true)
+		}
+		if new != nil {
+			new.(*Box).SetEnabled(false)
+		}
+	}
+	for _, c := range []struct {
+		name, css string
+		flip      func(old, new Widget)
+		onGreen   bool
+	}{
+		{"hover", `.row:hover > .name { color: #00ff00; }`, setHoverChain, true},
+		{"hover in :is()", `.row:is(:hover) > .name { color: #00ff00; }`, setHoverChain, true},
+		{"hover under :not()", `.row:not(:hover) > .name { color: #00ff00; }`, setHoverChain, false},
+		{"hover two levels up", `.rows > .row:hover .name { color: #00ff00; }`, setHoverChain, true},
+		{"hover on a scope's root", `@scope (.row:hover) { .name { color: #00ff00 !important; } }`, setHoverChain, true},
+		{"hover on a scope's limit", `@scope (.rows) to (.row:hover) { .name { color: #00ff00 !important; } }`, setHoverChain, false},
+		{":enabled", `.row:enabled > .name { color: #00ff00; }`, disable, false},
+		{"hover on the subject", `.row > .name:hover { color: #00ff00; }`, hoverName, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			outer, col := hoverRows(t, c.css, 4)
+			check := func(on Widget) {
+				t.Helper()
+				for i, r := range col.Children() {
+					name := nameOf(r)
+					green := nodeOf(name).style(name).Color == render.RGB(0, 255, 0)
+					if want := (r == on) == c.onGreen; green != want {
+						t.Errorf("row %d's name is green %v, want %v", i+1, green, want)
+					}
+				}
+			}
+			rows := col.Children()
+			check(nil)
+			c.flip(nil, rows[1])
+			check(rows[1])
+			c.flip(rows[1], rows[2])
+			check(rows[2])
+			col.Append(sharingRow(entryFace(t), 4), false)
+			relayOut(outer)
+			check(rows[2])
+			fresh := col.Children()[4]
+			c.flip(rows[2], fresh)
+			relayOut(outer)
+			check(fresh)
+			c.flip(fresh, nil)
+			check(nil)
+		})
 	}
 }

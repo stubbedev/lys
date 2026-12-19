@@ -122,7 +122,10 @@ type sensitivity struct {
 	ancestor, sibling factSet
 	// stateSubjects are, per state bit, the subjects of the selectors
 	// reading it on an ancestor: what a flip of it restyles below.
-	stateSubjects [16]style.Subjects
+	stateSubjects style.StateSubjects
+	// stateHolders are, per state bit, the nodes some selector reads it
+	// on: the bits of a node's state the style sharing keys it by.
+	stateHolders style.StateSubjects
 	// structural is style.Sensitivity's Structural, and the struct*
 	// facts its Struct* ones: which siblings a change restyles.
 	structural                            bool
@@ -350,9 +353,8 @@ func publishCascade() (missing []*style.FontFace) {
 			c.sens.media = true
 		}
 		c.sens.ancestor.add(sn.AncestorStates, sn.AncestorClasses)
-		for b := range c.sens.stateSubjects {
-			c.sens.stateSubjects[b].Union(&sn.AncestorStateSubjects[b])
-		}
+		c.sens.stateSubjects.Union(&sn.AncestorStateSubjects)
+		c.sens.stateHolders.Union(&sn.StateHolders)
 		c.sens.sibling.add(sn.SiblingStates, sn.SiblingClasses)
 		c.sens.structural = c.sens.structural || sn.Structural
 		c.sens.structEdges = c.sens.structEdges || sn.StructEdges
@@ -2872,13 +2874,7 @@ func (r subtreeReach) takes(n *node, w Widget) bool {
 	if r.subjects != nil && r.subjects.Has(n.elementOf(w), n.id, n.classes.list()) {
 		return true
 	}
-	subs := &cascadeOf().sens.stateSubjects
-	for b := range subs {
-		if r.states&(1<<b) != 0 && subs[b].Has(n.elementOf(w), n.id, n.classes.list()) {
-			return true
-		}
-	}
-	return false
+	return cascadeOf().sens.stateSubjects.Of(r.states, n.elementOf(w), n.id, n.classes.list()) != 0
 }
 
 // restyleState is invalidateState for the propagated states — the

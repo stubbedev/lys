@@ -838,6 +838,19 @@ func (s *selector) readsBeyondAncestry() bool {
 	return anyReadsBeyondAncestry(s.upper)
 }
 
+// statesRead are the state bits c's own tests read: its
+// pseudo-classes and the states :enabled and :read-write negate.
+func (c *compound) statesRead() State {
+	st := c.state
+	if c.structs&structEnabled != 0 {
+		st |= Disabled
+	}
+	if c.structs&structReadWrite != 0 {
+		st |= ReadOnly
+	}
+	return st
+}
+
 func (c *compound) readsBeyondAncestry() bool {
 	if positional(c) || len(c.has) > 0 {
 		return true

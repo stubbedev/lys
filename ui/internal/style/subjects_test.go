@@ -87,3 +87,40 @@ func TestStructBelowIsTheSubjectsOfRulesReadingAPositionAbove(t *testing.T) {
 		t.Errorf("rules reading positions on their subjects alone restyle below a moved sibling: %+v", e)
 	}
 }
+
+func TestStateHoldersAreTheNodesASelectorReadsAStateOn(t *testing.T) {
+	s := parseOne(t, `
+		.row:hover > .name { color: #ff0000; }
+		button:is(:focus) label { color: #ff0000; }
+		.pane :not(.card:checked) > .note { color: #ff0000; }
+		.field:enabled { color: #ff0000; }
+		entry:read-write + .hint { color: #ff0000; }
+		:active > .icon { color: #ff0000; }
+		@scope (.card:selected) to (.edge:focus-within) { .x { color: #ff0000; } }
+	`)
+	holders := &s.Sensitivity().StateHolders
+	for _, c := range []struct {
+		element string
+		classes []string
+		state   State
+		want    State
+	}{
+		{"box", []string{"row"}, Hover | Focus, Hover},
+		{"label", []string{"name"}, Hover, 0},
+		{"box", []string{"rows"}, Hover, 0},
+		{"button", nil, Focus | Hover, Focus},
+		{"label", nil, Focus, 0},
+		{"box", []string{"card"}, Checked, Checked},
+		{"box", []string{"pane"}, Checked, 0},
+		{"box", []string{"field"}, Disabled, Disabled},
+		{"entry", nil, ReadOnly | Disabled, ReadOnly},
+		{"box", []string{"rows"}, Active | Hover, Active},
+		{"box", []string{"card"}, Selected | Checked, Selected | Checked},
+		{"box", []string{"edge"}, FocusWithin | Selected, FocusWithin},
+		{"box", []string{"x"}, Selected | FocusWithin, 0},
+	} {
+		if got := holders.Of(c.state, c.element, "", c.classes); got != c.want {
+			t.Errorf("states %b read on %s%v: %b, want %b", c.state, c.element, c.classes, got, c.want)
+		}
+	}
+}

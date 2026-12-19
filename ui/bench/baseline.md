@@ -537,6 +537,29 @@ the state bits no selector reads on that ancestor; the cascade knows
 the bits read on some ancestor (hover is among them, `button:hover >
 image`), not on which ancestors, so that index is the next step.
 
+The cascade now indexes, per state bit, the nodes some selector tests
+it on, by the testing compound's id, class or element (a `:not()` or
+`:is()` argument without one by the compound around it; `@scope`
+bounds included), and a match class keys only the state bits some
+selector tests on a node of its facts. The hovered root, sidebar and
+stack keep their classes, so bar's fresh switch after a rest on a
+sidebar row cascades nothing anew instead of 184 widgets, 4.75k
+allocations instead of 5.3k
+(`settings.TestAFreshSwitchAfterARestOnARowStylesAsOneWithout`). The
+report at load 2.0-2.3, host GPU, first frame, total CPU:
+
+| switch | 2880x1800 at 1.5 | 1920x1080 |
+|---|---|---|
+| fresh, from osd | 3.6-6.3 ms, bar 6.2-6.3 ms | 3.5-5.5 ms |
+| quick click | 3.3-7.3 ms | 3.3-6.7 ms |
+| launcher -> wm-binds, the first in the window | 6.9-7.2 ms | 6.7 ms |
+
+Every switch the report draws fits 8.3 ms, key picks and search jumps
+under 3.0 ms. The first switch to bar in a new window, which the
+report does not draw, still misses: 10.0 ms at 2880x1800 (layout
+7.6 ms, 6.7k allocations) and 9.1 ms at 1920x1080, as its tree's match
+classes start empty.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -565,6 +588,7 @@ in `just check` through `go test`.
 | widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
 | device memory allocations of a page switch's frame after the first, a scratch layer's first aside | 0 | 0 | `gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft` |
 | a fresh switch's first frame, per page, the page shown once before: allocations | the counts in `framecost_test.go`, 1.8k-6.0k | 1.1x each | `settings.TestAFreshSwitchsFirstFrameAllocatesForItsView` |
+| a fresh switch's first frame after a rest on a sidebar row against one without: cascades, allocations | 0 more, 4.75k against 4.75k | equal, 1.05x | `settings.TestAFreshSwitchAfterARestOnARowStylesAsOneWithout` |
 | the first switch to wm-binds in a window, its glyphs never drawn: allocations | 11.2k | 1.1x | `settings.TestTheFirstSwitchToAWMPageAllocatesForItsView` |
 | wm-binds' cards a fresh switch's first frame builds past the view and the card below it | 0 | 0 | `settings.TestTheFirstFrameOfATallSectionBuildsOnlyItsView` |
 | rows a nested lazy column lays out past its scroll's view | 0 | 0 | `widget.TestANestedLazyColumnReachesTheViewFromTheScrollsTop` |

@@ -602,6 +602,45 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 	}
 }
 
+// A fresh switch's first frame after the pointer rested on a sidebar
+// row and left it styles and allocates as one with no rest before it
+// (#577): the rest leaves the window's root and sidebar :hover, which
+// no theme rule reads on them, so the page's widgets share the styles
+// their match classes kept under the unhovered ancestors.
+func TestAFreshSwitchAfterARestOnARowStylesAsOneWithout(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	type work struct {
+		cascades int
+		allocs   uint64
+	}
+	fresh := func(rest bool) work {
+		win.navigate(barPageID)
+		settle(t, d)
+		win.navigate("launcher")
+		settle(t, d)
+		if rest {
+			restOn(t, d, win, "osd")
+			d.input(func() { pointAway(d.pointer, win) })
+			settle(t, d)
+		}
+		win.drop(barPageID)
+		d.input(func() { win.navigate(barPageID) })
+		f := d.frame(t)
+		return work{widget.CascadeCount(win.page), f.Allocs}
+	}
+	plain := fresh(false)
+	rested := fresh(true)
+	if rested.cascades > plain.cascades {
+		t.Errorf("the first frame of a fresh switch to %s ran the cascade %d times after a rest on a sidebar row, %d without one", barPageID, rested.cascades, plain.cascades)
+	}
+	if !testbuild.AllocBudgetsHold {
+		return
+	}
+	if limit := plain.allocs + plain.allocs/20; rested.allocs > limit {
+		t.Errorf("the first frame of a fresh switch to %s allocated %d times after a rest on a sidebar row, %d without one, limit %d", barPageID, rested.allocs, plain.allocs, limit)
+	}
+}
+
 // The first switch to a lys-wm page in a window allocates for its view
 // as a later one does: the window normalised lys-wm's defaults as its
 // config opened, off the loop, not in the first frame whose rows compare

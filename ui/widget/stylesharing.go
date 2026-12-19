@@ -35,7 +35,9 @@ type sharedInputs struct {
 	vars    uint64
 }
 
-// matchKey is a matchClass's identity.
+// matchKey is a matchClass's identity. Its state is the node's state
+// bits some selector reads on a node of its facts: a bit none reads
+// there changes neither its match nor its descendants'.
 type matchKey struct {
 	parent *matchClass
 	// root is the style root itself, which the environment and :root
@@ -97,7 +99,7 @@ func (t *treeState) matchClassOf(c *cascade, n, pn *node, parent *matchClass, wo
 	}
 	k := matchKey{
 		element: tgt.Element, id: tgt.ID, role: tgt.Role, classes: n.classes,
-		state: tgt.State, hasText: tgt.HasText, inline: tgt.Inline, inlinePrio: tgt.InlinePriority,
+		state: c.sens.stateHolders.Of(tgt.State, tgt.Element, tgt.ID, tgt.Classes), hasText: tgt.HasText, inline: tgt.Inline, inlinePrio: tgt.InlinePriority,
 		reval: rv,
 	}
 	if pn != nil {
