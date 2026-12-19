@@ -155,3 +155,53 @@ func TestARowMenuAnsweredAfterAReloadOpensNothing(t *testing.T) {
 		t.Errorf("a menu asked of an earlier list opened %q", menutest.Labels(items))
 	}
 }
+
+func TestARowChosenFromItsMenuFiresTheAcceptHookExactlyAsItsKeyDoes(t *testing.T) {
+	accepted := "acc"
+	for _, tc := range []struct {
+		entry, key string
+		accepts    bool
+	}{
+		{"launcher-action-paste", "Return", true},
+		{"launcher-action-copy", "Shift+Return", true},
+		{"launcher-action-forget", "Alt+1", false},
+		{"launcher-action-pin", "Alt+3", false},
+	} {
+		t.Run(tc.entry, func(t *testing.T) {
+			session := func() (*harness, string) {
+				h, _, _, _ := clipboardSessionWith(t, launcheripc.SessionOptions{OnEntryAccepted: &accepted})
+				h.pointAt(0)
+				h.key("Down")
+				return h, h.s.model.textAt(h.s.sel)
+			}
+			keyed, row := session()
+			keyed.key(tc.key)
+			chosen, _ := session()
+			items, _ := chosen.menuKey("Menu")
+			menutest.Choose(t, items, i18n.T(tc.entry))
+			var want []string
+			if tc.accepts {
+				want = []string{accepted + ":" + row}
+			}
+			if !slices.Equal(keyed.hooks, want) {
+				t.Errorf("%s fired %q, want %q", tc.key, keyed.hooks, want)
+			}
+			if !slices.Equal(chosen.hooks, keyed.hooks) {
+				t.Errorf("choosing %s fired %q, want %q as %s does", i18n.T(tc.entry), chosen.hooks, keyed.hooks, tc.key)
+			}
+		})
+	}
+}
+
+func TestADeleteFromTheKeysFiresNoAcceptHook(t *testing.T) {
+	h := newHarness(t)
+	accepted := "acc"
+	opts := dmenu()
+	opts.OnEntryAccepted = &accepted
+	h.open(opts, false, "alpha", "beta")
+	h.until("the rows", func() bool { return h.s.model.len() == 2 })
+	h.key("Shift+Delete")
+	if len(h.hooks) != 0 {
+		t.Errorf("deleting a row fired %q", h.hooks)
+	}
+}

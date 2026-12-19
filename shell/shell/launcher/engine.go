@@ -23,7 +23,6 @@ type (
 		kind   engine.ActivateKind
 	}
 	cmdActivateMulti struct{ indices []uint32 }
-	cmdDelete        struct{ index uint32 }
 	cmdModeNext      struct{}
 	cmdModePrevious  struct{}
 	cmdModeTo        struct{ index int }
@@ -62,8 +61,6 @@ func (c cmdSetQuery) run(r *actorRun) {
 func (c cmdActivate) run(r *actorRun) { r.dispatch(r.sess.Activate(r.ctx, c.target, c.kind)) }
 
 func (c cmdActivateMulti) run(r *actorRun) { r.dispatch(r.sess.ActivateMany(r.ctx, c.indices)) }
-
-func (c cmdDelete) run(r *actorRun) { r.dispatch(r.sess.Delete(r.ctx, c.index)) }
 
 func (cmdModeNext) run(r *actorRun) {
 	r.sess.SwitchNext(r.ctx)

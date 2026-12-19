@@ -30,13 +30,13 @@ func (m *matchModel) itemIndex(pos int) (uint32, bool) {
 	return m.matched[pos], true
 }
 
-// item is the row at list position pos.
-func (m *matchModel) item(pos int) (engine.Item, bool) {
+// item is the row at list position pos; the zero Item past the list.
+func (m *matchModel) item(pos int) engine.Item {
 	i, ok := m.itemIndex(pos)
 	if !ok || int(i) >= len(m.items) {
-		return engine.Item{}, false
+		return engine.Item{}
 	}
-	return m.items[i], true
+	return m.items[i]
 }
 
 // findPosition is the first position whose match text contains needle,
@@ -55,10 +55,19 @@ func (m *matchModel) findPosition(needle string) (int, bool) {
 // its text, the display verbatim otherwise or when
 // the markup does not parse; "" past the list.
 func (m *matchModel) textAt(pos int) string {
-	it, ok := m.item(pos)
+	i, ok := m.itemIndex(pos)
 	if !ok {
 		return ""
 	}
+	return m.textOf(i)
+}
+
+// textOf is item i's text as textAt reads it; "" past the items.
+func (m *matchModel) textOf(i uint32) string {
+	if int(i) >= len(m.items) {
+		return ""
+	}
+	it := m.items[i]
 	if it.Flags.Has(engine.FlagMarkup) {
 		if text, ok := pango.PlainText(it.Display); ok {
 			return text

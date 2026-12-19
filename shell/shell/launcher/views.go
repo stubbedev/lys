@@ -80,7 +80,7 @@ func (s *Surface) buildViews(a *active) *views {
 // makeRow is the row factory for list position pos; a thumbnail still
 // being made lands on the row if it is still showing that file.
 func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.Widget {
-	it, _ := s.model.item(pos)
+	it := s.model.item(pos)
 	index, _ := s.model.itemIndex(pos)
 	row := launcherview.NewRow(viewRow(it, s.multi.ballot(index), s.d.MIME), pos == s.sel, st)
 	row.SetOnPointer(func(e widget.PointerEvent) bool {

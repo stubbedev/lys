@@ -28,6 +28,10 @@ func (ActivateKbCustom) isActivateKind() {}
 // RowVerb is what a row action does to its row: accept it as
 // ActivateDefault, ActivateAlt or ActivateKbCustom does, or DeleteRow.
 type RowVerb interface {
+	// Accepts reports whether doing it accepts the row, as the accept
+	// keys do: -on-entry-accepted announces it. A custom key and a
+	// delete act on the row without accepting it.
+	Accepts() bool
 	run(ctx context.Context, s *Session, row uint32) Action
 }
 
@@ -47,6 +51,18 @@ func (k ActivateKbCustom) run(ctx context.Context, s *Session, row uint32) Actio
 }
 
 func (DeleteRow) run(ctx context.Context, s *Session, row uint32) Action { return s.Delete(ctx, row) }
+
+// Accepts implements RowVerb.
+func (ActivateDefault) Accepts() bool { return true }
+
+// Accepts implements RowVerb.
+func (ActivateAlt) Accepts() bool { return true }
+
+// Accepts implements RowVerb.
+func (ActivateKbCustom) Accepts() bool { return false }
+
+// Accepts implements RowVerb.
+func (DeleteRow) Accepts() bool { return false }
 
 // RowAction is one thing a mode does to a row: Label names it in a
 // row's context menu, Verb does it.

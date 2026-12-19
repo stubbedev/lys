@@ -505,8 +505,8 @@ func (s *Surface) onMatches(m engineMatches) {
 		}
 		s.selectRow(target)
 		s.applyOneShotSelection()
-		if a.ui.autoSelect && n == 1 && a.views.Entry.Text() != "" {
-			s.activatePosition(0)
+		if i, ok := s.model.itemIndex(0); ok && a.ui.autoSelect && n == 1 && a.views.Entry.Text() != "" {
+			s.send(cmdRunRowAction{index: i, verb: engine.ActivateDefault{}})
 		}
 	} else {
 		s.selectRow(-1)
@@ -744,35 +744,30 @@ func (a *active) hookInput() string {
 	return a.views.Entry.Text()
 }
 
-// fireDecisionHook runs -on-entry-accepted and
-// -on-menu-canceled, fired before the decision tears the session down.
-func (s *Surface) fireDecisionHook(action keyAction) {
+// decide marks the session decided and runs command, the decision
+// hook -on-entry-accepted or -on-menu-canceled, about entry.
+func (s *Surface) decide(command, entry string) {
 	a := s.cur
-	if !a.ui.hooks.Any() {
-		return
+	a.decided = true
+	s.d.FireHook(command, engine.HookContext{Input: a.hookInput(), Entry: entry, Mode: a.modeName})
+}
+
+// doToRow does verb to item, the one path the keys and a row's context
+// menu take: a verb that accepts the row announces it to
+// -on-entry-accepted first.
+func (s *Surface) doToRow(item uint32, verb engine.RowVerb) {
+	if verb.Accepts() {
+		s.decide(s.cur.ui.hooks.EntryAccepted, s.model.textOf(item))
 	}
-	selected := s.model.textAt(s.sel)
-	typed := a.hookInput()
-	var command, entry string
-	decided := true
-	switch {
-	case action == keyCancel:
-		command, entry = a.ui.hooks.MenuCanceled, selected
-	case action == keyAccept && s.model.len() == 0:
-		// With no rows there is nothing to accept but the typed text.
-		command, entry = a.ui.hooks.EntryAccepted, typed
-	case action == keyAccept:
-		command, entry = a.ui.hooks.EntryAccepted, selected
-	case action == keyAcceptAlt && !s.multi.enabled:
-		// In multi-select the alternate accept toggles a row instead.
-		command, entry = a.ui.hooks.EntryAccepted, selected
-	case action == keyAcceptCustom:
-		command, entry = a.ui.hooks.EntryAccepted, typed
-	default:
-		decided = false
+	s.send(cmdRunRowAction{index: item, verb: verb})
+}
+
+// doToSelected does verb to the selected row; with none selected it
+// does nothing.
+func (s *Surface) doToSelected(verb engine.RowVerb) {
+	if i, ok := s.model.itemIndex(s.sel); ok {
+		s.doToRow(i, verb)
 	}
-	a.decided = a.decided || decided
-	s.d.FireHook(command, engine.HookContext{Input: typed, Entry: entry, Mode: a.modeName})
 }
 
 // onKey runs a key binding's action.
@@ -786,9 +781,9 @@ func (s *Surface) onKey(b keyBinding) {
 		s.end(launcheripc.Result(0, nil, ""))
 		return
 	}
-	s.fireDecisionHook(b.action)
 	switch b.action {
 	case keyCancel:
+		s.decide(a.ui.hooks.MenuCanceled, s.model.textAt(s.sel))
 		s.end(launcheripc.Cancelled())
 	case keyAccept:
 		picked := make([]uint32, 0, len(s.multi.picked))
@@ -798,32 +793,31 @@ func (s *Surface) onKey(b keyBinding) {
 		slices.Sort(picked)
 		switch {
 		case len(picked) > 0:
+			s.decide(a.ui.hooks.EntryAccepted, s.model.textAt(s.sel))
 			s.send(cmdActivateMulti{indices: picked})
 		case s.model.len() == 0:
-			s.activateCustom()
+			s.acceptCustom()
 		default:
-			s.activatePosition(s.sel)
+			s.doToSelected(engine.ActivateDefault{})
 		}
 	case keyAcceptAlt:
 		if s.multi.enabled {
 			// rofi multi-select: Shift+Enter toggles and advances.
 			s.togglePicked()
 			s.moveSelection(1)
-		} else if i, ok := s.model.itemIndex(s.sel); ok {
-			s.send(cmdActivate{target: engine.RowTarget(i), kind: engine.ActivateAlt{}})
+		} else {
+			s.doToSelected(engine.ActivateAlt{})
 		}
 	case keyAcceptCustom:
-		s.activateCustom()
+		s.acceptCustom()
 	case keyCustom:
-		target := engine.Target{}
 		if i, ok := s.model.itemIndex(s.sel); ok {
-			target = engine.RowTarget(i)
+			s.doToRow(i, engine.ActivateKbCustom{N: b.custom})
+		} else {
+			s.send(cmdActivate{target: engine.NoRow, kind: engine.ActivateKbCustom{N: b.custom}})
 		}
-		s.send(cmdActivate{target: target, kind: engine.ActivateKbCustom{N: b.custom}})
 	case keyDeleteEntry:
-		if i, ok := s.model.itemIndex(s.sel); ok {
-			s.send(cmdDelete{index: i})
-		}
+		s.doToSelected(engine.DeleteRow{})
 	case keyModeNext:
 		s.send(cmdModeNext{})
 	case keyModePrevious:
@@ -940,7 +934,7 @@ func (s *Surface) runRowAction(a *active, key rowKey, verb engine.RowVerb) {
 	if s.cur != a || a.stateGen != key.gen {
 		return
 	}
-	s.send(cmdRunRowAction{index: key.item, verb: verb})
+	s.doToRow(key.item, verb)
 }
 
 // listScrolled runs the wheel bindings; false lets the list scroll.
@@ -1006,16 +1000,12 @@ func (s *Surface) moveSelection(delta int) {
 	s.selectRow(target)
 }
 
-// activatePosition activates the row at pos.
-func (s *Surface) activatePosition(pos int) {
-	if i, ok := s.model.itemIndex(pos); ok {
-		s.send(cmdActivate{target: engine.RowTarget(i), kind: engine.ActivateDefault{}})
-	}
-}
-
-// activateCustom accepts the typed text.
-func (s *Surface) activateCustom() {
-	s.send(cmdActivate{target: engine.Target{}, kind: engine.ActivateCustom{Text: s.cur.views.Entry.Text()}})
+// acceptCustom accepts the typed text, announced to
+// -on-entry-accepted.
+func (s *Surface) acceptCustom() {
+	typed := s.cur.views.Entry.Text()
+	s.decide(s.cur.ui.hooks.EntryAccepted, s.cur.hookInput())
+	s.send(cmdActivate{target: engine.NoRow, kind: engine.ActivateCustom{Text: typed}})
 }
 
 // send hands c to the session's engine. A session that ended takes

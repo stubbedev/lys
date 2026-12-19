@@ -38,13 +38,6 @@ type Hooks struct {
 	MenuError string
 }
 
-// Any reports whether any hook is set, so a session that asked for none
-// skips the work of collecting row text.
-func (h Hooks) Any() bool {
-	return h.SelectionChanged != "" || h.EntryAccepted != "" || h.ModeChanged != "" ||
-		h.MenuCanceled != "" || h.MenuError != ""
-}
-
 // HookContext is what an event knows, for the placeholders.
 type HookContext struct {
 	// Input is {input}: the query text at the event.

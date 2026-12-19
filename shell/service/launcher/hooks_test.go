@@ -50,15 +50,6 @@ func TestNothingRunsForABlankOrBrokenCommand(t *testing.T) {
 	}
 }
 
-func TestASessionWithNoHooksAsksForNoWork(t *testing.T) {
-	if (Hooks{}).Any() {
-		t.Error("no hooks must report none")
-	}
-	if !(Hooks{MenuCanceled: "true"}).Any() {
-		t.Error("one hook must report some")
-	}
-}
-
 func TestFireHookRunsDetachedWithoutAShell(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hook")
 	// touch receives the entry as one literal argument; a shell would

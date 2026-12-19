@@ -24,12 +24,18 @@ func pastes(h *harness) *int {
 // selected.
 func clipboardSession(t *testing.T) (*harness, *launcherClipboard, <-chan launcheripc.ServerFrame, *int) {
 	t.Helper()
+	return clipboardSessionWith(t, launcheripc.SessionOptions{})
+}
+
+func clipboardSessionWith(t *testing.T, opts launcheripc.SessionOptions) (*harness, *launcherClipboard, <-chan launcheripc.ServerFrame, *int) {
+	t.Helper()
 	h := newHarness(t)
 	clip := newLauncherClipboard(t, h.own, [2]string{"text/plain", "older"}, [2]string{"text/plain", "newest"})
 	h.s.d.Clipboard = clip
 	n := pastes(h)
 	mode := "clipboard"
-	_, reply := h.open(launcheripc.SessionOptions{Mode: &mode}, false)
+	opts.Mode = &mode
+	_, reply := h.open(opts, false)
 	h.until("the rows", func() bool { return h.s.cur != nil && h.s.cur.win != nil && h.s.model.len() == 2 })
 	return h, clip, reply, n
 }

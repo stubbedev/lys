@@ -67,10 +67,10 @@ func TestCombiShowsFileRowsWithTheirFolderAndThumbnail(t *testing.T) {
 	h, root := combiOverFiles(t)
 	h.s.cur.views.Entry.SetText("report")
 	h.until("the file rows", func() bool { return h.s.model.len() == 2 })
-	if first, _ := h.s.model.item(0); first.MatchText != "report.png" {
+	if first := h.s.model.item(0); first.MatchText != "report.png" {
 		t.Errorf("the first row is %q, want the shallower file", first.MatchText)
 	}
-	second, _ := h.s.model.item(1)
+	second := h.s.model.item(1)
 	if second.Display != "report-draft.txt" || second.Secondary != filepath.Join(root, "notes") {
 		t.Errorf("the second row shows %q over %q, want its name over its folder", second.Display, second.Secondary)
 	}
