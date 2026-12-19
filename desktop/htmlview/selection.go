@@ -9,9 +9,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"recursiveai.org/go/onerender"
-
 	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
 
 const (

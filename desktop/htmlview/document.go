@@ -12,8 +12,9 @@ import (
 	"strings"
 
 	"recursiveai.org/go/onehtml"
-	"recursiveai.org/go/onerender"
-	"recursiveai.org/go/onerender/raster"
+
+	"github.com/stubbedev/lys/lib/third_party/onerender"
+	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
 )
 
 // tileRows is how many device pixel rows one cached tile holds. The

@@ -9,6 +9,7 @@
 | [gomath](/lib/third-party/gomath) | Go's `math` | Every lys component, for results that are the same on every architecture |
 | [libraw](/lib/third-party/libraw) | LibRaw's camera data: its colour table and its per-model raw crops (data only, CDDL-1.0) | `desktop/imagedecode/confined`, for camera raw files' colours and crops |
 | [oksvg](/lib/third-party/oksvg) | github.com/srwiley/oksvg | `render`, for SVG icons and OT-SVG glyphs |
+| [onerender](/lib/third-party/onerender) | recursiveai.org/go/onerender | `desktop/htmlview`, for laying out and drawing HTML mail and previews |
 | [rasterx](/lib/third-party/rasterx) | github.com/srwiley/rasterx | `render` and `oksvg`, for strokes, dashes and transforms |
 | [typesetting](/lib/third-party/typesetting) | github.com/go-text/typesetting | `render`, `text` and `gpu`, for fonts, shaping and bidirectional text |
 | [vector](/lib/third-party/vector) | golang.org/x/image/vector | `render` and `rasterx`, for coverage |

@@ -5,9 +5,8 @@ import (
 	"log"
 	"sync"
 
-	"recursiveai.org/go/onerender"
-
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/ui/fontfiles"
 )
 

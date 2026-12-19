@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"recursiveai.org/go/onerender"
+	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
 
 func (c RGB) rgba() color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 0xff} }
