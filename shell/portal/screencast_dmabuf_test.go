@@ -531,43 +531,67 @@ func copyEnded() (<-chan struct{}, func()) {
 // gives a still target's frame to one session only, so the second stream does
 // not open one.
 func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
-	dev, sess := &fakeDevice{}, newFakeSession()
-	sess.openErr = capture.ErrSourceClaimed
-	fill := shmFill()
-	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	woken, wake := copyEnded()
-	src.NotifyFrames(wake)
+	for _, stride := range []int{256, 320} {
+		t.Run(fmt.Sprintf("rows of %d bytes", stride), func(t *testing.T) {
+			dev, sess := &fakeDevice{}, newFakeSession()
+			sess.openErr = capture.ErrSourceClaimed
+			fill := shmFill()
+			fill.info.Stride = stride
+			src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer src.Close()
+			woken, wake := copyEnded()
+			src.NotifyFrames(wake)
 
-	buf, err := src.AllocDmabuf()
-	if err != nil {
-		t.Fatalf("a target another stream captures took no buffer: %v", err)
+			buf, err := src.AllocDmabuf()
+			if err != nil {
+				t.Fatalf("a target another stream captures took no buffer: %v", err)
+			}
+			alloc := buf.alloc.(*fakeAllocation)
+			if sess.opened != 0 {
+				t.Errorf("the claimed stream opened a capture of its own %d times", sess.opened)
+			}
+			if _, ok := src.FillDmabuf(buf); ok {
+				t.Fatal("a buffer went out before its upload landed")
+			}
+			waittest.For(t, woken, "the upload into the stream's first buffer")
+			if fill.fills != 1 {
+				t.Fatalf("the shared capture filled %d buffers, want 1", fill.fills)
+			}
+			want := image.Rect(4, 6, 12, 8)
+			if len(alloc.uploaded) != 1 || alloc.uploaded[0].rect != want || alloc.uploaded[0].stride != stride {
+				t.Fatalf("uploaded %+v, want %v at the frames' stride %d", alloc.uploaded, want, stride)
+			}
+			if alloc.uploaded[0].pixel != [4]byte{0x11, 0x22, 0x33, 0xff} {
+				t.Errorf("uploaded the pixel %x, want the shared frame's", alloc.uploaded[0].pixel)
+			}
+			damage, ok := src.FillDmabuf(buf)
+			if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
+				t.Fatalf("the uploaded buffer's frame = %v, %v; want the shared frame's damage", damage, ok)
+			}
+		})
 	}
-	alloc := buf.alloc.(*fakeAllocation)
-	if sess.opened != 0 {
-		t.Errorf("the claimed stream opened a capture of its own %d times", sess.opened)
-	}
-	if _, ok := src.FillDmabuf(buf); ok {
-		t.Fatal("a buffer went out before its upload landed")
-	}
-	waittest.For(t, woken, "the upload into the stream's first buffer")
-	if fill.fills != 1 {
-		t.Fatalf("the shared capture filled %d buffers, want 1", fill.fills)
-	}
-	want := image.Rect(4, 6, 12, 8)
-	if len(alloc.uploaded) != 1 || alloc.uploaded[0].rect != want || alloc.uploaded[0].stride != 256 {
-		t.Fatalf("uploaded %+v, want %v at the frames' stride", alloc.uploaded, want)
-	}
-	if alloc.uploaded[0].pixel != [4]byte{0x11, 0x22, 0x33, 0xff} {
-		t.Errorf("uploaded the pixel %x, want the shared frame's", alloc.uploaded[0].pixel)
-	}
-	damage, ok := src.FillDmabuf(buf)
-	if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
-		t.Fatalf("the uploaded buffer's frame = %v, %v; want the shared frame's damage", damage, ok)
-	}
+
+	t.Run("rows shorter than the width end the stream", func(t *testing.T) {
+		sess := newFakeSession()
+		sess.openErr = capture.ErrSourceClaimed
+		fill := shmFill()
+		fill.info.Stride = 200
+		src, err := newGPUSource(gpuDepsOf(shm64x32(), &fakeDevice{}, sess).fedBy(fill), linearOffer(probeImport))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer src.Close()
+		if buf, err := src.AllocDmabuf(); err == nil {
+			buf.Release()
+		}
+		waittest.For(t, src.watch.ended, "the stream to end for a shared capture whose rows are shorter than its width")
+		if fill.fills != 0 {
+			t.Errorf("the shared capture filled %d buffers of rows it does not have", fill.fills)
+		}
+	})
 
 	t.Run("a capture that fails another way is no upload", func(t *testing.T) {
 		sess := newFakeSession()

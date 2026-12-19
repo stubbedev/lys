@@ -409,6 +409,9 @@ type gpuSource struct {
 	// the consumer took the GPU buffers.
 	width, height uint32
 	gpu           bool
+	// fillStride is the row length of the shared capture's frames an upload
+	// copies out, which the compositor may pad past the width.
+	fillStride int
 	// copied is whether the session took a copy, so that only a new
 	// capture would fill new buffers from a still target.
 	copied bool
@@ -826,14 +829,13 @@ func (s *gpuSource) returnToOwnCapture() (frameSource, error) {
 // and b is left to catch up with the next change, unless the refresh is due.
 func (s *gpuSource) upload(b *streamBuffer) (capture.FrameInfo, error) {
 	s.mu.Lock()
-	width, height := s.width, s.height
+	width, height, stride := s.width, s.height, s.fillStride
 	news := !s.sent || s.copyChanges != s.sentChanges
 	due := s.copyDue
 	s.mu.Unlock()
 	if !news && !due {
 		return capture.FrameInfo{}, errNoFrame
 	}
-	stride := int(width) * 4
 	if len(b.staging) < stride*int(height) {
 		b.staging = make([]byte, stride*int(height))
 	}
@@ -987,12 +989,16 @@ func (s *gpuSource) resize() {
 		info := s.shared.Info()
 		width, errW := intconv.Exact[uint32](info.Width)
 		height, errH := intconv.Exact[uint32](info.Height)
-		if err := errors.Join(errW, errH); err != nil {
+		var errS error
+		if info.Stride < info.Width*4 {
+			errS = fmt.Errorf("rows of %d bytes are shorter than the width", info.Stride)
+		}
+		if err := errors.Join(errW, errH, errS); err != nil {
 			warnf("screencast: the shared capture of a %dx%d target: %v", info.Width, info.Height, err)
 			s.watch.end()
 			return
 		}
-		s.width, s.height = width, height
+		s.width, s.height, s.fillStride = width, height, info.Stride
 		return
 	}
 	formats, err := s.cap.Formats()
