@@ -349,26 +349,69 @@ func ListObjects() []Object {
 // MergeSource is where a Numbers table keeps its merged ranges.
 type MergeSource uint8
 
-// The places a table keeps its merged ranges: its merge owner's
-// formulas, each a range, and its data store's merge region map.
+// The places a table keeps its merged ranges, in the order a reader
+// takes them: its merge owner's formulas, each a range, the range
+// dependencies of the document's merge owners on the table, and its data
+// store's merge region map.
 const (
 	MergeFormulas MergeSource = iota
+	MergeDependencies
 	MergeRegionMap
 )
+
+// MergeSources are the places a table keeps its merged ranges, in the
+// order a reader takes them.
+var MergeSources = []MergeSource{MergeFormulas, MergeDependencies, MergeRegionMap}
+
+var mergeSourceNames = [...]string{MergeFormulas: "formulas", MergeDependencies: "dependencies", MergeRegionMap: "region map"}
+
+func (s MergeSource) String() string { return mergeSourceNames[s] }
 
 // Range is a range of cells: its first and last rows and columns.
 type Range struct{ Row0, Col0, Row1, Col1 uint32 }
 
 // MergedTable is a Numbers table of rows by cols cells, each cell's
-// text its row and column ("r1c2"), and its merged ranges, kept where
-// Source says.
+// text its row and column ("r1c2"), and its merged ranges by the place
+// each is kept in.
 type MergedTable struct {
 	Rows, Cols uint32
-	Source     MergeSource
-	Merges     []Range
+	Merges     map[MergeSource][]Range
 }
 
-// Objects are a Numbers document of one sheet of the table.
+// The owners of a MergedTable's document's calculation engine: the
+// table's haunted owner and its base owner, under its internal owner ID,
+// and another table's base owner, under its own.
+var (
+	hauntedOwner        = [2]uint64{0x0011223344556677, 0x8899aabbccddeeff}
+	baseOwner           = [2]uint64{0x0123456789abcdef, 0xfedcba9876543210}
+	otherOwner          = [2]uint64{0x0f0e0d0c0b0a0908, 0x0706050403020100}
+	baseOwnerID         = uint64(7)
+	otherOwnerID        = uint64(8)
+	ownerKindTableModel = uint64(1)
+	ownerKindMerge      = uint64(5)
+	ownerKindHaunted    = uint64(35)
+)
+
+// uuid is a UUID field of its upper and lower halves.
+func uuid(number int, u [2]uint64) []byte {
+	return Bytes(number, Msg(Varint(1, u[1]), Varint(2, u[0])))
+}
+
+// cfUUID is a UUID field of four 32-bit words, the lowest first.
+func cfUUID(number int, u [2]uint64) []byte {
+	return Bytes(number, Msg(Varint(2, u[1]&0xffffffff), Varint(3, u[1]>>32), Varint(4, u[0]&0xffffffff), Varint(5, u[0]>>32)))
+}
+
+// rangeDependency is a back dependency on the range r of owner.
+func rangeDependency(owner uint64, r Range) []byte {
+	coordinates := Msg(Varint(1, uint64(r.Col0)), Varint(2, uint64(r.Row0)), Varint(3, uint64(r.Col1)), Varint(4, uint64(r.Row1)))
+	return Bytes(2, Msg(Varint(1, 0), Varint(2, 0), Bytes(4, Msg(Varint(1, owner), Bytes(2, coordinates)))))
+}
+
+// Objects are a Numbers document of one sheet of the table. Its
+// calculation engine also records, as range dependencies, a range of
+// another table's and one of a table model owner's, which are not the
+// table's merges.
 func (t MergedTable) Objects() []Object {
 	var texts, rows []byte
 	for r := range t.Rows {
@@ -381,32 +424,52 @@ func (t MergedTable) Objects() []Object {
 		rows = append(rows, tileRow(uint64(r), true, cells...)...)
 	}
 	grid := Msg(Ref(4, 13), Bytes(3, Bytes(1, Msg(Varint(1, 0), Ref(2, 14)))))
-	model := Msg(Varint(6, uint64(t.Rows)), Varint(7, uint64(t.Cols)))
+	model := Msg(Varint(6, uint64(t.Rows)), Varint(7, uint64(t.Cols)), Bytes(84, uuid(1, hauntedOwner)))
+	whole := Range{Row0: 0, Col0: 0, Row1: 1, Col1: 1}
+	ownerMap := Bytes(3, Msg(
+		Bytes(1, Msg(Varint(1, baseOwnerID), cfUUID(2, baseOwner))),
+		Bytes(1, Msg(Varint(1, otherOwnerID), cfUUID(2, otherOwner))),
+	))
 	objects := []Object{
-		Obj(1, 1, Ref(1, 10)),
+		Obj(1, 1, Msg(Ref(1, 10), Bytes(8, Ref(4, 20)))),
 		Obj(10, 2, Msg(Bytes(1, []byte("Merged")), Ref(2, 11))),
 		Obj(11, 6000, Ref(2, 12)),
 		Obj(13, 6005, Msg(Varint(1, 1), texts)),
 		Obj(14, 6002, rows),
+		Obj(20, 4000, Bytes(2, Msg(ownerMap, Ref(6, 21), Ref(6, 22), Ref(6, 23)))),
+		Obj(21, 4008, Msg(uuid(1, hauntedOwner), Varint(3, ownerKindHaunted), uuid(12, baseOwner))),
+		Obj(22, 4008, Msg(uuid(1, otherOwner), Varint(3, ownerKindTableModel), Bytes(5, rangeDependency(baseOwnerID, whole)))),
 	}
-	switch t.Source {
-	case MergeFormulas:
-		var formulas []byte
-		for i, m := range t.Merges {
-			tract := Msg(Bytes(3, Msg(Varint(1, uint64(m.Col0)), Varint(2, uint64(m.Col1)))), Bytes(4, Msg(Varint(1, uint64(m.Row0)), Varint(2, uint64(m.Row1)))))
-			node := Msg(Varint(1, 67), Bytes(40, tract))
-			formulas = append(formulas, Bytes(3, Msg(Varint(1, uint64(i)), Bytes(2, Bytes(1, Bytes(1, node)))))...)
+	merges := rangeDependency(otherOwnerID, whole)
+	for _, source := range MergeSources {
+		ranges, ok := t.Merges[source]
+		if !ok {
+			continue
 		}
-		model = Msg(model, Bytes(47, Bytes(2, Msg(Varint(2, uint64(len(t.Merges))), formulas))))
-	case MergeRegionMap:
-		var regions []byte
-		for _, m := range t.Merges {
-			size := (m.Col1-m.Col0+1)<<16 | (m.Row1 - m.Row0 + 1)
-			regions = append(regions, Bytes(1, Msg(Bytes(1, Fixed32(1, m.Col0<<16|m.Row0)), Bytes(2, Fixed32(1, size))))...)
+		switch source {
+		case MergeFormulas:
+			var formulas []byte
+			for i, m := range ranges {
+				tract := Msg(Bytes(3, Msg(Varint(1, uint64(m.Col0)), Varint(2, uint64(m.Col1)))), Bytes(4, Msg(Varint(1, uint64(m.Row0)), Varint(2, uint64(m.Row1)))))
+				node := Msg(Varint(1, 67), Bytes(40, tract))
+				formulas = append(formulas, Bytes(3, Msg(Varint(1, uint64(i)), Bytes(2, Bytes(1, Bytes(1, node)))))...)
+			}
+			model = Msg(model, Bytes(47, Bytes(2, Msg(Varint(2, uint64(len(ranges))), formulas))))
+		case MergeDependencies:
+			for _, m := range ranges {
+				merges = append(merges, rangeDependency(baseOwnerID, m)...)
+			}
+		case MergeRegionMap:
+			var regions []byte
+			for _, m := range ranges {
+				size := (m.Col1-m.Col0+1)<<16 | (m.Row1 - m.Row0 + 1)
+				regions = append(regions, Bytes(1, Msg(Bytes(1, Fixed32(1, m.Col0<<16|m.Row0)), Bytes(2, Fixed32(1, size))))...)
+			}
+			grid = Msg(grid, Ref(13, 15))
+			objects = append(objects, Obj(15, 6144, regions))
 		}
-		grid = Msg(grid, Ref(13, 15))
-		objects = append(objects, Obj(15, 6144, regions))
 	}
+	objects = append(objects, Obj(23, 4008, Msg(uuid(1, otherOwner), Varint(3, ownerKindMerge), Bytes(5, merges))))
 	return append(objects, Obj(12, 6001, Msg(model, Bytes(4, grid))))
 }
 

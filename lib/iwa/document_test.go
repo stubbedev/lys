@@ -178,9 +178,10 @@ func FuzzRead(f *testing.F) {
 	f.Add(iwatest.Stream(iwatest.ListObjects()...))
 	f.Add(iwatest.Stream(iwatest.StyledTableObjects()...))
 	f.Add(iwatest.Stream(iwatest.ShapeSlideObjects()...))
-	for _, source := range []iwatest.MergeSource{iwatest.MergeFormulas, iwatest.MergeRegionMap} {
-		f.Add(iwatest.Stream(iwatest.MergedTable{Rows: 4, Cols: 4, Source: source, Merges: []iwatest.Range{{Row0: 0, Col0: 0, Row1: 0, Col1: 1}, {Row0: 2, Col0: 0, Row1: 3, Col1: 1}}}.Objects()...))
+	for _, source := range iwatest.MergeSources {
+		f.Add(iwatest.Stream(iwatest.MergedTable{Rows: 4, Cols: 4, Merges: map[iwatest.MergeSource][]iwatest.Range{source: {{Row0: 0, Col0: 0, Row1: 0, Col1: 1}, {Row0: 2, Col0: 0, Row1: 3, Col1: 1}}}}.Objects()...))
 	}
+	f.Add(iwatest.Stream(iwatest.MergedTable{Rows: 4, Cols: 4}.Objects()...))
 	f.Fuzz(func(t *testing.T, stream []byte) {
 		p := iwa.Parts{Names: []string{"Index/Document.iwa"}, Read: func(string) ([]byte, error) { return iwatest.Archive(stream, 1<<12), nil }}
 		s, err := iwa.Open(p)
@@ -231,12 +232,11 @@ func TestATablesCellsTakeTheirStyle(t *testing.T) {
 	}
 }
 
-// mergeSources are the places a table keeps its merged ranges, by name.
-var mergeSources = map[string]iwatest.MergeSource{"formulas": iwatest.MergeFormulas, "region map": iwatest.MergeRegionMap}
-
-// A table reads the merged ranges its merge owner's formulas or its
-// merge region map keep, across columns, down rows and over both, and
-// keeps every cell where it is. A range of one cell, one past the
+// A table reads the merged ranges its merge owner's formulas, the merge
+// owners' range dependencies on it or its merge region map keep, across
+// columns, down rows and over both, and keeps every cell where it is;
+// range dependencies on another table, or of an owner of another kind,
+// are not its merges. A range of one cell, one past the
 // table's edge and one overlapping a range before it are dropped, and
 // past MaxTableMerges ranges the rest.
 func TestATablesMergedRangesRead(t *testing.T) {
@@ -255,8 +255,8 @@ func TestATablesMergedRangesRead(t *testing.T) {
 			{Row0: 1, Col0: 0, Row1: 2, Col1: 0},
 		},
 	} {
-		for source, s := range mergeSources {
-			tb := read(t, parts(iwatest.MergedTable{Rows: 4, Cols: 4, Source: s, Merges: merges}.Objects(), nil)).Sheets[0].Tables[0]
+		for _, source := range iwatest.MergeSources {
+			tb := read(t, parts(iwatest.MergedTable{Rows: 4, Cols: 4, Merges: map[iwatest.MergeSource][]iwatest.Range{source: merges}}.Objects(), nil)).Sheets[0].Tables[0]
 			if !reflect.DeepEqual(tb.Merges, want) {
 				t.Errorf("%s from the %s: the merges are %+v, want %+v", name, source, tb.Merges, want)
 			}
@@ -273,6 +273,33 @@ func TestATablesMergedRangesRead(t *testing.T) {
 	}
 }
 
+// A table takes its merged ranges from the first place that keeps one:
+// its merge owner's formulas, the merge owners' range dependencies on
+// it, its merge region map; a place whose ranges are all dropped keeps
+// none.
+func TestATablesMergesComeFromTheFirstPlaceKeepingOne(t *testing.T) {
+	formulas, dependencies, regions := iwatest.Range{Row0: 0, Col0: 0, Row1: 0, Col1: 1}, iwatest.Range{Row0: 1, Col0: 0, Row1: 1, Col1: 1}, iwatest.Range{Row0: 2, Col0: 0, Row1: 2, Col1: 1}
+	single := iwatest.Range{Row0: 3, Col0: 3, Row1: 3, Col1: 3}
+	for _, c := range []struct {
+		name   string
+		merges map[iwatest.MergeSource][]iwatest.Range
+		want   int
+	}{
+		{"all three", map[iwatest.MergeSource][]iwatest.Range{iwatest.MergeFormulas: {formulas}, iwatest.MergeDependencies: {dependencies}, iwatest.MergeRegionMap: {regions}}, 0},
+		{"dependencies and region map", map[iwatest.MergeSource][]iwatest.Range{iwatest.MergeDependencies: {dependencies}, iwatest.MergeRegionMap: {regions}}, 1},
+		{"dropped formulas", map[iwatest.MergeSource][]iwatest.Range{iwatest.MergeFormulas: {single}, iwatest.MergeDependencies: {dependencies}, iwatest.MergeRegionMap: {regions}}, 1},
+		{"dropped dependencies", map[iwatest.MergeSource][]iwatest.Range{iwatest.MergeDependencies: {single}, iwatest.MergeRegionMap: {regions}}, 2},
+	} {
+		tb := read(t, parts(iwatest.MergedTable{Rows: 4, Cols: 4, Merges: c.merges}.Objects(), nil)).Sheets[0].Tables[0]
+		if want := []iwa.Merge{{Row: c.want, Col: 0, Rows: 1, Cols: 2}}; !reflect.DeepEqual(tb.Merges, want) {
+			t.Errorf("%s: the merges are %+v, want %+v", c.name, tb.Merges, want)
+		}
+	}
+	if tb := read(t, parts(iwatest.MergedTable{Rows: 4, Cols: 4}.Objects(), nil)).Sheets[0].Tables[0]; len(tb.Merges) != 0 {
+		t.Errorf("a table of no merges reads %+v", tb.Merges)
+	}
+}
+
 // A table reads no more than MaxTableMerges merged ranges.
 func TestATablesMergesAreBounded(t *testing.T) {
 	const rows, cols = 9, 1024
@@ -285,8 +312,8 @@ func TestATablesMergesAreBounded(t *testing.T) {
 	if len(merges) <= iwa.MaxTableMerges {
 		t.Fatalf("%d ranges reach no bound", len(merges))
 	}
-	for source, s := range mergeSources {
-		tb := read(t, parts(iwatest.MergedTable{Rows: rows, Cols: cols, Source: s, Merges: merges}.Objects(), nil)).Sheets[0].Tables[0]
+	for _, source := range iwatest.MergeSources {
+		tb := read(t, parts(iwatest.MergedTable{Rows: rows, Cols: cols, Merges: map[iwatest.MergeSource][]iwatest.Range{source: merges}}.Objects(), nil)).Sheets[0].Tables[0]
 		if len(tb.Merges) != iwa.MaxTableMerges {
 			t.Errorf("from the %s: %d merges, want %d", source, len(tb.Merges), iwa.MaxTableMerges)
 		}

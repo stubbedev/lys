@@ -213,7 +213,7 @@ func TestANumbersTablesMergedCellsSpan(t *testing.T) {
 		"spans":   {across, down, block},
 		"dropped": {across, down, block, {Row0: 3, Col0: 2, Row1: 4, Col1: 2}, {Row0: 0, Col0: 1, Row1: 1, Col1: 2}},
 	} {
-		d, err := Load(iwatest.Zip(iwatest.Document(iwatest.MergedTable{Rows: 4, Cols: 4, Source: iwatest.MergeRegionMap, Merges: merges}.Objects(), nil)))
+		d, err := Load(iwatest.Zip(iwatest.Document(iwatest.MergedTable{Rows: 4, Cols: 4, Merges: map[iwatest.MergeSource][]iwatest.Range{iwatest.MergeRegionMap: merges}}.Objects(), nil)))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

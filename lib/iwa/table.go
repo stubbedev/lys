@@ -21,6 +21,9 @@ const (
 	typeDataList     = 6005
 	typeHeaders      = 6006
 	typeMergeRegions = 6144
+
+	typeCalculationEngine = 4000
+	typeOwnerDependencies = 4008
 )
 
 // The bounds of a table read: its rows and columns, the cells it holds
@@ -37,6 +40,7 @@ const (
 func (d *docReading) numbers(m Msg) *Document {
 	doc := &Document{Kind: Numbers}
 	cells := 0
+	deps := d.dependencyMerges(m)
 	for _, id := range d.refs(m, 1) {
 		sm, ok := d.s.object(id)
 		if !ok || sm.Type != typeSheet {
@@ -53,7 +57,7 @@ func (d *docReading) numbers(m Msg) *Document {
 			if !ok {
 				continue
 			}
-			if t, ok := d.table(model, &cells); ok {
+			if t, ok := d.table(model, &cells, deps); ok {
 				sheet.Tables = append(sheet.Tables, t)
 			}
 		}
@@ -71,9 +75,9 @@ type tableReading struct {
 }
 
 // table reads the table model id: its size (fields 6 and 7), name (8),
-// its columns' and rows' sizes, and its tiles' cells, within the
-// bounds, counting the cells read into cells.
-func (d *docReading) table(id uint64, cells *int) (Table, bool) {
+// its merged ranges, its columns' and rows' sizes, and its tiles'
+// cells, within the bounds, counting the cells read into cells.
+func (d *docReading) table(id uint64, cells *int, deps dependencyMerges) (Table, bool) {
 	m, ok := d.s.object(id)
 	if !ok || m.Type != typeTabularModel {
 		return Table{}, false
@@ -87,10 +91,7 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 	t := Table{Rows: int(rows), Cols: int(cols)}
 	t.Name, _ = d.str(tm, 8)
 	grid, ok := d.sub(tm, 4)
-	t.Merges = mergesWithin(d.formulaMerges(tm), t.Rows, t.Cols)
-	if len(t.Merges) == 0 {
-		t.Merges = mergesWithin(d.regionMerges(grid), t.Rows, t.Cols)
-	}
+	t.Merges = d.merges(tm, grid, deps, t.Rows, t.Cols)
 	if !ok {
 		return t, true
 	}
@@ -148,6 +149,20 @@ func (d *docReading) table(id uint64, cells *int) (Table, bool) {
 		d.gridLines(&t, lines, cells)
 	}
 	return t, true
+}
+
+// merges are the merged ranges of the table model tm of rows by cols,
+// whose data store is grid: its merge owner's formulas', else those the
+// merge owners' range dependencies on it name, else its merge region
+// map's.
+func (d *docReading) merges(tm, grid Msg, deps dependencyMerges, rows, cols int) []Merge {
+	if m := mergesWithin(d.formulaMerges(tm), rows, cols); len(m) > 0 {
+		return m
+	}
+	if m := mergesWithin(deps.of(d.hauntedOwner(tm)), rows, cols); len(m) > 0 {
+		return m
+	}
+	return mergesWithin(d.regionMerges(grid), rows, cols)
 }
 
 // span is a run of rows or columns, its first and its last.
@@ -239,6 +254,160 @@ func (d *docReading) regionMerges(grid Msg) []mergeRange {
 		}
 	}
 	return out
+}
+
+// The kinds of owner whose dependencies a calculation engine records
+// that name a table's merged ranges, and that tie a table's haunted
+// owner to its base owner.
+const (
+	ownerKindMerge   = 5
+	ownerKindHaunted = 35
+)
+
+// uuid identifies an owner of a document's calculation engine.
+type uuid struct{ upper, lower uint64 }
+
+// dependencyMerges are the merged ranges a document's merge owners'
+// range dependencies name, the first MaxTableMerges of each owner they
+// name them on, by that owner, and the base owner of each haunted owner.
+type dependencyMerges struct {
+	ranges map[uuid][]mergeRange
+	bases  map[uuid]uuid
+}
+
+// of are the merged ranges of the table whose haunted owner is haunted,
+// those named on its base owner; none where ok is false.
+func (m dependencyMerges) of(haunted uuid, ok bool) []mergeRange {
+	base, known := m.bases[haunted]
+	if !ok || !known {
+		return nil
+	}
+	return m.ranges[base]
+}
+
+// hauntedOwner is the UUID (field 1) of the table model tm's haunted
+// owner (84).
+func (d *docReading) hauntedOwner(tm Msg) (uuid, bool) {
+	owner, ok := d.sub(tm, 84)
+	if !ok {
+		return uuid{}, false
+	}
+	return d.uuid(owner, 1)
+}
+
+// dependencyMerges reads the calculation engine of the Numbers document
+// doc (its super's field 4, else its own field 3). Its dependency
+// tracker (2) maps internal owner IDs to UUIDs in its owner ID map (3),
+// each entry (1) an ID (1) and a UUID of four words (2), and lists the
+// owners' dependencies (6), each of a kind (3). A haunted owner's ties
+// its UUID (1) to its base owner's (12); a merge owner's range
+// dependencies (5) are back dependencies (2), each an internal range
+// reference (4) of an owner ID (1) and a range (2) from its top left
+// column (1) and row (2) to its bottom right column (3) and row (4).
+func (d *docReading) dependencyMerges(doc Msg) dependencyMerges {
+	out := dependencyMerges{ranges: map[uuid][]mergeRange{}, bases: map[uuid]uuid{}}
+	tracker, ok := d.dependencyTracker(doc)
+	if !ok {
+		return out
+	}
+	owners := map[uint64]uuid{}
+	idMap, _ := d.sub(tracker, 3)
+	for _, e := range d.subs(idMap, 1) {
+		id, iok := d.uint(e, 1)
+		u, uok := d.cfUUID(e, 2)
+		if iok && uok {
+			owners[id] = u
+		}
+	}
+	for _, ref := range d.refs(tracker, 6) {
+		m, ok := d.s.object(ref)
+		if !ok || m.Type != typeOwnerDependencies {
+			continue
+		}
+		deps := Msg(m.Data)
+		switch kind, _ := d.uint(deps, 3); kind {
+		case ownerKindHaunted:
+			owner, ook := d.uuid(deps, 1)
+			base, bok := d.uuid(deps, 12)
+			if ook && bok {
+				out.bases[owner] = base
+			}
+		case ownerKindMerge:
+			ranges, _ := d.sub(deps, 5)
+			for _, back := range d.subs(ranges, 2) {
+				reference, _ := d.sub(back, 4)
+				id, iok := d.uint(reference, 1)
+				owner, known := owners[id]
+				r, rok := d.rangeCoordinates(reference, 2)
+				if iok && known && rok && len(out.ranges[owner]) < MaxTableMerges {
+					out.ranges[owner] = append(out.ranges[owner], r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// dependencyTracker is the dependency tracker (field 2) of the Numbers
+// document doc's calculation engine.
+func (d *docReading) dependencyTracker(doc Msg) (Msg, bool) {
+	super, _ := d.sub(doc, 8)
+	id, ok := d.ref(super, 4)
+	if !ok {
+		id, ok = d.ref(doc, 3)
+	}
+	if !ok {
+		return nil, false
+	}
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeCalculationEngine {
+		return nil, false
+	}
+	return d.sub(Msg(m.Data), 2)
+}
+
+// rangeCoordinates is the range field n holds: its top left column
+// (field 1) and row (2) and its bottom right column (3) and row (4).
+func (d *docReading) rangeCoordinates(m Msg, n int) (mergeRange, bool) {
+	c, ok := d.sub(m, n)
+	if !ok {
+		return mergeRange{}, false
+	}
+	col0, ok0 := d.uint(c, 1)
+	row0, ok1 := d.uint(c, 2)
+	col1, ok2 := d.uint(c, 3)
+	row1, ok3 := d.uint(c, 4)
+	return mergeRange{rows: span{row0, row1}, cols: span{col0, col1}}, ok0 && ok1 && ok2 && ok3
+}
+
+// uuid is the UUID field n holds as halves: its lower (field 1) and its
+// upper (2).
+func (d *docReading) uuid(m Msg, n int) (uuid, bool) {
+	u, ok := d.sub(m, n)
+	if !ok {
+		return uuid{}, false
+	}
+	lower, lok := d.uint(u, 1)
+	upper, uok := d.uint(u, 2)
+	return uuid{upper: upper, lower: lower}, lok && uok
+}
+
+// cfUUID is the UUID field n holds as four 32-bit words, the lowest
+// (field 2) to the highest (5).
+func (d *docReading) cfUUID(m Msg, n int) (uuid, bool) {
+	u, ok := d.sub(m, n)
+	if !ok {
+		return uuid{}, false
+	}
+	var w [4]uint64
+	for i := range w {
+		v, ok := d.uint(u, 2+i)
+		if !ok || v > math.MaxUint32 {
+			return uuid{}, false
+		}
+		w[i] = v
+	}
+	return uuid{upper: w[3]<<32 | w[2], lower: w[1]<<32 | w[0]}, true
 }
 
 // packed is the pair the message field n holds packs in its field 1, a

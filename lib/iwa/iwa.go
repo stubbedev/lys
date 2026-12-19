@@ -15,11 +15,13 @@
 // NUM3Parser.cpp and KEY6Parser.cpp), which reverse engineered them
 // from documents; the package was written from those facts, and no
 // code of libetonyek is copied into it. Where a table's cells are
-// merged (its merge owner's formulas, its merge region map) is a fact
-// recorded in numbers-parser 4.24.0
+// merged (its merge owner's formulas, the calculation engine's merge
+// owner range dependencies and owner ID map, its merge region map) is a
+// fact recorded in numbers-parser 4.24.0, commit f72e754
 // (https://github.com/masaccio/numbers-parser, MIT; src/numbers_parser/
-// model.py and the message definitions in src/protos), from which no
-// code is copied either. Its tests' documents are written by package
+// model.py, numbers_uuid.py, constants.py, generated/mapping.py and the
+// message definitions in src/protos), from which no code is copied
+// either. Its tests' documents are written by package
 // iwatest from the same facts.
 package iwa
 
