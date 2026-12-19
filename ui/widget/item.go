@@ -907,7 +907,7 @@ func (it *Item) HitTest(p Point) Widget {
 			return hit
 		}
 	}
-	return it.HitLeaf(it, p)
+	return it.HitLeaf(outerOf(it), p)
 }
 
 // ClickAt runs the activation.

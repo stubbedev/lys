@@ -951,3 +951,43 @@ func TestAControlBesideTheTextCostsItsDescriptionOneRowAtMost(t *testing.T) {
 		t.Fatal("at no width did the control stand beside the text")
 	}
 }
+
+// openingRow is a type built over an Item that opens its own context
+// menu, as an application's row does.
+type openingRow struct {
+	*Item
+	opened int
+}
+
+func (r *openingRow) OpenContextMenu(Point) { r.opened++ }
+
+// A clickable Item inside a type built over it hits as that type, so
+// a right click on the row reaches the type's own menu; a plain Item
+// still hits as itself.
+func TestAnActivatableItemHitsAsTheTypeBuiltOverIt(t *testing.T) {
+	face := goldenFace(t)
+	row := &openingRow{Item: NewItem(face, "Network", "")}
+	row.SetOnActivate(func() {})
+	plain := NewItem(face, "Plain", "")
+	plain.SetOnActivate(func() {})
+	col := NewBox(Column, 0, 0)
+	col.Append(row, false)
+	col.Append(plain, false)
+	arrangeTree(t, col, 400, 160)
+	b := row.Bounds()
+	at := Point{X: b.X + 20, Y: b.Y + b.H/2}
+	if hit := col.HitTest(at); hit != Widget(row) {
+		t.Errorf("a click on the row hits %T, want the row built over the item", hit)
+	}
+	r := &Router{Root: col}
+	r.Move(at)
+	r.Press(BTNRight, at, 0, NoInputTime)
+	r.Release(BTNRight, at, NoInputTime)
+	if row.opened != 1 {
+		t.Errorf("a right click opened the row's menu %d times, want once", row.opened)
+	}
+	pb := plain.Bounds()
+	if hit := col.HitTest(Point{X: pb.X + 20, Y: pb.Y + pb.H/2}); hit != Widget(plain) {
+		t.Errorf("a click on a plain item hits %T, want the item", hit)
+	}
+}

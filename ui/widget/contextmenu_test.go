@@ -115,3 +115,35 @@ func TestGoldenMenu(t *testing.T) {
 		})
 	}
 }
+
+// NewContextMenuAt builds its entries told where the menu opens: where
+// the right click, the long press or the Menu key's focus put it, and
+// the menu opens at that same pixel.
+func TestAContextMenuAtBuildsItsEntriesForWhereItOpens(t *testing.T) {
+	face := goldenFace(t)
+	inner := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Right click here", 0), 8, 8)
+	var asked []Point
+	c := NewContextMenuAt(face, NewBox(Column, 0, 20).Append(inner, false), func(at Point) []MenuItem {
+		asked = append(asked, at)
+		return []MenuItem{{Label: "Here", OnClick: func() {}}}
+	})
+	host := &fakeSurfaceHost{}
+	SetSurfaceHost(c, host)
+	arrangeTree(t, c, 300, 100)
+	r := &Router{Root: c}
+	b := inner.Bounds()
+	click, press := Point{X: b.X + 4, Y: b.Y + 4}, Point{X: b.X + 9, Y: b.Y + 2}
+	r.Press(BTNRight, click, 0, NoInputTime)
+	r.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: press})
+	r.SetFocus(inner)
+	r.KeyAction(KeyContextMenu, 0)
+	key := Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	if want := []Point{click, press, key}; len(asked) != 3 || asked[0] != want[0] || asked[1] != want[1] || asked[2] != want[2] {
+		t.Fatalf("the entries were built for %v, want %v", asked, want)
+	}
+	for i, at := range asked {
+		if got := host.menuAnchors[i]; got != AtPoint(at).Bounds() {
+			t.Errorf("menu %d opened against %+v, want the pixel %+v", i, got, at)
+		}
+	}
+}
