@@ -17626,6 +17626,7 @@
       "lib/portalsettings",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/third_party/wayland/os",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
       "lib/third_party/wayland/xdg",
