@@ -288,6 +288,9 @@ func open(env xdg.Env, sel selection) (*Device, error) {
 	d.inflight = make([]inflight, 0, queryRing)
 	d.spareFences = make([]vk.Fence, 0, queryRing)
 	d.spareBuffers = make([]vk.CommandBuffer, 0, queryRing)
+	d.spareSemaphores = make([]vk.Semaphore, 0, queryRing)
+	d.heldSemaphores = make([]vk.Semaphore, 0, queryRing)
+	d.waits = make([]vk.Semaphore, 0, queryRing)
 	n := physicalDeviceCount(d.cmds, d.instance)
 	phys := make([]vk.PhysicalDevice, n)
 	if n > 0 {

@@ -155,6 +155,10 @@ type callArgs struct {
 	infos       [2]vk.CalibratedTimestampInfoKHR
 	now         [2]uint64
 	deviation   uint64
+
+	exportSemaphore vk.ExportSemaphoreCreateInfo
+	createSemaphore vk.SemaphoreCreateInfo
+	semaphore       vk.Semaphore
 	// waits and values are a submission's wait semaphores and the values
 	// it waits for on the timeline ones among them, signals and
 	// signalValues what it signals, with timeline to say so; waitInfo,
@@ -250,15 +254,13 @@ func (d *Device) spareSemaphore() (vk.Semaphore, error) {
 		d.spareSemaphores = d.spareSemaphores[:n-1]
 		return s, nil
 	}
-	exp := vk.ExportSemaphoreCreateInfo{SType: vk.StructureTypeExportSemaphoreCreateInfo, HandleTypes: vk.ExternalSemaphoreHandleTypeFlags(vk.ExternalSemaphoreHandleTypeSyncFdBit)}
-	sci := vk.SemaphoreCreateInfo{SType: vk.StructureTypeSemaphoreCreateInfo, PNext: (*uintptr)(unsafe.Pointer(&exp))}
-	var s vk.Semaphore
-	r := d.cmds.CreateSemaphore(d.device, &sci, nil, &s)
-	runtime.KeepAlive(&exp)
-	if r != vk.Success {
+	a := &d.args
+	a.exportSemaphore = vk.ExportSemaphoreCreateInfo{SType: vk.StructureTypeExportSemaphoreCreateInfo, HandleTypes: vk.ExternalSemaphoreHandleTypeFlags(vk.ExternalSemaphoreHandleTypeSyncFdBit)}
+	a.createSemaphore = vk.SemaphoreCreateInfo{SType: vk.StructureTypeSemaphoreCreateInfo, PNext: (*uintptr)(unsafe.Pointer(&a.exportSemaphore))}
+	if r := d.cmds.CreateSemaphore(d.device, &a.createSemaphore, nil, &a.semaphore); r != vk.Success {
 		return 0, fmt.Errorf("gpu: vkCreateSemaphore: %w", resultError(r))
 	}
-	return s, nil
+	return a.semaphore, nil
 }
 
 // WaitSyncFile makes the device's next submission (the one carrying the

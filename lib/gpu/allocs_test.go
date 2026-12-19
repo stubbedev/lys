@@ -90,3 +90,28 @@ func TestAFramesAllocations(t *testing.T) {
 		})
 	}
 }
+
+// A sync_file semaphore the spares cannot give, made new, allocates
+// nothing: a frame that waits on a fence or exports one while the
+// spares are still growing to the frames in flight stays off the heap.
+func TestANewSemaphoreAllocatesNothing(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	d := openDevice(t)
+	if !d.SyncFiles() {
+		t.Skipf("%s has no sync_file semaphores", d.Name())
+	}
+	for _, s := range d.spareSemaphores {
+		d.cmds.DestroySemaphore(d.device, s, nil)
+	}
+	d.spareSemaphores = d.spareSemaphores[:0]
+	fresh := func() {
+		s, err := d.spareSemaphore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.cmds.DestroySemaphore(d.device, s, nil)
+	}
+	if n := testing.AllocsPerRun(20, fresh); n != 0 {
+		t.Errorf("%v allocations a semaphore made, want none", n)
+	}
+}
