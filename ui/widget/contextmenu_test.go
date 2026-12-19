@@ -60,6 +60,32 @@ func TestContextMenuYieldsToPointerHooks(t *testing.T) {
 	}
 }
 
+// The entries are built each time the menu opens, each enabled as its
+// action applies then; a menu without entries opens nothing.
+func TestContextMenuBuildsItsEntriesAsItOpens(t *testing.T) {
+	face := goldenFace(t)
+	applies := false
+	var entries []MenuItem
+	c := NewContextMenuFunc(face, NewButton(NewLabel(TextFace{Font: face, Px: 14}, "row", 0), 8, 8), func() []MenuItem { return entries })
+	host := &fakeSurfaceHost{}
+	SetSurfaceHost(c, host)
+	arrangeTree(t, c, 200, 60)
+	r := &Router{Root: c}
+	at := Point{X: 4, Y: 4}
+	r.Press(BTNRight, at, 0, NoInputTime)
+	if len(host.menus) != 0 {
+		t.Fatalf("a menu without entries opened %v", host.menus)
+	}
+	entries = []MenuItem{{Label: "Run", OnClick: func() {}, Disabled: !applies}}
+	r.Press(BTNRight, at, 0, NoInputTime)
+	applies = true
+	entries = []MenuItem{{Label: "Run", OnClick: func() {}, Disabled: !applies}}
+	r.Gesture(Gesture{Kind: GestureLongPress, Phase: GestureEnd, At: at})
+	if len(host.menus) != 2 || host.menus[0][0].Enabled() || !host.menus[1][0].Enabled() {
+		t.Errorf("the menus opened %v, want Run disabled then enabled", host.menus)
+	}
+}
+
 // TestGoldenMenu pins the context menu's look: shortcuts, a
 // disabled row, a submenu, separators, checks and radios, a hovered
 // row, in both palettes.

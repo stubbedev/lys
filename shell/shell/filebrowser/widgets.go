@@ -52,21 +52,6 @@ func (z *dropZone) DropAs(_ string, data []byte, _ widget.Point, how widget.Drop
 	}
 }
 
-// menuZone is a box whose context menu open builds when it opens.
-type menuZone struct {
-	*widget.Box
-	open func(from widget.Widget, at widget.Point)
-}
-
-// OpenContextMenu implements widget.ContextMenuOpener.
-func (z *menuZone) OpenContextMenu(at widget.Point) { z.open(z, at) }
-
-// pointAnchor is the pointer's pixel, which a context menu opens at.
-type pointAnchor render.Rect
-
-// Bounds implements widget.Boundser.
-func (a pointAnchor) Bounds() render.Rect { return render.Rect(a) }
-
 // columnGrip is the column header's resize handle, filling the gap
 // before its column:
 // onStart hears a press, onDrag the horizontal offset from it, onEnd

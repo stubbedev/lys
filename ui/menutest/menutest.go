@@ -1,5 +1,6 @@
 // Package menutest opens a widget tree's context menus as a user does,
-// with a right click or the Menu key, and reports what opened.
+// with a right click, the Menu key or any other input, and reports what
+// opened.
 package menutest
 
 import (
@@ -22,16 +23,19 @@ func (h *host) OpenPopover(widget.Boundser, widget.Widget, widget.PopoverOptions
 
 func (h *host) Focus(widget.Widget) error { return nil }
 
-func hosted(root widget.Widget, size widget.Size) (*widget.Router, *host) {
-	h := &host{}
-	widget.SetSurfaceHost(root, h)
+func arranged(root widget.Widget, size widget.Size) *widget.Router {
 	widget.SizeWithin(root, size)
 	root.Arrange(render.Rect{W: size.W, H: size.H})
-	return &widget.Router{Root: root}, h
+	return &widget.Router{Root: root}
 }
 
-func opened(t testing.TB, h *host) []widget.MenuItem {
+// Opened runs input over root: the entries of the menu it opened, nil
+// when none did.
+func Opened(t testing.TB, root widget.Widget, input func()) []widget.MenuItem {
 	t.Helper()
+	h := &host{}
+	widget.SetSurfaceHost(root, h)
+	input()
 	switch len(h.menus) {
 	case 0:
 		return nil
@@ -46,25 +50,25 @@ func opened(t testing.TB, h *host) []widget.MenuItem {
 // target: the entries of the menu that opened, nil when none did.
 func RightClick(t testing.TB, root widget.Widget, target widget.Boundser, size widget.Size) []widget.MenuItem {
 	t.Helper()
-	r, h := hosted(root, size)
+	r := arranged(root, size)
 	b := target.Bounds()
 	at := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-	r.Move(at)
-	r.Press(widget.BTNRight, at, 0, widget.NoInputTime)
-	r.Release(widget.BTNRight, at, widget.NoInputTime)
-	return opened(t, h)
+	return Opened(t, root, func() {
+		r.Move(at)
+		r.Press(widget.BTNRight, at, 0, widget.NoInputTime)
+		r.Release(widget.BTNRight, at, widget.NoInputTime)
+	})
 }
 
 // MenuKey lays root out at size, focuses target and presses the Menu
 // key: the entries of the menu that opened, nil when none did.
 func MenuKey(t testing.TB, root, target widget.Widget, size widget.Size) []widget.MenuItem {
 	t.Helper()
-	r, h := hosted(root, size)
+	r := arranged(root, size)
 	if err := r.SetFocus(target); err != nil {
 		t.Fatalf("focus %T for the Menu key: %v", target, err)
 	}
-	r.KeyAction(widget.KeyContextMenu, 0)
-	return opened(t, h)
+	return Opened(t, root, func() { r.KeyAction(widget.KeyContextMenu, 0) })
 }
 
 // Labels are the entries' labels in order, separators as "".

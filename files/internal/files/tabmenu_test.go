@@ -7,7 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
-	"github.com/stubbedev/lys/shell/shell/menutest"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )

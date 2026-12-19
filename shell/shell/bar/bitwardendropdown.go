@@ -830,7 +830,7 @@ func (v *bitwardenView) row(it vault.Item) widget.Widget {
 		buttons[i] = ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
 		row.AddAction(buttons[i])
 	}
-	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
+	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
 }
 
 // copyField copies one field, asking for the master password first when

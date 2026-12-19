@@ -413,7 +413,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	row.SetOnActivate(connect.OnClick)
 	row.SetMedia(newGlyphRing("ld-wifi-symbolic", ap.strength), widget.MediaBare)
 	if !ap.known {
-		return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return []widget.MenuItem{connect} })
+		return widget.NewContextMenu(v.font, row, connect)
 	}
 	forget := widget.MenuItem{Label: i18n.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
 	forgetBtn := v.ghostText(forget.Label, "network-item-forget", forget.OnClick)
@@ -424,7 +424,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	trailing.Add("actions", forgetBtn)
 	trailing.Show("idle")
 	row.AddAction(trailing)
-	return widgets.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), func() []widget.MenuItem { return []widget.MenuItem{connect, forget} })
+	return widget.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), connect, forget)
 }
 
 // find is the cached entry for ssid.
@@ -698,7 +698,7 @@ type netActive struct {
 	label              *widget.Label
 	wired              *widget.Item
 	wifi               *revealItem
-	wifiRow            *widgets.ContextMenu
+	wifiRow            *widget.ContextMenu
 	wifiSignal         *glyphRing
 	wifiStatus         *widget.Label
 	badge              *widget.Badge
@@ -755,7 +755,7 @@ func newNetActive(v *networkView) *netActive {
 	a.trailing.Add("actions", actions)
 	a.trailing.Add("error-actions", v.ghostText(failed[0].Label, "network-action-dismiss", failed[0].OnClick))
 	a.wifi.AddAction(a.trailing)
-	a.wifiRow = widgets.NewContextMenu(v.font, a.wifi, func() []widget.MenuItem {
+	a.wifiRow = widget.NewContextMenuFunc(v.font, a.wifi, func() []widget.MenuItem {
 		switch {
 		case a.connected:
 			return connected

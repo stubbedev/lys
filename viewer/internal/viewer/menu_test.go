@@ -5,40 +5,20 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/shell/shell/menutest"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/viewer/internal/locale"
 )
 
 var window = widget.Size{W: 1200, H: 900}
 
-type menuHost struct{ menus [][]widget.MenuItem }
-
-func (m *menuHost) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
-	m.menus = append(m.menus, items)
-}
-
-func (m *menuHost) OpenPopover(widget.Boundser, widget.Widget, widget.PopoverOptions) func() {
-	return func() {}
-}
-
-func (m *menuHost) Focus(widget.Widget) error { return nil }
-
 func (h *harness) menuKey(v *Viewer, keys string) []widget.MenuItem {
 	h.t.Helper()
-	m := &menuHost{}
-	widget.SetSurfaceHost(v.Root(), m)
-	if !h.press(v, keys) {
-		h.t.Fatalf("%s was not taken", keys)
-	}
-	switch len(m.menus) {
-	case 0:
-		return nil
-	case 1:
-		return m.menus[0]
-	}
-	h.t.Fatalf("%s opened %d menus", keys, len(m.menus))
-	return nil
+	return menutest.Opened(h.t, v.Root(), func() {
+		if !h.press(v, keys) {
+			h.t.Fatalf("%s was not taken", keys)
+		}
+	})
 }
 
 func labels(ids ...string) []string {

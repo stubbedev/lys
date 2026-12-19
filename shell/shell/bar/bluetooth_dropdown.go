@@ -303,7 +303,7 @@ func (d *btDropdown) rebuildList(list *widget.ItemGroup, snaps []deviceSnapshot,
 	list.Clear()
 	for _, s := range snaps {
 		row := d.buildRow(s)
-		list.Append(widgets.NewContextMenu(d.font, row, func() []widget.MenuItem { return row.menu }))
+		list.Append(widget.NewContextMenuFunc(d.font, row, func() []widget.MenuItem { return row.menu }))
 	}
 	list.InvalidateLayout()
 	return keys

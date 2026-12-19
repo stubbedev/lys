@@ -125,6 +125,10 @@ type TabView struct {
 	// this view, by insertion, close or a transfer between views.
 	OnPageAttached func(p *TabPage)
 	OnPageDetached func(p *TabPage)
+	// TabMenu, when set, builds the context menu of p's tab as it opens
+	// (libadwaita's setup-menu); a right click or the Menu key on a tab
+	// opens it.
+	TabMenu func(p *TabPage) []MenuItem
 }
 
 // NewTabView returns an empty tab view.

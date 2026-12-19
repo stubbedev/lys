@@ -52,7 +52,7 @@ func OpenTextMenu(t TextMenuTarget, face render.Font, at Point) {
 			clip = c
 		}
 	}
-	openContextMenuAt(t, face, at, textMenuItems(t, clip))
+	OpenContextMenuAt(t, face, at, textMenuItems(t, clip))
 }
 
 func textMenuItems(t TextMenuTarget, clip TextClipboard) []MenuItem {

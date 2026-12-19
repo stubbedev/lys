@@ -166,6 +166,44 @@ func TestTabBarMiddleClickClosesATab(t *testing.T) {
 	}
 }
 
+// A right click or the Menu key on a tab opens the view's TabMenu for
+// that tab's page; without a TabMenu neither opens a menu.
+func TestATabOpensItsPagesMenu(t *testing.T) {
+	face := testFace(t)
+	v := NewTabView()
+	v.Append(NewSpacer(10, 10), "a")
+	b := v.Append(NewSpacer(10, 10), "b")
+	bar := NewTabBar(TextFace{Font: face, Px: 12}, v)
+	host := &fakeSurfaceHost{}
+	SetSurfaceHost(bar, host)
+	r := Router{Root: bar}
+	SizeWithin(bar, Size{W: 400, H: 40})
+	bar.Arrange(render.Rect{W: 400, H: 40})
+	tab := bar.Tabs()[1].(*tabWidget)
+	at := Point{X: tab.Bounds().X + 8, Y: tab.Bounds().Y + tab.Bounds().H/2}
+	menuKey := func() {
+		if err := r.SetFocus(tab); err != nil {
+			t.Fatal(err)
+		}
+		r.KeyAction(KeyContextMenu, 0)
+	}
+	r.Press(BTNRight, at, 0, NoInputTime)
+	menuKey()
+	if len(host.menus) != 0 {
+		t.Fatalf("without a TabMenu the tab opened %v", host.menus)
+	}
+	var asked []*TabPage
+	v.TabMenu = func(p *TabPage) []MenuItem {
+		asked = append(asked, p)
+		return []MenuItem{{Label: p.Title(), OnClick: func() {}}}
+	}
+	r.Press(BTNRight, at, 0, NoInputTime)
+	menuKey()
+	if len(host.menus) != 2 || host.menus[0][0].Label != "b" || host.menus[1][0].Label != "b" || !slices.Equal(asked, []*TabPage{b, b}) {
+		t.Errorf("the tab of b opened %v for pages %v", host.menus, asked)
+	}
+}
+
 // The unpinned tabs share one width, held to tabMaxEm text sizes in a
 // wide bar, packed from its start, and narrowing alike in a crowded one.
 func TestTabBarTabsShareAWidthUpToTheirMaximum(t *testing.T) {

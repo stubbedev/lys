@@ -11,7 +11,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -183,7 +182,7 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 		row.AddAction(quit)
 		buttons = append(buttons, quit)
 	}
-	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
+	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
 }
 
 func (s *energySection) follow(life context.Context) {

@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/notifications"
-	"github.com/stubbedev/lys/shell/shell/menutest"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 

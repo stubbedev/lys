@@ -90,7 +90,7 @@ func (t *tabWidget) HitTest(p Point) Widget {
 			return hit
 		}
 	}
-	return t.Button.HitTest(p)
+	return t.HitLeaf(t, p)
 }
 
 type tabLook struct {
@@ -100,6 +100,14 @@ type tabLook struct {
 
 func lookOf(p *TabPage) tabLook {
 	return tabLook{p.title, p.tooltip, p.icon, p.indicator, p.loading, p.attention, p.pinned}
+}
+
+// OpenContextMenu implements ContextMenuOpener: the view's TabMenu for
+// the tab's page.
+func (t *tabWidget) OpenContextMenu(at Point) {
+	if menu := t.bar.view.TabMenu; menu != nil {
+		OpenContextMenuAt(t, t.bar.face, at, menu(t.page))
+	}
 }
 
 // DragContent implements DragSource: the page id, offered to move.

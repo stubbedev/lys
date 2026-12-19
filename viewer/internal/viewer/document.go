@@ -96,7 +96,7 @@ const (
 	landLast
 )
 
-func newDocument(font render.Font, host documentHost, open func(dochelper.Opening) *dochelper.Client) *document {
+func newDocument(font render.Font, host documentHost, open func(dochelper.Opening) *dochelper.Client, menu func() []widget.MenuItem) *document {
 	d := &document{host: host, open: open, font: font, textPage: -1, match: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
@@ -165,7 +165,7 @@ func newDocument(font render.Font, host documentHost, open func(dochelper.Openin
 	pages.Append(bar, false)
 	pages.Append(d.searchBar, false)
 	pages.Append(d.message, false)
-	d.canvas = widget.NewContextMenu(font, d.area)
+	d.canvas = widget.NewContextMenuFunc(font, d.area, menu)
 	pages.Append(d.canvas, true)
 	d.root = widget.NewBox(widget.Row, 0, 0)
 	d.root.Append(d.outline, false)

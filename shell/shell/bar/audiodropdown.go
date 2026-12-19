@@ -482,7 +482,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.mute = iconButton(s.muteIcon, audioMuteLabel(false), s.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	s.item.AddAction(s.mute)
 	s.item.AddAction(ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), kind.pickerTitle(), openPicker, "audio-picker-open"))
-	s.Append(widgets.NewContextMenu(v.font, s.item, func() []widget.MenuItem {
+	s.Append(widget.NewContextMenuFunc(v.font, s.item, func() []widget.MenuItem {
 		return []widget.MenuItem{
 			{Label: audioMuteLabel(s.device != nil && s.device.muted), OnClick: s.toggleMute},
 			{Label: kind.pickerTitle(), OnClick: openPicker},
@@ -695,7 +695,7 @@ func newAppVolumeItem(v *audioView, r appVolume) *appVolumeItem {
 	it.muteIcon = widget.NewThemeIcon("", itemIconPx)
 	it.mute = iconButton(it.muteIcon, audioMuteLabel(false), it.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	it.item.AddAction(it.mute)
-	it.Append(widgets.NewContextMenu(v.font, it.item, func() []widget.MenuItem {
+	it.Append(widget.NewContextMenuFunc(v.font, it.item, func() []widget.MenuItem {
 		return []widget.MenuItem{{Label: audioMuteLabel(it.row.muted), OnClick: it.toggleMute}}
 	}), false)
 
@@ -843,7 +843,7 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 // default unless it already is.
 func (p *devicePicker) option(d audioDevice, active bool) widget.Widget {
 	key := d.key
-	return widgets.NewContextMenu(p.view.font, p.row(d, active), func() []widget.MenuItem {
+	return widget.NewContextMenuFunc(p.view.font, p.row(d, active), func() []widget.MenuItem {
 		return []widget.MenuItem{{Label: i18n.T("dropdown-audio-set-default"), Disabled: active, OnClick: func() { p.choose(key) }}}
 	})
 }

@@ -81,6 +81,6 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 		buttons[i] = ghostIconButton(widget.NewThemeIcon(power.Icon(), itemIconPx), power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn")
 		row.AddAction(buttons[i])
 	}
-	card.Append(widgets.NewContextMenu(font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), false)
+	card.Append(widget.NewContextMenuFunc(font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), false)
 	return card
 }

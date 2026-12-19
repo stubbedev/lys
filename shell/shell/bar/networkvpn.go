@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
-	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -187,7 +186,7 @@ func (s *netVPNs) row(r network.VPN) *widget.Item {
 func (s *netVPNs) menuRow(r network.VPN) widget.Widget {
 	v, uuid := s.v, r.UUID
 	toggle := widget.MenuItem{Label: i18n.T(vpnLookOf(r.State).toggle), OnClick: func() { v.vpnToggle(uuid) }}
-	return widgets.NewContextMenu(v.font, s.row(r), func() []widget.MenuItem { return []widget.MenuItem{toggle, vpnEditItem(v, uuid)} })
+	return widget.NewContextMenuFunc(v.font, s.row(r), func() []widget.MenuItem { return []widget.MenuItem{toggle, vpnEditItem(v, uuid)} })
 }
 
 func vpnEditItem(v *networkView, uuid string) widget.MenuItem {

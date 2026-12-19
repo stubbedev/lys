@@ -592,7 +592,7 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 		h.Open = cmd.Open
 	}
 	c.Card = notifyview.NewCard(notifyview.Env{Config: p.cfg, Font: p.font, Now: p.now()}, p.content(n), h)
-	menu := widgets.NewContextMenu(p.font, c.Root, func() []widget.MenuItem {
+	menu := widget.NewContextMenuFunc(p.font, c.Root, func() []widget.MenuItem {
 		shown := cmd
 		if path := p.content(c.shown).Attachment; path != "" && h.Look != nil {
 			shown.Look = func() { h.Look(path) }

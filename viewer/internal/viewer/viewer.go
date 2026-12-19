@@ -81,7 +81,6 @@ type Viewer struct {
 	opens       opens
 	view        *preview.View
 	canvas      *widget.ContextMenu
-	pictureMenu []widget.MenuItem
 	doc         *document
 	cmd         commands
 	root        *widget.Box
@@ -111,7 +110,7 @@ func New(cfg Config) *Viewer {
 		panic(err)
 	}
 	v.view = view
-	v.canvas = widget.NewContextMenu(cfg.Font, view.Root())
+	v.canvas = widget.NewContextMenuFunc(cfg.Font, view.Root(), v.canvasItems)
 	v.cmd = commands{
 		previous:   widget.NewAction("previous", func() { v.step(-1) }),
 		next:       widget.NewAction("next", func() { v.step(1) }),
@@ -140,10 +139,8 @@ func New(cfg Config) *Viewer {
 	v.bar.Append(v.openWith, false)
 	v.bar.Append(v.copy, false)
 	v.bar.Append(v.trash, false)
-	v.doc = newDocument(cfg.Font, cfg.Host, cfg.Documents)
+	v.doc = newDocument(cfg.Font, cfg.Host, cfg.Documents, v.documentItems)
 	v.root = widget.NewBox(widget.Column, 0, 0)
-	v.doc.canvas.SetItems(v.documentItems()...)
-	v.pictureMenu = v.pictureItems()
 	v.root.Append(v.canvas, true)
 	v.root.Append(v.doc.root, true)
 	v.root.Append(v.bar, false)
@@ -188,11 +185,13 @@ func (v *Viewer) sync() {
 	v.cmd.copy.SetEnabled(ok && path == v.view.Path() && v.view.Renderer() == preview.Image)
 	v.cmd.loop.SetEnabled(v.view.Stream() != nil)
 	v.cmd.zooms.setEnabled(v.picture() != nil)
-	if !ok {
-		v.canvas.SetItems()
-		return
+}
+
+func (v *Viewer) canvasItems() []widget.MenuItem {
+	if _, ok := v.files.Current(); !ok {
+		return nil
 	}
-	v.canvas.SetItems(v.pictureMenu...)
+	return v.pictureItems()
 }
 
 func (v *Viewer) openMenu() bool {

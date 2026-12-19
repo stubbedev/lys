@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -28,18 +27,9 @@ func (r *settingRow) commandItems() []widget.MenuItem {
 	return items
 }
 
-func (r *settingRow) OpenContextMenu(at widget.Point) { r.openMenu(at, r.commandItems()) }
-
-func (r *settingRow) openMenu(at widget.Point, items []widget.MenuItem) {
-	if len(items) == 0 {
-		return
-	}
-	widget.OpenMenu(r, pointerAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, widget.TextFace{Font: r.k.face, Px: r.k.textPx()}, items, widget.MenuOptions{})
+func (r *settingRow) OpenContextMenu(at widget.Point) {
+	widget.OpenContextMenuAt(r, r.k.face, at, r.commandItems())
 }
-
-type pointerAnchor render.Rect
-
-func (a pointerAnchor) Bounds() render.Rect { return render.Rect(a) }
 
 var copyableKinds = []config.FieldKind{config.FieldEnum, config.FieldInt, config.FieldFloat, config.FieldText}
 
@@ -53,7 +43,7 @@ func (r *fieldRow) OpenContextMenu(at widget.Point) {
 		}
 		items = append(items, copyValue)
 	}
-	r.openMenu(at, items)
+	widget.OpenContextMenuAt(r, r.k.face, at, items)
 }
 
 func valueText(v any) string {

@@ -434,7 +434,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.head.AddAction(dropdownButton(clearLabel, clear.OnClick, "notification-dropdown-group-clear", css.Ghost, css.Small))
 	g.chevron = widget.NewThemeIcon("ld-chevron-up-symbolic", itemIconPx)
 	g.head.AddAction(g.chevron)
-	g.Append(widgets.NewContextMenu(v.font, g.head, func() []widget.MenuItem { return []widget.MenuItem{clear} }), false)
+	g.Append(widget.NewContextMenu(v.font, g.head, clear), false)
 
 	g.itemsBox = widget.NewBox(widget.Column, 0, 0)
 	g.itemsBox.AddClass("notification-dropdown-group-items")
@@ -604,7 +604,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 	commands := notifyui.Commands{Open: it.invokeDefault, Action: it.invoke, Look: it.look, Dismiss: func() { v.dismiss(id) }, DismissLabel: i18n.T("notification-dropdown-item-dismiss")}
 	it.main.AddAction(ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", itemIconPx), commands.DismissLabel, commands.Dismiss, "notification-dropdown-item-dismiss"))
 	content := widget.NewBox(widget.Column, 0, 0)
-	it.Append(widgets.NewContextMenu(v.font, content, func() []widget.MenuItem { return notifyui.Menu(it.n, commands) }), false)
+	it.Append(widget.NewContextMenuFunc(v.font, content, func() []widget.MenuItem { return notifyui.Menu(it.n, commands) }), false)
 	// A default action makes the item open on a click anywhere its
 	// buttons and body links do not take, and on the title row's
 	// keyboard activation.

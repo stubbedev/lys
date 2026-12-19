@@ -127,7 +127,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
 		i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
-	return widgets.NewContextMenu(v.font, row, func() []widget.MenuItem { return buttonItems(stop) })
+	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) })
 }
 
 func (v *backgroundAppsView) follow(life context.Context) {

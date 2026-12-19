@@ -137,20 +137,20 @@ func New(cfg Config) *Files {
 	f.view.OnSelect = func(*widget.TabPage) { f.selected() }
 	f.view.OnPageDetached = f.detached
 	f.view.OnClosePage = f.closing
+	f.view.TabMenu = f.tabItems
 	f.cmd = tabCommands{
 		newTab:   widget.NewAction("new-tab", f.newTabHere),
 		reopen:   widget.NewAction("reopen-tab", f.reopenClosed),
 		closeTab: widget.NewParamAction("close-tab", func(p *widget.TabPage) { f.view.ClosePage(p) }),
 	}
 	f.cmd.reopen.SetEnabled(false)
-	face := widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}
-	bar := widget.NewTabBar(face, f.view)
+	bar := widget.NewTabBar(widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, f.view)
 	add := widget.NewButton(widgets.Center(widget.NewThemeIcon("ld-plus-symbolic", tabIconPx)), 0, 0)
 	add.AddClass("files-new-tab", css.Ghost, css.Icon, css.Small)
 	add.SetTooltip(locale.T().Get("files-new-tab"))
 	add.BindAction(f.cmd.newTab)
 	tabRow := filebrowser.Section(widget.Row, "files-tabs")
-	tabRow.AppendAligned(newTabMenu(bar, face, f.tabItems), true, widget.AlignCenter)
+	tabRow.AppendAligned(bar, true, widget.AlignCenter)
 	tabRow.AppendAligned(add, false, widget.AlignCenter)
 	f.root = widget.NewBox(widget.Column, 0, 0)
 	f.root.SetElement("window")

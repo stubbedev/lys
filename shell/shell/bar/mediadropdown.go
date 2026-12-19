@@ -320,7 +320,7 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	v.failed = writeAlert(font, "media-failed")
 	body.Append(v.failed, false)
 	sources := widget.MenuItem{Label: i18n.T("dropdown-media-sources"), OnClick: v.showPicker}
-	v.player.Append(widgets.NewContextMenu(font, body, func() []widget.MenuItem {
+	v.player.Append(widget.NewContextMenuFunc(font, body, func() []widget.MenuItem {
 		return append(buttonItems(v.playPause, v.previous, v.next, v.shuffle, v.loop, v.lyricsButton), widget.MenuSeparator(), sources)
 	}), true)
 }

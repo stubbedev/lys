@@ -462,6 +462,32 @@ func TestItemColumnFloorsAndFollowsItsGroup(t *testing.T) {
 	}
 }
 
+// An item wrapped in a context menu shares its group's columns as the
+// item alone does, trailing action included, and leaves them when the
+// menu leaves the group.
+func TestAnItemInAContextMenuKeepsItsGroupsColumns(t *testing.T) {
+	face := chromeFace(t)
+	small := NewDropdown(TextFace{Font: face, Px: 14}, nil, 0)
+	big := NewDropdown(TextFace{Font: face, Px: 14}, []string{"A choice far wider than the narrowest column is"}, 0)
+	g := NewItemGroup()
+	a, b := NewItem(face, "A", ""), NewItem(face, "B", "")
+	a.SetControl(small, ItemControlColumn)
+	b.SetControl(big, ItemControlColumn)
+	b.AddTrailing(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Show", 0), 0, 0))
+	wrapped := NewContextMenu(face, b, MenuItem{Label: "Copy", OnClick: func() {}})
+	g.Append(a)
+	g.Append(wrapped)
+	layOutItems(g, 900)
+	if s, l := small.Bounds(), big.Bounds(); s.X != l.X || s.W != l.W || s.W <= ItemColumnWidth() {
+		t.Fatalf("the plain item's column spans x %d..%d, the wrapped one's %d..%d", s.X, s.X+s.W, l.X, l.X+l.W)
+	}
+	g.Remove(wrapped)
+	layOutItems(g, 900)
+	if w := small.Bounds().W; w != ItemColumnWidth() {
+		t.Errorf("after the wrapped row left, the column is %dpx, want %d", w, ItemColumnWidth())
+	}
+}
+
 // A description capped at two lines wraps to two rows at most, ends in
 // an ellipsis and carries its whole text as a tooltip; uncapped it wraps
 // to every row it needs, with no tooltip.

@@ -1180,7 +1180,7 @@ func (c *Browser) placeRow(p Place, open func(), actions ...placeAction) widget.
 			row.AppendAligned(c.iconButton(a.icon, a.item.Label, a.item.OnClick), false, widget.AlignCenter)
 		}
 	}
-	return widgets.NewContextMenu(c.d.Font, row, func() []widget.MenuItem { return items })
+	return widget.NewContextMenu(c.d.Font, row, items...)
 }
 
 // placeButton is a sidebar row: the place's icon and label, open on a
@@ -1263,9 +1263,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 	if c.o.ContextMenu == nil {
 		return col
 	}
-	zone := &menuZone{Box: widget.NewBox(widget.Column, 0, 0), open: c.openContextMenu}
-	zone.Append(col, true)
-	return zone
+	return widget.NewContextMenuFunc(c.d.Font, col, c.contextMenuItems)
 }
 
 // rowPress is what a press on a file view does before the view: with
@@ -1297,16 +1295,13 @@ func (c *Browser) selectionChanged() {
 	}
 }
 
-// openContextMenu opens the host's menu for the selection at at.
-func (c *Browser) openContextMenu(from widget.Widget, at widget.Point) {
+// contextMenuItems is the host's menu for the selection, none while
+// the browser is inactive.
+func (c *Browser) contextMenuItems() []widget.MenuItem {
 	if !c.active {
-		return
+		return nil
 	}
-	items := c.o.ContextMenu(c.Selected())
-	if len(items) == 0 {
-		return
-	}
-	widget.OpenMenu(from, pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, items, widget.MenuOptions{})
+	return c.o.ContextMenu(c.Selected())
 }
 
 // columnGap is the gap between the list's columns, header and rows

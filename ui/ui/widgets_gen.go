@@ -3039,15 +3039,18 @@ func ContextMenu(child Node, items ...widget.MenuItem) *ContextMenuBuilder {
 	return b
 }
 
-// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ContextMenuBuilder) Font(tf widget.TextFace) *ContextMenuBuilder {
-	b.face, b.size = tf.Font, tf.Px
+// ContextMenuFunc builds a widget.ContextMenu with widget.NewContextMenuFunc.
+func ContextMenuFunc(child Node, items func() []widget.MenuItem) *ContextMenuBuilder {
+	b := &ContextMenuBuilder{}
+	b.init(b, func(s *Scope) *widget.ContextMenu {
+		return widget.NewContextMenuFunc(s.face(b.face), build(s, child), items)
+	})
 	return b
 }
 
-// Items calls (*widget.ContextMenu).SetItems.
-func (b *ContextMenuBuilder) Items(items ...widget.MenuItem) *ContextMenuBuilder {
-	b.do(func(s *Scope, w *widget.ContextMenu) { w.SetItems(items...) })
+// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
+func (b *ContextMenuBuilder) Font(tf widget.TextFace) *ContextMenuBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9472,6 +9475,12 @@ func (b *TabViewBuilder) OnPageAttached(fn func(p *widget.TabPage)) *TabViewBuil
 // OnPageDetached sets the widget's OnPageDetached field.
 func (b *TabViewBuilder) OnPageDetached(fn func(p *widget.TabPage)) *TabViewBuilder {
 	b.do(func(_ *Scope, w *widget.TabView) { w.OnPageDetached = fn })
+	return b
+}
+
+// TabMenu sets the widget's TabMenu field.
+func (b *TabViewBuilder) TabMenu(fn func(p *widget.TabPage) []widget.MenuItem) *TabViewBuilder {
+	b.do(func(_ *Scope, w *widget.TabView) { w.TabMenu = fn })
 	return b
 }
 
