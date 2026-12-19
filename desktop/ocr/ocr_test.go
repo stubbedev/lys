@@ -126,7 +126,8 @@ func TestTheCorpusReadsAtNoMoreThanTesseractsErrorRate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := r.Read(t.Context(), decodePNG(t, path))
+		text, err := r.Read(t.Context(), decodePNG(t, path))
+		got := text.String()
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
@@ -181,17 +182,48 @@ func TestReadsTheLineTesseractWasHeldTo(t *testing.T) {
 	for i := 0; i < len(data); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = data[i+2], data[i+1], data[i], data[i+3]
 	}
-	got, err := reader(t).Read(t.Context(), img)
-	if err != nil || got != "Disk quota exceeded" {
+	text, err := reader(t).Read(t.Context(), img)
+	if got := text.String(); err != nil || got != "Disk quota exceeded" {
 		t.Fatalf("Read = %q, %v", got, err)
+	}
+}
+
+func TestEachCharacterIsBoxedWhereItIsDrawn(t *testing.T) {
+	const line, px, left, baseline = "Disk quota exceeded", 28, 10, 40
+	face := loaded(t, render.FixtureFontData())
+	w, h := 360, 60
+	data := make([]byte, render.Stride(w)*h)
+	cv := render.New(data, render.Stride(w), w, h)
+	cv.FillRect(render.Rect{W: w, H: h}, render.RGB(255, 255, 255))
+	face.Draw(cv, face.Shape(line, px), left, baseline, render.RGB(0, 0, 0))
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i < len(data); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = data[i+2], data[i+1], data[i], data[i+3]
+	}
+	text, err := reader(t).Read(t.Context(), img)
+	if err != nil || len(text.Lines) != 1 || text.String() != line {
+		t.Fatalf("Read = %q, %v", text.String(), err)
+	}
+	chars := text.Lines[0].Chars
+	for i, c := range chars {
+		b := c.Box
+		if want := left + face.Shape(line[:i], px).Advance(); math.Abs(b.X0-want) > 2 {
+			t.Errorf("%q starts at x %.1f, drawn at %.1f", c.Rune, b.X0, want)
+		}
+		if b.X1 <= b.X0 || b.Y0 >= baseline-px/2 || b.Y1 <= baseline {
+			t.Errorf("%q is boxed %+v, not across its advance over the line drawn on baseline %d", c.Rune, b, baseline)
+		}
+		if i > 0 && b.X0 != chars[i-1].Box.X1 {
+			t.Errorf("%q starts at %.2f, apart from where %q ends, %.2f", c.Rune, b.X0, chars[i-1].Rune, chars[i-1].Box.X1)
+		}
 	}
 }
 
 func TestAMonospacedBlockKeepsItsIndentAndItsRunsOfSpaces(t *testing.T) {
 	want := "if ok {\n    return x\n}\na   b  c"
 	img := canvasText(t, uiFace(t, "GeistMono-Variable.ttf"), 14, render.RGB(220, 220, 220), render.RGB(30, 30, 36), strings.Split(want, "\n")...)
-	got, err := reader(t).Read(t.Context(), img)
-	if err != nil || got != want {
+	text, err := reader(t).Read(t.Context(), img)
+	if got := text.String(); err != nil || got != want {
 		t.Fatalf("Read = %q, %v; want %q", got, err, want)
 	}
 }
@@ -199,8 +231,8 @@ func TestAMonospacedBlockKeepsItsIndentAndItsRunsOfSpaces(t *testing.T) {
 func TestAReadingInAnotherRegionOfTheImageSeesOnlyThatRegion(t *testing.T) {
 	img := canvasText(t, loaded(t, inter.Regular), 15, render.RGB(0, 0, 0), render.RGB(255, 255, 255), "Settings", "Volume")
 	half := img.SubImage(image.Rect(0, img.Bounds().Dy()/2, img.Bounds().Dx(), img.Bounds().Dy())).(*image.RGBA)
-	got, err := reader(t).Read(t.Context(), half)
-	if err != nil || got != "Volume" {
+	text, err := reader(t).Read(t.Context(), half)
+	if got := text.String(); err != nil || got != "Volume" {
 		t.Fatalf("Read = %q, %v; want the lower line only", got, err)
 	}
 }
@@ -225,8 +257,8 @@ func TestABlankRegionIsErrBlank(t *testing.T) {
 		"faint": faint,
 		"empty": image.NewRGBA(image.Rectangle{}),
 	} {
-		got, err := r.Read(t.Context(), img)
-		if !errors.Is(err, ErrBlank) || !errors.Is(err, ErrNoText) || got != "" {
+		text, err := r.Read(t.Context(), img)
+		if got := text.String(); !errors.Is(err, ErrBlank) || !errors.Is(err, ErrNoText) || got != "" {
 			t.Errorf("%s: Read = %q, %v; want ErrBlank", name, got, err)
 		}
 	}
@@ -251,8 +283,8 @@ func TestAnImageWithoutTextIsErrNotText(t *testing.T) {
 	}
 	r := reader(t)
 	for name, img := range map[string]*image.RGBA{"QR code": code, "gradient": gradient, "shapes": shapes} {
-		got, err := r.Read(t.Context(), img)
-		if !errors.Is(err, ErrNotText) || !errors.Is(err, ErrNoText) || got != "" {
+		text, err := r.Read(t.Context(), img)
+		if got := text.String(); !errors.Is(err, ErrNotText) || !errors.Is(err, ErrNoText) || got != "" {
 			t.Errorf("%s: Read = %q, %v; want ErrNotText", name, got, err)
 		}
 	}
@@ -269,8 +301,8 @@ func TestAStoppedReadingEndsWithItsCause(t *testing.T) {
 	ctx, stop := context.WithCancelCause(t.Context())
 	stop(cause)
 	img := canvasText(t, loaded(t, inter.Regular), 15, render.RGB(0, 0, 0), render.RGB(255, 255, 255), "Settings")
-	if got, err := reader(t).Read(ctx, img); !errors.Is(err, cause) || got != "" {
-		t.Fatalf("Read = %q, %v; want the cause", got, err)
+	if got, err := reader(t).Read(ctx, img); !errors.Is(err, cause) || len(got.Lines) != 0 {
+		t.Fatalf("Read = %v, %v; want the cause", got, err)
 	}
 }
 

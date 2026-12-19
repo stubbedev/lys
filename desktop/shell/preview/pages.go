@@ -37,14 +37,6 @@ type document struct {
 	info   dochelper.Info
 }
 
-// pageRead is what the helper read off a page besides its pixels: its
-// text, the links on it, and where the search's words are in the text.
-type pageRead struct {
-	text    pagetext.Page
-	links   []dochelper.Link
-	matches []pagetext.Span
-}
-
 // pages shows a document whole, its pages one under another in a
 // scroll (a workbook's sheets as tabs at its foot), each drawn by the document's helper once it scrolls near and
 // let go once it scrolls far away, one page drawing at a time. A page
@@ -53,6 +45,7 @@ type pageRead struct {
 // link follows it (to its page, or out of the document through
 // openURI), and a search finds and marks words on every page.
 type pages struct {
+	*reading
 	invoke, spawn func(func())
 	openURI       func(uri string)
 	root          *widget.Overlay
@@ -60,7 +53,6 @@ type pages struct {
 	column        *widget.Box
 	slots         []*pageSlot
 	doc           document
-	find          *finder
 	sheets        *sheetTabs
 	strip         *slideStrip
 	// indicator says which page of how many the viewport's middle shows,
@@ -74,26 +66,16 @@ type pages struct {
 	// scroll fits in.
 	outer, kept, width int
 	box                image.Point
-	// drawn are the pages whose slot shows them, failed those the
-	// helper could not draw at all, and read what was read off the
-	// pages near the viewport, the selection's and the search's; gen
-	// counts the documents shown, so a page drawn for another is
-	// dropped, and drawing is the page the helper is drawing, -1 for
-	// none.
+	// drawn are the pages whose slot shows them and failed those the
+	// helper could not draw at all; gen counts the documents shown, so
+	// a page drawn for another is dropped, and drawing is the page the
+	// helper is drawing, -1 for none.
 	drawn   map[int]bool
 	failed  map[int]bool
-	read    map[int]pageRead
 	gen     uint64
 	drawing int
 	// thumbing is whether the helper draws a slide's thumbnail.
 	thumbing bool
-	// selected is the page holding the selection, -1 for none, and
-	// selection the characters selected on it; gesture is the press
-	// selecting, on the page pressed.
-	selected  int
-	selection pagetext.Span
-	gesture   pagetext.Gesture
-	pressed   int
 }
 
 func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)) *pages {
@@ -102,7 +84,7 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.scroll.AddClass("preview-pages")
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
 	p.scroll.WatchRange(p.refresh)
-	p.find = newFinder(font, p)
+	p.reading = newReading(font, p, p.invalidate, invoke, spawn)
 	p.sheets = newSheetTabs(font)
 	p.strip = newSlideStrip()
 	p.strip.bar.WatchRange(p.refresh)
@@ -191,9 +173,8 @@ func (p *pages) clear() {
 	p.gen++
 	replace := p.column == nil || len(p.slots) > 0
 	p.doc, p.slots, p.drawing, p.width, p.thumbing = document{}, nil, -1, 0, false
-	p.drawn, p.failed, p.read = map[int]bool{}, map[int]bool{}, map[int]pageRead{}
-	p.selected, p.selection, p.gesture, p.pressed = -1, pagetext.Span{}, pagetext.Gesture{}, -1
-	p.find.end()
+	p.drawn, p.failed = map[int]bool{}, map[int]bool{}
+	p.reset()
 	p.sheets.show(dochelper.Info{}, nil)
 	p.strip.show(dochelper.Info{}, nil)
 	p.indicator.SetVisible(false)
@@ -327,12 +308,12 @@ func (p *pages) draw(page int) {
 	t := p.tile(page)
 	p.drawing = page
 	_, known := p.read[page]
-	gen, client, width, reach := p.gen, p.doc.client, p.width, p.reach()
+	gen, client, width, src := p.gen, p.doc.client, p.width, p.source()
 	p.spawn(func() {
 		img, err := client.Render(t)
 		var r *pageRead
 		if img != nil && !known {
-			read := readPage(client, page, reach)
+			read := readPage(src, page)
 			r = &read
 		}
 		p.invoke(func() { p.landed(drawnPage{gen: gen, width: width, page: page, img: img, err: err, read: r}) })
@@ -357,30 +338,31 @@ func (p *pages) reach() linkReach {
 	return linksWithin
 }
 
-// readPage reads page's text and the links reach keeps through client.
-// What cannot be read is logged and left out: the page still shows.
-func readPage(client *dochelper.Client, page int, reach linkReach) pageRead {
-	return pageRead{text: readPageText(client, page), links: readPageLinks(client, page, reach)}
+// documentSource reads a document's pages through its helper's client,
+// keeping the links reach keeps. What cannot be read is logged and left
+// out: the page still shows.
+type documentSource struct {
+	client *dochelper.Client
+	reach  linkReach
 }
 
-// readPageText reads page's text through client, none when it cannot be
-// read, which is logged.
-func readPageText(client *dochelper.Client, page int) pagetext.Page {
-	text, err := client.Text(page)
+// source reads the pages of the document shown.
+func (p *pages) source() pageSource { return documentSource{client: p.doc.client, reach: p.reach()} }
+
+func (d documentSource) text(page int) pagetext.Page {
+	text, err := d.client.Text(page)
 	if err != nil {
 		log.Printf("preview: reading the text of page %d: %v", page+1, err)
 	}
 	return pagetext.New(text)
 }
 
-// readPageLinks reads the links of page that reach keeps through
-// client, none when they cannot be read, which is logged.
-func readPageLinks(client *dochelper.Client, page int, reach linkReach) []dochelper.Link {
-	links, err := client.Links(page)
+func (d documentSource) links(page int) []dochelper.Link {
+	links, err := d.client.Links(page)
 	if err != nil {
 		log.Printf("preview: reading the links of page %d: %v", page+1, err)
 	}
-	if reach == linksAnywhere {
+	if d.reach == linksAnywhere {
 		return links
 	}
 	kept := links[:0]
@@ -498,12 +480,11 @@ func (p *pages) landed(d drawnPage) {
 	p.refresh()
 }
 
-// keepRead keeps what was read off page, finding the search's words on
-// it.
-func (p *pages) keepRead(page int, r pageRead) {
-	r.matches = r.text.Find(p.find.query)
-	p.read[page] = r
-	p.slots[page].Invalidate()
+// invalidate repaints page's slot, for one the pages show.
+func (p *pages) invalidate(page int) {
+	if page < len(p.slots) {
+		p.slots[page].Invalidate()
+	}
 }
 
 // showAt scrolls so the page point y of page shows: the page's top
@@ -531,40 +512,6 @@ func (p *pages) follow(l dochelper.Link) {
 	p.openURI(l.URI)
 }
 
-// press starts a gesture on page at the logical point at, the page
-// point x, y: what was selected goes.
-func (p *pages) press(page int, at widget.Point, x, y float64) {
-	anchor := -1
-	if r, ok := p.read[page]; ok {
-		anchor = r.text.CharAt(x, y)
-	}
-	p.gesture.Press(at.X, at.Y, anchor)
-	p.pressed = page
-	p.deselect()
-}
-
-// deselect lets go of the selection.
-func (p *pages) deselect() {
-	if p.selected < 0 {
-		return
-	}
-	if p.selected < len(p.slots) {
-		p.slots[p.selected].Invalidate()
-	}
-	p.selected, p.selection = -1, pagetext.Span{}
-}
-
-// drag extends the gesture on the page pressed to the logical point at,
-// the page point x, y of that page, selecting from where it started.
-func (p *pages) drag(at widget.Point, x, y float64) {
-	if p.pressed < 0 || !p.gesture.Drag(at.X, at.Y) {
-		return
-	}
-	r := p.read[p.pressed]
-	p.selected, p.selection = p.pressed, pagetext.Between(p.gesture.Anchor(), r.text.CharAt(x, y))
-	p.slots[p.pressed].Invalidate()
-}
-
 // click follows the link at the page point x, y of page, unless the
 // press dragged.
 func (p *pages) click(page int, x, y float64) {
@@ -574,24 +521,6 @@ func (p *pages) click(page int, x, y float64) {
 	if l, ok := pagetext.LinkAt(p.read[page].links, x, y); ok {
 		p.follow(l)
 	}
-}
-
-// selectedText is the text selected, "" for none.
-func (p *pages) selectedText() string {
-	if p.selected < 0 || p.selection.Empty() {
-		return ""
-	}
-	return p.read[p.selected].text.Text(p.selection)
-}
-
-// marks are what is marked over page: the search's matches on it and
-// the selection.
-func (p *pages) marks(page int) pagetext.Marks {
-	m := p.find.marks(page)
-	if page == p.selected {
-		m.Selection = p.selection
-	}
-	return m
 }
 
 // linkLabel is what a link says it leads to: its URI, or the page.

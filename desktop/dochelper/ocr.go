@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"strconv"
@@ -64,14 +65,24 @@ type ImageTextRequest struct {
 	Input string
 }
 
-// ImageText is the helper's OCR answer.
+// ImageText is the helper's OCR answer: the text in the image, each
+// character boxed in the image's pixels, and the size in pixels of the
+// image read, turned as its file says it shows.
 type ImageText struct {
-	Text string
+	Size image.Point
+	Text Text
+}
+
+func (t ImageText) validate() error {
+	if t.Size.X <= 0 || t.Size.Y <= 0 {
+		return fmt.Errorf("%w: the text of an image of %v pixels", errProtocol, t.Size)
+	}
+	return t.Text.validate()
 }
 
 // OCRHandler reads the text out of an image path.
 type OCRHandler interface {
-	Text(path string) (string, error)
+	Read(path string) (ImageText, error)
 }
 
 // ServeOCR answers image-text requests until the stream closes.
@@ -98,14 +109,14 @@ func ServeOCR(r io.Reader, w io.Writer, h OCRHandler) error {
 				}
 				continue
 			}
-			text, err := h.Text(req.Input)
+			text, err := h.Read(req.Input)
 			if err != nil {
 				if err := writeFrame(bw, kindFailed, failureBody(err)); err != nil {
 					return err
 				}
 				continue
 			}
-			if err := writeJSON(bw, k, ImageText{Text: text}); err != nil {
+			if err := writeJSON(bw, k, text); err != nil {
 				return err
 			}
 		case kindClose:
@@ -141,52 +152,63 @@ func OCRStarter(path string, s OCRServing) func() (*Process, error) {
 	}
 }
 
-// OCROpener returns a reader for the text in an image through the helper at path.
-func OCROpener(path string) func(context.Context, string) (string, error) {
+// OCROpener is a client reading the text in images through the helper
+// at path, "" for the running program's own; where the helper is not
+// found, every reading fails with why.
+func OCROpener(path string) *OCRClient {
 	helper, err := Locate(path)
 	if err != nil {
-		log.Printf("%s: screenshots cannot be read: %v", Program, err)
-		return func(context.Context, string) (string, error) { return "", err }
+		log.Printf("%s: images cannot be read: %v", Program, err)
+		return NewOCRClient(func() (*Process, error) { return nil, err }, OCRTimeout)
 	}
-	c := NewOCRClient(OCRStarter(helper, OCRServing{Memory: OCRMemory}), OCRTimeout)
-	return c.Text
+	return NewOCRClient(OCRStarter(helper, OCRServing{Memory: OCRMemory}), OCRTimeout)
 }
 
 var errOCRClosed = errors.New(Program + ": the helper is closed")
 
 // Text returns the text the helper reads in the image at path.
 func (c *OCRClient) Text(ctx context.Context, path string) (string, error) {
+	t, err := c.Read(ctx, path)
+	return t.Text.String(), err
+}
+
+// Read returns the text the helper reads in the image at path, each
+// character where it lies in the image.
+func (c *OCRClient) Read(ctx context.Context, path string) (ImageText, error) {
 	if err := ctx.Err(); err != nil {
-		return "", context.Cause(ctx)
+		return ImageText{}, context.Cause(ctx)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return "", context.Cause(ctx)
+		return ImageText{}, context.Cause(ctx)
 	}
 	if c.closed {
-		return "", errOCRClosed
+		return ImageText{}, errOCRClosed
 	}
 	if c.proc == nil {
 		p, err := c.start()
 		if err != nil {
-			return "", err
+			return ImageText{}, err
 		}
 		c.proc = p
 	}
 	body, err := json.Marshal(ImageTextRequest{Input: path})
 	if err != nil {
-		return "", fmt.Errorf("%s: encoding an image text request: %w", Program, err)
+		return ImageText{}, fmt.Errorf("%s: encoding an image text request: %w", Program, err)
 	}
 	reply, err := c.exchange(ctx, kindImageText, body)
 	if err != nil {
-		return "", err
+		return ImageText{}, err
 	}
 	var out ImageText
 	if err := readJSON(kindImageText, reply, &out); err != nil {
-		return "", errors.Join(err, c.discard())
+		return ImageText{}, errors.Join(err, c.discard())
 	}
-	return out.Text, nil
+	if err := out.validate(); err != nil {
+		return ImageText{}, errors.Join(fmt.Errorf("reading the text of %s: %w", path, err), c.discard())
+	}
+	return out, nil
 }
 
 // Close stops the helper and refuses later requests.

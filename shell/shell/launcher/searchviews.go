@@ -80,6 +80,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	})
 	v.ql = newQuickLook(quicklook.Deps{
 		Windows: windows, Invoke: d.Invoke, Spawn: spawn, Font: d.Font, MIME: d.MIME, Fonts: d.Fonts, Scale: func() float64 { return scale },
+		ReadText: d.ReadText,
 		OpenFile: lookOpener(d.OpenFile, func() {
 			if p := v.p; p != nil {
 				p.dismiss()

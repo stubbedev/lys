@@ -99,7 +99,19 @@ func recordStart() error {
 
 type fakeOCR struct{ memory int64 }
 
-func (f *fakeOCR) Text(path string) (string, error) {
+// fakeImageText is what the fake helper reads in an image: "page
+// text" on one line, each character 8 pixels wide.
+var fakeImageText = ImageText{Size: image.Pt(80, 20), Text: Text{Lines: []Line{{Chars: fakeChars("page text")}}}}
+
+func fakeChars(s string) []Char {
+	var chars []Char
+	for i, r := range []rune(s) {
+		chars = append(chars, Char{Rune: r, Box: Box{X0: float64(8 * i), Y0: 4, X1: float64(8*i + 8), Y1: 16}})
+	}
+	return chars
+}
+
+func (f *fakeOCR) Read(path string) (ImageText, error) {
 	switch filepath.Base(path) {
 	case "hang.png":
 		time.Sleep(time.Hour)
@@ -108,13 +120,15 @@ func (f *fakeOCR) Text(path string) (string, error) {
 	case "grow.png":
 		req := Request{Input: "in.pdf", Output: "out.png", Size: 1, Memory: f.memory, Now: reading}
 		hog := filepath.Join(filepath.Dir(os.Args[0]), hogFile)
-		return "", syscall.Exec(hog, append([]string{hog}, req.Args()...), nil)
+		return ImageText{}, syscall.Exec(hog, append([]string{hog}, req.Args()...), nil)
 	case "blank.png":
-		return "", ErrBlank
+		return ImageText{}, ErrBlank
 	case "junk.png":
-		return "", ErrNotText
+		return ImageText{}, ErrNotText
+	case "sizeless.png":
+		return ImageText{Text: fakeImageText.Text}, nil
 	}
-	return "page text", nil
+	return fakeImageText, nil
 }
 
 // fake is a document of fakePages square pages, each drawn in a grey

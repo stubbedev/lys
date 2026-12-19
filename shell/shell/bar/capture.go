@@ -85,7 +85,7 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 		Toast:    toast,
 		Copy:     awaitLoop(application, copyImage),
 		CopyText: copyTextOffLoop(application, clip),
-		Text:     dochelper.OCROpener(""),
+		Text:     ui.images.Text,
 		Now:      ui.clock.Now,
 		Forget: func(ids []render.ImageID) {
 			application.Invoke(func() {

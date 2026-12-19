@@ -311,22 +311,35 @@ func loadWholeMemory(ctx context.Context, src Sources, f shownFile, data []byte)
 // the helper decode it, from a private file it is written to for the
 // run, shown as orient says.
 func loadWrittenConfined(ctx context.Context, src Sources, picture io.WriterTo, info Info, orient exif.Orientation) Content {
+	path, remove, err := writePrivate(picture)
+	if err != nil {
+		return failed(info, Unreadable, err)
+	}
+	defer remove()
+	return loadConfined(ctx, src, shownFile{path: path, info: info}, orient)
+}
+
+// writePrivate writes what w writes to a private file, for the helper
+// to read, which remove removes.
+func writePrivate(w io.WriterTo) (path string, remove func(), err error) {
 	f, err := os.CreateTemp("", "lys-preview-")
 	if err != nil {
-		return failed(info, Unreadable, fmt.Errorf("preview: a file for the helper to decode a picture from: %w", err))
+		return "", nil, fmt.Errorf("preview: a file for the helper to read: %w", err)
 	}
-	defer func() {
+	remove = func() {
 		if err := os.Remove(f.Name()); err != nil {
 			log.Printf("preview: removing %s: %v", f.Name(), err)
 		}
-	}()
-	if _, err := picture.WriteTo(f); err != nil {
-		return failed(info, Unreadable, errors.Join(fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err), f.Close()))
+	}
+	if _, err := w.WriteTo(f); err != nil {
+		remove()
+		return "", nil, errors.Join(fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err), f.Close())
 	}
 	if err := f.Close(); err != nil {
-		return failed(info, Unreadable, fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err))
+		remove()
+		return "", nil, fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err)
 	}
-	return loadConfined(ctx, src, shownFile{path: f.Name(), info: info}, orient)
+	return f.Name(), remove, nil
 }
 
 // fileAnimationBytes is what decoding every frame of the animation at

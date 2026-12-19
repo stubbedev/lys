@@ -22,15 +22,27 @@ const (
 	findChars         = 24
 )
 
-// finder finds words in a document's pages: the bar over the pages its
+// searched is what a finder finds words in: how many pages it has, the
+// one at the top of the view, scrolling a point of a page into view,
+// and what reads its pages off the loop.
+type searched interface {
+	Pages() int
+	topPage() int
+	showAt(page int, y float64)
+	source() pageSource
+}
+
+// finder finds words in the pages of what shows: the bar over them its
 // query is typed into, the query, and the match shown, which a step
 // moves through the matches of the pages read and on through the pages
-// the helper reads for it off the loop, round the document.
+// it reads off the loop, round them.
 type finder struct {
-	p      *pages
-	bar    *widget.Box
-	entry  *widget.Entry
-	status *widget.Label
+	r             *reading
+	src           searched
+	invoke, spawn func(func())
+	bar           *widget.Box
+	entry         *widget.Entry
+	status        *widget.Label
 	// typing counts the bar's fields holding the keyboard.
 	typing int
 	query  string
@@ -41,8 +53,8 @@ type finder struct {
 	seq         atomic.Uint64
 }
 
-func newFinder(font render.Font, p *pages) *finder {
-	f := &finder{p: p, page: -1}
+func newFinder(font render.Font, r *reading, src searched, invoke, spawn func(func())) *finder {
+	f := &finder{r: r, src: src, invoke: invoke, spawn: spawn, page: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
 	f.entry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
@@ -84,7 +96,7 @@ func (f *finder) button(icon, id string, click func()) *widget.Button {
 // open shows the bar over the pages shown and is its field, for the
 // keyboard; nil while no pages show.
 func (f *finder) open() *widget.Entry {
-	if f.p.Pages() == 0 {
+	if f.src.Pages() == 0 {
 		return nil
 	}
 	f.bar.SetVisible(true)
@@ -109,17 +121,17 @@ func (f *finder) searchFor(query string) {
 	f.seq.Add(1)
 	f.query = strings.TrimSpace(query)
 	f.page, f.match = -1, -1
-	for i, r := range f.p.read {
-		r.matches = r.text.Find(f.query)
-		f.p.read[i] = r
-		f.p.slots[i].Invalidate()
+	for i, pr := range f.r.read {
+		pr.matches = pr.text.Find(f.query)
+		f.r.read[i] = pr
+		f.r.invalidate(i)
 	}
 	f.status.SetText("")
 }
 
 // marks are the matches marked over page.
 func (f *finder) marks(page int) pagetext.Marks {
-	m := pagetext.Marks{Matches: f.p.read[page].matches, Current: -1}
+	m := pagetext.Marks{Matches: f.r.read[page].matches, Current: -1}
 	if page == f.page {
 		m.Current = f.match
 	}
@@ -128,64 +140,63 @@ func (f *finder) marks(page int) pagetext.Marks {
 
 // next shows the match after the one shown for a positive dir, before
 // it for a negative one: the next on its page, else the first (or
-// last) on the nearest page round the document that has one, which the
-// helper reads off the loop. Without a match shown it starts from the
-// page at the top of the viewport. It reports whether there is a query
-// to find.
+// last) on the nearest page round them that has one, read off the
+// loop. Without a match shown it starts from the page at the top of
+// the viewport. It reports whether there is a query to find.
 func (f *finder) next(dir int) bool {
-	p := f.p
-	if f.query == "" || p.Pages() == 0 {
+	read := f.r.read
+	if f.query == "" || f.src.Pages() == 0 {
 		return false
 	}
 	from := f.page
 	if from >= 0 {
-		if n := f.match + dir; n >= 0 && n < len(p.read[from].matches) {
+		if n := f.match + dir; n >= 0 && n < len(read[from].matches) {
 			f.match = n
 			f.show()
 			return true
 		}
 	} else {
-		from = p.topPage()
-		if ms := p.read[from].matches; len(ms) > 0 {
+		from = f.src.topPage()
+		if ms := read[from].matches; len(ms) > 0 {
 			f.land(from, dir)
 			return true
 		}
 	}
 	seq := f.seq.Add(1)
-	gen, client, pages, query, reach := p.gen, p.doc.client, p.Pages(), f.query, p.reach()
+	src, pages, query := f.src.source(), f.src.Pages(), f.query
 	f.status.SetText(i18n.T("preview-find-searching"))
-	p.spawn(func() {
+	f.spawn(func() {
 		for i := 1; i <= pages; i++ {
 			if f.seq.Load() != seq {
 				return
 			}
 			page := ((from+dir*i)%pages + pages) % pages
-			text := readPageText(client, page)
+			text := src.text(page)
 			if len(text.Find(query)) == 0 {
 				continue
 			}
-			r := pageRead{text: text, links: readPageLinks(client, page, reach)}
-			p.invoke(func() { f.found(gen, seq, page, dir, &r) })
+			pr := pageRead{text: text, links: src.links(page)}
+			f.invoke(func() { f.found(seq, page, dir, &pr) })
 			return
 		}
-		p.invoke(func() { f.found(gen, seq, -1, dir, nil) })
+		f.invoke(func() { f.found(seq, -1, dir, nil) })
 	})
 	return true
 }
 
 // found shows the first match (the last, for a negative dir) on page,
-// whose text and links r holds, unless the document or the search
-// moved on; -1 is a search round the document that found nothing.
-func (f *finder) found(gen, seq uint64, page, dir int, r *pageRead) {
-	p := f.p
-	if gen != p.gen || seq != f.seq.Load() {
+// whose text and links pr holds, unless the search moved on, as it does
+// when what shows goes (end); -1 is a search round the pages that found
+// nothing.
+func (f *finder) found(seq uint64, page, dir int, pr *pageRead) {
+	if seq != f.seq.Load() {
 		return
 	}
 	if page < 0 {
 		f.status.SetText(i18n.T("preview-find-none"))
 		return
 	}
-	p.keepRead(page, *r)
+	f.r.keepRead(page, *pr)
 	f.land(page, dir)
 }
 
@@ -193,11 +204,11 @@ func (f *finder) found(gen, seq uint64, page, dir int, r *pageRead) {
 // a negative one.
 func (f *finder) land(page, dir int) {
 	if old := f.page; old >= 0 && old != page {
-		f.p.slots[old].Invalidate()
+		f.r.invalidate(old)
 	}
 	f.page, f.match = page, 0
 	if dir < 0 {
-		f.match = len(f.p.read[page].matches) - 1
+		f.match = len(f.r.read[page].matches) - 1
 	}
 	f.show()
 }
@@ -205,9 +216,8 @@ func (f *finder) land(page, dir int) {
 // show scrolls the match shown into view and says which of its page's
 // it is.
 func (f *finder) show() {
-	p := f.p
-	r := p.read[f.page]
-	p.showAt(f.page, r.text.Bounds(r.matches[f.match]).Y0)
-	p.slots[f.page].Invalidate()
-	f.status.SetText(i18n.T("preview-find-match", i18n.Int("match", int64(f.match+1)), i18n.Int("matches", int64(len(r.matches)))))
+	pr := f.r.read[f.page]
+	f.src.showAt(f.page, pr.text.Bounds(pr.matches[f.match]).Y0)
+	f.r.invalidate(f.page)
+	f.status.SetText(i18n.T("preview-find-match", i18n.Int("match", int64(f.match+1)), i18n.Int("matches", int64(len(pr.matches)))))
 }

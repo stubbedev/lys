@@ -190,21 +190,25 @@ type ocrHandler struct {
 	reader *ocr.Reader
 }
 
-func (h *ocrHandler) Text(path string) (string, error) {
+func (h *ocrHandler) Read(path string) (dochelper.ImageText, error) {
 	img, err := openImage(path)
 	if err != nil {
-		return "", err
+		return dochelper.ImageText{}, err
 	}
 	if h.reader == nil {
 		faces, err := fontfiles.UnsharedFonts()
 		if err != nil {
-			return "", fmt.Errorf("%s: loading fonts: %w", dochelper.Program, err)
+			return dochelper.ImageText{}, fmt.Errorf("%s: loading fonts: %w", dochelper.Program, err)
 		}
 		if h.reader, err = ocr.New(faces...); err != nil {
-			return "", fmt.Errorf("%s: %w", dochelper.Program, err)
+			return dochelper.ImageText{}, fmt.Errorf("%s: %w", dochelper.Program, err)
 		}
 	}
-	return h.reader.Read(context.Background(), img)
+	text, err := h.reader.Read(context.Background(), img)
+	if err != nil {
+		return dochelper.ImageText{}, err
+	}
+	return dochelper.ImageText{Size: img.Rect.Size(), Text: text}, nil
 }
 
 func openImage(path string) (*image.RGBA, error) {

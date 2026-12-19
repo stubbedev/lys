@@ -37,6 +37,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -188,6 +189,9 @@ type Deps struct {
 	// Thumbnails makes what a file that is neither picture, video nor
 	// text shows, when Load is nil; nil shows its icon.
 	Thumbnails *thumbnail.Thumbnailer
+	// ReadText reads the text in a picture shown, for it to be selected,
+	// copied and found (preview.Config's ReadText); nil reads none.
+	ReadText func(ctx context.Context, path string) (dochelper.ImageText, error)
 	// Pages shows a document whole, its pages one under another, as
 	// Load's Sources.Documents opens it.
 	Pages bool
@@ -311,7 +315,7 @@ func New(d Deps) *QuickLook {
 	cfg := preview.Config{
 		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages, Scale: d.Scale,
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
-		OnClose: q.Close, OpenURI: d.Windows.OpenURI,
+		OnClose: q.Close, OpenURI: d.Windows.OpenURI, ReadText: d.ReadText,
 		OnRender: func(preview.Renderer) {
 			if c := q.cur; c != nil {
 				if c.win != nil {

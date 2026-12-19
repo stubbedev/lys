@@ -65,6 +65,8 @@ func Run(paths []string) error {
 	face := app.FontFallback(typeface)
 	db := mime.Load(xdg.OS.DataSearchPath())
 	documents := dochelper.Opener("")
+	images := dochelper.OCROpener("")
+	defer closeOCR(images)
 	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
@@ -74,6 +76,7 @@ func Run(paths []string) error {
 		Font: face, MIME: db, Bin: bin, Host: h,
 		Load:      func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, sources, req) },
 		Documents: documents,
+		ReadText:  images.Read,
 	})
 	defer v.Close()
 	theme.Attach(v.Root())
@@ -206,4 +209,11 @@ func (h *host) launch(a desktopentry.App, path string) {
 			})
 		})
 	})
+}
+
+// closeOCR stops the helper c reads pictures' text through.
+func closeOCR(c *dochelper.OCRClient) {
+	if err := c.Close(); err != nil {
+		log.Printf("viewer: closing the text reader: %v", err)
+	}
 }

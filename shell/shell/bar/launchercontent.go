@@ -57,7 +57,7 @@ func (c *launcherContent) openLocked(ic contentindex.Config, getenv func(string)
 		return
 	}
 	ic.Path, ic.Format = path, contentindex.FormatsOf(types)
-	ic.Read = &contentindex.Readers{Open: dochelper.Opener(""), Text: dochelper.OCROpener("")}
+	ic.Read = &contentindex.Readers{Open: dochelper.Opener(""), Text: dochelper.OCROpener("").Text}
 	ix, err := contentindex.Open(ic)
 	if err != nil {
 		log.Printf("launcher: nothing is found by its text: %v", err)

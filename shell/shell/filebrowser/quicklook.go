@@ -26,7 +26,7 @@ const paneImageH, paneTextH = 180, 260
 func (c *Browser) newQuicklook() *quicklook.QuickLook {
 	return quicklook.New(quicklook.Deps{
 		Windows: c.d.QuickLook, Invoke: c.d.Invoke, Spawn: c.offLoop.Go, Font: c.d.Font, MIME: c.d.MIME,
-		Scale: func() float64 { return 1 }, Pages: true, OpenFile: c.d.OpenFile, Mail: c.d.Mail,
+		Scale: func() float64 { return 1 }, Pages: true, OpenFile: c.d.OpenFile, Mail: c.d.Mail, ReadText: c.d.ReadText,
 		Load: func(ctx context.Context, req preview.Request) preview.Content { return c.previewLoader(ctx, req) },
 	})
 }

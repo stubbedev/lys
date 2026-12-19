@@ -80,6 +80,13 @@ type Config struct {
 	// handler; nil leaves such links inert, so only the links within a
 	// document lead anywhere.
 	OpenURI func(uri string)
+	// ReadText reads the text in the picture file at path, each
+	// character where it lies, off the loop: the host's confined helper
+	// (dochelper.OCRClient's Read). The text of a picture shown is read
+	// once the pointer presses on it, Select All asks for it or the find
+	// bar opens over it, never as it opens; then it selects, copies and
+	// finds as a document's pages do. nil offers no picture's text.
+	ReadText func(ctx context.Context, path string) (dochelper.ImageText, error)
 	// Pages shows a document whole, its pages scrolled one under
 	// another in the Image box, through the host's Sources.Documents; a
 	// document otherwise shows its thumbnail.
@@ -192,6 +199,7 @@ type View struct {
 	markdown *uidoc.View
 	table    *widget.ColumnView[[]string]
 	picture  *widget.ImageView
+	live     *liveText
 	video    *widget.Video
 	pages    *pages
 	// mail shows a message; nil for a view at no scale, which shows a
@@ -259,6 +267,7 @@ func New(cfg Config) (*View, error) {
 	v.code = widgets.NewCodeView(cfg.Font, small)
 	v.picture = widget.NewImageView(nil, exif.TopLeft)
 	v.picture.AddClass("preview-picture")
+	v.live = newLiveText(cfg.Font, v.picture, cfg.Invoke, cfg.Spawn)
 	v.video = widget.NewVideo(widget.TextFace{Font: cfg.Font, Px: small}, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI)
@@ -572,7 +581,7 @@ func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
 	}
-	if sym == xkb.KeyEscape && v.pages.find.end() {
+	if f := v.finder(); sym == xkb.KeyEscape && f != nil && f.end() {
 		return true
 	}
 	if v.Typing() {
@@ -606,14 +615,16 @@ func (v *View) Key(sym xkb.Keysym) bool {
 	return true
 }
 
-// Find shows the find bar over a document's pages and is its field,
-// for the host to give the keyboard; nil while no document's pages
-// show.
+// Find shows the find bar over a document's pages, or over a picture
+// whose text it asks for, and is its field, for the host to give the
+// keyboard; nil while neither shows.
 func (v *View) Find() widget.Widget {
-	if !v.paged() {
+	f := v.finder()
+	if f == nil {
 		return nil
 	}
-	if e := v.pages.find.open(); e != nil {
+	v.live.request()
+	if e := f.open(); e != nil {
 		return e
 	}
 	return nil
@@ -623,7 +634,20 @@ func (v *View) Find() widget.Widget {
 // before it for a negative one, round the document, and reports
 // whether there was a search to step through.
 func (v *View) FindNext(dir int) bool {
-	return v.paged() && v.pages.find.next(dir)
+	f := v.finder()
+	return f != nil && f.next(dir)
+}
+
+// finder is the search over what shows: a document's pages, or a
+// picture's text; nil for anything else.
+func (v *View) finder() *finder {
+	switch {
+	case v.paged():
+		return v.pages.find
+	case v.live.offered():
+		return v.live.find
+	}
+	return nil
 }
 
 // paged reports pages showing: a document's, or a font's specimen.
@@ -631,7 +655,10 @@ func (v *View) paged() bool { return presentationOf(v.renderer).paged }
 
 // Typing reports the find bar showing with its field holding the
 // keyboard.
-func (v *View) Typing() bool { return v.pages.find.typing > 0 && v.pages.find.bar.Visible() }
+func (v *View) Typing() bool {
+	f := v.finder()
+	return f != nil && f.typing > 0 && f.bar.Visible()
+}
 
 // Page scrolls what shows a page down for a positive delta, up for a
 // negative one, and reports whether it moved: false for nothing that
@@ -930,8 +957,11 @@ func (v *View) fitPicture() {
 	}
 	w, h := v.shown.picture.orient.Size(size.X, size.Y)
 	shows := widget.Widget(v.picture)
-	if v.shown.model != nil {
+	switch {
+	case v.shown.model != nil:
 		shows = v.rotation.slot
+	case v.live.offered():
+		shows = v.live.root
 	}
 	v.fit(shows, thumbnail.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
 	v.notePages()
@@ -1019,6 +1049,7 @@ func (v *View) release() {
 		v.picture.SetImage(nil, exif.TopLeft)
 	}
 	v.pages.clear()
+	v.live.clear()
 	v.markdown.SetDocument(nil)
 	if v.mail != nil {
 		v.mail.clear()

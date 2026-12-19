@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -40,6 +41,30 @@ func TestAnOCRClientReadsThroughItsHelper(t *testing.T) {
 	}
 	if _, err := c.Text(context.Background(), "/image.png"); !errors.Is(err, errOCRClosed) {
 		t.Errorf("a request after the close = %v, want errOCRClosed", err)
+	}
+}
+
+func TestAnOCRClientReadsWhereEachCharacterLies(t *testing.T) {
+	c, _ := ocrClient(t, RequestTimeout)
+	got, err := c.Read(context.Background(), "/image.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Size != fakeImageText.Size || got.Text.String() != "page text" || !reflect.DeepEqual(got.Text, fakeImageText.Text) {
+		t.Fatalf("Read = %+v, want %+v", got, fakeImageText)
+	}
+}
+
+func TestAnOCRClientRefusesTheTextOfAnImageOfNoSize(t *testing.T) {
+	c, path := ocrClient(t, RequestTimeout)
+	if _, err := c.Read(context.Background(), "/sizeless.png"); !errors.Is(err, errProtocol) {
+		t.Fatalf("the text of an image of no size = %v, want errProtocol", err)
+	}
+	if _, err := c.Read(context.Background(), "/image.png"); err != nil {
+		t.Fatalf("the request after: %v", err)
+	}
+	if n := len(starts(t, path)); n != 2 {
+		t.Errorf("the helper started %d times, want again after the malformed answer", n)
 	}
 }
 

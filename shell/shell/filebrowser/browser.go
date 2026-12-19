@@ -160,6 +160,9 @@ type Deps struct {
 	// Documents opens a document for Quick Look to show whole
 	// (dochelper.Opener); nil shows a document's thumbnail.
 	Documents func(doc dochelper.Opening) *dochelper.Client
+	// ReadText reads the text in a picture Quick Look shows, for it to
+	// be selected, copied and found; nil reads none.
+	ReadText func(ctx context.Context, path string) (dochelper.ImageText, error)
 	// Mounts are the filesystems the browser lists: the local disk and
 	// the locations connected; nil lists the local disk alone.
 	Mounts *vfs.Mounts

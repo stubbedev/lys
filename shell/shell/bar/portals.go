@@ -129,6 +129,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 			QuickLook:     quicklook.Of(application, sheet, func() *app.Output { return dialogOutput(outputs(), focused) }),
 			Mail:          ui.mail,
 			Documents:     dochelper.Opener(""),
+			ReadText:      ui.images.Read,
 			Mounts:        net.mounts,
 			Network:       net.network,
 			Devices:       filebrowser.MTPDevices(mtpfs.USB),

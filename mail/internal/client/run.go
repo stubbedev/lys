@@ -137,7 +137,7 @@ func Run(mode Mode, uri string) error {
 	scale := func() float64 { return float64(svc.Config().Styling.Scale) }
 	h.look = quicklook.New(quicklook.Deps{
 		Windows: quicklook.Of(application, theme.Sheet, h.output), Invoke: application.Invoke, Spawn: h.Spawn,
-		Font: font, Scale: scale, MIME: db, Pages: true, OpenFile: h.OpenFile,
+		Font: font, Scale: scale, MIME: db, Pages: true, OpenFile: h.OpenFile, ReadText: dochelper.OCROpener("").Read,
 		Load: func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 	})
 	mail := mailapi.NewClient(conn)

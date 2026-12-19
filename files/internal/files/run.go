@@ -167,6 +167,7 @@ func Run(paths []string, mode Mode) error {
 			ForgetImage:   application.ForgetImage,
 			QuickLook:     quicklook.Of(application, theme.Sheet, h.output),
 			Documents:     dochelper.Opener(""),
+			ReadText:      dochelper.OCROpener("").Read,
 			Mounts:        mounts,
 			Network:       network,
 			Devices:       phones,

@@ -77,24 +77,25 @@ func New(faces ...*render.Typeface) (*Reader, error) {
 
 // Read is the text in img, line by line from the top, with the spaces
 // its fonts' advances put between words and, in a monospaced face,
-// before a line. A region with nothing drawn is ErrBlank, one with no
-// line that reads as text ErrNotText; a stopped ctx ends the reading
-// with its cause.
-func (r *Reader) Read(ctx context.Context, img *image.RGBA) (string, error) {
+// before a line, each character with the box it covers in img's
+// pixels: across its advance, over its line's ink. A region with
+// nothing drawn is ErrBlank, one with no line that reads as text
+// ErrNotText; a stopped ctx ends the reading with its cause.
+func (r *Reader) Read(ctx context.Context, img *image.RGBA) (dochelper.Text, error) {
 	m, ok := newInkMap(img)
 	if !ok {
-		return "", ErrBlank
+		return dochelper.Text{}, ErrBlank
 	}
 	l := label(m)
 	if len(l.comps) == 0 {
-		return "", ErrBlank
+		return dochelper.Text{}, ErrBlank
 	}
 	var read []decoded
 	var kept []line
 	var prev *glyphSet
 	for _, ln := range l.lines() {
 		if err := ctx.Err(); err != nil {
-			return "", context.Cause(ctx)
+			return dochelper.Text{}, context.Cause(ctx)
 		}
 		d, ok := r.readLine(&l, ln, prev)
 		if !ok {
@@ -105,10 +106,10 @@ func (r *Reader) Read(ctx context.Context, img *image.RGBA) (string, error) {
 		kept = append(kept, ln)
 	}
 	if len(read) == 0 {
-		return "", ErrNotText
+		return dochelper.Text{}, ErrNotText
 	}
 	r.harmonize(&l, kept, read)
-	return layout(read), nil
+	return layout(read, kept), nil
 }
 
 func (r *Reader) readLine(l *labels, ln line, prev *glyphSet) (decoded, bool) {

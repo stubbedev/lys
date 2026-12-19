@@ -81,6 +81,17 @@ func (o Orientation) Then(next Orientation) Orientation {
 	panic(fmt.Sprintf("exif: %d then %d composes to no orientation", o, next))
 }
 
+// Inverse is the orientation that undoes o: o.Then(o.Inverse()) shows
+// the picture as stored.
+func (o Orientation) Inverse() Orientation {
+	for c := TopLeft; c <= LeftBottom; c++ {
+		if o.Then(c) == TopLeft {
+			return c
+		}
+	}
+	panic(fmt.Sprintf("exif: orientation %d has no inverse", o))
+}
+
 // Shown is where o shows the point (x, y) of a stored w x h raster,
 // in the continuous plane its pixels tile: the raster's corners map
 // onto the picture's corners.

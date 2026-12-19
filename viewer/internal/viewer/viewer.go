@@ -59,6 +59,7 @@ type Config struct {
 	MIME      *mime.Database
 	Load      func(context.Context, preview.Request) preview.Content
 	Documents func(doc dochelper.Opening) *dochelper.Client
+	ReadText  func(ctx context.Context, path string) (dochelper.ImageText, error)
 	Bin       fileops.Bin
 	Host      Host
 }
@@ -105,7 +106,7 @@ func New(cfg Config) *Viewer {
 	view, err := preview.New(preview.Config{
 		Font: cfg.Font, Class: "viewer", IconPx: iconPx, NameChars: nameChars, Placeholder: locale.T().Get("viewer-empty"),
 		Autoplay: true, MIME: cfg.MIME, Invoke: cfg.Host.Invoke, Spawn: cfg.Host.Spawn, Load: cfg.Load,
-		Sizing: preview.Filled, OnRender: v.rendered,
+		Sizing: preview.Filled, OnRender: v.rendered, ReadText: cfg.ReadText,
 	})
 	if err != nil {
 		panic(err)

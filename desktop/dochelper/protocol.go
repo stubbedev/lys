@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -232,6 +233,20 @@ type Line struct{ Chars []Char }
 
 // Text is what a page says, line by line in reading order.
 type Text struct{ Lines []Line }
+
+// String is what the text says, a line break between its lines.
+func (t Text) String() string {
+	var b strings.Builder
+	for i, l := range t.Lines {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		for _, c := range l.Chars {
+			b.WriteRune(c.Rune)
+		}
+	}
+	return b.String()
+}
 
 func (t Text) validate() error {
 	for _, l := range t.Lines {

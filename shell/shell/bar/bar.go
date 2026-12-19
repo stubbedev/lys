@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -345,6 +346,9 @@ type shellUI struct {
 	mail quicklook.MailDeps
 	// fonts lay out the message files and messages Quick Look shows.
 	fonts *htmlview.Fonts
+	// images reads the text in pictures as the user asks: a screen
+	// capture's copied text and the pictures Quick Look shows.
+	images *dochelper.OCRClient
 }
 
 // launches is how the shell starts apps and finds them: its spawner,
@@ -781,7 +785,8 @@ func (s *shellStart) mount() {
 	saves := newSaveDialog()
 	ui := shellUI{
 		apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons, mail: quickLookMail(application, baseCtx.Mailbox, baseCtx.Mail, current.Load, saves),
-		fonts: htmlview.DesktopFonts(func() config.GeneralConfig { return current.Load().General }, log.Default()),
+		fonts:  htmlview.DesktopFonts(func() config.GeneralConfig { return current.Load().General }, log.Default()),
+		images: dochelper.OCROpener(""),
 	}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
@@ -832,7 +837,7 @@ func (s *shellStart) mount() {
 			return release
 		})
 	}
-	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Fonts: ui.fonts, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail}
+	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Fonts: ui.fonts, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail, ReadText: ui.images.Read}
 	notifyLook := quicklook.ForApp(application, theme.Sheet, lookDeps)
 	baseCtx.NotificationLook = notifyLook.Look
 	if ui.mail.Box != nil {

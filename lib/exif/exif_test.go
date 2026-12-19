@@ -242,6 +242,21 @@ func TestThenComposesAsDrawingTwice(t *testing.T) {
 	}
 }
 
+func TestInverseUndoesEveryOrientationEitherSide(t *testing.T) {
+	const w, h = 5, 3
+	for o := TopLeft; o <= LeftBottom; o++ {
+		inv := o.Inverse()
+		if o.Then(inv) != TopLeft || inv.Then(o) != TopLeft {
+			t.Errorf("%d's inverse %d does not undo it", o, inv)
+		}
+		sw, sh := o.Size(w, h)
+		x, y := o.Shown(1.25, 2.5, w, h)
+		if bx, by := inv.Shown(x, y, float64(sw), float64(sh)); bx != 1.25 || by != 2.5 {
+			t.Errorf("%d then its inverse %d takes (1.25,2.5) to (%v,%v)", o, inv, bx, by)
+		}
+	}
+}
+
 func TestAnInvalidOrientationPanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {

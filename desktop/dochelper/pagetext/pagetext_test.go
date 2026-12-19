@@ -137,3 +137,19 @@ func TestMarksPaintWhereThePageShows(t *testing.T) {
 		t.Error("a box outside the selected character's is painted")
 	}
 }
+
+func TestMarksPaintWhereAMirroredPageShows(t *testing.T) {
+	p := New(dochelper.Text{Lines: []dochelper.Line{line("ab", 0)}})
+	const w, h = 40, 20
+	data := make([]byte, render.Stride(w)*h)
+	cv := render.New(data, render.Stride(w), w, h)
+	Marks{Current: -1, Selection: Span{1, 2}}.Draw(cv, p, render.RGBA(0, 0, 255, 255), func(x, y float64) (float64, float64) { return w - x, h - y })
+	painted := func(x, y int) bool { return data[y*render.Stride(w)+4*x+3] != 0 }
+	b := p.Char(1).Box
+	if !painted(w-int(b.X1), h-int(b.Y1)) || !painted(w-int(b.X0)-1, h-int(b.Y0)-1) {
+		t.Errorf("the selected character's box %+v, turned half round, is not painted", b)
+	}
+	if painted(w-int(b.X0)+1, h-int(b.Y0)-1) {
+		t.Error("a box outside the selected character's is painted")
+	}
+}

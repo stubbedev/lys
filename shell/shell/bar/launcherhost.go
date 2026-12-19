@@ -99,6 +99,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		},
 		Font:          font,
 		Documents:     dochelper.Opener(""),
+		ReadText:      ui.images.Read,
 		Variants:      app.FontVariantsOf(font),
 		Sheet:         ui.sheet,
 		SheetPriority: apptheme.Priority,

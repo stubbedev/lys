@@ -3022,6 +3022,7 @@
       "desktop/docrender/specimentest",
       "desktop/i18n/locales/shell",
       "desktop/imagedecode/imagedecodetest",
+      "desktop/ocr",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
@@ -3058,7 +3059,8 @@
       "lib/waittest",
       "lib/xdg",
       "mail/body/bodytest",
-      "ui/fontfiles"
+      "ui/fontfiles",
+      "ui/menutest"
     ],
     "testExternal": [
       "archive/tar",
@@ -16826,6 +16828,7 @@
   },
   "shell/shell/quicklook": {
     "imports": [
+      "desktop/dochelper",
       "desktop/htmlview",
       "desktop/i18n",
       "desktop/mime",
@@ -16861,7 +16864,6 @@
     ],
     "testImports": [
       "desktop/config",
-      "desktop/dochelper",
       "desktop/dochelper/dochelpertest",
       "desktop/service/lyswm",
       "desktop/service/lyswm/lyswmtest",

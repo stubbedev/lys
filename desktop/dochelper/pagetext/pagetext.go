@@ -251,7 +251,7 @@ func (m Marks) Each(p Page, accent render.Color, fn func(dochelper.Box, render.C
 }
 
 // Draw paints m over p onto cv, at mapping a page point to the
-// logical point it shows at.
+// logical point it shows at, which may turn or mirror the page.
 func (m Marks) Draw(cv *render.Canvas, p Page, accent render.Color, at func(x, y float64) (float64, float64)) {
 	if len(m.Matches) == 0 && m.Selection.Empty() {
 		return
@@ -259,8 +259,9 @@ func (m Marks) Draw(cv *render.Canvas, p Page, accent render.Color, at func(x, y
 	sc := cv.DeviceScale()
 	s := float64(sc.Num) / float64(sc.Denom)
 	m.Each(p, accent, func(b dochelper.Box, col render.Color) {
-		x0, y0 := at(b.X0, b.Y0)
-		x1, y1 := at(b.X1, b.Y1)
+		ax, ay := at(b.X0, b.Y0)
+		bx, by := at(b.X1, b.Y1)
+		x0, y0, x1, y1 := min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
 		r := render.Rect{X: int(math.Floor(x0 * s)), Y: int(math.Floor(y0 * s))}
 		r.W, r.H = int(math.Ceil(x1*s))-r.X, int(math.Ceil(y1*s))-r.Y
 		cv.FillRectDevice(r, col)

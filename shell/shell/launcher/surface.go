@@ -155,6 +155,9 @@ type Deps struct {
 	// Documents opens a font for its preview's specimen in the document
 	// helper (dochelper.Opener); nil shows a font's icon.
 	Documents func(doc dochelper.Opening) *dochelper.Client
+	// ReadText reads the text in a picture Quick Look shows, for it to
+	// be selected, copied and found; nil reads none.
+	ReadText func(ctx context.Context, path string) (dochelper.ImageText, error)
 }
 
 // pendingSelection is where the next match list puts the selection.

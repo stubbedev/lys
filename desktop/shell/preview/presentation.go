@@ -102,6 +102,7 @@ func landPicture(v *View, c Content, _ string) bool {
 	if c.model != nil {
 		v.startRotation(c)
 	}
+	v.offerText(c)
 	v.fitPicture()
 	return true
 }
