@@ -430,6 +430,53 @@ What is left, measured, in order of size:
   the heaviest page is 3.5-4.1 ms, and the frames over 8.3 ms on an LP
   E-core missed by 0.1-0.6 ms before the dropdown icons were cut.
 
+Measured again for #577 on an AMD Radeon RX 9070 desktop (12 threads,
+Vulkan) on 2026-12-19, while other work held the machine at load 14-100,
+so wall clock there is the scheduler's more than the frame's and the
+counts are what to read. A CPU profile of the fresh switches' first
+frames (`osd -> page`, laptop size, 30 a page) put about 10% of the layout in
+wrapping labels, which shaped every candidate row of a line anew (a
+prefix of the line per break opportunity, each a string and a cache
+key), about 4% in interning a style the match class had already interned,
+and, on wm-binds, 1.0k of 10.4k allocations naming every bind a chord
+might clash with each time a list refreshed. What changed:
+
+- A wrap shapes each hard line once and measures a candidate row by the
+  advances of its runes in that shape; a line that fits its first row
+  whole is that row, never segmented
+  (`render.TestAFiniteWrapShapesEachHardLineOnce`).
+- A restyle that takes its match class's kept style keeps that interned
+  pointer instead of hashing the style into the table again.
+- The ink and expansion setters leave a widget's rare state unallocated
+  for the zero values (`widget.TestAPlainWidgetKeepsNoRareState` now
+  lays its tree out).
+- A bind card builds its clash row on its first clash, a list finds its
+  clashes when a built card asks, a clash names the other bind only when
+  it shows, read-only readers of lys-wm's values skip the copy, and an
+  action already collapsed is compared as written.
+
+The first frame of each fresh switch, the recorded renderer at
+2880x1800, median of 15 a page, the tree before and after run twice
+each, interleaved, at load 25-40:
+
+| page | allocations | layout, before (two runs) | layout, after (two runs) |
+|---|---|---|---|
+| wm-binds | 10,305 -> 7,396 | 12.5, 9.9 ms | 10.4, 11.0 ms |
+| bar | 6,468 -> 4,740 | 13.2, 10.9 ms | 9.1, 10.2 ms |
+| launcher-modes | 6,408 -> 4,414 | 11.3, 8.9 ms | 8.0, 7.0 ms |
+| launcher | 5,139 -> 3,715 | 8.4, 7.9 ms | 6.8, 7.2 ms |
+| wm-windows | 4,876 -> 3,190 | 9.2, 7.7 ms | 5.5, 5.6 ms |
+| wm-pointer | 4,663 -> 3,633 | 7.5, 6.6 ms | 5.2, 6.1 ms |
+| thresholds | 4,500 -> 4,077 | 5.8, 5.7 ms | 5.5, 5.3 ms |
+| wm-keyboard | 3,265 -> 2,262 | 6.0, 5.1 ms | 4.6, 4.8 ms |
+| motion | 3,754 -> 1,764 | 6.5, 5.4 ms | 3.1, 3.2 ms |
+
+wm-binds builds 800 widgets in that frame instead of 920 and stands at
+1,577 settled instead of 1,845. Its layout did not move with its
+allocations: its first view is about thirty bind cards, 511 widgets
+styled and arranged, and what is left is the per-widget cascade and
+measure the earlier profiles found flat.
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change
@@ -457,6 +504,8 @@ in `just check` through `go test`.
 | a fresh switch's first frame, per page: widgets built, styled, arranged, measured past their caches | the counts in `framecost_test.go` | 1.2x each | `settings.TestAFreshSwitchBuildsItsView` |
 | widths a row arranged at its own height asks of its children at that height | 0 | 0 | `widget.TestARowAtItsHeightAsksNoWidthAtIt` |
 | device memory allocations of a page switch's frame after the first, a scratch layer's first aside | 0 | 0 | `gpu.TestASwitchsLayerTakesTheSurfaceTheLastOneLeft` |
+| a fresh switch's first frame, per page, the page shown once before: allocations | the counts in `framecost_test.go`, 1.8k-7.4k | 1.1x each | `settings.TestAFreshSwitchsFirstFrameAllocatesForItsView` |
+| shapes a finite wrap asks of its font, per hard line | 1 | 1 | `render.TestAFiniteWrapShapesEachHardLineOnce` |
 | a fresh switch's first frame, per page: widgets styled a second time | the counts in `framecost_test.go`, 1-13 | held at the count | `settings.TestAFreshSwitchBuildsItsView` |
 | widgets a deferred place's build styles a second time, a size group across it | 0 | 0 | `widget.TestADeferredPlaceStylesWhatItBuildsOnce` |
 | styles a revealer shown before its first layout reads | 0 | 0 | `widget.TestARevealerShownBeforeItsFirstLayoutStylesNothingYet` |

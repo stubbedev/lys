@@ -487,9 +487,11 @@ func TestTheFirstFrameOfANewPageLaysOutItsView(t *testing.T) {
 // itself instead of setting an inline style after its first style. The
 // launcher preview links each list row under the list before it is
 // arranged, and a page's own places stay unmeasured until the layout
-// reaches them, so all style once under their ancestors. The bounds are
-// the counts measured at the owner's laptop size on 2026-12-16; a change
-// that lowers one tightens its bound in the same change.
+// reaches them, so all style once under their ancestors. A bind card
+// builds its clash row on its first clash, not with the card. The bounds
+// are the counts measured at the owner's laptop size on 2026-12-16,
+// wm-binds' on 2026-12-19; a change that lowers one tightens its bound
+// in the same change.
 func TestAFreshSwitchBuildsItsView(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	for _, page := range []struct {
@@ -504,7 +506,7 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 		{"wm-windows", 341, 234, 0, 207, 502, 896},
 		{"launcher-modes", 420, 335, 0, 335, 677, 943},
 		{"launcher-sources", 612, 552, 0, 551, 1109, 626},
-		{"wm-binds", 920, 511, 0, 511, 1050, 1845},
+		{"wm-binds", 800, 511, 0, 511, 1050, 1577},
 		{"launcher", 421, 296, 0, 295, 620, 1900},
 	} {
 		settle(t, d)
@@ -538,6 +540,59 @@ func TestAFreshSwitchBuildsItsView(t *testing.T) {
 			win.navigate("launcher")
 			settle(t, d)
 		}
+	}
+}
+
+// A fresh switch's first frame allocates for the view it builds,
+// styles and lays out, not for work that view does not need (#577): a
+// wrapped label shapes its line once, not each of its break
+// opportunities; a widget sharing its match class's style takes the
+// interned one, rare state stays unallocated for the zero values the
+// ink and expansion setters write, a card's clash row and the names of
+// the binds it might clash with wait for a clash, and a bind's action
+// is compared as written when it is already collapsed. The page was
+// shown once before, so the process's shaping and style caches hold
+// what a session's would. The bounds are the counts measured at the
+// owner's laptop size on 2026-12-19, plus a tenth; a change that lowers
+// one tightens its bound in the same change.
+func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
+	if !testbuild.AllocBudgetsHold {
+		t.Skip("allocations count only in a build whose instrumentation does not allocate")
+	}
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
+	for _, page := range []struct {
+		id     string
+		allocs uint64
+	}{
+		{"bar", 5231},
+		{"thresholds", 4487},
+		{"motion", 1943},
+		{"wm-pointer", 4000},
+		{"wm-keyboard", 2490},
+		{"wm-windows", 3511},
+		{"launcher-modes", 4858},
+		{"launcher-sources", 6014},
+		{"wm-binds", 8136},
+		{"launcher", 4093},
+	} {
+		away := "launcher"
+		if page.id == away {
+			away = "bar"
+		}
+		win.navigate(page.id)
+		settle(t, d)
+		win.navigate(away)
+		settle(t, d)
+		win.drop(page.id)
+		d.input(func() { win.navigate(page.id) })
+		got := d.frame(t).Allocs
+		if got > page.allocs {
+			t.Errorf("the first frame of a fresh switch to %s allocated %d times, budget %d", page.id, got, page.allocs)
+		}
+		if got == 0 {
+			t.Errorf("the first frame of a fresh switch to %s allocated nothing, want the view it builds", page.id)
+		}
+		settle(t, d)
 	}
 }
 
