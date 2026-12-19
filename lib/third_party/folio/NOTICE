@@ -48,3 +48,14 @@ standard's DrawingML geometries.
 The built-in Excel pivot table styles (html/pivotstyles.xml) are the pivot
 styles of ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma
 International, from the standard's SpreadsheetML styles.
+
+PowerPoint's base built-in table styles (html/pptxtablestyles.xml) and the
+colour replacements that derive the other built-in table styles from them
+are from Microsoft's [MS-OE376]: Office Implementation Information for
+ECMA-376 Standards Support, Part 4 Section 5.1.6.10, tableStyleId (Table
+Style ID), protocol revision 4.1 of 16 August 2022, Copyright Microsoft
+Corporation
+(https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/d1f27e91-0523-459b-bc14-ba61b29e95e6),
+distributed under the Intellectual Property Rights Notice for Open
+Specifications Documentation, which permits distributing portions of the
+documentation in implementations of the technologies it describes.

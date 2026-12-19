@@ -27,7 +27,13 @@ type ooxmlTheme struct {
 	// placeholder is the colour phClr stands for in a style a shape
 	// takes from the theme, "" outside one.
 	placeholder string
+	// swap is a scheme colour drawn as another, as a built-in table
+	// style derived from a base one draws its colours.
+	swap schemeSwap
 }
+
+// schemeSwap draws scheme colour from as to; the zero one swaps none.
+type schemeSwap struct{ from, to string }
 
 // mapped is t with the colour map of the element cm (a p:clrMap or the
 // override of one), the default map where cm says none.
@@ -39,6 +45,12 @@ func (t ooxmlTheme) mapped(cm *xnode) ooxmlTheme {
 	for _, a := range cm.attr {
 		t.clrMap[a.Name.Local] = a.Value
 	}
+	return t
+}
+
+// swapped is t drawing its scheme colours as s swaps them.
+func (t ooxmlTheme) swapped(s schemeSwap) ooxmlTheme {
+	t.swap = s
 	return t
 }
 
@@ -238,10 +250,13 @@ func (t ooxmlTheme) drawingColor(choice *xnode) (string, float64) {
 	return "", 1
 }
 
-// scheme is the colour a scheme colour name stands for: phClr the
-// placeholder colour, the text and background names through the colour
-// map, the others the scheme's own.
+// scheme is the colour a scheme colour name stands for, after its swap:
+// phClr the placeholder colour, the text and background names through
+// the colour map, the others the scheme's own.
 func (t ooxmlTheme) scheme(name string) string {
+	if name == t.swap.from {
+		name = t.swap.to
+	}
 	if name == "phClr" {
 		return t.placeholder
 	}

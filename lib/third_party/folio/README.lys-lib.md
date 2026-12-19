@@ -250,6 +250,19 @@ carried onto its text as CSS `text-shadow`, its offset, blur and colour,
 and drawn behind the run's glyphs as a blurred coverage mask so text
 extraction keeps only the run once.
 
+### Slide tables take PowerPoint's built-in table styles
+
+`html/pptxtable.go`, `html/pptxtablestyles.xml`, `html/ooxmltheme.go`:
+a table naming a style its presentation does not define, by id in
+`a:tableStyleId` or as the `tblStyleLst` default, takes PowerPoint's
+built-in style of that id: the fifteen base styles of [MS-OE376] Part 4
+§5.1.6.10, and the 59 it derives from them by swapping one scheme
+colour for another in their cell styles (`tcStyle`, never the text's),
+Dark Style 2's header row on its own accent and its total row's top
+line kept. A presentation's own definition of an id wins; an id neither
+defines draws the grid. A table style's fill keeps its opacity, and a
+compound line (`cmpd`) draws double.
+
 ### The font search can leave the machine's fonts out
 
 `font/system.go`: `SearchSystemDirs` replaces the directories the font

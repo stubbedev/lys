@@ -145,13 +145,17 @@ func (t ooxmlTheme) runShadow(rp pptxLevel) dmlShadow {
 }
 
 func textShadowCSS(sh dmlShadow) string {
-	r, g, b, _ := rgbOf(sh.color)
+	return "text-shadow:" + px(round2(sh.x)) + "px " + px(round2(sh.y)) + "px " + px(round2(sh.blur)) + "px " + rgbaCSS(sh.color, sh.alpha)
+}
+
+// rgbaCSS is the CSS rgba() colour of hex, #rrggbb, at alpha.
+func rgbaCSS(hex string, alpha float64) string {
+	r, g, b, _ := rgbOf(hex)
 	c := func(v float64) int {
 		return int(math.Round(float64(math.Max(0, math.Min(1, v)) * 255)))
 	}
-	return "text-shadow:" + px(round2(sh.x)) + "px " + px(round2(sh.y)) + "px " + px(round2(sh.blur)) + "px rgba(" +
-		strconv.Itoa(c(r)) + "," + strconv.Itoa(c(g)) + "," + strconv.Itoa(c(b)) + "," +
-		strconv.FormatFloat(round2(sh.alpha), 'f', -1, 64) + ")"
+	return "rgba(" + strconv.Itoa(c(r)) + "," + strconv.Itoa(c(g)) + "," + strconv.Itoa(c(b)) + "," +
+		strconv.FormatFloat(round2(alpha), 'f', -1, 64) + ")"
 }
 
 // offsetAt is the offset dist pixels away in direction dir (60000ths of

@@ -7342,6 +7342,7 @@
     ],
     "embeds": [
       "lib/third_party/folio/html/pivotstyles.xml",
+      "lib/third_party/folio/html/pptxtablestyles.xml",
       "lib/third_party/folio/html/tablestyles.xml",
       "lib/third_party/folio/html/textwarps.xml"
     ],
