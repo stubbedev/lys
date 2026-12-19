@@ -35,6 +35,10 @@ const (
 	// two, the pages beside the open one in the sidebar are built, once
 	// the window is idle.
 	aheadIdle = 250 * time.Millisecond
+	// warmStep is how long apart the window warms the pages it has not
+	// built, one page a step: three frames at 120 Hz, the first laying
+	// the page out hidden, the two after it left idle.
+	warmStep = 25 * time.Millisecond
 	// maxSidebarRem caps the sidebar drag (MAX_SIDEBAR_REM).
 	maxSidebarRem   = 25.0
 	basePxPerRem    = 16.0
@@ -55,12 +59,14 @@ type window struct {
 	// are the ids of those shown, the open one last. ahead are the pages
 	// built before they show, one for each likely next pick; live are the
 	// pages that hold what runs while they show (a feed, a device), which
-	// no page but the open one keeps, nor holds built ahead.
+	// no page but the open one keeps, nor holds built ahead; cold are
+	// the listed pages the window has yet to warm, in sidebar order.
 	pages       map[string]*builtPage
 	shown       []string
 	ahead       [aheadSlots]string
 	highlighted string
 	live        map[string]bool
+	cold        []string
 	search      *widget.SearchEntry
 	results     *searchResults
 	index       []settingEntry
@@ -200,17 +206,24 @@ func (w *window) buildNeighbours(id string) {
 	})
 }
 
-// neighbours are the listed pages above and below id in the sidebar,
-// "" past either end.
-func neighbours(sections []navSection, id string) (previous, next string) {
+// listedPages are the ids of the pages the sidebar lists, in its order,
+// and of also, an unlisted page standing among them; "" adds none.
+func listedPages(sections []navSection, also string) []string {
 	var listed []string
 	for _, s := range sections {
 		for _, p := range s.pages {
-			if !p.unlisted || p.id == id {
+			if !p.unlisted || p.id == also {
 				listed = append(listed, p.id)
 			}
 		}
 	}
+	return listed
+}
+
+// neighbours are the listed pages above and below id in the sidebar,
+// "" past either end.
+func neighbours(sections []navSection, id string) (previous, next string) {
+	listed := listedPages(sections, id)
 	i := slices.Index(listed, id)
 	if i < 0 {
 		return "", ""
@@ -508,10 +521,43 @@ func (w *window) request(l launch) {
 	w.open(l)
 }
 
+// presentedFirst opens the launch the window was asked for before it
+// showed, and once that page settled and its neighbours were built,
+// begins warming the pages it has not built.
 func (w *window) presentedFirst() {
 	if w.presented {
 		return
 	}
 	w.presented = true
 	w.open(w.pending)
+	if !widget.Hosted(w.root) {
+		return
+	}
+	w.cold = listedPages(w.sections, "")
+	w.after(pageCleanup+2*aheadIdle+warmStep, w.warmNext)
+}
+
+// warmNext drops the page the step before warmed and builds the next
+// cold one, laid out hidden with the next frame: a first switch to a
+// page in a new window cascades its widgets' styles anew where a window
+// that showed it before shares those its classes kept, and shapes its
+// text anew. Warming is idle work, one page a step and none while a
+// switch runs; a page built already and one live (live pages hold what
+// runs while they show) is skipped.
+func (w *window) warmNext() {
+	if w.stack.Switching() {
+		w.after(warmStep, w.warmNext)
+		return
+	}
+	w.dropPastKeeping()
+	for len(w.cold) > 0 {
+		id := w.cold[0]
+		w.cold = w.cold[1:]
+		if _, built := w.pages[id]; built || w.isLive(id) {
+			continue
+		}
+		w.built(id)
+		w.after(warmStep, w.warmNext)
+		return
+	}
 }

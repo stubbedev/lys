@@ -560,6 +560,48 @@ report does not draw, still misses: 10.0 ms at 2880x1800 (layout
 7.6 ms, 6.7k allocations) and 9.1 ms at 1920x1080, as its tree's match
 classes start empty.
 
+The report now draws that case for every page of `reportPages`: a new
+window presented on osd, lys-wm's config open, settled, then its first
+switch. Two causes, both fixed:
+
+- A new window's match classes start empty, so a page none of its
+  pages shared classes with cascades anew (bar: 160 of its 410 styled
+  widgets). lys-settings is one window a process, so sharing classes
+  across windows would change no frame a user sees; the cascade itself
+  has no hot function left to cut. Once presented and settled, the
+  window warms every listed page it has not built, one page every
+  25 ms of idle, built and laid out hidden with the next frame and
+  dropped at the step after, none while a switch runs: about 3 s of
+  idle steps for the 72 pages, each step a fresh switch's layout and
+  no paint. Warming also shapes the pages' text.
+- A match class kept its style keyed by the cascade snapshot, which a
+  stylesheet attached or released anywhere rebuilds. The launcher
+  preview attaches one and its release runs from a GC cleanup, so at
+  GC-timed moments every tree's kept styles went stale and the next
+  styles cascaded anew (wm-binds 60, launcher-modes 62 in one run).
+  Installed sheets bump the style or variable generation, and attached
+  ones key their subtree under the holder's own class, so the snapshot
+  left the key (`widget.TestKeptStylesOutliveASheetAttachedElsewhere`).
+
+Gates: `settings.TestTheFirstSwitchInANewWindowCascadesNothingAnew`
+(no cascade and an allocation budget per page),
+`TestASwitchBeforeTheWindowWarmedCascadesAnew`,
+`TestAWindowWarmsEachPageOnceAndKeepsNone` and
+`TestAWindowWarmsNoPageWhileASwitchRuns`. First switch in a new
+window, host GPU (RX 9070), total CPU and allocations, two runs each
+interleaved at load 2.4-3.7:
+
+| page | 2880x1800 before | after | 1920x1080 before | after |
+|---|---|---|---|---|
+| bar | 9.7-9.9 ms, 6.8k | 7.1-7.3 ms, 4.9k | 10.2 ms, 5.6k | 5.8-6.1 ms, 4.0k |
+| wm-binds | 7.6-7.9 ms, 10.4k | 5.5-5.9 ms, 6.2k | 6.8-6.9 ms, 10.1k | 5.2 ms, 5.9k |
+| launcher-modes | 6.6-7.1 ms, 5.2k | 5.3 ms, 4.5k | 6.3-6.5 ms, 5.1k | 5.1-5.8 ms, 4.5k |
+| launcher | 6.2-6.3 ms, 7.8k | 4.7 ms, 3.5k | 6.3-6.5 ms, 7.8k | 4.4-4.6 ms, 3.5k |
+| thresholds | 5.4-5.5 ms, 4.8k | 4.4-4.8 ms, 4.3k | 5.3-5.5 ms, 4.8k | 4.6 ms, 4.3k |
+
+Every first frame the report draws, at both sizes, is under 7.5 ms
+(the heaviest a quick click to bar, 7.3-7.4 ms).
+
 ## Budgets
 
 Each budget is the ceiling of 1.2x the measured count, and a change

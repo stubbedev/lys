@@ -602,6 +602,137 @@ func TestAFreshSwitchsFirstFrameAllocatesForItsView(t *testing.T) {
 	}
 }
 
+// presentedWindow is frameWindow as lys-settings presents it: lys-wm's
+// config opened, then the window presented on page, settled once it
+// warmed the pages it had not built.
+func presentedWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, page string) (*frames, *window) {
+	t.Helper()
+	d, win := frameWindow(t, mode, size, page)
+	win.k.openWM()
+	settle(t, d)
+	win.presentedFirst()
+	settle(t, d)
+	return d, win
+}
+
+// The first switch to a page in a new window, once the window settled,
+// cascades no style anew and allocates as a fresh switch in a window
+// that showed the page before (#577): the window warmed every listed
+// page it had not built, so their widgets' match classes kept their
+// styles and their text is shaped. Each page is built for its switch,
+// the copy built ahead beside the page before dropped. The bounds are the counts measured
+// at the owner's laptop size on 2026-12-19, plus a tenth; a change that
+// lowers one tightens its bound in the same change.
+func TestTheFirstSwitchInANewWindowCascadesNothingAnew(t *testing.T) {
+	d, win := presentedWindow(t, treetest.DrawRecorded, gateSize(), "osd")
+	for _, page := range []struct {
+		id     string
+		allocs uint64
+	}{
+		{"bar", 6110},
+		{"thresholds", 4673},
+		{"launcher", 4078},
+		{"motion", 2268},
+		{"wm-pointer", 4117},
+		{"wm-keyboard", 2572},
+		{"wm-windows", 3547},
+		{"launcher-modes", 4911},
+		{"wm-binds", 6711},
+	} {
+		win.drop(page.id)
+		d.input(func() { win.navigate(page.id) })
+		f := d.frame(t)
+		if got := widget.CascadeCount(win.page); got != 0 {
+			t.Errorf("the first switch to %s in a new window ran the cascade %d times, want every style shared from the window's warming", page.id, got)
+		}
+		if testbuild.AllocBudgetsHold && f.Allocs > page.allocs {
+			t.Errorf("the first switch to %s in a new window allocated %d times, budget %d", page.id, f.Allocs, page.allocs)
+		}
+		settle(t, d)
+	}
+}
+
+// A switch in a new window before its warming reached the page
+// cascades the page's styles anew: the warming, not the switch, is what
+// leaves them shared.
+func TestASwitchBeforeTheWindowWarmedCascadesAnew(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "osd")
+	win.k.openWM()
+	settle(t, d)
+	win.presentedFirst()
+	d.input(func() { win.navigate(barPageID) })
+	d.frame(t)
+	if got := widget.CascadeCount(win.page); got == 0 {
+		t.Errorf("the first switch to %s before the window warmed ran no cascade, want its classes cold", barPageID)
+	}
+}
+
+// A settled window warms every listed page it has not built, one at a
+// time: no frame holds more than one page past those the window keeps,
+// and once warming ends it holds only those.
+func TestAWindowWarmsEachPageOnceAndKeepsNone(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "osd")
+	win.k.openWM()
+	settle(t, d)
+	warmed := map[string]bool{}
+	for id := range win.pages {
+		warmed[id] = true
+	}
+	win.presentedFirst()
+	for range 10 * 120 {
+		f := d.frame(t)
+		var past []string
+		for id := range win.pages {
+			warmed[id] = true
+			if id != win.pageID && !slices.Contains(win.ahead[:], id) && !slices.Contains(win.shown, id) {
+				past = append(past, id)
+			}
+		}
+		if len(past) > 1 {
+			t.Fatalf("a frame of the warming held %v past the pages the window keeps, want one at most", past)
+		}
+		if d.settled(f) {
+			if len(past) > 0 {
+				t.Errorf("the settled window holds %v past the pages it keeps", past)
+			}
+			for _, id := range listedPages(win.sections, "") {
+				if !warmed[id] {
+					t.Errorf("the window settled without warming %s", id)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("the window still warms after ten seconds of frames")
+}
+
+// A window warms no page while a switch runs: the frames of a switch
+// are the switch's own.
+func TestAWindowWarmsNoPageWhileASwitchRuns(t *testing.T) {
+	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "osd")
+	win.k.openWM()
+	settle(t, d)
+	win.presentedFirst()
+	listed := len(listedPages(win.sections, ""))
+	for i := 0; len(win.cold) == listed; i++ {
+		if i == 10*120 {
+			t.Fatal("the window began no warming in ten seconds of frames")
+		}
+		d.frame(t)
+	}
+	d.input(func() { win.navigate(motionPageID) })
+	for i := 0; win.stack.Switching(); i++ {
+		if i == 10*120 {
+			t.Fatal("the switch still runs after ten seconds of frames")
+		}
+		cold := len(win.cold)
+		d.frame(t)
+		if win.stack.Switching() && len(win.cold) != cold {
+			t.Fatalf("frame %d of the switch warmed %d pages, want none while it runs", i, cold-len(win.cold))
+		}
+	}
+}
+
 // A fresh switch's first frame after the pointer rested on a sidebar
 // row and left it styles and allocates as one with no rest before it
 // (#577): the rest leaves the window's root and sidebar :hover, which
@@ -1306,9 +1437,10 @@ func pageOps(t *testing.T, d *frames, win *window) int {
 // TestFrameCostReport measures scrolling the longest page, switching
 // between heavy pages, to one shown before, to one built ahead and to
 // each of reportPages built for the switch, picked in code and by a
-// click too quick for the rest on its row to build it ahead, at
-// the owner's laptop size and at 1920x1080, on the CPU renderer and on
-// Vulkan when LYS_TEST_GPU names a device (the numbers
+// click too quick for the rest on its row to build it ahead, and as the
+// first switch in a new window once it settled, at the owner's laptop
+// size and at 1920x1080, on the CPU renderer and on Vulkan when
+// LYS_TEST_GPU names a device (the numbers
 // ui/bench/baseline.md records), under the collector setting lys-settings
 // runs with (gcpolicy), whose cycles the frames share the CPU with. It
 // runs only when LYS_FRAMECOST is set: the times are for reading, not
@@ -1371,6 +1503,13 @@ func TestFrameCostReport(t *testing.T) {
 				settle(t, d)
 				first, _ := switchBy(t, d, win, searchJump(t, d, win, query), "osd -> search "+query+" jump")
 				t.Log(tag, first)
+			}
+			for _, page := range reportPages {
+				t.Run(page, func(t *testing.T) {
+					d, win := presentedWindow(t, mode, size, "osd")
+					first, _ := switchTo(t, d, win, page, "osd -> "+page+", the first in a new window")
+					t.Log(tag, first)
+				})
 			}
 		}
 	}
