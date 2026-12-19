@@ -873,7 +873,10 @@
   "desktop/htmlview": {
     "imports": [
       "desktop/config",
+      "lib/render",
       "lib/text",
+      "lib/third_party/onerender",
+      "lib/third_party/onerender/raster",
       "ui/fontfiles"
     ],
     "external": [
@@ -885,8 +888,6 @@
       "log",
       "math",
       "recursiveai.org/go/onehtml",
-      "recursiveai.org/go/onerender",
-      "recursiveai.org/go/onerender/raster",
       "slices",
       "strconv",
       "strings",
@@ -896,7 +897,8 @@
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
-      "lib/logtest"
+      "lib/logtest",
+      "lib/third_party/typesetting/font"
     ],
     "testExternal": [
       "bytes",
@@ -922,7 +924,6 @@
     ],
     "external": [
       "image",
-      "image/color",
       "log",
       "math"
     ],
@@ -931,11 +932,13 @@
       "desktop/shell/treetest",
       "lib/gputest",
       "lib/logtest",
-      "ui/anim"
+      "ui/anim",
+      "ui/fontfiles"
     ],
     "testExternal": [
       "context",
       "fmt",
+      "image/color",
       "maps",
       "slices",
       "strings",
@@ -3169,8 +3172,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome",
-      "lib/waittest",
-      "shell/shell/menutest"
+      "lib/waittest"
     ],
     "testExternal": [
       "golang.org/x/sys/unix",
@@ -3953,7 +3955,7 @@
       "lib/testhome",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest",
-      "shell/shell/menutest"
+      "ui/menutest"
     ],
     "testExternal": [
       "archive/tar",
@@ -7730,6 +7732,68 @@
     ],
     "testExternal": [
       "testing"
+    ]
+  },
+  "lib/third_party/onerender": {
+    "imports": [
+      "lib/render",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/base64",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "iter",
+      "math",
+      "math/bits",
+      "net/url",
+      "recursiveai.org/go/onefont",
+      "recursiveai.org/go/onehtml",
+      "recursiveai.org/go/onehtml/css",
+      "recursiveai.org/go/oneimage",
+      "recursiveai.org/go/oneimage/svg",
+      "reflect",
+      "regexp",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode",
+      "unicode/utf16",
+      "unicode/utf8"
+    ]
+  },
+  "lib/third_party/onerender/raster": {
+    "imports": [
+      "lib/render",
+      "lib/third_party/gomath",
+      "lib/third_party/onerender",
+      "lib/third_party/typesetting/font"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "image/draw",
+      "io",
+      "math",
+      "recursiveai.org/go/onefont",
+      "recursiveai.org/go/oneimage",
+      "recursiveai.org/go/oneimage/svg",
+      "sort",
+      "strconv",
+      "strings",
+      "unicode/utf8"
     ]
   },
   "lib/third_party/rasterx": {
@@ -15849,8 +15913,8 @@
       "shell/internal/polltest",
       "shell/service/recorder/recordertest",
       "shell/service/udisks/udiskstest",
-      "shell/shell/menutest",
-      "ui/atspitest"
+      "ui/atspitest",
+      "ui/menutest"
     ],
     "testExternal": [
       "archive/zip",
@@ -16073,8 +16137,8 @@
       "lib/wmipc",
       "shell/service/udisks/udiskstest",
       "shell/shell/filebrowser/browsertest",
-      "shell/shell/menutest",
-      "ui/anim"
+      "ui/anim",
+      "ui/menutest"
     ],
     "testExternal": [
       "golang.org/x/crypto/ssh",
@@ -16326,16 +16390,6 @@
       "weak"
     ]
   },
-  "shell/shell/menutest": {
-    "imports": [
-      "lib/render",
-      "ui/widget"
-    ],
-    "external": [
-      "slices",
-      "testing"
-    ]
-  },
   "shell/shell/notewindow": {
     "imports": [
       "desktop/i18n",
@@ -16486,8 +16540,8 @@
       "lib/waittest",
       "shell/internal/apptest",
       "shell/internal/notifytest",
-      "shell/shell/menutest",
-      "ui/anim"
+      "ui/anim",
+      "ui/menutest"
     ],
     "testExternal": [
       "bytes",
@@ -18939,6 +18993,16 @@
       "testing/synctest"
     ]
   },
+  "ui/menutest": {
+    "imports": [
+      "lib/render",
+      "ui/widget"
+    ],
+    "external": [
+      "slices",
+      "testing"
+    ]
+  },
   "ui/pdf": {
     "external": [
       "compress/zlib",
@@ -19225,7 +19289,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
-      "shell/shell/menutest"
+      "ui/menutest"
     ],
     "testExternal": [
       "bytes",
