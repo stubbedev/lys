@@ -69,6 +69,7 @@ type Host interface {
 type Clipboard interface {
 	Write(content transfer.Content) error
 	Read(prefs []string, done func(data []byte, mime string, err error))
+	Offers(mime string) bool
 }
 
 // Question is a dialog: what it says, an optional widget under it, its
@@ -108,10 +109,11 @@ type Files struct {
 	closed []*filebrowser.Browser
 	// reopen are the tabs closed that Ctrl+Shift+T reopens, the last
 	// closed last, at most reopenKept.
-	reopen []closedTab
-	cmd    tabCommands
-	jobs   *jobs
-	undos  []*fileops.Undo
+	reopen  []closedTab
+	cmd     tabCommands
+	fileCmd fileCommands
+	jobs    *jobs
+	undos   []*fileops.Undo
 	// browsed are the private folders of the archives browsed, removed
 	// at Close.
 	browsed []browseFolder
@@ -144,6 +146,7 @@ func New(cfg Config) *Files {
 		closeTab: widget.NewParamAction("close-tab", func(p *widget.TabPage) { f.view.ClosePage(p) }),
 	}
 	f.cmd.reopen.SetEnabled(false)
+	f.fileCmd = f.newFileCommands()
 	bar := widget.NewTabBar(widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, f.view)
 	add := widget.NewButton(widgets.Center(widget.NewThemeIcon("ld-plus-symbolic", tabIconPx)), 0, 0)
 	add.AddClass("files-new-tab", css.Ghost, css.Icon, css.Small)
@@ -432,27 +435,41 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		t.b.Key(r, sym, mods)
 	case ctrlShift && sym == 't':
 		f.cmd.reopen.Activate()
-	case ctrl && sym == 'x':
-		f.clip(t, transfer.ActionMove)
-	case ctrl && sym == 'c':
-		f.clip(t, transfer.ActionCopy)
-	case ctrl && sym == 'v':
-		f.paste(t)
 	case ctrl && sym == 'z':
 		f.undo()
-	case held == 0 && sym == xkb.KeyF2:
-		f.rename(t)
-	case held == 0 && sym == xkb.KeyDelete:
-		f.trash(t, t.paths())
-	case held == app.ModShift && sym == xkb.KeyDelete:
-		f.confirmDelete(t, t.paths())
-	case ctrlShift && sym == 'n':
-		t.prompt.ask(newFolder)
-	case held == app.ModAlt && sym == xkb.KeyReturn:
-		f.properties(t.targets())
 	default:
+		if a := f.fileKey(held, sym); a != nil {
+			f.syncFileCommands(t)
+			a.Activate()
+			return
+		}
 		t.b.Key(r, sym, mods)
 	}
+}
+
+// fileKey is the file command the key sym with held runs, nil for
+// none.
+func (f *Files) fileKey(held app.Mods, sym xkb.Keysym) *widget.Action {
+	c := f.fileCmd
+	switch {
+	case held == app.ModCtrl && sym == 'x':
+		return c.cut
+	case held == app.ModCtrl && sym == 'c':
+		return c.copy
+	case held == app.ModCtrl && sym == 'v':
+		return c.paste
+	case held == 0 && sym == xkb.KeyF2:
+		return c.rename
+	case held == 0 && sym == xkb.KeyDelete:
+		return c.trash
+	case held == app.ModShift && sym == xkb.KeyDelete:
+		return c.remove
+	case held == app.ModCtrl|app.ModShift && sym == 'n':
+		return c.newFolder
+	case held == app.ModAlt && sym == xkb.KeyReturn:
+		return c.properties
+	}
+	return nil
 }
 
 // Open shows each of paths in a tab of its own: a folder, or the

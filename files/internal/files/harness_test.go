@@ -44,6 +44,8 @@ func (c *clip) Write(content transfer.Content) error {
 	return c.err
 }
 
+func (c *clip) Offers(mime string) bool { return c.content.Has(mime) }
+
 func (c *clip) Read(prefs []string, done func([]byte, string, error)) {
 	mime := transfer.Pick(prefs, c.content.Has)
 	if mime == "" {
@@ -398,14 +400,14 @@ func (hs *harness) click(t *testing.T, items []widget.MenuItem, label string, su
 		if i < 0 {
 			t.Fatalf("no %q in the menu %v", name, labels(items))
 		}
-		if items[i].Disabled {
+		if !items[i].Enabled() {
 			t.Fatalf("%q is disabled", name)
 		}
 		if len(items[i].Items) > 0 {
 			items = items[i].Items
 			continue
 		}
-		hs.do(items[i].OnClick)
+		hs.do(items[i].Run())
 		return
 	}
 	t.Fatalf("%q opens a submenu", label)

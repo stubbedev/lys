@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -134,8 +135,8 @@ func TestParseClipped(t *testing.T) {
 }
 
 // Paste copies what another app copied as a uri list, copies what
-// GNOME's form says was copied and moves what it says was cut; a
-// clipboard with no file says so.
+// GNOME's form says was copied and moves what it says was cut; a uri
+// list naming no file says so.
 func TestPasteCopiesOrMovesWhatTheClipboardHolds(t *testing.T) {
 	hs := newHarness(t)
 	hs.open(hs.path("docs"))
@@ -158,10 +159,36 @@ func TestPasteCopiesOrMovesWhatTheClipboardHolds(t *testing.T) {
 	if !hs.exists("docs/a (2).png") || hs.exists("a.png") {
 		t.Errorf("pasting what was cut left docs/a (2).png %v and a.png %v, want it moved", hs.exists("docs/a (2).png"), hs.exists("a.png"))
 	}
-	hs.clip.content = transfer.Text("not files")
+	hs.clip.content = transfer.URIs("mailto:someone@example.org")
 	hs.backgroundMenu(t, msg("files-paste"))
 	if !slices.Contains(hs.toasts, msg("files-paste-empty")) {
-		t.Errorf("pasting text said %v", hs.toasts)
+		t.Errorf("pasting a uri list of no file said %v", hs.toasts)
+	}
+}
+
+// Paste is enabled exactly while the clipboard offers files: text on
+// it greys the entry out, and Ctrl+V then pastes nothing and says
+// nothing.
+func TestPasteIsEnabledOnlyWithFilesOnTheClipboard(t *testing.T) {
+	hs := newHarness(t)
+	hs.open(hs.path("docs"))
+	paste := func() widget.MenuItem {
+		var items []widget.MenuItem
+		hs.run(func() { items = hs.f.menu(hs.f.active(), nil) })
+		return menutest.Entry(t, items, msg("files-paste"))
+	}
+	hs.clip.content = transfer.Files(hs.path("b.txt"))
+	if !paste().Enabled() {
+		t.Error("Paste is disabled with a file on the clipboard")
+	}
+	hs.clip.content = transfer.Text("not files")
+	if paste().Enabled() {
+		t.Error("Paste is enabled with text on the clipboard")
+	}
+	toasts := len(hs.toasts)
+	hs.key('v', app.ModCtrl, nil)
+	if hs.exists("docs/b.txt") || len(hs.toasts) != toasts {
+		t.Errorf("Ctrl+V over text pasted %v, said %v", hs.exists("docs/b.txt"), hs.toasts[toasts:])
 	}
 }
 
@@ -999,5 +1026,44 @@ func TestOpenRefusesAPathNotAbsoluteAndClean(t *testing.T) {
 	}
 	if !errors.Is(found[3].err, fs.ErrNotExist) {
 		t.Errorf("a missing file located as %+v, want not found", found[3])
+	}
+}
+
+// The file menu's entries run the commands their keys run, one action
+// each, enabled exactly while it applies: Rename only with one file
+// selected.
+func TestTheFileMenuRunsTheKeysCommands(t *testing.T) {
+	hs := newHarness(t)
+	hs.open(hs.root)
+	hs.pick(t, "b.txt", "a.png")
+	var items []widget.MenuItem
+	var c fileCommands
+	hs.run(func() { items, c = hs.f.menu(hs.f.active(), hs.f.active().b.Selected()), hs.f.fileCmd })
+	for _, k := range []struct {
+		label string
+		held  app.Mods
+		sym   xkb.Keysym
+	}{
+		{msg("files-cut"), app.ModCtrl, 'x'},
+		{msg("files-copy"), app.ModCtrl, 'c'},
+		{msg("files-rename"), 0, xkb.KeyF2},
+		{msg("files-trash"), 0, xkb.KeyDelete},
+		{msg("files-delete"), app.ModShift, xkb.KeyDelete},
+		{msg("files-properties"), app.ModAlt, xkb.KeyReturn},
+	} {
+		if got, want := menutest.Entry(t, items, k.label).Action, hs.f.fileKey(k.held, k.sym); got != want || want == nil {
+			t.Errorf("%q runs %v, its key %v", k.label, got, want)
+		}
+	}
+	if menutest.Entry(t, items, msg("files-rename")).Enabled() || !menutest.Entry(t, items, msg("files-trash")).Enabled() {
+		t.Error("two files selected left Rename enabled or Move to Trash disabled")
+	}
+	if c.newFolder != hs.f.fileKey(app.ModCtrl|app.ModShift, 'n') {
+		t.Error("Ctrl+Shift+N runs no New Folder command")
+	}
+	hs.pick(t, "b.txt")
+	hs.run(func() { items = hs.f.menu(hs.f.active(), hs.f.active().b.Selected()) })
+	if !menutest.Entry(t, items, msg("files-rename")).Enabled() {
+		t.Error("one file selected left Rename disabled")
 	}
 }

@@ -38,19 +38,60 @@ func appendSection(items []widget.MenuItem, more ...widget.MenuItem) []widget.Me
 	return append(items, more...)
 }
 
+// fileCommands are what the file view's menu and its keys run on the
+// files of the tab showing, each enabled exactly while it applies there
+// (syncFileCommands).
+type fileCommands struct {
+	cut, copy, paste, rename, trash, remove, newFolder, properties *widget.Action
+}
+
+func (f *Files) newFileCommands() fileCommands {
+	on := func(name string, run func(*tab)) *widget.Action {
+		return widget.NewAction(name, func() { run(f.active()) })
+	}
+	return fileCommands{
+		cut:        on("cut", func(t *tab) { f.clip(t, transfer.ActionMove) }),
+		copy:       on("copy", func(t *tab) { f.clip(t, transfer.ActionCopy) }),
+		paste:      on("paste", f.paste),
+		rename:     on("rename", f.rename),
+		trash:      on("trash", func(t *tab) { f.trash(t, t.paths()) }),
+		remove:     on("delete", func(t *tab) { f.askDelete(t, t.paths(), "files-delete-body") }),
+		newFolder:  on("new-folder", func(t *tab) { t.prompt.ask(newFolder) }),
+		properties: on("properties", func(t *tab) { f.properties(t.targets()) }),
+	}
+}
+
+// syncFileCommands enables each file command exactly while it applies
+// to t and what the clipboard holds now, which nothing announces, so
+// the menu and the keys sync as they run.
+func (f *Files) syncFileCommands(t *tab) {
+	c, sel, virtual := f.fileCmd, len(t.b.Selected()), t.virtual()
+	c.cut.SetEnabled(!virtual && sel > 0)
+	c.copy.SetEnabled(sel > 0)
+	c.paste.SetEnabled(!virtual && slices.ContainsFunc(pasteMimes, f.cfg.Host.Clipboard().Offers))
+	c.rename.SetEnabled(!virtual && sel == 1)
+	c.trash.SetEnabled(!virtual && sel > 0)
+	c.remove.SetEnabled(sel > 0 && (!virtual || t.inTrash()))
+	c.newFolder.SetEnabled(!virtual)
+	c.properties.SetEnabled(len(t.targets()) > 0)
+}
+
 // actions is what the place t shows lets be done with sel, or with the
 // folder itself.
 func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
+	f.syncFileCommands(t)
 	tr := locale.T()
+	c := f.fileCmd
 	paths := entryPaths(sel)
 	item := func(id string, do func()) widget.MenuItem { return widget.MenuItem{Label: tr.Get(id), OnClick: do} }
+	command := func(id string, a *widget.Action) widget.MenuItem { return widget.ActionItem(tr.Get(id), a) }
 	switch {
 	case t.inTrash() && len(sel) == 0:
 		return []widget.MenuItem{item("files-empty-trash", f.confirmEmptyTrash)}
 	case t.inTrash():
 		return []widget.MenuItem{
 			item("files-restore", func() { f.restore(paths) }),
-			item("files-delete", func() { f.confirmDelete(t, paths) }),
+			command("files-delete", c.remove),
 			widget.MenuSeparator(),
 			item("files-copy-path", func() { f.copyPaths(paths) }),
 		}
@@ -58,23 +99,23 @@ func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 		return nil
 	case len(sel) == 0 && vfs.IsRemote(t.b.Dir()):
 		return []widget.MenuItem{
-			item("files-paste", func() { f.paste(t) }),
+			command("files-paste", c.paste),
 			widget.MenuSeparator(),
-			item("files-new-folder", func() { t.prompt.ask(newFolder) }),
+			command("files-new-folder", c.newFolder),
 			item("files-new-file", func() { t.prompt.ask(newFile) }),
 			widget.MenuSeparator(),
 			item("files-copy-path", func() { f.copyPaths([]string{t.b.Dir()}) }),
 		}
 	case len(sel) == 0:
 		return []widget.MenuItem{
-			item("files-paste", func() { f.paste(t) }),
+			command("files-paste", c.paste),
 			widget.MenuSeparator(),
-			item("files-new-folder", func() { t.prompt.ask(newFolder) }),
+			command("files-new-folder", c.newFolder),
 			item("files-new-file", func() { t.prompt.ask(newFile) }),
 			widget.MenuSeparator(),
 			item("files-terminal", func() { f.cfg.Host.OpenTerminal(t.b.Dir()) }),
 			item("files-copy-path", func() { f.copyPaths([]string{t.b.Dir()}) }),
-			item("files-properties", func() { f.properties([]string{t.b.Dir()}) }),
+			command("files-properties", c.properties),
 		}
 	}
 	items := []widget.MenuItem{item("files-open", func() { f.open(t, sel) })}
@@ -87,16 +128,14 @@ func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 	}
 	items = append(items, f.openWith(sel), widget.MenuSeparator())
 	if !t.virtual() {
-		items = append(items, item("files-cut", func() { f.clip(t, transfer.ActionMove) }))
+		items = append(items, command("files-cut", c.cut))
 	}
-	items = append(items, item("files-copy", func() { f.clip(t, transfer.ActionCopy) }))
+	items = append(items, command("files-copy", c.copy))
 	if !t.virtual() {
-		rename := item("files-rename", func() { f.rename(t) })
-		rename.Disabled = len(sel) != 1
-		items = append(items, rename,
+		items = append(items, command("files-rename", c.rename),
 			widget.MenuSeparator(),
-			item("files-trash", func() { f.trash(t, paths) }),
-			item("files-delete", func() { f.confirmDelete(t, paths) }),
+			command("files-trash", c.trash),
+			command("files-delete", c.remove),
 		)
 	}
 	if more := f.archiveItems(t, sel); len(more) > 0 {
@@ -109,7 +148,7 @@ func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 	if len(sel) == 1 && sel[0].IsDir {
 		items = append(items, item("files-terminal", func() { f.cfg.Host.OpenTerminal(sel[0].Path) }))
 	}
-	return append(items, item("files-properties", func() { f.properties(paths) }))
+	return append(items, command("files-properties", c.properties))
 }
 
 // open opens the folder of the first folder selected in t, and every
@@ -186,11 +225,7 @@ func (f *Files) sharedType(sel []filebrowser.Entry) string {
 // clip puts the files selected in t on the clipboard, cut to move where
 // they are pasted, or copied.
 func (f *Files) clip(t *tab, action transfer.Action) {
-	paths := t.paths()
-	if len(paths) == 0 {
-		return
-	}
-	f.write(filebrowser.FilesContent(paths, action))
+	f.write(filebrowser.FilesContent(t.paths(), action))
 }
 
 // copyPaths puts paths on the clipboard as text, a line each.
@@ -248,9 +283,6 @@ func parseClipped(mime string, data []byte) (clipped, error) {
 // paste copies the files on the clipboard into the folder t shows, or
 // moves them when they were cut.
 func (f *Files) paste(t *tab) {
-	if t.virtual() {
-		return
-	}
 	dir := t.b.Dir()
 	f.cfg.Host.Clipboard().Read(pasteMimes, func(data []byte, mime string, err error) {
 		f.cfg.Host.Invoke(func() {
@@ -316,11 +348,7 @@ func dropAction(mods app.Mods, same bool) transfer.Action {
 
 // rename edits the name of the one file selected in t in its row.
 func (f *Files) rename(t *tab) {
-	paths := t.paths()
-	if len(paths) != 1 || t.virtual() {
-		return
-	}
-	path, mounts := paths[0], f.mounts()
+	path, mounts := t.paths()[0], f.mounts()
 	t.b.Rename(path, func(name string) {
 		offLoop(f, func() renamed {
 			u, err := fileops.Rename(mounts, path, name)
@@ -347,9 +375,6 @@ type renamed struct {
 // location has none, so files there are deleted for good once the user
 // agrees, as the dialog asking says.
 func (f *Files) trash(t *tab, paths []string) {
-	if len(paths) == 0 || t.virtual() {
-		return
-	}
 	if slices.ContainsFunc(paths, vfs.IsRemote) {
 		f.askDelete(t, paths, "files-delete-no-trash-body")
 		return
@@ -365,14 +390,6 @@ const (
 	answerDelete = "delete"
 	answerEmpty  = "empty"
 )
-
-// confirmDelete asks before removing paths for good.
-func (f *Files) confirmDelete(t *tab, paths []string) {
-	if len(paths) == 0 || t.virtual() && !t.inTrash() {
-		return
-	}
-	f.askDelete(t, paths, "files-delete-body")
-}
 
 // askDelete asks, saying body, before removing paths for good.
 func (f *Files) askDelete(t *tab, paths []string, body string) {
