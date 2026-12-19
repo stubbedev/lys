@@ -16316,7 +16316,8 @@
       "mail/mailapi",
       "shell/internal/apptest",
       "shell/internal/keytest",
-      "shell/service/mail"
+      "shell/service/mail",
+      "ui/menutest"
     ],
     "testExternal": [
       "bytes",

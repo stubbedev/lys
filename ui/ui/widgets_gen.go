@@ -3039,6 +3039,15 @@ func ContextMenu(child Node, items ...widget.MenuItem) *ContextMenuBuilder {
 	return b
 }
 
+// ContextMenuAt builds a widget.ContextMenu with widget.NewContextMenuAt.
+func ContextMenuAt(child Node, items func(at widget.Point) []widget.MenuItem) *ContextMenuBuilder {
+	b := &ContextMenuBuilder{}
+	b.init(b, func(s *Scope) *widget.ContextMenu {
+		return widget.NewContextMenuAt(s.face(b.face), build(s, child), items)
+	})
+	return b
+}
+
 // ContextMenuFunc builds a widget.ContextMenu with widget.NewContextMenuFunc.
 func ContextMenuFunc(child Node, items func() []widget.MenuItem) *ContextMenuBuilder {
 	b := &ContextMenuBuilder{}
