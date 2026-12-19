@@ -28,7 +28,10 @@ func (c *Compositor) redrawIncomplete() error {
 		sc.blurs.invalidate()
 	}
 	for _, w := range c.windows {
-		w.jellyVersion = 0
+		w.jelly.version = 0
+	}
+	for _, cl := range c.closing {
+		cl.jelly.version = 0
 	}
 	c.DirtyOverviewThumbs()
 	if sw := c.switcher; sw != nil {

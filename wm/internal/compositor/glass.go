@@ -215,41 +215,80 @@ type frost struct {
 	box     image.Rectangle
 	mask    render.Mask
 	alpha   float32
-	look    wm.Look
+	look    *wm.Look
 	mica    bool
+	tiled   bool
+	cutTex  render.Texture
+	cut     render.AlphaCut
 }
 
-func (c *Compositor) windowFrost(w *window) *frost {
+func keptLook(l *wm.Look) *wm.Look {
+	k := *l
+	return &k
+}
+
+func (c *Compositor) drawFrost(pass *frame, o *output.Output, f *frost) {
+	from := len(pass.ops)
+	c.drawBlur(pass, o, glassDraw{surface: f.surface, shape: f.shape, extent: f.extent, mask: f.mask, alpha: f.alpha, look: f.look, mica: f.mica, tiled: f.tiled})
+	if f.cutTex != nil {
+		pass.cut(from, f.cutTex, f.cut)
+	}
+}
+
+func (c *Compositor) windowFrost(o *output.Output, w *window, mask render.Mask) frost {
+	top := w.top.Surface()
+	return frost{surface: top, extent: deviceRect(o, w.rect), box: deviceRect(o, w.tile), mask: mask, alpha: c.alphaOf(top), look: c.lookOf(w), mica: c.micaOn(w), tiled: w.layer == wm.LayerTiled}
+}
+
+func (c *Compositor) blursWholeWindow(w *window, opacity float32) bool {
+	return (c.blurred(w) || c.micaOn(w)) && c.effects.BlurRegion(w.top.Surface()).Empty() && c.translucent(w.top.Surface(), opacity)
+}
+
+func (c *Compositor) keptWindowFrost(w *window) *frost {
 	o := w.output
 	if o == nil {
 		return nil
 	}
-	top := w.top.Surface()
-	f := &frost{surface: top, extent: deviceRect(o, w.rect), box: deviceRect(o, w.tile), mask: c.windowMask(o, w), alpha: c.alphaOf(top), look: *c.lookOf(w), mica: c.micaOn(w)}
-	if (c.blurred(w) || f.mica) && c.effects.BlurRegion(top).Empty() && c.translucent(top, c.opacity(w)) {
+	f := c.windowFrost(o, w, c.windowMask(o, w))
+	f.look = keptLook(f.look)
+	if c.blursWholeWindow(w, c.opacity(w)) {
 		f.shape = append(f.shape, f.extent)
 	}
 	if c.honoursBlurRegions(w) {
-		f.shape = c.appendTreeRegions(f.shape, o, top, c.windowOrigin(w))
+		f.shape = c.appendTreeRegions(f.shape, o, w.top.Surface(), c.windowOrigin(w))
 	}
 	if len(f.shape) == 0 {
 		return nil
 	}
-	return f
+	return &f
 }
 
-func (c *Compositor) layerFrost(l *layer) *frost {
+func (c *Compositor) layerFrost(o *output.Output, l *layer) frost {
 	s := l.surface.Surface()
-	box := deviceRect(l.output, l.bounds())
-	f := &frost{surface: s, extent: box, box: box, alpha: c.alphaOf(s), look: c.decor.Blur.Look}
-	if c.blursLayer(l) && c.effects.BlurRegion(s).Empty() && c.translucent(s, 1) {
-		f.shape = append(f.shape, box)
+	box := deviceRect(o, l.bounds())
+	return frost{surface: s, extent: box, box: box, mask: c.layerMask(o, l), alpha: c.alphaOf(s), look: &c.decor.Blur.Look}
+}
+
+func (c *Compositor) blursWholeLayer(l *layer) bool {
+	s := l.surface.Surface()
+	return c.blursLayer(l) && c.effects.BlurRegion(s).Empty() && c.translucent(s, c.layerOpacity(l))
+}
+
+func (c *Compositor) keptLayerFrost(l *layer, shot *snapshot) *frost {
+	o := l.output
+	f := c.layerFrost(o, l)
+	f.look = keptLook(f.look)
+	if _, _, blurs := c.layerCut(o, l); blurs && c.blursWholeLayer(l) {
+		f.shape = append(f.shape, f.box)
+		if t := c.layerProps(l).BlurAlpha; t != nil {
+			f.cutTex, f.cut = shot.texture(), render.AlphaCut{Src: shot.src().Rect, Dst: f.box, Threshold: *t}
+		}
 	}
-	f.shape = c.appendTreeRegions(f.shape, l.output, s, flat(l.bounds().Min))
+	f.shape = c.appendTreeRegions(f.shape, o, l.surface.Surface(), flat(l.bounds().Min))
 	if len(f.shape) == 0 {
 		return nil
 	}
-	return f
+	return &f
 }
 
 func (c *Compositor) appendTreeRegions(rects []image.Rectangle, o *output.Output, s *surface.Surface, org origin) []image.Rectangle {
@@ -265,26 +304,20 @@ func (c *Compositor) appendTreeRegions(rects []image.Rectangle, o *output.Output
 	return rects
 }
 
-func (c *Compositor) drawShot(pass *frame, o *output.Output, cl *closing) {
-	a := fadeStep(cl.fade.At(c.frameTime))
-	at := deviceRect(o, cl.motion.At(c.frameTime))
-	f := cl.frost
+func (c *Compositor) drawKept(pass *frame, o *output.Output, k keptShot) {
 	mark := len(pass.rims)
-	if f != nil {
-		from := len(pass.ops)
-		c.drawBlur(pass, o, glassDraw{surface: f.surface, shape: f.shape, extent: f.extent, mask: f.mask, alpha: f.alpha, look: &f.look, mica: f.mica})
-		pass.remap(from, f.box, at)
-		pass.fade(from, a)
+	if k.frost != nil {
+		c.drawFrost(pass, o, k.frost)
 	}
-	pass.DrawTexture(cl.snapshot.texture(), cl.snapshot.src(), at, render.Normal, a)
-	if f == nil || mark == len(pass.rims) {
-		return
-	}
-	from := len(pass.ops)
+	k.snapshot.draw(pass)
 	if err := c.drawRims(pass, o, mark); err != nil {
-		c.report(fmt.Errorf("compositor: the rim of a closing window: %w", err))
-		return
+		c.report(fmt.Errorf("compositor: the rim of a closing surface: %w", err))
 	}
-	pass.remap(from, f.box, at)
-	pass.fade(from, a)
+}
+
+func (c *Compositor) drawShot(pass *frame, o *output.Output, cl *closing) {
+	from := len(pass.ops)
+	c.drawKept(pass, o, cl.keptShot)
+	pass.remap(from, cl.snapshot.area, deviceRect(o, cl.motion.At(c.frameTime)))
+	pass.fade(from, fadeStep(cl.fade.At(c.frameTime)))
 }

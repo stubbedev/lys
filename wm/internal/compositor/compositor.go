@@ -909,7 +909,7 @@ func (c *Compositor) Close() error {
 		errs = append(errs, sc.dropImage())
 	}
 	for _, w := range c.windows {
-		errs = append(errs, c.dropJelly(w))
+		errs = append(errs, c.dropJelly(&w.jelly))
 	}
 	for b, cached := range c.imported {
 		errs = append(errs, cached.tex.Destroy())

@@ -71,42 +71,42 @@ func (c *Compositor) layerAppear(l *layer, now time.Duration) {
 	l.fade.Set(1, now, curve)
 }
 
-func (c *Compositor) layerSnapshot(l *layer) (*snapshot, error) {
+func (c *Compositor) keepLayer(l *layer) (keptShot, error) {
 	if !l.placed || l.kept.snapshot != nil {
-		return nil, nil
+		return l.kept, nil
 	}
+	o := l.output
 	var f frame
-	c.drawTree(&f, l.output, plainTree(l.surface.Surface(), flat(l.bounds().Min)), nil)
+	c.drawTree(&f, o, plainTree(l.surface.Surface(), flat(l.bounds().Min)), nil)
 	if len(f.ops) == 0 {
-		return nil, nil
+		return keptShot{}, nil
 	}
-	s, err := c.renderOffscreen(l.output, &f, deviceRect(l.output, l.bounds()))
+	shot, err := c.renderOffscreen(o, &f, deviceRect(o, l.bounds()))
 	if err != nil {
-		return nil, fmt.Errorf("compositor: snapshot the %q layer surface: %w", l.surface.Namespace(), err)
+		return keptShot{}, fmt.Errorf("compositor: snapshot the %q layer surface: %w", l.surface.Namespace(), err)
 	}
-	return s, nil
+	shot.opacity, shot.mask = c.layerOpacity(l), c.layerMask(o, l)
+	return keptShot{snapshot: shot, frost: c.keptLayerFrost(l, shot)}, nil
 }
 
 func (c *Compositor) layerClosing(l *layer, now time.Duration) error {
+	shown := l.fade.At(now)
+	appeared := l.appeared
 	l.appeared = false
 	curve := c.animations.Curve(anim.LayersOut)
 	if _, animated := c.layerStyle(l, anim.LayersOut); curve == anim.Instant || !animated {
 		return nil
 	}
-	k := l.kept
-	if k.snapshot == nil {
-		s, err := c.layerSnapshot(l)
-		if err != nil || s == nil {
-			return err
-		}
-		k.snapshot = s
-	}
-	if k.frost == nil {
-		k.frost = c.layerFrost(l)
+	k, err := c.keepLayer(l)
+	if err != nil || k.snapshot == nil {
+		return err
 	}
 	l.kept = keptShot{}
+	if !appeared {
+		shown = 1
+	}
 	end, alpha := c.layerStyled(anim.LayersOut, l)
-	cl := newClosing(k, l.output, level{layer: l.surface.Current().Layer}, l.motion.At(now).Add(l.output.Position()))
+	cl := newClosing(k, l.output, level{layer: l.surface.Current().Layer}, l.motion.At(now).Add(l.output.Position()), shown)
 	cl.motion.Set(end, now, curve)
 	cl.fade.Set(alpha, now, curve)
 	return c.addClosing(cl)

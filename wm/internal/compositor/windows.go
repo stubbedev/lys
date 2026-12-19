@@ -54,11 +54,7 @@ type window struct {
 	decided       decided
 	wobble        *anim.Wobble
 	bud           image.Rectangle
-	jelly         render.TextureTarget
-	jellyOps      []drawOp
-	jellyArea     image.Rectangle
-	jellyOut      colorOut
-	jellyVersion  uint64
+	jelly         jelly
 	minimized     bool
 	icon          iconHint
 	genie         *genie
@@ -806,7 +802,7 @@ func (c *Compositor) unmapToplevel(t toplevel) error {
 	}
 	c.remember(w)
 	closeErr := c.startClosing(w, c.clock())
-	closeErr = errors.Join(closeErr, c.dropJelly(w))
+	closeErr = errors.Join(closeErr, c.dropJelly(&w.jelly))
 	c.windows = slices.DeleteFunc(c.windows, func(x *window) bool { return x == w })
 	c.stack = slices.DeleteFunc(c.stack, func(x *window) bool { return x == w })
 	closeErr = errors.Join(closeErr, c.castGone(w, nil))

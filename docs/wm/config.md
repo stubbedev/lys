@@ -397,6 +397,11 @@ Client blur regions (`ext_background_effect_v1`) are honoured whether or not
 blur. A CPU renderer withholds them unless `enabled` or a layer rule's `blur` is
 set. A window rule's `blur: false` turns them off for that window.
 
+The blur's strength follows what the surface shows of itself: its
+alpha-modifier and every fade it plays in or out, closing and minimizing
+included, with its motion. An `opacity` setting or rule leaves the blur behind
+a translucent window or layer surface at full strength.
+
 ## drag_preview {#drag_preview}
 
 While a window is dragged with `movewindow`, a translucent rectangle bordered in

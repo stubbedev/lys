@@ -48,7 +48,7 @@ func (c *Compositor) drawWobble(pass *frame, o *output.Output, w *window, from i
 	if tile.Empty() {
 		return nil
 	}
-	if err := c.renderJelly(pass, o, w, tile, from); err != nil {
+	if err := c.renderJelly(pass, o, &w.jelly, tile, from); err != nil {
 		return err
 	}
 	cols, rows := w.wobble.Grid()
@@ -70,37 +70,49 @@ func (c *Compositor) drawWobble(pass *frame, o *output.Output, w *window, from i
 				continue
 			}
 			src := render.FRect{X: float64(tile.Dx()*i) / float64(cols), Y: float64(tile.Dy()*j) / float64(rows), W: float64(tile.Dx()) / float64(cols), H: float64(tile.Dy()) / float64(rows)}
-			pass.ops = append(pass.ops, drawOp{tex: w.jelly.Texture(), src: render.Source{Rect: src, Content: content}, dst: dst, alpha: 1, version: w.jellyVersion})
+			pass.ops = append(pass.ops, drawOp{tex: w.jelly.texture(), src: render.Source{Rect: src, Content: content}, dst: dst, alpha: 1, version: w.jelly.version})
 		}
 	}
 	return nil
 }
 
-func (c *Compositor) renderJelly(pass *frame, o *output.Output, w *window, area image.Rectangle, from int) error {
+type jelly struct {
+	target  render.TextureTarget
+	ops     []drawOp
+	area    image.Rectangle
+	out     colorOut
+	version uint64
+}
+
+func (j *jelly) texture() render.Texture {
+	return j.target.Texture()
+}
+
+func (c *Compositor) renderJelly(pass *frame, o *output.Output, j *jelly, area image.Rectangle, from int) error {
 	size := area.Size()
-	if w.jelly == nil || !textureHolds(w.jelly.Size(), size) {
-		if err := c.dropJelly(w); err != nil {
+	if j.target == nil || !textureHolds(j.target.Size(), size) {
+		if err := c.dropJelly(j); err != nil {
 			return err
 		}
 		tt, err := c.newSceneTarget(o, roomyTextureSize(size))
 		if err != nil {
 			return err
 		}
-		w.jelly = tt
+		j.target = tt
 	}
 	c.resolveBlurs(o, pass, from, nil)
 	ops, out := pass.ops[from:], c.sceneOut(o)
-	if w.jellyVersion != 0 && w.jellyArea == area && w.jellyOut == out && slices.Equal(w.jellyOps, ops) && !c.sceneOf(o).contentChanged(ops, area) {
+	if j.version != 0 && j.area == area && j.out == out && slices.Equal(j.ops, ops) && !c.sceneOf(o).contentChanged(ops, area) {
 		pass.ops = pass.ops[:from]
 		return nil
 	}
 	f := frame{ops: ops}
-	if err := c.replayInto(w.jelly, &f, area, out); err != nil {
+	if err := c.replayInto(j.target, &f, area, out); err != nil {
 		return err
 	}
 	c.jellyGen++
-	w.jellyVersion, w.jellyArea, w.jellyOut = c.jellyGen, area, out
-	w.jellyOps = append(w.jellyOps[:0], ops...)
+	j.version, j.area, j.out = c.jellyGen, area, out
+	j.ops = append(j.ops[:0], ops...)
 	pass.ops = pass.ops[:from]
 	return nil
 }
@@ -109,12 +121,12 @@ func (c *Compositor) JellyRedraws() uint64 {
 	return c.jellyGen
 }
 
-func (c *Compositor) dropJelly(w *window) error {
-	if w.jelly == nil {
+func (c *Compositor) dropJelly(j *jelly) error {
+	if j.target == nil {
 		return nil
 	}
-	err := c.releaseTarget(w.jelly)
-	w.jelly, w.jellyOps, w.jellyVersion = nil, nil, 0
+	err := c.releaseTarget(j.target)
+	*j = jelly{}
 	return err
 }
 
@@ -125,8 +137,8 @@ func (c *Compositor) settleWobbles() error {
 		if w.wobble != nil && !dragged && w.wobble.Resting() {
 			w.wobble = nil
 		}
-		if w.jelly != nil && w.wobble == nil && w.genie == nil && w.motion.Done(c.frameTime) {
-			errs = append(errs, c.dropJelly(w))
+		if w.jelly.target != nil && w.wobble == nil && w.genie == nil && w.motion.Done(c.frameTime) {
+			errs = append(errs, c.dropJelly(&w.jelly))
 		}
 	}
 	return errors.Join(errs...)

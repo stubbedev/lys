@@ -517,9 +517,12 @@ func (c *Compositor) Destroyed(s *surface.Surface) error {
 	delete(c.cursorPixels, s)
 	delete(c.hidden.waiting, s)
 	var errs []error
+	frosted := c.keepsFrostOf(s)
 	for _, sc := range c.scenes {
 		sc.forget(s)
-		errs = append(errs, sc.blurs.forget(s))
+		if !frosted {
+			errs = append(errs, sc.blurs.forget(s))
+		}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("compositor: free the blur of wl_surface@%d: %w", s.Resource().Base().ID(), err)

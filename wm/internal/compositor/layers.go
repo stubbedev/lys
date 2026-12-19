@@ -226,6 +226,21 @@ func (c *Compositor) overlaysIn(o *output.Output, band overlayBand) iter.Seq[*la
 	}
 }
 
+func (c *Compositor) layerMask(o *output.Output, e *layer) render.Mask {
+	r := c.layerProps(e).Rounding
+	if r == nil || *r <= 0 {
+		return render.Mask{}
+	}
+	return render.Mask{Keep: render.RoundRect{Rect: deviceRect(o, e.bounds()), Radius: deviceLength(o, *r)}}
+}
+
+func (c *Compositor) layerOpacity(e *layer) float32 {
+	if o := c.layerProps(e).Opacity; o != nil {
+		return *o
+	}
+	return 1
+}
+
 func (c *Compositor) blursLayer(e *layer) bool {
 	b := c.layerProps(e).Blur
 	return b != nil && *b
@@ -265,29 +280,17 @@ func (c *Compositor) drawLayer(pass *frame, o *output.Output, e *layer, shown []
 	}
 	from := len(pass.ops)
 	rims := len(pass.rims)
-	look := &c.decor.Blur.Look
-	under := deviceRect(o, e.bounds())
-	var mask render.Mask
-	if r := props.Rounding; r != nil && *r > 0 {
-		mask.Keep = render.RoundRect{Rect: under, Radius: deviceLength(o, *r)}
-	}
+	f := c.layerFrost(o, e)
 	if s := props.Shadow; s != nil && *s && c.decor.Shadow.Enabled {
-		c.paintShadow(pass, o, under, mask.Keep.Radius, c.decor.Shadow.Active.Premultiply())
+		c.paintShadow(pass, o, f.box, f.mask.Keep.Radius, c.decor.Shadow.Active.Premultiply())
 	}
-	opacity := float32(1)
-	if props.Opacity != nil {
-		opacity = *props.Opacity
-	}
-	if c.blursLayer(e) && c.effects.BlurRegion(e.surface.Surface()).Empty() && c.translucent(e.surface.Surface(), opacity) {
+	if c.blursWholeLayer(e) {
 		if tex, cut, blurs := c.layerCut(o, e); blurs {
-			below := len(pass.ops)
-			c.drawBlur(pass, o, glassDraw{surface: e.surface.Surface(), shape: c.sceneOf(o).blurs.one(under), extent: under, mask: mask, alpha: c.alphaOf(e.surface.Surface()) * opacity, look: look})
-			if tex != nil {
-				pass.cut(below, tex, cut)
-			}
+			f.shape, f.cutTex, f.cut = c.sceneOf(o).blurs.one(f.box), tex, cut
+			c.drawFrost(pass, o, &f)
 		}
 	}
-	shown = c.drawTree(pass, o, plainTree(e.surface.Surface(), flat(e.bounds().Min)).clipped(mask, opacity).blurringRegions(look), shown)
+	shown = c.drawTree(pass, o, plainTree(e.surface.Surface(), flat(e.bounds().Min)).clipped(f.mask, c.layerOpacity(e)).blurringRegions(&c.decor.Blur.Look), shown)
 	if err := c.drawRims(pass, o, rims); err != nil {
 		c.report(fmt.Errorf("compositor: the rim of the %q layer surface: %w", e.surface.Namespace(), err))
 	}

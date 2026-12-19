@@ -196,7 +196,7 @@ func (c *Compositor) startMinimize(w *window, now time.Duration) error {
 	}
 	progress.Set(1, now, curve)
 	c.closing = append(c.closing, &closing{
-		snapshot: s, output: w.output, level: windowLevel,
+		snapshot: s, frost: c.keptWindowFrost(w), output: w.output, level: windowLevel,
 		motion: anim.NewTween(at, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp),
 		genie: &genie{window: w, from: at, to: to, progress: progress, fades: c.minimizeFades()},
 	})
@@ -253,10 +253,10 @@ func (c *Compositor) drawWindowGenie(pass *frame, o *output.Output, w *window, f
 	if tile.Empty() {
 		return nil
 	}
-	if err := c.renderJelly(pass, o, w, tile, from); err != nil {
+	if err := c.renderJelly(pass, o, &w.jelly, tile, from); err != nil {
 		return err
 	}
-	c.drawGenie(pass, o, w.genie, w.jelly.Texture(), tile.Size(), w.jellyVersion)
+	c.drawGenie(pass, o, w.genie, w.jelly.texture(), tile.Size(), w.jelly.version)
 	return nil
 }
 

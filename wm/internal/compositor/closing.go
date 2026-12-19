@@ -18,8 +18,10 @@ import (
 )
 
 type snapshot struct {
-	target render.TextureTarget
-	size   image.Point
+	target  render.TextureTarget
+	area    image.Rectangle
+	opacity float32
+	mask    render.Mask
 }
 
 func (s *snapshot) texture() render.Texture {
@@ -27,7 +29,11 @@ func (s *snapshot) texture() render.Texture {
 }
 
 func (s *snapshot) src() render.Source {
-	return render.FRect{W: float64(s.size.X), H: float64(s.size.Y)}.Source()
+	return render.FRect{W: float64(s.area.Dx()), H: float64(s.area.Dy())}.Source()
+}
+
+func (s *snapshot) draw(pass *frame) {
+	pass.ops = append(pass.ops, drawOp{tex: s.texture(), src: s.src(), dst: s.area, alpha: s.opacity, mask: s.mask})
 }
 
 func (s *snapshot) destroy() error {
@@ -56,10 +62,18 @@ type closing struct {
 	motion anim.Tween[image.Rectangle]
 	fade   anim.Tween[float64]
 	genie  *genie
+	jelly  jelly
 }
 
-func newClosing(k keptShot, o *output.Output, at level, start image.Rectangle) *closing {
-	return &closing{keptShot: k, output: o, level: at, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+func newClosing(k keptShot, o *output.Output, at level, start image.Rectangle, shown float64) *closing {
+	return &closing{keptShot: k, output: o, level: at, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(shown, anim.Lerp)}
+}
+
+func (c *Compositor) keepsFrostOf(s *surface.Surface) bool {
+	frosts := func(k keptShot) bool { return k.frost != nil && k.frost.surface == s }
+	return slices.ContainsFunc(c.closing, func(cl *closing) bool { return frosts(cl.keptShot) }) ||
+		slices.ContainsFunc(c.windows, func(w *window) bool { return frosts(w.kept) }) ||
+		slices.ContainsFunc(c.layers, func(l *layer) bool { return frosts(l.kept) })
 }
 
 func (c *Compositor) addClosing(cl *closing) error {
@@ -222,7 +236,7 @@ func (c *Compositor) renderOffscreen(o *output.Output, f *frame, area image.Rect
 	if err := c.replayInto(tt, f, area, c.sceneOut(o)); err != nil {
 		return nil, errors.Join(err, tt.Destroy())
 	}
-	return &snapshot{target: tt, size: area.Size()}, nil
+	return &snapshot{target: tt, area: area, opacity: 1}, nil
 }
 
 func (c *Compositor) replayInto(tt render.TextureTarget, f *frame, area image.Rectangle, out colorOut) error {
@@ -237,12 +251,9 @@ func (c *Compositor) replayInto(tt render.TextureTarget, f *frame, area image.Re
 
 func (c *Compositor) keepSnapshot(s *surface.Surface) error {
 	if e := c.layerWithSurface(s); e != nil && c.animations.Curve(anim.LayersOut) != anim.Instant {
-		shot, err := c.layerSnapshot(e)
-		if err != nil || shot == nil {
-			return err
-		}
-		e.kept = keptShot{snapshot: shot, frost: c.layerFrost(e)}
-		return nil
+		k, err := c.keepLayer(e)
+		e.kept = k
+		return err
 	}
 	w := c.windowWithSurface(s)
 	if w == nil || !c.closeAnimated() {
@@ -252,7 +263,7 @@ func (c *Compositor) keepSnapshot(s *surface.Surface) error {
 	if err != nil || shot == nil {
 		return err
 	}
-	w.kept = keptShot{snapshot: shot, frost: c.windowFrost(w)}
+	w.kept = keptShot{snapshot: shot, frost: c.keptWindowFrost(w)}
 	return nil
 }
 
@@ -266,14 +277,14 @@ func (c *Compositor) startClosing(w *window, now time.Duration) error {
 		if err != nil || s == nil {
 			return err
 		}
-		k = keptShot{snapshot: s, frost: c.windowFrost(w)}
+		k = keptShot{snapshot: s, frost: c.keptWindowFrost(w)}
 	}
 	w.kept = keptShot{}
 	start, goal := w.motion.At(now), w.tile
 	if at, ok := c.overviewRect(w, now); ok {
 		start, goal = at, at
 	}
-	cl := newClosing(k, w.output, windowLevel, start)
+	cl := newClosing(k, w.output, windowLevel, start, w.fade.At(now))
 	if curve := c.animations.Curve(anim.WindowsOut); curve != anim.Instant {
 		style := c.windowStyle(w, anim.WindowsOut)
 		end := styled(style, w.output.Logical(), goal)
@@ -294,7 +305,7 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 			continue
 		}
 		if cl.genie != nil {
-			c.drawGenie(pass, o, cl.genie, cl.snapshot.texture(), cl.snapshot.size, 0)
+			c.drawLeavingGenie(pass, o, cl)
 			continue
 		}
 		if !cl.bud.Empty() {
@@ -305,8 +316,31 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 	}
 }
 
+func (c *Compositor) drawLeavingGenie(pass *frame, o *output.Output, cl *closing) {
+	shot := cl.snapshot
+	if cl.frost == nil {
+		c.drawGenie(pass, o, cl.genie, shot.texture(), shot.area.Size(), 0)
+		return
+	}
+	from := len(pass.ops)
+	c.drawKept(pass, o, cl.keptShot)
+	if err := c.renderJelly(pass, o, &cl.jelly, shot.area, from); err != nil {
+		c.report(fmt.Errorf("compositor: a minimizing window's frost: %w", err))
+		return
+	}
+	c.drawGenie(pass, o, cl.genie, cl.jelly.texture(), shot.area.Size(), cl.jelly.version)
+}
+
 func (c *Compositor) dropClosing(cl *closing) error {
-	return c.releaseTarget(cl.snapshot.target)
+	return errors.Join(c.releaseTarget(cl.snapshot.target), c.dropJelly(&cl.jelly))
+}
+
+func (cl *closing) destroy() error {
+	err := cl.snapshot.destroy()
+	if cl.jelly.target != nil {
+		err = errors.Join(err, cl.jelly.target.Destroy())
+	}
+	return err
 }
 
 func (c *Compositor) finishClosing(o *output.Output, now time.Duration) error {
@@ -327,7 +361,7 @@ func (c *Compositor) dropClosingOn(o *output.Output) error {
 		if cl.output != o {
 			return false
 		}
-		errs = append(errs, cl.snapshot.destroy())
+		errs = append(errs, cl.destroy())
 		return true
 	})
 	return errors.Join(errs...)
@@ -336,7 +370,7 @@ func (c *Compositor) dropClosingOn(o *output.Output) error {
 func (c *Compositor) dropAllClosing() error {
 	var errs []error
 	for _, cl := range c.closing {
-		errs = append(errs, cl.snapshot.destroy())
+		errs = append(errs, cl.destroy())
 	}
 	c.closing = nil
 	return errors.Join(errs...)
@@ -355,12 +389,12 @@ func (c *Compositor) drawMorph(pass *frame, o *output.Output, w *window, v view,
 	if a == b || a.Empty() || b.Empty() {
 		return nil
 	}
-	if err := c.renderJelly(pass, o, w, a, from); err != nil {
+	if err := c.renderJelly(pass, o, &w.jelly, a, from); err != nil {
 		return err
 	}
 	smooth := float32(min(a.Dx(), a.Dy(), b.Dx(), b.Dy())) / 2
 	pass.ops = append(pass.ops, drawOp{
-		tex: w.jelly.Texture(), src: render.FRect{W: float64(a.Dx()), H: float64(a.Dy())}.Source(), dst: a.Union(b), alpha: 1, version: w.jellyVersion,
+		tex: w.jelly.texture(), src: render.FRect{W: float64(a.Dx()), H: float64(a.Dy())}.Source(), dst: a.Union(b), alpha: 1, version: w.jelly.version,
 		mask: render.Mask{Keep: render.RoundRect{Rect: a, Radius: c.outerRadius(o, w)}, Merge: b, Smooth: smooth},
 	})
 	return nil

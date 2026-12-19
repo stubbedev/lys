@@ -485,11 +485,12 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, p win
 	c.drawShadow(pass, o, w)
 	mask := p.border.mask(c, o, w)
 	top := w.top.Surface()
-	look, mica := &w.decided.look, w.decided.mica
+	look := &w.decided.look
 	rims := len(pass.rims)
-	if (c.blurred(w) || mica) && c.effects.BlurRegion(top).Empty() && c.translucent(top, c.shownOpacity(w)) {
-		under := deviceRect(o, w.rect)
-		c.drawBlur(pass, o, glassDraw{surface: top, shape: c.sceneOf(o).blurs.one(under), extent: under, mask: mask, alpha: c.alphaOf(top), look: look, mica: mica, tiled: w.layer == wm.LayerTiled})
+	if c.blursWholeWindow(w, c.shownOpacity(w)) {
+		f := c.windowFrost(o, w, mask)
+		f.shape = c.sceneOf(o).blurs.one(f.extent)
+		c.drawFrost(pass, o, &f)
 	}
 	if c.letterboxed(w) != (image.Point{}) {
 		pass.FillRect(deviceRect(o, w.rect), letterbox)

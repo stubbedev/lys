@@ -44,7 +44,7 @@ func (c *Compositor) rebuildGPU() error {
 		errs = append(errs, sc.dropImage(), sc.dropWorking())
 	}
 	for _, w := range c.windows {
-		errs = append(errs, c.dropJelly(w), w.kept.drop())
+		errs = append(errs, c.dropJelly(&w.jelly), w.kept.drop())
 	}
 	for _, l := range c.layers {
 		errs = append(errs, l.kept.drop())
