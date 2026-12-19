@@ -335,6 +335,42 @@ func Parity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	Compare(t, buf, target, 1)
 }
 
+// EdgesOverNothing draws partly covered pixels, none over another, into
+// a cleared target: whatever precision a GPU blends at, a draw over
+// nothing stores its colour, so each pixel must hold the software
+// renderer's bytes exactly.
+func EdgesOverNothing(t *testing.T, r render.Renderer, target render.ReadTarget) {
+	t.Helper()
+	s := soft.New()
+	rtx, stx := Load(t, r), Load(t, s)
+	buf := soft.NewBuffer(Size.X, Size.Y)
+	full := render.Region{image.Rectangle{Max: Size}}
+	scene := func(tx Textures) func(render.Pass) {
+		return func(p render.Pass) {
+			p.Clear(render.Color(0))
+			window := render.Mask{Keep: render.RoundRect{Rect: image.Rect(3, 4, 31, 29), Radius: 7.5}}
+			for x := 3; x < 31; x += 7 {
+				for y := 4; y < 29; y += 5 {
+					p.DrawTexture(tx.ARGB, render.FRect{W: 7, H: 5}.Source(), image.Rect(x, y, x+7, y+5), render.Normal, 0.75, window)
+				}
+			}
+			ring := render.Mask{
+				Keep: render.RoundRect{Rect: image.Rect(34, 3, 61, 45), Radius: 9},
+				Cut:  render.RoundRect{Rect: image.Rect(37, 6, 58, 42), Radius: 6},
+			}
+			p.FillRect(ring.Keep.Rect, render.Color(0xffcba6f7), ring)
+			p.FillGoo(image.Rect(0, 30, 33, 48), render.Color(0xa0603010), render.Goo{
+				A:      render.RoundRect{Rect: image.Rect(4, 32, 18, 46), Radius: 5},
+				B:      render.RoundRect{Rect: image.Rect(22, 36, 31, 44), Radius: 3},
+				Smooth: 9,
+			})
+		}
+	}
+	Paint(t, r, target, full, scene(rtx))
+	Paint(t, s, buf, full, scene(stx))
+	Compare(t, buf, target, 0)
+}
+
 func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Renderer, buf *soft.Buffer) {
 	t.Helper()
 	full := render.Region{image.Rectangle{Max: Size}}
@@ -858,7 +894,7 @@ func sampleNV12(t *testing.T, g GPU, node string, color *render.ColorTransform, 
 		t.Fatal(err)
 	}
 	defer dev.Close()
-	carrier, err := dev.Allocate(image.Pt(256, 1024), fourcc.XRGB8888, nil, gpu.UseLinear)
+	carrier, err := dev.Allocate(image.Pt(256, 1024), fourcc.XRGB8888, []fourcc.Modifier{fourcc.Linear}, 0)
 	if err != nil {
 		t.Fatalf("%s cannot allocate the linear buffer that carries the NV12 planes: %v", dev.Backend(), err)
 	}

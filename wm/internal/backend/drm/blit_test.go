@@ -35,7 +35,7 @@ func (g fakeGBM) Allocate(size image.Point, format fourcc.Format, modifiers []fo
 	if err != nil {
 		return nil, err
 	}
-	modifier := fourcc.Linear
+	modifier := fourcc.Invalid
 	if len(modifiers) > 0 {
 		modifier = modifiers[0]
 	}

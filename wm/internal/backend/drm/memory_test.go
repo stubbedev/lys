@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 )
 
@@ -30,5 +31,22 @@ func TestADrawableHasTheRowsItsRendererDrawsInto(t *testing.T) {
 		if err := d.free(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestALinearBufferHasTheLinearModifier(t *testing.T) {
+	world := &blitWorld{memory: map[int]*soft.Buffer{}}
+	r := &fakeRenderer{Renderer: soft.New(), world: world, name: "card"}
+	b, err := gbmMemory{gbm: fakeGBM{world}, gpu: r}.linear(image.Pt(16, 16), scanoutFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := b.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if b.Modifier != fourcc.Linear {
+		t.Errorf("GBM's linear buffer has modifier %v, want linear", b.Modifier)
 	}
 }

@@ -16,7 +16,6 @@ type Usage uint32
 const (
 	UseScanout   Usage = 1 << 0
 	UseRendering Usage = 1 << 2
-	UseLinear    Usage = 1 << 4
 )
 
 type gbmFuncs struct {

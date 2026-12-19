@@ -74,5 +74,5 @@ func (m gbmMemory) drawable(size image.Point, format fourcc.Format, modifiers []
 }
 
 func (m gbmMemory) linear(size image.Point, format fourcc.Format) (*gpu.Buffer, error) {
-	return m.gbm.Allocate(size, format, nil, gpu.UseLinear)
+	return m.gbm.Allocate(size, format, []fourcc.Modifier{fourcc.Linear}, 0)
 }
