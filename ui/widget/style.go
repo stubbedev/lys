@@ -2066,6 +2066,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	work := t.styleWork()
 	v := &work.next
 	var in sharedInputs
+	var interned *style.Values
 	prevMatch := n.match
 	n.match, n.matchStale = nil, false
 	computed := false
@@ -2079,6 +2080,7 @@ func (n *node) restyle(w Widget) *style.Values {
 		n.match = t.matchClassOf(c, n, pn, parentMatch, work, layers, prevMatch)
 		if shared := n.match.shared(in); shared != nil && !t.refreshing {
 			*v = *shared
+			interned = shared
 			n.varReads = n.match.keptReads
 		} else {
 			work.scratch.SetPrevCounters(prevCounters, srcCounters)
@@ -2116,7 +2118,7 @@ func (n *node) restyle(w Widget) *style.Values {
 		return n.lastStyle()
 	}
 	old := n.transitionStart(n.lastStyle(), v)
-	n.settleStyle(v)
+	n.settleStyle(v, interned)
 	n.shareSettled(v, computed, in)
 	t.endCompute()
 	n.requestStyleImages(n.cs)
@@ -2197,13 +2199,20 @@ func (n *node) lastStyle() *style.Values {
 	return n.cs
 }
 
-func (n *node) settleStyle(v *style.Values) {
+// settleStyle makes v n's computed style: its own copy while a
+// transition or animation moves it, else the interned one, which is
+// interned already when v came from its match class's kept style.
+func (n *node) settleStyle(v, interned *style.Values) {
 	if n.transitioning() || n.anims != nil || v.Transition.Active() || len(v.Animation) > 0 {
 		if n.ownCS == nil {
 			n.ownCS = new(style.Values)
 		}
 		*n.ownCS = *v
 		n.cs = n.ownCS
+		return
+	}
+	if interned != nil {
+		n.cs = interned
 		return
 	}
 	n.cs = computedStyles().Intern(v)

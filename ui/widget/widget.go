@@ -398,6 +398,16 @@ func (n *node) rareState() *nodeRare {
 	return n.rare
 }
 
+// setRare sets the rare field at to v, leaving the rare state
+// unallocated while v is the zero value its absence reads as.
+func setRare[T comparable](n *node, v T, at func(*nodeRare) *T) {
+	var zero T
+	if n.rare == nil && v == zero {
+		return
+	}
+	*at(n.rareState()) = v
+}
+
 // sheetsOf returns the stylesheets attached to the node itself, nil when
 // none are.
 func (n *node) sheetsOf() []*Stylesheet {
@@ -496,7 +506,9 @@ func (n *node) expansion() Expansion {
 	return n.rare.expansion
 }
 
-func (n *node) setExpansion(x Expansion) { n.rareState().expansion = x }
+func (n *node) setExpansion(x Expansion) {
+	setRare(n, x, func(r *nodeRare) *Expansion { return &r.expansion })
+}
 
 func (n *node) livePoliteness() Politeness {
 	if n.rare == nil {
@@ -505,23 +517,29 @@ func (n *node) livePoliteness() Politeness {
 	return n.rare.live
 }
 
-func (n *node) setLivePoliteness(p Politeness) { n.rareState().live = p }
+func (n *node) setLivePoliteness(p Politeness) {
+	setRare(n, p, func(r *nodeRare) *Politeness { return &r.live })
+}
 
 func (n *node) noFocusOnClick() bool { return n.rare != nil && n.rare.noFocusOnClick }
 
-func (n *node) setNoFocusOnClick(on bool) { n.rareState().noFocusOnClick = on }
+func (n *node) setNoFocusOnClick(on bool) {
+	setRare(n, on, func(r *nodeRare) *bool { return &r.noFocusOnClick })
+}
 
 func (n *node) inkClips() bool { return n.rare != nil && n.rare.inkClips }
 
-func (n *node) setInkClips(on bool) { n.rareState().inkClips = on }
+func (n *node) setInkClips(on bool) { setRare(n, on, func(r *nodeRare) *bool { return &r.inkClips }) }
 
 func (n *node) inkNodeless() bool { return n.rare != nil && n.rare.inkNodeless }
 
-func (n *node) setInkNodeless(on bool) { n.rareState().inkNodeless = on }
+func (n *node) setInkNodeless(on bool) {
+	setRare(n, on, func(r *nodeRare) *bool { return &r.inkNodeless })
+}
 
 func (n *node) escapes() bool { return n.rare != nil && n.rare.escapes }
 
-func (n *node) setEscapes(on bool) { n.rareState().escapes = on }
+func (n *node) setEscapes(on bool) { setRare(n, on, func(r *nodeRare) *bool { return &r.escapes }) }
 
 func (n *node) ensureBackdrop() *backdropCache {
 	r := n.rareState()

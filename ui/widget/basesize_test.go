@@ -3,6 +3,8 @@ package widget
 import (
 	"testing"
 	"unsafe"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // baseStructBudget is the size of the node every widget embeds, in
@@ -34,6 +36,12 @@ func TestAPlainWidgetKeepsNoRareState(t *testing.T) {
 	for _, w := range []Widget{l, b, btn} {
 		if n := nodeOf(w); n != nil && n.rare != nil {
 			t.Errorf("%T allocated its rare state at rest", w)
+		}
+	}
+	ArrangeOwn(b, render.Rect{W: 300, H: 40})
+	for _, w := range []Widget{l, b, btn} {
+		if n := nodeOf(w); n != nil && n.rare != nil {
+			t.Errorf("%T allocated its rare state laid out and inked", w)
 		}
 	}
 
