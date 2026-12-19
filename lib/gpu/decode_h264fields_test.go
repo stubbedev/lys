@@ -407,7 +407,10 @@ func TestDecodeH264FieldsResetAtAKeyframe(t *testing.T) {
 // That holds where a PPS sent between the fields replaces the one of
 // its ID the first field decodes with: retried, the first field decodes
 // with the PPS before the packet again, not the one its second field
-// sent.
+// sent. On a device that decodes into output pictures apart from its
+// reference pictures, the first field takes the frame both fields
+// decode into, so the packet fails there, before either decodes, and
+// decodes all the same once retried.
 func TestDecodeH264RetriesAPacketWhoseSecondFieldFailed(t *testing.T) {
 	t.Parallel()
 	d := decodingDevice(t, demux.H264)
@@ -457,8 +460,12 @@ func TestDecodeH264RetriesAPacketWhoseSecondFieldFailed(t *testing.T) {
 				if failed >= 0 || !strings.Contains(err.Error(), "frames are held") {
 					t.Fatalf("packet %d: %v", i, err)
 				}
-				if part := v.codec.(*h264Decoder).part; part != 2 {
-					t.Fatalf("packet %d failed at its picture %d, want its second field: %v", i, part, err)
+				want := 2
+				if !v.output.copies() {
+					want = 1
+				}
+				if part := v.codec.(*h264Decoder).part; part != want {
+					t.Fatalf("packet %d failed at its picture %d, want %d: %v", i, part, want, err)
 				}
 				failed = i
 				for _, f := range held {
@@ -708,34 +715,6 @@ func TestDecodeH264RefusesMoreListedReferenceFieldsThanTheDeviceDecodesFrom(t *t
 	want := fmt.Sprintf("predicts from %d reference pictures, each field decoded as a picture one, of which its slices' reference picture lists name %d, where %s decodes from %d", 2*refs, refs+1, d.Name(), refs)
 	if !errors.Is(err, ErrNoVideoDecoder) || !strings.Contains(err.Error(), want) {
 		t.Errorf("frame %d: %v, want ErrNoVideoDecoder saying %q", refs, err, want)
-	}
-}
-
-// Fields, on a device that decodes into output pictures apart from its
-// reference pictures, are refused, saying so: a frame's first field
-// would wait in an output picture its second field does not decode
-// into, and no such device was at hand to verify otherwise. The device
-// under test decodes into its reference pictures, so the test takes
-// the decoder for one that does not once its session is made.
-func TestDecodeH264RefusesFieldsIntoApartOutputPictures(t *testing.T) {
-	t.Parallel()
-	d := decodingDevice(t, demux.H264)
-	src := pFields(t, 0.4, 3)
-	cut := newH264Cut(t, fieldSPS(t, src.sps, false), src.pps)
-	cut.fieldPairs(src, h264Top)
-	pkts := cut.packets(false)
-	v, err := d.NewVideoDecoder(cut.track())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer v.Close()
-	decodeSome(t, v, pkts[:1])
-	output := v.output
-	v.output = outputDistinct
-	defer func() { v.output = output }()
-	err = v.Decode(pkts[1])
-	if want := "decodes into output pictures apart from them"; !errors.Is(err, ErrNoVideoDecoder) || !strings.Contains(err.Error(), want) {
-		t.Errorf("fields: %v, want ErrNoVideoDecoder saying %q", err, want)
 	}
 }
 

@@ -264,7 +264,10 @@ func main() {
   the one of the lower picture order count, the top field where they are
   equal, as ffmpeg says of it; the picture timing SEI is not read. A field
   picture is a decode of its own into its frame's DPB slot, which the device
-  holds with the fields' lines interleaved; the frame goes to `Next` when its
+  holds with the fields' lines interleaved; on a device with output pictures
+  apart from its reference pictures (AMD) each field decodes into the frame
+  itself too, the first taking the frame its second completes, so the fields
+  meet there as they do in the DPB slot. The frame goes to `Next` when its
   second field has decoded, whether a packet holds both fields (MP4) or one (a
   transport stream), with the first field's `PTS`; each field decodes with the
   parameter sets before it in the packet, which a stream may change between
@@ -272,18 +275,16 @@ func main() {
   field never comes is decoded for the pictures that predict from it and never
   shown, as ffmpeg shows none. Reference marking is by field (8.2.5): the
   sliding window, and memory management control operations that name single
-  fields. A packet of both fields whose second fails (every frame held, say)
+  fields. A packet of both fields whose second fails (every frame held, say;
+  on a device with output pictures apart, the first field fails there instead)
   leaves the reference state and the parameter sets as they were before the
   packet, its first field forgotten, so the packet decodes again from its
   start. A packet is read whole before any of it decodes, so one that is
   malformed (a frame and another picture, a third picture, a parameter set
   that does not parse) fails before it shows anything.
-- Of interlaced H.264 the decoder refuses, saying what: a sequence of fields
-  on a device with output pictures apart from its reference pictures (the
-  fields meet in the reference picture before the frame is copied out, the one
-  way verified); a frame whose fields are a reference and none (no decoder
-  pairs them, ffmpeg neither); a frame with a short-term and a long-term
-  reference field, and a frame decoded as one picture of which one field alone
+- Of interlaced H.264 the decoder refuses, saying what: a frame whose fields
+  are a reference and none (no decoder pairs them, ffmpeg neither); a frame
+  with a short-term and a long-term reference field, and a frame decoded as one picture of which one field alone
   is left a reference (a Vulkan Video reference picture is long-term or not,
   and a frame or the fields it was decoded as, as a whole); a picture whose
   slices' reference picture lists name more reference fields than the device

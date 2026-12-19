@@ -50,7 +50,11 @@ type h264Decoder struct {
 	// fieldPTS and fieldDuration are the packet's of a frame's first
 	// field, for the frame its second field completes.
 	fieldPTS, fieldDuration time.Duration
-	offsets                 []uint32
+	// waiting is, on a device that decodes into output pictures apart
+	// from its reference pictures, the frame the latest first field
+	// decoded into, for its second.
+	waiting *VideoFrame
+	offsets []uint32
 	// gapPPS is the PPS the skip slices of the frames a gap in
 	// frame_num infers name, and gapPic the frame being inferred.
 	gapPPS *nal.H264PPS
@@ -330,9 +334,10 @@ func (c *h264Decoder) header(h *nal.H264SliceHeader, unit []byte) error {
 // picture decodes slices, the packet's next picture. A packet holds
 // one picture, or the two fields of a frame. A frame, or the second
 // field of one, completes a frame for Next; a first field waits in its
-// DPB slot for the second, and comes out with it, their lines woven. A
-// field whose frame's other field does not follow is decoded for the
-// pictures that predict from it and never shown.
+// DPB slot, or in the frame where the device decodes into output
+// pictures apart from its DPB, for the second, and comes out with it,
+// their lines woven. A field whose frame's other field does not follow
+// is decoded for the pictures that predict from it and never shown.
 func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit) error {
 	part := c.part
 	c.part++
@@ -378,11 +383,9 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 		return err
 	}
 	completes := pic.fields == h264Frame || pic.second
-	var frame *VideoFrame
-	if completes {
-		if frame, err = v.frame(); err != nil {
-			return err
-		}
+	frame, err := c.frameFor(v, &pic)
+	if err != nil {
+		return err
 	}
 	buf, err := v.stream(total)
 	if err != nil {
@@ -397,6 +400,9 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 	}
 	if err := c.submit(v, &pic, slices, frame, total); err != nil {
 		return err
+	}
+	if pic.second {
+		c.waiting = nil
 	}
 	c.state.finish(&pic)
 	if pic.idr || pic.mmco5 {
@@ -425,15 +431,45 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 	return nil
 }
 
+// frameFor is the frame pic completes, nil for a first field. On a
+// device that decodes into output pictures apart from its reference
+// pictures, a frame's fields meet in the frame: a first field decodes
+// into the one its second completes, which waits for it. A field whose
+// frame's other does not follow frees that frame at the next picture.
+func (c *h264Decoder) frameFor(v *VideoDecoder, pic *h264Pic) (*VideoFrame, error) {
+	apart := !v.output.copies()
+	if pic.second && apart {
+		return c.waiting, nil
+	}
+	c.dropWaiting()
+	switch {
+	case pic.fields == h264Frame || pic.second:
+		return v.frame()
+	case !apart:
+		return nil, nil
+	}
+	f, err := v.frame()
+	if err != nil {
+		return nil, err
+	}
+	f.state, c.waiting = frameQueued, f
+	return nil, nil
+}
+
+// dropWaiting frees the frame a first field waits in, if any.
+func (c *h264Decoder) dropWaiting() {
+	if c.waiting != nil {
+		c.waiting.free(0)
+		c.waiting = nil
+	}
+}
+
 // prepare makes the session for shape, sps active, and the session
 // parameters of the parameter sets the stream has sent.
 func (c *h264Decoder) prepare(v *VideoDecoder, sps *nal.H264SPS, shape decodeShape) error {
 	c.active = sps
 	if err := v.shapeFor(shape); err != nil {
 		return err
-	}
-	if shape.fields && !v.output.copies() {
-		return fmt.Errorf("%w: SPS %d codes fields or field-pair frames, which are verified only on a device that decodes into its reference pictures alone, where a frame's fields meet before they are copied out; %s decodes into output pictures apart from them", ErrNoVideoDecoder, sps.ID, v.d.name)
 	}
 	if !c.paramsChanged {
 		return nil
@@ -466,7 +502,7 @@ func h264FieldFlags(fields h264Fields) uint32 {
 // the same.
 func (c *h264Decoder) submit(v *VideoDecoder, pic *h264Pic, slices []h264Unit, frame *VideoFrame, total int) error {
 	c.fill(pic)
-	c.req = decodePicture{frame: frame, coded: v.shape.coded, bytes: total, info: unsafe.Pointer(&c.picInfo), setup: pic.slot, setupInfo: unsafe.Pointer(&c.setupInfo), held: pic.second && pic.ref}
+	c.req = decodePicture{frame: frame, waiting: c.waiting, joins: pic.second, coded: v.shape.coded, bytes: total, info: unsafe.Pointer(&c.picInfo), setup: pic.slot, setupInfo: unsafe.Pointer(&c.setupInfo), held: pic.second && pic.ref}
 	var avail h264Avail
 	for slot := range c.state.slots {
 		r := &c.state.refs[slot]
@@ -843,7 +879,10 @@ func (c *h264Decoder) checkCaps() error {
 	return nil
 }
 
-func (c *h264Decoder) reset() { c.state.reset() }
+func (c *h264Decoder) reset() {
+	c.state.reset()
+	c.dropWaiting()
+}
 
 // parameters lays out every parameter set the stream has sent as the
 // session parameters' create chain.

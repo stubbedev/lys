@@ -731,7 +731,8 @@ type frameState uint8
 const (
 	// frameFree pictures take the next decode.
 	frameFree frameState = iota
-	// frameQueued pictures are decoding or decoded, waiting for Next.
+	// frameQueued pictures are decoding or decoded, waiting for Next,
+	// or, holding an H.264 frame's first field, for its second.
 	frameQueued
 	// frameHeld pictures are the caller's.
 	frameHeld
@@ -996,9 +997,14 @@ func (v *VideoDecoder) streamAlign() int {
 // slot is active with part of the picture, a reference field: it keeps
 // that, and may be among the slots referenced. A picture that is no
 // reference activates no slot, and its fields meet in the slot's
-// picture all the same.
+// picture all the same. On a device that decodes into output pictures
+// apart from its reference pictures, a first field decodes into the
+// frame its second completes, waiting, and the second field, with
+// joins, into that frame too, its lines between the first field's.
 type decodePicture struct {
 	frame     *VideoFrame
+	waiting   *VideoFrame
+	joins     bool
 	coded     [2]int
 	bytes     int
 	info      unsafe.Pointer
@@ -1063,7 +1069,7 @@ func (v *VideoDecoder) submit(p *decodePicture) error {
 		DstPictureResource: c.res[0], PSetupReferenceSlot: &c.setup,
 	}
 	if !v.output.copies() {
-		c.decode.DstPictureResource = resource(p.frame.pic.views[0], p.coded)
+		c.decode.DstPictureResource = resource(p.output().pic.views[0], p.coded)
 	}
 	if n > 0 {
 		c.decode.ReferenceSlotCount, c.decode.PReferenceSlots = intconv.Must[uint32](n), &c.refs[0]
@@ -1185,16 +1191,26 @@ type decodeCommands struct {
 	regions [2]vk.ImageCopy
 }
 
+// output is the picture p decodes into on a device that decodes into
+// output pictures apart from its reference pictures.
+func (p *decodePicture) output() *VideoFrame {
+	if p.frame != nil {
+		return p.frame
+	}
+	return p.waiting
+}
+
 // barriersBefore records what p's decode waits for: the DPB in its
-// layout once, the decodes and copies before it done with the DPB, and
-// its output picture made ready to write, its contents dropped.
+// layout once, the decodes and copies before it done with the DPB and
+// with an output picture a first field waits in, and any other output
+// picture made ready to write, its contents dropped.
 func (v *VideoDecoder) barriersBefore(cb vk.CommandBuffer, p *decodePicture) {
 	coding := vk.PipelineStageFlags2(vk.PipelineStage2VideoDecodeBitKhr)
 	readWrite := vk.AccessFlags2(vk.Access2VideoDecodeReadBitKhr | vk.Access2VideoDecodeWriteBitKhr)
 	var images [2]vk.ImageMemoryBarrier2
 	n := 0
-	if !v.output.copies() {
-		images[n] = imageBarrier(p.frame.tex.image, colorRange, vk.ImageLayoutUndefined, vk.ImageLayoutVideoDecodeDstKhr)
+	if !v.output.copies() && !p.joins {
+		images[n] = imageBarrier(p.output().tex.image, colorRange, vk.ImageLayoutUndefined, vk.ImageLayoutVideoDecodeDstKhr)
 		images[n].DstStageMask, images[n].DstAccessMask = coding, vk.AccessFlags2(vk.Access2VideoDecodeWriteBitKhr)
 		n++
 	}
@@ -1218,12 +1234,16 @@ func (v *VideoDecoder) barriersBefore(cb vk.CommandBuffer, p *decodePicture) {
 
 // barriersAfter records what follows p's decode: with the DPB the
 // output, on a decode queue that copies images, the picture copied out
-// of its DPB slot into the frame; the frame made ready to sample.
+// of its DPB slot into the frame; the frame made ready to sample, once
+// it is complete.
 func (v *VideoDecoder) barriersAfter(cb vk.CommandBuffer, p *decodePicture) {
 	if v.output.copies() {
 		if p.frame != nil && v.output == outputCopiedByDecodeQueue {
 			v.copyOut(cb, p.setup, p.frame)
 		}
+		return
+	}
+	if p.frame == nil {
 		return
 	}
 	decoded := imageBarrier(p.frame.tex.image, colorRange, vk.ImageLayoutVideoDecodeDstKhr, vk.ImageLayoutShaderReadOnlyOptimal)
