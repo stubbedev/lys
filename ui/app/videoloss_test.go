@@ -61,8 +61,7 @@ func h264Modifiers(t *testing.T) []fourcc.Modifier {
 func TestAGPUVideoPlaysOnThroughALostDevice(t *testing.T) {
 	c := newVideoCompositor()
 	c.argb = h264Modifiers(t)
-	_, a := connectFakeWith(t, videoGlobals, c.setup)
-	t.Setenv("LYS_UI_RENDERER", "auto")
+	_, a := connectFakeRendering(t, "auto", videoGlobals, c.setup)
 	src, err := media.OpenFile("../media/testdata/h264-aac.mp4")
 	if err != nil {
 		t.Fatal(err)

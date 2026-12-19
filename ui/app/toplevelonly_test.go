@@ -271,7 +271,14 @@ func connectFake(t *testing.T, globals []fakeGlobal) (*fakeCompositor, *app.Appl
 
 func connectFakeWith(t *testing.T, globals []fakeGlobal, setup ...func(*fakeCompositor)) (*fakeCompositor, *app.Application) {
 	t.Helper()
-	t.Setenv("LYS_UI_RENDERER", "cpu")
+	return connectFakeRendering(t, "cpu", globals, setup...)
+}
+
+// connectFakeRendering connects an application, which draws its windows
+// as LYS_UI_RENDERER=renderer says, to a fake compositor.
+func connectFakeRendering(t *testing.T, renderer string, globals []fakeGlobal, setup ...func(*fakeCompositor)) (*fakeCompositor, *app.Application) {
+	t.Helper()
+	t.Setenv("LYS_UI_RENDERER", renderer)
 	f := startFakeCompositor(t, globals, setup...)
 	sess, err := app.Connect()
 	if err != nil {
