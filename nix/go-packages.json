@@ -873,6 +873,7 @@
   "desktop/htmlview": {
     "imports": [
       "desktop/config",
+      "lib/text",
       "ui/fontfiles"
     ],
     "external": [
@@ -889,7 +890,9 @@
       "slices",
       "strconv",
       "strings",
-      "sync"
+      "sync",
+      "unicode",
+      "unicode/utf16"
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
@@ -919,22 +922,25 @@
     ],
     "external": [
       "image",
+      "image/color",
       "log",
-      "math",
-      "recursiveai.org/go/onerender"
+      "math"
     ],
     "testImports": [
       "desktop/htmlview/htmlviewtest",
       "desktop/shell/treetest",
       "lib/gputest",
-      "lib/logtest"
+      "lib/logtest",
+      "ui/anim"
     ],
     "testExternal": [
       "context",
       "fmt",
-      "image/color",
+      "maps",
+      "slices",
       "strings",
-      "testing"
+      "testing",
+      "time"
     ]
   },
   "desktop/i18n": {
@@ -3163,7 +3169,8 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "shell/shell/menutest"
     ],
     "testExternal": [
       "golang.org/x/sys/unix",
@@ -3945,7 +3952,8 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
-      "shell/shell/filebrowser/browsertest"
+      "shell/shell/filebrowser/browsertest",
+      "shell/shell/menutest"
     ],
     "testExternal": [
       "archive/tar",
@@ -9768,8 +9776,8 @@
       "fmt",
       "image",
       "io",
-      "io/fs",
       "log",
+      "maps",
       "math",
       "net/url",
       "os",
@@ -9802,6 +9810,7 @@
       "image/color",
       "image/draw",
       "image/png",
+      "io/fs",
       "math/rand/v2",
       "net/mail",
       "path",
@@ -15840,6 +15849,7 @@
       "shell/internal/polltest",
       "shell/service/recorder/recordertest",
       "shell/service/udisks/udiskstest",
+      "shell/shell/menutest",
       "ui/atspitest"
     ],
     "testExternal": [
@@ -16063,6 +16073,7 @@
       "lib/wmipc",
       "shell/service/udisks/udiskstest",
       "shell/shell/filebrowser/browsertest",
+      "shell/shell/menutest",
       "ui/anim"
     ],
     "testExternal": [
@@ -16315,6 +16326,16 @@
       "weak"
     ]
   },
+  "shell/shell/menutest": {
+    "imports": [
+      "lib/render",
+      "ui/widget"
+    ],
+    "external": [
+      "slices",
+      "testing"
+    ]
+  },
   "shell/shell/notewindow": {
     "imports": [
       "desktop/i18n",
@@ -16351,6 +16372,7 @@
     "imports": [
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/i18n",
       "desktop/opener",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/notifyview",
@@ -16369,7 +16391,6 @@
       "strings"
     ],
     "testImports": [
-      "desktop/i18n",
       "desktop/identity",
       "desktop/mime",
       "desktop/opener/openertest",
@@ -16465,6 +16486,7 @@
       "lib/waittest",
       "shell/internal/apptest",
       "shell/internal/notifytest",
+      "shell/shell/menutest",
       "ui/anim"
     ],
     "testExternal": [
@@ -19202,7 +19224,8 @@
       "lib/fdtest",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "shell/shell/menutest"
     ],
     "testExternal": [
       "bytes",
