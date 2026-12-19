@@ -32,7 +32,8 @@ type settingRow struct {
 	k *kit
 	// problem says why the row did not do what it was last asked, nil
 	// until it first has to.
-	problem *inlineState
+	problem  *inlineState
+	commands []*widget.Button
 }
 
 // row is a row titled title, described by description ("" for none).
@@ -58,6 +59,7 @@ func (k *kit) keyRow(key string) *settingRow { return k.row(locale.T().Get(key),
 // withControl places ctl as the row's control where controlFit holds it.
 func (r *settingRow) withControl(ctl widget.Widget) *settingRow {
 	r.placeControl(ctl, controlFit(ctl))
+	r.command(ctl)
 	return r
 }
 
@@ -102,6 +104,16 @@ func (r *settingRow) setControl(ctl widget.Widget, fit widget.ItemControlFit) {
 	if under != nil {
 		r.AddBelow(under)
 	}
+}
+
+func (r *settingRow) AddAction(w widget.Widget) {
+	r.Item.AddAction(w)
+	r.command(w)
+}
+
+func (r *settingRow) AddTrailing(w widget.Widget) {
+	r.Item.AddTrailing(w)
+	r.command(w)
 }
 
 // withActions adds ws ahead of the control.
@@ -258,6 +270,7 @@ func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 	}
 	if h, ok := ctl.(interface{ holdReset(*widget.Button) }); ok {
 		h.holdReset(r.reset.Button)
+		r.command(r.reset.Button)
 	} else {
 		r.AddAction(r.reset.Button)
 	}
