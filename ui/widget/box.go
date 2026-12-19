@@ -347,13 +347,20 @@ func (b *Box) Measure(axis Axis, forSize int) Sizes {
 }
 
 // mainRequest is the content's request along the axis at cross, its
-// extent across: the flowing children end to end with the spacing.
+// extent across: the flowing children end to end with the spacing. A
+// column measures each child with its scroll's reach moved to where the
+// child starts, so a lazy column anywhere below reaches the view as the
+// scroll does.
 func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 	t := b.scratch()
 	kinds := t.boxFlows.push(len(b.child))
 	defer t.boxFlows.pop()
 	hold := b.holdsBack()
 	p := b.passOf(t)
+	var reach *lazyPass
+	if b.axis == Column {
+		reach = t.lazy
+	}
 	gap := b.gap(v)
 	var sum, largest Sizes
 	shown, laid := 0, 0
@@ -383,7 +390,7 @@ func (b *Box) mainRequest(v *style.Values, cross int) Sizes {
 			held = true
 			continue
 		}
-		r := p.at(at, func() Sizes { return measureOuter(c.w, b.axis, cross, indefiniteSize) })
+		r := reach.at(at, func() Sizes { return measureOuter(c.w, b.axis, cross, indefiniteSize) })
 		sum, largest = sum.plus(r), largest.widest(r)
 		laid++
 	}

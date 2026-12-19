@@ -22,10 +22,17 @@ type lazyPage struct {
 
 func newLazyPage(t *testing.T, n int, lazy, hosted bool) *lazyPage {
 	t.Helper()
+	return newLazyPageIn(t, n, lazy, hosted, func(col *Box) Widget { return col })
+}
+
+// newLazyPageIn is newLazyPage with the column inside the content in
+// makes of it, the scroll's content.
+func newLazyPageIn(t *testing.T, n int, lazy, hosted bool, in func(col *Box) Widget) *lazyPage {
+	t.Helper()
 	face := entryFace(t)
 	p := &lazyPage{col: NewBox(Column, 4, 0)}
 	p.col.SetLazy(lazy)
-	p.sc = NewScroll(p.col)
+	p.sc = NewScroll(in(p.col))
 	p.sc.VerticalOnly = true
 	if hosted {
 		p.clock = pinAnimClock(t)
@@ -128,6 +135,50 @@ func TestALazyColumnLaysOutTheViewFirstAndTheRestOnTheFramesAfter(t *testing.T) 
 	}
 	if last := p.rows[n-1].Bounds(); last.Y != p.rows[0].Bounds().Y+(n-1)*pitch {
 		t.Errorf("the last row stands at %+v, want %d rows of %d px below the first", last, n-1, pitch)
+	}
+}
+
+// A lazy column below other content reaches as far down the view as
+// its scroll does, measured from the scroll's top, through every column
+// around it, lazy or not: the content above it takes that much of the
+// view, and content filling the view and scrollOverscan leaves the
+// column only its first row (#577).
+func TestANestedLazyColumnReachesTheViewFromTheScrollsTop(t *testing.T) {
+	const n = 400
+	for _, tc := range []struct {
+		name         string
+		above        int
+		lazyAncestor bool
+	}{
+		{name: "under a column", above: lazyH / 2},
+		{name: "under a lazy column", above: lazyH / 2, lazyAncestor: true},
+		{name: "below the view", above: lazyH + scrollOverscan},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newLazyPageIn(t, n, true, true, func(col *Box) Widget {
+				outer := NewBox(Column, 0, 0)
+				outer.SetLazy(tc.lazyAncestor)
+				inner := NewBox(Column, 0, 0)
+				inner.Append(NewSpacer(10, tc.above), false)
+				inner.Append(col, false)
+				outer.Append(inner, false)
+				return outer
+			})
+			pitch := p.rows[0].Bounds().H + 4
+			left := max(0, lazyH+scrollOverscan-tc.above)
+			rows, _ := p.laid()
+			if least, most := max(1, left/pitch), left/pitch+2; rows < least || rows > most {
+				t.Errorf("the first layout laid out %d of %d rows below %d px, want the %d to %d the view's rest reaches", rows, n, tc.above, least, most)
+			}
+			shown := p.rows[0].Bounds()
+			p.settle(t, 100)
+			if rows, _ := p.laid(); rows != n {
+				t.Errorf("%d of %d rows laid out once the frames ran, want all", rows, n)
+			}
+			if got := p.rows[0].Bounds(); got != shown {
+				t.Errorf("the first row moved from %+v to %+v as the rows below it were laid out", shown, got)
+			}
+		})
 	}
 }
 
