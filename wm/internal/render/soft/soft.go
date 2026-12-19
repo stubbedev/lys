@@ -479,11 +479,17 @@ func (p *pass) coverage(m render.Mask, x, y int) float32 {
 		return 0
 	}
 	size := p.cut.size
-	tx, ty := int(s*float32(size.X)), int(t*float32(size.Y))
-	if !p.cutU.Keeps(float32(p.cut.pix[ty*p.cut.stride+tx*4+3]) / 0xff) {
+	if !p.cutU.Keeps(p.cut.alphaAt(int(s*float32(size.X)), int(t*float32(size.Y)))) {
 		return 0
 	}
 	return k
+}
+
+func (t *texture) alphaAt(x, y int) float32 {
+	if t.float != nil {
+		return t.float.at(x, y)[3]
+	}
+	return float32(t.pix[y*t.stride+x*4+3]) / 0xff
 }
 
 func (p *pass) masked(m render.Mask) bool {
@@ -917,10 +923,6 @@ func within(src render.Source) func(x, y float32) (float32, float32) {
 func (p *pass) SetCut(t render.Texture, c render.AlphaCut) {
 	tex, ok := p.source("SetCut", t)
 	if !ok {
-		return
-	}
-	if tex.float != nil {
-		p.fail(errors.New("soft: a cut over a working target's texture"))
 		return
 	}
 	if err := c.Check(tex.size); err != nil {
