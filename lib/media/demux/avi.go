@@ -33,7 +33,7 @@ func aviCodec(fourcc string) (Codec, bool) {
 	switch fourcc {
 	case "MJPG", "mjpg", "AVRn", "AVDJ", "dmb1":
 		return MJPEG, true
-	case "dvsd", "DVSD", "dv25", "DV25", "dv50", "DV50", "CDVC", "cdvc":
+	case "dvsd", "DVSD", "dv25", "DV25", "dv50", "DV50", "CDVC", "cdvc", "dvh1", "DVH1":
 		return DV, true
 	}
 	return Unknown, false

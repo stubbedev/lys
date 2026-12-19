@@ -13,25 +13,62 @@ import (
 	"github.com/stubbedev/lys/lib/media/dv/dvtest"
 )
 
-func dvClip(t *testing.T, lines int, ratio image.YCbCrSubsampleRatio) ([][]byte, []*image.YCbCr) {
+func dvPicture(width, lines int, ratio image.YCbCrSubsampleRatio, i int) *image.YCbCr {
+	p := image.NewYCbCr(image.Rect(0, 0, width, lines), ratio)
+	for j := range p.Y {
+		p.Y[j] = uint8(40 + (j%width)*150/width + 10*i)
+	}
+	for j := range p.Cb {
+		p.Cb[j], p.Cr[j] = uint8(100+20*i), uint8(160-20*i)
+	}
+	return p
+}
+
+func dvEncode(t *testing.T, p *image.YCbCr, o dvtest.Options) []byte {
+	t.Helper()
+	frame, err := dvtest.Encode(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frame
+}
+
+func dvClip(t *testing.T, width, lines int, ratio image.YCbCrSubsampleRatio) ([][]byte, []*image.YCbCr) {
 	t.Helper()
 	var frames [][]byte
 	var pictures []*image.YCbCr
 	for i := range 3 {
-		p := image.NewYCbCr(image.Rect(0, 0, 720, lines), ratio)
-		for j := range p.Y {
-			p.Y[j] = uint8(40 + (j%720)*150/720 + 10*i)
-		}
-		for j := range p.Cb {
-			p.Cb[j], p.Cr[j] = uint8(100+20*i), uint8(160-20*i)
-		}
-		frame, err := dvtest.Encode(p, dvtest.Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		frames, pictures = append(frames, frame), append(pictures, p)
+		p := dvPicture(width, lines, ratio, i)
+		frames, pictures = append(frames, dvEncode(t, p, dvtest.Options{})), append(pictures, p)
 	}
 	return frames, pictures
+}
+
+// dvClip720 is three DIF frames of 720/60p, each two video frames, and
+// the six pictures they show.
+func dvClip720(t *testing.T) ([][]byte, []*image.YCbCr) {
+	t.Helper()
+	var frames [][]byte
+	var pictures []*image.YCbCr
+	for i := range 3 {
+		first, second := dvPicture(960, 720, image.YCbCrSubsampleRatio422, 2*i), dvPicture(960, 720, image.YCbCrSubsampleRatio422, 2*i+1)
+		frame := append(dvEncode(t, first, dvtest.Options{}), dvEncode(t, second, dvtest.Options{SecondFrame: true})...)
+		frames, pictures = append(frames, frame), append(pictures, first, second)
+	}
+	return frames, pictures
+}
+
+func offSource(p *image.YCbCr, dst *image.RGBA) float64 {
+	worst := 0.0
+	for y := range p.Rect.Dy() {
+		for x := range p.Rect.Dx() {
+			ci := p.COffset(x, y)
+			r, g, b := rgb601(p.Y[p.YOffset(x, y)], p.Cb[ci], p.Cr[ci])
+			px := dst.RGBAAt(x, y)
+			worst = max(worst, math.Abs(float64(px.R)-r), math.Abs(float64(px.G)-g), math.Abs(float64(px.B)-b))
+		}
+	}
+	return worst
 }
 
 func rgb601(y, cb, cr uint8) (r, g, b float64) {
@@ -42,20 +79,24 @@ func rgb601(y, cb, cr uint8) (r, g, b float64) {
 
 func TestADVFilePlaysOnTheCPU(t *testing.T) {
 	for _, c := range []struct {
-		name  string
-		lines int
-		ratio image.YCbCrSubsampleRatio
-		avi   bool
+		name         string
+		width, lines int
+		ratio        image.YCbCrSubsampleRatio
+		avi          bool
 	}{
-		{"dvc ", 480, image.YCbCrSubsampleRatio411, false},
-		{"dvcp", 576, image.YCbCrSubsampleRatio420, false},
-		{"dvpp", 576, image.YCbCrSubsampleRatio411, false},
-		{"dv5n", 480, image.YCbCrSubsampleRatio422, false},
-		{"dvsd", 576, image.YCbCrSubsampleRatio420, true},
+		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, false},
+		{"dvcp", 720, 576, image.YCbCrSubsampleRatio420, false},
+		{"dvpp", 720, 576, image.YCbCrSubsampleRatio411, false},
+		{"dv5n", 720, 480, image.YCbCrSubsampleRatio422, false},
+		{"dvsd", 720, 576, image.YCbCrSubsampleRatio420, true},
+		{"dvh6", 1280, 1080, image.YCbCrSubsampleRatio422, false},
+		{"dvh5", 1440, 1080, image.YCbCrSubsampleRatio422, false},
+		{"dvhp", 960, 720, image.YCbCrSubsampleRatio422, false},
+		{"dvh1", 1280, 1080, image.YCbCrSubsampleRatio422, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			frames, pictures := dvClip(t, c.lines, c.ratio)
-			v := demuxtest.Video{Codec: c.name, Width: 720, Height: c.lines, Frames: frames, Duration: 1, Timescale: 25}
+			frames, pictures := dvClip(t, c.width, c.lines, c.ratio)
+			v := demuxtest.Video{Codec: c.name, Width: c.width, Height: c.lines, Frames: frames, Duration: 1, Timescale: 25}
 			data := demuxtest.MOV(v)
 			if c.avi {
 				data = demuxtest.AVI(v, demuxtest.AVIOptions{})
@@ -68,25 +109,16 @@ func TestADVFilePlaysOnTheCPU(t *testing.T) {
 			if !ok {
 				t.Fatal("DV is not a FrameSource")
 			}
-			if info := src.Info(); info.Width != 720 || info.Height != c.lines || info.Duration != 120*time.Millisecond {
+			if info := src.Info(); info.Width != c.width || info.Height != c.lines || info.Duration != 120*time.Millisecond {
 				t.Errorf("info %+v", info)
 			}
-			dst := image.NewRGBA(image.Rect(0, 0, 720, c.lines))
+			dst := image.NewRGBA(image.Rect(0, 0, c.width, c.lines))
 			for i, p := range pictures {
 				pts, err := fs.ReadFrame(dst)
 				if err != nil || pts != time.Duration(i)*40*time.Millisecond {
 					t.Fatalf("frame %d at %v: %v", i, pts, err)
 				}
-				worst := 0.0
-				for y := range c.lines {
-					for x := range 720 {
-						ci := p.COffset(x, y)
-						r, g, b := rgb601(p.Y[p.YOffset(x, y)], p.Cb[ci], p.Cr[ci])
-						px := dst.RGBAAt(x, y)
-						worst = max(worst, math.Abs(float64(px.R)-r), math.Abs(float64(px.G)-g), math.Abs(float64(px.B)-b))
-					}
-				}
-				if worst > 8 {
+				if worst := offSource(p, dst); worst > 8 {
 					t.Errorf("frame %d off its source by up to %.1f", i, worst)
 				}
 			}
@@ -103,9 +135,42 @@ func TestADVFilePlaysOnTheCPU(t *testing.T) {
 	}
 }
 
+// A 720-line DIF frame carries two video frames, which play in turn,
+// sharing the packet's time; a seek lands on the packet's first.
+func TestA720LineDIFFramePlaysBothItsVideoFrames(t *testing.T) {
+	frames, pictures := dvClip720(t)
+	path := writeSound(t, "clip.mov", demuxtest.MOV(demuxtest.Video{Codec: "dvhp", Width: 960, Height: 720, Frames: frames, Duration: 1, Timescale: 25}), nil)
+	src := decoding(openSoundAt(t, path))
+	fs := src.(FrameSource)
+	dst := image.NewRGBA(image.Rect(0, 0, 960, 720))
+	for i, p := range pictures {
+		pts, err := fs.ReadFrame(dst)
+		if err != nil || pts != time.Duration(i)*20*time.Millisecond {
+			t.Fatalf("frame %d at %v: %v, want %v", i, pts, err, time.Duration(i)*20*time.Millisecond)
+		}
+		if worst := offSource(p, dst); worst > 8 {
+			t.Errorf("frame %d off its source by up to %.1f", i, worst)
+		}
+	}
+	if _, err := fs.ReadFrame(dst); !errors.Is(err, io.EOF) {
+		t.Errorf("past the last frame: %v, want io.EOF", err)
+	}
+	if _, err := fs.ReadFrame(dst); !errors.Is(err, io.EOF) {
+		t.Errorf("twice past the last frame: %v, want io.EOF", err)
+	}
+	if err := src.(Seeker).Seek(45 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []time.Duration{40 * time.Millisecond, 60 * time.Millisecond} {
+		if pts, err := fs.ReadFrame(dst); err != nil || pts != want {
+			t.Errorf("after a seek to 45ms the frame at %v: %v, want %v", pts, err, want)
+		}
+	}
+}
+
 func TestADamagedDVFrameFails(t *testing.T) {
-	frames, _ := dvClip(t, 576, image.YCbCrSubsampleRatio420)
-	ntsc, _ := dvClip(t, 480, image.YCbCrSubsampleRatio411)
+	frames, _ := dvClip(t, 720, 576, image.YCbCrSubsampleRatio420)
+	ntsc, _ := dvClip(t, 720, 480, image.YCbCrSubsampleRatio411)
 	for name, f := range map[string][][]byte{
 		"truncated.mov": {frames[0], frames[1][:len(frames[1])-80], frames[2]},
 		"resized.mov":   {frames[0], ntsc[1], frames[2]},
@@ -122,5 +187,22 @@ func TestADamagedDVFrameFails(t *testing.T) {
 		if !errors.Is(err, dv.ErrInvalidFrame) {
 			t.Errorf("%s: %v, want ErrInvalidFrame", name, err)
 		}
+	}
+}
+
+// A 720-line DIF frame whose second video frame is damaged shows its
+// first, then fails with ErrInvalidFrame.
+func TestADamagedSecondVideoFrameFails(t *testing.T) {
+	frames, _ := dvClip720(t)
+	damaged := append([]byte(nil), frames[0]...)
+	damaged[len(damaged)/2] = 0x9f
+	path := writeSound(t, "damaged.mov", demuxtest.MOV(demuxtest.Video{Codec: "dvhp", Width: 960, Height: 720, Frames: [][]byte{damaged}, Duration: 1, Timescale: 25}), nil)
+	fs := decoding(openSoundAt(t, path)).(FrameSource)
+	dst := image.NewRGBA(image.Rect(0, 0, 960, 720))
+	if _, err := fs.ReadFrame(dst); err != nil {
+		t.Fatalf("the first video frame: %v", err)
+	}
+	if _, err := fs.ReadFrame(dst); !errors.Is(err, dv.ErrInvalidFrame) {
+		t.Errorf("the second video frame: %v, want ErrInvalidFrame", err)
 	}
 }

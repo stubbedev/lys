@@ -89,7 +89,7 @@ func TestAVIUnknownCodecsAndDroppedFrames(t *testing.T) {
 // An AVI file's DV streams, named by their handler or their format's
 // FourCC, are DV.
 func TestReadsDVInAVI(t *testing.T) {
-	for _, fourcc := range []string{"dvsd", "DVSD", "dv25", "dv50", "CDVC"} {
+	for _, fourcc := range []string{"dvsd", "DVSD", "dv25", "dv50", "CDVC", "dvh1"} {
 		frames := aviFrames(2)
 		f := open(t, demuxtest.AVI(demuxtest.Video{Codec: fourcc, Width: 720, Height: 576, Frames: frames, Duration: 1, Timescale: 25}, demuxtest.AVIOptions{}), fourcc)
 		if tr := f.Tracks()[0]; tr.Codec != demux.DV || tr.CodecName != fourcc || tr.Width != 720 || tr.Height != 576 {

@@ -140,3 +140,18 @@ var scan = func() [modes][blockCoefficients]uint8 {
 	}
 	return s
 }()
+
+// sdCoding is BT.1618-1 § 2.2 to 2.5.
+type sdCoding struct{ blockAreas []blockArea }
+
+func (c sdCoding) areas() []blockArea { return c.blockAreas }
+
+func (sdCoding) start(b *block, _ plane, mode, _ bool, class, qno uint8) bool {
+	m := mode88
+	if mode {
+		m = mode248
+	}
+	b.mode = m
+	b.scale = scale{scan: &scan[m], area: &area[m], weight: &unweight[m], step: steps(class, qno)}
+	return true
+}

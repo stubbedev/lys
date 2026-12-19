@@ -22,10 +22,28 @@ const (
 type block struct {
 	coef  [blockCoefficients]float32
 	mode  dctMode
-	mul   [areas]float32
+	field bool
+	scale scale
 	next  int
 	done  bool
 	carry tail
+}
+
+// scale maps coded order to natural order by scan; the coefficient at
+// natural index i is its level times step[area[i]] times weight[i].
+type scale struct {
+	scan   *[blockCoefficients]uint8
+	area   *[blockCoefficients]uint8
+	weight *[blockCoefficients]float32
+	step   [areas]float32
+}
+
+// coding is a compression's compressed-data areas and how a block
+// starts from its DCI and its macroblock's first block's mode bit;
+// start is false for a class and QNO with no quantization step.
+type coding interface {
+	areas() []blockArea
+	start(b *block, pl plane, mode, firstMode bool, class, qno uint8) bool
 }
 
 type outcome uint8
@@ -57,8 +75,8 @@ func (b *block) decode(r *bitReader) outcome {
 			return broken
 		}
 		if s.level != 0 {
-			i := scan[b.mode][b.next]
-			b.coef[i] = float32(s.level) * b.mul[area[b.mode][i]] * unweight[b.mode][i]
+			i := b.scale.scan[b.next]
+			b.coef[i] = float32(s.level) * b.scale.step[b.scale.area[i]] * b.scale.weight[i]
 		}
 		b.next++
 	}
@@ -80,13 +98,14 @@ func newWorker() *worker {
 }
 
 // BT.1618-1 § 2.6.
-func (w *worker) segment(data []byte, seg []macroblock, areas []blockArea, dst *image.YCbCr) bool {
+func (w *worker) segment(data []byte, seg []macroblock, c coding, dst *image.YCbCr) bool {
+	areas := c.areas()
 	for q, mb := range seg {
 		cm := data[mb.offset : mb.offset+difBlockBytes]
 		if sta := cm[headerDataByte] >> staShift; sta == staErrorFirst || sta == staErrorSecond {
 			return false
 		}
-		if !w.first(q, cm, mb.offset*8, areas, data) {
+		if !w.first(q, mb, c, data) {
 			return false
 		}
 	}
@@ -112,24 +131,29 @@ func (w *worker) segment(data []byte, seg []macroblock, areas []blockArea, dst *
 	return true
 }
 
-func (w *worker) first(q int, cm []byte, at int, areas []blockArea, data []byte) bool {
-	qno := cm[headerDataByte] & qnoMask
+func (w *worker) first(q int, mb macroblock, c coding, data []byte) bool {
+	at := mb.offset * 8
+	qno := data[mb.offset+headerDataByte] & qnoMask
 	spare := &w.spare[q]
 	spare.reset()
-	for l, a := range areas {
+	firstMode := false
+	for l, a := range c.areas() {
 		b := &w.blocks[q][l]
 		r := bitReader{src: data, pos: at + a.start*8, end: at + a.end*8}
 		dc := int32(r.read(dcBits)<<(32-dcBits)) >> (32 - dcBits) //nolint:gosec // nine bits, sign-extended
 		if dc == dcErrorCode {
 			return false
 		}
-		mode := mode88
-		if r.read(modeBits) != 0 {
-			mode = mode248
+		mode := r.read(modeBits) != 0
+		if l == 0 {
+			firstMode = mode
 		}
 		class := uint8(r.read(classBits)) //nolint:gosec // two bits
-		*b = block{mode: mode, mul: steps(class, qno), next: 1}
-		b.coef[0] = float32(dc) * unweight[mode][0]
+		*b = block{next: 1}
+		if !c.start(b, mb.kind.blocks[l].plane, mode, firstMode && mb.kind.fieldPairs, class, qno) {
+			return false
+		}
+		b.coef[0] = float32(dc) * b.scale.weight[0]
 		switch b.decode(&r) {
 		case broken:
 			return false
@@ -168,7 +192,7 @@ func (w *worker) put(b *block, p placement, mb macroblock, dst *image.YCbCr) {
 	} else {
 		dct.Inverse(&w.pixels)
 	}
-	plane, stride, x, y := dst.Y, dst.YStride, mb.x+p.dx, mb.y+p.dy
+	plane, stride, x, y := dst.Y, dst.YStride, mb.x, mb.y
 	if p.plane != planeY {
 		plane, stride = dst.Cb, dst.CStride
 		if p.plane == planeCr {
@@ -176,11 +200,15 @@ func (w *worker) put(b *block, p placement, mb macroblock, dst *image.YCbCr) {
 		}
 		x, y = chromaCorner(dst.SubsampleRatio, mb.x, mb.y)
 	}
+	x, top, step := x+p.dx, y+p.dy, 1
+	if b.field {
+		top, step = y+p.dy/blockSize, 2
+	}
 	for row := range blockSize {
 		for col := range blockSize {
-			px, py := x+col, y+row
+			px, py := x+col, top+row*step
 			if p.folded && col >= blockSize/2 {
-				px, py = x+col-blockSize/2, y+row+blockSize
+				px, py = x+col-blockSize/2, py+blockSize
 			}
 			plane[py*stride+px] = sample(w.pixels[row*blockSize+col])
 		}

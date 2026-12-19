@@ -12,36 +12,59 @@ import (
 )
 
 type coding struct {
-	lines   int
-	ratio   image.YCbCrSubsampleRatio
-	mode248 bool
-	system  dv.System
-	bytes   int
+	width, lines int
+	ratio        image.YCbCrSubsampleRatio
+	options      dvtest.Options
+	system       dv.System
+	bytes        int
 }
 
+var (
+	sd411 = image.YCbCrSubsampleRatio411
+	sd420 = image.YCbCrSubsampleRatio420
+	s422  = image.YCbCrSubsampleRatio422
+)
+
 var codings = []coding{
-	{480, image.YCbCrSubsampleRatio411, false, dv.System525, 120000},
-	{480, image.YCbCrSubsampleRatio411, true, dv.System525, 120000},
-	{576, image.YCbCrSubsampleRatio420, false, dv.System625, 144000},
-	{576, image.YCbCrSubsampleRatio420, true, dv.System625, 144000},
-	{576, image.YCbCrSubsampleRatio411, false, dv.System625, 144000},
-	{480, image.YCbCrSubsampleRatio422, false, dv.System525, 240000},
-	{576, image.YCbCrSubsampleRatio422, true, dv.System625, 288000},
+	{720, 480, sd411, dvtest.Options{}, dv.System525, 120000},
+	{720, 480, sd411, dvtest.Options{Mode248: true}, dv.System525, 120000},
+	{720, 576, sd420, dvtest.Options{}, dv.System625, 144000},
+	{720, 576, sd420, dvtest.Options{Mode248: true}, dv.System625, 144000},
+	{720, 576, sd411, dvtest.Options{}, dv.System625, 144000},
+	{720, 480, s422, dvtest.Options{}, dv.System525, 240000},
+	{720, 576, s422, dvtest.Options{Mode248: true}, dv.System625, 288000},
+	{1280, 1080, s422, dvtest.Options{}, dv.System1080i60, 480000},
+	{1280, 1080, s422, dvtest.Options{FieldDCT: true}, dv.System1080i60, 480000},
+	{1280, 1080, s422, dvtest.Options{Lines1035: true}, dv.System1035i60, 480000},
+	{1440, 1080, s422, dvtest.Options{}, dv.System1080i50, 576000},
+	{1440, 1080, s422, dvtest.Options{FieldDCT: true}, dv.System1080i50, 576000},
+	{960, 720, s422, dvtest.Options{}, dv.System720p60, 240000},
+	{960, 720, s422, dvtest.Options{SecondFrame: true}, dv.System720p60, 240000},
+	{960, 720, s422, dvtest.Options{Hz50: true}, dv.System720p50, 288000},
+	{960, 720, s422, dvtest.Options{Hz50: true, SecondFrame: true, FieldDCT: true}, dv.System720p50, 288000},
 }
 
 func (c coding) String() string {
-	mode := "8-8"
-	if c.mode248 {
-		mode = "2-4-8"
-	}
-	return fmt.Sprintf("%d lines %v %s", c.lines, c.ratio, mode)
+	return fmt.Sprintf("%dx%d %v %+v", c.width, c.lines, c.ratio, c.options)
 }
 
-func picture(lines int, ratio image.YCbCrSubsampleRatio, seed int) *image.YCbCr {
-	p := image.NewYCbCr(image.Rect(0, 0, 720, lines), ratio)
+// worst is the largest difference the coding leaves in the test
+// picture: the field DCT of a progressive picture rings more at the
+// corners of its rectangle.
+func (c coding) worst() int {
+	if c.options.FieldDCT {
+		return 12
+	}
+	return 8
+}
+
+func (c coding) picture(seed int) *image.YCbCr { return picture(c.width, c.lines, c.ratio, seed) }
+
+func picture(width, lines int, ratio image.YCbCrSubsampleRatio, seed int) *image.YCbCr {
+	p := image.NewYCbCr(image.Rect(0, 0, width, lines), ratio)
 	for y := range lines {
-		for x := range 720 {
-			v := 40 + (x+seed)*160/720 + y*20/lines
+		for x := range width {
+			v := 40 + (x+seed)*160/width + y*20/lines
 			switch {
 			case x >= 200 && x < 330 && y >= 100 && y < 220:
 				v = 220
@@ -83,8 +106,8 @@ func TestDecodesWhatItsEncoderCodes(t *testing.T) {
 	for _, c := range codings {
 		t.Run(c.String(), func(t *testing.T) {
 			t.Parallel()
-			want := picture(c.lines, c.ratio, 0)
-			frame := encode(t, want, dvtest.Options{Mode248: c.mode248})
+			want := c.picture(0)
+			frame := encode(t, want, c.options)
 			if len(frame) != c.bytes {
 				t.Fatalf("a frame of %d bytes, want %d", len(frame), c.bytes)
 			}
@@ -101,7 +124,7 @@ func TestDecodesWhatItsEncoderCodes(t *testing.T) {
 				name      string
 				got, want []byte
 			}{{"Y", got.Y, want.Y}, {"Cb", got.Cb, want.Cb}, {"Cr", got.Cr, want.Cr}} {
-				if worst, mean := difference(plane.got, plane.want); worst > 8 || mean > 0.25 {
+				if worst, mean := difference(plane.got, plane.want); worst > c.worst() || mean > 0.25 {
 					t.Errorf("%s differs by up to %d, %.2f on average", plane.name, worst, mean)
 				}
 			}
@@ -110,7 +133,7 @@ func TestDecodesWhatItsEncoderCodes(t *testing.T) {
 }
 
 func TestRejectsMalformedFrames(t *testing.T) {
-	ntsc := encode(t, picture(480, image.YCbCrSubsampleRatio411, 0), dvtest.Options{})
+	ntsc := encode(t, codings[0].picture(0), dvtest.Options{})
 	with := func(edit func([]byte) []byte) []byte { return edit(append([]byte(nil), ntsc...)) }
 	for _, c := range []struct {
 		name  string
@@ -135,9 +158,45 @@ func TestRejectsMalformedFrames(t *testing.T) {
 	}
 }
 
+// The VS pack's PC3 in dvtest's frames: pack 39 of the first DIF
+// sequence, the tenth of its third VAUX block.
+const sourcePC3 = 5*80 + 3 + 9*5 + 3
+
+func TestRejectsMalformedHDFrames(t *testing.T) {
+	hd := encode(t, codings[7].picture(0), codings[7].options)
+	lines1035 := encode(t, codings[9].picture(0), codings[9].options)
+	p720 := encode(t, codings[12].picture(0), codings[12].options)
+	with := func(frame []byte, edit func([]byte)) []byte {
+		b := slices.Clone(frame)
+		edit(b)
+		return b
+	}
+	for _, c := range []struct {
+		name  string
+		frame []byte
+	}{
+		{"three channels of 1080 lines", hd[:360000]},
+		{"a 1080-line frame from the third channel", with(hd, func(b []byte) { b[1] &^= 0x04 })},
+		{"a third channel's mark in the second", with(hd, func(b []byte) { b[120001] &^= 0x04 })},
+		{"a 1080-line frame of a 720-line signal type", with(hd, func(b []byte) { b[sourcePC3] = 0xd8 })},
+		{"1035 lines at 50 Hz", with(lines1035, func(b []byte) { b[3] |= 0x80 })},
+		{"a reserved HD signal type", with(hd, func(b []byte) { b[sourcePC3] = 0xdf })},
+		{"two 720-line video frames", append(slices.Clone(p720), encode(t, codings[13].picture(0), codings[13].options)...)},
+		{"a 720-line video frame of one channel", p720[:120000]},
+		{"a 720-line video frame from the second channel", p720[120000:]},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var d dv.Decoder
+			if f, err := d.Decode(c.frame); !errors.Is(err, dv.ErrInvalidFrame) {
+				t.Fatalf("Decode is %v, %v; want ErrInvalidFrame", f, err)
+			}
+		})
+	}
+}
+
 func TestConcealsSegmentsFlaggedAsErrors(t *testing.T) {
-	first := picture(576, image.YCbCrSubsampleRatio420, 0)
-	second := picture(576, image.YCbCrSubsampleRatio420, 300)
+	first := codings[2].picture(0)
+	second := codings[2].picture(300)
 	var d dv.Decoder
 	if _, err := d.Decode(encode(t, first, dvtest.Options{})); err != nil {
 		t.Fatal(err)
@@ -167,41 +226,131 @@ func TestConcealsSegmentsFlaggedAsErrors(t *testing.T) {
 	}
 }
 
+// Seven compressed macroblocks into a DIF sequence: its first video
+// block's STA and QNO, and the byte of its first block's mode and class.
+const (
+	firstQNO   = 7*80 + 3
+	firstClass = firstQNO + 2
+)
+
+func TestConcealsHDSegments(t *testing.T) {
+	hd := encode(t, codings[7].picture(0), codings[7].options)
+	with := func(edit func([]byte)) []byte {
+		b := slices.Clone(hd)
+		edit(b)
+		return b
+	}
+	for _, c := range []struct {
+		name      string
+		frame     []byte
+		concealed int
+	}{
+		{"flagged as an error", encode(t, codings[7].picture(0), dvtest.Options{Error: true}), 1},
+		{"of QNO 0, which Table 26 has no step for", with(func(b []byte) { b[firstQNO] &^= 0x0f }), 1},
+		{"of QNO 15 in class 3, a cell Table 26 leaves empty", with(func(b []byte) { b[firstQNO] |= 0x0f; b[firstClass] |= 0x30 }), 1},
+		{"of QNO 1 in class 3, which Table 26 has", with(func(b []byte) { b[firstQNO] = b[firstQNO]&0xf0 | 1; b[firstClass] |= 0x30 }), 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var d dv.Decoder
+			f, err := d.Decode(c.frame)
+			if err != nil || f.Concealed != c.concealed {
+				t.Fatalf("Decode is %v, %v; want %d segments concealed", f, err, c.concealed)
+			}
+		})
+	}
+}
+
+func TestSplits720LineDIFFrames(t *testing.T) {
+	first, second := codings[12].picture(0), codings[12].picture(150)
+	halves := func(o dvtest.Options) ([]byte, []byte) {
+		a := encode(t, first, o)
+		o.SecondFrame = true
+		return a, encode(t, second, o)
+	}
+	for _, c := range []struct {
+		output dvtest.Output
+		want   [2]int
+	}{
+		{dvtest.OutputInOrder, [2]int{0, 1}},
+		{dvtest.OutputReversed, [2]int{1, 0}},
+		{dvtest.OutputFirstTwice, [2]int{0, 0}},
+		{dvtest.OutputSecondTwice, [2]int{1, 1}},
+	} {
+		a, b := halves(dvtest.Options{Output: c.output})
+		frame := append(slices.Clone(a), b...)
+		got, err := dv.AppendVideoFrames(nil, frame)
+		if err != nil || len(got) != 2 {
+			t.Fatalf("output %d: %d frames, %v", c.output, len(got), err)
+		}
+		pictures := [2]*image.YCbCr{first, second}
+		var d dv.Decoder
+		for i, vf := range got {
+			fr, err := d.Decode(vf)
+			if err != nil {
+				t.Fatalf("output %d frame %d: %v", c.output, i, err)
+			}
+			if worst, _ := difference(fr.Picture.Y, pictures[c.want[i]].Y); worst > 8 || fr.System != dv.System720p60 {
+				t.Errorf("output %d frame %d: a %v frame differing from picture %d by up to %d", c.output, i, fr.System, c.want[i], worst)
+			}
+		}
+	}
+	for _, i := range []int{0, 5, 7, 10, 12, 14} {
+		frame := encode(t, codings[i].picture(0), codings[i].options)
+		if got, err := dv.AppendVideoFrames(nil, frame); err != nil || len(got) != 1 || len(got[0]) != len(frame) {
+			t.Errorf("%v: %d frames, %v; want the one", codings[i], len(got), err)
+		}
+	}
+	if got, err := dv.AppendVideoFrames(nil, make([]byte, 400)); !errors.Is(err, dv.ErrInvalidFrame) || len(got) != 0 {
+		t.Errorf("400 bytes: %d frames, %v; want ErrInvalidFrame", len(got), err)
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	var frames [][]byte
-	for _, i := range []int{0, 3, 5} {
+	for _, i := range []int{0, 3, 5, 8, 11, 15} {
 		c := codings[i]
-		frames = append(frames, encode(f, picture(c.lines, c.ratio, 0), dvtest.Options{Mode248: c.mode248}))
+		frames = append(frames, encode(f, c.picture(0), c.options))
 	}
+	frames = append(frames, append(encode(f, codings[12].picture(0), codings[12].options), frames[5]...))
 	f.Add(uint8(0), uint32(0), []byte{}, uint32(0))
 	f.Add(uint8(1), uint32(7*80+3), []byte{0x7f, 0xff, 0xff}, uint32(0))
 	f.Add(uint8(2), uint32(130*80+20), []byte{0xfc, 0x00, 0xff, 0xfe}, uint32(0))
 	f.Add(uint8(0), uint32(3), []byte{0x80}, uint32(60000))
+	f.Add(uint8(3), uint32(sourcePC3), []byte{0xd8}, uint32(0))
+	f.Add(uint8(4), uint32(firstQNO), []byte{0x00}, uint32(0))
+	f.Add(uint8(5), uint32(1), []byte{0x03}, uint32(0))
+	f.Add(uint8(6), uint32(sourcePC3+5), []byte{0x3c}, uint32(400000))
 	f.Fuzz(func(t *testing.T, which uint8, at uint32, patch []byte, cut uint32) {
 		frame := slices.Clone(frames[int(which)%len(frames)])
 		copy(frame[int(at%uint32(len(frame))):], patch)
 		if cut != 0 {
 			frame = frame[:int(cut%uint32(len(frame)))]
 		}
-		var d dv.Decoder
-		fr, err := d.Decode(frame)
-		if err != nil {
-			if !errors.Is(err, dv.ErrInvalidFrame) {
-				t.Fatalf("%v, want ErrInvalidFrame", err)
-			}
-			return
+		videoFrames, err := dv.AppendVideoFrames(nil, frame)
+		if err != nil && !errors.Is(err, dv.ErrInvalidFrame) {
+			t.Fatalf("AppendVideoFrames: %v, want ErrInvalidFrame", err)
 		}
-		p := fr.Picture
-		if p.Rect.Dx() > dv.MaxWidth || p.Rect.Dy() > dv.MaxHeight || len(p.Y) < p.YStride*p.Rect.Dy() {
-			t.Fatalf("a %v picture of %d luma samples", p.Rect, len(p.Y))
+		var d dv.Decoder
+		for _, vf := range videoFrames {
+			fr, err := d.Decode(vf)
+			if err != nil {
+				if !errors.Is(err, dv.ErrInvalidFrame) {
+					t.Fatalf("%v, want ErrInvalidFrame", err)
+				}
+				continue
+			}
+			p := fr.Picture
+			if p.Rect.Dx() > dv.MaxWidth || p.Rect.Dy() > dv.MaxHeight || len(p.Y) < p.YStride*p.Rect.Dy() {
+				t.Fatalf("a %v picture of %d luma samples", p.Rect, len(p.Y))
+			}
 		}
 	})
 }
 
 func BenchmarkDecode(b *testing.B) {
-	for _, i := range []int{0, 2, 6} {
+	for _, i := range []int{0, 2, 6, 7, 10, 12} {
 		c := codings[i]
-		frame := encode(b, picture(c.lines, c.ratio, 0), dvtest.Options{Mode248: c.mode248})
+		frame := encode(b, c.picture(0), c.options)
 		b.Run(c.String(), func(b *testing.B) {
 			var d dv.Decoder
 			b.SetBytes(int64(len(frame)))

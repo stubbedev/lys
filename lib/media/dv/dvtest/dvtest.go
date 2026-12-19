@@ -18,12 +18,39 @@ import (
 
 // Options are how a frame is coded.
 type Options struct {
-	// Mode248 codes every block in the 2-4-8 DCT, rather than 8-8.
+	// Mode248 codes every block of a DV25 or DVCPRO50 frame in the
+	// 2-4-8 DCT, rather than 8-8.
 	Mode248 bool
+	// FieldDCT codes every DVCPRO HD macroblock with vertical pairs of
+	// blocks in the 8-8-field-DCT mode, rather than frame.
+	FieldDCT bool
 	// Error flags the first compressed macroblock of the frame's first
 	// video segment as holding an error (STA 0111).
 	Error bool
+	// Hz50 codes a 960x720 picture as 720/50p, rather than 720/60p.
+	Hz50 bool
+	// Lines1035 signals a 1280x1080 picture as 1035/60i, rather than
+	// 1080/60i.
+	Lines1035 bool
+	// SecondFrame codes a 720-line picture in DIF channels 2 and 3, as
+	// the second video frame of its DIF frame, rather than 0 and 1.
+	SecondFrame bool
+	// Output is the order the video frames of a 720-line DIF frame are
+	// output in, which its VAUX source control pack signals.
+	Output Output
 }
+
+// Output is SMPTE 370M Table 17's output of a 720-line DIF frame's two
+// video frames.
+type Output uint8
+
+// The outputs: the frames in order, reversed, or one of them twice.
+const (
+	OutputInOrder Output = iota
+	OutputReversed
+	OutputFirstTwice
+	OutputSecondTwice
+)
 
 const (
 	blockBytes     = 80
@@ -46,8 +73,18 @@ var (
 
 // Encode codes p, 720 wide and 480 or 576 lines tall, as one frame:
 // DV25 for 4:1:1 and (at 625 lines) 4:2:0, DVCPRO50 for 4:2:2.
+//
+// A 1280x1080 or 1440x1080 picture codes as DVCPRO HD at 1080/60i or
+// 1080/50i, and a 960x720 one as one video frame of 720/60p or 720/50p,
+// all 4:2:2.
 func Encode(p *image.YCbCr, o Options) ([]byte, error) {
-	if p.Rect.Min != (image.Point{}) || p.Rect.Dx() != width {
+	if p.Rect.Min != (image.Point{}) {
+		return nil, fmt.Errorf("dvtest: a picture of %v", p.Rect)
+	}
+	if hd, ok := hdSystemOf(p.Rect.Size(), o); ok {
+		return encodeHD(p, o, hd)
+	}
+	if p.Rect.Dx() != width {
 		return nil, fmt.Errorf("dvtest: a picture of %v", p.Rect)
 	}
 	var sys system
@@ -103,11 +140,30 @@ const (
 )
 
 func (e *encoder) sequence(c, s int) {
-	base := (c*e.sys.sequences + s) * sequenceBlocks
+	apt := byte(1)
+	if e.p.SubsampleRatio == image.YCbCrSubsampleRatio420 {
+		apt = 0
+	}
+	_, video := writeSequence(e.out, e.sys.sequences, c, c, s, e.sys.dsf, apt)
+	for k := range superblockMBs {
+		e.segment(c, s, k, video[k*segmentMBs:(k+1)*segmentMBs])
+	}
+}
+
+// writeSequence writes the blocks of DIF sequence s of channel c, the
+// index-th of out, which has sequences a channel, and returns its VAUX
+// and video blocks. The DIF channel number is coded by FSC and FSP as
+// SMPTE 370M Table 5 has it, FSP set for SMPTE 314M's two channels.
+func writeSequence(out []byte, sequences, index, c, s int, dsf, apt byte) (vaux, video [][]byte) {
+	base := (index*sequences + s) * sequenceBlocks
+	fsp := 0
+	if c < 2 {
+		fsp = 1
+	}
 	block := func(i, section, number int) []byte {
-		b := e.out[(base+i)*blockBytes : (base+i+1)*blockBytes]
+		b := out[(base+i)*blockBytes : (base+i+1)*blockBytes]
 		b[0] = intconv.Must[byte](section<<5 | 0x1f)
-		b[1] = intconv.Must[byte](s<<4 | c<<3 | 0x07)
+		b[1] = intconv.Must[byte](s<<4 | c%2<<3 | fsp<<2 | 0x03)
 		b[2] = intconv.Must[byte](number)
 		for j := 3; j < blockBytes; j++ {
 			b[j] = 0xff
@@ -115,28 +171,22 @@ func (e *encoder) sequence(c, s int) {
 		return b
 	}
 	h := block(0, sectionHeader, 0)
-	apt := byte(1)
-	if e.p.SubsampleRatio == image.YCbCrSubsampleRatio420 {
-		apt = 0
-	}
-	h[3] = e.sys.dsf | 0x3f
+	h[3] = dsf | 0x3f
 	h[4] = 0xf8 | apt
 	h[5], h[6], h[7] = 0x78|apt, 0x78|apt, 0x78|apt
 	block(1, sectionSubcode, 0)
 	block(2, sectionSubcode, 1)
 	for i := range 3 {
-		block(3+i, sectionVAUX, i)
+		vaux = append(vaux, block(3+i, sectionVAUX, i))
 	}
-	video := make([][]byte, 0, segmentMBs*superblockMBs)
+	video = make([][]byte, 0, segmentMBs*superblockMBs)
 	for a := range 9 {
 		block(6+a*16, sectionAudio, a)
 		for v := range 15 {
 			video = append(video, block(6+a*16+1+v, sectionVideo, a*15+v))
 		}
 	}
-	for k := range superblockMBs {
-		e.segment(c, s, k, video[k*segmentMBs:(k+1)*segmentMBs])
-	}
+	return vaux, video
 }
 
 // The super block rows and columns of a video segment's macroblocks, in

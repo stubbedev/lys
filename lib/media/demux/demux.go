@@ -151,7 +151,8 @@ const (
 	// H263 is ITU-T H.263 baseline video, which QuickTime's h263 and
 	// s263 sample entries carry.
 	H263
-	// DV is DV25, DVCPRO and DVCPRO50 video, each packet one frame.
+	// DV is DV25, DVCPRO, DVCPRO50 and DVCPRO HD video, each packet
+	// one DIF frame: a 720-line one may carry two video frames.
 	DV
 )
 

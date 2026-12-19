@@ -1,6 +1,7 @@
 package dv
 
 import (
+	"fmt"
 	"image"
 	"sync"
 )
@@ -19,38 +20,81 @@ const (
 	frameWidth            = 720
 	lines525              = 480
 	lines625              = 576
-	sequences525          = 10
-	sequences625          = 12
+	sequences60Hz         = 10
+	sequences50Hz         = 12
 	blockSize             = 8
 )
 
 // System is the television system a frame is of.
 type System uint8
 
-// The systems: 525 lines at 59.94 fields a second, and 625 at 50.
+// The systems: 525 lines at 59.94 fields a second and 625 at 50, which
+// DV25 and DVCPRO50 code, and the 1080/60i (1035/60i coded on the same
+// 1080 lines), 1080/50i, 720/60p and 720/50p of DVCPRO HD.
 const (
 	System525 System = iota + 1
 	System625
+	System1080i60
+	System1035i60
+	System1080i50
+	System720p60
+	System720p50
 )
 
-func (s System) sequences() int {
-	if s == System625 {
-		return sequences625
-	}
-	return sequences525
+var systemNames = [...]string{
+	System525:     "525/60",
+	System625:     "625/50",
+	System1080i60: "1080/60i",
+	System1035i60: "1035/60i",
+	System1080i50: "1080/50i",
+	System720p60:  "720/60p",
+	System720p50:  "720/50p",
 }
 
-func (s System) lines() int {
-	if s == System625 {
-		return lines625
+func (s System) String() string {
+	if int(s) < len(systemNames) && systemNames[s] != "" {
+		return systemNames[s]
 	}
-	return lines525
+	return fmt.Sprintf("System(%d)", uint8(s))
+}
+
+// systemSpec is a system's picture, the DIF sequences of a channel, the
+// fewest and most channels a video frame takes, the video frames a DIF
+// frame carries, and for DVCPRO HD its shuffling and weights.
+type systemSpec struct {
+	width, lines int
+	sequences    int
+	channels     [2]int
+	videoFrames  int
+	shuffle      hdShuffle
+	weights      *[2][blockCoefficients]float32
+}
+
+func (s systemSpec) hd() bool { return s.shuffle != nil }
+
+const (
+	width1080i60 = 1280
+	width1080i50 = 1440
+	width720     = 960
+	lines1080    = 1080
+	lines720     = 720
+	hdChannels   = 4
+)
+
+var systems = [...]systemSpec{
+	System525:     {width: frameWidth, lines: lines525, sequences: sequences60Hz, channels: [2]int{1, 2}, videoFrames: 1},
+	System625:     {width: frameWidth, lines: lines625, sequences: sequences50Hz, channels: [2]int{1, 2}, videoFrames: 1},
+	System1080i60: {width: width1080i60, lines: lines1080, sequences: sequences60Hz, channels: [2]int{hdChannels, hdChannels}, videoFrames: 1, shuffle: raster1080i60{}, weights: weights1080},
+	System1035i60: {width: width1080i60, lines: lines1080, sequences: sequences60Hz, channels: [2]int{hdChannels, hdChannels}, videoFrames: 1, shuffle: raster1080i60{}, weights: weights1080},
+	System1080i50: {width: width1080i50, lines: lines1080, sequences: sequences50Hz, channels: [2]int{hdChannels, hdChannels}, videoFrames: 1, shuffle: raster1080i50{}, weights: weights1080},
+	System720p60:  {width: width720, lines: lines720, sequences: sequences60Hz, channels: [2]int{hdChannels / 2, hdChannels / 2}, videoFrames: 2, shuffle: raster720{}, weights: weights720},
+	System720p50:  {width: width720, lines: lines720, sequences: sequences50Hz, channels: [2]int{hdChannels / 2, hdChannels / 2}, videoFrames: 2, shuffle: raster720{}, weights: weights720},
 }
 
 type format struct {
-	system   System
-	ratio    image.YCbCrSubsampleRatio
-	channels int
+	system          System
+	ratio           image.YCbCrSubsampleRatio
+	channels, first int
 }
 
 type plane uint8
@@ -74,7 +118,8 @@ type blockArea struct {
 }
 
 type macroblockKind struct {
-	blocks []placement
+	blocks     []placement
+	fieldPairs bool
 }
 
 var (
@@ -96,7 +141,7 @@ var (
 	areas4 = []blockArea{{4, 18, 20, 32}, {32, 46, 48, 60}, {60, 70, 0, 0}, {70, 80, 0, 0}}
 )
 
-const maxBlocks = 6
+const maxBlocks = 8
 
 type macroblock struct {
 	offset int
@@ -106,7 +151,7 @@ type macroblock struct {
 
 type layout struct {
 	macroblocks []macroblock
-	areas       []blockArea
+	coding      coding
 }
 
 // BT.1618-1 § 2.1.6, Table 19.
@@ -116,10 +161,13 @@ var (
 )
 
 func newLayout(f format) *layout {
-	seqs := f.system.sequences()
-	l := &layout{macroblocks: make([]macroblock, 0, f.channels*seqs*superblockMacroblocks*segmentMacroblocks), areas: areas6}
+	if systems[f.system].hd() {
+		return newHDLayout(f)
+	}
+	seqs := systems[f.system].sequences
+	l := &layout{macroblocks: make([]macroblock, 0, f.channels*seqs*superblockMacroblocks*segmentMacroblocks), coding: sdCoding{areas6}}
 	if f.ratio == image.YCbCrSubsampleRatio422 {
-		l.areas = areas4
+		l.coding = sdCoding{areas4}
 	}
 	for c := range f.channels {
 		for s := range seqs {

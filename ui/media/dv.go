@@ -9,10 +9,11 @@ import (
 )
 
 var dvCodec = cpuCodec{
-	open:      func(demux.Track) (packetDecoder, error) { return &dvDecoder{}, nil },
-	maxWidth:  dv.MaxWidth,
-	maxHeight: dv.MaxHeight,
-	maxPixels: dv.MaxPixels,
+	open:         func(demux.Track) (packetDecoder, error) { return &dvDecoder{}, nil },
+	maxWidth:     dv.MaxWidth,
+	maxHeight:    dv.MaxHeight,
+	maxPixels:    dv.MaxPixels,
+	appendFrames: dv.AppendVideoFrames,
 }
 
 type dvDecoder struct{ dv.Decoder }

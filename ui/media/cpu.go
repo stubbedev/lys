@@ -17,11 +17,15 @@ type packetDecoder interface {
 }
 
 // cpuCodec is a video codec decoded in Go: how its decoder opens for a
-// track, and the largest frame it decodes, which bounds the buffers a
-// Stream allocates for the track before any frame is read.
+// track, the largest frame it decodes, which bounds the buffers a
+// Stream allocates for the track before any frame is read, and, for a
+// codec whose packets may carry more than one frame, how a packet
+// splits into its frames in presentation order; nil for a codec whose
+// packet is one frame.
 type cpuCodec struct {
 	open                           func(demux.Track) (packetDecoder, error)
 	maxWidth, maxHeight, maxPixels int
+	appendFrames                   func(frames [][]byte, packet []byte) ([][]byte, error)
 }
 
 // cpuCodecOf is the codec decoded in Go of c, false for a codec decoded
@@ -47,11 +51,15 @@ func cpuCodecOf(c demux.Codec) (cpuCodec, bool) {
 // cpuFile is a media file's video decoded in Go a frame at a time into
 // the Stream's RGBA buffers.
 type cpuFile struct {
-	path  string
-	demux *demux.File
-	video demux.Track
-	info  Info
-	dec   packetDecoder
+	path         string
+	demux        *demux.File
+	video        demux.Track
+	info         Info
+	dec          packetDecoder
+	appendFrames func(frames [][]byte, packet []byte) ([][]byte, error)
+	packet       demux.Packet
+	frames       [][]byte
+	next         int
 }
 
 // newCPUFile makes the source of video, of f, decoded by codec: a frame
@@ -71,28 +79,58 @@ func newCPUFile(path string, f *demux.File, video demux.Track, info Info, codec 
 			return nil, fmt.Errorf("media: %s: %w", path, err)
 		}
 	}
-	return &cpuFile{path: path, demux: f, video: video, info: info, dec: dec}, nil
+	appendFrames := codec.appendFrames
+	if appendFrames == nil {
+		appendFrames = appendPacket
+	}
+	return &cpuFile{path: path, demux: f, video: video, info: info, dec: dec, appendFrames: appendFrames}, nil
+}
+
+func appendPacket(frames [][]byte, packet []byte) ([][]byte, error) {
+	return append(frames, packet), nil
 }
 
 func (f *cpuFile) Info() Info { return f.info }
 
 // ReadFrame decodes the next frame into dst; the frames come in
-// presentation order.
+// presentation order. The frames of a packet that carries several
+// share its duration evenly.
 func (f *cpuFile) ReadFrame(dst *image.RGBA) (time.Duration, error) {
+	if f.next == len(f.frames) {
+		if err := f.readPacket(); err != nil {
+			return 0, err
+		}
+	}
+	i := f.next
+	f.next++
+	pts := f.packet.PTS + f.packet.Duration*time.Duration(i)/time.Duration(len(f.frames))
+	if err := f.dec.decode(dst, f.frames[i]); err != nil {
+		return 0, fmt.Errorf("media: %s: the %s frame at %v: %w", f.path, f.video.Codec, pts, err)
+	}
+	return pts, nil
+}
+
+func (f *cpuFile) readPacket() error {
 	p, err := f.demux.ReadPacket()
 	if errors.Is(err, io.EOF) {
-		return 0, io.EOF
+		return io.EOF
 	}
 	if err != nil {
-		return 0, fmt.Errorf("media: %w", err)
+		return fmt.Errorf("media: %w", err)
 	}
-	if err := f.dec.decode(dst, p.Data); err != nil {
-		return 0, fmt.Errorf("media: %s: the %s frame at %v: %w", f.path, f.video.Codec, p.PTS, err)
+	f.packet, f.next = p, 0
+	if f.frames, err = f.appendFrames(f.frames[:0], p.Data); err != nil {
+		return fmt.Errorf("media: %s: the %s packet at %v: %w", f.path, f.video.Codec, p.PTS, err)
 	}
-	return p.PTS, nil
+	if len(f.frames) > 1 && p.Duration == 0 {
+		f.frames = f.frames[:0]
+		return fmt.Errorf("media: %s: the %s packet at %v carries %d frames and no duration to time them by", f.path, f.video.Codec, p.PTS, len(f.frames))
+	}
+	return nil
 }
 
 func (f *cpuFile) Seek(t time.Duration) error {
+	f.frames, f.next = f.frames[:0], 0
 	if _, err := f.demux.Seek(t); err != nil {
 		return fmt.Errorf("media: %w", err)
 	}

@@ -686,7 +686,7 @@ func TestAQuickTimeVideoCodecLysCannotPlaySaysWhy(t *testing.T) {
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	for _, codec := range []string{"dvh5", "dvh6"} {
+	for _, codec := range []string{"cvid", "SVQ3"} {
 		logged.Reset()
 		clip := demuxtest.MOV(demuxtest.Video{Codec: codec, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		showIn(t, h, v, "clip.mov", clip)
