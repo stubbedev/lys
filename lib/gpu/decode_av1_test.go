@@ -420,7 +420,7 @@ func TestDecodeAV1RetriesAFrameWhoseFilmGrainFailed(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer v.Close()
-			got := decodeSome(t, v, again[:c.at])
+			got := decodeSomeShownAgain(t, v, again[:c.at])
 			if !v.output.copies() {
 				t.Skipf("%s applies film grain into its output pictures itself", d.Name())
 			}

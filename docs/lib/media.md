@@ -294,7 +294,10 @@ func main() {
   slice would copy the frame before it). A picture with more reference fields than that names only the
   ones its slices' lists hold (8.2.4: the initial lists, field lists by
   alternating parity, cut to `num_ref_idx_active` and modified as the slice
-  says), where a device given only those lays out the same lists.
+  says), where a device given only those lays out the same lists. RADV
+  decodes some such fields wrong where their slices modify their lists (P
+  fields moving their oldest reference field to the front, on an RX 9070),
+  so there such a picture is refused; ones with the initial lists decode.
 - A VP9 frame is the size its header says, whatever its references' (libvpx
   resizes a stream it cannot fit in its bitrate): the device scales the
   references as it predicts, each picture decoded at its own size into the

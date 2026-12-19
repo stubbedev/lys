@@ -220,6 +220,15 @@ func TestDecodeVP9ScalesItsReferences(t *testing.T) {
 // once the refusal is ErrNoVideoDecoder saying so.
 func decodeShownAgain(t *testing.T, v *VideoDecoder, pkts []demux.Packet) []decoded {
 	t.Helper()
+	out := decodeSomeShownAgain(t, v, pkts)
+	v.Flush()
+	return takeFrames(t, v, out)
+}
+
+// decodeSomeShownAgain is decodeSome for such a stream, skipping as
+// decodeShownAgain does.
+func decodeSomeShownAgain(t *testing.T, v *VideoDecoder, pkts []demux.Packet) []decoded {
+	t.Helper()
 	var out []decoded
 	for _, p := range pkts {
 		if err := v.Decode(p); err != nil {
@@ -230,8 +239,7 @@ func decodeShownAgain(t *testing.T, v *VideoDecoder, pkts []demux.Packet) []deco
 		}
 		out = takeFrames(t, v, out)
 	}
-	v.Flush()
-	return takeFrames(t, v, out)
+	return out
 }
 
 // A frame header that shows a picture shown before shows it again, as

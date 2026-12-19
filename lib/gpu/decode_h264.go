@@ -524,6 +524,9 @@ func (c *h264Decoder) submit(v *VideoDecoder, pic *h264Pic, slices []h264Unit, f
 		if named, err = c.listed(v, pic, slices, &avail); err != nil {
 			return err
 		}
+		if !v.d.decode.decodesModifiedListsFromListedFields() && c.listsModified() {
+			return fmt.Errorf("%w: an H.264 %s predicts from %d reference pictures, each field decoded as a picture one, where %s decodes from %d, and its slices modify their reference picture lists, which %s decodes from only the fields the lists name otherwise than H.264 does", ErrNoVideoDecoder, pic.fields, all, v.d.name, limit, v.d.name)
+		}
 		if listed := c.activeOf(named); listed > limit {
 			return fmt.Errorf("%w: an H.264 %s predicts from %d reference pictures, each field decoded as a picture one, of which its slices' reference picture lists name %d, where %s decodes from %d", ErrNoVideoDecoder, pic.fields, all, listed, v.d.name, limit)
 		}
@@ -548,6 +551,17 @@ func (c *h264Decoder) submit(v *VideoDecoder, pic *h264Pic, slices []h264Unit, f
 	}
 	c.req.refs, c.req.refInfo = c.refSlots[:n], c.refPtrs[:n]
 	return v.submit(&c.req)
+}
+
+// listsModified reports whether a slice of the picture listed last
+// modifies a reference picture list (ref_pic_list_modification).
+func (c *h264Decoder) listsModified() bool {
+	for _, h := range c.hdrs {
+		if h.Modifications[0].N > 0 || h.Modifications[1].N > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // activeOf is how many reference pictures a device decodes a picture

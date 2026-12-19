@@ -278,23 +278,17 @@ func (c *h265Decoder) picture(v *VideoDecoder, p demux.Packet) error {
 	}
 	c.fill(&pic, pps)
 	c.req = decodePicture{frame: frame, coded: v.shape.coded, bytes: total, info: unsafe.Pointer(&c.picInfo), setup: pic.slot, setupInfo: unsafe.Pointer(&c.setupInfo)}
-	n := 0
-	for _, list := range [3][]int{pic.before[:pic.nBefore], pic.after[:pic.nAfter], pic.lt[:pic.nLt]} {
-		for _, slot := range list {
-			if slices.Contains(c.refSlots[:n], slot) {
-				continue
-			}
-			r := &next.refs[slot]
-			c.refStd[n] = vk.StdVideoDecodeH265ReferenceInfo{PicOrderCntVal: r.poc}
-			if r.long {
-				c.refStd[n].Flags = vk.StdVideoDecodeH265ReferenceUsedForLongTerm
-			}
-			c.refInfo[n] = vk.VideoDecodeH265DpbSlotInfoKHR{SType: vk.StructureTypeVideoDecodeH265DpbSlotInfoKhr, PStdReferenceInfo: &c.refStd[n]}
-			c.refSlots[n], c.refPtrs[n] = slot, unsafe.Pointer(&c.refInfo[n])
-			n++
+	refs := next.references(pic.slot, c.refSlots[:0])
+	for n, slot := range refs {
+		r := &next.refs[slot]
+		c.refStd[n] = vk.StdVideoDecodeH265ReferenceInfo{PicOrderCntVal: r.poc}
+		if r.long {
+			c.refStd[n].Flags = vk.StdVideoDecodeH265ReferenceUsedForLongTerm
 		}
+		c.refInfo[n] = vk.VideoDecodeH265DpbSlotInfoKHR{SType: vk.StructureTypeVideoDecodeH265DpbSlotInfoKhr, PStdReferenceInfo: &c.refStd[n]}
+		c.refPtrs[n] = unsafe.Pointer(&c.refInfo[n])
 	}
-	c.req.refs, c.req.refInfo = c.refSlots[:n], c.refPtrs[:n]
+	c.req.refs, c.req.refInfo = refs, c.refPtrs[:len(refs)]
 	if err := v.submit(&c.req); err != nil {
 		return err
 	}

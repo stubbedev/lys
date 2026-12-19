@@ -190,3 +190,32 @@ func TestH265PictureThatFailsLeavesNoTrace(t *testing.T) {
 		t.Errorf("a picture that failed gave the state %+v and left %+v, want %+v both", got, r.state, before)
 	}
 }
+
+// A picture names every reference picture its reference picture set
+// keeps, those it does not predict from too, as a CRA picture keeps the
+// ones its RASL pictures predict from; never its own slot, nor a
+// picture the set drops.
+func TestH265PictureNamesTheReferencesItKeeps(t *testing.T) {
+	r := newH265Run(t)
+	r.must(nal.HEVCNALIDRWRAD, 0, nal.HEVCShortTermRPS{})
+	r.must(1, 4, rps([]int32{-4}, nil))
+	r.must(1, 8, rps([]int32{-4, -8}, nil))
+	kept := rps([]int32{-4, -8}, nil)
+	kept.UsedS0 = 0
+	cra := r.must(nal.HEVCNALCRA, 12, kept)
+	pocs := func(slots []int) []int32 {
+		var out []int32
+		for _, s := range slots {
+			out = append(out, r.state.refs[s].poc)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := pocs(r.state.references(cra.slot, nil)); !slices.Equal(got, []int32{4, 8}) {
+		t.Errorf("the CRA picture names pictures %v, want 4 and 8, which it keeps and does not predict from", got)
+	}
+	p := r.must(1, 16, rps([]int32{-4}, nil))
+	if got := pocs(r.state.references(p.slot, nil)); !slices.Equal(got, []int32{12}) {
+		t.Errorf("a picture keeping only 12 names %v, want 12 alone", got)
+	}
+}

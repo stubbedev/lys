@@ -563,22 +563,26 @@ func TestDecodeH264RefusesAMalformedPacketBeforeDecodingIt(t *testing.T) {
 func TestDecodeH264FieldsDoNotAllocate(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	for _, c := range []struct {
-		name string
-		cut  func(t *testing.T) *h264Cut
+		name     string
+		modified bool
+		cut      func(t *testing.T) *h264Cut
 	}{
-		{"3 reference frames", func(t *testing.T) *h264Cut {
+		{"3 reference frames", false, func(t *testing.T) *h264Cut {
 			src := pFields(t, 6, 3)
 			cut := newH264Cut(t, fieldSPS(t, src.sps, false), src.pps)
 			cut.fieldPairs(src, h264Top)
 			return cut
 		}},
-		{"12 reference frames, lists modified", func(t *testing.T) *h264Cut {
+		{"12 reference frames, lists modified", true, func(t *testing.T) *h264Cut {
 			return modifiedPairs(t, pFields(t, 6, 12), 12, 0)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := decodingDevice(t, demux.H264)
 			cut := c.cut(t)
+			if c.modified && !d.decode.decodesModifiedListsFromListedFields() {
+				t.Skipf("%s refuses fields that modify their lists with more reference fields than it decodes from, which TestDecodeH264FieldsNameTheReferencesTheirListsHold checks", d.Name())
+			}
 			pkts := cut.packets(true)
 			v, err := d.NewVideoDecoder(cut.track())
 			if err != nil {
@@ -678,13 +682,41 @@ func TestDecodeH264FieldsNameTheReferencesTheirListsHold(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer v.Close()
-			got := decodeAll(t, v, cut.packets(false))
+			got := decodeListedFields(t, v, cut.packets(false))
 			if limit := v.activeRefs(); limit >= 2*int(cut.seq.MaxNumRefFrames) {
 				t.Skipf("the device decodes a picture from %d reference pictures, as many as the %d fields of %d reference frames", limit, 2*cut.seq.MaxNumRefFrames, cut.seq.MaxNumRefFrames)
 			}
 			checkFrames(t, cut.reference(fieldsW, fieldsH), got, 0)
 		})
 	}
+}
+
+// listedFieldsRefusal is what a device that does not decode a field
+// whose slices modify their lists from only the reference fields the
+// lists name refuses such a field with.
+const listedFieldsRefusal = "modify their reference picture lists, which"
+
+// decodeListedFields is decodeAll for fields with more reference fields
+// than the device decodes from. A device that decodes none whose slices
+// modify their lists from only the fields the lists name refuses the
+// first such field, ErrNoVideoDecoder saying so, and the test skips
+// once that holds.
+func decodeListedFields(t *testing.T, v *VideoDecoder, pkts []demux.Packet) []decoded {
+	t.Helper()
+	var out []decoded
+	for i, p := range pkts {
+		err := v.Decode(p)
+		if err == nil {
+			out = takeFrames(t, v, out)
+			continue
+		}
+		if v.d.decode.decodesModifiedListsFromListedFields() || !errors.Is(err, ErrNoVideoDecoder) || !strings.Contains(err.Error(), listedFieldsRefusal) {
+			t.Fatalf("packet %d: %v, want ErrNoVideoDecoder saying %q, from a device that decodes no such fields", i, err, listedFieldsRefusal)
+		}
+		t.Skipf("%s refuses fields that modify their lists with more reference fields than it decodes from: %v", v.d.Name(), err)
+	}
+	v.Flush()
+	return takeFrames(t, v, out)
 }
 
 // A field whose slices' reference picture lists name more reference
@@ -699,6 +731,9 @@ func TestDecodeH264RefusesMoreListedReferenceFieldsThanTheDeviceDecodesFrom(t *t
 	src := x264Source(t, fieldsW, fieldH, 2, "-bf", "0", "-refs", strconv.Itoa(refs), "-x264-params", "keyint=250:slices=2")
 	if n := len(src.pics[1].slices); n != 2 {
 		t.Fatalf("x264 coded %d slices a picture, want 2", n)
+	}
+	if !d.decode.decodesModifiedListsFromListedFields() {
+		t.Skipf("%s refuses fields that modify their lists with more reference fields than it decodes from, which TestDecodeH264FieldsNameTheReferencesTheirListsHold checks", d.Name())
 	}
 	cut := modifiedPairs(t, src, refs, 1)
 	v, err := d.NewVideoDecoder(cut.track())

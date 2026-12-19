@@ -181,6 +181,17 @@ func (q *decodeQueue) givesAV1SegmentIDs() bool {
 	return q.driver != vk.DriverIdIntelOpenSourceMesa
 }
 
+// decodesModifiedListsFromListedFields is whether the device decodes an
+// H.264 field whose slices modify their reference picture lists from
+// only the reference fields those lists name, as Vulkan Video lets a
+// picture with more than the device decodes from name them: RADV
+// decodes some such fields otherwise than H.264 does (P fields moving
+// their oldest reference field to the front, on an RX 9070), and those
+// with the initial lists as H.264 does.
+func (q *decodeQueue) decodesModifiedListsFromListedFields() bool {
+	return q.driver != vk.DriverIdMesaRadv
+}
+
 func (d *Device) probeDriver(p vk.PhysicalDevice) vk.DriverId {
 	driver := vk.PhysicalDeviceDriverProperties{SType: vk.StructureTypePhysicalDeviceDriverProperties}
 	props := vk.PhysicalDeviceProperties2{SType: vk.StructureTypePhysicalDeviceProperties2, PNext: (*uintptr)(unsafe.Pointer(&driver))}

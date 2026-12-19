@@ -208,6 +208,21 @@ func (s *h265State) shortTerm(p *h265Pic, poc int32, used bool, keep *[h265MaxSl
 	return nil
 }
 
+// references appends to into the slots of every reference picture but
+// the one in setup: what a picture decoding into setup names, the ones
+// it predicts from and the ones its reference picture set keeps for the
+// pictures after it alike, as ffmpeg does. RADV decodes the RASL
+// pictures after a CRA picture wrong where the CRA picture named none
+// of the pictures they predict from.
+func (s *h265State) references(setup int, into []int) []int {
+	for i := range s.refs {
+		if s.refs[i].used && i != setup {
+			into = append(into, i)
+		}
+	}
+	return into
+}
+
 // find is the slot of the reference picture match takes, -1 for none.
 func (s *h265State) find(match func(*h265Ref) bool) int {
 	for i := range s.refs {
