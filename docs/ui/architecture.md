@@ -61,9 +61,11 @@ drawing of a video frame finds it. A device lost more than three times
 in a minute stays closed: the windows stay on the CPU and such a video
 fails with `app.ErrNoGPURenderer`.
 
-Both paths produce identical pixels. The GPU runs the canvas's
-arithmetic step for step, and `just gpu` checks every widget golden on
-both, byte for byte, under the Vulkan validation layer. The Vulkan
+Both paths produce the same pixels. The GPU runs the canvas's
+arithmetic step for step, but for its blender's rounding of each
+over-blend ([parity](/lib/rendering#parity-with-the-cpu)), and `just gpu`
+checks every widget golden on both, within that, under the Vulkan
+validation layer. The Vulkan
 loader is found through the library path.
 
 Image upload on the GPU:

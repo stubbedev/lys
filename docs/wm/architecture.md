@@ -1078,7 +1078,9 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - Unit tests for the pure core and every package with logic of its own.
 - Golden images, byte-exact, from the software renderer (`golden`).
 - `render/rendertest`: every GPU renderer is pixel-compared against the
-  software renderer, including `ColorParity` for colour transforms. Into an
+  software renderer, including `ColorParity` for colour transforms, each
+  pixel within one level per over-blend the software renderer's passes
+  made there ([parity](/lib/rendering#parity-with-the-cpu)). Into an
   8-bit target the compositing shaders round a draw's colour and coverage to
   bytes before the blend, as the software renderer does, so a GPU that blends
   at a higher precision does not drift a byte per overlapping edge (#995);

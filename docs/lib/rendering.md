@@ -76,9 +76,43 @@ one drawing routine serves both renderers:
 - `gpu.Device.Render` draws the list on the GPU.
 - `List.Raster` rasterizes it onto a canvas, identical to painting directly.
 - `List.Play` hands its calls to any `Player`.
+- `Blends.Play` rasterizes it as `List.Raster` does and counts, per pixel,
+  the over-blends that made the pixel: what a GPU frame of the list is held
+  to (below).
 
 A list references its inputs without copying them; play it within the frame
 that recorded it.
+
+### Parity with the CPU
+
+A GPU frame of a list matches the CPU's except where the GPU's
+fixed-function blender rounds a source-over blend its own way: into an 8-bit
+target, `src + dst*(1-srcA)` may land one level from the CPU's exact
+rounding (RADV does in about 1.8% of alpha and destination pairs; lavapipe
+never). Blending in the shader would remove that at a cost on every frame,
+so the contract allows it instead. A channel of a GPU pixel may differ from
+the CPU's by one level per over-blend at that pixel:
+
+- A draw counts one where it lays a partly transparent colour over a
+  painted pixel. A draw over nothing, an opaque one and a copy (`Clear`)
+  count none; an opaque draw or a copy leaves the pixel with only what its
+  source holds.
+- A layer or texture drawn over a pixel brings the most blends any of its
+  pixels holds. A blend mode other than source-over runs in the shader,
+  as the CPU computes it, so it adds no blend of its own, but its function
+  may stretch the levels its inputs hold: the count there is how far its
+  result moves when they move by theirs.
+- Everything else `gpu` draws (shapes, gradients, glyphs, masks,
+  filters) runs the CPU's arithmetic step for step.
+
+`render.Blends` counts this for a `List`; every CPU/GPU parity test
+(lib/gpu's, ui's widget goldens, lys-wm's renderers through
+`rendertest`) holds each pixel to it with `gputest.Compare`, so a pixel
+nothing blends over must match exactly and a wrong colour, a missed draw or
+an offset still fails. A test adds a base only for a difference that is not a blend:
+`gputest.AxisSampleDiff` for a layer composited through a scaling map, and
+lys-wm's sampled gradient stops, glass, Kawase passes, screen shaders and
+colour transforms.
 
 ## text
 

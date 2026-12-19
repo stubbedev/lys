@@ -42,7 +42,7 @@ func hdrPixels() []byte {
 }
 
 type colorRig struct {
-	r       render.Renderer
+	paint   func(target render.Target, draw func(render.Pass))
 	tx      Textures
 	hdr     render.Texture
 	flat    render.Texture
@@ -54,10 +54,9 @@ type colorRig struct {
 	encode  *render.ColorTransform
 	tonemap *render.ColorTransform
 	wide    *render.ColorTransform
-	full    render.Region
 }
 
-func newColorRig(t *testing.T, r render.Renderer, target render.Target) *colorRig {
+func newColorRig(t *testing.T, r render.Renderer, target render.Target, paint func(render.Target, func(render.Pass))) *colorRig {
 	t.Helper()
 	tx := Load(t, r)
 	hdr, err := r.NewTexture(render.ARGB8888, image.Pt(3, 1), 12, hdrPixels())
@@ -88,21 +87,20 @@ func newColorRig(t *testing.T, r render.Renderer, target render.Target) *colorRi
 	wideSDR.Primaries = colorspace.BT2020
 	wideSDR.TargetPrimaries = colorspace.BT2020
 	return &colorRig{
-		r: r, tx: tx, hdr: hdr, flat: flat, work: work, blurred: blurred, target: target,
+		paint: paint, tx: tx, hdr: hdr, flat: flat, work: work, blurred: blurred, target: target,
 		sdr: colorspace.Plan(nil, w), content: colorspace.Plan(source, w), encode: colorspace.Plan(w.Description(), sig),
 		tonemap: colorspace.Plan(source, colorspace.SDRTarget), wide: colorspace.Plan(&wideSDR, colorspace.SDRTarget),
-		full: render.Region{image.Rectangle{Max: Size}},
 	}
 }
 
 func (c *colorRig) hdrFrame(t *testing.T) {
 	t.Helper()
-	Paint(t, c.r, c.work, c.full, workingScene(c.tx, c.hdr, c.flat, c.sdr, c.content))
-	Paint(t, c.r, c.blurred, c.full, func(p render.Pass) {
+	c.paint(c.work, workingScene(c.tx, c.hdr, c.flat, c.sdr, c.content))
+	c.paint(c.blurred, func(p render.Pass) {
 		p.Clear(render.Color(0))
 		p.Kawase(c.work.Texture(), image.Rectangle{Max: Size}, 2, render.KawaseDown)
 	})
-	Paint(t, c.r, c.target, c.full, func(p render.Pass) {
+	c.paint(c.target, func(p render.Pass) {
 		p.Clear(render.Color(0xff000000))
 		p.SetColor(c.encode)
 		half := image.Pt(Size.X/2, Size.Y)
@@ -113,7 +111,7 @@ func (c *colorRig) hdrFrame(t *testing.T) {
 
 func (c *colorRig) sdrFrame(t *testing.T) {
 	t.Helper()
-	Paint(t, c.r, c.target, c.full, func(p render.Pass) {
+	c.paint(c.target, func(p render.Pass) {
 		p.Clear(render.Color(0xff202020))
 		p.SetColor(c.tonemap)
 		p.DrawTexture(c.hdr, render.FRect{W: 3, H: 1}.Source(), image.Rect(0, 0, 3, 1), render.Normal, 1, render.Mask{Keep: render.RoundRect{Rect: image.Rect(0, 0, 3, 1), Radius: 0.5}})
@@ -130,13 +128,16 @@ func ColorParity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	t.Helper()
 	s := soft.New()
 	buf := soft.NewBuffer(Size.X, Size.Y)
-	got, want := newColorRig(t, r, target), newColorRig(t, s, buf)
+	b := newSoftBlends()
+	full := render.Region{image.Rectangle{Max: Size}}
+	got := newColorRig(t, r, target, func(tg render.Target, draw func(render.Pass)) { Paint(t, r, tg, full, draw) })
+	want := newColorRig(t, s, buf, func(tg render.Target, draw func(render.Pass)) { b.paint(t, s, tg, full, draw) })
 	got.hdrFrame(t)
 	want.hdrFrame(t)
-	Compare(t, buf, target, colorTolerance)
+	Compare(t, buf, target, b.Bound(buf, colorTolerance))
 	got.sdrFrame(t)
 	want.sdrFrame(t)
-	Compare(t, buf, target, colorTolerance)
+	Compare(t, buf, target, b.Bound(buf, colorTolerance))
 }
 
 func YUVThroughAColorTransform(t *testing.T, g GPU, node string) {

@@ -426,8 +426,11 @@ func (l *List) Play(p Player) {
 }
 
 // play hands the call o to p.
-func (l *List) play(p Player, o *op) {
-	s, a := l.stateAt(o), l.argsOf(o)
+func (l *List) play(p Player, o *op) { l.playUnder(p, o, l.stateAt(o)) }
+
+// playUnder hands the call o to p under the state s.
+func (l *List) playUnder(p Player, o *op, s State) {
+	a := l.argsOf(o)
 	//exhaustive:enforce
 	switch o.kind {
 	case opGlyph:

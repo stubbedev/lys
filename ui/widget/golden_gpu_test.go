@@ -2,8 +2,7 @@ package widget
 
 import (
 	"errors"
-	"fmt"
-	"image/color"
+	"image"
 	"os"
 	"sync"
 	"testing"
@@ -26,10 +25,11 @@ var goldenDevice = sync.OnceValues(func() (*gpu.Device, error) {
 
 // checkGoldenGPU renders the recorded golden on the GPU and fails on
 // any pixel differing from want, the CPU's, by more than
-// gputest.AxisSampleDiff in a channel: the GPU's shaders run the CPU's
-// integer and float32 arithmetic step for step, but for the samples of
-// a layer or picture the CPU composites through a map that scales and
-// moves.
+// gputest.AxisSampleDiff in a channel and one more per over-blend
+// render.Blends counts there: the GPU's shaders run the CPU's integer
+// and float32 arithmetic step for step, but for the samples of a layer
+// or picture the CPU composites through a map that scales and moves,
+// and its blender rounds its own way.
 func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h int) {
 	t.Helper()
 	d, err := goldenDevice()
@@ -41,6 +41,9 @@ func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h
 		t.Fatal(err)
 	}
 	defer tg.Close()
+	blends := render.NewBlends(w, h, l.Scale())
+	defer blends.Close()
+	blends.Play(l)
 	waittest.UntilSlow(t, func() bool {
 		err = d.Render(l, tg)
 		return !errors.Is(err, gpu.ErrBusy)
@@ -52,22 +55,8 @@ func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h
 	if err != nil {
 		t.Fatal(err)
 	}
-	stride := render.Stride(w)
-	bad := 0
-	var first string
-	for y := range h {
-		for x := range w {
-			c := render.ColorFromBytes(want[y*stride+x*4:])
-			cpu, gp := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}, got.RGBAAt(x, y)
-			if !gputest.Within(gp, cpu, gputest.AxisSampleDiff) {
-				if bad == 0 {
-					first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, gp, cpu)
-				}
-				bad++
-			}
-		}
-	}
-	if bad > 0 {
-		t.Errorf("%s: the GPU's pixels differ from the CPU's by more than %d at %d pixels, first %s", name, gputest.AxisSampleDiff, bad, first)
+	cpu := gputest.ARGB8888{Pix: want, Stride: render.Stride(w)}
+	if err := gputest.Compare(got, cpu, image.Pt(w, h), gputest.Bound{Base: gputest.AxisSampleDiff, Blends: blends}); err != nil {
+		t.Errorf("%s: %v", name, err)
 	}
 }

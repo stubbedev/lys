@@ -60,24 +60,29 @@ func TestRenderIntoDmabuf(t *testing.T) {
 }
 
 // parity renders paint's recording on the GPU and on the CPU and fails
-// on any pixel whose premultiplied bytes differ: the GPU's shaders run
-// the CPU's arithmetic step for step.
+// on any pixel whose premultiplied bytes differ by more than the
+// over-blends render.Blends counts there: the GPU's shaders run the
+// CPU's arithmetic step for step, and only its blender rounds its own
+// way.
 func parity(t *testing.T, d *Device, w, h int, scale render.DeviceScale, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
 	parityWithin(t, d, 0, w, h, scale, frames, paint)
 }
 
 // parityWithin is parity allowing each premultiplied channel to differ
-// by up to tol.
-func parityWithin(t *testing.T, d *Device, tol int, w, h int, scale render.DeviceScale, frames int, paint func(cv *render.Canvas, frame int)) {
+// by base more.
+func parityWithin(t *testing.T, d *Device, base int, w, h int, scale render.DeviceScale, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
 	tg := newTarget(t, d, w, h)
 	rec := render.NewRecorder(w, h, scale)
 	buf := make([]byte, render.Stride(w)*h)
 	direct := render.NewScaled(buf, render.Stride(w), w, h, scale)
+	blends := render.NewBlends(w, h, scale)
+	t.Cleanup(blends.Close)
 	for frame := range frames {
 		rec.ResetRecorder(w, h, scale)
 		paint(rec, frame)
+		blends.Play(rec.Recording())
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatalf("frame %d: %v", frame, err)
 		}
@@ -86,21 +91,8 @@ func parityWithin(t *testing.T, d *Device, tol int, w, h int, scale render.Devic
 		if err != nil {
 			t.Fatal(err)
 		}
-		bad, first := 0, ""
-		for y := range h {
-			for x := range w {
-				c := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:])
-				want := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}
-				if g := got.RGBAAt(x, y); !gputest.Within(g, want, tol) {
-					if bad == 0 {
-						first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, g, want)
-					}
-					bad++
-				}
-			}
-		}
-		if bad > 0 {
-			t.Errorf("frame %d at %d/%d: %d pixels differ by more than %d, first %s", frame, scale.Num, scale.Denom, bad, tol, first)
+		if err := gputest.Compare(got, gputest.ARGB8888{Pix: buf, Stride: render.Stride(w)}, image.Pt(w, h), gputest.Bound{Base: base, Blends: blends}); err != nil {
+			t.Errorf("frame %d at %d/%d: %v", frame, scale.Num, scale.Denom, err)
 		}
 	}
 }

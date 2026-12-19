@@ -19,6 +19,7 @@ import (
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
@@ -144,7 +145,7 @@ func MaskScene(tx Textures) func(render.Pass) {
 	}
 }
 
-const GradientTolerance = 2
+const GradientTolerance = 1
 
 func GradientScene(tx Textures) func(render.Pass) {
 	return func(p render.Pass) {
@@ -169,17 +170,17 @@ func newTextureTarget(t *testing.T, r render.Renderer) render.TextureTarget {
 	return tt
 }
 
-func offscreen(t *testing.T, r render.Renderer, target render.ReadTarget, rtx Textures, s *soft.Renderer, buf *soft.Buffer, stx Textures) {
+func offscreen(t *testing.T, r render.Renderer, target render.ReadTarget, rtx Textures, s *soft.Renderer, b *softBlends, buf *soft.Buffer, stx Textures) {
 	t.Helper()
 	rtt, stt := newTextureTarget(t, r), newTextureTarget(t, s)
 	full := render.Region{image.Rectangle{Max: Size}}
 	Paint(t, r, rtt, full, Scene(rtx))
-	Paint(t, s, stt, full, Scene(stx))
+	b.paint(t, s, stt, full, Scene(stx))
 	want, ok := stt.(*soft.TextureTarget)
 	if !ok {
 		t.Fatalf("the software renderer made a %T", stt)
 	}
-	Compare(t, want.Buffer, rtt, 1)
+	Compare(t, want.Buffer, rtt, b.Bound(stt, 0))
 	sample := func(tt render.TextureTarget) func(render.Pass) {
 		return func(p render.Pass) {
 			p.Clear(render.Color(0xff102030))
@@ -189,9 +190,9 @@ func offscreen(t *testing.T, r render.Renderer, target render.ReadTarget, rtx Te
 		}
 	}
 	Paint(t, r, target, full, sample(rtt))
-	Paint(t, s, buf, full, sample(stt))
-	Compare(t, buf, target, 1)
-	kawase(t, r, rtt, s, stt)
+	b.paint(t, s, buf, full, sample(stt))
+	Compare(t, buf, target, b.Bound(buf, 0))
+	kawase(t, r, rtt, s, b, stt)
 	p, err := r.Begin(rtt, full)
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +221,7 @@ func GlassScene(tx render.Texture) func(render.Pass) {
 
 const KawaseTolerance = 3
 
-func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.Renderer, stt render.TextureTarget) {
+func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.Renderer, b *softBlends, stt render.TextureTarget) {
 	t.Helper()
 	rprev, sprev := rtt, stt
 	for _, step := range []struct {
@@ -249,43 +250,30 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 		if !ok {
 			t.Fatalf("the software renderer made a %T", snext)
 		}
-		Paint(t, s, snext, area, func(p render.Pass) {
+		b.paint(t, s, snext, area, func(p render.Pass) {
 			p.Clear(render.Color(0))
 			p.Kawase(sprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.kawase)
 		})
-		Compare(t, want.Buffer, rnext, KawaseTolerance)
+		Compare(t, want.Buffer, rnext, b.Bound(snext, KawaseTolerance))
 		pix := make([]byte, step.size.X*step.size.Y*4)
 		if err := rnext.Read(pix, step.size.X*4); err != nil {
 			t.Fatal(err)
 		}
 		copy(want.Pix, pix)
+		b.took(snext)
 		rprev, sprev = rnext, snext
 	}
 }
 
-func Compare(t *testing.T, want *soft.Buffer, got render.ReadTarget, tolerance int) {
+func Compare(t *testing.T, want *soft.Buffer, got render.ReadTarget, bound gputest.Bound) {
 	t.Helper()
 	pix := make([]byte, len(want.Pix))
 	if err := got.Read(pix, want.Stride); err != nil {
 		t.Fatal(err)
 	}
-	bad := 0
-	for y := range want.H {
-		for x := range want.W {
-			i := y*want.Stride + x*4
-			for c := range 4 {
-				if d := int(pix[i+c]) - int(want.Pix[i+c]); d < -tolerance || d > tolerance {
-					if bad < 10 {
-						t.Errorf("(%d,%d): %T %v, soft %v", x, y, got, pix[i:i+4], want.Pix[i:i+4])
-					}
-					bad++
-					break
-				}
-			}
-		}
-	}
-	if bad > 0 {
-		t.Fatalf("%d pixels differ", bad)
+	gpu, cpu := gputest.ARGB8888{Pix: pix, Stride: want.Stride}, gputest.ARGB8888{Pix: want.Pix, Stride: want.Stride}
+	if err := gputest.Compare(gpu, cpu, image.Pt(want.W, want.H), bound); err != nil {
+		t.Fatalf("%T against the software renderer: %v", got, err)
 	}
 }
 
@@ -294,10 +282,11 @@ func Parity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	s := soft.New()
 	rtx, stx := Load(t, r), Load(t, s)
 	buf := soft.NewBuffer(Size.X, Size.Y)
+	b := newSoftBlends()
 	full := render.Region{image.Rectangle{Max: Size}}
 	Paint(t, r, target, full, Scene(rtx))
-	Paint(t, s, buf, full, Scene(stx))
-	Compare(t, buf, target, 1)
+	b.paint(t, s, buf, full, Scene(stx))
+	Compare(t, buf, target, b.Bound(buf, 0))
 
 	update := ARGB()
 	for i := range update {
@@ -311,19 +300,19 @@ func Parity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 	}
 	partial := render.Region{image.Rect(0, 0, 20, 12), image.Rect(30, 20, 64, 48)}
 	Paint(t, r, target, partial, Scene(rtx))
-	Paint(t, s, buf, partial, Scene(stx))
-	Compare(t, buf, target, 1)
+	b.paint(t, s, buf, partial, Scene(stx))
+	Compare(t, buf, target, b.Bound(buf, 0))
 
 	Paint(t, r, target, full, MaskScene(rtx))
-	Paint(t, s, buf, full, MaskScene(stx))
-	Compare(t, buf, target, 1)
+	b.paint(t, s, buf, full, MaskScene(stx))
+	Compare(t, buf, target, b.Bound(buf, 0))
 
 	Paint(t, r, target, full, GradientScene(rtx))
-	Paint(t, s, buf, full, GradientScene(stx))
-	Compare(t, buf, target, GradientTolerance)
+	b.paint(t, s, buf, full, GradientScene(stx))
+	Compare(t, buf, target, b.Bound(buf, GradientTolerance))
 
-	offscreen(t, r, target, rtx, s, buf, stx)
-	glass(t, r, target, s, buf)
+	offscreen(t, r, target, rtx, s, b, buf, stx)
+	glass(t, r, target, s, b, buf)
 
 	cleared := render.Region{image.Rect(3, 4, 21, 15)}
 	clear := func(p render.Pass) {
@@ -331,8 +320,8 @@ func Parity(t *testing.T, r render.Renderer, target render.ReadTarget) {
 		p.FillRect(image.Rect(0, 0, 10, 10), render.Color(0x80400000), render.Mask{})
 	}
 	Paint(t, r, target, cleared, clear)
-	Paint(t, s, buf, cleared, clear)
-	Compare(t, buf, target, 1)
+	b.paint(t, s, buf, cleared, clear)
+	Compare(t, buf, target, b.Bound(buf, 0))
 }
 
 // EdgesOverNothing draws partly covered pixels, none over another, into
@@ -344,6 +333,7 @@ func EdgesOverNothing(t *testing.T, r render.Renderer, target render.ReadTarget)
 	s := soft.New()
 	rtx, stx := Load(t, r), Load(t, s)
 	buf := soft.NewBuffer(Size.X, Size.Y)
+	b := newSoftBlends()
 	full := render.Region{image.Rectangle{Max: Size}}
 	scene := func(tx Textures) func(render.Pass) {
 		return func(p render.Pass) {
@@ -367,34 +357,25 @@ func EdgesOverNothing(t *testing.T, r render.Renderer, target render.ReadTarget)
 		}
 	}
 	Paint(t, r, target, full, scene(rtx))
-	Paint(t, s, buf, full, scene(stx))
-	Compare(t, buf, target, 0)
+	b.paint(t, s, buf, full, scene(stx))
+	Compare(t, buf, target, b.Bound(buf, 0))
 }
 
-func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Renderer, buf *soft.Buffer) {
+func glass(t *testing.T, r render.Renderer, target render.ReadTarget, s *soft.Renderer, b *softBlends, buf *soft.Buffer) {
 	t.Helper()
 	full := render.Region{image.Rectangle{Max: Size}}
-	backdrop := func(rd render.Renderer) render.TextureTarget {
-		tt, err := rd.NewTextureTarget(Size)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := tt.Destroy(); err != nil {
-				t.Error(err)
-			}
-		})
-		Paint(t, rd, tt, full, func(p render.Pass) {
-			p.Clear(render.Color(0xff102030))
-			p.FillRect(image.Rect(0, 0, Size.X/2, Size.Y/2), render.Color(0xffe04010), render.Mask{})
-			p.FillRect(image.Rect(Size.X/2, Size.Y/2, Size.X, Size.Y), render.Color(0xff30a080), render.Mask{})
-			p.FillRect(image.Rect(10, 8, 38, 28), render.Color(0x80201030), render.Mask{})
-		})
-		return tt
+	backdrop := func(p render.Pass) {
+		p.Clear(render.Color(0xff102030))
+		p.FillRect(image.Rect(0, 0, Size.X/2, Size.Y/2), render.Color(0xffe04010), render.Mask{})
+		p.FillRect(image.Rect(Size.X/2, Size.Y/2, Size.X, Size.Y), render.Color(0xff30a080), render.Mask{})
+		p.FillRect(image.Rect(10, 8, 38, 28), render.Color(0x80201030), render.Mask{})
 	}
-	Paint(t, r, target, full, GlassScene(backdrop(r).Texture()))
-	Paint(t, s, buf, full, GlassScene(backdrop(s).Texture()))
-	Compare(t, buf, target, GlassTolerance)
+	rtt, stt := newTextureTarget(t, r), newTextureTarget(t, s)
+	Paint(t, r, rtt, full, backdrop)
+	b.paint(t, s, stt, full, backdrop)
+	Paint(t, r, target, full, GlassScene(rtt.Texture()))
+	b.paint(t, s, buf, full, GlassScene(stt.Texture()))
+	Compare(t, buf, target, b.Bound(buf, GlassTolerance))
 }
 
 var markedRegion = render.Region{image.Rect(0, 0, 5, 3)}
@@ -715,9 +696,10 @@ func MaskEdgesAcrossA4KOutput(t *testing.T, r render.Renderer, target render.Rea
 		p.FillRect(ring.Keep.Rect, render.Color(0xffffffff), ring)
 	}
 	full := render.Region{image.Rectangle{Max: FourKStrip}}
+	b := newSoftBlends()
 	Paint(t, r, target, full, draw)
-	Paint(t, s, buf, full, draw)
-	Compare(t, buf, target, 1)
+	b.paint(t, s, buf, full, draw)
+	Compare(t, buf, target, b.Bound(buf, 0))
 }
 
 func AsyncReadSeesItsFrame(t *testing.T, r render.AsyncReader) {
@@ -1048,7 +1030,8 @@ func ScreenShaders(t *testing.T, r render.Renderer, target render.ReadTarget, so
 	rtt, stt := newTextureTarget(t, r), newTextureTarget(t, s)
 	full := render.Region{image.Rectangle{Max: Size}}
 	Paint(t, r, rtt, full, Scene(Load(t, r)))
-	Paint(t, s, stt, full, Scene(Load(t, s)))
+	b := newSoftBlends()
+	b.paint(t, s, stt, full, Scene(Load(t, s)))
 	want := soft.NewBuffer(Size.X, Size.Y)
 	for _, source := range append(sources, ScreenShaderProgram) {
 		p, err := shader.Compile([]byte(source))
@@ -1073,8 +1056,8 @@ func ScreenShaders(t *testing.T, r render.Renderer, target render.ReadTarget, so
 			}
 		}
 		Paint(t, r, target, full, draw(rs, rtt.Texture()))
-		Paint(t, s, want, full, draw(ss, stt.Texture()))
-		Compare(t, want, target, ScreenShaderTolerance)
+		b.paint(t, s, want, full, draw(ss, stt.Texture()))
+		Compare(t, want, target, b.Bound(want, ScreenShaderTolerance))
 		if err := errors.Join(rs.Destroy(), ss.Destroy()); err != nil {
 			t.Fatal(err)
 		}
@@ -1316,7 +1299,7 @@ func KawaseOverwrites(t *testing.T, r render.Renderer) {
 	for i := 0; i < len(want.Pix); i += 4 {
 		copy(want.Pix[i:], []byte{0, 0, 0x40, 0x80})
 	}
-	Compare(t, want, dst, KawaseTolerance)
+	Compare(t, want, dst, newSoftBlends().Bound(want, KawaseTolerance))
 }
 
 func ReadRowsWritesOnlyThoseRows(t *testing.T, r render.Renderer, target render.ReadTarget) {
