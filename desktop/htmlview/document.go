@@ -83,6 +83,7 @@ type Document struct {
 	list   onerender.DisplayList
 	tiles  map[int]*image.NRGBA
 	top    float64
+	sel    selecting
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
@@ -128,6 +129,7 @@ func (d *Document) layout(ctx context.Context) error {
 		}
 	}
 	d.Drop()
+	d.sel.texts = nil
 	return d.measure()
 }
 
@@ -341,6 +343,7 @@ func (d *Document) draw(k int, img *image.NRGBA, region image.Rectangle) error {
 	if err := d.page.Paint(&d.list, onerender.PaintOptions{}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %d: %w", k, err)
 	}
+	d.fillSelection()
 	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.paper.nrgba(), Images: d.page}
 	shift := int(math.Round((asked - at) * d.laid.DPR))
 	if shift == 0 {
@@ -382,70 +385,45 @@ func (d *Document) keep(first, last int) {
 	}
 }
 
-// atPoint scrolls the page so the document point (x, y), in CSS px, lies in
-// its viewport and returns the point there in laid CSS px.
+// atPoint scrolls the page so the document point (x, y), in CSS px, lies
+// in its viewport and returns the point there in laid CSS px.
 func (d *Document) atPoint(x, y float64) (float64, float64) {
-	x, y = x/d.zoom(), y/d.zoom()
+	return d.viewAt(x/d.zoom(), y/d.zoom())
+}
+
+// viewAt scrolls the page so the point (x, y), in laid CSS px from the
+// document's top, lies in its viewport and returns the point there.
+func (d *Document) viewAt(x, y float64) (float64, float64) {
 	k := int(math.Floor(y * d.laid.DPR / tileRows))
 	_, at := d.look(max(k, 0))
 	return x, y - at
 }
 
-// Pointer hands the page a pointer input at the document point (x, y)
-// and redraws what the selection it changed covers.
-func (d *Document) Pointer(action onerender.PointerAction, x, y float64) error {
-	before := d.selectionBand()
-	vx, vy := d.atPoint(x, y)
-	change := d.page.Pointer(onerender.PointerInput{Action: action, X: vx, Y: vy, ClickCount: 1})
-	if change < onerender.ChangeRepaint {
-		return nil
-	}
-	if change >= onerender.ChangeRelayout {
-		return d.layout(context.Background())
-	}
-	return d.redraw(before.Union(d.selectionBand()))
-}
+// The cursors a document shows: the arrow, the beam over text, and the
+// hand over a link.
+const (
+	arrowCursor = "default"
+	textCursor  = "text"
+	linkCursor  = "pointer"
+)
 
-// selectionBand is the device rows of the document the selection's
-// highlight covers.
-func (d *Document) selectionBand() image.Rectangle {
-	var band image.Rectangle
-	_, at := d.page.ScrollOffset(d.page.Tree().Root())
-	for _, r := range d.page.SelectionRects() {
-		top := float64((r.Y + at) * d.laid.DPR)
-		band = band.Union(image.Rect(0, int(math.Floor(top)), d.laid.deviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR)))))
-	}
-	return band
-}
-
-// redraw draws band, device rows of the document, again in the tiles
-// drawn so far.
-func (d *Document) redraw(band image.Rectangle) error {
-	if band.Empty() {
-		return nil
-	}
-	first, last := tileSpan(band.Min.Y, band.Max.Y)
-	for k := first; k <= last; k++ {
-		img, ok := d.tiles[k]
-		if !ok {
-			continue
-		}
-		region := band.Sub(image.Pt(0, k*tileRows)).Intersect(img.Rect)
-		if err := d.draw(k, img, region); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// Cursor is the pointer shape at the document point (x, y): pointer
-// over a link, text over selectable text, empty for the arrow.
+// Cursor is the pointer shape at the document point (x, y): linkCursor
+// over a link, textCursor over text that asks for no shape of its own,
+// empty for the arrow.
 func (d *Document) Cursor(x, y float64) string {
-	c, ok := d.page.CursorAt(d.atPoint(x, y))
-	if !ok {
+	vx, vy := d.atPoint(x, y)
+	c, ok := d.page.CursorAt(vx, vy)
+	switch {
+	case !ok:
 		return ""
+	case c.Kind == linkCursor:
+		return linkCursor
+	case c.Kind == arrowCursor:
+		if hit, ok := d.page.HitTest(vx, vy); ok && hit.IsText {
+			return textCursor
+		}
 	}
-	return c.Kind
+	return ""
 }
 
 // Link is the address of the link at the document point (x, y).
@@ -464,10 +442,4 @@ func (d *Document) Link(x, y float64) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// SelectedText is the text the selection covers.
-func (d *Document) SelectedText() (string, bool) {
-	text := d.page.SelectedText()
-	return text, text != ""
 }

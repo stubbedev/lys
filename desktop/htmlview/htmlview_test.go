@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"recursiveai.org/go/onerender"
-
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
 )
@@ -85,10 +83,10 @@ func TestADocumentIsAsTallAsItsContentAndReflowsNarrower(t *testing.T) {
 func TestADocumentReadsAsUTF8WhateverItsMetaSays(t *testing.T) {
 	for _, html := range []string{`<p>Café`, `<meta charset="windows-1252"><p>Café`} {
 		d := prepare(t, html, nil, Viewport{Width: 400, DPR: 1})
-		if err := d.Pointer(onerender.PointerDown, 0, 0); err != nil {
+		if err := d.Press(0, 0, 1, false); err != nil {
 			t.Fatal(err)
 		}
-		if err := d.Pointer(onerender.PointerMove, 390, 30); err != nil {
+		if err := d.Drag(390, 30); err != nil {
 			t.Fatal(err)
 		}
 		if text, _ := d.SelectedText(); !strings.Contains(text, "Café") {

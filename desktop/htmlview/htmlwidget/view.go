@@ -4,10 +4,9 @@ package htmlwidget
 
 import (
 	"image"
+	"image/color"
 	"log"
 	"math"
-
-	"recursiveai.org/go/onerender"
 
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/lib/render"
@@ -17,10 +16,6 @@ import (
 // dragSlop is how far, in logical pixels, a press moves before it is a
 // drag selecting text rather than a click on what it pressed.
 const dragSlop = 4
-
-// cursors maps the CSS cursor keywords a document shows to xcursor
-// names; any other keyword keeps the arrow.
-var cursors = map[string]string{"pointer": "pointer", "text": "xterm"}
 
 // Config is what a View needs from its host.
 type Config struct {
@@ -40,19 +35,45 @@ type Config struct {
 // that fills its height.
 type View struct {
 	*widget.DrawingArea
-	cfg    Config
-	doc    *htmlview.Document
-	device float64
-	hover  widget.Point
-	press  widget.Point
-	moved  bool
+	cfg       Config
+	doc       *htmlview.Document
+	selection *widget.TextSelection
+	edge      widget.EdgeScroll
+	device    float64
+	hover     widget.Point
+	press     press
+	next      press
 }
+
+// press is a primary press: how many presses its run counts, whether
+// it extends the selection, where it landed, and whether it dragged.
+type press struct {
+	clicks   int
+	extend   bool
+	at       widget.Point
+	dragging bool
+	moved    bool
+}
+
+// single is a press not part of a run.
+var single = press{clicks: 1}
 
 // New returns an empty View.
 func New(cfg Config) *View {
-	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, device: 1}
+	v := &View{DrawingArea: widget.NewDrawingArea(0, 0), cfg: cfg, device: 1, next: single}
 	v.AddClass("html-view")
+	v.selection = widget.NewTextSelection(v)
+	v.SetOnPointer(v.counted)
 	return v
+}
+
+// counted takes the count and modifiers of a press the router hands
+// the view, for the PressAt that follows it.
+func (v *View) counted(e widget.PointerEvent) bool {
+	if e.Button == widget.BTNLeft {
+		v.next = press{clicks: e.Clicks, extend: e.Mods&widget.ModShift != 0}
+	}
+	return false
 }
 
 // Show puts doc in the view, nil for none, and lets go of the tiles
@@ -96,10 +117,14 @@ func (v *View) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	return widget.FixedSizes(int(math.Ceil(v.doc.Height() * v.cfg.Scale())))
 }
 
-// Arrange lays the document out at the width the view is given.
+// Arrange lays the document out at the width the view is given; a
+// drag in progress extends to what now lies under the pointer.
 func (v *View) Arrange(r render.Rect) {
 	v.DrawingArea.Arrange(r)
 	v.fit(r.W)
+	if v.press.dragging {
+		v.input(v.doc.Drag, v.hover)
+	}
 }
 
 // HitTest is the view itself under p.
@@ -117,6 +142,11 @@ func (v *View) Paint(cv *render.Canvas) {
 	}
 	if v.doc == nil {
 		return
+	}
+	fill, _ := v.selection.Colors()
+	c := fill.Straight()
+	if err := v.doc.SetSelectionFill(color.NRGBA{R: c[0], G: c[1], B: c[2], A: c[3]}); err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 	prev := cv.PushClip(v.Bounds())
 	defer cv.PopClip(prev)
@@ -137,38 +167,46 @@ func (v *View) local(p widget.Point) (float64, float64) {
 	return float64(p.X-b.X) / scale, float64(p.Y-b.Y) / scale
 }
 
-func (v *View) pointer(action onerender.PointerAction, p widget.Point) {
+func (v *View) input(apply func(x, y float64) error, p widget.Point) {
 	if v.doc == nil {
 		return
 	}
-	x, y := v.local(p)
-	if err := v.doc.Pointer(action, x, y); err != nil {
+	if err := apply(v.local(p)); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 	v.Invalidate()
 }
 
-// PressAt starts a selection at p.
+// PressAt starts a selection at p: a caret, or the word or paragraph
+// under p for the second or third press of a run, as the router
+// counted it.
 func (v *View) PressAt(p widget.Point) {
-	v.press, v.moved = p, false
-	v.pointer(onerender.PointerDown, p)
+	v.press, v.next = v.next, single
+	v.press.at, v.press.dragging, v.hover = p, true, p
+	v.input(func(x, y float64) error { return v.doc.Press(x, y, v.press.clicks, v.press.extend) }, p)
 }
 
-// DragMove extends the selection to p.
+// DragMove extends the selection to p, scrolling what shows the view
+// while p rests at its edge.
 func (v *View) DragMove(p widget.Point) {
-	if abs(p.X-v.press.X) > dragSlop || abs(p.Y-v.press.Y) > dragSlop {
-		v.moved = true
+	if abs(p.X-v.press.at.X) > dragSlop || abs(p.Y-v.press.at.Y) > dragSlop {
+		v.press.moved = true
 	}
 	v.hover = p
-	v.pointer(onerender.PointerMove, p)
+	v.edge.Drag(v, p)
+	v.input(v.doc.Drag, p)
 }
 
 // PressEnd ends the press where the pointer last was.
-func (v *View) PressEnd() { v.pointer(onerender.PointerUp, v.hover) }
+func (v *View) PressEnd() {
+	v.press.dragging = false
+	v.edge.Stop()
+	v.input(v.doc.Release, v.hover)
+}
 
-// ClickAt opens the link a press that did not drag landed on.
+// ClickAt opens the link a single press that did not drag landed on.
 func (v *View) ClickAt(p widget.Point) {
-	if v.doc == nil || v.moved {
+	if v.doc == nil || v.press.moved || v.press.clicks != 1 {
 		return
 	}
 	if href, ok := v.doc.Link(v.local(p)); ok {
@@ -184,7 +222,7 @@ func (v *View) CursorName() string {
 	if v.doc == nil {
 		return ""
 	}
-	return cursors[v.doc.Cursor(v.local(v.hover))]
+	return v.doc.Cursor(v.local(v.hover))
 }
 
 // SelectedText is the text selected, which copying takes.
@@ -195,8 +233,59 @@ func (v *View) SelectedText() (string, bool) {
 	return v.doc.SelectedText()
 }
 
-// KeyAction takes focus, so a copy reads the view's selection; the
-// keys themselves scroll the view's Scroll.
-func (v *View) KeyAction(widget.KeyAction, widget.Mods) {}
+// SelectAll selects all the document's text.
+func (v *View) SelectAll() {
+	if v.doc == nil {
+		return
+	}
+	if err := v.doc.SelectAll(); err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	v.Invalidate()
+}
+
+// KeyAction takes focus, so a copy reads the view's selection: with
+// shift held the motion keys extend the selection as they do a text
+// area's, ctrl stepping by words and to the document's ends; the keys
+// themselves scroll the view's Scroll.
+func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
+	if v.doc == nil || mods&widget.ModShift == 0 {
+		return
+	}
+	m, ok := motionOf(a, mods&widget.ModCtrl != 0)
+	if !ok {
+		return
+	}
+	if err := v.doc.Extend(m); err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	v.Invalidate()
+	if x, y, h, ok := v.doc.Focus(); ok {
+		b, scale := v.Bounds(), v.cfg.Scale()
+		widget.RevealRect(v, render.Rect{X: b.X + int(x*scale), Y: b.Y + int(math.Floor(y*scale)), W: 1, H: int(math.Ceil(h * scale))})
+	}
+}
+
+// motions are the steps the motion keys extend the selection by,
+// plain and with ctrl held.
+var motions = map[widget.KeyAction][2]htmlview.Motion{
+	widget.KeyLeft:  {htmlview.ClusterBack, htmlview.WordBack},
+	widget.KeyRight: {htmlview.ClusterForward, htmlview.WordForward},
+	widget.KeyUp:    {htmlview.LineUp, htmlview.LineUp},
+	widget.KeyDown:  {htmlview.LineDown, htmlview.LineDown},
+	widget.KeyHome:  {htmlview.LineStart, htmlview.DocumentStart},
+	widget.KeyEnd:   {htmlview.LineEnd, htmlview.DocumentEnd},
+}
+
+func motionOf(a widget.KeyAction, ctrl bool) (htmlview.Motion, bool) {
+	m, ok := motions[a]
+	if !ok {
+		return 0, false
+	}
+	if ctrl {
+		return m[1], true
+	}
+	return m[0], true
+}
 
 func abs(n int) int { return max(n, -n) }

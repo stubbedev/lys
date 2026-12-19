@@ -9672,6 +9672,18 @@ func (b *TextAreaBuilder) OnChanged(fn func()) *TextAreaBuilder {
 	return b
 }
 
+// TextSelectionBuilder builds a widget.TextSelection.
+type TextSelectionBuilder struct {
+	base[*widget.TextSelection, *TextSelectionBuilder]
+}
+
+// TextSelection builds a widget.TextSelection with widget.NewTextSelection.
+func TextSelection(owner Node) *TextSelectionBuilder {
+	b := &TextSelectionBuilder{}
+	b.init(b, func(s *Scope) *widget.TextSelection { return widget.NewTextSelection(build(s, owner)) })
+	return b
+}
+
 // ToastBuilder builds a widget.Toast.
 type ToastBuilder struct {
 	base[*widget.Toast, *ToastBuilder]
