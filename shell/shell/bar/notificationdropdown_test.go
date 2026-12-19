@@ -936,3 +936,25 @@ func TestNotificationDropdownEmptyHistoryIsNotAFailure(t *testing.T) {
 		t.Errorf("empty history: empty %v, error page %v, alert %v", v.empty.Visible(), v.failed.Visible(), v.readAlert.Visible())
 	}
 }
+
+func TestOnlyWebAndMailLinksOfAnItemOpenWithTheClicksToken(t *testing.T) {
+	svc := newNotifTestService(t)
+	svc.Receive(notifications.Request{AppName: "chat", Summary: "Link", Body: `see <a href="https://example.com/a">this</a>`})
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Notifications = svc
+	var opened []string
+	ctx.OpenTarget = func(target, token string) error {
+		opened = append(opened, target+"|"+token)
+		return nil
+	}
+	v := openView(t, ctx, notificationDropdown).(*notificationView)
+	doOnLoopOf(ctx, func() {
+		v.minter = barMinter{token: "tok"}
+		for _, href := range []string{"https://example.com/a", "file:///etc/passwd", "javascript:alert(1)", "mailto:ada@example.com"} {
+			v.groups[0].items[0].openLink(href)
+		}
+	})
+	if want := []string{"https://example.com/a|tok", "mailto:ada@example.com|tok"}; !slices.Equal(opened, want) {
+		t.Errorf("opened %q, want the web and mail links only", opened)
+	}
+}

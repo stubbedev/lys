@@ -19,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -58,7 +57,7 @@ func newPopupsAhead(t *testing.T, ncfg config.NotificationConfig, ahead time.Dur
 	svc.UseClock(clock)
 	cfg := config.Defaults()
 	cfg.Notification = ncfg
-	p := New(Deps{Notifications: svc, Config: cfg, Font: testFont(t), Spawner: spawn.New(), Now: func() time.Time { return clock.Now().Add(ahead) }, FileIcons: widgets.NewFileIcons(func(func()) {})})
+	p := New(Deps{Notifications: svc, Config: cfg, Font: testFont(t), Now: func() time.Time { return clock.Now().Add(ahead) }, FileIcons: widgets.NewFileIcons(func(func()) {})})
 	p.post = func(func()) {}
 	return p, svc, clock
 }

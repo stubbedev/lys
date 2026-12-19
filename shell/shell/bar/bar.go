@@ -861,8 +861,7 @@ func (s *shellStart) mount() {
 	if s.notifSvc != nil {
 		popupHost = popups.New(popups.Deps{
 			App: application, Notifications: s.notifSvc, Config: cfg, Font: font, Sheet: theme.Sheet,
-			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Apps: s.ctx.Apps, Now: s.ctx.Clock.Now,
-			Terminal: engine.FindTerminal("", s.ctx.Getenv), FileIcons: s.ctx.FileIcons,
+			Outputs: primaryFirst, Look: notifyLook.Look, Open: s.ctx.OpenTarget, Now: s.ctx.Clock.Now, FileIcons: s.ctx.FileIcons,
 		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
 		s.down.add(followClockJumps(s.ctx.Clock, s.notifSvc))

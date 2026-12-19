@@ -16,16 +16,13 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
@@ -154,13 +151,8 @@ type Deps struct {
 	// Look previews a card's attachment in Quick Look (nil offers no
 	// look button).
 	Look func(path string, closed func()) error
-	// Spawner opens a card's links.
-	Spawner *spawn.Spawner
-	// Apps is the index a card's links find their default app in.
-	Apps *opener.Index
-	// Terminal finds the terminal a link's handler runs in when it asks
-	// for one.
-	Terminal launcher.TerminalFinder
+	// Open opens a card's link in its default app, raised with token.
+	Open func(target, token string) error
 	// Now is the clock the cards' ages are read by.
 	Now func() time.Time
 	// FileIcons shows the cards' icon files.
@@ -179,12 +171,10 @@ func New(d Deps) *Popups {
 		outputs: d.Outputs,
 		now:     d.Now,
 		minter:  notifyui.Minter(d.App),
-		launch: func(uri, token string) error {
-			return notifyui.OpenLink(d.Apps.Wait(), uri, launcher.AppContext(d.Spawner, d.Terminal, token))
-		},
-		look:  d.Look,
-		icons: d.FileIcons,
-		cards: make(map[uint32]*card),
+		launch:  d.Open,
+		look:    d.Look,
+		icons:   d.FileIcons,
+		cards:   make(map[uint32]*card),
 	}
 	application := d.App
 	if application != nil {

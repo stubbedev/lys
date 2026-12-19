@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -45,7 +44,7 @@ func openHeadlessStack(t *testing.T, position config.ScreenPosition) *headlessSt
 	h := &headlessStack{t: t, a: a, pointer: pointer}
 	h.moveTo(widget.Point{})
 	apptest.On(a, func() struct{} {
-		h.p = New(Deps{App: a, Notifications: svc, Config: cfg, Font: testFont(t), Sheet: sheet, Outputs: func() []*app.Output { return a.Session().Outputs() }, Spawner: spawn.New(), Now: time.Now, FileIcons: widgets.NewFileIcons(a.Invoke)})
+		h.p = New(Deps{App: a, Notifications: svc, Config: cfg, Font: testFont(t), Sheet: sheet, Outputs: func() []*app.Output { return a.Session().Outputs() }, Now: time.Now, FileIcons: widgets.NewFileIcons(a.Invoke)})
 		for i := range 3 {
 			svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail " + strconv.Itoa(i), Body: "body of mail " + strconv.Itoa(i), Actions: []string{"default", "Open"}, ExpireTimeout: -1})
 		}

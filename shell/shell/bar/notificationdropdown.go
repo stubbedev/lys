@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
-	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
 	"github.com/stubbedev/lys/ui/app"
@@ -724,7 +723,7 @@ func (it *notifItem) openLink(href string) {
 	it.view.popdown()
 	notifyui.WithActivationToken(it.view.minter, func(token string) {
 		mountOffLoop(it.view.ctx, func() {
-			if err := notifyui.OpenLink(it.view.ctx.Apps.Wait(), href, engine.AppContext(it.view.ctx.Spawner, engine.FindTerminal("", it.view.ctx.Getenv), token)); err != nil {
+			if err := it.view.ctx.OpenTarget(href, token); err != nil {
 				log.Printf("notifications: open %s: %v", href, err)
 			}
 		})

@@ -13,9 +13,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -200,12 +198,6 @@ func OpenableLink(href string) bool {
 		return u.Opaque != ""
 	}
 	return false
-}
-
-// OpenLink opens uri with the default app r resolves for its scheme,
-// started in ctx (launcher.AppContext).
-func OpenLink(r opener.Resolver, uri string, ctx desktopentry.LaunchContext) error {
-	return r.Open(uri, ctx)
 }
 
 // Children is a container's child list as Reconcile edits it.
