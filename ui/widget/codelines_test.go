@@ -210,3 +210,49 @@ func TestAWideLinePansAndTheWheelScrollsTheHolder(t *testing.T) {
 		t.Errorf("a block no wider than its lines pans to %d", narrow.Pan())
 	}
 }
+
+func TestASelectedBlockFillsAndInksAsTheSelectionStyleNames(t *testing.T) {
+	const w = 200
+	text := NewCodeText("alpha\nbeta\ngamma", nil)
+	paint := func() (*CodeLines, []byte) {
+		c := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, text)
+		c.Arrange(render.Rect{W: w, H: 3 * c.lineHeight()})
+		c.SetSelection(6, 10)
+		buf := make([]byte, render.Stride(w)*3*c.lineHeight())
+		c.Paint(render.New(buf, render.Stride(w), w, 3*c.lineHeight()))
+		return c, buf
+	}
+	at := func(buf []byte, x, y int) render.Color { return render.ColorFromBytes(buf[y*render.Stride(w)+x*4:]) }
+	inked := func(c *CodeLines, buf []byte, line int, ink render.Color) int {
+		n := 0
+		for y := line * c.lineHeight(); y < (line+1)*c.lineHeight(); y++ {
+			for x := range w {
+				if at(buf, x, y) == ink {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	c, buf := paint()
+	fill, ink := c.sel.Colors()
+	if a := Current().Accent; fill != render.RGBA(a.R(), a.G(), a.B(), selectionAlpha) || ink != 0 {
+		t.Fatalf("unstyled, the selection fills %08x and inks %08x, want the accent at %d and none", fill, ink, selectionAlpha)
+	}
+	if got := at(buf, 1, c.lineHeight()); got != fill {
+		t.Errorf("unstyled, the selected line's ground reads %08x, want the fill %08x", got, fill)
+	}
+	t.Cleanup(func() { LoadStylesheet("") })
+	LoadStylesheet(`selection { background-color: #00ff00; color: #ff0000; }`)
+	c, buf = paint()
+	red := render.RGB(0xff, 0, 0)
+	if got := at(buf, 1, c.lineHeight()); got != render.RGB(0, 0xff, 0) {
+		t.Errorf("styled, the selected line's ground reads %08x, want the stylesheet's green", got)
+	}
+	if n := inked(c, buf, 1, red); n == 0 {
+		t.Error("styled, no glyph of the selected line takes the stylesheet's red ink")
+	}
+	if n := inked(c, buf, 0, red); n != 0 {
+		t.Errorf("styled, %d pixels of an unselected line take the selection's ink", n)
+	}
+}

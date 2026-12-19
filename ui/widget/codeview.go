@@ -504,12 +504,14 @@ type CodeLines struct {
 	selStart, selEnd int
 	selOn            bool
 	selCtl           SelectionController
+	sel              *TextSelection
 }
 
 // NewCodeLines shows text in tf's monospace family.
 func NewCodeLines(tf TextFace, text *CodeText) *CodeLines {
 	face, px := tf.Font, tf.Px
 	c := &CodeLines{face: requireFace("widget.NewCodeLines", face), sizePx: px}
+	c.sel = NewTextSelection(c)
 	c.SetText(text)
 	return c
 }
@@ -675,15 +677,15 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 	first := max(0, (shown.Y-1-box.Y)/lineH)
 	last := min(c.text.Lines()-1, (shown.Y+shown.H+1-box.Y)/lineH)
 	selStart, selEnd, selOn := c.selection()
-	var hl render.Color
+	var fill, ink render.Color
 	if selOn {
-		a := Current().Accent
-		hl = render.RGBA(a.R(), a.G(), a.B(), 90)
+		fill, ink = c.sel.Colors()
 	}
 	for i := first; i <= last; i++ {
 		h := c.line(i, TextFace{Font: face, Px: px})
 		y := box.Y + i*lineH
 		baseline := y + int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
+		var band render.Rect
 		if selOn {
 			from := c.lineStart(i)
 			lo, hi := max(selStart-from, 0), min(selEnd-from, len(h.runes))
@@ -694,14 +696,22 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 				if x1 < x0 {
 					x0, x1 = x1, x0
 				}
-				cv.FillRect(render.Rect{X: x0, Y: y, W: x1 - x0, H: lineH}, hl)
+				band = render.Rect{X: x0, Y: y, W: x1 - x0, H: lineH}
+				cv.FillRect(band, fill)
 			}
 		}
-		spanRow{
+		row := spanRow{
 			line: h.runes, from: 0, to: len(h.runes), spans: h.spans, scheme: c.scheme,
 			shaped: h.shaped, x: box.X - c.panX, baseline: baseline, color: color,
 			fade: func(col render.Color) render.Color { return col }, face: c.schemeFace, px: px,
-		}.draw(cv)
+		}
+		row.draw(cv)
+		if ink != 0 && !band.Empty() {
+			clip := cv.PushClip(band)
+			row.color, row.fade = ink, func(render.Color) render.Color { return ink }
+			row.draw(cv)
+			cv.PopClip(clip)
+		}
 	}
 	if most := c.panMax(); c.hovered && most > 0 {
 		bar := lengths().Px(codeBarPx)
