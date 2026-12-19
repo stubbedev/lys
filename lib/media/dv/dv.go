@@ -126,6 +126,33 @@ func AppendVideoFrames(frames [][]byte, data []byte) ([][]byte, error) {
 	return append(frames, second, second), nil
 }
 
+// Aspect is the display aspect ratio the DIF frame data states, in
+// reduced form: 16:9 for DVCPRO HD, whose systems are all 16:9 (SMPTE
+// 370M), else as its VAUX source control pack's DISP field has it
+// (BT.1618-1 and SMPTE 314M, IEC 61834 for APT 0), 16:9 for full-format
+// 16:9 and 4:3 otherwise; 0:0 for a frame without the pack.
+func Aspect(data []byte) (x, y int, err error) {
+	s, err := systemOf(data)
+	if err != nil {
+		return 0, 0, fmt.Errorf("dv: frame of %d bytes: %w", len(data), err)
+	}
+	if systems[s].hd() {
+		return 16, 9, nil
+	}
+	vsc, ok := vauxPack(data, packSourceControl)
+	if !ok {
+		return 0, 0, nil
+	}
+	wide := byte(disp16x9SMPTE314)
+	if data[headerAPTByte]&aptMask == aptIEC61834 {
+		wide = disp16x9IEC61834
+	}
+	if vsc[dispByte]&dispMask == wide {
+		return 16, 9, nil
+	}
+	return 4, 3, nil
+}
+
 func parseFormat(data []byte) (format, error) {
 	s, err := systemOf(data)
 	if err != nil {
@@ -215,6 +242,15 @@ const (
 	stype720          = 0x18
 	ffBit             = 0x80
 	fsBit             = 0x40
+)
+
+// SMPTE 314M's DISP field of the VAUX source control pack, and IEC
+// 61834's.
+const (
+	dispByte         = 2
+	dispMask         = 0x07
+	disp16x9SMPTE314 = 0x02
+	disp16x9IEC61834 = 0x07
 )
 
 func vauxPack(data []byte, kind byte) ([]byte, bool) {

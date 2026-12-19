@@ -64,8 +64,9 @@ type Info struct {
 	// from its container's track header.
 	Rotation int
 	// AspectX and AspectY are a video's display aspect ratio in
-	// reduced form, from its pixel aspect and clean aperture; zero
-	// when the container names none.
+	// reduced form, from its container's pixel aspect and clean
+	// aperture, else the one a DV video's frames state; zero when
+	// neither names one.
 	AspectX, AspectY int
 	// ColorPrimaries, TransferCharacteristics and MatrixCoefficients
 	// are a video's colour signalling codes (ISO/IEC 23091-2), zero

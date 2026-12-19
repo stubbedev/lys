@@ -284,15 +284,8 @@ func (sys hdSystem) writeVAUX(vaux [][]byte, s int, out Output) {
 	case OutputInOrder:
 	}
 	vs := []byte{0x60, 0xff, 0xff, 0xc0 | hz | sys.stype, 0x7f}
-	vsc := []byte{0x61, 0x3f, 0xca, ff<<7 | fs<<6 | 0x3c, 0xff}
-	pack := 39
-	if s%2 == 1 {
-		pack = 0
-	}
-	for i, data := range [][]byte{vs, vsc} {
-		n := pack + i
-		copy(vaux[n/15][3+n%15*5:], data)
-	}
+	vsc := []byte{0x61, 0x3f, 0xc8 | disp16x9SMPTE314, ff<<7 | fs<<6 | 0x3c, 0xff}
+	writePacks(vaux, s, vs, vsc)
 }
 
 func codeHDSegment(p *image.YCbCr, o Options, matrix *[2][8][8]int, mbs [segmentMBs]hdMB, cms [][]byte, sta byte) {

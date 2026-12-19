@@ -130,13 +130,19 @@ func newFile(path string, f *demux.File) (Source, error) {
 	if duration == 0 {
 		duration = video.Duration
 	}
+	codec, cpu := cpuCodecOf(video.Codec)
+	if cpu && codec.aspect != nil && video.AspectX == 0 {
+		var err error
+		if video.AspectX, video.AspectY, err = streamAspect(path, f, video, codec.aspect); err != nil {
+			return nil, err
+		}
+	}
 	info := Info{
 		Width: video.Width, Height: video.Height, Duration: duration,
 		Rotation: video.Rotation, AspectX: video.AspectX, AspectY: video.AspectY,
 		ColorPrimaries: video.ColorPrimaries, TransferCharacteristics: video.TransferCharacteristics,
 		MatrixCoefficients: video.MatrixCoefficients, FullRange: video.FullRange,
 	}
-	codec, cpu := cpuCodecOf(video.Codec)
 	mpeg4 := video.Codec == demux.MPEG4 || video.Codec == demux.H263
 	if mpeg4 {
 		codec, cpu = mpeg4Codec, true

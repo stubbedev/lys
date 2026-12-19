@@ -20,12 +20,14 @@ type packetDecoder interface {
 // track, the largest frame it decodes, which bounds the buffers a
 // Stream allocates for the track before any frame is read, and, for a
 // codec whose packets may carry more than one frame, how a packet
-// splits into its frames in presentation order; nil for a codec whose
-// packet is one frame.
+// splits into its frames in presentation order, nil for a codec whose
+// packet is one frame, and for a codec whose frames state their display
+// aspect, a packet's in reduced form, nil for one whose frames do not.
 type cpuCodec struct {
 	open                           func(demux.Track) (packetDecoder, error)
 	maxWidth, maxHeight, maxPixels int
 	appendFrames                   func(frames [][]byte, packet []byte) ([][]byte, error)
+	aspect                         func(packet []byte) (x, y int, err error)
 }
 
 // cpuCodecOf is the codec decoded in Go of c, false for a codec decoded
@@ -62,13 +64,31 @@ type cpuFile struct {
 	next         int
 }
 
-// newCPUFile makes the source of video, of f, decoded by codec: a frame
-// size past the codec's bound is unsupported.
+// streamAspect is the display aspect the first packet of f's selected
+// video states by aspect, f left to read that packet again; 0:0 for a
+// video of no packets.
+func streamAspect(path string, f *demux.File, video demux.Track, aspect func([]byte) (int, int, error)) (x, y int, err error) {
+	p, err := f.ReadPacket()
+	if errors.Is(err, io.EOF) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("media: %w", err)
+	}
+	if x, y, err = aspect(p.Data); err != nil {
+		return 0, 0, fmt.Errorf("media: %s: the aspect of the %s packet at %v: %w", path, video.Codec, p.PTS, err)
+	}
+	if _, err := f.Seek(p.PTS); err != nil {
+		return 0, 0, fmt.Errorf("media: %w", err)
+	}
+	return x, y, nil
+}
+
+// newCPUFile makes the source of video, of f, decoded by codec: a coded
+// frame size past the codec's bound is unsupported.
 func newCPUFile(path string, f *demux.File, video demux.Track, info Info, codec cpuCodec) (*cpuFile, error) {
-	for _, size := range []struct{ w, h int }{{video.Width, video.Height}, {info.Width, info.Height}} {
-		if w, h := size.w, size.h; w < 1 || h < 1 || w > codec.maxWidth || h > codec.maxHeight || w*h > codec.maxPixels {
-			return nil, fmt.Errorf("media: %s: a %dx%d %s video, past the %dx%d of %d pixels it decodes: %w", path, w, h, video.Codec, codec.maxWidth, codec.maxHeight, codec.maxPixels, errors.ErrUnsupported)
-		}
+	if w, h := video.Width, video.Height; w < 1 || h < 1 || w > codec.maxWidth || h > codec.maxHeight || w*h > codec.maxPixels {
+		return nil, fmt.Errorf("media: %s: a %dx%d %s video, past the %dx%d of %d pixels it decodes: %w", path, w, h, video.Codec, codec.maxWidth, codec.maxHeight, codec.maxPixels, errors.ErrUnsupported)
 	}
 	dec, err := codec.open(video)
 	if err != nil {

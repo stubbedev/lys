@@ -14,6 +14,7 @@ var dvCodec = cpuCodec{
 	maxHeight:    dv.MaxHeight,
 	maxPixels:    dv.MaxPixels,
 	appendFrames: dv.AppendVideoFrames,
+	aspect:       dv.Aspect,
 }
 
 type dvDecoder struct{ dv.Decoder }

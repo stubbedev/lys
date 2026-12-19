@@ -42,6 +42,9 @@ var codings = []coding{
 	{960, 720, s422, dvtest.Options{SecondFrame: true}, dv.System720p60, 240000},
 	{960, 720, s422, dvtest.Options{Hz50: true}, dv.System720p50, 288000},
 	{960, 720, s422, dvtest.Options{Hz50: true, SecondFrame: true, FieldDCT: true}, dv.System720p50, 288000},
+	{720, 480, sd411, dvtest.Options{Display: dvtest.Display16x9}, dv.System525, 120000},
+	{720, 576, sd420, dvtest.Options{Display: dvtest.Display4x3}, dv.System625, 144000},
+	{720, 576, s422, dvtest.Options{Display: dvtest.Display16x9}, dv.System625, 288000},
 }
 
 func (c coding) String() string {
@@ -130,6 +133,70 @@ func TestDecodesWhatItsEncoderCodes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A DV25 or DVCPRO50 frame's display aspect is its VAUX source control
+// pack's DISP field, as SMPTE 314M codes it or, at APT 0, IEC 61834; a
+// frame without the pack states none; DVCPRO HD is 16:9.
+func TestAspect(t *testing.T) {
+	for _, c := range []struct {
+		coding coding
+		x, y   int
+	}{
+		{coding{720, 480, sd411, dvtest.Options{Display: dvtest.Display4x3}, dv.System525, 0}, 4, 3},
+		{coding{720, 480, sd411, dvtest.Options{Display: dvtest.Display16x9}, dv.System525, 0}, 16, 9},
+		{coding{720, 576, sd420, dvtest.Options{Display: dvtest.Display4x3}, dv.System625, 0}, 4, 3},
+		{coding{720, 576, sd420, dvtest.Options{Display: dvtest.Display16x9}, dv.System625, 0}, 16, 9},
+		{coding{720, 576, sd411, dvtest.Options{Display: dvtest.Display16x9}, dv.System625, 0}, 16, 9},
+		{coding{720, 480, s422, dvtest.Options{Display: dvtest.Display16x9}, dv.System525, 0}, 16, 9},
+		{coding{720, 576, s422, dvtest.Options{Display: dvtest.Display4x3}, dv.System625, 0}, 4, 3},
+		{coding{720, 480, sd411, dvtest.Options{}, dv.System525, 0}, 0, 0},
+		{coding{720, 576, s422, dvtest.Options{}, dv.System625, 0}, 0, 0},
+		{coding{1280, 1080, s422, dvtest.Options{}, dv.System1080i60, 0}, 16, 9},
+		{coding{1440, 1080, s422, dvtest.Options{}, dv.System1080i50, 0}, 16, 9},
+		{coding{960, 720, s422, dvtest.Options{Hz50: true}, dv.System720p50, 0}, 16, 9},
+	} {
+		t.Run(c.coding.String(), func(t *testing.T) {
+			frame := encode(t, c.coding.picture(0), c.coding.options)
+			if x, y, err := dv.Aspect(frame); err != nil || x != c.x || y != c.y {
+				t.Errorf("aspect %d:%d, %v, want %d:%d", x, y, err, c.x, c.y)
+			}
+		})
+	}
+	if _, _, err := dv.Aspect(make([]byte, 80)); !errors.Is(err, dv.ErrInvalidFrame) {
+		t.Errorf("a frame of one DIF block: %v, want ErrInvalidFrame", err)
+	}
+}
+
+// The DISP code of 16:9 differs between SMPTE 314M and IEC 61834: each
+// in a frame of the other standard's APT is 4:3.
+func TestAspectReadsDISPByTheFramesStandard(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		ratio image.YCbCrSubsampleRatio
+		lines int
+	}{{"SMPTE 314M", sd411, 480}, {"IEC 61834", sd420, 576}} {
+		frame := encode(t, picture(720, c.lines, c.ratio, 0), dvtest.Options{Display: dvtest.Display16x9})
+		pc2 := vauxSourceControlPC2(t, frame)
+		frame[pc2] ^= 0x02 ^ 0x07
+		if x, y, err := dv.Aspect(frame); err != nil || x != 4 || y != 3 {
+			t.Errorf("%s with the other standard's 16:9: %d:%d, %v, want 4:3", c.name, x, y, err)
+		}
+	}
+}
+
+func vauxSourceControlPC2(t *testing.T, frame []byte) int {
+	t.Helper()
+	const blockBytes, firstVAUX, packs, packBytes = 80, 3, 15, 5
+	for b := firstVAUX; b < firstVAUX+3; b++ {
+		for p := range packs {
+			if i := b*blockBytes + 3 + p*packBytes; frame[i] == 0x61 {
+				return i + 2
+			}
+		}
+	}
+	t.Fatal("no VAUX source control pack")
+	return 0
 }
 
 func TestRejectsMalformedFrames(t *testing.T) {

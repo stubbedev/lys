@@ -38,7 +38,29 @@ type Options struct {
 	// Output is the order the video frames of a 720-line DIF frame are
 	// output in, which its VAUX source control pack signals.
 	Output Output
+	// Display is the display aspect a DV25 or DVCPRO50 frame's VAUX
+	// source control pack states.
+	Display Display
 }
+
+// Display is the DISP field of a DV25 or DVCPRO50 frame's VAUX source
+// control pack: DisplayUnstated writes no pack.
+type Display uint8
+
+// The displays: none stated, 4:3, and full-format 16:9.
+const (
+	DisplayUnstated Display = iota
+	Display4x3
+	Display16x9
+)
+
+// The DISP field's 16:9 of SMPTE 314M and of IEC 61834, which a frame of
+// APT 0 follows, and the source pack's signal type of DVCPRO50.
+const (
+	disp16x9SMPTE314 = 0x02
+	disp16x9IEC61834 = 0x07
+	stype50Mbps      = 0x04
+)
 
 // Output is SMPTE 370M Table 17's output of a 720-line DIF frame's two
 // video frames.
@@ -144,7 +166,21 @@ func (e *encoder) sequence(c, s int) {
 	if e.p.SubsampleRatio == image.YCbCrSubsampleRatio420 {
 		apt = 0
 	}
-	_, video := writeSequence(e.out, e.sys.sequences, c, c, s, e.sys.dsf, apt)
+	vaux, video := writeSequence(e.out, e.sys.sequences, c, c, s, e.sys.dsf, apt)
+	if e.o.Display != DisplayUnstated {
+		var disp byte
+		switch {
+		case e.o.Display == Display16x9 && apt == 0:
+			disp = disp16x9IEC61834
+		case e.o.Display == Display16x9:
+			disp = disp16x9SMPTE314
+		}
+		stype := byte(0)
+		if e.channels == 2 {
+			stype = stype50Mbps
+		}
+		writePacks(vaux, s, []byte{0x60, 0xff, 0xff, 0xc0 | e.sys.dsf>>2 | stype, 0xff}, []byte{0x61, 0x3f, 0xc8 | disp, 0xfc, 0xff})
+	}
 	for k := range superblockMBs {
 		e.segment(c, s, k, video[k*segmentMBs:(k+1)*segmentMBs])
 	}
@@ -187,6 +223,20 @@ func writeSequence(out []byte, sequences, index, c, s int, dsf, apt byte) (vaux,
 		}
 	}
 	return vaux, video
+}
+
+// writePacks writes packs to the VAUX blocks of DIF sequence s from
+// the pack BT.1618-1 places the source pack at: 39 in an even sequence,
+// 0 in an odd one.
+func writePacks(vaux [][]byte, s int, packs ...[]byte) {
+	first := 39
+	if s%2 == 1 {
+		first = 0
+	}
+	for i, data := range packs {
+		n := first + i
+		copy(vaux[n/15][3+n%15*5:], data)
+	}
 }
 
 // The super block rows and columns of a video segment's macroblocks, in

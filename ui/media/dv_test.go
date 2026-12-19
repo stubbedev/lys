@@ -2,6 +2,7 @@ package media
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"math"
@@ -33,13 +34,13 @@ func dvEncode(t *testing.T, p *image.YCbCr, o dvtest.Options) []byte {
 	return frame
 }
 
-func dvClip(t *testing.T, width, lines int, ratio image.YCbCrSubsampleRatio) ([][]byte, []*image.YCbCr) {
+func dvClip(t *testing.T, width, lines int, ratio image.YCbCrSubsampleRatio, o dvtest.Options) ([][]byte, []*image.YCbCr) {
 	t.Helper()
 	var frames [][]byte
 	var pictures []*image.YCbCr
 	for i := range 3 {
 		p := dvPicture(width, lines, ratio, i)
-		frames, pictures = append(frames, dvEncode(t, p, dvtest.Options{})), append(pictures, p)
+		frames, pictures = append(frames, dvEncode(t, p, o)), append(pictures, p)
 	}
 	return frames, pictures
 }
@@ -58,12 +59,14 @@ func dvClip720(t *testing.T) ([][]byte, []*image.YCbCr) {
 	return frames, pictures
 }
 
+// offSource is how far dst, p stretched to its width, is off p.
 func offSource(p *image.YCbCr, dst *image.RGBA) float64 {
 	worst := 0.0
 	for y := range p.Rect.Dy() {
-		for x := range p.Rect.Dx() {
-			ci := p.COffset(x, y)
-			r, g, b := rgb601(p.Y[p.YOffset(x, y)], p.Cb[ci], p.Cr[ci])
+		for x := range dst.Rect.Dx() {
+			sx := x * p.Rect.Dx() / dst.Rect.Dx()
+			ci := p.COffset(sx, y)
+			r, g, b := rgb601(p.Y[p.YOffset(sx, y)], p.Cb[ci], p.Cr[ci])
 			px := dst.RGBAAt(x, y)
 			worst = max(worst, math.Abs(float64(px.R)-r), math.Abs(float64(px.G)-g), math.Abs(float64(px.B)-b))
 		}
@@ -77,26 +80,40 @@ func rgb601(y, cb, cr uint8) (r, g, b float64) {
 	return clip(l + 1.596*v), clip(l - 0.392*u - 0.813*v), clip(l + 2.017*u)
 }
 
+// A DV file plays at the display aspect its container states, else at
+// the one its frames state: DVCPRO HD's 16:9, or a DV25 or DVCPRO50
+// frame's DISP; a frame that states none plays at its coded size.
 func TestADVFilePlaysOnTheCPU(t *testing.T) {
+	pasp := func(x, y uint32) []byte { return movBox("pasp", movU32(x, y)) }
 	for _, c := range []struct {
-		name         string
-		width, lines int
-		ratio        image.YCbCrSubsampleRatio
-		avi          bool
+		name             string
+		width, lines     int
+		ratio            image.YCbCrSubsampleRatio
+		display          dvtest.Display
+		avi              bool
+		extensions       []byte
+		shown            int
+		aspectX, aspectY int
 	}{
-		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, false},
-		{"dvcp", 720, 576, image.YCbCrSubsampleRatio420, false},
-		{"dvpp", 720, 576, image.YCbCrSubsampleRatio411, false},
-		{"dv5n", 720, 480, image.YCbCrSubsampleRatio422, false},
-		{"dvsd", 720, 576, image.YCbCrSubsampleRatio420, true},
-		{"dvh6", 1280, 1080, image.YCbCrSubsampleRatio422, false},
-		{"dvh5", 1440, 1080, image.YCbCrSubsampleRatio422, false},
-		{"dvhp", 960, 720, image.YCbCrSubsampleRatio422, false},
-		{"dvh1", 1280, 1080, image.YCbCrSubsampleRatio422, true},
+		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, dvtest.DisplayUnstated, false, nil, 720, 0, 0},
+		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, dvtest.Display4x3, false, nil, 640, 4, 3},
+		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, dvtest.Display16x9, false, nil, 853, 16, 9},
+		{"dvc ", 720, 480, image.YCbCrSubsampleRatio411, dvtest.Display16x9, false, pasp(10, 11), 654, 15, 11},
+		{"dvcp", 720, 576, image.YCbCrSubsampleRatio420, dvtest.Display16x9, false, nil, 1024, 16, 9},
+		{"dvpp", 720, 576, image.YCbCrSubsampleRatio411, dvtest.Display4x3, false, nil, 768, 4, 3},
+		{"dv5n", 720, 480, image.YCbCrSubsampleRatio422, dvtest.Display16x9, false, nil, 853, 16, 9},
+		{"dvsd", 720, 576, image.YCbCrSubsampleRatio420, dvtest.Display4x3, true, nil, 768, 4, 3},
+		{"dvsd", 720, 576, image.YCbCrSubsampleRatio420, dvtest.Display16x9, true, nil, 1024, 16, 9},
+		{"dvsd", 720, 480, image.YCbCrSubsampleRatio411, dvtest.DisplayUnstated, true, nil, 720, 0, 0},
+		{"dvh6", 1280, 1080, image.YCbCrSubsampleRatio422, dvtest.DisplayUnstated, false, nil, 1920, 16, 9},
+		{"dvh6", 1280, 1080, image.YCbCrSubsampleRatio422, dvtest.DisplayUnstated, false, pasp(1, 1), 1280, 32, 27},
+		{"dvh5", 1440, 1080, image.YCbCrSubsampleRatio422, dvtest.DisplayUnstated, false, nil, 1920, 16, 9},
+		{"dvhp", 960, 720, image.YCbCrSubsampleRatio422, dvtest.DisplayUnstated, false, nil, 1280, 16, 9},
+		{"dvh1", 1280, 1080, image.YCbCrSubsampleRatio422, dvtest.DisplayUnstated, true, nil, 1920, 16, 9},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			frames, pictures := dvClip(t, c.width, c.lines, c.ratio)
-			v := demuxtest.Video{Codec: c.name, Width: c.width, Height: c.lines, Frames: frames, Duration: 1, Timescale: 25}
+		t.Run(fmt.Sprintf("%s %dx%d display %d avi %v pasp %x", c.name, c.width, c.lines, c.display, c.avi, c.extensions), func(t *testing.T) {
+			frames, pictures := dvClip(t, c.width, c.lines, c.ratio, dvtest.Options{Display: c.display})
+			v := demuxtest.Video{Codec: c.name, Width: c.width, Height: c.lines, Frames: frames, Duration: 1, Timescale: 25, Extensions: c.extensions}
 			data := demuxtest.MOV(v)
 			if c.avi {
 				data = demuxtest.AVI(v, demuxtest.AVIOptions{})
@@ -109,10 +126,10 @@ func TestADVFilePlaysOnTheCPU(t *testing.T) {
 			if !ok {
 				t.Fatal("DV is not a FrameSource")
 			}
-			if info := src.Info(); info.Width != c.width || info.Height != c.lines || info.Duration != 120*time.Millisecond {
-				t.Errorf("info %+v", info)
+			if info := src.Info(); info.Width != c.shown || info.Height != c.lines || info.AspectX != c.aspectX || info.AspectY != c.aspectY || info.Duration != 120*time.Millisecond {
+				t.Fatalf("info %+v, want %dx%d at %d:%d", info, c.shown, c.lines, c.aspectX, c.aspectY)
 			}
-			dst := image.NewRGBA(image.Rect(0, 0, c.width, c.lines))
+			dst := image.NewRGBA(image.Rect(0, 0, c.shown, c.lines))
 			for i, p := range pictures {
 				pts, err := fs.ReadFrame(dst)
 				if err != nil || pts != time.Duration(i)*40*time.Millisecond {
@@ -142,7 +159,7 @@ func TestA720LineDIFFramePlaysBothItsVideoFrames(t *testing.T) {
 	path := writeSound(t, "clip.mov", demuxtest.MOV(demuxtest.Video{Codec: "dvhp", Width: 960, Height: 720, Frames: frames, Duration: 1, Timescale: 25}), nil)
 	src := decoding(openSoundAt(t, path))
 	fs := src.(FrameSource)
-	dst := image.NewRGBA(image.Rect(0, 0, 960, 720))
+	dst := image.NewRGBA(image.Rect(0, 0, 1280, 720))
 	for i, p := range pictures {
 		pts, err := fs.ReadFrame(dst)
 		if err != nil || pts != time.Duration(i)*20*time.Millisecond {
@@ -169,8 +186,8 @@ func TestA720LineDIFFramePlaysBothItsVideoFrames(t *testing.T) {
 }
 
 func TestADamagedDVFrameFails(t *testing.T) {
-	frames, _ := dvClip(t, 720, 576, image.YCbCrSubsampleRatio420)
-	ntsc, _ := dvClip(t, 720, 480, image.YCbCrSubsampleRatio411)
+	frames, _ := dvClip(t, 720, 576, image.YCbCrSubsampleRatio420, dvtest.Options{})
+	ntsc, _ := dvClip(t, 720, 480, image.YCbCrSubsampleRatio411, dvtest.Options{})
 	for name, f := range map[string][][]byte{
 		"truncated.mov": {frames[0], frames[1][:len(frames[1])-80], frames[2]},
 		"resized.mov":   {frames[0], ntsc[1], frames[2]},
@@ -198,11 +215,25 @@ func TestADamagedSecondVideoFrameFails(t *testing.T) {
 	damaged[len(damaged)/2] = 0x9f
 	path := writeSound(t, "damaged.mov", demuxtest.MOV(demuxtest.Video{Codec: "dvhp", Width: 960, Height: 720, Frames: [][]byte{damaged}, Duration: 1, Timescale: 25}), nil)
 	fs := decoding(openSoundAt(t, path)).(FrameSource)
-	dst := image.NewRGBA(image.Rect(0, 0, 960, 720))
+	dst := image.NewRGBA(image.Rect(0, 0, 1280, 720))
 	if _, err := fs.ReadFrame(dst); err != nil {
 		t.Fatalf("the first video frame: %v", err)
 	}
 	if _, err := fs.ReadFrame(dst); !errors.Is(err, dv.ErrInvalidFrame) {
 		t.Errorf("the second video frame: %v, want ErrInvalidFrame", err)
+	}
+}
+
+// A DV file whose container states no aspect and whose first frame is
+// too short to state one fails to open with ErrInvalidFrame.
+func TestADVFileOfAMalformedFirstFrameFailsToOpen(t *testing.T) {
+	frames, _ := dvClip(t, 720, 576, image.YCbCrSubsampleRatio420, dvtest.Options{Display: dvtest.Display16x9})
+	path := writeSound(t, "short.mov", demuxtest.MOV(demuxtest.Video{Codec: "dvcp", Width: 720, Height: 576, Frames: [][]byte{frames[0][:80], frames[1]}, Duration: 1, Timescale: 25}), nil)
+	src, err := OpenFile(path)
+	if err == nil {
+		_ = src.Close()
+	}
+	if !errors.Is(err, dv.ErrInvalidFrame) {
+		t.Errorf("%v, want ErrInvalidFrame", err)
 	}
 }
