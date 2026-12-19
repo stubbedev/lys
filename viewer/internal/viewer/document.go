@@ -527,6 +527,7 @@ const (
 	zoomOut
 	zoomFit
 	zoomActual
+	zoomKeyCount
 )
 
 func (k zoomKey) picture() rune {

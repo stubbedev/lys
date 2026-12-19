@@ -59,8 +59,8 @@ func (v *Viewer) bindings() map[app.Accel]func() bool {
 		{[]string{"shift+F3", "ctrl+shift+g"}, func() bool { return d.findNext(-1) }},
 		{[]string{outlineKey}, d.toggleOutline},
 	}
-	for k, names := range zoomKeys {
-		table = append(table, binding{names, func() bool { return d.zoom(zoomKey(k)) || v.zoom(zoomKey(k)) }})
+	for k := range zoomKeyCount {
+		table = append(table, binding{zoomKeys[k], func() bool { return d.zoom(k) || v.zoom(k) }})
 	}
 	keys := make(map[app.Accel]func() bool, 2*len(table))
 	for _, b := range table {

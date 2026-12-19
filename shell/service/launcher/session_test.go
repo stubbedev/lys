@@ -267,7 +267,7 @@ func (m *actingMode) RowActions(uint32) []RowAction {
 
 func TestRowActionsRunAsTheirKeysDo(t *testing.T) {
 	ctx := context.Background()
-	m := &actingMode{staticMode: staticMode{name: "acting", entries: []string{"a", "b"}}}
+	m := &actingMode{name: "acting", entries: []string{"a", "b"}}
 	s, err := NewSession([]Mode{m, &staticMode{name: "plain", entries: []string{"p"}}}, launchermatch.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +295,7 @@ func TestRowActionsRunAsTheirKeysDo(t *testing.T) {
 
 func TestTheCompletersRowsOfferNoActions(t *testing.T) {
 	ctx := context.Background()
-	m := &actingMode{staticMode: staticMode{name: "acting", entries: []string{"a"}}}
+	m := &actingMode{name: "acting", entries: []string{"a"}}
 	s, err := NewSession([]Mode{&staticMode{name: "plain", entries: []string{"p"}}, m}, launchermatch.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)

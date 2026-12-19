@@ -16,13 +16,13 @@ const (
 
 var (
 	menuKeys = []string{"Menu", "shift+F10"}
-	zoomKeys = [...][]string{
+	zoomKeys = [zoomKeyCount][]string{
 		zoomIn:     {"plus", "shift+plus", "equal", "KP_Add"},
 		zoomOut:    {"minus", "KP_Subtract"},
 		zoomFit:    {"0", "KP_0"},
 		zoomActual: {"1", "KP_1"},
 	}
-	zoomLabels = [...]string{zoomIn: "viewer-zoom-in", zoomOut: "viewer-zoom-out", zoomFit: "viewer-zoom-fit", zoomActual: "viewer-zoom-actual"}
+	zoomLabels = [zoomKeyCount]string{zoomIn: "viewer-zoom-in", zoomOut: "viewer-zoom-out", zoomFit: "viewer-zoom-fit", zoomActual: "viewer-zoom-actual"}
 )
 
 func actionItem(id string, a widget.Activatable) widget.MenuItem {
@@ -41,12 +41,12 @@ func checkItem(id string, a *widget.StateAction[bool], key string) widget.MenuIt
 	return it
 }
 
-type zoomActions [len(zoomKeys)]*widget.Action
+type zoomActions [zoomKeyCount]*widget.Action
 
 func newZoomActions(zoom func(zoomKey) bool) zoomActions {
 	var z zoomActions
-	for k := range z {
-		z[k] = widget.NewAction(zoomLabels[k], func() { zoom(zoomKey(k)) })
+	for k := range zoomKeyCount {
+		z[k] = widget.NewAction(zoomLabels[k], func() { zoom(k) })
 	}
 	return z
 }

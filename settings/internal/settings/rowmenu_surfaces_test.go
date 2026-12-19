@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/accounts"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -274,8 +273,8 @@ func TestUserRowsOfferTheAccountCommands(t *testing.T) {
 	k := testKit(t, "")
 	pickers := &fakePickers{}
 	k.pickers = pickers
-	self := accounts.Account{Entry: useraccount.Entry{Name: "alice", UID: 1000, FullName: "Alice"}}
-	bob := accounts.Account{Entry: useraccount.Entry{Name: "bob", UID: 1001, FullName: "Bob"}}
+	self := accounts.Account{Name: "alice", UID: 1000, FullName: "Alice"}
+	bob := accounts.Account{Name: "bob", UID: 1001, FullName: "Bob"}
 	p := &usersPanel{Box: gapBox(widget.Column), k: k, self: &self, admin: gapBox(widget.Column)}
 	p.showAdmin(otherUsersListing{users: []accounts.Account{self, bob}})
 	root, host := hosted(p.admin)
