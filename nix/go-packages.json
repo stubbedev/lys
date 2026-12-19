@@ -4892,6 +4892,7 @@
     "external": [
       "errors",
       "fmt",
+      "image",
       "image/color",
       "os",
       "path/filepath",
@@ -21688,6 +21689,8 @@
       "lib/drm",
       "lib/fourcc",
       "lib/gpu",
+      "lib/gputest",
+      "lib/render",
       "wm/internal/colorspace",
       "wm/internal/gpu",
       "wm/internal/loop",
