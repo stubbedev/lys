@@ -20,3 +20,19 @@ work on that has to be lys's own code to land.
 ## Patches
 
 Drop the copy once upstream carries every change below.
+
+### No fused multiply-add
+
+Every file: a float product that reaches an addition or a subtraction is
+wrapped in a conversion to its own type, `float64(x*y) + z`, as
+`ci/fusefix` rewrites it (`internal/style`'s `calc.go`, `colorparse.go`,
+`colorspace.go`, `probe.go` and `typed.go`, and `selvalid.go`), so arm64
+rounds the product as amd64 does. `no-fused` holds the copy to none, as
+it does the rest of lys. amd64's results are unchanged.
+
+### No architecture-dependent math
+
+`internal/style/calc.go`, `internal/style/colorspace.go`: `Sin`, `Cos`,
+`Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Exp`, `Log`, `Pow`, `Cbrt` and
+`Hypot` are called from `third_party/gomath`, not `math`, as
+`lib/.golangci.yml`'s forbidigo requires of every fork.

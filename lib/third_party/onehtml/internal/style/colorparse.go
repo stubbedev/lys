@@ -659,7 +659,7 @@ func mix(cols [2]Color, w [2]float64, mult float64, space Space, method string) 
 	case bm:
 		alpha = alphas[0]
 	default:
-		alpha = alphas[0]*w[0] + alphas[1]*w[1]
+		alpha = float64(alphas[0]*w[0]) + float64(alphas[1]*w[1])
 	}
 	if am {
 		alphas[0] = alphas[1]
@@ -715,14 +715,14 @@ func mix(cols [2]Color, w [2]float64, mult float64, space Space, method string) 
 					h1 += 360
 				}
 			}
-			out.C[i] = hueNorm(h1*w[0] + h2*w[1])
+			out.C[i] = hueNorm(float64(h1*w[0]) + float64(h2*w[1]))
 			continue
 		}
-		out.C[i] = ca[i]*alphas[0]*w[0] + cb[i]*alphas[1]*w[1]
+		out.C[i] = float64(ca[i]*alphas[0]*w[0]) + float64(cb[i]*alphas[1]*w[1])
 		if alpha != 0 && !(am && bm) {
 			out.C[i] /= alpha
 		} else if alpha == 0 {
-			out.C[i] = ca[i]*w[0] + cb[i]*w[1]
+			out.C[i] = float64(ca[i]*w[0]) + float64(cb[i]*w[1])
 		}
 	}
 	out.Alpha = alpha * mult

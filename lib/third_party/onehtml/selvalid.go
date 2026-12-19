@@ -491,7 +491,7 @@ func parseTemporal(typ, s string) (float64, bool) {
 		if y < 1 || !ok || w < 1 || w > weeksInYear(y) {
 			return 0, false
 		}
-		return float64(y)*60 + float64(w), true
+		return float64(float64(y)*60) + float64(w), true
 	case "time":
 		t, n, ok := parseTimeOfDay(s)
 		return float64(t), ok && n == len(s)
@@ -504,7 +504,7 @@ func parseTemporal(typ, s string) (float64, bool) {
 		if !ok || n+1+k != len(s) {
 			return 0, false
 		}
-		return float64(d)*86400000 + float64(t), true
+		return float64(float64(d)*86400000) + float64(t), true
 	}
 	return 0, false
 }

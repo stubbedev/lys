@@ -868,9 +868,9 @@ func parsePx(s string) float64 {
 		case ch >= '0' && ch <= '9':
 			if seenDot {
 				scale /= 10
-				frac += float64(ch-'0') * scale
+				frac += float64(float64(ch-'0') * scale)
 			} else {
-				v = v*10 + float64(ch-'0')
+				v = float64(v*10) + float64(ch-'0')
 			}
 		}
 	}

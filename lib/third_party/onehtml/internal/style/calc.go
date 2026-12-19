@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/lib/third_party/onehtml/internal/css"
 )
 
@@ -628,10 +629,10 @@ func binop(op byte, a, b cv) (cv, bool) {
 		default:
 			return cv{}, false
 		}
-		r := cv{kind: k, v: a.v + sign*b.v, ex: a.ex}
+		r := cv{kind: k, v: a.v + float64(sign*b.v), ex: a.ex}
 		if a.hasPct || b.hasPct {
 			r.hasPct = true
-			r.pct = a.pct + sign*b.pct
+			r.pct = a.pct + float64(sign*b.pct)
 		}
 		return r, true
 	case '*':
@@ -851,33 +852,33 @@ func applyNumeric(fn string, args []cv) (cv, bool) {
 	}
 	switch fn {
 	case "sin":
-		return one(math.Sin, true, false)
+		return one(gomath.Sin, true, false)
 	case "cos":
-		return one(math.Cos, true, false)
+		return one(gomath.Cos, true, false)
 	case "tan":
-		return one(math.Tan, true, false)
+		return one(gomath.Tan, true, false)
 	case "asin":
-		return one(math.Asin, false, true)
+		return one(gomath.Asin, false, true)
 	case "acos":
-		return one(math.Acos, false, true)
+		return one(gomath.Acos, false, true)
 	case "atan":
-		return one(math.Atan, false, true)
+		return one(gomath.Atan, false, true)
 	case "sqrt":
 		return one(math.Sqrt, false, false)
 	case "exp":
-		return one(math.Exp, false, false)
+		return one(gomath.Exp, false, false)
 	case "atan2":
 		if len(args) != 2 || !args[0].plain() || !args[1].plain() || args[0].kind != args[1].kind {
 			return cv{}, false
 		}
-		return cv{kind: dkAng, v: math.Atan2(args[0].v, args[1].v) * 180 / math.Pi}, true
+		return cv{kind: dkAng, v: gomath.Atan2(args[0].v, args[1].v) * 180 / math.Pi}, true
 	case "pow":
 		x, ok1 := num(0, false)
 		y, ok2 := num(1, false)
 		if len(args) != 2 || !ok1 || !ok2 {
 			return cv{}, false
 		}
-		return cv{v: math.Pow(x, y)}, true
+		return cv{v: gomath.Pow(x, y)}, true
 	case "log":
 		x, ok := num(0, false)
 		if !ok || len(args) < 1 || len(args) > 2 {
@@ -888,9 +889,9 @@ func applyNumeric(fn string, args []cv) (cv, bool) {
 			if !ok {
 				return cv{}, false
 			}
-			return cv{v: math.Log(x) / math.Log(b)}, true
+			return cv{v: gomath.Log(x) / gomath.Log(b)}, true
 		}
-		return cv{v: math.Log(x)}, true
+		return cv{v: gomath.Log(x)}, true
 	case "hypot":
 		if len(args) == 0 || !sameKindFoldable(args) {
 			return cv{}, false
@@ -901,7 +902,7 @@ func applyNumeric(fn string, args []cv) (cv, bool) {
 			if a.pctOnly() {
 				v = a.pct
 			}
-			s += v * v
+			s += float64(v * v)
 		}
 		r := args[0]
 		return withVal(r, math.Sqrt(s)), true

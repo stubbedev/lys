@@ -1,6 +1,10 @@
 package style
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // Color spaces of CSS Color 4 §10 (conversions) and §9 (predefined spaces).
 // The matrices are derived at start-up from the primaries and white points the
@@ -33,9 +37,9 @@ type mat3 [3][3]float64
 
 func (m mat3) mul(v [3]float64) [3]float64 {
 	return [3]float64{
-		m[0][0]*v[0] + m[0][1]*v[1] + m[0][2]*v[2],
-		m[1][0]*v[0] + m[1][1]*v[1] + m[1][2]*v[2],
-		m[2][0]*v[0] + m[2][1]*v[1] + m[2][2]*v[2],
+		float64(m[0][0]*v[0]) + float64(m[0][1]*v[1]) + float64(m[0][2]*v[2]),
+		float64(m[1][0]*v[0]) + float64(m[1][1]*v[1]) + float64(m[1][2]*v[2]),
+		float64(m[2][0]*v[0]) + float64(m[2][1]*v[1]) + float64(m[2][2]*v[2]),
 	}
 }
 
@@ -43,7 +47,7 @@ func (m mat3) times(n mat3) (o mat3) {
 	for i := 0; i < 3; i++ {
 		for j := 0; j < 3; j++ {
 			for k := 0; k < 3; k++ {
-				o[i][j] += m[i][k] * n[k][j]
+				o[i][j] += float64(m[i][k] * n[k][j])
 			}
 		}
 	}
@@ -54,11 +58,11 @@ func (m mat3) inv() mat3 {
 	a, b, c := m[0][0], m[0][1], m[0][2]
 	d, e, f := m[1][0], m[1][1], m[1][2]
 	g, h, i := m[2][0], m[2][1], m[2][2]
-	det := a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g)
+	det := float64(a*(float64(e*i)-float64(f*h))) - float64(b*(float64(d*i)-float64(f*g))) + float64(c*(float64(d*h)-float64(e*g)))
 	return mat3{
-		{(e*i - f*h) / det, (c*h - b*i) / det, (b*f - c*e) / det},
-		{(f*g - d*i) / det, (a*i - c*g) / det, (c*d - a*f) / det},
-		{(d*h - e*g) / det, (b*g - a*h) / det, (a*e - b*d) / det},
+		{(float64(e*i) - float64(f*h)) / det, (float64(c*h) - float64(b*i)) / det, (float64(b*f) - float64(c*e)) / det},
+		{(float64(f*g) - float64(d*i)) / det, (float64(a*i) - float64(c*g)) / det, (float64(c*d) - float64(a*f)) / det},
+		{(float64(d*h) - float64(e*g)) / det, (float64(b*g) - float64(a*h)) / det, (float64(a*e) - float64(b*d)) / det},
 	}
 }
 
@@ -113,7 +117,7 @@ func srgbToLinear(v float64) float64 {
 	if a <= 0.04045 {
 		return v / 12.92
 	}
-	return math.Copysign(math.Pow((a+0.055)/1.055, 2.4), v)
+	return math.Copysign(gomath.Pow((a+0.055)/1.055, 2.4), v)
 }
 
 func linearToSRGB(v float64) float64 {
@@ -121,18 +125,18 @@ func linearToSRGB(v float64) float64 {
 	if a <= 0.0031308 {
 		return v * 12.92
 	}
-	return math.Copysign(1.055*math.Pow(a, 1/2.4)-0.055, v)
+	return math.Copysign(float64(1.055*gomath.Pow(a, 1/2.4))-0.055, v)
 }
 
-func a98ToLinear(v float64) float64 { return math.Copysign(math.Pow(math.Abs(v), 563.0/256.0), v) }
-func linearToA98(v float64) float64 { return math.Copysign(math.Pow(math.Abs(v), 256.0/563.0), v) }
+func a98ToLinear(v float64) float64 { return math.Copysign(gomath.Pow(math.Abs(v), 563.0/256.0), v) }
+func linearToA98(v float64) float64 { return math.Copysign(gomath.Pow(math.Abs(v), 256.0/563.0), v) }
 
 func prophotoToLinear(v float64) float64 {
 	a := math.Abs(v)
 	if a <= 16.0/512.0 {
 		return v / 16
 	}
-	return math.Copysign(math.Pow(a, 1.8), v)
+	return math.Copysign(gomath.Pow(a, 1.8), v)
 }
 
 func linearToProphoto(v float64) float64 {
@@ -140,7 +144,7 @@ func linearToProphoto(v float64) float64 {
 	if a <= 1.0/512.0 {
 		return v * 16
 	}
-	return math.Copysign(math.Pow(a, 1/1.8), v)
+	return math.Copysign(gomath.Pow(a, 1/1.8), v)
 }
 
 const (
@@ -153,7 +157,7 @@ func rec2020ToLinear(v float64) float64 {
 	if a < rec2020Beta*4.5 {
 		return v / 4.5
 	}
-	return math.Copysign(math.Pow((a+rec2020Alpha-1)/rec2020Alpha, 1/0.45), v)
+	return math.Copysign(gomath.Pow((a+rec2020Alpha-1)/rec2020Alpha, 1/0.45), v)
 }
 
 func linearToRec2020(v float64) float64 {
@@ -161,7 +165,7 @@ func linearToRec2020(v float64) float64 {
 	if a < rec2020Beta {
 		return v * 4.5
 	}
-	return math.Copysign(rec2020Alpha*math.Pow(a, 0.45)-(rec2020Alpha-1), v)
+	return math.Copysign(float64(rec2020Alpha*gomath.Pow(a, 0.45))-(rec2020Alpha-1), v)
 }
 
 const (
@@ -170,8 +174,8 @@ const (
 )
 
 func rectToPolar(a, b float64) (c, h float64) {
-	c = math.Hypot(a, b)
-	h = math.Atan2(b, a) * 180 / math.Pi
+	c = gomath.Hypot(a, b)
+	h = gomath.Atan2(b, a) * 180 / math.Pi
 	if h < 0 {
 		h += 360
 	}
@@ -180,7 +184,7 @@ func rectToPolar(a, b float64) (c, h float64) {
 
 func polarToRect(c, h float64) (a, b float64) {
 	r := h * math.Pi / 180
-	return c * math.Cos(r), c * math.Sin(r)
+	return c * gomath.Cos(r), c * gomath.Sin(r)
 }
 
 // toXYZD65 converts coordinates in space s to XYZ with the D65 white point.
@@ -219,7 +223,7 @@ func toXYZD65(s Space, c [3]float64) [3]float64 {
 			if f3 := f * f * f; f3 > labEps {
 				return f3
 			}
-			return (116*f - 16) / labKappa
+			return (float64(116*f) - 16) / labKappa
 		}
 		y := cube(f1)
 		if l <= labKappa*labEps {
@@ -275,12 +279,12 @@ func fromXYZD65(s Space, x [3]float64) [3]float64 {
 		d := d65ToD50.mul(x)
 		f := func(v float64) float64 {
 			if v > labEps {
-				return math.Cbrt(v)
+				return gomath.Cbrt(v)
 			}
-			return (labKappa*v + 16) / 116
+			return (float64(labKappa*v) + 16) / 116
 		}
 		f0, f1, f2 := f(d[0]/whiteD50[0]), f(d[1]/whiteD50[1]), f(d[2]/whiteD50[2])
-		l, a, b := 116*f1-16, 500*(f0-f1), 200*(f1-f2)
+		l, a, b := float64(116*f1)-16, 500*(f0-f1), 200*(f1-f2)
 		if s == LCH {
 			ch, h := rectToPolar(a, b)
 			return [3]float64{l, ch, h}
@@ -288,7 +292,7 @@ func fromXYZD65(s Space, x [3]float64) [3]float64 {
 		return [3]float64{l, a, b}
 	case OKLab, OKLCH:
 		lms := lmsFromXYZ(x)
-		o := lmsToOKLab.mul([3]float64{math.Cbrt(lms[0]), math.Cbrt(lms[1]), math.Cbrt(lms[2])})
+		o := lmsToOKLab.mul([3]float64{gomath.Cbrt(lms[0]), gomath.Cbrt(lms[1]), gomath.Cbrt(lms[2])})
 		if s == OKLCH {
 			ch, h := rectToPolar(o[1], o[2])
 			return [3]float64{o[0], ch, h}
@@ -315,11 +319,11 @@ func hueToRGB(t1, t2, h float64) float64 {
 	}
 	switch {
 	case h < 1:
-		return (t2-t1)*h + t1
+		return float64((t2-t1)*h) + t1
 	case h < 3:
 		return t2
 	case h < 4:
-		return (t2-t1)*(4-h) + t1
+		return float64((t2-t1)*(4-h)) + t1
 	}
 	return t1
 }
@@ -331,9 +335,9 @@ func hslToRGB(h, s, l float64) (r, g, b float64) {
 		h += 360
 	}
 	h /= 60
-	t2 := l + s*math.Min(l, 1-l)
+	t2 := l + float64(s*math.Min(l, 1-l))
 	if l > 0.5 {
-		t2 = l + s - l*s
+		t2 = l + s - float64(l*s)
 	}
 	t1 := l*2 - t2
 	return hueToRGB(t1, t2, h+2), hueToRGB(t1, t2, h), hueToRGB(t1, t2, h-2)
@@ -341,7 +345,7 @@ func hslToRGB(h, s, l float64) (r, g, b float64) {
 
 func rgbToHSL(r, g, b float64) (h, s, l float64) {
 	mx, mn := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
-	l = (mx + mn) / 2
+	l = float64((mx + mn) / 2)
 	d := mx - mn
 	if d != 0 {
 		if l == 0 || l == 1 {
@@ -351,7 +355,7 @@ func rgbToHSL(r, g, b float64) (h, s, l float64) {
 		}
 		switch mx {
 		case r:
-			h = (g-b)/d + 6*b2f(g < b)
+			h = (g-b)/d + float64(6*b2f(g < b))
 		case g:
 			h = (b-r)/d + 2
 		default:
@@ -381,7 +385,7 @@ func hwbToRGB(h, w, bl float64) (r, g, b float64) {
 	}
 	r, g, b = hslToRGB(h, 1, 0.5)
 	f := 1 - w - bl
-	return r*f + w, g*f + w, b*f + w
+	return float64(r*f) + w, float64(g*f) + w, float64(b*f) + w
 }
 
 func rgbToHWB(r, g, b float64) (h, w, bl float64) {

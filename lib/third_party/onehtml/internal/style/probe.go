@@ -263,7 +263,7 @@ func finishQuantity(r cv, text string, isMath bool, allow map[string]bool, o Qua
 		}
 	case r.hasPct:
 		if o.PercentBase != nil {
-			q.Resolved, q.HasResolved = r.v+r.pct/100**o.PercentBase, true
+			q.Resolved, q.HasResolved = r.v+float64(r.pct/100**o.PercentBase), true
 		}
 	default:
 		q.Resolved, q.HasResolved = r.v, true
@@ -438,7 +438,7 @@ func clip01(v [3]float64) [3]float64 {
 // deltaEOK is the Euclidean distance in OKLab.
 func deltaEOK(a, b Color) float64 {
 	d0, d1, d2 := a.C[0]-b.C[0], a.C[1]-b.C[1], a.C[2]-b.C[2]
-	return math.Sqrt(d0*d0 + d1*d1 + d2*d2)
+	return math.Sqrt(float64(d0*d0) + float64(d1*d1) + float64(d2*d2))
 }
 
 func (c Color) mapToSRGB() Color {
