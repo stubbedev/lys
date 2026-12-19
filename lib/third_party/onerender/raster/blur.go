@@ -1,6 +1,10 @@
 package raster
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // blurPlane blurs an interleaved float plane of w by h pixels with ch
 // channels by a Gaussian of standard deviation (sx, sy) device pixels. Pixels
@@ -58,7 +62,7 @@ func blurLine(line, out, tmp []float32, n, ch int, sigma float64, clamp bool) {
 		return
 	}
 	if sigma > 6 {
-		d := int(math.Floor(sigma*3*math.Sqrt(2*math.Pi)/4 + 0.5))
+		d := int(math.Floor(float64(sigma*3*math.Sqrt(2*math.Pi)/4) + 0.5))
 		if d < 1 {
 			d = 1
 		}
@@ -78,7 +82,7 @@ func blurLine(line, out, tmp []float32, n, ch int, sigma float64, clamp bool) {
 	k := make([]float64, 2*r+1)
 	var sum float64
 	for i := -r; i <= r; i++ {
-		v := math.Exp(-float64(i*i) / (2 * sigma * sigma))
+		v := gomath.Exp(-float64(i*i) / (2 * sigma * sigma))
 		k[i+r] = v
 		sum += v
 	}

@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // parseTransform reads a computed transform list (CSS Transforms 1 section
@@ -212,7 +214,7 @@ func transformFunc(name string, a []string, w, h float64) (affine, bool) {
 			return identityAffine, false
 		}
 		r, ok := angleOf(a[0])
-		return affine{math.Cos(r), math.Sin(r), -math.Sin(r), math.Cos(r), 0, 0}, ok
+		return affine{gomath.Cos(r), gomath.Sin(r), -gomath.Sin(r), gomath.Cos(r), 0, 0}, ok
 	case "rotate3d":
 		if len(a) < 4 {
 			return identityAffine, false
@@ -225,7 +227,7 @@ func transformFunc(name string, a []string, w, h float64) (affine, bool) {
 			if z < 0 {
 				r = -r
 			}
-			return affine{math.Cos(r), math.Sin(r), -math.Sin(r), math.Cos(r), 0, 0}, ok
+			return affine{gomath.Cos(r), gomath.Sin(r), -gomath.Sin(r), gomath.Cos(r), 0, 0}, ok
 		}
 		return identityAffine, ok
 	case "rotatex", "rotatey":
@@ -234,7 +236,7 @@ func transformFunc(name string, a []string, w, h float64) (affine, bool) {
 			return identityAffine, false
 		}
 		r, ok := angleOf(a[0])
-		c := math.Cos(r)
+		c := gomath.Cos(r)
 		if name == "rotatex" {
 			return affine{1, 0, 0, c, 0, 0}, ok
 		}
@@ -248,19 +250,19 @@ func transformFunc(name string, a []string, w, h float64) (affine, bool) {
 		if len(a) > 1 {
 			ay, ok2 = angleOf(a[1])
 		}
-		return affine{1, math.Tan(ay), math.Tan(ax), 1, 0, 0}, ok1 && ok2
+		return affine{1, gomath.Tan(ay), gomath.Tan(ax), 1, 0, 0}, ok1 && ok2
 	case "skewx":
 		if len(a) < 1 {
 			return identityAffine, false
 		}
 		ax, ok := angleOf(a[0])
-		return affine{1, 0, math.Tan(ax), 1, 0, 0}, ok
+		return affine{1, 0, gomath.Tan(ax), 1, 0, 0}, ok
 	case "skewy":
 		if len(a) < 1 {
 			return identityAffine, false
 		}
 		ay, ok := angleOf(a[0])
-		return affine{1, math.Tan(ay), 0, 1, 0, 0}, ok
+		return affine{1, gomath.Tan(ay), 0, 1, 0, 0}, ok
 	case "matrix":
 		if len(a) != 6 {
 			return identityAffine, false

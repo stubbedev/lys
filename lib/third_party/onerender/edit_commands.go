@@ -193,5 +193,5 @@ func (p *Page) NextCaretBlinkTime(now float64) float64 {
 		return in.caretT
 	}
 	steps := math.Floor((now-in.caretT)/500) + 1
-	return in.caretT + steps*500
+	return in.caretT + float64(steps*500)
 }

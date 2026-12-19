@@ -729,7 +729,7 @@ func (o FilterOp) outset() float64 {
 	case FilterBlur:
 		return 3 * o.A
 	case FilterDropShadow:
-		return 3*o.C + math.Max(math.Abs(o.A), math.Abs(o.B))
+		return float64(3*o.C) + math.Max(math.Abs(o.A), math.Abs(o.B))
 	}
 	return 0
 }
@@ -1320,12 +1320,12 @@ func project3D(p *Matrix3D, m affine, r Rect) Rect {
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for i := range xs {
 		x, y := m.apply(xs[i], ys[i])
-		w := x*p[3] + y*p[7] + p[15]
+		w := float64(x*p[3]) + float64(y*p[7]) + p[15]
 		if !(w > 1e-6) {
 			return Rect{-ListMaxCoordinate, -ListMaxCoordinate, 2 * ListMaxCoordinate, 2 * ListMaxCoordinate}
 		}
-		px := (x*p[0] + y*p[4] + p[12]) / w
-		py := (x*p[1] + y*p[5] + p[13]) / w
+		px := (float64(x*p[0]) + float64(y*p[4]) + p[12]) / w
+		py := (float64(x*p[1]) + float64(y*p[5]) + p[13]) / w
 		x0, x1 = math.Min(x0, px), math.Max(x1, px)
 		y0, y1 = math.Min(y0, py), math.Max(y1, py)
 	}

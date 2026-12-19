@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"recursiveai.org/go/onehtml/css"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // Animatable values (CSS Transitions 1 "animatable properties", CSS Values 4
@@ -435,7 +437,7 @@ func alphaText(a float64) string {
 	for d := 1; d <= 3; d++ {
 		s := strconv.FormatFloat(a, 'f', d, 64)
 		f, _ := strconv.ParseFloat(s, 64)
-		if math.Floor(f*255+0.5) == math.Floor(a*255+0.5) {
+		if math.Floor(float64(f*255)+0.5) == math.Floor(float64(a*255)+0.5) {
 			return trimZeros(s)
 		}
 	}
@@ -930,7 +932,7 @@ func mixValues(name, a, b string, t float64, c animCtx) (string, bool) {
 		if !ok1 || !ok2 {
 			return "", false
 		}
-		r := math.Exp(lerp(math.Log(x), math.Log(y), t))
+		r := gomath.Exp(lerp(gomath.Log(x), gomath.Log(y), t))
 		return fmtNum(r) + " / 1", true
 	case vkTracks:
 		return mixTracks(a, b, t, c)

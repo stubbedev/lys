@@ -336,7 +336,7 @@ func (c *layoutCtx) replacedSize(b *Box, e *edgeSet, cbW, cbH float64, cbHDef bo
 	}
 	toW := func(ch float64) float64 {
 		if ratioBB {
-			return math.Max(0, (ch+bpV)*ratio-bpH)
+			return math.Max(0, float64((ch+bpV)*ratio)-bpH)
 		}
 		return ch * ratio
 	}

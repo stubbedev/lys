@@ -134,7 +134,7 @@ func (ap *absPlacement) sizeAt(m int) float64 { return ap.size[min(m, len(ap.siz
 
 func (ap *absPlacement) baseAt(m int) float64 {
 	if n := len(ap.base); m >= n {
-		return ap.base[n-1] + float64(m-n+1)*ap.size[n-1]
+		return ap.base[n-1] + float64(float64(m-n+1)*ap.size[n-1])
 	}
 	return ap.base[m]
 }

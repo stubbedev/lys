@@ -7,12 +7,14 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"recursiveai.org/go/oneimage"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // scales returns the device pixels per local unit along x and y.
 func (r *renderer) scales() (float64, float64) {
 	m := r.st.m
-	return math.Hypot(m[0], m[1]) * r.dpr, math.Hypot(m[2], m[3]) * r.dpr
+	return gomath.Hypot(m[0], m[1]) * r.dpr, gomath.Hypot(m[2], m[3]) * r.dpr
 }
 
 // coverage renders the local-space path as float coverage over the device

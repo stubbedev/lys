@@ -513,7 +513,7 @@ func (pg *paginator) buildMarginBoxes(pb *PageBox, ev *pageEval) {
 			specs[k].minC = pg.layoutBox(n, mi.decls, mi.text, -2, -1, mi.valign).rect.W + ml[k][0] + ml[k][1]
 		}
 		ws := distribute(aw, specs)
-		xs := [3]float64{ax, ax + (aw-ws[1])/2, ax + aw - ws[2]}
+		xs := [3]float64{ax, ax + float64((aw-ws[1])/2), ax + aw - ws[2]}
 		for k, n := range names {
 			if !specs[k].gen {
 				continue
@@ -557,7 +557,7 @@ func (pg *paginator) buildMarginBoxes(pb *PageBox, ev *pageEval) {
 			specs[k].minC = pg.layoutBox(n, mi.decls, mi.text, bws[k], hmin, mi.valign).rect.H + mt[k][0] + mt[k][1]
 		}
 		hs := distribute(ah, specs)
-		ys := [3]float64{ay, ay + (ah-hs[1])/2, ay + ah - hs[2]}
+		ys := [3]float64{ay, ay + float64((ah-hs[1])/2), ay + ah - hs[2]}
 		for k, n := range names {
 			if specs[k].gen {
 				bh := math.Max(0, hs[k]-mt[k][0]-mt[k][1])
@@ -609,7 +609,7 @@ func (pg *paginator) placeBox(pb *PageBox, mi *mbInfo, r Rect) {
 		mb.Text = collapseSpace(mi.text)
 		// Text bounds as a PDF text extractor reports them: the line's
 		// centre sits a little below the middle of its box.
-		mb.TextCenter = [2]float64{r.X + d.text.X + d.text.W/2, r.Y + d.text.Y + d.text.H/2 + 0.07*pg.fontSizeOf(decls)}
+		mb.TextCenter = [2]float64{r.X + d.text.X + float64(d.text.W/2), r.Y + d.text.Y + float64(d.text.H/2) + float64(0.07*pg.fontSizeOf(decls))}
 	}
 	pb.MarginBoxes = append(pb.MarginBoxes, mb)
 }

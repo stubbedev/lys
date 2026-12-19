@@ -29,7 +29,7 @@ func (r *renderer) drawColorGlyph(rd *onerender.RunData, layers []onerender.Colo
 		}
 		var b oneimage.PathBuilder
 		pt := func(q onefont.Point) (float64, float64) {
-			return px + (float64(q.X)+slant*float64(q.Y))*s, py - float64(q.Y)*s
+			return px + float64((float64(q.X)+float64(slant*float64(q.Y)))*s), py - float64(float64(q.Y)*s)
 		}
 		for _, sg := range o.segs {
 			p := sg.Pts

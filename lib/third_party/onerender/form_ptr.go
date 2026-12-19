@@ -294,7 +294,7 @@ func (p *Page) offsetAtPoint(id NodeID, c *ctl, x, y float64) int {
 	// beside the text: before it or after it
 	r, ok := p.BoundingClientRect(id)
 	if ok && c.value != "" {
-		if x > r.X+r.W/2 || c.kind == ckTextarea && y > r.Y+r.H/2 {
+		if x > r.X+float64(r.W/2) || c.kind == ckTextarea && y > r.Y+float64(r.H/2) {
 			return utf16Len(c.value)
 		}
 	}
@@ -357,11 +357,11 @@ func (p *Page) rangeFromPointer(id NodeID, x float64, input bool) {
 	}
 	min, max, _, _ := rangeBounds(p.tree, id)
 	th := 16.0
-	frac := clamp((x-r.X-th/2)/math.Max(r.W-th, 1), 0, 1)
+	frac := clamp((x-r.X-float64(th/2))/math.Max(r.W-th, 1), 0, 1)
 	if p.styleDirRTL(id) {
 		frac = 1 - frac
 	}
-	v := min + frac*(max-min)
+	v := min + float64(frac*(max-min))
 	p.setRangeValue(id, c, sanitizeRange(p.tree, id, formatFloat(v), true), true)
 }
 
@@ -500,7 +500,7 @@ func (p *Page) popupGeometry(sel NodeID) (Rect, []int, bool) {
 	rowH := line + 4
 	vw, vh := p.Viewport()
 	n := len(opts)
-	full := float64(n)*rowH + 2
+	full := float64(float64(n)*rowH) + 2
 	below := vh - (r.Y + r.H)
 	above := r.Y
 	h := full
@@ -515,7 +515,7 @@ func (p *Page) popupGeometry(sel NodeID) (Rect, []int, bool) {
 	if rows > n {
 		rows = n
 	}
-	h = float64(rows)*rowH + 2
+	h = float64(float64(rows)*rowH) + 2
 	if y+h > vh && y > 0 {
 		y = math.Max(0, vh-h)
 	}

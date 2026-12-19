@@ -231,7 +231,7 @@ type colGeom struct {
 
 // floor64 and round64 snap to 1/64 px, the unit browsers lay out in.
 func floor64(v float64) float64 { return math.Floor(v*64) / 64 }
-func round64(v float64) float64 { return math.Round(v*64) / 64 }
+func round64(v float64) float64 { return float64(math.Round(v*64) / 64) }
 
 // multicolGeometry resolves the used values of column-count, column-width and
 // column-gap against a container content width W (CSS Multi-column 1
@@ -258,7 +258,7 @@ func multicolGeometry(st *Style, W float64) colGeom {
 	if n > maxColumns {
 		n = maxColumns
 	}
-	w := math.Max(0, (W-float64(n-1)*gap)/float64(n))
+	w := math.Max(0, (W-float64(float64(n-1)*gap))/float64(n))
 	g := colGeom{n: n, gap: gap, stride: w + gap}
 	g.w = floor64(w)
 	return g
@@ -478,7 +478,7 @@ func (c *layoutCtx) layoutMulticolPass(b *Box, boxFrag *Fragment, e *edgeSet, co
 				// With rows of a set height a spanner that does not fit in what
 				// is left of the row its content ended in moves to the start of
 				// the next row (CSS Multi-column 2 section 4).
-				slot := math.Floor(in.y/period+1e-9) * period
+				slot := float64(math.Floor(in.y/period+1e-9) * period)
 				if in.y-slot > fragEps && out.botY > slot+st.ColumnHeight+fragEps || in.y >= slot+st.ColumnHeight-fragEps {
 					for i, n := range before {
 						if i < len(c.pend) && len(c.pend[i]) > n {

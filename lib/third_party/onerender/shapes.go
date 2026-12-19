@@ -10,6 +10,8 @@ import (
 
 	"recursiveai.org/go/oneimage"
 	"recursiveai.org/go/oneimage/svg"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // CSS Shapes 1: shape-outside gives a float a float area other than its
@@ -170,18 +172,18 @@ func (s *floatShape) dilated(sg shSeg, ya, yb float64, add func(a, b float64)) {
 		}
 		// the half-open band: a disc that only touches it adds nothing
 		if dy < m {
-			d := math.Sqrt(m*m - dy*dy)
+			d := math.Sqrt(float64(m*m) - float64(dy*dy))
 			add(cx-d, cx+d)
 		}
 	}
 	disc(sg.x0, sg.y0)
 	disc(sg.x1, sg.y1)
 	dx, dy := sg.x1-sg.x0, sg.y1-sg.y0
-	l := math.Hypot(dx, dy)
+	l := gomath.Hypot(dx, dy)
 	if l == 0 {
 		return
 	}
-	nx, ny := -dy/l*m, dx/l*m
+	nx, ny := float64(-dy/l*m), float64(dx/l*m)
 	p := [4]shapePt{{sg.x0 + nx, sg.y0 + ny}, {sg.x1 + nx, sg.y1 + ny}, {sg.x1 - nx, sg.y1 - ny}, {sg.x0 - nx, sg.y0 - ny}}
 	for i := 0; i < 4; i++ {
 		j := (i + 1) & 3
@@ -211,7 +213,7 @@ func (s *floatShape) rowExtent(ya, yb float64, add func(a, b float64)) {
 		if !r.ok {
 			continue
 		}
-		t := s.rowTop + float64(i)*s.rowH
+		t := s.rowTop + float64(float64(i)*s.rowH)
 		b := t + s.rowH
 		// distance from the row to the band; the half-open ends of a band that
 		// only touches a row do not count when there is no margin
@@ -236,7 +238,7 @@ func (s *floatShape) rowExtent(ya, yb float64, add func(a, b float64)) {
 		if dy >= m {
 			continue
 		}
-		d := math.Sqrt(m*m - dy*dy)
+		d := math.Sqrt(float64(m*m) - float64(dy*dy))
 		add(r.l-d, r.r+d)
 	}
 }
@@ -266,7 +268,7 @@ func (s *floatShape) retryYs(y, h float64, out []float64) []float64 {
 	}
 	if s.rows != nil {
 		for i := 0; i <= len(s.rows) && len(out) < 4*maxShapeRetries*8; i++ {
-			v := s.rowTop + float64(i)*s.rowH
+			v := s.rowTop + float64(float64(i)*s.rowH)
 			add(v)
 			add(v - h)
 			if m > 0 {
@@ -444,7 +446,7 @@ func marginRadius(r, m float64) float64 {
 	if ratio >= 1 {
 		return r + m
 	}
-	return r + m*(1+math.Pow(ratio-1, 3))
+	return r + float64(m*(1+gomath.Pow(ratio-1, 3)))
 }
 
 // buildFloatShape returns the float area of a float whose margin box is
@@ -598,7 +600,7 @@ func (c *layoutCtx) imageShape(s *floatShape, val string, content Rect, thr floa
 		// kept as outlines of one rectangle per row, mapped into the frame.
 		for j := 0; j < nr; j++ {
 			if x0, x1, ok := rect(j); ok {
-				y0, y1 := rowTop+float64(j)*rowH, rowTop+float64(j+1)*rowH
+				y0, y1 := rowTop+float64(float64(j)*rowH), rowTop+float64(float64(j+1)*rowH)
 				q := [4]shapePt{to(x0, y0), to(x1, y0), to(x1, y1), to(x0, y1)}
 				for i := 0; i < 4; i++ {
 					s.segs = append(s.segs, shSeg{q[i].x, q[i].y, q[(i+1)&3].x, q[(i+1)&3].y})
@@ -762,7 +764,7 @@ func (f *bfcState) lineRetry(cbL, cbR, y, h, need float64) float64 {
 			// The first fitting position lies between prev and c.
 			lo, hi := prev, c
 			for it := 0; it < 40 && hi-lo > 1e-7; it++ {
-				mid := (lo + hi) / 2
+				mid := float64((lo + hi) / 2)
 				if fits(mid) {
 					hi = mid
 				} else {
@@ -802,7 +804,7 @@ func gradientAlphaRows(g *GradientSpec, w, h, thr float64) *shapeImgRows {
 		return nil
 	}
 	dx, dy := gd.To[0]-gd.From[0], gd.To[1]-gd.From[1]
-	ll := dx*dx + dy*dy
+	ll := float64(dx*dx) + float64(dy*dy)
 	out := &shapeImgRows{w: pw, h: ph, l: make([]int32, ph), r: make([]int32, ph)}
 	alphaAt := func(t float64) float64 {
 		if gd.Repeating {
@@ -821,7 +823,7 @@ func gradientAlphaRows(g *GradientSpec, w, h, thr float64) *shapeImgRows {
 					return float64(b.Color.A)
 				}
 				f := (t - a.Offset) / (b.Offset - a.Offset)
-				return float64(a.Color.A) + (float64(b.Color.A)-float64(a.Color.A))*f
+				return float64(a.Color.A) + float64((float64(b.Color.A)-float64(a.Color.A))*f)
 			}
 		}
 		return float64(stops[len(stops)-1].Color.A)
@@ -833,7 +835,7 @@ func gradientAlphaRows(g *GradientSpec, w, h, thr float64) *shapeImgRows {
 			x := (float64(i) + 0.5) * w / float64(pw)
 			t := 0.0
 			if ll > 0 {
-				t = ((x-gd.From[0])*dx + (y-gd.From[1])*dy) / ll
+				t = (float64((x-gd.From[0])*dx) + float64((y-gd.From[1])*dy)) / ll
 			}
 			if alphaAt(t) > thr {
 				if r == 0 {

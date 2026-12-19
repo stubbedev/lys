@@ -118,7 +118,7 @@ func (p *Page) snapPositions(id NodeID, f *Fragment, t snapType) (xs, ys []float
 					case "end":
 						xs = append(xs, ox+rt-(port.X+port.W-pr))
 					default:
-						xs = append(xs, ox+(l+rt)/2-(port.X+pl+(port.W-pl-pr)/2))
+						xs = append(xs, ox+float64((l+rt)/2)-(port.X+pl+float64((port.W-pl-pr)/2)))
 					}
 				}
 				if t.y && al.y != "" {
@@ -129,7 +129,7 @@ func (p *Page) snapPositions(id NodeID, f *Fragment, t snapType) (xs, ys []float
 					case "end":
 						ys = append(ys, oy+bt-(port.Y+port.H-pb))
 					default:
-						ys = append(ys, oy+(tp+bt)/2-(port.Y+pt+(port.H-pt-pb)/2))
+						ys = append(ys, oy+float64((tp+bt)/2)-(port.Y+pt+float64((port.H-pt-pb)/2)))
 					}
 				}
 			}

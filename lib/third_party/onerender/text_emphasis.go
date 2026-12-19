@@ -273,7 +273,7 @@ func (c *layoutCtx) emphasisReach(st *Style, m fontMetrics, under bool) float64 
 		}
 		return math.Max(0, ho)
 	}
-	overlap := math.Max(1, math.Round(m.ascent-0.8*st.FontSize))
+	overlap := math.Max(1, math.Round(m.ascent-float64(0.8*st.FontSize)))
 	if c.frame.flow() == flowVLR && m.ascent+m.descent <= st.FontSize+0.01 {
 		// Marks on the left of vertical-lr text reach into no part of the
 		// box of a font whose content area is no taller than its em (observed in
@@ -281,7 +281,7 @@ func (c *layoutCtx) emphasisReach(st *Style, m fontMetrics, under bool) float64 
 		overlap = 0
 	}
 	free := 0.0
-	if d := ho - st.FontSize/2; d > 1 {
+	if d := ho - float64(st.FontSize/2); d > 1 {
 		free = d + 2
 	}
 	return math.Max(0, ho-overlap-free)
@@ -343,7 +343,7 @@ func (q *painter) paintEmphasis(op *paintOp, base float64, met fontMetrics, text
 	// annotations would be, outside the inline box with its half-leading, and
 	// reaching into it as far as an annotation does.
 	lead, trail := leadingAD(met, lineHeightOf(st, met))
-	overlap := math.Max(1, math.Round(met.ascent-0.8*st.FontSize))
+	overlap := math.Max(1, math.Round(met.ascent-float64(0.8*st.FontSize)))
 	baseline := base - lead + overlap - mm.descent
 	underOverlap := 0.0
 	if met.ascent+met.descent > st.FontSize+0.01 {
@@ -403,14 +403,14 @@ func (q *painter) paintEmphasis(op *paintOp, base float64, met fontMetrics, text
 				mx += mr.Advances[k]
 				cl[k] = int32(mr.Clusters[k])
 			}
-			ox := pen + at + w/2 - markW/2
+			ox := pen + at + float64(w/2) - float64(markW/2)
 			turned := false
 			if vertical {
 				// Marks in a vertical line stand upright whatever
 				// text-orientation says (CSS Text Decoration 3 section
 				// 3.2): the line is turned, so each mark is turned back
 				// about the middle of its em box.
-				turned = l.PushTransform(q.uid(node, partTextTurn, 1<<24+n), uprightMatrix(ox+markW/2, baseline-(mm.ascent-mm.descent)/2)) == nil
+				turned = l.PushTransform(q.uid(node, partTextTurn, 1<<24+n), uprightMatrix(ox+float64(markW/2), baseline-float64((mm.ascent-mm.descent)/2))) == nil
 			}
 			l.DrawGlyphRun(q.uid(node, partEmphasis, n), GlyphRunSpec{
 				Face: q.p.runFace(mr.Face, &ms), Size: mr.Face.drawSize(mr.Size), Origin: [2]float64{ox, baseline}, Color: col,

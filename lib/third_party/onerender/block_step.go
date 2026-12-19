@@ -105,7 +105,7 @@ func roundStep(outer float64, bs BlockStep) float64 {
 			n = 1
 		}
 	}
-	return n * bs.Size
+	return float64(n * bs.Size)
 }
 
 // applyBlockStep makes a stepped block span a whole number of steps. The

@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // A cssDim says what a math value measures: a plain number, an angle (kept in
@@ -375,11 +377,11 @@ func (e *mathEval) call(name string, depth int) (mathVal, bool) {
 		}
 		switch name {
 		case "sin":
-			r = math.Sin(r)
+			r = gomath.Sin(r)
 		case "cos":
-			r = math.Cos(r)
+			r = gomath.Cos(r)
 		default:
-			r = math.Tan(r)
+			r = gomath.Tan(r)
 		}
 		return mathVal{r, dimNumber}, true
 	case "asin", "acos", "atan":
@@ -389,45 +391,45 @@ func (e *mathEval) call(name string, depth int) (mathVal, bool) {
 		}
 		switch name {
 		case "asin":
-			x = math.Asin(x)
+			x = gomath.Asin(x)
 		case "acos":
-			x = math.Acos(x)
+			x = gomath.Acos(x)
 		default:
-			x = math.Atan(x)
+			x = gomath.Atan(x)
 		}
 		return mathVal{x * 180 / math.Pi, dimAngle}, true
 	case "atan2":
 		if len(a) != 2 || !same() {
 			return mathVal{}, false
 		}
-		return mathVal{math.Atan2(a[0].v, a[1].v) * 180 / math.Pi, dimAngle}, true
+		return mathVal{gomath.Atan2(a[0].v, a[1].v) * 180 / math.Pi, dimAngle}, true
 	case "pow":
 		x, ok1 := num(a[0])
 		if len(a) != 2 {
 			return mathVal{}, false
 		}
 		y, ok2 := num(a[1])
-		return mathVal{math.Pow(x, y), dimNumber}, ok1 && ok2
+		return mathVal{gomath.Pow(x, y), dimNumber}, ok1 && ok2
 	case "sqrt":
 		x, ok := num(a[0])
 		return mathVal{math.Sqrt(x), dimNumber}, ok && len(a) == 1
 	case "exp":
 		x, ok := num(a[0])
-		return mathVal{math.Exp(x), dimNumber}, ok && len(a) == 1
+		return mathVal{gomath.Exp(x), dimNumber}, ok && len(a) == 1
 	case "log":
 		x, ok := num(a[0])
 		if len(a) == 2 {
 			b, ok2 := num(a[1])
-			return mathVal{math.Log(x) / math.Log(b), dimNumber}, ok && ok2
+			return mathVal{gomath.Log(x) / gomath.Log(b), dimNumber}, ok && ok2
 		}
-		return mathVal{math.Log(x), dimNumber}, ok && len(a) == 1
+		return mathVal{gomath.Log(x), dimNumber}, ok && len(a) == 1
 	case "hypot":
 		if !same() {
 			return mathVal{}, false
 		}
 		s := 0.0
 		for _, x := range a {
-			s += x.v * x.v
+			s += float64(x.v * x.v)
 		}
 		return mathVal{math.Sqrt(s), a[0].dim}, true
 	}

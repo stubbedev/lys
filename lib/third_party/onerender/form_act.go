@@ -421,7 +421,7 @@ func (p *Page) caretAt(id NodeID, c *ctl, off int) caretPos {
 		line, _, _ := p.lineBox(st)
 		y := r.Y + pt
 		if f != nil && c.kind == ckText {
-			y += (f.contH - line) / 2
+			y += float64((f.contH - line) / 2)
 		}
 		return caretPos{r.X + pl, y, line, true}
 	}
@@ -493,14 +493,14 @@ func (p *Page) verticalMove(id NodeID, c *ctl, down bool) int {
 	if !pos.ok {
 		return c.selF
 	}
-	targetY := pos.y - pos.h/2
+	targetY := pos.y - float64(pos.h/2)
 	if down {
-		targetY = pos.y + pos.h*1.5
+		targetY = pos.y + float64(pos.h*1.5)
 	}
 	best, bestD := c.selF, math.Inf(1)
 	for o := 0; o <= n; o++ {
 		q := p.caretAt(id, c, o)
-		if math.Abs(q.y-(targetY-pos.h/2)) > pos.h/2 {
+		if math.Abs(q.y-(targetY-float64(pos.h/2))) > pos.h/2 {
 			continue
 		}
 		if d := math.Abs(q.x - pos.x); d < bestD {

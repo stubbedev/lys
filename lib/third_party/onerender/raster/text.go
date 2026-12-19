@@ -91,7 +91,7 @@ func (r *renderer) drawRun(i int, it *onerender.Item) {
 		// A face synthesised as italic leans right about the baseline: the
 		// point at height y moves right by slant*y.
 		pt := func(q onefont.Point) (float64, float64) {
-			return px + (float64(q.X)+slant*float64(q.Y))*s, py - float64(q.Y)*s
+			return px + float64((float64(q.X)+float64(slant*float64(q.Y)))*s), py - float64(float64(q.Y)*s)
 		}
 		for _, sg := range o.segs {
 			p := sg.Pts
@@ -167,7 +167,7 @@ func embolden(p oneimage.Path, size float64) oneimage.Path {
 // a font size.
 func boldGrowth(size float64) float64 {
 	t := math.Min(1, math.Max(0, (size-9)/27))
-	return size * (1.0/24 + t*(1.0/32-1.0/24))
+	return size * (1.0/24 + float64(t*(1.0/32-1.0/24)))
 }
 
 // controlGlyph reports whether glyph gi of a run stands for a control
@@ -191,8 +191,8 @@ func controlGlyph(text string, cls []int32, gi int) bool {
 // an em high, standing on the baseline at (x, y); the inner edge runs the
 // other way round so that a non-zero fill leaves it hollow.
 func hollowBox(b *oneimage.PathBuilder, x, y, size float64) {
-	x0, x1, top := x+0.06*size, x+0.44*size, y-0.7*size
-	t := 0.05 * size
+	x0, x1, top := x+float64(0.06*size), x+float64(0.44*size), y-float64(0.7*size)
+	t := float64(0.05 * size)
 	b.MoveTo(x0, y)
 	b.LineTo(x0, top)
 	b.LineTo(x1, top)

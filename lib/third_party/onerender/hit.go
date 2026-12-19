@@ -16,21 +16,21 @@ var identityAffine = affine{1, 0, 0, 1, 0, 0}
 
 func (m affine) mul(n affine) affine { // m * n: apply n first, then m
 	return affine{
-		m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1],
-		m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3],
-		m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5],
+		float64(m[0]*n[0]) + float64(m[2]*n[1]), float64(m[1]*n[0]) + float64(m[3]*n[1]),
+		float64(m[0]*n[2]) + float64(m[2]*n[3]), float64(m[1]*n[2]) + float64(m[3]*n[3]),
+		float64(m[0]*n[4]) + float64(m[2]*n[5]) + m[4], float64(m[1]*n[4]) + float64(m[3]*n[5]) + m[5],
 	}
 }
 
 func (m affine) invert() (affine, bool) {
-	det := m[0]*m[3] - m[1]*m[2]
+	det := float64(m[0]*m[3]) - float64(m[1]*m[2])
 	if det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
 		return affine{}, false
 	}
 	id := 1 / det
 	return affine{
 		m[3] * id, -m[1] * id, -m[2] * id, m[0] * id,
-		(m[2]*m[5] - m[3]*m[4]) * id, (m[1]*m[4] - m[0]*m[5]) * id,
+		(float64(m[2]*m[5]) - float64(m[3]*m[4])) * id, (float64(m[1]*m[4]) - float64(m[0]*m[5])) * id,
 	}, true
 }
 
@@ -50,7 +50,7 @@ func (m affine) bounds(r Rect) Rect {
 }
 
 func (m affine) apply(x, y float64) (float64, float64) {
-	return m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]
+	return float64(m[0]*x) + float64(m[2]*y) + m[4], float64(m[1]*x) + float64(m[3]*y) + m[5]
 }
 
 type hitClip struct {
@@ -202,7 +202,7 @@ func inRoundedRect(r Rect, rad [4][2]float64, x, y float64) bool {
 	for _, c := range cs {
 		if c.in && c.rx > 0 && c.ry > 0 {
 			dx, dy := (x-c.cx)/c.rx, (y-c.cy)/c.ry
-			if dx*dx+dy*dy > 1 {
+			if float64(dx*dx)+float64(dy*dy) > 1 {
 				return false
 			}
 		}
@@ -1135,7 +1135,7 @@ func inShape(figs [][]shapePt, evenOdd bool, x, y float64) bool {
 				continue
 			}
 			t := (y - a.y) / (b.y - a.y)
-			if a.x+t*(b.x-a.x) > x {
+			if a.x+float64(t*(b.x-a.x)) > x {
 				if b.y > a.y {
 					wind++
 				} else {

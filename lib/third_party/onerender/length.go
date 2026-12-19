@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // LengthKind says what a [Length] holds.
@@ -534,11 +536,11 @@ func foldMathFunc(name string, args []*calcNode) (*calcNode, bool) {
 		}
 		switch name {
 		case "sin":
-			v = math.Sin(vals[0])
+			v = gomath.Sin(vals[0])
 		case "cos":
-			v = math.Cos(vals[0])
+			v = gomath.Cos(vals[0])
 		default:
-			v = math.Tan(vals[0])
+			v = gomath.Tan(vals[0])
 		}
 	case "sqrt":
 		if len(vals) != 1 || vals[0] < 0 {
@@ -549,11 +551,11 @@ func foldMathFunc(name string, args []*calcNode) (*calcNode, bool) {
 		if len(vals) != 2 {
 			return nil, false
 		}
-		v = math.Pow(vals[0], vals[1])
+		v = gomath.Pow(vals[0], vals[1])
 	case "hypot":
 		num = args[0].isNumber()
 		for _, x := range vals {
-			v = math.Hypot(v, x)
+			v = gomath.Hypot(v, x)
 		}
 	case "abs":
 		if len(vals) != 1 {

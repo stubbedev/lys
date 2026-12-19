@@ -50,16 +50,16 @@ func (s *inkSink) QuadTo(cx, cy, x, y float32) {
 	for i := 1; i <= n; i++ {
 		t := float32(i) / n
 		u := 1 - t
-		s.add(u*u*p.X+2*u*t*cx+t*t*x, u*u*p.Y+2*u*t*cy+t*t*y)
+		s.add(float32(u*u*p.X)+float32(2*u*t*cx)+float32(t*t*x), float32(u*u*p.Y)+float32(2*u*t*cy)+float32(t*t*y))
 	}
 }
 func (s *inkSink) CubicTo(c1x, c1y, c2x, c2y, x, y float32) {
 	p := s.cur[len(s.cur)-1]
 	const n = 8
 	for i := 1; i <= n; i++ {
-		t := float32(i) / n
+		t := float32(float32(i) / n)
 		u := 1 - t
-		s.add(u*u*u*p.X+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x, u*u*u*p.Y+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*y)
+		s.add(float32(u*u*u*p.X)+float32(3*u*u*t*c1x)+float32(3*u*t*t*c2x)+float32(t*t*t*x), float32(u*u*u*p.Y)+float32(3*u*u*t*c1y)+float32(3*u*t*t*c2y)+float32(t*t*t*y))
 	}
 }
 
@@ -151,7 +151,7 @@ func (q *painter) inkSpans(f *Fragment, base, top, bottom, pad float64) [][2]flo
 					lo, hi = min(lo, ax, bx), max(hi, ax, bx)
 				}
 				if lo <= hi {
-					spans = append(spans, [2]float64{gx + float64(lo)*k - pad, gx + float64(hi)*k + pad})
+					spans = append(spans, [2]float64{gx + float64(float64(lo)*k) - pad, gx + float64(float64(hi)*k) + pad})
 				}
 			}
 		}
@@ -185,13 +185,13 @@ func (q *painter) uprightInkSpans(spans [][2]float64, f *Fragment, r *GlyphRun, 
 		mst = f.textSt
 	}
 	met := q.p.fonts.resolve(mst).metrics(mst.FontSize)
-	h := (met.ascent - met.descent) / 2 // the cell's centre above the baseline
+	h := float64((met.ascent - met.descent) / 2) // the cell's centre above the baseline
 	cy := base - h
 	k := r.Face.scale(r.Size)
 	pen := x0
 	for i, gid := range r.Glyphs {
 		cell := r.Advances[i] - st.LetterSpacing
-		cx := pen + cell/2
+		cx := pen + float64(cell/2)
 		pen += r.Advances[i]
 		if len(spans) >= maxInkSpans || k <= 0 {
 			continue
@@ -204,7 +204,7 @@ func (q *painter) uprightInkSpans(spans [][2]float64, f *Fragment, r *GlyphRun, 
 		}
 		g := q.inkOf(r.Face, gid)
 		// the band across the outline's x, in font units
-		xlo, xhi := float32((w/2+cy-bottom)/k), float32((w/2+cy-top)/k)
+		xlo, xhi := float32((float64(w/2)+cy-bottom)/k), float32((float64(w/2)+cy-top)/k)
 		for _, c := range g.contours {
 			lo, hi := float32(math.MaxFloat32), float32(-math.MaxFloat32)
 			prev := c[len(c)-1]
@@ -230,7 +230,7 @@ func (q *painter) uprightInkSpans(spans [][2]float64, f *Fragment, r *GlyphRun, 
 			}
 			if lo <= hi {
 				// the glyph's y runs against the line: up is toward its start
-				spans = append(spans, [2]float64{cx + h - float64(hi)*k - pad, cx + h - float64(lo)*k + pad})
+				spans = append(spans, [2]float64{cx + h - float64(float64(hi)*k) - pad, cx + h - float64(float64(lo)*k) + pad})
 			}
 		}
 	}

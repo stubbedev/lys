@@ -223,7 +223,7 @@ func rangeBounds(t *Tree, id NodeID) (min, max, step float64, any bool) {
 // below the maximum.
 func sanitizeRange(t *Tree, id NodeID, raw string, have bool) string {
 	min, max, step, any := rangeBounds(t, id)
-	v := min + (max-min)/2
+	v := min + float64((max-min)/2)
 	if have {
 		if f, ok := parseValidFloat(raw); ok {
 			v = f
@@ -237,9 +237,9 @@ func sanitizeRange(t *Tree, id NodeID, raw string, have bool) string {
 	}
 	if !any && step > 0 {
 		k := math.Floor((v-min)/step + 0.5)
-		r := min + k*step
+		r := min + float64(k*step)
 		if r > max {
-			r = min + math.Floor((max-min)/step)*step
+			r = min + float64(math.Floor((max-min)/step)*step)
 		}
 		if r < min {
 			r = min

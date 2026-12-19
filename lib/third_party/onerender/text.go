@@ -1300,7 +1300,7 @@ func lineHeightOf(st *Style, m fontMetrics) float64 {
 	// cascade serializes a unitless line-height to six digits, so a product
 	// that is a whole number of 64ths in exact arithmetic may land a hair
 	// below it; the small allowance puts it back.
-	return math.Floor(st.LineHeight*64+0.02) / 64
+	return math.Floor(float64(st.LineHeight*64)+0.02) / 64
 }
 
 // textFlags packs the state recorded before a text item (see textSourceMap).

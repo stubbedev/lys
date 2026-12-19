@@ -4,6 +4,8 @@ import (
 	"math"
 
 	"recursiveai.org/go/onehtml"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // Native control faces. Browsers paint form controls themselves rather than
@@ -171,7 +173,7 @@ func (c *faceCtx) fieldColors() (face, edge Color) {
 }
 
 func isLight(c Color) bool {
-	return 0.299*c.R+0.587*c.G+0.114*c.B > 0.75
+	return float32(0.299*c.R)+float32(0.587*c.G)+float32(0.114*c.B) > 0.75
 }
 
 // faceCtx is what the face painters share.
@@ -247,11 +249,11 @@ func (c *faceCtx) stroke(pts [][2]float64, w float64, col Color) {
 	for i := 0; i+1 < len(pts); i++ {
 		x0, y0, x1, y1 := pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1]
 		dx, dy := x1-x0, y1-y0
-		d := math.Hypot(dx, dy)
+		d := gomath.Hypot(dx, dy)
 		if d == 0 {
 			continue
 		}
-		nx, ny := -dy/d*w/2, dx/d*w/2
+		nx, ny := float64(-dy/d*w/2), float64(dx/d*w/2)
 		b.MoveTo(x0+nx, y0+ny)
 		b.LineTo(x1+nx, y1+ny)
 		b.LineTo(x1-nx, y1-ny)
@@ -406,7 +408,7 @@ func (q *painter) paintNativeAfter(f *Fragment, g *boxGeom, st *Style) {
 		}
 		fc.turnedFace(bb, func(bb Rect) {
 			r := bb.X + bb.W
-			cy := bb.Y + bb.H/2
+			cy := bb.Y + float64(bb.H/2)
 			fc.stroke([][2]float64{{r - 12.68, cy - 2.82}, {r - 9, cy + 1.6}, {r - 5, cy - 3.2}}, 2, col)
 		})
 	case ckTextarea:
@@ -425,7 +427,7 @@ func (q *painter) paintNativeAfter(f *Fragment, g *boxGeom, st *Style) {
 
 func (c *faceCtx) checkbox(ctl *ctl, bb Rect) {
 	size := math.Min(bb.W, bb.H)
-	r := Rect{bb.X + (bb.W-size)/2, bb.Y + (bb.H-size)/2, size, size}
+	r := Rect{bb.X + float64((bb.W-size)/2), bb.Y + float64((bb.H-size)/2), size, size}
 	k := size / 13
 	on := ctl.checked || ctl.indet
 	accent := accentOf(c.st, c.dark)
@@ -459,16 +461,16 @@ func (c *faceCtx) checkbox(ctl *ctl, bb Rect) {
 		mark = darkField
 	}
 	if ctl.indet {
-		c.rrect(Rect{r.X + 3*k, r.Y + 5.5*k, 7 * k, 2 * k}, 0, mark)
+		c.rrect(Rect{r.X + float64(3*k), r.Y + float64(5.5*k), 7 * k, 2 * k}, 0, mark)
 		return
 	}
-	pt := func(x, y float64) [2]float64 { return [2]float64{r.X + x*k, r.Y + y*k} }
+	pt := func(x, y float64) [2]float64 { return [2]float64{r.X + float64(x*k), r.Y + float64(y*k)} }
 	c.stroke([][2]float64{pt(3.2, 6.4), pt(5.5, 8.7), pt(9.7, 2.8)}, 1.9*k, mark)
 }
 
 func (c *faceCtx) radio(ctl *ctl, bb Rect) {
 	size := math.Min(bb.W, bb.H)
-	r := Rect{bb.X + (bb.W-size)/2, bb.Y + (bb.H-size)/2, size, size}
+	r := Rect{bb.X + float64((bb.W-size)/2), bb.Y + float64((bb.H-size)/2), size, size}
 	k := size / 13
 	face, edge := rgb8(255, 255, 255), rgb8(118, 118, 118)
 	dot := accentOf(c.st, c.dark)
@@ -482,12 +484,12 @@ func (c *faceCtx) radio(ctl *ctl, bb Rect) {
 	if ctl.checked {
 		edge = dot
 	}
-	in := func(d float64) Rect { return Rect{r.X + d, r.Y + d, r.W - 2*d, r.H - 2*d} }
+	in := func(d float64) Rect { return Rect{r.X + d, r.Y + d, r.W - float64(2*d), r.H - float64(2*d)} }
 	c.rrect(r, size/2, edge)
-	c.rrect(in(k), size/2-k, face)
+	c.rrect(in(k), float64(size/2)-k, face)
 	if ctl.checked {
-		c.rrect(in(3*k), size/2-3*k, face)
-		c.rrect(in((13-7)/2*k), 3.5*k, dot)
+		c.rrect(in(float64(3*k)), float64(size/2)-float64(3*k), face)
+		c.rrect(in(float64((13-7)/2*k)), 3.5*k, dot)
 	}
 }
 
@@ -520,7 +522,7 @@ func (c *faceCtx) rangeFace(bb Rect) {
 	if c.off {
 		fill, track, edge = rgb8(203, 203, 203), rgb8(250, 250, 250), rgb8(210, 210, 210)
 	}
-	cy := bb.Y + bb.H/2
+	cy := bb.Y + float64(bb.H/2)
 	tr := Rect{bb.X + 1, cy - 4, bb.W - 2, 8}
 	c.rrect(tr, 4, edge)
 	c.rrect(Rect{tr.X + 1, tr.Y + 1, tr.W - 2, tr.H - 2}, 3, track)
@@ -528,7 +530,7 @@ func (c *faceCtx) rangeFace(bb Rect) {
 	if !ok {
 		th = Rect{bb.X, cy - 8, 16, 16}
 	}
-	cx := th.X + th.W/2
+	cx := th.X + float64(th.W/2)
 	rtl := c.st.Direction == DirectionRTL
 	// the part of the track up to the thumb takes the accent colour
 	var fr Rect
@@ -547,7 +549,7 @@ func (c *faceCtx) rangeFace(bb Rect) {
 		}
 	}
 	d := th.W
-	c.rrect(Rect{cx - d/2, cy - d/2, d, d}, d/2, fill)
+	c.rrect(Rect{cx - float64(d/2), cy - float64(d/2), d, d}, d/2, fill)
 }
 
 // rangeThumb paints only the thumb of a slider, in the frame of the control.
@@ -567,7 +569,7 @@ func (c *faceCtx) plainProgress(bb Rect) {
 	if frac <= 0 {
 		return
 	}
-	w := bb.W * frac
+	w := float64(bb.W * frac)
 	x := bb.X
 	if c.st.Direction == DirectionRTL {
 		x = bb.X + bb.W - w
@@ -578,7 +580,7 @@ func (c *faceCtx) plainProgress(bb Rect) {
 func (c *faceCtx) progress(bb Rect) {
 	frac := progressFraction(c.q.p.tree, c.node)
 	h := bb.H
-	rad := h / 2
+	rad := float64(h / 2)
 	c.rrect(bb, rad, rgb8(178, 178, 178))
 	c.rrect(Rect{bb.X + 1, bb.Y + 1, bb.W - 2, bb.H - 2}, math.Max(0, rad-1), rgb8(239, 239, 239))
 	q := c.q
@@ -586,10 +588,10 @@ func (c *faceCtx) progress(bb Rect) {
 	x := bb.X
 	if frac < 0 {
 		// indeterminate: a chunk from 0.24 to 0.44 of the width
-		x = bb.X + 0.24*bb.W
+		x = bb.X + float64(0.24*bb.W)
 		w = 0.2 * bb.W
 	} else {
-		w = bb.W * frac
+		w = float64(bb.W * frac)
 		if c.st.Direction == DirectionRTL {
 			x = bb.X + bb.W - w
 		}
@@ -670,7 +672,7 @@ func (q *painter) paintPopup() {
 			continue
 		}
 		o := opts[oi]
-		row := Rect{box.X + 1, box.Y + 1 + float64(i)*rowH, box.W - 2, rowH}
+		row := Rect{box.X + 1, box.Y + 1 + float64(float64(i)*rowH), box.W - 2, rowH}
 		col := st.Color
 		l.SetNode(o)
 		if oi == hi {
@@ -696,7 +698,7 @@ func (q *painter) paintPopup() {
 			cl[k] = int32(run.Clusters[k])
 		}
 		_, met, _ := p.lineBox(st)
-		base := row.Y + (rowH-(met.ascent+met.descent))/2 + met.ascent
+		base := row.Y + float64((rowH-(met.ascent+met.descent))/2) + met.ascent
 		pen := row.X + 4
 		l.DrawGlyphRun(q.uid(o, partPopup, 1), GlyphRunSpec{
 			Face: p.runFace(run.Face, st), Size: run.Size, Origin: [2]float64{pen, base}, Color: col,

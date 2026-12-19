@@ -497,10 +497,10 @@ func (q *painter) paintOutline(op *paintOp) {
 	// the outline smaller than twice the outline width; the ring then closes
 	// to a filled shape centred on the box.
 	if r.W < 2*w {
-		r.X, r.W = r.X+(r.W-2*w)/2, 2*w
+		r.X, r.W = r.X+float64((r.W-2*w)/2), 2*w
 	}
 	if r.H < 2*w {
-		r.Y, r.H = r.Y+(r.H-2*w)/2, 2*w
+		r.Y, r.H = r.Y+float64((r.H-2*w)/2), 2*w
 	}
 	if !(r.W > 0 && r.H > 0) {
 		return
@@ -690,7 +690,7 @@ func tileAxis(origin, avail, size float64, pos BgPos, rep Repeat) (start, sz, ga
 	case RepeatSpace:
 		if size > 0 {
 			if n := math.Floor(avail / size); n >= 2 {
-				return origin, size, (avail - n*size) / (n - 1)
+				return origin, size, (avail - float64(n*size)) / (n - 1)
 			}
 		}
 	}
@@ -862,7 +862,7 @@ func (q *painter) paintLayer(node NodeID, st *Style, g *boxGeom, ly *BgLayer, id
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				// Tile edges snap like box edges so neighbours share an edge.
-				tile := q.snapRect(x0+float64(i)*stepX, y0+float64(j)*stepY, tw, th)
+				tile := q.snapRect(x0+float64(float64(i)*stepX), y0+float64(float64(j)*stepY), tw, th)
 				vis := intersectRect(tile, clipR)
 				if !(vis.W > 0 && vis.H > 0) {
 					continue

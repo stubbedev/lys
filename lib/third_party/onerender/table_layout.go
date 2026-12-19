@@ -609,7 +609,7 @@ func (c *layoutCtx) layoutTable(b *Box, in flowIn) blockOut {
 		if len(rows) == 0 || spansCollapsed {
 			continue
 		}
-		need := cl.h - sV*float64(len(rows)-1)
+		need := cl.h - float64(sV*float64(len(rows)-1))
 		if need > sum {
 			spreadRows(rowH, rows, need-sum)
 		}
@@ -630,7 +630,7 @@ func (c *layoutCtx) layoutTable(b *Box, in flowIn) blockOut {
 			}
 		}
 		if len(rows) > 0 {
-			if need := g.box.Style.Height.Px - sV*float64(len(rows)-1); need > sum {
+			if need := g.box.Style.Height.Px - float64(sV*float64(len(rows)-1)); need > sum {
 				spreadRows(rowH, rows, need-sum)
 			}
 		}

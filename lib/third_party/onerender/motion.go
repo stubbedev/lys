@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // This file implements CSS Motion Path 1: offset-path, offset-distance,
@@ -453,7 +455,7 @@ func motionFlatten(p Path, out []mpSub) []mpSub {
 				c[3] = shapePt{p.Coords[ci+4], p.Coords[ci+5]}
 				ci += 6
 			}
-			ln := math.Hypot(c[1].x-c[0].x, c[1].y-c[0].y) + math.Hypot(c[2].x-c[1].x, c[2].y-c[1].y) + math.Hypot(c[3].x-c[2].x, c[3].y-c[2].y)
+			ln := gomath.Hypot(c[1].x-c[0].x, c[1].y-c[0].y) + gomath.Hypot(c[2].x-c[1].x, c[2].y-c[1].y) + gomath.Hypot(c[3].x-c[2].x, c[3].y-c[2].y)
 			n := int(math.Min(math.Max(math.Ceil(ln/2), 8), 400))
 			for i := 1; i <= n; i++ {
 				cur.pts = append(cur.pts, cubicPt(c, float64(i)/float64(n)))
@@ -501,7 +503,7 @@ func rotateToStart(pts []shapePt, pick func(shapePt) bool) []shapePt {
 func motionPathOf(m *motionSpec, cb *Fragment, bx, by float64, ref Rect, ins [4]float64, f *Fragment) (subs []mpSub, ray bool, rayLen float64, rayDir shapePt, ok bool) {
 	// The start position of offset-position, used by rays and by shapes that
 	// give no centre of their own.
-	startX, startY := ref.X+ref.W/2, ref.Y+ref.H/2
+	startX, startY := ref.X+float64(ref.W/2), ref.Y+float64(ref.H/2)
 	hasStart := false
 	switch m.posKind {
 	case 1:
@@ -516,12 +518,12 @@ func motionPathOf(m *motionSpec, cb *Fragment, bx, by float64, ref Rect, ins [4]
 			sx, sy = ref.X+m.rayX.Resolve(ref.W), ref.Y+m.rayY.Resolve(ref.H)
 		}
 		a := m.rayDeg * math.Pi / 180
-		dir := shapePt{math.Sin(a), -math.Cos(a)}
+		dir := shapePt{gomath.Sin(a), -gomath.Cos(a)}
 		l := rayLength(m, ref, sx, sy, dir)
 		if m.rayContain {
-			l = math.Max(l-math.Max(f.W, f.H)/2, 0)
+			l = math.Max(l-float64(math.Max(f.W, f.H)/2), 0)
 		}
-		pts := []shapePt{{sx, sy}, {sx + dir.x*l, sy + dir.y*l}}
+		pts := []shapePt{{sx, sy}, {sx + float64(dir.x*l), sy + float64(dir.y*l)}}
 		return []mpSub{{pts: pts}}, !m.rayContain, l, dir, true
 	case motionBox:
 		var pb PathBuilder
@@ -580,7 +582,7 @@ func motionPathOf(m *motionSpec, cb *Fragment, bx, by float64, ref Rect, ins [4]
 		pts := make([]shapePt, 0, n)
 		for i := 0; i < n; i++ {
 			t := 2 * math.Pi * float64(i) / n
-			pts = append(pts, shapePt{cx + rx*math.Cos(t), cy + ry*math.Sin(t)})
+			pts = append(pts, shapePt{cx + float64(rx*gomath.Cos(t)), cy + float64(ry*gomath.Sin(t))})
 		}
 		return []mpSub{{pts: pts, closed: true}}, false, 0, shapePt{}, true
 	case ClipShapePath, ClipShapeShape:
@@ -652,9 +654,9 @@ func rayLength(m *motionSpec, ref Rect, sx, sy float64, dir shapePt) float64 {
 		dx0, dx1 := math.Abs(l), math.Abs(r)
 		dy0, dy1 := math.Abs(t), math.Abs(b)
 		if m.rayKw == rayClosestCorner {
-			return math.Hypot(math.Min(dx0, dx1), math.Min(dy0, dy1))
+			return gomath.Hypot(math.Min(dx0, dx1), math.Min(dy0, dy1))
 		}
-		return math.Hypot(math.Max(dx0, dx1), math.Max(dy0, dy1))
+		return gomath.Hypot(math.Max(dx0, dx1), math.Max(dy0, dy1))
 	}
 	// sides: where the ray leaves the box; nothing when it starts outside. A
 	// start on the boundary counts as inside, so a ray that begins on the left
@@ -717,14 +719,14 @@ func motionPoint(subs []mpSub, d float64, joins bool) (p, dir shapePt) {
 	const eps = 1e-7
 	acc := 0.0
 	for i, s := range segs {
-		l := math.Hypot(s.b.x-s.a.x, s.b.y-s.a.y)
+		l := gomath.Hypot(s.b.x-s.a.x, s.b.y-s.a.y)
 		if d <= acc+l+eps || i == len(segs)-1 {
 			t := math.Min(math.Max((d-acc)/l, 0), 1)
 			p = s.a.add(s.b.sub(s.a).scale(t))
 			dir = unit(s)
 			join := func(u, v shapePt) shapePt {
 				sum := u.add(v)
-				if math.Hypot(sum.x, sum.y) < 1e-9 {
+				if gomath.Hypot(sum.x, sum.y) < 1e-9 {
 					return v
 				}
 				return sum.norm()
@@ -750,10 +752,10 @@ func polyLength(subs []mpSub) float64 {
 	total := 0.0
 	for _, s := range subs {
 		for i := 0; i+1 < len(s.pts); i++ {
-			total += math.Hypot(s.pts[i+1].x-s.pts[i].x, s.pts[i+1].y-s.pts[i].y)
+			total += gomath.Hypot(s.pts[i+1].x-s.pts[i].x, s.pts[i+1].y-s.pts[i].y)
 		}
 		if s.closed && len(s.pts) > 1 {
-			total += math.Hypot(s.pts[0].x-s.pts[len(s.pts)-1].x, s.pts[0].y-s.pts[len(s.pts)-1].y)
+			total += gomath.Hypot(s.pts[0].x-s.pts[len(s.pts)-1].x, s.pts[0].y-s.pts[len(s.pts)-1].y)
 		}
 	}
 	return total
@@ -809,13 +811,13 @@ func motionAffine(f *Fragment, m *motionSpec, rx, ry, rw, rh float64) affine {
 	}
 	ang := m.rotDeg
 	if m.rotAuto {
-		ang += math.Atan2(dir.y, dir.x) * 180 / math.Pi
+		ang += gomath.Atan2(dir.y, dir.x) * 180 / math.Pi
 		if m.rotReverse {
 			ang += 180
 		}
 	}
 	r := ang * math.Pi / 180
-	rot := affine{math.Cos(r), math.Sin(r), -math.Sin(r), math.Cos(r), 0, 0}
+	rot := affine{gomath.Cos(r), gomath.Sin(r), -gomath.Sin(r), gomath.Cos(r), 0, 0}
 	tr := func(x, y float64) affine { return affine{1, 0, 0, 1, x, y} }
 	// translate(P - A) puts the anchor on the point; the rotation turns the
 	// box about the anchor.

@@ -135,7 +135,7 @@ func (c *layoutCtx) tableColumns(m *tblModel, spacing float64) []colCons {
 		if len(idx) == 0 {
 			continue
 		}
-		inner := spacing * float64(len(idx)-1)
+		inner := float64(spacing * float64(len(idx)-1))
 		var sMin, sMax float64
 		for _, j := range idx {
 			sMin += cons[j].min
@@ -302,7 +302,7 @@ func distributeAutoWidth(cons []colCons, avail float64) []float64 {
 			t = (avail - sLo) / (sHi - sLo)
 		}
 		for i := range w {
-			w[i] = lo[i] + float64(hi[i]-lo[i])*t
+			w[i] = lo[i] + float64(float64(hi[i]-lo[i])*t)
 		}
 	}
 	switch {

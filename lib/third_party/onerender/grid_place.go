@@ -223,7 +223,7 @@ func (ax *gridAxis) expandTemplate(tpl *GridTemplate, areaCount int, av availInf
 				n = q.Count
 			}
 			for _, t := range q.Tracks {
-				fixedSum += float64(n) * repeatTrackPx(t, av.pctBasis, av.def)
+				fixedSum += float64(float64(n) * repeatTrackPx(t, av.pctBasis, av.def))
 				fixedN += n
 			}
 		}
@@ -233,7 +233,7 @@ func (ax *gridAxis) expandTemplate(tpl *GridTemplate, areaCount int, av availInf
 			// section 7.2.3.2), so zero-sized tracks do not repeat forever.
 			unit += math.Max(1, repeatTrackPx(t, av.pctBasis, av.def))
 		}
-		per := unit + float64(k)*gap
+		per := unit + float64(float64(k)*gap)
 		space := math.Inf(1)
 		useMin := false
 		switch {
@@ -249,7 +249,7 @@ func (ax *gridAxis) expandTemplate(tpl *GridTemplate, areaCount int, av availInf
 			break
 		}
 		// fixedSum + reps*unit + (fixedN + reps*k - 1)*gap <= space
-		avail := space + gap - fixedSum - float64(fixedN)*gap
+		avail := space + gap - fixedSum - float64(float64(fixedN)*gap)
 		if per <= 1e-9 {
 			reps = maxGridTracks
 			break

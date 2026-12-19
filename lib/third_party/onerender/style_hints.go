@@ -41,7 +41,7 @@ func hintDimension(s string) (v float64, isPct, ok bool) {
 	}
 	start := i
 	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		v = v*10 + float64(s[i]-'0')
+		v = float64(v*10) + float64(s[i]-'0')
 		i++
 	}
 	if i == start {
@@ -51,7 +51,7 @@ func hintDimension(s string) (v float64, isPct, ok bool) {
 		i++
 		f := 0.1
 		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			v += f * float64(s[i]-'0')
+			v += float64(f * float64(s[i]-'0'))
 			f /= 10
 			i++
 		}

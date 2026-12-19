@@ -183,7 +183,7 @@ func (q *painter) paintBaseFace(c *ctl, f *Fragment, g *boxGeom, st *Style) {
 		if !(frac > 0) {
 			return
 		}
-		w := cb.W * math.Min(frac, 1)
+		w := float64(cb.W * math.Min(frac, 1))
 		x0, x1 := cb.X, cb.X+w
 		if st.Direction == DirectionRTL {
 			x0, x1 = cb.X+cb.W-w, cb.X+cb.W

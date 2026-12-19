@@ -136,12 +136,12 @@ func (q *painter) paintTextLine(op *paintOp) {
 				// the centre of its own cell along the line, and centred in
 				// the cell whatever its horizontal advance (CSS Writing Modes
 				// 4 section 5.1).
-				cy := base + dy - (met.ascent-met.descent)/2
+				cy := base + dy - float64((met.ascent-met.descent)/2)
 				k := r.Face.scale(r.Size)
 				for i := range r.Glyphs {
 					cell := r.Advances[i]
 					cell -= st.LetterSpacing
-					cx := pen + xs[i] + cell/2
+					cx := pen + xs[i] + float64(cell/2)
 					w := cell
 					if r.Face.Face != nil {
 						if a := float64(r.Face.Face.Advance(onefont.GlyphID(r.Glyphs[i]))) * k; a > 0 {
@@ -155,9 +155,9 @@ func (q *painter) paintTextLine(op *paintOp) {
 						gy = ys[i : i+1]
 					}
 					l.DrawGlyphRun(q.uid(node, part, id), GlyphRunSpec{
-						Face: drawFace, Size: r.Face.drawSize(r.Size), Origin: [2]float64{cx - w/2, base + dy}, Color: col,
+						Face: drawFace, Size: r.Face.drawSize(r.Size), Origin: [2]float64{cx - float64(w/2), base + dy}, Color: col,
 						Glyphs: r.Glyphs[i : i+1], X: []float64{0}, Y: gy, Clusters: cl[i : i+1], Text: runText, RTL: r.RTL, Blur: blur, SynthBold: sb, SynthSlant: ss,
-						Bounds: Rect{cx - w/2, base + dy - met.ascent, w, met.ascent + met.descent},
+						Bounds: Rect{cx - float64(w/2), base + dy - met.ascent, w, met.ascent + met.descent},
 					})
 					if turnedG {
 						_ = l.PopTransform()
@@ -170,7 +170,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 			if r.upright {
 				// An upright run of a vertical line is turned back about the
 				// centre of its em box (CSS Writing Modes 4 section 5.1).
-				turned = l.PushTransform(q.uid(node, partTextTurn, 1000+seq*8+ri+shadow*2048), uprightMatrix(pen+x/2, base+dy-(met.ascent-met.descent)/2)) == nil
+				turned = l.PushTransform(q.uid(node, partTextTurn, 1000+seq*8+ri+shadow*2048), uprightMatrix(pen+float64(x/2), base+dy-float64((met.ascent-met.descent)/2))) == nil
 			}
 			squeezed := false
 			bw := x
@@ -179,7 +179,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 				// A combined cell wider than one em is drawn compressed
 				// along the line, about the start of the cell (CSS Writing
 				// Modes 4 section 9.1.3).
-				squeezed = l.PushTransform(q.uid(node, partTextTurn, 1<<20+seq*8+ri+shadow*2048), Matrix{r.tcy, 0, 0, 1, pen - pen*r.tcy, 0}) == nil
+				squeezed = l.PushTransform(q.uid(node, partTextTurn, 1<<20+seq*8+ri+shadow*2048), Matrix{r.tcy, 0, 0, 1, pen - float64(pen*r.tcy), 0}) == nil
 			}
 			l.DrawGlyphRun(q.uid(node, part, seq*8+ri+shadow*2048), GlyphRunSpec{
 				Face: drawFace, Size: r.Face.drawSize(r.Size), Origin: [2]float64{pen, base + dy}, Color: col,
@@ -525,8 +525,8 @@ func (q *painter) paintDecoLines(owner NodeID, d decoRef, op *paintOp, base floa
 		// baseline, not of the content area of the font the line is
 		// measured with: text in another font keeps the same edges.
 		em := decoFontSizeFor(op.f.Box, d.box)
-		centre := lbase - (met.ascent-met.descent)/2
-		underEdge, overEdge := centre+em/2, centre-em/2
+		centre := lbase - float64((met.ascent-met.descent)/2)
+		underEdge, overEdge := centre+float64(em/2), centre-float64(em/2)
 		if !over {
 			if s.Lines&DecoUnderline != 0 {
 				if underBelow {
@@ -554,7 +554,7 @@ func (q *painter) paintDecoLines(owner NodeID, d decoRef, op *paintOp, base floa
 			} else if s.Under {
 				// under: below the font's descent, observed in browsers to
 				// leave half the line's thickness beyond it
-				line(1, math.Floor(lbase)+met.descent+thick/2)
+				line(1, math.Floor(lbase)+met.descent+float64(thick/2))
 			} else {
 				// observed in browsers: the underline sits about size/14 below the baseline
 				line(1, math.Floor(lbase)+math.Round(decoFontSizeFor(op.f.Box, d.box)/14))
@@ -568,7 +568,7 @@ func (q *painter) paintDecoLines(owner NodeID, d decoRef, op *paintOp, base floa
 		return
 	}
 	if s.Lines&DecoLineThrough != 0 {
-		line(3, math.Floor(lbase)-op.f.Box.Style.FontSize*0.3-thick/2)
+		line(3, math.Floor(lbase)-float64(op.f.Box.Style.FontSize*0.3)-float64(thick/2))
 	}
 }
 
@@ -621,7 +621,7 @@ func (q *painter) decoLine(owner NodeID, s *DecorationSpec, kind uint8, x, top, 
 	case s.Wavy:
 		var pb PathBuilder
 		step := math.Max(thick*2, 2)
-		amp := thick * 1.75 // observed in browsers: a wavy line is about 4.5 thicknesses tall
+		amp := float64(thick * 1.75) // observed in browsers: a wavy line is about 4.5 thicknesses tall
 		// Start on the crest or trough the box's wave has reached at x, and
 		// clip to the piece so neighbouring pieces join without a seam.
 		x0 := x - math.Mod(math.Max(phase, 0), 2*step)
@@ -633,7 +633,7 @@ func (q *painter) decoLine(owner NodeID, s *DecorationSpec, kind uint8, x, top, 
 			if !up {
 				y = top + 2*amp
 			}
-			pb.QuadTo(px+step/2, y, math.Min(px+step, x+w), top+amp)
+			pb.QuadTo(px+float64(step/2), y, math.Min(px+step, x+w), top+amp)
 			up = !up
 			cnt++
 		}
@@ -682,9 +682,9 @@ func (q *painter) decoLine(owner NodeID, s *DecorationSpec, kind uint8, x, top, 
 			// last ends at its end (observed in browsers).
 			n := math.Floor((w + off) / (on + off))
 			if n >= 2 && n < 4096 {
-				gap := (w - n*on) / (n - 1)
+				gap := (w - float64(n*on)) / (n - 1)
 				for k := 0.0; k < n; k++ {
-					fill(Rect{x + k*(on+gap), top, on, thick})
+					fill(Rect{x + float64(k*(on+gap)), top, on, thick})
 				}
 				break
 			}

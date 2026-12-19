@@ -2587,7 +2587,7 @@ func (fr *Fragmenter) stretchPastPushed(h float64, n int, limit float64) float64
 		if math.IsInf(step, 1) || step <= 0 {
 			return h
 		}
-		step = math.Ceil(step*64) / 64
+		step = float64(math.Ceil(step*64) / 64)
 		if h+step > limit {
 			return h
 		}

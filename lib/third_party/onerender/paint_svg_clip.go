@@ -83,7 +83,7 @@ func (p *Page) svgClipDefs(id NodeID) (defs, ref string) {
 		}
 	} else if sh.Box != AreaContent && sh.Box != AreaPadding {
 		if sw := svgStrokeWidth(t, id, cs); sw > 0 {
-			box = Rect{box.X - sw/2, box.Y - sw/2, box.W + sw, box.H + sw}
+			box = Rect{box.X - float64(sw/2), box.Y - float64(sw/2), box.W + sw, box.H + sw}
 		}
 	}
 	var pb PathBuilder
@@ -192,7 +192,7 @@ func (q *painter) svgFilterOp(id string, box Rect) (FilterOp, bool) {
 	if !ok {
 		return FilterOp{}, false
 	}
-	reg := Rect{box.X - 0.1*box.W, box.Y - 0.1*box.H, 1.2 * box.W, 1.2 * box.H}
+	reg := Rect{box.X - float64(0.1*box.W), box.Y - float64(0.1*box.H), 1.2 * box.W, 1.2 * box.H}
 	user, _ := t.Attr(fe, "filterUnits")
 	userSpace := trimSpace(user) == "userSpaceOnUse"
 	fs := 16.0
@@ -238,7 +238,7 @@ func (q *painter) svgFilterOp(id string, box Rect) (FilterOp, bool) {
 		if userSpace {
 			r = Rect{box.X + v[0], box.Y + v[1], v[2], v[3]}
 		} else {
-			r = Rect{box.X + v[0]*box.W, box.Y + v[1]*box.H, v[2] * box.W, v[3] * box.H}
+			r = Rect{box.X + float64(v[0]*box.W), box.Y + float64(v[1]*box.H), v[2] * box.W, v[3] * box.H}
 		}
 		reg = unionRect(reg, r)
 	}

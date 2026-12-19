@@ -104,9 +104,9 @@ func reduce(t *tex, x0, y0, w, h, fx, fy int) *tex {
 				for xx := x * fx; xx < min((x+1)*fx, w); xx++ {
 					p := t.pix[((y0+yy)*t.w+x0+xx)*4:]
 					a := float64(p[3])
-					sr += float64(p[0]) * a
-					sg += float64(p[1]) * a
-					sb += float64(p[2]) * a
+					sr += float64(float64(p[0]) * a)
+					sg += float64(float64(p[1]) * a)
+					sb += float64(float64(p[2]) * a)
 					sa += a
 					n++
 				}
@@ -140,19 +140,19 @@ func (b *imageBrush) FillRow(x, y int, rgba []float32) {
 	n := len(rgba) / 4
 	for i := 0; i < n; i++ {
 		px, py := float64(x+i)+0.5, float64(y)+0.5
-		lx := px*b.inv[0] + py*b.inv[2] + b.inv[4]
-		ly := px*b.inv[1] + py*b.inv[3] + b.inv[5]
+		lx := float64(px*b.inv[0]) + float64(py*b.inv[2]) + b.inv[4]
+		ly := float64(px*b.inv[1]) + float64(py*b.inv[3]) + b.inv[5]
 		dx, dy := lx-b.dst.X, ly-b.dst.Y
 		if b.tiled {
-			dx -= math.Floor(dx/b.pw) * b.pw
-			dy -= math.Floor(dy/b.ph) * b.ph
+			dx -= float64(math.Floor(dx/b.pw) * b.pw)
+			dy -= float64(math.Floor(dy/b.ph) * b.ph)
 			if dx >= b.dst.W || dy >= b.dst.H {
 				rgba[4*i], rgba[4*i+1], rgba[4*i+2], rgba[4*i+3] = 0, 0, 0, 0
 				continue
 			}
 		}
-		u := b.sx0 + dx/b.dst.W*b.sw
-		v := b.sy0 + dy/b.dst.H*b.sh
+		u := b.sx0 + float64(dx/b.dst.W*b.sw)
+		v := b.sy0 + float64(dy/b.dst.H*b.sh)
 		r, g, bl, a := b.sample(u, v)
 		if a > 0 {
 			rgba[4*i], rgba[4*i+1], rgba[4*i+2], rgba[4*i+3] = float32(r/a), float32(g/a), float32(bl/a), float32(a)
@@ -191,9 +191,9 @@ func (b *imageBrush) sample(u, v float64) (r, g, bl, a float64) {
 	r2, g2, b2, a2 := b.at(ix, iy+1)
 	r3, g3, b3, a3 := b.at(ix+1, iy+1)
 	mix := func(c0, c1, c2, c3 float64) float64 {
-		top := c0 + (c1-c0)*tu
-		bot := c2 + (c3-c2)*tu
-		return top + (bot-top)*tv
+		top := c0 + float64((c1-c0)*tu)
+		bot := c2 + float64((c3-c2)*tu)
+		return top + float64((bot-top)*tv)
 	}
 	return mix(r0, r1, r2, r3), mix(g0, g1, g2, g3), mix(b0, b1, b2, b3), mix(a0, a1, a2, a3)
 }
@@ -235,8 +235,8 @@ func (r *renderer) snapRect(rc onerender.Rect) onerender.Rect {
 		return rc
 	}
 	sx, sy := m[0]*r.dpr, m[3]*r.dpr
-	tx, ty := m[4]*r.dpr, m[5]*r.dpr
-	snap := func(v, s, t float64) float64 { return (math.Floor(s*v+t+0.5) - t) / s }
+	tx, ty := float64(m[4]*r.dpr), float64(m[5]*r.dpr)
+	snap := func(v, s, t float64) float64 { return (math.Floor(float64(s*v)+t+0.5) - t) / s }
 	x0, x1 := snap(rc.X, sx, tx), snap(rc.X+rc.W, sx, tx)
 	y0, y1 := snap(rc.Y, sy, ty), snap(rc.Y+rc.H, sy, ty)
 	if !(x1 > x0 && y1 > y0) {

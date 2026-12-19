@@ -723,10 +723,10 @@ func (ap *anchorPlace) finish(x, y float64, f *Fragment, ml, mr, mt, mb float64,
 	}
 	mw, mh := f.W+ml+mr, f.H+mt+mb
 	if ap.hasX {
-		x = ap.cx - mw/2 + ml
+		x = ap.cx - float64(mw/2) + ml
 	}
 	if ap.hasY {
-		y = ap.cy - mh/2 + mt
+		y = ap.cy - float64(mh/2) + mt
 	}
 	// fitSide limits one side only: a scrolling containing block lets the
 	// box overflow towards the end of its scrollable area.

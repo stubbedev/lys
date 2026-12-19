@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // Interpolation of transforms (CSS Transforms 1 section 9, CSS Transforms 2
@@ -587,15 +589,15 @@ func recompose(d decomposed) mat4 {
 	m = mul(m, tm)
 	x, y, z, w := d.quat[0], d.quat[1], d.quat[2], d.quat[3]
 	var rm m44
-	rm[0][0] = 1 - 2*(y*y+z*z)
-	rm[1][0] = 2 * (x*y - z*w)
-	rm[2][0] = 2 * (x*z + y*w)
-	rm[0][1] = 2 * (x*y + z*w)
-	rm[1][1] = 1 - 2*(x*x+z*z)
-	rm[2][1] = 2 * (y*z - x*w)
-	rm[0][2] = 2 * (x*z - y*w)
-	rm[1][2] = 2 * (y*z + x*w)
-	rm[2][2] = 1 - 2*(x*x+y*y)
+	rm[0][0] = 1 - 2*(float64(y*y)+float64(z*z))
+	rm[1][0] = 2 * (float64(x*y) - float64(z*w))
+	rm[2][0] = 2 * (float64(x*z) + float64(y*w))
+	rm[0][1] = 2 * (float64(x*y) + float64(z*w))
+	rm[1][1] = 1 - 2*(float64(x*x)+float64(z*z))
+	rm[2][1] = 2 * (float64(y*z) - float64(x*w))
+	rm[0][2] = 2 * (float64(x*z) - float64(y*w))
+	rm[1][2] = 2 * (float64(y*z) + float64(x*w))
+	rm[2][2] = 1 - 2*(float64(x*x)+float64(y*y))
 	rm[3][3] = 1
 	m = mul(m, rm)
 	for _, sk := range [...]struct {
@@ -663,9 +665,9 @@ func slerp(a, b [4]float64, t float64) [4]float64 {
 		}
 		return o
 	}
-	th := math.Acos(dot)
-	s := math.Sin(th)
-	wa, wb := math.Sin((1-t)*th)/s, math.Sin(t*th)/s
+	th := gomath.Acos(dot)
+	s := gomath.Sin(th)
+	wa, wb := gomath.Sin((1-t)*th)/s, gomath.Sin(t*th)/s
 	var o [4]float64
 	for i := range o {
 		o[i] = float64(wa*a[i]) + float64(wb*b[i])

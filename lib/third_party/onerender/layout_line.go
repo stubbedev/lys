@@ -305,7 +305,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		}
 	case TextAlignCenter:
 		if free > 0 {
-			x0 = l + indentL + free/2
+			x0 = l + indentL + float64(free/2)
 		} else if rtl {
 			x0 = r - indentR - used
 		}
@@ -418,7 +418,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		xs[k] = cur
 		ww := w[k]
 		if A[k].kind == aText && extraPerSpace != 0 && w[k] > 0 {
-			ww += extraPerSpace * float64(A[k].spaces+A[k].nbsp-trimSp[k]-hangSp[k])
+			ww += float64(extraPerSpace * float64(A[k].spaces+A[k].nbsp-trimSp[k]-hangSp[k]))
 		}
 		w[k] = ww
 		cur += ww
@@ -703,7 +703,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 				// The dominant baseline of a vertical line is central: boxes
 				// of another font size line up by their centres, not by their
 				// alphabetic baselines (Writing Modes 4 section 4.1).
-				p.off = parentOff + ((p.m.ascent-p.m.descent)-(pm.ascent-pm.descent))/2
+				p.off = parentOff + float64(((p.m.ascent-p.m.descent)-(pm.ascent-pm.descent))/2)
 			}
 		case VerticalAlignSub:
 			// sub and super shift by a fraction of the parent's font size
@@ -716,12 +716,12 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		case VerticalAlignTextBottom:
 			p.off = parentOff + pm.descent - p.d
 		case VerticalAlignMiddle:
-			p.off = parentOff - pxh/2 - (p.d-p.a)/2
+			p.off = parentOff - float64(pxh/2) - float64((p.d-p.a)/2)
 			if c.frame.flow() == flowVLR && !c.centralDominant(bst) {
-				p.off = parentOff + pxh/2 - (p.d-p.a)/2
+				p.off = parentOff + float64(pxh/2) - float64((p.d-p.a)/2)
 			}
 			if c.centralDominant(bst) {
-				raise := pxh / 2
+				raise := float64(pxh / 2)
 				if c.frame.flow() == flowVLR {
 					raise = -raise // the over side is the frame's block end
 				}
@@ -729,10 +729,10 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 				// with the parent's as for baseline alignment and then raised half
 				// an x-height of the parent (CSS Inline 3 section 4.2, Writing
 				// Modes 4 section 4.1).
-				p.off = parentOff + ((p.m.ascent-p.m.descent)-(pm.ascent-pm.descent))/2 - raise
+				p.off = parentOff + float64(((p.m.ascent-p.m.descent)-(pm.ascent-pm.descent))/2) - raise
 			}
 		case VerticalAlignBaselineMiddle:
-			p.off = parentOff - (p.d-p.a)/2
+			p.off = parentOff - float64((p.d-p.a)/2)
 		case VerticalAlignLength:
 			v := bst.VerticalAlign.Length
 			var raise float64
@@ -795,13 +795,13 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		}
 		abase := it.abase
 		if it.central {
-			abase = it.ah/2 + (pm.ascent-pm.descent)/2
+			abase = float64(it.ah/2) + float64((pm.ascent-pm.descent)/2)
 		} else if it.ownCentral {
 			// Line up the centre of the box's own line with the central
 			// baseline: the two fonts' centres lie at different heights
 			// above their alphabetic baselines.
 			om := c.metricsFor(ast)
-			abase += (pm.ascent-pm.descent)/2 - (om.ascent-om.descent)/2
+			abase += float64((pm.ascent-pm.descent)/2) - float64((om.ascent-om.descent)/2)
 		}
 		var baseOff float64 // offset of the atomic's baseline
 		baseOff = parentOff
@@ -815,15 +815,15 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		case VerticalAlignTextBottom:
 			baseOff = parentOff + pm.descent - (it.ah - abase)
 		case VerticalAlignMiddle:
-			baseOff = parentOff - pxh/2 - it.ah/2 + abase
+			baseOff = parentOff - float64(pxh/2) - float64(it.ah/2) + abase
 			if it.central {
-				baseOff = parentOff - pxh/2
+				baseOff = parentOff - float64(pxh/2)
 				if c.frame.flow() == flowVLR {
-					baseOff = parentOff + pxh/2
+					baseOff = parentOff + float64(pxh/2)
 				}
 			}
 		case VerticalAlignBaselineMiddle:
-			baseOff = parentOff - it.ah/2 + abase
+			baseOff = parentOff - float64(it.ah/2) + abase
 		case VerticalAlignLength:
 			v := ast.VerticalAlign.Length
 			m := c.metricsFor(ast)
@@ -907,7 +907,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 			p.off = (lineBot - p.d) - baseY
 		case 3:
 			// The box's centre sits on the line box's centre.
-			p.off = (lineTop+lineBot)/2 + (p.a-p.d)/2 - baseY
+			p.off = float64((lineTop+lineBot)/2) + float64((p.a-p.d)/2) - baseY
 		}
 	}
 	for k := range A {
@@ -917,7 +917,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 		case 2:
 			atomTop[k] = lineBot - baseY - pa.items[A[k].item].ah
 		case 3:
-			atomTop[k] = (lineTop+lineBot)/2 - baseY - pa.items[A[k].item].ah/2
+			atomTop[k] = float64((lineTop+lineBot)/2) - baseY - float64(pa.items[A[k].item].ah/2)
 		}
 	}
 
@@ -1125,7 +1125,7 @@ func (c *layoutCtx) buildLine(b *Box, pa *para, i, end int, forced bool, lineTop
 			}
 			aS, aE := a.s, a.e
 			// trailing trimmed spaces leave the text
-			if a.trail > 0 && w[k] < a.w-1e-9 || (k == len(A)-1 || k == lastTextIndex(A)) && a.trail > 0 && ww != a.w+extraPerSpace*float64(a.spaces) {
+			if a.trail > 0 && w[k] < a.w-1e-9 || (k == len(A)-1 || k == lastTextIndex(A)) && a.trail > 0 && ww != a.w+float64(extraPerSpace*float64(a.spaces)) {
 				for aE > aS && pa.ps[aE-1] == ' ' && it.collapsible {
 					aE--
 				}

@@ -414,7 +414,7 @@ func (p *Page) refreshControl(id NodeID, c *ctl) {
 		}
 		avg, bbox := avgCharWidths(ff, st.FontSize)
 		avg = roundAvg(avg)
-		c.autoW = math.Floor(float64(size-1)*avg+bbox+0.75) + spin
+		c.autoW = math.Floor(float64(float64(size-1)*avg)+bbox+0.75) + spin
 		c.autoH = line
 		c.center = true
 	case ckTextarea:
@@ -553,7 +553,7 @@ func (p *Page) refreshControl(id NodeID, c *ctl) {
 					maxw = math.Max(maxw, p.measureString(st, p.optionLabel(o)))
 				}
 			}
-			c.autoW = math.Max(math.Ceil(maxw)+20, math.Round(20+55.0/12*st.FontSize))
+			c.autoW = math.Max(math.Ceil(maxw)+20, math.Round(20+float64(55.0/12*st.FontSize)))
 		}
 	case ckOptgroup:
 		p.setOptgroupLabel(id, c)

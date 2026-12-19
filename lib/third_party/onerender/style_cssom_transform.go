@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // individualTransformText writes rotate, scale and translate in computed form
@@ -279,8 +281,8 @@ func transformFn(name string, a []string, w, h float64, c unitCtx) (cssMat, bool
 		default:
 			ay, ok = ang(0)
 		}
-		m[4] = math.Tan(ax)
-		m[1] = math.Tan(ay)
+		m[4] = gomath.Tan(ax)
+		m[1] = gomath.Tan(ay)
 		return m, ok
 	case "perspective":
 		if len(a) != 1 {
@@ -302,22 +304,22 @@ func transformFn(name string, a []string, w, h float64, c unitCtx) (cssMat, bool
 // rotationMatrix is rotate3d(x, y, z, th) (CSS Transforms 2 section 13.3).
 func rotationMatrix(x, y, z, th float64) cssMat {
 	m := cssIdentity()
-	n := math.Sqrt(x*x + y*y + z*z)
+	n := math.Sqrt(float64(x*x) + float64(y*y) + float64(z*z))
 	if n == 0 {
 		return m
 	}
 	x, y, z = x/n, y/n, z/n
-	s, cs := math.Sin(th), math.Cos(th)
+	s, cs := gomath.Sin(th), gomath.Cos(th)
 	t := 1 - cs
-	m[0] = cs + x*x*t
-	m[1] = y*x*t + z*s
-	m[2] = z*x*t - y*s
-	m[4] = x*y*t - z*s
-	m[5] = cs + y*y*t
-	m[6] = z*y*t + x*s
-	m[8] = x*z*t + y*s
-	m[9] = y*z*t - x*s
-	m[10] = cs + z*z*t
+	m[0] = cs + float64(x*x*t)
+	m[1] = float64(y*x*t) + float64(z*s)
+	m[2] = float64(z*x*t) - float64(y*s)
+	m[4] = float64(x*y*t) - float64(z*s)
+	m[5] = cs + float64(y*y*t)
+	m[6] = float64(z*y*t) + float64(x*s)
+	m[8] = float64(x*z*t) + float64(y*s)
+	m[9] = float64(y*z*t) - float64(x*s)
+	m[10] = cs + float64(z*z*t)
 	return m
 }
 

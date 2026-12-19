@@ -115,7 +115,7 @@ func (ts *trackSolver) total() float64 {
 		n++
 	}
 	if n > 1 {
-		sum += float64(n-1) * ts.gap
+		sum += float64(float64(n-1) * ts.gap)
 	}
 	return sum
 }
@@ -496,7 +496,7 @@ func (ts *trackSolver) distribute(group []*sizeItem, affected func(*gTrack) bool
 				if fsum >= 1 {
 					inc[i] = space * tr[i].fr / fsum
 				} else {
-					inc[i] = space*tr[i].fr + space*(1-fsum)/float64(len(aff))
+					inc[i] = float64(space*tr[i].fr) + space*(1-fsum)/float64(len(aff))
 				}
 			}
 		} else {
@@ -612,7 +612,7 @@ func (ts *trackSolver) findFr(s, e int, space float64) float64 {
 	}
 	left := space
 	if n > 1 {
-		left -= float64(n-1) * ts.gap
+		left -= float64(float64(n-1) * ts.gap)
 	}
 	flexSum := 0.0
 	inflex := make([]bool, e-s)

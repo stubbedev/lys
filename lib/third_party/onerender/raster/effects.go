@@ -6,6 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"recursiveai.org/go/oneimage"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // toPlane reads a layer as premultiplied float RGBA.
@@ -33,7 +35,7 @@ func fromPlane(ly *layer, p []float32) {
 		if v >= 1 {
 			return 255
 		}
-		return uint8(math.Floor(float64(v)*255 + 0.5))
+		return uint8(math.Floor(float64(float64(v)*255) + 0.5))
 	}
 	for y := 0; y < h; y++ {
 		row := ly.pm.Pix8[y*ly.pm.Stride:]
@@ -84,8 +86,8 @@ func (r *renderer) applyFiltersEdge(ly *layer, ops []onerender.FilterOp, clamp b
 		case onerender.FilterBlur:
 			blurPlane(p, w, h, 4, op.A*sx, op.A*sy, clamp)
 		case onerender.FilterDropShadow:
-			dx := math.Floor((op.A*m[0]+op.B*m[2])*r.dpr + 0.5)
-			dy := math.Floor((op.A*m[1]+op.B*m[3])*r.dpr + 0.5)
+			dx := math.Floor(float64((float64(op.A*m[0])+float64(op.B*m[2]))*r.dpr) + 0.5)
+			dy := math.Floor(float64((float64(op.A*m[1])+float64(op.B*m[3]))*r.dpr) + 0.5)
 			sh := make([]float32, w*h*4)
 			c := op.Color
 			for y := 0; y < h; y++ {
@@ -103,7 +105,7 @@ func (r *renderer) applyFiltersEdge(ly *layer, ops []onerender.FilterOp, clamp b
 			for k := 0; k < w*h; k++ {
 				o := k * 4
 				ia := 1 - p[o+3]
-				p[o], p[o+1], p[o+2], p[o+3] = p[o]+sh[o]*ia, p[o+1]+sh[o+1]*ia, p[o+2]+sh[o+2]*ia, p[o+3]+sh[o+3]*ia
+				p[o], p[o+1], p[o+2], p[o+3] = p[o]+float32(sh[o]*ia), p[o+1]+float32(sh[o+1]*ia), p[o+2]+float32(sh[o+2]*ia), p[o+3]+float32(sh[o+3]*ia)
 			}
 		default:
 			colorFilter(p, op)
@@ -120,27 +122,27 @@ func colorFilter(p []float32, op onerender.FilterOp) {
 	switch op.Kind {
 	case onerender.FilterGrayscale:
 		a = 1 - clamp01(a)
-		mx = [9]float64{0.2126 + 0.7874*a, 0.7152 - 0.7152*a, 0.0722 - 0.0722*a,
-			0.2126 - 0.2126*a, 0.7152 + 0.2848*a, 0.0722 - 0.0722*a,
-			0.2126 - 0.2126*a, 0.7152 - 0.7152*a, 0.0722 + 0.9278*a}
+		mx = [9]float64{0.2126 + float64(0.7874*a), 0.7152 - float64(0.7152*a), 0.0722 - float64(0.0722*a),
+			0.2126 - float64(0.2126*a), 0.7152 + float64(0.2848*a), 0.0722 - float64(0.0722*a),
+			0.2126 - float64(0.2126*a), 0.7152 - float64(0.7152*a), 0.0722 + float64(0.9278*a)}
 		haveMx = true
 	case onerender.FilterSepia:
 		a = 1 - clamp01(a)
-		mx = [9]float64{0.393 + 0.607*a, 0.769 - 0.769*a, 0.189 - 0.189*a,
-			0.349 - 0.349*a, 0.686 + 0.314*a, 0.168 - 0.168*a,
-			0.272 - 0.272*a, 0.534 - 0.534*a, 0.131 + 0.869*a}
+		mx = [9]float64{0.393 + float64(0.607*a), 0.769 - float64(0.769*a), 0.189 - float64(0.189*a),
+			0.349 - float64(0.349*a), 0.686 + float64(0.314*a), 0.168 - float64(0.168*a),
+			0.272 - float64(0.272*a), 0.534 - float64(0.534*a), 0.131 + float64(0.869*a)}
 		haveMx = true
 	case onerender.FilterSaturate:
 		s := math.Max(0, a)
-		mx = [9]float64{0.213 + 0.787*s, 0.715 - 0.715*s, 0.072 - 0.072*s,
-			0.213 - 0.213*s, 0.715 + 0.285*s, 0.072 - 0.072*s,
-			0.213 - 0.213*s, 0.715 - 0.715*s, 0.072 + 0.928*s}
+		mx = [9]float64{0.213 + float64(0.787*s), 0.715 - float64(0.715*s), 0.072 - float64(0.072*s),
+			0.213 - float64(0.213*s), 0.715 + float64(0.285*s), 0.072 - float64(0.072*s),
+			0.213 - float64(0.213*s), 0.715 - float64(0.715*s), 0.072 + float64(0.928*s)}
 		haveMx = true
 	case onerender.FilterHueRotate:
-		sn, cs := math.Sincos(a)
-		mx = [9]float64{0.213 + cs*0.787 - sn*0.213, 0.715 - cs*0.715 - sn*0.715, 0.072 - cs*0.072 + sn*0.928,
-			0.213 - cs*0.213 + sn*0.143, 0.715 + cs*0.285 + sn*0.140, 0.072 - cs*0.072 - sn*0.283,
-			0.213 - cs*0.213 - sn*0.787, 0.715 - cs*0.715 + sn*0.715, 0.072 + cs*0.928 + sn*0.072}
+		sn, cs := gomath.Sincos(a)
+		mx = [9]float64{0.213 + float64(cs*0.787) - float64(sn*0.213), 0.715 - float64(cs*0.715) - float64(sn*0.715), 0.072 - float64(cs*0.072) + float64(sn*0.928),
+			0.213 - float64(cs*0.213) + float64(sn*0.143), 0.715 + float64(cs*0.285) + float64(sn*0.140), 0.072 - float64(cs*0.072) - float64(sn*0.283),
+			0.213 - float64(cs*0.213) - float64(sn*0.787), 0.715 - float64(cs*0.715) + float64(sn*0.715), 0.072 + float64(cs*0.928) + float64(sn*0.072)}
 		haveMx = true
 	}
 	n := len(p) / 4
@@ -156,15 +158,15 @@ func colorFilter(p []float32, op onerender.FilterOp) {
 		}
 		switch {
 		case haveMx:
-			r, g, b = clamp01(mx[0]*r+mx[1]*g+mx[2]*b), clamp01(mx[3]*r+mx[4]*g+mx[5]*b), clamp01(mx[6]*r+mx[7]*g+mx[8]*b)
+			r, g, b = clamp01(float64(mx[0]*r)+float64(mx[1]*g)+float64(mx[2]*b)), clamp01(float64(mx[3]*r)+float64(mx[4]*g)+float64(mx[5]*b)), clamp01(float64(mx[6]*r)+float64(mx[7]*g)+float64(mx[8]*b))
 		case op.Kind == onerender.FilterBrightness:
 			r, g, b = clamp01(r*a), clamp01(g*a), clamp01(b*a)
 		case op.Kind == onerender.FilterContrast:
-			f := func(c float64) float64 { return clamp01(c*a + (-0.5*a + 0.5)) }
+			f := func(c float64) float64 { return clamp01(float64(c*a) + (float64(-0.5*a) + 0.5)) }
 			r, g, b = f(r), f(g), f(b)
 		case op.Kind == onerender.FilterInvert:
 			t := clamp01(a)
-			f := func(c float64) float64 { return c*(1-t) + (1-c)*t }
+			f := func(c float64) float64 { return float64(c*(1-t)) + float64((1-c)*t) }
 			r, g, b = f(r), f(g), f(b)
 		case op.Kind == onerender.FilterOpacity:
 			al *= clamp01(a)
@@ -184,9 +186,9 @@ func (r *renderer) filterRegion(i int, ops []onerender.FilterOp) image.Rectangle
 	for _, o := range ops {
 		switch o.Kind {
 		case onerender.FilterBlur:
-			out += 3 * o.A
+			out += float64(3 * o.A)
 		case onerender.FilterDropShadow:
-			out += 3*o.C + math.Max(math.Abs(o.A), math.Abs(o.B))
+			out += float64(3*o.C) + math.Max(math.Abs(o.A), math.Abs(o.B))
 		}
 	}
 	reach := int(math.Ceil(out*r.dpr)) + 2
@@ -206,7 +208,7 @@ func (r *renderer) applyMask(ly *layer, acc []float32, reg image.Rectangle) {
 	for y := 0; y < ly.h; y++ {
 		row := ly.pm.Pix8[y*ly.pm.Stride:]
 		for x := 0; x < ly.w; x++ {
-			a := float64(row[4*x+3]) * float64(acc[y*ly.w+x])
+			a := float64(float64(row[4*x+3]) * float64(acc[y*ly.w+x]))
 			row[4*x+3] = uint8(math.Floor(a + 0.5))
 		}
 	}
@@ -224,20 +226,20 @@ func combineMask(acc []float32, reg image.Rectangle, ly *layer, mode onerender.M
 			a := float64(row[4*x+3]) / 255
 			c := a
 			if mode == onerender.MaskLuminance {
-				lum := (0.2126*float64(row[4*x]) + 0.7152*float64(row[4*x+1]) + 0.0722*float64(row[4*x+2])) / 255
+				lum := (float64(0.2126*float64(row[4*x])) + float64(0.7152*float64(row[4*x+1])) + float64(0.0722*float64(row[4*x+2]))) / 255
 				c = lum * a
 			}
 			b := float64(acc[y*ly.w+x])
 			var v float64
 			switch comp {
 			case onerender.MaskCompositeAdd:
-				v = c + b*(1-c)
+				v = c + float64(b*(1-c))
 			case onerender.MaskCompositeSubtract:
 				v = c * (1 - b)
 			case onerender.MaskCompositeIntersect:
 				v = c * b
 			default:
-				v = c*(1-b) + b*(1-c)
+				v = float64(c*(1-b)) + float64(b*(1-c))
 			}
 			acc[y*ly.w+x] = float32(v)
 		}
@@ -271,7 +273,7 @@ func (r *renderer) drawBackdrop(i int, it *onerender.Item) {
 	var out float64
 	for _, o := range ops {
 		if o.Kind == onerender.FilterBlur {
-			out += 3 * o.A
+			out += float64(3 * o.A)
 		}
 	}
 	ext := reg // the backdrop image is the pixels inside the border box alone (Filter Effects 2 section 2)

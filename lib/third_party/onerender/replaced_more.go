@@ -403,7 +403,7 @@ func (c *layoutCtx) svgShapes(b *Box, f *Fragment) {
 		return
 	}
 	s := math.Min(f.contW/vw, f.contH/vh)
-	ox, oy := (f.contW-vw*s)/2, (f.contH-vh*s)/2
+	ox, oy := float64((f.contW-float64(vw*s))/2), float64((f.contH-float64(vh*s))/2)
 	num := func(id NodeID, name string) float64 {
 		v, _ := t.Attr(id, name)
 		f, _ := strconv.ParseFloat(trimSpace(v), 64)
@@ -456,8 +456,8 @@ func (c *layoutCtx) svgShapes(b *Box, f *Fragment) {
 		}
 		if ok && depth > 0 || ok && n.tag != "svg" {
 			fr := &Fragment{Kind: FragBox, Node: id, Box: &Box{Kind: BoxBlock, Node: id, Style: n.style, Anonymous: false}, parent: f}
-			fr.X = f.padL + (x0-vx)*s + ox
-			fr.Y = f.padT + (y0-vy)*s + oy
+			fr.X = f.padL + float64((x0-vx)*s) + ox
+			fr.Y = f.padT + float64((y0-vy)*s) + oy
 			fr.W, fr.H = (x1-x0)*s, (y1-y0)*s
 			f.Children = append(f.Children, fr)
 		}

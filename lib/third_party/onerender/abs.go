@@ -249,7 +249,7 @@ func (c *layoutCtx) placeAbsAt(pd pendingPos, cbFrag *Fragment, cb Rect, cbDir D
 		// static-position rectangle (observed in browsers).
 		switch pd.sx.frac {
 		case 0.5:
-			mid := staticX + pd.sx.size/2
+			mid := staticX + float64(pd.sx.size/2)
 			availW = math.Max(0, 2*math.Min(mid-cb.X, cb.X+cbW-mid))
 		case 1:
 			availW = math.Max(0, math.Min(cbW, staticX+pd.sx.size-cb.X))
@@ -329,7 +329,7 @@ func (c *layoutCtx) placeAbsAt(pd pendingPos, cbFrag *Fragment, cb Rect, cbDir D
 		// container's block axis. Centred on a static position it can use
 		// the room on both sides of that position, which is twice the
 		// smaller side (observed in browsers).
-		mid := staticY + pd.sy.size/2 - cb.Y
+		mid := staticY + float64(pd.sy.size/2) - cb.Y
 		fin.cbH = math.Max(0, 2*math.Min(mid, cbH-mid))
 	}
 	if b.Kind == BoxReplaced && st.Height.Kind == LengthStretch {
@@ -416,7 +416,7 @@ func (c *layoutCtx) placeAbsAt(pd pendingPos, cbFrag *Fragment, cb Rect, cbDir D
 		case e.mtAuto && e.mbAuto:
 			// The margins are equal even when the box overflows, so a
 			// negative free space moves it up (CSS 2.2 section 10.6.4).
-			y = cb.Y + tv + free/2
+			y = cb.Y + tv + float64(free/2)
 		case e.mtAuto:
 			y = cb.Y + tv + free
 		default:

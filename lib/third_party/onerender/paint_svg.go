@@ -352,8 +352,8 @@ func svgWidenRoot(markup string, w, h, m float64) (string, bool) {
 				return 0.5
 			}
 			if len(align) == 8 {
-				ox = frac(align[1:4]) * (w - vw*sc)
-				oy = frac(align[5:8]) * (h - vh*sc)
+				ox = frac(align[1:4]) * (w - float64(vw*sc))
+				oy = frac(align[5:8]) * (h - float64(vh*sc))
 			}
 		}
 	}
@@ -500,7 +500,7 @@ func svgShapePathIn(t *Tree, n NodeID, vw, vh float64) string {
 			case "y", "height", "cy", "ry":
 				return p / 100 * vh
 			}
-			return p / 100 * math.Sqrt((vw*vw+vh*vh)/2)
+			return p / 100 * math.Sqrt((float64(vw*vw)+float64(vh*vh))/2)
 		}
 		// A length in px is the same number of user units (SVG 2 section 4.2).
 		if len(v) > 2 && asciiLower(v[len(v)-2:]) == "px" {

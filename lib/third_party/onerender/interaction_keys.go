@@ -210,11 +210,11 @@ func (p *Page) keyScroll(k KeyInput) {
 				ny = sd.hiY
 			}
 		case dyPage != 0 && sd.userY:
-			ny = oy + dyPage*math.Round(opt.PageScrollFraction*sd.ch)
+			ny = oy + float64(dyPage*math.Round(opt.PageScrollFraction*sd.ch))
 		case dyLine != 0 && sd.userY:
-			ny = oy + dyLine*opt.LineScrollPixels
+			ny = oy + float64(dyLine*opt.LineScrollPixels)
 		case dxLine != 0 && sd.userX:
-			nx = ox + dxLine*opt.LineScrollPixels
+			nx = ox + float64(dxLine*opt.LineScrollPixels)
 		}
 		ny, nx = sd.clampY(ny), sd.clampX(nx)
 		if nx == ox && ny == oy {
@@ -245,11 +245,11 @@ func (p *Page) keyScrollRoot(dxLine, dyLine, dyPage float64, toEnd int, opt Inpu
 			ny = sd.hiY
 		}
 	case dyPage != 0 && sd.userY:
-		ny = oy + dyPage*math.Round(opt.PageScrollFraction*sd.ch)
+		ny = oy + float64(dyPage*math.Round(opt.PageScrollFraction*sd.ch))
 	case dyLine != 0 && sd.userY:
-		ny = oy + dyLine*opt.LineScrollPixels
+		ny = oy + float64(dyLine*opt.LineScrollPixels)
 	case dxLine != 0 && sd.userX:
-		nx = ox + dxLine*opt.LineScrollPixels
+		nx = ox + float64(dxLine*opt.LineScrollPixels)
 	}
 	ny, nx = sd.clampY(ny), sd.clampX(nx)
 	if nx != ox || ny != oy {

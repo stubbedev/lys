@@ -89,13 +89,13 @@ func (q *painter) paintMarkerShape(f *Fragment, x, y float64) {
 	default:
 		var b PathBuilder
 		if typ == "disclosure-open" {
-			b.MoveTo(r.X, r.Y+d*0.25)
-			b.LineTo(r.X+d, r.Y+d*0.25)
-			b.LineTo(r.X+d/2, r.Y+d*0.9)
+			b.MoveTo(r.X, r.Y+float64(d*0.25))
+			b.LineTo(r.X+d, r.Y+float64(d*0.25))
+			b.LineTo(r.X+float64(d/2), r.Y+float64(d*0.9))
 		} else {
-			b.MoveTo(r.X+d*0.15, r.Y)
-			b.LineTo(r.X+d*0.85, r.Y+d/2)
-			b.LineTo(r.X+d*0.15, r.Y+d)
+			b.MoveTo(r.X+float64(d*0.15), r.Y)
+			b.LineTo(r.X+float64(d*0.85), r.Y+float64(d/2))
+			b.LineTo(r.X+float64(d*0.15), r.Y+d)
 		}
 		b.Close()
 		q.l.FillPath(q.uid(node, partMarker, 0), b.P, FillNonZero, p)
@@ -165,12 +165,12 @@ func (q *painter) paintColumnRules(f *Fragment, ox, oy float64) {
 			if lo.X > hi.X {
 				lo, hi = hi, lo
 			}
-			mid := ox + (lo.X+lo.W+hi.X)/2
+			mid := ox + float64((lo.X+lo.W+hi.X)/2)
 			h := c.H
 			if f.contHDef && c.Y+c.H == last {
 				h = math.Max(h, f.padT+f.contH-c.Y)
 			}
-			r := q.snapRect(mid-w/2, oy+c.Y, w, h)
+			r := q.snapRect(mid-float64(w/2), oy+c.Y, w, h)
 			r.W = w
 			q.l.SetNode(f.Node)
 			col := st.ColumnRuleColor
@@ -199,7 +199,7 @@ func (q *painter) paintColumnRules(f *Fragment, ox, oy float64) {
 // position (x, y) on the baseline; font units run up, the page runs down.
 func appendGlyphPath(pb *PathBuilder, p onefont.Path, x, y, k float64) {
 	pt := func(q onefont.Point) (float64, float64) {
-		return x + float64(q.X)*k, y - float64(q.Y)*k
+		return x + float64(float64(q.X)*k), y - float64(float64(q.Y)*k)
 	}
 	for _, s := range p.Segments {
 		switch s.Kind {

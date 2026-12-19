@@ -1,6 +1,10 @@
 package onerender
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // This file builds the contours of boxes with shaped corners (CSS Borders 4
 // section 3.9.4) and of border-shape.
@@ -9,11 +13,11 @@ type shapePt struct{ x, y float64 }
 
 func (a shapePt) add(b shapePt) shapePt   { return shapePt{a.x + b.x, a.y + b.y} }
 func (a shapePt) sub(b shapePt) shapePt   { return shapePt{a.x - b.x, a.y - b.y} }
-func (a shapePt) scale(f float64) shapePt { return shapePt{a.x * f, a.y * f} }
-func (a shapePt) dot(b shapePt) float64   { return a.x*b.x + a.y*b.y }
+func (a shapePt) scale(f float64) shapePt { return shapePt{float64(a.x * f), float64(a.y * f)} }
+func (a shapePt) dot(b shapePt) float64   { return float64(a.x*b.x) + float64(a.y*b.y) }
 func (a shapePt) perp() shapePt           { return shapePt{-a.y, a.x} }
 func (a shapePt) norm() shapePt {
-	l := math.Hypot(a.x, a.y)
+	l := gomath.Hypot(a.x, a.y)
 	if l == 0 {
 		return a
 	}
@@ -36,7 +40,7 @@ func outsetAdjustedRadius(w, h, rw, rh, ow, oh float64) (float64, float64) {
 			return r + o
 		}
 		ratio := r / o
-		return r + o*(1-math.Pow(1-ratio, 3)*(1-coverage*coverage*coverage))
+		return r + float64(o*(1-float64(gomath.Pow(1-ratio, 3)*(1-float64(coverage*coverage*coverage)))))
 	}
 	return dim(rw, ow), dim(rh, oh)
 }
@@ -50,7 +54,7 @@ func halfCorner(k float64) float64 {
 	case math.IsInf(k, 1):
 		return 1
 	}
-	c := math.Pow(0.5, 1/math.Pow(2, math.Abs(k)))
+	c := gomath.Pow(0.5, 1/gomath.Pow(2, math.Abs(k)))
 	if k < 0 {
 		return 1 - c
 	}
@@ -61,11 +65,11 @@ func halfCorner(k float64) float64 {
 // false when they are parallel.
 func lineIntersect(a1, a2, b1, b2 shapePt) (shapePt, bool) {
 	d1, d2 := a2.sub(a1), b2.sub(b1)
-	den := d1.x*d2.y - d1.y*d2.x
+	den := float64(d1.x*d2.y) - float64(d1.y*d2.x)
 	if math.Abs(den) < 1e-12 {
 		return shapePt{}, false
 	}
-	t := ((b1.x-a1.x)*d2.y - (b1.y-a1.y)*d2.x) / den
+	t := (float64((b1.x-a1.x)*d2.y) - float64((b1.y-a1.y)*d2.x)) / den
 	return a1.add(d1.scale(t)), true
 }
 
@@ -81,14 +85,14 @@ func shapedCorner(startR, endR, startIn, endIn float64, target, v3, v2 shapePt, 
 	origStart := origOuter.add(v3.scale(endR))
 	origEnd := origOuter.add(v2.scale(startR))
 	hc := halfCorner(k)
-	cpx := math.Min(math.Max(1/(math.Sqrt2-1)*hc-1/math.Sqrt2, 0), 1)
+	cpx := math.Min(math.Max(float64(1/(math.Sqrt2-1)*hc)-1/math.Sqrt2, 0), 1)
 	if k > 0 && k != 1 {
 		// Browsers' superellipse corners start their inset curves with a
 		// normal that leans toward the edge by an amount that grows with
 		// 1-hc (fitted to the shapes they draw for k from 0.6 to 4; a
 		// round corner, k = 1, is a circle and keeps its normal on the
 		// axis).
-		cpx = math.Min(0.7177*hc+0.3107, 1)
+		cpx = math.Min(float64(0.7177*hc)+0.3107, 1)
 	}
 	insetDiff := math.Min(math.Max(endIn-startIn, -startR), endR)
 	if k <= 0 && (insetDiff == -startR || insetDiff == endR) {
@@ -96,14 +100,14 @@ func shapedCorner(startR, endR, startIn, endIn float64, target, v3, v2 shapePt, 
 	}
 	startCP, endCP := cpx, cpx
 	if insetDiff != 0 {
-		s := math.Sqrt(math.Max(startR*startR+endR*endR-insetDiff*insetDiff, 0))
-		bnx := endR*insetDiff + startR*s
-		bny := -startR*insetDiff + endR*s
-		bevel := startR * bny / (startR*bny + endR*bnx)
+		s := math.Sqrt(math.Max(float64(startR*startR)+float64(endR*endR)-float64(insetDiff*insetDiff), 0))
+		bnx := float64(endR*insetDiff) + float64(startR*s)
+		bny := float64(-startR*insetDiff) + float64(endR*s)
+		bevel := startR * bny / (float64(startR*bny) + float64(endR*bnx))
 		if k < 0 {
 			startCP = bevel * (2 * cpx)
 		} else {
-			startCP = 1 - (1-bevel)*(2*(1-cpx))
+			startCP = 1 - float64((1-bevel)*(2*(1-cpx)))
 		}
 		endCP = 2*cpx - startCP
 	}
@@ -161,7 +165,7 @@ func shapedCorner(startR, endR, startIn, endIn float64, target, v3, v2 shapePt, 
 	case math.IsInf(k, -1):
 		out = append(out, adjCenter)
 	case k > 0 || k <= -1:
-		n := math.Pow(2, math.Abs(k))
+		n := gomath.Pow(2, math.Abs(k))
 		centre := adjCenter
 		if k < 0 {
 			centre = adjOuter
@@ -183,7 +187,7 @@ func shapedCorner(startR, endR, startIn, endIn float64, target, v3, v2 shapePt, 
 		}
 		for i := 0; i <= shapeCurveSteps; i++ {
 			t := float64(i) / shapeCurveSteps
-			out = append(out, mapTo(math.Pow(t, 1/n), math.Pow(1-t, 1/n), adjStart, adjEnd, centre))
+			out = append(out, mapTo(gomath.Pow(t, 1/n), gomath.Pow(1-t, 1/n), adjStart, adjEnd, centre))
 		}
 	case k > -1 && k < 0:
 		ti, ok := lineIntersect(adjStart, adjStart.add(startTan), adjEnd, adjEnd.add(endTan))
@@ -208,7 +212,7 @@ var squircleHalf = [4]shapePt{{0, 1}, {0.44005, 1}, {0.68037, 1.00142}, {0.84089
 func cubicPt(c [4]shapePt, t float64) shapePt {
 	u := 1 - t
 	a, b, d, e := u*u*u, 3*u*u*t, 3*u*t*t, t*t*t
-	return shapePt{a*c[0].x + b*c[1].x + d*c[2].x + e*c[3].x, a*c[0].y + b*c[1].y + d*c[2].y + e*c[3].y}
+	return shapePt{float64(a*c[0].x) + float64(b*c[1].x) + float64(d*c[2].x) + float64(e*c[3].x), float64(a*c[0].y) + float64(b*c[1].y) + float64(d*c[2].y) + float64(e*c[3].y)}
 }
 
 func onSegment(p, a, b shapePt) bool {

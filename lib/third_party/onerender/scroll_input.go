@@ -206,7 +206,7 @@ func (p *Page) scrollIntoView(id NodeID, honourAlign bool) {
 				bottom := er.Y + er.H + mb
 				switch parseSnapAlign(v).y {
 				case "center":
-					ny = oy + (top+bottom)/2 - (portTop + (port.H-pt-pb)/2)
+					ny = oy + float64((top+bottom)/2) - (portTop + float64((port.H-pt-pb)/2))
 				case "end":
 					ny = oy + bottom - (port.Y + port.H - pb)
 				}

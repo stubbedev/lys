@@ -1084,7 +1084,7 @@ func (fx *flexRun) alignContent(lines []*flexLine) {
 			// Browsers keep layout in 1/64 px units and truncate the share
 			// each line gets, so three lines of 800px are 266.65625px, the
 			// same as 33.3333% of it, not 266.6667px.
-			add := math.Floor(free/float64(len(lines))*64) / 64
+			add := float64(math.Floor(free/float64(len(lines))*64) / 64)
 			for _, ln := range lines {
 				ln.cross += add
 			}
@@ -1354,8 +1354,8 @@ func (fx *flexRun) alignCross(ln *flexLine) {
 			if free > 0 {
 				switch {
 				case it.aCS && it.aCE:
-					it.mCS += free / 2
-					it.mCE += free / 2
+					it.mCS += float64(free / 2)
+					it.mCE += float64(free / 2)
 				case it.aCS:
 					it.mCS += free
 				default:
@@ -1411,7 +1411,7 @@ func (fx *flexRun) alignCross(ln *flexLine) {
 		case kind == AlignFlexEnd:
 			it.posCross = ln.pos + ln.cross - outer
 		case kind == AlignCenter:
-			it.posCross = ln.pos + (ln.cross-outer)/2
+			it.posCross = ln.pos + float64((ln.cross-outer)/2)
 		default:
 			it.posCross = ln.pos
 		}
@@ -1671,7 +1671,7 @@ func (c *layoutCtx) stretchedRatioWidth(b *Box, it *flexItem, singleRow bool) (f
 	h := math.Max(0, H-e.mt-e.mb-e.bpV())
 	var w float64
 	if st.ratioInBorderBox() {
-		w = math.Max(0, (h+e.bpV())*ratio-e.bpH())
+		w = math.Max(0, float64((h+e.bpV())*ratio)-e.bpH())
 	} else {
 		w = h * ratio
 	}

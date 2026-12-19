@@ -1,6 +1,10 @@
 package onerender
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // shapeGeom is the shaped outline of a box: what border-shape or a shaped
 // corner (corner-shape) makes of its border edge and padding edge.
@@ -121,7 +125,7 @@ func (q *painter) borderShapeRef(box Area, st *Style, g *boxGeom) Rect {
 		}
 		ref = Rect{g.bb.X - m(EdgeLeft), g.bb.Y - m(EdgeTop), g.bb.W + m(EdgeLeft) + m(EdgeRight), g.bb.H + m(EdgeTop) + m(EdgeBottom)}
 	case areaHalfBorder:
-		ref = Rect{g.bb.X + g.bw[EdgeLeft]/2, g.bb.Y + g.bw[EdgeTop]/2, g.bb.W - (g.bw[EdgeLeft]+g.bw[EdgeRight])/2, g.bb.H - (g.bw[EdgeTop]+g.bw[EdgeBottom])/2}
+		ref = Rect{g.bb.X + float64(g.bw[EdgeLeft]/2), g.bb.Y + float64(g.bw[EdgeTop]/2), g.bb.W - float64((g.bw[EdgeLeft]+g.bw[EdgeRight])/2), g.bb.H - float64((g.bw[EdgeTop]+g.bw[EdgeBottom])/2)}
 	default:
 		ref = g.bb
 	}
@@ -237,11 +241,11 @@ func (sg *shapeGeom) growPath(d float64) Path {
 		return sg.outer
 	}
 	sx, sy := (b.W+2*d)/b.W, (b.H+2*d)/b.H
-	cx, cy := b.X+b.W/2, b.Y+b.H/2
+	cx, cy := b.X+float64(b.W/2), b.Y+float64(b.H/2)
 	o := Path{Verbs: append([]PathVerb(nil), sg.outer.Verbs...), Coords: make([]float64, len(sg.outer.Coords))}
 	for i := 0; i+1 < len(o.Coords); i += 2 {
-		o.Coords[i] = cx + (sg.outer.Coords[i]-cx)*sx
-		o.Coords[i+1] = cy + (sg.outer.Coords[i+1]-cy)*sy
+		o.Coords[i] = cx + float64((sg.outer.Coords[i]-cx)*sx)
+		o.Coords[i+1] = cy + float64((sg.outer.Coords[i+1]-cy)*sy)
 	}
 	return o
 }
@@ -333,7 +337,7 @@ func (q *painter) shapedOuterShadow(node NodeID, i int, s ShadowSpec, g *boxGeom
 	sg := g.shp
 	if sg.oR {
 		r, rad := sg.oRect, sg.oRad
-		if h := sg.strokeW / 2; sg.stroke && h > 0 {
+		if h := float64(sg.strokeW / 2); sg.stroke && h > 0 {
 			// the border edge of a stroked border is half the stroke outside the path
 			r = Rect{r.X - h, r.Y - h, r.W + 2*h, r.H + 2*h}
 			for k := range rad {
@@ -346,7 +350,7 @@ func (q *painter) shapedOuterShadow(node NodeID, i int, s ShadowSpec, g *boxGeom
 		return
 	}
 	edge := sg.outerEdge()
-	reach := 3*s.Blur + math.Abs(s.X) + math.Abs(s.Y) + math.Abs(s.Spread) + 8
+	reach := float64(3*s.Blur) + math.Abs(s.X) + math.Abs(s.Y) + math.Abs(s.Spread) + 8
 	b := edge.Bounds()
 	big := Rect{b.X - reach, b.Y - reach, b.W + 2*reach, b.H + 2*reach}
 	var pb PathBuilder
@@ -362,7 +366,7 @@ func (q *painter) shapedOuterShadow(node NodeID, i int, s ShadowSpec, g *boxGeom
 	filtered := s.Blur > 0 && l.PushFilter(q.uid(node, partShadow, 140+i), []FilterOp{{Kind: FilterBlur, A: s.Blur / 2}}) == nil
 	p := edge
 	if s.Spread != 0 {
-		p = sg.growPath(s.Spread + sg.strokeW/2)
+		p = sg.growPath(s.Spread + float64(sg.strokeW/2))
 	}
 	l.FillPath(q.uid(node, partShadow, 180+i), translatePath(p, s.X, s.Y), FillNonZero, SolidPaint(s.Color))
 	if filtered {
@@ -385,7 +389,7 @@ func (q *painter) shapedInsetShadow(node NodeID, i int, s ShadowSpec, g *boxGeom
 	}
 	if sg.stroke && sg.oR {
 		// the padding edge of a stroked border: half the stroke inside the shape
-		h := sg.strokeW / 2
+		h := float64(sg.strokeW / 2)
 		r := Rect{sg.oRect.X + h, sg.oRect.Y + h, sg.oRect.W - 2*h, sg.oRect.H - 2*h}
 		var rad Radii
 		for k := range rad {
@@ -400,7 +404,7 @@ func (q *painter) shapedInsetShadow(node NodeID, i int, s ShadowSpec, g *boxGeom
 	if l.PushClipPath(q.uid(node, partInset, 100+i), edge, FillNonZero) != nil {
 		return
 	}
-	reach := 3*s.Blur + math.Abs(s.X) + math.Abs(s.Y) + math.Abs(s.Spread) + 8
+	reach := float64(3*s.Blur) + math.Abs(s.X) + math.Abs(s.Y) + math.Abs(s.Spread) + 8
 	b := edge.Bounds()
 	big := Rect{b.X - reach, b.Y - reach, b.W + 2*reach, b.H + 2*reach}
 	var pb PathBuilder
@@ -472,7 +476,7 @@ func (q *painter) paintShapedBorder(node NodeID, st *Style, g *boxGeom) {
 	if same && sg.stroke && sg.oR && !sg.corners && sg.oRect.W > 0 && sg.oRect.H > 0 {
 		// The stroke of a rounded rectangle, circle or ellipse is a rounded
 		// border centred on the path, which the drawer fills exactly.
-		h := sg.strokeW / 2
+		h := float64(sg.strokeW / 2)
 		r := Rect{sg.oRect.X - h, sg.oRect.Y - h, sg.oRect.W + 2*h, sg.oRect.H + 2*h}
 		var rad Radii
 		for i := 0; i < 8; i += 2 {
@@ -493,7 +497,7 @@ func (q *painter) paintShapedBorder(node NodeID, st *Style, g *boxGeom) {
 	// the diagonals through the corners.
 	bb, pb := g.bb, g.pb
 	if sg.stroke {
-		pb = Rect{bb.X + bb.W/2, bb.Y + bb.H/2, 0, 0}
+		pb = Rect{bb.X + float64(bb.W/2), bb.Y + float64(bb.H/2), 0, 0}
 	}
 	corners := [4][4]shapePt{
 		EdgeTop:    {{bb.X, bb.Y}, {bb.X + bb.W, bb.Y}, {pb.X + pb.W, pb.Y}, {pb.X, pb.Y}},
@@ -533,7 +537,7 @@ func (q *painter) paintShapedOutline(f *Fragment, g *boxGeom, st *Style, w, grow
 		// border, which the drawer fills exactly.
 		d := grow
 		if sg.stroke {
-			d += sg.strokeW / 2
+			d += float64(sg.strokeW / 2)
 		}
 		r := Rect{sg.oRect.X - d, sg.oRect.Y - d, sg.oRect.W + 2*d, sg.oRect.H + 2*d}
 		var rad Radii
@@ -582,7 +586,7 @@ func (q *painter) paintShapedOutline(f *Fragment, g *boxGeom, st *Style, w, grow
 		// A stroked border-shape has its border edge half a stroke outside
 		// the path, and the outline grows from that edge.
 		if sg.stroke {
-			grow += sg.strokeW / 2
+			grow += float64(sg.strokeW / 2)
 		}
 		outerP, innerP = sg.growPath(grow), sg.growPath(grow-w)
 	}
@@ -622,7 +626,7 @@ func flattenPathTangents(p Path) (figs [][]shapePt, closed []bool, tans [][]path
 	// dir is the first non-degenerate direction among the points after a.
 	dir := func(a shapePt, rest ...shapePt) shapePt {
 		for _, q := range rest {
-			if d := q.sub(a); math.Hypot(d.x, d.y) > 1e-9 {
+			if d := q.sub(a); gomath.Hypot(d.x, d.y) > 1e-9 {
 				return d
 			}
 		}
@@ -649,9 +653,9 @@ func flattenPathTangents(p Path) (figs [][]shapePt, closed []bool, tans [][]path
 				curT[len(curT)-1].out = dir(last, c, e)
 			}
 			for i := 1; i <= 16; i++ {
-				t := float64(i) / 16
+				t := float64(float64(i) / 16)
 				u := 1 - t
-				cur = append(cur, shapePt{u*u*last.x + 2*u*t*c.x + t*t*e.x, u*u*last.y + 2*u*t*c.y + t*t*e.y})
+				cur = append(cur, shapePt{float64(u*u*last.x) + float64(2*u*t*c.x) + float64(t*t*e.x), float64(u*u*last.y) + float64(2*u*t*c.y) + float64(t*t*e.y)})
 				curT = append(curT, pathTangent{})
 			}
 			if d := dir(e, c, last); d != (shapePt{}) {
@@ -670,8 +674,8 @@ func flattenPathTangents(p Path) (figs [][]shapePt, closed []bool, tans [][]path
 				t := float64(i) / 24
 				u := 1 - t
 				cur = append(cur, shapePt{
-					u*u*u*last.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*e.x,
-					u*u*u*last.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*e.y})
+					float64(u*u*u*last.x) + float64(3*u*u*t*c1.x) + float64(3*u*t*t*c2.x) + float64(t*t*t*e.x),
+					float64(u*u*u*last.y) + float64(3*u*u*t*c1.y) + float64(3*u*t*t*c2.y) + float64(t*t*t*e.y)})
 				curT = append(curT, pathTangent{})
 			}
 			if d := dir(e, c2, c1, last); d != (shapePt{}) {
@@ -701,7 +705,7 @@ func strokePath(p Path, w float64) Path {
 		a := 0.0
 		for i := range pts {
 			j := (i + 1) % len(pts)
-			a += pts[i].x*pts[j].y - pts[j].x*pts[i].y
+			a += float64(pts[i].x*pts[j].y) - float64(pts[j].x*pts[i].y)
 		}
 		if a < 0 {
 			for i, j := 0, len(pts)-1; i < j; i, j = i+1, j-1 {
@@ -727,14 +731,14 @@ func strokePath(p Path, w float64) Path {
 		ct := make([]pathTangent, 0, len(pts))
 		for k, q := range pts {
 			t := tans[fi][k]
-			if len(clean) == 0 || math.Hypot(q.x-clean[len(clean)-1].x, q.y-clean[len(clean)-1].y) > 1e-9 {
+			if len(clean) == 0 || gomath.Hypot(q.x-clean[len(clean)-1].x, q.y-clean[len(clean)-1].y) > 1e-9 {
 				clean = append(clean, q)
 				ct = append(ct, t)
 			} else if t.in != (shapePt{}) {
 				ct[len(ct)-1].in = t.in
 			}
 		}
-		if closed[fi] && len(clean) > 2 && math.Hypot(clean[0].x-clean[len(clean)-1].x, clean[0].y-clean[len(clean)-1].y) < 1e-9 {
+		if closed[fi] && len(clean) > 2 && gomath.Hypot(clean[0].x-clean[len(clean)-1].x, clean[0].y-clean[len(clean)-1].y) < 1e-9 {
 			// the figure's last arrival joins its first departure
 			if ct[len(ct)-1].in != (shapePt{}) {
 				ct[0].in = ct[len(ct)-1].in
@@ -769,7 +773,7 @@ func strokePath(p Path, w float64) Path {
 			if t := ct[i].out; t != (shapePt{}) {
 				d2 = t.norm()
 			}
-			cross := d1.x*d2.y - d1.y*d2.x
+			cross := float64(d1.x*d2.y) - float64(d1.y*d2.x)
 			if math.Abs(cross) < 1e-9 {
 				continue
 			}
@@ -841,18 +845,18 @@ func roundedPolygon(pb *PathBuilder, c *ClipShape, ref Rect) {
 	for i := range pts {
 		v, p, q := pts[i], pts[(i+n-1)%n], pts[(i+1)%n]
 		d1, d2 := p.sub(v), q.sub(v)
-		l1, l2 := math.Hypot(d1.x, d1.y), math.Hypot(d2.x, d2.y)
+		l1, l2 := gomath.Hypot(d1.x, d1.y), gomath.Hypot(d2.x, d2.y)
 		cs[i] = corner{a: v, b: v, v: v}
 		if l1 == 0 || l2 == 0 {
 			continue
 		}
 		u1, u2 := d1.scale(1/l1), d2.scale(1/l2)
 		cos := math.Max(-1, math.Min(1, u1.dot(u2)))
-		ang := math.Acos(cos)
+		ang := gomath.Acos(cos)
 		if ang < 1e-6 || math.Pi-ang < 1e-6 {
 			continue // a degenerate or straight corner
 		}
-		half := math.Tan(ang / 2)
+		half := gomath.Tan(ang / 2)
 		r := math.Min(r0, half*math.Min(l1, l2)/2)
 		t := r / half
 		cs[i] = corner{a: v.add(u1.scale(t)), b: v.add(u2.scale(t)), v: v, r: r}
@@ -867,10 +871,10 @@ func roundedPolygon(pb *PathBuilder, c *ClipShape, ref Rect) {
 			// A cubic arc: the control points sit 4/3 tan(sweep/4) radii out
 			// along the tangents, and the sweep is pi minus the corner angle.
 			u1, u2 := k.a.sub(k.v), k.b.sub(k.v)
-			t := math.Hypot(u1.x, u1.y)
-			ang := 2 * math.Atan2(k.r, t) // interior angle at the corner
+			t := gomath.Hypot(u1.x, u1.y)
+			ang := 2 * gomath.Atan2(k.r, t) // interior angle at the corner
 			sweep := math.Pi - ang
-			h := 4.0 / 3 * math.Tan(sweep/4) * k.r
+			h := 4.0 / 3 * gomath.Tan(sweep/4) * k.r
 			d1, d2 := u1.scale(1/t), u2.scale(1/t)
 			c1 := k.a.add(d1.scale(-1).scale(h))
 			c2 := k.b.add(d2.scale(-1).scale(h))
@@ -933,7 +937,7 @@ func offsetPolygon(p Path, d float64) (Path, bool) {
 	area := 0.0
 	for i := range u {
 		j := (i + 1) % n
-		area += u[i][0]*u[j][1] - u[j][0]*u[i][1]
+		area += float64(u[i][0]*u[j][1]) - float64(u[j][0]*u[i][1])
 	}
 	if area == 0 {
 		return Path{}, false
@@ -947,7 +951,7 @@ func offsetPolygon(p Path, d float64) (Path, bool) {
 	for i := range u {
 		j := (i + 1) % n
 		dx, dy := u[j][0]-u[i][0], u[j][1]-u[i][1]
-		l := math.Hypot(dx, dy)
+		l := gomath.Hypot(dx, dy)
 		norm[i] = [2]float64{sgn * dy / l, -sgn * dx / l}
 	}
 	var pb PathBuilder
@@ -963,14 +967,14 @@ func offsetPolygon(p Path, d float64) (Path, bool) {
 	}
 	for i := range u {
 		a, b := norm[(i+n-1)%n], norm[i]
-		den := 1 + a[0]*b[0] + a[1]*b[1]
+		den := 1 + float64(a[0]*b[0]) + float64(a[1]*b[1])
 		mx, my := (a[0]+b[0])/den, (a[1]+b[1])/den
 		first[i] = len(out)
-		if den < 1e-9 || math.Hypot(mx, my) > miterLimit {
-			emit(u[i][0]+d*a[0], u[i][1]+d*a[1])
-			emit(u[i][0]+d*b[0], u[i][1]+d*b[1])
+		if den < 1e-9 || gomath.Hypot(mx, my) > miterLimit {
+			emit(u[i][0]+float64(d*a[0]), u[i][1]+float64(d*a[1]))
+			emit(u[i][0]+float64(d*b[0]), u[i][1]+float64(d*b[1]))
 		} else {
-			emit(u[i][0]+d*mx, u[i][1]+d*my)
+			emit(u[i][0]+float64(d*mx), u[i][1]+float64(d*my))
 		}
 		last[i] = len(out) - 1
 	}
@@ -980,7 +984,7 @@ func offsetPolygon(p Path, d float64) (Path, bool) {
 		for i := range u {
 			j := (i + 1) % n
 			p, q := out[last[i]], out[first[j]]
-			if (q[0]-p[0])*(u[j][0]-u[i][0])+(q[1]-p[1])*(u[j][1]-u[i][1]) <= 0 {
+			if float64((q[0]-p[0])*(u[j][0]-u[i][0]))+float64((q[1]-p[1])*(u[j][1]-u[i][1])) <= 0 {
 				return Path{}, false
 			}
 		}

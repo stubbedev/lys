@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	"recursiveai.org/go/onehtml"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // urlFragmentID returns the id of a same-document url(#id) reference, or "".
@@ -87,7 +89,7 @@ func svgOutline(n onehtml.Node) ([]mpSub, bool) {
 			const steps = 45
 			for i := 0; i <= steps; i++ {
 				a := (from + 90*float64(i)/steps) * math.Pi / 180
-				pts = append(pts, shapePt{cx + rx*math.Cos(a), cy + ry*math.Sin(a)})
+				pts = append(pts, shapePt{cx + float64(rx*gomath.Cos(a)), cy + float64(ry*gomath.Sin(a))})
 			}
 		}
 		arc(x+w-rx, y+ry, -90)
@@ -110,7 +112,7 @@ func svgOutline(n onehtml.Node) ([]mpSub, bool) {
 		pts := make([]shapePt, 0, steps)
 		for i := 0; i < steps; i++ {
 			a := 2 * math.Pi * float64(i) / steps
-			pts = append(pts, shapePt{cx + rx*math.Cos(a), cy + ry*math.Sin(a)})
+			pts = append(pts, shapePt{cx + float64(rx*gomath.Cos(a)), cy + float64(ry*gomath.Sin(a))})
 		}
 		return []mpSub{{pts: pts, closed: true}}, true
 	case "line":

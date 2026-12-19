@@ -49,7 +49,7 @@ func quantizedAlphaText(a float64) string {
 
 func roundHalfUp(x float64) float64 {
 	f := float64(int64(x))
-	if x-f >= 0.5 {
+	if float64(x)-f >= 0.5 {
 		return f + 1
 	}
 	return f

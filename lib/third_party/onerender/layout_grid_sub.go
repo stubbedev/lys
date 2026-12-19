@@ -1051,7 +1051,7 @@ func (g *gridRun) rowRoom(it *gItem) (float64, bool) {
 		for _, v := range rs[j0:j1] {
 			sum += v
 		}
-		return sum + float64(j1-j0-1)*l.root.rowGap(), true
+		return sum + float64(float64(j1-j0-1)*l.root.rowGap()), true
 	}
 	sizes, base, ok := g.definiteRows()
 	if !ok {
@@ -1065,7 +1065,7 @@ func (g *gridRun) rowRoom(it *gItem) (float64, bool) {
 	for _, v := range sizes[j0:j1] {
 		sum += v
 	}
-	return sum + float64(j1-j0-1)*g.rowGap(), true
+	return sum + float64(float64(j1-j0-1)*g.rowGap()), true
 }
 
 // rowGap is the gap between the rows of the run, as the run itself or its
@@ -1129,7 +1129,7 @@ func (g *gridRun) definiteRows() (sizes []float64, base int, ok bool) {
 			return nil, 0, false
 		}
 	}
-	fixed += float64(max(n-1, 0)) * g.ax[gRow].gap
+	fixed += float64(float64(max(n-1, 0)) * g.ax[gRow].gap)
 	per := 0.0
 	if frs > 0 {
 		per = math.Max(0, h-fixed) / math.Max(1, frs)

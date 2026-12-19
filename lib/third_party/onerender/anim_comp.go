@@ -1,6 +1,10 @@
 package onerender
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // The compositor path: an element whose running transitions and animations
 // touch only opacity, transform, translate, rotate and scale gets numeric
@@ -387,11 +391,11 @@ func cfAffine(m affine, l *cfList, rw, rh float64) affine {
 			a = affine{f.v[0], 0, 0, f.v[1], 0, 0}
 		case cfRotate:
 			r := f.v[0] * math.Pi / 180
-			s, c := math.Sincos(r)
+			s, c := gomath.Sincos(r)
 			a = affine{c, s, -s, c, 0, 0}
 		case cfSkew:
 			ax, ay := f.v[0]*math.Pi/180, f.v[1]*math.Pi/180
-			a = affine{1, math.Tan(ay), math.Tan(ax), 1, 0, 0}
+			a = affine{1, gomath.Tan(ay), gomath.Tan(ax), 1, 0, 0}
 		default:
 			continue
 		}

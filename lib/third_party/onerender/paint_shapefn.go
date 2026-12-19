@@ -1,6 +1,10 @@
 package onerender
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // maxShapeCommands bounds the commands of one shape() so that a hostile
 // style sheet cannot make every paint walk an unbounded list.
@@ -374,15 +378,15 @@ func arcToCubics(pb *PathBuilder, x0, y0, x1, y1, rx, ry, rotDeg float64, large,
 		pb.LineTo(x1, y1)
 		return
 	}
-	sin, cos := math.Sincos(rotDeg * math.Pi / 180)
+	sin, cos := gomath.Sincos(rotDeg * math.Pi / 180)
 	dx, dy := (x0-x1)/2, (y0-y1)/2
-	px, py := cos*dx+sin*dy, -sin*dx+cos*dy
+	px, py := float64(cos*dx)+float64(sin*dy), float64(-sin*dx)+float64(cos*dy)
 	if l := px*px/(rx*rx) + py*py/(ry*ry); l > 1 {
 		s := math.Sqrt(l)
 		rx, ry = rx*s, ry*s
 	}
-	num := rx*rx*ry*ry - rx*rx*py*py - ry*ry*px*px
-	den := rx*rx*py*py + ry*ry*px*px
+	num := float64(rx*rx*ry*ry) - float64(rx*rx*py*py) - float64(ry*ry*px*px)
+	den := float64(rx*rx*py*py) + float64(ry*ry*px*px)
 	k := 0.0
 	if den != 0 && num > 0 {
 		k = math.Sqrt(num / den)
@@ -391,10 +395,10 @@ func arcToCubics(pb *PathBuilder, x0, y0, x1, y1, rx, ry, rotDeg float64, large,
 		k = -k
 	}
 	cxp, cyp := k*rx*py/ry, -k*ry*px/rx
-	cx := cos*cxp - sin*cyp + (x0+x1)/2
-	cy := sin*cxp + cos*cyp + (y0+y1)/2
+	cx := float64(cos*cxp) - float64(sin*cyp) + float64((x0+x1)/2)
+	cy := float64(sin*cxp) + float64(cos*cyp) + float64((y0+y1)/2)
 	ang := func(ux, uy, vx, vy float64) float64 {
-		return math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)
+		return gomath.Atan2(float64(ux*vy)-float64(uy*vx), float64(ux*vx)+float64(uy*vy))
 	}
 	t1 := ang(1, 0, (px-cxp)/rx, (py-cyp)/ry)
 	dt := ang((px-cxp)/rx, (py-cyp)/ry, (-px-cxp)/rx, (-py-cyp)/ry)
@@ -408,23 +412,23 @@ func arcToCubics(pb *PathBuilder, x0, y0, x1, y1, rx, ry, rotDeg float64, large,
 		n = 1
 	}
 	step := dt / float64(n)
-	alpha := 4.0 / 3.0 * math.Tan(step/4)
+	alpha := 4.0 / 3.0 * gomath.Tan(step/4)
 	pt := func(t float64) (x, y, dxt, dyt float64) {
-		s, c := math.Sincos(t)
-		x = cx + rx*c*cos - ry*s*sin
-		y = cy + rx*c*sin + ry*s*cos
-		dxt = -rx*s*cos - ry*c*sin
-		dyt = -rx*s*sin + ry*c*cos
+		s, c := gomath.Sincos(t)
+		x = cx + float64(rx*c*cos) - float64(ry*s*sin)
+		y = cy + float64(rx*c*sin) + float64(ry*s*cos)
+		dxt = float64(-rx*s*cos) - float64(ry*c*sin)
+		dyt = float64(-rx*s*sin) + float64(ry*c*cos)
 		return
 	}
 	ax, ay, adx, ady := pt(t1)
 	for i := 0; i < n; i++ {
-		t2 := t1 + step*float64(i+1)
+		t2 := t1 + float64(step*float64(i+1))
 		bx, by, bdx, bdy := pt(t2)
 		if i == n-1 {
 			bx, by = x1, y1
 		}
-		pb.CubicTo(ax+alpha*adx, ay+alpha*ady, bx-alpha*bdx, by-alpha*bdy, bx, by)
+		pb.CubicTo(ax+float64(alpha*adx), ay+float64(alpha*ady), bx-float64(alpha*bdx), by-float64(alpha*bdy), bx, by)
 		ax, ay, adx, ady = bx, by, bdx, bdy
 	}
 }

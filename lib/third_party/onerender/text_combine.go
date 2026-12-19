@@ -174,7 +174,7 @@ func (c *layoutCtx) shapeCombined(out []*piece, chain *fontChain, ps []byte, s, 
 				p.offX, p.offY = make([]float64, len(p.adv)), make([]float64, len(p.adv))
 			}
 			for i := range p.offX {
-				p.offX[i] += pad / 2
+				p.offX[i] += float64(pad / 2)
 			}
 			if k == len(out)-n0-1 && len(p.adv) > 0 {
 				p.adv[len(p.adv)-1] += pad

@@ -38,7 +38,7 @@ func unit(v float32) float32 {
 	return v
 }
 
-func to16(v float32) uint32 { return uint32(math.Floor(float64(v)*0xffff + 0.5)) }
+func to16(v float32) uint32 { return uint32(math.Floor(float64(float64(v)*0xffff) + 0.5)) }
 
 // Rectangle returns the bounds of everything damaged, rounded outward to
 // whole device pixels at the device pixel ratio dpr, as the rectangle a

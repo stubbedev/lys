@@ -349,7 +349,7 @@ func (e *anchorEnv) sideOf(edge Edge, kw string, t *anchorRect) (float64, bool) 
 		if !low {
 			s, en = a1, a0
 		}
-		c = s + f*(en-s)
+		c = s + float64(f*(en-s))
 	}
 	lowEdge := edge == EdgeTop || edge == EdgeLeft
 	switch kw {

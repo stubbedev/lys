@@ -342,9 +342,10 @@ func (r *renderer) matrixBounds(b onerender.Rect) image.Rectangle {
 	x0, y0 := math.Inf(1), math.Inf(1)
 	x1, y1 := math.Inf(-1), math.Inf(-1)
 	for _, c := range [4][2]float64{{b.X, b.Y}, {b.X + b.W, b.Y}, {b.X, b.Y + b.H}, {b.X + b.W, b.Y + b.H}} {
-		p := m.Apply(oneimage.Vec2{X: c[0], Y: c[1]})
-		x0, x1 = math.Min(x0, p.X), math.Max(x1, p.X)
-		y0, y1 = math.Min(y0, p.Y), math.Max(y1, p.Y)
+		x := float64(c[0]*m[0]) + float64(c[1]*m[2]) + m[4]
+		y := float64(c[0]*m[1]) + float64(c[1]*m[3]) + m[5]
+		x0, x1 = math.Min(x0, x), math.Max(x1, x)
+		y0, y1 = math.Min(y0, y), math.Max(y1, y)
 	}
 	return r.deviceRect(onerender.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
 }
@@ -434,7 +435,7 @@ func toNRGBA(c onerender.Color) color.NRGBA {
 		if v >= 1 {
 			return 255
 		}
-		return uint8(math.Floor(float64(v)*255 + 0.5))
+		return uint8(math.Floor(float64(float64(v)*255) + 0.5))
 	}
 	return color.NRGBA{q(c.R), q(c.G), q(c.B), q(c.A)}
 }

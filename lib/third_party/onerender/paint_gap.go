@@ -118,13 +118,13 @@ func (q *painter) paintGapDecorations(f *Fragment, geo *gapGeom, ox, oy float64)
 				if !(seg.e > seg.s) || n >= 1<<16 {
 					continue
 				}
-				mid := (s.lo + s.hi) / 2
+				mid := float64((s.lo + s.hi) / 2)
 				// the rule in the frame the geometry was recorded in
 				var lx, ly, lw, lh float64
 				if a == gapCol {
-					lx, ly, lw, lh = mid-w/2, seg.s, w, seg.e-seg.s
+					lx, ly, lw, lh = mid-float64(w/2), seg.s, w, seg.e-seg.s
 				} else {
-					lx, ly, lw, lh = seg.s, mid-w/2, seg.e-seg.s, w
+					lx, ly, lw, lh = seg.s, mid-float64(w/2), seg.e-seg.s, w
 				}
 				tall := a == gapCol
 				if geo.vert != flowHorizontal {
@@ -360,7 +360,7 @@ func apply(ax, cross *gapAxis, crossN int, rev bool, e gapEnd, junction, isLow b
 	switch {
 	case in.join:
 		if junction {
-			d = -(crossW/2 + crossRuleWidth(cross, e.join, crossN)/2)
+			d = -(float64(crossW/2) + float64(crossRuleWidth(cross, e.join, crossN)/2))
 		}
 	default:
 		d = in.l.Resolve(crossW)

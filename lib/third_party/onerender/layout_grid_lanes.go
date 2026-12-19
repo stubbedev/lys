@@ -761,7 +761,7 @@ func (g *gridRun) lanesPlaceGridY(it *gItem, f *Fragment, e0 edgeSet, ah float64
 	var py float64
 	switch {
 	case e0.mtAuto && e0.mbAuto:
-		py = y + math.Max(free, 0)/2
+		py = y + float64(math.Max(free, 0)/2)
 	case e0.mtAuto:
 		py = y + math.Max(free, 0)
 	case e0.mbAuto:

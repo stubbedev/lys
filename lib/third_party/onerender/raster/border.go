@@ -6,6 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"recursiveai.org/go/oneimage"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // bgeo is the geometry of one border: the outer edge, the widths and the
@@ -40,7 +42,7 @@ func newBGeo(rc onerender.Rect, ra onerender.Radii, w [4]float64) *bgeo {
 	for _, v := range ra {
 		g.deep = math.Max(g.deep, v)
 	}
-	g.deep = g.deep*1.5 + 2
+	g.deep = float64(g.deep*1.5) + 2
 	return g
 }
 
@@ -48,17 +50,17 @@ func newBGeo(rc onerender.Rect, ra onerender.Radii, w [4]float64) *bgeo {
 // corner to the inner one.
 func (g *bgeo) at(c int, f float64) (float64, float64) {
 	o, i := g.oc[c], g.ic[c]
-	return o[0] + f*(i[0]-o[0]), o[1] + f*(i[1]-o[1])
+	return o[0] + float64(f*(i[0]-o[0])), o[1] + float64(f*(i[1]-o[1]))
 }
 
 // inset returns the rectangle and radii pulled in by a fraction f of the
 // side widths, and false when nothing is left.
 func (g *bgeo) inset(f float64) (onerender.Rect, onerender.Radii, bool) {
-	r := onerender.Rect{X: g.rc.X + f*g.w[3], Y: g.rc.Y + f*g.w[0], W: g.rc.W - f*(g.w[3]+g.w[1]), H: g.rc.H - f*(g.w[0]+g.w[2])}
+	r := onerender.Rect{X: g.rc.X + float64(f*g.w[3]), Y: g.rc.Y + float64(f*g.w[0]), W: g.rc.W - float64(f*(g.w[3]+g.w[1])), H: g.rc.H - float64(f*(g.w[0]+g.w[2]))}
 	if !(r.W > 0 && r.H > 0) {
 		return r, onerender.Radii{}, false
 	}
-	sub := func(v, d float64) float64 { return math.Max(0, v-f*d) }
+	sub := func(v, d float64) float64 { return math.Max(0, v-float64(f*d)) }
 	ra := onerender.Radii{
 		sub(g.ra[0], g.w[3]), sub(g.ra[1], g.w[0]),
 		sub(g.ra[2], g.w[1]), sub(g.ra[3], g.w[0]),
@@ -126,9 +128,9 @@ func (g *bgeo) wedge(a, b int, fa, fb float64, deep bool) oneimage.Path {
 		if deep {
 			o, i := g.oc[c%4], g.ic[c%4]
 			dx, dy := i[0]-o[0], i[1]-o[1]
-			l := math.Hypot(dx, dy)
+			l := gomath.Hypot(dx, dy)
 			if l > 0 {
-				x, y = i[0]+dx/l*g.deep, i[1]+dy/l*g.deep
+				x, y = i[0]+float64(dx/l*g.deep), i[1]+float64(dy/l*g.deep)
 			} else {
 				x, y = i[0], i[1]
 			}
@@ -318,7 +320,7 @@ func (r *renderer) strokeBorderSide(g *bgeo, rc onerender.Rect, ra onerender.Rad
 	ug := newBGeo(rc, ra, [4]float64{w, w, w, w})
 	mid, mra, ok := ug.inset(0.5)
 	if !ok {
-		mid = onerender.Rect{X: rc.X + rc.W/2, Y: rc.Y + rc.H/2}
+		mid = onerender.Rect{X: rc.X + float64(rc.W/2), Y: rc.Y + float64(rc.H/2)}
 	}
 	var path oneimage.Path
 	if mra.IsZero() {
@@ -353,13 +355,13 @@ func (r *renderer) strokeLoneSide(rc onerender.Rect, k int, s onerender.BorderSi
 	var x0, y0, x1, y1 float64
 	switch k {
 	case 0:
-		x0, y0, x1, y1 = rc.X, rc.Y+w/2, rc.X+rc.W, rc.Y+w/2
+		x0, y0, x1, y1 = rc.X, rc.Y+float64(w/2), rc.X+rc.W, rc.Y+float64(w/2)
 	case 1:
-		x0, y0, x1, y1 = rc.X+rc.W-w/2, rc.Y, rc.X+rc.W-w/2, rc.Y+rc.H
+		x0, y0, x1, y1 = rc.X+rc.W-float64(w/2), rc.Y, rc.X+rc.W-float64(w/2), rc.Y+rc.H
 	case 2:
-		x0, y0, x1, y1 = rc.X, rc.Y+rc.H-w/2, rc.X+rc.W, rc.Y+rc.H-w/2
+		x0, y0, x1, y1 = rc.X, rc.Y+rc.H-float64(w/2), rc.X+rc.W, rc.Y+rc.H-float64(w/2)
 	default:
-		x0, y0, x1, y1 = rc.X+w/2, rc.Y, rc.X+w/2, rc.Y+rc.H
+		x0, y0, x1, y1 = rc.X+float64(w/2), rc.Y, rc.X+float64(w/2), rc.Y+rc.H
 	}
 	var pb oneimage.PathBuilder
 	pb.MoveTo(x0, y0)

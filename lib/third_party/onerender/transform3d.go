@@ -3,6 +3,8 @@ package onerender
 import (
 	"math"
 	"strconv"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // mat4 is a 4x4 transform in the order CSS lists matrix3d(): element [4*c+r]
@@ -72,13 +74,13 @@ func rotate4(x, y, z, a float64) mat4 {
 		return identity4
 	}
 	x, y, z = x/n, y/n, z/n
-	s, c := math.Sincos(a)
+	s, c := gomath.Sincos(a)
 	t := 1 - c
 	// CSS Transforms 2 section 15.2 (the rotation about an arbitrary axis)
 	return mat4{
-		c + x*x*t, y*x*t + z*s, z*x*t - y*s, 0,
-		x*y*t - z*s, c + y*y*t, z*y*t + x*s, 0,
-		x*z*t + y*s, y*z*t - x*s, c + z*z*t, 0,
+		c + float64(x*x*t), float64(y*x*t) + float64(z*s), float64(z*x*t) - float64(y*s), 0,
+		float64(x*y*t) - float64(z*s), c + float64(y*y*t), float64(z*y*t) + float64(x*s), 0,
+		float64(x*z*t) + float64(y*s), float64(y*z*t) - float64(x*s), c + float64(z*z*t), 0,
 		0, 0, 0, 1,
 	}
 }
@@ -207,13 +209,13 @@ func transformFunc4(name string, a []string, w, h float64) (mat4, bool) {
 		m := identity4
 		ax, ok := angle(0)
 		if name == "skewy" {
-			m[1] = math.Tan(ax)
+			m[1] = gomath.Tan(ax)
 			return m, ok
 		}
-		m[4] = math.Tan(ax)
+		m[4] = gomath.Tan(ax)
 		if name == "skew" && len(a) > 1 {
 			ay, ok2 := angle(1)
-			m[1] = math.Tan(ay)
+			m[1] = gomath.Tan(ay)
 			ok = ok && ok2
 		}
 		return m, ok

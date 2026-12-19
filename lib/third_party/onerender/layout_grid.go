@@ -351,7 +351,7 @@ func (g *gridRun) colContribs(it *gItem) {
 			ratio = st.AspectRatio
 		}
 		if room, ok := g.rowRoom(it); ok && ratio > 0 && g.lanes == nil {
-			w := math.Max(0, room-e.mt-e.mb-e.bpV()) * ratio
+			w := float64(math.Max(0, room-e.mt-e.mb-e.bpV()) * ratio)
 			mn, mx = w+bp+mm, w+bp+mm
 		}
 	}
@@ -406,7 +406,7 @@ func (g *gridRun) areaSize(it *gItem, a int) float64 {
 		n++
 	}
 	if n > 1 {
-		sum += float64(n-1) * g.ax[a].gap
+		sum += float64(float64(n-1) * g.ax[a].gap)
 	}
 	return sum
 }
@@ -539,7 +539,7 @@ func (g *gridRun) layoutItem(it *gItem, aw, ah float64, ahDef, final bool) block
 				ch := contentFromSpecified(v, st, e.bpV())
 				cw := ch * st.AspectRatio
 				if st.ratioInBorderBox() {
-					cw = (ch+e.bpV())*st.AspectRatio - e.bpH()
+					cw = float64((ch+e.bpV())*st.AspectRatio) - e.bpH()
 				}
 				in.hasFixedW, in.fixedW = true, math.Max(0, cw)+e.bpH()
 			}
@@ -926,7 +926,7 @@ func (g *gridRun) positionAxis(a int, inner float64, innerDef bool) {
 		n++
 	}
 	if n > 1 {
-		used += float64(n-1) * ax.gap
+		used += float64(float64(n-1) * ax.gap)
 	}
 	al := g.st.Grid.AlignContent
 	if a == gCol {
@@ -1039,10 +1039,10 @@ func (g *gridRun) areaRect(it *gItem) (x, y, w, h float64) {
 }
 
 // ceil64 rounds a length up to the next 1/64 px.
-func ceil64(v float64) float64 { return math.Ceil(float64(v*64)-1e-6) / 64 }
+func ceil64(v float64) float64 { return float64(math.Ceil(float64(v*64)-1e-6) / 64) }
 
 // unit64 rounds a length to the nearest 1/64 px.
-func unit64(v float64) float64 { return math.Floor(float64(v*64)+0.5) / 64 }
+func unit64(v float64) float64 { return float64(math.Floor(float64(v*64)+0.5) / 64) }
 
 // alignShift returns the offset of a box inside the free space left in its
 // area for an alignment keyword. startIsEnd is true when start is the
@@ -1127,7 +1127,7 @@ func (g *gridRun) placeItem(it *gItem) {
 	var py float64
 	switch {
 	case e0.mtAuto && e0.mbAuto:
-		py = y + math.Max(free, 0)/2
+		py = y + float64(math.Max(free, 0)/2)
 	case e0.mtAuto:
 		py = y + math.Max(free, 0)
 	case e0.mbAuto:

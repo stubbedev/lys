@@ -134,7 +134,7 @@ func (c *layoutCtx) shapePositioned(out []*piece, chain *fontChain, ps []byte, x
 					p.offX, p.offY = make([]float64, len(p.glyphs)), make([]float64, len(p.glyphs))
 				}
 				for i := range p.offY {
-					p.offY[i] += shift * size
+					p.offY[i] += float64(shift * size)
 				}
 			}
 		}

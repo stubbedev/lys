@@ -6,6 +6,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"recursiveai.org/go/oneimage"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 const kappa = 0.5522847498307936
@@ -20,19 +22,19 @@ func rrectPath(rc onerender.Rect, ra onerender.Radii) oneimage.Path {
 	b.MoveTo(x+tlx, y)
 	b.LineTo(x+w-trx, y)
 	if trx > 0 && try > 0 {
-		b.CubicTo(x+w-trx+kappa*trx, y, x+w, y+try-kappa*try, x+w, y+try)
+		b.CubicTo(x+w-trx+float64(kappa*trx), y, x+w, y+try-float64(kappa*try), x+w, y+try)
 	}
 	b.LineTo(x+w, y+h-bry)
 	if brx > 0 && bry > 0 {
-		b.CubicTo(x+w, y+h-bry+kappa*bry, x+w-brx+kappa*brx, y+h, x+w-brx, y+h)
+		b.CubicTo(x+w, y+h-bry+float64(kappa*bry), x+w-brx+float64(kappa*brx), y+h, x+w-brx, y+h)
 	}
 	b.LineTo(x+blx, y+h)
 	if blx > 0 && bly > 0 {
-		b.CubicTo(x+blx-kappa*blx, y+h, x, y+h-bly+kappa*bly, x, y+h-bly)
+		b.CubicTo(x+blx-float64(kappa*blx), y+h, x, y+h-bly+float64(kappa*bly), x, y+h-bly)
 	}
 	b.LineTo(x, y+tly)
 	if tlx > 0 && tly > 0 {
-		b.CubicTo(x, y+tly-kappa*tly, x+tlx-kappa*tlx, y, x+tlx, y)
+		b.CubicTo(x, y+tly-float64(kappa*tly), x+tlx-float64(kappa*tlx), y, x+tlx, y)
 	}
 	b.Close()
 	p, err := b.Path()
@@ -152,7 +154,7 @@ func newGradientBrush(g *onerender.Gradient, st []onerender.GradientStop) *gradi
 	switch g.Kind {
 	case onerender.PaintLinear:
 		dx, dy := g.To[0]-g.From[0], g.To[1]-g.From[1]
-		b.degenerate = dx*dx+dy*dy == 0
+		b.degenerate = float64(dx*dx)+float64(dy*dy) == 0
 	case onerender.PaintRadial:
 		b.degenerate = g.To[0] == 0 || g.To[1] == 0
 	}
@@ -163,8 +165,8 @@ func (b *gradientBrush) FillRow(x, y int, rgba []float32) {
 	n := len(rgba) / 4
 	for i := 0; i < n; i++ {
 		px, py := float64(x+i)+0.5, float64(y)+0.5
-		lx := px*b.inv[0] + py*b.inv[2] + b.inv[4]
-		ly := px*b.inv[1] + py*b.inv[3] + b.inv[5]
+		lx := float64(px*b.inv[0]) + float64(py*b.inv[2]) + b.inv[4]
+		ly := float64(px*b.inv[1]) + float64(py*b.inv[3]) + b.inv[5]
 		c := b.color(lx, ly)
 		a := c[3]
 		if a > 0 {
@@ -186,12 +188,12 @@ func (b *gradientBrush) color(x, y float64) [4]float64 {
 	switch b.kind {
 	case onerender.PaintLinear:
 		dx, dy := b.to[0]-b.from[0], b.to[1]-b.from[1]
-		t = ((x-b.from[0])*dx + (y-b.from[1])*dy) / (dx*dx + dy*dy)
+		t = (float64((x-b.from[0])*dx) + float64((y-b.from[1])*dy)) / (float64(dx*dx) + float64(dy*dy))
 	case onerender.PaintRadial:
 		u, v := (x-b.from[0])/b.to[0], (y-b.from[1])/b.to[1]
-		t = math.Sqrt(u*u + v*v)
+		t = math.Sqrt(float64(u*u) + float64(v*v))
 	default:
-		a := math.Atan2(x-b.from[0], -(y-b.from[1])) - b.angle
+		a := gomath.Atan2(x-b.from[0], -(y-b.from[1])) - b.angle
 		t = a / (2 * math.Pi)
 		t -= math.Floor(t)
 	}
@@ -203,7 +205,7 @@ func (b *gradientBrush) color(x, y float64) [4]float64 {
 		}
 		q := (t - first) / span
 		q -= math.Floor(q)
-		t = first + q*span
+		t = first + float64(q*span)
 	}
 	return b.at(t)
 }
@@ -220,7 +222,7 @@ func (b *gradientBrush) at(t float64) [4]float64 {
 	o0, o1 := b.off[j-1], b.off[j]
 	f := (t - o0) / (o1 - o0)
 	a, c := b.pm[j-1], b.pm[j]
-	return [4]float64{a[0] + (c[0]-a[0])*f, a[1] + (c[1]-a[1])*f, a[2] + (c[2]-a[2])*f, a[3] + (c[3]-a[3])*f}
+	return [4]float64{a[0] + float64((c[0]-a[0])*f), a[1] + float64((c[1]-a[1])*f), a[2] + float64((c[2]-a[2])*f), a[3] + float64((c[3]-a[3])*f)}
 }
 
 func (b *gradientBrush) average() [4]float64 {

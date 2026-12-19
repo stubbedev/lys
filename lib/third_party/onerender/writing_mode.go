@@ -306,7 +306,7 @@ func islandFirstBaseline(src *Fragment, q WritingMode) (float64, bool) {
 			if !q.Vertical() || e.f.Box != nil && e.f.Box.Style.TextOrientation == TextOrientationSideways {
 				return e.y + e.f.baseline, true
 			}
-			return e.y + e.f.H/2, true
+			return e.y + float64(e.f.H/2), true
 		}
 		for i := len(e.f.Children) - 1; i >= 0; i-- {
 			if k := e.f.Children[i]; k != nil {
@@ -524,7 +524,7 @@ func alignIslandCell(f *Fragment, kind VerticalAlignKind) {
 	}
 	for _, k := range f.Children {
 		if k != nil {
-			k.Y += free * frac
+			k.Y += float64(free * frac)
 		}
 	}
 }

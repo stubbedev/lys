@@ -576,12 +576,12 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 				case "right":
 					legendX = contentW - legendFrag.W - le.mr
 				case "center":
-					legendX = (contentW-legendFrag.W-le.ml-le.mr)/2 + le.ml
+					legendX = float64((contentW-legendFrag.W-le.ml-le.mr)/2) + le.ml
 				}
 			}
 			legendY = 0
 			if lh < e.bt {
-				legendY += (e.bt - lh) / 2
+				legendY += float64((e.bt - lh) / 2)
 			} else {
 				if _, cih := c.containIntrinsic(b); st.Contain&ContainSize != 0 && cih == 0 {
 					// Under size containment the legend still pushes the
@@ -1620,7 +1620,7 @@ func (c *layoutCtx) layoutBlockBox1(b *Box, in flowIn) blockOut {
 		}
 		if cc.autoH > 0 {
 			line, m, _ := c.p.lineBox(st)
-			bl := (line-(m.ascent+m.descent))/2 + m.ascent
+			bl := float64((line-(m.ascent+m.descent))/2) + m.ascent
 			if !haveBase {
 				firstBase, lastBase, haveBase = e.bt+e.pt+bl, e.bt+e.pt+bl+0, true
 				firstBase += centerDY
@@ -1972,7 +1972,7 @@ func (st *Style) ratioInBorderBox() bool {
 // preferred aspect ratio gives.
 func aspectWidth(st *Style, contentH float64, e *edgeSet) float64 {
 	if st.ratioInBorderBox() {
-		return math.Max(0, (contentH+e.bpV())*st.AspectRatio-e.bpH())
+		return math.Max(0, float64((contentH+e.bpV())*st.AspectRatio)-e.bpH())
 	}
 	return contentH * st.AspectRatio
 }
@@ -2785,7 +2785,7 @@ func (c *layoutCtx) placeRubyColumn(f *Fragment) float64 {
 	// 16px; fonts differ by a pixel or two at large sizes).
 	overlap := 1.0
 	if bm := c.metricsFor(f.Children[nOver].Box.Style); f.Children[nOver].Box != nil {
-		overlap = math.Max(1, math.Round(bm.ascent-0.8*f.Children[nOver].Box.Style.FontSize))
+		overlap = math.Max(1, math.Round(bm.ascent-float64(0.8*f.Children[nOver].Box.Style.FontSize)))
 	}
 	for _, k := range f.Children[:nOver] {
 		if holdsAtomicInline(k) {

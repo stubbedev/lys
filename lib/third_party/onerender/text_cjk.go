@@ -150,7 +150,7 @@ func (ff *FontFace) haltTrim(r rune, size, adv float64) float64 {
 	if units < 0 {
 		return 0
 	}
-	t := adv - float64(units)*ff.scale(size)
+	t := adv - float64(float64(units)*ff.scale(size))
 	if t < 0.01 {
 		return 0
 	}
@@ -217,7 +217,7 @@ func verticalTrim(p *piece, ps []byte, st *Style) {
 		if !uprightRune(r, st.TextOrientation) {
 			continue
 		}
-		t := p.face.haltTrimUnits(r) * k
+		t := float64(p.face.haltTrimUnits(r) * k)
 		if t <= 0 || t >= p.adv[i] {
 			continue
 		}

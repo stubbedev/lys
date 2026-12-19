@@ -2047,13 +2047,13 @@ func (c *layoutCtx) tabbedWidth(pa *para, a *atom, x float64) float64 {
 		}
 		cur += p.xAt(o) - p.xAt(prev)
 		if stop > 0 {
-			next := (math.Floor(cur/stop+1e-9) + 1) * stop
+			next := float64((math.Floor(cur/stop+1e-9) + 1) * stop)
 			// A tab that would be only a sliver ends at the stop after the
 			// next. CSS Text 3 section 4.2 puts the limit at half a ch; a
 			// tab that comes out within a 64th of a pixel of it is not bumped,
 			// since browsers lay out in units of that size (observed: one
 			// space wide beside a 8.9px ch stays).
-			if next-cur < 0.5*c.metricsFor(st).zeroAdvance-1.0/64 {
+			if next-cur < float64(0.5*c.metricsFor(st).zeroAdvance)-1.0/64 {
 				next += stop
 			}
 			cur = next
@@ -2130,7 +2130,7 @@ func emptyLineAlignX(st *Style, rtl bool, x, w float64) float64 {
 	}
 	switch al {
 	case TextAlignCenter:
-		return x + w/2
+		return x + float64(w/2)
 	case TextAlignRight:
 		return x + w
 	}
@@ -2531,13 +2531,13 @@ func (c *layoutCtx) overhangSpace(pa *para, k, dir int) float64 {
 			case r == 0x3000 || r == 0x2003:
 				total += fs
 			case r == 0x2002:
-				total += fs / 2
+				total += float64(fs / 2)
 			case unicode.Is(unicode.Zs, r):
 				total += spaceW
 			case r == 0x30FB:
-				return total + fs/4
+				return total + float64(fs/4)
 			case fullwidthBracket(r, dir < 0):
-				return total + fs/2
+				return total + float64(fs/2)
 			default:
 				return total
 			}

@@ -6,6 +6,8 @@ import (
 	"strconv"
 
 	"recursiveai.org/go/oneimage"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // ---- images the painter refers to ----
@@ -192,8 +194,10 @@ func (p *Page) ImagePixels(h ImageHandle) (w, hgt int, rgba []byte, ok bool) {
 
 func lerpPM(a, b Color, t float64) Color {
 	pa, pb := float64(a.A), float64(b.A)
-	mix := func(x, y float32) float64 { return float64(x)*pa + (float64(y)*pb-float64(x)*pa)*t }
-	al := pa + (pb-pa)*t
+	mix := func(x, y float32) float64 {
+		return float64(float64(x)*pa) + float64((float64(float64(y)*pb)-float64(float64(x)*pa))*t)
+	}
+	al := pa + float64((pb-pa)*t)
 	if al <= 0 {
 		return Color{}
 	}
@@ -285,12 +289,12 @@ func resolveStops(sp []StopSpec, basis float64) []GradientStop {
 			if b.t > a.t {
 				p := (h - a.t) / (b.t - a.t)
 				if p > 0 && p < 1 {
-					ex := math.Log(0.5) / math.Log(p)
+					ex := gomath.Log(0.5) / gomath.Log(p)
 					// The curve is approximated by eleven chords, which is how
 					// browsers draw it (observed in browsers).
 					for k := 1; k <= 11; k++ {
 						f := float64(k) / 12
-						out = append(out, GradientStop{Offset: a.t + (b.t-a.t)*f, Color: lerpPM(a.c, b.c, math.Pow(f, ex))})
+						out = append(out, GradientStop{Offset: a.t + float64((b.t-a.t)*f), Color: lerpPM(a.c, b.c, gomath.Pow(f, ex))})
 					}
 				}
 			}
@@ -304,7 +308,7 @@ func resolveStops(sp []StopSpec, basis float64) []GradientStop {
 func resolveGradient(g *GradientSpec, box Rect) (Gradient, []GradientStop, bool) {
 	var gd Gradient
 	gd.Kind, gd.Repeating = g.Kind, g.Repeating
-	cx, cy := box.X+box.W/2, box.Y+box.H/2
+	cx, cy := box.X+float64(box.W/2), box.Y+float64(box.H/2)
 	switch g.Kind {
 	case PaintLinear:
 		a := g.Angle
@@ -319,14 +323,14 @@ func resolveGradient(g *GradientSpec, box Rect) (Gradient, []GradientStop, bool)
 			case g.ToX < 0 && g.ToY == 0:
 				a = 3 * math.Pi / 2
 			default:
-				a = math.Atan2(float64(g.ToX)*box.H, float64(-g.ToY)*box.W)
+				a = gomath.Atan2(float64(g.ToX)*box.H, float64(-g.ToY)*box.W)
 			}
 		}
-		s, c := math.Sincos(a)
+		s, c := gomath.Sincos(a)
 		length := math.Abs(box.W*s) + math.Abs(box.H*c)
 		dx, dy := s, -c
-		gd.From = [2]float64{cx - dx*length/2, cy - dy*length/2}
-		gd.To = [2]float64{cx + dx*length/2, cy + dy*length/2}
+		gd.From = [2]float64{cx - float64(dx*length/2), cy - float64(dy*length/2)}
+		gd.To = [2]float64{cx + float64(dx*length/2), cy + float64(dy*length/2)}
 		return gd, interpolateStops(resolveStops(g.Stops, length), g.Interp, g.Hue), len(g.Stops) > 0
 	case PaintRadial:
 		px, py := box.X+g.PosX.Resolve(box.W), box.Y+g.PosY.Resolve(box.H)
@@ -355,7 +359,7 @@ func resolveGradient(g *GradientSpec, box Rect) (Gradient, []GradientStop, bool)
 				f = math.Max
 			}
 			if g.Circle {
-				rx = math.Sqrt(f(l, r)*f(l, r) + f(t, b)*f(t, b))
+				rx = math.Sqrt(float64(f(l, r)*f(l, r)) + float64(f(t, b)*f(t, b)))
 				ry = rx
 			} else {
 				rx, ry = f(l, r)*math.Sqrt2, f(t, b)*math.Sqrt2
@@ -468,7 +472,7 @@ func (q *painter) paintBorderImage(node NodeID, st *Style, g *boxGeom, bi *Borde
 			if isGrad {
 				// Map the slice onto its destination, clipped to the slice.
 				sx, sy := dst.W/src.W, dst.H/src.H
-				m := Matrix{sx, 0, 0, sy, dst.X - src.X*sx, dst.Y - src.Y*sy}
+				m := Matrix{sx, 0, 0, sy, dst.X - float64(src.X*sx), dst.Y - float64(src.Y*sy)}
 				if l.PushTransform(q.uid(node, partBorderImg, 1000+n*4), m) != nil {
 					return
 				}
@@ -525,7 +529,7 @@ func (q *painter) paintBorderImage(node NodeID, st *Style, g *boxGeom, bi *Borde
 			}
 			// The extra space goes around the tiles as well as between
 			// them: k tiles leave k+1 equal spaces.
-			gap = (span - k*tile) / (k + 1)
+			gap = (span - float64(k*tile)) / (k + 1)
 			start = gap
 			if k < 2 {
 				r := Rect{dst.X, dst.Y, tw, th}
@@ -539,8 +543,8 @@ func (q *painter) paintBorderImage(node NodeID, st *Style, g *boxGeom, bi *Borde
 				return
 			}
 		default:
-			start = (span - tile) / 2
-			start -= math.Ceil(start/tile) * tile
+			start = float64((span - tile) / 2)
+			start -= float64(math.Ceil(start/tile) * tile)
 		}
 		first := Rect{dst.X, dst.Y, tw, th}
 		var gp [2]float64
@@ -755,7 +759,7 @@ func clipEllipse(c *ClipShape, ref Rect) (cx, cy, rx, ry float64) {
 	dl, dr, dt, db := math.Abs(cx-ref.X), math.Abs(ref.X+W-cx), math.Abs(cy-ref.Y), math.Abs(ref.Y+H-cy)
 	// The corner keywords reach the nearest or the farthest corner of the
 	// reference box (CSS Masking 1 section 5.1.2, as for radial gradients).
-	corners := [4]float64{math.Hypot(dl, dt), math.Hypot(dr, dt), math.Hypot(dl, db), math.Hypot(dr, db)}
+	corners := [4]float64{gomath.Hypot(dl, dt), gomath.Hypot(dr, dt), gomath.Hypot(dl, db), gomath.Hypot(dr, db)}
 	near, far := math.Min(math.Min(corners[0], corners[1]), math.Min(corners[2], corners[3])), math.Max(math.Max(corners[0], corners[1]), math.Max(corners[2], corners[3]))
 	side := func(kw RadialExtent, a, b float64, ln Length, basis float64) float64 {
 		switch kw {
@@ -771,7 +775,7 @@ func clipEllipse(c *ClipShape, ref Rect) (cx, cy, rx, ry float64) {
 		return ln.Resolve(basis)
 	}
 	if c.Kind == ClipShapeCircle {
-		basis := math.Sqrt((W*W + H*H) / 2)
+		basis := math.Sqrt((float64(W*W) + float64(H*H)) / 2)
 		switch c.RKw {
 		case ExtentClosestSide:
 			rx = math.Min(math.Min(dl, dr), math.Min(dt, db))
@@ -983,7 +987,7 @@ func (q *painter) paintScrollbars(op *paintOp) {
 		}
 		tl := math.Min(math.Max(math.Floor(trackLen*client/span+0.5), minThumb), trackLen)
 		off := math.Floor(frac * (trackLen - tl))
-		w := (thick - girth) / 2
+		w := float64((thick - girth) / 2)
 		var r Rect
 		if vertical {
 			r = q.snapRect(bx+w, by+inset+off, girth, tl)
@@ -1032,9 +1036,9 @@ func (q *painter) scrollArrows(node NodeID, vertical bool, bx, by, n, thick floa
 			start = n - thick
 		}
 		for r := 0; r < steps; r++ {
-			size := first + step*float64(r)
+			size := first + float64(step*float64(r))
 			if k == 1 {
-				size = first + step*float64(steps-1-r)
+				size = first + float64(step*float64(steps-1-r))
 			}
 			off := offA
 			if k == 1 {

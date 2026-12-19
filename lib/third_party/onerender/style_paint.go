@@ -846,7 +846,7 @@ func edgePosition(f []string) (x, y *Length) {
 				i++
 			}
 		}
-		l := Length{Kind: LengthCalc, Pct: base + sign*off.Pct, Px: sign * off.Px}
+		l := Length{Kind: LengthCalc, Pct: base + float64(sign*off.Pct), Px: sign * off.Px}
 		switch {
 		case horiz && vert: // center fills the axis that is still free
 			if !xv.set {

@@ -228,7 +228,7 @@ func (r *renderer) drawBitmapGlyph(bg *bitmapGlyph, px, py, size, slant float64)
 	}
 	k := size / bg.ppem
 	w, h := float64(bg.t.w), float64(bg.t.h)
-	dst := onerender.Rect{X: px + bg.bx*k, Y: py - bg.by*k, W: w * k, H: h * k}
+	dst := onerender.Rect{X: px + float64(bg.bx*k), Y: py - float64(bg.by*k), W: w * k, H: h * k}
 	if slant != 0 {
 		saved := r.st.m
 		r.st.m = oneimage.Matrix3x2{1, 0, -slant, 1, slant * py, 0}.Mul(saved)

@@ -172,7 +172,7 @@ func (c *layoutCtx) cutFlexLines(root, f *Fragment, h float64) (*Fragment, float
 	}
 	total := last
 	if n > 1 {
-		total = first + float64(n-2)*h + math.Max(last, 0)
+		total = first + float64(float64(n-2)*h) + math.Max(last, 0)
 	}
 	nf := new(Fragment)
 	*nf = *f
@@ -184,7 +184,7 @@ func (c *layoutCtx) cutFlexLines(root, f *Fragment, h float64) (*Fragment, float
 		for k, p := range ps {
 			off := 0.0
 			if k > 0 {
-				off = first + float64(k-1)*h
+				off = first + float64(float64(k-1)*h)
 			}
 			for _, ch := range p.kids {
 				cc := new(Fragment)

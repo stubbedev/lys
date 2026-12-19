@@ -141,14 +141,14 @@ func interpolateStops(stops []GradientStop, space, hueMethod string) []GradientS
 		for k := 1; k < steps; k++ {
 			t := float64(k) / float64(steps)
 			var m comp
-			al := ca[3] + (cb[3]-ca[3])*t
+			al := ca[3] + float64((cb[3]-ca[3])*t)
 			for j := 0; j < 3; j++ {
 				if j == hueIdx {
-					m[j] = h1 + (h2-h1)*t
+					m[j] = h1 + float64((h2-h1)*t)
 					continue
 				}
-				pa, pb := ca[j]*ca[3], cb[j]*cb[3]
-				v := pa + (pb-pa)*t
+				pa, pb := float64(ca[j]*ca[3]), float64(cb[j]*cb[3])
+				v := pa + float64((pb-pa)*t)
 				if al > 0 {
 					v /= al
 				}
@@ -156,7 +156,7 @@ func interpolateStops(stops []GradientStop, space, hueMethod string) []GradientS
 			}
 			m[3] = al
 			if c, ok := back(m); ok {
-				out = append(out, GradientStop{Offset: a.Offset + (b.Offset-a.Offset)*t, Color: c})
+				out = append(out, GradientStop{Offset: a.Offset + float64((b.Offset-a.Offset)*t), Color: c})
 			}
 		}
 		out = append(out, b)

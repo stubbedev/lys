@@ -263,7 +263,7 @@ func (c *layoutCtx) initialLetterStyle(pa *para, block *Box, ls *Style) (*Style,
 		return nil, 0, false
 	}
 	ratio := pm.capHeight / probe
-	fs := ((size-1)*lh + bm.capHeight) / ratio
+	fs := (float64((size-1)*lh) + bm.capHeight) / ratio
 	if !(fs > 0) || fs > 1e5 {
 		return nil, 0, false
 	}
@@ -286,21 +286,21 @@ func (c *layoutCtx) initialLetterStyle(pa *para, block *Box, ls *Style) (*Style,
 		is.Float = FloatRight
 	}
 	bA, _ := leadingAD(bm, lh)
-	shift := math.Max(size-sink, 0) * lh
+	shift := float64(math.Max(size-sink, 0) * lh)
 	// A letter that is smaller than its sink aligns its top with the first
 	// line's capital height instead of sinking its baseline (CSS Inline 3
 	// section 7.6.1), which is the baseline of the size-th line.
-	base := shift + bA + (math.Min(size, sink)-1)*lh
+	base := shift + bA + float64((math.Min(size, sink)-1)*lh)
 	top := base - lm.ascent
 	if bst.WritingMode == WritingModeVerticalRl || bst.WritingMode == WritingModeVerticalLr {
 		// A vertical line aligns on its central baseline: the middle of the
 		// letter's em box sits on the middle of the size lines it spans from
 		// the first line (CSS Inline 3 section 7.6.1; observed in browsers).
-		top = size*lh/2 - (lm.ascent+lm.descent)/2
+		top = float64(size*lh/2) - float64((lm.ascent+lm.descent)/2)
 	}
 	if sink > size {
 		// Its exclusion still runs down to the end of the sink-th line.
-		if extra := sink*lh - (ls.Margin[EdgeTop].Resolve(0) + top + lm.ascent + lm.descent); extra > 0 {
+		if extra := float64(sink*lh) - (ls.Margin[EdgeTop].Resolve(0) + top + lm.ascent + lm.descent); extra > 0 {
 			is.Margin[EdgeBottom] = PxLength(ls.Margin[EdgeBottom].Resolve(0) + extra)
 		}
 	}

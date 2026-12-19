@@ -31,10 +31,10 @@ func (r *renderer) applySVGFilter(ly *layer, op onerender.FilterOp) {
 
 	// The part of the layer that lies in the border box is the source.
 	box := op.Box
-	x0 := int(math.Round((box.X*m[0] + m[4]) * r.dpr))
-	y0 := int(math.Round((box.Y*m[3] + m[5]) * r.dpr))
-	x1 := int(math.Round(((box.X+box.W)*m[0] + m[4]) * r.dpr))
-	y1 := int(math.Round(((box.Y+box.H)*m[3] + m[5]) * r.dpr))
+	x0 := int(math.Round((float64(box.X*m[0]) + m[4]) * r.dpr))
+	y0 := int(math.Round((float64(box.Y*m[3]) + m[5]) * r.dpr))
+	x1 := int(math.Round((float64((box.X+box.W)*m[0]) + m[4]) * r.dpr))
+	y1 := int(math.Round((float64((box.Y+box.H)*m[3]) + m[5]) * r.dpr))
 	boxRect := image.Rect(x0, y0, x1, y1)
 	crop := boxRect.Intersect(ly.rect())
 	// Content that reaches outside the border box, such as a transformed

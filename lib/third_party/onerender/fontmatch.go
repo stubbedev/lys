@@ -8,6 +8,8 @@ import (
 
 	"recursiveai.org/go/onefont"
 	"recursiveai.org/go/onehtml/css"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // uniRange is one unicode-range interval (CSS Fonts 4 section 4.5).
@@ -816,9 +818,9 @@ func (ff *FontFace) synthesis(st *Style) (bold bool, slant float64) {
 		case FontStyleItalic:
 			// An italic request stands for the default oblique angle, 14 degrees
 			// (CSS Fonts 4 section 2.4, font-style: oblique).
-			slant = math.Tan(14 * math.Pi / 180)
+			slant = gomath.Tan(14 * math.Pi / 180)
 		case FontStyleOblique:
-			slant = math.Tan(st.FontObliqueAngle * math.Pi / 180)
+			slant = gomath.Tan(st.FontObliqueAngle * math.Pi / 180)
 		}
 	}
 	return bold, slant

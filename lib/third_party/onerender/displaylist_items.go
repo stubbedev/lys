@@ -62,7 +62,7 @@ func (l *DisplayList) DrawShadow(id ItemID, r Rect, radii Radii, s ShadowData) e
 	}
 	local := r
 	if !s.Inset {
-		g := math.Max(s.Spread, 0) + 1.5*s.Blur
+		g := math.Max(s.Spread, 0) + float64(1.5*s.Blur)
 		local = Rect{r.X + s.Offset[0] - g, r.Y + s.Offset[1] - g, r.W + 2*g, r.H + 2*g}
 	}
 	l.shadows = append(l.shadows, s)
@@ -275,16 +275,16 @@ func (l *DisplayList) DrawGlyphRun(id ItemID, s GlyphRunSpec) error {
 		for _, x := range s.X {
 			x0, x1 = math.Min(x0, x), math.Max(x1, x)
 		}
-		g := s.Size / 4
+		g := float64(s.Size / 4)
 		local = Rect{s.Origin[0] + x0 - g, s.Origin[1] - s.Size, x1 - x0 + s.Size + 2*g, 1.5 * s.Size}
 	}
 	if s.SynthBold || s.SynthSlant != 0 {
 		// Synthesis leans the ink by up to a slant of the size and fattens it.
-		g := s.Size/12 + math.Abs(s.SynthSlant)*s.Size
+		g := s.Size/12 + float64(math.Abs(s.SynthSlant)*s.Size)
 		local = Rect{local.X - g, local.Y - s.Size/12, local.W + 2*g, local.H + s.Size/6}
 	}
 	if s.Blur > 0 {
-		g := 1.5 * s.Blur
+		g := float64(1.5 * s.Blur)
 		local = Rect{local.X - g, local.Y - g, local.W + 2*g, local.H + 2*g}
 		if l.minor < 1 {
 			l.minor = 1

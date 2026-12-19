@@ -20,7 +20,7 @@ func (c *layoutCtx) balanceShrink(pa *para, st *Style, in inlineIn, prefix int) 
 		}
 	}
 	if in.bfc != nil {
-		if l, r := in.bfc.lineEdges(in.x, in.x+in.w, in.y, in.y+lineHeightOf(st, c.metricsFor(st))*balanceLines); l != in.x || r != in.x+in.w {
+		if l, r := in.bfc.lineEdges(in.x, in.x+in.w, in.y, in.y+float64(lineHeightOf(st, c.metricsFor(st))*balanceLines)); l != in.x || r != in.x+in.w {
 			return 0
 		}
 	}

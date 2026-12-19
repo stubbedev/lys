@@ -293,8 +293,8 @@ func (r *renderer) pixelAligned(rc onerender.Rect) (image.Rectangle, bool) {
 	if m[1] != 0 || m[2] != 0 {
 		return image.Rectangle{}, false
 	}
-	x0, y0 := (m[0]*rc.X+m[4])*r.dpr, (m[3]*rc.Y+m[5])*r.dpr
-	x1, y1 := (m[0]*(rc.X+rc.W)+m[4])*r.dpr, (m[3]*(rc.Y+rc.H)+m[5])*r.dpr
+	x0, y0 := (float64(m[0]*rc.X)+m[4])*r.dpr, (float64(m[3]*rc.Y)+m[5])*r.dpr
+	x1, y1 := (float64(m[0]*(rc.X+rc.W))+m[4])*r.dpr, (float64(m[3]*(rc.Y+rc.H))+m[5])*r.dpr
 	if x1 < x0 {
 		x0, x1 = x1, x0
 	}

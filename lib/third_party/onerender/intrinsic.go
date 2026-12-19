@@ -587,11 +587,11 @@ func multicolIntrinsic(st *Style, min, max, spanMin float64) (float64, float64) 
 		max = math.Max(max, st.ColumnWidth)
 	case st.ColumnCount > 1:
 		n := float64(min64i(st.ColumnCount, maxColumns))
-		min = n*min + (n-1)*gap
+		min = float64(n*min) + float64((n-1)*gap)
 	}
 	if st.ColumnCount > 1 {
 		n := float64(min64i(st.ColumnCount, maxColumns))
-		max = n*max + (n-1)*gap
+		max = float64(n*max) + float64((n-1)*gap)
 	}
 	min = math.Max(min, spanMin)
 	return min, math.Max(min, max)

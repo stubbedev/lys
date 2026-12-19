@@ -76,13 +76,13 @@ func (r *renderer) closeProjection(f *frame) {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	behind := false
 	for _, p := range [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
-		w := p[0]*a[2] + p[1]*a[5] + a[8]
+		w := float64(p[0]*a[2]) + float64(p[1]*a[5]) + a[8]
 		if !(w > 1e-9) {
 			behind = true
 			break
 		}
-		X := (p[0]*a[0] + p[1]*a[3] + a[6]) / w
-		Y := (p[0]*a[1] + p[1]*a[4] + a[7]) / w
+		X := (float64(p[0]*a[0]) + float64(p[1]*a[3]) + a[6]) / w
+		Y := (float64(p[0]*a[1]) + float64(p[1]*a[4]) + a[7]) / w
 		minX, maxX = math.Min(minX, X), math.Max(maxX, X)
 		minY, maxY = math.Min(minY, Y), math.Max(maxY, Y)
 	}
@@ -124,11 +124,11 @@ func (r *renderer) warpBackdrop(b planeBackdrop, a [9]float64) {
 	x1, y1 := float64(b.rect.Max.X)/d, float64(b.rect.Max.Y)/d
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for i, p := range [4][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}} {
-		w := p[0]*a[2] + p[1]*a[5] + a[8]
+		w := float64(p[0]*a[2]) + float64(p[1]*a[5]) + a[8]
 		if !(w > 1e-9) {
 			return
 		}
-		quad[i] = [2]float64{(p[0]*a[0] + p[1]*a[3] + a[6]) / w, (p[0]*a[1] + p[1]*a[4] + a[7]) / w}
+		quad[i] = [2]float64{(float64(p[0]*a[0]) + float64(p[1]*a[3]) + a[6]) / w, (float64(p[0]*a[1]) + float64(p[1]*a[4]) + a[7]) / w}
 		minX, maxX = math.Min(minX, quad[i][0]), math.Max(maxX, quad[i][0])
 		minY, maxY = math.Min(minY, quad[i][1]), math.Max(maxY, quad[i][1])
 	}
@@ -143,7 +143,7 @@ func (r *renderer) warpBackdrop(b planeBackdrop, a [9]float64) {
 	var out float64
 	for _, o := range b.ops {
 		if o.Kind == onerender.FilterBlur {
-			out += 3 * o.A
+			out += float64(3 * o.A)
 		}
 	}
 	ext := inflate(reg, int(math.Ceil(out*r.dpr))+1).Intersect(r.cur.rect())
@@ -178,20 +178,20 @@ func (r *renderer) warpBackdrop(b planeBackdrop, a [9]float64) {
 }
 
 func invert3(m [9]float64) (o [9]float64, ok bool) {
-	det := m[0]*(m[4]*m[8]-m[5]*m[7]) - m[1]*(m[3]*m[8]-m[5]*m[6]) + m[2]*(m[3]*m[7]-m[4]*m[6])
+	det := float64(m[0]*(float64(m[4]*m[8])-float64(m[5]*m[7]))) - float64(m[1]*(float64(m[3]*m[8])-float64(m[5]*m[6]))) + float64(m[2]*(float64(m[3]*m[7])-float64(m[4]*m[6])))
 	if det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
 		return o, false
 	}
 	k := 1 / det
-	o[0] = (m[4]*m[8] - m[5]*m[7]) * k
-	o[1] = (m[2]*m[7] - m[1]*m[8]) * k
-	o[2] = (m[1]*m[5] - m[2]*m[4]) * k
-	o[3] = (m[5]*m[6] - m[3]*m[8]) * k
-	o[4] = (m[0]*m[8] - m[2]*m[6]) * k
-	o[5] = (m[2]*m[3] - m[0]*m[5]) * k
-	o[6] = (m[3]*m[7] - m[4]*m[6]) * k
-	o[7] = (m[1]*m[6] - m[0]*m[7]) * k
-	o[8] = (m[0]*m[4] - m[1]*m[3]) * k
+	o[0] = (float64(m[4]*m[8]) - float64(m[5]*m[7])) * k
+	o[1] = (float64(m[2]*m[7]) - float64(m[1]*m[8])) * k
+	o[2] = (float64(m[1]*m[5]) - float64(m[2]*m[4])) * k
+	o[3] = (float64(m[5]*m[6]) - float64(m[3]*m[8])) * k
+	o[4] = (float64(m[0]*m[8]) - float64(m[2]*m[6])) * k
+	o[5] = (float64(m[2]*m[3]) - float64(m[0]*m[5])) * k
+	o[6] = (float64(m[3]*m[7]) - float64(m[4]*m[6])) * k
+	o[7] = (float64(m[1]*m[6]) - float64(m[0]*m[7])) * k
+	o[8] = (float64(m[0]*m[4]) - float64(m[1]*m[3])) * k
 	return o, true
 }
 
@@ -208,19 +208,19 @@ func (b *warpBrush) FillRow(x, y int, rgba []float32) {
 	n := len(rgba) / 4
 	for i := 0; i < n; i++ {
 		px, py := float64(x+i)+0.5+b.ox, float64(y)+0.5+b.oy
-		u := px*b.inv[0] + py*b.inv[3] + b.inv[6]
-		v := px*b.inv[1] + py*b.inv[4] + b.inv[7]
-		w := px*b.inv[2] + py*b.inv[5] + b.inv[8]
+		u := float64(px*b.inv[0]) + float64(py*b.inv[3]) + b.inv[6]
+		v := float64(px*b.inv[1]) + float64(py*b.inv[4]) + b.inv[7]
+		w := float64(px*b.inv[2]) + float64(py*b.inv[5]) + b.inv[8]
 		rgba[4*i], rgba[4*i+1], rgba[4*i+2], rgba[4*i+3] = 0, 0, 0, 0
 		if !(math.Abs(w) > 1e-12) {
 			continue
 		}
 		pu, pv := u/w, v/w
 		// The point must be in front of the viewer.
-		if !(pu*b.a[2]+pv*b.a[5]+b.a[8] > 0) {
+		if !(float64(pu*b.a[2])+float64(pv*b.a[5])+b.a[8] > 0) {
 			continue
 		}
-		sx, sy := pu*b.dpr-float64(b.ly.x0), pv*b.dpr-float64(b.ly.y0)
+		sx, sy := float64(pu*b.dpr)-float64(b.ly.x0), float64(pv*b.dpr)-float64(b.ly.y0)
 		r, g, bl, al := b.sample(sx, sy)
 		if al > 0 {
 			rgba[4*i], rgba[4*i+1], rgba[4*i+2], rgba[4*i+3] = float32(r/al), float32(g/al), float32(bl/al), float32(al)
@@ -248,9 +248,9 @@ func (b *warpBrush) sample(u, v float64) (r, g, bl, a float64) {
 	r2, g2, b2, a2 := b.texel(ix, iy+1)
 	r3, g3, b3, a3 := b.texel(ix+1, iy+1)
 	mix := func(c0, c1, c2, c3 float64) float64 {
-		top := c0 + (c1-c0)*tu
-		bot := c2 + (c3-c2)*tu
-		return top + (bot-top)*tv
+		top := c0 + float64((c1-c0)*tu)
+		bot := c2 + float64((c3-c2)*tu)
+		return top + float64((bot-top)*tv)
 	}
 	return mix(r0, r1, r2, r3), mix(g0, g1, g2, g3), mix(b0, b1, b2, b3), mix(a0, a1, a2, a3)
 }
