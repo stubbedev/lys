@@ -1343,14 +1343,10 @@ func (e *Entry) placeholderShown() bool {
 	return len(e.runes) == 0 && !e.composing() && e.placeholder != ""
 }
 
-// placeholderCaretGap is the space between a caret at a field's start
-// edge and the placeholder beside it at scale 1.
-const placeholderCaretGap = 1
-
 // paintPlaceholder draws the placeholder on the text's baseline at the
-// reading's start edge, past the caret while it shows so the caret
-// never covers its first letter, unpanned, in the text > placeholder
-// color, or in textCol, the text's, while it reads as a value.
+// reading's start edge, where typed text starts, unpanned, in the
+// text > placeholder color, or in textCol, the text's, while it reads
+// as a value. The caret paints over it and never moves it.
 func (e *Entry) paintPlaceholder(cv *render.Canvas, c render.Rect, enabled bool, textCol render.Color) {
 	col := textCol
 	if !e.placeholderIsValue {
@@ -1363,13 +1359,9 @@ func (e *Entry) paintPlaceholder(cv *render.Canvas, c render.Rect, enabled bool,
 		}
 	}
 	ph := e.font().ShapeDir(e.placeholder, e.fontPx(), e.effDir())
-	clear := 0
-	if r, ok := e.caretRect(e.shape(e.displayText())); ok {
-		clear = r.W + atScale(placeholderCaretGap)
-	}
-	x := c.X + clear
+	x := c.X
 	if text.RTL(e.placeholder, e.effDir()) {
-		x = c.X + c.W - int(ph.Advance()+0.5) - clear
+		x = c.X + c.W - int(ph.Advance()+0.5)
 	}
 	prev := cv.PushClip(e.innerRect())
 	ph.Draw(cv, x, e.baseline(ph, c), col)

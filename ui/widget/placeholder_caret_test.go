@@ -6,22 +6,43 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 )
 
-var placeholderCaretColor = render.RGB(0xff, 0x00, 0x00)
+var (
+	placeholderCaretColor = render.RGB(0xff, 0x00, 0x00)
+	placeholderTextColor  = render.RGB(0x00, 0x00, 0xff)
+)
 
-// placeholderCaretField is a text field with a placeholder and no text,
-// and its caret rect.
 type placeholderCaretField struct {
-	w     Widget
-	caret func() (render.Rect, bool)
+	w           Widget
+	caret       func() (render.Rect, bool)
+	caretHidden func() bool
+	text        func() render.Rect
+	caretEdge   Direction
+	placeholder string
 }
 
-// assertPlaceholderCaret paints f blurred and focused and checks the
-// caret: none while blurred, the caret color filling its rect while
-// focused, and the placeholder drawn under both.
+func coverageIn(data []byte, w int, r render.Rect, channel func(render.Color) uint8) []uint8 {
+	out := make([]uint8, 0, r.W*r.H)
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			out = append(out, channel(pxAt(data, w, x, y)))
+		}
+	}
+	return out
+}
+
+func anyCoverage(ink []uint8) bool {
+	for _, v := range ink {
+		if v != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 	t.Helper()
 	c := pinAnimClock(t)
-	loadCSS(t, `entry, textview { caret-color: #ff0000; } text > placeholder { color: #00ff00; }`)
+	loadCSS(t, `entry, textview { caret-color: #ff0000; background-color: #000000; } text > placeholder { color: #00ff00; }`)
 	const w, h = 200, 80
 	other := newFocusTarget()
 	root := NewBox(Column, 0, 0)
@@ -33,28 +54,9 @@ func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 		f.w.Paint(render.New(data, render.Stride(w), w, h))
 		return data
 	}
-	countOf := func(data []byte, c render.Color) int {
-		n := 0
-		for y := range h {
-			for x := range w {
-				if pxAt(data, w, x, y) == c {
-					n++
-				}
-			}
-		}
-		return n
-	}
-	ink := func(data []byte) int {
-		n := 0
-		for y := range h {
-			for x := range w {
-				if c := pxAt(data, w, x, y); c.G() > 128 && c.R() < 64 && c.B() < 64 {
-					n++
-				}
-			}
-		}
-		return n
-	}
+	area := f.text()
+	green := func(c render.Color) uint8 { return c.G() }
+	blue := func(c render.Color) uint8 { return c.B() }
 
 	if err := r.SetFocus(other); err != nil {
 		t.Fatal(err)
@@ -63,11 +65,9 @@ func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 		t.Fatal("a blurred field has a caret")
 	}
 	blurred := shot()
-	if n := countOf(blurred, placeholderCaretColor); n != 0 {
-		t.Errorf("a blurred field painted %d caret pixels", n)
-	}
-	if ink(blurred) == 0 {
-		t.Error("a blurred field painted no placeholder")
+	placeholderInk := coverageIn(blurred, w, area, green)
+	if !anyCoverage(placeholderInk) {
+		t.Fatal("a blurred field painted no placeholder")
 	}
 
 	if err := r.SetFocus(f.w); err != nil {
@@ -77,17 +77,42 @@ func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 	if !ok {
 		t.Fatal("a focused empty field has no caret")
 	}
+	if want := startEdgeX(area, caret.W, f.caretEdge); caret.X != want {
+		t.Errorf("caret x %d, want the start edge %d", caret.X, want)
+	}
 	focused := shot()
 	if got := pxAt(focused, w, caret.X, caret.Y+caret.H/2); got != placeholderCaretColor {
 		t.Errorf("caret %v painted %v, want the caret color %v", caret, got, placeholderCaretColor)
 	}
-	if got, want := ink(focused), ink(blurred); got != want {
-		t.Errorf("the focused placeholder inks %d px, the blurred one %d: the caret covers part of it (#362)", got, want)
+	for y := area.Y; y < area.Y+area.H; y++ {
+		for x := area.X; x < area.X+area.W; x++ {
+			if caret.Contains(x, y) {
+				continue
+			}
+			if got, want := pxAt(focused, w, x, y), pxAt(blurred, w, x, y); got != want {
+				t.Fatalf("with the caret shown (%d,%d) painted %v, blurred %v: the caret moved the placeholder", x, y, got, want)
+			}
+		}
+	}
+
+	if !c.step() || !f.caretHidden() {
+		t.Fatal("the caret did not blink off")
+	}
+	if got := coverageIn(shot(), w, area, green); string(got) != string(placeholderInk) {
+		t.Error("mid-blink the placeholder inks other pixels than blurred")
+	}
+
+	for _, ch := range f.placeholder {
+		r.Type(ch)
+	}
+	if !c.step() || !f.caretHidden() {
+		t.Fatal("the caret did not blink off after typing")
+	}
+	if got := coverageIn(shot(), w, area, blue); string(got) != string(placeholderInk) {
+		t.Errorf("the typed %q inks other pixels than its placeholder did", f.placeholder)
 	}
 }
 
-// startEdgeX is where a caret of width cw sits at the start edge of a
-// line in c under d.
 func startEdgeX(c render.Rect, cw int, d Direction) int {
 	if d == DirectionRTL {
 		return c.X + c.W - cw
@@ -95,44 +120,67 @@ func startEdgeX(c render.Rect, cw int, d Direction) int {
 	return c.X
 }
 
-var placeholderCaretDirs = []struct {
-	name string
-	dir  Direction
-}{{"ltr", DirectionLTR}, {"rtl", DirectionRTL}}
+var placeholderCaretCases = []struct {
+	name, placeholder string
+	dir, caretEdge    Direction
+}{
+	{"ltr", "Message", DirectionLTR, DirectionLTR},
+	{"forced-rtl", "Message", DirectionRTL, DirectionRTL},
+	{"hebrew", "שלום", DirectionRTL, DirectionRTL},
+	{"hebrew-auto", "שלום", DirectionAuto, DirectionLTR},
+}
 
-func TestEntryPaintsCaretBeforePlaceholder(t *testing.T) {
-	for _, echo := range []struct {
-		name string
-		echo Echo
-	}{{"normal", EchoNormal}, {"password", EchoPassword}} {
-		for _, d := range placeholderCaretDirs {
-			t.Run(echo.name+"/"+d.name, func(t *testing.T) {
-				e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
-				e.SetEcho(echo.echo)
-				e.SetDirection(d.dir)
-				e.SetPlaceholder("Password")
-				caret := func() (render.Rect, bool) { return e.caretRect(e.shape(e.displayText())) }
-				assertPlaceholderCaret(t, placeholderCaretField{e, caret})
-				c, _ := caret()
-				if want := startEdgeX(e.contentRect(), c.W, d.dir); c.X != want {
-					t.Errorf("caret x %d, want the start edge %d", c.X, want)
-				}
+func TestEntryCaretLeavesPlaceholderAndTextInPlace(t *testing.T) {
+	for _, tc := range placeholderCaretCases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, placeholderTextColor)
+			e.SetDirection(tc.dir)
+			e.SetPlaceholder(tc.placeholder)
+			assertPlaceholderCaret(t, placeholderCaretField{
+				w:           e,
+				caret:       func() (render.Rect, bool) { return e.caretRect(e.shape(e.displayText())) },
+				caretHidden: e.blink.Hidden,
+				text:        e.contentRect,
+				caretEdge:   tc.caretEdge,
+				placeholder: tc.placeholder,
 			})
-		}
+		})
 	}
 }
 
-func TestTextAreaPaintsCaretBeforePlaceholder(t *testing.T) {
-	for _, d := range placeholderCaretDirs {
-		t.Run(d.name, func(t *testing.T) {
-			ta := NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
-			ta.SetDirection(d.dir)
-			ta.SetPlaceholder("Message")
-			assertPlaceholderCaret(t, placeholderCaretField{ta, ta.caretRect})
-			c, _ := ta.caretRect()
-			if want := startEdgeX(ta.textRect(), c.W, d.dir); c.X != want {
-				t.Errorf("caret x %d, want the start edge %d", c.X, want)
+func TestPasswordEntryCaretSitsAtStartEdge(t *testing.T) {
+	for _, tc := range placeholderCaretCases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, placeholderTextColor)
+			e.SetEcho(EchoPassword)
+			e.SetDirection(tc.dir)
+			e.SetPlaceholder(tc.placeholder)
+			arrangeTree(t, e, 200, 40)
+			if err := (&Router{Root: e}).SetFocus(e); err != nil {
+				t.Fatal(err)
 			}
+			c, ok := e.caretRect(e.shape(e.displayText()))
+			if want := startEdgeX(e.contentRect(), c.W, tc.caretEdge); !ok || c.X != want {
+				t.Errorf("caret %v (shown %v), want x at the start edge %d", c, ok, want)
+			}
+		})
+	}
+}
+
+func TestTextAreaCaretLeavesPlaceholderAndTextInPlace(t *testing.T) {
+	for _, tc := range placeholderCaretCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, placeholderTextColor)
+			ta.SetDirection(tc.dir)
+			ta.SetPlaceholder(tc.placeholder)
+			assertPlaceholderCaret(t, placeholderCaretField{
+				w:           ta,
+				caret:       ta.caretRect,
+				caretHidden: ta.blink.Hidden,
+				text:        ta.textRect,
+				caretEdge:   tc.caretEdge,
+				placeholder: tc.placeholder,
+			})
 		})
 	}
 }

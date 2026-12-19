@@ -1366,21 +1366,18 @@ func (t *TextArea) placeholderShown() bool {
 }
 
 // paintPlaceholder draws the placeholder on the first row at the
-// reading's start edge, past the caret while it shows, unpanned, in
-// the text > placeholder color.
+// reading's start edge, where typed text starts, unpanned, in the
+// text > placeholder color. The caret paints over it and never moves
+// it.
 func (t *TextArea) paintPlaceholder(cv *render.Canvas, c render.Rect, lineH int, fade func(render.Color) render.Color) {
 	col := Current().Border
 	if pv := t.text.placeholder.style(&t.text.placeholder); pv.Declares(style.PropColor) {
 		col = pv.Color
 	}
 	ph := t.font().ShapeDir(t.placeholder, t.px(), t.dir)
-	clear := 0
-	if r, ok := t.caretRect(); ok {
-		clear = r.W + placeholderCaretGap
-	}
-	x := c.X + clear
+	x := c.X
 	if text.RTL(t.placeholder, t.dir) {
-		x = c.X + c.W - int(ph.Advance()+0.5) - clear
+		x = c.X + c.W - int(ph.Advance()+0.5)
 	}
 	prev := cv.PushClip(render.Rect{X: c.X, Y: t.bounds.Y, W: c.W, H: t.bounds.H})
 	ph.Draw(cv, x, c.Y+int(math.Round(float64((float64(lineH)-float64(ph.LineHeight()))/2)+ph.Ascent())), fade(col))
