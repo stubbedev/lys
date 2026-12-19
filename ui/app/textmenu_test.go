@@ -100,7 +100,7 @@ func (h *menuRecordingHost) OpenMenu(_ widget.Boundser, _ widget.TextFace, items
 // while none is; with nothing on the clipboard Paste stays disabled.
 func TestAnApplicationsTextMenuCopiesWithoutSetup(t *testing.T) {
 	a := NewTestApplication(t, wlsession.Unconnected())
-	host := &menuRecordingHost{surfaceHost: surfaceHost{a: a}}
+	host := &menuRecordingHost{a: a}
 	e := widget.NewEntry(widget.TextFace{Font: testFace(t), Px: 14}, 0)
 	widget.SetSurfaceHost(e, host)
 	e.SetText("hello")
@@ -124,7 +124,7 @@ func TestAnApplicationsTextMenuCopiesWithoutSetup(t *testing.T) {
 
 func TestTextMenuReachesTheApplicationClipboard(t *testing.T) {
 	a := accelApp()
-	host := &menuRecordingHost{surfaceHost: surfaceHost{a: a}}
+	host := &menuRecordingHost{a: a}
 	e := widget.NewEntry(widget.TextFace{Font: testFace(t), Px: 14}, 0)
 	widget.SetSurfaceHost(e, host)
 	e.SetText("hello")

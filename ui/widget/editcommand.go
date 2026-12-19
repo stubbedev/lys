@@ -11,6 +11,7 @@ import (
 // chord.
 type EditCommand uint8
 
+// The built-in edits.
 const (
 	EditCopy EditCommand = iota
 	EditCut
