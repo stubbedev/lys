@@ -34,7 +34,15 @@ type (
 	// preview pane; the answer carries key back.
 	cmdPreview struct {
 		index uint32
-		key   rowPreviewKey
+		key   rowKey
+	}
+	// cmdRowActions asks the active mode what it does to a row, for the
+	// row's context menu; the answer carries key back.
+	cmdRowActions struct{ key rowKey }
+	// cmdRunRowAction does one of a row's actions to it.
+	cmdRunRowAction struct {
+		index uint32
+		verb  engine.RowVerb
 	}
 )
 
@@ -78,6 +86,13 @@ func (c cmdPreview) run(r *actorRun) {
 	r.out.deliver(func() { r.out.sink.onPreview(ev) })
 }
 
+func (c cmdRowActions) run(r *actorRun) {
+	ev := engineRowActions{key: c.key, actions: r.sess.RowActions(c.key.item)}
+	r.out.deliver(func() { r.out.sink.onRowActions(ev) })
+}
+
+func (c cmdRunRowAction) run(r *actorRun) { r.dispatch(r.sess.RunRowAction(r.ctx, c.index, c.verb)) }
+
 func (cmdModeComplete) run(r *actorRun) {
 	if r.sess.Completing() {
 		r.sess.CancelCompleter(r.ctx)
@@ -113,9 +128,9 @@ type engineMatches struct {
 	matched []uint32
 }
 
-// rowPreviewKey names the row a preview was asked for: an item of one
-// loaded state, gen counting the states.
-type rowPreviewKey struct {
+// rowKey names the row a preview or a menu was asked for: an item of
+// one loaded state, gen counting the states.
+type rowKey struct {
 	gen  uint64
 	item uint32
 }
@@ -123,9 +138,15 @@ type rowPreviewKey struct {
 // enginePreview is the active mode's description of a row; ok is false
 // when it has none.
 type enginePreview struct {
-	key     rowPreviewKey
+	key     rowKey
 	preview engine.Preview
 	ok      bool
+}
+
+// engineRowActions are what the active mode does to the row key names.
+type engineRowActions struct {
+	key     rowKey
+	actions []engine.RowAction
 }
 
 // engineSink receives the actor's events; the surface implements it
@@ -135,6 +156,7 @@ type engineSink interface {
 	onMatches(engineMatches)
 	onAction(engine.Action)
 	onPreview(enginePreview)
+	onRowActions(engineRowActions)
 }
 
 // actor is one session's engine goroutine. Its queue is unbounded and

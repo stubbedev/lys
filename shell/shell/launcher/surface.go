@@ -194,13 +194,18 @@ type active struct {
 	mouse    []mouseEntry
 	// afterClose runs once the surface has gone and the keyboard with it.
 	afterClose func()
+	// stateGen counts the states loaded, which a row's preview and menu
+	// were asked for.
+	stateGen uint64
 	// previews is the active mode describing its rows; preview loads the
-	// selected one once it rests, previewGen counts the states loaded, and
-	// previewing is the row asked for, nil for none.
+	// selected one once it rests, and previewing is the row asked for,
+	// nil for none.
 	previews   bool
 	preview    *previewLoader
-	previewGen uint64
 	previewing *rowPreviewRequest
+	// menuAsked is the row whose context menu the mode was asked for,
+	// nil for none.
+	menuAsked *rowMenuRequest
 	// landed is the last preview the mode gave for the row asked for;
 	// quickLook are the keys that open and close Quick Look, and
 	// lookWanted is Quick Look asked for, showing or waiting for its row.
@@ -209,10 +214,17 @@ type active struct {
 	lookWanted bool
 }
 
+// rowMenuRequest is a row's context menu asked of the mode: the row,
+// and the pixel it opens at.
+type rowMenuRequest struct {
+	key rowKey
+	at  widget.Point
+}
+
 // rowPreviewRequest is the row the pane is loading or showing, the
 // context its load runs under, and whether the mode was asked for it.
 type rowPreviewRequest struct {
-	key   rowPreviewKey
+	key   rowKey
 	ctx   context.Context
 	asked bool
 }
@@ -468,6 +480,12 @@ func (k *sessionSink) onPreview(p enginePreview) {
 	}
 }
 
+func (k *sessionSink) onRowActions(m engineRowActions) {
+	if k.live() {
+		k.s.onRowActions(m)
+	}
+}
+
 // onMatches applies new matches: the list swaps, the selection
 // lands where the session asked, -select/-selected-row apply once, and
 // -auto-select accepts a lone result.
@@ -519,7 +537,7 @@ func (s *Surface) onState(st engineState) {
 		a.pending = pendingSelection{}
 	}
 	a.previews = st.previews && !a.dump && s.d.Config().Launcher.Search.Previews
-	a.previewGen++
+	a.stateGen++
 	a.modePrompt = st.prompt
 	a.masked = st.password
 	a.views.SetMasked(a.ui.password || st.password)
@@ -614,7 +632,7 @@ func (s *Surface) schedulePreview() {
 		return
 	}
 	item, ok := s.model.itemIndex(s.sel)
-	key := rowPreviewKey{gen: a.previewGen, item: item}
+	key := rowKey{gen: a.stateGen, item: item}
 	if ok && a.previewing != nil && a.previewing.key == key {
 		return
 	}
@@ -855,14 +873,74 @@ func (s *Surface) onMouse(action mouseAction, row int) {
 	}
 }
 
-// rowPressed runs the button bindings for a press on row pos.
-func (s *Surface) rowPressed(pos int, button engine.MouseButton, presses int, mods engine.MouseModifiers) {
+// rowPressed runs the button bindings for press on row pos; an unbound
+// secondary button opens the row's context menu where it landed.
+func (s *Surface) rowPressed(pos int, press widget.PointerEvent) {
 	if s.cur == nil {
 		return
 	}
-	for _, act := range lookupButton(s.cur.mouse, button, presses, mods) {
+	button := gdkButton(press.Button)
+	actions := lookupButton(s.cur.mouse, button, press.Clicks, mouseMods(press.Mods))
+	if len(actions) == 0 && button == engine.MouseSecondary {
+		s.askRowMenu(pos, press.At)
+		return
+	}
+	for _, act := range actions {
 		s.onMouse(act, pos)
 	}
+}
+
+// askRowMenu selects the row at pos and asks the mode what it does to
+// it, for a context menu opening at the pixel at.
+func (s *Surface) askRowMenu(pos int, at widget.Point) {
+	a := s.cur
+	item, ok := s.model.itemIndex(pos)
+	if a.act == nil || !ok {
+		return
+	}
+	s.selectRow(pos)
+	a.menuAsked = &rowMenuRequest{key: rowKey{gen: a.stateGen, item: item}, at: at}
+	s.send(cmdRowActions{key: a.menuAsked.key})
+}
+
+// openSelectedRowMenu asks for the selected row's context menu, opening
+// over the row's middle: false when no row is selected and in view.
+func (s *Surface) openSelectedRowMenu() bool {
+	b, ok := s.cur.views.List.RowBounds(s.sel)
+	if !ok {
+		return false
+	}
+	s.askRowMenu(s.sel, widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	return true
+}
+
+// onRowActions opens the menu of the row still asked for, of the state
+// it was asked in: one entry per action the mode names, none opening
+// nothing.
+func (s *Surface) onRowActions(m engineRowActions) {
+	a := s.cur
+	asked := a.menuAsked
+	if asked == nil || asked.key != m.key {
+		return
+	}
+	a.menuAsked = nil
+	if a.stateGen != m.key.gen {
+		return
+	}
+	items := make([]widget.MenuItem, len(m.actions))
+	for i, action := range m.actions {
+		items[i] = widget.MenuItem{Label: action.Label, OnClick: func() { s.runRowAction(a, m.key, action.Verb) }}
+	}
+	widget.OpenContextMenuAt(a.views.List, s.d.Font, asked.at, items)
+}
+
+// runRowAction does verb to the row key names, unless the session ended
+// or its list was reloaded since the menu opened.
+func (s *Surface) runRowAction(a *active, key rowKey, verb engine.RowVerb) {
+	if s.cur != a || a.stateGen != key.gen {
+		return
+	}
+	s.send(cmdRunRowAction{index: key.item, verb: verb})
 }
 
 // listScrolled runs the wheel bindings; false lets the list scroll.
@@ -890,12 +968,11 @@ func (s *Surface) keyCaptured(press app.Accel) bool {
 	if s.cur.lookWanted && quickLookCaptured(press, s.cur.quickLook, s.closeQuickLook, s.moveSelection) {
 		return true
 	}
-	b, ok := lookupKey(s.cur.keys, press)
-	if !ok {
-		return false
+	if b, ok := lookupKey(s.cur.keys, press); ok {
+		s.onKey(b)
+		return true
 	}
-	s.onKey(b)
-	return true
+	return slices.Contains(contextMenuKeys, press) && s.openSelectedRowMenu()
 }
 
 // togglePicked flips the selected row in the multi-select set.

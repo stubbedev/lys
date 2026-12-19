@@ -2,6 +2,7 @@ dropdown-media-title = A reproduzir
 dropdown-media-no-player-title = Nada a reproduzir
 dropdown-media-no-player-description = Comece a reproduzir multimédia em qualquer aplicação para a controlar aqui
 dropdown-media-sources = Fontes multimédia
+dropdown-media-control-source = Controlar este leitor
 dropdown-media-unknown-title = Título desconhecido
 dropdown-media-unknown-artist = Artista desconhecido
 dropdown-media-unknown-album = Álbum desconhecido

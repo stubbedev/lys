@@ -42,6 +42,8 @@ type matchSink struct {
 func (*matchSink) onState(engineState)     {}
 func (*matchSink) onAction(engine.Action)  {}
 func (*matchSink) onPreview(enginePreview) {}
+
+func (*matchSink) onRowActions(engineRowActions) {}
 func (s *matchSink) onMatches(m engineMatches) {
 	s.mu.Lock()
 	s.matches = append(s.matches, m)

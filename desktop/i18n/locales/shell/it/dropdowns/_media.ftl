@@ -4,6 +4,7 @@ dropdown-media-title = In riproduzione
 dropdown-media-no-player-title = Nessun contenuto in riproduzione
 dropdown-media-no-player-description = Avvia la riproduzione in qualsiasi app per controllarla da qui
 dropdown-media-sources = Sorgenti multimediali
+dropdown-media-control-source = Controlla questo lettore
 dropdown-media-unknown-title = Titolo sconosciuto
 dropdown-media-unknown-artist = Artista sconosciuto
 dropdown-media-unknown-album = Album sconosciuto

@@ -168,7 +168,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 		}
 	}
 	if desc := onHeadlessLoop(v.ctx.loop, func() string {
-		return findByClass(v.main, "control-center-sound").(*widget.Box).Children()[0].(*widget.Item).Description()
+		return findByClass(findByClass(v.main, "control-center-sound"), "control-section-title").(*widget.Item).Description()
 	}); desc != i18n.T("dropdown-dashboard-no-device") {
 		t.Errorf("sound without an output says %q, want the no-device text", desc)
 	}
@@ -311,7 +311,9 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	for _, tc := range []struct {
 		section, picker string
 	}{{"control-center-sound", audioOutput.page()}, {"control-center-microphone", audioInput.page()}} {
-		item := onHeadlessLoop(v.ctx.loop, func() *widget.Item { return findByClass(v.main, tc.section).(*widget.Box).Children()[0].(*widget.Item) })
+		item := onHeadlessLoop(v.ctx.loop, func() *widget.Item {
+			return findByClass(findByClass(v.main, tc.section), "control-section-title").(*widget.Item)
+		})
 		onHeadlessLoop(btPage.ctx.loop, func() bool { item.ClickAt(widget.Point{}); return true })
 		if page() != "audio" || onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible) != tc.picker {
 			t.Errorf("%s opened page %q at %q, want the audio page at %q", tc.section, page(), onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible), tc.picker)
@@ -324,7 +326,7 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	}
 
 	display := onHeadlessLoop(v.ctx.loop, func() *widget.Item {
-		return findByClass(v.main, "control-center-brightness").(*widget.Box).Children()[0].(*widget.Item)
+		return findByClass(findByClass(v.main, "control-center-brightness"), "control-section-title").(*widget.Item)
 	})
 	onHeadlessLoop(btPage.ctx.loop, func() bool { display.ClickAt(widget.Point{}); return true })
 	if page() != "brightness" {

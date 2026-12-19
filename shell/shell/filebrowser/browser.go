@@ -1258,7 +1258,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 	inset.Append(stack, true)
 
 	col := widget.NewBox(widget.Column, 0, 0)
-	col.Append(u.colHeader, false)
+	col.Append(widget.NewContextMenuFunc(c.d.Font, u.colHeader, c.sortItems), false)
 	col.Append(inset, true)
 	if c.o.ContextMenu == nil {
 		return col
@@ -1651,7 +1651,8 @@ func (c *Browser) relist() {
 	c.countFolders()
 }
 
-// fillCrumbs lays the folder shown's breadcrumbs into the trail.
+// fillCrumbs lays the folder shown's breadcrumbs into the trail, each
+// opening its folder on a click or from its context menu.
 func (c *Browser) fillCrumbs() {
 	var crumbs, seps []widget.Widget
 	for i, cr := range Crumbs(c.s.dir, c.d.Home) {
@@ -1668,7 +1669,8 @@ func (c *Browser) fillCrumbs() {
 		}
 		path := cr.Path
 		b.OnClick = func() { c.goTo(path) }
-		crumbs = append(crumbs, b)
+		open := widget.MenuItem{Label: i18n.T("file-chooser-button-open"), OnClick: b.OnClick, Disabled: cr.Current}
+		crumbs = append(crumbs, widget.NewContextMenu(c.d.Font, b, open))
 	}
 	c.ui.crumbs.set(crumbs, seps)
 }

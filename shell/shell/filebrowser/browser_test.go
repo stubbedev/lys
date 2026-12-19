@@ -35,7 +35,7 @@ func (hs *harness) shownCrumbs(w int) []string {
 		tr.Arrange(render.Rect{X: 0, Y: 0, W: w, H: 40})
 		for _, k := range tr.crumbs {
 			if k.(interface{ Visible() bool }).Visible() {
-				got = append(got, widget.Describe(k).Name)
+				got = append(got, widget.Describe(treetest.WithClass(k, "file-chooser-crumb")[0]).Name)
 			}
 		}
 	})

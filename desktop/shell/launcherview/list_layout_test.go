@@ -45,3 +45,32 @@ func TestAListArrangesTheWindowOnceAFrame(t *testing.T) {
 		t.Errorf("the frame after new rows painted %d px, want nothing", f.Painted)
 	}
 }
+
+// RowBounds is where a row in view lays out, before and after the
+// selection drops its widget, and nothing for a row out of view.
+func TestRowBoundsAreWhereTheRowsInViewLayOut(t *testing.T) {
+	st := rowStyle(t)
+	l := NewList(40, render.Insets{Left: 6, Top: 2, Right: 6, Bottom: 2}, Rows{Visible: 3, Fixed: true}, func(i int) widget.Widget {
+		return NewRow(Row{Text: fmt.Sprintf("row %d", i)}, false, st)
+	})
+	l.Reset(10)
+	l.SetSelected(4)
+	widget.ArrangeOwn(l, render.Rect{X: 10, Y: 20, W: 300, H: 200})
+	for i := 2; i <= 4; i++ {
+		row, ok := l.Row(i)
+		b, inView := l.RowBounds(i)
+		if !ok || !inView || b != row.(widget.Boundser).Bounds() {
+			t.Errorf("row %d: built %v, in view %v at %+v, want where it laid out", i, ok, inView, b)
+		}
+	}
+	want, _ := l.RowBounds(3)
+	l.SetSelected(3)
+	if got, ok := l.RowBounds(3); !ok || got != want {
+		t.Errorf("a newly selected row is at %+v (%v) before its next layout, want %+v", got, ok, want)
+	}
+	for _, i := range []int{1, 5, -1, 10} {
+		if b, ok := l.RowBounds(i); ok {
+			t.Errorf("row %d out of view is at %+v", i, b)
+		}
+	}
+}

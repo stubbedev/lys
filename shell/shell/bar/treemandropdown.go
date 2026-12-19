@@ -478,28 +478,36 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 		return row
 	}
 	path := wt.Path
-	cluster := v.actions(wt)
-	cluster.InsertAt(0, ghostIconButton(widget.NewThemeIcon("ld-info-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) }), false)
+	buttons := append([]*widget.Button{ghostIconButton(widget.NewThemeIcon("ld-info-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) })}, v.actionButtons(wt)...)
 	slot := widget.NewStack()
 	slot.SetTransition(widget.StackCrossfade, hoverTransition)
 	slot.Add("state", atEnd(state))
-	slot.Add("actions", cluster)
+	slot.Add("actions", treemanActions(buttons))
 	row.SetOnActivate(func() { v.openDetail(path) })
 	row.AddAction(slot)
-	return newRevealSlot(row, slot, "state", "actions")
+	return widget.NewContextMenuFunc(v.font, newRevealSlot(row, slot, "state", "actions"), func() []widget.MenuItem { return buttonItems(buttons...) })
 }
 
-// actions are the worktree's buttons: prepare, which on a failed
+// actionButtons are the worktree's buttons: prepare, which on a failed
 // worktree runs its setup again first, reset, which is confirmed, and
 // teardown.
-func (v *treemanView) actions(wt treeman.Worktree) *widget.Box {
+func (v *treemanView) actionButtons(wt treeman.Worktree) []*widget.Button {
 	path := wt.Path
 	prepare := wt.PrepareAction()
+	return []*widget.Button{
+		ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"),
+		ghostIconButton(widget.NewThemeIcon("ld-rotate-ccw-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }),
+		ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }),
+	}
+}
+
+// treemanActions lays a worktree's buttons out in a row.
+func treemanActions(buttons []*widget.Button) *widget.Box {
 	row := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	row.AddClass("treeman-actions")
-	row.Append(ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"), false)
-	row.Append(ghostIconButton(widget.NewThemeIcon("ld-rotate-ccw-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }), false)
-	row.Append(ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }), false)
+	for _, b := range buttons {
+		row.Append(b, false)
+	}
 	return row
 }
 
@@ -564,7 +572,7 @@ func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 		row := widget.NewBox(widget.Row, 0, 0)
 		row.AddClass("treeman-detail-actions")
 		row.Append(widget.NewSpacer(0, 0), true)
-		row.Append(v.actions(wt), false)
+		row.Append(treemanActions(v.actionButtons(wt)), false)
 		v.details.Append(row, false)
 	}
 }

@@ -138,7 +138,8 @@ func weatherDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "weather-dropdown")
-	v.Append(v.header(), false)
+	header, refresh := v.header()
+	v.Append(header, false)
 	v.pages = pageStack()
 	v.pages.SetTransition(widget.StackCrossfade, gtkStackDuration)
 	v.pages.Add("loading", v.loadingPage())
@@ -151,7 +152,7 @@ func weatherDropdown(ctx ModuleContext) widget.Widget {
 	// The panel grows to
 	// the content's height instead of scrolling at the base height.
 	scroll.PropagateNaturalHeight = true
-	v.pages.Add("loaded", scroll)
+	v.pages.Add("loaded", widget.NewContextMenuFunc(font, scroll, func() []widget.MenuItem { return buttonItems(refresh) }))
 	content := dropdownContent()
 	content.Append(v.pages, true)
 	v.Append(content, true)
@@ -175,13 +176,14 @@ func (v *weatherView) label(text string, role styling.TextRole, class string) *w
 	return l
 }
 
-// header is the dropdown header: the title and the refresh action. It
-// is the one header that leaves the template's icon hidden.
-func (v *weatherView) header() widget.Widget {
+// header is the dropdown header: the title and the refresh action,
+// which the forecast's context menu offers too. It is the one header
+// that leaves the template's icon hidden.
+func (v *weatherView) header() (widget.Widget, *widget.Button) {
 	refresh := iconButton(v.icon("ld-refresh-cw-symbolic", 1), i18n.T("dropdown-weather-refresh"), v.svc.Refresh, css.Ghost, css.Icon)
 	row, glyph := dropdownHeaderIcon(v.font, "ld-sun-symbolic", i18n.T("dropdown-weather-title"), refresh)
 	glyph.SetVisible(false)
-	return row
+	return row, refresh
 }
 
 // vcentered fills a column page's height and centers its kids as a

@@ -7,3 +7,4 @@ dropdown-control-center-sound = Ton
 dropdown-control-center-microphone = Mikrofon
 dropdown-control-center-display = Bildschirm
 dropdown-control-center-brightness-failed = Helligkeit konnte nicht geändert werden
+dropdown-control-center-details = { $section }-Details

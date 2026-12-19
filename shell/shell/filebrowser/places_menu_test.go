@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -54,6 +55,60 @@ func TestAMountedDriveEjectsFromItsContextMenu(t *testing.T) {
 	hs.waitButton(t, eject, false)
 	if calls := u.Calls.Load(); !slices.Contains(calls, udiskstest.CallPowerOff+" "+string(stickDrive)) {
 		t.Errorf("Eject called %v, want the drive powered off", calls)
+	}
+	hs.hide()
+}
+
+func TestACrumbOpensItsFolderFromItsContextMenu(t *testing.T) {
+	hs := newHarness(t, "")
+	deep := filepath.Join(hs.root, "docs", "deep-folder-name")
+	browsertest.Touch(t, hs.root, "docs/deep-folder-name/")
+	hs.open(t, openFile)
+	hs.do(func() { hs.c.goTo(deep) })
+	hs.flush()
+	open := i18n.T("file-chooser-button-open")
+	menu := func(i int) []widget.MenuItem {
+		var items []widget.MenuItem
+		hs.do(func() {
+			crumb := treetest.WithClass(hs.c.ui.crumbs, "file-chooser-crumb")[i].(widget.Boundser)
+			items = menutest.RightClick(t, hs.c.Header(), crumb, widget.Size{W: 2000, H: 60})
+		})
+		return items
+	}
+	if items := menu(2); !slices.Equal(menutest.Labels(items), []string{open}) || menutest.Entry(t, items, open).Enabled() {
+		t.Errorf("the folder shown's crumb offers %q, enabled; want Open, disabled: it is open", menutest.Labels(items))
+	}
+	items := menu(1)
+	hs.do(func() { menutest.Choose(t, items, open) })
+	hs.flush()
+	if got, want := hs.dir(), filepath.Join(hs.root, "docs"); got != want {
+		t.Errorf("Open left the browser in %q, want %q", got, want)
+	}
+	hs.hide()
+}
+
+func TestTheColumnHeaderOpensTheSortMenu(t *testing.T) {
+	hs := newHarness(t, "")
+	hs.open(t, openFile)
+	hs.flush()
+	var items []widget.MenuItem
+	hs.do(func() {
+		items = menutest.RightClick(t, hs.c.Main(), hs.c.ui.colHeader, widget.Size{W: 900, H: 600})
+	})
+	want := []string{}
+	for _, title := range columnTitles {
+		want = append(want, i18n.T(title))
+	}
+	want = append(want, "", i18n.T("file-chooser-menu-ascending"), i18n.T("file-chooser-menu-descending"))
+	if got := menutest.Labels(items); !slices.Equal(got, want) {
+		t.Fatalf("the column header's menu = %q, want %q", got, want)
+	}
+	if e := menutest.Entry(t, items, i18n.T(columnTitles[SortName])); !e.IsChecked() {
+		t.Error("the sort column in use is not checked")
+	}
+	hs.do(func() { menutest.Choose(t, items, i18n.T("file-chooser-menu-descending")) })
+	if hs.c.s.view.order != (sortOrder{column: SortName, direction: descending}) {
+		t.Errorf("Descending left the order %+v", hs.c.s.view.order)
 	}
 	hs.hide()
 }

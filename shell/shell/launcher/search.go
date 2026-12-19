@@ -858,8 +858,6 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"Control+Return":    {do: panelAcceptSecond},
 		"Tab":               {do: panelTab},
 		"Control+k":         {do: panelActions},
-		"Menu":              {do: panelActions},
-		"Shift+F10":         {do: panelActions},
 		"Escape":            {do: panelBack},
 		"BackSpace":         {do: panelBackspace},
 		"Control+BackSpace": {do: panelDelete},
@@ -868,20 +866,41 @@ var panelKeys = func() map[app.Accel]panelKey {
 		"Alt+Right":         {do: panelBufferAct},
 		"Control+l":         {do: panelLargeType},
 	}
+	for _, accel := range contextMenuKeyNames {
+		table[accel] = panelKey{do: panelActions}
+	}
 	for i := 1; i <= 9; i++ {
 		table["Alt+"+strconv.Itoa(i)] = panelKey{do: panelNumber, n: i}
 		table["Control+"+strconv.Itoa(i)] = panelKey{do: panelScope, n: i}
 	}
 	out := make(map[app.Accel]panelKey, len(table))
 	for spec, k := range table {
-		accel, err := app.ParseAccel(spec)
-		if err != nil {
-			panic("launcher: bad panel key " + spec + ": " + err.Error())
-		}
-		out[accel] = k
+		out[mustAccel(spec)] = k
 	}
 	return out
 }()
+
+// contextMenuKeyNames are the keys that open the selected row's
+// actions, as they open a focused widget's context menu.
+var contextMenuKeyNames = []string{"Menu", "Shift+F10"}
+
+// contextMenuKeys are contextMenuKeyNames parsed.
+var contextMenuKeys = func() []app.Accel {
+	out := make([]app.Accel, len(contextMenuKeyNames))
+	for i, spec := range contextMenuKeyNames {
+		out[i] = mustAccel(spec)
+	}
+	return out
+}()
+
+// mustAccel parses one of the launcher's own key names.
+func mustAccel(spec string) app.Accel {
+	accel, err := app.ParseAccel(spec)
+	if err != nil {
+		panic("launcher: bad key " + spec + ": " + err.Error())
+	}
+	return accel
+}
 
 func lookupPanelKey(press app.Accel) (panelKey, bool) {
 	k, ok := panelKeys[press]

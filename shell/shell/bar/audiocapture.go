@@ -131,53 +131,56 @@ func (c *captureSection) render() {
 		if muted {
 			label = "dropdown-privacy-unmute"
 		}
-		row := c.row(u.Name, i18n.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.IconLive)
-		row.AddAction(c.button(i18n.T(label), func() {
+		c.add(c.row(u.Name, i18n.T("dropdown-privacy-mic", i18n.Str("source", u.Source)), cfg.IconLive), c.button(i18n.T(label), func() {
 			c.ctx.Go(func() {
 				if err := c.ctx.Pulse.SetStreamMute(context.Background(), key, !muted); err != nil {
 					log.Printf("audio: mute %s: %v", u.Name, err)
 				}
 			})
 		}, "audio-capture-action", css.Outline))
-		c.list.Append(row)
 	}
 	for _, cam := range s.cameras {
-		c.list.Append(c.cameraRow(cam, cfg.CaptureCameraIcon))
+		c.cameraRow(cam, cfg.CaptureCameraIcon)
 	}
 	for _, sh := range s.shares {
 		session, app := sh.Session, shareApp(sh)
-		row := c.row(app, shareTargets(sh), cfg.CaptureScreenIcon)
-		row.AddAction(c.shareStops.button(i18n.T("dropdown-screen-share-stop"), session,
+		c.add(c.row(app, shareTargets(sh), cfg.CaptureScreenIcon), c.shareStops.button(i18n.T("dropdown-screen-share-stop"), session,
 			i18n.T("dropdown-screen-share-stop-failed", i18n.Str("app", app)),
 			func(ctx context.Context) error { return c.ctx.ScreenShares.Stop(ctx, session) }))
-		c.list.Append(row)
 	}
 }
 
-func (c *captureSection) cameraRow(cam privacy.CameraUser, icon string) *widget.Item {
+// add lists row with buttons at its end, which its context menu offers.
+func (c *captureSection) add(row *widget.Item, buttons ...*widget.Button) {
+	for _, b := range buttons {
+		row.AddAction(b)
+	}
+	c.list.Append(widget.NewContextMenuFunc(c.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }))
+}
+
+// cameraRow lists the app using cam: its End button, which asks first.
+func (c *captureSection) cameraRow(cam privacy.CameraUser, icon string) {
 	pid := cam.PID
 	ask := func() {
 		c.prompt = &cameraPrompt{pid: pid}
 		c.render()
 	}
 	if c.prompt == nil || c.prompt.pid != pid {
-		row := c.row(cam.Name, cameraUse(cam), icon)
-		row.AddAction(c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
-		return row
+		c.add(c.row(cam.Name, cameraUse(cam), icon), c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
+		return
 	}
 	if c.prompt.failed {
 		row := c.row(cam.Name, i18n.T("dropdown-privacy-end-failed", i18n.Str("app", cam.Name)), icon)
 		row.AddClass("audio-capture-failed", css.Error)
-		row.AddAction(c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
-		return row
+		c.add(row, c.button(i18n.T("dropdown-privacy-end"), ask, "audio-capture-action", css.DestructiveAction))
+		return
 	}
 	row := c.row(cam.Name, i18n.T("dropdown-privacy-end-confirm", i18n.Str("app", cam.Name)), icon)
 	row.AddClass("audio-capture-confirming")
-	row.AddAction(c.button(i18n.T("dropdown-privacy-cancel"), func() {
+	c.add(row, c.button(i18n.T("dropdown-privacy-cancel"), func() {
 		c.prompt = nil
 		c.render()
-	}, "audio-capture-cancel", css.Outline))
-	row.AddAction(c.button(i18n.T("dropdown-privacy-end"), func() {
+	}, "audio-capture-cancel", css.Outline), c.button(i18n.T("dropdown-privacy-end"), func() {
 		c.prompt = nil
 		if err := c.signal(pid, syscall.SIGTERM); err != nil {
 			log.Printf("audio: end %s (pid %d): %v", cam.Name, pid, err)
@@ -185,7 +188,6 @@ func (c *captureSection) cameraRow(cam privacy.CameraUser, icon string) *widget.
 		}
 		c.render()
 	}, "audio-capture-confirm", css.DestructiveAction))
-	return row
 }
 
 func cameraUse(cam privacy.CameraUser) string {

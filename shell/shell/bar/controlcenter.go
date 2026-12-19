@@ -271,7 +271,9 @@ type tileFace struct {
 // and state, which open the section's page; a tile without a page is
 // one button pressing the switch.
 type controlTile struct {
-	sw           *panelSwitch
+	sw *panelSwitch
+	// root is the tile as laid out: box, opening its context menu.
+	root         *widget.ContextMenu
 	box          *widget.Box
 	icon         *widget.Icon
 	title, state *widget.Label
@@ -376,9 +378,9 @@ func layoutTiles(grid *widget.Box, shown []*controlTile) {
 	for i := 0; i < len(shown); i += 2 {
 		row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 		row.SetHomogeneous(true)
-		row.Append(shown[i].box, true)
+		row.Append(shown[i].root, true)
 		if i+1 < len(shown) {
-			row.Append(shown[i+1].box, true)
+			row.Append(shown[i+1].root, true)
 		} else {
 			row.Append(widget.NewSpacer(0, 0), true)
 		}
@@ -412,6 +414,7 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 		face.AppendAligned(text, true, widget.AlignCenter)
 		sw.btn = dropdownButton(face, press, "control-tile-toggle", "control-tile-body")
 		t.box.Append(sw.btn, true)
+		t.root = widget.NewContextMenuFunc(v.font, t.box, func() []widget.MenuItem { return []widget.MenuItem{sw.menuItem()} })
 		return t
 	}
 	sw.btn = iconButton(t.icon, i18n.T(sw.labelID), press, "control-tile-toggle", css.Icon)
@@ -420,8 +423,12 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 	face.AppendAligned(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), false, widget.AlignCenter)
 	var body *widget.Button
 	body = dropdownButton(face, func() { v.open(d, body) }, "control-tile-body")
+	body.SetAccessibleName(i18n.T("dropdown-control-center-details", i18n.Str("section", i18n.T(sw.labelID))))
 	t.box.AppendAligned(sw.btn, false, widget.AlignCenter)
 	t.box.Append(body, true)
+	t.root = widget.NewContextMenuFunc(v.font, t.box, func() []widget.MenuItem {
+		return append([]widget.MenuItem{sw.menuItem()}, buttonItems(body)...)
+	})
 	return t
 }
 
@@ -434,8 +441,9 @@ type sectionPage struct {
 
 // sliderCard is a slider section's card: its title, naming the device
 // it acts on, beside the chevron button named label, over row; the
-// title and the button both open the section's page.
-func (v *controlCenterView) sliderCard(title, label string, page sectionPage, row *widget.Box) (*widget.Box, *widget.Item) {
+// title and the button both open the section's page, and the title's
+// context menu offers row's buttons and the chevron's page.
+func (v *controlCenterView) sliderCard(title, label string, page sectionPage, row *widget.Box, buttons ...*widget.Button) (*widget.Box, *widget.Item) {
 	open := func(from widget.Widget) {
 		page.prepare()
 		v.open(page.detail, from)
@@ -449,7 +457,8 @@ func (v *controlCenterView) sliderCard(title, label string, page sectionPage, ro
 	opener = ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), label, func() { open(opener) }, "control-section-open")
 	item.AddAction(opener)
 	card := dashboardCard()
-	card.Append(item, false)
+	entries := append(buttons, opener)
+	card.Append(widget.NewContextMenuFunc(v.font, item, func() []widget.MenuItem { return buttonItems(entries...) }), false)
 	card.Append(row, false)
 	return card, item
 }
@@ -476,7 +485,7 @@ func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 	}
 	failed, written := v.volumeFailed()
 	control := v.volumeControl(kind, written)
-	card, item := v.sliderCard(title, kind.pickerTitle(), sectionPage{detail: d, prepare: func() { audio.showPage(kind.page()) }}, control.row)
+	card, item := v.sliderCard(title, kind.pickerTitle(), sectionPage{detail: d, prepare: func() { audio.showPage(kind.page()) }}, control.row, control.mute)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		dev, ok := r.sink, r.sinkOK

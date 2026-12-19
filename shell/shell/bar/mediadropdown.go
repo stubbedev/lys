@@ -539,7 +539,7 @@ func (v *mediaView) buildPicker() {
 			row.AddAction(v.check)
 		}
 		bus := p.bus
-		row.SetOnActivate(func() {
+		choose := func() {
 			err := v.src.SetActive(bus)
 			if err != nil {
 				err = fmt.Errorf("select %s: %w", bus, err)
@@ -547,8 +547,10 @@ func (v *mediaView) buildPicker() {
 			v.controlled(err)
 			v.mode = ""
 			v.refresh()
-		})
-		list.Append(row)
+		}
+		row.SetOnActivate(choose)
+		chosen := widget.MenuItem{Label: i18n.T("dropdown-media-control-source"), Kind: widget.ItemRadio, Checked: p.selected, OnClick: choose}
+		list.Append(widget.NewContextMenu(font, row, chosen))
 	}
 	v.sources.Clear()
 	v.sources.Append(col, true)

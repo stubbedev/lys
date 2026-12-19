@@ -315,7 +315,8 @@ func (v *recorderView) positionPicker() *widget.Box {
 	return row
 }
 
-// controls is the record/stop toggle and the pause button.
+// controls is the record/stop toggle and the pause button, whose
+// context menu offers them and the replay's save.
 func (v *recorderView) controls() widget.Widget {
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.AddClass("recorder-controls")
@@ -333,7 +334,7 @@ func (v *recorderView) controls() widget.Widget {
 		}
 	}, "recorder-pause-button", css.Secondary, css.Icon)
 	row.Append(v.pause, false)
-	return row
+	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(v.record, v.pause, v.replaySave) })
 }
 
 // saveReplay saves the instant replay off the loop: the service reports
@@ -368,9 +369,10 @@ func (v *recorderView) row(title string) *widget.Item {
 	return r
 }
 
-// switchRow is a labeled switch writing a boolean config key; follow,
-// when not nil, hears every value the switch takes, a reverted one too.
-func (v *recorderView) switchRow(title string, on bool, path string, follow func(on bool)) *widget.Item {
+// switchRow is a labeled switch writing a boolean config key, which its
+// context menu flips too; follow, when not nil, hears every value the
+// switch takes, a reverted one too.
+func (v *recorderView) switchRow(title string, on bool, path string, follow func(on bool)) widget.Widget {
 	r := v.row(title)
 	sw := namedSwitch(title, on)
 	sw.OnChanged = func(on bool) {
@@ -383,7 +385,7 @@ func (v *recorderView) switchRow(title string, on bool, path string, follow func
 		v.writeConfig(path, on, func() { sw.SetOn(!on) })
 	}
 	r.AddAction(sw)
-	return r
+	return widget.NewContextMenuFunc(v.font, r, func() []widget.MenuItem { return []widget.MenuItem{switchItem(sw)} })
 }
 
 // captureDevicePicker is a device selector in its row's slot, enabled only

@@ -95,6 +95,21 @@ func (l *List) Row(i int) (widget.Widget, bool) {
 	return w, ok
 }
 
+// RowBounds is where row i lays out, false while it is out of view.
+func (l *List) RowBounds(i int) (render.Rect, bool) {
+	first, last := l.visible()
+	if i < first || i >= last {
+		return render.Rect{}, false
+	}
+	return l.slotRect(l.Bounds(), i-first), true
+}
+
+// slotRect is the rect of the slot-th row in view of a list laid out
+// in r.
+func (l *List) slotRect(r render.Rect, slot int) render.Rect {
+	return l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + l.Edge() + slot*l.rowH, W: r.W, H: l.rowH})
+}
+
 // visible is the half-open range of rows in the viewport.
 func (l *List) visible() (int, int) {
 	first := min(l.offset, max(0, l.count-1))
@@ -140,7 +155,7 @@ func (l *List) Arrange(r render.Rect) {
 	kids := make([]widget.Widget, 0, last-first)
 	for i := first; i < last; i++ {
 		w := l.rowAt(i)
-		widget.ArrangeOwn(w, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + l.Edge() + (i-first)*l.rowH, W: r.W, H: l.rowH}))
+		widget.ArrangeOwn(w, l.slotRect(r, i-first))
 		kids = append(kids, w)
 	}
 	widget.SetParents(l, kids...)

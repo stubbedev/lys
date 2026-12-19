@@ -37,6 +37,13 @@ type panelSwitch struct {
 // glyph is the switch's icon in its state.
 func (s *panelSwitch) glyph() string { return dashboardGlyph(s.on, s.onIcon, s.offIcon) }
 
+// menuItem is the switch as a context menu's check entry: named as its
+// tile, checked while on, pressing it as its button does while that
+// takes a press.
+func (s *panelSwitch) menuItem() widget.MenuItem {
+	return widget.MenuItem{Label: i18n.T(s.labelID), Kind: widget.ItemCheck, Checked: s.on, OnClick: s.btn.OnClick, Disabled: !widget.IsEnabled(s.btn)}
+}
+
 // refresh reads the switch from r, whether airplane mode holds it with
 // the rest, and sets its button's sensitivity to match.
 func (s *panelSwitch) refresh(r panelReadings) {

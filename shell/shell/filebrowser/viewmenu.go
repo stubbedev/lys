@@ -52,23 +52,13 @@ func (c *Browser) openViewMenu() {
 // sort column and direction, hidden files and the reload, then, where
 // several files can be selected, the selection commands.
 func (c *Browser) viewMenu() []widget.MenuItem {
-	grid, v := c.s.view.grid, c.s.view
+	grid := c.s.view.grid
 	items := []widget.MenuItem{
 		{Label: i18n.T("file-chooser-menu-list"), Kind: widget.ItemRadio, Group: "layout", Checked: !grid, Accel: "Ctrl+1", OnClick: func() { c.SetGrid(false) }},
 		{Label: i18n.T("file-chooser-menu-grid"), Kind: widget.ItemRadio, Group: "layout", Checked: grid, Accel: "Ctrl+2", OnClick: func() { c.SetGrid(true) }},
 		widget.MenuSeparator(),
 	}
-	for col, title := range columnTitles {
-		col := SortColumn(col)
-		items = append(items, widget.MenuItem{
-			Label: i18n.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: v.order.column == col,
-			OnClick: func() { c.setSort(sortOrder{column: col, direction: c.s.view.order.direction}) },
-		})
-	}
-	items = append(items,
-		widget.MenuSeparator(),
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: v.order.direction == ascending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: ascending}) }},
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: v.order.direction == descending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: descending}) }},
+	items = append(append(items, c.sortItems()...),
 		widget.MenuSeparator(),
 		widget.MenuItem{Label: i18n.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
 		widget.MenuItem{Label: i18n.T("file-chooser-menu-reload"), Accel: "F5", OnClick: c.Reload, Disabled: c.s.loading},
@@ -77,6 +67,25 @@ func (c *Browser) viewMenu() []widget.MenuItem {
 		return items
 	}
 	return append(append(items, widget.MenuSeparator()), c.SelectionItems()...)
+}
+
+// sortItems are the sort column and direction as radio entries: the
+// view menu's, and the column header's context menu.
+func (c *Browser) sortItems() []widget.MenuItem {
+	order := c.s.view.order
+	items := make([]widget.MenuItem, 0, len(columnTitles)+3)
+	for col, title := range columnTitles {
+		col := SortColumn(col)
+		items = append(items, widget.MenuItem{
+			Label: i18n.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: order.column == col,
+			OnClick: func() { c.setSort(sortOrder{column: col, direction: c.s.view.order.direction}) },
+		})
+	}
+	return append(items,
+		widget.MenuSeparator(),
+		widget.MenuItem{Label: i18n.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == ascending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: ascending}) }},
+		widget.MenuItem{Label: i18n.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: order.direction == descending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: descending}) }},
+	)
 }
 
 // SelectAllItem is the menu item selecting every file the view showing

@@ -84,7 +84,7 @@ func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.W
 	index, _ := s.model.itemIndex(pos)
 	row := launcherview.NewRow(viewRow(it, s.multi.ballot(index), s.d.MIME), pos == s.sel, st)
 	row.SetOnPointer(func(e widget.PointerEvent) bool {
-		s.rowPressed(pos, gdkButton(e.Button), e.Clicks, mouseMods(e.Mods))
+		s.rowPressed(pos, e)
 		return true
 	})
 	if path := thumbnailPending(it.Icon); path != "" && st.ShowIcons {
