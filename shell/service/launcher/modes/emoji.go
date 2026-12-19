@@ -12,6 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/shell/internal/gvariant"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -308,3 +309,11 @@ func (m *EmojiMode) Activate(_ context.Context, target launcher.Target, _ launch
 
 // AllowsCustom is false: typed text matching no emoji is not an emoji.
 func (*EmojiMode) AllowsCustom() bool { return false }
+
+// RowActions enter the row's emoji.
+func (m *EmojiMode) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(m.emojis) {
+		return nil
+	}
+	return []launcher.RowAction{{Label: i18n.T("launcher-action-type"), Verb: launcher.ActivateDefault{}}}
+}

@@ -260,6 +260,22 @@ func (w *Window) Delete(ctx context.Context, index uint32) launcher.Action {
 	return launcher.ActionReload{State: w.Load(ctx)}
 }
 
+// RowActions switch to the row's window, run the window command on it
+// when one is set, and close it when shift-delete does.
+func (w *Window) RowActions(index uint32) []launcher.RowAction {
+	if w.backend == nil || int(index) >= len(w.windows) {
+		return nil
+	}
+	actions := []launcher.RowAction{{Label: i18n.T("launcher-action-switch-window"), Verb: launcher.ActivateDefault{}}}
+	if w.cfg.WindowCommand != "" {
+		actions = append(actions, launcher.RowAction{Label: i18n.T("launcher-action-window-command"), Verb: launcher.ActivateAlt{}})
+	}
+	if w.cfg.CloseOnDelete {
+		actions = append(actions, launcher.RowAction{Label: i18n.T("launcher-action-close-window"), Verb: launcher.DeleteRow{}})
+	}
+	return actions
+}
+
 // AllowsCustom is false.
 func (*Window) AllowsCustom() bool { return false }
 

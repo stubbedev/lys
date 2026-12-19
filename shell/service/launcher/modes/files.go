@@ -154,3 +154,14 @@ func (f *Files) Activate(ctx context.Context, target launcher.Target, kind launc
 	}
 	return launcher.ActionClose{}
 }
+
+// RowActions open the row's file and show it in the file manager.
+func (f *Files) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(f.hits) {
+		return nil
+	}
+	return []launcher.RowAction{
+		{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}},
+		{Label: i18n.T("launcher-action-reveal"), Verb: launcher.ActivateAlt{}},
+	}
+}

@@ -56,6 +56,7 @@ launcher-action-reveal = Tonen in Bestanden
 launcher-action-open-terminal-here = Terminal hier openen
 launcher-action-switch-window = Naar venster wisselen
 launcher-action-close-window = Venster sluiten
+launcher-action-window-command = Vensteropdracht uitvoeren
 launcher-action-forget = Vergeten
 launcher-action-clear-unpinned = Niet-vastgezette wissen
 launcher-action-pin = Vastzetten

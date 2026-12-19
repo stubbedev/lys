@@ -171,3 +171,12 @@ func (c *Combi) forward(ctx context.Context, a launcher.Action) launcher.Action 
 	}
 	return a
 }
+
+// RowActions are the row owner's.
+func (c *Combi) RowActions(index uint32) []launcher.RowAction {
+	child, local, ok := c.locate(index)
+	if !ok {
+		return nil
+	}
+	return launcher.RowActions(c.children[child], local)
+}

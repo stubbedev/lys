@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -127,6 +128,15 @@ func (s *SSH) Delete(ctx context.Context, index uint32) launcher.Action {
 		log.Printf("launcher: ssh history delete failed: %v", err)
 	}
 	return launcher.ActionReload{State: s.Load(ctx)}
+}
+
+// RowActions connect to the row's host, and forget it from the
+// history when there is one.
+func (s *SSH) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(s.hosts) {
+		return nil
+	}
+	return withForget(s.history, launcher.RowAction{Label: i18n.T("launcher-action-connect"), Verb: launcher.ActivateDefault{}})
 }
 
 // hostNames adds a Host line's names, skipping wildcards and negations.

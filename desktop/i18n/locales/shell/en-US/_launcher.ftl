@@ -56,6 +56,7 @@ launcher-action-reveal = Reveal in Files
 launcher-action-open-terminal-here = Open Terminal Here
 launcher-action-switch-window = Switch to Window
 launcher-action-close-window = Close Window
+launcher-action-window-command = Run Window Command
 launcher-action-forget = Forget
 launcher-action-clear-unpinned = Clear Unpinned
 launcher-action-pin = Pin

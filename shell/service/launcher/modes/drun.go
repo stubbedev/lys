@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
@@ -197,6 +198,15 @@ func (d *Drun) Delete(ctx context.Context, index uint32) launcher.Action {
 		log.Printf("launcher: drun history delete failed: %v", err)
 	}
 	return launcher.ActionReload{State: d.Load(ctx)}
+}
+
+// RowActions open the row's app, and forget it from the history when
+// there is one.
+func (d *Drun) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(d.entries) {
+		return nil
+	}
+	return withForget(d.history, launcher.RowAction{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}})
 }
 
 // categoryAllowed is -drun-categories / -drun-exclude-categories.

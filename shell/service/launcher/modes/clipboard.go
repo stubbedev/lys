@@ -147,6 +147,29 @@ func (c *Clipboard) Activate(_ context.Context, target launcher.Target, kind lau
 	return launcher.ActionPaste{}
 }
 
+// RowActions paste the row's entry, only copy it, pin or unpin it when
+// pins are kept, forget it, and clear every unpinned entry.
+func (c *Clipboard) RowActions(index uint32) []launcher.RowAction {
+	row, ok := c.rowAt(launcher.RowTarget(index))
+	if c.history == nil || !ok {
+		return nil
+	}
+	actions := []launcher.RowAction{
+		{Label: c.l.Get("launcher-action-paste"), Verb: launcher.ActivateDefault{}},
+		{Label: c.l.Get("launcher-action-copy"), Verb: launcher.ActivateAlt{}},
+	}
+	if c.history.CanPin() {
+		pin := "launcher-action-pin"
+		if row.pinned {
+			pin = "launcher-action-unpin"
+		}
+		actions = append(actions, launcher.RowAction{Label: c.l.Get(pin), Verb: launcher.ActivateKbCustom{N: togglePin}})
+	}
+	return append(actions,
+		launcher.RowAction{Label: c.l.Get("launcher-action-forget"), Verb: launcher.ActivateKbCustom{N: forgetOne}},
+		launcher.RowAction{Label: c.l.Get("launcher-action-clear-unpinned"), Verb: launcher.ActivateKbCustom{N: forgetAll}})
+}
+
 // gone says the row's entry left the history before it could be put
 // back.
 func (c *Clipboard) gone(row clipboardRow) launcher.Action {

@@ -25,6 +25,36 @@ func (ActivateAlt) isActivateKind()      {}
 func (ActivateCustom) isActivateKind()   {}
 func (ActivateKbCustom) isActivateKind() {}
 
+// RowVerb is what a row action does to its row: accept it as
+// ActivateDefault, ActivateAlt or ActivateKbCustom does, or DeleteRow.
+type RowVerb interface {
+	run(ctx context.Context, s *Session, row uint32) Action
+}
+
+// DeleteRow is shift-delete as a row action.
+type DeleteRow struct{}
+
+func (k ActivateDefault) run(ctx context.Context, s *Session, row uint32) Action {
+	return s.Activate(ctx, RowTarget(row), k)
+}
+
+func (k ActivateAlt) run(ctx context.Context, s *Session, row uint32) Action {
+	return s.Activate(ctx, RowTarget(row), k)
+}
+
+func (k ActivateKbCustom) run(ctx context.Context, s *Session, row uint32) Action {
+	return s.Activate(ctx, RowTarget(row), k)
+}
+
+func (DeleteRow) run(ctx context.Context, s *Session, row uint32) Action { return s.Delete(ctx, row) }
+
+// RowAction is one thing a mode does to a row: Label names it in a
+// row's context menu, Verb does it.
+type RowAction struct {
+	Label string
+	Verb  RowVerb
+}
+
 // Target is what an accept is about: one row, or no row (the typed
 // text). The zero Target is no row, so a forgotten index can never
 // silently mean row 0.
@@ -132,7 +162,7 @@ type ModeState struct {
 // Mode is one launch mode (drun, run, window, ssh, script, dmenu, ...).
 // Modes run on the session's engine goroutine; nothing calls them
 // concurrently. The optional behaviors are the Querier, MultiActivator,
-// Deleter, CustomPolicy, and Subsetter interfaces.
+// Deleter, RowActioner, CustomPolicy, and Subsetter interfaces.
 type Mode interface {
 	// Name is the canonical name ("drun", or a script mode's name).
 	Name() string
@@ -163,6 +193,13 @@ type MultiActivator interface {
 // close). Without it the key does nothing.
 type Deleter interface {
 	Delete(ctx context.Context, index uint32) Action
+}
+
+// RowActioner names what a mode does to a row, in the order its
+// context menu lists them: only the actions that apply to the row now,
+// none leaving it without a menu.
+type RowActioner interface {
+	RowActions(index uint32) []RowAction
 }
 
 // Previewer describes a row for the preview pane, cheaply: whatever
@@ -226,4 +263,13 @@ func Delete(ctx context.Context, m Mode, index uint32) Action {
 		return d.Delete(ctx, index)
 	}
 	return ActionNothing{}
+}
+
+// RowActions are what m does to row index: the mode's own RowActioner,
+// else none.
+func RowActions(m Mode, index uint32) []RowAction {
+	if r, ok := m.(RowActioner); ok {
+		return r.RowActions(index)
+	}
+	return nil
 }

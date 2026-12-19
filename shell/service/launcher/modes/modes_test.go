@@ -825,6 +825,8 @@ type fakeClipboard struct {
 	cleared bool
 	// pinErr refuses every pin.
 	pinErr error
+	// noPins is a history that keeps no pins.
+	noPins bool
 }
 
 // newFakeClipboard remembers each selection, oldest first, and
@@ -853,7 +855,7 @@ func (f *fakeClipboard) Forget(id uint64) bool { return f.history.Remove(id) }
 
 func (f *fakeClipboard) ClearUnpinned() { f.history.ClearUnpinned(); f.cleared = true }
 
-func (*fakeClipboard) CanPin() bool { return true }
+func (f *fakeClipboard) CanPin() bool { return !f.noPins }
 
 func (f *fakeClipboard) Pin(id uint64) error {
 	if f.pinErr != nil {

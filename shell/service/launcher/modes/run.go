@@ -178,6 +178,26 @@ func (r *Run) Delete(ctx context.Context, index uint32) launcher.Action {
 	return launcher.ActionReload{State: r.Load(ctx)}
 }
 
+// RowActions run the row's command, in a terminal or not, and forget
+// it from the history when there is one.
+func (r *Run) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(r.commands) {
+		return nil
+	}
+	return withForget(r.history,
+		launcher.RowAction{Label: i18n.T("launcher-action-run"), Verb: launcher.ActivateDefault{}},
+		launcher.RowAction{Label: i18n.T("launcher-action-run-in-terminal"), Verb: launcher.ActivateAlt{}})
+}
+
+// withForget are actions, then Forget, which removes the row from
+// history, when the mode records one.
+func withForget(history *launcher.History, actions ...launcher.RowAction) []launcher.RowAction {
+	if history == nil {
+		return actions
+	}
+	return append(actions, launcher.RowAction{Label: i18n.T("launcher-action-forget"), Verb: launcher.DeleteRow{}})
+}
+
 // orderByRecent is recently used first (rofi's run order), then the
 // alphabetical rest.
 func orderByRecent(names map[string]bool, recent []string) []string {

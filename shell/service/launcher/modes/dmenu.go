@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
@@ -130,4 +131,17 @@ func (d *Dmenu) ActivateMany(_ context.Context, indices []uint32, _ string) laun
 		return launcher.ActionNothing{}
 	}
 	return launcher.ActionExit{Selected: selected}
+}
+
+// RowActions choose the row.
+func (d *Dmenu) RowActions(index uint32) []launcher.RowAction {
+	if _, ok := d.selected(index); !ok {
+		return nil
+	}
+	return []launcher.RowAction{chooseRow()}
+}
+
+// chooseRow hands a row back to whoever asked to choose one.
+func chooseRow() launcher.RowAction {
+	return launcher.RowAction{Label: i18n.T("launcher-action-choose"), Verb: launcher.ActivateDefault{}}
 }

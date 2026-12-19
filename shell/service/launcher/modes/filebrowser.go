@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -313,4 +314,12 @@ func entryItem(e listed, name string) launcher.Item {
 		icon = launcher.FileThumbnail(e.path)
 	}
 	return launcher.Item{Display: name, MatchText: name, Icon: icon}
+}
+
+// RowActions open the row: a file in its app, a directory here.
+func (f *FileBrowser) RowActions(index uint32) []launcher.RowAction {
+	if int(index) >= len(f.entries) {
+		return nil
+	}
+	return []launcher.RowAction{{Label: i18n.T("launcher-action-open"), Verb: launcher.ActivateDefault{}}}
 }

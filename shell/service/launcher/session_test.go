@@ -242,3 +242,75 @@ func TestABangMasksAndIsStripped(t *testing.T) {
 		t.Errorf("unknown bang query = %q", s.Query())
 	}
 }
+
+// actingMode is a staticMode naming an accept and a delete for every
+// row, and recording what ran.
+type actingMode struct {
+	staticMode
+	kinds   []ActivateKind
+	deleted []uint32
+}
+
+func (m *actingMode) Activate(ctx context.Context, target Target, kind ActivateKind, input string) Action {
+	m.kinds = append(m.kinds, kind)
+	return m.staticMode.Activate(ctx, target, kind, input)
+}
+
+func (m *actingMode) Delete(_ context.Context, index uint32) Action {
+	m.deleted = append(m.deleted, index)
+	return ActionReload{State: m.Load(context.Background())}
+}
+
+func (m *actingMode) RowActions(uint32) []RowAction {
+	return []RowAction{{Label: "Alt", Verb: ActivateAlt{}}, {Label: "Hot", Verb: ActivateKbCustom{N: 3}}, {Label: "Drop", Verb: DeleteRow{}}}
+}
+
+func TestRowActionsRunAsTheirKeysDo(t *testing.T) {
+	ctx := context.Background()
+	m := &actingMode{staticMode: staticMode{name: "acting", entries: []string{"a", "b"}}}
+	s, err := NewSession([]Mode{m, &staticMode{name: "plain", entries: []string{"p"}}}, launchermatch.DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Load(ctx)
+	actions := s.RowActions(1)
+	if len(actions) != 3 {
+		t.Fatalf("row actions %+v", actions)
+	}
+	if _, ok := s.RunRowAction(ctx, 1, actions[0].Verb).(ActionClose); !ok {
+		t.Error("an accept's action is not the mode's")
+	}
+	s.RunRowAction(ctx, 1, actions[1].Verb)
+	if want := []ActivateKind{ActivateAlt{}, ActivateKbCustom{N: 3}}; !slices.Equal(m.kinds, want) || !slices.Equal(m.activated, []Target{RowTarget(1), RowTarget(1)}) {
+		t.Errorf("ran %v on %v, want %v on row 1", m.kinds, m.activated, want)
+	}
+	if _, ok := s.RunRowAction(ctx, 0, actions[2].Verb).(ActionNothing); !ok || !slices.Equal(m.deleted, []uint32{0}) || len(m.kinds) != 2 {
+		t.Errorf("the delete ran %v and accepted %v, want row 0 deleted alone and its reload resolved", m.deleted, m.kinds)
+	}
+	s.SwitchNext(ctx)
+	if got := s.RowActions(0); got != nil {
+		t.Errorf("a mode without row actions offers %+v", got)
+	}
+}
+
+func TestTheCompletersRowsOfferNoActions(t *testing.T) {
+	ctx := context.Background()
+	m := &actingMode{staticMode: staticMode{name: "acting", entries: []string{"a"}}}
+	s, err := NewSession([]Mode{&staticMode{name: "plain", entries: []string{"p"}}, m}, launchermatch.DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Load(ctx)
+	s.SetCompleter("acting")
+	if !s.OpenCompleter(ctx) {
+		t.Fatal("the completer did not open")
+	}
+	if got := s.RowActions(0); got != nil {
+		t.Errorf("the completer's row offers %+v: accepting it fills the query", got)
+	}
+	s.CancelCompleter(ctx)
+	s.SwitchTo(ctx, 1)
+	if got := s.RowActions(0); len(got) != 3 {
+		t.Errorf("the same mode outside the completer offers %+v", got)
+	}
+}

@@ -56,6 +56,7 @@ launcher-action-reveal = Mostra in File
 launcher-action-open-terminal-here = Apri terminale qui
 launcher-action-switch-window = Passa alla finestra
 launcher-action-close-window = Chiudi finestra
+launcher-action-window-command = Esegui comando finestra
 launcher-action-forget = Dimentica
 launcher-action-clear-unpinned = Cancella non fissati
 launcher-action-pin = Fissa

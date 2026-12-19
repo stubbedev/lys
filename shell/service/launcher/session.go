@@ -252,6 +252,20 @@ func (s *Session) Delete(ctx context.Context, index uint32) Action {
 	return s.apply(ctx, Delete(ctx, s.modes[s.active], index))
 }
 
+// RowActions are what the active mode does to item index; none while
+// the completer is open, whose rows fill the query instead.
+func (s *Session) RowActions(index uint32) []RowAction {
+	if s.completingNow {
+		return nil
+	}
+	return RowActions(s.modes[s.active], index)
+}
+
+// RunRowAction does verb to item index, as the key that does it would.
+func (s *Session) RunRowAction(ctx context.Context, index uint32, verb RowVerb) Action {
+	return verb.run(ctx, s, index)
+}
+
 // apply resolves Reload and SwitchMode inside the session; a switch to
 // an unknown mode closes.
 func (s *Session) apply(ctx context.Context, action Action) Action {

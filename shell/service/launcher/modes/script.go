@@ -400,3 +400,11 @@ func unescapeDelim(v string) (string, bool) {
 	}
 	return "", false
 }
+
+// RowActions choose the row.
+func (s *Script) RowActions(index uint32) []launcher.RowAction {
+	if text, _ := s.row(launcher.RowTarget(index)); text == nil {
+		return nil
+	}
+	return []launcher.RowAction{chooseRow()}
+}

@@ -302,3 +302,14 @@ func (p *calcParser) named() (float64, bool) {
 	}
 	return 0, false
 }
+
+// RowActions copy the result and continue with it.
+func (c *Calc) RowActions(uint32) []launcher.RowAction {
+	if c.result == nil {
+		return nil
+	}
+	return []launcher.RowAction{
+		{Label: c.l.Get("launcher-action-copy-result"), Verb: launcher.ActivateDefault{}},
+		{Label: c.l.Get("launcher-action-continue"), Verb: launcher.ActivateAlt{}},
+	}
+}
