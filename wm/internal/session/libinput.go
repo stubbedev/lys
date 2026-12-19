@@ -862,6 +862,12 @@ func (r *inputReader) dropReady() {
 	}
 }
 
+func (r *inputReader) letGoAll(taken map[string]takenDevice) {
+	for _, t := range taken {
+		r.letGo(t)
+	}
+}
+
 func (r *inputReader) letGo(t takenDevice) {
 	if t.err != nil {
 		return
@@ -1036,9 +1042,12 @@ func nodeGone(path string) bool {
 
 func (r *inputReader) resumed(resume uint64, taken map[string]takenDevice, gone []string) {
 	if resume != r.resumes || r.closing {
-		for _, t := range taken {
-			r.letGo(t)
-		}
+		r.letGoAll(taken)
+		return
+	}
+	if slices.ContainsFunc(slices.Collect(maps.Values(taken)), func(t takenDevice) bool { return t.err == nil && t.Inactive }) {
+		r.resuming = false
+		r.letGoAll(taken)
 		return
 	}
 	for _, path := range gone {

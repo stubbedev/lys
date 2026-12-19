@@ -690,3 +690,45 @@ func TestADeviceWhoseNodeGoesAwayWhileItIsTakenBackAcrossAPauseIsDroppedAtTheRes
 		t.Fatalf("after the resume lys-wm lists %v and libinput %v with %d open at %s, want %s alone", r.paths, l.listed, l.open(kept), kept, kept)
 	}
 }
+
+func TestAResumeWhoseSessionPausesAgainBeforeItsDevicesAreTakenWaitsForTheNextResume(t *testing.T) {
+	r, l, opener := fakePathReader(t)
+	nodes := []string{fakeDevnode(t, "event3"), fakeDevnode(t, "event4")}
+	for _, node := range nodes {
+		if err := r.add(node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.suspend()
+	r.takeRecords()
+	opener.setActive(false)
+	r.resumeLater()
+	looptest.RunUntil(t, r.loop, "the resume of a session that paused again", func() bool { return !r.resuming })
+	if errs := reportsOf(r.takeRecords()); len(errs) != 0 || !r.suspended {
+		t.Fatalf("a resume whose session paused again before its devices were taken reported %v and left input suspended %t, want nothing reported and input suspended", errs, r.suspended)
+	}
+	r.work.Wait()
+	if held := opener.holding(); held != 0 {
+		t.Fatalf("the paused session still holds %d devices the abandoned resume took", held)
+	}
+	for _, node := range nodes {
+		if l.open(node) != 0 {
+			t.Fatalf("the abandoned resume left %d devices open at %s", l.open(node), node)
+		}
+	}
+	r.suspend()
+	opener.setActive(true)
+	if errs := reportsOf(resumeLaterAndWait(t, r)); len(errs) != 0 || r.suspended {
+		t.Fatalf("the next resume reported %v and left input suspended %t", errs, r.suspended)
+	}
+	for _, node := range nodes {
+		if l.open(node) != 1 {
+			t.Fatalf("after the next resume %d devices are open at %s, want 1", l.open(node), node)
+		}
+		l.press(node)
+	}
+	r.drain()
+	if got := inputsOf(r.takeRecords()); !slices.Equal(got, nodes) {
+		t.Fatalf("keys after the next resume came from %v, want %v", got, nodes)
+	}
+}
