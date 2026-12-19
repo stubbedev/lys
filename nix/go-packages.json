@@ -15881,6 +15881,7 @@
       "desktop/icons",
       "desktop/mime/mimetest",
       "desktop/mtp/usb",
+      "desktop/opener/openertest",
       "desktop/resources",
       "desktop/service/clipboard/historybudget",
       "desktop/service/lyswm/lyswmtest",
@@ -16428,9 +16429,7 @@
   "shell/shell/notifyui": {
     "imports": [
       "desktop/config",
-      "desktop/desktopentry",
       "desktop/i18n",
-      "desktop/opener",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/notifyview",
       "lib/fileuri",
@@ -16449,15 +16448,9 @@
     ],
     "testImports": [
       "desktop/identity",
-      "desktop/mime",
-      "desktop/opener/openertest",
-      "desktop/spawn",
-      "lib/testhome",
-      "lib/xdg",
-      "shell/service/launcher"
+      "lib/testhome"
     ],
     "testExternal": [
-      "os",
       "testing",
       "time"
     ]
@@ -16506,16 +16499,13 @@
       "desktop/config",
       "desktop/feed",
       "desktop/i18n",
-      "desktop/opener",
       "desktop/service/notifications/notifymodel",
       "desktop/shell/layers",
       "desktop/shell/notifyview",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
-      "desktop/spawn",
       "desktop/styling",
       "lib/render",
-      "shell/service/launcher",
       "shell/service/notifications",
       "shell/shell/layering",
       "shell/shell/notifyui",
