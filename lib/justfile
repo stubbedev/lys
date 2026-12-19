@@ -91,8 +91,8 @@ gpu:
     LYS_TEST_GPU=lavapipe go test -count=1 -v ./gpu/...
 
 # The GPU paths on this host's own GPU, under the validation layer:
-# the renderer, dmabuf export and the video encoder, then the dmabuf
-# capture tests against a headless sway rendering on the same GPU. For
+# the renderer, dmabuf export and the video encoder, then every
+# headless capture test against a sway rendering on the same GPU. For
 # AMD and Intel machines, which CI's lavapipe cannot stand in for:
 # lavapipe has no video encoder and no compositor-side dmabuf import.
 # It runs twice: on the shell's drivers, then on the newer Mesa of
@@ -124,7 +124,7 @@ gpu-host:
         trap 'just test-env-stop "$dir"' EXIT INT TERM
         . "$dir/client.env"
         export WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$dir" LYS_TEST_HEADLESS=1
-        go test -count=1 -v -run Dmabuf ./capture 2>&1 | grep -vE '^=== (RUN|PAUSE|CONT)' || rc=1
+        go test -count=1 -v -run Headless ./capture 2>&1 | grep -vE '^=== (RUN|PAUSE|CONT)' || rc=1
         exit $rc
     )
     rc=0
