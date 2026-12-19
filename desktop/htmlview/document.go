@@ -11,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/third_party/onehtml"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 	"github.com/stubbedev/lys/lib/third_party/onerender/raster"
@@ -38,6 +41,13 @@ type Source struct {
 	HTML      []byte
 	Resources map[string][]byte
 	Look      Look
+}
+
+// Host is what a document's host lends it: the fonts it is set in, and
+// the memory its tiles are drawn in, off the Go heap until Drop.
+type Host struct {
+	Fonts  *Fonts
+	Memory *memory.Shared
 }
 
 // Viewport is the width a document is laid out at, in CSS px, and the
@@ -78,28 +88,31 @@ func (v Viewport) zoomed(content float64) Viewport {
 // one it is laid out at, and every point and height outside is in at's
 // CSS px.
 type Document struct {
-	source laidSource
-	page   *onerender.Page
-	paper  RGB
-	at     Viewport
-	laid   Viewport
-	height float64
-	list   onerender.DisplayList
-	tiles  map[int]*tile
-	spare  []*tile
-	shift  *image.NRGBA
-	top    float64
-	sel    selecting
-	hover  onerender.NodeID
+	source   laidSource
+	page     *onerender.Page
+	paper    RGB
+	at       Viewport
+	laid     Viewport
+	height   float64
+	list     onerender.DisplayList
+	mem      *memory.Shared
+	tiles    map[int]*tile
+	spare    []*tile
+	shift    *image.NRGBA
+	top      float64
+	shiftMem memory.Slice[byte]
+	sel      selecting
+	hover    onerender.NodeID
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
-// fonts through fonts.
-func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Document, error) {
+// fonts through host's and drawing its tiles in host's memory, which the
+// document holds until Drop.
+func Prepare(ctx context.Context, src Source, host Host, at Viewport) (*Document, error) {
 	if !at.valid() {
 		return nil, fmt.Errorf("%w: %+v", ErrViewport, at)
 	}
-	set, err := fonts.set()
+	set, err := host.Fonts.set()
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +125,7 @@ func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Docum
 		doc: doc, sheet: look.sheet,
 		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), DarkScheme: src.Look.Dark},
 	}
-	d := &Document{source: source, paper: look.paper, at: at, tiles: map[int]*tile{}, hover: onerender.NoNode}
+	d := &Document{source: source, paper: look.paper, at: at, mem: host.Memory, tiles: map[int]*tile{}, hover: onerender.NoNode}
 	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
@@ -148,12 +161,13 @@ func (d *Document) relayOut() error {
 }
 
 func (d *Document) restart() error {
+	var errs []error
 	for k, t := range d.tiles {
-		d.letGo(t)
+		errs = append(errs, d.letGo(t))
 		delete(d.tiles, k)
 	}
 	d.sel.texts = nil
-	return d.measure()
+	return errors.Join(append(errs, d.measure())...)
 }
 
 // layOut lays the document out at v on a page of its own.
@@ -301,13 +315,6 @@ func (d *Document) Fit(at Viewport) error {
 	return d.layout(context.Background())
 }
 
-// Drop lets go of every tile drawn of the document, and of the memory
-// it drew them in.
-func (d *Document) Drop() {
-	clear(d.tiles)
-	d.spare, d.shift = nil, nil
-}
-
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
 
@@ -345,10 +352,12 @@ func (d *Document) tile(k int) (*tile, error) {
 	if t, ok := d.tiles[k]; ok {
 		return t, nil
 	}
-	t := d.fresh()
-	if err := d.draw(k, t, t.pix.Rect); err != nil {
-		d.letGo(t)
+	t, err := d.fresh()
+	if err != nil {
 		return nil, err
+	}
+	if err := d.draw(k, t, t.pix.Rect); err != nil {
+		return nil, errors.Join(err, d.letGo(t))
 	}
 	d.tiles[k] = t
 	return t, nil
@@ -370,7 +379,9 @@ func (d *Document) Draw(from, to int, draw func(tile image.Image, top int)) erro
 		}
 		draw(t.boxed, k*tileRows)
 	}
-	d.keep(first, last)
+	if err := d.keep(first, last); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -388,7 +399,9 @@ func (d *Document) draw(k int, t *tile, region image.Rectangle) error {
 		return wrap(k, raster.DrawRegion(img, region, &d.list, opts))
 	}
 	if d.shift == nil || d.shift.Rect != img.Rect {
-		d.shift = image.NewNRGBA(img.Rect)
+		if err := d.newShift(img.Rect); err != nil {
+			return wrap(k, err)
+		}
 	}
 	full := d.shift
 	if err := raster.Draw(full, &d.list, opts); err != nil {
@@ -417,14 +430,31 @@ func fill(img *image.NRGBA, r image.Rectangle, c color.NRGBA) {
 	}
 }
 
+func (d *Document) newShift(r image.Rectangle) error {
+	if d.shift != nil {
+		if err := offheap.Free(d.mem, d.shiftMem); err != nil {
+			return err
+		}
+		d.shift, d.shiftMem = nil, memory.Slice[byte]{}
+	}
+	shift, mem, err := newRaster(d.mem, r.Dx(), r.Dy())
+	if err != nil {
+		return err
+	}
+	d.shift, d.shiftMem = shift, mem
+	return nil
+}
+
 // keep lets go of the tiles further than keptTiles from [first, last].
-func (d *Document) keep(first, last int) {
+func (d *Document) keep(first, last int) error {
+	var errs []error
 	for k, t := range d.tiles {
 		if k < first-keptTiles || k > last+keptTiles {
-			d.letGo(t)
+			errs = append(errs, d.letGo(t))
 			delete(d.tiles, k)
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // atPoint scrolls the page so the document point (x, y), in CSS px, lies

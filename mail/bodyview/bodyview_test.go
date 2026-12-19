@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/mail/body"
@@ -50,15 +52,22 @@ func TestAnythingElseIsRefused(t *testing.T) {
 	}
 }
 
-func layout() Layout {
+func layout(t *testing.T) Layout {
+	t.Helper()
 	fonts := htmlview.NewFonts(fontfiles.Installed{}, func() htmlview.Families { return htmlview.FamiliesOf(config.DefaultsGeneral()) }, log.New(io.Discard, "", 0))
-	return Layout{Look: look, Fonts: fonts, At: htmlview.Viewport{Width: 400, DPR: 1}}
+	mem := new(memory.Shared)
+	t.Cleanup(func() {
+		if err := mem.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return Layout{Look: look, Host: htmlview.Host{Fonts: fonts, Memory: mem}, At: htmlview.Viewport{Width: 400, DPR: 1}}
 }
 
 const htmlMessage = "From: a@example.com\r\nSubject: Hi\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p style=\"height:120px\">Hello</p>"
 
 func TestAMessageFileIsMadeSafeAndLaidOut(t *testing.T) {
-	m, err := File(context.Background(), strings.NewReader(htmlMessage), layout())
+	m, err := File(context.Background(), strings.NewReader(htmlMessage), layout(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +81,7 @@ func TestAMessageFileIsMadeSafeAndLaidOut(t *testing.T) {
 
 func TestABlockedRemotePictureKeepsItsSizedBox(t *testing.T) {
 	const raw = "From: a@example.com\r\nSubject: Logo\r\nMIME-Version: 1.0\r\nContent-Type: text/html\r\n\r\n" + `<body style="margin:0"><img src="https://example.com/logo.png" alt="Logo" width=100 height=40></body>`
-	m, err := File(context.Background(), strings.NewReader(raw), layout())
+	m, err := File(context.Background(), strings.NewReader(raw), layout(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +92,7 @@ func TestABlockedRemotePictureKeepsItsSizedBox(t *testing.T) {
 
 func TestAMessageFileListsItsAttachmentsAndHandsEachOver(t *testing.T) {
 	eml := bodytest.Attaching("notes.txt", "text/plain", []byte("Attached notes"))
-	m, err := File(context.Background(), bytes.NewReader(eml), layout())
+	m, err := File(context.Background(), bytes.NewReader(eml), layout(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,17 +124,17 @@ func TestADisplayMessageIsLaidOutAndAnythingElseIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Display(context.Background(), bytes.NewReader(d.Message), layout()); err != nil {
+	if _, err := Display(context.Background(), bytes.NewReader(d.Message), layout(t)); err != nil {
 		t.Errorf("the display form: %v", err)
 	}
-	if _, err := Display(context.Background(), strings.NewReader(htmlMessage), layout()); !errors.Is(err, body.ErrNoDisplay) {
+	if _, err := Display(context.Background(), strings.NewReader(htmlMessage), layout(t)); !errors.Is(err, body.ErrNoDisplay) {
 		t.Errorf("a message not in display form: %v, want ErrNoDisplay", err)
 	}
 }
 
 func TestAMessagePastItsLimitIsRefusedUnparsed(t *testing.T) {
 	zeros := io.LimitReader(zeroReader{}, body.MaxMessage+1)
-	if _, err := File(context.Background(), zeros, layout()); !errors.Is(err, body.ErrTooLarge) {
+	if _, err := File(context.Background(), zeros, layout(t)); !errors.Is(err, body.ErrTooLarge) {
 		t.Errorf("a message past the limit: %v, want ErrTooLarge", err)
 	}
 }

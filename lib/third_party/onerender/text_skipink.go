@@ -63,14 +63,14 @@ func (s *inkSink) CubicTo(c1x, c1y, c2x, c2y, x, y float32) {
 	}
 }
 
-// inkOf returns the flattened outline of a glyph, kept for the painter's life.
+// inkOf returns the flattened outline of a glyph, kept for the page's life.
 func (q *painter) inkOf(f *FontFace, gid uint16) *glyphInk {
 	k := inkKey{f, gid}
-	if g, ok := q.ink[k]; ok {
+	if g, ok := q.p.ink[k]; ok {
 		return g
 	}
-	if q.ink == nil {
-		q.ink = make(map[inkKey]*glyphInk)
+	if q.p.ink == nil {
+		q.p.ink = make(map[inkKey]*glyphInk)
 	}
 	g := &glyphInk{ymin: math.MaxFloat32, ymax: -math.MaxFloat32}
 	if f.Face != nil {
@@ -78,7 +78,7 @@ func (q *painter) inkOf(f *FontFace, gid uint16) *glyphInk {
 		_ = f.OutlineFont().Outline(onefont.GlyphID(gid), s)
 		s.end()
 	}
-	q.ink[k] = g
+	q.p.ink[k] = g
 	return g
 }
 

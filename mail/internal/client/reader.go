@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlwidget"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -67,6 +69,7 @@ type pane interface {
 
 type reader struct {
 	c        *Client
+	mem      memory.Shared
 	root     *widget.Box
 	header   *widget.Box
 	title    *widget.Label
@@ -201,7 +204,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Fonts: r.c.cfg.Fonts, At: r.viewport(),
+		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.viewport(),
 	}}
 	if o, ok := r.shown.get(id); ok {
 		r.land(at, o)

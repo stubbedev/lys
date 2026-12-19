@@ -75,9 +75,7 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 			parent = styleClassNone
 		}
 	}
-	// Borders are re-read from their declarations at a device pixel ratio other
-	// than one (fixBorderWidths), which the class key cannot see.
-	if parent == styleClassNone || p.dropDep || p.opts.DevicePixelRatio != 1 {
+	if parent == styleClassNone || p.dropDep {
 		p.clsOf[idx] = styleClassNone
 		return styleClassNone, nil, p.elementStyle(n, cs)
 	}
@@ -107,6 +105,7 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 		// the typed style.
 		kb = append(kb, 2)
 		kb = append(kb, cs.Get("--host-scope")...)
+		kb = p.appendDeviceKey(kb, n, cs)
 	}
 	p.keyBuf = kb
 	if sheetRel {
@@ -134,6 +133,28 @@ func (p *Page) classOf(n onehtml.Node, cs *onehtml.ComputedStyle) (id uint32, tm
 		p.classes[string(kb)] = styleClass{id: id, st: tmpl}
 	}
 	return id, nil, st
+}
+
+func (p *Page) appendDeviceKey(kb []byte, n onehtml.Node, cs *onehtml.ComputedStyle) []byte {
+	if p.opts.DevicePixelRatio == 1 {
+		return kb
+	}
+	kb = append(kb, 4)
+	kb = strconv.AppendFloat(kb, p.opts.DevicePixelRatio, 'g', -1, 64)
+	for _, e := range edgeProps {
+		if v := cs.Get(e.width); v == "" || v == "0px" {
+			continue
+		}
+		v, ok := declaredValue(p.styles, n, cs, e.width)
+		if !ok {
+			continue
+		}
+		kb = append(kb, 3)
+		kb = append(kb, e.side...)
+		kb = append(kb, 1)
+		kb = append(kb, v...)
+	}
+	return kb
 }
 
 func (p *Page) nextClass() uint32 {

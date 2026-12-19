@@ -201,11 +201,17 @@ func (p *Page) restyleInteraction() {
 		p.tree.dirty = true
 		return
 	}
-	ns := p.styles.WithContext(p.styleContext())
+	ns, touched, all := p.styles.WithInteraction(p.styleContext())
 	if ns == nil {
 		return
 	}
 	p.styles = ns
+	if !all {
+		// Pseudo-element rules can match on the state too, and the cascade
+		// reports only changes of the element's own style.
+		p.restyleTouched(touched, p.pseudoRules)
+		return
+	}
 	var extra map[int]bool
 	if p.pseudoRules {
 		// Pseudo-element rules can match on the state too, and the cascade
@@ -220,6 +226,9 @@ func (p *Page) restyleInteraction() {
 
 // dispatchTrusted builds and dispatches an event the page made.
 func (p *Page) dispatchTrusted(target NodeID, typ string, bubbles, cancelable bool, fill func(*Event)) bool {
+	if p.evt == nil || p.evt.observer == nil && len(p.evt.byTarget) == 0 {
+		return true
+	}
 	ev := &Event{Type: typ, Bubbles: bubbles, Cancelable: cancelable, Trusted: true, Composed: true, Time: p.in().now, iface: eventInterfaceOf(typ)}
 	if fill != nil {
 		fill(ev)

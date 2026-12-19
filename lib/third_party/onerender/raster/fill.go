@@ -80,6 +80,10 @@ func rectPath(rc onerender.Rect) oneimage.Path {
 }
 
 func (r *renderer) drawFill(i int, it *onerender.Item) {
+	solid := it.Paint.Kind == onerender.PaintSolid
+	if solid && it.Kind == onerender.ItemFillRect && r.fillSolidRect(it.Rect, toNRGBA(it.Paint.Color)) {
+		return
+	}
 	br := r.paintBrush(it.Paint)
 	if br == nil {
 		return
@@ -101,6 +105,9 @@ func (r *renderer) drawFill(i int, it *onerender.Item) {
 			}
 		}
 		if ra.IsZero() {
+			if solid && r.fillSolidRect(rc, toNRGBA(it.Paint.Color)) {
+				return
+			}
 			r.fill(rectPath(rc), onerender.FillNonZero, br, rc, nil)
 		} else {
 			r.fill(rrectPath(rc, ra), onerender.FillNonZero, br, rc, nil)

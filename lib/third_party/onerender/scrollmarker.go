@@ -70,12 +70,10 @@ func (p *Page) syncScrollMarkerPseudos(id NodeID, n onehtml.Node, ost *Style) {
 		p.placeScrollGroup(id)
 	}
 	var ms *Style
-	if pcs := p.styles.PseudoStyle(n, "scroll-marker"); pcs != nil {
+	if pcs := p.styles.PseudoStyle(n, "scroll-marker"); pcs != nil && generates(pcs.Get("content")) {
 		ms = ComputedFrom(pcs, p.opts.DevicePixelRatio)
 		parseGridStyle(ms, pcs, nil, onehtml.Node{}, unitCtx{fs: ms.FontSize, rootFs: 16, vw: p.opts.Width, vh: p.opts.Height})
-		if c := trimSpace(ms.Content); c == "none" || c == "normal" || c == "" {
-			ms = nil
-		} else if ms.Display == DisplayInline {
+		if ms.Display == DisplayInline {
 			ms.Display = DisplayInlineBlock
 		}
 	}

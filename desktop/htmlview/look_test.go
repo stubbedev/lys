@@ -14,7 +14,7 @@ func (c RGB) rgba() color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 0x
 
 func prepareIn(t *testing.T, look Look, html string) *Document {
 	t.Helper()
-	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Look: look}, testFonts(t), Viewport{Width: 200, DPR: 1})
+	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Look: look}, testHost(t), Viewport{Width: 200, DPR: 1})
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}

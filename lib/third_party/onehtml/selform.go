@@ -1,5 +1,7 @@
 package onehtml
 
+import "maps"
+
 // FormKind names a piece of form state a document's markup gives an initial
 // value to and a user can change.
 type FormKind uint8
@@ -79,6 +81,16 @@ func (f FormStates) Len() int {
 		return 0
 	}
 	return len(f.p.m)
+}
+
+func (f FormStates) equal(g FormStates) bool {
+	if f.p == g.p {
+		return true
+	}
+	if f.Len() != g.Len() {
+		return false
+	}
+	return f.Len() == 0 || maps.Equal(f.p.m, g.p.m)
 }
 
 func (f FormStates) with(n Node, kind FormKind, v bool) FormStates {

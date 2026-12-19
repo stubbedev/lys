@@ -68,3 +68,35 @@ as a lys text widget inks them.
 in a buffer the face keeps, not a new string per run per paint.
 `selection.go`: the selectable text nodes are listed once per layout,
 not on every selection query.
+`selection.go`: the text source maps the selection is read through are
+kept per layout, and the selection view and its span buffer are the
+page's own, not new per query and per paint. `text_skipink.go`: the
+glyph outlines skip-ink reads are kept per page, not per paint.
+`layout_line.go`: a line's words are appended to its glyph run in place,
+not through a run of their own merged after. `text.go`: a sliced piece
+and its cuts are allocated at their size. `raster/border.go`: the border
+geometry lives on the stack.
+`form_input.go`: an event the page makes is not built when no listener
+and no observer can hear it.
+`style_share.go`: style classes, which copy one parse of a computed
+style to every element with the same parent class and declarations,
+hold at a device pixel ratio other than one too; the border widths an
+element declares, which `fixBorderWidths` snaps to device pixels, are
+part of the class key there. `page.go`, `scrollbutton.go`,
+`scrollmarker.go`: a pseudo-element's typed style is parsed only when it
+can generate a box: a `::before`, `::after` or scroll button with
+content, a marker of a list item.
+
+### Restyles that follow the interaction state
+
+`form_input.go`, `page_sync.go`: a hover, press or focus move restyles
+the elements `onehtml`'s `Styles.WithInteraction` lists, not every
+element of the document (#986).
+
+### Rectangles filled as lys fills them
+
+`raster/rect.go`, `raster/fill.go`, `raster/border.go`: a solid
+rectangle, and a border side that is one, on a layer that keeps it a
+rectangle under a clip that is one, is filled with each pixel's covered
+area, blended source-over by lib/render's arithmetic, building no path
+through oneimage.

@@ -78,10 +78,12 @@ func (v *View) counted(e widget.PointerEvent) bool {
 }
 
 // Show puts doc in the view, nil for none, and lets go of the tiles
-// drawn of the document it showed.
+// drawn of the document it showed and of the memory they were drawn in.
 func (v *View) Show(doc *htmlview.Document) {
 	if v.doc != nil && v.doc != doc {
-		v.doc.Drop()
+		if err := v.doc.Drop(); err != nil {
+			v.cfg.Log.Printf("htmlwidget: %v", err)
+		}
 	}
 	v.doc = doc
 	v.InvalidateLayout()

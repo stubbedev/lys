@@ -54,15 +54,22 @@ func (p *Page) selectableItems() ([]selItem, map[NodeID]int) {
 		return c.items, c.order
 	}
 	items, order := p.listSelectable()
-	p.selectable = &selectableList{layouts: p.layouts, items: items, order: order}
+	p.selectable = &selectableList{layouts: p.layouts, items: items, order: order, segs: map[segKey][]int32{}}
 	return items, order
 }
 
-// selectableList is what selectableItems listed after a layout.
+// selectableList is what selectableItems listed after a layout, and the
+// source maps of the text fragments the selection was read through since.
 type selectableList struct {
 	layouts int
 	items   []selItem
 	order   map[NodeID]int
+	segs    map[segKey][]int32
+}
+
+func (p *Page) segMemo() map[segKey][]int32 {
+	p.selectableItems()
+	return p.selectable.segs
 }
 
 func (p *Page) listSelectable() ([]selItem, map[NodeID]int) {
@@ -259,7 +266,7 @@ func (p *Page) SelectedText() string {
 	}
 	var out strings.Builder
 	var prev *selSeg
-	memo := map[segKey][]int32{}
+	memo := p.segMemo()
 	for i := si; i <= ei; i++ {
 		it := items[i]
 		if it.br {
@@ -473,9 +480,11 @@ type selView struct {
 	start, end TextPosition
 	si, ei     int
 	memo       map[segKey][]int32
+	spanned    [][2]float64
 }
 
 // selView resolves the selection; nil when there is none or it is collapsed.
+// The view is the page's own, valid until the next call.
 func (p *Page) selView() *selView {
 	if p.sel == nil || !p.laidOut {
 		return nil
@@ -485,11 +494,13 @@ func (p *Page) selView() *selView {
 	if !ok || start == end {
 		return nil
 	}
-	return &selView{items: items, order: order, start: start, end: end, si: si, ei: ei, memo: map[segKey][]int32{}}
+	p.view = selView{items: items, order: order, start: start, end: end, si: si, ei: ei, memo: p.selectable.segs, spanned: p.view.spanned[:0]}
+	return &p.view
 }
 
 // spans returns the horizontal extents, from the fragment's left edge, of the
-// glyphs of a text fragment that the selection covers.
+// glyphs of a text fragment that the selection covers, valid until the next
+// call.
 func (v *selView) spans(p *Page, f *Fragment, node NodeID) [][2]float64 {
 	idx, ok := v.order[node]
 	if !ok || idx < v.si || idx > v.ei {
@@ -506,7 +517,7 @@ func (v *selView) spans(p *Page, f *Fragment, node NodeID) [][2]float64 {
 	if b0 >= b1 {
 		return nil
 	}
-	var out [][2]float64
+	out := v.spanned[:0]
 	x := 0.0
 	for _, r := range f.Runs {
 		for i, adv := range r.Advances {
@@ -521,5 +532,6 @@ func (v *selView) spans(p *Page, f *Fragment, node NodeID) [][2]float64 {
 			x += adv
 		}
 	}
+	v.spanned = out
 	return out
 }

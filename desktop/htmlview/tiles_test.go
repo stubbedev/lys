@@ -31,7 +31,9 @@ func TestARestyledDocumentDrawsIntoTheTilesItHadAndDropLetsThemGo(t *testing.T) 
 	if narrow == first || narrow.pix.Rect.Dx() != 200 {
 		t.Errorf("fitted narrower, tile 0 is %d px wide, the old tile reused %v", narrow.pix.Rect.Dx(), narrow == first)
 	}
-	d.Drop()
+	if err := d.Drop(); err != nil {
+		t.Fatal(err)
+	}
 	if d.Tiles() != 0 || len(d.spare) != 0 || d.shift != nil {
 		t.Errorf("dropped, the document holds %d tiles, %d spares and a shift buffer %v", d.Tiles(), len(d.spare), d.shift != nil)
 	}

@@ -42,7 +42,7 @@ func TestTheGenericFamiliesAreTheDesktopsAndFollowItsConfig(t *testing.T) {
 	fonts := NewFonts(files, func() Families { return desktop }, log.New(&logtest.Log{}, "", 0))
 	prep := func() {
 		t.Helper()
-		if _, err := Prepare(context.Background(), Source{HTML: []byte(`<p>x</p><pre>x</pre>`), Look: darkTheme}, fonts, Viewport{Width: 200, DPR: 1}); err != nil {
+		if _, err := Prepare(context.Background(), Source{HTML: []byte(`<p>x</p><pre>x</pre>`), Look: darkTheme}, Host{Fonts: fonts, Memory: testHost(t).Memory}, Viewport{Width: 200, DPR: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}

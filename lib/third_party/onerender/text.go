@@ -1253,7 +1253,7 @@ func buildCuts(p *piece) {
 	slices.SortStableFunc(cl, func(a, b cutAcc) int { return int(a.off) - int(b.off) })
 	sc.cl = cl[:0]
 	x := 0.0
-	p.cuts = p.cuts[:0]
+	p.cuts = slices.Grow(p.cuts[:0], len(cl))
 	for _, c := range cl {
 		p.cuts = append(p.cuts, cut{c.off, x})
 		x += c.w
@@ -1510,6 +1510,7 @@ func slicePiece(p *piece, a, b int) *piece {
 		gHi = gLo
 	}
 	q := &piece{s: max(a, p.s), e: min(b, p.e), level: p.level, face: p.face, size: p.size, rtl: p.rtl, tcy: p.tcy}
+	q.glyphs, q.adv, q.cl = make([]uint16, 0, gHi-gLo), make([]float64, 0, gHi-gLo), make([]int32, 0, gHi-gLo)
 	for i := gLo; i < gHi; i++ {
 		cl := p.cl[i]
 		ce, ng := extent(cl)

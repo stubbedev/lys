@@ -218,6 +218,9 @@ func (s *Style) lenCtx() *lenCtx {
 	if fs == 0 {
 		fs = s.ctx.defaultFS()
 	}
+	if lc := s.lc.Load(); lc != nil && lc.fontSize == fs && lc.rootFontSize == rfs {
+		return lc
+	}
 	lc := &lenCtx{fontSize: fs, rootFontSize: rfs, viewW: s.ctx.viewW(), viewH: s.ctx.viewH(), cq: true}
 	if s.el != nil {
 		lc.cqf = s.el.Containers
@@ -242,6 +245,7 @@ func (s *Style) lenCtx() *lenCtx {
 		}
 		return uprightVertical(st)
 	}
+	s.lc.Store(lc)
 	return lc
 }
 
@@ -591,7 +595,7 @@ func keywordValue(v value, kws string) (string, bool) {
 	if !ok || !c.done() {
 		return "", false
 	}
-	for _, k := range splitSpace(kws) {
+	for k := range strings.SplitSeq(kws, " ") {
 		if k == id {
 			return id, true
 		}
@@ -702,7 +706,7 @@ func (s *Style) lengthValue(v value, h handler) (string, bool) {
 		case id == "auto" && h.flags&fAuto != 0, id == "none" && h.flags&fNone != 0, id == "normal" && h.flags&fNormal != 0:
 			return id, true
 		}
-		for _, k := range splitSpace(h.kws) {
+		for k := range strings.SplitSeq(h.kws, " ") {
 			if k == id {
 				return id, true
 			}
@@ -1013,8 +1017,9 @@ func (s *Style) fontSizeValue(v value) (float64, bool) {
 		}
 		return 0, false
 	}
-	m := mathCtx{len: s.fontView().lenCtx()}
-	m.len.fontSize = pfs
+	lc := *s.fontView().lenCtx()
+	lc.fontSize = pfs
+	m := mathCtx{len: &lc}
 	if c.kind() == css.Number && c.t.Number(c.i) == 0 {
 		c.i++
 		return 0, c.done()

@@ -18,25 +18,26 @@ import (
 // group they sit outside the element, so a display: contents element has them
 // after its contents.
 
-// scrollButtonDirs names the directions in box order.
-var scrollButtonDirs = [4]string{"block-start", "inline-start", "inline-end", "block-end"}
+// scrollButtons names the buttons of the directions in box order.
+var scrollButtons = [4]string{"scroll-button(block-start)", "scroll-button(inline-start)", "scroll-button(inline-end)", "scroll-button(block-end)"}
+
+func generates(content string) bool {
+	c := trimSpace(content)
+	return c != "none" && c != "normal" && c != ""
+}
 
 // syncScrollButtons brings the ::scroll-button() boxes of element id in line
 // with the cascade.
 func (p *Page) syncScrollButtons(id NodeID, n onehtml.Node) {
 	t := p.tree
 	any := false
-	for i, dir := range scrollButtonDirs {
+	for i, button := range scrollButtons {
 		which := PseudoScrollButtonBlockStart + Pseudo(i)
 		var bs *Style
-		if pcs := p.styles.PseudoStyle(n, "scroll-button("+dir+")"); pcs != nil {
+		if pcs := p.styles.PseudoStyle(n, button); pcs != nil && generates(pcs.Get("content")) {
 			bs = ComputedFrom(pcs, p.opts.DevicePixelRatio)
 			parseGridStyle(bs, pcs, nil, onehtml.Node{}, unitCtx{fs: bs.FontSize, rootFs: 16, vw: p.opts.Width, vh: p.opts.Height})
-			if c := trimSpace(bs.Content); c == "none" || c == "normal" || c == "" {
-				bs = nil
-			} else {
-				applyButtonDefaults(bs, pcs.DeclaredProperties())
-			}
+			applyButtonDefaults(bs, pcs.DeclaredProperties())
 		}
 		t.SetPseudo(id, which, bs)
 		any = any || bs != nil

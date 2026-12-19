@@ -1,10 +1,11 @@
 package style
 
 import (
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/third_party/onehtml/internal/css"
 )
@@ -109,6 +110,8 @@ type Style struct {
 	dark       bool // the used color scheme is dark
 	fontWeight float64
 	color      Color
+
+	lc atomic.Pointer[lenCtx]
 
 	mu    sync.Mutex
 	cache map[Prop]string
@@ -565,7 +568,7 @@ func (s *Style) DeclaredProps() []Prop {
 	for p := range s.last {
 		out = append(out, p)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	slices.Sort(out)
 	return out
 }
 
@@ -596,14 +599,28 @@ func (s *Style) initialString(p Prop) string {
 	if isProse(txt) {
 		return ""
 	}
-	v, ok := textValue(txt)
-	if !ok {
+	v := initialValue(p, txt)
+	if v.t == nil {
 		return ""
 	}
 	if str, ok := s.computeValue(p, v); ok {
 		return str
 	}
 	return ""
+}
+
+var initialValues = make([]atomic.Pointer[value], len(propTable)+1)
+
+func initialValue(p Prop, txt string) value {
+	if v := initialValues[p].Load(); v != nil {
+		return *v
+	}
+	v, ok := textValue(txt)
+	if !ok {
+		v = value{}
+	}
+	initialValues[p].Store(&v)
+	return v
 }
 
 // isProse reports whether a table "initial value" is a sentence rather than a value.

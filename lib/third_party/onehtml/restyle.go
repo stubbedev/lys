@@ -86,12 +86,18 @@ func (s *Styles) Restyle(cs *ChangeSet, opts ...StyleOption) (*Styles, error) {
 			return ns, nil
 		}
 	}
+	ns.carryOver(s, dirty, nil)
+	return ns, nil
+}
+
+func (ns *Styles) carryOver(s *Styles, dirty *dirtySet, touched []int32) []int32 {
+	d := ns.doc
 	s.mu.Lock()
 	copy(ns.styles, s.styles)
 	s.mu.Unlock()
 	// Everything an edit removed or placed anew starts over.
 	for _, id := range dirty.tree {
-		ns.dropSubtree(id)
+		touched = ns.dropSubtree(id, touched)
 	}
 	// What recomputes to the very same style leaves its descendants alone,
 	// because the table hands out one style for one parent and one set of
@@ -104,16 +110,102 @@ func (s *Styles) Restyle(cs *ChangeSet, opts ...StyleOption) (*Styles, error) {
 	ns.mu.Lock()
 	defer ns.mu.Unlock()
 	for _, id := range own {
+		touched = append(touched, id)
 		old := ns.styles[id]
 		if old == nil {
 			continue // never computed, or dropped with an ancestor: nothing below it is kept either
 		}
 		ns.styles[id] = nil
 		if ns.get(id) != old {
-			ns.dropBelow(id)
+			touched = ns.dropBelow(id, touched)
 		}
 	}
-	return ns, nil
+	return touched
+}
+
+// WithInteraction returns the styles for ctx, a context that differs from
+// the receiver's in its interaction state alone (Focus, FocusSource, Hover,
+// Active), and the elements whose computed style may differ from the
+// receiver's, each once, in document order. Every other element keeps the
+// style the receiver computed. all is true where any element may differ: ctx
+// differs in more than the interaction state, or the rules read the state
+// further than the elements it moved between can be followed; touched is
+// then nil.
+//
+// Which elements the state reaches is what [Styles.Restyle] follows for an
+// attribute: the elements whose state changed, and as far from them as a
+// selector reading that state looks.
+func (s *Styles) WithInteraction(ctx StyleContext) (ns *Styles, touched []Node, all bool) {
+	if !s.ok() {
+		return nil, nil, true
+	}
+	if !s.ctx.sameBesidesInteraction(ctx) || s.doc.slots != nil || s.eng.cq {
+		return s.WithContext(ctx), nil, true
+	}
+	ns = newStyles(s.doc, ctx, s.eng)
+	dirty := &dirtySet{d: s.doc, old: s.doc, sens: s.eng.engineSens()}
+	dirty.flipped(s.hover, ns.hover, StateHover)
+	dirty.flipped(s.active, ns.active, StateActive)
+	dirty.flipped(s.focusWithin, ns.focusWithin, StateFocusWithin)
+	if from, to := s.focused(), ns.focused(); from != to {
+		for _, st := range [...]InteractionState{StateFocus, StateFocusVisible} {
+			dirty.flip(from, st)
+			dirty.flip(to, st)
+		}
+	} else if s.ctx.FocusSource != ctx.FocusSource {
+		dirty.flip(to, StateFocusVisible)
+	}
+	if dirty.full {
+		return ns, nil, true
+	}
+	ids := ns.carryOver(s, dirty, nil)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	touched = make([]Node, 0, len(ids))
+	for _, id := range ids {
+		if s.doc.nodes[id].kind == ElementNode {
+			touched = append(touched, Node{s.doc, id})
+		}
+	}
+	return ns, touched, false
+}
+
+func (c StyleContext) sameBesidesInteraction(o StyleContext) bool {
+	if c.Containers != nil || o.Containers != nil || !c.Forms.equal(o.Forms) {
+		return false
+	}
+	c.Focus, c.FocusSource, c.Hover, c.Active, c.Forms = Node{}, 0, Node{}, Node{}, FormStates{}
+	o.Focus, o.FocusSource, o.Hover, o.Active, o.Forms = Node{}, 0, Node{}, Node{}, FormStates{}
+	return c == o
+}
+
+func (s *Styles) focused() int32 {
+	if s.ctx.Focus.doc != s.doc || s.ctx.Focus.Kind() != ElementNode {
+		return -1
+	}
+	return s.ctx.Focus.id
+}
+
+func (ds *dirtySet) flipped(from, to map[int32]bool, st InteractionState) {
+	for id := range from {
+		if !to[id] {
+			ds.flip(id, st)
+		}
+	}
+	for id := range to {
+		if !from[id] {
+			ds.flip(id, st)
+		}
+	}
+}
+
+func (ds *dirtySet) flip(id int32, st InteractionState) {
+	m := ds.sens.state[st]
+	if id < 0 || m == nil {
+		return
+	}
+	ds.addSelf(id)
+	ds.reach(id, *m)
 }
 
 // carry finds an element named by the interaction state in the new snapshot.
@@ -144,22 +236,24 @@ func (d *Document) depth(id int32) int {
 	return n
 }
 
-// dropSubtree forgets the styles of id and everything below it.
-func (s *Styles) dropSubtree(id int32) {
+// dropSubtree forgets the styles of id and everything below it, appending
+// them to dropped.
+func (s *Styles) dropSubtree(id int32, dropped []int32) []int32 {
 	if int(id) >= len(s.styles) {
-		return
+		return dropped
 	}
 	s.styles[id] = nil
-	s.dropBelow(id)
+	return s.dropBelow(id, append(dropped, id))
 }
 
 // dropBelow forgets the styles of everything below id, walking the subtree
-// without recursion.
-func (s *Styles) dropBelow(id int32) {
+// without recursion, appending them to dropped.
+func (s *Styles) dropBelow(id int32, dropped []int32) []int32 {
 	d := s.doc
 	for c := d.nodes[id].first; c >= 0; {
 		if int(c) < len(s.styles) {
 			s.styles[c] = nil
+			dropped = append(dropped, c)
 		}
 		if f := d.nodes[c].first; f >= 0 {
 			c = f
@@ -169,10 +263,11 @@ func (s *Styles) dropBelow(id int32) {
 			c = d.nodes[c].parent
 		}
 		if c < 0 || c == id {
-			return
+			return dropped
 		}
 		c = d.nodes[c].next
 	}
+	return dropped
 }
 
 // sheetsChanged reports whether a commit touched what the style sources are

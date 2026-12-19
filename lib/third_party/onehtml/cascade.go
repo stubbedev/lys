@@ -172,6 +172,8 @@ type engine struct {
 	pt     map[string]*ptRule // winning @position-try rule of each name, built on first use
 
 	sensOnce sync.Once
+	buttons  sync.Once
+	buttoned bool
 	sens     *sensitivity // what the rules read; built by the first restyle
 }
 

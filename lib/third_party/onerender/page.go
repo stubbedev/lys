@@ -164,6 +164,9 @@ type Page struct {
 	invDep bool
 	// pseudoRules says an author rule styles a pseudo-element.
 	pseudoRules bool
+	restyled    []restyle
+	view        selView
+	ink         map[inkKey]*glyphInk
 	// userFrom is where the options the caller gave start in styleOpts.
 	userFrom int
 	// flipped lists the scroll containers whose scrollbars changed in the
@@ -839,7 +842,7 @@ func (p *Page) syncPseudos(id NodeID, n onehtml.Node) {
 		}
 		var ps *Style
 		var pcs *onehtml.ComputedStyle
-		if cs := p.styles.PseudoStyle(n, k.name); cs != nil {
+		if cs := p.styles.PseudoStyle(n, k.name); cs != nil && p.pseudoShows(k.which, cs, ost) {
 			pcs = cs
 			ps = ComputedFrom(cs, p.opts.DevicePixelRatio)
 			// A generated box is in the language of its originating element
@@ -912,6 +915,13 @@ func (p *Page) syncPseudos(id NodeID, n onehtml.Node) {
 	}
 	p.syncScrollMarkerPseudos(id, n, elemStyle)
 	p.syncScrollButtons(id, n)
+}
+
+func (p *Page) pseudoShows(which Pseudo, cs *onehtml.ComputedStyle, ost *Style) bool {
+	if which == PseudoMarker {
+		return ost != nil && ost.isListItem()
+	}
+	return p.anchorDep || generates(cs.Get("content"))
 }
 
 // printResolution is the resolution, in device pixels per CSS px, that

@@ -22,8 +22,8 @@ type bgeo struct {
 	deep  float64
 }
 
-func newBGeo(rc onerender.Rect, ra onerender.Radii, w [4]float64) *bgeo {
-	g := &bgeo{rc: rc, ra: ra, w: w, round: !ra.IsZero()}
+func newBGeo(rc onerender.Rect, ra onerender.Radii, w [4]float64) bgeo {
+	g := bgeo{rc: rc, ra: ra, w: w, round: !ra.IsZero()}
 	x0, y0, x1, y1 := rc.X, rc.Y, rc.X+rc.W, rc.Y+rc.H
 	g.oc = [4][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
 	ix0, ix1 := x0+w[3], x1-w[1]
@@ -120,8 +120,12 @@ func poly(pts [][2]float64) oneimage.Path {
 // between the corner diagonals. With deep set the inner points are pushed
 // well past the inner edge so the whole of a rounded ring is inside.
 func (g *bgeo) wedge(a, b int, fa, fb float64, deep bool) oneimage.Path {
+	var buf [10][2]float64
+	return poly(g.wedgePts(buf[:0], a, b, fa, fb, deep))
+}
+
+func (g *bgeo) wedgePts(pts [][2]float64, a, b int, fa, fb float64, deep bool) [][2]float64 {
 	n := (b-a+4)%4 + 1
-	var pts [][2]float64
 	oa := func(c int) [2]float64 { x, y := g.at(c%4, fa); return [2]float64{x, y} }
 	ib := func(c int) [2]float64 {
 		x, y := g.at(c%4, fb)
@@ -144,7 +148,7 @@ func (g *bgeo) wedge(a, b int, fa, fb float64, deep bool) oneimage.Path {
 	for k := n; k >= 1; k-- {
 		pts = append(pts, oa(a+k))
 	}
-	return poly(pts)
+	return pts
 }
 
 // region is the part of the ring between fractions fa and fb that belongs to
@@ -253,11 +257,11 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 				break
 			}
 		}
-		r.fillBorderRegion(g, it.Rect, a, b, 0, 1, solid[a].c)
+		r.fillBorderRegion(&g, it.Rect, a, b, 0, 1, solid[a].c)
 	}
 	// Four equal double sides paint as two whole rings, so no seam shows
 	// along the corner diagonals.
-	if r.doubleRing(d, g, it.Rect, w, other) {
+	if r.doubleRing(d, &g, it.Rect, w, other) {
 		return
 	}
 	for k := 0; k < 4; k++ {
@@ -275,8 +279,8 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 			if d := float64(w[k] * r.dpr); d >= 3 {
 				t = math.Max(math.Floor(d/3+0.5), 1) / d
 			}
-			r.fillBorderRegion(g, it.Rect, k, k, 0, t, c)
-			r.fillBorderRegion(g, it.Rect, k, k, 1-t, 1, c)
+			r.fillBorderRegion(&g, it.Rect, k, k, 0, t, c)
+			r.fillBorderRegion(&g, it.Rect, k, k, 1-t, 1, c)
 		case onerender.BorderGroove, onerender.BorderRidge:
 			outerDark := topleft
 			if s.Style == onerender.BorderRidge {
@@ -286,10 +290,10 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 			if outerDark {
 				o, in = in, o
 			}
-			r.fillBorderRegion(g, it.Rect, k, k, 0, 0.5, o)
-			r.fillBorderRegion(g, it.Rect, k, k, 0.5, 1, in)
+			r.fillBorderRegion(&g, it.Rect, k, k, 0, 0.5, o)
+			r.fillBorderRegion(&g, it.Rect, k, k, 0.5, 1, in)
 		case onerender.BorderDashed, onerender.BorderDotted:
-			r.strokeBorderSide(g, it.Rect, it.Radii, k, s, c, all)
+			r.strokeBorderSide(&g, it.Rect, it.Radii, k, s, c, all)
 		}
 	}
 }
@@ -297,6 +301,12 @@ func (r *renderer) drawBorder(i int, it *onerender.Item) {
 func (r *renderer) fillBorderRegion(g *bgeo, rc onerender.Rect, a, b int, fa, fb float64, c color.NRGBA) {
 	if c.A == 0 {
 		return
+	}
+	if !g.round && (b-a+4)%4 != 3 {
+		var buf [10][2]float64
+		if box, ok := rectOf(g.wedgePts(buf[:0], a, b, fa, fb, false)); ok && r.fillSolidRect(box, c) {
+			return
+		}
 	}
 	p := g.region(a, b, fa, fb)
 	rule := onerender.FillEvenOdd

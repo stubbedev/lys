@@ -25,12 +25,12 @@ const Deadline = 5 * time.Second
 // ErrPanicked is a message whose showing panicked.
 var ErrPanicked = errors.New("bodyview: showing the message panicked")
 
-// Layout is what a message is laid out with: the desktop's look, its
-// fonts, and the viewport it is shown at.
+// Layout is what a message is laid out with: the desktop's look, what
+// its host lends it, and the viewport it is shown at.
 type Layout struct {
-	Look  htmlview.Look
-	Fonts *htmlview.Fonts
-	At    htmlview.Viewport
+	Look htmlview.Look
+	Host htmlview.Host
+	At   htmlview.Viewport
 }
 
 // Message is a message file laid out: the document it shows as and
@@ -122,7 +122,7 @@ func display(ctx context.Context, raw []byte, l Layout) (*htmlview.Document, err
 	if err != nil {
 		return nil, err
 	}
-	return htmlview.Prepare(ctx, src, l.Fonts, l.At)
+	return htmlview.Prepare(ctx, src, l.Host, l.At)
 }
 
 // Source is shown as a document drawn in look. A plain text message is

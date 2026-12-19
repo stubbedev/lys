@@ -35,6 +35,7 @@ func (s *structure) add(c chain) {
 // sensitivity is what every rule of an engine reads.
 type sensitivity struct {
 	class, id, attr map[string]*mention
+	state           map[InteractionState]*mention
 
 	nth      structure // :nth-*, and the -of-type pseudo-classes
 	firstEnd structure // :first-child, :last-child, :only-child
@@ -56,7 +57,7 @@ type analyzer struct {
 }
 
 func newSensitivity(sets []*ruleSet) *sensitivity {
-	s := &sensitivity{class: map[string]*mention{}, id: map[string]*mention{}, attr: map[string]*mention{}}
+	s := &sensitivity{class: map[string]*mention{}, id: map[string]*mention{}, attr: map[string]*mention{}, state: map[InteractionState]*mention{}}
 	a := &analyzer{s: s}
 	for _, rs := range sets {
 		for _, r := range rs.rules {
@@ -115,18 +116,18 @@ func (a *analyzer) compound(cp *selector.Compound, run chain, inHas bool) {
 		sp := &cp.Simples[i]
 		switch sp.Kind {
 		case selector.KindClass:
-			a.mention(a.s.class, asciiLowerString(sp.Name), run, inHas)
+			mentionIn(a, a.s.class, asciiLowerString(sp.Name), run, inHas)
 		case selector.KindID:
-			a.mention(a.s.id, asciiLowerString(sp.Name), run, inHas)
+			mentionIn(a, a.s.id, asciiLowerString(sp.Name), run, inHas)
 		case selector.KindAttribute:
-			a.mention(a.s.attr, asciiLowerString(sp.Name), run, inHas)
+			mentionIn(a, a.s.attr, asciiLowerString(sp.Name), run, inHas)
 		case selector.KindPseudoClass:
 			a.pseudo(sp, run, inHas)
 		}
 	}
 }
 
-func (a *analyzer) mention(m map[string]*mention, key string, run chain, inHas bool) {
+func mentionIn[K comparable](a *analyzer, m map[K]*mention, key K, run chain, inHas bool) {
 	mm := m[key]
 	if mm == nil {
 		mm = &mention{}
@@ -153,7 +154,7 @@ func (a *analyzer) implicit(name string, run chain, inHas, sub, sibAll bool) {
 	if sibAll {
 		a.sibAll++
 	}
-	a.mention(a.s.attr, name, r, inHas)
+	mentionIn(a, a.s.attr, name, r, inHas)
 	if sibAll {
 		a.sibAll--
 	}
@@ -188,6 +189,16 @@ func (a *analyzer) pseudo(sp *selector.Simple, run chain, inHas bool) {
 		s.firstEnd.add(run)
 	case selector.PseudoEmpty:
 		s.empty.add(run)
+	case selector.PseudoHover:
+		mentionIn(a, s.state, StateHover, run, inHas)
+	case selector.PseudoActive:
+		mentionIn(a, s.state, StateActive, run, inHas)
+	case selector.PseudoFocus:
+		mentionIn(a, s.state, StateFocus, run, inHas)
+	case selector.PseudoFocusVisible:
+		mentionIn(a, s.state, StateFocusVisible, run, inHas)
+	case selector.PseudoFocusWithin:
+		mentionIn(a, s.state, StateFocusWithin, run, inHas)
 	case selector.PseudoEnabled, selector.PseudoDisabled:
 		s.usesFieldse = true
 		a.implicit("disabled", run, inHas, true, false)

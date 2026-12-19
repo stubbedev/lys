@@ -36,3 +36,24 @@ it does the rest of lys. amd64's results are unchanged.
 `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Exp`, `Log`, `Pow`, `Cbrt` and
 `Hypot` are called from `third_party/gomath`, not `math`, as
 `lib/.golangci.yml`'s forbidigo requires of every fork.
+
+### Restyles that follow the interaction state
+
+`restyle.go`, `restyle_sens.go`, `selform.go`: `Styles.WithInteraction`
+gives the styles of a context that differs only in focus, hover or
+active state, keeping every computed style the state cannot reach and
+listing the elements it may have changed, as `Styles.Restyle` does for
+an attribute: the sensitivity map records where each rule reads
+`:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within`.
+`onerender` restyles only those elements on a hover, a press or a focus
+move, where it computed every element's style again (#986).
+
+### Fewer allocations
+
+`internal/style`: a style keeps its length context instead of building
+one per number it reads; the initial value of each property is parsed
+once per process; keywords are matched without splitting the keyword
+list; declared properties sort without reflection.
+`cascade_pseudo.go`: a document no rule of which styles a
+`::scroll-button()` asks the cascade for none, and a pseudo-element's
+name list is not allocated per element.

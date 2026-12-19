@@ -1,8 +1,13 @@
 package htmlview
 
 import (
+	"errors"
+	"fmt"
 	"image"
 
+	"github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/lys/desktop/offheap"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -11,6 +16,7 @@ import (
 // where a redraw changed them, and that image as the image.Image a frame
 // draws without boxing it anew.
 type tile struct {
+	mem   memory.Slice[byte]
 	pix   *image.NRGBA
 	shown render.VersionedImage
 	boxed image.Image
@@ -23,24 +29,68 @@ func (t *tile) drawn(region image.Rectangle) {
 	t.boxed = t.shown
 }
 
+func newRaster(mem *memory.Shared, w, h int) (*image.NRGBA, memory.Slice[byte], error) {
+	img, pix, err := offheap.NewRGBA(mem, w, h)
+	if err != nil {
+		return nil, pix, fmt.Errorf("htmlview: a tile: %w", err)
+	}
+	return &image.NRGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}, pix, nil
+}
+
 // fresh is a tile to draw the document into: a spare as wide, else a
 // new one.
-func (d *Document) fresh() *tile {
+func (d *Document) fresh() (*tile, error) {
 	w := d.laid.deviceWidth()
 	for i, t := range d.spare {
 		if t.pix.Rect.Dx() == w {
 			d.spare = append(d.spare[:i], d.spare[i+1:]...)
-			return t
+			return t, nil
 		}
 	}
+	if err := d.free(d.spare...); err != nil {
+		return nil, err
+	}
 	d.spare = d.spare[:0]
-	pix := image.NewNRGBA(image.Rect(0, 0, w, tileRows))
-	return &tile{pix: pix, shown: render.VersionedImage{RGBA: &image.RGBA{Pix: pix.Pix, Stride: pix.Stride, Rect: pix.Rect}, ID: render.NewImageID()}}
+	pix, mem, err := newRaster(d.mem, w, tileRows)
+	if err != nil {
+		return nil, err
+	}
+	return &tile{mem: mem, pix: pix, shown: render.VersionedImage{RGBA: &image.RGBA{Pix: pix.Pix, Stride: pix.Stride, Rect: pix.Rect}, ID: render.NewImageID()}}, nil
 }
 
 // letGo keeps t to draw into again, up to spareTiles.
-func (d *Document) letGo(t *tile) {
+func (d *Document) letGo(t *tile) error {
 	if len(d.spare) < spareTiles {
 		d.spare = append(d.spare, t)
+		return nil
 	}
+	return d.free(t)
+}
+
+func (d *Document) free(tiles ...*tile) error {
+	if len(tiles) == 0 {
+		return nil
+	}
+	bufs := make([]memory.Slice[byte], len(tiles))
+	for i, t := range tiles {
+		bufs[i] = t.mem
+	}
+	return offheap.Free(d.mem, bufs...)
+}
+
+// Drop lets go of every tile drawn of the document and frees the memory
+// it drew them in. The document draws again into new memory.
+func (d *Document) Drop() error {
+	var errs []error
+	for k, t := range d.tiles {
+		errs = append(errs, d.free(t))
+		delete(d.tiles, k)
+	}
+	errs = append(errs, d.free(d.spare...))
+	d.spare = nil
+	if d.shift != nil {
+		errs = append(errs, offheap.Free(d.mem, d.shiftMem))
+		d.shift, d.shiftMem = nil, memory.Slice[byte]{}
+	}
+	return errors.Join(errs...)
 }

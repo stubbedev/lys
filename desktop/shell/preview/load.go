@@ -46,6 +46,8 @@ const PictureBudget = 256 << 20
 // Pictures holds the pictures previews decode: their pixels, a JPEG's
 // off the Go heap, within one budget of bytes until the view showing
 // them lets them go. A picture past the whole budget is not decoded.
+// The tiles a message file is drawn in are held off the Go heap here
+// too, outside the budget, until the view lets the message go.
 type Pictures struct {
 	mem    memory.Shared
 	budget *thumbnail.Budget

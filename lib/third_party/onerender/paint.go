@@ -143,7 +143,6 @@ type painter struct {
 	salt           ItemID
 	skipCollBorder bool // paintBorder draws nothing: a cell's collapsed borders paint later
 	p              *Page
-	ink            map[inkKey]*glyphInk // outlines of glyphs met by skip-ink, see text_skipink.go
 	l              *DisplayList
 	dpr            float64
 	tags           bool

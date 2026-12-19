@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -27,7 +29,13 @@ func prepare(t *testing.T, html string, at htmlview.Viewport) *htmlview.Document
 	fonts := htmlview.NewFonts(htmlviewtest.Geist{}, func() htmlview.Families {
 		return htmlview.Families{Sans: htmlviewtest.Family, Mono: htmlviewtest.Family}
 	}, log.New(&logtest.Log{}, "", 0))
-	d, err := htmlview.Prepare(context.Background(), htmlview.Source{HTML: []byte(html), Look: look}, fonts, at)
+	mem := new(memory.Shared)
+	t.Cleanup(func() {
+		if err := mem.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	d, err := htmlview.Prepare(context.Background(), htmlview.Source{HTML: []byte(html), Look: look}, htmlview.Host{Fonts: fonts, Memory: mem}, at)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}

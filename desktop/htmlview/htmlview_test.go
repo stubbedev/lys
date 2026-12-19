@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/htmlview/htmlviewtest"
 	"github.com/stubbedev/lys/lib/logtest"
 )
@@ -23,14 +25,20 @@ var darkTheme = Look{Paper: RGB{R: 0x20, G: 0x22, B: 0x26}, Ink: RGB{R: 0xe0, G:
 // lightTheme is a light desktop's look.
 var lightTheme = Look{Paper: RGB{R: 0xfa, G: 0xfa, B: 0xf8}, Ink: RGB{R: 0x18, G: 0x18, B: 0x1c}, Link: RGB{R: 0x10, G: 0x50, B: 0xd0}, TextPx: 14}
 
-func testFonts(t *testing.T) *Fonts {
-	t.Helper()
-	return NewFonts(htmlviewtest.Geist{}, geistDesktop, log.New(&logtest.Log{}, "", 0))
+func testHost(tb testing.TB) Host {
+	tb.Helper()
+	mem := new(memory.Shared)
+	tb.Cleanup(func() {
+		if err := mem.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	return Host{Fonts: NewFonts(htmlviewtest.Geist{}, geistDesktop, log.New(&logtest.Log{}, "", 0)), Memory: mem}
 }
 
 func prepare(t *testing.T, html string, resources map[string][]byte, at Viewport) *Document {
 	t.Helper()
-	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Resources: resources, Look: darkTheme}, testFonts(t), at)
+	d, err := Prepare(context.Background(), Source{HTML: []byte(html), Resources: resources, Look: darkTheme}, testHost(t), at)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
@@ -108,7 +116,7 @@ func TestAShortDocumentEndsWithItsBodysMargin(t *testing.T) {
 
 func TestAViewportThatIsNotPositiveIsRefused(t *testing.T) {
 	for _, at := range []Viewport{{Width: 0, DPR: 1}, {Width: 100, DPR: 0}, {Width: -1, DPR: 1}} {
-		if _, err := Prepare(context.Background(), Source{Look: darkTheme}, testFonts(t), at); !errors.Is(err, ErrViewport) {
+		if _, err := Prepare(context.Background(), Source{Look: darkTheme}, testHost(t), at); !errors.Is(err, ErrViewport) {
 			t.Errorf("%+v: %v, want ErrViewport", at, err)
 		}
 	}
@@ -173,7 +181,9 @@ func TestDrawingRowsDrawsTheTilesTheyLieInAtTheirTopsAndDropLetsThemGo(t *testin
 	if got := d.Tiles(); got != 2 {
 		t.Errorf("%d tiles are held, want the 2 drawn", got)
 	}
-	d.Drop()
+	if err := d.Drop(); err != nil {
+		t.Fatal(err)
+	}
 	if got := d.Tiles(); got != 0 {
 		t.Errorf("dropped, %d tiles are held", got)
 	}

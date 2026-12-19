@@ -10,6 +10,8 @@ import (
 	"math"
 	"os"
 
+	"github.com/stubbedev/memory-go"
+
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/bodyview"
@@ -74,10 +76,13 @@ func MessageThumbnail(path string, size int, fonts *htmlview.Fonts) (_ *image.RG
 	defer func() { _ = f.Close() }()
 	scale := float64(size) / messagePageHeight
 	at := htmlview.Viewport{Width: messagePageWidth, DPR: scale}
-	msg, err := bodyview.File(context.Background(), f, bodyview.Layout{Look: messageLook, Fonts: fonts, At: at})
+	var mem memory.Shared
+	defer func() { err = errors.Join(err, mem.Close()) }()
+	msg, err := bodyview.File(context.Background(), f, bodyview.Layout{Look: messageLook, Host: htmlview.Host{Fonts: fonts, Memory: &mem}, At: at})
 	if err != nil {
 		return nil, classify(what, err)
 	}
+	defer func() { err = errors.Join(err, msg.Document.Drop()) }()
 	img := image.NewRGBA(image.Rect(0, 0, int(math.Ceil(messagePageWidth*scale)), size))
 	if err := msg.Document.Draw(0, size, func(tile image.Image, top int) {
 		draw.Draw(img, tile.Bounds().Add(image.Pt(0, top)), tile, tile.Bounds().Min, draw.Src)

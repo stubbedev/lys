@@ -32,16 +32,18 @@ func (rs *ruleSet) indexPseudo(r *rule) {
 
 // pseudoNames lists the names a pseudo-element kind goes by in selectors:
 // the standard name and the vendor names pages use.
-func pseudoNames(kind string) []string {
-	switch kind {
-	case "slider-thumb":
-		return []string{"slider-thumb", "-webkit-slider-thumb", "-moz-range-thumb"}
-	case "slider-track":
-		return []string{"slider-track", "-webkit-slider-runnable-track", "-moz-range-track"}
-	case "slider-fill":
-		return []string{"slider-fill", "-moz-range-progress"}
+func pseudoNames(kind string, one *[1]string) []string {
+	if names, ok := sliderNames[kind]; ok {
+		return names
 	}
-	return []string{kind}
+	one[0] = kind
+	return one[:]
+}
+
+var sliderNames = map[string][]string{
+	"slider-thumb": {"slider-thumb", "-webkit-slider-thumb", "-moz-range-thumb"},
+	"slider-track": {"slider-track", "-webkit-slider-runnable-track", "-moz-range-track"},
+	"slider-fill":  {"slider-fill", "-moz-range-progress"},
 }
 
 // pseudoExists says whether the element can have the pseudo-element at all,
@@ -226,12 +228,14 @@ func (s *Styles) PseudoStyle(n Node, kind string) *ComputedStyle {
 			return nil
 		}
 		parent := s.get(n.id)
-		if pd := s.pseudoDecls(n, pseudoNames(kind[:i]), nil); len(pd) > 0 {
+		var on [1]string
+		if pd := s.pseudoDecls(n, pseudoNames(kind[:i], &on), nil); len(pd) > 0 {
 			parent = s.computeFor(n.id, parent, pd, true)
 		}
 		return &ComputedStyle{s.computeFor(n.id, parent, decls, true)}
 	}
-	decls := s.pseudoDecls(n, pseudoNames(kind), pseudoAllowed(kind))
+	var one [1]string
+	decls := s.pseudoDecls(n, pseudoNames(kind, &one), pseudoAllowed(kind))
 	if len(decls) == 0 {
 		if kind != "marker" || !n.Is("li") && s.get(n.id).Get("display") != "list-item" {
 			return nil
@@ -303,7 +307,7 @@ func (s *Styles) highlight(id int32, names []string) *style.Style {
 // they chose and for prev or next separately. Like ::before, it has a style
 // only when a rule styles it.
 func (s *Styles) scrollButtonStyle(n Node, dir string) *ComputedStyle {
-	if !selector.IsScrollButtonDirection(dir) {
+	if !selector.IsScrollButtonDirection(dir) || !s.eng.stylesScrollButtons() {
 		return nil
 	}
 	s.mu.Lock()
@@ -317,6 +321,20 @@ func (s *Styles) scrollButtonStyle(n Node, dir string) *ComputedStyle {
 		return nil
 	}
 	return &ComputedStyle{s.computeFor(n.id, s.get(n.id), decls, true)}
+}
+
+func (e *engine) stylesScrollButtons() bool {
+	e.buttons.Do(func() {
+		for _, rs := range e.sets {
+			for name := range rs.pseudo {
+				if strings.HasPrefix(name, "scroll-button(") {
+					e.buttoned = true
+					return
+				}
+			}
+		}
+	})
+	return e.buttoned
 }
 
 // scrollButtonAlias names direction dir in the other vocabulary for element

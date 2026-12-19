@@ -1478,13 +1478,24 @@ func justifyOf(ps []byte, a *atom, extra float64, excluded int) justSpec {
 // addRun appends the glyphs of atom a, clipped to [s,e), to a text fragment;
 // with hyphen set the atom's final soft hyphen is shown as a hyphen glyph,
 // because the line breaks there.
+const lineGlyphs = 256
+
 func (c *layoutCtx) addRun(f *Fragment, a *atom, s, e int, prepended, hyphen bool, hst *Style, just justSpec) {
 	p := a.p
 	if p == nil {
 		return
 	}
-	run := c.p.fpool.newRun()
-	run.Face, run.Size, run.RTL, run.tcy = p.face, p.size, p.rtl, p.tcy
+	var run *GlyphRun
+	if n := len(f.Runs); n > 0 {
+		if last := f.Runs[n-1]; last.Face == p.face && last.RTL == p.rtl && last.Size == p.size && last.tcy == 0 && p.tcy == 0 {
+			run = last
+		}
+	}
+	fresh := run == nil
+	if fresh {
+		run = c.p.fpool.newRun()
+		run.Face, run.Size, run.RTL, run.tcy = p.face, p.size, p.rtl, p.tcy
+	}
 	base := len(f.Text) - (e - s)
 	if prepended {
 		base = 0
@@ -1501,6 +1512,13 @@ func (c *layoutCtx) addRun(f *Fragment, a *atom, s, e int, prepended, hyphen boo
 		gLo = sort.Search(len(p.cl), func(i int) bool { return int(p.cl[i]) < e })
 		gHi = gLo + sort.Search(len(p.cl)-gLo, func(i int) bool { return int(p.cl[gLo+i]) < s })
 	}
+	if fresh {
+		room := min(len(p.glyphs)-gLo, lineGlyphs)
+		run.Glyphs, run.Advances, run.Clusters = slices.Grow(run.Glyphs, room), slices.Grow(run.Advances, room), slices.Grow(run.Clusters, room)
+	}
+	if p.offX != nil && run.OffsetX == nil {
+		run.OffsetX, run.OffsetY = make([]float64, len(run.Glyphs), cap(run.Glyphs)), make([]float64, len(run.Glyphs), cap(run.Glyphs))
+	}
 	for gi := gLo; gi < gHi; gi++ {
 		cl := int(p.cl[gi])
 		if cl >= s && cl < e {
@@ -1510,7 +1528,7 @@ func (c *layoutCtx) addRun(f *Fragment, a *atom, s, e int, prepended, hyphen boo
 						run.Glyphs = append(run.Glyphs, g)
 						run.Advances = append(run.Advances, advs[hi])
 						run.Clusters = append(run.Clusters, base+(cl-s))
-						if p.offX != nil {
+						if run.OffsetX != nil {
 							run.OffsetX = append(run.OffsetX, 0)
 							run.OffsetY = append(run.OffsetY, 0)
 						}
@@ -1534,29 +1552,8 @@ func (c *layoutCtx) addRun(f *Fragment, a *atom, s, e int, prepended, hyphen boo
 			}
 		}
 	}
-	if p.offX != nil && run.OffsetX == nil {
-		run.OffsetX, run.OffsetY = make([]float64, len(run.Glyphs)), make([]float64, len(run.Glyphs))
-	}
-	if len(f.Runs) > 0 {
-		last := f.Runs[len(f.Runs)-1]
-		if last.Face == run.Face && last.RTL == run.RTL && last.Size == run.Size && last.tcy == 0 && run.tcy == 0 {
-			last.Glyphs = append(last.Glyphs, run.Glyphs...)
-			last.Advances = append(last.Advances, run.Advances...)
-			last.Clusters = append(last.Clusters, run.Clusters...)
-			if last.OffsetX != nil || run.OffsetX != nil {
-				// pad the side that has none, then join
-				if last.OffsetX == nil {
-					last.OffsetX, last.OffsetY = make([]float64, len(last.Glyphs)-len(run.Glyphs)), make([]float64, len(last.Glyphs)-len(run.Glyphs))
-				}
-				if run.OffsetX == nil {
-					run.OffsetX, run.OffsetY = make([]float64, len(run.Glyphs)), make([]float64, len(run.Glyphs))
-				}
-				last.OffsetX = append(last.OffsetX, run.OffsetX...)
-				last.OffsetY = append(last.OffsetY, run.OffsetY...)
-			}
-			c.p.fpool.putRun(run)
-			return
-		}
+	if !fresh {
+		return
 	}
 	if cap(f.Runs) == 0 {
 		// Room for a few runs at once: a pooled fragment keeps the list, so

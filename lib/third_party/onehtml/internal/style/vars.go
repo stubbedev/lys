@@ -1,7 +1,9 @@
 package style
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -279,10 +281,8 @@ func sccs(nodes []customNode) [][]int {
 // then of custom property names. The property then behaves as unset.
 func (s *Style) InvalidDeclarations() []*Declaration {
 	var out []*Declaration
-	seen := map[*Declaration]bool{}
 	add := func(d *Declaration) {
-		if !seen[d] {
-			seen[d] = true
+		if !slices.Contains(out, d) {
 			out = append(out, d)
 		}
 	}
@@ -295,11 +295,7 @@ func (s *Style) InvalidDeclarations() []*Declaration {
 			add(r.e.d)
 		}
 	}
-	names := make([]string, 0, len(s.lastCustom))
-	for n := range s.lastCustom {
-		names = append(names, n)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(s.lastCustom))
 	for _, n := range names {
 		r := s.resolveHist(s.lastCustom[n], true, false)
 		if r.kind != resValue {

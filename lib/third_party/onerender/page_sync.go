@@ -871,37 +871,58 @@ func (p *Page) freeStyled(id NodeID) {
 // object for equal results, so the comparison is a pointer comparison and the
 // work that follows is proportional to what the edit changed.
 func (p *Page) restyleChanged(force bool, extra map[int]bool) {
-	t := p.tree
-	type chg struct {
-		idx   int
-		depth int
-		cs    *onehtml.ComputedStyle
-	}
-	var changed []chg
+	changed := p.restyled[:0]
 	for idx := 1; idx < len(p.domNode); idx++ {
-		id := p.domNode[idx]
-		if id == NoNode || !t.valid(id) || t.nodes[id].kind != NodeElement {
-			continue
-		}
-		n := p.doc.NodeAt(idx)
-		cs := p.styles.ComputedStyle(n)
-		if cs == nil {
-			continue
-		}
-		if prev := p.csOf[idx]; !force && !extra[idx] && prev != nil && *prev == *cs {
-			continue
-		}
-		// Depth and parent are the document's: a moved element's styled parent
-		// is still the old one until the children are reconciled, and its
-		// inherited properties come from the new parent.
-		d := 0
-		for a := n.Parent(); a.Valid() && d < 100000; a = a.Parent() {
-			d++
-		}
-		changed = append(changed, chg{idx, d, cs})
+		changed = p.noteRestyle(changed, idx, force || extra[idx])
 	}
+	p.applyRestyle(changed)
+}
+
+func (p *Page) restyleTouched(touched []onehtml.Node, force bool) {
+	changed := p.restyled[:0]
+	for _, n := range touched {
+		changed = p.noteRestyle(changed, n.Index(), force)
+	}
+	p.applyRestyle(changed)
+}
+
+type restyle struct {
+	idx   int
+	depth int
+	cs    *onehtml.ComputedStyle
+}
+
+func (p *Page) noteRestyle(changed []restyle, idx int, force bool) []restyle {
+	t := p.tree
+	if idx >= len(p.domNode) {
+		return changed
+	}
+	id := p.domNode[idx]
+	if id == NoNode || !t.valid(id) || t.nodes[id].kind != NodeElement {
+		return changed
+	}
+	n := p.doc.NodeAt(idx)
+	cs := p.styles.ComputedStyle(n)
+	if cs == nil {
+		return changed
+	}
+	if prev := p.csOf[idx]; !force && prev != nil && *prev == *cs {
+		return changed
+	}
+	// Depth and parent are the document's: a moved element's styled parent
+	// is still the old one until the children are reconciled, and its
+	// inherited properties come from the new parent.
+	d := 0
+	for a := n.Parent(); a.Valid() && d < 100000; a = a.Parent() {
+		d++
+	}
+	return append(changed, restyle{idx, d, cs})
+}
+
+func (p *Page) applyRestyle(changed []restyle) {
+	t := p.tree
 	// Parents first: a child's typed style reads its parent's.
-	slices.SortStableFunc(changed, func(a, b chg) int { return a.depth - b.depth })
+	slices.SortStableFunc(changed, func(a, b restyle) int { return a.depth - b.depth })
 	var deferred map[int]bool
 	for _, c := range changed {
 		id := p.domNode[c.idx]
@@ -927,6 +948,8 @@ func (p *Page) restyleChanged(force bool, extra map[int]bool) {
 		p.csOf[c.idx] = c.cs
 		p.setElementStyle(id, p.styleOf(n, c.cs, parent), n)
 	}
+	clear(changed)
+	p.restyled = changed[:0]
 }
 
 // hintTargets lists the elements whose typed style can change without their
