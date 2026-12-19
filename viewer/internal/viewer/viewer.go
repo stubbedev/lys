@@ -70,9 +70,10 @@ type trashed struct {
 }
 
 type commands struct {
-	previous, next, openWith, copy, trash *widget.Action
-	loop, fullscreen                      *widget.StateAction[bool]
-	zooms                                 zoomActions
+	previous, next, copy, trash *widget.Action
+	openWith                    *widget.ParamAction[widget.Boundser]
+	loop, fullscreen            *widget.StateAction[bool]
+	zooms                       zoomActions
 }
 
 type Viewer struct {
@@ -110,11 +111,11 @@ func New(cfg Config) *Viewer {
 		panic(err)
 	}
 	v.view = view
-	v.canvas = widget.NewContextMenuFunc(cfg.Font, view.Root(), v.canvasItems)
+	v.canvas = widget.NewContextMenuAt(cfg.Font, view.Root(), v.canvasItems)
 	v.cmd = commands{
 		previous:   widget.NewAction("previous", func() { v.step(-1) }),
 		next:       widget.NewAction("next", func() { v.step(1) }),
-		openWith:   widget.NewAction("open-with", v.openWithApps),
+		openWith:   widget.NewParamAction("open-with", v.openWithApps),
 		copy:       widget.NewAction("copy", v.copyPicture),
 		trash:      widget.NewAction("trash", v.trashCurrent),
 		loop:       widget.NewStateAction("loop", false, v.looped),
@@ -129,7 +130,8 @@ func New(cfg Config) *Viewer {
 	v.loop = widget.NewToggleButton(widget.NewThemeIcon(loopIcon, toolbarIconPx), 0, 0)
 	label(v.loop, "viewer-loop")
 	v.loop.BindAction(widget.Toggle(v.cmd.loop))
-	v.openWith = boundButton(openWithIcon, "viewer-open-with", v.cmd.openWith)
+	v.openWith = toolButton(openWithIcon, "viewer-open-with", nil)
+	v.openWith.BindAction(v.cmd.openWith.Target(v.openWith))
 	v.copy = boundButton(copyIcon, "viewer-copy", v.cmd.copy)
 	v.trash = boundButton(trashIcon, "viewer-trash", v.cmd.trash)
 	v.bar.Append(v.previous, false)
@@ -160,10 +162,14 @@ func (v *Viewer) fileItems() []widget.MenuItem {
 	}
 }
 
-func (v *Viewer) pictureItems() []widget.MenuItem {
+func (v *Viewer) openWithItem(at widget.Point) widget.MenuItem {
+	return actionItem("viewer-open-with", v.cmd.openWith.Target(widget.AtPoint(at)))
+}
+
+func (v *Viewer) pictureItems(at widget.Point) []widget.MenuItem {
 	items := []widget.MenuItem{
 		keyedItem("viewer-copy", v.cmd.copy, copyKey),
-		actionItem("viewer-open-with", v.cmd.openWith),
+		v.openWithItem(at),
 		widget.MenuSeparator(),
 	}
 	items = append(items, v.cmd.zooms.items()...)
@@ -171,8 +177,8 @@ func (v *Viewer) pictureItems() []widget.MenuItem {
 	return append(items, v.fileItems()...)
 }
 
-func (v *Viewer) documentItems() []widget.MenuItem {
-	items := append(v.doc.items(), widget.MenuSeparator(), actionItem("viewer-open-with", v.cmd.openWith), widget.MenuSeparator())
+func (v *Viewer) documentItems(at widget.Point) []widget.MenuItem {
+	items := append(v.doc.items(), widget.MenuSeparator(), v.openWithItem(at), widget.MenuSeparator())
 	return append(items, v.fileItems()...)
 }
 
@@ -187,11 +193,11 @@ func (v *Viewer) sync() {
 	v.cmd.zooms.setEnabled(v.picture() != nil)
 }
 
-func (v *Viewer) canvasItems() []widget.MenuItem {
+func (v *Viewer) canvasItems(at widget.Point) []widget.MenuItem {
 	if _, ok := v.files.Current(); !ok {
 		return nil
 	}
-	return v.pictureItems()
+	return v.pictureItems(at)
 }
 
 func (v *Viewer) openMenu() bool {
@@ -334,9 +340,9 @@ func (v *Viewer) looped(on bool) {
 	}
 }
 
-func (v *Viewer) openWithApps() {
+func (v *Viewer) openWithApps(anchor widget.Boundser) {
 	if path, ok := v.files.Current(); ok {
-		v.host.OpenWith(v.openWith, path)
+		v.host.OpenWith(anchor, path)
 	}
 }
 

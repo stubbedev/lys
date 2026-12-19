@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/viewer/internal/locale"
@@ -52,6 +54,7 @@ func TestAPictureOpensItsMenuOnARightClickAndTheMenuKeys(t *testing.T) {
 	if got := menutest.Labels(items); !slices.Equal(got, want) {
 		t.Fatalf("a right click on the picture opened %q, want %q", got, want)
 	}
+	clicked := v.View().Picture().Bounds()
 	enabled(t, items, map[string]bool{
 		"viewer-copy": true, "viewer-open-with": true, "viewer-zoom-in": true, "viewer-zoom-fit": true,
 		"viewer-loop": false, "viewer-previous": false, "viewer-next": true, "viewer-trash": true,
@@ -79,6 +82,9 @@ func TestAPictureOpensItsMenuOnARightClickAndTheMenuKeys(t *testing.T) {
 	menutest.Choose(t, items, locale.T().Get("viewer-open-with"))
 	if !slices.Equal(h.openedWith, []string{filepath.Join(dir, "b.png")}) {
 		t.Errorf("Open With asked for %q", h.openedWith)
+	}
+	if at, b := h.openedAt[0], clicked; at.X != b.X+b.W/2 || at.Y != b.Y+b.H/2 {
+		t.Errorf("Open With chosen in full screen opened at %v, not where the menu opened on %v", at, b)
 	}
 	menutest.Choose(t, items, locale.T().Get("viewer-trash"))
 	h.until("b.png trashed", func() bool { return len(h.toasts) == 2 })
@@ -165,5 +171,18 @@ func TestADocumentOpensItsMenuOnItsPage(t *testing.T) {
 	menutest.Choose(t, items, locale.T().Get("viewer-search"))
 	if !d.searchBar.Visible() {
 		t.Error("Find in Document did not open the search bar")
+	}
+}
+
+func TestOpenWithOpensBesideWhatAskedForIt(t *testing.T) {
+	h, v := openDocument(t, "reading.pdf")
+	h.settled(v)
+	items := menutest.RightClick(t, v.Root(), v.doc.area, window)
+	menutest.Choose(t, items, locale.T().Get("viewer-open-with"))
+	treetest.Button(t, v.Root(), locale.T().Get("viewer-open-with")).OnClick()
+	b := v.doc.area.Bounds()
+	want := []render.Rect{{X: b.X + b.W/2, Y: b.Y + b.H/2, W: 1, H: 1}, v.openWith.Bounds()}
+	if !slices.Equal(h.openedAt, want) {
+		t.Errorf("Open With from the document's menu and then the toolbar opened at %v, want %v", h.openedAt, want)
 	}
 }

@@ -139,6 +139,7 @@ type harness struct {
 	copyErr    error
 	fullscreen []bool
 	openedWith []string
+	openedAt   []render.Rect
 	openedURIs []string
 	focused    []widget.Widget
 	helper     string
@@ -221,8 +222,9 @@ func (h *harness) Copy(content transfer.Content) error {
 
 func (h *harness) SetFullscreen(on bool) { h.fullscreen = append(h.fullscreen, on) }
 
-func (h *harness) OpenWith(_ widget.Boundser, path string) {
+func (h *harness) OpenWith(anchor widget.Boundser, path string) {
 	h.openedWith = append(h.openedWith, path)
+	h.openedAt = append(h.openedAt, anchor.Bounds())
 }
 
 func (h *harness) OpenURI(uri string) { h.openedURIs = append(h.openedURIs, uri) }
