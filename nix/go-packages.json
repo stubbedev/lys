@@ -12748,6 +12748,7 @@
     "testImports": [
       "desktop/fakeclock",
       "desktop/feed",
+      "desktop/gcpolicy",
       "desktop/icons",
       "desktop/resources",
       "desktop/service/backlight",
@@ -12789,6 +12790,7 @@
       "net/http/httptest",
       "path",
       "runtime",
+      "runtime/debug",
       "syscall",
       "testing",
       "testing/fstest"
