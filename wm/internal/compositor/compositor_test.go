@@ -217,10 +217,42 @@ func (r *rig) on(f func()) {
 	}); err != nil {
 		r.t.Fatal(err)
 	}
+	if !ranBeforeTheEnd(ran, r.ended) {
+		r.t.Fatalf("the compositor's loop ended: %v", r.endErr)
+	}
+}
+
+func ranBeforeTheEnd(ran, ended <-chan struct{}) bool {
 	select {
 	case <-ran:
-	case <-r.ended:
-		r.t.Fatalf("the compositor's loop ended: %v", r.endErr)
+		return true
+	case <-ended:
+		select {
+		case <-ran:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+func TestAFunctionThatRanCountsAsRunWhenTheLoopEndedAfterIt(t *testing.T) {
+	closed := make(chan struct{})
+	close(closed)
+	open := make(chan struct{})
+	cases := map[string]struct {
+		ran  <-chan struct{}
+		want bool
+	}{
+		"ran, then the loop ended":       {ran: closed, want: true},
+		"the loop ended without running": {ran: open, want: false},
+	}
+	for name, tc := range cases {
+		for range 64 {
+			if got := ranBeforeTheEnd(tc.ran, closed); got != tc.want {
+				t.Fatalf("%s: counted as run %v, want %v", name, got, tc.want)
+			}
+		}
 	}
 }
 
