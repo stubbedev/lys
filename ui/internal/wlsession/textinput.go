@@ -4,6 +4,8 @@
 package wlsession
 
 import (
+	"fmt"
+
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
 	text "github.com/stubbedev/lys/lib/third_party/wayland/unstable/text-input-v3"
@@ -21,8 +23,8 @@ type IMEState struct {
 	// Enabled requests input-method composition because an editable
 	// widget holds focus; false disables it.
 	Enabled bool
-	// Multiline hints the input method at multi-line content.
-	Multiline bool
+	// Content is the kind of text the input method edits.
+	Content IMEContent
 	// Surrounding is the text around the caret (preedit excluded)
 	// with Cursor and Anchor as byte offsets into it, at most
 	// MaxIMESurrounding bytes.
@@ -35,6 +37,45 @@ type IMEState struct {
 	// (typing, clipboard, caret motion), asking it to drop whatever
 	// it is composing.
 	CauseOther bool
+}
+
+// IMEContent is the kind of text a text input edits, sent as
+// set_content_type.
+type IMEContent uint8
+
+const (
+	// IMESingleLine is one line of plain text.
+	IMESingleLine IMEContent = iota
+	// IMEMultiline is text of several lines.
+	IMEMultiline
+	// IMEPassword is a hidden password: the password purpose with the
+	// hidden-text and sensitive-data hints, as GTK sends it.
+	IMEPassword
+)
+
+// contentType is c's set_content_type hint and purpose.
+func (c IMEContent) contentType() (hint, purpose uint32) {
+	switch c {
+	case IMESingleLine:
+		return text.ZwpInputV3ContentHintNone, text.ZwpInputV3ContentPurposeNormal
+	case IMEMultiline:
+		return text.ZwpInputV3ContentHintMultiline, text.ZwpInputV3ContentPurposeNormal
+	case IMEPassword:
+		return text.ZwpInputV3ContentHintHiddenText | text.ZwpInputV3ContentHintSensitiveData, text.ZwpInputV3ContentPurposePassword
+	}
+	panic(fmt.Sprintf("wlsession: text input content %d has no content type", c))
+}
+
+// textInputAPI is the text input's request side; tests substitute a
+// recorder.
+type textInputAPI interface {
+	Enable() error
+	Disable() error
+	SetChangeCause(cause uint32) error
+	SetContentType(hint, purpose uint32) error
+	SetSurroundingText(text string, cursor, anchor int32) error
+	SetCursorRectangle(x, y, w, h int32) error
+	Commit() error
 }
 
 // Rect is a rectangle in surface-local coordinates.
@@ -126,11 +167,7 @@ func (s *Session) UpdateIME(st IMEState) {
 		if st.CauseOther {
 			_ = ti.SetChangeCause(text.ZwpInputV3ChangeCauseOther)
 		}
-		hint := uint32(text.ZwpInputV3ContentHintNone)
-		if st.Multiline {
-			hint = text.ZwpInputV3ContentHintMultiline
-		}
-		_ = ti.SetContentType(hint, text.ZwpInputV3ContentPurposeNormal)
+		_ = ti.SetContentType(st.Content.contentType())
 		_ = ti.SetSurroundingText(st.Surrounding, intconv.Clamp[int32](st.Cursor), intconv.Clamp[int32](st.Anchor))
 		_ = ti.SetCursorRectangle(st.CursorRect.X, st.CursorRect.Y, st.CursorRect.W, st.CursorRect.H)
 	} else {

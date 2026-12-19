@@ -210,7 +210,7 @@ type Session struct {
 	inputSerial         uint32
 	decorationManager   *deco.ZxdgDecorationManagerV1
 	textInputMgr        *text.ZwpInputManagerV3
-	textInput           *text.ZwpInputV3
+	textInput           textInputAPI
 	tiSerial            uint32 // commits sent on textInput; done events compare against it
 	tiPending           tiPending
 	primarySelectionMgr *wlr.ZwpPrimarySelectionDeviceManagerV1

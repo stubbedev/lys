@@ -117,3 +117,66 @@ func TestIMEFocusInvalidates(t *testing.T) {
 		t.Errorf("focus callbacks after leave = %d, want 2", focusEvents)
 	}
 }
+
+type contentTypeRequest struct{ hint, purpose uint32 }
+
+type surroundingRequest struct {
+	text           string
+	cursor, anchor int32
+}
+
+// fakeTextInput records the text-input requests UpdateIME sends.
+type fakeTextInput struct {
+	contentTypes []contentTypeRequest
+	surroundings []surroundingRequest
+	commits      int
+}
+
+func (f *fakeTextInput) Enable() error                             { return nil }
+func (f *fakeTextInput) Disable() error                            { return nil }
+func (f *fakeTextInput) SetChangeCause(uint32) error               { return nil }
+func (f *fakeTextInput) SetCursorRectangle(_, _, _, _ int32) error { return nil }
+func (f *fakeTextInput) Commit() error                             { f.commits++; return nil }
+
+func (f *fakeTextInput) SetContentType(hint, purpose uint32) error {
+	f.contentTypes = append(f.contentTypes, contentTypeRequest{hint, purpose})
+	return nil
+}
+
+func (f *fakeTextInput) SetSurroundingText(text string, cursor, anchor int32) error {
+	f.surroundings = append(f.surroundings, surroundingRequest{text, cursor, anchor})
+	return nil
+}
+
+func TestUpdateIMESendsTheContentType(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content IMEContent
+		want    contentTypeRequest
+	}{
+		{"single line", IMESingleLine, contentTypeRequest{text.ZwpInputV3ContentHintNone, text.ZwpInputV3ContentPurposeNormal}},
+		{"multiline", IMEMultiline, contentTypeRequest{text.ZwpInputV3ContentHintMultiline, text.ZwpInputV3ContentPurposeNormal}},
+		{"password", IMEPassword, contentTypeRequest{text.ZwpInputV3ContentHintHiddenText | text.ZwpInputV3ContentHintSensitiveData, text.ZwpInputV3ContentPurposePassword}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ti := &fakeTextInput{}
+			s := &Session{textInput: ti}
+			s.UpdateIME(IMEState{Enabled: true, Content: tc.content, Surrounding: "ab", Cursor: 2, Anchor: 1})
+			if len(ti.contentTypes) != 1 || ti.contentTypes[0] != tc.want || ti.commits != 1 {
+				t.Errorf("content types %+v in %d commits, want [%+v] in 1", ti.contentTypes, ti.commits, tc.want)
+			}
+			if want := (surroundingRequest{"ab", 2, 1}); len(ti.surroundings) != 1 || ti.surroundings[0] != want {
+				t.Errorf("surroundings %+v, want [%+v]", ti.surroundings, want)
+			}
+		})
+	}
+}
+
+func TestAnUnknownIMEContentFailsLoudly(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("an unknown content kind was sent")
+		}
+	}()
+	(&Session{textInput: &fakeTextInput{}}).UpdateIME(IMEState{Enabled: true, Content: IMEPassword + 1})
+}

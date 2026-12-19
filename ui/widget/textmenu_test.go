@@ -339,28 +339,35 @@ func TestAMaskedEntryGivesNoTextOut(t *testing.T) {
 		selected string
 		copyable bool
 		enabled  []string
+		a11yRole Role
 		a11yText string
 		a11ySel  [2]int
+		ime      IMEContent
+		around   string
 	}{
 		{
 			name: "plain", echo: EchoNormal, selected: "secret", copyable: true,
 			enabled:  []string{"Cut", "Copy", "Paste", "Delete", "Select All"},
-			a11yText: "secret", a11ySel: [2]int{0, 6},
+			a11yRole: RoleEntry, a11yText: "secret", a11ySel: [2]int{0, 6},
+			ime: IMEContentSingleLine, around: "secret",
 		},
 		{
 			name: "password", echo: EchoPassword,
 			enabled:  []string{"Paste", "Delete", "Select All"},
-			a11yText: dots, a11ySel: [2]int{0, 6},
+			a11yRole: RolePasswordText, a11yText: dots, a11ySel: [2]int{0, 6},
+			ime: IMEContentHidden,
 		},
 		{
 			name: "invisible", echo: EchoNone,
 			enabled:  []string{"Paste", "Delete", "Select All"},
-			a11yText: "", a11ySel: [2]int{0, 0},
+			a11yRole: RolePasswordText, a11yText: "", a11ySel: [2]int{0, 0},
+			ime: IMEContentHidden,
 		},
 		{
 			name: "password revealed", echo: EchoPassword, reveal: true, selected: "secret", copyable: true,
 			enabled:  []string{"Cut", "Copy", "Paste", "Delete", "Select All"},
-			a11yText: "secret", a11ySel: [2]int{0, 6},
+			a11yRole: RoleEntry, a11yText: "secret", a11ySel: [2]int{0, 6},
+			ime: IMEContentSingleLine, around: "secret",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -378,6 +385,15 @@ func TestAMaskedEntryGivesNoTextOut(t *testing.T) {
 			st := Describe(e)
 			if st.Text != tc.a11yText || st.SelStart != tc.a11ySel[0] || st.SelEnd != tc.a11ySel[1] || st.HasSelection != (tc.a11ySel[0] != tc.a11ySel[1]) {
 				t.Errorf("accessible text %q selected %d..%d (%v), want %q %d..%d", st.Text, st.SelStart, st.SelEnd, st.HasSelection, tc.a11yText, tc.a11ySel[0], tc.a11ySel[1])
+			}
+			if st.Role != tc.a11yRole || RoleOf(e) != RoleEntry {
+				t.Errorf("accessible role %v and widget role %v, want %v and %v", st.Role, RoleOf(e), tc.a11yRole, RoleEntry)
+			}
+			if got := e.IMEContent(); got != tc.ime {
+				t.Errorf("IMEContent = %d, want %d", got, tc.ime)
+			}
+			if around, cursor, anchor := e.IMESurrounding(100); around != tc.around || cursor != len(tc.around) || anchor != 0 {
+				t.Errorf("IMESurrounding = %q %d..%d, want %q %d..0", around, cursor, anchor, tc.around, len(tc.around))
 			}
 			if st.Caret > len([]rune(st.Text)) {
 				t.Errorf("accessible caret %d past the %d runes of its text", st.Caret, len([]rune(st.Text)))

@@ -274,3 +274,32 @@ func TestIMEFollowsPopover(t *testing.T) {
 		t.Error("dismissing the popover left text input enabled over a label")
 	}
 }
+
+func TestIMESyncKeepsAPasswordFromTheInputMethod(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		echo        widget.Echo
+		reveal      bool
+		content     wlsession.IMEContent
+		surrounding string
+	}{
+		{"plain", widget.EchoNormal, false, wlsession.IMESingleLine, "ab"},
+		{"password", widget.EchoPassword, false, wlsession.IMEPassword, ""},
+		{"invisible", widget.EchoNone, false, wlsession.IMEPassword, ""},
+		{"password revealed", widget.EchoPassword, true, wlsession.IMESingleLine, "ab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wire := &fakeIMEWire{available: true}
+			r, e := imeRouter(t)
+			c := newIMEController(wire)
+			c.sync(r, false)
+			e.SetEcho(tc.echo)
+			e.EchoReveal(tc.reveal)
+			c.sync(r, false)
+			st := wire.updates[len(wire.updates)-1]
+			if st.Content != tc.content || st.Surrounding != tc.surrounding || st.Cursor != len(tc.surrounding) || st.Anchor != len(tc.surrounding) {
+				t.Errorf("pushed content %d around %q %d..%d, want %d around %q", st.Content, st.Surrounding, st.Cursor, st.Anchor, tc.content, tc.surrounding)
+			}
+		})
+	}
+}

@@ -44,9 +44,23 @@ type IMETracker interface {
 	// IMECursorRect returns the caret rectangle in root coordinates,
 	// for the input method's candidate window.
 	IMECursorRect() render.Rect
-	// IMEMultiline reports multi-line content.
-	IMEMultiline() bool
+	// IMEContent is the kind of text the widget holds.
+	IMEContent() IMEContent
 }
+
+// IMEContent is the kind of text an editable widget holds, as the input
+// method is told it.
+type IMEContent uint8
+
+const (
+	// IMEContentSingleLine is one line of plain text.
+	IMEContentSingleLine IMEContent = iota
+	// IMEContentMultiline is text of several lines.
+	IMEContentMultiline
+	// IMEContentHidden is a masked Entry: a password the input method
+	// neither sees around the caret nor keeps.
+	IMEContentHidden
+)
 
 // IMERevision is a comparable stamp of one editable widget's text and
 // caret; see IMETracker.IMERevision.
@@ -277,8 +291,12 @@ func (e *Entry) IMERevision() IMERevision {
 	return IMERevision{text: e.textRev, cursor: pos{0, e.cursor}, anchor: pos{0, e.anchor}}
 }
 
-// IMESurrounding implements IMETracker.
+// IMESurrounding implements IMETracker: nothing while the entry is
+// masked.
 func (e *Entry) IMESurrounding(limit int) (string, int, int) {
+	if e.masked() {
+		return "", 0, 0
+	}
 	return imeWindow([][]rune{e.runes}, pos{0, e.cursor}, pos{0, e.anchor}, limit)
 }
 
@@ -307,8 +325,13 @@ func (e *Entry) caretBand() (y, h int) {
 	return e.bounds.Y + in, max(e.bounds.H-2*in, 0)
 }
 
-// IMEMultiline implements IMETracker.
-func (e *Entry) IMEMultiline() bool { return false }
+// IMEContent implements IMETracker.
+func (e *Entry) IMEContent() IMEContent {
+	if e.masked() {
+		return IMEContentHidden
+	}
+	return IMEContentSingleLine
+}
 
 // composing reports whether composing text is on show.
 func (t *TextArea) composing() bool { return t.peText != nil }
@@ -450,5 +473,5 @@ func (t *TextArea) IMECursorRect() render.Rect {
 	}
 }
 
-// IMEMultiline implements IMETracker.
-func (t *TextArea) IMEMultiline() bool { return true }
+// IMEContent implements IMETracker.
+func (t *TextArea) IMEContent() IMEContent { return IMEContentMultiline }

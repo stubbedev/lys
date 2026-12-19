@@ -58,6 +58,7 @@ const (
 	roleList         uint32 = 31
 	roleListItem     uint32 = 32
 	roleParagraph    uint32 = 73
+	rolePasswordText uint32 = 40
 	roleHeading      uint32 = 83
 	roleDocumentText uint32 = 94
 	roleMenu         uint32 = 33
@@ -131,6 +132,7 @@ var atspiRoles = [...]atspiRoleInfo{
 	widget.RoleHeading:      {roleHeading, "heading"},
 	widget.RoleParagraph:    {roleParagraph, "paragraph"},
 	widget.RoleListItem:     {roleListItem, "list item"},
+	widget.RolePasswordText: {rolePasswordText, "password text"},
 }
 
 // atspiRoleOf is r's AT-SPI role: its table entry, FILLER for RoleNone.
@@ -685,7 +687,7 @@ func (b *Bridge) place(tr *tree, w widget.Widget, id, parent int32, index int, s
 // ifacesForRole is the subinterfaces a widget of role serves.
 func ifacesForRole(role widget.Role) ifaceSet {
 	switch role {
-	case widget.RoleLabel, widget.RoleEntry, widget.RoleTextArea, widget.RoleHeading, widget.RoleParagraph:
+	case widget.RoleLabel, widget.RoleEntry, widget.RolePasswordText, widget.RoleTextArea, widget.RoleHeading, widget.RoleParagraph:
 		return ifText
 	case widget.RoleButton, widget.RoleToggleButton, widget.RoleSwitch, widget.RoleCheckBox, widget.RoleRadio:
 		return ifAction

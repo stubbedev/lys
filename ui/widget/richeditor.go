@@ -1109,5 +1109,5 @@ func (e *RichEditor) IMECursorRect() render.Rect {
 	return render.Rect{X: x, Y: top, W: atScale(richRuleMin), H: h}
 }
 
-// IMEMultiline implements IMETracker.
-func (e *RichEditor) IMEMultiline() bool { return true }
+// IMEContent implements IMETracker.
+func (e *RichEditor) IMEContent() IMEContent { return IMEContentMultiline }

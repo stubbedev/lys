@@ -62,6 +62,10 @@ const (
 	RoleParagraph
 	// RoleListItem is an item of a RoleList.
 	RoleListItem
+	// RolePasswordText is a masked Entry as assistive technology reads
+	// it: a password field whose text is the mask. The entry's own Role
+	// stays RoleEntry; only its accessible state carries this one.
+	RolePasswordText
 )
 
 // String returns the lowercase role name.
@@ -121,6 +125,8 @@ func (r Role) String() string {
 		return "paragraph"
 	case RoleListItem:
 		return "list-item"
+	case RolePasswordText:
+		return "password-text"
 	default:
 		return "none"
 	}
@@ -338,6 +344,7 @@ func (e *Entry) a11yContent(st A11yState) A11yState {
 	st.Caret = e.Cursor()
 	st.SelStart, st.SelEnd, st.HasSelection = e.Selection()
 	if e.masked() {
+		st.Role = RolePasswordText
 		st.Text = e.mask(len(e.runes))
 		n := utf8.RuneCountInString(st.Text)
 		st.Caret, st.SelStart, st.SelEnd = min(st.Caret, n), min(st.SelStart, n), min(st.SelEnd, n)

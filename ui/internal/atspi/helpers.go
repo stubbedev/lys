@@ -167,7 +167,7 @@ func (b *Bridge) statesOf(tr *tree, id int32) []uint32 {
 	}
 	if n.st.Multiline {
 		states = append(states, stateMultiLine)
-	} else if n.st.Role == widget.RoleEntry {
+	} else if n.st.Role == widget.RoleEntry || n.st.Role == widget.RolePasswordText {
 		states = append(states, stateSingleLine)
 	}
 	return states

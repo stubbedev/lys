@@ -316,7 +316,7 @@ func TestTextAreaIMEPreedit(t *testing.T) {
 		SizeWithin(a, Size{W: 200, H: 100})
 		a.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 60})
 		a.IMEPreedit("せ", 3, 3)
-		if !a.IMEMultiline() {
+		if a.IMEContent() != IMEContentMultiline {
 			t.Error("text area must hint multiline")
 		}
 		r := a.IMECursorRect()

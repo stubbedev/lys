@@ -67,3 +67,20 @@ func TestImageServesTheAtspiImageRole(t *testing.T) {
 		t.Errorf("image serves %+v, want ATSPI_ROLE_IMAGE (27) \"image\"", got)
 	}
 }
+
+// A masked entry serves AT-SPI's password-text role with the text
+// interface and the single-line state, as GTK's password entry does.
+func TestPasswordTextRoleServesTextAndSingleLine(t *testing.T) {
+	if got := atspiRoleOf(widget.RolePasswordText); got != (atspiRoleInfo{40, "password text"}) {
+		t.Errorf("role = %+v, want ATSPI_ROLE_PASSWORD_TEXT (40) named password text", got)
+	}
+	if got := ifacesForRole(widget.RolePasswordText); got != ifText {
+		t.Errorf("password text serves %b, want the text interface", got)
+	}
+	tr := &tree{nodes: map[int32]*anode{
+		1: {id: 1, st: widget.A11yState{Role: widget.RolePasswordText, Enabled: true}},
+	}}
+	if !slices.Contains((&Bridge{}).statesOf(tr, 1), stateSingleLine) {
+		t.Error("a password field does not serve the single-line state")
+	}
+}

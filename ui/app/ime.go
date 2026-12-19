@@ -18,13 +18,21 @@ type imeWire interface {
 	UpdateIME(wlsession.IMEState)
 }
 
+// imeContents is the text-input content kind each widget content kind
+// is sent as.
+var imeContents = [...]wlsession.IMEContent{
+	widget.IMEContentSingleLine: wlsession.IMESingleLine,
+	widget.IMEContentMultiline:  wlsession.IMEMultiline,
+	widget.IMEContentHidden:     wlsession.IMEPassword,
+}
+
 // imeSnapshot is what a push reported, for change detection: state is
 // only pushed when it moved since the last push.
 type imeSnapshot struct {
-	tracker   widget.IMETracker
-	revision  widget.IMERevision
-	multiline bool
-	rect      render.Rect
+	tracker  widget.IMETracker
+	revision widget.IMERevision
+	content  widget.IMEContent
+	rect     render.Rect
 }
 
 // imeController bridges one session's text input and the focused
@@ -56,7 +64,7 @@ func (c *imeController) sync(r *widget.Router, causeOther bool) {
 	}
 	var next imeSnapshot
 	if tr, ok := r.Focused().(widget.IMETracker); ok {
-		next = imeSnapshot{tracker: tr, revision: tr.IMERevision(), multiline: tr.IMEMultiline(), rect: tr.IMECursorRect()}
+		next = imeSnapshot{tracker: tr, revision: tr.IMERevision(), content: tr.IMEContent(), rect: tr.IMECursorRect()}
 	}
 	if c.have && c.sent == next {
 		return
@@ -64,7 +72,7 @@ func (c *imeController) sync(r *widget.Router, causeOther bool) {
 	c.sent, c.have = next, true
 	st := wlsession.IMEState{
 		Enabled:    next.tracker != nil,
-		Multiline:  next.multiline,
+		Content:    imeContents[next.content],
 		CauseOther: causeOther,
 		CursorRect: wlsession.Rect{
 			X: intconv.Clamp[int32](next.rect.X),
