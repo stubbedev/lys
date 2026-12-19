@@ -340,6 +340,7 @@ type paintMark struct {
 	vw, vh  float64
 	ctl     uint64 // the signature of control and interaction state
 	images  int
+	repaint uint64
 }
 
 // paintMarkFor returns the mark of the page as a paint into l would see it;
@@ -353,7 +354,7 @@ func (p *Page) paintMarkFor(l *DisplayList, opts PaintOptions) (paintMark, bool)
 	if p.fonts != nil && p.fonts.host != nil {
 		gen = p.fonts.host.gen
 	}
-	return paintMark{p.layouts, p.scrollGen, gen, l.stamp, opts, p.opts.DevicePixelRatio, p.opts.Width, p.opts.Height, p.controlSig(), len(p.imgs.list)}, true
+	return paintMark{p.layouts, p.scrollGen, gen, l.stamp, opts, p.opts.DevicePixelRatio, p.opts.Width, p.opts.Height, p.controlSig(), len(p.imgs.list), p.repaints}, true
 }
 
 // uid makes an item id for an owner and part, bumping the sub-index when the

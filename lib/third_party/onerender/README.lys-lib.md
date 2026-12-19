@@ -93,6 +93,27 @@ content, a marker of a list item.
 the elements `onehtml`'s `Styles.WithInteraction` lists, not every
 element of the document (#986).
 
+### Restyles that change only paint lay nothing out
+
+`restyle_paint.go`, `page_sync.go`, `change.go`, `paint.go`, `page.go`:
+one table, `paintOnly`, names the style fields only painting reads
+(color, -webkit-text-fill-color, background-color, the border colours
+outside a table, column-rule-color, text-decoration, outline, box-shadow,
+text-shadow) and where one of them feeds layout after all (a table part's
+border colours, which a collapsed table's model holds). A restyle that
+changes nothing else gives the element's boxes, and the text boxes that
+share its style, the new style in place and reports a repaint, not a
+layout (#992). An element whose boxes cannot be followed so (a split
+inline, an anonymous box that copied its style, a `::first-line` or
+`::first-letter` above it, a logical style view, `wbr`) is laid out as
+before.
+`style_eq.go`: two decorations whose underline offsets are both auto
+(NaN) compare equal; they compared unequal, so every style with one
+counted as changed.
+`hit.go`, `form_act.go`, `selection.go`: a caret lookup reads the text
+source maps the selection keeps per layout instead of building one per
+pointer move.
+
 ### Rectangles filled as lys fills them
 
 `raster/rect.go`, `raster/fill.go`, `raster/border.go`: a solid

@@ -1,0 +1,99 @@
+package htmlview
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
+)
+
+const (
+	paintHoverAllocs  = 192
+	layoutHoverAllocs = 256
+)
+
+var hoverRules = []struct {
+	name, rule string
+	laysOut    bool
+}{
+	{"color", "color:#c00", false},
+	{"background-color", "background-color:#ff0", false},
+	{"text-decoration-color", "text-decoration:underline;text-decoration-color:#00f", false},
+	{"outline", "outline:2px solid #0a0", false},
+	{"box-shadow", "box-shadow:3px 3px #000", false},
+	{"font-weight", "font-weight:700", true},
+	{"padding", "padding:0 12px", true},
+	{"display", "display:inline-block;width:80px", true},
+}
+
+func hoverPage(rule string) string {
+	return `<html><head><style>body{margin:0;font:16px sans-serif;color:#222}` + rule + `</style></head><body><p style="margin:8px">Some text <a id="l" href="#">a link to hover</a> and more text after it.</p></body></html>`
+}
+
+func linkCentre(t *testing.T, d *Document) (float64, float64) {
+	t.Helper()
+	xs, ys := linkPoints(t, d)
+	return xs[0], ys[0]
+}
+
+func TestAHoverRestylesInPaintOnlyWhatItsPaintPropertiesChangeAndMatchesAFreshLayout(t *testing.T) {
+	at := Viewport{Width: 400, DPR: 2}
+	for _, c := range hoverRules {
+		t.Run(c.name, func(t *testing.T) {
+			d := prepare(t, hoverPage("#l:hover{"+c.rule+"}"), nil, at)
+			if _, err := d.Tile(0); err != nil {
+				t.Fatal(err)
+			}
+			x, y := linkCentre(t, d)
+			before := d.page.LayoutCount()
+			shown, err := d.Hover(x, y)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !shown {
+				t.Fatal("hovering the link changed nothing that shows")
+			}
+			hovered, err := d.Tile(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if laidOut := d.page.LayoutCount() != before; laidOut != c.laysOut {
+				t.Errorf("hovering to %s laid the page out %v, want %v", c.rule, laidOut, c.laysOut)
+			}
+			fresh, err := prepare(t, hoverPage("#l{"+c.rule+"}"), nil, at).Tile(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(hovered.Pix, fresh.Pix) {
+				t.Errorf("the link hovered to %s draws otherwise than a page laid out with it", c.rule)
+			}
+		})
+	}
+}
+
+func TestAHoverAllocatesWithinTheBudgetOfWhatItChanges(t *testing.T) {
+	testbuild.SkipAllocBudget(t)
+	at := Viewport{Width: 400, DPR: 2}
+	for _, c := range hoverRules {
+		t.Run(c.name, func(t *testing.T) {
+			d := prepare(t, hoverPage("#l:hover{"+c.rule+"}"), nil, at)
+			drawnTile(t, d)
+			x, y := linkCentre(t, d)
+			ys := [2]float64{y, y + 200}
+			i := 0
+			n := testing.AllocsPerRun(10, func() {
+				i++
+				if _, err := d.Hover(x, ys[i%2]); err != nil {
+					t.Fatal(err)
+				}
+			})
+			budget := paintHoverAllocs
+			if c.laysOut {
+				budget = layoutHoverAllocs
+			}
+			if n > float64(budget) {
+				t.Errorf("hovering on and off to %s allocates %v times, past its budget of %d", c.rule, n, budget)
+			}
+		})
+	}
+}

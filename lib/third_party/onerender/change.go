@@ -48,6 +48,7 @@ func (c Change) String() string {
 type frameMark struct {
 	layouts   int
 	scrollGen uint64
+	repaints  uint64
 	open      NodeID
 	hi        int
 	active    NodeID
@@ -61,7 +62,7 @@ func (p *Page) markFrame() frameMark {
 
 // snapFrame reads the marks without forgetting what nested documents changed.
 func (p *Page) snapFrame() frameMark {
-	m := frameMark{layouts: p.layouts, scrollGen: p.scrollGen}
+	m := frameMark{layouts: p.layouts, scrollGen: p.scrollGen, repaints: p.repaints}
 	if p.forms != nil && p.forms.in != nil {
 		in := p.forms.in
 		m.open, m.hi, m.active, m.now = in.open, in.hi, in.active, in.now

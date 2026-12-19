@@ -165,6 +165,7 @@ type Page struct {
 	// pseudoRules says an author rule styles a pseudo-element.
 	pseudoRules bool
 	restyled    []restyle
+	repaints    uint64
 	view        selView
 	ink         map[inkKey]*glyphInk
 	// userFrom is where the options the caller gave start in styleOpts.

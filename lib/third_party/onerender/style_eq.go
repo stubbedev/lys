@@ -865,7 +865,7 @@ func eqPaintStyle(a, b *PaintStyle) bool {
 	if a.Outline != b.Outline {
 		return false
 	}
-	if a.Deco != b.Deco {
+	if !eqDecoration(a.Deco, b.Deco) {
 		return false
 	}
 	if len(a.Filter) != len(b.Filter) {

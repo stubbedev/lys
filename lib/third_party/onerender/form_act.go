@@ -429,7 +429,7 @@ func (p *Page) caretAt(id NodeID, c *ctl, off int) caretPos {
 	// the start of the next line
 	for i, fr := range frags {
 		f := fr.f
-		m := textSourceMap(f.Box.Text, f.Box.Style, f.psFlags)
+		m := p.sourceMap(f)
 		lo := int(m[min(f.psOff, len(m)-1)])
 		hi := int(m[min(f.psOff+len(f.Text), len(m)-1)])
 		if off < lo || off > hi || (off == hi && i < len(frags)-1 && hi > lo) {

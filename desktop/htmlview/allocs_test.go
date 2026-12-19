@@ -10,7 +10,7 @@ import (
 
 const (
 	dragAllocs    = 64
-	hoverAllocs   = 320
+	hoverAllocs   = 120
 	repaintAllocs = 16
 	layoutAllocs  = 40_000
 )

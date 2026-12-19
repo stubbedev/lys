@@ -67,6 +67,20 @@ type selectableList struct {
 	segs    map[segKey][]int32
 }
 
+func (p *Page) sourceMap(f *Fragment) []int32 { return sourceMapIn(p.segMemo(), f) }
+
+func sourceMapIn(memo map[segKey][]int32, f *Fragment) []int32 {
+	k := segKey{f.Box, f.psFlags}
+	if m, ok := memo[k]; ok {
+		return m
+	}
+	m := textSourceMap(f.Box.Text, f.Box.Style, f.psFlags)
+	if len(memo) < 4096 {
+		memo[k] = m
+	}
+	return m
+}
+
 func (p *Page) segMemo() map[segKey][]int32 {
 	p.selectableItems()
 	return p.selectable.segs
@@ -323,14 +337,7 @@ func (p *Page) fragSegment(f *Fragment, lo, hi int, memo map[segKey][]int32) (b0
 	if f.Box == nil || f.Box.Style == nil {
 		return 0, 0, 0, 0
 	}
-	k := segKey{f.Box, f.psFlags}
-	m, ok := memo[k]
-	if !ok {
-		m = textSourceMap(f.Box.Text, f.Box.Style, f.psFlags)
-		if len(memo) < 4096 {
-			memo[k] = m
-		}
-	}
+	m := sourceMapIn(memo, f)
 	b0, b1 = -1, -1
 	for j, r := range f.Text {
 		i := f.psOff + j

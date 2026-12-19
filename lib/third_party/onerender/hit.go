@@ -955,11 +955,7 @@ func (p *Page) caretInText(f *Fragment, px float64) Caret {
 		return Caret{Element: p.tree.Parent(node)}
 	}
 	c := Caret{Element: p.tree.Parent(node), InText: true, Text: node}
-	data := ""
-	if f.Box != nil {
-		data = f.Box.Text
-	}
-	m := textSourceMap(data, f.Box.Style, f.psFlags)
+	m := p.sourceMap(f)
 	i := f.psOff + off
 	if i >= len(m) {
 		i = len(m) - 1
