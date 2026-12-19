@@ -240,13 +240,17 @@ func (v *View) restyled(changed bool, err error) {
 	}
 }
 
-// TrapTab moves the keyboard focus to the document's next link, and
-// lets Tab move on past the last.
-func (v *View) TrapTab(ctrl bool) bool {
-	if v.doc == nil || ctrl {
+// TrapTab moves the keyboard focus to the document's next link in
+// dir, and lets Tab move on past the last and Shift+Tab past the first.
+func (v *View) TrapTab(dir widget.FocusDirection) bool {
+	if v.doc == nil {
 		return false
 	}
-	on, err := v.doc.FocusNextLink()
+	step := v.doc.FocusNextLink
+	if dir == widget.FocusBackward {
+		step = v.doc.FocusPrevLink
+	}
+	on, err := step()
 	if err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}

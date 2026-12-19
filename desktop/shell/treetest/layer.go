@@ -50,11 +50,11 @@ func (l *Layer) Key(t testing.TB, name string) bool {
 	}
 	widget.ArrangeOwn(l.Config.Root, l.Size)
 	if a.Sym == xkb.KeyTab {
+		dir := widget.FocusForward
 		if a.Mods&app.ModShift != 0 {
-			l.Router.FocusPrev()
-		} else {
-			l.Router.FocusNext()
+			dir = widget.FocusBackward
 		}
+		l.Router.Tab(dir)
 		return true
 	}
 	action, ok := widget.KeyActionForSym(a.Sym)

@@ -233,11 +233,11 @@ func (t *TextArea) SetIndent(n int) { t.indent = n }
 func (t *TextArea) Indent() int { return t.indent }
 
 // TrapTab implements the tab-trap rule: a plain Tab inside the area
-// inserts indentation instead of moving focus. Ctrl and shift variants
-// are routed to focus movement before this is asked. Read-only and
-// disabled areas decline the trap, so Tab moves focus instead.
-func (t *TextArea) TrapTab(bool) bool {
-	if !t.editable() {
+// inserts indentation instead of moving focus, and Shift+Tab moves the
+// focus back. Read-only and disabled areas decline the trap, so Tab
+// moves focus instead.
+func (t *TextArea) TrapTab(dir FocusDirection) bool {
+	if dir != FocusForward || !t.editable() {
 		return false
 	}
 	if t.indent > 0 {

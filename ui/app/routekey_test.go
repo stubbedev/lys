@@ -148,3 +148,116 @@ func TestSuperTabSkipsTheTabTrap(t *testing.T) {
 		t.Error("the bound <Super>Tab accelerator did not fire")
 	}
 }
+
+// stopsTrapper is a focusable widget with Tab stops of its own, as a
+// message body's links are: Tab and Shift+Tab step through them and
+// leave it past either end.
+type stopsTrapper struct {
+	*widget.Entry
+	stops, at int
+}
+
+// TrapTab implements widget.TabTrapper.
+func (s *stopsTrapper) TrapTab(dir widget.FocusDirection) bool {
+	if s.at == 0 && dir == widget.FocusBackward {
+		s.at = s.stops + 1
+	}
+	s.at += int(dir)
+	if s.at < 1 || s.at > s.stops {
+		s.at = 0
+		return false
+	}
+	return true
+}
+
+func TestTabAndShiftTabAskTheFocusedTrapperInTheirDirection(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := func() *widget.Entry {
+		return widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
+	}
+	const tab = 23
+	shiftTab := keyPress{code: tab, mods: wlsession.ModShift}
+	isoLeftTab := keyPress{code: tab + 1, mods: wlsession.ModShift}
+	tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{tab: xkb.KeyTab, tab + 1: xkb.KeyISOLeftTab}}
+	type step struct {
+		key   keyPress
+		focus string
+		at    int
+	}
+	cases := []struct {
+		name  string
+		steps []step
+	}{
+		{"Tab steps forward through the stops and leaves past the last", []step{
+			{keyPress{code: tab}, "trapper", 1},
+			{keyPress{code: tab}, "trapper", 2},
+			{keyPress{code: tab}, "after", 0},
+		}},
+		{"Shift+Tab steps backward through the stops and leaves from the first", []step{
+			{shiftTab, "trapper", 2},
+			{shiftTab, "trapper", 1},
+			{shiftTab, "before", 0},
+		}},
+		{"ISO_Left_Tab, as xkb gives Shift+Tab, steps backward", []step{
+			{isoLeftTab, "trapper", 2},
+			{isoLeftTab, "trapper", 1},
+			{isoLeftTab, "before", 0},
+		}},
+		{"Shift+Tab turns back at the stop Tab reached", []step{
+			{keyPress{code: tab}, "trapper", 1},
+			{keyPress{code: tab}, "trapper", 2},
+			{shiftTab, "trapper", 1},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			before, trapper, after := entry(), &stopsTrapper{Entry: entry(), stops: 2}, entry()
+			root := widget.NewBox(widget.Column, 0, 0)
+			root.Append(before, false).Append(trapper, false).Append(after, false)
+			widget.ArrangeOwn(root, render.Rect{W: 200, H: 90})
+			r := &widget.Router{Root: root}
+			if err := r.SetFocus(trapper); err != nil {
+				t.Fatal(err)
+			}
+			named := map[string]widget.Widget{"before": before, "trapper": trapper, "after": after}
+			for i, s := range c.steps {
+				routeKey(tr, r, s.key, keyBindings{})
+				if r.Focused() != named[s.focus] || trapper.at != s.at {
+					t.Fatalf("press %d: focus on %T at stop %d, want the %s at stop %d", i+1, r.Focused(), trapper.at, s.focus, s.at)
+				}
+			}
+		})
+	}
+}
+
+func TestShiftTabWithoutATrapperMovesTheFocusBack(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
+	second := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(first, false).Append(second, false)
+	widget.ArrangeOwn(root, render.Rect{W: 200, H: 60})
+	r := &widget.Router{Root: root}
+	if err := r.SetFocus(second); err != nil {
+		t.Fatal(err)
+	}
+	fired := false
+	app := accelApp()
+	if err := app.accels.bind(nil, "<Shift>Tab", testAction(func() { fired = true })); err != nil {
+		t.Fatal(err)
+	}
+	tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{23: xkb.KeyISOLeftTab}}
+	routeKey(tr, r, keyPress{code: 23, mods: wlsession.ModShift}, keyBindings{accels: app.accels})
+	if r.Focused() != first {
+		t.Errorf("Shift+Tab moved the focus to %T, want the first entry", r.Focused())
+	}
+	if fired {
+		t.Error("Shift+Tab moved the focus and also fired a <Shift>Tab accelerator")
+	}
+}

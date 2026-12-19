@@ -59,9 +59,11 @@ the window holding keyboard focus.
 - Escape and other app keys go through accelerators or
   `WindowConfig.OnKey`.
 - Key repeat is synthesized from the compositor's rate and delay.
-- Tab and shift+Tab move focus (`FocusNext`, `FocusPrev`). A widget
-  implementing `widget.TabTrapper` (`TextArea`) takes a plain Tab as
-  indentation; ctrl+Tab and shift+Tab still move focus.
+- Tab and shift+Tab move focus (`Router.Tab` with `FocusForward` or
+  `FocusBackward`). A focused `widget.TabTrapper` is asked first, with
+  the direction, and keeps the focus when it takes the press: a
+  `TextArea` indents on Tab and lets shift+Tab move focus, and a
+  message body steps through its links both ways.
 - shift+click and shift+arrows extend a selection in `Entry` and
   `TextArea`.
 

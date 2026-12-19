@@ -18,8 +18,10 @@ type locationEntry struct {
 }
 
 // TrapTab implements widget.TabTrapper: Tab completes while there are
-// matches, and moves the focus otherwise.
-func (l *locationEntry) TrapTab(bool) bool { return l.tab() }
+// matches, and moves the focus otherwise; Shift+Tab always moves it.
+func (l *locationEntry) TrapTab(dir widget.FocusDirection) bool {
+	return dir == widget.FocusForward && l.tab()
+}
 
 // HitTest answers the wrapper for the entry itself, so a click focuses
 // what traps Tab.

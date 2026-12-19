@@ -475,13 +475,23 @@ const (
 	ModSuper Mods = 1 << 6
 )
 
-// TabTrapper lets a focused widget absorb a plain Tab press as
-// indentation. When the focused widget implements it and TrapTab
-// returns true, focus stays; ctrl+Tab and shift+Tab always move focus
-// regardless of this interface.
+// FocusDirection is the way a Tab press moves the keyboard focus
+// through the Tab order: Tab forward, Shift+Tab backward.
+type FocusDirection int8
+
+// The directions of a Tab press, each valued as the step it takes
+// through the Tab order.
+const (
+	FocusForward  FocusDirection = 1
+	FocusBackward FocusDirection = -1
+)
+
+// TabTrapper lets a focused widget take a Tab press itself: indent
+// text, or step through stops of its own. When TrapTab returns true
+// the focus stays; when it returns false the press moves the focus
+// one Tab stop in dir.
 type TabTrapper interface {
-	// TrapTab inserts the widget's tab or indent and reports true.
-	TrapTab(ctrl bool) bool
+	TrapTab(dir FocusDirection) bool
 }
 
 // KeyAction is an editing or activation action derived from a keyboard
@@ -1392,21 +1402,30 @@ func inTree(root, w Widget) bool {
 	return found
 }
 
+// Tab routes a Tab press in dir: a focused TabTrapper takes it first,
+// and when it declines the focus moves one Tab stop in dir.
+func (r *Router) Tab(dir FocusDirection) {
+	if tt, ok := r.focus.(TabTrapper); ok && tt.TrapTab(dir) {
+		return
+	}
+	r.focusStep(dir)
+}
+
 // FocusNext moves focus to the next focusable widget in paint order,
 // wrapping around; with no focus it takes the first.
-func (r *Router) FocusNext() { r.focusStep(1) }
+func (r *Router) FocusNext() { r.focusStep(FocusForward) }
 
 // FocusPrev moves focus to the previous focusable widget.
-func (r *Router) FocusPrev() { r.focusStep(-1) }
+func (r *Router) FocusPrev() { r.focusStep(FocusBackward) }
 
 // focusStep lands on the Tab stop after the focus in paint order, or
-// before it for a negative dir, wrapping around, counting from the
-// widget the focus stands for (tabAnchor). Disabled and hidden widgets
-// never join the order, so Tab cannot land on one; a focus that went
-// unfocusable since it was set moves to the next focusable first.
-func (r *Router) focusStep(dir int) {
+// before it backward, wrapping around, counting from the widget the
+// focus stands for (tabAnchor). Disabled and hidden widgets never join
+// the order, so Tab cannot land on one; a focus that went unfocusable
+// since it was set moves to the next focusable first.
+func (r *Router) focusStep(dir FocusDirection) {
 	r.dropUnfocusable()
-	next := tabStopsAround(r.focusScope(), tabAnchor(r.focus)).step(dir)
+	next := tabStopsAround(r.focusScope(), tabAnchor(r.focus)).step(int(dir))
 	if next == nil {
 		return
 	}

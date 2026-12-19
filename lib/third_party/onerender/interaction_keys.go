@@ -301,21 +301,15 @@ func (p *Page) tabStepFrom(from NodeID, back bool) {
 			next = cur + 1
 		}
 		if next < 0 || next >= len(order) {
-			if st.opts.WrapTabNavigation {
-				next = (next + len(order)) % len(order)
-			} else {
+			if !st.opts.WrapTabNavigation {
 				if p.host != nil {
 					p.exitToEmbedder(back)
 					return
 				}
 				p.leavePage()
-				if !back {
-					return
-				}
-				// Backwards, the browser's own controls hand focus straight back
-				// to the last stop (observed in headless browsers).
-				next = len(order) - 1
+				return
 			}
+			next = (next + len(order)) % len(order)
 		}
 		p.enterPage()
 		if p.focusStop(order[next], back) {

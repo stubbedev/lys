@@ -625,20 +625,11 @@ func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBin
 		// Menu key does (GTK's binding).
 		router.KeyAction(widget.KeyContextMenu, widget.Mods(mods))
 		handled = true
-	case !isCtrl && mods&(wlsession.ModAlt|wlsession.ModSuper) == 0 && sym == xkb.KeyTab:
-		// Tab trap: inside a widget that absorbs tabs (a multi-line
-		// text area) a plain Tab indents; ctrl+Tab and shift+Tab move
-		// focus. Alt and Super chords are accelerators, never traversal.
-		if mods&wlsession.ModShift != 0 {
-			router.FocusPrev()
-			break
-		}
-		if f := router.Focused(); f != nil {
-			if tt, ok := f.(widget.TabTrapper); ok && tt.TrapTab(false) {
-				break
-			}
-		}
-		router.FocusNext()
+	case !isCtrl && mods&(wlsession.ModAlt|wlsession.ModSuper) == 0 && widget.AccelKeysym(sym) == xkb.KeyTab:
+		// Tab and Shift+Tab (ISO_Left_Tab, as xkb gives it) traverse
+		// the focus, through a focused TabTrapper first. Alt and Super
+		// chords are accelerators, never traversal.
+		router.Tab(tabDirection(newAccel(sym, mods)))
 		handled = true
 	}
 	// Accelerators beat text routing: a ctrl+P binding must fire and
@@ -676,6 +667,15 @@ func routeKey(sess keyTranslator, router *widget.Router, key keyPress, to keyBin
 	if extra != nil {
 		extra(router, keycode, mods)
 	}
+}
+
+// tabDirection is the way a Tab press moves the focus: backward with
+// Shift held, forward otherwise.
+func tabDirection(tab Accel) widget.FocusDirection {
+	if tab.Mods&wlsession.ModShift != 0 {
+		return widget.FocusBackward
+	}
+	return widget.FocusForward
 }
 
 // runEdit runs the built-in edit cmd on the focused widget and reports

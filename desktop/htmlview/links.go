@@ -40,9 +40,20 @@ func (d *Document) Leave() (bool, error) {
 // reporting false when it runs past the last: the document then holds
 // no focus.
 func (d *Document) FocusNextLink() (bool, error) {
+	return d.tab(onerender.KeyInput{Key: tabKey})
+}
+
+// FocusPrevLink moves the keyboard focus to the document's previous
+// link, the last with none focused, reporting false when it runs past
+// the first: the document then holds no focus.
+func (d *Document) FocusPrevLink() (bool, error) {
+	return d.tab(onerender.KeyInput{Key: tabKey, Modifiers: onerender.ModShift})
+}
+
+func (d *Document) tab(key onerender.KeyInput) (bool, error) {
 	from := d.page.Focused()
 	_, err := d.restyle(from, onerender.NoNode, func() onerender.Change {
-		return max(d.page.KeyDown(onerender.KeyInput{Key: tabKey}), d.page.KeyUp(onerender.KeyInput{Key: tabKey}))
+		return max(d.page.KeyDown(key), d.page.KeyUp(key))
 	})
 	to := d.page.Focused()
 	if err == nil && to != onerender.NoNode {

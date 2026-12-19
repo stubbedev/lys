@@ -171,7 +171,7 @@ func TestTabTrap(t *testing.T) {
 	ta.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 100})
 
 	t.Run("a focused area traps plain tab as indentation", func(t *testing.T) {
-		if !ta.TrapTab(false) {
+		if !ta.TrapTab(FocusForward) {
 			t.Fatal("TrapTab reported false")
 		}
 		if got := ta.Text(); got != "\t" {
@@ -181,9 +181,18 @@ func TestTabTrap(t *testing.T) {
 
 	t.Run("indent setting inserts spaces", func(t *testing.T) {
 		ta.SetIndent(4)
-		ta.TrapTab(false)
+		ta.TrapTab(FocusForward)
 		if got := ta.Text(); got != "\t    " {
 			t.Errorf("text = %q, want tab plus four spaces", got)
+		}
+	})
+
+	t.Run("shift+tab declines the trap and inserts nothing", func(t *testing.T) {
+		if ta.TrapTab(FocusBackward) {
+			t.Error("TrapTab trapped shift+tab")
+		}
+		if got := ta.Text(); got != "\t    " {
+			t.Errorf("text = %q, want it untouched", got)
 		}
 	})
 }

@@ -430,7 +430,7 @@ func TestTextAreaReadOnly(t *testing.T) {
 	})
 
 	t.Run("tab declines the trap and moves focus instead", func(t *testing.T) {
-		if a.TrapTab(false) {
+		if a.TrapTab(FocusForward) {
 			t.Error("a read-only area trapped tab")
 		}
 		if got := a.Text(); strings.Contains(got, "\t") {

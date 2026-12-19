@@ -33,7 +33,7 @@ func TestLocationCompletes(t *testing.T) {
 		var handled bool
 		var text string
 		hs.do(func() {
-			handled = hs.c.ui.location.TrapTab(false)
+			handled = hs.c.ui.location.TrapTab(widget.FocusForward)
 			text = hs.c.ui.location.Text()
 		})
 		return handled, text

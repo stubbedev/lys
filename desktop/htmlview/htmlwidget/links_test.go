@@ -54,7 +54,7 @@ func TestTabStepsThroughTheLinksWithARingAndEnterOpensTheFocusedOne(t *testing.T
 	}
 	var rings []render.Rect
 	for range 2 {
-		if !v.TrapTab(false) {
+		if !v.TrapTab(widget.FocusForward) {
 			t.Fatal("Tab left the view with a link still to focus")
 		}
 		ring, _ := v.FocusRing()
@@ -70,7 +70,7 @@ func TestTabStepsThroughTheLinksWithARingAndEnterOpensTheFocusedOne(t *testing.T
 	if got := painted(v, 1, 1); got != unfocused {
 		t.Errorf("a focused link's corner reads %v, unfocused %v: the page drew a ring of its own", got, unfocused)
 	}
-	if v.TrapTab(false) {
+	if v.TrapTab(widget.FocusForward) {
 		t.Error("Tab past the last link kept the focus in the view")
 	}
 	if ring, _ := v.FocusRing(); ring != v.Bounds() {
@@ -79,5 +79,40 @@ func TestTabStepsThroughTheLinksWithARingAndEnterOpensTheFocusedOne(t *testing.T
 	v.KeyAction(widget.KeyEnter, 0)
 	if len(h.links) != 2 {
 		t.Errorf("Enter with no link focused opened %q", h.links[2:])
+	}
+}
+
+func TestShiftTabStepsBackThroughTheLinksAndLeavesFromTheFirst(t *testing.T) {
+	h := &host{}
+	v := newView(t, h, 1)
+	shown(t, v, linksDoc, 300)
+	for range 2 {
+		if !v.TrapTab(widget.FocusBackward) {
+			t.Fatal("Shift+Tab left the view with a link still to focus")
+		}
+		v.KeyAction(widget.KeyEnter, 0)
+	}
+	if want := []string{"https://example.com/two", "https://example.com/one"}; !slices.Equal(h.links, want) {
+		t.Errorf("Enter on each link Shift+Tab focused opened %q, want %q", h.links, want)
+	}
+	if v.TrapTab(widget.FocusBackward) {
+		t.Error("Shift+Tab past the first link kept the focus in the view")
+	}
+	if ring, _ := v.FocusRing(); ring != v.Bounds() {
+		t.Errorf("past the first link the ring goes around %v, want the view", ring)
+	}
+}
+
+func TestTabAndShiftTabTurnBackAtTheLinkTheFocusIsOn(t *testing.T) {
+	h := &host{}
+	v := newView(t, h, 1)
+	shown(t, v, linksDoc, 300)
+	for _, dir := range []widget.FocusDirection{widget.FocusForward, widget.FocusForward, widget.FocusBackward} {
+		if !v.TrapTab(dir) {
+			t.Fatalf("Tab in %d left the view with a link still to focus", dir)
+		}
+	}
+	if ring, _ := v.FocusRing(); ring != (render.Rect{W: 300, H: 40}) {
+		t.Errorf("Shift+Tab from the second link put the ring around %v, want the first link's box", ring)
 	}
 }
