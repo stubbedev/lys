@@ -45,6 +45,10 @@ func (r *renderer) drawRun(i int, it *onerender.Item) {
 	if rd.Face == nil || rd.Face.Face == nil || !(rd.Size > 0) {
 		return
 	}
+	if tf, ok := r.lysTypeface(rd); ok {
+		r.drawLysRun(i, it, rd, tf)
+		return
+	}
 	ids, xs, ys, cls := r.l.GlyphsOf(i)
 	if len(ids) == 0 {
 		return

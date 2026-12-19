@@ -31,7 +31,7 @@ func newMessageView(font render.Font, scale func() float64, openURI func(string)
 	if openURI == nil {
 		openURI = func(href string) { log.Printf("preview: a message's link %q leads nowhere here", href) }
 	}
-	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Log: log.Default()})}
+	m := &messageView{doc: htmlwidget.New(htmlwidget.Config{Scale: scale, OnLink: openURI, Log: log.Default(), Font: font})}
 	m.page = widget.NewScroll(m.doc)
 	m.page.VerticalOnly, m.page.FillY = true, true
 	m.page.AddClass("preview-message-page")

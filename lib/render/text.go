@@ -183,10 +183,10 @@ func (t *Typeface) Tabular() *Typeface {
 	return t.tabular
 }
 
-// syntheticSlant is a synthetic oblique's shear, tan(14°): CSS's
+// SyntheticSlant is a synthetic oblique's shear, tan(14°): CSS's
 // default oblique angle, what a browser slants an italic request to
 // when the family has no italic face.
-const syntheticSlant float64 = 0x1.fe9fae1181f54p-03
+const SyntheticSlant float64 = 0x1.fe9fae1181f54p-03
 
 // Oblique returns the face slanted as a synthetic italic, for a family
 // that has no italic face of its own: the same glyphs and advances, the
@@ -196,7 +196,7 @@ func (t *Typeface) Oblique() *Typeface {
 		return t
 	}
 	if t.oblique == nil {
-		t.oblique = t.twin(func(c *Typeface) { c.slant = syntheticSlant })
+		t.oblique = t.twin(func(c *Typeface) { c.slant = SyntheticSlant })
 	}
 	return t.oblique
 }

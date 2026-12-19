@@ -39,10 +39,12 @@ type Look struct {
 // a mail reader wraps them, which they do not: a code block's lines and
 // a table cell's long words (a URL, a hash) would otherwise widen the
 // whole message past the view, so it only zooms out for a layout whose
-// own widths are fixed.
+// own widths are fixed; and no focus outline of the page's own, since
+// the view rings a focused link as lys rings a focused widget.
 var baseStyle = `html{font-family:sans-serif;overflow-wrap:anywhere}body{margin:` + strconv.Itoa(bodyMarginPx) + `px;overflow-wrap:anywhere}` +
 	`pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}` +
-	`td,th,code{overflow-wrap:anywhere!important}`
+	`td,th,code{overflow-wrap:anywhere!important}` +
+	`:focus-visible{outline:none}`
 
 // bodyMarginPx is the margin a message is inset by, in CSS px.
 const bodyMarginPx = 16

@@ -69,7 +69,7 @@ func overRow(dst, src []byte, scale uint8) int {
 		if scale != 255 {
 			s = s.Scale(scale)
 		}
-		putPixel(dst, o, s.overClamped(pixelAt(dst, o)))
+		putPixel(dst, o, s.Over(pixelAt(dst, o)))
 	}
 	return n
 }
@@ -128,7 +128,7 @@ func crossFadeOverRow(dst, a, b []byte, w uint64, scale uint8) int {
 		case s.A() == 255:
 			putPixel(dst, o, s)
 		default:
-			putPixel(dst, o, s.overClamped(pixelAt(dst, o)))
+			putPixel(dst, o, s.Over(pixelAt(dst, o)))
 		}
 		n++
 	}
@@ -148,7 +148,7 @@ func crossFadeOverRowScaled(dst, a, b []byte, w uint64, scale uint8) int {
 			continue
 		}
 		n++
-		putPixel(dst, o, s.Scale(scale).overClamped(pixelAt(dst, o)))
+		putPixel(dst, o, s.Scale(scale).Over(pixelAt(dst, o)))
 	}
 	return n
 }

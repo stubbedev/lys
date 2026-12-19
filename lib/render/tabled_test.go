@@ -12,7 +12,7 @@ func TestTheTabledConstantsAreWhatTheirFormulasCompute(t *testing.T) {
 		"invTurn32":      {float64(invTurn32), float64(Reciprocal(turn32))},
 		"Inv255":         {float64(Inv255), float64(Reciprocal(float32(255)))},
 		"inv360":         {float64(inv360), float64(Reciprocal(float32(360)))},
-		"syntheticSlant": {syntheticSlant, gomath.Tan(14 * math.Pi / 180)},
+		"SyntheticSlant": {SyntheticSlant, gomath.Tan(14 * math.Pi / 180)},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s is %x, want %x", name, c.got, c.want)

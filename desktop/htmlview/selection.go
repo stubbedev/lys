@@ -1,14 +1,12 @@
 package htmlview
 
 import (
-	"context"
 	"image"
-	"image/color"
-	"math"
 	"slices"
 	"unicode"
 	"unicode/utf16"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/third_party/onerender"
 )
@@ -18,11 +16,6 @@ const (
 	paragraphClicks = 3
 )
 
-// selectionPart is the item id part onerender paints the highlight of
-// selected text under, in a fill of its own it lets no caller choose;
-// a document fills those items with its selection fill instead.
-const selectionPart = 360
-
 // lineEndInset is how far inside the page's right edge a point beside
 // the end of a line lies: the page finds no caret at its edge.
 const lineEndInset = 1
@@ -31,6 +24,8 @@ const lineEndInset = 1
 // it moves the caret of a text area.
 type Motion int
 
+// The motions: by a grapheme cluster, a word or a line either way, to
+// either end of the line or of the document.
 const (
 	ClusterBack Motion = iota
 	ClusterForward
@@ -44,32 +39,31 @@ const (
 	DocumentEnd
 )
 
-// selecting is a document's selection state beyond the page's own: the
-// fill it paints in, the text nodes the keys step through, and the x a
-// run of line steps keeps to.
+// selecting is a document's selection state beyond the page's own: how
+// it is painted, the text nodes the keys step through, and the x a run
+// of line steps keeps to.
 type selecting struct {
-	fill  onerender.Color
+	paint onerender.SelectionPaint
 	texts []onerender.NodeID
 	goal  float64
 	goes  bool
 }
 
-// SetSelectionFill makes fill the highlight under selected text.
-func (d *Document) SetSelectionFill(fill color.NRGBA) error {
-	c := onerender.Color{R: float32(fill.R) / 255, G: float32(fill.G) / 255, B: float32(fill.B) / 255, A: float32(fill.A) / 255}
-	if c == d.sel.fill {
+// SetSelectionColors paints selected text as a text widget's
+// selection is painted: fill under it, and ink its glyphs, a zero ink
+// leaving them their own colour.
+func (d *Document) SetSelectionColors(fill, ink render.Color) error {
+	p := onerender.SelectionPaint{Fill: colorOf(fill), Ink: colorOf(ink)}
+	if p == d.sel.paint {
 		return nil
 	}
-	d.sel.fill = c
+	d.sel.paint = p
 	return d.redraw(d.selectionBand())
 }
 
-func (d *Document) fillSelection() {
-	for i := range d.list.Len() {
-		if it := d.list.Item(i); it.Kind == onerender.ItemFillRect && it.ID.Part() == selectionPart {
-			it.Paint = onerender.SolidPaint(d.sel.fill)
-		}
-	}
+func colorOf(c render.Color) onerender.Color {
+	s := c.Straight()
+	return onerender.Color{R: float32(s[0]) / 255, G: float32(s[1]) / 255, B: float32(s[2]) / 255, A: float32(s[3]) / 255}
 }
 
 // Press is a primary press at the document point (x, y), the clicks-th
@@ -116,7 +110,7 @@ func (d *Document) input(apply func() onerender.Change) error {
 	before := d.selectionBand()
 	change := apply()
 	if change >= onerender.ChangeRelayout {
-		return d.layout(context.Background())
+		return d.relayOut()
 	}
 	after := d.selectionBand()
 	if change < onerender.ChangeRepaint && after == before {
@@ -192,7 +186,7 @@ func (d *Document) moved(at onerender.TextPosition, m Motion) (onerender.TextPos
 	if !ok {
 		return at, false
 	}
-	mid := caret.Y + caret.H/2
+	mid := caret.Y + float64(caret.H/2)
 	switch m {
 	case LineStart:
 		return d.caretAt(0, mid)
@@ -385,10 +379,8 @@ func (d *Document) Focus() (x, y, h float64, ok bool) {
 // highlight covers.
 func (d *Document) selectionBand() image.Rectangle {
 	var band image.Rectangle
-	_, at := d.page.ScrollOffset(d.page.Tree().Root())
 	for _, r := range d.page.SelectionRects() {
-		top := (r.Y + at) * d.laid.DPR
-		band = band.Union(image.Rect(0, int(math.Floor(top)), d.laid.deviceWidth(), int(math.Ceil(top+r.H*d.laid.DPR))))
+		band = band.Union(d.rows(r))
 	}
 	return band
 }
@@ -401,12 +393,12 @@ func (d *Document) redraw(band image.Rectangle) error {
 	}
 	first, last := tileSpan(band.Min.Y, band.Max.Y)
 	for k := first; k <= last; k++ {
-		img, ok := d.tiles[k]
+		t, ok := d.tiles[k]
 		if !ok {
 			continue
 		}
-		region := band.Sub(image.Pt(0, k*tileRows)).Intersect(img.Rect)
-		if err := d.draw(k, img, region); err != nil {
+		region := band.Sub(image.Pt(0, k*tileRows)).Intersect(t.pix.Rect)
+		if err := d.draw(k, t, region); err != nil {
 			return err
 		}
 	}

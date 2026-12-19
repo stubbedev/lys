@@ -1,9 +1,11 @@
 package onerender
 
 import (
+	"context"
 	"strconv"
 	"strings"
 
+	"recursiveai.org/go/onefont"
 	"recursiveai.org/go/onehtml"
 	"recursiveai.org/go/onehtml/css"
 )
@@ -312,14 +314,18 @@ func (d *docFace) load(s *fontSet) *FontFace {
 				}
 				continue
 			}
-			f, err := LoadFont(data, s.lim)
+			file, err := loadSfnt(context.Background(), data, s.lim)
+			var f *onefont.Face
+			if err == nil {
+				f, err = parseSfntFace(file.data, file.index)
+			}
 			if err != nil {
 				if s.diag != nil {
 					s.diag(DiagUnsupported, "font "+strconv.Quote(shortURL(src.url))+" not loaded: "+err.Error())
 				}
 				continue
 			}
-			face = newFontFace(f, FaceOptions{})
+			face = newFontFace(f, file, FaceOptions{})
 		}
 		if face == nil {
 			continue

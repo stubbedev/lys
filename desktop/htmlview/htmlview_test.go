@@ -159,9 +159,9 @@ func TestTheLastTileOfADocumentShowsItsEnd(t *testing.T) {
 func TestDrawingRowsDrawsTheTilesTheyLieInAtTheirTopsAndDropLetsThemGo(t *testing.T) {
 	d := prepare(t, `<body style="margin:0"><div style="height:3000px;background:#f00"></div>`, nil, Viewport{Width: 50, DPR: 1})
 	var tops []int
-	if err := d.Draw(tileRows-10, tileRows+10, func(tile *image.RGBA, top int) {
+	if err := d.Draw(tileRows-10, tileRows+10, func(tile image.Image, top int) {
 		tops = append(tops, top)
-		if got := tile.RGBAAt(5, 5); got != red {
+		if got := color.RGBAModel.Convert(tile.At(5, 5)); got != red {
 			t.Errorf("the tile at row %d reads %v, want red", top, got)
 		}
 	}); err != nil {

@@ -131,7 +131,7 @@ func (c *Canvas) roundedCorner(round RoundedClip, q Rect, draw func()) {
 			if cov != 255 {
 				src = src.Scale(cov)
 			}
-			c.set(x, y, src.overClamped(c.get(x, y)))
+			c.set(x, y, src.Over(c.get(x, y)))
 		}
 	}
 }

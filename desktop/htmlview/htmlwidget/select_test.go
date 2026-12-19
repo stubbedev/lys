@@ -182,6 +182,46 @@ func TestTheSelectionPaintsInTheSharedSelectionStyle(t *testing.T) {
 	}
 }
 
+func TestSelectedTextTakesTheInkTheSelectionStyleNames(t *testing.T) {
+	red := color.RGBA{R: 0xff, A: 0xff}
+	reds := func(v *View) int {
+		buf := make([]byte, render.Stride(400)*40)
+		v.Paint(render.New(buf, render.Stride(400), 400, 40))
+		n := 0
+		for y := range 20 {
+			for x := wordX; x < 300; x++ {
+				i := y*render.Stride(400) + x*4
+				if (color.RGBA{R: buf[i+2], G: buf[i+1], B: buf[i], A: buf[i+3]}) == red {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	t.Cleanup(func() { widget.LoadStylesheet("") })
+	for _, c := range []struct {
+		name, sheet string
+		selects     bool
+		inked       bool
+	}{
+		{"selected, in the style's ink", `.html-view selection { color: #ff0000; }`, true, true},
+		{"unselected, in its own colour", `.html-view selection { color: #ff0000; }`, false, false},
+		{"selected without an ink, in its own colour", `.html-view selection { background-color: #00ff00; }`, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			widget.LoadStylesheet(c.sheet)
+			v := newView(t, &host{}, 1)
+			shown(t, v, wordsDoc, 400)
+			if c.selects {
+				routed(v).clicks(widget.Point{X: wordX, Y: firstLine}, 3)
+			}
+			if got := reds(v); (got > 0) != c.inked {
+				t.Errorf("%d glyph pixels read the style's red ink", got)
+			}
+		})
+	}
+}
+
 // commonest is the colour most of row y's pixels from x0 to x1 read,
 // in a BGRA buffer w pixels wide: the ground under a line's glyphs.
 func commonest(buf []byte, w, y, x0, x1 int) color.RGBA {

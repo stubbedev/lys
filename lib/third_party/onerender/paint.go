@@ -23,6 +23,14 @@ type PaintOptions struct {
 	// Tags makes the list carry semantic tag scopes (roles from the HTML
 	// element names). They never change what is drawn.
 	Tags bool
+	// Selection is how the document selection is painted.
+	Selection SelectionPaint
+}
+
+// SelectionPaint is how selected text is painted: Fill under its glyphs,
+// and Ink the glyphs themselves, a zero Ink leaving them their own colour.
+type SelectionPaint struct {
+	Fill, Ink Color
 }
 
 // Item id parts: what an owner paints.
@@ -46,6 +54,7 @@ const (
 	partEffect     = 290
 	partTag        = 300
 	partSelection  = 360
+	partSelectInk  = 361
 	partMask       = 310
 	partMarker     = 320
 	partColumnRule = 330
@@ -138,6 +147,7 @@ type painter struct {
 	l              *DisplayList
 	dpr            float64
 	tags           bool
+	sel            SelectionPaint
 	seen           []bool
 	seq            []uint16
 	order          int
@@ -274,7 +284,7 @@ func (p *Page) PaintContext(ctx context.Context, l *DisplayList, opts PaintOptio
 	if p.ppool == nil {
 		p.ppool = &paintPool{}
 	}
-	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, pool: p.ppool, ctx: ctx}
+	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, sel: opts.Selection, pool: p.ppool, ctx: ctx}
 	if q.dpr <= 0 {
 		q.dpr = 1
 	}
@@ -326,7 +336,7 @@ type paintMark struct {
 	scroll  uint64
 	fonts   int
 	stamp   uint64
-	tags    bool
+	opts    PaintOptions
 	dpr     float64
 	vw, vh  float64
 	ctl     uint64 // the signature of control and interaction state
@@ -344,7 +354,7 @@ func (p *Page) paintMarkFor(l *DisplayList, opts PaintOptions) (paintMark, bool)
 	if p.fonts != nil && p.fonts.host != nil {
 		gen = p.fonts.host.gen
 	}
-	return paintMark{p.layouts, p.scrollGen, gen, l.stamp, opts.Tags, p.opts.DevicePixelRatio, p.opts.Width, p.opts.Height, p.controlSig(), len(p.imgs.list)}, true
+	return paintMark{p.layouts, p.scrollGen, gen, l.stamp, opts, p.opts.DevicePixelRatio, p.opts.Width, p.opts.Height, p.controlSig(), len(p.imgs.list)}, true
 }
 
 // uid makes an item id for an owner and part, bumping the sub-index when the

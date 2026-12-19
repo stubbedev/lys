@@ -60,9 +60,12 @@ type FontFace struct {
 	// for a font without them. Variants of a face share it.
 	color *colorTables
 
-	// src is the font file the face was read from, kept for drawing the text
-	// of inline SVG, whose renderer reads font files.
-	src []byte
+	// file is the font file the face was read from, kept for drawing the
+	// text of inline SVG, whose renderer reads font files, and for lys's
+	// typeface of the face.
+	file sfntFile
+	// lys is the lib/render typeface the face's glyphs are drawn with.
+	lys *lysFace
 
 	key    uint64 // FaceKey, computed on first use
 	keySet bool
@@ -78,6 +81,8 @@ type FontFace struct {
 	varAxes    []onefont.Axis
 	vm         *vertMetrics
 	insts      map[string]onefont.Font
+	instVars   []onefont.Variation
+	instKey    []byte
 	over       metricOverrides
 	// features are the default feature settings of an @font-face rule (its
 	// font-feature-settings descriptor); the style's own settings win.
@@ -211,8 +216,7 @@ func (f *Fonts) add(ctx context.Context, data []byte, o FaceOptions, fallback, o
 			}
 			continue
 		}
-		ff := newFontFace(face, o)
-		ff.src = sfnt
+		ff := newFontFace(face, sfntFile{data: sfnt, index: i}, o)
 		ff.fallback, ff.optional = fallback, optional
 		f.insert(ff)
 		added++
@@ -240,10 +244,11 @@ func (f *Fonts) insert(ff *FontFace) {
 	f.gen++
 }
 
-// newFontFace fills a FontFace from the font and the options.
-func newFontFace(face *onefont.Face, o FaceOptions) *FontFace {
+// newFontFace fills a FontFace from the font, the file it was read from and
+// the options.
+func newFontFace(face *onefont.Face, file sfntFile, o FaceOptions) *FontFace {
 	m := face.Metrics()
-	ff := &FontFace{Face: face, upem: float64(m.UnitsPerEm), m: m, over: noOverrides, vm: newVertMetrics(face), color: parseColorTables(face)}
+	ff := &FontFace{Face: face, file: file, lys: newLysFace(), upem: float64(m.UnitsPerEm), m: m, over: noOverrides, vm: newVertMetrics(face), color: parseColorTables(face)}
 	name := o.Family
 	if name == "" {
 		name = face.Family()
@@ -428,11 +433,11 @@ func (f *Fonts) sourceFiles() [][]byte {
 	seen := map[*byte]bool{}
 	add := func(list []*FontFace) {
 		for _, ff := range list {
-			if len(ff.src) == 0 || len(out) >= maxSVGFontFiles || seen[&ff.src[0]] {
+			if len(ff.file.data) == 0 || len(out) >= maxSVGFontFiles || seen[&ff.file.data[0]] {
 				continue
 			}
-			seen[&ff.src[0]] = true
-			out = append(out, ff.src)
+			seen[&ff.file.data[0]] = true
+			out = append(out, ff.file.data)
 		}
 	}
 	add(f.faces)

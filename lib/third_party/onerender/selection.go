@@ -48,8 +48,24 @@ func (p *Page) userSelectOf(id NodeID) UserSelect {
 // selectableItems lists, in document order, the text nodes that show text and
 // may be selected, and the line breaks between them. The subtrees of hidden
 // elements, form controls and the page's own parts are skipped, and so are
-// text nodes under user-select: none.
+// text nodes under user-select: none. The lists stand until the next layout.
 func (p *Page) selectableItems() ([]selItem, map[NodeID]int) {
+	if c := p.selectable; c != nil && c.layouts == p.layouts && !p.layoutPending() {
+		return c.items, c.order
+	}
+	items, order := p.listSelectable()
+	p.selectable = &selectableList{layouts: p.layouts, items: items, order: order}
+	return items, order
+}
+
+// selectableList is what selectableItems listed after a layout.
+type selectableList struct {
+	layouts int
+	items   []selItem
+	order   map[NodeID]int
+}
+
+func (p *Page) listSelectable() ([]selItem, map[NodeID]int) {
 	t := p.tree
 	var items []selItem
 	order := map[NodeID]int{}

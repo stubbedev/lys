@@ -28,6 +28,10 @@ const encoding = "utf-8"
 // keptTiles is how many tiles a document keeps beyond those in view.
 const keptTiles = 1
 
+// spareTiles is how many tiles let go of a document keeps to draw again
+// into: as many as it shows and keeps at once.
+const spareTiles = 2*keptTiles + 2
+
 // Source is an HTML document in UTF-8 that is safe to lay out, already
 // sanitised, with the resources it names by URL (cid: pictures) and the
 // desktop's look it takes where it says nothing of its own.
@@ -82,9 +86,12 @@ type Document struct {
 	laid   Viewport
 	height float64
 	list   onerender.DisplayList
-	tiles  map[int]*image.NRGBA
+	tiles  map[int]*tile
+	spare  []*tile
+	shift  *image.NRGBA
 	top    float64
 	sel    selecting
+	hover  onerender.NodeID
 }
 
 // Prepare parses src and lays it out at the viewport, reading its
@@ -106,7 +113,7 @@ func Prepare(ctx context.Context, src Source, fonts *Fonts, at Viewport) (*Docum
 		doc: doc, sheet: look.sheet,
 		options: onerender.Options{Fonts: set, Resources: resolver(src.Resources), DarkScheme: src.Look.Dark},
 	}
-	d := &Document{source: source, paper: look.paper, at: at, tiles: map[int]*image.NRGBA{}}
+	d := &Document{source: source, paper: look.paper, at: at, tiles: map[int]*tile{}, hover: onerender.NoNode}
 	if err := d.layout(ctx); err != nil {
 		return nil, err
 	}
@@ -129,7 +136,23 @@ func (d *Document) layout(ctx context.Context) error {
 			return err
 		}
 	}
-	d.Drop()
+	return d.restart()
+}
+
+// relayOut lays the page out again where an input restyled it, keeping
+// its interaction state, and measures it.
+func (d *Document) relayOut() error {
+	if err := d.page.LayoutContext(context.Background()); err != nil {
+		return fmt.Errorf("htmlview: laying the document out again: %w", err)
+	}
+	return d.restart()
+}
+
+func (d *Document) restart() error {
+	for k, t := range d.tiles {
+		d.letGo(t)
+		delete(d.tiles, k)
+	}
 	d.sel.texts = nil
 	return d.measure()
 }
@@ -279,8 +302,12 @@ func (d *Document) Fit(at Viewport) error {
 	return d.layout(context.Background())
 }
 
-// Drop lets go of every tile drawn of the document.
-func (d *Document) Drop() { clear(d.tiles) }
+// Drop lets go of every tile drawn of the document, and of the memory
+// it drew them in.
+func (d *Document) Drop() {
+	clear(d.tiles)
+	d.spare, d.shift = nil, nil
+}
 
 // Tiles is how many tiles of the document are held drawn.
 func (d *Document) Tiles() int { return len(d.tiles) }
@@ -308,49 +335,63 @@ func (d *Document) look(k int) (asked, at float64) {
 // document, on its paper, as premultiplied pixels (they are opaque, so
 // straight and premultiplied agree).
 func (d *Document) Tile(k int) (*image.RGBA, error) {
-	img, ok := d.tiles[k]
-	if !ok {
-		img = image.NewNRGBA(image.Rect(0, 0, d.laid.deviceWidth(), tileRows))
-		if err := d.draw(k, img, img.Rect); err != nil {
-			return nil, err
-		}
-		d.tiles[k] = img
+	t, err := d.tile(k)
+	if err != nil {
+		return nil, err
 	}
-	return &image.RGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}, nil
+	return t.shown.RGBA, nil
+}
+
+func (d *Document) tile(k int) (*tile, error) {
+	if t, ok := d.tiles[k]; ok {
+		return t, nil
+	}
+	t := d.fresh()
+	if err := d.draw(k, t, t.pix.Rect); err != nil {
+		d.letGo(t)
+		return nil, err
+	}
+	d.tiles[k] = t
+	return t, nil
 }
 
 // Draw draws device rows [from, to) of the document tile by tile
-// through draw, which is given each tile and the device row its top
-// lies at, and lets go of the tiles far from those rows. A tile that
-// does not draw is left out, its error joined to those returned.
-func (d *Document) Draw(from, to int, draw func(tile *image.RGBA, top int)) error {
+// through draw, which is given each tile, a render.VersionedImage whose
+// version moves as it is drawn again, and the device row its top lies
+// at, and lets go of the tiles far from those rows. A tile that does
+// not draw is left out, its error joined to those returned.
+func (d *Document) Draw(from, to int, draw func(tile image.Image, top int)) error {
 	first, last := tileSpan(from, to)
 	var errs []error
 	for k := first; k <= last; k++ {
-		img, err := d.Tile(k)
+		t, err := d.tile(k)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		draw(img, k*tileRows)
+		draw(t.boxed, k*tileRows)
 	}
 	d.keep(first, last)
 	return errors.Join(errs...)
 }
 
-// draw paints the region of tile k's image from the page scrolled to it.
-func (d *Document) draw(k int, img *image.NRGBA, region image.Rectangle) error {
+// draw paints the region of tile k from the page scrolled to it.
+func (d *Document) draw(k int, t *tile, region image.Rectangle) error {
+	img := t.pix
+	defer t.drawn(region)
 	asked, at := d.look(k)
-	if err := d.page.Paint(&d.list, onerender.PaintOptions{}); err != nil {
+	if err := d.page.Paint(&d.list, onerender.PaintOptions{Selection: d.sel.paint}); err != nil {
 		return fmt.Errorf("htmlview: painting tile %d: %w", k, err)
 	}
-	d.fillSelection()
 	opts := raster.Options{DevicePixelRatio: d.laid.DPR, Background: d.paper.nrgba(), Images: d.page}
 	shift := int(math.Round((asked - at) * d.laid.DPR))
 	if shift == 0 {
 		return wrap(k, raster.DrawRegion(img, region, &d.list, opts))
 	}
-	full := image.NewNRGBA(image.Rect(0, 0, img.Rect.Dx(), tileRows))
+	if d.shift == nil || d.shift.Rect != img.Rect {
+		d.shift = image.NewNRGBA(img.Rect)
+	}
+	full := d.shift
 	if err := raster.Draw(full, &d.list, opts); err != nil {
 		return wrap(k, err)
 	}
@@ -377,10 +418,11 @@ func fill(img *image.NRGBA, r image.Rectangle, c color.NRGBA) {
 	}
 }
 
-// keep drops the tiles further than keptTiles from [first, last].
+// keep lets go of the tiles further than keptTiles from [first, last].
 func (d *Document) keep(first, last int) {
-	for k := range d.tiles {
+	for k, t := range d.tiles {
 		if k < first-keptTiles || k > last+keptTiles {
+			d.letGo(t)
 			delete(d.tiles, k)
 		}
 	}
@@ -433,8 +475,13 @@ func (d *Document) Link(x, y float64) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	return d.linkOf(hit.Element)
+}
+
+// linkOf is the address of the link id lies in.
+func (d *Document) linkOf(id onerender.NodeID) (string, bool) {
 	tree := d.page.Tree()
-	for id := hit.Element; id != onerender.NoNode; id = tree.Parent(id) {
+	for ; id != onerender.NoNode; id = tree.Parent(id) {
 		if tree.Tag(id) != "a" {
 			continue
 		}

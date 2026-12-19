@@ -38,3 +38,32 @@ Every file: `Sin`, `Cos`, `Sincos`, `Tan`, `Atan`, `Atan2`, `Asin`,
 `Acos`, `Exp`, `Exp2`, `Log`, `Log2`, `Log10`, `Pow`, `Cbrt`, `Hypot`,
 `Erf` and `Erfc` are called from `third_party/gomath`, not `math`, as
 `lib/.golangci.yml`'s forbidigo requires of every fork.
+
+### Glyphs drawn by lib/render
+
+`fonts_lys.go`, `fonts.go`, `fontface.go`, `fontload.go`, `fontsys.go`,
+`fontpalette.go`, `raster/lysglyphs.go`, `raster/text.go`: a face keeps
+the font file it was read from and its index there, and
+`FontFace.Typeface` is lib/render's typeface of that face at the face's
+variation instance. The rasterizer draws a glyph run through it, as an
+entry or a label draws its text: autofit hinting, quarter pixel pens,
+baselines on whole device rows, the same glyph and colour glyph caches,
+the same source-over arithmetic. Synthesised bold widens each glyph's
+coverage by the growth `embolden` gives its outline; an italic
+synthesised at CSS's 14 degrees is lib/render's `Oblique`. A blurred
+shadow, a transform beyond a uniform scale and a move, another slant and
+a palette of font-palette are still filled from the outlines.
+
+### Selection painted as the host says
+
+`paint.go`, `paged_paint.go`, `paint_text.go`: `PaintOptions.Selection`
+is the fill under selected text, replacing Chrome's fixed `#3390ff`, and
+an ink the selected glyphs are drawn again in, clipped to the selection,
+as a lys text widget inks them.
+
+### Fewer allocations
+
+`fontmatch.go`: a variable face's instance is looked up by a key built
+in a buffer the face keeps, not a new string per run per paint.
+`selection.go`: the selectable text nodes are listed once per layout,
+not on every selection query.

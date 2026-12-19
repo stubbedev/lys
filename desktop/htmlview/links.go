@@ -1,0 +1,123 @@
+package htmlview
+
+import (
+	"image"
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/onerender"
+)
+
+// Box is a rectangle of a document in CSS px.
+type Box struct{ X, Y, W, H float64 }
+
+// Hover moves the pointer over the document point (x, y), restyling
+// what the document's :hover rules name, and reports whether that
+// changed what the document shows.
+func (d *Document) Hover(x, y float64) (bool, error) {
+	vx, vy := d.atPoint(x, y)
+	to := onerender.NoNode
+	if hit, ok := d.page.HitTest(vx, vy); ok {
+		to = hit.Element
+	}
+	from := d.hover
+	d.hover = to
+	return d.restyle(from, to, func() onerender.Change {
+		return d.page.Pointer(onerender.PointerInput{Action: onerender.PointerMove, X: vx, Y: vy})
+	})
+}
+
+// Leave takes the pointer off the document, reporting whether that
+// changed what it shows.
+func (d *Document) Leave() (bool, error) {
+	from := d.hover
+	d.hover = onerender.NoNode
+	return d.restyle(from, onerender.NoNode, func() onerender.Change {
+		return d.page.Pointer(onerender.PointerInput{Action: onerender.PointerLeave})
+	})
+}
+
+// FocusNextLink moves the keyboard focus to the document's next link,
+// reporting false when it runs past the last: the document then holds
+// no focus.
+func (d *Document) FocusNextLink() (bool, error) {
+	from := d.page.Focused()
+	_, err := d.restyle(from, onerender.NoNode, func() onerender.Change {
+		return max(d.page.KeyDown(onerender.KeyInput{Key: tabKey}), d.page.KeyUp(onerender.KeyInput{Key: tabKey}))
+	})
+	to := d.page.Focused()
+	if err == nil && to != onerender.NoNode {
+		err = d.redraw(d.band(to))
+	}
+	return to != onerender.NoNode, err
+}
+
+const tabKey = "Tab"
+
+// FocusedLink is the address of the link the keyboard focus is on and
+// its box in the document.
+func (d *Document) FocusedLink() (string, Box, bool) {
+	id := d.page.Focused()
+	if id == onerender.NoNode {
+		return "", Box{}, false
+	}
+	href, ok := d.linkOf(id)
+	if !ok {
+		return "", Box{}, false
+	}
+	r, ok := d.page.BoundingClientRect(id)
+	if !ok {
+		return "", Box{}, false
+	}
+	_, top := d.page.ScrollOffset(d.page.Tree().Root())
+	z := d.zoom()
+	return href, Box{X: r.X * z, Y: (r.Y + top) * z, W: r.W * z, H: r.H * z}, true
+}
+
+func (d *Document) restyle(from, to onerender.NodeID, apply func() onerender.Change) (bool, error) {
+	change := apply()
+	switch {
+	case change >= onerender.ChangeRelayout:
+		return true, d.relayOut()
+	case change < onerender.ChangePatch:
+		return false, nil
+	}
+	return true, d.redraw(d.pathBand(from, to))
+}
+
+func (d *Document) pathBand(a, b onerender.NodeID) image.Rectangle {
+	tree := d.page.Tree()
+	above := map[onerender.NodeID]bool{}
+	for n := b; n != onerender.NoNode; n = tree.Parent(n) {
+		above[n] = true
+	}
+	var band image.Rectangle
+	shared := onerender.NoNode
+	for n := a; n != onerender.NoNode; n = tree.Parent(n) {
+		if above[n] {
+			shared = n
+			break
+		}
+		band = band.Union(d.band(n))
+	}
+	for n := b; n != shared; n = tree.Parent(n) {
+		band = band.Union(d.band(n))
+	}
+	return band
+}
+
+func (d *Document) band(id onerender.NodeID) image.Rectangle {
+	r, ok := d.page.BoundingClientRect(id)
+	if !ok {
+		return image.Rectangle{}
+	}
+	return d.rows(r)
+}
+
+func (d *Document) rows(r onerender.Rect) image.Rectangle {
+	if !(r.H > 0) {
+		return image.Rectangle{}
+	}
+	_, at := d.page.ScrollOffset(d.page.Tree().Root())
+	top := float64((r.Y + at) * d.laid.DPR)
+	return image.Rect(0, int(math.Floor(top)), d.laid.deviceWidth(), int(math.Ceil(top+float64(r.H*d.laid.DPR))))
+}

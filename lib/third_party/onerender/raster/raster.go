@@ -4,8 +4,12 @@
 // without any layout, style or font knowledge of its own: shapes, gradients,
 // borders, shadows, glyph runs, images, SVG, clips, transforms, opacity and
 // blend groups, filters, masks and backdrop filters all come from the items.
-// Path filling, gradients and compositing go through oneimage; glyph outlines
-// come from the faces the list refers to.
+// Path filling, gradients and compositing go through oneimage. Glyphs are
+// drawn as lys draws the text of its widgets, through lib/render's typeface of
+// the face the list refers to: hinted, on quarter pixel pens, from its glyph
+// cache; a run lys has no drawing for (a blurred shadow, a transform beyond a
+// scale and a move, a slant other than an italic's, a palette of
+// font-palette) is filled from the face's outlines.
 //
 // # Coordinates and pixels
 //
@@ -32,8 +36,9 @@
 // # Concurrency
 //
 // Render, Draw and DrawRegion never change the list. Calls may run at the
-// same time on different surfaces from one list that nothing is writing, and
-// give the bytes a serial call gives. The list must not be changed or
+// same time on different surfaces from lists whose glyph runs share no font
+// set, and give the bytes a serial call gives: a lib/render typeface is not
+// safe for concurrent use. The list must not be changed or
 // cleared during a call, and a surface must not be shared between calls. The
 // [Options.Images] source must be safe for concurrent use for that to hold:
 // a [*onerender.Page] is not, because it decodes an image on first use, so a

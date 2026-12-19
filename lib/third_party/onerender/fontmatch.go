@@ -1,6 +1,7 @@
 package onerender
 
 import (
+	"encoding/binary"
 	"math"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"recursiveai.org/go/onefont"
 	"recursiveai.org/go/onehtml/css"
 
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -543,7 +545,8 @@ func (s *fontSet) build(st *Style) (*fontChain, bool) {
 // instance returns the face at the design the style asks for, and whether the
 // design depends on the font size (an opsz axis).
 func (ff *FontFace) instance(st *Style) (onefont.Font, bool) {
-	var vars []onefont.Variation
+	vars := ff.instVars[:0]
+	defer func() { ff.instVars = vars[:0] }()
 	sized := false
 	for _, ax := range ff.varAxes {
 		switch ax.Tag.String() {
@@ -595,17 +598,17 @@ func (ff *FontFace) instance(st *Style) (onefont.Font, bool) {
 	if len(vars) == 0 {
 		return ff.Face, false
 	}
-	var kb strings.Builder
+	k := ff.instKey[:0]
 	for _, v := range vars {
-		kb.WriteString(v.Tag.String())
-		kb.WriteString(strconv.FormatFloat(float64(v.Value), 'f', -1, 32))
-		kb.WriteByte(';')
+		k = binary.BigEndian.AppendUint32(k, uint32(v.Tag))
+		k = strconv.AppendFloat(k, float64(v.Value), 'f', -1, 32)
+		k = append(k, ';')
 	}
-	k := kb.String()
-	if f, ok := ff.insts[k]; ok {
+	ff.instKey = k
+	if f, ok := ff.insts[string(k)]; ok {
 		return f, sized
 	}
-	in, err := ff.Face.Instance(vars...)
+	in, err := ff.Face.Instance(slices.Clone(vars)...)
 	var f onefont.Font = ff.Face
 	if err == nil {
 		f = in
@@ -613,7 +616,7 @@ func (ff *FontFace) instance(st *Style) (onefont.Font, bool) {
 	if ff.insts == nil || len(ff.insts) > 256 {
 		ff.insts = map[string]onefont.Font{}
 	}
-	ff.insts[k] = f
+	ff.insts[string(k)] = f
 	return f, sized
 }
 
@@ -818,7 +821,7 @@ func (ff *FontFace) synthesis(st *Style) (bold bool, slant float64) {
 		case FontStyleItalic:
 			// An italic request stands for the default oblique angle, 14 degrees
 			// (CSS Fonts 4 section 2.4, font-style: oblique).
-			slant = gomath.Tan(14 * math.Pi / 180)
+			slant = render.SyntheticSlant
 		case FontStyleOblique:
 			slant = gomath.Tan(st.FontObliqueAngle * math.Pi / 180)
 		}

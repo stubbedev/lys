@@ -186,6 +186,7 @@ type Page struct {
 	// engine again (see applyViewport).
 	freshEngine bool
 	styles      *onehtml.Styles
+	selectable  *selectableList
 	forms       *formsState
 	evt         *eventTable
 	domNode     []NodeID // onehtml node index -> NodeID

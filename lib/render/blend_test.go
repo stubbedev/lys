@@ -1351,7 +1351,7 @@ func TestOverClampedMatchesPerChannelReference(t *testing.T) {
 			for d := range uint32(256) {
 				dst := Color(d<<24 | (d^0xa5)<<16 | d<<8 | (255 - d))
 				want := Color(ch(sa, d, keep)<<24 | ch(s, d^0xa5, keep)<<16 | ch(255-s, d, keep)<<8 | ch(s^0x5a, 255-d, keep))
-				if got := src.overClamped(dst); got != want {
+				if got := src.Over(dst); got != want {
 					t.Fatalf("%08x over %08x = %08x, want %08x", uint32(src), uint32(dst), uint32(got), uint32(want))
 				}
 			}

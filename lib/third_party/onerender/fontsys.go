@@ -93,7 +93,7 @@ func (f *Fonts) parseSystem(data []byte, fallback bool) []*FontFace {
 		if err != nil {
 			continue
 		}
-		ff := newFontFace(face, FaceOptions{})
+		ff := newFontFace(face, sfntFile{data: sfnt, index: i}, FaceOptions{})
 		ff.fallback = fallback
 		out = append(out, ff)
 	}

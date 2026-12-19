@@ -4,7 +4,6 @@ package htmlwidget
 
 import (
 	"image"
-	"image/color"
 	"log"
 	"math"
 
@@ -25,6 +24,8 @@ type Config struct {
 	OnLink func(href string)
 	// Log hears what could not be drawn.
 	Log *log.Logger
+	// Font labels the view's context menu.
+	Font render.Font
 }
 
 // View shows a Document in place: it asks to be as tall as the
@@ -143,9 +144,7 @@ func (v *View) Paint(cv *render.Canvas) {
 	if v.doc == nil {
 		return
 	}
-	fill, _ := v.selection.Colors()
-	c := fill.Straight()
-	if err := v.doc.SetSelectionFill(color.NRGBA{R: c[0], G: c[1], B: c[2], A: c[3]}); err != nil {
+	if err := v.doc.SetSelectionColors(v.selection.Colors()); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 	prev := cv.PushClip(v.Bounds())
@@ -156,7 +155,7 @@ func (v *View) Paint(cv *render.Canvas) {
 	if to <= from {
 		return
 	}
-	if err := v.doc.Draw(from, to, func(tile *image.RGBA, top int) { cv.DrawImageDevice(tile, at.X, at.Y+top) }); err != nil {
+	if err := v.doc.Draw(from, to, func(tile image.Image, top int) { cv.DrawImageDevice(tile, at.X, at.Y+top) }); err != nil {
 		v.cfg.Log.Printf("htmlwidget: %v", err)
 	}
 }
@@ -214,8 +213,66 @@ func (v *View) ClickAt(p widget.Point) {
 	}
 }
 
-// HoverMove records where the pointer is, for its shape.
-func (v *View) HoverMove(p widget.Point) { v.hover = p }
+// HoverMove records where the pointer is, for its shape, and restyles
+// what the document's :hover rules name there.
+func (v *View) HoverMove(p widget.Point) {
+	v.hover = p
+	if v.doc == nil {
+		return
+	}
+	v.restyled(v.doc.Hover(v.local(p)))
+}
+
+// SetHovered takes the pointer off the document when it leaves.
+func (v *View) SetHovered(on bool) {
+	if on || v.doc == nil {
+		return
+	}
+	v.restyled(v.doc.Leave())
+}
+
+func (v *View) restyled(changed bool, err error) {
+	if err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	if changed {
+		v.Invalidate()
+	}
+}
+
+// TrapTab moves the keyboard focus to the document's next link, and
+// lets Tab move on past the last.
+func (v *View) TrapTab(ctrl bool) bool {
+	if v.doc == nil || ctrl {
+		return false
+	}
+	on, err := v.doc.FocusNextLink()
+	if err != nil {
+		v.cfg.Log.Printf("htmlwidget: %v", err)
+	}
+	v.Invalidate()
+	if _, box, ok := v.doc.FocusedLink(); ok {
+		widget.RevealRect(v, v.rect(box))
+	}
+	return on
+}
+
+// FocusRing goes around the focused link, else around the view.
+func (v *View) FocusRing() (render.Rect, render.Corners) {
+	if v.doc != nil {
+		if _, box, ok := v.doc.FocusedLink(); ok {
+			return v.rect(box), render.Corners{}
+		}
+	}
+	return v.Bounds(), widget.CornerRadii(v)
+}
+
+// rect is the document box b in root coordinates.
+func (v *View) rect(b htmlview.Box) render.Rect {
+	at, scale := v.Bounds(), v.cfg.Scale()
+	x, y := int(math.Floor(b.X*scale)), int(math.Floor(b.Y*scale))
+	return render.Rect{X: at.X + x, Y: at.Y + y, W: int(math.Ceil((b.X+b.W)*scale)) - x, H: int(math.Ceil((b.Y+b.H)*scale)) - y}
+}
 
 // CursorName is the shape the document asks for under the pointer.
 func (v *View) CursorName() string {
@@ -244,12 +301,23 @@ func (v *View) SelectAll() {
 	v.Invalidate()
 }
 
-// KeyAction takes focus, so a copy reads the view's selection: with
-// shift held the motion keys extend the selection as they do a text
+// OpenContextMenu opens the text menu of a text widget at: Copy and
+// Select All.
+func (v *View) OpenContextMenu(at widget.Point) { widget.OpenTextMenu(v, v.cfg.Font, at) }
+
+// KeyAction takes focus, so a copy reads the view's selection: Enter
+// opens the focused link; with shift held the motion keys extend the selection as they do a text
 // area's, ctrl stepping by words and to the document's ends; the keys
 // themselves scroll the view's Scroll.
 func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
-	if v.doc == nil || mods&widget.ModShift == 0 {
+	if v.doc == nil {
+		return
+	}
+	if href, _, ok := v.doc.FocusedLink(); ok && a == widget.KeyEnter {
+		v.cfg.OnLink(href)
+		return
+	}
+	if mods&widget.ModShift == 0 {
 		return
 	}
 	m, ok := motionOf(a, mods&widget.ModCtrl != 0)
@@ -261,8 +329,7 @@ func (v *View) KeyAction(a widget.KeyAction, mods widget.Mods) {
 	}
 	v.Invalidate()
 	if x, y, h, ok := v.doc.Focus(); ok {
-		b, scale := v.Bounds(), v.cfg.Scale()
-		widget.RevealRect(v, render.Rect{X: b.X + int(x*scale), Y: b.Y + int(math.Floor(y*scale)), W: 1, H: int(math.Ceil(h * scale))})
+		widget.RevealRect(v, v.rect(htmlview.Box{X: x, Y: y, W: 1 / v.cfg.Scale(), H: h}))
 	}
 }
 

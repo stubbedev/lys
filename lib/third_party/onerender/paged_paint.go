@@ -34,7 +34,7 @@ func (d *PagedDocument) PaintPage(l *DisplayList, i int, opts PaintOptions) erro
 	if p.ppool == nil {
 		p.ppool = &paintPool{}
 	}
-	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, pool: p.ppool}
+	q := &painter{p: p, l: l, dpr: p.opts.DevicePixelRatio, tags: opts.Tags, sel: opts.Selection, pool: p.ppool}
 	if q.dpr <= 0 {
 		q.dpr = 1
 	}

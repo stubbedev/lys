@@ -40,7 +40,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 		return
 	}
 	l.SetNode(node)
-	q.paintSelection(op, node)
+	selected := q.paintSelection(op, node)
 	decos := q.decorationsOf(f.Box)
 	for _, d := range decos {
 		q.paintDecoLines(node, d, op, base, met, false)
@@ -51,7 +51,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 	if hasCut && cut.hide {
 		return
 	}
-	emit := func(shadow int, col Color, dx, dy, blur float64) {
+	emit := func(part, shadow int, col Color, dx, dy, blur float64) {
 		pen := op.x + dx
 		room := math.Inf(1)
 		if hasCut {
@@ -124,10 +124,6 @@ func (q *painter) paintTextLine(op *paintOp) {
 				}
 				x += r.Advances[i]
 				cl[i] = int32(r.Clusters[i] - runLo)
-			}
-			part := partText
-			if shadow > 0 {
-				part = partTextShadow
 			}
 			sb, ss := r.Face.synthesis(st)
 			drawFace := q.p.runFace(r.Face, mst)
@@ -224,10 +220,6 @@ func (q *painter) paintTextLine(op *paintOp) {
 					}
 				}
 			}
-			part := partText
-			if shadow > 0 {
-				part = partTextShadow
-			}
 			epen := pen
 			if cut.rtl {
 				// Right against the characters kept.
@@ -268,7 +260,7 @@ func (q *painter) paintTextLine(op *paintOp) {
 				dx, dy = dy, -dx
 			}
 		}
-		emit(i+1, sh[i].Color, dx, dy, sh[i].Blur)
+		emit(partTextShadow, i+1, sh[i].Color, dx, dy, sh[i].Blur)
 	}
 	textColor := st.Color
 	if st.HasTextFill {
@@ -278,7 +270,16 @@ func (q *painter) paintTextLine(op *paintOp) {
 	if f.hasTextColor {
 		textColor = f.textColor
 	}
-	emit(0, textColor, 0, 0, 0)
+	emit(partText, 0, textColor, 0, 0, 0)
+	if q.sel.Ink.A > 0 {
+		for i, sp := range selected {
+			if l.PushClipRect(q.uid(node, partSelectInk, i), Rect{op.x + sp[0], op.y, sp[1] - sp[0], op.f.H}) != nil {
+				continue
+			}
+			emit(partSelectInk, 0, q.sel.Ink, 0, 0, 0)
+			_ = l.PopClip()
+		}
+	}
 	emphLo, emphHi := 0.0, math.Inf(1)
 	if hasCut {
 		if cut.rtl {
@@ -712,23 +713,22 @@ func lineAbove(f *Fragment) (*Fragment, float64) {
 }
 
 // paintSelection fills the part of a text fragment the document selection
-// covers, under the glyphs (the highlight Chrome draws, observed in browsers:
-// the line's text rectangle, the text keeping its own colour).
-func (q *painter) paintSelection(op *paintOp, node NodeID) {
+// covers, under the glyphs, with the selection's fill (the line's text
+// rectangle, as Chrome draws it), and returns the spans it filled.
+func (q *painter) paintSelection(op *paintOp, node NodeID) [][2]float64 {
 	if !q.svDone {
 		q.svDone = true
 		q.sv = q.p.selView()
 	}
 	if q.sv == nil {
-		return
+		return nil
 	}
-	for i, sp := range q.sv.spans(q.p, op.f, node) {
-		q.l.FillRect(q.uid(node, partSelection, i), Rect{op.x + sp[0], op.y, sp[1] - sp[0], op.f.H}, SolidPaint(selectionFill))
+	spans := q.sv.spans(q.p, op.f, node)
+	for i, sp := range spans {
+		q.l.FillRect(q.uid(node, partSelection, i), Rect{op.x + sp[0], op.y, sp[1] - sp[0], op.f.H}, SolidPaint(q.sel.Fill))
 	}
+	return spans
 }
-
-// selectionFill is the highlight of selected text.
-var selectionFill = rgb8(0x33, 0x90, 0xff)
 
 // runSource returns the part of the fragment's text a shaped run stands for,
 // and its byte offset in the text. A fragment that mixes fonts or directions

@@ -317,7 +317,7 @@ func (c *Canvas) blendRun(x0, x1, y int, src Color) {
 	}
 	for o := 0; o < len(row); o += 4 {
 		p := row[o : o+4 : o+4]
-		binary.LittleEndian.PutUint32(p, uint32(src.overClamped(Color(binary.LittleEndian.Uint32(p)))))
+		binary.LittleEndian.PutUint32(p, uint32(src.Over(Color(binary.LittleEndian.Uint32(p)))))
 	}
 }
 
@@ -365,7 +365,7 @@ func (c *Canvas) blendMask(x0, y int, mask []uint8, col Color) {
 			continue
 		}
 		dst := Color(binary.LittleEndian.Uint32(p))
-		binary.LittleEndian.PutUint32(p, uint32(col.Scale(m).overClamped(dst)))
+		binary.LittleEndian.PutUint32(p, uint32(col.Scale(m).Over(dst)))
 	}
 }
 

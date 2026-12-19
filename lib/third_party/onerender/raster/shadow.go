@@ -27,11 +27,13 @@ func (r *renderer) coverage(p oneimage.Path, rule onerender.FillRule, reg image.
 	if rule == onerender.FillEvenOdd {
 		o = append(o, oneimage.WithFillRule(oneimage.FillEvenOdd))
 	}
-	if err := pm.FillPath(oneimage.SolidBrush(color.NRGBA{255, 255, 255, 255}), p, o...); err != nil {
+	if err := pm.FillPath(oneimage.SolidBrush(opaqueWhite), p, o...); err != nil {
 		r.fail(err)
 	}
 	return pm.PixF
 }
+
+var opaqueWhite = color.NRGBA{255, 255, 255, 255}
 
 // maskBrush paints colour through a coverage plane over the device rectangle
 // reg (layer pixels), scaled by gain.

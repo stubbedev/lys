@@ -178,16 +178,31 @@ func FocusRingOwner(w Widget) Widget {
 	return w
 }
 
-// FocusRingRect is the rect the keyboard focus ring of a focused w
-// covers: its FocusRingOwner's border box grown by FocusRingWidth on
-// every side. It is empty when the owner reports no bounds.
-func FocusRingRect(w Widget) render.Rect {
-	w = FocusRingOwner(w)
+// FocusRinger is a widget that says itself what its focus ring goes
+// around: the part of it the keyboard is on, a document's focused link,
+// in the tree's coordinates, and that part's corner rounding.
+type FocusRinger interface {
+	FocusRing() (render.Rect, render.Corners)
+}
+
+// focusRingBox is the box the focus ring of an owner w goes around and
+// its corner rounding: what a FocusRinger says, else w's border box.
+func focusRingBox(w Widget) (render.Rect, render.Corners) {
+	if fr, ok := w.(FocusRinger); ok {
+		return fr.FocusRing()
+	}
 	bs, ok := w.(Boundser)
 	if !ok {
-		return render.Rect{}
+		return render.Rect{}, render.Corners{}
 	}
-	b := bs.Bounds()
+	return bs.Bounds(), CornerRadii(w)
+}
+
+// FocusRingRect is the rect the keyboard focus ring of a focused w
+// covers: its FocusRingOwner's ring box grown by FocusRingWidth on
+// every side. It is empty when the owner reports no box.
+func FocusRingRect(w Widget) render.Rect {
+	b, _ := focusRingBox(FocusRingOwner(w))
 	if b.W <= 0 || b.H <= 0 {
 		return render.Rect{}
 	}
@@ -287,7 +302,8 @@ func PaintFocusRing(cv *render.Canvas, w Widget) {
 		return
 	}
 	th := Current()
-	radii, ring := CornerRadii(w), th.Px(FocusRingWidth)
+	_, radii := focusRingBox(w)
+	ring := th.Px(FocusRingWidth)
 	outer := render.Corners{
 		TopLeft: radii.TopLeft + ring, TopRight: radii.TopRight + ring,
 		BottomRight: radii.BottomRight + ring, BottomLeft: radii.BottomLeft + ring,

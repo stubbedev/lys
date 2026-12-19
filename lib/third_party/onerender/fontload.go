@@ -124,16 +124,26 @@ func LoadFontContext(ctx context.Context, data []byte, lim FontLimits) (*onefont
 			return nil, err
 		}
 	}
-	sfnt, err := unwrapFont(data, lim.filled(), false)
+	file, err := loadSfnt(ctx, data, lim)
 	if err != nil {
 		return nil, err
 	}
+	return parseSfntFace(file.data, file.index)
+}
+
+// loadSfnt unwraps a font file's container to the font file its first face
+// is read from.
+func loadSfnt(ctx context.Context, data []byte, lim FontLimits) (sfntFile, error) {
+	sfnt, err := unwrapFont(data, lim.filled(), false)
+	if err != nil {
+		return sfntFile{}, err
+	}
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return sfntFile{}, err
 		}
 	}
-	return parseSfntFace(sfnt, 0)
+	return sfntFile{data: sfnt}, nil
 }
 
 // parseSfntFace parses face i of sfnt bytes and checks the tables text
