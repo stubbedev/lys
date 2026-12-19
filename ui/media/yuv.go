@@ -50,11 +50,7 @@ func chroma420(width, height int) (cw, ch int) { return (width + 1) / 2, (height
 func (f *YUVFrame) ChromaSize() (w, h int) { return chroma420(f.Width, f.Height) }
 
 // Planes returns the Y, U and V planes, slices of Pix.
-func (f *YUVFrame) Planes() (y, u, v []byte) {
-	cw, ch := f.ChromaSize()
-	n := f.Width * f.Height
-	return f.Pix[:n], f.Pix[n : n+cw*ch], f.Pix[n+cw*ch : n+2*cw*ch]
-}
+func (f *YUVFrame) Planes() (y, u, v []byte) { return f.layout().planes(f.Pix) }
 
 func (f *YUVFrame) layout() planeLayout {
 	return planeLayout{width: f.Width, height: f.Height, xs: 1, ys: 1, full: f.Color.Range == FullRange}
@@ -67,7 +63,10 @@ func (f *YUVFrame) check(width, height int) error {
 	return nil
 }
 
-func (f *YUVFrame) toRGBA(dst *image.RGBA) { yuvToRGBA(dst, f.Pix, f.layout()) }
+func (f *YUVFrame) toRGBA(dst *image.RGBA) {
+	y, u, v := f.Planes()
+	yuvToRGBA(dst, y, u, v, f.layout())
+}
 
 // YUVSource is a FrameSource that decodes YUV: ReadFrameYUV takes the place
 // of ReadFrame for a viewer that shows the planes as they are, on a

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math/bits"
 
+	"github.com/stubbedev/lys/lib/media/internal/dct"
 	"github.com/stubbedev/lys/lib/media/internal/msb"
 )
 
@@ -166,7 +167,7 @@ func (d *Decoder) planeData(w *worker, data []byte, s *slice, mbs int, p plane, 
 		for i, v := range lv {
 			w.block[i] = float32(v) * q[i]
 		}
-		idct(&w.block)
+		dct.Inverse(&w.block)
 		for y := range blockSize {
 			row := rowOf(s.mby*mbSize+by+y, bottom, d.frame.Scan)
 			out := dst[row*stride+bx : row*stride+bx+blockSize]

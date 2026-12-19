@@ -151,6 +151,8 @@ const (
 	// H263 is ITU-T H.263 baseline video, which QuickTime's h263 and
 	// s263 sample entries carry.
 	H263
+	// DV is DV25, DVCPRO and DVCPRO50 video, each packet one frame.
+	DV
 )
 
 var codecNames = [...]string{
@@ -177,6 +179,7 @@ var codecNames = [...]string{
 	AMR:     "AMR-NB",
 	MPEG4:   "MPEG-4 Part 2",
 	H263:    "H.263",
+	DV:      "DV",
 }
 
 func (c Codec) String() string {

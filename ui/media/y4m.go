@@ -236,7 +236,8 @@ func (s *y4mStream) ReadFrame(dst *image.RGBA) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	yuvToRGBA(dst, s.planes, s.h.planeLayout)
+	luma, u, v := s.h.planes(s.planes)
+	yuvToRGBA(dst, luma, u, v, s.h.planeLayout)
 	return pts, nil
 }
 
@@ -329,15 +330,19 @@ func clamp8(v int32) uint8 {
 	return uint8(v)
 }
 
-func yuvToRGBA(dst *image.RGBA, planes []byte, h planeLayout) {
+func (h planeLayout) planes(frame []byte) (y, u, v []byte) {
+	cw, ch := h.chromaSize()
+	n := h.width * h.height
+	return frame[:n], frame[n : n+cw*ch], frame[n+cw*ch : n+2*cw*ch]
+}
+
+func yuvToRGBA(dst *image.RGBA, luma, u, v []byte, h planeLayout) {
 	m := bt601Limited
 	if h.full {
 		m = bt601Full
 	}
 	w := h.width
-	cw, ch := h.chromaSize()
-	luma := planes[:w*h.height]
-	u, v := planes[len(luma):len(luma)+cw*ch], planes[len(luma)+cw*ch:]
+	cw, _ := h.chromaSize()
 	for y := range h.height {
 		row := dst.Pix[y*dst.Stride : y*dst.Stride+4*w]
 		yr := luma[y*w : (y+1)*w]

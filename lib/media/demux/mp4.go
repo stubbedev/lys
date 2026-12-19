@@ -640,6 +640,8 @@ func mp4VideoCodec(sampleEntry string) Codec {
 		return MPEG4
 	case "h263", "s263":
 		return H263
+	case "dvc ", "dvcp", "dvpn", "dvpp", "dv5n", "dv5p":
+		return DV
 	}
 	return Unknown
 }

@@ -233,10 +233,27 @@ func TestReadsQuickTimeMPEG4AndH263Video(t *testing.T) {
 	}
 }
 
-// QuickTime DV sample entries have no decoder and stay unknown, their
-// failure naming the entry.
+// QuickTime's DV25, DVCPRO and DVCPRO50 sample entries are DV, each
+// sample a packet.
+func TestReadsQuickTimeDV(t *testing.T) {
+	for _, entry := range []string{"dvc ", "dvcp", "dvpn", "dvpp", "dv5n", "dv5p"} {
+		frames := [][]byte{{1, 2, 3}, {4, 5, 6}}
+		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 720, Height: 480, Frames: frames, Duration: 1, Timescale: 25})
+		f := open(t, data, entry+".mov")
+		tr := f.Tracks()
+		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != demux.DV || tr[0].CodecName != entry {
+			t.Errorf("%s: tracks %+v, want DV", entry, tr)
+		}
+		if got := packets(t, f); len(got) != len(frames) || !bytes.Equal(got[1].Data, frames[1]) {
+			t.Errorf("%s: packets %+v, want the frames", entry, got)
+		}
+	}
+}
+
+// QuickTime's DVCPRO HD sample entries have no decoder and stay unknown,
+// their failure naming the entry.
 func TestUnsupportedQuickTimeVideoCodecsStayUnknown(t *testing.T) {
-	for _, entry := range []string{"dvc ", "dvcp", "dv5n", "dv5p"} {
+	for _, entry := range []string{"dvh5", "dvh6", "dvhq", "dvhp"} {
 		data := demuxtest.MOV(demuxtest.Video{Codec: entry, Width: 32, Height: 16, Frames: [][]byte{{0}}, Duration: 1, Timescale: 25})
 		f := open(t, data, entry+".mov")
 		tr := f.Tracks()

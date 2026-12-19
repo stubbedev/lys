@@ -38,6 +38,8 @@ func cpuCodecOf(c demux.Codec) (cpuCodec, bool) {
 		return rleVideoCodec, true
 	case demux.Raw:
 		return rawVideoCodec, true
+	case demux.DV:
+		return dvCodec, true
 	}
 	return cpuCodec{}, false
 }

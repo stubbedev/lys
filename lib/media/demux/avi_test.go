@@ -86,6 +86,21 @@ func TestAVIUnknownCodecsAndDroppedFrames(t *testing.T) {
 	}
 }
 
+// An AVI file's DV streams, named by their handler or their format's
+// FourCC, are DV.
+func TestReadsDVInAVI(t *testing.T) {
+	for _, fourcc := range []string{"dvsd", "DVSD", "dv25", "dv50", "CDVC"} {
+		frames := aviFrames(2)
+		f := open(t, demuxtest.AVI(demuxtest.Video{Codec: fourcc, Width: 720, Height: 576, Frames: frames, Duration: 1, Timescale: 25}, demuxtest.AVIOptions{}), fourcc)
+		if tr := f.Tracks()[0]; tr.Codec != demux.DV || tr.CodecName != fourcc || tr.Width != 720 || tr.Height != 576 {
+			t.Errorf("%s: track %+v, want DV", fourcc, tr)
+		}
+		if got := packets(t, f); len(got) != len(frames) || !bytes.Equal(got[1].Data, frames[1]) {
+			t.Errorf("%s: %d packets, want the frames", fourcc, len(got))
+		}
+	}
+}
+
 // An AVI file without its hdrl list, with its movi list first, of a
 // strh cut short or a clock of no rate, whose chunk runs past its list,
 // or cut short, fails with ErrMalformed.
