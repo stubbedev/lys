@@ -899,6 +899,14 @@ func (it *Item) HitTest(p Point) Widget {
 			return hit
 		}
 	}
+	for _, below := range it.stack.Children() {
+		if below == Widget(it.line) || below == it.control {
+			continue
+		}
+		if hit := HitChild(below, p); hit != nil && interactiveWithin(hit, it, p) {
+			return hit
+		}
+	}
 	return it.HitLeaf(it, p)
 }
 

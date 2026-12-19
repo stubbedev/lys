@@ -170,6 +170,35 @@ func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
 	}
 }
 
+// A button under an activatable item's line, as the mail dropdown puts
+// a message's actions under its text, runs alone when clicked, while a
+// decorative part there activates the item: Quick Look on a peeked
+// message opened the message instead.
+func TestAnItemsButtonBelowRunsAloneWhenClicked(t *testing.T) {
+	face := goldenFace(t)
+	it := NewItem(face, "Ada", "Minutes")
+	activations, clicks := 0, 0
+	it.SetOnActivate(func() { activations++ })
+	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Quick Look", 0), 0, 0)
+	button.OnClick = func() { clicks++ }
+	icon := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	below := NewBox(Row, 4, 0)
+	below.Append(button, false)
+	below.Append(icon, false)
+	it.AddBelow(below)
+	arrangeTree(t, it, 400, 120)
+	r := &Router{Root: it}
+
+	clickAt(r, button)
+	if clicks != 1 || activations != 0 {
+		t.Errorf("a click on the button below: button clicks %d, activations %d, want the button alone", clicks, activations)
+	}
+	clickAt(r, icon)
+	if activations != 1 || clicks != 1 {
+		t.Errorf("a click on the icon below: activations %d, button clicks %d, want the item alone", activations, clicks)
+	}
+}
+
 // An activatable item's action that takes a press and its drag but no
 // click, as a slider does, hears its press, and the item does not
 // activate.
