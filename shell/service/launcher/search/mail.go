@@ -264,7 +264,7 @@ func (p *messages) Actions(e Entry) []Action {
 	}
 	id := d.summary.ID
 	actions := make([]Action, 0, 10)
-	actions = append(actions, p.raised(i18n.T("launcher-action-open-in-mail"), "ld-external-link-symbolic", id, func(ctx context.Context, token string) error {
+	actions = append(actions, p.raised(i18n.T("mail-open"), "ld-external-link-symbolic", id, func(ctx context.Context, token string) error {
 		return p.m.Client.Open(ctx, id, token)
 	}))
 	for _, how := range mailapi.Answers {

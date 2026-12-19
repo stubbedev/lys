@@ -181,7 +181,6 @@ launcher-mail-flagged = Contrassegnato
 launcher-mail-unflagged = Contrassegno rimosso
 launcher-mail-undo = Annulla
 launcher-mail-attachments-title = Allegati di { $subject }
-launcher-action-open-in-mail = Apri in Posta
 launcher-action-reply = Rispondi
 launcher-action-reply-all = Rispondi a tutti
 launcher-action-forward = Inoltra

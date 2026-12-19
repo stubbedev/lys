@@ -178,7 +178,6 @@ launcher-mail-flagged = Flagged
 launcher-mail-unflagged = Flag removed
 launcher-mail-undo = Undo
 launcher-mail-attachments-title = Attachments of { $subject }
-launcher-action-open-in-mail = Open in Mail
 launcher-action-reply = Reply
 launcher-action-reply-all = Reply All
 launcher-action-forward = Forward

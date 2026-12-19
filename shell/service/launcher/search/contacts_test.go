@@ -196,7 +196,7 @@ func TestShowMailFromListsTheMessagesTheContactSentNewestFirst(t *testing.T) {
 	if !slices.Equal(got, []string{"Debugging", "Compilers"}) {
 		t.Fatalf("messages %q, want what Grace sent, newest first", got)
 	}
-	actionTitled(t, level.Actions(rows[0]), i18n.T("launcher-action-open-in-mail"))
+	actionTitled(t, level.Actions(rows[0]), i18n.T("mail-open"))
 }
 
 // A contact with more messages than a level shows, from two addresses,

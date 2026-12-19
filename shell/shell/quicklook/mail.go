@@ -410,7 +410,7 @@ func (m *mailPanel) offerActions() {
 		{"mail-archive", func() { m.move(mailapi.RoleArchive, "quick-look-mail-archived") }},
 		{"quick-look-mail-trash", func() { m.move(mailapi.RoleTrash, "quick-look-mail-trashed") }},
 		{readKey, func() { m.setRead(!m.message.Read) }},
-		{"quick-look-mail-open", m.openInMail},
+		{"mail-open", m.openInMail},
 	} {
 		m.bar.AppendAligned(m.button(a.key, a.do), false, widget.AlignCenter)
 	}

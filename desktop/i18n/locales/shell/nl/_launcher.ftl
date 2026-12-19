@@ -178,7 +178,6 @@ launcher-mail-flagged = Gemarkeerd
 launcher-mail-unflagged = Markering verwijderd
 launcher-mail-undo = Ongedaan maken
 launcher-mail-attachments-title = Bijlagen van { $subject }
-launcher-action-open-in-mail = Openen in Mail
 launcher-action-reply = Beantwoorden
 launcher-action-reply-all = Allen beantwoorden
 launcher-action-forward = Doorsturen

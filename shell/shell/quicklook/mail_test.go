@@ -216,7 +216,7 @@ func TestAMessageShowsAsLysMailMadeItWithItsAttachmentsAndActionsAndStaysUnread(
 	}
 	want := []string{
 		i18n.T("quick-look-mail-reply"), i18n.T("quick-look-mail-reply-all"), i18n.T("quick-look-mail-forward"), i18n.T("mail-archive"),
-		i18n.T("quick-look-mail-trash"), i18n.T("quick-look-mail-mark-read"), i18n.T("quick-look-mail-open"),
+		i18n.T("quick-look-mail-trash"), i18n.T("quick-look-mail-mark-read"), i18n.T("mail-open"),
 	}
 	if got := names(m.q.mail.bar); !slices.Equal(got, want) {
 		t.Fatalf("actions %q, want %q", got, want)
@@ -327,7 +327,7 @@ func TestRepliesGoToTheClientWithTheTokenAndAClientMissingIsToasted(t *testing.T
 	m.openMessage(Message{ID: 7, Subject: "Lunch"})
 	press(t, m.q.mail.bar, i18n.T("quick-look-mail-reply-all"))
 	m.settle("the reply", func() bool { return slices.Contains(m.mail.called(), "ReplyAll 7 tok") })
-	press(t, m.q.mail.bar, i18n.T("quick-look-mail-open"))
+	press(t, m.q.mail.bar, i18n.T("mail-open"))
 	m.settle("the client missing toasted", func() bool {
 		return len(m.toasts) == 1 && m.toasts[0].text == i18n.T("dropdown-mail-client-missing") && m.toasts[0].undo == nil
 	})

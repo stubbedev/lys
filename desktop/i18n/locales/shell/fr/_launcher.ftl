@@ -178,7 +178,6 @@ launcher-mail-flagged = Signalé
 launcher-mail-unflagged = Signalement retiré
 launcher-mail-undo = Annuler
 launcher-mail-attachments-title = Pièces jointes de { $subject }
-launcher-action-open-in-mail = Ouvrir dans Courriel
 launcher-action-reply = Répondre
 launcher-action-reply-all = Répondre à tous
 launcher-action-forward = Transférer

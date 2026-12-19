@@ -10,7 +10,6 @@ quick-look-mail-forward = Forward
 quick-look-mail-trash = Move to Trash
 quick-look-mail-mark-read = Mark as Read
 quick-look-mail-mark-unread = Mark as Unread
-quick-look-mail-open = Open in Mail
 quick-look-mail-send = Send by Mail
 quick-look-mail-archived = Archived
 quick-look-mail-trashed = Moved to the trash

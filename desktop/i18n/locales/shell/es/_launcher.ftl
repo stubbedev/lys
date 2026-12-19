@@ -181,7 +181,6 @@ launcher-mail-flagged = Marcado
 launcher-mail-unflagged = Marca quitada
 launcher-mail-undo = Deshacer
 launcher-mail-attachments-title = Adjuntos de { $subject }
-launcher-action-open-in-mail = Abrir en Correo
 launcher-action-reply = Responder
 launcher-action-reply-all = Responder a todos
 launcher-action-forward = Reenviar

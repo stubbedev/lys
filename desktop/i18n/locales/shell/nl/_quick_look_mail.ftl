@@ -10,7 +10,6 @@ quick-look-mail-forward = Doorsturen
 quick-look-mail-trash = Naar prullenbak
 quick-look-mail-mark-read = Markeren als gelezen
 quick-look-mail-mark-unread = Markeren als ongelezen
-quick-look-mail-open = Openen in Mail
 quick-look-mail-send = Per mail versturen
 quick-look-mail-archived = Gearchiveerd
 quick-look-mail-trashed = Naar de prullenbak verplaatst
