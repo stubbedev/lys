@@ -22,7 +22,7 @@ func layoutOnly(w widget.Widget) bool {
 		return false
 	}
 	switch w.(type) {
-	case *widget.Box, *widget.Stack, *widget.Scroll, *widget.Revealer, *widget.Clamp, *widget.Spacer:
+	case *widget.Box, *widget.Stack, *widget.Scroll, *widget.Revealer, *widget.Clamp, *widget.Spacer, *widget.ContextMenu:
 		return true
 	}
 	t := reflect.TypeOf(w)
