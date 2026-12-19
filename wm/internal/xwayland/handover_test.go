@@ -273,43 +273,95 @@ func TestXwaylandExitDropsWindowsRestoredBeforeTheClaim(t *testing.T) {
 	}
 }
 
-func TestHandoverCarriesAndRestoresTheRootStackingOrder(t *testing.T) {
+func TestHandoverCapturesTheClientWindowsInStackingOrder(t *testing.T) {
 	r := newTrayRig(t)
-	ids := []xproto.Window{0x400001, 0x400002, 0x400003}
-	for _, id := range ids {
-		r.m.windows[id] = &Window{wm: r.m, id: id}
-	}
 	r.x.mu.Lock()
-	r.x.tree = []xproto.Window{ids[1], testWMBase | 0x20, ids[0], ids[2]}
+	r.x.tree = []xproto.Window{0x400002, testWMBase | 0x20, 0x400001, 0x400003}
 	r.x.mu.Unlock()
-	carried := map[xproto.Window]bool{}
-	for _, id := range ids {
-		carried[id] = true
-	}
-	order, err := r.m.rootOrder(func(id xproto.Window) bool { return carried[id] })
+	order, err := r.m.clientOrder()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(order, []xproto.Window{ids[1], ids[0], ids[2]}) {
-		t.Fatalf("root order %v, want the carried windows in X's stacking order", order)
+	if want := []xproto.Window{0x400002, 0x400001, 0x400003}; !slices.Equal(order, want) {
+		t.Fatalf("captured order %v, want the client windows in X's stacking order %v", order, want)
 	}
+}
 
-	next := newTrayRig(t)
-	for _, id := range ids {
-		next.m.windows[id] = &Window{wm: next.m, id: id}
+func TestMergeStacking(t *testing.T) {
+	const a, b, c, n, o xproto.Window = 0x400001, 0x400002, 0x400003, 0x600001, 0x600002
+	cases := map[string]struct {
+		captured, current, kept, raised []xproto.Window
+	}{
+		"nothing happened in the gap":       {captured: []xproto.Window{a, b, c}, current: []xproto.Window{a, b, c}, kept: []xproto.Window{a, b, c}},
+		"a window made in the gap":          {captured: []xproto.Window{a, b, c}, current: []xproto.Window{a, b, c, n}, kept: []xproto.Window{a, b, c}, raised: []xproto.Window{n}},
+		"a window made and lowered":         {captured: []xproto.Window{a, b, c}, current: []xproto.Window{n, a, b, c}, kept: []xproto.Window{a, b, c}, raised: []xproto.Window{n}},
+		"a carried window raised":           {captured: []xproto.Window{a, b, c}, current: []xproto.Window{b, c, a}, kept: []xproto.Window{b, c}, raised: []xproto.Window{a}},
+		"a carried window lowered":          {captured: []xproto.Window{a, b, c}, current: []xproto.Window{c, a, b}, kept: []xproto.Window{a, b}, raised: []xproto.Window{c}},
+		"two windows swapped by a raise":    {captured: []xproto.Window{a, b}, current: []xproto.Window{b, a}, kept: []xproto.Window{b}, raised: []xproto.Window{a}},
+		"a carried window gone":             {captured: []xproto.Window{a, b, c}, current: []xproto.Window{a, c}, kept: []xproto.Window{a, c}},
+		"made and raised between carried":   {captured: []xproto.Window{a, b, c}, current: []xproto.Window{b, n, c, a, o}, kept: []xproto.Window{b, c}, raised: []xproto.Window{n, a, o}},
+		"nothing carried":                   {current: []xproto.Window{n, o}, raised: []xproto.Window{n, o}},
+		"nothing left of the carried order": {captured: []xproto.Window{a, b}},
 	}
-	st := &WMState{Order: []xproto.Window{ids[2], ids[0], ids[1], 0x400009}}
-	if err := next.m.restoreRoot(st); err != nil {
-		t.Fatal(err)
-	}
-	var got []xproto.Window
-	for _, q := range next.x.take() {
-		if q.op == opConfigureWindow && q.word(1) == xproto.ConfigWindowStackMode && q.word(2) == xproto.StackModeAbove {
-			got = append(got, xproto.Window(q.word(0)))
+	for name, tc := range cases {
+		got := mergeStacking(tc.captured, tc.current)
+		if !slices.Equal(got.kept, tc.kept) || !slices.Equal(got.raised, tc.raised) {
+			t.Errorf("%s: kept %v and raised %v, want %v and %v", name, got.kept, got.raised, tc.kept, tc.raised)
 		}
 	}
-	if !slices.Equal(got, []xproto.Window{ids[2], ids[0], ids[1]}) {
-		t.Fatalf("restoring the order stacked %v, want %v", got, []xproto.Window{ids[2], ids[0], ids[1]})
+}
+
+const (
+	opGrabServer   = 36
+	opUngrabServer = 37
+)
+
+type restack struct {
+	window, sibling xproto.Window
+	mode            uint32
+}
+
+func TestRestoringTheStackingMovesOnlyTheKeptWindowsBelowTheGapsWindows(t *testing.T) {
+	const a, b, c, n xproto.Window = 0x400001, 0x400002, 0x400003, 0x600001
+	cases := map[string]struct {
+		captured, tree []xproto.Window
+		want           []restack
+	}{
+		"nothing happened in the gap": {captured: []xproto.Window{a, b, c}, tree: []xproto.Window{a, testWMBase | 0x20, b, c}},
+		"raised and made in the gap":  {captured: []xproto.Window{a, b, c}, tree: []xproto.Window{b, c, a, n}},
+		"made and lowered in the gap": {
+			captured: []xproto.Window{a, b, c}, tree: []xproto.Window{n, a, b, c},
+			want: []restack{{a, n, xproto.StackModeBelow}, {b, n, xproto.StackModeBelow}, {c, n, xproto.StackModeBelow}},
+		},
+		"a carried window lowered in the gap": {
+			captured: []xproto.Window{a, b, c}, tree: []xproto.Window{c, a, b},
+			want: []restack{{a, c, xproto.StackModeBelow}, {b, c, xproto.StackModeBelow}},
+		},
+	}
+	for name, tc := range cases {
+		r := newTrayRig(t)
+		r.x.mu.Lock()
+		r.x.tree = tc.tree
+		r.x.mu.Unlock()
+		if err := r.m.restoreStacking(tc.captured); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		reqs := r.x.take()
+		var got []restack
+		for _, q := range reqs {
+			if q.op == opConfigureWindow {
+				if q.word(1) != xproto.ConfigWindowSibling|xproto.ConfigWindowStackMode {
+					t.Fatalf("%s: configured window %#x with mask %#x, want only its sibling and stack mode", name, q.word(0), q.word(1))
+				}
+				got = append(got, restack{xproto.Window(q.word(0)), xproto.Window(q.word(2)), q.word(3)})
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: restacked %v, want %v", name, got, tc.want)
+		}
+		if len(reqs) < 2 || reqs[0].op != opGrabServer || reqs[len(reqs)-1].op != opUngrabServer {
+			t.Errorf("%s: requests %v, want the restack read and made under a server grab", name, reqs)
+		}
 	}
 }
 

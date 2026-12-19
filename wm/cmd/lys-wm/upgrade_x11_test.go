@@ -5,12 +5,15 @@ import (
 	"image"
 	"maps"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -446,6 +449,68 @@ func TestAnUpgradeKeepsSeveralXWindowsAndTheirStacking(t *testing.T) {
 				t.Fatalf("window %#x saw %s", w, what)
 			}
 		}
+	}
+}
+
+func TestXWindowsMadeOrRaisedWhileTheTakeoverWaitsStayAboveTheCarriedOnes(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "takeover-gate")
+	if err := unix.Mkfifo(gate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(takeoverGateEnv, gate)
+	binary := buildLysWM(t)
+	s := startWithXwayland(t, binary, "")
+	x := s.xDial()
+	x.managed()
+	main := x.send("Main", "main window", true)
+	dialog := x.send("Dialog", "transient dialog", true)
+	s.windowTitled("main window")
+	s.windowTitled("transient dialog")
+	x.awaitActive(dialog)
+	menu := x.override("Menu", "override menu")
+	x.roundtrip()
+	if got, want := x.order(main, dialog, menu), []xproto.Window{main, dialog, menu}; !slices.Equal(got, want) {
+		t.Fatalf("the X windows stack as %v before the upgrade, want %v", got, want)
+	}
+	next := buildCopy(t, binary)
+	type upgraded struct {
+		result ipc.UpgradeResult
+		err    error
+	}
+	done := make(chan upgraded, 1)
+	go func() {
+		result, err := s.upgrade(next)
+		done <- upgraded{result, err}
+	}()
+	opened, err := os.OpenFile(gate, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs, err := xproto.GetWindowAttributes(x.x, x.root).Reply()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs.AllEventMasks&xproto.EventMaskSubstructureRedirect != 0 {
+		t.Fatal("a window manager redirects the root while the takeover waits at its gate")
+	}
+	xproto.ConfigureWindow(x.x, main, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
+	late := x.override("Late", "made while the takeover waits")
+	x.roundtrip()
+	gap := []xproto.Window{dialog, menu, main, late}
+	if got := x.order(main, dialog, menu, late); !slices.Equal(got, gap) {
+		t.Fatalf("the X windows stack as %v in the gap, want %v", got, gap)
+	}
+	if _, err := opened.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := opened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := waittest.For(t, done, "the upgrade"); got.err != nil || got.result.Refused != "" {
+		t.Fatalf("upgrade: %+v\n%s", got, s.log())
+	}
+	if got := x.order(main, dialog, menu, late); !slices.Equal(got, gap) {
+		t.Fatalf("the X windows stack as %v after the upgrade, want %v: what was made or raised in the gap stays above the carried windows", got, gap)
 	}
 }
 

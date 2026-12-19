@@ -439,7 +439,11 @@ func (r *startup) beginSession() error {
 		}
 		return nil
 	}
-	a := &adopted{a: r.incoming, loop: r.l, comp: r.s.comp, xw: r.xw, srv: r.srv, holder: r.hold, binary: os.Args[0], committed: &r.committed, stop: func(cause error) {
+	gate, err := takeoverGate(r.l)
+	if err != nil {
+		return err
+	}
+	a := &adopted{a: r.incoming, loop: r.l, comp: r.s.comp, xw: r.xw, srv: r.srv, holder: r.hold, binary: os.Args[0], committed: &r.committed, gate: gate, stop: func(cause error) {
 		fmt.Fprintln(os.Stderr, "lys-wm:", cause)
 		os.Exit(1)
 	}}

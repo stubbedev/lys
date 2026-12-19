@@ -314,10 +314,10 @@ func (m *wm) restoreRoot(st *WMState) error {
 		m.changeWindows(m.root, atomNetSupportingWMCheck, []xproto.Window{m.check})
 	}
 	m.setWorkArea(m.workArea)
-	return m.restoreStacking(keep(st.Order))
+	return m.restoreStacking(st.Order)
 }
 
-func (m *wm) rootOrder(keep func(xproto.Window) bool) ([]xproto.Window, error) {
+func (m *wm) clientOrder() ([]xproto.Window, error) {
 	if m.x == nil {
 		return nil, nil
 	}
@@ -327,17 +327,74 @@ func (m *wm) rootOrder(keep func(xproto.Window) bool) ([]xproto.Window, error) {
 	}
 	out := make([]xproto.Window, 0, len(tree.Children))
 	for _, id := range tree.Children {
-		if keep(id) {
+		if m.foreign(id) {
 			out = append(out, id)
 		}
 	}
 	return out, nil
 }
 
-func (m *wm) restoreStacking(order []xproto.Window) error {
-	cookies := make([]xproto.ConfigureWindowCookie, 0, len(order))
-	for _, id := range order {
-		cookies = append(cookies, xproto.ConfigureWindowChecked(m.x, id, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove}))
+type merged struct {
+	kept   []xproto.Window
+	raised []xproto.Window
+}
+
+func (r merged) order() []xproto.Window {
+	return slices.Concat(r.kept, r.raised)
+}
+
+func mergeStacking(captured, current []xproto.Window) merged {
+	common := make([][]int, len(captured)+1)
+	for i := range common {
+		common[i] = make([]int, len(current)+1)
+	}
+	for i, c := range slices.Backward(captured) {
+		for j, w := range slices.Backward(current) {
+			if c == w {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	kept := make(map[xproto.Window]bool, common[0][0])
+	for i, j := 0, 0; i < len(captured) && j < len(current); {
+		switch {
+		case captured[i] == current[j]:
+			kept[current[j]] = true
+			i, j = i+1, j+1
+		case common[i+1][j] >= common[i][j+1]:
+			i++
+		default:
+			j++
+		}
+	}
+	var r merged
+	for _, id := range current {
+		if kept[id] {
+			r.kept = append(r.kept, id)
+		} else {
+			r.raised = append(r.raised, id)
+		}
+	}
+	return r
+}
+
+func (m *wm) restoreStacking(captured []xproto.Window) error {
+	xproto.GrabServer(m.x)
+	defer xproto.UngrabServer(m.x)
+	current, err := m.clientOrder()
+	if err != nil {
+		return err
+	}
+	r := mergeStacking(captured, current)
+	if slices.Equal(r.order(), current) {
+		return nil
+	}
+	below := []uint32{uint32(r.raised[0]), xproto.StackModeBelow}
+	cookies := make([]xproto.ConfigureWindowCookie, 0, len(r.kept))
+	for _, id := range r.kept {
+		cookies = append(cookies, xproto.ConfigureWindowChecked(m.x, id, xproto.ConfigWindowSibling|xproto.ConfigWindowStackMode, below))
 	}
 	var errs []error
 	for _, c := range cookies {

@@ -40,6 +40,8 @@ const (
 	stateRetired   = "retired"
 )
 
+const takeoverGateEnv = "LYS_WM_TAKEOVER_GATE"
+
 var errRefused = errors.New("refused, nothing changed")
 
 var errNoHolder = fmt.Errorf("%w: this session started without --holder, so it cannot move to another binary. Add --holder to the command that starts lys-wm and log in again; until then, lys-wmctl reload reads the config and logging out moves to a new binary", errRefused)
@@ -696,6 +698,7 @@ type adopted struct {
 	binary    string
 	committed *bool
 	stop      func(error)
+	gate      func(then func() error) error
 }
 
 func (a *adopted) begin() error {
@@ -822,7 +825,36 @@ func (a *adopted) commit() error {
 	if a.xw == nil {
 		return a.replyUpgrade()
 	}
-	return a.xw.TakeOver(a.replyUpgrade)
+	return a.gate(func() error { return a.xw.TakeOver(a.replyUpgrade) })
+}
+
+func takeoverGate(l *loop.Loop) (func(then func() error) error, error) {
+	path := os.Getenv(takeoverGateEnv)
+	if path == "" {
+		return func(then func() error) error { return then() }, nil
+	}
+	if err := os.Unsetenv(takeoverGateEnv); err != nil {
+		return nil, fmt.Errorf("clear %s: %w", takeoverGateEnv, err)
+	}
+	return func(then func() error) error {
+		go func() {
+			err := awaitGate(path)
+			l.Hand("the opened takeover gate", func() error { return errors.Join(err, then()) })
+		}()
+		return nil
+	}, nil
+}
+
+func awaitGate(path string) error {
+	f, err := os.Open(path) //nolint:gosec // the path the session was started with in LYS_WM_TAKEOVER_GATE
+	if err != nil {
+		return fmt.Errorf("open the takeover gate %s: %w", path, err)
+	}
+	_, err = f.Read(make([]byte, 1))
+	if err = errors.Join(err, f.Close()); err != nil {
+		return fmt.Errorf("wait at the takeover gate %s: %w", path, err)
+	}
+	return nil
 }
 
 func (a *adopted) replyUpgrade() error {
