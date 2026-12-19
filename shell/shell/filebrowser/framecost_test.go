@@ -111,7 +111,7 @@ func (hs *harness) waitThumbs(t *testing.T) {
 	hs.settle()
 	waittest.Until(t, func() bool {
 		var waiting int
-		hs.run(func() { waiting = len(hs.c.thumbs.waiting) })
+		hs.run(func() { waiting = hs.c.thumbs.Waiting() })
 		return waiting == 0
 	}, "the thumbnails in view")
 	hs.flush()

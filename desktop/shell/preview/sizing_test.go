@@ -8,12 +8,14 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // A view that could never get a box to show in is refused as it is
 // made: boxed without an image box, pages or not, and one that takes
 // its boxes from Fit or its space but is given some. A view that gets
-// its boxes, from its configuration, Fit or its space, is made.
+// its boxes, from its configuration, Fit or its space, is made. Controls
+// need a title strip to show in.
 func TestAViewWithNoWayToGetABoxIsRefused(t *testing.T) {
 	h := newHarness(t)
 	for name, edit := range map[string]func(*Config){
@@ -22,6 +24,7 @@ func TestAViewWithNoWayToGetABoxIsRefused(t *testing.T) {
 		"boxed with a flat box":     func(c *Config) { c.Image = image.Pt(320, 0) },
 		"filled given boxes":        func(c *Config) { c.Sizing, c.Pages = Filled, true },
 		"fitted given boxes":        func(c *Config) { c.Sizing = Fitted },
+		"controls without a strip":  func(c *Config) { c.Controls = []widget.Widget{widget.NewSpacer(1, 1)} },
 	} {
 		cfg := h.config()
 		edit(&cfg)
@@ -33,6 +36,9 @@ func TestAViewWithNoWayToGetABoxIsRefused(t *testing.T) {
 		"boxed pages":  func(c *Config) { c.Pages = true },
 		"filled pages": func(c *Config) { c.Sizing, c.Pages, c.Image, c.Text = Filled, true, image.Point{}, image.Point{} },
 		"fitted pages": func(c *Config) { c.Sizing, c.Pages, c.Image, c.Text = Fitted, true, image.Point{}, image.Point{} },
+		"titled with controls": func(c *Config) {
+			c.Frame, c.Controls = Titled, []widget.Widget{widget.NewSpacer(1, 1)}
+		},
 	} {
 		cfg := h.config()
 		edit(&cfg)

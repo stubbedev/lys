@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -21,12 +22,14 @@ const paneImageH, paneTextH = 180, 260
 // newQuicklook is Quick Look over the browser's views: a preview of the
 // selection in a window of its own, a document's pages scrolling,
 // closed by Space and Escape, stepped through the view by the arrows
-// (quicklookArrow), playing a video at once, opening the file in its
-// default app from its Open button.
+// (quicklookArrow), or through a selection of several files and shown
+// as their index sheet, playing a video at once, opening the file in
+// its default app from its Open button.
 func (c *Browser) newQuicklook() *quicklook.QuickLook {
 	return quicklook.New(quicklook.Deps{
 		Windows: c.d.QuickLook, Invoke: c.d.Invoke, Spawn: c.offLoop.Go, Font: c.d.Font, MIME: c.d.MIME,
 		Scale: func() float64 { return 1 }, Pages: true, OpenFile: c.d.OpenFile, Mail: c.d.Mail, ReadText: c.d.ReadText,
+		Thumbnails: c.thumbnailer, ForgetImage: c.d.ForgetImage,
 		Load: func(ctx context.Context, req preview.Request) preview.Content { return c.previewLoader(ctx, req) },
 	})
 }
@@ -47,11 +50,17 @@ func (c *Browser) toggleQuicklook() {
 		c.closeQuicklook()
 		return
 	}
-	e, ok := c.selected()
-	if !ok {
-		return
+	c.ui.ql.OpenSelection(c.selectedItems(), 0, quicklook.Look{Arrow: func(sym xkb.Keysym) { c.quicklookArrow(false, sym) }})
+}
+
+// selectedItems are the selected entries as Quick Look's items.
+func (c *Browser) selectedItems() []quicklook.Item {
+	sel := c.Selected()
+	items := make([]quicklook.Item, len(sel))
+	for i, e := range sel {
+		items[i] = quicklook.Item{Path: e.Path}
 	}
-	c.ui.ql.Open(quicklook.Item{Path: e.Path}, quicklook.Look{Arrow: func(sym xkb.Keysym) { c.quicklookArrow(false, sym) }})
+	return items
 }
 
 // closeQuicklook takes Quick Look down and lets go of what it showed.
@@ -69,7 +78,9 @@ func (c *Browser) refreshPreview() {
 		c.ui.pv.Close()
 		return
 	}
-	c.ui.ql.Show(quicklook.Item{Path: e.Path})
+	items := c.selectedItems()
+	shown := c.ui.ql.View().Path()
+	c.ui.ql.ShowSelection(items, max(0, slices.IndexFunc(items, func(it quicklook.Item) bool { return it.Path == shown })))
 	if c.ui.preview.Visible() {
 		c.ui.pv.Show(e.Path)
 	}

@@ -35,6 +35,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/internal/handoff"
 	"github.com/stubbedev/lys/shell/internal/statefile"
+	"github.com/stubbedev/lys/shell/internal/thumbset"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 	"github.com/stubbedev/lys/ui/app"
@@ -303,11 +304,12 @@ type Browser struct {
 	previewLoader func(context.Context, preview.Request) preview.Content
 	pictures      *preview.Pictures
 	// thumbnailer makes the thumbnails; thumbs are those of the folder
-	// the browse shows, at most thumbBudget bytes of them, thumbWork the
+	// thumbsDir the browse shows, at most thumbBudget bytes of them, thumbWork the
 	// lookups running and the thumbnails they made that the loop has not
 	// taken yet, and spawnThumb what starts a lookup's worker.
 	thumbnailer *thumbnail.Thumbnailer
-	thumbs      *thumbSet
+	thumbs      *thumbset.Set
+	thumbsDir   string
 	thumbBudget int
 	thumbWork   handoff.Handoffs
 	spawnThumb  func(func())
@@ -335,12 +337,13 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 		panic("filebrowser: Deps.Mounts is nil: the host passes the mounts it browses")
 	}
 	c := &Browser{
-		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
+		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbBudget: defaultThumbBudget,
 		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
 		kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}
 	c.previewLoader = c.loadPreview
 	c.spawnThumb = c.offLoop.Go
+	c.thumbs = c.newThumbs("")
 	if d.ViewFile != "" {
 		if b, err := os.ReadFile(d.ViewFile); err == nil {
 			c.view = parseView(string(b))
@@ -386,7 +389,7 @@ func (c *Browser) Begin(o Options) {
 		hidden: c.hidden, recursive: c.recursive, recentFile: c.d.RecentFile, trashDirs: c.d.TrashDirs,
 		request: c.requestListing,
 	})
-	c.thumbs = newThumbSet(c.s.dir, c.thumbBudget)
+	c.thumbs = c.newThumbs(c.s.dir)
 	c.build()
 	c.s.refresh()
 	c.relist()
@@ -410,7 +413,7 @@ func (c *Browser) shownDir() {
 func (c *Browser) End() {
 	c.active = false
 	c.cancelWalk()
-	c.thumbs.cancel()
+	c.thumbs.End()
 	c.items.cancel()
 	c.unwatch()
 	if c.stopMounts != nil {
@@ -1459,7 +1462,7 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	}
 	mimeType := c.d.MIME.TypeByName(e.Name())
 	if !vfs.IsRemote(e.Path) {
-		return c.thumb(thumbKey{e.Path, px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+		return c.thumbs.Thumb(thumbset.Key{Path: e.Path, Px: px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
 			return th.Square(ctx, e.Path, mimeType, px)
 		})
 	}
@@ -1469,7 +1472,7 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	r := thumbnail.Remote{URI: vfs.URI(e.Path), Modified: e.Modified, Size: e.Size, Fetch: func(ctx context.Context) (string, error) {
 		return c.fetchCopy(ctx, e)
 	}}
-	return c.thumb(thumbKey{e.Path, px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+	return c.thumbs.Thumb(thumbset.Key{Path: e.Path, Px: px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
 		return th.SquareRemote(ctx, r, mimeType, px)
 	})
 }
@@ -1583,7 +1586,7 @@ func (c *Browser) countFolders() {
 // pixels go once every List recorded until now has ended.
 func (c *Browser) Release() {
 	c.closePreviews()
-	c.forgetThumbs(c.thumbs.release())
+	c.thumbs.Release()
 }
 
 const closeTimeout = 5 * time.Second

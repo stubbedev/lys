@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/internal/thumbset"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
@@ -311,7 +312,7 @@ func (hs *harness) waitThumb(t *testing.T, path string, px int) {
 func (hs *harness) thumbEnded(path string, px int) func() bool {
 	return func() bool {
 		var ok bool
-		hs.do(func() { _, ok = hs.c.thumbs.found.Get(thumbKey{path, px}) })
+		hs.do(func() { _, ok = hs.c.thumbs.Found(tk(path, px)) })
 		return ok
 	}
 }
@@ -333,11 +334,11 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	_ = f.Close()
 	hs.open(t, in(openFile, filepath.Join(hs.root, "pics")))
 	hs.waitThumb(t, real, rowIconPx)
-	if thumbs := treetest.All[*thumbPicture](hs.viewRow(t, "real.png")); len(thumbs) != 1 || !thumbs[0].Loaded() {
+	if thumbs := treetest.All[*thumbset.Picture](hs.viewRow(t, "real.png")); len(thumbs) != 1 || !thumbs[0].Loaded() {
 		t.Errorf("the waiting row holds %d images, want its filled thumbnail", len(thumbs))
 	}
 	hs.do(func() {
-		again := treetest.All[*thumbPicture](rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")))
+		again := treetest.All[*thumbset.Picture](rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")))
 		if len(again) != 1 || !again[0].Loaded() {
 			t.Error("a rebuilt row looked the thumbnail up again")
 		}
@@ -346,15 +347,15 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 	// rebuilt one shows the icon without looking it up again.
 	broken := filepath.Join(hs.root, "pics", "a.png")
 	hs.waitThumb(t, broken, rowIconPx)
-	if row := hs.viewRow(t, "a.png"); len(treetest.All[*thumbPicture](row)) != 0 || len(treetest.All[*thumbSlot](row)) != 1 {
+	if row := hs.viewRow(t, "a.png"); len(treetest.All[*thumbset.Picture](row)) != 0 || len(treetest.All[*thumbset.Slot](row)) != 1 {
 		t.Error("the undecodable image's waiting row lost its icon")
 	}
 	hs.do(func() {
 		again := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png"))
-		if len(treetest.All[*thumbPicture](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbSlot](again)) != 0 {
+		if len(treetest.All[*thumbset.Picture](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbset.Slot](again)) != 0 {
 			t.Error("a rebuilt row of an undecodable image does not show its plain icon")
 		}
-		if _, asked := hs.c.thumbs.waiting[thumbKey{broken, rowIconPx}]; asked {
+		if hs.c.thumbs.Asked(tk(broken, rowIconPx)) {
 			t.Error("a rebuilt row of an undecodable image looked it up again")
 		}
 	})

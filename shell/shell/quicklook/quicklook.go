@@ -5,11 +5,18 @@
 // host's output, fitted to what it shows within most of the output, and
 // every item it steps to takes a window of its own shape around the
 // window's centre. Space and Escape close it, the arrows step through
-// its host's items, Ctrl+F finds in a document's pages, whose links
-// open out of it through its host, or open a file the document carries
-// in its place, which Escape goes back from, and its title strip drags
-// it. The file browser, the launcher, the notifications and the
+// its host's items, or through the selection it opened on, Ctrl+F
+// finds in a document's pages, whose links open out of it through its
+// host, or open a file the document carries in its place, which Escape
+// goes back from, and its title strip drags it. The file browser, the launcher, the notifications and the
 // screenshot thumbnail show it.
+//
+// Opened on a selection of several items (OpenSelection), it shows them
+// as an index sheet too, as macOS does: a grid of their thumbnails and
+// names, which the button in its title strip or Ctrl+2 shows and the
+// button in the sheet's strip or Ctrl+1 leaves for the item focused.
+// In the sheet the arrows move the focus, and Return, Space or a click
+// shows the item focused.
 //
 // A message file shows laid out as the mail client shows mail
 // (mail/bodyview), with Deps.Fonts. With Deps.Mail it also shows a
@@ -39,15 +46,18 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/htmlview"
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/internal/handoff"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // Share is the part of its output's logical size, along each axis,
@@ -186,12 +196,17 @@ type Deps struct {
 	// through preview.Load with MIME, Thumbnails and the pictures Quick
 	// Look holds.
 	Load func(context.Context, preview.Request) preview.Content
-	// Thumbnails makes what a file that is neither picture, video nor
-	// text shows, when Load is nil; nil shows its icon.
+	// Thumbnails makes the thumbnails of the index sheet, and what a
+	// file that is neither picture, video nor text shows when Load is
+	// nil; nil shows icons in their place.
 	Thumbnails *thumbnail.Thumbnailer
 	// ReadText reads the text in a picture shown, for it to be selected,
 	// copied and found (preview.Config's ReadText); nil reads none.
 	ReadText func(ctx context.Context, path string) (dochelper.ImageText, error)
+	// ForgetImage drops the renderer's copy of a thumbnail the index
+	// sheet no longer draws (app.Application.ForgetImage); set with
+	// Thumbnails.
+	ForgetImage func(render.ImageID)
 	// Pages shows a document whole, its pages one under another, as
 	// Load's Sources.Documents opens it.
 	Pages bool
@@ -233,6 +248,7 @@ func ForApp(a *app.Application, sheet *widget.Stylesheet, d Deps) *QuickLook {
 	d.Invoke = a.Invoke
 	d.Spawn = func(fn func()) { go fn() }
 	d.OpenFile = Opener(a)
+	d.ForgetImage = a.ForgetImage
 	return New(d)
 }
 
@@ -267,8 +283,9 @@ type Item struct {
 
 // Look is one opening of Quick Look: Arrow, the host stepping to the
 // item before or after on an arrow key, then showing it through Show
-// (nil: the arrows do nothing), and Closed, run once when the window
-// went, however it went (nil: nothing).
+// (nil: the arrows do nothing), while Quick Look shows no selection of
+// its own, and Closed, run once when the window went, however it went
+// (nil: nothing).
 type Look struct {
 	Arrow  func(sym xkb.Keysym)
 	Closed func()
@@ -277,12 +294,16 @@ type Look struct {
 // QuickLook shows one item at a time; its methods run on the loop
 // goroutine. Its widgets are built once.
 type QuickLook struct {
-	d        Deps
-	pictures *preview.Pictures
-	view     *preview.View
-	root     *widget.Box
-	mail     *mailPanel
-	cur      *opening
+	d         Deps
+	pictures  *preview.Pictures
+	view      *preview.View
+	item      *widget.Box
+	root      *widget.Box
+	mail      *mailPanel
+	sheet     *indexSheet
+	toSheet   *widget.Button
+	thumbWork handoff.Handoffs
+	cur       *opening
 }
 
 // opening is one Look open: the output it fits, its window, nil while
@@ -290,7 +311,9 @@ type QuickLook struct {
 // whether it ran out (patient), the shape the file's header gave
 // before it loaded (probed), nil until it did, and the size the window
 // was last asked to take for what it shows (sized), zero while that is
-// still to come.
+// still to come. A selection of several items it steps through itself
+// is items, at the one showing or focused in the index sheet, which
+// shows while indexed.
 type opening struct {
 	Look
 	output  *app.Output
@@ -299,6 +322,9 @@ type opening struct {
 	patient bool
 	probed  *preview.Shape
 	sized   image.Point
+	items   []Item
+	at      int
+	indexed bool
 }
 
 // New builds Quick Look; nothing opens until Open.
@@ -306,14 +332,20 @@ func New(d Deps) *QuickLook {
 	if err := d.Windows.Check(); err != nil {
 		panic(err)
 	}
+	if d.Thumbnails != nil && d.ForgetImage == nil {
+		panic("quicklook: Deps.Thumbnails without ForgetImage would leave the index sheet's thumbnails in the renderer")
+	}
 	q := &QuickLook{d: d, pictures: preview.NewPictures(preview.PictureBudget)}
 	load := d.Load
 	if load == nil {
 		src := preview.Sources{MIME: d.MIME, Thumbnails: d.Thumbnails, Fonts: d.Fonts, Pictures: q.pictures}
 		load = func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) }
 	}
+	q.toSheet = q.toggleButton(sheetIcon, "quick-look-index-sheet", q.showSheet)
+	q.toSheet.SetVisible(false)
 	cfg := preview.Config{
-		Font: d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages, Scale: d.Scale,
+		Controls: []widget.Widget{q.toSheet},
+		Font:     d.Font, Class: contentClass, NameChars: nameChars, Autoplay: true, Frame: preview.Titled, Sizing: preview.Fitted, Pages: d.Pages, Scale: d.Scale,
 		IconPx: q.px(iconPx), MIME: d.MIME, Invoke: d.Invoke, Spawn: d.Spawn, Load: load,
 		OnClose: q.Close, OpenURI: d.Windows.OpenURI, ReadText: d.ReadText,
 		OnRender: func(preview.Renderer) {
@@ -336,11 +368,15 @@ func New(d Deps) *QuickLook {
 		panic(err)
 	}
 	q.view = view
-	q.root = q.view.Root()
+	q.item = q.view.Root()
 	if d.Mail.Box != nil {
 		q.mail = newMailPanel(q)
-		q.root = q.mail.root
+		q.item = q.mail.root
 	}
+	q.sheet = newIndexSheet(q)
+	q.root = widget.NewBox(widget.Column, 0, 0)
+	q.root.Append(q.item, true)
+	q.root.Append(q.sheet.root, true)
 	q.root.SetElement("window")
 	if d.Windows.Sheet != nil {
 		q.root.AttachStylesheet(d.Windows.Sheet)
@@ -373,6 +409,55 @@ func (q *QuickLook) Open(it Item, l Look) {
 	q.fit(c.output)
 	q.show(it)
 	q.await(c, it)
+}
+
+// OpenSelection opens Quick Look on items at the one at at, as Open
+// does. Of several items Quick Look steps through them itself, in their
+// order, and offers their index sheet; of one it is Open, l's Arrow
+// stepping the host. Nothing opens for at outside items.
+func (q *QuickLook) OpenSelection(items []Item, at int, l Look) {
+	if at < 0 || at >= len(items) {
+		return
+	}
+	if q.cur != nil {
+		q.ShowSelection(items, at)
+		return
+	}
+	q.Open(items[at], l)
+	if c := q.cur; c != nil {
+		q.adopt(c, items, at)
+	}
+}
+
+// ShowSelection shows items at the one at at in the window open, as
+// OpenSelection opens it: in the index sheet while it shows and items
+// are several, else the item; nothing while no window is open or at is
+// outside items.
+func (q *QuickLook) ShowSelection(items []Item, at int) {
+	c := q.cur
+	if c == nil || at < 0 || at >= len(items) {
+		return
+	}
+	q.adopt(c, items, at)
+	if c.indexed {
+		q.sheet.show(c.items, at)
+		return
+	}
+	q.present(c, items[at])
+}
+
+// adopt makes items, at the one at at, the selection c steps through
+// and offers the index sheet of; one item is none, and leaves the
+// sheet.
+func (q *QuickLook) adopt(c *opening, items []Item, at int) {
+	c.items, c.at = nil, at
+	if len(items) > 1 {
+		c.items = slices.Clone(items)
+	}
+	q.toSheet.SetVisible(c.items != nil)
+	if c.items == nil && c.indexed {
+		q.leaveSheet(c)
+	}
 }
 
 // await takes c's item as the one to size its window for: settled now
@@ -424,6 +509,9 @@ func (q *QuickLook) probe(c *opening, path string) {
 // window opens at that size, or, already open, takes it around the
 // centre it kept.
 func (q *QuickLook) settle(c *opening) {
+	if c.indexed {
+		return
+	}
 	shape := q.view.Shape()
 	loading := shape.Renderer == preview.Loading
 	if loading {
@@ -447,11 +535,17 @@ func (q *QuickLook) settle(c *opening) {
 // shows now, unless it has it already: a size the user dragged the
 // window to applies to the item shown, never to the next one.
 func (q *QuickLook) reframe(c *opening, content image.Point) {
+	size, _ := q.size(c.output, content)
+	q.resize(c, size)
+}
+
+// resize asks c's open window to take size, unless it was last asked
+// to, ending the wait for what it shows.
+func (q *QuickLook) resize(c *opening, size image.Point) {
 	r, ok := c.win.(Resizer)
 	if !ok {
 		return
 	}
-	size, _ := q.size(c.output, content)
 	if size == c.sized {
 		return
 	}
@@ -465,12 +559,19 @@ func (q *QuickLook) reframe(c *opening, content image.Point) {
 
 // Show shows it in the window open, as its host's selection moves,
 // reframing that window around its centre once the item's shape is
-// known; nothing while no window is open.
+// known; nothing while no window is open. A selection Quick Look
+// stepped through itself goes, with its index sheet.
 func (q *QuickLook) Show(it Item) {
 	c := q.cur
 	if c == nil {
 		return
 	}
+	q.adopt(c, nil, 0)
+	q.present(c, it)
+}
+
+// present shows it in c's window, titled and framed for it.
+func (q *QuickLook) present(c *opening, it Item) {
 	q.show(it)
 	if c.win != nil {
 		c.win.SetTitle(q.title())
@@ -517,11 +618,92 @@ func (q *QuickLook) landed() {
 	q.await(c, Item{Path: q.view.Path()})
 }
 
-// step goes on to the host's next item, after the one showing went.
+// step goes on to the next item, after the one showing went.
 func (q *QuickLook) step() {
-	if c := q.cur; c != nil && c.Arrow != nil {
-		c.Arrow(xkb.KeyDown)
+	if c := q.cur; c != nil {
+		q.arrow(c, xkb.KeyDown)
 	}
+}
+
+// arrow steps c on an arrow key: through its selection, Up and Left to
+// the item before and Down and Right to the one after, never past its
+// ends; else through the host, by its Arrow.
+func (q *QuickLook) arrow(c *opening, sym xkb.Keysym) {
+	if c.items == nil {
+		if c.Arrow != nil {
+			c.Arrow(sym)
+		}
+		return
+	}
+	next := c.at + 1
+	if sym == xkb.KeyUp || sym == xkb.KeyLeft {
+		next = c.at - 1
+	}
+	if next < 0 || next >= len(c.items) {
+		return
+	}
+	c.at = next
+	q.present(c, c.items[next])
+}
+
+// showSheet shows the index sheet of the selection open, at the item
+// showing, in a window of most of the output; nothing without one.
+func (q *QuickLook) showSheet() {
+	c := q.cur
+	if c == nil || c.items == nil || c.indexed {
+		return
+	}
+	c.indexed = true
+	if c.wait != nil {
+		c.wait()
+		c.wait = nil
+	}
+	if q.mail != nil {
+		q.mail.reset()
+	}
+	q.view.Close()
+	q.item.SetVisible(false)
+	q.sheet.show(c.items, c.at)
+	if c.win != nil {
+		c.win.SetTitle(q.title())
+	}
+	q.resize(c, within(c.output, q.box(c.output)))
+}
+
+// showItem leaves the index sheet for the item focused in it.
+func (q *QuickLook) showItem() {
+	c := q.cur
+	if c == nil || !c.indexed {
+		return
+	}
+	q.leaveSheet(c)
+	q.present(c, c.items[c.at])
+}
+
+// leaveSheet takes the index sheet down for the item view.
+func (q *QuickLook) leaveSheet(c *opening) {
+	c.indexed = false
+	q.sheet.hide()
+	q.item.SetVisible(true)
+}
+
+// selected records the item focused in the index sheet as the one
+// showing.
+func (q *QuickLook) selected(i int) {
+	if c := q.cur; c != nil && c.indexed && i >= 0 {
+		c.at = i
+	}
+}
+
+// toggleButton is a flat icon button of the title strips, named by the
+// string key, doing do.
+func (q *QuickLook) toggleButton(icon, key string, do func()) *widget.Button {
+	b := widget.NewButton(widget.NewThemeIcon(icon, toggleIconPx), 0, 0)
+	b.AddClass(css.Flat, "quick-look-toggle")
+	b.SetTooltip(i18n.T(key))
+	b.SetAccessibleName(i18n.T(key))
+	b.OnClick = do
+	return b
 }
 
 // toast says text through the host, with Undo running undo when it is
@@ -559,6 +741,10 @@ func (q *QuickLook) Close() {
 	if c.wait != nil {
 		c.wait()
 	}
+	if c.indexed {
+		q.leaveSheet(c)
+	}
+	q.toSheet.SetVisible(false)
 	if q.mail != nil {
 		q.mail.reset()
 	}
@@ -587,7 +773,7 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 		Root:  q.root,
 		OnKey: keys.OnKey(q.d.Windows.KeySym, q.key),
 		OnPress: func(_ uint32, over widget.Widget) {
-			if q.cur == c && q.view.Drags(over) {
+			if q.cur == c && (q.view.Drags(over) || q.sheet.drags(over)) {
 				win.BeginMove()
 			}
 		},
@@ -611,8 +797,20 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 // document's pages, Ctrl+G and F3 step to the next match and with
 // Shift to the one before, Escape goes back from a file a document
 // carries to the document, Space and Escape close it, and the arrows
-// step through the host's items.
+// step through the selection or the host's items; Ctrl+2 and Ctrl+1
+// show and leave the index sheet, which takes its own keys (sheetKey).
 func (q *QuickLook) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+	c := q.cur
+	if c == nil {
+		return
+	}
+	if q.sheetToggleKey(r, sym, mods) {
+		return
+	}
+	if c.indexed {
+		q.sheetKey(r, sym, mods)
+		return
+	}
 	if q.findKey(r, sym, mods) {
 		return
 	}
@@ -629,8 +827,55 @@ func (q *QuickLook) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		q.Close()
 		return
 	}
-	if c := q.cur; c != nil && c.Arrow != nil && slices.Contains(arrows, sym) {
-		c.Arrow(sym)
+	if slices.Contains(arrows, sym) {
+		q.arrow(c, sym)
+	}
+}
+
+// sheetToggleKey handles the keys showing the index sheet, Ctrl+2, and
+// leaving it, Ctrl+1, as the file browser's grid and list, and reports
+// whether sym with mods is one.
+func (q *QuickLook) sheetToggleKey(r *widget.Router, sym xkb.Keysym, mods app.Mods) bool {
+	if mods != app.ModCtrl {
+		return false
+	}
+	switch sym {
+	case '2':
+		q.showSheet()
+		if q.cur != nil && q.cur.indexed {
+			if err := r.SetFocus(q.sheet.grid); err != nil {
+				log.Printf("quick look: focus the index sheet: %v", err)
+			}
+		}
+		return true
+	case '1':
+		q.showItem()
+		return true
+	}
+	return false
+}
+
+// sheetKey is what a key does in the index sheet: Escape closes Quick
+// Look, Space shows the item focused, and the arrows and Return move
+// the focus and show the item focused, as the grid does with the
+// keyboard, when the grid does not hold it.
+func (q *QuickLook) sheetKey(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
+	if mods != 0 && sym != xkb.KeyEscape {
+		return
+	}
+	switch sym {
+	case xkb.KeyEscape:
+		q.Close()
+		return
+	case xkb.KeySpace:
+		q.showItem()
+		return
+	}
+	if r.Focused() == widget.Widget(q.sheet.grid) {
+		return
+	}
+	if a, ok := widget.KeyActionForSym(sym); ok && (a == widget.KeyEnter || slices.Contains(arrows, sym)) {
+		q.sheet.grid.KeyAction(a, 0)
 	}
 }
 
@@ -659,8 +904,14 @@ func (q *QuickLook) findKey(r *widget.Router, sym xkb.Keysym, mods app.Mods) boo
 	return false
 }
 
-// title is the window's title: the name of what shows.
-func (q *QuickLook) title() string { return q.view.Name() }
+// title is the window's title: the name of what shows, or how many
+// items the index sheet shows.
+func (q *QuickLook) title() string {
+	if c := q.cur; c != nil && c.indexed {
+		return q.sheet.title()
+	}
+	return q.view.Name()
+}
 
 func (q *QuickLook) px(n int) int { return int(math.Round(float64(n) * q.d.Scale())) }
 
@@ -713,8 +964,14 @@ func (q *QuickLook) size(out *app.Output, content image.Point) (size, least imag
 	size = q.view.Framed(content)
 	rows := q.rows(size.X)
 	size = image.Pt(max(size.X, rows.X, least.X), max(size.Y+rows.Y, least.Y))
-	if o := outputSize(out); o != (image.Point{}) {
-		size, least = image.Pt(min(size.X, o.X), min(size.Y, o.Y)), image.Pt(min(least.X, o.X), min(least.Y, o.Y))
+	return within(out, size), within(out, least)
+}
+
+// within is p no larger than out, p itself without an output.
+func within(out *app.Output, p image.Point) image.Point {
+	o := outputSize(out)
+	if o == (image.Point{}) {
+		return p
 	}
-	return size, least
+	return image.Pt(min(p.X, o.X), min(p.Y, o.Y))
 }

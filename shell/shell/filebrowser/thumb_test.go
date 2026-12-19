@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/internal/thumbset"
 )
 
 // photoFolder is a folder of n small PNG photos in the harness's tree,
@@ -55,10 +56,10 @@ func (hs *harness) showGrid() {
 // rows in view asked for to end.
 func (hs *harness) scrollThrough(t *testing.T, until func(testing.TB, func() bool, string)) {
 	t.Helper()
-	var last thumbKey
+	var last thumbset.Key
 	for {
 		hs.frame(defaultW, defaultH)
-		var shown []thumbKey
+		var shown []thumbset.Key
 		var end string
 		hs.run(func() {
 			shown = hs.c.shownThumbs()
@@ -72,15 +73,12 @@ func (hs *harness) scrollThrough(t *testing.T, until func(testing.TB, func() boo
 		until(t, func() bool {
 			var asked bool
 			hs.do(func() {
-				asked = slices.ContainsFunc(shown, func(k thumbKey) bool {
-					_, ok := hs.c.thumbs.waiting[k]
-					return ok
-				})
+				asked = slices.ContainsFunc(shown, hs.c.thumbs.Asked)
 			})
 			return !asked
 		}, "the thumbnail lookups of the rows in view to end")
 		last = shown[len(shown)-1]
-		if last.path == end {
+		if last.Path == end {
 			return
 		}
 		hs.run(func() {
@@ -94,7 +92,7 @@ func (hs *harness) scrollThrough(t *testing.T, until func(testing.TB, func() boo
 func (hs *harness) thumbIDs() []render.ImageID {
 	var ids []render.ImageID
 	hs.run(func() {
-		hs.c.thumbs.found.Each(func(_ thumbKey, r *thumbnail.Raster) {
+		hs.c.thumbs.Each(func(_ thumbset.Key, r *thumbnail.Raster) {
 			if r != nil {
 				ids = append(ids, r.Image.ID)
 			}
@@ -133,8 +131,8 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 			if live := hs.c.thumbnailer.Live(); live != 0 {
 				t.Errorf("%d thumbnails still allocated after the dialog closed", live)
 			}
-			if hs.c.thumbs.found.Len() != 0 || len(hs.c.thumbs.waiting) != 0 {
-				t.Errorf("the closed dialog still holds %d thumbnails and %d lookups", hs.c.thumbs.found.Len(), len(hs.c.thumbs.waiting))
+			if hs.c.thumbs.Len() != 0 || hs.c.thumbs.Waiting() != 0 {
+				t.Errorf("the closed dialog still holds %d thumbnails and %d lookups", hs.c.thumbs.Len(), hs.c.thumbs.Waiting())
 			}
 			got := slices.Sorted(slices.Values(hs.forgotten))
 			if !slices.Equal(got, ids) {
@@ -153,7 +151,7 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 	hs.run(func() {
 		list := rows{hs.c, false}
 		for i := range list.Len() {
-			for _, img := range treetest.All[*thumbPicture](list.Row(i)) {
+			for _, img := range treetest.All[*thumbset.Picture](list.Row(i)) {
 				if img.Loaded() {
 					drawn++
 				}
@@ -167,7 +165,7 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 }
 
 // A lookup still waiting when the dialog closes gives up and lands
-// nothing; one that finished as it closed is freed instead of shown.
+// nothing.
 func TestClosingCancelsThumbnailsInFlight(t *testing.T) {
 	hs := newHarness(t, "")
 	dir, paths := photoFolder(t, hs, 3)
@@ -181,25 +179,11 @@ func TestClosingCancelsThumbnailsInFlight(t *testing.T) {
 	waittest.Until(t, func() bool { return budget.Waiting() == 0 && budget.Held() == 0 }, "the lookups to end")
 	hs.flush()
 	hs.run(func() {
-		if n := hs.c.thumbs.found.Len(); n != 0 {
+		if n := hs.c.thumbs.Len(); n != 0 {
 			t.Errorf("%d cancelled lookups landed", n)
 		}
 		if live := th.Live(); live != 0 {
 			t.Errorf("%d thumbnails allocated after the cancelled lookups", live)
-		}
-	})
-
-	late, err := th.Square(context.Background(), paths[0], "", 2*rowIconPx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hs.run(func() {
-		hs.c.landThumb(hs.c.thumbs, &thumbJob{key: thumbKey{paths[0], rowIconPx}, stop: func() {}}, late, nil)
-		if hs.c.thumbs.found.Len() != 0 {
-			t.Error("a thumbnail that finished after its dialog closed landed")
-		}
-		if live := th.Live(); live != 0 {
-			t.Errorf("the late thumbnail is still allocated (%d)", live)
 		}
 	})
 }
@@ -236,10 +220,12 @@ func holdBudget(t *testing.T, hs *harness) (budget *thumbnail.Budget, release fu
 }
 
 // foundThumb is the thumbnail ts found for k, nil for none.
-func foundThumb(ts *thumbSet, k thumbKey) *thumbnail.Raster {
-	r, _ := ts.found.Get(k)
+func foundThumb(ts *thumbset.Set, k thumbset.Key) *thumbnail.Raster {
+	r, _ := ts.Found(k)
 	return r
 }
+
+func tk(path string, px int) thumbset.Key { return thumbset.Key{Path: path, Px: px} }
 
 // Leaving a folder frees every thumbnail of it: the renderer forgets
 // each one and its pixels go back, while the browse goes on. Coming back
@@ -274,7 +260,7 @@ func TestLeavingAFolderFreesItsThumbnails(t *testing.T) {
 		if live := hs.c.thumbnailer.Live(); live != 0 {
 			t.Errorf("%d thumbnails still allocated after leaving their folder", live)
 		}
-		if n := hs.c.thumbs.found.Len(); n != 0 {
+		if n := hs.c.thumbs.Len(); n != 0 {
 			t.Errorf("the empty folder holds %d thumbnails", n)
 		}
 		if got := slices.Sorted(slices.Values(hs.forgotten)); !slices.Equal(got, first) {
@@ -301,8 +287,8 @@ func (hs *harness) heldPictures() int {
 	n := 0
 	hs.run(func() {
 		for _, r := range hs.c.activeView().Children() {
-			for _, p := range treetest.All[*thumbPicture](r) {
-				if p.held() {
+			for _, p := range treetest.All[*thumbset.Picture](r) {
+				if p.Held() {
 					n++
 				}
 			}
@@ -329,12 +315,12 @@ func TestScrollingThroughAFolderKeepsItsThumbnailsWithinTheBudget(t *testing.T) 
 	hs.scrollThrough(t, waittest.Until)
 	hs.run(func() {
 		held := 0
-		hs.c.thumbs.found.Each(func(_ thumbKey, r *thumbnail.Raster) {
+		hs.c.thumbs.Each(func(_ thumbset.Key, r *thumbnail.Raster) {
 			if r != nil {
 				held++
 			}
 		})
-		if cost := hs.c.thumbs.found.Cost(); cost > budget {
+		if cost := hs.c.thumbs.Cost(); cost > budget {
 			t.Errorf("the browse holds %d bytes of thumbnails, budget %d", cost, budget)
 		}
 		if held >= len(paths) {

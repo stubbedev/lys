@@ -18,7 +18,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/atomicfile"
-	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/mail/header"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/service/mail"
@@ -62,6 +61,9 @@ type Mail interface {
 // emlExt names a message file Quick Look looks up in lys-mail.
 const emlExt = ".eml"
 
+// messageIcon is a message's icon.
+const messageIcon = "ld-mail-symbolic"
+
 // errNoMessageID is a message file whose header names no Message-ID.
 var errNoMessageID = errors.New("its header names no Message-ID")
 
@@ -100,7 +102,7 @@ func newMailPanel(q *QuickLook) *mailPanel {
 	m.bar.SetVisible(false)
 	m.files = preview.NewAttachmentRow()
 	m.gone = widget.NewBox(widget.Column, 0, 0)
-	m.gone.Append(widgets.EmptyState(face, "ld-mail-symbolic", i18n.T("dropdown-mail-message-gone"), ""), true)
+	m.gone.Append(widgets.EmptyState(face, messageIcon, i18n.T("dropdown-mail-message-gone"), ""), true)
 	m.gone.SetVisible(false)
 	m.root = widget.NewBox(widget.Column, 0, 0)
 	m.root.Append(m.bar, false)
@@ -525,24 +527,19 @@ func MessageOf(s mailapi.Summary) Message {
 	return Message{ID: s.ID, Subject: s.Subject, Read: slices.Contains(s.Flags, mailapi.FlagSeen)}
 }
 
-// LookMessages shows list in a window of its own at its message at,
-// the arrows stepping through it in its order; nothing without Mail or
-// with at outside list.
+// LookMessages shows list in a window of its own at its message at, as
+// OpenSelection does: the arrows step through it in its order, and its
+// index sheet shows its messages; nothing without Mail or with at
+// outside list.
 func (q *QuickLook) LookMessages(list []Message, at int) {
 	if q.mail == nil || at < 0 || at >= len(list) {
 		return
 	}
 	list = slices.Clone(list)
+	items := make([]Item, len(list))
+	for i := range list {
+		items[i] = Item{Message: &list[i]}
+	}
 	q.Close()
-	q.Open(Item{Message: &list[at]}, Look{Arrow: func(sym xkb.Keysym) {
-		next := at + 1
-		if sym == xkb.KeyUp || sym == xkb.KeyLeft {
-			next = at - 1
-		}
-		if next < 0 || next >= len(list) {
-			return
-		}
-		at = next
-		q.Show(Item{Message: &list[at]})
-	}})
+	q.OpenSelection(items, at, Look{})
 }

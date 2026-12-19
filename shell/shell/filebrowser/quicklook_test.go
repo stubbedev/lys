@@ -84,6 +84,11 @@ func (hs *harness) waitPreview(t *testing.T, name string) {
 	}, "the preview of "+name+" to land")
 }
 
+// shownButtons are the buttons under root that are not hidden.
+func shownButtons(root widget.Widget) []*widget.Button {
+	return slices.DeleteFunc(treetest.All[*widget.Button](root), func(b *widget.Button) bool { return !b.Visible() })
+}
+
 // quicklookOn opens folder, selects name and presses Space.
 func (hs *harness) quicklookOn(t *testing.T, folder, name string) {
 	t.Helper()
@@ -309,6 +314,43 @@ func TestQuicklookStepsThroughTheFiles(t *testing.T) {
 	hs.hide()
 }
 
+// Space on several files opens Quick Look on them: the arrows step
+// through those files alone, in the view's order, and leave the
+// selection as it is; on one file they step through the view.
+func TestQuicklookStepsThroughASelectionOfSeveral(t *testing.T) {
+	hs := newHarness(t, "")
+	dir := filepath.Join(hs.root, "docs")
+	for i := range 5 {
+		writeFile(t, filepath.Join(dir, "note"+strconv.Itoa(i)+".txt"), []byte("note "+strconv.Itoa(i)))
+	}
+	hs.open(t, in(openFiles, dir))
+	hs.do(func() {
+		at := func(name string) int { return slices.Index(names(hs.c.s.entries), name) }
+		hs.c.activeView().SelectRows(at("note1.txt"), at("note3.txt"))
+	})
+	hs.key(xkb.KeySpace, 0, nil)
+	hs.waitPreview(t, "note1.txt")
+	hs.lookKey(t, xkb.KeyRight)
+	hs.waitPreview(t, "note3.txt")
+	hs.lookKey(t, xkb.KeyRight)
+	hs.waitPreview(t, "note3.txt")
+	var selected int
+	hs.do(func() { selected = len(hs.c.Selected()) })
+	if selected != 2 {
+		t.Errorf("stepping through the selection left %d files selected, want both", selected)
+	}
+	hs.lookKey(t, xkb.KeyLeft)
+	hs.waitPreview(t, "note1.txt")
+	hs.key(xkb.KeySpace, 0, nil)
+
+	hs.pick(t, "note1.txt")
+	hs.key(xkb.KeySpace, 0, nil)
+	hs.waitPreview(t, "note1.txt")
+	hs.lookKey(t, xkb.KeyRight)
+	hs.waitPreview(t, "note2.txt")
+	hs.hide()
+}
+
 // A folder previews its item count in the pane.
 func TestFolderPreviewCountsItems(t *testing.T) {
 	hs := newHarness(t, "")
@@ -447,7 +489,7 @@ func TestQuicklookIsTheBarePreview(t *testing.T) {
 		root := hs.c.ui.ql.View().Root()
 		lay(hs.c.ui.ql.View().Root(), 1400, 1000)
 		labels = treetest.Labels(root)
-		buttons = treetest.All[*widget.Button](root)
+		buttons = shownButtons(root)
 		names = treetest.All[*widget.Label](root)
 	})
 	if d := detailOf(hs.c.ui.ql.View().Root()); d != "" {

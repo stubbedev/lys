@@ -41,7 +41,7 @@ func (hs *harness) countFound(t *testing.T, paths []string) int {
 	for _, p := range paths {
 		hs.waitThumb(t, p, rowIconPx)
 		hs.run(func() {
-			if foundThumb(hs.c.thumbs, thumbKey{p, rowIconPx}) != nil {
+			if foundThumb(hs.c.thumbs, tk(p, rowIconPx)) != nil {
 				found++
 			}
 		})
@@ -98,9 +98,9 @@ func TestDecodedThumbnailsAreCached(t *testing.T) {
 		t.Error("a thumbnail was written while no decode could run")
 	}
 	hs.run(func() {
-		below := thumbKey{paths[len(paths)-1], rowIconPx}
-		_, waiting := hs.c.thumbs.waiting[below]
-		_, found := hs.c.thumbs.found.Get(below)
+		below := tk(paths[len(paths)-1], rowIconPx)
+		waiting := hs.c.thumbs.Asked(below)
+		_, found := hs.c.thumbs.Found(below)
 		if waiting || found {
 			t.Errorf("the last photo, below the view, was looked up (waiting %v, found %v)", waiting, found)
 		}

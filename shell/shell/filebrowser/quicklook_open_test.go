@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -23,7 +22,7 @@ func TestQuicklookOpensTheFileThroughTheOpener(t *testing.T) {
 		writeFile(t, path, []byte("a note\n"))
 		hs.quicklookOn(t, dir, "note.txt")
 		var buttons []*widget.Button
-		hs.do(func() { buttons = treetest.All[*widget.Button](hs.c.ui.ql.View().Root()) })
+		hs.do(func() { buttons = shownButtons(hs.c.ui.ql.View().Root()) })
 		if !opener {
 			if len(buttons) != 0 {
 				t.Errorf("without an opener Quick Look offers %d Open buttons", len(buttons))

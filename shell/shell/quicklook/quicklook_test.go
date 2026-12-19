@@ -20,9 +20,11 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
@@ -53,6 +55,16 @@ func (w *fakeWindow) key(sym xkb.Keysym, mods app.Mods) {
 	w.cfg.OnKey(w.router, treetest.Code(sym), mods)
 }
 
+// press routes sym with mods through the window's widgets to the one
+// holding the keyboard, then hands it to the key hook, as the window
+// does.
+func (w *fakeWindow) press(sym xkb.Keysym, mods app.Mods) {
+	if a, ok := widget.KeyActionForSym(sym); ok {
+		w.router.KeyAction(a, widget.Mods(mods))
+	}
+	w.key(sym, mods)
+}
+
 type harness struct {
 	t       *testing.T
 	mu      sync.Mutex
@@ -68,6 +80,8 @@ type harness struct {
 	uris    []string
 	closed  int
 	arrows  []xkb.Keysym
+	thumbs  *thumbnail.Thumbnailer
+	forgot  []render.ImageID
 }
 
 type options struct {
@@ -82,6 +96,9 @@ type options struct {
 	mail      Mail
 	toast     func(text string, undo func())
 	marksRead func() bool
+	// thumbnails gives Quick Look a thumbnailer over a cache of the
+	// test's own, its rasters forgotten into the harness's forgot.
+	thumbnails bool
 }
 
 // heldLoad is a load through db that waits for release, or its own end.
@@ -137,6 +154,12 @@ func newHarness(t *testing.T, o options) *harness {
 	}
 	if o.opener {
 		d.OpenFile = func(path string) { h.opened = append(h.opened, path) }
+	}
+	if o.thumbnails {
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		h.thumbs = thumbnail.New(thumbnail.Defaults(xdg.OS, h.db))
+		d.Thumbnails = h.thumbs
+		d.ForgetImage = func(id render.ImageID) { h.forgot = append(h.forgot, id) }
 	}
 	h.q = New(d)
 	t.Cleanup(func() {
@@ -205,6 +228,33 @@ func (h *harness) open(path string) *fakeWindow {
 	return h.windows[len(h.windows)-1]
 }
 
+// shown is every widget of type T under root that shows: neither it
+// nor a widget above it hidden.
+func shown[T widget.Widget](root widget.Widget) []T {
+	var out []T
+	var walk func(w widget.Widget)
+	walk = func(w widget.Widget) {
+		if v, ok := w.(interface{ Visible() bool }); ok && !v.Visible() {
+			return
+		}
+		if t, ok := w.(T); ok {
+			out = append(out, t)
+		}
+		if c, ok := w.(interface{ Children() []widget.Widget }); ok {
+			for _, k := range c.Children() {
+				walk(k)
+			}
+		}
+	}
+	walk(root)
+	return out
+}
+
+// shownWithClass is every widget under root of class that shows.
+func shownWithClass(root widget.Widget, class string) []widget.Widget {
+	return slices.DeleteFunc(shown[widget.Widget](root), func(w widget.Widget) bool { return !widget.HasClass(w, class) })
+}
+
 func size(w *fakeWindow) image.Point { return image.Pt(int(w.cfg.Width), int(w.cfg.Height)) }
 
 // framed is the size Quick Look gives its window for what it shows now.
@@ -221,7 +271,7 @@ func TestTheWindowFitsAPictureWithinMostOfTheOutput(t *testing.T) {
 	h := newHarness(t, options{})
 	path := h.picture(4000, 1000)
 	w := h.open(path)
-	if w.cfg.AppID != wmipc.QuickLookAppID || w.cfg.Title != "wide.png" || w.cfg.Root != widget.Widget(h.q.view.Root()) {
+	if w.cfg.AppID != wmipc.QuickLookAppID || w.cfg.Title != "wide.png" || w.cfg.Root != widget.Widget(h.q.root) {
 		t.Errorf("the window is %+v", w.cfg)
 	}
 	if w.cfg.MinWidth != MinW || w.cfg.MinHeight != MinH {
@@ -315,9 +365,9 @@ func TestSpaceAndEscapeCloseAndTheArrowsStep(t *testing.T) {
 func TestTheTitleStripDragsTheWindow(t *testing.T) {
 	h := newHarness(t, options{opener: true})
 	w := h.open(h.text())
-	strip := treetest.WithClass(w.cfg.Root, "preview-title")
+	strip := shownWithClass(w.cfg.Root, "preview-title")
 	name := treetest.LabelReading(t, w.cfg.Root, "notes.txt")
-	open := treetest.All[*widget.Button](w.cfg.Root)
+	open := shown[*widget.Button](w.cfg.Root)
 	if len(strip) != 1 || len(open) != 1 {
 		t.Fatalf("the window has %d title strips and %d buttons", len(strip), len(open))
 	}
@@ -557,7 +607,7 @@ func TestOpenOpensThroughTheOpener(t *testing.T) {
 	h := newHarness(t, options{opener: true})
 	path := h.text()
 	w := h.open(path)
-	buttons := treetest.All[*widget.Button](w.cfg.Root)
+	buttons := shown[*widget.Button](w.cfg.Root)
 	if len(buttons) != 1 {
 		t.Fatalf("Quick Look offers %d buttons, want Open", len(buttons))
 	}
@@ -568,7 +618,7 @@ func TestOpenOpensThroughTheOpener(t *testing.T) {
 
 	none := newHarness(t, options{})
 	w = none.open(none.text())
-	if n := len(treetest.All[*widget.Button](w.cfg.Root)); n != 0 {
+	if n := len(shown[*widget.Button](w.cfg.Root)); n != 0 {
 		t.Errorf("without an opener Quick Look offers %d buttons", n)
 	}
 }

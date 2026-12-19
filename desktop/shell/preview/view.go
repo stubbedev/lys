@@ -76,6 +76,9 @@ type Config struct {
 	// Open opens a file in its default app, from the Open button; nil
 	// shows no button.
 	Open func(path string)
+	// Controls show in a Titled view's title strip, before the Open
+	// button; a view of another Frame takes none.
+	Controls []widget.Widget
 	// OpenURI opens a link out of a document's pages in its default
 	// handler; nil leaves such links inert, so only the links within a
 	// document lead anywhere.
@@ -156,6 +159,8 @@ func (cfg Config) check() error {
 		return fmt.Errorf("preview: a boxed view %q with an image box of %v shows nothing", cfg.Class, cfg.Image)
 	case cfg.Sizing != Boxed && given:
 		return fmt.Errorf("preview: view %q takes its boxes from %s, not the image box %v and text box %v it was given", cfg.Class, cfg.Sizing.source(), cfg.Image, cfg.Text)
+	case cfg.Frame != Titled && len(cfg.Controls) > 0:
+		return fmt.Errorf("preview: view %q has no title strip to show its %d controls in", cfg.Class, len(cfg.Controls))
 	}
 	return nil
 }
@@ -345,8 +350,8 @@ func (v *View) stack(small float64) {
 	v.root.Append(widgets.Center(v.open), false)
 }
 
-// frameTitled lays the view out under a title strip of the name and
-// the Open icon.
+// frameTitled lays the view out under a title strip of the name, the
+// host's controls and the Open icon.
 func (v *View) frameTitled() {
 	th := widget.Current()
 	v.root = widget.NewBox(widget.Column, 0, 0)
@@ -355,6 +360,9 @@ func (v *View) frameTitled() {
 	v.name.SetEllipsize(widget.EllipsizeMiddle)
 	v.name.SetMaxWidthChars(v.cfg.NameChars)
 	strip.Append(v.name, true)
+	for _, c := range v.cfg.Controls {
+		strip.Append(c, false)
+	}
 	if v.cfg.Open != nil {
 		v.open = v.openButton(widget.NewThemeIcon(openIcon, openIconPx))
 		v.open.AddClass(css.Flat)
