@@ -52,7 +52,7 @@ var calendarMenuSize = widget.Size{W: 420, H: 900}
 func (c *calendarCommandsView) eventButtons() []*widget.Button {
 	return onHeadlessLoop(c.ctx.loop, func() []*widget.Button {
 		var out []*widget.Button
-		for _, w := range treetest.WithClass(c.agenda, "cal-event-button") {
+		for _, w := range treetest.WithClass(c.agenda, calEventButtonClass) {
 			out = append(out, w.(*widget.Button))
 		}
 		return out

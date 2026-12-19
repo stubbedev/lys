@@ -118,6 +118,8 @@ func clockLabel(cfg config.ClockConfig, store *calendar.Store, now time.Time, na
 	})
 }
 
+const calEventButtonClass = "cal-event-button"
+
 // calendarAgenda lists a day's events; each opens in the calendar app
 // and offers its calendar.Commands in a context menu, run through run.
 type calendarAgenda struct {
@@ -176,7 +178,7 @@ func (a *calendarAgenda) eventRow(o calendar.Occurrence, row *widget.Box) widget
 		items[i] = widget.MenuItem{Label: c.Label, OnClick: func() { a.run(c) }}
 	}
 	open := calendar.OpenInApp(o)
-	return widget.NewContextMenu(a.font, dropdownButton(row, func() { a.run(open) }, "cal-event-button", css.Ghost), items...)
+	return widget.NewContextMenu(a.font, dropdownButton(row, func() { a.run(open) }, calEventButtonClass, css.Ghost, css.Icon), items...)
 }
 
 func dayDetail(events []calendar.Occurrence) string {

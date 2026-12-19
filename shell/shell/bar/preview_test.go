@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/vault"
@@ -148,7 +149,10 @@ func dropdownFixtures() []dropdownFixture {
 				"review.ics":  icsEvent("review", "Review", "20270310T140000", "20270310T150000"),
 			})
 			v := openView(t, *ctx, calendarDropdown).(*calendarView)
-			doOnLoopOf(*ctx, func() { v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10}) })
+			doOnLoopOf(*ctx, func() {
+				v.cal.Select(widget.Date{Year: 2027, Month: time.March, Day: 10})
+				treetest.WithClass(v.agenda, calEventButtonClass)[0].(*widget.Button).SetHovered(true)
+			})
 			return v
 		}},
 		{"dashboard", "dashboard", func(t *testing.T, ctx *ModuleContext) widget.Widget {

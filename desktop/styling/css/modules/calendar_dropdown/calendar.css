@@ -2,13 +2,6 @@
   color: color-mix(in srgb, var(--accent) 50%, var(--fg-muted));
 }
 
-.calendar-dropdown button.cal-event-button {
-  min-height: 0;
-  padding: calc(4px * var(--global-scale)) calc(8px * var(--global-scale));
-}
-.calendar-dropdown button.cal-event-button:hover {
-  background-color: alpha(@muted_bg_color, 0.5);
-}
 .calendar-dropdown .cal-event-color {
   border-radius: var(--radius-full);
 }
