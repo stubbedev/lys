@@ -239,6 +239,24 @@ func TestEverySubscriberTicksAndStopClosesThem(t *testing.T) {
 	}
 }
 
+// Stop returns once the loop has ended, its watch on the socket's
+// directory closed and its running fetch killed, so nothing it does
+// outlives the caller.
+func TestStopReturnsOnceTheLoopHasEnded(t *testing.T) {
+	dir := sockdir.Dir(t)
+	started := filepath.Join(dir, "started")
+	bin := filepath.Join(dir, "treeman")
+	fdtest.WriteExecutable(t, bin, []byte("#!/bin/sh\n: > "+started+"\nexec sleep 60\n"))
+	baseline := fdtest.Own(t)
+	s := New(bin, socketAt(filepath.Join(dir, "absent.sock")))
+	if _, _, err := s.Subscribe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { _, err := os.Stat(started); return err == nil }, "the loop's first fetch to start")
+	s.Stop()
+	fdtest.RequireNoneBeyond(t, baseline, "Stop")
+}
+
 func TestActionArgs(t *testing.T) {
 	for a, want := range map[Action]string{
 		ActionPrepare:  "db prepare /w/x",

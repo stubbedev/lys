@@ -245,6 +245,7 @@ type System struct {
 	start   sync.Once
 	halt    sync.Once
 	stopped chan struct{}
+	ended   chan struct{}
 }
 
 // New builds the client for the given treeman binary, finding the
@@ -253,7 +254,7 @@ func New(binary string, env xdg.Env) *System {
 	if binary == "" {
 		binary = "treeman"
 	}
-	s := &System{binary: binary, retry: reconnectDelay, stopped: make(chan struct{})}
+	s := &System{binary: binary, retry: reconnectDelay, stopped: make(chan struct{}), ended: make(chan struct{})}
 	s.socket, s.hasSocket = socketPath(env)
 	return s
 }
@@ -322,7 +323,12 @@ func (s *System) refresh(ctx context.Context) bool {
 // Subscribe implements Source; the first subscription starts the
 // service loop.
 func (s *System) Subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
-	s.start.Do(func() { go s.run() })
+	s.start.Do(func() {
+		go func() {
+			defer close(s.ended)
+			s.run()
+		}()
+	})
 	ticks, stop := s.changes.Subscribe()
 	go func() {
 		select {
@@ -432,12 +438,15 @@ func (s *System) consume(ctx context.Context) {
 	}
 }
 
-// Stop terminates the event loop and closes every subscriber.
+// Stop terminates the event loop, closes every subscriber, and returns
+// once the loop has ended; a loop not started by then never starts.
 func (s *System) Stop() {
 	s.halt.Do(func() {
 		close(s.stopped)
 		s.changes.Close()
 	})
+	s.start.Do(func() { close(s.ended) })
+	<-s.ended
 }
 
 // RunAction implements Source: the CLI's stderr is the
