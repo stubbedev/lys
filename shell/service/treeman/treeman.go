@@ -228,6 +228,7 @@ type Source interface {
 const (
 	reconnectDelay = time.Minute
 	debounce       = 200 * time.Millisecond
+	outputDelay    = time.Second
 )
 
 // System is the real client, built by New.
@@ -282,7 +283,9 @@ const (
 
 // fetch runs `treeman status --json` and classifies the run.
 func (s *System) fetch(ctx context.Context) (*Status, fetchOutcome) {
-	out, err := exec.CommandContext(ctx, s.binary, statusArgs...).Output() //nolint:gosec // the binary name is the client's own
+	cmd := exec.CommandContext(ctx, s.binary, statusArgs...) //nolint:gosec // the binary name is the client's own
+	cmd.WaitDelay = outputDelay
+	out, err := cmd.Output()
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		return nil, fetchUnavailable
 	}
@@ -455,6 +458,7 @@ func (s *System) RunAction(ctx context.Context, action Action, path string) erro
 	var stderr strings.Builder
 	cmd := exec.CommandContext(ctx, s.binary, action.Args(path)...) //nolint:gosec // the binary name is the client's own
 	cmd.Stderr = &stderr
+	cmd.WaitDelay = outputDelay
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return errors.New(msg)

@@ -257,6 +257,23 @@ func TestStopReturnsOnceTheLoopHasEnded(t *testing.T) {
 	fdtest.RequireNoneBeyond(t, baseline, "Stop")
 }
 
+func TestStopDoesNotWaitForAChildHoldingTheOutput(t *testing.T) {
+	dir := sockdir.Dir(t)
+	started := filepath.Join(dir, "started")
+	bin := filepath.Join(dir, "treeman")
+	fdtest.WriteExecutable(t, bin, []byte("#!/bin/sh\nsleep 30 &\n: > "+started+"\nexec sleep 60\n"))
+	s := New(bin, socketAt(filepath.Join(dir, "absent.sock")))
+	if _, _, err := s.Subscribe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { _, err := os.Stat(started); return err == nil }, "the loop's first fetch to start")
+	begun := time.Now()
+	s.Stop()
+	if took := time.Since(begun); took > 10*outputDelay {
+		t.Errorf("Stop took %v, waiting on the fetch's child", took)
+	}
+}
+
 func TestActionArgs(t *testing.T) {
 	for a, want := range map[Action]string{
 		ActionPrepare:  "db prepare /w/x",
