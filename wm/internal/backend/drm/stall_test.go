@@ -11,11 +11,11 @@ import (
 	"github.com/stubbedev/lys/wm/internal/backend"
 )
 
-func (r *rig) framesFailing(err error) *Output {
+func (r *rig) framesFailing(fail func(*fakeDevice)) *Output {
 	r.t.Helper()
 	o := r.lit()
 	r.rec.retry = true
-	r.dev.failCommits = err
+	fail(r.dev)
 	if err := o.ScheduleFrame(); err != nil {
 		r.t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func (r *rig) framesFailing(err error) *Output {
 
 func TestAnOutputWhoseCommitsKeepFailingStopsCountingAsDisplayingUntilTheyTakeForTheBound(t *testing.T) {
 	r := start(t)
-	o := r.framesFailing(unix.EIO)
+	o := r.framesFailing(failingCommits(unix.EIO))
 	failing := r.now()
 	early := false
 	r.until("the output to stall", func() bool {
@@ -63,6 +63,29 @@ func TestAnOutputWhoseCommitsKeepFailingStopsCountingAsDisplayingUntilTheyTakeFo
 	}
 }
 
+func TestAnOutputWhoseFramesTheKernelHasNoMemoryForKeepsDisplaying(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(*fakeDevice)
+	}{
+		{"test commits", failingTests(unix.ENOMEM)},
+		{"real commits", failingCommits(unix.ENOMEM)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := start(t)
+			o := r.framesFailing(tc.fail)
+			failing := r.now()
+			r.until("frames to keep failing past the stall bound", func() bool {
+				return r.now()-failing > 2*backend.SustainedFor && r.rec.dropped > 2
+			})
+			r.settle()
+			if o.Stalled() || !backend.Displays(o) || r.rec.changed != 0 || len(r.reports) != 0 {
+				t.Fatalf("frames the kernel had no memory for over %v: stalled %v, displays %v, %d changes, reports %v", r.now()-failing, o.Stalled(), backend.Displays(o), r.rec.changed, r.reports)
+			}
+		})
+	}
+}
+
 func (r *rig) tookFrame(o *Output, seq uint32) {
 	r.t.Helper()
 	if err := o.ScheduleFrame(); err != nil {
@@ -76,7 +99,7 @@ func (r *rig) tookFrame(o *Output, seq uint32) {
 
 func TestATransientRefusedCommitDoesNotStallTheOutput(t *testing.T) {
 	r := start(t)
-	o := r.framesFailing(unix.EIO)
+	o := r.framesFailing(failingCommits(unix.EIO))
 	took := func(seq uint32) {
 		t.Helper()
 		r.dev.failCommits = nil
@@ -101,7 +124,7 @@ func TestATransientRefusedCommitDoesNotStallTheOutput(t *testing.T) {
 func TestAConnectorGoneWithoutAHotplugIsFoundByTheStallsReprobe(t *testing.T) {
 	r := start(t)
 	r.dev.connected = false
-	r.framesFailing(unix.EIO)
+	r.framesFailing(failingCommits(unix.EIO))
 	r.until("the stalled output's re-probe to remove it", func() bool { return slices.Contains(r.rec.log, "removed DP-1") })
 	gone := slices.ContainsFunc(r.reports, func(err error) bool {
 		return errors.Is(err, unix.EIO) && strings.Contains(err.Error(), "disable DP-1") && strings.Contains(err.Error(), "it is gone")

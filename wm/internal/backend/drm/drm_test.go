@@ -155,6 +155,7 @@ type fakeDevice struct {
 	active             map[uint32]bool
 	asyncFlips         bool
 	failCommits        error
+	failTests          error
 	commits            []commit
 	blobs              uint32
 	blobData           map[uint32][]byte
@@ -632,6 +633,9 @@ func (f *fakeDevice) Commit(r *kdrm.Request, flags uint32, userData uint64) erro
 	}
 	if f.leavesACRTCWithoutItsPrimary(c) {
 		return unix.EINVAL
+	}
+	if flags&kdrm.AtomicTestOnly != 0 && f.failTests != nil {
+		return f.failTests
 	}
 	if flags&kdrm.AtomicTestOnly == 0 && f.failCommits != nil {
 		return f.failCommits
@@ -2265,6 +2269,10 @@ func (r *rig) planesAfterAFlip(fail func(*fakeDevice)) error {
 
 func failingCommits(err error) func(*fakeDevice) {
 	return func(d *fakeDevice) { d.failCommits = err }
+}
+
+func failingTests(err error) func(*fakeDevice) {
+	return func(d *fakeDevice) { d.failTests = err }
 }
 
 func TestAPlaneCommitTheKernelRejectsIsReportedAndRetried(t *testing.T) {

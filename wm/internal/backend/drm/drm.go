@@ -2788,6 +2788,9 @@ func (o *Output) Stalled() bool {
 }
 
 func (o *Output) commitFailed(err error) error {
+	if errors.Is(err, unix.ENOMEM) {
+		return nil
+	}
 	stall := o.commits.Failed(o.Name(), o.b.now(), err)
 	if stall == nil {
 		return nil
