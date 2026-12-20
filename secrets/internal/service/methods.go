@@ -203,15 +203,27 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 	for {
 		s.mu.Lock()
 		c, ok := s.colls[id]
-		done := ok && !c.kr.Locked()
 		s.mu.Unlock()
 		if !ok {
 			return false
 		}
+		c.writer.Lock()
+		s.mu.Lock()
+		done, opened := !c.kr.Locked(), c.opened
+		s.mu.Unlock()
+		c.writer.Unlock()
 		if done {
 			return true
 		}
-		password, ok, err := s.cfg.Prompter.Password(ctx, id, try)
+		password, ok, err := askUntilOpened(ctx, opened, func(ctx context.Context) ([]byte, bool, error) {
+			return s.cfg.Prompter.Password(ctx, id, try)
+		})
+		select {
+		case <-opened:
+			clear(password)
+			return true
+		default:
+		}
 		if err != nil || !ok {
 			s.logPromptErr("unlock "+id, err)
 			return false
@@ -228,6 +240,19 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 			return false
 		}
 	}
+}
+
+func askUntilOpened(ctx context.Context, opened <-chan struct{}, ask func(context.Context) ([]byte, bool, error)) ([]byte, bool, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-opened:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ask(ctx)
 }
 
 // Lock locks the collections of objects, the vault's too.

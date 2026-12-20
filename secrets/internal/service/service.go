@@ -165,11 +165,20 @@ type collection struct {
 	// not each pay for the KDF, and a delete waits for a change in flight.
 	writer sync.Mutex
 	kr     *keyring.Collection
+	opened chan struct{}
 	off    func()
 	items  map[uint32]func()
 	// lastUse is when a secret was last read or anything changed, in wall
 	// clock time, kept only under Config.LockAfter.
 	lastUse time.Time
+}
+
+func newCollection(id string, kr *keyring.Collection) *collection {
+	c := &collection{id: id, kr: kr, opened: make(chan struct{}), items: map[uint32]func(){}}
+	if !kr.Locked() {
+		close(c.opened)
+	}
+	return c
 }
 
 // unexport takes the collection and its items off the connection.
@@ -233,7 +242,7 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 		if err != nil {
 			return nil, fmt.Errorf("collection %s: %w", id, err)
 		}
-		s.colls[id] = &collection{id: id, kr: kr, items: map[uint32]func(){}}
+		s.colls[id] = newCollection(id, kr)
 	}
 	s.mu.Lock()
 	err = s.serveLocked()
@@ -431,6 +440,7 @@ func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.
 		s.mu.Unlock()
 		return err
 	}
+	close(c.opened)
 	var rewrite []byte
 	if opening.Legacy() {
 		if rewrite, err = c.kr.Marshal(); err != nil {
@@ -661,7 +671,7 @@ func (s *Service) addCollection(pick func(taken func(string) bool) string, kr *k
 		return "", fmt.Errorf("add collection %s: it is being created already", id)
 	}
 	s.reserved[id] = struct{}{}
-	c := &collection{id: id, kr: kr, items: map[uint32]func(){}}
+	c := newCollection(id, kr)
 	data, err := kr.Marshal()
 	s.mu.Unlock()
 	if err == nil {
@@ -859,6 +869,7 @@ func (s *Service) lockCollectionLocked(c *collection) {
 	if err := c.kr.Lock(); err != nil {
 		s.cfg.Logf("secrets: lock collection %s: its key is destroyed, but it opens again only after a restart: %v", c.id, err)
 	}
+	c.opened = make(chan struct{})
 	s.dropGrantsLocked(c.id)
 	if s.cfg.Locked != nil {
 		s.cfg.Locked(c.id)

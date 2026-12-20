@@ -39,6 +39,19 @@ type fakePrompter struct {
 	answers []string
 	asked   []string
 	reads   []ReadRequest
+	dialogs chan openDialog
+}
+
+type openDialog struct {
+	ctx    context.Context
+	answer chan string
+}
+
+func (f *fakePrompter) holdDialogs() <-chan openDialog {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dialogs = make(chan openDialog, 8)
+	return f.dialogs
 }
 
 func (f *fakePrompter) next(kind string) ([]byte, bool, error) {
@@ -53,12 +66,28 @@ func (f *fakePrompter) next(kind string) ([]byte, bool, error) {
 	return []byte(a), a != "", nil
 }
 
-func (f *fakePrompter) Password(_ context.Context, collection string, try attempt.Attempt) ([]byte, bool, error) {
+func (f *fakePrompter) Password(ctx context.Context, collection string, try attempt.Attempt) ([]byte, bool, error) {
 	kind := "password " + collection
 	if try == attempt.Retry {
 		kind += " retry"
 	}
-	return f.next(kind)
+	f.mu.Lock()
+	dialogs := f.dialogs
+	if dialogs != nil {
+		f.asked = append(f.asked, kind)
+	}
+	f.mu.Unlock()
+	if dialogs == nil {
+		return f.next(kind)
+	}
+	d := openDialog{ctx: ctx, answer: make(chan string, 1)}
+	dialogs <- d
+	select {
+	case a := <-d.answer:
+		return []byte(a), a != "", nil
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	}
 }
 
 func (f *fakePrompter) NewPassword(_ context.Context, collection string) ([]byte, bool, error) {
