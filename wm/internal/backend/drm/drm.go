@@ -2416,7 +2416,7 @@ func (b *Backend) forgetTests(fb uint32) {
 func (o *Output) submit(s *scanout, fence backend.Fence, flags uint32) error {
 	o.frame(s, fence)
 	err := o.verify(s.fb, flags, passed)
-	cursorAtFault := err != nil
+	cursorAtFault := refused(err)
 	if err == nil {
 		err = o.commitFrame(flags)
 		cursorAtFault = refused(err) && o.cursor != nil && o.cursor.dirty

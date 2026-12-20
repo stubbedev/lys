@@ -3,6 +3,7 @@ package drm
 import (
 	"errors"
 	"image"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -238,5 +239,40 @@ func TestAGPURendererWithoutAsyncReadsLeavesADrawnCursorToTheFrame(t *testing.T)
 	cp, _ := o.CursorPlane()
 	if err := cp.LoadCursor(make([]byte, 4*4*4), 16, image.Pt(4, 4), image.Point{}); err != nil {
 		t.Fatalf("a CPU image after the refusal: %v", err)
+	}
+}
+
+func TestAFrameTheKernelHasNoMemoryForKeepsTheCursorOnItsPlane(t *testing.T) {
+	r := start(t)
+	o := r.lit()
+	c := r.shownCursor(o, image.Pt(4, 6))
+	r.dev.flip(t, 10, uint32(len(r.dev.commits)))
+	r.until("the cursor's flip", func() bool { return !o.inFlight() })
+	r.rec.retry = true
+	r.dev.failTests = unix.ENOMEM
+	clear(o.tested)
+	if err := errors.Join(o.ScheduleFrame(), c.MoveCursor(image.Pt(60, 40))); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the frame the kernel had no memory for", func() bool {
+		return r.rec.dropped > 0 || slices.ContainsFunc(r.reports, func(err error) bool { return errors.Is(err, unix.ENOMEM) })
+	})
+	r.dev.failTests = nil
+	r.until("the retried frame", func() bool { return o.inFlight() })
+	if c.refused != nil || !c.visible {
+		t.Fatalf("a frame test without memory cost the cursor its plane: refused %v, visible %v", c.refused, c.visible)
+	}
+	if fb, _, touched := cursorAt(r.dev.commits[len(r.dev.commits)-1]); touched && fb == 0 {
+		t.Fatalf("the retried frame took the cursor off its plane: %+v", r.dev.commits[len(r.dev.commits)-1])
+	}
+}
+
+func TestACursorImageTheKernelHasNoMemoryToTestStillGoesOut(t *testing.T) {
+	r := start(t)
+	o := r.lit()
+	r.dev.failTests = unix.ENOMEM
+	shown := r.cursorCommit("the cursor's first commit", o, func() error { return r.setCursor(o, image.Pt(4, 6)) })
+	if fb, _, touched := cursorAt(shown); !touched || fb == 0 || o.cursor.refused != nil {
+		t.Fatalf("a cursor image whose test had no memory was refused: %v, commit %+v", o.cursor.refused, shown)
 	}
 }
