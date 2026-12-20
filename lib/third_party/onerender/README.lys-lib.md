@@ -121,3 +121,10 @@ rectangle, and a border side that is one, on a layer that keeps it a
 rectangle under a clip that is one, is filled with each pixel's covered
 area, blended source-over by lib/render's arithmetic, building no path
 through oneimage.
+
+### Integers parsed at the width they are stored in
+
+`style_paint.go` (`--host-scope`), `paged_links.go` (`parseLeaderKey`)
+and `fontface.go` (`parseHexRune`): a number stored in an `int32` is
+parsed with that bit size, so a value out of its range is rejected
+instead of wrapping around.

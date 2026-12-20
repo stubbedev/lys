@@ -1935,8 +1935,8 @@ func parsePaintStyle(st *Style, get func(string) string, getPx func(string) stri
 			ps.ScrollbarColor, ps.ScrollbarColorSet = [2]Color{a, b}, true
 		}
 	}
-	if h := trimSpace(get("--host-scope")); h != "" {
-		if v, err := strconv.Atoi(h); err == nil {
+	if h := trimSpace(get(hostScopeProperty)); h != "" {
+		if v, err := strconv.ParseInt(h, 10, 32); err == nil {
 			ps.HostScope, ps.HasHostScope = int32(v), true
 		}
 	}

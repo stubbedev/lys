@@ -755,7 +755,7 @@ func parseHexRune(s string) (rune, bool) {
 	if s == "" || len(s) > 6 {
 		return 0, false
 	}
-	n, err := strconv.ParseUint(s, 16, 32)
+	n, err := strconv.ParseUint(s, 16, 24)
 	return rune(n), err == nil
 }
 

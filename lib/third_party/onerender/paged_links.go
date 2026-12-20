@@ -270,8 +270,11 @@ func (p *Page) fitLeaders(ps *pagedState) bool {
 func parseLeaderKey(s string) leaderKey {
 	for i := 0; i < len(s); i++ {
 		if s[i] == '.' {
-			a, _ := strconv.Atoi(s[:i])
 			b, _ := strconv.Atoi(s[i+1:])
+			a, err := strconv.ParseInt(s[:i], 10, 32)
+			if err != nil {
+				return leaderKey{index: b}
+			}
 			return leaderKey{NodeID(a), b}
 		}
 	}
