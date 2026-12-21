@@ -162,7 +162,7 @@ in {
           pname = "lys-go-modules";
           version = "0";
           src = modulesSource;
-          vendorHash = "sha256-JEshES0GVjV8CcquxPbNrvrPyy3lSxvibhU7783Emf0=";
+          vendorHash = "sha256-hz/PU/fHqByFepRfsi4BeyQ59EOWMBd1yJrhSMwmNus=";
           overrideModAttrs = _: {name = "lys-go-modules";};
         }))
       .goModules;
