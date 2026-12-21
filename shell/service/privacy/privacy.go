@@ -18,10 +18,10 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 )
 
@@ -172,7 +172,8 @@ type Cameras struct {
 	devDir, procRoot string
 	describe         func(appID string) (name, icon string)
 	uid              int
-	dir, nodes       *fswatch.Watcher
+	dir              *fsd.Watcher
+	nodeWatch        *nodeWatch
 	changes          feed.Tick
 	done             chan struct{}
 	wg               sync.WaitGroup
@@ -183,27 +184,18 @@ type Cameras struct {
 	scans   int
 }
 
-// nodeEvents are what a camera node reports: an open and each close.
-const nodeEvents = unix.IN_OPEN | unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
-
-// dirEvents are the device directory gaining or losing a node.
-const dirEvents = unix.IN_CREATE | unix.IN_DELETE
-
 // WatchCameras starts following the cameras of devDir (/dev) held by
 // uid's processes under procRoot (/proc), named by describe.
 func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
-	dir, err := fswatch.New(dirEvents, fswatch.Flat)
+	dir, err := fsd.New(fsd.WithBaseDir(devDir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete))
 	if err != nil {
 		return nil, fmt.Errorf("privacy: watching %s: %w", devDir, err)
 	}
-	nodes, err := fswatch.New(nodeEvents, fswatch.Flat)
+	nodes, err := newNodeWatch()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("privacy: watching the camera nodes: %w", err), dir.Close())
 	}
-	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, dir: dir, nodes: nodes, done: make(chan struct{})}
-	if err := dir.Add(devDir); err != nil {
-		return nil, errors.Join(fmt.Errorf("privacy: watching %s: %w", devDir, err), c.Close())
-	}
+	c := &Cameras{devDir: devDir, procRoot: procRoot, describe: describe, uid: uid, dir: dir, nodeWatch: nodes, done: make(chan struct{})}
 	if err := c.rescan(); err != nil {
 		return nil, errors.Join(err, c.Close())
 	}
@@ -212,14 +204,31 @@ func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) 
 }
 
 func (c *Cameras) loop() {
+	events, errs := c.dir.Events(), c.dir.Errors()
+	nodeTicks := c.nodeWatch.Changed()
 	for {
 		select {
 		case <-c.done:
 			return
-		case <-c.dir.Changed():
-			c.dir.Take()
-		case <-c.nodes.Changed():
-			c.nodes.Take()
+		case _, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if !errors.Is(err, fsd.ErrOverflow) {
+				log.Printf("privacy: %v", err)
+				continue
+			}
+		case _, ok := <-nodeTicks:
+			if !ok {
+				nodeTicks = nil
+				continue
+			}
 		}
 		if err := c.rescan(); err != nil {
 			log.Printf("privacy: %v", err)
@@ -240,7 +249,7 @@ func (c *Cameras) rescan() error {
 		if known {
 			continue
 		}
-		if err := c.nodes.Add(d); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := c.nodeWatch.add(d); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("privacy: watching %s: %w", d, err)
 		}
 		c.mu.Lock()
@@ -280,5 +289,66 @@ func (c *Cameras) Close() error {
 		close(c.done)
 	}
 	c.wg.Wait()
-	return errors.Join(c.dir.Close(), c.nodes.Close())
+	return errors.Join(c.dir.Close(), c.nodeWatch.Close())
+}
+
+const nodeWatchMask = unix.IN_OPEN | unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
+
+type nodeWatch struct {
+	file   *os.File
+	fd     int
+	mu     sync.Mutex
+	closed bool
+	ticks  chan struct{}
+	done   chan struct{}
+}
+
+func newNodeWatch() (*nodeWatch, error) {
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	if err != nil {
+		return nil, err
+	}
+	w := &nodeWatch{file: os.NewFile(uintptr(fd), "inotify"), fd: fd, ticks: make(chan struct{}, 1), done: make(chan struct{})}
+	go w.loop()
+	return w, nil
+}
+
+func (w *nodeWatch) loop() {
+	defer close(w.done)
+	defer close(w.ticks)
+	buf := make([]byte, 4096)
+	for {
+		if _, err := w.file.Read(buf); err != nil {
+			return
+		}
+		select {
+		case w.ticks <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (w *nodeWatch) add(path string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return errors.New("privacy: watcher closed")
+	}
+	_, err := unix.InotifyAddWatch(w.fd, path, nodeWatchMask)
+	return err
+}
+
+func (w *nodeWatch) Changed() <-chan struct{} { return w.ticks }
+
+func (w *nodeWatch) Close() error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return nil
+	}
+	w.closed = true
+	err := w.file.Close()
+	w.mu.Unlock()
+	<-w.done
+	return err
 }

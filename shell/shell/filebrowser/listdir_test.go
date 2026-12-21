@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
@@ -123,11 +123,8 @@ type followCount struct {
 // follow runs followDir over a named watch of dir for the test.
 func follow(t *testing.T, dir string) followCount {
 	t.Helper()
-	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
+	w, err := watchDir(dir)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Add(dir); err != nil {
 		t.Fatal(err)
 	}
 	f := followCount{updates: make(chan dirUpdate, 1024)}
@@ -243,19 +240,19 @@ func TestChangesWaitForTheListing(t *testing.T) {
 // fakeSource hands over the batches it is given, a tick each.
 type fakeSource struct {
 	ticks   chan struct{}
-	batches chan fswatch.Batch
+	batches chan watchBatch
 }
 
 func (f fakeSource) Changed() <-chan struct{} { return f.ticks }
-func (f fakeSource) Take() fswatch.Batch      { return <-f.batches }
+func (f fakeSource) Take() watchBatch         { return <-f.batches }
 
 // Lost changes read the folder again exactly once; an empty batch
 // does nothing.
 func TestLostChangesRescanOnce(t *testing.T) {
-	src := fakeSource{ticks: make(chan struct{}, 3), batches: make(chan fswatch.Batch, 3)}
-	src.batches <- fswatch.Batch{Rescan: true}
-	src.batches <- fswatch.Batch{}
-	src.batches <- fswatch.Batch{Events: []fswatch.Event{{Name: "a.png", Mask: unix.IN_MODIFY}}}
+	src := fakeSource{ticks: make(chan struct{}, 3), batches: make(chan watchBatch, 3)}
+	src.batches <- watchBatch{Rescan: true}
+	src.batches <- watchBatch{}
+	src.batches <- watchBatch{Events: []fsd.Event{{Path: "a.png", Kind: fsd.Modify}}}
 	for range 3 {
 		src.ticks <- struct{}{}
 	}

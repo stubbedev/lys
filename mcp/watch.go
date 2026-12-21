@@ -2,27 +2,15 @@ package mcp
 
 import (
 	"context"
-	"os"
+	"errors"
 	"time"
+
+	"github.com/stubbedev/fsd"
 )
 
-type fileStamp struct {
-	exists bool
-	size   int64
-	mod    time.Time
-}
-
-func stampOf(path string) fileStamp {
-	st, err := os.Stat(path)
-	if err != nil {
-		return fileStamp{}
-	}
-	return fileStamp{exists: true, size: st.Size(), mod: st.ModTime()}
-}
-
-// WatchSettings polls paths and calls changed with the newly loaded
-// settings whenever one of them changes. A file that cannot be read or
-// parsed is logged and leaves the running settings in place.
+// WatchSettings calls changed with the newly loaded settings whenever
+// one of paths changes. A file that cannot be read or parsed is logged
+// and leaves the running settings in place.
 func WatchSettings(ctx context.Context, logger Logger, paths []string, every time.Duration, load func() (Settings, error), changed func(Settings)) {
 	if len(paths) == 0 {
 		return
@@ -30,38 +18,44 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 	if every <= 0 {
 		every = 500 * time.Millisecond
 	}
-	stamps := make(map[string]fileStamp, len(paths))
-	for _, path := range paths {
-		stamps[path] = stampOf(path)
+	w, err := fsd.New(fsd.WithPaths(paths...), fsd.WithDebounce(every))
+	if err != nil {
+		if logger != nil {
+			logger.Logf("settings watch: %v", err)
+		}
+		return
 	}
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		moved := false
-		next := make(map[string]fileStamp, len(paths))
-		for _, path := range paths {
-			st := stampOf(path)
-			next[path] = st
-			if st != stamps[path] {
-				moved = true
-			}
-		}
-		if !moved {
-			continue
-		}
-		stamps = next
+	defer func() { _ = w.Close() }()
+	reload := func() {
 		loaded, err := load()
 		if err != nil {
 			if logger != nil {
 				logger.Logf("settings reload: %v", err)
 			}
-			continue
+			return
 		}
 		changed(loaded)
+	}
+	events, errs := w.Events(), w.Errors()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+			reload()
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				reload()
+			} else if logger != nil {
+				logger.Logf("settings watch: %v", err)
+			}
+		}
 	}
 }

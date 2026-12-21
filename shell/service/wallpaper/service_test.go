@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/lib/fdtest"
@@ -394,19 +393,16 @@ func TestDirectoryChangeRefreshesThePool(t *testing.T) {
 }
 
 func TestFileEventFilter(t *testing.T) {
-	for mask, want := range map[uint32]bool{
-		unix.IN_CREATE: true, unix.IN_DELETE: true, unix.IN_MOVED_TO: true, unix.IN_MOVED_TO | unix.IN_ISDIR: true,
-		unix.IN_CREATE | unix.IN_ISDIR: false, unix.IN_DELETE | unix.IN_ISDIR: false, unix.IN_MODIFY: false,
+	for event, want := range map[fsd.Event]bool{
+		{Kind: fsd.Create, Path: "a.png"}:                true,
+		{Kind: fsd.Delete, Path: "a.png"}:                true,
+		{Kind: fsd.Create, Path: "sub.png", IsDir: true}: false,
+		{Kind: fsd.Delete, Path: "sub.png", IsDir: true}: false,
+		{Kind: fsd.Modify, Path: "a.png"}:                false,
 	} {
-		if got := filesChanged(fswatch.Batch{Events: []fswatch.Event{{Name: "a.png", Mask: mask}}}); got != want {
-			t.Errorf("mask %#x = %v, want %v", mask, got, want)
+		if got := filesChanged(event); got != want {
+			t.Errorf("event %+v = %v, want %v", event, got, want)
 		}
-	}
-	if !filesChanged(fswatch.Batch{Rescan: true}) {
-		t.Error("a batch the kernel lost events from did not rescan the pool")
-	}
-	if filesChanged(fswatch.Batch{}) {
-		t.Error("an empty batch rescanned the pool")
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 )
 
@@ -45,17 +46,55 @@ func (w *fdWake) Close() error {
 	return w.file.Close()
 }
 
+// dirWake turns changes in a watched directory into coalesced wakeups.
+type dirWake struct {
+	w    *fsd.Watcher
+	c    chan struct{}
+	done chan struct{}
+}
+
 // watchDir wakes on every file written, moved or deleted in dir.
-func watchDir(dir string) (*fdWake, error) {
-	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+func watchDir(dir string) (*dirWake, error) {
+	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete))
 	if err != nil {
-		return nil, fmt.Errorf("creating inotify instance: %w", err)
+		return nil, fmt.Errorf("watching %s: %w", dir, err)
 	}
-	const mask = unix.IN_CLOSE_WRITE | unix.IN_MOVED_TO | unix.IN_MOVED_FROM | unix.IN_DELETE
-	if _, err := unix.InotifyAddWatch(fd, dir, mask); err != nil {
-		return nil, errors.Join(fmt.Errorf("watching %s: %w", dir, err), unix.Close(fd))
+	d := &dirWake{w: w, c: make(chan struct{}, 1), done: make(chan struct{})}
+	go func() {
+		defer close(d.done)
+		events, errs := w.Events(), w.Errors()
+		for events != nil || errs != nil {
+			select {
+			case _, ok := <-events:
+				if !ok {
+					events = nil
+					continue
+				}
+				notify(d.c)
+			case _, ok := <-errs:
+				if !ok {
+					errs = nil
+					continue
+				}
+				notify(d.c)
+			}
+		}
+	}()
+	return d, nil
+}
+
+// wakes returns the wakeup channel; nil (never ready) for a nil watch.
+func (d *dirWake) wakes() <-chan struct{} {
+	if d == nil {
+		return nil
 	}
-	return newFDWake(fd, "inotify:"+dir, 4096), nil
+	return d.c
+}
+
+func (d *dirWake) Close() error {
+	err := d.w.Close()
+	<-d.done
+	return err
 }
 
 // wallTimer fires at absolute CLOCK_REALTIME deadlines. Unlike Go timers,

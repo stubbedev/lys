@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/styling/material"
@@ -636,17 +638,27 @@ func (s *Service) runCycling(ctx context.Context) {
 			if next, ok := s.tick(); ok {
 				schedule(next)
 			}
-		case _, ok := <-watcher.changed():
+		case ev, ok := <-watcher.events():
 			if !ok {
 				log.Printf("wallpaper: the watch on %s stopped; cycling goes on without rescans", watched)
 				watcher.close()
 				watcher = nil
 				continue
 			}
-			if watcher.take() {
+			if filesChanged(ev) {
 				s.refreshCycling(watched)
 			}
 			feed.Notify(&s.watched)
+		case err, ok := <-watcher.errs():
+			if !ok {
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				s.refreshCycling(watched)
+				feed.Notify(&s.watched)
+			} else {
+				log.Printf("wallpaper: %v", err)
+			}
 		}
 	}
 }

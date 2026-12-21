@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log"
 	"path/filepath"
 	"reflect"
@@ -13,8 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -439,7 +439,7 @@ func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 // directory that does not exist yet is waited for in its parent, so a
 // settings.ini written into a new gtk-4.0 directory is still seen.
 func watchFiles(paths []string, changed func()) (stop func(), err error) {
-	w, err := fswatch.New(fswatch.Changes, fswatch.Flat)
+	w, err := fsd.New()
 	if err != nil {
 		return nil, err
 	}
@@ -450,27 +450,38 @@ func watchFiles(paths []string, changed func()) (stop func(), err error) {
 			if watched[dir] {
 				continue
 			}
-			err := w.Add(dir)
-			if err == nil {
-				watched[dir] = true
-				continue
-			}
-			if !errors.Is(err, fs.ErrNotExist) {
+			if err := w.Add(dir); err != nil {
 				warnf("settings: %v", err)
 				continue
 			}
-			if err := w.Add(filepath.Dir(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				warnf("settings: %v", err)
-			}
+			watched[dir] = true
 		}
 	}
 	add()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for range w.Changed() {
-			add()
-			changed()
+		events, errs := w.Events(), w.Errors()
+		for {
+			select {
+			case _, ok := <-events:
+				if !ok {
+					return
+				}
+				add()
+				changed()
+			case err, ok := <-errs:
+				if !ok {
+					errs = nil
+					continue
+				}
+				if errors.Is(err, fsd.ErrOverflow) {
+					add()
+					changed()
+				} else {
+					warnf("settings: %v", err)
+				}
+			}
 		}
 	}()
 	return func() {

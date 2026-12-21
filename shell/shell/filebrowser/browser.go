@@ -12,13 +12,13 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/htmlview"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -875,13 +875,9 @@ func (c *Browser) watch(dir string) {
 		c.offLoop.Go(func() { c.followWatched(w, dir, s) })
 		return
 	}
-	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
+	w, err := watchDir(dir)
 	if err != nil {
 		log.Printf("file browser: cannot follow %s: %v", dir, err)
-		return
-	}
-	if err := w.Add(dir); err != nil {
-		_ = w.Close()
 		return
 	}
 	c.watcher = w
@@ -916,7 +912,7 @@ func (c *Browser) followWatched(w watchSource, dir string, s *session) {
 // changeSource is a named watch: a tick per burst, and what changed.
 type changeSource interface {
 	Changed() <-chan struct{}
-	Take() fswatch.Batch
+	Take() watchBatch
 }
 
 // dirUpdate is one burst of changes to a folder, stated; rescan when
@@ -951,14 +947,14 @@ func followDir(src changeSource, w watchedDir, apply func(dirUpdate) <-chan stru
 }
 
 // stateBatch is the update a batch makes, false for an empty one.
-func (w watchedDir) stateBatch(b fswatch.Batch) (dirUpdate, bool) {
+func (w watchedDir) stateBatch(b watchBatch) (dirUpdate, bool) {
 	switch {
 	case b.Rescan:
 		return dirUpdate{rescan: true}, true
 	case len(b.Events) > 0:
 		names := make([]string, len(b.Events))
 		for i, e := range b.Events {
-			names[i] = e.Name
+			names[i] = filepath.Base(e.Path)
 		}
 		return dirUpdate{changes: w.statChanges(names)}, true
 	}

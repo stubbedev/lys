@@ -1,13 +1,13 @@
 package icons
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -110,29 +110,35 @@ func (r *Registry) ThemeSearchPaths(existing []string) []string {
 	return paths
 }
 
-// iconChanges are the icons directory events that change what resolves:
-// icons written, removed, or renamed in or out (an atomic write lands
-// as a rename).
-const iconChanges = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO
-
 // Watch runs onChange after each burst of icons appearing in or leaving
 // the icons directory (start_watcher), on the watcher's goroutine,
 // until stop; once stop returns, onChange never runs again, so stop must
 // not be called from onChange. The directory must exist (EnsureSetup).
 func (r *Registry) Watch(onChange func()) (stop func(), err error) {
-	w, err := fswatch.New(iconChanges, fswatch.Flat)
+	w, err := fsd.New(fsd.WithBaseDir(r.IconsDir()), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Delete))
 	if err != nil {
-		return nil, err
-	}
-	if err := w.Add(r.IconsDir()); err != nil {
-		_ = w.Close()
 		return nil, err
 	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for range w.Changed() {
-			onChange()
+		events, errs := w.Events(), w.Errors()
+		for {
+			select {
+			case _, ok := <-events:
+				if !ok {
+					return
+				}
+				onChange()
+			case err, ok := <-errs:
+				if !ok {
+					errs = nil
+					continue
+				}
+				if errors.Is(err, fsd.ErrOverflow) {
+					onChange()
+				}
+			}
 		}
 	}()
 	return func() {

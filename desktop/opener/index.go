@@ -7,13 +7,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -133,16 +133,16 @@ type sourceWatch struct {
 	anchors  map[anchor]bool
 	programs map[string]bool
 	lists    map[string]bool
-	trees    *fswatch.Watcher
-	flat     *fswatch.Watcher
+	trees    *fsd.Watcher
+	flat     *fsd.Watcher
 }
 
 func watchSources(src indexSources) (*sourceWatch, error) {
-	trees, err := fswatch.New(fswatch.Changes, fswatch.Recursive)
+	trees, err := fsd.New()
 	if err != nil {
 		return nil, fmt.Errorf("opener: watch the application directories: %w", err)
 	}
-	flat, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
+	flat, err := fsd.New()
 	if err != nil {
 		_ = trees.Close()
 		return nil, fmt.Errorf("opener: watch the mimeapps.list and $PATH directories: %w", err)
@@ -150,7 +150,7 @@ func watchSources(src indexSources) (*sourceWatch, error) {
 	w := &sourceWatch{anchors: map[anchor]bool{}, programs: map[string]bool{}, lists: map[string]bool{}, trees: trees, flat: flat}
 	for _, add := range []struct {
 		dirs []string
-		to   *fswatch.Watcher
+		to   *fsd.Watcher
 		as   map[string]bool
 	}{{src.trees, trees, nil}, {src.programs, flat, w.programs}, {src.lists, flat, w.lists}} {
 		for _, dir := range add.dirs {
@@ -165,7 +165,7 @@ func watchSources(src indexSources) (*sourceWatch, error) {
 		}
 	}
 	for a := range w.anchors {
-		if err := watchDir(flat, a.dir); err != nil {
+		if err := w.watchDir(flat, a.dir); err != nil {
 			w.close()
 			return nil, err
 		}
@@ -177,7 +177,7 @@ func watchSources(src indexSources) (*sourceWatch, error) {
 // way, which a recursive walk would not enter, and anchors each of them
 // and the first part of it missing. watched is the path watched, "" for
 // none.
-func (w *sourceWatch) add(to *fswatch.Watcher, dir string) (watched string, err error) {
+func (w *sourceWatch) add(to *fsd.Watcher, dir string) (watched string, err error) {
 	if !filepath.IsAbs(dir) {
 		return "", nil
 	}
@@ -203,13 +203,17 @@ func (w *sourceWatch) add(to *fswatch.Watcher, dir string) (watched string, err 
 	if err != nil {
 		return "", nil //nolint:nilerr // a directory gone since it was looked at holds nothing a build reads, and its anchor brings it back
 	}
-	return real, watchDir(to, real)
+	return real, w.watchDir(to, real)
 }
 
 // watchDir watches dir, unless it went since it was looked at or this
 // user cannot read it: then a build reads nothing there either.
-func watchDir(to *fswatch.Watcher, dir string) error {
-	err := to.Add(dir)
+func (w *sourceWatch) watchDir(to *fsd.Watcher, dir string) error {
+	pattern := dir
+	if to == w.flat {
+		pattern = filepath.Join(dir, "*")
+	}
+	err := to.Add(pattern)
 	if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
 		return nil
 	}
@@ -219,32 +223,55 @@ func watchDir(to *fswatch.Watcher, dir string) error {
 // wait waits for a change to what a build reads, true, or for stop,
 // false.
 func (w *sourceWatch) wait(stop <-chan struct{}) bool {
+	treeEvents, treeErrs := w.trees.Events(), w.trees.Errors()
+	flatEvents, flatErrs := w.flat.Events(), w.flat.Errors()
 	for {
 		select {
 		case <-stop:
 			return false
-		case <-w.trees.Changed():
-			w.trees.Take()
+		case _, ok := <-treeEvents:
+			if !ok {
+				treeEvents = nil
+				continue
+			}
 			return true
-		case <-w.flat.Changed():
-			if w.relevant(w.flat.Take()) {
+		case err, ok := <-treeErrs:
+			if !ok {
+				treeErrs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
 				return true
 			}
+			log.Printf("opener: file watch: %v", err)
+		case ev, ok := <-flatEvents:
+			if !ok {
+				flatEvents = nil
+				continue
+			}
+			if w.relevant(ev) {
+				return true
+			}
+		case err, ok := <-flatErrs:
+			if !ok {
+				flatErrs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				return true
+			}
+			log.Printf("opener: file watch: %v", err)
 		}
 	}
 }
 
-// relevant says whether b changes what a build reads: a program coming
-// or going in a $PATH directory, a mimeapps.list changing, an anchor
-// coming or going, or events lost.
-func (w *sourceWatch) relevant(b fswatch.Batch) bool {
-	if b.Rescan {
-		return true
-	}
-	return slices.ContainsFunc(b.Events, func(e fswatch.Event) bool {
-		return w.anchors[anchor{e.Dir, e.Name}] || w.programs[e.Dir] ||
-			w.lists[e.Dir] && strings.HasSuffix(e.Name, desktopentry.MimeAppsList)
-	})
+// relevant says whether e changes what a build reads: a program coming
+// or going in a $PATH directory, a mimeapps.list changing, or an anchor
+// coming or going.
+func (w *sourceWatch) relevant(e fsd.Event) bool {
+	dir, name := filepath.Dir(e.Path), filepath.Base(e.Path)
+	return w.anchors[anchor{dir, name}] || w.programs[dir] ||
+		w.lists[dir] && strings.HasSuffix(name, desktopentry.MimeAppsList)
 }
 
 func (w *sourceWatch) close() {

@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -45,15 +46,15 @@ func TestWatchConcernsOnlyTheAccountsFile(t *testing.T) {
 	w := watch(t, path)
 	dir := filepath.Dir(path)
 	for name, c := range map[string]struct {
-		batch fswatch.Batch
-		want  bool
+		path string
+		want bool
 	}{
-		"the file":       {fswatch.Batch{Events: []fswatch.Event{{Dir: dir, Name: ".accounts.yaml.tmp"}, {Dir: dir, Name: FileName}}}, true},
-		"another file":   {fswatch.Batch{Events: []fswatch.Event{{Dir: dir, Name: "notes.txt"}, {Dir: dir, Name: FileName + "~"}}}, false},
-		"lost events":    {fswatch.Batch{Rescan: true}, true},
-		"nothing at all": {fswatch.Batch{}, false},
+		"the file":     {path, true},
+		"a save file":  {filepath.Join(dir, ".accounts.yaml.tmp"), false},
+		"another file": {filepath.Join(dir, "notes.txt"), false},
+		"backup file":  {filepath.Join(dir, FileName+"~"), false},
 	} {
-		if got := w.concerns(c.batch); got != c.want {
+		if got := w.concerns(fsd.Event{Path: c.path, Kind: fsd.Modify}); got != c.want {
 			t.Errorf("%s: concerns %v, want %v", name, got, c.want)
 		}
 	}

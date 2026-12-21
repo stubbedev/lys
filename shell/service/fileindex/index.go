@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/fswatch"
 )
 
 // DefaultMax is how many entries an index holds unless told otherwise:
@@ -29,9 +29,12 @@ const RecentMax = 200
 // update.
 const settle = 150 * time.Millisecond
 
-// watchedChanges are the events that change a directory's names.
-const watchedChanges = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO |
-	unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
+// changeBatch is what one update of an index applies: the directories
+// that changed, or everything after events were lost.
+type changeBatch struct {
+	Dirs   []string
+	Rescan bool
+}
 
 // Config is what an index covers.
 type Config struct {
@@ -57,13 +60,13 @@ type Touched struct {
 	All  bool
 }
 
-// mask is the events the index watches for: names changing, and with
+// kinds are the events the index watches for: names changing, and with
 // Touched files written in place.
-func (c Config) mask() uint32 {
+func (c Config) kinds() []fsd.EventKind {
 	if c.Touched == nil {
-		return watchedChanges
+		return []fsd.EventKind{fsd.Create, fsd.Delete}
 	}
-	return watchedChanges | unix.IN_CLOSE_WRITE
+	return []fsd.EventKind{fsd.Create, fsd.Modify, fsd.Delete}
 }
 
 // touched tells Touched, when set, of what an update read.
@@ -104,7 +107,7 @@ type Snapshot struct {
 type Index struct {
 	snap    atomic.Pointer[Snapshot]
 	changes *feed.Tick
-	watcher *fswatch.Watcher
+	watcher *fsd.Watcher
 	cancel  context.CancelFunc
 	done    chan struct{}
 	once    sync.Once
@@ -141,14 +144,14 @@ func open(cfg Config, d disk) (*Index, error) {
 	if cfg.Max <= 0 {
 		cfg.Max = DefaultMax
 	}
-	w, err := fswatch.New(cfg.mask(), fswatch.Flat)
+	w, err := fsd.New(fsd.WithKinds(cfg.kinds()...))
 	if err != nil {
 		return nil, fmt.Errorf("fileindex: watch %v: %w", cfg.Roots, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ix := &Index{changes: feed.NewTick(), watcher: w, cancel: cancel, done: make(chan struct{})}
 	ix.snap.Store(&Snapshot{})
-	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: w.Add, disk: d}
+	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(dir string) error { return w.Add(filepath.Join(dir, "*")) }, disk: d}
 	go ix.run(ctx, t)
 	return ix, nil
 }
@@ -181,7 +184,7 @@ func (ix *Index) run(ctx context.Context, t *tree) {
 	if t.refreshRecent() {
 		ix.publish(&Snapshot{Recent: t.recent})
 	}
-	t.update(ctx, fswatch.Batch{})
+	t.update(ctx, changeBatch{})
 	if ctx.Err() != nil {
 		return
 	}
@@ -190,22 +193,44 @@ func (ix *Index) run(ctx context.Context, t *tree) {
 	timer := time.NewTimer(0)
 	<-timer.C
 	pending := false
+	var dirs []string
+	rescan := false
+	events, errs := ix.watcher.Events(), ix.watcher.Errors()
 	for {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
-		case _, ok := <-ix.watcher.Changed():
+		case ev, ok := <-events:
 			if !ok {
 				return
+			}
+			dir := filepath.Dir(ev.Path)
+			if !slices.Contains(dirs, dir) {
+				dirs = append(dirs, dir)
 			}
 			if !pending {
 				pending = true
 				timer.Reset(settle)
 			}
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				rescan = true
+				if !pending {
+					pending = true
+					timer.Reset(settle)
+				}
+			} else {
+				log.Printf("fileindex: %v", err)
+			}
 		case <-timer.C:
 			pending = false
-			b := ix.watcher.Take()
+			b := changeBatch{Dirs: dirs, Rescan: rescan}
+			dirs, rescan = nil, false
 			if t.update(ctx, b) {
 				ix.publish(t.snapshot())
 			}
@@ -243,7 +268,7 @@ type tree struct {
 // alone does not tell: the kernel stamps a rewrite with a coarse clock,
 // so one soon after the last read can keep the old time. It reports
 // whether anything changed.
-func (t *tree) update(ctx context.Context, b fswatch.Batch) bool {
+func (t *tree) update(ctx context.Context, b changeBatch) bool {
 	changed := t.updateTree(ctx, b)
 	if ctx.Err() != nil {
 		return changed
@@ -256,14 +281,14 @@ func (t *tree) update(ctx context.Context, b fswatch.Batch) bool {
 
 // recentReported reports whether b names the recent list's directory,
 // or asks for everything to be read again.
-func (t *tree) recentReported(b fswatch.Batch) bool {
+func (t *tree) recentReported(b changeBatch) bool {
 	return t.cfg.RecentPath != "" && (b.Rescan || slices.Contains(b.Dirs, filepath.Dir(t.cfg.RecentPath)))
 }
 
 // updateTree walks the roots not indexed yet and lists again the
 // directories b names, or with a rescan every one whose modification
 // time moved. It reports whether the tree changed.
-func (t *tree) updateTree(ctx context.Context, b fswatch.Batch) bool {
+func (t *tree) updateTree(ctx context.Context, b changeBatch) bool {
 	if b.Rescan {
 		return t.sweep(ctx)
 	}

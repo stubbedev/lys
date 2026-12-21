@@ -2,11 +2,13 @@ package filebrowser
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/vfs"
 )
 
@@ -27,6 +29,7 @@ const pollMaxNames = 256
 // fails (the location was disconnected, the server did not answer)
 // changes nothing.
 type pollWatch struct {
+	dir   string
 	ticks chan struct{}
 	stop  chan struct{}
 	done  sync.WaitGroup
@@ -46,7 +49,7 @@ type listed struct {
 
 // pollFolder starts following the folder dir on mounts every interval.
 func pollFolder(mounts *vfs.Mounts, dir string, every time.Duration) *pollWatch {
-	w := &pollWatch{ticks: make(chan struct{}, 1), stop: make(chan struct{})}
+	w := &pollWatch{dir: dir, ticks: make(chan struct{}, 1), stop: make(chan struct{})}
 	w.done.Go(func() {
 		defer close(w.ticks)
 		last, ok := listFolder(mounts, dir)
@@ -135,12 +138,12 @@ func (w *pollWatch) note(names []string) {
 func (w *pollWatch) Changed() <-chan struct{} { return w.ticks }
 
 // Take hands over the names changed since the last Take.
-func (w *pollWatch) Take() fswatch.Batch {
+func (w *pollWatch) Take() watchBatch {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	b := fswatch.Batch{Rescan: w.rescan}
+	b := watchBatch{Rescan: w.rescan}
 	for _, n := range w.pending {
-		b.Events = append(b.Events, fswatch.Event{Name: n})
+		b.Events = append(b.Events, fsd.Event{Path: filepath.Join(w.dir, n), Kind: fsd.Modify})
 	}
 	w.pending, w.rescan = nil, false
 	if b.Rescan {

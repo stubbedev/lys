@@ -5,12 +5,12 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor"
@@ -38,7 +38,7 @@ type Sysfs struct {
 
 	writing sync.Mutex
 	ticks   *Broadcast
-	watch   *fswatch.Watcher
+	watch   *fsd.Watcher
 	events  *udevmonitor.Listener
 	drift   time.Duration
 	stop    chan struct{}
@@ -56,7 +56,7 @@ func newSysfs(class Class, bus *dbus.Conn, w watching) *Sysfs {
 	if bus != nil {
 		s.logind = &logindBacklight{manager: logind.NewManager(bus)}
 	}
-	if fw, err := fswatch.New(unix.IN_MODIFY, fswatch.Flat); err == nil {
+	if fw, err := fsd.New(fsd.WithKinds(fsd.Modify)); err == nil {
 		s.watch = fw
 	} else {
 		log.Printf("backlight: %v", err)
@@ -93,7 +93,7 @@ func (s *Sysfs) Close() error {
 }
 
 // rescan looks at the devices present: a watch per device directory
-// (adding an existing one is a no-op for inotify) and the drift probe.
+// and the drift probe.
 func (s *Sysfs) rescan(probe *levelProbe) {
 	entries, err := os.ReadDir(string(s.class))
 	if err != nil {
@@ -102,7 +102,7 @@ func (s *Sysfs) rescan(probe *levelProbe) {
 	}
 	if s.watch != nil {
 		for _, entry := range entries {
-			_ = s.watch.Add(s.class.device(entry.Name()))
+			_ = s.watch.Add(filepath.Join(s.class.device(entry.Name()), "*"))
 		}
 	}
 	probe.open(s.class, entries)
@@ -150,9 +150,10 @@ func (s *Sysfs) forwardUevents(out chan<- bool) {
 }
 
 func (s *Sysfs) loop(probe *levelProbe) {
-	var changed <-chan struct{}
+	var watchEvents <-chan fsd.Event
+	var watchErrs <-chan error
 	if s.watch != nil {
-		changed = s.watch.Changed()
+		watchEvents, watchErrs = s.watch.Events(), s.watch.Errors()
 	}
 	events := make(chan bool)
 	if s.events != nil {
@@ -169,16 +170,33 @@ func (s *Sysfs) loop(probe *levelProbe) {
 		drift.Reset(s.drift)
 	}
 	armDrift()
+	changed := func() {
+		if _, err := probe.moved(); err != nil {
+			s.rescan(probe)
+			armDrift()
+		}
+		s.ticks.Tick()
+	}
 	for {
 		select {
 		case <-s.stop:
 			return
-		case <-changed:
-			if _, err := probe.moved(); err != nil {
-				s.rescan(probe)
-				armDrift()
+		case _, ok := <-watchEvents:
+			if !ok {
+				watchEvents = nil
+				continue
 			}
-			s.ticks.Tick()
+			changed()
+		case err, ok := <-watchErrs:
+			if !ok {
+				watchErrs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				changed()
+			} else {
+				log.Printf("backlight: %v", err)
+			}
 		case <-drift.C:
 			moved, err := probe.moved()
 			if err != nil || probe.empty() {

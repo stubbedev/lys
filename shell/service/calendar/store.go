@@ -14,8 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/shell/internal/clock"
 )
 
@@ -114,7 +115,7 @@ type Store struct {
 	names    []string
 	files    map[string]calFile
 	months   map[monthKey]*Month
-	watchers []*fswatch.Watcher
+	watchers []*fsd.Watcher
 	changes  *feed.Tick
 
 	parses     int
@@ -163,14 +164,8 @@ func (s *Store) Configure(sources []Source) error {
 			errs = append(errs, err)
 			continue
 		}
-		w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
-		if err == nil {
-			err = w.Add(dir)
-		}
+		w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete))
 		if err != nil {
-			if w != nil {
-				_ = w.Close()
-			}
 			errs = append(errs, fmt.Errorf("calendar: watch %s: %w", dir, err))
 			continue
 		}
@@ -275,27 +270,46 @@ func readFile(path string) (string, error) {
 	return string(data), nil
 }
 
-func (s *Store) follow(w *fswatch.Watcher, source int) {
-	for range w.Changed() {
-		batch := w.Take()
-		s.mu.Lock()
-		if !slices.Contains(s.watchers, w) {
+func (s *Store) follow(w *fsd.Watcher, source int) {
+	events, errs := w.Events(), w.Errors()
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			s.mu.Lock()
+			if !slices.Contains(s.watchers, w) {
+				s.mu.Unlock()
+				return
+			}
+			if strings.EqualFold(filepath.Ext(ev.Path), ".ics") {
+				s.loadFileLocked(source, ev.Path)
+			}
+			s.changedLocked()
 			s.mu.Unlock()
-			return
-		}
-		if batch.Rescan {
+			feed.Notify(s.changes)
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if !errors.Is(err, fsd.ErrOverflow) {
+				log.Printf("calendar: watch %s: %v", s.sources[source].Dir, err)
+				continue
+			}
+			s.mu.Lock()
+			if !slices.Contains(s.watchers, w) {
+				s.mu.Unlock()
+				return
+			}
 			if err := s.loadDirLocked(source); err != nil {
 				log.Print(err)
 			}
+			s.changedLocked()
+			s.mu.Unlock()
+			feed.Notify(s.changes)
 		}
-		for _, ev := range batch.Events {
-			if strings.EqualFold(filepath.Ext(ev.Name), ".ics") {
-				s.loadFileLocked(source, filepath.Join(s.sources[source].Dir, ev.Name))
-			}
-		}
-		s.changedLocked()
-		s.mu.Unlock()
-		feed.Notify(s.changes)
 	}
 }
 

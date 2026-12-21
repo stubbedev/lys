@@ -11,9 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -316,12 +315,12 @@ func TestARescanSweepsWhatNoDirectoryNamed(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "a/old.txt")
 	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
-	tr.update(context.Background(), fswatch.Batch{})
+	tr.update(context.Background(), changeBatch{})
 	touch(t, root, "a/new.txt")
-	if tr.update(context.Background(), fswatch.Batch{Dirs: []string{root}}) || slices.Contains(paths(tr.snapshot()), root+"/a/new.txt") {
+	if tr.update(context.Background(), changeBatch{Dirs: []string{root}}) || slices.Contains(paths(tr.snapshot()), root+"/a/new.txt") {
 		t.Error("a batch naming only the root read its unchanged subdirectory again")
 	}
-	if !tr.update(context.Background(), fswatch.Batch{Rescan: true}) || !slices.Contains(paths(tr.snapshot()), root+"/a/new.txt") {
+	if !tr.update(context.Background(), changeBatch{Rescan: true}) || !slices.Contains(paths(tr.snapshot()), root+"/a/new.txt") {
 		t.Errorf("a rescan missed the new file: %v", paths(tr.snapshot()))
 	}
 }
@@ -341,15 +340,15 @@ func TestAReportedChangeReadsTheRecentFilesAgainWhateverTheirTime(t *testing.T) 
 		t.Fatal(err)
 	}
 	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax, RecentPath: xbel}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
-	tr.update(context.Background(), fswatch.Batch{})
+	tr.update(context.Background(), changeBatch{})
 	writeXbel(t, xbel, root+"/one.txt", root+"/two.txt")
 	if err := os.Chtimes(xbel, st.ModTime(), st.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if tr.update(context.Background(), fswatch.Batch{Dirs: []string{root}}) || !slices.Equal(tr.recent, []string{root + "/one.txt"}) {
+	if tr.update(context.Background(), changeBatch{Dirs: []string{root}}) || !slices.Equal(tr.recent, []string{root + "/one.txt"}) {
 		t.Errorf("a batch naming another directory read the recent files again: %v", tr.recent)
 	}
-	if !tr.update(context.Background(), fswatch.Batch{Dirs: []string{data}}) || !slices.Equal(tr.recent, []string{root + "/two.txt", root + "/one.txt"}) {
+	if !tr.update(context.Background(), changeBatch{Dirs: []string{data}}) || !slices.Equal(tr.recent, []string{root + "/two.txt", root + "/one.txt"}) {
 		t.Errorf("a change reported beside the recent list left it at %v", tr.recent)
 	}
 }
@@ -503,10 +502,11 @@ func TestTouchedHearsTheFirstWalkAndAFileWrittenInPlace(t *testing.T) {
 }
 
 func TestWithoutTouchedAWriteInPlaceIsNoChange(t *testing.T) {
-	if got := (Config{}).mask(); got&unix.IN_CLOSE_WRITE != 0 {
-		t.Errorf("an index nothing listens to watches writes: mask %#x", got)
+	if got := (Config{}).kinds(); slices.Contains(got, fsd.Modify) {
+		t.Errorf("an index nothing listens to watches writes: kinds %v", got)
 	}
-	if got := (Config{Touched: func(Touched) {}}).mask(); got&unix.IN_CLOSE_WRITE == 0 || got&watchedChanges != watchedChanges {
-		t.Errorf("an index Touched listens to misses writes or names: mask %#x", got)
+	got := (Config{Touched: func(Touched) {}}).kinds()
+	if !slices.Contains(got, fsd.Modify) || !slices.Contains(got, fsd.Create) || !slices.Contains(got, fsd.Delete) {
+		t.Errorf("an index Touched listens to misses writes or names: kinds %v", got)
 	}
 }

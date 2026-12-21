@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -156,22 +157,19 @@ func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
 	}
 	defer w.close()
 	for _, tc := range []struct {
-		event fswatch.Event
-		want  bool
+		path string
+		want bool
 	}{
-		{fswatch.Event{Dir: bin, Name: "foot"}, true},
-		{fswatch.Event{Dir: config, Name: desktopentry.MimeAppsList}, true},
-		{fswatch.Event{Dir: config, Name: "sway-" + desktopentry.MimeAppsList}, true},
-		{fswatch.Event{Dir: config, Name: "zsh_history"}, false},
-		{fswatch.Event{Dir: filepath.Dir(config), Name: "data"}, true},
-		{fswatch.Event{Dir: filepath.Dir(config), Name: "unrelated"}, false},
+		{filepath.Join(bin, "foot"), true},
+		{filepath.Join(config, desktopentry.MimeAppsList), true},
+		{filepath.Join(config, "sway-"+desktopentry.MimeAppsList), true},
+		{filepath.Join(config, "zsh_history"), false},
+		{filepath.Join(filepath.Dir(config), "data"), true},
+		{filepath.Join(filepath.Dir(config), "unrelated"), false},
 	} {
-		if got := w.relevant(fswatch.Batch{Events: []fswatch.Event{tc.event}}); got != tc.want {
-			t.Errorf("%s/%s changing rebuilds %v, want %v", tc.event.Dir, tc.event.Name, got, tc.want)
+		if got := w.relevant(fsd.Event{Path: tc.path, Kind: fsd.Create}); got != tc.want {
+			t.Errorf("%s changing rebuilds %v, want %v", tc.path, got, tc.want)
 		}
-	}
-	if !w.relevant(fswatch.Batch{Rescan: true}) {
-		t.Error("lost events do not rebuild the index")
 	}
 }
 

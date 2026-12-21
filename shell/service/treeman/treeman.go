@@ -20,10 +20,9 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/ipcsock"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -353,7 +352,7 @@ func (s *System) run() {
 		<-s.stopped
 		cancel()
 	}()
-	socket, appeared := s.watchSocket()
+	socket, appeared, watchErrs := s.watchSocket()
 	if socket != nil {
 		defer func() { _ = socket.Close() }()
 	}
@@ -362,7 +361,7 @@ func (s *System) run() {
 			return
 		}
 		s.consume(ctx)
-		if !s.awaitDaemon(ctx, appeared) {
+		if !s.awaitDaemon(ctx, appeared, watchErrs) {
 			return
 		}
 	}
@@ -370,26 +369,21 @@ func (s *System) run() {
 
 // watchSocket watches the directory the daemon's socket appears in; a
 // nil channel when it cannot be watched, which leaves the periodic look.
-func (s *System) watchSocket() (*fswatch.Watcher, <-chan struct{}) {
+func (s *System) watchSocket() (*fsd.Watcher, <-chan fsd.Event, <-chan error) {
 	if !s.hasSocket {
-		return nil, nil
+		return nil, nil, nil
 	}
-	watcher, err := fswatch.New(unix.IN_CREATE|unix.IN_MOVED_TO, fswatch.Flat)
+	watcher, err := fsd.New(fsd.WithBaseDir(filepath.Dir(s.socket)), fsd.WithPaths("*"), fsd.WithKinds(fsd.Create))
 	if err != nil {
 		log.Printf("treeman: cannot watch for the daemon: %v", err)
-		return nil, nil
+		return nil, nil, nil
 	}
-	if err := watcher.Add(filepath.Dir(s.socket)); err != nil {
-		log.Printf("treeman: cannot watch for the daemon: %v", err)
-		_ = watcher.Close()
-		return nil, nil
-	}
-	return watcher, watcher.Changed()
+	return watcher, watcher.Events(), watcher.Errors()
 }
 
 // awaitDaemon sleeps until the socket is there or retry passed; false
 // when ctx ended. Other files appearing beside the socket spawn nothing.
-func (s *System) awaitDaemon(ctx context.Context, appeared <-chan struct{}) bool {
+func (s *System) awaitDaemon(ctx context.Context, appeared <-chan fsd.Event, watchErrs <-chan error) bool {
 	timer := time.NewTimer(s.retry)
 	defer timer.Stop()
 	for {
@@ -406,6 +400,18 @@ func (s *System) awaitDaemon(ctx context.Context, appeared <-chan struct{}) bool
 			if _, err := os.Stat(s.socket); err == nil {
 				return true
 			}
+		case err, open := <-watchErrs:
+			if !open {
+				watchErrs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				if _, statErr := os.Stat(s.socket); statErr == nil {
+					return true
+				}
+				continue
+			}
+			log.Printf("treeman: file watch: %v", err)
 		}
 	}
 }

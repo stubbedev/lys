@@ -10,9 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/vfs"
 )
 
@@ -43,9 +42,8 @@ type Reach func() (vfs.FS, string, error)
 // uploadTimeout bounds one upload of a followed copy.
 const uploadTimeout = 30 * time.Minute
 
-// saved is the event mask a copy is saved with: written and closed, or
-// another file renamed over it, as editors save.
-const saved = unix.IN_CLOSE_WRITE | unix.IN_MOVED_TO
+// saveSettle lets a save finish before the copy is read.
+const saveSettle = 50 * time.Millisecond
 
 // Follower follows a local copy of a file on a network location and
 // sends each version saved to it back in its place.
@@ -53,16 +51,19 @@ type Follower struct {
 	local     string
 	reach     Reach
 	report    func(Report)
-	w         *fswatch.Watcher
+	w         *fsd.Watcher
+	watchPath string
 	overwrite chan struct{}
 	ctx       context.Context
 	cancel    context.CancelFunc
 	done      sync.WaitGroup
 
 	// want is what the server must hold for the next upload, sent the
-	// local stamp of what went back last.
-	want Expect
-	sent localStamp
+	// local stamp of what went back last; attempted is the last stamp
+	// synced, so one save's burst reports once.
+	want      Expect
+	sent      localStamp
+	attempted localStamp
 }
 
 // localStamp is a version of the local copy: its size and modification
@@ -99,17 +100,18 @@ func Follow(local string, reach Reach, want Expect, report func(Report)) (*Follo
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	w, err := fswatch.NewNamed(saved, fswatch.Flat)
+	target, err := filepath.Abs(local)
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	if err := w.Add(filepath.Dir(local)); err != nil {
-		return nil, errors.Join(fmt.Errorf("follow %s: %w", local, err), w.Close())
+	w, err := fsd.New(fsd.WithPaths(target), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete), fsd.WithDebounce(saveSettle))
+	if err != nil {
+		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	f := &Follower{
-		local: local, reach: reach, report: report, w: w, overwrite: make(chan struct{}, 1),
-		ctx: ctx, cancel: cancel, want: want, sent: sent,
+		local: local, reach: reach, report: report, w: w, watchPath: target, overwrite: make(chan struct{}, 1),
+		ctx: ctx, cancel: cancel, want: want, sent: sent, attempted: noCopy,
 	}
 	f.done.Go(f.loop)
 	return f, nil
@@ -133,14 +135,22 @@ func (f *Follower) Close() error {
 }
 
 func (f *Follower) loop() {
-	name := filepath.Base(f.local)
+	events, errs := f.w.Events(), f.w.Errors()
 	for {
 		select {
-		case _, ok := <-f.w.Changed():
+		case ev, ok := <-events:
 			if !ok {
 				return
 			}
-			if b := f.w.Take(); b.Rescan || touched(b, name) {
+			if touched(ev, f.watchPath) {
+				f.sync(false)
+			}
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
 				f.sync(false)
 			}
 		case <-f.overwrite:
@@ -151,13 +161,8 @@ func (f *Follower) loop() {
 	}
 }
 
-func touched(b fswatch.Batch, name string) bool {
-	for _, e := range b.Events {
-		if e.Name == name {
-			return true
-		}
-	}
-	return false
+func touched(ev fsd.Event, path string) bool {
+	return filepath.Clean(ev.Path) == path
 }
 
 // sync uploads the copy when it changed since it was last sent, or
@@ -168,9 +173,10 @@ func (f *Follower) sync(force bool) {
 		f.report(Report{Outcome: Failed, Err: fmt.Errorf("state the copy %s: %w", f.local, err)})
 		return
 	}
-	if now == noCopy || now == f.sent && !force {
+	if now == noCopy || now == f.sent && !force || now == f.attempted && !force {
 		return
 	}
+	f.attempted = now
 	want := f.want
 	if force {
 		want = Anything()

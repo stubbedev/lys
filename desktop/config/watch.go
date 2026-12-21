@@ -1,19 +1,21 @@
 package config
 
 import (
+	"errors"
 	"log"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
-// Hot reload over inotify: the config directory is watched recursively,
-// plus the real parent of a symlinked main config (never the /nix/store
-// root) on its own.
+// Hot reload over file watches: the config directory is watched
+// recursively, plus the real parent of a symlinked main config (never
+// the /nix/store root) on its own.
 // Events debounce for 100ms, capped at 2s after the first pending one
 // so a continuous stream still flushes; a flush reloads what changed:
 // .env files, themes/, runtime.yaml alone, or everything, which is also
@@ -26,20 +28,16 @@ const (
 
 type watcher struct {
 	svc    *Service
-	tree   *fswatch.Watcher
-	parent *fswatch.Watcher
+	tree   *fsd.Watcher
+	parent *fsd.Watcher
 	done   chan struct{}
 	wg     sync.WaitGroup
 }
 
 func (s *Service) startWatcher(getenv func(string) string) error {
-	tree, err := fswatch.NewNamed(fswatch.Changes, fswatch.Recursive)
+	tree, err := fsd.New(fsd.WithPaths(s.dir))
 	if err != nil {
 		return &LoadError{msg: "cannot initialize file watcher", err: err}
-	}
-	if err := tree.Add(s.dir); err != nil {
-		_ = tree.Close()
-		return &LoadError{msg: "cannot watch '" + s.dir + "'", err: err}
 	}
 	w := &watcher{svc: s, tree: tree, done: make(chan struct{})}
 	if canonical, err := filepath.EvalSymlinks(s.MainPath()); err == nil {
@@ -55,14 +53,9 @@ func (s *Service) startWatcher(getenv func(string) string) error {
 
 // watchParent watches the real directory of a symlinked main config on
 // its own, not the tree below it; nil (logged) when it cannot.
-func watchParent(dir string) *fswatch.Watcher {
-	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
+func watchParent(dir string) *fsd.Watcher {
+	w, err := fsd.New(fsd.WithBaseDir(dir), fsd.WithPaths("*"))
 	if err != nil {
-		log.Printf("config: failed to watch canonical config folder %s: %v", dir, err)
-		return nil
-	}
-	if err := w.Add(dir); err != nil {
-		_ = w.Close()
 		log.Printf("config: failed to watch canonical config folder %s: %v", dir, err)
 		return nil
 	}
@@ -88,14 +81,8 @@ type changes struct {
 	all   bool
 }
 
-func (c *changes) add(b fswatch.Batch) {
-	if b.Rescan {
-		c.all = true
-		return
-	}
-	for _, e := range b.Events {
-		c.paths[filepath.Join(e.Dir, e.Name)] = true
-	}
+func (c *changes) add(ev fsd.Event) {
+	c.paths[ev.Path] = true
 }
 
 // debounce batches changes and flushes them after the quiet period.
@@ -105,20 +92,47 @@ func (w *watcher) debounce() {
 	var timer *time.Timer
 	var fire <-chan time.Time
 	var ceiling time.Time
-	tree, parent := w.tree.Changed(), changedOf(w.parent)
+	treeEvents, treeErrs := w.tree.Events(), w.tree.Errors()
+	var parentEvents <-chan fsd.Event
+	var parentErrs <-chan error
+	if w.parent != nil {
+		parentEvents, parentErrs = w.parent.Events(), w.parent.Errors()
+	}
 	for {
 		select {
-		case _, ok := <-tree:
+		case ev, ok := <-treeEvents:
 			if !ok {
 				return
 			}
-			pending.add(w.tree.Take())
-		case _, ok := <-parent:
+			pending.add(ev)
+		case err, ok := <-treeErrs:
 			if !ok {
-				parent = nil
+				treeErrs = nil
 				continue
 			}
-			pending.add(w.parent.Take())
+			if errors.Is(err, fsd.ErrOverflow) {
+				pending.all = true
+			} else {
+				log.Printf("config: file watch: %v", err)
+				continue
+			}
+		case ev, ok := <-parentEvents:
+			if !ok {
+				parentEvents = nil
+				continue
+			}
+			pending.add(ev)
+		case err, ok := <-parentErrs:
+			if !ok {
+				parentErrs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				pending.all = true
+			} else {
+				log.Printf("config: file watch: %v", err)
+				continue
+			}
 		case <-fire:
 			batch := pending
 			pending = changes{paths: map[string]bool{}}
@@ -143,14 +157,6 @@ func (w *watcher) debounce() {
 		}
 		fire = timer.C
 	}
-}
-
-// changedOf is w's tick channel; nil, which never ticks, for no watcher.
-func changedOf(w *fswatch.Watcher) <-chan struct{} {
-	if w == nil {
-		return nil
-	}
-	return w.Changed()
 }
 
 // nextDeadline is the debounce deadline for an event at now, never

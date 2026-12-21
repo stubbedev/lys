@@ -22,7 +22,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/fsd"
+
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -113,7 +114,7 @@ type Config struct {
 type Index struct {
 	cfg    Config
 	store  *Store
-	shots  *fswatch.Watcher
+	shots  *fsd.Watcher
 	cancel context.CancelFunc
 	done   chan struct{}
 	once   sync.Once
@@ -140,12 +141,12 @@ func Open(cfg Config) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	shots, err := fswatch.New(fswatch.Changes, fswatch.Flat)
+	shots, err := fsd.New()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("contentindex: watch the screenshot folders: %w", err), store.Close())
 	}
 	for _, dir := range cfg.ShotDirs {
-		if err := shots.Add(dir); err != nil {
+		if err := shots.Add(filepath.Join(dir, "*")); err != nil {
 			log.Printf("contentindex: screenshots added to %s later stay unread until lys-shell restarts: %v", dir, err)
 		}
 	}
@@ -212,20 +213,29 @@ func (ix *Index) notify() {
 // followShots reads the screenshot folders again whenever their watch
 // sees them change.
 func (ix *Index) followShots(ctx context.Context) {
+	events, errs := ix.shots.Events(), ix.shots.Errors()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case _, open := <-ix.shots.Changed():
+		case _, open := <-events:
 			if !open {
 				return
 			}
-			ix.shots.Take()
-			ix.mu.Lock()
-			ix.pending.shots = true
-			ix.mu.Unlock()
-			ix.notify()
+		case err, open := <-errs:
+			if !open {
+				errs = nil
+				continue
+			}
+			if !errors.Is(err, fsd.ErrOverflow) {
+				log.Printf("contentindex: %v", err)
+				continue
+			}
 		}
+		ix.mu.Lock()
+		ix.pending.shots = true
+		ix.mu.Unlock()
+		ix.notify()
 	}
 }
 

@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/fsd"
 
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 )
@@ -213,28 +212,28 @@ func (l *heldLoop) take() []func() {
 }
 
 // mergingSource merges the events it is told of until Take, ticking
-// once per burst as fswatch does.
+// once per burst as the folder watcher does.
 type mergingSource struct {
 	mu     sync.Mutex
-	events []fswatch.Event
+	events []fsd.Event
 	takes  int
 	ticks  chan struct{}
 }
 
 func (m *mergingSource) Changed() <-chan struct{} { return m.ticks }
 
-func (m *mergingSource) Take() fswatch.Batch {
+func (m *mergingSource) Take() watchBatch {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.takes++
-	b := fswatch.Batch{Events: m.events}
+	b := watchBatch{Events: m.events}
 	m.events = nil
 	return b
 }
 
 func (m *mergingSource) note(name string) {
 	m.mu.Lock()
-	m.events = append(m.events, fswatch.Event{Name: name, Mask: unix.IN_CREATE})
+	m.events = append(m.events, fsd.Event{Path: name, Kind: fsd.Create})
 	m.mu.Unlock()
 	select {
 	case m.ticks <- struct{}{}:
