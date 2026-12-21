@@ -23,7 +23,7 @@ require (
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/pkg/sftp v1.13.13
 	github.com/rivo/uniseg v0.4.7
-	github.com/stubbedev/fsd v0.0.0-20261221160705-c1a038c8ce9e
+	github.com/stubbedev/fsd v0.0.0-20261221185545-de9c7ed451b0
 	github.com/stubbedev/memory-go v0.6.0
 	github.com/ulikunitz/xz v0.5.17
 	github.com/yuin/goldmark v1.8.7
