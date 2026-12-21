@@ -1,6 +1,8 @@
 package opener
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
@@ -23,7 +26,7 @@ const indexHang = 10 * time.Second
 // directories, the data home's applications directory not made yet.
 func indexDirs(t *testing.T) (apps, config, bin string) {
 	t.Helper()
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "in*dex[1]{a,b}?")
 	data, config, bin := filepath.Join(root, "data"), filepath.Join(root, "config"), filepath.Join(root, "bin")
 	for _, dir := range []string{config, bin} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -170,6 +173,34 @@ func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
 		if got := w.relevant(fsd.Event{Path: tc.path, Kind: fsd.Create}); got != tc.want {
 			t.Errorf("%s changing rebuilds %v, want %v", tc.path, got, tc.want)
 		}
+	}
+}
+
+func TestLostEventsBuildTheIndexAgain(t *testing.T) {
+	w := &sourceWatch{}
+	for name, lose := range map[string]func(trees, flat chan error) chan error{
+		"trees": func(trees, _ chan error) chan error { return trees },
+		"flat":  func(_, flat chan error) chan error { return flat },
+	} {
+		trees, flat := make(chan error), make(chan error)
+		stop := make(chan struct{})
+		changed := make(chan bool, 1)
+		go func() { changed <- w.waitOn(stop, nil, trees, nil, flat) }()
+		lost := lose(trees, flat)
+		lost <- errors.New("watch broke")
+		lost <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+		if !waittest.For(t, changed, name+" losing events to end the wait") {
+			t.Errorf("%s losing events did not build the index again", name)
+		}
+		close(stop)
+	}
+	trees, stop := make(chan error), make(chan struct{})
+	changed := make(chan bool, 1)
+	go func() { changed <- w.waitOn(stop, nil, trees, nil, nil) }()
+	trees <- errors.New("watch broke")
+	close(stop)
+	if waittest.For(t, changed, "stop to end the wait") {
+		t.Error("a watch error that lost no events built the index again")
 	}
 }
 

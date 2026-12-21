@@ -199,12 +199,11 @@ func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) 
 	if err := c.rescan(); err != nil {
 		return nil, errors.Join(err, c.Close())
 	}
-	c.wg.Go(c.loop)
+	c.wg.Go(func() { c.loop(dir.Events(), dir.Errors()) })
 	return c, nil
 }
 
-func (c *Cameras) loop() {
-	events, errs := c.dir.Events(), c.dir.Errors()
+func (c *Cameras) loop(events <-chan fsd.Event, errs <-chan error) {
 	nodeTicks := c.nodeWatch.Changed()
 	for {
 		select {

@@ -60,27 +60,28 @@ func watchDir(dir string) (*dirWake, error) {
 		return nil, fmt.Errorf("watching %s: %w", dir, err)
 	}
 	d := &dirWake{w: w, c: make(chan struct{}, 1), done: make(chan struct{})}
-	go func() {
-		defer close(d.done)
-		events, errs := w.Events(), w.Errors()
-		for events != nil || errs != nil {
-			select {
-			case _, ok := <-events:
-				if !ok {
-					events = nil
-					continue
-				}
-				notify(d.c)
-			case _, ok := <-errs:
-				if !ok {
-					errs = nil
-					continue
-				}
-				notify(d.c)
-			}
-		}
-	}()
+	go d.forward(w.Events(), w.Errors())
 	return d, nil
+}
+
+func (d *dirWake) forward(events <-chan fsd.Event, errs <-chan error) {
+	defer close(d.done)
+	for events != nil || errs != nil {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+			notify(d.c)
+		case _, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			notify(d.c)
+		}
+	}
 }
 
 // wakes returns the wakeup channel; nil (never ready) for a nil watch.

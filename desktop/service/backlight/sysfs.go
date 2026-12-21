@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -22,8 +21,9 @@ import (
 // uevent reports (firmware hotkeys that never touch the attribute
 // through a write).
 type watching struct {
-	listen func(subsystems []string) (*udevmonitor.Listener, error)
-	drift  time.Duration
+	listen   func(subsystems []string) (*udevmonitor.Listener, error)
+	drift    time.Duration
+	fileErrs <-chan error
 }
 
 // hostWatching is udevd's socket and a probe every second.
@@ -68,7 +68,15 @@ func newSysfs(class Class, bus *dbus.Conn, w watching) *Sysfs {
 	}
 	probe := &levelProbe{}
 	s.rescan(probe)
-	s.done.Go(func() { s.loop(probe) })
+	var watchEvents <-chan fsd.Event
+	watchErrs := w.fileErrs
+	if s.watch != nil {
+		watchEvents = s.watch.Events()
+		if watchErrs == nil {
+			watchErrs = s.watch.Errors()
+		}
+	}
+	s.done.Go(func() { s.loop(probe, watchEvents, watchErrs) })
 	return s
 }
 
@@ -102,7 +110,7 @@ func (s *Sysfs) rescan(probe *levelProbe) {
 	}
 	if s.watch != nil {
 		for _, entry := range entries {
-			_ = s.watch.Add(filepath.Join(s.class.device(entry.Name()), "*"))
+			_ = s.watch.Add(fsd.Literal(s.class.device(entry.Name())) + "/*")
 		}
 	}
 	probe.open(s.class, entries)
@@ -149,12 +157,7 @@ func (s *Sysfs) forwardUevents(out chan<- bool) {
 	}
 }
 
-func (s *Sysfs) loop(probe *levelProbe) {
-	var watchEvents <-chan fsd.Event
-	var watchErrs <-chan error
-	if s.watch != nil {
-		watchEvents, watchErrs = s.watch.Events(), s.watch.Errors()
-	}
+func (s *Sysfs) loop(probe *levelProbe, watchEvents <-chan fsd.Event, watchErrs <-chan error) {
 	events := make(chan bool)
 	if s.events != nil {
 		s.done.Go(func() { s.forwardUevents(events) })
@@ -193,7 +196,9 @@ func (s *Sysfs) loop(probe *levelProbe) {
 				continue
 			}
 			if errors.Is(err, fsd.ErrOverflow) {
-				changed()
+				s.rescan(probe)
+				armDrift()
+				s.ticks.Tick()
 			} else {
 				log.Printf("backlight: %v", err)
 			}

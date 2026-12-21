@@ -30,14 +30,13 @@ func watchDir(dir string) (*fsdWatch, error) {
 		return nil, err
 	}
 	fw := &fsdWatch{w: w, ticks: make(chan struct{}, 1), done: make(chan struct{})}
-	go fw.run()
+	go fw.run(w.Events(), w.Errors())
 	return fw, nil
 }
 
-func (w *fsdWatch) run() {
+func (w *fsdWatch) run(events <-chan fsd.Event, errs <-chan error) {
 	defer close(w.done)
 	defer close(w.ticks)
-	events, errs := w.w.Events(), w.w.Errors()
 	for events != nil || errs != nil {
 		select {
 		case ev, ok := <-events:

@@ -76,6 +76,7 @@ type Service struct {
 
 	cycleKick   chan struct{} // cycling config changed: re-render, restart the timer
 	extractKick chan extraction
+	watchDir    func(dir string) *dirWatcher
 }
 
 // New builds a service with no monitors and cycling stopped.
@@ -93,6 +94,7 @@ func New(opts Options) *Service {
 		rng:            rng,
 		cycleKick:      make(chan struct{}, 1),
 		extractKick:    make(chan extraction, 1),
+		watchDir:       watchDirectory,
 	}
 }
 
@@ -627,7 +629,7 @@ func (s *Service) runCycling(ctx context.Context) {
 			schedule(cfg.Interval)
 			if watched != cfg.Directory {
 				watcher.close()
-				watcher = watchDirectory(cfg.Directory)
+				watcher = s.watchDir(cfg.Directory)
 				watched = cfg.Directory
 				if watcher != nil {
 					feed.Notify(&s.watched)

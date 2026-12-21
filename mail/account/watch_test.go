@@ -1,6 +1,8 @@
 package account
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +28,12 @@ func watch(t *testing.T, path string) *Watcher {
 }
 
 func TestWatchTicksWhenTheAccountsFileIsWrittenOrRemoved(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "absent", FileName)
+	for _, dir := range []string{"absent", "ab*sent[1]{a,b}?"} {
+		t.Run(dir, func(t *testing.T) { testWatchTicks(t, filepath.Join(t.TempDir(), dir, FileName)) })
+	}
+}
+
+func testWatchTicks(t *testing.T, path string) {
 	w := watch(t, path)
 	if info, err := os.Stat(filepath.Dir(path)); err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("the accounts directory was not made private: %v %v", info, err)
@@ -57,6 +64,30 @@ func TestWatchConcernsOnlyTheAccountsFile(t *testing.T) {
 		if got := w.concerns(fsd.Event{Path: c.path, Kind: fsd.Modify}); got != c.want {
 			t.Errorf("%s: concerns %v, want %v", name, got, c.want)
 		}
+	}
+}
+
+func TestWatchTicksAfterLostEvents(t *testing.T) {
+	errs := make(chan error)
+	events := make(chan fsd.Event)
+	reported := make(chan error, 1)
+	w := &Watcher{target: "/accounts.yaml", report: func(err error) { reported <- err }, changed: make(chan struct{}, 1), done: make(chan struct{})}
+	go w.run(events, errs, time.Millisecond)
+	t.Cleanup(func() {
+		close(events)
+		<-w.done
+	})
+
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, w.Changed(), "a tick after lost events")
+	if len(reported) != 0 {
+		t.Errorf("lost events were reported as a failure: %v", <-reported)
+	}
+
+	broke := errors.New("watch broke")
+	errs <- broke
+	if got := waittest.For(t, reported, "the watch error reported"); !errors.Is(got, broke) {
+		t.Errorf("reported %v, want %v", got, broke)
 	}
 }
 

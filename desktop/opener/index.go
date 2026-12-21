@@ -209,9 +209,9 @@ func (w *sourceWatch) add(to *fsd.Watcher, dir string) (watched string, err erro
 // watchDir watches dir, unless it went since it was looked at or this
 // user cannot read it: then a build reads nothing there either.
 func (w *sourceWatch) watchDir(to *fsd.Watcher, dir string) error {
-	pattern := dir
+	pattern := fsd.Literal(dir)
 	if to == w.flat {
-		pattern = filepath.Join(dir, "*")
+		pattern += "/*"
 	}
 	err := to.Add(pattern)
 	if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
@@ -223,8 +223,10 @@ func (w *sourceWatch) watchDir(to *fsd.Watcher, dir string) error {
 // wait waits for a change to what a build reads, true, or for stop,
 // false.
 func (w *sourceWatch) wait(stop <-chan struct{}) bool {
-	treeEvents, treeErrs := w.trees.Events(), w.trees.Errors()
-	flatEvents, flatErrs := w.flat.Events(), w.flat.Errors()
+	return w.waitOn(stop, w.trees.Events(), w.trees.Errors(), w.flat.Events(), w.flat.Errors())
+}
+
+func (w *sourceWatch) waitOn(stop <-chan struct{}, treeEvents <-chan fsd.Event, treeErrs <-chan error, flatEvents <-chan fsd.Event, flatErrs <-chan error) bool {
 	for {
 		select {
 		case <-stop:

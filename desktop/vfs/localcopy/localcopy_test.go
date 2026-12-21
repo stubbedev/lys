@@ -3,6 +3,7 @@ package localcopy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -309,6 +311,65 @@ func TestAFollowedCopySendsOnlyItsChanges(t *testing.T) {
 	}
 	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "v1" {
 		t.Errorf("the server holds %q, want nothing sent once closed", got)
+	}
+}
+
+func TestAFollowedCopyUnderGlobCharactersGoesBack(t *testing.T) {
+	mem := vfstest.NewMemFS()
+	mem.MkdirAll("/d")
+	local := filepath.Join(t.TempDir(), "co*py[1]{a,b}?", "f.txt")
+	if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reports := make(chan Report, 1)
+	f, err := Follow(local, func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil }, Absent(), func(r Report) { reports <- r })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	write(t, local, "saved")
+	if r := waittest.For(t, reports, "the save to report"); r.Outcome != Uploaded {
+		t.Fatalf("a save reported %+v", r)
+	}
+	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "saved" {
+		t.Errorf("the server holds %q after a save", got)
+	}
+}
+
+func TestAFollowedCopyGoesBackAfterLostEvents(t *testing.T) {
+	mem := vfstest.NewMemFS()
+	mem.MkdirAll("/d")
+	local := filepath.Join(t.TempDir(), "f.txt")
+	var mu sync.Mutex
+	var got []Report
+	reports := func() []Report { mu.Lock(); defer mu.Unlock(); return slices.Clone(got) }
+	ctx, cancel := context.WithCancel(t.Context())
+	f := &Follower{
+		local: local, reach: func() (vfs.FS, string, error) { return mem, "/d/f.txt", nil },
+		report:    func(r Report) { mu.Lock(); got = append(got, r); mu.Unlock() },
+		watchPath: local, overwrite: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
+		want: Absent(), sent: noCopy, attempted: noCopy,
+	}
+	errs := make(chan error)
+	f.done.Go(func() { f.loop(nil, errs) })
+	t.Cleanup(func() { cancel(); f.done.Wait() })
+
+	write(t, local, "lost")
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.Until(t, func() bool { return len(reports()) == 1 }, "the copy to go back after lost events")
+	if r := reports()[0]; r.Outcome != Uploaded {
+		t.Fatalf("lost events reported %+v", r)
+	}
+	if data, _ := mem.ReadFile("/d/f.txt"); string(data) != "lost" {
+		t.Errorf("the server holds %q after lost events", data)
+	}
+
+	write(t, local, "not sent")
+	errs <- errors.New("watch broke")
+	cancel()
+	f.done.Wait()
+	if r := reports(); len(r) != 1 {
+		t.Errorf("a watch error that lost no events reported %+v", r)
 	}
 }
 

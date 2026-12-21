@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -317,7 +320,12 @@ func TestResetAllRuntime(t *testing.T) {
 }
 
 func TestWatcherReloadsAfterTheDebounce(t *testing.T) {
-	dir := t.TempDir()
+	for _, name := range []string{"config", "con*fig[1]{a,b}?"} {
+		t.Run(name, func(t *testing.T) { testWatcherReloads(t, filepath.Join(t.TempDir(), name)) })
+	}
+}
+
+func testWatcherReloads(t *testing.T, dir string) {
 	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\n")
 	svc := Load(dir, DiscardDiagnostics)
 	if err := svc.startWatcher(noEnv); err != nil {
@@ -380,6 +388,41 @@ func TestWatcherFollowsNewDirectoriesAndReloadsAllOnLostEvents(t *testing.T) {
 	}
 	waittest.For(t, themes, "the themes signalled after a lost batch")
 	waittest.For(t, secrets, "the secrets signalled after a lost batch")
+}
+
+func TestWatcherReloadsAllAfterEitherWatchLosesEvents(t *testing.T) {
+	for _, parent := range []bool{false, true} {
+		dir := t.TempDir()
+		writeFile(t, dir, "config.yaml", "bar:\n  location: left\n")
+		svc := Load(dir, DiscardDiagnostics)
+		treeErrs, parentErrs := make(chan error), make(chan error)
+		lost := treeErrs
+		if parent {
+			lost = parentErrs
+		}
+		w := &watcher{svc: svc, done: make(chan struct{})}
+		w.wg.Add(1)
+		go w.debounce(nil, treeErrs, nil, parentErrs)
+		writeFile(t, dir, "config.yaml", "bar:\n  location: right\n")
+		lost <- errors.New("watch broke")
+		close(w.done)
+		w.wg.Wait()
+		if got := svc.Config().Bar.Location; got != LocationLeft {
+			t.Fatalf("parent %v: a watch error that lost no events reloaded the config: location %q", parent, got)
+		}
+
+		changed := make(chan Location, 1)
+		Watch(svc, func(c *Config) Location { return c.Bar.Location }, func(l Location) { changed <- l })
+		w = &watcher{svc: svc, done: make(chan struct{})}
+		w.wg.Add(1)
+		go w.debounce(nil, treeErrs, nil, parentErrs)
+		lost <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+		if l := waittest.For(t, changed, "a reload after lost events"); l != LocationRight {
+			t.Errorf("parent %v: lost events reloaded location %q", parent, l)
+		}
+		close(w.done)
+		w.wg.Wait()
+	}
 }
 
 func TestDebounceCeiling(t *testing.T) {

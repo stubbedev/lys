@@ -3,6 +3,7 @@ package treeman
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/fdtest"
@@ -458,6 +461,34 @@ func TestTheDaemonSocketAppearingIsSeenAtOnce(t *testing.T) {
 // Preparing a failed worktree runs its setup again first: the daemon
 // refuses to prepare one whose setup has not succeeded since it failed.
 // Every other bucket prepares.
+func TestLostEventsLookForTheDaemonSocket(t *testing.T) {
+	s := &System{socket: filepath.Join(t.TempDir(), "treeman.sock"), retry: time.Hour}
+	await := func(errs <-chan error) (chan bool, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(t.Context())
+		found := make(chan bool, 1)
+		go func() { found <- s.awaitDaemon(ctx, nil, errs) }()
+		return found, cancel
+	}
+	errs := make(chan error)
+	found, cancel := await(errs)
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	errs <- errors.New("watch broke")
+	if err := os.WriteFile(s.socket, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errs <- errors.New("watch broke")
+	cancel()
+	if waittest.For(t, found, "the wait to end with its context") {
+		t.Fatal("lost events without the socket, or a watch error, ended the wait as found")
+	}
+	found, cancel = await(errs)
+	defer cancel()
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	if !waittest.For(t, found, "the socket found after lost events") {
+		t.Error("lost events with the socket there did not find the daemon")
+	}
+}
+
 func TestPreparingAFailedWorktreeFinalizesIt(t *testing.T) {
 	for bucket, want := range map[Bucket]Action{
 		BucketFailed: ActionFinalize,

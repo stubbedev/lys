@@ -1661,7 +1661,8 @@
       "desktop/portal/permissions/permstoretest",
       "lib/dbustest",
       "lib/testhome",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/waittest"
     ],
     "testExternal": [
       "maps",
@@ -10553,7 +10554,8 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/waittest"
     ],
     "testExternal": [
       "strconv",

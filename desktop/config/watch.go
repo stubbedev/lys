@@ -35,7 +35,7 @@ type watcher struct {
 }
 
 func (s *Service) startWatcher(getenv func(string) string) error {
-	tree, err := fsd.New(fsd.WithPaths(s.dir))
+	tree, err := fsd.New(fsd.WithPaths(fsd.Literal(s.dir)))
 	if err != nil {
 		return &LoadError{msg: "cannot initialize file watcher", err: err}
 	}
@@ -46,8 +46,13 @@ func (s *Service) startWatcher(getenv func(string) string) error {
 		}
 	}
 	s.watcher = w
+	var parentEvents <-chan fsd.Event
+	var parentErrs <-chan error
+	if w.parent != nil {
+		parentEvents, parentErrs = w.parent.Events(), w.parent.Errors()
+	}
 	w.wg.Add(1)
-	go w.debounce()
+	go w.debounce(tree.Events(), tree.Errors(), parentEvents, parentErrs)
 	return nil
 }
 
@@ -86,18 +91,12 @@ func (c *changes) add(ev fsd.Event) {
 }
 
 // debounce batches changes and flushes them after the quiet period.
-func (w *watcher) debounce() {
+func (w *watcher) debounce(treeEvents <-chan fsd.Event, treeErrs <-chan error, parentEvents <-chan fsd.Event, parentErrs <-chan error) {
 	defer w.wg.Done()
 	pending := changes{paths: map[string]bool{}}
 	var timer *time.Timer
 	var fire <-chan time.Time
 	var ceiling time.Time
-	treeEvents, treeErrs := w.tree.Events(), w.tree.Errors()
-	var parentEvents <-chan fsd.Event
-	var parentErrs <-chan error
-	if w.parent != nil {
-		parentEvents, parentErrs = w.parent.Events(), w.parent.Errors()
-	}
 	for {
 		select {
 		case ev, ok := <-treeEvents:

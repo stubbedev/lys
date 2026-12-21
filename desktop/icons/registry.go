@@ -122,29 +122,32 @@ func (r *Registry) Watch(onChange func()) (stop func(), err error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		events, errs := w.Events(), w.Errors()
-		for {
-			select {
-			case _, ok := <-events:
-				if !ok {
-					return
-				}
-				onChange()
-			case err, ok := <-errs:
-				if !ok {
-					errs = nil
-					continue
-				}
-				if errors.Is(err, fsd.ErrOverflow) {
-					onChange()
-				}
-			}
-		}
+		followChanges(w.Events(), w.Errors(), onChange)
 	}()
 	return func() {
 		_ = w.Close()
 		<-done
 	}, nil
+}
+
+func followChanges(events <-chan fsd.Event, errs <-chan error, onChange func()) {
+	for {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+			onChange()
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				onChange()
+			}
+		}
+	}
 }
 
 // SystemIconPaths are the system icon roots that exist: lys-shell/icons

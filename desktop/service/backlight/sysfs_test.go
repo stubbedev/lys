@@ -3,10 +3,13 @@ package backlight_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
@@ -176,6 +179,24 @@ func TestDriftWithoutADeviceWakesNobodyUntilOneAppears(t *testing.T) {
 	if ticksSoon(ticks) {
 		t.Fatal("an unmoved level ticked")
 	}
+}
+
+func TestLostFileEventsRescanTheDevices(t *testing.T) {
+	class := backlighttest.Fake(t, nil)
+	udev := udevmonitortest.New(t)
+	errs := make(chan error)
+	s := backlight.NewSysfsLosingEvents(class, udev.Listen, time.Hour, errs)
+	t.Cleanup(func() { _ = s.Close() })
+	ticks := subscribe(t, s)
+	backlighttest.Add(t, class, "acpi_video0", backlighttest.Device{Type: "firmware", Brightness: 5, Max: 10})
+	errs <- errors.New("watch broke")
+	if ticksSoon(ticks) {
+		t.Fatal("a watch error that lost no events ticked")
+	}
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, ticks, "a tick after lost events")
+	backlighttest.SetLevel(t, class, "acpi_video0", 7)
+	waittest.For(t, ticks, "a tick from the device the rescan found")
 }
 
 func TestDriftWithAStillLevelWakesNobody(t *testing.T) {

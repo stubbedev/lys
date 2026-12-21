@@ -170,7 +170,7 @@ func (s *Store) Configure(sources []Source) error {
 			continue
 		}
 		s.watchers = append(s.watchers, w)
-		go s.follow(w, i)
+		go s.follow(w, i, w.Events(), w.Errors())
 	}
 	s.changedLocked()
 	s.mu.Unlock()
@@ -270,8 +270,7 @@ func readFile(path string) (string, error) {
 	return string(data), nil
 }
 
-func (s *Store) follow(w *fsd.Watcher, source int) {
-	events, errs := w.Events(), w.Errors()
+func (s *Store) follow(w *fsd.Watcher, source int, events <-chan fsd.Event, errs <-chan error) {
 	for {
 		select {
 		case ev, ok := <-events:

@@ -104,7 +104,7 @@ func Follow(local string, reach Reach, want Expect, report func(Report)) (*Follo
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	w, err := fsd.New(fsd.WithPaths(target), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete), fsd.WithDebounce(saveSettle))
+	w, err := fsd.New(fsd.WithPaths(fsd.Literal(target)), fsd.WithKinds(fsd.Create, fsd.Modify, fsd.Delete), fsd.WithDebounce(saveSettle))
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
@@ -113,7 +113,7 @@ func Follow(local string, reach Reach, want Expect, report func(Report)) (*Follo
 		local: local, reach: reach, report: report, w: w, watchPath: target, overwrite: make(chan struct{}, 1),
 		ctx: ctx, cancel: cancel, want: want, sent: sent, attempted: noCopy,
 	}
-	f.done.Go(f.loop)
+	f.done.Go(func() { f.loop(w.Events(), w.Errors()) })
 	return f, nil
 }
 
@@ -134,8 +134,7 @@ func (f *Follower) Close() error {
 	return err
 }
 
-func (f *Follower) loop() {
-	events, errs := f.w.Events(), f.w.Errors()
+func (f *Follower) loop(events <-chan fsd.Event, errs <-chan error) {
 	for {
 		select {
 		case ev, ok := <-events:

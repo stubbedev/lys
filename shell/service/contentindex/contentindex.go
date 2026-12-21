@@ -146,7 +146,7 @@ func Open(cfg Config) (*Index, error) {
 		return nil, errors.Join(fmt.Errorf("contentindex: watch the screenshot folders: %w", err), store.Close())
 	}
 	for _, dir := range cfg.ShotDirs {
-		if err := shots.Add(filepath.Join(dir, "*")); err != nil {
+		if err := shots.Add(fsd.Literal(dir) + "/*"); err != nil {
 			log.Printf("contentindex: screenshots added to %s later stay unread until lys-shell restarts: %v", dir, err)
 		}
 	}
@@ -154,7 +154,7 @@ func Open(cfg Config) (*Index, error) {
 	ix := &Index{cfg: cfg, store: store, shots: shots, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
 	ix.pending = work{files: len(cfg.Roots) > 0, shots: len(cfg.ShotDirs) > 0}
 	ix.notify()
-	go ix.followShots(ctx)
+	go ix.followShots(ctx, shots.Events(), shots.Errors())
 	go ix.run(ctx)
 	return ix, nil
 }
@@ -212,8 +212,7 @@ func (ix *Index) notify() {
 
 // followShots reads the screenshot folders again whenever their watch
 // sees them change.
-func (ix *Index) followShots(ctx context.Context) {
-	events, errs := ix.shots.Events(), ix.shots.Errors()
+func (ix *Index) followShots(ctx context.Context, events <-chan fsd.Event, errs <-chan error) {
 	for {
 		select {
 		case <-ctx.Done():

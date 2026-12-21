@@ -18,7 +18,11 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 	if every <= 0 {
 		every = 500 * time.Millisecond
 	}
-	w, err := fsd.New(fsd.WithPaths(paths...), fsd.WithDebounce(every))
+	patterns := make([]string, len(paths))
+	for i, p := range paths {
+		patterns[i] = fsd.Literal(p)
+	}
+	w, err := fsd.New(fsd.WithPaths(patterns...), fsd.WithDebounce(every))
 	if err != nil {
 		if logger != nil {
 			logger.Logf("settings watch: %v", err)
@@ -26,7 +30,7 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 		return
 	}
 	defer func() { _ = w.Close() }()
-	reload := func() {
+	followSettings(ctx, logger, w.Events(), w.Errors(), func() {
 		loaded, err := load()
 		if err != nil {
 			if logger != nil {
@@ -35,8 +39,10 @@ func WatchSettings(ctx context.Context, logger Logger, paths []string, every tim
 			return
 		}
 		changed(loaded)
-	}
-	events, errs := w.Events(), w.Errors()
+	})
+}
+
+func followSettings(ctx context.Context, logger Logger, events <-chan fsd.Event, errs <-chan error, reload func()) {
 	for {
 		select {
 		case <-ctx.Done():

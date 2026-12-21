@@ -392,6 +392,34 @@ func TestDirectoryChangeRefreshesThePool(t *testing.T) {
 	}
 }
 
+func TestLostDirectoryEventsRefreshThePool(t *testing.T) {
+	dir := imageDir(t, "a.png")
+	s := newTestService("DP-1")
+	events, errs := make(chan fsd.Event), make(chan error)
+	s.watchDir = func(string) *dirWatcher { return &dirWatcher{ev: events, errc: errs} }
+	watched, stop := s.Watched()
+	defer stop()
+	go s.Run(t.Context())
+	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, watched, "the watch on the cycling directory")
+	if err := os.WriteFile(filepath.Join(dir, "b.png"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errs <- errors.New("watch broke")
+	events <- fsd.Event{Kind: fsd.Create, Path: filepath.Join(dir, "sub.png"), IsDir: true}
+	waittest.For(t, watched, "the directory event to be handled")
+	if n := s.CyclingConfig().ImageCount(); n != 1 {
+		t.Fatalf("a watch error that lost no events refreshed the pool to %d", n)
+	}
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, watched, "the lost events to be handled")
+	if n := s.CyclingConfig().ImageCount(); n != 2 {
+		t.Errorf("lost events refreshed the pool to %d, want 2", n)
+	}
+}
+
 func TestFileEventFilter(t *testing.T) {
 	for event, want := range map[fsd.Event]bool{
 		{Kind: fsd.Create, Path: "a.png"}:                true,

@@ -14,6 +14,10 @@ func NewSysfsWatching(class Class, bus *dbus.Conn, listen func([]string) (*udevm
 	return newSysfs(class, bus, watching{listen: listen, drift: drift})
 }
 
+func NewSysfsLosingEvents(class Class, listen func([]string) (*udevmonitor.Listener, error), drift time.Duration, fileErrs <-chan error) *Sysfs {
+	return newSysfs(class, nil, watching{listen: listen, drift: drift, fileErrs: fileErrs})
+}
+
 func LogindWriter(conn *dbus.Conn) func(ctx context.Context, name string, value uint32) error {
 	b := &logindBacklight{manager: logind.NewManager(conn)}
 	return b.set

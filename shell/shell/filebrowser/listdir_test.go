@@ -1,6 +1,7 @@
 package filebrowser
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -248,6 +249,31 @@ func (f fakeSource) Take() watchBatch         { return <-f.batches }
 
 // Lost changes read the folder again exactly once; an empty batch
 // does nothing.
+func TestFsdWatchRescansAfterLostEvents(t *testing.T) {
+	events, errs := make(chan fsd.Event), make(chan error)
+	w := &fsdWatch{ticks: make(chan struct{}, 1), done: make(chan struct{})}
+	go w.run(events, errs)
+	t.Cleanup(func() {
+		close(events)
+		close(errs)
+		<-w.done
+	})
+	events <- fsd.Event{Path: "a.png", Kind: fsd.Create}
+	errs <- errors.New("watch broke")
+	events <- fsd.Event{Path: "b.png", Kind: fsd.Create}
+	waittest.For(t, w.Changed(), "a tick for the events")
+	if b := w.Take(); b.Rescan || len(b.Events) != 2 {
+		t.Fatalf("events around a watch error took %+v, want the events alone", b)
+	}
+	events <- fsd.Event{Path: "c.png", Kind: fsd.Create}
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	events <- fsd.Event{Path: "d.png", Kind: fsd.Create}
+	waittest.For(t, w.Changed(), "a tick after lost events")
+	if b := w.Take(); !b.Rescan || len(b.Events) != 0 {
+		t.Errorf("lost events took %+v, want a rescan alone", b)
+	}
+}
+
 func TestLostChangesRescanOnce(t *testing.T) {
 	src := fakeSource{ticks: make(chan struct{}, 3), batches: make(chan watchBatch, 3)}
 	src.batches <- watchBatch{Rescan: true}

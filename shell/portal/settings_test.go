@@ -2,11 +2,16 @@ package portal
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/fsd"
+
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -214,5 +219,44 @@ func TestSettingsIniEditsEmitOnceForTheMovedKey(t *testing.T) {
 	sound := gnomeSoundNS + " theme-name"
 	if got := r.changedUntil(t, sound); count(got, layout) != 0 || count(got, blink) != 0 {
 		t.Errorf("rewriting unchanged values emitted %v", got)
+	}
+}
+
+func TestWatchFilesSeesAWriteUnderGlobCharacters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gt*k[1]{a,b}?", "settings.ini")
+	changed := make(chan struct{}, 1)
+	stop, err := watchFiles([]string{path}, func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[Settings]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, changed, "a change for the written settings.ini")
+}
+
+func TestFollowFilesRefreshesAfterLostEvents(t *testing.T) {
+	events, errs := make(chan fsd.Event), make(chan error)
+	var refreshes atomic.Int32
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		followFiles(events, errs, func() { refreshes.Add(1) })
+	}()
+	errs <- errors.New("watch broke")
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	close(events)
+	waittest.For(t, done, "the follow to end once its events close")
+	if got := refreshes.Load(); got != 1 {
+		t.Errorf("a watch error then lost events refreshed %d times, want once", got)
 	}
 }

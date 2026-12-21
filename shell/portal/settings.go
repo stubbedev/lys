@@ -450,7 +450,7 @@ func watchFiles(paths []string, changed func()) (stop func(), err error) {
 			if watched[dir] {
 				continue
 			}
-			if err := w.Add(dir); err != nil {
+			if err := w.Add(fsd.Literal(dir)); err != nil {
 				warnf("settings: %v", err)
 				continue
 			}
@@ -461,33 +461,37 @@ func watchFiles(paths []string, changed func()) (stop func(), err error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		events, errs := w.Events(), w.Errors()
-		for {
-			select {
-			case _, ok := <-events:
-				if !ok {
-					return
-				}
-				add()
-				changed()
-			case err, ok := <-errs:
-				if !ok {
-					errs = nil
-					continue
-				}
-				if errors.Is(err, fsd.ErrOverflow) {
-					add()
-					changed()
-				} else {
-					warnf("settings: %v", err)
-				}
-			}
-		}
+		followFiles(w.Events(), w.Errors(), func() {
+			add()
+			changed()
+		})
 	}()
 	return func() {
 		_ = w.Close()
 		<-done
 	}, nil
+}
+
+func followFiles(events <-chan fsd.Event, errs <-chan error, refresh func()) {
+	for {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+			refresh()
+		case err, ok := <-errs:
+			if !ok {
+				errs = nil
+				continue
+			}
+			if errors.Is(err, fsd.ErrOverflow) {
+				refresh()
+			} else {
+				warnf("settings: %v", err)
+			}
+		}
+	}
 }
 
 // watchColorsExtracted runs extracted for every ColorsExtracted the

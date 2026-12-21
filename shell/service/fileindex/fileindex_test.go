@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/fsd"
 
+	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -173,7 +174,15 @@ func paths(s *Snapshot) []string {
 func holds(ix *Index, path string) bool { return slices.Contains(paths(ix.Snapshot()), path) }
 
 func TestAnIndexFollowsFilesCreatedAndDeleted(t *testing.T) {
-	root := t.TempDir()
+	for _, name := range []string{"root", "ro*ot[1]{a,b}?"} {
+		t.Run(name, func(t *testing.T) { testIndexFollows(t, filepath.Join(t.TempDir(), name)) })
+	}
+}
+
+func testIndexFollows(t *testing.T, root string) {
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	touch(t, root, "notes.txt", "sub/old.txt")
 	ix := openIndex(t, Config{Roots: []string{root}})
 	if got, want := paths(ix.Snapshot()), []string{root + "/notes.txt", root + "/sub", root + "/sub/old.txt"}; !slices.Equal(sortedCopy(got), want) {
@@ -485,6 +494,48 @@ func (r *touches) heard(want func(Touched) bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.ContainsFunc(r.got, want)
+}
+
+func runIndex(t *testing.T, root string, errs <-chan error) (*Index, *touches, context.CancelFunc) {
+	t.Helper()
+	r := &touches{}
+	cfg := Config{Roots: []string{root}, Max: DefaultMax, Touched: r.hear}
+	tr := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
+	ctx, cancel := context.WithCancel(t.Context())
+	ix := &Index{changes: feed.NewTick(), cancel: cancel, done: make(chan struct{})}
+	ix.snap.Store(&Snapshot{})
+	go ix.run(ctx, tr, nil, errs)
+	t.Cleanup(func() {
+		cancel()
+		<-ix.done
+	})
+	waittest.Until(t, func() bool { return r.heard(func(t Touched) bool { return t.All }) }, "the first walk")
+	return ix, r, cancel
+}
+
+func TestLostEventsSweepTheIndex(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "a/old.txt")
+	errs := make(chan error)
+	ix, _, cancel := runIndex(t, root, errs)
+	touch(t, root, "a/new.txt")
+	errs <- errors.New("watch broke")
+	cancel()
+	waittest.For(t, ix.done, "the index to stop")
+	if holds(ix, root+"/a/new.txt") {
+		t.Error("a watch error that lost no events swept the index")
+	}
+
+	errs = make(chan error)
+	ix, r, _ := runIndex(t, root, errs)
+	touch(t, root, "a/newer.txt")
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.Until(t, func() bool { return holds(ix, root+"/a/newer.txt") }, "the sweep after lost events")
+	waittest.Until(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.got) >= 2 && r.got[len(r.got)-1].All
+	}, "every directory touched after lost events")
 }
 
 func TestTouchedHearsTheFirstWalkAndAFileWrittenInPlace(t *testing.T) {

@@ -2,12 +2,14 @@ package daemon
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/udevmonitor"
@@ -71,6 +73,17 @@ func TestWatchDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.For(t, watch.wakes(), "the watch to wake")
+}
+
+func TestWatchDirWakesAfterLostEvents(t *testing.T) {
+	t.Parallel()
+	errs := make(chan error)
+	d := &dirWake{c: make(chan struct{}, 1), done: make(chan struct{})}
+	go d.forward(nil, errs)
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, d.wakes(), "the watch to wake after lost events")
+	close(errs)
+	waittest.For(t, d.done, "the watch to end once its channels close")
 }
 
 func TestWatchDirMissing(t *testing.T) {

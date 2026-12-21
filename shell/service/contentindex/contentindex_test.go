@@ -3,12 +3,15 @@ package contentindex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
@@ -180,7 +183,10 @@ func TestAnUnreadableFileIsKeptAndNotReadAgainUntilItChanges(t *testing.T) {
 }
 
 func TestScreenshotsAreReadOnceAndFoundByTheirText(t *testing.T) {
-	shots := t.TempDir()
+	shots := filepath.Join(t.TempDir(), "Scr*een[1]{a,b}?")
+	if err := os.Mkdir(shots, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	shot := filepath.Join(shots, "Screenshot 1.png")
 	write(t, shot, "shot:Invoice 2042 total")
 	write(t, filepath.Join(shots, "notes.md"), "invoice in a note")
@@ -197,6 +203,37 @@ func TestScreenshotsAreReadOnceAndFoundByTheirText(t *testing.T) {
 	ix.until(t, Shots, "invoice", filepath.Join(shots, "Screenshot 2.png"))
 	if got := ix.paths(t, Files, "invoice"); len(got) != 0 {
 		t.Errorf("screenshots were found as files: %v", got)
+	}
+}
+
+func TestLostScreenshotEventsReadTheFoldersAgain(t *testing.T) {
+	ix := &Index{wake: make(chan struct{}, 1)}
+	events, errs := make(chan fsd.Event), make(chan error)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ix.followShots(t.Context(), events, errs)
+	}()
+	errs <- errors.New("watch broke")
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	close(events)
+	waittest.For(t, done, "the follow to end once its events close")
+	if w := ix.take(); !w.shots {
+		t.Error("lost events did not read the screenshot folders again")
+	}
+
+	ix = &Index{wake: make(chan struct{}, 1)}
+	errs, done = make(chan error), make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		defer close(done)
+		ix.followShots(ctx, nil, errs)
+	}()
+	errs <- errors.New("watch broke")
+	cancel()
+	waittest.For(t, done, "the follow to end with its context")
+	if w := ix.take(); w.shots || len(ix.wake) != 0 {
+		t.Error("a watch error that lost no events read the screenshot folders again")
 	}
 }
 

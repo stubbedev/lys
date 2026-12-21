@@ -151,8 +151,8 @@ func open(cfg Config, d disk) (*Index, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ix := &Index{changes: feed.NewTick(), watcher: w, cancel: cancel, done: make(chan struct{})}
 	ix.snap.Store(&Snapshot{})
-	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(dir string) error { return w.Add(filepath.Join(dir, "*")) }, disk: d}
-	go ix.run(ctx, t)
+	t := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(dir string) error { return w.Add(fsd.Literal(dir) + "/*") }, disk: d}
+	go ix.run(ctx, t, w.Events(), w.Errors())
 	return ix, nil
 }
 
@@ -179,7 +179,7 @@ func (ix *Index) Close() {
 	})
 }
 
-func (ix *Index) run(ctx context.Context, t *tree) {
+func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs <-chan error) {
 	defer close(ix.done)
 	if t.refreshRecent() {
 		ix.publish(&Snapshot{Recent: t.recent})
@@ -195,7 +195,6 @@ func (ix *Index) run(ctx context.Context, t *tree) {
 	pending := false
 	var dirs []string
 	rescan := false
-	events, errs := ix.watcher.Events(), ix.watcher.Errors()
 	for {
 		select {
 		case <-ctx.Done():

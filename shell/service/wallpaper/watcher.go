@@ -11,7 +11,9 @@ import (
 // file created or deleted. Data writes and subdirectory creation do
 // not count.
 type dirWatcher struct {
-	w *fsd.Watcher
+	w    *fsd.Watcher
+	ev   <-chan fsd.Event
+	errc <-chan error
 }
 
 // watchDirectory starts a watch on dir; nil (logged) when the watch
@@ -22,7 +24,7 @@ func watchDirectory(dir string) *dirWatcher {
 		log.Printf("wallpaper: cannot create directory watcher: %v", err)
 		return nil
 	}
-	return &dirWatcher{w: w}
+	return &dirWatcher{w: w, ev: w.Events(), errc: w.Errors()}
 }
 
 // events delivers the watch's events; nil-safe, a nil watcher delivers
@@ -31,7 +33,7 @@ func (d *dirWatcher) events() <-chan fsd.Event {
 	if d == nil {
 		return nil
 	}
-	return d.w.Events()
+	return d.ev
 }
 
 // errs delivers the watch's errors; nil-safe.
@@ -39,7 +41,7 @@ func (d *dirWatcher) errs() <-chan error {
 	if d == nil {
 		return nil
 	}
-	return d.w.Errors()
+	return d.errc
 }
 
 // filesChanged reports whether e changes a directory's files: a file
@@ -50,7 +52,7 @@ func filesChanged(e fsd.Event) bool {
 
 // close stops the watch; nil-safe.
 func (d *dirWatcher) close() {
-	if d != nil {
+	if d != nil && d.w != nil {
 		_ = d.w.Close()
 	}
 }

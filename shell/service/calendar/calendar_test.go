@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"time"
 	_ "time/tzdata"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -171,6 +174,55 @@ func TestAMonthIsExpandedOnceUntilAFileChanges(t *testing.T) {
 	for len(s.Month(2026, time.November).Day(11)) != 0 {
 		waittest.For(t, changes, "the removed file's event to go")
 	}
+}
+
+func TestLostEventsReadTheDirectoryAgain(t *testing.T) {
+	dir := writeFixture(t, map[string]string{"a.ics": vevent("UID:a", "SUMMARY:Before", "DTSTART:20261110T090000Z")})
+	s := NewStore(fakeclock.New(), time.UTC)
+	t.Cleanup(s.Close)
+	w, err := fsd.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.sources = []Source{{Dir: dir}}
+	s.names = []string{sourceName(dir)}
+	s.watchers = []*fsd.Watcher{w}
+	if err := s.loadDirLocked(0); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Unlock()
+	day := func() []string {
+		var got []string
+		for _, o := range s.Month(2026, time.November).Day(10) {
+			got = append(got, o.Summary)
+		}
+		return got
+	}
+	events, errs := make(chan fsd.Event), make(chan error)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.follow(w, 0, events, errs)
+	}()
+	if err := os.WriteFile(filepath.Join(dir, "b.ics"), []byte(vevent("UID:b", "SUMMARY:Lost", "DTSTART:20261110T100000Z")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := logtest.Capture(t)
+	errs <- errors.New("watch broke")
+	waittest.Until(t, func() bool { return strings.Contains(logs.String(), "watch broke") }, "the watch error logged")
+	if got := day(); !slices.Equal(got, []string{"Before"}) {
+		t.Fatalf("a watch error that lost no events read the directory again: %q", got)
+	}
+	changes, stop := s.Changes()
+	defer stop()
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, changes, "the store to read the directory again")
+	if got := day(); !slices.Equal(got, []string{"Before", "Lost"}) {
+		t.Errorf("after lost events the day holds %q", got)
+	}
+	close(events)
+	waittest.For(t, done, "the follow to end once its events close")
 }
 
 func TestNextIsTheFirstTimedEventFromNow(t *testing.T) {

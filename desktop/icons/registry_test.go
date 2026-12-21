@@ -2,6 +2,7 @@ package icons
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -114,6 +117,24 @@ func TestRegistryWatchStopWaitsForARunningCallback(t *testing.T) {
 	time.Sleep(quietWindow)
 	if got := finished.Load(); got != done {
 		t.Errorf("%d callbacks ran after stop returned", got-done)
+	}
+}
+
+func TestRegistryWatchRunsAfterLostEvents(t *testing.T) {
+	events := make(chan fsd.Event)
+	errs := make(chan error)
+	var changes atomic.Int32
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		followChanges(events, errs, func() { changes.Add(1) })
+	}()
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	errs <- errors.New("watch broke")
+	close(events)
+	waittest.For(t, done, "the watch to end once its events close")
+	if got := changes.Load(); got != 1 {
+		t.Errorf("lost events then a watch error ran onChange %d times, want once", got)
 	}
 }
 

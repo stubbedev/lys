@@ -33,12 +33,12 @@ func Watch(path string, quiet time.Duration, report func(error)) (*Watcher, erro
 	if err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}
-	fw, err := fsd.New(fsd.WithPaths(target))
+	fw, err := fsd.New(fsd.WithPaths(fsd.Literal(target)))
 	if err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}
 	w := &Watcher{path: path, target: target, fs: fw, report: report, changed: make(chan struct{}, 1), done: make(chan struct{})}
-	go w.run(quiet)
+	go w.run(fw.Events(), fw.Errors(), quiet)
 	return w, nil
 }
 
@@ -59,12 +59,11 @@ func (w *Watcher) concerns(ev fsd.Event) bool {
 	return filepath.Clean(ev.Path) == w.target
 }
 
-func (w *Watcher) run(quiet time.Duration) {
+func (w *Watcher) run(events <-chan fsd.Event, errs <-chan error, quiet time.Duration) {
 	defer close(w.done)
 	timer := time.NewTimer(quiet)
 	timer.Stop()
 	defer timer.Stop()
-	events, errs := w.fs.Events(), w.fs.Errors()
 	for {
 		select {
 		case ev, ok := <-events:

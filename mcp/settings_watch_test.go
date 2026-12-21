@@ -2,11 +2,17 @@ package mcp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func testEnvGetenv(env map[string]string) func(string) string {
@@ -59,7 +65,12 @@ func TestLoadSettingsMergesShellRuntimeOverlayOnBaseConfig(t *testing.T) {
 }
 
 func TestWatchSettingsReloadsTheShellRuntimeOverlay(t *testing.T) {
-	dir := t.TempDir()
+	for _, name := range []string{"config", "con*fig[1]{a,b}?"} {
+		t.Run(name, func(t *testing.T) { testWatchSettingsReloads(t, filepath.Join(t.TempDir(), name)) })
+	}
+}
+
+func testWatchSettingsReloads(t *testing.T, dir string) {
 	shellDir := filepath.Join(dir, "lys-shell")
 	if err := os.MkdirAll(shellDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -91,5 +102,27 @@ func TestWatchSettingsReloadsTheShellRuntimeOverlay(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("settings watcher did not notice runtime.yaml")
+	}
+}
+
+type chanLogger chan string
+
+func (l chanLogger) Logf(format string, args ...any) { l <- fmt.Sprintf(format, args...) }
+
+func TestFollowSettingsReloadsAfterLostEvents(t *testing.T) {
+	errs := make(chan error)
+	logged := make(chanLogger, 1)
+	reloads := make(chan struct{}, 2)
+	go followSettings(t.Context(), logged, nil, errs, func() { reloads <- struct{}{} })
+
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.For(t, reloads, "a reload after lost events")
+
+	errs <- errors.New("watch broke")
+	if msg := waittest.For(t, logged, "the watch error logged"); msg != "settings watch: watch broke" {
+		t.Errorf("logged %q", msg)
+	}
+	if len(reloads) != 0 {
+		t.Error("a watch error that lost no events reloaded the settings")
 	}
 }

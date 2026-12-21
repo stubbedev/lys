@@ -1,12 +1,16 @@
 package privacy
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/fsd"
 
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -127,6 +131,38 @@ func TestCamerasFollowOpensAndClosesOfTheVideoNodes(t *testing.T) {
 	waittest.For(t, ticks, "a tick for the open of the new node")
 	if users := c.Users(); len(users) != 1 || users[0].Device != second {
 		t.Errorf("users %+v, want this process on the new node", users)
+	}
+}
+
+func TestLostDeviceEventsRescanTheCameras(t *testing.T) {
+	dev := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dev, "video0"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := newNodeWatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Cameras{devDir: dev, procRoot: "/proc", describe: unnamed, uid: os.Getuid(), nodeWatch: nodes, done: make(chan struct{})}
+	t.Cleanup(func() { _ = nodes.Close() })
+	if err := c.rescan(); err != nil {
+		t.Fatal(err)
+	}
+	scans := func() int {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.scans
+	}
+	before := scans()
+	errs := make(chan error)
+	c.wg.Go(func() { c.loop(nil, errs) })
+	errs <- errors.New("watch broke")
+	errs <- fmt.Errorf("queue: %w", fsd.ErrOverflow)
+	waittest.Until(t, func() bool { return scans() > before }, "a rescan after lost events")
+	close(c.done)
+	c.wg.Wait()
+	if got := scans() - before; got != 1 {
+		t.Errorf("a watch error then lost events scanned /proc %d times, want once", got)
 	}
 }
 
