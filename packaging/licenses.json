@@ -45,6 +45,7 @@
     "github.com/pkg/sftp": {"spdx": "BSD-2-Clause", "texts": ["LICENSE"]},
     "github.com/remyoudompheng/bigfft": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/rivo/uniseg": {"spdx": "MIT", "texts": ["LICENSE.txt"]},
+    "github.com/stubbedev/fsd": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/stubbedev/memory-go": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/ulikunitz/xz": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
     "github.com/yuin/goldmark": {"spdx": "MIT", "texts": ["LICENSE"]},
