@@ -79,8 +79,8 @@ github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO
 github.com/stretchr/testify v1.8.1/go.mod h1:w2LPCIKwWwSfY2zedu0+kehJoqGctiVI29o6fzry7u4=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/stubbedev/fsd v0.0.0-20261221185545-de9c7ed451b0 h1:SHrybmo/3sT5dIQ4V8BEPEV1FmilleYW82GnrAcH4Ww=
-github.com/stubbedev/fsd v0.0.0-20261221185545-de9c7ed451b0/go.mod h1:rb9nm2Y7EclVymrAfW2q5Y7DQgKR0BrPrRA2C7DwpGk=
+github.com/stubbedev/fsd v0.0.0-20261222065444-c5217b0c5b33 h1:Cp3380joNV7F1hG1wengTyPc7n7Blp947iInAHJxPuk=
+github.com/stubbedev/fsd v0.0.0-20261222065444-c5217b0c5b33/go.mod h1:rb9nm2Y7EclVymrAfW2q5Y7DQgKR0BrPrRA2C7DwpGk=
 github.com/stubbedev/memory-go v0.6.0 h1:BsgEnXF1Ov5OZkKjJSKlB0BT3z9dFPVba9ltKPETDmg=
 github.com/stubbedev/memory-go v0.6.0/go.mod h1:OK9MYTrI/8E0yMkzNH2jDmd97lacvL4wXhHX3HH8+e4=
 github.com/ulikunitz/xz v0.5.17 h1:flR0y/x1hgM8EGV1AW3Xll6T413G0glV8UfBwR617V4=
