@@ -1,8 +1,11 @@
 package dm
 
 import (
+	"fmt"
 	"log"
+	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stubbedev/lys/lib/vtconsole"
@@ -11,28 +14,48 @@ import (
 const (
 	takeoverPoll = 20 * time.Millisecond
 	takeoverWait = 30 * time.Second
+
+	deferralPoll = 2 * time.Millisecond
+	deferralWait = time.Second
 )
 
 type framebufferConsole struct {
-	unbind func() ([]string, error)
-	bind   func([]string) error
+	// deferred reports whether the console waits for text to take over the VTs,
+	// and takeOver gives it some on the VT on screen.
+	deferred func() (bool, error)
+	takeOver func(vt int) error
+	unbind   func() ([]string, error)
+	bind     func([]string) error
 
 	mu      sync.Mutex
 	unbound []string
 	release uint64
 }
 
-func newFramebufferConsole(dir string) *framebufferConsole {
-	return &framebufferConsole{
-		unbind: func() ([]string, error) { return vtconsole.UnbindFramebuffer(dir) },
-		bind:   func(entries []string) error { return vtconsole.Bind(dir, entries) },
-	}
+func newFramebufferConsole(class vtconsole.Class) *framebufferConsole {
+	return &framebufferConsole{deferred: class.TakeoverDeferred, takeOver: takeOverOn, unbind: class.UnbindFramebuffer, bind: class.Bind}
 }
 
-func (f *framebufferConsole) handOff() uint64 {
+func takeOverOn(vt int) error {
+	tty, err := os.OpenFile(fmt.Sprintf("/dev/tty%d", vt), os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return fmt.Errorf("open VT %d: %w", vt, err)
+	}
+	defer func() { _ = tty.Close() }()
+	return vtconsole.TakeOver(vtconsole.Terminal{File: tty})
+}
+
+// handOff keeps the framebuffer console off the screen once the compositor on
+// vt, which still holds it, lets go. A console that has yet to take over the
+// VTs does so first: left waiting, it would with the first text on a VT, over
+// the greeter's last frame and with a mode set on every output.
+func (f *framebufferConsole) handOff(vt int, clock clock) uint64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.release++
+	if err := f.endDeferral(vt, clock); err != nil {
+		log.Printf("dm: have the framebuffer console take over the VTs while the greeter's compositor holds the screen: %v; text on VT %d may put the console on screen before the session's compositor takes it", err, vt)
+	}
 	unbound, err := f.unbind()
 	f.unbound = append(f.unbound, unbound...)
 	if err != nil {
@@ -43,6 +66,26 @@ func (f *framebufferConsole) handOff() uint64 {
 		log.Printf("dm: unbound the framebuffer console %v, so the greeter's last frame stays on screen until the session's compositor replaces it", unbound)
 	}
 	return f.release
+}
+
+func (f *framebufferConsole) endDeferral(vt int, clock clock) error {
+	if deferred, err := f.deferred(); err != nil || !deferred {
+		return err
+	}
+	if err := f.takeOver(vt); err != nil {
+		return err
+	}
+	deadline := clock.after(deferralWait)
+	for {
+		if deferred, err := f.deferred(); err != nil || !deferred {
+			return err
+		}
+		select {
+		case <-deadline:
+			return fmt.Errorf("it has not within %s", deferralWait)
+		case <-clock.after(deferralPoll):
+		}
+	}
 }
 
 func (f *framebufferConsole) restore(why string) {

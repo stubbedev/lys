@@ -10,31 +10,33 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/vtconsole"
 	"github.com/stubbedev/lys/splash/internal/theme"
 )
 
 type fakeTTY struct {
-	mode, kbMode int
-	termios      unix.Termios
-	closed       bool
-	locks        byte
-	failSet      map[string]error
-	calls        []string
-	out          bytes.Buffer
+	mode    vtconsole.Mode
+	kbMode  int
+	termios unix.Termios
+	closed  bool
+	locks   byte
+	failSet map[string]error
+	calls   []string
+	out     bytes.Buffer
 }
 
 func newFakeTTY() *fakeTTY {
-	t := &fakeTTY{mode: kdText, kbMode: 0x01, failSet: map[string]error{}}
+	t := &fakeTTY{mode: vtconsole.TextMode, kbMode: 0x01, failSet: map[string]error{}}
 	t.termios.Lflag = unix.ICANON | unix.ECHO | unix.ISIG
 	t.termios.Iflag = unix.IXON | unix.ICRNL
 	return t
 }
 
-func (f *fakeTTY) Name() string                { return "/dev/tty1" }
-func (f *fakeTTY) Read([]byte) (int, error)    { return 0, os.ErrClosed }
-func (f *fakeTTY) Write(b []byte) (int, error) { return f.out.Write(b) }
-func (f *fakeTTY) Mode() (int, error)          { return f.mode, nil }
-func (f *fakeTTY) KeyboardMode() (int, error)  { return f.kbMode, nil }
+func (f *fakeTTY) Name() string                  { return "/dev/tty1" }
+func (f *fakeTTY) Read([]byte) (int, error)      { return 0, os.ErrClosed }
+func (f *fakeTTY) Write(b []byte) (int, error)   { return f.out.Write(b) }
+func (f *fakeTTY) Mode() (vtconsole.Mode, error) { return f.mode, nil }
+func (f *fakeTTY) KeyboardMode() (int, error)    { return f.kbMode, nil }
 func (f *fakeTTY) LockFlags() (byte, error) {
 	f.calls = append(f.calls, "lockflags")
 	return f.locks, nil
@@ -59,7 +61,7 @@ func (f *fakeTTY) set(name string) error {
 	return f.failSet[name]
 }
 
-func (f *fakeTTY) SetMode(m int) error {
+func (f *fakeTTY) SetMode(m vtconsole.Mode) error {
 	if err := f.set("mode"); err != nil {
 		return err
 	}
@@ -94,13 +96,13 @@ func TestTakeOverAndRestore(t *testing.T) {
 	if f.kbMode != kUnicode || f.termios.Lflag&(unix.ICANON|unix.ECHO|unix.ISIG) != 0 || f.termios.Cc[unix.VMIN] != 1 {
 		t.Fatalf("after takeOver: kbmode %d, lflag %#x", f.kbMode, f.termios.Lflag)
 	}
-	if err := v.Graphics(); err != nil || f.mode != kdGraphics {
+	if err := v.Graphics(); err != nil || f.mode != vtconsole.GraphicsMode {
 		t.Fatalf("Graphics: mode %d, %v", f.mode, err)
 	}
 	if err := v.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if f.mode != kdText || f.kbMode != 0x01 || f.termios != before || !f.closed {
+	if f.mode != vtconsole.TextMode || f.kbMode != 0x01 || f.termios != before || !f.closed {
 		t.Errorf("after Restore: mode %d, kbmode %d, termios restored %v, closed %v", f.mode, f.kbMode, f.termios == before, f.closed)
 	}
 	calls := len(f.calls)
@@ -144,10 +146,10 @@ func TestLeaveKeepsGraphics(t *testing.T) {
 	if err := v.Leave(); err != nil {
 		t.Fatal(err)
 	}
-	if f.mode != kdGraphics || f.kbMode != 0x01 || !f.closed {
+	if f.mode != vtconsole.GraphicsMode || f.kbMode != 0x01 || !f.closed {
 		t.Errorf("after Leave: mode %d, kbmode %d, closed %v", f.mode, f.kbMode, f.closed)
 	}
-	if err := v.Restore(); err != nil || f.mode != kdGraphics {
+	if err := v.Restore(); err != nil || f.mode != vtconsole.GraphicsMode {
 		t.Errorf("Restore after Leave acted: mode %d, %v", f.mode, err)
 	}
 }

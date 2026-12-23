@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/vtconsole"
 )
 
 // Capture is the console's output redirected into a pseudo-terminal with
@@ -39,7 +41,7 @@ func CaptureConsole(p Paths) (*Capture, error) {
 
 func redirect(master *os.File, console string) (*Capture, error) {
 	var peer int
-	err := device{master}.control(func(fd int) error {
+	err := vtconsole.Terminal{File: master}.Control(func(fd int) error {
 		if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
 			return fmt.Errorf("unlock: %w", err)
 		}
@@ -98,7 +100,7 @@ func (c *Capture) giveBack(lines []string) error {
 	if err != nil {
 		return fmt.Errorf("console: open %s to undo the redirect: %w", c.console, err)
 	}
-	err = device{f}.control(func(fd int) error { return unix.IoctlSetInt(fd, unix.TIOCCONS, 0) })
+	err = vtconsole.Terminal{File: f}.Control(func(fd int) error { return unix.IoctlSetInt(fd, unix.TIOCCONS, 0) })
 	if err != nil {
 		err = fmt.Errorf("console: undo the redirect of %s: %w", c.console, err)
 	} else if len(lines) > 0 {

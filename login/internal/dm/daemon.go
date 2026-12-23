@@ -158,7 +158,7 @@ type console struct {
 func systemConsole() console {
 	return console{
 		activate: activateVT, showText: showVTText, say: sayOnVT, clearX: clearSharedX, clock: systemClock,
-		cards: newHeldCards(), fbcon: newFramebufferConsole(vtconsole.Dir), stop: stopWorker, freeVT: freeVT, release: disallocateVT,
+		cards: newHeldCards(), fbcon: newFramebufferConsole(vtconsole.System), stop: stopWorker, freeVT: freeVT, release: disallocateVT,
 		lock: lockLogindSession, switchTo: activateLogindSession,
 		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
 	}

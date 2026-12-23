@@ -39,6 +39,7 @@ in {
     };
   };
   script = _: ''
+    import json
     import shlex
     import time
     ${handoverLog.python}
@@ -110,6 +111,21 @@ in {
     for want in ("greeter: the session dissolves in over the greeter's frame on 1 outputs", "dm: unbound the framebuffer console", "dm: the compositor of the greeter stopped"):
         if want not in log:
             raise Exception(f"the journal lacks {want!r}:\n" + log[-4000:])
+    # The first login of this boot had the console's takeover deferred. The
+    # kernel stamps its lines when it writes them, the journal the daemon's when
+    # it reads them, so a takeover before the daemon's line came before it.
+    boot = [json.loads(line) for line in machine.succeed("journalctl -b -o json --no-pager -t kernel -t lys-login").splitlines()]
+    def when(entry):
+        return int(entry.get("_SOURCE_MONOTONIC_TIMESTAMP", entry["__MONOTONIC_TIMESTAMP"]))
+    def times(text):
+        return [when(e) for e in boot if isinstance(e["MESSAGE"], str) and text in e["MESSAGE"]]
+    deferred, ready, stops = times("fbcon: Deferring console take-over"), times("greeter: ready"), times("logged in")
+    takeovers = times("fbcon: Taking over console")
+    if not deferred or not ready or not stops:
+        raise Exception(f"the boot has no deferred takeover ({deferred}), no greeter ({ready}) or no login ({stops})")
+    if len(takeovers) != 1 or not min(ready) < takeovers[0] < min(stops):
+        raise Exception(f"the framebuffer console took over at {takeovers} us, want once, after the first greeter was ready at {min(ready)} and before the login stopped it at {min(stops)}")
+
     since_login = f"journalctl --after-cursor={shlex.quote(login)} -o cat --no-pager"
     machine.wait_until_succeeds(f"{since_login} | grep -qF -e {shlex.quote(HANDOVER_FADES)} -e {shlex.quote(HANDOVER_CUTS)}", timeout=30)
     said = machine.succeed(since_login).splitlines()

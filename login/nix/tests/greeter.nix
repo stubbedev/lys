@@ -29,6 +29,12 @@
         ./late-udmabuf-grant.nix
       ]
       ++ map (s: s.module) scenarios;
+    # The test driver's kernel logs to tty0, where the first line has the
+    # framebuffer console take over. With nothing written there the takeover
+    # stays deferred up to the first login, as in a quiet boot: the handover
+    # scenario looks for when it came.
+    boot.consoleLogLevel = lib.mkForce 0;
+    virtualisation.qemu.consoles = ["ttyS0,115200n8"];
     programs.lys-wm.enable = true;
     services.lys-secrets.enable = true;
     programs.lys-login = {

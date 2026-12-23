@@ -112,6 +112,13 @@ the session's compositor replaces it. lys-wm takes that frame over without a
 modeset and fades from it to the desktop
 ([Inheriting a splash](/wm/architecture#drm-backend)).
 
+A kernel that boots quietly defers the framebuffer console until a VT has text
+to show (`fbcon: Deferring console take-over`), so at the first login there may
+be none to unbind, and it would take over in the gap. The daemon has it take
+over first, by showing a character on the greeter's VT for an instant: while
+the greeter's compositor is the DRM master, the console cannot set a mode and
+nothing of it reaches the screen.
+
 Before it makes way the greeter records the screen it leaves in
 `/run/lys-login/handover/greeter-frame.json`, through the same
 `desktop/splashframe` package the splash uses: its whole screen per output as a

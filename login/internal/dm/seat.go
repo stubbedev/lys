@@ -289,7 +289,7 @@ func (d *seat) startGreeter(vt int) {
 }
 
 func (d *seat) handOff(g *greeterRun) {
-	g.release = d.c.fbcon.handOff()
+	g.release = d.c.fbcon.handOff(g.vt, d.c.clock)
 }
 
 func (d *seat) recordLeft(g *greeterRun) {

@@ -10514,13 +10514,16 @@
     "external": [
       "errors",
       "fmt",
+      "golang.org/x/sys/unix",
+      "io",
       "io/fs",
       "os",
       "path/filepath",
+      "regexp",
+      "slices",
       "strings"
     ],
     "testExternal": [
-      "slices",
       "testing"
     ]
   },
@@ -11172,6 +11175,7 @@
       "lib/dbustest",
       "lib/fdtest",
       "lib/logind/logindtest",
+      "lib/logtest",
       "lib/polkit/polkittest",
       "lib/sockdir",
       "lib/testhome",
@@ -19942,6 +19946,7 @@
   },
   "splash/internal/console": {
     "imports": [
+      "lib/vtconsole",
       "splash/internal/theme"
     ],
     "external": [

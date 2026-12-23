@@ -106,6 +106,7 @@ func fakeConsole(dir string) console {
 			return nil
 		},
 		fbcon: &framebufferConsole{
+			deferred: func() (bool, error) { return false, nil },
 			unbind: func() ([]string, error) {
 				appendLine("console-modes", "unbind")
 				return []string{"vtcon1"}, nil

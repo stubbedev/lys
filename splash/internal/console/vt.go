@@ -14,19 +14,17 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/vtconsole"
 )
 
 const (
-	kdSetMode   = 0x4b3a
-	kdGetMode   = 0x4b3b
 	kdGetKBMode = 0x4b44
 	kdSetKBMode = 0x4b45
 	kdGKBLED    = 0x4b64
 
-	kdText     = 0x00
-	kdGraphics = 0x01
-	kUnicode   = 0x03
-	kCapsLock  = 0x04
+	kUnicode  = 0x03
+	kCapsLock = 0x04
 )
 
 // Paths are where the VTs are found.
@@ -47,8 +45,8 @@ type terminal interface {
 	Read(b []byte) (int, error)
 	Write(b []byte) (int, error)
 	Close() error
-	Mode() (int, error)
-	SetMode(mode int) error
+	Mode() (vtconsole.Mode, error)
+	SetMode(mode vtconsole.Mode) error
 	KeyboardMode() (int, error)
 	SetKeyboardMode(mode int) error
 	Termios() (unix.Termios, error)
@@ -58,23 +56,11 @@ type terminal interface {
 }
 
 type device struct {
-	*os.File
-}
-
-func (d device) control(f func(fd int) error) error {
-	raw, err := d.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var ferr error
-	if err := raw.Control(func(fd uintptr) { ferr = f(int(fd)) }); err != nil {
-		return err
-	}
-	return ferr
+	vtconsole.Terminal
 }
 
 func (d device) ioctlGet(req uint) (v int, err error) {
-	err = d.control(func(fd int) (err error) {
+	err = d.Control(func(fd int) (err error) {
 		v, err = unix.IoctlGetInt(fd, req)
 		return err
 	})
@@ -82,17 +68,15 @@ func (d device) ioctlGet(req uint) (v int, err error) {
 }
 
 func (d device) ioctlSet(req uint, value int) error {
-	return d.control(func(fd int) error { return unix.IoctlSetInt(fd, req, value) })
+	return d.Control(func(fd int) error { return unix.IoctlSetInt(fd, req, value) })
 }
 
-func (d device) Mode() (int, error)             { return d.ioctlGet(kdGetMode) }
-func (d device) SetMode(mode int) error         { return d.ioctlSet(kdSetMode, mode) }
 func (d device) KeyboardMode() (int, error)     { return d.ioctlGet(kdGetKBMode) }
 func (d device) SetKeyboardMode(mode int) error { return d.ioctlSet(kdSetKBMode, mode) }
 
 func (d device) LockFlags() (byte, error) {
 	var flags uint32
-	err := d.control(func(fd int) (err error) {
+	err := d.Control(func(fd int) (err error) {
 		flags, err = unix.IoctlGetUint32(fd, kdGKBLED)
 		return err
 	})
@@ -102,7 +86,7 @@ func (d device) LockFlags() (byte, error) {
 }
 
 func (d device) Termios() (t unix.Termios, err error) {
-	err = d.control(func(fd int) error {
+	err = d.Control(func(fd int) error {
 		got, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 		if err == nil {
 			t = *got
@@ -113,7 +97,7 @@ func (d device) Termios() (t unix.Termios, err error) {
 }
 
 func (d device) Winsize() (w unix.Winsize, err error) {
-	err = d.control(func(fd int) error {
+	err = d.Control(func(fd int) error {
 		got, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
 		if err == nil {
 			w = *got
@@ -124,7 +108,7 @@ func (d device) Winsize() (w unix.Winsize, err error) {
 }
 
 func (d device) SetTermios(t unix.Termios) error {
-	return d.control(func(fd int) error { return unix.IoctlSetTermios(fd, unix.TCSETS, &t) })
+	return d.Control(func(fd int) error { return unix.IoctlSetTermios(fd, unix.TCSETS, &t) })
 }
 
 // VT is the active virtual terminal, taken over: graphics mode keeps the
@@ -132,7 +116,7 @@ func (d device) SetTermios(t unix.Termios) error {
 // time without echo.
 type VT struct {
 	t        terminal
-	mode     int
+	mode     vtconsole.Mode
 	kbMode   int
 	termios  unix.Termios
 	raw      unix.Termios
@@ -159,7 +143,7 @@ func OpenActive(p Paths) (*VT, error) {
 		return nil, fmt.Errorf("console: open %s: %w", path, err)
 	}
 	f := os.NewFile(uintptr(fd), path)
-	v, err := takeOver(device{f})
+	v, err := takeOver(device{vtconsole.Terminal{File: f}})
 	if err != nil {
 		return nil, errors.Join(err, f.Close())
 	}
@@ -214,7 +198,7 @@ func (v *VT) Name() string {
 // Graphics switches the VT to graphics mode, so the kernel draws no text
 // over the splash.
 func (v *VT) Graphics() error {
-	if err := v.t.SetMode(kdGraphics); err != nil {
+	if err := v.t.SetMode(vtconsole.GraphicsMode); err != nil {
 		return v.fail("switch to graphics mode", err)
 	}
 	return nil
@@ -223,7 +207,7 @@ func (v *VT) Graphics() error {
 // Text switches the VT back to text mode, for boot messages or the text
 // splash, keeping the keyboard the splash's.
 func (v *VT) Text() error {
-	if err := v.t.SetMode(kdText); err != nil {
+	if err := v.t.SetMode(vtconsole.TextMode); err != nil {
 		return v.fail("switch to text mode", err)
 	}
 	return nil
