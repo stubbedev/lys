@@ -6760,7 +6760,10 @@
       "fmt",
       "golang.org/x/sys/unix",
       "iter",
-      "os"
+      "os",
+      "sync/atomic",
+      "syscall",
+      "time"
     ],
     "testImports": [
       "lib/testbuild",
@@ -6769,6 +6772,7 @@
     "testExternal": [
       "io/fs",
       "path/filepath",
+      "slices",
       "testing"
     ]
   },
@@ -10497,6 +10501,9 @@
     ]
   },
   "lib/uaccess": {
+    "imports": [
+      "lib/inotify"
+    ],
     "external": [
       "errors",
       "fmt",
@@ -14763,12 +14770,12 @@
     "testImports": [
       "desktop/identity",
       "lib/fdtest",
+      "lib/inotify",
       "lib/testhome"
     ],
     "testExternal": [
       "bytes",
       "encoding/json",
-      "errors",
       "golang.org/x/sys/unix",
       "path/filepath",
       "strings",
@@ -20438,6 +20445,7 @@
     "imports": [
       "lib/drm",
       "lib/fourcc",
+      "lib/inotify",
       "lib/intconv",
       "lib/third_party/gomath",
       "lib/udevmonitor"
@@ -20673,6 +20681,7 @@
       "io",
       "io/fs",
       "iter",
+      "log",
       "log/slog",
       "maps",
       "math",
@@ -20717,7 +20726,6 @@
       "golang.org/x/image/font/gofont/goregular",
       "image/color",
       "image/draw",
-      "log",
       "os/exec",
       "regexp",
       "runtime/debug",

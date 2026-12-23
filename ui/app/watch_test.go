@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -158,5 +159,146 @@ func TestWatchFDStopDropsAQueuedCallback(t *testing.T) {
 	a.pump(time.Now())
 	if calls.Load() != 0 {
 		t.Error("a callback queued before stop ran after it")
+	}
+}
+
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What changes until the loop runs is one call, and what changes after the
+// watch stopped is none.
+func TestWatchFilesCallsOncePerTurnOfTheLoop(t *testing.T) {
+	a := testApp(nil)
+	t.Cleanup(func() { a.queues.shutdown(); a.watchers.shutdown(); a.endLoop() })
+	dir := t.TempDir()
+	calls := 0
+	stop, err := a.WatchFiles([]string{dir}, func() { calls++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := func(what string) {
+		t.Helper()
+		waittest.Until(t, func() bool { return a.queues.pending() == 1 }, what)
+	}
+	touch(t, filepath.Join(dir, "a"))
+	queued("the first change")
+	for _, name := range []string{"b", "c", "d"} {
+		touch(t, filepath.Join(dir, name))
+	}
+	a.pump(time.Now())
+	if calls != 1 {
+		t.Errorf("%d calls for the changes of one turn, want 1", calls)
+	}
+	quiet(t, "changes that were drained queued another call", func() bool { return a.queues.pending() != 0 })
+	if err := os.Chmod(filepath.Join(dir, "a"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	queued("a change of the metadata")
+	stop()
+	stop()
+	a.pump(time.Now())
+	if calls != 1 {
+		t.Error("a call queued before the stop ran after it")
+	}
+}
+
+func openFiles(t *testing.T) map[string]int {
+	t.Helper()
+	const own = "/proc/self/fd"
+	fds, err := os.ReadDir(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := map[string]int{}
+	for _, fd := range fds {
+		if to, err := os.Readlink(filepath.Join(own, fd.Name())); err == nil {
+			open[to]++
+		}
+	}
+	return open
+}
+
+func TestAFileWatchHoldsOneDescriptorUntilItEnds(t *testing.T) {
+	const events, wakes = "anon_inode:inotify", "anon_inode:[eventfd]"
+	dir := t.TempDir()
+	for name, end := range map[string]func(a *Application, stop func()){
+		"stopped":        func(_ *Application, stop func()) { stop() },
+		"the loop ended": func(a *Application, _ func()) { a.queues.shutdown(); a.watchers.shutdown(); a.endLoop() },
+	} {
+		a := loopApp(t)
+		before := openFiles(t)
+		stop, err := a.WatchTrees([]string{dir}, func() {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if now := openFiles(t); now[events] != before[events]+1 || now[wakes] != before[wakes] {
+			t.Errorf("a watch opened %d inotify descriptors and %d eventfds, want one and none", now[events]-before[events], now[wakes]-before[wakes])
+		}
+		end(a, stop)
+		waittest.Until(t, func() bool { return openFiles(t)[events] == before[events] }, name+": the descriptor to close")
+	}
+}
+
+func TestWatchFilesAfterTheLoopIsRefused(t *testing.T) {
+	a := loopApp(t)
+	a.queues.shutdown()
+	a.watchers.shutdown()
+	a.endLoop()
+	if _, err := a.WatchFiles([]string{t.TempDir()}, func() {}); !errors.Is(err, ErrLoopEnded) {
+		t.Errorf("a watch after the loop = %v, want ErrLoopEnded", err)
+	}
+}
+
+func TestAWatchReachesAsDeepAsItWasAsked(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "a", "b"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(dir, "a", "file"))
+	for depth, want := range map[watchDepth]int{watchEntries: 1, watchTree: 3} {
+		w, err := newFileWatch([]string{dir, filepath.Join(dir, "missing")}, depth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(w.dirs) != want {
+			t.Errorf("depth %d watches %d paths, want %d", depth, len(w.dirs), want)
+		}
+		if err := w.events.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Events the kernel dropped may have been anything: a change, and a
+// directory made meanwhile.
+func TestLostEventsAreAChangeAndWatchTheTreeAgain(t *testing.T) {
+	dir := t.TempDir()
+	w, err := newFileWatch([]string{dir}, watchTree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.events.Close() })
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.events.Drain(func(inotify.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(sub, "unseen"))
+	if w.drain() {
+		t.Fatal("a directory whose creation was dropped is watched")
+	}
+	w.event(inotify.Event{Watch: inotify.NoDescriptor, Mask: unix.IN_Q_OVERFLOW})
+	if !w.changed {
+		t.Error("lost events are no change")
+	}
+	touch(t, filepath.Join(sub, "seen"))
+	if !w.drain() {
+		t.Error("the tree was not watched again after events were lost")
 	}
 }

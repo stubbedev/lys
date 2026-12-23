@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // A card another process is master of is tried again for this long. No event
@@ -301,29 +303,28 @@ func (d *Display) prepareNode(name string) (node, error) {
 // closeWatch reports someone closing a file opened for writing, which is how a
 // master that exits lets go of a card.
 type closeWatch struct {
-	f     *os.File
+	watch *inotify.Watch
 	fired chan struct{}
 	ended chan struct{}
 }
 
 func newCloseWatch(path string) (*closeWatch, error) {
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	watch, err := inotify.New()
 	if err != nil {
-		return nil, fmt.Errorf("kms: inotify for %s: %w", path, err)
+		return nil, fmt.Errorf("kms: follow the closes of %s: %w", path, err)
 	}
-	if _, err := unix.InotifyAddWatch(fd, path, unix.IN_CLOSE_WRITE); err != nil {
-		return nil, errors.Join(fmt.Errorf("kms: watch %s: %w", path, err), unix.Close(fd))
+	if _, err := watch.Add(path, unix.IN_CLOSE_WRITE); err != nil {
+		return nil, errors.Join(fmt.Errorf("kms: follow the closes of a card: %w", err), watch.Close())
 	}
-	c := &closeWatch{f: os.NewFile(uintptr(fd), path), fired: make(chan struct{}, 1), ended: make(chan struct{})}
+	c := &closeWatch{watch: watch, fired: make(chan struct{}, 1), ended: make(chan struct{})}
 	go c.read()
 	return c, nil
 }
 
 func (c *closeWatch) read() {
 	defer close(c.ended)
-	buf := make([]byte, 4096)
 	for {
-		if _, err := c.f.Read(buf); err != nil {
+		if _, err := c.watch.Read(); err != nil {
 			return
 		}
 		select {
@@ -345,6 +346,6 @@ func (c *closeWatch) stop() {
 	if c == nil {
 		return
 	}
-	_ = c.f.Close()
+	_ = c.watch.Close()
 	<-c.ended
 }

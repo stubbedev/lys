@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/appcli"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/inotify"
 )
 
 func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status) {
@@ -115,11 +115,11 @@ func TestAnUnknownSettingIsAUsageErrorNamingIt(t *testing.T) {
 func TestListPagesOpensNoConfigFile(t *testing.T) {
 	noSession(t)
 	home := os.Getenv("XDG_CONFIG_HOME")
-	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	watch, err := inotify.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = unix.Close(fd) })
+	t.Cleanup(func() { _ = watch.Close() })
 	for _, dir := range []string{home, filepath.Join(home, "lys-shell"), filepath.Join(home, "lys-wm")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -127,16 +127,16 @@ func TestListPagesOpensNoConfigFile(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("{}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := unix.InotifyAddWatch(fd, dir, unix.IN_OPEN|unix.IN_ACCESS); err != nil {
+		if _, err := watch.Add(dir, unix.IN_OPEN|unix.IN_ACCESS); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, stderr, code := runCaptured(t, "--list-pages"); code != appcli.OK {
 		t.Fatalf("code %d stderr %q", code, stderr)
 	}
-	buf := make([]byte, 4096)
-	n, err := unix.Read(fd, buf)
-	if !errors.Is(err, unix.EAGAIN) {
-		t.Fatalf("listing the pages opened or read %d bytes of inotify events under the config: %v", n, err)
+	if err := watch.Drain(func(e inotify.Event) {
+		t.Errorf("listing the pages opened or read %q under the config", e.Name)
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

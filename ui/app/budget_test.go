@@ -15,7 +15,6 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
@@ -106,13 +105,11 @@ func TestAllocBudgetFileWatchDrain(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	w, err := newFileWatch([]string{path}, watchEntries)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = unix.Close(fd) })
-	w := &fileWatch{fd: fd, dirs: map[inotify.Descriptor]string{}, buf: make([]byte, inotify.BufferSize)}
-	w.add(path)
+	t.Cleanup(func() { _ = w.events.Close() })
 	out, err := unix.Open(path, unix.O_WRONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)

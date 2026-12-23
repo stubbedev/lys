@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // Roots are where udev's tag database, its device database, sysfs and
@@ -108,32 +110,29 @@ func Await(nodes []string, limit time.Duration) error {
 	if len(nodes) == 0 {
 		return nil
 	}
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	watch, err := inotify.New()
 	if err != nil {
 		return fmt.Errorf("uaccess: watch the seat's devices: %w", err)
 	}
-	f := os.NewFile(uintptr(fd), "inotify")
-	defer func() { _ = f.Close() }()
+	defer func() { _ = watch.Close() }()
 	dirs := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		dirs = append(dirs, filepath.Dir(n))
 	}
 	slices.Sort(dirs)
 	for _, dir := range slices.Compact(dirs) {
-		if _, err := unix.InotifyAddWatch(fd, dir, unix.IN_ATTRIB|unix.IN_CREATE); err != nil && !errors.Is(err, unix.ENOENT) {
-			return fmt.Errorf("uaccess: watch %s for its devices' permissions: %w", dir, err)
+		if _, err := watch.Add(dir, unix.IN_ATTRIB|unix.IN_CREATE); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("uaccess: watch the permissions of the devices in %s: %w", dir, err)
 		}
 	}
-	deadline := time.Now().Add(limit)
-	buf := make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))
+	if err := watch.SetReadDeadline(time.Now().Add(limit)); err != nil {
+		return fmt.Errorf("uaccess: wait for the seat's devices: %w", err)
+	}
 	for {
 		if len(Closed(nodes)) == 0 {
 			return nil
 		}
-		if err := f.SetReadDeadline(deadline); err != nil {
-			return fmt.Errorf("uaccess: wait for the seat's devices: %w", err)
-		}
-		if _, err := f.Read(buf); err != nil {
+		if _, err := watch.Read(); err != nil {
 			if errors.Is(err, os.ErrDeadlineExceeded) {
 				return fmt.Errorf("uaccess: %s not granted to this session in %v: %w", strings.Join(Closed(nodes), ", "), limit, ErrNotGranted)
 			}

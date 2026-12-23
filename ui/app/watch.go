@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
+	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"golang.org/x/sys/unix"
@@ -13,12 +16,13 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// File descriptors and paths watched on the application loop: a
-// goroutine waits in poll(2) on the fd and an eventfd, hands the
-// readiness to the loop through Invoke, and polls again only after the
-// loop ran the callback, so a level-triggered fd the callback drains
-// never spins. Stopping (or the loop ending) wakes the poller through
-// the eventfd, without a timeout.
+// File descriptors and paths watched on the application loop: a goroutine
+// waits, hands what it waited for to the loop through Invoke, and waits
+// again only after the loop ran the callback. For an fd it waits in poll(2)
+// on the fd and an eventfd, so a level-triggered fd the callback drains
+// never spins, and stopping (or the loop ending) wakes it through the
+// eventfd, without a timeout. For paths it is parked on the runtime's
+// poller, at the cost of neither a thread nor an eventfd.
 
 // ErrLoopEnded refuses a watcher once the application loop is gone.
 var ErrLoopEnded = errors.New("app: the application loop has ended")
@@ -133,43 +137,84 @@ const (
 )
 
 func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop func(), err error) {
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	w, err := newFileWatch(paths, depth)
 	if err != nil {
-		return nil, fmt.Errorf("app: inotify: %w", err)
+		return nil, err
 	}
-	w := &fileWatch{fd: fd, depth: depth, dirs: map[inotify.Descriptor]string{}, buf: make([]byte, inotify.BufferSize)}
-	for _, p := range paths {
-		w.add(p)
+	halt := func() {
+		if err := w.events.Close(); err != nil {
+			log.Printf("app: stop watching files: %v", err)
+		}
 	}
-	stopFD, err := a.WatchFD(fd, unix.POLLIN, func(int16) {
+	id, ok := a.watchers.add(halt)
+	if !ok {
+		halt()
+		return nil, ErrLoopEnded
+	}
+	go func() {
+		defer a.watchers.remove(id)
+		if err := a.follow(w, fn); !errors.Is(err, os.ErrClosed) {
+			log.Printf("app: file changes are no longer followed: %v", err)
+		}
+	}()
+	return halt, nil
+}
+
+// follow drains w on the loop each time it has events, and calls fn there
+// when any was a change, until w is closed. It waits for the next events
+// only after the loop ran, so what happens until then is one call.
+func (a *Application) follow(w *fileWatch, fn func()) error {
+	ran := make(chan struct{}, 1)
+	pass := func() {
 		if w.drain() {
 			fn()
 		}
-	})
-	if err != nil {
-		_ = unix.Close(fd)
-		return nil, err
+		ran <- struct{}{}
 	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			stopFD()
-			_ = unix.Close(fd)
-		})
-	}, nil
+	for {
+		if err := w.events.Wait(); err != nil {
+			return err
+		}
+		a.Invoke(pass)
+		select {
+		case <-ran:
+		case <-a.loopEnded():
+			return os.ErrClosed
+		}
+	}
 }
 
 // fileChanges is what counts as a change.
 const fileChanges uint32 = unix.IN_CREATE | unix.IN_MODIFY | unix.IN_DELETE | unix.IN_CLOSE_WRITE |
 	unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_ATTRIB | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
 
-// fileWatch is one inotify instance's watches (loop-owned after start).
+// fileWatch is the watches of some paths (loop-owned after start).
 type fileWatch struct {
-	fd    int
-	depth watchDepth
-	dirs  map[inotify.Descriptor]string
-	// buf is the inotify read buffer, allocated once per watch.
-	buf []byte
+	events *inotify.Watch
+	paths  []string
+	depth  watchDepth
+	dirs   map[inotify.Descriptor]string
+	// changed is whether the drain under way met a change, and take what it
+	// hands each event to, made once so that a drain allocates nothing.
+	changed bool
+	take    func(inotify.Event)
+}
+
+func newFileWatch(paths []string, depth watchDepth) (*fileWatch, error) {
+	events, err := inotify.New()
+	if err != nil {
+		return nil, fmt.Errorf("app: watch files: %w", err)
+	}
+	w := &fileWatch{events: events, paths: slices.Clone(paths), depth: depth, dirs: map[inotify.Descriptor]string{}}
+	w.take = w.event
+	w.addAll()
+	return w, nil
+}
+
+func (w *fileWatch) addAll() {
+	for _, p := range w.paths {
+		w.add(p)
+	}
 }
 
 // add watches path, and its tree when the watch reaches that deep.
@@ -190,33 +235,39 @@ func (w *fileWatch) add(path string) {
 }
 
 func (w *fileWatch) watch(path string) {
-	if wd, err := unix.InotifyAddWatch(w.fd, path, fileChanges); err == nil {
-		w.dirs[inotify.Descriptor(intconv.Must[int32](wd))] = path
+	if wd, err := w.events.Set(path, fileChanges); err == nil {
+		w.dirs[wd] = path
 	}
 }
 
-// drain reads every queued event and reports whether any was a
-// change, watching directories created inside a watched tree.
+// drain takes every queued event and reports whether any was a change. A
+// watch that was closed since has none.
 func (w *fileWatch) drain() bool {
-	changed := false
-	for {
-		n, err := unix.Read(w.fd, w.buf)
-		if n <= 0 || err != nil {
-			return changed
-		}
-		for e := range inotify.Parse(w.buf[:n]) {
-			if e.Mask&unix.IN_IGNORED != 0 {
-				delete(w.dirs, e.Watch)
-				continue
-			}
-			if e.Mask&fileChanges == 0 {
-				continue
-			}
-			changed = true
-			if w.depth == watchTree && e.Mask&unix.IN_ISDIR != 0 && e.Mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
-				if dir, ok := w.dirs[e.Watch]; ok {
-					w.add(filepath.Join(dir, string(e.Name)))
-				}
+	w.changed = false
+	err := w.events.Drain(w.take)
+	if errors.Is(err, os.ErrClosed) {
+		return false
+	}
+	if err != nil {
+		log.Printf("app: read file changes: %v", err)
+	}
+	return w.changed
+}
+
+// event notes a change, watching a directory made inside a watched tree,
+// and every directory again when events were lost.
+func (w *fileWatch) event(e inotify.Event) {
+	switch {
+	case e.Lost():
+		w.changed = true
+		w.addAll()
+	case e.Mask&unix.IN_IGNORED != 0:
+		delete(w.dirs, e.Watch)
+	case e.Mask&fileChanges != 0:
+		w.changed = true
+		if w.depth == watchTree && e.Mask&unix.IN_ISDIR != 0 && e.Mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
+			if dir, ok := w.dirs[e.Watch]; ok {
+				w.add(filepath.Join(dir, string(e.Name)))
 			}
 		}
 	}
