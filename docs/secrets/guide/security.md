@@ -52,6 +52,9 @@ the file still opens with the old password.
   excluded from core dumps, zeroed on lock, and `mlock`ed where `RLIMIT_MEMLOCK`
   allows. If it does not, this is logged once with the limit; raise
   `LimitMEMLOCK=` or use encrypted or no swap. Each key takes one page.
+- The 64 MiB an Argon2id derivation works in is mapped for that derivation alone,
+  excluded from core dumps but not `mlock`ed, and zeroed and unmapped as soon as the
+  key is out.
 - Each secret stays encrypted under that key in memory, bound to its item, and is
   decrypted only for the request reading it; the buffer is then cleared.
 - The process sets itself non-dumpable at start and refuses to run otherwise. This

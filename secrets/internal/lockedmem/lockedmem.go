@@ -1,7 +1,7 @@
 // Package lockedmem holds secrets outside the Go heap: each Buf is an
 // anonymous mapping of its own, so the collector never copies it, locked
-// against swap where RLIMIT_MEMLOCK allows, excluded from core dumps, and
-// zeroed before it is unmapped.
+// against swap where RLIMIT_MEMLOCK allows unless it is asked for unlocked,
+// excluded from core dumps, and zeroed before it is unmapped.
 package lockedmem
 
 import (
@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Buf is n bytes of locked memory. The zero Buf, and a destroyed one, hold
+// Buf is n bytes of mapped memory. The zero Buf, and a destroyed one, hold
 // nothing.
 type Buf struct {
 	page []byte
@@ -61,6 +61,17 @@ func (m *Memory) pin(page []byte) {
 
 // New maps n zeroed bytes of locked memory.
 func (m *Memory) New(n int) (*Buf, error) {
+	b, err := NewUnlocked(n)
+	if err != nil {
+		return nil, err
+	}
+	m.pin(b.page)
+	return b, nil
+}
+
+// NewUnlocked maps n zeroed bytes as New does but leaves them open to swap:
+// working memory far beyond what RLIMIT_MEMLOCK allows.
+func NewUnlocked(n int) (*Buf, error) {
 	if n <= 0 {
 		return nil, fmt.Errorf("lockedmem: a buffer of %d bytes", n)
 	}
@@ -69,7 +80,6 @@ func (m *Memory) New(n int) (*Buf, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lockedmem: map %d bytes: %w", size, err)
 	}
-	m.pin(page)
 	_ = unix.Madvise(page, unix.MADV_DONTDUMP)
 	return &Buf{page: page, n: n}, nil
 }

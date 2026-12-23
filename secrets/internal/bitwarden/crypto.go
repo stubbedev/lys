@@ -24,9 +24,8 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/crypto/argon2"
-
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/secrets/internal/argon2id"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -124,7 +123,10 @@ func deriveMasterKey(password, email string, kdf Kdf) (*masterKey, error) {
 			return nil, fmt.Errorf("bitwarden: Argon2id memory of %dMiB exceeds %dMiB", kdf.Memory, math.MaxUint32/1024)
 		}
 		sum := sha256.Sum256(salt)
-		b := argon2.IDKey([]byte(password), sum[:], iterations, memoryMiB*1024, parallelism, masterKeyLen)
+		b, err := argon2id.Key([]byte(password), sum[:], argon2id.Cost{Time: iterations, MemKiB: memoryMiB * 1024, Threads: parallelism}, masterKeyLen)
+		if err != nil {
+			return nil, fmt.Errorf("bitwarden: %w", err)
+		}
 		return &masterKey{b: b}, nil
 	}
 }

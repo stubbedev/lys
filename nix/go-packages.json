@@ -7112,6 +7112,22 @@
       "io"
     ]
   },
+  "lib/third_party/argon2": {
+    "external": [
+      "encoding/binary",
+      "golang.org/x/crypto/blake2b",
+      "golang.org/x/sys/cpu",
+      "hash",
+      "sync"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/hex",
+      "fmt",
+      "golang.org/x/crypto/argon2",
+      "testing"
+    ]
+  },
   "lib/third_party/dav1d": {
     "imports": [
       "lib/third_party/dav1d/internal/decode",
@@ -12154,12 +12170,34 @@
       "testing"
     ]
   },
+  "secrets/internal/argon2id": {
+    "imports": [
+      "lib/third_party/argon2",
+      "secrets/internal/lockedmem"
+    ],
+    "external": [
+      "fmt",
+      "unsafe"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
+      "golang.org/x/crypto/argon2",
+      "golang.org/x/sys/unix",
+      "strings",
+      "testing"
+    ]
+  },
   "secrets/internal/attempt": {},
   "secrets/internal/bitwarden": {
     "imports": [
       "lib/atomicfile",
       "lib/intconv",
       "lib/vaultserver",
+      "secrets/internal/argon2id",
       "secrets/vault"
     ],
     "external": [
@@ -12182,7 +12220,6 @@
       "encoding/json",
       "errors",
       "fmt",
-      "golang.org/x/crypto/argon2",
       "hash",
       "io",
       "io/fs",
@@ -12224,6 +12261,7 @@
   },
   "secrets/internal/keyring": {
     "imports": [
+      "secrets/internal/argon2id",
       "secrets/internal/lockedmem"
     ],
     "external": [
@@ -12235,7 +12273,6 @@
       "encoding/json",
       "errors",
       "fmt",
-      "golang.org/x/crypto/argon2",
       "golang.org/x/crypto/chacha20poly1305",
       "maps",
       "slices",

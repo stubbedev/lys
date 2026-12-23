@@ -69,6 +69,7 @@
     "github.com/stubbedev/lys/lib/third_party/amrnb": {"spdx": "Apache-2.0", "texts": ["lib/third_party/amrnb/LICENSE", "lib/third_party/amrnb/NOTICE"], "copyright": "2026 The goamr-nb authors"},
     "github.com/stubbedev/lys/lib/third_party/mpeg4": {"spdx": "MIT", "texts": ["lib/third_party/mpeg4/LICENSE"], "copyright": "2026 gen2brain and Karpelès Lab Inc."},
 
+    "github.com/stubbedev/lys/lib/third_party/argon2": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/argon2/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/dav1d": {"spdx": "BSD-2-Clause", "texts": ["lib/third_party/dav1d/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/folio": {"spdx": "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Unicode-3.0", "texts": ["lib/third_party/folio/LICENSE", "lib/third_party/folio/NOTICE"]},
     "github.com/stubbedev/lys/lib/third_party/folio/font": {"spdx": "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Unicode-3.0 AND OFL-1.1", "texts": ["lib/third_party/folio/LICENSE", "lib/third_party/folio/NOTICE", "lib/third_party/folio/font/fallback/OFL.txt"]},

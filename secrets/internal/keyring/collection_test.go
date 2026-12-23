@@ -620,3 +620,22 @@ func TestOwnersAreKeptInTheEncryptedBody(t *testing.T) {
 		t.Errorf("owners after a round trip = %v, want %v", it.Owners, want)
 	}
 }
+
+func TestAKeyThatCannotBeStretchedIsNotAWrongPassword(t *testing.T) {
+	stretchErr := errors.New("no memory for the matrix")
+	keys := Keys{Stretch: func(_, _ []byte, _ KDF) ([]byte, error) { return nil, stretchErr }, Memory: testKeys.Memory}
+	if _, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Keys: keys}, t0); !errors.Is(err, stretchErr) {
+		t.Errorf("a new collection: %v, want the stretch's error", err)
+	}
+	c, err := New("Login", []byte("pw"), Derivation{KDF: testKDF, Keys: testKeys}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := c.Verifier()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Verify([]byte("pw"), keys); !errors.Is(err, stretchErr) || errors.Is(err, ErrWrongPassword) {
+		t.Errorf("verifying: %v, want the stretch's error", err)
+	}
+}

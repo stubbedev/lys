@@ -5,6 +5,7 @@
 
 | Copy | Upstream | Used by |
 | --- | --- | --- |
+| [argon2](/lib/third-party/argon2) | golang.org/x/crypto/argon2 | `secrets`, for deriving keys from passwords |
 | [godbus](/lib/third-party/godbus) | github.com/godbus/dbus/v5 | `dbusx`, `portaldialogs`, `dbustest` |
 | [gomath](/lib/third-party/gomath) | Go's `math` | Every lys component, for results that are the same on every architecture |
 | [libraw](/lib/third-party/libraw) | LibRaw's camera data: its colour table and its per-model raw crops (data only, CDDL-1.0) | `desktop/imagedecode/confined`, for camera raw files' colours and crops |

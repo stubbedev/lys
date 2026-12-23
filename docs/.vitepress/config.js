@@ -246,6 +246,7 @@ const sections = [
         collapsed: true,
         items: [
           { text: 'Patch policy', link: '/third-party/' },
+          { text: 'argon2', link: '/third-party/argon2' },
           { text: 'godbus', link: '/third-party/godbus' },
           { text: 'gomath', link: '/third-party/gomath' },
           { text: 'libraw', link: '/third-party/libraw' },

@@ -103,3 +103,20 @@ func TestDestroyZeroesBeforeUnmapping(t *testing.T) {
 		t.Errorf("the page held %q as it was unmapped", bytes.TrimRight(seen, "\x00"))
 	}
 }
+
+func TestAnUnlockedBufIsZeroedAndReleasedLikeALockedOne(t *testing.T) {
+	b, err := NewUnlocked(3 * 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Bytes(); len(got) != 3*4096 || bytes.ContainsFunc(got, func(r rune) bool { return r != 0 }) {
+		t.Fatalf("%d bytes, want %d zeroed", len(got), 3*4096)
+	}
+	b.Destroy()
+	if !b.Destroyed() || b.Bytes() != nil {
+		t.Error("a destroyed buffer still holds memory")
+	}
+	if _, err := NewUnlocked(0); err == nil {
+		t.Error("a zero-length buffer was mapped")
+	}
+}

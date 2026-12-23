@@ -64,7 +64,7 @@ type stallFixture struct {
 func newStallFixture(t *testing.T) *stallFixture {
 	t.Helper()
 	f := &stallFixture{fixture: &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}, kdf: newGate()}
-	stretch := func(password, salt []byte, kdf keyring.KDF) []byte {
+	stretch := func(password, salt []byte, kdf keyring.KDF) ([]byte, error) {
 		f.stretches.Add(1)
 		if f.svc != nil && !f.svc.mu.TryLock() {
 			f.underLock.Add(1)

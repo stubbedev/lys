@@ -6,25 +6,21 @@ import (
 	"errors"
 	"fmt"
 
-	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
 
+	"github.com/stubbedev/lys/secrets/internal/argon2id"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
 
 const keyLen = chacha20poly1305.KeySize
 
 // KDF is the Argon2id cost a collection's key is derived with.
-type KDF struct {
-	Time    uint32
-	MemKiB  uint32
-	Threads uint8
-}
+type KDF = argon2id.Cost
 
 // Stretch turns a password into key material. It is slow on purpose, so it runs
 // outside whatever lock a caller of this package holds; Argon2id is what every
 // real key uses.
-type Stretch func(password, salt []byte, kdf KDF) []byte
+type Stretch func(password, salt []byte, kdf KDF) ([]byte, error)
 
 // Keys derive keys from passwords: Stretch runs a KDF, and Memory holds
 // the result locked off the Go heap.
@@ -41,8 +37,8 @@ type Derivation struct {
 }
 
 // Argon2id is the Stretch of every real key.
-func Argon2id(password, salt []byte, kdf KDF) []byte {
-	return argon2.IDKey(password, salt, kdf.Time, kdf.MemKiB, kdf.Threads, keyLen)
+func Argon2id(password, salt []byte, kdf KDF) ([]byte, error) {
+	return argon2id.Key(password, salt, kdf, keyLen)
 }
 
 // DefaultKDF is RFC 9106's second recommended option: 3 passes over
@@ -55,7 +51,10 @@ type key struct{ mem *lockedmem.Buf }
 // derive stretches password with salt under kdf. Stretching hands back a
 // heap slice; it is copied into the key's locked memory and zeroed.
 func (ks Keys) derive(password, salt []byte, kdf KDF) (*key, error) {
-	derived := ks.Stretch(password, salt, kdf)
+	derived, err := ks.Stretch(password, salt, kdf)
+	if err != nil {
+		return nil, fmt.Errorf("keyring: %w", err)
+	}
 	defer clear(derived)
 	mem, err := ks.Memory.Copy(derived)
 	if err != nil {
