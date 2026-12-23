@@ -64,7 +64,7 @@ func (f *fakeMixer) PlaybackStreams() []pulse.AudioStream {
 }
 
 func (f *fakeMixer) SetDefault(_ context.Context, key pulse.DeviceKey) error {
-	return f.do("default " + key.Type.String())
+	return f.do("default " + string(key.Type))
 }
 
 func (f *fakeMixer) SetVolume(_ context.Context, percent float64) error {

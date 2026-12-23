@@ -540,7 +540,7 @@ func (lookBox) MoveTo(context.Context, []int64, mailapi.Role) ([]mailapi.Moved, 
 
 func (lookBox) Restore(context.Context, []mailapi.Moved) error { return nil }
 
-func (lookBox) Compose(context.Context, []string, []string, string) error { return nil }
+func (lookBox) Compose(context.Context, mail.NewMessage, string) error { return nil }
 
 func (lookBox) ByMessageID(_ context.Context, messageID string) (int64, error) {
 	return 0, fmt.Errorf("<%s>: %w", messageID, mail.ErrMessageGone)

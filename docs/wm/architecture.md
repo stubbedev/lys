@@ -900,9 +900,10 @@ One JSON request line, one JSON response line carrying the protocol version; a
 
 - One goroutine per connection posts to the loop and waits.
 - Events are not raised where state changes. Before the loop waits
-  (`BeforeWait`), the server snapshots outputs, workspaces, windows, submap and
-  layout and diffs against the previous snapshot. Only dispatches are reported
-  where they happen. No watcher, no snapshot.
+  (`BeforeWait`), the server reads the state that events compare (`WatchState`:
+  outputs, windows, layers, submap, layout and more) into a kept buffer and
+  diffs it against the one before. Only dispatches are reported where they
+  happen. No watcher, no reading.
 - A watcher `watchBacklog` (256) events behind is disconnected.
 
 [IPC](./ipc) has the protocol.

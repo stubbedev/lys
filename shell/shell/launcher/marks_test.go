@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
+	"github.com/stubbedev/lys/shell/service/mail"
 )
 
 // markStore is a lys-mail holding no messages.
@@ -37,10 +38,10 @@ type markClient struct {
 	composed [][]string
 }
 
-func (c *markClient) Compose(_ context.Context, _, paths []string, _ string) error {
+func (c *markClient) Compose(_ context.Context, m mail.NewMessage, _ string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.composed = append(c.composed, paths)
+	c.composed = append(c.composed, m.Paths)
 	return nil
 }
 
