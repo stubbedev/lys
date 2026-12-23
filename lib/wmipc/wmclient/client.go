@@ -1,6 +1,7 @@
 // Package wmclient is the client of lys-wm's IPC socket: a method per
-// request, each on a connection of its own, the watch stream and the
-// capture stream (docs/wm/ipc.md). A refusal is a *wmipc.Error in the
+// request, each on a connection of its own, the watch stream, which the
+// followers of one client share, and the capture stream
+// (docs/wm/ipc.md). A refusal is a *wmipc.Error in the
 // returned error, and a lys-wm of another protocol version a
 // *VersionError.
 package wmclient
@@ -69,16 +70,18 @@ func Find(getenv func(string) string) (string, error) {
 	return sockets[0], nil
 }
 
-// Client asks the lys-wm behind one socket. It holds no connection and
-// is safe for concurrent use.
+// Client asks the lys-wm behind one socket. It holds no connection but
+// the watch stream its followers share, and is safe for concurrent use.
 type Client struct {
-	addr net.UnixAddr
-	idle time.Duration
+	addr   net.UnixAddr
+	idle   time.Duration
+	reopen []time.Duration
+	shared shared
 }
 
 // New is the client of the lys-wm that listens at path.
 func New(path string) *Client {
-	return &Client{addr: net.UnixAddr{Name: path, Net: "unix"}, idle: ioTimeout}
+	return &Client{addr: net.UnixAddr{Name: path, Net: "unix"}, idle: ioTimeout, reopen: reopenDelays}
 }
 
 // Session is the client of the lys-wm this process runs under, the one

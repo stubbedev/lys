@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
+	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/power/nap"
 	"github.com/stubbedev/lys/shell/service/appnap"
@@ -26,6 +27,9 @@ const (
 	procDir = "/proc"
 	sysDir  = "/sys"
 )
+
+// napChanges are the events that change what a plan reads of a window.
+var napChanges = []wmipc.EventKind{wmipc.EventAppID, wmipc.EventAsleep, wmipc.EventFocus}
 
 type appNapDeps struct {
 	session, system *dbus.Conn
@@ -60,7 +64,7 @@ func startAppNap(d appNapDeps) func() {
 }
 
 func runAppNap(ctx context.Context, d appNapDeps) error {
-	windows, err := lyswm.WatchWindows(ctx, d.wm)
+	windows, err := lyswm.WatchWindows(ctx, d.wm, napChanges...)
 	if err != nil {
 		return fmt.Errorf("follow lys-wm's windows: %w", err)
 	}

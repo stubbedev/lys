@@ -49,6 +49,7 @@ type WM struct {
 	dispatched chan string
 	layouts    chan wmipc.WorkspaceLayout
 	watching   chan struct{}
+	hangups    chan struct{}
 	Events     chan string
 	capture    *captureFake
 }
@@ -71,6 +72,7 @@ func Start(t *testing.T) *WM {
 		dispatched: make(chan string, 16),
 		layouts:    make(chan wmipc.WorkspaceLayout, 16),
 		watching:   make(chan struct{}, 16),
+		hangups:    make(chan struct{}),
 		Events:     make(chan string, 16),
 	}
 	for kind, result := range map[wmipc.Kind]string{
@@ -246,9 +248,22 @@ func (w *WM) serve(conn net.Conn, done <-chan struct{}) {
 			if _, err := conn.Write([]byte(e + "\n")); err != nil {
 				return
 			}
+		case <-w.hangups:
+			return
 		case <-done:
 			return
 		}
+	}
+}
+
+// HangUp ends a watch connection, as a lys-wm that restarts or drops a
+// watcher that is behind does.
+func (w *WM) HangUp(t *testing.T) {
+	t.Helper()
+	select {
+	case w.hangups <- struct{}{}:
+	case <-time.After(stopGrace):
+		t.Fatal("lyswmtest: no watch to end")
 	}
 }
 

@@ -21,23 +21,17 @@ type OutputsWatcher struct {
 	primary string
 }
 
-// WatchOutputs opens the event stream and follows the outputs.
+// WatchOutputs follows the outputs.
 func WatchOutputs(ctx context.Context, wm *wmclient.Client) (*OutputsWatcher, error) {
-	ow := &OutputsWatcher{outputs: map[string]wmipc.Output{}}
-	seed := func() error {
+	ow := &OutputsWatcher{}
+	seed := func(ctx context.Context) (func(), error) {
 		outputs, err := wm.Outputs(ctx)
 		if err != nil {
-			return fmt.Errorf("seed the outputs: %w", err)
+			return nil, fmt.Errorf("seed the outputs: %w", err)
 		}
-		for _, o := range outputs {
-			ow.outputs[o.Name] = o
-			if o.Primary {
-				ow.primary = o.Name
-			}
-		}
-		return nil
+		return func() { ow.replace(outputs) }, nil
 	}
-	w, err := watch(ctx, wm, []wmipc.EventKind{wmipc.EventOutput}, follower{seed: seed, ticks: applied(ow.apply)})
+	w, err := watch(ctx, wm, []wmipc.EventKind{wmipc.EventOutput}, follower{seed: seed, take: applied(ow.apply)})
 	if err != nil {
 		return nil, err
 	}
@@ -65,6 +59,18 @@ func (w *OutputsWatcher) OLED() []string {
 		}
 	}
 	return names
+}
+
+func (w *OutputsWatcher) replace(outputs []wmipc.Output) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.outputs, w.primary = make(map[string]wmipc.Output, len(outputs)), ""
+	for _, o := range outputs {
+		w.outputs[o.Name] = o
+		if o.Primary {
+			w.primary = o.Name
+		}
+	}
 }
 
 func (w *OutputsWatcher) apply(changed wmipc.OutputEvent) {

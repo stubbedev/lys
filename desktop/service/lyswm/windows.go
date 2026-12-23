@@ -10,13 +10,6 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 )
 
-// windowEvents are the events that change a window the windows result
-// reports.
-var windowEvents = []wmipc.EventKind{
-	wmipc.EventOpen, wmipc.EventClose, wmipc.EventMove, wmipc.EventTitle, wmipc.EventAppID, wmipc.EventRect,
-	wmipc.EventUrgent, wmipc.EventMinimized, wmipc.EventAsleep, wmipc.EventStack, wmipc.EventFocus,
-}
-
 // WindowsWatcher follows every window: seeded from the windows request
 // once the stream is open, then kept by the window events alone, ticking
 // after each. Each event sets what it reports, so one that the seed
@@ -27,18 +20,19 @@ type WindowsWatcher struct {
 	windows []wmipc.Window
 }
 
-// WatchWindows opens the event stream and follows the windows.
-func WatchWindows(ctx context.Context, wm *wmclient.Client) (*WindowsWatcher, error) {
+// WatchWindows follows the windows. changes are the events beside open and
+// close to follow, each keeping the fields it reports; the other fields
+// stay as they were when the window was seeded or opened.
+func WatchWindows(ctx context.Context, wm *wmclient.Client, changes ...wmipc.EventKind) (*WindowsWatcher, error) {
 	ww := &WindowsWatcher{}
-	seed := func() error {
+	seed := func(ctx context.Context) (func(), error) {
 		windows, err := wm.Windows(ctx)
 		if err != nil {
-			return fmt.Errorf("seed the windows: %w", err)
+			return nil, fmt.Errorf("seed the windows: %w", err)
 		}
-		ww.windows = windows
-		return nil
+		return func() { ww.replace(windows) }, nil
 	}
-	w, err := watch(ctx, wm, windowEvents, follower{seed: seed, ticks: applied(ww.apply)})
+	w, err := watch(ctx, wm, append([]wmipc.EventKind{wmipc.EventOpen, wmipc.EventClose}, changes...), follower{seed: seed, take: applied(ww.apply)})
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +53,12 @@ func (w *WindowsWatcher) Windows() []wmipc.Window {
 		}
 	}
 	return out
+}
+
+func (w *WindowsWatcher) replace(windows []wmipc.Window) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.windows = windows
 }
 
 func (w *WindowsWatcher) apply(e wmipc.Event) {

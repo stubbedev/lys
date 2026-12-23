@@ -305,7 +305,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 		d   *dock
 		hub *taskHub
 	)
-	geometry, err := lyswm.WatchWindows(t.Context(), wm)
+	geometry, err := lyswm.WatchWindows(t.Context(), wm, geometryChanges...)
 	if err != nil {
 		t.Fatal(err)
 	}

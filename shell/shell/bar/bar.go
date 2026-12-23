@@ -820,7 +820,7 @@ func (s *shellStart) mount() {
 		baseCtx.Tasks = tasks
 		if s.ctx.Compositor == compositor.LysWM {
 			s.down.addAsync(func() func() {
-				geometry, err := lyswm.WatchWindows(context.Background(), s.ctx.WM)
+				geometry, err := lyswm.WatchWindows(context.Background(), s.ctx.WM, geometryChanges...)
 				if err != nil {
 					log.Printf("dock: lys-wm window geometry: %v; an auto-hiding dock hides whenever the pointer leaves it", err)
 					return func() {}

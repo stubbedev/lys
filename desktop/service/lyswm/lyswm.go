@@ -1,13 +1,13 @@
 // Package lyswm follows the state of the running lys-wm over the watch
-// stream of its IPC (docs/wm/ipc.md): each watcher is seeded from a
-// request once its stream is open, kept by the events and ticks after
-// each.
+// stream of its IPC (docs/wm/ipc.md), which the watchers of one client
+// share: each is seeded from a request once the stream is open, kept by
+// the events and ticks after each. When the stream breaks and opens
+// again, each is seeded anew and ticks.
 package lyswm
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -29,107 +29,104 @@ func Stacked(windows []wmipc.Window) []wmipc.Window {
 // Watcher follows the watch stream and ticks after each event of the
 // kinds it was asked for.
 type Watcher struct {
-	stream *wmclient.Stream
-	ticks  chan struct{}
+	following *wmclient.Following
+	ticks     chan struct{}
 }
 
-// Watch opens the event stream. It ticks on the given kinds, or on
-// every event when none is given; Ticks closes when the stream ends.
+// Watch follows the event stream. It ticks on the given kinds, or on
+// every event when none is given, and when the stream was opened anew;
+// Ticks closes when the stream ends.
 func Watch(ctx context.Context, wm *wmclient.Client, kinds ...wmipc.EventKind) (*Watcher, error) {
 	return watch(ctx, wm, kinds, follower{})
 }
 
 // WatchTitles is Watch on the given kinds and the title events, but for those
 // of the windows hidden reports; before runs ahead of every tick, while the
-// event that caused it has not been read back yet.
+// event that caused it has not been read back yet. Neither may wait or call wm.
 func WatchTitles(ctx context.Context, wm *wmclient.Client, hidden func(wmipc.WindowID) bool, before func(), kinds ...wmipc.EventKind) (*Watcher, error) {
-	return watch(ctx, wm, append(slices.Clone(kinds), wmipc.EventTitle), follower{ticks: func(e wmipc.Event) bool {
-		if title, ok := e.(wmipc.TitleEvent); ok && hidden(title.Window) {
-			return false
-		}
-		before()
-		return true
+	return watch(ctx, wm, append(slices.Clone(kinds), wmipc.EventTitle), follower{before: before, take: func(e wmipc.Event) (bool, error) {
+		title, ok := e.(wmipc.TitleEvent)
+		return !ok || !hidden(title.Window), nil
 	}})
 }
 
-// follower is what a watch does with its stream, each optional: seed
-// runs once the stream is open, and ticks takes every followed event and
-// reports whether the watcher ticks for it. Without ticks every event
-// does, and none is decoded.
+// follower is what a watch does with the stream, each optional: seed asks
+// for the state once the stream is open and apply stores it, take has every
+// followed event and reports whether the watcher ticks for it, before runs
+// ahead of each tick, and ended once the stream is over. Without take every
+// event ticks, and none is decoded.
 type follower struct {
-	seed  func() error
-	ticks func(wmipc.Event) bool
+	seed   func(context.Context) (apply func(), err error)
+	take   func(wmipc.Event) (ticks bool, err error)
+	before func()
+	ended  func()
 }
 
-func applied[E wmipc.Event](apply func(E)) func(wmipc.Event) bool {
-	return func(e wmipc.Event) bool {
+func applied[E wmipc.Event](apply func(E)) func(wmipc.Event) (bool, error) {
+	return func(e wmipc.Event) (bool, error) {
 		followed, ok := e.(E)
 		if ok {
 			apply(followed)
 		}
-		return ok
+		return ok, nil
 	}
 }
 
 func watch(ctx context.Context, wm *wmclient.Client, kinds []wmipc.EventKind, f follower) (*Watcher, error) {
-	stream, err := wm.Watch(ctx, kinds...)
-	if err != nil {
-		return nil, err
-	}
-	if f.seed != nil {
-		if err := f.seed(); err != nil {
-			return nil, errors.Join(fmt.Errorf("lys-wm: watch: %w", err), stream.Close())
-		}
-	}
-	w := &Watcher{stream: stream, ticks: make(chan struct{}, 1)}
-	go w.pump(f.ticks)
-	return w, nil
-}
-
-func (w *Watcher) pump(ticks func(wmipc.Event) bool) {
-	defer close(w.ticks)
-	defer w.Close()
-	for {
-		tick, err := w.next(ticks)
-		if err != nil {
-			if !ended(err) {
-				log.Print(err)
-			}
-			return
-		}
-		if !tick {
-			continue
+	w := &Watcher{ticks: make(chan struct{}, 1)}
+	tick := func() {
+		if f.before != nil {
+			f.before()
 		}
 		select {
 		case w.ticks <- struct{}{}:
 		default:
 		}
 	}
-}
-
-func (w *Watcher) next(ticks func(wmipc.Event) bool) (bool, error) {
-	if ticks == nil {
-		_, err := w.stream.NextLine()
-		return err == nil, err
+	following, err := wm.Follow(ctx, wmclient.Follower{
+		Kinds: kinds,
+		Seed:  f.seed,
+		Take: func(a *wmclient.Arrival) error {
+			if f.take != nil {
+				e, err := a.Event()
+				if err != nil {
+					return err
+				}
+				if ticks, err := f.take(e); err != nil || !ticks {
+					return err
+				}
+			}
+			tick()
+			return nil
+		},
+		Reopened: tick,
+		Ended: func(why error) {
+			if !ended(why) {
+				log.Print(why)
+			}
+			if f.ended != nil {
+				f.ended()
+			}
+			close(w.ticks)
+		},
+	})
+	if err != nil {
+		return nil, err
 	}
-	e, err := w.stream.Next()
-	return err == nil && ticks(e), err
+	w.following = following
+	return w, nil
 }
 
-func ended(err error) bool {
-	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled)
+func ended(why error) bool {
+	return slices.ContainsFunc([]error{io.EOF, net.ErrClosed, context.Canceled, wmclient.ErrNotRunning}, func(end error) bool { return errors.Is(why, end) })
 }
 
 // Ticks fires after each followed event; it closes when the stream
 // ends.
 func (w *Watcher) Ticks() <-chan struct{} { return w.ticks }
 
-// Close ends the stream.
-func (w *Watcher) Close() {
-	if err := w.stream.Close(); err != nil {
-		log.Printf("lys-wm: end a watch: %v", err)
-	}
-}
+// Close ends the watch.
+func (w *Watcher) Close() { w.following.Close() }
 
 // State is one piece of lys-wm state a client can follow: the request
 // that answers it and the event that reports its changes.
@@ -168,22 +165,20 @@ type StateWatcher[T any] struct {
 	value T
 }
 
-// WatchState opens the event stream for one State.
+// WatchState follows one State.
 func WatchState[T any](ctx context.Context, wm *wmclient.Client, s State[T]) (*StateWatcher[T], error) {
 	sw := &StateWatcher[T]{}
 	w, err := watch(ctx, wm, []wmipc.EventKind{s.kind}, follower{
-		seed: func() (err error) {
-			sw.value, err = s.ask(wm, ctx)
-			return err
+		seed: func(ctx context.Context) (func(), error) {
+			value, err := s.ask(wm, ctx)
+			return func() { sw.set(value) }, err
 		},
-		ticks: func(e wmipc.Event) bool {
+		take: func(e wmipc.Event) (bool, error) {
 			value, ok := s.of(e)
 			if ok {
-				sw.mu.Lock()
-				defer sw.mu.Unlock()
-				sw.value = value
+				sw.set(value)
 			}
-			return ok
+			return ok, nil
 		},
 	})
 	if err != nil {
@@ -191,6 +186,12 @@ func WatchState[T any](ctx context.Context, wm *wmclient.Client, s State[T]) (*S
 	}
 	sw.Watcher = w
 	return sw, nil
+}
+
+func (s *StateWatcher[T]) set(value T) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.value = value
 }
 
 // Value is the state as last seeded or reported.

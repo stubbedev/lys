@@ -8,6 +8,11 @@ import (
 	"github.com/stubbedev/lys/lib/wmipc"
 )
 
+var windowChanges = []wmipc.EventKind{
+	wmipc.EventMove, wmipc.EventTitle, wmipc.EventAppID, wmipc.EventRect, wmipc.EventUrgent,
+	wmipc.EventMinimized, wmipc.EventAsleep, wmipc.EventStack, wmipc.EventFocus,
+}
+
 func awaitWindows(t *testing.T, w *lyswm.WindowsWatcher, want func([]wmipc.Window) bool) []wmipc.Window {
 	t.Helper()
 	for {
@@ -25,7 +30,7 @@ func awaitWindows(t *testing.T, w *lyswm.WindowsWatcher, want func([]wmipc.Windo
 func TestWatchWindowsFollowsEveryWindowEvent(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("windows", `[{"id":1,"app_id":"foot","title":"~","workspace":1,"output":"DP-1","rect":{"x":0,"y":0,"width":100,"height":100},"stack":0}]`)
-	w, err := lyswm.WatchWindows(t.Context(), f.Client())
+	w, err := lyswm.WatchWindows(t.Context(), f.Client(), windowChanges...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +75,7 @@ func TestWatchWindowsFollowsEveryWindowEvent(t *testing.T) {
 func TestWatchWindowsOpenOfASeededWindowReplacesIt(t *testing.T) {
 	f := lyswmtest.Start(t)
 	f.Result("windows", `[{"id":3,"app_id":"foot","title":"old"}]`)
-	w, err := lyswm.WatchWindows(t.Context(), f.Client())
+	w, err := lyswm.WatchWindows(t.Context(), f.Client(), windowChanges...)
 	if err != nil {
 		t.Fatal(err)
 	}
