@@ -25,7 +25,6 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/fileuri",
 		"lib/i18n",
 		"lib/inotify",
-		"lib/intconv",
 		"lib/isolation",
 		"lib/logind",
 		"lib/networkmanager",

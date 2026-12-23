@@ -48,7 +48,9 @@ parameters, `Call.Schema` and `Call.Decode` their JSON, `Call.Run` and
 
 2. **Reach the service.** In `ops/<noun>/service.go`, implement the interface
    over the service's client, and make the `op.Service` with `dial.Session`
-   or `dial.System`. Nothing else in the package knows of the bus.
+   or `dial.System`. Nothing else in the package knows of the bus. lys-wm is
+   reached with `dial.Compositor`, whose client needs no adapter, and
+   `ops/internal/action` declares the commands that run one of its actions.
 3. **View.** Declare `op.Fields[T]` beside the result type `T`: a label and a
    value for each field. `.Record` shows one `T`, `.Table(empty, active)` a
    list, and `op.Answer` a short answer. Give a value a meaning, never a
@@ -75,7 +77,7 @@ What the declaration decides:
 - **Confirm** returns the question to ask before the operation runs, empty for
   none. `--yes` answers it, and without it a script is refused.
 - **WaitsForUser** is for an operation that ends when a person has done
-  something. Any other is given up after 25 seconds.
+  something. Any other is given up after 25 seconds, or its **Timeout**.
 - **Parameters** are strings, booleans, numbers, `time.Duration`, `op.File`,
   `op.Switch` (`on`, `off`, `toggle`), `op.Level` (`50`, `+5`, `-10`), or any
   type with `UnmarshalText`; a string type with `Values() []string` is an
@@ -97,6 +99,7 @@ What the declaration decides:
 | 2 | the command line is wrong |
 | 3 | the service is not running |
 | 4 | refused or cancelled |
+| 5 | the service speaks another version of its protocol |
 
 Results go to standard output and everything else to standard error. Text from
 a service is stripped of control characters before a terminal sees it.

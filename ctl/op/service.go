@@ -7,7 +7,7 @@ import (
 )
 
 // answerTimeout bounds an operation that waits for a service and not for
-// a person: a bus daemon's own reply timeout.
+// a person, and that sets no Timeout: a bus daemon's own reply timeout.
 const answerTimeout = 25 * time.Second
 
 // Service is what an operation runs on: S is the interface it needs of
@@ -19,11 +19,23 @@ type Service[S any] struct {
 	// service is not running.
 	Provider string
 	// Dial reaches the service. It is called by the operations that run and
-	// no other, so nothing else opens a connection.
+	// no other, so nothing else opens a connection. Its error means that the
+	// service is not running, unless it is an *Error that says otherwise.
 	Dial func(context.Context) (S, error)
 	// Kind tells what the errors of the service's client mean; nil when
 	// they all mean the operation failed.
 	Kind func(error) Kind
+}
+
+func (s Service[S]) dial(ctx context.Context) (S, error) {
+	client, err := s.Dial(ctx)
+	if err == nil {
+		return client, nil
+	}
+	if _, ok := errors.AsType[*Error](err); !ok {
+		err = &Error{Kind: NotRunning, Err: err}
+	}
+	return client, err
 }
 
 func (s Service[S]) explain(err error) error {

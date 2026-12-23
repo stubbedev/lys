@@ -21,6 +21,10 @@ const (
 	// Refused is an operation somebody said no to: the person, or the
 	// policy that guards it.
 	Refused
+	// OtherVersion is a service that speaks another version of its protocol
+	// than this program does, as one that has not been restarted since an
+	// update.
+	OtherVersion
 )
 
 // Error is a failed operation: which one, on which service, and why.

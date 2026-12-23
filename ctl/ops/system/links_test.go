@@ -7,5 +7,5 @@ import (
 )
 
 func TestLinksOnlyItsReader(t *testing.T) {
-	opstest.RequireLinks(t, "lib/intconv", "lib/procstat", "shell/service/sysinfo")
+	opstest.RequireLinks(t, "shell/service/sysinfo")
 }

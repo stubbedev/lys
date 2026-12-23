@@ -1,5 +1,6 @@
-// Package dial reaches the services lysctl's operations run on. Each bus
-// is connected to when the first operation needs it and by nothing else.
+// Package dial reaches the services lysctl's operations run on: over a bus,
+// which is connected to when the first operation needs it and by nothing
+// else, and lys-wm over its own socket.
 package dial
 
 import (
@@ -92,21 +93,26 @@ func (b *bus) close() error {
 	return b.conn.Close()
 }
 
-// kinds is what the errors of a call over a bus mean; any other means
-// that the operation failed.
-var kinds = [...]struct {
+// meaning is what the errors that is recognises mean.
+type meaning struct {
 	is   func(error) bool
 	kind op.Kind
-}{
+}
+
+// busErrors is what the errors of a call over a bus mean; any other means
+// that the operation failed.
+var busErrors = [...]meaning{
 	{dbusx.Gone, op.NotRunning},
 	{refused, op.Refused},
 	{malformed, op.Misused},
 }
 
-func kindOf(err error) op.Kind {
-	for _, k := range kinds {
-		if k.is(err) {
-			return k.kind
+func kindOf(err error) op.Kind { return kindAmong(busErrors[:], err) }
+
+func kindAmong(meanings []meaning, err error) op.Kind {
+	for _, m := range meanings {
+		if m.is(err) {
+			return m.kind
 		}
 	}
 	return op.Failed

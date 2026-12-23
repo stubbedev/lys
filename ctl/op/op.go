@@ -7,9 +7,11 @@
 package op
 
 import (
+	"cmp"
 	"context"
 	"iter"
 	"slices"
+	"time"
 )
 
 // Effect says what running an operation does to the desktop.
@@ -98,8 +100,11 @@ type Spec[S, P, R any] struct {
 	// WaitsForUser marks an operation that ends when the person has done
 	// something, such as picking a region, so no answer is overdue.
 	WaitsForUser bool
-	Run          func(context.Context, S, P) (R, error)
-	View         func(R) Document
+	// Timeout is how long the answer may take, for an operation that needs
+	// more than the 25 seconds of any other.
+	Timeout time.Duration
+	Run     func(context.Context, S, P) (R, error)
+	View    func(R) Document
 }
 
 // WatchSpec declares an operation that yields a value whenever what it
@@ -144,7 +149,7 @@ func (o Operation) Call() *Call {
 
 // New declares an operation on service.
 func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
-	timeout := answerTimeout
+	timeout := cmp.Or(spec.Timeout, answerTimeout)
 	if spec.WaitsForUser {
 		timeout = 0
 	}
@@ -158,9 +163,9 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 				call.question = func() string { return spec.Confirm(*values) }
 			}
 			call.run = func(ctx context.Context) (Result, error) {
-				client, err := service.Dial(ctx)
+				client, err := service.dial(ctx)
 				if err != nil {
-					return Result{}, &Error{Kind: NotRunning, Err: err}
+					return Result{}, err
 				}
 				result, err := spec.Run(ctx, client, *values)
 				if err != nil {
@@ -182,9 +187,9 @@ func Watch[S, P, R any](service Service[S], spec WatchSpec[S, P, R]) Operation {
 			values, call := bind(service, spec.Params)
 			call.watch = func(ctx context.Context) iter.Seq2[Result, error] {
 				return func(yield func(Result, error) bool) {
-					client, err := service.Dial(ctx)
+					client, err := service.dial(ctx)
 					if err != nil {
-						yield(Result{}, &Error{Kind: NotRunning, Err: err})
+						yield(Result{}, err)
 						return
 					}
 					for result, err := range spec.Run(ctx, client, *values) {

@@ -79,3 +79,6 @@ the service is not running
 .TP
 .B "4"
 refused or cancelled
+.TP
+.B "5"
+the service speaks another version of its protocol

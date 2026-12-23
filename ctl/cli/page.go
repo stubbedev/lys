@@ -43,6 +43,7 @@ func exitStatuses() section {
 		{strconv.Itoa(int(op.Misused)), "the command line is wrong"},
 		{strconv.Itoa(int(op.NotRunning)), "the service is not running"},
 		{strconv.Itoa(int(op.Refused)), "refused or cancelled"},
+		{strconv.Itoa(int(op.OtherVersion)), "the service speaks another version of its protocol"},
 	}}
 }
 

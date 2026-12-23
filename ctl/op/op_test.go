@@ -217,6 +217,30 @@ func TestOnlyAPersonIsWaitedForWithoutAnEnd(t *testing.T) {
 	}
 }
 
+func TestAnOperationMayTakeLongerThanTheOthers(t *testing.T) {
+	left := func(timeout time.Duration) time.Duration {
+		operation := onlyOperation(op.New(service(reached), op.Spec[string, op.None, time.Duration]{
+			Verb: "work", Timeout: timeout,
+			Run: func(ctx context.Context, _ string, _ op.None) (time.Duration, error) {
+				deadline, _ := ctx.Deadline()
+				return time.Until(deadline), nil
+			},
+			View: func(time.Duration) op.Document { return nil },
+		}))
+		got, err := operation.Call().Run(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Data.(time.Duration) //nolint:forcetypeassert // the result of the operation above
+	}
+	if got := left(time.Hour); got < 30*time.Minute || got > time.Hour {
+		t.Errorf("an operation given an hour had %v", got)
+	}
+	if got := left(0); got > time.Minute {
+		t.Errorf("an operation given no time had %v", got)
+	}
+}
+
 func TestErrorsNameTheOperationAndTheService(t *testing.T) {
 	errBroken := errors.New("it broke")
 	gone := errors.New("nobody owns the name")
@@ -237,6 +261,7 @@ func TestErrorsNameTheOperationAndTheService(t *testing.T) {
 		{"the service is slow", nil, context.DeadlineExceeded, op.Failed, "noun do: the service did not answer in time: context deadline exceeded"},
 		{"the service is gone", nil, gone, op.NotRunning, "noun do: the service is not running (a program provides it)"},
 		{"the bus is gone", errBroken, nil, op.NotRunning, "noun do: the service is not running (a program provides it): it broke"},
+		{"what is there is not the service", op.Errorf(op.Failed, "two of them"), nil, op.Failed, "noun do: the service: two of them"},
 		{"the operation refused", nil, op.Errorf(op.Refused, "not today: %w", errBroken), op.Refused, "noun do: the service: not today: it broke"},
 		{"the operation was misused", nil, op.Errorf(op.Misused, "no: %w", errBroken), op.Misused, "noun do: no: it broke"},
 	} {

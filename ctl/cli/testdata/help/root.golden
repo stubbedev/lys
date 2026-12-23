@@ -20,3 +20,4 @@ Exit status
   2  the command line is wrong
   3  the service is not running
   4  refused or cancelled
+  5  the service speaks another version of its protocol
