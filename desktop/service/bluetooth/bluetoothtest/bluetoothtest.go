@@ -46,6 +46,13 @@ type BlueZ struct {
 	filter       map[string]dbus.Variant
 }
 
+// The interfaces of the objects a test may add.
+const (
+	Adapter = bluez.Adapter
+	Device  = bluez.Device
+	Battery = bluez.Battery
+)
+
 // The adapters and the devices of the first one that a test may add.
 const (
 	HCI0 = dbus.ObjectPath("/org/bluez/hci0")

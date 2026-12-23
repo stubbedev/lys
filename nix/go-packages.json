@@ -385,6 +385,7 @@
       "ctl/ops/app",
       "ctl/ops/audio",
       "ctl/ops/auth",
+      "ctl/ops/bluetooth",
       "ctl/ops/config",
       "ctl/ops/icon",
       "ctl/ops/secret",
@@ -407,6 +408,7 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/internal/launch",
+      "ctl/ops/internal/named",
       "desktop/desktopentry",
       "desktop/mime",
       "desktop/opener",
@@ -440,6 +442,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/named",
       "desktop/service/pulse",
       "lib/third_party/godbus"
     ],
@@ -491,6 +494,38 @@
     "testExternal": [
       "errors",
       "sync/atomic",
+      "testing"
+    ]
+  },
+  "ctl/ops/bluetooth": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "ctl/ops/internal/switched",
+      "desktop/service/bluetooth",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "iter",
+      "reflect",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/service/bluetooth/bluetoothtest",
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -559,6 +594,7 @@
   },
   "ctl/ops/internal/launch": {
     "imports": [
+      "ctl/ops/internal/named",
       "desktop/desktopentry",
       "desktop/mime",
       "desktop/opener",
@@ -568,11 +604,27 @@
     ],
     "external": [
       "errors",
-      "fmt",
       "os",
       "os/exec",
       "strings",
       "sync"
+    ]
+  },
+  "ctl/ops/internal/named": {
+    "imports": [
+      "ctl/op"
+    ],
+    "external": [
+      "context",
+      "fmt"
+    ]
+  },
+  "ctl/ops/internal/switched": {
+    "imports": [
+      "ctl/op"
+    ],
+    "external": [
+      "context"
     ]
   },
   "ctl/ops/opstest": {
@@ -2351,6 +2403,7 @@
   "desktop/service/bluetooth": {
     "imports": [
       "desktop/feed",
+      "desktop/service/bluetooth/internal/bluez",
       "lib/dbusx",
       "lib/logutil",
       "lib/third_party/godbus"
@@ -2367,16 +2420,36 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/service/bluetooth/bluetoothtest",
       "lib/dbustest",
       "lib/testhome",
       "lib/waittest"
     ],
     "testExternal": [
-      "maps",
       "os",
       "testing"
     ]
   },
+  "desktop/service/bluetooth/bluetoothtest": {
+    "imports": [
+      "desktop/service/bluetooth/internal/bluez",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "errors",
+      "maps",
+      "slices",
+      "sync",
+      "testing",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ]
+  },
+  "desktop/service/bluetooth/internal/bluez": {},
   "desktop/service/clipboard": {
     "imports": [
       "desktop/offheap",
