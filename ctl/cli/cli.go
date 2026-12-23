@@ -49,7 +49,8 @@ func Run(ctx context.Context, p Program, streams Streams, args []string) int {
 }
 
 // Check is the error in the command args names, nil for one that Run would
-// carry out, without carrying it out. What follows a noun with a Compat is
+// carry out, without carrying it out. What an argument leaves to standard
+// input is not in args, and taken to be there. What follows a noun with a Compat is
 // the other program's to judge.
 func Check(p Program, args []string) error {
 	if p.borrowed(args) != nil {
@@ -189,7 +190,7 @@ func (s *session) set(p *op.Param, text string) error {
 	switch {
 	case p.Secret && text != standardInput:
 		return fmt.Errorf("%s: a command line is no place for a secret; give %s to be asked for it, or to read it from standard input", p.Label(), standardInput)
-	case !p.Stdin || text != standardInput || s.completing:
+	case !p.Stdin || text != standardInput || s.completing || s.checking:
 		return p.Set(text)
 	case p.Secret:
 		return s.setSecret(p)

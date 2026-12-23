@@ -1,11 +1,10 @@
 package cli
 
 import (
-	"bytes"
-	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/internal/markdown"
 	"github.com/stubbedev/lys/ctl/op"
 )
 
@@ -24,49 +23,46 @@ func Reference(p Program, base string) map[string][]byte {
 }
 
 func (s *session) referenceIndex(top page, base string) []byte {
-	d := markdown{}
-	d.begin("Reference", "Reference")
-	d.paragraph("Every command of " + code(s.Name) + ", from the declarations its help is made of.")
-	d.fence(top.usage)
+	d := markdown.New("Reference", "Reference")
+	d.Paragraph("Every command of " + markdown.Code(s.Name) + ", from the declarations its help is made of.")
+	d.Shell(top.usage)
 	for _, section := range top.sections {
-		d.heading(section.title)
-		d.table([]string{"Name", "Meaning"}, section.entries, func(e entry) []string {
+		d.Heading(section.title)
+		table(d, []string{"Name", "Meaning"}, section.entries, func(e entry) []string {
 			if s.isNoun(e.name) {
-				return []string{"[" + code(e.name) + "](" + base + e.name + ")", escaped(e.help)}
+				return []string{markdown.Link(markdown.Code(e.name), base+e.name), markdown.Text(e.help)}
 			}
-			return []string{code(e.name), escaped(e.help)}
+			return []string{markdown.Code(e.name), markdown.Text(e.help)}
 		})
 	}
-	return d.end()
+	return d.End()
 }
 
 func (s *session) referencePage(noun op.Noun, operations []documented) []byte {
-	d := markdown{}
-	command := s.Name + " " + noun.Name
-	d.begin(noun.Name, command)
-	d.paragraph(escaped(noun.Summary) + ".")
+	d := markdown.New(noun.Name, s.Name+" "+noun.Name)
+	d.Paragraph(markdown.Text(noun.Summary) + ".")
 	if help := compatHelp(noun); help != "" {
-		d.paragraph(escaped(help))
+		d.Paragraph(markdown.Text(help))
 	}
 	for _, o := range operations {
-		d.heading(o.Verb)
-		d.paragraph(escaped(o.page.summary) + ". " + effect(o.Operation))
-		d.fence(o.page.usage)
+		d.Heading(o.Verb)
+		d.Paragraph(markdown.Text(o.page.summary) + ". " + effect(o.Operation))
+		d.Shell(o.page.usage)
 		if o.page.text != "" {
-			d.paragraph(escaped(o.page.text))
+			d.Paragraph(markdown.Text(o.page.text))
 		}
 		for _, section := range o.page.sections {
 			if section.title == examplesTitle {
-				d.examples(section.entries)
+				examples(d, section.entries)
 				continue
 			}
-			d.table([]string{strings.TrimSuffix(section.title, "s"), "Meaning"}, section.entries, func(e entry) []string {
-				return []string{code(strings.TrimSpace(e.name)), escaped(e.help)}
+			table(d, []string{strings.TrimSuffix(section.title, "s"), "Meaning"}, section.entries, func(e entry) []string {
+				return []string{markdown.Code(strings.TrimSpace(e.name)), markdown.Text(e.help)}
 			})
 		}
-		d.result(o.Operation)
+		result(d, o.Operation)
 	}
-	return d.end()
+	return d.End()
 }
 
 // effect is what running o does to the desktop, in a sentence.
@@ -77,30 +73,14 @@ func effect(o op.Operation) string {
 		op.Destructive: "What it does cannot be undone.",
 	}[o.Effect]
 	if o.Confirms {
-		text += " It may ask first, and " + code(yesFlag) + " answers yes."
+		text += " It may ask first, and " + markdown.Code(yesFlag) + " answers yes."
 	}
 	return text
 }
 
 const anyJSON = "any JSON"
 
-// markdown is a page being written.
-type markdown struct{ out bytes.Buffer }
-
-func (d *markdown) begin(title, heading string) {
-	fmt.Fprintf(&d.out, "---\ntitle: %s\noutline: 2\n---\n\n<div v-pre>\n\n# %s\n", title, heading)
-}
-
-func (d *markdown) end() []byte {
-	d.out.WriteString("\n</div>\n")
-	return d.out.Bytes()
-}
-
-func (d *markdown) heading(text string)   { d.out.WriteString("\n## " + text + "\n") }
-func (d *markdown) paragraph(text string) { d.out.WriteString("\n" + text + "\n") }
-func (d *markdown) fence(text string)     { d.out.WriteString("\n```sh\n" + text + "\n```\n") }
-
-func (d *markdown) examples(entries []entry) {
+func examples(d *markdown.Page, entries []entry) {
 	if len(entries) == 0 {
 		return
 	}
@@ -108,25 +88,19 @@ func (d *markdown) examples(entries []entry) {
 	for i, e := range entries {
 		lines[i] = "# " + e.help + "\n" + e.name
 	}
-	d.fence(strings.Join(lines, "\n"))
+	d.Shell(strings.Join(lines, "\n"))
 }
 
-func (d *markdown) table(head []string, entries []entry, row func(entry) []string) {
-	if len(entries) == 0 {
-		return
+func table(d *markdown.Page, head []string, entries []entry, row func(entry) []string) {
+	rows := make([][]string, len(entries))
+	for i, e := range entries {
+		rows[i] = row(e)
 	}
-	d.out.WriteByte('\n')
-	d.row(head)
-	d.row(slices.Repeat([]string{"---"}, len(head)))
-	for _, e := range entries {
-		d.row(row(e))
-	}
+	d.Table(head, rows)
 }
-
-func (d *markdown) row(cells []string) { d.out.WriteString("| " + strings.Join(cells, " | ") + " |\n") }
 
 // result tells of what --json prints for o.
-func (d *markdown) result(o op.Operation) {
+func result(d *markdown.Page, o op.Operation) {
 	shape := op.ShapeOf(o.Returns)
 	printed := "prints "
 	if o.Streams {
@@ -134,13 +108,13 @@ func (d *markdown) result(o op.Operation) {
 	}
 	members := members{}
 	members.of("", shape)
-	text := "With " + code("--json") + " it " + printed + described(shape, true)
+	text := "With " + markdown.Code("--json") + " it " + printed + described(shape, true)
 	if len(members.rows) == 0 {
-		d.paragraph(text + ".")
+		d.Paragraph(text + ".")
 		return
 	}
-	d.paragraph(text + ":")
-	d.table([]string{"JSON", "Holds"}, members.rows, func(e entry) []string { return []string{code(e.name), escaped(e.help)} })
+	d.Paragraph(text + ":")
+	table(d, []string{"JSON", "Holds"}, members.rows, func(e entry) []string { return []string{markdown.Code(e.name), markdown.Text(e.help)} })
 }
 
 // members lists what is in a shape, each by its path from the top.
@@ -210,11 +184,3 @@ func several(shape *op.Shape) string {
 	one := string(shape.Type)
 	return one + "s" + strings.TrimPrefix(described(shape, false), one)
 }
-
-// escaped is text as Markdown that shows it as it is.
-func escaped(text string) string {
-	return strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "<", `\<`, "[", `\[`, "|", `\|`).Replace(text)
-}
-
-// code is text in a code span, which a table may hold.
-func code(text string) string { return "`" + strings.ReplaceAll(text, "|", `\|`) + "`" }

@@ -194,7 +194,7 @@ func run(on op.Service[apps]) op.Operation {
 		Help:    "The command runs without a shell and without input or output, in the current directory. Put -- before one that has options of its own.",
 		Examples: []op.Example{
 			{Args: "-- mpv --loop rain.ogg", Does: "play a file until mpv is closed"},
-			{Args: `sh -c "sleep 60; notify-send done"`, Does: "run a line of shell"},
+			{Args: `-- sh -c "sleep 60; notify-send done"`, Does: "run a line of shell"},
 		},
 		Params: func(p *Command) []op.Param {
 			return []op.Param{op.Arg("command", &p.Command, "The program, then its arguments")}

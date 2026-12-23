@@ -7,7 +7,7 @@ whole desktop, or only the ones you want next to another desktop.
 | --- | --- | --- |
 | [lys-wm](/wm/) | The compositor and the `lys-wm` session | |
 | [lys-shell](/shell/) | Bar, notifications, launcher, wallpaper, dialogs and the desktop portal | lys-ctl, and any compositor with `wlr-layer-shell` |
-| lys-ctl | `lysctl`, the command line of the desktop, which lys-shell's bar runs on a click | |
+| [lys-ctl](/ctl/) | `lysctl`, the command line of the desktop, which lys-shell's bar runs on a click | |
 | [lys-login](/login/) | Display manager, greeter and lock screen | lys-wm; lys-shell locks through it |
 | [lys-settings](/settings/) | The settings window | lys-shell or lys-wm |
 | [lys-viewer](/viewer/) | Viewer for pictures, videos and documents, the default app for them | |

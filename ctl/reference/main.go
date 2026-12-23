@@ -1,6 +1,7 @@
 // Command reference writes the reference of lysctl in the manual,
 // docs/ctl/reference, a page for each noun: what help and the manual page
-// show, and the fields of the JSON results. With -check it fails where a
+// show, and the fields of the JSON results; and a page of the commands that
+// lysctl took over. With -check it fails where a
 // page differs from what it would write.
 package main
 
@@ -19,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/ctl/dial"
 	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
@@ -50,6 +52,7 @@ func run(args []string) error {
 	}
 	dir := filepath.Join(root, manual, filepath.FromSlash(pages))
 	want := cli.Reference(cli.Program{Name: identity.Name, Summary: identity.Summary, Nouns: ops.Nouns(dial.New())}, pages)
+	want[formerPage+".md"] = former(formercommand.Commands)
 	stale, err := stalePages(dir, want)
 	if err != nil {
 		return err

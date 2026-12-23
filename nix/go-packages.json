@@ -286,6 +286,7 @@
   },
   "ctl/cli": {
     "imports": [
+      "ctl/internal/markdown",
       "ctl/op"
     ],
     "external": [
@@ -356,7 +357,8 @@
       "ctl/cli",
       "ctl/dial",
       "ctl/identity",
-      "ctl/ops"
+      "ctl/ops",
+      "desktop/shlex"
     ],
     "external": [
       "fmt",
@@ -368,6 +370,9 @@
       "desktop/formercommand"
     ],
     "testExternal": [
+      "os",
+      "path/filepath",
+      "regexp",
       "slices"
     ]
   },
@@ -431,6 +436,14 @@
     ]
   },
   "ctl/identity": {},
+  "ctl/internal/markdown": {
+    "external": [
+      "bytes",
+      "fmt",
+      "slices",
+      "strings"
+    ]
+  },
   "ctl/op": {
     "external": [
       "bytes",
@@ -1859,7 +1872,9 @@
       "ctl/cli",
       "ctl/dial",
       "ctl/identity",
+      "ctl/internal/markdown",
       "ctl/ops",
+      "desktop/formercommand",
       "lib/atomicfile",
       "lib/srcroot"
     ],

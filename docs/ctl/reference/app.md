@@ -122,7 +122,7 @@ The command runs without a shell and without input or output, in the current dir
 # play a file until mpv is closed
 lysctl app run -- mpv --loop rain.ogg
 # run a line of shell
-lysctl app run sh -c "sleep 60; notify-send done"
+lysctl app run -- sh -c "sleep 60; notify-send done"
 ```
 
 With `--json` it prints an object:

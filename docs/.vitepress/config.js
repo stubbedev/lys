@@ -92,8 +92,17 @@ const sections = [
     name: 'lysctl',
     blurb: 'Command line',
     sidebar: [
+      {
+        text: 'Guide',
+        items: [
+          { text: 'First steps', link: '/guide/getting-started' },
+          { text: 'Scripts', link: '/guide/scripts' },
+          { text: 'Keys, clicks and the bar', link: '/guide/keys-and-clicks' },
+          { text: 'Moving from the old commands', link: '/reference/former-commands' },
+        ],
+      },
       { text: 'Reference', items: [{ text: 'Overview', link: '/reference/' }] },
-      { text: 'Nouns', collapsed: true, items: generatedPages('ctl', 'reference/', ['index']) },
+      { text: 'Nouns', collapsed: true, items: generatedPages('ctl', 'reference/', ['index', 'former-commands']) },
     ],
   },
   {

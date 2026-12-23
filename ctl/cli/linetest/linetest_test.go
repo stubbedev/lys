@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/identity"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/formercommand"
 )
@@ -22,6 +23,12 @@ func TestCheckRefusesWhatLysctlDoes(t *testing.T) {
 		"lysctl config get":              false,
 		"lysctl audio":                   false,
 		"lys-shell audio status":         false,
+		`lysctl audio use "HDMI Audio"`:  true,
+		"lysctl audio use HDMI Audio":    false,
+		`lysctl audio use "HDMI Audio`:   false,
+		"lysctl --help":                  true,
+		"lysctl --hlep":                  false,
+		identity.Name:                    false,
 	} {
 		if err := Check(line); (err == nil) != taken {
 			t.Errorf("%s: %v, want it taken: %v", line, err, taken)

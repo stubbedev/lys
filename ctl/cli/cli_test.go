@@ -359,14 +359,17 @@ func TestACheckRunsNothing(t *testing.T) {
 	}
 	program := cli.Program{Name: identity.Name, Nouns: []op.Noun{demoOn(service)}}
 	for args, want := range map[string]string{
-		"fruit list":              "",
-		"fruit add fig --count 3": "",
-		"fruit remove fig":        "",
-		"fruit -press hard":       "",
-		"fruit add":               "NOTE is missing",
-		"fruit add fig --count x": "--count",
-		"fruit peel":              "peel",
-		"nut list":                "nut",
+		"fruit list":                "",
+		"fruit add fig --count 3":   "",
+		"fruit remove fig":          "",
+		"fruit seal --passphrase -": "",
+		"fruit add -":               "",
+		"fruit seal --passphrase x": "no place for a secret",
+		"fruit -press hard":         "",
+		"fruit add":                 "NOTE is missing",
+		"fruit add fig --count x":   "--count",
+		"fruit peel":                "peel",
+		"nut list":                  "nut",
 	} {
 		err := cli.Check(program, strings.Fields(args))
 		if (want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), want) {

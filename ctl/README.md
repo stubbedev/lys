@@ -15,7 +15,7 @@ prints the completions of bash, fish or zsh.
 | `cli/` | The command line over any list of nouns: arguments, help, completions, the manual page, rendering |
 | `identity/` | What the program calls itself |
 | `cmd/lysctl/` | The program |
-| `reference/` | The command that writes `docs/ctl/reference`, a page for each noun |
+| `reference/` | The command that writes `docs/ctl/reference`: a page for each noun, and one of the commands that lysctl took over |
 
 `op/` and `ops/` know nothing of the command line, so another frontend, such
 as `lys-mcp`, can serve the same operations: `Operation.Call` gives it the
