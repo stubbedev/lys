@@ -39,9 +39,9 @@ type BrightnessConfig struct {
 	// Max label characters before truncation with ellipsis. Set to 0 to disable.
 	LabelMaxLength uint32 `cfg:"label-max-length"`
 	// Lower bound (percent) for the native brightness-adjust action and
-	// `lys-shell brightness`.
+	// `lysctl output brightness`.
 	//
-	// Scrolling, clicking or a brightness key bound to `lys-shell brightness`
+	// Scrolling, clicking or a brightness key bound to `lysctl output brightness`
 	// never drops below this, so a dimmer cannot reach a fully dark screen by
 	// accident. Use the brightness-toggle action to intentionally blackout to
 	// 0%.

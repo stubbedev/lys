@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 )
 
 const testFloor = 5
@@ -25,9 +26,9 @@ func laptop(src Source) *Outputs {
 	return o
 }
 
-func mustAbsolute(t *testing.T, percent float64) Change {
+func mustAbsolute(t *testing.T, percent float64) brightnessipc.Change {
 	t.Helper()
-	c, err := Absolute(percent)
+	c, err := brightnessipc.Absolute(percent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,13 +40,13 @@ func TestSetMovesOnlyTheNamedOrFocusedOutput(t *testing.T) {
 	o := laptop(src)
 	for _, step := range []struct {
 		output string
-		change Change
+		change brightnessipc.Change
 		level  float64
 		raw    map[string]uint32
 	}{
-		{"DP-2", Relative(15), 55, map[string]uint32{panel.Name: 500, monitor.Name: 55}},
+		{"DP-2", brightnessipc.Relative(15), 55, map[string]uint32{panel.Name: 500, monitor.Name: 55}},
 		{"", mustAbsolute(t, 62.5), 62.5, map[string]uint32{panel.Name: 625, monitor.Name: 55}},
-		{"eDP-1", Relative(-100), testFloor, map[string]uint32{panel.Name: 50, monitor.Name: 55}},
+		{"eDP-1", brightnessipc.Relative(-100), testFloor, map[string]uint32{panel.Name: 50, monitor.Name: 55}},
 	} {
 		level, err := o.Set(t.Context(), step.output, step.change)
 		if err != nil || level != step.level || !maps.Equal(src.Raw(), step.raw) {
@@ -61,7 +62,7 @@ func TestSetAnswersTheLevelTheDeviceTook(t *testing.T) {
 	if err != nil || level != 62.5 {
 		t.Errorf("60%% on a panel of 8 steps = %v, %v; want the 62.5%% of its fifth", level, err)
 	}
-	if now, err := o.Level(t.Context(), "eDP-1"); err != nil || now != (Level{Output: "eDP-1", Percent: level}) {
+	if now, err := o.Level(t.Context(), "eDP-1"); err != nil || now != (brightnessipc.Level{Output: "eDP-1", Percent: level}) {
 		t.Errorf("then it reads %+v, %v", now, err)
 	}
 }
@@ -72,7 +73,7 @@ func TestLevelsAreSortedAndLeaveOutWhatNothingDims(t *testing.T) {
 	src := backlighttest.NewSource(unwired, monitor)
 	o := laptop(src)
 	got, err := o.Levels(t.Context())
-	if want := []Level{{"DP-2", 40}, {"eDP-1", 50}}; err != nil || !slices.Equal(got, want) {
+	if want := []brightnessipc.Level{{Output: "DP-2", Percent: 40}, {Output: "eDP-1", Percent: 50}}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("levels %v, %v; want %v", got, err, want)
 	}
 	o.SetConnected(nil)
@@ -94,7 +95,7 @@ func TestSetAndLevelRefuseWhatTheyCannotReach(t *testing.T) {
 		{laptop(src), "DP-9", dbusx.ErrNotFound, "no output DP-9 (outputs: DP-2, HDMI-A-1, eDP-1)"},
 		{laptop(src), "HDMI-A-1", dbusx.ErrUnavailable, "no backlight or DDC/CI monitor drives output HDMI-A-1 (outputs with one: DP-2, eDP-1)"},
 	} {
-		if _, err := c.outputs.Set(t.Context(), c.output, Relative(10)); !errors.Is(err, c.is) || err.Error() != c.says {
+		if _, err := c.outputs.Set(t.Context(), c.output, brightnessipc.Relative(10)); !errors.Is(err, c.is) || err.Error() != c.says {
 			t.Errorf("setting %q: %v, want %q as %v", c.output, err, c.says, c.is)
 		}
 		if _, err := c.outputs.Level(t.Context(), c.output); !errors.Is(err, c.is) || err.Error() != c.says {
@@ -102,7 +103,7 @@ func TestSetAndLevelRefuseWhatTheyCannotReach(t *testing.T) {
 		}
 	}
 	src.Refuse(errors.New("logind: access denied"))
-	if _, err := laptop(src).Set(t.Context(), "eDP-1", Relative(10)); err == nil || err.Error() != "brightness: set intel_backlight on eDP-1: logind: access denied" {
+	if _, err := laptop(src).Set(t.Context(), "eDP-1", brightnessipc.Relative(10)); err == nil || err.Error() != "brightness: set intel_backlight on eDP-1: logind: access denied" {
 		t.Errorf("a failed write: %v", err)
 	}
 	if n := len(src.Writes()); n != 0 {

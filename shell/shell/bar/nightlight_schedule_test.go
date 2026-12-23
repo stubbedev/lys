@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/clockwatch"
 	"github.com/stubbedev/lys/shell/internal/polltest"
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -213,18 +214,18 @@ func TestNightlightToggleFlipsTheFilterAndIcon(t *testing.T) {
 }
 
 // busNightlight is a night light on Nightlight1, and its client.
-func busNightlight(t *testing.T, cfg *config.Config, env sunsetEnv) (*nightlightModule, *nightlight.Client) {
+func busNightlight(t *testing.T, cfg *config.Config, env sunsetEnv) (*nightlightModule, *nightlightipc.Client) {
 	t.Helper()
 	bus := dbustest.Start(t)
 	ctx := newTestContext(t, cfg)
 	var m *nightlightModule
-	ctx.NightlightBus = nightlight.NewDaemon(nightlightControl{loop: ctx.loop, current: func() *nightlightService { return m.svc }})
+	ctx.NightlightBus = nightlightipc.NewDaemon(nightlightControl{loop: ctx.loop, current: func() *nightlightService { return m.svc }})
 	shellbustest.Serve(t, bus.Conn(t), ctx.NightlightBus.Export)
 	m = onHeadlessLoop(ctx.loop, func() *nightlightModule { return newNightlightWith(ctx, env) })
-	return m, nightlight.NewClient(bus.Conn(t))
+	return m, nightlightipc.NewClient(bus.Conn(t))
 }
 
-func requireNightlight(t *testing.T, client *nightlight.Client, when string, want nightlight.Status) {
+func requireNightlight(t *testing.T, client *nightlightipc.Client, when string, want nightlightipc.Status) {
 	t.Helper()
 	if got, err := client.Status(t.Context()); err != nil || got != want {
 		t.Errorf("%s, the bus says %+v, %v; want %+v", when, got, err, want)
@@ -235,18 +236,18 @@ func TestTheNightlightBusSwitchesTheFilterAndSaysWhatItShows(t *testing.T) {
 	cfg := sunsetConfig(false)
 	fake := &fakeSunset{clock: sunsetDay}
 	m, client := busNightlight(t, cfg, fake.env(t))
-	on := nightlight.Status{Enabled: true, Temperature: cfg.Nightlight.Temperature}
-	requireNightlight(t, client, "resting", nightlight.Status{})
+	on := nightlightipc.Status{Enabled: true, Temperature: cfg.Nightlight.Temperature}
+	requireNightlight(t, client, "resting", nightlightipc.Status{})
 	m.RunAction(config.ParseClickAction(":toggle"))
 	requireNightlight(t, client, "toggled on", on)
 	if err := client.SetEnabled(t.Context(), false); err != nil || fake.running {
 		t.Errorf("switching off: %v, the filter runs %v", err, fake.running)
 	}
-	requireNightlight(t, client, "switched off", nightlight.Status{})
+	requireNightlight(t, client, "switched off", nightlightipc.Status{})
 	if err := client.Preview(t.Context(), 2000); err != nil || fake.applied.Temp() != 2000 {
 		t.Errorf("a preview: %v, the filter shows %dK", err, fake.applied.Temp())
 	}
-	requireNightlight(t, client, "previewing", nightlight.Status{})
+	requireNightlight(t, client, "previewing", nightlightipc.Status{})
 	if err := client.SetEnabled(t.Context(), true); err != nil || fake.applied.Temp() != on.Temperature {
 		t.Errorf("switching on: %v, the filter shows %dK", err, fake.applied.Temp())
 	}
@@ -263,7 +264,7 @@ func TestTheNightlightBusSaysWhyTheDisplayTakesNoTint(t *testing.T) {
 	if err := client.Preview(t.Context(), 2000); !errors.Is(err, dbusx.ErrRefused) {
 		t.Errorf("previewing over another program: %v, want ErrRefused", err)
 	}
-	requireNightlight(t, client, "refused", nightlight.Status{})
+	requireNightlight(t, client, "refused", nightlightipc.Status{})
 	if err := client.SetEnabled(t.Context(), false); err != nil {
 		t.Errorf("switching off what is refused: %v", err)
 	}
@@ -280,7 +281,7 @@ func TestTheNightlightBusSaysWhyTheDisplayTakesNoTint(t *testing.T) {
 			t.Errorf("%s without a colour protocol: %v, want ErrUnavailable", what, err)
 		}
 	}
-	requireNightlight(t, client, "without a colour protocol", nightlight.Status{})
+	requireNightlight(t, client, "without a colour protocol", nightlightipc.Status{})
 }
 
 // unsettledSunset is a display whose compositor never says it is done.
@@ -328,7 +329,7 @@ func TestAnEaseIsAnnouncedAWholeKelvinAtATime(t *testing.T) {
 	}
 	fake.clock = dusk.Add(length)
 	m.svc.evaluate()
-	if got, want := waittest.For(t, seen, "the ease's end"), (nightlight.Status{Enabled: true, Temperature: cfg.Nightlight.Temperature}); got != want {
+	if got, want := waittest.For(t, seen, "the ease's end"), (nightlightipc.Status{Enabled: true, Temperature: cfg.Nightlight.Temperature}); got != want {
 		t.Errorf("after a step below a kelvin the bus announced %+v, want only the end, %+v", got, want)
 	}
 }
@@ -666,7 +667,7 @@ func TestNightlightEasesIntoAndOutOfNight(t *testing.T) {
 	if fake.running || !m.svc.stepping {
 		t.Fatalf("the first moment shows %v, stepping %v; want no filter yet, stepping", fake.running, m.svc.stepping)
 	}
-	lastTemp := uint32(nightlight.MaxTemp)
+	lastTemp := uint32(nightlightipc.MaxTemp)
 	for at := time.Minute; at < length; at += time.Minute {
 		fake.clock = start.Add(at)
 		m.svc.evaluate()
@@ -1374,7 +1375,7 @@ func TestNightlightPreviewShowsATemperatureThenGoesBack(t *testing.T) {
 	}
 
 	starts := fake.starts
-	if err := m.svc.preview(nightlight.MaxTemp + 1); err == nil {
+	if err := m.svc.preview(nightlightipc.MaxTemp + 1); err == nil {
 		t.Error("an out-of-range temperature was not refused")
 	}
 	if fake.starts != starts || len(fake.timers) != 3 {

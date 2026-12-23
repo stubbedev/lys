@@ -13,9 +13,9 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/kbdlight"
-	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
 // fakeBrightness is one output's brightness, counting every read and set.
@@ -28,17 +28,17 @@ type fakeBrightness struct {
 	sets          []string
 }
 
-func (f *fakeBrightness) Level(_ context.Context, output string) (brightness.Level, error) {
+func (f *fakeBrightness) Level(_ context.Context, output string) (brightnessipc.Level, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
 	if output == "" {
 		output = f.output
 	}
-	return brightness.Level{Output: output, Percent: f.level}, nil
+	return brightnessipc.Level{Output: output, Percent: f.level}, nil
 }
 
-func (f *fakeBrightness) Set(_ context.Context, output string, c brightness.Change) (float64, error) {
+func (f *fakeBrightness) Set(_ context.Context, output string, c brightnessipc.Change) (float64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
@@ -48,7 +48,7 @@ func (f *fakeBrightness) Set(_ context.Context, output string, c brightness.Chan
 	if output == "" {
 		output = f.output
 	}
-	f.level = c.Target(brightness.Device{Brightness: uint32(f.level), Max: 100}, 0)
+	f.level = c.From(f.level)
 	f.sets = append(f.sets, fmt.Sprintf("%s %v", output, f.level))
 	return f.level, nil
 }
@@ -341,7 +341,7 @@ func TestANightTemperatureOutOfRangeSaysSo(t *testing.T) {
 	f := &fakeNightLight{running: true}
 	n := NewNightLight(f)
 	loaded(t, n)
-	says := i18n.T("launcher-nightlight-range", i18n.Int("lowest", nightlight.MinTemp), i18n.Int("highest", nightlight.MaxTemp))
+	says := i18n.T("launcher-nightlight-range", i18n.Int("lowest", nightlightipc.MinTemp), i18n.Int("highest", nightlightipc.MaxTemp))
 	rows := n.Answer("night 500k")
 	if len(rows) != 1 || rows[0].Title != says {
 		t.Fatalf("rows %+v", rows)

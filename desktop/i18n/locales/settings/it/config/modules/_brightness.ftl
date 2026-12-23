@@ -33,7 +33,7 @@ settings-modules-brightness-label-max-length = Lunghezza massima dell'etichetta
     .description = Caratteri mostrati dall'etichetta prima che venga troncata; 0 non la tronca mai
 
 settings-modules-brightness-min-brightness = Luminosità minima
-    .description = Soglia minima (%) per l'azione di regolazione e per lys-shell brightness, così l'attenuazione non oscura mai del tutto; usa l'interruttore di oscuramento per arrivare allo 0%
+    .description = Soglia minima (%) per l'azione di regolazione e per lysctl output brightness, così l'attenuazione non oscura mai del tutto; usa l'interruttore di oscuramento per arrivare allo 0%
 
 settings-modules-brightness-enable-external = Monitor esterni
     .description = Controlla i monitor esterni tramite DDC/CI; richiede il modulo i2c-dev e l'accesso a /dev/i2c-*

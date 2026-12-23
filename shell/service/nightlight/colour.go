@@ -5,14 +5,11 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
-// The documented ranges of the module's temperature and gamma.
-const (
-	MinTemp  = 1000
-	MaxTemp  = 20000
-	MaxGamma = 200
-)
+// MaxGamma is the most the module's gamma can be.
+const MaxGamma = 200
 
 // miredsPerKelvin is the mired value of 1 K: a mired is a million over
 // the Kelvin temperature.
@@ -35,24 +32,16 @@ type Setting struct {
 // identity is the strength that leaves the display's colours alone.
 var identity = Setting{temp: NeutralTemp, gamma: 100}
 
-// NewSetting validates temp against MinTemp..MaxTemp and gamma against
+// NewSetting validates temp as nightlightipc.CheckTemp does and gamma against
 // 0..MaxGamma.
 func NewSetting(temp, gamma uint32) (Setting, error) {
-	if err := CheckTemp(temp); err != nil {
+	if err := nightlightipc.CheckTemp(temp); err != nil {
 		return Setting{}, err
 	}
 	if gamma > MaxGamma {
 		return Setting{}, fmt.Errorf("nightlight: gamma %d%% is outside 0-%d%%", gamma, MaxGamma)
 	}
 	return Setting{temp: float64(temp), gamma: float64(gamma)}, nil
-}
-
-// CheckTemp validates temp against MinTemp..MaxTemp.
-func CheckTemp(temp uint32) error {
-	if temp < MinTemp || temp > MaxTemp {
-		return fmt.Errorf("nightlight: temperature %dK is outside %d-%dK", temp, MinTemp, MaxTemp)
-	}
-	return nil
 }
 
 // Temp is the colour temperature in Kelvin, to the nearest whole one.

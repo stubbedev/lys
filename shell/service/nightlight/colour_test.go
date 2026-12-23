@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
 func mustSetting(t *testing.T, temp, gamma uint32) Setting {
@@ -116,7 +118,7 @@ func TestNewSettingRejectsOutOfRange(t *testing.T) {
 			t.Errorf("NewSetting(%d, %d) = %v, want an error naming %q", tc.temp, tc.gamma, err, tc.want)
 		}
 	}
-	for _, ok := range [][2]uint32{{MinTemp, 0}, {MaxTemp, MaxGamma}} {
+	for _, ok := range [][2]uint32{{nightlightipc.MinTemp, 0}, {nightlightipc.MaxTemp, MaxGamma}} {
 		if _, err := NewSetting(ok[0], ok[1]); err != nil {
 			t.Errorf("NewSetting(%d, %d): %v", ok[0], ok[1], err)
 		}
@@ -129,7 +131,7 @@ func TestNewSettingRejectsOutOfRange(t *testing.T) {
 func TestAnEaseCrossesTheFitsSeamWithoutAStep(t *testing.T) {
 	const visible = 0.005
 	const steps = 900
-	for _, temp := range []uint32{MinTemp, 3000, 6500, 6599, 6601, 6700, 7500, 10000, MaxTemp} {
+	for _, temp := range []uint32{nightlightipc.MinTemp, 3000, 6500, 6599, 6601, 6700, 7500, 10000, nightlightipc.MaxTemp} {
 		night := mustSetting(t, temp, 100)
 		prev := night.Eased(0).scale()
 		if prev != ([3]float64{1, 1, 1}) {

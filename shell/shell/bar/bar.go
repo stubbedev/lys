@@ -61,12 +61,13 @@ import (
 	"github.com/stubbedev/lys/shell/service/baripc"
 	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/focusipc"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/lyrics"
-	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/privacy"
 	"github.com/stubbedev/lys/shell/service/recorder"
@@ -835,7 +836,7 @@ func (s *shellStart) mount() {
 		}
 	}
 	if s.session != nil {
-		bus := nightlight.NewDaemon(nightlightControl{loop: application, current: func() *nightlightService { return rt.ctx.Nightlight }})
+		bus := nightlightipc.NewDaemon(nightlightControl{loop: application, current: func() *nightlightService { return rt.ctx.Nightlight }})
 		baseCtx.NightlightBus = bus
 		s.down.export(s.session, "nightlight", bus.Export)
 	}
@@ -885,7 +886,7 @@ func (s *shellStart) mount() {
 	}
 	s.down.add(followConnectors(sess, s.ctx.OutputBrightness.SetConnected))
 	if s.session != nil {
-		s.down.export(s.session, "brightness", brightness.NewDaemon(s.ctx.OutputBrightness).Export)
+		s.down.export(s.session, "brightness", brightnessipc.NewDaemon(s.ctx.OutputBrightness).Export)
 	}
 	bars := newSurfaceSet(host.open, awaitWallpaper)
 	barDaemon := baripc.NewDaemon(barControl{app: application, bars: bars, rt: rt, focused: focused})

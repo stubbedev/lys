@@ -16,6 +16,7 @@ import (
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/clockwatch"
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
 const (
@@ -194,11 +195,11 @@ func (s *nightlightService) showing() bool {
 	return s.enabled && s.refused == nil && s.unavailable == nil
 }
 
-func (s *nightlightService) status() nightlight.Status {
+func (s *nightlightService) status() nightlightipc.Status {
 	if !s.showing() {
-		return nightlight.Status{}
+		return nightlightipc.Status{}
 	}
-	return nightlight.Status{Enabled: true, Temperature: s.live.Temp()}
+	return nightlightipc.Status{Enabled: true, Temperature: s.live.Temp()}
 }
 
 // refusal is what keeps the filter off, in the shell's words: a
@@ -411,7 +412,7 @@ func (s *nightlightService) preview(temp uint32) error {
 		}
 		return err
 	})
-	s.stopPreview = s.env.after(nightlight.PreviewLength, func() { s.onLoop(func() { s.endPreview(n) }) })
+	s.stopPreview = s.env.after(nightlightipc.PreviewLength, func() { s.onLoop(func() { s.endPreview(n) }) })
 	return nil
 }
 

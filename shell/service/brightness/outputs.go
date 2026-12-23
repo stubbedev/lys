@@ -3,6 +3,7 @@ package brightness
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -11,13 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 )
-
-// Level is how bright an output is, in percent.
-type Level struct {
-	Output  string
-	Percent float64
-}
 
 // Outputs is the brightness of each of the session's outputs, read from
 // and set on the shell's own source, so the bar and the OSD follow every
@@ -49,6 +45,29 @@ func (o *Outputs) SetConnected(names []string) {
 	if !slices.Equal(*o.connected.Swap(&sorted), sorted) {
 		feed.Notify(o.plugged)
 	}
+}
+
+// Watch runs changed after every change of a level or of the outputs until
+// stop, which returns once it runs no more.
+func (o *Outputs) Watch(changed func()) (stop func(), err error) {
+	moved, stopMoved, err := o.src.Subscribe(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("brightness: follow the devices: %w", err)
+	}
+	plugged, stopPlugged := o.plugged.Subscribe()
+	var following sync.WaitGroup
+	for _, changes := range []<-chan struct{}{moved, plugged} {
+		following.Go(func() {
+			for range changes {
+				changed()
+			}
+		})
+	}
+	return func() {
+		stopPlugged()
+		stopMoved()
+		following.Wait()
+	}, nil
 }
 
 var errNoFocusedOutput = dbusx.ErrNotFound.Errorf("the compositor reports no focused output; name one")
@@ -87,7 +106,7 @@ func (o *Outputs) drivers(ctx context.Context, output string) ([]Device, error) 
 // Set changes output by c and returns its new level. An output the
 // session does not have, or none in focus, is ErrNotFound, and one no
 // device drives ErrUnavailable.
-func (o *Outputs) Set(ctx context.Context, output string, c Change) (float64, error) {
+func (o *Outputs) Set(ctx context.Context, output string, c brightnessipc.Change) (float64, error) {
 	output, err := o.named(output)
 	if err != nil {
 		return 0, err
@@ -101,7 +120,7 @@ func (o *Outputs) Set(ctx context.Context, output string, c Change) (float64, er
 	floor := o.floor()
 	var sum float64
 	for _, d := range drivers {
-		target := c.Target(d, floor)
+		target := Target(c, d, floor)
 		if err := o.src.Set(ctx, d.Name, target); err != nil {
 			return 0, fmt.Errorf("brightness: set %s on %s: %w", d.Name, output, err)
 		}
@@ -112,31 +131,45 @@ func (o *Outputs) Set(ctx context.Context, output string, c Change) (float64, er
 }
 
 // Level is output's level; it fails as Set does.
-func (o *Outputs) Level(ctx context.Context, output string) (Level, error) {
+func (o *Outputs) Level(ctx context.Context, output string) (brightnessipc.Level, error) {
 	output, err := o.named(output)
 	if err != nil {
-		return Level{}, err
+		return brightnessipc.Level{}, err
 	}
 	drivers, err := o.drivers(ctx, output)
 	if err != nil {
-		return Level{}, err
+		return brightnessipc.Level{}, err
 	}
 	percent, _ := AveragePercentage(drivers)
-	return Level{Output: output, Percent: percent}, nil
+	return brightnessipc.Level{Output: output, Percent: percent}, nil
 }
 
 // Levels is the level of each output a device drives, sorted by output.
-func (o *Outputs) Levels(ctx context.Context) ([]Level, error) {
+func (o *Outputs) Levels(ctx context.Context) ([]brightnessipc.Level, error) {
 	devices, err := o.devices(ctx)
 	if err != nil {
 		return nil, err
 	}
 	connected := *o.connected.Load()
-	levels := make([]Level, 0, len(connected))
+	levels := make([]brightnessipc.Level, 0, len(connected))
 	for _, output := range connected {
 		if percent, ok := AveragePercentage(driving(devices, output)); ok {
-			levels = append(levels, Level{Output: output, Percent: percent})
+			levels = append(levels, brightnessipc.Level{Output: output, Percent: percent})
 		}
 	}
 	return levels, nil
+}
+
+// Target is the percentage d moves to by c, a step counting from d's rounded
+// level, held between floor and 100. A positive floor never rounds to a dark
+// panel: it is at least one raw step of d.
+func Target(c brightnessipc.Change, d Device, floor float64) float64 {
+	return min(max(c.From(math.Round(d.Percentage())), deviceFloor(d, floor)), 100)
+}
+
+func deviceFloor(d Device, floor float64) float64 {
+	if floor <= 0 || d.Max == 0 {
+		return max(floor, 0)
+	}
+	return max(floor, 100/float64(d.Max))
 }

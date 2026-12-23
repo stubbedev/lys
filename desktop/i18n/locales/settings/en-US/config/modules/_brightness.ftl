@@ -33,7 +33,7 @@ settings-modules-brightness-label-max-length = Label Max Length
     .description = Characters the label shows before it is cut short; 0 never cuts it
 
 settings-modules-brightness-min-brightness = Minimum Brightness
-    .description = Floor (%) for the adjust action and lys-shell brightness, so a dimmer never goes fully dark; use the blackout toggle to reach 0%
+    .description = Floor (%) for the adjust action and lysctl output brightness, so a dimmer never goes fully dark; use the blackout toggle to reach 0%
 
 settings-modules-brightness-enable-external = External Monitors
     .description = Control external monitors over DDC/CI; needs the i2c-dev module and access to /dev/i2c-*

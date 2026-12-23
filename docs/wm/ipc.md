@@ -14,7 +14,7 @@ through `LYS_WM_SOCKET`, then takes the only socket in
 | --- | --- |
 | `lysctl window` | The windows: their focus, their place and how each shows |
 | `lysctl workspace` | The workspaces, the scratchpads and the [workspace layouts](#workspace-layouts) |
-| `lysctl output` | The outputs, their power and the [virtual outputs](#virtual-outputs) |
+| `lysctl output` | The outputs, their power, their brightness and night light, and the [virtual outputs](#virtual-outputs) |
 | `lysctl input` | The input devices, the keyboard layout and the lock keys |
 | `lysctl wm` | lys-wm itself: its config, binds, submap, overview, [events](#events) and [upgrade](./guide/upgrade) |
 

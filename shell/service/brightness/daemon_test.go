@@ -14,13 +14,13 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 )
 
-func serveOutputs(t *testing.T, outputs *Outputs) *Client {
+func serveOutputs(t *testing.T, bus *dbustest.Bus, outputs *Outputs) *brightnessipc.Client {
 	t.Helper()
-	bus := dbustest.Start(t)
-	shellbustest.Serve(t, bus.Conn(t), newDaemon(outputs, 0).Export)
-	return NewClient(bus.Conn(t))
+	shellbustest.Serve(t, bus.Conn(t), brightnessipc.NewDaemon(outputs).Export)
+	return brightnessipc.NewClient(bus.Conn(t))
 }
 
 // mute is a source that never says it changed.
@@ -31,16 +31,16 @@ func (mute) Subscribe(ctx context.Context) (<-chan struct{}, func(), error) {
 }
 
 func TestTheClientSetsAnOutputAndReadsItsNewLevel(t *testing.T) {
-	client := serveOutputs(t, laptop(mute{backlighttest.NewSource(panel, monitor)}))
+	client := serveOutputs(t, dbustest.Start(t), laptop(mute{backlighttest.NewSource(panel, monitor)}))
 	for _, step := range []struct {
 		output string
-		change Change
+		change brightnessipc.Change
 		level  float64
-		levels []Level
+		levels []brightnessipc.Level
 	}{
-		{"", Relative(10), 60, []Level{{"DP-2", 40}, {"eDP-1", 60}}},
-		{"DP-2", mustAbsolute(t, 0), testFloor, []Level{{"DP-2", testFloor}, {"eDP-1", 60}}},
-		{"eDP-1", Relative(250), 100, []Level{{"DP-2", testFloor}, {"eDP-1", 100}}},
+		{"", brightnessipc.Relative(10), 60, []brightnessipc.Level{{Output: "DP-2", Percent: 40}, {Output: "eDP-1", Percent: 60}}},
+		{"DP-2", mustAbsolute(t, 0), testFloor, []brightnessipc.Level{{Output: "DP-2", Percent: testFloor}, {Output: "eDP-1", Percent: 60}}},
+		{"eDP-1", brightnessipc.Relative(250), 100, []brightnessipc.Level{{Output: "DP-2", Percent: testFloor}, {Output: "eDP-1", Percent: 100}}},
 	} {
 		level, err := client.Set(t.Context(), step.output, step.change)
 		if err != nil || level != step.level {
@@ -54,7 +54,9 @@ func TestTheClientSetsAnOutputAndReadsItsNewLevel(t *testing.T) {
 
 func TestTheDaemonRefusesUnderTheSharedNames(t *testing.T) {
 	src := backlighttest.NewSource(panel, monitor)
-	client := serveOutputs(t, laptop(src))
+	bus := dbustest.Start(t)
+	client := serveOutputs(t, bus, laptop(src))
+	remote := bus.Conn(t).Object(brightnessipc.Address.Name, brightnessipc.Address.Path)
 	for _, c := range []struct {
 		method, output string
 		percent        float64
@@ -69,14 +71,14 @@ func TestTheDaemonRefusesUnderTheSharedNames(t *testing.T) {
 		{"Set", "DP-9", 50, dbusx.NameNotFound},
 		{"Adjust", "HDMI-A-1", 5, dbusx.NameUnavailable},
 	} {
-		if err := client.remote.Call(t.Context(), c.method, nil, c.output, c.percent); dbusxtest.ErrorName(err) != c.name {
+		if err := remote.CallWithContext(t.Context(), brightnessipc.Interface+"."+c.method, 0, c.output, c.percent).Err; dbusxtest.ErrorName(err) != c.name {
 			t.Errorf("%s(%q, %v) = %v, want %s", c.method, c.output, c.percent, err, c.name)
 		}
 	}
 	if n := len(src.Writes()); n != 0 {
 		t.Errorf("refused calls wrote %d levels", n)
 	}
-	if _, err := client.Set(t.Context(), "", Relative(5)); err != nil {
+	if _, err := client.Set(t.Context(), "", brightnessipc.Relative(5)); err != nil {
 		t.Errorf("after them: %v", err)
 	}
 }
@@ -84,36 +86,36 @@ func TestTheDaemonRefusesUnderTheSharedNames(t *testing.T) {
 func TestTheLevelsFollowEveryHandAndPlug(t *testing.T) {
 	src := backlighttest.NewSource(panel, monitor)
 	outputs := laptop(src)
-	levels := dbusxtest.Following(t, serveOutputs(t, outputs).Follow)
-	requireNext := func(after string, want ...Level) {
+	levels := dbusxtest.Following(t, serveOutputs(t, dbustest.Start(t), outputs).Follow)
+	requireNext := func(after string, want ...brightnessipc.Level) {
 		t.Helper()
 		if got := waittest.For(t, levels, "the levels after "+after); !slices.Equal(got, want) {
 			t.Fatalf("after %s the levels are %v, want %v", after, got, want)
 		}
 	}
-	requireNext("following", Level{"DP-2", 40}, Level{"eDP-1", 50})
+	requireNext("following", brightnessipc.Level{Output: "DP-2", Percent: 40}, brightnessipc.Level{Output: "eDP-1", Percent: 50})
 	if err := src.Set(t.Context(), panel.Name, 50); err != nil {
 		t.Fatal(err)
 	}
 	if err := src.Set(t.Context(), panel.Name, 70); err != nil {
 		t.Fatal(err)
 	}
-	requireNext("a brightness key", Level{"DP-2", 40}, Level{"eDP-1", 70})
+	requireNext("a brightness key", brightnessipc.Level{Output: "DP-2", Percent: 40}, brightnessipc.Level{Output: "eDP-1", Percent: 70})
 	outputs.SetConnected([]string{"eDP-1"})
-	requireNext("the monitor's unplugging", Level{"eDP-1", 70})
+	requireNext("the monitor's unplugging", brightnessipc.Level{Output: "eDP-1", Percent: 70})
 	src.Replug(panel)
-	requireNext("the panel's reset", Level{"eDP-1", 50})
+	requireNext("the panel's reset", brightnessipc.Level{Output: "eDP-1", Percent: 50})
 	outputs.SetConnected([]string{"DP-2", "eDP-1"})
 	src.Replug(panel, monitor)
-	requireNext("the monitor's return", Level{"DP-2", 40}, Level{"eDP-1", 50})
+	requireNext("the monitor's return", brightnessipc.Level{Output: "DP-2", Percent: 40}, brightnessipc.Level{Output: "eDP-1", Percent: 50})
 }
 
 func TestTheClientSaysWhenTheShellIsNotThere(t *testing.T) {
-	client := NewClient(dbustest.Start(t).Conn(t))
+	client := brightnessipc.NewClient(dbustest.Start(t).Conn(t))
 	if _, err := client.Levels(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
 		t.Errorf("reading: %v, want ErrNotRunning", err)
 	}
-	if _, err := client.Set(t.Context(), "", Relative(5)); !errors.Is(err, dbusx.ErrNotRunning) {
+	if _, err := client.Set(t.Context(), "", brightnessipc.Relative(5)); !errors.Is(err, dbusx.ErrNotRunning) {
 		t.Errorf("setting: %v, want ErrNotRunning", err)
 	}
 }

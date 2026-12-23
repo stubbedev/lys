@@ -23,7 +23,6 @@ func rootCommand(icons iconManager) *cli.Command {
 		Version: buildinfo.Version(),
 		Subcommands: []*cli.Command{
 			audioCommand(),
-			brightnessCommand(),
 			configCommand(),
 			iconsCommand(icons),
 			mediaCommand(),

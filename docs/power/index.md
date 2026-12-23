@@ -524,7 +524,7 @@ either, and `Resume()` hands control back:
 
 ```sh
 busctl --user get-property dev.stubbe.lys.AutoBrightness1 /dev/stubbe/lys/AutoBrightness dev.stubbe.lys.AutoBrightness1 State
-busctl --user call dev.stubbe.lys.AutoBrightness1 /dev/stubbe/lys/AutoBrightness dev.stubbe.lys.AutoBrightness1 Resume
+lysctl output resume-auto-brightness
 ```
 
 The name is on the bus only while the service runs.

@@ -1,4 +1,4 @@
-package nightlight
+package nightlightipc
 
 import (
 	"errors"
@@ -129,8 +129,8 @@ func TestWhatKeepsTheTintOffIsNamed(t *testing.T) {
 	control := &fakeControl{}
 	_, client := serveControl(t, control)
 	for _, c := range []struct{ why, is error }{
-		{ErrUnsupported, dbusx.ErrUnavailable},
-		{&RefusedError{Protocol: ctmIface}, dbusx.ErrRefused},
+		{dbusx.ErrUnavailable.Errorf("the compositor has no colour protocol"), dbusx.ErrUnavailable},
+		{dbusx.ErrRefused.Errorf("another program has the colours"), dbusx.ErrRefused},
 	} {
 		control.refuse(c.why)
 		for what, err := range map[string]error{

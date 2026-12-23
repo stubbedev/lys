@@ -48,7 +48,7 @@ func Nouns(c *dial.Connections) []op.Noun {
 		mail.Noun(c),
 		media.Noun(c),
 		network.Noun(c),
-		output.Noun(),
+		output.Noun(c),
 		power.Noun(c),
 		secret.Noun(c),
 		system.Noun(),

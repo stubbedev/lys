@@ -33,7 +33,7 @@ settings-modules-brightness-label-max-length = Maximale Beschriftungslänge
     .description = Zeichen, die die Beschriftung zeigt, bevor sie gekürzt wird; 0 kürzt nie
 
 settings-modules-brightness-min-brightness = Minimale Helligkeit
-    .description = Untergrenze (%) für die Anpassungsaktion und lys-shell brightness, damit ein Dimmer nie ganz dunkel wird; verwenden Sie den Verdunkelungsschalter, um 0 % zu erreichen
+    .description = Untergrenze (%) für die Anpassungsaktion und lysctl output brightness, damit ein Dimmer nie ganz dunkel wird; verwenden Sie den Verdunkelungsschalter, um 0 % zu erreichen
 
 settings-modules-brightness-enable-external = Externe Monitore
     .description = Externe Monitore über DDC/CI steuern; benötigt das Modul i2c-dev und Zugriff auf /dev/i2c-*

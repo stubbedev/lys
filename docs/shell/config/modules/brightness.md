@@ -29,7 +29,7 @@ bar:
 | `label` | [`LabelMode`](/shell/config/types#label-mode) | `"hover"` | When the label beside the icon shows the brightness percentage; `hover` grows it out while the pointer is on the module. |
 | `format` | string | `"{{ percent }}%"` | Format string for the label. |
 | `label-max-length` | u32 | `0` | Max label characters before truncation with ellipsis. Set to 0 to disable. |
-| `min-brightness` | [`Percentage`](/shell/config/types#percentage) | `5` | Lower bound (percent) for the native brightness-adjust action and `lys-shell brightness`. |
+| `min-brightness` | [`Percentage`](/shell/config/types#percentage) | `5` | Lower bound (percent) for the native brightness-adjust action and `lysctl output brightness`. |
 | `enable-external` | bool | `true` | Discover and control external monitors over DDC/CI (I²C). |
 | `thresholds` | array of [`ThresholdEntry`](/shell/config/types#threshold-entry) | `[]` | Dynamic color thresholds based on brightness percentage. |
 
@@ -58,7 +58,7 @@ icon without states ignores them.
 
 ::: details More about `min-brightness`
 
-Scrolling, clicking or a brightness key bound to `lys-shell brightness`
+Scrolling, clicking or a brightness key bound to `lysctl output brightness`
 never drops below this, so a dimmer cannot reach a fully dark screen by
 accident. Use the brightness-toggle action to intentionally blackout to
 0%.

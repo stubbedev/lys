@@ -223,26 +223,18 @@ func TestAutoCloseLeavesTheConnectionAsItFoundIt(t *testing.T) {
 	}
 }
 
-func TestResumeAutoHandsTheBacklightBack(t *testing.T) {
+func TestResumeHandsTheBacklightBack(t *testing.T) {
 	bus := dbustest.Start(t)
-	conn := bus.Conn(t)
-	err := ResumeAuto(t.Context(), conn)
-	if !errors.Is(err, ErrAutoNotRunning) {
-		t.Fatalf("without automatic brightness: %v, want ErrAutoNotRunning", err)
+	f := followAuto(t, bus.Conn(t))
+	if err := f.Resume(t.Context()); !errors.Is(err, dbusx.ErrNotRunning) {
+		t.Fatalf("without automatic brightness: %v, want ErrNotRunning", err)
 	}
 	daemon := serveAutoDaemon(t, bus, "paused")
-	if err := ResumeAuto(t.Context(), conn); err != nil {
+	if err := f.Resume(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := daemon.resumes.Load(); got != 1 {
 		t.Errorf("Resume reached the daemon %d times, want once", got)
-	}
-	f := followAuto(t, conn)
-	if err := f.Resume(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if got := daemon.resumes.Load(); got != 2 {
-		t.Errorf("Auto.Resume reached the daemon %d times in all, want twice", got)
 	}
 }
 

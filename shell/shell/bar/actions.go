@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/shell/internal/audiolevel"
 	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/sessionctl"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
@@ -266,7 +267,7 @@ func stepBrightness(ctx ModuleContext, delta int32) {
 	if ctx.Brightness == nil {
 		return
 	}
-	change := brightness.Relative(delta)
+	change := brightnessipc.Relative(delta)
 	floor := float64(ctx.Config.Brightness.MinBrightness)
 	go func() {
 		devices, err := ctx.Brightness.Devices(context.Background())
@@ -274,7 +275,7 @@ func stepBrightness(ctx ModuleContext, delta int32) {
 			return
 		}
 		for _, device := range devices {
-			if err := ctx.Brightness.Set(context.Background(), device.Name, change.Target(device, floor)); err != nil {
+			if err := ctx.Brightness.Set(context.Background(), device.Name, brightness.Target(change, device, floor)); err != nil {
 				log.Printf("click: brightness %s: %v", device.Name, err)
 			}
 		}

@@ -16,10 +16,6 @@ import (
 // autoTimeout bounds one call to automatic brightness.
 const autoTimeout = 5 * time.Second
 
-// ErrAutoNotRunning is what ResumeAuto wraps when automatic brightness
-// is off: nothing owns its name on the session bus.
-var ErrAutoNotRunning = errors.New("automatic brightness is not running: nothing owns " + autobrightness.ServiceName + " on the session bus")
-
 // Control is who sets the backlight: the user alone while automatic
 // brightness is off, or automatic brightness, following the room's
 // light or paused by a manual change.
@@ -148,8 +144,13 @@ func (a *Auto) Control() Control {
 // Subscribe ticks whenever the control or the room changed.
 func (a *Auto) Subscribe() (<-chan struct{}, func()) { return a.changes.Subscribe() }
 
-// Resume hands the backlight back to automatic brightness.
-func (a *Auto) Resume(ctx context.Context) error { return ResumeAuto(ctx, a.conn) }
+// Resume hands the backlight back to automatic brightness, which then
+// follows the room's light again; dbusx.ErrNotRunning when it is off.
+func (a *Auto) Resume(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, autoTimeout)
+	defer cancel()
+	return autobrightness.NewClient(a.conn).Resume(ctx)
+}
 
 // Close stops following, once the watch has taken its match rules off
 // the bus.
@@ -160,17 +161,4 @@ func (a *Auto) Close() error {
 		return fmt.Errorf("stop following automatic brightness: %w", err)
 	}
 	return nil
-}
-
-// ResumeAuto hands the backlight back to automatic brightness on conn,
-// which then follows the room's light again; ErrAutoNotRunning when it
-// is off.
-func ResumeAuto(ctx context.Context, conn *dbus.Conn) error {
-	ctx, cancel := context.WithTimeout(ctx, autoTimeout)
-	defer cancel()
-	err := autobrightness.NewClient(conn).Resume(ctx)
-	if errors.Is(err, dbusx.ErrNotRunning) {
-		return fmt.Errorf("%w: %w", ErrAutoNotRunning, err)
-	}
-	return err
 }

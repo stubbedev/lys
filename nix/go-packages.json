@@ -1031,25 +1031,39 @@
       "ctl/dial",
       "ctl/op",
       "ctl/ops/internal/action",
+      "ctl/ops/internal/switched",
+      "lib/third_party/godbus",
       "lib/wmipc",
-      "lib/wmipc/wmclient"
+      "lib/wmipc/wmclient",
+      "power/autobrightness",
+      "shell/service/brightnessipc",
+      "shell/service/nightlightipc"
     ],
     "external": [
       "cmp",
       "context",
       "fmt",
+      "math",
       "slices",
       "strconv",
-      "strings"
+      "strings",
+      "time"
     ],
     "testImports": [
       "ctl/cli/actiontest",
       "ctl/cli/clitest",
       "ctl/ops/opstest",
+      "desktop/service/backlight",
+      "desktop/service/backlight/backlighttest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
       "lib/testbuild",
-      "lib/testhome"
+      "lib/testhome",
+      "shell/service/brightness"
     ],
     "testExternal": [
+      "errors",
       "testing"
     ]
   },
@@ -14532,12 +14546,13 @@
       "settings/internal/wmstate",
       "shell/cava",
       "shell/service/batterysource",
-      "shell/service/brightness",
+      "shell/service/brightnessipc",
       "shell/service/chargestate",
       "shell/service/contacts",
       "shell/service/launcher",
       "shell/service/launcher/rowid",
       "shell/service/nightlight",
+      "shell/service/nightlightipc",
       "shell/service/notificationsipc",
       "shell/service/privacy",
       "shell/service/screenshare",
@@ -14630,6 +14645,7 @@
       "secrets/secretstest",
       "settings/internal/wmstate/wmstatetest",
       "settings/internal/wmtest",
+      "shell/service/brightness",
       "shell/service/notifications",
       "ui/transfer"
     ],
@@ -14882,7 +14898,6 @@
       "shell/portal",
       "shell/schema",
       "shell/service/baripc",
-      "shell/service/brightness",
       "shell/service/clipboardipc",
       "shell/service/focusipc",
       "shell/service/idleinhibitipc",
@@ -14932,7 +14947,6 @@
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
-      "desktop/service/backlight/backlighttest",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/niri",
       "desktop/service/wallpaper/extract",
@@ -14956,15 +14970,15 @@
       "lib/testhome",
       "lib/waittest",
       "lib/wmipc",
-      "power/autobrightness",
       "power/powerbus",
       "shell/internal/notifytest",
+      "shell/service/brightnessipc",
       "shell/service/calendaripc",
       "shell/service/idleinhibit",
       "shell/service/launcherbus",
       "shell/service/mango",
       "shell/service/mtp",
-      "shell/service/nightlight",
+      "shell/service/nightlightipc",
       "shell/service/notifications",
       "shell/service/recorder",
       "shell/service/recorder/recordertest",
@@ -16035,10 +16049,10 @@
       "desktop/service/backlight",
       "lib/dbusx",
       "lib/intconv",
-      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/udevmonitor",
-      "power/autobrightness"
+      "power/autobrightness",
+      "shell/service/brightnessipc"
     ],
     "external": [
       "context",
@@ -16067,6 +16081,27 @@
     ],
     "testExternal": [
       "maps",
+      "testing"
+    ]
+  },
+  "shell/service/brightnessipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "log",
+      "math",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -16843,7 +16878,7 @@
       "secrets/client",
       "secrets/vault",
       "shell/internal/clock",
-      "shell/service/brightness",
+      "shell/service/brightnessipc",
       "shell/service/calendar",
       "shell/service/contacts",
       "shell/service/contentindex",
@@ -16860,7 +16895,7 @@
       "shell/service/launcher/rowid",
       "shell/service/layouts",
       "shell/service/mail",
-      "shell/service/nightlight",
+      "shell/service/nightlightipc",
       "shell/service/notes",
       "shell/service/notifications",
       "shell/service/sni",
@@ -17179,12 +17214,11 @@
       "lib/atomicfile",
       "lib/dbusx",
       "lib/memfd",
-      "lib/shellbus",
-      "lib/third_party/godbus",
       "lib/third_party/gomath",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
-      "lib/wlr"
+      "lib/wlr",
+      "shell/service/nightlightipc"
     ],
     "external": [
       "context",
@@ -17204,11 +17238,7 @@
     ],
     "testImports": [
       "desktop/daytime",
-      "lib/dbustest",
-      "lib/dbusx/dbusxtest",
-      "lib/shellbus/shellbustest",
       "lib/testhome",
-      "lib/waittest",
       "lib/wltest"
     ],
     "testExternal": [
@@ -17219,6 +17249,32 @@
       "syscall",
       "testing",
       "time/tzdata"
+    ]
+  },
+  "shell/service/nightlightipc": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "strings",
+      "sync",
+      "testing"
     ]
   },
   "shell/service/notes": {
@@ -18247,6 +18303,7 @@
       "shell/service/batteryalert",
       "shell/service/batterysource",
       "shell/service/brightness",
+      "shell/service/brightnessipc",
       "shell/service/calendar",
       "shell/service/chargestate",
       "shell/service/clipboardipc",
@@ -18275,6 +18332,7 @@
       "shell/service/mango",
       "shell/service/mtp",
       "shell/service/nightlight",
+      "shell/service/nightlightipc",
       "shell/service/notes",
       "shell/service/notifications",
       "shell/service/notificationsipc",

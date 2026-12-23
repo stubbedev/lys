@@ -40,13 +40,17 @@ func (f *fakeOutputs) RemoveOutput(_ context.Context, name string) error {
 	return f.Failure
 }
 
+func onOutputs(fake *fakeOutputs) op.Noun {
+	return noun(services{outputs: clitest.Service[outputs](fake)})
+}
+
 func start() (op.Noun, *actiontest.Recorder) {
 	fake := &fakeOutputs{}
-	return noun(clitest.Service[outputs](fake)), &fake.Recorder
+	return onOutputs(fake), &fake.Recorder
 }
 
 func run(fake *fakeOutputs, args string) clitest.Outcome {
-	return clitest.Run(noun(clitest.Service[outputs](fake)), append([]string{"output"}, strings.Fields(args)...)...)
+	return clitest.Run(onOutputs(fake), append([]string{"output"}, strings.Fields(args)...)...)
 }
 
 func TestReading(t *testing.T) {

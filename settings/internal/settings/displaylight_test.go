@@ -21,30 +21,31 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/brightness"
-	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
 type fakeBrightness struct {
-	tell   func([]brightness.Level)
+	tell   func([]brightnessipc.Level)
 	fail   func(error)
-	at     brightness.Level
+	at     brightnessipc.Level
 	setErr error
 	sets   []string
 	closed bool
 }
 
-func (f *fakeBrightness) follow(handle func([]brightness.Level), failed func(error)) error {
+func (f *fakeBrightness) follow(handle func([]brightnessipc.Level), failed func(error)) error {
 	f.tell, f.fail = handle, failed
-	handle([]brightness.Level{f.at})
+	handle([]brightnessipc.Level{f.at})
 	return nil
 }
 
-func (f *fakeBrightness) set(_ context.Context, output string, change brightness.Change) (float64, error) {
+func (f *fakeBrightness) set(_ context.Context, output string, change brightnessipc.Change) (float64, error) {
 	if f.setErr != nil {
 		return 0, f.setErr
 	}
 	f.sets = append(f.sets, output)
-	f.at.Percent = change.Target(brightness.Device{Max: 100}, 0)
+	f.at.Percent = change.From(f.at.Percent)
 	return f.at.Percent, nil
 }
 
@@ -64,7 +65,7 @@ func lightPanel(t *testing.T, f brightnessControl, err error) *displaysPanel {
 }
 
 func TestEachDisplayShowsAndSetsItsOwnBrightness(t *testing.T) {
-	f := &fakeBrightness{at: brightness.Level{Output: "eDP-1", Percent: 60}}
+	f := &fakeBrightness{at: brightnessipc.Level{Output: "eDP-1", Percent: 60}}
 	p := lightPanel(t, f, nil)
 	if !p.lightRow.Visible() || !p.lightSlider.Visible() || p.lightSlider.Value() != 60 || p.lightState.Visible() {
 		t.Fatalf("the built-in display shows row %v slider %v at %v, note %q", p.lightRow.Visible(), p.lightSlider.Visible(), p.lightSlider.Value(), p.lightState.Text())
@@ -84,7 +85,7 @@ func TestEachDisplayShowsAndSetsItsOwnBrightness(t *testing.T) {
 }
 
 func TestABrightnessLysShellRefusesIsSaid(t *testing.T) {
-	f := &fakeBrightness{at: brightness.Level{Output: "eDP-1", Percent: 60}, setErr: errors.New("logind: access denied")}
+	f := &fakeBrightness{at: brightnessipc.Level{Output: "eDP-1", Percent: 60}, setErr: errors.New("logind: access denied")}
 	p := lightPanel(t, f, nil)
 	p.lightSlider.OnCommit(30)
 	if !p.status.Visible() || p.status.Text() != locale.T().Get("settings-displays-brightness-failed") || p.status.detail.Text() != "logind: access denied" || f.at.Percent != 60 {
@@ -187,24 +188,24 @@ func TestTheBrightnessClientFollowsAndSetsLysShellsLevels(t *testing.T) {
 	src := backlighttest.NewSource(backlight.Device{Name: "intel_backlight", Type: backlight.TypeRaw, Brightness: 50, Max: 100, Connector: "eDP-1"})
 	outputs := brightness.NewOutputs(src, func() (string, bool) { return "", false }, func() float64 { return 5 })
 	outputs.SetConnected([]string{"eDP-1", "HDMI-A-1"})
-	shellbustest.Serve(t, bus.Conn(t), brightness.NewDaemon(outputs).Export)
+	shellbustest.Serve(t, bus.Conn(t), brightnessipc.NewDaemon(outputs).Export)
 	ctl, err := openBrightness(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ctl.close() })
-	told := make(chan []brightness.Level, 4)
-	if err := ctl.follow(func(levels []brightness.Level) { told <- levels }, func(err error) { t.Error(err) }); err != nil {
+	told := make(chan []brightnessipc.Level, 4)
+	if err := ctl.follow(func(levels []brightnessipc.Level) { told <- levels }, func(err error) { t.Error(err) }); err != nil {
 		t.Fatal(err)
 	}
 	requireTold := func(percent float64) {
 		t.Helper()
-		if got := waittest.For(t, told, "the levels"); !slices.Equal(got, []brightness.Level{{Output: "eDP-1", Percent: percent}}) {
+		if got := waittest.For(t, told, "the levels"); !slices.Equal(got, []brightnessipc.Level{{Output: "eDP-1", Percent: percent}}) {
 			t.Errorf("told %v, want eDP-1 at %v alone", got, percent)
 		}
 	}
 	requireTold(50)
-	low, err := brightness.Absolute(2)
+	low, err := brightnessipc.Absolute(2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,9 +219,9 @@ func TestTheBrightnessClientFollowsAndSetsLysShellsLevels(t *testing.T) {
 }
 
 func TestTheDisplaysSliderFollowsLysShell(t *testing.T) {
-	f := &fakeBrightness{at: brightness.Level{Output: "eDP-1", Percent: 60}}
+	f := &fakeBrightness{at: brightnessipc.Level{Output: "eDP-1", Percent: 60}}
 	p := lightPanel(t, f, nil)
-	f.tell([]brightness.Level{{Output: "eDP-1", Percent: 45}})
+	f.tell([]brightnessipc.Level{{Output: "eDP-1", Percent: 45}})
 	if p.lightSlider.Value() != 45 {
 		t.Errorf("after a brightness key the slider shows %v, want 45", p.lightSlider.Value())
 	}
@@ -228,7 +229,7 @@ func TestTheDisplaysSliderFollowsLysShell(t *testing.T) {
 	if p.lightSlider.Visible() || p.lightState.kind != stateUnavailable || p.lightState.detail.Text() != "lys-shell left" {
 		t.Errorf("without lys-shell the slider shows %v, note %q", p.lightSlider.Visible(), p.lightState.detail.Text())
 	}
-	f.tell([]brightness.Level{{Output: "eDP-1", Percent: 70}})
+	f.tell([]brightnessipc.Level{{Output: "eDP-1", Percent: 70}})
 	if !p.lightSlider.Visible() || p.lightState.Visible() || p.lightSlider.Value() != 70 {
 		t.Errorf("once lys-shell is back the slider shows %v at %v", p.lightSlider.Visible(), p.lightSlider.Value())
 	}
@@ -240,10 +241,10 @@ func TestTheDisplaysSliderFollowsLysShell(t *testing.T) {
 }
 
 // shownNightlight is a night light that is on or off as it is told.
-type shownNightlight struct{ daemon *nightlight.Daemon }
+type shownNightlight struct{ daemon *nightlightipc.Daemon }
 
 func (n *shownNightlight) SetEnabled(on bool) error {
-	n.daemon.Show(nightlight.Status{Enabled: on})
+	n.daemon.Show(nightlightipc.Status{Enabled: on})
 	return nil
 }
 
@@ -252,7 +253,7 @@ func (*shownNightlight) Preview(uint32) error { return nil }
 func TestTheNightLightClientFollowsLysShell(t *testing.T) {
 	bus := dbustest.Start(t)
 	light := &shownNightlight{}
-	light.daemon = nightlight.NewDaemon(light)
+	light.daemon = nightlightipc.NewDaemon(light)
 	shellbustest.Serve(t, bus.Conn(t), light.daemon.Export)
 	ctl, err := openNightlight(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
@@ -292,12 +293,12 @@ func TestTheShellsClientsNeverStartIt(t *testing.T) {
 		"set the night light":  func() error { return light.set(ctx, true) },
 		"follow the brightness": func() error {
 			left := make(chan error, 1)
-			if err := levels.follow(func([]brightness.Level) {}, func(err error) { left <- err }); err != nil {
+			if err := levels.follow(func([]brightnessipc.Level) {}, func(err error) { left <- err }); err != nil {
 				return err
 			}
 			return waittest.For(t, left, "word that lys-shell does not run")
 		},
-		"set the brightness":          func() error { _, err := levels.set(ctx, "eDP-1", brightness.Relative(5)); return err },
+		"set the brightness":          func() error { _, err := levels.set(ctx, "eDP-1", brightnessipc.Relative(5)); return err },
 		"read whether not to disturb": func() error { _, err := dnd.read(ctx); return err },
 		"set whether not to disturb":  func() error { return dnd.set(ctx, true) },
 	} {
@@ -368,7 +369,7 @@ func TestTheTemperaturePreviewShowsTheSlidersValueForAWhile(t *testing.T) {
 	if c.button.Enabled() || c.label.Text() != locale.T().Get("settings-nightlight-previewing") {
 		t.Errorf("while previewing the button is enabled %v and reads %q", c.button.Enabled(), c.label.Text())
 	}
-	clock.Advance(nightlight.PreviewLength - time.Millisecond)
+	clock.Advance(nightlightipc.PreviewLength - time.Millisecond)
 	if c.button.Enabled() {
 		t.Error("the button came back before the preview ended")
 	}

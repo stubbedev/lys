@@ -35,17 +35,21 @@ See [Editing config](/shell/guide/editing-config).
 | `audio output-mute` / `input-mute` | Toggle mute |
 | `audio sinks` / `sources` / `status` | List outputs, inputs, current state |
 
-## brightness
+## Brightness and night light
 
 ```sh
-lys-shell brightness +10
-lys-shell brightness 50 --output DP-1
-lys-shell brightness auto
+lysctl output brightness +10
+lysctl output brightness 50 --output DP-1
+lysctl output resume-auto-brightness
+lysctl output night-light toggle
+lysctl output preview-night-light 3000
 ```
 
-`N` sets, `+N` raises, `-N` lowers, in percent, on the focused output or `--output`/`-o`. Never below `modules.brightness.min-brightness`. Laptop panels change through logind (no root needed); external monitors over DDC/CI when `modules.brightness.enable-external` is on. The shell applies the change, so the OSD and the bar module follow. It prints the new level, after the output's name when you gave one.
+These are commands of [`lysctl`](/wm/ipc), over the running shell. `N` sets, `+N` raises, `-N` lowers, in percent, on the focused output or `--output`/`-o`. Never below `modules.brightness.min-brightness`. Laptop panels change through logind (no root needed); external monitors over DDC/CI when `modules.brightness.enable-external` is on. The shell applies the change, so the OSD and the bar module follow. The new level is printed, and without `N` the current one; the focused output is then the one lys-wm names.
 
-`auto` hands the backlight back to [lys-power's automatic brightness](/power/#automatic-brightness) after a manual change paused it. It fails when automatic brightness is not running.
+`resume-auto-brightness` hands the backlight back to [lys-power's automatic brightness](/power/#automatic-brightness) after a manual change paused it. It fails when automatic brightness is not running.
+
+`night-light` prints or sets the night light, `preview-night-light` shows a colour temperature for five seconds.
 
 ## media
 
@@ -203,7 +207,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | --- | --- |
 | `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1`: properties `Outputs`, `Inputs`, `Streams` and `Cards`, announced when they change, at most ten times a second. `SetOutputVolume`, `AdjustOutputVolume`, `SetOutputMuted`, `ToggleOutputMuted` and `SetDefaultOutput` take the name of an output, `""` for the default one, and have twins for inputs; `SetStreamVolume`, `SetStreamMuted` and `MoveStream` take the id of a stream, `SetCardProfile` the index of a card. Volumes are in percent |
 | `/dev/stubbe/lys/Bar` | `dev.stubbe.lys.Bar1`: `Show`, `Hide`, `Toggle`, `Reveal`, `Focus`, `ToggleDashboard`, each on an output, `""` for every one or, for the last two, the focused one; property `Outputs`, each output that has a bar and whether that is hidden |
-| `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
+| `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1`: `Set` with an output and a level and `Adjust` with an output and a step, `""` for the focused output, both in percent, answer the level the output then has; property `Levels`, each output that can be dimmed and its level, announced at most ten times a second |
 | `/dev/stubbe/lys/Calendar` | `dev.stubbe.lys.Calendar1` |
 | `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1`: `Copy` puts a text on the clipboard; `List` with a limit lists what it remembers, newest first, each with an id, MIME type, kind (`text`, `files`, `image` or `other`), whether it is pinned, size in bytes and a one-line preview; `Read`, `CopyEntry`, `Pin`, `Unpin` and `Remove` take an entry's id, `Clear` forgets all that is not pinned; property `Count`. `Read` returns a pipe with the content. `CopyEntry` answers once the entry is on the clipboard, in the one type the history keeps of it, a text as every type of text. A selection marked secret is not listed. Without a history only `Copy` is available |
 | `/dev/stubbe/lys/DialogQueue` | `dev.stubbe.lys.DialogQueue1` |
@@ -213,7 +217,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Launcher` | `dev.stubbe.lys.Launcher1`: `Search` with a query and a limit lists what the search panel does, each row with an id, title, subtitle and section, once every source has answered or after three seconds; `Run` does the default action of the row with an id, or of a `lys-launcher://` link, and answers what it did (`closed`, `copied`, `typed`, `pasted` or `done`) and a message; `History` with a mode, as `drun`, lists what was launched in it, the last first; `ClearHistory` forgets that for every mode, with what the search learned from it. A row without an id cannot be run. `Run` is `Unavailable` for a row that needs the launcher's window and `Cancelled` for one called off. Generated passwords, the clipboard history and what is made of the clipboard are not listed |
 | `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1`: properties `Players`, each player with its track, state (`playing`, `paused`, `stopped`), length in ms, loop mode (`none`, `track`, `playlist`), shuffle (`on`, `off`), volume in percent and whether it can seek, go next and go previous, and `ActivePlayer`, announced together when they change, at most ten times a second. `Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous`, `Position`, `SetPosition` (both in ms; one past the end of the track is refused), `SetShuffle`, `ToggleShuffle`, `SetLoop` and `SetActivePlayer` take the id of a player, `""` for the active one |
 | `/dev/stubbe/lys/MTP` | `dev.stubbe.lys.MTP1` |
-| `/dev/stubbe/lys/Nightlight` | `dev.stubbe.lys.Nightlight1` |
+| `/dev/stubbe/lys/Nightlight` | `dev.stubbe.lys.Nightlight1`: `SetEnabled`, and `Preview` with a colour temperature in kelvin, answer once the display took the change; properties `Enabled` and `Temperature`, 0 while it is off |
 | `/dev/stubbe/lys/Notifications` | `dev.stubbe.lys.Notifications1`: `List`, `Dismiss`, `Clear`, `Invoke`, `SetDnd`, `ToggleDnd`, `SetDndUntil`; properties `Count`, `PopupCount`, `Dnd`, `DndReason`, `DndUntil`; signal `Changed` when the history changed |
 | `/dev/stubbe/lys/PortalDialogs` | `dev.stubbe.lys.PortalDialogs1` |
 | `/dev/stubbe/lys/Print` | `dev.stubbe.lys.Print1` |

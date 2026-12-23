@@ -1882,7 +1882,7 @@
         "min-brightness": {
           "$ref": "#/$defs/Percentage",
           "default": 5,
-          "description": "Lower bound (percent) for the native brightness-adjust action and\n`lys-shell brightness`.\n\nScrolling, clicking or a brightness key bound to `lys-shell brightness`\nnever drops below this, so a dimmer cannot reach a fully dark screen by\naccident. Use the brightness-toggle action to intentionally blackout to\n0%."
+          "description": "Lower bound (percent) for the native brightness-adjust action and\n`lysctl output brightness`.\n\nScrolling, clicking or a brightness key bound to `lysctl output brightness`\nnever drops below this, so a dimmer cannot reach a fully dark screen by\naccident. Use the brightness-toggle action to intentionally blackout to\n0%."
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",

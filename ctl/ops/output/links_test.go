@@ -14,4 +14,11 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
-func TestLinksNothingOfItsOwn(t *testing.T) { opstest.RequireLinks(t) }
+func TestLinksOnlyItsClients(t *testing.T) {
+	opstest.RequireLinks(t,
+		"lib/shellbus",
+		"power/autobrightness",
+		"shell/service/brightnessipc",
+		"shell/service/nightlightipc",
+	)
+}

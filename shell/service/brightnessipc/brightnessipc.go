@@ -1,4 +1,6 @@
-package brightness
+// Package brightnessipc is dev.stubbe.lys.Brightness1: how bright each of
+// the running shell's outputs is, for other processes.
+package brightnessipc
 
 import (
 	"context"
@@ -18,6 +20,12 @@ const Interface = "dev.stubbe.lys.Brightness1"
 // Address is where the shell serves Interface.
 var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.BrightnessPath, Interface: Interface}
 
+// Level is how bright an output is, in percent.
+type Level struct {
+	Output  string
+	Percent float64
+}
+
 const levels = dbusx.Plain[[]Level]("Levels")
 
 const (
@@ -27,56 +35,55 @@ const (
 	announcePace = 100 * time.Millisecond
 )
 
+// Control is the brightness of the session's outputs. An output "" is the
+// focused one.
+type Control interface {
+	// Levels is the level of each output a device drives, sorted by output.
+	Levels(ctx context.Context) ([]Level, error)
+	// Set changes output and returns its new level: ErrNotFound for an
+	// output the session does not have, or when none has the focus, and
+	// ErrUnavailable for one no device drives.
+	Set(ctx context.Context, output string, change Change) (float64, error)
+	// Watch runs changed after every change of the levels until stop, which
+	// returns once it runs no more.
+	Watch(changed func()) (stop func(), err error)
+}
+
 // Daemon is the dev.stubbe.lys.Brightness1 object.
 type Daemon struct {
-	outputs *Outputs
-	pace    time.Duration
+	control Control
 
-	// publishing keeps an older reading of outputs from replacing a newer
+	// publishing keeps an older reading of control from replacing a newer
 	// one.
 	publishing sync.Mutex
 	levels     *dbusx.Published[[]Level, []Level]
 }
 
-// NewDaemon serves outputs.
-func NewDaemon(outputs *Outputs) *Daemon { return newDaemon(outputs, announcePace) }
-
-func newDaemon(outputs *Outputs, pace time.Duration) *Daemon {
-	return &Daemon{outputs: outputs, pace: pace, levels: dbusx.NewPublished(levels, []Level{})}
+// NewDaemon serves control.
+func NewDaemon(control Control) *Daemon {
+	return &Daemon{control: control, levels: dbusx.NewPublished(levels, []Level{})}
 }
 
 // Export serves the daemon on conn and announces its levels until the
 // returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	moved, stopMoved, err := d.outputs.src.Subscribe(context.Background())
+	stop, err := d.control.Watch(d.publish)
 	if err != nil {
-		return nil, fmt.Errorf("brightness: follow the devices: %w", err)
+		return nil, err
 	}
-	plugged, stopPlugged := d.outputs.plugged.Subscribe()
 	d.publish()
 	unexport, err := dbusx.Export(conn, Address.Path, dbusx.Interface{
 		Name:      Address.Interface,
 		Methods:   d,
 		Published: []dbusx.PublishedProperty{d.levels},
-		Pace:      d.pace,
+		Pace:      announcePace,
 	})
 	if err != nil {
-		stopPlugged()
-		stopMoved()
+		stop()
 		return nil, err
 	}
-	var following sync.WaitGroup
-	for _, changes := range []<-chan struct{}{moved, plugged} {
-		following.Go(func() {
-			for range changes {
-				d.publish()
-			}
-		})
-	}
 	return func() {
-		stopPlugged()
-		stopMoved()
-		following.Wait()
+		stop()
 		unexport()
 	}, nil
 }
@@ -86,7 +93,7 @@ func (d *Daemon) publish() {
 	defer d.publishing.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonTimeout)
 	defer cancel()
-	now, err := d.outputs.Levels(ctx)
+	now, err := d.control.Levels(ctx)
 	if err != nil {
 		log.Printf("%v; %s keeps the levels it had", err, Interface)
 		return
@@ -96,7 +103,7 @@ func (d *Daemon) publish() {
 
 // Set moves output, or the focused output for "", to percent and returns
 // the level it then has: InvalidArgs for one outside 0..=100, and it
-// fails as Outputs.Set does.
+// fails as Control.Set does.
 func (d *Daemon) Set(output string, percent float64) (float64, *dbus.Error) {
 	return d.change(output, percent, Absolute)
 }
@@ -104,7 +111,7 @@ func (d *Daemon) Set(output string, percent float64) (float64, *dbus.Error) {
 // Adjust moves output, or the focused output for "", by percent of the
 // full level, and answers as Set does.
 func (d *Daemon) Adjust(output string, by float64) (float64, *dbus.Error) {
-	return d.change(output, by, stepBy)
+	return d.change(output, by, Step)
 }
 
 func (d *Daemon) change(output string, percent float64, parse func(float64) (Change, error)) (float64, *dbus.Error) {
@@ -114,7 +121,7 @@ func (d *Daemon) change(output string, percent float64, parse func(float64) (Cha
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), daemonTimeout)
 	defer cancel()
-	level, err := d.outputs.Set(ctx, output, change)
+	level, err := d.control.Set(ctx, output, change)
 	if err != nil {
 		return 0, dbusx.Refuse(err)
 	}
@@ -141,7 +148,7 @@ func (c *Client) Follow(ctx context.Context, handle func([]Level), failed func(e
 }
 
 // Set changes output, or the focused output for "", and returns the level
-// it then has; see Outputs.Set.
+// it then has; see Control.Set.
 func (c *Client) Set(ctx context.Context, output string, change Change) (float64, error) {
 	method := "Set"
 	if change.relative {

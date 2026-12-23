@@ -1,4 +1,6 @@
-package nightlight
+// Package nightlightipc is dev.stubbe.lys.Nightlight1: the running shell's
+// night light, for other processes.
+package nightlightipc
 
 import (
 	"context"
@@ -19,6 +21,20 @@ var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.NightlightPath, 
 // PreviewLength is how long Preview shows a temperature before the
 // display goes back to what the night light shows.
 const PreviewLength = 5 * time.Second
+
+// The colour temperatures the night light can show, in kelvin.
+const (
+	MinTemp = 1000
+	MaxTemp = 20000
+)
+
+// CheckTemp validates temp against MinTemp..MaxTemp.
+func CheckTemp(temp uint32) error {
+	if temp < MinTemp || temp > MaxTemp {
+		return fmt.Errorf("nightlight: temperature %dK is outside %d-%dK", temp, MinTemp, MaxTemp)
+	}
+	return nil
+}
 
 // Status is the night light as it is now.
 type Status struct {
@@ -42,8 +58,8 @@ var status = dbusx.Record[Status](func(s *Status) []dbusx.Followed {
 })
 
 // Control is the night light the daemon drives. Each method returns once
-// the display took the change, or with why it did not: ErrUnsupported
-// without a colour protocol, a RefusedError when another program has the
+// the display took the change, or with why it did not: ErrUnavailable
+// without a colour protocol, ErrRefused when another program has the
 // display's colours.
 type Control interface {
 	// SetEnabled turns the night light on or off, as the bar's toggle

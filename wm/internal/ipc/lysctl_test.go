@@ -28,8 +28,12 @@ var other = map[string]string{
 	"workspace set-layout LAYOUT": `{"workspace":1,"output":"DP-1"}`,
 }
 
-// elsewhere is the commands that wait for a person or a new lys-wm.
-var elsewhere = []string{"window pick", "wm upgrade"}
+// elsewhere is the commands that wait for a person or a new lys-wm, and
+// those that another program answers.
+var elsewhere = []string{
+	"window pick", "wm upgrade",
+	"output brightness", "output resume-auto-brightness", "output night-light", "output preview-night-light",
+}
 
 func commandLines(t *testing.T, operation op.Operation) [][]string {
 	t.Helper()

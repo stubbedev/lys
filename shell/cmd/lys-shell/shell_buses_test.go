@@ -24,7 +24,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/baripc"
-	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/calendaripc"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 	"github.com/stubbedev/lys/shell/service/focusipc"
@@ -32,7 +32,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/idleinhibitipc"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/mtp"
-	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/service/shellipc"
@@ -53,8 +53,8 @@ var shellSessionNames = []string{
 }
 
 var shellInterfaces = []dbusx.Address{
-	pulse.Address, baripc.Address, brightness.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
-	idleinhibitipc.Address, launcherbus.Address, mpris.Address, mtp.Address, nightlight.Address, notificationsipc.Address,
+	pulse.Address, baripc.Address, brightnessipc.Address, calendaripc.Address, clipboardipc.Address, dialogqueue.ConfirmAddress, filechooser.Address, focusipc.Address,
+	idleinhibitipc.Address, launcherbus.Address, mpris.Address, mtp.Address, nightlightipc.Address, notificationsipc.Address,
 	portaldialogs.Address, printdialog.Address, recorderipc.Address, screenshot.Address,
 	sharepicker.Address, shellipc.Address, trayipc.Address, vpnipc.Address, wallpaperipc.Address, widgetipc.Address,
 }

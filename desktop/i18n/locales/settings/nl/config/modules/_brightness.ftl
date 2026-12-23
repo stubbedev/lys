@@ -29,7 +29,7 @@ settings-modules-brightness-label-max-length = Maximale labellengte
     .description = Tekens die het label toont voordat het wordt ingekort; 0 kort het nooit in
 
 settings-modules-brightness-min-brightness = Minimale helderheid
-    .description = Ondergrens (%) voor de aanpasactie en lys-shell brightness, zodat dimmen nooit helemaal zwart maakt; gebruik de verduisteringsschakelaar om 0% te bereiken
+    .description = Ondergrens (%) voor de aanpasactie en lysctl output brightness, zodat dimmen nooit helemaal zwart maakt; gebruik de verduisteringsschakelaar om 0% te bereiken
 
 settings-modules-brightness-enable-external = Externe monitoren
     .description = Externe monitoren via DDC/CI bedienen; vereist de i2c-dev-module en toegang tot /dev/i2c-*

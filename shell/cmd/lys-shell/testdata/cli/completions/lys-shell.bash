@@ -19,9 +19,6 @@ _lys-shell() {
             lys__shell,audio)
                 cmd="lys__shell__audio"
                 ;;
-            lys__shell,brightness)
-                cmd="lys__shell__brightness"
-                ;;
             lys__shell,colorpicker)
                 cmd="lys__shell__colorpicker"
                 ;;
@@ -201,9 +198,6 @@ _lys-shell() {
                 ;;
             lys__shell__help,audio)
                 cmd="lys__shell__help__audio"
-                ;;
-            lys__shell__help,brightness)
-                cmd="lys__shell__help__brightness"
                 ;;
             lys__shell__help,colorpicker)
                 cmd="lys__shell__help__colorpicker"
@@ -1283,7 +1277,7 @@ _lys-shell() {
 
     case "${cmd}" in
         lys__shell)
-            opts="-h -V --help --version audio brightness config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
+            opts="-h -V --help --version audio config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -1527,28 +1521,6 @@ _lys-shell() {
                 return 0
             fi
             case "${prev}" in
-                *)
-                    COMPREPLY=()
-                    ;;
-            esac
-            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-            return 0
-            ;;
-        lys__shell__brightness)
-            opts="-o -h --output --help <CHANGE>"
-            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
-                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-                return 0
-            fi
-            case "${prev}" in
-                --output)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -o)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
                 *)
                     COMPREPLY=()
                     ;;
@@ -1909,7 +1881,7 @@ _lys-shell() {
             return 0
             ;;
         lys__shell__help)
-            opts="audio brightness config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
+            opts="audio config icons media notify panel power systray wallpaper idle focus launcher lock logout vpn recorder screenshot colorpicker widget toast portal shell completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -2023,20 +1995,6 @@ _lys-shell() {
         lys__shell__help__audio__status)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
-                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-                return 0
-            fi
-            case "${prev}" in
-                *)
-                    COMPREPLY=()
-                    ;;
-            esac
-            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-            return 0
-            ;;
-        lys__shell__help__brightness)
-            opts=""
-            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi

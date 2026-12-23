@@ -1,5 +1,5 @@
 // Package output is the operations on the outputs: what there are, which
-// one has the focus, and what each shows.
+// one has the focus, what each shows, how bright and in which colours.
 package output
 
 import (
@@ -27,21 +27,38 @@ type outputs interface {
 }
 
 // Noun is `lysctl output`.
-func Noun() op.Noun {
-	return noun(dial.Compositor(func(c *wmclient.Client) outputs { return c }))
+func Noun(c *dial.Connections) op.Noun {
+	return noun(services{
+		outputs:        dial.Compositor(func(c *wmclient.Client) outputs { return c }),
+		backlights:     onBrightness1(c),
+		autoBrightness: onAutoBrightness1(c),
+		nightLight:     onNightlight1(c),
+	})
 }
 
-func noun(on op.Service[outputs]) op.Noun {
+// services is who does what the operations ask. Each is reached by its own
+// operations alone, so those on lys-wm need no other.
+type services struct {
+	outputs        op.Service[outputs]
+	backlights     op.Service[backlights]
+	autoBrightness op.Service[autoBrightness]
+	nightLight     op.Service[nightLight]
+}
+
+func noun(s services) op.Noun {
+	on := s.outputs
 	return op.Noun{
 		Name:    "output",
 		Area:    op.Compositor,
-		Summary: "The outputs: their focus, their power and what they show",
+		Summary: "The outputs: their focus, their power, their light and what they show",
 		Declare: func() []op.Operation {
 			return []op.Operation{
 				list(on), show(on), focus(on), power(on),
 				primary(on), clearPrimary(on), mirror(on), unmirror(on),
 				create(on), remove(on),
 				zoom(on), cast(on), frames(on),
+				setBrightness(s.backlights, on), resumeAutoBrightness(s.autoBrightness),
+				setNightLight(s.nightLight), previewNightLight(s.nightLight),
 			}
 		},
 	}

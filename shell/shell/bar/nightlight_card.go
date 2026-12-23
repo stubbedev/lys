@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -41,7 +42,7 @@ func newNightlightCard(ctx ModuleContext, font render.Font, px float64, svc *nig
 	c.item.AddAction(c.toggle)
 	row.Append(c.item, false)
 
-	c.slider = widgets.NewRangedSlider(widgets.Range{Min: nightlight.MinTemp, Max: nightlight.NeutralTemp}, nightlight.NeutralTemp, widget.TextFace{Font: font, Px: px}, ctx.sliderLoop())
+	c.slider = widgets.NewRangedSlider(widgets.Range{Min: nightlightipc.MinTemp, Max: nightlight.NeutralTemp}, nightlight.NeutralTemp, widget.TextFace{Font: font, Px: px}, ctx.sliderLoop())
 	c.slider.SetFormat(func(v float64) string { return kelvinText(nightlightTemperature(v)) })
 	c.slider.Knob.AddClass("brightness-nightlight-slider")
 	c.slider.ValueLabel().AddClass("brightness-slider-value", css.Numeric)

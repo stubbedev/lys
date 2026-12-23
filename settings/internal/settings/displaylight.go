@@ -12,8 +12,9 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
-	"github.com/stubbedev/lys/shell/service/brightness"
+	"github.com/stubbedev/lys/shell/service/brightnessipc"
 	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -22,14 +23,14 @@ import (
 type brightnessControl interface {
 	// follow has handle take the levels now and each new ones, and failed
 	// why there are none, until close.
-	follow(handle func([]brightness.Level), failed func(error)) error
-	set(ctx context.Context, output string, change brightness.Change) (float64, error)
+	follow(handle func([]brightnessipc.Level), failed func(error)) error
+	set(ctx context.Context, output string, change brightnessipc.Change) (float64, error)
 	close() error
 }
 
 type shellBrightness struct {
 	conn   *dbus.Conn
-	client *brightness.Client
+	client *brightnessipc.Client
 }
 
 func openBrightness(dial func() (*dbus.Conn, error)) (brightnessControl, error) {
@@ -37,15 +38,15 @@ func openBrightness(dial func() (*dbus.Conn, error)) (brightnessControl, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &shellBrightness{conn: conn, client: brightness.NewClient(conn)}, nil
+	return &shellBrightness{conn: conn, client: brightnessipc.NewClient(conn)}, nil
 }
 
-func (c *shellBrightness) follow(handle func([]brightness.Level), failed func(error)) error {
+func (c *shellBrightness) follow(handle func([]brightnessipc.Level), failed func(error)) error {
 	_, err := c.client.Follow(context.Background(), handle, failed)
 	return err
 }
 
-func (c *shellBrightness) set(ctx context.Context, output string, change brightness.Change) (float64, error) {
+func (c *shellBrightness) set(ctx context.Context, output string, change brightnessipc.Change) (float64, error) {
 	return c.client.Set(ctx, output, change)
 }
 
@@ -71,7 +72,7 @@ func (p *displaysPanel) followBrightness() {
 			return opened{err: err}
 		}
 		if err := ctl.follow(
-			func(levels []brightness.Level) { p.k.invoke(func() { p.brightnessTold(levels, nil) }) },
+			func(levels []brightnessipc.Level) { p.k.invoke(func() { p.brightnessTold(levels, nil) }) },
 			func(err error) { p.k.invoke(func() { p.brightnessTold(nil, err) }) },
 		); err != nil {
 			return opened{err: errors.Join(err, ctl.close())}
@@ -89,7 +90,7 @@ func (p *displaysPanel) followBrightness() {
 	})
 }
 
-func (p *displaysPanel) brightnessTold(levels []brightness.Level, err error) {
+func (p *displaysPanel) brightnessTold(levels []brightnessipc.Level, err error) {
 	if p.closed {
 		return
 	}
@@ -111,7 +112,7 @@ func (p *displaysPanel) setBrightness(v float64) {
 		err   error
 	}
 	async(p.k, func() result {
-		change, err := brightness.Absolute(math.Round(v))
+		change, err := brightnessipc.Absolute(math.Round(v))
 		if err != nil {
 			return result{err: err}
 		}
@@ -159,7 +160,7 @@ func (p *displaysPanel) closeBrightness() {
 }
 
 // nightlightControl is lys-shell's night light, on or off, and a
-// temperature shown for nightlight.PreviewLength.
+// temperature shown for nightlightipc.PreviewLength.
 type nightlightControl interface {
 	switchControl[bool]
 	preview(ctx context.Context, kelvin uint32) error
@@ -167,15 +168,15 @@ type nightlightControl interface {
 
 type shellNightlight struct {
 	shellService
-	client *nightlight.Client
+	client *nightlightipc.Client
 }
 
 func openNightlight(dial func() (*dbus.Conn, error)) (nightlightControl, error) {
-	svc, err := openShellService(dial, nightlight.Address)
+	svc, err := openShellService(dial, nightlightipc.Address)
 	if err != nil {
 		return nil, err
 	}
-	return &shellNightlight{shellService: svc, client: nightlight.NewClient(svc.conn)}, nil
+	return &shellNightlight{shellService: svc, client: nightlightipc.NewClient(svc.conn)}, nil
 }
 
 func (c *shellNightlight) read(ctx context.Context) (bool, error) {
@@ -246,7 +247,7 @@ var kelvin = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { retur
 
 // kelvinEditor is the night light's temperature: a slider tinted as the
 // filter tints white, and a button showing the slider's temperature on
-// the screen for nightlight.PreviewLength, on its row's title line so
+// the screen for nightlightipc.PreviewLength, on its row's title line so
 // the slider's track ends where its page's other sliders' do.
 type kelvinEditor struct {
 	*widget.Box
@@ -264,7 +265,7 @@ func newKelvinEditor(k *kit, s slot) *kelvinEditor {
 	e.slider.Knob.SetTrack(kelvinTrack()...)
 	e.label = k.label(t.Get("settings-nightlight-preview"))
 	e.button = k.roleButton(roleSecondary, e.label, e.preview)
-	e.button.SetTooltip(t.Get("settings-nightlight-preview-tooltip", i18n.Int("seconds", int64(nightlight.PreviewLength/time.Second))))
+	e.button.SetTooltip(t.Get("settings-nightlight-preview-tooltip", i18n.Int("seconds", int64(nightlightipc.PreviewLength/time.Second))))
 	e.problem = k.inlineState()
 	e.Append(e.slider, false)
 	e.Append(e.problem, false)
@@ -295,7 +296,7 @@ func (e *kelvinEditor) preview() {
 			e.problem.Error(t.Get("settings-nightlight-preview-failed"), err, nil)
 			return
 		}
-		e.k.clock.AfterFunc(nightlight.PreviewLength, func() { e.k.invoke(func() { e.previewing(false) }) })
+		e.k.clock.AfterFunc(nightlightipc.PreviewLength, func() { e.k.invoke(func() { e.previewing(false) }) })
 	})
 }
 

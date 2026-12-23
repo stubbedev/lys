@@ -40,7 +40,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/mtp"
-	"github.com/stubbedev/lys/shell/service/nightlight"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/sleepreport"
@@ -179,7 +179,7 @@ type ModuleContext struct {
 	Nightlight   *nightlightService
 	// NightlightBus announces the night light on the session bus, nil
 	// without one.
-	NightlightBus *nightlight.Daemon
+	NightlightBus *nightlightipc.Daemon
 	Bitwarden     *bitwardenHost
 	SNI           *sni.Store
 	Weather       *weather.Service

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/daytime"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/service/nightlight/nightschedule"
+	"github.com/stubbedev/lys/shell/service/nightlightipc"
 )
 
 func mustLocation(t *testing.T, latitude, longitude float64) geo.Coordinates {
@@ -87,7 +88,7 @@ func TestStepsNeverMoveBackwardsOrShow(t *testing.T) {
 	tr := mustTransition(t, 15)
 	st := sunTimesFor(utc(2024, 3, 20, 12, 0), loc.Latitude(), loc.Longitude(), civilTwilightAltitude)
 	const visible = 0.005
-	for _, night := range []Setting{mustSetting(t, 5000, 100), mustSetting(t, 3000, 80), mustSetting(t, 1000, 100), mustSetting(t, 2000, 20), mustSetting(t, 6700, 100), mustSetting(t, 10000, 100), mustSetting(t, MaxTemp, 80)} {
+	for _, night := range []Setting{mustSetting(t, 5000, 100), mustSetting(t, 3000, 80), mustSetting(t, 1000, 100), mustSetting(t, 2000, 20), mustSetting(t, 6700, 100), mustSetting(t, 10000, 100), mustSetting(t, nightlightipc.MaxTemp, 80)} {
 		for _, tc := range []struct {
 			event time.Time
 			warms bool
