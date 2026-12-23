@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
@@ -61,7 +62,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "clipboard.history", Description: "List remembered clipboard entries, newest first, each with a one-line preview.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"limit": mcp.Int("Count"),
 				"kind":  mcp.Str("One of " + strings.Join(clipboardipc.Kind("").Values(), ", ")),
@@ -83,7 +84,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "clipboard.read", Description: "Read a remembered text, list of files or image whole.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: entryID,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -97,7 +98,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "clipboard.copy_text", Description: "Put text on the clipboard.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"text": mcp.Str("Text to copy")}, "text"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -114,7 +115,7 @@ func (g *ClipboardGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "clipboard.copy_entry", Description: "Put a remembered entry of any kind back on the clipboard.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: entryID,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

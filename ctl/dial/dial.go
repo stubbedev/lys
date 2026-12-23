@@ -31,9 +31,18 @@ func New() *Connections {
 // Close closes what was connected.
 func (c *Connections) Close() error { return errors.Join(c.session.close(), c.system.close()) }
 
+// SessionBus is the session bus, for a client that is no operation.
+func (c *Connections) SessionBus(ctx context.Context) (*dbus.Conn, error) {
+	return running(&c.session, ctx)
+}
+
 // SystemBus is the system bus, for a client that needs it only at times.
 func (c *Connections) SystemBus(ctx context.Context) (*dbus.Conn, error) {
-	conn, err := c.system.connect(ctx)
+	return running(&c.system, ctx)
+}
+
+func running(b *bus, ctx context.Context) (*dbus.Conn, error) {
+	conn, err := b.connect(ctx)
 	if err != nil {
 		return nil, &op.Error{Kind: op.NotRunning, Err: err}
 	}

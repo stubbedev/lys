@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/ctl/op"
 )
 
 func serveOne(t *testing.T, srv *Server, request string) map[string]any {
@@ -28,7 +30,7 @@ func serveOne(t *testing.T, srv *Server, request string) map[string]any {
 
 func dataServer(data any) *Server {
 	settings := DefaultSettings()
-	tool := Tool{Name: "mail.list", Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Data: data}, nil
 	}}
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, nil, nil)
@@ -158,7 +160,7 @@ func TestServerIgnoresBlankLinesAndNotifications(t *testing.T) {
 func TestServerAnswersWhileACallWaitsAndCancelsIt(t *testing.T) {
 	settings := DefaultSettings()
 	cancelled := make(chan error, 1)
-	tool := Tool{Name: "mail.list", Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
+	tool := Tool{Name: "mail.list", Effect: op.Read, Call: func(ctx context.Context, _ json.RawMessage) (Result, error) {
 		<-ctx.Done()
 		cancelled <- ctx.Err()
 		return Result{Text: "late"}, nil
@@ -285,8 +287,8 @@ func TestToolResultRefusesBinaryWithoutAContentBlock(t *testing.T) {
 func TestToolsListAnnotatesEachToolWithItsEffect(t *testing.T) {
 	settings := DefaultSettings()
 	reg := NewRegistry([]Group{testGroupWith("mail",
-		Tool{Name: "mail.list", Effect: EffectRead},
-		Tool{Name: "mail.delete", Effect: EffectDestructive},
+		Tool{Name: "mail.list", Effect: op.Read},
+		Tool{Name: "mail.delete", Effect: op.Destructive},
 	)}, settings, nil, nil)
 	srv := NewServer(reg, func(string) Policy { return Policy{Settings: settings} })
 	resp := serveOne(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)

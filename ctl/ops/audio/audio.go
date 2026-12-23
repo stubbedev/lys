@@ -46,7 +46,7 @@ type volumeParams struct {
 
 func volume(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, volumeParams, Volume]{
-		Verb: "volume", Effect: op.Write,
+		Verb: "volume", Effect: op.Write, Public: true,
 		Summary: "Print or set the volume",
 		Help:    "Without LEVEL the volume is printed. A mute stays as it is.",
 		Examples: []op.Example{
@@ -107,7 +107,7 @@ type muteParams struct {
 
 func mute(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, muteParams, Mute]{
-		Verb: "mute", Effect: op.Write,
+		Verb: "mute", Effect: op.Write, Public: true,
 		Summary: "Print or set the mute",
 		Help:    "Without STATE the mute is printed.",
 		Examples: []op.Example{

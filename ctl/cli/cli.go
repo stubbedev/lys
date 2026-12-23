@@ -88,7 +88,7 @@ func (s *session) report(err error) {
 	}
 	lines := strings.Split(unshield(reason), "\n")
 	for i := range lines {
-		lines[i] = clean(lines[i])
+		lines[i] = op.Clean(lines[i])
 	}
 	fmt.Fprintf(s.Err, "%s %s\n", s.Err.paint(failure, command+":"), strings.Join(lines, "\n"))
 	if op.KindOf(err) == op.Misused {
@@ -134,7 +134,7 @@ func (s *session) show(result op.Result, stream bool) error {
 		a = s.Out.document(result.View())
 	}
 	if a.notice != "" {
-		fmt.Fprintln(s.Err, s.Err.paint(muted, clean(a.notice)))
+		fmt.Fprintln(s.Err, s.Err.paint(muted, op.Clean(a.notice)))
 	}
 	if len(a.text) == 0 {
 		return nil
@@ -153,7 +153,7 @@ func (s *session) confirm(call *op.Call) error {
 	if !s.Interactive {
 		return call.Misuse(fmt.Errorf("%s There is nobody to ask; %s says yes", question, yesFlag))
 	}
-	fmt.Fprintf(s.Err, "%s %s ", s.Err.paint(heading, clean(question)), s.Err.paint(muted, "[y/N]"))
+	fmt.Fprintf(s.Err, "%s %s ", s.Err.paint(heading, op.Clean(question)), s.Err.paint(muted, "[y/N]"))
 	reply, err := s.input().ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("read the answer: %w", err)

@@ -401,7 +401,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				allow := err == nil
 				if !allow {
 					status = aiToolStatusFail
-					content = toolErrorDisplay(ev.Name, err)
+					content = toolErrorDisplay(call, err)
 				}
 				steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: ev.ID, Name: ev.Name, Status: status, Content: content})
 				publishSteps()
@@ -424,7 +424,7 @@ func (s *externalChatSession) Send(ctx context.Context, turn ChatTurn, emit func
 				if ev.Status == aiToolStatusFail || ev.Status == "error" {
 					status = aiToolStatusFail
 				}
-				content := toolOutputForDisplay(name, ev.Content)
+				content := toolOutputForDisplay(AIChatToolCall{Name: name}, ev.Content)
 				if status == aiToolStatusFail && strings.TrimSpace(content) == "" {
 					content = i18n.T("launcher-ai-tool-failed")
 				}

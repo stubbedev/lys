@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
@@ -72,7 +73,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "notifications.history", Description: "List notification history newest first, keyset by stamp and id.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
@@ -105,7 +106,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.search", Description: "Search notification history.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"query": mcp.Str("Text to match"), "limit": mcp.Int("Count")}, "query"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -136,7 +137,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.status", Description: "Read notification counts and do-not-disturb.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				status, err := g.svc.Status(ctx)
@@ -148,7 +149,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.post", Description: "Post a notification, optionally with actions and waiting for an action.",
-			Effect: mcp.EffectWrite,
+			Effect: op.Write,
 			InputSchema: mcp.Schema(map[string]any{
 				"summary": mcp.Str("Summary"), "body": mcp.Str("Body"), "app_name": mcp.Str("Application name"),
 				"icon": mcp.Str("Icon name or path"), "actions": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
@@ -187,7 +188,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.dismiss", Description: "Dismiss a notification by id.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Notification id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -204,7 +205,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.clear", Description: "Clear all notifications.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.Clear(ctx); err != nil {
@@ -215,7 +216,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.dnd", Description: "Read, set or toggle do-not-disturb.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"enabled": mcp.Bool("State; omit to toggle")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -233,7 +234,7 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "notifications.dnd_until", Description: "Turn do-not-disturb on until a Unix time in seconds.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"until": mcp.Int("Unix seconds")}, "until"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

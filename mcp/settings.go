@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 type DenySettings struct {
@@ -34,37 +37,20 @@ type Settings struct {
 	Files   FilesSettings `yaml:"files"`
 	Apps    ListDeny      `yaml:"apps"`
 	Confirm *[]string     `yaml:"confirm"`
-}
-
-var defaultConfirm = []string{
-	"mail.send",
-	"mail.delete",
-	"power.shutdown",
-	"power.reboot",
-	"power.logout",
-	"power.suspend",
-	"secrets.read",
-	"secrets.vault_field",
+	// Unread is why the saved settings could not be read, nil when they were.
+	Unread error `yaml:"-"`
 }
 
 func DefaultSettings() Settings {
-	c := slices.Clone(defaultConfirm)
+	c := config.DefaultsMCP().Confirm
 	return Settings{Confirm: &c}
 }
 
 func (s Settings) ConfirmPatterns() []string {
 	if s.Confirm == nil {
-		return slices.Clone(defaultConfirm)
+		return config.DefaultsMCP().Confirm
 	}
 	return slices.Clone(*s.Confirm)
-}
-
-type rawSettings struct {
-	Deny    DenySettings  `yaml:"deny"`
-	Mail    MailSettings  `yaml:"mail"`
-	Files   FilesSettings `yaml:"files"`
-	Apps    ListDeny      `yaml:"apps"`
-	Confirm *[]string     `yaml:"confirm"`
 }
 
 func DecodeSettings(data []byte) (Settings, error) {
@@ -75,11 +61,11 @@ func DecodeSettings(data []byte) (Settings, error) {
 	if mcp == nil {
 		return DefaultSettings(), nil
 	}
-	var raw rawSettings
-	if err := mcp.Decode(&raw); err != nil {
+	var saved Settings
+	if err := mcp.Decode(&saved); err != nil {
 		return DefaultSettings(), err
 	}
-	return Settings(raw), nil
+	return saved, nil
 }
 
 func settingsNode(data []byte) (*yaml.Node, error) {
@@ -230,6 +216,14 @@ func LoadSettingsFile(path string) (Settings, error) {
 	return DecodeSettings(data)
 }
 
+// unread is the settings in place of saved ones that err kept from being
+// read.
+func unread(err error) Settings {
+	s := DefaultSettings()
+	s.Unread = err
+	return s
+}
+
 func SettingsPaths(getenv func(string) string) []string {
 	dir := ConfigDir(getenv)
 	if dir == "" {
@@ -285,23 +279,26 @@ func applyOverlay(s Settings, path string) (Settings, error) {
 	return DecodeSettingsOverlay(s, data)
 }
 
+// LoadSettings reads the saved settings and tells which file they are in.
 func LoadSettings(getenv func(string) string) (Settings, string, error) {
 	if explicit := getenv("LYS_MCP_CONFIG"); explicit != "" {
 		s, err := LoadSettingsFile(explicit)
-		return s, explicit, err
+		if err != nil {
+			return unread(err), explicit, err
+		}
+		return s, explicit, nil
 	}
 	s := DefaultSettings()
 	base := ""
 	for _, path := range SettingsPaths(getenv) {
-		if _, err := os.Stat(path); err != nil {
+		loaded, err := LoadSettingsFile(path)
+		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		base = path
-		loaded, err := LoadSettingsFile(path)
 		if err != nil {
-			return DefaultSettings(), path, err
+			return unread(err), path, err
 		}
-		s = loaded
+		s, base = loaded, path
 		break
 	}
 	overlays := []string{}
@@ -314,20 +311,32 @@ func LoadSettings(getenv func(string) string) (Settings, string, error) {
 	for _, path := range overlays {
 		var err error
 		if s, err = applyOverlay(s, path); err != nil {
-			return DefaultSettings(), base, err
+			return unread(err), base, err
 		}
 	}
 	return s, base, nil
 }
 
 func matchPattern(name, pattern string) bool {
+	return matchUnder(name, pattern, ".")
+}
+
+// matchUnder reports whether pattern is name, or takes all that begins with
+// what stands before its separator.
+func matchUnder(name, pattern, separator string) bool {
 	if pattern == "*" || pattern == name {
 		return true
 	}
-	if prefix, ok := strings.CutSuffix(pattern, ".*"); ok {
-		return name == prefix || strings.HasPrefix(name, prefix+".")
-	}
-	return false
+	prefix, ok := strings.CutSuffix(pattern, separator+"*")
+	return ok && (name == prefix || strings.HasPrefix(name, prefix+separator))
+}
+
+func matchTool(tool, pattern string) bool {
+	return matchPattern(tool, pattern) || matchUnder(tool, pattern, config.MCPNounSeparator)
+}
+
+func matchAnyTool(tool string, patterns []string) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool { return matchTool(tool, pattern) })
 }
 
 func matchAny(name string, patterns []string) bool {
@@ -344,13 +353,42 @@ func (s Settings) GroupAllowed(group string) bool {
 }
 
 func (s Settings) ToolAllowed(tool string) bool {
-	group, _, _ := strings.Cut(tool, ".")
-	if group != "" && !s.GroupAllowed(group) {
-		return false
+	group := tool
+	if i := strings.IndexAny(tool, "."+config.MCPNounSeparator); i >= 0 {
+		group = tool[:i]
 	}
-	return !matchAny(tool, s.Deny.Tools)
+	return s.GroupAllowed(group) && !matchAnyTool(tool, s.Deny.Tools)
 }
 
 func (s Settings) NeedsConfirm(tool string) bool {
-	return matchAny(tool, s.ConfirmPatterns())
+	return s.Unread != nil || matchAnyTool(tool, s.ConfirmPatterns())
+}
+
+// unheeded tells what of the settings has no effect on the groups and the
+// tools there are, empty for nothing.
+func (s Settings) unheeded(groups, tools []string) string {
+	if s.Unread != nil {
+		return "The saved policy cannot be read, so every tool asks: " + s.Unread.Error()
+	}
+	var none []string
+	byDefault := config.DefaultsMCP().Confirm
+	for _, rules := range []struct {
+		patterns, names []string
+		match           func(name, pattern string) bool
+	}{
+		{s.Deny.Groups, groups, matchPattern},
+		{s.Deny.Tools, tools, matchTool},
+		{s.ConfirmPatterns(), tools, matchTool},
+	} {
+		for _, pattern := range rules.patterns {
+			heeded := slices.ContainsFunc(rules.names, func(name string) bool { return rules.match(name, pattern) })
+			if !heeded && !slices.Contains(byDefault, pattern) {
+				none = append(none, strconv.Quote(pattern))
+			}
+		}
+	}
+	if none == nil {
+		return ""
+	}
+	return "The saved policy has rules for no tool there is, so every tool asks: " + strings.Join(none, ", ")
 }

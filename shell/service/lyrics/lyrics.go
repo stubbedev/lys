@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Endpoint is LRCLIB's lookup by signature.
@@ -32,7 +33,9 @@ const (
 	keptInMemory   = 32
 )
 
-var userAgent = identity.Name + "/" + buildinfo.Version() + " (https://github.com/stubbedev/lys)"
+func userAgent() string {
+	return identity.Name + "/" + buildinfo.Version() + " (https://github.com/stubbedev/lys)"
+}
 
 // Track is what LRCLIB matches lyrics on: the MPRIS xesam fields and
 // mpris:length.
@@ -89,6 +92,16 @@ func New(endpoint, dir string) *Service {
 		known:    make(map[key]Lyrics),
 		pending:  make(map[key]*lookup),
 	}
+}
+
+// Open looks lyrics up at Endpoint and caches them where every process of
+// the desktop finds them.
+func Open(env xdg.Env) (*Service, error) {
+	dir, ok := env.CacheDir(identity.Name)
+	if !ok {
+		return nil, errors.New("lyrics: there is no cache directory: neither XDG_CACHE_HOME nor HOME is set")
+	}
+	return New(Endpoint, filepath.Join(dir, "lyrics")), nil
 }
 
 // Get returns the track's lyrics; a track without an artist or title
@@ -225,7 +238,7 @@ func (s *Service) fetch(ctx context.Context, t Track) (Lyrics, error) {
 	if err != nil {
 		return Lyrics{}, fmt.Errorf("lyrics: request for %q by %q: %w", t.Title, t.Artist, err)
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", userAgent())
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return Lyrics{}, fmt.Errorf("lyrics: look up %q by %q: %w", t.Title, t.Artist, err)

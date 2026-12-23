@@ -610,7 +610,7 @@ func TestExternalChatBackendRemembersAllowChatAndAuditsRedactedDecisions(t *test
 		t.Fatalf("audit entries = %+v, want 2", entries)
 	}
 	for _, entry := range entries {
-		if entry.ChatID != "chat-1" || entry.Decision != dialogqueueipc.AllowChat || containsString(entry.Args, "secret body") {
+		if entry.ChatID != "chat-1" || entry.Decision != dialogqueueipc.AllowChat || containsString(string(entry.Args), "secret body") {
 			t.Errorf("audit entry = %+v", entry)
 		}
 	}

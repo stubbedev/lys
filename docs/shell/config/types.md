@@ -1304,7 +1304,7 @@ Denied groups and tools.
 | Field | Description |
 |---|---|
 | `groups` | Denied group names or `group.*` patterns. |
-| `tools` | Denied tool names or `group.*` patterns. |
+| `tools` | Denied tool names, or `noun_*` or `group.*` for all of a group. |
 
 ## MCPFilesConfig {#m-c-p-files-config}
 

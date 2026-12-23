@@ -10,6 +10,8 @@ import (
 	"github.com/stubbedev/lys/ctl/ops/internal/latest"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
+	"github.com/stubbedev/lys/shell/service/lyrics"
 )
 
 // media is what the operations need of the media service. A player goes by
@@ -30,6 +32,8 @@ type media interface {
 	ToggleShuffle(ctx context.Context, player string) error
 	SetLoop(ctx context.Context, player string, mode mpris.LoopMode) error
 	SetActivePlayer(ctx context.Context, player string) error
+	// Lyrics finds the lyrics of a track, none when nobody wrote them down.
+	Lyrics(context.Context, lyrics.Track) (lyrics.Lyrics, error)
 }
 
 func onMedia1(c *dial.Connections) op.Service[media] {
@@ -42,4 +46,13 @@ type service struct{ *mpris.Client }
 
 func (s service) Follow(ctx context.Context) iter.Seq2[mpris.Players, error] {
 	return latest.Of(ctx, s.Client.Follow)
+}
+
+func (service) Lyrics(ctx context.Context, track lyrics.Track) (lyrics.Lyrics, error) {
+	found, err := lyrics.Open(xdg.OS)
+	if err != nil {
+		return lyrics.Lyrics{}, err
+	}
+	defer found.Close()
+	return found.Get(ctx, track)
 }

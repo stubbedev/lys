@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/mcp"
@@ -130,7 +131,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "launcher.search", Description: "Search the launcher's apps, commands, scripts, links, settings pages and characters and return rows with their runnable ids.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"query": mcp.Str("Search text"), "limit": mcp.Int("Count"),
 			}, "query"),
@@ -153,7 +154,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a script those of apps.run, a system command those of the power tools.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"row": mcp.Str("Row id as <source>/<row> or a lys-launcher:// link")}, "row"),
 			Route:       runRoute,
 			Summary: func(raw json.RawMessage) string {
@@ -178,7 +179,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "launcher.history", Description: "List the recent launch history of a launcher mode.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"mode": mcp.Str("Mode name, default drun"), "limit": mcp.Int("Count"), "cursor": cursorArg,
 			}),
@@ -208,7 +209,7 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "launcher.clear_history", Description: "Forget every launch in the launcher history.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.ClearHistory(ctx); err != nil {

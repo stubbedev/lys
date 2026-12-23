@@ -272,9 +272,7 @@
       "strconv",
       "strings",
       "syscall",
-      "time",
-      "unicode",
-      "unicode/utf8"
+      "time"
     ],
     "testImports": [
       "ctl/cli/clitest",
@@ -374,6 +372,7 @@
   },
   "ctl/op": {
     "external": [
+      "bytes",
       "cmp",
       "context",
       "encoding",
@@ -391,6 +390,7 @@
       "strconv",
       "strings",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -1163,7 +1163,9 @@
       "ctl/ops/internal/named",
       "ctl/ops/internal/switched",
       "desktop/service/mpris",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/xdg",
+      "shell/service/lyrics"
     ],
     "external": [
       "context",
@@ -12980,6 +12982,8 @@
   },
   "mcp": {
     "imports": [
+      "ctl/op",
+      "desktop/config",
       "lib/third_party/godbus",
       "shell/service/dialogqueueipc"
     ],
@@ -12996,13 +13000,17 @@
       "io",
       "os",
       "path/filepath",
+      "reflect",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "time",
       "unicode/utf8"
     ],
     "testImports": [
+      "ctl/dial",
+      "ctl/ops",
       "lib/dbustest",
       "lib/dbusx",
       "lib/portaldialogs",
@@ -13011,15 +13019,19 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "strconv",
+      "regexp",
       "testing"
     ]
   },
   "mcp/cmd/lys-mcp": {
     "imports": [
-      "desktop/service/mpris",
-      "desktop/service/pulse",
-      "lib/logind",
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/audio",
+      "ctl/ops/calendar",
+      "ctl/ops/media",
+      "ctl/ops/system",
+      "ctl/ops/tray",
       "lib/third_party/godbus",
       "lib/wmipc/wmclient",
       "mcp",
@@ -13027,8 +13039,7 @@
       "shell/service/clipboardipc",
       "shell/service/launcherbus",
       "shell/service/recorderipc",
-      "shell/service/screenshotipc",
-      "shell/service/trayipc"
+      "shell/service/screenshotipc"
     ],
     "external": [
       "context",
@@ -13049,24 +13060,21 @@
   },
   "mcp/groups": {
     "imports": [
+      "ctl/op",
       "desktop/compositor",
       "desktop/config",
       "desktop/desktopentry",
       "desktop/filemanager",
       "desktop/fileops",
-      "desktop/identity",
       "desktop/mime",
       "desktop/mounttable",
       "desktop/opener",
-      "desktop/service/mpris",
       "desktop/service/network",
       "desktop/service/outputs",
-      "desktop/service/pulse",
       "desktop/spawn",
       "desktop/terminal",
       "lib/dbusx",
       "lib/desktopnotify",
-      "lib/intconv",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
@@ -13080,18 +13088,14 @@
       "power/sleep",
       "secrets/client",
       "secrets/vault",
-      "shell/service/calendar",
       "shell/service/clipboardipc",
       "shell/service/fileindex",
       "shell/service/launcher/rowid",
       "shell/service/launcherbus",
-      "shell/service/lyrics",
       "shell/service/notificationsipc",
       "shell/service/screenshotipc",
       "shell/service/sessionctl",
       "shell/service/shellipc",
-      "shell/service/sysinfo",
-      "shell/service/trayipc",
       "shell/service/udisks",
       "shell/service/udisks/volumename"
     ],
@@ -17832,7 +17836,8 @@
     "imports": [
       "desktop/identity",
       "lib/atomicfile",
-      "lib/buildinfo"
+      "lib/buildinfo",
+      "lib/xdg"
     ],
     "external": [
       "cmp",
@@ -17857,6 +17862,7 @@
       "time"
     ],
     "testImports": [
+      "lib/testbuild",
       "lib/waittest"
     ],
     "testExternal": [

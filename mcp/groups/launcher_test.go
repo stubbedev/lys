@@ -130,7 +130,7 @@ func TestLauncherSearchRunHistoryAndClear(t *testing.T) {
 	if history = res.Data.(mcp.Page[string]); len(history.Items) != 50 || history.NextCursor != "" || fl.historyMode != "drun" {
 		t.Fatalf("history last page = %d cursor=%q mode=%q", len(history.Items), history.NextCursor, fl.historyMode)
 	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.clear_history", ""); err != nil {
+	if _, err := callTool(t, g, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, "launcher.clear_history", ""); err != nil {
 		t.Fatal(err)
 	}
 	if fl.cleared != 1 {
@@ -154,7 +154,7 @@ func TestLauncherRefusesBadRowsAndServiceErrors(t *testing.T) {
 		{"launcher.history", `{}`},
 		{"launcher.clear_history", `{}`},
 	} {
-		if _, err := callLauncher(t, failing, &fakePower{}, mcp.DefaultSettings(), nil, tc.tool, tc.args); !errors.Is(err, sentinel) {
+		if _, err := callLauncher(t, failing, &fakePower{}, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, tc.tool, tc.args); !errors.Is(err, sentinel) {
 			t.Errorf("%s error = %v, want %v", tc.tool, err, sentinel)
 		}
 	}
@@ -226,15 +226,15 @@ func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
 		"lock without power":              {row: "system/system:lock", settings: noPower},
 		"switch user without power":       {row: "system/system:switch-user", settings: noPower},
 		"reboot without its tool":         {row: "system/system:reboot", settings: noReboot},
-		"an unknown system row":           {row: "system/system:halt", settings: defaults},
+		"an unknown system row":           {row: "system/system:halt", settings: defaults, asked: 1},
 		"an app runs":                     {row: "apps/app:Slack.desktop", settings: defaults, shell: true},
 		"a denied app":                    {row: "apps/app:Slack.desktop", settings: noSlack},
 		"another app beside a denied one": {row: "apps/app:foot.desktop", settings: noSlack, shell: true},
 		"an app without apps":             {row: "apps/app:foot.desktop", settings: noApps},
 		"an app that is asked for":        {row: "apps/app:foot.desktop", settings: askApps, asked: 1, shell: true},
 		"an app that is refused":          {row: "apps/app:foot.desktop", settings: askApps, refuse: true, asked: 1},
-		"a web link runs":                 {row: "apps/link:wiki.desktop", settings: noApps, shell: true},
-		"a script runs":                   {row: "scripts/script:x", settings: noPower, shell: true},
+		"a web link asks":                 {row: "apps/link:wiki.desktop", settings: noApps, asked: 1, shell: true},
+		"a script asks":                   {row: "scripts/script:x", settings: noPower, asked: 1, shell: true},
 		"a script without apps.run":       {row: "scripts/script:x", settings: noRun},
 		"a script without apps":           {row: "scripts/script:x", settings: noApps},
 		"a script that is asked for":      {row: "scripts/script:x", settings: askRun, asked: 1, shell: true},

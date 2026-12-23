@@ -107,7 +107,7 @@ func TestSettingsToolsReadWriteResetAndParseValues(t *testing.T) {
 	if data := res.Data.(map[string]any); data["cleared"] != true || fsettings.reset != "styling.scale" {
 		t.Fatalf("reset = %#v path=%q", data, fsettings.reset)
 	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "settings.reset_all", ""); err != nil {
+	if _, err := callTool(t, g, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, "settings.reset_all", ""); err != nil {
 		t.Fatal(err)
 	}
 	if fsettings.resetAll != 1 {
@@ -136,7 +136,7 @@ func TestSettingsRefusesBadArgumentsAndServiceErrors(t *testing.T) {
 		{"settings.reset", `{"path":"bar"}`},
 		{"settings.reset_all", `{}`},
 	} {
-		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, tc.tool, tc.args); !errors.Is(err, sentinel) {
+		if _, err := callTool(t, g, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, tc.tool, tc.args); !errors.Is(err, sentinel) {
 			t.Errorf("%s error = %v, want %v", tc.tool, err, sentinel)
 		}
 	}

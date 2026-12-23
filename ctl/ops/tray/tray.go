@@ -50,7 +50,7 @@ var itemFields = op.Fields[trayipc.Item]{
 
 func list(on op.Service[tray]) op.Operation {
 	return op.New(on, op.Spec[tray, op.None, []trayipc.Item]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the items in the tray",
 		Help:    "An item is active, passive when its app has nothing to tell, or asks for attention.",
 		Run: func(ctx context.Context, t tray, _ op.None) ([]trayipc.Item, error) {
@@ -99,7 +99,7 @@ func hasMenu(i trayipc.Item) bool { return i.Menu }
 
 func activate(on op.Service[tray]) op.Operation {
 	return op.New(on, op.Spec[tray, itemParams, op.None]{
-		Verb: "activate", Effect: op.Write,
+		Verb: "activate", Effect: op.Write, Public: true,
 		Summary: "Do what a click on an item does",
 		Help:    "What that is, its app decides. An item that only has a menu cannot be activated.",
 		Params:  func(p *itemParams) []op.Param { return []op.Param{p.param(on, anyItem)} },

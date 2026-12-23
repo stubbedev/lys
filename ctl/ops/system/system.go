@@ -40,7 +40,7 @@ func (s Status) view() op.Document {
 
 func status(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, Status]{
-		Verb: "status", Effect: op.Read,
+		Verb: "status", Effect: op.Read, Public: true,
 		Summary: "Show the host, the uptime, the memory and the disks",
 		Run: func(ctx context.Context, m machine, _ op.None) (Status, error) {
 			host, err := m.Host(ctx)
@@ -116,7 +116,7 @@ func megahertz(frequency uint64) op.Value {
 
 func cpu(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, CPU]{
-		Verb: "cpu", Effect: op.Read,
+		Verb: "cpu", Effect: op.Read, Public: true,
 		Summary: "Measure how busy the processor and each of its cores is",
 		Run:     func(ctx context.Context, m machine, _ op.None) (CPU, error) { return m.CPU(ctx) },
 		View:    CPU.view,
@@ -164,7 +164,7 @@ func fullness(percent float64) op.Tone {
 
 func memory(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, Memory]{
-		Verb: "memory", Effect: op.Read,
+		Verb: "memory", Effect: op.Read, Public: true,
 		Summary: "Show how much of the memory and the swap is in use",
 		Run:     func(ctx context.Context, m machine, _ op.None) (Memory, error) { return m.Memory(ctx) },
 		View:    Memory.view,
@@ -195,7 +195,7 @@ func diskTable(disks []Disk) op.Document {
 
 func disks(on op.Service[machine]) op.Operation {
 	return op.New(on, op.Spec[machine, op.None, []Disk]{
-		Verb: "disks", Effect: op.Read,
+		Verb: "disks", Effect: op.Read, Public: true,
 		Summary: "List the mounted disks and how full they are",
 		Run:     func(ctx context.Context, m machine, _ op.None) ([]Disk, error) { return m.Disks(ctx) },
 		View:    diskTable,

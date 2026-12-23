@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -69,7 +70,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "files.search", Description: "Search the file index.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"query": mcp.Str("Search words"), "limit": mcp.Int("Count")}, "query"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -99,7 +100,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.read", Description: "Read a file as text.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"path": mcp.Str("File path"), "max_bytes": mcp.Int("Byte cap")}, "path"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -126,7 +127,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.write", Description: "Write text to a file.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"path": mcp.Str("File path"), "text": mcp.Str("Content")}, "path", "text"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -149,7 +150,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.list", Description: "List a folder.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"path": mcp.Str("Folder path")}, "path"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -180,7 +181,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.move", Description: "Move files into a folder.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"paths": mcp.Strings("Sources"), "dest": mcp.Str("Destination folder")}, "paths", "dest"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -205,7 +206,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.copy", Description: "Copy files into a folder.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"paths": mcp.Strings("Sources"), "dest": mcp.Str("Destination folder")}, "paths", "dest"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -230,7 +231,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.trash", Description: "Move files to the trash.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"paths": mcp.Strings("Paths")}, "paths"),
 			ScopeArgs:   pathScope,
 			Summary: func(raw json.RawMessage) string {
@@ -256,7 +257,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.trash_list", Description: "List items in the trash.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				items, err := g.fs.TrashList(ctx)
@@ -275,7 +276,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.restore", Description: "Restore an item from the trash by name.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"name": mcp.Str("Trash item name")}, "name"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -302,7 +303,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.empty_trash", Description: "Empty the trash.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.fs.EmptyTrash(ctx); err != nil {
@@ -313,7 +314,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.reveal", Description: "Reveal a path in lys-files.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"path": mcp.Str("Path")}, "path"),
 			ScopeArgs:   pathScope,
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -335,7 +336,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.open", Description: "Open a path or URI with its default app or a named app.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("File path or URI"), "app": mcp.Str("Desktop app id")}, "target"),
 			ScopeArgs:   map[string]string{"target": "path", "app": "app"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -357,7 +358,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.drives", Description: "List removable and mounted drives.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				drives, err := g.fs.Drives(ctx)
@@ -369,7 +370,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.mount", Description: "Mount a drive by object path.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"object": mcp.Str("UDisks object path")}, "object"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -387,7 +388,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.unmount", Description: "Unmount a drive by object path.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"object": mcp.Str("UDisks object path")}, "object"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -404,7 +405,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "files.eject", Description: "Eject a removable drive by object path.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"object": mcp.Str("UDisks object path")}, "object"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -28,7 +29,7 @@ func (g *SettingsGroup) Name() string              { return "settings" }
 func (g *SettingsGroup) Resources() []mcp.Resource { return nil }
 
 func (g *SettingsGroup) Tools() []mcp.Tool {
-	pathTool := func(name, desc string, effect mcp.Effect, fn func(ctx context.Context, path string) (mcp.Result, error)) mcp.Tool {
+	pathTool := func(name, desc string, effect op.Effect, fn func(ctx context.Context, path string) (mcp.Result, error)) mcp.Tool {
 		return mcp.Tool{
 			Name: name, Description: desc, Effect: effect,
 			InputSchema: mcp.Schema(map[string]any{"path": mcp.Str("Dot-separated config path")}, "path"),
@@ -49,7 +50,7 @@ func (g *SettingsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "settings.sections", Description: "List lys-shell configuration sections.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				sections, err := g.svc.Sections(ctx)
@@ -59,14 +60,14 @@ func (g *SettingsGroup) Tools() []mcp.Tool {
 				return mcp.Result{Data: sections}, nil
 			},
 		},
-		pathTool("settings.get", "Read the effective value at a lys-shell config path.", mcp.EffectRead, func(ctx context.Context, path string) (mcp.Result, error) {
+		pathTool("settings.get", "Read the effective value at a lys-shell config path.", op.Read, func(ctx context.Context, path string) (mcp.Result, error) {
 			value, err := g.svc.Get(ctx, path)
 			if err != nil {
 				return mcp.Result{}, err
 			}
 			return mcp.Result{Data: map[string]any{"path": path, "value": value}}, nil
 		}),
-		pathTool("settings.default", "Read the built-in default at a lys-shell config path.", mcp.EffectRead, func(ctx context.Context, path string) (mcp.Result, error) {
+		pathTool("settings.default", "Read the built-in default at a lys-shell config path.", op.Read, func(ctx context.Context, path string) (mcp.Result, error) {
 			value, err := g.svc.Default(ctx, path)
 			if err != nil {
 				return mcp.Result{}, err
@@ -75,7 +76,7 @@ func (g *SettingsGroup) Tools() []mcp.Tool {
 		}),
 		{
 			Name: "settings.set", Description: "Set a runtime override at a lys-shell config path.",
-			Effect: mcp.EffectWrite,
+			Effect: op.Write,
 			InputSchema: mcp.Schema(map[string]any{
 				"path": mcp.Str("Dot-separated config path"), "value": map[string]any{"description": "Value as YAML or JSON"},
 			}, "path", "value"),
@@ -107,7 +108,7 @@ func (g *SettingsGroup) Tools() []mcp.Tool {
 				return mcp.Result{Data: map[string]any{"path": a.Path, "value": value}}, nil
 			},
 		},
-		pathTool("settings.reset", "Drop the runtime override at a lys-shell config path.", mcp.EffectWrite, func(ctx context.Context, path string) (mcp.Result, error) {
+		pathTool("settings.reset", "Drop the runtime override at a lys-shell config path.", op.Write, func(ctx context.Context, path string) (mcp.Result, error) {
 			cleared, err := g.svc.Reset(ctx, path)
 			if err != nil {
 				return mcp.Result{}, err
@@ -116,7 +117,7 @@ func (g *SettingsGroup) Tools() []mcp.Tool {
 		}),
 		{
 			Name: "settings.reset_all", Description: "Drop every runtime override and remove runtime.yaml.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.ResetAll(ctx); err != nil {

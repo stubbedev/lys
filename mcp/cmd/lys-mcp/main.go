@@ -9,9 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/mpris"
-	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/lib/logind"
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/audio"
+	"github.com/stubbedev/lys/ctl/ops/calendar"
+	"github.com/stubbedev/lys/ctl/ops/media"
+	"github.com/stubbedev/lys/ctl/ops/system"
+	"github.com/stubbedev/lys/ctl/ops/tray"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/mcp"
@@ -20,7 +24,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 	"github.com/stubbedev/lys/shell/service/recorderipc"
 	"github.com/stubbedev/lys/shell/service/screenshotipc"
-	"github.com/stubbedev/lys/shell/service/trayipc"
 )
 
 type logger struct{ l *log.Logger }
@@ -44,20 +47,21 @@ func main() {
 	if err != nil {
 		l.Printf("settings: %v", err)
 	}
-	session, err := dbus.ConnectSessionBus()
+	connections := dial.New()
+	defer func() { _ = connections.Close() }()
+	session, err := connections.SessionBus(context.Background())
 	if err != nil {
 		l.Printf("session bus: %v", err)
 	}
-	var system *dbus.Conn
-	if conn, err := logind.Dial(context.Background()); err == nil {
-		system = conn
+	systemBus, err := connections.SystemBus(context.Background())
+	if err != nil {
+		l.Printf("system bus: %v", err)
 	}
-	groupsList := desktopGroups(session, system)
 	var confirmer mcp.Confirmer
 	if session != nil {
 		confirmer = mcp.NewDBusConfirmer(session)
 	}
-	reg := mcp.NewRegistry(groupsList, settings, confirmer, logger{l})
+	reg := mcp.NewRegistry(desktopGroups(connections, session, systemBus), settings, confirmer, logger{l})
 	home := os.Getenv("HOME")
 	chats := mcp.NewChatScopes()
 	audit := mcp.NewAuditLog()
@@ -90,27 +94,25 @@ func main() {
 	}
 }
 
-func desktopGroups(session, system *dbus.Conn) []mcp.Group {
+func desktopGroups(connections *dial.Connections, session, systemBus *dbus.Conn) []mcp.Group {
 	secrets := groups.NewRealSecrets(session)
 	wm := wmclient.Session(os.Getenv)
-	return []mcp.Group{
+	operations := mcp.NounGroups([]op.Noun{
+		audio.Noun(connections), calendar.Noun(connections), media.Noun(connections), system.Noun(), tray.Noun(connections),
+	})
+	return append(operations,
 		groups.NewMailGroup(groups.NewRealMail(session)),
 		groups.NewWindowsGroup(wm),
-		groups.NewAudioGroup(pulse.NewClient(session)),
-		groups.NewMediaGroup(mpris.NewClient(session), groups.NewRealLyrics()),
 		groups.NewNotificationsGroup(groups.NewRealNotifications(session)),
 		groups.NewClipboardGroup(clipboardipc.NewClient(session)),
-		groups.NewFilesGroup(groups.NewRealFiles(session, system)),
+		groups.NewFilesGroup(groups.NewRealFiles(session, systemBus)),
 		groups.NewAppsGroup(groups.NewRealApps()),
-		groups.NewPowerGroup(groups.NewRealPower(session, system, wm)),
+		groups.NewPowerGroup(groups.NewRealPower(session, systemBus, wm)),
 		groups.NewCaptureGroup(screenshotipc.NewClient(session), recorderipc.NewClient(session)),
-		groups.NewTrayGroup(trayipc.NewClient(session)),
-		groups.NewCalendarGroup(groups.NewRealCalendar()),
 		groups.NewDisplaysGroup(groups.NewRealDisplays(wm)),
-		groups.NewNetworkGroup(groups.NewRealNetwork(system)),
+		groups.NewNetworkGroup(groups.NewRealNetwork(systemBus)),
 		groups.NewSecretsGroup(secrets, secrets),
 		groups.NewSettingsGroup(groups.NewRealSettings()),
-		groups.NewSystemGroup(groups.NewRealSystem()),
 		groups.NewLauncherGroup(launcherbus.NewClient(session)),
-	}
+	)
 }

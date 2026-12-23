@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/endpoint"
 )
 
@@ -24,6 +25,9 @@ type AITool struct {
 	Name        string
 	Description string
 	InputSchema map[string]any
+	// Public is what a transcript may repeat of its calls, nil for a tool
+	// that does not tell.
+	Public *mcp.Public
 }
 
 // AIResource is a resource an MCP server offers to a chat.
@@ -285,7 +289,7 @@ func (p *httpAIProvider) anthropic(ctx context.Context, messages []AIMessage, to
 		Tools     []aiAnthropicTool    `json:"tools,omitempty"`
 	}{Model: p.model, MaxTokens: aiMaxTokens, Stream: true, Messages: anthropicMessages(messages)}
 	for _, t := range tools {
-		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool(t))
+		reqBody.Tools = append(reqBody.Tools, aiAnthropicTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
 	}
 	resp, err := p.post(ctx, reqBody, map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"})
 	if err != nil {

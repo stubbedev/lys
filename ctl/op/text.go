@@ -1,0 +1,59 @@
+package op
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// JSON is what a frontend writes of a Result's Data, or of arguments, for a
+// program to read. What would act on who reads it as text is escaped in it.
+func JSON(data any, options ...json.Options) (jsontext.Value, error) {
+	text, err := json.Marshal(data, append([]json.Options{json.Deterministic(true), jsontext.AllowInvalidUTF8(true)}, options...)...)
+	if err != nil {
+		return nil, fmt.Errorf("write the result as JSON: %w", err)
+	}
+	return escape(text), nil
+}
+
+// Clean is text without what would act on a terminal, or on the text around
+// it, rather than show: a window title or a mail's subject is somebody else's.
+func Clean(text string) string {
+	if !strings.ContainsFunc(text, unprintable) && utf8.ValidString(text) {
+		return text
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unprintable(r):
+			return -1
+		default:
+			return r
+		}
+	}, strings.ToValidUTF8(text, string(utf8.RuneError)))
+}
+
+func unprintable(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
+
+// escape writes what JSON lets stand in a string and is unprintable as an
+// escape sequence.
+func escape(text []byte) []byte {
+	unsafe := func(r rune) bool { return r >= utf8.RuneSelf && unprintable(r) }
+	if !bytes.ContainsFunc(text, unsafe) {
+		return text
+	}
+	var out bytes.Buffer
+	for _, r := range string(text) {
+		if unsafe(r) {
+			fmt.Fprintf(&out, `\u%04x`, r)
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.Bytes()
+}

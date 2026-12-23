@@ -1,0 +1,504 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
+)
+
+const canary = "hunter2"
+
+// answering is every operation of lysctl that is a tool, whose calls take any
+// arguments, reach no service and answer as run does.
+func answering(run func(context.Context) (Result, error)) []Group {
+	groups := NounGroups(ops.Nouns(dial.New()))
+	for _, group := range groups {
+		for i := range group.Tools() {
+			group.Tools()[i].begin = func(json.RawMessage) (call, error) { return call{action: "act", run: run}, nil }
+		}
+	}
+	return groups
+}
+
+func toolsOf(groups []Group) []Tool {
+	var tools []Tool
+	for _, group := range groups {
+		tools = append(tools, group.Tools()...)
+	}
+	return tools
+}
+
+type logged struct{ lines []string }
+
+func (l *logged) Logf(format string, args ...any) {
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
+}
+
+// repeated is everything that a registry repeats of its calls elsewhere than
+// in their answer.
+func repeated(t *testing.T, log *logged, audit *AuditLog) string {
+	t.Helper()
+	entries, err := json.Marshal(audit.Entries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(log.lines, "\n") + string(entries)
+}
+
+func confirming(patterns ...string) Settings { return Settings{Confirm: &patterns} }
+
+func TestEveryOperationIsAToolOrLeftOutForAReason(t *testing.T) {
+	tools := map[string]bool{}
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+		tools[tool.Name] = true
+	}
+	unused := map[string]string{}
+	for _, o := range leftOut {
+		if o.why == "" || unused[o.tool] != "" {
+			t.Errorf("%s is left out twice or without a reason", o.tool)
+		}
+		unused[o.tool] = o.why
+	}
+	for _, noun := range ops.Nouns(dial.New()) {
+		for _, operation := range noun.Operations() {
+			name := toolName(operation)
+			left := unused[name] != ""
+			delete(unused, name)
+			if want := !operation.Streams && !left; tools[name] != want {
+				t.Errorf("%s is a tool: %t, want %t", name, tools[name], want)
+			}
+			if operation.Streams && left {
+				t.Errorf("%s streams, which leaves it out already", name)
+			}
+		}
+	}
+	for name := range unused {
+		t.Errorf("%s is left out and is no operation", name)
+	}
+}
+
+func TestEveryToolIsOneAClientTakes(t *testing.T) {
+	name := regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
+	property := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	seen := map[string]bool{}
+	for _, tool := range toolsOf(NounGroups(ops.Nouns(dial.New()))) {
+		if !name.MatchString(tool.Name) || len(tool.Name) > 64 || seen[tool.Name] {
+			t.Errorf("%s is taken, or no name every client takes", tool.Name)
+		}
+		seen[tool.Name] = true
+		if annotations(tool.Effect) == nil || tool.Description == "" || tool.Public == nil {
+			t.Errorf("%s declares no effect, no description or not what is public", tool.Name)
+		}
+		text, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Errorf("%s: %v", tool.Name, err)
+			continue
+		}
+		var schema struct {
+			Type       string
+			Properties map[string]struct {
+				Description string
+				Type        string
+				WriteOnly   bool
+				Items       *struct{ Type string }
+			}
+			Required []string
+		}
+		if err := json.Unmarshal(text, &schema); err != nil || schema.Type != "object" || schema.Properties == nil || schema.Required == nil {
+			t.Errorf("%s: the schema is %s, %v", tool.Name, text, err)
+		}
+		for key, p := range schema.Properties {
+			if !property.MatchString(key) || p.Description == "" || p.Type == "" || (p.Type == "array") != (p.Items != nil) {
+				t.Errorf("%s: %s is %+v", tool.Name, key, p)
+			}
+			if p.WriteOnly && slices.Contains(tool.Public.Arguments, key) {
+				t.Errorf("%s: the secret %s is public", tool.Name, key)
+			}
+		}
+		for _, key := range schema.Required {
+			if _, ok := schema.Properties[key]; !ok {
+				t.Errorf("%s requires %s, which it does not take", tool.Name, key)
+			}
+		}
+	}
+}
+
+func TestNoOperationTakesACursorOfItsOwn(t *testing.T) {
+	for _, noun := range ops.Nouns(dial.New()) {
+		for _, operation := range noun.Operations() {
+			for _, p := range operation.Call().Params {
+				if p.Name == cursorParam {
+					t.Errorf("%v takes a %s", operation.Path(), cursorParam)
+				}
+			}
+		}
+	}
+}
+
+func TestEveryResultHasSnakeCaseKeys(t *testing.T) {
+	key := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	seen := map[reflect.Type]bool{}
+	var check func(tool string, typ reflect.Type)
+	check = func(tool string, typ reflect.Type) {
+		for slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map}, typ.Kind()) {
+			typ = typ.Elem()
+		}
+		if typ.Kind() != reflect.Struct || seen[typ] || typ.PkgPath() == "time" {
+			return
+		}
+		seen[typ] = true
+		for field := range typ.Fields() {
+			tag, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if !field.IsExported() || tag == "-" {
+				continue
+			}
+			if !field.Anonymous && !key.MatchString(tag) {
+				t.Errorf("%s: %s.%s is sent as %q", tool, typ, field.Name, tag)
+			}
+			check(tool, field.Type)
+		}
+	}
+	for _, noun := range ops.Nouns(dial.New()) {
+		for _, operation := range noun.Operations() {
+			check(toolName(operation), operation.Returns)
+		}
+	}
+}
+
+// TestEveryOperationGoesThroughThePolicy runs each of them under rules that
+// ask and rules that do not, and answers the question each way.
+func TestEveryOperationGoesThroughThePolicy(t *testing.T) {
+	ran := 0
+	groups := answering(func(context.Context) (Result, error) { ran++; return Result{}, nil })
+	for _, tc := range []struct {
+		name     string
+		settings Settings
+		asks     func(Tool) bool
+	}{
+		{"by default", confirming(), func(t Tool) bool { return t.Effect == op.Destructive }},
+		{"when all are to ask", confirming("*"), func(Tool) bool { return true }},
+		{"with a rule for a tool that is gone", confirming("tray.invoke_menu"), func(Tool) bool { return true }},
+		{"with rules that cannot be read", unread(errors.New("broken")), func(Tool) bool { return true }},
+	} {
+		for _, allow := range []bool{true, false} {
+			conf := &fakeConfirmer{allow: allow}
+			reg := NewRegistry(groups, tc.settings, conf, nil)
+			for _, tool := range toolsOf(groups) {
+				ran, conf.calls = 0, 0
+				_, outcome, err := reg.Call(t.Context(), tool.Name, nil)
+				asked := tc.asks(tool)
+				if (conf.calls == 1) != asked || conf.calls > 1 {
+					t.Errorf("%s, %s: asked %d times, want it to ask: %t", tc.name, tool.Name, conf.calls, asked)
+				}
+				if runs := allow || !asked; (ran == 1) != runs || (err == nil) != runs || (outcome == OutcomeOK) != runs {
+					t.Errorf("%s, %s: ran %d times with %s, %v, want it to run: %t", tc.name, tool.Name, ran, outcome, err, runs)
+				}
+			}
+		}
+	}
+}
+
+func TestADeniedOperationIsNoTool(t *testing.T) {
+	ran := 0
+	groups := answering(func(context.Context) (Result, error) { ran++; return Result{}, nil })
+	for _, tool := range toolsOf(groups) {
+		noun, _, _ := strings.Cut(tool.Name, "_")
+		for _, deny := range []DenySettings{{Tools: []string{tool.Name}}, {Tools: []string{noun + "_*"}}, {Groups: []string{noun}}} {
+			settings := confirming()
+			settings.Deny = deny
+			reg := NewRegistry(groups, settings, &fakeConfirmer{allow: true}, nil)
+			listed := slices.ContainsFunc(reg.Tools(), func(other Tool) bool { return other.Name == tool.Name })
+			if _, _, err := reg.Call(t.Context(), tool.Name, nil); !errors.Is(err, ErrUnknownTool) || listed || ran != 0 {
+				t.Errorf("%s under %+v: %v, listed %t, ran %d times", tool.Name, deny, err, listed, ran)
+			}
+		}
+	}
+}
+
+func TestWhatHoldsSecretsAndPrivateWordsCallsNothingPublic(t *testing.T) {
+	private := map[string]bool{"clipboard": true, "mail": true, "notification": true, "secret": true, "vault": true}
+	for _, noun := range ops.Nouns(dial.New()) {
+		if !private[noun.Name] {
+			continue
+		}
+		delete(private, noun.Name)
+		for _, operation := range noun.Operations() {
+			if operation.Public {
+				t.Errorf("%v is public", operation.Path())
+			}
+		}
+	}
+	for name := range private {
+		t.Errorf("there is no noun %s", name)
+	}
+}
+
+// TestNoOperationRepeatsWhatItDoesNotCallPublic answers, fails and refuses
+// every tool with a secret, and reads the log and the audit log for it.
+func TestNoOperationRepeatsWhatItDoesNotCallPublic(t *testing.T) {
+	outcomes := []struct {
+		allow  bool
+		result Result
+		err    error
+	}{
+		{allow: true, result: Result{Data: json.RawMessage(`"` + canary + `"`)}},
+		{allow: true, err: errors.New(canary)},
+		{allow: true, err: op.Errorf(op.Misused, "%s", canary)},
+		{allow: false},
+	}
+	for _, answer := range outcomes {
+		groups := answering(func(context.Context) (Result, error) { return answer.result, answer.err })
+		for _, tool := range toolsOf(groups) {
+			log, audit := &logged{}, NewAuditLog()
+			reg := NewRegistry(groups, confirming("*"), &fakeConfirmer{allow: answer.allow}, log)
+			args := map[string]any{"no_such_argument": canary}
+			for name := range tool.InputSchema["properties"].(map[string]any) {
+				if !slices.Contains(tool.Public.Arguments, name) {
+					args[name] = canary
+				}
+			}
+			raw, err := json.Marshal(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: confirming("*"), Audit: audit}), tool.Name, raw); (err == nil) != (answer.allow && answer.err == nil) {
+				t.Errorf("%s: %v", tool.Name, err)
+			}
+			text := repeated(t, log, audit)
+			if len(log.lines) == 0 || len(audit.Entries()) == 0 {
+				t.Errorf("%s was not logged: %s", tool.Name, text)
+			}
+			if strings.Contains(text, canary) != (answer.err != nil && tool.Public.Result) {
+				t.Errorf("%s repeats what it does not call public: %s", tool.Name, text)
+			}
+		}
+	}
+}
+
+type unlockParams struct {
+	Name string
+	Pass op.Secret
+	File op.File
+	All  bool
+}
+
+type unlocked struct {
+	Name string `json:"name"`
+}
+
+// vault is a noun whose operations record what runs.
+func vault(ran *[]string) op.Noun {
+	return op.Noun{Name: "vault", Declare: func() []op.Operation {
+		on := op.Service[struct{}]{Name: "the vault", Dial: func(context.Context) (struct{}, error) { return struct{}{}, nil }}
+		unlock := op.Spec[struct{}, unlockParams, unlocked]{
+			Verb: "unlock-now", Effect: op.Write, Summary: "Unlock", Help: "It asks.",
+			Params: func(p *unlockParams) []op.Param {
+				return []op.Param{
+					op.Arg("name", &p.Name, "The name"), op.Flag("pass", &p.Pass, "The passphrase"),
+					op.Flag("key-file", &p.File, "The key"), op.Flag("all", &p.All, "Every one"),
+				}
+			},
+			Confirm: func(p unlockParams) string {
+				if !p.All {
+					return ""
+				}
+				return "Unlock all of " + p.Name + "?"
+			},
+			Run: func(_ context.Context, _ struct{}, p unlockParams) (unlocked, error) {
+				*ran = append(*ran, p.Name+" "+string(p.Pass))
+				return unlocked{Name: "<" + p.Name + ">"}, nil
+			},
+		}
+		list := op.Spec[struct{}, op.None, []int]{
+			Verb: "list", Effect: op.Read, Public: true, Summary: "List",
+			Run: func(context.Context, struct{}, op.None) ([]int, error) {
+				*ran = append(*ran, "list")
+				numbers := make([]int, 250)
+				for i := range numbers {
+					numbers[i] = i
+				}
+				return numbers, nil
+			},
+		}
+		empty := list
+		empty.Verb, empty.Effect = "empty", op.Write
+		return []op.Operation{op.New(on, unlock), op.New(on, list), op.New(on, empty)}
+	}}
+}
+
+func TestADialogShowsTheQuestionOrTheWholeCallWithoutItsSecrets(t *testing.T) {
+	for _, tc := range []struct {
+		confirm []string
+		args    string
+		want    string
+		asked   int
+	}{
+		{nil, `{"name":"home"}`, "", 0},
+		{nil, `{"name":"home\u202e\u001b","all":true}`, "Unlock all of home?", 1},
+		{[]string{"vault_unlock_now"}, `{"name":"home\u202e","pass":"hunter2"}`, `vault_unlock_now {"name":"home\u202e","pass":"[redacted]"}`, 1},
+	} {
+		var ran []string
+		conf := &fakeConfirmer{allow: true}
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(tc.confirm...), conf, nil)
+		if _, _, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(tc.args)); err != nil {
+			t.Error(err)
+		}
+		if conf.calls != tc.asked || conf.act != tc.want || len(ran) != 1 {
+			t.Errorf("%s: asked %d times for %q and ran %q, want %d times for %q", tc.args, conf.calls, conf.act, ran, tc.asked, tc.want)
+		}
+	}
+}
+
+func TestACallThatIsWrongAsksNothing(t *testing.T) {
+	for _, args := range []string{`{}`, `{"name":7}`, `{"name":"a","all":"hunter2"}`, `{"name":"a","more":"hunter2"}`, `[]`, `{`} {
+		var ran []string
+		conf, log := &fakeConfirmer{allow: true}, &logged{}
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming("*"), conf, log)
+		if _, outcome, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(args)); err == nil || outcome != OutcomeError {
+			t.Errorf("%s: %s, %v", args, outcome, err)
+		}
+		if conf.calls != 0 || len(ran) != 0 || len(log.lines) != 1 || strings.Contains(log.lines[0], canary) {
+			t.Errorf("%s: asked %d times, ran %q, logged %q", args, conf.calls, ran, log.lines)
+		}
+	}
+}
+
+func TestAFileOfAnOperationFollowsThePathRules(t *testing.T) {
+	for file, denied := range map[string]bool{"/private/key": true, "/public/key": false} {
+		var ran []string
+		settings := confirming()
+		settings.Files.Paths.Deny = []string{"/private"}
+		reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), settings, nil, nil)
+		_, outcome, err := reg.Call(WithPolicy(t.Context(), Policy{Settings: settings}), "vault_unlock_now", json.RawMessage(`{"name":"a","key_file":"`+file+`"}`))
+		if (outcome == OutcomeDenied) != denied || (err != nil) != denied || (len(ran) == 0) != denied {
+			t.Errorf("%s: %s, %v, ran %q, want it denied: %t", file, outcome, err, ran, denied)
+		}
+	}
+}
+
+func TestAListComesInPagesAndIsReadOnceForEach(t *testing.T) {
+	var ran []string
+	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(), nil, nil)
+	page := func(tool, args string) (page Page[int], err error) {
+		result, _, err := reg.Call(t.Context(), tool, json.RawMessage(args))
+		if err != nil {
+			return page, err
+		}
+		return page, json.Unmarshal(result.Data.(json.RawMessage), &page)
+	}
+	for _, tc := range []struct {
+		tool, args   string
+		first, items int
+		next         string
+	}{
+		{"vault_list", `{}`, 0, 100, "100"},
+		{"vault_list", `{"cursor":"100"}`, 100, 100, "200"},
+		{"vault_list", `{"cursor":"200"}`, 200, 50, ""},
+		{"vault_list", `{"cursor":"900"}`, 0, 0, ""},
+		{"vault_empty", `{}`, 0, 250, ""},
+	} {
+		ran = nil
+		got, err := page(tc.tool, tc.args)
+		if err != nil || got.Items == nil || len(got.Items) != tc.items || got.NextCursor != tc.next || (tc.items > 0 && got.Items[0] != tc.first) || len(ran) != 1 {
+			t.Errorf("%s %s: %d items from %v, next %q, %v, read %d times", tc.tool, tc.args, len(got.Items), got.Items[:min(1, len(got.Items))], got.NextCursor, err, len(ran))
+		}
+	}
+	ran = nil
+	for tool, args := range map[string]string{"vault_list": `{"cursor":"-1"}`, "vault_empty": `{"cursor":"100"}`} {
+		if _, err := page(tool, args); op.KindOf(err) != op.Misused || len(ran) != 0 {
+			t.Errorf("%s %s: %v, ran %q", tool, args, err, ran)
+		}
+	}
+}
+
+func TestAResultReachesTheClientAsLysctlPrintsIt(t *testing.T) {
+	var ran []string
+	reg := NewRegistry(NounGroups([]op.Noun{vault(&ran)}), confirming(), nil, nil)
+	result, _, err := reg.Call(t.Context(), "vault_unlock_now", json.RawMessage(`{"name":"a&b"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := toolResult(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(out["structuredContent"].(json.RawMessage)); got != `{"name":"<a&b>"}` {
+		t.Errorf("structured: %s", got)
+	}
+	if got := out["content"].([]any)[0].(map[string]any)["text"]; got != "{\n  \"name\": \"<a&b>\"\n}" {
+		t.Errorf("text: %s", got)
+	}
+}
+
+func TestAClientLearnsWhatMayBeRepeated(t *testing.T) {
+	var ran []string
+	srv := NewServer(NewRegistry(append(NounGroups([]op.Noun{vault(&ran)}), testGroup("mail", "mail.list")), confirming(), nil, nil), func(string) Policy { return Policy{} })
+	requests, ask := io.Pipe()
+	answers, answer := io.Pipe()
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(t.Context(), requests, answer) }()
+	client := NewClient(answers, ask)
+	defer func() {
+		_ = ask.Close()
+		if err := <-served; err != nil {
+			t.Error(err)
+		}
+		_ = answer.Close()
+	}()
+	tools, err := client.ListTools(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]*Public{}
+	for _, tool := range tools {
+		got[tool.Name] = tool.Public
+	}
+	want := map[string]*Public{
+		"vault_unlock_now": {},
+		"vault_list":       {Arguments: []string{cursorParam}, Result: true},
+		"vault_empty":      {Result: true},
+		"mail.list":        nil,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestARuleForNoToolMakesEveryCallAsk(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*Settings)
+		rule   string
+	}{
+		"a denied tool that is gone":     {func(s *Settings) { s.Deny.Tools = []string{"mail.gone"} }, `"mail.gone"`},
+		"a denied group that is gone":    {func(s *Settings) { s.Deny.Groups = []string{"tray"} }, `"tray"`},
+		"a confirmed tool that is gone":  {func(s *Settings) { s.Confirm = &[]string{"tray.*"} }, `"tray.*"`},
+		"rules for what there is":        {func(s *Settings) { s.Deny.Tools = []string{"mail.send", "vault_*"} }, ""},
+		"the default rules, saved again": {func(s *Settings) { *s = DefaultSettings() }, ""},
+	} {
+		var ran []string
+		settings := confirming()
+		tc.change(&settings)
+		conf, log := &fakeConfirmer{decision: dialogqueueipc.Deny}, &logged{}
+		groups := append(NounGroups([]op.Noun{vault(&ran)}), testGroup("mail", "mail.list", "mail.send"))
+		reg := NewRegistry(groups, settings, conf, log)
+		_, _, err := reg.Call(t.Context(), "mail.list", nil)
+		if stale := tc.rule != ""; (err != nil) != stale || (conf.calls == 1) != stale || !strings.Contains(conf.act, tc.rule) {
+			t.Errorf("%s: %v, asked %d times: %s", name, err, conf.calls, conf.act)
+		}
+		if tc.rule != "" && !strings.Contains(strings.Join(log.lines, "\n"), tc.rule) {
+			t.Errorf("%s: logged %q", name, log.lines)
+		}
+	}
+}

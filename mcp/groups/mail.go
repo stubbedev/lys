@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -412,7 +413,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "mail.accounts", Description: "List mail accounts with unread counts.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				p := mcp.PolicyOf(ctx)
@@ -444,7 +445,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.folders", Description: "List folders of a mail account with unread counts.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"account": mcp.Str("Account id")}, "account"),
 			ScopeArgs:   map[string]string{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -463,7 +464,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.list", Description: "List a page of messages in a folder, keyset by date and id.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name"),
 				"cursor": cursorArg, "limit": mcp.Int("Page size"),
@@ -493,7 +494,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.inboxes", Description: "List a page of messages across every inbox.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"cursor": cursorArg, "limit": mcp.Int("Page size"),
 			}),
@@ -519,7 +520,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.unread", Description: "List the newest unread messages of an account folder.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name, INBOX by default"), "limit": mcp.Int("Count"),
 			}, "account"),
@@ -550,7 +551,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.search", Description: "Search messages.",
-			Effect: mcp.EffectRead,
+			Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{
 				"terms": mcp.Str("Search terms"), "before": mcp.Int("Only messages before this id"), "limit": mcp.Int("Result count"),
 			}, "terms"),
@@ -577,7 +578,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.thread", Description: "List messages of a thread.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"thread": mcp.Int("Thread id"), "limit": mcp.Int("Count")}, "thread"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -601,7 +602,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.envelope", Description: "Read a message's envelope.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Message id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -622,7 +623,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.body", Description: "Read a message's text and HTML bodies and attachment list; remote pictures only with remote=true.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Message id"), "remote": mcp.Bool("Fetch remote pictures")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -651,7 +652,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.attachment", Description: "Read an attachment as text or base64 bytes.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Message id"), "part": mcp.Str("Part id")}, "id", "part"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -676,7 +677,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.mark_read", Description: "Mark messages read.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids")}, "ids"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a idsArg
@@ -691,7 +692,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.mark_unread", Description: "Mark messages unread.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids")}, "ids"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a idsArg
@@ -706,7 +707,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.flag", Description: "Flag or unflag messages.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids"), "flagged": mcp.Bool("Flagged state")}, "ids", "flagged"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -724,7 +725,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.archive", Description: "Archive messages.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids")}, "ids"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a idsArg
@@ -739,7 +740,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.move", Description: "Move messages to a folder.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids"), "folder": mcp.Str("Destination folder")}, "ids", "folder"),
 			ScopeArgs:   map[string]string{"folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -759,7 +760,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.trash", Description: "Move messages to the trash folder.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids")}, "ids"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a idsArg
@@ -775,7 +776,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.delete", Description: "Delete messages for good.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids")}, "ids"),
 			Summary: func(raw json.RawMessage) string {
 				return "delete mail messages for good: " + string(raw)
@@ -793,7 +794,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.sync", Description: "Sync an account, or all accounts when none is named.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"account": mcp.Str("Account id")}),
 			ScopeArgs:   map[string]string{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -829,7 +830,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.identities", Description: "List sending identities.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				ids, err := g.backend.Identities(ctx)
@@ -848,7 +849,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.send", Description: "Send a mail draft, with attachments.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: draftSchema(true),
 			ScopeArgs:   map[string]string{"account": "account"},
 			Summary: func(raw json.RawMessage) string {
@@ -865,7 +866,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.save_draft", Description: "Save a draft, replacing one when replaces is set.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: draftSchema(true),
 			ScopeArgs:   map[string]string{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
@@ -878,7 +879,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.draft", Description: "Read a stored draft.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Draft id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -899,7 +900,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.resume_draft", Description: "Open a draft in lys-mail-client.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Draft id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -919,7 +920,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.open", Description: "Open a message in lys-mail-client.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"id": mcp.Int("Message id")}, "id"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -939,7 +940,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.reply", Description: "Reply to a message and send it.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: replySchema(false),
 			Summary: func(raw json.RawMessage) string {
 				return "reply and send mail: " + string(raw)
@@ -950,7 +951,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.reply_all", Description: "Reply to all recipients of a message and send it.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: replySchema(false),
 			Summary: func(raw json.RawMessage) string {
 				return "reply all and send mail: " + string(raw)
@@ -961,7 +962,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.forward", Description: "Forward a message and send it.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: replySchema(true),
 			Summary: func(raw json.RawMessage) string {
 				return "forward and send mail: " + string(raw)
@@ -972,7 +973,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.compose", Description: "Open the mail client's compose window.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"to": mcp.Strings("Recipients"), "attachments": mcp.Strings("File paths")}, "to"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -993,7 +994,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "mail.drafts", Description: "List drafts across accounts.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count")}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

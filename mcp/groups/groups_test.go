@@ -21,12 +21,10 @@ func callTool(t *testing.T, g mcp.Group, settings mcp.Settings, conf mcp.Confirm
 
 func TestNewGroupsDeniedGroupAndToolAreAbsentAndUnknown(t *testing.T) {
 	groups := []mcp.Group{
-		NewCalendarGroup(&fakeCalendar{}),
 		NewDisplaysGroup(&fakeDisplays{}),
 		NewNetworkGroup(&fakeNetwork{}),
 		NewSecretsGroup(&fakeSecrets{}, &fakeVault{}),
 		NewSettingsGroup(&fakeSettings{}),
-		NewSystemGroup(&fakeSystem{}),
 		NewLauncherGroup(&fakeLauncher{}),
 	}
 	for _, g := range groups {

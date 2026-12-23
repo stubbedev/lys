@@ -386,3 +386,35 @@ func TestASecretIsRepeatedNowhere(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOperationTellsWhatItReturnsAndWhetherItIsPublic(t *testing.T) {
+	type answer struct{ Text string }
+	run := func(context.Context, string, op.None) (answer, error) { return answer{}, nil }
+	for _, public := range []bool{true, false} {
+		once := onlyOperation(op.New(service(reached), op.Spec[string, op.None, answer]{Verb: "show", Effect: op.Read, Public: public, Run: run}))
+		if once.Public != public || once.Returns != reflect.TypeFor[answer]() {
+			t.Errorf("public %t returning %v, want %t returning an answer", once.Public, once.Returns, public)
+		}
+	}
+	if (op.Operation{}).Public {
+		t.Error("an operation that says nothing is public")
+	}
+}
+
+func TestWhatAProgramReadsActsOnNobody(t *testing.T) {
+	for _, tc := range []struct {
+		data any
+		want string
+	}{
+		{map[string]string{"b": "<a&b>", "a": "\u202e\u001b\u0085é"}, `{"a":"\u202e\u001b\u0085é","b":"<a&b>"}`},
+		{[]string(nil), `[]`},
+		{"\xff", `"` + "\ufffd" + `"`},
+	} {
+		if got, err := op.JSON(tc.data); err != nil || string(got) != tc.want {
+			t.Errorf("%q: got %s, %v, want %s", tc.data, got, err, tc.want)
+		}
+	}
+	if _, err := op.JSON(func() {}); err == nil {
+		t.Error("a function was written as JSON")
+	}
+}

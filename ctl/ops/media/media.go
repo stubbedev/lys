@@ -33,7 +33,7 @@ func noun(on op.Service[media]) op.Noun {
 				control(on, "stop", "Stop playing", media.Stop),
 				control(on, "next", "Skip to the next track", media.Next),
 				control(on, "previous", "Go back to the previous track", media.Previous),
-				position(on), shuffle(on), loop(on), use(on), watch(on),
+				position(on), shuffle(on), loop(on), use(on), words(on), watch(on),
 			}
 		},
 	}
@@ -41,7 +41,7 @@ func noun(on op.Service[media]) op.Noun {
 
 func list(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, op.None, []Player]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the players and mark the active one",
 		Run: func(ctx context.Context, m media, _ op.None) ([]Player, error) {
 			players, err := m.Players(ctx)
@@ -60,7 +60,7 @@ func list(on op.Service[media]) op.Operation {
 
 func status(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, chosen, Player]{
-		Verb: "status", Effect: op.Read,
+		Verb: "status", Effect: op.Read, Public: true,
 		Summary: "Show a player and what it plays",
 		Params:  func(p *chosen) []op.Param { return []op.Param{p.param(on)} },
 		Run:     func(ctx context.Context, m media, p chosen) (Player, error) { return p.player(ctx, m) },
@@ -76,7 +76,7 @@ func status(on op.Service[media]) op.Operation {
 
 func control(on op.Service[media], verb, summary string, do func(media, context.Context, string) error) op.Operation {
 	return op.New(on, op.Spec[media, chosen, op.None]{
-		Verb: verb, Effect: op.Write,
+		Verb: verb, Effect: op.Write, Public: true,
 		Summary: summary,
 		Params:  func(p *chosen) []op.Param { return []op.Param{p.param(on)} },
 		Run: func(ctx context.Context, m media, p chosen) (op.None, error) {
@@ -144,7 +144,7 @@ type positionParams struct {
 
 func position(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, positionParams, Position]{
-		Verb: "position", Effect: op.Write,
+		Verb: "position", Effect: op.Write, Public: true,
 		Summary: "Print or set how far into its track a player is",
 		Help:    "Without POSITION it is printed, with the length of the track when the player tells it. A step stops at the start and at the end of the track.",
 		Examples: []op.Example{
@@ -198,7 +198,7 @@ type shuffleParams struct {
 
 func shuffle(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, shuffleParams, Shuffle]{
-		Verb: "shuffle", Effect: op.Write,
+		Verb: "shuffle", Effect: op.Write, Public: true,
 		Summary:  "Print or set whether the tracks play in a random order",
 		Help:     "Without STATE it is printed.",
 		Examples: []op.Example{{Args: "toggle", Does: "turn it on, or off when it is on"}},
@@ -248,7 +248,7 @@ type loopParams struct {
 
 func loop(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, loopParams, Loop]{
-		Verb: "loop", Effect: op.Write,
+		Verb: "loop", Effect: op.Write, Public: true,
 		Summary:  "Print or set what a player repeats",
 		Help:     "Without MODE it is printed.",
 		Examples: []op.Example{{Args: "track", Does: "repeat the track"}},
@@ -278,7 +278,7 @@ type useParams struct{ Player string }
 
 func use(on op.Service[media]) op.Operation {
 	return op.New(on, op.Spec[media, useParams, Player]{
-		Verb: "use", Effect: op.Write,
+		Verb: "use", Effect: op.Write, Public: true,
 		Summary:  "Choose the active player",
 		Help:     "The active player is the one that the media keys and every operation without --player are on.",
 		Examples: []op.Example{{Args: "Spotify", Does: "make Spotify the active player"}},

@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/op"
 )
@@ -34,33 +32,15 @@ type answer struct {
 }
 
 func (s Screen) json(data any, stream bool) (answer, error) {
-	options := []json.Options{json.Deterministic(true), jsontext.AllowInvalidUTF8(true)}
+	var options []json.Options
 	if s.Terminal && !stream {
 		options = append(options, jsontext.WithIndent("  "))
 	}
-	text, err := json.Marshal(data, options...)
+	text, err := op.JSON(data, options...)
 	if err != nil {
-		return answer{}, fmt.Errorf("write the result as JSON: %w", err)
+		return answer{}, err
 	}
-	return answer{text: append(escape(text), '\n')}, nil
-}
-
-// escape writes what JSON lets stand in a string and a terminal acts on
-// as an escape sequence.
-func escape(text []byte) []byte {
-	unsafe := func(r rune) bool { return r >= utf8.RuneSelf && unprintable(r) }
-	if !bytes.ContainsFunc(text, unsafe) {
-		return text
-	}
-	var out bytes.Buffer
-	for _, r := range string(text) {
-		if unsafe(r) {
-			fmt.Fprintf(&out, `\u%04x`, r)
-			continue
-		}
-		out.WriteRune(r)
-	}
-	return out.Bytes()
+	return answer{text: append(text, '\n')}, nil
 }
 
 func (s Screen) document(d op.Document) answer {
@@ -96,7 +76,7 @@ func (s Screen) document(d op.Document) answer {
 
 func prose(out *bytes.Buffer, text op.Prose) {
 	for line := range strings.Lines(string(text)) {
-		out.WriteString(clean(strings.TrimRight(line, "\r\n")))
+		out.WriteString(op.Clean(strings.TrimRight(line, "\r\n")))
 		out.WriteByte('\n')
 	}
 }
@@ -111,7 +91,7 @@ func (s Screen) line(out *bytes.Buffer, l op.Line) {
 			out.WriteString(s.gap())
 		}
 		first = false
-		out.WriteString(s.paint(toneStyles[v.Tone], clean(v.Text)))
+		out.WriteString(s.paint(toneStyles[v.Tone], op.Clean(v.Text)))
 	}
 	out.WriteByte('\n')
 }
@@ -134,9 +114,9 @@ func (s Screen) record(out *bytes.Buffer, r op.Record) {
 		v := r.Values[i]
 		switch {
 		case !s.Terminal:
-			out.WriteString(label + plainGap + clean(v.Text) + "\n")
+			out.WriteString(label + plainGap + op.Clean(v.Text) + "\n")
 		case v.Text != "":
-			out.WriteString(s.pad(muted, label, width, false) + columnGap + s.paint(toneStyles[v.Tone], clean(v.Text)) + "\n")
+			out.WriteString(s.pad(muted, label, width, false) + columnGap + s.paint(toneStyles[v.Tone], op.Clean(v.Text)) + "\n")
 		}
 	}
 }
@@ -155,7 +135,7 @@ func (s Screen) table(out *bytes.Buffer, t op.Table) {
 		rows[i] = slices.Clone(row.Cells)
 		for column := range rows[i] {
 			cell := &rows[i][column]
-			cell.Text = clean(cell.Text)
+			cell.Text = op.Clean(cell.Text)
 			widths[column] = max(widths[column], cells(cell.Text))
 		}
 	}
@@ -242,7 +222,7 @@ func plainTable(out *bytes.Buffer, t op.Table) {
 			fields = append(fields, mark)
 		}
 		for _, v := range row.Cells {
-			fields = append(fields, clean(v.Text))
+			fields = append(fields, op.Clean(v.Text))
 		}
 		out.WriteString(strings.Join(fields, plainGap) + "\n")
 	}

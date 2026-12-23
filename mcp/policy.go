@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,15 +18,14 @@ import (
 // settings floor.
 var ErrPolicyDenied = errors.New("denied by policy")
 
-// AuditEntry records one permission decision. Args is always redacted:
-// secrets and message bodies never reach the audit log.
+// AuditEntry records one permission decision.
 type AuditEntry struct {
 	Time     time.Time               `json:"time"`
 	ChatID   string                  `json:"chat,omitempty"`
 	Tool     string                  `json:"tool"`
 	Decision dialogqueueipc.Decision `json:"decision"`
 	Outcome  Outcome                 `json:"outcome"`
-	Args     string                  `json:"args"`
+	Args     Masked                  `json:"args"`
 }
 
 // AuditLog keeps permission decisions in memory, safe to share between
@@ -186,8 +184,8 @@ func (p Policy) GrantForChat(tool string) error {
 	return nil
 }
 
-// AuditDecision records one decision with its arguments redacted.
-func (p Policy) AuditDecision(tool string, decision dialogqueueipc.Decision, outcome Outcome, args json.RawMessage) {
+// AuditDecision records one decision.
+func (p Policy) AuditDecision(tool string, decision dialogqueueipc.Decision, outcome Outcome, args Masked) {
 	if p.Audit == nil {
 		return
 	}
@@ -196,14 +194,14 @@ func (p Policy) AuditDecision(tool string, decision dialogqueueipc.Decision, out
 		Tool:     tool,
 		Decision: decision,
 		Outcome:  outcome,
-		Args:     RedactArgs(tool, args),
+		Args:     args,
 	})
 }
 
 // RecordDecision applies a confirmation decision and audits it. AllowChat
 // persists the grant for this chat; the global deny list is a hard floor
 // that neither AllowOnce nor AllowChat can override.
-func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, args json.RawMessage) error {
+func (p Policy) RecordDecision(tool string, decision dialogqueueipc.Decision, args Masked) error {
 	if !decision.Known() {
 		p.AuditDecision(tool, dialogqueueipc.Deny, OutcomeDenied, args)
 		return fmt.Errorf("%w: unknown decision %q", ErrPolicyDenied, decision)

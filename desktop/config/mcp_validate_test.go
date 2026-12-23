@@ -8,11 +8,11 @@ import (
 func TestValidateMCPPattern(t *testing.T) {
 	for kind, entries := range map[string][]string{
 		"group":   {"secrets", "power.*", "*"},
-		"tool":    {"mail.delete", "power.*", "*"},
+		"tool":    {"mail.delete", "power.*", "tray_*", "*"},
 		"account": {"private", "work.*", "*"},
 		"folder":  {"Spam", "[Gmail]/Spam", "Archive.*", "*"},
 		"app":     {"org.gnome.Terminal", "org.gnome.*", "*"},
-		"confirm": {"mail.send", "power.*", "*"},
+		"confirm": {"mail.send", "power.*", "tray_*", "*"},
 		"path":    {"~/.ssh", "/home/me/Documents/taxes", "relative/path", "~/My Files"},
 	} {
 		for _, entry := range entries {
@@ -22,8 +22,8 @@ func TestValidateMCPPattern(t *testing.T) {
 		}
 	}
 	for kind, entries := range map[string][]string{
-		"group":   {"", " secret", "se*crets", "power.**"},
-		"tool":    {"has space", "mail.**"},
+		"group":   {"", " secret", "se*crets", "power.**", "tray_*"},
+		"tool":    {"has space", "mail.**", "_*", "tr*y_*"},
 		"account": {"bad account"},
 		"folder":  {"line\nbreak"},
 		"app":     {"org.gnome.*x"},

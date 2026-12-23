@@ -90,4 +90,7 @@ func TestLauncherAIPolicyFallsBackOnAMalformedMCPConfigFile(t *testing.T) {
 	if policy.Settings.ToolAllowed("files.delete") {
 		t.Error("a malformed MCP config file disabled the shell config's denials")
 	}
+	if !policy.Settings.NeedsConfirm("files.list") {
+		t.Error("a malformed MCP config file lets a tool run without asking")
+	}
 }

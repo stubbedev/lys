@@ -43,7 +43,7 @@ in {
   config = lib.mkIf cfg.enable (lib.mkMerge [
     { home.packages = [cfg.package]; }
     (lib.mkIf (cfg.settings != {}) {
-      xdg.configFile."lys-mcp/config.yaml".source = yaml.generate "lys-mcp-config.yaml" cfg.settings;
+      xdg.configFile."lys-mcp/config.yaml".source = yaml.generate "lys-mcp-config.yaml" {mcp = cfg.settings;};
     })
     (lib.mkIf (options.programs ? mcp && (options.programs.mcp ? servers)) {
       programs.mcp.enable = lib.mkDefault true;

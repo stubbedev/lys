@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+
+	"github.com/stubbedev/lys/ctl/op"
 )
 
 // Result is what a tool or resource returns. Blob is binary content of
@@ -23,29 +25,15 @@ type Page[T any] struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 }
 
-// Effect says what calling a tool does to the desktop, so clients can tell
-// a harmless lookup from a call they should confirm.
-type Effect int
-
-const (
-	// EffectRead only reads state.
-	EffectRead Effect = iota + 1
-	// EffectWrite changes state in a way that can be undone or redone.
-	EffectWrite
-	// EffectDestructive loses data, reaches the outside world for good or
-	// ends the session: deleting, sending, running commands, powering off.
-	EffectDestructive
-)
-
-// Annotations are the MCP tool annotations for the effect, nil for an
-// effect that is not one of the constants.
-func (e Effect) Annotations() map[string]any {
-	switch e {
-	case EffectRead:
+// annotations are the MCP tool annotations for the effect, nil for one that
+// is not declared.
+func annotations(effect op.Effect) map[string]any {
+	switch effect {
+	case op.Read:
 		return map[string]any{"readOnlyHint": true}
-	case EffectWrite:
+	case op.Write:
 		return map[string]any{"readOnlyHint": false, "destructiveHint": false}
-	case EffectDestructive:
+	case op.Destructive:
 		return map[string]any{"readOnlyHint": false, "destructiveHint": true}
 	}
 	return nil
@@ -54,15 +42,46 @@ func (e Effect) Annotations() map[string]any {
 type Tool struct {
 	Name        string
 	Description string
-	Effect      Effect
+	Effect      op.Effect
 	InputSchema map[string]any
-	ScopeArgs   map[string]string
-	Summary     func(json.RawMessage) string
+	// Public is what may be repeated of its calls, nil for a tool that is no
+	// operation and is masked by RedactArgs.
+	Public    *Public
+	ScopeArgs map[string]string
+	Summary   func(json.RawMessage) string
 	// Route is the call of another tool that these arguments amount to,
 	// nil for none. The registry admits it under that tool's rules after
-	// this tool's own.
+	// this tool's own, whose effect then is the other's.
 	Route func(json.RawMessage) (*Route, error)
 	Call  func(context.Context, json.RawMessage) (Result, error)
+
+	// begin reads the arguments of a call of an operation, nil for a tool
+	// that is none.
+	begin func(json.RawMessage) (call, error)
+}
+
+// call is a call of a tool that has read its arguments.
+type call struct {
+	// question is what the operation asks before it runs, empty for nothing.
+	question string
+	// action tells the user what the call does.
+	action string
+	// route is the call of another tool that it amounts to, nil for none.
+	route *Route
+	run   func(context.Context) (Result, error)
+}
+
+func (t Tool) call(args json.RawMessage) (call, error) {
+	if t.begin != nil {
+		return t.begin(args)
+	}
+	c := call{action: buildAction(t, args), run: func(ctx context.Context) (Result, error) { return t.Call(ctx, args) }}
+	if t.Route == nil {
+		return c, nil
+	}
+	route, err := t.Route(args)
+	c.route = route
+	return c, err
 }
 
 // scopeOf is the scope of the argument called name, empty for none. A tool

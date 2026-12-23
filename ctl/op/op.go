@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"iter"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -98,6 +99,11 @@ type Spec[S, P, R any] struct {
 	Help     string
 	Examples []Example
 	Effect   Effect
+	// Public says that none of its arguments and results can hold a secret,
+	// or what somebody wrote for few to read, so that a log or a saved chat
+	// may repeat them. Unless it is said, they are masked there. An argument
+	// that is an op.Secret always is.
+	Public bool
 	// Params binds the parameters to the fields of a fresh P. A value it
 	// gives an optional field is that parameter's default.
 	Params func(*P) []Param
@@ -138,6 +144,10 @@ type Operation struct {
 	Streams bool
 	// Confirms reports an operation whose calls may have a question.
 	Confirms bool
+	// Public reports that a log may repeat the arguments and the result.
+	Public bool
+	// Returns is the type of Result.Data.
+	Returns reflect.Type
 
 	noun string
 	call func() *Call
@@ -162,7 +172,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	}
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: spec.Effect, Confirms: spec.Confirm != nil,
+		Effect: spec.Effect, Confirms: spec.Confirm != nil, Public: spec.Public, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.timeout = timeout
@@ -189,7 +199,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 func Watch[S, P, R any](service Service[S], spec WatchSpec[S, P, R]) Operation {
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: Read, Streams: true,
+		Effect: Read, Streams: true, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.watch = func(ctx context.Context) iter.Seq2[Result, error] {

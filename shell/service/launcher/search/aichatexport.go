@@ -64,7 +64,7 @@ func renderChatMarkdown(chat AIChat) string {
 			b.WriteString("\n\n")
 		}
 		for _, c := range m.ToolCalls {
-			fmt.Fprintf(&b, "- Tool call `%s`: `%s`\n", c.Name, toolArgsForDisplay(AIToolCall(c)))
+			fmt.Fprintf(&b, "- Tool call `%s`: `%s`\n", c.Name, toolArgsForDisplay(c))
 		}
 		if len(m.ToolCalls) > 0 {
 			b.WriteString("\n")

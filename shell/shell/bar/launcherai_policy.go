@@ -23,9 +23,10 @@ func launcherAIPolicy(cfg config.MCPConfig, getenv func(string) string, confirme
 	settings, base, err := mcp.LoadSettings(getenv)
 	if err != nil {
 		log.Printf("launcher: MCP settings: %v", err)
+	}
+	if err != nil || base == "" {
 		settings = mcpSettingsFromConfig(cfg)
-	} else if base == "" {
-		settings = mcpSettingsFromConfig(cfg)
+		settings.Unread = err
 	}
 	policy.Settings = settings
 	return policy

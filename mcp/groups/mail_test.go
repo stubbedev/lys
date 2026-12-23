@@ -135,7 +135,6 @@ func (a *allowConfirmer) Confirm(_ context.Context, _, action string) (dialogque
 func TestMailEndToEndOverStdio(t *testing.T) {
 	backend := newFakeMail()
 	settings := mcp.DefaultSettings()
-	settings.Deny.Groups = []string{"secrets"}
 	settings.Deny.Tools = []string{"mail.delete"}
 	confirmed := &allowConfirmer{}
 	reg := mcp.NewRegistry([]mcp.Group{NewMailGroup(backend)}, settings, confirmed, nil)

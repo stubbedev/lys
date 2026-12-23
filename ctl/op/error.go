@@ -27,6 +27,10 @@ const (
 	OtherVersion
 )
 
+func (k Kind) String() string {
+	return [...]string{Failed: "failed", Misused: "misused", NotRunning: "not running", Refused: "refused", OtherVersion: "other version"}[k]
+}
+
 // Error is a failed operation: which one, on which service, and why.
 type Error struct {
 	Kind Kind

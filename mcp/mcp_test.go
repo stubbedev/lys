@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -84,7 +85,7 @@ func TestConfirmAllowDenyTimeoutNoShellAndEmptyList(t *testing.T) {
 			c := tc.confirm
 			settings.Confirm = &c
 			var called bool
-			g := testGroupWith("mail", Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+			g := testGroupWith("mail", Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
 				called = true
 				return Result{Text: "sent"}, nil
 			}})
@@ -124,14 +125,14 @@ func TestSettingsChangeUpdatesTools(t *testing.T) {
 
 func TestRedactArgsHidesBodiesAndSecrets(t *testing.T) {
 	got := RedactArgs("mail.send", []byte(`{"to":["a@b"],"body":"secret body","text":"hello"}`))
-	if contains(got, "secret body") || contains(got, "hello") {
+	if contains(string(got), "secret body") || contains(string(got), "hello") {
 		t.Fatalf("logs leaked body: %s", got)
 	}
-	if !contains(got, "a@b") {
+	if !contains(string(got), "a@b") {
 		t.Fatalf("recipient missing: %s", got)
 	}
 	got = RedactArgs("secrets.read", []byte(`{"item":"x","value":"topsecret"}`))
-	if contains(got, "topsecret") || contains(got, "x") {
+	if contains(string(got), "topsecret") || contains(string(got), "x") {
 		t.Fatalf("secrets arguments leaked: %s", got)
 	}
 }
@@ -150,7 +151,7 @@ func TestAScopeIsCheckedAsTheToolReadsItsArguments(t *testing.T) {
 	settings.Apps.Deny = []string{"Slack"}
 	var launched []string
 	reg := NewRegistry([]Group{testGroupWith("apps", Tool{
-		Name: "apps.launch", ScopeArgs: map[string]string{"app": "app"},
+		Name: "apps.launch", Effect: op.Write, ScopeArgs: map[string]string{"app": "app"},
 		Call: func(_ context.Context, raw json.RawMessage) (Result, error) {
 			var a struct {
 				App string `json:"app"`
@@ -174,7 +175,7 @@ func TestAScopeIsCheckedAsTheToolReadsItsArguments(t *testing.T) {
 func testGroup(group string, names ...string) Group {
 	tools := make([]Tool, len(names))
 	for i, n := range names {
-		tools[i] = Tool{Name: n, Call: func(context.Context, json.RawMessage) (Result, error) { return Result{}, nil }}
+		tools[i] = Tool{Name: n, Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) { return Result{}, nil }}
 	}
 	return testGroupWith(group, tools...)
 }
@@ -278,7 +279,7 @@ func TestConfirmationTimesOutWithoutACallerDeadline(t *testing.T) {
 	settings := DefaultSettings()
 	settings.Confirm = &[]string{"mail.send"}
 	called := false
-	g := testGroupWith("mail", Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+	g := testGroupWith("mail", Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
 		called = true
 		return Result{}, nil
 	}})

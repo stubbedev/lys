@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// MCPNounSeparator ends the noun in the name of a tool that is an operation.
+const MCPNounSeparator = "_"
+
 // MCPConfig is the mcp section: what the lys-mcp server may expose and
 // what it asks before acting.
 //
@@ -32,7 +35,7 @@ type MCPConfig struct {
 type MCPDenyConfig struct {
 	// Denied group names or `group.*` patterns.
 	Groups []string `cfg:"groups"`
-	// Denied tool names or `group.*` patterns.
+	// Denied tool names, or `noun_*` or `group.*` for all of a group.
 	Tools []string `cfg:"tools"`
 }
 
@@ -90,7 +93,8 @@ func (c MCPConfig) Validate() error {
 }
 
 // ValidateMCPPattern checks one deny or confirm entry against the
-// pattern syntax lys-mcp reads: an exact name, a name.* prefix, or *.
+// pattern syntax lys-mcp reads: an exact name, a name.* prefix, or *, and for
+// tools a noun_* prefix.
 // File paths take no wildcards and are matched after ~/ expansion.
 func ValidateMCPPattern(kind, entry string) error {
 	if entry == "" {
@@ -110,11 +114,15 @@ func ValidateMCPPattern(kind, entry string) error {
 	}
 	if strings.Contains(entry, "*") {
 		valid := entry == "*"
-		if prefix, ok := strings.CutSuffix(entry, ".*"); ok {
+		prefix, ok := strings.CutSuffix(entry, ".*")
+		if !ok && (kind == "tool" || kind == "confirm") {
+			prefix, ok = strings.CutSuffix(entry, MCPNounSeparator+"*")
+		}
+		if ok {
 			valid = prefix != "" && !strings.Contains(prefix, "*") && (kind == "folder" || !strings.Contains(prefix, " "))
 		}
 		if !valid {
-			return fmt.Errorf("mcp %s pattern %q must be a name, name.* or *", kind, entry)
+			return fmt.Errorf("mcp %s pattern %q must be a name, name.*, *, or for tools name_*", kind, entry)
 		}
 	}
 	return nil

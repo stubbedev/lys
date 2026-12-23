@@ -2,8 +2,6 @@ package cli
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 
@@ -34,26 +32,6 @@ func (s Screen) paint(as style, text string) string {
 	}
 	return "\x1b[" + string(as) + "m" + text + "\x1b[0m"
 }
-
-// clean is text without what would act on a terminal rather than show on
-// it: a window title or a mail's subject is somebody else's.
-func clean(text string) string {
-	if !strings.ContainsFunc(text, unprintable) && utf8.ValidString(text) {
-		return text
-	}
-	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case unprintable(r):
-			return -1
-		default:
-			return r
-		}
-	}, strings.ToValidUTF8(text, string(utf8.RuneError)))
-}
-
-func unprintable(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
 
 func cells(text string) int { return uniseg.StringWidth(text) }
 

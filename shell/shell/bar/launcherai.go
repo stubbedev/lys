@@ -111,7 +111,7 @@ func (s *launcherAIToolSession) Refresh(ctx context.Context) error {
 	}
 	tools := make([]search.AITool, len(list))
 	for i, t := range list {
-		tools[i] = search.AITool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
+		tools[i] = search.AITool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema, Public: t.Public}
 	}
 	var resources []search.AIResource
 	if listed, rerr := s.client.ListResources(ctx); rerr == nil {

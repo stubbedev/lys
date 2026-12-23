@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -14,7 +15,7 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 	settings.Confirm = &[]string{"mail.send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
 	calls := 0
-	tool := Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
 		calls++
 		return Result{Text: "sent"}, nil
 	}}
@@ -68,10 +69,10 @@ func TestServerPerChatGrantSkipsConfirmAndAuditsRedactedArguments(t *testing.T) 
 		t.Errorf("audit entries = %+v, want the chat-1 allow-chat decision", entries)
 	}
 	for _, e := range entries {
-		if contains(e.Args, "top secret body") {
+		if contains(string(e.Args), "top secret body") {
 			t.Fatalf("audit leaked the mail body: %+v", e)
 		}
-		if e.Tool == "mail.send" && !contains(e.Args, "a@b") {
+		if e.Tool == "mail.send" && !contains(string(e.Args), "a@b") {
 			t.Errorf("audit entry %+v dropped the redacted recipient", e)
 		}
 	}
@@ -81,7 +82,7 @@ func TestServerLiveReloadMakesGlobalDenyBeatAPerChatGrant(t *testing.T) {
 	settings := DefaultSettings()
 	settings.Confirm = &[]string{"mail.send"}
 	confirmer := &fakeConfirmer{decision: dialogqueueipc.AllowChat}
-	tool := Tool{Name: "mail.send", Call: func(context.Context, json.RawMessage) (Result, error) {
+	tool := Tool{Name: "mail.send", Effect: op.Write, Call: func(context.Context, json.RawMessage) (Result, error) {
 		return Result{Text: "sent"}, nil
 	}}
 	reg := NewRegistry([]Group{testGroupWith("mail", tool)}, settings, confirmer, nil)

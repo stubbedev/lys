@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -521,11 +520,11 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	calendarStore, stopCalendar := startCalendar(s.cfg.Clock, s.current.Load, s.ctx.Clock, s.home)
 	s.ctx.Calendar = calendarStore
 	s.down.add(stopCalendar)
-	if dir, ok := xdg.OS.CacheDir(identity.Name); ok {
-		s.ctx.Lyrics = lyrics.New(lyrics.Endpoint, filepath.Join(dir, "lyrics"))
-		s.down.add(s.ctx.Lyrics.Close)
+	if found, err := lyrics.Open(xdg.OS); err == nil {
+		s.ctx.Lyrics = found
+		s.down.add(found.Close)
 	} else {
-		log.Print("lyrics: no cache directory (neither XDG_CACHE_HOME nor HOME is set), so no lyrics")
+		log.Print(err)
 	}
 	// The idle-inhibit service owns its state here and serves it on the
 	// session bus for the `lys-shell idle` CLI.

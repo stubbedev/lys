@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -48,7 +49,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "apps.list", Description: "List desktop entries and their actions.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				apps, err := g.apps.List(ctx)
@@ -67,7 +68,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: launchTool, Description: "Launch an app with files or URLs, or one of its actions.",
-			Effect: mcp.EffectWrite,
+			Effect: op.Write,
 			InputSchema: mcp.Schema(map[string]any{
 				"app": mcp.Str("Desktop app id"), "targets": mcp.Strings("Files or URLs"),
 				"action": mcp.Str("Desktop action id"),
@@ -86,7 +87,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: runTool, Description: "Run a command through the user's shell, detached.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"command": mcp.Str("Shell command")}, "command"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a commandArgs

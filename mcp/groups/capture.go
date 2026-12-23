@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -55,7 +56,7 @@ func cancellable(call func(context.Context, json.RawMessage) (mcp.Result, error)
 
 func (g *CaptureGroup) capture(name string, mode config.ScreenshotMode, desc string) mcp.Tool {
 	return mcp.Tool{
-		Name: name, Description: desc, Effect: mcp.EffectRead,
+		Name: name, Description: desc, Effect: op.Read,
 		InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("Output name or window id")}),
 		Call: cancellable(func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 			var a struct {
@@ -79,7 +80,7 @@ func (g *CaptureGroup) capture(name string, mode config.ScreenshotMode, desc str
 
 func (g *CaptureGroup) read(name string, kind config.ScreenReading, desc string) mcp.Tool {
 	return mcp.Tool{
-		Name: name, Description: desc, Effect: mcp.EffectRead,
+		Name: name, Description: desc, Effect: op.Read,
 		InputSchema: mcp.Schema(map[string]any{}),
 		Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 			text, err := g.shots.Read(ctx, portaldialogs.Caller{}, kind)
@@ -94,7 +95,7 @@ func (g *CaptureGroup) read(name string, kind config.ScreenReading, desc string)
 // recordFile is a tool that answers with the file of a recording.
 func recordFile(name, desc string, record func(context.Context) (string, error)) mcp.Tool {
 	return mcp.Tool{
-		Name: name, Description: desc, Effect: mcp.EffectWrite,
+		Name: name, Description: desc, Effect: op.Write,
 		InputSchema: mcp.Schema(map[string]any{}),
 		Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 			path, err := record(ctx)
@@ -108,7 +109,7 @@ func recordFile(name, desc string, record func(context.Context) (string, error))
 
 func record(name, action, desc string, do func(context.Context) error) mcp.Tool {
 	return mcp.Tool{
-		Name: name, Description: desc, Effect: mcp.EffectWrite,
+		Name: name, Description: desc, Effect: op.Write,
 		InputSchema: mcp.Schema(map[string]any{}),
 		Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 			if err := do(ctx); err != nil {
@@ -128,7 +129,7 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 		g.read("capture.qr", config.ScreenReadQR, "Scan a QR code from a dragged screen region."),
 		{
 			Name: "capture.pick_color", Description: "Pick a screen colour and return its formatted value.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: cancellable(func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				text, err := g.shots.PickColorText(ctx, portaldialogs.Caller{}, screenshotipc.Pick{NoLoupe: true})

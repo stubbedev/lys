@@ -1,0 +1,27 @@
+package mcp
+
+import "slices"
+
+// omission is an operation that is no tool, and why.
+type omission struct{ tool, why string }
+
+// leftOut is every operation that is no tool, beside those that stream: a
+// call has one answer, and a stream has no last one.
+var leftOut = [...]omission{
+	{"capture_region", "it waits for the user to drag a region; capture_output and capture_window take their picture without them"},
+	{"capture_toggle", "capture_start and capture_stop say which of the two is meant"},
+	{"config_schema", "it is the whole schema of the config file; config_sections, config_list and config_default tell of a setting"},
+	{"login_apply_config", "the login screen is the administrator's"},
+	{"login_check_pam", "it is a check for who sets the machine up"},
+	{"login_record_cursor", "the session does it by itself"},
+	{"output_frames", "it is a count to measure the compositor by"},
+	{"portal_show_dialog", "it is there to look at the dialogs while working on them"},
+	{"window_pick", "it waits for the user to click a window; window_list tells of all of them"},
+	{"wm_binary", "only wm_upgrade has a use for it"},
+	{"wm_exit", "session_logout ends the session"},
+	{"wm_upgrade", "it runs any program as the compositor of the session"},
+}
+
+func isLeftOut(tool string) bool {
+	return slices.ContainsFunc(leftOut[:], func(o omission) bool { return o.tool == tool })
+}

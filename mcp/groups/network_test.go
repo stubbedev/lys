@@ -165,7 +165,7 @@ func TestNetworkStatusWifiProfilesAndVPNs(t *testing.T) {
 	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "network.wifi_disconnect", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "network.wifi_forget", `{"ssid":"cafe"}`); err != nil {
+	if _, err := callTool(t, g, mcp.DefaultSettings(), &recordingConfirmer{allow: true}, "network.wifi_forget", `{"ssid":"cafe"}`); err != nil {
 		t.Fatal(err)
 	}
 	if fn.disconnect != 1 || fn.forgetSSID != "cafe" {

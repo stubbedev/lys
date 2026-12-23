@@ -14,8 +14,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
 )
+
+func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
+
+func TestWithoutACacheDirectoryThereAreNoLyrics(t *testing.T) {
+	if s, err := Open(func(string) string { return "" }); err == nil {
+		t.Errorf("opened %v without a directory", s)
+	}
+	if _, err := Open(func(name string) string { return map[string]string{"HOME": t.TempDir()}[name] }); err != nil {
+		t.Error(err)
+	}
+}
 
 func TestParseLRC(t *testing.T) {
 	got := ParseLRC("[ar:Band]\n[ti:Song]\n[00:12.34]First line\r\n[00:05.5][01:02.345]Chorus\nno tag\n[00:20]\n[xx:yy]junk\n")
@@ -75,7 +87,7 @@ func newFakeLRCLIB(t *testing.T, status int, body string) *fakeLRCLIB {
 		if gate != nil {
 			<-gate
 		}
-		if r.Header.Get("User-Agent") != userAgent {
+		if r.Header.Get("User-Agent") != userAgent() {
 			http.Error(w, "no user agent", http.StatusBadRequest)
 			return
 		}

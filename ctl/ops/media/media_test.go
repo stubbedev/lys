@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/mpris2"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/shell/service/lyrics"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -37,6 +38,7 @@ type fakeMedia struct {
 	follows  []mpris.Players
 	position time.Duration
 	failure  error
+	lyrics   lyrics.Lyrics
 	calls    []string
 }
 
@@ -110,6 +112,10 @@ func (f *fakeMedia) SetActivePlayer(_ context.Context, player string) error {
 	return f.call("use ", player)
 }
 
+func (f *fakeMedia) Lyrics(_ context.Context, track lyrics.Track) (lyrics.Lyrics, error) {
+	return f.lyrics, f.call("lyrics ", track)
+}
+
 func (f *fakeMedia) run(args ...string) clitest.Outcome {
 	return clitest.Run(noun(clitest.Service[media](f)), append([]string{"media"}, args...)...)
 }
@@ -179,6 +185,31 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestTheLyricsAreThoseOfTheTrack(t *testing.T) {
+	const asked = "lyrics {Band Song Album 3m20s}"
+	sung := lyrics.Lyrics{Synced: true, Lines: []lyrics.Line{{At: time.Second, Text: "La la"}, {At: 2 * time.Second}, {At: 3 * time.Second, Text: "La"}}}
+	for _, tc := range []struct {
+		args   []string
+		lyrics lyrics.Lyrics
+		want   clitest.Outcome
+		calls  []string
+	}{
+		{[]string{"lyrics"}, sung, done("La la\n\nLa\n"), []string{asked}},
+		{[]string{"lyrics", "--json"}, sung, done(`{"title":"Song","artist":"Band","text":"La la\n\nLa"}` + "\n"), []string{asked}},
+		{[]string{"lyrics"}, lyrics.Lyrics{}, failed(1, "lyrics", `the fake service: lrclib.net has no lyrics of "Song" by "Band"`), []string{asked}},
+		{[]string{"lyrics", "-p", "mpv"}, sung, failed(1, "lyrics", `the fake service: no player is called "mpv"`), nil},
+	} {
+		fake := newFakeMedia()
+		fake.lyrics = tc.lyrics
+		if got := fake.run(tc.args...); got != tc.want {
+			t.Errorf("%q: got %+v, want %+v", tc.args, got, tc.want)
+		}
+		if !slices.Equal(fake.calls, tc.calls) {
+			t.Errorf("%q called %q, want %q", tc.args, fake.calls, tc.calls)
+		}
+	}
+}
+
 func TestAMalformedArgumentReachesNoPlayer(t *testing.T) {
 	for _, args := range [][]string{{"position", "soon"}, {"position", ""}, {"loop", "forever"}, {"shuffle", "maybe"}, {"use"}, {"next", "vlc"}} {
 		fake := newFakeMedia()
@@ -208,6 +239,7 @@ func TestEveryCommandReportsAFailure(t *testing.T) {
 		{"loop"},
 		{"loop", "none"},
 		{"use", vlcID},
+		{"lyrics"},
 		{"watch"},
 	} {
 		fake := newFakeMedia()

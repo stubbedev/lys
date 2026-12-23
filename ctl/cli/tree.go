@@ -250,7 +250,7 @@ func complete(ctx context.Context, p *op.Param) ([]cobra.Completion, cobra.Shell
 	}
 	completions := make([]cobra.Completion, len(candidates))
 	for i, c := range candidates {
-		completions[i] = cobra.CompletionWithDesc(clean(c.Value), clean(c.Help))
+		completions[i] = cobra.CompletionWithDesc(op.Clean(c.Value), op.Clean(c.Help))
 	}
 	return completions, cobra.ShellCompDirectiveNoFileComp
 }

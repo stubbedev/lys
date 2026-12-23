@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -28,7 +29,7 @@ func (g *WindowsGroup) Name() string              { return "windows" }
 func (g *WindowsGroup) Resources() []mcp.Resource { return nil }
 
 func (g *WindowsGroup) Tools() []mcp.Tool {
-	dispatchTool := func(name, desc string, effect mcp.Effect, build func(json.RawMessage) (string, error)) mcp.Tool {
+	dispatchTool := func(name, desc string, effect op.Effect, build func(json.RawMessage) (string, error)) mcp.Tool {
 		return mcp.Tool{
 			Name: name, Description: desc, Effect: effect,
 			InputSchema: mcp.Schema(map[string]any{
@@ -62,7 +63,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "windows.list", Description: "List mapped windows.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				ws, err := g.wm.Windows(ctx)
@@ -74,7 +75,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "windows.workspaces", Description: "List workspaces.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				ws, err := g.wm.Workspaces(ctx)
@@ -86,7 +87,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "windows.active", Description: "Read the focused window.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				w, err := g.wm.ActiveWindow(ctx)
@@ -99,59 +100,59 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 				return mcp.Result{Data: w}, nil
 			},
 		},
-		dispatchTool("windows.focus", "Focus a window by id.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.focus", "Focus a window by id.", op.Write, func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
 				return "", errors.New("id is required")
 			}
 			return "focuswindow " + id, nil
 		}),
-		dispatchTool("windows.close", "Ask a window to close by id.", mcp.EffectDestructive, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.close", "Ask a window to close by id.", op.Destructive, func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
 				return "", errors.New("id is required")
 			}
 			return "closewindow " + id, nil
 		}),
-		dispatchTool("windows.move", "Move the focused window in a direction.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.move", "Move the focused window in a direction.", op.Write, func(raw json.RawMessage) (string, error) {
 			d := argString(raw, "direction")
 			if d == "" {
 				d = "right"
 			}
 			return "move " + d, nil
 		}),
-		dispatchTool("windows.float", "Toggle floating for the focused window.", mcp.EffectWrite, func(json.RawMessage) (string, error) {
+		dispatchTool("windows.float", "Toggle floating for the focused window.", op.Write, func(json.RawMessage) (string, error) {
 			return "togglefloating", nil
 		}),
-		dispatchTool("windows.fullscreen", "Set fullscreen on, off or toggle.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.fullscreen", "Set fullscreen on, off or toggle.", op.Write, func(raw json.RawMessage) (string, error) {
 			mode := argString(raw, "mode")
 			if mode == "" {
 				mode = "toggle"
 			}
 			return "fullscreen " + mode, nil
 		}),
-		dispatchTool("windows.minimize", "Minimize the focused window or one by id.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.minimize", "Minimize the focused window or one by id.", op.Write, func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
 				return "minimize", nil
 			}
 			return "minimize " + id, nil
 		}),
-		dispatchTool("windows.restore", "Restore a minimized window or the last minimized one.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.restore", "Restore a minimized window or the last minimized one.", op.Write, func(raw json.RawMessage) (string, error) {
 			id := argString(raw, "id")
 			if id == "" {
 				return "restore", nil
 			}
 			return "restore " + id, nil
 		}),
-		dispatchTool("windows.switch_workspace", "Switch to a workspace.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.switch_workspace", "Switch to a workspace.", op.Write, func(raw json.RawMessage) (string, error) {
 			w := argString(raw, "workspace")
 			if w == "" {
 				return "", errors.New("workspace is required")
 			}
 			return "workspace " + w, nil
 		}),
-		dispatchTool("windows.overview", "Open, close or toggle the overview.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.overview", "Open, close or toggle the overview.", op.Write, func(raw json.RawMessage) (string, error) {
 			mode := argString(raw, "mode")
 			scope := argString(raw, "scope")
 			action := "overview"
@@ -166,7 +167,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			}
 			return action, nil
 		}),
-		dispatchTool("windows.zoom", "Zoom the output under the pointer.", mcp.EffectWrite, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.zoom", "Zoom the output under the pointer.", op.Write, func(raw json.RawMessage) (string, error) {
 			mode := argString(raw, "mode")
 			if mode == "" {
 				mode = "reset"
@@ -177,7 +178,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 			}
 			return "zoom " + mode, nil
 		}),
-		dispatchTool("windows.dispatch", "Run any lys-wm dispatch action.", mcp.EffectDestructive, func(raw json.RawMessage) (string, error) {
+		dispatchTool("windows.dispatch", "Run any lys-wm dispatch action.", op.Destructive, func(raw json.RawMessage) (string, error) {
 			a := argString(raw, "action")
 			if a == "" {
 				return "", errors.New("action is required")
@@ -186,7 +187,7 @@ func (g *WindowsGroup) Tools() []mcp.Tool {
 		}),
 		{
 			Name: "windows.keybindings", Description: "List configured keybindings.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				binds, err := g.wm.Binds(ctx)

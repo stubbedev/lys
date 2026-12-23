@@ -44,7 +44,7 @@ func streams(ctx context.Context, s sound, kind pulse.DeviceType) ([]pulse.Strea
 
 func apps(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, side, []App]{
-		Verb: "apps", Effect: op.Read,
+		Verb: "apps", Effect: op.Read, Public: true,
 		Summary: "List the apps that play, or with --input those that record",
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) ([]App, error) {
@@ -108,7 +108,7 @@ type moveParams struct {
 
 func move(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, moveParams, Chosen]{
-		Verb: "move", Effect: op.Write,
+		Verb: "move", Effect: op.Write, Public: true,
 		Summary:  "Move an app to another device",
 		Examples: []op.Example{{Args: `Firefox "HDMI Audio"`, Does: "play what Firefox plays through that device"}},
 		Params: func(p *moveParams) []op.Param {

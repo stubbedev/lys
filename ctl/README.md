@@ -83,6 +83,10 @@ What the declaration decides:
   changed back, `op.Destructive` loses or sends something for good.
 - **Confirm** returns the question to ask before the operation runs, empty for
   none. `--yes` answers it, and without it a script is refused.
+- **Public** says that neither the arguments nor the result can hold a secret or
+  what somebody wrote for few to read: a mail, a notification, a clipboard entry,
+  an appointment. The log of `lys-mcp` and the saved chats of the launcher repeat
+  the arguments and the result of such an operation, and mask those of any other.
 - **WaitsForUser** is for an operation that ends when a person has done
   something. Any other is given up after 25 seconds, or its **Timeout**.
 - **Parameters** are strings, booleans, numbers, `time.Duration`, `op.File`,

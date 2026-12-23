@@ -25,7 +25,7 @@ var cardFields = op.Fields[Card]{
 
 func cards(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, op.None, []Card]{
-		Verb: "cards", Effect: op.Read,
+		Verb: "cards", Effect: op.Read, Public: true,
 		Summary: "List the sound cards and the profile of each",
 		Run: func(ctx context.Context, s sound, _ op.None) ([]Card, error) {
 			entries, err := s.Cards(ctx)
@@ -67,7 +67,7 @@ type profileParams struct {
 
 func profile(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, profileParams, Profile]{
-		Verb: "profile", Effect: op.Write,
+		Verb: "profile", Effect: op.Write, Public: true,
 		Summary: "Print or set the profile of a sound card",
 		Help:    "Without PROFILE it is printed. The profiles are those that what is plugged in allows.",
 		Params: func(p *profileParams) []op.Param {

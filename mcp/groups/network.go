@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -67,7 +68,7 @@ func networkLinkDetails(d network.LinkDetails) map[string]any {
 func (g *NetworkGroup) Tools() []mcp.Tool {
 	wifiList := func(name, desc string, scan bool) mcp.Tool {
 		return mcp.Tool{
-			Name: name, Description: desc, Effect: mcp.EffectRead,
+			Name: name, Description: desc, Effect: op.Read,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -102,7 +103,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "network.status", Description: "Read NetworkManager connectivity, active link and Wi-Fi state.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				st, err := g.svc.Status(ctx)
@@ -141,7 +142,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		wifiList("network.wifi_scan", "Ask NetworkManager to scan and list Wi-Fi networks.", true),
 		{
 			Name: "network.wifi_enable", Description: "Turn Wi-Fi on or off.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"enabled": mcp.Bool("On or off")}, "enabled"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -158,7 +159,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.wifi_connect", Description: "Join a Wi-Fi network by SSID.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ssid": mcp.Str("Network name"), "password": mcp.Str("Password")}, "ssid"),
 			Summary: func(raw json.RawMessage) string {
 				var a struct {
@@ -186,7 +187,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.wifi_disconnect", Description: "Disconnect the active Wi-Fi connection.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (mcp.Result, error) {
 				if err := g.svc.DisconnectWifi(ctx); err != nil {
@@ -197,7 +198,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.wifi_forget", Description: "Delete every saved profile for a Wi-Fi network.",
-			Effect:      mcp.EffectDestructive,
+			Effect:      op.Destructive,
 			InputSchema: mcp.Schema(map[string]any{"ssid": mcp.Str("Network name")}, "ssid"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -217,7 +218,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.profiles", Description: "List saved NetworkManager connection profiles.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -240,7 +241,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.vpns", Description: "List saved VPN profiles and their states.",
-			Effect:      mcp.EffectRead,
+			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"limit": mcp.Int("Count"), "cursor": cursorArg}),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -263,7 +264,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.vpn_connect", Description: "Bring up a saved VPN profile by UUID.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"uuid": mcp.Str("VPN profile UUID")}, "uuid"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
@@ -283,7 +284,7 @@ func (g *NetworkGroup) Tools() []mcp.Tool {
 		},
 		{
 			Name: "network.vpn_disconnect", Description: "Take down a saved VPN profile by UUID.",
-			Effect:      mcp.EffectWrite,
+			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"uuid": mcp.Str("VPN profile UUID")}, "uuid"),
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {

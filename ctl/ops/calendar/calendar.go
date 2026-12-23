@@ -53,7 +53,7 @@ var calendarFields = op.Fields[Calendar]{
 
 func list(on op.Service[agenda]) op.Operation {
 	return op.New(on, op.Spec[agenda, op.None, []Calendar]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the calendars",
 		Help:    "Calendars are folders of .ics files, which vdirsyncer and others fill. The clock's settings say which the desktop shows.",
 		Run:     func(ctx context.Context, a agenda, _ op.None) ([]Calendar, error) { return a.Calendars(ctx) },

@@ -1,0 +1,167 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/desktop/config"
+)
+
+// NounGroups is the operations of the nouns as tools, a group for each noun.
+func NounGroups(nouns []op.Noun) []Group {
+	groups := make([]Group, len(nouns))
+	for i, noun := range nouns {
+		groups[i] = nounGroup{name: noun.Name, tools: operationTools(noun)}
+	}
+	return groups
+}
+
+type nounGroup struct {
+	name  string
+	tools []Tool
+}
+
+func (g nounGroup) Name() string          { return g.name }
+func (g nounGroup) Tools() []Tool         { return g.tools }
+func (g nounGroup) Resources() []Resource { return nil }
+
+func operationTools(noun op.Noun) []Tool {
+	var tools []Tool
+	for _, operation := range noun.Operations() {
+		if !operation.Streams && !isLeftOut(toolName(operation)) {
+			tools = append(tools, operationTool(operation))
+		}
+	}
+	return tools
+}
+
+// toolName is of the characters that every client takes in a name.
+func toolName(operation op.Operation) string {
+	return strings.ReplaceAll(strings.Join(operation.Path(), config.MCPNounSeparator), "-", "_")
+}
+
+func operationTool(operation op.Operation) Tool {
+	declared := begin(operation)
+	t := Tool{
+		Name: toolName(operation), Description: operation.Summary + ".", Effect: operation.Effect,
+		InputSchema: declared.Schema(), ScopeArgs: map[string]string{}, Public: &Public{Result: operation.Public},
+	}
+	if operation.Help != "" {
+		t.Description += " " + operation.Help
+	}
+	var unhidden Public
+	for i := range declared.Params {
+		p := &declared.Params[i]
+		name := p.Property()
+		if scope := scopeOfParam(p); scope != "" {
+			t.ScopeArgs[name] = scope
+		}
+		if p.Secret {
+			continue
+		}
+		unhidden.Arguments = append(unhidden.Arguments, name)
+	}
+	if operation.Public {
+		t.Public.Arguments = unhidden.Arguments
+	}
+	t.begin = func(args json.RawMessage) (call, error) {
+		c := begin(operation)
+		if err := c.Decode(args); err != nil {
+			return call{}, err
+		}
+		if err := c.Check(); err != nil {
+			return call{}, err
+		}
+		question := op.Clean(c.Question())
+		action := question
+		if action == "" {
+			action = t.Name + " " + string(unhidden.hide(args))
+		}
+		return call{question: question, action: action, run: c.run}, nil
+	}
+	return t
+}
+
+// scopeOfParam is the policy scope of what a parameter names, empty for none.
+func scopeOfParam(p *op.Param) string {
+	switch {
+	case p.Files:
+		return scopePath
+	case p.Name == scopeAccount, p.Name == scopeFolder, p.Name == scopeApp:
+		return p.Name
+	}
+	return ""
+}
+
+// operationCall is one call of an operation, whose list comes in pages.
+type operationCall struct {
+	*op.Call
+
+	paged  bool
+	cursor cursor
+}
+
+const (
+	pageSize    = 100
+	cursorParam = "cursor"
+)
+
+// cursor is how many items of a list come before the page.
+type cursor int
+
+func (c *cursor) UnmarshalText(text []byte) error {
+	n, err := strconv.Atoi(string(text))
+	if err != nil || n < 0 {
+		return fmt.Errorf("%q is not the next_cursor of a page", text)
+	}
+	*c = cursor(n)
+	return nil
+}
+
+// begin is a call of the operation. A list that is only read comes in pages:
+// the next one reads it again, which for any other would do it all again.
+func begin(operation op.Operation) *operationCall {
+	c := &operationCall{Call: operation.Call(), paged: operation.Effect == op.Read && isList(operation.Returns)}
+	if c.paged {
+		c.Params = append(c.Params, op.Flag(cursorParam, &c.cursor, "The next_cursor of the page before; leave it out for the first page"))
+	}
+	return c
+}
+
+func isList(t reflect.Type) bool {
+	return t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8
+}
+
+func (c *operationCall) run(ctx context.Context) (Result, error) {
+	result, err := c.Run(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	data := result.Data
+	if isList(reflect.TypeOf(data)) {
+		data = c.page(reflect.ValueOf(data))
+	}
+	text, err := op.JSON(data)
+	return Result{Data: text}, err
+}
+
+func (c *operationCall) page(list reflect.Value) Page[any] {
+	start, end := 0, list.Len()
+	if c.paged {
+		start = min(int(c.cursor), end)
+		end = min(start+pageSize, end)
+	}
+	page := Page[any]{Items: make([]any, 0, end-start)}
+	for i := start; i < end; i++ {
+		page.Items = append(page.Items, list.Index(i).Interface())
+	}
+	if end < list.Len() {
+		page.NextCursor = strconv.Itoa(end)
+	}
+	return page
+}

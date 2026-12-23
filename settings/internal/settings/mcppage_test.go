@@ -77,6 +77,24 @@ func TestMCPEditsRoundTripToTheRuntimeConfig(t *testing.T) {
 	}
 }
 
+func TestMCPConfirmOffersAPatternForEveryGroupThatIsValid(t *testing.T) {
+	var offered []string
+	for _, ch := range mcpConfirmChoices() {
+		offered = append(offered, ch.value)
+		if err := config.ValidateMCPPattern("confirm", ch.value); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, want := range []string{"tray_*", "tray_menu", "mail.*", "mail.send", "*"} {
+		if !slices.Contains(offered, want) {
+			t.Errorf("the picker does not offer %s", want)
+		}
+	}
+	if slices.Contains(offered, "tray.*") {
+		t.Error("the picker offers a pattern of no tool")
+	}
+}
+
 func TestMCPPatternValidationRefusesInvalidEntries(t *testing.T) {
 	k := testKit(t, "")
 	row := pageRow(t, mcpPageID, mcpDenyTools)

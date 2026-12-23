@@ -51,6 +51,8 @@ type AIChatToolCall struct {
 	ID        string          `json:"id,omitempty"`
 	Name      string          `json:"name,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// Public is that of the tool.
+	Public *mcp.Public `json:"public,omitempty"`
 }
 
 // AIChatMessage is one message in a stored AI chat.
@@ -330,12 +332,11 @@ func renderTranscriptMessages(messages []AIChatMessage, pending string) string {
 		}
 		fmt.Fprintf(&b, "%s: %s", role, m.Content)
 		for _, c := range m.ToolCalls {
-			call := AIToolCall(c)
 			status := statuses[c.ID]
 			if status == "" {
 				status = aiToolStatusRun
 			}
-			fmt.Fprintf(&b, "\n  → %s %s [%s]", c.Name, toolArgsForDisplay(call), toolStatusLabel(status))
+			fmt.Fprintf(&b, "\n  → %s %s [%s]", c.Name, toolArgsForDisplay(c), toolStatusLabel(status))
 		}
 		if m.Stopped {
 			fmt.Fprintf(&b, "\n%s", i18n.T("launcher-ai-stopped"))
@@ -464,13 +465,13 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 			if len(calls[i].Arguments) == 0 {
 				calls[i].Arguments = json.RawMessage("{}")
 			}
-			chatCalls[i] = AIChatToolCall{ID: calls[i].ID, Name: calls[i].Name, Arguments: slices.Clone(calls[i].Arguments)}
+			chatCalls[i] = AIChatToolCall{ID: calls[i].ID, Name: calls[i].Name, Arguments: slices.Clone(calls[i].Arguments), Public: publicOf(tools, calls[i].Name)}
 		}
 		assistantText := strings.TrimSpace(content)
 		steps = append(steps, AIChatMessage{Role: "assistant", Content: assistantText, ToolCalls: chatCalls})
 		publish()
 		msgs = append(msgs, AIMessage{Role: "assistant", Content: assistantText, ToolCalls: calls})
-		for _, c := range calls {
+		for _, c := range chatCalls {
 			idx := len(steps)
 			steps = append(steps, AIChatMessage{Role: "tool", ToolCallID: c.ID, Name: c.Name, Status: aiToolStatusRun})
 			publish()
@@ -486,10 +487,10 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 				if ctx.Err() != nil {
 					return aiConverseResult{}, ctx.Err()
 				}
-				reason := toolErrorDisplay(c.Name, err)
+				reason := toolErrorDisplay(c, err)
 				output = reason
 				modelResult = i18n.T("launcher-ai-tool-failed") + ": " + reason
-				if mcp.IsSecretTool(c.Name) {
+				if c.Public.HidesResult(c.Name) {
 					log.Printf("launcher: AI tool %s failed", c.Name)
 				} else {
 					log.Printf("launcher: AI tool %s %s failed: %v", c.Name, toolArgsForDisplay(c), err)
@@ -506,7 +507,7 @@ func (a *AI) converse(ctx context.Context, p *aiProviderEntry, messages []AIMess
 				}
 			} else {
 				status = aiToolStatusOK
-				output = toolOutputForDisplay(c.Name, text)
+				output = toolOutputForDisplay(c, text)
 				modelResult = boundedText(text, aiToolOutputMax)
 			}
 			steps[idx].Status = status

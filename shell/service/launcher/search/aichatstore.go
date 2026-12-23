@@ -231,7 +231,7 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 			if len(call.Arguments) == 0 {
 				continue
 			}
-			redacted := redactStoredArguments(call.Name, call.Arguments)
+			redacted := redactStoredArguments(*call)
 			if string(redacted) != string(call.Arguments) {
 				call.Arguments = redacted
 				changed = true
@@ -241,8 +241,8 @@ func sanitizeChat(chat AIChat) (AIChat, bool) {
 	return chat, changed
 }
 
-func redactStoredArguments(tool string, args json.RawMessage) json.RawMessage {
-	text := mcp.RedactArgs(tool, args)
+func redactStoredArguments(call AIChatToolCall) json.RawMessage {
+	text := call.Public.Mask(call.Name, call.Arguments)
 	if !json.Valid([]byte(text)) {
 		return json.RawMessage("{}")
 	}

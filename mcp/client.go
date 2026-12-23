@@ -14,6 +14,9 @@ type ClientTool struct {
 	Name        string
 	Description string
 	InputSchema map[string]any
+	// Public is what may be repeated of its calls, nil when the server does
+	// not tell.
+	Public *Public
 }
 
 type ClientResource struct {
@@ -224,6 +227,7 @@ func (c *Client) ListTools(ctx context.Context) ([]ClientTool, error) {
 			Name        string         `json:"name"`
 			Description string         `json:"description"`
 			InputSchema map[string]any `json:"inputSchema"`
+			Meta        toolMeta       `json:"_meta"`
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -231,7 +235,7 @@ func (c *Client) ListTools(ctx context.Context) ([]ClientTool, error) {
 	}
 	tools := make([]ClientTool, len(out.Tools))
 	for i, t := range out.Tools {
-		tools[i] = ClientTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
+		tools[i] = ClientTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema, Public: t.Meta.Public}
 	}
 	return tools, nil
 }

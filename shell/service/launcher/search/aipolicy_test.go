@@ -41,7 +41,7 @@ func TestAIChatPolicyGlobalDenyIsAHardFloorOverPerChatAllow(t *testing.T) {
 		t.Errorf("audit entry = %+v", entry)
 	}
 	for _, secret := range []string{"topsecret", "secret body", "vault"} {
-		if containsString(entry.Args, secret) {
+		if containsString(string(entry.Args), secret) {
 			t.Fatalf("audit leaked %q: %s", secret, entry.Args)
 		}
 	}
@@ -99,7 +99,7 @@ func TestAIChatPolicyAllowChatIsPerChatAndAllowOnceIsNotRemembered(t *testing.T)
 	}
 
 	for _, entry := range audit.Entries() {
-		if containsString(entry.Args, "secret body") {
+		if containsString(string(entry.Args), "secret body") {
 			t.Fatalf("audit leaked the mail body: %s", entry.Args)
 		}
 	}

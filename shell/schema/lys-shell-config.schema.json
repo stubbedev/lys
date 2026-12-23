@@ -6458,7 +6458,7 @@
         "tools": {
           "$ref": "#/$defs/Array_of_string",
           "default": [],
-          "description": "Denied tool names or `group.*` patterns."
+          "description": "Denied tool names, or `noun_*` or `group.*` for all of a group."
         }
       },
       "type": "object"

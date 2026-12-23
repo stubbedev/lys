@@ -98,7 +98,7 @@ type statusParams struct {
 
 func status(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, statusParams, Device]{
-		Verb: "status", Effect: op.Read,
+		Verb: "status", Effect: op.Read, Public: true,
 		Summary: "Show the device in use, or another, and how it is set",
 		Params: func(p *statusParams) []op.Param {
 			return []op.Param{p.param(), op.Flag("device", &p.Device, deviceHelp).Short('d').Completing(devices(on, &p.side))}
@@ -113,7 +113,7 @@ func status(on op.Service[sound]) op.Operation {
 
 func list(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, side, []Device]{
-		Verb: "list", Effect: op.Read,
+		Verb: "list", Effect: op.Read, Public: true,
 		Summary: "List the devices and mark the one in use",
 		Params:  func(p *side) []op.Param { return []op.Param{p.param()} },
 		Run: func(ctx context.Context, s sound, p side) ([]Device, error) {
@@ -147,7 +147,7 @@ func (c Chosen) view() op.Document { return op.Answer(op.Text(c.Description).In(
 
 func use(on op.Service[sound]) op.Operation {
 	return op.New(on, op.Spec[sound, useParams, Chosen]{
-		Verb: "use", Effect: op.Write,
+		Verb: "use", Effect: op.Write, Public: true,
 		Summary:  "Choose the device to use",
 		Examples: []op.Example{{Args: `"HDMI Audio"`, Does: "play through that device"}},
 		Params: func(p *useParams) []op.Param {

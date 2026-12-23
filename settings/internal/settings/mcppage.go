@@ -31,21 +31,21 @@ const (
 var mcpKnownTools = map[string][]string{
 	"mail":          {"mail.accounts", "mail.folders", "mail.list", "mail.inboxes", "mail.unread", "mail.search", "mail.thread", "mail.envelope", "mail.body", "mail.attachment", "mail.mark_read", "mail.mark_unread", "mail.flag", "mail.archive", "mail.move", "mail.trash", "mail.delete", "mail.sync", "mail.identities", "mail.send", "mail.save_draft", "mail.draft", "mail.resume_draft", "mail.open", "mail.reply", "mail.reply_all", "mail.forward", "mail.compose", "mail.drafts"},
 	"windows":       {"windows.list", "windows.workspaces", "windows.active", "windows.focus", "windows.close", "windows.move", "windows.float", "windows.fullscreen", "windows.minimize", "windows.restore", "windows.switch_workspace", "windows.overview", "windows.zoom", "windows.dispatch", "windows.keybindings"},
-	"audio":         {"audio.status", "audio.outputs", "audio.inputs", "audio.default_output", "audio.default_input", "audio.set_volume", "audio.adjust_volume", "audio.set_mute", "audio.toggle_mute", "audio.choose_output", "audio.choose_input"},
-	"media":         {"media.players", "media.active", "media.now_playing", "media.play_pause", "media.play", "media.pause", "media.stop", "media.next", "media.previous", "media.seek", "media.shuffle", "media.loop", "media.lyrics"},
+	"audio":         {"audio_status", "audio_volume", "audio_mute", "audio_list", "audio_use", "audio_apps", "audio_move", "audio_cards", "audio_profile"},
+	"media":         {"media_list", "media_status", "media_play", "media_pause", "media_toggle", "media_stop", "media_next", "media_previous", "media_position", "media_shuffle", "media_loop", "media_use", "media_lyrics"},
 	"notifications": {"notifications.history", "notifications.search", "notifications.status", "notifications.post", "notifications.dismiss", "notifications.clear", "notifications.dnd", "notifications.dnd_until"},
 	"clipboard":     {"clipboard.history", "clipboard.read", "clipboard.copy_text", "clipboard.copy_entry"},
 	"files":         {"files.search", "files.read", "files.write", "files.list", "files.move", "files.copy", "files.trash", "files.trash_list", "files.restore", "files.empty_trash", "files.reveal", "files.open", "files.drives", "files.mount", "files.unmount", "files.eject"},
 	"apps":          {"apps.list", "apps.launch", "apps.run"},
 	"power":         {"power.status", "power.set_profile", "power.charge", "power.set_charge_limit", "power.charge_full", "power.sleep_report", "power.lock", "power.suspend", "power.logout", "power.reboot", "power.shutdown"},
 	"capture":       {"capture.output", "capture.region", "capture.window", "capture.ocr", "capture.qr", "capture.pick_color", "capture.record_start", "capture.record_stop", "capture.record_pause", "capture.record_resume", "capture.replay_start", "capture.replay_stop", "capture.replay_save"},
-	"tray":          {"tray.items", "tray.activate", "tray.menus", "tray.invoke_menu"},
-	"calendar":      {"calendar.events"},
+	"tray":          {"tray_list", "tray_activate", "tray_menu", "tray_choose"},
+	"calendar":      {"calendar_list", "calendar_events", "calendar_show", "calendar_next", "calendar_join"},
 	"displays":      {"displays.list", "displays.set_mode", "displays.set_scale", "displays.set_rotation", "displays.set_enabled", "displays.mirror", "displays.unmirror", "displays.set_primary"},
 	"network":       {"network.status", "network.wifi_list", "network.wifi_scan", "network.wifi_enable", "network.wifi_connect", "network.wifi_disconnect", "network.wifi_forget", "network.profiles", "network.vpns", "network.vpn_connect", "network.vpn_disconnect"},
 	"secrets":       {"secrets.collections", "secrets.list", "secrets.read", "secrets.store", "secrets.delete", "secrets.vault_status", "secrets.vault_items", "secrets.vault_field", "secrets.vault_lock", "secrets.vault_sync"},
 	"settings":      {"settings.sections", "settings.get", "settings.default", "settings.set", "settings.reset", "settings.reset_all"},
-	"system":        {"system.info", "system.cpu", "system.memory", "system.disks"},
+	"system":        {"system_status", "system_cpu", "system_memory", "system_disks"},
 	"launcher":      {"launcher.search", "launcher.run", "launcher.history", "launcher.clear_history"},
 }
 
@@ -239,11 +239,20 @@ func mcpToolChoices() []choice {
 	return out
 }
 
+// mcpAllOf is the pattern of every tool of group.
+func mcpAllOf(group string) string {
+	if noun := group + config.MCPNounSeparator; strings.HasPrefix(mcpKnownTools[group][0], noun) {
+		return noun + "*"
+	}
+	return group + ".*"
+}
+
 func mcpConfirmChoices() []choice {
 	t := locale.T()
 	out := mcpToolChoices()
 	for _, ch := range mcpGroupChoices() {
-		out = append(out, choice{value: ch.value + ".*", label: ch.value + ".*", group: t.Get("settings-mcp-confirm-group")})
+		all := mcpAllOf(ch.value)
+		out = append(out, choice{value: all, label: all, group: t.Get("settings-mcp-confirm-group")})
 	}
 	out = append(out, choice{value: "*", label: "*", group: t.Get("settings-mcp-confirm-all")})
 	return out

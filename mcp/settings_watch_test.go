@@ -126,3 +126,34 @@ func TestFollowSettingsReloadsAfterLostEvents(t *testing.T) {
 		t.Error("a watch error that lost no events reloaded the settings")
 	}
 }
+
+func TestSettingsThatCannotBeReadAskForEverything(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"broken YAML":            {"lys-mcp/config.yaml": "mcp: ["},
+		"a rule of another type": {"lys-mcp/config.yaml": "mcp:\n  confirm: {a: b}\n"},
+		"a broken overlay":       {"lys-shell/config.yaml": "mcp: {}\n", "lys-shell/runtime.yaml": "mcp:\n  deny: 7\n"},
+		"a folder in its place":  {"lys-mcp/config.yaml/file": ""},
+	} {
+		dir := t.TempDir()
+		for file, text := range files {
+			path := filepath.Join(dir, file)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s, _, err := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": dir}))
+		if err == nil || !errors.Is(s.Unread, err) || !s.NeedsConfirm("mail.list") {
+			t.Errorf("%s: %+v, %v, want every tool to ask", name, s, err)
+		}
+	}
+	s, _, err := LoadSettings(testEnvGetenv(map[string]string{"XDG_CONFIG_HOME": t.TempDir()}))
+	if err != nil || s.Unread != nil || s.NeedsConfirm("mail.list") || !s.NeedsConfirm("mail.send") {
+		t.Errorf("without a config: %+v, %v, want the defaults", s, err)
+	}
+	if s, _, err := LoadSettings(testEnvGetenv(map[string]string{"LYS_MCP_CONFIG": filepath.Join(t.TempDir(), "gone")})); err == nil || !s.NeedsConfirm("mail.list") {
+		t.Errorf("a named config that is missing: %+v, %v", s, err)
+	}
+}

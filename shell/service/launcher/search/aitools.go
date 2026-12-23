@@ -1,10 +1,12 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -171,16 +173,22 @@ func toolStatusLabel(status string) string {
 	}
 }
 
-func toolArgsForDisplay(call AIToolCall) string {
-	args := mcp.RedactArgs(call.Name, call.Arguments)
-	if args == "" {
-		return "{}"
+// publicOf is the Public of the tool called name, which is nothing for one
+// that nobody offers.
+func publicOf(tools []AITool, name string) *mcp.Public {
+	i := slices.IndexFunc(tools, func(t AITool) bool { return t.Name == name })
+	if i < 0 {
+		return &mcp.Public{}
 	}
-	return args
+	return tools[i].Public
 }
 
-func toolOutputForDisplay(tool, text string) string {
-	if mcp.IsSecretTool(tool) {
+func toolArgsForDisplay(call AIChatToolCall) mcp.Masked {
+	return cmp.Or(call.Public.Mask(call.Name, call.Arguments), "{}")
+}
+
+func toolOutputForDisplay(call AIChatToolCall, text string) string {
+	if call.Public.HidesResult(call.Name) {
 		if strings.TrimSpace(text) == "" {
 			return ""
 		}
@@ -189,7 +197,7 @@ func toolOutputForDisplay(tool, text string) string {
 	return boundedText(text, aiToolOutputMax)
 }
 
-func toolErrorDisplay(tool string, err error) string {
+func toolErrorDisplay(call AIChatToolCall, err error) string {
 	if err == nil {
 		return ""
 	}
@@ -209,7 +217,7 @@ func toolErrorDisplay(tool string, err error) string {
 	case mcp.OutcomeTimeout:
 		return i18n.T("launcher-ai-tool-confirm-timed-out")
 	}
-	if mcp.IsSecretTool(tool) {
+	if call.Public.HidesResult(call.Name) {
 		return i18n.T("launcher-ai-tool-redacted")
 	}
 	lower := strings.ToLower(failure.Detail)

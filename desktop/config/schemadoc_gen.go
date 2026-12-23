@@ -1065,7 +1065,7 @@ var schemaDocs = [...]schemaDocEntry{
 	{"MCPConfig.Mail", "Denied mail accounts and folders."},
 	{"MCPDenyConfig", "Denied groups and tools."},
 	{"MCPDenyConfig.Groups", "Denied group names or `group.*` patterns."},
-	{"MCPDenyConfig.Tools", "Denied tool names or `group.*` patterns."},
+	{"MCPDenyConfig.Tools", "Denied tool names, or `noun_*` or `group.*` for all of a group."},
 	{"MCPFilesConfig", "File paths kept invisible to the server."},
 	{"MCPFilesConfig.Paths", "Denied paths or patterns, with `~/` expanded."},
 	{"MCPListDeny", "Names kept off the server."},

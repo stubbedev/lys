@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/mcp"
 )
 
 func TestAIChatStoreMigratesLegacyFileToPerChatFilesAndSurvivesRestart(t *testing.T) {
@@ -566,5 +568,59 @@ func TestAIChatStoredToolArgumentsAndSecretResultsAreRedacted(t *testing.T) {
 	}
 	if strings.Contains(string(got.Messages[0].ToolCalls[0].Arguments), "secret body") {
 		t.Errorf("stored tool arguments leaked: %s", got.Messages[0].ToolCalls[0].Arguments)
+	}
+}
+
+// TestATranscriptRepeatsOnlyWhatAToolCallsPublic has the model call a tool of
+// each kind with a secret, and reads what is shown, exported and saved.
+func TestATranscriptRepeatsOnlyWhatAToolCallsPublic(t *testing.T) {
+	const secret = "s3cr3t"
+	for name, tc := range map[string]struct {
+		public       *mcp.Public
+		called       string
+		args, result bool
+		failure      error
+	}{
+		"public":                 {public: &mcp.Public{Arguments: []string{"entry"}, Result: true}, args: true, result: true},
+		"nothing declared":       {public: &mcp.Public{}},
+		"only the argument":      {public: &mcp.Public{Arguments: []string{"entry"}}, args: true},
+		"a tool nobody offers":   {public: &mcp.Public{Result: true}, called: "tray_other"},
+		"a failure that says it": {public: &mcp.Public{}, failure: &mcp.ToolFailure{Detail: secret}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			called := cmp.Or(tc.called, "tray_choose")
+			provider := &fakeAIProvider{run: func(call int, _ []AIMessage, _ []AITool, emit func(string)) (AIMessage, error) {
+				if call == 0 {
+					return AIMessage{Role: "assistant", ToolCalls: []AIToolCall{{ID: "c1", Name: called, Arguments: json.RawMessage(`{"entry":"in ` + secret + `"}`)}}}, nil
+				}
+				emit("done")
+				return AIMessage{Role: "assistant", Content: "done"}, nil
+			}}
+			session := &fakeToolSession{tools: []AITool{{Name: "tray_choose", Public: tc.public}}, result: "out " + secret, err: tc.failure}
+			root := t.TempDir()
+			store := NewAIChatStore(filepath.Join(root, aiChatLegacyName), aiNow)
+			ai := testAI(t, config.LauncherAIConfig{}, provider, AIDeps{Chats: store, Tools: &fakeAITools{session: session}})
+			push := ai.Ask("choose").(Push)
+			chat := push.Level.Providers[0].(*aiChatLevel).s
+			previewUpdates(t, loaded(t, &aiChatLevel{s: chat})[0])
+			chats, err := store.List()
+			if err != nil || len(chats) != 1 {
+				t.Fatalf("saved %+v, %v", chats, err)
+			}
+			raw, err := os.ReadFile(filepath.Join(root, aiChatDirName, chatFileName(chats[0].ID)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for where, text := range map[string]string{
+				"shown": renderTranscript(chat.chat), "exported": renderChatMarkdown(chat.chat), "saved": string(raw), "exported again": renderChatMarkdown(chats[0]),
+			} {
+				if got := strings.Contains(text, "in "+secret); got != tc.args {
+					t.Errorf("%s holds the argument: %t, want %t: %s", where, got, tc.args, text)
+				}
+				if got := strings.Contains(text, "out "+secret); got != tc.result {
+					t.Errorf("%s holds the result: %t, want %t: %s", where, got, tc.result, text)
+				}
+			}
+		})
 	}
 }

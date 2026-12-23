@@ -252,8 +252,11 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcError)
 				schema = map[string]any{"type": "object", "properties": map[string]any{}}
 			}
 			entry := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": schema}
-			if annotations := t.Effect.Annotations(); annotations != nil {
-				entry["annotations"] = annotations
+			if hints := annotations(t.Effect); hints != nil {
+				entry["annotations"] = hints
+			}
+			if t.Public != nil {
+				entry["_meta"] = toolMeta{Public: t.Public}
 			}
 			list = append(list, entry)
 		}
@@ -365,14 +368,24 @@ func untrusted(block map[string]any) map[string]any {
 	return block
 }
 
+// toolMeta is what the list tells of a tool beside what MCP has a field for.
+type toolMeta struct {
+	Public *Public `json:"lys.public"`
+}
+
+// encode is the data of a result as JSON, which an operation has written
+// already.
+func encode(data any) (json.RawMessage, error) {
+	if text, ok := data.(json.RawMessage); ok || data == nil {
+		return text, nil
+	}
+	return json.Marshal(data)
+}
+
 func toolResult(res Result) (map[string]any, error) {
-	var data json.RawMessage
-	if res.Data != nil {
-		b, err := json.Marshal(res.Data)
-		if err != nil {
-			return nil, err
-		}
-		data = b
+	data, err := encode(res.Data)
+	if err != nil {
+		return nil, err
 	}
 	text := res.Text
 	if text == "" && data != nil {
