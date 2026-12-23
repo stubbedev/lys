@@ -15234,6 +15234,7 @@
       "desktop/i18n/locales/shell",
       "desktop/service/clipboard/historybudget",
       "desktop/service/idleinhibit/inhibitduration",
+      "desktop/shell/treetest",
       "desktop/terminal",
       "lib/fdtest",
       "lib/logtest",

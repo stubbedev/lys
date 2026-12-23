@@ -3,18 +3,12 @@ package search
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
-
-// projectMarker is what makes a folder a project: git's repository
-// directory, or the file a worktree or submodule has in its place.
-const projectMarker = ".git"
 
 // Projects offers the folders of the file index that hold a git
 // repository, from two typed letters: Enter opens the terminal in one;
@@ -51,26 +45,20 @@ func (p *Projects) LoadStaged(session context.Context, publish func([]Entry)) bo
 
 // entries are the folders of snap that hold a repository.
 func (p *Projects) entries(snap *fileindex.Snapshot) []Entry {
-	var out []Entry
-	for f := range snap.Files() {
-		if !f.Dir {
-			continue
-		}
+	out := make([]Entry, len(snap.Repositories))
+	for i, f := range snap.Repositories {
 		dir := f.Path()
-		if _, err := os.Lstat(filepath.Join(dir, projectMarker)); err != nil {
-			continue
-		}
-		shown := f.Folder
-		if rest, ok := xdg.CutHome(f.Folder, p.home); ok {
-			shown = "~" + rest
-		}
-		out = append(out, Entry{
-			ID: "project:" + dir, Learn: "project:" + dir, Title: f.Name, Subtitle: shown, Keywords: "project repository git code",
+		id := projectID + dir
+		out[i] = Entry{
+			ID: id, Learn: id, Title: f.Name, Subtitle: xdg.CollapseHome(f.Folder, p.home), Keywords: "project repository git code",
 			Icon: launcher.IconName("ld-code-symbolic"), Data: project(dir),
-		})
+		}
 	}
 	return out
 }
+
+// projectID leads a project's row ID, before its folder.
+const projectID = "project:"
 
 // project is a project's folder.
 type project string

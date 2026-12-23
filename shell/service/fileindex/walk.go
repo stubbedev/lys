@@ -51,12 +51,19 @@ func (r Rules) skipsDir(name []byte) bool {
 	return skippedDirs[string(name)] || slices.ContainsFunc(r.Exclude, func(e string) bool { return e == string(name) })
 }
 
+// repositoryMarker is what a directory holding a git repository has in
+// it: git's own directory, or the file a worktree or submodule has in its
+// place.
+const repositoryMarker = ".git"
+
 // Listing is one directory's kept children, its modification time when
 // it was read and the filesystem it is on.
 type Listing struct {
 	Names
 	Mtime int64
 	Dev   uint64
+	// repository reports a git repository in it, whatever the rules keep.
+	repository bool
 	// inos are the children's inodes: a directory whose name stayed and
 	// whose inode did not is another directory.
 	inos []uint64
@@ -86,8 +93,9 @@ func (r Rules) List(dir string) (Listing, error) {
 	defer listers.Put(s)
 	s.kept.reset()
 	s.inos = s.inos[:0]
-	hides := false
+	hides, repository := false, false
 	_, err = dirent.Each(fd, s.buf, func(e dirent.Entry) bool {
+		repository = repository || string(e.Name) == repositoryMarker
 		if !r.ShowHidden && e.Name[0] == '.' {
 			hides = hides || e.Type == unix.DT_REG && string(e.Name) == hiddenList
 			return true
@@ -104,7 +112,7 @@ func (r Rules) List(dir string) (Listing, error) {
 	if err != nil {
 		return Listing{}, fmt.Errorf("list %s: %w", dir, err)
 	}
-	l := Listing{Names: s.kept.names(), Mtime: st.Mtim.Nano(), Dev: uint64(st.Dev), inos: slices.Clone(s.inos)} //nolint:unconvert // Dev is uint32 on some architectures
+	l := Listing{Names: s.kept.names(), Mtime: st.Mtim.Nano(), Dev: uint64(st.Dev), repository: repository, inos: slices.Clone(s.inos)} //nolint:unconvert // Dev is uint32 on some architectures
 	if hides {
 		return l.without(readHidden(join(dir, hiddenList))), nil
 	}
@@ -189,15 +197,17 @@ func Walk(ctx context.Context, roots []string, b Bound, visit func(Dir)) End {
 	for i, r := range roots {
 		starts[i] = start{path: r}
 	}
-	return walker{list: b.Rules.List, limit: b.Limit, visit: visit}.walk(ctx, starts)
+	return walker{list: b.Rules.List, limit: b.Limit, visit: visit, passed: func(start) {}}.walk(ctx, starts)
 }
 
 // walker lists directories through list, up to limit children in all,
-// handing each to visit.
+// handing each to visit, and to passed those it found but did not list:
+// unreadable, on another filesystem, too deep or past the limit.
 type walker struct {
-	list  func(string) (Listing, error)
-	limit int
-	visit func(Dir)
+	list   func(string) (Listing, error)
+	limit  int
+	visit  func(Dir)
+	passed func(start)
 }
 
 func (w walker) walk(ctx context.Context, queue []start) End {
@@ -208,8 +218,13 @@ func (w walker) walk(ctx context.Context, queue []start) End {
 		}
 		s := queue[0]
 		queue = queue[1:]
+		if s.depth >= MaxDepth {
+			w.passed(s)
+			continue
+		}
 		l, err := w.list(s.path)
 		if err != nil || (s.dev != 0 && l.Dev != s.dev) {
+			w.passed(s)
 			continue
 		}
 		full := l.Len() > left
@@ -218,14 +233,15 @@ func (w walker) walk(ctx context.Context, queue []start) End {
 		}
 		left -= l.Len()
 		w.visit(Dir{Path: s.path, Depth: s.depth, Listing: l, ino: s.ino})
-		if s.depth+1 < MaxDepth {
-			for i, c := range l.All() {
-				if c.Dir {
-					queue = append(queue, start{path: join(s.path, c.Name), depth: s.depth + 1, dev: l.Dev, ino: l.inos[i]})
-				}
+		for i, c := range l.All() {
+			if c.Dir {
+				queue = append(queue, start{path: join(s.path, c.Name), depth: s.depth + 1, dev: l.Dev, ino: l.inos[i]})
 			}
 		}
 		if full || left == 0 {
+			for _, s := range queue {
+				w.passed(s)
+			}
 			return Full
 		}
 	}

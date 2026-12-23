@@ -294,8 +294,9 @@ func (r *looks) saw(dir string) {
 
 func (r *looks) disk() disk {
 	return disk{
-		list:  func(dir string) (Listing, error) { r.saw(dir); return Rules{}.List(dir) },
-		mtime: func(dir string) (int64, error) { r.saw(dir); return dirMtime(dir) },
+		list:       func(dir string) (Listing, error) { r.saw(dir); return Rules{}.List(dir) },
+		mtime:      func(dir string) (int64, error) { r.saw(dir); return dirMtime(dir) },
+		repository: func(dir string) bool { r.saw(dir); return dirRepository(dir) },
 	}
 }
 
@@ -350,7 +351,7 @@ func TestAnIndexLooksAgainOnlyAtTheDirectoriesThatChanged(t *testing.T) {
 func TestARescanSweepsWhatNoDirectoryNamed(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "a/old.txt")
-	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
+	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: diskOf(Rules{})}
 	tr.update(context.Background(), changeBatch{})
 	touch(t, root, "a/new.txt")
 	if tr.update(context.Background(), changeBatch{Dirs: []string{root}}) || slices.Contains(paths(tr.snapshot()), root+"/a/new.txt") {
@@ -375,7 +376,7 @@ func TestAReportedChangeReadsTheRecentFilesAgainWhateverTheirTime(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax, RecentPath: xbel}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
+	tr := &tree{cfg: Config{Roots: []string{root}, Max: DefaultMax, RecentPath: xbel}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: diskOf(Rules{})}
 	tr.update(context.Background(), changeBatch{})
 	writeXbel(t, xbel, root+"/one.txt", root+"/two.txt")
 	if err := os.Chtimes(xbel, st.ModTime(), st.ModTime()); err != nil {
@@ -419,7 +420,7 @@ func TestTheRecentFilesComeBeforeTheFirstWalkEnds(t *testing.T) {
 			<-release
 		}
 		return Rules{}.List(dir)
-	}, mtime: dirMtime}
+	}, mtime: dirMtime, repository: dirRepository}
 	ix, err := open(Config{Roots: []string{root}, RecentPath: xbel}, held)
 	if err != nil {
 		t.Fatal(err)
@@ -527,7 +528,7 @@ func runIndex(t *testing.T, root string, errs <-chan error) (*Index, *touches, c
 	t.Helper()
 	r := &touches{}
 	cfg := Config{Roots: []string{root}, Max: DefaultMax, Touched: r.hear}
-	tr := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: disk{list: Rules{}.List, mtime: dirMtime}}
+	tr := &tree{cfg: cfg, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: diskOf(Rules{})}
 	ctx, cancel := context.WithCancel(t.Context())
 	ix := &Index{changes: feed.NewTick(), cancel: cancel, done: make(chan struct{})}
 	ix.snap.Store(&Snapshot{})

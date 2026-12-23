@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/fileindex"
-	"github.com/stubbedev/lys/shell/service/fileindex/fileindextest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
@@ -30,13 +32,24 @@ func projectTree(t *testing.T) (home string, snap *fileindex.Snapshot) {
 	if err := os.WriteFile(filepath.Join(code, "lys-wt", ".git"), []byte("gitdir: ../lys/.git/worktrees/wt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return home, &fileindex.Snapshot{Ready: true, Folders: fileindextest.Folders(
-		indexed(home, "code", true),
-		indexed(code, "lys", true),
-		indexed(code, "lys-wt", true),
-		indexed(code, "notes", true),
-		indexed(code, "readme.md", false),
-	)}
+	ix, err := fileindex.Open(fileindex.Config{Roots: []string{home}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	waittest.Until(t, func() bool { return ix.Snapshot().Ready }, "the first walk")
+	return home, ix.Snapshot()
+}
+
+// projectRow is p's row of the project dir under home.
+func projectRow(t *testing.T, p *Projects, home, dir string) Entry {
+	t.Helper()
+	rows := loaded(t, p)
+	i := slices.IndexFunc(rows, func(e Entry) bool { return e.ID == projectID+filepath.Join(home, dir) })
+	if i < 0 {
+		t.Fatalf("%s is no project of %q", dir, entryTitles(rows))
+	}
+	return rows[i]
 }
 
 func noEnv(string) string { return "" }
@@ -44,6 +57,7 @@ func noEnv(string) string { return "" }
 func TestProjectsAreTheIndexedFoldersHoldingARepository(t *testing.T) {
 	home, snap := projectTree(t)
 	rows := loaded(t, NewProjects(Env{}, newFakeIndex(snap), home, noEnv))
+	slices.SortFunc(rows, func(a, b Entry) int { return strings.Compare(a.Title, b.Title) })
 	if got, want := entryTitles(rows), []string{"lys", "lys-wt"}; !slices.Equal(got, want) {
 		t.Fatalf("projects %q, want %q", got, want)
 	}
@@ -60,7 +74,7 @@ func TestAProjectOpensInTheTerminalTheEditorAndFiles(t *testing.T) {
 	env.Terminal = launcher.FindTerminal("term", os.Getenv)
 	editor := map[string]string{"EDITOR": "vi"}
 	p := NewProjects(env, newFakeIndex(snap), home, func(name string) string { return editor[name] })
-	row := loaded(t, p)[0]
+	row := projectRow(t, p, home, "code/lys")
 	dir := filepath.Join(home, "code", "lys")
 	actions := p.Actions(row)
 	want := []string{i18n.T("launcher-action-open-terminal-here"), i18n.T("launcher-action-open-in-editor"), i18n.T("launcher-action-open-in-files"), i18n.T("launcher-action-copy-path")}
@@ -94,7 +108,7 @@ func TestAProjectWithoutAnEditorOrGoneSaysSo(t *testing.T) {
 	home, snap := projectTree(t)
 	ran := &spawned{}
 	p := NewProjects(ran.env(), newFakeIndex(snap), home, noEnv)
-	row := loaded(t, p)[0]
+	row := projectRow(t, p, home, "code/lys")
 	if o, ok := p.Actions(row)[1].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, errNoEditor) || o.Summary != i18n.T("launcher-no-editor") {
 		t.Errorf("no editor = %#v", o)
 	}
@@ -125,5 +139,22 @@ func TestProjectsAreKeptUntilTheIndexMoves(t *testing.T) {
 	idx.publish(&fileindex.Snapshot{Ready: true})
 	if _, _, fresh := p.(rowsKeeper).keptRows(); fresh {
 		t.Error("the projects stayed current after the index moved")
+	}
+}
+
+// Projects are read off the index: however many folders it holds, finding
+// them asks the disk nothing.
+func TestFindingProjectsLooksAtNoFile(t *testing.T) {
+	runs, traced := treetest.Syscalls(t, nil, 1, func(t *testing.T) func() {
+		home, snap := projectTree(t)
+		p := NewProjects(Env{}, newFakeIndex(snap), home, noEnv)
+		return func() {
+			if rows := loaded(t, p); len(rows) != 2 {
+				t.Errorf("found %q", entryTitles(rows))
+			}
+		}
+	})
+	if traced && runs[0].Files != 0 {
+		t.Errorf("finding the projects made %d file syscalls: %q", runs[0].Files, runs[0].Paths)
 	}
 }

@@ -23,12 +23,10 @@ func treeOver(d disk, roots ...string) *tree {
 	return &tree{cfg: Config{Roots: roots, Max: DefaultMax}, dirs: map[string]*node{}, watch: func(string) error { return nil }, disk: d}
 }
 
-func realDisk() disk { return disk{list: Rules{}.List, mtime: dirMtime} }
-
 // onDisk is every path below root a walk of it reads now.
 func onDisk(t *testing.T, root string) []string {
 	t.Helper()
-	tr := treeOver(realDisk(), root)
+	tr := treeOver(diskOf(Rules{}), root)
 	tr.update(context.Background(), changeBatch{})
 	return sortedCopy(paths(tr.snapshot()))
 }
@@ -89,7 +87,7 @@ func TestMovesLeaveTheTreeAsAWalkReadsIt(t *testing.T) {
 		for _, rescan := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, rescan %v", name, rescan), func(t *testing.T) {
 				root := movedTree(t)
-				tr := treeOver(realDisk(), root)
+				tr := treeOver(diskOf(Rules{}), root)
 				tr.update(context.Background(), changeBatch{})
 				before := tr.snapshot()
 				had := paths(before)
@@ -156,7 +154,7 @@ func TestAChangeDuringTheWalkIsFound(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "sub/old.txt")
 	var once atomic.Bool
-	d := realDisk()
+	d := diskOf(Rules{})
 	d.list = func(dir string) (Listing, error) {
 		l, err := Rules{}.List(dir)
 		if dir == root+"/sub" && once.CompareAndSwap(false, true) {
@@ -172,23 +170,124 @@ func TestAChangeDuringTheWalkIsFound(t *testing.T) {
 	waittest.Until(t, func() bool { return holds(ix, root+"/sub/new.txt") && holds(ix, root+"/sub/made/deep.txt") }, "the names that came during the walk")
 }
 
+func repositories(s *Snapshot) []string {
+	out := []string{}
+	for _, f := range s.Repositories {
+		out = append(out, f.Path())
+	}
+	return out
+}
+
+// A git repository in an indexed directory is known by its marker, a
+// directory or a worktree's file, and comes and goes with it: in one the
+// walk listed, one too deep for it and one past the cap.
+func TestRepositoriesComeAndGoWithTheirMarker(t *testing.T) {
+	deep := strings.Repeat("d/", MaxDepth) + "proj"
+	for name, c := range map[string]struct {
+		max  int
+		dir  string
+		made []string
+	}{
+		"listed":       {max: DefaultMax, dir: "code/proj", made: []string{"code/proj/main.go"}},
+		"empty":        {max: DefaultMax, dir: "code/proj", made: []string{"code/proj/"}},
+		"too deep":     {max: DefaultMax, dir: strings.TrimSuffix(deep, "/proj"), made: []string{deep + "/main.go"}},
+		"past the cap": {max: 2, dir: "code/proj", made: []string{"code/proj/main.go"}},
+	} {
+		for _, marker := range []string{".git/", ".git"} {
+			t.Run(name+" "+marker, func(t *testing.T) {
+				root := t.TempDir()
+				touch(t, root, c.made...)
+				dir := filepath.Join(root, c.dir)
+				tr := treeOver(diskOf(Rules{}), root)
+				tr.cfg.Max = c.max
+				read := func(b changeBatch) []string {
+					tr.update(context.Background(), b)
+					return repositories(tr.snapshot())
+				}
+				if got := read(changeBatch{}); len(got) != 0 {
+					t.Fatalf("without a marker the repositories are %q", got)
+				}
+				touch(t, dir, marker)
+				b := changeBatch{Dirs: []string{dir, filepath.Dir(dir)}}
+				if got := read(b); !slices.Equal(got, []string{dir}) {
+					t.Errorf("with a marker the repositories are %q, want %q", got, dir)
+				}
+				held := tr.snapshot()
+				if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+					t.Fatal(err)
+				}
+				if got := read(changeBatch{Rescan: true}); len(got) != 0 {
+					t.Errorf("the marker gone the repositories are %q", got)
+				}
+				if got := repositories(held); !slices.Equal(got, []string{dir}) {
+					t.Errorf("the snapshot taken before now has %q", got)
+				}
+				touch(t, dir, marker)
+				if got := read(b); !slices.Equal(got, []string{dir}) {
+					t.Errorf("with the marker back the repositories are %q, want %q", got, dir)
+				}
+				if err := os.RemoveAll(dir); err != nil {
+					t.Fatal(err)
+				}
+				if got := read(b); len(got) != 0 || tr.dirs[dir] != nil {
+					t.Errorf("the directory gone the repositories are %q", got)
+				}
+			})
+		}
+	}
+}
+
+// The marker of an open index's directory is followed by its watch, and a
+// repository moved is one where it now is.
+func TestAnIndexFollowsRepositories(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, "proj/main.go", "code/", ".git/")
+	ix := openIndex(t, Config{Roots: []string{root}})
+	holds := func(what string, want ...string) {
+		t.Helper()
+		waittest.Until(t, func() bool {
+			return slices.Equal(repositories(ix.Snapshot()), append([]string{}, want...))
+		}, what)
+	}
+	holds("no repository but the root")
+	touch(t, root, "proj/.git/")
+	holds("the new repository", root+"/proj")
+	rename(t, root, "proj", "code/moved")
+	holds("the repository where it moved", root+"/code/moved")
+	touch(t, root, "code/cloned/.git/", "code/cloned/main.go")
+	waittest.Until(t, func() bool {
+		return slices.Equal(sortedCopy(repositories(ix.Snapshot())), []string{root + "/code/cloned", root + "/code/moved"})
+	}, "a repository that came with its directory")
+	if err := os.RemoveAll(filepath.Join(root, "code/cloned")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "code/moved/.git")); err != nil {
+		t.Fatal(err)
+	}
+	holds("the repositories to leave")
+}
+
 func TestARootInsideAnotherIsListedOnce(t *testing.T) {
 	root := t.TempDir()
 	touch(t, root, "in/file.txt", "top.txt")
 	in := filepath.Join(root, "in")
+	touch(t, root, "in/.git/")
 	want := []string{in, in + "/file.txt", root + "/top.txt"}
 	for _, roots := range [][]string{{root, in}, {in, root}} {
-		tr := treeOver(realDisk(), roots...)
+		tr := treeOver(diskOf(Rules{}), roots...)
 		tr.update(context.Background(), changeBatch{})
 		if got := sortedCopy(paths(tr.snapshot())); !slices.Equal(got, want) || tr.count != len(want) {
 			t.Errorf("roots %q hold %q, counted %d; want %q", roots, got, tr.count, want)
+		}
+		if got := repositories(tr.snapshot()); !slices.Equal(got, []string{in}) {
+			t.Errorf("roots %q hold the repositories %q, want %q once", roots, got, in)
 		}
 	}
 }
 
 // madeUp is a disk of dirs directories below /r, files files in each.
 func madeUp(dirs, files int) disk {
-	return disk{mtime: func(string) (int64, error) { return 1, nil }, list: func(p string) (Listing, error) {
+	return disk{mtime: func(string) (int64, error) { return 1, nil }, repository: func(string) bool { return false }, list: func(p string) (Listing, error) {
 		var kept packer
 		if p == "/r" {
 			for i := range dirs {
@@ -210,7 +309,7 @@ func TestOneChangeCostsItsDirectoryNotTheIndex(t *testing.T) {
 	const dirs, files = 2400, 19
 	// A child is its name, its place in the listing, and a map slot for
 	// each; a directory is one pointer of the snapshot.
-	const perChild, perDir, fixed = 128, 8, 2 << 10
+	const perChild, perDir, fixed = 128, 8, 4 << 10
 	d := madeUp(dirs, files)
 	before := testbuild.LiveHeap()
 	tr := treeOver(d, "/r")

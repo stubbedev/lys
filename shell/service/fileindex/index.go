@@ -103,6 +103,9 @@ type Snapshot struct {
 	// Folders are breadth first from the roots, so a cut index keeps the
 	// shallowest.
 	Folders []*Folder
+	// Repositories are the directories among Files that hold a git
+	// repository, a worktree or a submodule, in the order of Files.
+	Repositories []File
 	// Recent are the recently used files that exist, newest first.
 	Recent []string
 	// Ready is false until the first walk has finished; until then the
@@ -141,13 +144,22 @@ type Index struct {
 // Open starts an index: the walk runs behind it, and Snapshot is empty
 // and not Ready until it has.
 func Open(cfg Config) (*Index, error) {
-	return open(cfg, disk{list: cfg.Rules.List, mtime: dirMtime})
+	return open(cfg, diskOf(cfg.Rules))
 }
 
 // disk is how an index reads its directories.
 type disk struct {
 	list  func(string) (Listing, error)
 	mtime func(string) (int64, error)
+	// repository reports a git repository in a directory not listed.
+	repository func(string) bool
+}
+
+func diskOf(r Rules) disk { return disk{list: r.List, mtime: dirMtime, repository: dirRepository} }
+
+func dirRepository(p string) bool {
+	var st unix.Stat_t
+	return unix.Lstat(join(p, repositoryMarker), &st) == nil
 }
 
 func dirMtime(p string) (int64, error) {
@@ -265,14 +277,16 @@ func (ix *Index) run(ctx context.Context, t *tree, events <-chan fsd.Event, errs
 
 // node is one indexed directory: the folder snapshots hold, replaced
 // whole when it changes, the inode its parent listed it with, and the
-// last snapshot it is in.
+// last snapshot it is in. A repository the walk did not list has a node
+// without a folder.
 type node struct {
-	folder *Folder
-	depth  int
-	dev    uint64
-	ino    uint64
-	mtime  int64
-	round  uint64
+	folder     *Folder
+	repository bool
+	depth      int
+	dev        uint64
+	ino        uint64
+	mtime      int64
+	round      uint64
 }
 
 // tree is the index's own state, touched only by its goroutine.
@@ -336,7 +350,7 @@ func (t *tree) updateTree(ctx context.Context, b changeBatch) bool {
 		if ctx.Err() != nil {
 			return changed
 		}
-		if n, ok := t.dirs[p]; ok {
+		if n, ok := t.dirs[p]; ok && n.folder != nil {
 			changed = t.relist(ctx, p, n) || changed
 		}
 	}
@@ -361,6 +375,10 @@ func (t *tree) sweep(ctx context.Context) bool {
 		if !ok {
 			continue
 		}
+		if n.folder == nil {
+			changed = t.note(start{path: p, depth: n.depth, dev: n.dev, ino: n.ino}) || changed
+			continue
+		}
 		mtime, err := t.disk.mtime(p)
 		if err != nil {
 			t.drop(p)
@@ -378,7 +396,7 @@ func (t *tree) sweep(ctx context.Context) bool {
 func (t *tree) walkMissingRoots(ctx context.Context) bool {
 	changed := false
 	for _, r := range t.cfg.Roots {
-		if _, ok := t.dirs[r]; !ok {
+		if n, ok := t.dirs[r]; !ok || n.folder == nil {
 			changed = t.walkFrom(ctx, []start{{path: r}}) || changed
 		}
 	}
@@ -439,6 +457,9 @@ func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 	left := t.cfg.Max - t.count
 	if left <= 0 {
 		t.noteFull()
+		for _, s := range starts {
+			t.note(s)
+		}
 		return false
 	}
 	added := false
@@ -448,14 +469,30 @@ func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 	}
 	end := walker{list: watched, limit: left, visit: func(d Dir) {
 		t.drop(d.Path)
-		t.dirs[d.Path] = &node{folder: &Folder{Path: d.Path, Names: d.Names}, depth: d.Depth, dev: d.Dev, ino: d.ino, mtime: d.Mtime}
+		t.dirs[d.Path] = &node{folder: &Folder{Path: d.Path, Names: d.Names}, repository: d.repository, depth: d.Depth, dev: d.Dev, ino: d.ino, mtime: d.Mtime}
 		t.count += d.Len()
 		added = true
-	}}.walk(ctx, starts)
+	}, passed: func(s start) { t.note(s) }}.walk(ctx, starts)
 	if end == Full {
 		t.noteFull()
 	}
 	return added
+}
+
+// note keeps a directory the walk did not list only while it holds a
+// repository, and reports whether that changed. One listed as a root of
+// its own stays as it is.
+func (t *tree) note(s start) bool {
+	n, held := t.dirs[s.path]
+	if held && n.folder != nil {
+		return false
+	}
+	if !t.disk.repository(s.path) {
+		t.drop(s.path)
+		return held
+	}
+	t.dirs[s.path] = &node{repository: true, depth: s.depth, dev: s.dev, ino: s.ino}
+	return !held
 }
 
 // relist reads p again and applies the difference to the tree.
@@ -466,18 +503,22 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 		return true
 	}
 	n.mtime = l.Mtime
-	listed := make(map[string]int, l.Len())
+	places := make(map[string]int, l.Len())
 	for i, c := range l.All() {
-		listed[c.Name] = i
+		places[c.Name] = i
 	}
 	held := make([]bool, l.Len())
 	kept := &t.kept
 	kept.reset()
-	changed := false
+	changed := l.repository != n.repository
+	n.repository = l.repository
 	for _, c := range n.folder.All() {
-		if i, ok := listed[c.Name]; ok && l.At(i).Dir == c.Dir && !t.replaced(p, c, l.inos[i]) {
+		if i, ok := places[c.Name]; ok && l.At(i).Dir == c.Dir && !t.replaced(p, c, l.inos[i]) {
 			held[i] = true
 			kept.add(c.Name, c.Dir)
+			if c.Dir && !t.listed(p, c.Name) {
+				changed = t.note(n.below(p, c.Name, l.inos[i])) || changed
+			}
 			continue
 		}
 		changed = true
@@ -498,8 +539,8 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 		kept.add(c.Name, c.Dir)
 		t.count++
 		changed = true
-		if c.Dir && n.depth+1 < MaxDepth {
-			fresh = append(fresh, start{path: join(p, c.Name), depth: n.depth + 1, dev: n.dev, ino: l.inos[i]})
+		if c.Dir {
+			fresh = append(fresh, n.below(p, c.Name, l.inos[i]))
 		}
 	}
 	if changed {
@@ -509,6 +550,18 @@ func (t *tree) relist(ctx context.Context, p string, n *node) bool {
 		t.walkFrom(ctx, fresh)
 	}
 	return changed
+}
+
+// below is where a walk of n's child name, with the inode ino, starts;
+// dir is n's own path.
+func (n *node) below(dir, name string, ino uint64) start {
+	return start{path: join(dir, name), depth: n.depth + 1, dev: n.dev, ino: ino}
+}
+
+// listed reports that dir's child name is a directory the walk listed.
+func (t *tree) listed(dir, name string) bool {
+	n := t.child(dir, name)
+	return n != nil && n.folder != nil
 }
 
 // replaced reports a child of dir indexed as another directory than the
@@ -529,6 +582,9 @@ func (t *tree) drop(p string) {
 		return
 	}
 	delete(t.dirs, p)
+	if n.folder == nil {
+		return
+	}
 	t.count -= n.folder.Len()
 	for _, c := range n.folder.All() {
 		if c.Dir {
@@ -557,7 +613,7 @@ func (t *tree) snapshot() *Snapshot {
 	t.round++
 	s := &Snapshot{Folders: make([]*Folder, 0, len(t.dirs)), Recent: t.recent, Ready: true, Full: t.count >= t.cfg.Max}
 	take := func(n *node) {
-		if n != nil && n.round != t.round {
+		if n != nil && n.folder != nil && n.round != t.round {
 			n.round = t.round
 			s.Folders = append(s.Folders, n.folder)
 		}
@@ -568,9 +624,14 @@ func (t *tree) snapshot() *Snapshot {
 	for i := 0; i < len(s.Folders); i++ { //nolint:intrange // take adds folders to it
 		f := s.Folders[i]
 		for _, c := range f.All() {
-			if c.Dir {
-				take(t.child(f.Path, c.Name))
+			if !c.Dir {
+				continue
 			}
+			n := t.child(f.Path, c.Name)
+			if n != nil && n.repository {
+				s.Repositories = append(s.Repositories, File{Folder: f.Path, Child: c})
+			}
+			take(n)
 		}
 	}
 	return s
