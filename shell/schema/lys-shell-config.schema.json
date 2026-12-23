@@ -6345,7 +6345,7 @@
         "enabled": {
           "$ref": "#/$defs/boolean",
           "default": true,
-          "description": "Let lys-shell handle session locking. When off, lock requests are ignored\nand an external locker (e.g. hyprlock) stays responsible."
+          "description": "Let lys-shell handle session locking. When off, an external locker\n(e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's\n`Lock` signal and `lock-on-start` start no lock screen."
         },
         "fingerprint": {
           "$ref": "#/$defs/boolean",

@@ -5,8 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/service/shellipc"
 )
 
 const help = `Lock the session via lys-shell's lock screen
@@ -57,6 +61,35 @@ func TestUnknownArgumentIsAUsageError(t *testing.T) {
 	stdout, stderr, code := runCaptured(t, "--bogus")
 	if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "error: unexpected argument '--bogus' found") {
 		t.Errorf("lys-lock --bogus: code %d stdout %q stderr %q", code, stdout, stderr)
+	}
+}
+
+type lockOnly struct{ err error }
+
+func (l lockOnly) Lock() error { return l.err }
+
+func (lockOnly) Quit() {}
+
+func (lockOnly) Inspect() {}
+
+// A lock the shell refuses exits 1 and never claims the session is locked.
+func TestTheExitStatusTellsALockFromARefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		err            error
+		code           int
+		stdout, stderr string
+	}{
+		{"enabled", nil, 0, "Session locked\n", ""},
+		{"disabled", lockclient.ErrDisabled, 1, "", "Error: lock failed: " + lockclient.ErrDisabled.Error() + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dbustest.Session(t)
+			shellbustest.Serve(t, dbustest.SessionConn(t), shellipc.NewDaemon(lockOnly{tc.err}).Export)
+			if stdout, stderr, code := runCaptured(t); code != tc.code || stdout != tc.stdout || stderr != tc.stderr {
+				t.Errorf("lys-lock: code %d stdout %q stderr %q, want %d %q %q", code, stdout, stderr, tc.code, tc.stdout, tc.stderr)
+			}
+		})
 	}
 }
 

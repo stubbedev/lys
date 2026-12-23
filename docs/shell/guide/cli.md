@@ -168,7 +168,7 @@ lys-shell toast "Volume" --icon audio-volume-high-symbolic --percentage 65
 
 | Command | Does |
 | --- | --- |
-| `lock` | Ask the shell to start the lock screen. `lys-lock` does the same as a single executable, for configs that take one word |
+| `lock` | Ask the shell to start the lock screen. `lys-lock` does the same as a single executable, for configs that take one word. Both fail, with status 1, when `login.lock.enabled` is off or the lock screen cannot be started |
 | `logout` | End the session through lys-wm when running, otherwise logind |
 
 ## portal
@@ -219,7 +219,7 @@ The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, whic
 | `/dev/stubbe/lys/Recorder` | `dev.stubbe.lys.Recorder1` |
 | `/dev/stubbe/lys/Screenshot` | `dev.stubbe.lys.Screenshot1` |
 | `/dev/stubbe/lys/SharePicker` | `dev.stubbe.lys.SharePicker1` |
-| `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `Lock`, `Quit`, `Inspect`; property `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
+| `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `Lock`, `Quit`, `Inspect`; `Lock` answers `dev.stubbe.lys.Error.Refused` while locking is disabled; property `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
 | `/dev/stubbe/lys/Tray` | `dev.stubbe.lys.Tray1`: `Activate`, `Menu` and `Invoke`, each of an item's id; property `Items` |
 | `/dev/stubbe/lys/Vpn` | `dev.stubbe.lys.Vpn1`: `CompleteSignIn` with the address the browser was sent to |
 | `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1` |

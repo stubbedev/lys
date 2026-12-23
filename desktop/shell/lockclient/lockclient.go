@@ -16,6 +16,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -28,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -60,6 +62,9 @@ const (
 	maxRespawns   = 3
 	respawnWindow = time.Minute
 )
+
+// ErrDisabled is a lock asked for while the config turns locking off.
+var ErrDisabled = dbusx.ErrRefused.Errorf("locking is disabled in the config (login.lock.enabled)")
 
 var errNoLogind = errors.New("logind not connected")
 
@@ -130,22 +135,27 @@ func startScoped(spawner *spawn.Spawner, cmd *exec.Cmd) (io.Reader, error) {
 
 // Lock locks through the standby that waits for it, or starts a lock
 // process when none waits or the config changed since it was made. It does
-// nothing while a lock process this client started runs, or when locking
-// is disabled in the config.
-func (c *Client) Lock() {
+// nothing while a lock process this client started runs. ErrDisabled is
+// locking turned off in the config.
+func (c *Client) Lock() error {
 	if !c.enabled() {
-		log.Printf("lock: disabled in config; ignoring lock request")
-		return
+		return ErrDisabled
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running {
-		return
+	if c.running || c.askStandbyLocked() {
+		return nil
 	}
-	if c.askStandbyLocked() {
-		return
+	return c.spawnLocked()
+}
+
+// lockFor locks for a trigger nobody waits on an answer from. With locking
+// disabled another locker may answer the same trigger, so a refusal is
+// logged and the shell goes on.
+func (c *Client) lockFor(trigger string) {
+	if err := c.Lock(); err != nil {
+		log.Printf("lock: %s: %v", trigger, err)
 	}
-	c.spawnLocked()
 }
 
 // Warm starts a standby, so that the next Lock costs no start, unless one
@@ -221,15 +231,15 @@ func (c *Client) cool() {
 	}
 }
 
-func (c *Client) spawnLocked() {
+func (c *Client) spawnLocked() error {
 	cmd := exec.Command(c.program, "lock") //nolint:gosec // lys-login, resolved beside the shell
 	out, err := c.start(cmd)
 	if err != nil {
-		log.Printf("lock: cannot start %s lock: %v", c.program, err)
-		return
+		return fmt.Errorf("start %s lock: %w", c.program, err)
 	}
 	c.running = true
 	go c.follow(cmd, out, nil)
+	return nil
 }
 
 // follow reads the lock process's stdout until it exits, then decides on
@@ -276,7 +286,10 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
 		return
 	}
 	log.Printf("lock: the session is still locked; re-acquiring")
-	c.spawnLocked()
+	if err := c.spawnLocked(); err != nil {
+		log.Printf("lock: not re-acquired: %v", err)
+		c.unlocked()
+	}
 }
 
 // standbyEnded handles the exit of a standby that was never told to lock
@@ -372,7 +385,7 @@ func Start(system *dbus.Conn, spawner *spawn.Spawner, current func() *config.Con
 	}
 	go func() {
 		if current().Login.Lock.LockOnStart && claimLockOnStart(xdg.OS) {
-			c.Lock()
+			c.lockFor("lock-on-start")
 		}
 		if system == nil {
 			log.Print("lock: logind unavailable: no system bus")
@@ -387,7 +400,7 @@ func Start(system *dbus.Conn, spawner *spawn.Spawner, current func() *config.Con
 		go func() {
 			if shouldRelock(s.LockedHint(life)) {
 				log.Printf("lock: session was locked at startup (logind LockedHint); re-acquiring")
-				c.Lock()
+				c.lockFor("the lock held at startup")
 			}
 		}()
 		w, err := s.Watch(life, func(e logind.Event, err error) {
@@ -396,7 +409,7 @@ func Start(system *dbus.Conn, spawner *spawn.Spawner, current func() *config.Con
 				return
 			}
 			if _, ok := e.(logind.Locked); ok {
-				c.Lock()
+				c.lockFor("logind's Lock signal")
 			}
 		})
 		if err != nil {

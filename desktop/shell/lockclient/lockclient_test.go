@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/testhome"
@@ -66,7 +68,6 @@ type rig struct {
 	starts   atomic.Int32
 	standbys atomic.Int32
 	locked   atomic.Int32
-	ended    chan error
 	mu       sync.Mutex
 	plan     []string
 	hint     bool
@@ -75,7 +76,7 @@ type rig struct {
 // newRig plays the lock processes plan names, one per start.
 func newRig(t *testing.T, enabled bool, plan ...string) *rig {
 	t.Helper()
-	r := &rig{plan: plan, ended: make(chan error, 16), hint: true}
+	r := &rig{plan: plan, hint: true}
 	r.c = New(spawn.New(), func() bool { return enabled }, func() { r.locked.Add(1) }, func() (bool, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -120,10 +121,17 @@ func (r *rig) settle(t *testing.T) {
 	waittest.Until(t, func() bool { return !r.running() }, "the lock process to end")
 }
 
+func (r *rig) lock(t *testing.T) {
+	t.Helper()
+	if err := r.c.Lock(); err != nil {
+		t.Errorf("lock: %v", err)
+	}
+}
+
 func TestLockRunsTheLockProcessOnce(t *testing.T) {
 	r := newRig(t, true, "unlock")
-	r.c.Lock()
-	r.c.Lock()
+	r.lock(t)
+	r.lock(t)
 	r.settle(t)
 	if n := r.starts.Load(); n != 1 {
 		t.Errorf("%d lock processes for two requests while one ran", n)
@@ -133,11 +141,34 @@ func TestLockRunsTheLockProcessOnce(t *testing.T) {
 	}
 }
 
-func TestDisabledLockStartsNothing(t *testing.T) {
+func TestADisabledLockIsRefusedAndStartsNothing(t *testing.T) {
 	r := newRig(t, false, "unlock")
-	r.c.Lock()
+	if err := r.c.Lock(); !errors.Is(err, ErrDisabled) || !errors.Is(err, dbusx.ErrRefused) {
+		t.Errorf("lock: %v, want %v, a refusal on the bus", err, ErrDisabled)
+	}
 	if n := r.starts.Load(); n != 0 {
 		t.Errorf("a disabled lock started %d processes", n)
+	}
+}
+
+func TestALockProcessThatCannotStartFailsTheLock(t *testing.T) {
+	r := newRig(t, true)
+	if err := r.c.Lock(); err == nil || errors.Is(err, dbusx.ErrRefused) || !strings.Contains(err.Error(), "no more planned lock processes") {
+		t.Errorf("lock: %v, want why the process did not start", err)
+	}
+	if r.running() {
+		t.Error("a lock process that never started counts as running")
+	}
+}
+
+func TestAReplacementThatCannotStartEndsTheLock(t *testing.T) {
+	r := newRig(t, true, "crash")
+	var unlocks atomic.Int32
+	r.c.onUnlocked = func() { unlocks.Add(1) }
+	r.lock(t)
+	waittest.Until(t, func() bool { return unlocks.Load() == 1 }, "the lock to be given up")
+	if r.running() {
+		t.Error("a replacement that never started counts as running")
 	}
 }
 
@@ -145,7 +176,7 @@ func TestDisabledLockStartsNothing(t *testing.T) {
 // again; one that unlocked, found the lock held, or was refused is not.
 func TestADeadLockClientIsReplacedWhileLocked(t *testing.T) {
 	r := newRig(t, true, "crash", "unlock")
-	r.c.Lock()
+	r.lock(t)
 	waittest.Until(t, func() bool { return r.starts.Load() >= 2 }, "the crashed lock process to be replaced")
 	r.settle(t)
 	if n := r.starts.Load(); n != 2 {
@@ -153,7 +184,7 @@ func TestADeadLockClientIsReplacedWhileLocked(t *testing.T) {
 	}
 	for _, mode := range []string{"held", "refused", "unlock"} {
 		r := newRig(t, true, mode, "unlock")
-		r.c.Lock()
+		r.lock(t)
 		r.settle(t)
 		time.Sleep(quietWindow)
 		if n := r.starts.Load(); n != 1 {
@@ -167,7 +198,7 @@ func TestADeadLockClientIsReplacedWhileLocked(t *testing.T) {
 func TestReplacementsAreBounded(t *testing.T) {
 	r := newRig(t, true, "crash")
 	r.hint = false
-	r.c.Lock()
+	r.lock(t)
 	r.settle(t)
 	time.Sleep(quietWindow)
 	if n := r.starts.Load(); n != 1 {
@@ -175,7 +206,7 @@ func TestReplacementsAreBounded(t *testing.T) {
 	}
 
 	r = newRig(t, true, "crash", "crash", "crash", "crash", "crash", "crash")
-	r.c.Lock()
+	r.lock(t)
 	waittest.Until(t, func() bool {
 		r.settle(t)
 		time.Sleep(quietWindow)
@@ -261,27 +292,65 @@ func TestStartReturnsWhileLogindIsSilent(t *testing.T) {
 	}
 }
 
-func TestLogindLockSignalStartsTheLock(t *testing.T) {
-	fake := logindtest.Start(t, logindtest.Config{Own: "2"})
-	cfg := config.Defaults()
-	cfg.Login.Lock.Enabled = true
-	cfg.Login.Lock.LockOnStart = false
-	r := &rig{plan: []string{"unlock"}, ended: make(chan error, 16)}
-	c, stop := Start(fake.Bus.Conn(t), spawn.New(), func() *config.Config { return cfg }, Events{})
+// startRig is a client that Start made, following logind, whose lock
+// processes r plays.
+func startRig(t *testing.T, fake *logindtest.Logind, current func() *config.Config, plan ...string) *rig {
+	t.Helper()
+	r := &rig{plan: plan}
+	c, stop := Start(fake.Bus.Conn(t), spawn.New(), current, Events{})
 	t.Cleanup(stop)
 	c.mu.Lock()
 	c.program = os.Args[0]
 	c.start = r.start
 	c.mu.Unlock()
 	r.c = c
+	return r
+}
+
+// signalLock has logind emit Lock until done, since the client may not be
+// listening yet.
+func signalLock(t *testing.T, fake *logindtest.Logind, done func() bool, what string) {
+	t.Helper()
 	waittest.Until(t, func() bool {
-		if r.starts.Load() > 0 {
+		if done() {
 			return true
 		}
 		fake.Lock(t, "2")
 		time.Sleep(20 * time.Millisecond)
 		return false
-	}, "logind's Lock signal to start the lock process")
+	}, what)
+}
+
+func lockConfig(enabled bool) *config.Config {
+	cfg := config.Defaults()
+	cfg.Login.Lock.Enabled = enabled
+	cfg.Login.Lock.LockOnStart = false
+	return cfg
+}
+
+func TestLogindLockSignalStartsTheLock(t *testing.T) {
+	fake := logindtest.Start(t, logindtest.Config{Own: "2"})
+	cfg := lockConfig(true)
+	r := startRig(t, fake, func() *config.Config { return cfg }, "unlock")
+	signalLock(t, fake, func() bool { return r.starts.Load() > 0 }, "logind's Lock signal to start the lock process")
+	r.settle(t)
+}
+
+// logind's Lock signal is everyone's: with locking disabled another locker
+// answers it, so the shell starts nothing and goes on listening.
+func TestLogindLockSignalWithLockingDisabledIsLeftToAnotherLocker(t *testing.T) {
+	fake := logindtest.Start(t, logindtest.Config{Own: "2"})
+	var cfg atomic.Pointer[config.Config]
+	cfg.Store(lockConfig(false))
+	var reads atomic.Int32
+	r := startRig(t, fake, func() *config.Config { reads.Add(1); return cfg.Load() }, "unlock")
+	const readsOfStart = 1
+	signalLock(t, fake, func() bool { return reads.Load() > readsOfStart }, "logind's Lock signal to reach the client")
+	if n := r.starts.Load(); n != 0 {
+		t.Fatalf("a disabled lock started %d processes", n)
+	}
+	cfg.Store(lockConfig(true))
+	signalLock(t, fake, func() bool { return r.starts.Load() > 0 }, "the signal to lock once locking is enabled")
 	r.settle(t)
 }
 
@@ -304,7 +373,7 @@ func TestALockGoesThroughTheStandbyThatWaitsAndTheNextOneIsStarted(t *testing.T)
 	if n := r.locked.Load(); n != 0 {
 		t.Fatalf("a standby that was told nothing locked %d times", n)
 	}
-	r.c.Lock()
+	r.lock(t)
 	waittest.Until(t, func() bool { return r.locked.Load() == 1 }, "the standby to lock")
 	waittest.Until(t, func() bool { return r.starts.Load() == 2 && r.waits() && !r.running() }, "the next standby to wait once the lock ended")
 	if n := r.standbys.Load(); n != 2 {
@@ -321,7 +390,7 @@ func TestAStandbyMadeUnderAnotherConfigIsNotAskedToLock(t *testing.T) {
 	r.c.stamp = func() any { return stamp.Load() }
 	r.c.Warm()
 	stamp.Add(1)
-	r.c.Lock()
+	r.lock(t)
 	waittest.Until(t, func() bool { return r.locked.Load() == 1 }, "the lock process to lock")
 	waittest.Until(t, func() bool { return r.starts.Load() == 3 && r.waits() }, "a standby under the new config to wait")
 	if n := r.standbys.Load(); n != 2 {

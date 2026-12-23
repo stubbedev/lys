@@ -17,7 +17,7 @@ type shellControl struct {
 	locker *lockclient.Client
 }
 
-func (c shellControl) Lock() { c.locker.Lock() }
+func (c shellControl) Lock() error { return c.locker.Lock() }
 
 func (c shellControl) Quit() { c.app.Invoke(c.app.Quit) }
 

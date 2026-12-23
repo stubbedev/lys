@@ -3832,6 +3832,7 @@
       "desktop/config",
       "desktop/identity",
       "desktop/spawn",
+      "lib/dbusx",
       "lib/logind",
       "lib/third_party/godbus",
       "lib/xdg"
@@ -3840,6 +3841,7 @@
       "bufio",
       "context",
       "errors",
+      "fmt",
       "io",
       "log",
       "os",
@@ -3857,9 +3859,9 @@
       "lib/waittest"
     ],
     "testExternal": [
-      "fmt",
       "slices",
       "strconv",
+      "strings",
       "testing"
     ]
   },
@@ -14414,7 +14416,11 @@
       "os"
     ],
     "testImports": [
-      "lib/testhome"
+      "desktop/shell/lockclient",
+      "lib/dbustest",
+      "lib/shellbus/shellbustest",
+      "lib/testhome",
+      "shell/service/shellipc"
     ],
     "testExternal": [
       "bytes",
@@ -14513,6 +14519,7 @@
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/niri",
       "desktop/service/wallpaper/extract",
+      "desktop/shell/lockclient",
       "desktop/shell/treetest",
       "desktop/swaytest",
       "lib/dbustest",
@@ -14995,7 +15002,9 @@
       "time"
     ],
     "testImports": [
+      "desktop/shell/lockclient",
       "lib/dbustest",
+      "lib/dbusx",
       "lib/shellbus/shellbustest",
       "lib/testhome"
     ],
@@ -17095,6 +17104,7 @@
     ],
     "testExternal": [
       "slices",
+      "strings",
       "testing"
     ]
   },

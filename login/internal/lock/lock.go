@@ -23,6 +23,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/lib/render"
@@ -235,7 +236,7 @@ func (s *Screen) Locked() bool { return s.d.Locker.Active() }
 // the compositor lacks ext-session-lock-v1.
 func (s *Screen) Lock() error {
 	if !s.cfg.Lock.Enabled {
-		return errors.New("lock: disabled in config (login.lock.enabled)")
+		return lockclient.ErrDisabled
 	}
 	if s.leaving {
 		s.cancelExit()

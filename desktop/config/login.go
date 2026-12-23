@@ -52,8 +52,9 @@ type LoginConfig struct {
 // `lock()` method. The lock surface grabs all input and survives client
 // crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 type LoginLockConfig struct {
-	// Let lys-shell handle session locking. When off, lock requests are ignored
-	// and an external locker (e.g. hyprlock) stays responsible.
+	// Let lys-shell handle session locking. When off, an external locker
+	// (e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's
+	// `Lock` signal and `lock-on-start` start no lock screen.
 	Enabled bool `cfg:"enabled"`
 	// Lock the session as soon as the shell starts. For autologin setups
 	// (e.g. greetd with no password at boot) where the lock screen is the

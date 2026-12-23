@@ -1286,7 +1286,7 @@ crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 
 | Field | Description |
 |---|---|
-| `enabled` | Let lys-shell handle session locking. When off, lock requests are ignored and an external locker (e.g. hyprlock) stays responsible. |
+| `enabled` | Let lys-shell handle session locking. When off, an external locker (e.g. hyprlock) is responsible: `lys-shell lock` is refused, and logind's `Lock` signal and `lock-on-start` start no lock screen. |
 | `lock-on-start` | Lock the session as soon as the shell starts. For autologin setups (e.g. greetd with no password at boot) where the lock screen is the access gate: the session comes up locked and requires the password before use. Off by default — a normal login has already authenticated. |
 | `grace-period-ms` | Grace window after locking during which the screen unlocks without a password (milliseconds, `0` = always require the password). |
 | `blank-timeout-ms` | Black out the lock screen after this idle time (milliseconds, `0` = never). This is a visual blank that hides the clock/prompt and dismisses on any key; true display power-off (DPMS) is left to your idle daemon. |

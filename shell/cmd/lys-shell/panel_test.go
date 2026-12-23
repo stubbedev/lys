@@ -16,9 +16,12 @@ import (
 )
 
 // fakeShell is the running shell until it is asked to quit.
-type fakeShell struct{ conn *dbus.Conn }
+type fakeShell struct {
+	conn    *dbus.Conn
+	lockErr error
+}
 
-func (fakeShell) Lock() {}
+func (s fakeShell) Lock() error { return s.lockErr }
 
 func (fakeShell) Inspect() {}
 
@@ -26,11 +29,16 @@ func (s fakeShell) Quit() { _ = s.conn.Close() }
 
 func serveFakeShell(t *testing.T) {
 	t.Helper()
+	serveFakeShellLocking(t, nil)
+}
+
+func serveFakeShellLocking(t *testing.T, lockErr error) {
+	t.Helper()
 	conn := dbustest.SessionConn(t)
 	if claimed, err := shellipc.Claim(conn); err != nil || !claimed {
 		t.Fatalf("claim the application id: %v %v", claimed, err)
 	}
-	shellbustest.Serve(t, conn, shellipc.NewDaemon(fakeShell{conn}).Export)
+	shellbustest.Serve(t, conn, shellipc.NewDaemon(fakeShell{conn: conn, lockErr: lockErr}).Export)
 }
 
 // fakeBars has bars on DP-1 and DP-2, and a dashboard on DP-2.

@@ -41,8 +41,9 @@ func Claim(conn *dbus.Conn) (bool, error) {
 
 // Shell is what Shell1 asks of the shell.
 type Shell interface {
-	// Lock starts the lock screen.
-	Lock()
+	// Lock starts the lock screen, or says why it did not: a
+	// dbusx.ErrRefused when locking is disabled.
+	Lock() error
 	// Quit ends the shell.
 	Quit()
 	// Inspect opens the widget inspector.
@@ -74,8 +75,7 @@ func (d *Daemon) served() dbusx.Interface {
 
 // Lock starts the lock screen.
 func (d *Daemon) Lock() *dbus.Error {
-	d.shell.Lock()
-	return nil
+	return dbusx.Refuse(d.shell.Lock())
 }
 
 // Quit ends the shell.

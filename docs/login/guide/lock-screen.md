@@ -56,7 +56,7 @@ from a pipe.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `login.lock.enabled` | bool | `true` | Off makes `lys-login lock` exit 4 without locking. |
+| `login.lock.enabled` | bool | `true` | Off makes `lys-login lock` exit 4 without locking, and `lys-shell lock` and `lys-lock` fail. The other triggers start no lock screen and leave them to another locker. |
 | `login.lock.lock-on-start` | bool | `false` | lys-shell locks as the session starts. |
 | `login.lock.grace-period-ms` | uint | `0` | Pressing Enter within this time after locking unlocks without a password. |
 | `login.lock.blank-timeout-ms` | uint | `0` | Blank the lock screen after this idle time; any key restores it. `0` never blanks. |

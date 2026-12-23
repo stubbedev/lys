@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -16,15 +17,19 @@ import (
 
 // fakeShell records what it is asked, and leaves the bus when it quits.
 type fakeShell struct {
-	conn  *dbus.Conn
-	asked dbustest.Var[[]string]
+	conn    *dbus.Conn
+	lockErr error
+	asked   dbustest.Var[[]string]
 }
 
 func (s *fakeShell) record(what string) {
 	s.asked.Update(func(asked []string) []string { return append(asked, what) })
 }
 
-func (s *fakeShell) Lock() { s.record("lock") }
+func (s *fakeShell) Lock() error {
+	s.record("lock")
+	return s.lockErr
+}
 
 func (s *fakeShell) Inspect() { s.record("inspect") }
 
@@ -79,6 +84,29 @@ func TestTheClientAsksTheRunningShell(t *testing.T) {
 	}
 	if got, want := shell.asked.Load(), []string{"lock", "inspect", "quit"}; !slices.Equal(got, want) {
 		t.Errorf("the shell was asked to %q, want %q", got, want)
+	}
+}
+
+func TestALockThatFailsAnswersWithWhy(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		wants string
+	}{
+		{"refused", dbusx.ErrRefused.Errorf("locking is off"), dbusx.NameRefused},
+		{"not started", errors.New("no lock screen"), dbusx.NameFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			shellbustest.Serve(t, bus.Conn(t), NewDaemon(&fakeShell{lockErr: tc.err}).Export)
+			err := NewClient(bus.Conn(t)).Lock(t.Context())
+			if dbusxtest.ErrorName(err) != tc.wants || !strings.Contains(err.Error(), tc.err.Error()) {
+				t.Errorf("lock: %v, want %s with %q", err, tc.wants, tc.err)
+			}
+			if refused := errors.Is(err, dbusx.ErrRefused); refused != (tc.wants == dbusx.NameRefused) {
+				t.Errorf("a refusal %v for %v", refused, tc.err)
+			}
+		})
 	}
 }
 
