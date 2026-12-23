@@ -6,25 +6,99 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 	"github.com/stubbedev/lys/shell/service/launcherbus"
 )
 
-// launcherSources are the launcher's sources a client gets rows of. The
-// others list what a group of its own serves under its own rules (mail,
-// files, windows, the vault), which a client must not get around here.
+// launcherSources are the launcher's sources a client gets every row of.
+// The rows of SearchSystem and the apps of SearchApps follow the rules of
+// another tool. The other sources list what a group of its own serves under
+// its own rules (mail, files, windows, the vault), which a client must not
+// get around here.
 var launcherSources = []config.LauncherSearchProvider{
 	config.SearchApps, config.SearchCharacters, config.SearchEmoji, config.SearchLinks, config.SearchScripts,
-	config.SearchSettings, config.SearchSystem,
+	config.SearchSettings,
 }
 
-// offered reports whether id names a row of launcherSources.
-func offered(id rowid.ID) bool {
-	source, _, ok := id.Split()
-	return ok && slices.Contains(launcherSources, source)
+// systemRoutes are the power tools that do what the rows of SearchSystem
+// do. The launcher asks before it ends the session, which it cannot for a
+// client: the tool does it in its place.
+var systemRoutes = map[string]mcp.Route{
+	rowid.SystemLock:       {Tool: "power.lock"},
+	rowid.SystemSwitchUser: {Tool: "power.lock"},
+	rowid.SystemSuspend:    {Tool: "power.suspend"},
+	rowid.SystemLogout:     {Tool: "power.logout", Replaces: true},
+	rowid.SystemReboot:     {Tool: "power.reboot", Replaces: true},
+	rowid.SystemShutdown:   {Tool: "power.shutdown", Replaces: true},
+}
+
+// appOf is the id of the app that the row id names starts, false for a row
+// that starts none.
+func appOf(id rowid.ID) (string, bool) {
+	source, entry, _ := id.Split()
+	desktopID, ok := strings.CutPrefix(entry, rowid.AppEntry)
+	return desktopentry.AppIDOf(desktopID), ok && source == config.SearchApps
+}
+
+// systemRouteOf is the route of the row of SearchSystem that id names, nil
+// for another row.
+func systemRouteOf(id rowid.ID) *mcp.Route {
+	source, entry, _ := id.Split()
+	if route, ok := systemRoutes[entry]; ok && source == config.SearchSystem {
+		return &route
+	}
+	return nil
+}
+
+// offered reports whether a client under p gets the row id names.
+func offered(p mcp.Policy, id rowid.ID) bool {
+	if app, ok := appOf(id); ok {
+		return p.Settings.ToolAllowed(launchTool) && p.AppAllowed(app)
+	}
+	if route := systemRouteOf(id); route != nil {
+		return p.Settings.ToolAllowed(route.Tool)
+	}
+	source, _, _ := id.Split()
+	return slices.Contains(launcherSources, source)
+}
+
+// runRoute is the call of another group's tool that running a row amounts
+// to.
+func runRoute(raw json.RawMessage) (*mcp.Route, error) {
+	id, err := targetOf(raw)
+	if err != nil {
+		return nil, err
+	}
+	app, ok := appOf(id)
+	if !ok {
+		return systemRouteOf(id), nil
+	}
+	args, err := json.Marshal(launchArgs{App: app})
+	if err != nil {
+		return nil, fmt.Errorf("launcher row %s: %w", id, err)
+	}
+	return &mcp.Route{Tool: launchTool, Args: args}, nil
+}
+
+type runArgs struct {
+	Row string `json:"row"`
+}
+
+// targetOf is the row that the arguments of launcher.run name.
+func targetOf(raw json.RawMessage) (rowid.ID, error) {
+	var a runArgs
+	if err := decodeInto(raw, &a); err != nil {
+		return "", err
+	}
+	if a.Row == "" {
+		return "", errors.New("row is required")
+	}
+	return rowid.ParseTarget(a.Row)
 }
 
 type LauncherGroup struct {
@@ -56,36 +130,27 @@ func (g *LauncherGroup) Tools() []mcp.Tool {
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				rows = slices.DeleteFunc(rows, func(r launcherbus.Row) bool { return !offered(rowid.ID(r.ID)) })
+				p := mcp.PolicyOf(ctx)
+				rows = slices.DeleteFunc(rows, func(r launcherbus.Row) bool { return !offered(p, rowid.ID(r.ID)) })
 				return mcp.Result{Data: rows[:min(len(rows), int(capped(a.Limit, 20, 100)))]}, nil
 			},
 		},
 		{
-			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id.",
-			Effect:      mcp.EffectWrite,
+			Name: "launcher.run", Description: "Run the default action of a launcher row by its source/row id. An app follows the rules of apps.launch, a system command those of the power tools.",
+			Effect:      mcp.EffectDestructive,
 			InputSchema: mcp.Schema(map[string]any{"row": mcp.Str("Row id as <source>/<row> or a lys-launcher:// link")}, "row"),
+			Route:       runRoute,
 			Summary: func(raw json.RawMessage) string {
-				var a struct {
-					Row string `json:"row"`
-				}
+				var a runArgs
 				_ = json.Unmarshal(raw, &a)
 				return "run launcher row " + a.Row
 			},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					Row string `json:"row"`
-				}
-				if err := decodeInto(raw, &a); err != nil {
-					return mcp.Result{}, err
-				}
-				if a.Row == "" {
-					return mcp.Result{}, errors.New("row is required")
-				}
-				id, err := rowid.ParseTarget(a.Row)
+				id, err := targetOf(raw)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				if !offered(id) {
+				if !offered(mcp.PolicyOf(ctx), id) {
 					return mcp.Result{}, fmt.Errorf("launcher row %s is unknown", id)
 				}
 				result, err := g.svc.Run(ctx, string(id))

@@ -93,6 +93,10 @@ reads the kernel counters; and `launcher` searches the running shell's
 launcher and runs rows by `<source>/<row>` id. It offers apps, system commands,
 links, scripts, settings pages, emoji and characters; what another group serves
 (mail, files, windows, secrets, the clipboard) is not found or run through it.
+A row of an app follows the rules of `apps.launch` and `mcp.apps.deny`, a
+system command those of its `power` tool: what is denied there is neither found
+nor run, and what is confirmed there is confirmed here. Switch User follows
+`power.lock`. App rules match in any case.
 
 ## Resources
 

@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 // fakeProvider offers fixed rows under a section.
@@ -796,11 +797,11 @@ func TestSystemConfirmsWhatEndsTheSession(t *testing.T) {
 		t.Fatalf("no %s in %+v", id, entries)
 		return Entry{}
 	}
-	if _, ok := sys.Actions(find("system:lock"))[0].Run(context.Background()).(Close); !ok || !slices.Equal(ran, []string{"lockit"}) {
+	if _, ok := sys.Actions(find(rowid.SystemLock))[0].Run(context.Background()).(Close); !ok || !slices.Equal(ran, []string{"lockit"}) {
 		t.Errorf("lock ran %v", ran)
 	}
 	ran = nil
-	push, ok := sys.Actions(find("system:reboot"))[0].Run(context.Background()).(Push)
+	push, ok := sys.Actions(find(rowid.SystemReboot))[0].Run(context.Background()).(Push)
 	if !ok || len(ran) != 0 {
 		t.Fatalf("reboot must ask first: ran %v", ran)
 	}
@@ -830,7 +831,7 @@ func TestSystemRunsTheBuiltinsInProcess(t *testing.T) {
 	sys := NewSystem(env, config.DefaultsPower(), nil)
 	var entries []Entry
 	sys.Load(context.Background(), func(e []Entry) { entries = e })
-	lock := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == "system:lock" })
+	lock := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == rowid.SystemLock })
 	if lock < 0 {
 		t.Fatalf("no lock in %+v", entries)
 	}
@@ -1005,10 +1006,10 @@ func TestSwitchUserSitsBesideLockAndSaysWhyItFailed(t *testing.T) {
 	for _, e := range entries {
 		ids = append(ids, e.ID)
 	}
-	if i := slices.Index(ids, "system:switch-user"); i < 0 || ids[i-1] != "system:lock" {
+	if i := slices.Index(ids, rowid.SystemSwitchUser); i < 0 || ids[i-1] != rowid.SystemLock {
 		t.Fatalf("rows %q, want Switch User after Lock", ids)
 	}
-	row := entries[slices.Index(ids, "system:switch-user")]
+	row := entries[slices.Index(ids, rowid.SystemSwitchUser)]
 	closes(t, sys.Actions(row)[0].Run(context.Background()))
 	answer = refused
 	if o, ok := sys.Actions(row)[0].Run(context.Background()).(Failed); !ok || !errors.Is(o.Err, refused) || switches != 2 {
@@ -1016,11 +1017,11 @@ func TestSwitchUserSitsBesideLockAndSaysWhyItFailed(t *testing.T) {
 	}
 	p.ShowLock = false
 	NewSystem(Env{}, p, func(context.Context) error { return nil }).Load(context.Background(), func(e []Entry) { entries = e })
-	if len(entries) == 0 || entries[0].ID != "system:switch-user" {
+	if len(entries) == 0 || entries[0].ID != rowid.SystemSwitchUser {
 		t.Errorf("without Lock, Switch User leads: %+v", entries)
 	}
 	NewSystem(Env{}, p, nil).Load(context.Background(), func(e []Entry) { entries = e })
-	if slices.ContainsFunc(entries, func(e Entry) bool { return e.ID == "system:switch-user" }) {
+	if slices.ContainsFunc(entries, func(e Entry) bool { return e.ID == rowid.SystemSwitchUser }) {
 		t.Error("Switch User without a display manager to ask")
 	}
 }

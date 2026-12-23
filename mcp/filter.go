@@ -149,7 +149,42 @@ const (
 	OutcomeTimeout Outcome = "timeout"
 )
 
+// Call calls tool with args once the rules admit it, and the call that it
+// routes to.
 func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) (Result, Outcome, error) {
+	ctx = WithPolicy(ctx, PolicyOf(ctx))
+	t, outcome, err := r.admit(ctx, tool, args)
+	if err != nil {
+		return Result{}, outcome, err
+	}
+	if t.Route != nil {
+		route, err := t.Route(args)
+		if err != nil {
+			r.logCall(tool, args, OutcomeError, err)
+			return Result{}, OutcomeError, err
+		}
+		if route != nil {
+			other, outcome, err := r.admit(ctx, route.Tool, route.Args)
+			if err != nil {
+				return Result{}, outcome, err
+			}
+			if route.Replaces {
+				t, args = other, route.Args
+			}
+		}
+	}
+	res, err := t.Call(ctx, args)
+	if err != nil {
+		r.logCall(t.Name, args, OutcomeError, err)
+		return Result{}, OutcomeError, err
+	}
+	r.logCall(t.Name, args, OutcomeOK, nil)
+	return res, OutcomeOK, nil
+}
+
+// admit is the tool called tool when the settings, the scopes and the user
+// allow its call with args, else what refused it.
+func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage) (Tool, Outcome, error) {
 	r.mu.RLock()
 	settings := r.settings
 	confirmer := r.confirmer
@@ -158,14 +193,13 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 	if !ok || !settings.ToolAllowed(tool) {
 		err := fmt.Errorf("%w: %s", ErrUnknownTool, tool)
 		r.logCall(tool, args, OutcomeError, err)
-		return Result{}, OutcomeError, err
+		return Tool{}, OutcomeError, err
 	}
 	policy := PolicyOf(ctx)
-	ctx = WithPolicy(ctx, policy)
 	if err := checkScopes(policy, t, args); err != nil {
 		policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
 		r.logCall(tool, args, OutcomeDenied, err)
-		return Result{}, OutcomeDenied, err
+		return Tool{}, OutcomeDenied, err
 	}
 	if settings.NeedsConfirm(tool) {
 		if policy.ChatAllowed(tool) {
@@ -176,7 +210,7 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 				err := errors.New("confirmation unavailable: no shell dialog")
 				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
 				r.logCall(tool, args, OutcomeDenied, err)
-				return Result{}, OutcomeDenied, err
+				return Tool{}, OutcomeDenied, err
 			}
 			confirmCtx, cancel := context.WithTimeout(ctx, r.opts.ConfirmTimeout)
 			decision, err := confirmer.Confirm(confirmCtx, tool, action)
@@ -186,33 +220,27 @@ func (r *Registry) Call(ctx context.Context, tool string, args json.RawMessage) 
 					err = fmt.Errorf("confirmation timed out: %w", err)
 					policy.AuditDecision(tool, DecisionDeny, OutcomeTimeout, args)
 					r.logCall(tool, args, OutcomeTimeout, err)
-					return Result{}, OutcomeTimeout, err
+					return Tool{}, OutcomeTimeout, err
 				}
 				err = fmt.Errorf("confirmation unavailable: %w", err)
 				policy.AuditDecision(tool, DecisionDeny, OutcomeDenied, args)
 				r.logCall(tool, args, OutcomeDenied, err)
-				return Result{}, OutcomeDenied, err
+				return Tool{}, OutcomeDenied, err
 			}
 			if err := policy.RecordDecision(tool, decision, args); err != nil {
 				r.logCall(tool, args, OutcomeDenied, err)
-				return Result{}, OutcomeDenied, err
+				return Tool{}, OutcomeDenied, err
 			}
 			if decision == DecisionDeny {
 				err := errors.New("denied by user")
 				r.logCall(tool, args, OutcomeDenied, err)
-				return Result{}, OutcomeDenied, err
+				return Tool{}, OutcomeDenied, err
 			}
 		}
 	} else {
 		policy.AuditDecision(tool, DecisionAllowOnce, OutcomeOK, args)
 	}
-	res, err := t.Call(ctx, args)
-	if err != nil {
-		r.logCall(tool, args, OutcomeError, err)
-		return Result{}, OutcomeError, err
-	}
-	r.logCall(tool, args, OutcomeOK, nil)
-	return res, OutcomeOK, nil
+	return t, OutcomeOK, nil
 }
 
 func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
@@ -223,11 +251,8 @@ func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
 	if err := json.Unmarshal(args, &m); err != nil {
 		return nil
 	}
-	for field, kind := range t.ScopeArgs {
-		v, ok := m[field]
-		if !ok {
-			continue
-		}
+	for name, v := range m {
+		kind := t.scopeOf(name)
 		for _, item := range stringValues(v) {
 			if item == "" {
 				continue

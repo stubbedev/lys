@@ -143,6 +143,32 @@ func contains(s, sub string) bool {
 	return false
 }
 
+func TestAScopeIsCheckedAsTheToolReadsItsArguments(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Apps.Deny = []string{"Slack"}
+	var launched []string
+	reg := NewRegistry([]Group{testGroupWith("apps", Tool{
+		Name: "apps.launch", ScopeArgs: map[string]string{"app": "app"},
+		Call: func(_ context.Context, raw json.RawMessage) (Result, error) {
+			var a struct {
+				App string `json:"app"`
+			}
+			err := json.Unmarshal(raw, &a)
+			launched = append(launched, a.App)
+			return Result{}, err
+		},
+	})}, settings, nil, nil)
+	ctx := WithPolicy(t.Context(), Policy{Settings: settings})
+	for _, args := range []string{`{"app":"Slack"}`, `{"app":"slack"}`, `{"App":"Slack"}`, `{"APP":"SLACK","app":"foot"}`} {
+		if _, outcome, err := reg.Call(ctx, "apps.launch", json.RawMessage(args)); err == nil || outcome != OutcomeDenied {
+			t.Errorf("%s: %s, %v, want it denied", args, outcome, err)
+		}
+	}
+	if _, _, err := reg.Call(ctx, "apps.launch", json.RawMessage(`{"App":"foot"}`)); err != nil || len(launched) != 1 {
+		t.Errorf("another app: %v, launched %q", err, launched)
+	}
+}
+
 func testGroup(group string, names ...string) Group {
 	tools := make([]Tool, len(names))
 	for i, n := range names {

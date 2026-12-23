@@ -242,11 +242,14 @@ func (p Policy) FolderAllowed(folder string) bool {
 	return !matchAny(folder, p.Settings.Mail.Folders.Deny)
 }
 
+// AppAllowed reports whether no rule denies the app. An app is found by an
+// id in any case, so the rules match in any.
 func (p Policy) AppAllowed(app string) bool {
 	if app == "" {
 		return true
 	}
-	return !matchAny(app, p.Settings.Apps.Deny)
+	app = strings.ToLower(app)
+	return !slices.ContainsFunc(p.Settings.Apps.Deny, func(rule string) bool { return matchPattern(app, strings.ToLower(rule)) })
 }
 
 func expandHome(path, home string) string {

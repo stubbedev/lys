@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 )
 
 // Result is what a tool or resource returns. Blob is binary content of
@@ -57,7 +58,32 @@ type Tool struct {
 	InputSchema map[string]any
 	ScopeArgs   map[string]string
 	Summary     func(json.RawMessage) string
-	Call        func(context.Context, json.RawMessage) (Result, error)
+	// Route is the call of another tool that these arguments amount to,
+	// nil for none. The registry admits it under that tool's rules after
+	// this tool's own.
+	Route func(json.RawMessage) (*Route, error)
+	Call  func(context.Context, json.RawMessage) (Result, error)
+}
+
+// scopeOf is the scope of the argument called name, empty for none. A tool
+// decodes an argument by its name in any case.
+func (t Tool) scopeOf(name string) string {
+	for arg, scope := range t.ScopeArgs {
+		if strings.EqualFold(arg, name) {
+			return scope
+		}
+	}
+	return ""
+}
+
+// Route is a call of the tool called Tool that another tool's call amounts
+// to.
+type Route struct {
+	Tool string
+	Args json.RawMessage
+	// Replaces makes the call of Tool in place of the other's own. Without
+	// it Tool only lends its rules.
+	Replaces bool
 }
 
 type Resource struct {

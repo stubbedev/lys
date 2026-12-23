@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 // System offers the session commands, running what the power menu's
@@ -52,11 +53,11 @@ type systemCommand struct {
 func (s *System) commands() []systemCommand {
 	p := s.power
 	return []systemCommand{
-		{"lock", "launcher-system-lock", "screen secure away", "ld-lock-symbolic", p.LockCommand, p.ShowLock, false},
-		{"suspend", "launcher-system-suspend", "sleep standby", "ld-moon-symbolic", p.SuspendCommand, p.ShowSuspend, false},
-		{"logout", "launcher-system-logout", "sign out exit session", "ld-log-out-symbolic", p.LogoutCommand, p.ShowLogout, true},
-		{"reboot", "launcher-system-reboot", "restart", "ld-rotate-ccw-symbolic", p.RebootCommand, p.ShowReboot, true},
-		{"shutdown", "launcher-system-shutdown", "power off poweroff halt", "ld-power-symbolic", p.ShutdownCommand, p.ShowShutdown, true},
+		{rowid.SystemLock, "launcher-system-lock", "screen secure away", "ld-lock-symbolic", p.LockCommand, p.ShowLock, false},
+		{rowid.SystemSuspend, "launcher-system-suspend", "sleep standby", "ld-moon-symbolic", p.SuspendCommand, p.ShowSuspend, false},
+		{rowid.SystemLogout, "launcher-system-logout", "sign out exit session", "ld-log-out-symbolic", p.LogoutCommand, p.ShowLogout, true},
+		{rowid.SystemReboot, "launcher-system-reboot", "restart", "ld-rotate-ccw-symbolic", p.RebootCommand, p.ShowReboot, true},
+		{rowid.SystemShutdown, "launcher-system-shutdown", "power off poweroff halt", "ld-power-symbolic", p.ShutdownCommand, p.ShowShutdown, true},
 	}
 }
 
@@ -67,16 +68,15 @@ func (s *System) Load(_ context.Context, publish func([]Entry)) {
 		if !c.shown || c.command.IsNone() {
 			continue
 		}
-		id := "system:" + c.id
 		entries = append(entries, Entry{
-			ID: id, Learn: id, Title: i18n.T(c.titleKey), Keywords: c.keywords,
+			ID: c.id, Learn: c.id, Title: i18n.T(c.titleKey), Keywords: c.keywords,
 			Icon: launcher.IconName(c.icon), Data: c,
 		})
 	}
 	if s.switchUser != nil {
-		at := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == "system:lock" }) + 1
+		at := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == rowid.SystemLock }) + 1
 		entries = slices.Insert(entries, at, Entry{
-			ID: "system:switch-user", Learn: "system:switch-user", Title: i18n.T("launcher-system-switch-user"),
+			ID: rowid.SystemSwitchUser, Learn: rowid.SystemSwitchUser, Title: i18n.T("launcher-system-switch-user"),
 			Keywords: "switch user account login other greeter", Icon: launcher.IconName(switchUserIconName), Data: switchUserRow{},
 		})
 	}

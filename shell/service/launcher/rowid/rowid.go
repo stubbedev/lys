@@ -21,6 +21,20 @@ type ID string
 // separator parts an ID's source from its entry's ID.
 const separator = "/"
 
+// AppEntry comes before the desktop id of an app in the entry's ID of its
+// row, which SearchApps lists.
+const AppEntry = "app:"
+
+// The entries' IDs of SearchSystem.
+const (
+	SystemLock       = "system:lock"
+	SystemSwitchUser = "system:switch-user"
+	SystemSuspend    = "system:suspend"
+	SystemLogout     = "system:logout"
+	SystemReboot     = "system:reboot"
+	SystemShutdown   = "system:shutdown"
+)
+
 // Scheme is the URL scheme of a link that runs a row.
 const Scheme = "lys-launcher"
 

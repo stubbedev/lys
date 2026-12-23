@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/rowid"
 )
 
 // appIcon is an entry's named icon or file.
@@ -69,7 +70,7 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 		if !app.ShouldShow(a.desktops) {
 			continue
 		}
-		id := "app:" + app.ID
+		id := rowid.AppEntry + app.ID
 		subtitle := app.Comment()
 		if subtitle == "" {
 			subtitle = app.GenericName()

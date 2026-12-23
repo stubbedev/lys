@@ -66,7 +66,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 			},
 		},
 		{
-			Name: "apps.launch", Description: "Launch an app with files or URLs, or one of its actions.",
+			Name: launchTool, Description: "Launch an app with files or URLs, or one of its actions.",
 			Effect: mcp.EffectWrite,
 			InputSchema: mcp.Schema(map[string]any{
 				"app": mcp.Str("Desktop app id"), "targets": mcp.Strings("Files or URLs"),
@@ -74,11 +74,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 			}, "app"),
 			ScopeArgs: map[string]string{"app": "app"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
-				var a struct {
-					App     string   `json:"app"`
-					Targets []string `json:"targets"`
-					Action  string   `json:"action"`
-				}
+				var a launchArgs
 				if err := decodeInto(raw, &a); err != nil {
 					return mcp.Result{}, err
 				}
@@ -106,6 +102,15 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 			},
 		},
 	}
+}
+
+// launchTool is the tool that starts an app.
+const launchTool = "apps.launch"
+
+type launchArgs struct {
+	App     string   `json:"app"`
+	Targets []string `json:"targets,omitempty"`
+	Action  string   `json:"action,omitempty"`
 }
 
 type RealApps struct {

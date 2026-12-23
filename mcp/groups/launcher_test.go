@@ -2,9 +2,11 @@ package groups
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/mcp"
@@ -46,6 +48,30 @@ func (f *fakeLauncher) ClearHistory(context.Context) error {
 	return f.err
 }
 
+// fakeApps launches nothing: a row of an app starts through the shell.
+type fakeApps struct{ AppsService }
+
+type fakePower struct {
+	PowerService
+	actions []string
+}
+
+func (f *fakePower) PowerAction(_ context.Context, action string) error {
+	f.actions = append(f.actions, action)
+	return nil
+}
+
+// callLauncher calls a tool of the launcher beside the groups whose rules
+// its rows follow.
+func callLauncher(t *testing.T, svc launcherbus.Launcher, power PowerService, settings mcp.Settings, conf mcp.Confirmer, name, args string) (mcp.Result, error) {
+	t.Helper()
+	reg := mcp.NewRegistry([]mcp.Group{
+		NewLauncherGroup(svc), NewAppsGroup(fakeApps{}), NewPowerGroup(power),
+	}, settings, conf, nil)
+	res, _, err := reg.Call(mcp.WithPolicy(t.Context(), mcp.Policy{Settings: settings}), name, json.RawMessage(args))
+	return res, err
+}
+
 func launcherFixture() *fakeLauncher {
 	history := make([]string, 250)
 	for i := range history {
@@ -76,7 +102,7 @@ func TestLauncherSearchRunHistoryAndClear(t *testing.T) {
 	if len(rows) != 3 || fl.searchQuery != "fire" || fl.searchLimit != launcherbus.All {
 		t.Fatalf("rows=%+v query=%q limit=%d", rows, fl.searchQuery, fl.searchLimit)
 	}
-	res, err = callTool(t, g, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"apps/app:firefox"}`)
+	res, err = callLauncher(t, fl, &fakePower{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"apps/app:firefox"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,14 +141,14 @@ func TestLauncherRefusesBadRowsAndServiceErrors(t *testing.T) {
 		t.Fatal("bad cursor accepted")
 	}
 	sentinel := errors.New("launcher unavailable")
-	g = NewLauncherGroup(&fakeLauncher{err: sentinel})
+	failing := &fakeLauncher{err: sentinel}
 	for _, tc := range []struct{ tool, args string }{
 		{"launcher.search", `{"query":"x"}`},
 		{"launcher.run", `{"row":"apps/app:firefox"}`},
 		{"launcher.history", `{}`},
 		{"launcher.clear_history", `{}`},
 	} {
-		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, tc.tool, tc.args); !errors.Is(err, sentinel) {
+		if _, err := callLauncher(t, failing, &fakePower{}, mcp.DefaultSettings(), nil, tc.tool, tc.args); !errors.Is(err, sentinel) {
 			t.Errorf("%s error = %v, want %v", tc.tool, err, sentinel)
 		}
 	}
@@ -153,7 +179,95 @@ func TestLauncherKeepsToTheSourcesNoOtherGroupServes(t *testing.T) {
 			t.Errorf("run %s = %v, asked the shell for %q", row, err, fl.runRow)
 		}
 	}
-	if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"lys-launcher://run/apps/app:foot"}`); err != nil || fl.runRow != "apps/app:foot" {
+	if _, err := callLauncher(t, fl, &fakePower{}, mcp.DefaultSettings(), nil, "launcher.run", `{"row":"lys-launcher://run/apps/app:foot"}`); err != nil || fl.runRow != "apps/app:foot" {
 		t.Errorf("a link ran %q: %v", fl.runRow, err)
+	}
+}
+
+func TestARowRunsUnderTheRulesOfTheToolThatDoesTheSame(t *testing.T) {
+	denied := func(change func(*mcp.Settings)) mcp.Settings {
+		settings := mcp.DefaultSettings()
+		change(&settings)
+		return settings
+	}
+	noPower := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"power"} })
+	noReboot := denied(func(s *mcp.Settings) { s.Deny.Tools = []string{"power.reboot"} })
+	noApps := denied(func(s *mcp.Settings) { s.Deny.Groups = []string{"apps"} })
+	noSlack := denied(func(s *mcp.Settings) { s.Apps.Deny = []string{"slack"} })
+	askApps := denied(func(s *mcp.Settings) { s.Confirm = &[]string{"apps.launch"} })
+	defaults := mcp.DefaultSettings()
+	for name, tc := range map[string]struct {
+		row      string
+		settings mcp.Settings
+		refuse   bool
+		asked    int
+		shell    bool
+		action   string
+	}{
+		"shutdown asks":                   {row: "system/system:shutdown", settings: defaults, asked: 1, action: "shutdown"},
+		"reboot asks":                     {row: "system/system:reboot", settings: defaults, asked: 1, action: "reboot"},
+		"logout asks":                     {row: "system/system:logout", settings: defaults, asked: 1, action: "logout"},
+		"a link to shutdown asks":         {row: "lys-launcher://run/system/system:shutdown", settings: defaults, asked: 1, action: "shutdown"},
+		"suspend asks":                    {row: "system/system:suspend", settings: defaults, asked: 1, shell: true},
+		"lock runs":                       {row: "system/system:lock", settings: defaults, shell: true},
+		"switch user runs":                {row: "system/system:switch-user", settings: defaults, shell: true},
+		"a refused shutdown":              {row: "system/system:shutdown", settings: defaults, refuse: true, asked: 1},
+		"a refused suspend":               {row: "system/system:suspend", settings: defaults, refuse: true, asked: 1},
+		"shutdown without power":          {row: "system/system:shutdown", settings: noPower},
+		"suspend without power":           {row: "system/system:suspend", settings: noPower},
+		"lock without power":              {row: "system/system:lock", settings: noPower},
+		"switch user without power":       {row: "system/system:switch-user", settings: noPower},
+		"reboot without its tool":         {row: "system/system:reboot", settings: noReboot},
+		"an unknown system row":           {row: "system/system:halt", settings: defaults},
+		"an app runs":                     {row: "apps/app:Slack.desktop", settings: defaults, shell: true},
+		"a denied app":                    {row: "apps/app:Slack.desktop", settings: noSlack},
+		"another app beside a denied one": {row: "apps/app:foot.desktop", settings: noSlack, shell: true},
+		"an app without apps":             {row: "apps/app:foot.desktop", settings: noApps},
+		"an app that is asked for":        {row: "apps/app:foot.desktop", settings: askApps, asked: 1, shell: true},
+		"an app that is refused":          {row: "apps/app:foot.desktop", settings: askApps, refuse: true, asked: 1},
+		"a web link runs":                 {row: "apps/link:wiki.desktop", settings: noApps, shell: true},
+		"a script runs":                   {row: "scripts/script:x", settings: noPower, shell: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fl, power, conf := &fakeLauncher{}, &fakePower{}, &recordingConfirmer{allow: !tc.refuse}
+			_, err := callLauncher(t, fl, power, tc.settings, conf, "launcher.run", `{"row":"`+tc.row+`"}`)
+			if ran := tc.shell || tc.action != ""; (err == nil) != ran {
+				t.Errorf("err = %v, want it to run: %v", err, ran)
+			}
+			if conf.calls != tc.asked {
+				t.Errorf("asked %d times, want %d", conf.calls, tc.asked)
+			}
+			if (fl.runRow != "") != tc.shell {
+				t.Errorf("the shell ran %q, want it to run the row: %v", fl.runRow, tc.shell)
+			}
+			if got := strings.Join(power.actions, " "); got != tc.action {
+				t.Errorf("power actions = %q, want %q", got, tc.action)
+			}
+		})
+	}
+}
+
+func TestASearchHidesTheRowsThatMayNotRun(t *testing.T) {
+	settings := mcp.DefaultSettings()
+	settings.Deny.Tools = []string{"power.shutdown"}
+	settings.Apps.Deny = []string{"Firefox"}
+	fl := &fakeLauncher{rows: []launcherbus.Row{
+		{ID: "apps/app:firefox.desktop"},
+		{ID: "apps/app:foot.desktop"},
+		{ID: "apps/link:wiki.desktop"},
+		{ID: "system/system:shutdown"},
+		{ID: "system/system:reboot"},
+		{ID: "system/system:halt"},
+	}}
+	res, err := callLauncher(t, fl, &fakePower{}, settings, nil, "launcher.search", `{"query":"f"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, row := range res.Data.([]launcherbus.Row) {
+		got = append(got, row.ID)
+	}
+	if want := []string{"apps/app:foot.desktop", "apps/link:wiki.desktop", "system/system:reboot"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
