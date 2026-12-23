@@ -81,6 +81,8 @@ func (s Screen) document(d op.Document) answer {
 			s.record(&out, b)
 		case op.Line:
 			s.line(&out, b)
+		case op.Prose:
+			prose(&out, b)
 		case op.Raw:
 			out.Write(b)
 			if s.Terminal && !bytes.HasSuffix(b, []byte{'\n'}) {
@@ -90,6 +92,13 @@ func (s Screen) document(d op.Document) answer {
 	}
 	a.text = out.Bytes()
 	return a
+}
+
+func prose(out *bytes.Buffer, text op.Prose) {
+	for line := range strings.Lines(string(text)) {
+		out.WriteString(clean(strings.TrimRight(line, "\r\n")))
+		out.WriteByte('\n')
+	}
 }
 
 func (s Screen) line(out *bytes.Buffer, l op.Line) {

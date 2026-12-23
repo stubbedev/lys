@@ -229,6 +229,29 @@ func TestCompletions(t *testing.T) {
 	}
 }
 
+func TestProseKeepsItsLinesAndNothingThatActsOnATerminal(t *testing.T) {
+	letter := op.Noun{Name: "letter", Summary: "A letter", Declare: func() []op.Operation {
+		return []op.Operation{op.New(clitest.Service(0), op.Spec[int, op.None, string]{
+			Verb: "read", Summary: "Read it", Effect: op.Read,
+			Run: func(context.Context, int, op.None) (string, error) {
+				return "Dear\tyou,\r\n\r\n\x1b]0;owned\aBye", nil
+			},
+			View: func(text string) op.Document { return op.Document{op.Line{op.Text("To you")}, op.Prose(text)} },
+		})}
+	}}
+	for _, tc := range []struct {
+		console clitest.Console
+		want    string
+	}{
+		{clitest.Terminal, "To you\n\nDear you,\n\n]0;ownedBye\n"},
+		{clitest.Console{}, "To you\nDear you,\n\n]0;ownedBye\n"},
+	} {
+		if got := tc.console.Run(letter, "letter", "read"); got.Out != tc.want || got.Err != "" {
+			t.Errorf("got %+v, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestATerminalGetsItsPromptOnALineOfItsOwn(t *testing.T) {
 	for _, tc := range []struct {
 		console clitest.Console

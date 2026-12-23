@@ -95,7 +95,7 @@ func Time(t time.Time) Value { return Value{Text: t.Format("2006-01-02 15:04")} 
 // Document describes a result: blocks, one under the other.
 type Document []Block
 
-// Block is a Table, a Record, a Line or a Raw.
+// Block is a Table, a Record, a Line, a Prose or a Raw.
 type Block interface{ block() }
 
 // Table is a list of things alike.
@@ -126,6 +126,9 @@ type Record struct {
 // left out.
 type Line []Value
 
+// Prose is text of several lines that somebody wrote, such as a mail.
+type Prose string
+
 // Raw is content to pass on exactly as it is, such as the clipboard's; a
 // terminal gets the end of its last line too.
 type Raw []byte
@@ -133,6 +136,7 @@ type Raw []byte
 func (Table) block()  {}
 func (Record) block() {}
 func (Line) block()   {}
+func (Prose) block()  {}
 func (Raw) block()    {}
 
 // Field is one labelled value of a T: a column of a table, or a line of a
