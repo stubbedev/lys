@@ -6,16 +6,17 @@ package wallclock
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/inotify"
 )
 
 // LocaltimePath is the file the machine's time zone is set in.
@@ -32,7 +33,7 @@ type SystemClock struct {
 	fd     int
 	zone   atomic.Pointer[time.Location]
 	path   string
-	watch  *os.File
+	watch  *inotify.Watch
 	wg     sync.WaitGroup
 	fn     func()
 }
@@ -113,24 +114,22 @@ func (c *SystemClock) readTimer() {
 
 func (c *SystemClock) watchZone() error {
 	dir := filepath.Dir(c.path)
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	watch, err := inotify.New()
 	if err != nil {
-		return fmt.Errorf("inotify for %s: %w", c.path, err)
+		return fmt.Errorf("follow %s: %w", c.path, err)
 	}
-	mask := uint32(unix.IN_CREATE | unix.IN_MOVED_TO | unix.IN_CLOSE_WRITE)
-	if _, err := unix.InotifyAddWatch(fd, dir, mask); err != nil {
-		return errors.Join(fmt.Errorf("watch %s: %w", dir, err), unix.Close(fd))
+	if _, err := watch.Add(dir, unix.IN_CREATE|unix.IN_MOVED_TO|unix.IN_CLOSE_WRITE); err != nil {
+		return errors.Join(err, watch.Close())
 	}
-	c.watch = os.NewFile(uintptr(fd), "inotify")
+	c.watch = watch
 	c.wg.Go(c.readZone)
 	return nil
 }
 
 func (c *SystemClock) readZone() {
-	buf := make([]byte, 4096)
 	name := filepath.Base(c.path)
 	for {
-		n, err := c.watch.Read(buf)
+		events, err := c.watch.Read()
 		if errors.Is(err, os.ErrClosed) {
 			return
 		}
@@ -138,7 +137,7 @@ func (c *SystemClock) readZone() {
 			log.Printf("wallclock: watch the time zone in %s: %v", c.path, err)
 			return
 		}
-		if !namesFile(buf[:n], name) {
+		if !names(events, name) {
 			continue
 		}
 		if err := c.reloadZone(); err != nil {
@@ -162,17 +161,11 @@ func (c *SystemClock) reloadZone() error {
 	return nil
 }
 
-func namesFile(buf []byte, file string) bool {
-	for len(buf) >= unix.SizeofInotifyEvent {
-		event := (*unix.InotifyEvent)(unsafe.Pointer(&buf[0])) //nolint:gosec // the kernel writes whole, aligned events
-		end := unix.SizeofInotifyEvent + int(event.Len)
-		if end > len(buf) {
-			return false
-		}
-		if strings.TrimRight(string(buf[unix.SizeofInotifyEvent:end]), "\x00") == file {
+func names(events iter.Seq[inotify.Event], file string) bool {
+	for e := range events {
+		if string(e.Name) == file {
 			return true
 		}
-		buf = buf[end:]
 	}
 	return false
 }

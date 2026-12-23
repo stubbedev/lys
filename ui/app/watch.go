@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
@@ -136,7 +137,7 @@ func (a *Application) watch(paths []string, depth watchDepth, fn func()) (stop f
 	if err != nil {
 		return nil, fmt.Errorf("app: inotify: %w", err)
 	}
-	w := &fileWatch{fd: fd, depth: depth, dirs: map[int]string{}, buf: make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))}
+	w := &fileWatch{fd: fd, depth: depth, dirs: map[inotify.Descriptor]string{}, buf: make([]byte, inotify.BufferSize)}
 	for _, p := range paths {
 		w.add(p)
 	}
@@ -166,7 +167,7 @@ const fileChanges uint32 = unix.IN_CREATE | unix.IN_MODIFY | unix.IN_DELETE | un
 type fileWatch struct {
 	fd    int
 	depth watchDepth
-	dirs  map[int]string
+	dirs  map[inotify.Descriptor]string
 	// buf is the inotify read buffer, allocated once per watch.
 	buf []byte
 }
@@ -190,7 +191,7 @@ func (w *fileWatch) add(path string) {
 
 func (w *fileWatch) watch(path string) {
 	if wd, err := unix.InotifyAddWatch(w.fd, path, fileChanges); err == nil {
-		w.dirs[wd] = path
+		w.dirs[inotify.Descriptor(intconv.Must[int32](wd))] = path
 	}
 }
 
@@ -203,41 +204,22 @@ func (w *fileWatch) drain() bool {
 		if n <= 0 || err != nil {
 			return changed
 		}
-		for off := 0; off+unix.SizeofInotifyEvent <= n; {
-			wd := int(intconv.Int32Bits(lenU32(w.buf[off:])))
-			mask := lenU32(w.buf[off+4:])
-			nameLen := int(lenU32(w.buf[off+12:]))
-			name := w.buf[off+unix.SizeofInotifyEvent : min(n, off+unix.SizeofInotifyEvent+nameLen)]
-			off += unix.SizeofInotifyEvent + nameLen
-			if mask&unix.IN_IGNORED != 0 {
-				delete(w.dirs, wd)
+		for e := range inotify.Parse(w.buf[:n]) {
+			if e.Mask&unix.IN_IGNORED != 0 {
+				delete(w.dirs, e.Watch)
 				continue
 			}
-			if mask&fileChanges == 0 {
+			if e.Mask&fileChanges == 0 {
 				continue
 			}
 			changed = true
-			if w.depth == watchTree && mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
-				if dir, ok := w.dirs[wd]; ok {
-					w.add(filepath.Join(dir, cString(name)))
+			if w.depth == watchTree && e.Mask&unix.IN_ISDIR != 0 && e.Mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
+				if dir, ok := w.dirs[e.Watch]; ok {
+					w.add(filepath.Join(dir, string(e.Name)))
 				}
 			}
 		}
 	}
-}
-
-func lenU32(b []byte) uint32 {
-	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
-}
-
-// cString is the name up to its NUL padding.
-func cString(b []byte) string {
-	for i, c := range b {
-		if c == 0 {
-			return string(b[:i])
-		}
-	}
-	return string(b)
 }
 
 // loopEnded is closed once the application loop ended.

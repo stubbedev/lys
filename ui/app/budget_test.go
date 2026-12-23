@@ -15,6 +15,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/inotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/anim"
@@ -110,7 +111,7 @@ func TestAllocBudgetFileWatchDrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = unix.Close(fd) })
-	w := &fileWatch{fd: fd, dirs: map[int]string{}, buf: make([]byte, 64*(unix.SizeofInotifyEvent+unix.NAME_MAX+1))}
+	w := &fileWatch{fd: fd, dirs: map[inotify.Descriptor]string{}, buf: make([]byte, inotify.BufferSize)}
 	w.add(path)
 	out, err := unix.Open(path, unix.O_WRONLY|unix.O_CLOEXEC, 0)
 	if err != nil {

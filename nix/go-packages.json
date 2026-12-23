@@ -5301,6 +5301,29 @@
       "testing"
     ]
   },
+  "lib/inotify": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "iter",
+      "os"
+    ],
+    "testImports": [
+      "lib/testbuild",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "io/fs",
+      "path/filepath",
+      "testing"
+    ]
+  },
   "lib/intconv": {
     "external": [
       "errors",
@@ -9050,18 +9073,20 @@
     ]
   },
   "lib/wallclock": {
+    "imports": [
+      "lib/inotify"
+    ],
     "external": [
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
+      "iter",
       "log",
       "os",
       "path/filepath",
-      "strings",
       "sync",
       "sync/atomic",
-      "time",
-      "unsafe"
+      "time"
     ],
     "testImports": [
       "lib/testhome",
@@ -17977,6 +18002,7 @@
       "lib/fourcc",
       "lib/gpu",
       "lib/icons",
+      "lib/inotify",
       "lib/intconv",
       "lib/logutil",
       "lib/portalrequest",
