@@ -1,12 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // lys-shell links no login screen: locking runs in `lys-login lock`, and
@@ -17,19 +17,7 @@ import (
 var realHome, realCacheHome = os.Getenv("HOME"), os.Getenv("XDG_CACHE_HOME")
 
 func TestShellLinksNoLoginScreen(t *testing.T) {
-	gobin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatalf("the go tool is needed to list the import graph: %v", err)
-	}
-	list := exec.Command(gobin, "list", "-deps", ".")
-	list.Env = append(os.Environ(), "HOME="+realHome, "XDG_CACHE_HOME="+realCacheHome)
-	var stderr bytes.Buffer
-	list.Stderr = &stderr
-	out, err := list.Output()
-	if err != nil {
-		t.Fatalf("go list -deps: %v: %s", err, stderr.Bytes())
-	}
-	deps := strings.Fields(string(out))
+	deps := testbuild.Dependencies(t, ".", "HOME="+realHome, "XDG_CACHE_HOME="+realCacheHome)
 	forbidden := []string{"github.com/stubbedev/lys/login/", "github.com/stubbedev/lys/secrets/internal/", "github.com/stubbedev/lys/secrets/secretstest"}
 	for _, dep := range deps {
 		if slices.ContainsFunc(forbidden, func(prefix string) bool { return strings.HasPrefix(dep, prefix) }) {

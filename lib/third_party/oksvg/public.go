@@ -19,7 +19,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/rasterx"
 	"golang.org/x/image/colornames"
-	"golang.org/x/net/html/charset"
 )
 
 // ReadIconStream reads the Icon from the given io.Reader.
@@ -36,7 +35,6 @@ func ReadIconStream(stream io.Reader, errMode ...ErrorMode) (*SvgIcon, error) {
 	}
 	classInfo := ""
 	decoder := xml.NewDecoder(stream)
-	decoder.CharsetReader = charset.NewReaderLabel
 	// skip is the depth inside a subtree that renders nothing: metadata
 	// and elements of a foreign namespace (an editor's sodipodi:*,
 	// inkscape:*, rdf:* notes), which SVG renderers ignore.

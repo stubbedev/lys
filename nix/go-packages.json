@@ -1424,12 +1424,12 @@
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
       "lib/icc/icctest",
-      "lib/logtest"
+      "lib/logtest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "encoding/hex",
       "github.com/gen2brain/h265/heic",
-      "os/exec",
       "path/filepath",
       "testing"
     ]
@@ -7058,6 +7058,7 @@
     ],
     "testExternal": [
       "errors",
+      "slices",
       "sync/atomic"
     ]
   },
@@ -8029,7 +8030,6 @@
       "fmt",
       "golang.org/x/image/colornames",
       "golang.org/x/image/math/fixed",
-      "golang.org/x/net/html/charset",
       "image/color",
       "io",
       "io/ioutil",
@@ -13385,6 +13385,7 @@
       "lib/pulse/native",
       "lib/pulse/pulsetest",
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus/prop",
       "lib/waittest",

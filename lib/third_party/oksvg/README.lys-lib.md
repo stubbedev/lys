@@ -57,6 +57,14 @@ around the cycle between the map and `useF`; here `drawFunc` is a switch and
 `useF` a function. `DefaultStyle` is a function returning the style, where
 upstream's variable was built at import.
 
+### Documents are UTF-8
+
+`public.go`, `ReadIconStream`: upstream reads legacy charsets through
+golang.org/x/net/html/charset, which links every table of
+golang.org/x/text/encoding, 656 KB of lys-splash. `render` reads a document
+before it reaches this package and refuses any declared charset but UTF-8, so
+the copy leaves the decoder without a `CharsetReader`.
+
 ## Upstream status
 
 Each patch is offered upstream; once one is merged, the copy is
