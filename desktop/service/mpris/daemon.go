@@ -9,15 +9,16 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// lys-shell's own interface over the media service, which `lys-shell media`
-// drives.
-const (
-	DaemonName = "dev.stubbe.lys.Media1"
-	DaemonPath = dbus.ObjectPath("/dev/stubbe/lys/Media")
-)
+// DaemonInterface is lys-shell's own interface over the media service,
+// which `lys-shell media` drives.
+const DaemonInterface = "dev.stubbe.lys.Media1"
+
+// DaemonAddress is where the shell serves DaemonInterface.
+var DaemonAddress = dbusx.Address{Name: shellbus.Name, Path: shellbus.MediaPath, Interface: DaemonInterface}
 
 const daemonTimeout = 25 * time.Second
 
@@ -239,14 +240,13 @@ func loopName(m LoopMode) string {
 	return "Unsupported"
 }
 
-// ServeDaemon exports the interface over the media service.
+// ServeDaemon exports the interface over the media service on conn until
+// the returned func runs.
 func ServeDaemon(conn *dbus.Conn, s *Service) (func(), error) {
 	d := &Daemon{s: s}
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      DaemonName,
-		Path:      DaemonPath,
-		Interface: DaemonName,
-		Methods:   d,
+	return dbusx.Export(conn, DaemonAddress.Path, dbusx.Interface{
+		Name:    DaemonAddress.Interface,
+		Methods: d,
 		Properties: dbusx.Getters{
 			"ActivePlayer": func() any { return d.activeName() },
 			"PlayerCount":  func() any { return intconv.Clamp[uint32](len(s.Players())) },

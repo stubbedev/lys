@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/autobrightness"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -41,11 +42,7 @@ func (f *fakeBacklights) Set(_ context.Context, name string, percent float64) er
 
 func serveBrightness(t *testing.T, src brightness.Source, focused string) {
 	t.Helper()
-	release, err := brightness.NewDaemon(src, func() (string, bool) { return focused, focused != "" }, func() float64 { return 5 }).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, dbustest.SessionConn(t), brightness.NewDaemon(src, func() (string, bool) { return focused, focused != "" }, func() float64 { return 5 }).Export)
 }
 
 func TestBrightnessCommandsAgainstTheDaemon(t *testing.T) {

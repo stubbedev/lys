@@ -197,10 +197,32 @@ The CLI talks to the running shell over these interfaces, which scripts can use 
 
 **D-Bus** (session bus):
 
-| Name | Object | Interface |
-| --- | --- | --- |
-| `dev.stubbe.lys.shell` | `/dev/stubbe/lys/shell` | `org.gtk.Actions` with the actions `quit` and `inspector` |
-| `dev.stubbe.lys.Shell1` | `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `BarHide`, `BarShow`, `BarToggle`, `BarReveal`, `BarFocus`, `DashboardToggle` (each takes a monitor name, `""` for all or focused), `Lock`, `VpnSsoCallback`; properties `Connectors`, `BarHidden`, and `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
+The shell serves its interfaces under the one name `dev.stubbe.lys.Shell1`, which it takes once all of them are up. No owner of that name means the shell is not running; an unknown object means it runs with that feature off.
+
+| Object | Interface |
+| --- | --- |
+| `/dev/stubbe/lys/Audio` | `dev.stubbe.lys.Audio1` |
+| `/dev/stubbe/lys/Brightness` | `dev.stubbe.lys.Brightness1` |
+| `/dev/stubbe/lys/Clipboard` | `dev.stubbe.lys.Clipboard1` |
+| `/dev/stubbe/lys/DialogQueue` | `dev.stubbe.lys.DialogQueue1` |
+| `/dev/stubbe/lys/FileChooser` | `dev.stubbe.lys.FileChooser1` |
+| `/dev/stubbe/lys/IdleInhibit` | `dev.stubbe.lys.IdleInhibit1` |
+| `/dev/stubbe/lys/Media` | `dev.stubbe.lys.Media1` |
+| `/dev/stubbe/lys/MTP` | `dev.stubbe.lys.MTP1` |
+| `/dev/stubbe/lys/Nightlight` | `dev.stubbe.lys.Nightlight1` |
+| `/dev/stubbe/lys/Notifications` | `dev.stubbe.lys.Notifications1` |
+| `/dev/stubbe/lys/PortalDialogs` | `dev.stubbe.lys.PortalDialogs1` |
+| `/dev/stubbe/lys/Print` | `dev.stubbe.lys.Print1` |
+| `/dev/stubbe/lys/Recorder` | `dev.stubbe.lys.Recorder1` |
+| `/dev/stubbe/lys/Screenshot` | `dev.stubbe.lys.Screenshot1` |
+| `/dev/stubbe/lys/SharePicker` | `dev.stubbe.lys.SharePicker1` |
+| `/dev/stubbe/lys/Shell` | `dev.stubbe.lys.Shell1`: `BarHide`, `BarShow`, `BarToggle`, `BarReveal`, `BarFocus`, `DashboardToggle` (each takes a monitor name, `""` for all or focused), `Lock`, `VpnSsoCallback`; properties `Connectors`, `BarHidden`, and `Started`, true once every bar has shown its first frame, the dropdowns they open are built and the tray has read the items already on the bus |
+| `/dev/stubbe/lys/SystemTray` | `dev.stubbe.lys.SystemTray1` |
+| `/dev/stubbe/lys/Wallpaper` | `dev.stubbe.lys.Wallpaper1` |
+
+D-Bus starts the shell for a call to that name. Pass `--auto-start=no` to `busctl` (`G_DBUS_CALL_FLAGS_NO_AUTO_START` in GDBus) to ask a shell that may not be running.
+
+The application id `dev.stubbe.lys.shell` is a name of its own: `/dev/stubbe/lys/shell` serves `org.gtk.Actions` with the actions `quit` and `inspector`.
 
 **Widget socket**: `$XDG_RUNTIME_DIR/lys-shell/widget.sock`, newline-delimited JSON-RPC 2.0. Methods:
 

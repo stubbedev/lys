@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -97,18 +98,14 @@ func TestSetOutputFailsLoudly(t *testing.T) {
 func serveDaemon(t *testing.T, src Source, focused func() (string, bool)) dbus.BusObject {
 	t.Helper()
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(src, focused, func() float64 { return 5 }).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-	return bus.Conn(t).Object(ServiceName, ServicePath)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(src, focused, func() float64 { return 5 }).Export)
+	return bus.Conn(t).Object(Address.Name, Address.Path)
 }
 
 func apply(obj dbus.BusObject, output string, relative bool, percent int32) (string, float64, error) {
 	var name string
 	var level float64
-	err := obj.Call(ServiceName+".Apply", 0, output, relative, percent).Store(&name, &level)
+	err := obj.Call(Interface+".Apply", 0, output, relative, percent).Store(&name, &level)
 	return name, level, err
 }
 
@@ -140,14 +137,14 @@ func TestDaemonRefusesWithoutFocusOrWithABadLevel(t *testing.T) {
 func TestDaemonReportsTheLevelOfEachOutputADeviceDrives(t *testing.T) {
 	obj := serveDaemon(t, laptopWithMonitor(), func() (string, bool) { return "", false })
 	var levels map[string]float64
-	if err := obj.Call(ServiceName+".Levels", 0, []string{"eDP-1", "DP-2", "HDMI-A-1"}).Store(&levels); err != nil {
+	if err := obj.Call(Interface+".Levels", 0, []string{"eDP-1", "DP-2", "HDMI-A-1"}).Store(&levels); err != nil {
 		t.Fatal(err)
 	}
 	if len(levels) != 2 || levels["eDP-1"] != 50 || levels["DP-2"] != 40 {
 		t.Errorf("levels %v, want eDP-1 at 50, DP-2 at 40 and HDMI-A-1, which no device drives, left out", levels)
 	}
 	var none map[string]float64
-	if err := obj.Call(ServiceName+".Levels", 0, []string{}).Store(&none); err != nil || len(none) != 0 {
+	if err := obj.Call(Interface+".Levels", 0, []string{}).Store(&none); err != nil || len(none) != 0 {
 		t.Errorf("no outputs gave %v, %v", none, err)
 	}
 }

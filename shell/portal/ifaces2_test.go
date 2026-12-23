@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	login1 "github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -482,24 +483,16 @@ func serveDialogs(t *testing.T, r *rig, yes bool) *fakeDialogs {
 	t.Helper()
 	f := &fakeDialogs{}
 	f.yes.Store(yes)
-	release, err := portaldialogs.NewDaemon(f).Export(r.bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	r.serveShell(t, portaldialogs.NewDaemon(f).Export)
 	return f
 }
 
 func serveWallpaperd(t *testing.T, r *rig) *fakeWallpaperd {
 	t.Helper()
 	f := &fakeWallpaperd{}
-	conn := r.bus.Conn(t)
-	if err := conn.Export(f, wallpaper.ServicePath, wallpaper.Interface); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.RequestName(wallpaper.ServiceName, dbus.NameFlagDoNotQueue); err != nil {
-		t.Fatal(err)
-	}
+	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, wallpaper.Address.Path, dbusx.Interface{Name: wallpaper.Interface, Methods: f})
+	})
 	return f
 }
 

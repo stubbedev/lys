@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
@@ -59,13 +60,9 @@ func (f *fakeShooter) Dismiss(handle string) *dbus.Error {
 
 func serveShooter(t *testing.T, r *rig, f *fakeShooter) {
 	t.Helper()
-	conn := r.bus.Conn(t)
-	if err := conn.Export(f, screenshot.ServicePath, screenshot.ServiceName); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.RequestName(screenshot.ServiceName, dbus.NameFlagDoNotQueue); err != nil {
-		t.Fatal(err)
-	}
+	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, screenshot.Address.Path, dbusx.Interface{Name: screenshot.Interface, Methods: f})
+	})
 }
 
 const (

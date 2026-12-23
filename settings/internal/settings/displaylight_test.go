@@ -12,7 +12,10 @@ import (
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	"github.com/stubbedev/lys/desktop/service/outputs"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/shellbus"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -210,11 +213,7 @@ func (s *levelSource) Set(_ context.Context, name string, percent float64) error
 func TestTheBrightnessClientReadsAndSetsLysShellsLevels(t *testing.T) {
 	bus := dbustest.Start(t)
 	src := &levelSource{devices: []backlight.Device{{Name: "intel_backlight", Type: backlight.TypeRaw, Brightness: 50, Max: 100, Connector: "eDP-1"}}}
-	release, err := brightness.NewDaemon(src, func() (string, bool) { return "", false }, func() float64 { return 5 }).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), brightness.NewDaemon(src, func() (string, bool) { return "", false }, func() float64 { return 5 }).Export)
 	ctl, err := openBrightness(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)
@@ -236,11 +235,7 @@ func TestTheNightLightClientFollowsLysShell(t *testing.T) {
 	bus := dbustest.Start(t)
 	var daemon *nightlight.Daemon
 	daemon = nightlight.NewDaemon(func(on bool) { go daemon.Show(on) }, func(int) {})
-	release, err := daemon.Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), daemon.Export)
 	ctl, err := openNightlight(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)
@@ -259,6 +254,35 @@ func TestTheNightLightClientFollowsLysShell(t *testing.T) {
 	waittest.For(t, ticks, "the switch settings made")
 	if on, err := ctl.read(t.Context()); err != nil || !on {
 		t.Errorf("after switching on the night light reads %v (%v)", on, err)
+	}
+}
+
+func TestTheShellsClientsNeverStartIt(t *testing.T) {
+	service, started := dbustest.Unstartable(t, shellbus.Name)
+	bus := dbustest.Start(t, service)
+	dial := func() (*dbus.Conn, error) { return bus.Conn(t), nil }
+	light, lightErr := openNightlight(dial)
+	levels, levelsErr := openBrightness(dial)
+	dnd, dndErr := openDND(dial)
+	if err := errors.Join(lightErr, levelsErr, dndErr); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = errors.Join(light.close(), levels.close(), dnd.close()) })
+	ctx := t.Context()
+	for name, ask := range map[string]func() error{
+		"read the night light":        func() error { _, err := light.read(ctx); return err },
+		"set the night light":         func() error { return light.set(ctx, true) },
+		"read the brightness":         func() error { _, err := levels.levels(ctx, []string{"eDP-1"}); return err },
+		"set the brightness":          func() error { _, err := levels.set(ctx, "eDP-1", 50); return err },
+		"read whether not to disturb": func() error { _, err := dnd.read(ctx); return err },
+		"set whether not to disturb":  func() error { return dnd.set(ctx, true) },
+	} {
+		if err := ask(); !errors.Is(err, dbusx.ErrNotRunning) {
+			t.Errorf("%s with no shell = %v, want ErrNotRunning", name, err)
+		}
+	}
+	if started() {
+		t.Error("settings started the shell")
 	}
 }
 

@@ -4,20 +4,17 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/service/clipboardipc"
 )
 
 func TestCopyToClipboardGoesThroughTheRunningShell(t *testing.T) {
 	bus := dbustest.Session(t)
 	copied := make(chan string, 1)
-	release, err := clipboardipc.NewDaemon(func(text string) error {
+	shellbustest.Serve(t, bus.Conn(t), clipboardipc.NewDaemon(func(text string) error {
 		copied <- text
 		return nil
-	}).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	}).Export)
 	if err := copyToClipboard("ld-folder-symbolic"); err != nil {
 		t.Fatal(err)
 	}

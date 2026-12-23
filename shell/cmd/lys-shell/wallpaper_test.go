@@ -10,6 +10,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 
@@ -71,11 +73,7 @@ func runScenario(t *testing.T, sc struct {
 		svc := wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}})
 		svc.RegisterMonitor("DP-1")
 		svc.RegisterMonitor("DP-2")
-		release, err := wallpaper.Export(conn, svc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(release)
+		shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return wallpaper.Export(conn, svc) })
 	}
 	var log strings.Builder
 	for _, step := range sc.steps {

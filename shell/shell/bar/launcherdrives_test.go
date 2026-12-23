@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mtp/usb"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	mtpservice "github.com/stubbedev/lys/shell/service/mtp"
@@ -242,11 +243,7 @@ func TestTheLauncherOffersMTPPhonesWithoutUDisks2(t *testing.T) {
 	bus := dbustest.Start(t)
 	mtpBus := mtpfstest.New()
 	mtpBus.Plug(mtpfstest.Device{USB: usb.Device{Name: "1-3", Manufacturer: "Google", Product: "Pixel 7"}})
-	release, err := mtpservice.NewDaemon(mtpBus.Source()).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, bus.Conn(t), mtpservice.NewDaemon(mtpBus.Source()).Export)
 	var ctx ModuleContext
 	ctx.MTP = mtpservice.NewClient(bus.Conn(t))
 	cfg := config.Defaults()

@@ -56,7 +56,7 @@ func mediaCommand() *cli.Command {
 }
 
 func withMedia(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Media", name: mpris.DaemonName, path: mpris.DaemonPath, iface: mpris.DaemonName}, run)
+	return withDaemon(daemon{label: "Media", address: mpris.DaemonAddress}, run)
 }
 
 func listPlayers(p *daemonProxy) ([]mpris.PlayerRow, error) {

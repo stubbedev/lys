@@ -13,9 +13,9 @@ func TestAStartedReadBeforeTheStartIsAnsweredBeforeTheStartIsAnnounced(t *testin
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
 	state := NewState(nil)
-	serveState := func(conn *dbus.Conn, s dbusx.Service) (func(), error) { return serve(conn, state, s) }
-	wire, held := dbusxtest.ServeHolding(t, bus, conn, service(state, Hooks{}), "Started", serveState)
-	wire.RequireReadAnsweredFirst(t, held, ServiceName,
+	serveState := func(conn *dbus.Conn, iface dbusx.Interface) (func(), error) { return serve(conn, state, iface) }
+	wire, held := dbusxtest.ExportHolding(t, bus, conn, Address.Path, served(state, Hooks{}), "Started", serveState)
+	wire.RequireReadAnsweredFirst(t, held, Interface,
 		func() error { state.SetStarted(); return nil },
 		state.isStarted,
 		false, true)

@@ -203,7 +203,7 @@ func panelOnMonitor(op, method string) func(*cli.Matches) error {
 		if err != nil {
 			return err
 		}
-		p := &daemonProxy{label: "Shell", iface: shellipc.ServiceName, conn: conn, obj: conn.Object(shellipc.ServiceName, shellipc.ServicePath)}
+		p := shellDaemon.over(conn)
 		defer p.Close()
 		monitor, _ := cli.Value[string](m, "monitor")
 		return p.call(op, method, nil, monitor)
@@ -216,7 +216,7 @@ func barVisibility(op, method, all, one string) func(*cli.Matches) error {
 		if err != nil {
 			return err
 		}
-		p := &daemonProxy{label: "Shell", iface: shellipc.ServiceName, conn: conn, obj: conn.Object(shellipc.ServiceName, shellipc.ServicePath)}
+		p := shellDaemon.over(conn)
 		defer p.Close()
 		monitor, _ := cli.Value[string](m, "monitor")
 		if err := p.call(op, method, nil, monitor); err != nil {

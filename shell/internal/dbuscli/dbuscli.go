@@ -1,11 +1,11 @@
 // Package dbuscli turns D-Bus call failures into the CLI's
 // user-facing messages.
 //
-// A method's error reply whose name contains ServiceUnknown means the
-// shell is down, anything else reads "Failed to <op>: <message>". For
-// a property read, ServiceUnknown and NameHasNoOwner mean down, NoReply
-// and Timeout a timeout, and other org.freedesktop.DBus errors print
-// their name before the message.
+// ServiceUnknown and NameHasNoOwner mean the shell is down, UnknownObject
+// and UnknownInterface that it runs without the service, anything else
+// reads "Failed to <op>: <message>". A property read's NoReply and Timeout
+// are a timeout, and its other org.freedesktop.DBus errors print their
+// name before the message.
 package dbuscli
 
 import (
@@ -13,6 +13,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -27,8 +28,8 @@ func FormatError(service, op string, err error) error {
 	if !ok {
 		return unreplied(op, err)
 	}
-	if strings.Contains(de.Name, "ServiceUnknown") {
-		return notRunning(service)
+	if why, ok := absent(service, de); ok {
+		return why
 	}
 	return failed(op, replyText(de))
 }
@@ -40,10 +41,11 @@ func FormatPropertyError(service, op string, err error) error {
 	if !ok {
 		return unreplied(op, err)
 	}
+	if why, ok := absent(service, de); ok {
+		return why
+	}
 	switch de.Name {
-	case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner":
-		return notRunning(service)
-	case "org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout":
+	case dbusx.NameNoReply, "org.freedesktop.DBus.Error.Timeout":
 		return timedOut(op)
 	}
 	if strings.HasPrefix(de.Name, "org.freedesktop.DBus.Error.") {
@@ -52,8 +54,15 @@ func FormatPropertyError(service, op string, err error) error {
 	return failed(op, replyText(de))
 }
 
-func notRunning(service string) Message {
-	return Message(service + " service not running. Start lys-shell shell first.")
+// absent describes a reply saying that nothing serves service.
+func absent(service string, de dbus.Error) (Message, bool) {
+	switch de.Name {
+	case dbusx.NameServiceUnknown, dbusx.NameHasNoOwner:
+		return Message(service + " service not running. Start lys-shell shell first."), true
+	case dbusx.NameUnknownObject, dbusx.NameUnknownInterface:
+		return Message(service + " service not available: the running lys-shell does not serve it."), true
+	}
+	return "", false
 }
 
 func timedOut(op string) Message { return Message(op + " timed out - service not responding") }

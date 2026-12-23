@@ -17,8 +17,11 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/shellbus"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
@@ -348,11 +351,7 @@ func TestDaemonOverTheBus(t *testing.T) {
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
 	client := bus.Conn(t)
-	release, err := (&Daemon{picker: fakePicker{reply: "/screen:DP-1"}}).Export(server)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, server, (&Daemon{picker: fakePicker{reply: "/screen:DP-1"}}).Export)
 	got, err := NewClient(client).Pick(context.Background(), portaldialogs.Caller{Handle: "/r/1"}, Request{WindowList: "1[HC>]a[HT>]b[HE>]", Sources: SourceWindows, AllowToken: true})
 	if err != nil || got != "/screen:DP-1|/r/1|1[HC>]a[HT>]b[HE>]|tf|2" {
 		t.Fatalf("Pick = %q %v", got, err)
@@ -370,14 +369,11 @@ func TestDaemonOverTheBus(t *testing.T) {
 		t.Fatalf("PickWindow with no windows = %q", got)
 	}
 	busy := bus.Conn(t)
-	if err := busy.Export(&Daemon{picker: fakePicker{pickErr: regionoverlay.ErrBusy}}, ServicePath, iface); err != nil {
+	if err := busy.Export(&Daemon{picker: fakePicker{pickErr: regionoverlay.ErrBusy}}, Address.Path, Interface); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := (&Client{obj: client.Object(busy.Names()[0], ServicePath)}).PickWindow(context.Background(), portaldialogs.Caller{Handle: "/r/5"}, windows); err == nil || !strings.Contains(err.Error(), regionoverlay.ErrBusy.Error()) {
+	if got, err := (&Client{remote: dbusx.NewRemote(client, dbusx.Address{Name: busy.Names()[0], Path: Address.Path, Interface: Interface})}).PickWindow(context.Background(), portaldialogs.Caller{Handle: "/r/5"}, windows); err == nil || !strings.Contains(err.Error(), regionoverlay.ErrBusy.Error()) {
 		t.Fatalf("PickWindow on a busy overlay = %q %v, want a D-Bus error naming ErrBusy", got, err)
-	}
-	if _, err := (&Daemon{picker: fakePicker{}}).Export(client); err == nil {
-		t.Fatal("a second daemon claimed the owned name")
 	}
 }
 
@@ -386,12 +382,8 @@ func TestPreviewShowsEverySourceAndRepliesNoSelection(t *testing.T) {
 	server := bus.Conn(t)
 	client := bus.Conn(t)
 	picked := make(chan pick, 1)
-	release, err := (&Daemon{picker: fakePicker{reply: "/screen:DP-1", picked: picked}}).Export(server)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	reply := client.Object(ServiceName, ServicePath).Call(iface+".Preview", 0)
+	shellbustest.Serve(t, server, (&Daemon{picker: fakePicker{reply: "/screen:DP-1", picked: picked}}).Export)
+	reply := client.Object(Address.Name, Address.Path).Call(Interface+".Preview", 0)
 	if reply.Err != nil || len(reply.Body) != 0 {
 		t.Fatalf("Preview replied %v %v, want nothing", reply.Body, reply.Err)
 	}
@@ -403,7 +395,9 @@ func TestPreviewShowsEverySourceAndRepliesNoSelection(t *testing.T) {
 		t.Errorf("Client.Preview = %v", err)
 	}
 	<-picked
-	release()
+	if _, err := server.ReleaseName(shellbus.Name); err != nil {
+		t.Fatal(err)
+	}
 	if err := NewClient(client).Preview(context.Background()); err == nil {
 		t.Error("Preview with no shell on the bus succeeded")
 	}

@@ -3,25 +3,26 @@ package screenshot
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.Screenshot1"
-	ServicePath = "/dev/stubbe/lys/Screenshot"
-	iface       = "dev.stubbe.lys.Screenshot1"
-	// busyError is the error reply carrying ErrBusy, distinct from a
-	// failed capture.
-	busyError = iface + ".Error.Busy"
-)
+// Interface is the screenshot service's interface.
+const Interface = "dev.stubbe.lys.Screenshot1"
+
+// Address is where the shell serves Interface. A call to it starts a
+// stopped shell.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.ScreenshotPath, Interface: Interface, Activatable: true}
+
+// busyError is the error reply carrying ErrBusy, distinct from a failed
+// capture.
+const busyError = Interface + ".Error.Busy"
 
 // errorReply is err on the wire.
 func errorReply(err error) *dbus.Error {
@@ -57,15 +58,9 @@ type Daemon struct {
 // NewDaemon wraps the host for export.
 func NewDaemon(h *Host) *Daemon { return &Daemon{host: h} }
 
-// Export serves the object under the well-known name; the returned
-// release drops the name and unexports it. A name already owned is
-// dbusx.ErrNameTaken and leaves nothing exported.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d})
-	if err != nil {
-		return nil, fmt.Errorf("screenshot: serve %s: %w", ServiceName, err)
-	}
-	return release, nil
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: d})
 }
 
 // Capture captures a screenshot and blocks until it is saved or
@@ -159,19 +154,19 @@ func (d *Daemon) Dismiss(handle string) *dbus.Error {
 // Client calls the daemon: the `lys-shell screenshot` CLI, and the portal
 // backend's Screenshot and PickColor.
 type Client struct {
-	obj dbus.BusObject
+	remote dbusx.Remote
 }
 
 // NewClient addresses the daemon over conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, Address)}
 }
 
 // Capture asks the shell for a screenshot; see Daemon.Capture. A refused
 // request is ErrBusy.
 func (c *Client) Capture(ctx context.Context, caller portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error) {
 	var path string
-	err := c.obj.CallWithContext(ctx, iface+".Capture", 0, caller, string(mode), target).Store(&path)
+	err := c.remote.Call(ctx, "Capture", []any{&path}, caller, string(mode), target)
 	return path, replyErr(err)
 }
 
@@ -188,14 +183,14 @@ func cursorOnWire(pointer bool) capture.CursorMode {
 // Daemon.CapturePrivate. A refused request is ErrBusy.
 func (c *Client) CapturePrivate(ctx context.Context, caller portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
 	var path string
-	err := c.obj.CallWithContext(ctx, iface+".CapturePrivate", 0, caller, string(mode), target, cursor == capture.CursorPainted).Store(&path)
+	err := c.remote.Call(ctx, "CapturePrivate", []any{&path}, caller, string(mode), target, cursor == capture.CursorPainted)
 	return path, replyErr(err)
 }
 
 // PickColor asks the shell for an interactive color pick; picked is
 // false for the user's cancel, and a refused request is ErrBusy.
 func (c *Client) PickColor(ctx context.Context, caller portaldialogs.Caller) (color [3]float64, picked bool, err error) {
-	err = c.obj.CallWithContext(ctx, iface+".PickColor", 0, caller).Store(&picked, &color[0], &color[1], &color[2])
+	err = c.remote.Call(ctx, "PickColor", []any{&picked, &color[0], &color[1], &color[2]}, caller)
 	return color, picked, replyErr(err)
 }
 
@@ -204,7 +199,7 @@ func (c *Client) PickColor(ctx context.Context, caller portaldialogs.Caller) (co
 // last used. picked is false for the user's cancel, and a refused
 // request is ErrBusy.
 func (c *Client) PickColorText(ctx context.Context, caller portaldialogs.Caller, format config.ColorFormat, noLoupe, copyText bool) (text string, picked bool, err error) {
-	err = c.obj.CallWithContext(ctx, iface+".PickColorText", 0, caller, string(format), noLoupe, copyText).Store(&picked, &text)
+	err = c.remote.Call(ctx, "PickColorText", []any{&picked, &text}, caller, string(format), noLoupe, copyText)
 	return text, picked, replyErr(err)
 }
 
@@ -212,12 +207,12 @@ func (c *Client) PickColorText(ctx context.Context, caller portaldialogs.Caller,
 // refused request is ErrBusy.
 func (c *Client) Read(ctx context.Context, caller portaldialogs.Caller, kind config.ScreenReading) (string, error) {
 	var text string
-	err := c.obj.CallWithContext(ctx, iface+".Read", 0, caller, string(kind)).Store(&text)
+	err := c.remote.Call(ctx, "Read", []any{&text}, caller, string(kind))
 	return text, replyErr(err)
 }
 
 // Dismiss cancels the selection or pick showing for the request at
 // handle.
 func (c *Client) Dismiss(ctx context.Context, handle string) error {
-	return c.obj.CallWithContext(ctx, iface+".Dismiss", 0, handle).Err
+	return c.remote.Call(ctx, "Dismiss", nil, handle)
 }

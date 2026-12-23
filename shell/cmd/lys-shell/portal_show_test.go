@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
 	"github.com/stubbedev/lys/shell/shell/printdialog"
@@ -122,13 +124,6 @@ func (f fakeShot) PickColor(portaldialogs.Caller) (bool, float64, float64, float
 	return f.picked.Load(), 0.25, 0.5, 1, nil
 }
 
-func export(t *testing.T, export func(*dbus.Conn) (func(), error)) {
-	t.Helper()
-	if _, err := export(dbustest.SessionConn(t)); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func show(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
 	return runCaptured(t, false, append([]string{"portal", "show"}, args...)...)
@@ -143,7 +138,7 @@ func TestPortalShowFileChooser(t *testing.T) {
 	uris := &dbustest.Var[[]string]{}
 	uris.Store([]string{"file:///a", "file:///b"})
 	host := fakeChooser{uris: uris, got: got}
-	export(t, filechooser.NewDaemon(host).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), filechooser.NewDaemon(host).Export)
 	stdout, stderr, code := show(t, "file-chooser", "--multiple", "--directory")
 	if code != 0 || stdout != "file:///a\nfile:///b\n" || stderr != "" {
 		t.Errorf("open: code %d stdout %q stderr %q", code, stdout, stderr)
@@ -166,7 +161,7 @@ func TestPortalShowDialogs(t *testing.T) {
 	got := &dbustest.Var[[]any]{}
 	yes, id := &dbustest.Var[bool]{}, &dbustest.Var[string]{}
 	host := fakeDialogs{yes: yes, id: id, auth: &dbustest.Var[portaldialogs.AuthReply]{}, got: got, dismissed: &dbustest.Var[string]{}}
-	export(t, portaldialogs.NewDaemon(host).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), portaldialogs.NewDaemon(host).Export)
 	for _, c := range []struct {
 		args       []string
 		yes, no    string
@@ -211,7 +206,7 @@ func TestPortalShowDialogs(t *testing.T) {
 func TestPortalShowAuthenticate(t *testing.T) {
 	dbustest.Session(t)
 	host := fakeDialogs{yes: &dbustest.Var[bool]{}, id: &dbustest.Var[string]{}, auth: &dbustest.Var[portaldialogs.AuthReply]{}, got: &dbustest.Var[[]any]{}, dismissed: &dbustest.Var[string]{}}
-	export(t, portaldialogs.NewDaemon(host).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), portaldialogs.NewDaemon(host).Export)
 	for _, c := range []struct {
 		reply portaldialogs.AuthReply
 		want  string
@@ -244,7 +239,8 @@ func TestPortalShowPrintScreenCastAndScreenshot(t *testing.T) {
 	granted := &dbustest.Var[bool]{}
 	granted.Store(true)
 	printer := fakePrinter{granted: granted}
-	export(t, printdialog.NewDaemon(printer).Export)
+	shell := dbustest.SessionConn(t)
+	shellbustest.Serve(t, shell, printdialog.NewDaemon(printer).Export)
 	if stdout, _, code := show(t, "print"); code != 0 || stdout != "prepared (token 7, 1 settings)\n" {
 		t.Errorf("print: code %d stdout %q", code, stdout)
 	}
@@ -253,10 +249,10 @@ func TestPortalShowPrintScreenCastAndScreenshot(t *testing.T) {
 		t.Errorf("print cancel: stdout %q", stdout)
 	}
 
-	if stdout, stderr, code := show(t, "screen-cast-preview"); code != 1 || stdout != "" || stderr != "Error: SharePicker service not running. Start lys-shell shell first.\n" {
-		t.Errorf("screen-cast-preview with no shell: code %d stdout %q stderr %q", code, stdout, stderr)
+	if stdout, stderr, code := show(t, "screen-cast-preview"); code != 1 || stdout != "" || stderr != "Error: SharePicker service not available: the running lys-shell does not serve it.\n" {
+		t.Errorf("screen-cast-preview with a shell that serves no share picker: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	got := servePicker(t, "monitor:DP-1")
+	got := servePicker(t, shell, "monitor:DP-1")
 	if stdout, _, code := show(t, "screen-cast", "--allow-token", "--multiple"); code != 0 || stdout != "monitor:DP-1\n" {
 		t.Errorf("screen-cast: code %d stdout %q", code, stdout)
 	}
@@ -270,15 +266,11 @@ func TestPortalShowPrintScreenCastAndScreenshot(t *testing.T) {
 		t.Errorf("screen-cast-preview called %v, want Preview and no Pick", args)
 	}
 
-	conn := dbustest.SessionConn(t)
 	picked := &dbustest.Var[bool]{}
 	picked.Store(true)
-	if err := conn.Export(fakeShot{"/tmp/shot.png", picked}, screenshot.ServicePath, screenshot.ServiceName); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.RequestName(screenshot.ServiceName, dbus.NameFlagDoNotQueue); err != nil {
-		t.Fatal(err)
-	}
+	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, screenshot.Address.Path, dbusx.Interface{Name: screenshot.Interface, Methods: fakeShot{"/tmp/shot.png", picked}})
+	})
 	if stdout, _, code := show(t, "screenshot", "--mode", "output", "--target", "DP-2"); code != 0 || stdout != "/tmp/shot.png:output:DP-2\n" {
 		t.Errorf("screenshot: code %d stdout %q", code, stdout)
 	}

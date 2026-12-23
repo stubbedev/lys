@@ -1,12 +1,13 @@
 package portal
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/filechooser"
@@ -27,32 +28,40 @@ func openFileAsync(t *testing.T, r *rig) <-chan uint32 {
 	return done
 }
 
-// waitingFor reports whether the backend watches service for an owner.
-func (r *rig) waitingFor(t *testing.T, service string) bool {
+// accentWatches is how many watches of the shell's name the backend always
+// holds: the one that follows the wallpaper's accent.
+const accentWatches = 1
+
+// waiting reports whether the backend watches for the shell to appear.
+func (r *rig) waiting(t *testing.T) bool {
 	t.Helper()
-	return slices.ContainsFunc(dbustest.MatchRules(t, r.backend.conn), func(rule string) bool {
-		return strings.Contains(rule, "NameOwnerChanged") && strings.Contains(rule, "'"+service+"'")
-	})
+	watches := 0
+	for _, rule := range dbustest.MatchRules(t, r.backend.conn) {
+		if strings.Contains(rule, "NameOwnerChanged") && strings.Contains(rule, "'"+shellbus.Name+"'") {
+			watches++
+		}
+	}
+	return watches > accentWatches
 }
 
-// awaitWaiting waits until the backend waits for service to appear.
-func (r *rig) awaitWaiting(t *testing.T, service string) {
+// awaitWaiting waits until the backend waits for the shell to appear.
+func (r *rig) awaitWaiting(t *testing.T) {
 	t.Helper()
-	waittest.Until(t, func() bool { return r.waitingFor(t, service) }, "the backend to wait for "+service)
+	waittest.Until(t, func() bool { return r.waiting(t) }, "the backend to wait for the shell")
 }
 
-// A dialog asked for while no shell owns its service waits for the
+// A dialog asked for while no shell runs waits for the
 // shell, and the shell's answer goes through once it appears.
 func TestADialogWaitsForTheShellToAppear(t *testing.T) {
 	r := newRigWaiting(t, time.Minute)
 	done := openFileAsync(t, r)
-	r.awaitWaiting(t, filechooser.ServiceName)
+	r.awaitWaiting(t)
 	serveChooser(t, r, "file:///late.png")
 	if code := waittest.For(t, done, "the call to reply"); code != ResponseSuccess {
 		t.Errorf("OpenFile = %d once the shell appeared, want success", code)
 	}
-	if r.waitingFor(t, filechooser.ServiceName) {
-		t.Error("the backend still watches the service after it appeared")
+	if r.waiting(t) {
+		t.Error("the backend still watches for the shell after it appeared")
 	}
 }
 
@@ -69,8 +78,8 @@ func TestADialogWithoutAShellFailsAfterTheBound(t *testing.T) {
 	if waited := time.Since(start); waited < bound {
 		t.Errorf("OpenFile replied after %v, before the %v wait for the shell was over", waited, bound)
 	}
-	if r.waitingFor(t, filechooser.ServiceName) {
-		t.Error("the backend still watches the service after giving up")
+	if r.waiting(t) {
+		t.Error("the backend still watches for the shell after giving up")
 	}
 }
 
@@ -79,15 +88,15 @@ func TestADialogWithoutAShellFailsAfterTheBound(t *testing.T) {
 func TestClosingARequestEndsTheWaitForTheShell(t *testing.T) {
 	r := newRigWaiting(t, time.Minute)
 	done := openFileAsync(t, r)
-	r.awaitWaiting(t, filechooser.ServiceName)
+	r.awaitWaiting(t)
 	if err := r.client.Object(BusName, handle).Call(RequestIface+".Close", 0).Err; err != nil {
 		t.Fatal(err)
 	}
 	if code := waittest.For(t, done, "the call to reply"); code != ResponseCancelled {
 		t.Errorf("OpenFile = %d after Close, want cancelled", code)
 	}
-	if r.waitingFor(t, filechooser.ServiceName) {
-		t.Error("the backend still watches the service after the Close")
+	if r.waiting(t) {
+		t.Error("the backend still watches for the shell after the Close")
 	}
 }
 
@@ -98,9 +107,7 @@ func TestAShellDyingMidDialogFailsAtOnce(t *testing.T) {
 	f := &fakeChooser{}
 	f.hold.Store(true)
 	shell := r.bus.Conn(t)
-	if _, err := filechooser.NewDaemon(f).Export(shell); err != nil {
-		t.Fatal(err)
-	}
+	shellbustest.Serve(t, shell, filechooser.NewDaemon(f).Export)
 	done := openFileAsync(t, r)
 	f.waitOpen(t, handle)
 	if err := shell.Close(); err != nil {

@@ -6,14 +6,16 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// lys-shell's own interface over the tray, which `lys-shell systray` drives.
-const (
-	DaemonName = "dev.stubbe.lys.SystemTray1"
-	DaemonPath = dbus.ObjectPath("/dev/stubbe/lys/SystemTray")
-)
+// DaemonInterface is lys-shell's own interface over the tray, which
+// `lys-shell systray` drives.
+const DaemonInterface = "dev.stubbe.lys.SystemTray1"
+
+// DaemonAddress is where the shell serves DaemonInterface.
+var DaemonAddress = dbusx.Address{Name: shellbus.Name, Path: shellbus.SystemTrayPath, Interface: DaemonInterface}
 
 // Activator is the primary activation the daemon forwards to an item.
 type Activator interface {
@@ -74,11 +76,9 @@ func activateError(err error) string {
 // host's watcher role.
 func ServeDaemon(conn *dbus.Conn, store *Store, activator Activator, isWatcher bool) (func(), error) {
 	d := &Daemon{store: store, activator: activator}
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      DaemonName,
-		Path:      DaemonPath,
-		Interface: DaemonName,
-		Methods:   d,
+	return dbusx.Export(conn, DaemonAddress.Path, dbusx.Interface{
+		Name:    DaemonAddress.Interface,
+		Methods: d,
 		Properties: dbusx.Getters{
 			"Count":     func() any { return intconv.Clamp[uint32](len(store.Items())) },
 			"IsWatcher": func() any { return isWatcher },

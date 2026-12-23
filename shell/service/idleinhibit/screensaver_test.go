@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -52,13 +53,9 @@ func TestAScreenSaverOwnedElsewhereLeavesTheDaemonServing(t *testing.T) {
 		t.Fatalf("claim %s: %v %v", ScreenSaverName, reply, err)
 	}
 	state := NewState(minutes(t, 0))
-	release, err := NewDaemon(state).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatalf("a ScreenSaver owned by another program failed the daemon: %v", err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(state).Export)
 	var id uint32
-	if err := bus.Conn(t).Object(ServiceName, ServicePath).Call(ServiceName+".Hold", 0, "org.app", "x").Store(&id); err != nil {
+	if err := bus.Conn(t).Object(Address.Name, Address.Path).Call(Interface+".Hold", 0, "org.app", "x").Store(&id); err != nil {
 		t.Fatal(err)
 	}
 }

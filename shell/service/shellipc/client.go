@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
 // VPNSSOCallback hands a globalprotectcallback: URI to the running
 // shell's waiting sign-in. A refusal reads "<error name>: <message>".
 func VPNSSOCallback(ctx context.Context, conn *dbus.Conn, uri string) error {
-	err := conn.Object(ServiceName, ServicePath).CallWithContext(ctx, ServiceName+".VpnSsoCallback", 0, uri).Err
+	err := dbusx.NewRemote(conn, Address).Call(ctx, "VpnSsoCallback", nil, uri)
 	if e, ok := errors.AsType[dbus.Error](err); ok {
 		return fmt.Errorf("%s: %s", e.Name, e.Error())
 	}
@@ -21,7 +22,7 @@ func VPNSSOCallback(ctx context.Context, conn *dbus.Conn, uri string) error {
 
 // Lock asks the running shell to show its lock screen.
 func Lock(ctx context.Context, conn *dbus.Conn) error {
-	return conn.Object(ServiceName, ServicePath).CallWithContext(ctx, ServiceName+".Lock", 0).Err
+	return dbusx.NewRemote(conn, Address).Call(ctx, "Lock", nil)
 }
 
 // LockCommand is `lys-shell lock` and the lys-lock binary: lock

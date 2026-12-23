@@ -15,15 +15,16 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.PortalDialogs1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/PortalDialogs")
-	iface       = "dev.stubbe.lys.PortalDialogs1"
-)
+// Interface is the dialogs' interface.
+const Interface = "dev.stubbe.lys.PortalDialogs1"
+
+// Address is where the shell serves its dialogs, which a call may start
+// it for.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.PortalDialogsPath, Interface: Interface, Activatable: true}
 
 // authCancelledArgs is AuthenticationCancelled(s handle): the user
 // cancelled the authentication for the request at handle.
@@ -40,8 +41,8 @@ type authIdentityArgs struct {
 
 // The signals an Emitter sends while no Authenticate call waits.
 var (
-	authCancelled = dbusx.NewSignal[authCancelledArgs](iface, "AuthenticationCancelled")
-	authIdentity  = dbusx.NewSignal[authIdentityArgs](iface, "AuthenticationIdentity")
+	authCancelled = dbusx.NewSignal[authCancelledArgs](Interface, "AuthenticationCancelled")
+	authIdentity  = dbusx.NewSignal[authIdentityArgs](Interface, "AuthenticationIdentity")
 )
 
 // AccessRequest is one grant/deny prompt.
@@ -157,11 +158,10 @@ type Daemon struct{ host Host }
 // NewDaemon wraps the host for export.
 func NewDaemon(host Host) *Daemon { return &Daemon{host: host} }
 
-// Export serves the interface under its name; the returned release
-// drops the name.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{
-		Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d,
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name: Address.Interface, Methods: d,
 		Signals: []dbusx.SignalDecl{authCancelled, authIdentity},
 	})
 }
@@ -274,85 +274,81 @@ func (e *Emitter) AuthAction(handle string, a AuthAction) error {
 }
 
 func (AuthCancel) emit(e *Emitter, handle string) error {
-	return authCancelled.Emit(e.conn, ServicePath, authCancelledArgs{Handle: handle})
+	return authCancelled.Emit(e.conn, Address.Path, authCancelledArgs{Handle: handle})
 }
 
 func (s AuthSwitch) emit(e *Emitter, handle string) error {
-	return authIdentity.Emit(e.conn, ServicePath, authIdentityArgs{Handle: handle, UID: s.UID})
+	return authIdentity.Emit(e.conn, Address.Path, authIdentityArgs{Handle: handle, UID: s.UID})
 }
 
 // Client calls the shell's dialogs; a dialog waits on the user, so the
 // calls are bounded only by ctx.
 type Client struct {
-	conn *dbus.Conn
-	obj  dbus.BusObject
+	conn   *dbus.Conn
+	remote dbusx.Remote
 }
 
 // NewClient addresses the host over conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{conn: conn, obj: conn.Object(ServiceName, ServicePath)}
-}
-
-func (c *Client) call(ctx context.Context, method string, args ...any) *dbus.Call {
-	return c.obj.CallWithContext(ctx, iface+"."+method, 0, args...)
+	return &Client{conn: conn, remote: dbusx.NewRemote(conn, Address)}
 }
 
 // Access shows the grant/deny prompt.
 func (c *Client) Access(ctx context.Context, caller Caller, r AccessRequest) (granted bool, picked []Selection, err error) {
-	err = c.call(ctx, "Access", caller, r.Title, r.Subtitle, r.Body, r.GrantLabel, r.DenyLabel, r.Icon, r.Choices).Store(&granted, &picked)
+	err = c.remote.Call(ctx, "Access", []any{&granted, &picked}, caller, r.Title, r.Subtitle, r.Body, r.GrantLabel, r.DenyLabel, r.Icon, r.Choices)
 	return granted, picked, err
 }
 
 // Account asks to share info, which the user may edit first.
 func (c *Client) Account(ctx context.Context, caller Caller, reason string, info AccountInfo) (shared bool, edited AccountInfo, err error) {
-	err = c.call(ctx, "Account", caller, reason, info).Store(&shared, &edited)
+	err = c.remote.Call(ctx, "Account", []any{&shared, &edited}, caller, reason, info)
 	return shared, edited, err
 }
 
 // ConfirmWallpaper previews uri and asks to set it.
 func (c *Client) ConfirmWallpaper(ctx context.Context, caller Caller, uri string) (ok bool, err error) {
-	err = c.call(ctx, "ConfirmWallpaper", caller, uri).Store(&ok)
+	err = c.remote.Call(ctx, "ConfirmWallpaper", []any{&ok}, caller, uri)
 	return ok, err
 }
 
 // ChooseApplication picks a handler's app id; "" is a cancel.
 func (c *Client) ChooseApplication(ctx context.Context, caller Caller, r ChooserRequest) (id string, err error) {
-	err = c.call(ctx, "ChooseApplication", caller, r).Store(&id)
+	err = c.remote.Call(ctx, "ChooseApplication", []any{&id}, caller, r)
 	return id, err
 }
 
 // UpdateChoices replaces the app ids the chooser open for handle
 // offers; false when none is open for it.
 func (c *Client) UpdateChoices(ctx context.Context, handle string, choices []string) (found bool, err error) {
-	err = c.call(ctx, "UpdateChoices", handle, choices).Store(&found)
+	err = c.remote.Call(ctx, "UpdateChoices", []any{&found}, handle, choices)
 	return found, err
 }
 
 // ChooseDevices asks which USB devices an app may open, replying the
 // ids picked.
 func (c *Client) ChooseDevices(ctx context.Context, caller Caller, devices []Device) (allowed bool, picked []string, err error) {
-	err = c.call(ctx, "ChooseDevices", caller, devices).Store(&allowed, &picked)
+	err = c.remote.Call(ctx, "ChooseDevices", []any{&allowed, &picked}, caller, devices)
 	return allowed, picked, err
 }
 
 // ConfirmInstall asks to install a dynamic launcher, replying the name
 // the user chose.
 func (c *Client) ConfirmInstall(ctx context.Context, caller Caller, r LauncherRequest) (ok bool, name string, err error) {
-	err = c.call(ctx, "ConfirmInstall", caller, r).Store(&ok, &name)
+	err = c.remote.Call(ctx, "ConfirmInstall", []any{&ok, &name}, caller, r)
 	return ok, name, err
 }
 
 // Password asks for a password; ok is false when the user cancelled, and
 // picked answers the request's choices.
 func (c *Client) Password(ctx context.Context, caller Caller, r PasswordRequest) (ok bool, password string, picked []Selection, err error) {
-	err = c.call(ctx, "Password", caller, r).Store(&ok, &password, &picked)
+	err = c.remote.Call(ctx, "Password", []any{&ok, &password, &picked}, caller, r)
 	return ok, password, picked, err
 }
 
 // BindShortcuts lets the user give each shortcut of r a trigger; ok is
 // false when they cancelled, else triggers names each shortcut once.
 func (c *Client) BindShortcuts(ctx context.Context, caller Caller, r ShortcutsRequest) (ok bool, triggers []ShortcutTrigger, err error) {
-	if err := c.call(ctx, "BindShortcuts", caller, r).Store(&ok, &triggers); err != nil {
+	if err := c.remote.Call(ctx, "BindShortcuts", []any{&ok, &triggers}, caller, r); err != nil {
 		return false, nil, err
 	}
 	if !ok {
@@ -366,7 +362,7 @@ func (c *Client) BindShortcuts(ctx context.Context, caller Caller, r ShortcutsRe
 
 // Dismiss takes down the dialog showing for the request at handle.
 func (c *Client) Dismiss(ctx context.Context, handle string) error {
-	return c.call(ctx, "Dismiss", handle).Err
+	return c.remote.Call(ctx, "Dismiss", nil, handle)
 }
 
 // Authenticate shows one prompt of an administrator authentication and
@@ -378,7 +374,7 @@ func (c *Client) Authenticate(ctx context.Context, caller Caller, r AuthRequest)
 		uid      uint32
 		response string
 	)
-	if err := c.call(ctx, "Authenticate", caller, r).Store(&ok, &uid, &response); err != nil {
+	if err := c.remote.Call(ctx, "Authenticate", []any{&ok, &uid, &response}, caller, r); err != nil {
 		return nil, err
 	}
 	reply, err := decodeReply(r, ok, uid, response)
@@ -391,14 +387,14 @@ func (c *Client) Authenticate(ctx context.Context, caller Caller, r AuthRequest)
 // ShowAuthentication updates an administrator authentication without a
 // prompt; WatchAuthentication reports what the user does meanwhile.
 func (c *Client) ShowAuthentication(ctx context.Context, caller Caller, r AuthRequest) error {
-	return c.call(ctx, "ShowAuthentication", caller, r).Err
+	return c.remote.Call(ctx, "ShowAuthentication", nil, caller, r)
 }
 
 // AuthWatch delivers what the user does in one authentication dialog
 // while no Authenticate call waits. It hears only the host that owned
-// ServiceName when the watch began: signals from any other peer are not
+// the shell's name when the watch began: signals from any other peer are not
 // the dialog's. It ends when its context ends, on Close, or when it
-// fails: the connection closes, the host loses ServiceName (it quit or
+// fails: the connection closes, the host loses that name (it quit or
 // another took over), which takes the dialog with it, or the host
 // signals something about the request the contract does not define,
 // which means it speaks another one. Every watch must be closed, which
@@ -426,9 +422,9 @@ func (w *AuthWatch) Close() error {
 }
 
 // WatchAuthentication watches the authentication dialog for the
-// request at handle, shown by the current owner of ServiceName, from
-// when it returns until ctx ends or the watch is closed. With no host
-// owning ServiceName there is no dialog to watch, which is an error.
+// request at handle, shown by the shell that runs now, from
+// when it returns until ctx ends or the watch is closed. With no shell
+// running there is no dialog to watch, which is an error.
 func (c *Client) WatchAuthentication(ctx context.Context, handle string) (*AuthWatch, error) {
 	watching, stop := context.WithCancel(ctx)
 	w := &AuthWatch{actions: make(chan AuthAction), stop: stop, done: make(chan struct{})}
@@ -448,19 +444,19 @@ func (c *Client) WatchAuthentication(ctx context.Context, handle string) (*AuthW
 		case <-watching.Done():
 		}
 	}
-	watch, err := dbusx.WatchSignals(watching, c.conn, dbusx.FromOwner(ServiceName), fail,
-		dbusx.On(authCancelled, ServicePath, func(authCancelledArgs, dbus.Sequence) error {
+	watch, err := dbusx.WatchSignals(watching, c.conn, dbusx.FromOwner(Address.Name), fail,
+		dbusx.On(authCancelled, Address.Path, func(authCancelledArgs, dbus.Sequence) error {
 			deliver(AuthCancel{})
 			return nil
 		}).WithArg0(handle),
-		dbusx.On(authIdentity, ServicePath, func(args authIdentityArgs, _ dbus.Sequence) error {
+		dbusx.On(authIdentity, Address.Path, func(args authIdentityArgs, _ dbus.Sequence) error {
 			deliver(AuthSwitch{UID: args.UID})
 			return nil
 		}).WithArg0(handle),
-		dbusx.OnOthers(iface, ServicePath, func(sig *dbus.Signal) error {
+		dbusx.OnOthers(Interface, Address.Path, func(sig *dbus.Signal) error {
 			return errors.Join(fmt.Errorf("unknown signal %s", sig.Name), sig.CloseFDs())
 		}).WithArg0(handle),
-		dbusx.OnOwnerChange(ServiceName, func(host, owner string, _ dbus.Sequence) error {
+		dbusx.OnOwnerChange(Address.Name, func(host, owner string, _ dbus.Sequence) error {
 			if host == "" {
 				return nil
 			}
@@ -471,7 +467,7 @@ func (c *Client) WatchAuthentication(ctx context.Context, handle string) (*AuthW
 		stop()
 		return nil, fmt.Errorf("watch authentication %s: %w", handle, err)
 	}
-	if _, err := dbusx.NameOwner(ctx, c.conn, ServiceName); err != nil {
+	if _, err := dbusx.NameOwner(ctx, c.conn, Address.Name); err != nil {
 		stop()
 		return nil, fmt.Errorf("watch authentication %s: %w", handle, errors.Join(fmt.Errorf("no dialogs host: %w", err), watch.Stop()))
 	}
@@ -486,11 +482,11 @@ func (c *Client) WatchAuthentication(ctx context.Context, handle string) (*AuthW
 	return w, nil
 }
 
-// hostGone is the failure of a watch whose host lost ServiceName to
+// hostGone is the failure of a watch whose host lost the shell's name to
 // owner ("" for none): the dialog went with it.
 func hostGone(host, owner string) error {
 	if owner == "" {
-		return fmt.Errorf("the dialogs host %s left %s", host, ServiceName)
+		return fmt.Errorf("the dialogs host %s left %s", host, Address.Name)
 	}
-	return fmt.Errorf("the dialogs host %s lost %s to %s", host, ServiceName, owner)
+	return fmt.Errorf("the dialogs host %s lost %s to %s", host, Address.Name, owner)
 }

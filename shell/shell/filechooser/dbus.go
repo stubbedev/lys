@@ -8,15 +8,16 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.FileChooser1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/FileChooser")
-	iface       = "dev.stubbe.lys.FileChooser1"
-)
+// Interface is the file chooser's interface.
+const Interface = "dev.stubbe.lys.FileChooser1"
+
+// Address is where the shell serves the file chooser, which a call may start it
+// for.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.FileChooserPath, Interface: Interface, Activatable: true}
 
 // Rule kinds of a Filter.
 const (
@@ -87,10 +88,9 @@ type Daemon struct{ host Host }
 // NewDaemon wraps the host for export.
 func NewDaemon(host Host) *Daemon { return &Daemon{host: host} }
 
-// Export serves the interface under its name; the returned release
-// drops the name.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d})
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: d})
 }
 
 // OpenFile opens existing files or directories.
@@ -126,22 +126,22 @@ func nonNil[T any](s []T) []T {
 
 // Client calls the shell's dialog; it waits on the user, so it is
 // bounded only by ctx.
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 // NewClient addresses the host over conn.
-func NewClient(conn *dbus.Conn) *Client { return &Client{obj: conn.Object(ServiceName, ServicePath)} }
+func NewClient(conn *dbus.Conn) *Client { return &Client{remote: dbusx.NewRemote(conn, Address)} }
 
 // Open shows the open dialog.
 func (c *Client) Open(ctx context.Context, caller portaldialogs.Caller, r OpenRequest) (res Result, err error) {
 	r.Filters, r.Choices = wireFilters(r.Filters), wireChoices(r.Choices)
-	err = c.obj.CallWithContext(ctx, iface+".OpenFile", 0, caller, r).Store(&res.URIs, &res.Filter, &res.Choices)
+	err = c.remote.Call(ctx, "OpenFile", []any{&res.URIs, &res.Filter, &res.Choices}, caller, r)
 	return res, err
 }
 
 // Save shows the save dialog.
 func (c *Client) Save(ctx context.Context, caller portaldialogs.Caller, r SaveRequest) (res Result, err error) {
 	r.Filters, r.Choices = wireFilters(r.Filters), wireChoices(r.Choices)
-	err = c.obj.CallWithContext(ctx, iface+".SaveFile", 0, caller, r).Store(&res.URIs, &res.Filter, &res.Choices)
+	err = c.remote.Call(ctx, "SaveFile", []any{&res.URIs, &res.Filter, &res.Choices}, caller, r)
 	return res, err
 }
 
@@ -167,5 +167,5 @@ func wireChoices(choices []portaldialogs.Choice) []portaldialogs.Choice {
 
 // Dismiss takes down the dialog showing for the request at handle.
 func (c *Client) Dismiss(ctx context.Context, handle string) error {
-	return c.obj.CallWithContext(ctx, iface+".Dismiss", 0, handle).Err
+	return c.remote.Call(ctx, "Dismiss", nil, handle)
 }

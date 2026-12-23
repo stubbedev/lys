@@ -4,15 +4,16 @@ import (
 	"context"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// ConfirmServiceName is the bus name the shell's dialog queue answers as.
-const (
-	ConfirmServiceName = "dev.stubbe.lys.DialogQueue1"
-	ConfirmServicePath = dbus.ObjectPath("/dev/stubbe/lys/DialogQueue")
-	ConfirmInterface   = "dev.stubbe.lys.DialogQueue1"
-)
+// ConfirmInterface is the interface the shell's dialog queue answers as.
+const ConfirmInterface = "dev.stubbe.lys.DialogQueue1"
+
+// ConfirmAddress is where the shell serves its dialog queue, which a call
+// may start it for.
+var ConfirmAddress = dbusx.Address{Name: shellbus.Name, Path: shellbus.DialogQueuePath, Interface: ConfirmInterface, Activatable: true}
 
 // Decision is what a confirmation answered: allow this call once,
 // allow the tool for this chat, or deny it.
@@ -71,46 +72,38 @@ func (d *ConfirmDaemon) Decide(req ConfirmRequest) (string, *dbus.Error) {
 		}
 		return string(DecisionDeny), nil
 	}
-	return "", dbus.NewError("org.freedesktop.DBus.Error.UnknownMethod", []any{"per-chat decisions are not supported"})
+	return "", dbus.NewError(dbusx.NameUnknownMethod, []any{"per-chat decisions are not supported"})
 }
 
 // ServeConfirm serves ConfirmHost as dev.stubbe.lys.DialogQueue1 until the returned func runs.
 func ServeConfirm(conn *dbus.Conn, host ConfirmHost) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      ConfirmServiceName,
-		Path:      ConfirmServicePath,
-		Interface: ConfirmInterface,
-		Methods:   &ConfirmDaemon{Host: host},
-	})
+	return dbusx.Export(conn, ConfirmAddress.Path, dbusx.Interface{Name: ConfirmAddress.Interface, Methods: &ConfirmDaemon{Host: host}})
 }
 
 // ConfirmClient asks the shell's dialog queue over the bus.
 type ConfirmClient struct {
-	obj dbus.BusObject
+	remote dbusx.Remote
 }
 
 // NewConfirmClient returns a client for conn's dialog queue.
 func NewConfirmClient(conn *dbus.Conn) *ConfirmClient {
-	return &ConfirmClient{obj: conn.Object(ConfirmServiceName, ConfirmServicePath)}
+	return &ConfirmClient{remote: dbusx.NewRemote(conn, ConfirmAddress)}
 }
 
 // Confirm asks the user and returns whether they granted req.
 func (c *ConfirmClient) Confirm(ctx context.Context, req ConfirmRequest) (bool, error) {
-	var ok bool
-	err := c.obj.CallWithContext(ctx, ConfirmInterface+".Confirm", 0, req).Store(&ok)
-	return ok, err
+	return dbusx.Ask[bool](ctx, c.remote, "Confirm", req)
 }
 
 // Decide asks the user for a per-chat decision on req.
 func (c *ConfirmClient) Decide(ctx context.Context, req ConfirmRequest) (Decision, error) {
-	var d string
-	err := c.obj.CallWithContext(ctx, ConfirmInterface+".Decide", 0, req).Store(&d)
+	d, err := dbusx.Ask[Decision](ctx, c.remote, "Decide", req)
 	if err != nil {
 		return DecisionDeny, err
 	}
-	switch Decision(d) {
+	switch d {
 	case DecisionAllowOnce, DecisionAllowChat, DecisionDeny:
-		return Decision(d), nil
+		return d, nil
 	default:
 		return DecisionDeny, nil
 	}

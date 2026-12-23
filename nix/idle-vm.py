@@ -105,7 +105,7 @@ def gate(label, window=WINDOW, wakeups=idle_wakeups(WINDOW), still=True):
         raise OverBudget("; ".join(problems))
 
 
-SHELL_STARTED = as_alice("busctl --user get-property dev.stubbe.lys.Shell1 /dev/stubbe/lys/Shell dev.stubbe.lys.Shell1 Started")
+SHELL_STARTED = as_alice("busctl --user --auto-start=no get-property dev.stubbe.lys.Shell1 /dev/stubbe/lys/Shell dev.stubbe.lys.Shell1 Started")
 
 
 def invocations():

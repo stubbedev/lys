@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
 	"github.com/stubbedev/lys/shell/portal"
@@ -37,9 +38,7 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	bus := dbustest.Start(t)
 	host := &screenshot.Host{Region: busyRegion{}, Picker: busyPicker{}}
-	if _, err := screenshot.NewDaemon(host).Export(bus.Conn(t)); err != nil {
-		t.Fatal(err)
-	}
+	shellbustest.Serve(t, bus.Conn(t), screenshot.NewDaemon(host).Export)
 	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: func() opener.Resolver { return opener.Resolver{} }, WM: wmclient.New("")}).Serve()
 	if err != nil {
 		t.Fatal(err)

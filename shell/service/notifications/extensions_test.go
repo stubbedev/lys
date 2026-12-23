@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -145,24 +146,19 @@ func TestAReplyIsSentAsNotificationRepliedToARealClient(t *testing.T) {
 func TestTheDoNotDisturbStateIsAnnouncedWhenItChanges(t *testing.T) {
 	bus := dbustest.Start(t)
 	svc := newTestService(t)
-	release, err := ServeLysShell(bus.Conn(t), svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) { return ServeLysShell(conn, svc) })
 	watcher := bus.Conn(t)
-	signals, stop := dbusxtest.Signals(t, watcher, 4, dbus.WithMatchObjectPath(LysShellPath), dbus.WithMatchInterface(dbusx.PropertiesInterface))
+	signals, stop := dbusxtest.Signals(t, watcher, 4, dbus.WithMatchObjectPath(LysShellAddress.Path), dbus.WithMatchInterface(dbusx.PropertiesInterface))
 	defer stop()
 	svc.SetDND(true)
 	changed, err := dbusx.PropertiesChanged.Decode(waittest.For(t, signals, "the do-not-disturb change"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changed.Interface != LysShellName || changed.Changed["Dnd"].Value() != true || changed.Changed["DndReason"].Value() != "manual" || changed.Changed["DndUntil"].Value() != int64(0) {
+	if changed.Interface != LysShellInterface || changed.Changed["Dnd"].Value() != true || changed.Changed["DndReason"].Value() != "manual" || changed.Changed["DndUntil"].Value() != int64(0) {
 		t.Fatalf("turning do-not-disturb on announced %+v", changed)
 	}
-	var on bool
-	if err := watcher.Object(LysShellName, LysShellPath).StoreProperty(LysShellName+".Dnd", &on); err != nil || !on {
+	if on, err := dbusx.Read(t.Context(), dbusx.NewRemote(watcher, LysShellAddress), Dnd); err != nil || !on {
 		t.Fatalf("Dnd reads %v (%v) after it was announced on", on, err)
 	}
 	svc.Receive(Request{AppName: "app", Summary: "ping"})

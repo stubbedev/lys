@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -151,11 +152,7 @@ func TestTheDoNotDisturbClientFollowsLysShellOnItsBus(t *testing.T) {
 	bus := dbustest.Start(t)
 	svc := notifications.NewService(fakeclock.New())
 	t.Cleanup(func() { svc.FlushWrites(10 * time.Second) })
-	release, err := notifications.ServeLysShell(bus.Conn(t), svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) { return notifications.ServeLysShell(conn, svc) })
 	ctl, err := openDND(func() (*dbus.Conn, error) { return bus.Conn(t), nil })
 	if err != nil {
 		t.Fatal(err)

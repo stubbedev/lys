@@ -79,6 +79,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | [`logind`](/lib/system#logind) | systemd-logind client: sessions, power, inhibitors, devices, lock signals |
 | [`polkit`](/lib/system#polkit) | polkitd Authority client: typed subjects, authorization checks with cancellation, agent registration |
 | [`busauth`](/lib/system#busauth) | Who calls a system-bus service, by the pidfd the bus gives, and polkit's decision about them |
+| [`shellbus`](/lib/system#shellbus) | lys-shell's bus name and the object of each interface it serves |
 | [`portaldialogs`](/lib/system#portaldialogs) | The `dev.stubbe.lys.PortalDialogs1` contract |
 | [`fdnotify`](/lib/system#fdnotify) | The `org.freedesktop.Notifications` client contract: name, path, methods, signals, `Notify`, `Close`, `Capabilities` |
 | [`wmipc`](/lib/system#wmipc) | The wire contract of lys-wm's IPC socket, and its client |

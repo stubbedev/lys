@@ -6,6 +6,7 @@ package prompt
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
@@ -62,7 +64,7 @@ func (d *Dialogs) askChoosing(ctx context.Context, r portaldialogs.PasswordReque
 	defer done()
 	ok, password, picked, err := d.client.Password(ctx, caller, r)
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("ask through %s: %w", portaldialogs.ServiceName, err)
+		return nil, nil, false, fmt.Errorf("ask through %s: %w", portaldialogs.Interface, err)
 	}
 	if !ok {
 		return nil, nil, false, nil
@@ -105,7 +107,7 @@ func (d *Dialogs) ConfirmUse(ctx context.Context, k sshagent.Key) (bool, error) 
 		Icon:       "dialog-password",
 	})
 	if err != nil {
-		return false, fmt.Errorf("ask through %s: %w", portaldialogs.ServiceName, err)
+		return false, fmt.Errorf("ask through %s: %w", portaldialogs.Interface, err)
 	}
 	return granted, nil
 }
@@ -176,7 +178,7 @@ func (d *Dialogs) ConfirmRead(ctx context.Context, r service.ReadRequest) (servi
 		Choices:    choices,
 	})
 	if err != nil {
-		return service.Denied, fmt.Errorf("ask through %s: %w", portaldialogs.ServiceName, err)
+		return service.Denied, fmt.Errorf("ask through %s: %w", portaldialogs.Interface, err)
 	}
 	if !granted {
 		return service.Denied, nil
@@ -199,20 +201,29 @@ func programName(p keyring.Owner) string {
 // hostTimeout bounds asking the bus whether a dialog host is there.
 const hostTimeout = time.Second
 
-// present is pinentry.ErrNoDialogHost unless a dialog host owns its name.
+// present is pinentry.ErrNoDialogHost unless the shell is running.
 // It asks the bus who owns the name rather than calling it, which could wait
 // on a host D-Bus would try to start.
 func (d *Dialogs) present(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, hostTimeout)
 	defer cancel()
 	var has bool
-	if err := d.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, portaldialogs.ServiceName).Store(&has); err != nil {
-		return fmt.Errorf("%w: ask the bus for %s: %w", pinentry.ErrNoDialogHost, portaldialogs.ServiceName, err)
+	if err := d.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, portaldialogs.Address.Name).Store(&has); err != nil {
+		return fmt.Errorf("%w: ask the bus for %s: %w", pinentry.ErrNoDialogHost, portaldialogs.Address.Name, err)
 	}
 	if !has {
 		return pinentry.ErrNoDialogHost
 	}
 	return nil
+}
+
+// orNoHost is err, and pinentry.ErrNoDialogHost with it when the running
+// shell serves no dialogs.
+func orNoHost(err error) error {
+	if errors.Is(err, dbusx.ErrUnavailable) {
+		return fmt.Errorf("%w: %w", pinentry.ErrNoDialogHost, err)
+	}
+	return err
 }
 
 // GetPin asks for a GnuPG passphrase as gpg-agent set the dialog up.
@@ -232,7 +243,7 @@ func (d *Dialogs) GetPin(ctx context.Context, r pinentry.Request) ([]byte, bool,
 		req.Choices = []portaldialogs.Choice{rememberChoice}
 	}
 	pin, picked, ok, err := d.askChoosing(ctx, req)
-	return pin, remembered(picked), ok, err
+	return pin, remembered(picked), ok, orNoHost(err)
 }
 
 // Confirm asks gpg-agent's question.
@@ -261,7 +272,7 @@ func (d *Dialogs) gpgAccess(ctx context.Context, r pinentry.Request, deny string
 		Icon:       "dialog-password",
 	})
 	if err != nil {
-		return false, fmt.Errorf("ask through %s: %w", portaldialogs.ServiceName, err)
+		return false, orNoHost(fmt.Errorf("ask through %s: %w", portaldialogs.Interface, err))
 	}
 	return granted, nil
 }

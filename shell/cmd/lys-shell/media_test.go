@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/prop"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -91,11 +92,7 @@ func serveMedia(t *testing.T, priority []string) *mpris.Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	release, err := mpris.ServeDaemon(conn, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return mpris.ServeDaemon(conn, c) })
 	return c
 }
 

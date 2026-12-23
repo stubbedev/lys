@@ -15,8 +15,8 @@ lys-secrets serves two D-Bus names:
   lys-secrets serves only the vault; see
   [Bus names](/secrets/guide/how-it-works#bus-names). Existing gnome-keyring keyrings are
   not imported.
-- A dialog host serving `dev.stubbe.lys.PortalDialogs1` (lys-shell) for password
-  prompts. Without one, a prompt fails, is logged, and the client sees it as
+- lys-shell, or another owner of `dev.stubbe.lys.Shell1` that serves
+  `dev.stubbe.lys.PortalDialogs1`, for password prompts. Without one, a prompt fails, is logged, and the client sees it as
   dismissed. Unlocking through lys-login or `--unlock-fd` needs no dialog.
 
 ## Install

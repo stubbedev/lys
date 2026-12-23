@@ -421,6 +421,7 @@
       "lib/dbustest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/shellbus/shellbustest",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -2488,6 +2489,7 @@
       "desktop/glob",
       "lib/dbusx",
       "lib/intconv",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -2821,6 +2823,7 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/pulse/native",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xdg"
     ],
@@ -2840,8 +2843,8 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/dbusx/dbusxtest",
       "lib/pulse/pulsetest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -4810,7 +4813,6 @@
       "golang.org/x/sys/unix",
       "io/fs",
       "net",
-      "os/exec",
       "path/filepath",
       "runtime",
       "sync/atomic",
@@ -6834,6 +6836,7 @@
   "lib/portaldialogs": {
     "imports": [
       "lib/dbusx",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -6845,6 +6848,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
       "lib/waittest"
@@ -7293,6 +7297,22 @@
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/shellbus": {
+    "imports": [
+      "lib/third_party/godbus"
+    ]
+  },
+  "lib/shellbus/shellbustest": {
+    "imports": [
+      "lib/dbusx",
+      "lib/shellbus",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "slices",
       "testing"
     ]
   },
@@ -11193,6 +11213,7 @@
   },
   "mcp": {
     "imports": [
+      "lib/dbusx",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "shell/shell/dialogqueue"
@@ -11219,7 +11240,7 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/dbusx",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -11260,6 +11281,7 @@
       "desktop/mime",
       "desktop/opener",
       "desktop/service/clipboard",
+      "desktop/service/mpris",
       "desktop/service/network",
       "desktop/service/outputs",
       "desktop/service/pulse",
@@ -11291,6 +11313,7 @@
       "shell/service/launcher/search",
       "shell/service/launcher/typetext",
       "shell/service/lyrics",
+      "shell/service/notifications",
       "shell/service/recorder",
       "shell/service/sessionctl",
       "shell/service/sni",
@@ -11400,6 +11423,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/polkit/polkittest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest",
       "polkit/internal/helper/helpertest"
@@ -11554,7 +11578,9 @@
   },
   "polkit/internal/vmtest/fakedialogs": {
     "imports": [
+      "lib/dbusx",
       "lib/portaldialogs",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -12748,6 +12774,7 @@
   "secrets/internal/dialogtest": {
     "imports": [
       "lib/portaldialogs",
+      "lib/shellbus/shellbustest",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -12819,6 +12846,7 @@
   },
   "secrets/internal/prompt": {
     "imports": [
+      "lib/dbusx",
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "secrets/internal/attempt",
@@ -12830,6 +12858,7 @@
     "external": [
       "cmp",
       "context",
+      "errors",
       "fmt",
       "path/filepath",
       "slices",
@@ -12839,11 +12868,11 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "secrets/internal/dialogtest"
     ],
     "testExternal": [
-      "errors",
       "sync",
       "testing"
     ]
@@ -13468,6 +13497,8 @@
       "lib/logtest",
       "lib/pulse/pulsetest",
       "lib/shacrypt",
+      "lib/shellbus",
+      "lib/shellbus/shellbustest",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
@@ -13781,6 +13812,8 @@
       "lib/logind/logindtest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/shellbus",
+      "lib/shellbus/shellbustest",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
@@ -13791,9 +13824,12 @@
       "power/powerbus",
       "shell/internal/notifytest",
       "shell/service/mango",
+      "shell/service/mtp",
+      "shell/service/nightlight",
       "shell/service/recorder/recordertest",
       "shell/service/sharepreview",
       "shell/shell/colorpicker",
+      "shell/shell/dialogqueue",
       "shell/shell/osd",
       "shell/shell/regionoverlay",
       "ui/app",
@@ -14009,6 +14045,7 @@
   },
   "shell/internal/dbuscli": {
     "imports": [
+      "lib/dbusx",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -14530,6 +14567,7 @@
       "lib/portaldialogs",
       "lib/portalsettings",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/vinput",
       "lib/wmipc",
@@ -14600,6 +14638,7 @@
       "lib/logind/logindtest",
       "lib/logtest",
       "lib/pipewire/pwtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/userdb",
       "lib/userdb/userdbtest",
@@ -14832,6 +14871,7 @@
       "desktop/service/backlight",
       "lib/dbusx",
       "lib/intconv",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/udevmonitor",
       "power/autobrightness"
@@ -14855,6 +14895,7 @@
     "testImports": [
       "desktop/service/backlight/backlighttest",
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/udevmonitor/udevmonitortest",
       "lib/waittest"
@@ -14923,10 +14964,15 @@
   "shell/service/clipboardipc": {
     "imports": [
       "lib/dbusx",
+      "lib/shellbus",
       "lib/third_party/godbus"
+    ],
+    "external": [
+      "context"
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -15216,6 +15262,7 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -15231,6 +15278,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -15813,6 +15861,7 @@
       "desktop/vfs/mtpfs",
       "lib/dbusx",
       "lib/logutil",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -15829,6 +15878,7 @@
       "desktop/mtp/usb",
       "desktop/vfs/mtpfs/mtpfstest",
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/waittest"
     ],
     "testExternal": [
@@ -15844,6 +15894,7 @@
       "lib/atomicfile",
       "lib/dbusx",
       "lib/memfd",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/third_party/gomath",
       "lib/third_party/wayland/wl",
@@ -15869,6 +15920,7 @@
       "desktop/daytime",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest",
       "lib/wltest"
@@ -15918,6 +15970,7 @@
       "lib/fileuri",
       "lib/intconv",
       "lib/logutil",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/internal/clock"
@@ -15951,6 +16004,7 @@
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/logtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest",
       "shell/internal/clock/clocktest"
@@ -16070,6 +16124,7 @@
       "lib/media/mux",
       "lib/media/opus",
       "lib/portaldialogs",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/v4l2",
       "lib/xdg",
@@ -16203,6 +16258,7 @@
     "imports": [
       "lib/dbusx",
       "lib/logutil",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/third_party/godbus/introspect"
     ],
@@ -16219,6 +16275,7 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -16259,6 +16316,7 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/third_party/godbus/prop"
     ],
@@ -16566,6 +16624,7 @@
       "desktop/service/wallpaper/extract",
       "desktop/styling/material",
       "lib/dbusx",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xdg"
     ],
@@ -16589,6 +16648,7 @@
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/fdtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -16703,6 +16763,7 @@
       "lib/networkmanager",
       "lib/portaldialogs",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/upower",
       "lib/wallclock",
@@ -16871,6 +16932,7 @@
       "lib/logtest",
       "lib/pulse/native",
       "lib/pulse/pulsetest",
+      "lib/shellbus/shellbustest",
       "lib/sockdir",
       "lib/testbuild",
       "lib/testhome",
@@ -16946,6 +17008,7 @@
   "shell/shell/dialogqueue": {
     "imports": [
       "lib/dbusx",
+      "lib/shellbus",
       "lib/third_party/godbus"
     ],
     "external": [
@@ -16954,6 +17017,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/shellbus/shellbustest",
       "lib/testhome"
     ],
     "testExternal": [
@@ -17163,6 +17227,7 @@
       "lib/fileuri",
       "lib/portaldialogs",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "shell/internal/statefile",
       "shell/shell/dialogqueue",
@@ -17611,6 +17676,7 @@
       "lib/intconv",
       "lib/portaldialogs",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xdg",
       "shell/internal/clock",
@@ -17787,6 +17853,7 @@
       "lib/dbusx",
       "lib/portaldialogs",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/wmipc",
       "lib/wmipc/wmclient",
@@ -17830,7 +17897,7 @@
       "desktop/opener",
       "desktop/spawn",
       "lib/dbustest",
-      "lib/dbusx/dbusxtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "shell/internal/apptest",
       "shell/internal/keytest",
@@ -17858,6 +17925,7 @@
       "lib/intconv",
       "lib/portaldialogs",
       "lib/render",
+      "lib/shellbus",
       "lib/third_party/godbus",
       "lib/xkb",
       "shell/service/sharepreview",
@@ -17885,8 +17953,8 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "lib/dbustest",
-      "lib/dbusx/dbusxtest",
       "lib/logtest",
+      "lib/shellbus/shellbustest",
       "lib/testhome",
       "lib/third_party/wayland/wl",
       "lib/waittest",

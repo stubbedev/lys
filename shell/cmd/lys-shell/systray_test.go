@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/sni"
 )
@@ -29,11 +30,7 @@ func serveTray(t *testing.T, act *fakeActivator, items ...*sni.Item) {
 	for _, it := range items {
 		store.Put(it)
 	}
-	release, err := sni.ServeDaemon(dbustest.SessionConn(t), store, act, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, dbustest.SessionConn(t), func(conn *dbus.Conn) (func(), error) { return sni.ServeDaemon(conn, store, act, true) })
 }
 
 func TestSystrayCommands(t *testing.T) {

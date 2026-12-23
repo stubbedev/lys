@@ -8,37 +8,24 @@ import (
 	"github.com/stubbedev/lys/shell/service/sni"
 )
 
-// serveCLIDaemons exports the session-bus interfaces the `lys-shell` CLI
-// drives. Each is optional: a service
-// that cannot start is logged and its CLI reports it as not running.
-// They share the shell's session connection; the returned release drops
-// every name.
-func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, tray *sni.Host) func() {
+// serveCLIDaemons exports the interfaces the `lys-shell` CLI drives on the
+// shell's session connection. Each is optional: one whose service did not
+// start is left out, and its CLI reports it as not available.
+func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, tray *sni.Host) (stop func()) {
 	if conn == nil {
 		log.Print("cli daemons: no session bus")
 		return func() {}
 	}
-	var releases []func()
-	serve := func(what string, release func(), err error) {
-		if err != nil {
-			log.Printf("%s: daemon: %v", what, err)
-			return
-		}
-		releases = append(releases, release)
-	}
+	var down teardown
 	// The bar's media service is the one the daemon serves, so `lys-shell
 	// media` and the module agree on the active player.
 	if media != nil {
-		release, err := mpris.ServeDaemon(conn, media)
-		serve("media", release, err)
+		down.export(conn, "media", func(conn *dbus.Conn) (func(), error) { return mpris.ServeDaemon(conn, media) })
 	}
 	if tray != nil {
-		release, err := sni.ServeDaemon(conn, ctx.SNI, tray.Actions(), tray.IsWatcher())
-		serve("systray", release, err)
+		down.export(conn, "systray", func(conn *dbus.Conn) (func(), error) {
+			return sni.ServeDaemon(conn, ctx.SNI, tray.Actions(), tray.IsWatcher())
+		})
 	}
-	return func() {
-		for _, release := range releases {
-			release()
-		}
-	}
+	return down.run
 }

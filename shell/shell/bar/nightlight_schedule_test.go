@@ -16,7 +16,9 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -210,17 +212,14 @@ func TestNightlightToggleFlipsTheFilterAndIcon(t *testing.T) {
 func TestTheNightlightBusSaysWhetherTheFilterIsOn(t *testing.T) {
 	bus := dbustest.Start(t)
 	daemon := nightlight.NewDaemon(func(bool) {}, func(int) {})
-	release, err := daemon.Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-	enabled := func() any {
-		v, err := bus.Conn(t).Object(nightlight.ServiceName, nightlight.ServicePath).GetProperty(nightlight.ServiceName + "." + nightlight.EnabledProperty)
+	shellbustest.Serve(t, bus.Conn(t), daemon.Export)
+	shell := dbusx.NewRemote(bus.Conn(t), nightlight.Address)
+	enabled := func() bool {
+		on, err := dbusx.Read(t.Context(), shell, nightlight.Enabled)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return v.Value()
+		return on
 	}
 	ctx := newTestContext(t, sunsetConfig(false))
 	ctx.NightlightBus = daemon

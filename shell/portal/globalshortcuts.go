@@ -541,7 +541,7 @@ func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 		return slices.ContainsFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
 	})
 	if len(fresh) > 0 {
-		allowed, _, err := r.dialogs.Access(r.c.on(portaldialogs.ServiceName), r.c.caller, portaldialogs.AccessRequest{
+		allowed, _, err := r.dialogs.Access(r.c.onShell(), r.c.caller, portaldialogs.AccessRequest{
 			Title: "Allow global shortcuts?", Subtitle: shortcutsInBackground,
 			Body: consentBody(r.owner, fresh), GrantLabel: "Allow", DenyLabel: "Deny", Icon: shortcutsIcon,
 		})

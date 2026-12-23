@@ -69,12 +69,11 @@ func newShell(ui loop, svc *wallpaper.Service, cfg *config.Config, d rasterDeps)
 	}
 }
 
-// Start builds the service from config,
-// registers the outputs that have a connector name, serves
-// dev.stubbe.lys.Wallpaper1 on conn, and starts the cycling and extraction
-// loops and the surfaces. It fails when the D-Bus name is taken (another shell is running): no wallpaper is
-// drawn then. The returned stop function ends the loops, releases the
-// name, and lets go of the wallpapers once the loop has ended.
+// Start builds the service from config, registers the outputs that have a
+// connector name, exports dev.stubbe.lys.Wallpaper1 on conn, and starts the
+// cycling and extraction loops and the surfaces. The returned stop function
+// ends the loops, unexports the interface, and lets go of the wallpapers
+// once the loop has ended.
 func Start(application *app.Application, outputs []*app.Output, cfg *config.Config, conn *dbus.Conn) (*Shell, func(), error) {
 	var s *Shell
 	svc := wallpaper.New(wallpaper.Options{
@@ -83,7 +82,7 @@ func Start(application *app.Application, outputs []*app.Output, cfg *config.Conf
 		SharedCycle:    cfg.Wallpaper.CyclingSameImage,
 		Sample:         func(ctx context.Context, monitor string) ([]material.ARGB, error) { return s.sample(ctx, monitor) },
 	})
-	release, err := wallpaper.Export(conn, svc)
+	unexport, err := wallpaper.Export(conn, svc)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -119,7 +118,7 @@ func Start(application *app.Application, outputs []*app.Output, cfg *config.Conf
 	return s, func() {
 		cancel()
 		unsubscribe()
-		release()
+		unexport()
 		s.shutdown()
 	}, nil
 }

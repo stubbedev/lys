@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -23,7 +24,7 @@ func announcedConnectors(t *testing.T, signals <-chan *dbus.Signal, want []strin
 	var seen [][]string
 	for {
 		sig := waittest.For(t, signals, fmt.Sprintf("Shell1 to announce Connectors %q after it announced %q", want, seen))
-		if len(sig.Body) < 2 || sig.Body[0] != shellipc.ServiceName {
+		if len(sig.Body) < 2 || sig.Body[0] != shellipc.Interface {
 			continue
 		}
 		changed, _ := sig.Body[1].(map[string]dbus.Variant)
@@ -47,12 +48,8 @@ func TestShell1ConnectorsFollowHotplug(t *testing.T) {
 	bus := dbustest.Start(t)
 	server, client := bus.Conn(t), bus.Conn(t)
 	state := shellipc.NewState(nil)
-	release, err := shellipc.Serve(server, state, shellipc.Hooks{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	signals, _ := dbusxtest.Signals(t, client, 16, dbus.WithMatchObjectPath(shellipc.ServicePath), dbus.WithMatchInterface("org.freedesktop.DBus.Properties"), dbus.WithMatchMember("PropertiesChanged"))
+	shellbustest.Serve(t, server, func(conn *dbus.Conn) (func(), error) { return shellipc.Serve(conn, state, shellipc.Hooks{}) })
+	signals, _ := dbusxtest.Signals(t, client, 16, dbus.WithMatchObjectPath(shellipc.Address.Path), dbus.WithMatchInterface("org.freedesktop.DBus.Properties"), dbus.WithMatchMember("PropertiesChanged"))
 
 	o := &fakeOpener{}
 	set := newSurfaceSet(o.open, noWallpaper)
@@ -66,7 +63,7 @@ func TestShell1ConnectorsFollowHotplug(t *testing.T) {
 	swaytest.Msg(t, "create_output")
 	announcedConnectors(t, signals, []string{first, "HEADLESS-2"})
 	get := func() []string {
-		v, err := client.Object(shellipc.ServiceName, shellipc.ServicePath).GetProperty(shellipc.ServiceName + ".Connectors")
+		v, err := client.Object(shellipc.Address.Name, shellipc.Address.Path).GetProperty(shellipc.Interface + ".Connectors")
 		if err != nil {
 			t.Fatal(err)
 		}

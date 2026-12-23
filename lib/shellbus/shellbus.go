@@ -1,0 +1,36 @@
+// Package shellbus is where lys-shell serves its D-Bus interfaces: every
+// one on the session bus under Name, each at an object of its own. The
+// package of an interface holds the rest of its contract. Name without an
+// owner is a shell that is not running, an object it does not serve a
+// feature that is off.
+package shellbus
+
+import dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+// Name is the shell's bus name. The shell takes it once every interface
+// is served, so a call the bus starts the shell for finds them all.
+const Name = "dev.stubbe.lys.Shell1"
+
+const root dbus.ObjectPath = "/dev/stubbe/lys/"
+
+// The objects, one for each interface.
+const (
+	AudioPath         = root + "Audio"
+	BrightnessPath    = root + "Brightness"
+	ClipboardPath     = root + "Clipboard"
+	DialogQueuePath   = root + "DialogQueue"
+	FileChooserPath   = root + "FileChooser"
+	IdleInhibitPath   = root + "IdleInhibit"
+	MediaPath         = root + "Media"
+	MTPPath           = root + "MTP"
+	NightlightPath    = root + "Nightlight"
+	NotificationsPath = root + "Notifications"
+	PortalDialogsPath = root + "PortalDialogs"
+	PrintPath         = root + "Print"
+	RecorderPath      = root + "Recorder"
+	ScreenshotPath    = root + "Screenshot"
+	SharePickerPath   = root + "SharePicker"
+	ShellPath         = root + "Shell"
+	SystemTrayPath    = root + "SystemTray"
+	WallpaperPath     = root + "Wallpaper"
+)

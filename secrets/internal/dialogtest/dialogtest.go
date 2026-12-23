@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -26,11 +27,7 @@ type Host struct {
 // Serve serves h on conn until the test ends.
 func Serve(t testing.TB, conn *dbus.Conn, h *Host) {
 	t.Helper()
-	release, err := portaldialogs.NewDaemon(daemon{h}).Export(conn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, conn, portaldialogs.NewDaemon(daemon{h}).Export)
 }
 
 // Asked is every password and access dialog shown so far, in order.

@@ -16,19 +16,19 @@ import (
 
 // Client calls the MTP daemon over D-Bus.
 type Client struct {
-	conn *dbus.Conn
-	obj  dbus.BusObject
+	conn   *dbus.Conn
+	remote dbusx.Remote
 }
 
 // NewClient returns a client for the MTP service on conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{conn: conn, obj: conn.Object(BusName, Path)}
+	return &Client{conn: conn, remote: dbusx.NewRemote(conn, Address)}
 }
 
 // Devices lists the connected MTP devices.
 func (c *Client) Devices(ctx context.Context) ([]Device, error) {
 	var out []Device
-	if err := c.obj.CallWithContext(ctx, Interface+".Devices", 0).Store(&out); err != nil {
+	if err := c.remote.Call(ctx, "Devices", []any{&out}); err != nil {
 		return nil, clientError(err)
 	}
 	return out, nil
@@ -36,7 +36,7 @@ func (c *Client) Devices(ctx context.Context) ([]Device, error) {
 
 // Mount mounts the named MTP device.
 func (c *Client) Mount(ctx context.Context, name string) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".Mount", 0, name).Err; err != nil {
+	if err := c.remote.Call(ctx, "Mount", nil, name); err != nil {
 		return clientError(err)
 	}
 	return nil
@@ -44,7 +44,7 @@ func (c *Client) Mount(ctx context.Context, name string) error {
 
 // Unmount unmounts the named MTP device.
 func (c *Client) Unmount(ctx context.Context, name string) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".Unmount", 0, name).Err; err != nil {
+	if err := c.remote.Call(ctx, "Unmount", nil, name); err != nil {
 		return clientError(err)
 	}
 	return nil
@@ -52,7 +52,7 @@ func (c *Client) Unmount(ctx context.Context, name string) error {
 
 // Eject ejects the named MTP device.
 func (c *Client) Eject(ctx context.Context, name string) error {
-	if err := c.obj.CallWithContext(ctx, Interface+".Eject", 0, name).Err; err != nil {
+	if err := c.remote.Call(ctx, "Eject", nil, name); err != nil {
 		return clientError(err)
 	}
 	return nil
@@ -68,13 +68,13 @@ func (c *Client) Open(ctx context.Context, name string) (vfs.Conn, error) {
 
 // Watch calls changed when the MTP device list changes until ctx ends.
 func (c *Client) Watch(ctx context.Context, changed func()) error {
-	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(BusName),
+	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(Address.Name),
 		logutil.Logged("mtp"),
-		dbusx.On(Changed, Path, func(struct{}, dbus.Sequence) error {
+		dbusx.On(Changed, Address.Path, func(struct{}, dbus.Sequence) error {
 			changed()
 			return nil
 		}),
-		dbusx.OnOwnerChange(BusName, func(_, _ string, _ dbus.Sequence) error {
+		dbusx.OnOwnerChange(Address.Name, func(_, _ string, _ dbus.Sequence) error {
 			changed()
 			return nil
 		}))
@@ -121,7 +121,7 @@ type remoteConn struct {
 
 func (r *remoteConn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error) {
 	var out []Info
-	if err := r.c.obj.CallWithContext(ctx, Interface+".ReadDir", 0, r.name, dir).Store(&out); err != nil {
+	if err := r.c.remote.Call(ctx, "ReadDir", []any{&out}, r.name, dir); err != nil {
 		return nil, clientError(err)
 	}
 	infos := make([]vfs.Info, len(out))
@@ -133,7 +133,7 @@ func (r *remoteConn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error
 
 func (r *remoteConn) Stat(ctx context.Context, path string) (vfs.Info, error) {
 	var out Info
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Stat", 0, r.name, path).Store(&out); err != nil {
+	if err := r.c.remote.Call(ctx, "Stat", []any{&out}, r.name, path); err != nil {
 		return vfs.Info{}, clientError(err)
 	}
 	return vfsInfo(out), nil
@@ -141,7 +141,7 @@ func (r *remoteConn) Stat(ctx context.Context, path string) (vfs.Info, error) {
 
 func (r *remoteConn) Open(ctx context.Context, path string) (vfs.File, error) {
 	var id uint64
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Open", 0, r.name, path).Store(&id); err != nil {
+	if err := r.c.remote.Call(ctx, "Open", []any{&id}, r.name, path); err != nil {
 		return nil, clientError(err)
 	}
 	return &remoteFile{c: r.c, ctx: ctx, name: r.name, id: id}, nil
@@ -149,28 +149,28 @@ func (r *remoteConn) Open(ctx context.Context, path string) (vfs.File, error) {
 
 func (r *remoteConn) Create(ctx context.Context, path string) (io.WriteCloser, error) {
 	var id uint64
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Create", 0, r.name, path).Store(&id); err != nil {
+	if err := r.c.remote.Call(ctx, "Create", []any{&id}, r.name, path); err != nil {
 		return nil, clientError(err)
 	}
 	return &remoteWriter{c: r.c, ctx: ctx, name: r.name, id: id}, nil
 }
 
 func (r *remoteConn) Mkdir(ctx context.Context, path string) error {
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Mkdir", 0, r.name, path).Err; err != nil {
+	if err := r.c.remote.Call(ctx, "Mkdir", nil, r.name, path); err != nil {
 		return clientError(err)
 	}
 	return nil
 }
 
 func (r *remoteConn) Rename(ctx context.Context, from, to string) error {
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Rename", 0, r.name, from, to).Err; err != nil {
+	if err := r.c.remote.Call(ctx, "Rename", nil, r.name, from, to); err != nil {
 		return clientError(err)
 	}
 	return nil
 }
 
 func (r *remoteConn) Remove(ctx context.Context, path string) error {
-	if err := r.c.obj.CallWithContext(ctx, Interface+".Remove", 0, r.name, path).Err; err != nil {
+	if err := r.c.remote.Call(ctx, "Remove", nil, r.name, path); err != nil {
 		return clientError(err)
 	}
 	return nil
@@ -211,8 +211,7 @@ func (f *remoteFile) Read(p []byte) (int, error) {
 	max := min(len(p), readChunk)
 	var data []byte
 	var eof bool
-	call := f.c.obj.CallWithContext(f.ctx, Interface+".Read", 0, f.name, f.id, uint32(max))
-	if err := call.Store(&data, &eof); err != nil {
+	if err := f.c.remote.Call(f.ctx, "Read", []any{&data, &eof}, f.name, f.id, uint32(max)); err != nil {
 		return 0, clientError(err)
 	}
 	if len(data) == 0 {
@@ -231,7 +230,7 @@ func (f *remoteFile) Close() error {
 	f.closed = true
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := f.c.obj.CallWithContext(ctx, Interface+".CloseFile", 0, f.name, f.id).Err; err != nil {
+	if err := f.c.remote.Call(ctx, "CloseFile", nil, f.name, f.id); err != nil {
 		return clientError(err)
 	}
 	return nil
@@ -249,7 +248,7 @@ func (w *remoteWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	if err := w.c.obj.CallWithContext(w.ctx, Interface+".Write", 0, w.name, w.id, p).Err; err != nil {
+	if err := w.c.remote.Call(w.ctx, "Write", nil, w.name, w.id, p); err != nil {
 		return 0, clientError(err)
 	}
 	return len(p), nil
@@ -262,7 +261,7 @@ func (w *remoteWriter) Close() error {
 	w.closed = true
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := w.c.obj.CallWithContext(ctx, Interface+".CloseFile", 0, w.name, w.id).Err; err != nil {
+	if err := w.c.remote.Call(ctx, "CloseFile", nil, w.name, w.id); err != nil {
 		return clientError(err)
 	}
 	return nil

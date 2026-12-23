@@ -1,5 +1,5 @@
 // Command fakedialogs stands in for lys-shell's dialogs in the NixOS VM
-// test: it serves dev.stubbe.lys.PortalDialogs1 on the session bus and
+// test: it serves dev.stubbe.lys.PortalDialogs1 as the shell does and
 // answers each authentication's prompts from a script, one line per
 // prompt ("answer <text>" or "cancel"), logging every call except the
 // answers.
@@ -16,7 +16,9 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -46,7 +48,12 @@ func run(script, logPath string) error {
 	}
 	defer func() { _ = conn.Close() }()
 	h := &host{script: script, log: log, prompts: map[string]int{}}
-	release, err := portaldialogs.NewDaemon(h).Export(conn)
+	unexport, err := portaldialogs.NewDaemon(h).Export(conn)
+	if err != nil {
+		return err
+	}
+	defer unexport()
+	release, err := dbusx.Own(conn, shellbus.Name)
 	if err != nil {
 		return err
 	}

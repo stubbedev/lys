@@ -38,7 +38,7 @@ func notifyCommand() *cli.Command {
 }
 
 func withNotify(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Notification", name: notifications.LysShellName, path: notifications.LysShellPath, iface: notifications.LysShellName}, run)
+	return withDaemon(daemon{label: "Notification", address: notifications.LysShellAddress}, run)
 }
 
 // notifyList pages through the whole history, newest first, keyset by

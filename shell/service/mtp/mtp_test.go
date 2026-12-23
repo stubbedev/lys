@@ -11,17 +11,14 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs/mtpfstest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func start(t *testing.T, bus *mtpfstest.Bus) *Client {
 	t.Helper()
 	dbusBus := dbustest.Start(t)
-	release, err := NewDaemon(bus.Source()).Export(dbusBus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, dbusBus.Conn(t), NewDaemon(bus.Source()).Export)
 	return NewClient(dbusBus.Conn(t))
 }
 
@@ -152,11 +149,7 @@ func TestAnUnpluggedPhoneIsDroppedFromTheSession(t *testing.T) {
 func TestChangedIsEmittedWhenADeviceIsPluggED(t *testing.T) {
 	bus := mtpfstest.New()
 	dbusBus := dbustest.Start(t)
-	release, err := NewDaemon(bus.Source()).Export(dbusBus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, dbusBus.Conn(t), NewDaemon(bus.Source()).Export)
 	c := NewClient(dbusBus.Conn(t))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

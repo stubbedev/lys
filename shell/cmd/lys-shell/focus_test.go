@@ -32,11 +32,7 @@ func (f *fakeFocus) Status() (shellipc.FocusStatus, bool) {
 
 func serveShell(t *testing.T, hooks shellipc.Hooks) {
 	t.Helper()
-	release, err := shellipc.Serve(dbustest.SessionConn(t), shellipc.NewState(nil), hooks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	serveShellControl(t, dbustest.SessionConn(t), shellipc.NewState(nil), hooks)
 }
 
 func TestFocusCommands(t *testing.T) {

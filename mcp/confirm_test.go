@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 )
@@ -51,29 +52,26 @@ func (h *fakeAccess) Access(c portaldialogs.Caller, title, subtitle, body, grant
 	return h.yes.Load(), h.picked.Load(), nil
 }
 
-func serveAccess(t *testing.T, bus *dbustest.Bus, h *fakeAccess) {
+func serveAccess(t *testing.T, shell *dbus.Conn, h *fakeAccess) {
 	t.Helper()
-	release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{
-		Name: portaldialogs.ServiceName, Path: portaldialogs.ServicePath,
-		Interface: "dev.stubbe.lys.PortalDialogs1", Methods: h,
+	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, portaldialogs.Address.Path, dbusx.Interface{Name: portaldialogs.Interface, Methods: h})
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+}
+
+func serveConfirm(t *testing.T, shell *dbus.Conn, host dialogqueue.ConfirmHost) {
+	t.Helper()
+	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) { return dialogqueue.ServeConfirm(conn, host) })
 }
 
 func TestDBusConfirmerUsesDialogQueueFirst(t *testing.T) {
 	bus := dbustest.Start(t)
 	confirm := &fakeConfirm{}
 	confirm.yes.Store(true)
-	release, err := dialogqueue.ServeConfirm(bus.Conn(t), confirm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shell := bus.Conn(t)
+	serveConfirm(t, shell, confirm)
 	access := &fakeAccess{}
-	serveAccess(t, bus, access)
+	serveAccess(t, shell, access)
 	action := "To: a@b\nSubject: Hi\n\nHello\n\nAttachment: /tmp/a"
 	decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(context.Background(), "mail.send", action)
 	if err != nil || decision != DecisionAllowOnce {
@@ -92,11 +90,8 @@ func TestDBusConfirmerOffersPerChatDecisions(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeDecisionHost{}
 	host.decision.Store(dialogqueue.DecisionAllowChat)
-	release, err := dialogqueue.ServeConfirm(bus.Conn(t), host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shell := bus.Conn(t)
+	serveConfirm(t, shell, host)
 	ctx := WithPolicy(context.Background(), Policy{Chat: NewChatPermissions("chat-1")})
 	decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", "mail.send {}")
 	if err != nil || decision != DecisionAllowChat {
@@ -111,15 +106,12 @@ func TestDBusConfirmerOffersPerChatDecisions(t *testing.T) {
 func TestDBusConfirmerChatFallsBackToPortalChoices(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeConfirm{}
-	release, err := dialogqueue.ServeConfirm(bus.Conn(t), host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shell := bus.Conn(t)
+	serveConfirm(t, shell, host)
 	access := &fakeAccess{}
 	access.yes.Store(true)
 	access.picked.Store([]portaldialogs.Selection{{ID: "decision", Value: string(DecisionAllowChat)}})
-	serveAccess(t, bus, access)
+	serveAccess(t, shell, access)
 	ctx := WithPolicy(context.Background(), Policy{Chat: NewChatPermissions("chat-1")})
 	action := "mail.send {}"
 	decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", action)
@@ -159,7 +151,7 @@ func TestDBusConfirmerChatPortalDeniesOrAllowsOnce(t *testing.T) {
 			bus := dbustest.Start(t)
 			access := &fakeAccess{}
 			access.yes.Store(tc.yes)
-			serveAccess(t, bus, access)
+			serveAccess(t, bus.Conn(t), access)
 			ctx := WithPolicy(context.Background(), Policy{Chat: NewChatPermissions("chat-1")})
 			decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", "mail.send {}")
 			if err != nil || decision != tc.want {
@@ -172,26 +164,22 @@ func TestDBusConfirmerChatPortalDeniesOrAllowsOnce(t *testing.T) {
 func TestDBusConfirmerFallsBackToPortalDialogs(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		serve func(t *testing.T, bus *dbustest.Bus)
+		serve func(t *testing.T, shell *dbus.Conn)
 	}{
-		{"no service", func(*testing.T, *dbustest.Bus) {}},
-		{"no method", func(t *testing.T, bus *dbustest.Bus) {
-			release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{
-				Name: dialogqueue.ConfirmServiceName, Path: dialogqueue.ConfirmServicePath,
-				Interface: dialogqueue.ConfirmInterface, Methods: noConfirm{},
+		{"no object", func(*testing.T, *dbus.Conn) {}},
+		{"no method", func(t *testing.T, shell *dbus.Conn) {
+			shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
+				return dbusx.Export(conn, dialogqueue.ConfirmAddress.Path, dbusx.Interface{Name: dialogqueue.ConfirmInterface, Methods: noConfirm{}})
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(release)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bus := dbustest.Start(t)
-			tc.serve(t, bus)
+			shell := bus.Conn(t)
+			tc.serve(t, shell)
 			access := &fakeAccess{}
 			access.yes.Store(true)
-			serveAccess(t, bus, access)
+			serveAccess(t, shell, access)
 			action := "trash files: /tmp/a\n/tmp/b"
 			decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(context.Background(), "files.trash", action)
 			if err != nil || decision != DecisionAllowOnce {
@@ -217,14 +205,11 @@ func TestDBusConfirmerTimeoutDoesNotFallBack(t *testing.T) {
 	block := make(chan struct{})
 	confirm := &fakeConfirm{block: block}
 	confirm.yes.Store(true)
-	release, err := dialogqueue.ServeConfirm(bus.Conn(t), confirm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shell := bus.Conn(t)
+	serveConfirm(t, shell, confirm)
 	access := &fakeAccess{}
 	access.yes.Store(true)
-	serveAccess(t, bus, access)
+	serveAccess(t, shell, access)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	decision, err := NewDBusConfirmer(bus.Conn(t)).Confirm(ctx, "mail.send", "send")

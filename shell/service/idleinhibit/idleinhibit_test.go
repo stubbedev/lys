@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -242,15 +243,11 @@ func TestStateHoldsInhibitAlongsideTheToggle(t *testing.T) {
 func TestDaemonHoldsFollowTheirCaller(t *testing.T) {
 	bus := dbustest.Start(t)
 	state := NewState(minutes(t, 0))
-	release, err := NewDaemon(state).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(state).Export)
 	portal := bus.Conn(t)
 	other := bus.Conn(t)
 	call := func(c *dbus.Conn, method string, args ...any) *dbus.Call {
-		return c.Object(ServiceName, ServicePath).Call(ServiceName+"."+method, 0, args...)
+		return c.Object(Address.Name, Address.Path).Call(Interface+"."+method, 0, args...)
 	}
 	var id uint32
 	if err := call(portal, "Hold", "org.app", "playing").Store(&id); err != nil || id == 0 {
@@ -355,19 +352,15 @@ func TestAdjustDurationRefusesPastTheLimit(t *testing.T) {
 func TestDaemonRefusesDurationsPastTheLimit(t *testing.T) {
 	bus := dbustest.Start(t)
 	state := NewState(inhibitduration.Duration{})
-	release, err := NewDaemon(state).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-	obj := bus.Conn(t).Object(ServiceName, ServicePath)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(state).Export)
+	obj := bus.Conn(t).Object(Address.Name, Address.Path)
 	call := func(method string, args ...any) error {
-		return obj.Call(ServiceName+"."+method, 0, args...).Err
+		return obj.Call(Interface+"."+method, 0, args...).Err
 	}
 	prop := func(name string) uint32 {
 		t.Helper()
 		var v uint32
-		if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0, ServiceName, name).Store(&v); err != nil {
+		if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0, Interface, name).Store(&v); err != nil {
 			t.Fatal(err)
 		}
 		return v

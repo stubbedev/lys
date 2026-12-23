@@ -10,13 +10,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/spawn"
-	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/wmipc"
-	"github.com/stubbedev/lys/shell/service/wallpaper"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
-	"github.com/stubbedev/lys/shell/shell/printdialog"
-	"github.com/stubbedev/lys/shell/shell/screenshot"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
 const implPrefix = "org.freedesktop.impl.portal."
@@ -159,18 +154,10 @@ func TestVersionOnlyWhereTheSpecDefinesOne(t *testing.T) {
 	}
 }
 
-// shellServices are the shell's services the portal shows dialogs
-// through.
-var shellServices = []string{
-	filechooser.ServiceName, printdialog.ServiceName, sharepicker.ServiceName,
-	portaldialogs.ServiceName, screenshot.ServiceName, wallpaper.ServiceName,
-}
-
-// TestShellServicesAreActivatable pins one D-Bus activation file per
-// shell service, each starting the shell's unit, and every package
-// installing them all: a request arriving while the shell is down then
-// starts it.
-func TestShellServicesAreActivatable(t *testing.T) {
+// TestTheShellIsActivatable pins the one D-Bus activation file of the
+// shell's name, starting its unit, and every package installing it: a
+// request arriving while the shell is down then starts it.
+func TestTheShellIsActivatable(t *testing.T) {
 	const glob = "dev.stubbe.lys.*.service"
 	files, err := filepath.Glob("../resources/" + glob)
 	if err != nil {
@@ -180,14 +167,12 @@ func TestShellServicesAreActivatable(t *testing.T) {
 	for _, f := range files {
 		names = append(names, strings.TrimSuffix(filepath.Base(f), ".service"))
 	}
-	if want := slices.Sorted(slices.Values(shellServices)); !slices.Equal(names, want) {
-		t.Errorf("activation files for %v, want %v", names, want)
+	if want := []string{shellbus.Name}; !slices.Equal(names, want) {
+		t.Fatalf("activation files for %v, want %v", names, want)
 	}
-	for _, name := range shellServices {
-		want := "[D-BUS Service]\nName=" + name + "\nExec=/usr/bin/lys-shell shell\nSystemdService=lys-shell.service\n"
-		if got := readResource(t, name+".service"); got != want {
-			t.Errorf("%s.service =\n%s\nwant\n%s", name, got, want)
-		}
+	want := "[D-BUS Service]\nName=" + shellbus.Name + "\nExec=/usr/bin/lys-shell shell\nSystemdService=lys-shell.service\n"
+	if got := readResource(t, shellbus.Name+".service"); got != want {
+		t.Errorf("%s.service =\n%s\nwant\n%s", shellbus.Name, got, want)
 	}
 	for _, installer := range []string{"../nix/lys-shell.nix", "../packaging/debian/rules", "../packaging/rpm/lys-shell.spec.in", "../justfile"} {
 		b, err := os.ReadFile(installer)

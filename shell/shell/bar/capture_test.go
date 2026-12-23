@@ -209,7 +209,7 @@ func startCapture(ui shellUI, hypr *hyprland.Connection, clip *clipboard.Clipboa
 	if err != nil {
 		panic(err)
 	}
-	s.release = append(s.release, func() { _ = conn.Close() }, s.serve(conn))
+	s.release = append(s.release, func() { _ = conn.Close() }, s.serve(conn), ownShellName(conn))
 	return s
 }
 

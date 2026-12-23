@@ -293,7 +293,7 @@ func (b hotkeyBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(str
 	}
 	code := ResponseSuccess
 	confirmed, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
-		ok, triggers, err := r.dialogs.BindShortcuts(r.c.on(portaldialogs.ServiceName), r.c.caller, portaldialogs.ShortcutsRequest{
+		ok, triggers, err := r.dialogs.BindShortcuts(r.c.onShell(), r.c.caller, portaldialogs.ShortcutsRequest{
 			Title: shortcutsTitle, Note: shortcutsNote(r.owner), Rows: rows,
 		})
 		code = r.c.response("global shortcuts", ok, err)

@@ -12,11 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-)
-
-const (
-	notifExtName = "dev.stubbe.lys.Notifications1"
-	notifExtPath = dbus.ObjectPath("/dev/stubbe/lys/Notifications")
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 type NotificationKey struct {
@@ -275,34 +271,12 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 }
 
 type RealNotifications struct {
-	conn *dbus.Conn
+	conn   *dbus.Conn
+	remote dbusx.Remote
 }
 
 func NewRealNotifications(conn *dbus.Conn) *RealNotifications {
-	return &RealNotifications{conn: conn}
-}
-
-func (r *RealNotifications) call(ctx context.Context, method string, out any, args ...any) error {
-	call := r.conn.Object(notifExtName, notifExtPath).CallWithContext(ctx, notifExtName+"."+method, 0, args...)
-	if call.Err != nil {
-		return call.Err
-	}
-	if out != nil {
-		return call.Store(out)
-	}
-	return nil
-}
-
-func (r *RealNotifications) prop(ctx context.Context, name string, out any) error {
-	var v dbus.Variant
-	if err := r.conn.Object(notifExtName, notifExtPath).CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, notifExtName, name).Store(&v); err != nil {
-		return err
-	}
-	b, err := json.Marshal(v.Value())
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
+	return &RealNotifications{conn: conn, remote: dbusx.NewRemote(conn, notifications.LysShellAddress)}
 }
 
 func (r *RealNotifications) List(ctx context.Context, before *NotificationKey, limit uint32) ([]NotificationRow, error) {
@@ -315,9 +289,9 @@ func (r *RealNotifications) List(ctx context.Context, before *NotificationKey, l
 	}
 	var err error
 	if before == nil {
-		err = r.call(ctx, "List", &rows, limit)
+		err = r.remote.Call(ctx, "List", []any{&rows}, limit)
 	} else {
-		err = r.call(ctx, "ListBefore", &rows, before.Stamp, before.ID, limit)
+		err = r.remote.Call(ctx, "ListBefore", []any{&rows}, before.Stamp, before.ID, limit)
 	}
 	if err != nil {
 		return nil, err
@@ -330,39 +304,35 @@ func (r *RealNotifications) List(ctx context.Context, before *NotificationKey, l
 }
 
 func (r *RealNotifications) Count(ctx context.Context) (uint32, error) {
-	var n uint32
-	return n, r.prop(ctx, "Count", &n)
+	return dbusx.Read(ctx, r.remote, notifications.Count)
 }
 
 func (r *RealNotifications) PopupCount(ctx context.Context) (uint32, error) {
-	var n uint32
-	return n, r.prop(ctx, "PopupCount", &n)
+	return dbusx.Read(ctx, r.remote, notifications.PopupCount)
 }
 
 func (r *RealNotifications) Dnd(ctx context.Context) (bool, error) {
-	var b bool
-	return b, r.prop(ctx, "Dnd", &b)
+	return dbusx.Read(ctx, r.remote, notifications.Dnd)
 }
 
 func (r *RealNotifications) PopupDuration(ctx context.Context) (uint32, error) {
-	var n uint32
-	return n, r.prop(ctx, "PopupDuration", &n)
+	return dbusx.Read(ctx, r.remote, notifications.PopupDuration)
 }
 
 func (r *RealNotifications) Dismiss(ctx context.Context, id uint32) error {
-	return r.call(ctx, "Dismiss", nil, id)
+	return r.remote.Call(ctx, "Dismiss", nil, id)
 }
 
 func (r *RealNotifications) DismissAll(ctx context.Context) error {
-	return r.call(ctx, "DismissAll", nil)
+	return r.remote.Call(ctx, "DismissAll", nil)
 }
 
 func (r *RealNotifications) SetDnd(ctx context.Context, enabled bool) error {
-	return r.call(ctx, "SetDnd", nil, enabled)
+	return r.remote.Call(ctx, "SetDnd", nil, enabled)
 }
 
 func (r *RealNotifications) SetDndUntil(ctx context.Context, until int64) error {
-	return r.call(ctx, "SetDndUntil", nil, until)
+	return r.remote.Call(ctx, "SetDndUntil", nil, until)
 }
 
 func (r *RealNotifications) Post(ctx context.Context, post NotificationPost, wait bool, timeout time.Duration) (uint32, string, bool, error) {

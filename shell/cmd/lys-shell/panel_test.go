@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/service/shellipc"
@@ -30,6 +31,11 @@ func fakeShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	released <- release
+}
+
+func serveShellControl(t *testing.T, conn *dbus.Conn, state *shellipc.State, hooks shellipc.Hooks) {
+	t.Helper()
+	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return shellipc.Serve(conn, state, hooks) })
 }
 
 func TestPanelLifecycleCommands(t *testing.T) {
@@ -68,7 +74,7 @@ func TestPanelDashboard(t *testing.T) {
 	}
 	var monitors []string
 	var mu sync.Mutex
-	release, err := shellipc.Serve(dbustest.SessionConn(t), shellipc.NewState(nil), shellipc.Hooks{
+	serveShellControl(t, dbustest.SessionConn(t), shellipc.NewState(nil), shellipc.Hooks{
 		DashboardToggle: func(m string) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -79,10 +85,6 @@ func TestPanelDashboard(t *testing.T) {
 			return nil
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
 	if stdout, stderr, code := runCaptured(t, false, "panel", "dashboard"); code != 0 || stdout != "" {
 		t.Errorf("toggle: %d %q %q", code, stdout, stderr)
 	}
@@ -106,11 +108,7 @@ func TestPanelBarVisibility(t *testing.T) {
 	}
 	state := shellipc.NewState(nil)
 	state.SetConnectors([]string{"DP-1", "DP-2"})
-	release, err := shellipc.Serve(dbustest.SessionConn(t), state, shellipc.Hooks{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	serveShellControl(t, dbustest.SessionConn(t), state, shellipc.Hooks{})
 	steps := []struct {
 		args []string
 		want string
@@ -141,25 +139,23 @@ func TestPanelBarVisibility(t *testing.T) {
 func TestPanelRevealReachesTheBars(t *testing.T) {
 	dbustest.Session(t)
 	state := shellipc.NewState(nil)
-	release, err := shellipc.Serve(dbustest.SessionConn(t), state, shellipc.Hooks{})
+	shell := dbustest.SessionConn(t)
+	unexport, err := shellipc.Serve(shell, state, shellipc.Hooks{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	shellbustest.Own(t, shell)
 	if _, stderr, code := runCaptured(t, false, "panel", "reveal"); code != 1 || !strings.Contains(stderr, "bars not ready") {
 		t.Errorf("no bars yet: %d %q", code, stderr)
 	}
-	release()
+	unexport()
 	var mu sync.Mutex
 	var revealed []string
-	release, err = shellipc.Serve(dbustest.SessionConn(t), state, shellipc.Hooks{BarReveal: func(monitor string) {
+	serveShellControl(t, shell, state, shellipc.Hooks{BarReveal: func(monitor string) {
 		mu.Lock()
 		defer mu.Unlock()
 		revealed = append(revealed, monitor)
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
 	for _, s := range []struct {
 		args []string
 		want string
@@ -203,7 +199,7 @@ func TestPanelFocusHandsABarTheKeyboard(t *testing.T) {
 	state := shellipc.NewState(nil)
 	var mu sync.Mutex
 	var focused []string
-	release, err := shellipc.Serve(dbustest.SessionConn(t), state, shellipc.Hooks{BarFocus: func(monitor string) error {
+	serveShellControl(t, dbustest.SessionConn(t), state, shellipc.Hooks{BarFocus: func(monitor string) error {
 		mu.Lock()
 		defer mu.Unlock()
 		focused = append(focused, monitor)
@@ -212,10 +208,6 @@ func TestPanelFocusHandsABarTheKeyboard(t *testing.T) {
 		}
 		return nil
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
 	for _, args := range [][]string{{"panel", "focus"}, {"panel", "focus", "DP-2"}} {
 		if stdout, stderr, code := runCaptured(t, false, args...); code != 0 || stdout != "" {
 			t.Errorf("%v: %d %q %q", args, code, stdout, stderr)

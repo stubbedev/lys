@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
@@ -122,16 +123,16 @@ func (g *CaptureGroup) Tools() []mcp.Tool {
 }
 
 type RealCapture struct {
-	conn   *dbus.Conn
-	shot   *screenshot.Client
-	recObj dbus.BusObject
+	conn     *dbus.Conn
+	shot     *screenshot.Client
+	recorder dbusx.Remote
 }
 
 func NewRealCapture(conn *dbus.Conn) *RealCapture {
 	r := &RealCapture{conn: conn}
 	if conn != nil {
 		r.shot = screenshot.NewClient(conn)
-		r.recObj = conn.Object(recorder.ServiceName, recorder.ServicePath)
+		r.recorder = dbusx.NewRemote(conn, recorder.Address)
 	}
 	return r
 }
@@ -164,11 +165,9 @@ func (r *RealCapture) Record(ctx context.Context, action string) error {
 	if method == "" {
 		return mcp.Unknown("recorder action", action)
 	}
-	return r.recObj.CallWithContext(ctx, recorder.ServiceName+"."+method, 0).Err
+	return r.recorder.Call(ctx, method, nil)
 }
 
 func (r *RealCapture) ReplaySave(ctx context.Context) (string, error) {
-	var path string
-	err := r.recObj.CallWithContext(ctx, recorder.ServiceName+".ReplaySave", 0).Store(&path)
-	return path, err
+	return dbusx.Ask[string](ctx, r.recorder, "ReplaySave")
 }

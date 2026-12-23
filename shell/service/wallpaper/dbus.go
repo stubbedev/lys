@@ -7,19 +7,19 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.Wallpaper1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Wallpaper")
-	Interface   = "dev.stubbe.lys.Wallpaper1"
-)
+// Interface is the wallpaper service's interface.
+const Interface = "dev.stubbe.lys.Wallpaper1"
 
-var address = dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface, Activatable: true}
+// Address is where the shell serves the wallpaper service, which a
+// change of the wallpaper may start it for. Asking what shows does not:
+// see NewClient.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.WallpaperPath, Interface: Interface, Activatable: true}
 
-// ColorsExtracted is the signal the service sends from ServicePath each
+// ColorsExtracted is the signal the service sends from Address each
 // time an extraction finished.
 var ColorsExtracted = dbusx.NewSignal[struct{}](Interface, "ColorsExtracted")
 
@@ -29,17 +29,13 @@ type Daemon struct {
 	svc *Service
 }
 
-// Export serves the object and its read-only properties under the
-// well-known name and forwards every finished extraction as the
-// ColorsExtracted signal. The returned function stops the forwarding,
-// releases the name and unexports the object. A name already owned is
-// dbusx.ErrNameTaken and leaves nothing exported.
+// Export serves the object and its read-only properties on conn and
+// forwards every finished extraction as the ColorsExtracted signal. The
+// returned function stops the forwarding and unexports the object.
 func Export(conn *dbus.Conn, svc *Service) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      ServiceName,
-		Path:      ServicePath,
-		Interface: Interface,
-		Methods:   &Daemon{svc: svc},
+	unexport, err := dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name:    Address.Interface,
+		Methods: &Daemon{svc: svc},
 		Properties: dbusx.Getters{
 			"IsCycling":      func() any { return svc.CyclingConfig() != nil },
 			"ThemingMonitor": func() any { return svc.ThemingMonitor() },
@@ -47,7 +43,7 @@ func Export(conn *dbus.Conn, svc *Service) (func(), error) {
 		Signals: []dbusx.SignalDecl{ColorsExtracted},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("wallpaper: serve %s: %w", ServiceName, err)
+		return nil, err
 	}
 	extracted, unsubscribe := svc.Extracted()
 	done := make(chan struct{})
@@ -57,7 +53,7 @@ func Export(conn *dbus.Conn, svc *Service) (func(), error) {
 			case <-done:
 				return
 			case <-extracted:
-				if err := ColorsExtracted.Emit(conn, ServicePath, struct{}{}); err != nil {
+				if err := ColorsExtracted.Emit(conn, Address.Path, struct{}{}); err != nil {
 					log.Printf("wallpaper: %v", err)
 				}
 			}
@@ -66,7 +62,7 @@ func Export(conn *dbus.Conn, svc *Service) (func(), error) {
 	return func() {
 		close(done)
 		unsubscribe()
-		release()
+		unexport()
 	}, nil
 }
 
@@ -160,8 +156,9 @@ func (d *Daemon) ListMonitors() ([]string, *dbus.Error) {
 
 // Client drives a running daemon (the WallpaperProxy the CLI uses).
 type Client struct {
-	conn   *dbus.Conn
-	remote dbusx.Remote
+	conn *dbus.Conn
+	// changes calls what changes the wallpaper, asks what only reads it.
+	changes, asks dbusx.Remote
 }
 
 // Connect dials the session bus.
@@ -173,9 +170,13 @@ func Connect() (*Client, error) {
 	return NewClient(conn), nil
 }
 
-// NewClient wraps an existing connection.
+// NewClient wraps an existing connection. A call that changes the
+// wallpaper starts a stopped shell; one that asks what shows is
+// dbusx.ErrNotRunning then.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{conn: conn, remote: dbusx.NewRemote(conn, address)}
+	asked := Address
+	asked.Activatable = false
+	return &Client{conn: conn, changes: dbusx.NewRemote(conn, Address), asks: dbusx.NewRemote(conn, asked)}
 }
 
 // Close drops the bus connection.
@@ -183,56 +184,56 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // SetWallpaper sets path on monitor ("" for all).
 func (c *Client) SetWallpaper(ctx context.Context, path, monitor string) error {
-	return c.remote.Call(ctx, "SetWallpaper", nil, path, monitor)
+	return c.changes.Call(ctx, "SetWallpaper", nil, path, monitor)
 }
 
 // SetFitMode sets the fit mode on monitor ("" for all).
 func (c *Client) SetFitMode(ctx context.Context, mode, monitor string) error {
-	return c.remote.Call(ctx, "SetFitMode", nil, mode, monitor)
+	return c.changes.Call(ctx, "SetFitMode", nil, mode, monitor)
 }
 
 // StartCycling starts cycling directory.
 func (c *Client) StartCycling(ctx context.Context, directory string, intervalSecs uint32, mode string) error {
-	return c.remote.Call(ctx, "StartCycling", nil, directory, intervalSecs, mode)
+	return c.changes.Call(ctx, "StartCycling", nil, directory, intervalSecs, mode)
 }
 
 // StopCycling stops cycling.
 func (c *Client) StopCycling(ctx context.Context) error {
-	return c.remote.Call(ctx, "StopCycling", nil)
+	return c.changes.Call(ctx, "StopCycling", nil)
 }
 
 // Next advances the cycle.
-func (c *Client) Next(ctx context.Context) error { return c.remote.Call(ctx, "Next", nil) }
+func (c *Client) Next(ctx context.Context) error { return c.changes.Call(ctx, "Next", nil) }
 
 // Previous rewinds the cycle.
-func (c *Client) Previous(ctx context.Context) error { return c.remote.Call(ctx, "Previous", nil) }
+func (c *Client) Previous(ctx context.Context) error { return c.changes.Call(ctx, "Previous", nil) }
 
 // ExtractColors re-runs color extraction.
 func (c *Client) ExtractColors(ctx context.Context) error {
-	return c.remote.Call(ctx, "ExtractColors", nil)
+	return c.changes.Call(ctx, "ExtractColors", nil)
 }
 
 // WallpaperForMonitor reads a monitor's wallpaper path.
 func (c *Client) WallpaperForMonitor(ctx context.Context, monitor string) (string, error) {
-	return dbusx.Ask[string](ctx, c.remote, "WallpaperForMonitor", monitor)
+	return dbusx.Ask[string](ctx, c.asks, "WallpaperForMonitor", monitor)
 }
 
 // GetFitMode reads a monitor's fit mode.
 func (c *Client) GetFitMode(ctx context.Context, monitor string) (string, error) {
-	return dbusx.Ask[string](ctx, c.remote, "GetFitMode", monitor)
+	return dbusx.Ask[string](ctx, c.asks, "GetFitMode", monitor)
 }
 
 // GetIsCycling reads whether cycling is active.
 func (c *Client) GetIsCycling(ctx context.Context) (bool, error) {
-	return dbusx.Ask[bool](ctx, c.remote, "GetIsCycling")
+	return dbusx.Ask[bool](ctx, c.asks, "GetIsCycling")
 }
 
 // SetThemingMonitor picks the theming monitor ("" for the default).
 func (c *Client) SetThemingMonitor(ctx context.Context, monitor string) error {
-	return c.remote.Call(ctx, "SetThemingMonitor", nil, monitor)
+	return c.changes.Call(ctx, "SetThemingMonitor", nil, monitor)
 }
 
 // ListMonitors lists the registered monitors.
 func (c *Client) ListMonitors(ctx context.Context) ([]string, error) {
-	return dbusx.Ask[[]string](ctx, c.remote, "ListMonitors")
+	return dbusx.Ask[[]string](ctx, c.asks, "ListMonitors")
 }

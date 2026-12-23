@@ -127,7 +127,7 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 	if cfg.restoreVirtual != nil {
 		size = *cfg.restoreVirtual
 	} else {
-		allowed, _, err := portaldialogs.NewClient(c.conn).Access(call.on(portaldialogs.ServiceName), call.caller, virtualConsent)
+		allowed, _, err := portaldialogs.NewClient(c.conn).Access(call.onShell(), call.caller, virtualConsent)
 		if code := call.response("screencast virtual display", allowed, err); code != ResponseSuccess {
 			return sharedScreens{}, code
 		}

@@ -148,7 +148,7 @@ func main() {
 | A property declared once for its server and its clients | `Property`, or `Plain` when its value crosses the bus as it is |
 | A property that holds its value and is announced when it changes | `NewPublished`, listed in `Published`; `Set` |
 | Calling a service's interface | `NewRemote` with an `Address`, `Remote.Call`; `Ask` for a method that returns one value |
-| A property read once, or followed | `Read`; `Follow`, `FollowAll` for several of one interface |
+| A property read once, or followed | `Read`, `Follow`; `ReadAll`, `FollowAll` for several of one interface |
 | Failing so that the client can tell why | `Refuse` with an error wrapping `ErrNotFound`, `ErrRefused`, `ErrCancelled`, `ErrUnavailable`, `ErrBusy`, `ErrInvalidArgs` or a `NewNamedError` |
 | A signal declared once | `NewSignal`; `Signal[T]` declares, emits and decodes it |
 | A signal whose arguments are not read | `NewSignal` with a `T` without fields: it decodes whatever the signal carries |
@@ -360,6 +360,20 @@ later decide about that very process; it is closed when the call returns.
 Where the bus offers none, the caller is named by its pid and start time.
 Errors say which of the two was used.
 
+## shellbus
+
+lys-shell serves every interface of its own under one session bus name,
+`shellbus.Name` (`dev.stubbe.lys.Shell1`), each at the object its `...Path`
+constant names. The package of an interface holds the rest of its contract and
+exports it as a `dbusx.Address`. The shell exports all of them before it takes the
+name, so a caller that finds the name finds them all: `dbusx.ErrNotRunning` is a
+stopped shell, `dbusx.ErrUnavailable` a running one without that interface. A call
+starts a stopped shell only through an `Activatable` address, which the dialogs,
+the captures and the changes of the wallpaper have.
+
+`shellbus/shellbustest` stands in for the shell on a test's bus: `Serve` exports
+interfaces and takes the name.
+
 ## portaldialogs
 
 `portaldialogs` is the `dev.stubbe.lys.PortalDialogs1` contract: native dialogs
@@ -371,7 +385,7 @@ prompt and administrator authentication.
 | --- | --- |
 | `Host` | Implemented by a shell; each call blocks until the user answers or the request is dismissed |
 | `Daemon` | Serves a `Host`: `NewDaemon`, then `Export` |
-| `Client` | Calls the service, bounded only by its `ctx`; `WatchAuthentication` follows an authentication through a `dbusx` watch: it hears only the host owning the name, fails when that host loses the name or signals what the contract does not define, and leaves the connection's match rules as they were |
+| `Client` | Calls the service, bounded only by its `ctx`; `WatchAuthentication` follows an authentication through a `dbusx` watch: it hears only the running shell, fails when that shell leaves the bus or signals what the contract does not define, and leaves the connection's match rules as they were |
 | `Emitter` | Sends the authentication signals |
 | `Caller`, `Choice` | The request context every dialog receives |
 

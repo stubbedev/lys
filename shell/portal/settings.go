@@ -497,9 +497,9 @@ func followFiles(events <-chan fsd.Event, errs <-chan error, refresh func()) {
 // watchColorsExtracted runs extracted for every ColorsExtracted the
 // shell's wallpaper service emits; the returned func stops.
 func watchColorsExtracted(conn *dbus.Conn, extracted func()) (stop func(), err error) {
-	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(wallpaper.ServiceName),
+	watch, err := dbusx.WatchSignals(context.Background(), conn, dbusx.FromOwner(wallpaper.Address.Name),
 		func(err error) { warnf("settings: %v", err) },
-		dbusx.On(wallpaper.ColorsExtracted, wallpaper.ServicePath, func(struct{}, dbus.Sequence) error {
+		dbusx.On(wallpaper.ColorsExtracted, wallpaper.Address.Path, func(struct{}, dbus.Sequence) error {
 			extracted()
 			return nil
 		}))

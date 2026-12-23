@@ -9,15 +9,16 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.Print1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Print")
-	iface       = "dev.stubbe.lys.Print1"
-)
+// Interface is the print dialog's interface.
+const Interface = "dev.stubbe.lys.Print1"
+
+// Address is where the shell serves the print dialog, which a call may start it
+// for.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.PrintPath, Interface: Interface, Activatable: true}
 
 // Setting is one flat print-setting key/value pair.
 type Setting struct{ Key, Value string }
@@ -67,10 +68,9 @@ type Daemon struct{ host Host }
 // NewDaemon wraps the host for export.
 func NewDaemon(host Host) *Daemon { return &Daemon{host: host} }
 
-// Export serves the interface under its name; the returned release
-// drops the name.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d})
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: d})
 }
 
 // Prepare shows the dialog.
@@ -98,10 +98,10 @@ func (d *Daemon) Dismiss(handle string) *dbus.Error {
 }
 
 // Client calls the shell's print host; Prepare waits on the user.
-type Client struct{ obj dbus.BusObject }
+type Client struct{ remote dbusx.Remote }
 
 // NewClient addresses the host over conn.
-func NewClient(conn *dbus.Conn) *Client { return &Client{obj: conn.Object(ServiceName, ServicePath)} }
+func NewClient(conn *dbus.Conn) *Client { return &Client{remote: dbusx.NewRemote(conn, Address)} }
 
 // Prepare shows the dialog.
 func (c *Client) Prepare(ctx context.Context, caller portaldialogs.Caller, r PrepareRequest) (granted bool, settings []Setting, setup PageSetup, token uint32, err error) {
@@ -111,17 +111,17 @@ func (c *Client) Prepare(ctx context.Context, caller portaldialogs.Caller, r Pre
 	if r.OutputFormats == nil {
 		r.OutputFormats = []string{}
 	}
-	err = c.obj.CallWithContext(ctx, iface+".Prepare", 0, caller, r).Store(&granted, &settings, &setup, &token)
+	err = c.remote.Call(ctx, "Prepare", []any{&granted, &settings, &setup, &token}, caller, r)
 	return granted, settings, setup, token, err
 }
 
 // Print spools document, which stays the caller's to close.
 func (c *Client) Print(ctx context.Context, caller portaldialogs.Caller, title string, document dbus.UnixFD, token uint32) (sent bool, err error) {
-	err = c.obj.CallWithContext(ctx, iface+".Print", 0, caller, title, document, token).Store(&sent)
+	err = c.remote.Call(ctx, "Print", []any{&sent}, caller, title, document, token)
 	return sent, err
 }
 
 // Dismiss takes down the dialog showing for the request at handle.
 func (c *Client) Dismiss(ctx context.Context, handle string) error {
-	return c.obj.CallWithContext(ctx, iface+".Dismiss", 0, handle).Err
+	return c.remote.Call(ctx, "Dismiss", nil, handle)
 }

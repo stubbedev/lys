@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 )
 
 func TestCopyTextReachesTheShellsClipboard(t *testing.T) {
@@ -22,7 +23,7 @@ func TestCopyTextReachesTheShellsClipboard(t *testing.T) {
 		defer mu.Unlock()
 		return slices.Clone(copied)
 	}
-	release, err := NewDaemon(func(text string) error {
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(func(text string) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if failing {
@@ -30,14 +31,10 @@ func TestCopyTextReachesTheShellsClipboard(t *testing.T) {
 		}
 		copied = append(copied, text)
 		return nil
-	}).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-	obj := bus.Conn(t).Object(ServiceName, ServicePath)
+	}).Export)
+	obj := bus.Conn(t).Object(Address.Name, Address.Path)
 	call := func(text string) error {
-		return obj.CallWithContext(t.Context(), ServiceName+".CopyText", 0, text).Err
+		return obj.CallWithContext(t.Context(), Interface+".CopyText", 0, text).Err
 	}
 
 	if err := call("ld-folder-symbolic"); err != nil {

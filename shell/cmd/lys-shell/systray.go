@@ -27,7 +27,7 @@ func systrayCommand() *cli.Command {
 }
 
 func withSystray(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "System tray", name: sni.DaemonName, path: sni.DaemonPath, iface: sni.DaemonName}, run)
+	return withDaemon(daemon{label: "System tray", address: sni.DaemonAddress}, run)
 }
 
 func systrayList(m *cli.Matches, p *daemonProxy) error {

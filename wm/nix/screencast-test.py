@@ -19,7 +19,8 @@ NOT_DIMMED = 3
 PAGE_LOADS_S = 300
 DIALOG_READY_S = 60
 CAST_LINKED = "jq -e '([.[] | select(.type == \"PipeWire:Interface:Node\" and .info.props[\"media.class\"] == \"Stream/Input/Video\") | .id]) as $viewers | any(.[]; .type == \"PipeWire:Interface:Link\" and .info.state == \"active\" and (.info[\"input-node-id\"] as $node | $viewers | index($node)))'"
-PICKER_SERVICE = "dev.stubbe.lys.SharePicker1"
+SHELL_NAME = "dev.stubbe.lys.Shell1"
+PICKER_INTERFACE = "dev.stubbe.lys.SharePicker1"
 SOURCE_MONITOR = 1
 SOURCE_WINDOW = 2
 SELECT_SOURCES_TYPES = re.compile(r'string "types"\s+variant\s+uint32 (\d+)')
@@ -516,9 +517,9 @@ STEPS = {
 
 if params["portal"] != "wlr":
     machine.succeed(as_alice(f"{params['background']} select-sources {params['method_calls']} org.freedesktop.impl.portal.ScreenCast SelectSources"))
-    machine.succeed(as_alice(f"{params['background']} pick-window {params['method_calls']} {PICKER_SERVICE} PickWindow"))
+    machine.succeed(as_alice(f"{params['background']} pick-window {params['method_calls']} {PICKER_INTERFACE} PickWindow"))
     machine.wait_until_succeeds("[ $(pgrep -c -u alice -x dbus-monitor) -eq 2 ]", timeout=30)
-    machine.wait_until_succeeds(as_alice(f"busctl --user list --no-legend | grep -q {PICKER_SERVICE}"), timeout=CHOOSER_APPEARS_S)
+    machine.wait_until_succeeds(as_alice(f"busctl --user list --acquired --no-legend | grep -q {SHELL_NAME}"), timeout=CHOOSER_APPEARS_S)
 launch("animation")
 machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'length == 1'", timeout=30)
 machine.sleep(3)

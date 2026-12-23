@@ -191,7 +191,7 @@ func (c *screenCast) clickWindow(call *call, cfg castState) ([]sharepicker.Targe
 			req.Screen = name
 		}
 	}
-	reply, err := sharepicker.NewClient(c.conn).PickWindow(call.on(sharepicker.ServiceName), call.caller, req)
+	reply, err := sharepicker.NewClient(c.conn).PickWindow(call.onShell(), call.caller, req)
 	switch {
 	case call.closed():
 		return nil, ResponseCancelled, true
@@ -308,7 +308,7 @@ func (c *screenCast) pick(call *call, cfg castState) (token bool, targets []shar
 	// No window list: the picker enumerates toplevels itself and
 	// replies identifiers the capture re-resolves.
 	sources := pickerSources(cfg.types, c.offersDynamic())
-	reply, err := sharepicker.NewClient(c.conn).Pick(call.on(sharepicker.ServiceName), call.caller, sharepicker.Request{
+	reply, err := sharepicker.NewClient(c.conn).Pick(call.onShell(), call.caller, sharepicker.Request{
 		Sources: sources, AllowToken: cfg.persistMode > 0, Multiple: cfg.multiple,
 	})
 	switch {

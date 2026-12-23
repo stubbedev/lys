@@ -17,12 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.IdleInhibit1"
-	ServicePath = "/dev/stubbe/lys/IdleInhibit"
-)
-
 // State is the reactive state: whether the user's inhibition runs,
 // the stored duration in minutes (0 = indefinite), the seconds left on
 // the timer when one is running, and the holds apps (through the

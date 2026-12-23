@@ -27,18 +27,18 @@ screencopy {
 }
 ```
 
-The stub forwards the request to the running shell over
-`dev.stubbe.lys.SharePicker1` (the shell registers it at startup), the shell pops up
-the picker surface, and the selection is printed back as the
-`[SELECTION].../...` line XDPH expects. Pass `--allow-token` to pre-check the
+The stub forwards the request to the shell's `dev.stubbe.lys.SharePicker1`
+interface on the bus name `dev.stubbe.lys.Shell1`, the shell pops up the picker
+surface, and the selection is printed back as the `[SELECTION].../...` line XDPH
+expects. Pass `--allow-token` to pre-check the
 restore-token box:
 
 ```ini
 custom_picker_binary = lys-shell portal share-picker --allow-token
 ```
 
-The shell must be running (`lys-shell shell`) for the picker to appear; otherwise
-the stub exits with an error and XDPH falls back to its own behaviour.
+D-Bus starts a shell that is not running. When it cannot, the stub exits with an
+error and XDPH falls back to its own behaviour.
 
 ## Removing the second prompt for "share whole monitor" (Chrome)
 

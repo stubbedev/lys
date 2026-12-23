@@ -233,8 +233,7 @@ func (r *RealLauncher) Run(ctx context.Context, raw string) (LauncherRunResult, 
 		if r.conn == nil {
 			return LauncherRunResult{}, errors.New("launcher: no session bus to copy with")
 		}
-		if err := r.conn.Object(clipboardipc.ServiceName, clipboardipc.ServicePath).
-			CallWithContext(ctx, clipboardipc.ServiceName+".CopyText", 0, o.Text).Err; err != nil {
+		if err := clipboardipc.CopyText(ctx, r.conn, o.Text); err != nil {
 			return LauncherRunResult{}, err
 		}
 		return LauncherRunResult{Action: "copied"}, nil

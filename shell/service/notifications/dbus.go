@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -21,9 +22,9 @@ type Server struct {
 	release func()
 }
 
-// Serve takes the well-known names and exports the objects; Release
-// drops them. A name already owned is dbusx.ErrNameTaken and leaves
-// nothing exported.
+// Serve exports both objects on conn and takes the specification's name;
+// Release drops them. A name already owned is dbusx.ErrNameTaken and
+// leaves nothing exported.
 func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 	svc.SetEmitter(func(signal string, args ...any) {
 		if err := conn.Emit(fdnotify.Path, signal, args...); err != nil {
@@ -54,7 +55,7 @@ func Serve(conn *dbus.Conn, svc *Service) (*Server, error) {
 	return server, nil
 }
 
-// Release drops the names and unexports the objects.
+// Release drops the name and unexports the objects.
 func (s *Server) Release() error {
 	s.release()
 	return nil
@@ -90,10 +91,26 @@ func (s *Server) GetServerInformation() (string, string, string, string, *dbus.E
 	return ServerName, ServerVendor, ServerVersion, SpecVersion, nil
 }
 
-// lys-shell's control extension, which `lys-shell notify` drives.
+// LysShellInterface is lys-shell's control extension, which `lys-shell
+// notify` drives.
+const LysShellInterface = "dev.stubbe.lys.Notifications1"
+
+// LysShellAddress is where the shell serves LysShellInterface.
+var LysShellAddress = dbusx.Address{Name: shellbus.Name, Path: shellbus.NotificationsPath, Interface: LysShellInterface}
+
+// The properties of LysShellInterface.
 const (
-	LysShellName = "dev.stubbe.lys.Notifications1"
-	LysShellPath = dbus.ObjectPath("/dev/stubbe/lys/Notifications")
+	Count         = dbusx.Plain[uint32]("Count")
+	PopupCount    = dbusx.Plain[uint32]("PopupCount")
+	PopupDuration = dbusx.Plain[uint32]("PopupDuration")
+	Dnd           = dbusx.Plain[bool]("Dnd")
+)
+
+// Why do-not-disturb is as it is, and until when: the zero time for no
+// end.
+var (
+	DndReason = dbusx.Property[FocusReason, string]{Name: "DndReason", Encode: FocusReason.String, Decode: ParseFocusReason}
+	DndUntil  = dbusx.Property[time.Time, int64]{Name: "DndUntil", Encode: unixOrZero, Decode: timeOrZero}
 )
 
 // defaultPopupDuration is how long a popup shows, in milliseconds, until configured.
@@ -181,41 +198,39 @@ func (d *lysShellDaemon) page(before *Key, limit uint32) ([]ListRow, *dbus.Error
 // announces Dnd, DndReason and DndUntil in a PropertiesChanged whenever
 // do-not-disturb changes, until the returned release.
 func ServeLysShell(conn *dbus.Conn, svc *Service) (func(), error) {
-	return serveLysShell(conn, svc, lysShellService(svc))
+	return serveLysShell(conn, svc, lysShellInterface(svc))
 }
 
 func focusProperties(f Focus) map[string]any {
 	return map[string]any{
-		"Dnd":       f.On,
-		"DndReason": f.Reason.String(),
-		"DndUntil":  unixOrZero(f.Until),
+		string(Dnd):    f.On,
+		DndReason.Name: DndReason.Encode(f.Reason),
+		DndUntil.Name:  DndUntil.Encode(f.Until),
 	}
 }
 
-func lysShellService(svc *Service) dbusx.Service {
+func lysShellInterface(svc *Service) dbusx.Interface {
 	d := &lysShellDaemon{svc: svc}
 	d.popupDuration.Store(defaultPopupDuration)
 	properties := dbusx.Getters{
-		"PopupDuration": func() any { return d.popupDuration.Load() },
-		"Count":         func() any { return intconv.Clamp[uint32](svc.Count()) },
-		"PopupCount":    func() any { return intconv.Clamp[uint32](len(svc.Popups())) },
+		string(PopupDuration): func() any { return d.popupDuration.Load() },
+		string(Count):         func() any { return intconv.Clamp[uint32](svc.Count()) },
+		string(PopupCount):    func() any { return intconv.Clamp[uint32](len(svc.Popups())) },
 	}
 	for name := range focusProperties(Focus{}) {
 		properties[name] = func() any { return focusProperties(svc.Focus())[name] }
 	}
-	return dbusx.Service{
-		Name:       LysShellName,
-		Path:       LysShellPath,
-		Interface:  LysShellName,
+	return dbusx.Interface{
+		Name:       LysShellAddress.Interface,
 		Methods:    d,
 		Properties: properties,
 	}
 }
 
-func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), error) {
+func serveLysShell(conn *dbus.Conn, svc *Service, iface dbusx.Interface) (func(), error) {
 	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("notifications"))
 	events, stop := svc.Subscribe()
-	release, err := dbusx.Serve(conn, s)
+	unexport, err := dbusx.Export(conn, LysShellAddress.Path, iface)
 	if err != nil {
 		stop()
 		return nil, err
@@ -227,13 +242,13 @@ func serveLysShell(conn *dbus.Conn, svc *Service, s dbusx.Service) (func(), erro
 			if ev.Kind != EventDnd {
 				continue
 			}
-			changes.Announce(LysShellPath, LysShellName, func() map[string]any { return focusProperties(svc.Focus()) })
+			changes.Announce(LysShellAddress.Path, LysShellAddress.Interface, func() map[string]any { return focusProperties(svc.Focus()) })
 		}
 	}()
 	return func() {
 		stop()
 		<-done
-		release()
+		unexport()
 	}, nil
 }
 
@@ -242,4 +257,11 @@ func unixOrZero(t time.Time) int64 {
 		return 0
 	}
 	return t.Unix()
+}
+
+func timeOrZero(seconds int64) (time.Time, error) {
+	if seconds == 0 {
+		return time.Time{}, nil
+	}
+	return time.Unix(seconds, 0), nil
 }

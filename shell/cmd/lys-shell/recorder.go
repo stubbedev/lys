@@ -34,7 +34,7 @@ func recorderCommand() *cli.Command {
 }
 
 func withRecorder(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Recorder", name: recorder.ServiceName, path: recorder.ServicePath, iface: recorder.ServiceName}, run)
+	return withDaemon(daemon{label: "Recorder", address: recorder.Address}, run)
 }
 
 func recorderAction(op, method, done string) func(*cli.Matches, *daemonProxy) error {

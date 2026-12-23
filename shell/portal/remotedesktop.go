@@ -482,7 +482,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 	}
 	if !restoring {
 		body := remoteConsentBody(state.types, sharing, clipboard)
-		allowed, _, err := dialogs.Access(c.on(portaldialogs.ServiceName), c.caller, portaldialogs.AccessRequest{
+		allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
 			Title: "Allow remote control?", Body: body,
 			GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,
 		})

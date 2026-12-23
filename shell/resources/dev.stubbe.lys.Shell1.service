@@ -1,4 +1,4 @@
 [D-BUS Service]
-Name=dev.stubbe.lys.Screenshot1
+Name=dev.stubbe.lys.Shell1
 Exec=/usr/bin/lys-shell shell
 SystemdService=lys-shell.service

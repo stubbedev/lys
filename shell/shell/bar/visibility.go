@@ -139,26 +139,18 @@ func serveShellIPC(conn *dbus.Conn, application *app.Application, state *shellip
 		log.Print("shell ipc: no session bus")
 		return func() {}
 	}
-	var releases []func()
+	var down teardown
 	run := shellipc.Actions{
 		Quit:    func() { application.Invoke(application.Quit) },
 		Inspect: func() { application.Invoke(func() { application.SetInspect(true) }) },
 	}
 	if release, err := shellipc.ServeApplication(conn, run); err == nil {
-		releases = append(releases, release)
+		down.add(release)
 	} else {
 		log.Printf("shell ipc: application id: %v", err)
 	}
-	if release, err := shellipc.Serve(conn, state, hooks); err == nil {
-		releases = append(releases, release)
-	} else {
-		log.Printf("shell ipc: %v", err)
-	}
-	return func() {
-		for _, release := range releases {
-			release()
-		}
-	}
+	down.export(conn, "shell ipc", func(conn *dbus.Conn) (func(), error) { return shellipc.Serve(conn, state, hooks) })
+	return down.run
 }
 
 // plug registers a hotplugged output once its connector name is known

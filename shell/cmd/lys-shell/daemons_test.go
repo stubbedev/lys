@@ -11,6 +11,8 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
@@ -47,11 +49,7 @@ func TestIdleCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := idleinhibit.NewDaemon(idleinhibit.NewState(duration)).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, dbustest.SessionConn(t), idleinhibit.NewDaemon(idleinhibit.NewState(duration)).Export)
 	runSteps(t, []step{
 		{[]string{"idle", "status"}, "Inactive (duration: 30 min)\n"},
 		{[]string{"idle", "remaining", "+5"}, "Error: Failed to adjust remaining: idle inhibit is not active\n"},
@@ -83,11 +81,7 @@ func TestIdleCommands(t *testing.T) {
 // leaves the run as it was.
 func TestIdleDurationLimit(t *testing.T) {
 	dbustest.Session(t)
-	release, err := idleinhibit.NewDaemon(idleinhibit.NewState(inhibitduration.Duration{})).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, dbustest.SessionConn(t), idleinhibit.NewDaemon(idleinhibit.NewState(inhibitduration.Duration{})).Export)
 	runSteps(t, []step{
 		{[]string{"idle", "on", "71582788"}, "Enabled for 71582788 minutes\n"},
 		{[]string{"idle", "status"}, "Active (71582788:00 remaining, 71582788 min duration)\n"},
@@ -103,11 +97,7 @@ func TestNotifyCommands(t *testing.T) {
 	dbustest.Session(t)
 	runSteps(t, []step{{[]string{"notify", "list"}, "Error: Notification service not running. Start lys-shell shell first.\n"}})
 	svc := notifytest.NewService(t)
-	server, err := notifications.Serve(dbustest.SessionConn(t), svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = server.Release() }()
+	serveNotifications(t, svc)
 	runSteps(t, []step{{[]string{"notify", "list"}, "No notifications\n"}})
 	id := svc.Receive(notifications.Request{AppName: "mail", Summary: "New message", Body: "Hello there", ExpireTimeout: -1})
 	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", ExpireTimeout: -1})
@@ -124,6 +114,17 @@ func TestNotifyCommands(t *testing.T) {
 	}
 }
 
+func serveNotifications(t *testing.T, svc *notifications.Service) {
+	t.Helper()
+	conn := dbustest.SessionConn(t)
+	server, err := notifications.Serve(conn, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Release() })
+	shellbustest.Own(t, conn)
+}
+
 // TestNotifyListPagesTheWholeHistory pins `notify list` past one D-Bus
 // page: every notification once, newest first, and a page size the
 // daemon does not serve is an error rather than a silent clamp.
@@ -135,11 +136,7 @@ func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
-	server, err := notifications.Serve(dbustest.SessionConn(t), svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = server.Release() }()
+	serveNotifications(t, svc)
 	const sent = 2 * notifications.MaxPage
 	for i := 1; i <= sent; i++ {
 		svc.Receive(notifications.Request{AppName: "app", Summary: "s" + strconv.Itoa(i)})
@@ -151,10 +148,9 @@ func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 	}
 	runSteps(t, []step{{[]string{"notify", "list"}, want.String()}})
 
-	obj := dbustest.SessionConn(t).Object(notifications.LysShellName, notifications.LysShellPath)
+	shell := dbusx.NewRemote(dbustest.SessionConn(t), notifications.LysShellAddress)
 	for _, limit := range []uint32{0, notifications.MaxPage + 1} {
-		var rows []notifications.ListRow
-		if err := obj.Call(notifications.LysShellName+".List", 0, limit).Store(&rows); err == nil {
+		if rows, err := dbusx.Ask[[]notifications.ListRow](t.Context(), shell, "List", limit); err == nil {
 			t.Errorf("List(%d) served %d rows", limit, len(rows))
 		}
 	}
@@ -166,11 +162,7 @@ func TestRecorderCommands(t *testing.T) {
 	cfg := config.Defaults().Recorder
 	cfg.OutputDirectory, cfg.StartDelayMs = t.TempDir(), 0
 	state := recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg }, recorder.Hooks{}, time.Now)
-	release, err := recorder.NewDaemon(state).Export(dbustest.SessionConn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, dbustest.SessionConn(t), recorder.NewDaemon(state).Export)
 	runSteps(t, []step{
 		{[]string{"recorder", "status"}, "Idle\n"},
 		{[]string{"recorder", "start"}, "Recording started\n"},
@@ -195,11 +187,7 @@ func TestRecorderCommands(t *testing.T) {
 func TestNotifyDndUntil(t *testing.T) {
 	dbustest.Session(t)
 	svc := notifytest.NewService(t)
-	server, err := notifications.Serve(dbustest.SessionConn(t), svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = server.Release() }()
+	serveNotifications(t, svc)
 	runSteps(t, []step{
 		{[]string{"notify", "dnd", "--until", "soon"}, "Error: until \"soon\": want a time of day as HH:MM or a duration such as 30m or 1h\n"},
 		{[]string{"notify", "dnd", "--until", "23:59"}, "Do Not Disturb: enabled until 23:59\n"},

@@ -29,10 +29,7 @@ func serveClipboardCopy(conn *dbus.Conn, copyText func(text string) error) func(
 		log.Print("clipboard: no session bus; other processes cannot copy through the shell")
 		return func() {}
 	}
-	release, err := clipboardipc.NewDaemon(copyText).Export(conn)
-	if err != nil {
-		log.Printf("clipboard: daemon: %v", err)
-		return func() {}
-	}
-	return release
+	var down teardown
+	down.export(conn, "clipboard", clipboardipc.NewDaemon(copyText).Export)
+	return down.run
 }

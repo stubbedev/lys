@@ -12,22 +12,24 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// The MTP D-Bus service's name, path and error names.
+// The MTP D-Bus interface and its error names.
 const (
-	BusName   = "dev.stubbe.lys.MTP1"
-	Path      = dbus.ObjectPath("/dev/stubbe/lys/MTP")
-	Interface = BusName
+	Interface = "dev.stubbe.lys.MTP1"
 
-	ErrLockedName      = BusName + ".Error.Locked"
-	ErrGoneName        = BusName + ".Error.Gone"
-	ErrNotExistName    = BusName + ".Error.NotExist"
-	ErrExistName       = BusName + ".Error.Exist"
-	ErrPermissionName  = BusName + ".Error.Permission"
-	ErrUnsupportedName = BusName + ".Error.Unsupported"
+	ErrLockedName      = Interface + ".Error.Locked"
+	ErrGoneName        = Interface + ".Error.Gone"
+	ErrNotExistName    = Interface + ".Error.NotExist"
+	ErrExistName       = Interface + ".Error.Exist"
+	ErrPermissionName  = Interface + ".Error.Permission"
+	ErrUnsupportedName = Interface + ".Error.Unsupported"
 )
+
+// Address is where the shell serves Interface.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.MTPPath, Interface: Interface}
 
 const (
 	callTimeout = 30 * time.Second
@@ -101,12 +103,10 @@ func NewDaemon(src mtpfs.Source) *Daemon {
 
 // Export serves the daemon on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      BusName,
-		Path:      Path,
-		Interface: Interface,
-		Methods:   d,
-		Signals:   []dbusx.SignalDecl{Changed},
+	unexport, err := dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name:    Address.Interface,
+		Methods: d,
+		Signals: []dbusx.SignalDecl{Changed},
 	})
 	if err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 	}
 	return func() {
 		cancel()
-		release()
+		unexport()
 		d.closeAll()
 		d.mu.Lock()
 		d.conn = nil
@@ -143,7 +143,7 @@ func (d *Daemon) emitChanged() {
 	if conn == nil {
 		return
 	}
-	if err := Changed.Emit(conn, Path, struct{}{}); err != nil {
+	if err := Changed.Emit(conn, Address.Path, struct{}{}); err != nil {
 		log.Printf("mtp: %v", err)
 	}
 }

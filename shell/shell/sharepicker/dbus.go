@@ -7,16 +7,17 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.SharePicker1"
-	ServicePath = "/dev/stubbe/lys/SharePicker"
-	iface       = "dev.stubbe.lys.SharePicker1"
-)
+// Interface is the share picker's interface.
+const Interface = "dev.stubbe.lys.SharePicker1"
+
+// Address is where the shell serves the share picker, which a call may start it
+// for.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.SharePickerPath, Interface: Interface, Activatable: true}
 
 // Sources are the kinds of source a request may pick, a bit set.
 type Sources uint32
@@ -64,15 +65,9 @@ type Daemon struct {
 // NewDaemon wraps the picker for export.
 func NewDaemon(p *Picker) *Daemon { return &Daemon{picker: p} }
 
-// Export serves the object under the well-known name; the returned
-// release drops the name and unexports it. A name already owned is
-// dbusx.ErrNameTaken and leaves nothing exported.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{Name: ServiceName, Path: ServicePath, Interface: iface, Methods: d})
-	if err != nil {
-		return nil, fmt.Errorf("share picker: serve %s: %w", ServiceName, err)
-	}
-	return release, nil
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: d})
 }
 
 // Pick shows the picker and blocks until the user selects or cancels,
@@ -120,18 +115,18 @@ func (d *Daemon) Dismiss(handle string) *dbus.Error {
 // Client calls the daemon: the `lys-shell portal share-picker` stub XDPH
 // execs, and the portal backend's ScreenCast source selection.
 type Client struct {
-	obj dbus.BusObject
+	remote dbusx.Remote
 }
 
 // NewClient addresses the daemon over conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{obj: conn.Object(ServiceName, ServicePath)}
+	return &Client{remote: dbusx.NewRemote(conn, Address)}
 }
 
 // Pick asks the shell to show the picker; see Daemon.Pick.
 func (c *Client) Pick(ctx context.Context, caller portaldialogs.Caller, r Request) (string, error) {
 	var selection string
-	err := c.obj.CallWithContext(ctx, iface+".Pick", 0, caller, r).Store(&selection)
+	err := c.remote.Call(ctx, "Pick", []any{&selection}, caller, r)
 	return selection, err
 }
 
@@ -139,17 +134,17 @@ func (c *Client) Pick(ctx context.Context, caller portaldialogs.Caller, r Reques
 // Daemon.PickWindow.
 func (c *Client) PickWindow(ctx context.Context, caller portaldialogs.Caller, r WindowRequest) (string, error) {
 	var selection string
-	err := c.obj.CallWithContext(ctx, iface+".PickWindow", 0, caller, r).Store(&selection)
+	err := c.remote.Call(ctx, "PickWindow", []any{&selection}, caller, r)
 	return selection, err
 }
 
 // Preview asks the shell to show the picker without a request; see
 // Daemon.Preview.
 func (c *Client) Preview(ctx context.Context) error {
-	return c.obj.CallWithContext(ctx, iface+".Preview", 0).Err
+	return c.remote.Call(ctx, "Preview", nil)
 }
 
 // Dismiss cancels the picker showing for the request at handle.
 func (c *Client) Dismiss(ctx context.Context, handle string) error {
-	return c.obj.CallWithContext(ctx, iface+".Dismiss", 0, handle).Err
+	return c.remote.Call(ctx, "Dismiss", nil, handle)
 }

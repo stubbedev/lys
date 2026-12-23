@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )
@@ -21,7 +22,7 @@ func (s stubRegion) Request(context.Context, regionoverlay.Frames) (regionoverla
 // not the "Screenshot cancelled" the user's cancel reports.
 func TestScreenshotRefusedIsNotACancel(t *testing.T) {
 	dbustest.Session(t)
-	export(t, screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{err: screenshot.ErrBusy}}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{err: screenshot.ErrBusy}}).Export)
 	stdout, stderr, code := runCaptured(t, false, "screenshot", "region")
 	if code != 1 || stdout != "" || !strings.Contains(stderr, "Screenshot not taken: another capture is in progress") {
 		t.Fatalf("refused: code %d stdout %q stderr %q", code, stdout, stderr)
@@ -30,7 +31,7 @@ func TestScreenshotRefusedIsNotACancel(t *testing.T) {
 
 func TestScreenshotCancelledStaysACancel(t *testing.T) {
 	dbustest.Session(t)
-	export(t, screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{}}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{}}).Export)
 	stdout, stderr, code := runCaptured(t, false, "screenshot", "region")
 	if code != 0 || stdout != "Screenshot cancelled\n" || stderr != "" {
 		t.Fatalf("cancelled: code %d stdout %q stderr %q", code, stdout, stderr)
@@ -64,7 +65,7 @@ func TestScreenshotRejectsBadArguments(t *testing.T) {
 
 func TestScreenshotReadingsCancelledStayACancel(t *testing.T) {
 	dbustest.Session(t)
-	export(t, screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{}}).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(&screenshot.Host{Region: stubRegion{}}).Export)
 	for _, kind := range []string{"text", "qr"} {
 		stdout, stderr, code := runCaptured(t, false, "screenshot", kind)
 		if code != 0 || stdout != "Screen reading cancelled\n" || stderr != "" {

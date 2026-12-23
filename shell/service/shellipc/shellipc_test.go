@@ -10,28 +10,30 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
+func serveShell(t *testing.T, conn *dbus.Conn, state *State, hooks Hooks) {
+	t.Helper()
+	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return Serve(conn, state, hooks) })
+}
+
 func TestShell1AnnouncesOnceThatTheShellHasStarted(t *testing.T) {
 	dbustest.Session(t)
 	s := NewState(nil)
-	release, err := Serve(dbustest.SessionConn(t), s, Hooks{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	serveShell(t, dbustest.SessionConn(t), s, Hooks{})
 	listener := dbustest.SessionConn(t)
-	if err := listener.AddMatchSignal(dbus.WithMatchObjectPath(ServicePath), dbus.WithMatchMember("PropertiesChanged")); err != nil {
+	if err := listener.AddMatchSignal(dbus.WithMatchObjectPath(Address.Path), dbus.WithMatchMember("PropertiesChanged")); err != nil {
 		t.Fatal(err)
 	}
 	signals := make(chan *dbus.Signal, 8)
 	listener.Signal(signals)
-	obj := listener.Object(ServiceName, ServicePath)
+	obj := listener.Object(Address.Name, Address.Path)
 	started := func() bool {
 		t.Helper()
-		v, err := obj.GetProperty(ServiceName + ".Started")
+		v, err := obj.GetProperty(Interface + ".Started")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,20 +99,16 @@ func TestShell1DaemonProperties(t *testing.T) {
 	dbustest.Session(t)
 	s := NewState(nil)
 	s.SetConnectors([]string{"HDMI-A-1", "DP-1"})
-	release, err := Serve(dbustest.SessionConn(t), s, Hooks{})
-	if err != nil {
+	serveShell(t, dbustest.SessionConn(t), s, Hooks{})
+	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
+	if err := obj.Call(Interface+".BarHide", 0, "").Err; err != nil {
 		t.Fatal(err)
 	}
-	defer release()
-	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
-	if err := obj.Call(ServiceName+".BarHide", 0, "").Err; err != nil {
-		t.Fatal(err)
-	}
-	v, err := obj.GetProperty(ServiceName + ".BarHidden")
+	v, err := obj.GetProperty(Interface + ".BarHidden")
 	if err != nil || !slices.Equal(v.Value().([]string), []string{"DP-1", "HDMI-A-1"}) {
 		t.Errorf("BarHidden = %v, %v (sorted)", v, err)
 	}
-	v, err = obj.GetProperty(ServiceName + ".Connectors")
+	v, err = obj.GetProperty(Interface + ".Connectors")
 	if err != nil || !slices.Equal(v.Value().([]string), []string{"HDMI-A-1", "DP-1"}) {
 		t.Errorf("Connectors = %v, %v", v, err)
 	}
@@ -123,7 +121,7 @@ func TestShell1DaemonProperties(t *testing.T) {
 		if method == "VpnSsoCallback" {
 			args = append(args, "globalprotectcallback:x")
 		}
-		err := obj.Call(ServiceName+"."+method, 0, args...).Err
+		err := obj.Call(Interface+"."+method, 0, args...).Err
 		de, ok := errors.AsType[dbus.Error](err)
 		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != want {
 			t.Errorf("%s = %v", method, err)
@@ -134,19 +132,15 @@ func TestShell1DaemonProperties(t *testing.T) {
 func TestShell1HooksAnswer(t *testing.T) {
 	dbustest.Session(t)
 	var uri dbustest.Var[string]
-	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{
+	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{
 		Lock:           func() bool { return true },
 		VPNSSOCallback: func(u string) bool { uri.Store(u); return true },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
-	if err := obj.Call(ServiceName+".Lock", 0).Err; err != nil {
+	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
+	if err := obj.Call(Interface+".Lock", 0).Err; err != nil {
 		t.Errorf("Lock: %v", err)
 	}
-	if err := obj.Call(ServiceName+".VpnSsoCallback", 0, "globalprotectcallback:ok").Err; err != nil || uri.Load() != "globalprotectcallback:ok" {
+	if err := obj.Call(Interface+".VpnSsoCallback", 0, "globalprotectcallback:ok").Err; err != nil || uri.Load() != "globalprotectcallback:ok" {
 		t.Errorf("VpnSsoCallback: %v %q", err, uri.Load())
 	}
 }
@@ -154,7 +148,7 @@ func TestShell1HooksAnswer(t *testing.T) {
 func TestShell1DashboardToggle(t *testing.T) {
 	dbustest.Session(t)
 	var monitor dbustest.Var[string]
-	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{
+	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{
 		DashboardToggle: func(m string) error {
 			monitor.Store(m)
 			if m == "NOPE" {
@@ -163,27 +157,19 @@ func TestShell1DashboardToggle(t *testing.T) {
 			return nil
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
-	if err := obj.Call(ServiceName+".DashboardToggle", 0, "DP-1").Err; err != nil || monitor.Load() != "DP-1" {
+	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
+	if err := obj.Call(Interface+".DashboardToggle", 0, "DP-1").Err; err != nil || monitor.Load() != "DP-1" {
 		t.Errorf("toggle: %v on %q", err, monitor.Load())
 	}
-	if err := obj.Call(ServiceName+".DashboardToggle", 0, "NOPE").Err; err == nil || !strings.Contains(err.Error(), "no dashboard module") {
+	if err := obj.Call(Interface+".DashboardToggle", 0, "NOPE").Err; err == nil || !strings.Contains(err.Error(), "no dashboard module") {
 		t.Errorf("a refused toggle answered %v, want its reason", err)
 	}
 }
 
 func TestShell1DashboardToggleBeforeTheUI(t *testing.T) {
 	dbustest.Session(t)
-	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	err = dbustest.SessionConn(t).Object(ServiceName, ServicePath).Call(ServiceName+".DashboardToggle", 0, "").Err
+	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{})
+	err := dbustest.SessionConn(t).Object(Address.Name, Address.Path).Call(Interface+".DashboardToggle", 0, "").Err
 	if err == nil || !strings.Contains(err.Error(), "not ready") {
 		t.Errorf("with no hook = %v, want not ready", err)
 	}
@@ -278,18 +264,14 @@ func TestShell1EndsAndReportsTheFocusSession(t *testing.T) {
 	dbustest.Session(t)
 	ends := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	f := &fakeFocus{running: true, status: FocusStatus{Profile: "Deep Work", Ends: ends, MinutesLeft: 25}}
-	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{Focus: f})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
+	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{Focus: f})
+	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
 	status := func() (bool, string, int64, int64) {
 		t.Helper()
 		var running bool
 		var profile string
 		var at, left int64
-		if err := obj.Call(ServiceName+".FocusStatus", 0).Store(&running, &profile, &at, &left); err != nil {
+		if err := obj.Call(Interface+".FocusStatus", 0).Store(&running, &profile, &at, &left); err != nil {
 			t.Fatal(err)
 		}
 		return running, profile, at, left
@@ -300,7 +282,7 @@ func TestShell1EndsAndReportsTheFocusSession(t *testing.T) {
 	end := func() bool {
 		t.Helper()
 		var ended bool
-		if err := obj.Call(ServiceName+".FocusEnd", 0).Store(&ended); err != nil {
+		if err := obj.Call(Interface+".FocusEnd", 0).Store(&ended); err != nil {
 			t.Fatal(err)
 		}
 		return ended
@@ -318,14 +300,10 @@ func TestShell1EndsAndReportsTheFocusSession(t *testing.T) {
 
 func TestShell1FocusWithoutFocusSessionsFails(t *testing.T) {
 	dbustest.Session(t)
-	release, err := Serve(dbustest.SessionConn(t), NewState(nil), Hooks{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	obj := dbustest.SessionConn(t).Object(ServiceName, ServicePath)
+	serveShell(t, dbustest.SessionConn(t), NewState(nil), Hooks{})
+	obj := dbustest.SessionConn(t).Object(Address.Name, Address.Path)
 	for _, method := range []string{"FocusEnd", "FocusStatus"} {
-		err := obj.Call(ServiceName+"."+method, 0).Err
+		err := obj.Call(Interface+"."+method, 0).Err
 		de, ok := errors.AsType[dbus.Error](err)
 		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != errNoFocus {
 			t.Errorf("%s with no Focus sessions = %v, want %q", method, err, errNoFocus)

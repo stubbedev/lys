@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
@@ -95,7 +96,7 @@ func colorpickerShell(t *testing.T, color colorformat.RGB, cancel bool) *pickLog
 		log.copied = append(log.copied, s)
 		return nil
 	}}
-	export(t, screenshot.NewDaemon(host).Export)
+	shellbustest.Serve(t, dbustest.SessionConn(t), screenshot.NewDaemon(host).Export)
 	return log
 }
 

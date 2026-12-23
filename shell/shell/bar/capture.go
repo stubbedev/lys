@@ -107,22 +107,10 @@ func (s *captureServices) serve(conn *dbus.Conn) (stop func()) {
 		log.Print("screenshot: no session bus")
 		return func() {}
 	}
-	var releases []func()
-	if release, err := screenshot.NewDaemon(s.host).Export(conn); err == nil {
-		releases = append(releases, release)
-	} else {
-		log.Printf("screenshot: daemon: %v", err)
-	}
-	if release, err := sharepicker.NewDaemon(s.picker).Export(conn); err == nil {
-		releases = append(releases, release)
-	} else {
-		log.Printf("share picker: daemon: %v", err)
-	}
-	return func() {
-		for _, release := range slices.Backward(releases) {
-			release()
-		}
-	}
+	var down teardown
+	down.export(conn, "screenshot", screenshot.NewDaemon(s.host).Export)
+	down.export(conn, "share picker", sharepicker.NewDaemon(s.picker).Export)
+	return down.run
 }
 
 // trigger is the `lys-shell screenshot ...` builtin: a fire-and-forget

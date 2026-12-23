@@ -19,8 +19,10 @@ func focusCommand() *cli.Command {
 	}
 }
 
+var shellDaemon = daemon{label: "Shell", address: shellipc.Address}
+
 func withShell(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Shell", name: shellipc.ServiceName, path: shellipc.ServicePath, iface: shellipc.ServiceName}, run)
+	return withDaemon(shellDaemon, run)
 }
 
 func focusEnd(m *cli.Matches, p *daemonProxy) error {

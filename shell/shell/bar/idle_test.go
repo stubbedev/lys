@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/upower/upowertest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -141,11 +142,7 @@ func TestWithoutAnInhibitorTheStageRuns(t *testing.T) {
 func holdThroughScreenSaver(t *testing.T, s *idleinhibit.State) func() {
 	t.Helper()
 	bus := dbustest.Start(t)
-	release, err := idleinhibit.NewDaemon(s).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), idleinhibit.NewDaemon(s).Export)
 	app := bus.Conn(t)
 	var cookie uint32
 	if err := app.Object(idleinhibit.ScreenSaverName, idleinhibit.ScreenSaverPath).Call(idleinhibit.ScreenSaverName+".Inhibit", 0, "chromium", "Playing video").Store(&cookie); err != nil {

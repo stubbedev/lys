@@ -2,14 +2,15 @@ package recorder
 
 import (
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.Recorder1"
-	ServicePath = "/dev/stubbe/lys/Recorder"
-)
+// Interface is the recorder's interface.
+const Interface = "dev.stubbe.lys.Recorder1"
+
+// Address is where the shell serves the recorder.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.RecorderPath, Interface: Interface}
 
 // Daemon is the dev.stubbe.lys.Recorder1 object.
 type Daemon struct {
@@ -19,14 +20,11 @@ type Daemon struct {
 // NewDaemon wraps the state for export.
 func NewDaemon(state *State) *Daemon { return &Daemon{state: state} }
 
-// Export serves the interface under its well-known name; the returned
-// release drops the name.
+// Export serves the interface on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      ServiceName,
-		Path:      ServicePath,
-		Interface: ServiceName,
-		Methods:   d,
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name:    Address.Interface,
+		Methods: d,
 		Properties: dbusx.Getters{
 			"Active":      func() any { return d.state.Snapshot().Active },
 			"Paused":      func() any { return d.state.Snapshot().Paused },

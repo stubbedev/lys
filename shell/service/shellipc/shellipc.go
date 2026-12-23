@@ -12,14 +12,15 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// dev.stubbe.lys.Shell1.
-const (
-	ServiceName = "dev.stubbe.lys.Shell1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Shell")
-)
+// Interface is the shell's own control interface.
+const Interface = "dev.stubbe.lys.Shell1"
+
+// Address is where the shell serves Interface.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.ShellPath, Interface: Interface}
 
 // State is ShellIpcState: the connectors that have a bar, the hidden
 // subset, and whether the shell has started. Changes reach OnHidden
@@ -347,15 +348,13 @@ func (d *daemon) VpnSsoCallback(uri string) *dbus.Error {
 // release, each change of its Connectors, BarHidden or Started is
 // announced with PropertiesChanged.
 func Serve(conn *dbus.Conn, state *State, hooks Hooks) (func(), error) {
-	return serve(conn, state, service(state, hooks))
+	return serve(conn, state, served(state, hooks))
 }
 
-func service(state *State, hooks Hooks) dbusx.Service {
-	return dbusx.Service{
-		Name:      ServiceName,
-		Path:      ServicePath,
-		Interface: ServiceName,
-		Methods:   &daemon{state: state, hooks: hooks},
+func served(state *State, hooks Hooks) dbusx.Interface {
+	return dbusx.Interface{
+		Name:    Address.Interface,
+		Methods: &daemon{state: state, hooks: hooks},
 		Properties: dbusx.Getters{
 			"BarHidden":  func() any { return state.hiddenSorted() },
 			"Connectors": func() any { return state.connectorList() },
@@ -364,17 +363,17 @@ func service(state *State, hooks Hooks) dbusx.Service {
 	}
 }
 
-func serve(conn *dbus.Conn, state *State, s dbusx.Service) (func(), error) {
+func serve(conn *dbus.Conn, state *State, iface dbusx.Interface) (func(), error) {
 	changes := dbusx.OrderPropertyChanges(conn, logutil.Logged("shell ipc"))
-	release, err := dbusx.Serve(conn, s)
+	unexport, err := dbusx.Export(conn, Address.Path, iface)
 	if err != nil {
 		return nil, err
 	}
 	state.announceTo(func(changed map[string]any) {
-		changes.Announce(ServicePath, ServiceName, func() map[string]any { return changed })
+		changes.Announce(Address.Path, Address.Interface, func() map[string]any { return changed })
 	})
 	return func() {
 		state.announceTo(nil)
-		release()
+		unexport()
 	}, nil
 }

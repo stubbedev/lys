@@ -75,11 +75,7 @@ func newGTKPrintRig(t *testing.T) *gtkPrintRig {
 		Home:         g.home,
 		User:         "u",
 	})
-	release, err := printdialog.NewDaemon(dialog).Export(g.r.bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	g.r.serveShell(t, printdialog.NewDaemon(dialog).Export)
 	startFrontend(t, g.r, t.TempDir())
 	return g
 }

@@ -3,22 +3,20 @@ package pulse
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pulse/native"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// D-Bus identity.
-const (
-	ServiceName = "dev.stubbe.lys.Audio1"
-	ServicePath = "/dev/stubbe/lys/Audio"
-	// Interface is the object's interface name.
-	Interface = "dev.stubbe.lys.Audio1"
-)
+// Interface is the audio service's interface.
+const Interface = "dev.stubbe.lys.Audio1"
+
+// Address is where the shell serves the audio service.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.AudioPath, Interface: Interface}
 
 // Daemon serves the audio service on the session bus for the
 // `lys-shell audio` CLI and scripts.
@@ -29,21 +27,14 @@ type Daemon struct {
 // NewDaemon wraps the service for export.
 func NewDaemon(svc *Service) *Daemon { return &Daemon{svc: svc} }
 
-// Export serves the object and its properties under the well-known
-// name; release drops the name and unexports it. A name already owned
-// is dbusx.ErrNameTaken and leaves nothing exported.
+// Export serves the object and its properties on conn until the returned
+// func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:       ServiceName,
-		Path:       ServicePath,
-		Interface:  Interface,
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name:       Address.Interface,
 		Methods:    &audioObject{svc: d.svc},
 		Properties: properties(d.svc),
 	})
-	if err != nil {
-		return nil, fmt.Errorf("pulse: serve %s: %w", ServiceName, err)
-	}
-	return release, nil
 }
 
 // audioObject carries the dev.stubbe.lys.Audio1 methods; godbus exports
@@ -292,7 +283,7 @@ type Client struct {
 
 // NewClient addresses the daemon over conn.
 func NewClient(conn *dbus.Conn) *Client {
-	return &Client{remote: dbusx.NewRemote(conn, dbusx.Address{Name: ServiceName, Path: ServicePath, Interface: Interface})}
+	return &Client{remote: dbusx.NewRemote(conn, Address)}
 }
 
 // SetOutputVolume sets the output volume percentage.

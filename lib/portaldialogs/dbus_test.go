@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -117,10 +118,8 @@ func TestRoundTrip(t *testing.T) {
 	caller := Caller{Handle: "/r/1", AppID: "org.app", ParentWindow: "wayland:abc", Modal: true}
 	for _, yes := range []bool{true, false} {
 		host := &fakeHost{yes: yes, choice: map[bool]string{true: "org.app.desktop"}[yes]}
-		release, err := NewDaemon(host).Export(bus.Conn(t))
-		if err != nil {
-			t.Fatal(err)
-		}
+		conn := bus.Conn(t)
+		shellbustest.Serve(t, conn, NewDaemon(host).Export)
 		c, ctx := NewClient(bus.Conn(t)), context.Background()
 		askedBy := func(method string, want any) {
 			t.Helper()
@@ -280,7 +279,9 @@ func TestRoundTrip(t *testing.T) {
 		if err := c.Dismiss(ctx, "/r/1"); err != nil || !slices.Equal(host.dismissed.Load(), []string{"/r/1"}) {
 			t.Errorf("Dismiss = %v, dismissed %v", err, host.dismissed.Load())
 		}
-		release()
+		if _, err := conn.ReleaseName(Address.Name); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -336,11 +337,7 @@ func startAuth(t *testing.T) authFixture {
 	t.Helper()
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	release, err := NewDaemon(&fakeHost{}).Export(conn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, conn, NewDaemon(&fakeHost{}).Export)
 	return authFixture{bus: bus, conn: conn, emitter: NewEmitter(conn), client: NewClient(bus.Conn(t))}
 }
 
@@ -414,7 +411,7 @@ func TestAuthWatchFailsOnASignalOutsideTheContract(t *testing.T) {
 			f := startAuth(t)
 			mine, theirs := f.watch(t, context.Background(), "/r/1"), f.watch(t, context.Background(), "/r/2")
 			defer theirs.Close()
-			if err := f.conn.Emit(ServicePath, iface+"."+tc.member, tc.body...); err != nil {
+			if err := f.conn.Emit(Address.Path, Interface+"."+tc.member, tc.body...); err != nil {
 				t.Fatal(err)
 			}
 			ended(t, mine)
@@ -439,7 +436,7 @@ func TestAuthWatchReadsASignalWithAnArgumentAppended(t *testing.T) {
 	f := startAuth(t)
 	w := f.watch(t, context.Background(), "/r/1")
 	defer w.Close()
-	if err := f.conn.Emit(ServicePath, iface+".AuthenticationCancelled", "/r/1", uint32(0)); err != nil {
+	if err := f.conn.Emit(Address.Path, Interface+".AuthenticationCancelled", "/r/1", uint32(0)); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := receive(t, w); got != (AuthCancel{}) {
@@ -469,12 +466,8 @@ func TestAuthWatchReportsTheConnectionClosing(t *testing.T) {
 
 func TestIntrospectionDeclaresTheAuthenticationSignals(t *testing.T) {
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(&fakeHost{}).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	node, err := introspect.Call(bus.Conn(t).Object(ServiceName, ServicePath))
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(&fakeHost{}).Export)
+	node, err := introspect.Call(bus.Conn(t).Object(Address.Name, Address.Path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,9 +475,9 @@ func TestIntrospectionDeclaresTheAuthenticationSignals(t *testing.T) {
 		{Name: "AuthenticationCancelled", Args: []introspect.Arg{{Name: "handle", Type: "s"}}},
 		{Name: "AuthenticationIdentity", Args: []introspect.Arg{{Name: "handle", Type: "s"}, {Name: "uid", Type: "u"}}},
 	}
-	i := slices.IndexFunc(node.Interfaces, func(i introspect.Interface) bool { return i.Name == iface })
+	i := slices.IndexFunc(node.Interfaces, func(i introspect.Interface) bool { return i.Name == Interface })
 	if i < 0 {
-		t.Fatalf("introspection lacks %s: %+v", iface, node.Interfaces)
+		t.Fatalf("introspection lacks %s: %+v", Interface, node.Interfaces)
 	}
 	if got := node.Interfaces[i].Signals; !reflect.DeepEqual(got, want) {
 		t.Errorf("signals = %+v, want %+v", got, want)
@@ -527,10 +520,10 @@ func TestAuthWatchHearsOnlyTheHost(t *testing.T) {
 	}()
 	forger := f.bus.Conn(t)
 	client := f.client.conn.Names()[0]
-	forge(t, forger, client, ServicePath, authCancelled.Name(), "/r/1")
-	forge(t, forger, client, ServicePath, authIdentity.Name(), "/r/1", uint32(0))
-	forge(t, forger, client, ServicePath, iface+".AuthenticationRestarted", "/r/1")
-	forge(t, forger, client, "/org/freedesktop/DBus", "org.freedesktop.DBus.NameOwnerChanged", ServiceName, f.conn.Names()[0], "")
+	forge(t, forger, client, Address.Path, authCancelled.Name(), "/r/1")
+	forge(t, forger, client, Address.Path, authIdentity.Name(), "/r/1", uint32(0))
+	forge(t, forger, client, Address.Path, Interface+".AuthenticationRestarted", "/r/1")
+	forge(t, forger, client, "/org/freedesktop/DBus", "org.freedesktop.DBus.NameOwnerChanged", Address.Name, f.conn.Names()[0], "")
 	if err := f.emitter.AuthAction("/r/1", AuthSwitch{UID: 3}); err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +541,7 @@ func TestAuthWatchFailsWhenTheHostGoes(t *testing.T) {
 		gone func(t *testing.T, f authFixture)
 	}{
 		{"released", func(t *testing.T, f authFixture) {
-			if _, err := f.conn.ReleaseName(ServiceName); err != nil {
+			if _, err := f.conn.ReleaseName(Address.Name); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -564,9 +557,7 @@ func TestAuthWatchFailsWhenTheHostGoes(t *testing.T) {
 			host := f.conn.Names()[0]
 			tc.gone(t, f)
 			successor := f.bus.Conn(t)
-			if _, err := NewDaemon(&fakeHost{}).Export(successor); err != nil {
-				t.Fatal(err)
-			}
+			shellbustest.Serve(t, successor, NewDaemon(&fakeHost{}).Export)
 			if err := NewEmitter(successor).AuthAction("/r/1", AuthCancel{}); err != nil {
 				t.Fatal(err)
 			}
@@ -595,8 +586,8 @@ func TestAuthWatchClosesTheDescriptorsOfSignalsItDoesNotDeliver(t *testing.T) {
 	body := []any{"/r/2", dbus.UnixFD(wr.Fd())}
 	msg := &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
 		dbus.FieldDestination: dbus.MakeVariant(f.client.conn.Names()[0]),
-		dbus.FieldPath:        dbus.MakeVariant(ServicePath),
-		dbus.FieldInterface:   dbus.MakeVariant(iface),
+		dbus.FieldPath:        dbus.MakeVariant(Address.Path),
+		dbus.FieldInterface:   dbus.MakeVariant(Interface),
 		dbus.FieldMember:      dbus.MakeVariant("AuthenticationHandover"),
 		dbus.FieldSignature:   dbus.MakeVariant(dbus.SignatureOf(body...)),
 	}, Body: body}
@@ -632,19 +623,15 @@ func TestWatchAuthenticationWithoutHostFails(t *testing.T) {
 		_ = w.Close()
 		t.Fatal("watching without a host succeeded")
 	}
-	if !strings.Contains(err.Error(), "/r/1") || !strings.Contains(err.Error(), ServiceName) {
-		t.Errorf("WatchAuthentication = %v, want an error naming the handle and %s", err, ServiceName)
+	if !strings.Contains(err.Error(), "/r/1") || !strings.Contains(err.Error(), Address.Name) {
+		t.Errorf("WatchAuthentication = %v, want an error naming the handle and %s", err, Address.Name)
 	}
 }
 
 func TestBindShortcutsRefusesMalformedRequestsAndReplies(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeHost{yes: true}
-	release, err := NewDaemon(host).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(host).Export)
 	c, ctx := NewClient(bus.Conn(t)), context.Background()
 	for name, r := range map[string]ShortcutsRequest{
 		"no shortcuts": {Title: "T"},

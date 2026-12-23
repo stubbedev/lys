@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
@@ -115,18 +116,9 @@ func (c *DBusConfirmer) portalAccess(ctx context.Context, tool, action string, r
 }
 
 func isUnowned(err error) bool {
-	de, ok := errors.AsType[dbus.Error](err)
-	if !ok {
-		return false
-	}
-	switch de.Name {
-	case "org.freedesktop.DBus.Error.ServiceUnknown",
-		"org.freedesktop.DBus.Error.NameHasNoOwner",
-		"org.freedesktop.DBus.Error.UnknownMethod",
-		"org.freedesktop.DBus.Error.UnknownObject",
-		"org.freedesktop.DBus.Error.UnknownInterface",
-		"org.freedesktop.DBus.Error.NoReply":
+	if errors.Is(err, dbusx.ErrNotRunning) || errors.Is(err, dbusx.ErrUnavailable) {
 		return true
 	}
-	return false
+	refused, ok := errors.AsType[dbus.Error](err)
+	return ok && refused.Name == dbusx.NameUnknownMethod
 }

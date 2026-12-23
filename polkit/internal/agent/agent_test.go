@@ -16,6 +16,7 @@ import (
 	libpolkit "github.com/stubbedev/lys/lib/polkit"
 	"github.com/stubbedev/lys/lib/polkit/polkittest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -119,9 +120,7 @@ func start(t *testing.T, s setup) *env {
 	t.Cleanup(func() { close(h.stop) })
 	hostConn := bus.Conn(t)
 	if !s.noDialogs {
-		if _, err := portaldialogs.NewDaemon(h).Export(hostConn); err != nil {
-			t.Fatalf("export dialogs: %v", err)
-		}
+		shellbustest.Serve(t, hostConn, portaldialogs.NewDaemon(h).Export)
 	}
 	auth := polkittest.New()
 	auth.Actions = []libpolkit.ActionDescription{polkittest.ExecAction}
@@ -460,7 +459,7 @@ func TestDialogsAbsentFails(t *testing.T) {
 	t.Parallel()
 
 	e := start(t, setup{scenario: helpertest.Answer, sessionUser: alice, noDialogs: true})
-	wantError(t, result(t, e.begin("cookie-1", unixUser(alice))), libpolkit.ErrFailed, portaldialogs.ServiceName)
+	wantError(t, result(t, e.begin("cookie-1", unixUser(alice))), libpolkit.ErrFailed, portaldialogs.Address.Name)
 	if n := e.fake.Started(t); n != 0 {
 		t.Errorf("%d helper sessions without the dialogs, want none", n)
 	}

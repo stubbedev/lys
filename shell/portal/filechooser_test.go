@@ -56,11 +56,7 @@ func serveChooser(t *testing.T, r *rig, uris ...string) *fakeChooser {
 	t.Helper()
 	f := &fakeChooser{}
 	f.uris.Store(uris)
-	release, err := filechooser.NewDaemon(f).Export(r.bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	r.serveShell(t, filechooser.NewDaemon(f).Export)
 	return f
 }
 
@@ -153,11 +149,7 @@ func (f *fakePrinter) Print(_ portaldialogs.Caller, title string, doc *os.File, 
 
 func servePrinter(t *testing.T, r *rig, f *fakePrinter) {
 	t.Helper()
-	release, err := printdialog.NewDaemon(f).Export(r.bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	r.serveShell(t, printdialog.NewDaemon(f).Export)
 }
 
 func TestPrintPrepareAndSpool(t *testing.T) {

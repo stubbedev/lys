@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// ServiceName and ServicePath are dev.stubbe.lys.Brightness1, which
-// `lys-shell brightness` drives.
-const (
-	ServiceName = "dev.stubbe.lys.Brightness1"
-	ServicePath = dbus.ObjectPath("/dev/stubbe/lys/Brightness")
-)
+// Interface is the brightness interface, which `lys-shell brightness`
+// drives.
+const Interface = "dev.stubbe.lys.Brightness1"
+
+// Address is where the shell serves Interface.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.BrightnessPath, Interface: Interface}
 
 const daemonTimeout = 5 * time.Second
 
@@ -159,12 +160,7 @@ func outputLevels(devices []Device, outputs []string) map[string]float64 {
 	return out
 }
 
-// Export serves the daemon on conn under ServiceName.
+// Export serves the daemon on conn until the returned func runs.
 func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      ServiceName,
-		Path:      ServicePath,
-		Interface: ServiceName,
-		Methods:   d,
-	})
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{Name: Address.Interface, Methods: d})
 }

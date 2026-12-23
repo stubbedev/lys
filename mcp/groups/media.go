@@ -6,13 +6,10 @@ import (
 	"maps"
 	"strconv"
 
+	"github.com/stubbedev/lys/desktop/service/mpris"
+	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
-)
-
-const (
-	mediaDaemonName = "dev.stubbe.lys.Media1"
-	mediaDaemonPath = dbus.ObjectPath("/dev/stubbe/lys/Media")
 )
 
 type MediaPlayerRow struct {
@@ -294,20 +291,11 @@ func (g *MediaGroup) Tools() []mcp.Tool {
 }
 
 type RealMedia struct {
-	conn *dbus.Conn
+	remote dbusx.Remote
 }
 
-func NewRealMedia(conn *dbus.Conn) *RealMedia { return &RealMedia{conn: conn} }
-
-func (r *RealMedia) call(ctx context.Context, method string, out any, args ...any) error {
-	call := r.conn.Object(mediaDaemonName, mediaDaemonPath).CallWithContext(ctx, mediaDaemonName+"."+method, 0, args...)
-	if call.Err != nil {
-		return call.Err
-	}
-	if out != nil {
-		return call.Store(out)
-	}
-	return nil
+func NewRealMedia(conn *dbus.Conn) *RealMedia {
+	return &RealMedia{remote: dbusx.NewRemote(conn, mpris.DaemonAddress)}
 }
 
 func (r *RealMedia) ListPlayers(ctx context.Context) ([]MediaPlayerRow, error) {
@@ -316,7 +304,7 @@ func (r *RealMedia) ListPlayers(ctx context.Context) ([]MediaPlayerRow, error) {
 		Identity string
 		State    string
 	}
-	if err := r.call(ctx, "ListPlayers", &rows); err != nil {
+	if err := r.remote.Call(ctx, "ListPlayers", []any{&rows}); err != nil {
 		return nil, err
 	}
 	out := make([]MediaPlayerRow, len(rows))
@@ -327,51 +315,49 @@ func (r *RealMedia) ListPlayers(ctx context.Context) ([]MediaPlayerRow, error) {
 }
 
 func (r *RealMedia) GetActivePlayer(ctx context.Context) (string, error) {
-	var s string
-	return s, r.call(ctx, "GetActivePlayer", &s)
+	return dbusx.Ask[string](ctx, r.remote, "GetActivePlayer")
 }
 
 func (r *RealMedia) SetActivePlayer(ctx context.Context, player string) error {
-	return r.call(ctx, "SetActivePlayer", nil, player)
+	return r.remote.Call(ctx, "SetActivePlayer", nil, player)
 }
 
 func (r *RealMedia) GetPlayerInfo(ctx context.Context, player string) (map[string]string, error) {
-	var info map[string]string
-	return info, r.call(ctx, "GetPlayerInfo", &info, player)
+	return dbusx.Ask[map[string]string](ctx, r.remote, "GetPlayerInfo", player)
 }
 
 func (r *RealMedia) PlayPause(ctx context.Context, player string) error {
-	return r.call(ctx, "PlayPause", nil, player)
+	return r.remote.Call(ctx, "PlayPause", nil, player)
 }
 
 func (r *RealMedia) Play(ctx context.Context, player string) error {
-	return r.call(ctx, "Play", nil, player)
+	return r.remote.Call(ctx, "Play", nil, player)
 }
 
 func (r *RealMedia) Pause(ctx context.Context, player string) error {
-	return r.call(ctx, "Pause", nil, player)
+	return r.remote.Call(ctx, "Pause", nil, player)
 }
 
 func (r *RealMedia) Stop(ctx context.Context, player string) error {
-	return r.call(ctx, "Stop", nil, player)
+	return r.remote.Call(ctx, "Stop", nil, player)
 }
 
 func (r *RealMedia) Next(ctx context.Context, player string) error {
-	return r.call(ctx, "Next", nil, player)
+	return r.remote.Call(ctx, "Next", nil, player)
 }
 
 func (r *RealMedia) Previous(ctx context.Context, player string) error {
-	return r.call(ctx, "Previous", nil, player)
+	return r.remote.Call(ctx, "Previous", nil, player)
 }
 
 func (r *RealMedia) Seek(ctx context.Context, player string, positionUS int64) error {
-	return r.call(ctx, "Seek", nil, player, positionUS)
+	return r.remote.Call(ctx, "Seek", nil, player, positionUS)
 }
 
 func (r *RealMedia) SetShuffle(ctx context.Context, player, state string) error {
-	return r.call(ctx, "SetShuffle", nil, player, state)
+	return r.remote.Call(ctx, "SetShuffle", nil, player, state)
 }
 
 func (r *RealMedia) SetLoopStatus(ctx context.Context, player, mode string) error {
-	return r.call(ctx, "SetLoopStatus", nil, player, mode)
+	return r.remote.Call(ctx, "SetLoopStatus", nil, player, mode)
 }

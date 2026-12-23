@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -113,10 +114,10 @@ type call struct {
 	// watching ends once the Close watcher returned, its dismissal
 	// (if any) sent.
 	watching sync.WaitGroup
-	// reached is set once a shell service the call shows a dialog
-	// through has an owner, so there may be a dialog to dismiss.
+	// reached is set once a shell the call shows a dialog through runs,
+	// so there may be a dialog to dismiss.
 	reached atomic.Bool
-	// missing is why a shell service did not appear: every later shell
+	// missing is why the shell did not appear: every later shell
 	// call fails at once, and the reply is other.
 	missing    error
 	shellBound time.Duration
@@ -183,8 +184,8 @@ func (c *call) modal(options Vardict) {
 	}
 }
 
-// shellAppearBound bounds the wait for the shell to own a service a call
-// shows its dialog through: the shell's RestartSec after a crash and its
+// shellAppearBound bounds the wait for the shell a call shows its dialog
+// through: the shell's RestartSec after a crash and its
 // start fit well within it.
 const shellAppearBound = 10 * time.Second
 
@@ -193,14 +194,14 @@ type requests struct {
 	shellBound time.Duration
 }
 
-// on is the context to call the shell's service with. A service without
-// an owner (the shell restarting, or not started) is waited for, and
-// activated where the bus can, for up to the call's shellBound; one that does
-// not appear, or the app closing the request meanwhile, is a cancelled
-// context, which fails the call without sending it.
-func (c *call) on(service string) context.Context {
+// onShell is the context to call the shell with. A shell that is not on
+// the bus (restarting, or not started) is waited for, and activated where
+// the bus can, for up to the call's shellBound; one that does not appear,
+// or the app closing the request meanwhile, is a cancelled context, which
+// fails the call without sending it.
+func (c *call) onShell() context.Context {
 	if c.missing == nil {
-		err := c.awaitOwner(service)
+		err := c.awaitShell()
 		if err == nil {
 			c.reached.Store(true)
 			return c.ctx
@@ -215,30 +216,30 @@ func (c *call) on(service string) context.Context {
 	return ctx
 }
 
-// awaitOwner returns once service has an owner, or with why it has none.
-func (c *call) awaitOwner(service string) error {
-	if _, err := dbusx.NameOwner(c.ctx, c.conn, service); err == nil {
+// awaitShell returns once the shell is on the bus, or with why it is not.
+func (c *call) awaitShell() error {
+	if _, err := dbusx.NameOwner(c.ctx, c.conn, shellbus.Name); err == nil {
 		return nil
 	}
 	appeared := make(chan struct{}, 1)
-	stop, err := dbusx.WatchOwner(c.ctx, c.conn, service, func(dbus.Sequence) {
+	stop, err := dbusx.WatchOwner(c.ctx, c.conn, shellbus.Name, func(dbus.Sequence) {
 		select {
 		case appeared <- struct{}{}:
 		default:
 		}
 	})
 	if err != nil {
-		return fmt.Errorf("wait for %s: %w", service, err)
+		return fmt.Errorf("wait for %s: %w", shellbus.Name, err)
 	}
 	defer func() {
 		if err := stop(); err != nil {
 			warnf("%v", err)
 		}
 	}()
-	if _, err := dbusx.NameOwner(c.ctx, c.conn, service); err == nil {
+	if _, err := dbusx.NameOwner(c.ctx, c.conn, shellbus.Name); err == nil {
 		return nil
 	}
-	activated := c.conn.BusObject().GoWithContext(c.ctx, "org.freedesktop.DBus.StartServiceByName", 0, nil, service, uint32(0)).Done
+	activated := c.conn.BusObject().GoWithContext(c.ctx, "org.freedesktop.DBus.StartServiceByName", 0, nil, shellbus.Name, uint32(0)).Done
 	bound := time.NewTimer(c.shellBound)
 	defer bound.Stop()
 	for {
@@ -248,12 +249,12 @@ func (c *call) awaitOwner(service string) error {
 		case call := <-activated:
 			activated = nil
 			if err := call.Err; err != nil && !isServiceUnknown(err) {
-				warnf("activating %s: %v", service, err)
+				warnf("activating %s: %v", shellbus.Name, err)
 			}
 		case <-c.ctx.Done():
-			return fmt.Errorf("wait for %s: %w", service, c.ctx.Err())
+			return fmt.Errorf("wait for %s: %w", shellbus.Name, c.ctx.Err())
 		case <-bound.C:
-			return fmt.Errorf("the shell does not own %s after %v", service, c.shellBound)
+			return fmt.Errorf("the shell does not own %s after %v", shellbus.Name, c.shellBound)
 		}
 	}
 }

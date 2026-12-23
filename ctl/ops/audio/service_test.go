@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -28,11 +29,7 @@ func TestTheServiceOverAudio1(t *testing.T) {
 	t.Cleanup(func() { _ = backend.Close() })
 	bus := dbustest.Start(t)
 	bus.UseAsSessionBus(t)
-	release, err := pulse.NewDaemon(backend).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), pulse.NewDaemon(backend).Export)
 	connections := dial.New()
 	t.Cleanup(func() { _ = connections.Close() })
 	s, err := onAudio1(connections).Dial(t.Context())

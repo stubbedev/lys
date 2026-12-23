@@ -27,15 +27,14 @@ import (
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
+	"github.com/stubbedev/lys/lib/shellbus"
 	"github.com/stubbedev/lys/lib/sockdir"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/service/mango"
 	"github.com/stubbedev/lys/shell/service/sharepreview"
-	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
-	"github.com/stubbedev/lys/shell/shell/filechooser"
 )
 
 func redJPEG(t *testing.T) []byte {
@@ -92,9 +91,8 @@ func shellConfig(wallpaper string, monitors []monitorWallpaper, external bool) s
 	return config.String()
 }
 
-func startShellWithConfig(t *testing.T, config string, env ...string) *startedShell {
+func writeShellConfig(t *testing.T, config string) {
 	t.Helper()
-	dir := t.TempDir()
 	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "lys-shell")
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -102,7 +100,12 @@ func startShellWithConfig(t *testing.T, config string, env ...string) *startedSh
 	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(dir, "shell.log")
+}
+
+func startShellWithConfig(t *testing.T, config string, env ...string) *startedShell {
+	t.Helper()
+	writeShellConfig(t, config)
+	logPath := filepath.Join(t.TempDir(), "shell.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		t.Fatal(err)
@@ -243,14 +246,14 @@ func awaitBar(t *testing.T) {
 
 func isBlack(c color.RGBA) bool { return c.R == 0 && c.G == 0 && c.B == 0 }
 
-func startBareSession(t *testing.T) (loginCalls string) {
+func startBareSession(t *testing.T, services ...dbustest.Service) (loginCalls string) {
 	t.Helper()
 	for _, name := range []string{wmipc.SocketEnv, "HYPRLAND_INSTANCE_SIGNATURE", niri.SocketEnv, mango.SocketEnv, "SWAYSOCK", "XDG_SESSION_ID"} {
 		t.Setenv(name, "")
 	}
 	swaytest.Start(t)
-	dbustest.Session(t)
 	dbustest.Start(t).UseAsSystemBus(t)
+	dbustest.Start(t, services...).UseAsSessionBus(t)
 	bin := t.TempDir()
 	loginCalls = filepath.Join(bin, "calls")
 	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %s\nexit 1\n", strconv.Quote(loginCalls))
@@ -431,7 +434,7 @@ func unplugEveryOutput(t *testing.T) {
 	}
 }
 
-var shellServices = []string{fdnotify.Interface, filechooser.ServiceName, sni.WatcherName, shellipc.ServiceName}
+var shellServices = []string{fdnotify.Interface, sni.WatcherName, shellbus.Name}
 
 func serviceOwners(bus *dbus.Conn) (map[string]string, error) {
 	owners := make(map[string]string, len(shellServices))

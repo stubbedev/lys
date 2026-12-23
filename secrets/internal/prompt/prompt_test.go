@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
@@ -135,6 +136,18 @@ func TestGetPinShowsGpgAgentsDialog(t *testing.T) {
 	}
 	if got := mnemonicFree("Save in __password manager_"); got != "Save in _password manager" {
 		t.Errorf("mnemonicFree = %q", got)
+	}
+}
+
+func TestAShellWithoutDialogsIsNoDialogHost(t *testing.T) {
+	bus := dbustest.Session(t)
+	shellbustest.Own(t, bus.Conn(t))
+	d := New(bus.Conn(t))
+	if _, _, _, err := d.GetPin(t.Context(), pinentry.Request{}); !errors.Is(err, pinentry.ErrNoDialogHost) {
+		t.Errorf("GetPin = %v, want ErrNoDialogHost", err)
+	}
+	if _, err := d.Confirm(t.Context(), pinentry.Request{}); !errors.Is(err, pinentry.ErrNoDialogHost) {
+		t.Errorf("Confirm = %v, want ErrNoDialogHost", err)
 	}
 }
 

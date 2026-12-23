@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -25,19 +26,19 @@ type brightnessControl interface {
 	close() error
 }
 
-type shellBrightness struct{ svc sysService }
+type shellBrightness struct{ shellService }
 
 func openBrightness(dial func() (*dbus.Conn, error)) (brightnessControl, error) {
-	conn, err := dial()
+	svc, err := openShellService(dial, brightness.Address)
 	if err != nil {
-		return nil, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, err
 	}
-	return &shellBrightness{svc: sysService{conn: conn, name: brightness.ServiceName, iface: brightness.ServiceName, path: brightness.ServicePath}}, nil
+	return &shellBrightness{svc}, nil
 }
 
 func (c *shellBrightness) levels(ctx context.Context, outputs []string) (map[string]float64, error) {
-	var out map[string]float64
-	if err := c.svc.store(ctx, "Levels", &out, outputs); err != nil {
+	out, err := dbusx.Ask[map[string]float64](ctx, c.Remote, "Levels", outputs)
+	if err != nil {
 		return nil, fmt.Errorf("read the displays' brightness from lys-shell: %w", err)
 	}
 	return out, nil
@@ -46,13 +47,11 @@ func (c *shellBrightness) levels(ctx context.Context, outputs []string) (map[str
 func (c *shellBrightness) set(ctx context.Context, output string, percent int32) (float64, error) {
 	var name string
 	var level float64
-	if err := c.svc.obj().CallWithContext(ctx, brightness.ServiceName+".Apply", 0, output, false, percent).Store(&name, &level); err != nil {
+	if err := c.Call(ctx, "Apply", []any{&name, &level}, output, false, percent); err != nil {
 		return 0, fmt.Errorf("set %s's brightness to %d%% in lys-shell: %w", output, percent, err)
 	}
 	return level, nil
 }
-
-func (c *shellBrightness) close() error { return c.svc.conn.Close() }
 
 // displayLight is the brightness of the displays the Displays page
 // shows: read from lys-shell for every output, set for one.
@@ -157,44 +156,38 @@ type nightlightControl interface {
 	preview(ctx context.Context, kelvin uint32) error
 }
 
-type shellNightlight struct{ svc sysService }
+type shellNightlight struct{ shellService }
 
 func openNightlight(dial func() (*dbus.Conn, error)) (nightlightControl, error) {
-	conn, err := dial()
+	svc, err := openShellService(dial, nightlight.Address)
 	if err != nil {
-		return nil, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, err
 	}
-	return &shellNightlight{svc: sysService{conn: conn, name: nightlight.ServiceName, iface: nightlight.ServiceName, path: nightlight.ServicePath}}, nil
+	return &shellNightlight{svc}, nil
 }
 
 func (c *shellNightlight) read(ctx context.Context) (bool, error) {
-	p, err := c.svc.props(ctx)
+	on, err := dbusx.Read(ctx, c.Remote, nightlight.Enabled)
 	if err != nil {
 		return false, fmt.Errorf("read the night light from lys-shell: %w", err)
-	}
-	on, ok := p[nightlight.EnabledProperty].Value().(bool)
-	if !ok {
-		return false, fmt.Errorf("read the night light from lys-shell: %s is %v", nightlight.EnabledProperty, p[nightlight.EnabledProperty])
 	}
 	return on, nil
 }
 
 func (c *shellNightlight) changes(ctx context.Context) (<-chan struct{}, error) {
-	return c.svc.ticks(ctx, "the night light")
+	return c.ticks(ctx, "the night light")
 }
 
 func (c *shellNightlight) set(ctx context.Context, on bool) error {
-	return c.svc.call(ctx, "SetEnabled", on)
+	return c.Call(ctx, "SetEnabled", nil, on)
 }
 
 func (c *shellNightlight) preview(ctx context.Context, kelvin uint32) error {
-	if err := c.svc.call(ctx, "Preview", kelvin); err != nil {
+	if err := c.Call(ctx, "Preview", nil, kelvin); err != nil {
 		return fmt.Errorf("preview %dK in lys-shell: %w", kelvin, err)
 	}
 	return nil
 }
-
-func (c *shellNightlight) close() error { return c.svc.conn.Close() }
 
 var nightlightSwitch = switchSpec[bool]{
 	open: func(k *kit) (switchControl[bool], error) {

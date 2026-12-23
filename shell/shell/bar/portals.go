@@ -77,10 +77,10 @@ const printerRefresh = 3 * time.Second
 // the shell's session bus connection: dev.stubbe.lys.PortalDialogs1 (access,
 // account, app chooser, dynamic launcher and the wallpaper preview),
 // dev.stubbe.lys.DialogQueue1 (confirmations), dev.stubbe.lys.FileChooser1
-// and dev.stubbe.lys.Print1 (spooling over CUPS' IPP). Without a bus the portal answers those requests
-// "other". The file chooser is handed to saves once it is up. The
-// returned stop ends the hosts once the loop has ended, freeing what
-// the file chooser still holds.
+// and dev.stubbe.lys.Print1 (spooling over CUPS' IPP). Without a bus the
+// portal answers those requests "other". The file chooser is handed to
+// saves once it is up. The returned stop ends the hosts once the loop has
+// ended, freeing what the file chooser still holds.
 func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused func() (string, bool), system func() *dbus.Conn) (stop func()) {
 	if conn == nil {
 		log.Print("portal hosts: no session bus")
@@ -97,7 +97,9 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 	} else {
 		log.Print("print: no state directory; network printers' capabilities are not read")
 	}
+	var down teardown
 	net := newChooserNetwork(conn, home)
+	down.add(net.close)
 	chooser := filechooser.New(filechooser.Deps{
 		Config: current,
 		Open:   dialogOpener[filechooser.Window](application),
@@ -138,10 +140,9 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		Copies: net.copies,
 		Tell:   net.tell,
 	})
+	down.add(chooser.Close)
 	saves.serve(chooser)
-	if _, err := filechooser.NewDaemon(chooser).Export(conn); err != nil {
-		log.Printf("file chooser: daemon: %v", err)
-	}
+	down.export(conn, "file chooser", filechooser.NewDaemon(chooser).Export)
 	resolve := ui.apps.Wait
 	dialogs := dialoghost.New(dialoghost.Deps{
 		Config: current,
@@ -160,12 +161,8 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		Describe:   opener.Describer(resolve),
 		Signal:     authSignal(portaldialogs.NewEmitter(conn)),
 	})
-	if _, err := portaldialogs.NewDaemon(dialogs).Export(conn); err != nil {
-		log.Printf("portal dialogs: daemon: %v", err)
-	}
-	if _, err := dialogqueue.ServeConfirm(conn, dialogs); err != nil {
-		log.Printf("dialog queue: confirm: %v", err)
-	}
+	down.export(conn, "portal dialogs", portaldialogs.NewDaemon(dialogs).Export)
+	down.export(conn, "dialog queue", func(conn *dbus.Conn) (func(), error) { return dialogqueue.ServeConfirm(conn, dialogs) })
 	cups := ipp.NewClient(ipp.DefaultServer())
 	printer := printdialog.New(printdialog.Deps{
 		Config:       current,
@@ -190,13 +187,8 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, saves *saveDialog, focused fu
 		Home:       home,
 		User:       user,
 	})
-	if _, err := printdialog.NewDaemon(printer).Export(conn); err != nil {
-		log.Printf("print: daemon: %v", err)
-	}
-	return func() {
-		chooser.Close()
-		net.close()
-	}
+	down.export(conn, "print", printdialog.NewDaemon(printer).Export)
+	return down.run
 }
 
 // chooserNetwork is what the file chooser reaches network locations

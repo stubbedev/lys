@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc/wmclient"
@@ -48,13 +49,9 @@ func serveSharePicker(t *testing.T, r *rig, reply string) *fakeSharePicker {
 	t.Helper()
 	f := &fakeSharePicker{}
 	f.reply.Store(reply)
-	conn := r.bus.Conn(t)
-	if err := conn.Export(f, sharepicker.ServicePath, sharepicker.ServiceName); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.RequestName(sharepicker.ServiceName, dbus.NameFlagDoNotQueue); err != nil {
-		t.Fatal(err)
-	}
+	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, sharepicker.Address.Path, dbusx.Interface{Name: sharepicker.Interface, Methods: f})
+	})
 	return f
 }
 

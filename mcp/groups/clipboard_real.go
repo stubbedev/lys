@@ -72,7 +72,7 @@ func (r *RealClipboard) CopyText(ctx context.Context, text string) error {
 	if text == "" {
 		return errors.New("clipboard: no text to copy")
 	}
-	return r.conn.Object(clipboardipc.ServiceName, clipboardipc.ServicePath).CallWithContext(ctx, clipboardipc.ServiceName+".CopyText", 0, text).Err
+	return clipboardipc.CopyText(ctx, r.conn, text)
 }
 
 func (r *RealClipboard) CopyEntry(ctx context.Context, id string) error {
@@ -97,7 +97,7 @@ func (r *RealClipboard) CopyEntry(ctx context.Context, id string) error {
 			continue
 		}
 		if clipboardKind(rec.Mime) != "text" {
-			return fmt.Errorf("clipboard: entry %s is %s, only text can be copied back through %s", id, clipboardKind(rec.Mime), clipboardipc.ServiceName)
+			return fmt.Errorf("clipboard: entry %s is %s, only text can be copied back through %s", id, clipboardKind(rec.Mime), clipboardipc.Interface)
 		}
 		var b strings.Builder
 		if err := store.Read(rec, &b); err != nil {

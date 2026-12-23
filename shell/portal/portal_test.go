@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
@@ -38,6 +39,17 @@ type rig struct {
 	client  *dbus.Conn
 	obj     dbus.BusObject
 	signals <-chan *dbus.Signal
+	// shell is the stand-in shell's connection, once serveShell made one.
+	shell *dbus.Conn
+}
+
+// serveShell has the rig's stand-in shell serve what exports do.
+func (r *rig) serveShell(t *testing.T, exports ...shellbustest.Export) {
+	t.Helper()
+	if r.shell == nil {
+		r.shell = r.bus.Conn(t)
+	}
+	shellbustest.Serve(t, r.shell, exports...)
 }
 
 // processDataHome is XDG_DATA_HOME as the test process started with
@@ -366,17 +378,15 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if got := r.changed(t); len(got) != 0 {
 		t.Fatalf("a palette file change alone emitted %v; the extraction signal announces it", got)
 	}
-	if err := wallpaper.ColorsExtracted.Emit(r.bus.Conn(t), wallpaper.ServicePath, struct{}{}); err != nil {
+	if err := wallpaper.ColorsExtracted.Emit(r.bus.Conn(t), wallpaper.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); len(got) != 0 {
 		t.Fatalf("an extraction announced by a peer that is not the wallpaper service emitted %v", got)
 	}
 	shell := r.bus.Conn(t)
-	if reply, err := shell.RequestName(wallpaper.ServiceName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("own %s: %v %v", wallpaper.ServiceName, reply, err)
-	}
-	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.ServicePath, struct{}{}); err != nil {
+	shellbustest.Own(t, shell)
+	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); !slices.Equal(got, []string{AppearanceNS + " " + keyAccentColor}) {
@@ -385,7 +395,7 @@ func TestSettingsFollowTheWallpaperPalette(t *testing.T) {
 	if v, _ := r.read(AppearanceNS, keyAccentColor); !slices.Equal(v.([]any), []any{1.0, 0x90 / 255.0, 0x40 / 255.0}) {
 		t.Errorf("accent after the extraction = %v, want the new primary", v)
 	}
-	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.ServicePath, struct{}{}); err != nil {
+	if err := wallpaper.ColorsExtracted.Emit(shell, wallpaper.Address.Path, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.changed(t); len(got) != 0 {

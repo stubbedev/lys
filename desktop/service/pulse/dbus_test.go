@@ -8,8 +8,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
 	"github.com/stubbedev/lys/lib/pulse/native"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -21,11 +21,7 @@ func daemonFixture(t *testing.T) (*Client, *Service, *dbustest.Bus) {
 	srv := fixture(t)
 	svc := connect(t, srv)
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatalf("Export: %v", err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(svc).Export)
 	return NewClient(bus.Conn(t)), svc, bus
 }
 
@@ -163,7 +159,7 @@ func TestDaemonProperties(t *testing.T) {
 		t.Errorf("DefaultSource = %q, %v", name, err)
 	}
 
-	obj := bus.Conn(t).Object(ServiceName, ServicePath)
+	obj := bus.Conn(t).Object(Address.Name, Address.Path)
 	var all map[string]dbus.Variant
 	if err := obj.Call(dbusx.PropertiesInterface+".GetAll", 0, Interface).Store(&all); err != nil {
 		t.Fatal(err)
@@ -195,11 +191,7 @@ func TestDaemonWithoutDefaults(t *testing.T) {
 	srv.SetDefaults("", "")
 	svc := connect(t, srv)
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(svc).Export)
 	c := NewClient(bus.Conn(t))
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
@@ -235,11 +227,7 @@ func TestDaemonSurfacesServerErrors(t *testing.T) {
 	srv := fixture(t)
 	svc := connect(t, srv)
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(svc).Export)
 	srv.FailNext(native.CmdSetSinkMute, native.ErrAccess)
 	msg := dbusFailure(t, NewClient(bus.Conn(t)).SetOutputMute(context.Background(), true), dbusx.NameFailed)
 	if !strings.Contains(msg, "Access denied") {
@@ -247,24 +235,12 @@ func TestDaemonSurfacesServerErrors(t *testing.T) {
 	}
 }
 
-func TestDaemonNameIsExclusive(t *testing.T) {
-	_, svc, bus := daemonFixture(t)
-	dbusxtest.RequireTakenNameRefused(t, bus, ServiceName, ServicePath, Interface, func(conn *dbus.Conn) error {
-		_, err := NewDaemon(svc).Export(conn)
-		return err
-	})
-}
-
 func TestDaemonCards(t *testing.T) {
 	srv := fixture(t)
 	srv.PutCard(headset())
 	svc := connect(t, srv)
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(svc).Export)
 	c := NewClient(bus.Conn(t))
 	ctx := context.Background()
 	cards, err := c.ListCards(ctx)
@@ -286,14 +262,10 @@ func TestWithoutASoundServerADeviceIsUnavailable(t *testing.T) {
 	srv := fixture(t)
 	svc := connect(t, srv)
 	bus := dbustest.Start(t)
-	release, err := NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), NewDaemon(svc).Export)
 	srv.Close()
 	waittest.Until(t, func() bool { return len(svc.OutputDevices()) == 0 }, "the connection to be lost")
-	err = NewClient(bus.Conn(t)).SetDefaultSink(t.Context(), 3)
+	err := NewClient(bus.Conn(t)).SetDefaultSink(t.Context(), 3)
 	if !errors.Is(err, dbusx.ErrUnavailable) || errors.Is(err, dbusx.ErrNotRunning) || errors.Is(err, dbusx.ErrNotFound) {
 		t.Errorf("SetDefaultSink with no sound server = %v, want ErrUnavailable", err)
 	}

@@ -354,7 +354,7 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 		return ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
-	allowed, _, err := dialogs.Access(c.on(portaldialogs.ServiceName), c.caller, portaldialogs.AccessRequest{
+	allowed, _, err := dialogs.Access(c.onShell(), c.caller, portaldialogs.AccessRequest{
 		Title:      "Allow input capture?",
 		Body:       "It asks to take " + phraseList(devicesNames(granted)) + " whenever the pointer pushes past a screen edge, to use them on another computer. Super+Escape takes them back.",
 		GrantLabel: "Allow", DenyLabel: "Deny", Icon: remoteDesktopIcon,

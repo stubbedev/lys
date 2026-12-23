@@ -9,8 +9,15 @@ import (
 	"github.com/stubbedev/lys/desktop/service/idleinhibit/inhibitduration"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
+
+// Interface is the idle-inhibit interface.
+const Interface = "dev.stubbe.lys.IdleInhibit1"
+
+// Address is where the shell serves Interface.
+var Address = dbusx.Address{Name: shellbus.Name, Path: shellbus.IdleInhibitPath, Interface: Interface}
 
 // Daemon is the dev.stubbe.lys.IdleInhibit1 object, which the
 // `lys-shell idle` CLI drives from another process and the desktop
@@ -23,7 +30,7 @@ type Daemon struct {
 // NewDaemon wraps the state for export.
 func NewDaemon(state *State) *Daemon { return &Daemon{state: state} }
 
-// Export serves the interface under its well-known name, and
+// Export serves the interface on conn, and
 // org.freedesktop.ScreenSaver on the same holds unless another program
 // owns that name, and releases the holds of every caller that leaves the
 // bus; the returned release stops all of it.
@@ -61,11 +68,9 @@ func (d *Daemon) Export(conn *dbus.Conn) (func(), error) {
 }
 
 func (d *Daemon) serve(conn *dbus.Conn) (func(), error) {
-	return dbusx.Serve(conn, dbusx.Service{
-		Name:      ServiceName,
-		Path:      ServicePath,
-		Interface: ServiceName,
-		Methods:   d,
+	return dbusx.Export(conn, Address.Path, dbusx.Interface{
+		Name:    Address.Interface,
+		Methods: d,
 		Properties: dbusx.Getters{
 			"Active":     func() any { return d.state.Active() },
 			"Duration":   func() any { return d.state.Duration().Minutes() },

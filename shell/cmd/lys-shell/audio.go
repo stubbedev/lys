@@ -29,7 +29,7 @@ func audioCommand() *cli.Command {
 }
 
 func withAudio(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon(daemon{label: "Audio", name: pulse.ServiceName, path: pulse.ServicePath, iface: pulse.Interface}, run)
+	return withDaemon(daemon{label: "Audio", address: pulse.Address}, run)
 }
 
 // audioSide is one direction of the Audio1 interface: the output and

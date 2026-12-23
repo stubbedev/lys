@@ -64,14 +64,14 @@ func (s dndState) status() dndStatus {
 
 type dndControl = switchControl[dndState]
 
-type shellDND struct{ svc sysService }
+type shellDND struct{ shellService }
 
 func openDND(dial func() (*dbus.Conn, error)) (dndControl, error) {
-	conn, err := dial()
+	svc, err := openShellService(dial, notifications.LysShellAddress)
 	if err != nil {
-		return nil, fmt.Errorf("connect to the session bus: %w", err)
+		return nil, err
 	}
-	return &shellDND{svc: sysService{conn: conn, name: notifications.LysShellName, iface: notifications.LysShellName, path: notifications.LysShellPath}}, nil
+	return &shellDND{svc}, nil
 }
 
 func dialSessionBus() (*dbus.Conn, error) {
@@ -79,36 +79,24 @@ func dialSessionBus() (*dbus.Conn, error) {
 }
 
 func (c *shellDND) read(ctx context.Context) (dndState, error) {
-	p, err := c.svc.props(ctx)
-	if err != nil {
+	var st dndState
+	if err := dbusx.ReadAll(ctx, c.Remote,
+		dbusx.OnProperty(notifications.Dnd, func(on bool) { st.on = on }),
+		dbusx.OnProperty(notifications.DndReason, func(reason notifications.FocusReason) { st.reason = reason }),
+		dbusx.OnProperty(notifications.DndUntil, func(until time.Time) { st.until = until }),
+	); err != nil {
 		return dndState{}, fmt.Errorf("read do-not-disturb from lys-shell: %w", err)
-	}
-	on, onOK := p["Dnd"].Value().(bool)
-	name, nameOK := p["DndReason"].Value().(string)
-	until, untilOK := p["DndUntil"].Value().(int64)
-	if !onOK || !nameOK || !untilOK {
-		return dndState{}, fmt.Errorf("read do-not-disturb from lys-shell: Dnd %v, DndReason %v, DndUntil %v", p["Dnd"], p["DndReason"], p["DndUntil"])
-	}
-	reason, err := notifications.ParseFocusReason(name)
-	if err != nil {
-		return dndState{}, fmt.Errorf("read do-not-disturb from lys-shell: %w", err)
-	}
-	st := dndState{on: on, reason: reason}
-	if until != 0 {
-		st.until = time.Unix(until, 0)
 	}
 	return st, nil
 }
 
 func (c *shellDND) changes(ctx context.Context) (<-chan struct{}, error) {
-	return c.svc.ticks(ctx, "do-not-disturb")
+	return c.ticks(ctx, "do-not-disturb")
 }
 
 func (c *shellDND) set(ctx context.Context, on bool) error {
-	return c.svc.call(ctx, "SetDnd", on)
+	return c.Call(ctx, "SetDnd", nil, on)
 }
-
-func (c *shellDND) close() error { return c.svc.conn.Close() }
 
 var dndSwitch = switchSpec[dndState]{
 	open:        func(k *kit) (switchControl[dndState], error) { return k.dnd() },

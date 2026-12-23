@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/shell/portal"
@@ -24,16 +26,12 @@ func (f fakePicker) Pick(_ portaldialogs.Caller, r sharepicker.Request) (string,
 	return f.selection, nil
 }
 
-func servePicker(t *testing.T, selection string) *dbustest.Var[[]any] {
+func servePicker(t *testing.T, shell *dbus.Conn, selection string) *dbustest.Var[[]any] {
 	t.Helper()
-	conn := dbustest.SessionConn(t)
 	got := &dbustest.Var[[]any]{}
-	if err := conn.Export(fakePicker{selection, got}, sharepicker.ServicePath, sharepicker.ServiceName); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.RequestName(sharepicker.ServiceName, dbus.NameFlagDoNotQueue); err != nil {
-		t.Fatal(err)
-	}
+	shellbustest.Serve(t, shell, func(conn *dbus.Conn) (func(), error) {
+		return dbusx.Export(conn, sharepicker.Address.Path, dbusx.Interface{Name: sharepicker.Interface, Methods: fakePicker{selection, got}})
+	})
 	return got
 }
 
@@ -45,7 +43,7 @@ func (f fakePicker) Preview() *dbus.Error {
 func TestSharePickerPrintsOnlyTheSelection(t *testing.T) {
 	dbustest.Session(t)
 	t.Setenv("XDPH_WINDOW_SHARING_LIST", "1[HC>]kitty[HT>]~[HE>]")
-	got := servePicker(t, "window:1")
+	got := servePicker(t, dbustest.SessionConn(t), "window:1")
 	stdout, stderr, code := runCaptured(t, false, "portal", "share-picker", "--allow-token")
 	if code != 0 || stdout != "[SELECTION]window:1\n" || stderr != "" {
 		t.Fatalf("code %d stdout %q stderr %q", code, stdout, stderr)
@@ -62,7 +60,7 @@ func TestSharePickerCancelAndNoShell(t *testing.T) {
 	if code != 1 || stdout != "" || stderr != "SharePicker service not running. Start lys-shell shell first.\n" {
 		t.Errorf("no shell: code %d stdout %q stderr %q", code, stdout, stderr)
 	}
-	servePicker(t, "")
+	servePicker(t, dbustest.SessionConn(t), "")
 	stdout, stderr, code = runCaptured(t, false, "portal", "share-picker")
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Errorf("cancel: code %d stdout %q stderr %q; a cancel prints nothing", code, stdout, stderr)

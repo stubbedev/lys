@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
@@ -34,8 +35,7 @@ func writeWallpaperPalette(t *testing.T, primary string) {
 	}
 }
 
-// The portal takes ColorsExtracted only from the owner of the wallpaper
-// service's name, at the service's object: the shell's own wallpaper
+// The portal takes ColorsExtracted only from the shell, at the service's object: the shell's own wallpaper
 // service, started after the portal as a restarted shell is, announces
 // a finished extraction that way, and the accent follows.
 func TestTheAccentFollowsTheShellsOwnWallpaperService(t *testing.T) {
@@ -48,11 +48,9 @@ func TestTheAccentFollowsTheShellsOwnWallpaperService(t *testing.T) {
 		t.Fatalf("switching to the wallpaper provider emitted %v, want the accent", got)
 	}
 	writeWallpaperPalette(t, "#ff9040")
-	release, err := wallpaper.Export(r.bus.Conn(t), wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	r.serveShell(t, func(conn *dbus.Conn) (func(), error) {
+		return wallpaper.Export(conn, wallpaper.New(wallpaper.Options{Extractor: extract.Config{Tool: extract.None}}))
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := wallpaper.NewClient(r.bus.Conn(t)).ExtractColors(ctx); err != nil {

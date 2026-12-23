@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -30,14 +31,15 @@ func (h *fakeDeciderHost) Decide(r ConfirmRequest) Decision {
 	return h.decision.Load()
 }
 
+func serveConfirm(t *testing.T, conn *dbus.Conn, host ConfirmHost) {
+	t.Helper()
+	shellbustest.Serve(t, conn, func(conn *dbus.Conn) (func(), error) { return ServeConfirm(conn, host) })
+}
+
 func TestConfirmRoundTrip(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeConfirmHost{}
-	release, err := ServeConfirm(bus.Conn(t), host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	serveConfirm(t, bus.Conn(t), host)
 	client := NewConfirmClient(bus.Conn(t))
 	req := ConfirmRequest{
 		Title:      "Allow mail.send?",
@@ -71,13 +73,9 @@ func TestConfirmFailsWithoutTheServiceOrMethod(t *testing.T) {
 	})
 	t.Run("no method", func(t *testing.T) {
 		bus := dbustest.Start(t)
-		release, err := dbusx.Serve(bus.Conn(t), dbusx.Service{
-			Name: ConfirmServiceName, Path: ConfirmServicePath, Interface: ConfirmInterface, Methods: otherConfirm{},
+		shellbustest.Serve(t, bus.Conn(t), func(conn *dbus.Conn) (func(), error) {
+			return dbusx.Export(conn, ConfirmAddress.Path, dbusx.Interface{Name: ConfirmInterface, Methods: otherConfirm{}})
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer release()
 		got, err := NewConfirmClient(bus.Conn(t)).Confirm(context.Background(), ConfirmRequest{Title: "Allow?"})
 		if got || err == nil {
 			t.Fatalf("Confirm without the method = %v, %v", got, err)
@@ -92,11 +90,7 @@ func TestConfirmFailsWithoutTheServiceOrMethod(t *testing.T) {
 func TestConfirmDecisionRoundTrip(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeDeciderHost{}
-	release, err := ServeConfirm(bus.Conn(t), host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	serveConfirm(t, bus.Conn(t), host)
 	client := NewConfirmClient(bus.Conn(t))
 	req := ConfirmRequest{
 		Title: "Allow mail.send?", Body: "mail.send {}", GrantLabel: "Allow", DenyLabel: "Deny",
@@ -117,11 +111,7 @@ func TestConfirmDecisionRoundTrip(t *testing.T) {
 func TestConfirmDecisionLegacyHostOnlyAnswersOnceOrDeny(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &fakeConfirmHost{}
-	release, err := ServeConfirm(bus.Conn(t), host)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	serveConfirm(t, bus.Conn(t), host)
 	client := NewConfirmClient(bus.Conn(t))
 	for _, yes := range []bool{true, false} {
 		host.yes.Store(yes)
@@ -137,7 +127,7 @@ func TestConfirmDecisionLegacyHostOnlyAnswersOnceOrDeny(t *testing.T) {
 			t.Errorf("Decide (yes=%v) = %v, want %v", yes, got, want)
 		}
 	}
-	_, err = client.Decide(context.Background(), ConfirmRequest{Title: "Allow?", ChatID: "chat-1"})
+	_, err := client.Decide(context.Background(), ConfirmRequest{Title: "Allow?", ChatID: "chat-1"})
 	if err == nil {
 		t.Fatal("a legacy host answered a per-chat decision instead of falling back")
 	}

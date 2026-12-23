@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
@@ -36,11 +37,7 @@ func audioFixture(t *testing.T) *pulsetest.Server {
 	t.Cleanup(func() { _ = svc.Close() })
 	bus := dbustest.Start(t)
 	bus.UseAsSessionBus(t)
-	release, err := pulse.NewDaemon(svc).Export(bus.Conn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
+	shellbustest.Serve(t, bus.Conn(t), pulse.NewDaemon(svc).Export)
 	return srv
 }
 
@@ -188,15 +185,13 @@ func serveRecordingAudio(t *testing.T, muted bool) *recordingAudio {
 	dbustest.Session(t)
 	conn := dbustest.SessionConn(t)
 	audio := &recordingAudio{muted: muted}
-	if err := conn.Export(audio, pulse.ServicePath, pulse.Interface); err != nil {
+	if err := conn.Export(audio, pulse.Address.Path, pulse.Interface); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Export(recordingAudioProps{audio}, pulse.ServicePath, "org.freedesktop.DBus.Properties"); err != nil {
+	if err := conn.Export(recordingAudioProps{audio}, pulse.Address.Path, "org.freedesktop.DBus.Properties"); err != nil {
 		t.Fatal(err)
 	}
-	if reply, err := conn.RequestName(pulse.ServiceName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("request %s: %v %v", pulse.ServiceName, reply, err)
-	}
+	shellbustest.Own(t, conn)
 	return audio
 }
 

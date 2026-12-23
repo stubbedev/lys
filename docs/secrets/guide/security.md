@@ -137,7 +137,7 @@ logs but authenticates nobody.
 ### Passwords on the bus
 
 - Dialog passwords travel in the clear from the owner of
-  `dev.stubbe.lys.PortalDialogs1` to lys-secrets; nothing else about that owner is
+  `dev.stubbe.lys.Shell1`, the shell, to lys-secrets; nothing else about that owner is
   checked. The client that triggered the prompt never sees the password.
 - The Bitwarden master password travels on `Login`, `LoginAPIKey`, `Unlock` and a
   reprompted `Field`.

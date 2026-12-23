@@ -48,6 +48,7 @@ import (
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/shellbus"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/wallclock"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -265,10 +266,32 @@ type teardown []func()
 
 func (t *teardown) add(fn func()) { *t = append(*t, fn) }
 
-func (t *teardown) addAsync(start func() (stop func())) {
-	stopped := make(chan func(), 1)
-	go func() { stopped <- start() }()
-	t.add(func() { (<-stopped)() })
+// addAsync runs start off this goroutine; the returned channel closes once
+// it has returned.
+func (t *teardown) addAsync(start func() (stop func())) (started <-chan struct{}) {
+	up := make(chan struct{})
+	stop := func() {}
+	go func() {
+		defer close(up)
+		stop = start()
+	}()
+	t.add(func() {
+		<-up
+		stop()
+	})
+	return up
+}
+
+// export serves one of the shell's interfaces on conn until the teardown.
+// One that cannot be served is logged: its clients are told that the
+// running shell does not have it.
+func (t *teardown) export(conn *dbus.Conn, what string, export func(*dbus.Conn) (func(), error)) {
+	unexport, err := export(conn)
+	if err != nil {
+		log.Printf("%s: daemon: %v", what, err)
+		return
+	}
+	t.add(unexport)
 }
 
 func (t *teardown) run() {
@@ -576,21 +599,9 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 			}}, s.ctx.Clock.Now)
 		s.ctx.Recorder = recState
 		recState.ConfigureReplay(s.current.Load().Recorder.Replay.Enable)
-		if release, err := recorder.NewDaemon(recState).Export(conn); err == nil {
-			s.down.add(release)
-		} else {
-			log.Printf("recorder: daemon: %v", err)
-		}
-		if release, err := s.ctx.BrightnessDaemon.Export(conn); err == nil {
-			s.down.add(release)
-		} else {
-			log.Printf("brightness: daemon: %v", err)
-		}
-		if release, err := pulse.NewDaemon(audio).Export(conn); err == nil {
-			s.down.add(release)
-		} else {
-			log.Printf("audio: daemon: %v", err)
-		}
+		s.down.export(conn, "recorder", recorder.NewDaemon(recState).Export)
+		s.down.export(conn, "brightness", s.ctx.BrightnessDaemon.Export)
+		s.down.export(conn, "audio", pulse.NewDaemon(audio).Export)
 	}
 	s.ctx.Contacts = newContactBooks(s.current.Load, s.home, s.ctx.Clock.Now, contactsKeyring(s.session))
 	s.down.add(startMail(&s.ctx, s.session))
@@ -623,12 +634,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.ctx.CustomUpdates = s.customUpd
 	s.ctx.Attachers = &[]interface{ Attach(app.Host) }{}
 	if conn := s.session; conn != nil {
-		daemon := idleinhibit.NewDaemon(s.inhibitState)
-		if release, err := daemon.Export(conn); err == nil {
-			s.down.add(release)
-		} else {
-			log.Printf("idle-inhibit: daemon: %v", err)
-		}
+		s.down.export(conn, "idle-inhibit", idleinhibit.NewDaemon(s.inhibitState).Export)
 	}
 	s.watchLateServices()
 }
@@ -792,10 +798,10 @@ func (s *shellStart) mount() {
 	}
 	captureSvc := newCaptureServices(ui, screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
-	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
-	s.down.addAsync(func() func() { return serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)) })
+	s.down.add(captureSvc.serve(s.session))
+	s.down.add(serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)))
 	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland, WM: baseCtx.WM}.FocusedOutput
-	s.down.addAsync(func() func() {
+	portalHostsUp := s.down.addAsync(func() func() {
 		return servePortalHosts(s.session, ui, saves, focused, s.systemUp.Load)
 	})
 	baseCtx.Screenshot = captureSvc.trigger
@@ -829,15 +835,7 @@ func (s *shellStart) mount() {
 			func(temp int) { application.Invoke(func() { rt.ctx.Nightlight.preview(temp) }) },
 		)
 		baseCtx.NightlightBus = bus
-		session := s.session
-		s.down.addAsync(func() func() {
-			release, err := bus.Export(session)
-			if err != nil {
-				log.Printf("nightlight: daemon: %v", err)
-				return func() {}
-			}
-			return release
-		})
+		s.down.export(s.session, "nightlight", bus.Export)
 	}
 	lookDeps := quicklook.Deps{Font: font, MIME: s.ctx.MIME, Fonts: ui.fonts, Scale: func() float64 { return float64(current.Load().Styling.Scale) }, Mail: ui.mail, ReadText: ui.images.Read}
 	notifyLook := quicklook.ForApp(application, theme.Sheet, lookDeps)
@@ -1049,7 +1047,7 @@ func (s *shellStart) mount() {
 		}
 		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor, baseCtx.WM)})
 	})
-	s.down.addAsync(func() func() {
+	shellIPCUp := s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{
 			VPNSSOCallback: s.vpnSignIn.DeliverSSOCallback,
 			Lock: func() bool {
@@ -1123,6 +1121,25 @@ func (s *shellStart) mount() {
 			}
 		}
 	})
+	if s.session != nil {
+		s.down.addAsync(func() func() {
+			<-portalHostsUp
+			<-shellIPCUp
+			return ownShellName(s.session)
+		})
+	}
+}
+
+// ownShellName puts every interface exported on conn on the session bus.
+// It is the last step of the start, so a caller that waited for the name,
+// or whose call the bus kept while it started the shell, meets them all.
+func ownShellName(conn *dbus.Conn) (release func()) {
+	release, err := dbusx.Own(conn, shellbus.Name)
+	if err != nil {
+		log.Printf("bar: %v; other programs cannot reach this shell", err)
+		return func() {}
+	}
+	return release
 }
 
 // barConfigFor shows one output's bar on lys-ui's bar window: anchored

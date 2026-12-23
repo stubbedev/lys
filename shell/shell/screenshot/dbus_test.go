@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 )
@@ -46,11 +47,7 @@ func TestDaemonOverTheBus(t *testing.T) {
 	server, client := bus.Conn(t), bus.Conn(t)
 	host := &switchCapturer{}
 	d := &Daemon{host: host}
-	release, err := d.Export(server)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
+	shellbustest.Serve(t, server, d.Export)
 	c := NewClient(client)
 	path, err := c.Capture(context.Background(), portaldialogs.Caller{}, "output", "DP-1")
 	if err != nil || path != "/p/outputDP-1" {
@@ -65,11 +62,6 @@ func TestDaemonOverTheBus(t *testing.T) {
 	}
 	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "screen", "", capture.CursorPainted); err != nil || path != "/private/screen+pointer" {
 		t.Fatalf("CapturePrivate with the pointer = %q %v", path, err)
-	}
-
-	// A second daemon cannot steal the name.
-	if _, err := (&Daemon{host: fakeCapturer{}}).Export(client); err == nil {
-		t.Fatal("a second daemon claimed the owned name")
 	}
 
 	// Host errors arrive as Failed replies carrying the message.
@@ -88,9 +80,7 @@ func TestBusyCrossesTheBus(t *testing.T) {
 	bus := dbustest.Start(t)
 	host := &switchCapturer{}
 	host.err.Store(ErrBusy)
-	if _, err := (&Daemon{host: host}).Export(bus.Conn(t)); err != nil {
-		t.Fatal(err)
-	}
+	shellbustest.Serve(t, bus.Conn(t), (&Daemon{host: host}).Export)
 	c := NewClient(bus.Conn(t))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

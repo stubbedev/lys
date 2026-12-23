@@ -80,17 +80,17 @@ func (i *inhibitor) iface() dbusx.Interface {
 // which releases the hold by itself should the portal leave the bus.
 func shellIdleHold(conn *dbus.Conn) func(app, reason string) (func(), error) {
 	return func(app, reason string) (func(), error) {
-		obj := conn.Object(idleinhibit.ServiceName, idleinhibit.ServicePath)
+		shell := dbusx.NewRemote(conn, idleinhibit.Address)
 		ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 		defer cancel()
-		var id uint32
-		if err := obj.CallWithContext(ctx, idleinhibit.ServiceName+".Hold", 0, app, reason).Store(&id); err != nil {
+		id, err := dbusx.Ask[uint32](ctx, shell, "Hold", app, reason)
+		if err != nil {
 			return nil, fmt.Errorf("shell idle hold: %w", err)
 		}
 		return func() {
 			ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 			defer cancel()
-			if err := obj.CallWithContext(ctx, idleinhibit.ServiceName+".Release", 0, id).Err; err != nil {
+			if err := shell.Call(ctx, "Release", nil, id); err != nil {
 				warnf("inhibit: releasing the shell idle hold: %v", err)
 			}
 		}, nil
