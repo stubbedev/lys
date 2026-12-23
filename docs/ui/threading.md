@@ -102,7 +102,7 @@ runs on it. Each of these runs on a worker and returns through
 | AT-SPI bridge | Start, stop, publishing and diffing run on workers; the loop only builds the snapshot ([Accessibility](a11y.md)). |
 | File picker | Listing, recents and the overwrite check run on goroutines. |
 | `media.Stream` | Decodes ahead on its own goroutine; frames are taken on the loop's frame clock. Sound plays on the audio client's goroutine. `Close` returns at once; `Wait` joins the goroutines. Every method and subscriber runs on the loop. |
-| GPU | Under `LYS_UI_RENDERER=auto` the device opens on a worker; windows draw on the CPU until it is ready and switch at a frame boundary. Buffer targets allocate on renderer workers. With linux-drm-syncobj, one worker waits on release points. |
+| GPU | Under `LYS_UI_RENDERER=auto` the device opens on a worker; windows draw on the CPU until it is ready and switch at a frame boundary. Buffer targets allocate on renderer workers. Still images past the 4 MiB a frame copies itself upload on workers; the surface keeps the frame it shows, or stays unmapped before its first, until they are there, for about a tenth of a second at most. With linux-drm-syncobj, one worker waits on release points. |
 
 `widget.GPUArea`'s `OnFrame` runs on the loop. An application that
 renders on its own thread hands the finished buffer back through

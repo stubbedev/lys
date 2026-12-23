@@ -57,6 +57,8 @@ type gpuRenderer struct {
 	// render draws a frame on the device, a seam for tests: explicit for a
 	// consumer told when it is done through its sync_file, which never waits.
 	render func(l *render.List, t *gpu.Target, carry []gpu.Carry, explicit bool) (gpuFrame, error)
+	// whole is the device's CopyStills, a seam for tests.
+	whole func()
 	// timelines are the device's timeline syncobjs where the compositor takes
 	// explicit synchronization, nil where it does not.
 	timelines syncTimelines
@@ -347,7 +349,7 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 		return nil, err
 	}
 	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), plan: plan, dmabufs: buffer.NewDmabufs(plan.now)}
-	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
+	r.render, r.whole, r.prepare, r.video = r.deviceFrame, dev.CopyStills, r.deviceTarget, r.deviceVideo
 	if err := r.prepareDraw(); err != nil {
 		dev.Close()
 		return nil, err
@@ -505,14 +507,19 @@ func (r *gpuRenderer) allocate(w, h int, mods []fourcc.Modifier, done func(*gpu.
 // refusedRetry is how soon the loop draws a refused frame again.
 const refusedRetry = 4 * time.Millisecond
 
+// maxHeld is how many frames in a row a surface is kept from for an image on
+// its way to the device: about a tenth of a second of retries, past which
+// the wait is seen more than a late frame.
+const maxHeld = 25
+
 // Frame renders paint into b's target at device scale num over
 // scale.Denom, after the copies carry makes into it (repaint.Region.Blit),
 // in the same submission. A device too far behind refuses the frame, having
 // done nothing, and the loop wakes to retry it: no commit went out, so
 // no frame callback will. A frame drawn without an image still on its way
-// to the device is incomplete: a surface's first goes out, what it painted
-// still owed, and any later one is refused, so the surface keeps the frame it
-// shows until the images of the next are there.
+// to the device is held the same way, so a surface shows no frame without its
+// images; after maxHeld of them the next copies its images itself, so none
+// waits for good.
 // A failed frame turns every surface to the CPU (fault), until a new
 // device opens where the old one was lost; with the GPU required it is
 // the error.
@@ -520,8 +527,11 @@ func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint 
 	r.drawn, r.trimmed = true, false
 	cv := r.rec.ResetRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
 	paint(cv)
+	if b.Held() >= maxHeld {
+		r.whole()
+	}
 	drawn, err := r.render(cv.Recording(), b.Target, carry, b.Timeline != nil)
-	held := err == nil && drawn.incomplete && b.ReplacesFrame()
+	held := err == nil && drawn.incomplete
 	switch {
 	case err != nil || b.Timeline == nil:
 	case held:
@@ -537,11 +547,13 @@ func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint 
 	// window would otherwise hold back until its next frame.
 	cv.Recording().End()
 	switch {
-	case err == nil && held, errors.Is(err, gpu.ErrBusy):
+	case err == nil && held:
+		b.Hold()
 		r.wake(refusedRetry)
 		return buffer.FrameRefused, nil
-	case err == nil && drawn.incomplete:
-		return buffer.FrameIncomplete, nil
+	case errors.Is(err, gpu.ErrBusy):
+		r.wake(refusedRetry)
+		return buffer.FrameRefused, nil
 	case err == nil:
 		return buffer.FrameDrawn, nil
 	case r.required:

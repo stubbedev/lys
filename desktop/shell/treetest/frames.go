@@ -563,8 +563,10 @@ func (d *Frames) draw(t testing.TB, st *FrameStat, regions []render.Rect, carry 
 
 // play hands the frame's List to its player: the raster canvas, or the
 // GPU, waiting while the GPU is a frame behind as a window waits for its
-// next frame callback, and returns the work the GPU did for it and the
-// time of the Render call that took it.
+// next frame callback, and copying every image itself, where a window holds
+// the frame until workers have, so a count never depends on how fast those
+// are. It returns the work the GPU did for it and the time of the Render
+// call that took it.
 func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.FrameStats, time.Duration) {
 	t.Helper()
 	if d.mode == DrawRecorded {
@@ -573,6 +575,7 @@ func (d *Frames) play(t testing.TB, l *render.List, carry []gpu.Carry) (gpu.Fram
 	}
 	var submit time.Duration
 	for {
+		d.dev.CopyStills()
 		began := time.Now()
 		err := d.dev.Render(l, d.tg[d.cur], carry...)
 		submit = time.Since(began)

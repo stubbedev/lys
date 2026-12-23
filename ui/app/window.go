@@ -1266,7 +1266,6 @@ func (w *hostWindow) draw() bool {
 	debug.Log("frame", "draw %dx%d at %d/120: %d damage rect(s), %d region(s)",
 		bw, bh, w.frac120, len(rects), len(regions))
 
-	incomplete := false
 	if b.Target != nil {
 		outcome, err := w.renderer.Frame(b, w.devNum(), carry, func(cv *render.Canvas) { w.paintRegions(cv, regions) })
 		if err != nil {
@@ -1287,9 +1286,8 @@ func (w *hostWindow) draw() bool {
 			w.damage.Full(render.Rect{W: bw, H: bh})
 			w.dirty = true
 			return true
-		case buffer.FrameDrawn, buffer.FrameIncomplete:
+		case buffer.FrameDrawn:
 		}
-		incomplete = outcome == buffer.FrameIncomplete
 		w.paintedPixels = repaint.Area(regions)
 	} else {
 		cv := w.canvas.Reset(b.Data, b.Stride, b.Width, b.Height, render.DeviceScale{Num: w.devNum(), Denom: scale.Denom})
@@ -1350,11 +1348,6 @@ func (w *hostWindow) draw() bool {
 	// The commit just went to the screen through b: b is current now,
 	// and every other pooled buffer lags by what changed here.
 	w.pool.Presented(b, changed)
-	if incomplete {
-		debug.Log("frame", "frame went out without an image on its way to the GPU: its damage stays owed")
-		w.damage.Refuse()
-		w.dirty = true
-	}
 	if w.anim.Active() {
 		w.activeAt = w.anim.Now()
 	} else if w.layer != nil && w.layer.gutterHeld {

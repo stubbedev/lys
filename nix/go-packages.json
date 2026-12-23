@@ -6514,6 +6514,7 @@
       "lib/internal/va",
       "lib/internal/vp9",
       "lib/media/demux",
+      "lib/parallel",
       "lib/render",
       "lib/third_party/gomath",
       "lib/third_party/vk",

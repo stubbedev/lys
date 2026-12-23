@@ -490,7 +490,7 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 
 func deviceRenderer(dev *gpu.Device) *gpuRenderer {
 	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {}}
-	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
+	r.render, r.whole, r.prepare, r.video = r.deviceFrame, dev.CopyStills, r.deviceTarget, r.deviceVideo
 	return r
 }
 

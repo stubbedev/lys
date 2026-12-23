@@ -57,6 +57,7 @@ type timing struct {
 	framing        bool
 	reaps          uint64
 	incomplete     bool
+	copyStills     bool
 	waitLimit      time.Duration
 	work           func() (time.Duration, error)
 	waits          []vk.Semaphore

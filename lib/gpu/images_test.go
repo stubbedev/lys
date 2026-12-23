@@ -3,10 +3,13 @@ package gpu
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -311,7 +314,7 @@ func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 		big.Pix[i], big.Pix[i+3] = 255, 255
 	}
 	still := render.NewStillImage(big)
-	if n := len(big.Pix); n < stillWorkerBytes {
+	if n := len(big.Pix); n <= frameImageBytes {
 		t.Fatalf("%d bytes do not leave the frame path", n)
 	}
 	drawImage(rec, still)
@@ -327,6 +330,141 @@ func TestALargeStillUploadsOffTheFrameAndDrawsWhenItIsThere(t *testing.T) {
 	renderUntilComplete(t, d, tg, rec)
 	if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
 		t.Errorf("drew %v with %d uploads, want %v from the worker's", px, n, red)
+	}
+}
+
+func stillOf(w, h int, c color.RGBA) render.StillImage {
+	return render.NewStillImage(rasterOf(w, h, c))
+}
+
+func rasterOf(w, h int, c color.RGBA) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Rect, image.NewUniform(c), image.Point{}, draw.Src)
+	return img
+}
+
+func TestAFrameCopiesNoMoreOfItsStillsThanItAffords(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		w, h, stills int
+		inline       int
+	}{
+		{"one of a 1080p screen", 1920, 1080, 1, 0},
+		{"one of half what it affords", 1024, 512, 1, 1},
+		{"six of half what it affords", 1024, 512, 6, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := openDevice(t)
+			tg := newTarget(t, d, 16, 16)
+			rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+			for i := range tc.stills {
+				rec.DrawImageDevice(stillOf(tc.w, tc.h, red), 2*i, 0)
+			}
+			if err := d.Render(rec.Recording(), tg); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := d.frame.stats.imageBytes, tc.inline*tc.w*tc.h*4; got != want || got > frameImageBytes {
+				t.Errorf("the frame copied %d bytes, want %d", got, want)
+			}
+			if got := d.FrameIncomplete(); got != (tc.inline < tc.stills) {
+				t.Errorf("incomplete %v with %d of %d stills copied", got, tc.inline, tc.stills)
+			}
+			renderUntilComplete(t, d, tg, rec)
+			got, err := tg.ReadPixels()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range tc.stills {
+				if px := got.RGBAAt(2*i, 0); px != red {
+					t.Errorf("still %d drew %v, want %v", i, px, red)
+				}
+			}
+			if n := len(d.images.byImage); n != tc.stills {
+				t.Errorf("%d textures for %d stills", n, tc.stills)
+			}
+		})
+	}
+}
+
+func TestAFrameToldToCopyItsStillsLeavesNoneOut(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		until func(d *Device)
+	}{
+		{"not asked for before", nil},
+		{"with a worker on it", func(*Device) {}},
+		{"with a worker done", func(d *Device) { d.images.stills.wait() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := openDevice(t)
+			tg := newTarget(t, d, 16, 16)
+			rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+			drawImage(rec, stillOf(1600, 1400, red))
+			if tc.until != nil {
+				if err := d.Render(rec.Recording(), tg); err != nil {
+					t.Fatal(err)
+				}
+				tc.until(d)
+			}
+			d.CopyStills()
+			if px, _ := renderImage(t, d, tg, rec); px != red || d.FrameIncomplete() {
+				t.Errorf("drew %v, incomplete %v; want %v at once", px, d.FrameIncomplete(), red)
+			}
+			d.images.stills.wait()
+			if px, n := renderImage(t, d, tg, rec); px != red || n != 0 {
+				t.Errorf("the next frame drew %v with %d uploads, want %v from the texture there is", px, n, red)
+			}
+			if n := len(d.images.byImage); n != 1 {
+				t.Errorf("%d textures for one still", n)
+			}
+			drawImage(rec, stillOf(1600, 1400, blue))
+			if err := d.Render(rec.Recording(), tg); err != nil {
+				t.Fatal(err)
+			}
+			if !d.FrameIncomplete() {
+				t.Error("the frame after copied its still too, want only the one told to")
+			}
+		})
+	}
+}
+
+func TestADeviceClosedWithAStillOnItsWayFreesIt(t *testing.T) {
+	d := openDevice(t)
+	tg := newTarget(t, d, 16, 16)
+	rec := render.NewRecorder(16, 16, render.DeviceScale{Num: 1, Denom: 1})
+	drawImage(rec, stillOf(1600, 1400, red))
+	if err := d.Render(rec.Recording(), tg); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if n := d.MemoryBytes(); n != 0 {
+		t.Errorf("the closed device holds %d bytes", n)
+	}
+}
+
+func TestStillsUploadOnNoMoreWorkersThanLeaveTheLoopAProcessor(t *testing.T) {
+	var st stillUploads
+	var running, most atomic.Int64
+	started, release := make(chan struct{}), make(chan struct{})
+	full := sync.OnceFunc(func() { close(started) })
+	const uploads = 100
+	for range uploads {
+		st.run(func() {
+			n := running.Add(1)
+			for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+			}
+			if n == int64(parallel.Background()) {
+				full()
+			}
+			<-release
+			running.Add(-1)
+		})
+	}
+	waittest.For(t, started, "the workers to run")
+	close(release)
+	st.wait()
+	if got := most.Load(); got != int64(parallel.Background()) {
+		t.Errorf("%d uploads ran at once, want %d", got, parallel.Background())
 	}
 }
 

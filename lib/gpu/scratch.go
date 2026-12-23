@@ -563,8 +563,8 @@ func (d *Device) poolDeadLayers() {
 func (d *Device) closeScratch() {
 	d.dead.close()
 	d.forgotten.close()
-	d.closeImages()
 	d.closeStills()
+	d.closeImages()
 	d.masks.close()
 	d.stills.close()
 	for ls := range d.layers {

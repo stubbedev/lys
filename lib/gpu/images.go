@@ -19,8 +19,8 @@ type imageTexture struct {
 	s       *surface
 	version uint64
 	used    uint64
-	// readyAfter is the submission that uploads the pixels of a large still,
-	// which draws once it has finished.
+	// readyAfter is the submission that uploads the pixels of a still a worker
+	// copied, which draws once it has finished.
 	readyAfter uint64
 }
 
@@ -94,7 +94,7 @@ func (f *frame) imageTexture(t texels, id render.ImageID, version, dirtySince ui
 	ims := &f.d.images
 	key := t.key(id)
 	if tex, ok := ims.byImage[key]; ok {
-		if tex.readyAfter > f.d.completed {
+		if tex.readyAfter > f.d.completed && !f.whole {
 			f.d.incomplete = true
 			return nil, true
 		}
@@ -112,10 +112,15 @@ func (f *frame) imageTexture(t texels, id render.ImageID, version, dirtySince ui
 		tex.used = ims.frames
 		return tex.s, true
 	}
-	if version == 0 && id != 0 && b.Dx()*b.Dy()*4 >= stillWorkerBytes {
-		f.d.incomplete = true
-		f.d.startStillUpload(key, t)
-		return nil, true
+	if version == 0 && id != 0 {
+		upload, onItsWay := ims.stills.pending[key]
+		if onItsWay && f.whole {
+			upload.dropped = true
+		} else if onItsWay || !f.affords(b.Dx()*b.Dy()*4) {
+			f.d.incomplete = true
+			f.d.startStillUpload(key, t)
+			return nil, true
+		}
 	}
 	if ims.limit == 0 {
 		ims.limit = maxImages

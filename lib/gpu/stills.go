@@ -6,13 +6,22 @@ import (
 	"image"
 	"sync"
 
+	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
-// stillWorkerBytes is the size from which a still's upload leaves the frame
-// path: a full-screen image's copy, a millisecond or more of a frame.
-const stillWorkerBytes = 8 << 20
+// frameImageBytes is how many bytes of images a frame copies before the next
+// new still goes to a worker. Into memory the driver has just handed out, its
+// pages not there yet, a MiB took 0.35 ms on a Core Ultra 7 258V: these are
+// 1.4 ms, a fifth of a frame at 144 Hz.
+const frameImageBytes = 4 << 20
+
+// affords reports whether the frame has time left to copy n more bytes of
+// images, which it always has when it may leave nothing out (CopyStills).
+func (f *frame) affords(n int) bool {
+	return f.whole || f.stats.imageBytes+n <= frameImageBytes
+}
 
 type stillUpload struct {
 	key     imageKey
@@ -22,17 +31,32 @@ type stillUpload struct {
 	dropped bool
 }
 
-// stillUploads are the large stills a worker is copying into staging memory of
+// stillUploads are the stills workers are copying into staging memory of
 // their own, the device's goroutine recording the transfer when one is done.
 type stillUploads struct {
 	pending map[imageKey]*stillUpload
 	wg      sync.WaitGroup
-	mu      sync.Mutex
-	done    []*stillUpload
-	err     error
+	// slots are the workers that may run at once.
+	slots chan struct{}
+	mu    sync.Mutex
+	done  []*stillUpload
+	err   error
 }
 
 func (st *stillUploads) wait() { st.wg.Wait() }
+
+// run runs work on a worker, once fewer than parallel.Background others do.
+func (st *stillUploads) run(work func()) {
+	if st.slots == nil {
+		st.slots = make(chan struct{}, parallel.Background())
+	}
+	slots := st.slots
+	st.wg.Go(func() {
+		slots <- struct{}{}
+		defer func() { <-slots }()
+		work()
+	})
+}
 
 func (st *stillUploads) forget(gone map[render.ImageID]struct{}) {
 	for key, u := range st.pending {
@@ -54,7 +78,7 @@ func (d *Device) startStillUpload(key imageKey, t texels) {
 	u := &stillUpload{key: key, w: b.Dx(), h: b.Dy()}
 	st.pending[key] = u
 	release := render.Hold()
-	st.wg.Go(func() {
+	st.run(func() {
 		defer release()
 		err := d.prepareStill(u, t)
 		st.mu.Lock()
@@ -148,5 +172,10 @@ func (d *Device) closeStills() {
 }
 
 // FrameIncomplete reports that the last Render left out an image still on its
-// way to the GPU: the caller keeps that frame's damage for its next one.
+// way to the GPU: the caller shows that frame to no one and draws it again.
 func (d *Device) FrameIncomplete() bool { return d.incomplete }
+
+// CopyStills has the next Render copy every still it draws itself, however
+// long that takes, so that it leaves none out: for a frame that has waited
+// long enough.
+func (d *Device) CopyStills() { d.copyStills = true }

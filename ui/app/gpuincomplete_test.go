@@ -35,25 +35,48 @@ func incompleteHarness(root widget.Widget, wake func(time.Duration)) (h *paintHa
 	return h, incomplete
 }
 
-func TestAWindowsFirstGPUFrameGoesOutIncompleteAndStaysOwed(t *testing.T) {
-	h, incomplete := incompleteHarness(widget.NewSpacer(40, 20), func(time.Duration) {})
+func TestAWindowsFirstGPUFrameWaitsForItsImages(t *testing.T) {
+	var wakes []time.Duration
+	h, incomplete := incompleteHarness(widget.NewSpacer(40, 20), func(d time.Duration) { wakes = append(wakes, d) })
 	w := h.wnd
 	*incomplete = true
-	h.frame()
-	if h.surf.commits != 1 {
-		t.Fatalf("a window's first frame, incomplete, made %d commits, want 1: what it drew goes out", h.surf.commits)
+	for range 2 {
+		h.frame()
+	}
+	if h.surf.commits != 0 {
+		t.Fatalf("a first frame without its images made %d commits, want none", h.surf.commits)
 	}
 	if w.damage.Empty() || !w.dirty {
-		t.Fatal("the incomplete first frame's damage was not kept for the next frame")
+		t.Fatal("the held first frame is not owed")
 	}
-
+	if want := []time.Duration{refusedRetry, refusedRetry}; !slices.Equal(wakes, want) {
+		t.Errorf("wakes %v, want %v", wakes, want)
+	}
 	*incomplete = false
 	h.frame()
-	if h.surf.commits != 2 || w.paintedPixels == 0 {
-		t.Errorf("the frame after an incomplete one brought the commits to %d painting %d px, want 2 and what was owed", h.surf.commits, w.paintedPixels)
+	if h.surf.commits != 1 || !w.damage.Empty() {
+		t.Errorf("once the images were there: %d commits, damage owed %v; want the first frame out", h.surf.commits, !w.damage.Empty())
 	}
-	if !w.damage.Empty() {
-		t.Error("damage still owed after a complete frame")
+}
+
+func TestAFrameHeldLongEnoughCopiesItsImagesItself(t *testing.T) {
+	leaf := widget.NewSpacer(40, 20)
+	h, incomplete := incompleteHarness(leaf, func(time.Duration) {})
+	copied := 0
+	h.wnd.renderer.whole = func() { copied++; *incomplete = false }
+	for shown := range 2 {
+		*incomplete = true
+		for range maxHeld {
+			h.frame()
+		}
+		if h.surf.commits != shown || copied != shown {
+			t.Fatalf("%d frames held: %d commits and %d frames that copied, want %d of each", maxHeld, h.surf.commits, copied, shown)
+		}
+		h.frame()
+		if h.surf.commits != shown+1 || copied != shown+1 {
+			t.Fatalf("the frame after: %d commits and %d frames that copied, want %d of each", h.surf.commits, copied, shown+1)
+		}
+		leaf.InvalidateRect(render.Rect{W: 4, H: 4})
 	}
 }
 
@@ -139,12 +162,18 @@ func TestAWindowRepaintedAfterAnIdleSpellNeverLosesItsLargeImage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	draw()
-	if h.surf.commits != 1 {
-		t.Fatalf("the first frame made %d commits, want it out at once", h.surf.commits)
-	}
 	settled := func() bool { draw(); return w.damage.Empty() }
 	waittest.UntilSlow(t, settled, "the image to be on screen")
+	if h.surf.commits != 1 {
+		t.Errorf("%d commits until the image was on screen, want the one that shows it", h.surf.commits)
+	}
+	first, err := w.pool.Front().Target.ReadPixels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := first.RGBAAt(100, 50); got != red {
+		t.Errorf("the first frame shows %v, want its image's %v", got, red)
+	}
 
 	for range 2 {
 		if err := h.dev.Trim(); err != nil {

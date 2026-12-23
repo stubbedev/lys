@@ -359,7 +359,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	if err != nil {
 		return false, false, err
 	}
-	if outcome != buffer.FrameDrawn && outcome != buffer.FrameIncomplete {
+	if outcome != buffer.FrameDrawn {
 		pc.dirty.Store(true)
 		return false, true, nil
 	}
@@ -404,7 +404,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		feedback.Plan(plan)
 	}
 	pc.fadeOwed = false
-	if err := pc.presented(b, changed, outcome); err != nil {
+	if err := pc.presented(b, changed); err != nil {
 		return false, false, err
 	}
 	if debug.Enabled {
@@ -424,12 +424,8 @@ func (pc *Painter) arrange(w, h int) {
 	pc.p.sealInput(pc.p.anim.morph.ShownContent(), w, h)
 }
 
-func (pc *Painter) presented(b *buffer.Buffer, changed *buffer.Region, outcome buffer.FrameOutcome) error {
+func (pc *Painter) presented(b *buffer.Buffer, changed *buffer.Region) error {
 	pc.pool.Presented(b, changed)
-	if outcome == buffer.FrameIncomplete {
-		pc.damage.Refuse()
-		pc.dirty.Store(true)
-	}
 	pc.framePending = true
 	if pc.clock.Active() {
 		return pc.pool.Prepare()
@@ -553,7 +549,7 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 	case buffer.FrameLost:
 		b.Release()
 		pc.dropGPU()
-	case buffer.FrameDrawn, buffer.FrameIncomplete:
+	case buffer.FrameDrawn:
 	}
 	return outcome, nil
 }

@@ -91,6 +91,8 @@ type frame struct {
 	filterSteps []render.FilterStep
 	fencing     fencing
 	syncFile    int
+	// whole is a frame that leaves no still out (CopyStills).
+	whole       bool
 	cpuCanvases []*render.Canvas
 	pathScratch render.PathScratch
 	// staged is how many bytes of the segment's staging buffer its
@@ -182,6 +184,7 @@ func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry)
 	}
 	f := &d.frame
 	f.d, f.target, f.scale, f.err, f.fencing = d, t, l.Scale(), nil, fence
+	f.whole, d.copyStills = d.copyStills, false
 	f.clear()
 	f.mapSegment()
 	f.carries = append(f.carries[:0], carry...)
