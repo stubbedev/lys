@@ -385,6 +385,7 @@
       "ctl/ops/audio",
       "ctl/ops/auth",
       "ctl/ops/config",
+      "ctl/ops/icon",
       "ctl/ops/secret",
       "ctl/ops/system",
       "ctl/ops/vault"
@@ -481,6 +482,42 @@
       "errors",
       "path/filepath",
       "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/icon": {
+    "imports": [
+      "ctl/op",
+      "desktop/config",
+      "desktop/desktopentry",
+      "desktop/icons",
+      "desktop/icons/iconsearch",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/spawn",
+      "desktop/terminal",
+      "lib/xdg"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "net/http",
+      "os",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/icons/icontest",
+      "desktop/opener/openertest",
+      "lib/fileuri",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "path/filepath",
       "testing"
     ]
   },
@@ -1475,6 +1512,7 @@
       "sort",
       "strconv",
       "strings",
+      "sync",
       "unicode/utf8"
     ],
     "testExternal": [
@@ -5714,6 +5752,10 @@
     "external": [
       "errors",
       "os",
+      "runtime/debug",
+      "strings"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
