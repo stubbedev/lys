@@ -113,7 +113,8 @@ wakeup gate), `desktop-vms-screencast` (a screen shared through lys-shell's
 portal) and
 `desktop-vms-system` (KMS, lys-users, lys-secrets activation, lys-power
 freezing a user's unit on battery, lys-polkit,
-then the clock steps and suspend of `shell/internal/clockwatch`). The session
+then the clock steps and suspend of `shell/internal/clockwatch` and
+`lib/timerfd`). The session
 VM, the idle VM, the screencast VM and the system VM are a CI job each, since the lane's
 longest job is its critical path: the screencast and system VMs in one job
 took 6.6 minutes after the 2.9-minute build (193 s and 105 s of test script

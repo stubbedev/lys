@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/timerfd/timerfdtest"
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
@@ -100,38 +101,13 @@ func TestAStepOfTheClockIsAJump(t *testing.T) {
 	}
 }
 
-// sleepOnce takes the kernel through its whole suspend and resume of its
-// core, timekeeping included, then back, short of the firmware a VM cannot
-// return from.
-func sleepOnce(t *testing.T) {
-	t.Helper()
-	for _, step := range [][2]string{{"pm_test", "core"}, {"state", "mem"}, {"pm_test", "none"}} {
-		if err := os.WriteFile("/sys/power/"+step[0], []byte(step[1]), 0o600); err != nil {
-			t.Fatalf("write %s to /sys/power/%s: %v", step[1], step[0], err)
-		}
-	}
-}
-
 // A sleep is reported on wake, and the next sleep again, with no logind or
 // any other service involved.
 func TestAResumeIsAJump(t *testing.T) {
 	requireVM(t)
 	jumps := watching(t)
 	for range 2 {
-		monoBefore := time.Now()
-		var bootBefore unix.Timespec
-		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &bootBefore); err != nil {
-			t.Fatal(err)
-		}
-		sleepOnce(t)
-		var bootAfter unix.Timespec
-		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &bootAfter); err != nil {
-			t.Fatal(err)
-		}
-		slept := time.Duration(bootAfter.Nano()-bootBefore.Nano()) - time.Since(monoBefore)
-		if slept < 2*time.Second {
-			t.Fatalf("slept %v in boot time: the machine did not sleep", slept)
-		}
+		timerfdtest.Sleep(t)
 		waittest.ForSlow(t, jumps, "a resume to be reported")
 		drain(jumps)
 	}

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/fsd"
 	"golang.org/x/sys/unix"
@@ -15,44 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/udevmonitor"
 	"github.com/stubbedev/lys/lib/waittest"
 )
-
-const quietWindow = 200 * time.Millisecond
-
-func expectQuiet(t *testing.T, c <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-c:
-		t.Fatal("unexpected wakeup")
-	case <-time.After(quietWindow):
-	}
-}
-
-func TestWallTimer(t *testing.T) {
-	t.Parallel()
-	timer, err := newWallTimer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = timer.Close() }()
-
-	if err := timer.Arm(time.Now().Add(30 * time.Millisecond)); err != nil {
-		t.Fatal(err)
-	}
-	waittest.For(t, timer.wakes(), "the timer to wake")
-
-	if err := timer.Arm(time.Now().Add(-time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	waittest.For(t, timer.wakes(), "the timer to wake")
-
-	if err := timer.Arm(time.Now().Add(quietWindow / 4)); err != nil {
-		t.Fatal(err)
-	}
-	if err := timer.Arm(time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	expectQuiet(t, timer.wakes())
-}
 
 func TestWatchDir(t *testing.T) {
 	t.Parallel()

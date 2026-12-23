@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/stubbedev/lys/lib/timerfd"
+	"github.com/stubbedev/lys/secrets/internal/deadline"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -20,17 +22,16 @@ type Policy struct {
 // the account out.
 func (s *Service) Keep(ctx context.Context, p Policy, failed func(error)) {
 	u := upkeep{s: s, policy: p, failed: failed}
+	due := deadline.New(s.timer)
 	for {
-		var due <-chan time.Time
-		if at, ok := u.next(); ok {
-			due = time.After(min(at.Sub(s.now()), s.wakeCheck))
-		}
+		u.await(due)
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.keepWake:
-		case <-due:
-			u.run(ctx, s.now())
+		case <-s.timer.C():
+			due.Fired()
+			u.run(ctx, s.timer.Now())
 		}
 	}
 }
@@ -41,33 +42,40 @@ type upkeep struct {
 	s           *Service
 	policy      Policy
 	failed      func(error)
-	lastAttempt time.Time
+	lastAttempt timerfd.Boot
 	failing     bool
 }
 
-// next is when run has something to do, false while the vault is closed
-// or syncing, whose end wakes Keep. A touch since then only makes run find
-// the lock not yet due.
-func (u *upkeep) next() (time.Time, bool) {
-	st, lockAt, open := u.s.upkeepState(u.policy.LockAfter)
-	at, ok := syncAt(st, u.policy.SyncInterval, u.lastAttempt)
-	if !open || u.policy.LockAfter == 0 {
-		return at, ok
+// await has due fire once run has something to do, and not at all while the
+// vault is closed or syncing, whose end wakes Keep. A touch since then only
+// makes run find the lock not yet due. A vault nothing would wake Keep to
+// lock is locked now.
+func (u *upkeep) await(due *deadline.Deadline) {
+	use := u.s.usage()
+	lockAt, locks := use.lastUse.Add(u.policy.LockAfter), use.open && u.policy.LockAfter > 0
+	at, syncs := syncAt(use, u.policy.SyncInterval, u.lastAttempt)
+	if syncs && (!locks || at < lockAt) {
+		if err := due.By(at); err != nil {
+			u.s.logf("bitwarden: the vault will not sync by itself: %v", err)
+		}
 	}
-	if ok && at.Before(lockAt) {
-		return at, true
+	if !locks {
+		return
 	}
-	return lockAt, true
+	if err := due.By(lockAt); err != nil {
+		u.s.logf("bitwarden: locked the vault, which would not lock by itself: %v", err)
+		u.s.Lock()
+	}
 }
 
 // run locks the vault once unused for LockAfter and syncs it every
 // SyncInterval, counted from the last sync or the last attempt, so a
-// server that is down is retried once an interval, not every tick.
-func (u *upkeep) run(ctx context.Context, now time.Time) {
+// server that is down is retried once an interval.
+func (u *upkeep) run(ctx context.Context, now timerfd.Boot) {
 	if u.policy.LockAfter > 0 {
 		u.s.lockIdle(u.policy.LockAfter)
 	}
-	if !syncDue(u.s.Status(), u.policy.SyncInterval, u.lastAttempt, now) {
+	if !syncDue(u.s.usage(), u.policy.SyncInterval, u.lastAttempt, now) {
 		return
 	}
 	u.lastAttempt = now
@@ -93,21 +101,24 @@ func (u *upkeep) report(err error) {
 	u.failed(err)
 }
 
+// usage is when the vault was last used and synced, whether it is open to
+// lock, and whether it can be synced now.
+type usage struct {
+	open, syncable    bool
+	lastUse, lastSync timerfd.Boot
+}
+
 // syncAt is when an open vault is due its periodic sync, false when
 // none is coming.
-func syncAt(st vault.Status, every time.Duration, lastAttempt time.Time) (time.Time, bool) {
-	if every == 0 || st.State != vault.StateUnlocked || st.Syncing {
-		return time.Time{}, false
+func syncAt(use usage, every time.Duration, lastAttempt timerfd.Boot) (timerfd.Boot, bool) {
+	if every == 0 || !use.syncable {
+		return 0, false
 	}
-	last := st.LastSync
-	if lastAttempt.After(last) {
-		last = lastAttempt
-	}
-	return last.Add(every), true
+	return max(use.lastSync, lastAttempt).Add(every), true
 }
 
 // syncDue reports whether an open vault is due its periodic sync.
-func syncDue(st vault.Status, every time.Duration, lastAttempt, now time.Time) bool {
-	at, ok := syncAt(st, every, lastAttempt)
-	return ok && !now.Before(at)
+func syncDue(use usage, every time.Duration, lastAttempt, now timerfd.Boot) bool {
+	at, ok := syncAt(use, every, lastAttempt)
+	return ok && now >= at
 }

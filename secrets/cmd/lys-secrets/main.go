@@ -53,6 +53,7 @@ import (
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/control"
@@ -178,11 +179,20 @@ func run(o options) error {
 	dialogs := prompt.New(conn)
 	memory := lockedmem.NewMemory(log.Printf)
 	var agent atomic.Pointer[sshagent.Agent]
+	var lockIdle *service.LockIdle
+	if o.collectionLockAfter > 0 {
+		alarm, err := timerfd.NewAlarm(timerfd.Boottime)
+		if err != nil {
+			return fmt.Errorf("lock idle collections: %w", err)
+		}
+		defer func() { _ = alarm.Close() }()
+		lockIdle = &service.LockIdle{After: o.collectionLockAfter, Timer: alarm}
+	}
 	svc, err := service.Start(conn, service.Config{
 		Dir: filepath.Join(data, "lys-secrets"), Derivation: keyring.Derivation{KDF: keyring.DefaultKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: memory}}, Prompter: dialogs,
 		Now: time.Now, Proc: "/proc", Self: keyring.Owner(self), Logf: log.Printf,
-		Vault:     vaultCollection{bw: bw, folder: o.vaultFolder},
-		LockAfter: o.collectionLockAfter, ConfirmForeignReads: o.confirmForeignReads,
+		Vault:    vaultCollection{bw: bw, folder: o.vaultFolder},
+		LockIdle: lockIdle, ConfirmForeignReads: o.confirmForeignReads,
 		Locked: func(id string) {
 			if a := agent.Load(); a != nil && id == service.LoginID {
 				a.Forget()
@@ -353,6 +363,10 @@ func sessionLocked(e logind.Event) bool {
 // serves it under its name on conn, keeping it under policy until ctx
 // ends; changed runs after each change of it. release drops the name.
 func serveVault(ctx context.Context, conn *dbus.Conn, dir string, policy bitwarden.Policy, changed func()) (*bitwarden.Service, func(), error) {
+	alarm, err := timerfd.NewAlarm(timerfd.Boottime)
+	if err != nil {
+		return nil, nil, fmt.Errorf("keep the vault: %w", err)
+	}
 	var d *vault.Daemon
 	bw, err := bitwarden.Open(bitwarden.Config{
 		Dir: dir, DeviceName: vaultDevice, Keychain: client.NewKeychain(conn),
@@ -362,21 +376,24 @@ func serveVault(ctx context.Context, conn *dbus.Conn, dir string, policy bitward
 			}
 			changed()
 		},
-		Now: time.Now, Logf: log.Printf, WakeCheck: bitwarden.WakeCheckEvery,
+		Now: time.Now, Logf: log.Printf, Timer: alarm,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, alarm.Close())
 	}
 	d = vault.NewDaemon(ctx, bw, uint32(os.Getuid()), time.Now) //nolint:gosec // a uid fits 32 bits
 	release, err := d.Export(conn)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, alarm.Close())
 	}
-	go bw.Keep(ctx, policy, func(err error) {
-		if err := d.SyncFailed(err); err != nil {
-			log.Printf("lys-secrets: %v", err)
-		}
-	})
+	go func() {
+		defer func() { _ = alarm.Close() }()
+		bw.Keep(ctx, policy, func(err error) {
+			if err := d.SyncFailed(err); err != nil {
+				log.Printf("lys-secrets: %v", err)
+			}
+		})
+	}()
 	return bw, release, nil
 }
 

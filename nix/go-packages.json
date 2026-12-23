@@ -9937,6 +9937,35 @@
       "strings"
     ]
   },
+  "lib/timerfd": {
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/sys/unix",
+      "log",
+      "os",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/timerfd/timerfdtest",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "math",
+      "testing"
+    ]
+  },
+  "lib/timerfd/timerfdtest": {
+    "imports": [
+      "lib/timerfd"
+    ],
+    "external": [
+      "os",
+      "testing",
+      "time"
+    ]
+  },
   "lib/uaccess": {
     "external": [
       "errors",
@@ -10205,7 +10234,8 @@
   },
   "lib/wallclock": {
     "imports": [
-      "lib/inotify"
+      "lib/inotify",
+      "lib/timerfd"
     ],
     "external": [
       "errors",
@@ -12608,6 +12638,7 @@
   },
   "power/cmd/lys-power-sleep-hook": {
     "imports": [
+      "lib/timerfd",
       "power/internal/config",
       "power/internal/sleepcheck",
       "power/internal/supply"
@@ -12814,6 +12845,7 @@
       "lib/logind",
       "lib/polkit",
       "lib/third_party/godbus",
+      "lib/timerfd",
       "lib/udevmonitor",
       "power/charge",
       "power/internal/chargepolicy",
@@ -13504,6 +13536,7 @@
       "lib/logind",
       "lib/systemd1",
       "lib/third_party/godbus",
+      "lib/timerfd",
       "lib/xdg",
       "secrets/client",
       "secrets/control",
@@ -13607,8 +13640,10 @@
     "imports": [
       "lib/atomicfile",
       "lib/intconv",
+      "lib/timerfd",
       "lib/vaultserver",
       "secrets/internal/argon2id",
+      "secrets/internal/deadline",
       "secrets/vault"
     ],
     "external": [
@@ -13652,6 +13687,7 @@
       "lib/testhome",
       "lib/waittest",
       "secrets/client",
+      "secrets/internal/deadline/deadlinetest",
       "secrets/secretstest"
     ],
     "testExternal": [
@@ -13659,6 +13695,30 @@
       "net/http/httptest",
       "sync/atomic",
       "testing"
+    ]
+  },
+  "secrets/internal/deadline": {
+    "imports": [
+      "lib/timerfd"
+    ],
+    "testImports": [
+      "secrets/internal/deadline/deadlinetest"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing",
+      "time"
+    ]
+  },
+  "secrets/internal/deadline/deadlinetest": {
+    "imports": [
+      "lib/timerfd"
+    ],
+    "external": [
+      "slices",
+      "sync",
+      "time"
     ]
   },
   "secrets/internal/dialogtest": {
@@ -13773,8 +13833,10 @@
       "lib/dbusx",
       "lib/logutil",
       "lib/third_party/godbus",
+      "lib/timerfd",
       "secrets/control",
       "secrets/internal/attempt",
+      "secrets/internal/deadline",
       "secrets/internal/keyring",
       "secrets/internal/lockedmem",
       "secrets/secretbus",
@@ -13806,7 +13868,8 @@
       "lib/dbustest",
       "lib/testhome",
       "lib/waittest",
-      "secrets/client"
+      "secrets/client",
+      "secrets/internal/deadline/deadlinetest"
     ],
     "testExternal": [
       "crypto/aes",
@@ -14909,21 +14972,25 @@
     ]
   },
   "shell/internal/clockwatch": {
+    "imports": [
+      "lib/timerfd"
+    ],
     "external": [
       "context",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "math",
-      "os"
+      "time"
     ],
     "testImports": [
+      "lib/timerfd/timerfdtest",
       "lib/waittest"
     ],
     "testExternal": [
+      "golang.org/x/sys/unix",
+      "os",
       "sync/atomic",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "shell/internal/configdocs": {
@@ -15417,11 +15484,13 @@
     ]
   },
   "shell/internal/walltimer": {
+    "imports": [
+      "lib/timerfd"
+    ],
     "external": [
       "context",
       "errors",
       "fmt",
-      "golang.org/x/sys/unix",
       "log",
       "os",
       "time"

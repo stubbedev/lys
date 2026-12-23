@@ -8,14 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/secretbus"
@@ -386,27 +387,29 @@ func TestUnlockingLetsTheAliasMove(t *testing.T) {
 	}
 }
 
-func idleFixture(t *testing.T, after time.Duration, now func() time.Time) (*fixture, *dbus.Conn, dbus.ObjectPath) {
+func idleService(t *testing.T, lock *LockIdle) *fixture {
 	t.Helper()
 	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, LockAfter: after, Now: now, Proc: testProc, Self: testSelf, Logf: t.Logf})
+	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, LockIdle: lock, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(svc.Close)
 	f.svc = svc
+	return f
+}
+
+func idleFixture(t *testing.T, lock *LockIdle) (*fixture, *dbus.Conn, dbus.ObjectPath) {
+	t.Helper()
+	f := idleService(t, lock)
 	conn := f.bus.Conn(t)
-	var item dbus.ObjectPath
-	waittest.Until(t, func() bool {
-		if err := svc.UnlockLogin([]byte(loginPassword)); err != nil {
-			t.Fatal(err)
-		}
-		var prompt dbus.ObjectPath
-		if err := conn.Object(secretbus.BusName, defaultAliasPath).Call(secretbus.CollectionInterface+".CreateItem", 0, itemProps("a"), plainSecret(openSession(t, conn), "kept"), false).Store(&item, &prompt); err != nil {
-			t.Fatal(err)
-		}
-		return prompt == secretbus.NoObject
-	}, "an item created before the collection locked again")
+	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+		t.Fatal(err)
+	}
+	var item, prompt dbus.ObjectPath
+	if err := conn.Object(secretbus.BusName, defaultAliasPath).Call(secretbus.CollectionInterface+".CreateItem", 0, itemProps("a"), plainSecret(openSession(t, conn), "kept"), false).Store(&item, &prompt); err != nil {
+		t.Fatal(err)
+	}
 	return f, conn, item
 }
 
@@ -416,51 +419,50 @@ func (f *fixture) loginLocked() bool {
 	return f.svc.colls[LoginID].kr.Locked()
 }
 
+func (f *fixture) lastUse(id string) timerfd.Boot {
+	f.svc.mu.Lock()
+	defer f.svc.mu.Unlock()
+	return f.svc.colls[id].lastUse
+}
+
 func TestIdleCollectionsLockOnlyOnceUnused(t *testing.T) {
 	const after = time.Hour
-	var mu sync.Mutex
-	clock := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
-	advance := func(d time.Duration) { mu.Lock(); defer mu.Unlock(); clock = clock.Add(d) }
-	f, conn, item := idleFixture(t, after, now)
+	timer := deadlinetest.NewTimer()
+	f, conn, item := idleFixture(t, &LockIdle{After: after, Timer: timer})
 	sess := openSession(t, conn)
-
-	advance(after - time.Minute)
+	for what, use := range map[string]func() error{
+		"reading a secret": func() error {
+			var secret Secret
+			return conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".GetSecret", 0, sess).Store(&secret)
+		},
+		"a change": func() error {
+			return conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".SetSecret", 0, plainSecret(sess, "changed")).Err
+		},
+	} {
+		timer.Advance(after - time.Minute)
+		if err := use(); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.lastUse(LoginID); got != timer.Now() {
+			t.Errorf("%s left the collection last used at %v, want %v", what, got, timer.Now())
+		}
+	}
+	timer.Advance(after - time.Minute)
 	f.svc.lockIdle()
 	if f.loginLocked() {
 		t.Fatal("locked before its idle time")
-	}
-	var secret Secret
-	if err := conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".GetSecret", 0, sess).Store(&secret); err != nil {
-		t.Fatal(err)
-	}
-	advance(after - time.Minute)
-	f.svc.lockIdle()
-	if f.loginLocked() {
-		t.Fatal("reading a secret did not restart the idle clock")
-	}
-	if err := conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".SetSecret", 0, plainSecret(sess, "changed")).Err; err != nil {
-		t.Fatal(err)
-	}
-	advance(after - time.Minute)
-	f.svc.lockIdle()
-	if f.loginLocked() {
-		t.Fatal("a change did not restart the idle clock")
 	}
 	var found []dbus.ObjectPath
 	if err := conn.Object(secretbus.BusName, collectionPath(LoginID)).Call(secretbus.CollectionInterface+".SearchItems", 0, map[string]string{"k": "v"}).Store(&found); err != nil {
 		t.Fatal(err)
 	}
-	advance(time.Minute)
+	timer.Advance(time.Minute)
+	waittest.Until(t, f.loginLocked, "the collection, searched and no more, to lock")
+	arms := len(timer.Arms())
+	timer.Advance(24 * time.Hour)
 	f.svc.lockIdle()
-	if !f.loginLocked() {
-		t.Fatal("a search restarted the idle clock, or the collection did not lock")
-	}
-	f.svc.mu.Lock()
-	pending := f.svc.idle
-	f.svc.mu.Unlock()
-	if pending != nil {
-		t.Error("a check stays pending with every collection locked")
+	if got := len(timer.Arms()); got != arms {
+		t.Errorf("armed %d times with every collection locked, want none", got-arms)
 	}
 
 	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
@@ -472,45 +474,69 @@ func TestIdleCollectionsLockOnlyOnceUnused(t *testing.T) {
 	}
 }
 
-func TestAnIdleCollectionLocksByItself(t *testing.T) {
-	f, conn, item := idleFixture(t, 50*time.Millisecond, time.Now)
+func TestUsingACollectionArmsNothingBeforeItsDeadline(t *testing.T) {
+	const after = time.Hour
+	timer := deadlinetest.NewTimer()
+	first := timer.Now().Add(after)
+	f, conn, item := idleFixture(t, &LockIdle{After: after, Timer: timer})
+	sess := openSession(t, conn)
+	for range 5 {
+		timer.Advance(time.Minute)
+		var secret Secret
+		if err := conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".GetSecret", 0, sess).Store(&secret); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second := timer.Now().Add(after)
+	if got := timer.Arms(); !slices.Equal(got, []timerfd.Boot{first}) {
+		t.Fatalf("armed for %v before the deadline, want %v alone", got, first)
+	}
+	timer.Advance(after - 5*time.Minute)
+	waittest.Until(t, func() bool { return len(timer.Arms()) == 2 }, "the deadline that moved on")
+	if got := timer.Arms(); !slices.Equal(got, []timerfd.Boot{first, second}) || f.loginLocked() {
+		t.Errorf("armed for %v, locked %t; want %v and %v, open", got, f.loginLocked(), first, second)
+	}
+}
+
+func TestAnIdleCollectionLocksOnTheResumeFromASuspend(t *testing.T) {
+	timer := deadlinetest.NewTimer()
+	f, conn, item := idleFixture(t, &LockIdle{After: time.Hour, Timer: timer})
+	timer.Advance(9 * time.Hour)
 	waittest.Until(t, f.loginLocked, "the idle collection to lock")
 	var secret Secret
 	err := conn.Object(secretbus.BusName, item).Call(secretbus.ItemInterface+".GetSecret", 0, openSession(t, conn)).Store(&secret)
 	requireDBusError(t, "GetSecret", err, secretbus.ErrIsLocked)
 }
 
+func TestCollectionsNoTimerWouldLockLockAtOnce(t *testing.T) {
+	timer := deadlinetest.NewTimer()
+	timer.Refuse(func(timerfd.Boot) error { return errors.New("no timer") })
+	f := idleService(t, &LockIdle{After: time.Hour, Timer: timer})
+	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, f.loginLocked, "the collection no timer would lock to lock")
+
+	timer.Refuse(func(timerfd.Boot) error { return nil })
+	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if f.loginLocked() || len(timer.Arms()) != 1 || len(f.svc.unarmed) != 0 {
+		t.Errorf("locked %t after %d arms, want it open and its deadline armed", f.loginLocked(), len(timer.Arms()))
+	}
+}
+
 func TestANewEmptyCollectionLocksWhenIdleToo(t *testing.T) {
-	f := &fixture{bus: dbustest.Session(t), dir: t.TempDir(), prompter: &fakePrompter{}}
-	svc, err := Start(f.bus.Conn(t), Config{Dir: f.dir, Derivation: keyring.Derivation{KDF: testKDF, Keys: keyring.Keys{Stretch: keyring.Argon2id, Memory: lockedmem.NewMemory(t.Logf)}}, Prompter: f.prompter, Now: time.Now, Proc: testProc, Self: testSelf, Logf: t.Logf, LockAfter: 50 * time.Millisecond})
+	alarm, err := timerfd.NewAlarm(timerfd.Boottime)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(svc.Close)
-	f.svc = svc
-	if err := svc.UnlockLogin([]byte(loginPassword)); err != nil {
+	t.Cleanup(func() { _ = alarm.Close() })
+	f := idleService(t, &LockIdle{After: 50 * time.Millisecond, Timer: alarm})
+	if err := f.svc.UnlockLogin([]byte(loginPassword)); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, f.loginLocked, "the new collection to lock")
-}
-
-func TestNoIdleLockByDefault(t *testing.T) {
-	var mu sync.Mutex
-	clock := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
-	f, _, _ := idleFixture(t, 0, now)
-	f.svc.mu.Lock()
-	pending := f.svc.idle
-	f.svc.mu.Unlock()
-	if pending != nil {
-		t.Error("a check is pending with no idle time set")
-	}
-	mu.Lock()
-	clock = clock.Add(24 * 365 * time.Hour)
-	mu.Unlock()
-	if f.loginLocked() {
-		t.Error("the collection locked with no idle time set")
-	}
 }
 
 func TestLockCollectionsLeavesTheVaultOpen(t *testing.T) {

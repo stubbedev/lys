@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/lys/lib/timerfd"
 )
 
 // next is the first multiple of unit after t.
@@ -22,70 +22,51 @@ func next(t time.Time, unit time.Duration) time.Time { return t.Truncate(unit).A
 // is set. Several expiries missed in a suspend fire once on resume.
 // Every goroutine spawn starts returns once ctx ends, the timer closed.
 func Start(ctx context.Context, spawn func(func()), unit time.Duration, fire func()) error {
-	fd, err := unix.TimerfdCreate(unix.CLOCK_REALTIME, unix.TFD_NONBLOCK|unix.TFD_CLOEXEC)
+	timer, err := timerfd.New(timerfd.Realtime)
 	if err != nil {
-		return fmt.Errorf("walltimer: timerfd_create: %w", err)
+		return fmt.Errorf("walltimer: %w", err)
 	}
-	if err := arm(fd, unit); err != nil {
-		_ = unix.Close(fd)
-		return err
+	if err := arm(timer, unit); err != nil {
+		return errors.Join(err, timer.Close())
 	}
-	file := os.NewFile(uintptr(fd), "walltimer")
 	finished := make(chan struct{})
 	spawn(func() {
 		defer close(finished)
-		wait(file, unit, fire)
+		wait(timer, unit, fire)
 	})
 	spawn(func() {
 		select {
 		case <-ctx.Done():
 		case <-finished:
 		}
-		_ = file.Close()
+		_ = timer.Close()
 	})
 	return nil
 }
 
-func arm(fd int, unit time.Duration) error {
-	spec := unix.ItimerSpec{
-		Interval: unix.NsecToTimespec(unit.Nanoseconds()),
-		Value:    unix.NsecToTimespec(next(time.Now(), unit).UnixNano()),
-	}
-	if err := unix.TimerfdSettime(fd, unix.TFD_TIMER_ABSTIME|unix.TFD_TIMER_CANCEL_ON_SET, &spec, nil); err != nil {
-		return fmt.Errorf("walltimer: timerfd_settime: %w", err)
+func arm(timer *timerfd.Timer[time.Time], unit time.Duration) error {
+	if err := timer.ArmEvery(next(time.Now(), unit), unit); err != nil {
+		return fmt.Errorf("walltimer: %w", err)
 	}
 	return nil
 }
 
-func rearm(file *os.File, unit time.Duration) error {
-	raw, err := file.SyscallConn()
-	if err != nil {
-		return fmt.Errorf("walltimer: rearm: %w", err)
-	}
-	var armed error
-	if err := raw.Control(func(fd uintptr) { armed = arm(int(fd), unit) }); err != nil {
-		return fmt.Errorf("walltimer: rearm: %w", err)
-	}
-	return armed
-}
-
-// wait reads expiries until the file closes. A clock set cancels the
-// armed timer, so it fires and arms again.
-func wait(file *os.File, unit time.Duration, fire func()) {
-	var expiries [8]byte
+// wait fires until the timer closes. A clock that was set leaves the timer
+// on boundaries of the old one, so it fires and arms again.
+func wait(timer *timerfd.Timer[time.Time], unit time.Duration, fire func()) {
 	for {
-		_, err := file.Read(expiries[:])
+		err := timer.Wait()
 		switch {
 		case err == nil:
-		case errors.Is(err, unix.ECANCELED):
-			if err := rearm(file, unit); err != nil {
+		case errors.Is(err, timerfd.ErrClockSet):
+			if err := arm(timer, unit); err != nil {
 				log.Printf("%v", err)
 				return
 			}
 		case errors.Is(err, os.ErrClosed):
 			return
 		default:
-			log.Printf("walltimer: read: %v", err)
+			log.Printf("walltimer: %v", err)
 			return
 		}
 		fire()

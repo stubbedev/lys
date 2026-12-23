@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/secrets/client"
+	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -20,7 +21,7 @@ func TestTheSessionOutlivesARestartInTheSecretService(t *testing.T) {
 	dir := t.TempDir()
 	open := func() *Service {
 		t.Helper()
-		s, err := Open(Config{Dir: dir, DeviceName: "lys-secrets", Keychain: client.NewKeychain(conn), Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
+		s, err := Open(Config{Dir: dir, DeviceName: "lys-secrets", Keychain: client.NewKeychain(conn), Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 		if err != nil {
 			t.Fatal(err)
 		}

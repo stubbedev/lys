@@ -4,37 +4,38 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/secrets/internal/deadline"
+	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
-var upkeepNow = time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+const upkeepNow = timerfd.Boot(100 * time.Hour)
 
 // The periodic sync is due an interval after the last sync or the last
-// attempt, whichever is later, and only for an open vault that is not
-// already syncing.
+// attempt, whichever is later, and only for a vault that can sync.
 func TestSyncDue(t *testing.T) {
-	open := vault.Status{State: vault.StateUnlocked, LastSync: upkeepNow.Add(-30 * time.Minute)}
-	if !syncDue(open, 30*time.Minute, time.Time{}, upkeepNow) {
+	open := usage{open: true, syncable: true, lastSync: upkeepNow.Add(-30 * time.Minute)}
+	if !syncDue(open, 30*time.Minute, 0, upkeepNow) {
 		t.Error("an open vault synced 30 minutes ago is not due a 30 minute sync")
 	}
 	for name, c := range map[string]struct {
-		st          vault.Status
+		use         usage
 		every       time.Duration
-		lastAttempt time.Time
+		lastAttempt timerfd.Boot
 	}{
-		"interval 0":     {open, 0, time.Time{}},
-		"too soon":       {open, 31 * time.Minute, time.Time{}},
-		"locked":         {vault.Status{State: vault.StateLocked}, 30 * time.Minute, time.Time{}},
-		"syncing":        {vault.Status{State: vault.StateUnlocked, Syncing: true}, 30 * time.Minute, time.Time{}},
-		"failed lately":  {open, 30 * time.Minute, upkeepNow.Add(-time.Minute)},
-		"never unlocked": {vault.Status{}, 30 * time.Minute, time.Time{}},
+		"interval 0":    {open, 0, 0},
+		"too soon":      {open, 31 * time.Minute, 0},
+		"not syncable":  {usage{open: true}, 30 * time.Minute, 0},
+		"failed lately": {open, 30 * time.Minute, upkeepNow.Add(-time.Minute)},
 	} {
-		if syncDue(c.st, c.every, c.lastAttempt, upkeepNow) {
+		if syncDue(c.use, c.every, c.lastAttempt, upkeepNow) {
 			t.Errorf("%s: sync due", name)
 		}
 	}
@@ -44,26 +45,31 @@ func TestSyncDue(t *testing.T) {
 // once unused for LockAfter; LockAfter 0 never locks.
 func TestUpkeepRun(t *testing.T) {
 	a := newAccount(t)
-	clock := upkeepNow
-	s := openServiceWith(t, newHome(t), readingClock(&clock))
+	timer := deadlinetest.NewTimer()
+	synced := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+	s := openServiceWith(t, newHome(t), func(c *Config) {
+		c.Timer = timer
+		c.Now = func() time.Time { return synced }
+	})
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
 	u := upkeep{s: s.Service, policy: Policy{SyncInterval: 30 * time.Minute}, failed: func(err error) { t.Errorf("reported %v", err) }}
-	clock = clock.Add(30 * time.Minute)
-	u.run(context.Background(), clock)
-	if !u.lastAttempt.Equal(clock) || !s.Status().LastSync.Equal(clock) {
+	synced = synced.Add(24 * time.Hour)
+	timer.Advance(30 * time.Minute)
+	u.run(context.Background(), timer.Now())
+	if u.lastAttempt != timer.Now() || !s.Status().LastSync.Equal(synced) {
 		t.Errorf("due upkeep: attempt %v, last sync %v", u.lastAttempt, s.Status().LastSync)
 	}
-	syncs := len(a.grants)
-	clock = clock.Add(time.Hour)
+	syncs := a.syncs()
+	timer.Advance(time.Hour)
 	u.policy = Policy{}
-	u.run(context.Background(), clock)
-	if s.Status().State != vault.StateUnlocked || len(a.grants) != syncs {
-		t.Errorf("a policy of zeros locked or synced: %+v, grants %v", s.Status(), a.grants)
+	u.run(context.Background(), timer.Now())
+	if s.Status().State != vault.StateUnlocked || a.syncs() != syncs {
+		t.Errorf("a policy of zeros locked or synced: %+v, %d syncs after %d", s.Status(), a.syncs(), syncs)
 	}
 	u.policy.LockAfter = 15 * time.Minute
-	u.run(context.Background(), clock)
+	u.run(context.Background(), timer.Now())
 	if s.Status().State != vault.StateLocked {
 		t.Errorf("an hour unused under a 15 minute lock: %+v", s.Status())
 	}
@@ -95,11 +101,12 @@ func TestUpkeepReport(t *testing.T) {
 	}
 }
 
-// Keep has nothing to wake for while the vault is closed, and once it
-// opens locks it on time, with no tick to wait for.
-func TestKeepLocksAnOpenedVaultOnItsDeadline(t *testing.T) {
-	a := newAccount(t)
-	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
+// kept is an opened vault under Keep with policy p, its deadlines timed by the timer
+// returned.
+func kept(t *testing.T, p Policy) (*Service, *account, *deadlinetest.Timer) {
+	t.Helper()
+	a, timer := newAccount(t), deadlinetest.NewTimer()
+	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: timer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,48 +114,188 @@ func TestKeepLocksAnOpenedVaultOnItsDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.Keep(ctx, Policy{LockAfter: 50 * time.Millisecond}, func(err error) { t.Errorf("reported %v", err) })
+		s.Keep(ctx, p, func(err error) { t.Errorf("reported %v", err) })
 	}()
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		<-done
-	}()
-	for range 2 {
-		if err := s.Login(ctx, login(a)); err != nil {
-			t.Fatal(err)
-		}
-		waittest.Until(t, func() bool { return s.Status().State == vault.StateLocked }, "the opened vault to lock")
+	})
+	if err := s.Login(ctx, login(a)); err != nil {
+		t.Fatal(err)
+	}
+	return s, a, timer
+}
+
+// awaitArms waits until timer was armed for the last of want, and requires
+// that it was armed for want and nothing else.
+func awaitArms(t *testing.T, timer *deadlinetest.Timer, want ...timerfd.Boot) {
+	t.Helper()
+	waittest.Until(t, func() bool { return len(timer.Arms()) >= len(want) }, fmt.Sprintf("Keep to arm for %v", want[len(want)-1]))
+	if got := timer.Arms(); !slices.Equal(got, want) {
+		t.Fatalf("Keep armed for %v, want %v", got, want)
 	}
 }
 
-// With a sync due every interval and no lock, Keep syncs by itself, and a
-// sync another caller has running moves the deadline instead of spinning.
-func TestUpkeepNext(t *testing.T) {
-	s := openService(t, newHome(t))
-	u := upkeep{s: s.Service, policy: Policy{LockAfter: time.Minute, SyncInterval: time.Hour}}
-	if at, ok := u.next(); ok {
-		t.Errorf("a closed vault has a deadline at %v", at)
+func (s *Service) locked() bool { return s.Status().State == vault.StateLocked }
+
+// A use of the vault neither wakes Keep nor arms the timer: the deadline
+// that was passes, and the one that is gets the next arm.
+func TestKeepArmsOnceADeadlineHoweverOftenTheVaultIsUsed(t *testing.T) {
+	const after = 15 * time.Minute
+	s, a, timer := kept(t, Policy{LockAfter: after})
+	first := timer.Now().Add(after)
+	awaitArms(t, timer, first)
+	for range 14 {
+		timer.Advance(time.Minute)
+		s.touch()
 	}
-	s.mu.Lock()
-	s.kr = &Keyring{}
-	s.lastUse = upkeepNow
-	s.status = vault.Status{State: vault.StateUnlocked, LastSync: upkeepNow.Add(-59 * time.Minute)}
-	s.mu.Unlock()
-	if at, ok := u.next(); !ok || !at.Equal(upkeepNow.Add(time.Minute)) {
-		t.Errorf("next = %v, %v, want the lock and the sync both at %v", at, ok, upkeepNow.Add(time.Minute))
+	second := timer.Now().Add(after)
+	awaitArms(t, timer, first)
+	timer.Advance(time.Minute)
+	awaitArms(t, timer, first, second)
+	if s.locked() {
+		t.Fatal("locked a minute after a use")
 	}
-	s.mu.Lock()
-	s.status.LastSync = upkeepNow.Add(-59*time.Minute - time.Second)
-	s.mu.Unlock()
-	if at, ok := u.next(); !ok || !at.Equal(upkeepNow.Add(time.Minute-time.Second)) {
-		t.Errorf("next = %v, %v, want the earlier sync", at, ok)
+	timer.Advance(after - time.Minute)
+	waittest.Until(t, s.locked, "the unused vault to lock")
+	awaitArms(t, timer, first, second)
+
+	if err := s.Login(t.Context(), login(a)); err != nil {
+		t.Fatal(err)
 	}
-	u.policy.LockAfter = 0
-	s.mu.Lock()
-	s.status.Syncing = true
-	s.mu.Unlock()
-	if at, ok := u.next(); ok {
-		t.Errorf("a running sync with no lock has a deadline at %v", at)
+	awaitArms(t, timer, first, second, timer.Now().Add(after))
+}
+
+func TestKeepLocksOnTheResumeFromASuspendLongerThanTheIdleTime(t *testing.T) {
+	const after = time.Hour
+	s, _, timer := kept(t, Policy{LockAfter: after})
+	awaitArms(t, timer, timer.Now().Add(after))
+	timer.Advance(9 * time.Hour)
+	waittest.Until(t, s.locked, "the vault to lock on the resume")
+}
+
+func TestKeepWakesForTheSyncThenForTheLock(t *testing.T) {
+	const every, after = 30 * time.Minute, 45 * time.Minute
+	s, a, timer := kept(t, Policy{LockAfter: after, SyncInterval: every})
+	opened := timer.Now()
+	awaitArms(t, timer, opened.Add(every))
+	syncs := a.syncs()
+	timer.Advance(every)
+	awaitArms(t, timer, opened.Add(every), opened.Add(after))
+	if got := a.syncs() - syncs; got != 1 {
+		t.Errorf("synced %d times at one deadline, want once", got)
+	}
+	timer.Advance(after - every)
+	waittest.Until(t, s.locked, "the unused vault to lock")
+	awaitArms(t, timer, opened.Add(every), opened.Add(after))
+}
+
+func TestASyncOnRequestPutsOffThePeriodicOne(t *testing.T) {
+	const every = 30 * time.Minute
+	s, a, timer := kept(t, Policy{SyncInterval: every})
+	first := timer.Now().Add(every)
+	awaitArms(t, timer, first)
+	timer.Advance(20 * time.Minute)
+	if err := s.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	syncs, second := a.syncs(), timer.Now().Add(every)
+	timer.Advance(10 * time.Minute)
+	awaitArms(t, timer, first, second)
+	if got := a.syncs() - syncs; got != 0 {
+		t.Errorf("synced %d times ten minutes after a sync, want none", got)
+	}
+}
+
+// refusing has timer refuse to be armed for what is ahead of now by any of
+// delays.
+func refusing(timer *deadlinetest.Timer, delays ...time.Duration) {
+	now := timer.Now()
+	timer.Refuse(func(at timerfd.Boot) error {
+		if slices.Contains(delays, time.Duration(at-now)) {
+			return fmt.Errorf("no timer for %v", at)
+		}
+		return nil
+	})
+}
+
+func TestADeadlineThatCannotBeArmedLocksTheVaultAndOnlyMissesASync(t *testing.T) {
+	const lock, sync = 45 * time.Minute, 30 * time.Minute
+	for name, c := range map[string]struct {
+		policy  Policy
+		refused []time.Duration
+		locked  bool
+		logged  []string
+		armed   []time.Duration
+	}{
+		"none refused":             {policy: Policy{LockAfter: lock, SyncInterval: sync}, armed: []time.Duration{sync}},
+		"the lock":                 {policy: Policy{LockAfter: lock}, refused: []time.Duration{lock}, locked: true, logged: []string{"locked the vault"}},
+		"the lock before the sync": {policy: Policy{LockAfter: lock, SyncInterval: time.Hour}, refused: []time.Duration{lock}, locked: true, logged: []string{"locked the vault"}},
+		"the sync":                 {policy: Policy{SyncInterval: sync}, refused: []time.Duration{sync}, logged: []string{"will not sync"}},
+		"the sync before the lock": {policy: Policy{LockAfter: lock, SyncInterval: sync}, refused: []time.Duration{sync}, logged: []string{"will not sync"}, armed: []time.Duration{lock}},
+		"both":                     {policy: Policy{LockAfter: lock, SyncInterval: sync}, refused: []time.Duration{lock, sync}, locked: true, logged: []string{"will not sync", "locked the vault"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			timer := deadlinetest.NewTimer()
+			var logged []string
+			s := openedWith(t, newAccount(t), func(cfg *Config) {
+				cfg.Timer = timer
+				cfg.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+			})
+			opened := timer.Now()
+			refusing(timer, c.refused...)
+			u := upkeep{s: s.Service, policy: c.policy}
+			u.await(deadline.New(timer))
+			if s.locked() != c.locked {
+				t.Errorf("locked = %t, want %t", s.locked(), c.locked)
+			}
+			if !slices.EqualFunc(logged, c.logged, strings.Contains) {
+				t.Errorf("logged %q, want %q", logged, c.logged)
+			}
+			var armed []time.Duration
+			for _, at := range timer.Arms() {
+				armed = append(armed, time.Duration(at-opened))
+			}
+			if !slices.Equal(armed, c.armed) {
+				t.Errorf("armed for %v after the login, want %v", armed, c.armed)
+			}
+		})
+	}
+}
+
+// Keep arms for the earlier of the lock and the sync, and for nothing while the
+// vault is closed or, with no lock to come, syncing.
+func TestUpkeepAwait(t *testing.T) {
+	const lockAfter, syncEvery = time.Minute, time.Hour
+	for name, c := range map[string]struct {
+		open, syncing bool
+		lockAfter     time.Duration
+		lastSync      timerfd.Boot
+		want          []timerfd.Boot
+	}{
+		"closed":                {lockAfter: lockAfter},
+		"both at once":          {open: true, lockAfter: lockAfter, lastSync: upkeepNow.Add(-59 * time.Minute), want: []timerfd.Boot{upkeepNow.Add(time.Minute)}},
+		"the sync first":        {open: true, lockAfter: lockAfter, lastSync: upkeepNow.Add(-59*time.Minute - time.Second), want: []timerfd.Boot{upkeepNow.Add(time.Minute - time.Second)}},
+		"the lock first":        {open: true, lockAfter: lockAfter, lastSync: upkeepNow, want: []timerfd.Boot{upkeepNow.Add(time.Minute)}},
+		"syncing, no lock":      {open: true, syncing: true, lastSync: upkeepNow},
+		"syncing, lock to come": {open: true, syncing: true, lockAfter: lockAfter, want: []timerfd.Boot{upkeepNow.Add(time.Minute)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			timer := deadlinetest.NewTimer()
+			s := openServiceWith(t, newHome(t), timedBy(timer))
+			if c.open {
+				s.mu.Lock()
+				s.kr = &Keyring{}
+				s.lastUse, s.lastSync = upkeepNow, c.lastSync
+				s.status = vault.Status{State: vault.StateUnlocked, Syncing: c.syncing}
+				s.mu.Unlock()
+			}
+			u := upkeep{s: s.Service, policy: Policy{LockAfter: c.lockAfter, SyncInterval: syncEvery}}
+			u.await(deadline.New(timer))
+			if got := timer.Arms(); !slices.Equal(got, c.want) {
+				t.Errorf("armed for %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -157,38 +304,4 @@ func TestTheClockHasNoMonotonicReading(t *testing.T) {
 	if now := s.now(); now != now.Round(0) {
 		t.Errorf("s.now() = %v carries a monotonic reading, which stops during a suspend", now)
 	}
-}
-
-// A suspend stops Keep's timer, so on waking it must see the wall clock
-// moved on well before the timer's own deadline comes round.
-func TestKeepLocksSoonAfterASuspendLongerThanTheIdleTime(t *testing.T) {
-	a := newAccount(t)
-	var clock atomic.Int64
-	clock.Store(upkeepNow.Unix())
-	s, err := Open(Config{
-		Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Logf: t.Logf,
-		Now: func() time.Time { return time.Unix(clock.Load(), 0).UTC() }, WakeCheck: 10 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.Keep(ctx, Policy{LockAfter: time.Hour}, func(err error) { t.Errorf("reported %v", err) })
-	}()
-	defer func() {
-		cancel()
-		<-done
-	}()
-	if err := s.Login(ctx, login(a)); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(quietWindow)
-	if st := s.Status(); st.State != vault.StateUnlocked {
-		t.Fatalf("locked with the idle time not passed: %+v", st)
-	}
-	clock.Add(int64((2 * time.Hour).Seconds()))
-	waittest.Until(t, func() bool { return s.Status().State == vault.StateLocked }, "the vault to lock after the wall clock jumped past the idle time")
 }

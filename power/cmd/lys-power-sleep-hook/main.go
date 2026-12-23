@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/sleepcheck"
 	"github.com/stubbedev/lys/power/internal/supply"
@@ -35,14 +36,11 @@ func hook() error {
 }
 
 func kernelSuspended() (time.Duration, error) {
-	var mono, boot unix.Timespec
+	var mono unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &mono); err != nil {
 		return 0, fmt.Errorf("reading CLOCK_MONOTONIC: %w", err)
 	}
-	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &boot); err != nil {
-		return 0, fmt.Errorf("reading CLOCK_BOOTTIME: %w", err)
-	}
-	return time.Duration(boot.Nano() - mono.Nano()), nil
+	return time.Duration(timerfd.SinceBoot()) - time.Duration(mono.Nano()), nil
 }
 
 func run(args []string, action string, paths config.Paths, at sleepcheck.Moment) error {

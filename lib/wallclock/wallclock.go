@@ -17,20 +17,19 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/inotify"
+	"github.com/stubbedev/lys/lib/timerfd"
 )
 
 // LocaltimePath is the file the machine's time zone is set in.
 const LocaltimePath = "/etc/localtime"
 
-// SystemClock is the wall clock of this machine. An absolute timer on
-// CLOCK_REALTIME fires on the wall clock's time however long the machine slept, and
-// TFD_TIMER_CANCEL_ON_SET fails its read the moment the clock is set; a watch on
-// the zone file reloads the zone, which the runtime only reads once. With TZ set
-// the zone is the one TZ names, and the file is not watched.
+// SystemClock is the wall clock of this machine. Its timer fires on the wall
+// clock's time however long the machine slept, and the moment the clock is set; a
+// watch on the zone file reloads the zone, which the runtime only reads once. With
+// TZ set the zone is the one TZ names, and the file is not watched.
 type SystemClock struct {
 	invoke func(func())
-	timer  *os.File
-	fd     int
+	timer  *timerfd.Timer[time.Time]
 	zone   atomic.Pointer[time.Location]
 	path   string
 	watch  *inotify.Watch
@@ -41,11 +40,11 @@ type SystemClock struct {
 // NewSystemClock starts a clock that follows the zone set in zonePath and runs what
 // is armed through invoke, on the loop.
 func NewSystemClock(invoke func(func()), zonePath string) (*SystemClock, error) {
-	fd, err := unix.TimerfdCreate(unix.CLOCK_REALTIME, unix.TFD_CLOEXEC|unix.TFD_NONBLOCK)
+	timer, err := timerfd.New(timerfd.Realtime)
 	if err != nil {
-		return nil, fmt.Errorf("wallclock: create a wall clock timer: %w", err)
+		return nil, fmt.Errorf("wallclock: %w", err)
 	}
-	c := &SystemClock{invoke: invoke, fd: fd, timer: os.NewFile(uintptr(fd), "timerfd"), path: zonePath}
+	c := &SystemClock{invoke: invoke, timer: timer, path: zonePath}
 	c.zone.Store(LoadZone())
 	c.wg.Go(c.readTimer)
 	if _, fixed := os.LookupEnv("TZ"); !fixed {
@@ -74,17 +73,16 @@ func (c *SystemClock) Now() time.Time {
 // the zone jumps, replacing what was armed.
 func (c *SystemClock) Arm(at time.Time, fn func()) {
 	c.fn = fn
-	spec := unix.ItimerSpec{Value: unix.NsecToTimespec(at.UnixNano())}
-	if err := unix.TimerfdSettime(c.fd, unix.TFD_TIMER_ABSTIME|unix.TFD_TIMER_CANCEL_ON_SET, &spec, nil); err != nil {
-		log.Printf("wallclock: arm the wall clock timer for %v: %v", at, err)
+	if err := c.timer.Arm(at); err != nil {
+		log.Printf("wallclock: %v", err)
 	}
 }
 
 // Disarm forgets what was armed; a firing on its way finds nothing.
 func (c *SystemClock) Disarm() {
 	c.fn = nil
-	if err := unix.TimerfdSettime(c.fd, 0, &unix.ItimerSpec{}, nil); err != nil {
-		log.Printf("wallclock: disarm the wall clock timer: %v", err)
+	if err := c.timer.Disarm(); err != nil {
+		log.Printf("wallclock: %v", err)
 	}
 }
 
@@ -97,16 +95,15 @@ func (c *SystemClock) fire() {
 }
 
 func (c *SystemClock) readTimer() {
-	buf := make([]byte, 8)
 	for {
-		_, err := c.timer.Read(buf)
+		err := c.timer.Wait()
 		switch {
-		case err == nil, errors.Is(err, unix.ECANCELED):
+		case err == nil, errors.Is(err, timerfd.ErrClockSet):
 			c.invoke(c.fire)
 		case errors.Is(err, os.ErrClosed):
 			return
 		default:
-			log.Printf("wallclock: read the wall clock timer: %v", err)
+			log.Printf("wallclock: %v", err)
 			return
 		}
 	}

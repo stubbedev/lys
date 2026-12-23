@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/lib/vaultserver"
+	"github.com/stubbedev/lys/secrets/internal/deadline"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -58,23 +60,20 @@ type Service struct {
 	kr        *Keyring
 	vault     Vault
 	gate      passwordGate
-	lastUse   time.Time
+	lastUse   timerfd.Boot
+	lastSync  timerfd.Boot
 	status    vault.Status
 	// changed runs after every status or vault change, outside the
 	// locks.
 	changed func()
 	// keepWake tells Keep to work out its next deadline again.
 	keepWake chan struct{}
-	// wakeCheck bounds how long Keep sleeps toward a deadline.
-	wakeCheck time.Duration
+	timer    deadline.Timer
 	// logf logs; revokeLog makes it say once per process that a server cannot
 	// revoke.
 	logf      func(format string, args ...any)
 	revokeLog sync.Once
 }
-
-// WakeCheckEvery is the WakeCheck lys-secrets keeps the vault with.
-const WakeCheckEvery = 30 * time.Second
 
 // Config is what Open needs.
 type Config struct {
@@ -87,22 +86,21 @@ type Config struct {
 	// Changed runs after every status or vault change.
 	Changed func()
 	// Now is the wall clock. Its monotonic reading, which stops during a
-	// suspend, is dropped: idle times, sync intervals and token expiries
-	// all pass while the machine sleeps.
+	// suspend, is dropped: token expiries pass while the machine sleeps.
 	Now func() time.Time
 	// Logf logs what is said once per process.
 	Logf func(format string, args ...any)
-	// WakeCheck bounds how long Keep sleeps toward a deadline, and so how
-	// late it acts after a suspend, which its timers do not count and the
-	// wall clock does.
-	WakeCheck time.Duration
+	// Timer wakes Keep when the vault is to lock or to sync, and its clock
+	// is what the vault's use and syncs are timed by: both go on while the
+	// machine sleeps, and nothing sets it.
+	Timer deadline.Timer
 }
 
 // Open loads the session in cfg.Dir, registering a device id on first use:
 // an account there starts locked, none logged out.
 func Open(cfg Config) (*Service, error) {
-	if cfg.Now == nil || cfg.Logf == nil || cfg.Changed == nil || cfg.Keychain == nil || cfg.WakeCheck <= 0 {
-		return nil, errors.New("bitwarden: open the vault: the clock, log, change hook, keychain and wake check are all needed")
+	if cfg.Now == nil || cfg.Logf == nil || cfg.Changed == nil || cfg.Keychain == nil || cfg.Timer == nil {
+		return nil, errors.New("bitwarden: open the vault: the clock, log, change hook, keychain and timer are all needed")
 	}
 	dir := cfg.Dir
 	if err := os.MkdirAll(dir, privateDirMode); err != nil {
@@ -113,7 +111,7 @@ func Open(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	now := cfg.Now
-	s := &Service{dir: dir, now: func() time.Time { return now().Round(0) }, device: Device{ID: id, Name: cfg.DeviceName}, keychain: cfg.Keychain, changed: cfg.Changed, keepWake: make(chan struct{}, 1), wakeCheck: cfg.WakeCheck, logf: cfg.Logf}
+	s := &Service{dir: dir, now: func() time.Time { return now().Round(0) }, device: Device{ID: id, Name: cfg.DeviceName}, keychain: cfg.Keychain, changed: cfg.Changed, keepWake: make(chan struct{}, 1), timer: cfg.Timer, logf: cfg.Logf}
 	sess, raw, err := loadSession(filepath.Join(dir, sessionFile))
 	if errors.Is(err, vaultserver.ErrInsecureServer) {
 		return s.forgetInsecureSession(err)
@@ -463,7 +461,8 @@ func (s *Service) open(ctx context.Context, o opening) error {
 		s.wipeLocked()
 		s.sess, s.cred, s.kr, s.vault = o.sess, &o.cred, kr, v
 		s.gate = passwordGate{kdf: o.pre.Kdf, salt: o.pre.Salt, userKey: sync.Profile.Key}
-		s.lastUse = now
+		s.lastUse = s.timer.Now()
+		s.lastSync = s.lastUse
 		s.access, s.accessExp = o.tok.AccessToken, o.tok.Expires
 		s.status = vault.Status{State: vault.StateUnlocked, Email: o.sess.Email, LastSync: now, Items: len(v.Items)}
 	})
@@ -579,6 +578,7 @@ func (s *Service) Sync(ctx context.Context) error {
 		s.sess, s.vault = sess, v
 		s.gate.userKey = sync.Profile.Key
 		s.access, s.accessExp = tok.AccessToken, tok.Expires
+		s.lastSync = s.timer.Now()
 		s.status = vault.Status{State: vault.StateUnlocked, Email: sess.Email, LastSync: now, Items: len(v.Items)}
 	})
 	return nil
@@ -826,23 +826,21 @@ func (s *Service) lockLocked() {
 // touch marks the open vault used now, restarting lockIdle's clock.
 func (s *Service) touch() {
 	s.mu.Lock()
-	s.lastUse = s.now()
+	s.lastUse = s.timer.Now()
 	s.mu.Unlock()
 }
 
-// upkeepState is the status and, while the vault is open, when it locks
-// if unused for idle.
-func (s *Service) upkeepState(idle time.Duration) (st vault.Status, lockAt time.Time, open bool) {
+func (s *Service) usage() usage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status, s.lastUse.Add(idle), s.kr != nil
+	return usage{open: s.kr != nil, lastUse: s.lastUse, syncable: s.status.State == vault.StateUnlocked && !s.status.Syncing, lastSync: s.lastSync}
 }
 
 // lockIdle locks an open vault unused for idle or longer: since it
 // opened, or since the last touch. It reports whether it locked.
 func (s *Service) lockIdle(idle time.Duration) bool {
 	s.mu.Lock()
-	stale := s.kr != nil && !s.now().Before(s.lastUse.Add(idle))
+	stale := s.kr != nil && s.timer.Now() >= s.lastUse.Add(idle)
 	if stale {
 		s.lockLocked()
 	}

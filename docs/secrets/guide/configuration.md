@@ -22,7 +22,7 @@ lys-secrets pinentry        # or pinentry-lys; see GnuPG pinentry
 | `--vault-collection-folder NAME` | empty | Show this vault folder's logins as the read-only `bitwarden` collection; empty shows none |
 
 - Durations use Go syntax (`90s`, `1h30m`). Negative values are refused. Idle locks
-  and the sync interval count suspended time and act within 30 seconds of resume.
+  and the sync interval count suspended time: one that passes during a suspend acts on resume.
 - `--unlock-fd` reads the whole descriptor and drops one trailing newline. An
   empty password or one over 4096 bytes is a startup error. A password that does
   not open `login` is logged and leaves it locked.

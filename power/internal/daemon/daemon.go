@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/power/internal/chargepolicy"
 	"github.com/stubbedev/lys/power/internal/config"
@@ -345,7 +346,7 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		defer closeLogged(log, "runtime directory watch", requests)
 	}
 
-	timer, err := newWallTimer()
+	timer, err := timerfd.NewAlarm(timerfd.Realtime)
 	if err != nil {
 		return err
 	}
@@ -385,7 +386,7 @@ func Run(ctx context.Context, cfg config.Config, host Host) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-timer.wakes():
+		case <-timer.C():
 		case <-plugs.wakes():
 		case <-requests.wakes():
 		case <-pauses:

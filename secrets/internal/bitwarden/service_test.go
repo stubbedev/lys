@@ -21,6 +21,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/vaultserver"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/secrets/internal/deadline"
+	"github.com/stubbedev/lys/secrets/internal/deadline/deadlinetest"
 	"github.com/stubbedev/lys/secrets/vault"
 )
 
@@ -39,6 +41,7 @@ type account struct {
 	refresh       string
 	rejectRefr    bool
 	grants        []string
+	synced        int
 	itemName      string
 	posted        []map[string]any
 	postStatus    int
@@ -91,6 +94,7 @@ func newAccount(t *testing.T) *account {
 			return
 		}
 		a.mu.Lock()
+		a.synced++
 		name := a.itemName
 		a.mu.Unlock()
 		writeJSON(w, 200, map[string]any{
@@ -260,7 +264,7 @@ func openService(t *testing.T, h home) *counted {
 func openServiceWith(t *testing.T, h home, edit func(*Config)) *counted {
 	t.Helper()
 	c := &counted{}
-	cfg := Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery}
+	cfg := Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()}
 	edit(&cfg)
 	s, err := Open(cfg)
 	if err != nil {
@@ -300,6 +304,11 @@ func readingClock(at *time.Time) func(*Config) {
 	return func(c *Config) { c.Now = func() time.Time { return *at } }
 }
 
+// timedBy has the service time the vault's use and syncs by timer.
+func timedBy(timer deadline.Timer) func(*Config) {
+	return func(c *Config) { c.Timer = timer }
+}
+
 // logging has the service log to logf.
 func logging(logf func(format string, args ...any)) func(*Config) {
 	return func(c *Config) { c.Logf = logf }
@@ -321,6 +330,13 @@ func openedWith(t *testing.T, a *account, edit func(*Config), items ...Item) *co
 	return s
 }
 
+// syncs is how often a's vault was fetched.
+func (a *account) syncs() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.synced
+}
+
 func login(a *account) vault.LoginRequest {
 	return vault.LoginRequest{Server: a.server(), Email: "test@bitwarden.com", Password: "asdfasdfasdf"}
 }
@@ -329,7 +345,7 @@ func login(a *account) vault.LoginRequest {
 // survives a reopen.
 func TestOpenRegistersADevice(t *testing.T) {
 	h := newHome(t)
-	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +356,7 @@ func TestOpenRegistersADevice(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("device file %v, %v", info, err)
 	}
-	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
+	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 	if err != nil || again.device.ID != s.device.ID || len(s.device.ID) != 36 {
 		t.Errorf("device id %q then %q", s.device.ID, again.device.ID)
 	}
@@ -698,19 +714,19 @@ func TestLogoutWaitsForARunningRefresh(t *testing.T) {
 // use restarts the clock; a locked vault has nothing to lock.
 func TestLockIdle(t *testing.T) {
 	a := newAccount(t)
-	clock := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	s := openServiceWith(t, newHome(t), readingClock(&clock))
+	timer := deadlinetest.NewTimer()
+	s := openServiceWith(t, newHome(t), timedBy(timer))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
-	clock = clock.Add(10 * time.Minute)
+	timer.Advance(10 * time.Minute)
 	s.touch()
-	clock = clock.Add(14 * time.Minute)
+	timer.Advance(14 * time.Minute)
 	if s.lockIdle(15*time.Minute) || s.Status().State != vault.StateUnlocked {
 		t.Fatalf("locked 14 minutes after a touch: %+v", s.Status())
 	}
 	changes := s.changes
-	clock = clock.Add(time.Minute)
+	timer.Advance(time.Minute)
 	if !s.lockIdle(15*time.Minute) || s.Status().State != vault.StateLocked || !closed(s) {
 		t.Fatalf("still open 15 minutes after a touch: %+v", s.Status())
 	}
@@ -789,8 +805,8 @@ func TestField(t *testing.T) {
 // clock.
 func TestFieldReprompt(t *testing.T) {
 	a := newAccount(t)
-	clock := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	s := openedWith(t, a, readingClock(&clock), Item{ID: "bank", Type: vault.ItemLogin, Name: "Bank", Username: "ada", Password: "s3cret", Reprompt: true})
+	timer := deadlinetest.NewTimer()
+	s := openedWith(t, a, timedBy(timer), Item{ID: "bank", Type: vault.ItemLogin, Name: "Bank", Username: "ada", Password: "s3cret", Reprompt: true})
 	if _, err := s.Field("bank", vault.FieldPassword, ""); !errors.Is(err, vault.ErrRepromptRequired) {
 		t.Errorf("no master password = %v", err)
 	}
@@ -800,11 +816,11 @@ func TestFieldReprompt(t *testing.T) {
 	if v, err := s.Field("bank", vault.FieldUsername, ""); err != nil || v.Text != "ada" {
 		t.Errorf("the username = %+v, %v", v, err)
 	}
-	clock = clock.Add(20 * time.Minute)
+	timer.Advance(20 * time.Minute)
 	if v, err := s.Field("bank", vault.FieldPassword, "asdfasdfasdf"); err != nil || v.Text != "s3cret" {
 		t.Errorf("with the master password = %+v, %v", v, err)
 	}
-	clock = clock.Add(14 * time.Minute)
+	timer.Advance(14 * time.Minute)
 	if s.lockIdle(15 * time.Minute) {
 		t.Error("the vault locked 14 minutes after a copy")
 	}
@@ -1147,7 +1163,7 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 	if err := os.WriteFile(path, []byte(saved), privateFileMode); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()})
 	if err != nil {
 		t.Fatalf("Open = %v, want a vault that starts", err)
 	}
@@ -1166,13 +1182,13 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 func TestOpenRefusesAConfigMissingADependency(t *testing.T) {
 	h := newHome(t)
 	for name, drop := range map[string]func(*Config){
-		"Now":       func(c *Config) { c.Now = nil },
-		"Logf":      func(c *Config) { c.Logf = nil },
-		"Changed":   func(c *Config) { c.Changed = nil },
-		"Keychain":  func(c *Config) { c.Keychain = nil },
-		"WakeCheck": func(c *Config) { c.WakeCheck = 0 },
+		"Now":      func(c *Config) { c.Now = nil },
+		"Logf":     func(c *Config) { c.Logf = nil },
+		"Changed":  func(c *Config) { c.Changed = nil },
+		"Keychain": func(c *Config) { c.Keychain = nil },
+		"Timer":    func(c *Config) { c.Timer = nil },
 	} {
-		cfg := Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery}
+		cfg := Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, Timer: deadlinetest.NewTimer()}
 		if _, err := Open(cfg); err != nil {
 			t.Fatalf("Open with every dependency = %v", err)
 		}

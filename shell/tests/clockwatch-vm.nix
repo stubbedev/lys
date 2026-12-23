@@ -8,14 +8,18 @@ let
   pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-shell;
   probe = pkg.overrideAttrs (_: {
     pname = "lys-shell-clockwatch-test";
-    goTests = [ "shell/internal/clockwatch" ];
+    goTests = [
+      "shell/internal/clockwatch"
+      "lib/timerfd"
+    ];
     buildPhase = ''
       runHook preBuild
       go test -c -o clockwatch.test ./shell/internal/clockwatch
+      go test -c -o timerfd.test ./lib/timerfd
       runHook postBuild
     '';
     installPhase = ''
-      install -Dm0755 clockwatch.test $out/bin/clockwatch.test
+      install -Dm0755 -t $out/bin clockwatch.test timerfd.test
     '';
     postInstall = "";
     postFixup = "";
@@ -23,7 +27,7 @@ let
   });
 in
 {
-  name = "internal/clockwatch sees a step of the clock and a suspend as jumps";
+  name = "internal/clockwatch sees a step of the clock and a suspend as jumps, and lib/timerfd counts a suspend";
   module = {
     virtualisation = {
       useNixStoreImage = true;
@@ -33,8 +37,10 @@ in
   };
   script = ''
     machine.wait_for_unit("multi-user.target")
-    probe = "${probe}/bin/clockwatch.test -test.v -test.count=1"
+    flags = "-test.v -test.count=1"
+    probe = f"${probe}/bin/clockwatch.test {flags}"
     machine.succeed(f"LYS_CLOCKWATCH_VM=1 {probe} -test.run 'TestAStepOfTheClockIsAJump' >&2", timeout=120)
     machine.succeed(f"LYS_CLOCKWATCH_VM=1 {probe} -test.run 'TestAResumeIsAJump' >&2", timeout=180)
+    machine.succeed(f"LYS_TIMERFD_VM=1 ${probe}/bin/timerfd.test {flags} -test.run 'TestADeadlineThatPassesInASuspendRingsOnTheResume' >&2", timeout=180)
   '';
 }

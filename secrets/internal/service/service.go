@@ -26,8 +26,10 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/timerfd"
 	"github.com/stubbedev/lys/secrets/control"
 	"github.com/stubbedev/lys/secrets/internal/attempt"
+	"github.com/stubbedev/lys/secrets/internal/deadline"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
@@ -45,10 +47,6 @@ const (
 // LoginID is the collection the login password unlocks; the default
 // alias points at it unless set otherwise.
 const LoginID = "login"
-
-// idleCheckEvery bounds how late Config.LockAfter acts after a suspend,
-// which timers do not count and the wall clock does.
-const idleCheckEvery = 30 * time.Second
 
 // Secret is the API's Secret struct, (oayays).
 type Secret struct {
@@ -97,9 +95,8 @@ type Config struct {
 	// Vault, when set, locks with LockService, and shows as a collection
 	// if it says so.
 	Vault Vault
-	// LockAfter locks a collection once no secret was read from it and
-	// nothing in it changed for this long; 0 never does.
-	LockAfter time.Duration
+	// LockIdle, when set, locks the collections that go unused.
+	LockIdle *LockIdle
 	// ConfirmForeignReads asks the user before a program reads an item it
 	// does not own.
 	ConfirmForeignReads bool
@@ -108,6 +105,14 @@ type Config struct {
 	Locked func(id string)
 	// Logf logs what the service cannot report to a caller.
 	Logf func(format string, args ...any)
+}
+
+// LockIdle locks a collection once no secret was read from it and nothing in
+// it changed for After, the time the machine slept included. Timer is the
+// service's alone, until Close.
+type LockIdle struct {
+	After time.Duration
+	Timer deadline.Timer
 }
 
 // Service is a running Secret Service.
@@ -153,9 +158,12 @@ type Service struct {
 	leavers *dbusx.Watch
 	// vault is the vault collection, nil unless Config.Vault shows as one.
 	vault *vaultColl
-	// idle is the pending check of Config.LockAfter, nil with no collection
-	// unlocked.
-	idle *time.Timer
+	// idle is when the next collection may be idle, nil without
+	// Config.LockIdle, and stopIdle ends the wait for it. unarmed is told
+	// that the timer could not be armed.
+	idle     *deadline.Deadline
+	unarmed  chan struct{}
+	stopIdle func()
 }
 
 type collection struct {
@@ -168,9 +176,9 @@ type collection struct {
 	opened chan struct{}
 	off    func()
 	items  map[uint32]func()
-	// lastUse is when a secret was last read or anything changed, in wall
-	// clock time, kept only under Config.LockAfter.
-	lastUse time.Time
+	// lastUse is when a secret was last read or anything changed, kept only
+	// under Config.LockIdle.
+	lastUse timerfd.Boot
 }
 
 func newCollection(id string, kr *keyring.Collection) *collection {
@@ -225,6 +233,9 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 		peers: newPeers(conn, cfg.Proc, cfg.Logf), grants: map[string]map[itemRef]struct{}{},
 		signals: newSignalQueue(cfg.Logf),
 	}
+	if cfg.LockIdle != nil {
+		s.idle, s.unarmed = deadline.New(cfg.LockIdle.Timer), make(chan struct{}, 1)
+	}
 	var err error
 	if s.aliases, err = s.disk.loadAliases(); err != nil {
 		return nil, err
@@ -252,6 +263,9 @@ func Start(conn *dbus.Conn, cfg Config) (*Service, error) {
 	s.mu.Unlock()
 	if err != nil {
 		return nil, errors.Join(err, s.stopWatchingLeavers())
+	}
+	if s.idle != nil {
+		s.stopIdle = s.watchIdle()
 	}
 	return s, nil
 }
@@ -346,13 +360,12 @@ func (s *Service) Close() {
 			s.cfg.Logf("secrets: %v", err)
 		}
 	}()
+	if s.stopIdle != nil {
+		defer s.stopIdle()
+	}
 	defer s.mu.Unlock()
 	s.closed = true
 	s.dropRekey()
-	if s.idle != nil {
-		s.idle.Stop()
-		s.idle = nil
-	}
 	for _, c := range s.colls {
 		c.kr.Destroy()
 	}
@@ -460,56 +473,80 @@ func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.
 	return nil
 }
 
-// usedLocked restarts c's idle clock and makes sure a check is pending.
+// usedLocked restarts c's idle clock.
 func (s *Service) usedLocked(c *collection) {
-	if s.cfg.LockAfter == 0 {
+	if s.idle == nil {
 		return
 	}
-	c.lastUse = s.now().Round(0)
-	s.armIdleLocked()
+	c.lastUse = s.cfg.LockIdle.Timer.Now()
+	s.awaitIdleLocked()
 }
 
-// armIdleLocked schedules the next idle check when one is due and none is
-// pending, leaving nothing to wake up for with every collection locked.
-func (s *Service) armIdleLocked() {
-	if s.idle != nil || s.closed {
-		return
-	}
-	if wait, ok := s.nextIdleCheckLocked(s.now().Round(0)); ok {
-		s.idle = time.AfterFunc(wait, s.lockIdle)
-	}
-}
-
-// nextIdleCheckLocked is how long until the unlocked collection closest to
-// its idle time gets there, capped at idleCheckEvery; false with none
-// unlocked.
-func (s *Service) nextIdleCheckLocked(now time.Time) (time.Duration, bool) {
-	wait, unlocked := idleCheckEvery, false
+// awaitIdleLocked has the timer fire once the unlocked collection closest to
+// its idle time gets there, and not at all with every collection locked. With
+// no timer to lock them by, all lock now, on the goroutine of watchIdle: a
+// caller here may hold what Config.Locked takes.
+func (s *Service) awaitIdleLocked() {
+	next, unlocked := timerfd.Boot(0), false
 	for _, c := range s.colls {
-		if !c.kr.Locked() {
-			unlocked = true
-			wait = min(wait, max(c.lastUse.Add(s.cfg.LockAfter).Sub(now), 0))
+		if c.kr.Locked() {
+			continue
+		}
+		if at := c.lastUse.Add(s.cfg.LockIdle.After); !unlocked || at < next {
+			next, unlocked = at, true
 		}
 	}
-	return wait, unlocked
+	if !unlocked || s.closed {
+		return
+	}
+	if err := s.idle.By(next); err != nil {
+		s.cfg.Logf("secrets: locking every collection, which would not lock once idle: %v", err)
+		select {
+		case s.unarmed <- struct{}{}:
+		default:
+		}
+	}
 }
 
-// lockIdle locks the collections past their idle time and schedules the
-// next check.
+// watchIdle locks the idle collections each time the timer fires, and every
+// one when it cannot be armed, until stop.
+func (s *Service) watchIdle() (stop func()) {
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-quit:
+				return
+			case <-s.cfg.LockIdle.Timer.C():
+				s.lockIdle()
+			case <-s.unarmed:
+				s.LockCollections()
+			}
+		}
+	}()
+	return func() {
+		close(quit)
+		<-done
+	}
+}
+
+// lockIdle locks the collections past their idle time and has the timer
+// fire for the next.
 func (s *Service) lockIdle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.idle = nil
 	if s.closed {
 		return
 	}
-	now := s.now().Round(0)
+	s.idle.Fired()
+	now := s.cfg.LockIdle.Timer.Now()
 	for _, c := range s.colls {
-		if !c.kr.Locked() && !now.Before(c.lastUse.Add(s.cfg.LockAfter)) {
+		if !c.kr.Locked() && now >= c.lastUse.Add(s.cfg.LockIdle.After) {
 			s.lockCollectionLocked(c)
 		}
 	}
-	s.armIdleLocked()
+	s.awaitIdleLocked()
 }
 
 // LockCollections locks every collection, leaving the vault as it is.

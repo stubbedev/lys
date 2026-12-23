@@ -10,9 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
+	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/stubbedev/lys/lib/timerfd"
 )
 
 // Watch calls onJump after every jump of the wall clock until ctx ends,
@@ -26,65 +26,45 @@ func Watch(ctx context.Context, onJump func()) error {
 	return a.Watch(ctx, onJump)
 }
 
-// Armed is a timerfd the kernel cancels on every jump of the wall clock.
+// Armed is a timer the kernel wakes on every jump of the wall clock.
 type Armed struct {
-	timer *os.File
+	timer *timerfd.Timer[time.Time]
 }
 
 // Arm has the kernel watch the wall clock from now on: a jump after Arm
 // returns is reported by the Armed's Watch, however late that starts.
 func Arm() (*Armed, error) {
-	fd, err := unix.TimerfdCreate(unix.CLOCK_REALTIME, unix.TFD_CLOEXEC|unix.TFD_NONBLOCK)
+	timer, err := timerfd.New(timerfd.Realtime)
 	if err != nil {
-		return nil, fmt.Errorf("clockwatch: create a timerfd: %w", err)
+		return nil, fmt.Errorf("clockwatch: %w", err)
 	}
-	timer := os.NewFile(uintptr(fd), "clockwatch-timerfd")
-	if err := arm(timer); err != nil {
-		_ = timer.Close()
-		return nil, err
+	if err := timer.Arm(never); err != nil {
+		return nil, errors.Join(fmt.Errorf("clockwatch: %w", err), timer.Close())
 	}
 	return &Armed{timer: timer}, nil
 }
 
+// never is as far ahead as the clock reaches, so all the timer ever does is
+// wake on a jump.
+var never = time.Unix(0, math.MaxInt64)
+
 // Watch calls onJump after every jump of the wall clock since Arm until
-// ctx ends, when it returns nil, and closes the timerfd. The callback
-// runs on Watch's goroutine. Any other return is why the kernel will not
-// report jumps.
+// ctx ends, when it returns nil, and closes the timer. The callback runs
+// on Watch's goroutine. Any other return is why the kernel will not report
+// jumps. The timer is armed again before each onJump, so a jump in between
+// is seen by that callback.
 func (a *Armed) Watch(ctx context.Context, onJump func()) error {
-	timer := a.timer
-	defer func() { _ = timer.Close() }()
-	defer context.AfterFunc(ctx, func() { _ = timer.Close() })()
-	var expirations [8]byte
+	defer func() { _ = a.timer.Close() }()
+	defer context.AfterFunc(ctx, func() { _ = a.timer.Close() })()
 	for {
-		if _, err := timer.Read(expirations[:]); !errors.Is(err, unix.ECANCELED) {
-			return ended(ctx, fmt.Errorf("clockwatch: wait on the timerfd: %w", err))
+		if err := a.timer.Wait(); !errors.Is(err, timerfd.ErrClockSet) {
+			return ended(ctx, fmt.Errorf("clockwatch: %w", err))
 		}
-		if err := arm(timer); err != nil {
-			return ended(ctx, err)
+		if err := a.timer.Arm(never); err != nil {
+			return ended(ctx, fmt.Errorf("clockwatch: %w", err))
 		}
 		onJump()
 	}
-}
-
-// arm sets the timer to expire as far ahead as the clock reaches, so all
-// it ever does is cancel on a jump. A jump clears it, so it is armed again
-// before each onJump, and a jump in between is seen by that callback.
-func arm(timer *os.File) error {
-	conn, err := timer.SyscallConn()
-	if err != nil {
-		return fmt.Errorf("clockwatch: arm the timerfd: %w", err)
-	}
-	never := unix.ItimerSpec{Value: unix.NsecToTimespec(math.MaxInt64)}
-	var armErr error
-	if err := conn.Control(func(fd uintptr) {
-		armErr = unix.TimerfdSettime(int(fd), unix.TFD_TIMER_ABSTIME|unix.TFD_TIMER_CANCEL_ON_SET, &never, nil)
-	}); err != nil {
-		return fmt.Errorf("clockwatch: arm the timerfd: %w", err)
-	}
-	if armErr != nil {
-		return fmt.Errorf("clockwatch: arm the timerfd: %w", armErr)
-	}
-	return nil
 }
 
 // ended is nil when ctx ending is what stopped the watch, else err.
