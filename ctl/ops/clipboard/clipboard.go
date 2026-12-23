@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"iter"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/ctl/dial"
@@ -138,9 +137,6 @@ func copyText(on op.Service[clipboard]) op.Operation {
 			return []op.Param{op.Arg("text", &p.Text, "The text, or - to read it from standard input").OrStdin()}
 		},
 		Run: func(ctx context.Context, c clipboard, p copyParams) (op.None, error) {
-			if !utf8.ValidString(p.Text) || strings.ContainsRune(p.Text, 0) {
-				return op.None{}, op.Errorf(op.Misused, "TEXT: it is not UTF-8 text")
-			}
 			return op.None{}, c.Copy(ctx, p.Text)
 		},
 		View: op.Done,

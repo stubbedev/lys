@@ -390,7 +390,8 @@
       "slices",
       "strconv",
       "strings",
-      "time"
+      "time",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/testbuild"
@@ -433,6 +434,7 @@
       "ctl/ops/tray",
       "ctl/ops/vault",
       "ctl/ops/wallpaper",
+      "ctl/ops/widget",
       "ctl/ops/wifi",
       "ctl/ops/window",
       "ctl/ops/wm",
@@ -698,7 +700,6 @@
       "context",
       "fmt",
       "iter",
-      "strings",
       "unicode/utf8"
     ],
     "testImports": [
@@ -716,6 +717,7 @@
       "errors",
       "io",
       "slices",
+      "strings",
       "testing"
     ]
   },
@@ -1599,6 +1601,36 @@
       "fmt",
       "os",
       "path/filepath",
+      "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/widget": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/intconv",
+      "lib/third_party/godbus",
+      "shell/service/widgetipc"
+    ],
+    "external": [
+      "context",
+      "math",
+      "time"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "reflect",
       "strings",
       "testing"
     ]

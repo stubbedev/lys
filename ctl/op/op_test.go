@@ -112,6 +112,7 @@ func TestArgumentsThatAreNotTheParametersAreMisuse(t *testing.T) {
 	for in, want := range map[string]string{
 		`{}`:                                 `noun echo: TEXT is missing`,
 		``:                                   `noun echo: TEXT is missing`,
+		`{"text":"a\u0000b"}`:                `noun echo: TEXT: it is not UTF-8 text`,
 		`{"text":1}`:                         `noun echo: text: 1 is not a JSON string`,
 		`{"text":null}`:                      `noun echo: text: null is not a JSON string`,
 		`{"text":"a","on":"true"}`:           `noun echo: on: "true" is not a JSON boolean`,

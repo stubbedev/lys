@@ -5,6 +5,7 @@ import (
 	"encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Type is the JSON type of a parameter's value.
@@ -231,6 +233,9 @@ func parseScalar(value reflect.Value, text string) error {
 	bits := func() int { return value.Type().Bits() }
 	switch value.Kind() {
 	case reflect.String:
+		if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+			return errors.New("it is not UTF-8 text")
+		}
 		value.SetString(text)
 	case reflect.Bool:
 		b, err := strconv.ParseBool(text)
