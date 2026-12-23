@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -51,7 +52,7 @@ type Content struct {
 	// App is the sender's app name, shown through AppLabel.
 	App      string
 	Icon     Icon
-	Urgency  notifymodel.Urgency
+	Urgency  fdnotify.Urgency
 	Added    time.Time
 	Summary  string
 	Body     string

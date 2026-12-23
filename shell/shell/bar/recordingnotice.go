@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 // open, off the caller's goroutine.
 func announceRecording(open func(target string), summary, path, icon string) {
 	go func() {
-		key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{
+		answer, err := desktopnotify.AskOnce(desktopnotify.Question{
 			AppName: i18n.T("notification-source-recorder"), Summary: summary, Body: path, Icon: icon,
 			Actions: []desktopnotify.Action{
 				{Key: notifymodel.DefaultActionID, Label: i18n.T("recorder-action-open")},
@@ -32,10 +32,10 @@ func announceRecording(open func(target string), summary, path, icon string) {
 			log.Printf("recorder: notification: %v", err)
 			return
 		}
-		if !ok {
+		if !answer.Pressed {
 			return
 		}
-		if target, ok := recordingTarget(key, path); ok {
+		if target, ok := recordingTarget(answer.Key, path); ok {
 			open(target)
 		}
 	}()

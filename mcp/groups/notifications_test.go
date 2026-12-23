@@ -2,12 +2,16 @@ package groups
 
 import (
 	"context"
+	"errors"
 	"iter"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/fdnotify/fdnotifytest"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
@@ -75,5 +79,67 @@ func TestNotificationsHistoryPagesWithTheCursorItReturns(t *testing.T) {
 		if _, err := callTool(t, g, mcp.DefaultSettings(), nil, "notifications.history", `{"cursor":"`+cursor+`"}`); err == nil {
 			t.Errorf("cursor %q accepted", cursor)
 		}
+	}
+}
+
+// Another notification that is pressed or closed while a call waits leaves
+// it waiting: it answers for the notification it posted.
+func TestNotificationsPostAnswersForItsOwnNotification(t *testing.T) {
+	const others uint32 = 3
+	pressed := fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "allow")
+	closed := fdnotifytest.Emit("NotificationClosed", fdnotifytest.DaemonID, uint32(2))
+	for name, c := range map[string]struct {
+		script []fdnotifytest.Signal
+		want   map[string]any
+	}{
+		"another is pressed": {[]fdnotifytest.Signal{fdnotifytest.Emit("ActionInvoked", others, "deny"), pressed}, map[string]any{"id": fdnotifytest.DaemonID, "action": "allow", "pressed": true}},
+		"another closes":     {[]fdnotifytest.Signal{fdnotifytest.Emit("NotificationClosed", others, uint32(1)), pressed}, map[string]any{"id": fdnotifytest.DaemonID, "action": "allow", "pressed": true}},
+		"its own closes":     {[]fdnotifytest.Signal{closed}, map[string]any{"id": fdnotifytest.DaemonID, "action": "", "pressed": false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus, d := fdnotifytest.StartDaemon(t, c.script...)
+			res, err := callTool(t, NewNotificationsGroup(NewRealNotifications(bus.Conn(t))), mcp.DefaultSettings(), nil, "notifications.post",
+				`{"summary":"Deploy?","app_name":"agent","actions":[{"key":"allow","label":"Allow"}],"wait":true,"timeout_seconds":30}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Data.(map[string]any); !maps.Equal(got, c.want) {
+				t.Errorf("answered %v, want %v", got, c.want)
+			}
+			if got := d.Last(t); got.AppName != "agent" || got.Summary != "Deploy?" || !slices.Equal(got.Actions, []string{"allow", "Allow"}) || got.Timeout != 30_000 {
+				t.Errorf("the daemon got %+v", got)
+			}
+		})
+	}
+}
+
+func TestNotificationsPostAnswersAtOnceWithoutWaiting(t *testing.T) {
+	bus, d := fdnotifytest.StartDaemon(t)
+	res, err := callTool(t, NewNotificationsGroup(NewRealNotifications(bus.Conn(t))), mcp.DefaultSettings(), nil, "notifications.post", `{"summary":"Done"}`)
+	if want := map[string]any{"id": fdnotifytest.DaemonID, "action": "", "pressed": false}; err != nil || !maps.Equal(res.Data.(map[string]any), want) {
+		t.Fatalf("answered %v, %v; want %v", res.Data, err, want)
+	}
+	if got := d.Notifications(); len(got) != 1 || got[0].Summary != "Done" {
+		t.Errorf("the daemon got %+v", got)
+	}
+}
+
+// waitingNotifications answers nothing until the wait ends.
+type waitingNotifications struct{ NotificationService }
+
+func (waitingNotifications) Ask(ctx context.Context, _ desktopnotify.Question) (desktopnotify.Answer, error) {
+	<-ctx.Done()
+	return desktopnotify.Answer{ID: 4}, nil
+}
+
+func TestAnUnansweredNotificationIsNotOneTheCallGaveUpOn(t *testing.T) {
+	g := NewNotificationsGroup(waitingNotifications{})
+	if got, err := g.post(t.Context(), desktopnotify.Question{Timeout: time.Nanosecond}, true); err != nil || got != (desktopnotify.Answer{ID: 4}) {
+		t.Errorf("after its timeout the call answered %+v, %v; want notification 4 unanswered", got, err)
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := g.post(gone, desktopnotify.Question{Timeout: time.Minute}, true); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled call = %v, want %v", err, context.Canceled)
 	}
 }

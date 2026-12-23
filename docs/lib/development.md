@@ -80,6 +80,7 @@ Importable by the tests of every lys component.
 | `dbustest` | Private `dbus-daemon`s configured from a generated file; needs only `dbus-daemon` on `PATH`. `NewPipe` is a descriptor to send whose `RequireEveryCopyClosed` fails the test while any copy the bus handed out is still open |
 | `pulse/pulsetest` | A fake PulseAudio server speaking the native protocol, with scriptable devices, streams and failures; a client's own streams go with its connection |
 | `logind/logindtest` | A fake systemd-logind on a `dbustest` bus that records every call and emits logind's signals; its helpers report with `t.Errorf`, so hooks on other goroutines may call them |
+| `fdnotify/fdnotifytest` | A fake notification daemon on a `dbustest` bus: it plays the signals a user's presses would cause, also ones about another notification, from another peer or malformed, and records what it was asked |
 | `polkit/polkittest` | A fake polkitd Authority on a `dbustest` bus: scripted or held authorization checks, agent registrations, actions and temporary authorizations, every check and cancel recorded |
 | `peercred/peercredtest` | A socket peer that is another process, with its own pid and lifetime: the test binary run again through `Run` in the package's `TestMain`, or `Main` inside `testhome.Main` |
 | `timerfd/timerfdtest` | `Sleep` takes the kernel through a suspend and resume of its core, for a test of a clock in a VM |

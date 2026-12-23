@@ -32,10 +32,10 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/capture"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
 )
@@ -365,11 +365,11 @@ func (h *Host) announce(n Notice) {
 }
 
 func ask(notice desktopnotify.Notice, n Notice) (Action, error) {
-	key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{Notice: notice, Actions: noticeButtons(n), Timeout: actionWait})
-	if err != nil || !ok {
+	answer, err := desktopnotify.AskOnce(desktopnotify.Question{Notice: notice, Actions: noticeButtons(n), Timeout: actionWait})
+	if err != nil || !answer.Pressed {
 		return "", err
 	}
-	return noticeAction(n, key), nil
+	return noticeAction(n, answer.Key), nil
 }
 
 // noticeButtons are the actions n posts: its default under the key a

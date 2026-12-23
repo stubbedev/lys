@@ -10,9 +10,9 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/automount"
 	"github.com/stubbedev/lys/shell/service/udisks"
 	"github.com/stubbedev/lys/shell/service/udisks/udiskstest"
@@ -55,14 +55,14 @@ func (n *notifier) Send(_ context.Context, m desktopnotify.Notice) (uint32, erro
 	return 1, nil
 }
 
-func (n *notifier) Ask(ctx context.Context, q desktopnotify.Question) (string, bool, error) {
+func (n *notifier) Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
 	summary, body, actions := q.Summary, q.Body, q.Actions
 	n.asked <- question{summary, body, actions}
 	select {
 	case key := <-n.answers:
-		return key, key != "", nil
+		return desktopnotify.Answer{Pressed: key != "", Key: key}, nil
 	case <-ctx.Done():
-		return "", false, ctx.Err()
+		return desktopnotify.Answer{}, ctx.Err()
 	}
 }
 

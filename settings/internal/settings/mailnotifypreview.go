@@ -4,8 +4,8 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -42,7 +42,7 @@ func mailNotificationContent(m config.MailConfig) notifyview.Content {
 	return notifyview.Content{
 		App:     i18n.Shell().Get("notification-source-mail"),
 		Icon:    notifyview.Icon{Name: icon},
-		Urgency: notifymodel.UrgencyNormal,
+		Urgency: fdnotify.UrgencyNormal,
 		Summary: jinja.ReplaceVars(m.NotifySummary, config.PlaceholderSamples(mailSummaryPath)),
 		Body:    jinja.ReplaceVars(m.NotifyBody, config.PlaceholderSamples(mailBodyPath)),
 	}

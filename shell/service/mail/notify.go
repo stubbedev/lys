@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 )
 
 // errNotOffered is a key pressed that no new-mail notification offers.
@@ -94,12 +94,12 @@ type WaitingNotifier struct {
 func (w WaitingNotifier) Offer(ctx context.Context, n Note) error {
 	waiting, cancel := context.WithTimeout(ctx, answerWait)
 	defer cancel()
-	press, pressed, err := w.Sender.AskActivated(waiting, n.question())
+	answer, err := w.Sender.Ask(waiting, n.question())
 	if err != nil {
 		return err
 	}
-	if pressed {
-		w.Pressed(n.Ref, press.Key, press.Token)
+	if answer.Pressed {
+		w.Pressed(n.Ref, answer.Key, answer.Token)
 	}
 	return nil
 }

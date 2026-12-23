@@ -9,8 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/mcp"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
@@ -39,15 +38,6 @@ func notificationRow(e notificationsipc.Entry) NotificationRow {
 	return NotificationRow{ID: key.ID, Stamp: key.Stamp, App: e.App, Summary: e.Summary, Body: e.Body, Actions: actions}
 }
 
-type NotificationPost struct {
-	AppName string
-	Summary string
-	Body    string
-	Icon    string
-	Actions []NotificationAction
-	Timeout time.Duration
-}
-
 type NotificationService interface {
 	List(ctx context.Context, before notificationsipc.Key, limit int) ([]notificationsipc.Entry, error)
 	History(ctx context.Context, page int) iter.Seq2[notificationsipc.Entry, error]
@@ -57,7 +47,8 @@ type NotificationService interface {
 	SetDnd(context.Context, bool) error
 	ToggleDnd(context.Context) (bool, error)
 	SetDndUntil(context.Context, time.Time) error
-	Post(context.Context, NotificationPost, bool, time.Duration) (uint32, string, bool, error)
+	Offer(context.Context, desktopnotify.Question) (uint32, error)
+	Ask(context.Context, desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // How far back a search looks, and how much of it at once.
@@ -179,14 +170,19 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 				if a.TimeoutSeconds <= 0 {
 					a.TimeoutSeconds = 60
 				}
-				id, key, pressed, err := g.svc.Post(ctx, NotificationPost{
+				q := desktopnotify.Question{
 					AppName: a.AppName, Summary: a.Summary, Body: a.Body, Icon: a.Icon,
-					Actions: a.Actions, Timeout: time.Duration(a.TimeoutSeconds) * time.Second,
-				}, a.Wait, time.Duration(a.TimeoutSeconds)*time.Second)
+					Actions: make([]desktopnotify.Action, len(a.Actions)),
+					Timeout: time.Duration(a.TimeoutSeconds) * time.Second,
+				}
+				for i, action := range a.Actions {
+					q.Actions[i] = desktopnotify.Action(action)
+				}
+				answer, err := g.post(ctx, q, a.Wait)
 				if err != nil {
 					return mcp.Result{}, err
 				}
-				return mcp.Result{Data: map[string]any{"id": id, "action": key, "pressed": pressed}}, nil
+				return mcp.Result{Data: map[string]any{"id": answer.ID, "action": answer.Key, "pressed": answer.Pressed}}, nil
 			},
 		},
 		{
@@ -255,6 +251,22 @@ func (g *NotificationsGroup) Tools() []mcp.Tool {
 	}
 }
 
+// post posts q and, to wait, answers with what became of it within its
+// timeout.
+func (g *NotificationsGroup) post(ctx context.Context, q desktopnotify.Question, wait bool) (desktopnotify.Answer, error) {
+	if !wait {
+		id, err := g.svc.Offer(ctx, q)
+		return desktopnotify.Answer{ID: id}, err
+	}
+	waiting, cancel := context.WithTimeout(ctx, q.Timeout)
+	defer cancel()
+	answer, err := g.svc.Ask(waiting, q)
+	if err != nil {
+		return desktopnotify.Answer{}, err
+	}
+	return answer, ctx.Err()
+}
+
 func (g *NotificationsGroup) setDnd(ctx context.Context, to *bool) (bool, error) {
 	if to == nil {
 		return g.svc.ToggleDnd(ctx)
@@ -264,67 +276,11 @@ func (g *NotificationsGroup) setDnd(ctx context.Context, to *bool) (bool, error)
 
 type RealNotifications struct {
 	*notificationsipc.Client
-	conn *dbus.Conn
+	*desktopnotify.Sender
 }
 
-func NewRealNotifications(conn *dbus.Conn) *RealNotifications {
-	return &RealNotifications{Client: notificationsipc.NewClient(conn), conn: conn}
-}
-
-func (r *RealNotifications) Post(ctx context.Context, post NotificationPost, wait bool, timeout time.Duration) (uint32, string, bool, error) {
-	msg := fdnotify.Message{
-		AppName: post.AppName, AppIcon: post.Icon, Summary: post.Summary, Body: post.Body, Timeout: post.Timeout,
-	}
-	for _, a := range post.Actions {
-		msg.Actions = append(msg.Actions, fdnotify.Action(a))
-	}
-	if !wait {
-		posted, err := fdnotify.Notify(ctx, r.conn, msg)
-		return posted.ID, "", false, err
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, timeout+5*time.Second)
-	defer cancel()
-	keys := make(chan string, 4)
-	closed := make(chan struct{}, 1)
-	var postedID uint32
-	watch, err := dbusx.WatchSignals(waitCtx, r.conn, dbusx.FromOwner(fdnotify.Interface), nil,
-		dbusx.On(fdnotify.ActionInvoked, fdnotify.Path, func(inv fdnotify.ActionInvocation, _ dbus.Sequence) error {
-			select {
-			case keys <- inv.Key:
-			default:
-			}
-			return nil
-		}),
-		dbusx.On(fdnotify.NotificationClosed, fdnotify.Path, func(c fdnotify.Closure, _ dbus.Sequence) error {
-			select {
-			case closed <- struct{}{}:
-			default:
-			}
-			return nil
-		}))
-	if err != nil {
-		return 0, "", false, err
-	}
-	defer func() { _ = watch.Stop() }()
-	posted, err := fdnotify.Notify(ctx, r.conn, msg)
-	if err != nil {
-		return 0, "", false, err
-	}
-	postedID = posted.ID
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	for {
-		select {
-		case key := <-keys:
-			return postedID, key, true, nil
-		case <-closed:
-			return postedID, "", false, nil
-		case <-timer.C:
-			return postedID, "", false, nil
-		case <-ctx.Done():
-			return postedID, "", false, ctx.Err()
-		}
-	}
+func NewRealNotifications(conn *dbus.Conn) RealNotifications {
+	return RealNotifications{Client: notificationsipc.NewClient(conn), Sender: desktopnotify.NewSender(conn)}
 }
 
 func notificationKey(row NotificationRow) keyset {

@@ -1,11 +1,5 @@
 package notifymodel
 
-// RefHint is lys-shell's own senders' hint naming what a notification
-// is about (a mail message), kept with it in the history: an action
-// pressed on it, however late and after any restart, is answered from
-// the reference rather than by a sender still waiting for it.
-const RefHint = "x-lys-ref"
-
 // DefaultActionID is the spec's body-click action.
 const DefaultActionID = "default"
 

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -17,7 +18,7 @@ import (
 var cardNow = time.Date(2026, time.March, 14, 9, 41, 0, 0, time.UTC)
 
 func sampleContent() Content {
-	return Content{App: "mail", Icon: Icon{Name: FallbackIcon}, Urgency: notifymodel.UrgencyNormal, Added: cardNow, Summary: "Hello", Body: "a &amp; b"}
+	return Content{App: "mail", Icon: Icon{Name: FallbackIcon}, Urgency: fdnotify.UrgencyNormal, Added: cardNow, Summary: "Hello", Body: "a &amp; b"}
 }
 
 func onlyCard(t *testing.T, root widget.Widget) *widget.Box {
@@ -110,7 +111,7 @@ func TestACardShowsAnUpdateInPlace(t *testing.T) {
 	}
 	next := sampleContent()
 	next.Summary = "Bye"
-	next.Urgency = notifymodel.UrgencyCritical
+	next.Urgency = fdnotify.UrgencyCritical
 	next.Progress = notifymodel.NewProgress(40)
 	next.Actions = []Action{{Label: "Open"}, {Label: "Archive"}}
 	k.Update(next)

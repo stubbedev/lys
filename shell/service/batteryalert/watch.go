@@ -14,7 +14,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/fdnotify"
 )
 
 // Config is what the watcher reads from the user's configuration on
@@ -28,8 +29,8 @@ type Config struct {
 // Notifier posts a critical notification, and a notification with
 // buttons whose answer it waits for; desktopnotify's Sender is one.
 type Notifier interface {
-	SendCritical(ctx context.Context, n desktopnotify.Notice) (uint32, error)
-	Ask(ctx context.Context, q desktopnotify.Question) (key string, ok bool, err error)
+	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
+	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // lowPowerAction is the Low Power offer's button.
@@ -155,7 +156,7 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
-	key, pressed, err := w.notifier.Ask(ctx, desktopnotify.Question{
+	answer, err := w.notifier.Ask(ctx, desktopnotify.Question{
 		AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: "ld-battery-low-symbolic",
 		Actions: actions,
 	})
@@ -163,7 +164,7 @@ func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 		log.Printf("battery alerts: offer Low Power: %v", err)
 		return
 	}
-	if !pressed || key != lowPowerAction {
+	if !answer.Pressed || answer.Key != lowPowerAction {
 		return
 	}
 	call, cancel := context.WithTimeout(ctx, callTimeout)
@@ -218,7 +219,7 @@ func (w *watcher) readPeripherals(ctx context.Context) {
 }
 
 func (w *watcher) send(ctx context.Context, summary, body, icon string) {
-	if _, err := w.notifier.SendCritical(ctx, desktopnotify.Notice{AppName: appName, Summary: summary, Body: body, Icon: icon}); err != nil {
+	if _, err := w.notifier.Send(ctx, desktopnotify.Notice{AppName: appName, Summary: summary, Body: body, Icon: icon, Urgency: fdnotify.UrgencyCritical}); err != nil {
 		log.Printf("battery alerts: %v", err)
 	}
 }

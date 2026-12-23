@@ -55,6 +55,53 @@ var (
 	NotificationClosed = dbusx.NewSignal[Closure](Interface, "NotificationClosed")
 )
 
+// The hints of the specification lys's senders give and its daemon reads.
+const (
+	UrgencyHint   = "urgency"
+	ImagePathHint = "image-path"
+)
+
+// RefHint is the hint lys-shell's own senders name what a notification is
+// about in (a mail message), kept with it in the history: an action
+// pressed on it, however late and after any restart, is answered from the
+// reference rather than by a sender still waiting for it.
+const RefHint = "x-lys-ref"
+
+// Urgency is the specification's urgency, low to critical; the zero one is
+// normal, what a notification without UrgencyHint has.
+type Urgency int8
+
+// The urgencies, in their order.
+const (
+	UrgencyLow Urgency = iota - 1
+	UrgencyNormal
+	UrgencyCritical
+)
+
+// UrgencyFromByte reads UrgencyHint: 0 low, 2 critical, anything else
+// normal.
+func UrgencyFromByte(v byte) Urgency {
+	switch v {
+	case 0:
+		return UrgencyLow
+	case 2:
+		return UrgencyCritical
+	}
+	return UrgencyNormal
+}
+
+// Byte is u as UrgencyHint carries it.
+func (u Urgency) Byte() byte {
+	switch u {
+	case UrgencyLow:
+		return 0
+	case UrgencyCritical:
+		return 2
+	default:
+		return 1
+	}
+}
+
 // Action is one notification button: Key is what the daemon reports
 // when it is pressed, Label what it shows.
 type Action struct {

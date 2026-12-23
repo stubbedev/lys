@@ -4,15 +4,15 @@ import (
 	"slices"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/shell/service/notificationsipc"
 )
 
 // allows reports whether n pops up through do-not-disturb at now: the
 // rules let it, or a Focus session running lets its app or its sender.
 func (in focusInputs) allows(now time.Time, n *Notification) bool {
-	if in.rules.AllowCritical && n.Urgency == notifymodel.UrgencyCritical {
+	if in.rules.AllowCritical && n.Urgency == fdnotify.UrgencyCritical {
 		return true
 	}
 	if allowsApp(in.rules.AllowApps, n) {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -18,7 +19,7 @@ func TestMailNotificationsOnLysShellsDaemonAreAnsweredFromTheDaemon(t *testing.T
 	if _, ok := notifier.(mail.DesktopNotifier); !ok {
 		t.Fatalf("the notifier is %T, want one that posts and leaves the answer to the daemon", notifier)
 	}
-	id := notifs.Receive(notifications.Request{AppName: "Mail", Summary: "Alice", Actions: []string{notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{notifymodel.RefHint: dbus.MakeVariant("lys-mail:message:7")}})
+	id := notifs.Receive(notifications.Request{AppName: "Mail", Summary: "Alice", Actions: []string{notifymodel.LookActionID, "Quick Look"}, Hints: map[string]dbus.Variant{fdnotify.RefHint: dbus.MakeVariant("lys-mail:message:7")}})
 	notifs.InvokeAction(id, notifymodel.LookActionID, "tok")
 	if want := []string{"lys-mail:message:7 quick-look tok"}; !slices.Equal(pressed, want) {
 		t.Errorf("pressed %q, want %q", pressed, want)

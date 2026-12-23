@@ -11,8 +11,9 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/powersupply/powersupplytest"
+	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/batteryalert"
 )
 
@@ -27,18 +28,18 @@ type fakeNotifier struct {
 	answer string
 }
 
-func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
 	summary, body, icon, actions := q.Summary, q.Body, q.Icon, q.Actions
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, sent{summary, body, icon})
 	if f.answer == "" {
-		return "", false, nil
+		return desktopnotify.Answer{}, nil
 	}
 	if !slices.ContainsFunc(actions, func(a desktopnotify.Action) bool { return a.Key == f.answer }) {
-		return "", false, fmt.Errorf("pressed %q, which the notification has no button for", f.answer)
+		return desktopnotify.Answer{}, fmt.Errorf("pressed %q, which the notification has no button for", f.answer)
 	}
-	return f.answer, true, nil
+	return desktopnotify.Answer{Pressed: true, Key: f.answer}, nil
 }
 
 func (f *fakeNotifier) asks() []sent {
@@ -47,7 +48,10 @@ func (f *fakeNotifier) asks() []sent {
 	return slices.Clone(f.asked)
 }
 
-func (f *fakeNotifier) SendCritical(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) (uint32, error) {
+	if n.Urgency != fdnotify.UrgencyCritical {
+		return 0, fmt.Errorf("the alert %q is not critical", n.Summary)
+	}
 	summary, body, icon := n.Summary, n.Body, n.Icon
 	f.mu.Lock()
 	defer f.mu.Unlock()

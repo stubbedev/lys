@@ -14,22 +14,27 @@ import (
 // what the daemon shows.
 type Action = fdnotify.Action
 
-// Press is a button the user pressed on a notification: its key, and
-// the activation token the daemon minted from the press, "" when it
-// sent none.
-type Press struct {
-	Key   string
-	Token string
+// Answer is what became of a question: the notification it was posted
+// as, whether a button was pressed on it, and which, with the activation
+// token the daemon minted from the press, "" when it sent none, so what
+// the button opens can raise its window.
+type Answer struct {
+	ID      uint32
+	Pressed bool
+	Key     string
+	Token   string
 }
 
-// outcome is what the daemon said of one notification: the key of the
-// button pressed, that it closed, or the token minted from a press.
+// outcome is what the bus said of one notification: the key of the
+// button pressed, that it closed, the token minted from a press, or that
+// its daemon left, and every notification with it.
 type outcome struct {
 	id      uint32
 	key     string
 	pressed bool
 	token   string
 	granted bool
+	left    bool
 	said    dbus.Sequence
 }
 
@@ -69,69 +74,55 @@ type asked struct {
 	// settled is the daemon having said the notification was answered
 	// or closed.
 	settled bool
-	// token is what the daemon's ActivationToken, sent right before
-	// the press it was minted from, carried.
-	token string
 }
 
 // Ask posts a notification with buttons and waits for the user: the
-// key of the button pressed, or ok=false when the notification closed
-// or expired without one, or ctx ended first. Only what the
-// daemon says after it answered Notify is about this notification: an
-// id it used before may be the one it hands out again.
-func (s *Sender) Ask(ctx context.Context, q Question) (key string, ok bool, err error) {
-	p, ok, err := s.AskActivated(ctx, q)
-	return p.Key, ok, err
-}
-
-// AskActivated is Ask that also reports the activation token the
-// daemon minted from the press, so what the button opens can raise its
-// window.
-func (s *Sender) AskActivated(ctx context.Context, q Question) (Press, bool, error) {
+// button pressed, or none when the notification closed or expired without
+// one, or ctx ended first. A daemon that leaves takes the question with
+// it, which is dbusx.ErrNotRunning. Only what the daemon says after it
+// answered Notify is about this notification: an id it used before may be
+// the one it hands out again.
+func (s *Sender) Ask(ctx context.Context, q Question) (Answer, error) {
 	a, err := s.ask(ctx, q)
 	if err != nil {
-		return Press{}, false, err
+		return Answer{}, err
 	}
-	key, ok, err := a.answer(ctx)
-	if !ok {
-		return Press{}, ok, err
-	}
-	return Press{Key: key, Token: a.token}, ok, err
+	return a.answer(ctx)
 }
 
 // AskWhile is Ask for a question that stands only while ctx does: when
 // ctx ends before the user answered, the notification is withdrawn, so
 // no button outlives what it would have answered.
-func (s *Sender) AskWhile(ctx context.Context, q Question) (key string, ok bool, err error) {
+func (s *Sender) AskWhile(ctx context.Context, q Question) (Answer, error) {
 	a, err := s.ask(ctx, q)
 	if err != nil {
-		return "", false, err
+		return Answer{}, err
 	}
 	return s.answerWhile(ctx, a)
 }
 
 // answerWhile is a's answer, waited for while ctx stands: a question
 // ctx ended before the user answered or closed is withdrawn.
-func (s *Sender) answerWhile(ctx context.Context, a *asked) (key string, ok bool, err error) {
-	key, ok, err = a.answer(ctx)
+func (s *Sender) answerWhile(ctx context.Context, a *asked) (Answer, error) {
+	answer, err := a.answer(ctx)
 	if err != nil || a.settled || ctx.Err() == nil {
-		return key, ok, err
+		return answer, err
 	}
 	withdrawing, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 	if err := fdnotify.Close(withdrawing, s.conn, a.id); err != nil {
-		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", a.summary, err)
+		return answer, fmt.Errorf("desktopnotify: withdraw %q: %w", a.summary, err)
 	}
-	return "", false, nil
+	return answer, nil
 }
 
 // AskOnce is Ask on a session bus connection of its own, for a caller
 // that keeps none: it waits up to q's timeout for the user, plus the
 // time the daemon takes to answer.
-func AskOnce(q Question) (key string, ok bool, err error) {
+func AskOnce(q Question) (Answer, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
-		return "", false, fmt.Errorf("desktopnotify: session bus: %w", err)
+		return Answer{}, fmt.Errorf("desktopnotify: session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), q.Timeout+sendTimeout)
@@ -169,6 +160,10 @@ func (s *Sender) ask(ctx context.Context, q Question) (*asked, error) {
 		dbusx.On(fdnotify.NotificationClosed, fdnotify.Path, func(closure fdnotify.Closure, said dbus.Sequence) error {
 			tell(outcome{id: closure.ID, said: said})
 			return nil
+		}),
+		dbusx.OnOwnerChange(fdnotify.Interface, func(_, _ string, said dbus.Sequence) error {
+			tell(outcome{left: true, said: said})
+			return nil
 		}))
 	if err != nil {
 		stopWatching()
@@ -186,26 +181,34 @@ func (s *Sender) ask(ctx context.Context, q Question) (*asked, error) {
 
 // answer waits for the press or the close the daemon announces after
 // its Notify reply, then stops watching.
-func (q *asked) answer(ctx context.Context) (key string, ok bool, err error) {
+func (q *asked) answer(ctx context.Context) (Answer, error) {
 	defer q.stop()
+	unanswered := Answer{ID: q.id}
+	var token string
 	for {
 		select {
 		case <-ctx.Done():
-			return "", false, nil
+			return unanswered, nil
 		case <-q.watch.Done():
-			return "", false, nil
+			return unanswered, nil
 		case err := <-q.unreadable:
-			return "", false, fmt.Errorf("desktopnotify: %w", err)
+			return unanswered, fmt.Errorf("desktopnotify: %w", err)
 		case o := <-q.outcomes:
-			if o.id != q.id || o.said < q.posted {
+			if o.said < q.posted || o.id != q.id && !o.left {
 				continue
 			}
+			if o.left {
+				return unanswered, fmt.Errorf("desktopnotify: wait for an answer to %q: the notification daemon left: %w", q.summary, dbusx.ErrNotRunning)
+			}
 			if o.granted {
-				q.token = o.token
+				token = o.token
 				continue
 			}
 			q.settled = true
-			return o.key, o.pressed, nil
+			if !o.pressed {
+				return unanswered, nil
+			}
+			return Answer{ID: q.id, Pressed: true, Key: o.key, Token: token}, nil
 		}
 	}
 }

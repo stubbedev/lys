@@ -1,4 +1,6 @@
-package notifytest
+// Package fdnotifytest is a fake notification daemon for a test's private
+// bus: it plays what the user would press and records what it was asked.
+package fdnotifytest
 
 import (
 	"slices"
@@ -50,6 +52,10 @@ type Daemon struct {
 
 // Notified is one Notify call as the daemon received it.
 type Notified struct {
+	AppName string
+	Icon    string
+	Summary string
+	Body    string
 	Actions []string
 	Hints   map[string]dbus.Variant
 	Timeout int32
@@ -68,7 +74,13 @@ func StartDaemon(t *testing.T, script ...Signal) (*dbustest.Bus, *Daemon) {
 // daemon.
 func (d *Daemon) Serve(t *testing.T, bus *dbustest.Bus) {
 	t.Helper()
-	d.conn = bus.Conn(t)
+	d.ServeOn(t, bus.Conn(t))
+}
+
+// ServeOn is Serve on a connection the test uses itself.
+func (d *Daemon) ServeOn(t *testing.T, conn *dbus.Conn) {
+	t.Helper()
+	d.conn = conn
 	d.conn.DispatchInOrder(fdnotify.Interface, strings.TrimPrefix(fdnotify.NotifyMethod, fdnotify.Interface+"."), daemonPlay)
 	if err := d.conn.Export(daemonServer{d}, fdnotify.Path, fdnotify.Interface); err != nil {
 		t.Fatal(err)
@@ -118,10 +130,10 @@ func (s daemonServer) CloseNotification(id uint32) *dbus.Error {
 	return nil
 }
 
-func (s daemonServer) Notify(_ string, _ uint32, _, _, _ string, actions []string, hints map[string]dbus.Variant, timeout int32) (uint32, *dbus.Error) {
+func (s daemonServer) Notify(app string, _ uint32, icon, summary, body string, actions []string, hints map[string]dbus.Variant, timeout int32) (uint32, *dbus.Error) {
 	d := s.d
 	d.mu.Lock()
-	d.notified = append(d.notified, Notified{Actions: actions, Hints: hints, Timeout: timeout})
+	d.notified = append(d.notified, Notified{AppName: app, Icon: icon, Summary: summary, Body: body, Actions: actions, Hints: hints, Timeout: timeout})
 	d.mu.Unlock()
 	emit(d.conn, d.Early)
 	if call := d.conn.Object(d.conn.Names()[0], fdnotify.Path).Go(fdnotify.Interface+"."+daemonPlay, dbus.FlagNoReplyExpected, nil); call.Err != nil {

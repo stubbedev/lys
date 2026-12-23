@@ -7,13 +7,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/fdnotify"
 )
 
 func TestUrgency(t *testing.T) {
-	low, normal, crit := notifymodel.UrgencyLow, notifymodel.UrgencyNormal, notifymodel.UrgencyCritical
+	low, normal, crit := fdnotify.UrgencyLow, fdnotify.UrgencyNormal, fdnotify.UrgencyCritical
 	if UrgencyClass(low) != "low" || UrgencyClass(normal) != "normal" || UrgencyClass(crit) != "critical" {
 		t.Error("urgency classes")
 	}
@@ -26,7 +26,7 @@ func TestUrgency(t *testing.T) {
 		{config.UrgencyBarThresholdNormal, [3]bool{false, true, true}},
 		{config.UrgencyBarThresholdCritical, [3]bool{false, false, true}},
 	} {
-		for i, u := range []notifymodel.Urgency{low, normal, crit} {
+		for i, u := range []fdnotify.Urgency{low, normal, crit} {
 			if got := UrgencyBarVisible(u, tc.th); got != tc.want[i] {
 				t.Errorf("UrgencyBarVisible(%v, %s) = %v", u, tc.th, got)
 			}

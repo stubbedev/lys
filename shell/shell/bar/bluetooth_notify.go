@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
 
 // The pairing card lives inside the dropdown, so a request that arrives
@@ -54,7 +54,7 @@ func (s *btShown) visible(src bluetooth.Source) bool {
 // session bus in the shell, a fake in tests).
 type btNotifySender interface {
 	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
-	Ask(ctx context.Context, q desktopnotify.Question) (string, bool, error)
+	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // btPairingNotifier watches one source's pairing requests.
@@ -153,7 +153,7 @@ func (n *btPairingNotifier) notify(req bluetooth.PairingRequest, display deviceD
 	}
 	ctx, cancel := context.WithTimeout(ctx, btAgentTimeout+5*time.Second)
 	defer cancel()
-	key, ok, err := n.sender.Ask(ctx, desktopnotify.Question{
+	answer, err := n.sender.Ask(ctx, desktopnotify.Question{
 		Notice: notice,
 		Actions: []desktopnotify.Action{
 			{Key: "deny", Label: btText("dropdown-bluetooth-deny")},
@@ -165,10 +165,10 @@ func (n *btPairingNotifier) notify(req bluetooth.PairingRequest, display deviceD
 		log.Printf("bluetooth: pairing notification: %v", err)
 		return
 	}
-	if !ok {
+	if !answer.Pressed {
 		return
 	}
-	accepted := key == "allow"
+	accepted := answer.Key == "allow"
 	if err := respond(accepted); err != nil {
 		log.Printf("pairing response failed: %v", err)
 		return

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/fileuri"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -38,7 +39,7 @@ func ParseActions(raw []string) []Action {
 
 // hints are the decoded Notify hints the shell reads.
 type hints struct {
-	urgency          notifymodel.Urgency
+	urgency          fdnotify.Urgency
 	imagePath        string
 	desktopEntry     string
 	transient        bool
@@ -58,11 +59,11 @@ type hints struct {
 // image_data and icon_data) is cached as a PNG whose path replaces
 // image-path; cache turns pixels into a path.
 func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, bool)) hints {
-	h := hints{urgency: notifymodel.UrgencyNormal}
-	if v, ok := raw["urgency"].Value().(byte); ok {
-		h.urgency = notifymodel.UrgencyFromByte(v)
+	var h hints
+	if v, ok := raw[fdnotify.UrgencyHint].Value().(byte); ok {
+		h.urgency = fdnotify.UrgencyFromByte(v)
 	}
-	h.imagePath, _ = raw["image-path"].Value().(string)
+	h.imagePath, _ = raw[fdnotify.ImagePathHint].Value().(string)
 	h.desktopEntry, _ = raw["desktop-entry"].Value().(string)
 	h.transient, _ = raw["transient"].Value().(bool)
 	h.resident, _ = raw["resident"].Value().(bool)
@@ -73,7 +74,7 @@ func decodeHints(raw map[string]dbus.Variant, cache func(imageData) (string, boo
 	h.soundName, _ = raw["sound-name"].Value().(string)
 	h.suppressSound, _ = raw["suppress-sound"].Value().(bool)
 	h.purposes, _ = raw[ActionPurposesHint].Value().(map[string]string)
-	h.ref, _ = raw[notifymodel.RefHint].Value().(string)
+	h.ref, _ = raw[fdnotify.RefHint].Value().(string)
 	for _, key := range []string{"image-data", "image_data", "icon_data"} {
 		v, ok := raw[key]
 		if !ok {

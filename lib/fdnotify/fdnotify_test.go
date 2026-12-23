@@ -127,6 +127,18 @@ func TestExpireTimeoutFollowsTheSpecification(t *testing.T) {
 	}
 }
 
+func TestUrgencyIsTheSpecificationsByte(t *testing.T) {
+	for b, want := range map[byte]fdnotify.Urgency{0: fdnotify.UrgencyLow, 1: fdnotify.UrgencyNormal, 2: fdnotify.UrgencyCritical} {
+		if got := fdnotify.UrgencyFromByte(b); got != want || got.Byte() != b {
+			t.Errorf("UrgencyFromByte(%d) = %v, sent as %d, want %v and back", b, got, got.Byte(), want)
+		}
+	}
+	var unstated fdnotify.Urgency
+	if got := fdnotify.UrgencyFromByte(9); got != fdnotify.UrgencyNormal || unstated != fdnotify.UrgencyNormal {
+		t.Errorf("an unknown urgency = %v and an unstated one %v, want normal", got, unstated)
+	}
+}
+
 func TestNotifyWithoutADaemonFailsNamingTheNotification(t *testing.T) {
 	bus := dbustest.Start(t)
 	_, err := fdnotify.Notify(context.Background(), bus.Conn(t), fdnotify.Message{Summary: "Copied the selection"})

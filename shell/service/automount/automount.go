@@ -17,8 +17,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/udisks"
 )
 
@@ -26,7 +26,7 @@ import (
 // waits for; desktopnotify's Sender is one.
 type Notifier interface {
 	Send(ctx context.Context, n desktopnotify.Notice) (uint32, error)
-	Ask(ctx context.Context, q desktopnotify.Question) (key string, ok bool, err error)
+	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // Deps is what the mounter runs on. Enabled is read at every drive
@@ -137,7 +137,7 @@ func (m *mounter) mountOne(v udisks.Volume) (string, error) {
 // announce posts the notification for v mounted at at and does what
 // its answer asks.
 func (m *mounter) announce(v udisks.Volume, at string) {
-	key, ok, err := m.Notifier.Ask(m.life, desktopnotify.Question{
+	answer, err := m.Notifier.Ask(m.life, desktopnotify.Question{
 		Notice: m.notice(i18n.T("volume-mounted", volumeArg(v)), at),
 		Actions: []desktopnotify.Action{
 			{Key: notifymodel.DefaultActionID, Label: i18n.T("volume-action-open")},
@@ -149,10 +149,10 @@ func (m *mounter) announce(v udisks.Volume, at string) {
 		log.Printf("automount: notify %s mounted at %s: %v", v.Object, at, err)
 		return
 	}
-	if !ok {
+	if !answer.Pressed {
 		return
 	}
-	switch key {
+	switch answer.Key {
 	case notifymodel.DefaultActionID:
 		m.Open(at)
 	case ActionEject:

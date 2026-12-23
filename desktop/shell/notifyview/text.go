@@ -6,7 +6,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -36,25 +36,25 @@ func BodyMarkup(body string) string {
 }
 
 // UrgencyClass is the CSS class of an urgency: low, normal, or critical.
-func UrgencyClass(u notifymodel.Urgency) string {
+func UrgencyClass(u fdnotify.Urgency) string {
 	switch u {
-	case notifymodel.UrgencyLow:
+	case fdnotify.UrgencyLow:
 		return "low"
-	case notifymodel.UrgencyCritical:
+	case fdnotify.UrgencyCritical:
 		return "critical"
 	}
 	return "normal"
 }
 
 // UrgencyBarVisible reports whether an urgency reaches the bar's threshold.
-func UrgencyBarVisible(u notifymodel.Urgency, threshold config.UrgencyBarThreshold) bool {
+func UrgencyBarVisible(u fdnotify.Urgency, threshold config.UrgencyBarThreshold) bool {
 	switch threshold {
 	case config.UrgencyBarThresholdLow:
 		return true
 	case config.UrgencyBarThresholdNormal:
-		return u >= notifymodel.UrgencyNormal
+		return u >= fdnotify.UrgencyNormal
 	case config.UrgencyBarThresholdCritical:
-		return u >= notifymodel.UrgencyCritical
+		return u >= fdnotify.UrgencyCritical
 	}
 	return false
 }

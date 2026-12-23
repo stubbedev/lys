@@ -82,6 +82,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 | [`shellbus`](/lib/system#shellbus) | lys-shell's bus name and the object of each interface it serves |
 | [`portaldialogs`](/lib/system#portaldialogs) | The `dev.stubbe.lys.PortalDialogs1` contract |
 | [`fdnotify`](/lib/system#fdnotify) | The `org.freedesktop.Notifications` client contract: name, path, methods, signals, `Notify`, `Close`, `Capabilities` |
+| [`desktopnotify`](/lib/system#desktopnotify) | Posts desktop notifications and waits for the button pressed on them |
 | [`wmipc`](/lib/system#wmipc) | The wire contract of lys-wm's IPC socket, and its client |
 | [`pam`](/lib/system#pam) | libpam transactions |
 | [`userdb`](/lib/system#userdb) | systemd's user database over Varlink: users, groups and memberships from every source systemd-userdbd knows |
@@ -103,7 +104,7 @@ Test helpers load `libpipewire-0.3.so.0` (`pipewire/pwtest`) and `libei.so.1`
 
 ### Test support
 
-[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`](/lib/development#test-support)
+[`golden`, `gputest`, `wltest`, `pipewire/pwtest`, `eis/eistest`, `dbustest`, `pulse/pulsetest`, `logind/logindtest`, `fdnotify/fdnotifytest`, `polkit/polkittest`, `peercred/peercredtest`, `timerfd/timerfdtest`, `wallclock/wallclocktest`, `sockdir`](/lib/development#test-support)
 can be imported from any test.
 
 ### Third party

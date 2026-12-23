@@ -10,8 +10,8 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -304,7 +304,7 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 }
 
 func peekNotice(svc *notifications.Service, id int64) uint32 {
-	return svc.Receive(notifications.Request{AppName: "lys-shell", Summary: "New mail", Hints: map[string]dbus.Variant{notifymodel.RefHint: dbus.MakeVariant(mail.RefOf(id))}})
+	return svc.Receive(notifications.Request{AppName: "lys-shell", Summary: "New mail", Hints: map[string]dbus.Variant{fdnotify.RefHint: dbus.MakeVariant(mail.RefOf(id))}})
 }
 
 func noticePresent(svc *notifications.Service, id uint32) bool {

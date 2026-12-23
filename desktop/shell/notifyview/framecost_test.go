@@ -4,11 +4,11 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/ui/widget"
@@ -31,7 +31,7 @@ func framePopup(t *testing.T, mode treetest.DrawMode, num int) (*treetest.Frames
 	list.AddClass("notification-popup-list")
 	host.Append(list, false)
 	c := Content{
-		App: "mail", Icon: Icon{Name: FallbackIcon}, Urgency: notifymodel.UrgencyNormal, Added: cardNow,
+		App: "mail", Icon: Icon{Name: FallbackIcon}, Urgency: fdnotify.UrgencyNormal, Added: cardNow,
 		Summary: "Lunch on Friday?", Body: "Are we still on for <b>noon</b> at the usual place? I booked a table for four.",
 		Actions: []Action{{Label: "Reply"}, {Label: "Mark read"}},
 	}

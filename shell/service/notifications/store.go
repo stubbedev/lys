@@ -15,7 +15,7 @@ import (
 	_ "modernc.org/sqlite" // the pure-Go sqlite driver
 
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
+	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -340,7 +340,7 @@ func scanNotification(row interface{ Scan(...any) error }) (*Notification, error
 	}
 	raw := decodeStoredHints(id, hintsJSON)
 	if imagePath.Valid {
-		raw["image-path"] = dbus.MakeVariant(imagePath.String)
+		raw[fdnotify.ImagePathHint] = dbus.MakeVariant(imagePath.String)
 	}
 	h := decodeHints(raw, func(imageData) (string, bool) { return "", false })
 	expire := storedInt(id, "expire_timeout", timeout, int32(-1))
@@ -373,7 +373,7 @@ func scanNotification(row interface{ Scan(...any) error }) (*Notification, error
 // image-path has its own column.
 func encodeHints(n *Notification) (string, error) {
 	out := map[string]storedHint{
-		"urgency": {Signature: "y", Value: json.RawMessage(strconv.Itoa(int(n.Urgency)))},
+		fdnotify.UrgencyHint: {Signature: "y", Value: json.RawMessage(strconv.Itoa(int(n.Urgency.Byte())))},
 	}
 	if n.DesktopEntry != "" {
 		entry, err := json.Marshal(n.DesktopEntry)
@@ -388,7 +388,7 @@ func encodeHints(n *Notification) (string, error) {
 	if percent, ok := n.Progress.Percent(); ok {
 		out["value"] = storedHint{Signature: "i", Value: json.RawMessage(strconv.Itoa(int(percent)))}
 	}
-	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder, notifymodel.RefHint: n.Ref} {
+	for key, text := range map[string]string{stackTagDunst: n.StackTag, "x-kde-reply-placeholder-text": n.ReplyPlaceholder, fdnotify.RefHint: n.Ref} {
 		if text == "" {
 			continue
 		}

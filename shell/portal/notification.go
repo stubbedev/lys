@@ -397,7 +397,7 @@ func (n *notifier) notificationHints(appID string, notification Vardict, buttons
 		hints["desktop-entry"] = dbus.MakeVariant(appID)
 	}
 	if priority, ok := optString(notification, "priority"); ok {
-		hints["urgency"] = dbus.MakeVariant(priorityUrgency(priority))
+		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(priorityUrgency(priority).Byte())
 	}
 	if category, ok := optString(notification, "category"); ok && category != "" {
 		hints["category"] = dbus.MakeVariant(category)
@@ -410,7 +410,7 @@ func (n *notifier) notificationHints(appID string, notification Vardict, buttons
 		hints["resident"] = dbus.MakeVariant(true)
 	}
 	if ringing(notification) {
-		hints["urgency"] = dbus.MakeVariant(byte(2))
+		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(fdnotify.UrgencyCritical.Byte())
 	}
 	n.soundHints(appID, notification, hints)
 	if img, err := iconImage(notification); err != nil {
@@ -425,16 +425,16 @@ func (n *notifier) notificationHints(appID string, notification Vardict, buttons
 	return hints
 }
 
-// priorityUrgency maps a portal priority onto the freedesktop urgency
-// byte: low 0, normal and high 1, urgent 2 (critical).
-func priorityUrgency(priority string) byte {
+// priorityUrgency is the urgency of a portal priority: normal and high
+// are both normal.
+func priorityUrgency(priority string) fdnotify.Urgency {
 	switch priority {
 	case "low":
-		return 0
+		return fdnotify.UrgencyLow
 	case "urgent":
-		return 2
+		return fdnotify.UrgencyCritical
 	}
-	return 1
+	return fdnotify.UrgencyNormal
 }
 
 // notificationIcon is a bare icon name, or the first name of a

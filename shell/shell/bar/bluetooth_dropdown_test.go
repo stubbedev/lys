@@ -12,9 +12,9 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -596,13 +596,13 @@ func (f *fakeNotifier) Send(_ context.Context, n desktopnotify.Notice) (uint32, 
 	return 1, nil
 }
 
-func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+func (f *fakeNotifier) Ask(_ context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
 	body, actions, timeout := q.Body, q.Actions, q.Timeout
 	f.asked = append(f.asked, body)
 	if len(actions) != 2 || actions[0].Key != "deny" || actions[1].Key != "allow" || timeout != 60*time.Second {
-		return "", false, errors.New("unexpected actions")
+		return desktopnotify.Answer{}, errors.New("unexpected actions")
 	}
-	return f.key, f.answered, nil
+	return desktopnotify.Answer{Pressed: f.answered, Key: f.key}, nil
 }
 
 func newTestNotifier(st bluetooth.State, key string, answered bool) (*btPairingNotifier, *fakeBluetooth, *fakeNotifier) {

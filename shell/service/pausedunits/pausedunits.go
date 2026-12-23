@@ -16,9 +16,9 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/pause"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/powerprop"
 )
 
@@ -127,7 +127,7 @@ func Remaining(st pause.State, units []pause.Unit, scope pause.Scope) ([]string,
 // Notifier posts a notification with buttons and waits for the answer;
 // desktopnotify's Sender is one.
 type Notifier interface {
-	Ask(ctx context.Context, q desktopnotify.Question) (key string, ok bool, err error)
+	Ask(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // Announce tells of each unit newly paused until ctx ends, and acts on
@@ -160,7 +160,7 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		{Key: ActionResume, Label: i18n.T("battery-paused-resume")},
 		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
 	}
-	key, pressed, err := n.Ask(ctx, desktopnotify.Question{
+	answer, err := n.Ask(ctx, desktopnotify.Question{
 		AppName: appName, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
 		Actions: actions,
 	})
@@ -168,12 +168,12 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		log.Printf("paused units: tell of %v: %v", names, err)
 		return
 	}
-	if !pressed {
+	if !answer.Pressed {
 		return
 	}
 	call, cancel := context.WithTimeout(ctx, pause.AuthTimeout)
 	defer cancel()
-	switch key {
+	switch answer.Key {
 	case ActionResume:
 		err = m.Resume(call)
 	case ActionKeep:
@@ -182,6 +182,6 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		return
 	}
 	if err != nil {
-		log.Printf("paused units: %s %v: %v", key, names, err)
+		log.Printf("paused units: %s %v: %v", answer.Key, names, err)
 	}
 }

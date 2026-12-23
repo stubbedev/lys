@@ -8,9 +8,9 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/xdg"
 	timeclock "github.com/stubbedev/lys/shell/internal/clock"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/timers"
 )
@@ -38,7 +38,7 @@ const (
 // goroutine.
 func (desktopNotifier) Remind(summary, body string, snooze func()) {
 	go func() {
-		key, ok, err := desktopnotify.AskOnce(desktopnotify.Question{
+		answer, err := desktopnotify.AskOnce(desktopnotify.Question{
 			Notice: timerNotice(summary, body),
 			Actions: []desktopnotify.Action{
 				{Key: reminderDone, Label: i18n.T("timers-action-done")},
@@ -50,7 +50,7 @@ func (desktopNotifier) Remind(summary, body string, snooze func()) {
 			log.Printf("timers: reminder notification: %v", err)
 			return
 		}
-		if ok && key == reminderSnooze {
+		if answer.Pressed && answer.Key == reminderSnooze {
 			snooze()
 		}
 	}()

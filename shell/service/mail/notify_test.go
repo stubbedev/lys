@@ -6,18 +6,18 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
-	"github.com/stubbedev/lys/shell/internal/notifytest"
+	"github.com/stubbedev/lys/lib/desktopnotify"
+	"github.com/stubbedev/lys/lib/fdnotify"
+	"github.com/stubbedev/lys/lib/fdnotify/fdnotifytest"
 )
 
-func notifierPressing(t *testing.T, press ...notifytest.Signal) (DesktopNotifier, *notifytest.Daemon) {
+func notifierPressing(t *testing.T, press ...fdnotifytest.Signal) (DesktopNotifier, *fdnotifytest.Daemon) {
 	t.Helper()
-	bus, d := notifytest.StartDaemon(t, press...)
+	bus, d := fdnotifytest.StartDaemon(t, press...)
 	return DesktopNotifier{Sender: desktopnotify.NewSender(bus.Conn(t))}, d
 }
 
-func offeredActions(d *notifytest.Daemon) [][]string {
+func offeredActions(d *fdnotifytest.Daemon) [][]string {
 	var out [][]string
 	for _, n := range d.Notifications() {
 		out = append(out, n.Actions)
@@ -25,10 +25,10 @@ func offeredActions(d *notifytest.Daemon) [][]string {
 	return out
 }
 
-func offeredRefs(d *notifytest.Daemon) []string {
+func offeredRefs(d *fdnotifytest.Daemon) []string {
 	var out []string
 	for _, n := range d.Notifications() {
-		if ref, ok := n.Hints[notifymodel.RefHint].Value().(string); ok {
+		if ref, ok := n.Hints[fdnotify.RefHint].Value().(string); ok {
 			out = append(out, ref)
 		}
 	}
@@ -55,13 +55,13 @@ func TestOfferingPostsTheMailActionsAndTheMessageWithoutWaiting(t *testing.T) {
 
 func TestAWaitingNotifierHandsThePressToTheService(t *testing.T) {
 	cases := map[string]struct {
-		press []notifytest.Signal
+		press []fdnotifytest.Signal
 		want  []press
 	}{
-		"clicked":          {[]notifytest.Signal{notifytest.Emit("ActivationToken", notifytest.DaemonID, "tok-9"), notifytest.Emit("ActionInvoked", notifytest.DaemonID, "default")}, []press{{"default", "tok-9"}}},
-		"clicked unminted": {[]notifytest.Signal{notifytest.Emit("ActionInvoked", notifytest.DaemonID, "default")}, []press{{"default", ""}}},
-		"archived":         {[]notifytest.Signal{notifytest.Emit("ActionInvoked", notifytest.DaemonID, "archive")}, []press{{"archive", ""}}},
-		"closed":           {[]notifytest.Signal{notifytest.Emit("NotificationClosed", notifytest.DaemonID, uint32(2))}, nil},
+		"clicked":          {[]fdnotifytest.Signal{fdnotifytest.Emit("ActivationToken", fdnotifytest.DaemonID, "tok-9"), fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "default")}, []press{{"default", "tok-9"}}},
+		"clicked unminted": {[]fdnotifytest.Signal{fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "default")}, []press{{"default", ""}}},
+		"archived":         {[]fdnotifytest.Signal{fdnotifytest.Emit("ActionInvoked", fdnotifytest.DaemonID, "archive")}, []press{{"archive", ""}}},
+		"closed":           {[]fdnotifytest.Signal{fdnotifytest.Emit("NotificationClosed", fdnotifytest.DaemonID, uint32(2))}, nil},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

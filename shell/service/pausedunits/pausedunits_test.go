@@ -10,12 +10,12 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/power/powerbus"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/service/pausedunits"
 )
 
@@ -69,14 +69,14 @@ type notifier struct {
 	asks   chan asked
 }
 
-func (n *notifier) Ask(_ context.Context, q desktopnotify.Question) (string, bool, error) {
+func (n *notifier) Ask(_ context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
 	summary, body, actions := q.Summary, q.Body, q.Actions
 	keys := make([]string, len(actions))
 	for i, a := range actions {
 		keys[i] = a.Key
 	}
 	n.asks <- asked{summary, body, keys}
-	return n.answer, n.answer != "", nil
+	return desktopnotify.Answer{Pressed: n.answer != "", Key: n.answer}, nil
 }
 
 type rig struct {

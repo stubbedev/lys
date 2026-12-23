@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/internal/apptest"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -31,19 +31,19 @@ type promptNotice struct {
 	actions       []desktopnotify.Action
 }
 
-func (f *fakePromptNotifier) AskWhile(ctx context.Context, q desktopnotify.Question) (string, bool, error) {
+func (f *fakePromptNotifier) AskWhile(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error) {
 	summary, body, actions := q.Summary, q.Body, q.Actions
 	f.mu.Lock()
 	f.asked = append(f.asked, promptNotice{summary: summary, body: body, actions: actions})
 	f.mu.Unlock()
 	select {
 	case key := <-f.press:
-		return key, true, nil
+		return desktopnotify.Answer{Pressed: true, Key: key}, nil
 	case <-ctx.Done():
 		f.mu.Lock()
 		f.withdrawn++
 		f.mu.Unlock()
-		return "", false, nil
+		return desktopnotify.Answer{}, nil
 	}
 }
 

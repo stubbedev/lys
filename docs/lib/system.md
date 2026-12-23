@@ -408,9 +408,29 @@ specification has a daemon send (`ActionInvoked`, `ActivationToken`,
 | `Message.Args` | The `Notify` argument tuple, for a caller that sends through a bus of its own |
 | `ExpireTimeout` | A timeout as `expire_timeout`: zero is the daemon's default (-1), negative never expires (0), and a positive one never rounds down to 0 |
 
+`Urgency` is the specification's urgency hint, whose zero value is normal, and
+`UrgencyHint`, `ImagePathHint` and `RefHint` name the hints lys's senders give.
+
 Every error says what was attempted and wraps the bus's. lys-wm's toasts,
-lys-shell's `desktopnotify`, portal and notification server, lys-ui's classic
+`desktopnotify`, lys-shell's portal and notification server, lys-ui's classic
 transport and lys-settings' test notification all take the contract from here.
+
+## desktopnotify
+
+`desktopnotify` posts notifications and waits for their buttons, for lys-shell,
+lys-mcp and `lysctl`. A `Notice` is what a notification says; a `Question` adds
+buttons and a timeout.
+
+| Function | Role |
+| --- | --- |
+| `Sender.Send`, `Sender.Offer` | Post a notice, or a question whose press the daemon answers from its `Ref`, and return its id |
+| `Sender.Ask` | Posts a question and waits for its `Answer`: the id, whether a button was pressed, which, and the activation token of the press |
+| `Sender.AskWhile` | `Ask` that withdraws the notification when its context ends first |
+| `AskOnce`, `Notify` | `Ask` and `Send` on a session bus connection of their own |
+
+An answer is taken from the daemon alone, for the id it gave this notification,
+and only from what it said after giving it, since a daemon may hand out an id
+again. A daemon that leaves ends the wait with `dbusx.ErrNotRunning`.
 
 ## wmipc
 

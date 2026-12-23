@@ -83,7 +83,7 @@ type Notification struct {
 	// default, zero never expires, positive is milliseconds.
 	ExpireMS int32
 	Added    time.Time
-	Urgency  notifymodel.Urgency
+	Urgency  fdnotify.Urgency
 	// ImagePath is the image-path hint, or the cached PNG of inline
 	// image data.
 	ImagePath    string

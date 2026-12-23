@@ -16,12 +16,12 @@ var portalPriority = map[Priority]string{
 	Critical: "urgent",
 }
 
-// classicUrgency maps Priority to the classic spec's urgency byte.
-var classicUrgency = map[Priority]byte{
-	Low:      0,
-	Normal:   1,
-	High:     2,
-	Critical: 2,
+// classicUrgency maps Priority to the classic spec's urgency.
+var classicUrgency = map[Priority]fdnotify.Urgency{
+	Low:      fdnotify.UrgencyLow,
+	Normal:   fdnotify.UrgencyNormal,
+	High:     fdnotify.UrgencyCritical,
+	Critical: fdnotify.UrgencyCritical,
 }
 
 // portalDict builds the AddNotification vardict.
@@ -73,7 +73,7 @@ func classicMessage(nf Notification) fdnotify.Message {
 		Summary: nf.Title,
 		Body:    nf.Body,
 		Actions: actions,
-		Hints:   map[string]dbus.Variant{"urgency": dbus.MakeVariant(classicUrgency[nf.Priority])},
+		Hints:   map[string]dbus.Variant{fdnotify.UrgencyHint: dbus.MakeVariant(classicUrgency[nf.Priority].Byte())},
 		Timeout: nf.Timeout,
 	}
 }

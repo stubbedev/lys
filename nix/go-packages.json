@@ -4172,6 +4172,7 @@
       "desktop/service/notifications/notifymodel",
       "desktop/shell/widgets",
       "desktop/styling",
+      "lib/fdnotify",
       "lib/fileuri",
       "lib/render",
       "ui/app",
@@ -5770,6 +5771,29 @@
       "testing"
     ]
   },
+  "lib/desktopnotify": {
+    "imports": [
+      "lib/dbusx",
+      "lib/fdnotify",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "log",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/fdnotify/fdnotifytest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "slices",
+      "testing"
+    ]
+  },
   "lib/dirent": {
     "external": [
       "encoding/binary",
@@ -6010,6 +6034,19 @@
       "path/filepath",
       "slices",
       "strings",
+      "testing"
+    ]
+  },
+  "lib/fdnotify/fdnotifytest": {
+    "imports": [
+      "lib/dbustest",
+      "lib/fdnotify",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "slices",
+      "strings",
+      "sync",
       "testing"
     ]
   },
@@ -12546,7 +12583,7 @@
       "desktop/spawn",
       "desktop/terminal",
       "lib/dbusx",
-      "lib/fdnotify",
+      "lib/desktopnotify",
       "lib/intconv",
       "lib/logind",
       "lib/portaldialogs",
@@ -12601,6 +12638,8 @@
     "testImports": [
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
+      "lib/fdnotify",
+      "lib/fdnotify/fdnotifytest",
       "lib/waittest",
       "power/powerbus"
     ],
@@ -14646,7 +14685,6 @@
       "desktop/service/network",
       "desktop/service/network/eaptext",
       "desktop/service/network/vpntext",
-      "desktop/service/notifications/notifymodel",
       "desktop/service/outputs",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
@@ -15397,31 +15435,6 @@
       "testing"
     ]
   },
-  "shell/internal/desktopnotify": {
-    "imports": [
-      "desktop/service/notifications/notifymodel",
-      "lib/dbusx",
-      "lib/fdnotify",
-      "lib/third_party/godbus"
-    ],
-    "external": [
-      "context",
-      "fmt",
-      "log",
-      "time"
-    ],
-    "testImports": [
-      "lib/dbustest",
-      "lib/testhome",
-      "shell/internal/notifytest",
-      "shell/service/notifications"
-    ],
-    "testExternal": [
-      "slices",
-      "sync",
-      "testing"
-    ]
-  },
   "shell/internal/gpuhost": {
     "imports": [
       "lib/gpu",
@@ -15632,18 +15645,12 @@
   },
   "shell/internal/notifytest": {
     "imports": [
-      "lib/dbustest",
-      "lib/fdnotify",
-      "lib/third_party/godbus",
       "shell/internal/clock/clocktest",
       "shell/service/notifications",
       "shell/service/notificationsipc"
     ],
     "external": [
       "path/filepath",
-      "slices",
-      "strings",
-      "sync",
       "testing",
       "time"
     ]
@@ -16085,8 +16092,8 @@
     "imports": [
       "desktop/i18n",
       "desktop/service/notifications/notifymodel",
+      "lib/desktopnotify",
       "lib/third_party/godbus",
-      "shell/internal/desktopnotify",
       "shell/service/udisks"
     ],
     "external": [
@@ -16172,7 +16179,8 @@
       "desktop/i18n",
       "desktop/service/powerprofiles",
       "desktop/service/powersupply",
-      "shell/internal/desktopnotify"
+      "lib/desktopnotify",
+      "lib/fdnotify"
     ],
     "external": [
       "context",
@@ -17287,12 +17295,12 @@
       "desktop/jinja",
       "desktop/service/notifications/notifymodel",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/intconv",
       "lib/logutil",
       "lib/third_party/godbus",
       "mail/mailapi",
-      "mail/shelf",
-      "shell/internal/desktopnotify"
+      "mail/shelf"
     ],
     "external": [
       "cmp",
@@ -17311,10 +17319,11 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "lib/dbustest",
+      "lib/fdnotify",
+      "lib/fdnotify/fdnotifytest",
       "lib/logtest",
       "lib/testhome",
-      "lib/waittest",
-      "shell/internal/notifytest"
+      "lib/waittest"
     ],
     "testExternal": [
       "io",
@@ -17568,9 +17577,9 @@
       "desktop/feed",
       "desktop/i18n",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/third_party/godbus",
       "power/pause",
-      "shell/internal/desktopnotify",
       "shell/service/powerprop"
     ],
     "external": [
@@ -17662,6 +17671,7 @@
       "lib/audiomix",
       "lib/capture",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/dmabufprobe",
       "lib/fourcc",
       "lib/gpu",
@@ -17671,7 +17681,6 @@
       "lib/portaldialogs",
       "lib/v4l2",
       "lib/xdg",
-      "shell/internal/desktopnotify",
       "shell/service/recorderipc",
       "shell/shell/sharepicker"
     ],
@@ -17846,9 +17855,9 @@
   "shell/service/sleepreport": {
     "imports": [
       "desktop/i18n",
+      "lib/desktopnotify",
       "lib/third_party/godbus",
       "power/sleep",
-      "shell/internal/desktopnotify",
       "shell/service/powerprop"
     ],
     "external": [
@@ -17908,8 +17917,8 @@
   "shell/service/sounds": {
     "imports": [
       "desktop/glob",
-      "desktop/service/notifications/notifymodel",
       "desktop/service/sounds/soundpolicy",
+      "lib/fdnotify",
       "lib/intconv",
       "lib/media/vorbis",
       "lib/pulse/native",
@@ -18430,6 +18439,7 @@
       "desktop/vfs/mtpfs",
       "lib/archive",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/fileuri",
       "lib/glibclocale",
       "lib/i18n",
@@ -18467,7 +18477,6 @@
       "shell/internal/audiolevel",
       "shell/internal/clock",
       "shell/internal/clockwatch",
-      "shell/internal/desktopnotify",
       "shell/internal/ipp",
       "shell/internal/launcheripc",
       "shell/internal/portal",
@@ -19544,6 +19553,7 @@
       "lib/atomicfile",
       "lib/capture",
       "lib/dbusx",
+      "lib/desktopnotify",
       "lib/portaldialogs",
       "lib/render",
       "lib/shellbus",
@@ -19551,7 +19561,6 @@
       "lib/wmipc",
       "lib/wmipc/wmclient",
       "lib/xdg",
-      "shell/internal/desktopnotify",
       "shell/service/mango",
       "shell/service/sharepreview",
       "shell/shell/colorpicker",

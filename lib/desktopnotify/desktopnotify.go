@@ -9,7 +9,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/service/notifications/notifymodel"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -24,13 +23,15 @@ func NewSender(conn *dbus.Conn) *Sender { return &Sender{conn: conn} }
 
 // Notice is what one notification says: the application it comes
 // from, its summary and body, its icon, a themed icon name or an
-// absolute path, and Ref, what it is about as lys-shell's notification
-// daemon answers its actions from ("" for nothing).
+// absolute path, its urgency, and Ref, what it is about as lys-shell's
+// notification daemon answers its actions from ("" for nothing). A
+// critical one stays up until dismissed and passes do-not-disturb.
 type Notice struct {
 	AppName string
 	Summary string
 	Body    string
 	Icon    string
+	Urgency fdnotify.Urgency
 	Ref     string
 }
 
@@ -40,10 +41,13 @@ type Notice struct {
 func (n Notice) message() fdnotify.Message {
 	hints := map[string]dbus.Variant{}
 	if n.Icon != "" {
-		hints["image-path"] = dbus.MakeVariant(n.Icon)
+		hints[fdnotify.ImagePathHint] = dbus.MakeVariant(n.Icon)
 	}
 	if n.Ref != "" {
-		hints[notifymodel.RefHint] = dbus.MakeVariant(n.Ref)
+		hints[fdnotify.RefHint] = dbus.MakeVariant(n.Ref)
+	}
+	if n.Urgency != fdnotify.UrgencyNormal {
+		hints[fdnotify.UrgencyHint] = dbus.MakeVariant(n.Urgency.Byte())
 	}
 	return fdnotify.Message{AppName: n.AppName, AppIcon: n.Icon, Summary: n.Summary, Body: n.Body, Hints: hints}
 }
@@ -51,17 +55,6 @@ func (n Notice) message() fdnotify.Message {
 // Send posts n with the daemon's default timeout and returns its id.
 func (s *Sender) Send(ctx context.Context, n Notice) (uint32, error) {
 	return s.send(ctx, n.message())
-}
-
-// urgencyCritical is the freedesktop urgency hint's critical level, which
-// the daemon shows until dismissed and lets through do-not-disturb.
-const urgencyCritical byte = 2
-
-// SendCritical is Send at critical urgency.
-func (s *Sender) SendCritical(ctx context.Context, n Notice) (uint32, error) {
-	m := n.message()
-	m.Hints["urgency"] = dbus.MakeVariant(urgencyCritical)
-	return s.send(ctx, m)
 }
 
 func (s *Sender) send(ctx context.Context, m fdnotify.Message) (uint32, error) {

@@ -10,7 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
-	"github.com/stubbedev/lys/shell/internal/desktopnotify"
+	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -22,7 +22,7 @@ const netPromptAnswer = "answer"
 // netPromptNotifier posts the notification a request raises when no
 // bar can show it (desktopnotify.Sender).
 type netPromptNotifier interface {
-	AskWhile(ctx context.Context, q desktopnotify.Question) (string, bool, error)
+	AskWhile(ctx context.Context, q desktopnotify.Question) (desktopnotify.Answer, error)
 }
 
 // netPrompts brings NetworkManager's secret requests to the user, who
@@ -189,7 +189,7 @@ func (p *netPrompts) notice(req secrets.Request) {
 	actions := []desktopnotify.Action{{Key: netPromptAnswer, Label: i18n.T("dropdown-network-notify-answer")}}
 	go func() {
 		defer withdraw()
-		pressed, ok, err := p.notifier.AskWhile(asking, desktopnotify.Question{
+		answer, err := p.notifier.AskWhile(asking, desktopnotify.Question{
 			AppName: i18n.T("notification-source-network"), Summary: i18n.T("dropdown-network-secret-title"),
 			Body: i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: "ld-lock-symbolic",
 			Actions: actions,
@@ -198,7 +198,7 @@ func (p *netPrompts) notice(req secrets.Request) {
 			log.Printf("bar: network prompt: notification for %q: %v", req.Name, err)
 			return
 		}
-		if ok && pressed == netPromptAnswer {
+		if answer.Pressed && answer.Key == netPromptAnswer {
 			p.invoke(func() { p.answer(key) })
 		}
 	}()

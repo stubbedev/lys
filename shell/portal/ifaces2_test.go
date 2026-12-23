@@ -252,7 +252,7 @@ func TestNotificationOptionsBecomeHints(t *testing.T) {
 	if got.body != "<b>bold</b>" || got.expire != 0 {
 		t.Errorf("body %q expire %d, want the markup body and no expiry", got.body, got.expire)
 	}
-	for priority, want := range map[string]byte{"low": 0, "normal": 1, "high": 1, "urgent": 2} {
+	for priority, want := range map[string]fdnotify.Urgency{"low": fdnotify.UrgencyLow, "normal": fdnotify.UrgencyNormal, "high": fdnotify.UrgencyNormal, "urgent": fdnotify.UrgencyCritical} {
 		if got := priorityUrgency(priority); got != want {
 			t.Errorf("priority %s = %d, want %d", priority, got, want)
 		}
