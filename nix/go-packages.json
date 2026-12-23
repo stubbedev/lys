@@ -286,6 +286,18 @@
       "testing"
     ]
   },
+  "ctl/cli/actiontest": {
+    "imports": [
+      "ctl/cli/clitest",
+      "ctl/op"
+    ],
+    "external": [
+      "context",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "ctl/cli/clitest": {
     "imports": [
       "ctl/cli",
@@ -334,27 +346,34 @@
     "imports": [
       "ctl/op",
       "lib/dbusx",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/wmipc",
+      "lib/wmipc/wmclient"
     ],
     "external": [
       "context",
       "errors",
+      "os",
       "strings",
       "sync",
       "time"
     ],
     "testImports": [
+      "desktop/service/lyswm/lyswmtest",
       "lib/dbustest",
+      "lib/sockdir",
       "lib/testbuild",
       "lib/testhome"
     ],
     "testExternal": [
       "fmt",
+      "path/filepath",
       "testing"
     ]
   },
   "ctl/op": {
     "external": [
+      "cmp",
       "context",
       "encoding",
       "encoding/json/jsontext",
@@ -683,6 +702,19 @@
     "testExternal": [
       "path/filepath",
       "testing"
+    ]
+  },
+  "ctl/ops/internal/action": {
+    "imports": [
+      "ctl/op",
+      "ctl/ops/internal/named",
+      "lib/wmipc"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "strconv",
+      "strings"
     ]
   },
   "ctl/ops/internal/distinct": {
@@ -12555,6 +12587,7 @@
     "testExternal": [
       "io",
       "sync",
+      "sync/atomic",
       "testing"
     ]
   },
@@ -21039,7 +21072,6 @@
     "imports": [
       "lib/wmipc",
       "lib/wmipc/wmclient",
-      "wm/internal/backend",
       "wm/internal/wm"
     ],
     "external": [
@@ -21220,6 +21252,7 @@
       "lib/edid",
       "lib/fourcc",
       "lib/intconv",
+      "lib/wmipc",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
