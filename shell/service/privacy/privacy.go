@@ -182,10 +182,13 @@ type Cameras struct {
 	uid              int
 	watch            *inotify.Watch
 	dir              inotify.Descriptor
-	changes          feed.Tick
-	done             chan struct{}
-	closeOnce        sync.Once
-	wg               sync.WaitGroup
+	// denied: this user may not open one of the nodes, so the directory is
+	// also watched for permissions. Only the scanning goroutine uses it.
+	denied    bool
+	changes   feed.Tick
+	done      chan struct{}
+	closeOnce sync.Once
+	wg        sync.WaitGroup
 
 	mu    sync.Mutex
 	users []CameraUser
@@ -211,7 +214,7 @@ func openCameras(devDir, procRoot string, uid int, describe func(appID string) (
 	if err != nil {
 		return nil, fmt.Errorf("privacy: watching the cameras: %w", err)
 	}
-	dir, err := watch.Add(devDir, unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_ATTRIB)
+	dir, err := watch.Add(devDir, nodesComeAndGo)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("privacy: watching the cameras: %w", err), watch.Close())
 	}
@@ -332,20 +335,48 @@ func followSights(done <-chan struct{}, sights <-chan sight, h holders) {
 	}
 }
 
-const cameraClosed = unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
+const (
+	cameraClosed   = unix.IN_CLOSE_WRITE | unix.IN_CLOSE_NOWRITE
+	nodesComeAndGo = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO
+)
 
-// scan watches every video node there is now and lists who holds one. A
-// node this user may not open is not watched: its permissions changing
-// scans again.
+// watchNodes watches devices. A node this user may not open cannot be: the
+// directory then tells when its permissions change, and only then, since
+// udevd sets those of every device it handles an event of.
+func (c *Cameras) watchNodes(devices []string) error {
+	for {
+		denied := false
+		for _, d := range devices {
+			_, err := c.watch.Add(d, unix.IN_OPEN|cameraClosed)
+			switch {
+			case errors.Is(err, fs.ErrPermission):
+				denied = true
+			case err != nil && !errors.Is(err, fs.ErrNotExist):
+				return fmt.Errorf("privacy: watching the cameras: %w", err)
+			}
+		}
+		if denied == c.denied {
+			return nil
+		}
+		mask := uint32(nodesComeAndGo)
+		if denied {
+			mask |= unix.IN_ATTRIB
+		}
+		if _, err := c.watch.Set(c.devDir, mask); err != nil {
+			return fmt.Errorf("privacy: watching the cameras: %w", err)
+		}
+		c.denied = denied
+	}
+}
+
+// scan watches every video node there is now and lists who holds one.
 func (c *Cameras) scan() (found bool, err error) {
 	devices, err := videoDevices(c.devDir)
 	if err != nil {
 		return false, err
 	}
-	for _, d := range devices {
-		if _, err := c.watch.Add(d, unix.IN_OPEN|cameraClosed); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
-			return false, fmt.Errorf("privacy: watching the cameras: %w", err)
-		}
+	if err := c.watchNodes(devices); err != nil {
+		return false, err
 	}
 	users, err := ScanCameras(c.procRoot, c.uid, devices, c.describe)
 	if err != nil {

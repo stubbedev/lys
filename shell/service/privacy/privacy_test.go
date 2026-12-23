@@ -222,6 +222,73 @@ func TestACameraThisUserIsGrantedLaterIsFollowed(t *testing.T) {
 	c.wantFree(t)
 }
 
+// told is the names in the first events there are of the device directory.
+func told(t *testing.T, c *Cameras) []string {
+	t.Helper()
+	events, err := c.watch.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for e := range events {
+		if e.Watch == c.dir {
+			names = append(names, string(e.Name))
+		}
+	}
+	return names
+}
+
+func TestTheKernelTellsOfPermissionsOnlyWhileACameraIsDenied(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root is denied no camera")
+	}
+	dev := t.TempDir()
+	null, camera := filepath.Join(dev, "null"), filepath.Join(dev, "video0")
+	touch(t, null)
+	touch(t, camera)
+	c, err := openCameras(dev, t.TempDir(), os.Getuid(), unnamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	change := func(path string, mode os.FileMode) {
+		t.Helper()
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantTold := func(what string, want ...string) {
+		t.Helper()
+		if got := told(t, c); !slices.Equal(got, want) {
+			t.Errorf("%s: told of %q, want %q", what, got, want)
+		}
+	}
+	rescan := func() {
+		t.Helper()
+		if _, err := c.scan(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	later := filepath.Join(dev, "video1")
+	change(null, 0o640)
+	if err := os.WriteFile(later, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	wantTold("every camera is watched", "video1")
+
+	rescan()
+	change(later, 0o600)
+	wantTold("a camera was denied", "video1")
+
+	rescan()
+	change(null, 0o600)
+	if err := os.Remove(camera); err != nil {
+		t.Fatal(err)
+	}
+	wantTold("every camera is watched again", "video0")
+}
+
 func TestAnUnpluggedCameraIsHeldByNobody(t *testing.T) {
 	c, node := watchCounted(t, "/proc")
 	f := openNode(t, node)

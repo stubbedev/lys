@@ -109,6 +109,27 @@ func TestAPathAddedTwiceIsFollowedForBothMasks(t *testing.T) {
 	}
 }
 
+func TestAPathSetAgainIsFollowedForTheNewMaskAlone(t *testing.T) {
+	w := open(t)
+	dir := t.TempDir()
+	first := add(t, w, dir, unix.IN_CREATE)
+	again, err := w.Set(dir, unix.IN_DELETE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != again {
+		t.Errorf("one directory has the descriptors %d and %d", first, again)
+	}
+	path := filepath.Join(dir, "a")
+	write(t, path)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, w); len(got) != 1 || got[0].mask != unix.IN_DELETE {
+		t.Errorf("events %+v, want the delete alone", got)
+	}
+}
+
 func TestAPathThatIsNotThereIsNotWatched(t *testing.T) {
 	if _, err := open(t).Add(filepath.Join(t.TempDir(), "none"), unix.IN_CREATE); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("watching a missing path = %v, want %v", err, fs.ErrNotExist)

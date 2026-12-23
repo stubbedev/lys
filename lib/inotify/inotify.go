@@ -75,13 +75,19 @@ func New() (*Watch, error) {
 // Add follows the events of mask at path, beside those already followed
 // there: a path of an inode already watched has its descriptor.
 func (w *Watch) Add(path string, mask uint32) (Descriptor, error) {
+	return w.Set(path, mask|unix.IN_MASK_ADD)
+}
+
+// Set follows the events of mask at path, and no longer any other followed
+// there.
+func (w *Watch) Set(path string, mask uint32) (Descriptor, error) {
 	conn, err := w.file.SyscallConn()
 	if err != nil {
 		return NoDescriptor, fmt.Errorf("inotify: watch %s: %w", path, err)
 	}
 	var wd int
 	var added error
-	if err := conn.Control(func(fd uintptr) { wd, added = unix.InotifyAddWatch(int(fd), path, mask|unix.IN_MASK_ADD) }); err != nil {
+	if err := conn.Control(func(fd uintptr) { wd, added = unix.InotifyAddWatch(int(fd), path, mask) }); err != nil {
 		return NoDescriptor, fmt.Errorf("inotify: watch %s: %w", path, err)
 	}
 	if added != nil {
