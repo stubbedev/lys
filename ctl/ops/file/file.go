@@ -19,6 +19,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onDisk(c), onUDisks(c)) }
 
 func noun(on op.Service[files], drives op.Service[drives]) op.Noun {
+	on = op.Within(on, func(f files, limits op.Limits) files { return limited{files: f, limits: limits} })
 	return op.Noun{
 		Name:    "file",
 		Area:    op.Apps,

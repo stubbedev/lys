@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/shell/service/dialogqueueipc"
 )
 
@@ -287,25 +288,49 @@ func resolvePhysical(path, home string) string {
 }
 
 func within(path, denied string) bool {
-	if path == denied {
-		return true
-	}
-	return strings.HasPrefix(path, denied+string(filepath.Separator))
+	const separator = string(filepath.Separator)
+	return path == denied || strings.HasPrefix(path, strings.TrimSuffix(denied, separator)+separator)
 }
 
-func (p Policy) pathDenied(path string) bool {
-	physical := resolvePhysical(path, p.Home)
-	for _, rule := range p.Settings.Files.Paths.Deny {
-		denied := resolvePhysical(rule, p.Home)
-		if within(physical, denied) {
-			return true
+// deniedPaths is where the files are that the rules keep off.
+func (p Policy) deniedPaths() []string {
+	denied := make([]string, len(p.Settings.Files.Paths.Deny))
+	for i, rule := range p.Settings.Files.Paths.Deny {
+		denied[i] = resolvePhysical(rule, p.Home)
+	}
+	return denied
+}
+
+func (p Policy) PathAllowed(path string) bool { return p.Limits()(op.Path, path) }
+
+// Limits is the rules as the operations keep to them.
+func (p Policy) Limits() op.Limits {
+	denied := p.deniedPaths()
+	return func(scope op.Scope, name string) bool {
+		switch scope {
+		case op.Account:
+			return p.AccountAllowed(name)
+		case op.Folder:
+			return p.FolderAllowed(name)
+		case op.App:
+			return p.AppAllowed(name)
+		case op.Path, op.Tree:
+			if name == "" {
+				return true
+			}
+			at := resolvePhysical(name, p.Home)
+			return !slices.ContainsFunc(denied, func(rule string) bool {
+				return within(at, rule) || scope == op.Tree && within(rule, at)
+			})
 		}
+		return false
 	}
-	return false
 }
 
-func (p Policy) PathAllowed(path string) bool {
-	return path == "" || !p.pathDenied(path)
+// keepsOff reports whether a rule keeps anything off the operations.
+func (p Policy) keepsOff() bool {
+	s := p.Settings
+	return len(s.Mail.Accounts.Deny)+len(s.Mail.Folders.Deny)+len(s.Files.Paths.Deny)+len(s.Apps.Deny) > 0
 }
 
 func (p Policy) ResolvePath(path string) string {

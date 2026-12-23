@@ -66,7 +66,7 @@ func (g *FilesGroup) Name() string              { return "files" }
 func (g *FilesGroup) Resources() []mcp.Resource { return nil }
 
 func (g *FilesGroup) Tools() []mcp.Tool {
-	pathScope := map[string]string{"path": "path", "paths": "path", "dest": "path", "dir": "path"}
+	pathScope := map[string]op.Scope{"path": "path", "paths": "path", "dest": "path", "dir": "path"}
 	return []mcp.Tool{
 		{
 			Name: "files.search", Description: "Search the file index.",
@@ -338,7 +338,7 @@ func (g *FilesGroup) Tools() []mcp.Tool {
 			Name: "files.open", Description: "Open a path or URI with its default app or a named app.",
 			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"target": mcp.Str("File path or URI"), "app": mcp.Str("Desktop app id")}, "target"),
-			ScopeArgs:   map[string]string{"target": "path", "app": "app"},
+			ScopeArgs:   map[string]op.Scope{"target": "path", "app": "app"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Target string `json:"target"`

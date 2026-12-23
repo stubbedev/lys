@@ -447,7 +447,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.folders", Description: "List folders of a mail account with unread counts.",
 			Effect:      op.Read,
 			InputSchema: mcp.Schema(map[string]any{"account": mcp.Str("Account id")}, "account"),
-			ScopeArgs:   map[string]string{"account": "account"},
+			ScopeArgs:   map[string]op.Scope{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Account string `json:"account"`
@@ -469,7 +469,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name"),
 				"cursor": cursorArg, "limit": mcp.Int("Page size"),
 			}, "account", "folder"),
-			ScopeArgs: map[string]string{"account": "account", "folder": "folder"},
+			ScopeArgs: map[string]op.Scope{"account": "account", "folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Account string `json:"account"`
@@ -524,7 +524,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			InputSchema: mcp.Schema(map[string]any{
 				"account": mcp.Str("Account id"), "folder": mcp.Str("Folder name, INBOX by default"), "limit": mcp.Int("Count"),
 			}, "account"),
-			ScopeArgs: map[string]string{"account": "account", "folder": "folder"},
+			ScopeArgs: map[string]op.Scope{"account": "account", "folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Account string `json:"account"`
@@ -742,7 +742,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.move", Description: "Move messages to a folder.",
 			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"ids": mcp.Ints("Message ids"), "folder": mcp.Str("Destination folder")}, "ids", "folder"),
-			ScopeArgs:   map[string]string{"folder": "folder"},
+			ScopeArgs:   map[string]op.Scope{"folder": "folder"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					IDs    []int64 `json:"ids"`
@@ -796,7 +796,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.sync", Description: "Sync an account, or all accounts when none is named.",
 			Effect:      op.Write,
 			InputSchema: mcp.Schema(map[string]any{"account": mcp.Str("Account id")}),
-			ScopeArgs:   map[string]string{"account": "account"},
+			ScopeArgs:   map[string]op.Scope{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a struct {
 					Account string `json:"account"`
@@ -851,7 +851,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.send", Description: "Send a mail draft, with attachments.",
 			Effect:      op.Destructive,
 			InputSchema: draftSchema(true),
-			ScopeArgs:   map[string]string{"account": "account"},
+			ScopeArgs:   map[string]op.Scope{"account": "account"},
 			Summary: func(raw json.RawMessage) string {
 				a, _ := decode[mailDraftArgs](raw)
 				return summarizeDraft(a)
@@ -868,7 +868,7 @@ func (g *MailGroup) Tools() []mcp.Tool {
 			Name: "mail.save_draft", Description: "Save a draft, replacing one when replaces is set.",
 			Effect:      op.Write,
 			InputSchema: draftSchema(true),
-			ScopeArgs:   map[string]string{"account": "account"},
+			ScopeArgs:   map[string]op.Scope{"account": "account"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				a, err := decode[mailDraftArgs](raw)
 				if err != nil {

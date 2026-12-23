@@ -151,7 +151,7 @@ func TestAScopeIsCheckedAsTheToolReadsItsArguments(t *testing.T) {
 	settings.Apps.Deny = []string{"Slack"}
 	var launched []string
 	reg := NewRegistry([]Group{testGroupWith("apps", Tool{
-		Name: "apps.launch", Effect: op.Write, ScopeArgs: map[string]string{"app": "app"},
+		Name: "apps.launch", Effect: op.Write, ScopeArgs: map[string]op.Scope{"app": "app"},
 		Call: func(_ context.Context, raw json.RawMessage) (Result, error) {
 			var a struct {
 				App string `json:"app"`

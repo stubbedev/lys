@@ -16,6 +16,8 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onMail1(c), onMailClient1(c)) }
 
 func noun(on op.Service[mailbox], shown op.Service[window]) op.Noun {
+	on = op.Within(on, func(m mailbox, limits op.Limits) mailbox { return limited{mail: m, limits: limits} })
+	shown = op.Within(shown, func(w window, _ op.Limits) window { return limitedWindow{window: w, on: on} })
 	return op.Noun{
 		Name:    "mail",
 		Area:    op.Apps,

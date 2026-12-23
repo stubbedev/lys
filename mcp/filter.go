@@ -246,14 +246,6 @@ func (r *Registry) admit(ctx context.Context, tool string, args json.RawMessage)
 	return t, c, OutcomeOK, nil
 }
 
-// The scopes of the policy: what an argument names that a rule can keep off.
-const (
-	scopeAccount = "account"
-	scopeFolder  = "folder"
-	scopePath    = "path"
-	scopeApp     = "app"
-)
-
 func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
 	if len(t.ScopeArgs) == 0 || len(args) == 0 {
 		return nil
@@ -262,29 +254,15 @@ func checkScopes(policy Policy, t Tool, args json.RawMessage) error {
 	if err := json.Unmarshal(args, &m); err != nil {
 		return nil
 	}
+	limits := policy.Limits()
 	for name, v := range m {
-		kind := t.scopeOf(name)
+		scope := t.scopeOf(name)
+		if scope == "" {
+			continue
+		}
 		for _, item := range stringValues(v) {
-			if item == "" {
-				continue
-			}
-			switch kind {
-			case scopeAccount:
-				if !policy.AccountAllowed(item) {
-					return Unknown(scopeAccount, item)
-				}
-			case scopeFolder:
-				if !policy.FolderAllowed(item) {
-					return Unknown(scopeFolder, item)
-				}
-			case scopePath:
-				if !policy.PathAllowed(item) {
-					return Unknown(scopePath, item)
-				}
-			case scopeApp:
-				if !policy.AppAllowed(item) {
-					return Unknown(scopeApp, item)
-				}
+			if err := limits.Require(scope, item); err != nil {
+				return err
 			}
 		}
 	}

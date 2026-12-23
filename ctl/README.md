@@ -91,6 +91,10 @@ What the declaration decides:
   what somebody wrote for few to read: a mail, a notification, a clipboard entry,
   an appointment. The log of `lys-mcp` and the saved chats of the launcher repeat
   the arguments and the result of such an operation, and mask those of any other.
+- **Limits.** `lys-mcp` keeps a client off some mail accounts and folders, apps and
+  files. A noun that tells of any or does something to them wraps its service with
+  `op.Within`, whose narrowed client leaves out what is past the limits and
+  refuses it by name; `ops/mail/limits.go` is one. A run of `lysctl` has no limits.
 - **WaitsForUser** is for an operation that ends when a person has done
   something. Any other is given up after 25 seconds, or its **Timeout**.
 - **Parameters** are strings, booleans, numbers, `time.Duration`, `op.File`,

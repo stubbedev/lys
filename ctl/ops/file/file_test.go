@@ -1,6 +1,7 @@
 package file
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/cli/clitest"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/testhome"
 )
@@ -42,12 +44,21 @@ func (f *fakeFiles) Search(_ context.Context, q Query) ([]Found, error) {
 		f.do("search", q.Words, "in", q.In, q.Limit, q.Hidden)
 }
 
-func (f *fakeFiles) Open(_ context.Context, targets []launch.Target, name string) ([]Opened, error) {
-	opened := make([]Opened, len(targets))
+func (f *fakeFiles) Openings(_ context.Context, targets []launch.Target, name string) ([]Opening, error) {
+	openings := make([]Opening, len(targets))
 	for i, target := range targets {
-		opened[i] = Opened{Target: string(target), App: "gimp"}
+		openings[i] = Opening{Target: target, App: desktopentry.App{ID: desktopentry.FileID(cmp.Or(name, "viewer"))}}
 	}
-	return opened, f.do("open", targets, "with", name)
+	return openings, nil
+}
+
+func (f *fakeFiles) Open(_ context.Context, openings []Opening) error {
+	for _, o := range openings {
+		if err := f.do("open", o.Target, "with", o.App.AppID()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeFiles) Reveal(_ context.Context, locations []string) error {
@@ -182,8 +193,8 @@ func TestCommands(t *testing.T) {
 		{args: []string{"search", "tax", "--in", "old", "--limit", "2", "--hidden", "--json"}, want: clitest.Outcome{Out: `[{"path":"/home/ann/tax 2025.ods","folder":false,"recent":true},{"path":"/home/ann/old/Tax 2025","folder":true,"recent":false}]` + "\n"}, did: []string{"search tax in " + inHere("old") + " 2 true"}},
 		{args: []string{"search", "tax", "--limit", "0"}, want: clitest.Outcome{Status: 2, Err: "lysctl file search: the limit 0 is not from 1 to 1000" + misused("search")}},
 
-		{args: []string{"open", "a.txt", "https://example.org"}, want: clitest.Outcome{Out: "file://" + inHere("a.txt") + "\tgimp\nhttps://example.org\tgimp\n"}, did: []string{"open [file://" + inHere("a.txt") + " https://example.org] with "}},
-		{args: []string{"open", "https://example.org", "--app", "gimp", "--json"}, want: clitest.Outcome{Out: `[{"target":"https://example.org","app":"gimp"}]` + "\n"}, did: []string{"open [https://example.org] with gimp"}},
+		{args: []string{"open", "a.txt", "https://example.org"}, want: clitest.Outcome{Out: "file://" + inHere("a.txt") + "\tviewer\nhttps://example.org\tviewer\n"}, did: []string{"open file://" + inHere("a.txt") + " with viewer", "open https://example.org with viewer"}},
+		{args: []string{"open", "https://example.org", "--app", "gimp", "--json"}, want: clitest.Outcome{Out: `[{"target":"https://example.org","app":"gimp"}]` + "\n"}, did: []string{"open https://example.org with gimp"}},
 		{args: []string{"reveal", "a.txt"}, want: clitest.Outcome{Out: inHere("a.txt") + "\n"}, did: []string{"reveal [" + inHere("a.txt") + "]"}},
 
 		{args: []string{"list", "sftp://ann@host/srv"}, want: clitest.Outcome{Out: "photos/\t\t2026-03-04 12:00\nreport.pdf\t3.0 MiB\t2026-03-04 12:00\n"}, did: []string{"list sftp://ann@host/srv password "}},

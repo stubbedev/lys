@@ -31,9 +31,10 @@ import (
 // given.
 type files interface {
 	Search(context.Context, Query) ([]Found, error)
-	// Open opens the targets with the app called name, or each with its own
-	// when that is empty.
-	Open(ctx context.Context, targets []launch.Target, name string) ([]Opened, error)
+	// Openings gives each of the targets the app called name, or its own when
+	// that is empty.
+	Openings(ctx context.Context, targets []launch.Target, name string) ([]Opening, error)
+	Open(context.Context, []Opening) error
 	Reveal(ctx context.Context, locations []string) error
 	List(ctx context.Context, location, password string) ([]Entry, error)
 	Copy(context.Context, Transfer) (Transferred, error)
@@ -100,7 +101,7 @@ func (s filesService) Search(ctx context.Context, q Query) ([]Found, error) {
 	return found, nil
 }
 
-func (s filesService) Open(_ context.Context, targets []launch.Target, name string) ([]Opened, error) {
+func (s filesService) Openings(_ context.Context, targets []launch.Target, name string) ([]Opening, error) {
 	apps := launch.New()
 	with := apps.Opener
 	if name != "" {
@@ -110,26 +111,34 @@ func (s filesService) Open(_ context.Context, targets []launch.Target, name stri
 		}
 		with = func(launch.Target) (desktopentry.App, error) { return app, nil }
 	}
-	var order []desktopentry.App
-	each := map[string][]launch.Target{}
-	opened := make([]Opened, len(targets))
+	openings := make([]Opening, len(targets))
 	for i, target := range targets {
 		app, err := with(target)
 		if err != nil {
 			return nil, err
 		}
-		if len(each[app.ID]) == 0 {
-			order = append(order, app)
-		}
-		each[app.ID] = append(each[app.ID], target)
-		opened[i] = Opened{Target: string(target), App: app.AppID()}
+		openings[i] = Opening{Target: target, App: app}
 	}
+	return openings, nil
+}
+
+// Open starts each app once, on all the targets that it opens.
+func (s filesService) Open(_ context.Context, openings []Opening) error {
+	var order []desktopentry.App
+	each := map[string][]launch.Target{}
+	for _, o := range openings {
+		if len(each[o.App.ID]) == 0 {
+			order = append(order, o.App)
+		}
+		each[o.App.ID] = append(each[o.App.ID], o.Target)
+	}
+	apps := launch.New()
 	for _, app := range order {
 		if err := apps.Launch(app, each[app.ID]); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return opened, nil
+	return nil
 }
 
 func (s filesService) Reveal(ctx context.Context, locations []string) error {

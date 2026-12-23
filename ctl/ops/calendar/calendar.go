@@ -21,6 +21,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onCalendar1(c)) }
 
 func noun(on op.Service[agenda]) op.Noun {
+	on = op.Within(on, func(a agenda, limits op.Limits) agenda { return limited{agenda: a, limits: limits} })
 	return op.Noun{
 		Name:    "calendar",
 		Area:    op.Apps,

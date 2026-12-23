@@ -28,8 +28,11 @@ Patterns are exact names or `group.*`, and `noun_*` for the tools of a noun such
 as `tray_*`. Denied means absent: denied groups, tools and resources are not
 listed, denied accounts, folders, paths and apps are absent from results, and
 calling one fails as unknown rather than forbidden. File path rules resolve
-symlinks. The same section is part of the lys-shell configuration schema (`mcp`
-in `desktop/config`).
+symlinks, and a file rule keeps the folders above it from being copied, moved or
+trashed with it. An app rule covers the app, its windows and what the portal
+granted it; it does not cover what an app calls itself, as in a notification or a
+sound stream, and what acts on the focused window acts on any. The same section is
+part of the lys-shell configuration schema (`mcp` in `desktop/config`).
 
 `confirm` defaults to `mail.send`, `mail.delete`, `power.shutdown`,
 `power.reboot`, `power.logout`, `power.suspend`, `secrets.read` and

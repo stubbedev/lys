@@ -11,6 +11,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onPermissionStore(c), onDialogs(c)) }
 
 func noun(grants op.Service[store], shell op.Service[dialogs]) op.Noun {
+	grants = op.Within(grants, func(s store, limits op.Limits) store { return limited{grants: s, limits: limits} })
 	return op.Noun{
 		Name:    "portal",
 		Area:    op.System,

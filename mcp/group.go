@@ -47,7 +47,7 @@ type Tool struct {
 	// Public is what may be repeated of its calls, nil for a tool that is no
 	// operation and is masked by RedactArgs.
 	Public    *Public
-	ScopeArgs map[string]string
+	ScopeArgs map[string]op.Scope
 	Summary   func(json.RawMessage) string
 	// Route is the call of another tool that these arguments amount to,
 	// nil for none. The registry admits it under that tool's rules after
@@ -86,7 +86,7 @@ func (t Tool) call(args json.RawMessage) (call, error) {
 
 // scopeOf is the scope of the argument called name, empty for none. A tool
 // decodes an argument by its name in any case.
-func (t Tool) scopeOf(name string) string {
+func (t Tool) scopeOf(name string) op.Scope {
 	for arg, scope := range t.ScopeArgs {
 		if strings.EqualFold(arg, name) {
 			return scope

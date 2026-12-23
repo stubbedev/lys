@@ -25,6 +25,8 @@ type Service[S any] struct {
 	// Kind tells what the errors of the service's client mean; nil when
 	// they all mean the operation failed.
 	Kind func(error) Kind
+
+	limited bool
 }
 
 func (s Service[S]) dial(ctx context.Context) (S, error) {

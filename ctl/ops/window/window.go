@@ -35,6 +35,7 @@ func Noun() op.Noun {
 }
 
 func noun(on op.Service[windows]) op.Noun {
+	on = op.Within(on, func(w windows, limits op.Limits) windows { return limited{windows: w, limits: limits} })
 	return op.Noun{
 		Name:    "window",
 		Area:    op.Compositor,

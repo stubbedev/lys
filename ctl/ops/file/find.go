@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/ctl/ops/internal/launch"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 )
 
 // Query is what to look for.
@@ -75,6 +76,12 @@ func search(on op.Service[files]) op.Operation {
 	})
 }
 
+// Opening is a target and the app to open it with.
+type Opening struct {
+	Target launch.Target
+	App    desktopentry.App
+}
+
 // Opened is a target and the app it was opened with.
 type Opened struct {
 	Target string `json:"target"`
@@ -103,7 +110,15 @@ func open(on op.Service[files]) op.Operation {
 			return []op.Param{targets, op.Flag("app", &p.App, "The id or the name of the app to use")}
 		},
 		Run: func(ctx context.Context, f files, p openParams) ([]Opened, error) {
-			return f.Open(ctx, p.Targets, p.App)
+			openings, err := f.Openings(ctx, p.Targets, p.App)
+			if err != nil {
+				return nil, err
+			}
+			opened := make([]Opened, len(openings))
+			for i, o := range openings {
+				opened[i] = Opened{Target: string(o.Target), App: o.App.AppID()}
+			}
+			return opened, f.Open(ctx, openings)
 		},
 		View: openedFields.Table("", nil),
 	})

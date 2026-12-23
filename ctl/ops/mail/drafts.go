@@ -1,9 +1,7 @@
 package mail
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/ctl/op"
@@ -51,21 +49,7 @@ func draftsOf(ctx context.Context, m mailbox, p draftsParams) ([]mailapi.Summary
 	if err != nil {
 		return nil, err
 	}
-	var all []mailapi.Summary
-	for _, f := range held {
-		if f.Role != mailapi.RoleDrafts {
-			continue
-		}
-		page, err := m.Page(ctx, f.Account, f.Name, p.filter(), after, p.Limit)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, page...)
-	}
-	slices.SortFunc(all, func(a, b mailapi.Summary) int {
-		return cmp.Or(cmp.Compare(b.Date, a.Date), cmp.Compare(b.ID, a.ID))
-	})
-	return all[:min(len(all), int(p.Limit))], nil
+	return newest(ctx, m, held, mailapi.RoleDrafts, p.filter(), after, p.Limit)
 }
 
 type Draft struct {

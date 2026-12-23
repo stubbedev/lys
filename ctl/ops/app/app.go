@@ -17,6 +17,7 @@ import (
 func Noun(c *dial.Connections) op.Noun { return noun(onDesktopEntries(c)) }
 
 func noun(on op.Service[apps]) op.Noun {
+	on = op.Within(on, func(a apps, limits op.Limits) apps { return limited{apps: a, limits: limits} })
 	return op.Noun{
 		Name:    "app",
 		Area:    op.Apps,

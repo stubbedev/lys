@@ -73,7 +73,7 @@ func (g *AppsGroup) Tools() []mcp.Tool {
 				"app": mcp.Str("Desktop app id"), "targets": mcp.Strings("Files or URLs"),
 				"action": mcp.Str("Desktop action id"),
 			}, "app"),
-			ScopeArgs: map[string]string{"app": "app"},
+			ScopeArgs: map[string]op.Scope{"app": "app"},
 			Call: func(ctx context.Context, raw json.RawMessage) (mcp.Result, error) {
 				var a launchArgs
 				if err := decodeInto(raw, &a); err != nil {

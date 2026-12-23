@@ -49,7 +49,7 @@ func operationTool(operation op.Operation) Tool {
 	declared := begin(operation)
 	t := Tool{
 		Name: toolName(operation), Description: operation.Summary + ".", Effect: operation.Effect,
-		InputSchema: declared.Schema(), ScopeArgs: map[string]string{}, Public: &Public{Result: operation.Public},
+		InputSchema: declared.Schema(), ScopeArgs: map[string]op.Scope{}, Public: &Public{Result: operation.Public},
 	}
 	if operation.Help != "" {
 		t.Description += " " + operation.Help
@@ -58,8 +58,8 @@ func operationTool(operation op.Operation) Tool {
 	for i := range declared.Params {
 		p := &declared.Params[i]
 		name := p.Property()
-		if scope := scopeOfParam(p); scope != "" {
-			t.ScopeArgs[name] = scope
+		if p.Files {
+			t.ScopeArgs[name] = op.Path
 		}
 		if p.Secret {
 			continue
@@ -85,17 +85,6 @@ func operationTool(operation op.Operation) Tool {
 		return call{question: question, action: action, run: c.run}, nil
 	}
 	return t
-}
-
-// scopeOfParam is the policy scope of what a parameter names, empty for none.
-func scopeOfParam(p *op.Param) string {
-	switch {
-	case p.Files:
-		return scopePath
-	case p.Name == scopeAccount, p.Name == scopeFolder, p.Name == scopeApp:
-		return p.Name
-	}
-	return ""
 }
 
 // operationCall is one call of an operation, whose list comes in pages.
@@ -138,6 +127,9 @@ func isList(t reflect.Type) bool {
 }
 
 func (c *operationCall) run(ctx context.Context) (Result, error) {
+	if policy := PolicyOf(ctx); policy.keepsOff() {
+		ctx = op.WithLimits(ctx, policy.Limits())
+	}
 	result, err := c.Run(ctx)
 	if err != nil {
 		return Result{}, err

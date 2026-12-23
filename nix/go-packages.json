@@ -879,7 +879,9 @@
       "shell/service/udisks/udiskstest"
     ],
     "testExternal": [
+      "cmp",
       "golang.org/x/crypto/ssh/knownhosts",
+      "strconv",
       "testing"
     ]
   },
@@ -1072,12 +1074,14 @@
   },
   "ctl/ops/internal/launch": {
     "imports": [
+      "ctl/op",
       "ctl/ops/internal/named",
       "desktop/desktopentry",
       "desktop/mime",
       "desktop/opener",
       "desktop/spawn",
       "desktop/terminal",
+      "lib/fileuri",
       "lib/xdg"
     ],
     "external": [
@@ -1353,8 +1357,13 @@
     ]
   },
   "ctl/ops/opstest": {
+    "imports": [
+      "ctl/op"
+    ],
     "external": [
       "bytes",
+      "context",
+      "encoding/json/jsontext",
       "os",
       "os/exec",
       "slices",
@@ -1428,6 +1437,7 @@
     ],
     "testImports": [
       "ctl/cli/clitest",
+      "ctl/ops/opstest",
       "lib/dbustest",
       "lib/shellbus",
       "lib/shellbus/shellbustest",

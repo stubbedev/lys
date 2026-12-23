@@ -146,6 +146,8 @@ type Operation struct {
 	Confirms bool
 	// Public reports that a log may repeat the arguments and the result.
 	Public bool
+	// Limited reports an operation that keeps to the limits of WithLimits.
+	Limited bool
 	// Returns is the type of Result.Data.
 	Returns reflect.Type
 
@@ -172,7 +174,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 	}
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: spec.Effect, Confirms: spec.Confirm != nil, Public: spec.Public, Returns: reflect.TypeFor[R](),
+		Effect: spec.Effect, Confirms: spec.Confirm != nil, Public: spec.Public, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.timeout = timeout
@@ -199,7 +201,7 @@ func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
 func Watch[S, P, R any](service Service[S], spec WatchSpec[S, P, R]) Operation {
 	return Operation{
 		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
-		Effect: Read, Streams: true, Returns: reflect.TypeFor[R](),
+		Effect: Read, Streams: true, Limited: service.limited, Returns: reflect.TypeFor[R](),
 		call: func() *Call {
 			values, call := bind(service, spec.Params)
 			call.watch = func(ctx context.Context) iter.Seq2[Result, error] {
