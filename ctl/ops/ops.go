@@ -1,0 +1,16 @@
+// Package ops lists every noun of lysctl. A noun is a package beside this
+// one and a line here.
+package ops
+
+import (
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/audio"
+)
+
+// Nouns is every noun, on the services c reaches.
+func Nouns(c *dial.Connections) []op.Noun {
+	return []op.Noun{
+		audio.Noun(c),
+	}
+}

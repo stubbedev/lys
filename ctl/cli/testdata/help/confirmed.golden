@@ -1,0 +1,11 @@
+Throw fruit away
+
+Usage: lysctl fruit remove [NAMES...] [OPTION]...
+
+Arguments
+  NAMES  The fruit
+
+Options
+  -h, --help  Show how to use the command
+      --json  Print the result as JSON, a watch as one line for each value
+  -y, --yes   Do it without asking

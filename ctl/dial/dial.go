@@ -1,0 +1,117 @@
+// Package dial reaches the services lysctl's operations run on. Each bus
+// is connected to when the first operation needs it and by nothing else.
+package dial
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+)
+
+const busTimeout = 5 * time.Second
+
+// Connections is the buses a process has reached so far.
+type Connections struct {
+	session bus
+	system  bus
+}
+
+// New is no connection yet.
+func New() *Connections {
+	return &Connections{session: bus{dial: dbusx.DialSession}, system: bus{dial: dbusx.DialSystem}}
+}
+
+// Close closes what was connected.
+func (c *Connections) Close() error { return errors.Join(c.session.close(), c.system.close()) }
+
+// Identity is how errors call a service: its name, and the program that
+// runs it.
+type Identity struct {
+	Name     string
+	Provider string
+}
+
+// Session is a service on the session bus, spoken to through what client
+// makes of the connection.
+func Session[S any](c *Connections, who Identity, client func(*dbus.Conn) S) op.Service[S] {
+	return service(&c.session, who, client)
+}
+
+// System is a service on the system bus.
+func System[S any](c *Connections, who Identity, client func(*dbus.Conn) S) op.Service[S] {
+	return service(&c.system, who, client)
+}
+
+func service[S any](b *bus, who Identity, client func(*dbus.Conn) S) op.Service[S] {
+	return op.Service[S]{
+		Name: who.Name, Provider: who.Provider, Kind: kindOf,
+		Dial: func(ctx context.Context) (S, error) {
+			conn, err := b.connect(ctx)
+			if err != nil {
+				var none S
+				return none, err
+			}
+			return client(conn), nil
+		},
+	}
+}
+
+type bus struct {
+	dial func(context.Context, time.Duration) (*dbus.Conn, error)
+
+	mu   sync.Mutex
+	conn *dbus.Conn
+}
+
+func (b *bus) connect(ctx context.Context) (*dbus.Conn, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn != nil && b.conn.Connected() {
+		return b.conn, nil
+	}
+	conn, err := b.dial(ctx, busTimeout)
+	if err != nil {
+		return nil, err
+	}
+	b.conn = conn
+	return conn, nil
+}
+
+func (b *bus) close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn == nil {
+		return nil
+	}
+	return b.conn.Close()
+}
+
+// kinds is what the errors of a call over a bus mean; any other means
+// that the operation failed.
+var kinds = [...]struct {
+	is   func(error) bool
+	kind op.Kind
+}{
+	{dbusx.Unowned, op.NotRunning},
+	{refused, op.Refused},
+}
+
+func kindOf(err error) op.Kind {
+	for _, k := range kinds {
+		if k.is(err) {
+			return k.kind
+		}
+	}
+	return op.Failed
+}
+
+func refused(err error) bool {
+	reply, ok := errors.AsType[dbus.Error](err)
+	return ok && (strings.HasSuffix(reply.Name, ".AccessDenied") || strings.HasSuffix(reply.Name, ".NotAuthorized") || strings.HasSuffix(reply.Name, ".Cancelled"))
+}

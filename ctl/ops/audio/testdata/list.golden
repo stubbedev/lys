@@ -1,0 +1,5 @@
+  [1mDevice[0m             [1mName[0m
+[35m●[0m [35mBuilt-in Speakers[0m  [2malsa.speakers[0m
+  HDMI Audio         [2malsa.hdmi[0m
+  Headset            [2musb.1[0m
+  Headset            [2musb.2[0m

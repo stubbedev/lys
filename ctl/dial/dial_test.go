@@ -1,0 +1,87 @@
+package dial
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/testhome"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
+
+func TestTheServicesOfABusShareItsConnection(t *testing.T) {
+	bus := dbustest.Start(t)
+	bus.UseAsSessionBus(t)
+	c := New()
+	itself := func(conn *dbus.Conn) *dbus.Conn { return conn }
+	first, err := Session(c, Identity{Name: "one"}, itself).Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Session(c, Identity{Name: "another"}, itself).Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Error("a second service opened a second connection")
+	}
+	if c.system.conn != nil {
+		t.Error("the system bus was dialled for a service on the session bus")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	third, err := Session(c, Identity{Name: "one"}, itself).Dial(t.Context())
+	if err != nil || third == first || !third.Connected() {
+		t.Errorf("a lost connection was not replaced: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if third.Connected() {
+		t.Error("Close left a connection open")
+	}
+}
+
+func TestABusThatIsNotThereIsAnError(t *testing.T) {
+	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+	c := New()
+	if _, err := System(c, Identity{}, func(conn *dbus.Conn) *dbus.Conn { return conn }).Dial(t.Context()); err == nil {
+		t.Error("a bus that is not there was reached")
+	}
+	if err := c.Close(); err != nil {
+		t.Errorf("close nothing: %v", err)
+	}
+}
+
+func TestWhatTheErrorsOfACallMean(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	unowned := conn.Object("dev.stubbe.lys.Nobody1", "/").Call("dev.stubbe.lys.Nobody1.Do", 0).Err
+	for _, tc := range []struct {
+		err  error
+		want op.Kind
+	}{
+		{unowned, op.NotRunning},
+		{fmt.Errorf("list: %w", unowned), op.NotRunning},
+		{dbus.Error{Name: "org.freedesktop.DBus.Error.AccessDenied"}, op.Refused},
+		{dbus.Error{Name: "dev.stubbe.lys.Charge1.Error.NotAuthorized"}, op.Refused},
+		{dbus.Error{Name: "dev.stubbe.lys.Error.Cancelled"}, op.Refused},
+		{dbus.Error{Name: dbusx.ErrFailed}, op.Failed},
+		{errors.New("broken pipe"), op.Failed},
+	} {
+		if got := kindOf(tc.err); got != tc.want {
+			t.Errorf("%v: got kind %d, want %d", tc.err, got, tc.want)
+		}
+	}
+}

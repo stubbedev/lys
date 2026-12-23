@@ -248,6 +248,191 @@
       "testing/fstest"
     ]
   },
+  "ctl/cli": {
+    "imports": [
+      "ctl/op"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "context",
+      "encoding/json/jsontext",
+      "encoding/json/v2",
+      "errors",
+      "fmt",
+      "github.com/rivo/uniseg",
+      "github.com/spf13/cobra",
+      "github.com/spf13/pflag",
+      "golang.org/x/sys/unix",
+      "io",
+      "os",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "iter",
+      "regexp",
+      "testing"
+    ]
+  },
+  "ctl/cli/clitest": {
+    "imports": [
+      "ctl/cli",
+      "ctl/op",
+      "lib/golden"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "os",
+      "path/filepath",
+      "strings",
+      "testing"
+    ]
+  },
+  "ctl/cmd/lysctl": {
+    "imports": [
+      "ctl/cli",
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops",
+      "lib/buildinfo"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "os"
+    ],
+    "testImports": [
+      "ctl/ops/opstest",
+      "lib/buildtest",
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "os/exec",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "ctl/dial": {
+    "imports": [
+      "ctl/op",
+      "lib/dbusx",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "fmt",
+      "testing"
+    ]
+  },
+  "ctl/op": {
+    "external": [
+      "context",
+      "encoding",
+      "encoding/json/jsontext",
+      "encoding/json/v2",
+      "errors",
+      "fmt",
+      "iter",
+      "maps",
+      "math",
+      "path/filepath",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "ctl/ops": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/audio"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "encoding/json/v2",
+      "regexp",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "ctl/ops/audio": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "desktop/service/pulse",
+      "lib/third_party/godbus"
+    ],
+    "external": [
+      "context",
+      "fmt",
+      "math",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "lib/dbustest",
+      "lib/pulse/native",
+      "lib/pulse/pulsetest",
+      "lib/testbuild",
+      "lib/testhome",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "errors",
+      "reflect",
+      "slices",
+      "testing"
+    ]
+  },
+  "ctl/ops/opstest": {
+    "external": [
+      "bytes",
+      "os",
+      "os/exec",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
   "desktop/appcli": {
     "imports": [
       "desktop/argpaths",

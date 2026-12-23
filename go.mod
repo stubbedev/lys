@@ -23,6 +23,8 @@ require (
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/pkg/sftp v1.13.13
 	github.com/rivo/uniseg v0.4.7
+	github.com/spf13/cobra v1.10.2
+	github.com/spf13/pflag v1.1.0
 	github.com/stubbedev/fsd v0.0.0-20261222065444-c5217b0c5b33
 	github.com/stubbedev/memory-go v0.6.0
 	github.com/ulikunitz/xz v0.5.17
@@ -44,6 +46,7 @@ require (
 	github.com/geoffgarside/ber v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
+	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jcmturner/aescts/v2 v2.0.0 // indirect
 	github.com/jcmturner/dnsutils/v2 v2.0.0 // indirect
 	github.com/jcmturner/gofork v1.7.6 // indirect

@@ -1,0 +1,236 @@
+package cli_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/ctl/cli/clitest"
+	"github.com/stubbedev/lys/ctl/op"
+)
+
+func TestOutputMatchesItsGoldens(t *testing.T) {
+	narrow := clitest.Console{Width: 48}
+	for _, tc := range []struct {
+		name    string
+		console clitest.Console
+		args    string
+	}{
+		{"list/terminal", clitest.Terminal, "fruit list"},
+		{"list/narrow", narrow, "fruit list"},
+		{"list/plain", clitest.Console{}, "fruit list"},
+		{"list/json", clitest.Console{}, "fruit list --json"},
+		{"show/terminal", clitest.Terminal, "fruit show"},
+		{"show/plain", clitest.Console{}, "fruit show"},
+		{"show/json", clitest.Terminal, "fruit show --json"},
+		{"watch/terminal", clitest.Terminal, "fruit watch"},
+		{"watch/plain", clitest.Console{}, "fruit watch"},
+		{"watch/json", clitest.Terminal, "fruit watch --json"},
+		{"help/root", clitest.Console{Width: 80}, "--help"},
+		{"help/noun", clitest.Console{}, "fruit"},
+		{"help/operation", clitest.Terminal, "fruit add --help"},
+		{"help/narrow", narrow, "help fruit add"},
+		{"help/confirmed", clitest.Console{}, "fruit remove -h"},
+		{"help/completion", clitest.Console{}, "completion --help"},
+		{"man", clitest.Console{}, "man"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.console.Run(demo(fullBasket()), strings.Fields(tc.args)...)
+			if got.Status != 0 || got.Err != "" {
+				t.Fatalf("status %d, stderr %q", got.Status, got.Err)
+			}
+			clitest.Golden(t, tc.name+".golden", got.Out)
+		})
+	}
+}
+
+func TestCommandLines(t *testing.T) {
+	hint := func(command string) string { return "Run 'lysctl" + command + " --help' for how to use it.\n" }
+	for _, tc := range []struct {
+		args  string
+		input string
+		want  clitest.Outcome
+	}{
+		{args: "fruit add note", want: clitest.Outcome{Out: "1\n"}},
+		{args: "fruit add note --count 3", want: clitest.Outcome{Out: "3\tmany\n"}},
+		{args: "--json fruit add note -c3", want: clitest.Outcome{Out: "3\n"}},
+		{args: "fruit add note --fruit-kind a --fruit-kind=b", want: clitest.Outcome{Out: "2\tmany\n"}},
+		{args: "fruit add -5", want: clitest.Outcome{Out: "1\n"}},
+		{args: "fruit add -- --count", want: clitest.Outcome{Out: "1\n"}},
+		{args: "fruit paint red", want: clitest.Outcome{Out: "\x00red"}},
+		{args: "--version", want: clitest.Outcome{Out: "lysctl version 1.2.3\n"}},
+		{args: "nut", want: clitest.Outcome{Status: 2, Err: "lysctl: there is no command \"nut\"\n" + hint("")}},
+		{args: "friut list", want: clitest.Outcome{Status: 2, Err: "lysctl: there is no command \"friut\"; did you mean fruit?\n" + hint("")}},
+		{args: "fruit lost", want: clitest.Outcome{Status: 2, Err: "lysctl fruit: there is no command \"lost\"; did you mean list?\n" + hint(" fruit")}},
+		{args: "help fruit nut", want: clitest.Outcome{Status: 2, Err: "lysctl fruit: there is no command \"nut\"\n" + hint(" fruit")}},
+		{args: "-7", want: clitest.Outcome{Status: 2, Err: "lysctl: there is no command \"-7\"\n" + hint("")}},
+		{args: "fruit add", want: clitest.Outcome{Status: 2, Err: "lysctl fruit add: NOTE is missing\n" + hint(" fruit add")}},
+		{args: "fruit add a -8", want: clitest.Outcome{Status: 2, Err: "lysctl fruit add: \"-8\" is one argument too many\n" + hint(" fruit add")}},
+		{args: "fruit add a --count -1", want: clitest.Outcome{Status: 2, Err: "lysctl fruit add: --count: \"-1\" is not a whole number from 0 to 255\n" + hint(" fruit add")}},
+		{args: "fruit add a --size 1", want: clitest.Outcome{Status: 2, Err: "lysctl fruit add: unknown flag: --size\n" + hint(" fruit add")}},
+		{args: "fruit paint blue", want: clitest.Outcome{Status: 2, Err: "lysctl fruit paint: COLOUR: \"blue\" is not one of red, green\n" + hint(" fruit paint")}},
+		{args: "completion csh", want: clitest.Outcome{Status: 2, Err: "lysctl completion: SHELL is one of bash, fish, zsh\n" + hint(" completion")}},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			if got := (clitest.Console{Input: tc.input}).Run(demo(fullBasket()), strings.Fields(tc.args)...); got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnErrorSetsTheExitStatus(t *testing.T) {
+	kinds := func(err error) op.Kind {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return op.Refused
+		case errors.Is(err, context.DeadlineExceeded):
+			return op.NotRunning
+		default:
+			return op.Failed
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		failure error
+		want    clitest.Outcome
+	}{
+		{"failed", errRotten, clitest.Outcome{Status: 1, Err: "lysctl fruit list: the fake service: the fruit is rotten\n"}},
+		{"misused", op.Errorf(op.Misused, "no such fruit"), clitest.Outcome{Status: 2, Err: "lysctl fruit list: no such fruit\nRun 'lysctl fruit list --help' for how to use it.\n"}},
+		{"not running", context.DeadlineExceeded, clitest.Outcome{Status: 3, Err: "lysctl fruit list: the fake service is not running (a test provides it)\n"}},
+		{"refused", context.Canceled, clitest.Outcome{Status: 4, Err: "lysctl fruit list: the fake service: context canceled\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := clitest.Service(&basket{failure: tc.failure})
+			service.Kind = kinds
+			if got := clitest.Run(demoOn(service), "fruit", "list"); got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAServiceThatCannotBeReachedIsNotRunning(t *testing.T) {
+	service := clitest.Service(fullBasket())
+	service.Dial = func(context.Context) (*basket, error) { return nil, errors.New("there is no bus") }
+	want := clitest.Outcome{Status: 3, Err: "lysctl fruit watch: the fake service is not running (a test provides it): there is no bus\n"}
+	if got := clitest.Run(demoOn(service), "fruit", "watch"); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestNothingIsDialledUnlessAnOperationRuns(t *testing.T) {
+	service := clitest.Service(fullBasket())
+	service.Dial = func(context.Context) (*basket, error) {
+		t.Error("the service was dialled")
+		return nil, errRotten
+	}
+	for _, args := range []string{"", "fruit", "fruit list --help", "fruit add", "completion bash", "man", "__complete fruit paint ", "__complete fruit li"} {
+		clitest.Run(demoOn(service), strings.Split(args, " ")...)
+	}
+}
+
+func TestAWatchThatFailsHasShownWhatCameBefore(t *testing.T) {
+	b := &basket{fruits: []fruit{{Name: "fig", Count: 1}}, failure: errRotten}
+	want := clitest.Outcome{Status: 1, Out: "fig\t1\n", Err: "lysctl fruit watch: the fake service: the fruit is rotten\n"}
+	if got := clitest.Run(demo(b), "fruit", "watch"); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestTextFromElsewhereCannotActOnTheTerminal(t *testing.T) {
+	b := &basket{fruits: []fruit{{Name: "a\x1b]0;b\a\u009b31m\u202e\tc\nd\xff"}}}
+	for args, want := range map[string]string{
+		"fruit watch":        "a]0;b31m c d\ufffd  0\n",
+		"fruit watch --json": `{"name":"a\u001b]0;b\u0007\u009b31m\u202e\tc\nd` + "\ufffd" + `","origin":"","count":0,"ripe":false}` + "\n",
+	} {
+		if got := clitest.Terminal.Run(demo(b), strings.Fields(args)...); got.Out != want {
+			t.Errorf("%s: got %q, want %q", args, got.Out, want)
+		}
+	}
+}
+
+func TestAnEmptyListSaysSoBesideItsOutput(t *testing.T) {
+	if got, want := clitest.Run(demo(&basket{}), "fruit", "list"), (clitest.Outcome{Err: "The basket is empty.\n"}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if got, want := clitest.Run(demo(&basket{}), "fruit", "list", "--json"), (clitest.Outcome{Out: "[]\n"}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestAQuestionGuardsWhatItAsksAbout(t *testing.T) {
+	const asked = "Throw fig away? [y/N] "
+	person := func(answer string) clitest.Console {
+		return clitest.Console{Input: answer, Interactive: true, Width: 80}
+	}
+	for _, tc := range []struct {
+		name    string
+		console clitest.Console
+		args    string
+		want    clitest.Outcome
+		removed string
+	}{
+		{"yes", person("y\n"), "fig", clitest.Outcome{Err: asked}, "fig"},
+		{"yes in full", person("Yes\n"), "fig", clitest.Outcome{Err: asked}, "fig"},
+		{"no", person("n\n"), "fig", clitest.Outcome{Status: 4, Err: asked + "lysctl fruit remove: cancelled\n"}, ""},
+		{"nothing", person("\n"), "fig", clitest.Outcome{Status: 4, Err: asked + "lysctl fruit remove: cancelled\n"}, ""},
+		{"end of input", person(""), "fig", clitest.Outcome{Status: 4, Err: asked + "lysctl fruit remove: cancelled\n"}, ""},
+		{"told yes", person(""), "fig --yes", clitest.Outcome{}, "fig"},
+		{"a script told yes", clitest.Console{}, "-y fig", clitest.Outcome{}, "fig"},
+		{"a script", clitest.Console{Input: "y\n"}, "fig", clitest.Outcome{Status: 2, Err: "lysctl fruit remove: Throw fig away? There is nobody to ask; --yes says yes\nRun 'lysctl fruit remove --help' for how to use it.\n"}, ""},
+		{"no question", clitest.Console{}, "", clitest.Outcome{}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := fullBasket()
+			got := tc.console.Run(demo(b), append([]string{"fruit", "remove"}, strings.Fields(tc.args)...)...)
+			if got != tc.want || strings.Join(b.removed, " ") != tc.removed {
+				t.Errorf("got %+v and removed %v, want %+v and %q", got, b.removed, tc.want, tc.removed)
+			}
+		})
+	}
+}
+
+func TestADashReadsStandardInputWhereItMay(t *testing.T) {
+	for args, want := range map[string]string{"fruit add -": "from a pipe\n", "fruit add dash": "dash"} {
+		b := fullBasket()
+		if got := (clitest.Console{Input: "from a pipe\n"}).Run(demo(b), strings.Fields(args)...); got.Status != 0 || b.added != want {
+			t.Errorf("%s added %q with %+v, want %q", args, b.added, got, want)
+		}
+	}
+}
+
+func TestCompletions(t *testing.T) {
+	const files, noFiles, failed = ":0\n", ":4\n", ":1\n"
+	for _, tc := range []struct{ args, want string }{
+		{"fr", "fruit\tA noun with every kind of operation\n" + noFiles},
+		{"fruit li", "list\tList the fruit\n" + noFiles},
+		{"fruit paint ", "red\ngreen\n" + noFiles},
+		{"fruit paint red ", files},
+		{"fruit paint red x ", noFiles},
+		{"fruit paint blue ", failed},
+		{"fruit remove ", "apple\tDenmark\n" + noFiles},
+		{"fruit remove apple ", "apple\tDenmark\n" + noFiles},
+		{"fruit add - ", noFiles},
+		{"fruit add --cou", "--count\tHow many\n" + noFiles},
+		{"completion ", "bash\nfish\nzsh\n" + noFiles},
+		{"completion bash ", noFiles},
+	} {
+		if got := clitest.Run(demo(fullBasket()), strings.Split("__complete "+tc.args, " ")...); got.Out != tc.want {
+			t.Errorf("complete %q: got %q, want %q", tc.args, got.Out, tc.want)
+		}
+	}
+	if got := clitest.Run(demo(&basket{fruits: fullBasket().fruits, failure: errRotten}), "__complete", "fruit", "remove", ""); got.Out != failed {
+		t.Errorf("completing from a service that fails: got %q, want %q", got.Out, failed)
+	}
+}
+
+func TestTheCompletionScriptsAskTheProgram(t *testing.T) {
+	for _, shell := range []string{"bash", "fish", "zsh"} {
+		got := clitest.Run(demo(fullBasket()), "completion", shell)
+		if got.Status != 0 || !strings.Contains(got.Out, "lysctl") || !strings.Contains(got.Out, "__complete") {
+			t.Errorf("%s: status %d, script %.200q", shell, got.Status, got.Out)
+		}
+	}
+}

@@ -1,0 +1,15 @@
+A noun with every kind of operation
+
+Usage: lysctl fruit VERB [ARGUMENT]... [OPTION]...
+
+Commands
+  list                 List the fruit
+  show                 Show the first fruit
+  add NOTE             Add fruit
+  remove [NAMES...]    Throw fruit away
+  paint COLOUR [FILE]  Paint a picture
+  watch                Follow the fruit
+
+Options
+  -h, --help  Show how to use the command
+      --json  Print the result as JSON, a watch as one line for each value

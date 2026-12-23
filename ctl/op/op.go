@@ -1,0 +1,217 @@
+// Package op declares what lysctl and lys-mcp can do. An Operation is
+// declared once, over a typed set of parameters and a typed result; the
+// command with its flags, help and completions, the JSON schema of its
+// parameters and the reference of the manual all derive from it. The
+// package knows nothing of how a result is shown: a view describes it as
+// a Document, which a frontend renders.
+package op
+
+import (
+	"context"
+	"iter"
+	"slices"
+)
+
+// Effect says what running an operation does to the desktop.
+type Effect uint8
+
+const (
+	// Read only reads state.
+	Read Effect = iota + 1
+	// Write changes state in a way that can be undone or redone.
+	Write
+	// Destructive loses data, reaches the outside world for good or ends
+	// the session: deleting, sending, running commands, powering off.
+	Destructive
+)
+
+func (e Effect) String() string {
+	return [...]string{Read: "read", Write: "write", Destructive: "destructive"}[e]
+}
+
+// Area is the part of the desktop a noun belongs to, which the help and
+// the reference group the nouns by.
+type Area uint8
+
+// The areas, in the order they are listed.
+const (
+	Shell Area = iota
+	Compositor
+	Media
+	System
+	Apps
+	areaCount
+)
+
+func (a Area) String() string {
+	return [areaCount]string{Shell: "Shell", Compositor: "Compositor", Media: "Media and capture", System: "System", Apps: "Apps"}[a]
+}
+
+// Areas is every area, in the order they are listed.
+func Areas() []Area { return []Area{Shell, Compositor, Media, System, Apps} }
+
+// Noun is one thing of the desktop and the operations on it: the first
+// word of their commands.
+type Noun struct {
+	Name    string
+	Summary string
+	Area    Area
+	// Declare makes the noun's operations. It runs only for a noun that is
+	// used, so a command pays for the operations of its own noun alone.
+	Declare func() []Operation
+}
+
+// Operations is the noun's operations, each knowing its noun.
+func (n Noun) Operations() []Operation {
+	operations := n.Declare()
+	for i := range operations {
+		operations[i].noun = n.Name
+	}
+	return operations
+}
+
+// Example is one use of an operation: the arguments after its path, and
+// what they do.
+type Example struct {
+	Args string
+	Does string
+}
+
+// None is the parameters of an operation that takes none.
+type None struct{}
+
+// Spec declares an operation that runs once: S is the service it uses, P
+// its parameters and R its result, which --json and an MCP client get as
+// encoding/json writes it.
+type Spec[S, P, R any] struct {
+	Verb     string
+	Summary  string
+	Help     string
+	Examples []Example
+	Effect   Effect
+	// Params binds the parameters to the fields of a fresh P. A value it
+	// gives an optional field is that parameter's default.
+	Params func(*P) []Param
+	// Confirm is the question a person answers before the operation runs,
+	// for one that loses something for good; empty for no question.
+	Confirm func(P) string
+	// WaitsForUser marks an operation that ends when the person has done
+	// something, such as picking a region, so no answer is overdue.
+	WaitsForUser bool
+	Run          func(context.Context, S, P) (R, error)
+	View         func(R) Document
+}
+
+// WatchSpec declares an operation that yields a value whenever what it
+// watches changes, until its context ends.
+type WatchSpec[S, P, R any] struct {
+	Verb     string
+	Summary  string
+	Help     string
+	Examples []Example
+	Params   func(*P) []Param
+	Run      func(context.Context, S, P) iter.Seq2[R, error]
+	View     func(R) Document
+}
+
+// Operation is a declared operation, whatever its parameters and result.
+type Operation struct {
+	Verb     string
+	Summary  string
+	Help     string
+	Examples []Example
+	Effect   Effect
+	// Streams reports a watch, which is run with Call.Watch; every other
+	// operation is run with Call.Run.
+	Streams bool
+	// Confirms reports an operation whose calls may have a question.
+	Confirms bool
+
+	noun string
+	call func() *Call
+}
+
+// Path is the operation's name: its noun, then its verb.
+func (o Operation) Path() []string { return []string{o.noun, o.Verb} }
+
+// Call prepares one run of the operation: its parameters, waiting for
+// their values.
+func (o Operation) Call() *Call {
+	call := o.call()
+	call.path = o.Path()
+	return call
+}
+
+// New declares an operation on service.
+func New[S, P, R any](service Service[S], spec Spec[S, P, R]) Operation {
+	timeout := answerTimeout
+	if spec.WaitsForUser {
+		timeout = 0
+	}
+	return Operation{
+		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
+		Effect: spec.Effect, Confirms: spec.Confirm != nil,
+		call: func() *Call {
+			values, call := bind(service, spec.Params)
+			call.timeout = timeout
+			if spec.Confirm != nil {
+				call.question = func() string { return spec.Confirm(*values) }
+			}
+			call.run = func(ctx context.Context) (Result, error) {
+				client, err := service.Dial(ctx)
+				if err != nil {
+					return Result{}, &Error{Kind: NotRunning, Err: err}
+				}
+				result, err := spec.Run(ctx, client, *values)
+				if err != nil {
+					return Result{}, service.explain(err)
+				}
+				return resultOf(result, spec.View), nil
+			}
+			return call
+		},
+	}
+}
+
+// Watch declares an operation on service that streams.
+func Watch[S, P, R any](service Service[S], spec WatchSpec[S, P, R]) Operation {
+	return Operation{
+		Verb: spec.Verb, Summary: spec.Summary, Help: spec.Help, Examples: spec.Examples,
+		Effect: Read, Streams: true,
+		call: func() *Call {
+			values, call := bind(service, spec.Params)
+			call.watch = func(ctx context.Context) iter.Seq2[Result, error] {
+				return func(yield func(Result, error) bool) {
+					client, err := service.Dial(ctx)
+					if err != nil {
+						yield(Result{}, &Error{Kind: NotRunning, Err: err})
+						return
+					}
+					for result, err := range spec.Run(ctx, client, *values) {
+						if err != nil {
+							yield(Result{}, service.explain(err))
+							return
+						}
+						if !yield(resultOf(result, spec.View), nil) {
+							return
+						}
+					}
+				}
+			}
+			return call
+		},
+	}
+}
+
+func bind[S, P any](service Service[S], params func(*P) []Param) (*P, *Call) {
+	values := new(P)
+	call := &Call{service: service.Name, provider: service.Provider}
+	if params != nil {
+		call.Params = slices.Clip(params(values))
+	}
+	return values, call
+}
+
+func resultOf[R any](result R, view func(R) Document) Result {
+	return Result{Data: result, View: func() Document { return view(result) }}
+}

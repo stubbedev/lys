@@ -1,0 +1,19 @@
+Add fruit
+
+[1mUsage:[0m lysctl fruit add NOTE [OPTION]...
+
+The basket takes any fruit. It holds as many as fit, and a longer explanation is
+wrapped where the terminal ends rather than in the middle of a word.
+
+[1mArguments[0m
+  [35mNOTE[0m  What to remember (- reads standard input)
+
+[1mOptions[0m
+  [35m-c, --count INTEGER[0m      How many (1 when left out)
+  [35m    --fruit-kind STRING[0m  A kind of fruit, as often as needed
+  [35m-h, --help[0m               Show how to use the command
+  [35m    --json[0m               Print the result as JSON, a watch as one line for
+                           each value
+
+[1mExamples[0m
+  [35mlysctl fruit add - --count 2[0m  add two, with a note from standard input

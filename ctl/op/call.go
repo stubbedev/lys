@@ -1,0 +1,121 @@
+package op
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"iter"
+	"maps"
+	"slices"
+	"time"
+)
+
+// Result is what an operation returned.
+type Result struct {
+	// Data is the typed result, for a program to read.
+	Data any
+	// View describes Data for a person to read.
+	View func() Document
+}
+
+// Call is one run of an operation. A frontend gives Params their values,
+// with Param.Set or all at once with Decode, asks Question of the person
+// if there is one, and calls Run, or Watch for an operation that streams.
+type Call struct {
+	Params []Param
+
+	path     []string
+	service  string
+	provider string
+	timeout  time.Duration
+	question func() string
+	run      func(context.Context) (Result, error)
+	watch    func(context.Context) iter.Seq2[Result, error]
+}
+
+// Question is what to ask a person before the call runs, empty for
+// nothing. The parameters have their values by then.
+func (c *Call) Question() string {
+	if c.question == nil {
+		return ""
+	}
+	return c.question()
+}
+
+// Run runs the operation once.
+func (c *Call) Run(ctx context.Context) (Result, error) {
+	if err := c.complete(); err != nil {
+		return Result{}, c.explain(err)
+	}
+	if c.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		defer cancel()
+	}
+	result, err := c.run(ctx)
+	return result, c.explain(err)
+}
+
+// Watch yields the operation's values until ctx ends or it fails, which
+// its last value tells.
+func (c *Call) Watch(ctx context.Context) iter.Seq2[Result, error] {
+	return func(yield func(Result, error) bool) {
+		if err := c.complete(); err != nil {
+			yield(Result{}, c.explain(err))
+			return
+		}
+		for result, err := range c.watch(ctx) {
+			if !yield(result, c.explain(err)) {
+				return
+			}
+		}
+	}
+}
+
+// Check is the error of a call that cannot run because a required
+// parameter has no value.
+func (c *Call) Check() error { return c.explain(c.complete()) }
+
+func (c *Call) complete() error {
+	for i := range c.Params {
+		if p := &c.Params[i]; p.Required && !p.given {
+			return Errorf(Misused, "%s is missing", p.Label())
+		}
+	}
+	return nil
+}
+
+// Misuse is err as an error in the arguments of the call.
+func (c *Call) Misuse(err error) error { return c.explain(&Error{Kind: Misused, Err: err}) }
+
+// Refuse is err as a no to the call.
+func (c *Call) Refuse(err error) error {
+	return c.explain(&Error{Kind: Refused, Err: err, unasked: true})
+}
+
+// Decode gives the parameters the values of a JSON object as Schema
+// describes it. An unknown property is an error.
+func (c *Call) Decode(arguments jsontext.Value) error {
+	if len(arguments) == 0 {
+		return nil
+	}
+	var values map[string]jsontext.Value
+	if err := json.Unmarshal(arguments, &values); err != nil {
+		return c.Misuse(err)
+	}
+	for i := range c.Params {
+		p := &c.Params[i]
+		raw, ok := values[p.Property()]
+		if !ok {
+			continue
+		}
+		delete(values, p.Property())
+		if err := p.decode(raw); err != nil {
+			return c.Misuse(err)
+		}
+	}
+	if len(values) > 0 {
+		return c.explain(Errorf(Misused, "there is no parameter %q", slices.Min(slices.Collect(maps.Keys(values)))))
+	}
+	return nil
+}

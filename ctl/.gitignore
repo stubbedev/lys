@@ -1,0 +1,6 @@
+/lysctl
+*.test
+/dist/
+/debbuild
+/rpmbuild
+/lys-ctl-*-linux.tar.gz

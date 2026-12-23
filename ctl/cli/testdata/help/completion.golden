@@ -1,0 +1,7 @@
+Print the completions of a shell
+
+Usage: lysctl completion SHELL
+
+Options
+  -h, --help  Show how to use the command
+      --json  Print the result as JSON, a watch as one line for each value

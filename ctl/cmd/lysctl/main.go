@@ -1,0 +1,31 @@
+// Command lysctl controls the lys desktop from a terminal and from
+// scripts, over the services the desktop runs.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/stubbedev/lys/ctl/cli"
+	"github.com/stubbedev/lys/ctl/dial"
+	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops"
+	"github.com/stubbedev/lys/lib/buildinfo"
+)
+
+func main() { os.Exit(run()) }
+
+func run() int {
+	connections := dial.New()
+	status := cli.Run(context.Background(), program(ops.Nouns(connections)),
+		cli.Standard(os.Stdin, os.Stdout, os.Stderr, os.Getenv), os.Args[1:])
+	if err := connections.Close(); err != nil {
+		fmt.Fprintln(os.Stderr, "lysctl: close the connection to the bus:", err)
+	}
+	return status
+}
+
+func program(nouns []op.Noun) cli.Program {
+	return cli.Program{Name: "lysctl", Summary: "Control the lys desktop", Version: buildinfo.Version(), Nouns: nouns}
+}

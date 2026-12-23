@@ -1,0 +1,22 @@
+Control the lys desktop
+
+Usage: lysctl NOUN VERB [ARGUMENT]... [OPTION]...
+
+Apps
+  fruit  A noun with every kind of operation
+
+More
+  completion  Print the completions of a shell
+  help        Show how to use a command
+
+Options
+  -h, --help     Show how to use the command
+      --json     Print the result as JSON, a watch as one line for each value
+      --version  Print the version
+
+Exit status
+  0  done
+  1  failed
+  2  the command line is wrong
+  3  the service is not running
+  4  refused or cancelled

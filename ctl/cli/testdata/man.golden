@@ -1,0 +1,70 @@
+.TH "LYSCTL" "1" "" "lysctl 1.2.3" "User Commands"
+.SH "NAME"
+lysctl \- Control the lys desktop
+.SH "SYNOPSIS"
+lysctl NOUN VERB [ARGUMENT]... [OPTION]...
+.SH "FRUIT"
+A noun with every kind of operation
+.SS "lysctl fruit list [OPTION]..."
+List the fruit.
+.SS "lysctl fruit show [OPTION]..."
+Show the first fruit.
+.SS "lysctl fruit add NOTE [OPTION]..."
+Add fruit.
+The basket takes any fruit. It holds as many as fit, and a longer explanation is wrapped where the terminal ends rather than in the middle of a word.
+.TP
+.B "NOTE"
+What to remember (\- reads standard input)
+.TP
+.B "\-c, \-\-count INTEGER"
+How many (1 when left out)
+.TP
+.B "\-\-fruit\-kind STRING"
+A kind of fruit, as often as needed
+.TP
+.B "lysctl fruit add \- \-\-count 2"
+add two, with a note from standard input
+.SS "lysctl fruit remove [NAMES...] [OPTION]..."
+Throw fruit away.
+.TP
+.B "NAMES"
+The fruit
+.TP
+.B "\-y, \-\-yes"
+Do it without asking
+.SS "lysctl fruit paint COLOUR [FILE] [OPTION]..."
+Paint a picture.
+.TP
+.B "COLOUR"
+The colour (red, green)
+.TP
+.B "FILE"
+Where to
+.SS "lysctl fruit watch [OPTION]..."
+Follow the fruit.
+.SH "OPTIONS"
+.TP
+.B "\-h, \-\-help"
+Show how to use the command
+.TP
+.B "\-\-json"
+Print the result as JSON, a watch as one line for each value
+.TP
+.B "\-\-version"
+Print the version
+.SH "EXIT STATUS"
+.TP
+.B "0"
+done
+.TP
+.B "1"
+failed
+.TP
+.B "2"
+the command line is wrong
+.TP
+.B "3"
+the service is not running
+.TP
+.B "4"
+refused or cancelled
