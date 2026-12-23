@@ -122,7 +122,8 @@ took 6.6 minutes after the 2.9-minute build (193 s and 105 s of test script
 after a minute of closure download), and apart about 4.5 and 3 minutes.
 
 The idle wakeup gate (`nix/idle-vm.nix`) measures a still session of lys-wm,
-lys-shell and lys-power with `lys-power energy` from the moment both say they
+lys-shell and lys-power with `power/internal/tools/threadenergy`, which counts
+each thread's wakeups beside the daemon, from the moment both say they
 have started (lys-power's unit is active once it reports ready, and the
 shell's Shell1 `Started` turns true once its bars show, their dropdowns are
 built and its tray has synced): the first 5 s against a startup budget, then

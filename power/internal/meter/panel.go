@@ -22,20 +22,13 @@ var (
 	psr2Refreshing = []string{"SLEEP", "SU_STANDBY", "FAST_SLEEP", "DEEP_SLEEP"}
 )
 
-func (m Meter) Panels() ([]energy.PanelState, bool, error) {
-	f := newFiles()
-	return f.panels(m.DRIDebug)
-}
-
-func (f *files) panels(debugfs string) ([]energy.PanelState, bool, error) {
+func (f *files) panels(debugfs string) ([]energy.PanelState, error) {
 	devices, err := f.list(debugfs, func(dirent.Entry) bool { return true })
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, false, nil
-	case errors.Is(err, fs.ErrPermission):
-		return nil, true, nil
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
+		return nil, nil
 	case err != nil:
-		return nil, false, fmt.Errorf("listing %s: %w", debugfs, err)
+		return nil, fmt.Errorf("listing %s: %w", debugfs, err)
 	}
 	seen := map[string]bool{}
 	var out []energy.PanelState
@@ -45,7 +38,7 @@ func (f *files) panels(debugfs string) ([]energy.PanelState, bool, error) {
 			continue
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("resolving %s/%s: %w", debugfs, device, err)
+			return nil, fmt.Errorf("resolving %s/%s: %w", debugfs, device, err)
 		}
 		if seen[dir] {
 			continue
@@ -53,32 +46,32 @@ func (f *files) panels(debugfs string) ([]energy.PanelState, bool, error) {
 		seen[dir] = true
 		statuses, err := f.list(dir, isPSRStatus)
 		if errors.Is(err, fs.ErrPermission) {
-			return nil, true, nil
+			return nil, nil
 		}
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			continue
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("listing %s: %w", dir, err)
+			return nil, fmt.Errorf("listing %s: %w", dir, err)
 		}
 		for _, name := range statuses {
 			path := filepath.Join(dir, name)
 			raw, err := f.Read(path)
 			if errors.Is(err, fs.ErrPermission) {
-				return nil, true, nil
+				return nil, nil
 			}
 			if err != nil {
-				return nil, false, fmt.Errorf("reading %s: %w", path, err)
+				return nil, fmt.Errorf("reading %s: %w", path, err)
 			}
 			mode, refreshing, err := ParsePSRStatus(raw)
 			if err != nil {
-				return nil, false, fmt.Errorf("%s: %w", path, err)
+				return nil, fmt.Errorf("%s: %w", path, err)
 			}
 			out = append(out, energy.PanelState{Device: filepath.Base(dir), Mode: mode, Refreshing: refreshing})
 		}
 	}
 	slices.SortFunc(out, func(a, b energy.PanelState) int { return strings.Compare(a.Device, b.Device) })
-	return out, false, nil
+	return out, nil
 }
 
 func isPSRStatus(e dirent.Entry) bool { return bytes.HasSuffix(e.Name, []byte(psrStatusSuffix)) }

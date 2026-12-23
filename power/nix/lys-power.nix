@@ -43,7 +43,7 @@ lysGo.build {
     grep -qxF "ExecStart=$out/bin/lys-power attention" $out/lib/systemd/user/lys-power-attention.service
     grep -qxF "Exec=$out/bin/lys-power attention" $out/share/dbus-1/services/dev.stubbe.lys.Attention1.service
     grep -qxF "SystemdService=lys-power-attention.service" $out/share/dbus-1/services/dev.stubbe.lys.Attention1.service
-    grep -qxF "d /run/battery-charge 0775 root users -" $out/lib/tmpfiles.d/lys-power.conf
+    grep -qxF "d /run/battery-charge 0755 root root -" $out/lib/tmpfiles.d/lys-power.conf
     grep -qF '<allow own="dev.stubbe.lys.Power1"/>' $out/share/dbus-1/system.d/dev.stubbe.lys.Power1.conf
     grep -qF 'dev.stubbe.lys.power.pause-system-units' $out/share/polkit-1/actions/dev.stubbe.lys.power.policy
     grep -qF 'dev.stubbe.lys.power.charge' $out/share/polkit-1/actions/dev.stubbe.lys.power.policy

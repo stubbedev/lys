@@ -13781,50 +13781,28 @@
       "lib/dbusx",
       "lib/sdnotify",
       "lib/third_party/godbus",
-      "power/charge",
-      "power/device",
-      "power/energy",
       "power/internal/attend",
       "power/internal/autobright",
-      "power/internal/chargepolicy",
       "power/internal/config",
       "power/internal/daemon",
-      "power/internal/energyd",
-      "power/internal/history",
-      "power/internal/meter",
-      "power/internal/predict",
-      "power/internal/sleepcheck",
-      "power/internal/supply",
-      "power/internal/wakesource",
-      "power/profile",
-      "power/sleep"
+      "power/internal/supply"
     ],
     "external": [
       "context",
-      "encoding/json",
       "errors",
-      "flag",
       "fmt",
-      "io",
       "log/slog",
-      "math",
       "os",
       "os/signal",
-      "slices",
-      "strconv",
-      "strings",
       "syscall",
-      "text/tabwriter",
       "time"
-    ],
-    "testImports": [
-      "power/internal/devicepower"
     ],
     "testExternal": [
       "bufio",
-      "bytes",
+      "io",
       "path",
-      "reflect",
+      "slices",
+      "strings",
       "testing"
     ]
   },
@@ -14177,7 +14155,6 @@
     "imports": [
       "lib/third_party/godbus",
       "power/energy",
-      "power/internal/meter",
       "power/internal/supply"
     ],
     "external": [
@@ -14560,6 +14537,24 @@
     ],
     "testExternal": [
       "path/filepath",
+      "testing"
+    ]
+  },
+  "power/internal/tools/threadenergy": {
+    "imports": [
+      "power/energy",
+      "power/internal/config",
+      "power/internal/energyd"
+    ],
+    "external": [
+      "encoding/json",
+      "flag",
+      "fmt",
+      "os",
+      "time"
+    ],
+    "testExternal": [
+      "errors",
       "testing"
     ]
   },

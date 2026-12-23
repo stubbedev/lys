@@ -4,10 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 )
-
-const PanelPoll = 250 * time.Millisecond
 
 type SelfRefresh uint8
 

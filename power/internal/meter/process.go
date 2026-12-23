@@ -72,7 +72,6 @@ func (s *sampler) readProcessAt(dir int, pid uint32) (energy.Process, procstat.S
 	exe, err := s.ReadLinkAt(dir, []byte("exe"))
 	switch {
 	case errors.Is(err, fs.ErrPermission):
-		s.gaps.ProcessesUnreadable++
 		readable = false
 	case err != nil:
 		return energy.Process{}, procstat.Stat{}, err
@@ -224,7 +223,6 @@ func (s *sampler) clients(p *energy.Process, dir int) error {
 	case Gone(err):
 		return nil
 	case errors.Is(err, fs.ErrPermission):
-		s.gaps.ProcessesUnreadable++
 		return nil
 	}
 	return err

@@ -12,14 +12,13 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/power/energy"
-	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 var errFeedClosed = errors.New("the power source feed closed")
 
 type Sampler interface {
-	Sample(now func() time.Time) (energy.Sample, meter.Gaps, error)
+	Sample(now func() time.Time) (energy.Sample, error)
 }
 
 func Cadence(now, lease time.Time, source supply.Source) (time.Duration, bool) {
@@ -110,7 +109,7 @@ func (s *Attribution) Run(ctx context.Context, sources <-chan supply.Source) err
 }
 
 func (s *Attribution) sample() {
-	cur, _, err := s.sampler.Sample(s.now)
+	cur, err := s.sampler.Sample(s.now)
 	if err != nil {
 		s.log.Error("sampling energy counters", "err", err)
 		s.prev = nil

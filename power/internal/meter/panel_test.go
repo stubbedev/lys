@@ -71,33 +71,33 @@ func TestPanelsAreReadOncePerDeviceFromTheDebugfs(t *testing.T) {
 	mc.dri.write("128/clients", "")
 	mc.dri.write("0000:03:00.0/xe_edp_psr_status", psrDisabled)
 	mc.dri.write("version", "1\n")
-	s, gaps := mc.sample(t)
+	s := mc.sample(t)
 	want := []energy.PanelState{
 		{Device: "0000:00:02.0", Mode: energy.SelfRefreshPSR2, Refreshing: true},
 		{Device: "0000:03:00.0", Mode: energy.SelfRefreshOff},
 	}
-	if !reflect.DeepEqual(s.Panels, want) || gaps.PanelsUnreadable {
-		t.Errorf("panels = %+v, gaps %+v; want %+v", s.Panels, gaps, want)
+	if !reflect.DeepEqual(s.Panels, want) {
+		t.Errorf("panels = %+v, want %+v", s.Panels, want)
 	}
 }
 
 func TestWithoutADebugfsThereAreNoPanels(t *testing.T) {
 	mc := newMachine(t)
-	s, gaps := mc.sample(t)
-	if s.Panels != nil || gaps.PanelsUnreadable {
-		t.Errorf("panels = %+v, gaps %+v; want none and no gap", s.Panels, gaps)
+	s := mc.sample(t)
+	if s.Panels != nil {
+		t.Errorf("panels = %+v, want none", s.Panels)
 	}
 }
 
 func TestAMalformedPanelStatusIsAnError(t *testing.T) {
 	mc := newMachine(t)
 	mc.dri.write("0/xe_edp_psr_status", "Sink support: PSR = yes\nPSR mode: PSR9\n")
-	if _, _, err := mc.m.Sample(time.Now); err == nil {
+	if _, err := mc.m.Sample(time.Now); err == nil {
 		t.Error("a status with an unknown mode sampled")
 	}
 }
 
-func TestAnUnreadableDebugfsIsAGapNotAnError(t *testing.T) {
+func TestAnUnreadableDebugfsShowsNoPanelsAndIsNoError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a directory without read permission")
 	}
@@ -111,8 +111,8 @@ func TestAnUnreadableDebugfsIsAGapNotAnError(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	s, gaps := mc.sample(t)
-	if s.Panels != nil || !gaps.PanelsUnreadable {
-		t.Errorf("panels = %+v, gaps %+v; want none and the gap named", s.Panels, gaps)
+	s := mc.sample(t)
+	if s.Panels != nil {
+		t.Errorf("panels = %+v, want none", s.Panels)
 	}
 }

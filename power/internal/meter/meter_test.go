@@ -114,13 +114,13 @@ func pids(g energy.Group) []uint32 {
 	return out
 }
 
-func (mc machine) sample(t *testing.T) (energy.Sample, meter.Gaps) {
+func (mc machine) sample(t *testing.T) energy.Sample {
 	t.Helper()
-	s, gaps, err := mc.m.Sample(func() time.Time { return at })
+	s, err := mc.m.Sample(func() time.Time { return at })
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, gaps
+	return s
 }
 
 func find(t *testing.T, s energy.Sample, cgroup string) energy.Group {
@@ -142,7 +142,7 @@ func TestEveryUnitIsAnAppAndSlicesAreWalked(t *testing.T) {
 	mc.cgroup.write("user.slice/user-1000.slice/user@1000.service/cpu.stat", "usage_usec 99\n")
 	mc.unit("user.slice/user-1000.slice/user@1000.service/init.scope", "1", "")
 	mc.unit(service+"/payload", "0", "")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	var got []string
 	for _, g := range s.Groups {
 		got = append(got, g.Cgroup)
@@ -170,7 +170,7 @@ func TestProcessesThreadsAndTheirSwitches(t *testing.T) {
 	mc.thread("41", "41", "fish", "1", "1")
 	mc.process("42", "sleep")
 	mc.thread("42", "42", "sleep", "0", "0")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	g := find(t, s, appScope)
 	if got := pids(g); !reflect.DeepEqual(got, []uint32{40, 41, 42}) {
 		t.Errorf("pids %v, want 40 41 42", got)
@@ -197,7 +197,7 @@ func TestEachProcessCarriesItsCPUTimeAndStart(t *testing.T) {
 	mc.statOf("7826", "lys-wm", "7356", "15000", "8367", "900")
 	mc.proc.link("7826/exe", "/nix/store/3caj-lys-wm/bin/lys-wm")
 	mc.thread("7826", "7826", "lys-wm", "0", "0")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	g := find(t, s, session)
 	worker, err := procstat.Stat{CPUTicks: 2}.CPU()
 	if err != nil {
@@ -243,7 +243,7 @@ func TestAProcessIsNamedForItsProgramWhereItsCommandNameIsShortened(t *testing.T
 		mc.proc.link("40/exe", "/bin/x")
 		mc.proc.write("40/cmdline", tc.cmdline)
 		mc.thread("40", "40", tc.comm, "0", "0")
-		s, _ := mc.sample(t)
+		s := mc.sample(t)
 		if got := find(t, s, appScope).Processes[0].Command; got != tc.want {
 			t.Errorf("%q run as %q is named %q, want %q", tc.comm, tc.cmdline, got, tc.want)
 		}
@@ -257,7 +257,7 @@ func TestACommandLineLongerThanAPathStillNamesTheProgram(t *testing.T) {
 	mc.proc.link("40/exe", "/bin/java")
 	mc.proc.write("40/cmdline", "/usr/bin/java\x00-cp\x00"+strings.Repeat("x", 3*4096)+"\x00")
 	mc.thread("40", "40", "java", "0", "0")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	if got := find(t, s, appScope).Processes[0].Command; got != "java" {
 		t.Errorf("named %q, want java", got)
 	}
@@ -270,7 +270,7 @@ func TestAProcessWhoseProgramIsGoneIsSkipped(t *testing.T) {
 	mc.thread("40", "40", "foot", "0", "0")
 	mc.stat("41", "zombie", "0", "0", "1")
 	mc.thread("41", "41", "zombie", "0", "0")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	if got := pids(find(t, s, appScope)); !reflect.DeepEqual(got, []uint32{40}) {
 		t.Errorf("pids = %v, want 40 alone: 41 has no program left", got)
 	}
@@ -281,7 +281,7 @@ func TestAMalformedProcessStatIsAnError(t *testing.T) {
 	mc.unit(appScope, "1", "40\n")
 	mc.proc.write("40/stat", "40 (foot) S 1 2 3\n")
 	mc.thread("40", "40", "foot", "0", "0")
-	if _, _, err := mc.m.Sample(time.Now); err == nil {
+	if _, err := mc.m.Sample(time.Now); err == nil {
 		t.Error("a truncated /proc/40/stat sampled")
 	}
 }
@@ -292,12 +292,12 @@ func TestAProcessThatExitsMidSampleIsSkipped(t *testing.T) {
 	mc.process("40", "foot")
 	mc.thread("40", "40", "foot", "1", "1")
 	mc.process("50", "gone")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	if got := pids(find(t, s, appScope)); !reflect.DeepEqual(got, []uint32{40}) {
 		t.Errorf("pids = %v, want 40 alone: 50 has no threads left", got)
 	}
 	mc.unit(appScope, "1", "40\n60\n")
-	s, _ = mc.sample(t)
+	s = mc.sample(t)
 	if got := pids(find(t, s, appScope)); !reflect.DeepEqual(got, []uint32{40}) {
 		t.Errorf("pids = %v, want 40 alone: 60 has no stat left", got)
 	}
@@ -308,7 +308,7 @@ func TestAMalformedThreadStatusIsAnError(t *testing.T) {
 	mc.unit(appScope, "1", "40\n")
 	mc.process("40", "foot")
 	mc.proc.write("40/task/40/status", "Name:\tfoot\n")
-	if _, _, err := mc.m.Sample(time.Now); err == nil {
+	if _, err := mc.m.Sample(time.Now); err == nil {
 		t.Error("a status without switch counts sampled")
 	}
 }
@@ -332,7 +332,7 @@ func TestAFailedSampleLeavesNoDescriptorOpen(t *testing.T) {
 		func() { mc.cgroup.write(appScope+"/cpu.stat", "user_usec 1\n") },
 	} {
 		broken()
-		_, _, err := mc.m.Sample(time.Now)
+		_, err := mc.m.Sample(time.Now)
 		if err == nil {
 			t.Error("a malformed tree sampled")
 		}
@@ -345,7 +345,7 @@ func TestAFailedSampleLeavesNoDescriptorOpen(t *testing.T) {
 func TestACgroupWithoutUsageIsAnError(t *testing.T) {
 	mc := newMachine(t)
 	mc.cgroup.write("cpu.stat", "user_usec 1\n")
-	if _, _, err := mc.m.Sample(time.Now); err == nil {
+	if _, err := mc.m.Sample(time.Now); err == nil {
 		t.Error("a root without usage_usec sampled")
 	}
 }
@@ -364,7 +364,7 @@ func TestGPUClientsAreReadOnceAcrossProcesses(t *testing.T) {
 	}
 	mc.proc.link("40/fd/10", "/dev/dri/renderD128")
 	mc.proc.write("40/fdinfo/10", "drm-driver:\ti915\ndrm-client-id:\t3\ndrm-engine-render:\t20 ns\n")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	want := map[energy.DRMClient]map[string]energy.Engine{
 		{Device: "0000:03:00.0", ID: 7}: {"gfx": {Clock: energy.EngineNanoseconds, Busy: 1500}},
 		{Device: "i915", ID: 3}:         {"render": {Clock: energy.EngineNanoseconds, Busy: 20}},
@@ -385,7 +385,7 @@ func TestOnlyDescriptorsOnADRMDeviceAreGPUClients(t *testing.T) {
 		mc.proc.link("40/fd/"+fd, target)
 		mc.proc.write("40/fdinfo/"+fd, fmt.Sprintf(info, fd))
 	}
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	want := map[energy.DRMClient]map[string]energy.Engine{
 		{Device: "i915", ID: 6}: {"render": {Clock: energy.EngineNanoseconds, Busy: 20}},
 	}
@@ -426,7 +426,7 @@ func TestEnginesCountInNanosecondsOrCycles(t *testing.T) {
 	} {
 		mc := newMachine(t)
 		mc.gpuProcess(tc.info)
-		s, _ := mc.sample(t)
+		s := mc.sample(t)
 		if got := find(t, s, appScope).Processes[0].GPU; !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
@@ -442,7 +442,7 @@ func TestAMalformedDRMCountIsAnErrorNamingItsProcess(t *testing.T) {
 	} {
 		mc := newMachine(t)
 		mc.gpuProcess(bad)
-		_, _, err := mc.m.Sample(time.Now)
+		_, err := mc.m.Sample(time.Now)
 		if err == nil || !strings.Contains(err.Error(), "process 40: fdinfo/3: ") {
 			t.Errorf("%q sampled with %v, want an error naming process 40 and fdinfo/3", bad, err)
 		}
@@ -459,13 +459,13 @@ func TestEnergyCountersPreferThePlatformZone(t *testing.T) {
 	zone("intel-rapl:0", "package-0", "100")
 	zone("intel-rapl:0:0", "core", "50")
 	zone("intel-rapl:1", "package-1", "200")
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	want := []energy.Counter{{Reading: 100, Range: 262143328850}, {Reading: 200, Range: 262143328850}}
 	if !reflect.DeepEqual(s.Energy, want) {
 		t.Errorf("packages = %+v, want %+v", s.Energy, want)
 	}
 	zone("intel-rapl:2", "psys", "300")
-	s, _ = mc.sample(t)
+	s = mc.sample(t)
 	if want := []energy.Counter{{Reading: 300, Range: 262143328850}}; !reflect.DeepEqual(s.Energy, want) {
 		t.Errorf("with psys = %+v, want %+v", s.Energy, want)
 	}
@@ -482,9 +482,9 @@ func TestUnreadableEnergyIsAGapNotAnError(t *testing.T) {
 	if err := os.Chmod(filepath.Join(mc.powercap.root, "intel-rapl:0/energy_uj"), 0); err != nil {
 		t.Fatal(err)
 	}
-	s, gaps := mc.sample(t)
-	if s.Energy != nil || !gaps.EnergyUnreadable {
-		t.Errorf("energy %+v, gaps %+v: want none and the gap named", s.Energy, gaps)
+	s := mc.sample(t)
+	if s.Energy != nil {
+		t.Errorf("energy %+v, want none", s.Energy)
 	}
 }
 
@@ -492,13 +492,13 @@ func TestTheBatteryIsUPowersAndEndsWhileTheMachineCharges(t *testing.T) {
 	mc := newMachine(t)
 	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
 	mc.fake.SetOnBattery(t, true)
-	s, _ := mc.sample(t)
+	s := mc.sample(t)
 	if s.Battery == nil || *s.Battery != 8120000 {
 		t.Errorf("battery = %v, want UPower's 8.12 W", s.Battery)
 	}
 	mc.fake.Set(t, upowertest.BatteryPath, map[string]any{"State": uint32(upower.StateCharging)})
 	mc.fake.SetOnBattery(t, false)
-	if s, _ = mc.sample(t); s.Battery != nil {
+	if s = mc.sample(t); s.Battery != nil {
 		t.Errorf("charging, battery = %v, want none", *s.Battery)
 	}
 }
@@ -506,7 +506,7 @@ func TestTheBatteryIsUPowersAndEndsWhileTheMachineCharges(t *testing.T) {
 func TestTheBatteryIsUnknownRatherThanZeroWithoutUPower(t *testing.T) {
 	mc := newMachine(t)
 	mc.m.Battery = supply.UPower{Client: upower.New(nil)}
-	if s, _ := mc.sample(t); s.Battery != nil {
+	if s := mc.sample(t); s.Battery != nil {
 		t.Errorf("without UPower, battery = %v, want none", *s.Battery)
 	}
 }
@@ -519,7 +519,7 @@ func TestTheOldPowerSupplyIsNotReadForTheBattery(t *testing.T) {
 	supplies.write("BAT0/power_now", "16500000\n")
 	mc.fake.Add(t, upowertest.BatteryPath, upowertest.Battery(80, upower.StateDischarging))
 	mc.fake.SetOnBattery(t, true)
-	if s, _ := mc.sample(t); s.Battery == nil || *s.Battery != 8120000 {
+	if s := mc.sample(t); s.Battery == nil || *s.Battery != 8120000 {
 		t.Errorf("battery = %v, want UPower's 8.12 W rather than the 16.5 W of %s", s.Battery, supplies.root)
 	}
 }
@@ -551,7 +551,7 @@ func gpuApp(t testing.TB, processes, threads int) meter.Meter {
 func sampleAllocations(t *testing.T, m meter.Meter) float64 {
 	t.Helper()
 	return testing.AllocsPerRun(10, func() {
-		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
+		if _, err := m.Sample(func() time.Time { return at }); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -573,7 +573,7 @@ func TestASampleAllocatesPerProcessAndNotPerThread(t *testing.T) {
 func sampleReads(t *testing.T, m meter.Meter) uint64 {
 	t.Helper()
 	return testbuild.ReadCalls(t, func() {
-		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
+		if _, err := m.Sample(func() time.Time { return at }); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -594,7 +594,7 @@ func BenchmarkSampleProcessesWithGPUClients(b *testing.B) {
 	m := gpuApp(b, 40, 1)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, _, err := m.Sample(func() time.Time { return at }); err != nil {
+		if _, err := m.Sample(func() time.Time { return at }); err != nil {
 			b.Fatal(err)
 		}
 	}

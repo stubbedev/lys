@@ -36,12 +36,6 @@ type Battery interface {
 	DischargeMicrowatts() (uint64, bool, error)
 }
 
-type Gaps struct {
-	EnergyUnreadable    bool
-	ProcessesUnreadable int
-	PanelsUnreadable    bool
-}
-
 // sampler takes one sample. It keeps the buffers its files are read into
 // and the strings that repeat from one process and thread to the next.
 type sampler struct {
@@ -53,7 +47,6 @@ type sampler struct {
 	texts  texts
 	seen   map[energy.DRMClient]bool
 	groups []energy.Group
-	gaps   Gaps
 }
 
 // texts holds one string of each text read, for a name a thousand threads
@@ -69,14 +62,16 @@ func (t texts) of(raw []byte) string {
 	return s
 }
 
-func (m Meter) Sample(now func() time.Time) (energy.Sample, Gaps, error) {
+// Sample reads the counters now. What the caller may not read, as a user
+// who is not root, is left out.
+func (m Meter) Sample(now func() time.Time) (energy.Sample, error) {
 	s := sampler{files: newFiles(), m: m, texts: texts{}, seen: map[energy.DRMClient]bool{}}
 	taken, err := s.sample()
 	if err != nil {
-		return energy.Sample{}, s.gaps, err
+		return energy.Sample{}, err
 	}
 	taken.At = now()
-	return taken, s.gaps, nil
+	return taken, nil
 }
 
 func (s *sampler) sample() (energy.Sample, error) {
@@ -86,18 +81,14 @@ func (s *sampler) sample() (energy.Sample, error) {
 	}
 	taken := energy.Sample{TotalCPU: total, Groups: s.groups}
 	counters, err := s.energy()
-	switch {
-	case errors.Is(err, fs.ErrPermission):
-		s.gaps.EnergyUnreadable = true
-	case err != nil:
+	if err != nil && !errors.Is(err, fs.ErrPermission) {
 		return energy.Sample{}, err
-	default:
-		taken.Energy = counters
 	}
+	taken.Energy = counters
 	if taken.Battery, err = s.m.battery(); err != nil {
 		return energy.Sample{}, err
 	}
-	if taken.Panels, s.gaps.PanelsUnreadable, err = s.panels(s.m.DRIDebug); err != nil {
+	if taken.Panels, err = s.panels(s.m.DRIDebug); err != nil {
 		return energy.Sample{}, err
 	}
 	return taken, nil

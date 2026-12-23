@@ -20,6 +20,12 @@
   flatWallpaper = pkgs.runCommand "flat-wallpaper.png" {nativeBuildInputs = [pkgs.imagemagick];} ''
     magick -size 64x64 xc:'#20242c' "png:$out"
   '';
+  threadenergy = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-power.overrideAttrs {
+    pname = "threadenergy";
+    subPackages = ["power/internal/tools/threadenergy"];
+    postInstall = "";
+    doInstallCheck = false;
+  };
   ticking = pkgs.writeText "lys-shell-ticking.yaml" (shellConfig {format = "%H:%M:%S";});
 in {
   name = "idle";
@@ -42,7 +48,7 @@ in {
     environment.sessionVariables.LIBGL_ALWAYS_SOFTWARE = "1";
     hardware.graphics.extraPackages = [pkgs.mesa];
     fonts.packages = [pkgs.inter];
-    environment.systemPackages = [pkgs.weston];
+    environment.systemPackages = [pkgs.weston threadenergy];
     users.users.${user}.extraGroups = ["video" "render" "input"];
   };
 

@@ -25,12 +25,12 @@ func (s *survey) Knobs(ctx context.Context) (device.Knobs, error) {
 	if err != nil {
 		return device.Knobs{}, err
 	}
-	state, err := s.power.Plan(ctx, supplies.Source())
+	state, err := s.power.plan(ctx, supplies.Source())
 	if err != nil {
 		return device.Knobs{}, err
 	}
-	knobs := device.Knobs{Mode: s.cfg.Devices.Mode, Rivals: state.Rivals, Knobs: make([]device.Knob, len(state.Decisions))}
-	for i, d := range state.Decisions {
+	knobs := device.Knobs{Mode: s.cfg.Devices.Mode, Rivals: state.rivals, Knobs: make([]device.Knob, len(state.decisions))}
+	for i, d := range state.decisions {
 		knobs.Knobs[i] = device.Knob{Kind: d.Kind, Subject: d.Subject, Current: string(d.Current), Want: string(d.Want), Reason: d.Reason}
 	}
 	return knobs, nil

@@ -135,13 +135,6 @@ others later when the charge policy fails to run at start.
 ```
 lys-power run       Evaluate continuously (the service runs this)
 lys-power once      Evaluate once
-lys-power status    Print the power source, thresholds, battery health and cycles,
-                    charge limit, dock, profile, prediction, device power and
-                    last sleeps
-lys-power predict   Print the predicted unplug time
-lys-power energy [-for 10s] [-threads] [-json]
-                    Measure what each app costs in power, CPU, wakeups and GPU time,
-                    and how much of the time each panel self-refreshes
 lys-power brightness
                     Set the backlight from the room's light (the user service runs this)
 lys-power attention Answer the idle dim's camera check (the user service the check starts runs this)
@@ -153,9 +146,9 @@ next unplug, `energy` shows what each app uses, `sleeps` how the last sleeps
 went, `devices` each knob of the device power policy, `wakers` what may wake the
 machine, and `limit` and `profile` print or set what lys-power holds.
 
-`lysctl power full` writes a flag file into `/run/battery-charge`, which members of the
-`users` group may write to; the service picks it up at once. `once` suits a
-setup that runs lys-power from a timer or a udev rule instead of as a service.
+`once` suits a setup that runs lys-power from a timer or a udev rule instead of
+as a service. `lysctl power` asks the running service, so there it has nothing
+to ask.
 
 The environment variables `LYS_POWER_SUPPLY_DIR`, `LYS_POWER_STATE_DIR` and
 `LYS_POWER_RUNTIME_DIR` replace `/sys/class/power_supply`,
@@ -275,13 +268,10 @@ device in `/sys/kernel/debug/dri` (i915 and xe), and the report gives the
 mode the driver chose and the share of samples in which the source was in a
 self-refresh state: `SRDENT` for PSR1, `SLEEP`, `SU_STANDBY`, `FAST_SLEEP` or
 `DEEP_SLEEP` for PSR2 and Panel Replay. A still desktop should self-refresh
-in almost every sample. The debugfs is root's, so only the service and
-`lys-power energy` as root read it.
+in almost every sample. The debugfs is root's, so only the service reads it.
 
-`lys-power energy` makes the same measurement in the terminal, over `-for`,
-with each thread's wakeups under `-threads` and as JSON under `-json`. It
-reads the panels every 250 ms of the window. Run it as root to read the RAPL
-counters, every process's GPU time and program, and the panels.
+`lysctl power energy` prints the report in the terminal, over at least the time
+`--for` gives, and as JSON with `--json`, which carries the panels too.
 
 ## Pausing services on battery
 

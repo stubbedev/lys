@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/energyd"
-	"github.com/stubbedev/lys/power/internal/meter"
 	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/powerbus"
 )
@@ -52,7 +51,7 @@ type fakeSampler struct {
 	early   bool
 }
 
-func (f *fakeSampler) Sample(func() time.Time) (energy.Sample, meter.Gaps, error) {
+func (f *fakeSampler) Sample(func() time.Time) (energy.Sample, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.watched {
@@ -66,7 +65,7 @@ func (f *fakeSampler) Sample(func() time.Time) (energy.Sample, meter.Gaps, error
 	return energy.Sample{
 		At:     time.Now(),
 		Groups: []energy.Group{{Cgroup: "app.slice/a.scope", CPU: time.Duration(f.calls) * time.Second, Processes: []energy.Process{{ID: energy.ProcessID{PID: 1}, Command: "a", Threads: threads}}}},
-	}, meter.Gaps{}, nil
+	}, nil
 }
 
 func liveHeap() int64 {

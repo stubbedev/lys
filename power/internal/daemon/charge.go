@@ -29,9 +29,9 @@ import (
 // for a full charge and passes the next departure.
 const ChargeAction polkit.Action = "dev.stubbe.lys.power.charge"
 
-// ChargeInput gathers what the charge policy decides on at now.
-func ChargeInput(cfg config.Config, now time.Time, mains supply.Mains) (chargepolicy.Input, error) {
-	limit, err := ReadLimit(cfg.LimitPath())
+// chargeInput gathers what the charge policy decides on at now.
+func chargeInput(cfg config.Config, now time.Time, mains supply.Mains) (chargepolicy.Input, error) {
+	limit, err := readLimit(cfg.LimitPath())
 	if err != nil {
 		return chargepolicy.Input{}, err
 	}
@@ -47,7 +47,7 @@ func ChargeInput(cfg config.Config, now time.Time, mains supply.Mains) (chargepo
 	if err != nil {
 		return chargepolicy.Input{}, fmt.Errorf("reading unplug history: %w", err)
 	}
-	departure, err := ReadDeparture(cfg.DeparturePath())
+	departure, err := readDeparture(cfg.DeparturePath())
 	if err != nil {
 		return chargepolicy.Input{}, err
 	}
@@ -57,9 +57,9 @@ func ChargeInput(cfg config.Config, now time.Time, mains supply.Mains) (chargepo
 	}, nil
 }
 
-// ReadLimit is the charge limit stored at path, the default before one
+// readLimit is the charge limit stored at path, the default before one
 // is chosen.
-func ReadLimit(path string) (charge.Limit, error) {
+func readLimit(path string) (charge.Limit, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return charge.DefaultLimit, nil
@@ -78,8 +78,8 @@ func ReadLimit(path string) (charge.Limit, error) {
 	return limit, nil
 }
 
-// ReadDeparture is the departure stored at path, zero when none is.
-func ReadDeparture(path string) (time.Time, error) {
+// readDeparture is the departure stored at path, zero when none is.
+func readDeparture(path string) (time.Time, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return time.Time{}, nil
@@ -92,19 +92,6 @@ func ReadDeparture(path string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("reading the next departure in %s: %q is no time", path, raw)
 	}
 	return time.Unix(unix, 0), nil
-}
-
-// RequestFull asks for a full charge until the next unplug.
-func RequestFull(cfg config.Paths, now time.Time) error {
-	path := cfg.FullNowPath()
-	err := os.WriteFile(path, []byte(strconv.FormatInt(now.Unix(), 10)), 0o600)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s is missing, is lys-power.service running?", cfg.RuntimeDir)
-	}
-	if err != nil {
-		return fmt.Errorf("writing %s: %w", path, err)
-	}
-	return nil
 }
 
 // clearDocked drops the docked mark on an AC edge, after the unplug it
@@ -206,7 +193,10 @@ func (c *charges) ChargeFull(ctx context.Context, caller charge.Caller) error {
 	if err := c.allowed(ctx, caller); err != nil {
 		return err
 	}
-	return RequestFull(c.cfg.Paths, c.now())
+	if err := statefile.Write(c.cfg.FullNowPath(), strconv.AppendInt(nil, c.now().Unix(), 10)); err != nil {
+		return fmt.Errorf("asking for a full charge: %w", err)
+	}
+	return nil
 }
 
 func (c *charges) SetDeparture(ctx context.Context, caller charge.Caller, at time.Time) error {

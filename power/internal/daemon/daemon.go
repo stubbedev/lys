@@ -120,7 +120,7 @@ func (p Policy) Eval(now time.Time, supplies supply.Snapshot) (Result, error) {
 	}
 	var result Result
 
-	in, err := ChargeInput(cfg, now, mains)
+	in, err := chargeInput(cfg, now, mains)
 	if err != nil {
 		return result, err
 	}

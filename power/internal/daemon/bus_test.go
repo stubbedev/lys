@@ -157,9 +157,7 @@ func TestAChargePolicyThatCouldNotBeEvaluatedIsFollowedOnceItCan(t *testing.T) {
 		t.Errorf("following a charge policy that fails: %v, want ErrUnavailable", err)
 	}
 	f.write(t, f.cfg.LimitPath(), "90")
-	if err := daemon.RequestFull(f.cfg.Paths, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	f.write(t, f.cfg.FullNowPath(), "now")
 	if got := waittest.For(t, states, "the charge policy"); got.Limit != charge.Limit90 || got.Reason != charge.ReasonRequested {
 		t.Errorf("the first state is %+v, want the full charge asked for at a limit of 90%%", got)
 	}
@@ -180,9 +178,7 @@ func TestAProfileFollowedBeforeTheMachineHadAKnobIsAnnouncedOnceItHas(t *testing
 		t.Errorf("following the profile without a knob: %v, want ErrUnavailable", err)
 	}
 	f.platformProfile(t, "balanced", "low-power balanced performance")
-	if err := daemon.RequestFull(f.cfg.Paths, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	f.write(t, f.cfg.FullNowPath(), "now")
 	if got := waittest.For(t, active, "the profile taken up"); got != profile.Performance {
 		t.Errorf("the profile taken up is %s, want performance on AC", got)
 	}

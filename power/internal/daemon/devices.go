@@ -18,10 +18,9 @@ import (
 
 var ErrNoBus = errors.New("without the system bus, TLP, auto-cpufreq and tuned cannot be ruled out")
 
-type DeviceState struct {
-	Source    supply.Source
-	Rivals    []device.Rival
-	Decisions []devicepower.Decision
+type deviceState struct {
+	rivals    []device.Rival
+	decisions []devicepower.Decision
 }
 
 // DevicePower applies a device power policy.
@@ -38,19 +37,19 @@ func NewDevicePower(cfg config.Config, conn *dbus.Conn, log *slog.Logger) Device
 	return DevicePower{cfg: cfg, conn: conn, log: log, radio: withRadio}
 }
 
-// Plan is what the policy wants for source.
-func (d DevicePower) Plan(ctx context.Context, source supply.Source) (DeviceState, error) {
+// plan is what the policy wants for source.
+func (d DevicePower) plan(ctx context.Context, source supply.Source) (deviceState, error) {
 	rivals, err := rivalsOn(ctx, d.conn)
 	if err != nil {
-		return DeviceState{Source: source}, err
+		return deviceState{}, err
 	}
-	state := DeviceState{Source: source, Rivals: rivals}
+	state := deviceState{rivals: rivals}
 	err = d.radio(func(radio devicepower.Radio) error {
 		inv, err := devicepower.Survey(devicepower.Sysfs{Root: d.cfg.SysDir}, radio)
 		if err != nil {
 			return err
 		}
-		state.Decisions = devicepower.Plan(inv, source, rivals, d.cfg.Devices)
+		state.decisions = devicepower.Plan(inv, source, rivals, d.cfg.Devices)
 		return nil
 	})
 	return state, err
