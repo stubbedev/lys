@@ -102,7 +102,7 @@ func TestAnUnknownProfileIsRefusedBeforeTheHandler(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, profile.Balanced)
 	err := bus.Conn(t).Object(profile.ServiceName, profile.ServicePath).Call(profile.SetActiveMethod, 0, "turbo").Err
-	if dbusErrorName(err) != dbusx.ErrInvalidArgs {
+	if dbusErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("turbo: %v", err)
 	}
 	if _, callers := h.heard(); len(callers) != 0 {
@@ -119,7 +119,7 @@ func TestARefusalIsNotAuthorizedAndAFailureFails(t *testing.T) {
 	failing := &handler{fail: errors.New("write platform_profile: device busy")}
 	bus, _ = serve(t, failing, profile.Balanced)
 	err := profile.NewClient(bus.Conn(t)).SetActive(t.Context(), profile.Performance)
-	if dbusErrorName(err) != dbusx.ErrFailed {
+	if dbusErrorName(err) != dbusx.NameFailed {
 		t.Errorf("a failed switch: %v", err)
 	}
 }

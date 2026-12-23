@@ -125,7 +125,7 @@ func TestShell1DaemonProperties(t *testing.T) {
 		}
 		err := obj.Call(ServiceName+"."+method, 0, args...).Err
 		de, ok := errors.AsType[dbus.Error](err)
-		if !ok || de.Name != dbusx.ErrFailed || de.Body[0] != want {
+		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != want {
 			t.Errorf("%s = %v", method, err)
 		}
 	}
@@ -327,7 +327,7 @@ func TestShell1FocusWithoutFocusSessionsFails(t *testing.T) {
 	for _, method := range []string{"FocusEnd", "FocusStatus"} {
 		err := obj.Call(ServiceName+"."+method, 0).Err
 		de, ok := errors.AsType[dbus.Error](err)
-		if !ok || de.Name != dbusx.ErrFailed || de.Body[0] != errNoFocus {
+		if !ok || de.Name != dbusx.NameFailed || de.Body[0] != errNoFocus {
 			t.Errorf("%s with no Focus sessions = %v, want %q", method, err, errNoFocus)
 		}
 	}

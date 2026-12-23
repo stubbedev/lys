@@ -94,7 +94,7 @@ func TestPagesOfAFolderAndOfEveryInboxFollowTheirCursor(t *testing.T) {
 		"bad cursor":   func() error { _, err := c.Inboxes(ctx, mailapi.Filter{}, mailapi.Cursor{ID: -1}, 5); return err },
 		"thread limit": func() error { _, err := c.Thread(ctx, 1, 0); return err },
 	} {
-		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
+		if err := call(); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
 		}
 	}
@@ -246,11 +246,11 @@ func TestAttachmentHandsOverThePartsBytes(t *testing.T) {
 	if got := readAll(t, file); got != "%PDF-1.4\n" {
 		t.Fatalf("attachment %q", got)
 	}
-	if _, err := c.Attachment(ctx, int64(f.ids[0]), "9"); errorName(err) != dbusx.ErrInvalidArgs || !strings.Contains(err.Error(), "no such part") {
+	if _, err := c.Attachment(ctx, int64(f.ids[0]), "9"); errorName(err) != dbusx.NameInvalidArgs || !strings.Contains(err.Error(), "no such part") {
 		t.Fatalf("a missing part: %v", err)
 	}
 	calls, _ := f.engine.recorded()
-	if _, err := c.Attachment(ctx, int64(f.ids[0]), "../x"); errorName(err) != dbusx.ErrInvalidArgs {
+	if _, err := c.Attachment(ctx, int64(f.ids[0]), "../x"); errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("a part that is no part's name: %v", err)
 	}
 	if after, _ := f.engine.recorded(); len(after) != len(calls) {
@@ -310,7 +310,7 @@ func TestFlagAndMovesReachTheAccountAndNameWhereEachMessageCameFrom(t *testing.T
 		"no addresses":       func() error { _, err := c.Addresses(ctx, "x", 0); return err },
 		"too many addresses": func() error { _, err := c.Addresses(ctx, "x", store.MaxAddresses+1); return err },
 	} {
-		if err := call(); errorName(err) != dbusx.ErrInvalidArgs {
+		if err := call(); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v, want InvalidArgs", name, err)
 		}
 	}

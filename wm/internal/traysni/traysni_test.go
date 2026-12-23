@@ -146,8 +146,8 @@ func TestItemActivationsPressTheIconsButtons(t *testing.T) {
 	}
 	for _, args := range [][]any{{int32(0), "vertical"}, {int32(120), "diagonal"}} {
 		err := obj.Call(itemIface+".Scroll", 0, args...).Err
-		if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != dbusx.ErrInvalidArgs {
-			t.Errorf("Scroll%v: %v, want %s", args, err, dbusx.ErrInvalidArgs)
+		if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != dbusx.NameInvalidArgs {
+			t.Errorf("Scroll%v: %v, want %s", args, err, dbusx.NameInvalidArgs)
 		}
 	}
 	select {

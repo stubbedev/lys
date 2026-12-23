@@ -106,10 +106,10 @@ func TestPicksArriveAsUnitsOfTheirCallerAndBadOnesAreRefusedBeforeTheHandler(t *
 
 	calls := len(h.seen().callers)
 	for _, pick := range []func(context.Context, []string) error{client.PickSystem, client.PickUser} {
-		if err := pick(ctx, []string{"dbus.service"}); dbusErrorName(err) != dbusx.ErrInvalidArgs {
+		if err := pick(ctx, []string{"dbus.service"}); dbusErrorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("an essential unit: %v", err)
 		}
-		if err := pick(ctx, []string{"graphical.target"}); dbusErrorName(err) != dbusx.ErrInvalidArgs {
+		if err := pick(ctx, []string{"graphical.target"}); dbusErrorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("a target: %v", err)
 		}
 	}

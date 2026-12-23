@@ -185,7 +185,7 @@ func isNoSuchObject(err error) bool {
 }
 
 var goneObjectErrors = []string{
-	secretbus.ErrNoSuchObject, dbus.ErrMsgNoObject.Name, dbus.ErrMsgUnknownInterface.Name, "org.freedesktop.DBus.Error.UnknownObject",
+	secretbus.ErrNoSuchObject, dbus.ErrMsgNoObject.Name, dbus.ErrMsgUnknownInterface.Name,
 }
 
 // firstAttribute is the value of the first of names attrs holds.

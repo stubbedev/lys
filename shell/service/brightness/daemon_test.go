@@ -127,12 +127,12 @@ func TestDaemonRefusesWithoutFocusOrWithABadLevel(t *testing.T) {
 	obj := serveDaemon(t, laptopWithMonitor(), func() (string, bool) { return "", false })
 	_, _, err := apply(obj, "", true, 10)
 	de, ok := errors.AsType[dbus.Error](err)
-	if !ok || de.Name != dbusx.ErrFailed || de.Body[0] != "the compositor reports no focused output; name one with --output" {
+	if !ok || de.Name != dbusx.NameFailed || de.Body[0] != "the compositor reports no focused output; name one with --output" {
 		t.Errorf("no focus: %v", err)
 	}
 	_, _, err = apply(obj, "eDP-1", false, 101)
 	de, ok = errors.AsType[dbus.Error](err)
-	if !ok || de.Name != dbusx.ErrInvalidArgs || de.Body[0] != "101 is not in 0..=100" {
+	if !ok || de.Name != dbusx.NameInvalidArgs || de.Body[0] != "101 is not in 0..=100" {
 		t.Errorf("level 101: %v", err)
 	}
 }

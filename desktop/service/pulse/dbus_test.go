@@ -173,7 +173,7 @@ func TestDaemonProperties(t *testing.T) {
 	}
 	err := obj.Call(dbusx.PropertiesInterface+".Set", 0, Interface, "OutputVolume", dbus.MakeVariant(10.0)).Err
 	var derr dbus.Error
-	if !errors.As(err, &derr) || derr.Name != dbusx.ErrPropertyRO {
+	if !errors.As(err, &derr) || derr.Name != dbusx.NamePropertyReadOnly {
 		t.Errorf("Set = %v, want PropertyReadOnly", err)
 	}
 	if err := obj.Call(dbusx.PropertiesInterface+".Get", 0, Interface, "Nope").Err; err == nil {

@@ -72,7 +72,7 @@ func TestFileManager1RefusesWhatIsNoLocalFile(t *testing.T) {
 	for _, uris := range [][]string{nil, {"https://example.org/a.png"}, {transfer.FileURI(hs.path("b.txt")), "sftp://host/x"}} {
 		err := obj.Call("org.freedesktop.FileManager1.ShowItems", 0, append([]string{}, uris...), "").Err
 		var de dbus.Error
-		if !errors.As(err, &de) || de.Name != dbusx.ErrInvalidArgs {
+		if !errors.As(err, &de) || de.Name != dbusx.NameInvalidArgs {
 			t.Errorf("ShowItems %v answered %v, want InvalidArgs", uris, err)
 		}
 	}

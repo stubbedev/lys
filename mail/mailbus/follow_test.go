@@ -534,7 +534,7 @@ func TestSigningInOverTheBusBringsAnAccountOnlineAndARevocationAsksAgain(t *test
 		t.Fatalf("an account never signed in: %+v", got)
 	}
 	ctx := context.Background()
-	if _, err := f.client.SignIn(ctx, "plain"); errorName(err) != dbusx.ErrInvalidArgs {
+	if _, err := f.client.SignIn(ctx, "plain"); errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("signing in a password account: %v", err)
 	}
 	if _, err := f.client.SignIn(ctx, "nobody"); errorName(err) != mailapi.ErrNoSuchAccount {

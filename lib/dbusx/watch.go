@@ -103,7 +103,7 @@ func (s Sender) current(ctx context.Context, conn *dbus.Conn) (unique string, as
 		return s.name, dbus.NoSequence, nil
 	}
 	unique, asOf, err = nameOwner(ctx, conn, s.name)
-	if derr, ok := errors.AsType[dbus.Error](err); ok && derr.Name == errNameHasNoOwner {
+	if derr, ok := errors.AsType[dbus.Error](err); ok && derr.Name == NameHasNoOwner {
 		return "", asOf, nil
 	}
 	return unique, asOf, err
@@ -370,6 +370,12 @@ type Watch struct {
 // channel on conn until it ends, and then removes them, leaving a
 // connection shared with others as it was.
 func WatchSignals(ctx context.Context, conn *dbus.Conn, from Sender, failed func(error), routes ...Route) (*Watch, error) {
+	return startWatch(ctx, conn, from, failed, func() {}, routes)
+}
+
+// startWatch is WatchSignals with begin run on the watch's goroutine
+// before any handler: the signals sent meanwhile wait for it.
+func startWatch(ctx context.Context, conn *dbus.Conn, from Sender, failed func(error), begin func(), routes []Route) (*Watch, error) {
 	if len(routes) == 0 {
 		return nil, fmt.Errorf("watch %s: no signal to watch", from.name)
 	}
@@ -403,6 +409,7 @@ func WatchSignals(ctx context.Context, conn *dbus.Conn, from Sender, failed func
 				w.err = errors.Join(w.err, fmt.Errorf("stop watching %s: %w", from.name, err))
 			}
 		}()
+		begin()
 		for {
 			select {
 			case <-watching.Done():

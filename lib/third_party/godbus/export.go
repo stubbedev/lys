@@ -15,7 +15,7 @@ var (
 		[]any{"Invalid type / number of args"},
 	}
 	ErrMsgNoObject = Error{
-		"org.freedesktop.DBus.Error.NoSuchObject",
+		"org.freedesktop.DBus.Error.UnknownObject",
 		[]any{"No such object"},
 	}
 	ErrMsgUnknownMethod = Error{
@@ -30,7 +30,7 @@ var (
 
 func MakeNoObjectError(path ObjectPath) Error {
 	return Error{
-		"org.freedesktop.DBus.Error.NoSuchObject",
+		"org.freedesktop.DBus.Error.UnknownObject",
 		[]any{fmt.Sprintf("No such object '%s'", string(path))},
 	}
 }
@@ -156,6 +156,15 @@ func (conn *Conn) decodeArguments(m Method, sender string, msg *Message) ([]any,
 	return standardMethodArgumentDecode(m, sender, msg, msg.Body)
 }
 
+// noSuchTarget is the answer to a call object has no method for: that
+// there is no object at path, or else missing.
+func noSuchTarget(object ServerObject, path ObjectPath, missing Error) Error {
+	if o, ok := object.(*exportedObj); ok && o.absent {
+		return MakeNoObjectError(path)
+	}
+	return missing
+}
+
 // handleCall handles the given method call (i.e. looks if it's one of the
 // pre-implemented ones and searches for a corresponding handler if not).
 func (conn *Conn) handleCall(msg *Message) {
@@ -199,13 +208,13 @@ func (conn *Conn) handleCall(msg *Message) {
 
 	iface, exists := object.LookupInterface(ifaceName)
 	if !exists {
-		conn.sendError(MakeUnknownInterfaceError(ifaceName), sender, serial)
+		conn.sendError(noSuchTarget(object, path, MakeUnknownInterfaceError(ifaceName)), sender, serial)
 		return
 	}
 
 	m, exists := iface.LookupMethod(name)
 	if !exists {
-		conn.sendError(MakeUnknownMethodError(name), sender, serial)
+		conn.sendError(noSuchTarget(object, path, MakeUnknownMethodError(name)), sender, serial)
 		return
 	}
 	args, err := conn.decodeArguments(m, sender, msg)

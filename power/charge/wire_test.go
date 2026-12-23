@@ -131,10 +131,10 @@ func TestBadArgumentsAreRefusedBeforeTheHandler(t *testing.T) {
 	h := &handler{}
 	bus, _ := serve(t, h, charge.State{Limit: charge.DefaultLimit, Reason: charge.ReasonUnmanaged, Dock: charge.DockUnknown})
 	obj := bus.Conn(t).Object(charge.ServiceName, charge.ServicePath)
-	if err := obj.Call(charge.SetLimitMethod, 0, byte(87)).Err; dbusErrorName(err) != dbusx.ErrInvalidArgs {
+	if err := obj.Call(charge.SetLimitMethod, 0, byte(87)).Err; dbusErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("a limit of 87: %v", err)
 	}
-	if err := obj.Call(charge.SetDepartureMethod, 0, int64(-1)).Err; dbusErrorName(err) != dbusx.ErrInvalidArgs {
+	if err := obj.Call(charge.SetDepartureMethod, 0, int64(-1)).Err; dbusErrorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("a departure before the epoch: %v", err)
 	}
 	if heard := len(h.snapshot().callers); heard != 0 {

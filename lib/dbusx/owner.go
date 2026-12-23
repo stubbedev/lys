@@ -8,13 +8,11 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
-// bus is the message bus's own name and interface, busPath the object
-// it announces a name gaining or losing its owner from, and
-// errNameHasNoOwner its answer about a name nobody owns.
+// bus is the message bus's own name and interface, and busPath the
+// object it announces a name gaining or losing its owner from.
 const (
-	bus               = "org.freedesktop.DBus"
-	busPath           = dbus.ObjectPath("/org/freedesktop/DBus")
-	errNameHasNoOwner = bus + ".Error.NameHasNoOwner"
+	bus     = "org.freedesktop.DBus"
+	busPath = dbus.ObjectPath("/org/freedesktop/DBus")
 )
 
 // OwnerChange is what NameOwnerChanged carries: the name, and its old

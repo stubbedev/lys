@@ -62,11 +62,11 @@ func TestDaemonRoundTrip(t *testing.T) {
 	// A bad mode is InvalidArgs carrying the parse message.
 	var dbusErr dbus.Error
 	if err := client.SetFitMode(ctx, "tile", ""); !errors.As(err, &dbusErr) ||
-		dbusErr.Name != dbusx.ErrInvalidArgs || dbusErr.Body[0] != "Invalid fit mode: tile" {
+		dbusErr.Name != dbusx.NameInvalidArgs || dbusErr.Body[0] != "Invalid fit mode: tile" {
 		t.Errorf("tile = %#v", err)
 	}
 	if err := client.SetWallpaper(ctx, "/nonexistent.png", ""); !errors.As(err, &dbusErr) ||
-		dbusErr.Name != dbusx.ErrFailed || dbusErr.Body[0] != "image not found: /nonexistent.png" {
+		dbusErr.Name != dbusx.NameFailed || dbusErr.Body[0] != "image not found: /nonexistent.png" {
 		t.Errorf("missing image = %#v", err)
 	}
 
@@ -79,7 +79,7 @@ func TestDaemonRoundTrip(t *testing.T) {
 	if on, _ := client.GetIsCycling(ctx); !on {
 		t.Error("not cycling after start")
 	}
-	if err := client.StartCycling(ctx, dir, 300, "random"); !errors.As(err, &dbusErr) || dbusErr.Name != dbusx.ErrInvalidArgs {
+	if err := client.StartCycling(ctx, dir, 300, "random"); !errors.As(err, &dbusErr) || dbusErr.Name != dbusx.NameInvalidArgs {
 		t.Errorf("bad cycling mode = %#v", err)
 	}
 	if err := client.Next(ctx); err != nil {

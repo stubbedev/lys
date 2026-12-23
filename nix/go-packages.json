@@ -4601,8 +4601,10 @@
       "golang.org/x/sys/unix",
       "io/fs",
       "net",
+      "os/exec",
       "path/filepath",
       "runtime",
+      "sync/atomic",
       "syscall",
       "testing"
     ]
@@ -4616,6 +4618,7 @@
     ],
     "external": [
       "bytes",
+      "context",
       "encoding/binary",
       "errors",
       "fmt",

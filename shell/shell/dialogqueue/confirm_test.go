@@ -65,8 +65,8 @@ func TestConfirmFailsWithoutTheServiceOrMethod(t *testing.T) {
 			t.Fatalf("Confirm with no service = %v, %v", got, err)
 		}
 		de, ok := errors.AsType[dbus.Error](err)
-		if !ok || de.Name != dbusx.ErrServiceUnknown {
-			t.Errorf("Confirm with no service err = %v, want %s", err, dbusx.ErrServiceUnknown)
+		if !ok || de.Name != dbusx.NameServiceUnknown {
+			t.Errorf("Confirm with no service err = %v, want %s", err, dbusx.NameServiceUnknown)
 		}
 	})
 	t.Run("no method", func(t *testing.T) {

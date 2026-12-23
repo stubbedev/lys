@@ -213,14 +213,14 @@ func TestWhatCannotBeSentIsRefusedAndNothingGoesOut(t *testing.T) {
 		"replacing a message": {Account: "work", From: imaptest.User, To: grace, Replaces: parent.ID},
 		"an unknown part":     {Account: "work", From: imaptest.User, To: grace, Parts: []mailapi.Part{{Message: parent.ID, Part: "7"}}},
 	} {
-		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.ErrInvalidArgs {
+		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	if _, err := c.client.Send(ctx, mailapi.Draft{Account: "home", From: imaptest.User, To: grace}); errorName(err) != mailapi.ErrNoSuchAccount {
 		t.Errorf("an unknown account: %v", err)
 	}
-	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.ErrInvalidArgs {
+	if _, err := c.client.Draft(ctx, parent.ID); errorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("resuming a message that is no draft: %v", err)
 	}
 	big := mailapi.Draft{Account: "work", From: imaptest.User, To: grace, Files: []mailapi.DraftFile{attach(t, "big.bin", strings.Repeat("x", compose.MaxAttached+1))}}
@@ -347,7 +347,7 @@ func TestAPictureThatCannotBeShownIsRefused(t *testing.T) {
 		"not a picture":      {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{{File: attach(t, "a.txt", "x").File, ContentID: catID}}},
 		"under one id twice": {Account: "work", From: imaptest.User, To: grace, HTML: catHTML, Files: []mailapi.DraftFile{picture(t, "a.png", "a", catID), picture(t, "b.png", "b", catID)}},
 	} {
-		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.ErrInvalidArgs {
+		if _, err := c.client.Send(ctx, d); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("a picture %s: %v", name, err)
 		}
 	}

@@ -25,7 +25,7 @@ func (c *countedProps) Get(_, name string) (dbus.Variant, *dbus.Error) {
 	defer c.mu.Unlock()
 	v, ok := c.props[name]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError(dbusx.ErrUnknownProperty, []any{name})
+		return dbus.Variant{}, dbus.NewError(dbusx.NameUnknownProperty, []any{name})
 	}
 	c.reads[name]++
 	return v, nil

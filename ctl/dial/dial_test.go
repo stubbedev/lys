@@ -77,7 +77,7 @@ func TestWhatTheErrorsOfACallMean(t *testing.T) {
 		{dbus.Error{Name: "org.freedesktop.DBus.Error.AccessDenied"}, op.Refused},
 		{dbus.Error{Name: "dev.stubbe.lys.Charge1.Error.NotAuthorized"}, op.Refused},
 		{dbus.Error{Name: "dev.stubbe.lys.Error.Cancelled"}, op.Refused},
-		{dbus.Error{Name: dbusx.ErrFailed}, op.Failed},
+		{dbus.Error{Name: dbusx.NameFailed}, op.Failed},
 		{errors.New("broken pipe"), op.Failed},
 	} {
 		if got := kindOf(tc.err); got != tc.want {

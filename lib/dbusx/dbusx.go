@@ -4,7 +4,10 @@
 // and setters over org.freedesktop.DBus.Properties, announcing their
 // changes only after the replies to older reads, introspection
 // built on demand, watching a name for its owner and a peer for its
-// signals, and dialing the system bus within a bound.
+// signals, and dialing the system bus within a bound. A Property is
+// declared once: a Published serves and announces it, Read and Follow
+// give it to a client through a Remote, and a failure crosses the bus
+// as one of the shared Err values (Refuse).
 package dbusx
 
 import (
@@ -20,17 +23,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/godbus/introspect"
 )
 
-// Error names of the standard org.freedesktop.DBus errors.
-const (
-	ErrFailed          = "org.freedesktop.DBus.Error.Failed"
-	ErrInvalidArgs     = "org.freedesktop.DBus.Error.InvalidArgs"
-	ErrUnknownProperty = "org.freedesktop.DBus.Error.UnknownProperty"
-	ErrUnknownIface    = "org.freedesktop.DBus.Error.UnknownInterface"
-	ErrPropertyRO      = "org.freedesktop.DBus.Error.PropertyReadOnly"
-	ErrServiceUnknown  = "org.freedesktop.DBus.Error.ServiceUnknown"
-	ErrNoReply         = "org.freedesktop.DBus.Error.NoReply"
-)
-
 // ErrNameTaken is what Own and Serve wrap when another connection
 // already owns the well-known name, so a caller can tell a taken name
 // from a bus failure.
@@ -43,31 +35,6 @@ const (
 	PropertiesInterface     = "org.freedesktop.DBus.Properties"
 	IntrospectableInterface = "org.freedesktop.DBus.Introspectable"
 )
-
-// Unowned reports a call that failed because nobody owns the name it
-// was sent to.
-func Unowned(err error) bool {
-	de, ok := errors.AsType[dbus.Error](err)
-	return ok && (de.Name == ErrServiceUnknown || de.Name == errNameHasNoOwner)
-}
-
-// Gone reports a call that failed because its destination is not there:
-// nobody owns the name, or its owner went away before answering. A call
-// whose only effect is to take back what the destination held has
-// nothing left to do then.
-func Gone(err error) bool {
-	if Unowned(err) {
-		return true
-	}
-	de, ok := errors.AsType[dbus.Error](err)
-	return ok && de.Name == ErrNoReply
-}
-
-// Failed is fdo::Error::Failed(msg).
-func Failed(msg string) *dbus.Error { return dbus.NewError(ErrFailed, []any{msg}) }
-
-// InvalidArgs is fdo::Error::InvalidArgs(msg).
-func InvalidArgs(msg string) *dbus.Error { return dbus.NewError(ErrInvalidArgs, []any{msg}) }
 
 // Getters maps property names to their read functions. Each returns a
 // value godbus can marshal; the D-Bus signature is taken from it.
@@ -87,7 +54,7 @@ type properties struct {
 func (p *properties) of(iface string) (Getters, *dbus.Error) {
 	getters, ok := p.ifaces[iface]
 	if !ok {
-		return nil, dbus.NewError(ErrUnknownIface, []any{"Unknown interface '" + iface + "'"})
+		return nil, dbus.NewError(NameUnknownInterface, []any{"Unknown interface '" + iface + "'"})
 	}
 	return getters, nil
 }
@@ -100,7 +67,7 @@ func (p *properties) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	}
 	get, ok := getters[name]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError(ErrUnknownProperty, []any{"Unknown property '" + name + "'"})
+		return dbus.Variant{}, dbus.NewError(NameUnknownProperty, []any{"Unknown property '" + name + "'"})
 	}
 	return dbus.MakeVariant(get()), nil
 }
@@ -125,11 +92,11 @@ func (p *properties) Set(iface, name string, value dbus.Variant) *dbus.Error {
 		return derr
 	}
 	if _, ok := getters[name]; !ok {
-		return dbus.NewError(ErrUnknownProperty, []any{"Unknown property '" + name + "'"})
+		return dbus.NewError(NameUnknownProperty, []any{"Unknown property '" + name + "'"})
 	}
 	set, ok := p.setters[iface][name]
 	if !ok {
-		return dbus.NewError(ErrPropertyRO, []any{"Property '" + name + "' is read-only"})
+		return dbus.NewError(NamePropertyReadOnly, []any{"Property '" + name + "' is read-only"})
 	}
 	return set(value)
 }
@@ -146,6 +113,8 @@ type Service struct {
 	Methods any
 	// Properties are the read-only properties.
 	Properties Getters
+	// Published are the read-only properties announced when they change.
+	Published []PublishedProperty
 	// Signals are the signals the interface emits.
 	Signals []SignalDecl
 }
@@ -159,7 +128,10 @@ type Interface struct {
 	Methods    any
 	Properties Getters
 	Setters    Setters
-	Signals    []SignalDecl
+	// Published are the properties besides Properties that hold their
+	// value and are announced when it changes.
+	Published []PublishedProperty
+	Signals   []SignalDecl
 	// Ordered are the methods whose calls run one at a time in arrival
 	// order (dbus.Conn.DispatchInOrder), for a caller that does not wait
 	// for each reply.
@@ -172,12 +144,20 @@ type Interface struct {
 // ending). Export is all or nothing: every interface is checked before
 // any is exported, and a failure leaves none of them at path.
 func Export(conn *dbus.Conn, path dbus.ObjectPath, ifaces ...Interface) (unexport func(), err error) {
-	objects, err := objectsAt(path, ifaces)
+	served, err := withPublished(path, ifaces)
 	if err != nil {
+		return nil, err
+	}
+	objects, err := objectsAt(path, served)
+	if err != nil {
+		return nil, err
+	}
+	if err := announceFrom(conn, path, ifaces); err != nil {
 		return nil, err
 	}
 	for i, o := range objects {
 		if err := conn.Export(o.methods, path, o.iface); err != nil {
+			silence(ifaces)
 			unexportAll(conn, path, objects[:i])
 			return nil, fmt.Errorf("export %s at %s: %w", o.iface, path, err)
 		}
@@ -187,7 +167,10 @@ func Export(conn *dbus.Conn, path dbus.ObjectPath, ifaces ...Interface) (unexpor
 			conn.DispatchInOrder(iface.Name, iface.Ordered...)
 		}
 	}
-	return func() { unexportAll(conn, path, objects) }, nil
+	return func() {
+		silence(ifaces)
+		unexportAll(conn, path, objects)
+	}, nil
 }
 
 // exported is one interface's methods as Export hands them to the
@@ -251,7 +234,7 @@ func unexportAll(conn *dbus.Conn, path dbus.ObjectPath, objects []exported) {
 // ErrNameTaken (the request does not queue), and leaves nothing
 // exported.
 func Serve(conn *dbus.Conn, s Service) (func(), error) {
-	unexport, err := Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Signals: s.Signals})
+	unexport, err := Export(conn, s.Path, Interface{Name: s.Interface, Methods: s.Methods, Properties: s.Properties, Published: s.Published, Signals: s.Signals})
 	if err != nil {
 		return nil, err
 	}

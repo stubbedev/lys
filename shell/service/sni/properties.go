@@ -213,7 +213,7 @@ func (rd itemReader) whole(ctx context.Context, base Item, getErr error) (*Item,
 	return it, answered, nil
 }
 
-var absentPropertyErrors = []string{dbusx.ErrUnknownProperty, dbusx.ErrInvalidArgs, prop.ErrPropNotFound.Name}
+var absentPropertyErrors = []string{dbusx.NameUnknownProperty, dbusx.NameInvalidArgs, prop.ErrPropNotFound.Name}
 
 func absent(err error) bool {
 	derr, ok := errors.AsType[dbus.Error](err)

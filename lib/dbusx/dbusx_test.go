@@ -53,7 +53,7 @@ func TestServeMethodsAndLiveProperties(t *testing.T) {
 	}
 	err := obj.Call(iface+".Fail", 0).Err
 	var de dbus.Error
-	if !errors.As(err, &de) || de.Name != dbusx.ErrFailed || de.Body[0] != "it broke" {
+	if !errors.As(err, &de) || de.Name != dbusx.NameFailed || de.Body[0] != "it broke" {
 		t.Fatalf("Fail = %#v", err)
 	}
 
@@ -77,13 +77,13 @@ func TestServeRejectsUnknownAndWrites(t *testing.T) {
 	defer serve(t, dbustest.SessionConn(t), &count)()
 	obj := dbustest.SessionConn(t).Object(name, path)
 
-	if _, err := obj.GetProperty(iface + ".Nope"); !isDBusError(err, dbusx.ErrUnknownProperty) {
+	if _, err := obj.GetProperty(iface + ".Nope"); !isDBusError(err, dbusx.NameUnknownProperty) {
 		t.Errorf("unknown property: %v", err)
 	}
-	if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0, "com.other", "Count").Err; !isDBusError(err, dbusx.ErrUnknownIface) {
+	if err := obj.Call("org.freedesktop.DBus.Properties.Get", 0, "com.other", "Count").Err; !isDBusError(err, dbusx.NameUnknownInterface) {
 		t.Errorf("unknown interface: %v", err)
 	}
-	if err := obj.SetProperty(iface+".Count", dbus.MakeVariant(uint32(3))); !isDBusError(err, dbusx.ErrPropertyRO) {
+	if err := obj.SetProperty(iface+".Count", dbus.MakeVariant(uint32(3))); !isDBusError(err, dbusx.NamePropertyReadOnly) {
 		t.Errorf("write: %v", err)
 	}
 }
@@ -99,8 +99,8 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	if !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Fatalf("second owner = %v, want ErrNameTaken", err)
 	}
-	if err := client.Object(second.Names()[0], path).Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.ErrUnknownIface) {
-		t.Errorf("Echo on the refused server = %v, want UnknownInterface", err)
+	if err := client.Object(second.Names()[0], path).Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.NameUnknownObject) {
+		t.Errorf("Echo on the refused server = %v, want UnknownObject", err)
 	}
 }
 
@@ -114,8 +114,8 @@ func TestServeReleaseUnexports(t *testing.T) {
 		t.Fatalf("Echo while served: %v", err)
 	}
 	release()
-	if err := obj.Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.ErrUnknownIface) {
-		t.Errorf("Echo after release = %v, want UnknownInterface", err)
+	if err := obj.Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.NameUnknownObject) {
+		t.Errorf("Echo after release = %v, want UnknownObject", err)
 	}
 	if err := client.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, name).Err; err == nil {
 		t.Errorf("%s still owned after release", name)
@@ -159,7 +159,7 @@ func TestExportServesSeveralInterfacesOnOnePath(t *testing.T) {
 	var all map[string]dbus.Variant
 	err = obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "dev.stubbe.lys.Missing1").Store(&all)
 	var de dbus.Error
-	if !errors.As(err, &de) || de.Name != dbusx.ErrUnknownIface {
+	if !errors.As(err, &de) || de.Name != dbusx.NameUnknownInterface {
 		t.Errorf("GetAll of an unexported interface = %v", err)
 	}
 	var xml string
@@ -250,13 +250,13 @@ func TestSettersWriteTheirPropertyOnly(t *testing.T) {
 	if v, err := obj.GetProperty(iface + ".Label"); err != nil || v.Value() != "new" {
 		t.Errorf("Label = %v, %v; want new", v, err)
 	}
-	if err := obj.SetProperty(iface+".Label", dbus.MakeVariant(uint32(1))); !isDBusError(err, dbusx.ErrInvalidArgs) {
+	if err := obj.SetProperty(iface+".Label", dbus.MakeVariant(uint32(1))); !isDBusError(err, dbusx.NameInvalidArgs) {
 		t.Errorf("wrong type: %v", err)
 	}
-	if err := obj.SetProperty(iface+".Fixed", dbus.MakeVariant(uint32(1))); !isDBusError(err, dbusx.ErrPropertyRO) {
+	if err := obj.SetProperty(iface+".Fixed", dbus.MakeVariant(uint32(1))); !isDBusError(err, dbusx.NamePropertyReadOnly) {
 		t.Errorf("read-only: %v", err)
 	}
-	if err := obj.SetProperty(iface+".Nope", dbus.MakeVariant("x")); !isDBusError(err, dbusx.ErrUnknownProperty) {
+	if err := obj.SetProperty(iface+".Nope", dbus.MakeVariant("x")); !isDBusError(err, dbusx.NameUnknownProperty) {
 		t.Errorf("unknown: %v", err)
 	}
 	var xml string
@@ -299,11 +299,11 @@ func TestExportIsAllOrNothing(t *testing.T) {
 			t.Fatalf("%s: Export succeeded", what)
 		}
 		obj := client.Object(server.Names()[0], bad)
-		if err := obj.Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.ErrUnknownIface) {
-			t.Errorf("%s: Echo after a refused Export = %v, want UnknownInterface", what, err)
+		if err := obj.Call(iface+".Echo", 0, "hi").Err; !isDBusError(err, dbusx.NameUnknownObject) {
+			t.Errorf("%s: Echo after a refused Export = %v, want UnknownObject", what, err)
 		}
-		if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, iface).Err; !isDBusError(err, dbusx.ErrUnknownIface) {
-			t.Errorf("%s: GetAll after a refused Export = %v, want UnknownInterface", what, err)
+		if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, iface).Err; !isDBusError(err, dbusx.NameUnknownObject) {
+			t.Errorf("%s: GetAll after a refused Export = %v, want UnknownObject", what, err)
 		}
 		var xml string
 		if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil {

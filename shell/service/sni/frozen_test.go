@@ -53,7 +53,7 @@ func (answer frozenGetAll) GetAll(string) (map[string]dbus.Variant, *dbus.Error)
 func (answer frozenGetAll) Get(_, name string) (dbus.Variant, *dbus.Error) {
 	v, ok := answer()[name]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError(dbusx.ErrUnknownProperty, []any{name})
+		return dbus.Variant{}, dbus.NewError(dbusx.NameUnknownProperty, []any{name})
 	}
 	return v, nil
 }

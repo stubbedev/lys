@@ -149,8 +149,8 @@ func TestAPolkitThatCannotBeAskedIsAFailureSayingHowTheCallerWasNamed(t *testing
 	client, callers := serveOnSystemBus(t)
 	e := busError(t, act(t, client))
 	<-callers
-	if msg, _ := e.Body[0].(string); e.Name != dbusx.ErrFailed || !strings.Contains(msg, string(action)) || !strings.Contains(msg, byPIDFD) {
-		t.Errorf("%s %q, want %s naming %s and %s", e.Name, e.Body[0], dbusx.ErrFailed, action, byPIDFD)
+	if msg, _ := e.Body[0].(string); e.Name != dbusx.NameFailed || !strings.Contains(msg, string(action)) || !strings.Contains(msg, byPIDFD) {
+		t.Errorf("%s %q, want %s naming %s and %s", e.Name, e.Body[0], dbusx.NameFailed, action, byPIDFD)
 	}
 }
 
@@ -284,7 +284,7 @@ func TestReplyAnswersARefusalAsNotAuthorizedAndAnyOtherErrorAsFailed(t *testing.
 	if e := Reply(refusal, notAuthorized); e == nil || e.Name != notAuthorized || e.Body[0] != "no" {
 		t.Errorf("Reply of a refusal = %v", e)
 	}
-	if e := Reply(errors.New("broke"), notAuthorized); e == nil || e.Name != dbusx.ErrFailed || e.Body[0] != "broke" {
+	if e := Reply(errors.New("broke"), notAuthorized); e == nil || e.Name != dbusx.NameFailed || e.Body[0] != "broke" {
 		t.Errorf("Reply of a failure = %v", e)
 	}
 }

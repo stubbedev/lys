@@ -202,6 +202,13 @@ Drop the copy once upstream carries every fix below.
   could find an object between the steps. `addInterface` and
   `deleteInterface` now do each change in one locked step. Pinned by
   `TestConcurrentExportsAndCalls`.
+- `export.go` and `default_handler.go`: a call to a path nothing is
+  exported at is answered `org.freedesktop.DBus.Error.UnknownObject`, the
+  name the D-Bus specification gives it. Upstream's default handler
+  answered `UnknownInterface`, as for an object without the interface, and
+  its other handlers `NoSuchObject`, which no specification has.
+  `Introspect` still answers at every path. Pinned by
+  `TestACallToNoObjectIsUnknownObject`.
 - `lys_signal_fds.go` (with `conn.go`'s `handleSignal`, `default_handler.go`
   and `sequential_handler.go`): each channel a signal is delivered to owns
   the descriptors in the `Signal` it receives. Upstream hands one `Signal`,

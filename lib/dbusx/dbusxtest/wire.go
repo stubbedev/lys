@@ -107,6 +107,12 @@ func (h *Held) Get() any {
 	return v
 }
 
+// AwaitRead returns once a read has taken its value and is held.
+func (h *Held) AwaitRead(t testing.TB) {
+	t.Helper()
+	waittest.For(t, h.reading, "a read to take its value and be held")
+}
+
 // Release lets the held read return.
 func (h *Held) Release() { close(h.release) }
 
@@ -115,7 +121,7 @@ func (h *Held) Release() { close(h.release) }
 func (w *Wire) ReadHeld(t testing.TB, held *Held, iface string) *dbus.Call {
 	t.Helper()
 	read := w.Conn.Object(w.from, w.path).Go(dbusx.PropertiesInterface+".Get", 0, make(chan *dbus.Call, 1), iface, w.property)
-	waittest.For(t, held.reading, "the read to take the older value")
+	held.AwaitRead(t)
 	return read
 }
 
@@ -176,8 +182,7 @@ func EmitPropertiesChanged(conn *dbus.Conn, path dbus.ObjectPath, c dbusx.Change
 // what conn sends of name.
 func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Service, name string, serve func(*dbus.Conn, dbusx.Service) (func(), error)) (*Wire, *Held) {
 	t.Helper()
-	held := Hold(s.Properties[name])
-	s.Properties[name] = held.Get
+	held := holdIn(t, &s, name)
 	release, err := serve(conn, s)
 	if err != nil {
 		t.Fatalf("serve %s: %v", s.Name, err)
@@ -185,3 +190,29 @@ func ServeHolding(t testing.TB, bus *dbustest.Bus, conn *dbus.Conn, s dbusx.Serv
 	t.Cleanup(release)
 	return DialWire(t, bus, conn.Names()[0], s.Path, name), held
 }
+
+func holdIn(t testing.TB, s *dbusx.Service, name string) *Held {
+	t.Helper()
+	for i, p := range s.Published {
+		if p.Name() == name {
+			held := Hold(p.Wire)
+			s.Published = slices.Clone(s.Published)
+			s.Published[i] = heldProperty{PublishedProperty: p, held: held}
+			return held
+		}
+	}
+	get, ok := s.Properties[name]
+	if !ok {
+		t.Fatalf("%s serves no property %s to hold", s.Name, name)
+	}
+	held := Hold(get)
+	s.Properties[name] = held.Get
+	return held
+}
+
+type heldProperty struct {
+	dbusx.PublishedProperty
+	held *Held
+}
+
+func (p heldProperty) Wire() any { return p.held.Get() }

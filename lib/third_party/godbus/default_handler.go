@@ -96,6 +96,10 @@ func (h *defaultHandler) LookupObject(path ObjectPath) (ServerObject, bool) {
 		path = path[:strings.LastIndex(string(path), "/")]
 	}
 
+	// lys-lib patch: a path nothing is exported at still answers
+	// Introspect, and is no object to any other call.
+	subtreeObject.absent = len(subtreeObject.interfaces) == 0
+
 	for name, intf := range h.defaultIntf {
 		if _, exists := subtreeObject.interfaces[name]; exists {
 			continue
@@ -199,6 +203,8 @@ func newExportedObject() *exportedObj {
 type exportedObj struct {
 	mu         sync.RWMutex
 	interfaces map[string]*exportedIntf
+	// absent is set on what answers for a path nothing is exported at.
+	absent bool
 }
 
 func (obj *exportedObj) LookupInterface(name string) (Interface, bool) {

@@ -115,7 +115,7 @@ func TestOpenShowsAMessageThatIsThereAndShowsAndSaysWhenItIsGone(t *testing.T) {
 	h.mu.Lock()
 	h.err = errors.New("lys-mail is not running")
 	h.mu.Unlock()
-	if err := app.Open(ctx, 7, ""); errorName(err) != dbusx.ErrFailed || !strings.Contains(err.Error(), "lys-mail is not running") {
+	if err := app.Open(ctx, 7, ""); errorName(err) != dbusx.NameFailed || !strings.Contains(err.Error(), "lys-mail is not running") {
 		t.Fatalf("opening without the service: %v", err)
 	}
 	h.mu.Lock()
@@ -157,7 +157,7 @@ func TestComposeOpensAMessageToItsAddressesAndRefusesWhatIsNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range [][]string{{"ada"}, {"a@x, b@y"}, {"a@x\nBcc: b@y"}} {
-		if err := app.Compose(ctx, bad, nil, ""); errorName(err) != dbusx.ErrInvalidArgs {
+		if err := app.Compose(ctx, bad, nil, ""); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("compose to %q: %v", bad, err)
 		}
 	}
@@ -184,7 +184,7 @@ func TestComposeWithBodyCarriesTheBodyAndOldComposeLeavesItEmpty(t *testing.T) {
 	if err := app.Compose(ctx, []string{"ada@example.org"}, nil, "tok"); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.ComposeWithBody(ctx, []string{"ada"}, "hello", nil, ""); errorName(err) != dbusx.ErrInvalidArgs {
+	if err := app.ComposeWithBody(ctx, []string{"ada"}, "hello", nil, ""); errorName(err) != dbusx.NameInvalidArgs {
 		t.Errorf("body to no address: %v", err)
 	}
 	h.mu.Lock()
@@ -253,13 +253,13 @@ func TestComposeTakesTheFilesItIsHandedAsDescriptorsAndRefusesWhatItCannotTake(t
 	if err := app.Compose(ctx, []string{"ada@example.org"}, files, "tok"); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Compose(ctx, []string{"ada"}, files, ""); errorName(err) != dbusx.ErrInvalidArgs {
+	if err := app.Compose(ctx, []string{"ada"}, files, ""); errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("files to no address: %v", err)
 	}
 	h.mu.Lock()
 	h.refuse = errors.New("no room on the shelf")
 	h.mu.Unlock()
-	if err := app.Compose(ctx, nil, files[:1], ""); errorName(err) != dbusx.ErrFailed || !strings.Contains(err.Error(), "no room on the shelf") {
+	if err := app.Compose(ctx, nil, files[:1], ""); errorName(err) != dbusx.NameFailed || !strings.Contains(err.Error(), "no room on the shelf") {
 		t.Fatalf("a host that cannot take the files: %v", err)
 	}
 	h.mu.Lock()

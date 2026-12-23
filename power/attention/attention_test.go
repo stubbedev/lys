@@ -72,8 +72,8 @@ func TestAFailedOrInvalidCheckIsAnErrorNotAPresence(t *testing.T) {
 		mu.Unlock()
 		_, err := client.Check(t.Context())
 		var derr dbus.Error
-		if !errors.As(err, &derr) || derr.Name != dbusx.ErrFailed || errors.Is(err, attention.ErrNoCamera) {
-			t.Errorf("answer %v: %v, want %s", a, err, dbusx.ErrFailed)
+		if !errors.As(err, &derr) || derr.Name != dbusx.NameFailed || errors.Is(err, attention.ErrNoCamera) {
+			t.Errorf("answer %v: %v, want %s", a, err, dbusx.NameFailed)
 		}
 	}
 }

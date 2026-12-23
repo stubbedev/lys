@@ -228,7 +228,7 @@ func TestClipboardServesTheSessionsSelection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var de dbus.Error
-	if err := r.obj.CallWithContext(ctx, ClipboardIface+".SelectionWrite", 0, sessA, uint32(1)).Err; !errors.As(err, &de) || de.Name != dbusx.ErrFailed {
+	if err := r.obj.CallWithContext(ctx, ClipboardIface+".SelectionWrite", 0, sessA, uint32(1)).Err; !errors.As(err, &de) || de.Name != dbusx.NameFailed {
 		t.Errorf("a second SelectionWrite = %v, want the no-pending-transfer error", err)
 	}
 

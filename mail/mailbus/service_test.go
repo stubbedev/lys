@@ -313,7 +313,7 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 		"no limit": {"work", account.Inbox, uint32(0)},
 		"too many": {"work", account.Inbox, uint32(store.MaxPage + 1)},
 	} {
-		if err := f.call("NewestUnread", args...).Store(&got); errorName(err) != dbusx.ErrInvalidArgs {
+		if err := f.call("NewestUnread", args...).Store(&got); errorName(err) != dbusx.NameInvalidArgs {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -349,7 +349,7 @@ func TestEnvelopeAndBodyByID(t *testing.T) {
 	}
 	f.engine.set([]byte("Content-Type: multipart/mixed\r\n\r\nno boundary"), nil)
 	err := f.call("Body", int64(f.ids[0])).Store(&b)
-	if errorName(err) != dbusx.ErrFailed {
+	if errorName(err) != dbusx.NameFailed {
 		t.Fatalf("a damaged body: %v", err)
 	}
 	f.engine.set(nil, fmt.Errorf("account work: read: %w", imapsync.ErrOffline))
@@ -373,7 +373,7 @@ func TestMarkReadArchiveAndDeleteReachTheAccount(t *testing.T) {
 	if calls, _ := f.engine.recorded(); fmt.Sprint(calls) != fmt.Sprint(want) {
 		t.Fatalf("engine calls %+v, want %+v", calls, want)
 	}
-	if err := f.call("MarkRead", []int64{}, true).Err; errorName(err) != dbusx.ErrInvalidArgs {
+	if err := f.call("MarkRead", []int64{}, true).Err; errorName(err) != dbusx.NameInvalidArgs {
 		t.Fatalf("marking nothing: %v", err)
 	}
 	if err := f.call("Archive", []int64{int64(f.ids[0]), 9999}).Err; errorName(err) != mailapi.ErrNoSuchMessage {

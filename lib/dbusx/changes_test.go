@@ -217,7 +217,7 @@ func TestAReadAfterAnAnnouncementHasTheNewerValue(t *testing.T) {
 func TestAnAnnouncementForAnInterfaceNotExportedFailsUnsent(t *testing.T) {
 	f := startChanges(t, func(f *changesFixture) func() any { return f.value })
 	f.changes.Announce(path, "dev.stubbe.lys.Missing1", f.turnOn)
-	if err := waittest.For(t, f.failed, "the failure"); !isDBusError(err, dbusx.ErrUnknownIface) {
+	if err := waittest.For(t, f.failed, "the failure"); !isDBusError(err, dbusx.NameUnknownInterface) {
 		t.Fatalf("announce on a missing interface failed with %v, want UnknownInterface", err)
 	}
 	f.changes.Announce(path, iface, f.set(false))

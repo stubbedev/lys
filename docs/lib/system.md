@@ -144,6 +144,11 @@ func main() {
 | Several interfaces at one path, all or nothing | `Export` with `Interface`s |
 | A well-known name alone | `Own`; `ErrNameTaken` if owned |
 | Computed and writable properties | `Getters`, `Setters` |
+| A property declared once for its server and its clients | `Property`, or `Plain` when its value crosses the bus as it is |
+| A property that holds its value and is announced when it changes | `NewPublished`, listed in `Published`; `Set` |
+| Calling a service's interface | `NewRemote` with an `Address`, `Remote.Call`; `Ask` for a method that returns one value |
+| A property read once, or followed | `Read`; `Follow`, `FollowAll` for several of one interface |
+| Failing so that the client can tell why | `Refuse` with an error wrapping `ErrNotFound`, `ErrRefused`, `ErrCancelled`, `ErrUnavailable`, `ErrBusy`, `ErrInvalidArgs` or a `NewNamedError` |
 | A signal declared once | `NewSignal`; `Signal[T]` declares, emits and decodes it |
 | A signal whose arguments are not read | `NewSignal` with a `T` without fields: it decodes whatever the signal carries |
 | Methods run one at a time in arrival order | `Interface.Ordered` |
@@ -163,6 +168,40 @@ func main() {
 A D-Bus method is an exported method whose last result is `*dbus.Error`;
 `Failed` and `InvalidArgs` build common errors. Introspection is generated on
 demand.
+
+An interface's package declares each of its properties once, with the type it
+has on the bus and the functions between that and its Go type:
+
+```go
+var state = dbusx.Property[State, wireState]{Name: "State", Encode: toWire, Decode: fromWire}
+```
+
+The server holds a `NewPublished(state, initial)` in `Service.Published` and
+calls `Set`, which announces a value that changed after the reply to every read
+of the older one, and nothing for one that did not. The client has
+`Read(ctx, remote, state)` and `Follow(ctx, remote, state, handle, failed)`,
+which hands over the value now, each one announced, and the one read again when
+the service returns, never one older than the last. `failed` gets
+`ErrNotRunning` while there is no service. A follower holds two match rules and
+one goroutine, however many properties `FollowAll` gives it, and sends nothing
+while the service stays.
+
+A failure keeps its meaning over the bus. `Refuse(err)` answers under the name
+of the error `err` wraps, and what `Remote.Call`, `Read` and `Follow` return
+satisfies `errors.Is` with the same value:
+
+| D-Bus name | Go value |
+| --- | --- |
+| `dev.stubbe.lys.Error.NotFound` | `ErrNotFound` |
+| `dev.stubbe.lys.Error.Refused` | `ErrRefused` |
+| `dev.stubbe.lys.Error.Cancelled` | `ErrCancelled` |
+| `dev.stubbe.lys.Error.Unavailable`, and an object or interface the service does not serve | `ErrUnavailable` |
+| `dev.stubbe.lys.Error.Busy` | `ErrBusy` |
+| `org.freedesktop.DBus.Error.InvalidArgs` | `ErrInvalidArgs` |
+| No owner on the name, or one that left without answering | `ErrNotRunning` |
+
+Anything else is answered as `Failed`. A call starts a stopped service only when
+its `Address` is `Activatable`; reading and following a property never do.
 
 A `Signal[T]` decodes a body that starts with its arguments: a missing or
 mistyped one is an error, and arguments after them are not read, since an

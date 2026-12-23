@@ -116,8 +116,8 @@ func TestResumeReachesTheDaemonAndCarriesItsFailure(t *testing.T) {
 	mu.Unlock()
 	err := client.Resume(context.Background())
 	var derr dbus.Error
-	if !errors.As(err, &derr) || derr.Name != dbusx.ErrFailed {
-		t.Errorf("a failing resume: %v, want %s", err, dbusx.ErrFailed)
+	if !errors.As(err, &derr) || derr.Name != dbusx.NameFailed {
+		t.Errorf("a failing resume: %v, want %s", err, dbusx.NameFailed)
 	}
 	mu.Lock()
 	defer mu.Unlock()
