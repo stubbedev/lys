@@ -2335,7 +2335,6 @@ License: MIT and Apache-2.0
  limitations under the License.
 
 Files: golang.org/x/image/*
- golang.org/x/net/*
  golang.org/x/sys/*
  golang.org/x/text/*
 Copyright: Copyright 2009 The Go Authors.
