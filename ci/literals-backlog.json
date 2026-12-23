@@ -366,7 +366,6 @@
   "text/uri-list": {"ctl/ops/clipboard": 1},
   "title": {"desktop/config": 1, "lib/wmipc": 1, "settings/internal/settings": 2},
   "title:": {"shell/internal/appicons": 1, "shell/shell/bar": 1},
-  "toggle": {"shell/cmd/lys-shell": 1},
   "trash": {"desktop/config": 1, "mail/mailapi": 1},
   "tray": {"shell/shell/bar": 1},
   "treeman": {"settings/internal/settings": 1},

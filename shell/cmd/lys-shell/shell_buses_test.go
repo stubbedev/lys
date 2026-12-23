@@ -231,54 +231,19 @@ func TestADialogCallWhileTheShellStartsIsAnswered(t *testing.T) {
 	}
 }
 
-func TestOnlyDialogsStartAStoppedShell(t *testing.T) {
-	for _, args := range [][]string{
-		{"audio", "status"},
-		{"audio", "output-volume"},
-		{"audio", "sinks"},
-		{"audio", "output-mute"},
-		{"focus", "status"},
-		{"idle", "status"},
-		{"idle", "on"},
-		{"media", "list"},
-		{"media", "active"},
-		{"notify", "status"},
-		{"notify", "list"},
-		{"notify", "dnd"},
-		{"panel", "reveal"},
-		{"recorder", "status"},
-		{"recorder", "start"},
-		{"systray", "list"},
-		{"systray", "status"},
-		{"toast", "x"},
-		{"wallpaper", "info"},
-		{"widget", "update", "gpu", "42"},
-	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
+func TestOnlyACallToAnInterfaceThatAsksADialogStartsAStoppedShell(t *testing.T) {
+	for _, at := range shellInterfaces {
+		t.Run(at.Interface, func(t *testing.T) {
 			service, started := dbustest.Unstartable(t, shellbus.Name)
-			dbustest.Start(t, service).UseAsSessionBus(t)
-			_, stderr, code := runCaptured(t, false, args...)
-			if code != 1 || !strings.Contains(stderr, "not running") {
-				t.Errorf("exit %d, stderr %q; want it to say that the shell is not running", code, stderr)
+			err := dbusx.NewRemote(dbustest.Start(t, service).Conn(t), at).Call(t.Context(), "Anything", nil)
+			if err == nil {
+				t.Error("a call to a stopped shell that fails to start was answered")
 			}
-			if started() {
-				t.Error("it started the shell")
+			if !at.Activatable && !errors.Is(err, dbusx.ErrNotRunning) {
+				t.Errorf("%v, want %v", err, dbusx.ErrNotRunning)
 			}
-		})
-	}
-	for _, args := range [][]string{
-		{"portal", "share-picker"},
-		{"screenshot", "region"},
-		{"wallpaper", "next"},
-	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			service, started := dbustest.Unstartable(t, shellbus.Name)
-			dbustest.Start(t, service).UseAsSessionBus(t)
-			if _, _, code := runCaptured(t, false, args...); code != 1 {
-				t.Errorf("exit %d with a shell that fails to start, want 1", code)
-			}
-			if !started() {
-				t.Error("it did not start the shell")
+			if started() != at.Activatable {
+				t.Errorf("started the shell: %v, want %v", started(), at.Activatable)
 			}
 		})
 	}

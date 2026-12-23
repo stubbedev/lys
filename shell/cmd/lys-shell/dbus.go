@@ -63,10 +63,7 @@ func withDaemon(d daemon, run func(*cli.Matches, *daemonProxy) error) func(*cli.
 // service is what the CLI's errors call a part of the shell.
 type service string
 
-const (
-	shellService service = "Shell"
-	focusService service = "Focus"
-)
+const shellService service = "Shell"
 
 // run runs do, what op names in the error text, on a connection to the
 // session bus for at most timeout.

@@ -1,4 +1,4 @@
-package main
+package osd_test
 
 import (
 	"context"
@@ -8,15 +8,20 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/mpris2"
 	"github.com/stubbedev/lys/lib/mpris2/mpristest"
+	"github.com/stubbedev/lys/lib/shellbus/shellbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/shell/shell/osd"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
+
+const vlc = mpris2.BusNamePrefix + "vlc"
 
 type osdWindow struct{}
 
@@ -92,49 +97,61 @@ func (h *nowPlayingOSD) titles() []string {
 	return slices.Clone(h.shown)
 }
 
-func startSkippingPlayer(t *testing.T) *mpristest.Player {
-	t.Helper()
-	return startPlayer(t, "vlc", "VLC", "Playing", mpristest.Properties{"Metadata": osdTrack("First")})
-}
-
 func osdTrack(title string) map[string]dbus.Variant {
 	return mpristest.Metadata(map[string]any{"xesam:title": title, "xesam:artist": []string{"Band"}, "mpris:trackid": dbus.ObjectPath("/t/" + title)})
 }
 
-func mediaNext(t *testing.T) {
+func startPlayer(t *testing.T) *mpristest.Player {
 	t.Helper()
-	if _, stderr, code := runCaptured(t, false, "media", "next"); code != 0 {
-		t.Fatalf("media next: %d %s", code, stderr)
+	return mpristest.Start(t, dbustest.SessionConn(t), vlc, mpristest.Properties{"Identity": "VLC", "PlaybackStatus": "Playing", "Metadata": osdTrack("First")})
+}
+
+// serveMedia is the media service of the shell, once vlc is its active player.
+func serveMedia(t *testing.T) *mpris.Service {
+	t.Helper()
+	conn := dbustest.SessionConn(t)
+	service, err := mpris.New(conn, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	shellbustest.Serve(t, conn, mpris.NewDaemon(service).Export)
+	waittest.Until(t, func() bool { p, _ := service.Active(); return p.BusName == vlc }, "vlc to be the active player")
+	return service
+}
+
+func skip(t *testing.T) {
+	t.Helper()
+	if err := mpris.NewClient(dbustest.SessionConn(t)).Next(t.Context(), ""); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestMediaNextShowsTheNowPlayingOSD(t *testing.T) {
+func TestASkipShowsTheNowPlayingOSD(t *testing.T) {
 	dbustest.Session(t)
-	player := startSkippingPlayer(t)
-	c := serveMedia(t, nil)
-	waittest.Until(t, func() bool { return activeName(c) == "org.mpris.MediaPlayer2.vlc" }, "vlc to be the active player")
+	player := startPlayer(t)
+	c := serveMedia(t)
 	h := startNowPlayingOSD(t, config.OsdMediaRequested, c)
 
-	mediaNext(t)
+	skip(t)
 	player.Set("Metadata", osdTrack("Second"))
 	waittest.For(t, h.shows, "the now-playing OSD to show")
 
 	player.Set("Metadata", osdTrack("Third"))
 	waittest.Until(t, func() bool { p, _ := c.Active(); return p.Title == "Third" }, "the active player to play the third track")
-	mediaNext(t)
+	skip(t)
 	player.Set("Metadata", osdTrack("Fourth"))
 	waittest.For(t, h.shows, "the now-playing OSD to show")
 
 	if got := h.titles(); !slices.Equal(got, []string{"Second", "Fourth"}) {
-		t.Errorf("the OSD showed %q, want the two tracks media next skipped to and not the playlist advance", got)
+		t.Errorf("the OSD showed %q, want the two tracks a caller skipped to and not the playlist advance", got)
 	}
 }
 
 func TestEveryTrackChangeShowsWithOsdMediaAlways(t *testing.T) {
 	dbustest.Session(t)
-	player := startSkippingPlayer(t)
-	c := serveMedia(t, nil)
-	waittest.Until(t, func() bool { return activeName(c) == "org.mpris.MediaPlayer2.vlc" }, "vlc to be the active player")
+	player := startPlayer(t)
+	c := serveMedia(t)
 	h := startNowPlayingOSD(t, config.OsdMediaAlways, c)
 
 	player.Set("Metadata", osdTrack("Second"))

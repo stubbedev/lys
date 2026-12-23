@@ -4,20 +4,13 @@ Wayland services CLI
 [1m[32mUsage:[0m [1m[32mlys-shell[0m [32m<COMMAND>[0m
 
 [1m[33mCommands:[0m
-  [1m[32maudio[0m        Audio control commands
   [1m[32micons[0m        Icon management commands
-  [1m[32mmedia[0m        Media player control commands
   [1m[32mnotify[0m       Notification control commands
   [1m[32mpanel[0m        Panel management commands
-  [1m[32mpower[0m        Power profile commands
   [1m[32msystray[0m      System tray commands
   [1m[32mwallpaper[0m    Wallpaper control commands
-  [1m[32midle[0m         Idle inhibit control commands
-  [1m[32mfocus[0m        Focus session commands
   [1m[32mlauncher[0m     Application launcher / dmenu with rofi-compatible flags
   [1m[32mlock[0m         Lock the session via lys-shell's lock screen
-  [1m[32mlogout[0m       Log out of the session through lys-wm or logind
-  [1m[32mvpn[0m          VPN commands
   [1m[32mrecorder[0m     Screen recorder control commands
   [1m[32mscreenshot[0m   Screenshot capture commands
   [1m[32mcolorpicker[0m  Pick a color on screen, print it and copy it; exit status 1 when cancelled
