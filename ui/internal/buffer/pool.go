@@ -120,6 +120,10 @@ func (b *Buffer) Release() {
 	b.free()
 }
 
+// ReplacesFrame reports whether the surface b is for shows a frame already,
+// which b's takes the place of.
+func (b *Buffer) ReplacesFrame() bool { return b.pool != nil && b.pool.shown }
+
 func (b *Buffer) hasContent() bool { return b.Data != nil || b.Target != nil }
 
 // Size is an extent in buffer pixels.
@@ -192,6 +196,9 @@ type Pool struct {
 	buffers  []*Buffer
 	// front is the buffer presented last: its content is the screen's.
 	front *Buffer
+	// shown marks a surface that has presented a frame, at whatever size
+	// and from whatever buffers.
+	shown bool
 
 	// prior is the buffer the last size presented last, pinned: the
 	// first buffer of the new size keeps its pixels at their origin
@@ -330,7 +337,7 @@ func (p *Pool) Presented(b *Buffer, changed *Region) {
 	}
 	// b was just repainted to match the screen, whatever it owed before.
 	b.Stale.Clear()
-	p.front = b
+	p.front, p.shown = b, true
 	for _, o := range p.buffers {
 		if o != b {
 			o.Stale.AddRegion(changed)
@@ -394,14 +401,15 @@ type FrameOutcome uint8
 const (
 	// FrameDrawn went to the GPU: the buffer may be committed.
 	FrameDrawn FrameOutcome = iota
-	// FrameRefused did nothing, the GPU being too far behind: the buffer
-	// goes back and the frame stays owed, stale rects and damage alike,
-	// for the retry the renderer armed.
+	// FrameRefused is not to be shown, the GPU being too far behind or an
+	// image of the frame still on its way there: the buffer goes back, the
+	// surface keeps the frame it shows, and the new one stays owed, stale
+	// rects and damage alike, for the retry the renderer armed.
 	FrameRefused
-	// FrameIncomplete went to the GPU without something still on its way
-	// there, a large image: the buffer may be committed, and what the frame
-	// painted stays owed for the next one, which the commit's frame callback
-	// brings.
+	// FrameIncomplete is a surface's first frame, gone to the GPU without
+	// something still on its way there, a large image: the buffer may be
+	// committed, and what the frame painted stays owed for the next one,
+	// which the commit's frame callback brings.
 	FrameIncomplete
 	// FrameLost failed: the surface turns to the CPU.
 	FrameLost

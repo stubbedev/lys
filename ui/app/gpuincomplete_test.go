@@ -1,26 +1,29 @@
 package app
 
 import (
+	"image"
+	"image/color"
+	"image/draw"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func TestAnIncompleteGPUFrameGoesOutAndStaysOwed(t *testing.T) {
-	label := widget.NewSpacer(40, 20)
-	h := newPaintHarness(label, 120, 60)
+func incompleteHarness(root widget.Widget, wake func(time.Duration)) (h *paintHarness, incomplete *bool) {
+	h, incomplete = newPaintHarness(root, 120, 60), new(bool)
 	w := h.wnd
-	incomplete := false
 	w.renderer = &gpuRenderer{
 		dmabufs: buffer.NewDmabufs(time.Now),
-		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
+		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: wake,
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) {
-			return gpuFrame{incomplete: incomplete}, nil
+			return gpuFrame{incomplete: *incomplete, syncFile: -1}, nil
 		},
 	}
 	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
@@ -29,30 +32,143 @@ func TestAnIncompleteGPUFrameGoesOutAndStaysOwed(t *testing.T) {
 		return b, nil
 	}
 	w.pool = buffer.New(w.allocator(), 3)
-	h.frame()
-	if !w.damage.Empty() {
-		t.Fatal("a complete frame left damage owed")
-	}
+	return h, incomplete
+}
 
-	incomplete = true
-	label.InvalidateRect(render.Rect{X: 4, Y: 4, W: 10, H: 10})
-	commits := h.surf.commits
+func TestAWindowsFirstGPUFrameGoesOutIncompleteAndStaysOwed(t *testing.T) {
+	h, incomplete := incompleteHarness(widget.NewSpacer(40, 20), func(time.Duration) {})
+	w := h.wnd
+	*incomplete = true
 	h.frame()
-	if h.surf.commits != commits+1 {
-		t.Errorf("an incomplete frame made %d commits, want 1: what it drew goes out", h.surf.commits-commits)
+	if h.surf.commits != 1 {
+		t.Fatalf("a window's first frame, incomplete, made %d commits, want 1: what it drew goes out", h.surf.commits)
 	}
 	if w.damage.Empty() || !w.dirty {
-		t.Fatal("an incomplete frame's damage was not kept for the next frame")
+		t.Fatal("the incomplete first frame's damage was not kept for the next frame")
 	}
 
-	incomplete = false
-	commits = h.surf.commits
+	*incomplete = false
 	h.frame()
-	if h.surf.commits != commits+1 || w.paintedPixels == 0 {
-		t.Errorf("the frame after an incomplete one made %d commits painting %d px, want it to repaint what was owed", h.surf.commits-commits, w.paintedPixels)
+	if h.surf.commits != 2 || w.paintedPixels == 0 {
+		t.Errorf("the frame after an incomplete one brought the commits to %d painting %d px, want 2 and what was owed", h.surf.commits, w.paintedPixels)
 	}
 	if !w.damage.Empty() {
 		t.Error("damage still owed after a complete frame")
+	}
+}
+
+func TestAWindowKeepsTheFrameItShowsOverAnIncompleteOne(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		owe  func(h *paintHarness, label *widget.Spacer)
+	}{
+		{"a part repainted", func(_ *paintHarness, label *widget.Spacer) {
+			label.InvalidateRect(render.Rect{X: 4, Y: 4, W: 10, H: 10})
+		}},
+		{"buffers made anew", func(h *paintHarness, _ *widget.Spacer) {
+			for _, b := range h.bufs {
+				b.Target = nil
+			}
+			h.wnd.reallocate()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var wakes []time.Duration
+			label := widget.NewSpacer(40, 20)
+			h, incomplete := incompleteHarness(label, func(d time.Duration) { wakes = append(wakes, d) })
+			w := h.wnd
+			h.frame()
+			if h.surf.commits != 1 || !w.damage.Empty() {
+				t.Fatalf("%d commits, damage owed %v after a complete frame", h.surf.commits, !w.damage.Empty())
+			}
+
+			*incomplete = true
+			tc.owe(h, label)
+			for range 3 {
+				h.frame()
+			}
+			if h.surf.commits != 1 {
+				t.Errorf("incomplete frames made %d commits over the frame shown, want none", h.surf.commits-1)
+			}
+			if w.damage.Empty() || !w.dirty {
+				t.Fatal("the held frame's damage was not kept")
+			}
+			if want := []time.Duration{refusedRetry, refusedRetry, refusedRetry}; !slices.Equal(wakes, want) {
+				t.Errorf("wakes %v, want %v: no frame callback will come", wakes, want)
+			}
+
+			*incomplete = false
+			h.frame()
+			if h.surf.commits != 2 || w.paintedPixels == 0 || !w.damage.Empty() {
+				t.Errorf("once the image was there: %d commits, %d px painted, damage owed %v; want the owed frame out", h.surf.commits, w.paintedPixels, !w.damage.Empty())
+			}
+		})
+	}
+}
+
+type stillLeaf struct {
+	widget.Base
+	still render.StillImage
+}
+
+func (s *stillLeaf) Measure(widget.Axis, int) widget.Sizes { return widget.FixedSizes(40) }
+
+func (s *stillLeaf) Paint(cv *render.Canvas) { cv.DrawImageDevice(s.still, 0, 0) }
+
+func (s *stillLeaf) HitTest(p widget.Point) widget.Widget { return s.HitLeaf(s, p) }
+
+func TestAWindowRepaintedAfterAnIdleSpellNeverLosesItsLargeImage(t *testing.T) {
+	red := color.RGBA{R: 255, A: 255}
+	big := image.NewRGBA(image.Rect(0, 0, 1600, 1400))
+	draw.Draw(big, big.Rect, image.NewUniform(red), image.Point{}, draw.Src)
+	leaf := &stillLeaf{still: render.NewStillImage(big)}
+	h := newDragRigOf(t, leaf, 120, 60)
+	w := h.wnd
+	w.renderer = deviceRenderer(h.dev)
+	awaitPipelines(t, h.dev)
+	draw := func() {
+		t.Helper()
+		shown, commits := w.pool.Front(), h.surf.commits
+		if !w.draw() {
+			t.Fatal(w.drawErr)
+		}
+		if shown != nil && h.surf.commits != commits {
+			shown.Release()
+		}
+		if err := h.dev.Finish(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	draw()
+	if h.surf.commits != 1 {
+		t.Fatalf("the first frame made %d commits, want it out at once", h.surf.commits)
+	}
+	settled := func() bool { draw(); return w.damage.Empty() }
+	waittest.UntilSlow(t, settled, "the image to be on screen")
+
+	for range 2 {
+		if err := h.dev.Trim(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commits := h.surf.commits
+	part := render.Rect{X: 20, Y: 10, W: 30, H: 20}
+	leaf.InvalidateRect(part)
+	waittest.UntilSlow(t, func() bool {
+		done := settled()
+		img, err := w.pool.Front().Target.ReadPixels()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []image.Point{{X: part.X + part.W/2, Y: part.Y + part.H/2}, {X: 100, Y: 50}} {
+			if got := img.RGBAAt(p.X, p.Y); got != red {
+				t.Fatalf("after %d commits the window shows %v at %v, want its image's %v", h.surf.commits-commits, got, p, red)
+			}
+		}
+		return done
+	}, "the repaint to go out")
+	if n := h.surf.commits - commits; n != 1 {
+		t.Errorf("the repaint made %d commits, want 1", n)
 	}
 }
 
@@ -84,7 +200,7 @@ func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.
 		name:    "test", rec: render.NewRecorder(1, 1, render.DeviceScale{Num: 1, Denom: 1}), wake: func(time.Duration) {},
 		render: func(l *render.List, _ *gpu.Target, _ []gpu.Carry, _ bool) (gpuFrame, error) {
 			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, render.DeviceScale{Num: scale.Denom, Denom: scale.Denom}))
-			return gpuFrame{incomplete: incomplete}, nil
+			return gpuFrame{incomplete: incomplete, syncFile: -1}, nil
 		},
 	}
 	w.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {

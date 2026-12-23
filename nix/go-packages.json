@@ -19021,6 +19021,7 @@
       "golang.org/x/image/font/gofont/gomono",
       "golang.org/x/image/font/gofont/goregular",
       "image/color",
+      "image/draw",
       "log",
       "os/exec",
       "regexp",

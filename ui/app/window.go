@@ -1273,7 +1273,7 @@ func (w *hostWindow) draw() bool {
 		}
 		switch outcome {
 		case buffer.FrameRefused:
-			debug.Log("frame", "draw deferred: GPU busy")
+			debug.Log("frame", "draw deferred: the GPU is busy or an image is on its way there")
 			b.Release()
 			w.damage.Refuse()
 			w.dirty = true

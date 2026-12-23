@@ -180,6 +180,30 @@ func TestAnExplicitBufferIsReusedOnlyOnceItsReleasePointSignals(t *testing.T) {
 	}
 }
 
+func TestAHeldFrameLeavesItsBuffersTimelineAlone(t *testing.T) {
+	h, surf, tl, _ := explicitHarness(t, true)
+	explicitFrame(t, h)
+	r := h.wnd.renderer
+	whole := r.render
+	r.render = func(l *render.List, tg *gpu.Target, carry []gpu.Carry, explicit bool) (gpuFrame, error) {
+		drawn, err := whole(l, tg, carry, explicit)
+		drawn.incomplete = true
+		return drawn, err
+	}
+	explicitFrame(t, h)
+	if len(surf.points) != 1 || len(tl.watched) != 1 {
+		t.Fatalf("%d commits and %d release points watched after a held frame, want the first frame's", len(surf.points), len(tl.watched))
+	}
+	if h.bufs[1].Busy() || !h.bufs[0].Busy() {
+		t.Fatalf("held buffer busy %v, shown buffer busy %v; want only the shown one", h.bufs[1].Busy(), h.bufs[0].Busy())
+	}
+	r.render = whole
+	explicitFrame(t, h)
+	if want := [2]uint64{1, 2}; len(surf.points) != 2 || surf.points[1] != want {
+		t.Errorf("points %v, want the next commit's to be the held buffer's first, %v", surf.points, want)
+	}
+}
+
 func TestACompositorWithoutExplicitSyncKeepsTodaysPath(t *testing.T) {
 	h, surf, _, calls := explicitHarness(t, false)
 	for range 3 {

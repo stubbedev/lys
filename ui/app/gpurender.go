@@ -463,16 +463,25 @@ func (r *gpuRenderer) syncFrame(b *buffer.Buffer, syncFile int) error {
 	t := b.Timeline
 	acquire, release := t.Next()
 	err := r.timelines.acquire(t.Syncobj, acquire, syncFile)
-	if syncFile >= 0 {
-		if cerr := unix.Close(syncFile); err == nil && cerr != nil {
-			err = cerr
-		}
+	if cerr := closeSyncFile(syncFile); err == nil {
+		err = cerr
 	}
 	if err != nil {
 		return fmt.Errorf("app: a frame's acquire point %d: %w", acquire, err)
 	}
 	if err := r.timelines.watch(t.Syncobj, release, t.Released); err != nil {
 		return fmt.Errorf("app: a frame's release point %d: %w", release, err)
+	}
+	return nil
+}
+
+// closeSyncFile closes a frame's sync_file, -1 for a frame done already.
+func closeSyncFile(fd int) error {
+	if fd < 0 {
+		return nil
+	}
+	if err := unix.Close(fd); err != nil {
+		return fmt.Errorf("app: close a frame's sync_file %d: %w", fd, err)
 	}
 	return nil
 }
@@ -493,14 +502,17 @@ func (r *gpuRenderer) allocate(w, h int, mods []fourcc.Modifier, done func(*gpu.
 	})
 }
 
-const gpuBusyRetry = 4 * time.Millisecond
+// refusedRetry is how soon the loop draws a refused frame again.
+const refusedRetry = 4 * time.Millisecond
 
 // Frame renders paint into b's target at device scale num over
 // scale.Denom, after the copies carry makes into it (repaint.Region.Blit),
 // in the same submission. A device too far behind refuses the frame, having
 // done nothing, and the loop wakes to retry it: no commit went out, so
 // no frame callback will. A frame drawn without an image still on its way
-// to the device is incomplete: it goes out, and what it painted stays owed.
+// to the device is incomplete: a surface's first goes out, what it painted
+// still owed, and any later one is refused, so the surface keeps the frame it
+// shows until the images of the next are there.
 // A failed frame turns every surface to the CPU (fault), until a new
 // device opens where the old one was lost; with the GPU required it is
 // the error.
@@ -509,7 +521,12 @@ func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint 
 	cv := r.rec.ResetRecorder(b.Width, b.Height, render.DeviceScale{Num: num, Denom: scale.Denom})
 	paint(cv)
 	drawn, err := r.render(cv.Recording(), b.Target, carry, b.Timeline != nil)
-	if err == nil && b.Timeline != nil {
+	held := err == nil && drawn.incomplete && b.ReplacesFrame()
+	switch {
+	case err != nil || b.Timeline == nil:
+	case held:
+		err = closeSyncFile(drawn.syncFile)
+	default:
 		err = r.syncFrame(b, drawn.syncFile)
 	}
 	if drawn.incomplete || (err != nil && !errors.Is(err, gpu.ErrBusy)) {
@@ -520,13 +537,13 @@ func (r *gpuRenderer) Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint 
 	// window would otherwise hold back until its next frame.
 	cv.Recording().End()
 	switch {
+	case err == nil && held, errors.Is(err, gpu.ErrBusy):
+		r.wake(refusedRetry)
+		return buffer.FrameRefused, nil
 	case err == nil && drawn.incomplete:
 		return buffer.FrameIncomplete, nil
 	case err == nil:
 		return buffer.FrameDrawn, nil
-	case errors.Is(err, gpu.ErrBusy):
-		r.wake(gpuBusyRetry)
-		return buffer.FrameRefused, nil
 	case r.required:
 		return buffer.FrameLost, fmt.Errorf("app: GPU frame: %w", err)
 	}

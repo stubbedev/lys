@@ -547,7 +547,7 @@ func (pc *Painter) paint(b *buffer.Buffer, carry []gpu.Carry, regions []render.R
 	}
 	switch outcome {
 	case buffer.FrameRefused:
-		debug.Log("frame", "popup frame deferred: GPU busy")
+		debug.Log("frame", "popup frame deferred: the GPU is busy or an image is on its way there")
 		b.Release()
 		pc.damage.Refuse()
 	case buffer.FrameLost:

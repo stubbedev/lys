@@ -464,8 +464,8 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 	if bufs[0].Stale.Empty() {
 		t.Error("the refused frame cleared the buffer's staleness")
 	}
-	if len(wakes) != 1 || wakes[0] != gpuBusyRetry {
-		t.Errorf("wakes %v, want one retry at %v: no frame callback will come", wakes, gpuBusyRetry)
+	if len(wakes) != 1 || wakes[0] != refusedRetry {
+		t.Errorf("wakes %v, want one retry at %v: no frame callback will come", wakes, refusedRetry)
 	}
 
 	busy = false
