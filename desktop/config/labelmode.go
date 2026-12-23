@@ -15,7 +15,9 @@ const (
 	LabelNever LabelMode = "never"
 )
 
-var _ = registerEnum(LabelAlways, LabelHover, LabelNever)
+func (LabelMode) variants() []string {
+	return names(LabelAlways, LabelHover, LabelNever)
+}
 
 // labelModeOf is the mode a module's label-show switch means: shown
 // always, or never.

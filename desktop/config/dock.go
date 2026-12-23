@@ -15,7 +15,9 @@ const (
 	DockEdgeRight DockEdge = "right"
 )
 
-var _ = registerEnum(DockEdgeBottom, DockEdgeLeft, DockEdgeRight)
+func (DockEdge) variants() []string {
+	return names(DockEdgeBottom, DockEdgeLeft, DockEdgeRight)
+}
 
 // IsVertical reports whether the dock runs down a side of the screen.
 func (e DockEdge) IsVertical() bool { return e != DockEdgeBottom }

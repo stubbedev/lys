@@ -100,4 +100,6 @@ const (
 	ControlCenterMedia ControlCenterSection = "media"
 )
 
-var _ = registerEnum(ControlCenterTiles, ControlCenterSound, ControlCenterMicrophone, ControlCenterBrightness, ControlCenterMedia)
+func (ControlCenterSection) variants() []string {
+	return names(ControlCenterTiles, ControlCenterSound, ControlCenterMicrophone, ControlCenterBrightness, ControlCenterMedia)
+}

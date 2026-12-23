@@ -13,7 +13,9 @@ const (
 	AppIconSourceNative AppIconSource = "native"
 )
 
-var _ = registerEnum(AppIconSourceMapped, AppIconSourceNative)
+func (AppIconSource) variants() []string {
+	return names(AppIconSourceMapped, AppIconSourceNative)
+}
 
 // AudioConfig is the audio module.
 //

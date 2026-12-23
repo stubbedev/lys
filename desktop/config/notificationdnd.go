@@ -83,7 +83,9 @@ const (
 
 var weekdays = []Weekday{WeekdayMon, WeekdayTue, WeekdayWed, WeekdayThu, WeekdayFri, WeekdaySat, WeekdaySun}
 
-var _ = registerEnum(weekdays...)
+func (Weekday) variants() []string {
+	return names(weekdays...)
+}
 
 func (d Weekday) weekday() time.Weekday {
 	for i, w := range weekdays {

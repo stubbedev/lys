@@ -114,7 +114,9 @@ const (
 	WeatherProviderWeatherApi WeatherProvider = "weather-api"
 )
 
-var _ = registerEnum(WeatherProviderOpenMeteo, WeatherProviderVisualCrossing, WeatherProviderWeatherApi)
+func (WeatherProvider) variants() []string {
+	return names(WeatherProviderOpenMeteo, WeatherProviderVisualCrossing, WeatherProviderWeatherApi)
+}
 
 // TemperatureUnit is part of the weather module's configuration.
 //
@@ -132,7 +134,9 @@ const (
 	TemperatureUnitRegion TemperatureUnit = "region"
 )
 
-var _ = registerEnum(TemperatureUnitMetric, TemperatureUnitImperial, TemperatureUnitRegion)
+func (TemperatureUnit) variants() []string {
+	return names(TemperatureUnitMetric, TemperatureUnitImperial, TemperatureUnitRegion)
+}
 
 // Imperial reports whether temperatures read in Fahrenheit, given
 // whether the session's region measures in US customary units.

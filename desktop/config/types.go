@@ -23,7 +23,9 @@ const (
 	LocationRight Location = "right"
 )
 
-var _ = registerEnum(LocationTop, LocationBottom, LocationLeft, LocationRight)
+func (Location) variants() []string {
+	return names(LocationTop, LocationBottom, LocationLeft, LocationRight)
+}
 
 // Layer is the layer-shell layer a surface is placed on.
 //
@@ -42,7 +44,9 @@ const (
 	LayerOverlay Layer = "overlay"
 )
 
-var _ = registerEnum(LayerBackground, LayerBottom, LayerTop, LayerOverlay)
+func (Layer) variants() []string {
+	return names(LayerBackground, LayerBottom, LayerTop, LayerOverlay)
+}
 
 // RoundingLevel is the corner-rounding preference; the radius each
 // level resolves to lives in styling.RoundingRadiusPx.
@@ -66,7 +70,9 @@ const (
 	RoundingFull RoundingLevel = "full"
 )
 
-var _ = registerEnum(RoundingDefault, RoundingNone, RoundingSm, RoundingMd, RoundingLg, RoundingFull)
+func (RoundingLevel) variants() []string {
+	return names(RoundingDefault, RoundingNone, RoundingSm, RoundingMd, RoundingLg, RoundingFull)
+}
 
 // IconWeight is how heavy symbolic icons' strokes are drawn.
 type IconWeight string
@@ -79,7 +85,9 @@ const (
 	IconWeightBold IconWeight = "bold"
 )
 
-var _ = registerEnum(IconWeightRegular, IconWeightBold)
+func (IconWeight) variants() []string {
+	return names(IconWeightRegular, IconWeightBold)
+}
 
 // BorderLocation is the placement of a border: one edge, all edges,
 // or none.
@@ -103,7 +111,9 @@ const (
 	BorderAll BorderLocation = "all"
 )
 
-var _ = registerEnum(BorderNone, BorderTop, BorderBottom, BorderLeft, BorderRight, BorderAll)
+func (BorderLocation) variants() []string {
+	return names(BorderNone, BorderTop, BorderBottom, BorderLeft, BorderRight, BorderAll)
+}
 
 // SizeUnit distinguishes a scale multiplier from absolute pixels.
 type SizeUnit int
@@ -274,7 +284,9 @@ const (
 	TimeFormatRegion TimeFormat = "region"
 )
 
-var _ = registerEnum(TimeFormat12h, TimeFormat24h, TimeFormatRegion)
+func (TimeFormat) variants() []string {
+	return names(TimeFormat12h, TimeFormat24h, TimeFormatRegion)
+}
 
 // TwelveHour reports whether times read on a 12-hour clock, given
 // whether the session's region writes them so.

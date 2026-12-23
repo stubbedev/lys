@@ -21,7 +21,9 @@ const (
 
 var napLevels = []NapLevel{NapLevelDefault, NapLevelNever, NapLevelEfficiencyCores, NapLevelFrozen}
 
-var _ = registerEnum(napLevels...)
+func (NapLevel) variants() []string {
+	return names(napLevels...)
+}
 
 // NapLevels are the nap levels in schema order.
 func NapLevels() []NapLevel { return slices.Clone(napLevels) }

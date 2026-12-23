@@ -140,7 +140,9 @@ const (
 	AppearanceDark Appearance = "dark"
 )
 
-var _ = registerEnum(AppearanceAuto, AppearanceLight, AppearanceDark)
+func (Appearance) variants() []string {
+	return names(AppearanceAuto, AppearanceLight, AppearanceDark)
+}
 
 // Forced is the lightness the mode forces; ok is false for Auto.
 func (a Appearance) Forced() (l tokens.Lightness, ok bool) {
@@ -182,4 +184,6 @@ const (
 	ThemeProviderWallpaper ThemeProvider = "wallpaper"
 )
 
-var _ = registerEnum(ThemeProviderLysShell, ThemeProviderMatugen, ThemeProviderPywal, ThemeProviderWallust, ThemeProviderWallpaper)
+func (ThemeProvider) variants() []string {
+	return names(ThemeProviderLysShell, ThemeProviderMatugen, ThemeProviderPywal, ThemeProviderWallust, ThemeProviderWallpaper)
+}

@@ -127,7 +127,9 @@ const (
 	FitStretch FitMode = "stretch"
 )
 
-var _ = registerEnum(FitFill, FitFit, FitCenter, FitStretch)
+func (FitMode) variants() []string {
+	return names(FitFill, FitFit, FitCenter, FitStretch)
+}
 
 // FitModes is every fit mode, in schema order.
 var FitModes = []FitMode{FitFill, FitFit, FitCenter, FitStretch}
@@ -145,7 +147,9 @@ const (
 	CyclingShuffle CyclingMode = "shuffle"
 )
 
-var _ = registerEnum(CyclingSequential, CyclingShuffle)
+func (CyclingMode) variants() []string {
+	return names(CyclingSequential, CyclingShuffle)
+}
 
 // CyclingModes is every cycling mode, in schema order.
 var CyclingModes = []CyclingMode{CyclingSequential, CyclingShuffle}

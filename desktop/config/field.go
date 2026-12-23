@@ -99,7 +99,7 @@ func ItemField[T any](key string) (FieldMeta, bool) {
 // list's item struct.
 func ItemI18nKey[T any](key string) (string, bool) {
 	t := typeOf[T]()
-	prefix, ok := i18nPrefixes[schemaName(t)]
+	prefix, ok := i18nPrefixes.Get()[schemaName(t)]
 	if !ok {
 		return "", false
 	}

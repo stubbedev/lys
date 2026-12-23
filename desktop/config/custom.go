@@ -330,7 +330,9 @@ const (
 	ExecutionModeWatch ExecutionMode = "watch"
 )
 
-var _ = registerEnum(ExecutionModePoll, ExecutionModeWatch)
+func (ExecutionMode) variants() []string {
+	return names(ExecutionModePoll, ExecutionModeWatch)
+}
 
 // RestartPolicy is part of the custom module's configuration.
 //
@@ -347,7 +349,9 @@ const (
 	RestartPolicyOnFailure RestartPolicy = "on-failure"
 )
 
-var _ = registerEnum(RestartPolicyNever, RestartPolicyOnExit, RestartPolicyOnFailure)
+func (RestartPolicy) variants() []string {
+	return names(RestartPolicyNever, RestartPolicyOnExit, RestartPolicyOnFailure)
+}
 
 // StateColors is part of the custom module's configuration.
 //

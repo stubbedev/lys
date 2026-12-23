@@ -75,7 +75,9 @@ const (
 	OsdTextAlignEnd OsdTextAlign = "end"
 )
 
-var _ = registerEnum(OsdTextAlignStart, OsdTextAlignCenter, OsdTextAlignEnd)
+func (OsdTextAlign) variants() []string {
+	return names(OsdTextAlignStart, OsdTextAlignCenter, OsdTextAlignEnd)
+}
 
 // ToastPreset is one `osd.presets` entry.
 //
@@ -120,4 +122,6 @@ const (
 	OsdMediaNever OsdMedia = "never"
 )
 
-var _ = registerEnum(OsdMediaRequested, OsdMediaAlways, OsdMediaNever)
+func (OsdMedia) variants() []string {
+	return names(OsdMediaRequested, OsdMediaAlways, OsdMediaNever)
+}

@@ -145,4 +145,6 @@ const (
 	ScreenshotBottomLeft ScreenshotCorner = "bottom-left"
 )
 
-var _ = registerEnum(ScreenshotTopLeft, ScreenshotTopRight, ScreenshotBottomRight, ScreenshotBottomLeft)
+func (ScreenshotCorner) variants() []string {
+	return names(ScreenshotTopLeft, ScreenshotTopRight, ScreenshotBottomRight, ScreenshotBottomLeft)
+}

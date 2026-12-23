@@ -251,4 +251,6 @@ const (
 	BackgroundWallpaper LockBackground = "wallpaper"
 )
 
-var _ = registerEnum(BackgroundColor, BackgroundImage, BackgroundWallpaper)
+func (LockBackground) variants() []string {
+	return names(BackgroundColor, BackgroundImage, BackgroundWallpaper)
+}

@@ -6,6 +6,5 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
-// The enums register themselves and a few small tables are built, but
-// not what only the schema and lys-settings read.
-func TestImportingBuildsNoLargeTable(t *testing.T) { testbuild.RequireInitWithin(t, 100<<10) }
+// The tables of the tests count too; the package itself builds next to none.
+func TestImportingBuildsNoLargeTable(t *testing.T) { testbuild.RequireInitWithin(t, 64<<10) }

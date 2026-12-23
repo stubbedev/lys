@@ -731,6 +731,7 @@
       "lib/atomicfile",
       "lib/hexcolor",
       "lib/intconv",
+      "lib/lazy",
       "lib/logind",
       "lib/vaultserver",
       "lib/xdg",

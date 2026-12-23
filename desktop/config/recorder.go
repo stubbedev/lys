@@ -154,7 +154,9 @@ const (
 // RecorderFormats are every recording format.
 var RecorderFormats = []RecorderFormat{RecorderFormatMp4, RecorderFormatMkv}
 
-var _ = registerEnum(RecorderFormats...)
+func (RecorderFormat) variants() []string {
+	return names(RecorderFormats...)
+}
 
 // ReplayOutputFocused is the replay output that follows focus: the
 // output focused when the replay is armed.

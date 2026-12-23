@@ -25,7 +25,9 @@ const (
 	MailProviderYahoo MailProvider = "yahoo"
 )
 
-var _ = registerEnum(MailProviderGeneric, MailProviderGmail, MailProviderOutlook, MailProviderIcloud, MailProviderProton, MailProviderFastmail, MailProviderYahoo)
+func (MailProvider) variants() []string {
+	return names(MailProviderGeneric, MailProviderGmail, MailProviderOutlook, MailProviderIcloud, MailProviderProton, MailProviderFastmail, MailProviderYahoo)
+}
 
 // MailAccount is part of the mail module's configuration.
 //

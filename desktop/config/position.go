@@ -26,4 +26,6 @@ const (
 	ScreenCenterRight ScreenPosition = "center-right"
 )
 
-var _ = registerEnum(ScreenTopLeft, ScreenTopCenter, ScreenTopRight, ScreenBottomLeft, ScreenBottomCenter, ScreenBottomRight, ScreenCenterLeft, ScreenCenterRight)
+func (ScreenPosition) variants() []string {
+	return names(ScreenTopLeft, ScreenTopCenter, ScreenTopRight, ScreenBottomLeft, ScreenBottomCenter, ScreenBottomRight, ScreenCenterLeft, ScreenCenterRight)
+}

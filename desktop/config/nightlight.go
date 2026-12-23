@@ -194,7 +194,9 @@ const (
 	NightlightScheduleCustom NightlightSchedule = "custom"
 )
 
-var _ = registerEnum(NightlightScheduleSun, NightlightScheduleCustom)
+func (NightlightSchedule) variants() []string {
+	return names(NightlightScheduleSun, NightlightScheduleCustom)
+}
 
 // NightlightHours is the custom schedule's night, refused at load when
 // it starts when it ends or a time is not HH:MM.

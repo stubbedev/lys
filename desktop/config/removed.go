@@ -3,6 +3,8 @@ package config
 import (
 	"maps"
 	"slices"
+
+	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // removedKey is a key a section no longer reads: what became of it, and
@@ -43,53 +45,55 @@ const vpnMarksTheLink = "removed: a VPN draws a lock into the connection icon, p
 // removedKeys are, by section path, the keys the section no longer
 // reads. Setting one is an error diagnostic naming where it went, so a
 // setting is never dropped without a word.
-var removedKeys = map[string][]removedKey{
-	"modules":  removedModuleSections(),
-	"launcher": {{"preview-cmd", previewsAreLys, "delete launcher.preview-cmd: pictures, documents and videos are thumbnailed by lys's own decoders"}},
-	"modules.dashboard": {
-		{"dropdown-lock-command", dashboardRunsThePowerMenu, "modules.power.lock-command"},
-		{"dropdown-logout-command", dashboardRunsThePowerMenu, "modules.power.logout-command"},
-		{"dropdown-reboot-command", dashboardRunsThePowerMenu, "modules.power.reboot-command"},
-		{"dropdown-poweroff-command", dashboardRunsThePowerMenu, "modules.power.shutdown-command"},
-		{"usage-warning", sharedThresholds, "thresholds.cpu, thresholds.ram and thresholds.storage"},
-		{"usage-error", sharedThresholds, "thresholds.cpu, thresholds.ram and thresholds.storage"},
-		{"battery-warning", sharedThresholds, "thresholds.battery"},
-		{"battery-critical", sharedThresholds, "thresholds.battery"},
-	},
-	"modules.audio": {
-		{"mic-icon", microphoneIsItsOwnModule, "modules.microphone.icon-live"},
-		{"mic-icon-muted", microphoneIsItsOwnModule, "modules.microphone.icon-muted"},
-		{"mic-hide-when-idle", microphoneIsItsOwnModule, "modules.microphone.hide-when-idle"},
-		{"capture-camera-icon", microphoneIsItsOwnModule, "modules.microphone.capture-camera-icon"},
-		{"capture-screen-icon", microphoneIsItsOwnModule, "modules.microphone.capture-screen-icon"},
-		{"capture-color", microphoneIsItsOwnModule, "modules.microphone.capture-color"},
-	},
-	"modules.cpu":     {{"thresholds", sharedThresholds, "thresholds.cpu"}},
-	"modules.ram":     {{"thresholds", sharedThresholds, "thresholds.ram"}},
-	"modules.storage": {{"thresholds", sharedThresholds, "thresholds.storage"}},
-	"modules.battery": {{"thresholds", sharedThresholds, "thresholds.battery"}},
-	"modules.bitwarden": {
-		{"lock-after", vaultMoved, "lys-secrets --vault-lock-after (services.lys-secrets.vault.lockAfter)"},
-		{"sync-interval", vaultMoved, "lys-secrets --vault-sync-interval (services.lys-secrets.vault.syncInterval)"},
-	},
-	"modules.network": {
-		{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"},
-		{"vpn-connected-icon", vpnMarksTheLink, "delete modules.network.vpn-connected-icon"},
-		{"vpn-connecting-icon", vpnMarksTheLink, "delete modules.network.vpn-connecting-icon"},
-	},
-	"modules.systray": {
-		{"internal-padding", trayIsBarButtons, "delete modules.systray.internal-padding; bar.module-spacing and bar.padding-ends space the tray"},
-		{"border-show", trayIsBarButtons, "delete modules.systray.border-show"},
-		{"border-color", trayIsBarButtons, "delete modules.systray.border-color"},
-		{"button-bg-color", trayIsBarButtons, "delete modules.systray.button-bg-color"},
-	},
-	"modules.cava": {
-		{"border-show", cavaDrawsNoContainer, "delete modules.cava.border-show"},
-		{"border-color", cavaDrawsNoContainer, "delete modules.cava.border-color"},
-		{"button-bg-color", cavaDrawsNoContainer, "delete modules.cava.button-bg-color"},
-	},
-	"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
-}
+var removedKeys = lazy.Value[map[string][]removedKey]{Make: func() map[string][]removedKey {
+	return map[string][]removedKey{
+		"modules":  removedModuleSections(),
+		"launcher": {{"preview-cmd", previewsAreLys, "delete launcher.preview-cmd: pictures, documents and videos are thumbnailed by lys's own decoders"}},
+		"modules.dashboard": {
+			{"dropdown-lock-command", dashboardRunsThePowerMenu, "modules.power.lock-command"},
+			{"dropdown-logout-command", dashboardRunsThePowerMenu, "modules.power.logout-command"},
+			{"dropdown-reboot-command", dashboardRunsThePowerMenu, "modules.power.reboot-command"},
+			{"dropdown-poweroff-command", dashboardRunsThePowerMenu, "modules.power.shutdown-command"},
+			{"usage-warning", sharedThresholds, "thresholds.cpu, thresholds.ram and thresholds.storage"},
+			{"usage-error", sharedThresholds, "thresholds.cpu, thresholds.ram and thresholds.storage"},
+			{"battery-warning", sharedThresholds, "thresholds.battery"},
+			{"battery-critical", sharedThresholds, "thresholds.battery"},
+		},
+		"modules.audio": {
+			{"mic-icon", microphoneIsItsOwnModule, "modules.microphone.icon-live"},
+			{"mic-icon-muted", microphoneIsItsOwnModule, "modules.microphone.icon-muted"},
+			{"mic-hide-when-idle", microphoneIsItsOwnModule, "modules.microphone.hide-when-idle"},
+			{"capture-camera-icon", microphoneIsItsOwnModule, "modules.microphone.capture-camera-icon"},
+			{"capture-screen-icon", microphoneIsItsOwnModule, "modules.microphone.capture-screen-icon"},
+			{"capture-color", microphoneIsItsOwnModule, "modules.microphone.capture-color"},
+		},
+		"modules.cpu":     {{"thresholds", sharedThresholds, "thresholds.cpu"}},
+		"modules.ram":     {{"thresholds", sharedThresholds, "thresholds.ram"}},
+		"modules.storage": {{"thresholds", sharedThresholds, "thresholds.storage"}},
+		"modules.battery": {{"thresholds", sharedThresholds, "thresholds.battery"}},
+		"modules.bitwarden": {
+			{"lock-after", vaultMoved, "lys-secrets --vault-lock-after (services.lys-secrets.vault.lockAfter)"},
+			{"sync-interval", vaultMoved, "lys-secrets --vault-sync-interval (services.lys-secrets.vault.syncInterval)"},
+		},
+		"modules.network": {
+			{"vpn-disconnected-icon", offVPNDrawsNothing, "delete modules.network.vpn-disconnected-icon"},
+			{"vpn-connected-icon", vpnMarksTheLink, "delete modules.network.vpn-connected-icon"},
+			{"vpn-connecting-icon", vpnMarksTheLink, "delete modules.network.vpn-connecting-icon"},
+		},
+		"modules.systray": {
+			{"internal-padding", trayIsBarButtons, "delete modules.systray.internal-padding; bar.module-spacing and bar.padding-ends space the tray"},
+			{"border-show", trayIsBarButtons, "delete modules.systray.border-show"},
+			{"border-color", trayIsBarButtons, "delete modules.systray.border-color"},
+			{"button-bg-color", trayIsBarButtons, "delete modules.systray.button-bg-color"},
+		},
+		"modules.cava": {
+			{"border-show", cavaDrawsNoContainer, "delete modules.cava.border-show"},
+			{"border-color", cavaDrawsNoContainer, "delete modules.cava.border-color"},
+			{"button-bg-color", cavaDrawsNoContainer, "delete modules.cava.button-bg-color"},
+		},
+		"modules.screenshot": {{"ocr-languages", textReadingIsLys, "delete modules.screenshot.ocr-languages: `lys-shell screenshot text` reads Latin script in the UI's fonts and the installed sans-serif, serif and monospace ones"}},
+	}
+}}
 
 // removedModuleSections are the modules sections of the removed bar
 // modules, each pointing to its replacement's section.
@@ -106,7 +110,7 @@ func removedModuleSections() []removedKey {
 // reportRemoved sinks an error for each removed key tree sets in the
 // section at path.
 func (a *layerApply) reportRemoved(tree any, path string) {
-	for _, r := range removedKeys[path] {
+	for _, r := range removedKeys.Get()[path] {
 		if _, ok := lookup(tree, r.key); !ok {
 			continue
 		}

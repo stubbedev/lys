@@ -77,7 +77,9 @@ const (
 	AutoSaverNever AutoSaverLevel = "never"
 )
 
-var _ = registerEnum(AutoSaverLow, AutoSaverCritical, AutoSaverNever)
+func (AutoSaverLevel) variants() []string {
+	return names(AutoSaverLow, AutoSaverCritical, AutoSaverNever)
+}
 
 // DefaultsPowerProfiles returns the schema defaults.
 func DefaultsPowerProfiles() PowerProfilesConfig {

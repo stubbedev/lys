@@ -327,13 +327,15 @@ const (
 	AnimationLift AnimationType = "lift"
 )
 
-var _ = registerEnum(
-	AnimationNone, AnimationFade,
-	AnimationSlideUp, AnimationSlideDown, AnimationSlideLeft, AnimationSlideRight,
-	AnimationSwingUp, AnimationSwingDown, AnimationSwingLeft, AnimationSwingRight,
-	AnimationBounce, AnimationGenie, AnimationZoom, AnimationRotate, AnimationFlip,
-	AnimationLift,
-)
+func (AnimationType) variants() []string {
+	return names(
+		AnimationNone, AnimationFade,
+		AnimationSlideUp, AnimationSlideDown, AnimationSlideLeft, AnimationSlideRight,
+		AnimationSwingUp, AnimationSwingDown, AnimationSwingLeft, AnimationSwingRight,
+		AnimationBounce, AnimationGenie, AnimationZoom, AnimationRotate, AnimationFlip,
+		AnimationLift,
+	)
+}
 
 // SurfaceAnimation is one surface's override.
 //

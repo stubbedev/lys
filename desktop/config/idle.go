@@ -126,7 +126,9 @@ const (
 	SleepActionSuspendThenHibernate SleepAction = "suspend-then-hibernate"
 )
 
-var _ = registerEnum(SleepActionAuto, SleepActionSuspend, SleepActionHibernate, SleepActionHybridSleep, SleepActionSuspendThenHibernate)
+func (SleepAction) variants() []string {
+	return names(SleepActionAuto, SleepActionSuspend, SleepActionHibernate, SleepActionHybridSleep, SleepActionSuspendThenHibernate)
+}
 
 // PowerAction is the logind sleep the action names.
 func (a SleepAction) PowerAction() logind.PowerAction {
@@ -160,7 +162,9 @@ const (
 	IdleAttentionSoonerWhenAbsent IdleAttention = "sooner-when-absent"
 )
 
-var _ = registerEnum(IdleAttentionOff, IdleAttentionPostponeDim, IdleAttentionSoonerWhenAbsent)
+func (IdleAttention) variants() []string {
+	return names(IdleAttentionOff, IdleAttentionPostponeDim, IdleAttentionSoonerWhenAbsent)
+}
 
 func (a IdleAttention) attention() idlepolicy.Attention {
 	switch a {

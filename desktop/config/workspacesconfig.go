@@ -21,7 +21,9 @@ const (
 	DisplayModeNone DisplayMode = "none"
 )
 
-var _ = registerEnum(DisplayModeLabel, DisplayModeIcon, DisplayModeNone)
+func (DisplayMode) variants() []string {
+	return names(DisplayModeLabel, DisplayModeIcon, DisplayModeNone)
+}
 
 // Numbering is part of the workspaces module's configuration.
 //
@@ -39,7 +41,9 @@ const (
 	NumberingRelative Numbering = "relative"
 )
 
-var _ = registerEnum(NumberingAbsolute, NumberingRelative)
+func (Numbering) variants() []string {
+	return names(NumberingAbsolute, NumberingRelative)
+}
 
 // UrgentMode is part of the workspaces module's configuration.
 //
@@ -56,7 +60,9 @@ const (
 	UrgentApplication UrgentMode = "application"
 )
 
-var _ = registerEnum(UrgentWorkspace, UrgentApplication)
+func (UrgentMode) variants() []string {
+	return names(UrgentWorkspace, UrgentApplication)
+}
 
 // ActiveIndicator is part of the workspaces module's configuration.
 //
@@ -71,7 +77,9 @@ const (
 	ActiveUnderline ActiveIndicator = "underline"
 )
 
-var _ = registerEnum(ActiveBackground, ActiveUnderline)
+func (ActiveIndicator) variants() []string {
+	return names(ActiveBackground, ActiveUnderline)
+}
 
 // WorkspaceStyle is part of the workspaces module's configuration.
 //
@@ -104,7 +112,9 @@ const (
 	LabelIndexAndName LabelStrategy = "index-and-name"
 )
 
-var _ = registerEnum(LabelIndex, LabelNameOrIndex, LabelNameOnly, LabelIndexAndName)
+func (LabelStrategy) variants() []string {
+	return names(LabelIndex, LabelNameOrIndex, LabelNameOnly, LabelIndexAndName)
+}
 
 // WorkspacesConfig configures the workspaces module, the same on every
 // compositor; a key only some compositors honour says which.

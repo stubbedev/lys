@@ -153,7 +153,9 @@ const (
 	MediaIconTypeApplicationMapped MediaIconType = "application-mapped"
 )
 
-var _ = registerEnum(MediaIconTypeDefault, MediaIconTypeApplication, MediaIconTypeSpinningDisc, MediaIconTypeApplicationMapped)
+func (MediaIconType) variants() []string {
+	return names(MediaIconTypeDefault, MediaIconTypeApplication, MediaIconTypeSpinningDisc, MediaIconTypeApplicationMapped)
+}
 
 // IconMapping is one glob pattern -> icon pair.
 type IconMapping struct {

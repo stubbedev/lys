@@ -80,18 +80,20 @@ const (
 	TokenBorderError CssToken = "border-error"
 )
 
-var _ = registerEnum(
-	TokenBgBase, TokenBgSurface, TokenBgSurfaceElevated, TokenBgElevated,
-	TokenBgOverlay, TokenBgHover, TokenBgActive, TokenBgSelected,
-	TokenFgDefault, TokenFgMuted, TokenFgSubtle, TokenFgOnAccent,
-	TokenAccent, TokenAccentSubtle, TokenAccentHover,
-	TokenStatusError, TokenStatusWarning, TokenStatusSuccess, TokenStatusInfo,
-	TokenStatusErrorSubtle, TokenStatusWarningSubtle, TokenStatusSuccessSubtle,
-	TokenStatusInfoSubtle, TokenStatusErrorHover,
-	TokenRed, TokenYellow, TokenGreen, TokenBlue,
-	TokenBorderSubtle, TokenBorderDefault, TokenBorderStrong,
-	TokenBorderAccent, TokenBorderError,
-)
+func (CssToken) variants() []string {
+	return names(
+		TokenBgBase, TokenBgSurface, TokenBgSurfaceElevated, TokenBgElevated,
+		TokenBgOverlay, TokenBgHover, TokenBgActive, TokenBgSelected,
+		TokenFgDefault, TokenFgMuted, TokenFgSubtle, TokenFgOnAccent,
+		TokenAccent, TokenAccentSubtle, TokenAccentHover,
+		TokenStatusError, TokenStatusWarning, TokenStatusSuccess, TokenStatusInfo,
+		TokenStatusErrorSubtle, TokenStatusWarningSubtle, TokenStatusSuccessSubtle,
+		TokenStatusInfoSubtle, TokenStatusErrorHover,
+		TokenRed, TokenYellow, TokenGreen, TokenBlue,
+		TokenBorderSubtle, TokenBorderDefault, TokenBorderStrong,
+		TokenBorderAccent, TokenBorderError,
+	)
+}
 
 // ColorKind distinguishes the ColorValue variants.
 type ColorKind uint8

@@ -41,8 +41,8 @@ var semanticPaths = map[string]string{
 func TestFieldNamesWhatAListableStringHolds(t *testing.T) {
 	for path, want := range semanticPaths {
 		m, ok := Field(path)
-		if !ok || m.Type != want || m.Kind != FieldText || !slices.Equal(m.Variants, semanticStrings[want].variants) {
-			t.Errorf("Field(%s) = %+v %v, want %s text with variants %q", path, m, ok, want, semanticStrings[want].variants)
+		if !ok || m.Type != want || m.Kind != FieldText || !slices.Equal(m.Variants, semanticStrings.Get()[want].variants) {
+			t.Errorf("Field(%s) = %+v %v, want %s text with variants %q", path, m, ok, want, semanticStrings.Get()[want].variants)
 		}
 	}
 	if m, _ := Field("modules.cpu.temp-sensor"); !slices.Equal(m.Variants, []string{"auto"}) {

@@ -140,7 +140,9 @@ const (
 	BackendHarness LauncherBackendKind = "harness"
 )
 
-var _ = registerEnum(BackendCommand, BackendSocket, BackendPeer)
+func (LauncherBackendKind) variants() []string {
+	return names(BackendCommand, BackendSocket, BackendPeer)
+}
 
 // UnmarshalConfig implements Unmarshaler, accepting the four connection
 // kinds including `harness` even though its label has no settings editor

@@ -96,7 +96,9 @@ const (
 	CavaStylePeaks CavaStyle = "peaks"
 )
 
-var _ = registerEnum(CavaStyleBars, CavaStyleWave, CavaStylePeaks)
+func (CavaStyle) variants() []string {
+	return names(CavaStyleBars, CavaStyleWave, CavaStylePeaks)
+}
 
 // CavaDirection is part of the cava module's configuration.
 //
@@ -113,7 +115,9 @@ const (
 	CavaDirectionMirror CavaDirection = "mirror"
 )
 
-var _ = registerEnum(CavaDirectionNormal, CavaDirectionReverse, CavaDirectionMirror)
+func (CavaDirection) variants() []string {
+	return names(CavaDirectionNormal, CavaDirectionReverse, CavaDirectionMirror)
+}
 
 // CavaInput is part of the cava module's configuration.
 //
@@ -144,4 +148,6 @@ const (
 	CavaInputWinscap CavaInput = "winscap"
 )
 
-var _ = registerEnum(CavaInputPipeWire, CavaInputPulse, CavaInputAlsa, CavaInputJack, CavaInputFifo, CavaInputPortAudio, CavaInputSndio, CavaInputOss, CavaInputShmem, CavaInputWinscap)
+func (CavaInput) variants() []string {
+	return names(CavaInputPipeWire, CavaInputPulse, CavaInputAlsa, CavaInputJack, CavaInputFifo, CavaInputPortAudio, CavaInputSndio, CavaInputOss, CavaInputShmem, CavaInputWinscap)
+}

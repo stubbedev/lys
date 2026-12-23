@@ -30,7 +30,9 @@ const (
 	WeekStartSunday WeekStart = "sunday"
 )
 
-var _ = registerEnum(WeekStartAuto, WeekStartMonday, WeekStartTuesday, WeekStartWednesday, WeekStartThursday, WeekStartFriday, WeekStartSaturday, WeekStartSunday)
+func (WeekStart) variants() []string {
+	return names(WeekStartAuto, WeekStartMonday, WeekStartTuesday, WeekStartWednesday, WeekStartThursday, WeekStartFriday, WeekStartSaturday, WeekStartSunday)
+}
 
 var weekStartDays = map[WeekStart]time.Weekday{
 	WeekStartMonday: time.Monday, WeekStartTuesday: time.Tuesday, WeekStartWednesday: time.Wednesday, WeekStartThursday: time.Thursday,

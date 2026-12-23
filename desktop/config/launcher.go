@@ -707,19 +707,46 @@ const (
 	FileSortCtime LauncherFileSort = "ctime"
 )
 
-var (
-	_ = registerEnum(LauncherCenter, LauncherNorthWest, LauncherNorth, LauncherNorthEast,
+func (LauncherLocation) variants() []string {
+	return names(LauncherCenter, LauncherNorthWest, LauncherNorth, LauncherNorthEast,
 		LauncherEast, LauncherSouthEast, LauncherSouth, LauncherSouthWest, LauncherWest)
-	_ = registerEnum(MatchingNormal, MatchingRegex, MatchingGlob, MatchingFuzzy, MatchingPrefix)
-	_ = registerEnum(SortingLevenshtein, SortingFzf)
-	_ = registerEnum(CaseInsensitive, CaseSmart, CaseSensitive)
-	_ = registerEnum(DrunFieldName, DrunFieldGeneric, DrunFieldExec, DrunFieldCategories, DrunFieldComment, DrunFieldKeywords)
-	_ = registerEnum(WindowFieldTitle, WindowFieldClass, WindowFieldName, WindowFieldRole, WindowFieldDesktop)
-	_ = registerEnum(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
-	_ = registerEnum(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
-	_ = registerEnum(searchProviders...)
-	_ = registerEnum(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts, FallbackAI)
-)
+}
+
+func (LauncherMatching) variants() []string {
+	return names(MatchingNormal, MatchingRegex, MatchingGlob, MatchingFuzzy, MatchingPrefix)
+}
+
+func (LauncherSorting) variants() []string {
+	return names(SortingLevenshtein, SortingFzf)
+}
+
+func (LauncherCase) variants() []string {
+	return names(CaseInsensitive, CaseSmart, CaseSensitive)
+}
+
+func (LauncherDrunField) variants() []string {
+	return names(DrunFieldName, DrunFieldGeneric, DrunFieldExec, DrunFieldCategories, DrunFieldComment, DrunFieldKeywords)
+}
+
+func (LauncherWindowField) variants() []string {
+	return names(WindowFieldTitle, WindowFieldClass, WindowFieldName, WindowFieldRole, WindowFieldDesktop)
+}
+
+func (LauncherFileSort) variants() []string {
+	return names(FileSortName, FileSortMtime, FileSortAtime, FileSortCtime)
+}
+
+func (LauncherSkinTone) variants() []string {
+	return names(SkinToneNone, SkinToneLight, SkinToneMediumLight, SkinToneMedium, SkinToneMediumDark, SkinToneDark)
+}
+
+func (LauncherSearchProvider) variants() []string {
+	return names(searchProviders...)
+}
+
+func (LauncherFallback) variants() []string {
+	return names(FallbackWeb, FallbackQuicklinks, FallbackFiles, FallbackMail, FallbackScripts, FallbackAI)
+}
 
 // ParseLauncherSearchProvider reads s as a source of the search panel.
 func ParseLauncherSearchProvider(s string) (LauncherSearchProvider, error) {

@@ -23,7 +23,9 @@ const (
 	PasswordCharsetSymbols PasswordCharset = "symbols"
 )
 
-var _ = registerEnum(PasswordCharsetLowercase, PasswordCharsetUppercase, PasswordCharsetDigits, PasswordCharsetSymbols)
+func (PasswordCharset) variants() []string {
+	return names(PasswordCharsetLowercase, PasswordCharsetUppercase, PasswordCharsetDigits, PasswordCharsetSymbols)
+}
 
 var passwordCharsets = map[PasswordCharset]generator.Charset{
 	PasswordCharsetLowercase: generator.Lowercase,

@@ -190,7 +190,7 @@ func TestFormatHelpNamesOnlyDeclaredPlaceholders(t *testing.T) {
 		}
 		leafPaths(typeOf[Config](), "", func(path string, _ reflect.Type) {
 			_, f, _ := fieldAtPath(typeOf[Config](), path)
-			decl, ok := formatFields[f.owner.Name()+"."+f.goName]
+			decl, ok := formatFields.Get()[f.owner.Name()+"."+f.goName]
 			if !ok {
 				return
 			}

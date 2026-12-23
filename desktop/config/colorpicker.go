@@ -41,7 +41,9 @@ const (
 // ColorFormats are the formats in the order Tab cycles them.
 var ColorFormats = []ColorFormat{ColorFormatHex, ColorFormatRGB, ColorFormatHSL, ColorFormatHSV, ColorFormatOKLCH, ColorFormatCMYK}
 
-var _ = registerEnum(ColorFormats...)
+func (ColorFormat) variants() []string {
+	return names(ColorFormats...)
+}
 
 // ParseColorFormat reads a format named on the command line or the bus.
 func ParseColorFormat(s string) (ColorFormat, error) {

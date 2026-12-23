@@ -131,4 +131,6 @@ const (
 	VpnShowNever VpnShow = "never"
 )
 
-var _ = registerEnum(VpnShowAuto, VpnShowNever)
+func (VpnShow) variants() []string {
+	return names(VpnShowAuto, VpnShowNever)
+}

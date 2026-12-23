@@ -13,7 +13,9 @@ const (
 	WindowScopeAll WindowScope = "all"
 )
 
-var _ = registerEnum(WindowScopeOutput, WindowScopeAll)
+func (WindowScope) variants() []string {
+	return names(WindowScopeOutput, WindowScopeAll)
+}
 
 // TaskIconBaseRem is the rem an icon-size multiplier of 1 resolves
 // against for the minimized-windows module's and the dock's icons.

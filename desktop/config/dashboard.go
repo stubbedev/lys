@@ -117,4 +117,6 @@ const (
 	SessionActionPowerOff SessionAction = "power-off"
 )
 
-var _ = registerEnum(SessionActionLock, SessionActionLogOut, SessionActionSuspend, SessionActionReboot, SessionActionPowerOff)
+func (SessionAction) variants() []string {
+	return names(SessionActionLock, SessionActionLogOut, SessionActionSuspend, SessionActionReboot, SessionActionPowerOff)
+}

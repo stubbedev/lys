@@ -182,20 +182,29 @@ const (
 	WallustColorspaceLchansi WallustColorspace = "lchansi"
 )
 
-var (
-	_ = registerEnum(MatugenSchemeContent, MatugenSchemeExpressive, MatugenSchemeFidelity, MatugenSchemeFruitSalad,
+func (MatugenScheme) variants() []string {
+	return names(MatugenSchemeContent, MatugenSchemeExpressive, MatugenSchemeFidelity, MatugenSchemeFruitSalad,
 		MatugenSchemeMonochrome, MatugenSchemeNeutral, MatugenSchemeRainbow, MatugenSchemeTonalSpot, MatugenSchemeVibrant)
-	_ = registerEnum(WallustPaletteDark16, WallustPaletteDark, WallustPaletteDarkcomp, WallustPaletteDarkcomp16,
+}
+
+func (WallustPalette) variants() []string {
+	return names(WallustPaletteDark16, WallustPaletteDark, WallustPaletteDarkcomp, WallustPaletteDarkcomp16,
 		WallustPaletteHarddark, WallustPaletteHarddark16, WallustPaletteHarddarkcomp, WallustPaletteHarddarkcomp16,
 		WallustPaletteLight, WallustPaletteLight16, WallustPaletteLightcomp, WallustPaletteLightcomp16,
 		WallustPaletteSoftdark, WallustPaletteSoftdark16, WallustPaletteSoftdarkcomp, WallustPaletteSoftdarkcomp16,
 		WallustPaletteSoftlight, WallustPaletteSoftlight16, WallustPaletteSoftlightcomp, WallustPaletteSoftlightcomp16,
 		WallustPaletteAnsidark, WallustPaletteAnsidark16)
-	_ = registerEnum(WallustBackendFull, WallustBackendResized, WallustBackendWal, WallustBackendThumb,
+}
+
+func (WallustBackend) variants() []string {
+	return names(WallustBackendFull, WallustBackendResized, WallustBackendWal, WallustBackendThumb,
 		WallustBackendFastresize, WallustBackendKmeans)
-	_ = registerEnum(WallustColorspaceLab, WallustColorspaceLabmixed, WallustColorspaceLch,
+}
+
+func (WallustColorspace) variants() []string {
+	return names(WallustColorspaceLab, WallustColorspaceLabmixed, WallustColorspaceLch,
 		WallustColorspaceLchmixed, WallustColorspaceLchansi)
-)
+}
 
 // CLIValue is the value of matugen's --type flag ("scheme-tonal-spot").
 func (m MatugenScheme) CLIValue() string { return "scheme-" + string(m) }

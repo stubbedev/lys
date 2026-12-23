@@ -220,7 +220,9 @@ const (
 	StackingOrderOldestFirst StackingOrder = "oldest-first"
 )
 
-var _ = registerEnum(StackingOrderNewestFirst, StackingOrderOldestFirst)
+func (StackingOrder) variants() []string {
+	return names(StackingOrderNewestFirst, StackingOrderOldestFirst)
+}
 
 // PopupStack is which notification popups share a stack.
 type PopupStack string
@@ -235,7 +237,9 @@ const (
 	PopupStackOff PopupStack = "off"
 )
 
-var _ = registerEnum(PopupStackPerApp, PopupStackAll, PopupStackOff)
+func (PopupStack) variants() []string {
+	return names(PopupStackPerApp, PopupStackAll, PopupStackOff)
+}
 
 // PopupCloseBehavior is part of the notification module's configuration.
 //
@@ -250,7 +254,9 @@ const (
 	PopupCloseBehaviorRemove PopupCloseBehavior = "remove"
 )
 
-var _ = registerEnum(PopupCloseBehaviorDismiss, PopupCloseBehaviorRemove)
+func (PopupCloseBehavior) variants() []string {
+	return names(PopupCloseBehaviorDismiss, PopupCloseBehaviorRemove)
+}
 
 // UrgencyBarThreshold is part of the notification module's configuration.
 //
@@ -272,7 +278,9 @@ const (
 	UrgencyBarThresholdNone UrgencyBarThreshold = "none"
 )
 
-var _ = registerEnum(UrgencyBarThresholdLow, UrgencyBarThresholdNormal, UrgencyBarThresholdCritical, UrgencyBarThresholdNone)
+func (UrgencyBarThreshold) variants() []string {
+	return names(UrgencyBarThresholdLow, UrgencyBarThresholdNormal, UrgencyBarThresholdCritical, UrgencyBarThresholdNone)
+}
 
 // IconSource is part of the notification module's configuration.
 //
@@ -289,7 +297,9 @@ const (
 	IconSourceApplication IconSource = "application"
 )
 
-var _ = registerEnum(IconSourceAutomatic, IconSourceMapped, IconSourceApplication)
+func (IconSource) variants() []string {
+	return names(IconSourceAutomatic, IconSourceMapped, IconSourceApplication)
+}
 
 // Popup spacing bases (in rem) the margin and gap multipliers scale.
 const (
@@ -372,7 +382,9 @@ const (
 	NotificationSoundsAll NotificationSounds = "all"
 )
 
-var _ = registerEnum(NotificationSoundsOff, NotificationSoundsCritical, NotificationSoundsAll)
+func (NotificationSounds) variants() []string {
+	return names(NotificationSoundsOff, NotificationSoundsCritical, NotificationSoundsAll)
+}
 
 // SoundPolicy is the sound keys as the announcer applies them.
 func (c NotificationConfig) SoundPolicy() soundpolicy.Policy {

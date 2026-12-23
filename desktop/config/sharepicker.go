@@ -77,4 +77,6 @@ const (
 	SharePickerRegion SharePickerPage = "region"
 )
 
-var _ = registerEnum(SharePickerWindows, SharePickerOutputs, SharePickerRegion)
+func (SharePickerPage) variants() []string {
+	return names(SharePickerWindows, SharePickerOutputs, SharePickerRegion)
+}

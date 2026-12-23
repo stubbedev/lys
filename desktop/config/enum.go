@@ -9,36 +9,39 @@ import (
 	"sync"
 )
 
-// String enums are registered once with their variants in schema
-// order; decoding, encoding, and the JSON Schema read the registry, so
-// a variant exists in all three or in none. Variant descriptions come
+// enumeration is a string type of a fixed set of values, listed in
+// schema order; decoding, encoding, and the JSON Schema read the list,
+// so a variant exists in all three or in none. Variant descriptions come
 // from the constants' doc comments (see schemadoc.go).
+type enumeration interface {
+	variants() []string
+}
 
-var enumRegistry sync.Map // reflect.Type -> []string
-
-// registerEnum records T's variants. Call it from a package-level var
-// initializer next to the constants:
-//
-//	var _ = registerEnum(LocationTop, LocationBottom, LocationLeft, LocationRight)
-func registerEnum[T ~string](values ...T) struct{} {
+func names[T ~string](values ...T) []string {
 	variants := make([]string, len(values))
 	for i, v := range values {
 		variants[i] = string(v)
 	}
-	if _, loaded := enumRegistry.LoadOrStore(reflect.TypeFor[T](), variants); loaded {
-		panic(fmt.Sprintf("config: enum %s registered twice", reflect.TypeFor[T]()))
-	}
-	return struct{}{}
+	return variants
 }
 
-// enumVariants returns t's registered variants, or nil when t is not a
-// registered enum.
+var knownVariants sync.Map // reflect.Type -> []string
+
+// enumVariants returns t's variants, or nil when t is no enumeration.
 func enumVariants(t reflect.Type) []string {
-	if v, ok := enumRegistry.Load(t); ok {
+	if t.Kind() != reflect.String {
+		return nil
+	}
+	if v, ok := knownVariants.Load(t); ok {
 		variants, _ := v.([]string)
 		return variants
 	}
-	return nil
+	var variants []string
+	if e, ok := reflect.TypeAssert[enumeration](zeroOf(t)); ok {
+		variants = e.variants()
+	}
+	knownVariants.Store(t, variants)
+	return variants
 }
 
 // decodeEnum validates s against the variants.
@@ -65,17 +68,13 @@ func parseVariant[T ~string](what string, values []T, s string) (T, error) {
 	if v := T(s); slices.Contains(values, v) {
 		return v, nil
 	}
-	names := make([]string, len(values))
-	for i, v := range values {
-		names[i] = string(v)
-	}
-	return "", fmt.Errorf("unknown %s %q, %s", what, s, expectedOneOf(names))
+	return "", fmt.Errorf("unknown %s %q, %s", what, s, expectedOneOf(names(values...)))
 }
 
 // expectedOneOf renders the accepted variants for an error message.
-func expectedOneOf(names []string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
+func expectedOneOf(variants []string) string {
+	quoted := make([]string, len(variants))
+	for i, n := range variants {
 		quoted[i] = "`" + n + "`"
 	}
 	switch len(quoted) {

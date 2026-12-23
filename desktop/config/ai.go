@@ -302,7 +302,9 @@ const (
 	ProviderOllama LauncherProviderType = "ollama"
 )
 
-var _ = registerEnum(ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama)
+func (LauncherProviderType) variants() []string {
+	return names(ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderOllama)
+}
 
 // LauncherAIModel is a [launcher] schema type.
 //

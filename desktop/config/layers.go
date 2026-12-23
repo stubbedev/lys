@@ -111,7 +111,7 @@ func (a *layerApply) reportUnknown(t reflect.Type, tree any, path string) {
 	fields := fieldsOf(t)
 	keys, _, _ := tableEntries(tree)
 	for _, key := range keys {
-		if readsKey(fields, key) || slices.ContainsFunc(removedKeys[path], func(r removedKey) bool { return r.key == key }) {
+		if readsKey(fields, key) || slices.ContainsFunc(removedKeys.Get()[path], func(r removedKey) bool { return r.key == key }) {
 			continue
 		}
 		a.sink(Diagnostic{Kind: DiagnosticWarning, Title: "unknown config key"}.

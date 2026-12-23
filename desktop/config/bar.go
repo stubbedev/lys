@@ -271,7 +271,9 @@ const (
 	ButtonIconSquare BarButtonVariant = "icon-square"
 )
 
-var _ = registerEnum(ButtonBasic, ButtonBlockPrefix, ButtonIconSquare)
+func (BarButtonVariant) variants() []string {
+	return names(ButtonBasic, ButtonBlockPrefix, ButtonIconSquare)
+}
 
 // IconPosition places a button's icon.
 //
@@ -286,7 +288,9 @@ const (
 	IconEnd IconPosition = "end"
 )
 
-var _ = registerEnum(IconStart, IconEnd)
+func (IconPosition) variants() []string {
+	return names(IconStart, IconEnd)
+}
 
 // ShadowPreset is the bar shadow style.
 //
@@ -303,7 +307,9 @@ const (
 	ShadowFloating ShadowPreset = "floating"
 )
 
-var _ = registerEnum(ShadowNone, ShadowDrop, ShadowFloating)
+func (ShadowPreset) variants() []string {
+	return names(ShadowNone, ShadowDrop, ShadowFloating)
+}
 
 // BarAutoHide is when an auto-hiding bar hides.
 type BarAutoHide string
@@ -320,7 +326,9 @@ const (
 	AutoHideFullscreen BarAutoHide = "fullscreen"
 )
 
-var _ = registerEnum(AutoHideNever, AutoHideAlways, AutoHideWindowsOverlap, AutoHideFullscreen)
+func (BarAutoHide) variants() []string {
+	return names(AutoHideNever, AutoHideAlways, AutoHideWindowsOverlap, AutoHideFullscreen)
+}
 
 // defaultAutoHideDelayMs is how long an auto-hiding bar or dock stays
 // after it stops being needed.
@@ -382,4 +390,6 @@ const (
 	WeightBold FontWeightClass = "bold"
 )
 
-var _ = registerEnum(WeightNormal, WeightMedium, WeightSemibold, WeightBold)
+func (FontWeightClass) variants() []string {
+	return names(WeightNormal, WeightMedium, WeightSemibold, WeightBold)
+}

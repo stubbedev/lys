@@ -33,7 +33,7 @@ func TestEveryLabeledFieldHasItsFTLKey(t *testing.T) {
 	labeled := 0
 	leafPaths(typeOf[Config](), "", func(path string, holder reflect.Type) {
 		key, ok := I18nKey(path)
-		_, prefixed := i18nPrefixes[schemaName(holder)]
+		_, prefixed := i18nPrefixes.Get()[schemaName(holder)]
 		_, f, _ := fieldAtPath(typeOf[Config](), path)
 		if prefixed && !f.noI18n && !ok {
 			t.Errorf("%s: no key though %s has a prefix", path, schemaName(holder))
