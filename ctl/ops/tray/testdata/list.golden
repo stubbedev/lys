@@ -1,0 +1,5 @@
+[1mID[0m         [1mTitle[0m    [1mStatus[0m     [1mMenu[0m  [1mIcon[0m
+nm-applet  Network  active     yes   [2mnm-signal-75[0m
+steam      Games    [2mpassive[0m    [2mno[0m
+chat       Chat     [33mattention[0m  yes
+chat-2     chat     active     [2mno[0m

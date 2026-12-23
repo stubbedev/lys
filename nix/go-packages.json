@@ -419,6 +419,7 @@
       "ctl/ops/power",
       "ctl/ops/secret",
       "ctl/ops/system",
+      "ctl/ops/tray",
       "ctl/ops/vault",
       "ctl/ops/wallpaper",
       "ctl/ops/wifi",
@@ -664,6 +665,7 @@
     "imports": [
       "ctl/dial",
       "ctl/op",
+      "ctl/ops/internal/changed",
       "ctl/ops/internal/launch",
       "ctl/ops/internal/named",
       "desktop/desktopentry",
@@ -823,6 +825,19 @@
       "context",
       "strconv",
       "strings"
+    ]
+  },
+  "ctl/ops/internal/changed": {
+    "external": [
+      "iter",
+      "slices"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "errors",
+      "testing"
     ]
   },
   "ctl/ops/internal/distinct": {
@@ -1161,6 +1176,39 @@
       "reflect",
       "testing",
       "testing/synctest"
+    ]
+  },
+  "ctl/ops/tray": {
+    "imports": [
+      "ctl/dial",
+      "ctl/op",
+      "ctl/ops/internal/changed",
+      "ctl/ops/internal/latest",
+      "ctl/ops/internal/named",
+      "lib/third_party/godbus",
+      "shell/service/trayipc"
+    ],
+    "external": [
+      "context",
+      "iter",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "ctl/cli/clitest",
+      "ctl/ops/opstest",
+      "desktop/feed",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/shellbus/shellbustest",
+      "lib/testbuild",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "errors",
+      "fmt",
+      "testing"
     ]
   },
   "ctl/ops/vault": {

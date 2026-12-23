@@ -68,8 +68,8 @@ parameters, `Call.Schema` and `Call.Decode` their JSON, `Call.Run` and
 What nouns share is in `ops/internal`: `named` finds and completes a thing by
 the name a person gives it, `switched` is a command that prints, sets or
 toggles a state, `latest` makes a watch of what a client follows, `distinct`
-leaves the repetitions out of one, and `launch` opens files and links with their
-apps.
+leaves the repetitions out of one, `changed` makes one of the single things of a
+list, and `launch` opens files and links with their apps.
 
 What the declaration decides:
 

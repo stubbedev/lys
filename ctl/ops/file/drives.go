@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/ctl/ops/internal/changed"
 	"github.com/stubbedev/lys/ctl/ops/internal/named"
 )
 
@@ -202,41 +203,20 @@ func watch(on op.Service[drives]) op.Operation {
 // before, and as removed each that is no longer there.
 func changedDrives(lists iter.Seq2[[]Drive, error]) iter.Seq2[Drive, error] {
 	return func(yield func(Drive, error) bool) {
-		var before []Drive
-		for now, err := range lists {
-			if err != nil {
-				yield(Drive{}, err)
+		for change, err := range changed.Of(lists, Drive.isSame, Drive.isUsedAs) {
+			drive := change.Item
+			if change.Gone {
+				drive.State, drive.MountedAt = Removed, nil
+			}
+			if !yield(drive, err) {
 				return
 			}
-			for _, drive := range differences(before, now) {
-				if !yield(drive, nil) {
-					return
-				}
-			}
-			before = now
 		}
 	}
 }
 
-func differences(before, now []Drive) []Drive {
-	named := func(all []Drive, device string) (Drive, bool) {
-		i := slices.IndexFunc(all, func(d Drive) bool { return d.Device == device })
-		if i < 0 {
-			return Drive{}, false
-		}
-		return all[i], true
-	}
-	var changed []Drive
-	for _, drive := range before {
-		if _, there := named(now, drive.Device); !there {
-			drive.State, drive.MountedAt = Removed, nil
-			changed = append(changed, drive)
-		}
-	}
-	for _, drive := range now {
-		if was, there := named(before, drive.Device); !there || was.State != drive.State || !slices.Equal(was.MountedAt, drive.MountedAt) {
-			changed = append(changed, drive)
-		}
-	}
-	return changed
+func (d Drive) isSame(other Drive) bool { return d.Device == other.Device }
+
+func (d Drive) isUsedAs(other Drive) bool {
+	return d.State == other.State && slices.Equal(d.MountedAt, other.MountedAt)
 }
